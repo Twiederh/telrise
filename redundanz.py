@@ -241,6 +241,7 @@ class Redundanz:
         self._neu: tuple[str, float] = ("", 0.0)
         self._gesund = (0.0, False)
         self._abgleich_versuch = -1e9
+        self._sicherung_versuch = -1e9
         self.laeuft = ""                      # was gerade geschieht (Oberfläche)
         self.neustart = lambda: os._exit(0)   # Container startet neu (restart: unless-stopped)
         if self.gekoppelt and not demo:
@@ -637,6 +638,12 @@ class Redundanz:
             return True
         if a.get("zustand") == "fehler":
             self.merken_fehler(f"Die Sicherung vor dem ersten Abgleich ist gescheitert: {a.get('meldung')}")
+            if time.monotonic() - self._sicherung_versuch > 120:       # von selbst noch einmal
+                self._sicherung_versuch = time.monotonic()
+                try:
+                    self.merken(sicherung=self.agent.aufruf("POST", "/sicherung", {})["auftrag"])
+                except Exception as e:  # noqa: BLE001
+                    print(f"Redundanz: neue Sicherung nicht angenommen: {e}", flush=True)
         else:
             self.laeuft = "Sicherung der bisherigen Einstellungen"
         return False

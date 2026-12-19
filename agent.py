@@ -126,7 +126,9 @@ EINSPIELEN_SH = ("set -e\n"
 
 # Sicherung im kurzlebigen Container (root): Archiv nur für root lesbar, es enthält .env mit allen Geheimnissen.
 # $1 = Name der Sicherung.
-SICHERN_SH = 'umask 077 && exec tar -czf "/z/$1" -C /q .'
+# tar endet mit 1, wenn sich beim Packen etwas geändert hat (cme-web läuft weiter, z. B. "./config: file changed as we
+# read it"): Das Archiv ist trotzdem vollständig, die Datenbank liegt als eigene Kopie darin. Erst ab 2 ist es ein Fehler.
+SICHERN_SH = 'umask 077; tar -czf "/z/$1" -C /q . || [ $? -eq 1 ]'
 
 # Statische Konfiguration von Traefik im eigenen Image (Dockerfile): legt der Agent beim Start an, wenn sie fehlt
 # (Update von B1 auf B2 durch den Agent von B1, der die Datei nicht kennt)
