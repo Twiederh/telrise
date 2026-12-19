@@ -321,6 +321,8 @@ final class PhoneSettings: ObservableObject {
         // Redundanz: Das Gateway ist einer der beiden (im Alltag der Hauptserver), der andere ist das Ausweichziel
         let server = info.server ?? []
         zweitserver = server.count < 2 ? nil : server[1].host == gatewayHost ? server[0] : server[1]
+        // Die Domain (Realm) gehört zum Gateway, nicht zu dem Server, der hier geantwortet hat
+        if server.count == 2, let dom = (server.first { $0.host == gatewayHost } ?? server.first)?.domain, !dom.isEmpty { cmeHost = dom }
         voicemailNumber = info.voicemail
         // Direkt an CME (Mac, wie Jabber): eigener Pool CSF<Nummer>. Über das Push-Gateway (iPhone/iPad):
         // Flexisip ist Registrar, cme-web prüft das Passwort des Pools MOB<Nummer> (gilt für alle Mobilgeräte).
