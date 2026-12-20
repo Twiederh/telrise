@@ -276,6 +276,7 @@ class Redundanz:
         self.zeuge_stand: dict = {}           # letzte Antwort, für die Oberfläche
         self.zeuge_zeit, self._zeuge_gefragt = 0.0, -1e9
         self.laeuft = ""                      # was gerade geschieht (Oberfläche)
+        self.apps = lambda: []                # Anmeldungen der Geräte an diesem Server (register)
         self.neustart = lambda: os._exit(0)   # Container startet neu (restart: unless-stopped)
         if self.gekoppelt and not demo:
             self._start()
@@ -406,6 +407,30 @@ class Redundanz:
                 "stand": self.stand()[0] if self.z.get("aktiv") or not self.gekoppelt else self.z.get("stand", ""),
                 "geaendert": bool(self.z.get("aktiv")) and self.geaendert(), "info": self.eigen()}
 
+    def apps_alle(self, hier: list[dict]) -> list[dict] | None:
+        """Anmeldungen der Geräte an beiden Servern, je Gerät der beste Stand. „server“: wo es angemeldet ist,
+        „unbekannt“: Server, der gerade nicht antwortet oder die Anmeldungen noch nicht liefert. None ohne Kopplung."""
+        if not self.gekoppelt:
+            return None
+        p, info = self.partner, self.z.get("partner_info") or {}
+        da = bool(p) and not self.partner_fehler and isinstance(p.get("apps"), list)
+        name = [str(i.get("gw") or "").split(".")[0] or str(i.get("host") or "") for i in (self.eigen(), info)]
+        if name[0] == name[1]:
+            name = [str(i.get("host") or "") for i in (self.eigen(), info)]
+        seiten = [(name[0], bool(self.z.get("aktiv")), hier), (name[1], bool(p.get("aktiv")), p["apps"] if da else [])]
+        if self.rolle != "haupt":
+            seiten.reverse()                  # auf beiden Servern gleich: erst der Hauptserver
+        out: dict[str, dict] = {}
+        for server, aktiv, apps in seiten:
+            for a in apps:
+                k, an = a["name"].lower(), a["state"] == "angemeldet"
+                alt = out.get(k)
+                orte = (alt["server"] if alt else []) + ([{"name": server, "aktiv": aktiv}] if an else [])
+                if not alt or (an, a["time"]) > (alt["state"] == "angemeldet", alt["time"]):
+                    alt = a
+                out[k] = {**alt, "server": orte, "unbekannt": "" if da else name[1]}
+        return sorted(out.values(), key=lambda a: a["name"].lower())
+
     # ---------- Verbindung ----------
 
     def rufen(self, aktion: str, daten: dict | None = None, zeitlimit: float = 4) -> tuple[dict, bytes]:
@@ -483,7 +508,7 @@ class Redundanz:
             print(f"Redundanz: Zweitserver {self.z['partner']} gekoppelt", flush=True)
             return {**self.status()}
         if aktion == "status":
-            return self.status()
+            return {**self.status(), "apps": self.apps()}
         if aktion == "db":
             stand, liste = self.stand(frisch=True)
             auszug = db_auszug(self.an.db.anlage())
@@ -989,6 +1014,12 @@ EINGRIFFE = ("/api/dienste/update", "/api/dienste/zurueck", "/api/dienste/einspi
 def register(app, an, red: Redundanz) -> None:
     import auth
     app.config["REDUNDANZ"] = red
+
+    def apps() -> list[dict]:
+        agent = app.config.get("SHAREDLINE_AGENT", lambda: None)()
+        return agent.app_status() if agent else []
+
+    red.apps = apps
 
     @app.errorhandler(RedundanzFehler)
     def fehler(e):

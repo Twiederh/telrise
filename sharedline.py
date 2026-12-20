@@ -1054,11 +1054,15 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     @app.get("/api/sharedline")
     def sharedline_status():
         a = info["agent"]
+        apps = a.app_status() if a else []
+        red = app.config.get("REDUNDANZ")       # zweiter Server (nur ohne CME): Anmeldungen beider
+        alle = red.apps_alle(apps) if red else None
         missing = "" if ((cme or ohne_cme) and host) else "CME_HOST und VM_HOST_IP (oder SHARED_LINE_HOST) müssen gesetzt sein."
         return jsonify(ok=True, enabled=settings()["enabled"], host=host, port=port, running=a is not None,
                        error=missing or info["error"], last=int(info["last"]),
                        subs=a.status() if a else [], candidates=info["candidates"],
-                       mobile=a.reg_status() if a else [], apps=a.app_status() if a else [], gateway=flexisip)
+                       mobile=a.reg_status() if a else [], apps=apps, gateway=flexisip,
+                       **({"apps_alle": alle} if alle is not None else {}))
 
     @app.post("/api/sharedline")
     def sharedline_set():

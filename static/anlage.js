@@ -173,9 +173,13 @@ async function api(path, opts = {}) {
   const zustand = (name) => {
     const a = APPS[name.toLowerCase()];
     if (!a) return badge("warn", "noch nie angemeldet");
+    // Zwei Server (Tab Redundanz): statt „angemeldet“ der Name des Servers; gelb = nur am Server in Bereitschaft
+    if (a.state === "angemeldet" && a.server) return `<span title="${a.server.some(s => s.aktiv) ? "Angemeldet am genannten Server"
+      : "Nur am Server in Bereitschaft angemeldet: Anrufe über den aktiven Server erreichen das Gerät nicht"}">${
+      a.server.map(s => badge(a.server.some(x => x.aktiv) ? "ok" : "warn", s.name)).join(" ")}</span>` + (a.ip ? ` <span class="muted mono">${esc(a.ip)}</span>` : "");
     if (a.state === "angemeldet") return badge("ok", "angemeldet") + (a.ip ? ` <span class="muted mono">${esc(a.ip)}</span>` : "");
     if (a.state === "abgemeldet") return badge("warn", "abgemeldet, klingelt nicht");
-    return badge("bad", `abgelaufen seit ${zeit(a.until)}`);
+    return badge("bad", `abgelaufen seit ${zeit(a.until)}`) + (a.unbekannt ? ` <span class="muted">${esc(a.unbekannt)} unbekannt</span>` : "");
   };
 
   const alleGeraete = () => D.anschluesse.flatMap(a => a.geraete.map(g => ({ ...g, nummer: a.nummer })));
@@ -638,7 +642,7 @@ async function api(path, opts = {}) {
     if (window.UMGEBUNG && !AGENT) AGENT = !!(await window.UMGEBUNG.laden());
     if (D.standorte.some(s => s.proxy) && Date.now() - ZUSTAND_UM >= 30000) await zustandLaden();
     modulSichtbar(j.module || {});
-    APPS = Object.fromEntries((sl.apps || []).map(a => [a.name.toLowerCase(), a]));
+    APPS = Object.fromEntries((sl.apps_alle || sl.apps || []).map(a => [a.name.toLowerCase(), a]));
     hinweis(j.meldung);
     if (location.hash === "#cisco") await ladeCisco();       // Daten des Tabs „Cisco-Telefone“ nur, wenn er offen ist
     render();
