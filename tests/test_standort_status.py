@@ -174,6 +174,6 @@ zeilen[:] = [{"id": 5, "name": "Rand", "art": "rand", "tunnel": "weg", "notruf":
               "rand": {"leitungen": [{"id": 7, "name": "Easybell", "ersatz_aktiv": True}]}}]
 w5 = S.Wache(db, Anlage(), d, senden=senden)
 w5.pruefen(T); w5.pruefen(T + 600)
-check(len(gesendet) == 1 and gesendet[0][1] == "Rand-Proxy Rand: Tunnel unterbrochen" and "Easybell" in gesendet[0][2]
-      and "Notbetrieb über den Rand-Proxy" in gesendet[0][2], f"Rand: eigene Mail {gesendet}")
+check(len(gesendet) == 1 and gesendet[0][1] == "Proxy Rand: Tunnel unterbrochen" and "Easybell" in gesendet[0][2]
+      and "Notbetrieb über den Proxy" in gesendet[0][2], f"Rand: eigene Mail {gesendet}")
 print("alles ok")

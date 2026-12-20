@@ -13,8 +13,8 @@ LOG_LEVEL="${RTPENGINE_LOG_LEVEL:-6}"
 # LAN_IP nur als Überschreibung. Wartet auf Kopplung, Tunneladresse und LAN, beendet sich, wenn sich wg_ip oder das LAN
 # ändern (Docker startet neu).
 # Rand-Proxy (RTPENGINE_ROLLE=rand): wie der Standort, statt "lan" die Schnittstelle "ext" (Provider, Apps und
-# Gegenstellen draußen): Adresse der Standardroute; RAND_OEFFENTLICH (öffentliche IPv4) nur als Überschreibung. Liegt
-# RAND_OEFFENTLICH nicht auf dem Rechner (NAT davor), steht sie nur im SDP (ext/<Adresse der Standardroute>!<öffentlich>).
+# Gegenstellen draußen): Adresse der Standardroute; öffentliche IPv4 aus der Oberfläche der Zentrale, sonst
+# RAND_OEFFENTLICH. Liegt sie nicht auf dem Rechner (NAT davor), steht sie nur im SDP (ext/<Adresse der Standardroute>!<öffentlich>).
 ROLLE="${RTPENGINE_ROLLE:-}"
 if [ "$ROLLE" = standort ] || [ "$ROLLE" = rand ]; then
   WG_DATA="${WG_DATA:-/data/wg}"
@@ -26,6 +26,11 @@ if [ "$ROLLE" = standort ] || [ "$ROLLE" = rand ]; then
   if [ "$ROLLE" = rand ] && [ -n "${RAND_OEFFENTLICH:-}" ]; then
     printf '%s\n' "$RAND_OEFFENTLICH" | grep -Eq "$IP_RE" || { echo "rtpengine: RAND_OEFFENTLICH=$RAND_OEFFENTLICH ungültig" >&2; exit 1; }
   fi
+  # Öffentliche Adresse des Rands: Oberfläche der Zentrale (Abruf, rand/oeffentlich), sonst RAND_OEFFENTLICH, sonst leer
+  oeffentlich() {
+    [ "$ROLLE" = rand ] || return 0
+    grep -E "$IP_RE" "$WG_DATA/rand/oeffentlich" 2>/dev/null || printf %s "${RAND_OEFFENTLICH:-}"
+  }
   # "<adresse>/<präfix>" im LAN (wie kamailio/entrypoint.sh)
   lan() {
     a=${LAN_IP:-$(ip -4 -o route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')}
@@ -43,9 +48,10 @@ if [ "$ROLLE" = standort ] || [ "$ROLLE" = rand ]; then
     i=$((i + 1))
     sleep 2
   done
+  OEFF=$(oeffentlich)
   if [ -n "${LAN_IP:-}" ]; then HERKUNFT="aus LAN_IP"; else HERKUNFT="Schnittstelle der Standardroute"; fi
   if [ "$ROLLE" = rand ]; then
-    A=${RAND_OEFFENTLICH:-${L%/*}}
+    A=${OEFF:-${L%/*}}
     if da "$A"; then AUSSEN="ext/${A}"; else AUSSEN="ext/${L%/*}!${A}"; fi
     echo "rtpengine: Rand-Proxy, draußen ${A} (${AUSSEN}), Tunnel ${W}, RTP ${PORTS}, Steuerung 127.0.0.1:${NG_PORT}"
   else
@@ -74,8 +80,8 @@ if [ "$ROLLE" = standort ] || [ "$ROLLE" = rand ]; then
     else
       ROUTE_WEG=0
     fi
-    if [ "$(wg_ip)" != "$W" ] || [ "$NEU_L" != "$L" ]; then
-      echo "rtpengine: Tunneladresse ($WG_DATA/standort.json) oder LAN geändert - Neustart"
+    if [ "$(wg_ip)" != "$W" ] || [ "$NEU_L" != "$L" ] || [ "$(oeffentlich)" != "$OEFF" ]; then
+      echo "rtpengine: Tunneladresse ($WG_DATA/standort.json), LAN oder öffentliche Adresse geändert - Neustart"
       kill -TERM $RPID 2>/dev/null; wait $RPID || true
       exit 1
     fi

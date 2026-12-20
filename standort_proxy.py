@@ -99,6 +99,33 @@ def vorlaeufig_pub(code: str) -> str:
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
+DOK_RAND = "rand"                       # Dokument {"oeffentlich": IPv4 oder ""}: Adresse des Rand-Proxys hinter einem Router
+_NICHT_OEFFENTLICH = [ipaddress.ip_network(n) for n in ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+                                                        "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/3")]
+
+
+def oeffentlich_pruefen(text: object) -> str:
+    """Öffentliche IPv4 des Rand-Proxys (Portweiterleitung am Router); leer = der Rand hat selbst eine öffentliche Adresse"""
+    text = str(text or "").strip()
+    if not text:
+        return ""
+    try:
+        ip = ipaddress.IPv4Address(text)
+    except ValueError:
+        raise ValueError("Öffentliche Adresse: eine IPv4-Adresse, zum Beispiel 203.0.113.5, oder leer.") from None
+    if any(ip in n for n in _NICHT_OEFFENTLICH):
+        raise ValueError(f"{ip} ist aus dem Internet nicht erreichbar. Die öffentliche Adresse des Internetanschlusses eintragen.")
+    return str(ip)
+
+
+def rand_oeffentlich(db) -> str:
+    doc = (db.get(DOK_RAND, {}) if db is not None else {}) or {}
+    try:
+        return oeffentlich_pruefen(doc.get("oeffentlich"))
+    except (ValueError, AttributeError):
+        return ""
+
+
 def adresse_pruefen(text: object) -> str | None:
     """Adresse des Proxys normalisieren: IPv4 oder DNS-Name (klein), optional :Port 1–65535; leer = None.
     Kein Schema, kein IPv6, keine Leerzeichen oder Zeilenumbrüche (der Wert landet in peers.conf)."""
@@ -504,7 +531,7 @@ def rand_block(ort: dict, d, db, datadir, ersatz_aktiv=frozenset()) -> dict:
     return {"ha1": ha1, "leitungen": leitungen, "anschluesse": anschluesse, "rufnummern": rufnummern, "push": push,
             "geraete_schluessel": schluessel, "domains": domains if isinstance(domains, dict) and domains else {"modus": "alle", "liste": []},
             "sip_gw_name": os.environ.get("SIP_GW_NAME", "").strip(), "sip_domain": os.environ.get("SIP_DOMAIN", "").strip(),
-            "eigene_domains": eigene, "tls": tls,
+            "eigene_domains": eigene, "tls": tls, "oeffentlich": rand_oeffentlich(db),
             # Notbetrieb am Rand: Notrufleitung des Rands (nur wenn am Rand), Abmelden der Leitungen „Ersatz Zentrale“
             # nach so vielen Sekunden ohne Zentrale (RAND_ERSATZ_NACH, Standard 300)
             "notbetrieb": {"notruf_leitung": ort.get("notruf_leitung") if ort.get("notruf_leitung") in ids else None,

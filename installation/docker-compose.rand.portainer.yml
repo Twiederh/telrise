@@ -2,14 +2,14 @@
 # Gleiche Dienste wie docker-compose.rand.yml (install.sh --rand), aber ohne eigenen Traefik, mit benannten Volumes und
 # Kopplung über Stack-Variablen. Entweder dieser Stack oder install.sh --rand, nicht beides auf einem Server.
 #
-# Variablen: Zentrale, Tab „Rand-Proxy“ → „Rand-Proxy koppeln“ → Block „Portainer“ kopieren, in Portainer unter
+# Variablen: Zentrale, Tab „Proxy“ → „Rand-Proxy koppeln“ → Block „Portainer“ kopieren, in Portainer unter
 # „Environment variables“ → „Advanced mode“ einfügen:
 #   IMAGE_TAG      Commit-SHA der Version (wie die Zentrale)
 #   RAND_HOST      öffentlicher Name des SIP-Gateways (SIP_GW_NAME der Zentrale); sein DNS-Eintrag zeigt auf diesen Server
 #   KOPPEL_CODE    Einmalcode, 30 min gültig. Darf danach stehen bleiben. Neu koppeln: neuen Code eintragen, aktualisieren.
 #   ZENTRALE       <Schlüssel der Zentrale>@<Tunneladresse dieses Rand-Proxys>
 # Nur falls abweichend:
-#   RAND_OEFFENTLICH                   öffentliche IPv4, wenn der Server hinter NAT steht
+#   RAND_OEFFENTLICH                   öffentliche IPv4 hinter NAT; besser im Tab Proxy der Zentrale (gilt vor der Variable)
 #   TRAEFIK_NETZ (proxy), TRAEFIK_HTTP (http), TRAEFIK_HTTPS (https), TRAEFIK_RESOLVER (letsencrypt)
 #
 # Firewall des Servers: UDP 51820 (nur von der Zentrale), UDP/TCP 5060, TCP 5061, UDP 40000-40199; 80/443 hat Traefik.

@@ -280,7 +280,7 @@ async function api(path, opts = {}) {
   const ARTEN = [["provider", "Provider (SIP-Anschluss)"], ["fritzbox", "Fritz!Box"], ["sip", "Anderes SIP-Konto"], ["trunk", "TK-Anlage (feste Adresse)"]];
   const leitungName = (id) => (D.leitungen.find(l => l.id === id) || {}).name || "";
   const zustandLeitung = (l) => !l.kennwort_lesbar ? badge("bad", "Kennwort neu eingeben")
-    : D.standorte.some(s => s.art === "rand" && s.id === l.standort) ? badge("neutral", "über den Rand-Proxy")
+    : D.standorte.some(s => s.art === "rand" && s.id === l.standort) ? badge("neutral", "über den Proxy")
     : badge({ angemeldet: "ok", "ohne Anmeldung": "ok", "meldet sich an": "warn", "": "neutral" }[l.zustand] || "bad", l.zustand || "unbekannt");
 
   // w: Werte der Felder. Bei einer neuen Leitung die Vorgaben der gewählten Art, dazu was schon eingetippt ist.
@@ -290,7 +290,7 @@ async function api(path, opts = {}) {
     return `<form data-form="leitung" data-key="${esc(l ? l.id : "neu")}" autocomplete="off">
       <div class="row">${liste("art", "Art", ARTEN)}${feld("name", "Name", 'required maxlength="60" placeholder="Festnetz"')}</div>
       <div class="row">${feld("host", w.art === "fritzbox" ? "Adresse der Fritz!Box" : "Server", 'required autocapitalize="none" spellcheck="false"')}
-        ${liste("standort", D.standorte.some(s => s.art === "rand") ? "Ort" : "Standort", D.standorte.map(s => [s.id, s.art === "rand" ? `Rand-Proxy (${s.name})` : s.name]))}</div>
+        ${liste("standort", D.standorte.some(s => s.art === "rand") ? "Ort" : "Standort", D.standorte.map(s => [s.id, s.art === "rand" ? `Proxy (${s.name})` : s.name]))}</div>
       <div class="row">${feld("benutzer", "Benutzername", 'autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"')}
         <div><label>Kennwort</label><input name="kennwort" type="password" autocomplete="new-password" maxlength="128"
           placeholder="${l && l.kennwort_gesetzt ? (l.kennwort_lesbar ? "gespeichert, leer lassen zum Behalten" : "bitte neu eingeben") : ""}"></div></div>
@@ -313,11 +313,11 @@ async function api(path, opts = {}) {
             bei der Gegenstelle anmelden</label></div>
           <div><label>Fax</label><label class="check"><input type="checkbox" name="t38" ${w.t38 ? "checked" : ""}>
             Fax mit T.38</label><div class="hint" style="margin:0">Kann der Anbieter kein T.38, geht das Fax von selbst als Ton (G.711). Ausschalten nur, wenn Faxe trotzdem scheitern.</div></div></div>
-        <div class="row"><div><label>Rand-Proxy</label><label class="check"><input type="checkbox" name="mehrfach" ${w.mehrfach ? "checked" : ""}>
+        <div class="row"><div><label>Proxy</label><label class="check"><input type="checkbox" name="mehrfach" ${w.mehrfach ? "checked" : ""}>
             Mehrfachanmeldung erlaubt</label><label class="check"><input type="checkbox" name="ersatz" ${w.ersatz ? "checked" : ""}>
             Ersatz Zentrale (nur ohne Mehrfachanmeldung)</label></div>
-          <div class="hint">Mehrfachanmeldung: Der Anbieter erlaubt mehrere Anmeldungen desselben Kontos (z. B. Client-Konten), Rand und Zentrale
-            können beide angemeldet sein. Ersatz Zentrale: Ist der Rand-Proxy länger weg, meldet die Zentrale die Leitung selbst an.</div></div>
+          <div class="hint">Mehrfachanmeldung: Der Anbieter erlaubt mehrere Anmeldungen desselben Kontos (z. B. Client-Konten), Proxy und Zentrale
+            können beide angemeldet sein. Ersatz Zentrale: Ist der Proxy länger weg, meldet die Zentrale die Leitung selbst an.</div></div>
         <div class="row"><div><label>Reserve</label><label class="check"><input type="checkbox" name="reserve" ${w.reserve ? "checked" : ""}>
             Reserveleitung</label></div><div class="hint">Anrufe über eine Reserveleitung klingeln bei allen Telefonen.</div></div></details>
       <div class="actions"><button class="primary" type="submit">${l ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
@@ -342,7 +342,7 @@ async function api(path, opts = {}) {
           ${r || D.module.fax === false ? "" : '<div class="hint">Für ein neues Fax: Tab „Zusätzliche Leistungsmerkmale“, „Faxnummer anlegen“. Dort wird die Rufnummer gleich mit angelegt.</div>'}</div>
         ${D.standorte.some(s => s.art === "rand") ? `<div><label>Im Notbetrieb an</label><select name="notbetrieb_an">${wahl([["", "niemand (nur bei Anschlüssen: dessen Apps)"],
           ...D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`])], r && r.notbetrieb_an)}</select>
-          <div class="hint">Ist der Rand-Proxy von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Apps dieses Anschlusses.</div></div>` : "<div></div>"}</div>
+          <div class="hint">Ist der Proxy von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Apps dieses Anschlusses.</div></div>` : "<div></div>"}</div>
       <div class="actions"><button class="primary" type="submit">${r ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
   // Ziel „ki“ (Assistent fragt nach der Person) oder „ki:<Anschluss>“ (Person vorgewählt)
   const kiName = (z) => z === "ki" ? "KI-Empfang" : z && z.startsWith("ki:")

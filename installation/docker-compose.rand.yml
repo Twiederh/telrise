@@ -9,7 +9,7 @@
 #   relay      Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1; Zugang und Geräteschlüssel aus ./wg/rand/)
 # Die Kopplung (standort.json) und die Daten des Rands (HA1, Leitungen, Zertifikat; alles 0600) liegen im Ordner ./wg
 # (install.sh --rand legt ihn an). Keine Klartext-Kennwörter der Geräte auf dem Rand, nur HA1.
-# RAND_OEFFENTLICH in .env: öffentliche IPv4, wenn der Rechner hinter NAT steht; leer = Adresse der Standardroute.
+# RAND_OEFFENTLICH in .env: öffentliche IPv4 hinter NAT, besser im Tab Proxy der Zentrale (gilt vor .env); leer = Adresse der Standardroute.
 name: cme-rand
 
 services:

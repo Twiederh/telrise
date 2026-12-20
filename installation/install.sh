@@ -902,7 +902,7 @@ standort_zuruecklegen() {
         [ ! -f "$CME_ZIEL/$d.vorher" ] || mv -f "$CME_ZIEL/$d.vorher" "$CME_ZIEL/$d"
     done
     local sch=--standort ort="die Karte Standorte"
-    [ "$RAND_MODUS" != 1 ] || { sch=--rand; ort="der Tab Rand-Proxy"; }
+    [ "$RAND_MODUS" != 1 ] || { sch=--rand; ort="der Tab Proxy"; }
     meldung "Die bisherige Kopplung ist wiederhergestellt. 'install.sh $sch' ohne Code startet den Proxy wieder in der bisherigen Version; zum Neukoppeln denselben Befehl erneut starten, solange $ort den Code zeigt."
 }
 
@@ -937,7 +937,7 @@ rand_traefik_holen() {
     local sha=$1 ziel="$CME_ZIEL/traefik/rand.yml" adresse
     adresse=$(rand_traefik_adresse "$sha")
     mkdir -p "$CME_ZIEL/traefik"
-    quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Traefik-Konfiguration des Rands (Version ${sha:0:7}) nicht erreichbar ($adresse)."; }
+    quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Traefik-Konfiguration des Proxys (Version ${sha:0:7}) nicht erreichbar ($adresse)."; }
     grep -q '^entryPoints:' "$ziel.neu" || { rm -f "$ziel.neu"; fehler "Unerwarteter Inhalt statt der Traefik-Konfiguration ($adresse)."; }
     chmod 0644 "$ziel.neu"
     mv "$ziel.neu" "$ziel"
@@ -983,7 +983,7 @@ print(str(e)[:200] if e else "")' "$antwort" 2>/dev/null) || text=""
             *) fehler "Kopplung abgelehnt (HTTP $http): ${text:-keine Begründung}" ;;
         esac
     fi
-    python3 - "$antwort" "$ordner" "$zentrale" "$WG_PORT" "$modus" "$TUNNEL_WEB_PORT" <<'PY' || { rm -f "$antwort" "$ordner/.standort.json.tmp"; : >"$ordner/.code-verbraucht"; fehler "Unerwartete Antwort der Zentrale bei der Kopplung. Der Code ist damit verbraucht: bitte in der Zentrale (Karte Standorte bzw. Tab Rand-Proxy) einen neuen Code erzeugen und den neuen Befehl ausführen."; }
+    python3 - "$antwort" "$ordner" "$zentrale" "$WG_PORT" "$modus" "$TUNNEL_WEB_PORT" <<'PY' || { rm -f "$antwort" "$ordner/.standort.json.tmp"; : >"$ordner/.code-verbraucht"; fehler "Unerwartete Antwort der Zentrale bei der Kopplung. Der Code ist damit verbraucht: bitte in der Zentrale (Karte Standorte bzw. Tab Proxy) einen neuen Code erzeugen und den neuen Befehl ausführen."; }
 import json, os, re, sys
 quelle, ordner, zentrale, wg_port, modus, web_port = sys.argv[1:7]
 try:
@@ -1078,7 +1078,7 @@ standort_main() {
     # in_karte: mit Präposition („in der Karte Standorte“ / „im Tab Rand-Proxy“)
     local was="des Standort-Proxys" art="Standort-Proxy" karte="Karte Standorte" in_karte="in der Karte Standorte" schalter=--standort
     if [ "$RAND_MODUS" = 1 ]; then
-        was="des Rand-Proxys"; art="Rand-Proxy"; karte="Tab Rand-Proxy"; in_karte="im Tab Rand-Proxy"; schalter=--rand
+        was="des Proxys"; art="Proxy"; karte="Tab Proxy"; in_karte="im Tab Proxy"; schalter=--rand
     fi
     meldung "== Installation $was, $(date -Iseconds) =="
     local code="" zentrale="" hat_code=0 tag="" name rc pub start ende lan domain zentrale_ip
@@ -1111,7 +1111,7 @@ standort_main() {
     fi
     # Der Rand ist öffentlich, die Zentrale nicht: nur „Zentrale verbindet“
     if [ "$RAND_MODUS" = 1 ] && { [ -n "$zentrale" ] || { [ "$hat_code" = 1 ] && [ -z "$verbindet" ]; }; }; then
-        fehler "Der Rand-Proxy braucht --zentrale-verbindet <Schlüssel der Zentrale>@<Tunneladresse> (Befehl aus dem Tab „Rand-Proxy“ der Zentrale)."
+        fehler "Der Proxy braucht --zentrale-verbindet <Schlüssel der Zentrale>@<Tunneladresse> (Befehl aus dem Tab „Proxy“ der Zentrale)."
     fi
     if [ -n "$verbindet" ]; then
         read -r v_pub v_ip v_zentrale <<<"$(zentrale_verbindet_pruefen "$verbindet")"
@@ -1135,7 +1135,7 @@ standort_main() {
     flock -n 9 || fehler "install.sh läuft bereits (Sperre $CME_ZIEL/.install.lock). Bitte das Ende abwarten."
     if [ "$hat_code" = 0 ] && ! standort_gekoppelt; then
         if [ "$RAND_MODUS" = 1 ]; then
-            fehler "Dieser Rand-Proxy ist noch nicht gekoppelt: erst koppeln mit install.sh --rand <Code> --zentrale-verbindet <Schlüssel>@<Tunneladresse> (Befehl aus dem Tab „Rand-Proxy“ der Zentrale)."
+            fehler "Dieser Proxy ist noch nicht gekoppelt: erst koppeln mit install.sh --rand <Code> --zentrale-verbindet <Schlüssel>@<Tunneladresse> (Befehl aus dem Tab „Proxy“ der Zentrale)."
         fi
         fehler "Dieser Standort ist noch nicht gekoppelt: erst koppeln mit install.sh --standort <Code> --zentrale https://<Name der Zentrale> (Code aus der Karte „Standorte“ der Zentrale)."
     fi
@@ -1252,7 +1252,7 @@ standort_main() {
         lan=$(env_wert RAND_OEFFENTLICH)
         [ -n "$lan" ] || lan=$(host_ip)
         meldung ""
-        meldung "Der Rand-Proxy läuft, der Tunnel zur Zentrale steht."
+        meldung "Der Proxy läuft, der Tunnel zur Zentrale steht."
         meldung "Von außen erreichbar sein müssen: TCP 80, 443, 5060, 5061 und UDP 5060, 51820, 40000-40199 an $lan."
         meldung "  Protokoll dieser Installation: $CME_LOG"
         return 0

@@ -185,12 +185,12 @@ if not ohne_flask:
         check("standort_5" not in rows, "Rand ohne Zeile standort_<id>")
         return rows["rand"]
     x = rz()
-    check(x["state"] == "ok" and x["tab"] == "rand" and x["title"] == "Rand-Proxy Rand" and "Alle Leitungen am Rand angemeldet." in x["detail"],
+    check(x["state"] == "ok" and x["tab"] == "rand" and x["title"] == "Proxy Rand" and "Alle Leitungen am Proxy angemeldet." in x["detail"],
           f"Rand OK {x}")
     x = rz(rand={"notbetrieb": False, "leitungen": [{"id": 7, "name": "Easybell", "anbieter": False, "ersatz_aktiv": False}]})
     check(x["state"] == "warn" and "Beim Anbieter nicht angemeldet: Easybell." in x["detail"], "Leitung beim Anbieter nicht angemeldet -> WARN")
     x = rz(rand={"notbetrieb": None, "leitungen": [{"id": 7, "name": "Easybell", "anbieter": None, "ersatz_aktiv": False}]})
-    check(x["state"] == "ok" and "1 Leitung(en) ohne Meldung des Rands." in x["detail"], "ältere Fassung des Rands: ohne Meldung, kein Fehler")
+    check(x["state"] == "ok" and "1 Leitung(en) ohne Meldung des Proxys." in x["detail"], "ältere Fassung des Rands: ohne Meldung, kein Fehler")
     x = rz(tunnel="weg", seit=J - 700, rand={"leitungen": [{"id": 7, "name": "E", "anbieter": None, "ersatz_aktiv": True}]})
     check(x["state"] == "bad" and "Ersatz Zentrale" in x["detail"], "Tunnel lange weg mit Ersatz -> BAD")
     check(rz(tunnel="unbekannt")["state"] == "bad", "Rand: wg unbekannt -> BAD")

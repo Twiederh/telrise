@@ -2,7 +2,7 @@
 """Rand-Proxy ohne install.sh koppeln (Portainer-Stack installation/docker-compose.rand.portainer.yml), nur
 Standardbibliothek. wg.sh rand startet das Skript, wenn KOPPEL_CODE gesetzt ist:
 
-  KOPPEL_CODE  Einmalcode aus dem Tab „Rand-Proxy“ der Zentrale (30 min gültig, gilt einmal)
+  KOPPEL_CODE  Einmalcode aus dem Tab „Proxy“ der Zentrale (30 min gültig, gilt einmal)
   ZENTRALE     <öffentlicher Schlüssel der Zentrale>@<Tunneladresse des Rand-Proxys>
 
 Wie install.sh --rand … --zentrale-verbindet: vorlaeufig.key aus dem Code ableiten und eine standort.json ohne Token
@@ -30,7 +30,7 @@ PAUSE = float(os.environ.get("KOPPELN_PAUSE", "5"))
 PRAEFIX = b"cme-standort-vorlaeufig\0"       # standort_proxy.py und install.sh
 CODE = r"[A-Za-z0-9_-]{16,64}"
 SCHLUESSEL = r"[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]="
-NEUER_CODE = "Bitte im Tab „Rand-Proxy“ der Zentrale einen neuen Code erzeugen und im Stack eintragen."
+NEUER_CODE = "Bitte im Tab „Proxy“ der Zentrale einen neuen Code erzeugen und im Stack eintragen."
 
 
 def log(text: str) -> None:
@@ -98,7 +98,7 @@ def main() -> int:
     try:
         zentrale_pub, wg_ip, zentrale_ip = ziel(os.environ.get("ZENTRALE", "").strip())
     except ValueError:
-        log("ZENTRALE ungültig, erwartet <Schlüssel der Zentrale>@<Tunneladresse> aus dem Tab „Rand-Proxy“.")
+        log("ZENTRALE ungültig, erwartet <Schlüssel der Zentrale>@<Tunneladresse> aus dem Tab „Proxy“.")
         return 1
     merk = hashlib.sha256(code.encode()).hexdigest()
     datei, vorher, vorl = DATEN / "standort.json", DATEN / "standort.json.vorher", DATEN / "vorlaeufig.key"
@@ -143,7 +143,7 @@ def main() -> int:
             break
         jetzt = time.monotonic()
         if jetzt - start > FRIST:
-            grund = "die Zentrale hat den Tunnel nicht aufgebaut (Adresse im Tab „Rand-Proxy“ und UDP 51820 prüfen)."
+            grund = "die Zentrale hat den Tunnel nicht aufgebaut (Adresse im Tab „Proxy“ und UDP 51820 prüfen)."
             break
         if jetzt - gemeldet > 60:
             log("Zentrale noch nicht erreichbar" if not status else f"Zentrale antwortet mit HTTP {status}, neuer Versuch")
