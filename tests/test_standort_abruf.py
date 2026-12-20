@@ -336,6 +336,11 @@ check(not (rd / "tls" / "cert.pem").exists() and not (rd / "tls" / "key.pem").ex
 check("tls" not in json.loads(tdat.read_text()), "tls null: Traefik ohne Zertifikat")
 check(json.loads((rd / "push.json").read_text()) is None, "push null: push.json null")
 check(not list(rd.rglob(".*.tmp")), "keine Zwischendateien")
+# öffentliche Adresse aus der Oberfläche der Zentrale
+for wert, soll in (("203.0.113.5", "203.0.113.5\n"), ("kaputt", "203.0.113.5\n"), (None, "")):
+    antwort.update(status=200, koerper=json.dumps({"ok": True, "notruf": None, "absender": {}, "rand": dict(rb2, oeffentlich=wert)}).encode())
+    abruf.abrufen()
+    check((rd / "oeffentlich").read_text() == soll, f"öffentliche Adresse {wert!r} -> {soll!r}")
 # kaputter Rand-Block: Fehler, nichts geschrieben
 vorher_l = (rd / "leitungen.json").read_bytes()
 antwort.update(status=200, koerper=json.dumps({"ok": True, "rand": {"ha1": "kaputt"}}).encode())

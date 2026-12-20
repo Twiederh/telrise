@@ -15,7 +15,7 @@
     laeuft = true;
     try {
       const j = await api("/api/anlage");
-      if (!j.ok) { karte.innerHTML = `<h2>Rand-Proxy</h2><div class="body"><div class="msg bad">${esc(j.error || "Fehler beim Laden")}</div></div>`; return; }
+      if (!j.ok) { karte.innerHTML = `<h2>Proxy</h2><div class="body"><div class="msg bad">${esc(j.error || "Fehler beim Laden")}</div></div>`; return; }
       D = j;
       const r = rand();
       if (window.UMGEBUNG && !AGENT) AGENT = !!(await window.UMGEBUNG.laden());
@@ -30,7 +30,9 @@
     } finally { laeuft = false; }
   }
 
-  const NEUSTART = "Kamailio der Zentrale startet dabei neu (Weg über den Rand-Proxy an oder aus): laufende Gespräche können abbrechen.";
+  const NEUSTART = "Kamailio der Zentrale startet dabei neu (Weg über den Proxy an oder aus): laufende Gespräche können abbrechen.";
+  const OEFF_HINWEIS = `<div class="hint">Öffentliche IP-Adresse nur eintragen, wenn der Proxy hinter einem Router mit Portweiterleitung steht:
+    die Adresse des Internetanschlusses. Ohne sie fehlt bei Gesprächen von außen der Ton. Der Proxy übernimmt eine Änderung binnen etwa 90 Sekunden.</div>`;
   // Anmeldung einer Leitung beim Anbieter laut Meldung des Rands (z.anbieter: true/false/null = unbekannt)
   const anbieter = (l) => l.ersatz_aktiv ? badge("warn", "Zentrale hält die Leitung (Ersatz)")
     : l.anbieter === true ? badge("ok", "beim Anbieter angemeldet")
@@ -45,13 +47,14 @@
     const meld = MELDUNG ? `<div class="msg ${MELDUNG.ok ? "ok" : "bad"}">${esc(MELDUNG.text)}</div>` : "";
     const hinweis = `<div class="hint">Ein Rechner draußen mit fester Adresse (z. B. ein kleiner Server im Rechenzentrum). Apps und Leitungen
       erreichen die Anlage über ihn; die Zentrale verbindet sich zu ihm, sie braucht dafür keine Portweiterleitung. Ist die Zentrale weg,
-      nehmen die Apps über den Rand weiter Anrufe an (Notbetrieb). Höchstens ein Rand-Proxy je Anlage.</div>`;
+      nehmen die Apps über den Proxy weiter Anrufe an (Notbetrieb). Höchstens ein Proxy je Anlage.</div>`;
     if (!r) {
-      karte.innerHTML = `<h2>Rand-Proxy</h2><div class="body">${hinweis}
-        <form data-rand="anlegen" autocomplete="off"><div class="row"><div><label>Name</label><input name="name" required maxlength="60" value="Rand"></div>
-          <div><label>Adresse des Rand-Proxys</label><input name="proxy_adresse" class="mono" required maxlength="259" placeholder="rand.example.de"></div></div>
-          <div class="hint">IPv4-Adresse oder DNS-Name, optional mit :Port (Standard 51820, UDP am Rand-Proxy).</div>
-          <div class="actions"><button class="primary" type="submit">Rand-Proxy anlegen</button></div><div class="msg"></div></form></div>`;
+      karte.innerHTML = `<h2>Proxy</h2><div class="body">${hinweis}
+        <form data-rand="anlegen" autocomplete="off"><div class="row"><div><label>Name</label><input name="name" required maxlength="60" value="Internet"></div>
+          <div><label>Adresse des Proxys</label><input name="proxy_adresse" class="mono" required maxlength="259" placeholder="proxy.example.de"></div>
+          <div><label>Öffentliche IP-Adresse</label><input name="oeffentlich" class="mono" maxlength="15" placeholder="leer = Proxy hat selbst eine"></div></div>
+          <div class="hint">IPv4-Adresse oder DNS-Name, optional mit :Port (Standard 51820, UDP am Proxy).</div>${OEFF_HINWEIS}
+          <div class="actions"><button class="primary" type="submit">Proxy anlegen</button></div><div class="msg"></div></form></div>`;
       return;
     }
     const leitungen = D.leitungen.filter(l => l.standort === r.id);
@@ -61,40 +64,42 @@
     if (r.proxy) {
       const z = ZUSTAND;
       const rz = z && z.rand || {};
-      const nb = rz.notbetrieb === true ? badge("bad", "Rand im Notbetrieb") : rz.notbetrieb === false ? badge("ok", "kein Notbetrieb")
+      const nb = rz.notbetrieb === true ? badge("bad", "Proxy im Notbetrieb") : rz.notbetrieb === false ? badge("ok", "kein Notbetrieb")
         : badge("", "Notbetrieb unbekannt");
       kopplung = `<div>${tunnel(z)} ${nb} <span class="mono">${esc(r.wg_ip || "")}</span></div>
-        ${z && rz.adressen === false ? '<div class="hint">Die Zentrale hat noch kein Zertifikat mit öffentlichem Namen: Apps und Leitungen gehen über den Rand, Anrufe an Adressen (name@domain) nicht.</div>' : ""}
+        ${z && rz.adressen === false ? '<div class="hint">Die Zentrale hat noch kein Zertifikat mit öffentlichem Namen: Apps und Leitungen gehen über den Proxy, Anrufe an Adressen (name@domain) nicht.</div>' : ""}
         <div class="muted">${z ? `Abruf ${z.abruf === "nie" ? "noch nie" : esc(z.zuletzt || "")}${z.abruf === "alt" ? " (zu alt)" : ""}` : r.zuletzt ? `Abruf ${esc(r.zuletzt)}` : "noch kein Abruf"}</div>
         <div class="actions">${knopf("entkoppeln", "Entkoppeln", "small danger")}</div>`;
     } else if (r.kopplung_bis && r.kopplung_bis * 1000 > Date.now()) {
       kopplung = `<div class="muted">Code gültig bis ${uhrzeit(r.kopplung_bis)}</div>
         ${KOPPLUNG ? `<div class="geraet"><input class="mono" readonly value="${esc(KOPPLUNG)}" style="flex:1;min-width:260px" onclick="this.select()">${knopf("kopieren", "Kopieren")}</div>
-          <div class="hint">Auf dem Rand-Proxy als root ausführen. Der Code gilt einmal. Dort muss UDP
+          <div class="hint">Auf dem Proxy als root ausführen. Der Code gilt einmal. Dort muss UDP
             ${esc(r.proxy_adresse.includes(":") ? r.proxy_adresse.split(":")[1] : "51820")} von der Zentrale aus erreichbar sein.</div>
           ${PORTAINER ? `<details data-portainer ${PORTAINER.offen ? "open" : ""}><summary>Oder mit Portainer (Server mit vorhandenem Traefik)</summary>
             <div class="hint">In Portainer „Add stack“ → „Web editor“, den Inhalt der <a href="${esc(PORTAINER.stack)}" target="_blank" rel="noopener">Stack-Datei</a>
-              einfügen. Unter „Environment variables“ → „Advanced mode“ diese Variablen einfügen und „Deploy the stack“. Der Rand-Proxy koppelt sich dann selbst.</div>
+              einfügen. Unter „Environment variables“ → „Advanced mode“ diese Variablen einfügen und „Deploy the stack“. Der Proxy koppelt sich dann selbst.</div>
             <textarea class="mono" readonly rows="4" style="width:100%" onclick="this.select()">${esc(PORTAINER.variablen)}</textarea>
             ${/^RAND_HOST=$/m.test(PORTAINER.variablen) ? '<div class="hint">RAND_HOST ist leer, weil die Zentrale noch kein Zertifikat hat: den öffentlichen Namen des SIP-Gateways eintragen.</div>' : ""}
             <div class="actions">${knopf("kopieren-portainer", "Variablen kopieren")}</div></details>` : ""}` : ""}
         <div class="actions">${knopf("verwerfen", "Verwerfen")}</div>`;
     } else {
-      kopplung = AGENT ? `<div class="actions">${knopf("koppeln", "Rand-Proxy koppeln", "primary")}</div>`
+      kopplung = AGENT ? `<div class="actions">${knopf("koppeln", "Proxy koppeln", "primary")}</div>`
         : '<div class="muted">Koppeln geht nur in der Installation (mit Dienste-Agent).</div>';
     }
-    karte.innerHTML = `<h2>Rand-Proxy</h2><div class="body">${hinweis}
+    karte.innerHTML = `<h2>Proxy</h2><div class="body">${hinweis}
       <form data-rand="speichern" autocomplete="off"><div class="row"><div><label>Name</label><input name="name" required maxlength="60" value="${esc(r.name)}"></div>
-        <div><label>Adresse des Rand-Proxys</label><input name="proxy_adresse" class="mono" required maxlength="259" value="${esc(r.proxy_adresse || "")}"></div></div>
+        <div><label>Adresse des Proxys</label><input name="proxy_adresse" class="mono" required maxlength="259" value="${esc(r.proxy_adresse || "")}"></div>
+          <div><label>Öffentliche IP-Adresse</label><input name="oeffentlich" class="mono" maxlength="15" placeholder="leer = Proxy hat selbst eine" value="${esc(r.oeffentlich || "")}"></div></div>
+        ${OEFF_HINWEIS}
         <div class="actions"><button class="primary" type="submit">Speichern</button>${r.proxy || (r.kopplung_bis && r.kopplung_bis * 1000 > Date.now()) ? "" : knopf("loeschen", "Löschen", "small danger")}</div>
         <div class="msg"></div></form>
       <h3>Kopplung</h3>${kopplung}${meld}
-      <h3>Leitungen am Rand</h3>
+      <h3>Leitungen am Proxy</h3>
       ${leitungen.length ? `<ul>${leitungen.map(l => `<li>${esc(l.name)} <span class="muted mono">${esc(l.host)}</span>
           ${r.proxy && lz[l.id] ? anbieter(lz[l.id]) : ""}
           ${l.mehrfach ? badge("neutral", "Mehrfachanmeldung") : ""}${l.ersatz ? badge("neutral", "Ersatz Zentrale") : ""}${l.reserve ? badge("neutral", "Reserve") : ""}</li>`).join("")}</ul>`
-        : '<div class="muted">Noch keine. Im Tab Anlage bei einer Leitung als Ort den Rand-Proxy wählen.</div>'}
-      <div class="hint">Leitungen am Rand meldet der Rand-Proxy beim Anbieter an. Mit „Ersatz Zentrale“ meldet der Rand
+        : '<div class="muted">Noch keine. Im Tab Anlage bei einer Leitung als Ort den Proxy wählen.</div>'}
+      <div class="hint">Leitungen am Proxy meldet der Proxy beim Anbieter an. Mit „Ersatz Zentrale“ meldet der Proxy
         die Leitung 5 Minuten nach dem Ausfall des Tunnels ab, die Zentrale meldet sie erst danach selbst an (etwa 6½ bis 8½ Minuten nach
         dem Ausfall; sie bemerkt ihn erst, wenn der letzte Handshake 3 Minuten zurückliegt). Dazwischen ist die Leitung etwa 1½ bis
         3½ Minuten bei niemandem angemeldet – mit Absicht, damit sie nie doppelt angemeldet ist. Nach 5 Minuten stabilem Tunnel gibt die
@@ -106,7 +111,10 @@
     if (!f) return;
     e.preventDefault();
     const r = rand(), btn = f.querySelector("button[type=submit]");
-    const b = { name: f.elements.name.value, proxy_adresse: f.elements.proxy_adresse.value.trim(), ...(r ? {} : { art: "rand", neu: true }) };
+    const b = { name: f.elements.name.value, proxy_adresse: f.elements.proxy_adresse.value.trim(),
+      oeffentlich: f.elements.oeffentlich.value.trim(), ...(r ? {} : { art: "rand", neu: true }) };
+    if (r && r.proxy && b.oeffentlich !== (r.oeffentlich || "")
+        && !confirm("Der Proxy startet mit der neuen öffentlichen Adresse neu: laufende Gespräche über ihn brechen ab. Fortfahren?")) return;
     btn.disabled = true;
     const j = await api(`/api/anlage/standort/${r ? r.id : "neu"}`, { method: "PUT", body: JSON.stringify(b) });
     btn.disabled = false;
@@ -125,13 +133,13 @@
     if (art === "kopieren-portainer") { k.textContent = await kopieren(PORTAINER.variablen) ? "Kopiert" : "Bitte markieren"; return; }
     if (art === "verwerfen") { await api(basis + "/kopplung", { method: "DELETE" }); KOPPLUNG = null; return laden(); }
     if (art === "entkoppeln") {
-      if (!confirm("Apps und Leitungen über den Rand-Proxy sind dann nicht erreichbar, bis er neu gekoppelt ist.\n\n" + NEUSTART)) return;
+      if (!confirm("Apps und Leitungen über den Proxy sind dann nicht erreichbar, bis er neu gekoppelt ist.\n\n" + NEUSTART)) return;
       const j = await api(basis + "/proxy", { method: "DELETE" });
       if (!j.ok) MELDUNG = { ok: false, text: j.error || "Fehler" };
       return laden();
     }
     if (art === "loeschen") {
-      if (!confirm("Rand-Proxy löschen?")) return;
+      if (!confirm("Proxy löschen?")) return;
       const j = await api(basis, { method: "DELETE" });
       if (!j.ok) MELDUNG = { ok: false, text: j.error || "Fehler" };
       await laden();
@@ -139,7 +147,7 @@
       return;
     }
     // koppeln: Einmalcode, bei ausgeschaltetem Tunnel erst nach Rückfrage (Agent schaltet STANDORTE ein)
-    if (!confirm("Rand-Proxy koppeln? " + NEUSTART)) return;
+    if (!confirm("Proxy koppeln? " + NEUSTART)) return;
     k.disabled = true;
     let j = await api(basis + "/kopplung", { method: "POST", body: "{}" });
     if (!j.ok && j.bestaetigen) {

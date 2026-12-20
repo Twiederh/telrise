@@ -128,7 +128,7 @@ def i17_installieren():
                 "AGENT_REGISTRY_HTTP": "1", "CME_PRUEFUNG_ARCH": "0"}
     rc, out = befehl(["bash", "/installation/install.sh", "--rand", d["code"], "--zentrale-verbindet", d["verbindet"]],
                      umgebung)
-    pruefe(rc == 0 and "Der Rand-Proxy läuft, der Tunnel zur Zentrale steht." in out,
+    pruefe(rc == 0 and "Der Proxy läuft, der Tunnel zur Zentrale steht." in out,
            f"install.sh --rand: Exit {rc}\n{out[-3000:]}")
     dauer = time.monotonic() - beginn
     c = container()

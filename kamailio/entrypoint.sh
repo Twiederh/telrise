@@ -10,8 +10,8 @@ set -eu
 # nur kurz (DHCP), läuft er weiter. Notrufleitung für den Notbetrieb: notruf.json (Abruf) per RPC in die htable notruf,
 # bei jeder Änderung neu; das Kennwort steht nur dort im Speicher.
 # Rand-Proxy (KAMAILIO_ROLLE=rand, Stack installation/docker-compose.rand.yml): Vorlage rand.cfg.template, Tabellen und
-# Füllen über rand_tabellen.py. Draußen: Adresse der Standardroute, RAND_OEFFENTLICH (öffentliche IPv4) nur als
-# Überschreibung; liegt sie nicht auf dem Rechner (NAT davor), bindet Kamailio die lokale und nennt die öffentliche
+# Füllen über rand_tabellen.py. Draußen: Adresse der Standardroute; öffentliche IPv4 aus der Oberfläche der Zentrale
+# (rand/oeffentlich), sonst RAND_OEFFENTLICH; liegt sie nicht auf dem Rechner (NAT davor), bindet Kamailio die lokale und nennt die öffentliche
 # (advertise). Tunneladressen aus standort.json, Daten aus WG_DATA/rand/ (Abruf). Tabellen (HA1, Zugänge der Leitungen,
 # uac_reg) nur unter /run/kamailio (0600), im Datenordner nur Verweise; alle 20 s neu, nur bei Änderung geladen.
 # Ändern sich Adressen, Realm, Gateway-Name oder gibt es nun (k)ein Zertifikat: Ende (Docker startet neu).
@@ -22,6 +22,8 @@ if [ "${KAMAILIO_ROLLE:-}" = rand ]; then
   fi
   WG_DATA="${WG_DATA:-/data/wg}"
   RD="$WG_DATA/rand"
+  # Öffentliche Adresse: aus der Oberfläche der Zentrale (Abruf), sonst RAND_OEFFENTLICH, sonst leer
+  oeffentlich() { grep -E "$IP_RE" "$RD/oeffentlich" 2>/dev/null || printf %s "${RAND_OEFFENTLICH:-}"; }
   DATA="${KAMAILIO_DATA:-/data/kamailio}"
   DBDIR="$DATA/db"
   LOG_LEVEL="${KAMAILIO_LOG_LEVEL:-2}"
@@ -44,7 +46,7 @@ PY
   adresse_da() { ip -4 -o addr show 2>/dev/null | grep -q " inet $1/"; }
   tls_da() { [ -s "$RD/tls/cert.pem" ] && [ -s "$RD/tls/key.pem" ]; }
   # Zustand, bei dessen Änderung neu gestartet wird (ohne Inhalt des Zertifikats: das lädt tls.reload)
-  zustand() { echo "$(kopplung || true)|$(lokal)|$(python3 "$HILFE" namen "$RD")|$(tls_da && echo tls)"; }
+  zustand() { echo "$(kopplung || true)|$(lokal)|$(oeffentlich)|$(python3 "$HILFE" namen "$RD")|$(tls_da && echo tls)"; }
   i=0
   until K=$(kopplung) && adresse_da "${K%% *}" && LOKAL=$(lokal) && [ -n "$LOKAL" ]; do
     [ "${1:-}" = check ] || [ "${1:-}" = erzeugen ] && { echo "kamailio: standort.json in $WG_DATA fehlt, Tunneladresse oder Standardroute fehlt" >&2; exit 1; }
@@ -54,7 +56,8 @@ PY
   done
   WG_IP=${K%% *}
   ZENTRALE=${K##* }
-  OEFF=${RAND_OEFFENTLICH:-$LOKAL}
+  HINTER_NAT=$(oeffentlich)        # nicht RAND_OEFFENTLICH überschreiben: auf die fällt oeffentlich() zurück
+  OEFF=${HINTER_NAT:-$LOKAL}
   # klein: die Vorlage vergleicht Hosts der Route klein geschrieben
   OEFF=$(printf %s "$OEFF" | tr A-Z a-z)
   LOKAL=$(printf %s "$LOKAL" | tr A-Z a-z)
@@ -117,7 +120,7 @@ TLSCFG
     sed -i "1a #!define WITH_TEST_DRAUSSEN\n#!define TEST_DRAUSSEN \"$RAND_TEST_DRAUSSEN\"" /run/kamailio/kamailio.cfg
     echo "kamailio: Testanlage - $RAND_TEST_DRAUSSEN gilt als draußen (RAND_TEST_DRAUSSEN)"
   fi
-  echo "kamailio: Rand-Proxy draußen ${OEFF}${RAND_OEFFENTLICH:+ (lokal $LOKAL)} UDP/TCP 5060${TLS:+, TLS 5061 als $TLS_NAME}, Zentrale ${ZENTRALE} über den Tunnel ${WG_IP}, Realm ${REALM}"
+  echo "kamailio: Rand-Proxy draußen ${OEFF}${HINTER_NAT:+ (lokal $LOKAL)} UDP/TCP 5060${TLS:+, TLS 5061 als $TLS_NAME}, Zentrale ${ZENTRALE} über den Tunnel ${WG_IP}, Realm ${REALM}"
   [ "${1:-}" = check ] && exec kamailio -c -f /run/kamailio/kamailio.cfg
   [ "${1:-}" = erzeugen ] && exit 0
 

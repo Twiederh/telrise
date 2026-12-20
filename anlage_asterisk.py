@@ -47,9 +47,9 @@ NACHHOLEN = 10          # s, so oft wird ein gescheitertes Neuladen wiederholt
 AUFLOESEN = 600         # s, so oft werden die Adressen der Leitungen ohne Anmeldung neu aufgelöst (Datei leitungen)
 TLS_OHNE_ANMELDUNG = "Leitung über TLS nur mit Anmeldung: ohne Anmeldung erreicht der Anbieter die Anlage nicht."
 STANDORT_ARTEN = ("standort", "rand")      # rand: Rand-Proxy (höchstens einer, Kopplung nur „Zentrale verbindet“)
-RAND_SCHON = "Es gibt schon einen Rand-Proxy."
-RAND_NUR_UDP_TCP = "Am Rand-Proxy gehen nur UDP- und TCP-Leitungen mit Anmeldung."
-RAND_OHNE_ADRESSE = "Der Rand-Proxy braucht die Adresse des Proxys: die Zentrale verbindet sich dorthin."
+RAND_SCHON = "Es gibt schon einen Proxy."
+RAND_NUR_UDP_TCP = "Am Proxy gehen nur UDP- und TCP-Leitungen mit Anmeldung."
+RAND_OHNE_ADRESSE = "Der Proxy braucht eine Adresse: die Zentrale verbindet sich dorthin."
 ERSATZ_MIT_MEHRFACH = ("Ersatz Zentrale nur ohne Mehrfachanmeldung: Erlaubt der Anbieter mehrere Anmeldungen, "
                        "ist die Zentrale ohnehin dauernd mit angemeldet.")
 RAND_ERSATZ_NACH = 300  # s Tunnel zum Rand weg, bis die Zentrale Leitungen „Ersatz Zentrale“ selbst anmeldet, und s stabiler
@@ -141,8 +141,8 @@ def leitungen_kaputt(d: waehlplan.Daten, zustand: dict) -> dict:
         elif zustand.get(i) == "abgelehnt":
             kaputt[i] = "abgelehnt. Die Gegenstelle nimmt die Anmeldung nicht an, bitte Benutzername und Kennwort prüfen."
         elif zustand.get(i) == "nicht erreichbar" and l.get("standort") in rand:
-            kaputt[i] = ("nicht erreichbar. Der Tunnel zum Rand-Proxy steht nicht, der Rand ist im Notbetrieb oder meldet die"
-                         " Leitung nicht beim Anbieter angemeldet (Zustand im Tab Rand-Proxy).")
+            kaputt[i] = ("nicht erreichbar. Der Tunnel zum Proxy steht nicht, der Proxy ist im Notbetrieb oder meldet die"
+                         " Leitung nicht beim Anbieter angemeldet (Zustand im Tab Proxy).")
         elif zustand.get(i) == "nicht erreichbar":
             kaputt[i] = "nicht erreichbar. Bitte Server, Port und Transport prüfen." + (
                 " Eine TK-Anlage muss diese Anlage außerdem als Gegenstelle eintragen (bei der Cisco CME: Dial-Peer mit"
@@ -223,7 +223,7 @@ def hinweise(d: waehlplan.Daten, zustand: dict, verbraucht: dict, unaufloesbar=f
                 melde("bad", f"Leitung {name}: über TLS nur mit Anmeldung, ohne Anmeldung erreicht der Anbieter die Anlage nicht.")
             continue
         if waehlplan.am_rand(d, l) and not any(x["id"] == l["standort"] and x.get("proxy") for x in d.standorte):
-            melde("bad", f"Leitung {name}: liegt am Rand-Proxy, der ist nicht gekoppelt. Über diese Leitung geht nichts, "
+            melde("bad", f"Leitung {name}: liegt am Proxy, der ist nicht gekoppelt. Über diese Leitung geht nichts, "
                          "bis er gekoppelt ist oder die Leitung an der Zentrale liegt.")
         if not l["anmelden"] and l.get("host") in unaufloesbar:
             melde("warn", f"Leitung {name}: {l['host']} lässt sich nicht auflösen. Anrufe von draußen kommen nur von den "
@@ -773,7 +773,7 @@ class AsteriskAnlage:
         jetzt_an = self.ersatz.takt(jetzt, self._tunnel_weg, kandidaten)
         if jetzt_an != vorher or direkt != self._direkt:
             if direkt != self._direkt:
-                print(f"Anlage: Leitungen mit Mehrfachanmeldung am Rand gehen {'direkt' if direkt else 'wieder über den Rand'} "
+                print(f"Anlage: Leitungen mit Mehrfachanmeldung am Proxy gehen {'direkt' if direkt else 'wieder über den Proxy'} "
                       f"hinaus ({', '.join(str(i) for i in sorted(direkt ^ self._direkt))})", flush=True)
             self._direkt = direkt
             self.ersatz_anwenden(vorher, frozenset(jetzt_an))
@@ -786,7 +786,7 @@ class AsteriskAnlage:
         schreiben und neue anmelden. Das Kürzel des Rands steht nie im Protokoll, nur die Nummer der Leitung."""
         weg, neu = vorher - nachher, nachher - vorher
         for l in sorted(weg):
-            print(f"Anlage: Tunnel zum Rand-Proxy steht wieder, Leitung {l} an den Rand zurückgegeben", flush=True)
+            print(f"Anlage: Tunnel zum Proxy steht wieder, Leitung {l} an den Proxy zurückgegeben", flush=True)
             if self.ami:
                 try:
                     self.ami.command(f"pjsip send unregister leitung-{l}")
@@ -794,7 +794,7 @@ class AsteriskAnlage:
                     print(f"Anlage: Leitung {l} nicht abgemeldet ({e})", flush=True)
         self.schreiben()
         for l in sorted(neu):
-            print(f"Anlage: Tunnel zum Rand-Proxy weg, die Zentrale meldet Leitung {l} selbst an (Ersatz Zentrale)", flush=True)
+            print(f"Anlage: Tunnel zum Proxy weg, die Zentrale meldet Leitung {l} selbst an (Ersatz Zentrale)", flush=True)
             if self.ami and not self.offen:
                 try:
                     self.ami.command(f"pjsip send register leitung-{l}")
@@ -1219,6 +1219,12 @@ class AsteriskAnlage:
                     raise AnlageError(str(e)) from None
                 if st_art == "rand" and not werte["adresse"]:
                     raise AnlageError(RAND_OHNE_ADRESSE)
+                if st_art == "rand" and ("oeffentlich" in b or not alt):
+                    try:
+                        oeff = standort_proxy.oeffentlich_pruefen(b.get("oeffentlich"))
+                    except ValueError as e:
+                        raise AnlageError(str(e)) from None
+                    self.db.put(standort_proxy.DOK_RAND, {"oeffentlich": oeff})
                 if not alt:
                     return {"id": c.execute("INSERT INTO standort (name, vorwahl, notruf_leitung, proxy_adresse, art) "
                                             "VALUES (:name, :vorwahl, :notruf, :adresse, :art)",
@@ -1259,7 +1265,7 @@ class AsteriskAnlage:
                 name = _name(b)
                 ort = self._vorhanden(d.standorte, "id", self._id(b.get("standort")), "Den Standort")
                 if ort["art"] == "rand":
-                    raise AnlageError("Am Rand-Proxy gibt es keine Anschlüsse, nur Leitungen.")
+                    raise AnlageError("Am Proxy gibt es keine Anschlüsse, nur Leitungen.")
                 standort = ort["id"]
                 c.execute("BEGIN IMMEDIATE")              # Rufnummer und Anschluss zusammen, sonst zeigt abgehend ins Leere
                 try:
@@ -1697,7 +1703,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         mit_sprache = any(m.get("sprache") for m in d.menues)      # sonst den Dienst gar nicht fragen
         erkennung = menue.erkennung() if mit_sprache else None
         unbekannt = menue.unbekannte(d.menues, waehlplan.namen(d)) if erkennung else {}
-        return jsonify(ok=True, standorte=d.standorte, gruppen=d.gruppen, rufnummern=d.rufnummern,
+        import standort_proxy
+        orte = [{**s, "oeffentlich": standort_proxy.rand_oeffentlich(an.db)} if s["art"] == "rand" else s for s in d.standorte]
+        return jsonify(ok=True, standorte=orte, gruppen=d.gruppen, rufnummern=d.rufnummern,
                        leitungen=[{**l, "zustand": zustand.get(l["id"], ""),
                                    "verbraucht": verbraucht.get(l["id"], 0)} for l in d.leitungen],
                        hinweise=hinweise(d, zustand, verbraucht, an.unaufloesbar), vorgaben=LEITUNG_ARTEN, host_ip=an.host_ip,

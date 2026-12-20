@@ -611,7 +611,7 @@ check(all(s["art"] == "standort" for s in c.get("/api/anlage").get_json()["stand
 
 # test_rand_braucht_adresse
 r = c.put("/api/anlage/standort/neu", json={"name": "Rand", "art": "rand"})
-check(r.status_code == 400 and "Adresse des Proxys" in r.get_json()["error"], f"Rand ohne Adresse: 400 {r.get_json()}")
+check(r.status_code == 400 and "braucht eine Adresse" in r.get_json()["error"], f"Rand ohne Adresse: 400 {r.get_json()}")
 r = c.put("/api/anlage/standort/neu", json={"name": "Rand", "art": "insel", "proxy_adresse": "rand.example.test"})
 check(r.status_code == 400 and "Art" in r.get_json()["error"], "unbekannte Art: 400")
 rid = put("standort", "neu", name="Rand", art="rand", proxy_adresse="rand.example.test")["id"]
@@ -620,15 +620,15 @@ ort = next(x for x in c.get("/api/anlage").get_json()["standorte"] if x["id"] ==
 check(ort["art"] == "rand" and ort["proxy_adresse"] == "rand.example.test", "Standortliste: art rand")
 # test_rand_hoechstens_einer
 r = c.put("/api/anlage/standort/neu", json={"name": "Rand 2", "art": "rand", "proxy_adresse": "rand2.example.test"})
-check(r.status_code == 400 and r.get_json()["error"] == "Es gibt schon einen Rand-Proxy.", f"zweiter Rand: 400 {r.get_json()}")
+check(r.status_code == 400 and r.get_json()["error"] == "Es gibt schon einen Proxy.", f"zweiter Rand: 400 {r.get_json()}")
 r = c.put(f"/api/anlage/standort/{s3}", json={"name": "Laden", "art": "rand", "proxy_adresse": "x.example.test"})
 check(r.status_code == 400 and "Art" in r.get_json()["error"], "Art eines Standorts lässt sich nicht ändern")
 r = c.put(f"/api/anlage/standort/{rid}", json={"name": "Rand", "proxy_adresse": ""})
-check(r.status_code == 400 and "Adresse des Proxys" in r.get_json()["error"], "Adresse des Rands lässt sich nicht leeren")
+check(r.status_code == 400 and "braucht eine Adresse" in r.get_json()["error"], "Adresse des Rands lässt sich nicht leeren")
 put("standort", str(rid), name="Rand am Netz")
 check(next(x for x in c.get("/api/anlage").get_json()["standorte"] if x["id"] == rid)["art"] == "rand", "Speichern ohne art behält rand")
 r = c.put("/api/anlage/anschluss/41", json={"neu": True, "name": "Rand", "standort": rid})
-check(r.status_code == 400 and "Rand-Proxy" in r.get_json()["error"], "keine Anschlüsse am Rand")
+check(r.status_code == 400 and "Am Proxy" in r.get_json()["error"], "keine Anschlüsse am Rand")
 
 # test_rand_ohne_standorte_bestaetigen: Kopplung wie „Zentrale verbindet“, STANDORTE aus → Rückfrage, dann Agent-Auftrag
 att.werte["STANDORTE"], att.aufrufe = "", []
@@ -770,7 +770,7 @@ check('s.art !== "rand"' in c.get("/static/anlage.js").get_data(as_text=True), "
 check(abruf(t3).get_data() == vorher_s3 and heute(s2) == vorher_s2 and "rand" not in heute(s3), "normaler Standort unverändert")
 # hinweise: Leitung am Rand, Rand nicht gekoppelt
 standort_proxy.entkoppeln(conn, rid)
-check(any(h["stufe"] == "bad" and "Easybell" in h["text"] and "Rand-Proxy" in h["text"] for h in c.get("/api/anlage").get_json()["hinweise"]),
+check(any(h["stufe"] == "bad" and "Easybell" in h["text"] and "liegt am Proxy" in h["text"] for h in c.get("/api/anlage").get_json()["hinweise"]),
       "Hinweis: Leitung am Rand, Rand nicht gekoppelt")
 check("R " not in standort_proxy.kamailio_standorte(conn), "entkoppelt: keine Zeile R")
 standort_proxy.entkoppeln(conn, s3)
