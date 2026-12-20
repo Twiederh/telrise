@@ -441,6 +441,10 @@ EXT_ADV_UDP="${EXT_UDP_PUBLIC_PORT:-5060}"
 EXT_ADV_TCP="${EXT_SIP_PUBLIC_PORT:-5060}"
 EXT_ADV_TLS="${EXT_TLS_PUBLIC_PORT:-5061}"
 CME_EXT_PORT="${CME_EXT_PORT:-5066}"
+# Tischtelefone verschlüsselt, nur ohne CME: eigenes Zertifikat (cme-web, telefon_tls.py), auch ohne Zugang von außen
+TEL_TLS_PORT="${TEL_TLS_PORT:-5063}"
+TEL_TLS_QUELLE="${TEL_TLS_CERT_DIR:-/data/push/telefon-tls}"
+TEL_TLSDIR=/run/kamailio/telefon-tls
 ALIASES="${ALIASES_FILE:-/data/push/sip-aliases}"
 # Konferenzen in Jitsi über Jigasi (cme-web, Tab Jitsi): CME und Jigasi kommen über diesen Port
 CONF_PORT="${CONF_PORT:-5068}"
@@ -583,18 +587,45 @@ if [ -n "$PUBLIC_DOMAIN" ] && [ -n "$EXT_NAME" ]; then
     echo "kamailio: kein Zertifikat für $EXT_NAME (ACME_JSON $ACME_JSON bzw. TLS_CERT_DIR) - kein Zugang von außen"
   fi
 fi
+# Zertifikat für die Tischtelefone übernehmen. Fehlt es noch (cme-web schreibt es beim ersten Start), tut es ein
+# vorläufiges, damit der Port da ist; die Telefone nehmen nur das echte an.
+tel_cert_update() {
+  if [ -f "$TEL_TLS_QUELLE/cert.pem" ] && [ -f "$TEL_TLS_QUELLE/key.pem" ]; then
+    if ! cmp -s "$TEL_TLS_QUELLE/cert.pem" "$TEL_TLSDIR/cert.pem" || ! cmp -s "$TEL_TLS_QUELLE/key.pem" "$TEL_TLSDIR/key.pem"; then
+      ( umask 077; cp "$TEL_TLS_QUELLE/key.pem" "$TEL_TLSDIR/key.pem"; cp "$TEL_TLS_QUELLE/cert.pem" "$TEL_TLSDIR/cert.pem" ) && echo changed
+    fi
+  elif [ ! -f "$TEL_TLSDIR/cert.pem" ]; then
+    ( umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=vorlaeufig" \
+        -keyout "$TEL_TLSDIR/key.pem" -out "$TEL_TLSDIR/cert.pem" ) >/dev/null 2>&1
+  fi
+}
+STD_TLSDIR="$TLSDIR"
+if [ "$ANLAGE" = asterisk ]; then
+  mkdir -p "$TEL_TLSDIR"
+  tel_cert_update >/dev/null || echo "kamailio: Zertifikat für die Tischtelefone fehlt" >&2
+  [ "$EXT" = 1 ] || STD_TLSDIR="$TEL_TLSDIR"
+fi
 cat > /run/kamailio/tls.cfg <<TLS
 [server:default]
 method = TLSv1.2+
 verify_certificate = no
 require_certificate = no
-private_key = $TLSDIR/key.pem
-certificate = $TLSDIR/cert.pem
+private_key = $STD_TLSDIR/key.pem
+certificate = $STD_TLSDIR/cert.pem
 
 [client:default]
 method = TLSv1.2+
 verify_certificate = no
 require_certificate = no
+TLS
+[ "$ANLAGE" = asterisk ] && cat >> /run/kamailio/tls.cfg <<TLS
+
+[server:$HOST_IP:$TEL_TLS_PORT]
+method = TLSv1.2+
+verify_certificate = no
+require_certificate = no
+private_key = $TEL_TLSDIR/key.pem
+certificate = $TEL_TLSDIR/cert.pem
 TLS
 
 HOST_IP_RE=$(printf '%s' "$HOST_IP" | sed 's/\./\\\\./g')
@@ -616,7 +647,7 @@ sed -e "s|\${HOST_IP}|${HOST_IP}|g" -e "s|\${HOST_IP_RE}|${HOST_IP_RE}|g" -e "s|
     -e "s|\${EXT_ADV_TCP}|${EXT_ADV_TCP}|g" -e "s|\${EXT_ADV_TLS}|${EXT_ADV_TLS}|g" -e "s|\${CME_EXT_PORT}|${CME_EXT_PORT}|g" \
     -e "s|\${EXT_UDP_PORT}|${EXT_UDP_PORT}|g" -e "s|\${EXT_ADV_UDP}|${EXT_ADV_UDP}|g" -e "s|\${CONF_PORT}|${CONF_PORT}|g" -e "s|\${ASTERISK_SIP}|${ASTERISK_SIP}|g" \
     -e "s|\${WG_IP}|${WG_IP}|g" -e "s|\${WG_NETZ_RE}|${WG_NETZ_RE}|g" -e "s|\${LEITUNG_PORT}|${LEITUNG_PORT}|g" \
-    -e "s|\${TRACE_ZIEL}|${TRACE_ZIEL}|g" -e "s|\${TRUNK_PORT}|${TRUNK_PORT}|g" -e "s|\${TRUNK_PUB}|${TRUNK_PUB:-invalid}|g" \
+    -e "s|\${TEL_TLS_PORT}|${TEL_TLS_PORT}|g" -e "s|\${TRACE_ZIEL}|${TRACE_ZIEL}|g" -e "s|\${TRUNK_PORT}|${TRUNK_PORT}|g" -e "s|\${TRUNK_PUB}|${TRUNK_PUB:-invalid}|g" \
     "$VORLAGE" > /run/kamailio/kamailio.cfg
 # Zugang von außen einschalten (Präprozessor: #!ifdef WITH_EXT)
 [ "$EXT" = 1 ] && sed -i '1a #!define WITH_EXT' /run/kamailio/kamailio.cfg
@@ -867,6 +898,10 @@ while kill -0 $KPID 2>/dev/null; do
   if [ "$F2B_ON" = 1 ] && [ "$(wc -c < "$F2BLOG")" -gt 1048576 ]; then : > "$F2BLOG"; fi
   if [ "$F2B_ON" = 1 ] && [ "$ANLAGE" = asterisk ]; then f2b_web_kuerzen; fi
   # erneuertes Zertifikat (Traefik verlängert es selbst) ohne Neustart übernehmen
+  if [ "$ANLAGE" = asterisk ] && [ "$(tel_cert_update 2>/dev/null)" = changed ]; then
+    kamcmd -s unix:/run/kamailio/kamailio_ctl tls.reload >/dev/null 2>&1 \
+      && echo "kamailio: Zertifikat für die Tischtelefone geladen" || true
+  fi
   if [ "$EXT" = 1 ] && out=$(cert_update 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl tls.reload >/dev/null 2>&1 || true
     echo "kamailio: TLS-Zertifikat erneuert"

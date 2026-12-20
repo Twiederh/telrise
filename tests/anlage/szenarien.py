@@ -4917,6 +4917,36 @@ def z7_neustart(lab):
 
 
 @scenario
+def z9_verschluesselt(lab):
+    """Tischtelefon über TLS (Port 5063): Zertifikat von cme-web, SRTP kommend und gehend"""
+    nummer, kennwort = DEVICES["LABgig"]
+    p = Phone("LABgig", nummer, kennwort, (HOST_IP, 5063), DOMAIN, HOST_IP, 0, TONES["LABgig"], tls=True)
+    p.srtp = True
+    lab.phones.append(p)
+    check(b"CME-Anlage-" in p.sock.s.getpeercert(True), "nicht das Zertifikat von cme-web")
+    check(p.register() == 200, "Anmeldung über TLS abgelehnt")
+    b = lab.phone("LABc")
+    d = b.call(nummer)
+    e = p.wait_incoming()
+    check(e is not None, "Telefon über TLS klingelt nicht")
+    check("RTP/SAVP " in e.remote_sdp and "a=crypto:" in e.remote_sdp, "Angebot ohne SRTP")
+    e.answer()
+    check(d.wait_state("up"), "nicht verbunden")
+    check("RTP/AVP " in d.remote_sdp, "SRTP am unverschlüsselten Telefon")
+    time.sleep(1)
+    check(e.packets_recent() and not e.hears(1), "kein oder unverschlüsselter Ton am Telefon")
+    d.hangup()
+    check(e.wait_state("ended"), "kein BYE am Telefon")
+    d = p.call("22")
+    e = b.wait_incoming()
+    check(e is not None, "Anruf vom Telefon kommt nicht an")
+    e.answer()
+    check(d.wait_state("up"), "abgehend nicht verbunden")
+    check("RTP/SAVP " in d.remote_sdp and "a=crypto:" in d.remote_sdp, "Antwort ohne SRTP")
+    d.hangup()
+
+
+@scenario
 def z8_blf(lab):
     """BLF-Taste: B (Cisco, 21) abonniert 22 (Event presence): frei, klingelt, spricht, frei; Druck auf die Taste holt den
     klingelnden Anruf heran. Unbekannter Anschluss 403, ohne Anmeldung 407"""

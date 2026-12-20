@@ -216,6 +216,10 @@ def telefondatei(modell, geraet, leitungen, umgebung):
         kopf = kopf[:m.end()] + m[0].replace('priority="0"', 'priority="1"').replace(
             f"<processNodeName>{umgebung['host']}<", f"<processNodeName>{umgebung['host2']}<") + kopf[m.end():]
     x = kopf + "\n" + "\n".join(zeilen + zeilen_kw) + "\n" + _einsetzen(x[b:], werte)
+    if umgebung.get("sicher"):           # TLS und SRTP (telefon_tls.py); das Telefon holt vorher seine ITL-Datei
+        x = re.sub(r"(<sipPort>\d+</sipPort>)", r"\1\n<securedSipPort>%d</securedSipPort>" % TLS_PORT, x)
+        x = x.replace("<transportLayerProtocol>1</transportLayerProtocol>",
+                      "<transportLayerProtocol>3</transportLayerProtocol>\n<deviceSecurityMode>3</deviceSecurityMode>", 1)
     if umgebung.get("softkeys"):         # eigenes Softkey-Template statt der Standardtasten
         x = x.replace("<softKeyFile>softkey_cme.xml<", "<softKeyFile>softkey_%s.xml<" % umgebung["softkeys"])
     teile = [t for t in (auf_leitungen(umgebung.get("template") or [], len(leitungen)),
@@ -230,6 +234,7 @@ def telefondatei(modell, geraet, leitungen, umgebung):
     return x.replace(_STAMP, str(zlib.crc32(x.replace(_STAMP, "{{STAMP}}").encode("utf-8"))))
 
 
+TLS_PORT = int(os.environ.get("TEL_TLS_PORT", "5063") or 5063)   # Kamailio, nur Tischtelefone
 TASTEN = 10                              # Leitungstasten am 8845 (fünf links, fünf rechts)
 KURZWAHL = ("<line button=\"{{INDEX}}\">\n<featureID>2</featureID>\n<featureLabel>{{LABEL}}</featureLabel>\n"
             "<speedDialNumber>{{NUMMER}}</speedDialNumber>\n</line>")
@@ -333,6 +338,7 @@ def dateien(geraete, anzeige, umgebung):
         if t.get("modell") != modell:
             t = {}
         eigene = t.get("firmware") if typ(c) in (t.get("typen") or ()) else None
+        sicher = bool(c.get("sicher") and modell == "8845" and umgebung.get("itl"))
         text = telefondatei(modell, {"name": name, "password": g["password"], "mac": c["mac"],
                                      "port": c.get("port") or 1}, leit,
                             {"host": umgebung["host"], "host2": umgebung.get("host2"), "tz": umgebung.get("tz"),
@@ -341,9 +347,9 @@ def dateien(geraete, anzeige, umgebung):
                              "kurzwahl": (umgebung.get("kurzwahl") or {}).get(c["mac"]) if modell == "8845" else None,
                              "softkeys": softkey_wahl(umgebung.get("softkeys"), c["mac"]) if modell == "8845" else "",
                              "tasten": tasten_wahl(umgebung.get("tasten"), c["mac"]) if modell == "8845" else None,
-                             "template": t.get("regeln"), "regeln": regeln.get(datei)})
+                             "sicher": sicher, "template": t.get("regeln"), "regeln": regeln.get(datei)})
         aus.append({"datei": datei, "geraet": name, "modell": modell, "typ": typ(c),
-                    "template": t.get("name", ""), "nummern": [l["nummer"] for l in leit], "text": text})
+                    "mac": c["mac"], "sicher": sicher, "template": t.get("name", ""), "nummern": [l["nummer"] for l in leit], "text": text})
     return aus
 
 
@@ -360,6 +366,10 @@ def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
     fertig, nummern = set(), []
     for d in dateien(geraete, anzeige, umgebung):
         nummern += d["nummern"]
+        if d["sicher"]:                  # nur für dieses Telefon: mit einer ITLFile.tlv bekämen alle eine Vertrauensliste
+            itl = "ITLSEP%s.tlv" % d["mac"]
+            _atomar(ordner / itl, umgebung["itl"](itl), 0o644)
+            fertig.add(itl)
         _atomar(ordner / d["datei"], d["text"], 0o640)
         fertig.add(d["datei"])
     _atomar(ordner / "dialplan.xml", dialplan(nummern + [str(n) for n in intern]), 0o644)
@@ -376,4 +386,6 @@ def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
             p.unlink()
         elif re.fullmatch(r"softkey_[0-9a-f]{8}\.xml", p.name) and p.name not in fertig:
             p.unlink()                   # gelöschtes Softkey-Template
+        elif re.fullmatch(r"ITLSEP[0-9A-F]{12}\.tlv", p.name) and p.name not in fertig:
+            p.unlink()                   # Verschlüsselung ausgeschaltet oder Telefon gelöscht
     return fertig

@@ -209,10 +209,14 @@ class Dialog:
             return self.cond.wait_for(lambda: self.state == state, timeout)
 
     def sdp(self, hold: bool = False, direction: str = "") -> str:
-        return build_sdp(self.phone.local_ip, self.rtp.getsockname()[1], hold, direction)
+        s = build_sdp(self.phone.local_ip, self.rtp.getsockname()[1], hold, direction)
+        # SRTP nur im SDP: das Test-Telefon ver- und entschlüsselt den Ton nicht (Ablauf Z9)
+        return s.replace("RTP/AVP", "RTP/SAVP").replace("a=rtpmap:8 ", "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:" + "a2tr" * 10
+                                                        + "\r\na=rtpmap:8 ", 1) if self.phone.srtp else s
 
     def media(self, body: str) -> None:
         if "m=audio" in body:
+            self.remote_sdp = body
             ip, port, self.remote_dir = parse_sdp(body)
             self.remote_rtp = (ip, port)
 
@@ -365,7 +369,7 @@ class Phone:
         self.pending: dict[str, queue.Queue] = {}
         self.answered: dict[str, bytes] = {}       # Branch -> letzte Antwort (Wiederholungen)
         self.reg_call_id, self.reg_cseq = secrets.token_hex(8), 0
-        self.tls = tls
+        self.tls, self.srtp = tls, False
         if tls:
             self.sock = TlsSock(local_ip, server)
         else:
