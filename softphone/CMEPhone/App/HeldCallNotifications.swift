@@ -189,8 +189,13 @@ extension HeldCallNotifications: UNUserNotificationCenterDelegate {
         }
         if content.categoryIdentifier == HeldCallNotifications.chatCategory,
            action == UNNotificationDefaultActionIdentifier,
-           let von = (content.userInfo["chat"] as? [String: Any])?["von"] as? String, !von.isEmpty {
-            Task { @MainActor in ChatNavigation.shared.oeffnen(von) }
+           let info = content.userInfo["chat"] as? [String: Any] {
+            let von = info["von"] as? String ?? ""
+            let id = (info["id"] as? NSNumber)?.intValue
+            Task { @MainActor in
+                if !von.isEmpty { ChatNavigation.shared.oeffnen(von) }
+                else if let id { await ChatNavigation.shared.oeffnen(id: id) }
+            }
         }
         if content.categoryIdentifier == HeldCallNotifications.lobbyCategory,
            action == HeldCallNotifications.openAction || action == UNNotificationDefaultActionIdentifier,

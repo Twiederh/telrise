@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -25,7 +26,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object Chat {
     data class Nachricht(val id: Int, val von: String, val an: String, val text: String, val zeit: Double,
-                         val zugestellt: Boolean, val gelesen: Boolean)
+                         val zugestellt: Boolean, val gelesen: Boolean,
+                         /** Grund, warum die Nachricht nicht ankam (nur bei Adressen draußen) */
+                         val fehler: String = "")
     data class Ziel(val nummer: String, val anzeige: String, val name: String) {
         val titel get() = name.ifEmpty { anzeige }
     }
@@ -38,12 +41,16 @@ object Chat {
     private val main = Handler(Looper.getMainLooper())
     private val bg = Executors.newSingleThreadExecutor()
     private val wartet = AtomicBoolean(false)
+    /** Push ohne Absender (Adresse über die zentrale Push-Zentrale): Nummer der Nachricht, falls das Laden scheitert */
+    @Volatile private var ohneAbsender = 0
     private lateinit var ctx: Context
 
     /** Modul bei cme-web eingeschaltet (info.chat) */
     var an by mutableStateOf(false); private set
     var nachrichten by mutableStateOf(listOf<Nachricht>()); private set
     var ziele by mutableStateOf(listOf<Ziel>()); private set
+    /** Eigene Adresse für Nachrichten nach draußen: null = gibt es nicht, leer = für diese Nummer keine eingetragen */
+    var eigeneAdresse by mutableStateOf<String?>(null); private set
     var fehler by mutableStateOf(""); private set
     var sendeFehler by mutableStateOf("")
     var sendet by mutableStateOf(false); private set
@@ -60,8 +67,19 @@ object Chat {
     private var stand = 0
     private var namen = mapOf<String, String>()
 
-    /** Wie praesenz.normal in cme-web: nur Ziffern, davon die letzten 8 */
-    fun normal(nr: String) = nr.filter { it in '0'..'9' }.takeLast(8)
+    /** Wie praesenz.normal in cme-web: nur Ziffern, davon die letzten 8. Adressen draußen (name@domain) bleiben
+     *  ganz, klein geschrieben und ohne Schema und Ressource. */
+    fun normal(nr: String): String {
+        if (!istAdresse(nr)) return nr.filter { it in '0'..'9' }.takeLast(8)
+        val a = nr.trim().lowercase(Locale.ROOT)
+        val ohne = listOf("xmpp:", "sips:", "sip:").firstOrNull { a.startsWith(it) }?.let { a.removePrefix(it) } ?: a
+        return ohne.takeWhile { it != '/' && it != ';' && it != '?' }
+    }
+
+    fun istAdresse(nr: String) = '@' in nr
+
+    /** name@domain mit Punkt in der Domain, ohne Leerzeichen; genauer prüft der Server */
+    fun gueltigeAdresse(nr: String) = Regex("[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+").matches(normal(nr))
 
     fun name(nr: String): String = namen[nr]?.takeIf { it.isNotEmpty() }
         ?: ziele.firstOrNull { it.nummer == nr }?.titel ?: nr
@@ -93,7 +111,14 @@ object Chat {
             while (true) {
                 val r = CmeWebApi.chat(s, stand)
                 val j = r.json
-                if (!r.ok || j == null) { main.post { fehler = r.error }; return@execute }
+                if (!r.ok || j == null) {
+                    main.post {
+                        fehler = r.error
+                        if (ohneAbsender > 0) melden("", ohneAbsender, "Neue Nachricht", "", leise = false, ausPush = true)
+                        ohneAbsender = 0
+                    }
+                    return@execute
+                }
                 val liste = mutableListOf<Nachricht>()
                 j.optJSONArray("nachrichten")?.let { a -> for (i in 0 until a.length()) liste += lesen(a.getJSONObject(i)) }
                 val n = mutableMapOf<String, String>()
@@ -107,10 +132,12 @@ object Chat {
     }
 
     private fun lesen(o: JSONObject) = Nachricht(o.getInt("id"), normal(o.optString("von")), normal(o.optString("an")),
-        o.optString("text"), o.optDouble("zeit", 0.0), !o.isNull("zugestellt"), !o.isNull("gelesen"))
+        o.optString("text"), o.optDouble("zeit", 0.0), !o.isNull("zugestellt"), !o.isNull("gelesen"),
+        if (o.isNull("fehler")) "" else o.optString("fehler"))
 
     private fun uebernehmen(liste: List<Nachricht>, n: Map<String, String>, selbst: String, erstes: Boolean) {
         fehler = ""
+        if (ohneAbsender > 0) { ohneAbsender = 0; entfernen("") }
         ich = selbst
         namen = namen + n
         val bekannt = nachrichten.map { it.id }.toSet()
@@ -150,10 +177,12 @@ object Chat {
         bg.execute {
             val s = Settings(ctx)
             if (!s.hasCmeWeb || s.extension.isEmpty()) return@execute
-            val a = CmeWebApi.chatZiele(s).json?.optJSONArray("ziele") ?: return@execute
+            val j = CmeWebApi.chatZiele(s).json ?: return@execute
+            val a = j.optJSONArray("ziele") ?: return@execute
+            val eigene = if (j.isNull("adressen")) null else j.optString("adressen")
             val z = (0 until a.length()).map { a.getJSONObject(it) }
                 .map { Ziel(normal(it.optString("nummer")), it.optString("anzeige"), it.optString("name")) }
-            main.post { ziele = z }
+            main.post { ziele = z; eigeneAdresse = eigene }
         }
     }
 
@@ -186,7 +215,7 @@ object Chat {
     }
 
     fun oeffnen(nr: String) {
-        offen = normal(nr)
+        offen = normal(nr).ifEmpty { null }
         anforderung++
     }
 
@@ -198,6 +227,7 @@ object Chat {
             melden(von, id, d["title"].orEmpty().ifEmpty { "Neue Nachricht" }, d["body"].orEmpty(),
                 leise = d["leise"] == "1", ausPush = true)
         }
+        if (von.isEmpty()) ohneAbsender = id      // Absender und Text kommen mit dem Laden
         laden()
     }
 
@@ -238,7 +268,7 @@ object Chat {
             .build()
         try {
             NotificationManagerCompat.from(ctx).notify(nid(von), n)
-            if (id != bisher) SipCore.post("Chat: neue Nachricht von $von")
+            if (id != bisher) SipCore.post("Chat: neue Nachricht von ${if (istAdresse(von)) "einer Adresse" else von.ifEmpty { "draußen" }}")
         } catch (e: SecurityException) {
             SipCore.post("Benachrichtigung nicht erlaubt: ${e.message}")
         }

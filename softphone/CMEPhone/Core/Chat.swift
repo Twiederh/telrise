@@ -11,8 +11,10 @@ struct ChatNachricht: Decodable, Identifiable, Equatable {
     var zeit: Double
     var zugestellt: Double?
     var gelesen: Double?
+    /// Grund, warum die Nachricht nicht ankam (nur bei Adressen draußen)
+    var fehler: String?
 
-    enum CodingKeys: String, CodingKey { case id, von, an, text, zeit, zugestellt, gelesen }
+    enum CodingKeys: String, CodingKey { case id, von, an, text, zeit, zugestellt, gelesen, fehler }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -23,6 +25,7 @@ struct ChatNachricht: Decodable, Identifiable, Equatable {
         zeit = (try? c.decode(Double.self, forKey: .zeit)) ?? 0
         zugestellt = try? c.decode(Double.self, forKey: .zugestellt)
         gelesen = try? c.decode(Double.self, forKey: .gelesen)
+        fehler = (try? c.decode(String.self, forKey: .fehler)).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     private static func nummer(_ c: KeyedDecodingContainer<CodingKeys>, _ k: CodingKeys) -> String {
@@ -82,19 +85,23 @@ struct Unterhaltung: Identifiable, Equatable {
     var anzeigename: String { name.isEmpty ? anzeige : name }
 }
 
-enum ChatStatus { case gesendet, zugestellt, gelesen }
+enum ChatStatus { case gesendet, zugestellt, gelesen, fehler }
 
 extension ChatNachricht {
-    var status: ChatStatus { gelesen != nil ? .gelesen : (zugestellt != nil ? .zugestellt : .gesendet) }
+    var status: ChatStatus { fehler != nil ? .fehler : gelesen != nil ? .gelesen : (zugestellt != nil ? .zugestellt : .gesendet) }
 }
 
 extension ClientAPI {
     private struct ChatSendeAntwort: Decodable { var nachricht: ChatNachricht }
-    private struct ChatZieleAntwort: Decodable { var ziele: [ChatZiel] }
+    struct ChatZieleAntwort: Decodable {
+        var ziele: [ChatZiel]
+        /// Eigene Adresse für Nachrichten nach draußen: fehlt = XMPP aus, leer = keine Adresse für diese Nummer
+        var adressen: String?
+    }
     private struct ChatOk: Decodable { var ok: Bool? }
 
     static func chat(ext: String, seit: Int) async throws -> ChatAntwort {
-        try await load(try request("/client/v1/chat", query: ["ext": ext, "seit": String(seit)]), as: ChatAntwort.self)
+        try await load(try request("/client/v1/chat", query: ["ext": ext, "seit": String(seit), "adressen": "1"]), as: ChatAntwort.self)
     }
 
     static func chatSenden(ext: String, an: String, text: String, device: String) async throws -> ChatNachricht {
@@ -108,8 +115,8 @@ extension ClientAPI {
                                        body: ["ext": ext, "mit": mit, "bis": bis]), as: ChatOk.self)
     }
 
-    static func chatZiele(ext: String) async throws -> [ChatZiel] {
-        try await load(try request("/client/v1/chat/ziele", query: ["ext": ext]), as: ChatZieleAntwort.self).ziele
+    static func chatZiele(ext: String) async throws -> ChatZieleAntwort {
+        try await load(try request("/client/v1/chat/ziele", query: ["ext": ext]), as: ChatZieleAntwort.self)
     }
 }
 
@@ -121,9 +128,27 @@ final class ChatModell: ObservableObject {
     /// Wie `praesenz.normal` in cme-web: nur Ziffern, davon die letzten 8. Der Server speichert und liefert
     /// Nummern in dieser Form; mit CME ist die eigene Nummer aber die volle DN (+49…). Verglichen wird deshalb
     /// immer nur diese Form, auch bei Einsprüngen aus Kollegen, Anrufliste und Mitteilung.
+    /// Adressen draußen (`name@domain`) bleiben ganz, klein geschrieben und ohne Schema und Ressource.
     nonisolated static func normal(_ nr: String) -> String {
-        String(String(nr.unicodeScalars.filter { ("0"..."9").contains($0) }).suffix(8))
+        if istAdresse(nr) {
+            var a = nr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            for schema in ["xmpp:", "sips:", "sip:"] where a.hasPrefix(schema) { a.removeFirst(schema.count); break }
+            return String(a.prefix { !"/;?".contains($0) })
+        }
+        return String(String(nr.unicodeScalars.filter { ("0"..."9").contains($0) }).suffix(8))
     }
+
+    nonisolated static func istAdresse(_ nr: String) -> Bool { nr.contains("@") }
+
+    /// `name@domain` mit Punkt in der Domain, ohne Leerzeichen; genauer prüft der Server
+    nonisolated static func gueltigeAdresse(_ nr: String) -> Bool {
+        let t = normal(nr).split(separator: "@", omittingEmptySubsequences: false)
+        return t.count == 2 && !t[0].isEmpty && t[1].contains(".") && !t[1].hasPrefix(".") && !t[1].hasSuffix(".")
+            && !t.contains { $0.contains(where: \.isWhitespace) }
+    }
+
+    /// Eigene Adresse für Nachrichten nach draußen: nil = gibt es nicht, leer = für diese Nummer keine eingetragen
+    @Published private(set) var eigeneAdresse: String?
 
     /// Modul bei cme-web eingeschaltet (`info.chat`); fehlt das Feld (älteres cme-web): aus
     @Published private(set) var an = false
@@ -169,7 +194,7 @@ final class ChatModell: ObservableObject {
     }
 
     private func zuruecksetzen() {
-        nachrichtenNachId = [:]; nachrichtenListe = []; namen = [:]; stand = nil; ziele = []; fehler = nil; sendeFehler = nil; zieleFehler = nil
+        nachrichtenNachId = [:]; nachrichtenListe = []; namen = [:]; stand = nil; ziele = []; eigeneAdresse = nil; fehler = nil; sendeFehler = nil; zieleFehler = nil
     }
 
     // MARK: Ableitungen
@@ -215,6 +240,12 @@ final class ChatModell: ObservableObject {
     private func nummerPruefen(_ e: String, ich: String? = nil) {
         if meinExt != e { zuruecksetzen(); meinExt = e; meineNummer = Self.normal(e) }
         if let ich, !ich.isEmpty { meineNummer = Self.normal(ich) }
+    }
+
+    /// Absender einer Nachricht (Mitteilung ohne Absender: über die zentrale Push-Zentrale trägt sie nur die Nummer der Nachricht)
+    func absender(id: Int) -> String? {
+        guard let m = nachrichtenNachId[id], m.von != meineNummer else { return nil }
+        return m.von
     }
 
     // MARK: Laden
@@ -275,7 +306,10 @@ final class ChatModell: ObservableObject {
     func zieleLaden() async {
         let e = ext
         guard an, PhoneSettings.shared.hasCmeWeb, !e.isEmpty else { return }
-        do { ziele = try await ClientAPI.chatZiele(ext: e); zieleFehler = nil } catch { zieleFehler = error.localizedDescription }
+        do {
+            let a = try await ClientAPI.chatZiele(ext: e)
+            ziele = a.ziele; eigeneAdresse = a.adressen; zieleFehler = nil
+        } catch { zieleFehler = error.localizedDescription }
     }
 
     // MARK: Senden und Lesen

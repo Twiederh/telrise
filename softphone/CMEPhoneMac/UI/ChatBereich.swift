@@ -90,6 +90,7 @@ private struct ZielAuswahl: View {
                 Text("Neue Nachricht an …").font(.caption).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14)
+            AdressEingabe { zurueck(); chat.offen = $0 }
             if chat.ziele.isEmpty {
                 Text(chat.zieleFehler ?? "Keine Anschlüsse mit App").font(.callout).foregroundStyle(.secondary).frame(height: 60)
             } else {
@@ -111,6 +112,33 @@ private struct ZielAuswahl: View {
                 .frame(height: 190)
             }
         }
+    }
+}
+
+/// Nachricht an eine Adresse draußen (`name@domain`); nur sichtbar, wenn cme-web das anbietet
+private struct AdressEingabe: View {
+    @ObservedObject private var chat = ChatModell.shared
+    @State private var adresse = ""
+    let gewaehlt: (String) -> Void
+
+    var body: some View {
+        if let eigene = chat.eigeneAdresse {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    TextField("name@domain", text: $adresse).textFieldStyle(.roundedBorder).onSubmit(weiter)
+                    Button("Weiter", action: weiter).disabled(!ChatModell.gueltigeAdresse(adresse))
+                }
+                .disabled(eigene.isEmpty)
+                Text(eigene.isEmpty ? "Für diese Nummer ist keine Adresse eingetragen." : "Absender: \(eigene)")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+        }
+    }
+
+    private func weiter() {
+        guard ChatModell.gueltigeAdresse(adresse) else { return }
+        gewaehlt(ChatModell.normal(adresse))
     }
 }
 
@@ -201,6 +229,7 @@ private struct Blase: View {
                     if eigene { status }
                 }
                 .font(.caption2).foregroundStyle(.secondary)
+                if eigene, let f = m.fehler { Text(f).font(.caption2).foregroundStyle(.red).lineLimit(3) }
             }
             if !eigene { Spacer(minLength: 40) }
         }
@@ -208,6 +237,7 @@ private struct Blase: View {
 
     @ViewBuilder private var status: some View {
         switch m.status {
+        case .fehler: Text("Nicht zugestellt").foregroundStyle(.red)
         case .gesendet: Text("✓").help("Gesendet")
         case .zugestellt: Text("✓✓").help("Zugestellt")
         case .gelesen: Text("✓✓").foregroundStyle(.blue).help("Gelesen")

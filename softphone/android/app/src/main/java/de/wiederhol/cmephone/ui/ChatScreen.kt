@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -40,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -103,7 +105,9 @@ private fun Liste(modifier: Modifier) {
             onDismissRequest = { auswahl = false },
             title = { Text("Neue Nachricht an") },
             text = {
-                if (Chat.ziele.isEmpty()) Text("Keine Kollegen mit App") else LazyColumn {
+                val eigene = Chat.eigeneAdresse
+                if (Chat.ziele.isEmpty() && eigene == null) Text("Keine Kollegen mit App") else LazyColumn {
+                    if (eigene != null) item { AdressEingabe(eigene) { auswahl = false; Chat.offen = it } }
                     items(Chat.ziele) { z ->
                         ListItem(modifier = Modifier.clickable { auswahl = false; Chat.offen = z.nummer },
                             headlineContent = { Text(z.titel) }, supportingContent = { Text(z.anzeige) })
@@ -112,6 +116,25 @@ private fun Liste(modifier: Modifier) {
             },
             confirmButton = { TextButton(onClick = { auswahl = false }) { Text("Abbrechen") } },
         )
+    }
+}
+
+/** Nachricht an eine Adresse draußen (name@domain); nur sichtbar, wenn cme-web das anbietet */
+@Composable
+private fun AdressEingabe(eigene: String, gewaehlt: (String) -> Unit) {
+    var adresse by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        OutlinedTextField(adresse, { adresse = it }, Modifier.fillMaxWidth(), enabled = eigene.isNotEmpty(),
+            placeholder = { Text("name@domain") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            supportingText = {
+                Text(if (eigene.isEmpty()) "Für diese Nummer ist keine Adresse eingetragen." else "Absender: $eigene")
+            },
+            trailingIcon = {
+                IconButton(enabled = Chat.gueltigeAdresse(adresse), onClick = { gewaehlt(Chat.normal(adresse)) }) {
+                    Icon(Icons.AutoMirrored.Filled.Send, "Weiter")
+                }
+            })
     }
 }
 
@@ -140,9 +163,10 @@ private fun Verlauf(modifier: Modifier, nr: String) {
                         .background(if (eigene) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp))
-                    val status = if (!eigene) "" else if (m.gelesen) " · gelesen" else if (m.zugestellt) " · zugestellt" else " · gesendet"
+                    val status = if (!eigene) "" else if (m.fehler.isNotEmpty()) " · nicht zugestellt: ${m.fehler}" else if (m.gelesen) " · gelesen" else if (m.zugestellt) " · zugestellt" else " · gesendet"
                     Text(zeit(m.zeit) + status, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = if (eigene && m.fehler.isNotEmpty()) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

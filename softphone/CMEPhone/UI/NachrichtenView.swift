@@ -21,6 +21,17 @@ final class ChatNavigation: ObservableObject {
     }
 
     func erledigt() { ausstehend = nil }
+
+    /// Mitteilung ohne Absender (Nachricht von einer Adresse über die zentrale Push-Zentrale): erst laden, dann öffnen.
+    /// Beim Kaltstart ist der Chat erst nach /client/v1/info an, deshalb bis 10 s warten.
+    func oeffnen(id: Int) async {
+        let chat = ChatModell.shared
+        for _ in 0..<20 {
+            if chat.an { await chat.aktualisieren() }
+            if let von = chat.absender(id: id) { return oeffnen(von) }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+    }
 }
 
 /// Tab „Nachrichten“: Unterhaltungen der Anschlussnummer (cme-web /client/v1/chat).
@@ -166,19 +177,22 @@ private struct ZielAuswahl: View {
     var body: some View {
         NavigationStack {
             Group {
-                if chat.ziele.isEmpty {
+                if chat.ziele.isEmpty, chat.eigeneAdresse == nil {
                     Text(chat.zieleFehler ?? "Keine Anschlüsse mit App").font(.callout).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List(chat.ziele) { z in
-                        Button { gewaehlt(z.nummer) } label: {
-                            HStack {
-                                Text(z.anzeigename).lineLimit(1)
-                                Spacer()
-                                Text(z.anzeige).font(.caption).foregroundStyle(.secondary)
+                    List {
+                        AdressEingabe(gewaehlt: gewaehlt)
+                        ForEach(chat.ziele) { z in
+                            Button { gewaehlt(z.nummer) } label: {
+                                HStack {
+                                    Text(z.anzeigename).lineLimit(1)
+                                    Spacer()
+                                    Text(z.anzeige).font(.caption).foregroundStyle(.secondary)
+                                }
                             }
+                            .foregroundStyle(.primary)
                         }
-                        .foregroundStyle(.primary)
                     }
                 }
             }
@@ -187,6 +201,36 @@ private struct ZielAuswahl: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
         }
         .onAppear { Task { await chat.zieleLaden() } }
+    }
+}
+
+/// Nachricht an eine Adresse draußen (`name@domain`); nur sichtbar, wenn cme-web das anbietet
+private struct AdressEingabe: View {
+    @ObservedObject private var chat = ChatModell.shared
+    @State private var adresse = ""
+    let gewaehlt: (String) -> Void
+
+    var body: some View {
+        if let eigene = chat.eigeneAdresse {
+            Section {
+                HStack {
+                    TextField("name@domain", text: $adresse)
+                        .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.continue).onSubmit(weiter)
+                    Button("Weiter", action: weiter).disabled(!ChatModell.gueltigeAdresse(adresse))
+                }
+                .disabled(eigene.isEmpty)
+            } header: {
+                Text("Adresse draußen")
+            } footer: {
+                Text(eigene.isEmpty ? "Für diese Nummer ist keine Adresse eingetragen." : "Absender: \(eigene)")
+            }
+        }
+    }
+
+    private func weiter() {
+        guard ChatModell.gueltigeAdresse(adresse) else { return }
+        gewaehlt(ChatModell.normal(adresse))
     }
 }
 
@@ -265,7 +309,7 @@ private struct UnterhaltungAnsicht: View {
 
     /// Wie das Wahlfeld: über CallKit; ContentView wechselt dabei auf den Tab Telefon
     private func anrufen() {
-        let n = DialInput.digits(nummer)
+        let n = ChatModell.istAdresse(nummer) ? nummer : DialInput.digits(nummer)
         guard DialInput.isDialable(n) else { return }
         CallKitProvider.shared.startOutgoing(number: n, video: false)
     }
@@ -287,6 +331,7 @@ private struct Blase: View {
                     if eigene { status }
                 }
                 .font(.caption2).foregroundStyle(.secondary)
+                if eigene, let f = m.fehler { Text(f).font(.caption2).foregroundStyle(.red).lineLimit(3) }
             }
             if !eigene { Spacer(minLength: 50) }
         }
@@ -294,6 +339,7 @@ private struct Blase: View {
 
     @ViewBuilder private var status: some View {
         switch m.status {
+        case .fehler: Text("Nicht zugestellt").foregroundStyle(.red)
         case .gesendet: Text("✓").accessibilityLabel("Gesendet")
         case .zugestellt: Text("✓✓").accessibilityLabel("Zugestellt")
         case .gelesen: Text("✓✓").foregroundStyle(.blue).accessibilityLabel("Gelesen")

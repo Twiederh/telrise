@@ -337,7 +337,8 @@ HttpResult SetAuswahl(const std::string &jsonBody)
 
 HttpResult Chat(long long seit)
 {
-	return Get("/client/v1/chat", { { "ext", SettingsCopy().extensionNumber }, { "seit", std::to_string(seit) } });
+	return Get("/client/v1/chat", { { "ext", SettingsCopy().extensionNumber }, { "seit", std::to_string(seit) },
+	                                 { "adressen", "1" } });
 }
 
 HttpResult ChatSenden(const std::string &an, const std::string &text)

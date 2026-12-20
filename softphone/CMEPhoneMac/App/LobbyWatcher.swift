@@ -98,7 +98,7 @@ final class LobbyWatcher: NSObject {
             }
             let name = chat.name(von: m.von).isEmpty ? chat.anzeige(von: m.von) : chat.name(von: m.von)
             let text = m.text.count <= 100 ? m.text : String(m.text.prefix(100)) + "…"
-            SIPManager.shared.log("Chat: neue Nachricht von \(m.von)")
+            SIPManager.shared.log("Chat: neue Nachricht von \(ChatModell.istAdresse(m.von) ? "einer Adresse" : m.von)")
             if ToastController.shared.imGespraech {
                 ToastController.shared.chatBanner(nummer: m.von, name: name, text: text, ton: false)
             } else {

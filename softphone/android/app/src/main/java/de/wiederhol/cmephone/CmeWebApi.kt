@@ -35,7 +35,7 @@ object CmeWebApi {
         get(s, "/client/v1/events?ext=" + enc(s.extension) + "&since=$since&wait=$wait", (wait + 15) * 1000)
 
     /** Chat: Nachrichten seit einem Stand (seitenweise), senden, gelesen melden, mögliche Empfänger */
-    fun chat(s: Settings, seit: Int): Result = get(s, "/client/v1/chat?ext=" + enc(s.extension) + "&seit=$seit")
+    fun chat(s: Settings, seit: Int): Result = get(s, "/client/v1/chat?ext=" + enc(s.extension) + "&seit=$seit&adressen=1")
 
     fun chatSenden(s: Settings, an: String, text: String): Result =
         post(s, "/client/v1/chat", JSONObject().put("ext", s.extension).put("an", an).put("text", text)
