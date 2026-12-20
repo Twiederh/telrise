@@ -91,6 +91,8 @@ final class PhoneSettings: ObservableObject {
     @Published var otherDomains: [String] { didSet { save() } }
     /// Redundanz (cme-web, Tab Redundanz): der andere der beiden Server, die App meldet sich auch dort an
     @Published var zweitserver: ClientAPI.Info.Server? { didSet { save() } }
+    /// Rand-Proxys, über die das Gateway zu erreichen ist, wenn es selbst nicht antwortet (nur TLS)
+    @Published var ausweich: [String] { didSet { save() } }
     @Published var transport: SIPTransport { didSet { save() } }
 
     // MARK: Local Push
@@ -169,6 +171,7 @@ final class PhoneSettings: ObservableObject {
         gatewayPort = d.object(forKey: "gatewayPort") as? Int ?? 5062
         publicDomain = d.string(forKey: "publicDomain") ?? ""
         otherDomains = d.stringArray(forKey: "otherDomains") ?? []
+        ausweich = d.stringArray(forKey: "ausweich") ?? []
         zweitserver = d.data(forKey: "zweitserver").flatMap { try? JSONDecoder().decode(ClientAPI.Info.Server.self, from: $0) }
         transport = SIPTransport(rawValue: d.string(forKey: "transport") ?? "") ?? .tcp
         localPushEnabled = d.object(forKey: "localPushEnabled") as? Bool ?? true
@@ -286,6 +289,7 @@ final class PhoneSettings: ObservableObject {
             gatewayHost = info.gateway.host
             gatewayPort = info.gateway.port
             transport = SIPTransport(rawValue: info.gateway.transport) ?? .tcp
+            ausweich = transport == .tls ? info.gateway.ausweich ?? [] : []
             if let dom = info.gateway.domain { publicDomain = dom }
             if let doms = info.gateway.domains { otherDomains = doms.filter { $0 != publicDomain } }
         }
@@ -333,7 +337,7 @@ final class PhoneSettings: ObservableObject {
     /// Alles vergessen, was der bisherige Server für die Anmeldung geliefert hat (Serverwechsel)
     func zugangVerwerfen() {
         cmeHost = ""; cmeIP = ""; poolDeviceName = ""
-        password = ""; authUser = ""; zweitserver = nil
+        password = ""; authUser = ""; zweitserver = nil; ausweich = []
         gatewayHost = ""; publicDomain = ""; otherDomains = []
     }
 
@@ -368,6 +372,7 @@ final class PhoneSettings: ObservableObject {
         d.set(gatewayPort, forKey: "gatewayPort")
         d.set(publicDomain, forKey: "publicDomain")
         d.set(otherDomains, forKey: "otherDomains")
+        d.set(ausweich, forKey: "ausweich")
         d.set(zweitserver.flatMap { try? JSONEncoder().encode($0) }, forKey: "zweitserver")
         d.set(transport.rawValue, forKey: "transport")
         d.set(localPushEnabled, forKey: "localPushEnabled")

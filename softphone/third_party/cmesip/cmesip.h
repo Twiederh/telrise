@@ -70,6 +70,9 @@ void cmesip_remove_account(void);
 int  cmesip_network_changed(void);
 /* Ebenso, aber ohne neue Anmeldung: die nächste Anfrage geht über eine frische Verbindung */
 int  cmesip_reset_transports(void);
+/* host unter der IP-Adresse addr erreichen (Rand-Proxy); TLS prüft weiter host. NULL = wieder per DNS.
+ * Wirkt für neue Verbindungen, danach cmesip_network_changed aufrufen. */
+int  cmesip_set_host_addr(const char *host, const char *addr);
 
 /* Anruf. from_uri: eigener From (NULL = Konto), replaces: "call-id;to-tag=..;from-tag=.." oder NULL.
  * call_id: Puffer für die Call-ID des neuen Gesprächs. */

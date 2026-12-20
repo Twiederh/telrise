@@ -1142,6 +1142,19 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                             "web": x["public_url"] if namen and str(x.get("public_url", "")).startswith("https://")
                             else x["web"]} for x in server]}
 
+    def rand_namen() -> list[str]:
+        """Gekoppelte Rand-Proxys mit Namen: Darüber melden sich die Apps an, wenn das Gateway selbst nicht antwortet. Der
+        Port ist derselbe, das Zertifikat lautet dort auf SIP_GW_NAME (die App prüft weiter diesen Namen)."""
+        if not ohne_cme:
+            return []
+        try:
+            zeilen = db.anlage().execute("SELECT proxy_adresse FROM standort WHERE art = 'rand' AND proxy = 1 "
+                                         "AND proxy_adresse != '' ORDER BY id").fetchall()
+        except Exception as e:      # noqa: BLE001 – ohne Ausweichweg geht die Antwort trotzdem hinaus
+            print(f"Rand-Proxys nicht lesbar: {type(e).__name__}", flush=True)
+            return []
+        return [r[0].partition(":")[0] for r in zeilen]
+
     def gateway_info(s: dict, app_tls: bool = True) -> dict:
         """Gateway für die Apps: TLS (Kamailio, EXT_TLS_PORT), wenn der Zugang von außen an ist und die Apps den
         Namen des Zertifikats (SIP_GW_NAME) nutzen – sonst TCP auf SIP_GW_PORT."""
@@ -1164,7 +1177,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 name = haupt
         if app_tls and tls and name and host.lower() == name.lower():
             return {"host": host, "port": int(os.environ.get("EXT_TLS_PORT", "5061") or 5061),
-                    "transport": "tls", "tcp_port": s["gateway_port"], **uri}
+                    "transport": "tls", "tcp_port": s["gateway_port"], "ausweich": rand_namen(), **uri}
         return {"host": s["gateway_host"], "port": s["gateway_port"], "transport": "tcp", **uri}
 
     # ---------------- Voicemail und Gesprächsaufnahmen in den Apps ----------------

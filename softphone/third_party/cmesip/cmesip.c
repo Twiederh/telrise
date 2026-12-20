@@ -764,6 +764,19 @@ int cmesip_reset_transports(void)
 }
 
 
+static int do_set_host_addr(void *p)
+{
+	const char **a = p;
+	return sip_set_host_addr(a[0], a[1]);
+}
+
+int cmesip_set_host_addr(const char *host, const char *addr)
+{
+	const char *a[2] = {host, addr};
+	return run(do_set_host_addr, a);
+}
+
+
 /* --- Gespräche --- */
 
 /* Replaces-Wert für den URI-Header escapen */

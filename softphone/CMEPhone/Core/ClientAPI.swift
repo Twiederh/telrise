@@ -11,6 +11,8 @@ enum ClientAPI {
             var domain: String?; var ext_port: Int?
             /// SIP_PUBLIC_DOMAIN und weitere Domains (Aliasse), die Kamailio annimmt
             var domains: [String]?
+            /// Rand-Proxys: dieselbe Anlage, wenn host nicht antwortet (gleicher Port, Zertifikat von host)
+            var ausweich: [String]?
         }
         /// Redundanz: [Hauptserver, Zweitserver]; domain = SIP-Domain dieses Servers, web = cme-web dort
         struct Server: Codable, Equatable, Sendable { var host: String; var port: Int; var domain: String; var web: String }

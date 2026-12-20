@@ -1,14 +1,15 @@
 diff --git a/include/re_sip.h b/include/re_sip.h
-index b0aaac8..c9bafde 100644
+index b0aaac8..a1e0560 100644
 --- a/include/re_sip.h
 +++ b/include/re_sip.h
-@@ -386,6 +386,9 @@ void sip_contact_set(struct sip_contact *contact, const char *uri,
+@@ -386,6 +386,10 @@ void sip_contact_set(struct sip_contact *contact, const char *uri,
  		     const struct sa *addr, enum sip_transp tp);
  int  sip_contact_print(struct re_printf *pf,
  		       const struct sip_contact *contact);
 +int  sip_contact_set_params(const char *uri_params, const char *hdr_params);
 +const char *sip_contact_uri_params(void);
 +const char *sip_contact_hdr_params(void);
++int  sip_set_host_addr(const char *host, const char *addr);
  
  
  /* dialog */
@@ -91,6 +92,50 @@ index 6703384..59d9df2 100644
 +				  g_hdr_params ? ";" : "",
 +				  g_hdr_params ? g_hdr_params : "");
  }
+diff --git a/src/sip/request.c b/src/sip/request.c
+index 7ff0fb4..b01f470 100644
+--- a/src/sip/request.c
++++ b/src/sip/request.c
+@@ -720,6 +720,27 @@ out:
+ }
+ 
+ 
++/* CME Phone: diesen Host unter einer anderen Adresse erreichen (Ausweichweg
++ * ueber den Rand-Proxy). Das Zertifikat wird weiter gegen den Host geprueft. */
++static char *g_host;
++static char *g_addr;
++
++
++int sip_set_host_addr(const char *host, const char *addr)
++{
++	int err = 0;
++
++	g_host = mem_deref(g_host);
++	g_addr = mem_deref(g_addr);
++	if (str_isset(host) && str_isset(addr)) {
++		err  = str_dup(&g_host, host);
++		err |= str_dup(&g_addr, addr);
++	}
++
++	return err;
++}
++
++
+ static int sip_request_send(struct sip_request *req, struct sip *sip,
+ 			    const struct uri *route)
+ {
+@@ -728,7 +749,10 @@ static int sip_request_send(struct sip_request *req, struct sip *sip,
+ 	bool addr_only = req->tp_selected &&
+ 		dnsc_getaddrinfo_only(req->sip->dnsc);
+ 
+-	if (!sa_set_str(&dst, req->host,
++	const char *addr = g_host && g_addr && !str_casecmp(g_host, req->host)
++		? g_addr : req->host;
++
++	if (!sa_set_str(&dst, addr,
+ 			sip_transp_port(req->tp, route->port))) {
+ 
+ 		err = request(req, req->tp, &dst);
 diff --git a/src/sipreg/reg.c b/src/sipreg/reg.c
 index a7cd5fa..e02b473 100644
 --- a/src/sipreg/reg.c

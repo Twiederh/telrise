@@ -194,6 +194,7 @@ final class SIPManager: ObservableObject {
                         sip.log("Netz geändert (\(key)) – Transporte neu")
                         sip.zweitVergessen()
                         _ = cmesip_network_changed()
+                        sip.wegPruefen()
                     }
                 }
             }
@@ -339,6 +340,55 @@ final class SIPManager: ObservableObject {
             log("Zweitserver \(z.host):\(z.port)\(e2 == 0 ? "" : ": \(Self.errText(e2))")")
         }
         hauptPruefen()
+        wegPruefen()
+    }
+
+    // MARK: - Ausweichen auf den Rand-Proxy
+
+    private var ausweichIP: String?         // das Gateway wird gerade unter dieser Adresse erreicht
+    private var wegRunde = 0
+
+    /// Antwortet das Gateway nicht (unterwegs), geht die Anmeldung über einen Rand-Proxy. Alle werden zugleich gefragt:
+    /// Nach einem Push zählt jede Sekunde. Das Gateway hat 1 s Vorsprung.
+    private func wegPruefen() {
+        guard accountActive, settings.transport == .tls, !settings.ausweich.isEmpty else { wegSetzen(nil); return }
+        wegRunde += 1
+        let runde = wegRunde, host = settings.gatewayHost, port = settings.gatewayPort
+        var haupt: Bool?, anderer: (name: String, ip: String)?, vorsprung = true, fertig = false
+        let entscheiden: @MainActor () -> Void = {
+            let sip = SIPManager.shared
+            guard !fertig, sip.wegRunde == runde, sip.settings.gatewayHost == host else { return }
+            if haupt == true {
+                fertig = true
+                sip.wegSetzen(nil)
+            } else if let a = anderer, haupt == false || !vorsprung {
+                fertig = true
+                guard !sip.zweitAngemeldet else { return }
+                sip.wegSetzen(a.ip, name: a.name)
+            }
+        }
+        verbindungPruefen(host, port) { ok, _ in haupt = ok; entscheiden() }
+        for name in settings.ausweich where name != host {
+            verbindungPruefen(name, port) { ok, ip in
+                if ok, let ip, anderer == nil { anderer = (name, ip) }
+                entscheiden()
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            MainActor.assumeIsolated { vorsprung = false; entscheiden() }
+        }
+    }
+
+    /// Nie während eines Gesprächs: Der Wechsel baut die Verbindungen neu auf
+    private func wegSetzen(_ ip: String?, name: String = "") {
+        guard ip != ausweichIP, entries.isEmpty else { return }
+        ausweichIP = ip
+        _ = cmesip_set_host_addr(settings.gatewayHost, ip)
+        log(ip.map { "\(settings.gatewayHost) antwortet nicht – Anmeldung über \(name) (\($0))" }
+            ?? "\(settings.gatewayHost) wieder direkt")
+        guard accountActive else { return }
+        connectRetry?.cancel(); connectRetry = nil
+        _ = cmesip_network_changed()
     }
 
     // MARK: - Zweitserver (Redundanz)
@@ -375,7 +425,7 @@ final class SIPManager: ObservableObject {
     private func hauptPruefen() {
         hauptTimer?.invalidate(); hauptTimer = nil
         hauptFehler = 0
-        guard accountActive, settings.zweitserver != nil else { return }
+        guard accountActive, settings.zweitserver != nil || !settings.ausweich.isEmpty else { return }
         hauptTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
             MainActor.assumeIsolated { SIPManager.shared.hauptVersuchen() }
         }
@@ -383,14 +433,14 @@ final class SIPManager: ObservableObject {
 
     private func hauptVersuchen() {
         let host = settings.gatewayHost
-        verbindungPruefen(host, settings.gatewayPort) { SIPManager.shared.hauptErgebnis($0, host: host) }
+        verbindungPruefen(host, settings.gatewayPort) { ok, _ in SIPManager.shared.hauptErgebnis(ok, host: host) }
         if zweitAktiv { zweitPruefen() }
     }
 
     /// Antwortet der Zweitserver noch? Sonst zurück zum Hauptserver, mit frischen Verbindungen.
     private func zweitPruefen() {
         guard let z = settings.zweitserver else { return }
-        verbindungPruefen(z.host, z.port) { ok in
+        verbindungPruefen(z.host, z.port) { ok, _ in
             let sip = SIPManager.shared
             guard !ok, sip.zweitAktiv, sip.settings.zweitserver?.host == z.host else { return }
             sip.log("Zweitserver \(z.host) nicht erreichbar")
@@ -399,15 +449,23 @@ final class SIPManager: ObservableObject {
         }
     }
 
-    private func verbindungPruefen(_ host: String, _ p: Int, _ ergebnis: @escaping @MainActor (Bool) -> Void) {
+    private func verbindungPruefen(_ host: String, _ p: Int, _ ergebnis: @escaping @MainActor (Bool, String?) -> Void) {
         guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: p)), !host.isEmpty else { return }
         let c = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
         var fertig = false
         let ende: @MainActor (Bool) -> Void = { ok in
             guard !fertig else { return }
             fertig = true
+            var ip: String?
+            if ok, case .hostPort(let h, _)? = c.currentPath?.remoteEndpoint {
+                switch h {
+                case .ipv4(let a): ip = "\(a)".components(separatedBy: "%")[0]
+                case .ipv6(let a): ip = "\(a)".components(separatedBy: "%")[0]
+                default: break
+                }
+            }
             c.cancel()
-            ergebnis(ok)
+            ergebnis(ok, ip)
         }
         c.stateUpdateHandler = { st in
             MainActor.assumeIsolated {
@@ -427,10 +485,11 @@ final class SIPManager: ObservableObject {
         guard ok else {
             hauptFehler += 1
             if hauptFehler == 1 { hauptVersuchen() }    // gleich noch einmal, dann gilt er als ausgefallen
-            if hauptFehler >= 2 { hauptWeg() }
+            if hauptFehler >= 2 { if zweitAngemeldet { hauptWeg() } else { wegPruefen() } }
             return
         }
         hauptFehler = 0
+        wegSetzen(nil)
         guard zweitAktiv else { return }
         // Erst die Antwort auf die Anmeldung (CMESIP_REGISTER_OK) schaltet zurück. Ohne Gespräch über frische
         // Verbindungen (höchstens alle 30 s): Die alte zum Hauptserver kann tot sein („Bad file descriptor“).
@@ -897,6 +956,7 @@ final class SIPManager: ObservableObject {
         zweitVergessen()
         let err = cmesip_network_changed()
         log("Verbindungen neu aufgebaut, \(registerZero ? "Nicht stören: keine Anmeldung" : "Anmeldung läuft")\(err == 0 ? "" : " (Fehler \(Self.errText(err)))")")
+        wegPruefen()
     }
 
     /// Von Local Push: Anmeldung erneuern, damit Kamailio das INVITE zustellt
