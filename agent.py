@@ -16,6 +16,7 @@ Einziger Prozess mit Zugriff auf Docker. HTTP auf Port 9095 im internen Netz, je
   POST /zurueck                 Auftrag: vorige Version samt Sicherung von vor dem Update einspielen
   GET  /sicherungen, POST /sicherung
   GET  /auftrag/<id>
+  GET/PUT /wartung, POST /wartung/pruefen   Zeitfenster für Sicherung auf SMB und automatische Updates (wartung.py)
 
 Dienste und Module stehen als feste Listen hier, alles andere ergibt 400. `docker` läuft nur mit Argumentlisten.
 Lange Aufträge (Update, Zurück, Sicherung) laufen nacheinander in einem Arbeits-Thread; ihr Stand liegt in
@@ -541,7 +542,26 @@ class Agent:
         self._umgebung_werte = {}              # Auftrags-ID → Werte (nur im Speicher: Kennwort nie in auftraege.json)
         self.aktiv = None                      # ID des laufenden Auftrags
         self._auftraege = self._auftraege_laden()
+        import wartung
+        self.wartung = wartung.Wartung(self)
         threading.Thread(target=self._arbeiter, name="auftraege", daemon=True).start()
+
+    def wartung_starten(self):
+        threading.Thread(target=self.wartung.schleife, name="wartung", daemon=True).start()
+
+    def env_lesen_aktuell(self):
+        return env_lesen(self.env_datei)
+
+    def beschaeftigt(self):
+        """Läuft oder wartet ein Auftrag?"""
+        with self._daten:
+            return self.aktiv is not None or any(a.get("zustand") in ("wartet", "läuft") for a in self._auftraege)
+
+    def gespraeche(self):
+        """Anzahl Gespräche in Asterisk (0, wenn nicht feststellbar: dann läuft Asterisk ohnehin nicht)"""
+        rc, out = self.docker(self.compose("exec", "-T", "asterisk", "asterisk", "-rx", "core show channels count"))
+        m = re.search(r"(\d+) active call", out or "") if rc == 0 else None
+        return int(m[1]) if m else 0
 
     # -- Docker ----------------------------------------------------------------------------------------------
 
@@ -873,6 +893,19 @@ class Agent:
     def _auftrag_sicherung(self, a):
         name = self._sicherung_anlegen(a["id"])
         self._aendern(a["id"], sicherung=name)
+
+    def _auftrag_sicherung_smb(self, a):
+        """Geplante Sicherung: anlegen wie „Jetzt sichern“, dann auf die SMB-Freigabe kopieren"""
+        name = None
+        try:
+            name = self._sicherung_anlegen(a["id"])
+            self._aendern(a["id"], sicherung=name)
+            self.wartung.hochladen(a["id"], name)
+        except Exception as e:  # noqa: BLE001
+            text = str(e) if isinstance(e, Fehler) else f"Kopie auf die Freigabe gescheitert: {type(e).__name__}: {e}"
+            self.wartung.sicherung_fertig(a, name, None, fehler=text)
+            raise Fehler(text)
+        self.wartung.sicherung_fertig(a, name, None)
 
     def _auftrag_einspielen(self, a):
         """Gewählte Sicherung einspielen. Vorher wird der jetzige Stand gesichert; „Zurück“ führt dorthin, und stirbt
@@ -1406,6 +1439,27 @@ class Agent:
             if pfad == "/sicherung":
                 nur("POST")
                 return 202, {"auftrag": self.auftrag_anlegen("sicherung")["id"]}
+            if pfad == "/wartung":
+                if methode == "GET":
+                    return 200, self.wartung.fuer_oberflaeche()
+                nur("PUT")
+                try:
+                    return 200, self.wartung.setzen(self._koerper(environ))
+                except ValueError as e:
+                    return 400, {"fehler": str(e)}
+            if pfad == "/wartung/pruefen":
+                nur("POST")
+                try:
+                    return 200, {"meldung": self.wartung.smb_pruefen(self._koerper(environ).get("sicherung"))}
+                except ValueError as e:
+                    return 400, {"fehler": str(e)}
+                except Exception as e:  # noqa: BLE001 – Verbindung, Anmeldung, Rechte
+                    return 502, {"fehler": f"Freigabe nicht erreichbar: {type(e).__name__}: {e}"}
+            if pfad == "/wartung/jetzt":
+                nur("POST")
+                if not self.wartung.einstellungen()["sicherung"]["ziel"]:
+                    return 400, {"fehler": "Erst ein Ziel eintragen."}
+                return 202, {"auftrag": self.auftrag_anlegen("sicherung_smb")["id"]}
             if pfad.startswith("/auftrag/"):
                 nur("GET")
                 aid = pfad[len("/auftrag/"):]
@@ -1594,6 +1648,7 @@ def main(argv=None):
         return registry_pruefen(env_lesen(ziel / ".env").get("IMAGE_PREFIX") or STANDARD_PREFIX, name, tag)
 
     agent = Agent(ziel, token, docker_ausfuehren, holen, registry)
+    agent.wartung_starten()
 
     def heilen():
         try:

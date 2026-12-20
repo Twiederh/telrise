@@ -181,6 +181,22 @@ def register(app, url: str, token: str, nach_module=None) -> None:
             return jsonify(ok=False, error="Auftrag unbekannt"), 404
         return antwort(lambda: {"auftrag": ag.aufruf("GET", f"/auftrag/{aid}")})
 
+    @app.get("/api/dienste/wartung")
+    def dienste_wartung():
+        return antwort(lambda: ag.aufruf("GET", "/wartung"))
+
+    @app.put("/api/dienste/wartung")
+    def dienste_wartung_setzen():
+        return antwort(lambda: ag.aufruf("PUT", "/wartung", request.get_json(silent=True) or {}))
+
+    @app.post("/api/dienste/wartung/pruefen")
+    def dienste_wartung_pruefen():
+        return antwort(lambda: ag.aufruf("POST", "/wartung/pruefen", request.get_json(silent=True) or {}, zeitlimit=45))
+
+    @app.post("/api/dienste/wartung/jetzt")
+    def dienste_wartung_jetzt():
+        return antwort(lambda: ag.aufruf("POST", "/wartung/jetzt", {}))
+
     @app.put("/api/dienste/module")
     def dienste_module():
         an = (request.get_json(silent=True) or {}).get("an")
