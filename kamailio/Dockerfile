@@ -24,6 +24,8 @@ COPY f2b.sh /usr/local/bin/f2b.sh
 COPY f2b_stand.py /usr/local/bin/f2b_stand.py
 COPY standort_abruf.py /usr/local/bin/standort_abruf.py
 COPY wg_hilfe.py /usr/local/bin/wg_hilfe.py
+# Rand-Proxy als Portainer-Stack: Kopplung ohne install.sh, Weg vom vorhandenen Traefik in den Tunnel
+COPY rand_koppeln.py rand_weg.py /usr/local/bin/
 RUN chmod +x /usr/local/bin/kamailio-entrypoint /usr/local/bin/wg.sh /usr/local/bin/f2b.sh
 
 ENTRYPOINT ["/usr/local/bin/kamailio-entrypoint"]

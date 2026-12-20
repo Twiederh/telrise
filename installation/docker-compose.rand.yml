@@ -107,11 +107,11 @@ services:
       RELAY_ROLLE: rand
       RELAY_HTTP_HOST: 127.0.0.1
       RELAY_LOCALPUSH_HOST: 127.0.0.1
-      RELAY_DATA_DIR: /data
+      RELAY_DATA_DIR: /data/relay      # nicht /data: gehört im Image dem Benutzer relay, root ohne DAC_OVERRIDE schreibt dort nicht
       RELAY_RAND_DIR: /data/wg/rand
       TZ: Europe/Berlin
     volumes:
-      - relay:/data
+      - relay:/data/relay
       - ./wg/rand:/data/wg/rand:ro
     labels:
       com.centurylinklabs.watchtower.enable: "false"

@@ -49,6 +49,7 @@ KEEPALIVE = 25                             # PersistentKeepalive der Peers, zu d
 ABGLEICH = 60                              # s: so spät verschwindet ein vorläufiger Peer nach Ablauf seines Codes
 VORLAEUFIG_PRAEFIX = b"cme-standort-vorlaeufig\0"
 INSTALL_URL = "https://raw.githubusercontent.com/Twiederh/cme-web/{tag}/installation/install.sh"
+PORTAINER_URL = "https://raw.githubusercontent.com/Twiederh/cme-web/{tag}/installation/docker-compose.rand.portainer.yml"
 STANDORTE_EIN = ("Der Tunnel zu Standort-Proxys wird eingeschaltet: Kamailio und rtpengine starten neu, "
                  "laufende Gespräche brechen ab.")
 CODE_UNGUELTIG = "Code falsch, abgelaufen oder schon benutzt."
@@ -280,6 +281,15 @@ def befehl(code: str, zentrale_url: str, image_tag: str, zentrale_verbindet: str
     ziel = f"--zentrale-verbindet {zentrale_verbindet}" if zentrale_verbindet else f"--zentrale {zentrale_url}"
     return (f"curl -fsSL {INSTALL_URL.format(tag=image_tag or 'main')} | "
             f"sudo bash -s -- {'--rand' if rand else '--standort'} {code} {ziel}")
+
+
+def portainer(code: str, image_tag: str, zentrale_verbindet: str) -> dict:
+    """Rand-Proxy als Portainer-Stack hinter einem vorhandenen Traefik: Adresse der Stack-Datei und die Variablen
+    (installation/docker-compose.rand.portainer.yml, gekoppelt wird dort mit kamailio/rand_koppeln.py)"""
+    werte = {"IMAGE_TAG": image_tag, "RAND_HOST": os.environ.get("SIP_GW_NAME", "").strip(),
+             "KOPPEL_CODE": code, "ZENTRALE": zentrale_verbindet}
+    return {"stack": PORTAINER_URL.format(tag=image_tag or "main"),
+            "variablen": "".join(f"{k}={v}\n" for k, v in werte.items())}
 
 
 def voraussetzung(mit_adresse: bool = False) -> str:
@@ -824,6 +834,8 @@ def register(app, an) -> None:
         aus = {"ok": True, "code": code, "gueltig_bis": bis,
                "befehl": befehl(code, zentrale_url(), os.environ.get("IMAGE_TAG", "").strip(), zentrale_verbindet=verbindet,
                                 rand=ist_rand)}
+        if ist_rand and verbindet:
+            aus["portainer"] = portainer(code, os.environ.get("IMAGE_TAG", "").strip(), verbindet)
         if auftrag:
             aus["auftrag"] = auftrag
         return jsonify(aus), 200, {"Cache-Control": "no-store"}

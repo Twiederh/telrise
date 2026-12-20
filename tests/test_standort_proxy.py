@@ -553,6 +553,10 @@ check(k["wg_ip"] == wip and schluessel(54) in p and schluessel(51) not in p and 
 check(standort_proxy.befehl("C0DE", "", "abc123", zentrale_verbindet=f"{schluessel(42)}@10.99.0.5") ==
       "curl -fsSL https://raw.githubusercontent.com/Twiederh/cme-web/abc123/installation/install.sh | "
       f"sudo bash -s -- --standort C0DE --zentrale-verbindet {schluessel(42)}@10.99.0.5", "befehl mit Adresse")
+pt = standort_proxy.portainer("C0DE", "abc123", f"{schluessel(42)}@10.99.0.5")
+check(pt["stack"].endswith("/cme-web/abc123/installation/docker-compose.rand.portainer.yml")
+      and f"KOPPEL_CODE=C0DE\nZENTRALE={schluessel(42)}@10.99.0.5\n" in pt["variablen"]
+      and pt["variablen"].startswith("IMAGE_TAG=abc123\n"), "portainer: Stack-Datei der Version und Variablen")
 check(standort_proxy.befehl("C0DE", "https://anlage.test", "abc123", zentrale_verbindet="") ==
       standort_proxy.befehl("C0DE", "https://anlage.test", "abc123"), "befehl ohne Adresse unverändert")
 standort_proxy.entkoppeln(conn, s4)

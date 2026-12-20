@@ -256,6 +256,12 @@ standort_lesen() {
   python3 "$HILFE" standort "$WG_DATA/standort.json"
 }
 
+# Portainer-Stack des Rands (ohne install.sh): Kopplung mit dem Code aus den Stack-Variablen, daneben
+if [ "$ROLLE" = rand ] && [ -n "${KOPPEL_CODE:-}" ]; then
+  WG_DATA="$WG_DATA" python3 -u "${WG_KOPPELN:-/usr/local/bin/rand_koppeln.py}" &
+fi
+unset KOPPEL_CODE
+
 log "öffentlicher Schlüssel liegt in $WG_DATA/public.key; warte auf $WG_DATA/standort.json (Kopplung)"
 gemeldet=""
 until [ -s "$WG_DATA/standort.json" ] && werte=$(standort_lesen 2>&1); do

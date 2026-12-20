@@ -325,4 +325,21 @@ tstat = lesen(os.path.join(ROOT, "installation", "traefik", "rand.yml"))
 check(tstat["entryPoints"]["web"]["address"] == ":80" and tstat["entryPoints"]["websecure"]["address"] == ":443"
       and tstat["entryPoints"]["ping"]["address"].startswith("127.0.0.1:") and tstat["providers"]["file"]["directory"] == "/etc/traefik/dyn"
       and "forwardedHeaders" not in str(tstat) and "certificatesResolvers" not in tstat, "Rand traefik.yml: 80/443, Ping lokal, kein ACME")
+# Rand-Proxy als Portainer-Stack hinter vorhandenem Traefik
+rp = lesen(os.path.join(ROOT, "installation", "docker-compose.rand.portainer.yml"))
+check(rp["name"] == "cme-rand" and set(rp["services"]) == {"wg", "kamailio", "rtpengine", "relay", "weg-innen", "weg-aussen"},
+      "Rand Portainer: Dienste ohne eigenen Traefik")
+check(not any(v.startswith((".", "/")) for s in rp["services"].values() for v in s.get("volumes", [])),
+      "Rand Portainer: nur benannte Volumes (kein Projektordner im Web-Editor)")
+for d in ("wg", "kamailio", "rtpengine", "relay"):
+    weg = {"RAND_TEST_DRAUSSEN", "CA_DATEI"}
+    a, b = rd["services"][d], rp["services"][d]
+    check({k: v for k, v in a.items() if k not in ("volumes", "environment")} == {k: v for k, v in b.items() if k not in ("volumes", "environment")}
+          and {k: v for k, v in a["environment"].items() if k not in weg}.items() <= b["environment"].items(),
+          f"Rand Portainer {d}: wie im Stack von install.sh")
+check([d for d, s in rp["services"].items() if s.get("network_mode") != "host"] == ["weg-aussen"]
+      and not any("ports" in s for s in rp["services"].values()), "Rand Portainer: nur weg-aussen im Netz von Traefik, keine Ports")
+check("KOPPEL_CODE" in rp["services"]["wg"]["environment"]
+      and not any("KOPPEL_CODE" in s["environment"] for d, s in rp["services"].items() if d != "wg"), "Rand Portainer: Code nur bei wg")
+check("docker.sock" not in str(rp), "Rand Portainer: kein Docker-Zugriff")
 print("alle Prüfungen bestanden")

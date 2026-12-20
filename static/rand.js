@@ -6,7 +6,7 @@
 (() => {
   const karte = document.getElementById("rand-card");
   if (!karte) return;
-  let D = null, ZUSTAND = null, KOPPLUNG = null, MELDUNG = null, AGENT = false, laeuft = false;
+  let D = null, ZUSTAND = null, KOPPLUNG = null, PORTAINER = null, MELDUNG = null, AGENT = false, laeuft = false;
   const uhrzeit = (t) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   const rand = () => (D && D.standorte || []).find(s => s.art === "rand");
 
@@ -71,7 +71,13 @@
       kopplung = `<div class="muted">Code gültig bis ${uhrzeit(r.kopplung_bis)}</div>
         ${KOPPLUNG ? `<div class="geraet"><input class="mono" readonly value="${esc(KOPPLUNG)}" style="flex:1;min-width:260px" onclick="this.select()">${knopf("kopieren", "Kopieren")}</div>
           <div class="hint">Auf dem Rand-Proxy als root ausführen. Der Code gilt einmal. Dort muss UDP
-            ${esc(r.proxy_adresse.includes(":") ? r.proxy_adresse.split(":")[1] : "51820")} von der Zentrale aus erreichbar sein.</div>` : ""}
+            ${esc(r.proxy_adresse.includes(":") ? r.proxy_adresse.split(":")[1] : "51820")} von der Zentrale aus erreichbar sein.</div>
+          ${PORTAINER ? `<details data-portainer ${PORTAINER.offen ? "open" : ""}><summary>Oder mit Portainer (Server mit vorhandenem Traefik)</summary>
+            <div class="hint">In Portainer „Add stack“ → „Web editor“, den Inhalt der <a href="${esc(PORTAINER.stack)}" target="_blank" rel="noopener">Stack-Datei</a>
+              einfügen. Unter „Environment variables“ → „Advanced mode“ diese Variablen einfügen und „Deploy the stack“. Der Rand-Proxy koppelt sich dann selbst.</div>
+            <textarea class="mono" readonly rows="4" style="width:100%" onclick="this.select()">${esc(PORTAINER.variablen)}</textarea>
+            ${/^RAND_HOST=$/m.test(PORTAINER.variablen) ? '<div class="hint">RAND_HOST ist leer, weil die Zentrale noch kein Zertifikat hat: den öffentlichen Namen des SIP-Gateways eintragen.</div>' : ""}
+            <div class="actions">${knopf("kopieren-portainer", "Variablen kopieren")}</div></details>` : ""}` : ""}
         <div class="actions">${knopf("verwerfen", "Verwerfen")}</div>`;
     } else {
       kopplung = AGENT ? `<div class="actions">${knopf("koppeln", "Rand-Proxy koppeln", "primary")}</div>`
@@ -116,6 +122,7 @@
     const r = rand(), art = k.dataset.rand, basis = `/api/anlage/standort/${r.id}`;
     MELDUNG = null;
     if (art === "kopieren") { k.textContent = await kopieren(KOPPLUNG) ? "Kopiert" : "Bitte markieren"; return; }
+    if (art === "kopieren-portainer") { k.textContent = await kopieren(PORTAINER.variablen) ? "Kopiert" : "Bitte markieren"; return; }
     if (art === "verwerfen") { await api(basis + "/kopplung", { method: "DELETE" }); KOPPLUNG = null; return laden(); }
     if (art === "entkoppeln") {
       if (!confirm("Apps und Leitungen über den Rand-Proxy sind dann nicht erreichbar, bis er neu gekoppelt ist.\n\n" + NEUSTART)) return;
@@ -144,9 +151,13 @@
       return laden();
     }
     KOPPLUNG = j.befehl;
+    PORTAINER = j.portainer || null;
     if (j.auftrag) MELDUNG = { ok: true, text: "Der Tunnel wird eingeschaltet, Kamailio und rtpengine starten neu." };
     await laden();
   });
+
+  // Aufgeklapptes bleibt beim Auffrischen offen
+  karte.addEventListener("toggle", (e) => { if (PORTAINER && e.target.matches("details[data-portainer]")) PORTAINER.offen = e.target.open; }, true);
 
   addEventListener("hashchange", () => { if (location.hash === "#rand") laden(); });
   addEventListener("load", laden);     // umgebung.js ist erst danach da (Agent erkennen)
