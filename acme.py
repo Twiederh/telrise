@@ -73,12 +73,19 @@ RE_EMAIL = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2
 RE_RESOLVER = re.compile(r"^[0-9a-fA-F.:\[\]]{3,60}(:[0-9]{1,5})?$")
 
 
-# Let's Encrypt antwortet hin und wieder mit 404 auf etwas, das es im Schritt davor selbst angelegt hat (Server an
-# mehreren Orten, noch nicht abgeglichen): „Certificate not found“, „No such authorization“. Ein neuer Versuch hilft;
-# schon geprüfte Namen überspringt lego dabei. Höchstens 3 Versuche, Let's Encrypt erlaubt 5 gleiche Zertifikate je Woche.
-VERSUCHE, VERSUCH_PAUSE = 3, 30
-RE_VORUEBERGEHEND = re.compile(r"acme: error: 404 :: .*(Certificate not found|No such authorization|No such order"
-                               r"|No order for ID)", re.I)
+# Let's Encrypt findet hin und wieder nicht, was es im Schritt davor selbst angelegt hat (vermutlich noch nicht
+# abgeglichene Server, gesehen am 20.12.): 404 „Certificate not found“, 404 „No such authorization“, 403 beim Abschluss
+# „authorizations for these identifiers not found“. Ein neuer Versuch hilft; schon geprüfte Namen überspringt lego.
+# Bei „Certificate not found“ ist das Zertifikat schon ausgestellt und zählt (5 gleiche je Woche): nur 2 Wiederholungen.
+VERSUCHE, VERSUCHE_AUSGESTELLT, VERSUCH_PAUSE = 6, 3, 30
+RE_AUSGESTELLT = re.compile(r"acme: error: 404 :: .*Certificate not found", re.I)
+RE_VORUEBERGEHEND = re.compile(r"acme: error: 40[34] :: .*(Certificate not found|No such authorization|No such order"
+                               r"|No order for ID|authorizations for these identifiers not found)", re.I)
+
+
+def nochmal(ausgabe: str, versuch: int, ausgestellt: int) -> bool:
+    """Nach dem gescheiterten Versuch Nr. versuch noch einmal? ausgestellt = so oft kam schon „Certificate not found“"""
+    return versuch < VERSUCHE and ausgestellt < VERSUCHE_AUSGESTELLT and bool(RE_VORUEBERGEHEND.search(ausgabe))
 
 
 class AcmeError(Exception):
@@ -298,13 +305,15 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
             if os.environ.get("LEGO_CA_CERTIFICATES"):       # Test-CA (Pebble) für lego, im Betrieb nicht gesetzt
                 env["LEGO_CA_CERTIFICATES"] = os.environ["LEGO_CA_CERTIFICATES"]
             env.update(s.get("env", {}))
+            ausgestellt = 0
             for versuch in range(1, VERSUCHE + 1):
                 p = subprocess.run(args, capture_output=True, text=True, env=env,
                                    timeout=300 if methode == "http" else 900 + s["wait"] * len(s["domains"]))   # DNS: lego wartet je Name
-                if p.returncode == 0 or versuch == VERSUCHE or not RE_VORUEBERGEHEND.search(p.stdout + p.stderr):
+                ausgestellt += bool(RE_AUSGESTELLT.search(p.stdout + p.stderr))
+                if p.returncode == 0 or not nochmal(p.stdout + p.stderr, versuch, ausgestellt):
                     break
-                print(f"Zertifikat: Let's Encrypt fand den eigenen Vorgang nicht (404), neuer Versuch in {VERSUCH_PAUSE} s",
-                      flush=True)
+                print(f"Zertifikat: Let's Encrypt fand den eigenen Vorgang nicht (Versuch {versuch}), "
+                      f"neuer Versuch in {VERSUCH_PAUSE} s", flush=True)
                 time.sleep(VERSUCH_PAUSE)
             log = (p.stdout + p.stderr)[-6000:]
             for v in s.get("env", {}).values():      # Zugangsdaten nie im Protokoll
