@@ -277,7 +277,7 @@ async function api(path, opts = {}) {
 
   // Der Rand-Proxy (art rand) ist kein Standort für Anschlüsse; er hat einen eigenen Tab (static/rand.js)
   const orte = () => D.standorte.filter(s => s.art !== "rand");
-  const ARTEN = [["provider", "Provider (SIP-Anschluss)"], ["fritzbox", "Fritz!Box"], ["sip", "Anderes SIP-Konto"], ["trunk", "TK-Anlage (feste Adresse)"]];
+  const ARTEN = [["provider", "Provider (SIP-Anschluss)"], ["siptrunk", "SIP-Trunk (ein Konto, mehrere Rufnummern)"], ["fritzbox", "Fritz!Box"], ["sip", "Anderes SIP-Konto"], ["trunk", "TK-Anlage (feste Adresse)"]];
   const leitungName = (id) => (D.leitungen.find(l => l.id === id) || {}).name || "";
   const zustandLeitung = (l) => !l.kennwort_lesbar ? badge("bad", "Kennwort neu eingeben")
     : D.standorte.some(s => s.art === "rand" && s.id === l.standort) ? badge("neutral", "über den Proxy")
@@ -287,15 +287,18 @@ async function api(path, opts = {}) {
   const formLeitung = (l, w = l || { ...D.vorgaben.provider, art: "provider" }) => {
     const feld = (n, t, extra = "") => `<div><label>${t}</label><input name="${n}" value="${esc(w[n] ?? "")}" ${extra}></div>`;
     const liste = (n, t, werte) => `<div><label>${t}</label><select name="${n}">${wahl(werte, w[n])}</select></div>`;
+    const proxy = `<div class="row">${feld("proxy", "Outbound Proxy", 'autocapitalize="none" spellcheck="false" maxlength="253" placeholder="leer = wie Server"')}
+        <div class="hint">Nur nötig, wenn der Anbieter neben Server bzw. Registrar einen anderen Namen dafür nennt. Es gilt derselbe Port.</div></div>`;
     return `<form data-form="leitung" data-key="${esc(l ? l.id : "neu")}" autocomplete="off">
       <div class="row">${liste("art", "Art", ARTEN)}${feld("name", "Name", 'required maxlength="60" placeholder="Festnetz"')}</div>
       <div class="row">${feld("host", w.art === "fritzbox" ? "Adresse der Fritz!Box" : "Server", 'required autocapitalize="none" spellcheck="false"')}
         ${liste("standort", D.standorte.some(s => s.art === "rand") ? "Ort" : "Standort", D.standorte.map(s => [s.id, s.art === "rand" ? `Proxy (${s.name})` : s.name]))}</div>
-      <div class="row">${feld("benutzer", "Benutzername", 'autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"')}
+      <div class="row">${feld("benutzer", w.art === "siptrunk" ? "Benutzername (SIP-ID)" : "Benutzername", 'autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"')}
         <div><label>Kennwort</label><input name="kennwort" type="password" autocomplete="new-password" maxlength="128"
           placeholder="${l && l.kennwort_gesetzt ? (l.kennwort_lesbar ? "gespeichert, leer lassen zum Behalten" : "bitte neu eingeben") : ""}"></div></div>
       ${w.art === "fritzbox" ? `<div class="hint">In der Fritz!Box ein Telefoniegerät „Telefon (mit und ohne Anrufbeantworter)“ mit Anschluss „LAN/WLAN“
         anlegen. Dessen Benutzername und Kennwort gehören hierher. Je Leitung geht eine Rufnummer.</div>` : ""}
+      ${w.art === "siptrunk" ? proxy : ""}
       <div class="row"><div><label>Grenzen</label><label class="check"><input type="checkbox" name="ausland" ${w.ausland ? "checked" : ""}>
           Ausland, 0900 und 118xx erlauben</label></div><div class="row" style="margin:0">
         ${feld("minuten", "Minuten je Tag", 'type="number" min="1" max="1440" required')}
@@ -308,7 +311,9 @@ async function api(path, opts = {}) {
         <div class="row">${liste("transport", "Transport", [["udp", "UDP (unverschlüsselt)"], ["tcp", "TCP (unverschlüsselt)"], ["tls", "TLS (verschlüsselt)"]])}
           ${feld("port", "Port", 'type="number" min="1" max="65535" required')}</div>
         <div class="row">${liste("format", "Rufnummern wählen als", [["e164", "+49…"], ["ohneplus", "49…"], ["national", "0…"]])}
-          ${liste("absender", "Eigene Nummer melden in", [["pai", "P-Asserted-Identity"], ["from", "From"], ["konto", "gar nicht, das Konto bestimmt sie"]])}</div>
+          ${liste("absender", "Eigene Nummer melden in", [["pai", "P-Asserted-Identity"], ["ppi", "P-Preferred-Identity"], ["from", "From"], ["konto", "gar nicht, das Konto bestimmt sie"]])}</div>
+        <div class="hint">Außer bei „From“ steht im From immer der Benutzername (SIP-ID) der Leitung.</div>
+        ${w.art === "siptrunk" ? "" : proxy}
         <div class="row"><div><label>Anmeldung</label><label class="check"><input type="checkbox" name="anmelden" ${w.anmelden ? "checked" : ""}>
             bei der Gegenstelle anmelden</label></div>
           <div><label>Fax</label><label class="check"><input type="checkbox" name="t38" ${w.t38 ? "checked" : ""}>
@@ -322,7 +327,7 @@ async function api(path, opts = {}) {
             Reserveleitung</label></div><div class="hint">Anrufe über eine Reserveleitung klingeln bei allen Telefonen.</div></div></details>
       <div class="actions"><button class="primary" type="submit">${l ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
   };
-  const leitungWerte = (f) => ({ ...Object.fromEntries(["art", "name", "host", "standort", "benutzer", "minuten", "gleichzeitig", "transport", "port",
+  const leitungWerte = (f) => ({ ...Object.fromEntries(["art", "name", "host", "proxy", "standort", "benutzer", "minuten", "gleichzeitig", "transport", "port",
       "format", "absender", "gerufen"].map(n => [n, f.elements[n].value.trim()])),
     ausland: f.elements.ausland.checked ? 1 : 0, anmelden: f.elements.anmelden.checked ? 1 : 0, t38: f.elements.t38.checked ? 1 : 0,
     kennwort: f.elements.kennwort.value,
@@ -748,9 +753,17 @@ async function api(path, opts = {}) {
       offen = "";
       return load();
     }
+    if (e.target.name === "transport" && f && f.dataset.form === "leitung") {       // üblicher Port, außer er ist eigens gewählt
+      const p = f.elements.port;
+      if (["5060", "5061"].includes(p.value)) p.value = e.target.value === "tls" ? "5061" : "5060";
+      return;
+    }
     if (e.target.name === "art" && f && f.dataset.form === "leitung") {      // Vorgaben der Art einsetzen, Eingetipptes bleibt
       const l = D.leitungen.find(x => String(x.id) === f.dataset.key), w = leitungWerte(f);
-      const { benutzer, ausland, minuten, gleichzeitig, ...technik } = D.vorgaben[w.art];
+      const { benutzer, proxy, ausland, minuten, gleichzeitig, ...technik } = D.vorgaben[w.art];
+      // Grenzen nur ersetzen, wenn sie noch auf einer Vorgabe stehen
+      for (const [n, wert] of [["minuten", minuten], ["gleichzeitig", gleichzeitig]])
+        if (Object.values(D.vorgaben).some(v => String(v[n]) === w[n])) technik[n] = wert;
       f.outerHTML = formLeitung(l, { ...w, ...technik, offen: f.querySelector("details").open || !technik.anmelden });
       const k = $("#leitung-card form").elements;
       k.kennwort.value = w.kennwort;

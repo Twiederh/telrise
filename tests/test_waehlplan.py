@@ -660,10 +660,10 @@ def test_mehrfach_direkt_ausweichen():
     raus = conf[conf.index("[raus]"):conf.index("[amt-kanal]")]
     check('"${L_DIREKT}" = "${LEITUNG}" & "${DIALSTATUS}" != "ANSWER" & ${REGEX("^(CHANUNAVAIL|CONGESTION)$" ${DIALSTATUS})}]?direkt' in raus
           and "HANGUPCAUSE}\" = \"102" not in raus and "NOANSWER" not in raus
-          and "(direkt),Dial(PJSIP/${ZIEL}@leitung-${LEITUNG}-direkt,120,${WAHLOPTION}b(amt-kanal^s^1)U(amt-beginn))" in raus,
+          and "(direkt),Dial(PJSIP/${ZIEL}@leitung-${LEITUNG}-direkt,120,${WAHLOPTION}b(amt-kanal^s^1(${CALLERID(num)}))U(amt-beginn))" in raus,
           "[raus]: bei totem Weg über den Rand direkt, mit denselben Grenzen")
     notruf = conf[conf.index("[notruf]"):]
-    i = notruf.index("Dial(PJSIP/${EXTEN}@leitung-${LEITUNG}-direkt)")
+    i = notruf.index("Dial(PJSIP/${EXTEN}@leitung-${LEITUNG}-direkt,,b(amt-kopf^s^1(${CALLERID(num)})))")
     check('GotoIf($["${L_DIREKT}" != "${LEITUNG}" | "${DIALSTATUS}" = "ANSWER"]?naechste)' in notruf[:i], "[notruf]: dieselbe Leitung direkt vor der nächsten")
     ohne = Daten([st[0]], [], [], [], [leitung(3)])
     check("L_DIREKT" not in extensions(ohne) and "-direkt" not in pjsip(ohne, "192.168.1.110"), "ohne Rand: nichts davon")

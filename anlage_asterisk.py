@@ -78,9 +78,11 @@ NEULADEN = {"musiconhold.conf": "moh reload", "queues.conf": "module reload app_
 
 _PROVIDER = {"port": 5060, "transport": "udp", "anmelden": 1, "format": "e164", "gerufen": "to", "absender": "pai",
              "ausland": 0, "minuten": 120, "gleichzeitig": 2, "benutzer": "", "mehrfach": 0, "ersatz": 0, "reserve": 0,
-             "t38": 1}
+             "t38": 1, "proxy": ""}
 LEITUNG_ARTEN = {      # Vorgaben je Art, alles änderbar
     "provider": _PROVIDER,
+    # Ein Konto mit vielen Rufnummern (z. B. sipgate): Kennung des Kontos im From, eigene Nummer in PPI, gerufene im To
+    "siptrunk": {**_PROVIDER, "format": "ohneplus", "absender": "ppi", "minuten": 600, "gleichzeitig": 10},
     "sip": _PROVIDER,
     "fritzbox": {**_PROVIDER, "format": "national", "gerufen": "fest", "absender": "konto"},
     "trunk": {**_PROVIDER, "anmelden": 0, "gerufen": "ruri", "absender": "from"},
@@ -89,11 +91,14 @@ LEITUNG_WAHL = {       # Feld -> (erlaubte Werte, Meldung)
     "transport": (("udp", "tcp", "tls"), "Transport: udp, tcp oder tls."),
     "format": (("e164", "ohneplus", "national"), "Format: e164, ohneplus oder national."),
     "gerufen": (("ruri", "to", "fest"), "Gerufene Rufnummer: ruri, to oder fest."),
-    "absender": (("from", "pai", "konto"), "Absender: from, pai oder konto."),
+    "absender": (("from", "pai", "ppi", "konto"), "Absender: from, pai, ppi oder konto."),
 }
 LEITUNG_ZAHL = {       # Feld -> (kleinster, größter Wert, Name)
     "port": (1, 65535, "Port"), "minuten": (1, 1440, "Minuten je Tag"), "gleichzeitig": (1, 50, "Gleichzeitige Gespräche"),
 }
+
+
+LEITUNG_PROXY = "leitung-proxy"      # Dokument {"<id>": Host}: Outbound Proxy je Leitung, wenn er vom Server abweicht
 
 
 class AnlageError(ValueError):
@@ -385,8 +390,9 @@ class AsteriskAnlage:
         c = self.db.anlage()
         def alle(sql):
             return [dict(r) for r in c.execute(sql)]
-        leitungen = []
+        leitungen, proxys = [], self.db.get(LEITUNG_PROXY, {})
         for l in alle("SELECT * FROM leitung ORDER BY id"):
+            l["proxy"] = proxys.get(str(l["id"]), "")
             blob = l.pop("kennwort")
             pw = self.geheim.auf(blob) if blob else None
             lesbar = not blob or pw is not None
@@ -850,7 +856,7 @@ class AsteriskAnlage:
         alt = {} if key == "neu" else self._vorhanden(d.leitungen, "id", self._id(key), "Die Leitung")
         art = b.get("art", alt.get("art"))
         if art not in LEITUNG_ARTEN:
-            raise AnlageError("Art: provider, fritzbox, sip oder trunk.")
+            raise AnlageError("Art: provider, siptrunk, fritzbox, sip oder trunk.")
         # andere Art: deren Vorgaben statt der alten Werte (sonst bliebe z. B. „anmelden“ der Fritz!Box an einer TK-Anlage)
         roh = {**LEITUNG_ARTEN[art], **alt, **b} if alt.get("art", art) == art else {**alt, **LEITUNG_ARTEN[art], **b}
         w = {"art": art, "name": _name(roh),
@@ -858,6 +864,13 @@ class AsteriskAnlage:
         w["host"] = str(roh.get("host") or "").strip(" ").lower()
         if not RE_HOST.fullmatch(w["host"]) or w["host"] in (self.host_ip, "localhost", "127.0.0.1"):
             raise AnlageError("Server: Name oder IP-Adresse der Gegenstelle, nicht die der eigenen Anlage.")
+        proxy = str(roh.get("proxy") or "").strip(" ").lower()
+        if proxy == w["host"]:
+            proxy = ""
+        if proxy and (not RE_HOST.fullmatch(proxy) or proxy in (self.host_ip, "localhost", "127.0.0.1")):
+            raise AnlageError("Outbound Proxy: Name oder IP-Adresse ohne Port, nicht die der eigenen Anlage.")
+        if proxy and any(x["id"] == w["standort"] and (x.get("art") == "rand" or x.get("proxy")) for x in d.standorte):
+            raise AnlageError("Ein Outbound Proxy geht nur an einer Leitung der Zentrale, nicht an einem Standort mit Proxy.")
         for feld, (erlaubt, meldung) in LEITUNG_WAHL.items():
             if roh[feld] not in erlaubt:
                 raise AnlageError(meldung)
@@ -902,14 +915,24 @@ class AsteriskAnlage:
                 raise AnlageError(f"Das Kennwort lässt sich nicht speichern: {e}") from None
         if alt:
             c.execute(f"UPDATE leitung SET {', '.join(f'{k} = :{k}' for k in w)} WHERE id = :id", {**w, "id": alt["id"]})
-            return {"zugang": pw != "" or any(w[k] != alt[k] for k in ("host", "port", "transport", "benutzer", "anmelden"))}
-        return {"id": c.execute(f"INSERT INTO leitung ({', '.join(w)}) VALUES ({', '.join(':' + k for k in w)})", w).lastrowid}
+            self._leitung_proxy(alt["id"], proxy)
+            return {"zugang": pw != "" or proxy != alt["proxy"] or any(w[k] != alt[k] for k in ("host", "port", "transport", "benutzer", "anmelden"))}
+        lid = c.execute(f"INSERT INTO leitung ({', '.join(w)}) VALUES ({', '.join(':' + k for k in w)})", w).lastrowid
+        self._leitung_proxy(lid, proxy)
+        return {"id": lid}
+
+    def _leitung_proxy(self, lid: int, proxy: str) -> None:
+        alle = self.db.get(LEITUNG_PROXY, {})
+        if alle.get(str(lid), "") != proxy:
+            alle.pop(str(lid), None)
+            self.db.put(LEITUNG_PROXY, {**alle, **({str(lid): proxy} if proxy else {})})
 
     def _leitung_fuer(self, d: waehlplan.Daten, e164: str, b: dict, ausser: str | None = None) -> dict:
         """Leitung einer Rufnummer (Rufnummer- und Anschluss-Formular); ausser: Rufnummer, die dabei wegfällt"""
         l = self._vorhanden(d.leitungen, "id", self._id(b.get("leitung")), "Die Leitung")
         if l["gerufen"] == "fest" and any(r["leitung"] == l["id"] and r["e164"] not in (e164, ausser) for r in d.rufnummern):
-            raise AnlageError(f"Die Leitung {l['name']} meldet die gerufene Nummer nicht, sie kann nur eine Rufnummer haben.")
+            raise AnlageError(f"Die Leitung {l['name']} meldet die gerufene Nummer nicht, sie kann nur eine Rufnummer haben. "
+                              "Bei einem SIP-Trunk in der Leitung „Rufnummer steht im To“ wählen.")
         return l
 
     @staticmethod
@@ -1364,6 +1387,7 @@ class AsteriskAnlage:
                     c.execute("DELETE FROM rufnummer WHERE e164 = ? AND ziel = ?", (eigene["e164"], key))
                 if art == "leitung":
                     self._aus_aufzeichnung(wert)
+                    self._leitung_proxy(wert, "")
                 if art == "menue":
                     self.ansage_datei(wert).unlink(missing_ok=True)
                     for name in self.satz_dateien(wert):

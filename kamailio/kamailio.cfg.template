@@ -1346,14 +1346,21 @@ route[ZU_LEITUNG] {
 		exit;
 	}
 	$var(tp) = $(hdr(Route){nameaddr.uri}{uri.param,cme-tp});
+	$var(px) = $(hdr(Route){nameaddr.uri}{uri.param,cme-px});       # Outbound Proxy des Anbieters, sonst leer
 	remove_hf("Route");
 	if (!is_method("REGISTER")) {
 		record_route();              # topos braucht es für jede neue Anfrage, sonst fehlt der Antwort der Via
 	}
 	if ($(ru{uri.param,transport}{s.tolower}) == "tcp" || $var(tp) == "tcp") {
 		$du = "sip:" + $rd + ":" + $rp + ";transport=tcp";
+		if ($var(px) =~ "^[a-z0-9.-]+$") {
+			$du = "sip:" + $var(px) + ":" + $rp + ";transport=tcp";
+		}
 		force_send_socket(tcp:${HOST_IP}:${LEITUNG_PORT});
 	} else {
+		if ($var(px) =~ "^[a-z0-9.-]+$") {
+			$du = "sip:" + $var(px) + ":" + $rp;
+		}
 		force_send_socket(udp:${HOST_IP}:${LEITUNG_PORT});
 	}
 	if (is_method("REGISTER")) {
@@ -1435,6 +1442,7 @@ onreply_route[LEITUNG_REG] {
 # Richtlinie (einzige Stelle): Ein gültiges line-Kürzel gilt nur von der Adresse, die die Anmeldung der Leitung
 # bestätigt hat. Soll es von jeder Adresse gelten, hier nur "return 1;" stehen lassen.
 route[LEITUNG_QUELLE] {
+	if ($sht(lip=>ip=$si) == $var(ln)) return 1;       # Adresse des Servers oder Outbound Proxys (Datei leitungen)
 	if ($sht(lr=>q=$var(ln)) != $si) return -1;
 	return 1;
 }

@@ -437,6 +437,8 @@ def extensions(d: Daten) -> str:
         out += [f"exten => {l['id']},1,Set(L_FORMAT={l['format']})", f" same => n,Set(L_AUSLAND={l['ausland']})",
                 f" same => n,Set(L_MINUTEN={l['minuten']})", f" same => n,Set(L_GLEICHZEITIG={l['gleichzeitig']})",
                 f" same => n,Set(L_NR={erste})"]
+        if any(x.get("absender") == "ppi" for x in d.leitungen):      # vererbt an den Kanal der Leitung ([amt-kopf]), sonst leer
+            out += [f" same => n,Set(_L_PPI={l['host'] if l.get('absender') == 'ppi' else ''})"]
         if direkt_anmelden(d, l):        # Wert = Leitung: ein Rest aus einer anderen Leitung (Notruf-Schleife) gilt nicht
             out += [f" same => n,Set(L_DIREKT={l['id']})"]
         out += [" same => n,Return()"]
@@ -553,8 +555,10 @@ def direkt_anmelden(d: Daten, l: dict) -> bool:
 
 def zentral_weg(host_ip: str, l: dict) -> str:
     """outbound_proxy einer Leitung über Kamailio (HOST_IP:5080 hinaus). cme-tp: Asterisk lässt beim INVITE die
-    Parameter des AOR-Contacts weg (auch transport=tcp), Kamailio erführe den Transport sonst nur bei der Anmeldung"""
-    return f"sip:{host_ip}:5064;lr;cme-ln={l['id']}" + (";cme-tp=tcp" if l["transport"] == "tcp" else "")
+    Parameter des AOR-Contacts weg (auch transport=tcp), Kamailio erführe den Transport sonst nur bei der Anmeldung.
+    cme-px: Outbound Proxy des Anbieters (Port wie die Leitung), Kamailio schickt dorthin statt an den Server"""
+    return f"sip:{host_ip}:5064;lr;cme-ln={l['id']}" + (";cme-tp=tcp" if l["transport"] == "tcp" else "") \
+        + (f";cme-px={l['proxy']}" if l.get("proxy") else "")
 
 
 def leitungen_ohne_anmeldung(d: Daten, aufloesen) -> list[tuple[str, int]]:
@@ -563,12 +567,18 @@ def leitungen_ohne_anmeldung(d: Daten, aufloesen) -> list[tuple[str, int]]:
     aufloesen(host) -> Liste von IPv4-Adressen (darf OSError werfen, der Aufrufer entscheidet)."""
     out = []
     for l in d.leitungen:
-        if l["anmelden"] or not erzeugt(d, l) or not ueber_kamailio(d, l):
+        # Mit Outbound Proxy auch angemeldete Leitungen: Hinter dessen Namen stehen oft mehrere Adressen, Anrufe kommen
+        # dann nicht immer von der, die die Anmeldung bestätigt hat
+        if (l["anmelden"] and not l.get("proxy")) or not erzeugt(d, l) or not ueber_kamailio(d, l):
             continue
-        try:
-            adressen = [str(ipaddress.IPv4Address(l["host"]))]
-        except ValueError:
-            adressen = aufloesen(l["host"])
+        adressen = []
+        for host in (l["host"], l.get("proxy")):
+            try:
+                adressen += [str(ipaddress.IPv4Address(host))] if host else []
+            except ValueError:
+                adressen += aufloesen(host)
+        if l["anmelden"]:       # eine Adresse, mehrere Leitungen: ohne line-Parameter wäre sie mehrdeutig
+            adressen = [a for a in adressen if not any(a == x for x, _ in out)]
         out += [(a, l["id"]) for a in sorted(set(adressen), key=lambda a: tuple(int(x) for x in a.split(".")))]
     return out
 
@@ -620,11 +630,13 @@ def pjsip(d: Daten, host_ip: str, medien_ip: str | None = None) -> str:
         konto = quote(l["benutzer"], safe="")
         param = "" if l["transport"] == "udp" else f";transport={l['transport']}"
         server = f"sip:{l['host']}:{l['port']}{param}"
+        # TLS baut Asterisk selbst auf: Outbound Proxy des Anbieters direkt (über Kamailio steht er in zentral_weg)
+        aussen = f"sip:{l['proxy']}:{l['port']}{param};lr" if l.get("proxy") and not proxy else None
         t38 = l.get("t38")
         def endpunkt(name, transport, proxy, rtp_timeout=None):
             return _abschnitt(
                 name, type="endpoint", transport=transport, context=f"von-{n}", disallow="all", allow="g722,alaw,ulaw", aors=n,
-                outbound_auth=auth, from_domain=l["host"], outbound_proxy=proxy,
+                outbound_auth=auth, from_domain=l["host"], outbound_proxy=proxy or aussen,
                 from_user=konto if konto and l["absender"] != "from" else None,
                 send_pai="yes" if l["absender"] == "pai" else None,
                 trust_id_inbound="yes", send_connected_line="no", allow_transfer="no", allow_overlap="no",
@@ -649,7 +661,7 @@ def pjsip(d: Daten, host_ip: str, medien_ip: str | None = None) -> str:
         # Am Rand fragt der Rand selbst nach (Asterisk erreicht den Anbieter nicht)
         out.append(_abschnitt(n, type="aor", contact=server, qualify_frequency=None if l["anmelden"] or rand else 60))
         if not proxy:     # TLS: an der Adresse erkannt
-            out.append(_abschnitt(n, type="identify", endpoint=n, match=l["host"]))
+            out.append(_abschnitt(n, type="identify", endpoint=n, match=",".join(h for h in (l["host"], l.get("proxy")) if h)))
         elif not am_proxy(d, l):
             # Am Rand nennt Kamailio die Leitung immer in X-CME-Amt-Leitung (der Rand erkennt sie an seiner Anmeldung)
             # Anfragen ohne line-Parameter: Kamailio nennt die Leitung, ohne Anmeldung nur von ihren Adressen (Datei
@@ -663,7 +675,7 @@ def pjsip(d: Daten, host_ip: str, medien_ip: str | None = None) -> str:
             # Asterisk gäbe sonst nach 10 Versuchen für immer auf, nach einer Ablehnung sofort. Mit fatal_retry_interval
             # versucht es auch nach 401 weiter, auth_rejection_permanent macht daraus die lange Pause (zustand()).
             out.append(_abschnitt(
-                n, type="registration", transport=r_transport, outbound_auth=auth, server_uri=server, outbound_proxy=r_proxy,
+                n, type="registration", transport=r_transport, outbound_auth=auth, server_uri=server, outbound_proxy=r_proxy or aussen,
                 client_uri=f"sip:{konto}@{l['host']}", contact_user=konto, line="yes", endpoint=n, expiration=120,
                 max_random_initial_delay=1,       # sonst wartet Asterisk nach Start und Änderung bis zu 10 s
                 retry_interval=pausen(l)[0], forbidden_retry_interval=pausen(l)[1], fatal_retry_interval=pausen(l)[1], max_retries=1000000,
