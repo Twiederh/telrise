@@ -33,7 +33,6 @@ struct SetupLink {
         s.appToken = key
         s.extensionNumber = ext
         s.deviceLabel = device
-        s.useGateway = true
         s.gatewayHost = ""              // kommt mit dem Abruf vom neuen Server; der alte darf nicht zuerst gefragt werden
         ClientAPI.wegVergessen()
         Provisioning.anmelden()

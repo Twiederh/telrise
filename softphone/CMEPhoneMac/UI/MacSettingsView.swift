@@ -4,12 +4,13 @@ import AppKit
 struct MacSettingsView: View {
     /// Seiten als Seitenleiste im Fenster (TabView landete in der Titelleiste hinter »)
     private enum Page: String, CaseIterable, Identifiable {
-        case account = "Konto", calls = "Anrufe", audio = "Audio", desk = "Tischtelefon", log = "Protokoll"
+        case account = "Konto", calls = "Anrufe", chat = "Nachrichten", audio = "Audio", desk = "Tischtelefon", log = "Protokoll"
         var id: String { rawValue }
         var symbol: String {
             switch self {
             case .account: return "person.crop.circle"
             case .calls: return "phone.bubble"
+            case .chat: return "message"
             case .audio: return "waveform"
             case .desk: return "phone"
             case .log: return "text.alignleft"
@@ -30,6 +31,7 @@ struct MacSettingsView: View {
                 switch page {
                 case .account: AccountTab()
                 case .calls: GeneralTab()
+                case .chat: ChatTab()
                 case .audio: MediaTab()
                 case .desk: DeskPhoneTab()
                 case .log: LogTab()
@@ -46,7 +48,6 @@ struct MacSettingsView: View {
 private struct AccountTab: View {
     @EnvironmentObject private var settings: PhoneSettings
     @EnvironmentObject private var sip: SIPManager
-    @State private var manual = false
 
     var body: some View {
         Form {
@@ -80,8 +81,8 @@ private struct AccountTab: View {
                 HStack {
                     MacRegistrationBadge(status: sip.registration)
                     Spacer()
-                    Text(settings.useGateway && settings.gatewayHost.isEmpty ? "noch nichts von cme-web geholt"
-                         : settings.useGateway ? "über \(settings.gatewayHost):\(String(settings.gatewayPort))" : "direkt an \(settings.cmeHost)")
+                    Text(settings.gatewayHost.isEmpty ? "noch nichts von cme-web geholt"
+                         : "über \(settings.gatewayHost):\(String(settings.gatewayPort))")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if !settings.voicemailNumber.isEmpty {
@@ -89,21 +90,20 @@ private struct AccountTab: View {
                 }
                 LabeledContent("App-Version", value: BuildInfo.text).textSelection(.enabled)
             }
-            DisclosureGroup("Ohne cme-web / manuell", isExpanded: $manual) {
-                TextField("CME-Adresse", text: $settings.cmeHost)
-                Toggle("Über Kamailio (Gateway) statt direkt an CME", isOn: $settings.useGateway)
-                if settings.useGateway {
-                    TextField("Gateway", text: $settings.gatewayHost)
-                    Stepper("Port \(String(settings.gatewayPort))", value: $settings.gatewayPort, in: 1...65535)
-                }
-                Picker("Transport", selection: $settings.transport) {
-                    ForEach(SIPTransport.allCases) { Text($0.rawValue.uppercased()).tag($0) }
-                }
-                SecureField("Passwort (nur falls CME authentifiziert)", text: $settings.password)
-                Button("Übernehmen und neu anmelden") {
-                    sip.applyMediaSettings()
-                    sip.applyAccount()
-                }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ChatTab: View {
+    @EnvironmentObject private var settings: PhoneSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Ton auch bei geöffneter Unterhaltung", isOn: $settings.chatTon)
+            } footer: {
+                Text("Kurzer Ton, wenn in der gerade geöffneten Unterhaltung eine Nachricht ankommt. Nicht während eines Gesprächs und nicht bei „Nicht stören“.")
             }
         }
         .formStyle(.grouped)
@@ -125,9 +125,6 @@ private struct GeneralTab: View {
             } header: { Text("Aufnahme") } footer: {
                 Text("Externe Gespräche nimmt der cme-recorder auf (cme-web → Aufzeichnung) – der Aufnahme-Knopf im Call-Toast schaltet ihn ein und aus, auch bei Telefonsteuerung. "
                      + "Bitte vorher die Zustimmung aller Beteiligten einholen (§ 201 StGB).")
-            }
-            Section("Nachrichten") {
-                Toggle("Ton auch bei geöffneter Unterhaltung", isOn: $settings.chatTon)
             }
             Section("Wähltastatur") {
                 Picker("Tasten", selection: $settings.dialpadOutlined) {
