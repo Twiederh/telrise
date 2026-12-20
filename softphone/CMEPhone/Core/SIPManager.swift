@@ -260,21 +260,12 @@ final class SIPManager: ObservableObject {
         }.joined(separator: ",")
     }
 
-    /// SRTP (SDES): über das Gateway immer (iOS und Mac) – Kamailio/rtpengine verschlüsseln die Strecke zu den Apps.
-    /// Nicht verpflichtend (baresip "srtp": unverschlüsseltes RTP wird weiter angenommen). Sonst die Einstellung.
-    private var useSRTP: Bool {
-        if settings.useGateway { return true }
-        return settings.mediaEncryption == .srtp
-    }
-
     private func addConfiguredAccount() {
         guard settings.isConfigured else { log("Kein Konto konfiguriert"); return }
-        let viaGateway = settings.useGateway
         let transport = settings.transport
-        // TLS nur über das Gateway (Kamailio, Zertifikat für dessen Namen); direkt an CME UDP/TCP
-        let tp = transport == .udp ? "udp" : (transport == .tls && viaGateway ? "tls" : "tcp")
+        let tp = transport == .udp ? "udp" : (transport == .tls ? "tls" : "tcp")
 
-        var aor = "<sip:\(settings.extensionNumber)@\(settings.sipHost)" + (viaGateway ? "" : ";transport=\(tp)") + ">"
+        var aor = "<sip:\(settings.extensionNumber)@\(settings.sipHost)>"
         let eigene = aor
         if !settings.displayName.isEmpty {
             aor = "\"\(settings.displayName.replacingOccurrences(of: "\"", with: ""))\" " + aor
@@ -283,10 +274,8 @@ final class SIPManager: ObservableObject {
             let authId = settings.authUser.isEmpty ? String(settings.extensionNumber.drop(while: { $0 == "+" })) : settings.authUser
             aor += ";auth_user=\(authId);auth_pass=\(settings.password)"
         }
-        if viaGateway {
-            aor += ";outbound=\"sip:\(settings.gatewayHost):\(settings.gatewayPort);transport=\(tp)\""
-        }
-        let weg = viaGateway ? ";outbound=\"sip:\(settings.gatewayHost):\(settings.gatewayPort);transport=\(tp)\"" : ""
+        let weg = ";outbound=\"sip:\(settings.gatewayHost):\(settings.gatewayPort);transport=\(tp)\""
+        aor += weg
         #if os(iOS)
         // Über das Gateway mit Push: die Anmeldung muss bis zum nächsten Öffnen gelten (Kamailio max_expires 7 Tage)
         aor += ";regint=\(registerZero ? 0 : 7 * 24 * 3600)"
@@ -297,37 +286,35 @@ final class SIPManager: ObservableObject {
         // Mac über Kamailio (TCP): RFC 5626 – baresip hält die Verbindung mit Keepalives offen und meldet sich nach
         // einem Abbruch sofort neu an. Sonst zeigte die Anmeldung auf eine geschlossene Verbindung, Kamailio
         // erreichte den Mac nicht (eingehende Anrufe klingelten dort nicht).
-        if viaGateway { aor += ";sipnat=outbound" }
+        aor += ";sipnat=outbound"
         #endif
         aor += ";answermode=manual;ptime=20"
         let codecs = codecList
         if !codecs.isEmpty { aor += ";audio_codecs=\(codecs)" }
         let vcodecs = settings.videoCodecs.filter(\.enabled).map(\.mime).joined(separator: ",")
         if !vcodecs.isEmpty { aor += ";video_codecs=\(vcodecs)" }
-        if useSRTP { aor += ";mediaenc=srtp" }
+        // SRTP (SDES) immer: Kamailio/rtpengine verschlüsseln die Strecke zu den Apps. Nicht verpflichtend
+        // (baresip "srtp": unverschlüsseltes RTP wird weiter angenommen).
+        aor += ";mediaenc=srtp"
 
         var hdrParams: String?
         // Kamailio gibt Apps mit cme-srtp=1 im Contact SRTP (SDES) statt RTP
-        var uriParams: String? = viaGateway ? "cme-srtp=1" : nil
-        if viaGateway {
-            // CME ordnet INVITEs dem Pool über den Gerätenamen im Contact zu (MOB<Nummer>, meldet cme-web an)
-            hdrParams = "+u.sip!devicename.ccm.cisco.com=\"\(settings.mobilePoolName)\";+u.sip!model.ccm.cisco.com=\"503\""
-        }
+        var uriParams: String? = "cme-srtp=1"
+        // CME ordnet INVITEs dem Pool über den Gerätenamen im Contact zu (MOB<Nummer>, meldet cme-web an)
+        hdrParams = "+u.sip!devicename.ccm.cisco.com=\"\(settings.mobilePoolName)\";+u.sip!model.ccm.cisco.com=\"503\""
         #if os(iOS)
-        if viaGateway {
-            // RFC 8599 wie liblinphone: Kamailio schickt darüber den VoIP-Push (push-relay)
-            if let tok = voipToken {
-                #if DEBUG
-                let provider = "apns.dev"
-                #else
-                let provider = "apns"
-                #endif
-                uriParams = "cme-srtp=1;pn-provider=\(provider);pn-prid=\(tok):voip;pn-param=\(Self.teamID).de.wiederhol.cmephone.voip"
-                // Mit Push-Schlüssel (nur ohne CME): Name und Nummer im Push verschlüsselt (push-relay, Kamailio liest cme-enc)
-                if PushSchluessel.vorhanden { uriParams! += ";cme-enc=1" }
-            } else {
-                log("Noch kein VoIP-Token – Anmeldung ohne Push")
-            }
+        // RFC 8599 wie liblinphone: Kamailio schickt darüber den VoIP-Push (push-relay)
+        if let tok = voipToken {
+            #if DEBUG
+            let provider = "apns.dev"
+            #else
+            let provider = "apns"
+            #endif
+            uriParams = "cme-srtp=1;pn-provider=\(provider);pn-prid=\(tok):voip;pn-param=\(Self.teamID).de.wiederhol.cmephone.voip"
+            // Mit Push-Schlüssel (nur ohne CME): Name und Nummer im Push verschlüsselt (push-relay, Kamailio liest cme-enc)
+            if PushSchluessel.vorhanden { uriParams! += ";cme-enc=1" }
+        } else {
+            log("Noch kein VoIP-Token – Anmeldung ohne Push")
         }
         #endif
 
@@ -341,10 +328,10 @@ final class SIPManager: ObservableObject {
         }
         accountActive = true
         log("Konto sip:\(settings.extensionNumber)@\(settings.sipHost) über "
-            + (viaGateway ? "\(settings.gatewayHost):\(settings.gatewayPort)" : "\(settings.sipHost) (\(tp.uppercased()))")
+            + "\(settings.gatewayHost):\(settings.gatewayPort)"
             + ", Codecs \(codecs)")
         // Redundanz: dasselbe Konto am anderen Server, immer TCP im eigenen Netz. Der Realm dort ist dessen SIP-Domain.
-        if viaGateway, let z = settings.zweitserver {
+        if let z = settings.zweitserver {
             let aor2 = aor.replacingOccurrences(of: eigene, with: "<sip:\(settings.extensionNumber)@\(z.domain)>")
                 .replacingOccurrences(of: weg, with: ";outbound=\"sip:\(z.host):\(z.port);transport=tcp\"")
             let e2 = cmesip_set_account2(aor2)
@@ -378,7 +365,7 @@ final class SIPManager: ObservableObject {
     private func hauptPruefen() {
         hauptTimer?.invalidate(); hauptTimer = nil
         hauptFehler = 0
-        guard accountActive, settings.zweitserver != nil, settings.useGateway else { return }
+        guard accountActive, settings.zweitserver != nil else { return }
         hauptTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
             MainActor.assumeIsolated { SIPManager.shared.hauptVersuchen() }
         }
@@ -549,7 +536,7 @@ final class SIPManager: ObservableObject {
 
     /// Codecs und SRTP stehen im Konto – neu anmelden übernimmt sie (applyAccount ruft das danach auf).
     func applyMediaSettings() {
-        log("Audio: \(codecList)\(useSRTP ? " | SRTP" : "")")
+        log("Audio: \(codecList) | SRTP")
     }
 
     // MARK: - Anrufe
@@ -597,24 +584,6 @@ final class SIPManager: ObservableObject {
         return id
     }
 
-    /// Adresse unter der eigenen öffentlichen Domain (Jitsi-Raum, Alias): Hängt das Konto direkt an der CME (Mac),
-    /// würde sie per DNS-SRV beim CUCM landen. Deshalb per maddr an Kamailio (TCP, Zugang von draußen); die Adresse
-    /// selbst bleibt unverändert. Über das Gateway (iOS) geht ohnehin alles an Kamailio.
-    private func viaKamailio(_ uri: String) -> String {
-        guard !settings.useGateway, !settings.gatewayHost.isEmpty,
-              uri.lowercased().hasPrefix("sip:"), let at = uri.firstIndex(of: "@") else { return uri }
-        var dom = settings.publicDomain.lowercased()
-        if dom.isEmpty, let dot = settings.gatewayHost.firstIndex(of: ".") {   // sip-gw.example.de -> example.de
-            dom = String(settings.gatewayHost[settings.gatewayHost.index(after: dot)...]).lowercased()
-        }
-        let hostPart = uri[uri.index(after: at)...]
-        let host = hostPart.prefix { $0 != ";" && $0 != ":" && $0 != ">" }.lowercased()
-        guard !dom.isEmpty, host == dom || settings.otherDomains.contains(host), !hostPart.contains(";") else { return uri }
-        let r = "\(uri[..<at])@\(host):\(settings.extSipPort);maddr=\(settings.gatewayHost);transport=tcp"
-        log("Wahl \(uri) über Kamailio (\(settings.gatewayHost):\(settings.extSipPort) TCP)")
-        return r
-    }
-
     @discardableResult
     func placeCall(to number: String, video: Bool) -> String? {
         let target = number.contains("@") ? number : "sip:\(number)@\(wahlHost)"
@@ -622,7 +591,7 @@ final class SIPManager: ObservableObject {
         // Videoanruf nur auf Wunsch: ein m=video im Angebot an reine Audio-Gegenstellen (Trunk) vermeiden. Adressen
         // (name@domain, z. B. Webex) immer mit Video anbieten: ohne Video-Stream ließe es sich später nicht zuschalten.
         let offerVideo = video || number.contains("@")
-        return dial(viaKamailio(uri), from: nil, replaces: nil, remote: uri, name: "", video: offerVideo && settings.videoEnabled)
+        return dial(uri, from: nil, replaces: nil, remote: uri, name: "", video: offerVideo && settings.videoEnabled)
     }
 
     /// Nicht auf dem Hauptthread warten: Beim Annehmen startet baresip Ton und ggf. Kamera, und AVFoundation

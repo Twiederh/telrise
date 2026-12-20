@@ -48,6 +48,13 @@ object Chat {
     /** Modul bei cme-web eingeschaltet (info.chat) */
     var an by mutableStateOf(false); private set
     var nachrichten by mutableStateOf(listOf<Nachricht>()); private set
+    /** Nachrichten im Papierkorb (nicht in `nachrichten`) */
+    var papierkorb by mutableStateOf(listOf<Nachricht>()); private set
+    /** cme-web kann Unterhaltungen löschen (ab 20.12.2026) */
+    var kannLoeschen by mutableStateOf(false); private set
+    private var alle = listOf<Nachricht>()
+    private var korbBis = mapOf<String, Int>()
+    private var wegBis = mapOf<String, Int>()
     var ziele by mutableStateOf(listOf<Ziel>()); private set
     /** Eigene Adresse für Nachrichten nach draußen: null = gibt es nicht, leer = für diese Nummer keine eingetragen */
     var eigeneAdresse by mutableStateOf<String?>(null); private set
@@ -105,7 +112,7 @@ object Chat {
             if (!s.hasCmeWeb || e.isEmpty()) return@execute
             if (e != ext) {
                 ext = e; stand = 0
-                main.post { nachrichten = emptyList(); ich = normal(e) }
+                main.post { alle = emptyList(); korbBis = emptyMap(); wegBis = emptyMap(); ich = normal(e); ableiten() }
             }
             val erstes = stand == 0      // Verlauf beim Start: kein Ton
             while (true) {
@@ -123,9 +130,19 @@ object Chat {
                 j.optJSONArray("nachrichten")?.let { a -> for (i in 0 until a.length()) liste += lesen(a.getJSONObject(i)) }
                 val n = mutableMapOf<String, String>()
                 j.optJSONObject("namen")?.let { o -> for (k in o.keys()) n[k] = o.optString(k) }
+                val korb = j.optJSONObject("papierkorb")
+                val kb = mutableMapOf<String, Int>()
+                korb?.let { o -> for (k in o.keys()) kb[k] = o.getJSONObject(k).optInt("bis") }
+                val wb = mutableMapOf<String, Int>()
+                j.optJSONObject("weg")?.let { o -> for (k in o.keys()) wb[k] = o.optInt(k) }
                 val selbst = j.optString("ich").ifEmpty { normal(e) }
                 stand = j.optInt("stand", stand)
-                main.post { if (normal(Settings(ctx).extension) == normal(e)) uebernehmen(liste, n, selbst, erstes) }
+                main.post {
+                    if (normal(Settings(ctx).extension) == normal(e)) {
+                        kannLoeschen = korb != null; korbBis = kb; wegBis = wb
+                        uebernehmen(liste, n, selbst, erstes)
+                    }
+                }
                 if (!j.optBoolean("mehr")) return@execute
             }
         }
@@ -140,7 +157,7 @@ object Chat {
         if (ohneAbsender > 0) { ohneAbsender = 0; entfernen("") }
         ich = selbst
         namen = namen + n
-        val bekannt = nachrichten.map { it.id }.toSet()
+        val bekannt = alle.map { it.id }.toSet()
         eintragen(liste)
         val fremd = liste.filter { it.an == ich && it.von != ich }
         for (von in fremd.map { it.von }.distinct()) {
@@ -170,7 +187,28 @@ object Chat {
     }
 
     private fun eintragen(liste: List<Nachricht>) {
-        nachrichten = (nachrichten.associateBy { it.id } + liste.associateBy { it.id }).values.sortedBy { it.id }
+        alle = (alle.associateBy { it.id } + liste.associateBy { it.id }).values.sortedBy { it.id }
+        ableiten()
+    }
+
+    /** Gelöschtes aus Ansichten und Zählern heraushalten */
+    private fun ableiten() {
+        val da = alle.filter { it.id > (wegBis[gegenueber(it)] ?: 0) }
+        nachrichten = da.filter { it.id > (korbBis[gegenueber(it)] ?: 0) }
+        papierkorb = da.filter { it.id <= (korbBis[gegenueber(it)] ?: 0) }
+    }
+
+    /** Unterhaltung in den Papierkorb, zurück oder endgültig löschen; die Gegenseite behält ihren Verlauf */
+    fun loeschen(nr: String, aktion: String) {
+        val bis = nachrichten.filter { gegenueber(it) == nr }.maxOfOrNull { it.id } ?: 0
+        bg.execute {
+            val r = CmeWebApi.chatLoeschen(Settings(ctx), nr, aktion, bis)
+            main.post {
+                if (!r.ok) { fehler = r.error; return@post }
+                if (aktion == "papierkorb") entfernen(nr)
+                laden()
+            }
+        }
     }
 
     fun zieleLaden() {
@@ -207,9 +245,10 @@ object Chat {
         bg.execute {
             if (!CmeWebApi.chatGelesen(Settings(ctx), nr, bis).ok) return@execute
             main.post {
-                nachrichten = nachrichten.map {
+                alle = alle.map {
                     if (it.von == nr && it.an == ich && it.id <= bis) it.copy(zugestellt = true, gelesen = true) else it
                 }
+                ableiten()
             }
         }
     }

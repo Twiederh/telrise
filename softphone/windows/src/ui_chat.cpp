@@ -26,7 +26,7 @@ namespace {
 HWND g_win = nullptr, g_list = nullptr, g_kopf = nullptr, g_verlauf = nullptr, g_eingabe = nullptr;
 HWND g_senden = nullptr, g_zaehler = nullptr, g_sendefehler = nullptr, g_status = nullptr, g_neu = nullptr;
 enum { ID_LIST = 20, ID_VERLAUF, ID_EINGABE, ID_SENDEN, ID_NEU, ID_ZAEHLER, ID_SENDEFEHLER };
-enum { CMD_ADRESSE = 999, CMD_ZIEL_BASE = 1000 };
+enum { CMD_ADRESSE = 999, CMD_ZIEL_BASE = 1000, CMD_LOESCHEN = 900, CMD_KORB_BASE = 2000 };
 
 // --- Zustand (nur Hauptthread) ---
 Modell g_m;
@@ -551,6 +551,69 @@ void NeueNachricht()
 		Oeffnen(z[cmd - CMD_ZIEL_BASE].nummer);
 }
 
+// Unterhaltung in den Papierkorb, zurück oder endgültig löschen (nur für die eigene Nummer)
+void Loeschen(const std::string &nr, const std::string &aktion)
+{
+	long long bis = aktion == "papierkorb" ? g_m.Hoechste(nr) : 0;
+	if (aktion == "papierkorb" && bis == 0)
+		return;
+	int gen = g_gen;
+	RunInBackground([nr, aktion, bis, gen] {
+		HttpResult r = ClientAPI::ChatLoeschen(nr, aktion, bis);
+		std::string err = r.ok() ? "" : (r.error.empty() ? "Fehler" : r.error);
+		RunOnMain([nr, aktion, gen, err] {
+			if (gen != g_gen)
+				return;
+			if (!err.empty()) {
+				g_fehler = W(err);
+				UpdateStatus();
+				return;
+			}
+			if (aktion == "papierkorb" && g_offen == nr) {
+				g_offen.clear();
+				SetWindowTextW(g_eingabe, L"");
+			}
+			ChatLaden();
+		});
+	});
+}
+
+// Rechtsklick auf die Liste: Unterhaltung löschen, darunter der Papierkorb
+void ListenMenue(int zeile)
+{
+	if (!g_m.KannLoeschen())
+		return;
+	std::string nr = zeile >= 0 && (size_t)zeile < g_zeilen.size() ? g_zeilen[(size_t)zeile] : "";
+	std::vector<Unterhaltung> korb = g_m.Papierkorb();   // Kopie: das Menü lässt Nachrichten durch
+	if (korb.size() > 200)
+		korb.resize(200);
+	HMENU m = CreatePopupMenu();
+	if (!nr.empty() && g_m.Hoechste(nr) > 0)
+		AppendMenuW(m, MF_STRING, CMD_LOESCHEN, L"In den Papierkorb");
+	HMENU k = CreatePopupMenu();
+	for (size_t i = 0; i < korb.size(); i++) {
+		HMENU u = CreatePopupMenu();
+		AppendMenuW(u, MF_STRING, CMD_KORB_BASE + 2 * (UINT)i, L"Wiederherstellen");
+		AppendMenuW(u, MF_STRING, CMD_KORB_BASE + 2 * (UINT)i + 1, L"Endgültig löschen …");
+		AppendMenuW(k, MF_POPUP, (UINT_PTR)u, W(korb[i].anzeige()).c_str());
+	}
+	AppendMenuW(m, MF_POPUP | (korb.empty() ? MF_GRAYED : 0), (UINT_PTR)k, L"Papierkorb");
+	POINT p;
+	GetCursorPos(&p);
+	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, p.x, p.y, 0, g_win, nullptr);
+	DestroyMenu(m);   // samt Untermenüs
+	if (cmd == CMD_LOESCHEN) {
+		Loeschen(nr, "papierkorb");
+	} else if (cmd >= CMD_KORB_BASE && cmd < CMD_KORB_BASE + 2 * korb.size()) {
+		const Unterhaltung &u = korb[(cmd - CMD_KORB_BASE) / 2];
+		if ((cmd - CMD_KORB_BASE) % 2 == 0)
+			Loeschen(u.nummer, "zurueck");
+		else if (MessageBoxW(g_win, W("Unterhaltung mit " + u.anzeige() + " endgültig löschen?").c_str(), L"CME Phone",
+		                     MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES)
+			Loeschen(u.nummer, "endgueltig");
+	}
+}
+
 // --- Fenster ---
 
 // Eingabefeld: ein mehrzeiliges EDIT meldet WM_GETDLGCODE mit DLGC_WANTALLKEYS, IsDialogMessage kommt deshalb nie
@@ -652,6 +715,10 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		break;
 	case WM_NOTIFY: {
 		auto *nm = (NMHDR *)lp;
+		if (nm->idFrom == ID_LIST && nm->code == NM_RCLICK) {
+			ListenMenue(((NMITEMACTIVATE *)lp)->iItem);
+			return 0;
+		}
 		if (nm->idFrom == ID_LIST && nm->code == LVN_ITEMCHANGED && !g_fuellt) {
 			auto *lv = (NMLISTVIEW *)lp;
 			if ((lv->uChanged & LVIF_STATE) && (lv->uNewState & LVIS_SELECTED) && lv->iItem >= 0 &&

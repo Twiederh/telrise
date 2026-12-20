@@ -43,6 +43,7 @@ struct NachrichtenView: View {
     @EnvironmentObject private var settings: PhoneSettings
     @State private var pfad: [String] = []
     @State private var neu = false
+    @State private var papierkorb = false
     /// Mitteilungen für die App in iOS ausgeschaltet
     @State private var gesperrt = false
 
@@ -58,6 +59,20 @@ struct NachrichtenView: View {
                         if let f = chat.fehler { Text(f).font(.caption).foregroundStyle(.red) }
                         ForEach(chat.unterhaltungen) { u in
                             NavigationLink(value: u.nummer) { UnterhaltungZeile(u: u) }
+                                .contextMenu {
+                                    if chat.kannLoeschen {
+                                        Button("In den Papierkorb", systemImage: "trash", role: .destructive) {
+                                            chat.loeschen(u.nummer, .papierkorb)
+                                        }
+                                    }
+                                }
+                                .swipeActions(edge: .trailing) {
+                                    if chat.kannLoeschen {
+                                        Button("In den Papierkorb", systemImage: "trash", role: .destructive) {
+                                            chat.loeschen(u.nummer, .papierkorb)
+                                        }
+                                    }
+                                }
                         }
                     }
                     .listStyle(.plain)
@@ -67,6 +82,12 @@ struct NachrichtenView: View {
             .navigationTitle("Nachrichten")
             .navigationDestination(for: String.self) { UnterhaltungAnsicht(nummer: $0, aktiv: aktiv) }
             .toolbar {
+                if !chat.papierkorb.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { papierkorb = true } label: { Image(systemName: "trash") }
+                            .accessibilityLabel("Papierkorb")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { neu = true } label: { Image(systemName: "square.and.pencil") }
                         .accessibilityLabel("Neue Nachricht")
@@ -74,6 +95,7 @@ struct NachrichtenView: View {
                 }
             }
             .refreshable { await chat.aktualisieren() }
+            .sheet(isPresented: $papierkorb) { PapierkorbAnsicht() }
             .sheet(isPresented: $neu) { ZielAuswahl { nr in neu = false; pfad = [nr] } }
         }
         // offene Unterhaltung <-> Navigationspfad
@@ -165,6 +187,48 @@ private struct UnterhaltungZeile: View {
                 Text("\(u.ungelesen)").font(.caption2.bold()).foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Color.blue))
             }
+        }
+    }
+}
+
+private struct PapierkorbAnsicht: View {
+    @ObservedObject private var chat = ChatModell.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var endgueltig: Unterhaltung?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if chat.papierkorb.isEmpty {
+                    Text("Papierkorb ist leer").font(.callout).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List {
+                        if let f = chat.fehler { Text(f).font(.caption).foregroundStyle(.red) }
+                        Section {
+                            ForEach(chat.papierkorb) { u in
+                                HStack {
+                                    UnterhaltungZeile(u: u)
+                                    Button { chat.loeschen(u.nummer, .zurueck) } label: { Image(systemName: "arrow.uturn.backward") }
+                                        .buttonStyle(.borderless).accessibilityLabel("Wiederherstellen")
+                                    Button(role: .destructive) { endgueltig = u } label: { Image(systemName: "trash") }
+                                        .buttonStyle(.borderless).foregroundStyle(.red).accessibilityLabel("Endgültig löschen")
+                                }
+                            }
+                        } footer: {
+                            Text("Unterhaltungen werden nach 30 Tagen im Papierkorb endgültig gelöscht.")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Papierkorb")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            .alert("Endgültig löschen?", isPresented: Binding(get: { endgueltig != nil }, set: { if !$0 { endgueltig = nil } }),
+                   presenting: endgueltig) { u in
+                Button("Löschen", role: .destructive) { chat.loeschen(u.nummer, .endgueltig) }
+                Button("Abbrechen", role: .cancel) {}
+            } message: { u in Text("Die Unterhaltung mit \(u.anzeigename) lässt sich danach nicht wiederherstellen.") }
         }
     }
 }

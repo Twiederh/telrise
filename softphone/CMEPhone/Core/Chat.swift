@@ -36,7 +36,16 @@ struct ChatNachricht: Decodable, Identifiable, Equatable {
     var datum: Date { Date(timeIntervalSince1970: zeit) }
 }
 
+/// Unterhaltung im Papierkorb: alle Nachrichten bis zu dieser id
+struct ChatKorb: Decodable, Equatable {
+    var bis: Int
+    var zeit: Double?
+}
+
 struct ChatAntwort: Decodable {
+    /// Papierkorb und endgültig Gelöschtes je Gegenüber, immer vollständig; fehlt bei älterem cme-web
+    var papierkorb: [String: ChatKorb]?
+    var weg: [String: Int]
     /// eigene Nummer, wie der Server sie vergleicht (letzte 8 Ziffern); fehlt bei älterem cme-web
     var ich: String?
     var stand: Int
@@ -44,7 +53,7 @@ struct ChatAntwort: Decodable {
     var mehr: Bool
     var namen: [String: String]
 
-    enum CodingKeys: String, CodingKey { case ich, stand, nachrichten, mehr, namen }
+    enum CodingKeys: String, CodingKey { case ich, stand, nachrichten, mehr, namen, papierkorb, weg }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         ich = try? c.decode(String.self, forKey: .ich)
@@ -52,6 +61,8 @@ struct ChatAntwort: Decodable {
         nachrichten = (try? c.decode([ChatNachricht].self, forKey: .nachrichten)) ?? []
         mehr = (try? c.decode(Bool.self, forKey: .mehr)) ?? false
         namen = (try? c.decode([String: String].self, forKey: .namen)) ?? [:]
+        papierkorb = try? c.decode([String: ChatKorb].self, forKey: .papierkorb)
+        weg = (try? c.decode([String: Int].self, forKey: .weg)) ?? [:]
     }
 }
 
@@ -115,6 +126,11 @@ extension ClientAPI {
                                        body: ["ext": ext, "mit": mit, "bis": bis]), as: ChatOk.self)
     }
 
+    static func chatLoeschen(ext: String, mit: String, aktion: ChatModell.LoeschAktion, bis: Int) async throws {
+        _ = try await load(try request("/client/v1/chat/loeschen", method: "POST",
+                                       body: ["ext": ext, "mit": mit, "aktion": aktion.rawValue, "bis": bis]), as: ChatOk.self)
+    }
+
     static func chatZiele(ext: String) async throws -> ChatZieleAntwort {
         try await load(try request("/client/v1/chat/ziele", query: ["ext": ext]), as: ChatZieleAntwort.self)
     }
@@ -175,6 +191,14 @@ final class ChatModell: ObservableObject {
     /// ungelesenen, je Absender nur die letzte.
     var beiNeuen: (([ChatNachricht]) -> Void)?
 
+    enum LoeschAktion: String { case papierkorb, zurueck, endgueltig }
+    /// cme-web kann Unterhaltungen löschen (ab 20.12.2026)
+    @Published private(set) var kannLoeschen = false
+    /// Nachrichten im Papierkorb; nicht in `nachrichtenListe`
+    @Published private var korbListe: [ChatNachricht] = []
+    private var korb: [String: ChatKorb] = [:]
+    private var weg: [String: Int] = [:]
+
     private var nachrichtenNachId: [Int: ChatNachricht] = [:]
     private var namen: [String: String] = [:]
     private var stand: Int?
@@ -194,6 +218,7 @@ final class ChatModell: ObservableObject {
     }
 
     private func zuruecksetzen() {
+        korb = [:]; weg = [:]; korbListe = []; kannLoeschen = false
         nachrichtenNachId = [:]; nachrichtenListe = []; namen = [:]; stand = nil; ziele = []; eigeneAdresse = nil; fehler = nil; sendeFehler = nil; zieleFehler = nil
     }
 
@@ -201,9 +226,19 @@ final class ChatModell: ObservableObject {
 
     private func gegenueber(_ m: ChatNachricht) -> String { m.von == meineNummer ? m.an : m.von }
 
-    var unterhaltungen: [Unterhaltung] {
+    /// Gelöschte Nachrichten aus allen Ansichten und Zählern heraushalten
+    private func listenNeu() {
+        let alle = nachrichtenNachId.values.sorted { $0.id < $1.id }.filter { $0.id > weg[gegenueber($0)] ?? 0 }
+        nachrichtenListe = alle.filter { $0.id > korb[gegenueber($0)]?.bis ?? 0 }
+        korbListe = alle.filter { $0.id <= korb[gegenueber($0)]?.bis ?? 0 }
+    }
+
+    var unterhaltungen: [Unterhaltung] { gruppiert(nachrichtenListe) }
+    var papierkorb: [Unterhaltung] { gruppiert(korbListe) }
+
+    private func gruppiert(_ quelle: [ChatNachricht]) -> [Unterhaltung] {
         var je: [String: [ChatNachricht]] = [:]
-        for m in nachrichtenListe { je[gegenueber(m), default: []].append(m) }
+        for m in quelle { je[gegenueber(m), default: []].append(m) }
         return je.compactMap { nr, liste in
             guard let letzte = liste.max(by: { $0.id < $1.id }) else { return nil }
             let ungelesen = liste.filter { $0.an == meineNummer && $0.gelesen == nil }.count
@@ -279,15 +314,18 @@ final class ChatModell: ObservableObject {
                     let a = try await ClientAPI.chat(ext: e, seit: seit)
                     guard e == ext else { return [] }   // Nummer wurde unterwegs gewechselt
                     nummerPruefen(e, ich: a.ich)
+                    kannLoeschen = a.papierkorb != nil
+                    korb = a.papierkorb ?? [:]
+                    weg = a.weg
                     for m in a.nachrichten {
                         if nachrichtenNachId[m.id] == nil, m.von != meineNummer {
                             if !erstes { neu.append(m) }
-                            if m.gelesen == nil { melden.append(m) }
+                            if m.gelesen == nil, m.id > korb[m.von]?.bis ?? 0 { melden.append(m) }
                         }
                         nachrichtenNachId[m.id] = m
                     }
                     for (k, v) in a.namen { namen[k] = v }
-                    nachrichtenListe = nachrichtenNachId.values.sorted { $0.id < $1.id }
+                    listenNeu()
                     seit = a.stand
                     stand = a.stand   // erst nach erfolgreichem Laden der Seite
                     if !a.mehr { break }
@@ -312,6 +350,24 @@ final class ChatModell: ObservableObject {
         } catch { zieleFehler = error.localizedDescription }
     }
 
+    // MARK: Löschen
+
+    /// Unterhaltung in den Papierkorb, zurück oder endgültig löschen; gilt für alle Geräte der eigenen Nummer,
+    /// die Gegenseite behält ihren Verlauf
+    func loeschen(_ nr: String, _ aktion: LoeschAktion) {
+        let e = ext, nr = Self.normal(nr)
+        let bis = nachrichtenListe.filter { gegenueber($0) == nr }.map(\.id).max() ?? 0
+        guard an, !e.isEmpty, aktion != .papierkorb || bis > 0 else { return }
+        Task { @MainActor in
+            do { try await ClientAPI.chatLoeschen(ext: e, mit: nr, aktion: aktion, bis: bis) } catch {
+                fehler = error.localizedDescription
+                return
+            }
+            if aktion == .papierkorb, offen == nr { offen = nil }
+            await aktualisieren()
+        }
+    }
+
     // MARK: Senden und Lesen
 
     /// Textlänge wie der Server: Unicode-Scalars, nicht Zeichenfolgen (Graphem-Cluster)
@@ -329,7 +385,7 @@ final class ChatModell: ObservableObject {
             let m = try await ClientAPI.chatSenden(ext: e, an: nr, text: t, device: PhoneSettings.shared.deviceLabel)
             nummerPruefen(e)
             nachrichtenNachId[m.id] = m
-            nachrichtenListe = nachrichtenNachId.values.sorted { $0.id < $1.id }
+            listenNeu()
             return true
         } catch {
             sendeFehler = error.localizedDescription
@@ -354,7 +410,7 @@ final class ChatModell: ObservableObject {
                 if k.zugestellt == nil { k.zugestellt = jetzt }
                 nachrichtenNachId[m.id] = k
             }
-            nachrichtenListe = nachrichtenNachId.values.sorted { $0.id < $1.id }
+            listenNeu()
         }
     }
 }

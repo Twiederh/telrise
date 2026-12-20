@@ -44,6 +44,11 @@ object CmeWebApi {
     fun chatGelesen(s: Settings, mit: String, bis: Int): Result =
         post(s, "/client/v1/chat/gelesen", JSONObject().put("ext", s.extension).put("mit", mit).put("bis", bis))
 
+    /** aktion: papierkorb, zurueck, endgueltig; nur für die eigene Nummer */
+    fun chatLoeschen(s: Settings, mit: String, aktion: String, bis: Int): Result =
+        post(s, "/client/v1/chat/loeschen",
+            JSONObject().put("ext", s.extension).put("mit", mit).put("aktion", aktion).put("bis", bis))
+
     fun chatZiele(s: Settings): Result = get(s, "/client/v1/chat/ziele?ext=" + enc(s.extension))
 
     private fun enc(v: String): String = URLEncoder.encode(v, "UTF-8")
