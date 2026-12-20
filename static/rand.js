@@ -42,6 +42,30 @@
     : z.tunnel === "ok" ? badge("ok", "Tunnel steht")
     : badge("bad", `Tunnel weg seit ${z.seit ? uhrzeit(z.seit) : "Start"}`);
 
+  // Automatisches Update des Proxys (rand_update.py); ohne Meldung fehlt ihm der Dienst noch
+  const STAND = { aktuell: ["ok", "aktuell"], aus: ["warn", "neue Version steht bereit"], laeuft: ["warn", "Update läuft"],
+    wartet_ruhe: ["warn", "Update kommt in einigen Minuten"], wartet_gespraech: ["warn", "Update wartet auf das Ende der Gespräche"],
+    wartet_zentrale: ["warn", "Update wartet auf die Verbindung"], unbekannt: ["", "Version unbekannt"],
+    zu_alt: ["warn", "Proxy ist neuer als die Zentrale"], image: ["bad", "neue Version nicht herunterladbar"],
+    netz: ["bad", "neue Version nicht herunterladbar"], docker: ["bad", "Update gescheitert (Docker auf dem Proxy)"],
+    zurueck: ["bad", "Update gescheitert, vorige Version läuft wieder"] };
+  function updates(z) {
+    const u = z && z.rand && z.rand.update;
+    if (!u) return "";
+    const kurz = (v) => v ? `<span class="mono">${esc(v.slice(0, 7))}</span>` : "unbekannt";
+    const [art, text] = STAND[u.stand] || STAND.unbekannt;
+    const alt = u.stand && u.version && u.version !== u.zentrale && !["laeuft", "zu_alt"].includes(u.stand);
+    return `<h3>Version und Updates</h3>
+      ${u.stand ? `<div>${badge(art, text)} <span class="muted">Proxy ${kurz(u.version)}, Zentrale ${kurz(u.zentrale)}</span></div>`
+        : z.abruf === "ok" ? `<div class="hint">Dieser Proxy kann sich noch nicht selbst aktualisieren. Einmal von Hand: mit Portainer die aktuelle Stack-Datei
+            einsetzen und IMAGE_TAG auf die neue Version setzen, sonst auf dem Proxy <span class="mono">install.sh --rand</span> ausführen.</div>`
+        : '<div class="muted">Version des Proxys unbekannt</div>'}
+      <label class="check"><input type="checkbox" data-rand-auto ${u.auto ? "checked" : ""}> Proxy automatisch aktualisieren</label>
+      <div class="hint">Der Proxy übernimmt die Version der Zentrale, etwa 10 Minuten nach ihrem Update und erst, wenn niemand über ihn
+        telefoniert. Dabei ist er ungefähr eine halbe Minute nicht erreichbar. Läuft die neue Version nicht, geht er auf die vorige zurück.</div>
+      ${alt ? '<div class="actions"><button class="small" type="button" data-rand="update-jetzt">Jetzt aktualisieren</button></div>' : ""}`;
+  }
+
   function zeigen() {
     const r = rand();
     const meld = MELDUNG ? `<div class="msg ${MELDUNG.ok ? "ok" : "bad"}">${esc(MELDUNG.text)}</div>` : "";
@@ -94,6 +118,7 @@
         <div class="actions"><button class="primary" type="submit">Speichern</button>${r.proxy || (r.kopplung_bis && r.kopplung_bis * 1000 > Date.now()) ? "" : knopf("loeschen", "Löschen", "small danger")}</div>
         <div class="msg"></div></form>
       <h3>Kopplung</h3>${kopplung}${meld}
+      ${r.proxy ? updates(ZUSTAND) : ""}
       <h3>Leitungen am Proxy</h3>
       ${leitungen.length ? `<ul>${leitungen.map(l => `<li>${esc(l.name)} <span class="muted mono">${esc(l.host)}</span>
           ${r.proxy && lz[l.id] ? anbieter(lz[l.id]) : ""}
@@ -131,6 +156,12 @@
     MELDUNG = null;
     if (art === "kopieren") { k.textContent = await kopieren(KOPPLUNG) ? "Kopiert" : "Bitte markieren"; return; }
     if (art === "kopieren-portainer") { k.textContent = await kopieren(PORTAINER.variablen) ? "Kopiert" : "Bitte markieren"; return; }
+    if (art === "update-jetzt") {
+      if (!confirm("Proxy jetzt aktualisieren? Laufende Gespräche über ihn brechen ab.")) return;
+      const j = await api(basis + "/update", { method: "PUT", body: JSON.stringify({ jetzt: true }) });
+      MELDUNG = j.ok ? { ok: true, text: "Der Proxy beginnt binnen etwa 2 Minuten mit dem Update." } : { ok: false, text: j.error || "Fehler" };
+      return laden();
+    }
     if (art === "verwerfen") { await api(basis + "/kopplung", { method: "DELETE" }); KOPPLUNG = null; return laden(); }
     if (art === "entkoppeln") {
       if (!confirm("Apps und Leitungen über den Proxy sind dann nicht erreichbar, bis er neu gekoppelt ist.\n\n" + NEUSTART)) return;
@@ -161,6 +192,13 @@
     KOPPLUNG = j.befehl;
     PORTAINER = j.portainer || null;
     if (j.auftrag) MELDUNG = { ok: true, text: "Der Tunnel wird eingeschaltet, Kamailio und rtpengine starten neu." };
+    await laden();
+  });
+
+  karte.addEventListener("change", async (e) => {
+    if (!e.target.matches("[data-rand-auto]")) return;
+    const j = await api(`/api/anlage/standort/${rand().id}/update`, { method: "PUT", body: JSON.stringify({ auto: e.target.checked }) });
+    MELDUNG = j.ok ? null : { ok: false, text: j.error || "Fehler" };
     await laden();
   });
 

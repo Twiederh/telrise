@@ -667,6 +667,19 @@ an.stand_melden()
 an.halten.ami = alt_ami
 check(("leitung-weg", str(rl), "0") in _gem, f"Tunnel wieder da: Leitung am Rand wieder vorn {_gem}")
 SP.meldung_merken(rid, None, None, T0)
+# Automatisches Update des Rands
+r = c.put(f"/api/anlage/standort/{rid}/update", json={"auto": False}, headers=H if "H" in globals() else {})
+assert r.status_code == 200 and r.get_json()["update"] == {"auto": False, "jetzt": 0}, r.get_json()
+r = c.put(f"/api/anlage/standort/{rid}/update", json={"jetzt": True}, headers=H if "H" in globals() else {})
+assert r.get_json()["update"]["jetzt"] > 0 and r.get_json()["update"]["auto"] is False
+assert c.put(f"/api/anlage/standort/{rid}/update", json={}).status_code == 400
+assert c.put("/api/anlage/standort/999/update", json={"auto": True}).status_code == 404
+SP.update_merken(rid, "b" * 40, "aktuell", T0)
+assert SP.update_meldung(rid) == {"zeit": T0, "version": "b" * 40, "stand": "aktuell"}
+SP.update_merken(rid, "<x>", "<y>", T0)
+assert SP.update_meldung(rid) == {"zeit": T0, "version": None, "stand": "unbekannt"}
+SP.update_merken(rid, None, None, T0)
+assert SP.update_meldung(rid) is None
 (Path(d + "/push/wg/status.json")).unlink()
 with an.lock:
     an.db.anlage().execute("UPDATE standort SET proxy = 0, wg_pub = NULL, wg_ip = NULL WHERE id = ?", (rid,))

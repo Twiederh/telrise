@@ -158,6 +158,10 @@ def zustand(an, datadir: Path, jetzt: float) -> list[dict]:
         ersatz = getattr(an, "ersatz", None)
         zusatz = rand_zustand(rand, d.leitungen, standort_proxy.meldung(rand["id"]),
                               ersatz.angemeldet() if ersatz else set(), jetzt)
+        u = standort_proxy.update_meldung(rand["id"])
+        frisch = u if u and jetzt - u["zeit"] < ABRUF_GESUND else None
+        zusatz["update"] = {**standort_proxy.rand_update(getattr(an, "db", None)), "zentrale": os.environ.get("IMAGE_TAG", "").strip(),
+                            "version": (frisch or {}).get("version"), "stand": (frisch or {}).get("stand")}
         # WITH_EXT der Zentrale (SIP_PUBLIC_DOMAIN mit Zertifikat): ohne gehen Adressen über den Rand nicht (404)
         zusatz["adressen"] = bool(os.environ.get("SIP_PUBLIC_DOMAIN", "").strip()) and (datadir / "tls" / "cert.pem").is_file()
     return bewerten(d.standorte, wg_status(datadir, jetzt), geraete, notruf, jetzt, zusatz)

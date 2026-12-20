@@ -30,6 +30,11 @@ COPY rand_koppeln.py rand_weg.py /usr/local/bin/
 # Rand-Proxy: Chat mit fremden XMPP-Servern (Prosody, nur Server-zu-Server)
 COPY rand_xmpp.py /usr/local/bin/rand_xmpp.py
 COPY prosody/mod_cme_rand.lua /usr/local/lib/prosody-cme/mod_cme_rand.lua
+# Rand-Proxy: automatisches Update (Dienst update), dafür Docker-CLI mit Compose wie im cme-web-Image
+COPY rand_update.py /usr/local/bin/rand_update.py
+COPY --from=docker:27.5.1-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:27.5.1-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+RUN docker --version && docker compose version
 RUN chmod +x /usr/local/bin/kamailio-entrypoint /usr/local/bin/wg.sh /usr/local/bin/f2b.sh
 
 ENTRYPOINT ["/usr/local/bin/kamailio-entrypoint"]

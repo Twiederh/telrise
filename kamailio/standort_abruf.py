@@ -10,7 +10,7 @@ Der Token und die Zugangsdaten der Notrufleitung erscheinen nie im Protokoll. Nu
 Rand-Proxy (R1, wg.sh rand): Trägt die Antwort einen Block "rand", entstehen daraus Dateien unter WG_DATA/rand/
 (Ordner 0700, Dateien 0600, atomar, nur bei Änderung): ha1 (Zeilen „geraet ha1 nummer“), leitungen.json,
 anschluesse.json, rufnummern.json, push.json, geraete.json (Push-Schlüssel je Instanz), domains.json, oeffentlich, tls/cert.pem und
-tls/key.pem (weg, wenn tls null ist) und traefik/cme.yml (dynamische Konfiguration von Traefik am Rand: :443
+tls/key.pem (weg, wenn tls null ist), update.json (automatisches Update) und traefik/cme.yml (dynamische Konfiguration von Traefik am Rand: :443
 /client/v1/ und :80 /.well-known/acme-challenge/ an cme-web der Zentrale durch den Tunnel, Zertifikat als PEM-Inhalt;
 gehört wie alles hier root, Traefik liest als root ohne weitere Rechte als NET_BIND_SERVICE). notruf.json enthält den Block dann nicht (die Geheimnisse liegen nur
 einmal auf der Platte). Inhalte nie im Protokoll.
@@ -180,6 +180,21 @@ def rand_schreiben(rand: dict, kopplung: dict) -> None:
     _wenn_anders(rd / "traefik" / "cme.yml", traefik_dyn(kopplung["zentrale_wg_ip"], tls))
 
 
+def update_schreiben(image_tag, schalter) -> None:
+    """Vorgabe für das automatische Update (rand_update.py): Version der Zentrale und die Schalter aus ihrem Tab
+    „Proxy“. Eine ältere Zentrale schickt keine Schalter: dann gilt der letzte Stand, sonst „an“."""
+    datei = WG_DATA / "rand" / "update.json"
+    try:
+        alt = json.loads(datei.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        alt = {}
+    s = schalter if isinstance(schalter, dict) else alt if isinstance(alt, dict) else {}
+    ziel = image_tag if isinstance(image_tag, str) and re.fullmatch(r"[0-9a-f]{40}", image_tag) else None
+    jetzt = s.get("jetzt")
+    _wenn_anders(datei, _json({"ziel": ziel, "auto": s.get("auto") is not False,
+                               "jetzt": jetzt if isinstance(jetzt, int) and not isinstance(jetzt, bool) else 0}))
+
+
 def fehlversuche_schreiben(liste) -> None:
     """Falsche App-Schlüssel, die cme-web der Zentrale über den Rand gesehen hat, für fail2ban am Rand (f2b.sh).
     [[Kennung, Adresse], …]; die Zentrale schickt die letzten 10 min, neu ist nur, was über f2b-web.stand liegt."""
@@ -243,6 +258,22 @@ def zustand_anhang(jetzt: float | None = None) -> str:
     return anhang
 
 
+def update_anhang(jetzt: float | None = None) -> str:
+    """Rand-Proxy: laufende Version und Stand des automatischen Updates (zustand/update.json, schreibt rand_update.py)
+    als version=<sha>&update=<stand>; fehlt die Datei oder ist sie alt (Dienst update läuft nicht): nichts"""
+    try:
+        z = json.loads((WG_DATA / "zustand" / "update.json").read_text(encoding="utf-8"))
+        # während des Updates (Images holen) meldet der Dienst länger nichts
+        if (time.time() if jetzt is None else jetzt) - float(z["zeit"]) > (3600 if z["stand"] == "laeuft" else 300):
+            return ""
+        version, stand = str(z.get("version") or ""), str(z["stand"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    if not re.fullmatch(r"[a-z_]{1,20}", stand):
+        return ""
+    return (f"version={version}&" if re.fullmatch(r"[0-9a-f]{40}", version) else "") + f"update={stand}"
+
+
 def abrufen() -> None:
     """Ein Abruf; wirft bei jedem Fehler eine Ausnahme mit Text ohne Geheimnisse"""
     try:
@@ -253,7 +284,10 @@ def abrufen() -> None:
     if not url.startswith("https://") and not durch_tunnel(url, kopplung) \
             and os.environ.get("STANDORT_HTTP_ERLAUBT") != "1":
         raise RuntimeError("Zentrale nur über HTTPS erreichbar (nur HTTPS erlaubt)")
-    anfrage = urllib.request.Request(url + "/client/v1/standort/daten" + zustand_anhang(),
+    anhang = zustand_anhang()
+    if u := update_anhang():
+        anhang += ("&" if anhang else "?") + u
+    anfrage = urllib.request.Request(url + "/client/v1/standort/daten" + anhang,
                                      headers={"Authorization": f"Bearer {token}"})
     try:
         with _oeffner().open(anfrage, timeout=ZEITLIMIT) as antwort:
@@ -279,6 +313,7 @@ def abrufen() -> None:
         rand = daten.pop("rand")
         rand_schreiben(rand, kopplung)
         fehlversuche_schreiben(rand.get("fehlversuche"))
+        update_schreiben(daten.get("image_tag"), rand.get("update"))
         koerper = json.dumps(daten, ensure_ascii=False).encode()
     _schreiben(WG_DATA / "notruf.json", koerper, 0o600)
     _schreiben(WG_DATA / "abruf.ok", f"{time.strftime('%Y-%m-%d %H:%M:%S')}\n".encode(), 0o644)
