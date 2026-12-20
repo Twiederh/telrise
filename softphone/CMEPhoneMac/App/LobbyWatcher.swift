@@ -64,6 +64,7 @@ final class LobbyWatcher: NSObject {
                 for e in r.events {
                     switch e.type {
                     case "lobby": show(e)
+                    case "server": Provisioning.refresh()      // Serverdaten in cme-web geändert
                     case "held", "heldEnd": SIPManager.shared.handleHeldEvent(e)
                     case "chat": chatHolen = true
                     default: break

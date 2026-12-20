@@ -646,11 +646,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                     doms.append(x)
         with lock:
             s = settings()
+            neu = (s["gateway_host"], s["gateway_port"]) != (host, port)
             s.update(gateway_host=host, gateway_port=port, localpush_port=lport, ssids=ssids)
             if "sip_domains" in d:
                 s["sip_domains"] = doms[:20]
             save(s)
         write_sip_aliases()
+        if neu and ohne_cme:
+            notify_server()
         return jsonify(ok=True)
 
     @app.get("/api/phoneapp/dnscheck")
@@ -1131,7 +1134,13 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         per TCP an und telefonieren über den ersten, der antwortet. Fehlt ohne zweiten Server."""
         red = app.config.get("REDUNDANZ")
         server = red.server() if red else []
-        return {"server": [{k: x[k] for k in ("host", "port", "domain", "web")} for x in server]} if server else {}
+        if not server:
+            return {}
+        # Steht als Gateway ein Name, bekommen die Apps auch beide Server als Namen, sonst als IP-Adressen
+        namen = not re.fullmatch(r"[\d.]+", settings()["gateway_host"].strip())
+        return {"server": [{"host": namen and x.get("gw") or x["host"], "port": x["port"], "domain": x["domain"],
+                            "web": x["public_url"] if namen and str(x.get("public_url", "")).startswith("https://")
+                            else x["web"]} for x in server]}
 
     def gateway_info(s: dict, app_tls: bool = True) -> dict:
         """Gateway für die Apps: TLS (Kamailio, EXT_TLS_PORT), wenn der Zugang von außen an ist und die Apps den
@@ -1142,8 +1151,19 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         uri = {"domain": os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(),
                "ext_port": int(os.environ.get("EXT_SIP_PORT", "5060") or 5060), "domains": sip_domains()}
         tls = (os.environ.get("SIP_GW_TLS", "").strip() or ("1" if os.environ.get("SIP_PUBLIC_DOMAIN", "").strip() else "0")) == "1"
-        if app_tls and tls and name and s["gateway_host"].lower() == name.lower():
-            return {"host": s["gateway_host"], "port": int(os.environ.get("EXT_TLS_PORT", "5061") or 5061),
+        host = s["gateway_host"]
+        if ohne_cme and app_tls and tls and name:
+            # Steht als Gateway die IP-Adresse eines Servers, bekommen Apps mit TLS trotzdem den Namen: Nur er geht auch
+            # unterwegs. Mit zweitem Server immer der Name des Hauptservers, gleich welcher der beiden gefragt wird.
+            red = app.config.get("REDUNDANZ")
+            server = red.server() if red else []
+            haupt = (server[0].get("gw") if server else "") or name
+            if host.lower() in {x.lower() for x in (host_ip, *(x["host"] for x in server)) if x}:
+                host = name = haupt
+            elif host.lower() == haupt.lower():
+                name = haupt
+        if app_tls and tls and name and host.lower() == name.lower():
+            return {"host": host, "port": int(os.environ.get("EXT_TLS_PORT", "5061") or 5061),
                     "transport": "tls", "tcp_port": s["gateway_port"], **uri}
         return {"host": s["gateway_host"], "port": s["gateway_port"], "transport": "tcp", **uri}
 
@@ -1388,6 +1408,17 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             for t in targets:
                 queue_push(t["token"], t.get("env", "prod"), payload)
             print(f"Softphone: Lobby {ev.get('room')} -> {ext} ({len(targets)} Mobilgerät(e))", flush=True)
+
+    def notify_server() -> None:
+        """Serverdaten geändert: Apps sollen /client/v1/info neu abrufen (iOS stiller Push, Mac Long-Poll)"""
+        ziele = list(mobiles().values())
+        for n in {tail(v.get("number", "")) for v in ziele if v.get("number")}:
+            notify_event(n, {"type": "server"})
+        for v in ziele:
+            if v.get("apns", {}).get("token"):
+                queue_push(v["apns"]["token"], v["apns"].get("env", "prod"),
+                           {"aps": {"content-available": 1}, "server": {"neu": 1}}, "server", alert=False)
+        print("Softphone: Serverdaten geändert, Apps angestoßen", flush=True)
 
     def praesenz_geaendert() -> None:
         with events_cv:

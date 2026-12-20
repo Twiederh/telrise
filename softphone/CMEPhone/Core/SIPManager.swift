@@ -192,6 +192,7 @@ final class SIPManager: ObservableObject {
                     sip.lastPath = key
                     if !first, path.status == .satisfied {
                         sip.log("Netz geändert (\(key)) – Transporte neu")
+                        sip.zweitVergessen()
                         _ = cmesip_network_changed()
                     }
                 }
@@ -346,6 +347,15 @@ final class SIPManager: ObservableObject {
     private var zweitAktiv = false          // neue Gespräche über den Zweitserver
     private var hauptFehler = 0             // gescheiterte Verbindungsversuche zum Hauptserver in Folge
     private var hauptTimer: Timer?
+    private var hauptErneuert = Date.distantPast
+
+    /// Verbindungen werden neu aufgebaut (Netzwechsel): Ob der Zweitserver noch erreichbar ist, zeigt erst seine nächste
+    /// Antwort. Seine Adresse ist eine private, unterwegs stand sonst weiter „Angemeldet am Zweitserver“.
+    private func zweitVergessen() {
+        zweitAngemeldet = false
+        zweitWaehlen(false)
+        if registration == .zweitserver { registration = .progress }
+    }
 
     /// Wählt ab jetzt über den Zweitserver bzw. wieder über den Hauptserver
     private func zweitWaehlen(_ an: Bool) {
@@ -373,14 +383,31 @@ final class SIPManager: ObservableObject {
 
     private func hauptVersuchen() {
         let host = settings.gatewayHost
-        guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: settings.gatewayPort)), !host.isEmpty else { return }
+        verbindungPruefen(host, settings.gatewayPort) { SIPManager.shared.hauptErgebnis($0, host: host) }
+        if zweitAktiv { zweitPruefen() }
+    }
+
+    /// Antwortet der Zweitserver noch? Sonst zurück zum Hauptserver, mit frischen Verbindungen.
+    private func zweitPruefen() {
+        guard let z = settings.zweitserver else { return }
+        verbindungPruefen(z.host, z.port) { ok in
+            let sip = SIPManager.shared
+            guard !ok, sip.zweitAktiv, sip.settings.zweitserver?.host == z.host else { return }
+            sip.log("Zweitserver \(z.host) nicht erreichbar")
+            guard sip.entries.isEmpty else { return }
+            sip.ensureRegistered()
+        }
+    }
+
+    private func verbindungPruefen(_ host: String, _ p: Int, _ ergebnis: @escaping @MainActor (Bool) -> Void) {
+        guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: p)), !host.isEmpty else { return }
         let c = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
         var fertig = false
         let ende: @MainActor (Bool) -> Void = { ok in
             guard !fertig else { return }
             fertig = true
             c.cancel()
-            SIPManager.shared.hauptErgebnis(ok, host: host)
+            ergebnis(ok)
         }
         c.stateUpdateHandler = { st in
             MainActor.assumeIsolated {
@@ -404,16 +431,25 @@ final class SIPManager: ObservableObject {
             return
         }
         hauptFehler = 0
-        guard zweitAktiv, connectRetry == nil else { return }
-        // Erst die Antwort auf die Anmeldung (CMESIP_REGISTER_OK) schaltet zurück
-        _ = cmesip_register()
+        guard zweitAktiv else { return }
+        // Erst die Antwort auf die Anmeldung (CMESIP_REGISTER_OK) schaltet zurück. Ohne Gespräch über frische
+        // Verbindungen (höchstens alle 30 s): Die alte zum Hauptserver kann tot sein („Bad file descriptor“).
+        if entries.isEmpty, Date().timeIntervalSince(hauptErneuert) > 30 {
+            hauptErneuert = Date()
+            connectRetry?.cancel(); connectRetry = nil
+            ensureRegistered()
+        } else if connectRetry == nil {
+            _ = cmesip_register()
+        }
     }
 
     /// Hauptserver antwortet nicht: über den Zweitserver telefonieren, wenn die App dort angemeldet ist
     private func hauptWeg() {
         guard zweitAngemeldet, !doNotDisturb else { return }
+        let neu = !zweitAktiv
         zweitWaehlen(true)
         registration = .zweitserver
+        if neu { zweitPruefen() }
     }
 
     func refreshRegistration() { _ = cmesip_register() }
@@ -858,6 +894,7 @@ final class SIPManager: ObservableObject {
     func ensureRegistered() {
         guard started else { start(); return }
         guard accountActive else { log("Neu anmelden übersprungen: kein Konto aktiv"); return }
+        zweitVergessen()
         let err = cmesip_network_changed()
         log("Verbindungen neu aufgebaut, \(registerZero ? "Nicht stören: keine Anmeldung" : "Anmeldung läuft")\(err == 0 ? "" : " (Fehler \(Self.errText(err)))")")
     }
