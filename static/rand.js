@@ -9,6 +9,7 @@
   if (!erste) return;
   let D = null, AGENT = false, laeuft = false, NEU = false;
   const ZUSTAND = {}, KOPPLUNG = {}, PORTAINER = {}, MELDUNG = {};      // je Proxy (ID)
+  const WEG = {}, STACK = {};          // gewählte Installationsart je Proxy (script oder portainer), Stack-Datei je Adresse
   const uhrzeit = (t) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   const rands = () => (D && D.standorte || []).filter(s => s.art === "rand").sort((a, b) => a.id - b.id);
   const offen = (r) => !!(r.kopplung_bis && r.kopplung_bis * 1000 > Date.now());
@@ -71,6 +72,49 @@
       ${alt ? '<div class="actions"><button class="small" type="button" data-rand="update-jetzt">Jetzt aktualisieren</button></div>' : ""}`;
   }
 
+  // Installationsart: mit dem Script (eigener Traefik) oder als Portainer-Stack (hinter vorhandenem Traefik)
+  const WEGE = { script: ["Script", "Ein Befehl auf dem Server. Für einen eigenen Server, auf dem die Ports 80 und 443 frei sind; Docker und Traefik bringt er mit."],
+    portainer: ["Portainer (Compose-Stack)", "Stack-Datei und Variablen für Portainer. Für einen Server, auf dem schon Docker, Portainer und Traefik laufen."] };
+  const weg = (r) => WEG[r.id] || "script";
+  function wahl(r) {
+    return `<div><b>Installationsart</b></div>${Object.entries(WEGE).map(([w, [name, text]]) =>
+      `<div><label class="check"><input type="radio" name="rand-weg-${r.id}" value="${w}" data-rand-weg ${weg(r) === w ? "checked" : ""}> <span>${name} <span class="muted">${text}</span></span></label></div>`).join("")}`;
+  }
+
+  // Stack-Datei dieser Version von GitHub; scheitert das, bleibt der Link
+  async function stack_holen(r) {
+    const url = PORTAINER[r.id] && PORTAINER[r.id].stack;
+    if (!url || STACK[url]) return;
+    STACK[url] = { laedt: true };
+    try {
+      const a = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!a.ok) throw new Error(a.status);
+      STACK[url] = { text: await a.text() };
+    } catch (e) { STACK[url] = { fehler: true }; }
+    zeigen();
+  }
+
+  function anleitung(r, knopf) {
+    const p = PORTAINER[r.id], port = esc(r.proxy_adresse.includes(":") ? r.proxy_adresse.split(":")[1] : "51820");
+    const ports = `<div class="hint">Der Code gilt einmal. Auf dem Server muss UDP ${port} von der Zentrale aus erreichbar sein,
+      von überall UDP und TCP 5060, TCP 5061, UDP 40000–40199 sowie TCP 80 und 443.</div>`;
+    if (weg(r) === "script" || !p) {
+      return `<div class="geraet"><input class="mono" readonly value="${esc(KOPPLUNG[r.id])}" style="flex:1;min-width:260px" onclick="this.select()">${knopf("kopieren", "Befehl kopieren")}</div>
+        <div class="hint">Auf dem Server als root ausführen.</div>${ports}`;
+    }
+    const st = STACK[p.stack] || { laedt: true };
+    return `<div class="hint">1. In Portainer „Add stack“ → „Web editor“, Name <span class="mono">cme-rand</span>, diese Stack-Datei einfügen:</div>
+      ${st.text ? `<textarea class="mono" readonly rows="8" style="width:100%" onclick="this.select()">${esc(st.text)}</textarea>
+          <div class="actions">${knopf("kopieren-stack", "Stack-Datei kopieren")}</div>`
+        : st.laedt ? '<div class="muted">Stack-Datei wird geladen …</div>'
+        : `<div class="hint">Die Stack-Datei ließ sich nicht laden. <a href="${esc(p.stack)}" target="_blank" rel="noopener">Auf GitHub öffnen</a> und den Inhalt kopieren.</div>`}
+      <div class="hint">2. Unter „Environment variables“ → „Advanced mode“ diese Variablen einfügen:</div>
+      <textarea class="mono" readonly rows="4" style="width:100%" onclick="this.select()">${esc(p.variablen)}</textarea>
+      ${/^RAND_HOST=$/m.test(p.variablen) ? '<div class="hint">RAND_HOST ist leer, weil die Zentrale noch kein Zertifikat hat: den öffentlichen Namen des SIP-Gateways eintragen.</div>' : ""}
+      <div class="actions">${knopf("kopieren-portainer", "Variablen kopieren")}</div>
+      <div class="hint">3. „Deploy the stack“. Der Proxy koppelt sich dann selbst.</div>${ports}`;
+  }
+
   const karten = () => [...document.querySelectorAll("[data-rand-karte]")];
 
   function zeigen() {
@@ -118,7 +162,7 @@
           <div class="actions"><button class="primary" type="submit">Proxy anlegen</button></div><div class="msg"></div></form></div>`;
       return;
     }
-    const ZUSTAND_R = ZUSTAND[r.id], KOPPLUNG_R = KOPPLUNG[r.id], PORTAINER_R = PORTAINER[r.id];
+    const ZUSTAND_R = ZUSTAND[r.id], KOPPLUNG_R = KOPPLUNG[r.id];
     const rzz = ZUSTAND_R && ZUSTAND_R.rand || {};
     const rolle = !rzz.paar ? "" : rzz.krank ? badge("bad", "antwortet nicht")
       : rzz.aktiv ? badge("ok", "hält die Leitungen") : rzz.halter ? badge("warn", "übernimmt die Leitungen wieder") : badge("neutral", "Reserve");
@@ -137,18 +181,10 @@
         <div class="actions">${knopf("entkoppeln", "Entkoppeln", "small danger")}</div>`;
     } else if (r.kopplung_bis && r.kopplung_bis * 1000 > Date.now()) {
       kopplung = `<div class="muted">Code gültig bis ${uhrzeit(r.kopplung_bis)}</div>
-        ${KOPPLUNG_R ? `<div class="geraet"><input class="mono" readonly value="${esc(KOPPLUNG_R)}" style="flex:1;min-width:260px" onclick="this.select()">${knopf("kopieren", "Kopieren")}</div>
-          <div class="hint">Auf dem Proxy als root ausführen. Der Code gilt einmal. Dort muss UDP
-            ${esc(r.proxy_adresse.includes(":") ? r.proxy_adresse.split(":")[1] : "51820")} von der Zentrale aus erreichbar sein.</div>
-          ${PORTAINER_R ? `<details data-portainer ${PORTAINER_R.offen ? "open" : ""}><summary>Oder mit Portainer (Server mit vorhandenem Traefik)</summary>
-            <div class="hint">In Portainer „Add stack“ → „Web editor“, den Inhalt der <a href="${esc(PORTAINER_R.stack)}" target="_blank" rel="noopener">Stack-Datei</a>
-              einfügen. Unter „Environment variables“ → „Advanced mode“ diese Variablen einfügen und „Deploy the stack“. Der Proxy koppelt sich dann selbst.</div>
-            <textarea class="mono" readonly rows="4" style="width:100%" onclick="this.select()">${esc(PORTAINER_R.variablen)}</textarea>
-            ${/^RAND_HOST=$/m.test(PORTAINER_R.variablen) ? '<div class="hint">RAND_HOST ist leer, weil die Zentrale noch kein Zertifikat hat: den öffentlichen Namen des SIP-Gateways eintragen.</div>' : ""}
-            <div class="actions">${knopf("kopieren-portainer", "Variablen kopieren")}</div></details>` : ""}` : ""}
+        ${KOPPLUNG_R ? wahl(r) + anleitung(r, knopf) : ""}
         <div class="actions">${knopf("verwerfen", "Verwerfen")}</div>`;
     } else {
-      kopplung = AGENT ? `<div class="actions">${knopf("koppeln", "Proxy koppeln", "primary")}</div>`
+      kopplung = AGENT ? `${wahl(r)}<div class="actions">${knopf("koppeln", "Proxy koppeln", "primary")}</div>`
         : '<div class="muted">Koppeln geht nur in der Installation (mit Dienste-Agent).</div>';
     }
     const leitungsteil = () => `<h3>Leitungen am Proxy</h3>
@@ -202,6 +238,7 @@
     delete MELDUNG[r.id];
     if (art === "kopieren") { k.textContent = await kopieren(KOPPLUNG[r.id]) ? "Kopiert" : "Bitte markieren"; return; }
     if (art === "kopieren-portainer") { k.textContent = await kopieren(PORTAINER[r.id].variablen) ? "Kopiert" : "Bitte markieren"; return; }
+    if (art === "kopieren-stack") { k.textContent = await kopieren(STACK[PORTAINER[r.id].stack].text) ? "Kopiert" : "Bitte markieren"; return; }
     if (art === "update-jetzt") {
       if (!confirm("Proxy jetzt aktualisieren? Laufende Gespräche über ihn brechen ab.")) return;
       const j = await api(basis + "/update", { method: "PUT", body: JSON.stringify({ jetzt: true }) });
@@ -237,24 +274,28 @@
     }
     KOPPLUNG[r.id] = j.befehl;
     PORTAINER[r.id] = j.portainer || null;
+    if (weg(r) === "portainer") stack_holen(r);
     if (j.auftrag) MELDUNG[r.id] = { ok: true, text: "Der Tunnel wird eingeschaltet, Kamailio und rtpengine starten neu." };
     await laden();
   });
 
   karte.addEventListener("change", async (e) => {
+    if (e.target.matches("[data-rand-weg]")) {
+      const r = eigener();
+      WEG[r.id] = e.target.value;
+      if (WEG[r.id] === "portainer") stack_holen(r);
+      return zeigen();
+    }
     if (!e.target.matches("[data-rand-auto]")) return;
     const j = await api(`/api/anlage/standort/${eigener().id}/update`, { method: "PUT", body: JSON.stringify({ auto: e.target.checked }) });
     MELDUNG[eigener().id] = j.ok ? null : { ok: false, text: j.error || "Fehler" };
     await laden();
   });
-
-  // Aufgeklapptes bleibt beim Auffrischen offen
-  karte.addEventListener("toggle", (e) => { const r = eigener(); if (r && PORTAINER[r.id] && e.target.matches("details[data-portainer]")) PORTAINER[r.id].offen = e.target.open; }, true);
   }
   erste.dataset.randKarte = "neu";
   verdrahten(erste);
 
   addEventListener("hashchange", () => { if (location.hash === "#rand") laden(); });
   addEventListener("load", laden);     // umgebung.js ist erst danach da (Agent erkennen)
-  setInterval(() => { if (location.hash === "#rand" && !NEU && !karten().some(k => k.querySelector("input:focus"))) laden(); }, 30000);
+  setInterval(() => { if (location.hash === "#rand" && !NEU && !karten().some(k => k.querySelector("input:focus:not([type=radio])"))) laden(); }, 30000);
 })();
