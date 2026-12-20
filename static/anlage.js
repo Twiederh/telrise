@@ -284,8 +284,8 @@ async function api(path, opts = {}) {
   const ARTEN = [["provider", "Provider (SIP-Anschluss)"], ["siptrunk", "SIP-Trunk (ein Konto, mehrere Rufnummern)"], ["fritzbox", "Fritz!Box"], ["sip", "Anderes SIP-Konto"], ["trunk", "TK-Anlage (feste Adresse)"]];
   const leitungName = (id) => (D.leitungen.find(l => l.id === id) || {}).name || "";
   const zustandLeitung = (l) => !l.kennwort_lesbar ? badge("bad", "Kennwort neu eingeben")
-    : D.standorte.some(s => s.art === "rand" && s.id === l.standort) ? badge("neutral", "über den Proxy")
-    : badge({ angemeldet: "ok", "ohne Anmeldung": "ok", "meldet sich an": "warn", "": "neutral" }[l.zustand] || "bad", l.zustand || "unbekannt");
+    : badge({ angemeldet: "ok", "ohne Anmeldung": "ok", "meldet sich an": "warn", "": "neutral" }[l.zustand] || "bad", l.zustand || "unbekannt")
+      + (D.standorte.some(s => s.art === "rand" && s.id === l.standort) ? ' <span class="muted">über den Proxy</span>' : "");
 
   // w: Werte der Felder. Bei einer neuen Leitung die Vorgaben der gewählten Art, dazu was schon eingetippt ist.
   const formLeitung = (l, w = l || { ...D.vorgaben.provider, art: "provider" }) => {
@@ -411,7 +411,8 @@ async function api(path, opts = {}) {
       ${D.anschluesse.length ? neu("gruppe", "Gruppe anlegen", formGruppe) : ""}`;
     $("#hinweise-card").hidden = !D.hinweise.length;
     $("#hinweise-card").innerHTML = `<h2>Hinweise</h2><div class="body"><ul style="margin:0;padding:0">${D.hinweise.map(h =>
-      `<li>${badge(h.stufe === "info" ? "neutral" : h.stufe, { bad: "Fehler", warn: "Achtung", info: "Info" }[h.stufe])} <span>${esc(h.text)}</span></li>`).join("")}</ul></div>`;
+      `<li>${badge(h.stufe === "info" ? "neutral" : h.stufe, { bad: "Fehler", warn: "Achtung", info: "Info" }[h.stufe])} <span>${esc(h.text)}</span>
+        ${h.ziel ? `<button class="small" data-act="hinweis" data-ziel="${esc(h.ziel)}" style="margin-left:auto;white-space:nowrap">Einstellen</button>` : ""}</li>`).join("")}</ul></div>`;
     $("#leitung-card").innerHTML = `<h2>Leitungen <span class="count">(${D.leitungen.length})</span></h2>
       <div class="body"><div class="hint">Über eine Leitung telefoniert die Anlage nach draußen. 110 und 112 gehen immer, auch wenn die Grenzen erreicht sind.</div></div>
       <table><thead><tr><th>Name</th><th>Art</th>${mehrere ? "<th>Standort</th>" : ""}<th>Zustand</th><th>Heute</th><th></th></tr></thead><tbody>
@@ -688,13 +689,23 @@ async function api(path, opts = {}) {
   // Karten von anlage.js stehen in den Tabs Anlage, Einstellungen (Standorte), Cisco-Telefone und Fax (Faxnummern)
   const beide = (typ, f) => ["#tab-anlage", "#tab-einstellungen", "#tab-cisco", "#tab-merkmale"].forEach(t => $(t).addEventListener(typ, f));
   const EIGENE_AKTE = new Set(["auf", "kopie", "menue-hoeren", "weg", "geraet-weg", "kennwort", "menue-ansage",
-    "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "cisco-fw-weg", "qr"]);
+    "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "cisco-fw-weg", "qr", "hinweis"]);
   beide("click", async (e) => {
     const b = e.target.closest("button[data-act]");
     // nur eigene Knöpfe: im Tab Einstellungen liegen auch Karten anderer Skripte (Softphone, Zertifikat) mit data-act
     if (!b || !EIGENE_AKTE.has(b.dataset.act)) return;
     const { act, name, art, key } = b.dataset;
     if (act === "auf") { offen = offen === b.dataset.id ? "" : b.dataset.id; kopie = null; return render(); }
+    if (act === "hinweis") {     // Hinweis → Einstellung: Proxy im eigenen Tab, sonst Formular des Standorts bzw. der Leitung öffnen
+      const ziel = b.dataset.ziel;
+      if (ziel === "rand") { location.hash = "rand"; return; }
+      offen = ziel; kopie = null;
+      location.hash = ziel.startsWith("standort/") ? "einstellungen" : "anlage";
+      render();
+      const f = $(`form[data-form="${ziel.split("/")[0]}"][data-key="${ziel.split("/")[1]}"]`);
+      setTimeout(() => { if (f) f.scrollIntoView({ block: "center" }); }, 50);   // erst, wenn der Tab sichtbar ist
+      return;
+    }
     if (act === "kopie") {       // neue Leitung mit den Einstellungen dieser, z. B. weiteres Konto beim selben Provider
       const l = D.leitungen.find(x => String(x.id) === b.dataset.key);
       kopie = { ...l, name: `${l.name} (Kopie)`, benutzer: "", offen: true };

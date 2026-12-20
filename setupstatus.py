@@ -895,10 +895,10 @@ def evaluate_anlage(env: dict, cert: dict | None, name: str, dns: tuple[str, str
                   ", ".join(f"{l['name']}: {zustand.get(l['id']) or 'Zustand unbekannt'}" for l in leitungen), tab="anlage")
         d = waehlplan.Daten(standorte=standorte, anschluesse=[], gruppen=[], rufnummern=[], leitungen=leitungen)
         probleme = notruf_pruefung(d, zustand)
-        if any(st == "bad" for st, _ in probleme):
-            zeile("notruf", "Telefonie", "Notruf 110/112", BAD, " ".join(x for st, x in probleme if st == "bad"), tab="einstellungen")
+        if any(st == "bad" for st, *_ in probleme):
+            zeile("notruf", "Telefonie", "Notruf 110/112", BAD, " ".join(x for st, x, _ in probleme if st == "bad"), tab="einstellungen")
         elif probleme:
-            zeile("notruf", "Telefonie", "Notruf 110/112", WARN, " ".join(x for _, x in probleme), tab="einstellungen")
+            zeile("notruf", "Telefonie", "Notruf 110/112", WARN, " ".join(x for _, x, _ in probleme), tab="einstellungen")
         else:
             zeile("notruf", "Telefonie", "Notruf 110/112", OK, "Notrufleitung je Standort gewählt und erreichbar.", tab="einstellungen")
 

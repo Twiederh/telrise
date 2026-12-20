@@ -202,6 +202,9 @@
         <div><label>Adresse des Proxys</label><input name="proxy_adresse" class="mono" required maxlength="259" value="${esc(r.proxy_adresse || "")}"></div>
           <div><label>Öffentliche IP-Adresse</label><input name="oeffentlich" class="mono" maxlength="15" placeholder="leer = Proxy hat selbst eine" value="${esc(r.oeffentlich || "")}"></div></div>
         ${OEFF_HINWEIS}
+        ${!nr && leitungen.length ? `<div class="row"><div><label>Notrufleitung (110 und 112 im Notbetrieb)</label><select name="notruf_leitung">
+            <option value="">nicht gewählt</option>${leitungen.map(l => `<option value="${l.id}"${l.id === r.notruf_leitung ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div>
+          <div class="hint">Im Notbetrieb wählen Apps 110 und 112 über diese Leitung am Proxy. Die Leitstelle richtet sich nach dem Anschluss der Leitung.</div></div>` : ""}
         <div class="actions"><button class="primary" type="submit">Speichern</button>${r.proxy || (r.kopplung_bis && r.kopplung_bis * 1000 > Date.now()) ? "" : knopf("loeschen", "Löschen", "small danger")}</div>
         <div class="msg"></div></form>
       <h3>Kopplung</h3>${kopplung}${meld}
@@ -217,7 +220,8 @@
     e.preventDefault();
     const r = eigener(), btn = f.querySelector("button[type=submit]");
     const b = { name: f.elements.name.value, proxy_adresse: f.elements.proxy_adresse.value.trim(),
-      oeffentlich: f.elements.oeffentlich.value.trim(), ...(r ? {} : { art: "rand", neu: true }) };
+      oeffentlich: f.elements.oeffentlich.value.trim(), ...(r ? {} : { art: "rand", neu: true }),
+      ...(f.elements.notruf_leitung ? { notruf_leitung: f.elements.notruf_leitung.value ? Number(f.elements.notruf_leitung.value) : null } : {}) };
     if (r && r.proxy && b.oeffentlich !== (r.oeffentlich || "")
         && !confirm("Der Proxy startet mit der neuen öffentlichen Adresse neu: laufende Gespräche über ihn brechen ab. Fortfahren?")) return;
     btn.disabled = true;

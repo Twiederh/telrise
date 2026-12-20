@@ -181,20 +181,31 @@ def rand_leitung_zustand(l: dict, asterisk: str, tunnel: str, meldung: dict | No
     return "angemeldet" if an else "nicht erreichbar"
 
 
-def notruf_pruefung(d: waehlplan.Daten, zustand: dict) -> list[tuple[str, str]]:
-    """(Stufe bad|warn, Text) je Standort, dessen Notrufleitung fehlt, nicht geht oder unbekannt ist"""
+def notruf_pruefung(d: waehlplan.Daten, zustand: dict) -> list[tuple[str, str, str]]:
+    """(Stufe bad|warn, Text, Ziel) je Standort, dessen Notrufleitung fehlt, nicht geht oder unbekannt ist.
+    Ziel: wo man es einstellt (standort/<id> im Tab Einstellungen, rand im Tab Proxy). Der Proxy (art rand) braucht
+    die Notrufleitung nur im Notbetrieb und nur, wenn Leitungen an ihm liegen; ein zweiter Proxy nimmt die des ersten."""
     kaputt, out = leitungen_kaputt(d, zustand), []
+    rands = sorted(s["id"] for s in d.standorte if s.get("art") == "rand")
     for s in d.standorte:
+        rand = s.get("art") == "rand"
+        if rand and (s["id"] != rands[0] or not any(l.get("standort") == s["id"] for l in d.leitungen)):
+            continue
         i = s["notruf_leitung"]
         name = next((l["name"] for l in d.leitungen if l["id"] == i), "")
+        wo, ziel = (f"Proxy {s['name']}", "rand") if rand else (f"Standort {s['name']}", f"standort/{s['id']}")
         if i is None:
-            out.append(("bad", f"Standort {s['name']}: keine Notrufleitung gewählt. 110 und 112 gehen über irgendeine Leitung und können "
-                               "bei der falschen Leitstelle ankommen."))
+            out.append(("bad", f"{wo}: keine Notrufleitung gewählt. " + (
+                "Im Notbetrieb des Proxys gehen 110 und 112 von unterwegs nicht." if rand else
+                "110 und 112 gehen über irgendeine Leitung und können bei der falschen Leitstelle ankommen."), ziel))
+        elif rand and not any(l["id"] == i and l.get("standort") == s["id"] for l in d.leitungen):
+            out.append(("bad", f"{wo}: Die Notrufleitung {name} liegt nicht am Proxy. Im Notbetrieb gehen 110 und 112 "
+                               "von unterwegs nicht.", ziel))
         elif i in kaputt:
-            out.append(("bad", f"Standort {s['name']}: Die Notrufleitung {name} geht nicht. 110 und 112 gehen über eine andere Leitung, "
-                               "falls es eine gibt."))
+            out.append(("bad", f"{wo}: Die Notrufleitung {name} geht nicht. 110 und 112 gehen über eine andere Leitung, "
+                               "falls es eine gibt.", f"leitung/{i}"))
         elif not zustand.get(i):
-            out.append(("warn", f"Standort {s['name']}: Der Zustand der Notrufleitung {name} ist unbekannt."))
+            out.append(("warn", f"{wo}: Der Zustand der Notrufleitung {name} ist unbekannt.", f"leitung/{i}"))
     return out
 
 
@@ -210,11 +221,14 @@ def hinweise(d: waehlplan.Daten, zustand: dict, verbraucht: dict, unaufloesbar=f
     """Was an Leitungen und Notruf nicht stimmt (bad, warn) oder zu wissen ist (info), Wichtiges zuerst.
     unaufloesbar: Namen von Leitungen ohne Anmeldung, die sich zuletzt nicht auflösen ließen."""
     out = []
-    def melde(stufe, text):
-        out.append({"stufe": stufe, "text": text})
+    vorgabe = [""]                       # Ziel der Hinweise zur Leitung, die gerade dran ist
+    def melde(stufe, text, ziel=""):
+        ziel = ziel or (vorgabe[0] if stufe != "info" else "")
+        out.append({"stufe": stufe, "text": text, **({"ziel": ziel} if ziel else {})})
     kaputt = leitungen_kaputt(d, zustand)
     for l in d.leitungen:
         i, name = l["id"], l["name"]
+        vorgabe[0] = f"leitung/{i}"
         if i in kaputt:
             melde("bad", f"Leitung {name}: {kaputt[i]}")
         if verbraucht.get(i, 0) >= l["minuten"] * 60:
@@ -230,7 +244,7 @@ def hinweise(d: waehlplan.Daten, zustand: dict, verbraucht: dict, unaufloesbar=f
             continue
         if waehlplan.am_rand(d, l) and not any(x.get("art") == "rand" and x.get("proxy") for x in d.standorte):
             melde("bad", f"Leitung {name}: liegt am Proxy, der ist nicht gekoppelt. Über diese Leitung geht nichts, "
-                         "bis er gekoppelt ist oder die Leitung an der Zentrale liegt.")
+                         "bis er gekoppelt ist oder die Leitung an der Zentrale liegt.", "rand")
         if not l["anmelden"] and l.get("host") in unaufloesbar:
             melde("warn", f"Leitung {name}: {l['host']} lässt sich nicht auflösen. Anrufe von draußen kommen nur von den "
                           "zuletzt bekannten Adressen an.")
@@ -238,11 +252,12 @@ def hinweise(d: waehlplan.Daten, zustand: dict, verbraucht: dict, unaufloesbar=f
             melde("info", f"Leitung {name}: unverschlüsselt ({l['transport'].upper()}).")
         if l["ausland"]:
             melde("info", f"Leitung {name}: Ausland, 0900 und 118xx sind freigegeben.")
+    vorgabe[0] = ""
     if not d.leitungen:
         melde("bad", "Es gibt keine Leitung nach draußen, auch 110 und 112 sind nicht erreichbar.")
     else:
-        for stufe, text in notruf_pruefung(d, zustand):
-            melde(stufe, text)
+        for stufe, text, ziel in notruf_pruefung(d, zustand):
+            melde(stufe, text, ziel)
         ohne = [f"{a['nummer']} {a['name']}" for a in d.anschluesse if not a["abgehend"]]
         if ohne:
             melde("info", f"Ohne abgehende Nummer, nach draußen geht nur der Notruf: {', '.join(ohne)}.")

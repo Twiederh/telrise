@@ -1099,7 +1099,7 @@ d_ = waehlplan.Daten([{"id": 1, "name": "Z", "vorwahl": "", "notruf_leitung": 1}
                      [{"id": 1, "name": "Box", "transport": "tls", "anmelden": 1, "ausland": 0, "minuten": 1, "gerufen": "fest", "kennwort_lesbar": True}])
 meldet([(h["stufe"], h["text"]) for h in anlage_asterisk.hinweise(d_, {1: "angemeldet"}, {})], "warn", "noch keine Rufnummer")
 j = c.get("/api/anlage").get_json()
-check(j["hinweise"] and all(set(h) == {"stufe", "text"} for h in j["hinweise"]), "API liefert Hinweise")
+check(j["hinweise"] and all({"stufe", "text"} <= set(h) <= {"stufe", "text", "ziel"} for h in j["hinweise"]), "API liefert Hinweise")
 check(j["vorgaben"]["fritzbox"]["format"] == "national", "API liefert die Vorgaben je Art")
 s, j = put("standort", "neu", name="Notrufprobe", vorwahl="", notruf_leitung=3)
 check(s == 200 and [x["notruf_leitung"] for x in c.get("/api/anlage").get_json()["standorte"] if x["id"] == j["id"]] == [3],
