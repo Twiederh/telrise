@@ -541,6 +541,15 @@ for env in ({"ANLAGE": "asterisk", "STANDORTE": "1", "ADRESSE_DA": "1", "STANDOR
             {"ANLAGE": "cme", "STANDORTE": "1", "ADRESSE_DA": "1", "STANDORTE_FILE": str(TMP / "st-rand")}):
     assert "#!define WITH_RAND" not in erzeugen(**env), env
 
+# Zwei Rands (rand_paar): die längere R-Zeile ist auch ein Rand; jede Adresse braucht ihre eigene Zeile
+for inhalt, da in (("3 10.99.0.3\n4 10.99.0.4\nR 3 10.99.0.4 10.99.0.3 0\n", True),
+                   ("3 10.99.0.3\n4 10.99.0.4\nR 3 10.99.0.3 10.99.0.4 1\n", True),
+                   ("4 10.99.0.4\nR 3 10.99.0.4\n", True),            # der erste ist entkoppelt
+                   ("4 10.99.0.4\nR 3 10.99.0.4 10.99.0.3 1\n", False)):
+    (TMP / "st-paar").write_text(inhalt)
+    text = erzeugen(ANLAGE="asterisk", STANDORTE="1", ADRESSE_DA="1", STANDORTE_FILE=str(TMP / "st-paar"))
+    assert ("#!define WITH_RAND" in text) == da, inhalt
+
 # passwd2htable: R <id> -> rand = Tunneladresse, rid = id (nur mit Zeile "<id> <wg_ip>", nur die erste)
 for inhalt, erwartet in (("2 10.99.0.2\nR 2\nR 3\n3 10.99.0.3\n", ["rand:0:0:10.99.0.2:0", "rid:0:0:2:0"]),
                          ("2 10.99.0.2\nR 5\nR x\nR 2 3\n", [])):
@@ -571,7 +580,7 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE", "WITH_RAND"}, {"WITH_ASTERIS
     # Anbieter direkt an der Zentrale (VON_LEITUNG): Hinweise des Rands weg, bevor Asterisk sie sieht
     vl = "\n".join(r["route[VON_LEITUNG]"])
     assert 'remove_hf_re("^[Xx]-[Cc][Mm][Ee]-([Rr][Aa][Nn][Dd]|[Zz][Ii][Ee][Ll]-[Uu][Rr][Ii]|[Qq][Uu][Ee][Ll][Ll][Ee])");' in vl
-    assert '$var(rand) = 1;' in gat and '$si == $sht(standort=>rand)' in gat
+    assert '$var(rand) = 1;' in gat and '$sht(standort=>rid) != $null && $var(standort) == $sht(standort=>rid)' in gat
     assert '$var(standort) == $sht(standort=>rid)' in gat
     # X-CME-Amt-Leitung (wird am Anfang für alle entfernt) vorher nur gemerkt, gelesen nur vom Rand
     i = haupt.index('remove_hf("X-CME-Amt-Leitung");')
@@ -597,9 +606,10 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE", "WITH_RAND"}, {"WITH_ASTERIS
     # App hinter dem Rand: in den Tunnel immer RTP/AVP, nie SRTP der Apps (auch re-INVITE beim Halten)
     mo = r["route[MEDIA_OFFER]"]
     if "WITH_EXT" not in gesetzt:   # Anrufe an Adressen (ext 3) nur mit Zugang von außen
-        assert not any("standort=>rand" in z for z in mo)
+        assert not any("standort=>r" in z for z in mo)
     else:
-      i_r = mo.index("if ($sht(standort=>rand) != $null && $nh(d) == $sht(standort=>rand)) {")
+      i_r = mo.index("if ($sht(standort=>rid) != $null && $sht(standort=>$var(rk)) == $sht(standort=>rid)) {")
+      assert mo[i_r - 1] == '$var(rk) = "ip=" + $nh(d);'
       assert mo[i_r + 1].startswith('rtpengine_manage("RTP/AVP ') and mo[i_r + 2] == "return;"
       assert i_r < next(i for i, z in enumerate(mo) if "${APP_MEDIA}" in z)
     vl = r["route[VON_LEITUNG]"]
@@ -621,7 +631,14 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE", "WITH_RAND"}, {"WITH_ASTERIS
     assert zs[i_r + 1:i_r + 3] == ["t_set_fr(125000, 5000);", 't_on_failure("ZU_RAND");'] and zs[i_r + 4] == 't_on_failure("FROM_APP");'
     assert zs.index("route(RELAY);") > i_r + 4
     fr = r["failure_route[ZU_RAND]"]
-    assert fr[:2] == ["rtpengine_delete();", "if (t_is_canceled()) exit;"] and "if (!t_branch_replied()) {" in fr
+    # zweiter Rand (rand2, nur wenn er antwortet): ein Versuch über ihn, erst danach 503
+    assert fr[0] == "if (!t_is_canceled() && !t_branch_replied() && $sht(standort=>rand2) != $null) {"
+    i_z = fr.index("rtpengine_delete();")
+    assert fr.index('t_on_failure("ZU_RAND2");') < fr.index("route(RELAY);") < i_z
+    f2 = r["failure_route[ZU_RAND2]"]
+    assert f2[:2] == ["rtpengine_delete();", "if (t_is_canceled()) exit;"]
+    assert 't_reply("503", "Rand nicht erreichbar");' in f2 and not any("RELAY" in z for z in f2)
+    assert fr[i_z + 1] == "if (t_is_canceled()) exit;" and "if (!t_branch_replied()) {" in fr
     assert 't_reply("503", "Rand nicht erreichbar");' in fr and not any("route(F2B)" in z for z in fr)
     zl = r["route[ZU_LEITUNG]"]
     i_l = zl.index('if ($sht(standort=>$var(lk)) == $sht(standort=>rid)) {')
@@ -631,11 +648,11 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE", "WITH_RAND"}, {"WITH_ASTERIS
     if "WITH_EXT" in gesetzt:
         wd = r["route[WITHINDLG]"]
         hq = "\n".join(wd)
-        i_a = wd.index("if ($sht(standort=>rand) == $null || $nh(d) != $sht(standort=>rand)) {")
+        i_a = wd.index("if ($sht(standort=>rid) == $null || $sht(standort=>$var(rk)) != $sht(standort=>rid)) {")
         assert wd[i_a + 1] == "handle_ruri_alias();" and wd[i_a + 2] == "}" and hq.count("handle_ruri_alias();") == 1
     # Zweig an eine App über den Rand: RTP/AVP, SRTP macht der Rand
     ba = "\n".join(r["branch_route[TO_APP]"])
-    assert "$var(tph) == $sht(standort=>rand)" in ba
+    assert '$var(rk) = "ip=" + $var(tph);' in ba and "$sht(standort=>$var(rk)) == $sht(standort=>rid)" in ba
     # Folgeanfragen vom Rand: Route nur mit eigenen Einträgen
     assert r["route[WITHINDLG]"][1:4] == ["if ($var(rand) == 1) {", "route(RAND_ROUTE);", "}"]
     rr2 = "\n".join(r["route[RAND_ROUTE]"])

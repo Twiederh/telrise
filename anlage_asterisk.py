@@ -29,6 +29,7 @@ import kurznummer_web
 import menue
 import modul
 import praesenz_ami
+import rand_paar
 import traefik_dyn
 import waehlplan
 import umleitung
@@ -46,8 +47,8 @@ TABS = ("anlage", "softphone", "users", "phonebook", "recording", "fax", "jitsi"
 NACHHOLEN = 10          # s, so oft wird ein gescheitertes Neuladen wiederholt
 AUFLOESEN = 600         # s, so oft werden die Adressen der Leitungen ohne Anmeldung neu aufgelöst (Datei leitungen)
 TLS_OHNE_ANMELDUNG = "Leitung über TLS nur mit Anmeldung: ohne Anmeldung erreicht der Anbieter die Anlage nicht."
-STANDORT_ARTEN = ("standort", "rand")      # rand: Rand-Proxy (höchstens einer, Kopplung nur „Zentrale verbindet“)
-RAND_SCHON = "Es gibt schon einen Proxy."
+STANDORT_ARTEN = ("standort", "rand")      # rand: Rand-Proxy (höchstens zwei, rand_paar.py; Kopplung nur „Zentrale verbindet“)
+RAND_SCHON = "Es gibt schon zwei Proxys."
 RAND_NUR_UDP_TCP = "Am Proxy gehen nur UDP- und TCP-Leitungen mit Anmeldung."
 RAND_OHNE_ADRESSE = "Der Proxy braucht eine Adresse: die Zentrale verbindet sich dorthin."
 ERSATZ_MIT_MEHRFACH = ("Ersatz Zentrale nur ohne Mehrfachanmeldung: Erlaubt der Anbieter mehrere Anmeldungen, "
@@ -227,7 +228,7 @@ def hinweise(d: waehlplan.Daten, zustand: dict, verbraucht: dict, unaufloesbar=f
             else:
                 melde("bad", f"Leitung {name}: über TLS nur mit Anmeldung, ohne Anmeldung erreicht der Anbieter die Anlage nicht.")
             continue
-        if waehlplan.am_rand(d, l) and not any(x["id"] == l["standort"] and x.get("proxy") for x in d.standorte):
+        if waehlplan.am_rand(d, l) and not any(x.get("art") == "rand" and x.get("proxy") for x in d.standorte):
             melde("bad", f"Leitung {name}: liegt am Proxy, der ist nicht gekoppelt. Über diese Leitung geht nichts, "
                          "bis er gekoppelt ist oder die Leitung an der Zentrale liegt.")
         if not l["anmelden"] and l.get("host") in unaufloesbar:
@@ -329,7 +330,9 @@ def ersatz_takt(jetzt: float, tunnel_seit: float | None, kandidaten: set[int] | 
 def ersatz_kandidaten(d: waehlplan.Daten) -> set[int]:
     """Leitungen am gekoppelten Rand mit „Ersatz Zentrale“, ohne Mehrfachanmeldung, mit Anmeldung (ohne Anmeldung ruft
     der Anbieter die Adresse des Rands an, die Zentrale kann nichts übernehmen)"""
-    rand = {s["id"] for s in d.standorte if s.get("art") == "rand" and s.get("proxy") and s.get("wg_pub")}
+    if not any(s.get("art") == "rand" and s.get("proxy") and s.get("wg_pub") for s in d.standorte):
+        return set()
+    rand = {s["id"] for s in d.standorte if s.get("art") == "rand"}
     return {l["id"] for l in d.leitungen if l["standort"] in rand and l.get("ersatz") and not l.get("mehrfach")
             and l["anmelden"] and l["transport"] in ("udp", "tcp")}
 
@@ -556,11 +559,14 @@ class AsteriskAnlage:
         """Leitungen am Rand-Proxy: Zustand aus der Meldung des Rands und dem Tunnel (rand_leitung_zustand). Ohne Rand
         oder ohne Leitung dort bleibt out unverändert."""
         try:
-            rand = next((s for s in self.daten().standorte if s.get("art") == "rand"), None)
+            orte = self.daten().standorte
         except (sqlite3.Error, OSError):
             return
-        if rand is None or not any(l.get("standort") == rand["id"] for l in leitungen):
+        # Zwei Rands: Die Leitungen hängen am ersten, es zählen Tunnel und Meldung des aktiven
+        v = rand_paar.verteilung(orte)
+        if v["primaer"] is None or not any(l.get("standort") == v["primaer"] for l in leitungen):
             return
+        rand = next(s for s in orte if s["id"] == (v["aktiv"] or v["primaer"]))
         import standort_proxy
         import standort_status
         jetzt = time.time()
@@ -569,7 +575,7 @@ class AsteriskAnlage:
         ersatz = getattr(self, "ersatz", None)
         im_ersatz = ersatz.angemeldet() if ersatz else set()
         for l in leitungen:
-            if l.get("standort") == rand["id"]:
+            if l.get("standort") == v["primaer"]:
                 out[l["id"]] = rand_leitung_zustand(l, out.get(l["id"], ""), tunnel, meldung, l["id"] in im_ersatz, jetzt)
 
     def einstellungen(self) -> dict:
@@ -753,10 +759,12 @@ class AsteriskAnlage:
 
     def ersatz_pruefen(self, jetzt: float, wg: dict | None) -> None:
         """Ein Takt: Tunnelzustand des Rands aus wg/status.json (standort_status.wg_status), Ersatz weiterschalten und
-        Asterisk anpassen. wg None oder kein gekoppelter Rand: nichts ändern (unbekannt ist kein Ausfall)."""
+        Asterisk anpassen. wg None oder kein gekoppelter Rand: nichts ändern (unbekannt ist kein Ausfall).
+        Zwei Rands: weg erst, wenn beide weg sind (sonst hält der andere die Leitungen, paar_pruefen)."""
         import standort_status
         d = self.daten()
-        rand = next((s for s in d.standorte if s.get("art") == "rand" and s.get("proxy") and s.get("wg_pub")), None)
+        rands = [s for s in d.standorte if s.get("art") == "rand" and s.get("proxy") and s.get("wg_pub")]
+        rand = min((s["id"] for s in d.standorte if s.get("art") == "rand"), default=None) if rands else None
         kandidaten = ersatz_kandidaten(d)
         if rand is None or wg is None:
             if rand is None:
@@ -765,7 +773,8 @@ class AsteriskAnlage:
                 return self._ersatz_speichern()
             tunnel = "ok"              # Rand entkoppelt oder gelöscht: alles abgeben (kandidaten ist dann leer)
         else:
-            tunnel = standort_status.tunnel(rand, wg, jetzt)
+            alle = {standort_status.tunnel(s, wg, jetzt) for s in rands}
+            tunnel = "ok" if "ok" in alle else "unbekannt" if "unbekannt" in alle else "weg"
         if tunnel == "weg":
             if self._tunnel_weg is None:
                 self._tunnel_weg = jetzt
@@ -774,7 +783,7 @@ class AsteriskAnlage:
         else:
             return
         # Mehrfachanmeldung: die Zentrale ist ohnehin angemeldet; abgehend direkt, solange der Tunnel weg ist
-        direkt = frozenset(l["id"] for l in d.leitungen if rand and l["standort"] == rand["id"] and l.get("mehrfach")
+        direkt = frozenset(l["id"] for l in d.leitungen if rand and l["standort"] == rand and l.get("mehrfach")
                            and l["anmelden"]) if self._tunnel_weg is not None else frozenset()
         vorher = self.ersatz.angemeldet()
         jetzt_an = self.ersatz.takt(jetzt, self._tunnel_weg, kandidaten)
@@ -808,13 +817,43 @@ class AsteriskAnlage:
                 except OSError as e:
                     print(f"Anlage: Leitung {l} nicht angemeldet ({e})", flush=True)
 
+    def paar_pruefen(self, jetzt: float, wg: dict | None, paar, datadir: Path) -> None:
+        """Zwei gekoppelte Rand-Proxys: wer hält die Leitungen (rand_paar.Paar)? Gesund = Tunnel steht und Kamailio des
+        Proxys antwortet (wg.sh, erreichbar). Beim Wechsel bekommt Kamailio der Zentrale den neuen Weg, die Proxys
+        erfahren es beim nächsten Abruf (höchstens 60 s)."""
+        import standort_proxy
+        import standort_status
+        d = self.daten()
+        gesund = {}
+        for s in d.standorte:
+            if s.get("art") == "rand" and s.get("proxy") and s.get("wg_pub"):
+                t = standort_status.tunnel(s, wg, jetzt)
+                gesund[s["id"]] = None if t == "unbekannt" else t == "ok" and (wg.get("erreichbar") or {}).get(s["wg_pub"], True)
+        erster = min((s["id"] for s in d.standorte if s.get("art") == "rand"), default=None)
+        soll = [l["id"] for l in d.leitungen if l["standort"] == erster and l["anmelden"]]
+
+        def angemeldet(sid: int) -> bool:
+            m = standort_proxy.meldung(sid)
+            return bool(m) and jetzt - m["zeit"] < standort_status.ABRUF_GESUND and all(
+                (m.get("leitungen") or {}).get(i) is True for i in soll)
+
+        vorher = rand_paar.verteilung(d.standorte)
+        text = paar.takt(jetzt, gesund, angemeldet)
+        if text:
+            print(f"Anlage: {text}", flush=True)
+        if rand_paar.verteilung(d.standorte) != vorher:
+            standort_proxy.dateien_schreiben(self.db.anlage(), datadir)
+
     def ersatz_schleife(self, datadir: Path) -> None:
         import standort_status
+        paar = rand_paar.Paar(self.dir / rand_paar.DATEI)
         while True:
             time.sleep(ERSATZ_TAKT)
             try:
                 jetzt = time.time()
-                self.ersatz_pruefen(jetzt, standort_status.wg_status(datadir, jetzt))
+                wg = standort_status.wg_status(datadir, jetzt)
+                self.paar_pruefen(jetzt, wg, paar, datadir)
+                self.ersatz_pruefen(jetzt, wg)
             except Exception as e:  # noqa: BLE001
                 print(f"Anlage: Ersatz Zentrale: {type(e).__name__}: {e}", flush=True)
 
@@ -904,6 +943,10 @@ class AsteriskAnlage:
             raise AnlageError("Kennwort fehlt.")
         if w["transport"] == "tls" and not w["anmelden"]:
             raise AnlageError(TLS_OHNE_ANMELDUNG)
+        # Leitungen am Rand hängen immer am ersten; welcher der beiden sie anmeldet, entscheidet rand_paar
+        rands = [x["id"] for x in d.standorte if x.get("art") == "rand"]
+        if w["standort"] in rands:
+            w["standort"] = min(rands)
         # Am Rand meldet der Rand-Proxy die Leitung an; TLS und Leitungen ohne Anmeldung kann er nicht (Entscheidung R5)
         if any(x["id"] == w["standort"] and x.get("art") == "rand" for x in d.standorte) and (w["transport"] == "tls" or not w["anmelden"]):
             raise AnlageError(RAND_NUR_UDP_TCP)
@@ -1230,7 +1273,8 @@ class AsteriskAnlage:
                     raise AnlageError("Art: standort oder rand.")
                 if alt and st_art != alt["art"]:
                     raise AnlageError("Die Art eines Standorts lässt sich nicht ändern. Einen neuen anlegen.")
-                if not alt and st_art == "rand" and any(x["art"] == "rand" for x in d.standorte):
+                rands = [x["id"] for x in d.standorte if x["art"] == "rand"]
+                if not alt and st_art == "rand" and len(rands) >= 2:
                     raise AnlageError(RAND_SCHON)
                 notruf = b.get("notruf_leitung", alt.get("notruf_leitung"))
                 if notruf is not None:
@@ -1243,18 +1287,23 @@ class AsteriskAnlage:
                     raise AnlageError(str(e)) from None
                 if st_art == "rand" and not werte["adresse"]:
                     raise AnlageError(RAND_OHNE_ADRESSE)
+                oeff = None
                 if st_art == "rand" and ("oeffentlich" in b or not alt):
                     try:
                         oeff = standort_proxy.oeffentlich_pruefen(b.get("oeffentlich"))
                     except ValueError as e:
                         raise AnlageError(str(e)) from None
-                    self.db.put(standort_proxy.DOK_RAND, {"oeffentlich": oeff})
                 if not alt:
-                    return {"id": c.execute("INSERT INTO standort (name, vorwahl, notruf_leitung, proxy_adresse, art) "
+                    sid = c.execute("INSERT INTO standort (name, vorwahl, notruf_leitung, proxy_adresse, art) "
                                             "VALUES (:name, :vorwahl, :notruf, :adresse, :art)",
-                                            {**werte, "notruf": notruf, "art": st_art}).lastrowid}
+                                            {**werte, "notruf": notruf, "art": st_art}).lastrowid
+                    if oeff is not None:
+                        standort_proxy.rand_oeffentlich_setzen(self.db, sid, oeff, not rands)
+                    return {"id": sid}
                 c.execute("UPDATE standort SET name = :name, vorwahl = :vorwahl, notruf_leitung = :notruf, proxy_adresse = :adresse "
                           "WHERE id = :id", {**werte, "notruf": notruf, "id": alt["id"]})
+                if oeff is not None:
+                    standort_proxy.rand_oeffentlich_setzen(self.db, alt["id"], oeff, alt["id"] == min(rands))
             elif art == "fax":
                 if neu:
                     self._frei(d, key)
@@ -1329,6 +1378,12 @@ class AsteriskAnlage:
             d, c = self.daten(), self.db.anlage()
             if art == "standort":
                 s = self._vorhanden(d.standorte, "id", self._id(key), "Den Standort")
+                # Der erste von zwei Proxys: seine Leitungen und die Notrufleitung gehen an den anderen über
+                erbe = next((x["id"] for x in d.standorte if x["art"] == s["art"] == "rand" and x["id"] > s["id"]), None)
+                if erbe and not s["proxy"]:
+                    c.execute("UPDATE leitung SET standort = ? WHERE standort = ?", (erbe, s["id"]))
+                    c.execute("UPDATE standort SET notruf_leitung = ? WHERE id = ?", (s["notruf_leitung"], erbe))
+                    d = self.daten()
                 stoert = ([f"Anschluss {a['nummer']}" for a in d.anschluesse if a["standort"] == s["id"]]
                           + [f"Leitung {l['name']}" for l in d.leitungen if l["standort"] == s["id"]]
                           + (["Standort-Proxy"] if s["proxy"] else []))
@@ -1731,7 +1786,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         erkennung = menue.erkennung() if mit_sprache else None
         unbekannt = menue.unbekannte(d.menues, waehlplan.namen(d)) if erkennung else {}
         import standort_proxy
-        orte = [{**s, "oeffentlich": standort_proxy.rand_oeffentlich(an.db)} if s["art"] == "rand" else s for s in d.standorte]
+        orte = [{**s, "oeffentlich": standort_proxy.rand_oeffentlich(an.db, s["id"])} if s["art"] == "rand" else s for s in d.standorte]
         return jsonify(ok=True, standorte=orte, gruppen=d.gruppen, rufnummern=d.rufnummern,
                        leitungen=[{**l, "zustand": zustand.get(l["id"], ""),
                                    "verbraucht": verbraucht.get(l["id"], 0)} for l in d.leitungen],

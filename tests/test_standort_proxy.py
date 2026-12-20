@@ -618,9 +618,15 @@ rid = put("standort", "neu", name="Rand", art="rand", proxy_adresse="rand.exampl
 check(standort_proxy.rand_id(conn) == rid, "rand_id findet den Rand")
 ort = next(x for x in c.get("/api/anlage").get_json()["standorte"] if x["id"] == rid)
 check(ort["art"] == "rand" and ort["proxy_adresse"] == "rand.example.test", "Standortliste: art rand")
-# test_rand_hoechstens_einer
+# test_rand_hoechstens_zwei
 r = c.put("/api/anlage/standort/neu", json={"name": "Rand 2", "art": "rand", "proxy_adresse": "rand2.example.test"})
-check(r.status_code == 400 and r.get_json()["error"] == "Es gibt schon einen Proxy.", f"zweiter Rand: 400 {r.get_json()}")
+check(r.status_code == 200, f"zweiter Rand erlaubt {r.get_json()}")
+rid2 = r.get_json()["id"]
+check(standort_proxy.rand_id(conn) == rid, "erster Rand bleibt der erste")
+r = c.put("/api/anlage/standort/neu", json={"name": "Rand 3", "art": "rand", "proxy_adresse": "rand3.example.test"})
+check(r.status_code == 400 and r.get_json()["error"] == "Es gibt schon zwei Proxys.", f"dritter Rand: 400 {r.get_json()}")
+r = c.delete(f"/api/anlage/standort/{rid2}")
+check(r.status_code == 200, f"zweiten Rand löschen {r.get_json()}")
 r = c.put(f"/api/anlage/standort/{s3}", json={"name": "Laden", "art": "rand", "proxy_adresse": "x.example.test"})
 check(r.status_code == 400 and "Art" in r.get_json()["error"], "Art eines Standorts lässt sich nicht ändern")
 r = c.put(f"/api/anlage/standort/{rid}", json={"name": "Rand", "proxy_adresse": ""})

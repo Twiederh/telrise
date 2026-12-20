@@ -145,7 +145,7 @@ def test_status_rand_unbekannt_ohne_statusjson():
           f"frische Meldung und Ersatz {zs}")
     alt = S.rand_zustand(rand, ln, {"zeit": T - S.ABRUF_GESUND, "leitungen": {7: True}, "notbetrieb": True}, set(), T)
     check(alt["leitungen"][0]["anbieter"] is None and alt["notbetrieb"] is None, "alte Meldung zählt nicht")
-    z = S.bewerten([rand], None, None, {}, T, zs)[0]
+    z = S.bewerten([rand], None, None, {}, T, {rand["id"]: zs})[0]
     check(z["art"] == "rand" and z["tunnel"] == "unbekannt" and z["rand"] is zs, "Rand ohne status.json: Tunnel unbekannt, Zusatz dabei")
     check("art" not in S.bewerten([ort()], None, None, {}, T)[0], "Standort-Proxy ohne art")
     check(S.bewerten([rand], None, None, {}, T)[0]["rand"]["leitungen"] == [], "ohne Zusatz leere Liste")

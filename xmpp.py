@@ -234,7 +234,7 @@ class Xmpp:
 
 
 def register(app, an, db, demo=False) -> Xmpp:
-    from standort_proxy import TUNNEL_MERKMAL, rand_id, zu_token
+    from standort_proxy import TUNNEL_MERKMAL, rand_ids, rand_verteilung, zu_token
     x = Xmpp(app, an, db)
     app.config["XMPP"] = x
     datadir = Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push"))
@@ -256,10 +256,11 @@ def register(app, an, db, demo=False) -> Xmpp:
         kopf = request.headers.get("Authorization", "")
         c = an.db.anlage()
         sid = zu_token(c, kopf[7:].strip()) if kopf[:7].lower() == "bearer " else None
-        if sid is None or sid != rand_id(c):
+        if sid is None or sid not in rand_ids(c):
             return jsonify(ok=False, error="Token fehlt oder ist falsch."), 401
         if not x.an():
             return jsonify(ok=False, error="aus"), 409
+        request.environ["cme.rand"] = sid
         return None
 
     def koerper() -> dict:
@@ -275,6 +276,11 @@ def register(app, an, db, demo=False) -> Xmpp:
             warten = min(max(float(request.args.get("warten", "0")), 0), WARTEN_MAX)
         except ValueError:
             return jsonify(ok=False, error="bis ungültig"), 400
+        # Zwei Proxys: nur der aktive verschickt, sonst ginge jede Nachricht doppelt hinaus
+        v = rand_verteilung(an.db.anlage())
+        if v["paar"] and v["aktiv"] != request.environ["cme.rand"]:
+            time.sleep(min(warten, 10))
+            return jsonify(ok=True, nachrichten=[]), 200, {"Cache-Control": "no-store"}
         return jsonify(ok=True, nachrichten=x.holen(bis, warten)), 200, {"Cache-Control": "no-store"}
 
     @app.post("/client/v1/standort/xmpp/ein")

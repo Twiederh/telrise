@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standort-Proxy: holt alle 60 s die Daten des Standorts von der Zentrale (Notrufleitung, Absender je Anschluss).
+"""Standort-Proxy: holt alle 60 s (mit zwei Rand-Proxys alle 15 s) die Daten des Standorts von der Zentrale (Notrufleitung, Absender je Anschluss).
 
 GET <zentrale_url>/client/v1/standort/daten mit Authorization: Bearer <token>; beides steht in WG_DATA/standort.json
 (Kopplung). HTTP nur an die Tunneladresse der Zentrale (zentrale_wg_ip, Port TUNNEL_WEB_PORT; „Zentrale verbindet“,
@@ -29,6 +29,7 @@ from pathlib import Path
 
 WG_DATA = Path(os.environ.get("WG_DATA", "/data/wg"))
 TAKT = 60
+TAKT_PAAR = 15         # zwei Rand-Proxys: so schnell erfährt der andere, dass er die Leitungen übernimmt
 ZEITLIMIT = 15
 PAUSE_MAX = 300                        # längste Pause nach HTTP 429 (Retry-After)
 TUNNEL_WEB_PORT = 8091                 # cme-web der Zentrale durch den Tunnel (standort_proxy.TUNNEL_WEB_PORT)
@@ -274,7 +275,7 @@ def update_anhang(jetzt: float | None = None) -> str:
     return (f"version={version}&" if re.fullmatch(r"[0-9a-f]{40}", version) else "") + f"update={stand}"
 
 
-def abrufen() -> None:
+def abrufen() -> int:
     """Ein Abruf; wirft bei jedem Fehler eine Ausnahme mit Text ohne Geheimnisse"""
     try:
         kopplung = json.loads((WG_DATA / "standort.json").read_text(encoding="utf-8"))
@@ -308,15 +309,18 @@ def abrufen() -> None:
         raise RuntimeError(f"{url}: Antwort ist kein JSON") from None
     if not isinstance(daten, dict) or daten.get("ok") is not True:
         raise RuntimeError(f"{url}: Antwort ohne ok")
+    paar = False
     if "rand" in daten:
         _rand_pruefen(daten["rand"], kopplung)
         rand = daten.pop("rand")
+        paar = any(isinstance(l, dict) and l.get("paar") is True for l in rand["leitungen"])
         rand_schreiben(rand, kopplung)
         fehlversuche_schreiben(rand.get("fehlversuche"))
         update_schreiben(daten.get("image_tag"), rand.get("update"))
         koerper = json.dumps(daten, ensure_ascii=False).encode()
     _schreiben(WG_DATA / "notruf.json", koerper, 0o600)
     _schreiben(WG_DATA / "abruf.ok", f"{time.strftime('%Y-%m-%d %H:%M:%S')}\n".encode(), 0o644)
+    return TAKT_PAAR if paar else TAKT
 
 
 def main() -> int:
@@ -324,7 +328,7 @@ def main() -> int:
     while True:
         pause = TAKT
         try:
-            abrufen()
+            pause = abrufen() or TAKT
             meldung = "Abruf ok"
         except Gedrosselt as e:
             meldung = f"Abruf fehlgeschlagen: {e}"

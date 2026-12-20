@@ -138,6 +138,8 @@ STANDORT = re.compile(r"^([0-9]{1,9}) ((?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-
                       r"(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9]))$")
 STANDORT_LEITUNG = re.compile(r"^L([0-9]{1,9}) ([0-9]{1,9})$")
 STANDORT_RAND = re.compile(r"^R ([0-9]{1,9})$")
+# Zwei Rand-Proxys: Leitungen am ersten, Adresse des aktiven, Adresse des anderen und ob er antwortet
+STANDORT_PAAR = re.compile(r"^R ([0-9]{1,9}) ([0-9.]{7,15})(?: ([0-9.]{7,15}) ([01]))?$")
 
 
 def standorte(src: Path, dbdir: Path) -> int:
@@ -146,7 +148,7 @@ def standorte(src: Path, dbdir: Path) -> int:
     except OSError:
         lines = []
     data = {}
-    rand = None
+    rand = paar = None
     for raw in lines:
         m = STANDORT.match(raw.strip())
         if m:
@@ -156,10 +158,20 @@ def standorte(src: Path, dbdir: Path) -> int:
             data[f"ln={m.group(1)}"] = m.group(2)
         elif (m := STANDORT_RAND.match(raw.strip())) and rand is None:
             rand = m.group(1)
+        elif (m := STANDORT_PAAR.match(raw.strip())) and paar is None:
+            paar = m
     # Rand-Proxy (R1): rand = seine Tunneladresse, rid = Standort; nur mit Zeile "<id> <wg_ip>" (sonst kein Rand)
     if rand is not None and rand in data:
         data["rand"] = data[rand]
         data["rid"] = rand
+    elif paar is not None and all(f"ip={a}" in data for a in (paar.group(2), paar.group(3)) if a):
+        # Beide Tunneladressen gelten als der erste Rand; rand = aktiver, rand2 = anderer (nur wenn er antwortet)
+        rid, aktiv, anderer, da = paar.groups()
+        data.update({rid: aktiv, "rid": rid, "rand": aktiv, f"ip={aktiv}": rid})
+        if anderer:
+            data[f"ip={anderer}"] = rid
+            if da == "1":
+                data["rand2"] = anderer
     print("changed" if write_tables(dbdir, [("standort_wg", data)]) else "unchanged")
     return 0
 

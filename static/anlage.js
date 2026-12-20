@@ -292,7 +292,8 @@ async function api(path, opts = {}) {
     return `<form data-form="leitung" data-key="${esc(l ? l.id : "neu")}" autocomplete="off">
       <div class="row">${liste("art", "Art", ARTEN)}${feld("name", "Name", 'required maxlength="60" placeholder="Festnetz"')}</div>
       <div class="row">${feld("host", w.art === "fritzbox" ? "Adresse der Fritz!Box" : "Server", 'required autocapitalize="none" spellcheck="false"')}
-        ${liste("standort", D.standorte.some(s => s.art === "rand") ? "Ort" : "Standort", D.standorte.map(s => [s.id, s.art === "rand" ? `Proxy (${s.name})` : s.name]))}</div>
+        ${liste("standort", D.standorte.some(s => s.art === "rand") ? "Ort" : "Standort", D.standorte.filter((s, i, a) => s.art !== "rand" || !a.some(x => x.art === "rand" && x.id < s.id))
+          .map(s => [s.id, s.art !== "rand" ? s.name : D.standorte.filter(x => x.art === "rand").length > 1 ? "Proxy (beide, immer einer aktiv)" : `Proxy (${s.name})`]))}</div>
       <div class="row">${feld("benutzer", w.art === "siptrunk" ? "Benutzername (SIP-ID)" : "Benutzername", 'autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"')}
         <div><label>Kennwort</label><input name="kennwort" type="password" autocomplete="new-password" maxlength="128"
           placeholder="${l && l.kennwort_gesetzt ? (l.kennwort_lesbar ? "gespeichert, leer lassen zum Behalten" : "bitte neu eingeben") : ""}"></div></div>

@@ -109,6 +109,8 @@ def leitungen(rd: Path) -> list[dict]:
                         "kennwort": kw, "mehrfach": int(bool(l.get("mehrfach"))), "ersatz": int(bool(l.get("ersatz"))),
                         # ersatz_aktiv: Asterisk der Zentrale hat die Leitung übernommen (Aufgabe 6; fehlt = nein)
                         "ersatz_aktiv": int(l.get("ersatz_aktiv") is True),
+                        # paar: zwei Rand-Proxys; ersatz_aktiv heißt dann auch „der andere hält die Leitung“
+                        "paar": int(l.get("paar") is True),
                         "format": l.get("format") if l.get("format") in FORMATE else "e164",
                         "gerufen": str(l.get("gerufen") or ""), "nummern": nummern})
     return out
@@ -166,8 +168,11 @@ def notbetrieb(rd: Path) -> list[tuple[str, str]]:
             out += [(f"al:{nr}", str(l["id"])), (f"as:{nr}", absender)]
     for l in ls:
         out.append((f"lf:{l['id']}", l["format"]))
-        if l["ersatz"] and not l["mehrfach"]:
+        ersatz = l["ersatz"] and not l["mehrfach"]
+        if ersatz or l["paar"]:
             out.append((f"ers:{l['id']}", l["kuerzel"]))
+            if not ersatz:              # im Notbetrieb angemeldet bleiben: die Zentrale übernimmt sie nicht
+                out.append((f"eb:{l['id']}", "1"))
             if l["ersatz_aktiv"]:
                 out.append((f"ea:{l['id']}", "1"))
     nid = nb.get("notruf_leitung")
@@ -262,7 +267,9 @@ def tabellen(rd: Path, oeff: str, aufloesen=dns, lokal: str = "") -> dict[str, l
         contact = f"{oeff}:5060" + (";transport=tcp" if l["transport"] == "tcp" else "")
         uacreg.append(":".join([
             str(i), esc(l["kuerzel"]), esc(l["kuerzel"]), esc(oeff), esc(l["benutzer"]), esc(l["server"]), "",
-            esc(l["benutzer"]), esc(l["kennwort"]), "", esc(f"sip:{ziel}"), str(UACREG_ABLAUF), "0", "0",
+            esc(l["benutzer"]), esc(l["kennwort"]), "", esc(f"sip:{ziel}"), str(UACREG_ABLAUF),
+            # zwei Rands: hält der andere die Leitung, gar nicht erst anmelden (auch nicht beim Start oder Neuladen)
+            str(UAC_DISABLED if l["paar"] and l["ersatz_aktiv"] else 0), "0",
             esc(contact), esc(f"{l['transport']}:{lokal or oeff}:5060")]))
     d = _json(rd / "domains.json", {}) or {}
     dom = []

@@ -9,10 +9,13 @@
       ersetzt DNS-Namen in „Endpoint = host:port“ durch die IPv4-Adresse. Ist ein Name nicht auflösbar (oder der
       Endpoint ungültig), fällt nur diese Zeile weg (Meldung auf stderr); wg syncconf scheiterte sonst für alle Peers.
       Je Name höchstens AUFLOESEN_FRIST (3 s), danach gilt er als nicht auflösbar.
+  wg_hilfe.py erreichbar  < „<Schlüssel> <Tunneladresse>“ je Zeile
+      TCP-Verbindung zu Port 5060 jeder Adresse (höchstens 2 s, gleichzeitig), gibt {"<Schlüssel>": true|false} aus
 """
 import ipaddress
 import json
 import re
+import secrets
 import socket
 import sys
 import threading
@@ -81,9 +84,38 @@ def aufloesen() -> int:
     return 0
 
 
+def erreichbar() -> int:
+    ziele = [m.groups() for z in sys.stdin.read().splitlines()[:8] if (m := re.fullmatch(f"({SCHLUESSEL}) ({IP})", z.strip()))]
+    aus = {pub: False for pub, _ in ziele}
+
+    def fragen(pub, ip):
+        try:
+            # SIP-Antwort verlangen: ein hängender Kamailio nimmt die TCP-Verbindung noch an (Testanlage, 20.12.)
+            with socket.create_connection((ip, 5060), 2) as s:
+                s.settimeout(2)
+                ich, port = s.getsockname()[:2]
+                kennung = secrets.token_hex(8)
+                s.sendall((f"OPTIONS sip:{ip}:5060 SIP/2.0\r\nVia: SIP/2.0/TCP {ich}:{port};branch=z9hG4bK{kennung}\r\n"
+                           f"Max-Forwards: 10\r\nFrom: <sip:{ich}>;tag={kennung}\r\nTo: <sip:{ip}>\r\n"
+                           f"Call-ID: {kennung}\r\nCSeq: 1 OPTIONS\r\nContent-Length: 0\r\n\r\n").encode())
+                aus[pub] = s.recv(4096).startswith(b"SIP/2.0 ")
+        except OSError:
+            pass
+
+    faeden = [threading.Thread(target=fragen, args=z, daemon=True) for z in ziele]
+    for t in faeden:
+        t.start()
+    for t in faeden:
+        t.join(4.5)
+    print(json.dumps(dict(aus)))
+    return 0
+
+
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "standort":
         sys.exit(standort(sys.argv[2]))
     if len(sys.argv) == 2 and sys.argv[1] == "aufloesen":
         sys.exit(aufloesen())
-    sys.exit("Aufruf: wg_hilfe.py standort <datei> | aufloesen")
+    if len(sys.argv) == 2 and sys.argv[1] == "erreichbar":
+        sys.exit(erreichbar())
+    sys.exit("Aufruf: wg_hilfe.py standort <datei> | aufloesen | erreichbar")

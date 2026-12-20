@@ -407,7 +407,9 @@ route[WITHINDLG] {
 #!ifdef WITH_RAND
 		# Nächster Hop ist der Rand-Proxy (Leitung oder Gegenstelle am Rand): den alias setzt und löst der Rand selbst
 		# auf; hier überschriebe er das Ziel aus der Route des Rands (BYE ginge am Tunnel vorbei direkt hinaus)
-		if ($sht(standort=>rand) == $null || $nh(d) != $sht(standort=>rand)) {
+		# (zwei Rands: ip=<Tunneladresse> ergibt bei beiden rid)
+		$var(rk) = "ip=" + $nh(d);
+		if ($sht(standort=>rid) == $null || $sht(standort=>$var(rk)) != $sht(standort=>rid)) {
 			handle_ruri_alias();
 		}
 #!else
@@ -585,7 +587,8 @@ route[MEDIA_OFFER] {
 		} else {
 #!ifdef WITH_RAND
 			# App hinter dem Rand-Proxy (z. B. Halten der Gegenstelle): in den Tunnel immer RTP/AVP, SRTP macht der Rand
-			if ($sht(standort=>rand) != $null && $nh(d) == $sht(standort=>rand)) {
+			$var(rk) = "ip=" + $nh(d);
+			if ($sht(standort=>rid) != $null && $sht(standort=>$var(rk)) == $sht(standort=>rid)) {
 				rtpengine_manage("RTP/AVP replace-origin replace-session-connection ICE=remove");
 				return;
 			}
@@ -986,7 +989,8 @@ branch_route[TO_APP] {
 #!endif
 #!ifdef WITH_RAND
 	# App hinter dem Rand-Proxy: zum Rand immer RTP/AVP, SRTP zur App macht der Rand (ZUR_APP)
-	if ($var(tziel) == 1 && $var(tph) == $sht(standort=>rand)) {
+	$var(rk) = "ip=" + $var(tph);
+	if ($var(tziel) == 1 && $sht(standort=>rid) != $null && $sht(standort=>$var(rk)) == $sht(standort=>rid)) {
 #!ifdef WITH_ASTERISK
 		$var(rtpzweig) = "z" + $T_branch_idx;
 		rtpengine_offer("RTP/AVP replace-origin replace-session-connection ICE=remove via-branch=extra$var(rtpdir)");
@@ -1676,7 +1680,7 @@ route[GERAET_ADR] {
 	$var(randapp) = 0;
 	$var(randgeraet) = "";
 	$var(randln) = "";
-	if ($var(tunnel) == 1 && $si == $sht(standort=>rand) && $var(standort) == $sht(standort=>rid)) {
+	if ($var(tunnel) == 1 && $sht(standort=>rid) != $null && $var(standort) == $sht(standort=>rid)) {
 		$var(rand) = 1;
 		if (is_present_hf("X-CME-Rand")) $var(randart) = $(hdr(X-CME-Rand){s.trim}{s.tolower});
 		# Unbekannte Art (andere Fassung des Rands): nicht vertrauen, 403 ohne F2B. Ohne Art nur ACK, CANCEL (tm des
@@ -1868,7 +1872,7 @@ route[VON_RAND_LEITUNG] {
 		exit;
 	}
 	if (is_method("INVITE")) {
-		$var(mweg) = "r";
+		$var(mweg) = "r" + $si;      # mit Adresse: bei zwei Rands kann der Anbieter über beide anrufen
 		$var(mln) = $var(randln);
 		route(MEHRFACH);
 	}
@@ -1928,8 +1932,9 @@ route[RAND_ROUTE] {
 	while ($var(i) < $var(rn)) {
 		$var(rh) = $(var(rs){s.select,0,,}{s.trim}{nameaddr.uri}{uri.host}{s.tolower});
 		$var(rs) = $(var(rs){re.subst,/^[^,]*,?//});
+		$var(rk) = "ip=" + $var(rh);
 		if (($var(i) == 0 && $var(rh) != "${WG_IP}")
-		    || ($var(rh) != "${WG_IP}" && $var(rh) != "${HOST_IP}" && $var(rh) != $sht(standort=>rand)
+		    || ($var(rh) != "${WG_IP}" && $var(rh) != "${HOST_IP}" && $sht(standort=>$var(rk)) != $sht(standort=>rid)
 		        && $var(rh) != "${EXT_NAME}")) {
 			xlog("L_WARN", "$rm vom Rand-Proxy: Route $var(rh) nicht erlaubt\n");
 			sl_send_reply("403", "Route nicht erlaubt");
@@ -1948,7 +1953,7 @@ route[REGISTER_RAND] {
 		sl_send_reply("403", "Forbidden");
 		exit;
 	}
-	if ($hdrc(Path) != 1 || $hdr(Path) =~ "," || $(hdr(Path){nameaddr.uri}{uri.host}) != $sht(standort=>rand)) {
+	if ($hdrc(Path) != 1 || $hdr(Path) =~ "," || $(hdr(Path){nameaddr.uri}{uri.host}) != $si) {
 		xlog("L_WARN", "REGISTER über den Rand ohne passenden Path: $var(randgeraet)\n");
 		sl_send_reply("403", "Path nicht erlaubt");
 		exit;
@@ -2946,11 +2951,31 @@ failure_route[FROM_APP] {
 # Asterisk -> Leitung am Rand (ZU_STANDORT): wie FROM_APP; kam vom Rand gar keine Antwort (nicht einmal 100 Trying:
 # Tunnel tot oder Rand weg), antwortet Kamailio selbst 503 „Rand nicht erreichbar“ (Asterisk: CONGESTION). Antwortet der
 # Rand (auch mit 408 vom Anbieter oder nach dem Klingeln), bleibt dessen Antwort, Asterisk wählt dann nicht noch einmal.
+# Zwei Rands (rand2 = der andere, nur wenn er antwortet): vorher ein Versuch über ihn, die Medien bleiben stehen.
 failure_route[ZU_RAND] {
+	if (!t_is_canceled() && !t_branch_replied() && $sht(standort=>rand2) != $null) {
+		xlog("L_WARN", "$rm an eine Leitung am Rand: Rand antwortet nicht, weiter über den zweiten\n");
+		$du = "sip:" + $sht(standort=>rand2) + ":5060;transport=tcp";
+		force_send_socket(tcp:${WG_IP}:5060);
+		t_set_fr(125000, 5000);
+		t_on_reply("MANAGE");
+		t_on_failure("ZU_RAND2");
+		route(RELAY);
+		exit;
+	}
 	rtpengine_delete();
 	if (t_is_canceled()) exit;
 	if (!t_branch_replied()) {
 		xlog("L_WARN", "$rm an eine Leitung am Rand: Rand antwortet nicht\n");
+		t_reply("503", "Rand nicht erreichbar");
+	}
+}
+
+failure_route[ZU_RAND2] {
+	rtpengine_delete();
+	if (t_is_canceled()) exit;
+	if (!t_branch_replied()) {
+		xlog("L_WARN", "$rm an eine Leitung am Rand: auch der zweite Rand antwortet nicht\n");
 		t_reply("503", "Rand nicht erreichbar");
 	}
 }

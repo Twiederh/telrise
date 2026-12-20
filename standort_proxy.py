@@ -38,6 +38,7 @@ from pathlib import Path
 from flask import jsonify, request
 
 import auth
+import rand_paar
 import waehlplan
 
 ZENTRALE_ADRESSE = 1                       # Zentrale = <WG_NETZ>.1, Standorte ab .2
@@ -118,12 +119,26 @@ def oeffentlich_pruefen(text: object) -> str:
     return str(ip)
 
 
-def rand_oeffentlich(db) -> str:
+def rand_oeffentlich(db, sid: int | None = None) -> str:
+    """Öffentliche Adresse des Rands sid: je[<sid>], sonst (erster Rand) oeffentlich"""
     doc = (db.get(DOK_RAND, {}) if db is not None else {}) or {}
     try:
-        return oeffentlich_pruefen(doc.get("oeffentlich"))
-    except (ValueError, AttributeError):
+        je = doc.get("je") or {}
+        return oeffentlich_pruefen(je[str(sid)] if str(sid) in je else doc.get("oeffentlich"))
+    except (ValueError, AttributeError, TypeError):
         return ""
+
+
+def rand_oeffentlich_setzen(db, sid: int, adresse: str, primaer: bool) -> None:
+    """Erster Rand wie bisher in oeffentlich, ein zweiter in je (auch leer, sonst gälte die Adresse des ersten)"""
+    doc = dict((db.get(DOK_RAND, {}) or {}))
+    je = {k: v for k, v in (doc.get("je") or {}).items() if k != str(sid)}
+    if primaer:
+        doc["oeffentlich"] = adresse
+    else:
+        je[str(sid)] = adresse
+    doc.pop("je", None)
+    db.put(DOK_RAND, {**doc, **({"je": je} if je else {})})
 
 
 def adresse_pruefen(text: object) -> str | None:
@@ -395,7 +410,8 @@ def daten(standort_id: int, d, db=None, datadir=None, ersatz_aktiv=frozenset()) 
     leitung = next((l for l in d.leitungen if l["id"] == ort["notruf_leitung"]), None)
     notruf, absender = None, {}
     # Nur eine Leitung vor Ort, die der Proxy über TCP/UDP ins LAN erreicht (kein TLS), und nur mit lesbarem Kennwort
-    if leitung and leitung["standort"] == standort_id and leitung["transport"] != "tls":
+    vor_ort = rand_paar.verteilung(d.standorte)["primaer"] if ort.get("art") == "rand" else standort_id
+    if leitung and leitung["standort"] == vor_ort and leitung["transport"] != "tls":
         notruf = {"host": leitung["host"], "port": leitung["port"], "transport": leitung["transport"],
                   "benutzer": leitung["benutzer"], "kennwort": leitung.get("kennwort") or "",
                   "ziele": {z: z for z in ziele}}                      # wie im Kontext notruf: EXTEN unverändert
@@ -472,9 +488,20 @@ def rand_update(db) -> dict:
 
 
 def rand_id(conn) -> int | None:
-    """Der Rand-Proxy der Installation (höchstens einer) oder None"""
+    """Der erste Rand-Proxy der Installation (an ihm hängen die Leitungen) oder None"""
     zeile = conn.execute("SELECT id FROM standort WHERE art = 'rand' ORDER BY id LIMIT 1").fetchone()
     return zeile[0] if zeile else None
+
+
+def rand_ids(conn) -> list[int]:
+    """Alle Rand-Proxys (höchstens zwei: der erste und die Reserve)"""
+    return [z[0] for z in conn.execute("SELECT id FROM standort WHERE art = 'rand' ORDER BY id")]
+
+
+def rand_verteilung(conn) -> dict:
+    """rand_paar.verteilung aus der Datenbank"""
+    return rand_paar.verteilung([{"id": z[0], "art": "rand", "proxy": z[1] and z[2]} for z in conn.execute(
+        "SELECT id, proxy, wg_ip FROM standort WHERE art = 'rand' ORDER BY id")])
 
 
 def rand_kuerzel(token_hash: str | None, leitung_id: int) -> str:
@@ -510,12 +537,18 @@ def rand_block(ort: dict, d, db, datadir, ersatz_aktiv=frozenset()) -> dict:
     if db is not None:
         zeile = db.anlage().execute("SELECT token_hash FROM standort WHERE id = ?", (rid,)).fetchone()
         th = zeile[0] if zeile else None
-    am_rand = [l for l in d.leitungen if l["standort"] == rid]
+    # Zwei Rands: Beide kennen alle Leitungen (die des ersten); anmelden darf sie nur der Halter (rand_paar)
+    v = rand_paar.verteilung(d.standorte)
+    erster = v["primaer"] if v["primaer"] is not None else rid
+    am_rand = [l for l in d.leitungen if l["standort"] == erster]
+    paar = {"paar": True} if v["paar"] else {}
+    ruht = v["paar"] and rid not in v["halter"]
+    notruf_leitung = next((s.get("notruf_leitung") for s in d.standorte if s["id"] == erster), None) if rid != erster else ort.get("notruf_leitung")
     ids = {l["id"] for l in am_rand}
     leitungen = [{"id": l["id"], "kuerzel": rand_kuerzel(th, l["id"]), "server": l["host"], "port": l["port"],
                   "transport": l["transport"], "benutzer": l["benutzer"], "kennwort": l.get("kennwort") or "",
                   "format": l["format"], "gerufen": l["gerufen"], "mehrfach": l.get("mehrfach", 0),
-                  "ersatz": l.get("ersatz", 0), "ersatz_aktiv": l["id"] in ersatz_aktiv,
+                  "ersatz": l.get("ersatz", 0), "ersatz_aktiv": ruht or l["id"] in ersatz_aktiv, **paar,
                   "nummern": [r["e164"] for r in d.rufnummern if r["leitung"] == l["id"]]} for l in am_rand]
     ln_von = {r["e164"]: r["leitung"] for r in d.rufnummern}
     anschluesse = []
@@ -559,11 +592,11 @@ def rand_block(ort: dict, d, db, datadir, ersatz_aktiv=frozenset()) -> dict:
     return {"ha1": ha1, "leitungen": leitungen, "anschluesse": anschluesse, "rufnummern": rufnummern, "push": push,
             "geraete_schluessel": schluessel, "domains": domains if isinstance(domains, dict) and domains else {"modus": "alle", "liste": []},
             "sip_gw_name": os.environ.get("SIP_GW_NAME", "").strip(), "sip_domain": os.environ.get("SIP_DOMAIN", "").strip(),
-            "eigene_domains": eigene, "tls": tls, "oeffentlich": rand_oeffentlich(db),
+            "eigene_domains": eigene, "tls": tls, "oeffentlich": rand_oeffentlich(db, rid),
             "update": rand_update(db),
             # Notbetrieb am Rand: Notrufleitung des Rands (nur wenn am Rand), Abmelden der Leitungen „Ersatz Zentrale“
             # nach so vielen Sekunden ohne Zentrale (RAND_ERSATZ_NACH, Standard 300)
-            "notbetrieb": {"notruf_leitung": ort.get("notruf_leitung") if ort.get("notruf_leitung") in ids else None,
+            "notbetrieb": {"notruf_leitung": notruf_leitung if notruf_leitung in ids else None,
                            "ersatz_nach": _ersatz_nach(),
                            # Notrufziele wie im Abschnitt notruf (110, 112; NOTRUF_TEST nur in der Testanlage)
                            "notrufe": [*NOTRUFE, *([t] if (t := os.environ.get("NOTRUF_TEST", "").strip())
@@ -613,6 +646,16 @@ def kamailio_standorte(conn) -> str:
     """Datei standorte neben sip-aliases: Zeilen "<id> <wg_ip>" je Standort mit Proxy, dann "L<leitung> <id>" je
     Leitung an einem dieser Standorte (Kamailio nimmt eine Leitung aus dem Tunnel nur von ihrem Standort an)"""
     mit_proxy = "SELECT id, wg_ip FROM standort WHERE proxy = 1 AND wg_ip IS NOT NULL ORDER BY id"
+    v = rand_verteilung(conn)
+    ip = {r["id"]: r["wg_ip"] for r in conn.execute(mit_proxy)}
+    if v["ids"] and (v["paar"] or v["aktiv"] != v["primaer"]):
+        # Reserve-Proxy: "R <erster> <Adresse des aktiven> [<Adresse des anderen> <1 = antwortet>]". Die Leitungen
+        # stehen am ersten, auch wenn nur der zweite gekoppelt ist.
+        andere = "".join(f" {ip[i]} {int(i not in v['krank'])}" for i in v["ids"] if i != v["aktiv"])
+        return ("".join(f"{i} {a}\n" for i, a in ip.items())
+                + "".join(f"L{r['id']} {r['standort']}\n" for r in conn.execute("SELECT id, standort FROM leitung ORDER BY id")
+                          if r["standort"] in ip or r["standort"] == v["primaer"])
+                + f"R {v['primaer']} {ip[v['aktiv']]}{andere}\n")
     return ("".join(f"{r['id']} {r['wg_ip']}\n" for r in conn.execute(mit_proxy))
             + "".join(f"L{r['id']} {r['standort']}\n" for r in conn.execute(
                 "SELECT l.id, l.standort FROM leitung l JOIN standort s ON s.id = l.standort "
@@ -642,6 +685,14 @@ def dateien_schreiben(conn, datadir: Path) -> None:
     """standorte (für Kamailio) und wg/peers.conf (für den Dienst wg, 0600)"""
     _schreiben(datadir / "standorte", kamailio_standorte(conn), 0o644)
     _schreiben(datadir / "wg" / "peers.conf", peers_conf(conn, _netz(), _uhr()), 0o600)
+    # Zwei Rands: Der Dienst wg prüft sie in jedem Takt (TCP 5060 im Tunnel), Ergebnis "erreichbar" in status.json
+    pruefen = conn.execute("SELECT wg_pub, wg_ip FROM standort WHERE art = 'rand' AND proxy = 1 AND wg_ip IS NOT NULL "
+                           "AND wg_pub IS NOT NULL ORDER BY id").fetchall()
+    datei = datadir / "wg" / "rand-pruefen"
+    if len(pruefen) > 1:
+        _schreiben(datei, "".join(f"{z[0]} {z[1]}\n" for z in pruefen), 0o644)
+    else:
+        datei.unlink(missing_ok=True)
 
 
 TUNNEL_PFADE = ("/client/v1/standort/koppeln", "/client/v1/standort/daten",
@@ -734,7 +785,7 @@ class TunnelWeg:
         for k in [k for k in environ if k.startswith("HTTP_X_FORWARDED_") or k == "HTTP_FORWARDED"]:
             del environ[k]
         rand = self.rand_adresse() if xff else None
-        if rand and environ.get("REMOTE_ADDR") == rand:
+        if rand and environ.get("REMOTE_ADDR") in ((rand,) if isinstance(rand, str) else rand):
             echt = _xff_adresse(xff)
             pfad = environ.get("PATH_INFO")
             if not echt or environ.get("SCRIPT_NAME") or not _rand_pfad(pfad):
@@ -753,7 +804,7 @@ class TunnelWeg:
 
 
 def _rand_adresse_merken(an):
-    """Tunneladresse des gekoppelten Rands, bis RAND_MERKEN s gemerkt (je Anfrage keine Datenbankabfrage)"""
+    """Tunneladressen der gekoppelten Rands, bis RAND_MERKEN s gemerkt (je Anfrage keine Datenbankabfrage)"""
     stand = {"bis": 0.0, "ip": None}
     sperre = threading.Lock()
 
@@ -762,9 +813,8 @@ def _rand_adresse_merken(an):
             jetzt = time.monotonic()
             if jetzt >= stand["bis"]:
                 try:
-                    z = an.db.anlage().execute("SELECT wg_ip FROM standort WHERE art = 'rand' AND proxy = 1 "
-                                               "AND wg_ip IS NOT NULL ORDER BY id LIMIT 1").fetchone()
-                    stand["ip"] = z[0] if z else None
+                    stand["ip"] = {z[0] for z in an.db.anlage().execute(
+                        "SELECT wg_ip FROM standort WHERE art = 'rand' AND proxy = 1 AND wg_ip IS NOT NULL")} or None
                 except Exception as e:          # Datenbank nicht lesbar: wie ohne Rand (kein Weg von draußen)
                     print(f"Rand-Proxy: Tunneladresse nicht lesbar ({type(e).__name__})", flush=True)
                     stand["ip"] = None
@@ -900,7 +950,7 @@ def register(app, an) -> None:
     @app.put("/api/anlage/standort/<int:sid>/update")
     def rand_update_schalten(sid):
         """Automatisches Update des Rand-Proxys: {"auto": bool} oder {"jetzt": true}. Wirkt mit dem nächsten Abruf (60 s)"""
-        if rand_id(an.db.anlage()) != sid:
+        if sid not in rand_ids(an.db.anlage()):
             return jsonify(ok=False, error="Diesen Proxy gibt es nicht."), 404
         b = request.get_json(silent=True)
         b = b if isinstance(b, dict) else {}

@@ -516,11 +516,20 @@ if [ "$ANLAGE" = asterisk ] && [ "${STANDORTE:-}" = 1 ]; then
 fi
 # Rand-Proxy (R1): Zeile "R <id>" in der Datei standorte (cme-web, Rand gekoppelt) und dazu "<id> <wg_ip>". Nur mit
 # Standorten; der Zweig WITH_RAND gilt ab dem Start, kommt oder geht der Rand, startet Kamailio neu (wie WG_WARTET).
+# Zwei Rands: "R <erster> <Adresse des aktiven> [<Adresse des anderen> <0|1>]", beide Adressen mit eigener Zeile.
 rand_da() {
-  r=$(grep -E '^R [0-9]{1,9}$' "$STANDORTE_DATEI" 2>/dev/null | head -n 1 | cut -d' ' -f2)
+  z=$(grep -E '^R [0-9]{1,9}( [0-9.]{7,15}( [0-9.]{7,15} [01])?)?$' "$STANDORTE_DATEI" 2>/dev/null | head -n 1)
+  [ -n "$z" ] || return 1
+  r=$(echo "$z" | cut -d' ' -f2)
   # Adresse so streng wie passwd2htable.py (Oktette 0–255), sonst gälte WITH_RAND ohne htable rand
   o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
-  [ -n "$r" ] && grep -Eq "^$r $o(\.$o){3}\$" "$STANDORTE_DATEI" 2>/dev/null
+  if [ "$z" = "R $r" ]; then
+    grep -Eq "^$r $o(\.$o){3}\$" "$STANDORTE_DATEI" 2>/dev/null
+    return
+  fi
+  for adr in $(echo "$z" | cut -d' ' -f3,4); do
+    grep -E "^[0-9]{1,9} $o(\.$o){3}\$" "$STANDORTE_DATEI" | cut -d' ' -f2 | grep -Fxq "$adr" || return 1
+  done
 }
 RAND=0
 if [ "$STANDORT" = 1 ] && rand_da; then RAND=1; fi
