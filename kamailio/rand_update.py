@@ -56,6 +56,8 @@ TAKT = _zahl("UPDATE_TAKT", 30)
 RUHE = _zahl("UPDATE_RUHE", 600)       # die Zentrale geht nach einem kaputten Update binnen Minuten selbst zurück
 PRUEFEN = _zahl("UPDATE_PRUEFEN", 240)
 PAUSE = _zahl("UPDATE_PAUSE", 3600)
+# Mehrere Proxys einer Zentrale nicht gleichzeitig: je Tunneladresse über .2 kommen VERSATZ s Wartezeit dazu
+VERSATZ = _zahl("UPDATE_VERSATZ", 900)
 VERSUCHE = 3
 STABIL = 20
 ABRUF_FRISCH = 180
@@ -401,7 +403,7 @@ class Updater:
             f = self.s.get("fehler") or {}
             if f and (f.get("zahl", 0) >= VERSUCHE or time.time() - f.get("zeit", 0) < PAUSE):
                 return self.melden(f.get("code", "zurueck"))
-            if time.time() - self.s.get("seit", 0) < RUHE:
+            if time.time() - self.s.get("seit", 0) < RUHE + versatz():
                 return self.melden("wartet_ruhe", f"Version {ziel[:7]} kommt in Kürze")
             if gespraeche():
                 return self.melden("wartet_gespraech", f"Update auf {ziel[:7]} wartet auf das Ende der Gespräche")
@@ -425,6 +427,15 @@ class Updater:
         # ein fehlendes Image oder Netz kann später da sein: nur gescheiterte Starts zählen gegen die Höchstzahl
         self.s["fehler"] = {"ziel": ziel, "code": code, "zahl": zahl + (code == "zurueck"), "zeit": time.time()}
         self.merken()
+
+
+def versatz() -> int:
+    """Wartezeit zusätzlich zu RUHE nach der Tunneladresse (10.99.0.2 → 0, .3 → VERSATZ, …)"""
+    try:
+        ip = json.loads((WG_DATA / "standort.json").read_text(encoding="utf-8")).get("wg_ip", "")
+        return max(0, int(str(ip).rsplit(".", 1)[1]) - 2) * VERSATZ
+    except (OSError, ValueError, IndexError, AttributeError):
+        return 0
 
 
 def nachfolger() -> int:

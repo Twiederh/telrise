@@ -16,7 +16,7 @@ import re
 import threading
 import time
 import traceback
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 ZEIT = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 TAGE = range(7)                                     # 0 = Montag
@@ -28,6 +28,7 @@ STANDARD = {
 WIEDERHOLEN = 900          # s nach einer gescheiterten Sicherung im selben Fenster
 TAKT = 60
 TEIL = ".teil"
+VERSATZ_HAUPT = 1800       # s: bei zwei Servern aktualisiert erst der Zweitserver, der Hauptserver frühestens danach
 
 
 def ziel_zerlegen(ziel: str):
@@ -258,6 +259,13 @@ class Wartung:
             self._stand("update", erledigt=tag.isoformat(), zeit=self.jetzt().isoformat("T", "seconds"), ok=True,
                         meldung="Kein neueres Update.")
             return
+        if self.ag.rolle() == "haupt":
+            von = datetime.combine(tag, datetime.strptime(self.einstellungen()["update"]["von"], "%H:%M").time())
+            if (self.jetzt() - von).total_seconds() < VERSATZ_HAUPT:
+                self._versuch["update"] = time.monotonic() + 60
+                self._stand("update", zeit=self.jetzt().isoformat("T", "seconds"), ok=True,
+                            meldung="Wartet: Hauptserver aktualisiert 30 min nach dem Zweitserver.")
+                return
         n = self.ag.gespraeche()
         if n:
             self._versuch["update"] = time.monotonic() + 60

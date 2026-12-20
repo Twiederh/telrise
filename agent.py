@@ -557,6 +557,12 @@ class Agent:
         with self._daten:
             return self.aktiv is not None or any(a.get("zustand") in ("wartet", "läuft") for a in self._auftraege)
 
+    def rolle(self):
+        """Rolle bei zwei Servern (redundanz.json im Volume config): haupt, zweit oder leer"""
+        rc, out = self.docker(self.compose("exec", "-T", "web", "python3", "-c",
+                                           "import json;print(json.load(open('/data/asterisk/redundanz.json')).get('rolle',''))"))
+        return (out or "").strip() if rc == 0 else ""
+
     def gespraeche(self):
         """Anzahl Gespräche in Asterisk (0, wenn nicht feststellbar: dann läuft Asterisk ohnehin nicht)"""
         rc, out = self.docker(self.compose("exec", "-T", "asterisk", "asterisk", "-rx", "core show channels count"))
