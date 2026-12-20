@@ -31,7 +31,7 @@ enum ClientAPI {
         /// iPhone/iPad (Anmeldung über das Push-Gateway): Zugang des Pools MOB<Nummer>, gilt für alle Mobilgeräte
         var mobileAuth: Auth?
         var deskphone: DeskAuth?
-        /// IP der CME für die direkte Anmeldung (Mac, Jabber-Modus)
+        /// IP der CME (From beim Halten)
         var cmeIP: String?
         /// Schlüssel für verschlüsselte Anrufer-Angaben im Push (nur ohne CME, nur über TLS); Base64 von 32 Byte
         var pushKey: String?
@@ -415,7 +415,7 @@ enum Provisioning {
                 HeldCallNotifications.shared.sendToken()
                 #endif
                 s.provisioningStatus = "Von cme-web übernommen (\(Date().formatted(date: .omitted, time: .shortened)))"
-                let ohneZugang = !s.jabberMode && (info.mobileAuth?.password ?? "").isEmpty
+                let ohneZugang = (info.mobileAuth?.password ?? "").isEmpty
                 if ohneZugang {
                     // Über das Push-Gateway braucht jedes Gerät einen eigenen Namen in cme-web
                     s.provisioningStatus = s.deviceLabel.isEmpty

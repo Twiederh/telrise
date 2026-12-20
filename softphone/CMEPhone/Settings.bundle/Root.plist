@@ -192,6 +192,24 @@
 		</dict>
 		<dict>
 			<key>FooterText</key>
+			<string>Kurzer Ton, wenn in der gerade geöffneten Unterhaltung eine Nachricht ankommt.</string>
+			<key>Title</key>
+			<string>Nachrichten</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>chatTon</string>
+			<key>Title</key>
+			<string>Ton bei offener Unterhaltung</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
 			<string>Local Push hält im Heim-WLAN eine direkte Verbindung zum Server – eingehende Anrufe auch ohne Internet.</string>
 			<key>Title</key>
 			<string>Push</string>

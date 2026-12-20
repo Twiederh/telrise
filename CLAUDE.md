@@ -359,7 +359,7 @@ Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages).
 
 **403 Forbidden**
 - Kommt bei doppelter Registrierung bzw. wenn ein Unregister nicht ankam.
-- Die App versucht es alle 10 s erneut. Jabber-Modus: expires 60.
+- Die direkte Anmeldung des Macs „wie ein Cisco-Telefon“ (Jabber-Modus) gibt es seit 20.12. nicht mehr.
 
 ## Kamailio, rtpengine und Push
 

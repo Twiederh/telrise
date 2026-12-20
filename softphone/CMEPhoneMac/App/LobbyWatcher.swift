@@ -89,8 +89,13 @@ final class LobbyWatcher: NSObject {
     /// Mitteilung mit Ton. Sind die Mitteilungen der App in macOS ausgeschaltet, zeigt sie ihr eigenes Banner mit Ton. Der Text steht nie im Protokoll.
     private func chatNeu(_ neu: [ChatNachricht]) {
         let chat = ChatModell.shared
+        var ton = false
         for m in neu {
-            if chat.aktiv, chat.offen == m.von, UserDefaults.standard.string(forKey: "menuPanelList") == "chat" { chat.gelesen(mit: m.von); continue }
+            if chat.aktiv, chat.offen == m.von, UserDefaults.standard.string(forKey: "menuPanelList") == "chat" {
+                ton = true
+                chat.gelesen(mit: m.von)
+                continue
+            }
             let name = chat.name(von: m.von).isEmpty ? chat.anzeige(von: m.von) : chat.name(von: m.von)
             let text = m.text.count <= 100 ? m.text : String(m.text.prefix(100)) + "…"
             SIPManager.shared.log("Chat: neue Nachricht von \(m.von)")
@@ -99,6 +104,10 @@ final class LobbyWatcher: NSObject {
             } else {
                 mitteilung(m, name: name, text: text)
             }
+        }
+        // Unterhaltung ist offen: keine Mitteilung, nur ein kurzer Ton (abschaltbar)
+        if ton, PhoneSettings.shared.chatTon, !ToastController.shared.imGespraech, !SIPManager.shared.doNotDisturb {
+            NSSound(named: "Pop")?.play()
         }
     }
 

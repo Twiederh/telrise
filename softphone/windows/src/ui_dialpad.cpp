@@ -65,7 +65,7 @@ const Groesse kGroesse[7] = {
 	{ 760, 580, 640, 420 },   // Voicemail (Knopfreihe braucht 640)
 	{ 520, 540, 460, 300 },   // Kollegen
 	{ 800, 580, 560, 360 },   // Nachrichten
-	{ 500, 730, 500, 730 },   // Einstellungen (feste Anordnung, fest)
+	{ 500, 758, 500, 758 },   // Einstellungen (feste Anordnung, fest)
 	{ 900, 650, 480, 300 },   // Protokoll
 };
 SIZE g_groesse[7];             // gemerkte Größen (96 dpi)

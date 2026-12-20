@@ -19,7 +19,7 @@ HWND g_win = nullptr;
 enum {
 	ID_URL = 10, ID_TOKEN, ID_EXT, ID_DEVICE, ID_NAME, ID_MIC, ID_SPK, ID_G722, ID_PCMA, ID_PCMU, ID_OPUS, ID_AUTOSTART,
 	ID_STATUS, ID_DEFAULTAPP, ID_VIDEO, ID_CAM, ID_LOCALREC, ID_CONTACTS, ID_CONTACTS_BROWSE, ID_DESKMODE, ID_DESKHOST,
-	ID_DESKEXT, ID_VIDEOIDLE,
+	ID_DESKEXT, ID_VIDEOIDLE, ID_CHATTON,
 };
 std::vector<AudioDevice> g_mics, g_spks, g_cams;
 
@@ -124,6 +124,7 @@ void Load()
 	EnableWindow(GetDlgItem(g_win, ID_CAM), s.videoEnabled);
 	CheckDlgButton(g_win, ID_VIDEOIDLE, s.videoIdleOffer);
 	EnableWindow(GetDlgItem(g_win, ID_VIDEOIDLE), s.videoEnabled);
+	CheckDlgButton(g_win, ID_CHATTON, s.chatTon);
 	CheckDlgButton(g_win, ID_LOCALREC, s.localRecording);
 	SetDlgItemTextW(g_win, ID_CONTACTS, W(s.contactsFile).c_str());
 	CheckDlgButton(g_win, ID_DESKMODE, s.deskMode);
@@ -170,6 +171,7 @@ bool SaveAndApply()
 		audioChanged = mic != s.audioInputId || spk != s.audioOutputId;
 		camChanged = cam != s.videoDeviceId;
 		s.videoEnabled = Checked(ID_VIDEO);
+		s.chatTon = Checked(ID_CHATTON);
 		s.videoIdleOffer = Checked(ID_VIDEOIDLE);
 		s.videoDeviceId = cam;
 		s.cmeWebURL = url;
@@ -315,6 +317,9 @@ void Create()
 	Check(ID_OPUS, L"Opus", x2 + S(242), y, S(60));
 	y += S(28);
 	Check(ID_AUTOSTART, L"Mit Windows starten", x2, y, fw);
+	y += S(28);
+	Label(L"Nachrichten", pad, y, lw);
+	Check(ID_CHATTON, L"Ton auch bei geöffneter Unterhaltung", x2, y, fw);
 	y += S(28);
 	Label(L"Aufnahme", pad, y, lw);
 	Check(ID_LOCALREC, L"Interne Gespräche lokal aufnehmen (WAV)", x2, y, fw);

@@ -75,7 +75,7 @@ final class PhoneSettings: ObservableObject {
     @Published var displayName: String { didSet { save() } }
     /// SIP-Domain = Adresse der CME (Request-URI-Ziel). Standard: 192.168.11.4
     @Published var cmeHost: String { didSet { save() } }
-    /// IP der CME (aus cme-web) – Ziel der direkten Anmeldung im Jabber-Modus
+    /// IP der CME (aus cme-web) – steht im From beim Halten (Shared Line)
     @Published var cmeIP: String { didSet { save() } }
     /// Gerätename des Pools laut cme-web (bleibt, wenn der Pool auf eine andere Nummer umgestellt wird)
     @Published var poolDeviceName: String { didSet { save() } }
@@ -137,9 +137,8 @@ final class PhoneSettings: ObservableObject {
     @Published var deskPhoneNotify: Bool { didSet { save() } }
     /// Interne Gespräche im Softphone-Modus lokal aufnehmen (externe nimmt cme-recorder auf).
     @Published var localRecording: Bool { didSet { save() } }
-    /// Experimentell: wie ein Cisco-Telefon bei CME anmelden (Supported: X-cisco-sis …, Abo "dialog" auf die
-    /// eigene Leitung), damit CME die App auf Shared Lines mit anklingelt.
-    @Published var ciscoLineMode: Bool { didSet { save() } }
+    /// Kurzer Ton bei einer neuen Nachricht, wenn die Unterhaltung gerade offen ist
+    @Published var chatTon: Bool { didSet { save() } }
     /// Darstellung der Wähltastatur (Mac)
     @Published var dialpadOutlined: Bool { didSet { save() } }
     /// Gewählte Audiogeräte (Mac), leer = Systemstandard
@@ -205,12 +204,7 @@ final class PhoneSettings: ObservableObject {
         keyVoicemail = d.string(forKey: "keyVoicemail") ?? "Key:Soft2"
         deskPhoneNotify = d.object(forKey: "deskPhoneNotify") as? Bool ?? true
         localRecording = d.object(forKey: "localRecording") as? Bool ?? true
-        // Bis zur Version mit Standard "an" wurde der Schalter als "aus" gespeichert – einmalig einschalten
-        if d.object(forKey: "ciscoLineModeDefaultOn") == nil {
-            d.set(true, forKey: "ciscoLineModeDefaultOn")
-            d.set(true, forKey: "ciscoLineMode")
-        }
-        ciscoLineMode = d.object(forKey: "ciscoLineMode") as? Bool ?? true
+        chatTon = d.object(forKey: "chatTon") as? Bool ?? true
         dialpadOutlined = d.object(forKey: "dialpadOutlined") as? Bool ?? false
         audioInputId = d.string(forKey: "audioInputId") ?? ""
         videoDeviceId = d.string(forKey: "videoDeviceId") ?? ""
@@ -221,9 +215,6 @@ final class PhoneSettings: ObservableObject {
         readSettingsBundle()
         #endif
     }
-
-    /// Gerätename am Router (Pool "CME Phone" in cme-web: id device-id-name CSF<Nebenstelle>, wie Cisco Jabber).
-    var deviceName: String { poolDeviceName.isEmpty ? "CSF" + extensionNumber.filter { $0.isNumber } : poolDeviceName }
 
     /// Pool der Mobilgeräte am Router (cme-web, phoneapp.py: "MOB" + Nummer ohne "+"), z. B. MOB4961874191283.
     var mobilePoolName: String { "MOB" + extensionNumber.filter { $0.isNumber } }
@@ -236,7 +227,7 @@ final class PhoneSettings: ObservableObject {
     private static let codecSwitches = ["G722": "codec_G722", "PCMA": "codec_PCMA", "PCMU": "codec_PCMU", "opus": "codec_opus"]
 
     private func registerSettingsBundleDefaults() {
-        var reg: [String: Any] = ["useGateway": true, "videoEnabled": true, "localPushEnabled": true,
+        var reg: [String: Any] = ["useGateway": true, "videoEnabled": true, "localPushEnabled": true, "chatTon": true,
                                   "cmeHost": "192.168.11.4", "gatewayPort": 5062, "relayPort": 5072]
         for key in Self.codecSwitches.values { reg[key] = true }
         defaults.register(defaults: reg)
@@ -260,6 +251,7 @@ final class PhoneSettings: ObservableObject {
         useGateway = d.bool(forKey: "useGateway")
         videoEnabled = d.bool(forKey: "videoEnabled")
         localPushEnabled = d.bool(forKey: "localPushEnabled")
+        chatTon = d.bool(forKey: "chatTon")
         audioCodecs = Self.defaultAudio.map { CodecEntry(mime: $0.mime, enabled: d.bool(forKey: Self.codecSwitches[$0.mime] ?? "")) }
         loading = false
         save()
@@ -270,7 +262,7 @@ final class PhoneSettings: ObservableObject {
     /// (UserDefaults.didChangeNotification kommt auch bei eigenen Schreibzugriffen).
     var settingsBundleFingerprint: String {
         let keys = ["cmeWebURL", "appToken", "extensionNumber", "deviceLabel", "displayName", "cmeHost", "gatewayHost", "gatewayPort",
-                    "useGateway", "videoEnabled", "localPushEnabled"] + Self.codecSwitches.values.sorted()
+                    "useGateway", "videoEnabled", "localPushEnabled", "chatTon"] + Self.codecSwitches.values.sorted()
         return keys.map { "\(defaults.object(forKey: $0) ?? "")" }.joined(separator: "|")
     }
 
@@ -282,7 +274,7 @@ final class PhoneSettings: ObservableObject {
     var accountFingerprint: String {
         [extensionNumber, displayName, cmeHost, password, authUser, "\(useGateway)", gatewayHost, "\(gatewayPort)",
          transport.rawValue, audioCodecs.map { "\($0.mime)\($0.enabled)" }.joined(), "\(videoEnabled)",
-         "\(ciscoLineMode)", cmeIP, poolDeviceName, deviceLabel, pushSchluesselMarke,
+         cmeIP, poolDeviceName, deviceLabel, pushSchluesselMarke,
          zweitserver.map { "\($0.host):\($0.port)@\($0.domain)" } ?? ""].joined(separator: "|")
     }
 
@@ -324,10 +316,9 @@ final class PhoneSettings: ObservableObject {
         // Die Domain (Realm) gehört zum Gateway, nicht zu dem Server, der hier geantwortet hat
         if server.count == 2, let dom = (server.first { $0.host == gatewayHost } ?? server.first)?.domain, !dom.isEmpty { cmeHost = dom }
         voicemailNumber = info.voicemail
-        // Direkt an CME (Mac, wie Jabber): eigener Pool CSF<Nummer>. Über das Push-Gateway (iPhone/iPad):
-        // Flexisip ist Registrar, cme-web prüft das Passwort des Pools MOB<Nummer> (gilt für alle Mobilgeräte).
+        // Kamailio ist Registrar, cme-web prüft das Passwort des Pools MOB<Nummer> (gilt für alle Mobilgeräte).
         let mobile = info.mobileAuth.flatMap { ($0.password ?? "").isEmpty ? nil : $0 }
-        if let a = (jabberMode ? info.auth : (mobile ?? info.auth)), let pw = a.password, !pw.isEmpty {
+        if let a = mobile ?? info.auth, let pw = a.password, !pw.isEmpty {
             password = pw
             authUser = a.username ?? ""
         }
@@ -354,17 +345,6 @@ final class PhoneSettings: ObservableObject {
 
     var isConfigured: Bool { !extensionNumber.isEmpty && !cmeHost.isEmpty }
 
-    /// Mac im Cisco-Leitungsmodus: direkt an CME anmelden – genau wie Cisco Jabber (UDP, Domain = CME-IP).
-    /// Über Flexisip kommen alle Apps von derselben IP; CME hält das für eine doppelte Anmeldung und
-    /// lässt das Gerät dann bei Shared Lines aus. iOS bleibt beim Gateway (Push).
-    var jabberMode: Bool {
-        #if os(macOS)
-        return ciscoLineMode && !cmeIP.isEmpty
-        #else
-        return false
-        #endif
-    }
-
     /// Alles vergessen, was der bisherige Server für die Anmeldung geliefert hat (Serverwechsel)
     func zugangVerwerfen() {
         cmeHost = ""; cmeIP = ""; poolDeviceName = ""
@@ -372,8 +352,8 @@ final class PhoneSettings: ObservableObject {
         gatewayHost = ""; publicDomain = ""; otherDomains = []
     }
 
-    /// Host für Request-URIs (Anmeldung, Anrufe, Abos): im Jabber-Modus die CME-IP, sonst die SIP-Domain.
-    var sipHost: String { jabberMode ? cmeIP : cmeHost }
+    /// Host für Request-URIs (Anmeldung, Anrufe, Abos): die SIP-Domain
+    var sipHost: String { cmeHost }
 
     var ssidList: [String] {
         localPushSSIDs.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -429,7 +409,7 @@ final class PhoneSettings: ObservableObject {
         d.set(keyVoicemail, forKey: "keyVoicemail")
         d.set(deskPhoneNotify, forKey: "deskPhoneNotify")
         d.set(localRecording, forKey: "localRecording")
-        d.set(ciscoLineMode, forKey: "ciscoLineMode")
+        d.set(chatTon, forKey: "chatTon")
         d.set(dialpadOutlined, forKey: "dialpadOutlined")
         d.set(audioInputId, forKey: "audioInputId")
         d.set(videoDeviceId, forKey: "videoDeviceId")

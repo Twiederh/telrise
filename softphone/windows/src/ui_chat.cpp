@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "sip.h"
 #include <commctrl.h>
+#include <mmsystem.h>
 #include <cstdio>
 #include <ctime>
 #include <map>
@@ -291,8 +292,17 @@ void Benachrichtigen(const std::vector<Nachricht> &neu)
 	for (const Nachricht &m : neu)
 		if (!(FensterVorn() && m.von == g_offen))
 			offen.push_back(&m);
-	if (offen.empty())
+	// Nachricht in der offenen Unterhaltung: keine Meldung, nur ein kurzer Ton (abschaltbar; nicht im Gespräch)
+	if (offen.empty()) {
+		bool ton;
+		{
+			std::lock_guard<std::mutex> l(g_settingsLock);
+			ton = g_settings.chatTon;
+		}
+		if (!neu.empty() && ton && g_sip.calls().empty())
+			PlaySoundW(L"Notification.IM", nullptr, SND_ALIAS | SND_ASYNC | SND_NODEFAULT);
 		return;
+	}
 	std::vector<std::string> absender;
 	for (const Nachricht *m : offen)
 		if (std::find(absender.begin(), absender.end(), m->von) == absender.end())

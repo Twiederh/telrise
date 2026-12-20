@@ -141,12 +141,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated {
             DeskPhoneController.shared.stopMonitoring()
-            if PhoneSettings.shared.jabberMode {
-                // Wie Jabber: beim Beenden abmelden – der Mac hat einen eigenen Pool, sonst blockiert die alte
-                // Anmeldung bis zu einer Stunde ("Registration is active for another client").
-                SIPManager.shared.unregisterBlocking(timeout: 2)
-            }
-            // Über Flexisip bewusst KEIN Abmelden: dort teilen sich mehrere Geräte einer Rufnummer einen Pool –
+            // Über Kamailio bewusst KEIN Abmelden: dort teilen sich mehrere Geräte einer Rufnummer einen Pool –
             // ein Abmelden des Macs würde auch iPhone und iPad bei CME austragen.
         }
     }

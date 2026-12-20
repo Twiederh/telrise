@@ -80,8 +80,7 @@ private struct AccountTab: View {
                 HStack {
                     MacRegistrationBadge(status: sip.registration)
                     Spacer()
-                    Text(settings.jabberMode ? "direkt an \(settings.cmeIP) (\(settings.transport == .tcp ? "TCP" : "UDP"), wie Jabber)"
-                         : settings.useGateway && settings.gatewayHost.isEmpty ? "noch nichts von cme-web geholt"
+                    Text(settings.useGateway && settings.gatewayHost.isEmpty ? "noch nichts von cme-web geholt"
                          : settings.useGateway ? "über \(settings.gatewayHost):\(String(settings.gatewayPort))" : "direkt an \(settings.cmeHost)")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -117,14 +116,6 @@ private struct GeneralTab: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Wie ein Cisco-Telefon anmelden", isOn: $settings.ciscoLineMode)
-                    .onChange(of: settings.ciscoLineMode) { SIPManager.shared.applyAccount() }
-            } header: { Text("Shared Line") } footer: {
-                Text("Meldet den Mac wie Cisco Jabber direkt an der CME an (UDP, ohne Push-Gateway, Cisco-Merkmale, "
-                     + "Abo der eigenen Leitung). Nur so klingelt CME ihn auf einer Shared Line zusammen mit den Tischtelefonen an. "
-                     + "Cisco Jabber auf demselben Mac vorher beenden.")
-            }
-            Section {
                 Toggle("Interne Gespräche lokal aufnehmen (nur Softphone)", isOn: $settings.localRecording)
                 HStack {
                     Text("Ordner: Musik/CME Phone").foregroundStyle(.secondary)
@@ -134,6 +125,9 @@ private struct GeneralTab: View {
             } header: { Text("Aufnahme") } footer: {
                 Text("Externe Gespräche nimmt der cme-recorder auf (cme-web → Aufzeichnung) – der Aufnahme-Knopf im Call-Toast schaltet ihn ein und aus, auch bei Telefonsteuerung. "
                      + "Bitte vorher die Zustimmung aller Beteiligten einholen (§ 201 StGB).")
+            }
+            Section("Nachrichten") {
+                Toggle("Ton auch bei geöffneter Unterhaltung", isOn: $settings.chatTon)
             }
             Section("Wähltastatur") {
                 Picker("Tasten", selection: $settings.dialpadOutlined) {

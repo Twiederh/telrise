@@ -57,7 +57,7 @@ final class HeldCallNotifications: NSObject, ObservableObject {
     /// An cme-web melden (nur Mobilgeräte über das Push-Gateway mit Gerätenamen); nach Änderungen erneut.
     func sendToken() {
         let s = PhoneSettings.shared
-        guard !token.isEmpty, !s.jabberMode, !s.deviceLabel.isEmpty, s.hasCmeWeb else { return }
+        guard !token.isEmpty, !s.deviceLabel.isEmpty, s.hasCmeWeb else { return }
         let key = "\(s.deviceLabel)|\(token)|\(env)|\(s.cmeWebURL)"
         guard key != sentFor else { return }
         let device = s.deviceLabel, token = token, env = env
@@ -162,12 +162,12 @@ extension HeldCallNotifications: UNUserNotificationCenterDelegate {
             Task { @MainActor in
                 let chat = ChatModell.shared
                 if chat.aktiv, !von.isEmpty, chat.offen == von {
-                    // Unterhaltung ist offen: nichts zeigen, als gelesen melden (sobald die Nachricht geladen ist)
+                    // Unterhaltung ist offen: nichts zeigen (auf Wunsch kurzer Ton), als gelesen melden (sobald die Nachricht geladen ist)
                     Task { @MainActor in
                         _ = await chat.aktualisieren()
                         chat.gelesen(mit: von)
                     }
-                    box.handler([])
+                    box.handler(PhoneSettings.shared.chatTon && !Self.imGespraech ? [.sound] : [])
                 } else {
                     Task { await chat.aktualisieren() }
                     box.handler(Self.imGespraech ? [.banner, .list] : [.banner, .sound, .list])

@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
@@ -87,6 +89,7 @@ object Chat {
                 ext = e; stand = 0
                 main.post { nachrichten = emptyList(); ich = normal(e) }
             }
+            val erstes = stand == 0      // Verlauf beim Start: kein Ton
             while (true) {
                 val r = CmeWebApi.chat(s, stand)
                 val j = r.json
@@ -97,7 +100,7 @@ object Chat {
                 j.optJSONObject("namen")?.let { o -> for (k in o.keys()) n[k] = o.optString(k) }
                 val selbst = j.optString("ich").ifEmpty { normal(e) }
                 stand = j.optInt("stand", stand)
-                main.post { if (normal(Settings(ctx).extension) == normal(e)) uebernehmen(liste, n, selbst) }
+                main.post { if (normal(Settings(ctx).extension) == normal(e)) uebernehmen(liste, n, selbst, erstes) }
                 if (!j.optBoolean("mehr")) return@execute
             }
         }
@@ -106,19 +109,36 @@ object Chat {
     private fun lesen(o: JSONObject) = Nachricht(o.getInt("id"), normal(o.optString("von")), normal(o.optString("an")),
         o.optString("text"), o.optDouble("zeit", 0.0), !o.isNull("zugestellt"), !o.isNull("gelesen"))
 
-    private fun uebernehmen(liste: List<Nachricht>, n: Map<String, String>, selbst: String) {
+    private fun uebernehmen(liste: List<Nachricht>, n: Map<String, String>, selbst: String, erstes: Boolean) {
         fehler = ""
         ich = selbst
         namen = namen + n
+        val bekannt = nachrichten.map { it.id }.toSet()
         eintragen(liste)
         val fremd = liste.filter { it.an == ich && it.von != ich }
         for (von in fremd.map { it.von }.distinct()) {
             val offene = nachrichten.filter { it.von == von && it.an == ich && !it.gelesen }
             when {
                 offene.isEmpty() -> entfernen(von)                       // auf einem anderen Gerät gelesen
-                sichtbar && offen == von -> gelesen(von)
+                sichtbar && offen == von -> {
+                    gelesen(von)
+                    if (!erstes && fremd.any { it.von == von && it.id !in bekannt }) ton()
+                }
                 else -> offene.last().let { melden(von, it.id, name(von), it.text, leise = false, ausPush = false) }
             }
+        }
+    }
+
+    /** Unterhaltung ist offen: keine Mitteilung, nur ein kurzer Ton (abschaltbar) */
+    private fun ton() {
+        if (!Settings(ctx).chatTon || SipCore.calls.isNotEmpty() || SipCore.doNotDisturb) return
+        try {
+            RingtoneManager.getRingtone(ctx, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.apply {
+                audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
+                play()
+            }
+        } catch (e: Exception) {
+            SipCore.post("Chat: Ton nicht möglich (${e.javaClass.simpleName})")
         }
     }
 

@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -59,6 +62,7 @@ class SettingsActivity : AppCompatActivity() {
     private var key by mutableStateOf("")
     private var ext by mutableStateOf("")
     private var device by mutableStateOf("")
+    private var chatTon by mutableStateOf(true)
     private var status by mutableStateOf("")
     /** Einrichtung aus QR-Code/Link geladen, noch nicht gespeichert */
     private var fromLink by mutableStateOf(false)
@@ -69,6 +73,7 @@ class SettingsActivity : AppCompatActivity() {
         val s = Settings(this)
         url = s.cmeWebUrl; key = s.appToken; ext = s.extension; device = s.deviceLabel
         status = s.provisioningStatus
+        chatTon = s.chatTon
         setContent { CmeTheme { SettingsScreen() } }
         intent?.data?.let { fillFromLink(it.toString()) }
     }
@@ -140,6 +145,15 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 if (!fromLink && status.isNotEmpty()) {
                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Ton bei offener Unterhaltung")
+                        Text("Kurzer Ton, wenn im gerade geöffneten Chat eine Nachricht ankommt",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(chatTon, { chatTon = it; Settings(this@SettingsActivity).chatTon = it })   // wirkt sofort
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Build ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall,
