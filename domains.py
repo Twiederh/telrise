@@ -117,6 +117,9 @@ def register(app, db) -> None:
         roh = list(app.config["SIP_DOMAINS"]()) + [os.environ.get("SIP_GW_NAME", ""), os.environ.get("SIP_DOMAIN", "")]
         return list(dict.fromkeys(_ohne_punkt(d.strip().lower()) for d in roh if d and d.strip()))
 
+    app.config["DOMAIN_REGEL"] = lambda d: erlaubt(gespeichert(), d, eigene())   # auch für XMPP (xmpp.py)
+    app.config["EIGENE_DOMAINS"] = eigene
+
     def antwort():
         r = gespeichert()
         return jsonify(ok=True, modus=r["modus"], liste=r["liste"], eigene=eigene(),

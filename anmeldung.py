@@ -123,6 +123,15 @@ class Einstellungen:
     def ad_kennwort(self) -> str:
         return self._auf(DOK_AD, "kennwort")
 
+    def db_gesperrt(self) -> bool:
+        """Redundanz: Der Server in Bereitschaft gleicht nicht selbst ab, er bekommt die Benutzer vom aktiven"""
+        try:
+            if self.db.sperre:
+                self.db.sperre(DOK_AD)
+        except Exception:  # noqa: BLE001
+            return True
+        return False
+
     def ad_aktiv(self) -> bool:
         """Entscheidet das AD, wer sich anmelden darf? Erst, wenn es durch eine übernommene Vorschau Benutzer gibt."""
         e = self.ad()
@@ -376,7 +385,7 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
             time.sleep(60)
             while True:
                 try:
-                    if e.ad_aktiv() and time.time() - e.db.get(DOK_STAND, {}).get("ts", 0) >= TAKT:
+                    if e.ad_aktiv() and not e.db_gesperrt() and time.time() - e.db.get(DOK_STAND, {}).get("ts", 0) >= TAKT:
                         abgleich.ausfuehren()
                 except AnmeldungFehler:
                     pass                        # steht im Stand, die Karte zeigt ihn

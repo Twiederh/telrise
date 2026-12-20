@@ -29,6 +29,7 @@ import kurznummer_web
 import menue
 import modul
 import praesenz_ami
+import rand_paar
 import traefik_dyn
 import waehlplan
 import umleitung
@@ -46,10 +47,10 @@ TABS = ("anlage", "softphone", "users", "phonebook", "recording", "fax", "jitsi"
 NACHHOLEN = 10          # s, so oft wird ein gescheitertes Neuladen wiederholt
 AUFLOESEN = 600         # s, so oft werden die Adressen der Leitungen ohne Anmeldung neu aufgelöst (Datei leitungen)
 TLS_OHNE_ANMELDUNG = "Leitung über TLS nur mit Anmeldung: ohne Anmeldung erreicht der Anbieter die Anlage nicht."
-STANDORT_ARTEN = ("standort", "rand")      # rand: Rand-Proxy (höchstens einer, Kopplung nur „Zentrale verbindet“)
-RAND_SCHON = "Es gibt schon einen Rand-Proxy."
-RAND_NUR_UDP_TCP = "Am Rand-Proxy gehen nur UDP- und TCP-Leitungen mit Anmeldung."
-RAND_OHNE_ADRESSE = "Der Rand-Proxy braucht die Adresse des Proxys: die Zentrale verbindet sich dorthin."
+STANDORT_ARTEN = ("standort", "rand")      # rand: Rand-Proxy (höchstens zwei, rand_paar.py; Kopplung nur „Zentrale verbindet“)
+RAND_SCHON = "Es gibt schon zwei Proxys."
+RAND_NUR_UDP_TCP = "Am Proxy gehen nur UDP- und TCP-Leitungen mit Anmeldung."
+RAND_OHNE_ADRESSE = "Der Proxy braucht eine Adresse: die Zentrale verbindet sich dorthin."
 ERSATZ_MIT_MEHRFACH = ("Ersatz Zentrale nur ohne Mehrfachanmeldung: Erlaubt der Anbieter mehrere Anmeldungen, "
                        "ist die Zentrale ohnehin dauernd mit angemeldet.")
 RAND_ERSATZ_NACH = 300  # s Tunnel zum Rand weg, bis die Zentrale Leitungen „Ersatz Zentrale“ selbst anmeldet, und s stabiler
@@ -78,9 +79,11 @@ NEULADEN = {"musiconhold.conf": "moh reload", "queues.conf": "module reload app_
 
 _PROVIDER = {"port": 5060, "transport": "udp", "anmelden": 1, "format": "e164", "gerufen": "to", "absender": "pai",
              "ausland": 0, "minuten": 120, "gleichzeitig": 2, "benutzer": "", "mehrfach": 0, "ersatz": 0, "reserve": 0,
-             "t38": 1}
+             "t38": 1, "proxy": ""}
 LEITUNG_ARTEN = {      # Vorgaben je Art, alles änderbar
     "provider": _PROVIDER,
+    # Ein Konto mit vielen Rufnummern (z. B. sipgate): Kennung des Kontos im From, eigene Nummer in PPI, gerufene im To
+    "siptrunk": {**_PROVIDER, "format": "ohneplus", "absender": "ppi", "minuten": 600, "gleichzeitig": 10},
     "sip": _PROVIDER,
     "fritzbox": {**_PROVIDER, "format": "national", "gerufen": "fest", "absender": "konto"},
     "trunk": {**_PROVIDER, "anmelden": 0, "gerufen": "ruri", "absender": "from"},
@@ -89,11 +92,14 @@ LEITUNG_WAHL = {       # Feld -> (erlaubte Werte, Meldung)
     "transport": (("udp", "tcp", "tls"), "Transport: udp, tcp oder tls."),
     "format": (("e164", "ohneplus", "national"), "Format: e164, ohneplus oder national."),
     "gerufen": (("ruri", "to", "fest"), "Gerufene Rufnummer: ruri, to oder fest."),
-    "absender": (("from", "pai", "konto"), "Absender: from, pai oder konto."),
+    "absender": (("from", "pai", "ppi", "konto"), "Absender: from, pai, ppi oder konto."),
 }
 LEITUNG_ZAHL = {       # Feld -> (kleinster, größter Wert, Name)
     "port": (1, 65535, "Port"), "minuten": (1, 1440, "Minuten je Tag"), "gleichzeitig": (1, 50, "Gleichzeitige Gespräche"),
 }
+
+
+LEITUNG_PROXY = "leitung-proxy"      # Dokument {"<id>": Host}: Outbound Proxy je Leitung, wenn er vom Server abweicht
 
 
 class AnlageError(ValueError):
@@ -141,8 +147,8 @@ def leitungen_kaputt(d: waehlplan.Daten, zustand: dict) -> dict:
         elif zustand.get(i) == "abgelehnt":
             kaputt[i] = "abgelehnt. Die Gegenstelle nimmt die Anmeldung nicht an, bitte Benutzername und Kennwort prüfen."
         elif zustand.get(i) == "nicht erreichbar" and l.get("standort") in rand:
-            kaputt[i] = ("nicht erreichbar. Der Tunnel zum Rand-Proxy steht nicht, der Rand ist im Notbetrieb oder meldet die"
-                         " Leitung nicht beim Anbieter angemeldet (Zustand im Tab Rand-Proxy).")
+            kaputt[i] = ("nicht erreichbar. Der Tunnel zum Proxy steht nicht, der Proxy ist im Notbetrieb oder meldet die"
+                         " Leitung nicht beim Anbieter angemeldet (Zustand im Tab Proxy).")
         elif zustand.get(i) == "nicht erreichbar":
             kaputt[i] = "nicht erreichbar. Bitte Server, Port und Transport prüfen." + (
                 " Eine TK-Anlage muss diese Anlage außerdem als Gegenstelle eintragen (bei der Cisco CME: Dial-Peer mit"
@@ -222,8 +228,8 @@ def hinweise(d: waehlplan.Daten, zustand: dict, verbraucht: dict, unaufloesbar=f
             else:
                 melde("bad", f"Leitung {name}: über TLS nur mit Anmeldung, ohne Anmeldung erreicht der Anbieter die Anlage nicht.")
             continue
-        if waehlplan.am_rand(d, l) and not any(x["id"] == l["standort"] and x.get("proxy") for x in d.standorte):
-            melde("bad", f"Leitung {name}: liegt am Rand-Proxy, der ist nicht gekoppelt. Über diese Leitung geht nichts, "
+        if waehlplan.am_rand(d, l) and not any(x.get("art") == "rand" and x.get("proxy") for x in d.standorte):
+            melde("bad", f"Leitung {name}: liegt am Proxy, der ist nicht gekoppelt. Über diese Leitung geht nichts, "
                          "bis er gekoppelt ist oder die Leitung an der Zentrale liegt.")
         if not l["anmelden"] and l.get("host") in unaufloesbar:
             melde("warn", f"Leitung {name}: {l['host']} lässt sich nicht auflösen. Anrufe von draußen kommen nur von den "
@@ -324,7 +330,9 @@ def ersatz_takt(jetzt: float, tunnel_seit: float | None, kandidaten: set[int] | 
 def ersatz_kandidaten(d: waehlplan.Daten) -> set[int]:
     """Leitungen am gekoppelten Rand mit „Ersatz Zentrale“, ohne Mehrfachanmeldung, mit Anmeldung (ohne Anmeldung ruft
     der Anbieter die Adresse des Rands an, die Zentrale kann nichts übernehmen)"""
-    rand = {s["id"] for s in d.standorte if s.get("art") == "rand" and s.get("proxy") and s.get("wg_pub")}
+    if not any(s.get("art") == "rand" and s.get("proxy") and s.get("wg_pub") for s in d.standorte):
+        return set()
+    rand = {s["id"] for s in d.standorte if s.get("art") == "rand"}
     return {l["id"] for l in d.leitungen if l["standort"] in rand and l.get("ersatz") and not l.get("mehrfach")
             and l["anmelden"] and l["transport"] in ("udp", "tcp")}
 
@@ -349,6 +357,7 @@ class AsteriskAnlage:
         self.leitungen_lock = threading.Lock()
         self.sounds = self.dir / "sounds"   # Ansagen der Menüs, für Asterisk /etc/asterisk/cme/sounds
         self.sprache = menue.Sprache(self.dir / "tts-voices")
+        self.redundanz = None              # register(): redundanz.Redundanz
         self.ami = None if demo else ami_verbindung()
         self.demo = demo
         self.abgelehnt: dict[int, float] = {}   # Leitung -> zuletzt als abgelehnt erkannt (time.monotonic), für zustand()
@@ -366,6 +375,11 @@ class AsteriskAnlage:
         self._ersatz_gespeichert: dict | None = None
         self._ersatz_laden()
 
+    @property
+    def passiv(self) -> bool:
+        """Zweiter Server: Die Leitungen meldet gerade der andere an"""
+        return bool(self.redundanz and self.redundanz.leitungen_aus)
+
     @staticmethod
     def _ersatz_nach() -> int:
         import standort_proxy
@@ -379,8 +393,9 @@ class AsteriskAnlage:
         c = self.db.anlage()
         def alle(sql):
             return [dict(r) for r in c.execute(sql)]
-        leitungen = []
+        leitungen, proxys = [], self.db.get(LEITUNG_PROXY, {})
         for l in alle("SELECT * FROM leitung ORDER BY id"):
+            l["proxy"] = proxys.get(str(l["id"]), "")
             blob = l.pop("kennwort")
             pw = self.geheim.auf(blob) if blob else None
             lesbar = not blob or pw is not None
@@ -408,7 +423,7 @@ class AsteriskAnlage:
         pb = self.db.get("phonebook", {})
         buch = [(e.get("number"), e.get("name")) for e in pb.get("entries") or [] if e.get("name")] \
             if (pb.get("settings") or {}).get("ring_names") else []
-        return dataclasses.replace(d, konferenzen=raeume, telefonbuch=buch, aufnahme=self.aufnahme_daten(), ersatz=self.ersatz.angemeldet() | self._direkt,
+        return dataclasses.replace(d, passiv=self.passiv, amt=self.einstellungen()["amt"], konferenzen=raeume, telefonbuch=buch, aufnahme=self.aufnahme_daten(), ersatz=self.ersatz.angemeldet() | self._direkt,
                                    jitsi=self.jitsi_raeume(), warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
                                    umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),
                                    menues=[self._menue_zeile(m, namen) for m in alle("SELECT * FROM menue ORDER BY id")])
@@ -508,6 +523,8 @@ class AsteriskAnlage:
         """Leitung -> angemeldet, meldet sich an, abgelehnt, nicht erreichbar, ohne Anmeldung oder "" (unbekannt)"""
         if not leitungen or not self.ami:
             return {}
+        if self.passiv:
+            return {l["id"]: "am anderen Server" if l["anmelden"] else "" for l in leitungen}
         befehl = befehl or self.ami.command
         try:
             an = {int(m[1]): m for m in RE_ANMELDUNG.finditer(befehl("pjsip show registrations"))}
@@ -542,11 +559,14 @@ class AsteriskAnlage:
         """Leitungen am Rand-Proxy: Zustand aus der Meldung des Rands und dem Tunnel (rand_leitung_zustand). Ohne Rand
         oder ohne Leitung dort bleibt out unverändert."""
         try:
-            rand = next((s for s in self.daten().standorte if s.get("art") == "rand"), None)
+            orte = self.daten().standorte
         except (sqlite3.Error, OSError):
             return
-        if rand is None or not any(l.get("standort") == rand["id"] for l in leitungen):
+        # Zwei Rands: Die Leitungen hängen am ersten, es zählen Tunnel und Meldung des aktiven
+        v = rand_paar.verteilung(orte)
+        if v["primaer"] is None or not any(l.get("standort") == v["primaer"] for l in leitungen):
             return
+        rand = next(s for s in orte if s["id"] == (v["aktiv"] or v["primaer"]))
         import standort_proxy
         import standort_status
         jetzt = time.time()
@@ -555,15 +575,16 @@ class AsteriskAnlage:
         ersatz = getattr(self, "ersatz", None)
         im_ersatz = ersatz.angemeldet() if ersatz else set()
         for l in leitungen:
-            if l.get("standort") == rand["id"]:
+            if l.get("standort") == v["primaer"]:
                 out[l["id"]] = rand_leitung_zustand(l, out.get(l["id"], ""), tunnel, meldung, l["id"] in im_ersatz, jetzt)
 
     def einstellungen(self) -> dict:
-        return {"hinweis_ruf": self.db.get("cme-anlage", {}).get("hinweis_ruf", True) is not False}
+        e = self.db.get("cme-anlage", {})
+        return {"hinweis_ruf": e.get("hinweis_ruf", True) is not False, "amt": e.get("amt") is True}
 
     def geraete(self, nummer: str) -> list[dict]:
         return [{"name": k, "art": v.get("art", "app"),
-                 **({"cisco": {x: v["cisco"][x] for x in ("modell", "typ", "mac", "port", "template")
+                 **({"cisco": {x: v["cisco"][x] for x in ("modell", "typ", "mac", "port", "template", "sicher")
                                if x in v["cisco"]},
                                   "leitungen": [{"nummer": l["nummer"], "name": l["name"]} for _, l in zusatzleitungen({k: v})]}
                     if v.get("cisco") else {})}
@@ -738,10 +759,12 @@ class AsteriskAnlage:
 
     def ersatz_pruefen(self, jetzt: float, wg: dict | None) -> None:
         """Ein Takt: Tunnelzustand des Rands aus wg/status.json (standort_status.wg_status), Ersatz weiterschalten und
-        Asterisk anpassen. wg None oder kein gekoppelter Rand: nichts ändern (unbekannt ist kein Ausfall)."""
+        Asterisk anpassen. wg None oder kein gekoppelter Rand: nichts ändern (unbekannt ist kein Ausfall).
+        Zwei Rands: weg erst, wenn beide weg sind (sonst hält der andere die Leitungen, paar_pruefen)."""
         import standort_status
         d = self.daten()
-        rand = next((s for s in d.standorte if s.get("art") == "rand" and s.get("proxy") and s.get("wg_pub")), None)
+        rands = [s for s in d.standorte if s.get("art") == "rand" and s.get("proxy") and s.get("wg_pub")]
+        rand = min((s["id"] for s in d.standorte if s.get("art") == "rand"), default=None) if rands else None
         kandidaten = ersatz_kandidaten(d)
         if rand is None or wg is None:
             if rand is None:
@@ -750,7 +773,8 @@ class AsteriskAnlage:
                 return self._ersatz_speichern()
             tunnel = "ok"              # Rand entkoppelt oder gelöscht: alles abgeben (kandidaten ist dann leer)
         else:
-            tunnel = standort_status.tunnel(rand, wg, jetzt)
+            alle = {standort_status.tunnel(s, wg, jetzt) for s in rands}
+            tunnel = "ok" if "ok" in alle else "unbekannt" if "unbekannt" in alle else "weg"
         if tunnel == "weg":
             if self._tunnel_weg is None:
                 self._tunnel_weg = jetzt
@@ -759,13 +783,13 @@ class AsteriskAnlage:
         else:
             return
         # Mehrfachanmeldung: die Zentrale ist ohnehin angemeldet; abgehend direkt, solange der Tunnel weg ist
-        direkt = frozenset(l["id"] for l in d.leitungen if rand and l["standort"] == rand["id"] and l.get("mehrfach")
+        direkt = frozenset(l["id"] for l in d.leitungen if rand and l["standort"] == rand and l.get("mehrfach")
                            and l["anmelden"]) if self._tunnel_weg is not None else frozenset()
         vorher = self.ersatz.angemeldet()
         jetzt_an = self.ersatz.takt(jetzt, self._tunnel_weg, kandidaten)
         if jetzt_an != vorher or direkt != self._direkt:
             if direkt != self._direkt:
-                print(f"Anlage: Leitungen mit Mehrfachanmeldung am Rand gehen {'direkt' if direkt else 'wieder über den Rand'} "
+                print(f"Anlage: Leitungen mit Mehrfachanmeldung am Proxy gehen {'direkt' if direkt else 'wieder über den Proxy'} "
                       f"hinaus ({', '.join(str(i) for i in sorted(direkt ^ self._direkt))})", flush=True)
             self._direkt = direkt
             self.ersatz_anwenden(vorher, frozenset(jetzt_an))
@@ -778,7 +802,7 @@ class AsteriskAnlage:
         schreiben und neue anmelden. Das Kürzel des Rands steht nie im Protokoll, nur die Nummer der Leitung."""
         weg, neu = vorher - nachher, nachher - vorher
         for l in sorted(weg):
-            print(f"Anlage: Tunnel zum Rand-Proxy steht wieder, Leitung {l} an den Rand zurückgegeben", flush=True)
+            print(f"Anlage: Tunnel zum Proxy steht wieder, Leitung {l} an den Proxy zurückgegeben", flush=True)
             if self.ami:
                 try:
                     self.ami.command(f"pjsip send unregister leitung-{l}")
@@ -786,20 +810,50 @@ class AsteriskAnlage:
                     print(f"Anlage: Leitung {l} nicht abgemeldet ({e})", flush=True)
         self.schreiben()
         for l in sorted(neu):
-            print(f"Anlage: Tunnel zum Rand-Proxy weg, die Zentrale meldet Leitung {l} selbst an (Ersatz Zentrale)", flush=True)
+            print(f"Anlage: Tunnel zum Proxy weg, die Zentrale meldet Leitung {l} selbst an (Ersatz Zentrale)", flush=True)
             if self.ami and not self.offen:
                 try:
                     self.ami.command(f"pjsip send register leitung-{l}")
                 except OSError as e:
                     print(f"Anlage: Leitung {l} nicht angemeldet ({e})", flush=True)
 
+    def paar_pruefen(self, jetzt: float, wg: dict | None, paar, datadir: Path) -> None:
+        """Zwei gekoppelte Rand-Proxys: wer hält die Leitungen (rand_paar.Paar)? Gesund = Tunnel steht und Kamailio des
+        Proxys antwortet (wg.sh, erreichbar). Beim Wechsel bekommt Kamailio der Zentrale den neuen Weg, die Proxys
+        erfahren es beim nächsten Abruf (höchstens 60 s)."""
+        import standort_proxy
+        import standort_status
+        d = self.daten()
+        gesund = {}
+        for s in d.standorte:
+            if s.get("art") == "rand" and s.get("proxy") and s.get("wg_pub"):
+                t = standort_status.tunnel(s, wg, jetzt)
+                gesund[s["id"]] = None if t == "unbekannt" else t == "ok" and (wg.get("erreichbar") or {}).get(s["wg_pub"], True)
+        erster = min((s["id"] for s in d.standorte if s.get("art") == "rand"), default=None)
+        soll = [l["id"] for l in d.leitungen if l["standort"] == erster and l["anmelden"]]
+
+        def angemeldet(sid: int) -> bool:
+            m = standort_proxy.meldung(sid)
+            return bool(m) and jetzt - m["zeit"] < standort_status.ABRUF_GESUND and all(
+                (m.get("leitungen") or {}).get(i) is True for i in soll)
+
+        vorher = rand_paar.verteilung(d.standorte)
+        text = paar.takt(jetzt, gesund, angemeldet)
+        if text:
+            print(f"Anlage: {text}", flush=True)
+        if rand_paar.verteilung(d.standorte) != vorher:
+            standort_proxy.dateien_schreiben(self.db.anlage(), datadir)
+
     def ersatz_schleife(self, datadir: Path) -> None:
         import standort_status
+        paar = rand_paar.Paar(self.dir / rand_paar.DATEI)
         while True:
             time.sleep(ERSATZ_TAKT)
             try:
                 jetzt = time.time()
-                self.ersatz_pruefen(jetzt, standort_status.wg_status(datadir, jetzt))
+                wg = standort_status.wg_status(datadir, jetzt)
+                self.paar_pruefen(jetzt, wg, paar, datadir)
+                self.ersatz_pruefen(jetzt, wg)
             except Exception as e:  # noqa: BLE001
                 print(f"Anlage: Ersatz Zentrale: {type(e).__name__}: {e}", flush=True)
 
@@ -842,7 +896,7 @@ class AsteriskAnlage:
         alt = {} if key == "neu" else self._vorhanden(d.leitungen, "id", self._id(key), "Die Leitung")
         art = b.get("art", alt.get("art"))
         if art not in LEITUNG_ARTEN:
-            raise AnlageError("Art: provider, fritzbox, sip oder trunk.")
+            raise AnlageError("Art: provider, siptrunk, fritzbox, sip oder trunk.")
         # andere Art: deren Vorgaben statt der alten Werte (sonst bliebe z. B. „anmelden“ der Fritz!Box an einer TK-Anlage)
         roh = {**LEITUNG_ARTEN[art], **alt, **b} if alt.get("art", art) == art else {**alt, **LEITUNG_ARTEN[art], **b}
         w = {"art": art, "name": _name(roh),
@@ -850,6 +904,13 @@ class AsteriskAnlage:
         w["host"] = str(roh.get("host") or "").strip(" ").lower()
         if not RE_HOST.fullmatch(w["host"]) or w["host"] in (self.host_ip, "localhost", "127.0.0.1"):
             raise AnlageError("Server: Name oder IP-Adresse der Gegenstelle, nicht die der eigenen Anlage.")
+        proxy = str(roh.get("proxy") or "").strip(" ").lower()
+        if proxy == w["host"]:
+            proxy = ""
+        if proxy and (not RE_HOST.fullmatch(proxy) or proxy in (self.host_ip, "localhost", "127.0.0.1")):
+            raise AnlageError("Outbound Proxy: Name oder IP-Adresse ohne Port, nicht die der eigenen Anlage.")
+        if proxy and any(x["id"] == w["standort"] and (x.get("art") == "rand" or x.get("proxy")) for x in d.standorte):
+            raise AnlageError("Ein Outbound Proxy geht nur an einer Leitung der Zentrale, nicht an einem Standort mit Proxy.")
         for feld, (erlaubt, meldung) in LEITUNG_WAHL.items():
             if roh[feld] not in erlaubt:
                 raise AnlageError(meldung)
@@ -882,6 +943,10 @@ class AsteriskAnlage:
             raise AnlageError("Kennwort fehlt.")
         if w["transport"] == "tls" and not w["anmelden"]:
             raise AnlageError(TLS_OHNE_ANMELDUNG)
+        # Leitungen am Rand hängen immer am ersten; welcher der beiden sie anmeldet, entscheidet rand_paar
+        rands = [x["id"] for x in d.standorte if x.get("art") == "rand"]
+        if w["standort"] in rands:
+            w["standort"] = min(rands)
         # Am Rand meldet der Rand-Proxy die Leitung an; TLS und Leitungen ohne Anmeldung kann er nicht (Entscheidung R5)
         if any(x["id"] == w["standort"] and x.get("art") == "rand" for x in d.standorte) and (w["transport"] == "tls" or not w["anmelden"]):
             raise AnlageError(RAND_NUR_UDP_TCP)
@@ -894,14 +959,24 @@ class AsteriskAnlage:
                 raise AnlageError(f"Das Kennwort lässt sich nicht speichern: {e}") from None
         if alt:
             c.execute(f"UPDATE leitung SET {', '.join(f'{k} = :{k}' for k in w)} WHERE id = :id", {**w, "id": alt["id"]})
-            return {"zugang": pw != "" or any(w[k] != alt[k] for k in ("host", "port", "transport", "benutzer", "anmelden"))}
-        return {"id": c.execute(f"INSERT INTO leitung ({', '.join(w)}) VALUES ({', '.join(':' + k for k in w)})", w).lastrowid}
+            self._leitung_proxy(alt["id"], proxy)
+            return {"zugang": pw != "" or proxy != alt["proxy"] or any(w[k] != alt[k] for k in ("host", "port", "transport", "benutzer", "anmelden"))}
+        lid = c.execute(f"INSERT INTO leitung ({', '.join(w)}) VALUES ({', '.join(':' + k for k in w)})", w).lastrowid
+        self._leitung_proxy(lid, proxy)
+        return {"id": lid}
+
+    def _leitung_proxy(self, lid: int, proxy: str) -> None:
+        alle = self.db.get(LEITUNG_PROXY, {})
+        if alle.get(str(lid), "") != proxy:
+            alle.pop(str(lid), None)
+            self.db.put(LEITUNG_PROXY, {**alle, **({str(lid): proxy} if proxy else {})})
 
     def _leitung_fuer(self, d: waehlplan.Daten, e164: str, b: dict, ausser: str | None = None) -> dict:
         """Leitung einer Rufnummer (Rufnummer- und Anschluss-Formular); ausser: Rufnummer, die dabei wegfällt"""
         l = self._vorhanden(d.leitungen, "id", self._id(b.get("leitung")), "Die Leitung")
         if l["gerufen"] == "fest" and any(r["leitung"] == l["id"] and r["e164"] not in (e164, ausser) for r in d.rufnummern):
-            raise AnlageError(f"Die Leitung {l['name']} meldet die gerufene Nummer nicht, sie kann nur eine Rufnummer haben.")
+            raise AnlageError(f"Die Leitung {l['name']} meldet die gerufene Nummer nicht, sie kann nur eine Rufnummer haben. "
+                              "Bei einem SIP-Trunk in der Leitung „Rufnummer steht im To“ wählen.")
         return l
 
     @staticmethod
@@ -911,14 +986,15 @@ class AsteriskAnlage:
 
     @staticmethod
     def _abgehend_nutzer(d: waehlplan.Daten, e164: str, ohne: str) -> list[str]:
-        """Wer e164 als Nummer nach draußen hat, außer dem Anschluss ohne (die Zeile darf dann nicht wegfallen)"""
+        """Wer e164 als Nummer nach draußen hat, außer dem Anschluss oder Fax ohne (die Zeile darf dann nicht wegfallen)"""
         return ([f"Anschluss {a['nummer']}" for a in d.anschluesse if a["abgehend"] == e164 and a["nummer"] != ohne]
-                + [f"Fax {f['nummer']}" for f in d.faxe if f["abgehend"] == e164])
+                + [f"Fax {f['nummer']}" for f in d.faxe if f["abgehend"] == e164 and f["nummer"] != ohne])
 
     def _anschluss_rufnummer(self, c, d: waehlplan.Daten, key: str, b: dict, abgehend: str | None) -> str | None:
-        """Feld rufnummer des Anschluss-Formulars: Zeile in rufnummer mit Ziel = Anschluss, abgehend = diese Rufnummer.
-        Fehlt das Feld, bleibt alles; leer nimmt die eigene Rufnummer weg. Rückgabe: abgehend"""
-        alt = next((self.eigene_rufnummer(d, a) for a in d.anschluesse if a["nummer"] == key), None)
+        """Feld rufnummer des Anschluss- und Fax-Formulars: Zeile in rufnummer mit Ziel = key, abgehend = diese Rufnummer.
+        Fehlt das Feld, bleibt alles; leer nimmt die eigene Rufnummer weg. umziehen: auch, wenn sie bisher woanders
+        klingelt (die Oberfläche hat gefragt). Rückgabe: abgehend"""
+        alt = next((self.eigene_rufnummer(d, a) for a in d.anschluesse + list(d.faxe) if a["nummer"] == key), None)
         if "rufnummer" not in b:
             return alt["e164"] if alt else abgehend
         e164 = str(b.get("rufnummer") or "").strip()
@@ -926,7 +1002,7 @@ class AsteriskAnlage:
             if not RE_E164.fullmatch(e164):
                 raise AnlageError("Rufnummer: mit Landesvorwahl, zum Beispiel +4961871111.")
             r = next((r for r in d.rufnummern if r["e164"] == e164), None)
-            if r and r["ziel"] != key:
+            if r and r["ziel"] != key and b.get("umziehen") is not True:
                 raise AnlageError(f"Die Rufnummer {e164} gehört schon zu {r['ziel']}.")
             l = self._leitung_fuer(d, e164, b, alt and alt["e164"])
         if alt and alt["e164"] != e164:
@@ -1197,7 +1273,8 @@ class AsteriskAnlage:
                     raise AnlageError("Art: standort oder rand.")
                 if alt and st_art != alt["art"]:
                     raise AnlageError("Die Art eines Standorts lässt sich nicht ändern. Einen neuen anlegen.")
-                if not alt and st_art == "rand" and any(x["art"] == "rand" for x in d.standorte):
+                rands = [x["id"] for x in d.standorte if x["art"] == "rand"]
+                if not alt and st_art == "rand" and len(rands) >= 2:
                     raise AnlageError(RAND_SCHON)
                 notruf = b.get("notruf_leitung", alt.get("notruf_leitung"))
                 if notruf is not None:
@@ -1210,26 +1287,46 @@ class AsteriskAnlage:
                     raise AnlageError(str(e)) from None
                 if st_art == "rand" and not werte["adresse"]:
                     raise AnlageError(RAND_OHNE_ADRESSE)
+                oeff = None
+                if st_art == "rand" and ("oeffentlich" in b or not alt):
+                    try:
+                        oeff = standort_proxy.oeffentlich_pruefen(b.get("oeffentlich"))
+                    except ValueError as e:
+                        raise AnlageError(str(e)) from None
                 if not alt:
-                    return {"id": c.execute("INSERT INTO standort (name, vorwahl, notruf_leitung, proxy_adresse, art) "
+                    sid = c.execute("INSERT INTO standort (name, vorwahl, notruf_leitung, proxy_adresse, art) "
                                             "VALUES (:name, :vorwahl, :notruf, :adresse, :art)",
-                                            {**werte, "notruf": notruf, "art": st_art}).lastrowid}
+                                            {**werte, "notruf": notruf, "art": st_art}).lastrowid
+                    if oeff is not None:
+                        standort_proxy.rand_oeffentlich_setzen(self.db, sid, oeff, not rands)
+                    return {"id": sid}
                 c.execute("UPDATE standort SET name = :name, vorwahl = :vorwahl, notruf_leitung = :notruf, proxy_adresse = :adresse "
                           "WHERE id = :id", {**werte, "notruf": notruf, "id": alt["id"]})
+                if oeff is not None:
+                    standort_proxy.rand_oeffentlich_setzen(self.db, alt["id"], oeff, alt["id"] == min(rands))
             elif art == "fax":
                 if neu:
                     self._frei(d, key)
                 else:
                     self._vorhanden(d.faxe, "nummer", key, "Die Faxnummer")
                 abgehend = str(b.get("abgehend") or "").strip() or None
-                if abgehend and not any(r["e164"] == abgehend for r in d.rufnummern):
+                if abgehend and not str(b.get("rufnummer") or "").strip() and not any(r["e164"] == abgehend for r in d.rufnummern):
                     raise AnlageError(f"Die Rufnummer {abgehend} gibt es nicht.")
                 mail = str(b.get("mail") or "").strip()
                 if mail and not RE_EMAIL.fullmatch(mail):
                     raise AnlageError("E-Mail-Adresse ungültig.")
-                c.execute("INSERT INTO fax (nummer, name, mail, abgehend) VALUES (?, ?, ?, ?) "
-                          "ON CONFLICT (nummer) DO UPDATE SET name = excluded.name, mail = excluded.mail, "
-                          "abgehend = excluded.abgehend", (key, _name(b), mail, abgehend))
+                name = _name(b)
+                c.execute("BEGIN IMMEDIATE")              # Rufnummer und Faxnummer zusammen, wie beim Anschluss
+                try:
+                    abgehend = self._anschluss_rufnummer(c, d, key, b, abgehend)
+                    c.execute("INSERT INTO fax (nummer, name, mail, abgehend) VALUES (?, ?, ?, ?) "
+                              "ON CONFLICT (nummer) DO UPDATE SET name = excluded.name, mail = excluded.mail, "
+                              "abgehend = excluded.abgehend", (key, name, mail, abgehend))
+                    c.execute("COMMIT")
+                except BaseException:
+                    if c.in_transaction:
+                        c.execute("ROLLBACK")
+                    raise
             elif art == "anschluss":
                 if neu:
                     self._frei(d, key)
@@ -1241,7 +1338,7 @@ class AsteriskAnlage:
                 name = _name(b)
                 ort = self._vorhanden(d.standorte, "id", self._id(b.get("standort")), "Den Standort")
                 if ort["art"] == "rand":
-                    raise AnlageError("Am Rand-Proxy gibt es keine Anschlüsse, nur Leitungen.")
+                    raise AnlageError("Am Proxy gibt es keine Anschlüsse, nur Leitungen.")
                 standort = ort["id"]
                 c.execute("BEGIN IMMEDIATE")              # Rufnummer und Anschluss zusammen, sonst zeigt abgehend ins Leere
                 try:
@@ -1281,6 +1378,12 @@ class AsteriskAnlage:
             d, c = self.daten(), self.db.anlage()
             if art == "standort":
                 s = self._vorhanden(d.standorte, "id", self._id(key), "Den Standort")
+                # Der erste von zwei Proxys: seine Leitungen und die Notrufleitung gehen an den anderen über
+                erbe = next((x["id"] for x in d.standorte if x["art"] == s["art"] == "rand" and x["id"] > s["id"]), None)
+                if erbe and not s["proxy"]:
+                    c.execute("UPDATE leitung SET standort = ? WHERE standort = ?", (erbe, s["id"]))
+                    c.execute("UPDATE standort SET notruf_leitung = ? WHERE id = ?", (s["notruf_leitung"], erbe))
+                    d = self.daten()
                 stoert = ([f"Anschluss {a['nummer']}" for a in d.anschluesse if a["standort"] == s["id"]]
                           + [f"Leitung {l['name']}" for l in d.leitungen if l["standort"] == s["id"]]
                           + (["Standort-Proxy"] if s["proxy"] else []))
@@ -1308,8 +1411,9 @@ class AsteriskAnlage:
                           + [f"Fax {f['nummer']}" for f in d.faxe if f["abgehend"] == key])
                 sql, wert = "DELETE FROM rufnummer WHERE e164 = ?", key
             elif art == "fax":
-                self._vorhanden(d.faxe, "nummer", key, "Die Faxnummer")
-                stoert = [f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] == key]
+                eigene = self.eigene_rufnummer(d, self._vorhanden(d.faxe, "nummer", key, "Die Faxnummer"))
+                stoert = ([f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] == key and r is not eigene]
+                          + (self._abgehend_nutzer(d, eigene["e164"], key) if eigene else []))
                 sql, wert = "DELETE FROM fax WHERE nummer = ?", key
             else:
                 liste, was = (d.anschluesse, "Den Anschluss") if art == "anschluss" else (d.gruppen, "Die Gruppe")
@@ -1335,8 +1439,11 @@ class AsteriskAnlage:
                 raise AnlageError("Wird noch benutzt: " + ", ".join(stoert) + ".")
             if art not in ("anschluss", "gruppe"):
                 c.execute(sql, (wert,))
+                if art == "fax" and eigene:
+                    c.execute("DELETE FROM rufnummer WHERE e164 = ? AND ziel = ?", (eigene["e164"], key))
                 if art == "leitung":
                     self._aus_aufzeichnung(wert)
+                    self._leitung_proxy(wert, "")
                 if art == "menue":
                     self.ansage_datei(wert).unlink(missing_ok=True)
                     for name in self.satz_dateien(wert):
@@ -1523,6 +1630,13 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     import standort_proxy
 
     an = app.config["ANLAGE"] = anlage.create(app, router, cfgdir, demo)
+    import dienste
+    import redundanz                     # zweiter Server; vor dem ersten an.schreiben(): in Bereitschaft keine Leitungen
+    an.redundanz = redundanz.Redundanz(an, cfgdir, Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")),
+                                       Path(os.environ.get("CISCO_DIR", "").strip() or "/cisco"),
+                                       agent=dienste.Client(url, os.environ.get("AGENT_TOKEN", "").strip())
+                                       if (url := os.environ.get("AGENT_URL", "").strip()) else None, demo=demo)
+    redundanz.register(app, an, an.redundanz)
 
     def nicht(*_a, **_k):
         raise RuntimeError("In diesem Betrieb gibt es keine CME.")
@@ -1542,9 +1656,13 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         app_gemeldet(geraet, da)
         if da and an.lampe:                              # eigener Thread: hier kommen alle Meldungen von Kamailio an
             threading.Thread(target=an.lampe.angemeldet, args=(geraet,), daemon=True).start()
+        if da and "CISCO" in app.config:                 # Rufumleitung am Display der 8845/88xx
+            threading.Thread(target=app.config["CISCO"]["umleitung_zeigen"], kwargs={"geraet": geraet}, daemon=True).start()
     mobil["app_registered"] = gemeldet
     sharedline.register(app, router, demo, cfgdir)
     standort_proxy.register(app, an)
+    import xmpp                          # Chat mit Adressen draußen über den Rand-Proxy (s2s)
+    xmpp.register(app, an, open_db(cfgdir), demo)
     import standort_status               # T2: Zustand je Standort, Mail bei Tunnelausfall
     standort_status.register(app, an, open_db(cfgdir), Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")), demo)
     if not demo:                         # Rand-Proxy: Ersatz Zentrale (Leitungen selbst anmelden, wenn der Tunnel weg ist)
@@ -1636,6 +1754,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     def anlage_sperren_js():            # Tab „Sperren“ (fail2ban, über den Dienste-Agenten)
         return send_file(BASE / "static" / "sperren.js", mimetype="text/javascript", max_age=0)
 
+    @app.get("/static/redundanz.js")
+    def anlage_redundanz_js():          # Tab „Redundanz“
+        return send_file(BASE / "static" / "redundanz.js", mimetype="text/javascript", max_age=0)
+
     @app.get("/static/zugriff.js")
     def anlage_zugriff_js():            # Karte „Anmeldung und Zugriff“; ohne eigenes Passwort gibt es die API nicht (404)
         return send_file(BASE / "static" / "zugriff.js", mimetype="text/javascript", max_age=0)
@@ -1663,7 +1785,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         mit_sprache = any(m.get("sprache") for m in d.menues)      # sonst den Dienst gar nicht fragen
         erkennung = menue.erkennung() if mit_sprache else None
         unbekannt = menue.unbekannte(d.menues, waehlplan.namen(d)) if erkennung else {}
-        return jsonify(ok=True, standorte=d.standorte, gruppen=d.gruppen, rufnummern=d.rufnummern,
+        import standort_proxy
+        orte = [{**s, "oeffentlich": standort_proxy.rand_oeffentlich(an.db, s["id"])} if s["art"] == "rand" else s for s in d.standorte]
+        return jsonify(ok=True, standorte=orte, gruppen=d.gruppen, rufnummern=d.rufnummern,
                        leitungen=[{**l, "zustand": zustand.get(l["id"], ""),
                                    "verbraucht": verbraucht.get(l["id"], 0)} for l in d.leitungen],
                        hinweise=hinweise(d, zustand, verbraucht, an.unaufloesbar), vorgaben=LEITUNG_ARTEN, host_ip=an.host_ip,
@@ -1671,7 +1795,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                        postfaecher=an.postfaecher(d), konferenzen=an.konferenzen_aussen(d), menues=[menue_aussen(m, unbekannt.get(m["id"], [])) for m in d.menues],
                        sprache={**an.sprache.info(), "erkennung": erkennung}, mail=all(os.environ.get(f"VM_SMTP_{x}", "").strip() for x in ("HOST", "USER")),
                        anschluesse=[{**a, "geraete": an.geraete(a["nummer"]),
-                                     "leitungen": an.leitungen_am_telefon(a["nummer"]), **eigene(d, a)} for a in d.anschluesse], faxe=d.faxe,
+                                     "leitungen": an.leitungen_am_telefon(a["nummer"]), **eigene(d, a)} for a in d.anschluesse], faxe=[{**f, **eigene(d, f)} for f in d.faxe],
                        warteschlangen=[{k: q[k] for k in ("id", "number", "name")} for q in d.warteschlangen],
                        musik=[{"id": f"cme-{m['id']}", "name": m["name"]} for m in d.musik if m["files"]],
                        jitsi=[{k: j[k] for k in ("number", "room", "name")} for j in d.jitsi],
@@ -1705,9 +1829,12 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     @app.put("/api/anlage/einstellungen")
     def anlage_einstellungen():
         b = request.get_json(force=True, silent=True)
-        if not isinstance(b, dict) or not isinstance(b.get("hinweis_ruf"), bool):
+        if not isinstance(b, dict) or not b or not all(k in ("hinweis_ruf", "amt") and isinstance(v, bool) for k, v in b.items()):
             raise AnlageError("Ungültige Anfrage.")
-        an.db.put("cme-anlage", {"hinweis_ruf": b["hinweis_ruf"]})
+        with an.lock:
+            an.db.put("cme-anlage", {**an.db.get("cme-anlage", {}), **b})
+            if "amt" in b:
+                schreiben()
         return jsonify(ok=True)
 
     @app.put("/api/anlage/<art>/<key>")
@@ -1740,6 +1867,28 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
             return antwort
         except sqlite3.IntegrityError:
             raise AnlageError("Die Angaben passen nicht zusammen, bitte die Seite neu laden.") from None
+
+    def postfach_einstellungen(nummern) -> list[dict]:
+        """Benutzerseite: Einstellungen der Postfächer der eigenen Anschlüsse, ohne PIN"""
+        d = an.daten()
+        pf = {p["nummer"]: p for p in d.postfaecher}
+        if "voicemail" in modul.aus(an.db, False):
+            return []
+        return [{"nummer": a["nummer"], "name": a["name"], "pin": bool(pf.get(a["nummer"], {}).get("pin")),
+                 "eingeschaltet": bool(pf.get(a["nummer"], {}).get("eingeschaltet")),
+                 "email": pf.get(a["nummer"], {}).get("email", ""), "sekunden": pf.get(a["nummer"], {}).get("sekunden", 25)}
+                for a in d.anschluesse if a["nummer"] in nummern]
+    app.config["VOICEMAIL"]["einstellungen"] = postfach_einstellungen
+
+    @app.put("/api/voicemail/mein/<nr>")
+    def postfach_mein(nr):
+        """Benutzerseite: eigenes Postfach (portal.py prüft, dass die Nummer dem Benutzer gehört)"""
+        b = request.get_json(force=True, silent=True)
+        if not isinstance(b, dict):
+            raise AnlageError("Ungültige Anfrage.")
+        if not any(a["nummer"] == nr for a in an.daten().anschluesse):
+            raise AnlageError("Diesen Anschluss gibt es nicht.")
+        return geaendert(**an.speichern("postfach", nr, {k: b[k] for k in ("eingeschaltet", "pin", "sekunden", "email") if k in b}))
 
     @app.delete("/api/anlage/<art>/<key>")
     def anlage_delete(art, key):
@@ -1816,3 +1965,4 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
             ki_empfang.register(app, an)
     if not demo:
         threading.Thread(target=an.nachholen, daemon=True, name="anlage").start()
+        redundanz.starten(an.redundanz)

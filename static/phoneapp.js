@@ -25,7 +25,7 @@
     const [j, d, mob, sl] = await Promise.all([api("/api/phoneapp"), api("/api/phoneapp/devices"), api("/api/phoneapp/mobiles"),
       api("/api/sharedline").catch(() => ({}))]);
     // Anmeldung der Mobilgeräte am Gateway (cme-web prüft das Passwort): Name (klein) -> Status
-    const appReg = Object.fromEntries(((sl && sl.apps) || []).map(a => [a.name.toLowerCase(), a]));
+    const appReg = Object.fromEntries(((sl && (sl.apps_alle || sl.apps)) || []).map(a => [a.name.toLowerCase(), a]));
     const cmeState = (x) => x.state === "REGISTERED"
       ? badge("ok", "an CME angemeldet") + (x.ip ? ` <span class="mono muted">${esc(x.ip)}</span>` : "")
       : badge("bad", x.state ? `an CME: ${x.state.toLowerCase()}` : "an CME nicht angemeldet");
@@ -35,7 +35,8 @@
       if (!a) return badge("warn", "noch nie angemeldet");
       const info = ` <span class="muted">${esc(ago(a.time))}${a.ip ? ` · <span class="mono">${esc(a.ip)}</span>` : ""}${
         a.ua ? ` · ${esc(a.ua)}` : ""}</span>`;
-      if (a.state === "angemeldet") return badge("ok", `angemeldet bis ${until(a.until)}`) + info;
+      if (a.state === "angemeldet") return (a.server ? a.server.map(s => badge(a.server.some(x => x.aktiv) ? "ok" : "warn", s.name)).join(" ")
+        : badge("ok", `angemeldet bis ${until(a.until)}`)) + info;
       if (a.state === "abgemeldet") return badge("warn", "abgemeldet („Nicht stören“ oder App beendet) – klingelt nicht") + info;
       return badge("bad", `abgelaufen seit ${until(a.until)}`) + info;
     };

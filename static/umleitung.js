@@ -7,7 +7,12 @@
   let D = null, edit = "";
   const name = (z) => z === "voicemail" ? "Voicemail" : (D.ziele.find(x => x.nummer === z) || {}).name ? `${z} (${D.ziele.find(x => x.nummer === z).name})` : z;
   const zelle = (z, mehr = "") => z ? `→ ${esc(name(z))}${mehr}` : '<span class="muted">–</span>';
-  const feld = (a, art, text) => `<div class="field"><label>${text}</label><input name="${art}" list="um-ziele" value="${esc(a[art])}" placeholder="aus"></div>`;
+  const feld = (a, art, text) => {
+    const w = !a[art] ? "" : a[art] === "voicemail" ? "voicemail" : "nummer";
+    return `<div class="field"><label>${text}</label><select data-um-wahl aria-label="${text}: Ziel">
+      ${[["", "aus"], ["voicemail", "Voicemail"], ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <input name="${art}" list="um-ziele" value="${esc(a[art])}" placeholder="Name suchen oder Nummer" aria-label="${text}: Nummer" style="margin-top:4px" ${w === "nummer" ? "required" : "hidden"}></div>`;
+  };
 
   function form(a) {
     return `<tr><td colspan="6"><form data-um="${esc(a.nummer)}" autocomplete="off"><div class="row">
@@ -15,7 +20,7 @@
       <div class="field"><label>… nach Sekunden</label><input name="sekunden" type="number" min="5" max="120" value="${a.sekunden}"></div>
       <div class="field"><label>Darf wählen</label><select name="recht">${["", "intl", "mobil", "national", "intern"].map(k =>
         `<option value="${k}" ${k === a.recht ? "selected" : ""}>${esc(D.stufen[k])}</option>`).join("")}</select></div></div>
-      <div class="hint">Ziel: interne Nummer, Rufnummer oder „voicemail“ (eigenes Postfach), leer = aus.
+      <div class="hint">„Voicemail“ ist das eigene Postfach. Nummer: interne Nummer oder Rufnummer.
         ${a.abgehend ? `Nach draußen geht die Umleitung über die Leitung des Anschlusses mit ${esc(a.abgehend)} als Absender.`
           : "Der Anschluss hat keine Rufnummer nach draußen, er kann nur intern umleiten."}</div>
       <div class="actions"><button class="primary small" type="submit">Speichern</button>
@@ -28,8 +33,7 @@
         (z. B. <b>*21</b>) schaltet es aus. Benutzer ändern ihre Umleitungen auch auf ihrer Seite. Ruft eine Gruppe oder Warteschlange an,
         klingelt der Anschluss ohne Umleitung. Notrufe (110, 112) gehen immer, auch mit „Nur intern“. Anrufe an Adressen
         (name@domain) erfasst die Wahlberechtigung nicht.</div>
-      <datalist id="um-ziele"><option value="voicemail">Eigene Voicemail</option>
-        ${D.ziele.map(z => `<option value="${esc(z.nummer)}">${esc(z.name)}</option>`).join("")}</datalist></div>
+      <datalist id="um-ziele">        ${D.ziele.map(z => `<option value="${esc(z.nummer)}">${esc(z.name)}</option>`).join("")}</datalist></div>
       <table><thead><tr><th>Anschluss</th><th>Immer</th><th>Besetzt</th><th>Niemand nimmt ab</th><th>Darf wählen</th><th></th></tr></thead><tbody>
       ${D.anschluesse.map(a => `<tr><td><span class="mono">${esc(a.nummer)}</span> ${esc(a.name)}</td><td>${zelle(a.immer)}</td><td>${zelle(a.besetzt)}</td>
         <td>${zelle(a.keine, ` <span class="muted">nach ${a.sekunden} s</span>`)}</td><td>${a.recht ? badge("neutral", D.stufen[a.recht]) : "Alles"}</td>
@@ -51,6 +55,14 @@
     else if (b.dataset.umzu !== undefined) edit = "";
     else return;
     zeigen();
+  });
+  karte.addEventListener("change", (e) => {          // „aus“ und „Voicemail“ brauchen kein Nummernfeld
+    const w = e.target;
+    if (w.dataset.umWahl === undefined) return;
+    const z = w.parentElement.querySelector("input");
+    z.hidden = !(z.required = w.value === "nummer");
+    z.value = w.value === "voicemail" ? "voicemail" : "";
+    if (z.required) z.focus();
   });
   karte.addEventListener("submit", async (e) => {
     e.preventDefault();

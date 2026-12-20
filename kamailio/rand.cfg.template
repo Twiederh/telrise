@@ -2034,7 +2034,8 @@ route[NB_TAKT] {
 		if ($var(lk) != "") {
 			$var(aus) = 0;
 			if ($sht(nb=>ea:$var(lid)) != $null) $var(aus) = 1;
-			if ($sht(nbz=>tot) != $null && $Ts - $sht(nbz=>tot) >= $var(en)) $var(aus) = 1;
+			# eb: zwei Rands ohne „Ersatz Zentrale“, der Halter bleibt im Notbetrieb angemeldet
+			if ($sht(nb=>eb:$var(lid)) == $null && $sht(nbz=>tot) != $null && $Ts - $sht(nbz=>tot) >= $var(en)) $var(aus) = 1;
 			if ($var(aus) == 1) {
 				if ($sht(nbz=>ab:$var(lid)) == $null) {
 					$sht(nbz=>ab:$var(lid)) = 1;

@@ -12,7 +12,7 @@
   const STATE = { ok: ["ok", "ok"], info: ["neutral", "Hinweis"], off: ["neutral", "aus"], manual: ["warn", "von Hand"],
                   warn: ["warn", "prüfen"], bad: ["bad", "fehlt"] };
   const TABS = { voicemail: "Voicemail", recording: "Aufzeichnung", jitsi: "Jitsi", softphone: "Softphone", anlage: "Anlage",
-                 module: "Module", einstellungen: "Einstellungen", rand: "Rand-Proxy" };
+                 module: "Module", einstellungen: "Einstellungen", rand: "Proxy" };
   const ohneCme = typeof META !== "undefined" && META.anlage === "asterisk";
   let rows = [], preview = null, loading = false, ts = 0;   // preview: {id, config}
 

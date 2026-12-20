@@ -24,6 +24,7 @@ def pausen(l: dict) -> tuple[int, int]:
     return (10, 30) if l.get("art") in ("fritzbox", "trunk") else (WIEDERHOLEN, 300)
 KLINGELN = 60       # Sekunden, einzelner Anschluss ohne Postfach
 UM_CODES = (("21", "immer"), ("61", "keine"), ("67", "besetzt"))     # wie im Festnetz
+CFWD = "service-uri-cfwdall"             # callForwardURI in cisco/vorlagen/*.xml
 KOPF = "; von cme-web erzeugt, Änderungen gehen verloren\n"
 
 
@@ -54,6 +55,8 @@ class Daten:
     wahlrechte: dict = field(default_factory=dict)      # Wahlberechtigung je Anschluss, fehlt = unbeschränkt
     telefonbuch: list | tuple = ()  # (Rufnummer, Name) aus dem Telefonbuch für „Namen beim Klingeln“
     ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn cme-web nicht antwortet)
+    amt: bool = False               # Amtsholung: 0 vor Nummern nach draußen (Einstellung in cme-anlage)
+    passiv: bool = False            # Redundanz (redundanz.py): Der andere Server meldet die Leitungen an
 
 
 def ki_ziel(ziel: str) -> tuple[bool, str]:
@@ -99,6 +102,18 @@ def e164(gewaehlt: str, vorwahl: str) -> str:
     else:
         nr = f"+49{vorwahl}{gewaehlt}" if vorwahl and gewaehlt else ""
     return nr if re.fullmatch(r"\+(?!490)[1-9][0-9]{4,16}", nr) else ""
+
+
+def ohne_amt(gewaehlt: str, vorwahl: str) -> str:
+    """Amtsholung: gewählte Nummer ohne die erste 0. Dieselben Regeln wie der Kontext amt im Wählplan."""
+    if not gewaehlt.startswith("0"):
+        return gewaehlt
+    r = gewaehlt[1:]
+    if r.startswith("0"):
+        return gewaehlt if r.startswith("049") and len(r) > 12 else r
+    if r.startswith("11"):
+        return r
+    return gewaehlt if not vorwahl or r.startswith("1") or len(r) + len(vorwahl) > 11 else r
 
 
 def format_nummer(format: str, nr: str) -> str:
@@ -346,12 +361,20 @@ def extensions(d: Daten) -> str:
            # Rufumleitung am Telefon: *21*<Ziel> immer, *61* keine Antwort, *67* besetzt; ohne Ziel aus
            *(f"exten => {code},1,Goto(umleitung-setzen,{art},1)" for c, art in UM_CODES for code in (f"*{c}", f"#{c}#")),
            *(f"exten => _*{c}*!,1,Set(UMZIEL=${{FILTER(0-9+,${{EXTEN:4}})}})\n same => n,Goto(umleitung-setzen,{art},1)" for c, art in UM_CODES),
+           # Softkey „Rufumleitung“ am 8845/88xx (callForwardURI der Telefondatei): INVITE an <URI>-<Ziel>, ohne Ziel aus.
+           # *98 ist die Voicemail. Ohne Ansage, den Stand zeigt das Display (cisco_web.umleitung_zeigen).
+           f"exten => {CFWD},1,Goto(umleitung-taste,immer,1)",
+           *([f"exten => {CFWD}-*98,1,Set(UMZIEL=voicemail)\n same => n,Goto(umleitung-taste,immer,1)"] if d.voicemail else []),
+           f"exten => _{CFWD}-.,1,Set(UMZIEL=${{FILTER(0-9+*#,${{EXTEN:{len(CFWD) + 1}}})}})\n same => n,Goto(umleitung-taste,immer,1)",
            "exten => 110,1,Goto(notruf,110,1)",
-           "exten => 112,1,Goto(notruf,112,1)"]
+           "exten => 112,1,Goto(notruf,112,1)",
+           # Amtsholung: auch mit der gewohnten 0 davor
+           *(["exten => 0110,1,Goto(notruf,110,1)", "exten => 0112,1,Goto(notruf,112,1)"] if d.amt else [])]
     # Interne Nummern haben höchstens 5 Stellen und gehen vor. Alles andere prüft der Kontext raus.
     for muster in ("_+X.", "_0X.", "_[1-9]XXXX!", "_11X"):
         out += [f"exten => {muster},1,Set(GEWAEHLT=${{FILTER(0-9+,${{EXTEN}})}})",
                 " same => n,Set(FREMD=$[${LEN(${EXTEN})} - ${LEN(${GEWAEHLT})}])",
+                *([" same => n,Set(AMT=1)"] if d.amt and muster == "_0X." else []),
                 " same => n,Goto(raus,s,1)"]
     for a in d.anschluesse:
         out += [f"exten => {a['nummer']},1,Gosub(anrufer,s,1)",
@@ -430,6 +453,8 @@ def extensions(d: Daten) -> str:
         out += [f"exten => {l['id']},1,Set(L_FORMAT={l['format']})", f" same => n,Set(L_AUSLAND={l['ausland']})",
                 f" same => n,Set(L_MINUTEN={l['minuten']})", f" same => n,Set(L_GLEICHZEITIG={l['gleichzeitig']})",
                 f" same => n,Set(L_NR={erste})"]
+        if any(x.get("absender") == "ppi" for x in d.leitungen):      # vererbt an den Kanal der Leitung ([amt-kopf]), sonst leer
+            out += [f" same => n,Set(_L_PPI={l['host'] if l.get('absender') == 'ppi' else ''})"]
         if direkt_anmelden(d, l):        # Wert = Leitung: ein Rest aus einer anderen Leitung (Notruf-Schleife) gilt nicht
             out += [f" same => n,Set(L_DIREKT={l['id']})"]
         out += [" same => n,Return()"]
@@ -546,8 +571,10 @@ def direkt_anmelden(d: Daten, l: dict) -> bool:
 
 def zentral_weg(host_ip: str, l: dict) -> str:
     """outbound_proxy einer Leitung über Kamailio (HOST_IP:5080 hinaus). cme-tp: Asterisk lässt beim INVITE die
-    Parameter des AOR-Contacts weg (auch transport=tcp), Kamailio erführe den Transport sonst nur bei der Anmeldung"""
-    return f"sip:{host_ip}:5064;lr;cme-ln={l['id']}" + (";cme-tp=tcp" if l["transport"] == "tcp" else "")
+    Parameter des AOR-Contacts weg (auch transport=tcp), Kamailio erführe den Transport sonst nur bei der Anmeldung.
+    cme-px: Outbound Proxy des Anbieters (Port wie die Leitung), Kamailio schickt dorthin statt an den Server"""
+    return f"sip:{host_ip}:5064;lr;cme-ln={l['id']}" + (";cme-tp=tcp" if l["transport"] == "tcp" else "") \
+        + (f";cme-px={l['proxy']}" if l.get("proxy") else "")
 
 
 def leitungen_ohne_anmeldung(d: Daten, aufloesen) -> list[tuple[str, int]]:
@@ -556,12 +583,18 @@ def leitungen_ohne_anmeldung(d: Daten, aufloesen) -> list[tuple[str, int]]:
     aufloesen(host) -> Liste von IPv4-Adressen (darf OSError werfen, der Aufrufer entscheidet)."""
     out = []
     for l in d.leitungen:
-        if l["anmelden"] or not erzeugt(d, l) or not ueber_kamailio(d, l):
+        # Mit Outbound Proxy auch angemeldete Leitungen: Hinter dessen Namen stehen oft mehrere Adressen, Anrufe kommen
+        # dann nicht immer von der, die die Anmeldung bestätigt hat
+        if (l["anmelden"] and not l.get("proxy")) or not erzeugt(d, l) or not ueber_kamailio(d, l):
             continue
-        try:
-            adressen = [str(ipaddress.IPv4Address(l["host"]))]
-        except ValueError:
-            adressen = aufloesen(l["host"])
+        adressen = []
+        for host in (l["host"], l.get("proxy")):
+            try:
+                adressen += [str(ipaddress.IPv4Address(host))] if host else []
+            except ValueError:
+                adressen += aufloesen(host)
+        if l["anmelden"]:       # eine Adresse, mehrere Leitungen: ohne line-Parameter wäre sie mehrdeutig
+            adressen = [a for a in adressen if not any(a == x for x, _ in out)]
         out += [(a, l["id"]) for a in sorted(set(adressen), key=lambda a: tuple(int(x) for x in a.split(".")))]
     return out
 
@@ -613,11 +646,13 @@ def pjsip(d: Daten, host_ip: str, medien_ip: str | None = None) -> str:
         konto = quote(l["benutzer"], safe="")
         param = "" if l["transport"] == "udp" else f";transport={l['transport']}"
         server = f"sip:{l['host']}:{l['port']}{param}"
+        # TLS baut Asterisk selbst auf: Outbound Proxy des Anbieters direkt (über Kamailio steht er in zentral_weg)
+        aussen = f"sip:{l['proxy']}:{l['port']}{param};lr" if l.get("proxy") and not proxy else None
         t38 = l.get("t38")
         def endpunkt(name, transport, proxy, rtp_timeout=None):
             return _abschnitt(
                 name, type="endpoint", transport=transport, context=f"von-{n}", disallow="all", allow="g722,alaw,ulaw", aors=n,
-                outbound_auth=auth, from_domain=l["host"], outbound_proxy=proxy,
+                outbound_auth=auth, from_domain=l["host"], outbound_proxy=proxy or aussen,
                 from_user=konto if konto and l["absender"] != "from" else None,
                 send_pai="yes" if l["absender"] == "pai" else None,
                 trust_id_inbound="yes", send_connected_line="no", allow_transfer="no", allow_overlap="no",
@@ -642,7 +677,7 @@ def pjsip(d: Daten, host_ip: str, medien_ip: str | None = None) -> str:
         # Am Rand fragt der Rand selbst nach (Asterisk erreicht den Anbieter nicht)
         out.append(_abschnitt(n, type="aor", contact=server, qualify_frequency=None if l["anmelden"] or rand else 60))
         if not proxy:     # TLS: an der Adresse erkannt
-            out.append(_abschnitt(n, type="identify", endpoint=n, match=l["host"]))
+            out.append(_abschnitt(n, type="identify", endpoint=n, match=",".join(h for h in (l["host"], l.get("proxy")) if h)))
         elif not am_proxy(d, l):
             # Am Rand nennt Kamailio die Leitung immer in X-CME-Amt-Leitung (der Rand erkennt sie an seiner Anmeldung)
             # Anfragen ohne line-Parameter: Kamailio nennt die Leitung, ohne Anmeldung nur von ihren Adressen (Datei
@@ -651,12 +686,12 @@ def pjsip(d: Daten, host_ip: str, medien_ip: str | None = None) -> str:
         if auth:
             out.append(_abschnitt(n, type="auth", auth_type="userpass", username=l["benutzer"], password=l["kennwort"]))
         # Am Rand meldet der Rand an (uac_reg), nicht Asterisk; mit Mehrfachanmeldung zusätzlich die Zentrale direkt
-        if l["anmelden"] and (not rand or direkt_anmelden(d, l)):
+        if l["anmelden"] and not d.passiv and (not rand or direkt_anmelden(d, l)):
             r_transport, r_proxy = ("transport-leitung", zentral_weg(host_ip, l)) if rand else (transport, proxy)
             # Asterisk gäbe sonst nach 10 Versuchen für immer auf, nach einer Ablehnung sofort. Mit fatal_retry_interval
             # versucht es auch nach 401 weiter, auth_rejection_permanent macht daraus die lange Pause (zustand()).
             out.append(_abschnitt(
-                n, type="registration", transport=r_transport, outbound_auth=auth, server_uri=server, outbound_proxy=r_proxy,
+                n, type="registration", transport=r_transport, outbound_auth=auth, server_uri=server, outbound_proxy=r_proxy or aussen,
                 client_uri=f"sip:{konto}@{l['host']}", contact_user=konto, line="yes", endpoint=n, expiration=120,
                 max_random_initial_delay=1,       # sonst wartet Asterisk nach Start und Änderung bis zu 10 s
                 retry_interval=pausen(l)[0], forbidden_retry_interval=pausen(l)[1], fatal_retry_interval=pausen(l)[1], max_retries=1000000,

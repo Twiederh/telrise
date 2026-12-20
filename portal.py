@@ -114,6 +114,11 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             return []
         return [p for p in pools if set(p["lines"]) & set(nums)]
 
+    def my_phones(nums: list[str]) -> list[dict]:
+        """Cisco-Telefone (nur ohne CME) mit einer Leitung des Benutzers"""
+        f = (app.config.get("CISCO") or {}).get("telefone")
+        return [g for g in f() if set(g["nummern"]) & set(nums)] if f else []
+
     def fax_meta(path: Path) -> dict:
         try:
             return json.loads(path.read_text())
@@ -140,6 +145,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def chk_pool(m, nums):
         return any(p["tag"] == m.group(1) for p in my_pools(nums))
 
+    def chk_geraet(m, nums):
+        return any(g["name"] == m.group(1) for g in my_phones(nums))
+
     def chk_rec(m, nums):
         r = rec()
         return bool(r) and r["may"](m.group(1), nums)
@@ -163,7 +171,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         ("POST", r"/api/vmapps/fax/sent/([0-9a-f]{10,40})/retry", chk_fax_out),
         ("DELETE", r"/api/vmapps/fax/sent/([0-9a-f]{10,40})", chk_fax_out),
         ("GET", r"/api/recording/files/([0-9]{8}-[0-9]{6}-[0-9a-f]{6})", chk_rec),
-        ("PUT", r"/api/phonebook/speeddials/(\d+)", chk_pool),
+        ("PUT", r"/api/phonebook/speeddials/([^/]{1,60})", chk_pool),
+        ("POST", r"/api/cisco/neustart/([^/]{1,60})", chk_geraet),
+        ("PUT", r"/api/voicemail/mein/([0-9]{1,20})", chk_nummer),
         ("POST", r"/api/phonebook/entries", always),
         ("PUT", r"/api/phonebook/entries/[0-9A-Za-z]{1,40}", always),
         ("DELETE", r"/api/phonebook/entries/[0-9A-Za-z]{1,40}", always),
@@ -283,10 +293,16 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                           "numbers": [x for x in faxnums.values() if x["number"] in mine],
                           "received": [r for r in f["received"]() if r.get("number") in mine],
                           "sent": [j for j in f["sent"]() if j.get("from") in mine],
-                          "senders": [{"number": n["number"], "name": n["name"]} for n in out["numbers"]
-                                      if n["kind"] in ("fax", "phone")]}
-        out["pools"] = [{"tag": p["tag"], "desc": p["desc"], "type": p["type"], "lines": p["lines"], "speed": p["speed"]}
-                        for p in my_pools(nums)]
+                          "senders": [{"number": n["number"], "name": n["name"],
+                                       **({"gesperrt": not f["abgehend"](n["number"])} if "abgehend" in f else {})}
+                                      for n in out["numbers"] if n["kind"] in ("fax", "phone")]}
+        out["pools"] = [{"tag": p["tag"], "desc": p["desc"], "type": p["type"], "lines": p["lines"], "speed": p["speed"],
+                         **{k: p[k] for k in ("frei", "tasten") if k in p}} for p in my_pools(nums)]
+        if app.config.get("CISCO"):             # ohne CME: BLF-Tasten, eigene Telefone neu starten
+            out["intern"] = [{"number": n, "name": d.get("name", "")} for n, d in sorted(dns.items())]
+            out["telefone"] = my_phones(nums)
+        if v and "einstellungen" in v:          # ohne CME: PIN, E-Mail und Klingelzeit des eigenen Postfachs
+            out["postfaecher"] = v["einstellungen"](nums)
         r = rec()
         if r and r["enabled"]():
             try:

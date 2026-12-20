@@ -177,10 +177,15 @@ EOF
 # Für cme-web (Statusseite, Mail): letzter Handshake je Peer (Epoche, 0 = nie), atomar, lesbar für uid 10001
 status_schreiben() {
   hs=$(wg show "$WG_IF" latest-handshakes 2>/dev/null) || return 0
+  # Zwei Rand-Proxys (rand-pruefen schreibt cme-web): antwortet ihr Kamailio durch den Tunnel?
+  da=""
+  if [ "$ROLLE" = zentrale ] && [ -s "$WG_DATA/rand-pruefen" ]; then
+    da=$(python3 "$HILFE" erreichbar <"$WG_DATA/rand-pruefen" 2>/dev/null) || da=""
+  fi
   {
     printf '{"zeit": %s, "peers": {' "$(date +%s)"
     printf '%s\n' "$hs" | awk '$1 ~ /^[A-Za-z0-9+\/]+=*$/ && $2 ~ /^[0-9]+$/ {printf "%s\"%s\": %s", (n++ ? ", " : ""), $1, $2}'
-    printf '}}\n'
+    if [ -n "$da" ]; then printf '}, "erreichbar": %s}\n' "$da"; else printf '}}\n'; fi
   } >"$WG_DATA/.status.json.tmp" && chmod 644 "$WG_DATA/.status.json.tmp" && mv "$WG_DATA/.status.json.tmp" "$WG_DATA/status.json"
 }
 
@@ -255,6 +260,12 @@ standort_lesen() {
   # (endpunkt „-“: keiner, die Zentrale verbindet)
   python3 "$HILFE" standort "$WG_DATA/standort.json"
 }
+
+# Portainer-Stack des Rands (ohne install.sh): Kopplung mit dem Code aus den Stack-Variablen, daneben
+if [ "$ROLLE" = rand ] && [ -n "${KOPPEL_CODE:-}" ]; then
+  WG_DATA="$WG_DATA" python3 -u "${WG_KOPPELN:-/usr/local/bin/rand_koppeln.py}" &
+fi
+unset KOPPEL_CODE
 
 log "öffentlicher Schlüssel liegt in $WG_DATA/public.key; warte auf $WG_DATA/standort.json (Kopplung)"
 gemeldet=""

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standort-Proxy: holt alle 60 s die Daten des Standorts von der Zentrale (Notrufleitung, Absender je Anschluss).
+"""Standort-Proxy: holt alle 60 s (mit zwei Rand-Proxys alle 15 s) die Daten des Standorts von der Zentrale (Notrufleitung, Absender je Anschluss).
 
 GET <zentrale_url>/client/v1/standort/daten mit Authorization: Bearer <token>; beides steht in WG_DATA/standort.json
 (Kopplung). HTTP nur an die Tunneladresse der Zentrale (zentrale_wg_ip, Port TUNNEL_WEB_PORT; „Zentrale verbindet“,
@@ -9,8 +9,8 @@ Der Token und die Zugangsdaten der Notrufleitung erscheinen nie im Protokoll. Nu
 
 Rand-Proxy (R1, wg.sh rand): Trägt die Antwort einen Block "rand", entstehen daraus Dateien unter WG_DATA/rand/
 (Ordner 0700, Dateien 0600, atomar, nur bei Änderung): ha1 (Zeilen „geraet ha1 nummer“), leitungen.json,
-anschluesse.json, rufnummern.json, push.json, geraete.json (Push-Schlüssel je Instanz), domains.json, tls/cert.pem und
-tls/key.pem (weg, wenn tls null ist) und traefik/cme.yml (dynamische Konfiguration von Traefik am Rand: :443
+anschluesse.json, rufnummern.json, push.json, geraete.json (Push-Schlüssel je Instanz), domains.json, oeffentlich, tls/cert.pem und
+tls/key.pem (weg, wenn tls null ist), update.json (automatisches Update) und traefik/cme.yml (dynamische Konfiguration von Traefik am Rand: :443
 /client/v1/ und :80 /.well-known/acme-challenge/ an cme-web der Zentrale durch den Tunnel, Zertifikat als PEM-Inhalt;
 gehört wie alles hier root, Traefik liest als root ohne weitere Rechte als NET_BIND_SERVICE). notruf.json enthält den Block dann nicht (die Geheimnisse liegen nur
 einmal auf der Platte). Inhalte nie im Protokoll.
@@ -29,6 +29,7 @@ from pathlib import Path
 
 WG_DATA = Path(os.environ.get("WG_DATA", "/data/wg"))
 TAKT = 60
+TAKT_PAAR = 15         # zwei Rand-Proxys: so schnell erfährt der andere, dass er die Leitungen übernimmt
 ZEITLIMIT = 15
 PAUSE_MAX = 300                        # längste Pause nach HTTP 429 (Retry-After)
 TUNNEL_WEB_PORT = 8091                 # cme-web der Zentrale durch den Tunnel (standort_proxy.TUNNEL_WEB_PORT)
@@ -105,17 +106,21 @@ def _json(wert) -> bytes:
 
 def traefik_dyn(zentrale_wg_ip: str, tls) -> bytes:
     """Dynamische Konfiguration von Traefik am Rand (JSON in einer .yml-Datei: der File-Provider übergeht .json).
-    Nur zwei Router, alles andere beantwortet Traefik mit 404."""
+    Nur drei Router, alles andere beantwortet Traefik mit 404."""
     ziel = f"http://{zentrale_wg_ip}:{TUNNEL_WEB_PORT}"
     http = {
         "routers": {
             "rand-app": {"rule": "PathPrefix(`/client/v1/`)", "entryPoints": ["websecure"], "service": "rand-zentrale",
                          "middlewares": ["rand-rate"], "tls": {}},
+            # Dritte Stelle für die Redundanz (rand_zeuge.py hier am Rand), längere Regel = Vorrang vor rand-app
+            "rand-zeuge": {"rule": "Path(`/client/v1/zeuge`)", "entryPoints": ["websecure"], "service": "rand-zeuge",
+                           "priority": 100, "middlewares": ["rand-rate"], "tls": {}},
             "rand-acme": {"rule": "PathPrefix(`/.well-known/acme-challenge/`)", "entryPoints": ["web"],
                           "service": "rand-zentrale"},
         },
         "middlewares": {"rand-rate": {"rateLimit": {"average": 10, "burst": 40}}},     # wie cme-rate (traefik_dyn.py)
-        "services": {"rand-zentrale": {"loadBalancer": {"servers": [{"url": ziel}]}}},
+        "services": {"rand-zentrale": {"loadBalancer": {"servers": [{"url": ziel}]}},
+                     "rand-zeuge": {"loadBalancer": {"servers": [{"url": "http://127.0.0.1:8094"}]}}},
     }
     doc = {"http": http}
     if tls:
@@ -157,6 +162,20 @@ def rand_schreiben(rand: dict, kopplung: dict) -> None:
     # Namen für Kamailio am Rand: Gateway-Name, Realm des Digest, eigene Domains für Adressanrufe von draußen
     _wenn_anders(rd / "name.json", _json({k: rand.get(k) or ("" if k != "eigene_domains" else [])
                                           for k in ("sip_gw_name", "sip_domain", "eigene_domains")}))
+    # Chat mit fremden XMPP-Servern (rand_xmpp.py); ohne Angabe aus
+    x = rand.get("xmpp")
+    _wenn_anders(rd / "xmpp.json", _json(x if isinstance(x, dict) else {"an": False}))
+    # Dritte Stelle für die Redundanz (rand_zeuge.py); leer ohne zweiten Server oder bei einer älteren Zentrale
+    z = rand.get("zeuge")
+    _wenn_anders(rd / "zeuge.json", _json(z if isinstance(z, dict) else {}))
+    # Öffentliche Adresse hinter einem Router (Tab der Zentrale); leer = RAND_OEFFENTLICH bzw. Adresse der Standardroute.
+    # Kamailio und rtpengine des Rands lesen die Datei und starten bei einer Änderung neu. Fehlt das Feld (ältere
+    # Zentrale) oder ist es unbrauchbar, bleibt der alte Stand.
+    try:
+        o = rand["oeffentlich"]
+        _wenn_anders(rd / "oeffentlich", (f"{ipaddress.IPv4Address(o)}\n" if o else "").encode())
+    except (KeyError, ValueError, TypeError):
+        pass
     tls = rand.get("tls")
     if tls:
         _ordner(rd / "tls")
@@ -167,6 +186,21 @@ def rand_schreiben(rand: dict, kopplung: dict) -> None:
             (rd / "tls" / n).unlink(missing_ok=True)
     _ordner(rd / "traefik")
     _wenn_anders(rd / "traefik" / "cme.yml", traefik_dyn(kopplung["zentrale_wg_ip"], tls))
+
+
+def update_schreiben(image_tag, schalter) -> None:
+    """Vorgabe für das automatische Update (rand_update.py): Version der Zentrale und die Schalter aus ihrem Tab
+    „Proxy“. Eine ältere Zentrale schickt keine Schalter: dann gilt der letzte Stand, sonst „an“."""
+    datei = WG_DATA / "rand" / "update.json"
+    try:
+        alt = json.loads(datei.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        alt = {}
+    s = schalter if isinstance(schalter, dict) else alt if isinstance(alt, dict) else {}
+    ziel = image_tag if isinstance(image_tag, str) and re.fullmatch(r"[0-9a-f]{40}", image_tag) else None
+    jetzt = s.get("jetzt")
+    _wenn_anders(datei, _json({"ziel": ziel, "auto": s.get("auto") is not False,
+                               "jetzt": jetzt if isinstance(jetzt, int) and not isinstance(jetzt, bool) else 0}))
 
 
 def fehlversuche_schreiben(liste) -> None:
@@ -232,7 +266,23 @@ def zustand_anhang(jetzt: float | None = None) -> str:
     return anhang
 
 
-def abrufen() -> None:
+def update_anhang(jetzt: float | None = None) -> str:
+    """Rand-Proxy: laufende Version und Stand des automatischen Updates (zustand/update.json, schreibt rand_update.py)
+    als version=<sha>&update=<stand>; fehlt die Datei oder ist sie alt (Dienst update läuft nicht): nichts"""
+    try:
+        z = json.loads((WG_DATA / "zustand" / "update.json").read_text(encoding="utf-8"))
+        # während des Updates (Images holen) meldet der Dienst länger nichts
+        if (time.time() if jetzt is None else jetzt) - float(z["zeit"]) > (3600 if z["stand"] == "laeuft" else 300):
+            return ""
+        version, stand = str(z.get("version") or ""), str(z["stand"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    if not re.fullmatch(r"[a-z_]{1,20}", stand):
+        return ""
+    return (f"version={version}&" if re.fullmatch(r"[0-9a-f]{40}", version) else "") + f"update={stand}"
+
+
+def abrufen() -> int:
     """Ein Abruf; wirft bei jedem Fehler eine Ausnahme mit Text ohne Geheimnisse"""
     try:
         kopplung = json.loads((WG_DATA / "standort.json").read_text(encoding="utf-8"))
@@ -242,7 +292,10 @@ def abrufen() -> None:
     if not url.startswith("https://") and not durch_tunnel(url, kopplung) \
             and os.environ.get("STANDORT_HTTP_ERLAUBT") != "1":
         raise RuntimeError("Zentrale nur über HTTPS erreichbar (nur HTTPS erlaubt)")
-    anfrage = urllib.request.Request(url + "/client/v1/standort/daten" + zustand_anhang(),
+    anhang = zustand_anhang()
+    if u := update_anhang():
+        anhang += ("&" if anhang else "?") + u
+    anfrage = urllib.request.Request(url + "/client/v1/standort/daten" + anhang,
                                      headers={"Authorization": f"Bearer {token}"})
     try:
         with _oeffner().open(anfrage, timeout=ZEITLIMIT) as antwort:
@@ -263,14 +316,18 @@ def abrufen() -> None:
         raise RuntimeError(f"{url}: Antwort ist kein JSON") from None
     if not isinstance(daten, dict) or daten.get("ok") is not True:
         raise RuntimeError(f"{url}: Antwort ohne ok")
+    paar = False
     if "rand" in daten:
         _rand_pruefen(daten["rand"], kopplung)
         rand = daten.pop("rand")
+        paar = any(isinstance(l, dict) and l.get("paar") is True for l in rand["leitungen"])
         rand_schreiben(rand, kopplung)
         fehlversuche_schreiben(rand.get("fehlversuche"))
+        update_schreiben(daten.get("image_tag"), rand.get("update"))
         koerper = json.dumps(daten, ensure_ascii=False).encode()
     _schreiben(WG_DATA / "notruf.json", koerper, 0o600)
     _schreiben(WG_DATA / "abruf.ok", f"{time.strftime('%Y-%m-%d %H:%M:%S')}\n".encode(), 0o644)
+    return TAKT_PAAR if paar else TAKT
 
 
 def main() -> int:
@@ -278,7 +335,7 @@ def main() -> int:
     while True:
         pause = TAKT
         try:
-            abrufen()
+            pause = abrufen() or TAKT
             meldung = "Abruf ok"
         except Gedrosselt as e:
             meldung = f"Abruf fehlgeschlagen: {e}"

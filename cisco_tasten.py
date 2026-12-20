@@ -1,13 +1,14 @@
 """Phone-Button-Templates für Cisco 8845/88xx (nur ANLAGE=asterisk): Belegung der zehn Tasten neben dem Display mit
 Leitungen, BLF-Tasten (Kurzwahl mit Besetztanzeige) und Kurzwahlen.
 
-Dokument `cisco`: tasten = [{id, name, standard, tasten: [{art, number, label}, …]}], tasten_geraete = {MAC: id}. Die
-Belegung rechnet cisco_geraete.tastenplan aus, den Zustand der BLF-Tasten liefert cisco_blf. Telefone übernehmen
+Dokument `cisco`: tasten = [{id, name, standard, tasten: [{art}, …]}], tasten_geraete = {MAC: id}. Das Template
+legt nur die Art jeder Taste fest; welche Nummer darauf liegt, steht beim Telefon: Leitungen in `cisco.leitungen` des Geräts,
+BLF und Kurzwahlen in kurzwahl = {MAC: [{taste, art, number, label}]}. Die Belegung rechnet cisco_geraete.tastenplan aus, den Zustand der BLF-Tasten liefert cisco_blf. Telefone übernehmen
 Änderungen beim Neustart.
 """
 from __future__ import annotations
 
-import re
+import copy
 import threading
 import uuid
 
@@ -29,17 +30,8 @@ def pruefen(tasten) -> list[dict]:
         art = str((t or {}).get("art") or "") if isinstance(t, dict) else ""
         if art not in ARTEN:
             raise AppError(f"Taste {i}: Art unbekannt.")
-        if art in ("leitung", "leer"):
-            aus.append({"art": art})
-            continue
-        nummer = re.sub(r"[\s()/-]", "", str(t.get("number") or ""))
-        if not re.fullmatch(r"[0-9]{2,15}" if art.startswith("blf") else r"\+?[0-9*#]{1,32}", nummer):
-            raise AppError(f"Taste {i}: " + ("Anschluss auswählen." if art.startswith("blf") else "Nummer fehlt oder ist ungültig."))
-        label = " ".join(str(t.get("label") or "").split())
-        if len(label) > 40:
-            raise AppError(f"Taste {i}: Beschriftung höchstens 40 Zeichen.")
-        aus.append({"art": art, "number": nummer, "label": label})
-    while len(aus) > 1 and aus[-1]["art"] == "leer":     # leere Tasten am Ende bleiben für die Kurzwahl des Telefons
+        aus.append({"art": art})             # welche Nummer darauf liegt, steht beim Telefon
+    while len(aus) > 1 and aus[-1]["art"] == "leer":
         aus.pop()
     zahl = sum(t["art"] == "leitung" for t in aus)
     if not 1 <= zahl <= MAX_LEITUNGEN:
@@ -64,10 +56,13 @@ def register(app, ctx) -> None:
     def uebersicht() -> dict:
         doc = db.get("cisco", {})
         wahl = doc.get("tasten_geraete", {})
+        pools = {p["tag"]: p for p in app.config["CISCO"]["kurzwahl_telefone"]()}
+        f = (app.config.get("PHONEBOOK") or {}).get("entries")
         return {"templates": [{**t, "standard": bool(t.get("standard"))} for t in doc.get("tasten", [])],
-                "geraete": [{"name": n, "nummer": str(g["number"]), "leitungen": max(1, len(g["cisco"].get("leitungen") or [])),
-                             "tasten": wahl.get(g["cisco"]["mac"], "")} for n, g in telefone().items()],
-                "anschluesse": ctx["anschluesse"](), "max": cisco_geraete.TASTEN}
+                "geraete": [{"name": n, "nummer": str(g["number"]), "leitungen": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []] or [str(g["number"])],
+                             "belegung": (pools.get(n) or {}).get("tasten"), "tasten": wahl.get(g["cisco"]["mac"], "")} for n, g in telefone().items()],
+                "anschluesse": ctx["anschluesse"](), "max": cisco_geraete.TASTEN,
+                "telefonbuch": [{"nummer": e["number"], "name": e["name"]} for e in f() if e.get("name")] if f else []}
 
     def eins(doc: dict, tid: str) -> dict:
         t = next((t for t in doc.get("tasten", []) if t["id"] == tid), None)
@@ -82,13 +77,6 @@ def register(app, ctx) -> None:
         if any(t["name"].lower() == name.lower() and t["id"] != tid for t in doc.get("tasten", [])):
             raise AppError("Ein Template mit diesem Namen gibt es schon.")
         return name
-
-    def blf_pruefen(tasten: list[dict]) -> list[dict]:
-        da = {a["nummer"] for a in ctx["anschluesse"]()}
-        for i, t in enumerate(tasten, 1):
-            if t["art"].startswith("blf") and t["number"] not in da:
-                raise AppError(f"Taste {i}: Den Anschluss {t['number']} gibt es nicht.")
-        return tasten
 
     def neustart(namen) -> None:
         if namen and cisco_web.ASYNC:
@@ -125,7 +113,7 @@ def register(app, ctx) -> None:
         soll = [str(n) for n in d.get("telefone") or []]
         if any(n not in m for n in soll):
             raise AppError("Phone-Button-Templates gibt es nur für Cisco 88xx.")
-        tasten = blf_pruefen(pruefen(d.get("tasten")))
+        tasten = pruefen(d.get("tasten"))
         with sperre:
             doc = db.get("cisco", {})
             t, vorher = eins(doc, tid), benutzt(doc)
@@ -145,6 +133,21 @@ def register(app, ctx) -> None:
         if d.get("neustart"):
             neustart(anders)
         return jsonify(ok=True, neu_gestartet=anders if d.get("neustart") else [], **uebersicht())
+
+    @app.put("/api/cisco/belegung/<name>")
+    def cisco_belegung(name):
+        """{leitungen: [Nummern ab der zweiten Leitungstaste], speed: [{taste, number, label}]}: Das Telefon startet danach neu"""
+        d = request.get_json(force=True) or {}
+        if name not in telefone():
+            raise AppError("Dieses Telefon gibt es nicht.")
+        nummern = [str(n).strip() for n in d.get("leitungen") or [] if str(n).strip()]
+        da = {a["nummer"] for a in ctx["anschluesse"]()}
+        if fehlt := [n for n in nummern if n not in da]:
+            raise AppError(f"Den Anschluss {fehlt[0]} gibt es nicht.")
+        cisco_web.leitungen_setzen(copy.deepcopy(ctx["mobil"]()["mobiles"]()), name, nummern)     # nur prüfen, bevor etwas gespeichert ist
+        app.config["PHONEBOOK"]["speeddials_setzen"](name, {"speed": d.get("speed") or []}, False)
+        ctx["mobil"]()["aendern"](name, lambda e, alle: cisco_web.leitungen_setzen(alle, name, nummern), neustart=True)
+        return jsonify(ok=True, **uebersicht())
 
     @app.delete("/api/cisco/tasten/<tid>")
     def cisco_tasten_weg(tid):

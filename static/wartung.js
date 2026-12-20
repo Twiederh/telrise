@@ -1,0 +1,85 @@
+// Karte „Automatische Sicherung und Updates“ im Tab Einstellungen (Server: dienste.py → Agent /wartung, wartung.py).
+// Formular wird nur beim Laden und nach dem Speichern neu gezeichnet, der Stand darunter alle 60 s.
+(() => {
+  const karte = $("#wartung-card");
+  if (!karte) return;
+  const TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  let W = null, meldung = null;
+  const zeit = (s) => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleString("de-DE"); };
+
+  const tage = (art, liste) => TAGE.map((t, i) =>
+    `<label style="margin-right:8px"><input type="checkbox" data-tag="${art}" value="${i}" ${liste.includes(i) ? "checked" : ""}> ${t}</label>`).join("");
+
+  function standText(s) {
+    if (!s || !s.zeit) return "noch nie";
+    return `${zeit(s.zeit)}: ${s.ok === false ? "⚠ " : ""}${s.meldung || ""}`;
+  }
+
+  function render() {
+    const s = W.sicherung, u = W.update, st = W.stand || {};
+    karte.hidden = false;
+    karte.innerHTML = `<h2>Automatische Sicherung und Updates</h2><div class="body">
+      <h3>Sicherung auf eine SMB-Freigabe</h3>
+      <label><input type="checkbox" id="w-s-an" ${s.an ? "checked" : ""}> Täglich im Zeitfenster sichern und auf die Freigabe kopieren</label>
+      <div class="geraet" style="margin-top:6px">Ziel <input id="w-s-ziel" size="34" placeholder="\\\\nas\\backup\\telefon" value="${esc(s.ziel)}">
+        Benutzer <input id="w-s-benutzer" size="16" placeholder="DOMÄNE\\benutzer" value="${esc(s.benutzer)}" autocomplete="off">
+        Kennwort <input id="w-s-kennwort" type="password" size="14" autocomplete="new-password" placeholder="${s.kennwort_gesetzt ? "gesetzt – leer = unverändert" : ""}"></div>
+      <div class="geraet">Zeitfenster <input id="w-s-von" type="time" value="${esc(s.von)}"> bis <input id="w-s-bis" type="time" value="${esc(s.bis)}">
+        Behalten <input id="w-s-behalten" type="number" min="1" max="365" style="width:60px" value="${esc(String(s.behalten))}"> Sicherungen auf der Freigabe</div>
+      <div class="geraet">${tage("s", s.tage)}</div>
+      <div class="geraet"><button type="button" data-w="pruefen">Verbindung prüfen</button>
+        <button type="button" data-w="jetzt">Jetzt sichern und kopieren</button></div>
+      <div class="hint">Zuletzt: ${esc(standText(st.sicherung))}</div>
+      <h3>Automatische Updates</h3>
+      <label><input type="checkbox" id="w-u-an" ${u.an ? "checked" : ""}> Neue Versionen aus dem eingestellten Branch im Zeitfenster einspielen</label>
+      <div class="geraet" style="margin-top:6px">Zeitfenster <input id="w-u-von" type="time" value="${esc(u.von)}"> bis <input id="w-u-bis" type="time" value="${esc(u.bis)}"></div>
+      <div class="geraet">${tage("u", u.tage)}</div>
+      <div class="hint">Läuft ein Gespräch, wartet das Update bis es endet (höchstens bis Fensterende, dann am nächsten Tag). Vor jedem Update wird gesichert, scheitert es, geht es von selbst zurück. Bei zwei Servern kommt der Hauptserver 30 min nach dem Zweitserver dran (gleiches Fenster genügt). Zuletzt: ${esc(standText(st.update))}</div>
+      <div class="geraet"><button type="button" class="primary" data-w="speichern">Speichern</button></div>
+      ${meldung ? `<div class="msg ${meldung.ok ? "ok" : "bad"}">${esc(meldung.text)}</div>` : ""}
+    </div>`;
+  }
+
+  const gewaehlt = (art) => [...karte.querySelectorAll(`input[data-tag="${art}"]:checked`)].map(e => +e.value);
+  function formular() {
+    const v = (id) => $("#" + id).value;
+    const s = { an: $("#w-s-an").checked, ziel: v("w-s-ziel"), benutzer: v("w-s-benutzer"), von: v("w-s-von"), bis: v("w-s-bis"),
+                behalten: +v("w-s-behalten"), tage: gewaehlt("s") };
+    if (v("w-s-kennwort")) s.kennwort = v("w-s-kennwort");
+    return { sicherung: s, update: { an: $("#w-u-an").checked, von: v("w-u-von"), bis: v("w-u-bis"), tage: gewaehlt("u") } };
+  }
+
+  async function laden() {
+    const j = await api("/api/dienste/wartung");
+    if (!j.ok) { if (W) { meldung = { ok: false, text: j.error }; } return false; }
+    W = j; return true;
+  }
+
+  karte.addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-w]");
+    if (!b) return;
+    const was = b.dataset.w;
+    b.disabled = true;
+    try {
+      if (was === "speichern") {
+        const j = await api("/api/dienste/wartung", { method: "PUT", body: JSON.stringify(formular()) });
+        if (j.ok) { W = j; meldung = { ok: true, text: "Gespeichert." }; } else meldung = { ok: false, text: j.error || "Fehler" };
+      } else if (was === "pruefen") {
+        meldung = { ok: true, text: "Prüfe …" }; render();
+        const j = await api("/api/dienste/wartung/pruefen", { method: "POST", body: JSON.stringify({ sicherung: formular().sicherung }) });
+        meldung = j.ok ? { ok: true, text: j.meldung } : { ok: false, text: j.error || "Fehler" };
+      } else if (was === "jetzt") {
+        const j = await api("/api/dienste/wartung/jetzt", { method: "POST", body: "{}" });
+        meldung = j.ok ? { ok: true, text: "Sicherung läuft (Fortschritt in „Dienste und Updates“ nach dem Neuladen, Ergebnis hier unter „Zuletzt“)." }
+                       : { ok: false, text: j.error || "Fehler" };
+      }
+    } finally { render(); }
+  });
+
+  laden().then(ok => { if (ok) render(); });
+  setInterval(async () => {          // nur den Stand auffrischen, das Formular bleibt, wenn darin gerade getippt wird
+    if (!W || document.hidden || karte.contains(document.activeElement)) return;
+    const vorher = JSON.stringify(W.stand);
+    if (await laden() && JSON.stringify(W.stand) !== vorher) render();
+  }, 60000);
+})();

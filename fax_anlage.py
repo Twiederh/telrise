@@ -66,6 +66,7 @@ def register(app, an, demo: bool) -> None:
 
     ablage = faxablage.register(app, faxdir=faxdir, outdir=outdir, need=need, absender=absender, originate=originate,
                                 numbers=numbers, enabled=an_, vorab=vorab)
+    app.config["FAX"]["abgehend"] = abgehend             # Benutzerseite: Absender ohne Rufnummer nach draußen sperren
 
     @app.get("/static/fax.js")
     def fax_js():                        # Tab Fax: Senden und Ablage
@@ -73,9 +74,6 @@ def register(app, an, demo: bool) -> None:
 
     @app.get("/api/fax")
     def fax_uebersicht():
-        """Tab Fax: empfangene und gesendete Faxe, Absender (Faxnummern zuerst, dann Anschlüsse) mit Rufnummer nach draußen"""
+        """Karte Fax: empfangene und gesendete Faxe aller Nummern"""
         need()
-        d = an.daten()
-        ab = ([{"nummer": f["nummer"], "name": f["name"], "art": "fax", "abgehend": f["abgehend"]} for f in d.faxe]
-              + [{"nummer": a["nummer"], "name": a["name"], "art": "anschluss", "abgehend": a["abgehend"]} for a in d.anschluesse])
-        return jsonify(ok=True, received=ablage["received"](), sent=ablage["sent"](), absender=ab)
+        return jsonify(ok=True, received=ablage["received"](), sent=ablage["sent"]())

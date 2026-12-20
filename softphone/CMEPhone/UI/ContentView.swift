@@ -573,7 +573,7 @@ struct RegistrationBadge: View {
     private var color: Color {
         switch status {
         case .ok: return .green
-        case .progress: return .orange
+        case .progress, .zweitserver: return .orange
         case .failed: return .red
         case .doNotDisturb: return .indigo
         default: return .gray

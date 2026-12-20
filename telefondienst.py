@@ -69,9 +69,10 @@ class NurTelefone:
 def geraet_zu(ip: str, adr: dict[str, str], cisco: set[str]) -> str | None:
     """Name des Cisco-Geräts, das Kamailio unter dieser Adresse kennt. Schlüssel mit @ und Geräte an einem Standort
     (st<id>/…) zählen nicht: Dieselbe LAN-Adresse kann es dort noch einmal geben."""
+    klein = {n.lower(): n for n in cisco}                   # Kamailio führt die Namen in adr klein geschrieben
     for name, wert in adr.items():
-        if name in cisco and "/" not in wert and wert.rpartition(":")[0] == ip:
-            return name
+        if name.lower() in klein and "/" not in wert and wert.rpartition(":")[0] == ip:
+            return klein[name.lower()]
     return None
 
 

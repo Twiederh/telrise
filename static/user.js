@@ -79,13 +79,14 @@
     if ($("#u-fax").hidden) return;
     const keep = $("#u-faxsend") ? { to: $("#u-faxsend").to.value, from: $("#u-faxsend").from.value, header: $("#u-faxsend").header.value,
                                      files: $("#u-faxsend").file.files } : null;
+    const frei = F.senders.filter(s => !s.gesperrt), vorwahl = frei.find(s => F.numbers.some(x => x.number === s.number)) || frei[0];
     $("#u-fax-body").innerHTML = `
       <div class="body">
         <form id="u-faxsend">
           <div class="row">
             <div><label>An (Faxnummer) *</label><input name="to" class="mono" required placeholder="069123456"></div>
             <div><label>Absender *</label><select name="from">${F.senders.map(s =>
-              `<option value="${esc(s.number)}" ${F.numbers.some(x => x.number === s.number) ? "selected" : ""}>${esc(s.number)}${s.name ? " – " + esc(s.name) : ""}</option>`).join("")}</select></div>
+              `<option value="${esc(s.number)}" ${s.gesperrt ? "disabled" : s === vorwahl ? "selected" : ""}>${esc(s.number)}${s.name ? " – " + esc(s.name) : ""}${s.gesperrt ? " (keine Rufnummer nach draußen)" : ""}</option>`).join("")}</select></div>
           </div>
           <div class="row">
             <div><label>PDF *</label><input name="file" type="file" accept="application/pdf,.pdf" required></div>
@@ -121,22 +122,51 @@
   // ---------------- Kurzwahlen ----------------
 
   const sdRow = (i, s) => `<tr><td class="muted">${i}</td>
+    ${s.taste ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : U.intern ? `<td><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
+      .map(([k, v]) => `<option value="${k}" ${(s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
     <td><input name="sd-number" list="u-dl" value="${esc(s.number)}" placeholder="Nummer" class="mono" style="width:180px"></td>
     <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td>
-    <td><button type="button" class="small" data-sdrm title="Zeile entfernen">✕</button></td></tr>`;
+    <td>${s.taste ? "" : `<button type="button" class="small" data-sdrm title="Zeile entfernen">✕</button>`}</td></tr>`;
 
   function renderSd() {
     $("#u-sd").hidden = !U.pools.length;
     $("#u-sd-body").innerHTML = `<div class="body"><div class="hint">Freie Tasten am Telefon mit einer Nummer belegen – so eintragen,
-      wie man sie am Telefon wählt. Nach dem Speichern startet das Telefon neu (dauert etwa eine Minute).</div></div>` +
+      wie man sie am Telefon wählt. ${U.intern ? `<b>Besetztanzeige (BLF)</b> zeigt zusätzlich, ob ein Kollege telefoniert, und nimmt die interne Nummer;
+      mit <b>Heranholen</b> nimmt ein Druck beim Klingeln den Anruf an. ` : ""}Nach dem Speichern startet das Telefon neu (dauert etwa eine Minute).</div></div>` +
       U.pools.map(p => `${U.pools.length > 1 ? sub(`${esc(p.desc || "Telefon " + p.tag)} <span class="mono">${esc(p.lines.join(", "))}</span>`) : ""}
         <form data-pool="${esc(p.tag)}" class="body" style="padding-top:6px">
-          <table style="width:auto"><thead><tr><th>#</th><th>Nummer</th><th>Beschriftung</th><th></th></tr></thead>
-            <tbody>${[...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>
-          <div class="actions" style="margin-top:8px"><button type="button" class="small" data-sdadd>Zeile hinzufügen</button>
+          <table style="width:auto"><thead><tr><th>#</th>${U.intern ? "<th>Art</th>" : ""}<th>Nummer</th><th>Beschriftung</th><th></th></tr></thead>
+            <tbody>${p.tasten ? p.tasten.map(s => sdRow(s.taste, s)).join("") || '<tr><td colspan="5" class="muted">Für dieses Telefon sind keine Kurzwahltasten vorgesehen.</td></tr>'
+              : [...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>
+          ${p.frei === undefined || p.tasten ? "" : `<div class="hint">Frei für eigene Kurzwahlen: ${p.frei} Taste${p.frei === 1 ? "" : "n"} hinter den Leitungen und den vom Administrator belegten Tasten.</div>`}
+          <div class="actions" style="margin-top:8px">${p.tasten ? "" : `<button type="button" class="small" data-sdadd>Zeile hinzufügen</button>`}
             <button class="primary" type="submit">Speichern</button></div>
           <div class="msg"></div>
         </form>`).join("");
+  }
+
+  // ---------------- Eigene Telefone und Voicemail-Einstellungen (nur Anlage ohne CME) ----------------
+
+  function renderTel() {
+    const T = U.telefone || [];
+    $("#u-tel").hidden = !T.length;
+    $("#u-tel-body").innerHTML = T.length ? `<table><thead><tr><th>Telefon</th><th>Nummern</th><th></th></tr></thead><tbody>
+      ${T.map(t => `<tr><td>${esc(t.name)}</td><td class="mono">${esc(t.nummern.join(", "))}</td>
+        <td><div class="actions"><button class="small" data-telneu="${esc(t.name)}">Neu starten</button></div></td></tr>`).join("")}</tbody></table>` : "";
+  }
+
+  function renderVe() {
+    const P = U.postfaecher || [];
+    $("#u-ve").hidden = !P.length;
+    $("#u-ve-body").innerHTML = P.map(p => `${sub(`${esc(p.nummer)} ${esc(p.name)}`)}
+      <form class="body" data-ve="${esc(p.nummer)}" autocomplete="off">
+        <label class="check"><input type="checkbox" name="eingeschaltet" ${p.eingeschaltet ? "checked" : ""}> Voicemail eingeschaltet</label>
+        <div class="row">
+          <div><label>Anruf annehmen nach Sekunden</label><input name="sekunden" type="number" min="5" max="120" value="${esc(p.sekunden)}"></div>
+          <div><label>Nachrichten zusätzlich per E-Mail an</label><input name="email" type="email" value="${esc(p.email)}" placeholder="leer = keine E-Mail"></div>
+          <div><label>Neue PIN <span class="muted">(4 bis 10 Ziffern${p.pin ? ", leer = unverändert" : ""})</span></label>
+            <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,10}" autocomplete="new-password"></div></div>
+        <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
   }
 
   // ---------------- Telefonbuch ----------------
@@ -147,7 +177,7 @@
     const rows = all.filter(e => !q || (e.name || "").toLowerCase().includes(q) || (qd && e.number.replace(/\D/g, "").includes(qd)));
     const unnamed = all.filter(e => !e.name).length;
     $("#c-pb").textContent = `(${all.length}${unnamed ? `, ${unnamed} ohne Namen` : ""})`;
-    $("#u-dl").innerHTML = all.filter(e => e.name).map(e => `<option value="${esc(e.number)}">${esc(e.name)}</option>`).join("");
+    $("#u-dl").innerHTML = [...(U.intern || []), ...all.filter(e => e.name)].map(e => `<option value="${esc(e.number)}">${esc(e.name || "intern")}</option>`).join("");
     const body = $("#u-pb-body");
     if (!body.querySelector("#u-pb-q")) {
       body.innerHTML = `<div class="body">
@@ -226,23 +256,34 @@
   // ---------------- Rufumleitung (nur Anlage ohne CME) ----------------
 
   let UM = null;
-  const umFeld = (a, art, text) => `<div class="field"><label>${text}</label>
-    <input name="${art}" list="u-um-ziele" value="${esc(a[art])}" placeholder="aus"></div>`;
+  const umFeld = (a, art, text) => {
+    const w = !a[art] ? "" : a[art] === "voicemail" ? "voicemail" : "nummer";
+    return `<div class="field"><label>${text}</label><select data-um-wahl aria-label="${text}: Ziel">
+      ${[["", "aus"], ["voicemail", "Voicemail"], ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <input name="${art}" list="u-um-ziele" value="${esc(a[art])}" placeholder="Name suchen oder Nummer" aria-label="${text}: Nummer" style="margin-top:4px" ${w === "nummer" ? "required" : "hidden"}></div>`;
+  };
   async function ladeUm() {
     if (!U.umleitung) return;
     const j = await api("/api/umleitung/mein");
     UM = j.ok ? j : null;
     $("#u-um").hidden = !UM || !UM.anschluesse.length;
     if ($("#u-um").hidden) return;
-    $("#u-um-body").innerHTML = `<datalist id="u-um-ziele"><option value="voicemail">Eigene Voicemail</option>
-      ${UM.ziele.map(z => `<option value="${esc(z.nummer)}">${esc(z.name)}</option>`).join("")}</datalist>` + UM.anschluesse.map(a => `
+    $("#u-um-body").innerHTML = `<datalist id="u-um-ziele">      ${UM.ziele.map(z => `<option value="${esc(z.nummer)}">${esc(z.name)}</option>`).join("")}</datalist>` + UM.anschluesse.map(a => `
       ${sub(`${esc(a.nummer)} ${esc(a.name)}`)}<form class="body" data-um="${esc(a.nummer)}" autocomplete="off"><div class="row">
         ${umFeld(a, "immer", "Immer")}${umFeld(a, "besetzt", "Wenn besetzt")}${umFeld(a, "keine", "Wenn niemand abnimmt")}
         <div class="field"><label>… nach Sekunden</label><input name="sekunden" type="number" min="5" max="120" value="${a.sekunden}"></div></div>
-        <div class="hint">Interne Nummer, Rufnummer oder „voicemail“, leer = aus. Am Telefon: *21*Ziel (immer), *67*Ziel (besetzt),
+        <div class="hint">„Voicemail“ ist das eigene Postfach. Am Telefon: *21*Ziel (immer), *67*Ziel (besetzt),
           *61*Ziel (niemand nimmt ab), ohne Ziel aus.</div>
         <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
   }
+  $("#u-um").addEventListener("change", (e) => {          // „aus“ und „Voicemail“ brauchen kein Nummernfeld
+    const w = e.target;
+    if (w.dataset.umWahl === undefined) return;
+    const z = w.parentElement.querySelector("input");
+    z.hidden = !(z.required = w.value === "nummer");
+    z.value = w.value === "voicemail" ? "voicemail" : "";
+    if (z.required) z.focus();
+  });
   $("#u-um").addEventListener("submit", async (e) => {
     e.preventDefault(); e.stopPropagation();
     const f = e.target, btn = f.querySelector("button"), nr = f.dataset.um;
@@ -345,7 +386,7 @@
     const err = $("#errors");
     err.style.display = j.error ? "block" : "none";
     err.textContent = j.error || "";
-    renderVm(); renderRec(); renderFax(); renderSd(); renderPb(); ladeBz(); ladeUm();
+    renderVm(); renderRec(); renderFax(); renderSd(); renderTel(); renderVe(); renderPb(); ladeBz(); ladeUm();
     clearTimeout(poll);
     if (U.fax.enabled && U.fax.sent.some(x => x.status === "calling")) poll = setTimeout(load, 5000);
   }
@@ -390,6 +431,12 @@
       const tb = e.target.closest("tbody");
       e.target.closest("tr").remove();
       [...tb.children].forEach((tr, i) => { tr.firstElementChild.textContent = i + 1; });
+    } else if (d.telneu) {
+      if (!confirm(`${d.telneu} neu starten? Das dauert etwa eine Minute.`)) return;
+      e.target.disabled = true;
+      const j = await api(`/api/cisco/neustart/${encodeURIComponent(d.telneu)}`, { method: "POST", body: "{}" });
+      e.target.disabled = false;
+      alert(!j.ok ? j.error || "Fehler" : j.gesendet ? "Das Telefon startet neu." : "Das Telefon ist nicht angemeldet.");
     } else if (d.pbdel) {
       const ent = U.phonebook.find(x => x.id === d.pbdel);
       if (!confirm(`${ent ? ent.number : "Eintrag"} aus dem Telefonbuch löschen?`)) return;
@@ -434,14 +481,25 @@
     } else if (f.dataset.pool) {
       const pool = f.dataset.pool;
       const speed = [...f.querySelectorAll("tbody tr")].map(tr => ({
-        number: tr.querySelector("[name=sd-number]").value.trim(), label: tr.querySelector("[name=sd-label]").value.trim() }))
+        number: tr.querySelector("[name=sd-number]").value.trim(), label: tr.querySelector("[name=sd-label]").value.trim(),
+        art: tr.querySelector("[data-taste]")?.dataset.art || tr.querySelector("[name=sd-art]")?.value || undefined,
+        taste: +tr.querySelector("[data-taste]")?.dataset.taste || undefined }))
         .filter(s => s.number);
       btn.disabled = true;
-      const j = await api(`/api/phonebook/speeddials/${pool}`, { method: "PUT", body: JSON.stringify({ speed, restart: true }) });
+      const j = await api(`/api/phonebook/speeddials/${encodeURIComponent(pool)}`, { method: "PUT", body: JSON.stringify({ speed, restart: true }) });
       btn.disabled = false;
       if (!j.ok) { showMsg(f.querySelector(".msg"), false, j.error || "Fehler"); return; }
       await load();
-      showMsg(document.querySelector(`form[data-pool="${pool}"] .msg`), true, `${speed.length} Kurzwahl(en) gespeichert, das Telefon startet neu.`);
+      showMsg(document.querySelector(`form[data-pool="${CSS.escape(pool)}"] .msg`), true, `${speed.length} Kurzwahl(en) gespeichert, das Telefon startet neu.`);
+    } else if (f.dataset.ve) {
+      const nr = f.dataset.ve;
+      btn.disabled = true;
+      const j = await api(`/api/voicemail/mein/${nr}`, { method: "PUT", body: JSON.stringify({ eingeschaltet: f.eingeschaltet.checked,
+        sekunden: f.sekunden.value, email: f.email.value.trim(), pin: f.pin.value }) });
+      btn.disabled = false;
+      if (!j.ok) { showMsg(f.querySelector(".msg"), false, j.error || "Fehler"); return; }
+      await load();
+      showMsg(document.querySelector(`form[data-ve="${nr}"] .msg`), !j.warnung, j.warnung || "Gespeichert.");
     } else if (f.id === "u-pbadd") {
       btn.disabled = true;
       const j = await api("/api/phonebook/entries", { method: "POST", body: JSON.stringify({ number: f.number.value, name: f.name.value }) });

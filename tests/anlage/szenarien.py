@@ -944,6 +944,21 @@ def a4_ohne_abgehende_nummer(lab):
 
 
 @amtslauf
+def a23_amtsholung(lab):
+    a = lab.phone("LABa")
+    ruf("PUT", "/api/anlage/einstellungen", {"amt": True})
+    try:
+        time.sleep(2)
+        for gewaehlt, soll in (("02345", "+4961872345"), ("0999", "+496187999"), ("006187999", "+496187999"),
+                               ("061872345", "+4961872345")):
+            waehlen(a, gewaehlt).hangup()
+            check(gesehen()[-1][0] == soll, f"{gewaehlt}: das Amt sieht {gesehen()[-1]}")
+        check(ruf("GET", "/api/anlage")["einstellungen"]["hinweis_ruf"] is True, "hinweis_ruf überschrieben")
+    finally:
+        ruf("PUT", "/api/anlage/einstellungen", {"amt": False})
+
+
+@amtslauf
 def a5_ausland(lab):
     a = lab.phone("LABa")
     for teuer in ("0033123456789", "+33123456789", "0900123456", "11833"):
@@ -4917,6 +4932,76 @@ def z7_neustart(lab):
 
 
 @scenario
+def z9_verschluesselt(lab):
+    """Tischtelefon über TLS (Port 5063): Zertifikat von cme-web, SRTP kommend und gehend"""
+    nummer, kennwort = DEVICES["LABgig"]
+    p = Phone("LABgig", nummer, kennwort, (HOST_IP, 5063), DOMAIN, HOST_IP, 0, TONES["LABgig"], tls=True)
+    p.srtp = True
+    lab.phones.append(p)
+    check(b"CME-Anlage-" in p.sock.s.getpeercert(True), "nicht das Zertifikat von cme-web")
+    check(p.register() == 200, "Anmeldung über TLS abgelehnt")
+    b = lab.phone("LABc")
+    d = b.call(nummer)
+    e = p.wait_incoming()
+    check(e is not None, "Telefon über TLS klingelt nicht")
+    check("RTP/SAVP " in e.remote_sdp and "a=crypto:" in e.remote_sdp, "Angebot ohne SRTP")
+    e.answer()
+    check(d.wait_state("up"), "nicht verbunden")
+    check("RTP/AVP " in d.remote_sdp, "SRTP am unverschlüsselten Telefon")
+    time.sleep(1)
+    check(e.packets_recent() and not e.hears(1), "kein oder unverschlüsselter Ton am Telefon")
+    d.hangup()
+    check(e.wait_state("ended"), "kein BYE am Telefon")
+    d = p.call("22")
+    e = b.wait_incoming()
+    check(e is not None, "Anruf vom Telefon kommt nicht an")
+    e.answer()
+    check(d.wait_state("up"), "abgehend nicht verbunden")
+    check("RTP/SAVP " in d.remote_sdp and "a=crypto:" in d.remote_sdp, "Antwort ohne SRTP")
+    d.hangup()
+
+
+@scenario
+def z10_beide_verschluesselt(lab):
+    """Zwei Telefone über TLS rufen sich an: SRTP-Schlüssel vollständiges Base64 (Cisco legt sonst beim Annehmen auf).
+    Daneben klingelt ein unverschlüsseltes Gerät der Nummer: der Ton zum verschlüsselten kommt trotzdem (verschlüsselt)"""
+    def telefon(name):
+        nummer, kennwort = DEVICES[name]
+        p = Phone(name, nummer, kennwort, (HOST_IP, 5063), DOMAIN, HOST_IP, 0, TONES[name], tls=True)
+        p.srtp = True
+        lab.phones.append(p)
+        check(p.register() == 200, f"{name}: Anmeldung über TLS abgelehnt")
+        return p
+
+    def gespraech(wer, zu, nummer, legt_auf):
+        d = wer.call(nummer)
+        e = zu.wait_incoming()
+        check(e is not None, "klingelt nicht")
+        time.sleep(0.5)
+        e.answer()
+        check(d.wait_state("up"), "nicht verbunden")
+        for sdp in [x.remote_sdp for x, t in ((d, wer), (e, zu)) if t.srtp]:
+            keys = re.findall(r"inline:([A-Za-z0-9+/=]+)", sdp)
+            check(keys and all(len(k) % 4 == 0 for k in keys), "SRTP-Schlüssel fehlt oder ohne Auffüllung")
+        time.sleep(1.5)
+        if not wer.srtp:                  # das Test-Telefon verschlüsselt nicht selbst: Ton nur in dieser Richtung
+            check(e.packets_recent() and not e.hears(1), "kein oder unverschlüsselter Ton am verschlüsselten Telefon")
+        (e if legt_auf else d).hangup()
+        check((d if legt_auf else e).wait_state("ended"), "Gegenseite spricht weiter")
+
+    lab.phone("LABa")                                           # 21, vor und nach dem verschlüsselten angemeldet
+    p = telefon("LABgig")
+    lab.phone("LABb")
+    q = telefon("LABc")
+    gespraech(q, p, "21", False)
+    gespraech(q, p, "21", True)
+    gespraech(p, q, "22", True)
+    d = lab.phone("LABd")
+    gespraech(d, p, "21", False)
+    gespraech(d, p, "21", True)
+
+
+@scenario
 def z8_blf(lab):
     """BLF-Taste: B (Cisco, 21) abonniert 22 (Event presence): frei, klingelt, spricht, frei; Druck auf die Taste holt den
     klingelnden Anruf heran. Unbekannter Anschluss 403, ohne Anmeldung 407"""
@@ -4961,6 +5046,44 @@ def z8_blf(lab):
     hoeren_sich(hol, out, "nach BLF-Heranholen: ")
     hol.hangup()
 
+
+@scenario
+@mit_postfach("21")
+def z9_rufumleitung_taste(lab):
+    """Softkey „Rufumleitung“ am 8845 (INVITE an service-uri-cfwdall-<Ziel>): gespeichert, Anzeige per REFER, 22 klingelt
+    statt 21; Voicemail *98, ohne Ziel aus; ungültiges Ziel abgelehnt"""
+    b, c, d = cisco_telefon(lab), lab.phone("LABc"), lab.phone("LABd")
+
+    def anzeige(ziel: str, vm: str) -> None:
+        ende = time.time() + 6
+        while time.time() < ende:
+            m = b.wait_notify(1)
+            if m and m.method == "REFER" and f"<fwdaddress>{ziel}</fwdaddress>" in m.body:
+                check(f"<tovoicemail>{vm}</tovoicemail>" in m.body and "<linenumber>1</linenumber>" in m.body, m.body)
+                return
+        raise Fehler(f"keine Anzeige der Rufumleitung auf {ziel or 'aus'}")
+
+    def taste(ziel: str, ok: bool = True) -> None:          # abgelehnt: 503, Kamailio macht daraus 500
+        g = b.call("service-uri-cfwdall" + (f"-{ziel}" if ziel else ""))
+        check(g.wait_state("ended", 10) and (g.status == 200) == ok, f"Softkey {ziel or 'aus'}: {g.state}, Status {g.status}")
+
+    try:
+        taste("22")
+        anzeige("22", "off")
+        out = d.call("21")
+        inc = c.wait_incoming()
+        check(inc, "22 klingelt nicht trotz Rufumleitung")
+        inc.answer()
+        check(out.wait_state("up"), "LABd nicht verbunden")
+        out.hangup()
+        check(inc.wait_state("ended"), "LABc spricht weiter")
+        taste("21", ok=False)
+        taste("*98")
+        anzeige("*98", "on")
+        taste("")
+        anzeige("", "off")
+    finally:
+        b.call("service-uri-cfwdall").wait_state("ended", 10)
 
 
 # --- Rand-Proxy (Abläufe RP): nur mit RAND_PUB (los.sh koppelt den Rand). Draußen im Netz RAND_NETZ: Amt (amt.test),

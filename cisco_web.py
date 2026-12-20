@@ -5,6 +5,7 @@ Nur mit ANLAGE=asterisk (anlage_asterisk.register). phoneapp.py kennt kein Cisco
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import json
 import os
@@ -21,6 +22,7 @@ from flask import jsonify, request
 
 import cisco_geraete
 import modul
+import telefon_tls
 from phoneapp import AppError
 
 ASYNC = True            # Neustarts der Telefone im eigenen Thread (der Test schaltet das ab)
@@ -33,8 +35,10 @@ ENDUNGEN = (".loads", ".sgn", ".sbn", ".zz", ".raw", ".xml", ".png", ".jpg", ".t
 GESCHUETZT = ("dialplan.xml", "softkey_cme.xml", "sip_germany/g3-tones.xml")
 # Firmware (Anfang des Namens der .loads) -> Telefontypen, wie im alten Tab „Telefon-Firmware“ (firmware.py)
 FIRMWARE_TYPEN = (("sip8845_65", ("8845", "8865")), ("sip88xx", ("8811", "8841", "8851", "8861")),
-                  ("sip6901", ("6901",)), ("ata192", ("ata",)), ("ata191", ("ata",)))
-TYPEN = cisco_geraete.TYPEN_88XX + ("6901", "ata")
+                  ("sip6901", ("6901",)), ("sip6911", ("6911",)), ("sip6945", ("6945",)), ("sip69xx", ("6921", "6941", "6961")),
+                  ("sip894x", ("8945",)), ("sip8941_8945", ("8945",)), ("sip9951", ("9951",)), ("sip9971", ("9971",)),
+                  ("ata192", ("ata",)), ("ata191", ("ata",)))
+TYPEN = tuple(t for r in cisco_geraete.REIHEN.values() for t in r)
 
 
 def pfad_pruefen(name: str) -> tuple[str, ...]:
@@ -181,16 +185,16 @@ def pruefen(m: dict, name: str, number: str, cisco) -> dict:
         raise AppError("Cisco-Angaben fehlen.")
     modell = str(cisco.get("modell", "")).strip()
     if modell not in cisco_geraete.MODELLE:
-        raise AppError("Modell: 8845, 6901 oder ata.")
+        raise AppError("Modell: " + ", ".join(cisco_geraete.MODELLE) + ".")
     try:
         mac = cisco_geraete.normal_mac(cisco.get("mac"))
     except ValueError as e:
         raise AppError(str(e)) from None
     neu = {"modell": modell, "mac": mac}
     t = str(cisco.get("typ") or "").strip()
-    if modell == "8845" and t and t != "8845":
-        if t not in cisco_geraete.TYPEN_88XX:
-            raise AppError("Typ: " + ", ".join(cisco_geraete.TYPEN_88XX) + ".")
+    if t and t != modell:
+        if t not in cisco_geraete.REIHEN[modell]:
+            raise AppError("Typ: " + ", ".join(cisco_geraete.REIHEN[modell]) + ".")
         neu["typ"] = t
     if modell == "ata":
         try:
@@ -237,12 +241,30 @@ def register(app, an) -> dict:
         doc = db.get("cisco", {})
         return cisco_geraete.sprache(doc.get("sprache"), {s["code"]: s["name"] for s in doc.get("sprachen", [])})
 
+    def tls() -> dict | None:
+        """Zertifikat für verschlüsselte Telefone, zugleich für Kamailio abgelegt; None: ohne Verschlüsselung weiter"""
+        if not (getattr(an, "datadir", None) and getattr(an, "geheim", None)):
+            return None
+        try:
+            t = telefon_tls.laden(db, an.geheim)
+            if t:
+                telefon_tls.schreiben(t, an.datadir)
+            meldung = "" if t else "Schlüssel nicht lesbar"
+        except (OSError, KeyError, ValueError) as e:
+            t, meldung = None, type(e).__name__
+        if meldung and meldung != zustand.get("tls_fehler"):
+            print(f"Cisco: Verschlüsselung nicht bereit ({meldung})", flush=True)
+        zustand["tls_fehler"] = meldung
+        return t
+
     def umgebung(regeln=True) -> dict:
         doc = db.get("cisco", {})
-        return {"host": os.environ.get("VM_HOST_IP", "").strip(), "tz": os.environ.get("TZ", ""),
+        server = [s["host"] for s in an.redundanz.server()] if an.redundanz else []
+        return {"host": server[0] if server else os.environ.get("VM_HOST_IP", "").strip(), "host2": server[1] if server else "", "tz": os.environ.get("TZ", ""),
                 "templates": cisco_templates.umgebung(doc, cisco_dir()),
                 "firmware": firmware(), "sprache": sprache(), "kurzwahl": doc.get("kurzwahl", {}),
                 "softkeys": cisco_softkeys.umgebung(doc), "tasten": cisco_tasten.umgebung(doc),
+                "itl": functools.partial(telefon_tls.itl, t) if (t := tls()) else None,
                 "regeln": doc.get("anpassungen", {}) if regeln else None}
 
     def intern() -> list[str]:
@@ -256,12 +278,13 @@ def register(app, an) -> dict:
         60 s überschreibt so nie eine frische Datei mit einem älteren Stand (Nummer, Kennwort)."""
         ordner = cisco_dir()
         with sperre:
+            tls()                        # auch ohne Cisco-Telefone: Kamailio braucht das Zertifikat für Port 5063
             if m is None:
                 m = app.config["PHONEAPP_MOBILE"]["mobiles"]()
             if not any(v.get("cisco") for v in m.values()) and not ordner.exists():
                 return
             try:
-                cisco_geraete.schreiben(ordner, m, anzeige_fn(), umgebung(), intern())
+                cisco_geraete.schreiben(ordner, m, anzeige_fn(), {**umgebung(), "amt": an.einstellungen()["amt"]}, intern())
                 zustand["letzter_fehler"] = ""
             except (OSError, KeyError, ValueError) as e:
                 meldung = type(e).__name__
@@ -314,16 +337,38 @@ def register(app, an) -> dict:
         neu = pruefen(m, name, number, cisco)
         alt = next((v.get("cisco") for k, v in m.items() if k.lower() == name.lower()), None)
         tid = cisco_templates.waehlen(db.get("cisco", {}), cisco, neu["modell"], alt)
+        if neu["modell"] == "8845" and (alt or {}).get("sicher"):
+            neu["sicher"] = True
         return {**neu, "template": tid} if tid else neu
 
     app.config["MAX_CONTENT_LENGTH"] = max(app.config.get("MAX_CONTENT_LENGTH") or 0, MAX_HOCHLADEN)
     app.config["CISCO_PRUEFEN"] = pruefen_mit_template
     app.config["CISCO_NEU"] = neu
+    def tasten_frei(c: dict) -> int:
+        """Tasten, die nach Leitungen und Phone-Button-Template für die Kurzwahlen des Telefons bleiben"""
+        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c["mac"])
+        return 0 if tpl else cisco_geraete.TASTEN - max(1, len(c.get("leitungen") or []))
+
+    def tasten_belegung(c: dict, eintraege: list[dict]) -> list[dict] | None:
+        """BLF- und Kurzwahltasten des Phone-Button-Templates mit ihrer Belegung am Telefon; None ohne Template"""
+        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c["mac"])
+        if not tpl:
+            return None
+        ist = dict(cisco_geraete.tastenplan(tpl, 1, eintraege)[1])
+        return [{"taste": i, "art": t["art"], "number": ist.get(i, {}).get("number", ""), "label": ist.get(i, {}).get("label", "")}
+                for i, t in enumerate(tpl, 1) if t["art"] not in ("leitung", "leer")]
+
+    def telefone() -> list[dict]:
+        """Alle Cisco-Telefone mit den Nummern ihrer Leitungen (Benutzerseite)"""
+        return [{"name": n, "nummern": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []] or [str(g["number"])]}
+                for n, g in sorted(app.config["PHONEAPP_MOBILE"]["mobiles"]().items()) if g.get("cisco")]
+
     def kurzwahl_telefone() -> list[dict]:
         """8845/88xx mit ihren Kurzwahltasten, im Format der Pools der CME (Tab Telefonbuch)"""
         kw = db.get("cisco", {}).get("kurzwahl", {})
         return [{"tag": n, "desc": n, "type": cisco_geraete.typ(g["cisco"]),
-                 "lines": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []], "speed": kw.get(g["cisco"]["mac"], [])}
+                 "lines": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []], "speed": kw.get(g["cisco"]["mac"], []),
+                 "frei": tasten_frei(g["cisco"]), "tasten": tasten_belegung(g["cisco"], kw.get(g["cisco"]["mac"], []))}
                 for n, g in sorted(app.config["PHONEAPP_MOBILE"]["mobiles"]().items())
                 if (g.get("cisco") or {}).get("modell") == "8845"]
 
@@ -332,10 +377,18 @@ def register(app, an) -> dict:
         if t is None:
             raise ValueError(f"Ein Telefon {name} mit Kurzwahltasten gibt es nicht.")
         mac = app.config["PHONEAPP_MOBILE"]["mobiles"]()[name]["cisco"]["mac"]
-        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), mac)
-        frei = cisco_geraete.TASTEN - (len(tpl) if tpl else max(1, len(t["lines"])))
-        if len(eintraege) > frei:
-            raise ValueError(f"An {name} sind nur {frei} Tasten frei.")
+        if t["tasten"] is not None:          # mit Template bestimmt es die Art, das Telefon nur Nummer und Beschriftung
+            arten = {x["taste"]: x["art"] for x in t["tasten"]}
+            if any(k.get("taste") not in arten for k in eintraege):
+                raise ValueError("Das Phone-Button-Template dieses Telefons hat sich geändert. Bitte die Seite neu laden.")
+            eintraege = [{**{x: k[x] for x in ("taste", "number", "label")},
+                          **({} if arten[k["taste"]] == "kurzwahl" else {"art": arten[k["taste"]]})} for k in eintraege]
+        elif len(eintraege) > t["frei"]:
+            raise ValueError(f"An {name} sind nur {t['frei']} Tasten frei.")
+        da = {str(n["number"]) for n in an.numbers()}
+        for k in eintraege:
+            if k.get("art") and k["number"] not in da:
+                raise ValueError(f"Besetztanzeige: Den Anschluss {k['number']} gibt es nicht.")
         with sperre:
             doc = db.get("cisco", {})
             kw = doc.setdefault("kurzwahl", {})
@@ -347,8 +400,33 @@ def register(app, an) -> dict:
         if neustart:
             neustarten([name])
 
-    app.config["CISCO"] = {"dateien_neu": dateien_neu, "sperre": sperre, "kurzwahl_telefone": kurzwahl_telefone,
-                           "kurzwahl_setzen": kurzwahl_setzen}
+    gezeigt: dict[tuple[str, int], str] = {}            # (Gerät, Leitung) -> zuletzt bestätigter Stand
+
+    def umleitung_zeigen(nummer: str = "", geraet: str = "") -> None:
+        """Rufumleitung „immer“ am Display der 8845/88xx: nach einer Änderung (nummer) und nach jeder Anmeldung (geraet)"""
+        um, a = app.config.get("UMLEITUNG"), agent()
+        if um is None or a is None:
+            return
+        for name, g in app.config["PHONEAPP_MOBILE"]["mobiles"]().items():
+            c = g.get("cisco") or {}
+            if c.get("modell") != "8845":
+                continue
+            leitungen = c.get("leitungen") or [{"nummer": str(g["number"])}]
+            if geraet and geraet.lower() not in {name.lower(), *(str(l.get("name", "")).lower() for l in leitungen)}:
+                continue
+            for i, l in enumerate(leitungen, 1):
+                if nummer and l["nummer"] != nummer:
+                    continue
+                ziel = um.stand(l["nummer"])["immer"]
+                if geraet and not ziel and gezeigt.get((name, i)) == "":
+                    continue
+                if a.umleitung_zeigen(name, i, "*98" if ziel == "voicemail" else ziel, ziel == "voicemail"):
+                    gezeigt[(name, i)] = ziel
+                else:
+                    print(f"Cisco: {name} hat die Anzeige der Rufumleitung nicht bestätigt", flush=True)
+
+    app.config["CISCO"] = {"dateien_neu": dateien_neu, "telefone": telefone, "sperre": sperre, "kurzwahl_telefone": kurzwahl_telefone,
+                           "kurzwahl_setzen": kurzwahl_setzen, "umleitung_zeigen": umleitung_zeigen}
 
     def mobil():
         return app.config["PHONEAPP_MOBILE"]
@@ -383,6 +461,28 @@ def register(app, an) -> dict:
 
         key = mobil()["aendern"](name, aendern, neustart=True)
         print(f"Cisco: {key} hat {len(nummern) + 1} Leitung(en)", flush=True)
+        return jsonify(ok=True, name=key)
+
+    @app.put("/api/cisco/verschluesselung/<name>")
+    def cisco_verschluesselung(name):
+        """{"an": true|false}: Signalisierung per TLS und Sprache per SRTP; das Telefon startet danach neu"""
+        an_ = (request.get_json(force=True) or {}).get("an")
+        if not isinstance(an_, bool):
+            raise AppError("Angabe fehlt.")
+        if an_ and not tls():
+            raise AppError("Das Zertifikat für die Telefone fehlt.")
+
+        def aendern(e: dict, alle: dict) -> None:
+            c = e.get("cisco") or {}
+            if c.get("modell") != "8845":
+                raise AppError("Verschlüsselung gibt es nur für Telefone der Reihe 8800.")
+            if an_:
+                c["sicher"] = True
+            else:
+                c.pop("sicher", None)
+
+        key = mobil()["aendern"](name, aendern, neustart=True)
+        print(f"Cisco: {key} Verschlüsselung {'ein' if an_ else 'aus'}", flush=True)
         return jsonify(ok=True, name=key)
 
     @app.post("/api/cisco/neustart/<name>")

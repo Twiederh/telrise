@@ -127,6 +127,21 @@ for n in ("kern8845_65.sbn", "rootfs8845_65.sbn", "gemeinsam.sbn"):
 (CD / "sip88xx.14-4-1-0301-6.loads").write_bytes(b"\x00\x01sig\x00kern88xx.sbn\x00gemeinsam.sbn\xff")
 (CD / "kern88xx.sbn").write_text("x")
 s, j = api("get", "/api/cisco/firmware")
+check([cisco_web.firmware_typen(x + ".loads") for x in ("SIP69xx.9-4-1-3SR3", "SIP6945.9-4-1-3SR2", "SIP6901.9-3-1-SR3-1", "sip894x.9-4-2SR2-2",
+       "sip9951.9-4-2SR2-2", "sip9971.9-4-2SR2-2")] == [("6921", "6941", "6961"), ("6945",), ("6901",), ("8945",), ("9951",), ("9971",)], "Firmware 69xx, 8945, 99xx")
+for n, (mo, ty) in enumerate((("6901", "6921"), ("6901", "6945"), ("8945", ""), ("9971", "9951"), ("9971", ""))):
+    mac = f"AABBCC0000{n:02d}"
+    st, jj = api("post", "/api/phoneapp/mobiles", json={"name": f"REIHE{n}", "dn": "21", "art": "telefon", "cisco": {"modell": mo, "mac": mac, "typ": ty}})
+    ci = app.config["PHONEAPP_MOBILE"]["mobiles"]().get(f"REIHE{n}", {}).get("cisco", {})
+    cnf = (CD / f"SEP{mac}.cnf.xml").read_text()
+    check(st == 200 and ci.get("typ", "") == ty and "{{" not in cnf and "lineMode" not in cnf and "<name>21</name>" in cnf, f"{mo}/{ty} angelegt {jj}")
+st, jj = api("put", "/api/cisco/typ/REIHE4", json={"typ": "9951"})
+check(st == 200, f"Typ 9971 -> 9951 {jj}")
+check(api("put", "/api/cisco/typ/REIHE4", json={"typ": "8851"})[0] == 400 and api("put", "/api/cisco/typ/REIHE2", json={"typ": "8845"})[0] == 400, "Typ nur aus der eigenen Reihe")
+for n in range(5):
+    api("delete", f"/api/phoneapp/mobiles/REIHE{n}")
+check([cisco_medien.firmware_fuer(x) for x in ("ATA190.1-2-2-003_SR2-1", "CP3905.9-4-1SR4-2", "ata192.11-2-4", "kern")]
+      == [["Cisco ATA 190"], ["Cisco 3905"], ["ATA 191/192"], []], "Firmware ohne eigenen Typ: Name aus der Datei")
 typen = {t["typ"]: t for t in j["typen"]}
 check(s == 200 and set(typen) == {"8845", "8851"} and typen["8851"]["auswahl"] == ["sip88xx.14-4-1-0301-6"]
       and typen["8845"]["auswahl"] == ["sip8845_65.14-4-1-0401-1"], f"Typen mit passender Auswahl {typen}")

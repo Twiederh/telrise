@@ -3,7 +3,7 @@
   const karte = document.getElementById("cisco-btn-card"), tab = document.getElementById("tab-cisco");
   if (!karte || !tab) return;
   const ART = { leitung: "Leitung", blf: "BLF-Kurzwahl", blf_holen: "BLF-Kurzwahl mit Heranholen", kurzwahl: "Kurzwahl", leer: "frei" };
-  let S = null, offen = null;
+  let S = null, offen = null, belegt = "";
   const url = (id) => `/api/cisco/tasten/${encodeURIComponent(id)}`;
   const zahl = (t, f) => t.tasten.filter(x => f(x.art)).length;
 
@@ -14,8 +14,8 @@
     }
     const std = S.templates.find(t => t.standard);
     karte.innerHTML = `<h2>Phone-Button-Templates <span class="count">${S.templates.length ? `(${S.templates.length})` : ""}</span></h2>
-      <div class="body"><div class="hint">Belegung der zehn Tasten neben dem Display der Cisco 88xx: Leitungen, BLF-Kurzwahlen (zeigen, ob ein Anschluss
-        spricht) und Kurzwahlen. Ohne Template kommen erst die Leitungen des Telefons, dann seine Kurzwahlen aus dem Tab Telefonbuch.</div></div>
+      <div class="body"><div class="hint">Art der zehn Tasten neben dem Display der Cisco 88xx: Leitung, BLF-Kurzwahl (zeigt, ob ein Anschluss
+        spricht) oder Kurzwahl. Welche Nummer darauf liegt, legst du darunter je Telefon fest. Ohne Template kommen erst die Leitungen des Telefons, dann seine Kurzwahlen aus dem Tab Telefonbuch.</div></div>
       <table><thead><tr><th>Name</th><th>Telefone</th><th>Leitungen</th><th>BLF</th><th>Kurzwahl</th><th></th></tr></thead><tbody>
       ${S.templates.map(t => `<tr><td>${esc(t.name)} ${t.standard ? badge(true, "Standard") : ""}</td>
         <td class="mono">${S.geraete.filter(g => (g.tasten || (std && std.id)) === t.id).map(g => esc(g.name)).join("<br>") || '<span class="muted">keine</span>'}</td>
@@ -28,27 +28,53 @@
         <div><label>Ausgangspunkt</label><select name="vorlage"><option value="">Eine Leitung</option>
           ${S.templates.map(t => `<option value="${esc(t.id)}">Kopie von ${esc(t.name)}</option>`).join("")}</select></div></div>
         <div class="actions"><button class="primary" type="submit">Template anlegen</button></div><div class="msg"></div></form></div>
-      <div class="body" id="bt-editor" style="border-top:1px solid var(--line)" hidden></div>`;
+      <div class="body" id="bt-editor" style="border-top:1px solid var(--line)" hidden></div>
+      ${S.geraete.length ? `<h2>Tasten je Telefon</h2><table><thead><tr><th>Telefon</th><th>Template</th><th>Leitungen</th><th>Belegt</th><th></th></tr></thead><tbody>
+      ${S.geraete.map(g => { const t = S.templates.find(x => x.id === (g.tasten || stdId())), b = g.belegung || [];
+        return `<tr><td class="mono">${esc(g.name)}</td><td>${t ? esc(t.name) : '<span class="muted">keins</span>'}</td><td class="mono">${esc(g.leitungen.join(", "))}</td>
+          <td>${t ? `${b.filter(x => x.number).length} von ${b.length} BLF/Kurzwahl` : ""}</td>
+          <td>${t ? `<button class="small" data-bel="${esc(g.name)}">Tasten belegen</button>` : '<span class="muted">erst ein Template zuordnen</span>'}</td></tr>`; }).join("")}</tbody></table>` : ""}
+      <div class="body" id="bt-belegen" hidden></div>`;
     if (offen) editor();
+    if (belegt) belegen(belegt);
   }
 
-  function zielHtml(t, i) {
-    if (t.art.startsWith("blf")) {
-      const da = S.anschluesse.some(a => a.nummer === t.number);
-      return `<select data-bt-f="number" aria-label="Taste ${i + 1}: Anschluss"><option value="">Anschluss wählen …</option>
-        ${t.number && !da ? `<option value="${esc(t.number)}" selected>${esc(t.number)} (gibt es nicht mehr)</option>` : ""}
-        ${S.anschluesse.map(a => `<option value="${esc(a.nummer)}" ${a.nummer === t.number ? "selected" : ""}>${esc(a.nummer)} ${esc(a.name || "")}</option>`).join("")}</select>`;
-    }
-    if (t.art === "kurzwahl") return `<input data-bt-f="number" value="${esc(t.number || "")}" maxlength="40" placeholder="Nummer" aria-label="Taste ${i + 1}: Nummer">`;
-    if (t.art === "leitung") return `<span class="muted">${offen.tasten.slice(0, i + 1).filter(x => x.art === "leitung").length}. Leitung des Telefons</span>`;
-    return "";
-  }
+  const stdId = () => (S.templates.find(t => t.standard) || {}).id || "";
 
   function hinweise() {
     const n = offen.tasten.filter(t => t.art === "leitung").length;
-    return S.geraete.filter(g => offen.telefone.includes(g.name) && g.leitungen !== n)
-      .map(g => `<div class="hint">${esc(g.name)} hat ${g.leitungen} ${g.leitungen === 1 ? "Nummer" : "Nummern"}, das Template ${n}: ${g.leitungen < n ? "Die übrigen Leitungstasten bleiben leer." : "Die übrigen Nummern fehlen am Telefon."}
-        Nummern ändern: oben „Leitungen ändern“.</div>`).join("");
+    return S.geraete.filter(g => offen.telefone.includes(g.name) && g.leitungen.length > n)
+      .map(g => `<div class="hint">${esc(g.name)} hat ${g.leitungen.length} Nummern, das Template ${n}: Die übrigen fehlen am Telefon.</div>`).join("");
+  }
+
+  // Tasten eines Telefons belegen: Die Art kommt aus dem Template, hier nur Nummer und Beschriftung
+  function belegenZeile(g, t, i, stelle) {
+    const kopf = `<td>${i + 1} <span class="muted">${i < 5 ? "links" : "rechts"}</span></td><td>${ART[t.art]}</td>`;
+    const wahl = (wert, leer, liste) => `<option value="">${leer}</option>${wert && !liste.some(a => a.nummer === wert) ? `<option value="${esc(wert)}" selected>${esc(wert)} (gibt es nicht mehr)</option>` : ""}
+      ${liste.map(a => `<option value="${esc(a.nummer)}" ${a.nummer === wert ? "selected" : ""}>${esc(a.nummer)} ${esc(a.name || "")}</option>`).join("")}`;
+    if (t.art === "leer") return "";
+    if (t.art === "leitung") return `<tr>${kopf}<td>${stelle === 0 ? `<span class="mono">${esc(g.nummer)}</span> <span class="muted">Nummer des Telefons</span>`
+      : `<select data-bel-l aria-label="Taste ${i + 1}: Leitung">${wahl(g.leitungen[stelle] || "", "keine", S.anschluesse.filter(a => a.nummer !== g.nummer))}</select>`}</td><td></td></tr>`;
+    const k = (g.belegung || []).find(x => x.taste === i + 1) || { number: "", label: "" };
+    return `<tr data-bel-t="${i + 1}">${kopf}<td>${t.art === "kurzwahl"
+      ? `<input data-bel-n list="bel-dl" value="${esc(k.number)}" maxlength="40" placeholder="Name suchen oder Nummer" aria-label="Taste ${i + 1}: Nummer">`
+      : `<select data-bel-n aria-label="Taste ${i + 1}: Anschluss">${wahl(k.number, "keine", S.anschluesse)}</select>`}</td>
+      <td><input data-bel-b value="${esc(k.label)}" maxlength="30" placeholder="wie Nummer" aria-label="Taste ${i + 1}: Beschriftung"></td></tr>`;
+  }
+
+  function belegen(name) {
+    const ed = document.getElementById("bt-belegen"), g = S.geraete.find(x => x.name === name);
+    const t = g && S.templates.find(x => x.id === (g.tasten || stdId()));
+    belegt = t ? name : "";
+    ed.hidden = !t;
+    if (!t) { ed.innerHTML = ""; return; }
+    let n = -1;
+    ed.innerHTML = `<form id="f-bel"><h3>Tasten von ${esc(name)} belegen</h3>
+      <div class="hint">Die Art jeder Taste kommt aus dem Template „${esc(t.name)}“. Nach dem Speichern startet das Telefon neu.</div>
+      <table><thead><tr><th>Taste</th><th>Art</th><th>Belegung</th><th>Beschriftung</th></tr></thead><tbody>
+      ${t.tasten.map((x, i) => belegenZeile(g, x, i, x.art === "leitung" ? ++n : 0)).join("")}</tbody></table>
+      <datalist id="bel-dl">${[...S.anschluesse, ...S.telefonbuch].map(a => `<option value="${esc(a.nummer)}">${esc(a.name || "intern")}</option>`).join("")}</datalist>
+      <div class="actions"><button class="primary" type="submit">Speichern und neu starten</button><button type="button" data-bel-zu="1">Schließen</button></div><div class="msg"></div></form>`;
   }
 
   function editor() {
@@ -62,13 +88,11 @@
         <span class="mono">${esc(g.name)}</span>&nbsp;(${esc(g.nummer)})</label>`).join("") || '<div class="muted">Noch kein Cisco 88xx angelegt.</div>'}
       <div id="bt-hinweise">${hinweise()}</div>
       <h3>Tasten</h3>
-      <div class="hint">Taste 1–5 links, 6–10 rechts neben dem Display, jeweils von oben. Freie Tasten am Ende füllt die Kurzwahl des Telefons aus dem Tab Telefonbuch.
+      <div class="hint">Taste 1–5 links, 6–10 rechts neben dem Display, jeweils von oben. Die Nummern dazu stehen unten unter „Tasten je Telefon“.
         „Mit Heranholen“: Klingelt der Anschluss, nimmt ein Druck auf die Taste den Anruf an.</div>
-      <table><thead><tr><th>Taste</th><th>Art</th><th>Ziel</th><th>Beschriftung</th></tr></thead><tbody>
+      <table><thead><tr><th>Taste</th><th>Art</th></tr></thead><tbody>
       ${offen.tasten.map((t, i) => `<tr data-bt-i="${i}"><td>${i + 1} <span class="muted">${i < 5 ? "links" : "rechts"}</span></td>
-        <td><select data-bt-f="art" aria-label="Taste ${i + 1}: Art">${Object.keys(ART).map(a => `<option value="${a}" ${a === t.art ? "selected" : ""}>${ART[a]}</option>`).join("")}</select></td>
-        <td>${zielHtml(t, i)}</td>
-        <td>${t.art === "leitung" || t.art === "leer" ? "" : `<input data-bt-f="label" value="${esc(t.label || "")}" maxlength="40" placeholder="wie Nummer" aria-label="Taste ${i + 1}: Beschriftung">`}</td></tr>`).join("")}
+        <td><select data-bt-f="art" aria-label="Taste ${i + 1}: Art">${Object.keys(ART).map(a => `<option value="${a}" ${a === t.art ? "selected" : ""}>${ART[a]}</option>`).join("")}</select></td></tr>`).join("")}
       </tbody></table>
       <label class="check"><input type="checkbox" name="neustart" ${offen.neustart ? "checked" : ""}> Betroffene Telefone danach neu starten</label>
       <div class="actions"><button class="primary" type="submit">Speichern</button><button type="button" data-bt-zu="1">Schließen</button></div><div class="msg"></div></form>`;
@@ -103,6 +127,19 @@
         S = r; offen = null; malen(); bearbeiten(r.id);
         return;
       }
+      if (f.id === "f-bel") {
+        const name = belegt;
+        const r = await api(`/api/cisco/belegung/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({
+          leitungen: [...f.querySelectorAll("[data-bel-l]")].map(x => x.value).filter(Boolean),
+          speed: [...f.querySelectorAll("[data-bel-t]")].map(z => ({ taste: +z.dataset.belT, number: z.querySelector("[data-bel-n]").value.trim(),
+            label: z.querySelector("[data-bel-b]").value.trim() })).filter(x => x.number) }) });
+        if (!r.ok) { showMsg(msg, false, r.error || "Fehler"); return; }
+        if (offen) merken();
+        S = r; malen();
+        showMsg(document.querySelector("#f-bel .msg"), true, "Gespeichert, das Telefon startet neu.");
+        dispatchEvent(new Event("cisco-geaendert"));
+        return;
+      }
       merken();
       const { id, name, standard, tasten, telefone, neustart } = offen;
       const r = await api(url(id), { method: "PUT", body: JSON.stringify({ name, standard, tasten, telefone, neustart }) });
@@ -116,16 +153,10 @@
   karte.addEventListener("change", (e) => {
     const x = e.target;
     if (x.name === "telefon" && x.closest("#f-bt")) { merken(); document.getElementById("bt-hinweise").innerHTML = hinweise(); return; }
-    if (!x.dataset.btF || x.dataset.btF === "label") return;
-    const i = +x.closest("[data-bt-i]").dataset.btI, t = offen.tasten[i], vorher = t.art;
-    merken();
-    if (x.dataset.btF === "art") {
-      if (!(vorher.startsWith("blf") && t.art.startsWith("blf"))) { t.number = ""; t.label = ""; }
-      editor();
-    } else if (t.art.startsWith("blf") && !t.label) {
-      t.label = (S.anschluesse.find(a => a.nummer === t.number) || {}).name || "";
-      editor();
-    }
+    if (x.dataset.btF) { merken(); document.getElementById("bt-hinweise").innerHTML = hinweise(); return; }
+    if (x.dataset.belN === undefined) return;
+    const b = x.closest("tr").querySelector("[data-bel-b]");      // Beschriftung aus dem Namen vorschlagen
+    if (!b.value) b.value = ([...S.anschluesse, ...S.telefonbuch].find(a => a.nummer === x.value.trim()) || {}).name?.slice(0, 30) || "";
   });
 
   karte.addEventListener("click", async (e) => {
@@ -133,6 +164,8 @@
     if (!b) return;
     const d = b.dataset;
     if (d.btEdit) bearbeiten(d.btEdit);
+    else if (d.bel) { belegen(d.bel); document.getElementById("bt-belegen").scrollIntoView({ behavior: "smooth", block: "start" }); }
+    else if (d.belZu) { belegt = ""; document.getElementById("bt-belegen").hidden = true; }
     else if (d.btZu) { offen = null; document.getElementById("bt-editor").hidden = true; }
     else if (d.btWeg) {
       if (!confirm("Phone-Button-Template löschen?")) return;

@@ -232,7 +232,7 @@ async function api(path, opts = {}) {
   // ---------- 2. Anbindung ----------
   const ZUSTAND = { "angemeldet": ["ok", "angemeldet"], "ohne Anmeldung": ["neutral", "ohne Anmeldung"], "abgelehnt": ["bad", "abgelehnt – Benutzername oder Kennwort falsch?"],
     "nicht erreichbar": ["bad", "nicht erreichbar"], "meldet sich an": ["warn", "meldet sich an …"], "": ["warn", "wird geprüft …"] };
-  const NAMEN = { provider: "Festnetz", fritzbox: "Fritz!Box", trunk: "TK-Anlage" };
+  const NAMEN = { provider: "Festnetz", siptrunk: "SIP-Trunk", fritzbox: "Fritz!Box", trunk: "TK-Anlage" };
 
   async function schrittAnbindung(el, g) {
     const D = await api("/api/anlage");
@@ -272,7 +272,7 @@ async function api(path, opts = {}) {
   // Formular für eine neue (l = null) oder vorhandene Leitung; Kennwort leer = unverändert
   function leitungForm(el, g, D, l) {
     const box = $("#leitung-form", el);
-    const arten = [["provider", "Provider (SIP-Anschluss)"], ["fritzbox", "Fritz!Box"], ["trunk", "TK-Anlage (feste Adresse)"]];
+    const arten = [["provider", "Provider (SIP-Anschluss)"], ["siptrunk", "SIP-Trunk (ein Konto, mehrere Rufnummern)"], ["fritzbox", "Fritz!Box"], ["trunk", "TK-Anlage (feste Adresse)"]];
     const startArt = l && arten.some(([k]) => k === l.art) ? l.art : "provider";
     box.innerHTML = `<form id="f-leitung" autocomplete="off">
         ${l ? `<h4 style="margin:12px 0 4px"></h4>` : ""}

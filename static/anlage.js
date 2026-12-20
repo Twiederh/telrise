@@ -173,9 +173,13 @@ async function api(path, opts = {}) {
   const zustand = (name) => {
     const a = APPS[name.toLowerCase()];
     if (!a) return badge("warn", "noch nie angemeldet");
+    // Zwei Server (Tab Redundanz): statt „angemeldet“ der Name des Servers; gelb = nur am Server in Bereitschaft
+    if (a.state === "angemeldet" && a.server) return `<span title="${a.server.some(s => s.aktiv) ? "Angemeldet am genannten Server"
+      : "Nur am Server in Bereitschaft angemeldet: Anrufe über den aktiven Server erreichen das Gerät nicht"}">${
+      a.server.map(s => badge(a.server.some(x => x.aktiv) ? "ok" : "warn", s.name)).join(" ")}</span>` + (a.ip ? ` <span class="muted mono">${esc(a.ip)}</span>` : "");
     if (a.state === "angemeldet") return badge("ok", "angemeldet") + (a.ip ? ` <span class="muted mono">${esc(a.ip)}</span>` : "");
     if (a.state === "abgemeldet") return badge("warn", "abgemeldet, klingelt nicht");
-    return badge("bad", `abgelaufen seit ${zeit(a.until)}`);
+    return badge("bad", `abgelaufen seit ${zeit(a.until)}`) + (a.unbekannt ? ` <span class="muted">${esc(a.unbekannt)} unbekannt</span>` : "");
   };
 
   const alleGeraete = () => D.anschluesse.flatMap(a => a.geraete.map(g => ({ ...g, nummer: a.nummer })));
@@ -212,19 +216,23 @@ async function api(path, opts = {}) {
     return [...muster].map((c, i) => c === "X" ? z[i] : c).join("");
   };
 
-  // Auswahl „Modell“ nennt den Telefontyp; alle 88xx teilen die Vorlage 8845 und unterscheiden sich nur im Typ (Firmware)
-  const ciscoAngaben = (m, mac, port) => ({ modell: /^88/.test(m) ? "8845" : m, ...(/^88/.test(m) && m !== "8845" ? { typ: m } : {}),
+  // Auswahl „Modell“ nennt den Telefontyp; eine Reihe teilt die Telefondatei (modell) und unterscheidet sich im Typ (Firmware).
+  // Wie REIHEN in cisco_geraete.py, auch für die Karte „Telefon-Firmware“
+  const REIHEN = window.CISCO_REIHEN = { 6901: ["6901", "6911", "6921", "6941", "6945", "6961"],
+    8845: ["8811", "8841", "8845", "8851", "8861", "8865"], 8945: ["8945"], 9971: ["9951", "9971"] };
+  const reihe = (t) => Object.keys(REIHEN).find(m => REIHEN[m].includes(t)) || t;
+  const ciscoAngaben = (m, mac, port) => ({ modell: reihe(m), ...(reihe(m) !== m ? { typ: m } : {}),
     mac, ...(m === "ata" ? { port } : {}) });
   // Felder für Cisco-Telefone (Anlegen und „Übernehmen“ eines gesehenen Geräts); erscheinen nur bei Art „Cisco-Telefon“
   const ciscoFelder = (w = {}) => `<div class="row cisco-felder" ${w.sichtbar ? "" : "hidden"}>
-      <div><label>Modell</label><select name="modell">${wahl([...["8811", "8841", "8845", "8851", "8861", "8865"].map(t => [t, "Cisco " + t]), ["6901", "Cisco 6901"], ["ata", "Cisco ATA 191/192"]], w.modell || "8845")}</select></div>
+      <div><label>Modell</label><select name="modell">${wahl([...Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), ["ata", "Cisco ATA 191/192"]], w.modell || "8845")}</select></div>
       <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" maxlength="17" placeholder="009E1EAC45AF" value="${esc(w.mac || "")}" ${w.mac && !w.hinweis ? "readonly" : ""}></div>
       <div class="cisco-port" ${w.modell === "ata" ? "" : "hidden"}><label>Port am ATA</label><select name="port">${wahl([["1", "1"], ["2", "2"]], w.port || "1")}</select></div></div>
       ${w.hinweis ? `<div class="hint">${esc(w.hinweis)}</div>` : ""}`;
 
   const formGeraet = (a) => `<form data-form="geraet" data-key="${esc(a.nummer)}">
       <div class="row"><div><label>Art</label><select name="art">${wahl([["app", "App (iPhone, iPad, Mac, Android, Windows)"],
-          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (88xx, 6901, ATA)"]] : [])], "app")}</select></div>
+          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (69xx, 88xx, 8945, 99xx, ATA)"]] : [])], "app")}</select></div>
         <div><label>Gerätename (ohne Leerzeichen, eindeutig)</label><input name="name" required maxlength="20" pattern="[A-Za-z0-9]{3,20}"
           title="3 bis 20 Buchstaben und Ziffern" placeholder="iPhoneKueche"></div></div>
       ${D.module && D.module.cisco !== false ? ciscoFelder() : ""}
@@ -273,25 +281,29 @@ async function api(path, opts = {}) {
 
   // Der Rand-Proxy (art rand) ist kein Standort für Anschlüsse; er hat einen eigenen Tab (static/rand.js)
   const orte = () => D.standorte.filter(s => s.art !== "rand");
-  const ARTEN = [["provider", "Provider (SIP-Anschluss)"], ["fritzbox", "Fritz!Box"], ["sip", "Anderes SIP-Konto"], ["trunk", "TK-Anlage (feste Adresse)"]];
+  const ARTEN = [["provider", "Provider (SIP-Anschluss)"], ["siptrunk", "SIP-Trunk (ein Konto, mehrere Rufnummern)"], ["fritzbox", "Fritz!Box"], ["sip", "Anderes SIP-Konto"], ["trunk", "TK-Anlage (feste Adresse)"]];
   const leitungName = (id) => (D.leitungen.find(l => l.id === id) || {}).name || "";
   const zustandLeitung = (l) => !l.kennwort_lesbar ? badge("bad", "Kennwort neu eingeben")
-    : D.standorte.some(s => s.art === "rand" && s.id === l.standort) ? badge("neutral", "über den Rand-Proxy")
+    : D.standorte.some(s => s.art === "rand" && s.id === l.standort) ? badge("neutral", "über den Proxy")
     : badge({ angemeldet: "ok", "ohne Anmeldung": "ok", "meldet sich an": "warn", "": "neutral" }[l.zustand] || "bad", l.zustand || "unbekannt");
 
   // w: Werte der Felder. Bei einer neuen Leitung die Vorgaben der gewählten Art, dazu was schon eingetippt ist.
   const formLeitung = (l, w = l || { ...D.vorgaben.provider, art: "provider" }) => {
     const feld = (n, t, extra = "") => `<div><label>${t}</label><input name="${n}" value="${esc(w[n] ?? "")}" ${extra}></div>`;
     const liste = (n, t, werte) => `<div><label>${t}</label><select name="${n}">${wahl(werte, w[n])}</select></div>`;
+    const proxy = `<div class="row">${feld("proxy", "Outbound Proxy", 'autocapitalize="none" spellcheck="false" maxlength="253" placeholder="leer = wie Server"')}
+        <div class="hint">Nur nötig, wenn der Anbieter neben Server bzw. Registrar einen anderen Namen dafür nennt. Es gilt derselbe Port.</div></div>`;
     return `<form data-form="leitung" data-key="${esc(l ? l.id : "neu")}" autocomplete="off">
       <div class="row">${liste("art", "Art", ARTEN)}${feld("name", "Name", 'required maxlength="60" placeholder="Festnetz"')}</div>
       <div class="row">${feld("host", w.art === "fritzbox" ? "Adresse der Fritz!Box" : "Server", 'required autocapitalize="none" spellcheck="false"')}
-        ${liste("standort", D.standorte.some(s => s.art === "rand") ? "Ort" : "Standort", D.standorte.map(s => [s.id, s.art === "rand" ? `Rand-Proxy (${s.name})` : s.name]))}</div>
-      <div class="row">${feld("benutzer", "Benutzername", 'autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"')}
+        ${liste("standort", D.standorte.some(s => s.art === "rand") ? "Ort" : "Standort", D.standorte.filter((s, i, a) => s.art !== "rand" || !a.some(x => x.art === "rand" && x.id < s.id))
+          .map(s => [s.id, s.art !== "rand" ? s.name : D.standorte.filter(x => x.art === "rand").length > 1 ? "Proxy (beide, immer einer aktiv)" : `Proxy (${s.name})`]))}</div>
+      <div class="row">${feld("benutzer", w.art === "siptrunk" ? "Benutzername (SIP-ID)" : "Benutzername", 'autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"')}
         <div><label>Kennwort</label><input name="kennwort" type="password" autocomplete="new-password" maxlength="128"
           placeholder="${l && l.kennwort_gesetzt ? (l.kennwort_lesbar ? "gespeichert, leer lassen zum Behalten" : "bitte neu eingeben") : ""}"></div></div>
       ${w.art === "fritzbox" ? `<div class="hint">In der Fritz!Box ein Telefoniegerät „Telefon (mit und ohne Anrufbeantworter)“ mit Anschluss „LAN/WLAN“
         anlegen. Dessen Benutzername und Kennwort gehören hierher. Je Leitung geht eine Rufnummer.</div>` : ""}
+      ${w.art === "siptrunk" ? proxy : ""}
       <div class="row"><div><label>Grenzen</label><label class="check"><input type="checkbox" name="ausland" ${w.ausland ? "checked" : ""}>
           Ausland, 0900 und 118xx erlauben</label></div><div class="row" style="margin:0">
         ${feld("minuten", "Minuten je Tag", 'type="number" min="1" max="1440" required')}
@@ -304,21 +316,23 @@ async function api(path, opts = {}) {
         <div class="row">${liste("transport", "Transport", [["udp", "UDP (unverschlüsselt)"], ["tcp", "TCP (unverschlüsselt)"], ["tls", "TLS (verschlüsselt)"]])}
           ${feld("port", "Port", 'type="number" min="1" max="65535" required')}</div>
         <div class="row">${liste("format", "Rufnummern wählen als", [["e164", "+49…"], ["ohneplus", "49…"], ["national", "0…"]])}
-          ${liste("absender", "Eigene Nummer melden in", [["pai", "P-Asserted-Identity"], ["from", "From"], ["konto", "gar nicht, das Konto bestimmt sie"]])}</div>
+          ${liste("absender", "Eigene Nummer melden in", [["pai", "P-Asserted-Identity"], ["ppi", "P-Preferred-Identity"], ["from", "From"], ["konto", "gar nicht, das Konto bestimmt sie"]])}</div>
+        <div class="hint">Außer bei „From“ steht im From immer der Benutzername (SIP-ID) der Leitung.</div>
+        ${w.art === "siptrunk" ? "" : proxy}
         <div class="row"><div><label>Anmeldung</label><label class="check"><input type="checkbox" name="anmelden" ${w.anmelden ? "checked" : ""}>
             bei der Gegenstelle anmelden</label></div>
           <div><label>Fax</label><label class="check"><input type="checkbox" name="t38" ${w.t38 ? "checked" : ""}>
             Fax mit T.38</label><div class="hint" style="margin:0">Kann der Anbieter kein T.38, geht das Fax von selbst als Ton (G.711). Ausschalten nur, wenn Faxe trotzdem scheitern.</div></div></div>
-        <div class="row"><div><label>Rand-Proxy</label><label class="check"><input type="checkbox" name="mehrfach" ${w.mehrfach ? "checked" : ""}>
+        <div class="row"><div><label>Proxy</label><label class="check"><input type="checkbox" name="mehrfach" ${w.mehrfach ? "checked" : ""}>
             Mehrfachanmeldung erlaubt</label><label class="check"><input type="checkbox" name="ersatz" ${w.ersatz ? "checked" : ""}>
             Ersatz Zentrale (nur ohne Mehrfachanmeldung)</label></div>
-          <div class="hint">Mehrfachanmeldung: Der Anbieter erlaubt mehrere Anmeldungen desselben Kontos (z. B. Client-Konten), Rand und Zentrale
-            können beide angemeldet sein. Ersatz Zentrale: Ist der Rand-Proxy länger weg, meldet die Zentrale die Leitung selbst an.</div></div>
+          <div class="hint">Mehrfachanmeldung: Der Anbieter erlaubt mehrere Anmeldungen desselben Kontos (z. B. Client-Konten), Proxy und Zentrale
+            können beide angemeldet sein. Ersatz Zentrale: Ist der Proxy länger weg, meldet die Zentrale die Leitung selbst an.</div></div>
         <div class="row"><div><label>Reserve</label><label class="check"><input type="checkbox" name="reserve" ${w.reserve ? "checked" : ""}>
             Reserveleitung</label></div><div class="hint">Anrufe über eine Reserveleitung klingeln bei allen Telefonen.</div></div></details>
       <div class="actions"><button class="primary" type="submit">${l ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
   };
-  const leitungWerte = (f) => ({ ...Object.fromEntries(["art", "name", "host", "standort", "benutzer", "minuten", "gleichzeitig", "transport", "port",
+  const leitungWerte = (f) => ({ ...Object.fromEntries(["art", "name", "host", "proxy", "standort", "benutzer", "minuten", "gleichzeitig", "transport", "port",
       "format", "absender", "gerufen"].map(n => [n, f.elements[n].value.trim()])),
     ausland: f.elements.ausland.checked ? 1 : 0, anmelden: f.elements.anmelden.checked ? 1 : 0, t38: f.elements.t38.checked ? 1 : 0,
     kennwort: f.elements.kennwort.value,
@@ -334,10 +348,11 @@ async function api(path, opts = {}) {
           ["Jitsi-Räume", D.jitsi.map(j => ({ nummer: j.number, name: j.name || j.room }))],
           ["Warteschlangen", D.module.warteschlangen === false ? [] : D.warteschlangen.map(q => ({ nummer: q.number, name: q.name }))],
           ["KI-Empfang", D.module.ki === false ? [] : [{ nummer: "ki", name: "" }, ...D.ki_personen.map(p => ({ nummer: "ki:" + p.anschluss, name: p.name }))]]].filter(([, l]) => l.length).map(([t, l]) =>
-          `<optgroup label="${t}">${wahl(l.map(z => [z.nummer, kiName(z.nummer) || `${z.nummer} ${z.name}`]), r && r.ziel)}</optgroup>`).join("")}</select></div>
+          `<optgroup label="${t}">${wahl(l.map(z => [z.nummer, kiName(z.nummer) || `${z.nummer} ${z.name}`]), r && r.ziel)}</optgroup>`).join("")}</select>
+          ${r || D.module.fax === false ? "" : '<div class="hint">Für ein neues Fax: Tab „Zusätzliche Leistungsmerkmale“, „Faxnummer anlegen“. Dort wird die Rufnummer gleich mit angelegt.</div>'}</div>
         ${D.standorte.some(s => s.art === "rand") ? `<div><label>Im Notbetrieb an</label><select name="notbetrieb_an">${wahl([["", "niemand (nur bei Anschlüssen: dessen Apps)"],
           ...D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`])], r && r.notbetrieb_an)}</select>
-          <div class="hint">Ist der Rand-Proxy von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Apps dieses Anschlusses.</div></div>` : "<div></div>"}</div>
+          <div class="hint">Ist der Proxy von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Apps dieses Anschlusses.</div></div>` : "<div></div>"}</div>
       <div class="actions"><button class="primary" type="submit">${r ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
   // Ziel „ki“ (Assistent fragt nach der Person) oder „ki:<Anschluss>“ (Person vorgewählt)
   const kiName = (z) => z === "ki" ? "KI-Empfang" : z && z.startsWith("ki:")
@@ -369,7 +384,11 @@ async function api(path, opts = {}) {
         <div class="hint">Jedes X übernimmt die Ziffer an derselben Stelle vom Ende der Rufnummer: XXX macht aus …4191286 die 286,
           1XX aus …4191078 die 178. Das Muster füllt beim Anlegen die interne Nummer vor.</div>
         <label class="check"><input type="checkbox" id="hinweis-ruf" ${D.einstellungen.hinweis_ruf ? "checked" : ""}>
-          Tischtelefone klingeln kurz, wenn ein Gespräch länger als 3 Sekunden gehalten wird. Abheben übernimmt es.</label></div>
+          Tischtelefone klingeln kurz, wenn ein Gespräch länger als 3 Sekunden gehalten wird. Abheben übernimmt es.</label>
+        <label class="check"><input type="checkbox" id="amt" ${D.einstellungen.amt ? "checked" : ""}>
+          Amtsholung: nach draußen mit einer 0 davor wählen.</label>
+        <div class="hint">Ortsnummer 0 2345, mit Vorwahl 0 069 …, Ausland 0 00 43 …. Interne Nummern ohne 0. Der Notruf geht mit und ohne 0.
+          Nummern ab 5 Stellen ohne 0 am Anfang gelten weiter als Ortsnummer. Nummern mit + und Mobilnummern gehen auch ohne Amts-0.</div></div>
       <table><thead><tr><th>Rufnummer</th><th>Intern</th><th>Name</th>${mehrere ? "<th>Standort</th>" : ""}<th>Geräte</th><th></th></tr></thead><tbody>
       ${D.anschluesse.map(a => `<tr><td class="mono">${esc(a.rufnummer || "")}</td><td class="mono">${esc(a.nummer)}</td><td>${esc(a.name)}</td>
         ${mehrere ? `<td>${esc(ort[a.standort])}</td>` : ""}
@@ -484,15 +503,17 @@ async function api(path, opts = {}) {
       <div class="hint">Taste 1 ist die Nummer des Telefons (${esc(g.nummer)}). Nach dem Speichern startet das Telefon neu.</div>
       <div class="actions"><button class="primary" type="submit">Speichern und neu starten</button></div><div class="msg"></div></form>`;
     k.innerHTML = `<h2>Cisco-Telefone <span class="count">(${geraete.length})</span></h2>
-      <table><thead><tr><th>Name</th><th>Modell</th><th>MAC</th><th>Nummer</th><th>Template</th><th>Weitere Leitungen</th><th>Zustand</th><th></th></tr></thead><tbody>
+      <table><thead><tr><th>Name</th><th>Modell</th><th>MAC</th><th>Nummer</th><th>Template</th><th>Weitere Leitungen</th><th>Verschlüsselung</th><th>Zustand</th><th></th></tr></thead><tbody>
       ${geraete.map(g => `<tr><td class="mono">${esc(g.name)}</td><td>${esc(modellName(g.cisco))}${g.cisco.port ? ` Port ${esc(g.cisco.port)}` : ""}</td>
         <td class="mono">${esc(g.cisco.mac)}</td><td>${nummerWahl(g, g.nummer)}</td><td>${templateWahl(g)}</td>
         <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `${g.leitungen.map((l, i) =>
             `<div>Taste ${i + 2}: ${esc(l.nummer)} ${zustand(l.name)}</div>`).join("")}
           <button class="small" data-act="auf" data-id="leitungen/${esc(g.name)}">${offen === `leitungen/${g.name}` ? "Schließen" : "Leitungen ändern"}</button>`}</td>
+        <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `<button class="small" data-act="cisco-sicher" data-name="${esc(g.name)}"
+          data-an="${g.cisco.sicher ? "" : "1"}" title="Signalisierung über TLS, Sprache über SRTP">${g.cisco.sicher ? "🔒 Ein – ausschalten" : "Einschalten"}</button>`}</td>
         <td>${zustand(g.name)}</td>
-        <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="8">${formLeitungen(g)}</td></tr>` : ""}`).join("")
-        || `<tr><td colspan="8" class="empty">Noch kein Cisco-Telefon. Unter Anschlüsse mit „+ Gerät“ anlegen.</td></tr>`}</tbody></table>
+        <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="9">${formLeitungen(g)}</td></tr>` : ""}`).join("")
+        || `<tr><td colspan="9" class="empty">Noch kein Cisco-Telefon. Unter Anschlüsse mit „+ Gerät“ anlegen.</td></tr>`}</tbody></table>
       ${GESEHEN.length ? `<div class="body">${GESEHEN.map(gesehen).join("")}</div>` : ""}
       <div class="body hint" style="border-top:1px solid var(--line)">DHCP-Option 150 = Adresse dieses Servers setzen. Firmware, Sprache, Klingeltöne,
         Hintergründe und Anpassungen der Telefondateien stehen in den Karten darunter.</div>`;
@@ -568,13 +589,16 @@ async function api(path, opts = {}) {
   }
 
   const formFax = (x) => `<form data-form="fax" data-key="${esc(x ? x.nummer : "")}" autocomplete="off">
-      <div class="row"><div><label>Nummer</label><input name="nummer" required inputmode="numeric" pattern="[1-9][0-9]{1,4}" title="2 bis 5 Ziffern"
-          placeholder="810" value="${esc(x ? x.nummer : "")}" ${x ? "disabled" : ""}></div>
+      ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="rufnummer" inputmode="tel" placeholder="06187 4191286"
+          value="${esc(x ? x.rufnummer || "" : "")}"><div class="hint">Neu oder schon vorhanden. Hier kommen Faxe an, und unter ihr wird gesendet. Leer = nur intern.</div></div>
+        <div><label>Leitung</label><select name="leitung">${wahl(D.leitungen.map(l => [l.id, l.name]), x && x.leitung)}</select></div></div>` : ""}
+      <div class="row"><div><label>Interne Nummer</label><input name="nummer" required inputmode="numeric" pattern="[1-9][0-9]{1,4}" title="2 bis 5 Ziffern"
+          placeholder="810" value="${esc(x ? x.nummer : "")}" ${x ? "disabled" : ""}>${x ? "" : '<div class="hint">Muss frei sein, sie darf kein Anschluss sein.</div>'}</div>
         <div><label>Name</label><input name="name" required maxlength="60" value="${esc(x ? x.name : "")}" placeholder="Fax Büro"></div></div>
       <div class="row"><div><label>Empfangene Faxe per Mail an (leer = nur hier)</label><input name="mail" type="email" maxlength="200"
           autocapitalize="none" spellcheck="false" value="${esc(x ? x.mail : "")}"></div>
-        <div><label>Rufnummer nach draußen (zum Senden)</label><select name="abgehend"><option value="">keine, nur empfangen</option>
-          ${wahl(D.rufnummern.map(r => [r.e164, r.e164]), x && x.abgehend)}</select></div></div>
+        <div class="abgehend-wahl" ${x && x.rufnummer ? "hidden" : ""}><label>Senden unter (ohne eigene Rufnummer)</label><select name="abgehend"><option value="">keine, nur empfangen</option>
+          ${wahl(D.rufnummern.filter(r => !x || r.e164 !== x.rufnummer).map(r => [r.e164, r.e164]), x && !x.rufnummer && x.abgehend)}</select></div></div>
       ${D.mail ? "" : `<div class="hint">Der Mailversand ist nicht eingerichtet (Tab Einstellungen). Faxe liegen dann nur hier.</div>`}
       <div class="actions"><button class="primary" type="submit">${x ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
 
@@ -582,9 +606,9 @@ async function api(path, opts = {}) {
     const ziel = (x) => D.rufnummern.filter(r => r.ziel === x.nummer).map(r => `<span class="mono">${esc(r.e164)}</span>`).join("<br>")
       || '<span class="muted">keine</span>';
     $("#fax-card").innerHTML = `<h2>Faxnummern <span class="count">(${D.faxe.length})</span></h2>
-      <div class="body"><div class="hint">Eine Faxnummer nimmt Faxe an, intern über ihre Nummer und von draußen, wenn eine Rufnummer darauf zeigt (Tab Anlage, Rufnummern).
+      <div class="body"><div class="hint">Eine Faxnummer nimmt Faxe an, intern über ihre Nummer und von draußen über ihre Rufnummer.
         Empfangene Faxe stehen unten als PDF und gehen auf Wunsch per Mail weiter. Wer sie auf seiner Benutzerseite sehen darf, steht im Tab Benutzer.</div></div>
-      <table><thead><tr><th>Nummer</th><th>Name</th><th>Mail</th><th>Nach draußen als</th><th>Rufnummern</th><th></th></tr></thead><tbody>
+      <table><thead><tr><th>Intern</th><th>Name</th><th>Mail</th><th>Nach draußen als</th><th>Rufnummern</th><th></th></tr></thead><tbody>
       ${D.faxe.map(x => `<tr><td class="mono">${esc(x.nummer)}</td><td>${esc(x.name)}</td><td>${x.mail ? esc(x.mail) : '<span class="muted">–</span>'}</td>
         <td class="mono">${x.abgehend ? esc(x.abgehend) : '<span class="muted">nur empfangen</span>'}</td><td>${ziel(x)}</td><td>${knoepfe("fax", x.nummer)}</td></tr>
         ${offen === `fax/${x.nummer}` ? `<tr><td colspan="6">${formFax(x)}</td></tr>` : ""}`).join("")
@@ -618,7 +642,7 @@ async function api(path, opts = {}) {
     if (window.UMGEBUNG && !AGENT) AGENT = !!(await window.UMGEBUNG.laden());
     if (D.standorte.some(s => s.proxy) && Date.now() - ZUSTAND_UM >= 30000) await zustandLaden();
     modulSichtbar(j.module || {});
-    APPS = Object.fromEntries((sl.apps || []).map(a => [a.name.toLowerCase(), a]));
+    APPS = Object.fromEntries((sl.apps_alle || sl.apps || []).map(a => [a.name.toLowerCase(), a]));
     hinweis(j.meldung);
     if (location.hash === "#cisco") await ladeCisco();       // Daten des Tabs „Cisco-Telefone“ nur, wenn er offen ist
     render();
@@ -664,7 +688,7 @@ async function api(path, opts = {}) {
   // Karten von anlage.js stehen in den Tabs Anlage, Einstellungen (Standorte), Cisco-Telefone und Fax (Faxnummern)
   const beide = (typ, f) => ["#tab-anlage", "#tab-einstellungen", "#tab-cisco", "#tab-merkmale"].forEach(t => $(t).addEventListener(typ, f));
   const EIGENE_AKTE = new Set(["auf", "kopie", "menue-hoeren", "weg", "geraet-weg", "kennwort", "menue-ansage",
-    "cisco-neustart", "cisco-ausblenden", "cisco-fw-weg", "qr"]);
+    "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "cisco-fw-weg", "qr"]);
   beide("click", async (e) => {
     const b = e.target.closest("button[data-act]");
     // nur eigene Knöpfe: im Tab Einstellungen liegen auch Karten anderer Skripte (Softphone, Zertifikat) mit data-act
@@ -705,6 +729,12 @@ async function api(path, opts = {}) {
     } else if (act === "cisco-neustart") {
       r = await api(`/api/cisco/neustart/${encodeURIComponent(name)}`, { method: "POST", body: "{}" });
       if (r.ok) alert(r.gesendet ? "Neustart gesendet." : "Neustart ließ sich nicht senden (das Telefon ist nicht angemeldet).");
+    } else if (act === "cisco-sicher") {
+      const ein = !!b.dataset.an;
+      if (confirm(ein ? `Verbindung von ${name} verschlüsseln?\n\nDas Telefon startet neu und merkt sich dabei das Zertifikat dieser Anlage. `
+          + "Löschen lässt es sich nur am Telefon selbst: Einstellungen → Administratoreinstellungen → Einstellungen zurücksetzen → Sicherheitseinstellungen."
+          : `Verschlüsselung von ${name} ausschalten? Das Telefon startet neu.`))
+        r = await api(`/api/cisco/verschluesselung/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ an: ein }) });
     } else if (act === "cisco-ausblenden") {
       r = await api(`/api/cisco/gesehen/${encodeURIComponent(key)}/ausblenden`, { method: "POST", body: "{}" });
     } else if (act === "cisco-fw-weg") {
@@ -732,9 +762,17 @@ async function api(path, opts = {}) {
       offen = "";
       return load();
     }
+    if (e.target.name === "transport" && f && f.dataset.form === "leitung") {       // üblicher Port, außer er ist eigens gewählt
+      const p = f.elements.port;
+      if (["5060", "5061"].includes(p.value)) p.value = e.target.value === "tls" ? "5061" : "5060";
+      return;
+    }
     if (e.target.name === "art" && f && f.dataset.form === "leitung") {      // Vorgaben der Art einsetzen, Eingetipptes bleibt
       const l = D.leitungen.find(x => String(x.id) === f.dataset.key), w = leitungWerte(f);
-      const { benutzer, ausland, minuten, gleichzeitig, ...technik } = D.vorgaben[w.art];
+      const { benutzer, proxy, ausland, minuten, gleichzeitig, ...technik } = D.vorgaben[w.art];
+      // Grenzen nur ersetzen, wenn sie noch auf einer Vorgabe stehen
+      for (const [n, wert] of [["minuten", minuten], ["gleichzeitig", gleichzeitig]])
+        if (Object.values(D.vorgaben).some(v => String(v[n]) === w[n])) technik[n] = wert;
       f.outerHTML = formLeitung(l, { ...w, ...technik, offen: f.querySelector("details").open || !technik.anmelden });
       const k = $("#leitung-card form").elements;
       k.kennwort.value = w.kennwort;
@@ -752,21 +790,27 @@ async function api(path, opts = {}) {
       }
       return;
     }
-    if (e.target.id !== "hinweis-ruf") return;
-    const r = await api("/api/anlage/einstellungen", { method: "PUT", body: JSON.stringify({ hinweis_ruf: e.target.checked }) });
+    const feld = { "hinweis-ruf": "hinweis_ruf", amt: "amt" }[e.target.id];
+    if (!feld) return;
+    const r = await api("/api/anlage/einstellungen", { method: "PUT", body: JSON.stringify({ [feld]: e.target.checked }) });
     if (!r.ok) alert(r.error || "Fehler");
     load();
   });
 
   beide("input", (e) => {
     const f = e.target.form;
-    if (!f || f.dataset.form !== "anschluss") return;
+    if (!f || !["anschluss", "fax"].includes(f.dataset.form)) return;
     if (e.target.name === "nummer") f.dataset.selbst = "1";        // selbst getippt: das Muster überschreibt nichts mehr
     if (e.target.name !== "rufnummer") return;
     const r = e.target.value.trim(), w = f.querySelector(".abgehend-wahl");
     if (w) w.hidden = !!r;
-    if (!f.dataset.key && !f.dataset.selbst && D.kurz_muster)
-      f.elements.nummer.value = e164(r).replace(/[^0-9]/g, "").length >= D.kurz_muster.length ? ausMuster(D.kurz_muster, e164(r)) : "";
+    const da = D.rufnummern.find(x => x.e164 === e164(r));
+    if (da && f.elements.leitung) f.elements.leitung.value = da.leitung;
+    if (!f.dataset.key && !f.dataset.selbst && D.kurz_muster) {
+      const n = e164(r).replace(/[^0-9]/g, "").length >= D.kurz_muster.length ? ausMuster(D.kurz_muster, e164(r)) : "";
+      // beim Fax nur eine freie Nummer vorschlagen, die aus dem Muster gehört oft schon einem Anschluss
+      f.elements.nummer.value = f.dataset.form === "fax" && D.anschluesse.some(a => a.nummer === n) ? "" : n;
+    }
   });
 
   beide("submit", async (e) => {
@@ -827,7 +871,15 @@ async function api(path, opts = {}) {
         music: f.elements.music.value, announce: f.elements.announce.checked, aufzeichnen: f.elements.aufzeichnen.checked });
       if (art === "rufnummer") Object.assign(b, { nummer: e164(v("nummer")), leitung: v("leitung"), ziel: v("ziel"),
         ...(f.elements.notbetrieb_an ? { notbetrieb_an: v("notbetrieb_an") } : {}) });
-      if (art === "fax") Object.assign(b, { mail: v("mail"), abgehend: v("abgehend") || null });
+      if (art === "fax") {
+        Object.assign(b, { mail: v("mail"), abgehend: v("abgehend") || null,
+          ...(f.elements.rufnummer ? { rufnummer: v("rufnummer") && e164(v("rufnummer")), leitung: v("leitung") } : {}) });
+        const da = b.rufnummer && D.rufnummern.find(x => x.e164 === b.rufnummer && x.ziel !== key);
+        if (da) {                                // gehört bisher einem anderen Ziel: auf das Fax umstellen
+          if (!confirm(`Die Rufnummer ${da.e164} klingelt bisher bei ${kiName(da.ziel) || da.ziel}. Künftig als Faxnummer verwenden?`)) { btn.disabled = false; return; }
+          b.umziehen = true;
+        }
+      }
       r = await api(url(art, key), { method: "PUT", body: JSON.stringify(b) });
     }
     btn.disabled = false;

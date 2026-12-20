@@ -63,6 +63,9 @@ RE_NAME = re.compile(r"^[a-z0-9._+-]{1,64}$")
 RE_SIPUSER = re.compile(r"^[A-Za-z0-9._+-]{1,64}$")
 
 
+PROXY_AUSFALL = 120   # s ohne Antwort des anderen Servers, bis Jigasi auf diesen umgestellt wird
+
+
 class JitsiError(ValueError):
     pass
 
@@ -695,6 +698,44 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
     def klassen() -> list[dict]:
         """Wartemusik: Klassen aus dem Tab Voicemail (CME); die Anlage hat nur ihre Klasse default"""
         return moh_classes(_read(cfgdir / "musiconhold.conf")) or ([{"id": "default", "name": "Standard"}] if anlage else [])
+
+    def proxy_waechter() -> None:
+        """Redundanz: Jigasi kennt nur einen Proxy (den Server, auf dem „Einrichten“ lief). Ist dieser Server aktiv und
+        antwortet der andere, auf den Jigasi zeigt, seit PROXY_AUSFALL s nicht, trägt er sich selbst ein (Jigasi startet
+        neu). Nur bei einem Ausfall, beim gewöhnlichen Umschalten bleibt Jigasi, wie es ist."""
+        red = getattr(getattr(anlage, "an", None), "redundanz", None)
+        if red is None or demo or not host_ip:
+            return
+        def runde():
+            if not (red.gekoppelt and red.z.get("aktiv") and settings()["host"]):
+                return
+            if time.time() - red.partner_zeit < PROXY_AUSFALL:
+                return
+            try:
+                partner_ip = socket.gethostbyname(red.z["partner"].split(":")[0])
+            except (OSError, KeyError):
+                return
+            with lock:
+                props = parse_props(read_props())
+                m = model(props, host_ip, conf_port)
+                if m["server"] or str(m["proxy_port"]) != str(conf_port) or resolve(m["proxy"]) != partner_ip:
+                    return
+                write_props(set_props(read_props(), changes_for(props, {"kamailio": True}, host_ip, conf_port)))
+            print(f"Jitsi: anderer Server antwortet nicht, Jigasi nutzt jetzt diesen Server als Proxy ({host_ip})", flush=True)
+        def schleife():
+            fehler = ""
+            while True:
+                time.sleep(60)
+                try:
+                    runde()
+                    fehler = ""
+                except Exception as e:        # noqa: BLE001 – Jitsi-Server nicht erreichbar: nächste Runde
+                    if str(e) != fehler:
+                        print(f"Jitsi: Proxy für Jigasi nicht umgestellt: {e}", flush=True)
+                    fehler = str(e)
+        threading.Thread(target=schleife, daemon=True, name="jigasi-proxy").start()
+
+    proxy_waechter()
 
     @app.errorhandler(JitsiError)
     def on_err(e):

@@ -318,7 +318,9 @@ check(ro["rand-app"]["rule"] == "PathPrefix(`/client/v1/`)" and ro["rand-app"]["
       and "tls" in ro["rand-app"], "Traefik: :443 /client/v1/ mit TLS")
 check(ro["rand-acme"]["rule"] == "PathPrefix(`/.well-known/acme-challenge/`)" and ro["rand-acme"]["entryPoints"] == ["web"],
       "Traefik: :80 nur /.well-known/acme-challenge/")
-check(set(ro) == {"rand-app", "rand-acme"}, "Traefik: sonst keine Router (alles andere 404)")
+check(ro["rand-zeuge"]["rule"] == "Path(`/client/v1/zeuge`)" and ro["rand-zeuge"]["priority"] > len(ro["rand-app"]["rule"]),
+      "Traefik: dritte Stelle geht vor /client/v1/ an den Dienst am Rand")
+check(set(ro) == {"rand-app", "rand-zeuge", "rand-acme"}, "Traefik: sonst keine Router (alles andere 404)")
 check(tj["tls"]["certificates"] == [{"certFile": ZERT, "keyFile": SCHL}], "Traefik: Zertifikat als PEM-Inhalt")
 alles = aus_r.getvalue()
 for g, name in ((PROVIDER, "Provider-Kennwort"), (APNS, "APNs"), (SCHL, "TLS-Schlüssel"), ("0123456789abcdef0123456789abcdef", "HA1")):
@@ -336,6 +338,11 @@ check(not (rd / "tls" / "cert.pem").exists() and not (rd / "tls" / "key.pem").ex
 check("tls" not in json.loads(tdat.read_text()), "tls null: Traefik ohne Zertifikat")
 check(json.loads((rd / "push.json").read_text()) is None, "push null: push.json null")
 check(not list(rd.rglob(".*.tmp")), "keine Zwischendateien")
+# öffentliche Adresse aus der Oberfläche der Zentrale
+for wert, soll in (("203.0.113.5", "203.0.113.5\n"), ("kaputt", "203.0.113.5\n"), (None, "")):
+    antwort.update(status=200, koerper=json.dumps({"ok": True, "notruf": None, "absender": {}, "rand": dict(rb2, oeffentlich=wert)}).encode())
+    abruf.abrufen()
+    check((rd / "oeffentlich").read_text() == soll, f"öffentliche Adresse {wert!r} -> {soll!r}")
 # kaputter Rand-Block: Fehler, nichts geschrieben
 vorher_l = (rd / "leitungen.json").read_bytes()
 antwort.update(status=200, koerper=json.dumps({"ok": True, "rand": {"ha1": "kaputt"}}).encode())
@@ -354,4 +361,22 @@ check(abruf.zustand_anhang() == "", "kaputt: kein Anhang")
 zj.write_text(json.dumps({"zeit": time.time(), "leitungen": None}))
 check(abruf.zustand_anhang() == "?leitungen=", "ohne Leitungen: leer")
 zj.unlink()
+# Automatisches Update: Vorgabe der Zentrale und Meldung
+uj, um = d / "rand" / "update.json", d / "zustand" / "update.json"
+uj.parent.mkdir(exist_ok=True)
+uj.unlink(missing_ok=True)
+sha = "a" * 40
+lies = lambda: json.loads(uj.read_text())
+abruf.update_schreiben(sha, None)
+check(lies() == {"ziel": sha, "auto": True, "jetzt": 0}, "ältere Zentrale ohne Schalter: an")
+abruf.update_schreiben(sha, {"auto": False, "jetzt": 5})
+abruf.update_schreiben("main; rm", None)
+check(lies() == {"ziel": None, "auto": False, "jetzt": 5}, "Schalter bleibt, Version nur als SHA")
+check(abruf.update_anhang() == "", "ohne Dienst update kein Anhang")
+um.write_text(json.dumps({"version": sha, "stand": "aktuell", "zeit": time.time()}))
+check(abruf.update_anhang() == f"version={sha}&update=aktuell", "Version und Stand")
+check(abruf.update_anhang(time.time() + 301) == "", "alte Meldung zählt nicht")
+um.write_text(json.dumps({"version": "x&y", "stand": "a&b=1", "zeit": time.time()}))
+check(abruf.update_anhang() == "", "nur feste Zeichen")
+um.unlink()
 print("alle Prüfungen ok")

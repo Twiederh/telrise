@@ -110,14 +110,34 @@ check(an.daten().leitungen[0]["t38"] == 0, "ohne Feld bleibt T.38 aus")
 ok("leitung", str(lid), t38=True)
 nein("leitung", str(lid), "T.38", t38="vielleicht")
 ok("rufnummer", "+4961874191296", neu=True, leitung=lid, ziel="8100")
-ok("fax", "8100", name="Fax Büro", mail="fax@example.invalid", abgehend="+4961874191296")
-check(an.daten().faxe[0]["abgehend"] == "+4961874191296", "Faxnummer mit Rufnummer nach draußen")
 r = c.delete("/api/anlage/fax/8100")
 check(r.status_code == 400 and "Wird noch benutzt: Rufnummer +4961874191296" in r.get_json()["error"], "benutzte Faxnummer bleibt")
+ok("fax", "8100", name="Fax Büro", mail="fax@example.invalid", abgehend="+4961874191296")
+check(an.daten().faxe[0]["abgehend"] == "+4961874191296", "Faxnummer mit Rufnummer nach draußen")
 check(c.delete("/api/anlage/fax/8101").get_json()["ok"], "unbenutzte Faxnummer gelöscht")
 check([x["nummer"] for x in an.daten().faxe] == ["8100"], "nur noch 8100")
 r = c.delete("/api/anlage/rufnummer/+4961874191296")
 check(r.status_code == 400 and "Fax 8100" in r.get_json()["error"], "Rufnummer, die eine Faxnummer nach draußen nutzt, bleibt")
+
+# --- Rufnummer gleich im Fax-Formular (wie beim Anschluss) ---
+fax = lambda n: next(f for f in c.get("/api/anlage").get_json()["faxe"] if f["nummer"] == n)
+nrn = lambda: {r["e164"]: r["ziel"] for r in an.daten().rufnummern}
+ok("fax", "8200", neu=True, name="Neu", rufnummer="+4961874191297", leitung=lid)
+check(nrn()["+4961874191297"] == "8200" and fax("8200")["rufnummer"] == fax("8200")["abgehend"] == "+4961874191297", "Faxnummer mit neuer Rufnummer")
+ok("anschluss", "298", neu=True, name="Versehen", standort=1, rufnummer="+4961874191298", leitung=lid)
+nein("fax", "8201", "gehört schon zu 298", neu=True, name="x", rufnummer="+4961874191298", leitung=lid)
+check("8201" not in [f["nummer"] for f in an.daten().faxe], "nichts halb angelegt")
+ok("fax", "8201", neu=True, name="Umzug", rufnummer="+4961874191298", leitung=lid, umziehen=True)
+check(nrn()["+4961874191298"] == "8201", "Rufnummer vom Anschluss übernommen")
+ok("fax", "8200", name="Neu", rufnummer="+4961874191299", leitung=lid)
+check("+4961874191297" not in nrn() and nrn()["+4961874191299"] == "8200", "Rufnummer gewechselt")
+ok("fax", "8200", name="Neu", rufnummer="", leitung=lid, abgehend=None)
+check("+4961874191299" not in nrn() and fax("8200")["abgehend"] is None, "Rufnummer weggenommen")
+check(c.delete("/api/anlage/fax/8200").get_json()["ok"], "Fax ohne Rufnummer gelöscht")
+r = c.delete("/api/anlage/fax/8201").get_json()
+check(not r["ok"] and "Anschluss 298" in r["error"], "Nummer, unter der noch ein Anschluss anruft, bleibt")
+check(c.delete("/api/anlage/anschluss/298").get_json()["ok"] and c.delete("/api/anlage/fax/8201").get_json()["ok"]
+      and "+4961874191298" not in nrn(), "Löschen nimmt die eigene Rufnummer mit")
 
 
 # --- Senden (fax_anlage.py) ---
@@ -161,8 +181,7 @@ check([x["id"] for x in app.config["FAX"]["received"]()] == ["20261218-1-1"], "e
 check(c.get("/api/vmapps/fax/files/20261218-1-1.pdf").status_code == 404, "PDF fehlt: 404")
 check(c.get("/static/fax.js").status_code == 200, "fax.js wird ausgeliefert")
 l = c.get("/api/fax").get_json()
-check(l["ok"] and [x["id"] for x in l["received"]] == ["20261218-1-1"] and isinstance(l["sent"], list)
-      and {x["nummer"] for x in l["absender"]} >= {"8100", "21"}, f"Übersicht für den Tab Fax: {l}")
+check(l["ok"] and [x["id"] for x in l["received"]] == ["20261218-1-1"] and isinstance(l["sent"], list), f"Übersicht für den Tab Fax: {l}")
 en = app.config["FAX"]["enabled"]
 check(en() if callable(en) else en, "Fax an")
 

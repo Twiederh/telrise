@@ -68,7 +68,7 @@ def namen_aussen(x):
     a, b = x.index("<sipLines>"), x.index("</sipLines>")
     return re.findall(r"<name>(.*?)</name>", x[:a] + x[b:])
 for m in cg.MODELLE:
-    vor = (cg.VORLAGEN / (m + ".xml")).read_text(encoding="utf-8").replace("{{LOCALE}}", "SIP_German_Germany")
+    vor = cg._vorlage(m).replace("{{LOCALE}}", "SIP_German_Germany")
     t = fall(m, "X", "5006AB818C20")
     check(namen_aussen(t) == namen_aussen(vor), "<name> außerhalb sipLines unverändert " + m)
     check(re.findall(r"<name>(.*?)</name>", t[t.index("<sipLines>"):t.index("</sipLines>")]) == ["22"],
@@ -105,6 +105,7 @@ check(t.count("geheimXYZ") == 1 and "<displayName>{{KENNWORT}} {{HOST}}</display
 check(re.search(r"<versionStamp>\d+</versionStamp>", t), "Stand eingesetzt")
 
 # Wählplan
+assert 'MATCH="0112" Timeout="0"' in cg.dialplan(["21"], amt=True) and "0112" not in cg.dialplan(["21"])
 dp = cg.dialplan(["21", "210", "12", "123", "11"])
 regeln = re.findall(r'MATCH="([^"]*)" Timeout="(\d)"', dp)
 check(regeln[:2] == [("110", "0"), ("112", "0")], "110/112 zuerst, Timeout 0")

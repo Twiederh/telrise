@@ -10,7 +10,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from flask import jsonify, request
+from flask import Response, jsonify, request
 
 import agent
 
@@ -33,11 +33,22 @@ class Client:
     def aufruf(self, methode: str, pfad: str, daten: dict | None = None, zeitlimit: int = ZEITLIMIT):
         """Antwort des Agenten als Objekt; Fehler als AgentFehler mit Status und deutscher Meldung"""
         roh = json.dumps(daten).encode() if daten is not None else None
-        req = urllib.request.Request(self.url + pfad, data=roh, method=methode, headers={
-            "Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=zeitlimit) as r:
+            with self.oeffnen(methode, pfad, roh, zeitlimit=zeitlimit) as r:
                 return json.loads(r.read() or b"{}")
+        except TimeoutError:
+            raise AgentFehler(503, NICHT_ERREICHBAR, zeitablauf=True)
+        except (OSError, ValueError):
+            raise AgentFehler(503, NICHT_ERREICHBAR)
+
+    def oeffnen(self, methode: str, pfad: str, koerper=None, laenge: int | None = None, zeitlimit: int = 120):
+        """Offene Antwort des Agenten (auch für Dateien); koerper: Bytes oder Datei mit laenge"""
+        kopf = {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}
+        if laenge is not None:
+            kopf |= {"Content-Type": "application/gzip", "Content-Length": str(laenge)}
+        req = urllib.request.Request(self.url + pfad, data=koerper, method=methode, headers=kopf)
+        try:
+            return urllib.request.urlopen(req, timeout=zeitlimit)
         except urllib.error.HTTPError as e:
             try:
                 j = json.loads(e.read() or b"{}")
@@ -123,11 +134,68 @@ def register(app, url: str, token: str, nach_module=None) -> None:
     def dienste_sicherung():
         return antwort(lambda: ag.aufruf("POST", "/sicherung", {}))
 
+    def name_pruefen(name):
+        return None if isinstance(name, str) and agent.SICHERUNG_NAME.fullmatch(name) \
+            else (jsonify(ok=False, error="Sicherung nicht gefunden"), 404)
+
+    @app.post("/api/dienste/einspielen")
+    def dienste_einspielen():
+        name = (request.get_json(silent=True) or {}).get("name")
+        return name_pruefen(name) or antwort(lambda: ag.aufruf("POST", "/einspielen", {"name": name}))
+
+    @app.delete("/api/dienste/sicherungen/<name>")
+    def dienste_sicherung_loeschen(name):
+        return name_pruefen(name) or antwort(lambda: ag.aufruf("DELETE", f"/sicherungen/{name}"))
+
+    @app.get("/api/dienste/sicherungen/<name>")
+    def dienste_sicherung_holen(name):
+        """Herunterladen: durchgereicht, ohne die Datei im Speicher zu halten"""
+        falsch = name_pruefen(name)
+        if falsch:
+            return falsch
+        try:
+            r = ag.oeffnen("GET", f"/sicherungen/{name}")
+        except AgentFehler as e:
+            return jsonify(ok=False, error=e.text), e.status
+        def teile():
+            with r:
+                while stueck := r.read(1 << 18):
+                    yield stueck
+        return Response(teile(), mimetype="application/gzip", headers={
+            "Content-Length": r.headers.get("Content-Length", ""), "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="cme-anlage-{name}"'})
+
+    @app.put("/api/dienste/sicherungen")
+    def dienste_sicherung_hochladen():
+        request.max_content_length = agent.HOCHLADEN_MAX
+        if not request.content_length:
+            return jsonify(ok=False, error="Keine Datei"), 400
+        def arbeit():
+            with ag.oeffnen("PUT", "/sicherungen/hochladen", request.stream, request.content_length) as r:
+                return json.loads(r.read() or b"{}")
+        return antwort(arbeit)
+
     @app.get("/api/dienste/auftrag/<aid>")
     def dienste_auftrag(aid):
         if not agent.AUFTRAG_ID.fullmatch(aid):
             return jsonify(ok=False, error="Auftrag unbekannt"), 404
         return antwort(lambda: {"auftrag": ag.aufruf("GET", f"/auftrag/{aid}")})
+
+    @app.get("/api/dienste/wartung")
+    def dienste_wartung():
+        return antwort(lambda: ag.aufruf("GET", "/wartung"))
+
+    @app.put("/api/dienste/wartung")
+    def dienste_wartung_setzen():
+        return antwort(lambda: ag.aufruf("PUT", "/wartung", request.get_json(silent=True) or {}))
+
+    @app.post("/api/dienste/wartung/pruefen")
+    def dienste_wartung_pruefen():
+        return antwort(lambda: ag.aufruf("POST", "/wartung/pruefen", request.get_json(silent=True) or {}, zeitlimit=45))
+
+    @app.post("/api/dienste/wartung/jetzt")
+    def dienste_wartung_jetzt():
+        return antwort(lambda: ag.aufruf("POST", "/wartung/jetzt", {}))
 
     @app.put("/api/dienste/module")
     def dienste_module():

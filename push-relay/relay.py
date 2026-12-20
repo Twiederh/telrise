@@ -473,12 +473,13 @@ FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 
 
 def fcm_body(token: str, data: dict[str, str]) -> dict:
-    """Nachricht für FCM v1. Nur Datenfelder (Strings), hohe Priorität, 30 s gültig: die App zeigt den Anruf selbst."""
+    """Nachricht für FCM v1. Nur Datenfelder (Strings), hohe Priorität; die App zeigt Anruf bzw. Nachricht selbst.
+    Anrufe gelten 30 s, Chat-Nachrichten einen Tag (Gerät gerade ohne Netz)."""
     return {
         "message": {
             "token": token,
             "data": {k: str(v) for k, v in data.items()},
-            "android": {"priority": "high", "ttl": "30s"},
+            "android": {"priority": "high", "ttl": "86400s" if data.get("type") == "chat" else "30s"},
         }
     }
 

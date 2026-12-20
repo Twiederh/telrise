@@ -23,6 +23,11 @@ class CmeMessagingService : FirebaseMessagingService() {
             android.os.Handler(android.os.Looper.getMainLooper()).post { SipCore.onAppEvent(HashMap(data)) }
             return
         }
+        // Neue Nachricht (Chat): Mitteilung zeigen, keine SIP-Anmeldung nötig
+        if (data["type"] == "chat") {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { Chat.push(HashMap(data)) }
+            return
+        }
         // Abbruch-Push: nichts zu tun, das CANCEL kommt per SIP und beendet die Anzeige (CallNotification)
         if (data["cancel"] == "1" || data["cancel"] == "true") return
         // Anmeldung auffrischen, damit das INVITE ankommt (Kamailio wartet bis 30 s auf die Anmeldung).

@@ -48,4 +48,5 @@ assert ruf(**{**gut, "REMOTE_ADDR": "172.30.0.14"})[0] == "403"
 assert ruf(**{**gut, "HTTP_X_CME_TELEFON": "x"})[0] == "403"
 assert ruf(**{**gut, "PATH_INFO": "/api/anlage"})[0] == "404"
 assert t.geraet_zu("192.0.2.7", {"A": "st2/192.0.2.7:5060", "B": "192.0.2.7:5060"}, {"A", "B"}) == "B"
+assert t.geraet_zu("192.0.2.7", {"schreibtisch": "192.0.2.7:5060"}, {"Schreibtisch"}) == "Schreibtisch"   # adr führt Namen klein
 print("ok")

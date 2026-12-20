@@ -5,6 +5,8 @@
 #   nur Mac:   ONLY=mac zsh build.command
 #   Mac-App für andere Macs: WEITERGABE=1 zsh build.command   (siehe unten, „Weitergabe“): beglaubigtes DMG,
 #                            wird auf apps.wiederhol.de hochgeladen (UPLOAD=0 schaltet das ab)
+#   iOS-App zu TestFlight: TESTFLIGHT=1 zsh build.command   (Archiv bauen und zu App Store Connect hochladen; nach jeder
+#                            neuen Version der iOS-App. Erst committen: Jede Build-Nummer geht nur einmal)
 # Die Mac-App wird nach dem Bauen nach /Applications/CMEPhone.app kopiert und neu gestartet
 # (INSTALL=0 schaltet das ab). Starte sie immer von dort – nicht aus build/DerivedData: dort ersetzt jeder
 # Build das Bundle, und macOS beendet die laufende App dabei.
@@ -68,6 +70,11 @@ if [ "${WEITERGABE:-0}" = "1" ]; then
   [ $FEHLT = 0 ] || exit 1
 fi
 
+if [ "${TESTFLIGHT:-0}" = "1" ]; then
+  ONLY=ios
+  case "$BUILD_HASH" in *+) say "FEHLER: erst committen, sonst passt die Build-Nummer nicht zum Stand"; exit 1;; esac
+fi
+
 say "--- Projekte erzeugen"
 # iOS-Spec ohne bzw. mit Local Push (Blöcke "# >>> LOCALPUSH" … "# <<< LOCALPUSH" in project.yml):
 # ohne Freigabe von Apple muss die Local-Push-Extension ganz raus, sonst lehnt TestFlight den Upload ab.
@@ -118,15 +125,32 @@ if [ "${MACSIGN:-1}" = "1" ]; then
 else
   MACSIGNARGS=("${SIGNARGS[@]}")
 fi
+schritt() {   # Name, Protokoll, Befehl …
+  say "--- $1"
+  local log="build-logs/$2"; shift 2
+  "$@" > "$log" 2>&1 || { say "FEHLER (siehe $log)"; grep -E "error:|status:" "$log" | sort -u | head -20 | tee -a "$LOG"; exit 1; }
+}
+# TestFlight: Release-Archiv, signieren und hochladen macht xcodebuild mit dem in Xcode angemeldeten Konto (Team 83BLV56527)
+if [ "${TESTFLIGHT:-0}" = "1" ]; then
+  ZIEL="$PWD/build/TestFlight"
+  rm -rf "$ZIEL" && mkdir -p "$ZIEL"
+  schritt "iOS-App für TestFlight bauen" testflight-bau.log xcodebuild -project CMEPhone.xcodeproj \
+    -scheme CMEPhone -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$DD" \
+    -archivePath "$ZIEL/CMEPhone.xcarchive" -allowProvisioningUpdates CME_BUILD_INFO="$BUILD_INFO" archive
+  OPT="$ZIEL/export.plist"
+  # manageAppVersionAndBuildNumber aus: sonst vergibt Apple eine andere Build-Nummer als die aus Git
+  /usr/libexec/PlistBuddy -c "Add :method string app-store-connect" -c "Add :destination string upload" \
+    -c "Add :teamID string 83BLV56527" -c "Add :signingStyle string automatic" \
+    -c "Add :manageAppVersionAndBuildNumber bool false" "$OPT" >/dev/null
+  schritt "zu TestFlight hochladen" testflight-upload.log xcodebuild -exportArchive \
+    -archivePath "$ZIEL/CMEPhone.xcarchive" -exportPath "$ZIEL" -exportOptionsPlist "$OPT" -allowProvisioningUpdates
+  say "=== fertig: Build $BUILD_NO ist bei App Store Connect (Verarbeitung dauert einige Minuten) ==="
+  exit 0
+fi
 if [ "${WEITERGABE:-0}" = "1" ]; then
   ZIEL="$PWD/build/Weitergabe"
   ZIP="$ZIEL/CMEPhone-$BUILD_NO.zip"
   rm -rf "$ZIEL" && mkdir -p "$ZIEL"
-  schritt() {   # Name, Protokoll, Befehl …
-    say "--- $1"
-    local log="build-logs/$2"; shift 2
-    "$@" > "$log" 2>&1 || { say "FEHLER (siehe $log)"; grep -E "error:|status:" "$log" | sort -u | head -20 | tee -a "$LOG"; exit 1; }
-  }
   # nur arm64: CMESIP.xcframework enthält keinen Intel-Teil
   schritt "Mac-App für andere Macs bauen" weitergabe-bau.log xcodebuild -project CMEPhoneMac.xcodeproj \
     -scheme CMEPhoneMac -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$DD" \

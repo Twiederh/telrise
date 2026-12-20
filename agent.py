@@ -16,6 +16,7 @@ Einziger Prozess mit Zugriff auf Docker. HTTP auf Port 9095 im internen Netz, je
   POST /zurueck                 Auftrag: vorige Version samt Sicherung von vor dem Update einspielen
   GET  /sicherungen, POST /sicherung
   GET  /auftrag/<id>
+  GET/PUT /wartung, POST /wartung/pruefen   Zeitfenster für Sicherung auf SMB und automatische Updates (wartung.py)
 
 Dienste und Module stehen als feste Listen hier, alles andere ergibt 400. `docker` läuft nur mit Argumentlisten.
 Lange Aufträge (Update, Zurück, Sicherung) laufen nacheinander in einem Arbeits-Thread; ihr Stand liegt in
@@ -43,10 +44,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zlib
 from datetime import datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
 from socketserver import ThreadingMixIn
+from wsgiref.util import FileWrapper
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 DIENSTE = ("web", "asterisk", "kamailio", "rtpengine", "relay", "wg", "sprache", "recorder", "whisper", "cisco", "ki-agent", "traefik", "agent")
@@ -124,13 +127,21 @@ EINSPIELEN_SH = ("set -e\n"
 
 # Sicherung im kurzlebigen Container (root): Archiv nur für root lesbar, es enthält .env mit allen Geheimnissen.
 # $1 = Name der Sicherung.
-SICHERN_SH = 'umask 077 && exec tar -czf "/z/$1" -C /q .'
+# tar endet mit 1, wenn sich beim Packen etwas geändert hat (cme-web läuft weiter, z. B. "./config: file changed as we
+# read it"): Das Archiv ist trotzdem vollständig, die Datenbank liegt als eigene Kopie darin. Erst ab 2 ist es ein Fehler.
+SICHERN_SH = 'umask 077; tar -czf "/z/$1" -C /q . || [ $? -eq 1 ]'
 
 # Statische Konfiguration von Traefik im eigenen Image (Dockerfile): legt der Agent beim Start an, wenn sie fehlt
 # (Update von B1 auf B2 durch den Agent von B1, der die Datei nicht kennt)
 TRAEFIK_VORLAGE = Path(__file__).resolve().parent / "installation" / "traefik" / "traefik.yml"
 TRAEFIK_CONTAINER = "cme-anlage-traefik"
 
+HOCHGELADEN = "-hochgeladen.tar.gz"      # Endung hochgeladener Sicherungen: Compose-Datei und Rechnerwerte von hier
+HOCHLADEN_MAX = 1024 * 1024 * 1024
+# Werte aus der .env einer hochgeladenen Sicherung. Nicht dabei, was zu diesem Server gehört (Adresse, Netz, Namen,
+# Schlüssel der Dienste) oder bestimmt, woher die Images kommen (IMAGE_PREFIX).
+HOCHGELADEN_WERTE = ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM",
+                     "VM_WHISPER_MODEL")
 SICHERUNG_NAME = re.compile(r"\d{8}-\d{6}-[0-9a-z]{1,12}\.tar\.gz")
 SHA = re.compile(r"[0-9a-f]{40}")
 AUFTRAG_ID = re.compile(r"[0-9a-f]{12}")
@@ -531,7 +542,32 @@ class Agent:
         self._umgebung_werte = {}              # Auftrags-ID → Werte (nur im Speicher: Kennwort nie in auftraege.json)
         self.aktiv = None                      # ID des laufenden Auftrags
         self._auftraege = self._auftraege_laden()
+        import wartung
+        self.wartung = wartung.Wartung(self)
         threading.Thread(target=self._arbeiter, name="auftraege", daemon=True).start()
+
+    def wartung_starten(self):
+        threading.Thread(target=self.wartung.schleife, name="wartung", daemon=True).start()
+
+    def env_lesen_aktuell(self):
+        return env_lesen(self.env_datei)
+
+    def beschaeftigt(self):
+        """Läuft oder wartet ein Auftrag?"""
+        with self._daten:
+            return self.aktiv is not None or any(a.get("zustand") in ("wartet", "läuft") for a in self._auftraege)
+
+    def rolle(self):
+        """Rolle bei zwei Servern (redundanz.json im Volume config): haupt, zweit oder leer"""
+        rc, out = self.docker(self.compose("exec", "-T", "web", "python3", "-c",
+                                           "import json;print(json.load(open('/data/asterisk/redundanz.json')).get('rolle',''))"))
+        return (out or "").strip() if rc == 0 else ""
+
+    def gespraeche(self):
+        """Anzahl Gespräche in Asterisk (0, wenn nicht feststellbar: dann läuft Asterisk ohnehin nicht)"""
+        rc, out = self.docker(self.compose("exec", "-T", "asterisk", "asterisk", "-rx", "core show channels count"))
+        m = re.search(r"(\d+) active call", out or "") if rc == 0 else None
+        return int(m[1]) if m else 0
 
     # -- Docker ----------------------------------------------------------------------------------------------
 
@@ -703,6 +739,7 @@ class Agent:
     def _aufraeumen(self):
         namen = self.sicherungen_liste()
         geschuetzt = (self._vorige() or {}).get("sicherung")
+        namen = [n for n in namen if not n.endswith(HOCHGELADEN)]      # hochgeladene löscht nur der Administrator
         for n in namen[:-SICHERUNGEN_BEHALTEN]:
             if n != geschuetzt:
                 (self.sicherungen / n).unlink(missing_ok=True)
@@ -755,6 +792,8 @@ class Agent:
             raise Fehler(f"Sicherung {name} nicht lesbar: {e}")
         if not {".env", "docker-compose.yml"} <= set(dateien):
             raise Fehler(f"Sicherung {name} enthält .env oder docker-compose.yml nicht")
+        if name.endswith(HOCHGELADEN):
+            dateien = self._hochgeladen_anpassen(name, dateien)
         env = env_lesen(self.env_datei)
         # Einspielen mit dem cme-web-Image der Version aus der Sicherung (wohin es zurückgeht, schon geladen), nicht
         # mit dem laufenden: Nach einem gescheiterten Update wäre das das kaputte Image.
@@ -796,6 +835,50 @@ class Agent:
             if rc != 0 and "No such container" not in out:
                 self._schritt(aid, f"Traefik nicht entfernt: {_ende(out, 200)}")
 
+    def _hochgeladen_anpassen(self, name, dateien):
+        """Hochgeladene Sicherung (auch von einem anderen Server): Von ihrer .env gelten nur die Einstellungen aus
+        HOCHGELADEN_WERTE und die Version. Compose-Datei und Traefik-Konfiguration kommen nie aus dem Archiv, sondern
+        von hier oder zu dieser Version von GitHub: Was darin steht, liefe sonst mit Rechten auf dem ganzen Host."""
+        try:
+            fremd = env_text(dateien[".env"].decode("utf-8"))
+        except UnicodeDecodeError:
+            raise Fehler(f"Sicherung {name}: .env nicht lesbar, nichts angehalten")
+        hier = env_lesen(self.env_datei)
+        tag = fremd.get("IMAGE_TAG", "")
+        if not SHA.fullmatch(tag):
+            raise Fehler(f"Sicherung {name}: IMAGE_TAG in .env ist kein Commit-SHA, nichts angehalten")
+        if tag == hier.get("IMAGE_TAG"):
+            compose = self.compose_datei.read_bytes()
+            traefik = self.traefik_datei.read_bytes() if self.traefik_datei.is_file() else None
+        else:
+            if not self._auf_branch(tag):
+                raise Fehler(f"Version {tag[:7]} der Sicherung ist nicht auf {self._branch()}, nichts angehalten")
+            try:
+                compose, traefik = self.github(compose_adresse(tag)), self.github(traefik_adresse(tag))
+            except Exception as e:  # noqa: BLE001
+                raise Fehler(f"Dateien der Version {tag[:7]} nicht geladen, nichts angehalten: {e}")
+        werte = {"IMAGE_TAG": tag}
+        for k in HOCHGELADEN_WERTE:
+            try:
+                if k in fremd:
+                    umgebung_pruefen(k, fremd[k])
+                    werte[k] = fremd[k]
+            except Fehler:
+                pass                           # unbrauchbarer Wert: der hiesige bleibt
+        module = self._module(fremd)
+        werte["COMPOSE_PROFILES"] = ",".join(module)
+        werte["WHISPER_URL"] = WHISPER_URL if "abschrift" in module else ""
+        kopie = self.ordner / "env.hochgeladen"
+        try:
+            _atomar_schreiben(kopie, self.env_datei.read_bytes(), 0o600)
+            env_setzen(kopie, werte)
+            aus = {".env": kopie.read_bytes(), "docker-compose.yml": compose}
+        finally:
+            kopie.unlink(missing_ok=True)
+        if traefik is not None:
+            aus["traefik.yml"] = traefik
+        return aus
+
     def _gesund_warten(self, aid):
         netz = env_lesen(self.env_datei).get("NETZ", "")
         if not netz:
@@ -816,6 +899,66 @@ class Agent:
     def _auftrag_sicherung(self, a):
         name = self._sicherung_anlegen(a["id"])
         self._aendern(a["id"], sicherung=name)
+
+    def _auftrag_sicherung_smb(self, a):
+        """Geplante Sicherung: anlegen wie „Jetzt sichern“, dann auf die SMB-Freigabe kopieren"""
+        name = None
+        try:
+            name = self._sicherung_anlegen(a["id"])
+            self._aendern(a["id"], sicherung=name)
+            self.wartung.hochladen(a["id"], name)
+        except Exception as e:  # noqa: BLE001
+            text = str(e) if isinstance(e, Fehler) else f"Kopie auf die Freigabe gescheitert: {type(e).__name__}: {e}"
+            self.wartung.sicherung_fertig(a, name, None, fehler=text)
+            raise Fehler(text)
+        self.wartung.sicherung_fertig(a, name, None)
+
+    def _auftrag_einspielen(self, a):
+        """Gewählte Sicherung einspielen. Vorher wird der jetzige Stand gesichert; „Zurück“ führt dorthin, und stirbt
+        der Agent mittendrin oder startet die Anlage nicht, kommt er von selbst wieder."""
+        aid, name = a["id"], a["sicherung"]
+        if not (self.sicherungen / name).is_file():
+            raise Fehler(f"Sicherung {name} fehlt")
+        alt_tag = env_lesen(self.env_datei).get("IMAGE_TAG", "")
+        vorher = self._vorige()
+        schutz = self.ordner / name                # das Aufräumen nach der neuen Sicherung darf sie nicht löschen
+        schutz.unlink(missing_ok=True)
+        os.link(self.sicherungen / name, schutz)
+        try:
+            jetzt = self._sicherung_anlegen(aid)
+            if not (self.sicherungen / name).exists():
+                os.link(schutz, self.sicherungen / name)
+        finally:
+            schutz.unlink(missing_ok=True)
+        compose_alt = self.compose_datei.read_bytes()
+        self._vorige_schreiben({"tag": alt_tag, "sicherung": jetzt, "version": alt_tag, "unterbrochen": True})
+        try:
+            self._einspielen(aid, name)
+            grund = "" if self._gesund_warten(aid) else f"cme-web meldete sich nicht binnen {GESUND_WARTEN} s"
+        except Exception as e:  # noqa: BLE001 – wie beim Update: nie halb eingespielt stehen lassen
+            if not isinstance(e, Fehler):
+                traceback.print_exc()
+            grund = str(e)
+            if "nichts angehalten" in grund or not any(s.startswith("Dienste anhalten")
+                                                       for s in self._auftrag(aid)["schritte"]):
+                self._vorige_schreiben(vorher)
+                raise Fehler(grund)
+        if grund:
+            self._schritt(aid, "Zurück auf den Stand von eben")
+            try:
+                self._einspielen(aid, jetzt)
+                self._gesund_warten(aid)
+            except Fehler as e:
+                raise Fehler(f"{grund}. Zurück fehlgeschlagen: {e}")
+            finally:
+                self._vorige_schreiben(vorher)
+            raise Fehler(f"{grund}. Der Stand von vorher läuft wieder.")
+        tag = env_lesen(self.env_datei).get("IMAGE_TAG", "")
+        self._vorige_schreiben({"tag": alt_tag, "sicherung": jetzt, "version": tag, "unterbrochen": False})
+        self._version_merken(tag)
+        if tag != alt_tag or self.compose_datei.read_bytes() != compose_alt:
+            self._schritt(aid, "Agent erneuern")
+            self._nachfolger_starten(aid)
 
     def _branch(self):
         """Branch der Updates aus der .env; Unbekanntes gilt als main"""
@@ -1091,9 +1234,72 @@ class Agent:
 
     # -- HTTP ------------------------------------------------------------------------------------------------
 
+    def _hochladen(self, environ):
+        """Archiv aus dem Anfragekörper in die Ablage, geprüft und unter eigenem Namen"""
+        try:
+            laenge = int(environ.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            laenge = 0
+        if not 0 < laenge <= HOCHLADEN_MAX:
+            raise Fehler("Datei leer oder größer als 1 GB")
+        if shutil.disk_usage(self.sicherungen).free < laenge + 512 * 1024 * 1024:
+            raise Fehler("Zu wenig freier Platz auf dem Server")
+        tmp = self.sicherungen / f".hochladen-{uuid.uuid4().hex}"
+        try:
+            with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+                while laenge:
+                    stueck = environ["wsgi.input"].read(min(laenge, 1 << 20))
+                    if not stueck:
+                        raise Fehler("Übertragung abgebrochen")
+                    f.write(stueck)
+                    laenge -= len(stueck)
+            namen = set()
+            try:
+                with tarfile.open(tmp, "r:gz") as t:
+                    for m in t:
+                        n = m.name[2:] if m.name.startswith("./") else m.name
+                        if n.startswith("/") or ".." in n.split("/") or not (m.isfile() or m.isdir()):
+                            raise Fehler(f"Keine Sicherung dieser Anlage (unerlaubter Eintrag {n[:80]})")
+                        if n in (".env", "docker-compose.yml", "config/cme-web.db", "config/sicherung.db"):
+                            namen.add(n)
+                        elif n not in (".", "", "traefik.yml") and n.split("/")[0] not in VOLUMES:
+                            raise Fehler(f"Keine Sicherung dieser Anlage (unbekannter Eintrag {n[:80]})")
+                        if n == ".env":
+                            tag = env_text(t.extractfile(m).read(KOERPER_MAX).decode("utf-8", "replace")).get("IMAGE_TAG", "")
+                            if not SHA.fullmatch(tag):
+                                raise Fehler("Keine Sicherung dieser Anlage (Version fehlt)")
+            except (tarfile.TarError, OSError, EOFError, zlib.error):
+                raise Fehler("Die Datei ist keine lesbare Sicherung (tar.gz)")
+            if not {".env", "docker-compose.yml"} <= namen or len(namen) < 3:
+                raise Fehler("Keine Sicherung dieser Anlage (Einstellungen fehlen)")
+            t0 = datetime.now()
+            while (self.sicherungen / f"{t0:%Y%m%d-%H%M%S}{HOCHGELADEN}").exists():
+                t0 += timedelta(seconds=1)
+            name = f"{t0:%Y%m%d-%H%M%S}{HOCHGELADEN}"
+            os.rename(tmp, self.sicherungen / name)
+            return 201, {"name": name}
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def _herunterladen(self, environ, start_response):
+        """GET /sicherungen/<name> als Datei; None, wenn es keine solche Anfrage ist"""
+        pfad = environ.get("PATH_INFO", "")
+        if environ.get("REQUEST_METHOD") != "GET" or not pfad.startswith("/sicherungen/") or not self._berechtigt(environ):
+            return None
+        datei = self.sicherungen / pfad[len("/sicherungen/"):]
+        if not SICHERUNG_NAME.fullmatch(datei.name) or datei.parent != self.sicherungen or not datei.is_file():
+            return None
+        f = open(datei, "rb")
+        start_response("200 OK", [("Content-Type", "application/gzip"),
+                                  ("Content-Length", str(os.fstat(f.fileno()).st_size))])
+        return FileWrapper(f, 1 << 18)
+
     def app(self):
         def anwendung(environ, start_response):
             try:
+                datei = self._herunterladen(environ, start_response)
+                if datei is not None:
+                    return datei
                 status, inhalt = self._behandeln(environ)
             except Exception:  # noqa: BLE001
                 traceback.print_exc()
@@ -1219,9 +1425,47 @@ class Agent:
                     liste.append({"name": n, "groesse": st.st_size,
                                   "zeit": datetime.fromtimestamp(st.st_mtime).astimezone().isoformat("T", "seconds")})
                 return 200, {"sicherungen": liste}
+            if pfad.startswith("/sicherungen/"):
+                name = pfad[len("/sicherungen/"):]
+                if name == "hochladen":
+                    nur("PUT")
+                    return self._hochladen(environ)
+                if not SICHERUNG_NAME.fullmatch(name) or not (self.sicherungen / name).is_file():
+                    return 404, {"fehler": "Sicherung nicht gefunden"}
+                nur("DELETE")
+                if name == (self._vorige() or {}).get("sicherung"):
+                    return 409, {"fehler": "Diese Sicherung braucht „Zurück zur vorigen Version“, sie bleibt."}
+                return self._exklusiv(lambda: ((self.sicherungen / name).unlink(missing_ok=True), (200, {"ok": True}))[1])
+            if pfad == "/einspielen":
+                nur("POST")
+                name = self._koerper(environ).get("name")
+                if not isinstance(name, str) or not SICHERUNG_NAME.fullmatch(name) or not (self.sicherungen / name).is_file():
+                    return 404, {"fehler": "Sicherung nicht gefunden"}
+                return self._versionsauftrag("einspielen", sicherung=name)
             if pfad == "/sicherung":
                 nur("POST")
                 return 202, {"auftrag": self.auftrag_anlegen("sicherung")["id"]}
+            if pfad == "/wartung":
+                if methode == "GET":
+                    return 200, self.wartung.fuer_oberflaeche()
+                nur("PUT")
+                try:
+                    return 200, self.wartung.setzen(self._koerper(environ))
+                except ValueError as e:
+                    return 400, {"fehler": str(e)}
+            if pfad == "/wartung/pruefen":
+                nur("POST")
+                try:
+                    return 200, {"meldung": self.wartung.smb_pruefen(self._koerper(environ).get("sicherung"))}
+                except ValueError as e:
+                    return 400, {"fehler": str(e)}
+                except Exception as e:  # noqa: BLE001 – Verbindung, Anmeldung, Rechte
+                    return 502, {"fehler": f"Freigabe nicht erreichbar: {type(e).__name__}: {e}"}
+            if pfad == "/wartung/jetzt":
+                nur("POST")
+                if not self.wartung.einstellungen()["sicherung"]["ziel"]:
+                    return 400, {"fehler": "Erst ein Ziel eintragen."}
+                return 202, {"auftrag": self.auftrag_anlegen("sicherung_smb")["id"]}
             if pfad.startswith("/auftrag/"):
                 nur("GET")
                 aid = pfad[len("/auftrag/"):]
@@ -1235,10 +1479,10 @@ class Agent:
         """Update oder Zurück anlegen, außer eines wartet oder läuft schon (zweiter Klick): dann 409."""
         with self._anlegen:
             with self._daten:
-                offen = any(a.get("art") in ("update", "zurueck") and a.get("zustand") in ("wartet", "läuft")
+                offen = any(a.get("art") in ("update", "zurueck", "einspielen") and a.get("zustand") in ("wartet", "läuft")
                             for a in self._auftraege)
             if offen:
-                return 409, {"fehler": "Ein Update oder Zurück läuft bereits."}
+                return 409, {"fehler": "Ein Update, Zurück oder Einspielen läuft bereits."}
             return 202, {"auftrag": self.auftrag_anlegen(art, **felder)["id"]}
 
     def _ausfuehren(self, args, was):
@@ -1410,6 +1654,7 @@ def main(argv=None):
         return registry_pruefen(env_lesen(ziel / ".env").get("IMAGE_PREFIX") or STANDARD_PREFIX, name, tag)
 
     agent = Agent(ziel, token, docker_ausfuehren, holen, registry)
+    agent.wartung_starten()
 
     def heilen():
         try:

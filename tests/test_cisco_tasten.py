@@ -11,17 +11,19 @@ from cisco_web import AppError
 
 L = {"art": "leitung"}
 assert cisco_tasten.pruefen([L, {"art": "blf", "number": "22", "label": " A  B "}, {"art": "leer"}]) == \
-    [L, {"art": "blf", "number": "22", "label": "A B"}]
-for falsch in ([], [{"art": "leer"}], [L] * 6, [L] * 11, [L, {"art": "blf", "number": ""}], [L, {"art": "kurzwahl", "number": "x<y"}]):
+    [L, {"art": "blf"}]             # das Template legt nur die Art fest
+for falsch in ([], [{"art": "leer"}], [L] * 6, [L] * 11, [L, {"art": "x"}]):
     try:
         cisco_tasten.pruefen(falsch)
     except AppError:
         continue
     raise AssertionError(falsch)
 
-tasten = [L, {"art": "blf", "number": "22", "label": "Anna & Co"}, {"art": "leer"}, L, {"art": "kurzwahl", "number": "030123", "label": ""},
-          {"art": "blf_holen", "number": "23", "label": "Bernd"}]
-umg = {"host": "192.0.2.1", "tasten": tasten, "kurzwahl": [{"number": "99", "label": "Eigene"}]}
+tasten = [L, {"art": "blf"}, {"art": "leer"}, L, {"art": "kurzwahl"}, {"art": "blf_holen"}, {"art": "kurzwahl"}, {"art": "kurzwahl"}]
+belegung = [{"taste": 2, "art": "blf", "number": "22", "label": "Anna & Co"}, {"taste": 6, "art": "blf_holen", "number": "23", "label": "Bernd"},
+            {"taste": 5, "number": "030123", "label": ""}, {"taste": 3, "number": "77", "label": "auf freier Taste"},
+            {"number": "99", "label": "Eigene"}]
+umg = {"host": "192.0.2.1", "tasten": tasten, "kurzwahl": belegung}
 geraet = {"name": "T", "password": "p", "mac": "AABBCCDDEEFF", "port": 1}
 x = ET.fromstring(cisco_geraete.telefondatei("8845", geraet, [{"nummer": "21", "anzeige": "21"}, {"nummer": "24", "anzeige": "24"}], umg))
 zeilen = [(z.get("button"), z.get("lineIndex"), z.findtext("featureID"), z.findtext("featureLabel"), z.findtext("featureOptionMask"))
@@ -29,8 +31,11 @@ zeilen = [(z.get("button"), z.get("lineIndex"), z.findtext("featureID"), z.findt
 assert zeilen == [("1", "1", "9", "21", None), ("4", "2", "9", "24", None), ("2", None, "21", "Anna & Co", "0"), ("5", None, "2", "030123", None),
                   ("6", None, "21", "Bernd", "1"), ("7", None, "2", "Eigene", None)], zeilen
 assert x.findtext("vendorConfig/lineMode") == "1"
+assert cisco_geraete.tastenplan(None, 2, [{"number": "99"}, {"number": "22", "art": "blf"}]) == \
+    ([1, 2], [(3, {"number": "99", "art": "kurzwahl"}), (4, {"number": "22", "art": "blf"})])
+assert cisco_geraete.tastenplan([L, L], 1, belegung) == ([1], [])
 ohne = cisco_geraete.telefondatei("8845", geraet, [{"nummer": "21", "anzeige": "21"}], {"host": "192.0.2.1"})
-assert "lineMode" not in ohne and 'button="1" lineIndex="1"' in ohne
+assert "<lineMode>1</lineMode>" in ohne and "<simplifiedNewCall>0<" in ohne and "<dateTemplate>D.M.Y<" in ohne and 'button="1" lineIndex="1"' in ohne
 
 
 class Praesenz:

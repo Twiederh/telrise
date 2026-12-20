@@ -470,7 +470,7 @@ s3, r3 = w.anfrage("POST", "/zurueck")
 ohne_abruf = not w.log
 w.agent._sperre.release()
 check(s == 202 and ohne_abruf, "Update antwortet sofort mit Auftrag, ohne GitHub und Registry in der Anfrage")
-check(s2 == 409 and r2["fehler"] == "Ein Update oder Zurück läuft bereits." and s3 == 409, "zweiter Klick: 409, kein zweiter Auftrag")
+check(s2 == 409 and r2["fehler"] == "Ein Update, Zurück oder Einspielen läuft bereits." and s3 == 409, "zweiter Klick: 409, kein zweiter Auftrag")
 a = w.warten(r["auftrag"])
 check(len([x for x in w.agent._auftraege if x["art"] == "update" and x["zustand"] not in ("fehler",)]) == 1,
       "nur ein Update-Auftrag")
@@ -1064,5 +1064,59 @@ check(a1["zustand"] == a2["zustand"] == "fertig" and w.env()["SMTP_HOST"] == "sm
       and w.env()["SIP_PUBLIC_IP"] == "203.0.113.5", "zwei Änderungen nacheinander")
 ids = [x[2] for x in w.log[n:] if x[0] == "docker"]
 check(set(ids) == {a1["id"], a2["id"]} and ids == sorted(ids, key=lambda i: i != a1["id"]), "Aufträge laufen getrennt")
+
+# --- Sicherung wählen: einspielen, herunterladen, hochladen, löschen ---
+def archiv(env=None, zusatz=(), compose=COMPOSE_NEU):
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w:gz") as t:
+        for n, inhalt in [("./.env", (env or ENV).encode()), ("./docker-compose.yml", compose),
+                          ("./config/sicherung.db", b"db"), *zusatz]:
+            i = tarfile.TarInfo(n); i.size = len(inhalt); t.addfile(i, io.BytesIO(inhalt))
+    return b.getvalue()
+
+w = Welt()
+alt = w.warten(w.anfrage("POST", "/sicherung", {})[1]["auftrag"])["sicherung"]
+agent.env_setzen(w.ziel / ".env", {"SIP_DOMAIN": "danach.test"})
+a = w.warten(w.anfrage("POST", "/einspielen", {"name": alt})[1]["auftrag"])
+check(a["zustand"] == "fertig" and w.env()["SIP_DOMAIN"] == "192.168.1.50", f"gewählte Sicherung eingespielt ({a['meldung']})")
+v = w.agent._vorige()
+check(v["unterbrochen"] is False and v["sicherung"] != alt, "Stand von vorher gesichert, Zurück führt dorthin")
+a = w.warten(w.anfrage("POST", "/zurueck", {})[1]["auftrag"])
+check(a["zustand"] == "fertig" and w.env()["SIP_DOMAIN"] == "danach.test", "Zurück nach dem Einspielen")
+check(w.anfrage("POST", "/einspielen", {"name": "../../etc/passwd"})[0] == 404, "fremder Name abgelehnt")
+
+kopf = []
+roh = b"".join(w.agent.app()({"REQUEST_METHOD": "GET", "PATH_INFO": f"/sicherungen/{alt}", "QUERY_STRING": "",
+                              "HTTP_AUTHORIZATION": "Bearer " + TOKEN}, lambda s, h: kopf.append(s)))
+check(kopf == ["200 OK"] and roh == (w.ziel / "sicherungen" / alt).read_bytes(), "Herunterladen")
+check(w.anfrage("GET", f"/sicherungen/{alt}", token="falsch")[0] == 401, "Herunterladen nur mit Token")
+
+fremd_env = ENV.replace("HOST_IP=192.168.1.50", "HOST_IP=10.9.9.9").replace("ghcr.io/twiederh", "boese.test/x") \
+    .replace("COMPOSE_PROFILES=", "COMPOSE_PROFILES=sprache,fremd") + "SMTP_HOST=mail.test\n"
+s1, r1 = w.anfrage("PUT", "/sicherungen/hochladen", roh=archiv(fremd_env))
+check(s1 == 201 and r1["name"].endswith("-hochgeladen.tar.gz"), "Hochladen")
+a = w.warten(w.anfrage("POST", "/einspielen", {"name": r1["name"]})[1]["auftrag"])
+e = w.env()
+check(a["zustand"] == "fertig" and e["HOST_IP"] == "192.168.1.50" and e["IMAGE_PREFIX"] == "ghcr.io/twiederh"
+      and e["SMTP_HOST"] == "mail.test" and e["COMPOSE_PROFILES"] == "sprache", f"hochgeladen: Rechnerwerte bleiben ({a['meldung']})")
+check((w.ziel / "docker-compose.yml").read_bytes() == COMPOSE_ALT, "Compose-Datei nie aus dem hochgeladenen Archiv")
+link = tarfile.TarInfo("./config/x"); link.type = tarfile.SYMTYPE; link.linkname = "/etc"
+b = io.BytesIO()
+with tarfile.open(fileobj=b, mode="w:gz") as t: t.addfile(link)
+for was, daten in (("kein Archiv", b"hallo"), ("Verweis", b.getvalue()), ("fremder Ordner", archiv(zusatz=[("./etc/x", b"1")])),
+                   ("Ausbruch", archiv(zusatz=[("./config/../../x", b"1")]))):
+    check(w.anfrage("PUT", "/sicherungen/hochladen", roh=daten)[0] == 400, f"Hochladen abgelehnt: {was}")
+check(not list((w.ziel / "sicherungen").glob(".hochladen*")), "keine Reste nach abgelehntem Hochladen")
+check(w.anfrage("DELETE", f"/sicherungen/{w.agent._vorige()['sicherung']}", {})[0] == 409, "Sicherung für Zurück bleibt")
+check(w.anfrage("DELETE", f"/sicherungen/{r1['name']}", {})[0] == 200
+      and r1["name"] not in w.agent.sicherungen_liste(), "Löschen")
+
+w = Welt()                                      # scheitert das Einspielen, läuft der alte Stand wieder
+alt = w.warten(w.anfrage("POST", "/sicherung", {})[1]["auftrag"])["sicherung"]
+agent.env_setzen(w.ziel / ".env", {"SIP_DOMAIN": "danach.test"})
+w.up_rc = [1]
+a = w.warten(w.anfrage("POST", "/einspielen", {"name": alt})[1]["auftrag"])
+check(a["zustand"] == "fehler" and w.env()["SIP_DOMAIN"] == "danach.test" and w.agent._vorige() is None,
+      f"Start scheitert: Stand von vorher ({a['meldung']})")
 
 print("alle Prüfungen bestanden")

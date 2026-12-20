@@ -1,0 +1,261 @@
+# Rand-Proxy als Portainer-Stack (Web-Editor oder Repository) hinter einem Traefik, der auf dem Server schon läuft.
+# Gleiche Dienste wie docker-compose.rand.yml (install.sh --rand), aber ohne eigenen Traefik, mit benannten Volumes und
+# Kopplung über Stack-Variablen. Entweder dieser Stack oder install.sh --rand, nicht beides auf einem Server.
+#
+# Variablen: Zentrale, Tab „Proxy“ → „Rand-Proxy koppeln“ → Block „Portainer“ kopieren, in Portainer unter
+# „Environment variables“ → „Advanced mode“ einfügen:
+#   IMAGE_TAG      Commit-SHA der Version (wie die Zentrale)
+#   RAND_HOST      öffentlicher Name des SIP-Gateways (SIP_GW_NAME der Zentrale); sein DNS-Eintrag zeigt auf diesen Server
+#   KOPPEL_CODE    Einmalcode, 30 min gültig. Darf danach stehen bleiben. Neu koppeln: neuen Code eintragen, aktualisieren.
+#   ZENTRALE       <Schlüssel der Zentrale>@<Tunneladresse dieses Rand-Proxys>
+# Nur falls abweichend:
+#   RAND_OEFFENTLICH                   öffentliche IPv4 hinter NAT; besser im Tab Proxy der Zentrale (gilt vor der Variable)
+#   TRAEFIK_NETZ (proxy), TRAEFIK_HTTP (http), TRAEFIK_HTTPS (https), TRAEFIK_RESOLVER (letsencrypt)
+#
+# Firewall des Servers: UDP 51820 (nur von der Zentrale), UDP/TCP 5060, TCP 5061, UDP 40000-40199; 80/443 hat Traefik;
+# TCP 5269 nur für den Chat mit fremden XMPP-Servern (Zentrale, Tab „XMPP“).
+# Aktualisieren: macht der Dienst update von selbst (Version der Zentrale; Schalter dort im Tab „Proxy“). Er benutzt die
+# Stack-Datei der neuen Version aus dem Repository und die Variablen dieses Stacks; eigene Änderungen an der Datei gehen
+# dabei verloren. Portainer zeigt weiter das eingetragene IMAGE_TAG: „Update the stack“ setzt den Proxy darauf zurück,
+# danach aktualisiert er sich wieder. Dienste, Variablen oder Version von Hand ändern geht weiter über Portainer.
+# fail2ban in kamailio sperrt auffällige Adressen für TCP 80/443 des ganzen Servers, also auch für andere Dienste
+# hinter demselben Traefik (F2B_IGNOREIP nimmt Adressen aus).
+# Stellt die Zentrale ihr Zertifikat per HTTP-01 aus, darf Traefik für RAND_HOST selbst nicht die HTTP-Challenge benutzen
+# (DNS-Challenge geht); der Router cme-rand-acme reicht sie an die Zentrale durch.
+name: cme-rand
+
+services:
+  wg:
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-wg
+    entrypoint: ["/usr/local/bin/wg.sh", "rand"]
+    network_mode: host
+    cap_add: [NET_ADMIN]
+    restart: unless-stopped
+    environment:
+      WG_DATA: /data/wg
+      KOPPEL_CODE: ${KOPPEL_CODE:-}
+      ZENTRALE: ${ZENTRALE:-}
+      TZ: Europe/Berlin
+    volumes:
+      - wg:/data/wg                     # Schlüssel, standort.json, rand/ (Abruf)
+      - zustand:/data/wg/zustand
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  kamailio:
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-kamailio
+    network_mode: host
+    restart: unless-stopped
+    cap_add: [NET_ADMIN]                # fail2ban sperrt per nftables
+    cpu_shares: 2048
+    environment:
+      KAMAILIO_ROLLE: rand
+      RAND_OEFFENTLICH: ${RAND_OEFFENTLICH:-}
+      F2B_IGNOREIP: ${F2B_IGNOREIP:-}
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - wg:/data/wg:ro
+      - zustand:/data/zustand      # Anmeldungen beim Anbieter, Notbetrieb (zustand.json 0600) für den Abruf
+      - kamailio:/data/kamailio
+    depends_on: [wg, rtpengine]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  rtpengine:
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-rtpengine
+    network_mode: host
+    restart: unless-stopped
+    cpu_shares: 4096
+    environment:
+      RTPENGINE_ROLLE: rand
+      RAND_OEFFENTLICH: ${RAND_OEFFENTLICH:-}   # leer = Adresse der Schnittstelle der Standardroute
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - wg:/data/wg:ro
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  # Weg vom vorhandenen Traefik in den Tunnel: weg-aussen hängt im Netz von Traefik, weg-innen im Host-Netz, dazwischen
+  # ein Unix-Socket. So bleibt der Tunnel für alle anderen Container zu (rand_weg.py).
+  weg-innen:
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-weg-innen
+    entrypoint: ["python3", "/usr/local/bin/rand_weg.py", "innen"]
+    network_mode: host
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - wg:/data/wg:ro
+      - weg:/weg
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  weg-aussen:
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-weg-aussen
+    entrypoint: ["python3", "/usr/local/bin/rand_weg.py", "aussen"]
+    networks: [proxy]
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      - weg:/weg:ro
+    depends_on: [weg-innen]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETZ:-proxy}
+      traefik.http.services.cme-rand.loadbalancer.server.port: "8080"
+      traefik.http.middlewares.cme-rand-rate.ratelimit.average: "10"
+      traefik.http.middlewares.cme-rand-rate.ratelimit.burst: "40"
+      # Apps von unterwegs, nur /client/v1/
+      traefik.http.routers.cme-rand.rule: Host(`${RAND_HOST:?RAND_HOST = öffentlicher Name des SIP-Gateways}`) && PathPrefix(`/client/v1/`)
+      traefik.http.routers.cme-rand.entrypoints: ${TRAEFIK_HTTPS:-https}
+      traefik.http.routers.cme-rand.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.cme-rand.middlewares: cme-rand-rate
+      traefik.http.routers.cme-rand.service: cme-rand
+      # Dritte Stelle für die Redundanz der Telefon-Server: hier am Proxy (Dienst zeuge), nicht in den Tunnel
+      traefik.http.services.cme-rand-zeuge.loadbalancer.server.port: "8081"
+      traefik.http.routers.cme-rand-zeuge.rule: Host(`${RAND_HOST}`) && Path(`/client/v1/zeuge`)
+      traefik.http.routers.cme-rand-zeuge.priority: "1000"
+      traefik.http.routers.cme-rand-zeuge.entrypoints: ${TRAEFIK_HTTPS:-https}
+      traefik.http.routers.cme-rand-zeuge.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.cme-rand-zeuge.middlewares: cme-rand-rate
+      traefik.http.routers.cme-rand-zeuge.service: cme-rand-zeuge
+      # Zertifikat der Zentrale per HTTP-01. Auch auf 443: Leitet Traefik :80 fest auf https um, folgt Let's Encrypt dorthin.
+      traefik.http.routers.cme-rand-acme.rule: Host(`${RAND_HOST}`) && PathPrefix(`/.well-known/acme-challenge/`)
+      traefik.http.routers.cme-rand-acme.entrypoints: ${TRAEFIK_HTTP:-http}
+      traefik.http.routers.cme-rand-acme.service: cme-rand
+      traefik.http.routers.cme-rand-acme-tls.rule: Host(`${RAND_HOST}`) && PathPrefix(`/.well-known/acme-challenge/`)
+      traefik.http.routers.cme-rand-acme-tls.entrypoints: ${TRAEFIK_HTTPS:-https}
+      traefik.http.routers.cme-rand-acme-tls.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.cme-rand-acme-tls.service: cme-rand
+
+  zeuge:
+    # Dritte Stelle für die Redundanz der beiden Telefon-Server (rand_zeuge.py): merkt sich, welcher aktiv sein darf.
+    # Ohne zweiten Server ohne Wirkung.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-zeuge
+    entrypoint: ["python3", "-u", "/usr/local/bin/rand_zeuge.py"]
+    network_mode: host
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      WG_DATA: /data/wg
+      ZEUGE_SOCKET: /weg/zeuge.sock
+      TZ: Europe/Berlin
+    volumes:
+      - wg:/data/wg:ro
+      - weg:/weg
+      - zeuge:/data/zeuge
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  relay:
+    # Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1 für Kamailio): Zugang (push.json) und Geräteschlüssel
+    # (geraete.json) aus dem Abruf, nur lesend. Die Dateien gehören root (0600, Ordner 0700, schreibt wg): deshalb als
+    # root, aber ohne Capabilities (kein DAC_OVERRIDE: liest nur Dateien, die root gehören).
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-relay
+    network_mode: host
+    restart: unless-stopped
+    user: "0"
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      RELAY_ROLLE: rand
+      RELAY_HTTP_HOST: 127.0.0.1
+      RELAY_LOCALPUSH_HOST: 127.0.0.1
+      RELAY_DATA_DIR: /data/relay      # nicht /data: gehört im Image dem Benutzer relay, root ohne DAC_OVERRIDE schreibt dort nicht
+      RELAY_RAND_DIR: /data/wg/rand
+      TZ: Europe/Berlin
+    volumes:
+      - relay:/data/relay
+      - wg:/data/wg:ro
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  xmpp:
+    # Chat mit fremden XMPP-Servern (TCP 5269, Prosody nur Server-zu-Server, rand_xmpp.py). Solange XMPP in der Zentrale
+    # ausgeschaltet ist, lauscht der Dienst nicht. Root liest die Dateien des Abrufs, Prosody läuft als eigener Benutzer.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-xmpp
+    entrypoint: ["python3", "/usr/local/bin/rand_xmpp.py"]
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, CHOWN, KILL]
+    environment:
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - wg:/data/wg:ro
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  update:
+    # Automatisches Update (rand_update.py): bringt den Proxy auf die Version der Zentrale, wartet dafür auf das Ende der
+    # Gespräche und geht bei einem Fehler zurück. An/aus und „Jetzt aktualisieren“: Zentrale, Tab „Proxy“. Hat als einziger
+    # Dienst Zugriff auf Docker (docker.sock = volle Rechte auf diesem Server), aber keinen offenen Port.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-update
+    entrypoint: ["python3", "-u", "/usr/local/bin/rand_update.py"]
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      UPDATE_ART: portainer
+      WG_DATA: /data/wg
+      IMAGE_PREFIX: ${IMAGE_PREFIX:-}
+      UPDATE_QUELLE: ${UPDATE_QUELLE:-}   # nur Tests: Ordner oder URL statt GitHub
+      TZ: Europe/Berlin
+      # Variablen des Stacks: daraus startet der Dienst die neue Version
+      RAND_HOST: ${RAND_HOST}
+      RAND_OEFFENTLICH: ${RAND_OEFFENTLICH:-}
+      F2B_IGNOREIP: ${F2B_IGNOREIP:-}
+      TRAEFIK_NETZ: ${TRAEFIK_NETZ:-}
+      TRAEFIK_HTTP: ${TRAEFIK_HTTP:-}
+      TRAEFIK_HTTPS: ${TRAEFIK_HTTPS:-}
+      TRAEFIK_RESOLVER: ${TRAEFIK_RESOLVER:-}
+    volumes:
+      - update:/data/update
+      - wg:/data/wg:ro
+      - zustand:/data/wg/zustand
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+volumes:
+  zeuge:
+  update:
+  wg:
+  zustand:
+  kamailio:
+  relay:
+  weg:
+
+networks:
+  proxy:
+    external: true
+    name: ${TRAEFIK_NETZ:-proxy}

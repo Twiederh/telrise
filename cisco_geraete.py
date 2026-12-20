@@ -1,4 +1,4 @@
-"""Erzeuger der Telefondateien für Cisco-Telefone (8845, 6901, ATA192) in der Anlage ohne CME.
+"""Erzeuger der Telefondateien für Cisco-Telefone (88xx, 69xx, 8945, 9951/9971, ATA19x) in der Anlage ohne CME.
 
 Ohne Flask, ohne Netz. Die Vorlagen unter cisco/vorlagen/ enthalten nur Platzhalter; hier werden
 Werte eingesetzt (immer escaped). Geschrieben wird atomar in das Volume `cisco`."""
@@ -8,9 +8,11 @@ import zlib
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-MODELLE = ("8845", "6901", "ata")
-# Telefontypen der Vorlage 8845 (gleiche Telefondatei, aber eigene Firmware: 8845/8865 sip8845_65, sonst sip88xx)
 TYPEN_88XX = ("8811", "8841", "8845", "8851", "8861", "8865")
+# Modell (= Telefondatei, Templates) -> Telefontypen (= Firmware). Der Typ, der wie das Modell heißt, steht nicht am Gerät.
+REIHEN = {"8845": TYPEN_88XX, "6901": ("6901", "6911", "6921", "6941", "6945", "6961"), "8945": ("8945",),
+          "9971": ("9951", "9971"), "ata": ("ata",)}
+MODELLE = tuple(REIHEN)
 # Sprache der Menues: Code -> Name des Ordners (SIP_<Name>/); de_DE ist der Standard
 SPRACHE_STANDARD = "de_DE"
 SPRACHE_EINGEBAUT = {"en_US": "English_United_States"}
@@ -20,9 +22,9 @@ TOENE = _HIER / "tools" / "cisco" / "SIP_Germany" / "g3-tones.xml"
 
 # Server und Port der Telefone (Kamailio, Tischtelefone)
 SIP_PORT = 5062
-# Transport laut Telefondatei: TCP (1) für 8845/6901, UDP (2) für das ATA
-_TRANSPORT = {"8845": "1", "6901": "1", "ata": "2"}
-_CODEC = {"8845": "g722", "6901": "g722", "ata": "g711ulaw"}
+# Transport laut Telefondatei: TCP (1) für die Telefone, UDP (2) für das ATA
+_TRANSPORT = {m: "2" if m == "ata" else "1" for m in MODELLE}
+_CODEC = {m: "g711ulaw" if m == "ata" else "g722" for m in MODELLE}
 
 _ZONEN = {
     "W. Europe Standard/Daylight Time": (
@@ -60,18 +62,20 @@ def zeitzone(tz):
     return "Greenwich Standard Time"
 
 
-def dialplan(nummern):
+def dialplan(nummern, amt=False):
     """dialplan.xml: 110/112 zuerst, je interne Nummer eine genaue Regel, zuletzt `*` (Ende nach 3 s).
 
     Eine Nummer, die Anfang einer anderen internen Nummer oder von 110/112 ist, wartet 3 s (sonst
     würde z. B. 21 vor 210 oder 11 vor 110 abgeschickt); alle anderen gehen sofort (Timeout 0)."""
-    notruf = ["110", "112"]
+    notruf = ["110", "112"]              # amt: Amtsholung, auch mit 0 davor
     intern = []
     for n in nummern:
         n = str(n)
         if n.isdigit() and n not in notruf and n not in intern:
             intern.append(n)
     z = ['  <TEMPLATE MATCH="%s" Timeout="0" User="Phone"/>' % n for n in notruf]
+    if amt:
+        z += ['  <TEMPLATE MATCH="0%s" Timeout="0" User="Phone"/>' % n for n in notruf]
     for n in intern:
         warten = any(m != n and m.startswith(n) for m in intern + notruf)
         z.append('  <TEMPLATE MATCH="%s" Timeout="%d" User="Phone"/>' % (n, 3 if warten else 0))
@@ -152,9 +156,9 @@ def _softkeys(tasten_def, zustaende, stand):
 
 
 def typ(cisco):
-    """Telefontyp eines Geräts (für die Firmware): beim 8845 der gewählte 88xx-Typ, sonst das Modell"""
+    """Telefontyp eines Geräts (für die Firmware): der gewählte Typ der Reihe, sonst das Modell"""
     t = str(cisco.get("typ") or "")
-    return t if cisco.get("modell") == "8845" and t in TYPEN_88XX else cisco.get("modell")
+    return t if t in REIHEN.get(cisco.get("modell"), ()) else cisco.get("modell")
 
 
 def sprache(code, sprachen=None):
@@ -167,6 +171,8 @@ def sprache(code, sprachen=None):
 def _vorlage(modell):
     if modell not in MODELLE:
         raise ValueError("Modell unbekannt")
+    if modell in ("8945", "9971"):       # wie 88xx, ohne deren eigene Optionen
+        return re.sub(r"<(lineMode|simplifiedNewCall)>.*?</\1>\n", "", _vorlage("8845"))
     return (VORLAGEN / (modell + ".xml")).read_text(encoding="utf-8")
 
 
@@ -206,9 +212,16 @@ def telefondatei(modell, geraet, leitungen, umgebung):
         zeilen.append(_einsetzen(block, {"TASTE": str(taste), "INDEX": str(i), "NAME": ln["nummer"], "LABEL": ln["nummer"],
                                          "ANZEIGE": ln.get("anzeige", ""),
                                          "AUTHNAME": geraet["name"], "KENNWORT": geraet["password"]}))
-    x = _einsetzen(x[:a], werte) + "\n" + "\n".join(zeilen + zeilen_kw) + "\n" + _einsetzen(x[b:], werte)
-    if max(plan + [i for i, _ in tasten], default=0) > 5:     # rechte Tasten sind sonst Gesprächstasten
-        x = x.replace("</vendorConfig>", "<lineMode>1</lineMode>\n</vendorConfig>", 1)
+    kopf = _einsetzen(x[:a], werte)
+    if umgebung.get("host2"):            # zweiter Server der Anlage (redundanz.py)
+        m = re.search(r'<member priority="0">.*?</member>\n?', kopf, re.S)
+        kopf = kopf[:m.end()] + m[0].replace('priority="0"', 'priority="1"').replace(
+            f"<processNodeName>{umgebung['host']}<", f"<processNodeName>{umgebung['host2']}<") + kopf[m.end():]
+    x = kopf + "\n" + "\n".join(zeilen + zeilen_kw) + "\n" + _einsetzen(x[b:], werte)
+    if umgebung.get("sicher"):           # TLS und SRTP (telefon_tls.py); das Telefon holt vorher seine ITL-Datei
+        x = re.sub(r"(<sipPort>\d+</sipPort>)", r"\1\n<securedSipPort>%d</securedSipPort>" % TLS_PORT, x)
+        x = x.replace("<transportLayerProtocol>1</transportLayerProtocol>",
+                      "<transportLayerProtocol>3</transportLayerProtocol>\n<deviceSecurityMode>3</deviceSecurityMode>", 1)
     if umgebung.get("softkeys"):         # eigenes Softkey-Template statt der Standardtasten
         x = x.replace("<softKeyFile>softkey_cme.xml<", "<softKeyFile>softkey_%s.xml<" % umgebung["softkeys"])
     teile = [t for t in (auf_leitungen(umgebung.get("template") or [], len(leitungen)),
@@ -223,6 +236,7 @@ def telefondatei(modell, geraet, leitungen, umgebung):
     return x.replace(_STAMP, str(zlib.crc32(x.replace(_STAMP, "{{STAMP}}").encode("utf-8"))))
 
 
+TLS_PORT = int(os.environ.get("TEL_TLS_PORT", "5063") or 5063)   # Kamailio, nur Tischtelefone
 TASTEN = 10                              # Leitungstasten am 8845 (fünf links, fünf rechts)
 KURZWAHL = ("<line button=\"{{INDEX}}\">\n<featureID>2</featureID>\n<featureLabel>{{LABEL}}</featureLabel>\n"
             "<speedDialNumber>{{NUMMER}}</speedDialNumber>\n</line>")
@@ -236,14 +250,26 @@ def tastenplan(tasten, anzahl, kurzwahl):
 
     tasten = Phone-Button-Template (cisco_tasten.py) oder None: dann erst die Leitungen, danach die Kurzwahlen. Die n-te
     Leitungstaste bekommt die n-te Leitung des Telefons; hat es weniger, bleibt sie leer, hat es mehr, fehlen die
-    übrigen am Gerät. Die Kurzwahlen des Telefons (Tab Telefonbuch) kommen auf die Tasten hinter dem Template."""
+    übrigen am Gerät. BLF- und Kurzwahltasten bekommen den Eintrag mit ihrer Tastennummer (`taste`), sonst der Reihe nach
+    einen ohne Tastennummer; ohne Eintrag bleiben sie leer."""
     if not tasten:
-        plan, belegt, rest = list(range(1, min(anzahl, TASTEN) + 1)), [], min(anzahl, TASTEN)
-    else:
-        plan = [i for i, t in enumerate(tasten, 1) if t["art"] == "leitung"][:anzahl]
-        belegt = [(i, t) for i, t in enumerate(tasten, 1) if t["art"] not in ("leitung", "leer")]
-        rest = len(tasten)
-    return plan, belegt + [(i, {**k, "art": "kurzwahl"}) for i, k in enumerate((kurzwahl or [])[:TASTEN - rest], rest + 1)]
+        n = min(anzahl, TASTEN)
+        return list(range(1, n + 1)), [(i, {**k, "art": k.get("art") or "kurzwahl"})
+                                       for i, k in enumerate((kurzwahl or [])[:TASTEN - n], n + 1)]
+    plan = [i for i, t in enumerate(tasten, 1) if t["art"] == "leitung"][:anzahl]
+    fest = {k["taste"]: k for k in kurzwahl or [] if k.get("taste")}
+    frei = [k for k in kurzwahl or [] if not k.get("taste")]
+    belegt = []
+    for i, t in enumerate(tasten, 1):
+        if t["art"] in ("leitung", "leer"):
+            continue
+        k = fest.get(i) or next((x for x in frei if (x.get("art") or "kurzwahl") == t["art"]), None)
+        if k is None:
+            continue
+        if not k.get("taste"):
+            frei.remove(k)
+        belegt.append((i, {**k, "art": t["art"]}))
+    return plan, belegt
 
 
 LEITUNG_1 = "device/sipProfile[1]/sipLines[1]/line[1]"
@@ -314,17 +340,18 @@ def dateien(geraete, anzeige, umgebung):
         if t.get("modell") != modell:
             t = {}
         eigene = t.get("firmware") if typ(c) in (t.get("typen") or ()) else None
+        sicher = bool(c.get("sicher") and modell == "8845" and umgebung.get("itl"))
         text = telefondatei(modell, {"name": name, "password": g["password"], "mac": c["mac"],
                                      "port": c.get("port") or 1}, leit,
-                            {"host": umgebung["host"], "tz": umgebung.get("tz"),
+                            {"host": umgebung["host"], "host2": umgebung.get("host2"), "tz": umgebung.get("tz"),
                              "firmware": eigene or firm.get(typ(c)),
                              "sprache": t.get("sprache") or umgebung.get("sprache"),
                              "kurzwahl": (umgebung.get("kurzwahl") or {}).get(c["mac"]) if modell == "8845" else None,
                              "softkeys": softkey_wahl(umgebung.get("softkeys"), c["mac"]) if modell == "8845" else "",
                              "tasten": tasten_wahl(umgebung.get("tasten"), c["mac"]) if modell == "8845" else None,
-                             "template": t.get("regeln"), "regeln": regeln.get(datei)})
+                             "sicher": sicher, "template": t.get("regeln"), "regeln": regeln.get(datei)})
         aus.append({"datei": datei, "geraet": name, "modell": modell, "typ": typ(c),
-                    "template": t.get("name", ""), "nummern": [l["nummer"] for l in leit], "text": text})
+                    "mac": c["mac"], "sicher": sicher, "template": t.get("name", ""), "nummern": [l["nummer"] for l in leit], "text": text})
     return aus
 
 
@@ -341,9 +368,13 @@ def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
     fertig, nummern = set(), []
     for d in dateien(geraete, anzeige, umgebung):
         nummern += d["nummern"]
+        if d["sicher"]:                  # nur für dieses Telefon: mit einer ITLFile.tlv bekämen alle eine Vertrauensliste
+            itl = "ITLSEP%s.tlv" % d["mac"]
+            _atomar(ordner / itl, umgebung["itl"](), 0o644)
+            fertig.add(itl)
         _atomar(ordner / d["datei"], d["text"], 0o640)
         fertig.add(d["datei"])
-    _atomar(ordner / "dialplan.xml", dialplan(nummern + [str(n) for n in intern]), 0o644)
+    _atomar(ordner / "dialplan.xml", dialplan(nummern + [str(n) for n in intern], umgebung.get("amt", False)), 0o644)
     _atomar(ordner / "softkey_cme.xml", softkeys(), 0o644)
     eigene = {"softkey_%s.xml" % i: s for i, s in ((umgebung.get("softkeys") or {}).get("sets") or {}).items()}
     for datei, sets in eigene.items():
@@ -357,4 +388,6 @@ def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
             p.unlink()
         elif re.fullmatch(r"softkey_[0-9a-f]{8}\.xml", p.name) and p.name not in fertig:
             p.unlink()                   # gelöschtes Softkey-Template
+        elif re.fullmatch(r"ITLSEP[0-9A-F]{12}\.tlv", p.name) and p.name not in fertig:
+            p.unlink()                   # Verschlüsselung ausgeschaltet oder Telefon gelöscht
     return fertig

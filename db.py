@@ -150,6 +150,8 @@ class KaputteDatei(OSError, ValueError):
 
 
 class Db:
+    sperre = None             # redundanz.Redundanz.sperre_db
+
     def __init__(self, cfgdir: Path):
         self.dir = Path(cfgdir)
         self.path = self.dir / DATEI
@@ -304,6 +306,8 @@ class Db:
         return copy.deepcopy(default) if r is None else json.loads(r["inhalt"])
 
     def put(self, name: str, value) -> None:
+        if self.sperre:
+            self.sperre(name)                 # Redundanz: Der Server in Bereitschaft nimmt keine Änderungen an
         text = json.dumps(value)
         c = self.connect()
         if e := self._broken(name):

@@ -145,7 +145,7 @@ def test_status_rand_unbekannt_ohne_statusjson():
           f"frische Meldung und Ersatz {zs}")
     alt = S.rand_zustand(rand, ln, {"zeit": T - S.ABRUF_GESUND, "leitungen": {7: True}, "notbetrieb": True}, set(), T)
     check(alt["leitungen"][0]["anbieter"] is None and alt["notbetrieb"] is None, "alte Meldung zählt nicht")
-    z = S.bewerten([rand], None, None, {}, T, zs)[0]
+    z = S.bewerten([rand], None, None, {}, T, {rand["id"]: zs})[0]
     check(z["art"] == "rand" and z["tunnel"] == "unbekannt" and z["rand"] is zs, "Rand ohne status.json: Tunnel unbekannt, Zusatz dabei")
     check("art" not in S.bewerten([ort()], None, None, {}, T)[0], "Standort-Proxy ohne art")
     check(S.bewerten([rand], None, None, {}, T)[0]["rand"]["leitungen"] == [], "ohne Zusatz leere Liste")
@@ -174,6 +174,6 @@ zeilen[:] = [{"id": 5, "name": "Rand", "art": "rand", "tunnel": "weg", "notruf":
               "rand": {"leitungen": [{"id": 7, "name": "Easybell", "ersatz_aktiv": True}]}}]
 w5 = S.Wache(db, Anlage(), d, senden=senden)
 w5.pruefen(T); w5.pruefen(T + 600)
-check(len(gesendet) == 1 and gesendet[0][1] == "Rand-Proxy Rand: Tunnel unterbrochen" and "Easybell" in gesendet[0][2]
-      and "Notbetrieb über den Rand-Proxy" in gesendet[0][2], f"Rand: eigene Mail {gesendet}")
+check(len(gesendet) == 1 and gesendet[0][1] == "Proxy Rand: Tunnel unterbrochen" and "Easybell" in gesendet[0][2]
+      and "Notbetrieb über den Proxy" in gesendet[0][2], f"Rand: eigene Mail {gesendet}")
 print("alles ok")

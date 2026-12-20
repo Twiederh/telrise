@@ -24,6 +24,7 @@ final class HeldCallNotifications: NSObject, ObservableObject {
     /// Zuletzt von iOS vergebener Push-Token (hex) – wird bei jeder Einstellungs-Aktualisierung an cme-web gemeldet.
     private(set) var token = ""
     private var sentFor = ""
+    private var wiederholung: Task<Void, Never>?
 
     private var env: String {
         #if DEBUG
@@ -56,7 +57,7 @@ final class HeldCallNotifications: NSObject, ObservableObject {
     /// An cme-web melden (nur Mobilgeräte über das Push-Gateway mit Gerätenamen); nach Änderungen erneut.
     func sendToken() {
         let s = PhoneSettings.shared
-        guard !token.isEmpty, !s.jabberMode, !s.deviceLabel.isEmpty, s.hasCmeWeb else { return }
+        guard !token.isEmpty, !s.deviceLabel.isEmpty, s.hasCmeWeb else { return }
         let key = "\(s.deviceLabel)|\(token)|\(env)|\(s.cmeWebURL)"
         guard key != sentFor else { return }
         let device = s.deviceLabel, token = token, env = env
@@ -67,6 +68,12 @@ final class HeldCallNotifications: NSObject, ObservableObject {
                 SIPManager.shared.log("Mitteilungen: Push-Token an cme-web gemeldet (\(env))")
             } catch {
                 SIPManager.shared.log("Mitteilungen: Push-Token nicht gemeldet: \(error.localizedDescription)")
+                // ohne Token kommt keine Mitteilung an: weiter versuchen
+                self.wiederholung?.cancel()
+                self.wiederholung = Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(30))
+                    if !Task.isCancelled { self.sendToken() }
+                }
             }
         }
     }
@@ -155,12 +162,12 @@ extension HeldCallNotifications: UNUserNotificationCenterDelegate {
             Task { @MainActor in
                 let chat = ChatModell.shared
                 if chat.aktiv, !von.isEmpty, chat.offen == von {
-                    // Unterhaltung ist offen: nichts zeigen, als gelesen melden (sobald die Nachricht geladen ist)
+                    // Unterhaltung ist offen: nichts zeigen (auf Wunsch kurzer Ton), als gelesen melden (sobald die Nachricht geladen ist)
                     Task { @MainActor in
                         _ = await chat.aktualisieren()
                         chat.gelesen(mit: von)
                     }
-                    box.handler([])
+                    box.handler(PhoneSettings.shared.chatTon && !Self.imGespraech ? [.sound] : [])
                 } else {
                     Task { await chat.aktualisieren() }
                     box.handler(Self.imGespraech ? [.banner, .list] : [.banner, .sound, .list])
@@ -182,8 +189,13 @@ extension HeldCallNotifications: UNUserNotificationCenterDelegate {
         }
         if content.categoryIdentifier == HeldCallNotifications.chatCategory,
            action == UNNotificationDefaultActionIdentifier,
-           let von = (content.userInfo["chat"] as? [String: Any])?["von"] as? String, !von.isEmpty {
-            Task { @MainActor in ChatNavigation.shared.oeffnen(von) }
+           let info = content.userInfo["chat"] as? [String: Any] {
+            let von = info["von"] as? String ?? ""
+            let id = (info["id"] as? NSNumber)?.intValue
+            Task { @MainActor in
+                if !von.isEmpty { ChatNavigation.shared.oeffnen(von) }
+                else if let id { await ChatNavigation.shared.oeffnen(id: id) }
+            }
         }
         if content.categoryIdentifier == HeldCallNotifications.lobbyCategory,
            action == HeldCallNotifications.openAction || action == UNNotificationDefaultActionIdentifier,

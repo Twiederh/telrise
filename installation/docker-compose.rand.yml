@@ -7,9 +7,11 @@
 #   rtpengine  Medien zwischen draußen (ext, RAND_OEFFENTLICH) und Tunnel (tunnel/<wg_ip>)
 #   traefik    :443 /client/v1/ und :80 /.well-known/acme-challenge/ → cme-web der Zentrale durch den Tunnel
 #   relay      Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1; Zugang und Geräteschlüssel aus ./wg/rand/)
+#   update     hält den Proxy auf der Version der Zentrale (docker.sock)
+#   xmpp       Chat mit fremden XMPP-Servern (TCP 5269, nur wenn in der Zentrale eingeschaltet)
 # Die Kopplung (standort.json) und die Daten des Rands (HA1, Leitungen, Zertifikat; alles 0600) liegen im Ordner ./wg
 # (install.sh --rand legt ihn an). Keine Klartext-Kennwörter der Geräte auf dem Rand, nur HA1.
-# RAND_OEFFENTLICH in .env: öffentliche IPv4, wenn der Rechner hinter NAT steht; leer = Adresse der Standardroute.
+# RAND_OEFFENTLICH in .env: öffentliche IPv4 hinter NAT, besser im Tab Proxy der Zentrale (gilt vor .env); leer = Adresse der Standardroute.
 name: cme-rand
 
 services:
@@ -92,6 +94,26 @@ services:
     labels:
       com.centurylinklabs.watchtower.enable: "false"
 
+  zeuge:
+    # Dritte Stelle für die Redundanz der beiden Telefon-Server (rand_zeuge.py): merkt sich, welcher aktiv sein darf.
+    # Ohne zweiten Server ohne Wirkung.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-zeuge
+    entrypoint: ["python3", "-u", "/usr/local/bin/rand_zeuge.py"]
+    network_mode: host
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - ./wg:/data/wg:ro
+      - zeuge:/data/zeuge
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
   relay:
     # Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1 für Kamailio): Zugang (push.json) und Geräteschlüssel
     # (geraete.json) aus dem Abruf, nur lesend. Die Dateien gehören root (0600, Ordner 0700, schreibt wg): deshalb als
@@ -107,15 +129,62 @@ services:
       RELAY_ROLLE: rand
       RELAY_HTTP_HOST: 127.0.0.1
       RELAY_LOCALPUSH_HOST: 127.0.0.1
-      RELAY_DATA_DIR: /data
+      RELAY_DATA_DIR: /data/relay      # nicht /data: gehört im Image dem Benutzer relay, root ohne DAC_OVERRIDE schreibt dort nicht
       RELAY_RAND_DIR: /data/wg/rand
       TZ: Europe/Berlin
     volumes:
-      - relay:/data
+      - relay:/data/relay
       - ./wg/rand:/data/wg/rand:ro
     labels:
       com.centurylinklabs.watchtower.enable: "false"
 
+  xmpp:
+    # Chat mit fremden XMPP-Servern (TCP 5269, Prosody nur Server-zu-Server, rand_xmpp.py). Solange XMPP in der Zentrale
+    # ausgeschaltet ist, lauscht der Dienst nicht. Root liest die Dateien des Abrufs, Prosody läuft als eigener Benutzer.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-xmpp
+    entrypoint: ["python3", "/usr/local/bin/rand_xmpp.py"]
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, CHOWN, KILL]
+    environment:
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - ./wg:/data/wg:ro
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  update:
+    # Automatisches Update (rand_update.py): bringt den Proxy auf die Version der Zentrale, wartet dafür auf das Ende der
+    # Gespräche und geht bei einem Fehler zurück. An/aus und „Jetzt aktualisieren“: Zentrale, Tab „Proxy“. Hat als einziger
+    # Dienst Zugriff auf Docker (docker.sock = volle Rechte auf diesem Server), aber keinen offenen Port.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-update
+    entrypoint: ["python3", "-u", "/usr/local/bin/rand_update.py"]
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      UPDATE_ART: installation
+      WG_DATA: /ziel/wg
+      IMAGE_PREFIX: ${IMAGE_PREFIX:-}
+      UPDATE_QUELLE: ${UPDATE_QUELLE:-}   # nur Tests: Ordner oder URL statt GitHub
+      TZ: Europe/Berlin
+    volumes:
+      - .:/ziel                         # Stack-Datei, .env, traefik/rand.yml und der Stand in ./update
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
 volumes:
+  zeuge:
   kamailio:
   relay:

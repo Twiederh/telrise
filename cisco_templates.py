@@ -22,7 +22,7 @@ import cisco_web
 import phonecfg
 from cisco_web import AppError
 
-MODELL_NAME = {"8845": "Cisco 88xx", "6901": "Cisco 6901", "ata": "ATA 19x"}
+MODELL_NAME = {"8845": "Cisco 88xx", "6901": "Cisco 69xx", "8945": "Cisco 8945", "9971": "Cisco 9951/9971", "ata": "ATA 19x"}
 _KENN = "cmeid"                   # Merkmal der Elemente in uebertragen(), nie in einer Datei
 
 # Was zum einzelnen Gerät gehört oder die Anlage selbst einsetzt
@@ -67,7 +67,7 @@ def ohne_feste(text: str) -> str:
 
 
 def typen(modell: str) -> tuple[str, ...]:
-    return tuple(cisco_geraete.TYPEN_88XX) if modell == "8845" else (modell,)
+    return cisco_geraete.REIHEN.get(modell, (modell,))
 
 
 def sprachen(doc: dict) -> dict[str, str]:
@@ -324,7 +324,7 @@ def register(app, ctx) -> None:
             else:
                 t["modell"] = str(d.get("modell") or "")
                 if t["modell"] not in MODELL_NAME:
-                    raise AppError("Modell: 8845, 6901 oder ata.")
+                    raise AppError("Modell: " + ", ".join(MODELL_NAME) + ".")
             t["name"] = name_pruefen(d.get("name"), t["modell"])
             speichern(t)
             if aus:

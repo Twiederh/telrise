@@ -262,7 +262,8 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     def pools() -> list[dict]:
         if ohne_cme:
-            return []
+            c = app.config.get("CISCO")         # fehlt in der Demo ohne Cisco-Teil
+            return c["kurzwahl_telefone"]() if c else []
         cfg = router.show("show running-config | section voice register")
         return parse_pools(cfg, parse_dns(cfg))
 
@@ -663,9 +664,6 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     @app.get("/api/phonebook/speeddials")
     def sd_get():
-        if ohne_cme:
-            c = app.config.get("CISCO")         # fehlt in der Demo ohne Cisco-Teil
-            return jsonify(ok=True, pools=c["kurzwahl_telefone"]() if c else [])
         return jsonify(ok=True, pools=pools())
 
     def sd_items(b: dict) -> list[tuple[str, str]]:
@@ -680,13 +678,29 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
             items.append((n, label))
         return items
 
-    def sd_put_cisco(name: str):
+    def sd_items_cisco(b: dict) -> list[dict]:
+        """Wie sd_items, dazu die Art der Taste: "blf" / "blf_holen" (Besetztanzeige), fehlt sie: einfache Kurzwahl"""
+        aus = []
+        for it in (b.get("speed") or [])[:24]:
+            if not isinstance(it, dict):
+                raise PBError("Ungültige Anfrage.")
+            art = it.get("art") if it.get("art") in ("blf", "blf_holen") else ""
+            taste = {"taste": it["taste"]} if isinstance(it.get("taste"), int) else {}
+            aus += [{"number": n, "label": l, **({"art": art} if art else {}), **taste} for n, l in sd_items({"speed": [it]})]
+        return aus
+
+    def speeddials_setzen(name: str, b: dict, neustart: bool) -> None:
         """Kurzwahltasten eines Cisco 8845/88xx ohne CME: stehen in der Telefondatei nach den Leitungen"""
-        b = request.get_json(force=True) or {}
         try:
-            app.config["CISCO"]["kurzwahl_setzen"](name, [{"number": n, "label": l} for n, l in sd_items(b)], bool(b.get("restart")))
+            app.config["CISCO"]["kurzwahl_setzen"](name, sd_items_cisco(b), neustart)
         except (KeyError, ValueError) as e:
             raise PBError(str(e.args[0]) if e.args else "Fehler")
+
+    app.config["PHONEBOOK"]["speeddials_setzen"] = speeddials_setzen
+
+    def sd_put_cisco(name: str):
+        b = request.get_json(force=True) or {}
+        speeddials_setzen(name, b, bool(b.get("restart")))
         return jsonify(ok=True)
 
     @app.put("/api/phonebook/speeddials/<pool>")

@@ -190,7 +190,7 @@ class Dialog:
         self.heard: list[tuple[float, int]] = []
         self.tasten: queue.Queue[tuple[int, int, int]] = queue.Queue()     # Pakete für gedrückte Tasten
         self.last_rtp = 0.0
-        self.remote_rtp, self.remote_dir = None, "sendrecv"
+        self.remote_rtp, self.remote_dir, self.remote_sdp = None, "sendrecv", ""
         self.rtp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.rtp.bind((phone.local_ip, 0))
         self.rtp.settimeout(0.2)
@@ -209,10 +209,18 @@ class Dialog:
             return self.cond.wait_for(lambda: self.state == state, timeout)
 
     def sdp(self, hold: bool = False, direction: str = "") -> str:
-        return build_sdp(self.phone.local_ip, self.rtp.getsockname()[1], hold, direction)
+        s = build_sdp(self.phone.local_ip, self.rtp.getsockname()[1], hold, direction)
+        if not self.phone.srtp:
+            return s
+        # SRTP nur im SDP: das Test-Telefon ver- und entschlüsselt den Ton nicht (Ablauf Z9). In der Antwort muss die
+        # Nummer aus dem Angebot stehen, sonst kennt rtpengine die Schlüssel nicht
+        m = re.search(r"a=crypto:(\d+) AES_CM_128_HMAC_SHA1_80 ", self.remote_sdp)
+        return s.replace("RTP/AVP", "RTP/SAVP").replace(
+            "a=rtpmap:8 ", f"a=crypto:{m[1] if m else 1} AES_CM_128_HMAC_SHA1_80 inline:{'a2tr' * 10}\r\na=rtpmap:8 ", 1)
 
     def media(self, body: str) -> None:
         if "m=audio" in body:
+            self.remote_sdp = body
             ip, port, self.remote_dir = parse_sdp(body)
             self.remote_rtp = (ip, port)
 
@@ -365,7 +373,7 @@ class Phone:
         self.pending: dict[str, queue.Queue] = {}
         self.answered: dict[str, bytes] = {}       # Branch -> letzte Antwort (Wiederholungen)
         self.reg_call_id, self.reg_cseq = secrets.token_hex(8), 0
-        self.tls = tls
+        self.tls, self.srtp = tls, False
         if tls:
             self.sock = TlsSock(local_ip, server)
         else:
@@ -696,7 +704,7 @@ class Phone:
                 self.notifies.append(m)
             if m.method == "NOTIFY" and m.header("event").split(";")[0].strip() == "dialog":
                 self.dialog_notifies.append(m)
-            if m.method == "NOTIFY" and not d:
+            if m.method in ("NOTIFY", "REFER") and not d:
                 self.notify_q.put(m)
             self._reply(m, addr, 200, "OK")
             if m.method == "NOTIFY" and d and (r := re.match(r"SIP/2.0 (\d+)", m.body)):

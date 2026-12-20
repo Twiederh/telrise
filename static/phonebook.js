@@ -140,9 +140,10 @@
         <summary><b>${esc(p.desc || "Pool " + p.tag)}</b> <span class="muted mono">${ohneCme ? esc(p.lines.join(", ")) : "#" + esc(p.tag)}${p.type ? " · " + esc(p.type) : ""}</span>
           – ${p.speed.length ? `${p.speed.length} Kurzwahl${p.speed.length > 1 ? "en" : ""}` : '<span class="muted">keine Kurzwahlen</span>'}</summary>
         <form data-sd-form="${esc(p.tag)}" style="margin:8px 0 0 16px">
-          <table style="width:auto"><thead><tr><th>#</th><th>Nummer</th><th>Beschriftung</th><th></th></tr></thead>
-            <tbody>${[...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>
-          <div class="actions"><button type="button" class="small" data-sd-addrow>Zeile hinzufügen</button>
+          <table style="width:auto"><thead><tr><th>#</th>${ohneCme ? "<th>Art</th>" : ""}<th>Nummer</th><th>Beschriftung</th><th></th></tr></thead>
+            <tbody>${p.tasten ? p.tasten.map(s => sdRow(s.taste, s)).join("") || '<tr><td colspan="5" class="muted">Das Phone-Button-Template hat keine Kurzwahltasten.</td></tr>'
+              : [...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>
+          <div class="actions">${p.tasten ? "" : `<button type="button" class="small" data-sd-addrow>Zeile hinzufügen</button>`}
             <label class="check" style="margin:0 8px"><input type="checkbox" name="restart" checked> Telefon neu starten</label>
             <button class="primary" type="submit">Speichern</button></div>
           <div class="msg"></div>
@@ -150,9 +151,11 @@
   }
 
   const sdRow = (i, s) => `<tr><td class="muted">${i}</td>
+    ${s.taste ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : ohneCme ? `<td><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
+      .map(([k, v]) => `<option value="${k}" ${(s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
     <td><input name="sd-number" list="pb-dl" value="${esc(s.number)}" placeholder="Nummer" class="mono" style="width:180px"></td>
     <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td>
-    <td><button type="button" class="small" data-sd-del title="Zeile entfernen">✕</button></td></tr>`;
+    <td>${s.taste ? "" : `<button type="button" class="small" data-sd-del title="Zeile entfernen">✕</button>`}</td></tr>`;
 
   async function load() {
     const j = await api("/api/phonebook");
@@ -223,7 +226,9 @@
     } else if (f.dataset.sdForm) {
       const pool = f.dataset.sdForm;
       const speed = [...f.querySelectorAll("tbody tr")].map(tr => ({
-        number: tr.querySelector("input[name=sd-number]").value.trim(), label: tr.querySelector("input[name=sd-label]").value.trim() }))
+        number: tr.querySelector("input[name=sd-number]").value.trim(), label: tr.querySelector("input[name=sd-label]").value.trim(),
+        art: tr.querySelector("[data-taste]")?.dataset.art || tr.querySelector("select[name=sd-art]")?.value || undefined,
+        taste: +tr.querySelector("[data-taste]")?.dataset.taste || undefined }))
         .filter(s => s.number);
       const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
       const j = await api(`/api/phonebook/speeddials/${encodeURIComponent(pool)}`, { method: "PUT", body: JSON.stringify({ speed, restart: f.restart.checked }) });

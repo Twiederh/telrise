@@ -3,7 +3,7 @@
 <deviceProtocol>SIP</deviceProtocol>
 <devicePool>
 <dateTimeSetting>
-<dateTemplate>D/M/Y</dateTemplate>
+<dateTemplate>D.M.Y</dateTemplate>
 <timeZone>{{ZEITZONE}}</timeZone>
 <ntps></ntps>
 </dateTimeSetting>
@@ -107,6 +107,8 @@
 <handsetWidebandUIControl>1</handsetWidebandUIControl>
 <headsetWidebandUIControl>1</headsetWidebandUIControl>
 <webAccess>0</webAccess>
+<lineMode>1</lineMode>
+<simplifiedNewCall>0</simplifiedNewCall>
 </vendorConfig>
 <commonConfig>
 <videoCapability>1</videoCapability>
@@ -145,6 +147,13 @@
 <vendor />
 <version />
 </phoneService>
+<phoneService type="2" category="0">
+<name>Visual Voicemail</name>
+<phoneLabel></phoneLabel>
+<url>http://{{HOST}}:6970/ipphone/vvm?nur=voicemail</url>
+<vendor />
+<version />
+</phoneService>
 </phoneServices>
 <versionStamp>{{STAMP}}</versionStamp>
 <userLocale>
@@ -163,5 +172,5 @@
 <dscpForSCCPPhoneServices>0</dscpForSCCPPhoneServices>
 <dscpForCm2Dvce>96</dscpForCm2Dvce>
 <transportLayerProtocol>{{TRANSPORT}}</transportLayerProtocol>
-<messagesURL>http://{{HOST}}:6970/ipphone/vvm?nur=voicemail</messagesURL>
+<messagesURL></messagesURL>
 </device>

@@ -10,6 +10,7 @@ import urllib.request
 from pathlib import Path
 
 import push_zentrale
+import rand_paar
 from jitsi import send_mail
 
 log = logging.getLogger("standort_status")
@@ -103,8 +104,9 @@ def tunnel(ort: dict, wg: dict | None, jetzt: float) -> str:
     return "ok" if hs is not None and hs < TUNNEL_GESUND else "weg"
 
 
-def rand_zustand(ort: dict, leitungen: list[dict], meldung: dict | None, ersatz: set, jetzt: float) -> dict:
-    """Zusatz für den Rand-Proxy: je Leitung am Rand, ob sie laut Rand beim Anbieter angemeldet ist (None = unbekannt:
+def rand_zustand(ort: dict, leitungen: list[dict], meldung: dict | None, ersatz: set, jetzt: float,
+                 primaer: int | None = None) -> dict:
+    """Zusatz für den Rand-Proxy (primaer: an ihm hängen die Leitungen, Standard: dieser): je Leitung am Rand, ob sie laut Rand beim Anbieter angemeldet ist (None = unbekannt:
     keine oder alte Meldung, ältere Fassung des Rands), ob die Zentrale sie gerade selbst hält (Ersatz), und ob der Rand
     im Notbetrieb ist. Die Meldung gilt ABRUF_GESUND Sekunden."""
     frisch = meldung if meldung and jetzt - meldung.get("zeit", 0) < ABRUF_GESUND else None
@@ -115,13 +117,13 @@ def rand_zustand(ort: dict, leitungen: list[dict], meldung: dict | None, ersatz:
                            "ersatz": bool(l.get("ersatz")), "reserve": bool(l.get("reserve")),
                            "anbieter": gemeldet.get(l["id"]) if frisch else None,
                            "ersatz_aktiv": l["id"] in ersatz}
-                          for l in leitungen if l.get("standort") == ort["id"]]}
+                          for l in leitungen if l.get("standort") == (ort["id"] if primaer is None else primaer)]}
 
 
 def bewerten(standorte: list[dict], wg: dict | None, geraete: dict[int, int] | None, notruf: dict[int, bool],
              jetzt: float, rand: dict | None = None) -> list[dict]:
-    """Eine Zeile je Standort mit Proxy. geraete None = Kamailio nicht befragbar. rand: Zusatz für den Rand-Proxy
-    (rand_zustand), nur in dessen Zeile (Feld art = rand)."""
+    """Eine Zeile je Standort mit Proxy. geraete None = Kamailio nicht befragbar. rand: Zusatz je Rand-Proxy
+    (ID -> rand_zustand), nur in dessen Zeile (Feld art = rand)."""
     aus = []
     for s in standorte:
         if not s.get("proxy"):
@@ -136,7 +138,7 @@ def bewerten(standorte: list[dict], wg: dict | None, geraete: dict[int, int] | N
              "notruf": bool(notruf.get(sid))}
         if s.get("art") == "rand":
             z["art"] = "rand"
-            z["rand"] = rand or {"notbetrieb": None, "meldung": None, "leitungen": []}
+            z["rand"] = (rand or {}).get(sid) or {"notbetrieb": None, "meldung": None, "leitungen": []}
         aus.append(z)
     return aus
 
@@ -152,15 +154,21 @@ def zustand(an, datadir: Path, jetzt: float) -> list[dict]:
     geraete = None if dump is None else geraete_je_proxy(
         dump, {s["wg_ip"]: s["id"] for s in proxys if s.get("wg_ip")})
     notruf = {s["id"]: standort_proxy.daten(s["id"], d)["notruf"] is not None for s in proxys}
-    rand = next((s for s in proxys if s.get("art") == "rand"), None)
-    zusatz = None
-    if rand is not None:
+    zusaetze = {}
+    v = rand_paar.verteilung(d.standorte)
+    for rand in (s for s in proxys if s.get("art") == "rand"):
         ersatz = getattr(an, "ersatz", None)
-        zusatz = rand_zustand(rand, d.leitungen, standort_proxy.meldung(rand["id"]),
-                              ersatz.angemeldet() if ersatz else set(), jetzt)
+        zusatz = zusaetze[rand["id"]] = rand_zustand(rand, d.leitungen, standort_proxy.meldung(rand["id"]),
+                                                     ersatz.angemeldet() if ersatz else set(), jetzt, v["primaer"])
+        if v["paar"]:        # zwei Proxys: wer hält die Leitungen, antwortet er?
+            zusatz.update(paar=True, erster=rand["id"] == v["primaer"], aktiv=rand["id"] == v["aktiv"], halter=rand["id"] in v["halter"], krank=rand["id"] in v["krank"])
+        u = standort_proxy.update_meldung(rand["id"])
+        frisch = u if u and jetzt - u["zeit"] < ABRUF_GESUND else None
+        zusatz["update"] = {**standort_proxy.rand_update(getattr(an, "db", None)), "zentrale": os.environ.get("IMAGE_TAG", "").strip(),
+                            "version": (frisch or {}).get("version"), "stand": (frisch or {}).get("stand")}
         # WITH_EXT der Zentrale (SIP_PUBLIC_DOMAIN mit Zertifikat): ohne gehen Adressen über den Rand nicht (404)
         zusatz["adressen"] = bool(os.environ.get("SIP_PUBLIC_DOMAIN", "").strip()) and (datadir / "tls" / "cert.pem").is_file()
-    return bewerten(d.standorte, wg_status(datadir, jetzt), geraete, notruf, jetzt, zusatz)
+    return bewerten(d.standorte, wg_status(datadir, jetzt), geraete, notruf, jetzt, zusaetze)
 
 
 class Wache:
@@ -207,11 +215,13 @@ class Wache:
         seit_text = time.strftime('%d.%m.%Y %H:%M', time.localtime(seit))
         if z.get("art") == "rand":
             ersatz = [l["name"] or str(l["id"]) for l in z.get("rand", {}).get("leitungen", []) if l.get("ersatz_aktiv")]
-            folge = ("Apps von unterwegs telefonieren im Notbetrieb über den Rand-Proxy; Anrufe über die Leitungen am "
-                     "Rand erreichen die Zentrale nicht." + (f" Die Zentrale hat diese Leitungen selbst angemeldet: "
+            folge = ("Apps von unterwegs telefonieren im Notbetrieb über den Proxy; Anrufe über die Leitungen am "
+                     "Proxy erreichen die Zentrale nicht." + (f" Die Zentrale hat diese Leitungen selbst angemeldet: "
                                                              f"{', '.join(ersatz)}." if ersatz else ""))
-            text = f"Der Tunnel zum Rand-Proxy {z['name']} ist seit {seit_text} unterbrochen.\n\n{folge}\n"
-            betreff = f"Rand-Proxy {z['name']}: Tunnel unterbrochen"
+            if z.get("rand", {}).get("paar") and not z["rand"].get("aktiv"):
+                folge = "Der andere Proxy hält die Leitungen. Apps von unterwegs weichen auf ihn aus, wenn der Name des SIP-Gateways auf beide zeigt."
+            text = f"Der Tunnel zum Proxy {z['name']} ist seit {seit_text} unterbrochen.\n\n{folge}\n"
+            betreff = f"Proxy {z['name']}: Tunnel unterbrochen"
         else:
             folge = ("Telefone dort im Notbetrieb: nur interne Anrufe und Notruf über die Leitung vor Ort."
                      if z["notruf"] else "Telefone dort im Notbetrieb: nur interne Anrufe, kein Notruf.")

@@ -127,6 +127,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Stiller Push "heldEnd": Gespräch läuft wieder bzw. ist beendet – Mitteilung entfernen.
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        if userInfo["server"] != nil {      // Serverdaten in cme-web geändert: neu abrufen
+            MainActor.assumeIsolated { Provisioning.refresh() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { completionHandler(.newData) }
+            return
+        }
         let handled = MainActor.assumeIsolated { HeldCallNotifications.shared.handleBackground(userInfo) }
         completionHandler(handled ? .newData : .noData)
     }

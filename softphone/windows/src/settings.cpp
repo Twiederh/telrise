@@ -104,6 +104,7 @@ void Settings::load()
 	codecOpus = RegNum(k, "codecOpus", 1) != 0;
 	autostart = RegNum(k, "autostart", 1) != 0;
 	videoEnabled = RegNum(k, "videoEnabled", 1) != 0;
+	chatTon = RegNum(k, "chatTon", 1) != 0;
 	videoIdleOffer = RegNum(k, "videoIdleOffer", 1) != 0;
 	videoDeviceId = RegStr(k, "videoDeviceId");
 	cmeHost = RegStr(k, "cmeHost");
@@ -154,6 +155,7 @@ void Settings::save() const
 	RegSet(k, "codecOpus", codecOpus ? "1" : "0");
 	RegSet(k, "autostart", autostart ? "1" : "0");
 	RegSet(k, "videoEnabled", videoEnabled ? "1" : "0");
+	RegSet(k, "chatTon", chatTon ? "1" : "0");
 	RegSet(k, "videoIdleOffer", videoIdleOffer ? "1" : "0");
 	RegSet(k, "videoDeviceId", videoDeviceId);
 	RegSet(k, "cmeHost", cmeHost);

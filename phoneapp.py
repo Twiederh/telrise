@@ -388,41 +388,52 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         dom = os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()
         return [dom] + [d for d in settings().get("sip_domains", []) if d != dom] if dom else []
 
+    def adressen() -> list[dict]:
+        """Adressen der Benutzer draußen: {local, nummer, name, domain} (domain = Absender nach draußen). Anrufe über
+        Adressen (sip-aliases) und XMPP (xmpp.py) benutzen dieselbe Zuordnung."""
+        doms = sip_domains()
+        if not doms:
+            return []
+        ud = db.get("cme-users", {})
+        users, seen_users = ud.get("users", {}), ud.get("seen", {})
+        try:
+            faxnums = {x["number"] for x in (app.config.get("FAX") or {}).get("numbers", list)()}
+        except Exception:  # noqa: BLE001
+            faxnums = set()
+        apps = {v.get("number") for v in mobiles().values()}
+        seen: set[str] = set()
+        aus = []
+        for key, u in sorted(users.items()):
+            local, _, d = str(key).lower().rpartition("@")
+            nums = [n for n in u.get("numbers", []) if n not in faxnums and RE_ALIAS_NUM.match(n)]
+            nums = [n for n in nums if n in apps] + [n for n in nums if n not in apps]
+            if d in doms and RE_ALIAS.match(local) and nums and local not in seen:
+                seen.add(local)
+                # Name für die Gegenstelle draußen: eingetragen oder aus der letzten Anmeldung (OIDC)
+                # Identität nach draußen: gewählte Absender-Domain (Tab Benutzer), sonst wie die E-Mail-Adresse
+                # (Kamailio: e=<name>). Beispiel: Webex führt name@<Hauptdomain> schon als eigenen Alias.
+                aus.append({"local": local, "nummer": nums[0],
+                            "name": alias_name(u.get("name") or (seen_users.get(key) or {}).get("name")),
+                            "domain": u.get("sip_domain") if u.get("sip_domain") in doms else d})
+        return aus
+
     def write_sip_aliases() -> None:
         doms = sip_domains()
         dom = doms[0] if doms else ""
         lines = ["version:1"] + [f"@d {d}" for d in doms[1:]]
         # Domain-Regel (Tab Softphone): @m <modus>, @x <eintrag>; bei Modus "alle" oder ohne Dokument nichts
         lines += domains.zeilen(db.get("domains", {"modus": "alle", "liste": []}))
-        seen: set[str] = set()
-        if dom:
-            ud = db.get("cme-users", {})
-            users, seen_users = ud.get("users", {}), ud.get("seen", {})
-            try:
-                faxnums = {x["number"] for x in (app.config.get("FAX") or {}).get("numbers", list)()}
-            except Exception:  # noqa: BLE001
-                faxnums = set()
-            apps = {v.get("number") for v in mobiles().values()}
-            for key, u in sorted(users.items()):
-                local, _, d = str(key).lower().rpartition("@")
-                nums = [n for n in u.get("numbers", []) if n not in faxnums and RE_ALIAS_NUM.match(n)]
-                nums = [n for n in nums if n in apps] + [n for n in nums if n not in apps]
-                if d in doms and RE_ALIAS.match(local) and nums and local not in seen:
-                    seen.add(local)
-                    # Name für die Gegenstelle draußen: eingetragen oder aus der letzten Anmeldung (OIDC)
-                    nm = alias_name(u.get("name") or (seen_users.get(key) or {}).get("name"))
-                    lines.append(f"{local} {nums[0]} {nm}".rstrip())
-                    # Identität nach draußen: gewählte Absender-Domain (Tab Benutzer), sonst wie die E-Mail-Adresse
-                    # (Kamailio: e=<name>). Beispiel: Webex führt name@<Hauptdomain> schon als eigenen Alias.
-                    out = u.get("sip_domain") if u.get("sip_domain") in doms else d
-                    if out != dom:
-                        lines.append(f"@e {local} {out}")
+        for a in adressen():
+            lines.append(f"{a['local']} {a['nummer']} {a['name']}".rstrip())
+            if a["domain"] != dom:
+                lines.append(f"@e {a['local']} {a['domain']}")
         try:
             _write(aliases_path, "\n".join(lines) + "\n", 0o644)
         except OSError as e:
             print(f"Softphone: {aliases_path} nicht beschreibbar ({e})", flush=True)
 
     app.config["SIP_ALIASES"] = write_sip_aliases
+    app.config["SIP_ADRESSEN"] = adressen
     app.config["SIP_DOMAINS"] = sip_domains
     domains.register(app, db)
     praesenz_web.register(app, db, cfgdir, demo)
@@ -635,11 +646,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                     doms.append(x)
         with lock:
             s = settings()
+            neu = (s["gateway_host"], s["gateway_port"]) != (host, port)
             s.update(gateway_host=host, gateway_port=port, localpush_port=lport, ssids=ssids)
             if "sip_domains" in d:
                 s["sip_domains"] = doms[:20]
             save(s)
         write_sip_aliases()
+        if neu and ohne_cme:
+            notify_server()
         return jsonify(ok=True)
 
     @app.get("/api/phoneapp/dnscheck")
@@ -1019,8 +1033,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
 
     @app.before_request
     def client_guard():
-        # /client/v1/standort/: eigener Token je Standort-Proxy (standort_proxy.py), kein App-Schlüssel
-        if not request.path.startswith("/client/") or request.path.startswith("/client/v1/standort/"):
+        # /client/v1/standort/: eigener Token je Standort-Proxy (standort_proxy.py), redundanz/: versiegelt (redundanz.py); kein App-Schlüssel
+        if not request.path.startswith("/client/") or request.path.startswith(("/client/v1/standort/", "/client/v1/redundanz/")):
             return None
         try:
             client_auth()
@@ -1085,6 +1099,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                        cme_ip=cme_host,
                        # TLS nur für Apps, die es können (ab Build 322: Parameter tls=1)
                        gateway=gateway_info(s, request.args.get("tls") == "1"),
+                       **zweiter_server(),
                        localpush={"host": s["gateway_host"], "port": s["localpush_port"], "secret": lp_secret(),
                                   "ssids": [x for x in s.get("ssids", "").split(",") if x]},
                        voicemail=pilot(),
@@ -1114,6 +1129,32 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         rec()["set"](rid, on)
         return jsonify(ok=True, on=on)
 
+    def zweiter_server() -> dict:
+        """Redundanz: die Adressen beider Server, erst der Hauptserver. Apps melden sich im eigenen Netz an beiden
+        per TCP an und telefonieren über den ersten, der antwortet. Fehlt ohne zweiten Server."""
+        red = app.config.get("REDUNDANZ")
+        server = red.server() if red else []
+        if not server:
+            return {}
+        # Steht als Gateway ein Name, bekommen die Apps auch beide Server als Namen, sonst als IP-Adressen
+        namen = not re.fullmatch(r"[\d.]+", settings()["gateway_host"].strip())
+        return {"server": [{"host": namen and x.get("gw") or x["host"], "port": x["port"], "domain": x["domain"],
+                            "web": x["public_url"] if namen and str(x.get("public_url", "")).startswith("https://")
+                            else x["web"]} for x in server]}
+
+    def rand_namen() -> list[str]:
+        """Gekoppelte Rand-Proxys mit Namen: Darüber melden sich die Apps an, wenn das Gateway selbst nicht antwortet. Der
+        Port ist derselbe, das Zertifikat lautet dort auf SIP_GW_NAME (die App prüft weiter diesen Namen)."""
+        if not ohne_cme:
+            return []
+        try:
+            zeilen = db.anlage().execute("SELECT proxy_adresse FROM standort WHERE art = 'rand' AND proxy = 1 "
+                                         "AND proxy_adresse != '' ORDER BY id").fetchall()
+        except Exception as e:      # noqa: BLE001 – ohne Ausweichweg geht die Antwort trotzdem hinaus
+            print(f"Rand-Proxys nicht lesbar: {type(e).__name__}", flush=True)
+            return []
+        return [r[0].partition(":")[0] for r in zeilen]
+
     def gateway_info(s: dict, app_tls: bool = True) -> dict:
         """Gateway für die Apps: TLS (Kamailio, EXT_TLS_PORT), wenn der Zugang von außen an ist und die Apps den
         Namen des Zertifikats (SIP_GW_NAME) nutzen – sonst TCP auf SIP_GW_PORT."""
@@ -1123,9 +1164,20 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         uri = {"domain": os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(),
                "ext_port": int(os.environ.get("EXT_SIP_PORT", "5060") or 5060), "domains": sip_domains()}
         tls = (os.environ.get("SIP_GW_TLS", "").strip() or ("1" if os.environ.get("SIP_PUBLIC_DOMAIN", "").strip() else "0")) == "1"
-        if app_tls and tls and name and s["gateway_host"].lower() == name.lower():
-            return {"host": s["gateway_host"], "port": int(os.environ.get("EXT_TLS_PORT", "5061") or 5061),
-                    "transport": "tls", "tcp_port": s["gateway_port"], **uri}
+        host = s["gateway_host"]
+        if ohne_cme and app_tls and tls and name:
+            # Steht als Gateway die IP-Adresse eines Servers, bekommen Apps mit TLS trotzdem den Namen: Nur er geht auch
+            # unterwegs. Mit zweitem Server immer der Name des Hauptservers, gleich welcher der beiden gefragt wird.
+            red = app.config.get("REDUNDANZ")
+            server = red.server() if red else []
+            haupt = (server[0].get("gw") if server else "") or name
+            if host.lower() in {x.lower() for x in (host_ip, *(x["host"] for x in server)) if x}:
+                host = name = haupt
+            elif host.lower() == haupt.lower():
+                name = haupt
+        if app_tls and tls and name and host.lower() == name.lower():
+            return {"host": host, "port": int(os.environ.get("EXT_TLS_PORT", "5061") or 5061),
+                    "transport": "tls", "tcp_port": s["gateway_port"], "ausweich": rand_namen(), **uri}
         return {"host": s["gateway_host"], "port": s["gateway_port"], "transport": "tcp", **uri}
 
     # ---------------- Voicemail und Gesprächsaufnahmen in den Apps ----------------
@@ -1370,11 +1422,22 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 queue_push(t["token"], t.get("env", "prod"), payload)
             print(f"Softphone: Lobby {ev.get('room')} -> {ext} ({len(targets)} Mobilgerät(e))", flush=True)
 
+    def notify_server() -> None:
+        """Serverdaten geändert: Apps sollen /client/v1/info neu abrufen (iOS stiller Push, Mac Long-Poll)"""
+        ziele = list(mobiles().values())
+        for n in {tail(v.get("number", "")) for v in ziele if v.get("number")}:
+            notify_event(n, {"type": "server"})
+        for v in ziele:
+            if v.get("apns", {}).get("token"):
+                queue_push(v["apns"]["token"], v["apns"].get("env", "prod"),
+                           {"aps": {"content-available": 1}, "server": {"neu": 1}}, "server", alert=False)
+        print("Softphone: Serverdaten geändert, Apps angestoßen", flush=True)
+
     def praesenz_geaendert() -> None:
         with events_cv:
             events_cv.notify_all()
     app.config["PRAESENZ"].beobachter.append(praesenz_geaendert)
-    chat_web.register(app, db, cfgdir, data, notify_event, queue_push, mobiles, signed_off, demo)
+    chat_web.register(app, db, cfgdir, data, notify_event, queue_push, mobiles, signed_off, demo, queue_fcm)
 
     @app.get("/client/v1/events")
     def client_events():

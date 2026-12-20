@@ -729,9 +729,11 @@ def rand_zeile(zeile, st: dict, jetzt: float) -> None:
     """Zeile „Rand-Proxy“ (id rand) aus standort_status.bewerten: Tunnel, Abruf, Anmeldungen der Leitungen beim Anbieter
     laut Rand, Notbetrieb, Ersatz Zentrale"""
     import standort_status
-    kopf = ("rand", "Rand-Proxy", f"Rand-Proxy {st['name']}")
     r = st.get("rand") or {}
-    ln = r.get("leitungen") or []
+    # Zwei Proxys: je eine Zeile; Leitungen zählen nur bei dem, der sie anmeldet
+    reserve = bool(r.get("paar")) and not r.get("halter")
+    kopf = (f"rand_{st['id']}" if r.get("paar") and not r.get("erster") else "rand", "Proxy", f"Proxy {st['name']}")
+    ln = [] if reserve else r.get("leitungen") or []
     ersatz = [l for l in ln if l.get("ersatz_aktiv")]
     ersatz_text = f" Die Zentrale hält {len(ersatz)} Leitung(en) selbst (Ersatz Zentrale)." if ersatz else ""
     if st["tunnel"] == "fehler":
@@ -741,26 +743,33 @@ def rand_zeile(zeile, st: dict, jetzt: float) -> None:
     elif st["tunnel"] == "weg":
         seit = st.get("seit")
         lang = isinstance(seit, (int, float)) and jetzt - seit >= standort_status.AUSFALL_MELDEN
-        zeile(*kopf, BAD if lang else WARN, "Tunnel unterbrochen: Apps von unterwegs im Notbetrieb am Rand, Anrufe über "
-              "die Leitungen am Rand erreichen die Zentrale nicht." + ersatz_text, tab="rand")
+        if reserve:
+            zeile(*kopf, BAD if lang else WARN, "Tunnel unterbrochen. Der andere Proxy hält die Leitungen.", tab="rand")
+            return
+        zeile(*kopf, BAD if lang else WARN, "Tunnel unterbrochen: Apps von unterwegs im Notbetrieb am Proxy, Anrufe über "
+              "die Leitungen am Proxy erreichen die Zentrale nicht." + ersatz_text, tab="rand")
     else:
         a = standort_status.alter(st.get("zuletzt"), jetzt)
         if st["abruf"] != "ok":
-            zeile(*kopf, WARN, f"Tunnel steht, aber der Rand ruft nicht ab ({'noch nie' if a is None else f'zuletzt vor {int(a)} s'})."
+            zeile(*kopf, WARN, f"Tunnel steht, aber der Proxy ruft nicht ab ({'noch nie' if a is None else f'zuletzt vor {int(a)} s'})."
                   + ersatz_text, tab="rand")
             return
         aus = [l for l in ln if l.get("anbieter") is False and not l.get("ersatz_aktiv")]
         unbekannt = [l for l in ln if l.get("anbieter") is None and not l.get("ersatz_aktiv")]
         teile = [f"Tunnel steht, Abruf vor {int(a)} s."]
+        if r.get("paar"):
+            teile.append("In Reserve: Der andere Proxy hält die Leitungen." if reserve else "Hält die Leitungen.")
+        if r.get("krank"):
+            teile.append("Kamailio auf dem Proxy antwortet nicht.")
         if r.get("notbetrieb"):
-            teile.append("Der Rand meldet Notbetrieb (erreicht Kamailio der Zentrale nicht).")
+            teile.append("Der Proxy meldet Notbetrieb (erreicht Kamailio der Zentrale nicht).")
         if aus:
             teile.append("Beim Anbieter nicht angemeldet: " + ", ".join(l["name"] or str(l["id"]) for l in aus) + ".")
         if unbekannt:
-            teile.append(f"{len(unbekannt)} Leitung(en) ohne Meldung des Rands.")
+            teile.append(f"{len(unbekannt)} Leitung(en) ohne Meldung des Proxys.")
         if ln and not aus and not unbekannt and not ersatz:
-            teile.append("Alle Leitungen am Rand angemeldet.")
-        zeile(*kopf, WARN if aus or r.get("notbetrieb") or ersatz else OK, " ".join(teile) + ersatz_text, tab="rand")
+            teile.append("Alle Leitungen am Proxy angemeldet.")
+        zeile(*kopf, WARN if aus or r.get("krank") or r.get("notbetrieb") or ersatz else OK, " ".join(teile) + ersatz_text, tab="rand")
 
 
 def standort_zeile(zeile, st: dict, jetzt: float) -> None:

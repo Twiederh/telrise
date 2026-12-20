@@ -10,8 +10,8 @@ set -eu
 # nur kurz (DHCP), läuft er weiter. Notrufleitung für den Notbetrieb: notruf.json (Abruf) per RPC in die htable notruf,
 # bei jeder Änderung neu; das Kennwort steht nur dort im Speicher.
 # Rand-Proxy (KAMAILIO_ROLLE=rand, Stack installation/docker-compose.rand.yml): Vorlage rand.cfg.template, Tabellen und
-# Füllen über rand_tabellen.py. Draußen: Adresse der Standardroute, RAND_OEFFENTLICH (öffentliche IPv4) nur als
-# Überschreibung; liegt sie nicht auf dem Rechner (NAT davor), bindet Kamailio die lokale und nennt die öffentliche
+# Füllen über rand_tabellen.py. Draußen: Adresse der Standardroute; öffentliche IPv4 aus der Oberfläche der Zentrale
+# (rand/oeffentlich), sonst RAND_OEFFENTLICH; liegt sie nicht auf dem Rechner (NAT davor), bindet Kamailio die lokale und nennt die öffentliche
 # (advertise). Tunneladressen aus standort.json, Daten aus WG_DATA/rand/ (Abruf). Tabellen (HA1, Zugänge der Leitungen,
 # uac_reg) nur unter /run/kamailio (0600), im Datenordner nur Verweise; alle 20 s neu, nur bei Änderung geladen.
 # Ändern sich Adressen, Realm, Gateway-Name oder gibt es nun (k)ein Zertifikat: Ende (Docker startet neu).
@@ -22,6 +22,8 @@ if [ "${KAMAILIO_ROLLE:-}" = rand ]; then
   fi
   WG_DATA="${WG_DATA:-/data/wg}"
   RD="$WG_DATA/rand"
+  # Öffentliche Adresse: aus der Oberfläche der Zentrale (Abruf), sonst RAND_OEFFENTLICH, sonst leer
+  oeffentlich() { grep -E "$IP_RE" "$RD/oeffentlich" 2>/dev/null || printf %s "${RAND_OEFFENTLICH:-}"; }
   DATA="${KAMAILIO_DATA:-/data/kamailio}"
   DBDIR="$DATA/db"
   LOG_LEVEL="${KAMAILIO_LOG_LEVEL:-2}"
@@ -44,7 +46,7 @@ PY
   adresse_da() { ip -4 -o addr show 2>/dev/null | grep -q " inet $1/"; }
   tls_da() { [ -s "$RD/tls/cert.pem" ] && [ -s "$RD/tls/key.pem" ]; }
   # Zustand, bei dessen Änderung neu gestartet wird (ohne Inhalt des Zertifikats: das lädt tls.reload)
-  zustand() { echo "$(kopplung || true)|$(lokal)|$(python3 "$HILFE" namen "$RD")|$(tls_da && echo tls)"; }
+  zustand() { echo "$(kopplung || true)|$(lokal)|$(oeffentlich)|$(python3 "$HILFE" namen "$RD")|$(tls_da && echo tls)"; }
   i=0
   until K=$(kopplung) && adresse_da "${K%% *}" && LOKAL=$(lokal) && [ -n "$LOKAL" ]; do
     [ "${1:-}" = check ] || [ "${1:-}" = erzeugen ] && { echo "kamailio: standort.json in $WG_DATA fehlt, Tunneladresse oder Standardroute fehlt" >&2; exit 1; }
@@ -54,7 +56,8 @@ PY
   done
   WG_IP=${K%% *}
   ZENTRALE=${K##* }
-  OEFF=${RAND_OEFFENTLICH:-$LOKAL}
+  HINTER_NAT=$(oeffentlich)        # nicht RAND_OEFFENTLICH überschreiben: auf die fällt oeffentlich() zurück
+  OEFF=${HINTER_NAT:-$LOKAL}
   # klein: die Vorlage vergleicht Hosts der Route klein geschrieben
   OEFF=$(printf %s "$OEFF" | tr A-Z a-z)
   LOKAL=$(printf %s "$LOKAL" | tr A-Z a-z)
@@ -117,7 +120,7 @@ TLSCFG
     sed -i "1a #!define WITH_TEST_DRAUSSEN\n#!define TEST_DRAUSSEN \"$RAND_TEST_DRAUSSEN\"" /run/kamailio/kamailio.cfg
     echo "kamailio: Testanlage - $RAND_TEST_DRAUSSEN gilt als draußen (RAND_TEST_DRAUSSEN)"
   fi
-  echo "kamailio: Rand-Proxy draußen ${OEFF}${RAND_OEFFENTLICH:+ (lokal $LOKAL)} UDP/TCP 5060${TLS:+, TLS 5061 als $TLS_NAME}, Zentrale ${ZENTRALE} über den Tunnel ${WG_IP}, Realm ${REALM}"
+  echo "kamailio: Rand-Proxy draußen ${OEFF}${HINTER_NAT:+ (lokal $LOKAL)} UDP/TCP 5060${TLS:+, TLS 5061 als $TLS_NAME}, Zentrale ${ZENTRALE} über den Tunnel ${WG_IP}, Realm ${REALM}"
   [ "${1:-}" = check ] && exec kamailio -c -f /run/kamailio/kamailio.cfg
   [ "${1:-}" = erzeugen ] && exit 0
 
@@ -425,6 +428,8 @@ RELAY_PORT="${RELAY_PORT:-8092}"
 RTPENGINE_NG_PORT="${RTPENGINE_NG_PORT:-2223}"
 # Medien zu den Apps: SRTP (SDES) – APP_SRTP=0 schaltet auf unverschlüsseltes RTP
 if [ "${APP_SRTP:-1}" = "0" ]; then APP_MEDIA="RTP/AVP"; else APP_MEDIA="RTP/SAVP"; fi
+# pad-crypto: Cisco-Telefone verwerfen SDES-Schlüssel ohne "=" am Ende
+[ "$ANLAGE" = asterisk ] && [ "$APP_MEDIA" = "RTP/SAVP" ] && APP_MEDIA="RTP/SAVP pad-crypto"
 # Log: 1 = Fehler/Warnungen, 2 = Info (Standard), 3 = Debug
 LOG_LEVEL="${KAMAILIO_LOG_LEVEL:-2}"
 DATA="${KAMAILIO_DATA:-/data/kamailio}"
@@ -441,6 +446,10 @@ EXT_ADV_UDP="${EXT_UDP_PUBLIC_PORT:-5060}"
 EXT_ADV_TCP="${EXT_SIP_PUBLIC_PORT:-5060}"
 EXT_ADV_TLS="${EXT_TLS_PUBLIC_PORT:-5061}"
 CME_EXT_PORT="${CME_EXT_PORT:-5066}"
+# Tischtelefone verschlüsselt, nur ohne CME: eigenes Zertifikat (cme-web, telefon_tls.py), auch ohne Zugang von außen
+TEL_TLS_PORT="${TEL_TLS_PORT:-5063}"
+TEL_TLS_QUELLE="${TEL_TLS_CERT_DIR:-/data/push/telefon-tls}"
+TEL_TLSDIR=/run/kamailio/telefon-tls
 ALIASES="${ALIASES_FILE:-/data/push/sip-aliases}"
 # Konferenzen in Jitsi über Jigasi (cme-web, Tab Jitsi): CME und Jigasi kommen über diesen Port
 CONF_PORT="${CONF_PORT:-5068}"
@@ -456,6 +465,8 @@ STANDORTE_DATEI="${STANDORTE_FILE:-/data/push/standorte}"
 # cme-web schreibt die Adressen der Leitungen ohne Anmeldung ("<ip> <leitung>", htable lip)
 LEITUNG_PORT="${LEITUNG_PORT:-5080}"
 LEITUNGEN_DATEI="${LEITUNGEN_FILE:-/data/push/leitungen}"
+# Der andere Server bei Redundanz ("<ip> <schlüssel>", 0600, htable partner): Anrufe klingeln auch an seinen Geräten
+PARTNER_DATEI="${PARTNER_FILE:-/data/push/partner}"
 # Leitungen vor der CME (nur ANLAGE=cme, cme-web Tab Leitungen): Anbieter auf HOST_IP:LEITUNG_PORT (UDP/TCP), zur CME
 # über den SIP-Trunk HOST_IP:TRUNK_PORT (UDP, nur von CME_IP). trunk = htable tk, trunk-uacreg = Anmeldungen und
 # Kennwörter (0600). Ein nur, wenn eine Leitung eingetragen ist und die öffentliche Adresse bekannt ist.
@@ -507,11 +518,20 @@ if [ "$ANLAGE" = asterisk ] && [ "${STANDORTE:-}" = 1 ]; then
 fi
 # Rand-Proxy (R1): Zeile "R <id>" in der Datei standorte (cme-web, Rand gekoppelt) und dazu "<id> <wg_ip>". Nur mit
 # Standorten; der Zweig WITH_RAND gilt ab dem Start, kommt oder geht der Rand, startet Kamailio neu (wie WG_WARTET).
+# Zwei Rands: "R <erster> <Adresse des aktiven> [<Adresse des anderen> <0|1>]", beide Adressen mit eigener Zeile.
 rand_da() {
-  r=$(grep -E '^R [0-9]{1,9}$' "$STANDORTE_DATEI" 2>/dev/null | head -n 1 | cut -d' ' -f2)
+  z=$(grep -E '^R [0-9]{1,9}( [0-9.]{7,15}( [0-9.]{7,15} [01])?)?$' "$STANDORTE_DATEI" 2>/dev/null | head -n 1)
+  [ -n "$z" ] || return 1
+  r=$(echo "$z" | cut -d' ' -f2)
   # Adresse so streng wie passwd2htable.py (Oktette 0–255), sonst gälte WITH_RAND ohne htable rand
   o='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
-  [ -n "$r" ] && grep -Eq "^$r $o(\.$o){3}\$" "$STANDORTE_DATEI" 2>/dev/null
+  if [ "$z" = "R $r" ]; then
+    grep -Eq "^$r $o(\.$o){3}\$" "$STANDORTE_DATEI" 2>/dev/null
+    return
+  fi
+  for adr in $(echo "$z" | cut -d' ' -f3,4); do
+    grep -E "^[0-9]{1,9} $o(\.$o){3}\$" "$STANDORTE_DATEI" | cut -d' ' -f2 | grep -Fxq "$adr" || return 1
+  done
 }
 RAND=0
 if [ "$STANDORT" = 1 ] && rand_da; then RAND=1; fi
@@ -547,6 +567,8 @@ python3 /usr/local/bin/passwd2htable.py --conf "$CONFERENCES" "$DBDIR" >/dev/nul
 [ "$ANLAGE" = asterisk ] && [ ! -f "$DBDIR/leitung_lr" ] && printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int,null)\n' > "$DBDIR/leitung_lr" || true
 python3 /usr/local/bin/passwd2htable.py --leitungen "$LEITUNGEN_DATEI" "$DBDIR" >/dev/null || \
   { [ -f "$DBDIR/leitung_ip" ] || printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/leitung_ip"; }
+python3 /usr/local/bin/passwd2htable.py --partner "$PARTNER_DATEI" "$DBDIR" >/dev/null || \
+  printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/partner"
 python3 /usr/local/bin/passwd2htable.py --standorte "$STANDORTE_DATEI" "$DBDIR" >/dev/null || \
   { [ -f "$DBDIR/standort_wg" ] || printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/standort_wg"; }
 # Leitungen vor der CME: Tabellen trunk (tk), trunk_auth (tka) und uacreg (uac_reg) immer anlegen
@@ -583,18 +605,45 @@ if [ -n "$PUBLIC_DOMAIN" ] && [ -n "$EXT_NAME" ]; then
     echo "kamailio: kein Zertifikat für $EXT_NAME (ACME_JSON $ACME_JSON bzw. TLS_CERT_DIR) - kein Zugang von außen"
   fi
 fi
+# Zertifikat für die Tischtelefone übernehmen. Fehlt es noch (cme-web schreibt es beim ersten Start), tut es ein
+# vorläufiges, damit der Port da ist; die Telefone nehmen nur das echte an.
+tel_cert_update() {
+  if [ -f "$TEL_TLS_QUELLE/cert.pem" ] && [ -f "$TEL_TLS_QUELLE/key.pem" ]; then
+    if ! cmp -s "$TEL_TLS_QUELLE/cert.pem" "$TEL_TLSDIR/cert.pem" || ! cmp -s "$TEL_TLS_QUELLE/key.pem" "$TEL_TLSDIR/key.pem"; then
+      ( umask 077; cp "$TEL_TLS_QUELLE/key.pem" "$TEL_TLSDIR/key.pem"; cp "$TEL_TLS_QUELLE/cert.pem" "$TEL_TLSDIR/cert.pem" ) && echo changed
+    fi
+  elif [ ! -f "$TEL_TLSDIR/cert.pem" ]; then
+    ( umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=vorlaeufig" \
+        -keyout "$TEL_TLSDIR/key.pem" -out "$TEL_TLSDIR/cert.pem" ) >/dev/null 2>&1
+  fi
+}
+STD_TLSDIR="$TLSDIR"
+if [ "$ANLAGE" = asterisk ]; then
+  mkdir -p "$TEL_TLSDIR"
+  tel_cert_update >/dev/null || echo "kamailio: Zertifikat für die Tischtelefone fehlt" >&2
+  [ "$EXT" = 1 ] || STD_TLSDIR="$TEL_TLSDIR"
+fi
 cat > /run/kamailio/tls.cfg <<TLS
 [server:default]
 method = TLSv1.2+
 verify_certificate = no
 require_certificate = no
-private_key = $TLSDIR/key.pem
-certificate = $TLSDIR/cert.pem
+private_key = $STD_TLSDIR/key.pem
+certificate = $STD_TLSDIR/cert.pem
 
 [client:default]
 method = TLSv1.2+
 verify_certificate = no
 require_certificate = no
+TLS
+[ "$ANLAGE" = asterisk ] && cat >> /run/kamailio/tls.cfg <<TLS
+
+[server:$HOST_IP:$TEL_TLS_PORT]
+method = TLSv1.2+
+verify_certificate = no
+require_certificate = no
+private_key = $TEL_TLSDIR/key.pem
+certificate = $TEL_TLSDIR/cert.pem
 TLS
 
 HOST_IP_RE=$(printf '%s' "$HOST_IP" | sed 's/\./\\\\./g')
@@ -616,7 +665,7 @@ sed -e "s|\${HOST_IP}|${HOST_IP}|g" -e "s|\${HOST_IP_RE}|${HOST_IP_RE}|g" -e "s|
     -e "s|\${EXT_ADV_TCP}|${EXT_ADV_TCP}|g" -e "s|\${EXT_ADV_TLS}|${EXT_ADV_TLS}|g" -e "s|\${CME_EXT_PORT}|${CME_EXT_PORT}|g" \
     -e "s|\${EXT_UDP_PORT}|${EXT_UDP_PORT}|g" -e "s|\${EXT_ADV_UDP}|${EXT_ADV_UDP}|g" -e "s|\${CONF_PORT}|${CONF_PORT}|g" -e "s|\${ASTERISK_SIP}|${ASTERISK_SIP}|g" \
     -e "s|\${WG_IP}|${WG_IP}|g" -e "s|\${WG_NETZ_RE}|${WG_NETZ_RE}|g" -e "s|\${LEITUNG_PORT}|${LEITUNG_PORT}|g" \
-    -e "s|\${TRACE_ZIEL}|${TRACE_ZIEL}|g" -e "s|\${TRUNK_PORT}|${TRUNK_PORT}|g" -e "s|\${TRUNK_PUB}|${TRUNK_PUB:-invalid}|g" \
+    -e "s|\${TEL_TLS_PORT}|${TEL_TLS_PORT}|g" -e "s|\${TRACE_ZIEL}|${TRACE_ZIEL}|g" -e "s|\${TRUNK_PORT}|${TRUNK_PORT}|g" -e "s|\${TRUNK_PUB}|${TRUNK_PUB:-invalid}|g" \
     "$VORLAGE" > /run/kamailio/kamailio.cfg
 # Zugang von außen einschalten (Präprozessor: #!ifdef WITH_EXT)
 [ "$EXT" = 1 ] && sed -i '1a #!define WITH_EXT' /run/kamailio/kamailio.cfg
@@ -809,6 +858,10 @@ while kill -0 $KPID 2>/dev/null; do
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload lip >/dev/null 2>&1 || true
     echo "kamailio: Adressen der Leitungen ohne Anmeldung aktualisiert"
   fi
+  if [ "$ANLAGE" = asterisk ] && out=$(python3 /usr/local/bin/passwd2htable.py --partner "$PARTNER_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
+    kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload partner >/dev/null 2>&1 || true
+    echo "kamailio: anderer Server (Redundanz) aktualisiert"
+  fi
   if out=$(python3 /usr/local/bin/passwd2htable.py --standorte "$STANDORTE_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload standort >/dev/null 2>&1 || true
     echo "kamailio: Standorte aktualisiert"
@@ -867,6 +920,10 @@ while kill -0 $KPID 2>/dev/null; do
   if [ "$F2B_ON" = 1 ] && [ "$(wc -c < "$F2BLOG")" -gt 1048576 ]; then : > "$F2BLOG"; fi
   if [ "$F2B_ON" = 1 ] && [ "$ANLAGE" = asterisk ]; then f2b_web_kuerzen; fi
   # erneuertes Zertifikat (Traefik verlängert es selbst) ohne Neustart übernehmen
+  if [ "$ANLAGE" = asterisk ] && [ "$(tel_cert_update 2>/dev/null)" = changed ]; then
+    kamcmd -s unix:/run/kamailio/kamailio_ctl tls.reload >/dev/null 2>&1 \
+      && echo "kamailio: Zertifikat für die Tischtelefone geladen" || true
+  fi
   if [ "$EXT" = 1 ] && out=$(cert_update 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl tls.reload >/dev/null 2>&1 || true
     echo "kamailio: TLS-Zertifikat erneuert"

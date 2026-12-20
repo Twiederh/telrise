@@ -17,7 +17,7 @@ def check(cond, msg):
 # Kein Modul greift noch an der Datenbank vorbei auf die Dateien zu (nur der Recorder bekommt seine weiter)
 src = sorted(p for p in Path(ROOT).glob("*.py") if p.name != "db.py")
 hits = [f"{p.name}: {n}" for p in src for n in db.NAMEN if f'"{n}.json"' in p.read_text()]
-check(hits == ["recording.py: cme-recording"], f"kein Modul liest die JSON-Dateien noch direkt: {hits}")
+check(hits == ["recording.py: cme-recording", "redundanz.py: cme-recording"], f"kein Modul liest die JSON-Dateien noch direkt: {hits}")
 
 cfg = Path(tempfile.gettempdir()) / "cme-web-demo-vm" / "config"
 cfg.mkdir(parents=True)

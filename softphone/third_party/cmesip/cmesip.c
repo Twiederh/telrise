@@ -46,6 +46,8 @@ static struct {
 	cmesip_event_h *eh;
 	void *arg;
 	struct ua *ua;
+	struct ua *ua2;             /* Zweitserver (Redundanz), dieselbe Nummer */
+	bool zweit;                  /* waehlen ueber ua2 */
 	struct mqueue *mq;
 } g;
 
@@ -98,6 +100,11 @@ static bool sip_info_handler(struct call *call, const char *ctype, const uint8_t
 	}
 	return true;   /* 200 OK */
 }
+static bool von_ua2(const struct bevent *event)
+{
+	return g.ua2 && bevent_get_ua(event) == g.ua2;
+}
+
 static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 {
 	struct call *call = bevent_get_call(event);
@@ -133,9 +140,16 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 		bevent_stop(event);
 		break;
 	}
-	case BEVENT_REGISTER_OK:      emit(CMESIP_REGISTER_OK, NULL, NULL, txt); break;
-	case BEVENT_REGISTER_FAIL:    emit(CMESIP_REGISTER_FAIL, NULL, NULL, txt); break;
-	case BEVENT_UNREGISTERING:    emit(CMESIP_UNREGISTERED, NULL, NULL, txt); break;
+	case BEVENT_REGISTER_OK:
+		emit(von_ua2(event) ? CMESIP_REGISTER2_OK : CMESIP_REGISTER_OK, NULL, NULL, txt);
+		break;
+	case BEVENT_REGISTER_FAIL:
+		emit(von_ua2(event) ? CMESIP_REGISTER2_FAIL : CMESIP_REGISTER_FAIL, NULL, NULL, txt);
+		break;
+	case BEVENT_UNREGISTERING:
+		if (!von_ua2(event))
+			emit(CMESIP_UNREGISTERED, NULL, NULL, txt);
+		break;
 	case BEVENT_CALL_INCOMING:
 		call_set_sip_info_handler(call, sip_info_handler, NULL);
 		emit(CMESIP_CALL_INCOMING, cid, peer, call ? call_peername(call) : NULL);
@@ -480,6 +494,7 @@ static int thread_main(void *unused)
 	recl_mtx = mem_deref(recl_mtx);
 	bevent_unregister(event_handler);
 	g.mq = mem_deref(g.mq);
+	g.ua2 = mem_deref(g.ua2);
 	g.ua = mem_deref(g.ua);
 	ua_stop_all(true);
 	ua_close();
@@ -595,6 +610,7 @@ static int do_set_account(void *p)
 {
 	const struct account_args *a = p;
 	int err;
+	g.ua2 = mem_deref(g.ua2);
 	g.ua = mem_deref(g.ua);
 	err = sip_contact_set_params(a->uri_params, a->hdr_params);
 	if (!err)
@@ -625,6 +641,37 @@ int cmesip_set_account(const char *aor, const char *uri_params, const char *hdr_
 }
 
 
+static int do_set_account2(void *p)
+{
+	const char *aor = p;
+	int err;
+	g.ua2 = mem_deref(g.ua2);
+	if (!aor || !*aor)
+		return 0;
+	err = ua_alloc(&g.ua2, aor);
+	if (!err && account_regint(ua_account(g.ua2)) > 0)
+		err = ua_register(g.ua2);
+	return err;
+}
+
+int cmesip_set_account2(const char *aor)
+{
+	return run(do_set_account2, (void *)aor);
+}
+
+
+static int do_use_second(void *p)
+{
+	g.zweit = *(const bool *)p;
+	return 0;
+}
+
+int cmesip_use_second(bool on)
+{
+	return run(do_use_second, &on);
+}
+
+
 static int do_register(void *p)
 {
 	(void)p;
@@ -642,6 +689,8 @@ static int do_unregister(void *p)
 	(void)p;
 	if (g.ua)
 		ua_unregister(g.ua);
+	if (g.ua2)
+		ua_unregister(g.ua2);
 	return 0;
 }
 
@@ -654,6 +703,10 @@ int cmesip_unregister(void)
 static int do_remove_account(void *p)
 {
 	(void)p;
+	if (g.ua2) {
+		ua_unregister(g.ua2);
+		g.ua2 = mem_deref(g.ua2);
+	}
 	if (g.ua) {
 		ua_unregister(g.ua);
 		g.ua = mem_deref(g.ua);
@@ -711,6 +764,19 @@ int cmesip_reset_transports(void)
 }
 
 
+static int do_set_host_addr(void *p)
+{
+	const char **a = p;
+	return sip_set_host_addr(a[0], a[1]);
+}
+
+int cmesip_set_host_addr(const char *host, const char *addr)
+{
+	const char *a[2] = {host, addr};
+	return run(do_set_host_addr, a);
+}
+
+
 /* --- Gespräche --- */
 
 /* Replaces-Wert für den URI-Header escapen */
@@ -745,18 +811,19 @@ static int do_dial(void *p)
 	const struct dial_args *a = p;
 	struct call *call = NULL;
 	char *target = NULL;
+	struct ua *ua = g.zweit && g.ua2 ? g.ua2 : g.ua;
 	int err;
 
-	if (!g.ua)
+	if (!ua)
 		return ENOENT;
 	if (a->replaces && *a->replaces)
 		err = re_sdprintf(&target, "<%s?Replaces=%H>", a->uri, print_escaped, a->replaces);
 	else
 		err = re_sdprintf(&target, "%s", a->uri);
 	if (!err && a->video_idle)
-		err = ua_connect_dir(g.ua, &call, a->from_uri, target, VIDMODE_ON, SDP_SENDRECV, SDP_INACTIVE);
+		err = ua_connect_dir(ua, &call, a->from_uri, target, VIDMODE_ON, SDP_SENDRECV, SDP_INACTIVE);
 	else if (!err)
-		err = ua_connect(g.ua, &call, a->from_uri, target, a->video ? VIDMODE_ON : VIDMODE_OFF);
+		err = ua_connect(ua, &call, a->from_uri, target, a->video ? VIDMODE_ON : VIDMODE_OFF);
 	if (conn_lost(err)) {
 		/* Nach dem Ruhezustand ist die Verbindung der Anmeldung tot, ohne dass baresip es merkt: erst das
 		   Senden scheitert, der Anruf wäre sofort weg. Verbindungen neu aufbauen, einmal wiederholen. */
@@ -764,7 +831,7 @@ static int do_dial(void *p)
 		call = NULL;
 		err = do_network_changed(NULL);
 		if (!err)
-			err = ua_connect(g.ua, &call, a->from_uri, target, a->video ? VIDMODE_ON : VIDMODE_OFF);
+			err = ua_connect(ua, &call, a->from_uri, target, a->video ? VIDMODE_ON : VIDMODE_OFF);
 	}
 	if (!err && call && a->cid_out && a->cid_size)
 		str_ncpy(a->cid_out, call_id(call), a->cid_size);

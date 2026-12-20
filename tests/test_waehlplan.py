@@ -1,5 +1,5 @@
 """Wählplan für Asterisk aus den Daten von cme-web (waehlplan.py)"""
-import os, re, sys
+import dataclasses, os, re, sys
 from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from waehlplan import Daten, aktion_anlage, confbridge, e164, erzeugt, extensions, leitungen_ohne_anmeldung, mailboxes, pjsip, ueber_kamailio
@@ -32,7 +32,7 @@ def kontexte(text):
 
 k = kontexte(extensions(daten()))
 nummern = [m.group(1) for z in k["von-geraet"] if (m := re.match(r"exten => ([^,]+),1,", z))]
-check(sorted(nummern) == sorted(["21", "22", "30", "**21", "**22", "*8", "uebernehmen", "adresse", "110", "112", "*98", "_*98X!", "*43", "*21", "#21#", "*61", "#61#", "*67", "#67#", "_*21*!", "_*61*!", "_*67*!", "_+X.", "_0X.", "_[1-9]XXXX!", "_11X"]), f"je Nummer ein Eintrag: {nummern}")
+check(sorted(nummern) == sorted(["21", "22", "30", "**21", "**22", "*8", "uebernehmen", "adresse", "110", "112", "*98", "_*98X!", "*43", "*21", "#21#", "*61", "#61#", "*67", "#67#", "service-uri-cfwdall", "service-uri-cfwdall-*98", "_service-uri-cfwdall-.", "_*21*!", "_*61*!", "_*67*!", "_+X.", "_0X.", "_[1-9]XXXX!", "_11X"]), f"je Nummer ein Eintrag: {nummern}")
 t = "\n".join(k["von-geraet"])
 check("Dial(PJSIP/21@kamailio,60," in t, "Anschluss klingelt an allen Geräten über Kamailio")
 check("Dial(PJSIP/21@kamailio&PJSIP/22@kamailio,25," in t, "Gruppe klingelt gemeinsam, eigene Dauer")
@@ -660,10 +660,10 @@ def test_mehrfach_direkt_ausweichen():
     raus = conf[conf.index("[raus]"):conf.index("[amt-kanal]")]
     check('"${L_DIREKT}" = "${LEITUNG}" & "${DIALSTATUS}" != "ANSWER" & ${REGEX("^(CHANUNAVAIL|CONGESTION)$" ${DIALSTATUS})}]?direkt' in raus
           and "HANGUPCAUSE}\" = \"102" not in raus and "NOANSWER" not in raus
-          and "(direkt),Dial(PJSIP/${ZIEL}@leitung-${LEITUNG}-direkt,120,${WAHLOPTION}b(amt-kanal^s^1)U(amt-beginn))" in raus,
+          and "(direkt),Dial(PJSIP/${ZIEL}@leitung-${LEITUNG}-direkt,120,${WAHLOPTION}b(amt-kanal^s^1(${CALLERID(num)}))U(amt-beginn))" in raus,
           "[raus]: bei totem Weg über den Rand direkt, mit denselben Grenzen")
     notruf = conf[conf.index("[notruf]"):]
-    i = notruf.index("Dial(PJSIP/${EXTEN}@leitung-${LEITUNG}-direkt)")
+    i = notruf.index("Dial(PJSIP/${EXTEN}@leitung-${LEITUNG}-direkt,,b(amt-kopf^s^1(${CALLERID(num)})))")
     check('GotoIf($["${L_DIREKT}" != "${LEITUNG}" | "${DIALSTATUS}" = "ANSWER"]?naechste)' in notruf[:i], "[notruf]: dieselbe Leitung direkt vor der nächsten")
     ohne = Daten([st[0]], [], [], [], [leitung(3)])
     check("L_DIREKT" not in extensions(ohne) and "-direkt" not in pjsip(ohne, "192.168.1.110"), "ohne Rand: nichts davon")
@@ -761,6 +761,21 @@ fe_ = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../asterisk
 check("#include cme/extensions_confwait.conf" in fe_, "Warteraum eingebunden")
 
 # --- Rückweg von Jigasi: nur Anschlüsse und Gruppen ---
+def test_amtsholung():
+    from waehlplan import ohne_amt
+    for gewaehlt, soll in {"02345": "2345", "0991234": "991234", "006912345": "06912345", "000431234567": "00431234567",
+                           "001711234567": "01711234567", "01711234567": "01711234567", "0115": "115",
+                           "0110": "110", "06912345678": "06912345678", "00496912345678": "00496912345678",
+                           "0004969123456": "004969123456", "+4969123": "+4969123", "23456": "23456"}.items():
+        check(ohne_amt(gewaehlt, "6187") == soll, f"Amtsholung {gewaehlt} -> {ohne_amt(gewaehlt, '6187')}")
+    aus, an = extensions(daten()), extensions(dataclasses.replace(daten(), amt=True))
+    check("AMT" not in aus and "0112" not in aus, "ohne Amtsholung Wählplan wie bisher")
+    check("exten => 0112,1,Goto(notruf,112,1)" in an and an.count("Set(AMT=1)") == 1, "mit Amtsholung 0112 und Kennzeichen")
+
+
+test_amtsholung()
+
+
 def test_von_jitsi_nur_anschluesse():
     d = daten()
     dj = Daten(d.standorte, d.anschluesse, d.gruppen, [], [], menues=[menue(7, "40", {"1": {"action": "dial", "target": "21"}})],
