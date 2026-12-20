@@ -116,7 +116,7 @@ final class LobbyWatcher: NSObject {
                 c.sound = .default
                 c.threadIdentifier = "chat-\(m.von)"
                 c.userInfo = ["chat": m.von]
-                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "chat-\(m.id)", content: c, trigger: nil))
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "chat-\(m.id)", content: c, trigger: nil))
             }
         }
     }
