@@ -195,6 +195,19 @@ def leitungen(src: Path, dbdir: Path) -> int:
     return 0
 
 
+def partner(src: Path, dbdir: Path) -> int:
+    """cme-web: partner ("<ip> <schlüssel>", der andere Server bei Redundanz) -> Tabelle partner (htable partner)"""
+    try:
+        m = re.fullmatch(r"([0-9]{1,3}(?:\.[0-9]{1,3}){3}) ([0-9a-f]{64})\s*", src.read_text())
+    except OSError:
+        m = None
+    data = {"ip": m[1], "key": m[2]} if m else {}
+    dbdir.mkdir(parents=True, exist_ok=True)
+    body = HEADER + "".join(f"{k}:0:0:{v}:0\n" for k, v in data.items())
+    print("changed" if _schreiben(dbdir / "partner", body, 0o600) else "unchanged")
+    return 0
+
+
 CALLBACK = re.compile(r"XN: (\*9[0-9]{8}) ([a-z0-9._+%!~-]{1,64}@[a-z0-9.-]{1,200}) ([a-z0-9._+-]{1,64}) ([0-9]{9,11})\s*$")
 CALLBACK_DAYS = 90
 
@@ -317,6 +330,8 @@ def main() -> int:
         return callbacks(Path(sys.argv[2]), Path(sys.argv[3]))
     if sys.argv[1] == "--leitungen":
         return leitungen(Path(sys.argv[2]), Path(sys.argv[3]))
+    if sys.argv[1] == "--partner":
+        return partner(Path(sys.argv[2]), Path(sys.argv[3]))
     if sys.argv[1] == "--standorte":
         return standorte(Path(sys.argv[2]), Path(sys.argv[3]))
     if sys.argv[1] == "--conf":

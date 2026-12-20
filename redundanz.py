@@ -247,6 +247,7 @@ class Redundanz:
     def __init__(self, an, cfgdir: Path, datadir: Path, cisco: Path, agent=None, demo: bool = False):
         self.an, self.agent, self.demo = an, agent, demo
         self.datei = Path(cfgdir) / "redundanz.json"
+        self.partner_datei = Path(datadir) / "partner"     # für Kamailio (partner_melden)
         self.dateien = Dateien(Path(cfgdir), datadir, cisco, an.geheim.datei)
         self.lock = threading.RLock()
         self.umschaltsperre = threading.RLock()
@@ -826,12 +827,30 @@ class Redundanz:
         except OSError:
             return AUSFALL
 
+    def partner_melden(self) -> None:
+        """Adresse und Schlüssel des anderen Servers für Kamailio: Anrufe klingeln auch an Geräten, die nur dort
+        angemeldet sind. Leer ohne Kopplung und wenn er 30 s nicht antwortet (sonst wartete jeder Anruf auf ihn)."""
+        text = ""
+        if self.gekoppelt and self.z.get("schluessel") and time.time() - self.partner_zeit < 30:
+            ip = socket.gethostbyname(self.z["partner"].split(":")[0])
+            key = hashlib.sha256(b"cme-partner-sip\0" + base64.b64decode(self.z["schluessel"])).hexdigest()
+            text = f"{ip} {key}\n"
+        datei = self.partner_datei
+        if (datei.read_text() if datei.exists() else "") == text:
+            return
+        tmp = datei.with_suffix(".tmp")
+        tmp.unlink(missing_ok=True)
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+            f.write(text)
+        tmp.replace(datei)
+
     def schleife(self) -> None:
         while True:
-            try:
-                self.takt()
-            except Exception as e:  # noqa: BLE001
-                print(f"Redundanz: {type(e).__name__}: {e}", flush=True)
+            for schritt in (self.takt, self.partner_melden):
+                try:
+                    schritt()
+                except Exception as e:  # noqa: BLE001
+                    print(f"Redundanz: {type(e).__name__}: {e}", flush=True)
             time.sleep(TAKT)
 
     # ---------- Abgleich (nur am Server in Bereitschaft) ----------

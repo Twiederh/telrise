@@ -465,6 +465,8 @@ STANDORTE_DATEI="${STANDORTE_FILE:-/data/push/standorte}"
 # cme-web schreibt die Adressen der Leitungen ohne Anmeldung ("<ip> <leitung>", htable lip)
 LEITUNG_PORT="${LEITUNG_PORT:-5080}"
 LEITUNGEN_DATEI="${LEITUNGEN_FILE:-/data/push/leitungen}"
+# Der andere Server bei Redundanz ("<ip> <schlüssel>", 0600, htable partner): Anrufe klingeln auch an seinen Geräten
+PARTNER_DATEI="${PARTNER_FILE:-/data/push/partner}"
 # Leitungen vor der CME (nur ANLAGE=cme, cme-web Tab Leitungen): Anbieter auf HOST_IP:LEITUNG_PORT (UDP/TCP), zur CME
 # über den SIP-Trunk HOST_IP:TRUNK_PORT (UDP, nur von CME_IP). trunk = htable tk, trunk-uacreg = Anmeldungen und
 # Kennwörter (0600). Ein nur, wenn eine Leitung eingetragen ist und die öffentliche Adresse bekannt ist.
@@ -565,6 +567,8 @@ python3 /usr/local/bin/passwd2htable.py --conf "$CONFERENCES" "$DBDIR" >/dev/nul
 [ "$ANLAGE" = asterisk ] && [ ! -f "$DBDIR/leitung_lr" ] && printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int,null)\n' > "$DBDIR/leitung_lr" || true
 python3 /usr/local/bin/passwd2htable.py --leitungen "$LEITUNGEN_DATEI" "$DBDIR" >/dev/null || \
   { [ -f "$DBDIR/leitung_ip" ] || printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/leitung_ip"; }
+python3 /usr/local/bin/passwd2htable.py --partner "$PARTNER_DATEI" "$DBDIR" >/dev/null || \
+  printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/partner"
 python3 /usr/local/bin/passwd2htable.py --standorte "$STANDORTE_DATEI" "$DBDIR" >/dev/null || \
   { [ -f "$DBDIR/standort_wg" ] || printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/standort_wg"; }
 # Leitungen vor der CME: Tabellen trunk (tk), trunk_auth (tka) und uacreg (uac_reg) immer anlegen
@@ -853,6 +857,10 @@ while kill -0 $KPID 2>/dev/null; do
   if out=$(python3 /usr/local/bin/passwd2htable.py --leitungen "$LEITUNGEN_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload lip >/dev/null 2>&1 || true
     echo "kamailio: Adressen der Leitungen ohne Anmeldung aktualisiert"
+  fi
+  if [ "$ANLAGE" = asterisk ] && out=$(python3 /usr/local/bin/passwd2htable.py --partner "$PARTNER_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
+    kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload partner >/dev/null 2>&1 || true
+    echo "kamailio: anderer Server (Redundanz) aktualisiert"
   fi
   if out=$(python3 /usr/local/bin/passwd2htable.py --standorte "$STANDORTE_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload standort >/dev/null 2>&1 || true

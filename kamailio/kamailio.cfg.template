@@ -173,6 +173,11 @@ modparam("htable", "htable", "halt=>size=8;autoexpire=120;")
 modparam("htable", "htable", "hinweis=>size=8;autoexpire=120;")
 # KI-Empfang stellt durch: X-CME-Nur von Asterisk, Call-ID -> "telefone" (nur Tischtelefone) oder "apps" (nur Apps)
 modparam("htable", "htable", "kinur=>size=6;autoexpire=300;")
+# Redundanz (cme-web: partner): ip und key des anderen Servers; Call-ID -> seine Adresse (Anruf kommt von ihm, route
+# VON_PARTNER), Call-ID -> Geräte, die schon bei ihm angemeldet sind (X-CME-Hier, sie klingeln hier nicht mit)
+modparam("htable", "htable", "partner=>size=2;dbtable=partner;")
+modparam("htable", "htable", "pvon=>size=8;autoexpire=43200;")
+modparam("htable", "htable", "phier=>size=8;autoexpire=300;")
 # Leitungen mit Anmeldung (route ZU_LEITUNG): k=<line-Kürzel> -> Leitung, q=<Leitung> -> Adresse, die die Anmeldung
 # bestätigt hat, a=<Adresse> -> Leitung, m=<Adresse>: dort sind mehrere Leitungen angemeldet. Gültig für die gewährte Anmeldedauer plus Reserve
 # ($shtex in LEITUNG_REG), auf der Platte (übersteht Neustarts, wie leitung_st am Proxy)
@@ -306,7 +311,11 @@ request_route {
 
 	if (is_method("CANCEL")) {
 		if (t_check_trans()) {
+#!ifdef WITH_ASTERISK
+			if ($si == "${CME_IP}" || $sht(pvon=>$ci) == $si) {
+#!else
 			if ($si == "${CME_IP}") {
+#!endif
 				$var(pc_keep) = "";
 				route(PUSH_CANCEL);
 			}
@@ -353,6 +362,9 @@ request_route {
 	if ($Rp == ${CONF_PORT}) {
 		route(CONF);
 	}
+#!ifdef WITH_ASTERISK
+	route(VON_PARTNER);
+#!endif
 	if ($si == "${CME_IP}") {
 		route(FROM_CME);
 	}
@@ -485,7 +497,8 @@ route[WITHINDLG] {
 		if ($sht(own=>$ci) != $null) {
 			$sht(own=>$ci) = $sht(own=>$ci);   # Ablauf erneuern
 		}
-		if ($si != "${CME_IP}") {
+		# Der andere Server (Redundanz) steht bei seinen Anrufen für sein Asterisk
+		if ($si != "${CME_IP}" && $sht(pvon=>$ci) != $si) {
 			# Jigasi darf nicht verbinden: Asterisk verbände sonst mit einem Ziel seiner Wahl (Kontext der Geräte)
 			if (is_method("REFER") && $si == $sht(conf=>@ip)) {
 				xlog("L_WARN", "Verbinden von Jigasi abgelehnt ($si)\n");
@@ -595,6 +608,12 @@ route[MEDIA_OFFER] {
 #!endif
 			rtpengine_manage("${APP_MEDIA} replace-origin replace-session-connection ICE=remove");
 		}
+		return;
+	}
+#!endif
+#!ifdef WITH_ASTERISK
+	if ($sht(pvon=>$ci) == $si && $sht(srtp=>$ci) == 1) {
+		rtpengine_manage("${APP_MEDIA} replace-origin replace-session-connection ICE=remove");
 		return;
 	}
 #!endif
@@ -864,9 +883,9 @@ route[FROM_CME] {
 		route(KI_NUR);
 	}
 	route(ANDERE);
-	if ($var(andere) == 0) {
-		t_reply("480", "Temporarily Unavailable");
-		exit;
+	route(PARTNER_ZIEL);
+	if ($var(andere) == 0 && $var(pziel) == "") {
+		route(NIEMAND);
 	}
 #!endif
 	# Push an alle Geräte der Nummer, Anruf für deren Neuanmeldung vormerken
@@ -888,11 +907,25 @@ route[FROM_CME] {
 	}
 #!endif
 	if (!lookup("location")) {
+#!ifdef WITH_ASTERISK
+		if ($var(pziel) != "") {
+			$ru = $var(pziel);
+			$var(pziel) = "";
+		} else if ($var(pushed) == 0) {
+			route(NIEMAND);
+		}
+#!else
 		if ($var(pushed) == 0) {
 			t_reply("480", "Temporarily Unavailable");
 			exit;
 		}
+#!endif
 	}
+#!ifdef WITH_ASTERISK
+	if ($var(pziel) != "") {
+		append_branch("$var(pziel)");
+	}
+#!endif
 	# Warte-Zweig: hält den Anruf offen, bis ein per Push geweckte Gerät sich angemeldet hat (ts_append)
 	if ($var(pushed) > 0) {
 		append_branch("sip:wait@${HOST_IP}:${WAIT_PORT};transport=udp");
@@ -917,6 +950,10 @@ branch_route[TO_APP] {
 		drop;
 	}
 #!ifdef WITH_ASTERISK
+	if ($sht(partner=>ip) != $null && $rd == $sht(partner=>ip) && $rp == ${CME_SIDE_PORT}) {
+		route(ZUM_PARTNER);
+		return;
+	}
 	$var(ziel) = $du;
 	if ($var(ziel) == $null || $var(ziel) == "") {
 		$var(ziel) = $ru;
@@ -927,6 +964,12 @@ branch_route[TO_APP] {
 	route(SELBST);
 	if ($var(selbst) == 1) {
 		drop;
+	}
+	if ($sht(phier=>$ci) != $null) {
+		route(PARTNER_DOPPELT);
+		if ($var(selbst) == 1) {
+			drop;
+		}
 	}
 	if ($sht(hinweis=>$ci) != $null) {
 		$var(za) = $(var(ziel){uri.host}) + ":" + $(var(ziel){uri.port});
@@ -1131,7 +1174,19 @@ failure_route[TO_APP] {
 	if (t_is_canceled()) {
 		exit;
 	}
+#!ifdef WITH_ASTERISK
+	# Beim anderen Server ist nur dann etwas zu melden, wenn dort ein Gerät geantwortet hat: 5xx gilt bei tm weniger
+	# als jedes 4xx, "besetzt" eines Geräts hier bleibt also stehen
+	if ($sht(pvon=>$ci) != $null) {
+		if (t_check_status("408")) {
+			t_reply("503", "Niemand");
+		}
+		exit;
+	}
+	if (t_check_status("408|401|403|407|50[0-9]")) {
+#!else
 	if (t_check_status("408")) {
+#!endif
 		t_reply("480", "Temporarily Unavailable");
 	}
 }
@@ -1343,6 +1398,8 @@ route[GERAET_HDR] {
 	remove_hf("X-CME-Ohne");
 	remove_hf("X-CME-Room");
 	remove_hf("X-CME-Nur");
+	remove_hf("X-CME-Partner");
+	remove_hf("X-CME-Hier");
 }
 
 # KI-Empfang (Asterisk, [ki-geraet]): X-CME-Nur wählt die Geräte, an die durchgestellt wird. Andere Werte gelten nicht.
@@ -2110,9 +2167,20 @@ route[HINWEIS_RUF] {
 		}
 		remove_hf("X-CME-Ohne");
 	}
+	route(PARTNER_ZIEL);
+	if ($(sht(hinweis=>$ci){s.select,0,:}) == $sht(partner=>ip)) {
+		$var(pziel) = "";                  # ein Gerät am anderen Server hält selbst, welches, weiß nur er
+	}
 	if (!lookup("location")) {
-		t_reply("480", "Temporarily Unavailable");
-		exit;
+		if ($var(pziel) == "") {
+			t_reply("480", "Temporarily Unavailable");
+			exit;
+		}
+		$ru = $var(pziel);
+		$var(pziel) = "";
+	}
+	if ($var(pziel) != "") {
+		append_branch("$var(pziel)");
 	}
 	t_set_fr(30000, 10000);
 	t_on_branch("TO_APP");
@@ -2280,6 +2348,117 @@ route[SELBST] {
 	}
 }
 
+# ---- Redundanz: Geräte, die nur am anderen Server angemeldet sind ----
+# Ein Anruf dieses Asterisk bekommt einen Zweig zum Kamailio des anderen Servers (HOST_IP:${CME_SIDE_PORT}, UDP), der ihn
+# wie einen Anruf seines eigenen Asterisk an seine Geräte gibt, aber nie zurück. Ausweis: X-CME-Partner, Prüfwert über
+# die Call-ID mit einem Schlüssel aus der Kopplung. X-CME-Hier nennt die hier angemeldeten Geräte, damit ein an beiden
+# Servern angemeldetes Gerät nur einmal klingelt. Ohne Kopplung oder ohne erreichbaren Partner ist die Tabelle leer.
+
+# $var(pziel) = Ziel beim anderen Server oder leer, $var(phier) = hier angemeldete Geräte der Nummer
+route[PARTNER_ZIEL] {
+	$var(pziel) = "";
+	$var(phier) = "|";
+	if ($sht(partner=>ip) == $null || $sht(partner=>key) == $null || $sht(pvon=>$ci) != $null) return;
+	$var(pziel) = "sip:" + $rU + "@" + $sht(partner=>ip) + ":${CME_SIDE_PORT};transport=udp";
+	if (!reg_fetch_contacts("location", "sip:$rU@${SIP_DOMAIN}", "c")) return;
+	$var(i) = 0;
+	while ($var(i) < $(ulc(c=>count)) && $var(i) < 20) {
+		route(PARTNER_KENNUNG);
+		$var(phier) = $var(phier) + $var(pk) + "|";
+		$var(i) = $var(i) + 1;
+	}
+}
+
+# $var(pk) = Kennung des Kontakts $var(i) aus "c", an beiden Servern gleich: +sip.instance, sonst die Adresse
+route[PARTNER_KENNUNG] {
+	if ($(ulc(c=>instance)[$var(i)]) != $null && $(ulc(c=>instance)[$var(i)]) != "") {
+		$var(pk) = "i" + $(ulc(c=>instance)[$var(i)]);
+		return;
+	}
+	$var(pk) = $(ulc(c=>received)[$var(i)]);
+	if ($(ulc(c=>received)[$var(i)]) == $null) {
+		$var(pk) = $(ulc(c=>addr)[$var(i)]);
+	}
+	$var(pk) = $(var(pk){uri.host});
+#!ifdef WITH_STANDORTE
+	$var(pf) = $(ulc(c=>path)[$var(i)]);
+	route(PATH_PRAEFIX);
+	$var(pk) = $var(zpre) + $var(pk);
+#!endif
+	$var(pk) = "a" + $var(pk);
+}
+
+# Anruf vom anderen Server: $var(selbst) = 1, wenn der Kontakt $var(i) aus "c" schon dort angemeldet ist
+route[PARTNER_AUS] {
+	if ($sht(phier=>$ci) == $null) return;
+	route(PARTNER_KENNUNG);
+	$var(pl) = $sht(phier=>$ci);
+	if (in_list("$var(pk)", "$var(pl)", "|")) {
+		$var(selbst) = 1;
+	}
+}
+
+# dasselbe im Zweig, gesucht über die Adresse des Kontakts (auch für Geräte, die sich erst beim Klingeln anmelden)
+route[PARTNER_DOPPELT] {
+	if (!reg_fetch_contacts("location", "sip:$tU@${SIP_DOMAIN}", "c")) return;
+	$var(i) = 0;
+	while ($var(i) < $(ulc(c=>count))) {
+		if ($(ulc(c=>addr)[$var(i)]) == $ru) {
+			route(PARTNER_AUS);
+			return;
+		}
+		$var(i) = $var(i) + 1;
+	}
+}
+
+# Zweig zum anderen Server: immer RTP/AVP, SRTP zu seinen Apps macht er selbst
+route[ZUM_PARTNER] {
+	xlog("L_INFO", "Zweig $T_branch_idx zum anderen Server $rd\n");
+	# append_branch übernimmt sonst $du des ersten eigenen Geräts, der Zweig ginge an dieses
+	$du = "sip:" + $sht(partner=>ip) + ":${CME_SIDE_PORT};transport=udp";
+	force_send_socket(udp:${HOST_IP}:${CME_SIDE_PORT});
+	$var(pw) = $sht(partner=>key) + $ci + $sht(partner=>key);
+	append_hf("X-CME-Partner: $(var(pw){s.md5})\r\n");
+	append_hf("X-CME-Hier: $var(phier)\r\n");
+	if ($sht(hinweis=>$ci) != $null) {
+		append_hf("X-CME-Nur: telefone\r\n");
+	} else if ($sht(kinur=>$ci) != $null) {
+		append_hf("X-CME-Nur: $sht(kinur=>$ci)\r\n");
+	}
+	if (has_body("application/sdp")) {
+		$var(rtpzweig) = "z" + $T_branch_idx;
+		rtpengine_offer("RTP/AVP replace-origin replace-session-connection ICE=remove via-branch=extra");
+	}
+}
+
+# Anruf vom anderen Server: wie vom eigenen Asterisk (FROM_CME), mit falschem Prüfwert abgelehnt
+route[VON_PARTNER] {
+	if (!is_method("INVITE") || $Rp != ${CME_SIDE_PORT} || !is_present_hf("X-CME-Partner")) return;
+	if ($sht(partner=>ip) == $null || $sht(partner=>key) == $null || $si != $sht(partner=>ip)) return;
+	$var(pw) = $sht(partner=>key) + $ci + $sht(partner=>key);
+	if ($hdrc(X-CME-Partner) != 1 || $(hdr(X-CME-Partner){s.trim}) != $(var(pw){s.md5})) {
+		xlog("L_WARN", "Anruf vom anderen Server $si abgelehnt: Prüfwert falsch\n");
+		sl_send_reply("403", "Forbidden");
+		exit;
+	}
+	xlog("L_INFO", "Anruf vom anderen Server für $rU\n");
+	$sht(pvon=>$ci) = $si;
+	$sht(phier=>$ci) = $(hdr(X-CME-Hier){s.trim});
+	remove_hf("X-CME-Partner");
+	remove_hf("X-CME-Hier");
+	route(FROM_CME);
+}
+
+# Kein Gerät für diesen Anruf. Dem anderen Server 503: Es darf "besetzt" seiner eigenen Geräte nicht verdrängen
+route[NIEMAND] {
+	if ($sht(pvon=>$ci) != $null) {
+		t_reply("503", "Niemand");
+	} else {
+		t_reply("480", "Temporarily Unavailable");
+	}
+	exit;
+}
+
 # $var(andere) = Anzahl der angemeldeten Geräte der gerufenen Nummer ohne das anrufende
 route[ANDERE] {
 	$var(andere) = 0;
@@ -2292,6 +2471,7 @@ route[ANDERE] {
 		route(PATH_PRAEFIX);
 #!endif
 		route(SELBST);
+		route(PARTNER_AUS);
 		if ($var(selbst) == 0) {
 			$var(andere) = $var(andere) + 1;
 		}
@@ -3402,6 +3582,7 @@ route[PUSH] {
 		route(PATH_PRAEFIX);
 #!endif
 		route(SELBST);
+		route(PARTNER_AUS);
 		if ($var(selbst) == 1) {
 			$var(prid) = "";                   # das anrufende Gerät selbst
 		}
