@@ -489,15 +489,17 @@ async function api(path, opts = {}) {
       <div class="hint">Taste 1 ist die Nummer des Telefons (${esc(g.nummer)}). Nach dem Speichern startet das Telefon neu.</div>
       <div class="actions"><button class="primary" type="submit">Speichern und neu starten</button></div><div class="msg"></div></form>`;
     k.innerHTML = `<h2>Cisco-Telefone <span class="count">(${geraete.length})</span></h2>
-      <table><thead><tr><th>Name</th><th>Modell</th><th>MAC</th><th>Nummer</th><th>Template</th><th>Weitere Leitungen</th><th>Zustand</th><th></th></tr></thead><tbody>
+      <table><thead><tr><th>Name</th><th>Modell</th><th>MAC</th><th>Nummer</th><th>Template</th><th>Weitere Leitungen</th><th>Verschlüsselung</th><th>Zustand</th><th></th></tr></thead><tbody>
       ${geraete.map(g => `<tr><td class="mono">${esc(g.name)}</td><td>${esc(modellName(g.cisco))}${g.cisco.port ? ` Port ${esc(g.cisco.port)}` : ""}</td>
         <td class="mono">${esc(g.cisco.mac)}</td><td>${nummerWahl(g, g.nummer)}</td><td>${templateWahl(g)}</td>
         <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `${g.leitungen.map((l, i) =>
             `<div>Taste ${i + 2}: ${esc(l.nummer)} ${zustand(l.name)}</div>`).join("")}
           <button class="small" data-act="auf" data-id="leitungen/${esc(g.name)}">${offen === `leitungen/${g.name}` ? "Schließen" : "Leitungen ändern"}</button>`}</td>
+        <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `<button class="small" data-act="cisco-sicher" data-name="${esc(g.name)}"
+          data-an="${g.cisco.sicher ? "" : "1"}" title="Signalisierung über TLS, Sprache über SRTP">${g.cisco.sicher ? "🔒 Ein – ausschalten" : "Einschalten"}</button>`}</td>
         <td>${zustand(g.name)}</td>
-        <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="8">${formLeitungen(g)}</td></tr>` : ""}`).join("")
-        || `<tr><td colspan="8" class="empty">Noch kein Cisco-Telefon. Unter Anschlüsse mit „+ Gerät“ anlegen.</td></tr>`}</tbody></table>
+        <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="9">${formLeitungen(g)}</td></tr>` : ""}`).join("")
+        || `<tr><td colspan="9" class="empty">Noch kein Cisco-Telefon. Unter Anschlüsse mit „+ Gerät“ anlegen.</td></tr>`}</tbody></table>
       ${GESEHEN.length ? `<div class="body">${GESEHEN.map(gesehen).join("")}</div>` : ""}
       <div class="body hint" style="border-top:1px solid var(--line)">DHCP-Option 150 = Adresse dieses Servers setzen. Firmware, Sprache, Klingeltöne,
         Hintergründe und Anpassungen der Telefondateien stehen in den Karten darunter.</div>`;
@@ -672,7 +674,7 @@ async function api(path, opts = {}) {
   // Karten von anlage.js stehen in den Tabs Anlage, Einstellungen (Standorte), Cisco-Telefone und Fax (Faxnummern)
   const beide = (typ, f) => ["#tab-anlage", "#tab-einstellungen", "#tab-cisco", "#tab-merkmale"].forEach(t => $(t).addEventListener(typ, f));
   const EIGENE_AKTE = new Set(["auf", "kopie", "menue-hoeren", "weg", "geraet-weg", "kennwort", "menue-ansage",
-    "cisco-neustart", "cisco-ausblenden", "cisco-fw-weg", "qr"]);
+    "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "cisco-fw-weg", "qr"]);
   beide("click", async (e) => {
     const b = e.target.closest("button[data-act]");
     // nur eigene Knöpfe: im Tab Einstellungen liegen auch Karten anderer Skripte (Softphone, Zertifikat) mit data-act
@@ -713,6 +715,12 @@ async function api(path, opts = {}) {
     } else if (act === "cisco-neustart") {
       r = await api(`/api/cisco/neustart/${encodeURIComponent(name)}`, { method: "POST", body: "{}" });
       if (r.ok) alert(r.gesendet ? "Neustart gesendet." : "Neustart ließ sich nicht senden (das Telefon ist nicht angemeldet).");
+    } else if (act === "cisco-sicher") {
+      const ein = !!b.dataset.an;
+      if (confirm(ein ? `Verbindung von ${name} verschlüsseln?\n\nDas Telefon startet neu und merkt sich dabei das Zertifikat dieser Anlage. `
+          + "Löschen lässt es sich nur am Telefon selbst: Einstellungen → Administratoreinstellungen → Einstellungen zurücksetzen → Sicherheitseinstellungen."
+          : `Verschlüsselung von ${name} ausschalten? Das Telefon startet neu.`))
+        r = await api(`/api/cisco/verschluesselung/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ an: ein }) });
     } else if (act === "cisco-ausblenden") {
       r = await api(`/api/cisco/gesehen/${encodeURIComponent(key)}/ausblenden`, { method: "POST", body: "{}" });
     } else if (act === "cisco-fw-weg") {

@@ -5,6 +5,7 @@ Nur mit ANLAGE=asterisk (anlage_asterisk.register). phoneapp.py kennt kein Cisco
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import json
 import os
@@ -21,6 +22,7 @@ from flask import jsonify, request
 
 import cisco_geraete
 import modul
+import telefon_tls
 from phoneapp import AppError
 
 ASYNC = True            # Neustarts der Telefone im eigenen Thread (der Test schaltet das ab)
@@ -239,6 +241,22 @@ def register(app, an) -> dict:
         doc = db.get("cisco", {})
         return cisco_geraete.sprache(doc.get("sprache"), {s["code"]: s["name"] for s in doc.get("sprachen", [])})
 
+    def tls() -> dict | None:
+        """Zertifikat für verschlüsselte Telefone, zugleich für Kamailio abgelegt; None: ohne Verschlüsselung weiter"""
+        if not (getattr(an, "datadir", None) and getattr(an, "geheim", None)):
+            return None
+        try:
+            t = telefon_tls.laden(db, an.geheim)
+            if t:
+                telefon_tls.schreiben(t, an.datadir)
+            meldung = "" if t else "Schlüssel nicht lesbar"
+        except (OSError, KeyError, ValueError) as e:
+            t, meldung = None, type(e).__name__
+        if meldung and meldung != zustand.get("tls_fehler"):
+            print(f"Cisco: Verschlüsselung nicht bereit ({meldung})", flush=True)
+        zustand["tls_fehler"] = meldung
+        return t
+
     def umgebung(regeln=True) -> dict:
         doc = db.get("cisco", {})
         server = [s["host"] for s in an.redundanz.server()] if an.redundanz else []
@@ -246,6 +264,7 @@ def register(app, an) -> dict:
                 "templates": cisco_templates.umgebung(doc, cisco_dir()),
                 "firmware": firmware(), "sprache": sprache(), "kurzwahl": doc.get("kurzwahl", {}),
                 "softkeys": cisco_softkeys.umgebung(doc), "tasten": cisco_tasten.umgebung(doc),
+                "itl": functools.partial(telefon_tls.itl, t) if (t := tls()) else None,
                 "regeln": doc.get("anpassungen", {}) if regeln else None}
 
     def intern() -> list[str]:
@@ -259,6 +278,7 @@ def register(app, an) -> dict:
         60 s überschreibt so nie eine frische Datei mit einem älteren Stand (Nummer, Kennwort)."""
         ordner = cisco_dir()
         with sperre:
+            tls()                        # auch ohne Cisco-Telefone: Kamailio braucht das Zertifikat für Port 5063
             if m is None:
                 m = app.config["PHONEAPP_MOBILE"]["mobiles"]()
             if not any(v.get("cisco") for v in m.values()) and not ordner.exists():
@@ -317,6 +337,8 @@ def register(app, an) -> dict:
         neu = pruefen(m, name, number, cisco)
         alt = next((v.get("cisco") for k, v in m.items() if k.lower() == name.lower()), None)
         tid = cisco_templates.waehlen(db.get("cisco", {}), cisco, neu["modell"], alt)
+        if neu["modell"] == "8845" and (alt or {}).get("sicher"):
+            neu["sicher"] = True
         return {**neu, "template": tid} if tid else neu
 
     app.config["MAX_CONTENT_LENGTH"] = max(app.config.get("MAX_CONTENT_LENGTH") or 0, MAX_HOCHLADEN)
@@ -439,6 +461,28 @@ def register(app, an) -> dict:
 
         key = mobil()["aendern"](name, aendern, neustart=True)
         print(f"Cisco: {key} hat {len(nummern) + 1} Leitung(en)", flush=True)
+        return jsonify(ok=True, name=key)
+
+    @app.put("/api/cisco/verschluesselung/<name>")
+    def cisco_verschluesselung(name):
+        """{"an": true|false}: Signalisierung per TLS und Sprache per SRTP; das Telefon startet danach neu"""
+        an_ = (request.get_json(force=True) or {}).get("an")
+        if not isinstance(an_, bool):
+            raise AppError("Angabe fehlt.")
+        if an_ and not tls():
+            raise AppError("Das Zertifikat für die Telefone fehlt.")
+
+        def aendern(e: dict, alle: dict) -> None:
+            c = e.get("cisco") or {}
+            if c.get("modell") != "8845":
+                raise AppError("Verschlüsselung gibt es nur für Telefone der Reihe 8800.")
+            if an_:
+                c["sicher"] = True
+            else:
+                c.pop("sicher", None)
+
+        key = mobil()["aendern"](name, aendern, neustart=True)
+        print(f"Cisco: {key} Verschlüsselung {'ein' if an_ else 'aus'}", flush=True)
         return jsonify(ok=True, name=key)
 
     @app.post("/api/cisco/neustart/<name>")

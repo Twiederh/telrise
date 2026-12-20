@@ -557,11 +557,29 @@ class Agent:
     def neustart(self, geraet: str) -> bool:
         """Tischtelefon neu starten lassen (NOTIFY service-control über Kamailio, das ihn am Gerät zustellt).
         True bei 200, False bei 480, anderem Fehler oder Zeitablauf (2 s)."""
+        # Ohne die Call-ID der laufenden Anmeldung antwortet ein 8865 (14.4.1) mit 400 und startet nicht neu.
+        # Nur die Stempel, mit denen es am Gerät geprüft ist (20.12., ohne Headset).
         stamp = "{00000000-0000-0000-0000-000000000000}"
-        body = "action=restart\r\nRegisterCallId={}\r\n" + "".join(
-            f"{k}VersionStamp={stamp}\r\n" for k in ("Config", "Dialplan", "Softkey", "FeatureControl", "Headset"))
+        body = f"action=restart\r\nRegisterCallId={{{self._anmelde_call_id(geraet)}}}\r\n" + "".join(
+            f"{k}VersionStamp={stamp}\r\n" for k in ("Config", "Dialplan", "Softkey", "FeatureControl"))
         return self._an_geraet(geraet, "NOTIFY", ["Event: service-control", "Subscription-State: active",
                                                   "Content-Type: text/plain"], body)
+
+    def _anmelde_call_id(self, geraet: str) -> str:
+        """Call-ID der laufenden Anmeldung eines Tischtelefons aus Kamailio (RPC), "" wenn nicht zu ermitteln"""
+        import sip_trace_web
+        import standort_status
+        try:
+            rpc = sip_trace_web.kamailio_rpc(standort_status.rpc_url())
+            adr = str(rpc("htable.get", "adr", geraet.lower())["item"]["value"]).rpartition("/")[2]
+            nummer = str((self.credentials(geraet) or {}).get("number", "")).strip()
+            kontakte = [c["Contact"] for c in rpc("ul.lookup", "location", nummer)["Contacts"]]
+            passend = [c for c in kontakte if re.search(rf"[:@]{re.escape(adr)}(;|$)", str(c["Address"]))
+                       or re.search(rf"[:@]{re.escape(adr)}(;|$)", str(c.get("Received", "")))]
+            return str(max(passend, key=lambda c: c.get("Last-Modified", 0))["Call-ID"])
+        except Exception as e:  # noqa: BLE001  (nicht angemeldet, Kamailio nicht erreichbar, unerwartete Antwort)
+            print(f"Neustart von {geraet}: Anmeldung nicht gefunden ({type(e).__name__})", flush=True)
+            return ""
 
     def umleitung_zeigen(self, geraet: str, leitung: int, ziel: str, voicemail: bool) -> bool:
         """Stand der Rufumleitung einer Leitung (ab 1) ans Display eines 8845/88xx, leeres Ziel = aus. Format wie
