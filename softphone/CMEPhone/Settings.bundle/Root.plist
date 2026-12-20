@@ -192,6 +192,24 @@
 		</dict>
 		<dict>
 			<key>FooterText</key>
+			<string>Kurzer Ton, wenn in der gerade geöffneten Unterhaltung eine Nachricht ankommt.</string>
+			<key>Title</key>
+			<string>Nachrichten</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<true/>
+			<key>Key</key>
+			<string>chatTon</string>
+			<key>Title</key>
+			<string>Ton bei offener Unterhaltung</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+		<dict>
+			<key>FooterText</key>
 			<string>Local Push hält im Heim-WLAN eine direkte Verbindung zum Server – eingehende Anrufe auch ohne Internet.</string>
 			<key>Title</key>
 			<string>Push</string>
@@ -207,78 +225,6 @@
 			<string>Local Push im Heim-WLAN</string>
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
-		</dict>
-		<dict>
-			<key>FooterText</key>
-			<string>Nur nötig, wenn keine cme-web-Adresse eingetragen ist – sonst überschreibt die App diese Werte.</string>
-			<key>Title</key>
-			<string>Ohne cme-web</string>
-			<key>Type</key>
-			<string>PSGroupSpecifier</string>
-		</dict>
-		<dict>
-			<key>DefaultValue</key>
-			<true/>
-			<key>Key</key>
-			<string>useGateway</string>
-			<key>Title</key>
-			<string>Über Push-Gateway anmelden</string>
-			<key>Type</key>
-			<string>PSToggleSwitchSpecifier</string>
-		</dict>
-		<dict>
-			<key>AutocapitalizationType</key>
-			<string>None</string>
-			<key>AutocorrectionType</key>
-			<string>No</string>
-			<key>DefaultValue</key>
-			<string></string>
-			<key>IsSecure</key>
-			<false/>
-			<key>Key</key>
-			<string>gatewayHost</string>
-			<key>KeyboardType</key>
-			<string>URL</string>
-			<key>Title</key>
-			<string>Push-Gateway</string>
-			<key>Type</key>
-			<string>PSTextFieldSpecifier</string>
-		</dict>
-		<dict>
-			<key>AutocapitalizationType</key>
-			<string>None</string>
-			<key>AutocorrectionType</key>
-			<string>No</string>
-			<key>DefaultValue</key>
-			<string>5062</string>
-			<key>IsSecure</key>
-			<false/>
-			<key>Key</key>
-			<string>gatewayPort</string>
-			<key>KeyboardType</key>
-			<string>NumberPad</string>
-			<key>Title</key>
-			<string>Gateway-Port</string>
-			<key>Type</key>
-			<string>PSTextFieldSpecifier</string>
-		</dict>
-		<dict>
-			<key>AutocapitalizationType</key>
-			<string>None</string>
-			<key>AutocorrectionType</key>
-			<string>No</string>
-			<key>DefaultValue</key>
-			<string>192.168.11.4</string>
-			<key>IsSecure</key>
-			<false/>
-			<key>Key</key>
-			<string>cmeHost</string>
-			<key>KeyboardType</key>
-			<string>URL</string>
-			<key>Title</key>
-			<string>CME-Adresse</string>
-			<key>Type</key>
-			<string>PSTextFieldSpecifier</string>
 		</dict>
 	</array>
 </dict>

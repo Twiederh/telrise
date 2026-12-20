@@ -22,6 +22,7 @@ final class LobbyWatcher: NSObject {
                                    intentIdentifiers: [], options: [])
         ])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        ChatModell.shared.beiNeuen = { [weak self] in self?.chatNeu($0) }
         task = Task { await self.loop() }
     }
 
@@ -74,7 +75,7 @@ final class LobbyWatcher: NSObject {
                 let chat = ChatModell.shared
                 if chat.an, chatHolen || chat.fehler != nil || !chatGeladen {
                     chatGeladen = true
-                    chatNeu(await chat.aktualisieren())
+                    await chat.aktualisieren()   // meldet neue über beiNeuen
                 }
             } catch {
                 failures += 1
@@ -85,16 +86,38 @@ final class LobbyWatcher: NSObject {
     }
 
     /// Neue fremde Nachrichten: offene Unterhaltung sofort gelesen, im Gespräch nur Banner ohne Ton, sonst
-    /// Mitteilung mit Ton. Der Text steht nie im Protokoll.
+    /// Mitteilung mit Ton. Sind die Mitteilungen der App in macOS ausgeschaltet, zeigt sie ihr eigenes Banner mit Ton. Der Text steht nie im Protokoll.
     private func chatNeu(_ neu: [ChatNachricht]) {
         let chat = ChatModell.shared
+        var ton = false
         for m in neu {
-            if chat.aktiv, chat.offen == m.von { chat.gelesen(mit: m.von); continue }
+            if chat.aktiv, chat.offen == m.von, UserDefaults.standard.string(forKey: "menuPanelList") == "chat" {
+                ton = true
+                chat.gelesen(mit: m.von)
+                continue
+            }
             let name = chat.name(von: m.von).isEmpty ? chat.anzeige(von: m.von) : chat.name(von: m.von)
             let text = m.text.count <= 100 ? m.text : String(m.text.prefix(100)) + "…"
-            SIPManager.shared.log("Chat: neue Nachricht von \(m.von)")
+            SIPManager.shared.log("Chat: neue Nachricht von \(ChatModell.istAdresse(m.von) ? "einer Adresse" : m.von)")
             if ToastController.shared.imGespraech {
-                ToastController.shared.chatBanner(name: name, text: text)
+                ToastController.shared.chatBanner(nummer: m.von, name: name, text: text, ton: false)
+            } else {
+                mitteilung(m, name: name, text: text)
+            }
+        }
+        // Unterhaltung ist offen: keine Mitteilung, nur ein kurzer Ton (abschaltbar)
+        if ton, PhoneSettings.shared.chatTon, !ToastController.shared.imGespraech, !SIPManager.shared.doNotDisturb {
+            NSSound(named: "Pop")?.play()
+        }
+    }
+
+    private func mitteilung(_ m: ChatNachricht, name: String, text: String) {
+        Task { @MainActor in
+            let e = await UNUserNotificationCenter.current().notificationSettings()
+            let erlaubt = e.authorizationStatus == .authorized && e.alertSetting == .enabled && e.alertStyle != .none
+            if !erlaubt {
+                SIPManager.shared.log("Chat: Mitteilungen in macOS ausgeschaltet, eigenes Banner")
+                ToastController.shared.chatBanner(nummer: m.von, name: name, text: text, ton: true)
             } else {
                 let c = UNMutableNotificationContent()
                 c.title = name
@@ -102,7 +125,7 @@ final class LobbyWatcher: NSObject {
                 c.sound = .default
                 c.threadIdentifier = "chat-\(m.von)"
                 c.userInfo = ["chat": m.von]
-                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "chat-\(m.id)", content: c, trigger: nil))
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "chat-\(m.id)", content: c, trigger: nil))
             }
         }
     }
@@ -132,9 +155,7 @@ extension LobbyWatcher: UNUserNotificationCenterDelegate {
         let a = response.actionIdentifier
         if let nr = response.notification.request.content.userInfo["chat"] as? String {
             Task { @MainActor in
-                UserDefaults.standard.set("chat", forKey: "menuPanelList")
-                ChatModell.shared.oeffnen(nr)
-                StatusBarController.shared.show()
+                StatusBarController.shared.chatZeigen(nr)
             }
             completionHandler()
             return

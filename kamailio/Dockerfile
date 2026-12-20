@@ -8,6 +8,7 @@ RUN apt-get update \
       ca-certificates python3 \
       fail2ban nftables \
       wireguard-tools iproute2 iputils-ping \
+      prosody lua-unbound \
  && rm -rf /var/lib/apt/lists/*
 
 COPY kamailio.cfg.template /usr/local/share/kamailio/kamailio.cfg.template
@@ -26,6 +27,9 @@ COPY standort_abruf.py /usr/local/bin/standort_abruf.py
 COPY wg_hilfe.py /usr/local/bin/wg_hilfe.py
 # Rand-Proxy als Portainer-Stack: Kopplung ohne install.sh, Weg vom vorhandenen Traefik in den Tunnel
 COPY rand_koppeln.py rand_weg.py /usr/local/bin/
+# Rand-Proxy: Chat mit fremden XMPP-Servern (Prosody, nur Server-zu-Server)
+COPY rand_xmpp.py /usr/local/bin/rand_xmpp.py
+COPY prosody/mod_cme_rand.lua /usr/local/lib/prosody-cme/mod_cme_rand.lua
 RUN chmod +x /usr/local/bin/kamailio-entrypoint /usr/local/bin/wg.sh /usr/local/bin/f2b.sh
 
 ENTRYPOINT ["/usr/local/bin/kamailio-entrypoint"]

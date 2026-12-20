@@ -45,6 +45,8 @@ HttpResult SetAuswahl(const std::string &jsonBody); // ausgeblendet/Reihenfolge 
 HttpResult Chat(long long seit);
 HttpResult ChatSenden(const std::string &an, const std::string &text);
 HttpResult ChatGelesen(const std::string &mit, long long bis);
+// aktion: papierkorb, zurueck, endgueltig (nur für die eigene Nummer)
+HttpResult ChatLoeschen(const std::string &mit, const std::string &aktion, long long bis);
 HttpResult ChatZiele();
 HttpResult ReportHeld(bool held, const std::string &callId, const std::string &localTag,
                       const std::string &remoteTag, const std::string &remoteURI, const std::string &remoteName);

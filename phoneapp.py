@@ -388,41 +388,52 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         dom = os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()
         return [dom] + [d for d in settings().get("sip_domains", []) if d != dom] if dom else []
 
+    def adressen() -> list[dict]:
+        """Adressen der Benutzer draußen: {local, nummer, name, domain} (domain = Absender nach draußen). Anrufe über
+        Adressen (sip-aliases) und XMPP (xmpp.py) benutzen dieselbe Zuordnung."""
+        doms = sip_domains()
+        if not doms:
+            return []
+        ud = db.get("cme-users", {})
+        users, seen_users = ud.get("users", {}), ud.get("seen", {})
+        try:
+            faxnums = {x["number"] for x in (app.config.get("FAX") or {}).get("numbers", list)()}
+        except Exception:  # noqa: BLE001
+            faxnums = set()
+        apps = {v.get("number") for v in mobiles().values()}
+        seen: set[str] = set()
+        aus = []
+        for key, u in sorted(users.items()):
+            local, _, d = str(key).lower().rpartition("@")
+            nums = [n for n in u.get("numbers", []) if n not in faxnums and RE_ALIAS_NUM.match(n)]
+            nums = [n for n in nums if n in apps] + [n for n in nums if n not in apps]
+            if d in doms and RE_ALIAS.match(local) and nums and local not in seen:
+                seen.add(local)
+                # Name für die Gegenstelle draußen: eingetragen oder aus der letzten Anmeldung (OIDC)
+                # Identität nach draußen: gewählte Absender-Domain (Tab Benutzer), sonst wie die E-Mail-Adresse
+                # (Kamailio: e=<name>). Beispiel: Webex führt name@<Hauptdomain> schon als eigenen Alias.
+                aus.append({"local": local, "nummer": nums[0],
+                            "name": alias_name(u.get("name") or (seen_users.get(key) or {}).get("name")),
+                            "domain": u.get("sip_domain") if u.get("sip_domain") in doms else d})
+        return aus
+
     def write_sip_aliases() -> None:
         doms = sip_domains()
         dom = doms[0] if doms else ""
         lines = ["version:1"] + [f"@d {d}" for d in doms[1:]]
         # Domain-Regel (Tab Softphone): @m <modus>, @x <eintrag>; bei Modus "alle" oder ohne Dokument nichts
         lines += domains.zeilen(db.get("domains", {"modus": "alle", "liste": []}))
-        seen: set[str] = set()
-        if dom:
-            ud = db.get("cme-users", {})
-            users, seen_users = ud.get("users", {}), ud.get("seen", {})
-            try:
-                faxnums = {x["number"] for x in (app.config.get("FAX") or {}).get("numbers", list)()}
-            except Exception:  # noqa: BLE001
-                faxnums = set()
-            apps = {v.get("number") for v in mobiles().values()}
-            for key, u in sorted(users.items()):
-                local, _, d = str(key).lower().rpartition("@")
-                nums = [n for n in u.get("numbers", []) if n not in faxnums and RE_ALIAS_NUM.match(n)]
-                nums = [n for n in nums if n in apps] + [n for n in nums if n not in apps]
-                if d in doms and RE_ALIAS.match(local) and nums and local not in seen:
-                    seen.add(local)
-                    # Name für die Gegenstelle draußen: eingetragen oder aus der letzten Anmeldung (OIDC)
-                    nm = alias_name(u.get("name") or (seen_users.get(key) or {}).get("name"))
-                    lines.append(f"{local} {nums[0]} {nm}".rstrip())
-                    # Identität nach draußen: gewählte Absender-Domain (Tab Benutzer), sonst wie die E-Mail-Adresse
-                    # (Kamailio: e=<name>). Beispiel: Webex führt name@<Hauptdomain> schon als eigenen Alias.
-                    out = u.get("sip_domain") if u.get("sip_domain") in doms else d
-                    if out != dom:
-                        lines.append(f"@e {local} {out}")
+        for a in adressen():
+            lines.append(f"{a['local']} {a['nummer']} {a['name']}".rstrip())
+            if a["domain"] != dom:
+                lines.append(f"@e {a['local']} {a['domain']}")
         try:
             _write(aliases_path, "\n".join(lines) + "\n", 0o644)
         except OSError as e:
             print(f"Softphone: {aliases_path} nicht beschreibbar ({e})", flush=True)
 
     app.config["SIP_ALIASES"] = write_sip_aliases
+    app.config["SIP_ADRESSEN"] = adressen
     app.config["SIP_DOMAINS"] = sip_domains
     domains.register(app, db)
     praesenz_web.register(app, db, cfgdir, demo)
@@ -1382,7 +1393,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         with events_cv:
             events_cv.notify_all()
     app.config["PRAESENZ"].beobachter.append(praesenz_geaendert)
-    chat_web.register(app, db, cfgdir, data, notify_event, queue_push, mobiles, signed_off, demo)
+    chat_web.register(app, db, cfgdir, data, notify_event, queue_push, mobiles, signed_off, demo, queue_fcm)
 
     @app.get("/client/v1/events")
     def client_events():

@@ -13,7 +13,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private var cancellables = Set<AnyCancellable>()
 
     func setup() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self
         item.button?.action = #selector(toggle(_:))
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -37,6 +37,25 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
                 MainActor.assumeIsolated { self?.updateIcon(reg: reg, calls: calls, mode: mode, desk: desk) }
             }
             .store(in: &cancellables)
+
+        // Zahl der ungelesenen Nachrichten neben dem Symbol
+        ChatModell.shared.$nachrichtenListe
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    let n = ChatModell.shared.ungelesenGesamt
+                    self?.item?.button?.imagePosition = n > 0 ? .imageLeading : .imageOnly
+                    self?.item?.button?.title = n > 0 ? " \(n)" : ""
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Unterhaltung im Menüfenster öffnen (Mitteilung, Banner)
+    func chatZeigen(_ nr: String) {
+        UserDefaults.standard.set("chat", forKey: "menuPanelList")
+        ChatModell.shared.oeffnen(nr)
+        show()
     }
 
     private func updateIcon(reg: SIPManager.RegistrationStatus, calls: [SIPManager.CallInfo], mode: MacMode, desk: LineStatus) {

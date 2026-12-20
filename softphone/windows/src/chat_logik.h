@@ -17,8 +17,23 @@ constexpr int kMaxZeichen = 2000;
 // Wie praesenz.normal in cme-web: nur Ziffern, davon die letzten 8. Der Server speichert und liefert Nummern in
 // dieser Form (Nachrichten, namen, ziele[].nummer, ich); mit CME ist die eigene Nummer aber die volle DN (+49…).
 // Verglichen wird deshalb immer nur diese Form.
+// Adressen draußen (name@domain) bleiben ganz, klein geschrieben und ohne Schema und Ressource.
+inline bool IstAdresse(const std::string &nr) { return nr.find('@') != std::string::npos; }
+
 inline std::string Normal(const std::string &nr)
 {
+	if (IstAdresse(nr)) {
+		std::string a;
+		for (char c : nr)
+			if (c != ' ' && c != '\t' && c != '\r' && c != '\n')
+				a += (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+		for (const char *schema : { "xmpp:", "sips:", "sip:" })
+			if (a.rfind(schema, 0) == 0) {
+				a.erase(0, std::string(schema).size());
+				break;
+			}
+		return a.substr(0, a.find_first_of("/;?"));
+	}
 	std::string z;
 	for (char c : nr)
 		if (c >= '0' && c <= '9')
@@ -26,22 +41,37 @@ inline std::string Normal(const std::string &nr)
 	return z.size() > 8 ? z.substr(z.size() - 8) : z;
 }
 
+// name@domain mit Punkt in der Domain; genauer prüft der Server
+inline bool GueltigeAdresse(const std::string &roh)
+{
+	std::string a = Normal(roh);
+	size_t at = a.find('@');
+	if (at == std::string::npos || at == 0 || a.find('@', at + 1) != std::string::npos)
+		return false;
+	std::string d = a.substr(at + 1);
+	return d.find('.') != std::string::npos && d.front() != '.' && d.back() != '.';
+}
+
 struct Nachricht {
 	long long id = 0;
 	std::string von, an, text;
 	double zeit = 0;
 	bool zugestellt = false, gelesen = false;   // Zeitstempel vorhanden
+	std::string fehler;   // Grund, warum die Nachricht nicht ankam (nur bei Adressen draußen)
 };
 
-enum class Status { Gesendet, Zugestellt, Gelesen };
+enum class Status { Gesendet, Zugestellt, Gelesen, Fehler };
 
 inline Status StatusVon(const Nachricht &m)
 {
+	if (!m.fehler.empty())
+		return Status::Fehler;
 	return m.gelesen ? Status::Gelesen : (m.zugestellt ? Status::Zugestellt : Status::Gesendet);
 }
 inline const char *StatusMarke(Status s)   // UTF-8
 {
 	switch (s) {
+	case Status::Fehler: return "nicht zugestellt";
 	case Status::Gelesen: return "\xE2\x9C\x93\xE2\x9C\x93 gelesen";
 	case Status::Zugestellt: return "\xE2\x9C\x93\xE2\x9C\x93 zugestellt";
 	default: return "\xE2\x9C\x93 gesendet";
@@ -54,6 +84,8 @@ struct Seite {
 	bool mehr = false;
 	std::vector<Nachricht> nachrichten;
 	std::map<std::string, std::string> namen;
+	bool kannLoeschen = false;                  // Feld „papierkorb“ da (cme-web ab 20.12.2026)
+	std::map<std::string, long long> korb, weg;  // Gegenüber -> bis id im Papierkorb bzw. endgültig gelöscht
 };
 
 struct Ziel {
@@ -118,6 +150,7 @@ inline Nachricht ParseNachricht(const Json &e)
 	m.zeit = e["zeit"].type == Json::Number ? e["zeit"].num : 0;
 	m.zugestellt = e["zugestellt"].type == Json::Number;
 	m.gelesen = e["gelesen"].type == Json::Number;
+	m.fehler = e["fehler"].type == Json::String ? e["fehler"].s() : "";
 	return m;
 }
 
@@ -139,6 +172,13 @@ inline bool ParseSeite(const std::string &text, Seite &out)
 	if (j["namen"].type == Json::Object)
 		for (const auto &kv : j["namen"].obj)
 			s.namen[Normal(kv.first)] = kv.second.s();
+	s.kannLoeschen = j["papierkorb"].type == Json::Object;
+	if (s.kannLoeschen)
+		for (const auto &kv : j["papierkorb"].obj)
+			s.korb[kv.first] = kv.second["bis"].i(0);
+	if (j["weg"].type == Json::Object)
+		for (const auto &kv : j["weg"].obj)
+			s.weg[kv.first] = kv.second.i(0);
 	out = s;
 	return true;
 }
@@ -170,6 +210,20 @@ inline bool ParseZiele(const std::string &text, std::vector<Ziel> &out)
 	return true;
 }
 
+// Eigene Adresse für Nachrichten nach draußen aus der Antwort von /chat/ziele. `moeglich` false: gibt es nicht;
+// true und leer: für diese Nummer ist keine eingetragen.
+struct EigeneAdresse {
+	bool moeglich = false;
+	std::string adresse;
+};
+inline EigeneAdresse ParseEigeneAdresse(const std::string &text)
+{
+	Json j;
+	if (!Json::parse(text, j) || j["adressen"].type != Json::String)
+		return {};
+	return { true, j["adressen"].s() };
+}
+
 inline std::string SendenJson(const std::string &ext, const std::string &an, const std::string &text, const std::string &device)
 {
 	return "{\"ext\":" + JsonEscape(ext) + ",\"an\":" + JsonEscape(an) + ",\"text\":" + JsonEscape(text) +
@@ -179,6 +233,12 @@ inline std::string SendenJson(const std::string &ext, const std::string &an, con
 inline std::string GelesenJson(const std::string &ext, const std::string &mit, long long bis)
 {
 	return "{\"ext\":" + JsonEscape(ext) + ",\"mit\":" + JsonEscape(mit) + ",\"bis\":" + std::to_string(bis) + "}";
+}
+
+inline std::string LoeschenJson(const std::string &ext, const std::string &mit, const std::string &aktion, long long bis)
+{
+	return "{\"ext\":" + JsonEscape(ext) + ",\"mit\":" + JsonEscape(mit) + ",\"aktion\":" + JsonEscape(aktion) +
+	       ",\"bis\":" + std::to_string(bis) + "}";
 }
 
 struct Unterhaltung {
@@ -239,7 +299,11 @@ public:
 	{
 		nach_.clear();
 		namen_.clear();
+		korb_.clear();
+		weg_.clear();
+		kannLoeschen_ = false;
 		ziele_.clear();
+		eigene_ = {};
 		stand_ = -1;
 		initial_ = false;
 	}
@@ -257,8 +321,11 @@ public:
 	// (dann meldet `neu` nichts). `neu` bekommt die neu eingegangenen fremden Nachrichten.
 	void Uebernehmen(const Seite &s, bool erstes, std::vector<Nachricht> &neu)
 	{
+		kannLoeschen_ = s.kannLoeschen;
+		korb_ = s.korb;
+		weg_ = s.weg;
 		for (const Nachricht &m : s.nachrichten) {
-			if (!erstes && nach_.find(m.id) == nach_.end() && m.von != meine_)
+			if (!erstes && nach_.find(m.id) == nach_.end() && m.von != meine_ && m.id > Bis(korb_, m.von))
 				neu.push_back(m);
 			nach_[m.id] = m;
 		}
@@ -288,6 +355,8 @@ public:
 
 	void SetzeZiele(const std::vector<Ziel> &z) { ziele_ = z; }
 	const std::vector<Ziel> &ziele() const { return ziele_; }
+	void SetzeEigeneAdresse(const EigeneAdresse &a) { eigene_ = a; }
+	const EigeneAdresse &eigeneAdresse() const { return eigene_; }
 
 	std::string Name(const std::string &roh) const
 	{
@@ -302,7 +371,18 @@ public:
 	}
 
 	std::string Gegenueber(const Nachricht &m) const { return m.von == meine_ ? m.an : m.von; }
-	bool Ungelesen(const Nachricht &m) const { return m.an == meine_ && !m.gelesen; }
+	bool ImKorb(const Nachricht &m) const { return m.id <= Bis(korb_, Gegenueber(m)) && !Weg(m); }
+	bool Weg(const Nachricht &m) const { return m.id <= Bis(weg_, Gegenueber(m)); }
+	bool Sichtbar(const Nachricht &m) const { return !Weg(m) && !ImKorb(m); }
+	bool Ungelesen(const Nachricht &m) const { return m.an == meine_ && !m.gelesen && Sichtbar(m); }
+	bool KannLoeschen() const { return kannLoeschen_; }
+	std::vector<Unterhaltung> Papierkorb() const { return Gruppiert(true); }
+	// Höchste sichtbare id mit `mit` (für „In den Papierkorb“), 0 = keine
+	long long Hoechste(const std::string &mit) const
+	{
+		std::vector<Nachricht> v = Verlauf(mit);
+		return v.empty() ? 0 : v.back().id;
+	}
 
 	int UngelesenGesamt() const
 	{
@@ -313,11 +393,14 @@ public:
 	}
 
 	// neueste zuerst
-	std::vector<Unterhaltung> Unterhaltungen() const
+	std::vector<Unterhaltung> Unterhaltungen() const { return Gruppiert(false); }
+	std::vector<Unterhaltung> Gruppiert(bool korb) const
 	{
 		std::map<std::string, Unterhaltung> je;
 		for (const auto &kv : nach_) {
 			const Nachricht &m = kv.second;
+			if (korb ? !ImKorb(m) : !Sichtbar(m))
+				continue;
 			std::string g = Gegenueber(m);
 			Unterhaltung &u = je[g];
 			if (u.nummer.empty()) {
@@ -353,7 +436,7 @@ public:
 		std::string mit = Normal(roh);
 		std::vector<Nachricht> v;
 		for (const auto &kv : nach_)
-			if (Gegenueber(kv.second) == mit)
+			if (Gegenueber(kv.second) == mit && Sichtbar(kv.second))
 				v.push_back(kv.second);
 		return v;
 	}
@@ -383,10 +466,18 @@ public:
 	}
 
 private:
+	static long long Bis(const std::map<std::string, long long> &m, const std::string &nr)
+	{
+		auto it = m.find(nr);
+		return it == m.end() ? 0 : it->second;
+	}
+	std::map<std::string, long long> korb_, weg_;
+	bool kannLoeschen_ = false;
 	std::string meine_;
 	std::map<long long, Nachricht> nach_;
 	std::map<std::string, std::string> namen_;
 	std::vector<Ziel> ziele_;
+	EigeneAdresse eigene_;
 	long long stand_ = -1;
 	bool initial_ = false;
 };

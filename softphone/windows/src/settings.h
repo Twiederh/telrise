@@ -19,6 +19,7 @@ struct Settings {
 	bool codecG722 = true, codecPCMA = true, codecPCMU = true, codecOpus = true;
 	bool autostart = true;
 	bool videoEnabled = true;      // Videoanrufe (Kamera, H.264); aus = nur Ton, auch bei Angeboten mit Video
+	bool chatTon = true;           // kurzer Ton bei neuer Nachricht in der offenen Unterhaltung
 	bool videoIdleOffer = true;    // Anrufe ohne Video bieten Video ruhend an (a=inactive), zuschaltbar im Gespräch
 	std::string videoDeviceId;     // Kamera (symbolischer Link aus cmesip_video_devices), leer = erste
 	bool localRecording = true;    // interne Gespräche in der App aufnehmen (WAV), externe nimmt der cme-recorder auf

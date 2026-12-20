@@ -231,6 +231,19 @@ int main()
 		CHECK(SeitenAbrufen(klein, 30, seiten, f) && seiten.size() == 1 && seiten[0].stand == 3);
 	}
 
+	// Adressen draußen (name@domain)
+	{
+		CHECK(Normal(" XMPP:Anna@Example.net/Handy ") == "anna@example.net" && Normal("bob21@example.net") == "bob21@example.net");
+		CHECK(GueltigeAdresse("a@example.net") && !GueltigeAdresse("a@example") && !GueltigeAdresse("@example.net"));
+		CHECK(!GueltigeAdresse("21") && !GueltigeAdresse("a@b@example.net") && !GueltigeAdresse("a@example."));
+		Seite s;
+		CHECK(ParseSeite("{\"ich\":\"21\",\"stand\":2,\"nachrichten\":[{\"id\":1,\"von\":\"21\",\"an\":\"anna@example.net\",\"text\":\"x\",\"zeit\":1,\"fehler\":\"unbekannt\"}]}", s));
+		CHECK(s.nachrichten.size() == 1 && s.nachrichten[0].an == "anna@example.net" && StatusVon(s.nachrichten[0]) == Status::Fehler);
+		CHECK(!ParseEigeneAdresse("{\"ziele\":[]}").moeglich);
+		EigeneAdresse leer = ParseEigeneAdresse("{\"ziele\":[],\"adressen\":\"\"}");
+		CHECK(leer.moeglich && leer.adresse.empty());
+	}
+
 	printf("%d/%d Prüfungen ok\n", gesamt - fehler, gesamt);
 	return fehler ? 1 : 0;
 }

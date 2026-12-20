@@ -4,7 +4,9 @@ Der Kern steht in chat.py. Der Text einer Nachricht kommt nie in ein Protokoll, 
 Long-Polls und nie in eine Fehlermeldung. Protokoll nur: `Chat: <von> -> <an> (<n> Zeichen)`.
 
 Nummern gelten überall normalisiert (`praesenz.normal`, letzte 8 Ziffern): in den Nachrichten, in `namen`, in
-`ziele[].nummer` und im Feld `ich` (eigene Nummer); die Apps vergleichen nur diese Form."""
+`ziele[].nummer` und im Feld `ich` (eigene Nummer); die Apps vergleichen nur diese Form. Teilnehmer draußen
+(XMPP über den Rand-Proxy, xmpp.py) heißen `name@domain`; nur Apps, die `adressen=1` mitschicken, sehen sie."""
+import hashlib
 import threading
 import time
 from collections import deque
@@ -30,7 +32,7 @@ def _fehler(text: str, status: int = 400):
     return jsonify(ok=False, error=text), status
 
 
-def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobiles, signed_off, demo=False):
+def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobiles, signed_off, demo=False, queue_fcm=None):
     from phoneapp import RE_EXT, tail
 
     cfgdir = Path(cfgdir)
@@ -104,7 +106,13 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
 
     # ---- Push ----
     def push(von: str, nachricht: dict) -> None:
-        """Alert-Push an die App-Geräte der Empfängernummer (nur neue Nachricht)"""
+        """Alert-Push an die App-Geräte der Empfängernummer (nur neue Nachricht).
+        Eine Adresse als Absender verlässt die Installation nur mit eigenem Schlüssel."""
+        faden = "chat-" + (hashlib.sha256(von.encode()).hexdigest()[:12] if chat.ist_adresse(von) else von)
+
+        def absender(eigen: bool) -> str:
+            return "" if chat.ist_adresse(von) and not eigen else von
+
         an = nachricht["an"]
         namen = anschluesse()
         eigener_schluessel = einrichtung.apns_da(data)
@@ -116,17 +124,50 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
             body = t if len(t) <= PUSH_KUERZEL else t[:PUSH_KUERZEL] + "…"
         else:
             title, body = "Neue Nachricht", "Tippen zum Lesen"
+        # Android: Datennachricht, die App baut die Mitteilung selbst. Inhalt nur mit eigenem FCM-Schlüssel,
+        # sonst liefe er über die Push-Zentrale.
+        fcm_eigen = (Path(data) / "fcm" / "firebase-sa.json").is_file()
+        gesendet, ohne = 0, []
         for name, v in app_geraete(an):
+            leise = passiv_zustand or name.lower() in aus
+            fcm = (v.get("fcm") or {}).get("token")
+            if fcm and queue_fcm:
+                t = nachricht["text"]
+                queue_fcm(fcm, {"type": "chat", "von": absender(fcm_eigen), "id": nachricht["id"],
+                                "title": (namen.get(von) or von) if fcm_eigen else "Neue Nachricht",
+                                "body": (t if len(t) <= PUSH_KUERZEL else t[:PUSH_KUERZEL] + "…")
+                                if fcm_eigen else "Tippen zum Lesen",
+                                "leise": "1" if leise else "0"})
+                gesendet += 1
             token = (v.get("apns") or {}).get("token")
             if not token:
+                if not fcm:
+                    ohne.append(name)
                 continue
-            aps = {"alert": {"title": title, "body": body}, "category": "CHAT", "thread-id": f"chat-{von}"}
-            if passiv_zustand or name.lower() in aus:
+            gesendet += 1
+            aps = {"alert": {"title": title, "body": body}, "category": "CHAT", "thread-id": faden}
+            if leise:
                 aps["interruption-level"] = "passive"
             else:
                 aps["sound"] = "default"
             queue_push(token, v["apns"].get("env", "prod"),
-                       {"aps": aps, "chat": {"von": von, "id": nachricht["id"]}})
+                       {"aps": aps, "chat": {"von": absender(eigener_schluessel), "id": nachricht["id"]}})
+        # Mac und Windows haben nie ein Push-Token: sie melden selbst über den Long-Poll
+        print(f"Chat: {gesendet} Push(es) an {an}" + (f", ohne Push-Token: {', '.join(ohne)}" if ohne else ""), flush=True)
+
+    app.config["CHAT_PUSH"] = push
+    app.config["CHAT_EREIGNIS"] = ereignis
+    app.config["CHAT_GERAETE"] = app_geraete
+
+    def xmpp_web_wecken() -> None:
+        x = app.config.get("XMPP")
+        if x:
+            x.wecken()
+
+    def xmpp_web():
+        """Nachrichten nach draußen (xmpp.py); None ohne Rand-Proxy, ausgeschaltet oder mit CME"""
+        x = app.config.get("XMPP")
+        return x if x and x.an() else None
 
     # ---- App-Schnittstelle ----
     @app.get("/client/v1/chat")
@@ -140,12 +181,16 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
             raise chat.ChatFehler("seit ungültig.")
         if seit > SQL_MAX:
             raise chat.ChatFehler("seit ungültig.")
-        a = c.abholen(ext, max(seit, 0))
+        a = c.abholen(ext, max(seit, 0), adressen=request.args.get("adressen") == "1")
         if a["zugestellt_an"]:
-            ereignis(a["zugestellt_an"])
+            ereignis([n for n in a["zugestellt_an"] if not chat.ist_adresse(n)])
         namen = anschluesse()
         vor = {n for m in a["nachrichten"] for n in (m["von"], m["an"])}
+        korb, weg = c.loeschungen(ext)
+        if request.args.get("adressen") != "1":      # ältere Apps kennen keine Adressen
+            korb, weg = ({k: v for k, v in x.items() if not chat.ist_adresse(k)} for x in (korb, weg))
         return jsonify(ok=True, ich=ext, stand=a["stand"], nachrichten=a["nachrichten"], mehr=a["mehr"],
+                       papierkorb=korb, weg=weg,
                        namen={n: namen[n] for n in sorted(vor) if n in namen})
 
     @app.post("/client/v1/chat")
@@ -167,17 +212,27 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
                 antwort[0].headers["Retry-After"] = str(max(1, int(60 - (jetzt - q[0])) + 1))
                 return antwort
             q.append(jetzt)
-        an = praesenz.normal(d.get("an"))
-        if an == ext:
+        an, absender = chat.kennung(d.get("an")), ""
+        if chat.ist_adresse(an):
+            x = xmpp_web()
+            if not x:
+                raise chat.ChatFehler("Nur interne Empfänger.")
+            an, absender = x.ausgehend(ext, an)
+        elif an == ext:
             raise chat.ChatFehler("Nachricht an sich selbst geht nicht.")
-        if an not in anschluesse():
+        elif an not in anschluesse():
             raise chat.ChatFehler("Nur interne Empfänger.")
-        if not app_geraete(an):
+        elif not app_geraete(an):
             raise chat.ChatFehler("Dieser Anschluss hat keine App.")
         text = d.get("text")
         if not isinstance(text, str):
             raise chat.ChatFehler("Text fehlt.")
-        m = c.senden(ext, an, text)
+        m = c.senden(ext, an, text, absender)
+        if absender:
+            print(f"Chat: {ext} -> Adresse ({len(m['text'])} Zeichen)", flush=True)
+            ereignis([ext])
+            xmpp_web_wecken()
+            return jsonify(ok=True, ich=ext, nachricht=m)
         print(f"Chat: {ext} -> {an} ({len(m['text'])} Zeichen)", flush=True)
         ereignis([an, ext])
         try:
@@ -194,7 +249,7 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
         if not isinstance(d, dict):
             raise chat.ChatFehler("Ungültige Anfrage.")
         ext = ext_arg(d)
-        mit = praesenz.normal(d.get("mit"))
+        mit = chat.kennung(d.get("mit"))
         bis = d.get("bis")
         if not mit or isinstance(bis, bool) or not isinstance(bis, int):
             raise chat.ChatFehler("mit und bis fehlen.")
@@ -202,8 +257,25 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
             raise chat.ChatFehler("bis ungültig.")
         geaendert = c.gelesen(ext, mit, bis)
         if geaendert:
-            ereignis(geaendert + [ext])
+            ereignis([n for n in geaendert if not chat.ist_adresse(n)] + [ext])
         return jsonify(ok=True, stand=c.stand)
+
+    @app.post("/client/v1/chat/loeschen")
+    def chat_loeschen():
+        """Unterhaltung in den Papierkorb, zurück oder endgültig löschen: nur für die eigene Nummer."""
+        if (r := aus_antwort()):
+            return r
+        d = request.get_json(force=True, silent=True)
+        if not isinstance(d, dict):
+            raise chat.ChatFehler("Ungültige Anfrage.")
+        ext = ext_arg(d)
+        mit = chat.kennung(d.get("mit"))
+        bis = d.get("bis", 0)
+        if not mit or isinstance(bis, bool) or not isinstance(bis, int) or not 0 <= bis <= SQL_MAX:
+            raise chat.ChatFehler("mit oder bis ungültig.")
+        stand = c.loeschen(ext, mit, str(d.get("aktion") or ""), bis)
+        ereignis([ext])
+        return jsonify(ok=True, stand=stand)
 
     @app.get("/client/v1/chat/ziele")
     def chat_ziele():
@@ -215,7 +287,10 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
                   "name": str(n.get("name") or "")}
                  for n in app.config["ANLAGE"].numbers()
                  if praesenz.normal(n.get("number")) not in ("", ext) and app_geraete(n.get("number"))]
-        return jsonify(ok=True, ziele=sorted(ziele, key=lambda z: z["nummer"]))
+        antwort = {"ok": True, "ziele": sorted(ziele, key=lambda z: z["nummer"])}
+        if (x := xmpp_web()):
+            antwort["adressen"] = x.eigene_adresse(ext)     # leer: für diese Nummer ist keine eingetragen
+        return jsonify(antwort)
 
     # ---- Verwaltung (Administrator, wie /api/domains) ----
     @app.get("/static/chat.js")
