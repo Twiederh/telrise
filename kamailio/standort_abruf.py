@@ -9,7 +9,7 @@ Der Token und die Zugangsdaten der Notrufleitung erscheinen nie im Protokoll. Nu
 
 Rand-Proxy (R1, wg.sh rand): Trägt die Antwort einen Block "rand", entstehen daraus Dateien unter WG_DATA/rand/
 (Ordner 0700, Dateien 0600, atomar, nur bei Änderung): ha1 (Zeilen „geraet ha1 nummer“), leitungen.json,
-anschluesse.json, rufnummern.json, push.json, geraete.json (Push-Schlüssel je Instanz), domains.json, tls/cert.pem und
+anschluesse.json, rufnummern.json, push.json, geraete.json (Push-Schlüssel je Instanz), domains.json, oeffentlich, tls/cert.pem und
 tls/key.pem (weg, wenn tls null ist) und traefik/cme.yml (dynamische Konfiguration von Traefik am Rand: :443
 /client/v1/ und :80 /.well-known/acme-challenge/ an cme-web der Zentrale durch den Tunnel, Zertifikat als PEM-Inhalt;
 gehört wie alles hier root, Traefik liest als root ohne weitere Rechte als NET_BIND_SERVICE). notruf.json enthält den Block dann nicht (die Geheimnisse liegen nur
@@ -160,6 +160,14 @@ def rand_schreiben(rand: dict, kopplung: dict) -> None:
     # Chat mit fremden XMPP-Servern (rand_xmpp.py); ohne Angabe aus
     x = rand.get("xmpp")
     _wenn_anders(rd / "xmpp.json", _json(x if isinstance(x, dict) else {"an": False}))
+    # Öffentliche Adresse hinter einem Router (Tab der Zentrale); leer = RAND_OEFFENTLICH bzw. Adresse der Standardroute.
+    # Kamailio und rtpengine des Rands lesen die Datei und starten bei einer Änderung neu. Fehlt das Feld (ältere
+    # Zentrale) oder ist es unbrauchbar, bleibt der alte Stand.
+    try:
+        o = rand["oeffentlich"]
+        _wenn_anders(rd / "oeffentlich", (f"{ipaddress.IPv4Address(o)}\n" if o else "").encode())
+    except (KeyError, ValueError, TypeError):
+        pass
     tls = rand.get("tls")
     if tls:
         _ordner(rd / "tls")

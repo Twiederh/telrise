@@ -228,7 +228,7 @@ class Xmpp:
         """Nicht abgeholte Nachrichten nach 24 h als gescheitert eintragen, bei ausgeschaltetem XMPP sofort"""
         aus = not self.an()
         wer = self.app.config["CHAT"].ausgang_abgelaufen(
-            aus, "Nachrichten an Adressen sind ausgeschaltet." if aus else "Der Rand-Proxy war nicht erreichbar.")
+            aus, "Nachrichten an Adressen sind ausgeschaltet." if aus else "Der Proxy war nicht erreichbar.")
         if wer:
             self.app.config["CHAT_EREIGNIS"](wer)
 
@@ -328,7 +328,7 @@ def register(app, an, db, demo=False) -> Xmpp:
             return jsonify(ok=False, error="Nur eigene SIP-Domains."), 400
         if b["an"]:
             if not x.rand():
-                return jsonify(ok=False, error="Dafür braucht die Anlage einen Rand-Proxy (Tab Rand-Proxy)."), 400
+                return jsonify(ok=False, error="Dafür braucht die Anlage einen Proxy (Tab Proxy)."), 400
             if not doms:
                 return jsonify(ok=False, error="Mindestens eine Domain auswählen."), 400
         db.put("xmpp", {"an": b["an"], "domains": doms})

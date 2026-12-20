@@ -1097,7 +1097,7 @@ for args, grund in ((["--rand", VCODE], "ohne --zentrale-verbindet"),
                     (["--rand", VCODE, "--zentrale", ZENTRALE], "mit --zentrale")):
     r = v_lauf(*args, KOPPELN_ANTWORTEN=antworten("r0", f"200 {v_erfolg}"), CME_ZIEL=TMP / "rand-falsch")
     aus = r.stdout + r.stderr
-    check(r.returncode != 0 and "Der Rand-Proxy braucht --zentrale-verbindet" in aus
+    check(r.returncode != 0 and "Der Proxy braucht --zentrale-verbindet" in aus
           and "koppeln" not in (TMP / "st-curl.log").read_text() and "compose -p" not in (TMP / "st-docker.log").read_text()
           and VCODE not in aus, f"--rand {grund}: abgelehnt ({aus.strip()[-300:]})")
 r = v_lauf("--rand", "--standort", VCODE, "--zentrale-verbindet", VERBINDET, KOPPELN_ANTWORTEN=antworten("r0", f"200 {v_erfolg}"),
@@ -1121,7 +1121,7 @@ r = v_lauf("--rand", VCODE, "--zentrale-verbindet", VERBINDET, CME_ZIEL=r_ziel, 
            KOPPELN_ANTWORTEN=antworten("r2", f"200 {v_erfolg}"))
 aus = r.stdout + r.stderr
 check(r.returncode == 0, f"--rand: erster Lauf ({aus[-800:]})")
-check("Rand-Proxy" in aus and "Telefone am Standort" not in aus, "--rand: Meldungen des Rands")
+check(("Tab Proxy" in aus or "Der Proxy" in aus) and "Telefone am Standort" not in aus, "--rand: Meldungen des Rands")
 dlog = (TMP / "st-docker.log").read_text().splitlines()
 rkopf = f"compose -p cme-rand --project-directory {r_ziel} -f {r_ziel}/docker-compose.yml"
 check(f"{rkopf} up -d --no-deps --force-recreate wg" in dlog and f"{rkopf} up -d --remove-orphans" in dlog,

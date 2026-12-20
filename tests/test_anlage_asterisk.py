@@ -448,6 +448,18 @@ ok("standort", "1", name="Zentrale", vorwahl="6187", notruf_leitung=None)
 # --- Leitung am Rand-Proxy: Asterisk meldet sich nicht selbst an, schickt über Kamailio mit cme-st (der Rand meldet an) ---
 s, j = put("standort", "neu", name="Rand", art="rand", proxy_adresse="rand.example.test")
 rid = j["id"]
+# Öffentliche IP-Adresse hinter einem Router: gespeichert, bleibt ohne Angabe, leer entfernt sie
+_oeff = lambda: next(x for x in c.get("/api/anlage").get_json()["standorte"] if x["id"] == rid)["oeffentlich"]
+check(_oeff() == "", "öffentliche Adresse: zuerst leer")
+_r = dict(name="Rand", proxy_adresse="rand.example.test")
+ok("standort", str(rid), **_r, oeffentlich="203.0.113.5")
+ok("standort", str(rid), **_r)
+check(_oeff() == "203.0.113.5", "öffentliche Adresse gespeichert, bleibt ohne Angabe")
+nein("standort", str(rid), "nicht erreichbar", **_r, oeffentlich="192.168.2.112")
+nein("standort", str(rid), "IPv4", **_r, oeffentlich="proxy.example.de")
+check(_oeff() == "203.0.113.5", "abgelehnt: alter Wert bleibt")
+ok("standort", str(rid), **_r, oeffentlich="")
+check(_oeff() == "", "öffentliche Adresse entfernt")
 s, j = put("leitung", "neu", name="Randamt", art="provider", standort=rid, host="sip.rand.test", benutzer="rk1", kennwort=PW, mehrfach=1)
 check(s == 200, f"Leitung am Rand angelegt {j}")
 rl = j["id"]
@@ -647,7 +659,7 @@ an.stand_melden()
 an.halten.ami = alt_ami
 check(("leitung-weg", str(rl), "1") in _gem, f"Tunnel weg: Notruf versucht die Leitung am Rand zuletzt {_gem}")
 _kp = E.leitungen_kaputt(an.daten(), {rl: "nicht erreichbar"})
-check("Rand-Proxy" in _kp.get(rl, ""), f"Hinweis nennt den Rand {_kp}")
+check("Tab Proxy" in _kp.get(rl, ""), f"Hinweis nennt den Rand {_kp}")
 _wg(10)
 _gem.clear()
 an.halten.ami = _Melder()

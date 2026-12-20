@@ -207,11 +207,11 @@ class Wache:
         seit_text = time.strftime('%d.%m.%Y %H:%M', time.localtime(seit))
         if z.get("art") == "rand":
             ersatz = [l["name"] or str(l["id"]) for l in z.get("rand", {}).get("leitungen", []) if l.get("ersatz_aktiv")]
-            folge = ("Apps von unterwegs telefonieren im Notbetrieb über den Rand-Proxy; Anrufe über die Leitungen am "
-                     "Rand erreichen die Zentrale nicht." + (f" Die Zentrale hat diese Leitungen selbst angemeldet: "
+            folge = ("Apps von unterwegs telefonieren im Notbetrieb über den Proxy; Anrufe über die Leitungen am "
+                     "Proxy erreichen die Zentrale nicht." + (f" Die Zentrale hat diese Leitungen selbst angemeldet: "
                                                              f"{', '.join(ersatz)}." if ersatz else ""))
-            text = f"Der Tunnel zum Rand-Proxy {z['name']} ist seit {seit_text} unterbrochen.\n\n{folge}\n"
-            betreff = f"Rand-Proxy {z['name']}: Tunnel unterbrochen"
+            text = f"Der Tunnel zum Proxy {z['name']} ist seit {seit_text} unterbrochen.\n\n{folge}\n"
+            betreff = f"Proxy {z['name']}: Tunnel unterbrochen"
         else:
             folge = ("Telefone dort im Notbetrieb: nur interne Anrufe und Notruf über die Leitung vor Ort."
                      if z["notruf"] else "Telefone dort im Notbetrieb: nur interne Anrufe, kein Notruf.")

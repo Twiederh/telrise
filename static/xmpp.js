@@ -1,4 +1,4 @@
-// Tab „XMPP“ (Betrieb ohne CME, static/anlage.html): Chat der Apps mit fremden XMPP-Adressen über den Rand-Proxy.
+// Tab „XMPP“ (Betrieb ohne CME, static/anlage.html): Chat der Apps mit fremden XMPP-Adressen über den Proxy.
 // Schalter, Domains, DNS-Einträge und Port. Server: xmpp.py. Lädt erst beim Öffnen des Tabs. Helfer aus anlage.js
 // (api, esc, badge, showMsg).
 (() => {
@@ -19,10 +19,10 @@
   }
 
   const zustand = () => !D.an ? badge("neutral", "aus")
-    : !D.rand ? badge("bad", "kein Rand-Proxy")
+    : !D.rand ? badge("bad", "kein Proxy")
     : !D.chat ? badge("warn", "Modul Chat ist aus")
     : !D.aktiv ? badge("warn", "nicht aktiv")
-    : D.verbunden ? badge("ok", "Rand-Proxy verbunden") : badge("warn", "Rand-Proxy holt noch nichts ab");
+    : D.verbunden ? badge("ok", "Proxy verbunden") : badge("warn", "Proxy holt noch nichts ab");
 
   function dnsStand(d) {
     const x = (DNS || []).find(y => y.name === d.name);
@@ -34,10 +34,10 @@
   function zeigen() {
     const kopf = `<h2>XMPP</h2><div class="body">
       <div class="hint">Benutzer schreiben im Chat der Apps auch mit fremden XMPP-Adressen (<span class="mono">name@domain</span>). Nachrichten
-        laufen über den Rand-Proxy. Die Adresse eines Benutzers ist dieselbe wie für Anrufe (Tab Benutzer). Welche fremden Domains
+        laufen über den Proxy. Die Adresse eines Benutzers ist dieselbe wie für Anrufe (Tab Benutzer). Welche fremden Domains
         erlaubt sind, steht im Tab Einstellungen unter „Adressen nach draußen“.</div>`;
     if (!D.rand && !D.an) {
-      karte.innerHTML = `${kopf}<div class="msg">Dafür braucht die Anlage einen gekoppelten Rand-Proxy (Tab „Rand-Proxy“).</div></div>`;
+      karte.innerHTML = `${kopf}<div class="msg">Dafür braucht die Anlage einen gekoppelten Proxy (Tab „Proxy“).</div></div>`;
       return;
     }
     karte.innerHTML = `${kopf}
@@ -55,7 +55,7 @@
       <table><thead><tr><th>Name</th><th>Typ</th><th>Wert</th><th></th></tr></thead><tbody>
         ${D.domains.map(d => `<tr><td class="mono">${esc(d.dns)}</td><td>SRV</td><td class="mono">${esc(d.srv || "erst mit Namen des SIP-Gateways")}</td><td>${dnsStand(d)}</td></tr>`).join("")}
       </tbody></table>
-      <div class="hint">Wert = Priorität, Gewicht, Port, Ziel. Das Ziel muss auf den Rand-Proxy zeigen. Dort muss
+      <div class="hint">Wert = Priorität, Gewicht, Port, Ziel. Das Ziel muss auf den Proxy zeigen. Dort muss
         <b>TCP ${D.port}</b> aus dem Internet erreichbar sein (Firewall des Anbieters).</div>
       <div class="actions"><button type="button" data-xmpp="dns">DNS prüfen</button></div>
       ${D.domains.some(d => !d.zertifikat) ? `<h3>Zertifikat</h3><div class="hint">Im Zertifikat fehlt: ${D.domains.filter(d => !d.zertifikat)
@@ -75,7 +75,7 @@
     if (!j.ok) { showMsg(f.querySelector(".msg"), false, j.error || "Fehler"); return; }
     D = j;
     zeigen();
-    showMsg(karte.querySelector("form .msg"), true, "Gespeichert. Der Rand-Proxy übernimmt es innerhalb von etwa einer Minute.");
+    showMsg(karte.querySelector("form .msg"), true, "Gespeichert. Der Proxy übernimmt es innerhalb von etwa einer Minute.");
   });
 
   karte.addEventListener("click", async (e) => {
