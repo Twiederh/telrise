@@ -147,8 +147,15 @@
 <vendor />
 <version />
 </phoneService>
+<phoneService type="2" category="0">
+<name>Visual Voicemail</name>
+<phoneLabel></phoneLabel>
+<url>http://192.0.2.10:6970/ipphone/vvm?nur=voicemail</url>
+<vendor />
+<version />
+</phoneService>
 </phoneServices>
-<versionStamp>467632505</versionStamp>
+<versionStamp>1596116813</versionStamp>
 <userLocale>
 <name>SIP_German_Germany</name>
 <langCode>de_DE</langCode>
@@ -165,5 +172,5 @@
 <dscpForSCCPPhoneServices>0</dscpForSCCPPhoneServices>
 <dscpForCm2Dvce>96</dscpForCm2Dvce>
 <transportLayerProtocol>1</transportLayerProtocol>
-<messagesURL>http://192.0.2.10:6970/ipphone/vvm?nur=voicemail</messagesURL>
+<messagesURL></messagesURL>
 </device>
