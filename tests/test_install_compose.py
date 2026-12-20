@@ -296,7 +296,7 @@ check(all(k in ("KAMAILIO_ROLLE", "RTPENGINE_ROLLE", "LAN_IP", "WG_DATA", "TZ", 
 # Stack des Rand-Proxys (installation/docker-compose.rand.yml, R1)
 rd = lesen(os.path.join(ROOT, "installation", "docker-compose.rand.yml"))
 check(rd["name"] == "cme-rand", "Rand: Projekt cme-rand")
-check(set(rd["services"]) == {"wg", "kamailio", "rtpengine", "traefik", "relay", "xmpp"}, "Rand: wg, kamailio, rtpengine, traefik, relay, xmpp")
+check(set(rd["services"]) == {"wg", "kamailio", "rtpengine", "traefik", "relay", "xmpp", "update"}, "Rand: wg, kamailio, rtpengine, traefik, relay, xmpp, update")
 xm = rd["services"]["xmpp"]
 check("cme-kamailio:" in xm["image"] and xm["volumes"] == ["./wg:/data/wg:ro"] and xm["cap_drop"] == ["ALL"]
       and "no-new-privileges:true" in xm["security_opt"], "Rand xmpp: vorhandenes Image, ./wg nur lesend, wenige Capabilities")
@@ -323,16 +323,17 @@ check(tr["volumes"] == ["./traefik/rand.yml:/etc/traefik/traefik.yml:ro", "./wg/
       "Rand traefik: statische Datei und dynamische aus dem Abruf, nur lesend")
 check(all(v.endswith(":ro") for d in ("kamailio", "rtpengine") for v in rd["services"][d]["volumes"] if "/data/wg" in v),
       "Rand: ./wg nur lesend bei kamailio und rtpengine")
-check("docker.sock" not in str(rd), "Rand: kein Docker-Zugriff")
+check([d for d, s in rd["services"].items() if "docker.sock" in str(s)] == ["update"], "Rand: Docker-Zugriff nur für update")
+check(rd["services"]["update"]["cap_drop"] == ["ALL"] and ".:/ziel" in rd["services"]["update"]["volumes"], "Rand update: ohne Capabilities, Ordner der Installation")
 tstat = lesen(os.path.join(ROOT, "installation", "traefik", "rand.yml"))
 check(tstat["entryPoints"]["web"]["address"] == ":80" and tstat["entryPoints"]["websecure"]["address"] == ":443"
       and tstat["entryPoints"]["ping"]["address"].startswith("127.0.0.1:") and tstat["providers"]["file"]["directory"] == "/etc/traefik/dyn"
       and "forwardedHeaders" not in str(tstat) and "certificatesResolvers" not in tstat, "Rand traefik.yml: 80/443, Ping lokal, kein ACME")
 # Rand-Proxy als Portainer-Stack hinter vorhandenem Traefik
 rp = lesen(os.path.join(ROOT, "installation", "docker-compose.rand.portainer.yml"))
-check(rp["name"] == "cme-rand" and set(rp["services"]) == {"wg", "kamailio", "rtpengine", "relay", "xmpp", "weg-innen", "weg-aussen"},
+check(rp["name"] == "cme-rand" and set(rp["services"]) == {"wg", "kamailio", "rtpengine", "relay", "xmpp", "weg-innen", "weg-aussen", "update"},
       "Rand Portainer: Dienste ohne eigenen Traefik")
-check(not any(v.startswith((".", "/")) for s in rp["services"].values() for v in s.get("volumes", [])),
+check([v for s in rp["services"].values() for v in s.get("volumes", []) if v.startswith((".", "/"))] == ["/var/run/docker.sock:/var/run/docker.sock"],
       "Rand Portainer: nur benannte Volumes (kein Projektordner im Web-Editor)")
 for d in ("wg", "kamailio", "rtpengine", "relay", "xmpp"):
     weg = {"RAND_TEST_DRAUSSEN", "CA_DATEI"}
@@ -344,5 +345,5 @@ check([d for d, s in rp["services"].items() if s.get("network_mode") != "host"] 
       and not any("ports" in s for s in rp["services"].values()), "Rand Portainer: nur weg-aussen im Netz von Traefik, keine Ports")
 check("KOPPEL_CODE" in rp["services"]["wg"]["environment"]
       and not any("KOPPEL_CODE" in s["environment"] for d, s in rp["services"].items() if d != "wg"), "Rand Portainer: Code nur bei wg")
-check("docker.sock" not in str(rp), "Rand Portainer: kein Docker-Zugriff")
+check([d for d, s in rp["services"].items() if "docker.sock" in str(s)] == ["update"], "Rand Portainer: Docker-Zugriff nur für update")
 print("alle Prüfungen bestanden")

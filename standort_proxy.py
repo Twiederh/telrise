@@ -443,6 +443,34 @@ def meldung(sid: int) -> dict | None:
         return None if m is None else {**m, "leitungen": dict(m["leitungen"])}
 
 
+RAND_UPDATE: dict[int, dict] = {}      # Standort -> {"zeit", "version", "stand"}: automatisches Update des Rands
+UPDATE_STAENDE = ("aktuell", "aus", "laeuft", "wartet_ruhe", "wartet_gespraech", "wartet_zentrale", "unbekannt",
+                  "zu_alt", "image", "netz", "docker", "zurueck")      # rand_update.py
+
+
+def update_merken(sid: int, version: str | None, stand: str | None, jetzt: float) -> None:
+    """?version=<sha>&update=<stand> aus dem Abruf des Rands, nur im Speicher; ohne die Angabe (Dienst update fehlt oder
+    läuft nicht) bleibt nichts stehen"""
+    with RAND_MELDUNG_LOCK:
+        if stand is None:
+            RAND_UPDATE.pop(sid, None)
+        else:
+            RAND_UPDATE[sid] = {"zeit": jetzt, "stand": stand if stand in UPDATE_STAENDE else "unbekannt",
+                                "version": version if version and re.fullmatch(r"[0-9a-f]{40}", version) else None}
+
+
+def update_meldung(sid: int) -> dict | None:
+    with RAND_MELDUNG_LOCK:
+        m = RAND_UPDATE.get(sid)
+        return dict(m) if m else None
+
+
+def rand_update(db) -> dict:
+    """Schalter für das automatische Update des Rands (Tab „Proxy“); jetzt = Zeitpunkt des letzten Knopfdrucks"""
+    doc = (db.get("rand-update", {}) if db is not None else {}) or {}
+    return {"auto": doc.get("auto") is not False, "jetzt": doc["jetzt"] if isinstance(doc.get("jetzt"), int) else 0}
+
+
 def rand_id(conn) -> int | None:
     """Der Rand-Proxy der Installation (höchstens einer) oder None"""
     zeile = conn.execute("SELECT id FROM standort WHERE art = 'rand' ORDER BY id LIMIT 1").fetchone()
@@ -532,6 +560,7 @@ def rand_block(ort: dict, d, db, datadir, ersatz_aktiv=frozenset()) -> dict:
             "geraete_schluessel": schluessel, "domains": domains if isinstance(domains, dict) and domains else {"modus": "alle", "liste": []},
             "sip_gw_name": os.environ.get("SIP_GW_NAME", "").strip(), "sip_domain": os.environ.get("SIP_DOMAIN", "").strip(),
             "eigene_domains": eigene, "tls": tls, "oeffentlich": rand_oeffentlich(db),
+            "update": rand_update(db),
             # Notbetrieb am Rand: Notrufleitung des Rands (nur wenn am Rand), Abmelden der Leitungen „Ersatz Zentrale“
             # nach so vielen Sekunden ohne Zentrale (RAND_ERSATZ_NACH, Standard 300)
             "notbetrieb": {"notruf_leitung": ort.get("notruf_leitung") if ort.get("notruf_leitung") in ids else None,
@@ -868,6 +897,23 @@ def register(app, an) -> None:
             aus["auftrag"] = auftrag
         return jsonify(aus), 200, {"Cache-Control": "no-store"}
 
+    @app.put("/api/anlage/standort/<int:sid>/update")
+    def rand_update_schalten(sid):
+        """Automatisches Update des Rand-Proxys: {"auto": bool} oder {"jetzt": true}. Wirkt mit dem nächsten Abruf (60 s)"""
+        if rand_id(an.db.anlage()) != sid:
+            return jsonify(ok=False, error="Diesen Proxy gibt es nicht."), 404
+        b = request.get_json(silent=True)
+        b = b if isinstance(b, dict) else {}
+        s = rand_update(an.db)
+        if isinstance(b.get("auto"), bool):
+            s["auto"] = b["auto"]
+        elif b.get("jetzt") is True:
+            s["jetzt"] = max(int(time.time()), s["jetzt"] + 1)
+        else:
+            return jsonify(ok=False, error="Angabe fehlt."), 400
+        an.db.put("rand-update", s)
+        return jsonify(ok=True, update=s)
+
     @app.delete("/api/anlage/standort/<int:sid>/kopplung")
     def kopplung_weg(sid):
         with an.lock:
@@ -918,6 +964,7 @@ def register(app, an) -> None:
         c.execute("UPDATE standort SET zuletzt = ? WHERE id = ?", (_jetzt(), sid))
         # Rand-Proxy: Zustand seiner Anmeldungen beim Anbieter und des Notbetriebs (fehlt bei älteren Fassungen)
         meldung_merken(sid, request.args.get("leitungen"), request.args.get("notbetrieb"), time.time())
+        update_merken(sid, request.args.get("version"), request.args.get("update"), time.time())
         ersatz = getattr(an, "ersatz", None)
         aus = daten(sid, an.daten(klartext=True), db=an.db, datadir=datadir,
                     ersatz_aktiv=ersatz.gemeldet() if ersatz else frozenset())

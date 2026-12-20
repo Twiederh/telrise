@@ -7,6 +7,7 @@
 #   rtpengine  Medien zwischen draußen (ext, RAND_OEFFENTLICH) und Tunnel (tunnel/<wg_ip>)
 #   traefik    :443 /client/v1/ und :80 /.well-known/acme-challenge/ → cme-web der Zentrale durch den Tunnel
 #   relay      Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1; Zugang und Geräteschlüssel aus ./wg/rand/)
+#   update     hält den Proxy auf der Version der Zentrale (docker.sock)
 #   xmpp       Chat mit fremden XMPP-Servern (TCP 5269, nur wenn in der Zentrale eingeschaltet)
 # Die Kopplung (standort.json) und die Daten des Rands (HA1, Leitungen, Zertifikat; alles 0600) liegen im Ordner ./wg
 # (install.sh --rand legt ihn an). Keine Klartext-Kennwörter der Geräte auf dem Rand, nur HA1.
@@ -134,6 +135,31 @@ services:
       TZ: Europe/Berlin
     volumes:
       - ./wg:/data/wg:ro
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  update:
+    # Automatisches Update (rand_update.py): bringt den Proxy auf die Version der Zentrale, wartet dafür auf das Ende der
+    # Gespräche und geht bei einem Fehler zurück. An/aus und „Jetzt aktualisieren“: Zentrale, Tab „Proxy“. Hat als einziger
+    # Dienst Zugriff auf Docker (docker.sock = volle Rechte auf diesem Server), aber keinen offenen Port.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-update
+    entrypoint: ["python3", "-u", "/usr/local/bin/rand_update.py"]
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      UPDATE_ART: installation
+      WG_DATA: /ziel/wg
+      IMAGE_PREFIX: ${IMAGE_PREFIX:-}
+      UPDATE_QUELLE: ${UPDATE_QUELLE:-}   # nur Tests: Ordner oder URL statt GitHub
+      TZ: Europe/Berlin
+    volumes:
+      - .:/ziel                         # Stack-Datei, .env, traefik/rand.yml und der Stand in ./update
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on: [wg]
     labels:
       com.centurylinklabs.watchtower.enable: "false"

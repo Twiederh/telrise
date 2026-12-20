@@ -14,7 +14,10 @@
 #
 # Firewall des Servers: UDP 51820 (nur von der Zentrale), UDP/TCP 5060, TCP 5061, UDP 40000-40199; 80/443 hat Traefik;
 # TCP 5269 nur für den Chat mit fremden XMPP-Servern (Zentrale, Tab „XMPP“).
-# Aktualisieren: IMAGE_TAG auf die Version der Zentrale setzen, „Update the stack“.
+# Aktualisieren: macht der Dienst update von selbst (Version der Zentrale; Schalter dort im Tab „Proxy“). Er benutzt die
+# Stack-Datei der neuen Version aus dem Repository und die Variablen dieses Stacks; eigene Änderungen an der Datei gehen
+# dabei verloren. Portainer zeigt weiter das eingetragene IMAGE_TAG: „Update the stack“ setzt den Proxy darauf zurück,
+# danach aktualisiert er sich wieder. Dienste, Variablen oder Version von Hand ändern geht weiter über Portainer.
 # fail2ban in kamailio sperrt auffällige Adressen für TCP 80/443 des ganzen Servers, also auch für andere Dienste
 # hinter demselben Traefik (F2B_IGNOREIP nimmt Adressen aus).
 # Stellt die Zentrale ihr Zertifikat per HTTP-01 aus, darf Traefik für RAND_HOST selbst nicht die HTTP-Challenge benutzen
@@ -178,7 +181,43 @@ services:
     labels:
       com.centurylinklabs.watchtower.enable: "false"
 
+  update:
+    # Automatisches Update (rand_update.py): bringt den Proxy auf die Version der Zentrale, wartet dafür auf das Ende der
+    # Gespräche und geht bei einem Fehler zurück. An/aus und „Jetzt aktualisieren“: Zentrale, Tab „Proxy“. Hat als einziger
+    # Dienst Zugriff auf Docker (docker.sock = volle Rechte auf diesem Server), aber keinen offenen Port.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-update
+    entrypoint: ["python3", "-u", "/usr/local/bin/rand_update.py"]
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      UPDATE_ART: portainer
+      WG_DATA: /data/wg
+      IMAGE_PREFIX: ${IMAGE_PREFIX:-}
+      UPDATE_QUELLE: ${UPDATE_QUELLE:-}   # nur Tests: Ordner oder URL statt GitHub
+      TZ: Europe/Berlin
+      # Variablen des Stacks: daraus startet der Dienst die neue Version
+      RAND_HOST: ${RAND_HOST}
+      RAND_OEFFENTLICH: ${RAND_OEFFENTLICH:-}
+      F2B_IGNOREIP: ${F2B_IGNOREIP:-}
+      TRAEFIK_NETZ: ${TRAEFIK_NETZ:-}
+      TRAEFIK_HTTP: ${TRAEFIK_HTTP:-}
+      TRAEFIK_HTTPS: ${TRAEFIK_HTTPS:-}
+      TRAEFIK_RESOLVER: ${TRAEFIK_RESOLVER:-}
+    volumes:
+      - update:/data/update
+      - wg:/data/wg:ro
+      - zustand:/data/wg/zustand
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
 volumes:
+  update:
   wg:
   zustand:
   kamailio:
