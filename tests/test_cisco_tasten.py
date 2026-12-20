@@ -35,7 +35,7 @@ assert cisco_geraete.tastenplan(None, 2, [{"number": "99"}, {"number": "22", "ar
     ([1, 2], [(3, {"number": "99", "art": "kurzwahl"}), (4, {"number": "22", "art": "blf"})])
 assert cisco_geraete.tastenplan([L, L], 1, belegung) == ([1], [])
 ohne = cisco_geraete.telefondatei("8845", geraet, [{"nummer": "21", "anzeige": "21"}], {"host": "192.0.2.1"})
-assert "lineMode" not in ohne and 'button="1" lineIndex="1"' in ohne
+assert "<lineMode>1</lineMode>" in ohne and "<simplifiedNewCall>0<" in ohne and "<dateTemplate>D.M.Y<" in ohne and 'button="1" lineIndex="1"' in ohne
 
 
 class Praesenz:

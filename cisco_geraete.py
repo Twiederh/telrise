@@ -212,8 +212,6 @@ def telefondatei(modell, geraet, leitungen, umgebung):
         kopf = kopf[:m.end()] + m[0].replace('priority="0"', 'priority="1"').replace(
             f"<processNodeName>{umgebung['host']}<", f"<processNodeName>{umgebung['host2']}<") + kopf[m.end():]
     x = kopf + "\n" + "\n".join(zeilen + zeilen_kw) + "\n" + _einsetzen(x[b:], werte)
-    if max(plan + [i for i, _ in tasten], default=0) > 5:     # rechte Tasten sind sonst Gesprächstasten
-        x = x.replace("</vendorConfig>", "<lineMode>1</lineMode>\n</vendorConfig>", 1)
     if umgebung.get("softkeys"):         # eigenes Softkey-Template statt der Standardtasten
         x = x.replace("<softKeyFile>softkey_cme.xml<", "<softKeyFile>softkey_%s.xml<" % umgebung["softkeys"])
     teile = [t for t in (auf_leitungen(umgebung.get("template") or [], len(leitungen)),

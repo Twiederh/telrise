@@ -154,7 +154,7 @@ window.CISCO_FELDER = (() => {
     moreKeyReversionTimer: { l: "Taste „Mehr“ springt zurück nach (Sekunden)", g: BEDIEN, z: [0, 30], h: "0 = nie", ort: VC, v: "5" },
     holdResumeKey: { l: "Taste „Halten“", g: BEDIEN, w: [["0", "halten und fortsetzen"], ["1", "nur halten"]], ort: VC, v: "0", m: 88 },
     simplifiedNewCall: { l: "Vereinfachtes Wählfenster", g: BEDIEN, w: AUS_EIN, ort: VC, v: "0", m: 88 },
-    lineMode: { l: "Rechte Tasten als Leitungstasten", g: BEDIEN, w: AUS_EIN, ort: VC, v: "0", m: 88 },
+    lineMode: { l: "Rechte Tasten als Leitungstasten", g: BEDIEN, w: AUS_EIN, ort: VC, v: "1", m: 88 },
     showCallHistoryForSelectedLine: { l: "Anrufliste nur für die gewählte Leitung", g: BEDIEN, w: AUS_EIN, ort: VC, v: "0" },
     disableLocalSpeedDialConfig: { l: "Kurzwahl am Telefon sperren", g: BEDIEN, w: JN },
     usb1: { l: "USB-Anschluss 1", g: BEDIEN, w: AUS_EIN, ort: VC, v: "1" }, usb2: { l: "USB-Anschluss 2", g: BEDIEN, w: AUS_EIN, ort: VC, v: "1" },
@@ -183,7 +183,7 @@ window.CISCO_FELDER = (() => {
     "phoneService/name": { l: "Name", g: URLS }, "phoneService/url": { l: "Adresse", g: URLS }, "phoneService/phoneLabel": { l: "Beschriftung", g: URLS },
     "phoneService/vendor": { l: "Hersteller", g: URLS }, "phoneService/version": { l: "Version", g: URLS },
 
-    dateTemplate: { l: "Datum und Uhrzeit", g: DATUM, w: [["D/M/Y", "31/12/26, 24 Stunden"], ["D/M/YY", "31/12/2026, 24 Stunden"], ["D.M.Y", "31.12.26, 24 Stunden"],
+    dateTemplate: { l: "Datum und Uhrzeit", g: BEDIEN, w: [["D/M/Y", "31/12/26, 24 Stunden"], ["D/M/YY", "31/12/2026, 24 Stunden"], ["D.M.Y", "31.12.26, 24 Stunden"],
       ["D.M.YY", "31.12.2026, 24 Stunden"], ["D-M-YY", "31-12-2026, 24 Stunden"], ["M/D/YA", "12/31/26, 12 Stunden"], ["M/D/YYA", "12/31/2026, 12 Stunden"]] },
     timeZone: { l: "Zeitzone", g: DATUM, w: ZONEN }, ntps: { l: "Zeitserver", g: DATUM, fest: "Zeitserver sind verschachtelte Angaben, siehe XML-Ansicht." },
     networkLocale: { l: "Töne (Freizeichen, Besetzt)", g: DATUM, h: "SIP_Germany = deutsche Töne" }, "networkLocaleInfo/name": { l: "Töne (Name des Pakets)", g: DATUM },
