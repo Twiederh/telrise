@@ -211,7 +211,7 @@ window.CISCO_FELDER = (() => {
     return K[`${t[t.length - 2]}/${tag}`] || K[tag] || { l: tag, g: REST, ohne: true };
   };
   function auswahl(i, typ, wert) {
-    if (i.w69 && typ === "6901") return i.w69;
+    if (i.w69 && /^69/.test(typ)) return i.w69;
     if (i.w69 && typ === "ata") return null;
     if (i.w) return i.w;
     return !i.fest && /^(true|false)$/.test(wert) ? JN : null;

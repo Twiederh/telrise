@@ -29,7 +29,7 @@ RE_DATEI = re.compile(r"^[A-Za-z0-9_.\-]{1,80}$")
 RE_LOCALE = re.compile(r"^CME-locale-([a-z]{2})_([A-Z]{2})-([A-Za-z_]{2,40})-[A-Za-z0-9_.\-]+\.tar$")
 RE_JAR = re.compile(r"^[A-Za-z0-9_.\-]{1,64}\.jar$")
 MAX_LOCALE = 100 * 1024 * 1024
-TYP_NAME = {"ata": "ATA 191/192", **{t: f"Cisco {t}" for t in cisco_geraete.TYPEN_88XX}, "6901": "Cisco 6901"}
+TYP_NAME = {t: "ATA 191/192" if t == "ata" else f"Cisco {t}" for t in cisco_web.TYPEN}
 
 
 def firmware_fuer(load):
@@ -516,7 +516,7 @@ def register(app, ctx: dict) -> None:
         dateien_neu()
         return jsonify(ok=True, **konfig_eine(datei))
 
-    # ---------------- Typ eines 88xx ----------------
+    # ---------------- Typ innerhalb der Reihe (88xx, 69xx, 99xx) ----------------
 
     @app.put("/api/cisco/typ/<name>")
     def cisco_typ(name):
@@ -525,11 +525,12 @@ def register(app, ctx: dict) -> None:
 
         def aendern(e: dict, alle: dict) -> None:
             c = e.get("cisco")
-            if not c or c.get("modell") != "8845":
-                raise AppError("Nur Cisco 88xx haben einen Typ.")
-            if ty not in cisco_geraete.TYPEN_88XX:
-                raise AppError("Typ: " + ", ".join(cisco_geraete.TYPEN_88XX) + ".")
-            if ty == "8845":
+            reihe = cisco_geraete.REIHEN.get((c or {}).get("modell"), ())
+            if len(reihe) < 2:
+                raise AppError("Dieses Gerät hat keine Auswahl beim Typ.")
+            if ty not in reihe:
+                raise AppError("Typ: " + ", ".join(reihe) + ".")
+            if ty == c["modell"]:
                 c.pop("typ", None)
             else:
                 c["typ"] = ty

@@ -33,8 +33,10 @@ ENDUNGEN = (".loads", ".sgn", ".sbn", ".zz", ".raw", ".xml", ".png", ".jpg", ".t
 GESCHUETZT = ("dialplan.xml", "softkey_cme.xml", "sip_germany/g3-tones.xml")
 # Firmware (Anfang des Namens der .loads) -> Telefontypen, wie im alten Tab „Telefon-Firmware“ (firmware.py)
 FIRMWARE_TYPEN = (("sip8845_65", ("8845", "8865")), ("sip88xx", ("8811", "8841", "8851", "8861")),
-                  ("sip6901", ("6901",)), ("ata192", ("ata",)), ("ata191", ("ata",)))
-TYPEN = cisco_geraete.TYPEN_88XX + ("6901", "ata")
+                  ("sip6901", ("6901",)), ("sip6911", ("6911",)), ("sip6945", ("6945",)), ("sip69xx", ("6921", "6941", "6961")),
+                  ("sip894x", ("8945",)), ("sip8941_8945", ("8945",)), ("sip9951", ("9951",)), ("sip9971", ("9971",)),
+                  ("ata192", ("ata",)), ("ata191", ("ata",)))
+TYPEN = tuple(t for r in cisco_geraete.REIHEN.values() for t in r)
 
 
 def pfad_pruefen(name: str) -> tuple[str, ...]:
@@ -181,16 +183,16 @@ def pruefen(m: dict, name: str, number: str, cisco) -> dict:
         raise AppError("Cisco-Angaben fehlen.")
     modell = str(cisco.get("modell", "")).strip()
     if modell not in cisco_geraete.MODELLE:
-        raise AppError("Modell: 8845, 6901 oder ata.")
+        raise AppError("Modell: " + ", ".join(cisco_geraete.MODELLE) + ".")
     try:
         mac = cisco_geraete.normal_mac(cisco.get("mac"))
     except ValueError as e:
         raise AppError(str(e)) from None
     neu = {"modell": modell, "mac": mac}
     t = str(cisco.get("typ") or "").strip()
-    if modell == "8845" and t and t != "8845":
-        if t not in cisco_geraete.TYPEN_88XX:
-            raise AppError("Typ: " + ", ".join(cisco_geraete.TYPEN_88XX) + ".")
+    if t and t != modell:
+        if t not in cisco_geraete.REIHEN[modell]:
+            raise AppError("Typ: " + ", ".join(cisco_geraete.REIHEN[modell]) + ".")
         neu["typ"] = t
     if modell == "ata":
         try:

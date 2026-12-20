@@ -212,19 +212,23 @@ async function api(path, opts = {}) {
     return [...muster].map((c, i) => c === "X" ? z[i] : c).join("");
   };
 
-  // Auswahl „Modell“ nennt den Telefontyp; alle 88xx teilen die Vorlage 8845 und unterscheiden sich nur im Typ (Firmware)
-  const ciscoAngaben = (m, mac, port) => ({ modell: /^88/.test(m) ? "8845" : m, ...(/^88/.test(m) && m !== "8845" ? { typ: m } : {}),
+  // Auswahl „Modell“ nennt den Telefontyp; eine Reihe teilt die Telefondatei (modell) und unterscheidet sich im Typ (Firmware).
+  // Wie REIHEN in cisco_geraete.py, auch für die Karte „Telefon-Firmware“
+  const REIHEN = window.CISCO_REIHEN = { 6901: ["6901", "6911", "6921", "6941", "6945", "6961"],
+    8845: ["8811", "8841", "8845", "8851", "8861", "8865"], 8945: ["8945"], 9971: ["9951", "9971"] };
+  const reihe = (t) => Object.keys(REIHEN).find(m => REIHEN[m].includes(t)) || t;
+  const ciscoAngaben = (m, mac, port) => ({ modell: reihe(m), ...(reihe(m) !== m ? { typ: m } : {}),
     mac, ...(m === "ata" ? { port } : {}) });
   // Felder für Cisco-Telefone (Anlegen und „Übernehmen“ eines gesehenen Geräts); erscheinen nur bei Art „Cisco-Telefon“
   const ciscoFelder = (w = {}) => `<div class="row cisco-felder" ${w.sichtbar ? "" : "hidden"}>
-      <div><label>Modell</label><select name="modell">${wahl([...["8811", "8841", "8845", "8851", "8861", "8865"].map(t => [t, "Cisco " + t]), ["6901", "Cisco 6901"], ["ata", "Cisco ATA 191/192"]], w.modell || "8845")}</select></div>
+      <div><label>Modell</label><select name="modell">${wahl([...Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), ["ata", "Cisco ATA 191/192"]], w.modell || "8845")}</select></div>
       <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" maxlength="17" placeholder="009E1EAC45AF" value="${esc(w.mac || "")}" ${w.mac && !w.hinweis ? "readonly" : ""}></div>
       <div class="cisco-port" ${w.modell === "ata" ? "" : "hidden"}><label>Port am ATA</label><select name="port">${wahl([["1", "1"], ["2", "2"]], w.port || "1")}</select></div></div>
       ${w.hinweis ? `<div class="hint">${esc(w.hinweis)}</div>` : ""}`;
 
   const formGeraet = (a) => `<form data-form="geraet" data-key="${esc(a.nummer)}">
       <div class="row"><div><label>Art</label><select name="art">${wahl([["app", "App (iPhone, iPad, Mac, Android, Windows)"],
-          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (88xx, 6901, ATA)"]] : [])], "app")}</select></div>
+          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (69xx, 88xx, 8945, 99xx, ATA)"]] : [])], "app")}</select></div>
         <div><label>Gerätename (ohne Leerzeichen, eindeutig)</label><input name="name" required maxlength="20" pattern="[A-Za-z0-9]{3,20}"
           title="3 bis 20 Buchstaben und Ziffern" placeholder="iPhoneKueche"></div></div>
       ${D.module && D.module.cisco !== false ? ciscoFelder() : ""}

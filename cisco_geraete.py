@@ -1,4 +1,4 @@
-"""Erzeuger der Telefondateien für Cisco-Telefone (8845, 6901, ATA192) in der Anlage ohne CME.
+"""Erzeuger der Telefondateien für Cisco-Telefone (88xx, 69xx, 8945, 9951/9971, ATA19x) in der Anlage ohne CME.
 
 Ohne Flask, ohne Netz. Die Vorlagen unter cisco/vorlagen/ enthalten nur Platzhalter; hier werden
 Werte eingesetzt (immer escaped). Geschrieben wird atomar in das Volume `cisco`."""
@@ -8,9 +8,11 @@ import zlib
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-MODELLE = ("8845", "6901", "ata")
-# Telefontypen der Vorlage 8845 (gleiche Telefondatei, aber eigene Firmware: 8845/8865 sip8845_65, sonst sip88xx)
 TYPEN_88XX = ("8811", "8841", "8845", "8851", "8861", "8865")
+# Modell (= Telefondatei, Templates) -> Telefontypen (= Firmware). Der Typ, der wie das Modell heißt, steht nicht am Gerät.
+REIHEN = {"8845": TYPEN_88XX, "6901": ("6901", "6911", "6921", "6941", "6945", "6961"), "8945": ("8945",),
+          "9971": ("9951", "9971"), "ata": ("ata",)}
+MODELLE = tuple(REIHEN)
 # Sprache der Menues: Code -> Name des Ordners (SIP_<Name>/); de_DE ist der Standard
 SPRACHE_STANDARD = "de_DE"
 SPRACHE_EINGEBAUT = {"en_US": "English_United_States"}
@@ -20,9 +22,9 @@ TOENE = _HIER / "tools" / "cisco" / "SIP_Germany" / "g3-tones.xml"
 
 # Server und Port der Telefone (Kamailio, Tischtelefone)
 SIP_PORT = 5062
-# Transport laut Telefondatei: TCP (1) für 8845/6901, UDP (2) für das ATA
-_TRANSPORT = {"8845": "1", "6901": "1", "ata": "2"}
-_CODEC = {"8845": "g722", "6901": "g722", "ata": "g711ulaw"}
+# Transport laut Telefondatei: TCP (1) für die Telefone, UDP (2) für das ATA
+_TRANSPORT = {m: "2" if m == "ata" else "1" for m in MODELLE}
+_CODEC = {m: "g711ulaw" if m == "ata" else "g722" for m in MODELLE}
 
 _ZONEN = {
     "W. Europe Standard/Daylight Time": (
@@ -152,9 +154,9 @@ def _softkeys(tasten_def, zustaende, stand):
 
 
 def typ(cisco):
-    """Telefontyp eines Geräts (für die Firmware): beim 8845 der gewählte 88xx-Typ, sonst das Modell"""
+    """Telefontyp eines Geräts (für die Firmware): der gewählte Typ der Reihe, sonst das Modell"""
     t = str(cisco.get("typ") or "")
-    return t if cisco.get("modell") == "8845" and t in TYPEN_88XX else cisco.get("modell")
+    return t if t in REIHEN.get(cisco.get("modell"), ()) else cisco.get("modell")
 
 
 def sprache(code, sprachen=None):
@@ -167,6 +169,8 @@ def sprache(code, sprachen=None):
 def _vorlage(modell):
     if modell not in MODELLE:
         raise ValueError("Modell unbekannt")
+    if modell in ("8945", "9971"):       # wie 88xx, ohne deren eigene Optionen
+        return re.sub(r"<(lineMode|simplifiedNewCall)>.*?</\1>\n", "", _vorlage("8845"))
     return (VORLAGEN / (modell + ".xml")).read_text(encoding="utf-8")
 
 

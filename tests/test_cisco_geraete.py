@@ -68,7 +68,7 @@ def namen_aussen(x):
     a, b = x.index("<sipLines>"), x.index("</sipLines>")
     return re.findall(r"<name>(.*?)</name>", x[:a] + x[b:])
 for m in cg.MODELLE:
-    vor = (cg.VORLAGEN / (m + ".xml")).read_text(encoding="utf-8").replace("{{LOCALE}}", "SIP_German_Germany")
+    vor = cg._vorlage(m).replace("{{LOCALE}}", "SIP_German_Germany")
     t = fall(m, "X", "5006AB818C20")
     check(namen_aussen(t) == namen_aussen(vor), "<name> außerhalb sipLines unverändert " + m)
     check(re.findall(r"<name>(.*?)</name>", t[t.index("<sipLines>"):t.index("</sipLines>")]) == ["22"],
