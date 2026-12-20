@@ -517,6 +517,13 @@ def _lesen(pfad: Path) -> str | None:
         return None
 
 
+def zeuge_adresse(db) -> str:
+    """Adresse des Proxys, der dritte Stelle der Redundanz ist: der erste gekoppelte (ohne Port, der gilt für WireGuard)"""
+    r = db.anlage().execute("SELECT proxy_adresse FROM standort WHERE art = 'rand' AND proxy = 1 AND proxy_adresse IS NOT NULL "
+                            "AND proxy_adresse != '' ORDER BY id LIMIT 1").fetchone()
+    return r[0].partition(":")[0] if r else ""
+
+
 def rand_block(ort: dict, d, db, datadir, ersatz_aktiv=frozenset()) -> dict:
     """Was der Rand-Proxy braucht (Abschnitt rand des Abrufs). Von Geräten nie ein Kennwort, nur HA1 (wie flexisip-passwd,
     Realm SIP_DOMAIN); Zugänge der Leitungen am Rand im Klartext (der Rand meldet sie an). Nur Apps (keine Tischtelefone:
@@ -1018,6 +1025,8 @@ def register(app, an) -> None:
         ersatz = getattr(an, "ersatz", None)
         aus = daten(sid, an.daten(klartext=True), db=an.db, datadir=datadir,
                     ersatz_aktiv=ersatz.gemeldet() if ersatz else frozenset())
+        if "rand" in aus and getattr(an, "redundanz", None):
+            aus["rand"]["zeuge"] = an.redundanz.zeuge_block()
         if isinstance(aus.get("rand"), dict) and (x := app.config.get("XMPP")) and x.an():
             aus["rand"]["xmpp"] = {"an": True, "domains": x.domains()}
         # falsche App-Schlüssel sieht nur cme-web, sperren muss fail2ban am Rand

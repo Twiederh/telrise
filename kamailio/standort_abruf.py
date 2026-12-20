@@ -106,17 +106,21 @@ def _json(wert) -> bytes:
 
 def traefik_dyn(zentrale_wg_ip: str, tls) -> bytes:
     """Dynamische Konfiguration von Traefik am Rand (JSON in einer .yml-Datei: der File-Provider übergeht .json).
-    Nur zwei Router, alles andere beantwortet Traefik mit 404."""
+    Nur drei Router, alles andere beantwortet Traefik mit 404."""
     ziel = f"http://{zentrale_wg_ip}:{TUNNEL_WEB_PORT}"
     http = {
         "routers": {
             "rand-app": {"rule": "PathPrefix(`/client/v1/`)", "entryPoints": ["websecure"], "service": "rand-zentrale",
                          "middlewares": ["rand-rate"], "tls": {}},
+            # Dritte Stelle für die Redundanz (rand_zeuge.py hier am Rand), längere Regel = Vorrang vor rand-app
+            "rand-zeuge": {"rule": "Path(`/client/v1/zeuge`)", "entryPoints": ["websecure"], "service": "rand-zeuge",
+                           "priority": 100, "middlewares": ["rand-rate"], "tls": {}},
             "rand-acme": {"rule": "PathPrefix(`/.well-known/acme-challenge/`)", "entryPoints": ["web"],
                           "service": "rand-zentrale"},
         },
         "middlewares": {"rand-rate": {"rateLimit": {"average": 10, "burst": 40}}},     # wie cme-rate (traefik_dyn.py)
-        "services": {"rand-zentrale": {"loadBalancer": {"servers": [{"url": ziel}]}}},
+        "services": {"rand-zentrale": {"loadBalancer": {"servers": [{"url": ziel}]}},
+                     "rand-zeuge": {"loadBalancer": {"servers": [{"url": "http://127.0.0.1:8094"}]}}},
     }
     doc = {"http": http}
     if tls:
@@ -161,6 +165,9 @@ def rand_schreiben(rand: dict, kopplung: dict) -> None:
     # Chat mit fremden XMPP-Servern (rand_xmpp.py); ohne Angabe aus
     x = rand.get("xmpp")
     _wenn_anders(rd / "xmpp.json", _json(x if isinstance(x, dict) else {"an": False}))
+    # Dritte Stelle für die Redundanz (rand_zeuge.py); leer ohne zweiten Server oder bei einer älteren Zentrale
+    z = rand.get("zeuge")
+    _wenn_anders(rd / "zeuge.json", _json(z if isinstance(z, dict) else {}))
     # Öffentliche Adresse hinter einem Router (Tab der Zentrale); leer = RAND_OEFFENTLICH bzw. Adresse der Standardroute.
     # Kamailio und rtpengine des Rands lesen die Datei und starten bei einer Änderung neu. Fehlt das Feld (ältere
     # Zentrale) oder ist es unbrauchbar, bleibt der alte Stand.

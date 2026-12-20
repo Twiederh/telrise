@@ -94,6 +94,26 @@ services:
     labels:
       com.centurylinklabs.watchtower.enable: "false"
 
+  zeuge:
+    # Dritte Stelle für die Redundanz der beiden Telefon-Server (rand_zeuge.py): merkt sich, welcher aktiv sein darf.
+    # Ohne zweiten Server ohne Wirkung.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-zeuge
+    entrypoint: ["python3", "-u", "/usr/local/bin/rand_zeuge.py"]
+    network_mode: host
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - ./wg:/data/wg:ro
+      - zeuge:/data/zeuge
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
   relay:
     # Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1 für Kamailio): Zugang (push.json) und Geräteschlüssel
     # (geraete.json) aus dem Abruf, nur lesend. Die Dateien gehören root (0600, Ordner 0700, schreibt wg): deshalb als
@@ -165,5 +185,6 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
 volumes:
+  zeuge:
   kamailio:
   relay:

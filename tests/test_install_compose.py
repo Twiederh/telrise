@@ -296,7 +296,7 @@ check(all(k in ("KAMAILIO_ROLLE", "RTPENGINE_ROLLE", "LAN_IP", "WG_DATA", "TZ", 
 # Stack des Rand-Proxys (installation/docker-compose.rand.yml, R1)
 rd = lesen(os.path.join(ROOT, "installation", "docker-compose.rand.yml"))
 check(rd["name"] == "cme-rand", "Rand: Projekt cme-rand")
-check(set(rd["services"]) == {"wg", "kamailio", "rtpengine", "traefik", "relay", "xmpp", "update"}, "Rand: wg, kamailio, rtpengine, traefik, relay, xmpp, update")
+check(set(rd["services"]) == {"wg", "kamailio", "rtpengine", "traefik", "relay", "xmpp", "update", "zeuge"}, "Rand: wg, kamailio, rtpengine, traefik, relay, xmpp, update, zeuge")
 xm = rd["services"]["xmpp"]
 check("cme-kamailio:" in xm["image"] and xm["volumes"] == ["./wg:/data/wg:ro"] and xm["cap_drop"] == ["ALL"]
       and "no-new-privileges:true" in xm["security_opt"], "Rand xmpp: vorhandenes Image, ./wg nur lesend, wenige Capabilities")
@@ -331,7 +331,7 @@ check(tstat["entryPoints"]["web"]["address"] == ":80" and tstat["entryPoints"]["
       and "forwardedHeaders" not in str(tstat) and "certificatesResolvers" not in tstat, "Rand traefik.yml: 80/443, Ping lokal, kein ACME")
 # Rand-Proxy als Portainer-Stack hinter vorhandenem Traefik
 rp = lesen(os.path.join(ROOT, "installation", "docker-compose.rand.portainer.yml"))
-check(rp["name"] == "cme-rand" and set(rp["services"]) == {"wg", "kamailio", "rtpengine", "relay", "xmpp", "weg-innen", "weg-aussen", "update"},
+check(rp["name"] == "cme-rand" and set(rp["services"]) == {"wg", "kamailio", "rtpengine", "relay", "xmpp", "weg-innen", "weg-aussen", "update", "zeuge"},
       "Rand Portainer: Dienste ohne eigenen Traefik")
 check([v for s in rp["services"].values() for v in s.get("volumes", []) if v.startswith((".", "/"))] == ["/var/run/docker.sock:/var/run/docker.sock"],
       "Rand Portainer: nur benannte Volumes (kein Projektordner im Web-Editor)")

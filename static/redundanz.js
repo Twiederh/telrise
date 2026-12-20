@@ -11,14 +11,15 @@
   // Auf jeder Seite der Anlage sichtbar: Änderungen nimmt nur der aktive Server an
   function banner() {
     let b = document.getElementById("redundanz-banner");
-    const an = D && D.gekoppelt && !D.aktiv;
+    const an = D && D.gekoppelt && (!D.aktiv || D.unbestaetigt);
     if (!an) { if (b) b.remove(); return; }
     if (!b) {
       b = document.createElement("div");
       b.id = "redundanz-banner"; b.className = "msg warn"; b.style.margin = "0 0 12px";
       document.querySelector("main").prepend(b);
     }
-    b.innerHTML = `Dieser Server ist in Bereitschaft und nimmt keine Änderungen an. Bitte am
+    b.innerHTML = D.unbestaetigt ? `Weder der andere Server noch der Proxy ist erreichbar. Änderungen sind gesperrt, bis einer der beiden
+      wieder antwortet. Telefonieren geht weiter.` : `Dieser Server ist in Bereitschaft und nimmt keine Änderungen an. Bitte am
       <a href="http://${esc(D.partner)}/">aktiven Server</a> ändern.`;
   }
 
@@ -47,6 +48,9 @@
     const zeile = (name, adresse, da, gesund, aktiv) => `<tr><td>${esc(name)}</td><td class="mono">${esc(adresse)}</td>
       <td>${!da ? badge("bad", "nicht erreichbar") : gesund ? badge("ok", "in Ordnung") : badge("bad", "Asterisk antwortet nicht")}</td>
       <td>${aktiv ? badge("ok", "aktiv") : da ? "in Bereitschaft" : "–"}</td></tr>`;
+    const dritte = !D.zeuge ? "" : `<tr><td>Proxy (dritte Stelle)</td><td class="mono">${esc(D.zeuge)}</td>
+      <td>${D.zeuge_da ? badge("ok", "in Ordnung") : badge("bad", "nicht erreichbar")}</td>
+      <td>${!D.zeuge_da ? "–" : D.zeuge_halter ? `sieht ${D.zeuge_halter === "haupt" ? "Hauptserver" : "Zweitserver"} aktiv` : "–"}</td></tr>`;
     const ich = zeile(`${haupt ? "Hauptserver" : "Zweitserver"} (dieser)`, D.eigene, true, D.gesund, D.aktiv);
     const er = zeile(andere, D.partner, D.partner_da, D.partner_gesund, D.partner_da && D.partner_aktiv);
     const hinweise = [];
@@ -55,7 +59,7 @@
     if (!D.gleiche_version) hinweise.push("Die Server laufen mit verschiedenen Versionen. Bitte den anderen ebenfalls aktualisieren.");
     if (D.partner_da && D.mail !== D.partner_mail) hinweise.push("Der E-Mail-Versand ist nur auf einem der beiden Server eingerichtet (Tab Einstellungen).");
     return `<h2>Zwei Server</h2>
-      <table><thead><tr><th>Server</th><th>Adresse</th><th>Zustand</th><th>Leitungen</th></tr></thead><tbody>${haupt ? ich + er : er + ich}</tbody></table>
+      <table><thead><tr><th>Server</th><th>Adresse</th><th>Zustand</th><th>Leitungen</th></tr></thead><tbody>${haupt ? ich + er : er + ich}${dritte}</tbody></table>
       <div class="body">
         ${hinweise.map(h => `<div class="msg bad">${esc(h)}</div>`).join("")}
         <p>${D.laeuft ? esc(D.laeuft) + " …" : D.partner_da ? (D.abgeglichen ? "Die Einstellungen sind auf beiden Servern gleich." : "Änderungen werden gleich übertragen.") : ""}
@@ -67,8 +71,10 @@
         <button type="button" data-r="entkoppeln" ${beschaeftigt ? "disabled" : ""}>Entkoppeln</button>
         <div class="hint">Laufende Gespräche bleiben beim Umschalten bestehen. Fällt ein Server aus, brechen sie ab; der andere übernimmt nach etwa 30 Sekunden.
           Änderungen nimmt immer nur der aktive Server an. Was am Zweitserver geändert wurde, holt der Hauptserver, bevor er wieder übernimmt.
-          Sehen sich beide Server nicht, sind beide aktiv: Wurde dann an beiden geändert, gelten die Änderungen des Hauptservers, der Stand des
-          Zweitservers liegt als Sicherung unter Dienste und Updates.</div></div>
+          ${D.zeuge ? `Sehen sich beide Server nicht, entscheidet der Proxy, welcher aktiv ist. Erreicht ein Server weder den anderen noch den Proxy,
+          telefoniert er weiter, nimmt aber keine Änderungen an.` : `Sehen sich beide Server nicht, sind beide aktiv: Wurde dann an beiden geändert,
+          gelten die Änderungen des Hauptservers, der Stand des Zweitservers liegt als Sicherung unter Dienste und Updates.
+          ${D.proxy ? "Der Proxy kann das verhindern, sobald er die aktuelle Version hat." : "Ein Proxy (Tab Proxy) verhindert das als dritte Stelle."}`}</div></div>
       <h3>Telefone</h3><div class="body">
         <p>DHCP-Option 150: <span class="mono">${esc(D.server.join(", "))}</span>. Die Cisco-Telefone danach einmal neu starten, dann kennen sie beide Server.</p>
         <div class="hint">Andere Tischtelefone (Gigaset u. a.) brauchen den zweiten Server als Ersatz-Server in ihren eigenen Einstellungen.

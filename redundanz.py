@@ -10,7 +10,11 @@ was dann an ihm geändert wurde, holt sich der Hauptserver, bevor er wieder übe
     Einstellungen und startet cme-web neu.
   * „geändert“ = der aktive Server hat etwas, das der andere noch nicht hat: sein Stand weicht von „basis“ ab (dem Stand,
     den beide zuletzt hatten). „unverteilt“ = das galt noch, als er in Bereitschaft ging; vor dem Ersetzen wird dann gesichert.
-  * Sehen sich beide nicht, sind beide aktiv und nehmen Änderungen an. Danach gilt der Stand des Servers, an dem geändert
+  * Dritte Stelle ist der Proxy (kamailio/rand_zeuge.py), sobald er einmal geantwortet hat: Der aktive Server erneuert dort
+    laufend seine Vergabe. Sehen sich beide Server nicht, übernimmt der andere nur mit dieser Vergabe, und der aktive gibt
+    ab, wenn der Proxy sie dem anderen gegeben hat. Wer weder den Partner noch den Proxy erreicht, behält die Leitungen
+    (interne und vorhandene Telefonie soll weitergehen), nimmt aber keine Änderungen mehr an.
+  * Ohne Proxy sind in diesem Fall beide aktiv und nehmen Änderungen an. Danach gilt der Stand des Servers, an dem geändert
     wurde; haben beide geändert, gilt der Hauptserver und der Zweitserver sichert seinen vorher.
 
 Die Telefondateien (cisco_web) und /client/v1/info (phoneapp) nennen beide Server, siehe Redundanz.server().
@@ -20,6 +24,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
+import http.client
 import ipaddress
 import json
 import os
@@ -27,6 +33,7 @@ import re
 import secrets
 import socket
 import sqlite3
+import ssl
 import threading
 import time
 import urllib.error
@@ -45,6 +52,9 @@ ABGLEICH = 60            # s mindestens zwischen zwei Übernahmen der Einstellun
 RUHE = 15                # s unverändert, bevor der Server in Bereitschaft eine Änderung holt
 WARTEN = 45              # s, die eine Übergabe auf den Abgleich wartet
 CODE_GILT = 1800
+ZEUGE_FRIST = 25         # s, so lange gilt die Vergabe am Proxy (rand_zeuge.FRIST)
+ZEUGE_HAELT = 20         # s, die sich der aktive Server auf die letzte Bestätigung verlässt (kürzer als ZEUGE_FRIST)
+ZEUGE_PFAD = "/client/v1/zeuge"
 UHR = 60                 # s, um die die Uhren der beiden Server höchstens abweichen dürfen
 STUECK = 4 << 20
 PFAD = "/client/v1/redundanz/"
@@ -261,6 +271,10 @@ class Redundanz:
         self._uebergabe = False               # Übergabe läuft: keine Änderungen mehr annehmen
         self._sofort = False                  # nächster Takt gleicht ohne Wartezeit ab
         self._eingriff = -1e9                 # zuletzt: Update, Zurück oder Einspielen angestoßen
+        self.bestaetigt = -1e9                # zuletzt: Partner in Bereitschaft gesehen oder Vergabe vom Proxy bekommen
+        self.zeuge_adresse = ""               # Proxy, der dritte Stelle ist oder werden kann
+        self.zeuge_stand: dict = {}           # letzte Antwort, für die Oberfläche
+        self.zeuge_zeit, self._zeuge_gefragt = 0.0, -1e9
         self.laeuft = ""                      # was gerade geschieht (Oberfläche)
         self.neustart = lambda: os._exit(0)   # Container startet neu (restart: unless-stopped)
         if self.gekoppelt and not demo:
@@ -283,9 +297,23 @@ class Redundanz:
     @property
     def gesperrt(self) -> bool:
         """Keine Änderungen an den Einstellungen annehmen"""
-        return self.passiv or self._uebergabe
+        return self.passiv or self._uebergabe or self.unbestaetigt
+
+    @property
+    def zeuge_da(self) -> bool:
+        """Der Proxy hat schon als dritte Stelle geantwortet (ältere Proxys haben den Dienst nicht: dann wie ohne)"""
+        return bool(self.zeuge_adresse) and self.z.get("zeuge") == self.zeuge_adresse
+
+    @property
+    def unbestaetigt(self) -> bool:
+        """Aktiv, aber weder der andere Server noch der Proxy bestätigt es: Der andere könnte auch aktiv sein"""
+        return (self.gekoppelt and not self.demo and bool(self.z.get("aktiv")) and self.zeuge_da
+                and time.monotonic() - self.bestaetigt > ZEUGE_HAELT)
 
     def sperrtext(self) -> str:
+        if self.unbestaetigt:
+            return ("Weder der andere Server noch der Proxy ist erreichbar. Solange nicht sicher ist, dass nur dieser Server "
+                    "aktiv ist, nimmt er keine Änderungen an. Telefonieren geht weiter.")
         return ("Dieser Server ist in Bereitschaft und nimmt keine Änderungen an. Bitte am aktiven Server ändern: "
                 f"http://{self.z.get('partner', '')}/")
 
@@ -326,7 +354,7 @@ class Redundanz:
                 "web": f"http://{self.z['eigene']}" if self.z.get("eigene") else "",
                 "public_url": os.environ.get("CME_PUBLIC_URL", "").strip().rstrip("/"),
                 "port": int(os.environ.get("SIP_GW_PORT", "5062") or 5062),
-                "mail": bool(os.environ.get("VM_SMTP_HOST", "").strip())}
+                "mail": bool(os.environ.get("VM_SMTP_HOST", "").strip()), "gw": os.environ.get("SIP_GW_NAME", "").strip()}
 
     def server(self) -> list[dict]:
         """[Hauptserver, Zweitserver], auf beiden Servern gleich; leer ohne Kopplung"""
@@ -383,6 +411,38 @@ class Redundanz:
     def rufen(self, aktion: str, daten: dict | None = None, zeitlimit: float = 4) -> tuple[dict, bytes]:
         return _rufen(self.z["partner"], base64.b64decode(self.z["schluessel"]), aktion, daten, zeitlimit)
 
+    def zeuge_block(self) -> dict | None:
+        """Für den Abruf des Proxys: abgeleiteter Schlüssel, nie der Kopplungsschlüssel selbst"""
+        return {"schluessel": base64.b64encode(self._zeuge_key()).decode()} if self.gekoppelt and self.z.get("schluessel") else None
+
+    def _zeuge_key(self) -> bytes:
+        return hashlib.sha256(b"cme-zeuge\0" + base64.b64decode(self.z["schluessel"])).digest()
+
+    def zeuge_fragen(self, aktion: str) -> bool | None:
+        """True: die Vergabe liegt bei diesem Server, False: beim anderen oder bei keinem, None: kein Proxy oder keine Antwort"""
+        if self.demo or not self.z.get("schluessel"):
+            return None
+        try:
+            import standort_proxy
+            self.zeuge_adresse = standort_proxy.zeuge_adresse(self.an.db)
+        except sqlite3.Error:
+            pass                              # die Datenbank wird gerade ersetzt: letzte Adresse
+        if not self.zeuge_adresse:
+            return None
+        vorher = time.monotonic()
+        name = self.eigen()["gw"] or (self.z.get("partner_info") or {}).get("gw") or self.zeuge_adresse
+        try:
+            a = _zeuge_rufen(self.zeuge_adresse, name, self._zeuge_key(), self.rolle, aktion)
+        except (OSError, ValueError, http.client.HTTPException):
+            return None
+        if not self.zeuge_da:
+            self.merken(zeuge=self.zeuge_adresse)
+            print(f"Redundanz: Proxy {self.zeuge_adresse} ist dritte Stelle", flush=True)
+        self.zeuge_stand, self.zeuge_zeit = a, time.time()
+        if a.get("halter") == self.rolle and aktion == "halten":
+            self.bestaetigt = vorher
+        return a.get("halter") == self.rolle
+
     def annehmen(self, aktion: str, koerper: bytes) -> bytes:
         """Anfrage des Partners prüfen und beantworten"""
         if not self.z.get("schluessel"):
@@ -418,7 +478,7 @@ class Redundanz:
                 raise RedundanzFehler("Beide Server brauchen dieselbe Version. Erst den anderen Server aktualisieren.")
             self.merken(gekoppelt=True, partner=adresse_pruefen(d.get("adresse")), partner_info=_info(d.get("info")),
                         aktiv=True, gehalten=False, code_bis=0, eigene=str(d.get("ziel") or "")[:60],
-                        basis="?", unverteilt=False, stand="")
+                        basis="?", unverteilt=False, stand="", zeuge="")
             self.start = self.gut = time.monotonic()
             print(f"Redundanz: Zweitserver {self.z['partner']} gekoppelt", flush=True)
             return {**self.status()}
@@ -490,7 +550,7 @@ class Redundanz:
             **self.eigen(), "web": f"http://{eigene}"}}, 15)
         self.merken(rolle="zweit", gekoppelt=True, partner=partner, schluessel=base64.b64encode(key).decode(), eigene=eigene,
                     partner_info=_info(antwort.get("info")), aktiv=False, gehalten=False, stand="", abgleich=0, sicherung=sicherung,
-                    basis="", unverteilt=False)
+                    basis="", unverteilt=False, zeuge="")
         self.start = self.gut = time.monotonic()
         self.partner, self.partner_zeit = antwort, time.time()
         self.anwenden(False)
@@ -530,10 +590,13 @@ class Redundanz:
 
     # ---------- Umschalten ----------
 
-    def umschalten(self, aktiv: bool, grund: str, gehalten: bool | None = None, verteilt: bool = False) -> None:
-        """verteilt: Der andere Server hat nachweislich alles von hier"""
+    def umschalten(self, aktiv: bool, grund: str, gehalten: bool | None = None, verteilt: bool = False,
+                   sicher: bool = True) -> None:
+        """verteilt: Der andere Server hat nachweislich alles von hier. sicher: Der andere ist nachweislich nicht aktiv."""
         with self.umschaltsperre:
             vorher = bool(self.z.get("aktiv"))
+            if aktiv and not vorher:
+                self.bestaetigt = time.monotonic() if sicher else -1e9
             self.merken(aktiv=aktiv, seit=time.time(), **({} if gehalten is None else {"gehalten": gehalten}),
                         **(self._uebernommen() if aktiv and not vorher else {}))
             if vorher and not aktiv:          # erst jetzt: Änderungen sind schon gesperrt
@@ -543,6 +606,8 @@ class Redundanz:
                 print(f"Redundanz: {'aktiv' if aktiv else 'in Bereitschaft'} ({grund})", flush=True)
                 self.merken(grund=grund)
                 self.anwenden(aktiv)
+                if not aktiv:                 # Leitungen sind abgemeldet: Der andere muss die Frist nicht abwarten
+                    self.zeuge_fragen("frei")
 
     def anwenden(self, aktiv: bool) -> None:
         """Leitungen an- oder abmelden; laufende Gespräche bleiben"""
@@ -647,7 +712,11 @@ class Redundanz:
             a = {}
         if a.get("aktiv") and a.get("gesund") and self.z.get("aktiv"):
             self.merken(aktiv=False, grund="nach dem Start: der andere Server ist aktiv", **self._bereitschaft())
-        elif a and not a.get("aktiv") and self.rolle == "haupt" and not self.z.get("aktiv"):
+        elif a and not a.get("aktiv"):
+            self.bestaetigt = time.monotonic()
+        elif not a and self.z.get("aktiv") and self.zeuge_fragen("halten") is False and self.zeuge_stand.get("halter"):
+            self.merken(aktiv=False, grund="nach dem Start: Laut Proxy ist der andere Server aktiv", **self._bereitschaft())
+        if a and not a.get("aktiv") and self.rolle == "haupt" and not self.z.get("aktiv"):
             self.merken(aktiv=True, gehalten=False, grund="nach dem Start: der andere Server ist nicht aktiv", **self._uebernommen())
 
     def _agent_frei(self) -> bool:
@@ -672,6 +741,8 @@ class Redundanz:
             self.partner_fehler = str(e)
             if not isinstance(e, NichtErreichbar):
                 self.gut = jetzt              # er antwortet, versteht uns aber nicht: kein Ausfall
+                if self.z.get("aktiv"):
+                    self.zeuge_fragen("halten")
                 return
         if not self.gekoppelt:
             return
@@ -680,7 +751,13 @@ class Redundanz:
         if p.get("aktiv") and p.get("gesund"):
             self.gut = jetzt
         if self.z.get("aktiv"):
-            if p.get("aktiv") and p.get("gesund") and not ich:
+            # Ohne eigenes Asterisk nicht erneuern: Dann soll der andere übernehmen
+            vergabe = self.zeuge_fragen("halten" if ich else "stand")
+            if p and not p.get("aktiv"):
+                self.bestaetigt = jetzt
+            if not p and vergabe is False and self.zeuge_stand.get("halter"):
+                self.umschalten(False, "laut Proxy ist der andere Server aktiv", gehalten=False)
+            elif p.get("aktiv") and p.get("gesund") and not ich:
                 self.umschalten(False, "Asterisk antwortet hier nicht, der andere Server hat übernommen", gehalten=False)
             elif p.get("aktiv") and p.get("gesund"):
                 # Beide aktiv (sie haben sich nicht gesehen): Es bleibt, wer Änderungen hat, sonst der Hauptserver
@@ -691,8 +768,17 @@ class Redundanz:
                 self.merken(basis=p["stand"])
             return
         if ich and jetzt - self.gut > self._frist(p) and (self.rolle == "haupt" or self.z.get("abgleich")):
-            self.umschalten(True, "der andere Server ist ausgefallen", gehalten=False)
+            sicher = True
+            if not p and self.zeuge_da:       # ausgefallen oder nur von hier aus nicht zu sehen?
+                vergabe = self.zeuge_fragen("halten")
+                if vergabe is False or vergabe is None and jetzt - self.gut <= AUSFALL_WEB:
+                    return
+                sicher = bool(vergabe)
+            self.umschalten(True, "der andere Server ist ausgefallen", gehalten=False, sicher=sicher)
             return
+        if jetzt - self._zeuge_gefragt > 60:  # nur für die Oberfläche, und um einen neuen Proxy kennenzulernen
+            self._zeuge_gefragt = jetzt
+            self.zeuge_fragen("stand")
         if self.rolle == "haupt" and p.get("aktiv") and not self.z.get("gehalten") and ich \
                 and jetzt - max(self.gesund_seit, self.start) > STABIL and self._aktuell(p) and self._agent_frei():
             self.uebernehmen("wieder bereit")
@@ -843,7 +929,7 @@ class Redundanz:
 def _info(d) -> dict:
     d = d if isinstance(d, dict) else {}
     return {k: (d.get(k) if isinstance(d.get(k), (int, bool)) else str(d.get(k) or "")[:200])
-            for k in ("host", "domain", "web", "public_url", "port", "mail")}
+            for k in ("host", "domain", "web", "public_url", "port", "mail", "gw")}
 
 
 _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -872,6 +958,29 @@ def _rufen(partner: str, key: bytes, aktion: str, daten: dict | None, zeitlimit:
     if kopf.get("fehler"):
         raise RedundanzFehler(str(kopf["fehler"]))
     return kopf, roh
+
+
+def _zeuge_rufen(adresse: str, name: str, key: bytes, wer: str, aktion: str, port: int = 443, zeitlimit: float = 3) -> dict:
+    """Dritte Stelle am Proxy fragen (rand_zeuge.py). Immer an die Adresse des Proxys: Der Name kann im eigenen Netz
+    woandershin zeigen. Das Zertifikat wird nicht geprüft (ein abgelaufenes darf die Redundanz nicht lahmlegen):
+    Echtheit und Frische sichern HMAC und Nonce in beiden Richtungen, vertraulich ist nichts daran."""
+    nonce = secrets.token_hex(16)
+    koerper = json.dumps({"t": time.time(), "nonce": nonce, "wer": wer, "aktion": aktion}).encode()
+    ctx = ssl.create_default_context()
+    ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    c = http.client.HTTPSConnection(name, port, timeout=zeitlimit, context=ctx)
+    try:
+        c.sock = ctx.wrap_socket(socket.create_connection((adresse, port), zeitlimit), server_hostname=name)
+        c.request("POST", ZEUGE_PFAD, koerper, {"Content-Type": "application/json",
+                                              "X-CME-Mac": hmac.new(key, b"anfrage" + koerper, hashlib.sha256).hexdigest()})
+        r = c.getresponse()
+        roh = r.read(2000)
+        soll = hmac.new(key, b"antwort" + nonce.encode() + roh, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(soll.encode(), (r.getheader("X-CME-Mac") or "").encode("utf-8", "replace")):
+            raise ValueError("keine gültige Antwort")
+        return json.loads(roh)
+    finally:
+        c.close()
 
 
 EINGRIFFE = ("/api/dienste/update", "/api/dienste/zurueck", "/api/dienste/einspielen")
@@ -920,6 +1029,8 @@ def register(app, an, red: Redundanz) -> None:
                        mail=red.eigen()["mail"], gleiche_version=not p or p.get("version") == os.environ.get("IMAGE_TAG", "").strip(),
                        code_bis=red.z.get("code_bis", 0) if not red.gekoppelt else 0, seit=red.z.get("seit", 0),
                        grund=red.z.get("grund", ""), fehler=red.z.get("fehler", ""), abgleich=red.z.get("abgleich", 0),
+                       zeuge=red.zeuge_adresse if red.zeuge_da else "", zeuge_da=time.time() - red.zeuge_zeit < 130,
+                       zeuge_halter=red.zeuge_stand.get("halter", ""), unbestaetigt=red.unbestaetigt, proxy=red.zeuge_adresse,
                        laeuft=red.laeuft, server=[s["host"] for s in red.server()],
                        abgeglichen=bool(p) and (not red.geaendert() if red.z.get("aktiv") else
                                                 red.z.get("stand") == p.get("stand") or red.rolle == "haupt" and not p.get("geaendert")))

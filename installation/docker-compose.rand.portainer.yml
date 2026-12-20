@@ -127,6 +127,14 @@ services:
       traefik.http.routers.cme-rand.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
       traefik.http.routers.cme-rand.middlewares: cme-rand-rate
       traefik.http.routers.cme-rand.service: cme-rand
+      # Dritte Stelle für die Redundanz der Telefon-Server: hier am Proxy (Dienst zeuge), nicht in den Tunnel
+      traefik.http.services.cme-rand-zeuge.loadbalancer.server.port: "8081"
+      traefik.http.routers.cme-rand-zeuge.rule: Host(`${RAND_HOST}`) && Path(`/client/v1/zeuge`)
+      traefik.http.routers.cme-rand-zeuge.priority: "1000"
+      traefik.http.routers.cme-rand-zeuge.entrypoints: ${TRAEFIK_HTTPS:-https}
+      traefik.http.routers.cme-rand-zeuge.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.cme-rand-zeuge.middlewares: cme-rand-rate
+      traefik.http.routers.cme-rand-zeuge.service: cme-rand-zeuge
       # Zertifikat der Zentrale per HTTP-01. Auch auf 443: Leitet Traefik :80 fest auf https um, folgt Let's Encrypt dorthin.
       traefik.http.routers.cme-rand-acme.rule: Host(`${RAND_HOST}`) && PathPrefix(`/.well-known/acme-challenge/`)
       traefik.http.routers.cme-rand-acme.entrypoints: ${TRAEFIK_HTTP:-http}
@@ -135,6 +143,28 @@ services:
       traefik.http.routers.cme-rand-acme-tls.entrypoints: ${TRAEFIK_HTTPS:-https}
       traefik.http.routers.cme-rand-acme-tls.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
       traefik.http.routers.cme-rand-acme-tls.service: cme-rand
+
+  zeuge:
+    # Dritte Stelle für die Redundanz der beiden Telefon-Server (rand_zeuge.py): merkt sich, welcher aktiv sein darf.
+    # Ohne zweiten Server ohne Wirkung.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-zeuge
+    entrypoint: ["python3", "-u", "/usr/local/bin/rand_zeuge.py"]
+    network_mode: host
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      WG_DATA: /data/wg
+      ZEUGE_SOCKET: /weg/zeuge.sock
+      TZ: Europe/Berlin
+    volumes:
+      - wg:/data/wg:ro
+      - weg:/weg
+      - zeuge:/data/zeuge
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
 
   relay:
     # Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1 für Kamailio): Zugang (push.json) und Geräteschlüssel
@@ -217,6 +247,7 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
 volumes:
+  zeuge:
   update:
   wg:
   zustand:

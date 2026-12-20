@@ -7,12 +7,15 @@ import time as _zeit
 from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent.parent / "kamailio")]
+import json  # noqa: E402
 import os  # noqa: E402
 
 os.environ["REDUNDANZ_TEST"] = "1"
 import db  # noqa: E402
+import rand_zeuge  # noqa: E402
 import redundanz as r  # noqa: E402
+import standort_proxy  # noqa: E402
 
 
 class Uhr:
@@ -96,6 +99,24 @@ def rufen(partner, key, aktion, daten, zeitlimit):
 
 r._rufen = rufen
 r.socket = SimpleNamespace(create_connection=lambda *a: (_ for _ in ()).throw(OSError()))
+
+
+ZEUGE = None             # rand_zeuge.Zeuge: der Proxy ist dritte Stelle
+OHNE_PROXY = set()       # Rollen, die den Proxy nicht erreichen
+
+
+def zeuge_rufen(adresse, name, key, wer, aktion, **_):
+    if wer in OHNE_PROXY or ZEUGE is None:
+        raise OSError("weg")
+    nonce = os.urandom(8).hex()
+    k = json.dumps({"t": _zeit.time(), "nonce": nonce, "wer": wer, "aktion": aktion}).encode()
+    roh, sign = ZEUGE.bearbeiten(key, k, rand_zeuge.mac(key, b"anfrage", k))
+    assert sign == rand_zeuge.mac(key, b"antwort", nonce.encode(), roh)
+    return json.loads(roh)
+
+
+echt_rufen, r._zeuge_rufen = r._zeuge_rufen, zeuge_rufen
+standort_proxy.zeuge_adresse = lambda _db: "proxy.test" if ZEUGE else ""
 
 
 def laufen(sekunden):
@@ -187,6 +208,101 @@ def test_getrenntes_netz():
         assert h.aktiv and not z.aktiv, wo
         assert h.wert("wert") == z.wert("wert") == ("zweit" if wo == "z" else "haupt"), (wo, h.wert("wert"), z.wert("wert"))
         assert z.agent.sicherungen == vorher + (wo == "hz"), wo
+
+
+def mit_proxy():
+    global ZEUGE
+    OHNE_PROXY.clear()
+    ZEUGE = rand_zeuge.Zeuge(Path(tempfile.mkdtemp()) / "stand.json", Uhr.monotonic)
+    h, z = paar()
+    assert h.r.zeuge_da and z.r.zeuge_da and ZEUGE.halter == "haupt" and not h.r.unbestaetigt
+    return h, z
+
+
+def test_proxy_getrenntes_netz():
+    global NETZ, ZEUGE
+    try:
+        h, z = mit_proxy()
+        NETZ = False                          # nur untereinander getrennt: alles bleibt, nur einer aktiv
+        laufen(300)
+        assert h.aktiv and not z.aktiv and h.setzen("wert", "a") and not z.setzen("wert", "b")
+        OHNE_PROXY.add("haupt")               # Hauptserver ganz abgeschnitten
+        laufen(25)
+        assert not (h.setzen("wert", "c") and z.aktiv), "beide nehmen Änderungen an"
+        laufen(60)
+        assert h.aktiv and h.r.unbestaetigt and not h.setzen("wert", "c")
+        assert z.aktiv and z.setzen("wert", "d")
+        OHNE_PROXY.clear()                    # Proxy wieder da, der andere noch nicht
+        laufen(20)
+        assert not h.aktiv and z.aktiv
+        h.hoch()                              # auch ein Neustart macht ihn nicht aktiv
+        assert not h.aktiv
+        NETZ = True
+        laufen(400)
+        assert h.aktiv and not z.aktiv and h.wert("wert") == z.wert("wert") == "d" and ZEUGE.halter == "haupt"
+    finally:
+        ZEUGE = None
+
+
+def test_proxy_ausfall_server():
+    global ZEUGE
+    try:
+        h, z = mit_proxy()
+        h.an_ = False
+        laufen(80)
+        assert z.aktiv and z.setzen("wert", "zweit") and ZEUGE.halter == "zweit"
+        h.hoch()
+        laufen(300)
+        assert h.aktiv and not z.aktiv and h.wert("wert") == "zweit"
+        h.r.von_hand()                        # Umschalten von Hand gibt die Vergabe sofort weiter
+        laufen(10)
+        assert z.aktiv and ZEUGE.halter == "zweit"
+    finally:
+        ZEUGE = None
+
+
+def test_proxy_weg():
+    """Proxy und Hauptserver weg: Der Zweitserver übernimmt die Leitungen nach AUSFALL_WEB, aber ohne Änderungen"""
+    global ZEUGE
+    try:
+        h, z = mit_proxy()
+        OHNE_PROXY.update(("haupt", "zweit"))
+        laufen(300)
+        assert h.aktiv and not z.aktiv and h.setzen("wert", "ohne Proxy")        # Partner da: Proxy nicht nötig
+        laufen(120)
+        h.an_ = False
+        laufen(60)
+        assert not z.aktiv
+        laufen(60)
+        assert z.aktiv and not z.setzen("wert", "x")
+        OHNE_PROXY.clear()
+        laufen(60)
+        assert z.aktiv and z.setzen("wert", "y")
+    finally:
+        ZEUGE = None
+
+
+def test_zeuge_dienst():
+    key, p = b"k" * 32, Path(tempfile.mkdtemp()) / "stand.json"
+    uhr = [0.0]
+    z = rand_zeuge.Zeuge(p, lambda: uhr[0])
+
+    def frag(wer, aktion, n=[0], key=key, t=0, sign=None, nonce=None):
+        n[0] += 1
+        k = json.dumps({"t": _zeit.time() + t, "nonce": nonce or str(n[0]), "wer": wer, "aktion": aktion}).encode()
+        a = z.bearbeiten(key, k, sign or rand_zeuge.mac(key, b"anfrage", k))
+        return a and json.loads(a[0])["halter"]
+    assert frag("zweit", "stand") == "" and frag("haupt", "halten") == "haupt" == frag("zweit", "halten")
+    assert frag("zweit", "frei") == "haupt"
+    assert frag("haupt", "frei", sign="ä") is None and frag("haupt", "frei", t=-100) is None and frag("x", "frei") is None
+    assert frag("haupt", "stand", nonce="eins") == "haupt" and frag("haupt", "stand", nonce="eins") is None
+    assert z.bearbeiten(b"", b"{}", rand_zeuge.mac(b"", b"anfrage", b"{}")) is None
+    z = rand_zeuge.Zeuge(p, lambda: uhr[0])   # Neustart: Vergabe bleibt
+    assert frag("zweit", "halten") == "haupt"
+    uhr[0] = rand_zeuge.FRIST
+    assert frag("zweit", "halten") == "zweit" and frag("zweit", "frei") == "" and frag("haupt", "halten") == "haupt"
+    assert frag("zweit", "halten", key=b"n" * 32) == "zweit"                     # neu gekoppelt
+    assert r.ZEUGE_HAELT < rand_zeuge.FRIST == r.ZEUGE_FRIST and r.ZEUGE_PFAD == rand_zeuge.PFAD
 
 
 def test_von_hand():

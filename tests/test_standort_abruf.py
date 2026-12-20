@@ -318,7 +318,9 @@ check(ro["rand-app"]["rule"] == "PathPrefix(`/client/v1/`)" and ro["rand-app"]["
       and "tls" in ro["rand-app"], "Traefik: :443 /client/v1/ mit TLS")
 check(ro["rand-acme"]["rule"] == "PathPrefix(`/.well-known/acme-challenge/`)" and ro["rand-acme"]["entryPoints"] == ["web"],
       "Traefik: :80 nur /.well-known/acme-challenge/")
-check(set(ro) == {"rand-app", "rand-acme"}, "Traefik: sonst keine Router (alles andere 404)")
+check(ro["rand-zeuge"]["rule"] == "Path(`/client/v1/zeuge`)" and ro["rand-zeuge"]["priority"] > len(ro["rand-app"]["rule"]),
+      "Traefik: dritte Stelle geht vor /client/v1/ an den Dienst am Rand")
+check(set(ro) == {"rand-app", "rand-zeuge", "rand-acme"}, "Traefik: sonst keine Router (alles andere 404)")
 check(tj["tls"]["certificates"] == [{"certFile": ZERT, "keyFile": SCHL}], "Traefik: Zertifikat als PEM-Inhalt")
 alles = aus_r.getvalue()
 for g, name in ((PROVIDER, "Provider-Kennwort"), (APNS, "APNs"), (SCHL, "TLS-Schlüssel"), ("0123456789abcdef0123456789abcdef", "HA1")):
