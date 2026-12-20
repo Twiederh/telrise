@@ -14,6 +14,7 @@ import praesenz
 
 MAX_TEXT = 2000
 VERSION = 1
+PAPIERKORB_TAGE = 30
 
 
 class ChatFehler(ValueError):
@@ -57,6 +58,10 @@ class Chat:
                     zugestellt REAL, gelesen REAL, stand INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS nachricht_an ON nachricht(an, stand);
                 CREATE INDEX IF NOT EXISTS nachricht_von ON nachricht(von, stand);
+                CREATE TABLE IF NOT EXISTS loeschung(
+                    nr TEXT NOT NULL, mit TEXT NOT NULL,
+                    korb_bis INTEGER NOT NULL DEFAULT 0, korb_zeit REAL,
+                    weg_bis INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(nr, mit));
                 CREATE TABLE IF NOT EXISTS meta(
                     schluessel TEXT PRIMARY KEY, wert INTEGER NOT NULL);""")
             hoechster = self._c.execute("SELECT COALESCE(MAX(stand),0) FROM nachricht").fetchone()[0]
@@ -112,7 +117,9 @@ class Chat:
                         absender.append(r["von"])
                 zeilen = self._c.execute(
                     "SELECT * FROM nachricht WHERE (von=? OR an=?) AND stand>? "
-                    "ORDER BY stand LIMIT ?", (n, n, int(seit), grenze + 1)).fetchall()
+                    "AND NOT EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=? AND nachricht.id<=l.weg_bis "
+                    "AND l.mit=CASE WHEN nachricht.von=? THEN nachricht.an ELSE nachricht.von END) "
+                    "ORDER BY stand LIMIT ?", (n, n, int(seit), n, n, grenze + 1)).fetchall()
                 self._c.execute("COMMIT")
             except BaseException:
                 self._c.execute("ROLLBACK")
@@ -142,7 +149,56 @@ class Chat:
                 raise
             return [m] if rows else []
 
+    # ---- Unterhaltung löschen (nur für die eigene Nummer, auf allen ihren Geräten) ----
+    # Nachrichten mit id <= weg_bis sind für diese Nummer weg, weg_bis < id <= korb_bis liegen im Papierkorb.
+    # Die Gegenseite behält ihren Verlauf; neue Nachrichten lassen die Unterhaltung wieder erscheinen.
+    def loeschen(self, nr: str, mit: str, aktion: str, bis: int = 0) -> int:
+        n, m = praesenz.normal(nr), praesenz.normal(mit)
+        with self._lock:
+            self._c.execute("BEGIN IMMEDIATE")
+            try:
+                if aktion == "papierkorb":
+                    # nie über die vorhandenen Nachrichten hinaus, sonst verschwänden künftige
+                    hoechste = self._c.execute(
+                        "SELECT COALESCE(MAX(id),0) FROM nachricht WHERE ((von=? AND an=?) OR (von=? AND an=?)) "
+                        "AND id<=?", (n, m, m, n, int(bis))).fetchone()[0]
+                    self._c.execute(
+                        "INSERT INTO loeschung(nr,mit,korb_bis,korb_zeit) VALUES(?,?,?,?) "
+                        "ON CONFLICT(nr,mit) DO UPDATE SET korb_bis=MAX(korb_bis,excluded.korb_bis), "
+                        "korb_zeit=excluded.korb_zeit", (n, m, hoechste, self.uhr()))
+                elif aktion == "zurueck":
+                    self._c.execute("UPDATE loeschung SET korb_bis=weg_bis, korb_zeit=NULL WHERE nr=? AND mit=?", (n, m))
+                elif aktion == "endgueltig":
+                    self._c.execute("UPDATE loeschung SET weg_bis=MAX(weg_bis,korb_bis), korb_zeit=NULL "
+                                    "WHERE nr=? AND mit=?", (n, m))
+                    self._weg_entfernen()
+                else:
+                    raise ChatFehler("Unbekannte Aktion.")
+                s = self._neuer_stand()
+                self._c.execute("COMMIT")
+            except BaseException:
+                self._c.execute("ROLLBACK")
+                raise
+            return s
+
+    def loeschungen(self, nr: str) -> tuple[dict, dict]:
+        """({mit: {"bis", "zeit"}} im Papierkorb, {mit: bis} endgültig gelöscht)"""
+        with self._lock:
+            rows = self._c.execute("SELECT * FROM loeschung WHERE nr=?", (praesenz.normal(nr),)).fetchall()
+        return ({r["mit"]: {"bis": r["korb_bis"], "zeit": r["korb_zeit"]} for r in rows if r["korb_bis"] > r["weg_bis"]},
+                {r["mit"]: r["weg_bis"] for r in rows if r["weg_bis"]})
+
+    def _weg_entfernen(self) -> None:
+        """Was beide Seiten endgültig gelöscht haben, braucht niemand mehr."""
+        self._c.execute(
+            "DELETE FROM nachricht WHERE "
+            "EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=nachricht.von AND l.mit=nachricht.an AND nachricht.id<=l.weg_bis) "
+            "AND EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=nachricht.an AND l.mit=nachricht.von AND nachricht.id<=l.weg_bis)")
+
     def aufraeumen(self, tage: int) -> int:
         with self._lock:
+            self._c.execute("UPDATE loeschung SET weg_bis=korb_bis, korb_zeit=NULL WHERE korb_bis>weg_bis AND korb_zeit<?",
+                            (self.uhr() - PAPIERKORB_TAGE * 86400,))
+            self._weg_entfernen()
             return self._c.execute("DELETE FROM nachricht WHERE zeit<?",
                                    (self.uhr() - int(tage) * 86400,)).rowcount

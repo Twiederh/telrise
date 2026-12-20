@@ -164,7 +164,9 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
             ereignis(a["zugestellt_an"])
         namen = anschluesse()
         vor = {n for m in a["nachrichten"] for n in (m["von"], m["an"])}
+        korb, weg = c.loeschungen(ext)
         return jsonify(ok=True, ich=ext, stand=a["stand"], nachrichten=a["nachrichten"], mehr=a["mehr"],
+                       papierkorb=korb, weg=weg,
                        namen={n: namen[n] for n in sorted(vor) if n in namen})
 
     @app.post("/client/v1/chat")
@@ -223,6 +225,23 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
         if geaendert:
             ereignis(geaendert + [ext])
         return jsonify(ok=True, stand=c.stand)
+
+    @app.post("/client/v1/chat/loeschen")
+    def chat_loeschen():
+        """Unterhaltung in den Papierkorb, zurück oder endgültig löschen: nur für die eigene Nummer."""
+        if (r := aus_antwort()):
+            return r
+        d = request.get_json(force=True, silent=True)
+        if not isinstance(d, dict):
+            raise chat.ChatFehler("Ungültige Anfrage.")
+        ext = ext_arg(d)
+        mit = praesenz.normal(d.get("mit"))
+        bis = d.get("bis", 0)
+        if not mit or isinstance(bis, bool) or not isinstance(bis, int) or not 0 <= bis <= SQL_MAX:
+            raise chat.ChatFehler("mit oder bis ungültig.")
+        stand = c.loeschen(ext, mit, str(d.get("aktion") or ""), bis)
+        ereignis([ext])
+        return jsonify(ok=True, stand=stand)
 
     @app.get("/client/v1/chat/ziele")
     def chat_ziele():

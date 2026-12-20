@@ -2,7 +2,9 @@ package de.wiederhol.cmephone.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,9 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,9 +74,12 @@ fun ChatScreen(modifier: Modifier) {
     if (nr != null) Verlauf(modifier, nr) else Liste(modifier)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Liste(modifier: Modifier) {
     var auswahl by remember { mutableStateOf(false) }
+    var korbOffen by remember { mutableStateOf(false) }
+    var menue by remember { mutableStateOf<String?>(null) }
     val gruppen = Chat.nachrichten.groupBy { Chat.gegenueber(it) }.entries.sortedByDescending { it.value.last().id }
     Box(modifier.fillMaxSize()) {
         if (gruppen.isEmpty()) {
@@ -79,10 +87,15 @@ private fun Liste(modifier: Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyColumn(Modifier.fillMaxSize()) {
+            if (gruppen.isNotEmpty() && Chat.fehler.isNotEmpty()) item {
+                Text(Chat.fehler, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
+            }
             items(gruppen, key = { it.key }) { (nr, liste) ->
                 val offen = liste.count { it.an == Chat.ich && !it.gelesen }
+                Box {
                 ListItem(
-                    modifier = Modifier.clickable { Chat.offen = nr },
+                    modifier = Modifier.combinedClickable(
+                        onLongClick = { if (Chat.kannLoeschen) menue = nr }, onClick = { Chat.offen = nr }),
                     headlineContent = { Text(Chat.name(nr)) },
                     supportingContent = { Text(liste.last().text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = {
@@ -92,12 +105,24 @@ private fun Liste(modifier: Modifier) {
                         }
                     },
                 )
+                DropdownMenu(menue == nr, { menue = null }) {
+                    DropdownMenuItem(text = { Text("In den Papierkorb") }, leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                        onClick = { menue = null; Chat.loeschen(nr, "papierkorb") })
+                }
+                }
                 HorizontalDivider()
+            }
+        }
+        if (Chat.papierkorb.isNotEmpty()) {
+            TextButton(onClick = { korbOffen = true }, modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                Icon(Icons.Filled.Delete, null)
+                Text("Papierkorb")
             }
         }
         FloatingActionButton(onClick = { Chat.zieleLaden(); auswahl = true },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Filled.Edit, "Neue Nachricht") }
     }
+    if (korbOffen) Papierkorb { korbOffen = false }
     if (auswahl) {
         AlertDialog(
             onDismissRequest = { auswahl = false },
@@ -113,6 +138,37 @@ private fun Liste(modifier: Modifier) {
             confirmButton = { TextButton(onClick = { auswahl = false }) { Text("Abbrechen") } },
         )
     }
+}
+
+@Composable
+private fun Papierkorb(zu: () -> Unit) {
+    var sicher by remember { mutableStateOf<String?>(null) }   // zweites Tippen bestätigt
+    val gruppen = Chat.papierkorb.groupBy { Chat.gegenueber(it) }.entries.sortedByDescending { it.value.last().id }
+    AlertDialog(
+        onDismissRequest = zu,
+        title = { Text("Papierkorb") },
+        text = {
+            LazyColumn {
+                item {
+                    Text(Chat.fehler.ifEmpty { if (gruppen.isEmpty()) "Papierkorb ist leer" else "Wird nach 30 Tagen endgültig gelöscht." },
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                items(gruppen, key = { it.key }) { (nr, liste) ->
+                    Column(Modifier.padding(top = 12.dp)) {
+                        Text(Chat.name(nr), style = MaterialTheme.typography.titleSmall)
+                        Text(liste.last().text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row {
+                            TextButton(onClick = { Chat.loeschen(nr, "zurueck") }) { Text("Wiederherstellen") }
+                            TextButton(onClick = {
+                                if (sicher == nr) { sicher = null; Chat.loeschen(nr, "endgueltig") } else sicher = nr
+                            }) { Text(if (sicher == nr) "Wirklich löschen?" else "Löschen", color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = zu) { Text("Fertig") } },
+    )
 }
 
 @Composable

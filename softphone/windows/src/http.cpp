@@ -351,6 +351,11 @@ HttpResult ChatGelesen(const std::string &mit, long long bis)
 	return Post("/client/v1/chat/gelesen", chat::GelesenJson(SettingsCopy().extensionNumber, mit, bis));
 }
 
+HttpResult ChatLoeschen(const std::string &mit, const std::string &aktion, long long bis)
+{
+	return Post("/client/v1/chat/loeschen", chat::LoeschenJson(SettingsCopy().extensionNumber, mit, aktion, bis));
+}
+
 HttpResult ChatZiele()
 {
 	return Get("/client/v1/chat/ziele", { { "ext", SettingsCopy().extensionNumber } });

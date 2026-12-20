@@ -54,6 +54,8 @@ struct Seite {
 	bool mehr = false;
 	std::vector<Nachricht> nachrichten;
 	std::map<std::string, std::string> namen;
+	bool kannLoeschen = false;                  // Feld „papierkorb“ da (cme-web ab 20.12.2026)
+	std::map<std::string, long long> korb, weg;  // Gegenüber -> bis id im Papierkorb bzw. endgültig gelöscht
 };
 
 struct Ziel {
@@ -139,6 +141,13 @@ inline bool ParseSeite(const std::string &text, Seite &out)
 	if (j["namen"].type == Json::Object)
 		for (const auto &kv : j["namen"].obj)
 			s.namen[Normal(kv.first)] = kv.second.s();
+	s.kannLoeschen = j["papierkorb"].type == Json::Object;
+	if (s.kannLoeschen)
+		for (const auto &kv : j["papierkorb"].obj)
+			s.korb[kv.first] = kv.second["bis"].i(0);
+	if (j["weg"].type == Json::Object)
+		for (const auto &kv : j["weg"].obj)
+			s.weg[kv.first] = kv.second.i(0);
 	out = s;
 	return true;
 }
@@ -179,6 +188,12 @@ inline std::string SendenJson(const std::string &ext, const std::string &an, con
 inline std::string GelesenJson(const std::string &ext, const std::string &mit, long long bis)
 {
 	return "{\"ext\":" + JsonEscape(ext) + ",\"mit\":" + JsonEscape(mit) + ",\"bis\":" + std::to_string(bis) + "}";
+}
+
+inline std::string LoeschenJson(const std::string &ext, const std::string &mit, const std::string &aktion, long long bis)
+{
+	return "{\"ext\":" + JsonEscape(ext) + ",\"mit\":" + JsonEscape(mit) + ",\"aktion\":" + JsonEscape(aktion) +
+	       ",\"bis\":" + std::to_string(bis) + "}";
 }
 
 struct Unterhaltung {
@@ -239,6 +254,9 @@ public:
 	{
 		nach_.clear();
 		namen_.clear();
+		korb_.clear();
+		weg_.clear();
+		kannLoeschen_ = false;
 		ziele_.clear();
 		stand_ = -1;
 		initial_ = false;
@@ -257,8 +275,11 @@ public:
 	// (dann meldet `neu` nichts). `neu` bekommt die neu eingegangenen fremden Nachrichten.
 	void Uebernehmen(const Seite &s, bool erstes, std::vector<Nachricht> &neu)
 	{
+		kannLoeschen_ = s.kannLoeschen;
+		korb_ = s.korb;
+		weg_ = s.weg;
 		for (const Nachricht &m : s.nachrichten) {
-			if (!erstes && nach_.find(m.id) == nach_.end() && m.von != meine_)
+			if (!erstes && nach_.find(m.id) == nach_.end() && m.von != meine_ && m.id > Bis(korb_, m.von))
 				neu.push_back(m);
 			nach_[m.id] = m;
 		}
@@ -302,7 +323,18 @@ public:
 	}
 
 	std::string Gegenueber(const Nachricht &m) const { return m.von == meine_ ? m.an : m.von; }
-	bool Ungelesen(const Nachricht &m) const { return m.an == meine_ && !m.gelesen; }
+	bool ImKorb(const Nachricht &m) const { return m.id <= Bis(korb_, Gegenueber(m)) && !Weg(m); }
+	bool Weg(const Nachricht &m) const { return m.id <= Bis(weg_, Gegenueber(m)); }
+	bool Sichtbar(const Nachricht &m) const { return !Weg(m) && !ImKorb(m); }
+	bool Ungelesen(const Nachricht &m) const { return m.an == meine_ && !m.gelesen && Sichtbar(m); }
+	bool KannLoeschen() const { return kannLoeschen_; }
+	std::vector<Unterhaltung> Papierkorb() const { return Gruppiert(true); }
+	// Höchste sichtbare id mit `mit` (für „In den Papierkorb“), 0 = keine
+	long long Hoechste(const std::string &mit) const
+	{
+		std::vector<Nachricht> v = Verlauf(mit);
+		return v.empty() ? 0 : v.back().id;
+	}
 
 	int UngelesenGesamt() const
 	{
@@ -313,11 +345,14 @@ public:
 	}
 
 	// neueste zuerst
-	std::vector<Unterhaltung> Unterhaltungen() const
+	std::vector<Unterhaltung> Unterhaltungen() const { return Gruppiert(false); }
+	std::vector<Unterhaltung> Gruppiert(bool korb) const
 	{
 		std::map<std::string, Unterhaltung> je;
 		for (const auto &kv : nach_) {
 			const Nachricht &m = kv.second;
+			if (korb ? !ImKorb(m) : !Sichtbar(m))
+				continue;
 			std::string g = Gegenueber(m);
 			Unterhaltung &u = je[g];
 			if (u.nummer.empty()) {
@@ -353,7 +388,7 @@ public:
 		std::string mit = Normal(roh);
 		std::vector<Nachricht> v;
 		for (const auto &kv : nach_)
-			if (Gegenueber(kv.second) == mit)
+			if (Gegenueber(kv.second) == mit && Sichtbar(kv.second))
 				v.push_back(kv.second);
 		return v;
 	}
@@ -383,6 +418,13 @@ public:
 	}
 
 private:
+	static long long Bis(const std::map<std::string, long long> &m, const std::string &nr)
+	{
+		auto it = m.find(nr);
+		return it == m.end() ? 0 : it->second;
+	}
+	std::map<std::string, long long> korb_, weg_;
+	bool kannLoeschen_ = false;
 	std::string meine_;
 	std::map<long long, Nachricht> nach_;
 	std::map<std::string, std::string> namen_;

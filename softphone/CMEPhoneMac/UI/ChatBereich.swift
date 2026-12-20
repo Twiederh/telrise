@@ -4,6 +4,7 @@ import SwiftUI
 struct ChatBereich: View {
     @ObservedObject private var chat = ChatModell.shared
     @State private var neu = false
+    @State private var papierkorb = false
 
     /// Aus Kollegenliste oder Anrufliste direkt in die Unterhaltung springen
     @MainActor static func oeffnen(_ nummer: String) {
@@ -17,8 +18,14 @@ struct ChatBereich: View {
                 UnterhaltungAnsicht(nummer: nr)
             } else if neu {
                 ZielAuswahl(zurueck: { neu = false })
+            } else if papierkorb {
+                PapierkorbAnsicht(zurueck: { papierkorb = false })
             } else {
                 HStack {
+                    if !chat.papierkorb.isEmpty {
+                        Button { papierkorb = true } label: { Label("Papierkorb (\(chat.papierkorb.count))", systemImage: "trash") }
+                            .buttonStyle(.borderless).font(.caption)
+                    }
                     Spacer()
                     Button("Neue Nachricht") { neu = true }.buttonStyle(.borderless).font(.caption)
                 }
@@ -29,7 +36,16 @@ struct ChatBereich: View {
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            ForEach(chat.unterhaltungen) { u in UnterhaltungZeile(u: u) }
+                            ForEach(chat.unterhaltungen) { u in
+                                UnterhaltungZeile(u: u)
+                                    .contextMenu {
+                                        if chat.kannLoeschen {
+                                            Button("In den Papierkorb", systemImage: "trash", role: .destructive) {
+                                                chat.loeschen(u.nummer, .papierkorb)
+                                            }
+                                        }
+                                    }
+                            }
                         }
                     }
                     .frame(height: 220)
@@ -74,6 +90,52 @@ private struct UnterhaltungZeile: View {
         if Calendar.current.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
         if Calendar.current.isDateInYesterday(d) { return "gestern" }
         return d.formatted(.dateTime.day().month(.twoDigits))
+    }
+}
+
+private struct PapierkorbAnsicht: View {
+    @ObservedObject private var chat = ChatModell.shared
+    let zurueck: () -> Void
+    /// Zweiter Klick bestätigt das endgültige Löschen
+    @State private var sicher: String?
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Button { zurueck() } label: { Label("Zurück", systemImage: "chevron.left") }
+                    .buttonStyle(.borderless).font(.caption)
+                Spacer()
+                Text("Papierkorb · wird nach 30 Tagen geleert").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            if let f = chat.fehler { Text(f).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 14) }
+            if chat.papierkorb.isEmpty {
+                Text("Papierkorb ist leer").font(.callout).foregroundStyle(.secondary).frame(height: 60)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(chat.papierkorb) { u in
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(u.anzeigename).lineLimit(1)
+                                    Text(u.letzte.text).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Button("Wiederherstellen") { chat.loeschen(u.nummer, .zurueck) }
+                                    .buttonStyle(.borderless).font(.caption)
+                                Button(sicher == u.nummer ? "Wirklich löschen?" : "Löschen") {
+                                    if sicher == u.nummer { chat.loeschen(u.nummer, .endgueltig); sicher = nil } else { sicher = u.nummer }
+                                }
+                                .buttonStyle(.borderless).font(.caption).foregroundStyle(.red)
+                                .help("Endgültig löschen")
+                            }
+                            .padding(.horizontal, 14).frame(height: 40)
+                        }
+                    }
+                }
+                .frame(height: 190)
+            }
+        }
     }
 }
 
