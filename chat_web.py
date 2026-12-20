@@ -30,7 +30,7 @@ def _fehler(text: str, status: int = 400):
     return jsonify(ok=False, error=text), status
 
 
-def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobiles, signed_off, demo=False):
+def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobiles, signed_off, demo=False, queue_fcm=None):
     from phoneapp import RE_EXT, tail
 
     cfgdir = Path(cfgdir)
@@ -116,17 +116,36 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
             body = t if len(t) <= PUSH_KUERZEL else t[:PUSH_KUERZEL] + "…"
         else:
             title, body = "Neue Nachricht", "Tippen zum Lesen"
+        # Android: Datennachricht, die App baut die Mitteilung selbst. Inhalt nur mit eigenem FCM-Schlüssel,
+        # sonst liefe er über die Push-Zentrale.
+        fcm_eigen = (Path(data) / "fcm" / "firebase-sa.json").is_file()
+        gesendet, ohne = 0, []
         for name, v in app_geraete(an):
+            leise = passiv_zustand or name.lower() in aus
+            fcm = (v.get("fcm") or {}).get("token")
+            if fcm and queue_fcm:
+                t = nachricht["text"]
+                queue_fcm(fcm, {"type": "chat", "von": von, "id": nachricht["id"],
+                                "title": (namen.get(von) or von) if fcm_eigen else "Neue Nachricht",
+                                "body": (t if len(t) <= PUSH_KUERZEL else t[:PUSH_KUERZEL] + "…")
+                                if fcm_eigen else "Tippen zum Lesen",
+                                "leise": "1" if leise else "0"})
+                gesendet += 1
             token = (v.get("apns") or {}).get("token")
             if not token:
+                if not fcm:
+                    ohne.append(name)
                 continue
+            gesendet += 1
             aps = {"alert": {"title": title, "body": body}, "category": "CHAT", "thread-id": f"chat-{von}"}
-            if passiv_zustand or name.lower() in aus:
+            if leise:
                 aps["interruption-level"] = "passive"
             else:
                 aps["sound"] = "default"
             queue_push(token, v["apns"].get("env", "prod"),
                        {"aps": aps, "chat": {"von": von, "id": nachricht["id"]}})
+        # Mac und Windows haben nie ein Push-Token: sie melden selbst über den Long-Poll
+        print(f"Chat: {gesendet} Push(es) an {an}" + (f", ohne Push-Token: {', '.join(ohne)}" if ohne else ""), flush=True)
 
     # ---- App-Schnittstelle ----
     @app.get("/client/v1/chat")

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+@preconcurrency import UserNotifications
 
 /// Einsprung aus Kollegen, Anrufliste und Mitteilung: Unterhaltung öffnen und auf den Tab „Nachrichten“ wechseln.
 @MainActor
@@ -31,6 +32,8 @@ struct NachrichtenView: View {
     @EnvironmentObject private var settings: PhoneSettings
     @State private var pfad: [String] = []
     @State private var neu = false
+    /// Mitteilungen für die App in iOS ausgeschaltet
+    @State private var gesperrt = false
 
     var body: some View {
         NavigationStack(path: $pfad) {
@@ -49,6 +52,7 @@ struct NachrichtenView: View {
                     .listStyle(.plain)
                 }
             }
+            .safeAreaInset(edge: .top) { if gesperrt { mitteilungenAus } }
             .navigationTitle("Nachrichten")
             .navigationDestination(for: String.self) { UnterhaltungAnsicht(nummer: $0, aktiv: aktiv) }
             .toolbar {
@@ -68,9 +72,27 @@ struct NachrichtenView: View {
         .onChange(of: pfad) { _, p in if chat.offen != p.last { chat.offen = p.last } }
         .onChange(of: aktiv, initial: true) { _, a in
             chat.aktiv = a
-            if a { Task { await chat.aktualisieren(); await chat.zieleLaden() } }
+            if a {
+                Task { await chat.aktualisieren(); await chat.zieleLaden() }
+                Task {
+                    let e = await UNUserNotificationCenter.current().notificationSettings()
+                    gesperrt = e.authorizationStatus == .denied || e.alertSetting == .disabled
+                }
+            }
         }
         .task(id: aktiv) { if aktiv { await schleife() } }
+    }
+
+    private var mitteilungenAus: some View {
+        HStack {
+            Text("Mitteilungen sind ausgeschaltet. Neue Nachrichten siehst du nur hier.").font(.footnote)
+            Spacer()
+            Button("Einstellungen") {
+                if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
+            }.font(.footnote)
+        }
+        .padding(.horizontal).padding(.vertical, 8)
+        .background(.yellow.opacity(0.25))
     }
 
     private func platzhalter(_ text: String) -> some View {

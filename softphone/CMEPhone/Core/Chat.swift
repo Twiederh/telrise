@@ -146,6 +146,10 @@ final class ChatModell: ObservableObject {
         offen = n.isEmpty ? nil : n
     }
 
+    /// Neue fremde Nachrichten, egal wer das Laden angestoßen hat (Mac: Mitteilung). Beim ersten Laden die noch
+    /// ungelesenen, je Absender nur die letzte.
+    var beiNeuen: (([ChatNachricht]) -> Void)?
+
     private var nachrichtenNachId: [Int: ChatNachricht] = [:]
     private var namen: [String: String] = [:]
     private var stand: Int?
@@ -231,12 +235,24 @@ final class ChatModell: ObservableObject {
             do {
                 let erstes = stand == nil
                 var seit = stand ?? 0
+                var melden: [ChatNachricht] = []
+                // auch bei einem Fehler auf einer späteren Seite: Der Stand ist dann schon weiter
+                defer {
+                    if erstes {
+                        melden = Dictionary(grouping: melden, by: \.von).values
+                            .compactMap { $0.max { $0.id < $1.id } }.sorted { $0.id < $1.id }
+                    }
+                    if !melden.isEmpty { beiNeuen?(melden) }
+                }
                 while true {
                     let a = try await ClientAPI.chat(ext: e, seit: seit)
                     guard e == ext else { return [] }   // Nummer wurde unterwegs gewechselt
                     nummerPruefen(e, ich: a.ich)
                     for m in a.nachrichten {
-                        if !erstes, nachrichtenNachId[m.id] == nil, m.von != meineNummer { neu.append(m) }
+                        if nachrichtenNachId[m.id] == nil, m.von != meineNummer {
+                            if !erstes { neu.append(m) }
+                            if m.gelesen == nil { melden.append(m) }
+                        }
                         nachrichtenNachId[m.id] = m
                     }
                     for (k, v) in a.namen { namen[k] = v }

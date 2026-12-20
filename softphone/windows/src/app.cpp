@@ -175,8 +175,11 @@ void TrayUpdate()
 	Shell_NotifyIconW(NIM_MODIFY, &g_nid);
 }
 
-void TrayBalloon(const std::wstring &title, const std::wstring &text, bool leise)
+static std::function<void()> g_balloonKlick;   // Klick auf die zuletzt gezeigte Meldung
+
+void TrayBalloon(const std::wstring &title, const std::wstring &text, bool leise, std::function<void()> klick)
 {
+	g_balloonKlick = std::move(klick);
 	NOTIFYICONDATAW n = g_nid;
 	n.uFlags = NIF_INFO;
 	n.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | (leise ? NIIF_NOSOUND : 0);
@@ -360,6 +363,10 @@ static LRESULT CALLBACK MainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		case NIN_SELECT:
 		case NIN_KEYSELECT:
 			ShowDialpad();
+			return 0;
+		case NIN_BALLOONUSERCLICK:
+			if (g_balloonKlick)
+				g_balloonKlick();
 			return 0;
 		case WM_CONTEXTMENU:   // NOTIFYICON_VERSION_4: Rechtsklick/Tastatur. WM_RBUTTONUP kommt zusätzlich, nicht doppelt öffnen
 			TrayMenu();

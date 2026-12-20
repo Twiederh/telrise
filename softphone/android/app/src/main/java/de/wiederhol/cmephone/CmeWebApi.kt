@@ -30,9 +30,21 @@ object CmeWebApi {
             .put("callId", callId).put("localTag", localTag).put("remoteTag", remoteTag)
             .put("remoteURI", remoteUri).put("remoteName", remoteName))
 
-    /** Long-Poll auf Ereignisse der Nebenstelle (held, heldEnd, lobby). */
+    /** Long-Poll auf Ereignisse der Nebenstelle (held, heldEnd, lobby, chat). */
     fun events(s: Settings, since: Long, wait: Int): Result =
         get(s, "/client/v1/events?ext=" + enc(s.extension) + "&since=$since&wait=$wait", (wait + 15) * 1000)
+
+    /** Chat: Nachrichten seit einem Stand (seitenweise), senden, gelesen melden, mögliche Empfänger */
+    fun chat(s: Settings, seit: Int): Result = get(s, "/client/v1/chat?ext=" + enc(s.extension) + "&seit=$seit")
+
+    fun chatSenden(s: Settings, an: String, text: String): Result =
+        post(s, "/client/v1/chat", JSONObject().put("ext", s.extension).put("an", an).put("text", text)
+            .put("device", s.deviceLabel))
+
+    fun chatGelesen(s: Settings, mit: String, bis: Int): Result =
+        post(s, "/client/v1/chat/gelesen", JSONObject().put("ext", s.extension).put("mit", mit).put("bis", bis))
+
+    fun chatZiele(s: Settings): Result = get(s, "/client/v1/chat/ziele?ext=" + enc(s.extension))
 
     private fun enc(v: String): String = URLEncoder.encode(v, "UTF-8")
 

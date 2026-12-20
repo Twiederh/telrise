@@ -1,0 +1,229 @@
+package de.wiederhol.cmephone
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Chat intern (cme-web /client/v1/chat…), Gegenstück zu ChatModell bei iOS/Mac. Neues melden der Long-Poll
+ * (`type: chat`, ohne Text) und FCM; beides führt zu einer Mitteilung je Absender. Der Text steht nie im Protokoll.
+ * Zustand nur auf dem Hauptthread ändern, Anfragen laufen auf `bg`.
+ */
+object Chat {
+    data class Nachricht(val id: Int, val von: String, val an: String, val text: String, val zeit: Double,
+                         val zugestellt: Boolean, val gelesen: Boolean)
+    data class Ziel(val nummer: String, val anzeige: String, val name: String) {
+        val titel get() = name.ifEmpty { anzeige }
+    }
+
+    const val ACTION_CHAT = "de.wiederhol.cmephone.CHAT"
+    const val EXTRA_VON = "chatVon"
+    const val MAX_ZEICHEN = 2000
+    private const val KANAL = "chat"
+
+    private val main = Handler(Looper.getMainLooper())
+    private val bg = Executors.newSingleThreadExecutor()
+    private val wartet = AtomicBoolean(false)
+    private lateinit var ctx: Context
+
+    /** Modul bei cme-web eingeschaltet (info.chat) */
+    var an by mutableStateOf(false); private set
+    var nachrichten by mutableStateOf(listOf<Nachricht>()); private set
+    var ziele by mutableStateOf(listOf<Ziel>()); private set
+    var fehler by mutableStateOf(""); private set
+    var sendeFehler by mutableStateOf("")
+    var sendet by mutableStateOf(false); private set
+    /** offene Unterhaltung (normalisierte Nummer) */
+    var offen by mutableStateOf<String?>(null)
+    /** zählt jedes Tippen auf eine Mitteilung: MainScreen wechselt auf den Tab */
+    var anforderung by mutableStateOf(0); private set
+    /** Tab „Nachrichten“ sichtbar und App im Vordergrund */
+    var sichtbar = false
+        set(v) { field = v; if (v) offen?.let { gelesen(it) } }
+
+    var ich = ""; private set
+    private var ext = ""
+    private var stand = 0
+    private var namen = mapOf<String, String>()
+
+    /** Wie praesenz.normal in cme-web: nur Ziffern, davon die letzten 8 */
+    fun normal(nr: String) = nr.filter { it in '0'..'9' }.takeLast(8)
+
+    fun name(nr: String): String = namen[nr]?.takeIf { it.isNotEmpty() }
+        ?: ziele.firstOrNull { it.nummer == nr }?.titel ?: nr
+
+    fun gegenueber(m: Nachricht) = if (m.von == ich) m.an else m.von
+    val ungelesen get() = nachrichten.count { it.an == ich && !it.gelesen }
+
+    fun init(c: Context) { ctx = c.applicationContext }
+
+    /** aus /client/v1/info (Hauptthread) */
+    fun anAus(neu: Boolean) {
+        an = neu
+        if (neu) { laden(); zieleLaden() }
+    }
+
+    /** Alles seit dem letzten Stand holen; gleichzeitige Aufrufe werden gebündelt. */
+    fun laden() {
+        if (!wartet.compareAndSet(false, true)) return
+        bg.execute {
+            wartet.set(false)
+            val s = Settings(ctx)
+            val e = s.extension
+            if (!s.hasCmeWeb || e.isEmpty()) return@execute
+            if (e != ext) {
+                ext = e; stand = 0
+                main.post { nachrichten = emptyList(); ich = normal(e) }
+            }
+            while (true) {
+                val r = CmeWebApi.chat(s, stand)
+                val j = r.json
+                if (!r.ok || j == null) { main.post { fehler = r.error }; return@execute }
+                val liste = mutableListOf<Nachricht>()
+                j.optJSONArray("nachrichten")?.let { a -> for (i in 0 until a.length()) liste += lesen(a.getJSONObject(i)) }
+                val n = mutableMapOf<String, String>()
+                j.optJSONObject("namen")?.let { o -> for (k in o.keys()) n[k] = o.optString(k) }
+                val selbst = j.optString("ich").ifEmpty { normal(e) }
+                stand = j.optInt("stand", stand)
+                main.post { if (normal(Settings(ctx).extension) == normal(e)) uebernehmen(liste, n, selbst) }
+                if (!j.optBoolean("mehr")) return@execute
+            }
+        }
+    }
+
+    private fun lesen(o: JSONObject) = Nachricht(o.getInt("id"), normal(o.optString("von")), normal(o.optString("an")),
+        o.optString("text"), o.optDouble("zeit", 0.0), !o.isNull("zugestellt"), !o.isNull("gelesen"))
+
+    private fun uebernehmen(liste: List<Nachricht>, n: Map<String, String>, selbst: String) {
+        fehler = ""
+        ich = selbst
+        namen = namen + n
+        eintragen(liste)
+        val fremd = liste.filter { it.an == ich && it.von != ich }
+        for (von in fremd.map { it.von }.distinct()) {
+            val offene = nachrichten.filter { it.von == von && it.an == ich && !it.gelesen }
+            when {
+                offene.isEmpty() -> entfernen(von)                       // auf einem anderen Gerät gelesen
+                sichtbar && offen == von -> gelesen(von)
+                else -> offene.last().let { melden(von, it.id, name(von), it.text, leise = false, ausPush = false) }
+            }
+        }
+    }
+
+    private fun eintragen(liste: List<Nachricht>) {
+        nachrichten = (nachrichten.associateBy { it.id } + liste.associateBy { it.id }).values.sortedBy { it.id }
+    }
+
+    fun zieleLaden() {
+        bg.execute {
+            val s = Settings(ctx)
+            if (!s.hasCmeWeb || s.extension.isEmpty()) return@execute
+            val a = CmeWebApi.chatZiele(s).json?.optJSONArray("ziele") ?: return@execute
+            val z = (0 until a.length()).map { a.getJSONObject(it) }
+                .map { Ziel(normal(it.optString("nummer")), it.optString("anzeige"), it.optString("name")) }
+            main.post { ziele = z }
+        }
+    }
+
+    fun senden(an: String, text: String, fertig: () -> Unit) {
+        val t = text.trim()
+        if (t.isEmpty() || sendet) return
+        sendet = true; sendeFehler = ""
+        bg.execute {
+            val r = CmeWebApi.chatSenden(Settings(ctx), an, t)
+            val m = r.json?.optJSONObject("nachricht")?.let { lesen(it) }
+            main.post {
+                sendet = false
+                if (r.ok && m != null) { eintragen(listOf(m)); fertig() } else sendeFehler = r.error
+            }
+        }
+    }
+
+    /** Alles von `nr` als gelesen melden; lokal erst nach Bestätigung des Servers */
+    fun gelesen(nr: String) {
+        entfernen(nr)
+        val bis = nachrichten.filter { it.von == nr && it.an == ich && !it.gelesen }.maxOfOrNull { it.id } ?: return
+        bg.execute {
+            if (!CmeWebApi.chatGelesen(Settings(ctx), nr, bis).ok) return@execute
+            main.post {
+                nachrichten = nachrichten.map {
+                    if (it.von == nr && it.an == ich && it.id <= bis) it.copy(zugestellt = true, gelesen = true) else it
+                }
+            }
+        }
+    }
+
+    fun oeffnen(nr: String) {
+        offen = normal(nr)
+        anforderung++
+    }
+
+    /** FCM-Datennachricht (Hauptthread): sofort melden, dann den Text holen */
+    fun push(d: Map<String, String>) {
+        val von = normal(d["von"].orEmpty())
+        val id = d["id"]?.toIntOrNull() ?: return
+        if (von.isNotEmpty() && !(sichtbar && offen == von)) {
+            melden(von, id, d["title"].orEmpty().ifEmpty { "Neue Nachricht" }, d["body"].orEmpty(),
+                leise = d["leise"] == "1", ausPush = true)
+        }
+        laden()
+    }
+
+    // ---- Mitteilung ----
+    private fun nid(von: String) = ("chat-$von").hashCode()
+
+    private fun entfernen(von: String) = NotificationManagerCompat.from(ctx).cancel(nid(von))
+
+    /** Eine Mitteilung je Absender. Long-Poll und FCM melden dieselbe Nachricht: Ton nur beim ersten Mal. */
+    private fun melden(von: String, id: Int, titel: String, text: String, leise: Boolean, ausPush: Boolean) {
+        val p = ctx.getSharedPreferences("chat", Context.MODE_PRIVATE)
+        val bisher = p.getInt(von, 0)
+        // FCM kann nach dem Laden eintreffen, dann steht der volle Text schon da
+        if (id < bisher || (id == bisher && (ausPush || !angezeigt(von)))) return
+        p.edit().putInt(von, id).apply()
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(KANAL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(KANAL, "Nachrichten", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Neue Nachrichten von Kollegen"
+                })
+        }
+        val i = Intent(ctx, MainActivity::class.java).setAction(ACTION_CHAT).putExtra(EXTRA_VON, von)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val still = leise || id == bisher || SipCore.calls.isNotEmpty() || SipCore.doNotDisturb
+        val n = NotificationCompat.Builder(ctx, KANAL)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(titel)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setSilent(still)
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(ctx, nid(von), i,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(nid(von), n)
+            if (id != bisher) SipCore.post("Chat: neue Nachricht von $von")
+        } catch (e: SecurityException) {
+            SipCore.post("Benachrichtigung nicht erlaubt: ${e.message}")
+        }
+    }
+
+    private fun angezeigt(von: String) = ctx.getSystemService(NotificationManager::class.java)
+        .activeNotifications.any { it.id == nid(von) }
+}

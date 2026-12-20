@@ -282,7 +282,9 @@ void MarkiereGelesen()
 	});
 }
 
-// Infobereich-Meldung für neu eingegangene Nachrichten; im Gespräch ohne Ton (NIIF_NOSOUND)
+void Oeffnen(const std::string &roh);
+
+// Infobereich-Meldung für neu eingegangene Nachrichten, ein Klick öffnet die Unterhaltung; im Gespräch ohne Ton (NIIF_NOSOUND)
 void Benachrichtigen(const std::vector<Nachricht> &neu)
 {
 	std::vector<const Nachricht *> offen;
@@ -306,7 +308,11 @@ void Benachrichtigen(const std::vector<Nachricht> &neu)
 			von += (von.empty() ? "" : ", ") + AnzeigeName(a);
 		text = W("von " + Kuerzen(von, 100, true));
 	}
-	TrayBalloon(titel, text, !g_sip.calls().empty());
+	std::string von = offen.back()->von;
+	TrayBalloon(titel, text, !g_sip.calls().empty(), [von] {
+		ShowChat();
+		Oeffnen(von);
+	});
 }
 
 void LadenFertig(int gen, bool ok, const std::string &f, const std::vector<Seite> &seiten)

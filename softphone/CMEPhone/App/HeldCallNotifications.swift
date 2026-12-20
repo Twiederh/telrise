@@ -24,6 +24,7 @@ final class HeldCallNotifications: NSObject, ObservableObject {
     /// Zuletzt von iOS vergebener Push-Token (hex) – wird bei jeder Einstellungs-Aktualisierung an cme-web gemeldet.
     private(set) var token = ""
     private var sentFor = ""
+    private var wiederholung: Task<Void, Never>?
 
     private var env: String {
         #if DEBUG
@@ -67,6 +68,12 @@ final class HeldCallNotifications: NSObject, ObservableObject {
                 SIPManager.shared.log("Mitteilungen: Push-Token an cme-web gemeldet (\(env))")
             } catch {
                 SIPManager.shared.log("Mitteilungen: Push-Token nicht gemeldet: \(error.localizedDescription)")
+                // ohne Token kommt keine Mitteilung an: weiter versuchen
+                self.wiederholung?.cancel()
+                self.wiederholung = Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(30))
+                    if !Task.isCancelled { self.sendToken() }
+                }
             }
         }
     }

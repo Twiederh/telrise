@@ -1382,7 +1382,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         with events_cv:
             events_cv.notify_all()
     app.config["PRAESENZ"].beobachter.append(praesenz_geaendert)
-    chat_web.register(app, db, cfgdir, data, notify_event, queue_push, mobiles, signed_off, demo)
+    chat_web.register(app, db, cfgdir, data, notify_event, queue_push, mobiles, signed_off, demo, queue_fcm)
 
     @app.get("/client/v1/events")
     def client_events():
