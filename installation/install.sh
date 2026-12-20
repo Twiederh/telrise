@@ -35,6 +35,10 @@
 #   löscht vorlaeufig.key (wg wechselt binnen 10 s auf private.key) und startet den Stack in der Version der Zentrale.
 #   Die Zentrale außerhalb des Tunnels wird nie angesprochen; GitHub und die Registry schon.
 #
+# Proxy für unterwegs (--rand <Code> --zentrale-verbindet …, Ziel /opt/cme-rand): Läuft auf dem Server noch ein alter
+# Proxy (cme-standort-* oder cme-rand-* aus einem Portainer-Stack), fragt das Skript am Terminal und entfernt ihn nach
+# einem Ja samt Volumes, /opt/cme-standort und Tunnel. Sonst bricht es ab, der Code bleibt gültig.
+#
 # Umgebung (vor allem für Tests):
 #   CME_ZIEL            Installationsordner (/opt/cme-anlage)
 #   CME_QUELLE          Verzeichnis oder URL statt GitHub: <CME_QUELLE>/versionen.json (Antwort der GitHub-API
@@ -54,6 +58,7 @@
 #   CME_STANDORT_WARTEN Sekunden bis Ping durch den Tunnel und erster Abruf gehen (120); CME_STANDORT_PAUSE (5)
 #   CME_HANDSHAKE_WARTEN Sekunden bis zum Handshake der Zentrale mit dem vorläufigen Schlüssel (120);
 #                       CME_HANDSHAKE_PAUSE (2)
+#   Nur --rand: CME_ALT_ZIEL (/opt/cme-standort), CME_ANTWORT_VON (/dev/tty)
 #
 # Einzelne Schritte für Tests: bash install.sh --nur <funktion> [argumente]
 set -euo pipefail
@@ -185,6 +190,7 @@ pruefe_ports() {
     fi
     iproute_noetig ss
     anlage_laeuft && eigene=1
+    [ "${#ALTER_PROXY[@]}" = 0 ] || eigene=1         # wird gleich entfernt, seine Ports zählen nicht als belegt
     for proto in tcp udp; do
         # -l zeigt bei UDP die gebundenen (UNCONN) Sockets. Scheitert ss (zu alt für -H), nicht „Ports frei“ melden.
         liste=$(ss -Hln"${proto:0:1}"p 2>&1) || fehler "Portprüfung (${proto^^}) gescheitert: ss -Hln${proto:0:1}p meldet: ${liste:0:200}"
@@ -906,6 +912,90 @@ standort_zuruecklegen() {
     meldung "Die bisherige Kopplung ist wiederhergestellt. 'install.sh $sch' ohne Code startet den Proxy wieder in der bisherigen Version; zum Neukoppeln denselben Befehl erneut starten, solange $ort den Code zeigt."
 }
 
+# ---------------------------------------------------------------------------------------------------------------
+# --rand: alter Proxy auf diesem Server (Standort-Proxy cme-standort-* oder der Portainer-Stack cme-rand-*). Er belegt
+# 5060 und die Tunnelschnittstelle cme-wg. Entfernt wird er nur nach einem Ja am Terminal.
+
+ALTER_PROXY=()                # Container des alten Proxys
+ALTER_PROXY_ORDNER=${CME_ALT_ZIEL:-/opt/cme-standort}
+ANTWORT_VON=${CME_ANTWORT_VON:-/dev/tty}    # stdin ist bei „curl … | sudo bash“ das Skript
+
+alter_proxy_suchen() {
+    local liste name ordner
+    ALTER_PROXY=()
+    command -v docker >/dev/null 2>&1 || return 0
+    liste=$(docker ps -a --format '{{.Names}}|{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null) || return 0
+    while IFS='|' read -r name ordner; do
+        case "$name" in
+            cme-standort-*) ALTER_PROXY+=("$name") ;;
+            cme-rand-*) [ "$ordner" = "$CME_ZIEL" ] || ALTER_PROXY+=("$name") ;;
+        esac
+    done <<<"$liste"
+}
+
+alter_proxy_entfernen() {
+    local antwort="" c v wg="" projekt portainer=0 ordner=0 volumes=() gesehen
+    for c in "${ALTER_PROXY[@]}"; do
+        case "$c" in
+            *-wg) wg=$c ;;
+        esac
+        case "$c" in
+            cme-standort-*) [ ! -d "$ALTER_PROXY_ORDNER" ] || ordner=1 ;;
+            *) portainer=1 ;;
+        esac
+        # nur Volumes, die der Stack selbst angelegt hat (keine externen)
+        projekt=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$c" 2>/dev/null) || projekt=""
+        [ -n "$projekt" ] || continue
+        while IFS= read -r v; do
+            [ -n "$v" ] || continue
+            [ "$(docker volume inspect -f '{{index .Labels "com.docker.compose.project"}}' "$v" 2>/dev/null)" = "$projekt" ] || continue
+            gesehen=" ${volumes[*]:-} "
+            [[ $gesehen == *" $v "* ]] || volumes+=("$v")
+        done <<<"$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$c" 2>/dev/null)"
+    done
+    meldung ""
+    meldung "Auf diesem Server ist schon ein alter Proxy installiert. Er muss weg, bevor der neue starten kann."
+    meldung "Entfernt werden, nicht rückgängig zu machen:"
+    meldung "  Container: ${ALTER_PROXY[*]}"
+    [ "${#volumes[@]}" = 0 ] || meldung "  Volumes: ${volumes[*]}"
+    [ "$ordner" = 0 ] || meldung "  Ordner: $ALTER_PROXY_ORDNER (Schlüssel und Kopplung)"
+    meldung "  Tunnel cme-wg des alten Proxys"
+    meldung "Telefone und Leitungen, die über ihn laufen, sind danach getrennt."
+    meldung "Alten Proxy jetzt entfernen? [j/N]"
+    if ! { IFS= read -r antwort <"$ANTWORT_VON"; } 2>/dev/null && [ -z "$antwort" ]; then
+        fehler "Keine Antwort (kein Terminal?). Nichts geändert; bitte den Befehl in einem Terminal auf dem Server starten."
+    fi
+    case "$antwort" in
+        j | J | ja | Ja | JA) ;;
+        *) fehler "Abgebrochen: Der alte Proxy bleibt, nichts geändert. Der Code gilt weiter, solange der Tab Proxy ihn anzeigt." ;;
+    esac
+    meldung "Entferne den alten Proxy …"
+    docker stop "${ALTER_PROXY[@]}" >/dev/null || fehler "Der alte Proxy lässt sich nicht anhalten."
+    # cme-wg bleibt beim Anhalten stehen. Löschen nur, wenn es den Schlüssel des alten Proxys trägt (wie unser_if in
+    # kamailio/wg.sh); wg und nft gibt es nur in seinem Image.
+    if [ -n "$wg" ] && ip link show dev cme-wg >/dev/null 2>&1; then
+        docker run --rm --network host --cap-add NET_ADMIN --volumes-from "$wg" --entrypoint sh \
+            "$(docker inspect -f '{{.Config.Image}}' "$wg")" -c '
+                k=$(wg show cme-wg private-key) || exit 1
+                for d in private.key vorlaeufig.key; do
+                    if [ "$k" = "(none)" ] || { [ -s "/data/wg/$d" ] && [ "$k" = "$(cat "/data/wg/$d")" ]; }; then
+                        ip link del cme-wg && { nft delete table inet cme-wg 2>/dev/null || true; }
+                        exit
+                    fi
+                done
+                exit 1' </dev/null >/dev/null 2>&1 \
+            || warnung "Die Schnittstelle cme-wg gehört nicht zum alten Proxy und bleibt."
+    fi
+    docker rm "${ALTER_PROXY[@]}" >/dev/null || fehler "Die Container des alten Proxys lassen sich nicht entfernen."
+    for v in ${volumes[@]+"${volumes[@]}"}; do
+        docker volume rm "$v" >/dev/null || warnung "Das Volume $v lässt sich nicht entfernen."
+    done
+    [ "$ordner" = 0 ] || rm -rf -- "$ALTER_PROXY_ORDNER"
+    ALTER_PROXY=()
+    meldung "Alter Proxy entfernt."
+    [ "$portainer" = 0 ] || warnung "Der alte Proxy kam aus einem anderen Stack: ihn auch in Portainer löschen, sonst startet er dort wieder."
+}
+
 # Neuester Stand auf main mit cme-kamailio: nur für den Start von wg vor der Kopplung („Zentrale verbindet“). Die
 # Version der Zentrale kennt der Proxy erst nach der Kopplung, und install.sh kennt den eigenen Commit nicht (es kommt
 # per curl | bash). wg.sh dieses Stands kann den vorläufigen Schlüssel; danach gilt die Version der Zentrale.
@@ -1157,6 +1247,13 @@ standort_main() {
         PORTS_TCP=("${STANDORT_PORTS_TCP[@]}")
         PORTS_UDP=("${STANDORT_PORTS_UDP[@]}")
         PORTS_UDP_BEREICH=("${STANDORT_PORTS_UDP_BEREICH[@]}")
+    fi
+    if [ "$RAND_MODUS" = 1 ]; then
+        alter_proxy_suchen
+        if [ "${#ALTER_PROXY[@]}" -gt 0 ]; then
+            pruefe_ports            # erst sehen, ob sonst etwas im Weg ist, dann den alten Proxy anfassen
+            alter_proxy_entfernen
+        fi
     fi
     # Zentrale verbindet: wg lauscht fest auf UDP 51820 (ein eigenes cme-wg darf dort schon sitzen, ss zeigt für
     # WireGuard im Kernel keinen Prozess); am Rand immer
