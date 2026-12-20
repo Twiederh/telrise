@@ -12,7 +12,8 @@
 #   RAND_OEFFENTLICH                   öffentliche IPv4, wenn der Server hinter NAT steht
 #   TRAEFIK_NETZ (proxy), TRAEFIK_HTTP (http), TRAEFIK_HTTPS (https), TRAEFIK_RESOLVER (letsencrypt)
 #
-# Firewall des Servers: UDP 51820 (nur von der Zentrale), UDP/TCP 5060, TCP 5061, UDP 40000-40199; 80/443 hat Traefik.
+# Firewall des Servers: UDP 51820 (nur von der Zentrale), UDP/TCP 5060, TCP 5061, UDP 40000-40199; 80/443 hat Traefik;
+# TCP 5269 nur für den Chat mit fremden XMPP-Servern (Zentrale, Tab „XMPP“).
 # Aktualisieren: IMAGE_TAG auf die Version der Zentrale setzen, „Update the stack“.
 # fail2ban in kamailio sperrt auffällige Adressen für TCP 80/443 des ganzen Servers, also auch für andere Dienste
 # hinter demselben Traefik (F2B_IGNOREIP nimmt Adressen aus).
@@ -153,6 +154,27 @@ services:
     volumes:
       - relay:/data/relay
       - wg:/data/wg:ro
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  xmpp:
+    # Chat mit fremden XMPP-Servern (TCP 5269, Prosody nur Server-zu-Server, rand_xmpp.py). Solange XMPP in der Zentrale
+    # ausgeschaltet ist, lauscht der Dienst nicht. Root liest die Dateien des Abrufs, Prosody läuft als eigener Benutzer.
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: cme-rand-xmpp
+    entrypoint: ["python3", "/usr/local/bin/rand_xmpp.py"]
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, CHOWN, KILL]
+    environment:
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - wg:/data/wg:ro
+    depends_on: [wg]
     labels:
       com.centurylinklabs.watchtower.enable: "false"
 

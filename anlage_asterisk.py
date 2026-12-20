@@ -1575,6 +1575,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     mobil["app_registered"] = gemeldet
     sharedline.register(app, router, demo, cfgdir)
     standort_proxy.register(app, an)
+    import xmpp                          # Chat mit Adressen draußen über den Rand-Proxy (s2s)
+    xmpp.register(app, an, open_db(cfgdir), demo)
     import standort_status               # T2: Zustand je Standort, Mail bei Tunnelausfall
     standort_status.register(app, an, open_db(cfgdir), Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")), demo)
     if not demo:                         # Rand-Proxy: Ersatz Zentrale (Leitungen selbst anmelden, wenn der Tunnel weg ist)

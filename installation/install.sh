@@ -103,7 +103,7 @@ STANDORT_PORTS_TCP=(5060)
 STANDORT_PORTS_UDP=(5060)
 STANDORT_PORTS_UDP_BEREICH=(40000 40199)
 # Rand-Proxy: Traefik (80/443), Kamailio (5060 UDP/TCP, 5061 TLS), WireGuard (51820), rtpengine (installation/docker-compose.rand.yml)
-RAND_PORTS_TCP=(80 443 5060 5061)
+RAND_PORTS_TCP=(80 443 5060 5061 5269)
 RAND_PORTS_UDP=(5060)                     # dazu 51820, solange kein eigenes cme-wg darauf sitzt
 RAND_PORTS_UDP_BEREICH=(40000 40199)
 WG_PORT=51820
@@ -1152,7 +1152,7 @@ standort_main() {
         PORTS_TCP=("${RAND_PORTS_TCP[@]}")
         PORTS_UDP=("${RAND_PORTS_UDP[@]}")
         PORTS_UDP_BEREICH=("${RAND_PORTS_UDP_BEREICH[@]}")
-        EIGENE_PROZESSE+=(traefik)
+        EIGENE_PROZESSE+=(traefik prosody lua5.4 lua)
     else
         PORTS_TCP=("${STANDORT_PORTS_TCP[@]}")
         PORTS_UDP=("${STANDORT_PORTS_UDP[@]}")
