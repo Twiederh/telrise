@@ -919,14 +919,15 @@ class AsteriskAnlage:
 
     @staticmethod
     def _abgehend_nutzer(d: waehlplan.Daten, e164: str, ohne: str) -> list[str]:
-        """Wer e164 als Nummer nach draußen hat, außer dem Anschluss ohne (die Zeile darf dann nicht wegfallen)"""
+        """Wer e164 als Nummer nach draußen hat, außer dem Anschluss oder Fax ohne (die Zeile darf dann nicht wegfallen)"""
         return ([f"Anschluss {a['nummer']}" for a in d.anschluesse if a["abgehend"] == e164 and a["nummer"] != ohne]
-                + [f"Fax {f['nummer']}" for f in d.faxe if f["abgehend"] == e164])
+                + [f"Fax {f['nummer']}" for f in d.faxe if f["abgehend"] == e164 and f["nummer"] != ohne])
 
     def _anschluss_rufnummer(self, c, d: waehlplan.Daten, key: str, b: dict, abgehend: str | None) -> str | None:
-        """Feld rufnummer des Anschluss-Formulars: Zeile in rufnummer mit Ziel = Anschluss, abgehend = diese Rufnummer.
-        Fehlt das Feld, bleibt alles; leer nimmt die eigene Rufnummer weg. Rückgabe: abgehend"""
-        alt = next((self.eigene_rufnummer(d, a) for a in d.anschluesse if a["nummer"] == key), None)
+        """Feld rufnummer des Anschluss- und Fax-Formulars: Zeile in rufnummer mit Ziel = key, abgehend = diese Rufnummer.
+        Fehlt das Feld, bleibt alles; leer nimmt die eigene Rufnummer weg. umziehen: auch, wenn sie bisher woanders
+        klingelt (die Oberfläche hat gefragt). Rückgabe: abgehend"""
+        alt = next((self.eigene_rufnummer(d, a) for a in d.anschluesse + list(d.faxe) if a["nummer"] == key), None)
         if "rufnummer" not in b:
             return alt["e164"] if alt else abgehend
         e164 = str(b.get("rufnummer") or "").strip()
@@ -934,7 +935,7 @@ class AsteriskAnlage:
             if not RE_E164.fullmatch(e164):
                 raise AnlageError("Rufnummer: mit Landesvorwahl, zum Beispiel +4961871111.")
             r = next((r for r in d.rufnummern if r["e164"] == e164), None)
-            if r and r["ziel"] != key:
+            if r and r["ziel"] != key and b.get("umziehen") is not True:
                 raise AnlageError(f"Die Rufnummer {e164} gehört schon zu {r['ziel']}.")
             l = self._leitung_fuer(d, e164, b, alt and alt["e164"])
         if alt and alt["e164"] != e164:
@@ -1230,14 +1231,23 @@ class AsteriskAnlage:
                 else:
                     self._vorhanden(d.faxe, "nummer", key, "Die Faxnummer")
                 abgehend = str(b.get("abgehend") or "").strip() or None
-                if abgehend and not any(r["e164"] == abgehend for r in d.rufnummern):
+                if abgehend and not str(b.get("rufnummer") or "").strip() and not any(r["e164"] == abgehend for r in d.rufnummern):
                     raise AnlageError(f"Die Rufnummer {abgehend} gibt es nicht.")
                 mail = str(b.get("mail") or "").strip()
                 if mail and not RE_EMAIL.fullmatch(mail):
                     raise AnlageError("E-Mail-Adresse ungültig.")
-                c.execute("INSERT INTO fax (nummer, name, mail, abgehend) VALUES (?, ?, ?, ?) "
-                          "ON CONFLICT (nummer) DO UPDATE SET name = excluded.name, mail = excluded.mail, "
-                          "abgehend = excluded.abgehend", (key, _name(b), mail, abgehend))
+                name = _name(b)
+                c.execute("BEGIN IMMEDIATE")              # Rufnummer und Faxnummer zusammen, wie beim Anschluss
+                try:
+                    abgehend = self._anschluss_rufnummer(c, d, key, b, abgehend)
+                    c.execute("INSERT INTO fax (nummer, name, mail, abgehend) VALUES (?, ?, ?, ?) "
+                              "ON CONFLICT (nummer) DO UPDATE SET name = excluded.name, mail = excluded.mail, "
+                              "abgehend = excluded.abgehend", (key, name, mail, abgehend))
+                    c.execute("COMMIT")
+                except BaseException:
+                    if c.in_transaction:
+                        c.execute("ROLLBACK")
+                    raise
             elif art == "anschluss":
                 if neu:
                     self._frei(d, key)
@@ -1316,8 +1326,9 @@ class AsteriskAnlage:
                           + [f"Fax {f['nummer']}" for f in d.faxe if f["abgehend"] == key])
                 sql, wert = "DELETE FROM rufnummer WHERE e164 = ?", key
             elif art == "fax":
-                self._vorhanden(d.faxe, "nummer", key, "Die Faxnummer")
-                stoert = [f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] == key]
+                eigene = self.eigene_rufnummer(d, self._vorhanden(d.faxe, "nummer", key, "Die Faxnummer"))
+                stoert = ([f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] == key and r is not eigene]
+                          + (self._abgehend_nutzer(d, eigene["e164"], key) if eigene else []))
                 sql, wert = "DELETE FROM fax WHERE nummer = ?", key
             else:
                 liste, was = (d.anschluesse, "Den Anschluss") if art == "anschluss" else (d.gruppen, "Die Gruppe")
@@ -1343,6 +1354,8 @@ class AsteriskAnlage:
                 raise AnlageError("Wird noch benutzt: " + ", ".join(stoert) + ".")
             if art not in ("anschluss", "gruppe"):
                 c.execute(sql, (wert,))
+                if art == "fax" and eigene:
+                    c.execute("DELETE FROM rufnummer WHERE e164 = ? AND ziel = ?", (eigene["e164"], key))
                 if art == "leitung":
                     self._aus_aufzeichnung(wert)
                 if art == "menue":
@@ -1692,7 +1705,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                        postfaecher=an.postfaecher(d), konferenzen=an.konferenzen_aussen(d), menues=[menue_aussen(m, unbekannt.get(m["id"], [])) for m in d.menues],
                        sprache={**an.sprache.info(), "erkennung": erkennung}, mail=all(os.environ.get(f"VM_SMTP_{x}", "").strip() for x in ("HOST", "USER")),
                        anschluesse=[{**a, "geraete": an.geraete(a["nummer"]),
-                                     "leitungen": an.leitungen_am_telefon(a["nummer"]), **eigene(d, a)} for a in d.anschluesse], faxe=d.faxe,
+                                     "leitungen": an.leitungen_am_telefon(a["nummer"]), **eigene(d, a)} for a in d.anschluesse], faxe=[{**f, **eigene(d, f)} for f in d.faxe],
                        warteschlangen=[{k: q[k] for k in ("id", "number", "name")} for q in d.warteschlangen],
                        musik=[{"id": f"cme-{m['id']}", "name": m["name"]} for m in d.musik if m["files"]],
                        jitsi=[{k: j[k] for k in ("number", "room", "name")} for j in d.jitsi],

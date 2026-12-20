@@ -334,7 +334,8 @@ async function api(path, opts = {}) {
           ["Jitsi-Räume", D.jitsi.map(j => ({ nummer: j.number, name: j.name || j.room }))],
           ["Warteschlangen", D.module.warteschlangen === false ? [] : D.warteschlangen.map(q => ({ nummer: q.number, name: q.name }))],
           ["KI-Empfang", D.module.ki === false ? [] : [{ nummer: "ki", name: "" }, ...D.ki_personen.map(p => ({ nummer: "ki:" + p.anschluss, name: p.name }))]]].filter(([, l]) => l.length).map(([t, l]) =>
-          `<optgroup label="${t}">${wahl(l.map(z => [z.nummer, kiName(z.nummer) || `${z.nummer} ${z.name}`]), r && r.ziel)}</optgroup>`).join("")}</select></div>
+          `<optgroup label="${t}">${wahl(l.map(z => [z.nummer, kiName(z.nummer) || `${z.nummer} ${z.name}`]), r && r.ziel)}</optgroup>`).join("")}</select>
+          ${r || D.module.fax === false ? "" : '<div class="hint">Für ein neues Fax: Tab „Zusätzliche Leistungsmerkmale“, „Faxnummer anlegen“. Dort wird die Rufnummer gleich mit angelegt.</div>'}</div>
         ${D.standorte.some(s => s.art === "rand") ? `<div><label>Im Notbetrieb an</label><select name="notbetrieb_an">${wahl([["", "niemand (nur bei Anschlüssen: dessen Apps)"],
           ...D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`])], r && r.notbetrieb_an)}</select>
           <div class="hint">Ist der Rand-Proxy von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Apps dieses Anschlusses.</div></div>` : "<div></div>"}</div>
@@ -568,13 +569,16 @@ async function api(path, opts = {}) {
   }
 
   const formFax = (x) => `<form data-form="fax" data-key="${esc(x ? x.nummer : "")}" autocomplete="off">
-      <div class="row"><div><label>Nummer</label><input name="nummer" required inputmode="numeric" pattern="[1-9][0-9]{1,4}" title="2 bis 5 Ziffern"
-          placeholder="810" value="${esc(x ? x.nummer : "")}" ${x ? "disabled" : ""}></div>
+      ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="rufnummer" inputmode="tel" placeholder="06187 4191286"
+          value="${esc(x ? x.rufnummer || "" : "")}"><div class="hint">Neu oder schon vorhanden. Hier kommen Faxe an, und unter ihr wird gesendet. Leer = nur intern.</div></div>
+        <div><label>Leitung</label><select name="leitung">${wahl(D.leitungen.map(l => [l.id, l.name]), x && x.leitung)}</select></div></div>` : ""}
+      <div class="row"><div><label>Interne Nummer</label><input name="nummer" required inputmode="numeric" pattern="[1-9][0-9]{1,4}" title="2 bis 5 Ziffern"
+          placeholder="810" value="${esc(x ? x.nummer : "")}" ${x ? "disabled" : ""}>${x ? "" : '<div class="hint">Muss frei sein, sie darf kein Anschluss sein.</div>'}</div>
         <div><label>Name</label><input name="name" required maxlength="60" value="${esc(x ? x.name : "")}" placeholder="Fax Büro"></div></div>
       <div class="row"><div><label>Empfangene Faxe per Mail an (leer = nur hier)</label><input name="mail" type="email" maxlength="200"
           autocapitalize="none" spellcheck="false" value="${esc(x ? x.mail : "")}"></div>
-        <div><label>Rufnummer nach draußen (zum Senden)</label><select name="abgehend"><option value="">keine, nur empfangen</option>
-          ${wahl(D.rufnummern.map(r => [r.e164, r.e164]), x && x.abgehend)}</select></div></div>
+        <div class="abgehend-wahl" ${x && x.rufnummer ? "hidden" : ""}><label>Senden unter (ohne eigene Rufnummer)</label><select name="abgehend"><option value="">keine, nur empfangen</option>
+          ${wahl(D.rufnummern.filter(r => !x || r.e164 !== x.rufnummer).map(r => [r.e164, r.e164]), x && !x.rufnummer && x.abgehend)}</select></div></div>
       ${D.mail ? "" : `<div class="hint">Der Mailversand ist nicht eingerichtet (Tab Einstellungen). Faxe liegen dann nur hier.</div>`}
       <div class="actions"><button class="primary" type="submit">${x ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
 
@@ -582,9 +586,9 @@ async function api(path, opts = {}) {
     const ziel = (x) => D.rufnummern.filter(r => r.ziel === x.nummer).map(r => `<span class="mono">${esc(r.e164)}</span>`).join("<br>")
       || '<span class="muted">keine</span>';
     $("#fax-card").innerHTML = `<h2>Faxnummern <span class="count">(${D.faxe.length})</span></h2>
-      <div class="body"><div class="hint">Eine Faxnummer nimmt Faxe an, intern über ihre Nummer und von draußen, wenn eine Rufnummer darauf zeigt (Tab Anlage, Rufnummern).
+      <div class="body"><div class="hint">Eine Faxnummer nimmt Faxe an, intern über ihre Nummer und von draußen über ihre Rufnummer.
         Empfangene Faxe stehen unten als PDF und gehen auf Wunsch per Mail weiter. Wer sie auf seiner Benutzerseite sehen darf, steht im Tab Benutzer.</div></div>
-      <table><thead><tr><th>Nummer</th><th>Name</th><th>Mail</th><th>Nach draußen als</th><th>Rufnummern</th><th></th></tr></thead><tbody>
+      <table><thead><tr><th>Intern</th><th>Name</th><th>Mail</th><th>Nach draußen als</th><th>Rufnummern</th><th></th></tr></thead><tbody>
       ${D.faxe.map(x => `<tr><td class="mono">${esc(x.nummer)}</td><td>${esc(x.name)}</td><td>${x.mail ? esc(x.mail) : '<span class="muted">–</span>'}</td>
         <td class="mono">${x.abgehend ? esc(x.abgehend) : '<span class="muted">nur empfangen</span>'}</td><td>${ziel(x)}</td><td>${knoepfe("fax", x.nummer)}</td></tr>
         ${offen === `fax/${x.nummer}` ? `<tr><td colspan="6">${formFax(x)}</td></tr>` : ""}`).join("")
@@ -760,13 +764,18 @@ async function api(path, opts = {}) {
 
   beide("input", (e) => {
     const f = e.target.form;
-    if (!f || f.dataset.form !== "anschluss") return;
+    if (!f || !["anschluss", "fax"].includes(f.dataset.form)) return;
     if (e.target.name === "nummer") f.dataset.selbst = "1";        // selbst getippt: das Muster überschreibt nichts mehr
     if (e.target.name !== "rufnummer") return;
     const r = e.target.value.trim(), w = f.querySelector(".abgehend-wahl");
     if (w) w.hidden = !!r;
-    if (!f.dataset.key && !f.dataset.selbst && D.kurz_muster)
-      f.elements.nummer.value = e164(r).replace(/[^0-9]/g, "").length >= D.kurz_muster.length ? ausMuster(D.kurz_muster, e164(r)) : "";
+    const da = D.rufnummern.find(x => x.e164 === e164(r));
+    if (da && f.elements.leitung) f.elements.leitung.value = da.leitung;
+    if (!f.dataset.key && !f.dataset.selbst && D.kurz_muster) {
+      const n = e164(r).replace(/[^0-9]/g, "").length >= D.kurz_muster.length ? ausMuster(D.kurz_muster, e164(r)) : "";
+      // beim Fax nur eine freie Nummer vorschlagen, die aus dem Muster gehört oft schon einem Anschluss
+      f.elements.nummer.value = f.dataset.form === "fax" && D.anschluesse.some(a => a.nummer === n) ? "" : n;
+    }
   });
 
   beide("submit", async (e) => {
@@ -827,7 +836,15 @@ async function api(path, opts = {}) {
         music: f.elements.music.value, announce: f.elements.announce.checked, aufzeichnen: f.elements.aufzeichnen.checked });
       if (art === "rufnummer") Object.assign(b, { nummer: e164(v("nummer")), leitung: v("leitung"), ziel: v("ziel"),
         ...(f.elements.notbetrieb_an ? { notbetrieb_an: v("notbetrieb_an") } : {}) });
-      if (art === "fax") Object.assign(b, { mail: v("mail"), abgehend: v("abgehend") || null });
+      if (art === "fax") {
+        Object.assign(b, { mail: v("mail"), abgehend: v("abgehend") || null,
+          ...(f.elements.rufnummer ? { rufnummer: v("rufnummer") && e164(v("rufnummer")), leitung: v("leitung") } : {}) });
+        const da = b.rufnummer && D.rufnummern.find(x => x.e164 === b.rufnummer && x.ziel !== key);
+        if (da) {                                // gehört bisher einem anderen Ziel: auf das Fax umstellen
+          if (!confirm(`Die Rufnummer ${da.e164} klingelt bisher bei ${kiName(da.ziel) || da.ziel}. Künftig als Faxnummer verwenden?`)) { btn.disabled = false; return; }
+          b.umziehen = true;
+        }
+      }
       r = await api(url(art, key), { method: "PUT", body: JSON.stringify(b) });
     }
     btn.disabled = false;
