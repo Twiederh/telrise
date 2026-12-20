@@ -30,16 +30,21 @@ _VON, _BIS = datetime.datetime(2015, 1, 1), datetime.datetime(2037, 12, 31)
 _SAST, _CCM = 0, 1                # Rollen in der ITL
 
 
-def _zertifikat(name: str, server: bool) -> tuple[bytes, str]:
-    """(Zertifikat PEM, Schlüssel PEM), selbst unterschrieben, RSA 2048"""
+def _zertifikat(name: str) -> tuple[bytes, str]:
+    """(Zertifikat PEM, Schlüssel PEM), selbst unterschrieben, RSA 2048. Aufbau wie `mkcert` von usecallmanager.nz:
+    O und OU sind Pflicht, sonst verwirft das Telefon die ITL („Identity Verification Failed“)."""
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    wer = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
-    b = (x509.CertificateBuilder().subject_name(wer).issuer_name(wer).public_key(key.public_key())
-         .serial_number(x509.random_serial_number()).not_valid_before(_VON).not_valid_after(_BIS)
-         .add_extension(x509.KeyUsage(True, False, server, server, False, not server, False, False, False), critical=True))
-    if server:
-        b = b.add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH, ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
-    cert = b.sign(key, hashes.SHA256())
+    wer = x509.Name([x509.NameAttribute(o, name) for o in (NameOID.COMMON_NAME, NameOID.ORGANIZATION_NAME,
+                                                           NameOID.ORGANIZATIONAL_UNIT_NAME)])
+    cert = (x509.CertificateBuilder().subject_name(wer).issuer_name(wer).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(_VON).not_valid_after(_BIS)
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(x509.KeyUsage(True, False, True, True, False, True, True, False, False), critical=False)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH, ExtendedKeyUsageOID.CLIENT_AUTH,
+                                                  x509.ObjectIdentifier("1.3.6.1.5.5.7.3.5")]), critical=False)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(name.lower())]), critical=False)
+            .sign(key, hashes.SHA256()))
     return (cert.public_bytes(serialization.Encoding.PEM),
             key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                               serialization.NoEncryption()).decode())
@@ -51,8 +56,8 @@ def laden(db, geheim) -> dict | None:
     doc = db.get(DOKUMENT, {})
     if not doc:
         marke = secrets.token_hex(3)
-        cert, key = _zertifikat(f"CME-Anlage-{marke}", True)
-        sast, skey = _zertifikat(f"CME-ITL-{marke}", False)
+        cert, key = _zertifikat(f"CME-Anlage-{marke}")
+        sast, skey = _zertifikat(f"CME-ITL-{marke}")
         doc = {"cert": cert.decode(), "key": geheim.zu(key).decode(), "sast_cert": sast.decode(),
                "sast_key": geheim.zu(skey).decode(), "zeit": int(time.time())}
         db.put(DOKUMENT, doc)
@@ -96,15 +101,16 @@ def _eintrag(c: x509.Certificate, rolle: int) -> bytes:
     return _feld(1, struct.pack(">H", len(x) + 5)) + x
 
 
-def itl(t: dict, datei: str) -> bytes:
-    """ITL-Datei `datei` (ITLSEP<MAC>.tlv). Ohne Rolle TFTP: Die Telefondateien bleiben ohne Unterschrift gültig."""
+def itl(t: dict) -> bytes:
+    """Inhalt von ITLSEP<MAC>.tlv; darin steht als Name immer ITLFile.tlv, sonst verwirft das Telefon sie.
+    Ohne Rolle TFTP: Die Telefondateien bleiben ohne Unterschrift gültig."""
     server, sast = (x509.load_pem_x509_certificate(t[k].encode()) for k in ("cert", "sast_cert"))
     key = serialization.load_pem_private_key(t["sast_key"].encode(), None)
     laenge = key.key_size // 8
     # Felder 3, 7 und 9 enthalten die Felder darin
     unterschreiber = _feld(3, _feld(4, _name(sast.subject)) + _feld(5, _nummer(sast)) + _feld(6, _name(sast.issuer)))
     verfahren = _feld(7, _feld(8, b"\x01") + _feld(9, _feld(10, b"\0") + _feld(11, bytes([(64, 128, 256, 512).index(laenge)]))))
-    rest = _feld(14, datei.encode() + b"\0") + _feld(15, struct.pack(">I", t["zeit"])) + _feld(28, b"\x01\x00")
+    rest = _feld(14, b"ITLFile.tlv\0") + _feld(15, struct.pack(">I", t["zeit"])) + _feld(28, b"\x01\x00")
     vorn = _feld(1, b"\x01\x02")
     n = len(vorn) + 5 + len(unterschreiber) + len(verfahren) + len(rest) + 3 + laenge
     fuell = -n % 4

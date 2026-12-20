@@ -368,7 +368,7 @@ def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
         nummern += d["nummern"]
         if d["sicher"]:                  # nur für dieses Telefon: mit einer ITLFile.tlv bekämen alle eine Vertrauensliste
             itl = "ITLSEP%s.tlv" % d["mac"]
-            _atomar(ordner / itl, umgebung["itl"](itl), 0o644)
+            _atomar(ordner / itl, umgebung["itl"](), 0o644)
             fertig.add(itl)
         _atomar(ordner / d["datei"], d["text"], 0o640)
         fertig.add(d["datei"])
