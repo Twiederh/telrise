@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+@preconcurrency import UserNotifications
 
 /// Einsprung aus Kollegen, Anrufliste und Mitteilung: Unterhaltung öffnen und auf den Tab „Nachrichten“ wechseln.
 @MainActor
@@ -20,6 +21,17 @@ final class ChatNavigation: ObservableObject {
     }
 
     func erledigt() { ausstehend = nil }
+
+    /// Mitteilung ohne Absender (Nachricht von einer Adresse über die zentrale Push-Zentrale): erst laden, dann öffnen.
+    /// Beim Kaltstart ist der Chat erst nach /client/v1/info an, deshalb bis 10 s warten.
+    func oeffnen(id: Int) async {
+        let chat = ChatModell.shared
+        for _ in 0..<20 {
+            if chat.an { await chat.aktualisieren() }
+            if let von = chat.absender(id: id) { return oeffnen(von) }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+    }
 }
 
 /// Tab „Nachrichten“: Unterhaltungen der Anschlussnummer (cme-web /client/v1/chat).
@@ -31,6 +43,9 @@ struct NachrichtenView: View {
     @EnvironmentObject private var settings: PhoneSettings
     @State private var pfad: [String] = []
     @State private var neu = false
+    @State private var papierkorb = false
+    /// Mitteilungen für die App in iOS ausgeschaltet
+    @State private var gesperrt = false
 
     var body: some View {
         NavigationStack(path: $pfad) {
@@ -44,14 +59,35 @@ struct NachrichtenView: View {
                         if let f = chat.fehler { Text(f).font(.caption).foregroundStyle(.red) }
                         ForEach(chat.unterhaltungen) { u in
                             NavigationLink(value: u.nummer) { UnterhaltungZeile(u: u) }
+                                .contextMenu {
+                                    if chat.kannLoeschen {
+                                        Button("In den Papierkorb", systemImage: "trash", role: .destructive) {
+                                            chat.loeschen(u.nummer, .papierkorb)
+                                        }
+                                    }
+                                }
+                                .swipeActions(edge: .trailing) {
+                                    if chat.kannLoeschen {
+                                        Button("In den Papierkorb", systemImage: "trash", role: .destructive) {
+                                            chat.loeschen(u.nummer, .papierkorb)
+                                        }
+                                    }
+                                }
                         }
                     }
                     .listStyle(.plain)
                 }
             }
+            .safeAreaInset(edge: .top) { if gesperrt { mitteilungenAus } }
             .navigationTitle("Nachrichten")
             .navigationDestination(for: String.self) { UnterhaltungAnsicht(nummer: $0, aktiv: aktiv) }
             .toolbar {
+                if !chat.papierkorb.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { papierkorb = true } label: { Image(systemName: "trash") }
+                            .accessibilityLabel("Papierkorb")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { neu = true } label: { Image(systemName: "square.and.pencil") }
                         .accessibilityLabel("Neue Nachricht")
@@ -59,6 +95,7 @@ struct NachrichtenView: View {
                 }
             }
             .refreshable { await chat.aktualisieren() }
+            .sheet(isPresented: $papierkorb) { PapierkorbAnsicht() }
             .sheet(isPresented: $neu) { ZielAuswahl { nr in neu = false; pfad = [nr] } }
         }
         // offene Unterhaltung <-> Navigationspfad
@@ -68,9 +105,27 @@ struct NachrichtenView: View {
         .onChange(of: pfad) { _, p in if chat.offen != p.last { chat.offen = p.last } }
         .onChange(of: aktiv, initial: true) { _, a in
             chat.aktiv = a
-            if a { Task { await chat.aktualisieren(); await chat.zieleLaden() } }
+            if a {
+                Task { await chat.aktualisieren(); await chat.zieleLaden() }
+                Task {
+                    let e = await UNUserNotificationCenter.current().notificationSettings()
+                    gesperrt = e.authorizationStatus == .denied || e.alertSetting == .disabled
+                }
+            }
         }
         .task(id: aktiv) { if aktiv { await schleife() } }
+    }
+
+    private var mitteilungenAus: some View {
+        HStack {
+            Text("Mitteilungen sind ausgeschaltet. Neue Nachrichten siehst du nur hier.").font(.footnote)
+            Spacer()
+            Button("Einstellungen") {
+                if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
+            }.font(.footnote)
+        }
+        .padding(.horizontal).padding(.vertical, 8)
+        .background(.yellow.opacity(0.25))
     }
 
     private func platzhalter(_ text: String) -> some View {
@@ -136,6 +191,48 @@ private struct UnterhaltungZeile: View {
     }
 }
 
+private struct PapierkorbAnsicht: View {
+    @ObservedObject private var chat = ChatModell.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var endgueltig: Unterhaltung?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if chat.papierkorb.isEmpty {
+                    Text("Papierkorb ist leer").font(.callout).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List {
+                        if let f = chat.fehler { Text(f).font(.caption).foregroundStyle(.red) }
+                        Section {
+                            ForEach(chat.papierkorb) { u in
+                                HStack {
+                                    UnterhaltungZeile(u: u)
+                                    Button { chat.loeschen(u.nummer, .zurueck) } label: { Image(systemName: "arrow.uturn.backward") }
+                                        .buttonStyle(.borderless).accessibilityLabel("Wiederherstellen")
+                                    Button(role: .destructive) { endgueltig = u } label: { Image(systemName: "trash") }
+                                        .buttonStyle(.borderless).foregroundStyle(.red).accessibilityLabel("Endgültig löschen")
+                                }
+                            }
+                        } footer: {
+                            Text("Unterhaltungen werden nach 30 Tagen im Papierkorb endgültig gelöscht.")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Papierkorb")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            .alert("Endgültig löschen?", isPresented: Binding(get: { endgueltig != nil }, set: { if !$0 { endgueltig = nil } }),
+                   presenting: endgueltig) { u in
+                Button("Löschen", role: .destructive) { chat.loeschen(u.nummer, .endgueltig) }
+                Button("Abbrechen", role: .cancel) {}
+            } message: { u in Text("Die Unterhaltung mit \(u.anzeigename) lässt sich danach nicht wiederherstellen.") }
+        }
+    }
+}
+
 private struct ZielAuswahl: View {
     @ObservedObject private var chat = ChatModell.shared
     @Environment(\.dismiss) private var dismiss
@@ -144,19 +241,22 @@ private struct ZielAuswahl: View {
     var body: some View {
         NavigationStack {
             Group {
-                if chat.ziele.isEmpty {
+                if chat.ziele.isEmpty, chat.eigeneAdresse == nil {
                     Text(chat.zieleFehler ?? "Keine Anschlüsse mit App").font(.callout).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List(chat.ziele) { z in
-                        Button { gewaehlt(z.nummer) } label: {
-                            HStack {
-                                Text(z.anzeigename).lineLimit(1)
-                                Spacer()
-                                Text(z.anzeige).font(.caption).foregroundStyle(.secondary)
+                    List {
+                        AdressEingabe(gewaehlt: gewaehlt)
+                        ForEach(chat.ziele) { z in
+                            Button { gewaehlt(z.nummer) } label: {
+                                HStack {
+                                    Text(z.anzeigename).lineLimit(1)
+                                    Spacer()
+                                    Text(z.anzeige).font(.caption).foregroundStyle(.secondary)
+                                }
                             }
+                            .foregroundStyle(.primary)
                         }
-                        .foregroundStyle(.primary)
                     }
                 }
             }
@@ -165,6 +265,36 @@ private struct ZielAuswahl: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
         }
         .onAppear { Task { await chat.zieleLaden() } }
+    }
+}
+
+/// Nachricht an eine Adresse draußen (`name@domain`); nur sichtbar, wenn cme-web das anbietet
+private struct AdressEingabe: View {
+    @ObservedObject private var chat = ChatModell.shared
+    @State private var adresse = ""
+    let gewaehlt: (String) -> Void
+
+    var body: some View {
+        if let eigene = chat.eigeneAdresse {
+            Section {
+                HStack {
+                    TextField("name@domain", text: $adresse)
+                        .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.continue).onSubmit(weiter)
+                    Button("Weiter", action: weiter).disabled(!ChatModell.gueltigeAdresse(adresse))
+                }
+                .disabled(eigene.isEmpty)
+            } header: {
+                Text("Adresse draußen")
+            } footer: {
+                Text(eigene.isEmpty ? "Für diese Nummer ist keine Adresse eingetragen." : "Absender: \(eigene)")
+            }
+        }
+    }
+
+    private func weiter() {
+        guard ChatModell.gueltigeAdresse(adresse) else { return }
+        gewaehlt(ChatModell.normal(adresse))
     }
 }
 
@@ -243,7 +373,7 @@ private struct UnterhaltungAnsicht: View {
 
     /// Wie das Wahlfeld: über CallKit; ContentView wechselt dabei auf den Tab Telefon
     private func anrufen() {
-        let n = DialInput.digits(nummer)
+        let n = ChatModell.istAdresse(nummer) ? nummer : DialInput.digits(nummer)
         guard DialInput.isDialable(n) else { return }
         CallKitProvider.shared.startOutgoing(number: n, video: false)
     }
@@ -265,6 +395,7 @@ private struct Blase: View {
                     if eigene { status }
                 }
                 .font(.caption2).foregroundStyle(.secondary)
+                if eigene, let f = m.fehler { Text(f).font(.caption2).foregroundStyle(.red).lineLimit(3) }
             }
             if !eigene { Spacer(minLength: 50) }
         }
@@ -272,6 +403,7 @@ private struct Blase: View {
 
     @ViewBuilder private var status: some View {
         switch m.status {
+        case .fehler: Text("Nicht zugestellt").foregroundStyle(.red)
         case .gesendet: Text("✓").accessibilityLabel("Gesendet")
         case .zugestellt: Text("✓✓").accessibilityLabel("Zugestellt")
         case .gelesen: Text("✓✓").foregroundStyle(.blue).accessibilityLabel("Gelesen")

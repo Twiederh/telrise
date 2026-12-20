@@ -90,6 +90,7 @@ object SipCore {
     fun init(ctx: Context) {
         appContext = ctx.applicationContext
         doNotDisturb = Settings(appContext).doNotDisturb
+        Chat.init(appContext)
     }
 
     /** Startet baresip (falls nötig), holt die Einstellungen von cme-web und meldet das Konto an. */
@@ -277,6 +278,7 @@ object SipCore {
                 }
             }
             "heldEnd" -> dismissHeld(e["callId"].orEmpty())
+            "chat" -> Chat.laden()
         }
         notifyChange()
     }
@@ -334,6 +336,8 @@ object SipCore {
             }
         }
         s.voicemail = info.optString("voicemail")
+        val chat = info.optBoolean("chat", false)
+        main.post { Chat.anAus(chat) }
         // Mobilgerät hat Vorrang, sonst das allgemeine Konto
         val mob = info.optJSONObject("mobile_auth")
         val a = if (mob != null && mob.optString("password").isNotEmpty()) mob else info.optJSONObject("auth")

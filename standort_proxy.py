@@ -615,7 +615,8 @@ def dateien_schreiben(conn, datadir: Path) -> None:
     _schreiben(datadir / "wg" / "peers.conf", peers_conf(conn, _netz(), _uhr()), 0o600)
 
 
-TUNNEL_PFADE = ("/client/v1/standort/koppeln", "/client/v1/standort/daten")
+TUNNEL_PFADE = ("/client/v1/standort/koppeln", "/client/v1/standort/daten",
+                "/client/v1/standort/xmpp/ein", "/client/v1/standort/xmpp/aus", "/client/v1/standort/xmpp/status")
 # environ-Merkmal: Anfrage kam am Tunnelport an (nur die Hülle setzt es; Kopfzeilen landen als HTTP_* im environ)
 TUNNEL_MERKMAL = "cme.tunnel"
 # Rand-Proxy (R1): Von der Tunneladresse des Rands kommen zusätzlich die Anfragen von draußen, die Traefik am Rand
@@ -920,6 +921,8 @@ def register(app, an) -> None:
         ersatz = getattr(an, "ersatz", None)
         aus = daten(sid, an.daten(klartext=True), db=an.db, datadir=datadir,
                     ersatz_aktiv=ersatz.gemeldet() if ersatz else frozenset())
+        if isinstance(aus.get("rand"), dict) and (x := app.config.get("XMPP")) and x.an():
+            aus["rand"]["xmpp"] = {"an": True, "domains": x.domains()}
         # falsche App-Schlüssel sieht nur cme-web, sperren muss fail2ban am Rand
         if isinstance(aus.get("rand"), dict) and (fehl := app.extensions.get("fehlversuche")):
             aus["rand"]["fehlversuche"] = fehl.fuer_rand()

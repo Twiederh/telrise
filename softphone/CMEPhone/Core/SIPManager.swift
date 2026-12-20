@@ -16,7 +16,7 @@ typealias PlatformView = NSView
 /// SIP-Schicht der Apps (iOS und Mac) über baresip (CMESIP.xcframework, C-Schicht `cmesip`).
 /// baresip läuft in einem eigenen Thread; seine Ereignisse kommen per DispatchQueue.main hier an.
 /// iOS: PushKit (VoIP-Push über Kamailio/push-relay), CallKit, SRTP über das Gateway.
-/// Mac: wie Jabber direkt an der CME (eigener Pool), Rufton selbst.
+/// Mac: über Kamailio, ohne Gateway direkt an der CME; Rufton selbst.
 @MainActor
 final class SIPManager: ObservableObject {
     static let shared = SIPManager()
@@ -99,7 +99,6 @@ final class SIPManager: ObservableObject {
     private var callStateHandlers: [(CallInfo, CallState) -> Void] = []
     private var durationTimer: Timer?
     private var started = false
-    private var software = ""
     private var pathMonitor: NWPathMonitor?
     private var lastPath = ""
 
@@ -111,11 +110,8 @@ final class SIPManager: ObservableObject {
 
     // MARK: - Start
 
-    /// Jabber: "User-Agent: Cisco-CSF", sonst "CME Phone/<Build>" (cme-web zeigt den Build an)
-    private var wantedSoftware: String {
-        settings.jabberMode ? "Cisco-CSF"
-            : "CME Phone/" + ((Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "?")
-    }
+    /// User-Agent "CME Phone/<Build>" (cme-web zeigt den Build an)
+    private static let software = "CME Phone/" + ((Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "?")
 
     #if os(iOS)
     private static let audioModule = "audiounit"
@@ -124,15 +120,13 @@ final class SIPManager: ObservableObject {
     #endif
 
     private var baresipConfig: String {
-        // 5060 wie ein Cisco-Telefon (s. CLAUDE.md: UDM-SIP-Helfer); auf allen Schnittstellen, UDP und TCP.
         // dns_getaddrinfo: Namen über den Resolver des Systems. baresips eigene DNS-UDP-Sockets legt es nur einmal an,
         // iOS macht sie im Ruhezustand unbrauchbar – nach dem Push scheiterte jede Anmeldung mit „Broken pipe“.
-        let port = settings.jabberMode ? 5060 : 0
         let m = Self.audioModule
         let out = settings.audioOutputId.isEmpty ? "default" : settings.audioOutputId
         let inp = settings.audioInputId.isEmpty ? "default" : settings.audioInputId
         return """
-        sip_listen 0.0.0.0:\(port)
+        sip_listen 0.0.0.0:0
         dns_getaddrinfo yes
         audio_player \(m),\(out)
         audio_source \(m),\(inp)
@@ -163,11 +157,10 @@ final class SIPManager: ObservableObject {
 
     func start() {
         guard !started else { return }
-        software = wantedSoftware
         #if os(iOS)
         configureAudioSession()
         #endif
-        let err = cmesip_start(software, baresipConfig, "g711,libg722,opus,srtp,\(Self.audioModule)", cmesipCallback, nil)
+        let err = cmesip_start(Self.software, baresipConfig, "g711,libg722,opus,srtp,\(Self.audioModule)", cmesipCallback, nil)
         guard err == 0 else { log("baresip-Start fehlgeschlagen: \(Self.errText(err))"); return }
         started = true
         _ = cmesip_set_trace(true)
@@ -183,15 +176,6 @@ final class SIPManager: ObservableObject {
         #endif
         log("CME Phone \(BuildInfo.text), baresip gestartet")
         startPathMonitor()
-        let d = UserDefaults.standard
-        if !settings.jabberMode {
-            d.set(false, forKey: Self.runningKey)
-        } else if d.bool(forKey: Self.runningKey) {
-            log("Letzter Lauf endete ohne Beenden-Ablauf (Absturz, Kill oder Neustart des Macs) – CME hält die alte Anmeldung evtl. noch bis zu \(Self.jabberExpires) s")
-        } else if let last = d.string(forKey: Self.cleanQuitKey) {
-            log("Letztes Beenden: \(last)")
-        }
-        if settings.jabberMode { d.set(true, forKey: Self.runningKey) }
         applyAccount()
     }
 
@@ -219,29 +203,16 @@ final class SIPManager: ObservableObject {
 
     // MARK: - Konto
 
-    /// Kürzeste Anmeldedauer, die CME annimmt: Bleibt eine Anmeldung nach einem harten Ende hängen, ist die
-    /// Leitung höchstens so lange blockiert ("403 Registration is active for another client").
-    private static let jabberExpires = 60
-    private static let cleanQuitKey = "lastQuitUnregistered"
-    private static let runningKey = "sipRunning"
-    private var forbiddenRetry: DispatchWorkItem?
+    private var connectRetry: DispatchWorkItem?
     private var connectFailures = 0     // Verbindungsfehler in Folge (für den Abstand der Wiederholung)
     private var applyGeneration = 0
     private var accountActive = false
-
-    /// Wie ein Cisco-Telefon (8845: "Supported: …,X-cisco-sis-7.0.0,…"). CME antwortet mit X-cisco-cme-sis und
-    /// behandelt das Gerät als Cisco-Endgerät (Shared Line, dialog-Abo). "X-cisco-duplicate-reg": eine erneute
-    /// Anmeldung desselben Geräts gilt nicht als Duplikat.
-    static let ciscoSupported = "replaces,join,sdp-anat,norefersub,resource-priority,extended-refer,"
-        + "X-cisco-callinfo,X-cisco-serviceuri,X-cisco-escapecodes,X-cisco-service-control,X-cisco-srtp-fallback,"
-        + "X-cisco-monrec,X-cisco-config,X-cisco-sis-7.0.0,X-cisco-xsi-8.5.1,X-cisco-graceful-reg,X-cisco-duplicate-reg"
 
     func applyAccount() {
         guard started else { start(); return }
         applyGeneration += 1
         let generation = applyGeneration
-        stopLineSubscription()
-        forbiddenRetry?.cancel(); forbiddenRetry = nil
+        connectRetry?.cancel(); connectRetry = nil
         let wasRegistered = accountActive && (registration == .ok || registration == .zweitserver || registration == .progress)
         registration = .none
         #if os(iOS)
@@ -253,16 +224,8 @@ final class SIPManager: ObservableObject {
             cmesip_remove_account()
             accountActive = false
         }
-        // User-Agent (Jabber ↔ Gateway) und Port gelten nur ab Start von baresip
-        let restart = software != wantedSoftware
         let go = { [weak self] in
             guard let self, self.applyGeneration == generation else { return }
-            if restart {
-                self.log("baresip wird neu gestartet (\(self.wantedSoftware))")
-                self.stopEngine()
-                self.start()
-                return
-            }
             self.addConfiguredAccount()
         }
         if wasRegistered {
@@ -297,83 +260,67 @@ final class SIPManager: ObservableObject {
         }.joined(separator: ",")
     }
 
-    /// SRTP (SDES): über das Gateway immer (iOS und Mac) – Kamailio/rtpengine verschlüsseln die Strecke zu den Apps.
-    /// Nicht verpflichtend (baresip "srtp": unverschlüsseltes RTP wird weiter angenommen). Sonst die Einstellung.
-    private var useSRTP: Bool {
-        if settings.useGateway && !settings.jabberMode { return true }
-        return settings.mediaEncryption == .srtp
-    }
-
     private func addConfiguredAccount() {
         guard settings.isConfigured else { log("Kein Konto konfiguriert"); return }
-        let viaGateway = settings.useGateway && !settings.jabberMode
-        let transport: SIPTransport = settings.jabberMode ? (settings.transport == .tcp ? .tcp : .udp) : settings.transport
-        // TLS nur über das Gateway (Kamailio, Zertifikat für dessen Namen); direkt an CME UDP/TCP
-        let tp = transport == .udp ? "udp" : (transport == .tls && viaGateway ? "tls" : "tcp")
+        let transport = settings.transport
+        let tp = transport == .udp ? "udp" : (transport == .tls ? "tls" : "tcp")
 
-        var aor = "<sip:\(settings.extensionNumber)@\(settings.sipHost)" + (viaGateway ? "" : ";transport=\(tp)") + ">"
+        var aor = "<sip:\(settings.extensionNumber)@\(settings.sipHost)>"
         let eigene = aor
-        if !settings.displayName.isEmpty && !settings.jabberMode {
+        if !settings.displayName.isEmpty {
             aor = "\"\(settings.displayName.replacingOccurrences(of: "\"", with: ""))\" " + aor
         }
         if !settings.password.isEmpty {
             let authId = settings.authUser.isEmpty ? String(settings.extensionNumber.drop(while: { $0 == "+" })) : settings.authUser
             aor += ";auth_user=\(authId);auth_pass=\(settings.password)"
         }
-        if viaGateway {
-            aor += ";outbound=\"sip:\(settings.gatewayHost):\(settings.gatewayPort);transport=\(tp)\""
-        }
-        let weg = viaGateway ? ";outbound=\"sip:\(settings.gatewayHost):\(settings.gatewayPort);transport=\(tp)\"" : ""
+        let weg = ";outbound=\"sip:\(settings.gatewayHost):\(settings.gatewayPort);transport=\(tp)\""
+        aor += weg
         #if os(iOS)
         // Über das Gateway mit Push: die Anmeldung muss bis zum nächsten Öffnen gelten (Kamailio max_expires 7 Tage)
-        aor += ";regint=\(registerZero ? 0 : settings.jabberMode ? Self.jabberExpires : 7 * 24 * 3600)"
+        aor += ";regint=\(registerZero ? 0 : 7 * 24 * 3600)"
         #else
-        aor += ";regint=\(registerZero ? 0 : settings.jabberMode ? Self.jabberExpires : 600)"
+        aor += ";regint=\(registerZero ? 0 : 600)"
         #endif
         #if os(macOS)
         // Mac über Kamailio (TCP): RFC 5626 – baresip hält die Verbindung mit Keepalives offen und meldet sich nach
         // einem Abbruch sofort neu an. Sonst zeigte die Anmeldung auf eine geschlossene Verbindung, Kamailio
         // erreichte den Mac nicht (eingehende Anrufe klingelten dort nicht).
-        if viaGateway { aor += ";sipnat=outbound" }
+        aor += ";sipnat=outbound"
         #endif
         aor += ";answermode=manual;ptime=20"
         let codecs = codecList
         if !codecs.isEmpty { aor += ";audio_codecs=\(codecs)" }
         let vcodecs = settings.videoCodecs.filter(\.enabled).map(\.mime).joined(separator: ",")
         if !vcodecs.isEmpty { aor += ";video_codecs=\(vcodecs)" }
-        if useSRTP { aor += ";mediaenc=srtp" }
+        // SRTP (SDES) immer: Kamailio/rtpengine verschlüsseln die Strecke zu den Apps. Nicht verpflichtend
+        // (baresip "srtp": unverschlüsseltes RTP wird weiter angenommen).
+        aor += ";mediaenc=srtp"
 
-        // CME nimmt im CME-Modus nur MAC-Adressen oder – für Softclients wie Jabber – einen Gerätenamen an
-        var hdrParams = settings.jabberMode
-            ? "+u.sip!devicename.ccm.cisco.com=\"\(settings.deviceName)\";+u.sip!model.ccm.cisco.com=\"503\"" : nil
-        let regHdr = settings.jabberMode ? "Supported: \(Self.ciscoSupported)" : nil
+        var hdrParams: String?
         // Kamailio gibt Apps mit cme-srtp=1 im Contact SRTP (SDES) statt RTP
-        var uriParams: String? = viaGateway ? "cme-srtp=1" : nil
-        if viaGateway {
-            // CME ordnet INVITEs dem Pool über den Gerätenamen im Contact zu (MOB<Nummer>, meldet cme-web an)
-            hdrParams = "+u.sip!devicename.ccm.cisco.com=\"\(settings.mobilePoolName)\";+u.sip!model.ccm.cisco.com=\"503\""
-        }
+        var uriParams: String? = "cme-srtp=1"
+        // CME ordnet INVITEs dem Pool über den Gerätenamen im Contact zu (MOB<Nummer>, meldet cme-web an)
+        hdrParams = "+u.sip!devicename.ccm.cisco.com=\"\(settings.mobilePoolName)\";+u.sip!model.ccm.cisco.com=\"503\""
         #if os(iOS)
-        if viaGateway {
-            // RFC 8599 wie liblinphone: Kamailio schickt darüber den VoIP-Push (push-relay)
-            if let tok = voipToken {
-                #if DEBUG
-                let provider = "apns.dev"
-                #else
-                let provider = "apns"
-                #endif
-                uriParams = "cme-srtp=1;pn-provider=\(provider);pn-prid=\(tok):voip;pn-param=\(Self.teamID).de.wiederhol.cmephone.voip"
-                // Mit Push-Schlüssel (nur ohne CME): Name und Nummer im Push verschlüsselt (push-relay, Kamailio liest cme-enc)
-                if PushSchluessel.vorhanden { uriParams! += ";cme-enc=1" }
-            } else {
-                log("Noch kein VoIP-Token – Anmeldung ohne Push")
-            }
+        // RFC 8599 wie liblinphone: Kamailio schickt darüber den VoIP-Push (push-relay)
+        if let tok = voipToken {
+            #if DEBUG
+            let provider = "apns.dev"
+            #else
+            let provider = "apns"
+            #endif
+            uriParams = "cme-srtp=1;pn-provider=\(provider);pn-prid=\(tok):voip;pn-param=\(Self.teamID).de.wiederhol.cmephone.voip"
+            // Mit Push-Schlüssel (nur ohne CME): Name und Nummer im Push verschlüsselt (push-relay, Kamailio liest cme-enc)
+            if PushSchluessel.vorhanden { uriParams! += ";cme-enc=1" }
+        } else {
+            log("Noch kein VoIP-Token – Anmeldung ohne Push")
         }
         #endif
 
         registration = doNotDisturb ? .doNotDisturb : .progress
         zweitAngemeldet = false; zweitWaehlen(false)
-        let err = cmesip_set_account(aor, uriParams, hdrParams, regHdr)
+        let err = cmesip_set_account(aor, uriParams, hdrParams, nil)
         if err != 0 {
             log("Konto-Fehler: \(Self.errText(err))")
             registration = .failed(Self.errText(err))
@@ -381,10 +328,10 @@ final class SIPManager: ObservableObject {
         }
         accountActive = true
         log("Konto sip:\(settings.extensionNumber)@\(settings.sipHost) über "
-            + (viaGateway ? "\(settings.gatewayHost):\(settings.gatewayPort)" : "\(settings.sipHost) (\(tp.uppercased()))")
+            + "\(settings.gatewayHost):\(settings.gatewayPort)"
             + ", Codecs \(codecs)")
         // Redundanz: dasselbe Konto am anderen Server, immer TCP im eigenen Netz. Der Realm dort ist dessen SIP-Domain.
-        if viaGateway, let z = settings.zweitserver {
+        if let z = settings.zweitserver {
             let aor2 = aor.replacingOccurrences(of: eigene, with: "<sip:\(settings.extensionNumber)@\(z.domain)>")
                 .replacingOccurrences(of: weg, with: ";outbound=\"sip:\(z.host):\(z.port);transport=tcp\"")
             let e2 = cmesip_set_account2(aor2)
@@ -418,7 +365,7 @@ final class SIPManager: ObservableObject {
     private func hauptPruefen() {
         hauptTimer?.invalidate(); hauptTimer = nil
         hauptFehler = 0
-        guard accountActive, settings.zweitserver != nil, settings.useGateway, !settings.jabberMode else { return }
+        guard accountActive, settings.zweitserver != nil else { return }
         hauptTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
             MainActor.assumeIsolated { SIPManager.shared.hauptVersuchen() }
         }
@@ -457,7 +404,7 @@ final class SIPManager: ObservableObject {
             return
         }
         hauptFehler = 0
-        guard zweitAktiv, forbiddenRetry == nil else { return }
+        guard zweitAktiv, connectRetry == nil else { return }
         // Erst die Antwort auf die Anmeldung (CMESIP_REGISTER_OK) schaltet zurück
         _ = cmesip_register()
     }
@@ -506,30 +453,6 @@ final class SIPManager: ObservableObject {
         if !started { start() } else { applyAccount() }
     }
 
-    /// Abmelden und kurz warten (beim Beenden der App)
-    func unregisterBlocking(timeout: TimeInterval) {
-        guard started else { return }
-        stopLineSubscription()
-        cmesip_unsubscribe(0)
-        unregisterAnswered = false
-        awaitingUnregister = true
-        _ = cmesip_unregister()
-        let end = Date().addingTimeInterval(timeout)
-        while Date() < end && !unregisterAnswered {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        }
-        let ok = unregisterAnswered
-        log("Beim Beenden abgemeldet: \(ok ? "bestätigt" : "keine Antwort")")
-        let stamp = Date().formatted(date: .numeric, time: .standard)
-        UserDefaults.standard.set("\(stamp) \(ok ? "abgemeldet" : "Abmelden NICHT bestätigt")", forKey: Self.cleanQuitKey)
-        UserDefaults.standard.set(false, forKey: Self.runningKey)
-        UserDefaults.standard.synchronize()
-        cmesip_stop()
-        started = false
-    }
-    private var unregisterAnswered = false
-    private var awaitingUnregister = false
-
     // MARK: - Gehaltene Gespräche auf der Shared Line (Übernehmen)
 
     struct HeldLineCall: Equatable, Identifiable {
@@ -543,58 +466,11 @@ final class SIPManager: ObservableObject {
     }
     @Published private(set) var heldOnLine: [HeldLineCall] = []
 
-    private static func attr(_ name: String, in text: String) -> String {
-        let p = "\\b\(name)=\"([^\"]*)\""
-        guard let re = try? NSRegularExpression(pattern: p),
-              let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let r = Range(m.range(at: 1), in: text) else { return "" }
-        return String(text[r])
-    }
-
-    private static func firstGroup(_ pattern: String, in text: String) -> String {
-        guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
-              let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let r = Range(m.range(at: 1), in: text) else { return "" }
-        return String(text[r])
-    }
-
-    /// dialog-NOTIFY der CME: gehalten = <param pname="+sip.rendering" pval="no"/> (Cisco schreibt pval)
-    func handleLineNotify(_ xml: String) {
-        guard xml.contains("<dialog") else { return }
-        let entity = Self.attr("entity", in: xml)
-        guard let re = try? NSRegularExpression(pattern: "<dialog\\s.*?</dialog>", options: [.dotMatchesLineSeparators])
-        else { return }
-        let ownIds = Set(entries.keys)
-        var list = heldOnLine
-        for m in re.matches(in: xml, range: NSRange(xml.startIndex..., in: xml)) {
-            guard let r = Range(m.range, in: xml) else { continue }
-            let d = String(xml[r])
-            let head = String(d.prefix(while: { $0 != ">" }))
-            let callId = Self.attr("call-id", in: head)
-            guard !callId.isEmpty else { continue }
-            let state = Self.firstGroup("<state[^>]*>([^<]*)</state>", in: d)
-            let held = d.range(of: "\\+sip\\.rendering\"\\s+pval(ue)?=\"no\"", options: .regularExpression) != nil
-            list.removeAll { $0.callId == callId }
-            guard held, state != "terminated", !ownIds.contains(callId) else { continue }
-            let remote = Self.firstGroup("<remote>.*?<identity([^>]*)>", in: d)
-            let uri = Self.firstGroup("<remote>.*?<identity[^>]*>([^<]*)</identity>", in: d)
-            guard !uri.isEmpty else { continue }
-            list.append(HeldLineCall(callId: callId, localTag: Self.attr("local-tag", in: head),
-                                     remoteTag: Self.attr("remote-tag", in: head), remoteURI: uri,
-                                     remoteName: Self.attr("display", in: remote).trimmingCharacters(in: .whitespaces),
-                                     holder: entity))
-        }
-        if list != heldOnLine {
-            heldOnLine = list
-            log("Shared Line: gehalten auf anderem Gerät: \(list.map { "\($0.remoteURI) (\($0.holder))" }.joined(separator: ", "))")
-        }
-    }
-
     #if os(macOS)
-    /// „gehalten“/„nicht mehr gehalten“ von cme-web (Long-Poll, LobbyWatcher). Über Kamailio hat der Mac kein eigenes
-    /// Abo auf die Shared Line; direkt an der CME (jabberMode) kommt dasselbe per dialog-NOTIFY (handleLineNotify).
+    /// „gehalten“/„nicht mehr gehalten“ von cme-web (Long-Poll, LobbyWatcher). Der Mac hat kein eigenes Abo
+    /// auf die Shared Line.
     func handleHeldEvent(_ e: ClientAPI.AppEvent) {
-        guard !settings.jabberMode, let callId = e.callId, !callId.isEmpty else { return }
+        guard let callId = e.callId, !callId.isEmpty else { return }
         var list = heldOnLine.filter { $0.callId != callId }
         if e.type == "held", !doNotDisturb, let uri = e.remoteURI, !uri.isEmpty,
            let lt = e.localTag, !lt.isEmpty, let rt = e.remoteTag, !rt.isEmpty,
@@ -619,7 +495,7 @@ final class SIPManager: ObservableObject {
         heldOnLine.removeAll { $0.callId == h.callId }
         log("Übernehme gehaltenes Gespräch \(h.remoteURI)")
         // Über das Gateway: From mit der CME-IP, sonst ordnet CME das Gespräch keinem Pool der Shared Line zu
-        let from = !settings.jabberMode && !settings.cmeIP.isEmpty ? "sip:\(settings.extensionNumber)@\(settings.cmeIP)" : nil
+        let from = !settings.cmeIP.isEmpty ? "sip:\(settings.extensionNumber)@\(settings.cmeIP)" : nil
         // Gegenüber mit Adresse (name@domain, z. B. Webex): Video wieder anbieten wie beim Wählen (placeCall), sonst
         // geht das Bild beim Übernehmen verloren. Rufnummern (Trunk) nur mit Ton.
         let user = h.remoteURI.replacingOccurrences(of: "sip:", with: "").components(separatedBy: "@").first ?? ""
@@ -636,11 +512,9 @@ final class SIPManager: ObservableObject {
     /// Übernommene Gespräche mit Adresse, bei denen Video nach dem Aufbau nachgeholt wird
     private var videoAfterTakeover = Set<String>()
 
-    // MARK: - Abos (dialog der eigenen Leitung, presence des Tischtelefons)
+    // MARK: - Abos (presence des Tischtelefons)
 
     private var subHandlers: [Int: (notify: (String) -> Void, closed: (String) -> Void)] = [:]
-    private var lineSub: Int?
-    private var lineRetry: DispatchWorkItem?
 
     /// Abo über das Konto. Ergebnis: Abo-Nummer oder nil
     @discardableResult
@@ -658,61 +532,11 @@ final class SIPManager: ObservableObject {
         cmesip_unsubscribe(Int32(id))
     }
 
-    /// Wie das 8845: nach der Anmeldung die eigene Leitung per "dialog" abonnieren. CME nimmt das Gerät nur in die
-    /// Shared Line auf, wenn das Abo die eigene IP im From trägt.
-    private func subscribeOwnLine() {
-        guard settings.jabberMode, lineSub == nil, !settings.extensionNumber.isEmpty else { return }
-        let host = Self.localAddress(toward: settings.sipHost) ?? settings.sipHost
-        let me = "sip:\(settings.extensionNumber)@\(settings.sipHost)"
-        lineSub = subscribe(
-            uri: me, event: "dialog", from: "sip:\(settings.extensionNumber)@\(host)", expires: 600,
-            headers: ["Accept": "application/dialog-info+xml",
-                      "Allow": "ACK,BYE,CANCEL,INVITE,NOTIFY,OPTIONS,REFER,REGISTER,UPDATE,SUBSCRIBE"],
-            onNotify: { [weak self] body in self?.handleLineNotify(body) },
-            onClosed: { [weak self] why in
-                guard let self else { return }
-                self.log("Cisco-Leitungsmodus: Abo beendet (\(why)) – neu in 30 s")
-                self.lineSub = nil
-                let item = DispatchWorkItem { MainActor.assumeIsolated { self.subscribeOwnLine() } }
-                self.lineRetry = item
-                DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: item)
-            })
-        if lineSub != nil { log("Cisco-Leitungsmodus: Abo dialog auf \(settings.extensionNumber), From sip:\(settings.extensionNumber)@\(host)") }
-    }
-
-    private func stopLineSubscription() {
-        lineRetry?.cancel(); lineRetry = nil
-        if let id = lineSub { unsubscribe(id) }
-        lineSub = nil
-    }
-
-    /// Eigene IP auf dem Weg zu host (UDP-Socket verbinden, nichts senden)
-    static func localAddress(toward host: String) -> String? {
-        var hints = addrinfo(ai_flags: 0, ai_family: AF_INET, ai_socktype: SOCK_DGRAM, ai_protocol: 0,
-                             ai_addrlen: 0, ai_canonname: nil, ai_addr: nil, ai_next: nil)
-        var res: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(host, "5060", &hints, &res) == 0, let ai = res else { return nil }
-        defer { freeaddrinfo(res) }
-        let fd = socket(AF_INET, SOCK_DGRAM, 0)
-        guard fd >= 0 else { return nil }
-        defer { close(fd) }
-        guard connect(fd, ai.pointee.ai_addr, ai.pointee.ai_addrlen) == 0 else { return nil }
-        var sin = sockaddr_in()
-        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let ok = withUnsafeMutablePointer(to: &sin) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) == 0 }
-        }
-        guard ok else { return nil }
-        var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-        inet_ntop(AF_INET, &sin.sin_addr, &buf, socklen_t(INET_ADDRSTRLEN))
-        return String(cString: buf)
-    }
-
     // MARK: - Medien
 
     /// Codecs und SRTP stehen im Konto – neu anmelden übernimmt sie (applyAccount ruft das danach auf).
     func applyMediaSettings() {
-        log("Audio: \(codecList)\(useSRTP ? " | SRTP" : "")")
+        log("Audio: \(codecList) | SRTP")
     }
 
     // MARK: - Anrufe
@@ -760,24 +584,6 @@ final class SIPManager: ObservableObject {
         return id
     }
 
-    /// Adresse unter der eigenen öffentlichen Domain (Jitsi-Raum, Alias): Hängt das Konto direkt an der CME (Mac),
-    /// würde sie per DNS-SRV beim CUCM landen. Deshalb per maddr an Kamailio (TCP, Zugang von draußen); die Adresse
-    /// selbst bleibt unverändert. Über das Gateway (iOS) geht ohnehin alles an Kamailio.
-    private func viaKamailio(_ uri: String) -> String {
-        guard !(settings.useGateway && !settings.jabberMode), !settings.gatewayHost.isEmpty,
-              uri.lowercased().hasPrefix("sip:"), let at = uri.firstIndex(of: "@") else { return uri }
-        var dom = settings.publicDomain.lowercased()
-        if dom.isEmpty, let dot = settings.gatewayHost.firstIndex(of: ".") {   // sip-gw.example.de -> example.de
-            dom = String(settings.gatewayHost[settings.gatewayHost.index(after: dot)...]).lowercased()
-        }
-        let hostPart = uri[uri.index(after: at)...]
-        let host = hostPart.prefix { $0 != ";" && $0 != ":" && $0 != ">" }.lowercased()
-        guard !dom.isEmpty, host == dom || settings.otherDomains.contains(host), !hostPart.contains(";") else { return uri }
-        let r = "\(uri[..<at])@\(host):\(settings.extSipPort);maddr=\(settings.gatewayHost);transport=tcp"
-        log("Wahl \(uri) über Kamailio (\(settings.gatewayHost):\(settings.extSipPort) TCP)")
-        return r
-    }
-
     @discardableResult
     func placeCall(to number: String, video: Bool) -> String? {
         let target = number.contains("@") ? number : "sip:\(number)@\(wahlHost)"
@@ -785,7 +591,7 @@ final class SIPManager: ObservableObject {
         // Videoanruf nur auf Wunsch: ein m=video im Angebot an reine Audio-Gegenstellen (Trunk) vermeiden. Adressen
         // (name@domain, z. B. Webex) immer mit Video anbieten: ohne Video-Stream ließe es sich später nicht zuschalten.
         let offerVideo = video || number.contains("@")
-        return dial(viaKamailio(uri), from: nil, replaces: nil, remote: uri, name: "", video: offerVideo && settings.videoEnabled)
+        return dial(uri, from: nil, replaces: nil, remote: uri, name: "", video: offerVideo && settings.videoEnabled)
     }
 
     /// Nicht auf dem Hauptthread warten: Beim Annehmen startet baresip Ton und ggf. Kamera, und AVFoundation
@@ -834,7 +640,7 @@ final class SIPManager: ObservableObject {
     /// das Halten den anderen Apps nicht. cme-web schickt ihnen dann die Mitteilung „Übernehmen“ (Replaces mit
     /// Call-ID und Tags dieses Dialogs), beim Fortsetzen/Ende den stillen Push zum Entfernen.
     private func reportHeld(callId: String, held: Bool) {
-        guard settings.hasCmeWeb, !settings.jabberMode, !settings.deviceLabel.isEmpty, let e = entries[callId] else { return }
+        guard settings.hasCmeWeb, !settings.deviceLabel.isEmpty, let e = entries[callId] else { return }
         var localTag = "", remoteTag = ""
         if held {
             var buf = [CChar](repeating: 0, count: 256)
@@ -1187,15 +993,12 @@ final class SIPManager: ObservableObject {
             if !t.isEmpty { log("baresip: \(t)") }
         case CMESIP_TRACE:
             let first = e.text.prefix(while: { $0 != "\r" && $0 != "\n" })
-            if awaitingUnregister, e.peer.hasPrefix("rx"), e.text.hasPrefix("SIP/2.0 200"), e.text.contains(" REGISTER\r") {
-                unregisterAnswered = true
-            }
             NSLog("[CMEPhone] SIP %@\n%@", e.peer, e.text)
             if !first.isEmpty, !first.hasPrefix("OPTIONS"), !(first.hasPrefix("SIP/2.0") && e.text.contains("CSeq: ") && e.text.contains(" OPTIONS")) {
                 log("SIP \(e.peer): \(first)")
             }
         case CMESIP_REGISTER_OK:
-            forbiddenRetry?.cancel(); forbiddenRetry = nil
+            connectRetry?.cancel(); connectRetry = nil
             connectFailures = 0
             // Antwort auf das Abmelden während eines Gesprächs (setDoNotDisturb)
             if doNotDisturb {
@@ -1209,35 +1012,30 @@ final class SIPManager: ObservableObject {
             hauptFehler = 0
             zweitWaehlen(false)
             registration = .ok
-            subscribeOwnLine()
         case CMESIP_REGISTER_FAIL:
             log("Registrierung: Failed \(e.text)")
             registration = .failed(e.text)
             if !(e.text.prefix(3).allSatisfy(\.isNumber) && e.text.count >= 3) { hauptWeg() }
-            // Alte Anmeldung hält CME noch fest: alle 10 s neu versuchen, bis sie abgelaufen ist
             // Keine SIP-Antwort, sondern ein Verbindungsfehler (Kamailio startet neu, Netz weg: "Connection refused [61]",
             // "Broken pipe [32]"): bald wieder versuchen (5, 10, 20 … höchstens 60 s) statt auf baresips lange Pause zu
             // warten. Ablehnungen des Servers (401/403 …) nicht – fail2ban zählt sie als Fehlversuche.
             let sipStatus = e.text.prefix(3).allSatisfy(\.isNumber) && e.text.count >= 3
             let retryConnect = !sipStatus && accountActive
-            if (settings.jabberMode && e.text.contains("403") || retryConnect), forbiddenRetry == nil {
-                var delay = 10.0
-                if retryConnect {
-                    delay = min(60, 5 * pow(2, Double(min(connectFailures, 4))))
-                    connectFailures += 1
-                }
+            if retryConnect, connectRetry == nil {
+                let delay = min(60, 5 * pow(2, Double(min(connectFailures, 4))))
+                connectFailures += 1
                 let item = DispatchWorkItem { [weak self] in
                     MainActor.assumeIsolated {
                         guard let self else { return }
-                        self.forbiddenRetry = nil
-                        self.log("Erneuter Anmeldeversuch (\(retryConnect ? "Verbindungsfehler" : "403"))")
+                        self.connectRetry = nil
+                        self.log("Erneuter Anmeldeversuch (Verbindungsfehler)")
                         // Nach einem Verbindungsfehler die Verbindungen verwerfen: cmesip_register allein schrieb
                         // nach dem Aufwachen durch den Push wieder in die tote TLS-Verbindung („Broken pipe“)
                         // (nicht, solange über den Zweitserver telefoniert wird: das risse auch dessen Verbindung ab)
-                        if retryConnect, !self.zweitAktiv { self.ensureRegistered() } else { _ = cmesip_register() }
+                        if !self.zweitAktiv { self.ensureRegistered() } else { _ = cmesip_register() }
                     }
                 }
-                forbiddenRetry = item
+                connectRetry = item
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
             }
         case CMESIP_REGISTER2_OK:

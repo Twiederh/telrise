@@ -1,7 +1,10 @@
 """Chat intern, Kern (ohne Flask): Nachrichten zwischen Anschlussnummern.
 
 Eigene SQLite-Datei (`cme-chat.db`, user_version 1). Alles gehört zur
-Anschlussnummer (praesenz.normal). Änderungen laufen über den Zähler `stand`,
+Anschlussnummer (praesenz.normal). Teilnehmer draußen (Art `adr`) sind XMPP-Adressen
+`name@domain`, klein geschrieben; interne Kennungen bestehen nur aus Ziffern, deshalb
+entscheidet das `@`. Nachrichten nach draußen warten in `ausgang`, bis der Rand-Proxy sie
+abgeholt hat (xmpp.py). Änderungen laufen über den Zähler `stand`,
 der nie kleiner wird, auch wenn alle Nachrichten gelöscht sind.
 Der Text taucht in keinem Protokoll und keiner Fehlermeldung auf."""
 import sqlite3
@@ -14,6 +17,8 @@ import praesenz
 
 MAX_TEXT = 2000
 VERSION = 1
+AUSGANG_STUNDEN = 24     # so lange wartet eine Nachricht nach draußen auf den Rand-Proxy
+PAPIERKORB_TAGE = 30
 
 
 class ChatFehler(ValueError):
@@ -34,9 +39,27 @@ def pruefe_text(text: str) -> str:
     return t
 
 
+def ist_adresse(k) -> bool:
+    return "@" in str(k or "")
+
+
+def kennung(k) -> str:
+    """Nummer normalisiert (letzte 8 Ziffern), Adresse ohne Ressource klein geschrieben"""
+    if ist_adresse(k):
+        return str(k).strip().split("/", 1)[0].lower()
+    return praesenz.normal(k)
+
+
+def _art(k: str) -> str:
+    return "adr" if ist_adresse(k) else "nr"
+
+
 def _dict(r) -> dict:
-    return {"id": r["id"], "von": r["von"], "an": r["an"], "text": r["text"],
-            "zeit": r["zeit"], "zugestellt": r["zugestellt"], "gelesen": r["gelesen"]}
+    d = {"id": r["id"], "von": r["von"], "an": r["an"], "text": r["text"],
+         "zeit": r["zeit"], "zugestellt": r["zugestellt"], "gelesen": r["gelesen"]}
+    if r["fehler"]:
+        d["fehler"] = r["fehler"]
+    return d
 
 
 class Chat:
@@ -57,8 +80,19 @@ class Chat:
                     zugestellt REAL, gelesen REAL, stand INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS nachricht_an ON nachricht(an, stand);
                 CREATE INDEX IF NOT EXISTS nachricht_von ON nachricht(von, stand);
+                CREATE TABLE IF NOT EXISTS loeschung(
+                    nr TEXT NOT NULL, mit TEXT NOT NULL,
+                    korb_bis INTEGER NOT NULL DEFAULT 0, korb_zeit REAL,
+                    weg_bis INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(nr, mit));
                 CREATE TABLE IF NOT EXISTS meta(
-                    schluessel TEXT PRIMARY KEY, wert INTEGER NOT NULL);""")
+                    schluessel TEXT PRIMARY KEY, wert INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS ausgang(
+                    id INTEGER PRIMARY KEY,
+                    geholt INTEGER NOT NULL DEFAULT 0);""")
+            spalten = [x["name"] for x in self._c.execute("PRAGMA table_info(nachricht)")]
+            for sp in ("fehler", "eigene"):      # nur bei Nachrichten nach/von draußen gesetzt
+                if sp not in spalten:
+                    self._c.execute(f"ALTER TABLE nachricht ADD COLUMN {sp} TEXT")
             hoechster = self._c.execute("SELECT COALESCE(MAX(stand),0) FROM nachricht").fetchone()[0]
             self._c.execute("INSERT OR IGNORE INTO meta VALUES('stand',0)")
             self._c.execute("UPDATE meta SET wert=? WHERE schluessel='stand' AND wert<?",
@@ -77,16 +111,19 @@ class Chat:
         self._c.execute("UPDATE meta SET wert=wert+1 WHERE schluessel='stand'")
         return self._stand()
 
-    def senden(self, von: str, an: str, text: str) -> dict:
+    def senden(self, von: str, an: str, text: str, eigene: str = "") -> dict:
+        """eigene: unsere Adresse in einer Unterhaltung mit einer Adresse draußen (Absender bzw. Ziel)"""
         t = pruefe_text(text)
-        v, a = praesenz.normal(von), praesenz.normal(an)
+        v, a = kennung(von), kennung(an)
         with self._lock:
             self._c.execute("BEGIN IMMEDIATE")
             try:
                 s = self._neuer_stand()
                 cur = self._c.execute(
-                    "INSERT INTO nachricht(von_art,von,an_art,an,text,zeit,stand) "
-                    "VALUES('nr',?,'nr',?,?,?,?)", (v, a, t, self.uhr(), s))
+                    "INSERT INTO nachricht(von_art,von,an_art,an,text,zeit,stand,eigene) "
+                    "VALUES(?,?,?,?,?,?,?,?)", (_art(v), v, _art(a), a, t, self.uhr(), s, eigene or None))
+                if ist_adresse(a):
+                    self._c.execute("INSERT INTO ausgang(id) VALUES(?)", (cur.lastrowid,))
                 r = self._c.execute("SELECT * FROM nachricht WHERE id=?", (cur.lastrowid,)).fetchone()
                 self._c.execute("COMMIT")
             except BaseException:
@@ -94,7 +131,9 @@ class Chat:
                 raise
             return _dict(r)
 
-    def abholen(self, nr: str, seit: int, grenze: int = 500) -> dict:
+    def abholen(self, nr: str, seit: int, grenze: int = 500, adressen: bool = True) -> dict:
+        """adressen=False (ältere Apps): Unterhaltungen mit Adressen fehlen und gelten nicht als zugestellt"""
+        nur_nr = "" if adressen else " AND von_art='nr' AND an_art='nr'"
         n = praesenz.normal(nr)
         grenze = max(1, int(grenze))
         with self._lock:
@@ -102,7 +141,7 @@ class Chat:
             try:
                 jetzt = self.uhr()
                 offen = self._c.execute(
-                    "SELECT id, von FROM nachricht WHERE an=? AND zugestellt IS NULL ORDER BY id",
+                    "SELECT id, von FROM nachricht WHERE an=? AND zugestellt IS NULL" + nur_nr + " ORDER BY id",
                     (n,)).fetchall()
                 absender = []
                 for r in offen:  # je Zeile eigener Stand, sonst zerreißen Seiten
@@ -111,8 +150,10 @@ class Chat:
                     if r["von"] not in absender:
                         absender.append(r["von"])
                 zeilen = self._c.execute(
-                    "SELECT * FROM nachricht WHERE (von=? OR an=?) AND stand>? "
-                    "ORDER BY stand LIMIT ?", (n, n, int(seit), grenze + 1)).fetchall()
+                    "SELECT * FROM nachricht WHERE (von=? OR an=?) AND stand>?" + nur_nr +
+                    " AND NOT EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=? AND nachricht.id<=l.weg_bis "
+                    "AND l.mit=CASE WHEN nachricht.von=? THEN nachricht.an ELSE nachricht.von END) "
+                    "ORDER BY stand LIMIT ?", (n, n, int(seit), n, n, grenze + 1)).fetchall()
                 self._c.execute("COMMIT")
             except BaseException:
                 self._c.execute("ROLLBACK")
@@ -124,7 +165,7 @@ class Chat:
                     "mehr": mehr, "zugestellt_an": absender}
 
     def gelesen(self, nr: str, mit: str, bis_id: int) -> list:
-        n, m = praesenz.normal(nr), praesenz.normal(mit)
+        n, m = praesenz.normal(nr), kennung(mit)
         with self._lock:
             self._c.execute("BEGIN IMMEDIATE")
             try:
@@ -142,7 +183,120 @@ class Chat:
                 raise
             return [m] if rows else []
 
+    # ---- Ausgang zum Rand-Proxy ----
+    def eigene_adresse(self, nr: str, mit: str) -> str:
+        """Unsere Adresse, die in dieser Unterhaltung zuletzt galt (die Antwort kommt dann von derselben)"""
+        n, m = praesenz.normal(nr), kennung(mit)
+        with self._lock:
+            r = self._c.execute("SELECT eigene FROM nachricht WHERE ((von=? AND an=?) OR (von=? AND an=?)) "
+                                "AND eigene IS NOT NULL ORDER BY id DESC LIMIT 1", (n, m, m, n)).fetchone()
+            return r["eigene"] if r else ""
+
+    def ausgang(self, bis: int = 0, grenze: int = 50) -> list:
+        """Nachrichten nach draußen. `bis` bestätigt die zuvor geholten bis zu dieser id."""
+        with self._lock:
+            self._c.execute("DELETE FROM ausgang WHERE geholt=1 AND id<=?", (int(bis),))
+            rows = self._c.execute(
+                "SELECT n.id, n.an, n.text, n.zeit, n.eigene FROM ausgang a JOIN nachricht n ON n.id=a.id "
+                "ORDER BY a.id LIMIT ?", (int(grenze),)).fetchall()
+            for r in rows:
+                self._c.execute("UPDATE ausgang SET geholt=1 WHERE id=?", (r["id"],))
+            return [{"id": r["id"], "von": r["eigene"] or "", "an": r["an"], "text": r["text"],
+                     "zeit": r["zeit"]} for r in rows]
+
+    def ausgang_abgelaufen(self, alle: bool = False, grund: str = "Der Server war nicht erreichbar.") -> list:
+        """Zu lange wartende Nachrichten (alle=True: jede) als gescheitert eintragen, liefert die Absender"""
+        with self._lock:
+            rows = self._c.execute(
+                "SELECT a.id FROM ausgang a JOIN nachricht n ON n.id=a.id WHERE n.zeit<? OR ?",
+                (self.uhr() - AUSGANG_STUNDEN * 3600, int(alle))).fetchall()
+            wer = []
+            for r in rows:
+                self._c.execute("DELETE FROM ausgang WHERE id=?", (r["id"],))
+                v = self.status(r["id"], None, "fehler", grund)
+                if v and v not in wer:
+                    wer.append(v)
+            return wer
+
+    def status(self, id_: int, von, was: str, grund: str = "") -> str | None:
+        """Rückmeldung zu einer Nachricht nach draußen: was = zugestellt | gelesen | fehler.
+        `von` (Adresse der Rückmeldung) muss der Empfänger sein, None = von uns selbst.
+        Liefert die Nummer des Absenders, None wenn sich nichts geändert hat."""
+        with self._lock:
+            self._c.execute("BEGIN IMMEDIATE")
+            try:
+                r = self._c.execute("SELECT * FROM nachricht WHERE id=? AND an_art='adr'", (int(id_),)).fetchone()
+                neu = None
+                if r and (von is None or kennung(von) == r["an"]):
+                    jetzt = self.uhr()
+                    if was == "fehler" and not (r["zugestellt"] or r["fehler"]):
+                        neu = (None, None, grund or "Nicht zugestellt.")
+                    elif was == "zugestellt" and not r["zugestellt"]:
+                        neu = (jetzt, r["gelesen"], None)
+                    elif was == "gelesen" and not r["gelesen"]:
+                        neu = (r["zugestellt"] or jetzt, jetzt, None)
+                if neu:
+                    self._c.execute("UPDATE nachricht SET zugestellt=?, gelesen=?, fehler=?, stand=? WHERE id=?",
+                                    (*neu, self._neuer_stand(), r["id"]))
+                self._c.execute("COMMIT")
+            except BaseException:
+                self._c.execute("ROLLBACK")
+                raise
+            return r["von"] if neu else None
+
+    # ---- Unterhaltung löschen (nur für die eigene Nummer, auf allen ihren Geräten) ----
+    # Nachrichten mit id <= weg_bis sind für diese Nummer weg, weg_bis < id <= korb_bis liegen im Papierkorb.
+    # Die Gegenseite behält ihren Verlauf; neue Nachrichten lassen die Unterhaltung wieder erscheinen.
+    def loeschen(self, nr: str, mit: str, aktion: str, bis: int = 0) -> int:
+        n, m = praesenz.normal(nr), kennung(mit)
+        with self._lock:
+            self._c.execute("BEGIN IMMEDIATE")
+            try:
+                if aktion == "papierkorb":
+                    # nie über die vorhandenen Nachrichten hinaus, sonst verschwänden künftige
+                    hoechste = self._c.execute(
+                        "SELECT COALESCE(MAX(id),0) FROM nachricht WHERE ((von=? AND an=?) OR (von=? AND an=?)) "
+                        "AND id<=?", (n, m, m, n, int(bis))).fetchone()[0]
+                    self._c.execute(
+                        "INSERT INTO loeschung(nr,mit,korb_bis,korb_zeit) VALUES(?,?,?,?) "
+                        "ON CONFLICT(nr,mit) DO UPDATE SET korb_bis=MAX(korb_bis,excluded.korb_bis), "
+                        "korb_zeit=excluded.korb_zeit", (n, m, hoechste, self.uhr()))
+                elif aktion == "zurueck":
+                    self._c.execute("UPDATE loeschung SET korb_bis=weg_bis, korb_zeit=NULL WHERE nr=? AND mit=?", (n, m))
+                elif aktion == "endgueltig":
+                    self._c.execute("UPDATE loeschung SET weg_bis=MAX(weg_bis,korb_bis), korb_zeit=NULL "
+                                    "WHERE nr=? AND mit=?", (n, m))
+                    self._weg_entfernen()
+                else:
+                    raise ChatFehler("Unbekannte Aktion.")
+                s = self._neuer_stand()
+                self._c.execute("COMMIT")
+            except BaseException:
+                self._c.execute("ROLLBACK")
+                raise
+            return s
+
+    def loeschungen(self, nr: str) -> tuple[dict, dict]:
+        """({mit: {"bis", "zeit"}} im Papierkorb, {mit: bis} endgültig gelöscht)"""
+        with self._lock:
+            rows = self._c.execute("SELECT * FROM loeschung WHERE nr=?", (praesenz.normal(nr),)).fetchall()
+        return ({r["mit"]: {"bis": r["korb_bis"], "zeit": r["korb_zeit"]} for r in rows if r["korb_bis"] > r["weg_bis"]},
+                {r["mit"]: r["weg_bis"] for r in rows if r["weg_bis"]})
+
+    def _weg_entfernen(self) -> None:
+        """Was beide Seiten endgültig gelöscht haben, braucht niemand mehr. Eine Adresse draußen löscht hier nie:
+        dort genügt die eigene Nummer, außer die Nachricht wartet noch auf den Rand-Proxy."""
+        self._c.execute(
+            "DELETE FROM nachricht WHERE id NOT IN (SELECT id FROM ausgang) "
+            "AND (von_art='adr' OR EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=nachricht.von AND l.mit=nachricht.an AND nachricht.id<=l.weg_bis)) "
+            "AND (an_art='adr' OR EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=nachricht.an AND l.mit=nachricht.von AND nachricht.id<=l.weg_bis))")
+
     def aufraeumen(self, tage: int) -> int:
         with self._lock:
+            self._c.execute("DELETE FROM ausgang WHERE id IN (SELECT id FROM nachricht WHERE zeit<?)",
+                            (self.uhr() - int(tage) * 86400,))
+            self._c.execute("UPDATE loeschung SET weg_bis=korb_bis, korb_zeit=NULL WHERE korb_bis>weg_bis AND korb_zeit<?",
+                            (self.uhr() - PAPIERKORB_TAGE * 86400,))
+            self._weg_entfernen()
             return self._c.execute("DELETE FROM nachricht WHERE zeit<?",
                                    (self.uhr() - int(tage) * 86400,)).rowcount

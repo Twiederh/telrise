@@ -157,6 +157,9 @@ def rand_schreiben(rand: dict, kopplung: dict) -> None:
     # Namen für Kamailio am Rand: Gateway-Name, Realm des Digest, eigene Domains für Adressanrufe von draußen
     _wenn_anders(rd / "name.json", _json({k: rand.get(k) or ("" if k != "eigene_domains" else [])
                                           for k in ("sip_gw_name", "sip_domain", "eigene_domains")}))
+    # Chat mit fremden XMPP-Servern (rand_xmpp.py); ohne Angabe aus
+    x = rand.get("xmpp")
+    _wenn_anders(rd / "xmpp.json", _json(x if isinstance(x, dict) else {"an": False}))
     # Öffentliche Adresse hinter einem Router (Tab der Zentrale); leer = RAND_OEFFENTLICH bzw. Adresse der Standardroute.
     # Kamailio und rtpengine des Rands lesen die Datei und starten bei einer Änderung neu. Fehlt das Feld (ältere
     # Zentrale) oder ist es unbrauchbar, bleibt der alte Stand.

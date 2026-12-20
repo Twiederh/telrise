@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallMissed
 import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Dialpad
@@ -31,6 +32,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.wiederhol.cmephone.BuildConfig
 import de.wiederhol.cmephone.CallHistory
+import de.wiederhol.cmephone.Chat
 import de.wiederhol.cmephone.SettingsActivity
 import de.wiederhol.cmephone.SipCore
 import java.text.DateFormat
@@ -78,6 +82,8 @@ fun MainScreen() {
     // Bei einem Gespräch immer die Telefon-Seite zeigen
     val inCall = SipCore.calls.isNotEmpty()
     LaunchedEffect(inCall) { if (inCall) { tab = 0; showLog = false } }
+    // Mitteilung angetippt: Unterhaltung zeigen
+    LaunchedEffect(Chat.anforderung) { if (Chat.anforderung > 0) { tab = 2; showLog = false } }
 
     if (showLog) {
         LogScreen(onBack = { showLog = false })
@@ -86,7 +92,7 @@ fun MainScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (tab == 0) "CME Phone" else "Anrufe") },
+                title = { Text(when (tab) { 0 -> "CME Phone"; 2 -> "Nachrichten"; else -> "Anrufe" }) },
                 actions = {
                     IconToggleButton(checked = SipCore.doNotDisturb, onCheckedChange = { SipCore.switchDoNotDisturb(it) }) {
                         Icon(if (SipCore.doNotDisturb) Icons.Filled.DoNotDisturbOn else Icons.Outlined.DoNotDisturbOn,
@@ -106,11 +112,18 @@ fun MainScreen() {
                     icon = { Icon(Icons.Filled.Dialpad, null) }, label = { Text("Telefon") })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
                     icon = { Icon(Icons.Filled.History, null) }, label = { Text("Anrufe") })
+                if (Chat.an || tab == 2) NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
+                    icon = {
+                        BadgedBox(badge = { if (Chat.ungelesen > 0) Badge { Text("${Chat.ungelesen}") } }) {
+                            Icon(Icons.AutoMirrored.Filled.Chat, null)
+                        }
+                    }, label = { Text("Nachrichten") })
             }
         },
     ) { pad ->
         when (tab) {
             0 -> PhoneScreen(Modifier.padding(pad), dialRequest) { dialRequest = null }
+            2 -> ChatScreen(Modifier.padding(pad))
             else -> HistoryScreen(Modifier.padding(pad)) { n -> dialRequest = n; tab = 0 }
         }
     }

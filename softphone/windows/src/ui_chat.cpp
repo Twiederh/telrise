@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "sip.h"
 #include <commctrl.h>
+#include <mmsystem.h>
 #include <cstdio>
 #include <ctime>
 #include <map>
@@ -25,7 +26,7 @@ namespace {
 HWND g_win = nullptr, g_list = nullptr, g_kopf = nullptr, g_verlauf = nullptr, g_eingabe = nullptr;
 HWND g_senden = nullptr, g_zaehler = nullptr, g_sendefehler = nullptr, g_status = nullptr, g_neu = nullptr;
 enum { ID_LIST = 20, ID_VERLAUF, ID_EINGABE, ID_SENDEN, ID_NEU, ID_ZAEHLER, ID_SENDEFEHLER };
-enum { CMD_ZIEL_BASE = 1000 };
+enum { CMD_ADRESSE = 999, CMD_ZIEL_BASE = 1000, CMD_LOESCHEN = 900, CMD_KORB_BASE = 2000 };
 
 // --- Zustand (nur Hauptthread) ---
 Modell g_m;
@@ -183,7 +184,7 @@ void FuelleVerlauf()
 		bool eigene = m.von == g_m.nummer();
 		t += (eigene ? "Ich" : AnzeigeName(m.von)) + "  " + ZeitText(m.zeit);
 		if (eigene)
-			t += std::string("  ") + StatusMarke(StatusVon(m));
+			t += std::string("  ") + StatusMarke(StatusVon(m)) + (m.fehler.empty() ? "" : ": " + m.fehler);
 		t += "\r\n";
 		for (char c : m.text) {
 			if (c == '\n')
@@ -282,15 +283,26 @@ void MarkiereGelesen()
 	});
 }
 
-// Infobereich-Meldung für neu eingegangene Nachrichten; im Gespräch ohne Ton (NIIF_NOSOUND)
+void Oeffnen(const std::string &roh);
+
+// Infobereich-Meldung für neu eingegangene Nachrichten, ein Klick öffnet die Unterhaltung; im Gespräch ohne Ton (NIIF_NOSOUND)
 void Benachrichtigen(const std::vector<Nachricht> &neu)
 {
 	std::vector<const Nachricht *> offen;
 	for (const Nachricht &m : neu)
 		if (!(FensterVorn() && m.von == g_offen))
 			offen.push_back(&m);
-	if (offen.empty())
+	// Nachricht in der offenen Unterhaltung: keine Meldung, nur ein kurzer Ton (abschaltbar; nicht im Gespräch)
+	if (offen.empty()) {
+		bool ton;
+		{
+			std::lock_guard<std::mutex> l(g_settingsLock);
+			ton = g_settings.chatTon;
+		}
+		if (!neu.empty() && ton && g_sip.calls().empty())
+			PlaySoundW(L"Notification.IM", nullptr, SND_ALIAS | SND_ASYNC | SND_NODEFAULT);
 		return;
+	}
 	std::vector<std::string> absender;
 	for (const Nachricht *m : offen)
 		if (std::find(absender.begin(), absender.end(), m->von) == absender.end())
@@ -306,7 +318,11 @@ void Benachrichtigen(const std::vector<Nachricht> &neu)
 			von += (von.empty() ? "" : ", ") + AnzeigeName(a);
 		text = W("von " + Kuerzen(von, 100, true));
 	}
-	TrayBalloon(titel, text, !g_sip.calls().empty());
+	std::string von = offen.back()->von;
+	TrayBalloon(titel, text, !g_sip.calls().empty(), [von] {
+		ShowChat();
+		Oeffnen(von);
+	});
 }
 
 void LadenFertig(int gen, bool ok, const std::string &f, const std::vector<Seite> &seiten)
@@ -365,12 +381,14 @@ void ZieleLaden()
 		HttpResult r = ClientAPI::ChatZiele();
 		std::vector<Ziel> z;
 		bool ok = r.ok() && ParseZiele(r.body, z);
+		EigeneAdresse eigene = ok ? ParseEigeneAdresse(r.body) : EigeneAdresse{};
 		std::string err = ok ? "" : (r.error.empty() ? "Antwort von cme-web nicht lesbar" : r.error);
-		RunOnMain([gen, ok, z, err] {
+		RunOnMain([gen, ok, z, eigene, err] {
 			if (gen != g_gen)
 				return;
 			if (ok) {
 				g_m.SetzeZiele(z);
+				g_m.SetzeEigeneAdresse(eigene);
 				g_zieleFehler.clear();
 			} else {
 				g_zieleFehler = W(err);
@@ -412,7 +430,7 @@ void SendenAnfordern()
 		bool ok = r.ok() && ParseGesendet(r.body, m);
 		std::string err = ok ? "" : (r.error.empty() ? "Antwort von cme-web nicht lesbar" : r.error);
 		if (ok)
-			Log("Chat: gesendet an " + an + " (" + std::to_string(zeichen) + " Zeichen)");   // nie der Text
+			Log("Chat: gesendet an " + (IstAdresse(an) ? std::string("eine Adresse") : an) + " (" + std::to_string(zeichen) + " Zeichen)");   // nie der Text
 		RunOnMain([an, t, gen, ok, m, err] {
 			if (gen != g_gen)
 				return;
@@ -429,9 +447,76 @@ void SendenAnfordern()
 	});
 }
 
+// Kleines Eingabefenster für eine Adresse draußen (name@domain), ohne Ressource im Programm
+struct AdressDialog { std::wstring hinweis; std::string adresse; };
+
+INT_PTR CALLBACK AdressProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+	enum { ID_ADRESSE = 100 };
+	switch (msg) {
+	case WM_INITDIALOG: {
+		auto *d = (AdressDialog *)lp;
+		SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)d);
+		SetWindowTextW(h, L"Nachricht an eine Adresse");
+		RECT r{ 0, 0, S(360), S(124) };
+		AdjustWindowRectEx(&r, (DWORD)GetWindowLongPtrW(h, GWL_STYLE), FALSE, (DWORD)GetWindowLongPtrW(h, GWL_EXSTYLE));
+		RECT p{};
+		GetWindowRect(GetParent(h), &p);
+		int w = r.right - r.left, hoch = r.bottom - r.top;
+		SetWindowPos(h, nullptr, (p.left + p.right - w) / 2, (p.top + p.bottom - hoch) / 2, w, hoch, SWP_NOZORDER);
+		HWND e = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+		                         S(12), S(12), S(336), S(26), h, (HMENU)(INT_PTR)ID_ADRESSE, g_app.inst, nullptr);
+		SendMessageW(e, EM_SETCUEBANNER, TRUE, (LPARAM)L"name@domain");
+		SendMessageW(e, EM_SETLIMITTEXT, 320, 0);
+		CreateWindowExW(0, L"STATIC", d->hinweis.c_str(), WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, S(12), S(46), S(336),
+		                S(20), h, nullptr, g_app.inst, nullptr);
+		CreateWindowExW(0, L"BUTTON", L"Weiter", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_DISABLED | BS_DEFPUSHBUTTON,
+		                S(148), S(82), S(96), S(28), h, (HMENU)(INT_PTR)IDOK, g_app.inst, nullptr);
+		CreateWindowExW(0, L"BUTTON", L"Abbrechen", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, S(252), S(82),
+		                S(96), S(28), h, (HMENU)(INT_PTR)IDCANCEL, g_app.inst, nullptr);
+		SetDialogFont(h);
+		SetFocus(e);
+		return FALSE;
+	}
+	case WM_COMMAND: {
+		wchar_t b[400]{};
+		GetDlgItemTextW(h, ID_ADRESSE, b, 400);
+		std::string a = U(b);
+		if (LOWORD(wp) == ID_ADRESSE && HIWORD(wp) == EN_CHANGE) {
+			EnableWindow(GetDlgItem(h, IDOK), GueltigeAdresse(a));
+			return TRUE;
+		}
+		if (LOWORD(wp) == IDOK && GueltigeAdresse(a)) {
+			((AdressDialog *)GetWindowLongPtrW(h, GWLP_USERDATA))->adresse = a;
+			EndDialog(h, IDOK);
+			return TRUE;
+		}
+		if (LOWORD(wp) == IDCANCEL) {
+			EndDialog(h, IDCANCEL);
+			return TRUE;
+		}
+		break;
+	}
+	}
+	return FALSE;
+}
+
+void AdresseEingeben()
+{
+	// Vorlage ohne Steuerelemente: DLGTEMPLATE, danach Menü, Klasse und Titel leer (die Felder legt WM_INITDIALOG an)
+	alignas(DWORD) struct { DLGTEMPLATE t; WORD leer[3]; } v{};
+	v.t.style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME;
+	v.t.cx = 200;
+	v.t.cy = 70;
+	AdressDialog d;
+	d.hinweis = W("Absender: " + g_m.eigeneAdresse().adresse);
+	if (DialogBoxIndirectParamW(g_app.inst, &v.t, GetAncestor(g_win, GA_ROOT), AdressProc, (LPARAM)&d) == IDOK)
+		Oeffnen(d.adresse);
+}
+
 void NeueNachricht()
 {
-	if (g_m.ziele().empty()) {
+	if (g_m.ziele().empty() && !g_m.eigeneAdresse().moeglich) {
 		if (g_zieleFehler.empty())
 			g_zieleFehler = L"Keine Anschlüsse mit App";
 		UpdateStatus();
@@ -444,6 +529,13 @@ void NeueNachricht()
 	struct Guard { Guard() { offen = true; } ~Guard() { offen = false; } } guard;
 	std::vector<Ziel> z = g_m.ziele();   // Kopie: das Menü lässt Nachrichten durch
 	HMENU m = CreatePopupMenu();
+	if (g_m.eigeneAdresse().moeglich) {
+		bool da = !g_m.eigeneAdresse().adresse.empty();
+		AppendMenuW(m, MF_STRING | (da ? 0 : MF_GRAYED), CMD_ADRESSE,
+		            da ? L"Adresse eingeben …" : L"Adresse eingeben … (für diese Nummer keine eingetragen)");
+		if (!z.empty())
+			AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+	}
 	for (size_t i = 0; i < z.size(); i++) {
 		std::string t = z[i].name.empty() ? z[i].angezeigteNummer() : z[i].name + "  (" + z[i].angezeigteNummer() + ")";
 		AppendMenuW(m, MF_STRING, CMD_ZIEL_BASE + (UINT)i, W(t).c_str());
@@ -453,8 +545,73 @@ void NeueNachricht()
 	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, rc.left, rc.bottom, 0, g_win, nullptr);
 	DestroyMenu(m);
 	PostMessageW(g_win, WM_NULL, 0, 0);
-	if (cmd >= CMD_ZIEL_BASE && cmd < CMD_ZIEL_BASE + z.size())
+	if (cmd == CMD_ADRESSE)
+		AdresseEingeben();
+	else if (cmd >= CMD_ZIEL_BASE && cmd < CMD_ZIEL_BASE + z.size())
 		Oeffnen(z[cmd - CMD_ZIEL_BASE].nummer);
+}
+
+// Unterhaltung in den Papierkorb, zurück oder endgültig löschen (nur für die eigene Nummer)
+void Loeschen(const std::string &nr, const std::string &aktion)
+{
+	long long bis = aktion == "papierkorb" ? g_m.Hoechste(nr) : 0;
+	if (aktion == "papierkorb" && bis == 0)
+		return;
+	int gen = g_gen;
+	RunInBackground([nr, aktion, bis, gen] {
+		HttpResult r = ClientAPI::ChatLoeschen(nr, aktion, bis);
+		std::string err = r.ok() ? "" : (r.error.empty() ? "Fehler" : r.error);
+		RunOnMain([nr, aktion, gen, err] {
+			if (gen != g_gen)
+				return;
+			if (!err.empty()) {
+				g_fehler = W(err);
+				UpdateStatus();
+				return;
+			}
+			if (aktion == "papierkorb" && g_offen == nr) {
+				g_offen.clear();
+				SetWindowTextW(g_eingabe, L"");
+			}
+			ChatLaden();
+		});
+	});
+}
+
+// Rechtsklick auf die Liste: Unterhaltung löschen, darunter der Papierkorb
+void ListenMenue(int zeile)
+{
+	if (!g_m.KannLoeschen())
+		return;
+	std::string nr = zeile >= 0 && (size_t)zeile < g_zeilen.size() ? g_zeilen[(size_t)zeile] : "";
+	std::vector<Unterhaltung> korb = g_m.Papierkorb();   // Kopie: das Menü lässt Nachrichten durch
+	if (korb.size() > 200)
+		korb.resize(200);
+	HMENU m = CreatePopupMenu();
+	if (!nr.empty() && g_m.Hoechste(nr) > 0)
+		AppendMenuW(m, MF_STRING, CMD_LOESCHEN, L"In den Papierkorb");
+	HMENU k = CreatePopupMenu();
+	for (size_t i = 0; i < korb.size(); i++) {
+		HMENU u = CreatePopupMenu();
+		AppendMenuW(u, MF_STRING, CMD_KORB_BASE + 2 * (UINT)i, L"Wiederherstellen");
+		AppendMenuW(u, MF_STRING, CMD_KORB_BASE + 2 * (UINT)i + 1, L"Endgültig löschen …");
+		AppendMenuW(k, MF_POPUP, (UINT_PTR)u, W(korb[i].anzeige()).c_str());
+	}
+	AppendMenuW(m, MF_POPUP | (korb.empty() ? MF_GRAYED : 0), (UINT_PTR)k, L"Papierkorb");
+	POINT p;
+	GetCursorPos(&p);
+	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, p.x, p.y, 0, g_win, nullptr);
+	DestroyMenu(m);   // samt Untermenüs
+	if (cmd == CMD_LOESCHEN) {
+		Loeschen(nr, "papierkorb");
+	} else if (cmd >= CMD_KORB_BASE && cmd < CMD_KORB_BASE + 2 * korb.size()) {
+		const Unterhaltung &u = korb[(cmd - CMD_KORB_BASE) / 2];
+		if ((cmd - CMD_KORB_BASE) % 2 == 0)
+			Loeschen(u.nummer, "zurueck");
+		else if (MessageBoxW(g_win, W("Unterhaltung mit " + u.anzeige() + " endgültig löschen?").c_str(), L"CME Phone",
+		                     MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES)
+			Loeschen(u.nummer, "endgueltig");
+	}
 }
 
 // --- Fenster ---
@@ -558,6 +715,10 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		break;
 	case WM_NOTIFY: {
 		auto *nm = (NMHDR *)lp;
+		if (nm->idFrom == ID_LIST && nm->code == NM_RCLICK) {
+			ListenMenue(((NMITEMACTIVATE *)lp)->iItem);
+			return 0;
+		}
 		if (nm->idFrom == ID_LIST && nm->code == LVN_ITEMCHANGED && !g_fuellt) {
 			auto *lv = (NMLISTVIEW *)lp;
 			if ((lv->uChanged & LVIF_STATE) && (lv->uNewState & LVIS_SELECTED) && lv->iItem >= 0 &&

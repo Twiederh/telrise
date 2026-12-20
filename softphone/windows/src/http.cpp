@@ -337,7 +337,8 @@ HttpResult SetAuswahl(const std::string &jsonBody)
 
 HttpResult Chat(long long seit)
 {
-	return Get("/client/v1/chat", { { "ext", SettingsCopy().extensionNumber }, { "seit", std::to_string(seit) } });
+	return Get("/client/v1/chat", { { "ext", SettingsCopy().extensionNumber }, { "seit", std::to_string(seit) },
+	                                 { "adressen", "1" } });
 }
 
 HttpResult ChatSenden(const std::string &an, const std::string &text)
@@ -349,6 +350,11 @@ HttpResult ChatSenden(const std::string &an, const std::string &text)
 HttpResult ChatGelesen(const std::string &mit, long long bis)
 {
 	return Post("/client/v1/chat/gelesen", chat::GelesenJson(SettingsCopy().extensionNumber, mit, bis));
+}
+
+HttpResult ChatLoeschen(const std::string &mit, const std::string &aktion, long long bis)
+{
+	return Post("/client/v1/chat/loeschen", chat::LoeschenJson(SettingsCopy().extensionNumber, mit, aktion, bis));
 }
 
 HttpResult ChatZiele()

@@ -174,7 +174,7 @@ final class ToastController: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { (NSSound(named: name)?.copy() as? NSSound)?.play() }
     }
 
-    // MARK: Chat-Banner (ohne Ton)
+    // MARK: Chat-Banner
 
     /// Läuft ein Gespräch (Softphone oder Tischtelefon)? Dann gibt es für Nachrichten nur ein stilles Banner.
     var imGespraech: Bool {
@@ -185,11 +185,15 @@ final class ToastController: ObservableObject {
     private var chatPanel: NSPanel?
     private var chatVersteck: Task<Void, Never>?
 
-    /// Banner „Name: Text“ oben über dem Anruf-Toast, ohne Ton und ohne die Audio-Sitzung zu berühren;
-    /// verschwindet nach 6 s oder per Klick.
-    func chatBanner(name: String, text: String) {
+    /// Banner „Name: Text“ oben über dem Anruf-Toast, ohne die Audio-Sitzung zu berühren; verschwindet nach
+    /// 6 s, ein Klick öffnet die Unterhaltung. Ton nur, wenn kein Gespräch läuft (Mitteilungen in macOS aus).
+    func chatBanner(nummer: String, name: String, text: String, ton: Bool) {
+        if ton { (NSSound(named: NSSound.Name("Glass"))?.copy() as? NSSound)?.play() }
         guard let screen = NSScreen.main else { return }
-        let host = NSHostingView(rootView: ChatBannerView(name: name, text: text) { [weak self] in self?.chatBannerWeg() })
+        let host = NSHostingView(rootView: ChatBannerView(name: name, text: text) { [weak self] in
+            self?.chatBannerWeg()
+            StatusBarController.shared.chatZeigen(nummer)
+        })
         let p = chatPanel ?? NSPanel(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: 64),
                                      styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         p.isFloatingPanel = true
@@ -606,7 +610,7 @@ struct RoundKey: View {
 }
 
 
-/// Stilles Banner für eine Chat-Nachricht während eines Gesprächs
+/// Banner für eine Chat-Nachricht (im Gespräch oder ohne Mitteilungsrecht)
 struct ChatBannerView: View {
     let name: String
     let text: String

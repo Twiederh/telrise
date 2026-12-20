@@ -61,6 +61,11 @@ class MainActivity : AppCompatActivity() {
             i.action = null
             return
         }
+        if (i.action == Chat.ACTION_CHAT) {
+            i.getStringExtra(Chat.EXTRA_VON)?.let { Chat.oeffnen(it) }
+            i.action = null
+            return
+        }
         if (answer) {
             val id = i.getStringExtra(CallNotification.EXTRA_CALL) ?: return
             CallNotification.cancel(this, id)

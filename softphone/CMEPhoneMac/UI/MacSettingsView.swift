@@ -4,12 +4,13 @@ import AppKit
 struct MacSettingsView: View {
     /// Seiten als Seitenleiste im Fenster (TabView landete in der Titelleiste hinter »)
     private enum Page: String, CaseIterable, Identifiable {
-        case account = "Konto", calls = "Anrufe", audio = "Audio", desk = "Tischtelefon", log = "Protokoll"
+        case account = "Konto", calls = "Anrufe", chat = "Nachrichten", audio = "Audio", desk = "Tischtelefon", log = "Protokoll"
         var id: String { rawValue }
         var symbol: String {
             switch self {
             case .account: return "person.crop.circle"
             case .calls: return "phone.bubble"
+            case .chat: return "message"
             case .audio: return "waveform"
             case .desk: return "phone"
             case .log: return "text.alignleft"
@@ -30,6 +31,7 @@ struct MacSettingsView: View {
                 switch page {
                 case .account: AccountTab()
                 case .calls: GeneralTab()
+                case .chat: ChatTab()
                 case .audio: MediaTab()
                 case .desk: DeskPhoneTab()
                 case .log: LogTab()
@@ -46,7 +48,6 @@ struct MacSettingsView: View {
 private struct AccountTab: View {
     @EnvironmentObject private var settings: PhoneSettings
     @EnvironmentObject private var sip: SIPManager
-    @State private var manual = false
 
     var body: some View {
         Form {
@@ -80,9 +81,8 @@ private struct AccountTab: View {
                 HStack {
                     MacRegistrationBadge(status: sip.registration)
                     Spacer()
-                    Text(settings.jabberMode ? "direkt an \(settings.cmeIP) (\(settings.transport == .tcp ? "TCP" : "UDP"), wie Jabber)"
-                         : settings.useGateway && settings.gatewayHost.isEmpty ? "noch nichts von cme-web geholt"
-                         : settings.useGateway ? "über \(settings.gatewayHost):\(String(settings.gatewayPort))" : "direkt an \(settings.cmeHost)")
+                    Text(settings.gatewayHost.isEmpty ? "noch nichts von cme-web geholt"
+                         : "über \(settings.gatewayHost):\(String(settings.gatewayPort))")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if !settings.voicemailNumber.isEmpty {
@@ -90,21 +90,20 @@ private struct AccountTab: View {
                 }
                 LabeledContent("App-Version", value: BuildInfo.text).textSelection(.enabled)
             }
-            DisclosureGroup("Ohne cme-web / manuell", isExpanded: $manual) {
-                TextField("CME-Adresse", text: $settings.cmeHost)
-                Toggle("Über Kamailio (Gateway) statt direkt an CME", isOn: $settings.useGateway)
-                if settings.useGateway {
-                    TextField("Gateway", text: $settings.gatewayHost)
-                    Stepper("Port \(String(settings.gatewayPort))", value: $settings.gatewayPort, in: 1...65535)
-                }
-                Picker("Transport", selection: $settings.transport) {
-                    ForEach(SIPTransport.allCases) { Text($0.rawValue.uppercased()).tag($0) }
-                }
-                SecureField("Passwort (nur falls CME authentifiziert)", text: $settings.password)
-                Button("Übernehmen und neu anmelden") {
-                    sip.applyMediaSettings()
-                    sip.applyAccount()
-                }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ChatTab: View {
+    @EnvironmentObject private var settings: PhoneSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Ton auch bei geöffneter Unterhaltung", isOn: $settings.chatTon)
+            } footer: {
+                Text("Kurzer Ton, wenn in der gerade geöffneten Unterhaltung eine Nachricht ankommt. Nicht während eines Gesprächs und nicht bei „Nicht stören“.")
             }
         }
         .formStyle(.grouped)
@@ -116,14 +115,6 @@ private struct GeneralTab: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle("Wie ein Cisco-Telefon anmelden", isOn: $settings.ciscoLineMode)
-                    .onChange(of: settings.ciscoLineMode) { SIPManager.shared.applyAccount() }
-            } header: { Text("Shared Line") } footer: {
-                Text("Meldet den Mac wie Cisco Jabber direkt an der CME an (UDP, ohne Push-Gateway, Cisco-Merkmale, "
-                     + "Abo der eigenen Leitung). Nur so klingelt CME ihn auf einer Shared Line zusammen mit den Tischtelefonen an. "
-                     + "Cisco Jabber auf demselben Mac vorher beenden.")
-            }
             Section {
                 Toggle("Interne Gespräche lokal aufnehmen (nur Softphone)", isOn: $settings.localRecording)
                 HStack {

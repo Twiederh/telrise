@@ -80,6 +80,11 @@ class Settings(ctx: Context) {
         }
 
     /** „Nicht stören“: Konto ohne Anmeldung, Kamailio stellt diesem Gerät nichts zu (weder Push noch INVITE). */
+    /** Kurzer Ton bei einer neuen Nachricht, wenn die Unterhaltung gerade offen ist */
+    var chatTon: Boolean
+        get() = prefs.getBoolean("chatTon", true)
+        set(v) = prefs.edit().putBoolean("chatTon", v).apply()
+
     var doNotDisturb: Boolean
         get() = prefs.getBoolean("doNotDisturb", false)
         set(v) = prefs.edit().putBoolean("doNotDisturb", v).apply()

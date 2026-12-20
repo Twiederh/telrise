@@ -43,7 +43,8 @@ extern App g_app;
 
 // Infobereich
 void TrayUpdate();
-void TrayBalloon(const std::wstring &title, const std::wstring &text, bool leise = false);   // leise = NIIF_NOSOUND
+void TrayBalloon(const std::wstring &title, const std::wstring &text, bool leise = false,   // leise = NIIF_NOSOUND
+                 std::function<void()> klick = nullptr);                        // Klick auf die Meldung
 
 // Fenster
 void ShowDialpad(const std::string &number = "");

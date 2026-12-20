@@ -128,6 +128,47 @@ def test_normalisierung():
           "normalisiert gespeichert und gefunden")
 
 
+def test_papierkorb():
+    c, uhr, _ = neu()
+    m1 = c.senden("21", "22", "eins")
+    m2 = c.senden("22", "21", "zwei")
+    ids = lambda nr: sorted(m["id"] for m in c.abholen(nr, 0)["nachrichten"])
+    s = c.stand
+    check(c.loeschen("21", "22", "papierkorb", 10**6) > s, "Stand steigt")
+    korb, weg = c.loeschungen("21")
+    check(korb["22"]["bis"] == m2["id"] and not weg, "Papierkorb endet bei der letzten vorhandenen Nachricht")
+    check(c.loeschungen("22") == ({}, {}), "Gegenseite merkt nichts")
+    c.loeschen("21", "22", "zurueck")
+    check(c.loeschungen("21") == ({}, {}), "wiederhergestellt")
+    c.loeschen("21", "22", "papierkorb", m1["id"])
+    c.loeschen("21", "22", "endgueltig")
+    check(ids("21") == [m2["id"]] and ids("22") == [m1["id"], m2["id"]], "endgültig nur für die eigene Nummer")
+    m3 = c.senden("22", "21", "drei")
+    check(ids("21") == [m2["id"], m3["id"]], "neue Nachricht erscheint wieder")
+    c.loeschen("22", "21", "papierkorb", m1["id"])
+    uhr.t += 31 * 86400
+    c.aufraeumen(90)
+    check(ids("22") == [m2["id"], m3["id"]], "Papierkorb nach 30 Tagen geleert")
+    check(c._c.execute("SELECT COUNT(*) FROM nachricht").fetchone()[0] == 2, "von beiden gelöscht: ganz weg")
+    try:
+        c.loeschen("21", "22", "unsinn"); check(False, "unbekannte Aktion")
+    except C.ChatFehler:
+        check(True, "unbekannte Aktion abgelehnt")
+
+
+def test_papierkorb_adresse():
+    c, uhr, _ = neu()
+    m1 = c.senden("21", "Anna@example.net", "eins", "x@anlage.test")
+    c.loeschen("21", "anna@example.net", "papierkorb", m1["id"])
+    check(list(c.loeschungen("21")[0]) == ["anna@example.net"], "Adresse im Papierkorb")
+    c.loeschen("21", "anna@example.net", "endgueltig")
+    check([x["id"] for x in c.ausgang()] == [m1["id"]], "wartende Nachricht geht noch hinaus")
+    check(c.abholen("21", 0, adressen=True)["nachrichten"] == [], "für die Nummer weg")
+    c.ausgang(bis=m1["id"])
+    c.aufraeumen(90)
+    check(c._c.execute("SELECT COUNT(*) FROM nachricht").fetchone()[0] == 0, "nach dem Versand ganz weg")
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
