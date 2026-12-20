@@ -1,11 +1,17 @@
-"""Redundanz: zwei Server der Anlage ohne CME. Der Zweitserver spiegelt die Einstellungen und Telefondateien des
-Hauptservers und übernimmt die Leitungen der Anbieter, wenn der Hauptserver ausfällt oder aktualisiert wird.
+"""Redundanz: zwei Server der Anlage ohne CME. Der Server in Bereitschaft spiegelt die Einstellungen und Telefondateien
+des aktiven. Der Zweitserver übernimmt die Leitungen der Anbieter, wenn der Hauptserver ausfällt oder aktualisiert wird;
+was dann an ihm geändert wurde, holt sich der Hauptserver, bevor er wieder übernimmt.
 
   * Zustand <cfgdir>/redundanz.json (0600), nicht in der Datenbank: Die wird ja gespiegelt.
   * „aktiv“ = dieser Server meldet die Leitungen an (waehlplan.pjsip, Daten.passiv). Immer nur einer.
   * Verbindung: POST http://<partner>/client/v1/redundanz/<aktion>, Anfrage und Antwort mit AES-256-GCM versiegelt
     (gemeinsamer Schlüssel = Kopplungscode). Kein Weg über Traefik, also nur im eigenen Netz.
-  * Der Zweitserver holt (nie der Hauptserver), ersetzt seine Einstellungen und startet cme-web neu.
+  * Nur der aktive Server nimmt Änderungen an (sperre_anfrage, sperre_db). Der andere holt sie, ersetzt seine
+    Einstellungen und startet cme-web neu.
+  * „geändert“ = der aktive Server hat etwas, das der andere noch nicht hat: sein Stand weicht von „basis“ ab (dem Stand,
+    den beide zuletzt hatten). „unverteilt“ = das galt noch, als er in Bereitschaft ging; vor dem Ersetzen wird dann gesichert.
+  * Sehen sich beide nicht, sind beide aktiv und nehmen Änderungen an. Danach gilt der Stand des Servers, an dem geändert
+    wurde; haben beide geändert, gilt der Hauptserver und der Zweitserver sichert seinen vorher.
 
 Die Telefondateien (cisco_web) und /client/v1/info (phoneapp) nennen beide Server, siehe Redundanz.server().
 Jeder Server erzeugt Wählplan, Leitungen und Anmeldedaten der Geräte selbst aus den gespiegelten Einstellungen.
@@ -36,7 +42,8 @@ AUSFALL = 15             # s ohne gesunden aktiven Partner -> übernehmen
 AUSFALL_WEB = 90         # dasselbe, wenn nur cme-web des Partners fehlt, seine Telefonie (Kamailio) aber antwortet
 STABIL = 60              # s gesund, bevor der Hauptserver die Leitungen zurücknimmt
 ABGLEICH = 60            # s mindestens zwischen zwei Übernahmen der Einstellungen
-RUHE = 15                # s unverändert, bevor der Zweitserver eine Änderung holt
+RUHE = 15                # s unverändert, bevor der Server in Bereitschaft eine Änderung holt
+WARTEN = 45              # s, die eine Übergabe auf den Abgleich wartet
 CODE_GILT = 1800
 UHR = 60                 # s, um die die Uhren der beiden Server höchstens abweichen dürfen
 STUECK = 4 << 20
@@ -44,6 +51,14 @@ PFAD = "/client/v1/redundanz/"
 
 # Bleibt je Server: Zertifikat und dessen Zugang, gemeldete Apps, Stand des AD-Abgleichs
 LOKAL = ("cme-acme", "cme-sharedline-apps", "anmeldung-ad-stand")
+# Dürfen am Server in Bereitschaft trotzdem in die Datenbank: Fehlversuche und Codes der Anmeldung, Bindung an Pocket ID,
+# laufende Module dieses Servers (alles ersetzt der nächste Abgleich)
+DB_FREI = (*LOKAL, "anmeldung", "cme-users", "module")
+# Schreibende Anfragen, die nur diesen Server betreffen oder nichts ändern
+FREI = re.compile(r"/api/(redundanz|dienste|umgebung|acme|sip-trace|auth|voicemail/messages|recording/(files|active)"
+                  r"|vmapps/fax/(files|sent)|cisco/neustart)(/.*)?|/api/.*/(pruefen|test)")
+FREI_NICHT = ("/api/auth/passwort",)
+APPS_GESPERRT = re.compile(r"/client/v1/(praesenz/.*|standort/koppeln)")
 FLUECHTIG = {"standort": ("zuletzt",)}       # Spalten, die sich von selbst ändern (nicht im Fingerabdruck)
 CISCO_EIGEN = re.compile(r"(gesehen/.*|(.*/)?\..*|SEP[0-9A-F]+\.cnf\.xml|ATA[0-9A-F]+\.cnf\.xml|ITLSEP[0-9A-F]+\.tlv|dialplan\.xml|softkey_.*\.xml|SIP_Germany/g3-tones\.xml)")
 
@@ -236,12 +251,16 @@ class Redundanz:
         self.partner: dict = {}               # letzte Antwort
         self.partner_zeit = 0.0
         self.partner_fehler = ""
+        self._partner_stand = ""
         self._nonces: dict[bytes, float] = {}
         self._stand, self._stand_zeit, self._manifest = "", 0.0, None
         self._neu: tuple[str, float] = ("", 0.0)
         self._gesund = (0.0, False)
         self._abgleich_versuch = -1e9
         self._sicherung_versuch = -1e9
+        self._uebergabe = False               # Übergabe läuft: keine Änderungen mehr annehmen
+        self._sofort = False                  # nächster Takt gleicht ohne Wartezeit ab
+        self._eingriff = -1e9                 # zuletzt: Update, Zurück oder Einspielen angestoßen
         self.laeuft = ""                      # was gerade geschieht (Oberfläche)
         self.neustart = lambda: os._exit(0)   # Container startet neu (restart: unless-stopped)
         if self.gekoppelt and not demo:
@@ -260,6 +279,31 @@ class Redundanz:
     @property
     def passiv(self) -> bool:
         return self.gekoppelt and not self.z.get("aktiv")
+
+    @property
+    def gesperrt(self) -> bool:
+        """Keine Änderungen an den Einstellungen annehmen"""
+        return self.passiv or self._uebergabe
+
+    def sperrtext(self) -> str:
+        return ("Dieser Server ist in Bereitschaft und nimmt keine Änderungen an. Bitte am aktiven Server ändern: "
+                f"http://{self.z.get('partner', '')}/")
+
+    def sperre_anfrage(self, methode: str, pfad: str) -> bool:
+        """Schreibende Anfrage an den Server in Bereitschaft?"""
+        if not self.gesperrt or methode in ("GET", "HEAD", "OPTIONS"):
+            return False
+        if pfad.startswith("/client/"):
+            return bool(APPS_GESPERRT.fullmatch(pfad))
+        if pfad.startswith("/api/module/"):   # Module mit eigenem Dienst schaltet jeder Server für sich
+            import modul
+            return pfad.rsplit("/", 1)[1] not in modul.CONTAINER
+        return pfad.startswith("/api/") and (pfad in FREI_NICHT or not FREI.fullmatch(pfad))
+
+    def sperre_db(self, name: str) -> None:
+        """Auffangnetz für alles, was nicht über eine Anfrage kommt (Telefone, Hintergrund). Der Start selbst (Hauptfaden) darf."""
+        if self.gesperrt and name not in DB_FREI and threading.current_thread() is not threading.main_thread():
+            raise RedundanzFehler(self.sperrtext(), 409)
 
     def merken(self, **neu) -> None:
         with self.lock:
@@ -314,11 +358,25 @@ class Redundanz:
                 self._stand_zeit = time.monotonic()
             return self._stand, self._manifest
 
+    def geaendert(self, frisch: bool = False) -> bool:
+        """Gibt es hier etwas, das der andere Server noch nicht hat?"""
+        basis = self.z.get("basis")
+        return bool(basis) and self.stand(frisch)[0] != basis
+
+    def _bereitschaft(self) -> dict:
+        """Merker, wenn dieser Server in Bereitschaft geht: Was der andere nicht hat, ist „unverteilt“"""
+        return {"unverteilt": True, "stand": ""} if self.geaendert(frisch=True) else {}
+
+    def _uebernommen(self) -> dict:
+        """Merker, wenn dieser Server aktiv wird: Ab jetzt zählt jede Änderung"""
+        return {"basis": "?" if self.z.get("unverteilt") else self.stand(frisch=True)[0], "unverteilt": False}
+
     def status(self) -> dict:
         return {"rolle": self.rolle, "aktiv": bool(self.z.get("aktiv")), "gehalten": bool(self.z.get("gehalten")),
                 "gesund": self.gesund(), "version": os.environ.get("IMAGE_TAG", "").strip(),
                 "db": self.an.db.anlage().execute("PRAGMA user_version").fetchone()[0],
-                "stand": self.stand()[0] if self.rolle == "haupt" else self.z.get("stand", ""), "info": self.eigen()}
+                "stand": self.stand()[0] if self.z.get("aktiv") or not self.gekoppelt else self.z.get("stand", ""),
+                "geaendert": bool(self.z.get("aktiv")) and self.geaendert(), "info": self.eigen()}
 
     # ---------- Verbindung ----------
 
@@ -359,17 +417,21 @@ class Redundanz:
             if d.get("db") != meins["db"]:
                 raise RedundanzFehler("Beide Server brauchen dieselbe Version. Erst den anderen Server aktualisieren.")
             self.merken(gekoppelt=True, partner=adresse_pruefen(d.get("adresse")), partner_info=_info(d.get("info")),
-                        aktiv=True, gehalten=False, code_bis=0, eigene=str(d.get("ziel") or "")[:60])
+                        aktiv=True, gehalten=False, code_bis=0, eigene=str(d.get("ziel") or "")[:60],
+                        basis="?", unverteilt=False, stand="")
             self.start = self.gut = time.monotonic()
             print(f"Redundanz: Zweitserver {self.z['partner']} gekoppelt", flush=True)
             return {**self.status()}
         if aktion == "status":
             return self.status()
-        if aktion == "db" and self.rolle == "haupt":
+        if aktion == "db":
             stand, liste = self.stand(frisch=True)
             auszug = db_auszug(self.an.db.anlage())
             return {"stand": stand, "dateien": liste, "_roh": json.dumps(auszug).encode()}
-        if aktion == "datei" and self.rolle == "haupt":
+        if aktion == "holen":                 # vor einer Übergabe: gleich abgleichen
+            self._sofort = True
+            return {}
+        if aktion == "datei":
             p, ab = self.dateien.pfad(str(d.get("name"))), int(d.get("ab") or 0)
             try:
                 with p.open("rb") as f:
@@ -380,10 +442,23 @@ class Redundanz:
         if aktion == "uebernehmen":
             if not self.gesund():
                 raise RedundanzFehler("Asterisk antwortet auf dem anderen Server nicht.")
+            if d.get("geaendert") and d.get("stand") != self.z.get("stand") and d.get("db") == self.status()["db"]:
+                self._sofort = True
+                raise RedundanzFehler("Der andere Server hat die letzten Änderungen noch nicht. Bitte gleich noch einmal versuchen.")
             self.umschalten(True, "der andere Server gibt ab", gehalten=bool(d.get("gehalten")))
             return {"aktiv": True}
         if aktion == "abgeben":
-            self.umschalten(False, "der andere Server übernimmt", gehalten=False)
+            with self.umschaltsperre:
+                if self.z.get("aktiv"):
+                    self._uebergabe = True    # ab hier keine Änderung mehr, sonst ginge sie verloren
+                    try:
+                        # Ältere Fassungen schicken keinen Stand, bei verschiedenen Versionen geht kein Abgleich
+                        gleich = d.get("stand") == self.stand(frisch=True)[0]
+                        if "stand" in d and d.get("db") == self.status()["db"] and not gleich and self.geaendert():
+                            raise RedundanzFehler("Auf dem anderen Server gibt es Änderungen, die erst übertragen werden.")
+                        self.umschalten(False, "der andere Server übernimmt", gehalten=False, verteilt=gleich)
+                    finally:
+                        self._uebergabe = False
             return {"aktiv": False}
         if aktion == "entkoppeln":
             self._entkoppelt()
@@ -414,7 +489,8 @@ class Redundanz:
         antwort, _ = _rufen(partner, key, "koppeln", {"adresse": eigene, "ziel": partner, "db": self.status()["db"], "info": {
             **self.eigen(), "web": f"http://{eigene}"}}, 15)
         self.merken(rolle="zweit", gekoppelt=True, partner=partner, schluessel=base64.b64encode(key).decode(), eigene=eigene,
-                    partner_info=_info(antwort.get("info")), aktiv=False, gehalten=False, stand="", abgleich=0, sicherung=sicherung)
+                    partner_info=_info(antwort.get("info")), aktiv=False, gehalten=False, stand="", abgleich=0, sicherung=sicherung,
+                    basis="", unverteilt=False)
         self.start = self.gut = time.monotonic()
         self.partner, self.partner_zeit = antwort, time.time()
         self.anwenden(False)
@@ -454,10 +530,14 @@ class Redundanz:
 
     # ---------- Umschalten ----------
 
-    def umschalten(self, aktiv: bool, grund: str, gehalten: bool | None = None) -> None:
+    def umschalten(self, aktiv: bool, grund: str, gehalten: bool | None = None, verteilt: bool = False) -> None:
+        """verteilt: Der andere Server hat nachweislich alles von hier"""
         with self.umschaltsperre:
             vorher = bool(self.z.get("aktiv"))
-            self.merken(aktiv=aktiv, seit=time.time(), **({} if gehalten is None else {"gehalten": gehalten}))
+            self.merken(aktiv=aktiv, seit=time.time(), **({} if gehalten is None else {"gehalten": gehalten}),
+                        **(self._uebernommen() if aktiv and not vorher else {}))
+            if vorher and not aktiv:          # erst jetzt: Änderungen sind schon gesperrt
+                self.merken(**({"stand": self.stand()[0]} if verteilt else self._bereitschaft()))
             self.gut = time.monotonic()
             if vorher != aktiv:
                 print(f"Redundanz: {'aktiv' if aktiv else 'in Bereitschaft'} ({grund})", flush=True)
@@ -493,31 +573,67 @@ class Redundanz:
             self.abgeben("von Hand", gehalten=not zurueck)
 
     def abgeben(self, grund: str, gehalten: bool) -> None:
+        self._partner_holen_lassen()
         with self.umschaltsperre:
             self.umschalten(False, grund, gehalten=gehalten)
+            stand = self.stand()[0]
             try:
-                a, _ = self.rufen("uebernehmen", {"gehalten": gehalten}, 20)
+                a, _ = self.rufen("uebernehmen", {"gehalten": gehalten, "stand": stand, "geaendert": bool(self.z.get("unverteilt")),
+                                                  "db": self.status()["db"]}, 20)
                 if not a.get("aktiv"):
                     raise RedundanzFehler("Der andere Server hat nicht übernommen.")
+                if self.z.get("unverteilt") and self._partner_stand == stand:
+                    self.merken(unverteilt=False, stand=stand)
             except RedundanzFehler:
                 self.umschalten(True, "der andere Server hat nicht übernommen", gehalten=False)
                 raise
+
+    def _partner_holen_lassen(self) -> None:
+        """Vor einer Übergabe: Der andere Server holt die letzten Änderungen (startet dabei cme-web neu), höchstens WARTEN s"""
+        self._partner_stand = ""
+        ende, gebeten = time.monotonic() + WARTEN, False
+        while True:
+            try:
+                p, _ = self.rufen("status")
+                self._partner_stand = p.get("stand") or ""
+                if not self.geaendert(frisch=True) or self._partner_stand == self.stand()[0] or p.get("db") != self.status()["db"]:
+                    return
+                if not gebeten:
+                    gebeten = True
+                    try:
+                        self.rufen("holen")
+                    except NichtErreichbar:
+                        raise
+                    except RedundanzFehler:   # ältere Fassung: holt im eigenen Takt
+                        pass
+            except NichtErreichbar:
+                pass                          # startet gerade neu
+            if time.monotonic() > ende:
+                raise RedundanzFehler("Der andere Server hat die letzten Änderungen noch nicht übernommen. Bitte gleich noch einmal versuchen.")
+            time.sleep(1)
 
     def uebernehmen(self, grund: str, gehalten: bool = False) -> None:
         with self.umschaltsperre:
             if not self.gesund():
                 raise RedundanzFehler("Asterisk antwortet auf diesem Server nicht.")
-            self.rufen("abgeben", {}, 20)
+            try:
+                self.rufen("abgeben", {"stand": self.z.get("stand", ""), "db": self.status()["db"]}, 20)
+            except NichtErreichbar:
+                raise
+            except RedundanzFehler:
+                self._sofort = True
+                raise
             self.umschalten(True, grund, gehalten=gehalten)
 
     def vor_eingriff(self) -> None:
         """Vor Update, Zurück oder Einspielen auf diesem Server: Leitungen an den anderen geben, wenn er gesund ist"""
+        self._eingriff = time.monotonic()     # jetzt keinen Abgleich beginnen, der cme-web neu startet
         if self.gekoppelt and self.z.get("aktiv"):
             try:
                 a, _ = self.rufen("status")
                 if a.get("gesund"):
                     self.abgeben("Wartung", gehalten=False)
-                    self.start = time.monotonic()
+                    self.start = self._eingriff = time.monotonic()
             except RedundanzFehler as e:
                 print(f"Redundanz: vor der Wartung nicht übergeben ({e})", flush=True)
 
@@ -530,9 +646,9 @@ class Redundanz:
         except RedundanzFehler:
             a = {}
         if a.get("aktiv") and a.get("gesund") and self.z.get("aktiv"):
-            self.merken(aktiv=False, grund="nach dem Start: der andere Server ist aktiv")
-        elif not a.get("aktiv") and self.rolle == "haupt" and not self.z.get("aktiv"):
-            self.merken(aktiv=True, gehalten=False, grund="nach dem Start: der andere Server ist nicht aktiv")
+            self.merken(aktiv=False, grund="nach dem Start: der andere Server ist aktiv", **self._bereitschaft())
+        elif a and not a.get("aktiv") and self.rolle == "haupt" and not self.z.get("aktiv"):
+            self.merken(aktiv=True, gehalten=False, grund="nach dem Start: der andere Server ist nicht aktiv", **self._uebernommen())
 
     def _agent_frei(self) -> bool:
         if not self.agent:
@@ -566,18 +682,28 @@ class Redundanz:
         if self.z.get("aktiv"):
             if p.get("aktiv") and p.get("gesund") and not ich:
                 self.umschalten(False, "Asterisk antwortet hier nicht, der andere Server hat übernommen", gehalten=False)
-            elif p.get("aktiv") and p.get("gesund") and self.rolle == "zweit":
-                self.umschalten(False, "der Hauptserver ist wieder aktiv", gehalten=False)
+            elif p.get("aktiv") and p.get("gesund"):
+                # Beide aktiv (sie haben sich nicht gesehen): Es bleibt, wer Änderungen hat, sonst der Hauptserver
+                ich_neu, er_neu = self.geaendert(frisch=True), bool(p.get("geaendert"))
+                if ich_neu == er_neu and self.rolle == "zweit" or er_neu and not ich_neu:
+                    self.umschalten(False, "beide Server waren aktiv", gehalten=False)
+            elif p and p.get("stand") and self.z.get("basis") != p["stand"] == self.stand()[0]:
+                self.merken(basis=p["stand"])
             return
-        if ich and jetzt - self.gut > self._frist(p):
+        if ich and jetzt - self.gut > self._frist(p) and (self.rolle == "haupt" or self.z.get("abgleich")):
             self.umschalten(True, "der andere Server ist ausgefallen", gehalten=False)
             return
         if self.rolle == "haupt" and p.get("aktiv") and not self.z.get("gehalten") and ich \
-                and jetzt - max(self.gesund_seit, self.start) > STABIL and self._agent_frei():
+                and jetzt - max(self.gesund_seit, self.start) > STABIL and self._aktuell(p) and self._agent_frei():
             self.uebernehmen("wieder bereit")
             return
-        if self.rolle == "zweit" and p:
+        if p.get("aktiv"):
             self.abgleich_pruefen(p, jetzt)
+
+    def _aktuell(self, p: dict) -> bool:
+        """Hauptserver: nichts mehr vom Zweitserver zu holen? Bei verschiedenen Versionen geht es nicht, dann gilt der Stand hier;
+        der Zweitserver sichert seinen, bevor er ersetzt wird."""
+        return not p.get("geaendert") or p.get("stand") == self.z.get("stand") or p.get("db") != self.status()["db"]
 
     def _frist(self, p: dict) -> float:
         if p:                                 # antwortet, ist aber nicht aktiv oder nicht gesund: der Hauptserver zuerst
@@ -597,14 +723,17 @@ class Redundanz:
                 print(f"Redundanz: {type(e).__name__}: {e}", flush=True)
             time.sleep(TAKT)
 
-    # ---------- Abgleich (nur am Zweitserver) ----------
+    # ---------- Abgleich (nur am Server in Bereitschaft) ----------
 
-    def abgleich_pruefen(self, p: dict, jetzt: float, sofort: bool = False) -> None:
+    def abgleich_pruefen(self, p: dict, jetzt: float) -> None:
+        sofort = self._sofort
         stand = p.get("stand") or ""
         if p.get("db") != self.status()["db"]:
             self.merken_fehler("Die Server laufen mit verschiedenen Versionen. Bis beide gleich sind, wird nicht abgeglichen.")
             return
-        if not stand or (stand == self.z.get("stand") and not sofort):
+        # Der Hauptserver holt nur, was am Zweitserver geändert wurde; sonst behält er seinen Stand und übernimmt wieder
+        if not stand or stand == self.z.get("stand") or (self.rolle == "haupt" and not p.get("geaendert") and not sofort):
+            self._sofort = False
             self.merken_fehler("")
             return
         if stand != self._neu[0]:
@@ -614,8 +743,9 @@ class Redundanz:
             return
         if not sofort and not self.z.get("stand") and jetzt - self._abgleich_versuch < 20:
             return
-        if not self._gesichert():
+        if jetzt - self._eingriff < 60 or not self._gesichert() or not self._agent_frei():
             return
+        self._sofort = False
         self._abgleich_versuch = jetzt
         self.abgleichen()
 
@@ -624,20 +754,28 @@ class Redundanz:
             self.merken(fehler=text)
 
     def _gesichert(self) -> bool:
-        """Sicherung von vor dem Koppeln fertig? Erst danach wird etwas ersetzt."""
+        """Sicherung von vor dem Koppeln fertig? Erst danach wird etwas ersetzt. Ebenso, wenn es hier Änderungen gibt,
+        die der andere Server nie bekommen hat."""
+        if self.z.get("unverteilt") and self.agent:
+            try:
+                self.merken(sicherung=self.agent.aufruf("POST", "/sicherung", {})["auftrag"], unverteilt=False)
+                print("Redundanz: Änderungen dieses Servers fehlen dem anderen, sie werden vor dem Abgleich gesichert", flush=True)
+            except Exception as e:  # noqa: BLE001
+                self.merken_fehler(f"Sicherung vor dem Abgleich: {e}")
+                return False
         aid = self.z.get("sicherung")
         if not aid or not self.agent:
             return True
         try:
             a = self.agent.aufruf("GET", f"/auftrag/{aid}")
         except Exception as e:  # noqa: BLE001
-            self.merken_fehler(f"Sicherung vor dem ersten Abgleich: {e}")
+            self.merken_fehler(f"Sicherung vor dem Abgleich: {e}")
             return False
         if a.get("zustand") == "fertig":
             self.merken(sicherung="")
             return True
         if a.get("zustand") == "fehler":
-            self.merken_fehler(f"Die Sicherung vor dem ersten Abgleich ist gescheitert: {a.get('meldung')}")
+            self.merken_fehler(f"Die Sicherung vor dem Abgleich ist gescheitert: {a.get('meldung')}")
             if time.monotonic() - self._sicherung_versuch > 120:       # von selbst noch einmal
                 self._sicherung_versuch = time.monotonic()
                 try:
@@ -673,7 +811,7 @@ class Redundanz:
                     for n in ist.keys() - soll.keys():
                         if n != "datei/schluessel":
                             self.dateien.pfad(n).unlink(missing_ok=True)
-                    self.merken(stand=kopf["stand"], abgleich=time.time(), fehler="")
+                    self.merken(stand=kopf["stand"], abgleich=time.time(), fehler="", unverteilt=False)
             finally:
                 for tmp, _ in fertig:
                     tmp.unlink(missing_ok=True)
@@ -759,6 +897,13 @@ def register(app, an, red: Redundanz) -> None:
                 and (request.get_json(silent=True) or request.path.endswith("zurueck")):
             red.vor_eingriff()
 
+    @app.before_request
+    def redundanz_sperre():
+        if red.sperre_anfrage(request.method, request.path):
+            return jsonify(ok=False, error=red.sperrtext()), 409
+
+    an.db.sperre = red.sperre_db
+
     def eigene() -> str:
         host = request.host
         return host if an.host_ip and host.split(":")[0] == an.host_ip and ":" in host else \
@@ -776,8 +921,8 @@ def register(app, an, red: Redundanz) -> None:
                        code_bis=red.z.get("code_bis", 0) if not red.gekoppelt else 0, seit=red.z.get("seit", 0),
                        grund=red.z.get("grund", ""), fehler=red.z.get("fehler", ""), abgleich=red.z.get("abgleich", 0),
                        laeuft=red.laeuft, server=[s["host"] for s in red.server()],
-                       abgeglichen=bool(p) and (red.z if red.rolle == "zweit" else p).get("stand") ==
-                       (p.get("stand") if red.rolle == "zweit" else red.stand()[0]))
+                       abgeglichen=bool(p) and (not red.geaendert() if red.z.get("aktiv") else
+                                                red.z.get("stand") == p.get("stand") or red.rolle == "haupt" and not p.get("geaendert")))
 
     @app.post("/api/redundanz/code")
     def redundanz_code():
@@ -810,10 +955,10 @@ def register(app, an, red: Redundanz) -> None:
 
     @app.post("/api/redundanz/abgleichen")
     def redundanz_abgleichen():
-        if red.rolle != "zweit" or not red.gekoppelt or red.z.get("aktiv"):
-            raise RedundanzFehler("Abgleichen geht nur am Zweitserver, solange er in Bereitschaft ist.", 409)
+        if not red.passiv:
+            raise RedundanzFehler("Abgleichen geht nur am Server in Bereitschaft.", 409)
         red.merken(stand="")                  # der nächste Takt holt alles neu
-        red._abgleich_versuch = -1e9
+        red._sofort = True
         return jsonify(ok=True)
 
 

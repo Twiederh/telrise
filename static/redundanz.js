@@ -1,4 +1,4 @@
-// Tab „Redundanz“ (nur ohne CME): zwei Server, der zweite spiegelt die Einstellungen und übernimmt die Leitungen.
+// Tab „Redundanz“ (nur ohne CME): zwei Server, der in Bereitschaft spiegelt den aktiven.
 // Server: redundanz.py (/api/redundanz…). Helfer aus anlage.js ($, esc, api, badge).
 (() => {
   const karte = document.getElementById("redundanz-card");
@@ -8,18 +8,18 @@
   const post = (pfad, d = {}) => holen(`/api/redundanz/${pfad}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
   let D = null, code = null, meldung = null, beschaeftigt = false;
 
-  // Auf jeder Seite der Anlage sichtbar: Am Zweitserver gehen Änderungen beim nächsten Abgleich verloren
+  // Auf jeder Seite der Anlage sichtbar: Änderungen nimmt nur der aktive Server an
   function banner() {
     let b = document.getElementById("redundanz-banner");
-    const an = D && D.gekoppelt && D.rolle === "zweit";
+    const an = D && D.gekoppelt && !D.aktiv;
     if (!an) { if (b) b.remove(); return; }
     if (!b) {
       b = document.createElement("div");
       b.id = "redundanz-banner"; b.className = "msg warn"; b.style.margin = "0 0 12px";
       document.querySelector("main").prepend(b);
     }
-    b.innerHTML = `Das ist der Zweitserver. Änderungen hier werden überschrieben, bitte am
-      <a href="http://${esc(D.partner)}/">Hauptserver</a> ändern.`;
+    b.innerHTML = `Dieser Server ist in Bereitschaft und nimmt keine Änderungen an. Bitte am
+      <a href="http://${esc(D.partner)}/">aktiven Server</a> ändern.`;
   }
 
   function ohne() {
@@ -63,9 +63,12 @@
         ${D.seit ? `<p class="muted">Letzter Wechsel ${esc(zeit(D.seit))}: dieser Server ${D.aktiv ? "aktiv" : "in Bereitschaft"}${D.grund ? ` (${esc(D.grund)})` : ""}</p>` : ""}
         ${D.gehalten ? `<div class="hint">Von Hand umgeschaltet: Der Hauptserver übernimmt erst wieder, wenn Sie zurückschalten.</div>` : ""}
         <button type="button" data-r="umschalten" ${beschaeftigt || !D.partner_da ? "disabled" : ""}>${D.aktiv === haupt ? "Auf den Zweitserver umschalten" : "Auf den Hauptserver zurückschalten"}</button>
-        ${haupt ? "" : `<button type="button" data-r="abgleichen" ${beschaeftigt || D.aktiv ? "disabled" : ""}>Jetzt abgleichen</button>`}
+        ${D.aktiv ? "" : `<button type="button" data-r="abgleichen" ${beschaeftigt || !D.partner_da ? "disabled" : ""}>Jetzt abgleichen</button>`}
         <button type="button" data-r="entkoppeln" ${beschaeftigt ? "disabled" : ""}>Entkoppeln</button>
-        <div class="hint">Laufende Gespräche bleiben beim Umschalten bestehen. Fällt ein Server aus, brechen sie ab; der andere übernimmt nach etwa 30 Sekunden.</div></div>
+        <div class="hint">Laufende Gespräche bleiben beim Umschalten bestehen. Fällt ein Server aus, brechen sie ab; der andere übernimmt nach etwa 30 Sekunden.
+          Änderungen nimmt immer nur der aktive Server an. Was am Zweitserver geändert wurde, holt der Hauptserver, bevor er wieder übernimmt.
+          Sehen sich beide Server nicht, sind beide aktiv: Wurde dann an beiden geändert, gelten die Änderungen des Hauptservers, der Stand des
+          Zweitservers liegt als Sicherung unter Dienste und Updates.</div></div>
       <h3>Telefone</h3><div class="body">
         <p>DHCP-Option 150: <span class="mono">${esc(D.server.join(", "))}</span>. Die Cisco-Telefone danach einmal neu starten, dann kennen sie beide Server.</p>
         <div class="hint">Andere Tischtelefone (Gigaset u. a.) brauchen den zweiten Server als Ersatz-Server in ihren eigenen Einstellungen.
