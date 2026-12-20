@@ -284,7 +284,7 @@ def register(app, an) -> dict:
             if not any(v.get("cisco") for v in m.values()) and not ordner.exists():
                 return
             try:
-                cisco_geraete.schreiben(ordner, m, anzeige_fn(), umgebung(), intern())
+                cisco_geraete.schreiben(ordner, m, anzeige_fn(), {**umgebung(), "amt": an.einstellungen()["amt"]}, intern())
                 zustand["letzter_fehler"] = ""
             except (OSError, KeyError, ValueError) as e:
                 meldung = type(e).__name__

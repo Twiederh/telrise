@@ -944,6 +944,21 @@ def a4_ohne_abgehende_nummer(lab):
 
 
 @amtslauf
+def a23_amtsholung(lab):
+    a = lab.phone("LABa")
+    ruf("PUT", "/api/anlage/einstellungen", {"amt": True})
+    try:
+        time.sleep(2)
+        for gewaehlt, soll in (("02345", "+4961872345"), ("0999", "+496187999"), ("006187999", "+496187999"),
+                               ("061872345", "+4961872345")):
+            waehlen(a, gewaehlt).hangup()
+            check(gesehen()[-1][0] == soll, f"{gewaehlt}: das Amt sieht {gesehen()[-1]}")
+        check(ruf("GET", "/api/anlage")["einstellungen"]["hinweis_ruf"] is True, "hinweis_ruf überschrieben")
+    finally:
+        ruf("PUT", "/api/anlage/einstellungen", {"amt": False})
+
+
+@amtslauf
 def a5_ausland(lab):
     a = lab.phone("LABa")
     for teuer in ("0033123456789", "+33123456789", "0900123456", "11833"):

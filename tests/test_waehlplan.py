@@ -1,5 +1,5 @@
 """Wählplan für Asterisk aus den Daten von cme-web (waehlplan.py)"""
-import os, re, sys
+import dataclasses, os, re, sys
 from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from waehlplan import Daten, aktion_anlage, confbridge, e164, erzeugt, extensions, leitungen_ohne_anmeldung, mailboxes, pjsip, ueber_kamailio
@@ -761,6 +761,21 @@ fe_ = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../asterisk
 check("#include cme/extensions_confwait.conf" in fe_, "Warteraum eingebunden")
 
 # --- Rückweg von Jigasi: nur Anschlüsse und Gruppen ---
+def test_amtsholung():
+    from waehlplan import ohne_amt
+    for gewaehlt, soll in {"02345": "2345", "0991234": "991234", "006912345": "06912345", "000431234567": "00431234567",
+                           "001711234567": "01711234567", "01711234567": "01711234567", "0115": "115",
+                           "0110": "110", "06912345678": "06912345678", "00496912345678": "00496912345678",
+                           "0004969123456": "004969123456", "+4969123": "+4969123", "23456": "23456"}.items():
+        check(ohne_amt(gewaehlt, "6187") == soll, f"Amtsholung {gewaehlt} -> {ohne_amt(gewaehlt, '6187')}")
+    aus, an = extensions(daten()), extensions(dataclasses.replace(daten(), amt=True))
+    check("AMT" not in aus and "0112" not in aus, "ohne Amtsholung Wählplan wie bisher")
+    check("exten => 0112,1,Goto(notruf,112,1)" in an and an.count("Set(AMT=1)") == 1, "mit Amtsholung 0112 und Kennzeichen")
+
+
+test_amtsholung()
+
+
 def test_von_jitsi_nur_anschluesse():
     d = daten()
     dj = Daten(d.standorte, d.anschluesse, d.gruppen, [], [], menues=[menue(7, "40", {"1": {"action": "dial", "target": "21"}})],

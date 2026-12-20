@@ -149,6 +149,13 @@ class Umleitungen:
     def _vom_telefon(self, e: dict) -> None:
         nr, art, ziel = e.get("Nummer", ""), e["Art"], e.get("Ziel", "")
         try:
+            d = self.an.daten()
+            if d.amt and ziel not in interne_ziele(d):      # am Telefon gewählt: mit Amtsholung wie jeder Anruf
+                a = self.anschluss(d, nr)
+                ort = next((s["vorwahl"] for s in d.standorte if s["id"] == a["standort"]), "")
+                kurz = waehlplan.ohne_amt(ziel, ort)
+                # kurze Ortsnummer (0 2345): gleich mit Vorwahl, sonst gälte sie als interne Nummer. 110/112 lehnt setzen ab
+                ziel = kurz if kurz == ziel or kurz in ("110", "112") else waehlplan.e164(kurz, ort) or kurz
             self.setzen(nr, {art: ziel})
             ok = "1"
             print(f"Rufumleitung: {nr} am Telefon geändert ({ARTEN[art]}: {'an' if ziel else 'aus'})", flush=True)

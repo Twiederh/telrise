@@ -62,18 +62,20 @@ def zeitzone(tz):
     return "Greenwich Standard Time"
 
 
-def dialplan(nummern):
+def dialplan(nummern, amt=False):
     """dialplan.xml: 110/112 zuerst, je interne Nummer eine genaue Regel, zuletzt `*` (Ende nach 3 s).
 
     Eine Nummer, die Anfang einer anderen internen Nummer oder von 110/112 ist, wartet 3 s (sonst
     würde z. B. 21 vor 210 oder 11 vor 110 abgeschickt); alle anderen gehen sofort (Timeout 0)."""
-    notruf = ["110", "112"]
+    notruf = ["110", "112"]              # amt: Amtsholung, auch mit 0 davor
     intern = []
     for n in nummern:
         n = str(n)
         if n.isdigit() and n not in notruf and n not in intern:
             intern.append(n)
     z = ['  <TEMPLATE MATCH="%s" Timeout="0" User="Phone"/>' % n for n in notruf]
+    if amt:
+        z += ['  <TEMPLATE MATCH="0%s" Timeout="0" User="Phone"/>' % n for n in notruf]
     for n in intern:
         warten = any(m != n and m.startswith(n) for m in intern + notruf)
         z.append('  <TEMPLATE MATCH="%s" Timeout="%d" User="Phone"/>' % (n, 3 if warten else 0))
@@ -372,7 +374,7 @@ def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
             fertig.add(itl)
         _atomar(ordner / d["datei"], d["text"], 0o640)
         fertig.add(d["datei"])
-    _atomar(ordner / "dialplan.xml", dialplan(nummern + [str(n) for n in intern]), 0o644)
+    _atomar(ordner / "dialplan.xml", dialplan(nummern + [str(n) for n in intern], umgebung.get("amt", False)), 0o644)
     _atomar(ordner / "softkey_cme.xml", softkeys(), 0o644)
     eigene = {"softkey_%s.xml" % i: s for i, s in ((umgebung.get("softkeys") or {}).get("sets") or {}).items()}
     for datei, sets in eigene.items():

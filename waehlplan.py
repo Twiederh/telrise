@@ -55,6 +55,7 @@ class Daten:
     wahlrechte: dict = field(default_factory=dict)      # Wahlberechtigung je Anschluss, fehlt = unbeschränkt
     telefonbuch: list | tuple = ()  # (Rufnummer, Name) aus dem Telefonbuch für „Namen beim Klingeln“
     ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn cme-web nicht antwortet)
+    amt: bool = False               # Amtsholung: 0 vor Nummern nach draußen (Einstellung in cme-anlage)
     passiv: bool = False            # Redundanz (redundanz.py): Der andere Server meldet die Leitungen an
 
 
@@ -101,6 +102,18 @@ def e164(gewaehlt: str, vorwahl: str) -> str:
     else:
         nr = f"+49{vorwahl}{gewaehlt}" if vorwahl and gewaehlt else ""
     return nr if re.fullmatch(r"\+(?!490)[1-9][0-9]{4,16}", nr) else ""
+
+
+def ohne_amt(gewaehlt: str, vorwahl: str) -> str:
+    """Amtsholung: gewählte Nummer ohne die erste 0. Dieselben Regeln wie der Kontext amt im Wählplan."""
+    if not gewaehlt.startswith("0"):
+        return gewaehlt
+    r = gewaehlt[1:]
+    if r.startswith("0"):
+        return gewaehlt if r.startswith("049") and len(r) > 12 else r
+    if r.startswith("11"):
+        return r
+    return gewaehlt if not vorwahl or r.startswith("1") or len(r) + len(vorwahl) > 11 else r
 
 
 def format_nummer(format: str, nr: str) -> str:
@@ -354,11 +367,14 @@ def extensions(d: Daten) -> str:
            *([f"exten => {CFWD}-*98,1,Set(UMZIEL=voicemail)\n same => n,Goto(umleitung-taste,immer,1)"] if d.voicemail else []),
            f"exten => _{CFWD}-.,1,Set(UMZIEL=${{FILTER(0-9+*#,${{EXTEN:{len(CFWD) + 1}}})}})\n same => n,Goto(umleitung-taste,immer,1)",
            "exten => 110,1,Goto(notruf,110,1)",
-           "exten => 112,1,Goto(notruf,112,1)"]
+           "exten => 112,1,Goto(notruf,112,1)",
+           # Amtsholung: auch mit der gewohnten 0 davor
+           *(["exten => 0110,1,Goto(notruf,110,1)", "exten => 0112,1,Goto(notruf,112,1)"] if d.amt else [])]
     # Interne Nummern haben höchstens 5 Stellen und gehen vor. Alles andere prüft der Kontext raus.
     for muster in ("_+X.", "_0X.", "_[1-9]XXXX!", "_11X"):
         out += [f"exten => {muster},1,Set(GEWAEHLT=${{FILTER(0-9+,${{EXTEN}})}})",
                 " same => n,Set(FREMD=$[${LEN(${EXTEN})} - ${LEN(${GEWAEHLT})}])",
+                *([" same => n,Set(AMT=1)"] if d.amt and muster == "_0X." else []),
                 " same => n,Goto(raus,s,1)"]
     for a in d.anschluesse:
         out += [f"exten => {a['nummer']},1,Gosub(anrufer,s,1)",

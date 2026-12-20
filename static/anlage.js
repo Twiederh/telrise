@@ -379,7 +379,11 @@ async function api(path, opts = {}) {
         <div class="hint">Jedes X übernimmt die Ziffer an derselben Stelle vom Ende der Rufnummer: XXX macht aus …4191286 die 286,
           1XX aus …4191078 die 178. Das Muster füllt beim Anlegen die interne Nummer vor.</div>
         <label class="check"><input type="checkbox" id="hinweis-ruf" ${D.einstellungen.hinweis_ruf ? "checked" : ""}>
-          Tischtelefone klingeln kurz, wenn ein Gespräch länger als 3 Sekunden gehalten wird. Abheben übernimmt es.</label></div>
+          Tischtelefone klingeln kurz, wenn ein Gespräch länger als 3 Sekunden gehalten wird. Abheben übernimmt es.</label>
+        <label class="check"><input type="checkbox" id="amt" ${D.einstellungen.amt ? "checked" : ""}>
+          Amtsholung: nach draußen mit einer 0 davor wählen.</label>
+        <div class="hint">Ortsnummer 0 2345, mit Vorwahl 0 069 …, Ausland 0 00 43 …. Interne Nummern ohne 0. Der Notruf geht mit und ohne 0.
+          Nummern ab 5 Stellen ohne 0 am Anfang gelten weiter als Ortsnummer. Nummern mit + und Mobilnummern gehen auch ohne Amts-0.</div></div>
       <table><thead><tr><th>Rufnummer</th><th>Intern</th><th>Name</th>${mehrere ? "<th>Standort</th>" : ""}<th>Geräte</th><th></th></tr></thead><tbody>
       ${D.anschluesse.map(a => `<tr><td class="mono">${esc(a.rufnummer || "")}</td><td class="mono">${esc(a.nummer)}</td><td>${esc(a.name)}</td>
         ${mehrere ? `<td>${esc(ort[a.standort])}</td>` : ""}
@@ -781,8 +785,9 @@ async function api(path, opts = {}) {
       }
       return;
     }
-    if (e.target.id !== "hinweis-ruf") return;
-    const r = await api("/api/anlage/einstellungen", { method: "PUT", body: JSON.stringify({ hinweis_ruf: e.target.checked }) });
+    const feld = { "hinweis-ruf": "hinweis_ruf", amt: "amt" }[e.target.id];
+    if (!feld) return;
+    const r = await api("/api/anlage/einstellungen", { method: "PUT", body: JSON.stringify({ [feld]: e.target.checked }) });
     if (!r.ok) alert(r.error || "Fehler");
     load();
   });

@@ -105,6 +105,7 @@ check(t.count("geheimXYZ") == 1 and "<displayName>{{KENNWORT}} {{HOST}}</display
 check(re.search(r"<versionStamp>\d+</versionStamp>", t), "Stand eingesetzt")
 
 # Wählplan
+assert 'MATCH="0112" Timeout="0"' in cg.dialplan(["21"], amt=True) and "0112" not in cg.dialplan(["21"])
 dp = cg.dialplan(["21", "210", "12", "123", "11"])
 regeln = re.findall(r'MATCH="([^"]*)" Timeout="(\d)"', dp)
 check(regeln[:2] == [("110", "0"), ("112", "0")], "110/112 zuerst, Timeout 0")
