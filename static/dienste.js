@@ -75,7 +75,7 @@
       else meldung = { ok: false, text: j.error };
       return;
     }
-    D = j; render();
+    D = j; window.tabZeigen && window.tabZeigen("tab-dienste"); render();
   }
 
   async function versionenLaden(frisch) {
@@ -172,7 +172,7 @@
 
   laden().then(() => { if (D) versionenLaden(false); });
   setInterval(() => {      // Zustand der Dienste auffrischen, wenn die Karte sichtbar ist und nichts läuft
-    if (++takt % 10 || auftrag || document.hidden || $("#tab-einstellungen").hidden || !D) return;
+    if (++takt % 10 || auftrag || document.hidden || $("#tab-dienste").hidden || !D) return;
     laden();
   }, 3000);
 })();
