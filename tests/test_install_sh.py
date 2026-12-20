@@ -1138,4 +1138,61 @@ r = v_lauf("--rand", CME_ZIEL=r_ziel, CME_LOG=TMP / "rand-log" / "install.log", 
            SS_TCP=tcp_st, SS_UDP=udp_st, DOCKER_PS="0123456789ab")
 check(r.returncode == 0 and not zustaende(), f"--rand: zweiter Lauf ohne Code ({(r.stdout + r.stderr)[-300:]})")
 
+# Alter Proxy auf dem Server: nur nach einem Ja entfernen, sonst Abbruch ohne Änderung, der Code bleibt gültig
+attrappe("docker", 'echo "$*" >>"$DOCKER_LOG"\n'
+                   'case "$1" in\n'
+                   '  ps) case " $* " in *" -a "*) printf "%s\\n" "$ALTE" ;; *) echo "${DOCKER_PS:-}" ;; esac ;;\n'
+                   '  inspect) case "$*" in\n'
+                   '      *compose.project*) echo alt ;;\n'
+                   '      *Mounts*) [ "${4##*-}" = kamailio ] && printf "alt_daten\\nfremd\\n" ;;\n'
+                   '      *Config.Image*) echo bild:alt ;;\n'
+                   '    esac ;;\n'
+                   '  volume) [ "$2" = inspect ] && { [ "$5" = alt_daten ] && echo alt || echo anderes; } ;;\n'
+                   '  compose) case " $* " in\n'
+                   '      *" latest-handshakes "*) printf "%s\\t%s\\n" "$HANDSHAKE_PUB" "$(date +%s)" ;;\n'
+                   '      *" up -d --remove-orphans "*) date >"$CME_ZIEL/wg/abruf.ok" ;;\n'
+                   '    esac ;;\n'
+                   'esac\nexit 0\n')
+ALTE = "cme-standort-wg|/opt/cme-standort\ncme-standort-kamailio|/opt/cme-standort\nnginx|/x"
+
+
+def alt_lauf(name, antwort, alte=ALTE, **mehr):
+    alt_ziel = TMP / f"alt-{name}"
+    alt_ziel.mkdir()
+    (alt_ziel / "standort.json").write_text("{}")
+    datei = TMP / f"antwort-{name}"
+    if antwort is not None:
+        datei.write_text(antwort)
+    r = v_lauf("--rand", VCODE, "--zentrale-verbindet", VERBINDET, CME_ZIEL=TMP / f"rand-alt-{name}", CME_ALT_ZIEL=alt_ziel,
+               CME_ANTWORT_VON=datei, ALTE=alte, KOPPELN_ANTWORTEN=antworten(f"alt-{name}", f"200 {v_erfolg}"),
+               CME_LOG=TMP / f"alt-log-{name}", **mehr)
+    return r, r.stdout + r.stderr, (TMP / "st-docker.log").read_text().splitlines(), alt_ziel
+
+
+def eingriff(dlog):
+    return [z for z in dlog if z.split()[0] in ("stop", "rm", "run", "compose") and z != "compose version"
+            or z.startswith("volume rm")]
+
+
+for name, antwort, text in (("kein-terminal", None, "Keine Antwort"), ("nein", "n\n", "Abgebrochen"), ("leer", "\n", "Abgebrochen")):
+    r, aus, dlog, alt_ziel = alt_lauf(name, antwort)
+    check(r.returncode != 0 and text in aus and not [z for z in eingriff(dlog) if " version" not in z]
+          and (alt_ziel / "standort.json").exists() and "koppeln" not in (TMP / "st-curl.log").read_text(),
+          f"--rand, alter Proxy, {name}: Abbruch, nichts geändert ({aus[-400:]}, {dlog})")
+r, aus, dlog, alt_ziel = alt_lauf("port", "j\n", SS_TCP=ss("alt-443", ['LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:(("nginx",pid=900,fd=6))']))
+check(r.returncode != 0 and "TCP 443" in aus and alt_ziel.exists() and not any(z.startswith("stop") for z in dlog),
+      "--rand, alter Proxy: anderer Port belegt → Abbruch, alter Proxy bleibt")
+r, aus, dlog, alt_ziel = alt_lauf("ja", "j\n", CME_WG_DA=1)
+check(r.returncode == 0 and "Alter Proxy entfernt." in aus and not alt_ziel.exists(), f"--rand, alter Proxy, ja: entfernt ({aus[-600:]})")
+weg = [i for i, z in enumerate(dlog) if z.startswith(("stop cme-standort-wg cme-standort-kamailio", "run --rm --network host",
+                                                      "rm cme-standort-wg cme-standort-kamailio", "volume rm alt_daten"))]
+start = next(i for i, z in enumerate(dlog) if "--force-recreate wg" in z)
+check(len(weg) == 4 and max(weg) < start, f"--rand, alter Proxy, ja: stop, cme-wg, rm, Volume vor dem neuen wg ({dlog})")
+check("volume rm fremd" not in dlog, "--rand, alter Proxy: fremdes Volume bleibt")
+r, aus, dlog, alt_ziel = alt_lauf("portainer", "ja\n", alte="cme-rand-kamailio|/data/compose/7")
+check(r.returncode == 0 and "in Portainer löschen" in aus and "rm cme-rand-kamailio" in dlog and alt_ziel.exists(),
+      f"--rand, alter Proxy aus Portainer: entfernt mit Hinweis ({aus[-400:]})")
+r, aus, dlog, alt_ziel = alt_lauf("eigener", None, alte=f"cme-rand-kamailio|{TMP / 'rand-alt-eigener'}")
+check(r.returncode == 0 and "Alten Proxy" not in aus, f"--rand: der eigene Stack gilt nicht als alter Proxy ({aus[-400:]})")
+
 print("alle Prüfungen bestanden")
