@@ -32,6 +32,16 @@ MAX_LOCALE = 100 * 1024 * 1024
 TYP_NAME = {"ata": "ATA 191/192", **{t: f"Cisco {t}" for t in cisco_geraete.TYPEN_88XX}, "6901": "Cisco 6901"}
 
 
+def firmware_fuer(load):
+    """Telefontypen einer Firmware zum Anzeigen. Auch Geräte, die cme-web nicht einrichtet (ATA 190, 3905): nur der Name,
+    zuweisen lässt sie sich nicht."""
+    typen = cisco_web.firmware_typen(load + ".loads")
+    if typen:
+        return [TYP_NAME.get(t, t) for t in typen]
+    m = re.match(r"(?:(ata)|cp-?|sip|sccp)(\d{3,4})(?!\d)", load, re.I)
+    return [f"Cisco {'ATA ' if m[1] else ''}{m[2]}"] if m else []
+
+
 def _datei(name: str) -> str:
     if not RE_DATEI.match(name or "") or name.startswith("."):
         raise AppError("Ungültiger Dateiname.")
@@ -252,7 +262,7 @@ def register(app, ctx: dict) -> None:
                     groesse += (o / n).stat().st_size
                 except OSError:
                     pass
-            fw.append({"load": l, "typen": list(cisco_web.firmware_typen(l + ".loads")), "dateien": len(dateien),
+            fw.append({"load": l, "typen": list(cisco_web.firmware_typen(l + ".loads")), "fuer": firmware_fuer(l), "dateien": len(dateien),
                        "groesse": groesse, "zugewiesen": [t for t, v in roh.items() if v == l],
                        "templates": [t["name"] for t in doc().get("templates", []) if t.get("firmware") == l]})
         try:

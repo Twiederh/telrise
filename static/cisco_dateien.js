@@ -232,7 +232,7 @@
       <div class="body" style="border-top:1px solid var(--line)"><h3>Vorhanden</h3></div>
       <table><thead><tr><th>Firmware</th><th>Für</th><th>Ablage</th><th>Zugewiesen</th><th></th></tr></thead><tbody>
       ${F.firmware.map(f => `<tr><td class="mono" style="font-size:12px">${esc(f.load)}</td>
-        <td>${f.typen.length ? f.typen.map(name).map(esc).join(", ") : '<span class="muted">unbekannt</span>'}</td>
+        <td>${f.fuer.length ? f.fuer.map(esc).join(", ") : '<span class="muted">unbekannt</span>'}</td>
         <td>${esc(f.dateien)} Dateien, ${esc(groesse(f.groesse))}</td>
         <td>${f.zugewiesen.length || f.templates.length ? [...f.zugewiesen.map(name), ...f.templates.map(t => `Template ${t}`)].map(esc).join(", ") : '<span class="muted">–</span>'}</td>
         <td>${f.zugewiesen.length || f.templates.length ? "" : `<button class="small danger" data-cf-weg="${esc(f.load)}">Löschen</button>`}</td></tr>`).join("")

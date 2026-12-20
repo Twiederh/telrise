@@ -127,6 +127,8 @@ for n in ("kern8845_65.sbn", "rootfs8845_65.sbn", "gemeinsam.sbn"):
 (CD / "sip88xx.14-4-1-0301-6.loads").write_bytes(b"\x00\x01sig\x00kern88xx.sbn\x00gemeinsam.sbn\xff")
 (CD / "kern88xx.sbn").write_text("x")
 s, j = api("get", "/api/cisco/firmware")
+check([cisco_medien.firmware_fuer(x) for x in ("ATA190.1-2-2-003_SR2-1", "CP3905.9-4-1SR4-2", "ata192.11-2-4", "kern")]
+      == [["Cisco ATA 190"], ["Cisco 3905"], ["ATA 191/192"], []], "Firmware ohne eigenen Typ: Name aus der Datei")
 typen = {t["typ"]: t for t in j["typen"]}
 check(s == 200 and set(typen) == {"8845", "8851"} and typen["8851"]["auswahl"] == ["sip88xx.14-4-1-0301-6"]
       and typen["8845"]["auswahl"] == ["sip8845_65.14-4-1-0401-1"], f"Typen mit passender Auswahl {typen}")
