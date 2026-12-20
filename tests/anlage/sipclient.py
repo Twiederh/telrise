@@ -190,7 +190,7 @@ class Dialog:
         self.heard: list[tuple[float, int]] = []
         self.tasten: queue.Queue[tuple[int, int, int]] = queue.Queue()     # Pakete für gedrückte Tasten
         self.last_rtp = 0.0
-        self.remote_rtp, self.remote_dir = None, "sendrecv"
+        self.remote_rtp, self.remote_dir, self.remote_sdp = None, "sendrecv", ""
         self.rtp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.rtp.bind((phone.local_ip, 0))
         self.rtp.settimeout(0.2)
@@ -210,9 +210,13 @@ class Dialog:
 
     def sdp(self, hold: bool = False, direction: str = "") -> str:
         s = build_sdp(self.phone.local_ip, self.rtp.getsockname()[1], hold, direction)
-        # SRTP nur im SDP: das Test-Telefon ver- und entschlüsselt den Ton nicht (Ablauf Z9)
-        return s.replace("RTP/AVP", "RTP/SAVP").replace("a=rtpmap:8 ", "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:" + "a2tr" * 10
-                                                        + "\r\na=rtpmap:8 ", 1) if self.phone.srtp else s
+        if not self.phone.srtp:
+            return s
+        # SRTP nur im SDP: das Test-Telefon ver- und entschlüsselt den Ton nicht (Ablauf Z9). In der Antwort muss die
+        # Nummer aus dem Angebot stehen, sonst kennt rtpengine die Schlüssel nicht
+        m = re.search(r"a=crypto:(\d+) AES_CM_128_HMAC_SHA1_80 ", self.remote_sdp)
+        return s.replace("RTP/AVP", "RTP/SAVP").replace(
+            "a=rtpmap:8 ", f"a=crypto:{m[1] if m else 1} AES_CM_128_HMAC_SHA1_80 inline:{'a2tr' * 10}\r\na=rtpmap:8 ", 1)
 
     def media(self, body: str) -> None:
         if "m=audio" in body:

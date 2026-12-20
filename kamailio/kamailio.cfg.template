@@ -214,6 +214,11 @@ modparam("registrar", "path_mode", 2)
 modparam("auth", "nonce_expire", 600)
 
 modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:${RTPENGINE_NG_PORT}")
+#!ifdef WITH_ASTERISK
+# Klingeln mehrere Geräte, braucht jeder Zweig bei rtpengine eine eigene Kennung (via-branch=extra). Mit via-branch=1
+# (Via von Asterisk, bei allen gleich) überschrieb das Angebot an ein Gerät ohne SRTP die Schlüssel des Cisco davor: kein Ton
+modparam("rtpengine", "extra_id_pv", "$var(rtpzweig)")
+#!endif
 
 modparam("topos", "db_url", "text://${DBDIR}")
 modparam("topos", "storage", "db")
@@ -509,6 +514,10 @@ route[WITHINDLG] {
 #!endif
 		if (is_method("BYE")) {
 			rtpengine_delete();
+#!ifdef WITH_ASTERISK
+			# legt die angerufene Seite auf, blieben sonst die Zweige der übrigen Geräte (via-branch=extra) für immer stehen
+			rtpengine_delete("from-tag=$tt");
+#!endif
 			sht_rm("srtp", "$ci");
 #!ifdef WITH_EXT
 			sht_rm("ext", "$ci");
@@ -524,7 +533,11 @@ route[WITHINDLG] {
 #!endif
 		} else if (is_method("ACK") && has_body("application/sdp")) {
 			route(FIX_PT);
+#!ifdef WITH_ASTERISK
+			rtpengine_manage("pad-crypto");
+#!else
 			rtpengine_manage();
+#!endif
 		} else if (has_body("application/sdp")) {
 			route(FIX_PT);
 			route(MEDIA_OFFER);
@@ -974,7 +987,12 @@ branch_route[TO_APP] {
 #!ifdef WITH_RAND
 	# App hinter dem Rand-Proxy: zum Rand immer RTP/AVP, SRTP zur App macht der Rand (ZUR_APP)
 	if ($var(tziel) == 1 && $var(tph) == $sht(standort=>rand)) {
+#!ifdef WITH_ASTERISK
+		$var(rtpzweig) = "z" + $T_branch_idx;
+		rtpengine_offer("RTP/AVP replace-origin replace-session-connection ICE=remove via-branch=extra$var(rtpdir)");
+#!else
 		rtpengine_offer("RTP/AVP replace-origin replace-session-connection ICE=remove via-branch=1$var(rtpdir)");
+#!endif
 		return;
 	}
 #!endif
@@ -986,9 +1004,19 @@ branch_route[TO_APP] {
 	if ($ru =~ "pn-provider=|cme-srtp=1") {
 #!endif
 		setbflag(1);
+#!ifdef WITH_ASTERISK
+		$var(rtpzweig) = "z" + $T_branch_idx;
+		rtpengine_offer("${APP_MEDIA} replace-origin replace-session-connection ICE=remove via-branch=extra$var(rtpdir)");
+#!else
 		rtpengine_offer("${APP_MEDIA} replace-origin replace-session-connection ICE=remove via-branch=1$var(rtpdir)");
+#!endif
 	} else {
+#!ifdef WITH_ASTERISK
+		$var(rtpzweig) = "z" + $T_branch_idx;
+		rtpengine_offer("RTP/AVP replace-origin replace-session-connection ICE=remove via-branch=extra$var(rtpdir)");
+#!else
 		rtpengine_offer("RTP/AVP replace-origin replace-session-connection ICE=remove via-branch=1$var(rtpdir)");
+#!endif
 	}
 }
 
@@ -1079,7 +1107,12 @@ onreply_route[TO_APP] {
 		route(PUSH_CANCEL);
 	}
 	if (has_body("application/sdp")) {
+#!ifdef WITH_ASTERISK
+		$var(rtpzweig) = "z" + $T_branch_idx;
+		rtpengine_answer("pad-crypto replace-origin replace-session-connection ICE=remove via-branch=extra");
+#!else
 		rtpengine_answer("replace-origin replace-session-connection ICE=remove via-branch=1");
+#!endif
 	}
 }
 
@@ -1122,7 +1155,12 @@ onreply_route[MANAGE] {
 #!endif
 	if (has_body("application/sdp")) {
 		route(FIX_PT);
+#!ifdef WITH_ASTERISK
+		# pad-crypto: Cisco-Telefone verwerfen SDES-Schlüssel ohne "=" am Ende (AEAD_AES_256_GCM) und legen beim Annehmen auf
+		rtpengine_manage("pad-crypto");
+#!else
 		rtpengine_manage();
+#!endif
 	}
 }
 

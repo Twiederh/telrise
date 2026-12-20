@@ -4947,6 +4947,46 @@ def z9_verschluesselt(lab):
 
 
 @scenario
+def z10_beide_verschluesselt(lab):
+    """Zwei Telefone über TLS rufen sich an: SRTP-Schlüssel vollständiges Base64 (Cisco legt sonst beim Annehmen auf).
+    Daneben klingelt ein unverschlüsseltes Gerät der Nummer: der Ton zum verschlüsselten kommt trotzdem (verschlüsselt)"""
+    def telefon(name):
+        nummer, kennwort = DEVICES[name]
+        p = Phone(name, nummer, kennwort, (HOST_IP, 5063), DOMAIN, HOST_IP, 0, TONES[name], tls=True)
+        p.srtp = True
+        lab.phones.append(p)
+        check(p.register() == 200, f"{name}: Anmeldung über TLS abgelehnt")
+        return p
+
+    def gespraech(wer, zu, nummer, legt_auf):
+        d = wer.call(nummer)
+        e = zu.wait_incoming()
+        check(e is not None, "klingelt nicht")
+        time.sleep(0.5)
+        e.answer()
+        check(d.wait_state("up"), "nicht verbunden")
+        for sdp in [x.remote_sdp for x, t in ((d, wer), (e, zu)) if t.srtp]:
+            keys = re.findall(r"inline:([A-Za-z0-9+/=]+)", sdp)
+            check(keys and all(len(k) % 4 == 0 for k in keys), "SRTP-Schlüssel fehlt oder ohne Auffüllung")
+        time.sleep(1.5)
+        if not wer.srtp:                  # das Test-Telefon verschlüsselt nicht selbst: Ton nur in dieser Richtung
+            check(e.packets_recent() and not e.hears(1), "kein oder unverschlüsselter Ton am verschlüsselten Telefon")
+        (e if legt_auf else d).hangup()
+        check((d if legt_auf else e).wait_state("ended"), "Gegenseite spricht weiter")
+
+    lab.phone("LABa")                                           # 21, vor und nach dem verschlüsselten angemeldet
+    p = telefon("LABgig")
+    lab.phone("LABb")
+    q = telefon("LABc")
+    gespraech(q, p, "21", False)
+    gespraech(q, p, "21", True)
+    gespraech(p, q, "22", True)
+    d = lab.phone("LABd")
+    gespraech(d, p, "21", False)
+    gespraech(d, p, "21", True)
+
+
+@scenario
 def z8_blf(lab):
     """BLF-Taste: B (Cisco, 21) abonniert 22 (Event presence): frei, klingelt, spricht, frei; Druck auf die Taste holt den
     klingelnden Anruf heran. Unbekannter Anschluss 403, ohne Anmeldung 407"""

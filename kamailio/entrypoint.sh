@@ -428,6 +428,8 @@ RELAY_PORT="${RELAY_PORT:-8092}"
 RTPENGINE_NG_PORT="${RTPENGINE_NG_PORT:-2223}"
 # Medien zu den Apps: SRTP (SDES) – APP_SRTP=0 schaltet auf unverschlüsseltes RTP
 if [ "${APP_SRTP:-1}" = "0" ]; then APP_MEDIA="RTP/AVP"; else APP_MEDIA="RTP/SAVP"; fi
+# pad-crypto: Cisco-Telefone verwerfen SDES-Schlüssel ohne "=" am Ende
+[ "$ANLAGE" = asterisk ] && [ "$APP_MEDIA" = "RTP/SAVP" ] && APP_MEDIA="RTP/SAVP pad-crypto"
 # Log: 1 = Fehler/Warnungen, 2 = Info (Standard), 3 = Debug
 LOG_LEVEL="${KAMAILIO_LOG_LEVEL:-2}"
 DATA="${KAMAILIO_DATA:-/data/kamailio}"
