@@ -195,11 +195,17 @@ async function api(path, opts = {}) {
       <button class="small danger" data-act="geraet-weg" data-name="${esc(g.name)}">Entfernen</button></div>`;
 
   // Anschluss: eigene Rufnummer (E.164, Ziel = dieser Anschluss) und interne Nummer (Schattennummer, beim Anlegen aus dem Muster)
+  // Rufnummern der Anbieter (Feld „Rufnummern“ der Leitung), die noch nicht vergeben sind
+  const freieNummern = (ausser) => D.leitungen.flatMap(l => (l.nummern || []).map(n => ({ n, l })))
+    .filter(({ n }) => n === ausser || !D.rufnummern.some(r => r.e164 === n));
+  const nummernFrei = (id, ausser) => `<datalist id="${esc(id)}">${freieNummern(ausser).map(({ n, l }) =>
+    `<option value="${esc(n)}">${esc(l.name)}</option>`).join("")}</datalist>`;
   const formAnschluss = (a) => {
     const andere = D.rufnummern.filter(r => !a || r.e164 !== a.rufnummer);
     return `<form data-form="anschluss" data-key="${esc(a ? a.nummer : "")}">
       ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="rufnummer" inputmode="tel" placeholder="06187 4191286"
-          value="${esc(a ? a.rufnummer || "" : "")}"><div class="hint">Leer = nur intern.</div></div>
+          list="nummern-frei-${esc(a ? a.nummer : "neu")}" value="${esc(a ? a.rufnummer || "" : "")}">${nummernFrei(`nummern-frei-${a ? a.nummer : "neu"}`, a && a.rufnummer)}
+          <div class="hint">Leer = nur intern. Zur Auswahl stehen die freien Rufnummern der Leitungen (Feld „Rufnummern“ der Leitung).</div></div>
         <div><label>Leitung</label><select name="leitung">${wahl(D.leitungen.map(l => [l.id, l.name]), a && a.leitung)}</select></div></div>` : ""}
       <div class="row"><div><label>Interne Nummer</label><input name="nummer" required inputmode="numeric" pattern="[1-9][0-9]{1,4}"
           title="2 bis 5 Ziffern" placeholder="${esc(D.kurz_muster || "24")}" value="${esc(a ? a.nummer : "")}" ${a ? "disabled" : ""}>
@@ -308,6 +314,11 @@ async function api(path, opts = {}) {
           Ausland, 0900 und 118xx erlauben</label></div><div class="row" style="margin:0">
         ${feld("minuten", "Minuten je Tag", 'type="number" min="1" max="1440" required')}
         ${feld("gleichzeitig", "Gespräche gleichzeitig", 'type="number" min="1" max="50" required')}</div></div>
+      <div class="row"><div><label>Rufnummern des Anbieters (durch Komma getrennt)</label>
+          <textarea name="rufnummern" rows="2" class="mono" spellcheck="false" placeholder="+4961871111, +4961871112">${esc((w.nummern || []).join(", "))}</textarea>
+          ${/sipgate/i.test(w.host || "") || w.art === "siptrunk" ? '<button type="button" class="small" data-act="sipgate-nummern" style="margin-top:4px">Von sipgate holen</button>' : ""}</div>
+        <div class="hint">Diese Nummern stehen bei den Anschlüssen im Feld „Rufnummer“ zur Auswahl. Erst dort zugeordnet klingeln sie.
+          sipgate: Personal Access Token mit Scope „numbers:read“ (sipgate-App → Einstellungen → Personal Access Tokens), er wird nicht gespeichert.</div></div>
       <div class="row">${liste("gerufen", "Gerufene Nummer bei Anrufen von draußen", [["to", "Rufnummer steht im To"],
           ["ruri", "Rufnummer steht in der Zieladresse"], ["fest", "Nur der Kontoname, immer die eine Rufnummer der Leitung"]])}
         <div class="hint">Klingelt es bei Anrufen von draußen nicht, obwohl die Leitung angemeldet ist, meldet der Provider vermutlich nur den Namen
@@ -335,7 +346,7 @@ async function api(path, opts = {}) {
   const leitungWerte = (f) => ({ ...Object.fromEntries(["art", "name", "host", "proxy", "standort", "benutzer", "minuten", "gleichzeitig", "transport", "port",
       "format", "absender", "gerufen"].map(n => [n, f.elements[n].value.trim()])),
     ausland: f.elements.ausland.checked ? 1 : 0, anmelden: f.elements.anmelden.checked ? 1 : 0, t38: f.elements.t38.checked ? 1 : 0,
-    kennwort: f.elements.kennwort.value,
+    kennwort: f.elements.kennwort.value, rufnummern: f.elements.rufnummern.value, nummern: f.elements.rufnummern.value.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean),
     ...Object.fromEntries(["mehrfach", "ersatz", "reserve"].map(n => [n, f.elements[n].checked ? 1 : 0])) });
 
   const formRufnummer = (r) => `<form data-form="rufnummer" data-key="${esc(r ? r.e164 : "")}">
@@ -689,7 +700,7 @@ async function api(path, opts = {}) {
   // Karten von anlage.js stehen in den Tabs Anlage, Einstellungen (Standorte), Cisco-Telefone und Fax (Faxnummern)
   const beide = (typ, f) => ["#tab-anlage", "#tab-einstellungen", "#tab-dienste", "#tab-cisco", "#tab-merkmale"].forEach(t => $(t).addEventListener(typ, f));
   const EIGENE_AKTE = new Set(["auf", "kopie", "menue-hoeren", "weg", "geraet-weg", "kennwort", "menue-ansage",
-    "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "cisco-fw-weg", "qr", "hinweis"]);
+    "sipgate-nummern", "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "cisco-fw-weg", "qr", "hinweis"]);
   beide("click", async (e) => {
     const b = e.target.closest("button[data-act]");
     // nur eigene Knöpfe: im Tab Einstellungen liegen auch Karten anderer Skripte (Softphone, Zertifikat) mit data-act
@@ -704,6 +715,21 @@ async function api(path, opts = {}) {
       render();
       const f = $(`form[data-form="${ziel.split("/")[0]}"][data-key="${ziel.split("/")[1]}"]`);
       setTimeout(() => { if (f) f.scrollIntoView({ block: "center" }); }, 50);   // erst, wenn der Tab sichtbar ist
+      return;
+    }
+    if (act === "sipgate-nummern") {        // Rufnummern des Kontos über die REST-API von sipgate, Zugang nur für diesen Abruf
+      const f = b.closest("form"), tid = prompt("sipgate: Token-ID des Personal Access Tokens");
+      if (!tid) return;
+      const tok = prompt("sipgate: Token");
+      if (!tok) return;
+      b.disabled = true;
+      const r = await api("/api/anlage/sipgate-nummern", { method: "POST", body: JSON.stringify({ token_id: tid, token: tok }) });
+      b.disabled = false;
+      if (!r.ok) { alert(r.error || "Fehler"); return; }
+      const da = f.elements.rufnummern.value.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean);
+      const alle = [...new Set([...da, ...r.nummern])];
+      f.elements.rufnummern.value = alle.join(", ");
+      alert(`${r.nummern.length} Rufnummern von sipgate, ${alle.length - da.length} neu. Zum Übernehmen speichern.`);
       return;
     }
     if (act === "kopie") {       // neue Leitung mit den Einstellungen dieser, z. B. weiteres Konto beim selben Provider
@@ -815,7 +841,7 @@ async function api(path, opts = {}) {
     if (e.target.name !== "rufnummer") return;
     const r = e.target.value.trim(), w = f.querySelector(".abgehend-wahl");
     if (w) w.hidden = !!r;
-    const da = D.rufnummern.find(x => x.e164 === e164(r));
+    const da = D.rufnummern.find(x => x.e164 === e164(r)) || freieNummern().map(({ n, l }) => ({ e164: n, leitung: l.id })).find(x => x.e164 === e164(r));
     if (da && f.elements.leitung) f.elements.leitung.value = da.leitung;
     if (!f.dataset.key && !f.dataset.selbst && D.kurz_muster) {
       const n = e164(r).replace(/[^0-9]/g, "").length >= D.kurz_muster.length ? ausMuster(D.kurz_muster, e164(r)) : "";

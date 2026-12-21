@@ -290,6 +290,13 @@ check(s == 200 and (l["anmelden"], l["gerufen"], l["absender"], l["format"]) == 
 s, j = put("leitung", str(wid), art="trunk", name="Wechsel", host="192.168.1.3", gerufen="to")
 check(s == 200 and leitungen()[wid]["gerufen"] == "to" and leitungen()[wid]["anmelden"] == 0, "gleiche Art: eigene Werte bleiben")
 check(c.delete(f"/api/anlage/leitung/{wid}").status_code == 200, "Wechsel-Leitung gelöscht")
+# Rufnummern des Anbieters an der Leitung (Auswahl bei den Anschlüssen)
+s, j = put("leitung", "3", rufnummern="+49 6187 1111, 4961871112;061871113")
+check(s == 200 and leitungen()[3]["nummern"] == ["+4961871111", "+4961871112", "+4961871113"], f"Rufnummern der Leitung ({s} {j})")
+s, j = put("leitung", "3", rufnummern="+4961871111, Unsinn")
+check(s == 400 and "Unsinn" in j["error"] and len(leitungen()[3]["nummern"]) == 3, "ungültige Rufnummer abgelehnt, nichts geändert")
+s, j = put("leitung", "3", rufnummern="")
+check(s == 200 and leitungen()[3]["nummern"] == [], "Rufnummern geleert")
 def klartext():
     for f in Path(d).rglob("*"):
         if f.is_file() and f != pj and "Geheim-4711".encode() in f.read_bytes():

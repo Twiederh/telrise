@@ -99,6 +99,7 @@ LEITUNG_ZAHL = {       # Feld -> (kleinster, größter Wert, Name)
 }
 
 
+LEITUNG_NUMMERN = "leitung-nummern"  # Dokument {"<id>": ["+49…", …]}: Rufnummern des Anbieters je Leitung (Auswahl bei den Anschlüssen)
 LEITUNG_PROXY = "leitung-proxy"      # Dokument {"<id>": Host}: Outbound Proxy je Leitung, wenn er vom Server abweicht
 
 
@@ -980,6 +981,27 @@ class AsteriskAnlage:
         self._leitung_proxy(lid, proxy)
         return {"id": lid}
 
+    @staticmethod
+    def nummern_liste(text, vorwahl: str = "") -> list[str]:
+        """Rufnummern der Leitung: durch Komma, Semikolon oder Zeilenwechsel getrennt, als E.164"""
+        if isinstance(text, list):
+            text = ",".join(str(x) for x in text)
+        aus = []
+        for roh in re.split(r"[,;\n]+", str(text or "")):
+            t = re.sub(r"[\s/()\-.]", "", roh)
+            if not t:
+                continue
+            if re.fullmatch(r"49[1-9][0-9]{6,13}", t):      # sipgate und andere schreiben ohne +
+                t = "+" + t
+            nr = waehlplan.e164(t, vorwahl)
+            if not RE_E164.fullmatch(nr):
+                raise AnlageError(f"Rufnummern: {roh.strip()} ist keine Rufnummer (mit Vorwahl, z. B. +4961871111 oder 06187 1111).")
+            if nr not in aus:
+                aus.append(nr)
+        if len(aus) > 1000:
+            raise AnlageError("Rufnummern: höchstens 1000 je Leitung.")
+        return aus
+
     def _leitung_proxy(self, lid: int, proxy: str) -> None:
         alle = self.db.get(LEITUNG_PROXY, {})
         if alle.get(str(lid), "") != proxy:
@@ -1268,7 +1290,16 @@ class AsteriskAnlage:
             d, c, neu = self.daten(), self.db.anlage(), b.get("neu") is True
             modul.pruefen(modul.aus(self.db), art, b, d)
             if art == "leitung":
-                return self._leitung(c, d, key, b)
+                nummern = None
+                if "rufnummern" in b:       # vorher prüfen, damit nichts halb gespeichert wird
+                    st = next((x for x in d.standorte if str(x["id"]) == str(b.get("standort"))), {})
+                    nummern = self.nummern_liste(b.get("rufnummern"), st.get("vorwahl") or "")
+                mehr = self._leitung(c, d, key, b)
+                if nummern is not None:
+                    lid = str(mehr.get("id") or self._id(key))
+                    alle = {k: v for k, v in self.db.get(LEITUNG_NUMMERN, {}).items() if k != lid}
+                    self.db.put(LEITUNG_NUMMERN, {**alle, **({lid: nummern} if nummern else {})})
+                return mehr
             if art == "menue":
                 return self._menue(c, d, key, b)
             if art == "konferenz":
@@ -1807,7 +1838,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         import standort_proxy
         orte = [{**s, "oeffentlich": standort_proxy.rand_oeffentlich(an.db, s["id"])} if s["art"] == "rand" else s for s in d.standorte]
         return jsonify(ok=True, standorte=orte, gruppen=d.gruppen, rufnummern=d.rufnummern,
-                       leitungen=[{**l, "zustand": zustand.get(l["id"], ""),
+                       leitungen=[{**l, "zustand": zustand.get(l["id"], ""), "nummern": an.db.get(LEITUNG_NUMMERN, {}).get(str(l["id"]), []),
                                    "verbraucht": verbraucht.get(l["id"], 0)} for l in d.leitungen],
                        hinweise=hinweise(d, zustand, verbraucht, an.unaufloesbar), vorgaben=LEITUNG_ARTEN, host_ip=an.host_ip,
                        einstellungen=an.einstellungen(), module={k: k not in weg for k in modul.MODULE}, aufzeichnung={"immer": waehlplan.aufnahme_modus(d) == "always"}, meldung=" ".join([an.meldung, *db.problems()]).strip(),
@@ -1855,6 +1886,32 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
             if "amt" in b:
                 schreiben()
         return jsonify(ok=True)
+
+    @app.post("/api/anlage/sipgate-nummern")
+    def anlage_sipgate_nummern():
+        """Rufnummern eines sipgate-Kontos (REST-API, Personal Access Token mit Scope numbers:read). Zugang wird nicht gespeichert."""
+        import requests
+        b = request.get_json(force=True, silent=True) or {}
+        tid, tok = str(b.get("token_id") or "").strip(), str(b.get("token") or "").strip()
+        if not tid or not tok or len(tid) > 200 or len(tok) > 500:
+            raise AnlageError("Token-ID und Token des Personal Access Tokens fehlen.")
+        nummern, offset = [], 0
+        try:
+            while True:
+                r = requests.get("https://api.sipgate.com/v2/numbers", params={"offset": offset, "limit": 100},
+                                 auth=(tid, tok), timeout=15, allow_redirects=False)
+                if r.status_code in (401, 403):
+                    raise AnlageError("sipgate lehnt den Zugang ab. Token-ID, Token und Scope numbers:read prüfen.")
+                if r.status_code != 200:
+                    raise AnlageError(f"sipgate antwortet mit {r.status_code}.")
+                items = (r.json() or {}).get("items") or []
+                nummern += [str(x.get("number") or "") for x in items if x.get("type") != "QUICKDIAL"]
+                if len(items) < 100 or offset > 5000:
+                    break
+                offset += 100
+        except requests.RequestException as e:
+            raise AnlageError(f"sipgate nicht erreichbar: {e.__class__.__name__}") from None
+        return jsonify(ok=True, nummern=an.nummern_liste([n for n in nummern if n]))
 
     @app.put("/api/anlage/<art>/<key>")
     def anlage_put(art, key):
