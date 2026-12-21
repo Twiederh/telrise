@@ -10,6 +10,7 @@ eigene Tonspur, Sprachabschnitte gehen an whisper, im Text steht der Name.
 Steuerung: DTMF *1 = ich vorn, *0 = alle im Raster; HTTP auf API_PORT für telrise (Tab Videokonferenz).
 Ein Prozess, ein GLib-Hauptfaden: SIP, Pipelines und Zeitgeber laufen dort; HTTP und whisper in eigenen Fäden.
 """
+import base64
 import json
 import os
 import queue
@@ -58,6 +59,7 @@ def _liste(name: str) -> set[str]:
 
 SIP_ERLAUBT = _liste("SIP_ERLAUBT")         # leer = alle (Docker-Netz); sonst nur Kamailio und Asterisk
 API_ERLAUBT = _liste("API_ERLAUBT")
+WARTEN_HOECHSTENS = 1800                    # s im Warteraum, dann legt die Brücke auf
 
 
 def eigene_ip() -> str:
@@ -430,7 +432,7 @@ class Sprache:
 
     def daten(self, pcm: bytes) -> None:
         s = np.frombuffer(pcm, dtype=np.int16)
-        if not len(s):
+        if not len(s) or self.t.wartet:
             return
         dauer = len(s) / self.RATE
         db = 20 * np.log10(max(1e-9, float(np.sqrt(np.mean(s.astype(np.float32) ** 2))) / 32768))
@@ -493,6 +495,11 @@ class Teilnehmer:
         self.callid = invite.h("call-id")
         self.fern = invite.h("from")
         self.tag = secrets.token_hex(6)
+        # Aus dem Haus oder von hier angerufen: Kamailio und Asterisk setzen die Kopfzeile, Geräten und Anrufern draußen
+        # nehmen sie sie weg. Alle anderen warten, bis jemand sie hereinlässt.
+        self.intern = invite.h("x-telrise-intern") == "1"
+        self.wartet = not self.intern and raum.warteraum
+        self.hinweis = None                         # Textzeile oben im eigenen Bild
         to = invite.h("to")
         self.lokal = to if ";tag=" in to else f"{to};tag={self.tag}"
         self.kontakt = uri_aus(invite.h("contact")) or uri_aus(invite.h("from"))
@@ -546,6 +553,7 @@ class Teilnehmer:
 class Raum:
     def __init__(self, nummer: str, brueecke: "Bruecke"):
         self.nummer, self.bruecke = nummer, brueecke
+        self.warteraum = brueecke.einstellung(nummer).get("warteraum", True)
         self.teilnehmer: dict[str, Teilnehmer] = {}
         self.vorne: str | None = None
         self.beginn = time.time()
@@ -553,6 +561,8 @@ class Raum:
         self.datei = ABLAGE / f"{nummer}-{time.strftime('%Y-%m-%d_%H-%M-%S', time.localtime(self.beginn))}.txt"
         self.lock = threading.Lock()
         self.sichtbar: tuple = ()
+        self.protokoll = 0.0                        # Zeit, seit der der KI-Bot mitschreibt (0 = nicht)
+        self.protokoll_wunsch = False               # *3 am Telefon: telrise prüft und schaltet (POST …/protokoll)
         self.pipe = Gst.Pipeline.new(f"raum-{nummer}")
         bus = self.pipe.get_bus()
         bus.add_signal_watch()
@@ -684,8 +694,10 @@ class Raum:
             vsink.set_property("socket", t.vsock)
             vsink.set_property("close-socket", False)
             kodierer = encoder(f"enc_{t.id}")
+            t.hinweis = mk("textoverlay", text="", silent=True, valignment="top", halignment="center", font_desc="Sans Bold 22",
+                           shaded_background=True)
             hinaus_b = kette(self.pipe, [t.comp, caps(f"video/x-raw,width={BREITE},height={HOEHE},framerate={BILDER}/1"),
-                                         mk("videoconvert"), *kodierer, mk("h264parse", config_interval=-1), caps(H264_CAPS),
+                                         t.hinweis, mk("videoconvert"), *kodierer, mk("h264parse", config_interval=-1), caps(H264_CAPS),
                                          mk("queue", leaky="downstream", max_size_buffers=60, max_size_time=0, max_size_bytes=0),
                                          mk("rtph264pay", pt=v["pt"], config_interval=-1, mtu=1200,
                                             aggregate_mode="zero-latency"), vsink])
@@ -695,25 +707,141 @@ class Raum:
             t.enc = kodierer[-1]
             t.sicht = [*hinten, *hinaus_b]
         # Mischungen und Bilder mit den anderen
-        for o in self.teilnehmer.values():
-            self._mischen(o, t)
-            self._mischen(t, o)
         self.teilnehmer[t.id] = t
-        for o in self.teilnehmer.values():
-            self._zeigen(t, o)
-            if o is not t:
-                self._zeigen(o, t)
+        self._zeigen(t, t)
+        if not t.wartet:
+            self._verbinden(t)
         starten([*t.aout, *t.ain, *t.vin, *t.platz, *t.sicht, *rest])
+        self._zweige_starten()
+        self.anordnen(True)
+        self.schluesselbild()
+        log(f"Raum {self.nummer}: {t.name} ({t.nummer}) {'wartet auf Einlass' if t.wartet else 'dabei'}, "
+            f"{'mit' if t.video else 'ohne'} Bild, {a['codec']}, {len(self.teilnehmer)} Teilnehmer")
+        self._hinweise()
+        if t.wartet:
+            self.signal([o for o in self.teilnehmer.values() if o.intern])
+
+    def _verbinden(self, t: Teilnehmer) -> None:
+        """Ton und Bild mit allen anderen, die nicht warten"""
+        for o in self.teilnehmer.values():
+            if o is not t and not o.wartet:
+                self._mischen(o, t)
+                self._mischen(t, o)
+                self._zeigen(t, o)
+                self._zeigen(o, t)
+
+    def _zweige_starten(self) -> None:
         for o in self.teilnehmer.values():
             for _tp, q, _mp in o.mischungen.values():
                 q.sync_state_with_parent()
             for z in o.zweige.values():
                 for _tp, q, _cp in z.values():
                     q.sync_state_with_parent()
-        self.anordnen(True)
-        self.schluesselbild()
-        log(f"Raum {self.nummer}: {t.name} ({t.nummer}) dabei, {'mit' if t.video else 'ohne'} Bild, {a['codec']}, "
-            f"{len(self.teilnehmer)} Teilnehmer")
+
+    # ---- Warteraum
+    def hereinlassen(self, tid: str | None = None) -> int:
+        """Einen Wartenden zuschalten, ohne tid alle"""
+        dran = [t for t in self.teilnehmer.values() if t.wartet and (tid is None or t.id == tid)]
+        for t in dran:
+            t.wartet = False
+            self._verbinden(t)
+            self._zweige_starten()
+            t.zuletzt_ton = time.time()
+            log(f"Raum {self.nummer}: {t.name} hereingelassen")
+        if dran:
+            self.anordnen(True)
+            self.schluesselbild()
+            self._hinweise()
+            self.signal(dran)
+        return len(dran)
+
+    def _hinweise(self) -> None:
+        """Zeile oben im Bild: wer wartet (für Leute aus dem Haus) bzw. dass man selbst wartet, und das Protokoll"""
+        warten = [t.name for t in self.teilnehmer.values() if t.wartet]
+        for t in self.teilnehmer.values():
+            if t.hinweis is None:
+                continue
+            teile = []
+            if t.wartet:
+                teile.append("Bitte warten, Sie werden gleich zugeschaltet")
+            else:
+                if warten and t.intern:
+                    teile.append(f"Wartet: {', '.join(warten)[:80]}   *2 = hereinlassen")
+                if self.protokoll:
+                    teile.append("KI-Protokoll läuft")
+            t.hinweis.set_property("text", "   |   ".join(teile))
+            t.hinweis.set_property("silent", not teile)
+
+    def protokoll_setzen(self, an: bool, ansage: bytes) -> str:
+        """KI-Bot an oder aus; an erst nach der Ansage für alle. Fehlertext oder leer"""
+        self.protokoll_wunsch = False
+        if an and ABSCHRIFT_DIENST is None:
+            return "Die Brücke hat keine Abschrift (Modul Abschrift)."
+        if an and not self.protokoll:
+            dauer = self.ansagen(ansage)
+
+            def ab():
+                self.protokoll = time.time()
+                self._hinweise()
+                log(f"Raum {self.nummer}: KI-Protokoll läuft")
+                return False
+            GLib.timeout_add(int(dauer * 1000) + 300, ab)
+        elif not an and self.protokoll:
+            self.protokoll = 0.0
+            self._hinweise()
+            log(f"Raum {self.nummer}: KI-Protokoll beendet")
+        return ""
+
+    def ansagen(self, wav: bytes) -> float:
+        """WAV (PCM 16 bit mono) allen vorspielen, die nicht warten; Dauer in Sekunden"""
+        with wave.open(io.BytesIO(wav)) as w:
+            if w.getsampwidth() != 2 or w.getnchannels() != 1:
+                raise ValueError("Ansage: 16 bit mono erwartet")
+            rate, pcm = w.getframerate(), w.readframes(w.getnframes())
+        wege = []
+        for t in self.teilnehmer.values():
+            if t.wartet:
+                continue
+            src = mk("appsrc", caps=Gst.Caps.from_string(f"audio/x-raw,format=S16LE,rate={rate},channels=1,layout=interleaved"),
+                     is_live=True, do_timestamp=True, format="time")
+            z = kette(self.pipe, [src, mk("audioconvert"), mk("audioresample"), caps(ROH16),
+                                  mk("queue", leaky="downstream", max_size_time=200 * Gst.MSECOND, max_size_buffers=0, max_size_bytes=0)])
+            pad = t.mix.request_pad_simple("sink_%u")
+            z[-1].get_static_pad("src").link(pad)
+            starten(z)
+            wege.append((t, src, z, pad))
+        stueck, stand = rate // 50 * 2, {"pos": 0}
+
+        def takt():
+            teil = pcm[stand["pos"]:stand["pos"] + stueck]
+            stand["pos"] += stueck
+            if teil:
+                for t, src, _z, _p in wege:
+                    if t.id in self.teilnehmer:
+                        src.emit("push-buffer", Gst.Buffer.new_wrapped(teil))
+                return True
+            for t, _src, z, pad in wege:
+                if t.id in self.teilnehmer:
+                    t.mix.release_request_pad(pad)
+                weg(self.pipe, z)
+            return False
+        GLib.timeout_add(20, takt)
+        return len(pcm) / 2 / rate
+
+    def signal(self, wer: list[Teilnehmer]) -> None:
+        """kurzer Ton bei diesen Teilnehmern (jemand wartet, hereingelassen)"""
+        for t in wer:
+            q = t.aout[0]
+            q.set_property("freq", 660.0)
+            q.set_property("volume", 0.12)
+            Gst.util_set_object_arg(q, "wave", "sine")
+
+        def aus():
+            for t in wer:
+                if t.id in self.teilnehmer:
+                    Gst.util_set_object_arg(t.aout[0], "wave", "silence")
+            return False
+        GLib.timeout_add(350, aus)
 
     def _mischen(self, von: Teilnehmer, zu: Teilnehmer) -> None:
         """Stimme von 'von' in die Mischung von 'zu'"""
@@ -790,6 +918,7 @@ class Raum:
         weg(self.pipe, t.vin + t.platz + t.sicht)
         GLib.timeout_add(2000, lambda: (t.schliessen(), False)[1])
         log(f"Raum {self.nummer}: {t.name} gegangen, {len(self.teilnehmer)} bleiben")
+        self._hinweise()
         if self.teilnehmer:
             self.anordnen(True)
         else:
@@ -818,7 +947,7 @@ class Raum:
         alle = list(self.teilnehmer.values())             # Reihenfolge des Eintritts
         for sicht in alle:
             if sicht.comp is not None:
-                self._anordnen(sicht, [t for t in alle if t is not sicht] or [sicht], immer)
+                self._anordnen(sicht, [t for t in alle if t is not sicht and not t.wartet and not sicht.wartet] or [sicht], immer)
         return False
 
     def _anordnen(self, sicht: Teilnehmer, alle: list[Teilnehmer], immer: bool) -> None:
@@ -880,7 +1009,10 @@ class Raum:
                 t.pfu += 1
                 self.bruecke.bild_anfordern(t)
             ruhig = t.wahl["audio"]["richtung"] in ("inactive", "recvonly")
-            if not ruhig and jetzt - t.zuletzt_ton > 120:
+            if t.wartet and jetzt - t.seit > WARTEN_HOECHSTENS:
+                log(f"Raum {self.nummer}: {t.name} wartete {WARTEN_HOECHSTENS // 60} min, beendet")
+                self.bruecke.beenden(t)
+            elif not ruhig and jetzt - t.zuletzt_ton > 120:
                 log(f"Raum {self.nummer}: von {t.name} kommt seit 120 s kein Ton, beendet")
                 self.bruecke.beenden(t)
         self.anordnen()
@@ -916,21 +1048,27 @@ class Raum:
         t.dtmf.append((nummer, jetzt))
         del t.dtmf[:-2]
         if len(t.dtmf) == 2 and t.dtmf[0][0] == 10 and jetzt - t.dtmf[0][1] < 3:
-            if nummer == 1:
+            if t.wartet:
+                return
+            if nummer == 2 and t.intern:
+                self.hereinlassen()
+            elif nummer == 3 and t.intern:
+                self.protokoll_wunsch = True
+            elif nummer == 1:
                 self.nach_vorn(t.id)
             elif nummer == 0:
                 self.nach_vorn(None)
 
     def nach_vorn(self, tid: str | None) -> None:
-        self.vorne = tid if tid in self.teilnehmer else None
+        self.vorne = tid if tid in self.teilnehmer and not self.teilnehmer[tid].wartet else None
         log(f"Raum {self.nummer}: {'vorn ' + self.teilnehmer[tid].name if self.vorne else 'Raster'}")
         self.anordnen(True)
         self.schluesselbild()
 
     def status(self) -> dict:
         jetzt = time.time()
-        return {"nummer": self.nummer, "seit": self.beginn, "vorne": self.vorne, "datei": self.datei.name,
-                "teilnehmer": [{"id": t.id, "name": t.name, "nummer": t.nummer, "video": t.video, "bild": t.bild_da,
+        return {"nummer": self.nummer, "protokoll": self.protokoll, "protokoll_wunsch": self.protokoll_wunsch, "seit": self.beginn, "vorne": self.vorne, "datei": self.datei.name,
+                "teilnehmer": [{"id": t.id, "name": t.name, "nummer": t.nummer, "video": t.video, "bild": t.bild_da, "wartet": t.wartet, "intern": t.intern,
                                 "codec": t.wahl["audio"]["codec"], "spricht": jetzt - t.zuletzt_gesprochen < 1.0,
                                 "sichtbar": any(k == t.id for o in self.teilnehmer.values() for k, _r, _b in o.sichtbar), "seit": t.seit}
                                for t in self.teilnehmer.values()],
@@ -942,6 +1080,7 @@ class Raum:
 class Bruecke:
     def __init__(self):
         self.raeume: dict[str, Raum] = {}
+        self.einstellungen: dict[str, dict] = {}   # Raumnummer -> {"warteraum": bool}, schickt telrise (POST /einstellungen)
         self.dialoge: dict[str, Teilnehmer] = {}
         self.offen: dict[str, int] = {}            # branch -> GLib-Zeitgeber unserer Anfragen
         self.ok_wdh: dict[str, int] = {}           # Call-ID -> Zeitgeber für 200 auf INVITE bis ACK
@@ -950,6 +1089,9 @@ class Bruecke:
         GLib.io_add_watch(self.sock.fileno(), GLib.IO_IN, self._lesen)
         log(f"SIP auf {MEINE_IP}:{SIP_PORT}, Kodierer {KODIERER}, {kerne()} Kerne, höchstens {MAX_KACHELN} Kacheln, "
             f"Abschrift {'an' if ABSCHRIFT_DIENST else 'aus'}")
+
+    def einstellung(self, nummer: str) -> dict:
+        return self.einstellungen.get(nummer) or {}
 
     def senden(self, text: str, ziel: tuple[str, int]) -> None:
         try:
@@ -1253,12 +1395,20 @@ class Api(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._erlaubt():
             return
-        m = re.fullmatch(r"/raum/([0-9]{2,8})/(vorne|auflegen)", self.path)
+        m = re.fullmatch(r"/raum/([0-9]{2,8})/(vorne|auflegen|hereinlassen|protokoll)", self.path)
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
-            b = json.loads(self.rfile.read(min(laenge, 10000)) or b"{}")
+            b = json.loads(self.rfile.read(min(laenge, 4000000 if self.path.endswith("/protokoll") else 100000)) or b"{}")
         except ValueError:
             b = None
+        if self.path == "/einstellungen" and isinstance(b, dict):
+            def setzen():
+                self.bruecke.einstellungen = {str(k): v for k, v in b.items() if isinstance(v, dict)}
+                for r in self.bruecke.raeume.values():
+                    r.warteraum = self.bruecke.einstellung(r.nummer).get("warteraum", True)
+            im_hauptfaden(setzen)
+            self._json(200, {"ok": True})
+            return
         if not m or not isinstance(b, dict):
             self._json(400, {"ok": False, "error": "ungültig"})
             return
@@ -1270,6 +1420,10 @@ class Api(BaseHTTPRequestHandler):
             raum = self.bruecke.raeume.get(nr)
             if raum is None:
                 return "Raum ist leer."
+            if was == "protokoll":
+                return raum.protokoll_setzen(bool(b.get("an")), base64.b64decode(b.get("ansage") or ""))
+            if was == "hereinlassen":
+                return "" if raum.hereinlassen(tid) else "Niemand wartet."
             if was == "vorne":
                 if tid is not None and tid not in raum.teilnehmer:
                     return "Teilnehmer nicht gefunden."

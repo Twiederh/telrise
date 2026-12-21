@@ -108,7 +108,8 @@ def fuer_waehlplan(d: waehlplan.Daten, weg: set[str]) -> waehlplan.Daten:
     if "videokonferenz" in weg and d.video:
         nummern = {v["number"] for v in d.video}
         neu.update(video=(), rufnummern=[r for r in neu.get("rufnummern", d.rufnummern) if r["ziel"] not in nummern])
-    if "ki" in weg and d.ki:
+    if "ki" in weg and (d.ki or d.ki_nummer):
+        neu["ki_nummer"] = ""
         neu["ki"] = False           # Rufnummern mit Ziel ki gehen in den Rückfall
     return dataclasses.replace(d, **neu) if neu else d
 

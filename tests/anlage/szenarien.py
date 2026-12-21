@@ -2473,6 +2473,44 @@ def s31_anhalten_legt_auf(lab):
     bereit()
 
 
+@amtslauf
+def vk1_warteraum(lab):
+    """Videobrücke: 21 kommt gleich hinein, der Anrufer vom Amt wartet (21 hört ihn nicht), *2 lässt ihn herein. Aus
+    telrise angerufene Teilnehmer (22) kommen ohne Warteraum hinein"""
+    a, c = lab.phone("LABa"), lab.phone("LABc")
+    def raum() -> list[dict]:
+        b = ruf("GET", "/api/videokonferenz")["bruecke"]
+        check(b, "Brücke nicht erreichbar")
+        return next((r["teilnehmer"] for r in b["raeume"] if r["nummer"] == "700"), [])
+    ruf("PUT", "/api/videokonferenz", {"raeume": [{"number": "700", "name": "Besprechung"}]})
+    ruf("PUT", f"/api/anlage/rufnummer/{NR1}", {"leitung": 1, "ziel": "700"})
+    try:
+        time.sleep(21)                             # Kamailio übernimmt den Raum
+        da = a.call("700")
+        check(da.wait_state("up", 10), f"700: {da.state}, Status {da.status}")
+        warten(lambda: len(raum()) == 1, "21 ist nicht im Raum", 10)
+        check(raum()[0]["intern"] and not raum()[0]["wartet"], f"21 gilt nicht als intern: {raum()}")
+        amt_tippt("", danach="ton")
+        warten(lambda: len(raum()) == 2, "Anruf vom Amt kommt nicht zur Brücke", 20)
+        check([t["wartet"] for t in raum()] == [False, True], f"Amt wartet nicht: {raum()}")
+        time.sleep(1)
+        vorher = da.hears(2)
+        da.dtmf("*2")
+        warten(lambda: not any(t["wartet"] for t in raum()), "*2 lässt niemanden herein", 10)
+        time.sleep(1)
+        check(da.hears(3) != vorher, f"21 hört nach dem Einlass nichts Neues ({sorted(vorher)[:5]})")
+        ruf("POST", "/api/videokonferenz/raum/700/anrufen", {"nummer": "22", "absender": "21"})
+        ring = c.wait_incoming(10)
+        check(ring, "22 klingelt nicht")
+        ring.answer()
+        warten(lambda: len(raum()) == 3 and not any(t["wartet"] for t in raum()), f"22 ist nicht im Raum: {raum()}", 10)
+        da.hangup()
+    finally:
+        amt_legt_auf()
+        ruf("PUT", f"/api/anlage/rufnummer/{NR1}", {"leitung": 1, "ziel": "21"})
+        ruf("PUT", "/api/videokonferenz", {"raeume": []})
+
+
 @mit_raum()
 def k1_zwei_im_raum(lab, raum):
     a, c = lab.phone("LABa"), lab.phone("LABc")
@@ -6932,6 +6970,37 @@ def ke9_nur_gefaelscht(lab):
 
 
 @kilauf
+def pr1_protokoll(lab):
+    """KI-Protokoll in einer *3-Konferenz: Taste 8 holt den Bot, alle hören die Ansage, nach dem Auflegen stehen Abschrift mit
+    Namen und Protokoll da, die Tonaufnahme ist weg"""
+    a, c = lab.phone("LABa"), lab.phone("LABc")
+    ruf("PUT", "/api/protokoll", {"anbieter": "openai", "modell_id": "test", "schluessel": "sk-test"})
+    j = ruf("GET", "/api/protokoll")
+    check(not j["fehlt"], f"nicht bereit: {j['fehlt']}")
+    vorher = {x["id"] for x in j["protokolle"]}
+    da, dc = connect(a, c)
+    halten(da)
+    dk = a.call("*3")
+    check(dk.wait_state("up"), f"*3: {dk.state}")
+    time.sleep(2)
+    check([k["protokoll"] for k in ruf("GET", "/api/protokoll")["konferenzen"]] == [False], "Konferenz nicht gelistet")
+    dk.dtmf("8")
+    warten(lambda: any(k["protokoll"] for k in ruf("GET", "/api/protokoll")["konferenzen"]), "Taste 8 schaltet das Protokoll nicht ein", 10)
+    time.sleep(8)
+    hoeren_sich(dk, dc, "mit Protokoll: ")
+    dk.hangup()
+    dc.hangup()
+    neu = lambda: [x for x in ruf("GET", "/api/protokoll")["protokolle"] if x["id"] not in vorher]
+    warten(lambda: neu() and neu()[0]["zustand"] in ("fertig", "fehler"), "kein Protokoll", 30)
+    p = ruf("GET", f"/api/protokoll/{neu()[0]['id']}")
+    check(p["zustand"] == "fertig" and "Freitag" in p["protokoll"], f"Protokoll: {p['zustand']} {p['fehler']}")
+    check(len(p["teilnehmer"]) == 2 and "Unbekannt" not in p["abschrift"], f"Teilnehmer {p['teilnehmer']}, Abschrift {p['abschrift']}")
+    s = ki("GET", "/protokoll")
+    check(s["asr"] > 100000, f"Aufnahme an whisper nur {s['asr']} Byte")
+    check(ruf("DELETE", f"/api/protokoll/{p['id']}")["ok"], "Löschen")
+
+
+@kilauf
 def ke10_halten_holen(lab):
     """Durchgestelltes Gespräch am Tischtelefon halten, die App holt es mit *8"""
     a = lab.phone("LABa", app=APP)
@@ -6939,6 +7008,30 @@ def ke10_halten_holen(lab):
     halten(dg)
     uebernommen(a.call("*8"), dg, dc)
     dc.hangup()
+
+
+@kilauf
+def ke11_eigene_regel(lab):
+    """Türklingel (22) ruft die interne Nummer 280 des KI-Empfangs: eigene Begrüßung und Personen, zu_hause lässt
+    Tischtelefon und Apps von 21 zugleich klingeln, ohne vorher verfuegbar zu fragen"""
+    a, c, g = lab.phone("LABa", app=APP), lab.phone("LABc"), lab.phone("LABgig")
+    e = ruf("GET", "/api/ki")
+    ruf("PUT", "/api/ki", {**{k: v for k, v in e.items() if not isinstance(v, dict) or k == "nacht"}, "nummer": "280", "anrufer": [
+        {"nummer": "22", "name": "Haustür", "begruessung": "Zu wem?", "anweisung": "Türklingel", "personen": ["Thomas"], "alle": True, "nachts": True}]})
+    try:
+        ki("POST", "/skript", [{"name": "zu_hause", "args": {"person": "Thomas"}, "warten": 3}])
+        dc = c.call("280")
+        check(dc.wait_state("up", 10), f"280: {dc.state}, Status {dc.status}")
+        k = ki_stand()["sitzungen"][-1]
+        check(k["konfig"]["begruessung"] == "Zu wem?" and k["konfig"]["anweisung"] == "Türklingel", f"Konfiguration {k['konfig']}")
+        check(k["parameter"]["personen"] == "Thomas", f"Personen {k['parameter']}")
+        dg, da = g.wait_incoming(12), a.wait_incoming(3)
+        check(dg and da, f"nicht alle Geräte klingeln (Telefon {bool(dg)}, App {bool(da)})")
+        da.answer()
+        hoeren_sich(dc, da, "Türklingel: ")
+        dc.hangup()
+    finally:
+        ruf("PUT", "/api/ki", {**{k: v for k, v in e.items() if not isinstance(v, dict) or k == "nacht"}, "nummer": "", "anrufer": []})
 
 
 def main(args: list[str]) -> int:

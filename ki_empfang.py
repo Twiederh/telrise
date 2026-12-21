@@ -28,6 +28,7 @@ def log(text: str) -> None:
 class Sitzung:
     def __init__(self, kanal: str, modus: str):
         self.kanal, self.modus = kanal, modus
+        self.regel: dict | None = None          # eigene Regel dieses Anrufers (ki_regeln.anrufer_regel)
         self.lock = threading.RLock()
         self.bruecke = None
         self.bridge: str | None = None
@@ -131,19 +132,24 @@ class KiEmpfang:
             log(f"{kid}: rueckfall aus")
             self.ari.continue_(kid, KONTEXT, "rueckfall")
             return
+        regel = ki_regeln.anrufer_regel(e, von)
         d = ki_regeln.entscheiden(e, von, self.uhr())
-        if d.art == "liste":
+        if regel and d.art == "nacht" and regel["nachts"]:
+            d = ki_regeln.Entscheidung("normal", None, None)
+        e = ki_regeln.mit_regel(e, regel)
+        if d.art == "liste" and not regel:
             self._liste(kid, e, d)
             return
         with self._lock:
             voll = sum(1 for s in self._sitzungen.values() if s.zaehlt) >= int(e.get("gleichzeitig", 2))
             if not voll:
-                s = self._sitzungen[kid] = Sitzung(kid, d.art)
+                s = self._sitzungen[kid] = Sitzung(kid, "normal" if d.art == "liste" else d.art)
+                s.regel = regel
         if voll:
             log(f"{kid}: rueckfall voll")
             self.ari.continue_(kid, KONTEXT, "rueckfall")
             return
-        log(f"{kid}: {d.art}")
+        log(f"{kid}: {d.art}{' mit eigener Regel' if regel else ''}")
         try:
             self._agent(s, e, von)
         except Exception as x:  # noqa: BLE001
@@ -258,7 +264,7 @@ class KiEmpfang:
                 return antwort(False, grund="unbekannt")
             if s.offen or s.draussen:
                 return antwort(False, grund="beschaeftigt")
-            e = self.einstellung.einstellung()
+            e = ki_regeln.mit_regel(self.einstellung.einstellung(), s.regel)
             p = ki_regeln.person(e, args.get("person"))
             if not p:
                 return antwort(False, grund="unbekannte_person")
@@ -268,17 +274,17 @@ class KiEmpfang:
             if s.modus == "nacht":
                 return antwort(False, grund="nacht")
             if name == "verfuegbar":
-                ja = self._verfuegbar(p)
+                ja = self._alle(s) or self._verfuegbar(p)
                 (s.nicht_verfuegbar.discard if ja else s.nicht_verfuegbar.add)(p["name"])
                 log(f"{s.kanal}: verfuegbar {p['name']} {'ja' if ja else 'nein'}")
                 return antwort(True, verfuegbar=ja)
             if name == "zu_hause":
-                if not self._verfuegbar(p):
+                if not self._alle(s) and not self._verfuegbar(p):
                     s.nicht_verfuegbar.add(p["name"])
                     log(f"{s.kanal}: zu_hause {p['name']} nicht_verfuegbar")
                     return antwort(False, grund="nicht_verfuegbar")
-                return self._waehlen(s, wid, "zu_hause", p, {"KI_NR": p["anschluss"], "KI_NUR": "telefone", "KI_OPT": "",
-                                                      "_KI_ANSAGE": ""})
+                return self._waehlen(s, wid, "zu_hause", p, {"KI_NR": p["anschluss"], "KI_NUR": "" if self._alle(s) else "telefone",
+                                                      "KI_OPT": "", "_KI_ANSAGE": ""})
             if p["name"] not in s.nicht_verfuegbar:
                 return antwort(False, grund="erst_verfuegbar")
             datei = ""
@@ -294,6 +300,11 @@ class KiEmpfang:
                                                "KI_OPT": "mU(ki-ansage^s^1)" if datei else "m", "_KI_ANSAGE": datei})
         finally:
             s.lock.release()
+
+    @staticmethod
+    def _alle(s: Sitzung) -> bool:
+        """Regel „an allen Geräten klingeln“ (Türklingel): Tischtelefone und Apps zugleich, ohne Frage, ob jemand zu Hause ist"""
+        return bool(s.regel and s.regel["alle"])
 
     def _verfuegbar(self, p: dict) -> bool:
         try:

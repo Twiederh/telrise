@@ -56,6 +56,7 @@ class Daten:
     umleitungen: dict = field(default_factory=dict)     # Rufumleitung je Anschluss (umleitung.py)
     wahlrechte: dict = field(default_factory=dict)      # Wahlberechtigung je Anschluss, fehlt = unbeschränkt
     telefonbuch: list | tuple = ()  # (Rufnummer, Name) aus dem Telefonbuch für „Namen beim Klingeln“
+    ki_nummer: str = ""             # interne Nummer des KI-Empfangs (z. B. für eine Türklingel), leer = keine
     ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn telrise nicht antwortet)
     fuer_nummer: str = "durchwahl"  # Anruf auf fremde Rufnummer: durchwahl (700) | ganz (+496109508700) | aus
     amt: bool = False               # Amtsholung: 0 vor Nummern nach draußen (Einstellung in telrise-anlage)
@@ -282,6 +283,8 @@ def confbridge(d: Daten) -> str:
     return KOPF + "".join(
         "\n" + konferenz.profile({**r, "name": text(r["name"])}, lambda m: m,
                                  aufnahme=(AUFNAHME_DATEI, FERTIG) if raum_aufzeichnen(d, r) else None)
+        # wer wann spricht (ConfbridgeTalking), für die Namen im KI-Protokoll (protokoll.py)
+        .replace("dsp_drop_silence=yes", "dsp_drop_silence=yes\ntalk_detection_events=yes")
         for r in d.konferenzen)
 
 
@@ -390,6 +393,10 @@ def extensions(d: Daten) -> str:
         out += [f"exten => {g['nummer']},1,Gosub(anrufer,s,1)", _klingeln(g["mitglieder"], g["sekunden"]), *danach(g["nummer"])]
     out += [f"exten => {m['number']},1,Goto(ivr-{m['id']},s,1)" for m in d.menues]
     out += [f"exten => {r['number']},1,Goto(conf-{r['id']},s,1)" for r in d.konferenzen]
+    if d.ki_nummer:             # KI-Empfang von innen (Türklingel, eigene Geräte): wie über eine Rufnummer, nie aufgezeichnet
+        schritte_ = ["Set(__KEINE_AUFNAHME=1)", *([f"Set(KI_RUECKFALL={d.ki_rueckfall})"] if d.ki_rueckfall else []),
+                     "Goto(ki-empfang,s,1)" if d.ki else "Goto(ki-empfang,s,rueckfall)"]
+        out += [f"exten => {d.ki_nummer},1,{schritte_[0]}", *(f" same => n,{z}" for z in schritte_[1:])]
     for q in d.warteschlangen:
         out += [f"exten => {q['number']},1,Gosub(anrufer,s,1)", f" same => n,Goto(warteschlange,q{q['id']},1)"]
     # Jitsi-Räume: Warteraum [telrise-confwait] (jitsi.confwait_dialplan) wählt Jigasi über Kamailio, Raum in JITSI_RAUM (vererbt,
@@ -404,7 +411,9 @@ def extensions(d: Daten) -> str:
     for v in d.video:
         schritte_ = [*([RAUM_EVENT, "StopMixMonitor()"] if aufnahme_modus(d) else []),
                      f'Set(CALLERID(name)=${{IF($["${{CALLERID(name)}}" = ""]?${{CALLERID(num)}}:${{CALLERID(name)}})}})',
-                     f"Dial(PJSIP/{v['number']}@videokonferenz,,g)", "Hangup()"]
+                     # Geräte aus dem Haus kommen gleich hinein, alle anderen in den Warteraum der Brücke
+                     'Set(VKINTERN=${IF($["${CHANNEL(name):0:15}" = "PJSIP/kamailio-" & "${ADRESSE}${JITSI}" = ""]?1:0)})',
+                     f"Dial(PJSIP/{v['number']}@videokonferenz,,gb(vk-kopf^s^1(${{VKINTERN}})))", "Hangup()"]
         out += [f"exten => {v['number']},1,{schritte_[0]}", *(f" same => n,{z}" for z in schritte_[1:])]
     for f in d.faxe:            # Fax empfangen (fester Kontext fax-empfang): nie aufgezeichnet, PDF per Mail
         out += [f"exten => {f['nummer']},1,Set(FAXNUM={f['nummer']})", f" same => n,Set(FAXMAIL={_mail(f['mail'])})",

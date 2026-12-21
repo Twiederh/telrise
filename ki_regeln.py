@@ -18,7 +18,8 @@ MAX_LISTE = 200
 
 STANDARD = {"an": False, "modell": "openai", "modell_id": "", "stimme": "", "personen": [], "liste": [],
             "nacht": {"an": False, "werktag": ["22:00", "07:00"], "wochenende": ["23:00", "08:00"]},
-            "anweisung": "", "begruessung": "", "rueckfall_person": "", "gleichzeitig": 2}
+            "anweisung": "", "begruessung": "", "rueckfall_person": "", "gleichzeitig": 2,
+            "nummer": "", "anrufer": []}
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,26 @@ def entscheiden(e: dict, von, jetzt: datetime) -> Entscheidung:
             if _nummer(x["nummer"]) == nr and (x["nachts"] or not nacht):
                 return Entscheidung("liste", x["person"], x["ziel"])
     return Entscheidung("nacht" if nacht else "normal", None, None)
+
+
+def anrufer_regel(e: dict, von) -> dict | None:
+    """Eigene Regel für diesen Anrufer (z. B. Türklingel). Interne Nummern exakt: Anrufer von draußen kommen immer mit
+    Landesvorwahl an, eine kurze Nummer ist also ein Gerät der Anlage."""
+    ziffern = re.sub(r"\D", "", str(von or ""))
+    for x in e.get("anrufer", ()):
+        nr = re.sub(r"\D", "", x["nummer"])
+        if ziffern and (nr == ziffern if len(nr) < 6 or len(ziffern) < 6 else _nummer(nr) == _nummer(ziffern)):
+            return x
+    return None
+
+
+def mit_regel(e: dict, regel: dict | None) -> dict:
+    """Einstellung für diesen Anruf: Begrüßung und Anweisung der Regel, nur ihre Personen"""
+    if not regel:
+        return e
+    erlaubt = {n.casefold() for n in regel["personen"]}
+    return {**e, "begruessung": regel["begruessung"] or e.get("begruessung", ""), "anweisung": regel["anweisung"] or e.get("anweisung", ""),
+            "personen": [p for p in e["personen"] if not erlaubt or p["name"].casefold() in erlaubt]}
 
 
 def verfuegbar(zustand: str, zu_hause: bool | None) -> bool:
@@ -121,6 +142,28 @@ def pruefen(b: dict, anschluesse: set[str]) -> dict:
         r["liste"].append({"nummer": nummer, "name": _text(x, "name", "Name", 60),
                            "person": person({"personen": personen}, x["person"])["name"],
                            "ziel": x["ziel"], "nachts": bool(x.get("nachts", False))})
+
+    r["nummer"] = str(b.get("nummer") or "").strip()
+    if r["nummer"] and not re.fullmatch(r"[1-9][0-9]{1,4}", r["nummer"]):
+        raise ValueError("Interne Nummer: 2 bis 5 Ziffern, nicht mit 0 beginnend.")
+    anrufer = b.get("anrufer") or []
+    if len(anrufer) > 50:
+        raise ValueError("Anrufer mit eigener Regel: höchstens 50.")
+    r["anrufer"] = []
+    for x in anrufer:
+        nummer = re.sub(r"[\s/-]", "", str(x.get("nummer") or ""))
+        if not (RE_NUMMER.fullmatch(nummer) or re.fullmatch(r"[1-9][0-9]{1,4}", nummer)):
+            raise ValueError(f"Anrufer: Nummer {x.get('nummer')!r} – interne Nummer oder mit Vorwahl, zum Beispiel +491701234567.")
+        if any(y["nummer"] == nummer for y in r["anrufer"]):
+            raise ValueError(f"Anrufer {nummer} doppelt.")
+        namen = []
+        for n_ in x.get("personen") or []:
+            if not (p := person({"personen": personen}, n_)):
+                raise ValueError(f"Anrufer {nummer}: Person {n_} gibt es nicht.")
+            namen.append(p["name"])
+        r["anrufer"].append({"nummer": nummer, "name": _text(x, "name", "Name", 60), "personen": namen,
+                             "begruessung": _text(x, "begruessung", "Begrüßung", MAX_TEXT), "anweisung": _text(x, "anweisung", "Anweisung", MAX_TEXT),
+                             "nachts": bool(x.get("nachts", False)), "alle": bool(x.get("alle", False))})
 
     n = b.get("nacht") or STANDARD["nacht"]
     nacht = {"an": bool(n.get("an", False))}

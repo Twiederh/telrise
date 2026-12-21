@@ -180,6 +180,9 @@ def register(app, an) -> KiEinstellung:
         need()
         b = request.get_json(silent=True)
         try:
+            nr = str((b if isinstance(b, dict) else {}).get("nummer") or "").strip()
+            if nr and nr != str(k.einstellung()["nummer"]):
+                an._frei(an.daten(), nr)     # ValueError, wenn die Nummer vergeben ist
             k.schreiben(b if isinstance(b, dict) else None, anschluesse())
         except ValueError as e:
             return jsonify({"ok": False, "error": str(e)}), 400

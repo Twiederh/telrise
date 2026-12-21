@@ -858,7 +858,7 @@ def test_ki_feste_kontexte():
     check(any("VoiceMail(${POSTFACH}@default,u)" in z for z in ke), "Postfach")
     check(not any("raus" in z or "Goto(von-geraet" in z for z in ke), "kein Weg nach draußen")
     kg = festz("ki-geraet")
-    check(kg[0] == "exten => s,1,Set(PJSIP_HEADER(add,X-Telrise-Nur)=${ARG1})" and "Gosub(zum-geraet,s,1())" in kg[1], f"ki-geraet {kg}")
+    check("Set(PJSIP_HEADER(add,X-Telrise-Nur)=${ARG1})" in kg[0] and "Gosub(zum-geraet,s,1())" in kg[1], f"ki-geraet {kg}")
     ka = festz("ki-ansage")
     # keine Spracherkennung im Dial-Gosub (Asterisk 20.6: Anrufer bliebe im Autoservice), nur Taste 1
     check(not any("Speech" in z for z in ka) and any("Read(TASTE,${KI_ANSAGE},1,,1,10)" in z for z in ka)

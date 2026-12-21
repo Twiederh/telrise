@@ -136,6 +136,8 @@ class Steuerung(BaseHTTPRequestHandler):
         with lock:
             if self.path == "/stand":
                 return self.antwort({"verbindungen": zustand["verbindungen"], "sitzungen": sitzungen})
+            if self.path == "/protokoll":
+                return self.antwort({"asr": zustand.get("asr", 0), "frage": zustand.get("frage", "")})
             if self.path == "/hoeren":
                 jetzt = time.time()
                 return self.antwort(sorted({b for t, b in gehoert if t > jetzt - 1}))
@@ -145,6 +147,13 @@ class Steuerung(BaseHTTPRequestHandler):
         if self.server.server_port == 8123:
             return self.antwort({"fehler": "unbekannt"}, 404)
         loop = zustand["loop"]
+        if self.path.startswith("/asr"):                 # whisper (KI-Protokoll, Ablauf PR1): Größe der Datei, zwei feste Sätze
+            zustand["asr"] = len(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+            return self.antwort({"text": "x", "segments": [{"start": 0.0, "end": 600.0, "text": "Wir liefern am Freitag."}]})
+        if self.path == "/v1/chat/completions":          # Sprachmodell im Format von OpenAI
+            zustand["frage"] = self.daten()["messages"][-1]["content"]
+            return self.antwort({"id": "x", "object": "chat.completion", "created": 0, "model": "test", "choices": [
+                {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "# Protokoll\nLieferung am Freitag."}}]})
         if self.path == "/skript":
             with lock:
                 skript[:] = self.daten()

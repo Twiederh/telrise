@@ -1,6 +1,7 @@
 """Videokonferenz (nur ohne CME): Räume im gemeinsamen Nummernraum, Tab „Videokonferenz“, Weg zur Brücke (Dienst konferenz).
 
-Räume stehen im DB-Dokument videokonferenz = {"raeume": [{"number", "name", "adresse", "domain"}]}. Die Adresse (Teil vor dem @,
+Räume stehen im DB-Dokument videokonferenz = {"raeume": [{"number", "name", "adresse", "domain", "warteraum"}]}. Mit
+Warteraum (Standard) sehen und hören Anrufer von draußen nichts, bis sie jemand hereinlässt (hier oder *2 am Telefon). Die Adresse (Teil vor dem @,
 gilt für alle eigenen SIP-Domains) schreibt phoneapp.write_sip_aliases nach den Benutzern in sip-aliases; Kamailio schickt
 Anrufe von draußen an die Adresse eines Raums mit Bild direkt an die Brücke (FROM_EXT, htable vk). Geräte wählen die Nummer, Kamailio schickt
 sie mit Bild direkt an die Brücke (Datei videoraeume → htable vk, AsteriskAnlage.videoraeume_schreiben); Anrufer von draußen,
@@ -13,6 +14,8 @@ import dataclasses
 import json
 import os
 import re
+import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -51,7 +54,7 @@ def raeume(db) -> list[dict]:
     s = db.get("videokonferenz", {})
     s = s if isinstance(s, dict) else {}
     return [{"number": str(x["number"]), "name": str(x.get("name") or ""), "adresse": str(x.get("adresse") or ""),
-             "domain": str(x.get("domain") or "")}
+             "domain": str(x.get("domain") or ""), "warteraum": x.get("warteraum") is not False}
             for x in s.get("raeume") or [] if isinstance(x, dict) and x.get("number")]
 
 
@@ -90,7 +93,7 @@ def pruefen(an, eingabe, benutzer: set | frozenset = frozenset(), domains: list 
         if domain and domains and domain not in domains:
             raise ValueError(f"Raum {nr}: Die Domain {domain} ist keine eigene SIP-Domain.")
         gesehen.add(nr)
-        neu.append({"number": nr, "name": name, "adresse": adresse, "domain": domain})
+        neu.append({"number": nr, "name": name, "adresse": adresse, "domain": domain, "warteraum": x.get("warteraum") is not False})
     weg = {r["number"] for r in raeume(an.db)} - gesehen
     stoert = [f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] in weg]
     for nr in sorted(weg):
@@ -104,6 +107,21 @@ def register(app, an, demo: bool = False) -> None:
     def need() -> None:
         if "videokonferenz" in modul.aus(an.db):
             abort(404)
+
+    def einstellungen_schicken() -> None:
+        """Einstellungen der Räume an die Brücke (sie merkt sich nichts über einen Neustart)"""
+        _bruecke("POST", "/einstellungen", {r["number"]: {"warteraum": r["warteraum"]} for r in raeume(an.db)}, zeit=3)
+
+    def wache() -> None:
+        while True:
+            try:
+                if "videokonferenz" not in modul.aus(an.db):
+                    einstellungen_schicken()
+            except Exception as e:  # noqa: BLE001
+                print(f"Videokonferenz: Einstellungen nicht übergeben ({type(e).__name__})", flush=True)
+            time.sleep(15)
+    if not demo and _url():
+        threading.Thread(target=wache, daemon=True, name="videokonferenz").start()
 
     def weiter(methode: str, pfad: str, daten: dict | None = None):
         status, body, typ = _bruecke(methode, pfad, daten)
@@ -128,6 +146,7 @@ def register(app, an, demo: bool = False) -> None:
         return jsonify({"ok": True, "raeume": raeume(an.db), "bruecke": bruecke,
                         "fehler": "" if bruecke else (body.decode(errors="replace") if not status else f"Brücke antwortet {status}"),
                         "mit_bild": bool(os.environ.get("KONFERENZ_SIP")),
+                        "absender": [{"nummer": a["nummer"], "name": a["name"]} for a in an.daten().anschluesse if a["abgehend"]],
                         "domains": list((app.config.get("SIP_DOMAINS") or list)())})
 
     @app.put("/api/videokonferenz")
@@ -142,6 +161,7 @@ def register(app, an, demo: bool = False) -> None:
             return jsonify({"ok": False, "error": str(e)}), 400
         with an.lock:
             an.db.put("videokonferenz", {"raeume": neu})
+        einstellungen_schicken()
         an.schreiben()                   # Wählplan, pjsip (Endpunkt videokonferenz), Datei videoraeume für Kamailio
         if app.config.get("SIP_ALIASES"):
             app.config["SIP_ALIASES"]()  # Adressen der Räume (sip-aliases)
@@ -150,11 +170,32 @@ def register(app, an, demo: bool = False) -> None:
     @app.post("/api/videokonferenz/raum/<nr>/<aktion>")
     def vk_raum(nr: str, aktion: str):
         need()
-        if not re.fullmatch(r"[0-9]{2,5}", nr) or aktion not in ("vorne", "auflegen"):
+        if not re.fullmatch(r"[0-9]{2,5}", nr) or aktion not in ("vorne", "auflegen", "hereinlassen"):
             abort(404)
         b = request.get_json(silent=True)
         t = b.get("teilnehmer") if isinstance(b, dict) else None
         return weiter("POST", f"/raum/{nr}/{aktion}", {"teilnehmer": None if t is None else str(t)})
+
+    @app.post("/api/videokonferenz/raum/<nr>/anrufen")
+    def vk_anrufen(nr: str):
+        """{"nummer", "absender"}: Teilnehmer anrufen; nimmt er an, ist er im Raum (nur Ton). Mit Leitung, Rechten und
+        Rufnummer des Anschlusses `absender`; 110/112 gehen so nicht (Wählplan konferenz-wahl)."""
+        need()
+        b = request.get_json(silent=True)
+        b = b if isinstance(b, dict) else {}
+        if nr not in {r["number"] for r in raeume(an.db)}:
+            abort(404)
+        ziel = re.sub(r"[\s()/.-]", "", str(b.get("nummer") or ""))
+        ziel = "00" + ziel[1:] if ziel.startswith("+") else ziel
+        absender = str(b.get("absender") or "")
+        if not re.fullmatch(r"[0-9]{2,20}", ziel):
+            return jsonify({"ok": False, "error": "Rufnummer: nur Ziffern, zum Beispiel 0171 1234567."}), 400
+        if absender not in {a["nummer"] for a in an.daten().anschluesse}:
+            return jsonify({"ok": False, "error": "Bitte den Anschluss wählen, über den angerufen wird."}), 400
+        an.ami.run({"Action": "Originate", "Channel": f"Local/{ziel}@konferenz-wahl/n", "Context": "vk-raum", "Exten": nr,
+                    "Priority": "1", "Timeout": "45000", "Async": "true", "CallerID": f'"Konferenz" <{nr}>',
+                    "Variable": f"__KONFNR={absender},KONFZIEL={ziel}"})
+        return jsonify({"ok": True})
 
     @app.get("/api/videokonferenz/abschriften")
     def vk_abschriften():

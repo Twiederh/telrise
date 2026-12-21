@@ -430,6 +430,7 @@ class AsteriskAnlage:
             postfaecher=alle("SELECT * FROM postfach ORDER BY nummer"),
             faxe=alle("SELECT * FROM fax ORDER BY nummer"),
             ki=(ki := self.db.get("ki-empfang", {})).get("an") is True,
+            ki_nummer=str(ki.get("nummer") or ""),
             ki_rueckfall=next((str(p.get("anschluss")) for p in ki.get("personen") or []
                                if isinstance(p, dict) and p.get("name") == ki.get("rueckfall_person")), ""))
         namen = waehlplan.namen(d)
@@ -918,7 +919,8 @@ class AsteriskAnlage:
                            ("Konferenzraum", [{"nummer": r["number"]} for r in d.konferenzen]), ("Fax", d.faxe),
                            ("Jitsi-Raum", [{"nummer": j["number"]} for j in d.jitsi]),
                            ("Videokonferenz", [{"nummer": v["number"]} for v in d.video]),
-                           ("Warteschlange", [{"nummer": q["number"]} for q in d.warteschlangen])):
+                           ("Warteschlange", [{"nummer": q["number"]} for q in d.warteschlangen]),
+                           ("KI-Empfang", [{"nummer": d.ki_nummer}] if d.ki_nummer else [])):
             if any(x["nummer"] == nummer for x in liste):
                 raise AnlageError(f"Die Nummer {nummer} gibt es schon ({art}).")
 
@@ -1557,7 +1559,8 @@ class Mithoerer:
     """Gibt die Ereignisse des gemeinsamen AMI-Stroms (halten.py) an Nachrichtenanzeige, Aufnahmen und den Echotest
     des Einrichtungsassistenten weiter"""
 
-    def __init__(self, lampe: Lampe, aufnahmen, echo=None, praesenz=None, leitungsanzeige=None, umleitungen=None, anruf=None):
+    def __init__(self, lampe: Lampe, aufnahmen, echo=None, praesenz=None, leitungsanzeige=None, umleitungen=None, anruf=None, protokoll=None):
+        self.protokoll = protokoll                  # protokoll.Protokolle.ereignis
         self.anruf = anruf                          # phonebook: Anruf von draussen
         self.umleitungen = umleitungen              # umleitung.Umleitungen (Stern-Codes)
         self.lampe, self.aufnahmen, self.echo, self.praesenz = lampe, aufnahmen, echo, praesenz
@@ -1580,6 +1583,11 @@ class Mithoerer:
                 print(f"Besetztanzeige: {type(e).__name__}: {e}", flush=True)
         if self.umleitungen:
             self.umleitungen.handle(event)
+        if self.protokoll:
+            try:
+                self.protokoll(event)
+            except Exception as e:  # noqa: BLE001   wie oben
+                print(f"KI-Protokoll: {type(e).__name__}: {e}", flush=True)
         if self.anruf and event.get("Event") == "UserEvent" and event.get("UserEvent") == "AnrufVonDraussen":
             self.anruf(str(event.get("Nummer") or ""))
         if self.leitungsanzeige:
@@ -1792,6 +1800,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     ki_einstellung.register(app, an)
     import videokonferenz                # Videokonferenz-Brücke (Dienst konferenz): Räume, Status, Abschriften
     videokonferenz.register(app, an, demo)
+    import aufnahme as aufnahme_modul    # KI-Protokoll für Audio- und Videokonferenzen
+    import protokoll
+    protokoll.register(app, an, cfgdir, aufnahme_modul.eingang_pfad(), demo)
     import jitsi                         # Jitsi-Räume: Nummern im Nummernraum, Warteraum liest JITSI_RAUM, keine Dial-Peers
     jitsi.register(app, router, nicht, demo, cfgdir, ami=an.ami, anlage=JitsiAnlage(an))
     import setupstatus
@@ -2061,7 +2072,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                            host, klingeln=lambda: an.einstellungen()["hinweis_ruf"], ohne=mit_abo, auch=Mithoerer(an.lampe, an.aufnahmen, einrichtung.Echotest(assistent),
                                           praesenz_ami.PraesenzAmi(app.config["PRAESENZ"], verbindung) if app.config.get("PRAESENZ") else None,
                                           leitungsanzeige(verbindung), umleitungen,
-                                          anruf=lambda nr: app.config["PHONEBOOK"]["anruf"](nr)))
+                                          anruf=lambda nr: app.config["PHONEBOOK"]["anruf"](nr), protokoll=app.config["PROTOKOLL"].ereignis))
         an.halten.start()
         import ki_empfang                # KI-Empfang: ARI-App ki-empfang (nur mit ARI_URL und ARI_PASS)
         if not demo:

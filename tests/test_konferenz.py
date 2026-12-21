@@ -76,7 +76,8 @@ def abschnitt(pfad, name):
 
 for name in ("telrise-user-menu", "telrise-admin-menu"):
     a = abschnitt("asterisk/etc/confbridge.conf", name)
-    check(a and a == abschnitt("asterisk/etc-anlage/confbridge.conf", name), f"{name} mit und ohne CME gleich")
+    # nur ohne CME: Taste 8 = KI-Protokoll
+    check(a and a == [z for z in abschnitt("asterisk/etc-anlage/confbridge.conf", name) if not z.startswith("8=")], f"{name} mit und ohne CME gleich")
 check("#include cme/confbridge_anlage.conf" in (DATEN.parent.parent / "asterisk/etc-anlage/confbridge.conf").read_text(),
       "Anlage-confbridge.conf bindet confbridge_anlage.conf ein")
 for modul in ("bridge_softmix.so", "app_confbridge.so", "app_read.so"):

@@ -5,6 +5,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 os.environ["TZ"] = "Europe/Berlin"
+import ki_regeln
 from ki_regeln import Entscheidung, NICHT_VERFUEGBAR, entscheiden, ist_nacht, person, pruefen, verfuegbar
 
 B = ZoneInfo("Europe/Berlin")
@@ -66,6 +67,22 @@ def test_liste():
     e = {**E, "liste": [{**E["liste"][0], "nachts": True}]}
     check(entscheiden(e, "+491701234567", t("2026-12-17 23:00")).art == "liste", "nachts mit Haken: liste")
     check(entscheiden(E, "+493027999", t("2026-12-17 12:00")) == Entscheidung("normal", None, None), "fremd: normal")
+
+
+def test_anrufer_regel():
+    b = {**E, "nummer": "280", "anrufer": [{"nummer": "29", "name": "Tür", "begruessung": "Zu wem?", "personen": [E["personen"][0]["name"]], "alle": True}]}
+    r = pruefen(b, {p["anschluss"] for p in E["personen"]})
+    check(r["nummer"] == "280" and r["anrufer"][0]["alle"] is True, "Regel gespeichert")
+    x = ki_regeln.anrufer_regel(r, "29")
+    check(x and ki_regeln.anrufer_regel(r, "+493012345629") is None and ki_regeln.anrufer_regel(r, "") is None, "nur genau diese interne Nummer")
+    e = ki_regeln.mit_regel(r, x)
+    check(e["begruessung"] == "Zu wem?" and len(e["personen"]) == 1 and e["anweisung"] == r["anweisung"], "Begrüßung und Personen der Regel")
+    for falsch in ("0", "1234567890123456"):
+        try:
+            pruefen({**b, "nummer": falsch}, {p["anschluss"] for p in E["personen"]})
+            check(False, "falsche interne Nummer")
+        except ValueError:
+            pass
 
 
 def test_anonym_nie_auf_liste():

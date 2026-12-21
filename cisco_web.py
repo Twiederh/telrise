@@ -271,7 +271,7 @@ def register(app, an) -> dict:
         """Alle internen Nummern der Anlage (Wählplan der Telefone: eine Nummer, die Anfang einer anderen ist, wartet)"""
         d = an.daten()
         return [str(x) for x in ([a["nummer"] for a in d.anschluesse] + [g["nummer"] for g in d.gruppen]
-                                 + [m["number"] for m in d.menues] + [r["number"] for r in [*d.konferenzen, *d.warteschlangen, *d.video]])]
+                                 + [m["number"] for m in d.menues] + [r["number"] for r in [*d.konferenzen, *d.warteschlangen, *d.video]] + ([d.ki_nummer] if d.ki_nummer else []))]
 
     def dateien_neu(m: dict | None = None) -> None:
         """Schreibt die Telefondateien neu. Ohne `m` liest es die Geräte erst unter der Sperre: Der Abgleich alle
