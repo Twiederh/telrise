@@ -169,6 +169,7 @@ class Protokolle:
         self.lock = threading.RLock()
         self._whisper = (-1e9, False)
         self.laeuft: dict[str, dict] = {}            # "a:<Raum in Asterisk>" | "v:<Nummer>" -> laufende Mitschrift
+        self.redet: set[str] = set()                 # Kanäle, die gerade sprechen, auch ohne Protokoll: Wer beim Einschalten redet, meldet sich nicht neu
         self.wo: dict[str, str] = {}                 # Kanal -> Raum (Taste 8 nennt nur den Kanal)
         self.auftraege = threading.Semaphore(1)      # eine Auswertung zur Zeit: whisper lastet den Server aus
 
@@ -279,7 +280,11 @@ class Protokolle:
             with self.lock:
                 self.laeuft.pop(k, None)
             raise
-        self.laeuft[k]["beginn"] = time.time()
+        with self.lock:
+            l = self.laeuft[k]
+            l["beginn"] = time.time()
+            for kanal in self.redet & set(l["namen"]):
+                l["spricht"].setdefault(kanal, l["beginn"])
         # Der Bot betritt den Raum, spielt die Ansage und geht wieder; aufgenommen wird weiter
         self.an.ami.run({"Action": "Originate", "Channel": f"Local/{raum}@protokoll-ansage/n", "Application": "Playback",
                          "Data": f"/etc/asterisk/cme/sounds/{ANSAGE}", "CallerID": '"KI-Protokoll" <protokoll>', "Async": "true"})
@@ -313,6 +318,9 @@ class Protokolle:
             self.wo[e.get("Channel", "")] = raum
         elif art == "ConfbridgeLeave":
             self.wo.pop(e.get("Channel", ""), None)
+            self.redet.discard(e.get("Channel", ""))
+        elif art == "ConfbridgeTalking":
+            (self.redet.add if e.get("TalkingStatus") == "on" else self.redet.discard)(e.get("Channel", ""))
         with self.lock:
             l = self.laeuft.get(f"a:{raum}")
             if l is None:
