@@ -178,6 +178,7 @@ attrappe("ip", 'case "$*" in\n'
                '  "-4 route show") [ -n "$IP_ROUTEN" ] && cat "$IP_ROUTEN" ;;\n'
                '  "-4 -o addr show") [ -n "$IP_ADR" ] && cat "$IP_ADR" ;;\n'
                '  "link show dev telrise-wg") [ -n "$TELRISE_WG_DA" ] || exit 1 ;;\n'
+               '  "link show dev cme-wg") [ -n "$CME_WG_DA" ] || exit 1 ;;\n'
                'esac\nexit 0\n')
 r = lauf("host_ip", IP_GET="1.1.1.1 via 192.168.10.1 dev eth0 src 192.168.10.5 uid 0")
 check(r.returncode == 0 and r.stdout.strip() == "192.168.10.5", f"host_ip: Quelladresse der Standardroute ({r.stdout!r})")

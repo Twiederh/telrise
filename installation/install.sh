@@ -998,19 +998,21 @@ alter_proxy_entfernen() {
     docker stop "${ALTER_PROXY[@]}" >/dev/null || fehler "Der alte Proxy lässt sich nicht anhalten."
     # telrise-wg bleibt beim Anhalten stehen. Löschen nur, wenn es den Schlüssel des alten Proxys trägt (wie unser_if in
     # kamailio/wg.sh); wg und nft gibt es nur in seinem Image.
-    if [ -n "$wg" ] && ip link show dev telrise-wg >/dev/null 2>&1; then
+    for wif in telrise-wg cme-wg; do        # cme-wg: Proxy aus cme-web
+    if [ -n "$wg" ] && ip link show dev "$wif" >/dev/null 2>&1; then
         docker run --rm --network host --cap-add NET_ADMIN --volumes-from "$wg" --entrypoint sh \
             "$(docker inspect -f '{{.Config.Image}}' "$wg")" -c '
-                k=$(wg show telrise-wg private-key) || exit 1
+                k=$(wg show "$1" private-key) || exit 1
                 for d in private.key vorlaeufig.key; do
                     if [ "$k" = "(none)" ] || { [ -s "/data/wg/$d" ] && [ "$k" = "$(cat "/data/wg/$d")" ]; }; then
-                        ip link del telrise-wg && { nft delete table inet telrise-wg 2>/dev/null || true; }
+                        ip link del "$1" && { nft delete table inet "$1" 2>/dev/null || true; }
                         exit
                     fi
                 done
-                exit 1' </dev/null >/dev/null 2>&1 \
-            || warnung "Die Schnittstelle telrise-wg gehört nicht zum alten Proxy und bleibt."
+                exit 1' sh "$wif" </dev/null >/dev/null 2>&1 \
+            || warnung "Die Schnittstelle $wif gehört nicht zum alten Proxy und bleibt."
     fi
+    done
     docker rm "${ALTER_PROXY[@]}" >/dev/null || fehler "Die Container des alten Proxys lassen sich nicht entfernen."
     for v in ${volumes[@]+"${volumes[@]}"}; do
         docker volume rm "$v" >/dev/null || warnung "Das Volume $v lässt sich nicht entfernen."
@@ -1283,7 +1285,8 @@ standort_main() {
     fi
     # Zentrale verbindet: wg lauscht fest auf UDP 51820 (ein eigenes telrise-wg darf dort schon sitzen, ss zeigt für
     # WireGuard im Kernel keinen Prozess); am Rand immer
-    if { [ "$RAND_MODUS" = 1 ] || { [ "$hat_code" = 1 ] && [ -n "$verbindet" ]; }; } && ! ip link show dev telrise-wg >/dev/null 2>&1; then
+    if { [ "$RAND_MODUS" = 1 ] || { [ "$hat_code" = 1 ] && [ -n "$verbindet" ]; }; } && ! ip link show dev telrise-wg >/dev/null 2>&1 \
+        && ! ip link show dev cme-wg >/dev/null 2>&1; then   # cme-wg: Tunnel einer Installation aus cme-web, wg.sh räumt ihn ab
         PORTS_UDP+=("$WG_PORT")
     fi
     pruefe_ports                # vor der Kopplung: scheitert die Installation hier, bleibt der Code gültig
