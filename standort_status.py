@@ -180,6 +180,13 @@ def ausgefallen(z: dict) -> bool:
     return z.get("tunnel") != "ok" and z.get("abruf") != "ok"
 
 
+def _werte(z: dict) -> str:
+    """Messwerte fürs Protokoll (Ursache eines Ausfalls nachvollziehen)"""
+    hs = z.get("handshake")
+    return (f"Tunnel {z.get('tunnel')}, Handshake vor {'-' if hs is None else int(hs)} s, "
+            f"Abruf {z.get('abruf')} (zuletzt {z.get('zuletzt') or '-'})")
+
+
 class Wache:
     """Eine Mail je Tunnelausfall, sobald er AUSFALL_MELDEN Sekunden dauert. Kurze Unterbrechungen (unter STABIL s
     wieder da) zählen zum selben Ausfall, nach einer Mail kommt die nächste erst nach RUHE s ohne Ausfall. Der Stand
@@ -228,12 +235,16 @@ class Wache:
                         continue
                     if e.get("seit") is not None and e.get("ok_seit") is None:
                         e["ok_seit"] = jetzt
+                        log.warning("Proxy %s (%s): wieder erreichbar nach %d s (%s)", sid, z.get("name", ""),
+                                    jetzt - e["seit"], _werte(z))
                     ok = jetzt - (e.get("ok_seit") or jetzt)
                     if e.get("seit") is not None and ok >= STABIL:
                         e["seit"] = None             # Ausfall vorbei
                     if e.get("seit") is None and (e.get("gemeldet") is None or ok >= RUHE):
                         self._z.pop(sid)
                     continue
+                if e is None or e.get("seit") is None:
+                    log.warning("Proxy %s (%s): nicht erreichbar (%s)", sid, z.get("name", ""), _werte(z))
                 if e is None:
                     e = self._z[sid] = {"seit": jetzt, "ok_seit": None, "gemeldet": None}
                 elif e.get("seit") is None:          # neuer Ausfall innerhalb der Ruhezeit nach einer Mail
