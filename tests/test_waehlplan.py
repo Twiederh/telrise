@@ -873,3 +873,10 @@ test_ki_ziel()
 test_ki_vorauswahl()
 test_ki_aus_rueckfall()
 print("ok")
+
+# Anruf auf eine fremde Rufnummer eines Anschlusses: Durchwahl vor dem Namen
+d = vorher_daten()
+d.rufnummern.append({"e164": "+496109508700", "leitung": 1, "ziel": "21", "notbetrieb_an": None})
+x = extensions(d)
+check("[fuer-nummer]\nexten => +496109508700,1," in x and "-700: ${CALLERID(name)}" in x and "exten => +4961871111,1,ExecIf" not in x,
+      "fremde Rufnummer: -700 vor dem Namen, die eigene nicht")
