@@ -44,7 +44,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Verbindung zur Telefonanlage und zum Push-Dienst im Heimnetz.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Für Telefonate über die Cisco-Telefonanlage.</string>
+	<string>Für Telefonate über die Telefonanlage.</string>
 	<key>NSSiriUsageDescription</key>
 	<string>Anrufe über Telrise Softphone mit Siri starten.</string>
 	<key>NSUserActivityTypes</key>

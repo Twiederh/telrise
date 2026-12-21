@@ -1,0 +1,57 @@
+# App Store – Telrise Softphone (iOS/iPadOS), Deutsch
+
+**Name:** Telrise Softphone
+**Untertitel (≤30):** Telefonanlage auf dem iPhone
+**Kategorie:** Business (zweite: Produktivität)
+**Preis:** kostenlos
+**Altersfreigabe:** 4+ (alle Fragen „Nein“; uneingeschränkter Webzugang: Nein)
+**Copyright:** 2026 Thomas Wiederhold
+**Support-URL:** https://telrise.de/support/
+**Marketing-URL:** https://telrise.de/
+**Datenschutz-URL:** https://telrise.de/datenschutz/
+
+## Werbetext (≤170)
+Ihr Büroanschluss auf iPhone und iPad: klingelt mit dem Tischtelefon, Gespräche halten und auf einem anderen Gerät übernehmen.
+
+## Schlüsselwörter (≤100)
+Telefonanlage,SIP,VoIP,Softphone,Büro,Nebenstelle,Asterisk,Cisco,Voicemail,Chat,Durchwahl
+
+## Beschreibung
+Telrise Softphone macht iPhone und iPad zum Telefon Ihrer Büro-Telefonanlage Telrise. Sie telefonieren mit Ihrer Durchwahl, als säßen Sie am Schreibtisch – im Büro über WLAN oder unterwegs über das Mobilfunknetz.
+
+Funktionen
+• Anrufe mit Ihrer Büronummer, eingehend und ausgehend
+• Klingelt gemeinsam mit Tischtelefon, Mac und Windows-PC
+• Gespräche halten und auf einem anderen Gerät übernehmen
+• Anrufe auch bei gesperrtem Gerät dank CallKit und Push
+• Verschlüsselt: Anmeldung über TLS, Sprache über SRTP
+• Videotelefonie und Bildschirm teilen mit unterstützten Gegenstellen
+• Voicemail und Aufnahmen direkt in der App anhören
+• Kollegen: sehen, wer gerade telefoniert oder im Termin ist
+• Nachrichten: kurze Texte zwischen den Anschlüssen der Anlage
+• Anrufliste und Kontakte aus dem Adressbuch
+
+Voraussetzung
+Die App braucht einen Zugang zu einer Telefonanlage Telrise. Ihr Administrator richtet das Gerät ein und gibt Ihnen einen QR-Code; nach dem Scannen ist die App fertig eingerichtet. Ohne Zugang lässt sich die App nicht verwenden.
+
+Telrise ist ein privates Open-Source-Projekt. Mehr unter telrise.de.
+
+## Neuerungen (Version 1.0.0)
+Erste Version im App Store.
+
+## Hinweise für die Prüfung (App Review Information)
+Kein Benutzername/Kennwort: Haken „Anmeldung erforderlich“ aus, Zugang steht in den Notizen.
+
+Notes (englisch):
+This app is a client for a self-hosted business phone system (Telrise PBX). It cannot be used without an account on such a system, so we set up a demo extension for review.
+
+To set up the app:
+1. Install the app and open it once.
+2. On the review device, open this setup link (e.g. paste it into Safari's address bar or tap it in Notes) and confirm "Set up":
+   <EINRICHTUNGSLINK MOBAppleReview>
+   The attached QR code contains the same link and can be scanned with the Camera app.
+3. Allow microphone and notifications when asked.
+
+To test a call: dial 286 (a staffed internal extension) or *43 (echo test: you hear your own voice). Incoming calls arrive via PushKit/CallKit. The demo extension 299 can only call internal numbers, not the public telephone network.
+
+Contact: Thomas Wiederhold, thomas@wiederhol.de
