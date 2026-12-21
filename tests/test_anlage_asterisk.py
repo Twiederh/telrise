@@ -103,13 +103,13 @@ check(c.delete("/api/anlage/standort/1").status_code == 400, "Standort mit Ansch
 check(c.delete("/api/anlage/standort/2").get_json()["ok"], "leerer Standort gelöscht")
 check(c.delete("/api/anlage/standort/1").status_code == 400, "der letzte Standort bleibt")
 check(c.put("/api/anlage/fremd/1", json={}).status_code == 404, "unbekannte Art")
-check(c.get("/api/anlage").get_json()["einstellungen"] == {"hinweis_ruf": True, "amt": False}, "Hinweis-Anruf ab Werk an")
+check(c.get("/api/anlage").get_json()["einstellungen"] == {"hinweis_ruf": True, "amt": False, "fuer_nummer": "durchwahl"}, "Hinweis-Anruf ab Werk an")
 st = c.get("/api/setup").get_json()
 check(st["ok"] and [x["id"] for x in st["rows"]][-1] == "platz" and st["rows"][0]["id"] == "einrichtung"
       and st["rows"][0]["link"] == "/einrichtung" and c.get("/static/setup.js").status_code == 200, "Statusseite ohne CME")
 check(c.put("/api/anlage/einstellungen", json={"hinweis_ruf": "nein"}).status_code == 400, "nur Wahr oder Falsch")
 check(c.put("/api/anlage/einstellungen", json={"hinweis_ruf": False}).get_json()["ok"]
-      and c.get("/api/anlage").get_json()["einstellungen"] == {"hinweis_ruf": False, "amt": False}, "Hinweis-Anruf abgeschaltet")
+      and c.get("/api/anlage").get_json()["einstellungen"] == {"hinweis_ruf": False, "amt": False, "fuer_nummer": "durchwahl"}, "Hinweis-Anruf abgeschaltet")
 check(c.put("/api/anlage/anschluss/21", json=[1]).status_code == 400, "kein Objekt im Aufruf")
 
 # --- Geräte ---

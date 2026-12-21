@@ -407,6 +407,9 @@ async function api(path, opts = {}) {
           Tischtelefone klingeln kurz, wenn ein Gespräch länger als 3 Sekunden gehalten wird. Abheben übernimmt es.</label>
         <label class="check"><input type="checkbox" id="amt" ${D.einstellungen.amt ? "checked" : ""}>
           Amtsholung: nach draußen mit einer 0 davor wählen.</label>
+        <label>Anruf von draußen auf eine weitere Rufnummer des Anschlusses: vor dem Namen anzeigen
+          <select id="fuer-nummer">${[["durchwahl", "Durchwahl mit - (-700: Name)"], ["kurz", "Durchwahl ohne - (700: Name)"], ["ganz", "ganze Rufnummer (+496109508700: Name)"], ["aus", "nichts"]]
+            .map(([v, t]) => `<option value="${v}" ${D.einstellungen.fuer_nummer === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <div class="hint">Ortsnummer 0 2345, mit Vorwahl 0 069 …, Ausland 0 00 43 …. Interne Nummern ohne 0. Der Notruf geht mit und ohne 0.
           Nummern ab 5 Stellen ohne 0 am Anfang gelten weiter als Ortsnummer. Nummern mit + und Mobilnummern gehen auch ohne Amts-0.</div></div>
       <table><thead><tr><th>Rufnummer</th><th>Intern</th><th>Name</th>${mehrere ? "<th>Standort</th>" : ""}<th>Geräte</th><th></th></tr></thead><tbody>
@@ -846,9 +849,10 @@ async function api(path, opts = {}) {
       }
       return;
     }
-    const feld = { "hinweis-ruf": "hinweis_ruf", amt: "amt" }[e.target.id];
+    const feld = { "hinweis-ruf": "hinweis_ruf", amt: "amt", "fuer-nummer": "fuer_nummer" }[e.target.id];
     if (!feld) return;
-    const r = await api("/api/anlage/einstellungen", { method: "PUT", body: JSON.stringify({ [feld]: e.target.checked }) });
+    const wert = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+    const r = await api("/api/anlage/einstellungen", { method: "PUT", body: JSON.stringify({ [feld]: wert }) });
     if (!r.ok) alert(r.error || "Fehler");
     load();
   });

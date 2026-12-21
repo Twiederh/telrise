@@ -439,7 +439,7 @@ class AsteriskAnlage:
         pb = self.db.get("phonebook", {})
         buch = [(e.get("number"), e.get("name")) for e in pb.get("entries") or [] if e.get("name")] \
             if (pb.get("settings") or {}).get("ring_names") else []
-        return dataclasses.replace(d, passiv=self.passiv, amt=self.einstellungen()["amt"], konferenzen=raeume, telefonbuch=buch, aufnahme=self.aufnahme_daten(), ersatz=self.ersatz.angemeldet() | self._direkt,
+        return dataclasses.replace(d, passiv=self.passiv, amt=self.einstellungen()["amt"], fuer_nummer=self.einstellungen()["fuer_nummer"], konferenzen=raeume, telefonbuch=buch, aufnahme=self.aufnahme_daten(), ersatz=self.ersatz.angemeldet() | self._direkt,
                                    jitsi=self.jitsi_raeume(), warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
                                    umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),
                                    menues=[self._menue_zeile(m, namen) for m in alle("SELECT * FROM menue ORDER BY id")])
@@ -596,7 +596,8 @@ class AsteriskAnlage:
 
     def einstellungen(self) -> dict:
         e = self.db.get("cme-anlage", {})
-        return {"hinweis_ruf": e.get("hinweis_ruf", True) is not False, "amt": e.get("amt") is True}
+        return {"hinweis_ruf": e.get("hinweis_ruf", True) is not False, "amt": e.get("amt") is True,
+                "fuer_nummer": e.get("fuer_nummer") if e.get("fuer_nummer") in ("durchwahl", "kurz", "ganz", "aus") else "durchwahl"}
 
     def geraete(self, nummer: str) -> list[dict]:
         return [{"name": k, "art": v.get("art", "app"),
@@ -1879,11 +1880,12 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     @app.put("/api/anlage/einstellungen")
     def anlage_einstellungen():
         b = request.get_json(force=True, silent=True)
-        if not isinstance(b, dict) or not b or not all(k in ("hinweis_ruf", "amt") and isinstance(v, bool) for k, v in b.items()):
+        if not isinstance(b, dict) or not b or not all((k in ("hinweis_ruf", "amt") and isinstance(v, bool))
+                                                       or (k == "fuer_nummer" and v in ("durchwahl", "kurz", "ganz", "aus")) for k, v in b.items()):
             raise AnlageError("Ungültige Anfrage.")
         with an.lock:
             an.db.put("cme-anlage", {**an.db.get("cme-anlage", {}), **b})
-            if "amt" in b:
+            if "amt" in b or "fuer_nummer" in b:
                 schreiben()
         return jsonify(ok=True)
 
