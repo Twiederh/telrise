@@ -4,6 +4,12 @@
     powershell -ExecutionPolicy Bypass -File softphone\windows\build.ps1           Abhängigkeiten (falls nötig) + App
     ... build.ps1 -Deps                                                          Abhängigkeiten neu bauen
     ... build.ps1 -Debug                                                         App als Debug-Build
+    ... build.ps1 -Signatur <Fingerabdruck>                                      App signieren (oder $env:TELRISE_SIGNATUR)
+
+  Signieren: Code-Signing-Zertifikat mit privatem Schlüssel im Speicher CurrentUser\My (z. B. selbstsigniert per
+  New-SelfSignedCertificate -Type CodeSigningCert). Bei einem selbstsignierten Zertifikat startet die App nur ohne
+  Warnung, wenn die .cer-Datei auf dem Ziel-PC unter „Vertrauenswürdige Stammzertifizierungsstellen“ und
+  „Vertrauenswürdige Herausgeber“ (Lokaler Computer) importiert ist.
 
   Braucht: Visual Studio 2022/2026 bzw. Build Tools mit „Desktopentwicklung mit C++“ (MSVC, Windows SDK,
   CMake und Ninja sind darin enthalten) und Git.
@@ -12,7 +18,7 @@
   inkl. patches/. OpenSSL (statisch) kommt über vcpkg statt aus den Quellen (Perl/NASM-Build unter Windows).
   Ergebnis: softphone\windows\build\app\Telrise.exe
 #>
-param([switch]$Deps, [switch]$Debug)
+param([switch]$Deps, [switch]$Debug, [string]$Signatur)
 # 'Continue': Windows PowerShell 5.1 macht sonst jede stderr-Zeile eines Programms (git, cmake) zum Abbruch.
 # Fehler werden über $LASTEXITCODE geprüft (Invoke-Native) und mit throw gemeldet.
 $ErrorActionPreference = 'Continue'
@@ -170,6 +176,17 @@ Write-Step "Telrise Softphone (Build $build, $hash, $cfg)"
 $ssl = "$Src\vcpkg\installed\x64-windows-static"
 Invoke-Native cmake -S $Win -B "$Out\app" -G Ninja "-DCMAKE_BUILD_TYPE=$cfg" '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' `
   "-DOPENSSL_ROOT_DIR=$ssl" '-DOPENSSL_USE_STATIC_LIBS=ON' '-DOPENSSL_MSVC_STATIC_RT=ON' `
-  "-DCME_DEPS=$DepB" "-DCME_BUILD_NUMBER=$build" "-DCME_BUILD_HASH=$hash"
+  "-DTELRISE_DEPS=$DepB" "-DTELRISE_BUILD_NUMBER=$build" "-DTELRISE_BUILD_HASH=$hash"
 Invoke-Native cmake --build "$Out\app"
-Write-Host "fertig: $Out\app\Telrise.exe" -ForegroundColor Green
+$exe = "$Out\app\Telrise.exe"
+
+# --- Signieren (Zertifikat im Speicher CurrentUser\My, Fingerabdruck aus -Signatur oder TELRISE_SIGNATUR) ---
+$sig = if ($Signatur) { $Signatur } else { $env:TELRISE_SIGNATUR }
+if ($sig) {
+  Write-Step 'Signieren'
+  $cert = Get-ChildItem "Cert:\CurrentUser\My\$sig" -ErrorAction SilentlyContinue
+  if (-not $cert -or -not $cert.HasPrivateKey) { throw "Zertifikat $sig mit privatem Schlüssel fehlt in CurrentUser\My" }
+  # Zeitstempel: Die Signatur bleibt gültig, wenn das Zertifikat später abläuft (geschickt wird nur der Hash)
+  Invoke-Native signtool.exe sign /sha1 $sig /s My /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d 'Telrise Softphone' $exe
+}
+Write-Host "fertig: $exe" -ForegroundColor Green
