@@ -404,6 +404,17 @@ try:
 except ValueError:
     check(True, "UPDATE_BRANCH: fremder Branch abgelehnt")
 check(w.liste_abrufe()[-1][1] == "https://api.github.com/repos/Twiederh/telrise/commits?sha=main&per_page=30", "versionen: GitHub-API")
+try:
+    agent.umgebung_pruefen("SMTP_PASSWORD", "x\\")
+    check(False, "Wert mit \\ am Ende abgelehnt (Compose läse die nächsten Zeilen mit)")
+except ValueError:
+    check(True, "Wert mit \\ am Ende abgelehnt (Compose läse die nächsten Zeilen mit)")
+_vergleich, _orig = {}, w.agent.github
+w.agent.github = lambda a: json.dumps(_vergleich).encode() if "/compare/" in a else _orig(a)
+for _vergleich, soll in (({"status": "ahead", "behind_by": 0}, True), ({"status": "diverged", "behind_by": 2}, False)):
+    check(w.agent._auf_branch("9" * 40, alte=True) is soll, f"Sicherung mit alter Version: {_vergleich['status']}")
+check(w.agent._auf_branch("9" * 40) is False, "Update: nur die letzten Commits")
+w.agent.github = _orig
 w.commits = [{"sha": f"{i:040x}", "commit": {"message": str(i)}} for i in range(1, 31)]
 check(len(agent.versionen(w.github, w.registry, agent.BILDER)) == 20, "versionen: höchstens 20")
 

@@ -188,7 +188,7 @@ services:
   # H.264, Ton je Teilnehmer ohne die eigene Stimme, Abschrift mit Namen über whisper. Geräte kommen über Kamailio
   # (htable vk, mit Bild), Anrufer von draußen über Asterisk (nur Ton). Kein Port auf dem Host.
   konferenz:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-konferenz:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-konferenz:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-konferenz
     profiles: [videokonferenz]
     cpu_shares: 1024

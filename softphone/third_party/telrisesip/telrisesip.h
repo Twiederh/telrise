@@ -150,6 +150,8 @@ int  telrisesip_set_video(const char *call_id, bool on);
 bool telrisesip_call_video(const char *call_id);
 /* Video tatsächlich an (Kanal ausgehandelt und nicht inactive)? Für ruhend angebotenes Video. */
 bool telrisesip_call_video_active(const char *call_id);
+/* Senden wir gerade Bild? (false, wenn nur die Gegenstelle sendet) */
+bool telrisesip_call_video_sending(const char *call_id);
 /* macOS: Auswahl für die Bildschirmfreigabe (SCContentFilter aus SCContentSharingPicker, als
  * Unmanaged-Zeiger; telrisesip hält ihn selbst fest). NULL = keine.
  * Windows: Text (const char *) "monitor:<n>" (n-ter Bildschirm, 0 = Hauptbildschirm) oder "window:<hwnd dezimal>". */

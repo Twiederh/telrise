@@ -54,6 +54,8 @@ final class SIPManager: ObservableObject {
         var state: CallState
         var isIncoming: Bool
         var hasVideo: Bool
+        /// Unsere Kamera sendet (false, wenn nur die Gegenstelle Bild schickt)
+        var sendsVideo = false
         var isPaused: Bool
         var audioCodec: String
         var videoCodec: String
@@ -706,8 +708,9 @@ final class SIPManager: ObservableObject {
     /// braucht dafür teils den Hauptthread (sonst hängen beide, CallKit bekommt das fulfill nie).
     func accept(callId: String) {
         let id = callId
+        let video = settings.videoEnabled
         DispatchQueue.global(qos: .userInitiated).async {
-            let err = telrisesip_answer(id)
+            let err = telrisesip_answer_video(id, video)
             guard err != 0 else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { SIPManager.shared.log("Annehmen fehlgeschlagen: \(SIPManager.errText(err))") }
@@ -1200,7 +1203,7 @@ final class SIPManager: ObservableObject {
             }
             newState = .IncomingReceived
             callKit.reportIncoming(callId: id, handle: Self.party(of: e.peer), displayName: e.text,
-                                   hasVideo: settings.videoEnabled && telrisesip_call_video(id))
+                                   hasVideo: settings.videoEnabled && telrisesip_call_video_active(id))
         case TELRISESIP_CALL_OUTGOING:
             newState = .OutgoingProgress
             callKit.reportOutgoingStarted(callId: id)
@@ -1339,7 +1342,8 @@ final class SIPManager: ObservableObject {
             var state = c.state
             if c.heldLocal, state == .StreamsRunning || state == .PausedByRemote { state = .Paused }
             return CallInfo(id: id, remote: Self.party(of: c.remoteURI), displayName: c.displayName, state: state,
-                            isIncoming: c.incoming, hasVideo: c.established != nil && telrisesip_call_video_active(id), isPaused: c.heldLocal,
+                            isIncoming: c.incoming, hasVideo: c.established != nil && telrisesip_call_video_active(id),
+                            sendsVideo: c.established != nil && telrisesip_call_video_sending(id), isPaused: c.heldLocal,
                             audioCodec: codec, videoCodec: "–", duration: duration, isRecording: recordingCalls.contains(id),
                             mediaDetails: details)
         }

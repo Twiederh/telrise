@@ -830,7 +830,9 @@ static int do_dial(void *p)
 		info("telrisesip: Verbindung war tot (%m), Wahl ueber eine neue\n", err);
 		call = NULL;
 		err = do_network_changed(NULL);
-		if (!err)
+		if (!err && a->video_idle)
+			err = ua_connect_dir(ua, &call, a->from_uri, target, VIDMODE_ON, SDP_SENDRECV, SDP_INACTIVE);
+		else if (!err)
 			err = ua_connect(ua, &call, a->from_uri, target, a->video ? VIDMODE_ON : VIDMODE_OFF);
 	}
 	if (!err && call && a->cid_out && a->cid_size)
@@ -863,10 +865,16 @@ static int do_answer(void *p)
 {
 	const struct answer_args *a = p;
 	struct call *call = find_call(a->call_id);
+	bool video;
+	if (!call)
+		return ENOENT;
 	/* mit Video nur, wenn die Gegenstelle es anbietet (sonst bliebe ein m=video im Angebot) */
-	return call ? ua_answer(call_get_ua(call), call,
-				a->video && call_has_video(call) ? VIDMODE_ON : VIDMODE_OFF)
-		: ENOENT;
+	video = a->video && call_has_video(call);
+	/* Will die Gegenstelle jetzt kein Bild von uns (ruhend angeboten), nur empfangen: Sonst schaltete sie mit einem
+	   spaeteren re-INVITE unsere Kamera ein. Das darf nur telrisesip_set_video (Knopf im Gespraech). */
+	if (video && !(sdp_media_dir(stream_sdpmedia(video_strm(call_video(call)))) & SDP_SENDONLY))
+		call_set_media_direction(call, SDP_SENDRECV, SDP_RECVONLY);
+	return ua_answer(call_get_ua(call), call, video ? VIDMODE_ON : VIDMODE_OFF);
 }
 
 int telrisesip_answer(const char *call_id)
@@ -1431,6 +1439,20 @@ static int do_call_video_active(void *p)
 bool telrisesip_call_video_active(const char *call_id)
 {
 	return 1 == run(do_call_video_active, (void *)call_id);
+}
+
+static int do_call_video_sending(void *p)
+{
+	struct call *call = find_call(p);
+	struct video *v = call ? call_video(call) : NULL;
+	if (!v || !call_has_video(call))
+		return 0;
+	return sdp_media_dir(stream_sdpmedia(video_strm(v))) & SDP_SENDONLY ? 1 : 0;
+}
+
+bool telrisesip_call_video_sending(const char *call_id)
+{
+	return 1 == run(do_call_video_sending, (void *)call_id);
 }
 
 

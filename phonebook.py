@@ -674,7 +674,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
                 continue
             if not (RE_NUM.match(n) or (ohne_cme and re.fullmatch(r"[0-9*#+]{1,30}", n))):      # ohne CME auch *8, **22
                 raise PBError(f"Ungültige Nummer: {n}")
-            label = re.sub(r'["\\?]', "", str(it.get("label") or "")).strip()[:30]
+            label = re.sub(r'["\\?\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]', "", str(it.get("label") or "")).strip()[:30]
             items.append((n, label))
         return items
 

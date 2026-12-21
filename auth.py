@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import ipaddress
 import re
 import secrets
 import time
@@ -41,6 +42,15 @@ from flask import Flask, jsonify, redirect, request, send_from_directory, sessio
 # /ipphone/: XML-Dienste fuer die Telefone; nur ueber den eigenen Telefon-Port erreichbar (vvm.py prueft das)
 # /client/: Schnittstelle fuer Telrise Softphone (eigene Anmeldung mit App-Schluessel, phoneapp.py)
 OPEN_PATHS = ("/login", "/healthz", "/api/auth/info", "/auth/", "/ipphone/", "/client/", "/hooks/")   # /hooks/: eigener Schlüssel
+
+MAX_OFFEN = 1024 * 1024     # Bytes je Anfrage an OPEN_PATHS
+
+
+def _privat(ip) -> bool:
+    try:
+        return ipaddress.ip_address(ip or "").is_private
+    except ValueError:
+        return False
 
 
 def _split(value: str) -> list[str]:
@@ -407,6 +417,16 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         if not target or not target.startswith("/") or target.startswith("//") or re.search(r"[\\\x00-\x1f]", target):
             return "/"
         return target
+
+    @app.before_request
+    def groesse_pruefen():
+        # Ohne Anmeldung erreichbare Pfade: kleine Anfragen, sonst füllt eine einzige große (erlaubt sind wegen der
+        # Firmware mehrere hundert MB) beim Lesen als JSON den Speicher. Redundanz: nur im eigenen Netz, große Stände.
+        if request.path.startswith(OPEN_PATHS) and not (
+                request.path.startswith("/client/v1/redundanz/") and _privat(request.remote_addr)) \
+                and (request.content_length or 0) > MAX_OFFEN:
+            return jsonify(ok=False, error="Anfrage zu groß"), 413
+        return None
 
     @app.before_request
     def require_login():

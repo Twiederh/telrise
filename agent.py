@@ -180,6 +180,8 @@ def _wert_schreiben(w):
         return w
     if "'" in w:
         raise ValueError("Hochkomma im Wert nicht erlaubt")
+    if w.endswith("\\"):       # Compose liest \' als Hochkomma im Wert und nähme die folgenden Zeilen mit hinein
+        raise ValueError("Rückwärtsschrägstrich am Ende des Werts nicht erlaubt")
     # In einfachen Hochkommas nimmt Compose den Wert wörtlich ($, #, Leerzeichen).
     return "'" + w + "'"
 
@@ -883,7 +885,7 @@ class Agent:
             compose = self.compose_datei.read_bytes()
             traefik = self.traefik_datei.read_bytes() if self.traefik_datei.is_file() else None
         else:
-            if not self._auf_branch(tag):
+            if not self._auf_branch(tag, alte=True):
                 raise Fehler(f"Version {tag[:7]} der Sicherung ist nicht auf {self._branch()}, nichts angehalten")
             try:
                 compose, traefik = self.github(compose_adresse(tag)), self.github(traefik_adresse(tag))
@@ -895,7 +897,7 @@ class Agent:
                 if k in fremd:
                     umgebung_pruefen(k, fremd[k])
                     werte[k] = fremd[k]
-            except Fehler:
+            except (Fehler, ValueError):
                 pass                           # unbrauchbarer Wert: der hiesige bleibt
         module = self._module(fremd)
         werte["COMPOSE_PROFILES"] = ",".join(module)
@@ -997,8 +999,9 @@ class Agent:
         b = env_lesen(self.env_datei).get("UPDATE_BRANCH")
         return b if b in UPDATE_BRANCHES else "main"
 
-    def _auf_branch(self, sha):
-        """Steht der Commit auf dem Branch der Updates? Erst in der zwischengespeicherten Versionsliste, sonst in einer frisch geholten
+    def _auf_branch(self, sha, alte=False):
+        """alte: auch ältere als die letzten 30 Commits (Sicherung einspielen), dann fragt er GitHub, ob der Branch den
+        Commit enthält. Steht der Commit auf dem Branch der Updates? Erst in der zwischengespeicherten Versionsliste, sonst in einer frisch geholten
         Liste der Commits (nur GitHub, ohne Registry)."""
         zeit, liste = self._versionen
         if liste is not None and time.monotonic() - zeit <= VERSIONEN_CACHE and any(v["sha"] == sha for v in liste):
@@ -1007,7 +1010,15 @@ class Agent:
             daten = json.loads(self.github(versionen_adresse(self._branch())))
         except Exception as e:  # noqa: BLE001
             raise Fehler(f"Versionen nicht abrufbar: {e}")
-        return isinstance(daten, list) and any(isinstance(c, dict) and c.get("sha") == sha for c in daten)
+        if isinstance(daten, list) and any(isinstance(c, dict) and c.get("sha") == sha for c in daten):
+            return True
+        if not alte or os.environ.get("TELRISE_QUELLE"):
+            return False
+        try:
+            v = json.loads(self.github(f"https://api.github.com/repos/{GITHUB_REPO}/compare/{sha}...{self._branch()}?per_page=1&page=2"))
+        except Exception as e:  # noqa: BLE001
+            raise Fehler(f"Version {sha[:7]} bei GitHub nicht gefunden oder nicht abrufbar: {e}")
+        return isinstance(v, dict) and v.get("behind_by") == 0 and v.get("status") in ("ahead", "identical")
 
     def _auftrag_update(self, a):
         aid, sha = a["id"], a["version"]

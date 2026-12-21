@@ -189,7 +189,7 @@ def env_text(sha: str) -> str:
             w = os.environ.get(k, "").strip()
             if not w:
                 continue
-            if re.search(r"['\r\n]", w):
+            if re.search(r"['\r\n]|\\$", w):
                 raise Fehler("docker", f"Variable {k} enthält ein nicht erlaubtes Zeichen")
             zeilen.append(f"{k}='{w}'")        # einfache Anführungszeichen: Compose ersetzt darin nichts
         return "\n".join([*zeilen, f"IMAGE_TAG={sha}"]) + "\n"

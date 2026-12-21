@@ -21,6 +21,13 @@ enum DialInput {
         return v.contains { $0 == "@" || $0.isLetter }
     }
 
+    /// Aus einem Link (tel:, sip: …) wählbar? Steuercodes nicht: Eine Webseite könnte sonst mit *21*… oder
+    /// service-uri-cfwdall-… eine Rufumleitung setzen.
+    static func linkAllowed(_ s: String) -> Bool {
+        let v = (s.removingPercentEncoding ?? s).lowercased()
+        return !v.contains("*") && !v.contains("#") && !v.contains("service-uri")
+    }
+
     /// Bereinigt: Adresse oder Rufnummer
     static func clean(_ s: String) -> String { isAddress(s) ? uriChars(s) : digits(s) }
 

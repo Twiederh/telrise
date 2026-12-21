@@ -49,6 +49,10 @@ enum CallRouter {
         if let semi = s.firstIndex(of: ";") { s = String(s[..<semi]) }
         let number = clean(s)
         guard !number.isEmpty else { return }
+        guard DialInput.linkAllowed(s), DialInput.linkAllowed(number) else {
+            SIPManager.shared.log("Link mit Steuercode nicht gewählt")
+            return
+        }
         CallKitProvider.shared.startOutgoing(number: number, video: false)
     }
 

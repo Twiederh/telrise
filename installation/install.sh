@@ -545,7 +545,7 @@ env_hat() {
 # Zeile wie agent._wert_schreiben: ohne Hochkommas, wenn nur unkritische Zeichen, sonst in einfachen Hochkommas
 env_zeile() {
     local k=$1 v=$2
-    case "$v" in *$'\n'* | *$'\r'* | *"'"*) fehler "Ungültiger Wert für $k" ;; esac
+    case "$v" in *$'\n'* | *$'\r'* | *"'"* | *'\') fehler "Ungültiger Wert für $k" ;; esac
     if [[ $v =~ ^[A-Za-z0-9_.,:/@+%=-]*$ ]]; then
         printf '%s=%s\n' "$k" "$v"
     else

@@ -24,6 +24,7 @@ final class ToastController: ObservableObject {
         var since: Date?
         /// Softphone-Gespräch mit Video: Bild als oberer Anhang des Toasts
         var video = false
+        var sendsVideo = false
         /// Telefonsteuerung: eingehender Anruf auf der Shared Line des Macs – Annehmen am Tischtelefon
         var viaDesk = false
         /// Softphone-Gespräch auf Halten (Shared Line: an einem anderen Gerät übernehmbar)
@@ -95,7 +96,7 @@ final class ToastController: ObservableObject {
             let since = phase == .active ? Date().addingTimeInterval(-TimeInterval(c.duration)) : nil
             t = Toast(source: .softphone(c.id), phase: phase, number: c.remote, name: c.displayName,
                       since: toast?.key == c.id && toast?.phase == phase ? toast?.since : since,
-                      video: phase == .active && c.hasVideo, held: c.isPaused)
+                      video: phase == .active && c.hasVideo, sendsVideo: c.sendsVideo, held: c.isPaused)
         } else if mode == .deskPhone, settings.deskPhoneNotify || dialed != nil {
             switch status.state {
             case .ringing:
@@ -478,12 +479,12 @@ struct CallToastView: View {
                         ShareBarController.shared.layout = .bar
                     }
                 } else if settings.videoEnabled, case .softphone(let id) = t.source {
-                    RoundKey(symbol: t.video ? "video.slash.fill" : "video.fill", color: Color(white: 0.5),
-                             help: t.video ? "Video aus" : "Video einschalten") {
-                        SIPManager.shared.setVideo(callId: id, enabled: !t.video)
+                    RoundKey(symbol: t.sendsVideo ? "video.slash.fill" : "video.fill", color: Color(white: 0.5),
+                             help: t.sendsVideo ? "Video aus" : "Video einschalten") {
+                        SIPManager.shared.setVideo(callId: id, enabled: !t.sendsVideo)
                     }
                 }
-                if settings.videoEnabled, t.video, case .softphone(let id) = t.source {
+                if settings.videoEnabled, t.sendsVideo, case .softphone(let id) = t.source {
                     let sharing = screen.isSharing(id)
                     RoundKey(symbol: sharing ? "rectangle.on.rectangle.slash" : "rectangle.on.rectangle",
                              color: sharing ? .blue : Color(white: 0.5),

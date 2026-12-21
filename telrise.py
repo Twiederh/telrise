@@ -523,10 +523,20 @@ class Router:
                     if attempt == 2:
                         raise
 
+    @staticmethod
+    def _eine_zeile(zeilen: list[str]) -> None:
+        """Steuerzeichen (Zeilenumbruch) in einem Wert ergäben am Router einen eigenen Befehl"""
+        for z in zeilen:
+            if re.search(r"[\x00-\x08\x0a-\x1f\x7f]", z):
+                raise ValueError("Zeilenumbruch oder Steuerzeichen im Wert nicht erlaubt")
+
     def show(self, cmd: str) -> str:
+        self._eine_zeile([cmd])
         return self._do(lambda c: c.send_command(cmd, read_timeout=60))
 
     def configure(self, lines: list[str]) -> str:
+        lines = [lines] if isinstance(lines, str) else list(lines)
+        self._eine_zeile(lines)
         return self._do(lambda c: c.send_config_set(lines, read_timeout=120))
 
     def save(self) -> str:

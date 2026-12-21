@@ -30,6 +30,10 @@ enum URLRouter {
             if let semi = s.firstIndex(of: ";") { s = String(s[..<semi]) }
             let number = scheme.hasPrefix("sip") ? s : s.filter { "0123456789*#+".contains($0) }
             guard !number.isEmpty else { return }
+            guard DialInput.linkAllowed(number) else {
+                SIPManager.shared.log("Link mit Steuercode nicht gewählt")
+                return
+            }
             dial(number)
         case "telrise":
             if let link = SetupLink(url) {

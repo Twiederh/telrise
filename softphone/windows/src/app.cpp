@@ -345,6 +345,14 @@ void HandleCommandLine(const std::wstring &arg)
 	std::string n = NormalizeNumber(a);
 	if (n.empty())
 		return;
+	// Steuercodes nicht aus Links wählen: *21*… oder service-uri-cfwdall-… setzten sonst eine Rufumleitung
+	std::string klein = n;
+	for (char &c : klein)
+		c = (char)tolower((unsigned char)c);
+	if (klein.find_first_of("*#%") != std::string::npos || klein.find("service-uri") != std::string::npos) {
+		Log("Link mit Steuercode nicht gewählt");
+		return;
+	}
 	if (g_sip.reg() == RegState::Ok)
 		g_sip.PlaceCall(n);
 	else

@@ -377,8 +377,9 @@ struct TelefonView: View {
                         sip.toggleSpeaker()
                     }
                     if call.hasVideo {
-                        RoundButton(symbol: "video.slash.fill", color: .gray, label: "Video aus", enabled: true, size: 50) {
-                            sip.setVideo(callId: call.id, enabled: false)
+                        RoundButton(symbol: call.sendsVideo ? "video.slash.fill" : "video.fill", color: .gray,
+                                    label: call.sendsVideo ? "Video aus" : "Kamera an", enabled: true, size: 50) {
+                            sip.setVideo(callId: call.id, enabled: !call.sendsVideo)
                         }
                     }
                 }
@@ -509,8 +510,9 @@ private struct VideoFullScreen: View {
                                 color: sip.micMuted ? .orange : .gray, label: "Stumm", enabled: true) {
                         CallKitProvider.shared.requestMute(callId: callId, muted: !sip.micMuted)
                     }
-                    RoundButton(symbol: "video.slash.fill", color: .gray, label: "Video aus", enabled: true) {
-                        sip.setVideo(callId: callId, enabled: false)
+                    RoundButton(symbol: call?.sendsVideo == false ? "video.fill" : "video.slash.fill", color: .gray,
+                                label: call?.sendsVideo == false ? "Kamera an" : "Video aus", enabled: true) {
+                        sip.setVideo(callId: callId, enabled: call?.sendsVideo == false)
                     }
                     RoundButton(symbol: "arrow.down.right.and.arrow.up.left", color: .gray, label: "Verkleinern",
                                 enabled: true) { dismiss() }

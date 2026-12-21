@@ -848,6 +848,15 @@ def process(call: Call) -> None:
         auswerten(call.id, pcms, rate, meta, s, call.tmp)
     except Exception as e:
         log(f"{call.id}: Auswertung fehlgeschlagen: {type(e).__name__}: {e}")
+        if call.tmp.is_dir() and not (REC_DIR / f"{call.id}.json").exists():
+            # Rohdaten nicht löschen (umbenennen braucht auch auf voller Platte keinen Platz)
+            ziel = REC_DIR / ".fehler" / call.id
+            try:
+                ziel.parent.mkdir(exist_ok=True)
+                call.tmp.rename(ziel)
+                log(f"{call.id}: Rohdaten bleiben in {ziel}")
+            except OSError as e2:
+                log(f"{call.id}: Rohdaten nicht gesichert: {e2}")
     finally:
         shutil.rmtree(call.tmp, ignore_errors=True)
 
@@ -986,6 +995,32 @@ def eingang_pcm(rid: str, fertig: dict, tmp: Path) -> tuple[list[Path], str]:
     return pcms, ""
 
 
+# Gescheiterte Auswertungen: <id>.fehler bleibt samt Tondateien liegen und wird erneut versucht (nach 10 min, dann
+# jeweils doppelt so lange, höchstens täglich; nach einem Neustart gleich). {id: (nächster Versuch, Abstand)}
+FEHLER: dict[str, tuple[float, float]] = {}
+
+
+def eingang_gescheitert(rid: str, arbeit: Path) -> None:
+    abstand = min(FEHLER[rid][1] * 2, 86400.0) if rid in FEHLER else 600.0
+    FEHLER[rid] = (time.time() + abstand, abstand)
+    arbeit.rename(EINGANG / f"{rid}.fehler")
+    log(f"{rid}: Aufnahme bleibt im Eingang, neuer Versuch in {abstand / 60:.0f} min")
+
+
+def eingang_erneut(s: dict) -> None:
+    tage = float(s.get("retention_days") or 0)
+    for p in EINGANG.glob("*.fehler"):
+        rid = p.name[:-len(".fehler")]
+        if not RE_ID.match(rid):
+            continue
+        if tage > 0 and time.time() - p.stat().st_mtime > tage * 86400:
+            log(f"{rid}: nicht auswertbar und älter als {tage:g} Tage, gelöscht")
+            FEHLER.pop(rid, None)
+            eingang_loeschen(rid)
+        elif time.time() >= FEHLER.get(rid, (0.0, 0.0))[0]:
+            p.rename(EINGANG / f"{rid}.fertig")
+
+
 def eingang_auswerten(rid: str, s: dict) -> None:
     arbeit = EINGANG / f"{rid}.arbeit"
     try:
@@ -993,6 +1028,7 @@ def eingang_auswerten(rid: str, s: dict) -> None:
     except OSError:
         return
     tmp = REC_DIR / ".tmp" / rid
+    behalten = False
     try:
         if (REC_DIR / f"{rid}.json").exists():
             log(f"{rid}: schon ausgewertet, Eingang verworfen")
@@ -1048,9 +1084,14 @@ def eingang_auswerten(rid: str, s: dict) -> None:
         auswerten(rid, pcms, rate, meta, s, tmp)
     except Exception as e:
         log(f"{rid}: Auswertung fehlgeschlagen: {type(e).__name__}: {e}")
+        behalten = not (REC_DIR / f"{rid}.json").exists()       # mit Ergebnis (MP3 und JSON) ist nichts verloren
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-        eingang_loeschen(rid)
+        if behalten:
+            eingang_gescheitert(rid, arbeit)
+        else:
+            FEHLER.pop(rid, None)
+            eingang_loeschen(rid)
 
 
 def eingang_einmal(warten: float | None = None) -> None:
@@ -1062,6 +1103,7 @@ def eingang_einmal(warten: float | None = None) -> None:
     warten = INFO_WARTEN if warten is None else warten
     s = settings()
     jetzt = time.time()
+    eingang_erneut(s)
     fertige = eingang_ids()
     for rid in sorted(fertige):
         p = EINGANG / f"{rid}.fertig"
@@ -1071,7 +1113,7 @@ def eingang_einmal(warten: float | None = None) -> None:
         except OSError:
             continue
         eingang_auswerten(rid, s)
-    laufend = {x.name[:-len(".arbeit")] for x in EINGANG.glob("*.arbeit")}
+    laufend = {x.stem for muster in ("*.arbeit", "*.fehler") for x in EINGANG.glob(muster)}
     for p in EINGANG.iterdir():
         m = RE_ID_ANFANG.match(p.name)
         if m and m.group(1) in laufend:
@@ -1126,6 +1168,9 @@ def housekeeping() -> None:
                             for f in REC_DIR.glob(meta.stem + ".*"):
                                 f.unlink(missing_ok=True)
                             n += 1
+                    for d in (REC_DIR / ".fehler").glob("*"):
+                        if d.stat().st_mtime < limit:
+                            shutil.rmtree(d, ignore_errors=True)
                     if n:
                         log(f"{n} Aufnahmen älter als {days:g} Tage gelöscht")
                 for d in (REC_DIR / ".tmp").glob("*") if (REC_DIR / ".tmp").is_dir() else []:
