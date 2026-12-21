@@ -383,6 +383,17 @@ route[A_PRUEFWERT] {
 	$var(aw) = $(var(ax){s.md5}{s.substr,0,16});
 }
 
+# Prüfwert telrise-q ($var(qw)) für Dialoge mit einer Gegenstelle draußen (Art adresse, ziel; Schlüssel $var(k)): steht in
+# der Record-Route des Rands, kennt also nur die Gegenstelle. Folgeanfragen von einer anderen Adresse derselben Gegenstelle
+# (Webex schickt das BYE von einem anderen Server als dem, der angenommen hat) gelten damit. Fehlt das Geheimnis: "".
+route[Q_PRUEFWERT] {
+	$var(qw) = "";
+	if ($sht(geheim=>ra) == $null) return;
+	if (!($sht(geheim=>ra) =~ "^[0-9a-f]{32}$")) return;
+	$var(qx) = "q|" + $sht(geheim=>ra) + "|" + $var(k);
+	$var(qw) = $(var(qx){s.md5}{s.substr,0,16});
+}
+
 # Welcher Teil eines Anrufs? Normal ein Teil je Call-ID ($var(k) = Call-ID). Wählt eine App über den Rand eine Adresse,
 # schickt die Zentrale den Anruf mit derselben Call-ID zurück (ZU_ADRESSE): Der Teil nach draußen (Flag 4; Record-Route
 # mit telrise-z=1, daran erkennen ihn die Folgeanfragen) hat eigene Schlüssel z:<ci> und bei rtpengine die Call-ID z-<ci>.
@@ -440,8 +451,13 @@ route[WITHINDLG] {
 					route(DIALOG_FREMD);
 				}
 			} else if ($sht(artq=>$var(k)) != $si) {
-				$var(dgrund) = "fremde Quelle";
-				route(DIALOG_FREMD);
+				# andere Adresse derselben Gegenstelle: nur mit dem Prüfwert telrise-q der eigenen Record-Route
+				route(Q_PRUEFWERT);
+				if ($var(qw) == "" || $(route_uri{uri.param,telrise-q}) != $var(qw)) {
+					$var(dgrund) = "fremde Quelle";
+					route(DIALOG_FREMD);
+				}
+				xlog("L_INFO", "$rm im Dialog von $si (andere Adresse der Gegenstelle, Prüfwert passt)\n");
 			}
 		}
 		$var(rh) = $(route_uri{uri.host}{s.tolower});
@@ -838,6 +854,9 @@ route[VON_ADRESSE] {
 	$shtex(art=>$ci) = 180;
 	$sht(artq=>$ci) = $si;
 	append_hf("X-Telrise-Rand: adresse\r\nX-Telrise-Quelle: $si:$sp\r\n");
+	$var(k) = $ci;
+	route(Q_PRUEFWERT);
+	if ($var(qw) != "") add_rr_param(";telrise-q=$var(qw)");
 	record_route();
 	route(MEDIEN);
 	route(RUF_OFFEN);
@@ -1040,6 +1059,8 @@ route[ZU_ADRESSE] {
 	$sht(art=>$var(k)) = "ziel";
 	$shtex(art=>$var(k)) = 180;
 	$sht(artq=>$var(k)) = $null;
+	route(Q_PRUEFWERT);
+	if ($var(qw) != "") add_rr_param(";telrise-q=$var(qw)");
 	if (isflagset(4)) {
 		record_route(";telrise-z=1");
 	} else {
