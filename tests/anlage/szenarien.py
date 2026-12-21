@@ -5940,6 +5940,8 @@ def rp16_fax(lab):
     try:
         for name, konto, nr, art, seite in (("Rand 4", "konto4", NR4, "T38", "/tmp/lang.tif"),
                                             ("Rand 3", "konto3", NR3, "audio", "/tmp/seite.tif")):
+            if konto == "konto3":      # eine Rufnummer mit Ziel 8100 bleibt sonst die eigene des Fax, abgehend ohne Wirkung
+                ruf("PUT", f"/api/anlage/rufnummer/{NR4}", {"leitung": rand_leitung("Rand 4"), "ziel": "30", "notbetrieb_an": "22"})
             ruf("PUT", f"/api/anlage/rufnummer/{nr}", {"leitung": rand_leitung(name), "ziel": "8100", "notbetrieb_an": None})
             ruf("PUT", "/api/anlage/fax/8100", {"name": "Fax 8100", "mail": "", "abgehend": nr})
             uri = next(u for u in re.findall(r"^\s*contact\s+:\s+(sip:\S+)", rand_sh("AMTAOR" + konto[-1], "amtaor" + konto[-1]), re.M)
