@@ -57,6 +57,11 @@
 	<string>$(TELRISE_BUNDLE_ID)</string>
 	<key>TelriseTeamId</key>
 	<string>$(TELRISE_TEAM_ID)</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>voip</string>
