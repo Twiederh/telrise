@@ -228,6 +228,12 @@ Stand B4 (16.12.): Ein Befehl richtet die Anlage ohne CME auf einem leeren Serve
 curl -fsSL https://raw.githubusercontent.com/Twiederh/cme-web/main/installation/install.sh | sudo bash
 ```
 
+**Mit KI-Unterstützung:** Der Skill `.claude/skills/cme-anlage-installieren/` führt Claude Code durch Vorprüfung, `install.sh`, Assistent, Proxys und Fehlersuche. Im geklonten Repo lädt Claude Code ihn selbst; sonst auf dem Rechner mit Claude Code:
+```
+mkdir -p ~/.claude/skills/cme-anlage-installieren/scripts && cd ~/.claude/skills/cme-anlage-installieren && curl -fsSLO https://raw.githubusercontent.com/Twiederh/cme-web/main/.claude/skills/cme-anlage-installieren/SKILL.md && curl -fsSL -o scripts/vorpruefung.sh https://raw.githubusercontent.com/Twiederh/cme-web/main/.claude/skills/cme-anlage-installieren/scripts/vorpruefung.sh
+```
+Dann in Claude Code: „Installiere die CME-Anlage auf diesem Server“ (oder per SSH auf einem anderen).
+
 **Voraussetzungen:** Debian 12 oder 13, Ubuntu 22.04 oder 24.04, x86-64, mindestens 2 GB RAM, 10 GB frei unter `/opt`. Docker aus der Distribution (`docker.io`) ohne Compose v2, Snap-Docker und `podman-docker` lehnt das Skript ab; es nennt, was zu entfernen ist. Ohne Docker holt es Docker CE aus dem offiziellen Repository.
 
 **Was das Skript tut:**
