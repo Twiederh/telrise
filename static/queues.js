@@ -145,7 +145,8 @@
           Achtung: Für Musik in Warteschleifen braucht es in der Regel eine GEMA-Lizenz oder GEMA-freie Musik.</div>
         <form id="f-moh" class="row" style="align-items:end">
           <div><label>Neue Wartemusik</label><input name="name" maxlength="40" placeholder="z. B. Ruhig" required></div>
-          <div class="actions" style="margin:0"><button class="small" type="submit">Anlegen</button></div>
+          <div><label>Datei</label><input type="file" name="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" style="max-width:260px"></div>
+          <div class="actions" style="margin:0"><button class="small" type="submit">Anlegen und hochladen</button></div>
         </form>
         <div class="msg" id="m-moh"></div>
         ${ANLAGE ? `<div><label>Musik beim Halten</label><select id="moh-halten" style="width:auto"><option value="">mitgelieferte Musik</option>${Q.music.filter(m => m.files.length || m.id === Q.halten).map(m =>
@@ -153,11 +154,12 @@
           <div class="hint">Gilt für alle gehaltenen Gespräche. Konferenzräume und Jitsi-Warteraum haben eine eigene Auswahl.</div></div>` : ""}
       </div>
       <table><thead><tr><th>Wartemusik</th><th>Dateien</th><th>Datei hinzufügen</th><th></th></tr></thead><tbody>
-        ${Q.music.map(m => `<tr><td>${esc(m.name)}<br><label class="check" style="margin:2px 0 0;font-size:12px">
+        ${Q.music.map(m => `<tr><td>${esc(m.name)} <button class="small" data-moh-rename="${esc(m.id)}" title="Namen ändern">✎</button><br><label class="check" style="margin:2px 0 0;font-size:12px">
             <input type="checkbox" data-moh-shuffle="${esc(m.id)}" ${m.shuffle ? "checked" : ""}> zufällige Reihenfolge</label></td>
           <td style="font-size:12px">${m.files.map(f => `<div style="display:flex;gap:6px;align-items:center;margin:2px 0">
               <button class="small" data-moh-play="${esc(m.id)}/${esc(f.id)}">▶</button>
               <span>${esc(f.name)} <span class="muted">${fmtSecs(f.secs)}</span></span>
+              <button class="small" data-moh-retitle="${esc(m.id)}/${esc(f.id)}" title="Titel ändern">✎</button>
               <button class="small danger" data-moh-delfile="${esc(m.id)}/${esc(f.id)}" title="Datei löschen">✕</button></div>`).join("")
             || '<span class="muted">noch keine Datei</span>'}</td>
           <td><form class="f-mohfile" data-id="${esc(m.id)}" style="display:flex;gap:6px;align-items:center">
@@ -229,8 +231,15 @@
       editing = null;
       await load();
     } else if (f.id === "f-moh") {
+      const m = $("#m-moh"), btn = f.querySelector("button[type=submit]"), file = f.file.files[0];
+      btn.disabled = true;
       const j = await api("/api/queues/music", { method: "POST", body: JSON.stringify({ name: f.name.value }) });
-      if (!j.ok) { showMsg($("#m-moh"), false, j.error || "Fehler"); return; }
+      if (!j.ok) { btn.disabled = false; showMsg(m, false, j.error || "Fehler"); return; }
+      if (file) {
+        showMsg(m, true, "Wird umgerechnet …");
+        const u = await upload(`/api/queues/music/${j.id}/files`, file);
+        if (!u.ok) { await load(); showMsg($("#m-moh"), false, `Angelegt, aber die Datei ging nicht: ${u.error || "Fehler"}`); return; }
+      }
       load();
     } else if (f.classList.contains("f-mohfile")) {
       const m = f.parentNode.querySelector(".msg"), btn = f.querySelector("button");
@@ -266,6 +275,22 @@
       if (player) player.pause();
       player = new Audio(`/api/queues/music/${d.mohPlay.replace("/", "/files/")}`);
       player.play().catch(() => alert("Abspielen nicht möglich."));
+    } else if (d.mohRename) {
+      const m = Q.music.find(x => x.id === d.mohRename);
+      const name = prompt("Neuer Name der Wartemusik:", m.name);
+      if (name === null || !name.trim() || name.trim() === m.name) return;
+      const j = await api(`/api/queues/music/${m.id}`, { method: "PUT", body: JSON.stringify({ name: name.trim(), shuffle: m.shuffle }) });
+      if (!j.ok) { showMsg($("#m-moh"), false, j.error || "Fehler"); return; }
+      load();
+    } else if (d.mohRetitle) {
+      const [mid, fid] = d.mohRetitle.split("/");
+      const f = (Q.music.find(x => x.id === mid) || { files: [] }).files.find(x => x.id === fid);
+      if (!f) return;
+      const name = prompt("Neuer Titel:", f.name);
+      if (name === null || !name.trim() || name.trim() === f.name) return;
+      const j = await api(`/api/queues/music/${mid}/files/${fid}`, { method: "PUT", body: JSON.stringify({ name: name.trim() }) });
+      if (!j.ok) { showMsg($("#m-moh"), false, j.error || "Fehler"); return; }
+      load();
     } else if (d.mohDelfile) {
       if (!confirm("Diese Datei aus der Wartemusik löschen?")) return;
       const [mid, fid] = d.mohDelfile.split("/");

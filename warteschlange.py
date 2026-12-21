@@ -238,6 +238,21 @@ def register(app, an, demo: bool) -> None:
             return jsonify(ok=False, error="Nicht gefunden"), 404
         return send_file(mohdir / mid / f"{fid}.wav", mimetype="audio/wav", max_age=0)
 
+    @app.put("/api/queues/music/<mid>/files/<fid>")
+    def m_datei_name(mid, fid):
+        """Titel einer Datei ändern (nur die Anzeige, die Datei bleibt)"""
+        name = str((request.get_json(force=True) or {}).get("name") or "").strip()
+        if not name or len(name) > 80 or any(ord(c) < 32 for c in name):
+            raise QueueError("Titel fehlt, ist länger als 80 Zeichen oder enthält Steuerzeichen.")
+        with an.lock:
+            d = dokument(db)
+            x = next((x for x in finden(d, "music", mid)["files"] if x["id"] == fid), None)
+            if not x:
+                raise QueueError("Datei nicht gefunden.")
+            x["name"] = name
+            speichern(d)
+        return jsonify(ok=True)
+
     @app.delete("/api/queues/music/<mid>/files/<fid>")
     def m_datei_weg(mid, fid):
         with an.lock:
