@@ -19,6 +19,8 @@ TUNNEL_GESUND = 180      # s seit dem letzten Handshake
 ABRUF_GESUND = 180       # s seit dem letzten Abruf des Proxys
 STATUS_ALT = 60          # s, danach gilt wg/status.json als veraltet (wg schreibt in jedem Takt)
 AUSFALL_MELDEN = 600     # s Tunnelausfall bis zur Mail
+STABIL = 300             # s wieder da, bis ein Ausfall als beendet gilt (kürzere Lücken: derselbe Ausfall)
+RUHE = 6 * 3600          # s ohne Ausfall nach einer Mail, bis eine neue kommen darf
 TAKT = 60
 RE_PFAD_HOST = re.compile(r"sip:(?:[^@>;,\s]*@)?([^:;>,\s]+)")
 
@@ -171,39 +173,82 @@ def zustand(an, datadir: Path, jetzt: float) -> list[dict]:
     return bewerten(d.standorte, wg_status(datadir, jetzt), geraete, notruf, jetzt, zusaetze)
 
 
+def ausgefallen(z: dict) -> bool:
+    """Ausfall nur, wenn kein Weg zum Proxy geht: kein frischer Handshake UND kein frischer Abruf (der läuft durch
+    den Tunnel). Ein knapp altes Handshake-Alter oder eine fehlende status.json (Dienst wg neu erzeugt) allein
+    reichen nicht, solange der Proxy weiter abruft."""
+    return z.get("tunnel") != "ok" and z.get("abruf") != "ok"
+
+
 class Wache:
-    """Eine Mail je Tunnelausfall, sobald er AUSFALL_MELDEN Sekunden dauert"""
+    """Eine Mail je Tunnelausfall, sobald er AUSFALL_MELDEN Sekunden dauert. Kurze Unterbrechungen (unter STABIL s
+    wieder da) zählen zum selben Ausfall, nach einer Mail kommt die nächste erst nach RUHE s ohne Ausfall. Der Stand
+    liegt in wache.json (übersteht Neustart und Update von telrise)."""
 
     def __init__(self, db, an, datadir: Path, senden=send_mail):
         self.db, self.an, self.datadir, self.senden = db, an, Path(datadir), senden
         self._lock = threading.Lock()
-        self._seit: dict[int, float] = {}
-        self._gemeldet: set[int] = set()
+        self._datei = self.datadir / "wg" / "wache.json"
+        self._z: dict[int, dict] = self._laden()     # sid -> {seit, ok_seit, gemeldet}
+
+    def _laden(self) -> dict[int, dict]:
+        try:
+            roh = json.loads(self._datei.read_text())
+            return {int(k): {"seit": v.get("seit"), "ok_seit": v.get("ok_seit"), "gemeldet": v.get("gemeldet")}
+                    for k, v in roh.items() if isinstance(v, dict)}
+        except (OSError, ValueError, AttributeError, TypeError):
+            return {}
+
+    def _speichern(self) -> None:
+        try:
+            tmp = self._datei.with_name(".wache.json.tmp")
+            tmp.write_text(json.dumps({str(k): v for k, v in self._z.items()}))
+            tmp.replace(self._datei)
+        except OSError as e:
+            log.debug("wache.json nicht geschrieben: %s", e)
 
     def ausfall_seit(self, sid: int) -> float | None:
         with self._lock:
-            return self._seit.get(sid)
+            e = self._z.get(sid)
+            return e["seit"] if e and e.get("seit") is not None and e.get("ok_seit") is None else None
 
     def pruefen(self, jetzt: float) -> None:
         zeilen = zustand(self.an, self.datadir, jetzt)
         faellig = []
         with self._lock:
+            vorher = json.dumps(self._z, sort_keys=True)
             da = {z["id"] for z in zeilen}
-            for sid in [k for k in self._seit if k not in da]:     # entkoppelt
-                self._seit.pop(sid), self._gemeldet.discard(sid)
+            for sid in [k for k in self._z if k not in da]:     # entkoppelt
+                self._z.pop(sid)
             for z in zeilen:
                 sid = z["id"]
-                if z["tunnel"] == "ok":
-                    self._seit.pop(sid, None)
-                    self._gemeldet.discard(sid)
+                e = self._z.get(sid)
+                if not ausgefallen(z):
+                    if e is None:
+                        continue
+                    if e.get("seit") is not None and e.get("ok_seit") is None:
+                        e["ok_seit"] = jetzt
+                    ok = jetzt - (e.get("ok_seit") or jetzt)
+                    if e.get("seit") is not None and ok >= STABIL:
+                        e["seit"] = None             # Ausfall vorbei
+                    if e.get("seit") is None and (e.get("gemeldet") is None or ok >= RUHE):
+                        self._z.pop(sid)
                     continue
-                seit = self._seit.setdefault(sid, jetzt)
-                if sid not in self._gemeldet and jetzt - seit >= AUSFALL_MELDEN:
-                    faellig.append((z, seit))
+                if e is None:
+                    e = self._z[sid] = {"seit": jetzt, "ok_seit": None, "gemeldet": None}
+                elif e.get("seit") is None:          # neuer Ausfall innerhalb der Ruhezeit nach einer Mail
+                    e["seit"] = jetzt
+                e["ok_seit"] = None
+                if e.get("gemeldet") is None and jetzt - e["seit"] >= AUSFALL_MELDEN:
+                    faellig.append((z, e["seit"]))
+            if json.dumps(self._z, sort_keys=True) != vorher:
+                self._speichern()
         for z, seit in faellig:
             if self._melden(z, seit):
                 with self._lock:
-                    self._gemeldet.add(z["id"])
+                    if z["id"] in self._z:
+                        self._z[z["id"]]["gemeldet"] = jetzt
+                        self._speichern()
 
     def _melden(self, z: dict, seit: float) -> bool:
         """Wahr, wenn die Mail hinausging; ohne SMTP oder Empfänger still nichts (nächster Takt versucht es erneut)"""

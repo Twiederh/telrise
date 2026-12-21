@@ -103,10 +103,41 @@ check(len(gesendet) == 1, "1200 s: keine zweite")
 zeilen[:] = [z("ok")]
 w.pruefen(T + 1300)
 check(len(gesendet) == 1 and w.ausfall_seit(2) is None, "Rückkehr: keine Mail, Zustand zurück")
+zeilen[:] = [z("weg")]
+w.pruefen(T + 1400); w.pruefen(T + 2100)
+check(len(gesendet) == 1, "neuer Ausfall in der Ruhezeit: keine zweite Mail")
+zeilen[:] = [z("ok")]
+w.pruefen(T + 2200); w.pruefen(T + 2200 + S.RUHE)
 zeilen[:] = [z("unbekannt", notruf=False)]
-w.pruefen(T + 2000)
-w.pruefen(T + 2600)
-check(len(gesendet) == 2 and "kein Notruf." in gesendet[1][2] and "Notruf über" not in gesendet[1][2], "neuer Ausfall: wieder eine, ohne Notrufleitung")
+R = T + S.RUHE
+w.pruefen(R + 3000)
+w.pruefen(R + 3600)
+check(len(gesendet) == 2 and "kein Notruf." in gesendet[1][2] and "Notruf über" not in gesendet[1][2], "nach der Ruhezeit: wieder eine, ohne Notrufleitung")
+# Neustart von telrise: Stand aus wache.json, keine zweite Mail zum selben Ausfall
+(d / "wg").mkdir(exist_ok=True)
+(d / "wg" / "wache.json").unlink(missing_ok=True)
+gesendet.clear()
+zeilen[:] = [z("weg")]
+wa = S.Wache(db, Anlage(), d, senden=senden)
+wa.pruefen(T); wa.pruefen(T + 600)
+wb = S.Wache(db, Anlage(), d, senden=senden)
+wb.pruefen(T + 700)
+check(len(gesendet) == 1 and wb.ausfall_seit(2) == T, f"nach Neustart keine zweite Mail {gesendet}")
+# kurze Lücke (unter STABIL) zählt zum selben Ausfall
+zeilen[:] = [z("ok")]
+wb.pruefen(T + 800)
+zeilen[:] = [z("weg")]
+wb.pruefen(T + 900)
+check(wb.ausfall_seit(2) == T, "kurze Rückkehr: derselbe Ausfall")
+# Abruf frisch: kein Ausfall, auch ohne Handshake/status.json
+(d / "wg" / "wache.json").unlink()
+gesendet.clear()
+zeilen[:] = [{**z("unbekannt"), "abruf": "ok"}]
+wc = S.Wache(db, Anlage(), d, senden=senden)
+wc.pruefen(T); wc.pruefen(T + 900)
+check(not gesendet and wc.ausfall_seit(2) is None, "Abruf frisch: keine Mail")
+(d / "wg" / "wache.json").unlink(missing_ok=True)
+gesendet[:] = [None, None]
 # SMTP-Fehler: nächster Takt sendet
 zeilen[:] = [z("weg")]
 w2 = S.Wache(db, Anlage(), d, senden=senden)
