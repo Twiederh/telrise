@@ -85,7 +85,7 @@ class Server:
         return self.db.get(name, None)
 
 
-def rufen(partner, key, aktion, daten, zeitlimit):
+def rufen(partner, key, aktion, daten, zeitlimit, namen=None):
     s = SERVER[partner]
     if not s.an_ or not NETZ:
         raise r.NichtErreichbar("weg")
@@ -323,8 +323,17 @@ def test_von_hand():
         WARTET = lambda: None
 
 
+
+def test_https_namen():
+    assert r.tls_namen({"gw": "sip.x.de", "public_url": "https://web.x.de"}) == ["sip.x.de", "web.x.de"]
+    assert r.tls_namen({"gw": "", "public_url": "http://1.2.3.4:8080"}) == []
+    assert r.web_adresse({"public_url": "https://web.x.de/"}, "192.168.1.5:8080") == "https://web.x.de"
+    assert r.web_adresse({"public_url": "", "gw": "sip.x.de"}, "192.168.1.5:8080") == "https://sip.x.de"
+    assert r.web_adresse({"public_url": ""}, "192.168.1.5:8080") == "http://192.168.1.5:8080"
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
             f()
             print("ok", n)
+

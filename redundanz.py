@@ -4,7 +4,9 @@ was dann an ihm geändert wurde, holt sich der Hauptserver, bevor er wieder übe
 
   * Zustand <cfgdir>/redundanz.json (0600), nicht in der Datenbank: Die wird ja gespiegelt.
   * „aktiv“ = dieser Server meldet die Leitungen an (waehlplan.pjsip, Daten.passiv). Immer nur einer.
-  * Verbindung: POST http://<partner>/client/v1/redundanz/<aktion>, Anfrage und Antwort mit AES-256-GCM versiegelt
+  * Verbindung: POST https://<IP des Partners>:443/client/v1/redundanz/<aktion> über seinen Traefik (SNI und geprüftes
+    Zertifikat: SIP_GW_NAME bzw. Name aus CME_PUBLIC_URL des Partners); http://<partner> (WEB_PORT, 8080) nur beim
+    Koppeln und als Rückfall, wenn HTTPS scheitert (dann 10 min nur HTTP). Anfrage und Antwort mit AES-256-GCM versiegelt
     (gemeinsamer Schlüssel = Kopplungscode). Kein Weg über Traefik, also nur im eigenen Netz.
   * Nur der aktive Server nimmt Änderungen an (sperre_anfrage, sperre_db). Der andere holt sie, ersetzt seine
     Einstellungen und startet cme-web neu.
@@ -26,6 +28,7 @@ import base64
 import hashlib
 import hmac
 import http.client
+import io
 import ipaddress
 import json
 import os
@@ -37,6 +40,7 @@ import ssl
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -317,7 +321,7 @@ class Redundanz:
             return ("Weder der andere Server noch der Proxy ist erreichbar. Solange nicht sicher ist, dass nur dieser Server "
                     "aktiv ist, nimmt er keine Änderungen an. Telefonieren geht weiter.")
         return ("Dieser Server ist in Bereitschaft und nimmt keine Änderungen an. Bitte am aktiven Server ändern: "
-                f"http://{self.z.get('partner', '')}/")
+                f"{self.partner_web()}/")
 
     def sperre_anfrage(self, methode: str, pfad: str) -> bool:
         """Schreibende Anfrage an den Server in Bereitschaft?"""
@@ -353,7 +357,8 @@ class Redundanz:
     def eigen(self) -> dict:
         """Was der andere Server für Telefone und Apps wissen muss"""
         return {"host": self.an.host_ip, "domain": os.environ.get("SIP_DOMAIN", "").strip() or self.an.host_ip,
-                "web": f"http://{self.z['eigene']}" if self.z.get("eigene") else "",
+                "web": web_adresse({"public_url": os.environ.get("CME_PUBLIC_URL", ""),
+                                    "gw": os.environ.get("SIP_GW_NAME", "")}, self.z.get("eigene", "")),
                 "public_url": os.environ.get("CME_PUBLIC_URL", "").strip().rstrip("/"),
                 "port": int(os.environ.get("SIP_GW_PORT", "5062") or 5062),
                 "mail": bool(os.environ.get("VM_SMTP_HOST", "").strip()), "gw": os.environ.get("SIP_GW_NAME", "").strip()}
@@ -435,7 +440,12 @@ class Redundanz:
     # ---------- Verbindung ----------
 
     def rufen(self, aktion: str, daten: dict | None = None, zeitlimit: float = 4) -> tuple[dict, bytes]:
-        return _rufen(self.z["partner"], base64.b64decode(self.z["schluessel"]), aktion, daten, zeitlimit)
+        return _rufen(self.z["partner"], base64.b64decode(self.z["schluessel"]), aktion, daten, zeitlimit,
+                      tls_namen(self.z.get("partner_info") or {}))
+
+    def partner_web(self) -> str:
+        """Adresse der Weboberfläche des anderen Servers für Links und das Banner: HTTPS, wenn er eine hat"""
+        return web_adresse(self.z.get("partner_info") or {}, self.z.get("partner", ""))
 
     def zeuge_block(self) -> dict | None:
         """Für den Abruf des Proxys: abgeleiteter Schlüssel, nie der Kopplungsschlüssel selbst"""
@@ -977,16 +987,92 @@ def _info(d) -> dict:
 
 
 _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+HTTPS_PAUSE = 600                  # nach gescheitertem HTTPS so lange nur HTTP (sonst kostet jede Abfrage ein Zeitlimit)
+_https_aus: dict[str, float] = {}
 
 
-def _rufen(partner: str, key: bytes, aktion: str, daten: dict | None, zeitlimit: float) -> tuple[dict, bytes]:
+def _privat(adresse) -> bool:
+    try:
+        ip = ipaddress.ip_address(str(adresse or ""))
+    except ValueError:
+        return False
+    return ip.is_private and not ip.is_loopback
+
+
+def web_adresse(info: dict, adresse: str) -> str:
+    """https://<Name aus CME_PUBLIC_URL>, sonst https://<SIP_GW_NAME> (gesetzt erst mit Zertifikat),
+    sonst http://<IP:WEB_PORT> (Ersteinrichtung, kein Zertifikat)"""
+    url = str(info.get("public_url") or "").strip().rstrip("/")
+    if url.startswith("https://"):
+        return url
+    if str(info.get("gw") or "").strip():
+        return f"https://{str(info['gw']).strip()}"
+    return f"http://{adresse}" if adresse else ""
+
+
+def tls_namen(info: dict) -> list[str]:
+    """Namen, unter denen Traefik des Partners ein Zertifikat hat (SNI), in dieser Reihenfolge"""
+    namen = [str(info.get("gw") or "").strip()]
+    url = str(info.get("public_url") or "").strip()
+    if url.startswith("https://"):
+        namen.append(urllib.parse.urlsplit(url).hostname or "")
+    return [n for i, n in enumerate(namen) if n and n not in namen[:i]]
+
+
+def _https_post(ip: str, name: str, pfad: str, koerper: bytes, zeitlimit: float) -> bytes:
+    """POST an Traefik des Partners: verbinden mit der IP (der Name kann im eigenen Netz zum Proxy zeigen),
+    Zertifikat auf den Namen geprüft"""
+    ctx = ssl.create_default_context()
+    c = http.client.HTTPSConnection(name, 443, timeout=zeitlimit, context=ctx)
+    try:
+        c.sock = ctx.wrap_socket(socket.create_connection((ip, 443), zeitlimit), server_hostname=name)
+        c.request("POST", pfad, koerper, {"Content-Type": "application/octet-stream", "Host": name})
+        r = c.getresponse()
+        roh = r.read()
+        if r.status != 200:
+            raise urllib.error.HTTPError(f"https://{name}{pfad}", r.status, r.reason, r.headers, io.BytesIO(roh))
+        return roh
+    finally:
+        c.close()
+
+
+def _rufen(partner: str, key: bytes, aktion: str, daten: dict | None, zeitlimit: float,
+           namen: list[str] | None = None) -> tuple[dict, bytes]:
     pfad = PFAD + aktion
     koerper = versiegeln(key, pfad.encode(), {"t": time.time(), "d": daten or {}})
+    ip = partner.split(":")[0]
+    roh = None
+    if namen and time.monotonic() >= _https_aus.get(partner, 0):
+        for name in namen:
+            try:
+                roh = _https_post(ip, name, pfad, koerper, zeitlimit)
+                break
+            except urllib.error.HTTPError as e:
+                if e.code < 500 and e.code not in (403, 404, 429):   # Antwort von cme-web: gilt
+                    roh = e
+                    break
+            except (TimeoutError, socket.timeout):
+                # Server antwortet gar nicht: kein zweiter Versuch über HTTP (sonst dauerte das Erkennen
+                # eines Ausfalls doppelt so lange); Traefik weg ergäbe „Verbindung abgelehnt“
+                raise NichtErreichbar("Der andere Server ist nicht erreichbar.")
+            except (OSError, ssl.SSLError, http.client.HTTPException):
+                pass
+        if roh is None:
+            if partner not in _https_aus:
+                print(f"Redundanz: HTTPS zu {ip} ({', '.join(namen)}) gescheitert, {HTTPS_PAUSE // 60} min über HTTP",
+                      flush=True)
+            _https_aus[partner] = time.monotonic() + HTTPS_PAUSE
+        elif _https_aus.pop(partner, None):
+            print(f"Redundanz: Verbindung zu {ip} wieder über HTTPS", flush=True)
     req = urllib.request.Request(f"http://{partner}{pfad}", data=koerper, method="POST",
                                  headers={"Content-Type": "application/octet-stream"})
     try:
-        with _OHNE_PROXY.open(req, timeout=zeitlimit) as r:
-            kopf, roh = oeffnen(key, pfad.encode() + koerper[:12], r.read())
+        if isinstance(roh, urllib.error.HTTPError):
+            raise roh
+        if roh is None:
+            with _OHNE_PROXY.open(req, timeout=zeitlimit) as r:
+                roh = r.read()
+        kopf, roh = oeffnen(key, pfad.encode() + koerper[:12], roh)
     except urllib.error.HTTPError as e:
         try:
             text = json.loads(e.read()).get("error")
@@ -1046,7 +1132,9 @@ def register(app, an, red: Redundanz) -> None:
 
     @app.post(PFAD + "<aktion>")
     def redundanz_partner(aktion):
-        if request.environ.get(auth.UEBER_TRAEFIK):
+        # über Traefik (HTTPS) nur aus dem eigenen Netz, nie über den Rand-Proxy
+        if request.environ.get(auth.UEBER_RAND) or (request.environ.get(auth.UEBER_TRAEFIK)
+                                                    and not _privat(request.remote_addr)):
             return jsonify(ok=False, error="Nur im eigenen Netz."), 403
         return Response(red.annehmen(aktion, request.get_data(cache=False)), mimetype="application/octet-stream")
 
@@ -1072,7 +1160,7 @@ def register(app, an, red: Redundanz) -> None:
     def redundanz_stand():
         p = red.partner
         return jsonify(ok=True, rolle=red.rolle, gekoppelt=red.gekoppelt, eigene=eigene(), aktiv=bool(red.z.get("aktiv")),
-                       gehalten=bool(red.z.get("gehalten")), gesund=red.gesund(), partner=red.z.get("partner", ""),
+                       gehalten=bool(red.z.get("gehalten")), gesund=red.gesund(), partner=red.z.get("partner", ""), partner_web=red.partner_web(),
                        partner_da=bool(p) and not red.partner_fehler, partner_fehler=red.partner_fehler,
                        partner_gesund=bool(p.get("gesund")), partner_aktiv=bool(p.get("aktiv")),
                        partner_zeit=red.partner_zeit, partner_mail=bool((p.get("info") or {}).get("mail")),
