@@ -75,7 +75,7 @@
 <section>
   <div class="wrap">
     <div class="sprung">
-      <a href="#telefonie">Telefonie im Büro</a><a href="#apps">Telrise Softphone</a><a href="#tischtelefone">Tischtelefone</a><a href="#leitungen">Leitungen nach draußen</a><a href="#dienste">Voicemail, Fax, Menüs, Konferenzen</a><a href="#zusammenarbeit">Zusammenarbeit</a><a href="#ki">KI-Empfang</a><a href="#standorte">Standorte und Ausfallsicherheit</a><a href="#verwaltung">Installation und Verwaltung</a><a href="#sicherheit">Sicherheit</a>
+      <a href="#telefonie">Telefonie im Büro</a><a href="#apps">Telrise Softphone</a><a href="#tischtelefone">Tischtelefone</a><a href="#leitungen">Leitungen nach draußen</a><a href="#dienste">Voicemail, Fax, Menüs, Konferenzen</a><a href="#zusammenarbeit">Zusammenarbeit</a><a href="#benutzer">Benutzerseite</a><a href="#ki">KI-Empfang</a><a href="#standorte">Standorte und Ausfallsicherheit</a><a href="#verwaltung">Installation und Verwaltung</a><a href="#sicherheit">Sicherheit</a>
     </div>
 
     <h2 id="telefonie">Telefonie im Büro</h2>
@@ -247,7 +247,7 @@
         <li><b>Aufbewahrung einstellbar</b></li>
       </ul></div>
       <div class="card"><h3>Benutzer</h3><ul>
-        <li><b>Mein Telefon</b><span>Jeder Benutzer verwaltet Umleitung, Voicemail, Kurzwahlen und Fax selbst.</span></li>
+        <li><b>Mein Telefon</b><span>Jeder Benutzer richtet Umleitung, Voicemail, Kurzwahlen und Fax selbst ein (<a href="#benutzer">siehe unten</a>).</span></li>
         <li><b>Active Directory</b><span>Benutzer und Telefonnummern kommen per LDAP, ausgeschiedene werden gesperrt.</span></li>
         <li><b>Pocket ID</b><span>Anmeldung mit Passkey über OpenID Connect.</span></li>
       </ul></div>
@@ -256,6 +256,35 @@
 </section>
 
 <section>
+  <div class="wrap">
+    <h2 id="benutzer">Benutzerseite „Mein Telefon“</h2>
+    <p class="lead">Jeder Benutzer meldet sich an der Weboberfläche an und richtet seine Anschlüsse selbst ein – ohne den Administrator.</p>
+    <div class="merkmale">
+      <div class="card"><h3>Erreichbarkeit</h3><ul>
+        <li><b>Rufumleitung</b><span>Sofort, wenn besetzt oder wenn niemand abnimmt – an eine Nummer, einen Kollegen aus dem Telefonbuch oder die Voicemail.</span></li>
+        <li><b>Besetztanzeige</b><span>Selbst unsichtbar schalten; andere sehen dann „unbekannt“, anrufen geht weiter.</span></li>
+        <li><b>Kalender verbinden</b><span>Eigene Kalender (ICS, CalDAV, iCloud, Microsoft 365) eintragen, damit Kollegen „im Termin“ sehen.</span></li>
+      </ul></div>
+      <div class="card"><h3>Voicemail</h3><ul>
+        <li><b>Nachrichten anhören und löschen</b><span>Direkt im Browser, auch alle Postfächer der eigenen Nummern.</span></li>
+        <li><b>Einstellungen</b><span>Voicemail ein- und ausschalten, nach wie vielen Sekunden sie annimmt.</span></li>
+        <li><b>PIN und Mail</b><span>PIN für die Abfrage am Telefon ändern, neue Nachrichten zusätzlich per E-Mail bekommen.</span></li>
+      </ul></div>
+      <div class="card"><h3>Telefone und Tasten</h3><ul>
+        <li><b>Meine Telefone</b><span>Die eigenen Tischtelefone mit ihren Nummern sehen und neu starten.</span></li>
+        <li><b>Kurzwahltasten</b><span>Freie Tasten am Cisco-Telefon selbst belegen: Kurzwahl oder Besetztanzeige (BLF), auf Wunsch mit Heranholen.</span></li>
+        <li><b>Telefonbuch</b><span>Namen für eingehende Anrufe eintragen; sie gelten für alle Telefone der Anlage.</span></li>
+      </ul></div>
+      <div class="card"><h3>Fax und Aufzeichnungen</h3><ul>
+        <li><b>Fax senden</b><span>PDF hochladen, Zielnummer eingeben – das Ergebnis steht danach in der Liste.</span></li>
+        <li><b>Empfangene Faxe</b><span>Als PDF ansehen und herunterladen.</span></li>
+        <li><b>Gesprächsaufzeichnungen</b><span>Eigene Aufzeichnungen anhören, herunterladen und die Abschrift lesen.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
   <div class="wrap">
     <h2 id="ki">KI-Empfang</h2>
     <p class="lead">Ein Sprachassistent nimmt Anrufe an, fragt, wen der Anrufer sprechen möchte, und stellt durch.</p>
@@ -274,7 +303,7 @@
   </div>
 </section>
 
-<section class="weiss">
+<section>
   <div class="wrap">
     <h2 id="standorte">Standorte und Ausfallsicherheit</h2>
     <div class="merkmale" style="margin-top:20px">
@@ -300,7 +329,7 @@
   </div>
 </section>
 
-<section>
+<section class="weiss">
   <div class="wrap">
     <h2 id="verwaltung">Installation und Verwaltung</h2>
     <div class="merkmale" style="margin-top:20px">
@@ -324,7 +353,7 @@
   </div>
 </section>
 
-<section class="weiss">
+<section>
   <div class="wrap">
     <h2 id="sicherheit">Sicherheit</h2>
     <div class="merkmale" style="margin-top:20px">
