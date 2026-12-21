@@ -403,11 +403,22 @@ final class PhoneSettings: ObservableObject {
         if Geheimnis.setzen(wert, fuer: art) { Self.geheimStand[art] = wert }
     }
 
+    #if os(macOS)
+    /// Für die Kalender-Erweiterung (Räume der Konferenzbrücken im Apple-Kalender)
+    func kalenderZugangAblegen() {
+        guard hasTelrise, !deviceLabel.isEmpty, let g = Geheimnis.geraet() else { return }
+        KalenderZugang(url: telriseURL, schluessel: appToken, geraet: deviceLabel, geheim: g).ablegen()
+    }
+    #endif
+
     private func save() {
         guard !loading else { return }
         let d = defaults
         d.set(telriseURL, forKey: "cmeWebURL")
         d.set(appToken, forKey: "appToken")
+        #if os(macOS)
+        kalenderZugangAblegen()
+        #endif
         d.set(voicemailNumber, forKey: "voicemailNumber")
         d.set(provisioningStatus, forKey: "provisioningStatus")
         d.set(extensionNumber, forKey: "extensionNumber")

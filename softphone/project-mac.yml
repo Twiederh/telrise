@@ -92,6 +92,7 @@ targets:
         com.apple.security.device.audio-input: true
         com.apple.security.device.camera: true
         com.apple.security.personal-information.addressbook: true   # Anrufer aus Kontakte
+        com.apple.security.application-groups: [$(TELRISE_TEAM_ID).telrise]      # Zugang für die Kalender-Erweiterung
         com.apple.security.assets.music.read-write: true            # lokale Aufnahmen in ~/Musik/Telrise Softphone
     settings:
       base:
@@ -106,6 +107,7 @@ targets:
     platform: macOS
     sources:
       - path: TelriseMacJitsi
+      - path: Shared/KalenderZugang.swift
     dependencies:
       - sdk: EventKit.framework
     info:
@@ -114,7 +116,10 @@ targets:
         CFBundleDisplayName: Jitsi-Meeting
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
-        TelriseJitsiURL: https://jitsi.example.com
+        TelriseTeamId: "$(TELRISE_TEAM_ID)"
+        NSLocalNetworkUsageDescription: Räume der Telefonanlage für Termine abrufen.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.calendar.virtualconference
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).JitsiKonferenz"
@@ -122,6 +127,8 @@ targets:
       path: TelriseMacJitsi/TelriseMacJitsi.entitlements
       properties:
         com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: [$(TELRISE_TEAM_ID).telrise]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(TELRISE_BUNDLE_ID).mac.jitsi

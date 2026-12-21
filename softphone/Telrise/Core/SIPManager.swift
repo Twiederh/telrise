@@ -792,6 +792,9 @@ final class SIPManager: ObservableObject {
         for id in entries.keys { _ = telrisesip_mute(id, muted) }
     }
 
+    /// Aus einem Link (tel:Nummer,,PIN): Ziffern, die nach dem Verbinden mit genau dieser Nummer als Töne folgen
+    var nachwahl: (nummer: String, ziffern: String)?
+
     func sendDTMF(_ digits: String, callId: String? = nil) {
         guard let id = callId ?? calls.first(where: { $0.isEstablished })?.id else { return }
         for ch in digits { _ = telrisesip_send_dtmf(id, CChar(ch.asciiValue ?? 0)) }
@@ -1235,6 +1238,12 @@ final class SIPManager: ObservableObject {
             if entry?.incoming == false { callKit.reportOutgoingConnected(callId: id) }
             if micMuted { _ = telrisesip_mute(id, true) }
             startDurationTimer()
+            if let n = nachwahl, entry?.incoming == false {
+                nachwahl = nil
+                if Self.party(of: entry?.remoteURI ?? "") == n.nummer {        // PIN der Konferenz, wenn die Ansage läuft
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.sendDTMF(n.ziffern, callId: id) }
+                }
+            }
             if videoAfterTakeover.remove(id) != nil {
                 // Kurz warten, bis die CME ihr re-INVITE zur Gegenstelle abgeschlossen hat
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in

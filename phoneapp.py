@@ -1656,7 +1656,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             return key
 
     app.config["PHONEAPP_MOBILE"] = {"mobiles": mobiles, "aendern": aendern, "prefix": MOBILE_PREFIX, "pools": app_pools, "credentials": device_credentials,
-                                     "account": mobile_account, "notify_held": notify_held, "app_registered": app_registered,
+                                     "account": mobile_account, "pruefen": geraet_pruefen, "notify_held": notify_held, "app_registered": app_registered,
                                      "notify_event": notify_event}
 
     if not demo:

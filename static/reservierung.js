@@ -17,7 +17,8 @@
     const von = new Date(Math.ceil(Date.now() / 1800000) * 1800000);
     karte.innerHTML = `<h2>Konferenz reservieren</h2><div class="body">
       <div class="hint">Die Reservierung hält einen Raum der Audio- oder Videobrücke frei und liefert einen Kalendereintrag zum Verschicken. Zum Beginn ruft die Anlage
-        die eingetragenen Nummern an; mit der Taste 1 ist man in der Konferenz.</div>
+        die eingetragenen Nummern an; mit der Taste 1 ist man in der Konferenz.
+        Mit der Mac-App stehen die Räume auch im Apple-Kalender unter „Videoanruf“; die Zeit gilt dann laut Kalender, der Raum ist dadurch nicht gegen andere gesperrt.</div>
       ${R.raeume.length ? `<form id="f-res"><div class="row">
         <div><label>Raum</label><select name="raum">${R.raeume.map(r => `<option value="${e(r.nummer)}">${r.art === "video" ? "Video" : "Audio"}: ${e(r.name)} (${e(r.nummer)})</option>`).join("")}</select></div>
         <div><label>Titel</label><input name="titel" maxlength="120" placeholder="Besprechung"></div></div>
@@ -27,9 +28,9 @@
           <div><label>über den Anschluss</label><select name="absender">${R.anschluesse.map(a => `<option value="${e(a.nummer)}">${e(a.nummer)} ${e(a.name)}</option>`).join("")}</select></div></div>
         <div class="actions"><button class="primary" type="submit">Reservieren</button></div><div class="msg"></div></form>` : "<p>Noch kein Raum zum Reservieren.</p>"}</div>
       <table><thead><tr><th>Beginn</th><th>Ende</th><th>Raum</th><th>Titel</th><th></th></tr></thead><tbody>
-      ${R.liste.map(r => `<tr><td>${e(zeit(r.beginn))}</td><td>${e(zeit(r.ende))}</td><td>${e(raumName(r.raum))}</td><td>${r.id ? e(r.titel) : '<span class="muted">belegt</span>'}
+      ${R.liste.map(r => `<tr><td>${r.beginn ? e(zeit(r.beginn)) : r.kalender ? e(zeit(r.kalender)) : '<span class="muted">laut Kalender</span>'}</td><td>${r.beginn ? e(zeit(r.ende)) : ""}</td><td>${e(raumName(r.raum))}</td><td>${r.id ? e(r.titel) : '<span class="muted">belegt</span>'}
         ${r.anwahl && r.anwahl.length ? `<br><span class="muted">ruft an: ${e(r.anwahl.join(", "))}</span>` : ""}</td>
-        <td style="white-space:nowrap">${r.id ? `<a class="small" href="/api/reservierung/${e(r.id)}.ics">Kalendereintrag</a>
+        <td style="white-space:nowrap">${r.id ? `${r.beginn ? `<a class="small" href="/api/reservierung/${e(r.id)}.ics">Kalendereintrag</a>` : ""}
           <button type="button" class="small" data-res-text="${e(r.id)}">Text kopieren</button> <button type="button" class="small danger" data-res-weg="${e(r.id)}">Löschen</button>` : ""}</td></tr>`).join("")
         || '<tr><td class="empty" colspan="5">Keine Reservierungen.</td></tr>'}</tbody></table>
       ${R.anschluesse.length ? `<div class="body"><h3>Automatisch einwählen</h3><div class="hint">Steht eine reservierte Konferenz im Kalender eines Anschlusses (Karte Besetztanzeige), ruft

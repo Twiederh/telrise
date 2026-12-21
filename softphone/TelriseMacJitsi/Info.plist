@@ -20,6 +20,11 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
@@ -27,7 +32,9 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).JitsiKonferenz</string>
 	</dict>
-	<key>TelriseJitsiURL</key>
-	<string>https://jitsi.example.com</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Räume der Telefonanlage für Termine abrufen.</string>
+	<key>TelriseTeamId</key>
+	<string>$(TELRISE_TEAM_ID)</string>
 </dict>
 </plist>

@@ -47,12 +47,14 @@ enum CallRouter {
         s = s.replacingOccurrences(of: "//", with: "").removingPercentEncoding ?? s
         if scheme == "telrise", s.hasPrefix("dial/") { s = String(s.dropFirst(5)) }
         if let semi = s.firstIndex(of: ";") { s = String(s[..<semi]) }
+        let nachwahl = DialInput.nachwahl(&s)
         let number = clean(s)
         guard !number.isEmpty else { return }
         guard DialInput.linkAllowed(s), DialInput.linkAllowed(number) else {
             SIPManager.shared.log("Link mit Steuercode nicht gewählt")
             return
         }
+        SIPManager.shared.nachwahl = nachwahl.isEmpty ? nil : (number, nachwahl)
         CallKitProvider.shared.startOutgoing(number: number, video: false)
     }
 

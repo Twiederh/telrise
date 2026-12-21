@@ -28,6 +28,14 @@ enum DialInput {
         return !v.contains("*") && !v.contains("#") && !v.contains("service-uri")
     }
 
+    /// „+4930…,,4711#“: alles ab dem ersten Komma abschneiden und die Ziffern dahinter (höchstens 12) zurückgeben
+    static func nachwahl(_ s: inout String) -> String {
+        guard let k = s.firstIndex(of: ",") else { return "" }
+        let ziffern = s[k...].filter { "0123456789".contains($0) }
+        s = String(s[..<k])
+        return ziffern.isEmpty ? "" : String(ziffern.prefix(12)) + "#"
+    }
+
     /// Bereinigt: Adresse oder Rufnummer
     static func clean(_ s: String) -> String { isAddress(s) ? uriChars(s) : digits(s) }
 

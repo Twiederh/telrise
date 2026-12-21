@@ -4,8 +4,10 @@
 Wer angerufen wird: die Nummern aus der Reservierung und jeder Anschluss, in dessen verbundenem Kalender (praesenz.py) der
 Eintrag steht und der „automatisch einwählen“ eingeschaltet hat. Die Anlage erkennt ihn an telrise-konferenz:<id> im Text;
 es gilt die Zeit im Kalender, ein verschobener Termin zieht die Einwahl also mit.
+Offene Reservierungen (beginn 0) legt das Plugin im Apple-Kalender an (Mac-App, TelriseMacJitsi): Der Kalender nennt ihm die Zeit
+des Termins nicht. Die Zeit kommt dann allein aus dem in Telrise verbundenen Kalender; bis dahin hält sie keinen Raum frei.
 Dokument reservierungen: {"raeume": [Nummern, die Benutzer reservieren dürfen], "auto": [Anschlüsse], "liste": [...]}.
-Ein Kalender-Plugin benutzt dieselbe Schnittstelle (/api/reservierung)."""
+Das Plugin benutzt /client/v1/reservierung (App-Schlüssel, Gerät an seine App gebunden)."""
 from __future__ import annotations
 
 import re
@@ -128,7 +130,7 @@ class Reservierungen:
             raise ValueError("Bitte den eigenen Anschluss wählen, über den angerufen wird.")
         with self.lock:
             d = self.dok()
-            d["liste"] = [r for r in d["liste"] if r["ende"] > jetzt - 30 * 86400]
+            d["liste"] = [r for r in d["liste"] if not r["beginn"] or r["ende"] > jetzt - 30 * 86400]
             for r in d["liste"]:
                 if r["raum"] == raum["nummer"] and r["beginn"] < ende and beginn < r["ende"]:
                     raise ValueError("Der Raum ist von {} bis {} schon reserviert.".format(
@@ -136,6 +138,20 @@ class Reservierungen:
             r = {"id": secrets.token_hex(8), "raum": raum["nummer"], "titel": titel, "beginn": beginn, "ende": ende, "anwahl": anwahl,
                  "absender": absender if anwahl else "", "von": wer}
             self.an.db.put(DOK, {**d, "liste": [*d["liste"], r]})
+        return r
+
+    def anlegen_offen(self, raum_nr: str, wer: str) -> dict:
+        """Reservierung ohne Zeit für das Kalender-Plugin; die Zeit steht im Kalendereintrag"""
+        raum = self.raum(raum_nr)
+        if raum is None or not raum["frei"]:
+            raise ValueError("Diesen Raum können Sie nicht reservieren.")
+        with self.lock:
+            d = self.dok()
+            jetzt = self.uhr()
+            r = {"id": secrets.token_hex(8), "raum": raum["nummer"], "titel": raum["name"], "beginn": 0, "ende": 0, "anwahl": [],
+                 "absender": "", "von": wer, "angelegt": jetzt}
+            offen = [x for x in d["liste"] if not x["beginn"] and x.get("angelegt", 0) > jetzt - 400 * 86400][-499:]
+            self.an.db.put(DOK, {**d, "liste": [*(x for x in d["liste"] if x["beginn"]), *offen, r]})
         return r
 
     def loeschen(self, rid: str, wer: str, admin: bool) -> bool:
@@ -230,11 +246,20 @@ def register(app, an, demo: bool = False) -> Reservierungen:
     def res_lesen():
         kennung, nummern, admin = wer()
         d, jetzt = v.dok(), time.time()
+        # offene Reservierungen: Beginn aus dem Kalender, sobald der Termin dort steht (Kalender reichen 24 h voraus)
+        bekannt: dict[str, float] = {}
+        for t in v.kalendertermine().values():
+            for beginn, rid in t:
+                bekannt[rid] = min(beginn, bekannt.get(rid, beginn))
+        for r in d["liste"]:
+            if not r["beginn"] and r["id"] in bekannt:
+                r["kalender"] = bekannt[r["id"]]
         anschluesse = [{"nummer": a["nummer"], "name": a["name"]} for a in an.daten().anschluesse if admin or a["nummer"] in nummern]
         return jsonify(ok=True, admin=admin, anschluesse=[{**a, "auto": a["nummer"] in d["auto"]} for a in anschluesse],
                        raeume=[r if admin else {k: r[k] for k in ("art", "nummer", "name")} for r in v.raeume() if admin or r["frei"]],
                        liste=[aussen(r) if admin or r["von"] == kennung else {k: r[k] for k in ("raum", "beginn", "ende")}
-                              for r in sorted(d["liste"], key=lambda r: r["beginn"]) if r["ende"] > jetzt])
+                              for r in sorted(d["liste"], key=lambda r: r["beginn"] or r.get("kalender") or 1e12)
+                              if (r["ende"] > jetzt if r["beginn"] else admin or r["von"] == kennung)])
 
     @app.post("/api/reservierung")
     def res_anlegen():
@@ -264,11 +289,55 @@ def register(app, an, demo: bool = False) -> Reservierungen:
     @app.get("/api/reservierung/<rid>.ics")
     def res_ics(rid):
         kennung, _, admin = wer()
-        r = next((r for r in v.dok()["liste"] if r["id"] == rid and (admin or r["von"] == kennung)), None)
+        r = next((r for r in v.dok()["liste"] if r["id"] == rid and r["beginn"] and (admin or r["von"] == kennung)), None)
         if r is None:
             abort(404)
         return Response(ics(r, *v.einladung(r)), mimetype="text/calendar",
                         headers={"Content-Disposition": f'attachment; filename="konferenz-{rid[:6]}.ics"'})
+
+    # ---- Plugin im Apple-Kalender (Mac-App); den App-Schlüssel prüft phoneapp.client_guard
+    def app_nummer() -> str:
+        """Anschluss des Geräts; ValueError, wenn es nicht zu dieser App gehört (X-Telrise-Geheim)"""
+        geraet = str(request.args.get("device") or "")
+        p = app.config["PHONEAPP_MOBILE"]
+        m = p["account"](geraet)
+        if not m:
+            raise ValueError("Dieses Gerät ist in Telrise nicht angelegt.")
+        p["pruefen"](geraet)
+        return str(m["number"])
+
+    def benutzer(nummer: str) -> str:
+        """Benutzer mit dieser Nummer, damit die Reservierung auf seiner Seite steht"""
+        nutzer = an.db.get("telrise-users", {}).get("users", {})
+        return next((k for k in sorted(nutzer) if nummer in map(str, nutzer[k].get("numbers", []))), "")
+
+    @app.get("/client/v1/reservierung")
+    def res_app_raeume():
+        try:
+            app_nummer()
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        dom = str(an.db.get("telrise-jitsi", {}).get("domain") or "")
+        return jsonify(ok=True, jitsi=f"https://{dom}" if dom else "",
+                       raeume=[{k: r[k] for k in ("art", "nummer", "name")} for r in v.raeume() if r["frei"]])
+
+    @app.post("/client/v1/reservierung")
+    def res_app_anlegen():
+        b = request.get_json(silent=True)
+        try:
+            nummer = app_nummer()
+            r = v.anlegen_offen(str((b if isinstance(b, dict) else {}).get("raum") or ""), benutzer(nummer))
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        if not demo:
+            threading.Thread(target=ansage, daemon=True, name="ansage").start()
+        raum, (text, _ort) = v.raum(r["raum"]), v.einladung(r)
+        wege = [{"titel": "Mit Bild", "url": f"sip:{raum['adresse']}"}] if raum["adresse"] else []
+        if raum["rufnummer"]:
+            wege.append({"titel": "Telefon", "url": f"tel:{raum['rufnummer']}" + (f",,{raum['pin']}" if raum["pin"] else "")})
+        if not wege:                                 # nur im Haus erreichbar
+            wege.append({"titel": "Im Haus", "url": f"tel:{raum['nummer']}"})
+        return jsonify(ok=True, titel=raum["name"], wege=wege, text=text)
 
     @app.put("/api/reservierung/auto/<nr>")
     def res_auto(nr):

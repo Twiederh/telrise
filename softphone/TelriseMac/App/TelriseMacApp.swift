@@ -28,12 +28,15 @@ enum URLRouter {
             s = s.replacingOccurrences(of: "//", with: "")
             s = s.removingPercentEncoding ?? s
             if let semi = s.firstIndex(of: ";") { s = String(s[..<semi]) }
+            // tel:+4930…,,4711 (Einwahl aus einem Kalendereintrag): PIN erst nach dem Verbinden als Töne
+            let nachwahl = scheme.hasPrefix("sip") ? "" : DialInput.nachwahl(&s)
             let number = scheme.hasPrefix("sip") ? s : s.filter { "0123456789*#+".contains($0) }
             guard !number.isEmpty else { return }
             guard DialInput.linkAllowed(number) else {
                 SIPManager.shared.log("Link mit Steuercode nicht gewählt")
                 return
             }
+            SIPManager.shared.nachwahl = nachwahl.isEmpty ? nil : (number, nachwahl)
             dial(number)
         case "telrise":
             if let link = SetupLink(url) {
@@ -77,6 +80,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
     private var sigterm: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        PhoneSettings.shared.kalenderZugangAblegen()
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
             reason: "Telrise Softphone hält die Anmeldung an der Telefonanlage")
