@@ -220,6 +220,15 @@ class Wache:
             return e["seit"] if e and e.get("seit") is not None and e.get("ok_seit") is None else None
 
     def pruefen(self, jetzt: float) -> None:
+        # Gekoppelter Zweitserver: Die Proxys hängen nur am Hauptserver, hier gibt es nie einen Tunnel (die Standorte
+        # kommen nur über den Abgleich). Sonst meldete er nach jedem Neustart beide Proxys als unterbrochen.
+        red = getattr(self.an, "redundanz", None)
+        if red is not None and red.gekoppelt and red.rolle == "zweit":
+            with self._lock:
+                if self._z:
+                    self._z.clear()
+                    self._speichern()
+            return
         zeilen = zustand(self.an, self.datadir, jetzt)
         faellig = []
         with self._lock:
