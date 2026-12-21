@@ -66,7 +66,7 @@ targets:
         # Nur Standard-Verschlüsselung (TLS/SRTP) -> keine Exportdokumente für TestFlight/App Store nötig
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [voip, audio, remote-notification]
-        NSMicrophoneUsageDescription: Für Telefonate über die Cisco-Telefonanlage.
+        NSMicrophoneUsageDescription: Für Telefonate über die Telefonanlage.
         NSCameraUsageDescription: Für Videoanrufe.
         NSLocalNetworkUsageDescription: Verbindung zur Telefonanlage und zum Push-Dienst im Heimnetz.
         NSSiriUsageDescription: Anrufe über Telrise Softphone mit Siri starten.

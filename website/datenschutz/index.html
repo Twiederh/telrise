@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/png" href="../favicon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise – Datenschutzerklärung</title>
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6578; --line: #e3e6ec; --accent: #1f6feb; --navy: #0f2a4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); }
+  header { background: var(--navy); color: #fff; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; flex-wrap: wrap; }
+  nav .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; color: #fff; text-decoration: none; }
+  nav .spacer { flex: 1; }
+  nav a { color: #d6e2f2; text-decoration: none; font-size: 15px; }
+  h1 { font-size: 34px; margin: 0; padding: 32px 0 40px; }
+  main { padding: 40px 0; }
+  h2 { font-size: 21px; margin: 32px 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; }
+  footer { padding: 32px 0; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><a class="logo" href="../"><img src="../logo.png" alt="" width="32" height="32">Telrise</a><span class="spacer"></span>
+      <a href="../#funktionen">Funktionen</a><a href="../anforderungen/">Anforderungen</a><a href="../support/">Support</a><a href="https://github.com/Twiederh/telrise">GitHub</a></nav>
+    <h1>Datenschutzerklärung</h1>
+  </div>
+</header>
+<main><div class="wrap">
+<div class="card">
+<p>Diese Erklärung gilt für die App <b>Telrise Softphone</b> (iOS, iPadOS, macOS, Android, Windows) und für diese Website.</p>
+
+<h2>Verantwortlicher</h2>
+<p>Für die Website und den zentralen Push-Dienst: Thomas Wiederhold, Anschrift im <a href="../impressum/">Impressum</a>.<br>
+Für Gespräche, Nachrichten und alle Daten auf einer Telefonanlage: das Unternehmen bzw. die Person, die die Telrise-Anlage betreibt, an der Sie die App anmelden.
+  Die Anlage läuft auf deren eigenem Server; wir haben darauf keinen Zugriff.</p>
+
+<h2>Keine Werbung, kein Tracking</h2>
+<p>Die App enthält keine Werbung, keine Analyse- oder Tracking-Werkzeuge und kein Konto bei uns. Sie sendet keine Daten an uns, außer über den zentralen Push-Dienst (unten), wenn Ihre Anlage ihn nutzt.</p>
+
+<h2>Was die App verarbeitet</h2>
+<ul>
+  <li><b>Zugangsdaten</b> (Adresse der Anlage, App-Schlüssel, Rufnummer, Gerätename, SIP-Kennwort): nur auf dem Gerät und auf Ihrer Anlage.</li>
+  <li><b>Gespräche</b>: Ton und, wenn Sie es einschalten, Bild laufen zwischen dem Gerät und Ihrer Anlage, von unterwegs verschlüsselt (TLS, SRTP).</li>
+  <li><b>Anrufliste, Voicemail, Chat, Kollegen</b>: kommen von Ihrer Anlage und werden auf dem Gerät angezeigt und zwischengespeichert.</li>
+  <li><b>Mikrofon und Kamera</b>: nur während eines Gesprächs; Kamera nur bei Videoanrufen.</li>
+  <li><b>Lokales Netz</b>: um die Anlage im Firmen- oder Heimnetz zu erreichen.</li>
+  <li><b>Push-Token</b> von Apple (APNs) bzw. Google (FCM): geht an Ihre Anlage, damit sie eingehende Anrufe und Nachrichten melden kann.</li>
+</ul>
+
+<h2>Zentraler Push-Dienst</h2>
+<p>Anlagen ohne eigenen Apple-Push-Schlüssel können Mitteilungen über unseren zentralen Push-Dienst senden. Er erhält dann je Mitteilung das Push-Token des Geräts,
+  den Zeitpunkt und bei Anrufen Name und Nummer des Anrufers <b>verschlüsselt</b> (der Schlüssel liegt nur auf Ihrer Anlage und dem Gerät; bei Android unverschlüsselt).
+  Bei Chat-Nachrichten nur „Neue Nachricht“ ohne Inhalt. Gespeichert werden nur Prüfsummen der Tokens und Schlüssel, höchstens 90 Tage nach der letzten Nutzung.
+  Weitergeleitet wird an Apple bzw. Google. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b bzw. f DSGVO (Zustellung der vom Betreiber gewünschten Mitteilungen).</p>
+
+<h2>Website</h2>
+<p>Beim Aufruf dieser Website verarbeitet der Hoster technisch notwendige Daten (IP-Adresse, Zeit, aufgerufene Seite) in Server-Protokollen.
+  Es gibt keine Cookies und keine Einbindungen Dritter.</p>
+
+<h2>Ihre Rechte</h2>
+<p>Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch sowie auf Beschwerde bei einer Datenschutz-Aufsichtsbehörde.
+  Für Daten auf einer Anlage wenden Sie sich an deren Betreiber, sonst an die Adresse im <a href="../impressum/">Impressum</a>.</p>
+
+<p style="color:var(--muted);font-size:14px;margin-top:28px">Stand: Dezember 2026</p>
+</div>
+</div></main>
+<footer>
+  <div class="wrap"><a href="https://github.com/Twiederh/telrise">GitHub</a> · <a href="../anforderungen/">Anforderungen</a> · <a href="../support/">Support</a> · <a href="../datenschutz/">Datenschutz</a> · <a href="../impressum/">Impressum</a> · © Telrise</div>
+</footer>
+</body>
+</html>
