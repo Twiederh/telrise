@@ -664,7 +664,7 @@ final class SIPManager: ObservableObject {
     private var order: [String] = []
 
     private func dial(_ uri: String, from: String?, replaces: String?, remote: String, name: String,
-                      video: Bool = false) -> String? {
+                      video: Bool = false, ruhend: Bool = false) -> String? {
         var buf = [CChar](repeating: 0, count: 256)
         #if os(iOS)
         // Nach dem Ruhezustand oder einem Neustart des Servers ist die Verbindung der Anmeldung oft tot. Das Senden klappt
@@ -675,7 +675,8 @@ final class SIPManager: ObservableObject {
             if e != 0 { log("Frische Verbindung zum Wählen: \(Self.errText(e))") }
         }
         #endif
-        let err = telrisesip_dial(uri, from, replaces, video, &buf, buf.count)
+        let err = ruhend && replaces == nil ? telrisesip_dial_idle_video(uri, from, &buf, buf.count)
+            : telrisesip_dial(uri, from, replaces, video, &buf, buf.count)
         guard err == 0 else { log("Anruf fehlgeschlagen: \(Self.errText(err))"); return nil }
         let id = String(cString: buf)
         if entries[id] == nil {
@@ -694,7 +695,11 @@ final class SIPManager: ObservableObject {
         // Videoanruf nur auf Wunsch: ein m=video im Angebot an reine Audio-Gegenstellen (Trunk) vermeiden. Adressen
         // (name@domain, z. B. Webex) immer mit Video anbieten: ohne Video-Stream ließe es sich später nicht zuschalten.
         let offerVideo = video || number.contains("@")
-        return dial(uri, from: nil, replaces: nil, remote: uri, name: "", video: offerVideo && settings.videoEnabled)
+        guard settings.videoEnabled else { return dial(uri, from: nil, replaces: nil, remote: uri, name: "", video: false) }
+        if offerVideo { return dial(uri, from: nil, replaces: nil, remote: uri, name: "", video: true) }
+        // Sonst Video ruhend anbieten (m=video mit a=inactive): Das Gespräch beginnt ohne Bild, Video lässt sich
+        // im Gespräch einschalten wie früher mit der CME. Ohne Video-Kanal von Anfang an geht das in baresip nicht.
+        return dial(uri, from: nil, replaces: nil, remote: uri, name: "", video: false, ruhend: true)
     }
 
     /// Nicht auf dem Hauptthread warten: Beim Annehmen startet baresip Ton und ggf. Kamera, und AVFoundation
@@ -1316,9 +1321,12 @@ final class SIPManager: ObservableObject {
         return nil
     }
 
+    /// iOS: eingehende Anrufe, die CallKit noch nicht angenommen hat (siehe CallKitProvider.reportIncoming)
+    var callKitOffen: Set<String> = []
+
     func refreshCalls() {
         calls = order.compactMap { id in
-            guard let c = entries[id] else { return nil }
+            guard let c = entries[id], !callKitOffen.contains(id) else { return nil }
             let (codec, menc) = Self.parseInfo(c.info)
             let duration = c.established.map { Int(Date().timeIntervalSince($0)) } ?? 0
             var details: [String] = []
@@ -1331,7 +1339,7 @@ final class SIPManager: ObservableObject {
             var state = c.state
             if c.heldLocal, state == .StreamsRunning || state == .PausedByRemote { state = .Paused }
             return CallInfo(id: id, remote: Self.party(of: c.remoteURI), displayName: c.displayName, state: state,
-                            isIncoming: c.incoming, hasVideo: c.established != nil && telrisesip_call_video(id), isPaused: c.heldLocal,
+                            isIncoming: c.incoming, hasVideo: c.established != nil && telrisesip_call_video_active(id), isPaused: c.heldLocal,
                             audioCodec: codec, videoCodec: "–", duration: duration, isRecording: recordingCalls.contains(id),
                             mediaDetails: details)
         }

@@ -341,6 +341,21 @@ index c22060e..ee61271 100644
  int  call_reset_transp(struct call *call, const struct sa *laddr);
  void call_set_xrtpstat(struct call *call);
  void call_set_custom_hdrs(struct call *call, const struct list *hdrs);
+diff --git a/src/stream.c b/src/stream.c
+index f3d267a..ba7c4f0 100644
+--- a/src/stream.c
++++ b/src/stream.c
+@@ -1019,7 +1019,9 @@ void stream_set_ldir(struct stream *s, enum sdp_dir dir)
+ 
+ 	s->ldir = dir;
+ 
+-	if (dir == SDP_INACTIVE)
++	/* telrise: Video ruhend (a=inactive) im Angebot lassen, sonst fehlt m=video ganz und es lässt sich im
++	   Gespräch nicht mehr einschalten */
++	if (dir == SDP_INACTIVE && s->type != MEDIA_VIDEO)
+ 		sdp_media_set_disabled(s->sdp, true);
+ 	else
+ 		sdp_media_set_disabled(s->sdp, false);
 diff --git a/src/ua.c b/src/ua.c
 index 4d8441c..236c06b 100644
 --- a/src/ua.c

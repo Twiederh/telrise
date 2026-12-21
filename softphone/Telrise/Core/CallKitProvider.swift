@@ -76,12 +76,18 @@ final class CallKitProvider: NSObject {
         update.supportsGrouping = false
         update.supportsUngrouping = false
 
+        // Bis CallKit den Anruf annimmt, zeigt die App ihn nicht: Ein Fokus („Nicht stören“) lehnt ihn sonst ab
+        // (Fehler 3), und die Gesprächskarte blitzte kurz auf.
+        sip.callKitOffen.insert(callId)
         provider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
-            if let error {
-                Task { @MainActor in
+            Task { @MainActor in
+                self?.sip.callKitOffen.remove(callId)
+                if let error {
                     self?.sip.log("CallKit lehnt Anruf ab: \(error.localizedDescription)")
                     self?.sip.terminate(callId: callId)
                     self?.forget(callId: callId)
+                } else {
+                    self?.sip.refreshCalls()
                 }
             }
             completion?()

@@ -252,19 +252,6 @@ struct TelefonView: View {
         .buttonStyle(.plain)
         .disabled(number.isEmpty && lastDialed.isEmpty)
         .accessibilityLabel(number.isEmpty ? "Wahlwiederholung" : "Anrufen")
-        .overlay(alignment: .trailing) {
-            // Videoanruf (nur mit Nummer)
-            if settings.videoEnabled && !number.isEmpty {
-                let size = max(44, 52 * f)
-                Button { dial(number, video: true) } label: {
-                    Image(systemName: "video.fill").font(.title3).foregroundStyle(.white)
-                        .frame(width: size, height: size).background(Color.green.opacity(0.85), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .offset(x: size + 26)
-                .accessibilityLabel("Videoanruf")
-            }
-        }
     }
 
     private func paste() {
