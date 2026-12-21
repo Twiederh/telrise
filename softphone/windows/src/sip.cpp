@@ -39,11 +39,31 @@ void Callback(int ev, const char *callId, const char *peer, const char *text, vo
 		delete e;
 }
 
+// libre liest Konfigurationswerte nur bis zum ersten Leerzeichen (kein Quoting). Liegt die App z. B. in
+// „…\Programs\Telrise Softphone“, kam nur „…\Programs\Telrise“ an: keine Wurzelzertifikate, Anmeldung über TLS
+// scheiterte mit „protocol error“. Deshalb der kurze 8.3-Pfad; fehlt der (8.3-Namen abgeschaltet), der relative
+// Name aus dem Programmordner als Arbeitsverzeichnis (OpenSSL liest die Datei beim Start von baresip).
+static std::string CaPfadOhneLeerzeichen(const std::wstring &pfad)
+{
+	std::string lang = U(pfad);
+	if (lang.find_first_of(" \t") == std::string::npos) return lang;
+	wchar_t kurz[MAX_PATH];
+	DWORD n = GetShortPathNameW(pfad.c_str(), kurz, MAX_PATH);
+	if (n > 0 && n < MAX_PATH) {
+		std::string k = U(kurz);
+		if (k.find_first_of(" \t") == std::string::npos) return k;
+	}
+	SetCurrentDirectoryW(g_app.exeDir.c_str());
+	return "cacert.pem";
+}
+
 std::string BaresipConfig(const Settings &s)
 {
 	std::string out = s.audioOutputId.empty() ? "default" : s.audioOutputId;
 	std::string in = s.audioInputId.empty() ? "default" : s.audioInputId;
-	std::string ca = U(g_app.exeDir) + "\\cacert.pem";
+	std::wstring caW = g_app.exeDir + L"\\cacert.pem";
+	bool caDa = GetFileAttributesW(caW.c_str()) != INVALID_FILE_ATTRIBUTES;
+	std::string ca = CaPfadOhneLeerzeichen(caW);
 	std::string cfg =
 		// Port egal (Anmeldung über das Gateway per TCP/TLS mit RFC 5626); dns_getaddrinfo: Resolver des Systems
 		"sip_listen 0.0.0.0:0\n"
@@ -68,7 +88,7 @@ std::string BaresipConfig(const Settings &s)
 		"video_bitrate 1500000\n"
 		"opus_stereo no\n"
 		"opus_sprop_stereo no\n";
-	if (GetFileAttributesW(W(ca).c_str()) != INVALID_FILE_ATTRIBUTES)
+	if (caDa)
 		cfg += "sip_cafile " + ca + "\nsip_verify_server yes\n";
 	else
 		cfg += "sip_verify_server no\n";
