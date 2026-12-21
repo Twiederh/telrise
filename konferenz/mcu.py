@@ -631,7 +631,7 @@ class Raum:
         t.ain = [src, jb, demux, *ton, *dtmf]
         t._rest = rest
         if ABSCHRIFT_DIENST:
-            senke = mk("appsink", emit_signals=True, sync=False, drop=True, max_buffers=50)
+            senke = mk("appsink", emit_signals=True, sync=False, async_=False, drop=True, max_buffers=50)
             t.sprache = Sprache(self, t)
 
             def probe(s):
