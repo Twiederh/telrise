@@ -51,19 +51,38 @@
           ? `${D.adressen} ${D.adressen === 1 ? "Adresse ist" : "Adressen sind"} Anschlüssen zugeordnet.` : "Noch keine Adresse ist einem Anschluss zugeordnet (Tab Benutzer)."}</div>
         <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div>
       </form>
-      <h3>DNS und Port</h3>
+      <div class="xmpp-dns"></div>
+      <h3>Grenzen</h3><div class="hint">Nur Textnachrichten, keine Dateien und Gruppen. Ende-zu-Ende verschlüsselte Nachrichten (OMEMO) lehnt die
+        Anlage mit einem Hinweis an den Absender ab. Höchstens 20 Nachrichten je Minute und fremder Adresse.</div></div>`;
+    dnsZeigen();
+  }
+
+  // nur die oben ausgewählten Domains (auch vor dem Speichern)
+  function gewaehlt() {
+    const f = karte.querySelector("form");
+    if (!f) return [];
+    const n = new Set([...f.querySelectorAll("input[name=domain]:checked")].map(x => x.value));
+    return D.domains.filter(d => n.has(d.name));
+  }
+
+  function dnsZeigen() {
+    const z = karte.querySelector(".xmpp-dns");
+    if (!z) return;
+    const doms = gewaehlt();
+    if (!doms.length) { z.innerHTML = '<h3>DNS und Port</h3><div class="muted">Oben eine Domain auswählen.</div>'; return; }
+    z.innerHTML = `<h3>DNS und Port</h3>
       <table><thead><tr><th>Name</th><th>Typ</th><th>Wert</th><th></th></tr></thead><tbody>
-        ${D.domains.map(d => `<tr><td class="mono">${esc(d.dns)}</td><td>SRV</td><td class="mono">${esc(d.srv || "erst mit Namen des SIP-Gateways")}</td><td>${dnsStand(d)}</td></tr>`).join("")}
+        ${doms.map(d => `<tr><td class="mono">${esc(d.dns)}</td><td>SRV</td><td class="mono">${esc(d.srv || "erst mit Namen des SIP-Gateways")}</td><td>${dnsStand(d)}</td></tr>`).join("")}
       </tbody></table>
       <div class="hint">Wert = Priorität, Gewicht, Port, Ziel. Das Ziel muss auf den Proxy zeigen. Dort muss
         <b>TCP ${D.port}</b> aus dem Internet erreichbar sein (Firewall des Anbieters).</div>
       <div class="actions"><button type="button" data-xmpp="dns">DNS prüfen</button></div>
-      ${D.domains.some(d => !d.zertifikat) ? `<h3>Zertifikat</h3><div class="hint">Im Zertifikat fehlt: ${D.domains.filter(d => !d.zertifikat)
+      ${doms.some(d => !d.zertifikat) ? `<h3>Zertifikat</h3><div class="hint">Im Zertifikat fehlt: ${doms.filter(d => !d.zertifikat)
         .map(d => `<span class="mono">${esc(d.name)}</span>`).join(", ")}. Viele Server nehmen die Verbindung trotzdem an (Rückfrage über DNS),
-        streng prüfende lehnen sie ab. Abhilfe: im Tab Einstellungen beim Zertifikat die Domain als weiteren Namen eintragen (Methode DNS).</div>` : ""}
-      <h3>Grenzen</h3><div class="hint">Nur Textnachrichten, keine Dateien und Gruppen. Ende-zu-Ende verschlüsselte Nachrichten (OMEMO) lehnt die
-        Anlage mit einem Hinweis an den Absender ab. Höchstens 20 Nachrichten je Minute und fremder Adresse.</div></div>`;
+        streng prüfende lehnen sie ab. Abhilfe: im Tab Einstellungen beim Zertifikat die Domain als weiteren Namen eintragen (Methode DNS).</div>` : ""}`;
   }
+
+  karte.addEventListener("change", (e) => { if (e.target.name === "domain") dnsZeigen(); });
 
   karte.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -82,9 +101,9 @@
     const k = e.target.closest("button[data-xmpp=dns]");
     if (!k) return;
     k.disabled = true; k.textContent = "Prüfe …";
-    const j = await api("/api/xmpp/dns", { method: "POST", body: "{}" });
+    const j = await api("/api/xmpp/dns", { method: "POST", body: JSON.stringify({ domains: gewaehlt().map(d => d.name) }) });
     DNS = j.ok ? j.domains : null;
-    zeigen();
+    dnsZeigen();
   });
 
   addEventListener("hashchange", laden);

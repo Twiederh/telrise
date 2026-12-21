@@ -1,0 +1,216 @@
+# XMPP-Echo: schickt jede Nachricht an <beliebig>@XMPP_DOMAIN an den Absender zurück.
+# Nur Server-zu-Server (TCP 5269): keine Konten, keine Anmeldung, kein Speicher, Nachrichtentexte nie im Protokoll.
+#
+# Installation (Portainer, Stacks -> Add stack -> Web editor, diese Datei einfügen):
+#   1. DNS: A-Eintrag für XMPP_DOMAIN auf den Docker-Host. Ein SRV-Eintrag ist nicht nötig, ohne ihn gilt Port 5269.
+#      Falls doch gewünscht: _xmpp-server._tcp.<XMPP_DOMAIN>  0 0 5269 <Name des Docker-Hosts>.
+#   2. Firewall: TCP 5269 von außen zum Docker-Host, und vom Host nach draußen (Antworten gehen über eine eigene Verbindung).
+#   3. Umgebungsvariablen des Stacks:
+#        XMPP_DOMAIN   z. B. echo.example.org (Pflicht)
+#        ACME_ORDNER   Ordner auf dem Host mit Traefiks acme.json (Standard /volume1/docker/traefik/letsencrypt)
+#        ACME_RESOLVER Zertifikatsauflöser in Traefik (Standard letsencrypt)
+#        LIMIT_MINUTE  Echos je Absender und Minute (Standard 30, bremst Schleifen mit anderen Automaten)
+#   4. Test: Nachricht an echo@<XMPP_DOMAIN>.
+#
+# Port 5269 veröffentlicht der Container selbst: XMPP beginnt unverschlüsselt (STARTTLS), Traefik sähe also weder
+# Domain noch Zertifikat und könnte nur blind durchreichen. Traefik holt und erneuert hier nur das Zertifikat (Router
+# unten, https://<XMPP_DOMAIN>/ antwortet mit 418); `zertifikat` kopiert genau dieses eine aus der acme.json.
+name: xmpp-echo
+
+services:
+  echo:
+    image: prosodyim/prosody:13.0
+    container_name: xmpp-echo
+    restart: unless-stopped
+    ports:
+      - "5269:5269"
+    configs:
+      - source: prosody
+        target: /etc/prosody/prosody.cfg.lua
+      - source: modul
+        target: /etc/prosody/modules/mod_echo.lua
+    volumes:
+      - tls:/tls:ro
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]             # der Entrypoint wechselt auf den Benutzer prosody
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    networks: [proxy]
+    logging: &logging
+      driver: json-file
+      options: {max-size: 5m, max-file: "3"}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.xmpp-echo.rule=Host(`${XMPP_DOMAIN:?XMPP_DOMAIN fehlt}`)"
+      - "traefik.http.routers.xmpp-echo.entrypoints=https"
+      - "traefik.http.routers.xmpp-echo.tls.certresolver=${ACME_RESOLVER:-letsencrypt}"
+      - "traefik.http.routers.xmpp-echo.service=noop@internal"
+
+  zertifikat:
+    image: python:3.13-alpine
+    container_name: xmpp-echo-zertifikat
+    restart: unless-stopped
+    command: ["python3", "-u", "/zertifikat.py"]
+    init: true
+    network_mode: none
+    environment:
+      XMPP_DOMAIN: ${XMPP_DOMAIN}
+    configs:
+      - source: zertifikat
+        target: /zertifikat.py
+    volumes:
+      - type: bind
+        source: ${ACME_ORDNER:-/volume1/docker/traefik/letsencrypt}
+        target: /acme
+        read_only: true
+        bind: {create_host_path: false}   # falscher Pfad: Fehler statt leerer Ordner
+      - tls:/tls
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    logging: *logging
+
+networks:
+  proxy:
+    external: true
+
+volumes:
+  tls:
+
+configs:
+  prosody:
+    content: |
+      plugin_paths = { "/etc/prosody/modules" }
+      modules_enabled = { "tls", "dialback", "saslauth", "disco", "ping", "version", "limits", "echo" }
+      modules_disabled = { "c2s", "presence", "message", "iq", "offline" }
+      s2s_ports = { 5269 }
+      s2s_require_encryption = true
+      s2s_secure_auth = false          -- Absender ohne gültiges Zertifikat weisen sich per Dialback (DNS) aus
+      s2s_stanza_size_limit = 65536
+      limits = { s2sin = { rate = "20kb/s"; burst = "5s" } }
+      log = { { levels = { min = "info" }, to = "console" } }
+      pidfile = "/var/run/prosody/prosody.pid"
+      echo_limit = ${LIMIT_MINUTE:-30}
+      ssl = { certificate = "/tls/cert.pem"; key = "/tls/key.pem" }
+      VirtualHost "${XMPP_DOMAIN}"
+
+  modul:
+    content: |
+      local st = require "prosody.util.stanza";
+      local jid_bare = require "prosody.util.jid".bare;
+      local new_id = require "prosody.util.id".medium;
+      local lfs = require "lfs";
+      local limit = module:get_option_number("echo_limit", 30);
+      local zaehler = {};
+
+      local function nachricht(event)
+          local s = event.stanza;
+          local typ, von = s.attr.type, s.attr.from;
+          if typ == "error" or typ == "groupchat" or typ == "headline" then return true; end
+          local text = s:get_child_text("body");
+          if not text or text == "" then return true; end   -- Tippanzeigen, Quittungen
+          local absender = jid_bare(von);
+          zaehler[absender] = (zaehler[absender] or 0) + 1;
+          if zaehler[absender] > limit then
+              if zaehler[absender] == limit + 1 then
+                  module:log("warn", "%s: mehr als %d Nachrichten je Minute, Rest verworfen", absender, limit);
+              end
+              return true;
+          end
+          if s.attr.id and s:get_child("request", "urn:xmpp:receipts") then
+              module:send(st.message({ from = s.attr.to, to = von, type = typ, id = new_id() })
+                  :tag("received", { xmlns = "urn:xmpp:receipts", id = s.attr.id }):up());
+          end
+          module:send(st.message({ from = s.attr.to, to = von, type = typ, id = new_id() }):text_tag("body", text));
+          module:log("info", "Echo an %s (%d Bytes)", absender, #text);
+          return true;
+      end
+
+      -- Kontaktanfragen annehmen und immer als online erscheinen
+      local function anwesenheit(event)
+          local s = event.stanza;
+          local typ, von, ich = s.attr.type, s.attr.from, jid_bare(s.attr.to);
+          if typ == "subscribe" then
+              module:send(st.presence({ from = ich, to = jid_bare(von), type = "subscribed" }));
+          end
+          if typ == "subscribe" or typ == "probe" then
+              module:send(st.presence({ from = ich .. "/echo", to = jid_bare(von) }):text_tag("status", "Echo"));
+          end
+          return true;
+      end
+
+      for _, ziel in ipairs({ "bare", "full", "host" }) do
+          module:hook("message/" .. ziel, nachricht, 10);
+          module:hook("presence/" .. ziel, anwesenheit, 10);
+      end
+
+      module:add_timer(60, function () zaehler = {}; return 60; end);
+
+      -- Neues Zertifikat ohne Neustart übernehmen
+      local function stand() return lfs.attributes("/tls/cert.pem", "modification"); end
+      local geladen = stand();
+      if not geladen then module:log("warn", "Noch kein Zertifikat, siehe Protokoll von xmpp-echo-zertifikat"); end
+      module:add_timer(10, function ()
+          local jetzt = stand();
+          if jetzt and jetzt ~= geladen then
+              geladen = jetzt;
+              module:log("info", "Neues Zertifikat, Konfiguration wird neu geladen");
+              prosody.reload_config();
+          end
+          return 10;
+      end);
+
+  zertifikat:
+    content: |
+      """Kopiert das Zertifikat für XMPP_DOMAIN aus Traefiks acme.json nach /tls (alle 60 s geprüft)."""
+      import base64, json, os, time
+      from pathlib import Path
+
+      DOMAIN = os.environ["XMPP_DOMAIN"].lower()
+      PROSODY = (100, 102)  # Benutzer und Gruppe im Image prosodyim/prosody
+
+
+      def passt(name):
+          name = name.lower()
+          return name == DOMAIN or name.startswith("*.") and DOMAIN.partition(".")[2] == name[2:]
+
+
+      def suchen():
+          for datei in sorted(Path("/acme").glob("*.json")):
+              for resolver in json.loads(datei.read_text() or "{}").values():
+                  for z in (resolver or {}).get("Certificates") or []:
+                      d = z["domain"]
+                      if any(passt(n) for n in [d["main"], *(d.get("sans") or [])]):
+                          return base64.b64decode(z["certificate"]), base64.b64decode(z["key"])
+          return None
+
+
+      def ablegen(name, inhalt):
+          neu = Path("/tls/" + name + ".neu")
+          neu.unlink(missing_ok=True)
+          with os.fdopen(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), "wb") as f:
+              f.write(inhalt)
+          os.chown(neu, *PROSODY)
+          neu.replace("/tls/" + name)
+
+
+      letzte = fund = None
+      while True:
+          try:
+              fund = suchen()
+              if fund:
+                  cert, key = Path("/tls/cert.pem"), Path("/tls/key.pem")
+                  if not (cert.exists() and key.exists() and (cert.read_bytes(), key.read_bytes()) == fund):
+                      ablegen("key.pem", fund[1])   # erst der Schlüssel: echo achtet auf cert.pem
+                      ablegen("cert.pem", fund[0])
+                  meldung = "Zertifikat für " + DOMAIN + " liegt bereit"
+              else:
+                  meldung = "Noch kein Zertifikat für " + DOMAIN + " in der acme.json, Protokoll von Traefik ansehen"
+          except (OSError, ValueError, KeyError) as e:   # auch: Traefik schreibt die Datei gerade
+              meldung = "acme.json nicht lesbar: " + type(e).__name__
+          if meldung != letzte:
+              print(meldung, flush=True)
+              letzte = meldung
+          time.sleep(60 if fund else 10)

@@ -347,7 +347,11 @@ def register(app, an, db, demo=False) -> Xmpp:
         """SRV-Einträge im öffentlichen DNS prüfen"""
         import dnscheck
         gw, aus = os.environ.get("SIP_GW_NAME", "").strip().lower(), []
+        b = request.get_json(silent=True)
+        wahl = b.get("domains") if isinstance(b, dict) and isinstance(b.get("domains"), list) else None
         for d in app.config["SIP_DOMAINS"]():
+            if d not in (wahl if wahl is not None else x.domains()):
+                continue
             try:
                 recs = dnscheck.query(f"_xmpp-server._tcp.{d}", dnscheck.T_SRV)
                 gefunden = [f"{p} {w} {pt} {t}." for p, w, pt, t in recs]
