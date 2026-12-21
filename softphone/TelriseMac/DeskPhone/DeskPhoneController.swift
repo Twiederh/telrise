@@ -16,7 +16,7 @@ protocol DeskPhoneBackend: AnyObject {
 }
 
 /// Steuert ein Cisco-SIP-Telefon (88xx, 78xx, 69xx …) über HTTP POST /CGI/Execute.
-/// Voraussetzung in CME: Web-Zugriff am Telefon + `url authentication` (siehe cme/deskphone-control.cfg).
+/// Voraussetzung: Web-Zugriff am Telefon und Zugangsdaten für /CGI/Execute (liefert Telrise).
 @MainActor
 final class CiscoXMLBackend: DeskPhoneBackend {
     private let settings: PhoneSettings
