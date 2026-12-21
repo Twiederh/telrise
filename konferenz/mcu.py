@@ -197,12 +197,13 @@ def max_kacheln() -> int:
 MAX_KACHELN = max_kacheln()
 
 
-def encoder() -> list[Gst.Element]:
+def encoder(name: str) -> list[Gst.Element]:
+    """Ein Kodierer je Teilnehmer (eigene Sicht ohne Eigenbild), deshalb höchstens 2 Fäden je x264"""
     if KODIERER == "va":
-        return [caps("video/x-raw,format=NV12"), mk("vah264enc", "enc", bitrate=BITRATE, key_int_max=BILDER * 2)]
+        return [caps("video/x-raw,format=NV12"), mk("vah264enc", name, bitrate=BITRATE, key_int_max=BILDER * 2)]
     return [caps("video/x-raw,format=I420"),
-            mk("x264enc", "enc", tune="zerolatency", speed_preset="ultrafast", bitrate=BITRATE, key_int_max=BILDER * 2,
-               threads=max(1, min(4, kerne() - 1)))]
+            mk("x264enc", name, tune="zerolatency", speed_preset="ultrafast", bitrate=BITRATE, key_int_max=BILDER * 2,
+               threads=max(1, min(2, kerne() - 1)))]
 
 
 AUDIO = {   # Codec: (Depayloader, Decoder, Encoder, Payloader, Abtastrate des Codecs)
@@ -519,7 +520,12 @@ class Teilnehmer:
         self.platz: list = []
         self.vout: list = []
         self.atee = self.mix = None
-        self.pad_bild = self.pad_platz = self.pad_vout = None
+        self.btee = self.ptee = None                # Bild und Platzhalter dieses Teilnehmers, an alle Sichten
+        self.sicht: list = []                      # eigenes Bild ohne Eigenbild: Compositor, Kodierer, hinaus
+        self.comp = self.enc = None
+        self.zweige: dict[str, dict] = {}          # Quelle id -> {"bild"|"platz": (tee-Pad dort, queue, comp-Pad hier)}
+        self.sichtbar: tuple = ()
+        self.letzter_key = 0.0
         self.ovl = None
         self.mischungen: dict[str, tuple] = {}      # andere id -> (tee-Pad dort, queue, Mixer-Pad hier)
         self.sprache = None
@@ -551,21 +557,7 @@ class Raum:
         bus = self.pipe.get_bus()
         bus.add_signal_watch()
         bus.connect("message", self._bus)
-        # Bild: schwarzer Hintergrund treibt den Takt, Kacheln darüber
-        self.comp = mk("compositor", "comp", background="black", ignore_inactive_pads=True, latency=50 * Gst.MSECOND)
-        hinten = kette(self.pipe, [mk("videotestsrc", is_live=True, pattern="black"),
-                                   caps(f"video/x-raw,width={BREITE},height={HOEHE},framerate={BILDER}/1")])
-        self.pipe.add(self.comp)
-        p = self.comp.request_pad_simple("sink_%u")
-        p.set_property("zorder", 0)
-        hinten[-1].get_static_pad("src").link(p)
-        self.venc = kette(self.pipe, [caps(f"video/x-raw,width={BREITE},height={HOEHE},framerate={BILDER}/1"), mk("videoconvert"),
-                                      *encoder(), mk("h264parse", config_interval=-1), caps(H264_CAPS),
-                                      mk("tee", "vtee", allow_not_linked=True)])
-        self.comp.link(self.venc[0])
-        self.enc = self.pipe.get_by_name("enc")
-        self.vtee = self.pipe.get_by_name("vtee")
-        self.letzter_key = 0.0
+        # Bild: je Teilnehmer mit Video eine eigene Sicht (aufnehmen), ohne sein Eigenbild
         self.pipe.set_state(Gst.State.PLAYING)
         self.takt = GLib.timeout_add(500, self._takt)
         log(f"Raum {nummer} eröffnet ({KODIERER}, höchstens {MAX_KACHELN} Kacheln)")
@@ -666,7 +658,7 @@ class Raum:
                        shaded_background=True)
             t.vin = kette(self.pipe, [vsrc, mk("rtpjitterbuffer", latency=120, drop_on_latency=True), mk("rtph264depay"),
                                       mk("h264parse"), mk("avdec_h264", max_threads=2), mk("videoconvert"), t.ovl,
-                                      mk("queue", leaky="downstream", max_size_buffers=3, max_size_time=0, max_size_bytes=0)])
+                                      mk("tee", f"btee_{t.id}", allow_not_linked=True)])
             dec_src = t.vin[4].get_static_pad("src")
 
             def erstes(_p, _i):
@@ -675,36 +667,49 @@ class Raum:
                     GLib.idle_add(self.anordnen, True)
                 return Gst.PadProbeReturn.OK
             dec_src.add_probe(Gst.PadProbeType.BUFFER, erstes)
-            t.pad_bild = self.comp.request_pad_simple("sink_%u")
-            t.pad_bild.set_property("zorder", 2)
-            t.vin[-1].get_static_pad("src").link(t.pad_bild)
+            t.btee = t.vin[-1]
         t.platz = kette(self.pipe, [mk("videotestsrc", is_live=True, pattern="solid-color", foreground_color=0xff2b2f36),
                                     caps("video/x-raw,width=640,height=360,framerate=5/1"),
                                     mk("textoverlay", text=t.name, valignment="center", halignment="center", font_desc="Sans 30"),
-                                    mk("queue", leaky="downstream", max_size_buffers=2, max_size_time=0, max_size_bytes=0)])
-        t.pad_platz = self.comp.request_pad_simple("sink_%u")
-        t.pad_platz.set_property("zorder", 1)
-        t.platz[-1].get_static_pad("src").link(t.pad_platz)
-        # Bild hinaus: gemeinsames H.264 mit eigenem Payload-Typ
+                                    mk("tee", f"ptee_{t.id}", allow_not_linked=True)])
+        t.ptee = t.platz[-1]
+        # Bild hinaus: eigene Sicht (schwarzer Hintergrund treibt den Takt, Kacheln der anderen darüber), eigener Kodierer
         if t.video:
             v = t.wahl["video"]
+            t.comp = mk("compositor", f"comp_{t.id}", background="black", ignore_inactive_pads=True, latency=50 * Gst.MSECOND,
+                        start_time_selection="first")
+            hinten = kette(self.pipe, [mk("videotestsrc", is_live=True, pattern="black"),
+                                       caps(f"video/x-raw,width={BREITE},height={HOEHE},framerate={BILDER}/1")])
             vsink = mk("udpsink", f"vsink_{t.id}", host=v["ip"], port=v["port"], sync=False, async_=False)
             vsink.set_property("socket", t.vsock)
             vsink.set_property("close-socket", False)
-            t.vout = kette(self.pipe, [mk("queue", leaky="downstream", max_size_buffers=60, max_size_time=0, max_size_bytes=0),
-                                       mk("rtph264pay", pt=v["pt"], config_interval=-1, mtu=1200,
-                                          aggregate_mode="zero-latency"), vsink])
-            t.pad_vout = self.vtee.request_pad_simple("src_%u")
-            t.pad_vout.link(t.vout[0].get_static_pad("sink"))
-        # Mischungen mit den anderen
+            kodierer = encoder(f"enc_{t.id}")
+            hinaus_b = kette(self.pipe, [t.comp, caps(f"video/x-raw,width={BREITE},height={HOEHE},framerate={BILDER}/1"),
+                                         mk("videoconvert"), *kodierer, mk("h264parse", config_interval=-1), caps(H264_CAPS),
+                                         mk("queue", leaky="downstream", max_size_buffers=60, max_size_time=0, max_size_bytes=0),
+                                         mk("rtph264pay", pt=v["pt"], config_interval=-1, mtu=1200,
+                                            aggregate_mode="zero-latency"), vsink])
+            p = t.comp.request_pad_simple("sink_%u")
+            p.set_property("zorder", 0)
+            hinten[-1].get_static_pad("src").link(p)
+            t.enc = kodierer[-1]
+            t.sicht = [*hinten, *hinaus_b]
+        # Mischungen und Bilder mit den anderen
         for o in self.teilnehmer.values():
             self._mischen(o, t)
             self._mischen(t, o)
         self.teilnehmer[t.id] = t
-        starten([*t.aout, *t.ain, *t.vin, *t.platz, *t.vout, *rest])
+        for o in self.teilnehmer.values():
+            self._zeigen(t, o)
+            if o is not t:
+                self._zeigen(o, t)
+        starten([*t.aout, *t.ain, *t.vin, *t.platz, *t.sicht, *rest])
         for o in self.teilnehmer.values():
             for _tp, q, _mp in o.mischungen.values():
                 q.sync_state_with_parent()
+            for z in o.zweige.values():
+                for _tp, q, _cp in z.values():
+                    q.sync_state_with_parent()
         self.anordnen(True)
         self.schluesselbild()
         log(f"Raum {self.nummer}: {t.name} ({t.nummer}) dabei, {'mit' if t.video else 'ohne'} Bild, {a['codec']}, "
@@ -719,6 +724,26 @@ class Raum:
         tp.link(q.get_static_pad("sink"))
         q.get_static_pad("src").link(mp)
         zu.mischungen[von.id] = (tp, q, mp)
+
+    def _zeigen(self, von: Teilnehmer, zu: Teilnehmer) -> None:
+        """Bild und Platzhalter von 'von' in die Sicht von 'zu'"""
+        if zu.comp is None:
+            return
+        zweig = {}
+        for art, tee, z in (("bild", von.btee, 2), ("platz", von.ptee, 1)):
+            if tee is None:
+                continue
+            q = mk("queue", leaky="downstream", max_size_buffers=2, max_size_time=0, max_size_bytes=0)
+            self.pipe.add(q)
+            tp = tee.request_pad_simple("src_%u")
+            cp = zu.comp.request_pad_simple("sink_%u")
+            cp.set_property("zorder", z)
+            cp.set_property("alpha", 0.0)
+            tp.link(q.get_static_pad("sink"))
+            q.get_static_pad("src").link(cp)
+            zweig[art] = (tp, q, cp)
+        zu.zweige[von.id] = zweig
+        zu.sichtbar = ()
 
     def entfernen(self, t: Teilnehmer) -> None:
         if self.teilnehmer.pop(t.id, None) is None:
@@ -735,10 +760,12 @@ class Raum:
                 _tp, q, mp = eintrag
                 o.mix.release_request_pad(mp)
                 weg(self.pipe, [q])
-        for pad in (t.pad_bild, t.pad_platz):
-            if pad is not None:
-                self.comp.release_request_pad(pad)
-        t.pad_bild = t.pad_platz = None
+        # eigenes Bild in den Sichten der anderen: dort Compositor-Pad frei, queue weg (unser tee geht mit t.vin)
+        for o in self.teilnehmer.values():
+            for _tp, q, cp in o.zweige.pop(t.id, {}).values():
+                o.comp.release_request_pad(cp)
+                weg(self.pipe, [q])
+            o.sichtbar = ()
         weg(self.pipe, t.ain + getattr(t, "_rest", []))
         # Stimmen der anderen in unserer Mischung: an deren tee im Leerlauf lösen
         for oid, (tp, q, _mp) in t.mischungen.items():
@@ -749,9 +776,18 @@ class Raum:
                 weg(self.pipe, [q])
         t.mischungen.clear()
         weg(self.pipe, t.aout)
-        weg(self.pipe, t.vin + t.platz)
-        if t.pad_vout is not None:
-            tee_trennen(self.pipe, self.vtee, t.pad_vout, t.vout)
+        # Bilder der anderen in unserer Sicht: Compositor-Pad frei, an deren tee im Leerlauf lösen
+        for oid, zweig in t.zweige.items():
+            o = self.teilnehmer.get(oid)
+            for art, (tp, q, cp) in zweig.items():
+                t.comp.release_request_pad(cp)
+                tee = (o.btee if art == "bild" else o.ptee) if o is not None else None
+                if tee is not None:
+                    tee_trennen(self.pipe, tee, tp, [q])
+                else:
+                    weg(self.pipe, [q])
+        t.zweige.clear()
+        weg(self.pipe, t.vin + t.platz + t.sicht)
         GLib.timeout_add(2000, lambda: (t.schliessen(), False)[1])
         log(f"Raum {self.nummer}: {t.name} gegangen, {len(self.teilnehmer)} bleiben")
         if self.teilnehmer:
@@ -768,24 +804,32 @@ class Raum:
         log(f"Raum {self.nummer} geschlossen")
 
     # ---- Bild
-    def schluesselbild(self) -> None:
+    def schluesselbild(self, nur: "Teilnehmer | None" = None) -> None:
+        """Schlüsselbild in der Sicht eines Teilnehmers (Anforderung von ihm) oder in allen"""
         jetzt = time.monotonic()
-        if jetzt - self.letzter_key < 1.0:
-            return
-        self.letzter_key = jetzt
-        ev = GstVideo.video_event_new_upstream_force_key_unit(Gst.CLOCK_TIME_NONE, True, 0)
-        self.enc.get_static_pad("src").send_event(ev)
+        for t in ([nur] if nur is not None else list(self.teilnehmer.values())):
+            if t.enc is None or jetzt - t.letzter_key < 1.0:
+                continue
+            t.letzter_key = jetzt
+            ev = GstVideo.video_event_new_upstream_force_key_unit(Gst.CLOCK_TIME_NONE, True, 0)
+            t.enc.get_static_pad("src").send_event(ev)
 
     def anordnen(self, immer: bool = False) -> bool:
         alle = list(self.teilnehmer.values())             # Reihenfolge des Eintritts
-        if not alle:
-            return False
-        jetzt = time.time()
+        for sicht in alle:
+            if sicht.comp is not None:
+                self._anordnen(sicht, [t for t in alle if t is not sicht] or [sicht], immer)
+        return False
+
+    def _anordnen(self, sicht: Teilnehmer, alle: list[Teilnehmer], immer: bool) -> None:
+        """Kacheln in der Sicht eines Teilnehmers: alle anderen, das Eigenbild nur, solange er allein ist"""
         rechtecke: dict[str, tuple] = {}
         vorne = self.teilnehmer.get(self.vorne) if self.vorne else None
+        if vorne is not None and vorne not in alle:
+            vorne = None
         if vorne:
             andere = sorted((t for t in alle if t is not vorne), key=lambda t: -t.zuletzt_gesprochen)[:5]
-            gross_h = HOEHE * 4 // 5
+            gross_h = HOEHE * 4 // 5 if andere else HOEHE
             rechtecke[vorne.id] = (0, 0, BREITE, gross_h)
             if andere:
                 h = HOEHE - gross_h
@@ -809,15 +853,16 @@ class Raum:
                 x0 = (BREITE - min(rest, spalten) * w) // 2 if rest < spalten else 0
                 rechtecke[t.id] = (x0 + s * w, r * h, w, h)
         stand = tuple(sorted((k, v, self.teilnehmer[k].bild_da) for k, v in rechtecke.items()))
-        if stand == self.sichtbar and not immer:
-            return False
-        self.sichtbar = stand
-        for t in alle:
-            r = rechtecke.get(t.id)
-            for pad, ist_bild in ((t.pad_bild, True), (t.pad_platz, False)):
-                if pad is None:
-                    continue
-                zeigen = r is not None and (ist_bild or not t.bild_da)
+        if stand == sicht.sichtbar and not immer:
+            return
+        sicht.sichtbar = stand
+        for tid, zweig in sicht.zweige.items():
+            quelle = self.teilnehmer.get(tid)
+            if quelle is None:
+                continue
+            r = rechtecke.get(tid)
+            for art, (_tp, _q, pad) in zweig.items():
+                zeigen = r is not None and (art == "bild" or not quelle.bild_da)
                 x, y, w, h = r if r else (0, 0, 2, 2)
                 pad.set_property("xpos", x + 2)
                 pad.set_property("ypos", y + 2)
@@ -825,8 +870,6 @@ class Raum:
                 pad.set_property("height", max(2, h - 4))
                 pad.set_property("alpha", 1.0 if zeigen else 0.0)
                 Gst.util_set_object_arg(pad, "sizing-policy", "keep-aspect-ratio")
-        _ = jetzt
-        return False
 
     def _takt(self) -> bool:
         jetzt = time.time()
@@ -889,7 +932,7 @@ class Raum:
         return {"nummer": self.nummer, "seit": self.beginn, "vorne": self.vorne, "datei": self.datei.name,
                 "teilnehmer": [{"id": t.id, "name": t.name, "nummer": t.nummer, "video": t.video, "bild": t.bild_da,
                                 "codec": t.wahl["audio"]["codec"], "spricht": jetzt - t.zuletzt_gesprochen < 1.0,
-                                "sichtbar": any(k == t.id for k, _r, _b in self.sichtbar), "seit": t.seit}
+                                "sichtbar": any(k == t.id for o in self.teilnehmer.values() for k, _r, _b in o.sichtbar), "seit": t.seit}
                                for t in self.teilnehmer.values()],
                 "abschrift": self.zeilen[-30:]}
 
@@ -973,7 +1016,7 @@ class Bruecke:
         elif m.methode == "INFO":
             self.antworten(m, 200 if t else 481, "OK" if t else "Call/Transaction Does Not Exist")
             if t is not None and "picture_fast_update" in m.body:
-                t.raum.schluesselbild()
+                t.raum.schluesselbild(t)
         elif m.methode == "OPTIONS":
             self.antworten(m, 200, "OK", ["Allow: INVITE, ACK, BYE, CANCEL, INFO, OPTIONS", "Accept: application/sdp"])
         elif m.methode in ("UPDATE", "NOTIFY", "REFER", "MESSAGE", "SUBSCRIBE"):
@@ -1065,7 +1108,7 @@ class Bruecke:
         text = self.antworten(m, 200, "OK", [f"Contact: <sip:mcu@{MEINE_IP}:{SIP_PORT}>"], sdp_antwort(t), t.tag)
         t.bestaetigt = False
         self._ok_wiederholen(t, text, m.quelle)
-        t.raum.schluesselbild()
+        t.raum.schluesselbild(t)
 
     def _antwort_erhalten(self, m: Nachricht) -> None:
         via = m.alle("via")
