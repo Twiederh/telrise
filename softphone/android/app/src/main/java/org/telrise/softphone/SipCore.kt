@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import org.telrise.softphone.sip.TelriseSipNative
 import java.io.File
@@ -24,6 +26,18 @@ object SipCore {
         var established = false
         var held = false
         var muted = false
+        /** Anzeigename aus dem Anruf (bzw. vom haltenden Gerät), leer = keiner */
+        var name = ""
+        /** Bits von nativeCallVideo: 1 Video-Kanal da, 2 Video läuft, 4 eigenes Bild geht hinaus */
+        var video = 0
+        val videoLaeuft: Boolean get() = video and 2 != 0
+        val sendetVideo: Boolean get() = video and 4 != 0
+        /** "codec=G722/16000 menc=srtp vcodec=H264" */
+        var info = ""
+        /** PIN der Konferenz aus „Nummer,,PIN“: nach dem Verbinden als Töne senden */
+        var nachwahl = ""
+        /** Lokale Aufnahme läuft in diese Datei */
+        var datei: File? = null
         /** Beginn des Gesprächs (Annahme), für die Dauer in der Anzeige */
         var startedAt = 0L
         val created = System.currentTimeMillis()
@@ -69,6 +83,24 @@ object SipCore {
     var regOk = false
         private set
 
+    /** letzte Anmeldung am Hauptserver gescheitert (Hauptthread) */
+    var regFehler = false
+        private set
+
+    /** Bildgröße (Breite zu Höhe) der Gegenstelle und der eigenen Kamera, für die Anzeige */
+    var bildVerhaeltnis by androidx.compose.runtime.mutableFloatStateOf(16f / 9)
+        private set
+    var vorschauVerhaeltnis by androidx.compose.runtime.mutableFloatStateOf(9f / 16)
+        private set
+    var kameraVorn = true
+        private set
+
+    /** Aufnahme-Knopf: null = nicht möglich, sonst läuft/läuft nicht */
+    var aufnahme: Boolean? = null
+        private set
+    private var aufnahmeServer: String? = null         // Kennung beim telrise-recorder, sonst Aufnahme in der App
+    private var aufnahmeBeschaeftigt = false
+
     /** Wird auf dem Hauptthread aufgerufen, wenn sich etwas geändert hat. */
     var onChange: (() -> Unit)? = null
 
@@ -83,14 +115,32 @@ object SipCore {
     var speakerOn = false
         private set
 
-    private val listener = TelriseSipNative.Listener { ev, callId, peer, text ->
-        main.post { onEvent(ev, callId, peer, text) }
+    private val listener = object : TelriseSipNative.Listener {
+        override fun onEvent(ev: Int, callId: String?, peer: String?, text: String?) {
+            main.post { this@SipCore.onEvent(ev, callId, peer, text) }
+        }
+        override fun onCamera(on: Boolean, dev: String?) = Kamera.zustand(on, dev.orEmpty())
+        override fun onVideoSize(remote: Boolean, w: Int, h: Int) {
+            main.post {
+                val v = if (w > 0 && h > 0) w.toFloat() / h else return@post
+                if (remote) bildVerhaeltnis = v else vorschauVerhaeltnis = v
+            }
+        }
     }
+
+    /** Aufruf der C-Schicht außerhalb des Hauptthreads */
+    fun imHintergrund(f: () -> Unit) = bg.execute { if (started) f() }
+
+    fun zustandGeaendert() = notifyChange()
 
     fun init(ctx: Context) {
         appContext = ctx.applicationContext
         doNotDisturb = Settings(appContext).doNotDisturb
         Chat.init(appContext)
+        Kamera.init(appContext)
+        Kollegen.init(appContext)
+        Medien.init(appContext)
+        Wege.init(appContext)
     }
 
     /** Startet baresip (falls nötig), holt die Einstellungen von telrise und meldet das Konto an. */
@@ -129,10 +179,31 @@ object SipCore {
         bg.execute {
             startIfNeeded()
             if (accountActive) {
-                TelriseSipNative.nativeRegister()
+                // Nach dem Schlafen ist die Verbindung der Anmeldung oft tot, ohne dass es jemand merkt: frische nehmen
+                if (TelriseSipNative.nativeCallCount() > 0) TelriseSipNative.nativeRegister()
+                else TelriseSipNative.nativeNetworkChanged()
+                main.post { Wege.wegPruefen() }
             } else {
                 provisionOrApply()
             }
+        }
+    }
+
+    /** Verbindungen neu aufbauen und neu anmelden (Hauptthread) */
+    fun neuVerbinden() {
+        Wege.zweitVergessen()
+        bg.execute {
+            if (started && accountActive) TelriseSipNative.nativeNetworkChanged()
+        }
+        Wege.wegPruefen()
+        notifyChange()
+    }
+
+    private var neuerVersuch = 0
+    private val erneut = Runnable {
+        if (calls.isEmpty() && regFehler) {
+            post("Erneuter Anmeldeversuch (Verbindungsfehler)")
+            if (Wege.zweitAktiv) bg.execute { TelriseSipNative.nativeRegister() } else neuVerbinden()
         }
     }
 
@@ -178,6 +249,9 @@ object SipCore {
         sb.append("opus_bitrate 32000\n")
         sb.append("opus_stereo no\n")
         sb.append("opus_sprop_stereo no\n")
+        // Video (telrisevideo_android.c): Kamera öffnet die App, H.264 und H.265 über die Codecs des Geräts
+        sb.append("video_source telrisecam,\nvideo_display telrisedisp,app\n")
+        sb.append("video_size 1280x720\nvideo_fps 30\nvideo_bitrate 1500000\nvidenc_format nv12\n")
         if (cacert != null) {
             sb.append("sip_cafile $cacert\n")
             sb.append("sip_verify_server yes\n")
@@ -279,6 +353,7 @@ object SipCore {
             }
             "heldEnd" -> dismissHeld(e["callId"].orEmpty())
             "chat" -> Chat.laden()
+            "lobby" -> CallNotification.showLobby(appContext, e["room"].orEmpty(), e["name"].orEmpty(), e["url"].orEmpty())
             "server" -> neuAbrufen()      // Einstellungen in telrise geändert
         }
         notifyChange()
@@ -307,17 +382,21 @@ object SipCore {
         }
         val s = Settings(appContext)
         val from = if (s.cmeIp.isNotEmpty()) "sip:${s.extension}@${s.cmeIp}" else null
+        andereHalten()
+        // Gegenüber mit Adresse (Webex): Video wieder anbieten, sonst geht das Bild beim Übernehmen verloren
+        val video = s.video && Eingabe.istAdresse(CallNotification.displayName(h.remoteUri))
         val rep = "${h.callId};to-tag=${h.localTag};from-tag=${h.remoteTag}"
         post("Übernehme gehaltenes Gespräch ${h.remoteUri}")
         bg.execute {
             startIfNeeded()
             if (!accountActive) provisionOrApply()
-            val id = TelriseSipNative.nativeDial(h.remoteUri, from, rep, false)
+            val id = TelriseSipNative.nativeDial(h.remoteUri, from, rep, video)
             main.post {
                 if (id == null) {
                     post("Übernehmen fehlgeschlagen")
                 } else {
-                    calls[id] = Call(id, h.remoteUri, false).apply { state = "Übernehme" }
+                    calls[id] = Call(id, h.remoteUri, false).apply { state = "Übernehme"; name = h.remoteName }
+                    verfolgen()
                     setAudioMode(true)
                     notifyChange()
                 }
@@ -334,11 +413,23 @@ object SipCore {
         }
         info.optString("cme_host").takeIf { it.isNotEmpty() }?.let { s.cmeHost = it }
         info.optString("cme_ip").takeIf { it.isNotEmpty() }?.let { s.cmeIp = it }
+        // Redundanz: Das Gateway ist einer der beiden (im Alltag der Hauptserver), der andere ist das Ausweichziel
+        val server = info.optJSONArray("server")
+        val beide = (0 until (server?.length() ?: 0)).map { server!!.getJSONObject(it) }
+            .map { Settings.Zweitserver(it.optString("host"), it.optInt("port", 5062), it.optString("domain"), it.optString("web")) }
+        val gwHost = info.optJSONObject("gateway")?.optString("host").orEmpty()
+        s.zweitserver = if (beide.size < 2) null else if (beide[1].host == gwHost) beide[0] else beide[1]
+        // Die Domain (Realm) gehört zum Gateway, nicht zu dem Server, der hier geantwortet hat
+        if (beide.size == 2) (beide.firstOrNull { it.host == gwHost } ?: beide[0]).domain.takeIf { it.isNotEmpty() }?.let { s.cmeHost = it }
+        s.aufnahmeErlaubt = info.optJSONObject("recording")?.optBoolean("erlaubt", true) ?: true
+        s.konferenzCode = info.optString("konferenz")
         info.optJSONObject("gateway")?.let { gw ->
             gw.optString("host").takeIf { it.isNotEmpty() }?.let {
                 s.gatewayHost = it
                 s.gatewayPort = gw.optInt("port", 5062)
                 s.transport = gw.optString("transport", "tcp")
+                val aus = gw.optJSONArray("ausweich")
+                s.ausweich = if (s.transport == "tls") (0 until (aus?.length() ?: 0)).map { i -> aus!!.optString(i) } else emptyList()
             }
         }
         s.voicemail = info.optString("voicemail")
@@ -363,12 +454,17 @@ object SipCore {
         }
         val tp = if (s.transport == "tls") "tls" else "tcp"
         val authId = s.authUser.ifEmpty { s.extension.removePrefix("+") }
-        val aor = "<sip:${s.extension}@${s.cmeHost}>;auth_user=$authId;auth_pass=${s.password}" +
-            ";outbound=\"sip:${s.gatewayHost}:${s.gatewayPort};transport=$tp\"" +
+        fun konto(domain: String, weg: String) = (if (s.anzeigename.isEmpty()) "" else "\"${s.anzeigename}\" ") +
+            "<sip:${s.extension}@$domain>;auth_user=$authId;auth_pass=${s.password}" +
+            ";outbound=\"sip:$weg\"" +
             // 7 Tage wie iOS: Schläft die App (Doze) oder ist sie beendet, muss die Anmeldung in Kamailio bleiben,
             // sonst gibt es keinen Kontakt mit pn-prid und damit keinen FCM-Push für eingehende Anrufe
             ";regint=${if (s.doNotDisturb && !signOffPending) 0 else 7 * 24 * 3600};sipnat=outbound;answermode=manual;ptime=20" +
-            ";audio_codecs=${s.codecList};mediaenc=srtp"
+            ";audio_codecs=${s.codecList};video_codecs=H264,H265;mediaenc=srtp"
+        val aor = konto(s.cmeHost, "${s.gatewayHost}:${s.gatewayPort};transport=$tp")
+        // Redundanz: dasselbe Konto am anderen Server, immer TCP im eigenen Netz, Realm = dessen SIP-Domain
+        val z = s.zweitserver
+        val aor2 = z?.let { konto(it.domain, "${it.host}:${it.port};transport=tcp") }
         // CME ordnet Anrufe dem Pool über den Gerätenamen im Contact zu (MOB<Nummer>)
         val hdr = "+u.sip!devicename.ccm.cisco.com=\"${s.mobilePoolName}\";+u.sip!model.ccm.cisco.com=\"503\""
         // Push für eingehende Anrufe bei gesperrtem Gerät: Kamailio ruft den Relay mit diesen Parametern auf
@@ -376,7 +472,7 @@ object SipCore {
         if (s.fcmToken.isNotEmpty()) {
             uriParams += ";pn-provider=fcm;pn-prid=${s.fcmToken};pn-param=$FCM_PROJECT"
         }
-        val key = "$aor|$uriParams|$hdr"
+        val key = "$aor|$aor2|$uriParams|$hdr"
         if (accountActive && key == accountKey) {
             // Nichts geändert: Konto behalten, nur die Anmeldung auffrischen
             TelriseSipNative.nativeRegister()
@@ -400,10 +496,16 @@ object SipCore {
         }
         accountActive = true
         accountKey = key
+        if (aor2 != null) {
+            val e2 = TelriseSipNative.nativeSetAccount2(aor2)
+            post("Zweitserver ${z.host}:${z.port}" + if (e2 != 0) " (Fehler $e2)" else "")
+        }
         post("Konto ${s.extension}@${s.cmeHost} über ${s.gatewayHost}:${s.gatewayPort} ($tp)")
         main.post {
             regOk = false
+            regFehler = false
             regText = if (s.doNotDisturb) DND_TEXT else "Anmeldung läuft (${s.extension})"
+            Wege.kontoAktiv()
             notifyChange()
         }
     }
@@ -413,32 +515,49 @@ object SipCore {
     fun hasMicPermission(ctx: Context): Boolean =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    fun dial(number: String) {
-        val n = number.filter { it.isLetterOrDigit() || it == '+' || it == '*' || it == '#' || it == '@' || it == '.' || it == ':' }
+    /** Rufnummer oder Adresse wählen, auch „Nummer,,PIN“ (Einwahl in eine Konferenz) */
+    fun dial(eingabe: String, video: Boolean = false) {
+        val (roh, pin) = Eingabe.nachwahl(eingabe)
+        val n = Eingabe.rein(roh)
         if (n.isEmpty()) return
         if (!hasMicPermission(appContext)) {
             post("Mikrofon-Berechtigung fehlt – in den Android-Einstellungen erlauben")
             return
         }
-        if (!regOk && !doNotDisturb) {
+        if (!regOk && !doNotDisturb && !Wege.zweitAktiv) {
             post("Nicht angemeldet – Anruf nicht möglich")
             return
         }
-        val cme = Settings(appContext).cmeHost
-        val target = if (n.contains('@')) n else "sip:$n@$cme"
-        val uri = if (target.startsWith("sip")) target else "sip:$target"
+        val s = Settings(appContext)
+        val uri = "sip:" + if (n.contains('@')) n else "$n@${Wege.wahlHost(s)}"
+        // Wie iOS: Adressen (z. B. Webex) immer mit Video anbieten, Rufnummern mit ruhendem Video. Es lässt sich dann
+        // zuschalten; Richtung Anbieter nimmt Kamailio den Video-Teil heraus.
+        val mitVideo = s.video && (video || n.contains('@'))
+        andereHalten()
+        Medien.stopp()
         bg.execute {
-            val id = TelriseSipNative.nativeDial(uri, null, null, false)
+            // Nach dem Schlafen ist die Verbindung der Anmeldung oft tot, der Anruf hinge ohne Klingeln
+            if (TelriseSipNative.nativeCallCount() == 0 && accountActive) {
+                if (s.doNotDisturb) TelriseSipNative.nativeResetTransports() else TelriseSipNative.nativeNetworkChanged()
+            }
+            val id = if (s.video && !mitVideo) TelriseSipNative.nativeDialIdleVideo(uri, null)
+                else TelriseSipNative.nativeDial(uri, null, null, mitVideo)
             main.post {
                 if (id == null) {
                     post("Anruf fehlgeschlagen")
                 } else {
-                    calls[id] = Call(id, uri, false)   // SIP-Adresse: wird beim Halten an telrise gemeldet
+                    calls[id] = Call(id, uri, false).apply { nachwahl = pin }   // SIP-Adresse: wird beim Halten an telrise gemeldet
                     setAudioMode(true)
+                    verfolgen()
                     notifyChange()
                 }
             }
         }
+    }
+
+    /** Vor dem Wählen, Annehmen und Übernehmen: laufende Gespräche halten, sonst sprächen beide zugleich */
+    private fun andereHalten(ausser: String = "") {
+        for (c in calls.values.toList()) if (c.id != ausser && c.established && !c.held) hold(c.id, true)
     }
 
     fun answer(id: String) {
@@ -446,11 +565,149 @@ object SipCore {
             post("Mikrofon-Berechtigung fehlt – Annehmen nicht möglich")
             return
         }
-        bg.execute { TelriseSipNative.nativeAnswer(id) }
+        andereHalten(id)
+        val video = Settings(appContext).video
+        bg.execute { TelriseSipNative.nativeAnswerVideo(id, video) }
         calls[id]?.state = "Verbinde"
         setAudioMode(true)
+        verfolgen()
         notifyChange()
     }
+
+    // ---------- Konferenz ----------
+
+    /** Mindestens zwei verbundene Gespräche, und die Anlage kann sie zusammenschalten (*3) */
+    val konferenzMoeglich: Boolean
+        get() = calls.values.count { it.established } >= 2 && Settings(appContext).konferenzCode.isNotEmpty()
+
+    /** Alle Gespräche halten, dann den Code der Anlage wählen (wie an jedem Telefon) */
+    fun konferenz() {
+        if (!konferenzMoeglich) return
+        andereHalten()
+        val code = Settings(appContext).konferenzCode
+        main.postDelayed({ dial(code) }, 800)       // die Anlage muss das Halten erst kennen
+    }
+
+    // ---------- Video ----------
+
+    /** Eigenes Bild senden bzw. nicht mehr senden */
+    fun videoSchalten(id: String, an: Boolean) {
+        bg.execute {
+            val err = TelriseSipNative.nativeSetVideo(id, an)
+            if (err != 0) post("Video lässt sich in diesem Gespräch nicht einschalten")
+            main.post { abfragen() }
+        }
+    }
+
+    fun kameraWechseln() {
+        kameraVorn = !kameraVorn
+        val dev = if (kameraVorn) "front" else "back"
+        bg.execute { TelriseSipNative.nativeSetVideoDevice(dev) }
+        notifyChange()
+    }
+
+    // ---------- laufendes Gespräch beobachten: Video, Codec, Aufnahme ----------
+
+    private var verfolgt = false
+
+    private fun verfolgen() {
+        if (verfolgt) return
+        verfolgt = true
+        val takt = object : Runnable {
+            override fun run() {
+                if (calls.isEmpty()) {
+                    verfolgt = false
+                    aufnahme = null; aufnahmeServer = null
+                    return
+                }
+                abfragen()
+                aufnahmeAbfragen()
+                main.postDelayed(this, 2000)
+            }
+        }
+        main.post(takt)
+    }
+
+    private fun abfragen() {
+        val ids = calls.values.filter { it.established }.map { it.id }
+        if (ids.isEmpty()) return
+        bg.execute {
+            val stand = ids.map { Triple(it, TelriseSipNative.nativeCallVideo(it), TelriseSipNative.nativeCallInfo(it).orEmpty()) }
+            main.post {
+                var neu = false
+                for ((id, v, i) in stand) calls[id]?.let { if (it.video != v || it.info != i) { it.video = v; it.info = i; neu = true } }
+                if (neu) {
+                    TelriseSipService.instanz?.vordergrund(gespraechsStufe())
+                    notifyChange()
+                }
+            }
+        }
+    }
+
+    // ---------- Aufnahme ----------
+
+    /** Externe Gespräche nimmt telrise auf (auch die am Tischtelefon), interne die App selbst (abschaltbar) */
+    private fun aufnahmeAbfragen() {
+        val s = Settings(appContext)
+        if (!s.aufnahmeErlaubt) {
+            calls.values.forEach { if (it.datei != null) lokalAufnehmen(it, false) }
+            if (aufnahme != null) { aufnahme = null; aufnahmeServer = null; notifyChange() }
+            return
+        }
+        if (!s.hasTelrise) { aufnahmeLokal(s); return }
+        Thread {
+            val j = TelriseApi.calls(s).takeIf { it.ok }?.json?.optJSONArray("calls")?.optJSONObject(0)
+            main.post {
+                if (calls.isEmpty() || aufnahmeBeschaeftigt) return@post
+                if (j == null) { aufnahmeLokal(s); return@post }
+                aufnahmeServer = j.optString("id")
+                val an = j.optBoolean("recording")
+                if (aufnahme != an) { aufnahme = an; notifyChange() }
+            }
+        }.start()
+    }
+
+    private fun aktivesGespraech(): Call? = calls.values.firstOrNull { it.established && !it.held }
+
+    private fun aufnahmeLokal(s: Settings) {
+        aufnahmeServer = null
+        val c = aktivesGespraech()
+        val neu = if (c != null && s.lokaleAufnahme) c.datei != null else null
+        if (aufnahme != neu) { aufnahme = neu; notifyChange() }
+    }
+
+    fun aufnahmeSchalten() {
+        val an = !(aufnahme ?: return)
+        val server = aufnahmeServer
+        if (server == null) {
+            aktivesGespraech()?.let { lokalAufnehmen(it, an) }
+            return
+        }
+        aufnahme = an
+        aufnahmeBeschaeftigt = true
+        notifyChange()
+        Thread {
+            val r = TelriseApi.aufnehmen(Settings(appContext), server, an)
+            main.post {
+                aufnahmeBeschaeftigt = false
+                if (!r.ok) { aufnahme = !an; post("Aufnahme: ${r.error}"); notifyChange() }
+            }
+        }.start()
+    }
+
+    private fun lokalAufnehmen(c: Call, an: Boolean) {
+        val nummer = CallNotification.displayName(c.peer).filter { it.isLetterOrDigit() || it in "+@.-" }
+        val f = if (an) File(Medien.ordner(), "${System.currentTimeMillis()}_$nummer.wav") else null
+        c.datei = f
+        aufnahme = an
+        notifyChange()
+        bg.execute {
+            val err = TelriseSipNative.nativeRecord(c.id, f?.path)
+            if (err != 0 && an) main.post { c.datei = null; aufnahme = false; post("Aufnahme: Fehler $err"); notifyChange() }
+        }
+    }
+
+    // ---------- Auflegen, Halten ----------
 
     /** Auflegen (scode 0) oder Ablehnen eines eingehenden Anrufs (603). */
     fun hangup(id: String, scode: Int = 0) {
@@ -556,6 +813,10 @@ object SipCore {
     private fun onEvent(ev: Int, callId: String?, peer: String?, text: String?) {
         when (ev) {
             TelriseSipNative.REGISTER_OK -> {
+                regFehler = false
+                neuerVersuch = 0
+                main.removeCallbacks(erneut)
+                if (!doNotDisturb) Wege.hauptAngemeldet()
                 // bei „Nicht stören“ ist das die Antwort auf das Abmelden
                 regOk = !doNotDisturb
                 if (doNotDisturb && signOffPending) {
@@ -567,18 +828,31 @@ object SipCore {
             }
             TelriseSipNative.REGISTER_FAIL -> {
                 regOk = false
+                regFehler = true
                 regText = "Anmeldung fehlgeschlagen: ${text.orEmpty()}"
+                // Keine SIP-Antwort, sondern ein Verbindungsfehler: bald wieder versuchen (5, 10, 20 … 60 s). Ablehnungen
+                // des Servers (401/403) nicht – die zählt fail2ban als Fehlversuche.
+                if (text.orEmpty().take(3).count { it.isDigit() } < 3) {
+                    if (!doNotDisturb) Wege.hauptWeg()
+                    main.removeCallbacks(erneut)
+                    main.postDelayed(erneut, minOf(60_000L, 5_000L shl minOf(neuerVersuch++, 4)))
+                }
                 post("Anmeldung fehlgeschlagen: ${text.orEmpty()}")
             }
+            TelriseSipNative.REGISTER2_OK -> if (!doNotDisturb) Wege.zweit(true)
+            TelriseSipNative.REGISTER2_FAIL -> Wege.zweit(false)
             TelriseSipNative.UNREGISTERED -> {
                 regOk = false
                 regText = if (doNotDisturb) DND_TEXT else "Nicht angemeldet"
             }
             TelriseSipNative.CALL_INCOMING -> {
                 val id = callId ?: return
-                calls.getOrPut(id) { Call(id, peer.orEmpty(), true) }
+                val c = calls.getOrPut(id) { Call(id, peer.orEmpty(), true) }
+                val nummer = CallNotification.displayName(c.peer)
+                c.name = text.orEmpty().trim().takeIf { it != nummer }.orEmpty()
+                Medien.stopp()
                 // Audiomodus "Gespräch" erst beim Annehmen (answer), sonst klingelt der Ton nicht
-                CallNotification.showIncoming(appContext, id, peer.orEmpty())
+                CallNotification.showIncoming(appContext, id, titel(c))
                 post("Eingehender Anruf von ${peer.orEmpty()}")
             }
             TelriseSipNative.CALL_OUTGOING -> calls[callId ?: return]?.state = "Wählt"
@@ -591,7 +865,10 @@ object SipCore {
                     state = "Verbunden"
                     if (!established) startedAt = System.currentTimeMillis()
                     established = true
+                    if (nachwahl.isNotEmpty()) { val z = nachwahl; nachwahl = ""; toeneSenden(id, z) }
                 }
+                verfolgen()
+                abfragen()
             }
             TelriseSipNative.CALL_CLOSED -> {
                 CallNotification.cancel(appContext, callId ?: return)
@@ -602,6 +879,7 @@ object SipCore {
                 // „Übernehmen“ stehen (wie iOS, SIPManager beim Gesprächsende)
                 if (c?.held == true) reportHeld(callId, false, c.peer)
                 if (calls.isEmpty()) {
+                    aufnahme = null; aufnahmeServer = null
                     if (speakerOn) toggleSpeaker()
                     setAudioMode(false)
                     if (applyPending) {
@@ -618,6 +896,21 @@ object SipCore {
             else -> Unit
         }
         notifyChange()
+    }
+
+    /** Name aus dem Anruf, sonst aus den Kontakten, sonst Nummer bzw. Adresse (Hauptthread) */
+    fun titel(c: Call): String = c.name.ifEmpty { titel(c.peer) }
+
+    fun titel(peer: String): String {
+        val n = CallNotification.displayName(peer)
+        return Kontakte.name(appContext, n) ?: n
+    }
+
+    /** PIN der Konferenz, sobald die Ansage läuft */
+    private fun toeneSenden(id: String, ziffern: String) {
+        ziffern.forEachIndexed { i, z ->
+            main.postDelayed({ if (calls[id]?.established == true) dtmf(id, z) }, 2500L + 250L * i)
+        }
     }
 
     private fun setAudioMode(inCall: Boolean) {

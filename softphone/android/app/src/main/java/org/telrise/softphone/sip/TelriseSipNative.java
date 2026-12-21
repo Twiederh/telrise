@@ -26,10 +26,17 @@ public final class TelriseSipNative {
     public static final int TRACE = 15;
     public static final int NOTIFY = 16;
     public static final int SUB_CLOSED = 17;
+    /** Zweitserver (nativeSetAccount2) */
+    public static final int REGISTER2_OK = 18;
+    public static final int REGISTER2_FAIL = 19;
 
     public interface Listener {
         /** Aufruf aus dem baresip-Thread. callId, peer und text können null sein. */
         void onEvent(int ev, String callId, String peer, String text);
+        /** Kamera öffnen bzw. schließen (baresip-Thread, nicht warten). */
+        void onCamera(boolean on, String dev);
+        /** Neue Bildgröße der Gegenstelle bzw. der eigenen Kamera. */
+        void onVideoSize(boolean remote, int w, int h);
     }
 
     static {
@@ -68,4 +75,23 @@ public final class TelriseSipNative {
     public static native int nativeSubscribe(String uri, String event, String fromUri, int expires, String hdrs);
     public static native void nativeUnsubscribe(int id);
     public static native int nativeSetTrace(boolean on);
+
+    /** Zweites Konto derselben Nummer am anderen Server (null = entfernen), nach nativeSetAccount. */
+    public static native int nativeSetAccount2(String aor);
+    public static native int nativeUseSecond(boolean on);
+    public static native int nativeResetTransports();
+    /** host unter der Adresse addr erreichen (Rand-Proxy), TLS prüft weiter host; null = wieder per DNS. */
+    public static native int nativeSetHostAddr(String host, String addr);
+
+    /** Wie nativeDial, Video ruhend angeboten (lässt sich im Gespräch einschalten). */
+    public static native String nativeDialIdleVideo(String uri, String fromUri);
+    public static native int nativeAnswerVideo(String callId, boolean video);
+    public static native int nativeSetVideo(String callId, boolean on);
+    /** Bits: 1 Video-Kanal da, 2 Video läuft, 4 eigenes Bild geht hinaus */
+    public static native int nativeCallVideo(String callId);
+    /** "front" oder "back", für die nächste Kameraöffnung */
+    public static native int nativeSetVideoDevice(String dev);
+    public static native void nativeSetVideoSurface(boolean remote, android.view.Surface surface);
+    public static native void nativeCameraFrame(java.nio.ByteBuffer y, int yStride, java.nio.ByteBuffer u,
+        java.nio.ByteBuffer v, int uvStride, int uvPixel, int w, int h, int rotation, long tsUs);
 }

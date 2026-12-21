@@ -1547,7 +1547,12 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                        "lobby": {"room": ev.get("room", ""), "name": ev.get("name", ""), "url": ev.get("url", "")}}
             for t in targets:
                 queue_push(t["token"], t.get("env", "prod"), payload)
-            print(f"Softphone: Lobby {ev.get('room')} -> {ext} ({len(targets)} Mobilgerät(e))", flush=True)
+            android = [v["fcm"]["token"] for v in mobiles().values()
+                       if tail(v.get("number", "")) == tail(ext) and v.get("fcm", {}).get("token")]
+            for t in android:
+                queue_fcm(t, {"type": "lobby", "room": str(ev.get("room", "")), "name": str(ev.get("name", "")),
+                              "url": str(ev.get("url", ""))})
+            print(f"Softphone: Lobby {ev.get('room')} -> {ext} ({len(targets) + len(android)} Mobilgerät(e))", flush=True)
 
     # Jede Änderung, die eine App betrifft, schiebt telrise an: Alle 10 s (und gleich nach dem Speichern) vergleicht es, was
     # die Apps mit /client/v1/info bekämen, mit dem zuletzt gemeldeten Stand (Datei, übersteht Neustarts und Updates) und

@@ -12,6 +12,7 @@ object CallHistory {
         val answered: Boolean,
         val time: Long,         // Beginn (ms)
         val seconds: Int,       // Gesprächsdauer, 0 = nicht verbunden
+        val name: String = "", // Anzeigename aus dem Anruf
     ) {
         val missed: Boolean get() = incoming && !answered
         val number: String get() = CallNotification.displayName(peer)
@@ -28,7 +29,7 @@ object CallHistory {
     fun add(ctx: Context, c: SipCore.Call) {
         val secs = if (c.startedAt > 0) ((System.currentTimeMillis() - c.startedAt) / 1000).toInt() else 0
         val list = load(ctx)
-        list.add(0, Entry(c.peer, c.incoming, c.established, c.created, secs))
+        list.add(0, Entry(c.peer, c.incoming, c.established, c.created, secs, c.name))
         while (list.size > MAX) list.removeAt(list.size - 1)
         save(ctx, list)
     }
@@ -45,7 +46,7 @@ object CallHistory {
             val a = JSONArray(raw)
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                out.add(Entry(o.optString("peer"), o.optBoolean("in"), o.optBoolean("ok"), o.optLong("t"), o.optInt("s")))
+                out.add(Entry(o.optString("peer"), o.optBoolean("in"), o.optBoolean("ok"), o.optLong("t"), o.optInt("s"), o.optString("n")))
             }
         } catch (_: Exception) {
         }

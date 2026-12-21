@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Phone
@@ -58,7 +59,7 @@ fun CallCard(call: SipCore.Call) {
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(peerNumber(call.peer), style = MaterialTheme.typography.headlineSmall, maxLines = 1,
+                Text(SipCore.titel(call), style = MaterialTheme.typography.headlineSmall, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
                 val status = when {
                     incoming -> "Eingehender Anruf"
@@ -69,10 +70,16 @@ fun CallCard(call: SipCore.Call) {
                         if (call.held) "Gehalten · $d – an einem anderen Gerät übernehmbar" else d
                     }
                 }
+                val nr = peerNumber(call.peer)
+                if (nr != SipCore.titel(call)) Text(nr, style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(status, style = MaterialTheme.typography.bodyMedium,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = if (call.held) CallColors.held else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (call.established) Text(verbindung(call.info), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (call.established && !call.held && call.videoLaeuft) VideoBild(call)
 
             when {
                 incoming -> Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -94,7 +101,7 @@ fun CallCard(call: SipCore.Call) {
                             SipCore.dtmf(call.id, key[0])
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         RoundButton(Icons.Filled.MicOff, "Stumm",
                             if (call.muted) CallColors.held else CallColors.neutral) { SipCore.mute(call.id, !call.muted) }
                         RoundButton(Icons.Filled.Dialpad, if (showKeypad) "Ausblenden" else "Tastatur",
@@ -102,14 +109,31 @@ fun CallCard(call: SipCore.Call) {
                         RoundButton(Icons.AutoMirrored.Filled.VolumeUp, "Lautsprecher",
                             if (SipCore.speakerOn) CallColors.active else CallColors.neutral) { SipCore.toggleSpeaker() }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         RoundButton(if (call.held) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                             if (call.held) "Fortsetzen" else "Halten",
                             if (call.held) CallColors.held else CallColors.neutral) { SipCore.hold(call.id, !call.held) }
+                        if (call.video and 1 != 0 && !call.held) VideoKnopf(call)
+                        SipCore.aufnahme?.let { an ->
+                            if (!call.held) RoundButton(Icons.Filled.FiberManualRecord, if (an) "Aufnahme aus" else "Aufnehmen",
+                                if (an) CallColors.hangup else CallColors.neutral) { SipCore.aufnahmeSchalten() }
+                        }
                         RoundButton(Icons.Filled.CallEnd, "Auflegen", CallColors.hangup) { SipCore.hangup(call.id, 0) }
                     }
                 }
             }
         }
     }
+}
+
+/** "codec=G722/16000 menc=srtp vcodec=H265" → "G722 16 kHz · H265 · SRTP" */
+fun verbindung(info: String): String {
+    val w = info.split(' ').mapNotNull { t -> t.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+    val a = w["codec"].orEmpty().split('/')
+    val hz = a.getOrNull(1)?.toIntOrNull() ?: 0
+    return listOfNotNull(
+        a[0].takeIf { it.isNotEmpty() && it != "-" }?.let { if (hz > 0) "$it ${hz / 1000} kHz" else it },
+        w["vcodec"]?.takeIf { it != "-" },
+        if (w["menc"] == "srtp") "SRTP" else null,
+    ).joinToString(" · ")
 }

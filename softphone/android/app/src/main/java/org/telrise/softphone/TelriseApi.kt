@@ -1,6 +1,8 @@
 package org.telrise.softphone
 
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -51,12 +53,72 @@ object TelriseApi {
 
     fun chatZiele(s: Settings): Result = get(s, "/client/v1/chat/ziele?ext=" + enc(s.extension))
 
-    private fun enc(v: String): String = URLEncoder.encode(v, "UTF-8")
+    // ---- Besetztanzeige „Kollegen“ ----
+    fun praesenz(s: Settings): Result = get(s, "/client/v1/praesenz?ext=" + enc(s.extension))
+    /** Long-Poll nur für den Stand der Besetztanzeige (liest, verbraucht keine Ereignisse) */
+    fun praesenzWarten(s: Settings, since: Long, wait: Int, stand: Int): Result =
+        get(s, "/client/v1/events?ext=" + enc(s.extension) + "&since=$since&wait=$wait&praesenz=$stand", (wait + 15) * 1000)
+    fun unsichtbar(s: Settings, an: Boolean): Result = request(s, "PUT", "/client/v1/praesenz/unsichtbar",
+        JSONObject().put("ext", s.extension).put("an", an), 10_000)
+    fun auswahl(s: Settings, aus: List<String>, reihenfolge: List<String>): Result =
+        request(s, "PUT", "/client/v1/praesenz/auswahl", JSONObject().put("ext", s.extension)
+            .put("aus", JSONArray(aus)).put("reihenfolge", JSONArray(reihenfolge)), 10_000)
 
-    private fun baseUrl(s: Settings): String {
+    // ---- Voicemail und Aufnahmen ----
+    fun voicemail(s: Settings): Result = get(s, "/client/v1/voicemail?ext=" + enc(s.extension))
+    fun voicemailGehoert(s: Settings, pfad: String, gehoert: Boolean): Result =
+        post(s, "/client/v1/voicemail/$pfad", JSONObject().put("ext", s.extension).put("heard", gehoert))
+    fun recordings(s: Settings): Result = get(s, "/client/v1/recordings?ext=" + enc(s.extension))
+    /** pfad: voicemail/<box>/<ordner>/<datei> oder recordings/<id> */
+    fun loeschen(s: Settings, pfad: String): Result =
+        request(s, "DELETE", "/client/v1/$pfad?ext=" + enc(s.extension), null, 10_000)
+    fun audio(s: Settings, pfad: String, ziel: File): Result =
+        request(s, "GET", "/client/v1/$pfad/audio?ext=" + enc(s.extension), null, 60_000, ziel)
+
+    // ---- Aufnahme im Gespräch ----
+    fun calls(s: Settings): Result = get(s, "/client/v1/calls?ext=" + enc(s.extension))
+    fun aufnehmen(s: Settings, id: String, an: Boolean): Result =
+        post(s, "/client/v1/calls/" + enc(id), JSONObject().put("ext", s.extension).put("on", an))
+
+    fun enc(v: String): String = URLEncoder.encode(v, "UTF-8").replace("+", "%20")
+
+    // ---- Wege ----
+    /** Zuletzt ging es über den Namen des Gateways (unterwegs, dort ist nur /client/v1/ frei) */
+    @Volatile private var ueberGateway = false
+    /** Am Zweitserver angemeldet, bzw. Hauptserver ausgefallen (dann den Zweitserver zuerst fragen) */
+    @Volatile private var zweitDa = false
+    @Volatile private var zweitZuerst = false
+
+    fun zweitserver(angemeldet: Boolean, zuerst: Boolean) { zweitDa = angemeldet; zweitZuerst = zuerst }
+
+    /** Neuer Server eingetragen: den gemerkten Weg über das alte Gateway vergessen */
+    fun wegVergessen() { ueberGateway = false; zweitDa = false; zweitZuerst = false }
+
+    fun baseUrl(s: Settings): String {
         var b = s.telriseUrl.trim().trimEnd('/')
         if (b.isNotEmpty() && !b.startsWith("http", ignoreCase = true)) b = "https://$b"
         return b
+    }
+
+    private fun wege(s: Settings): List<String> {
+        val base = baseUrl(s)
+        val gw = s.gatewayHost.trim()
+        val name = gw.any { it.isLetter() }
+        val alt = if (name && !URL(base).host.equals(gw, ignoreCase = true)) "https://$gw" else null
+        val out = listOfNotNull(base, alt).toMutableList()
+        if (alt != null && ueberGateway) out.reverse()
+        // Nur solange die App am Zweitserver angemeldet ist: Seine Adresse ist eine private, in einem fremden Netz
+        // antwortete dort jemand anders und bekäme den App-Schlüssel
+        val z = s.zweitserver?.web?.trimEnd('/')?.takeIf { zweitDa && it.isNotEmpty() && it != base }
+        if (z != null) out.add(if (zweitZuerst) 0 else out.size, z)
+        return out
+    }
+
+    /** http nur zu einer privaten IPv4-Adresse: sonst ginge der App-Schlüssel unverschlüsselt durchs Internet */
+    private fun erlaubt(base: String): Boolean {
+        if (base.startsWith("https://", ignoreCase = true)) return true
+        val o = URL(base).host.split('.').map { it.toIntOrNull() ?: return false }
+        return o.size == 4 && (o[0] == 10 || o[0] == 127 || (o[0] == 192 && o[1] == 168) || (o[0] == 172 && o[1] in 16..31))
     }
 
     private fun get(s: Settings, path: String, readTimeout: Int = 10_000): Result =
@@ -65,36 +127,58 @@ object TelriseApi {
     private fun post(s: Settings, path: String, body: JSONObject): Result =
         request(s, "POST", path, body, 10_000)
 
-    private fun request(s: Settings, method: String, path: String, body: JSONObject?, readTimeout: Int): Result {
-        val base = baseUrl(s)
-        if (base.isEmpty()) return Result(false, null, "telrise-Adresse fehlt")
-        return try {
-            val conn = URL(base + path).openConnection() as HttpURLConnection
-            conn.requestMethod = method
-            conn.connectTimeout = 10_000
-            conn.readTimeout = readTimeout
-            conn.setRequestProperty("Authorization", "Bearer " + s.appToken)
-            conn.setRequestProperty("X-Telrise-Geheim", s.geraeteGeheimnis)
-            conn.setRequestProperty("Accept", "application/json")
-            conn.setRequestProperty("User-Agent", "Telrise Softphone (Android)")
-            if (body != null) {
-                conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+    private fun request(s: Settings, method: String, path: String, body: JSONObject?, readTimeout: Int,
+                        ziel: File? = null): Result {
+        if (baseUrl(s).isEmpty()) return Result(false, null, "telrise-Adresse fehlt")
+        val wege = try { wege(s) } catch (e: Exception) { return Result(false, null, "telrise-Adresse ungültig") }
+        var erster = ""
+        for ((i, base) in wege.withIndex()) {
+            if (!erlaubt(base)) {
+                if (erster.isEmpty()) erster = "Über http geht nur eine private IP-Adresse, z. B. http://192.168.10.10:8080"
+                continue
             }
-            val code = conn.responseCode
-            val stream = if (code < 400) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            conn.disconnect()
-            val json = try { JSONObject(body) } catch (e: Exception) { null }
-            if (code == 200 && json != null && json.optBoolean("ok", false)) {
-                Result(true, json, "")
-            } else {
-                val msg = json?.optString("error")?.takeIf { it.isNotEmpty() } ?: "HTTP $code"
-                Result(false, json, "telrise: $msg")
+            var verbunden = false
+            try {
+                val conn = URL(base + path).openConnection() as HttpURLConnection
+                try {
+                    conn.requestMethod = method
+                    conn.instanceFollowRedirects = false
+                    conn.connectTimeout = if (i + 1 < wege.size) 5_000 else 10_000
+                    conn.readTimeout = readTimeout
+                    conn.setRequestProperty("Authorization", "Bearer " + s.appToken)
+                    conn.setRequestProperty("X-Telrise-Geheim", s.geraeteGeheimnis)
+                    conn.setRequestProperty("Accept", if (ziel == null) "application/json" else "*/*")
+                    conn.setRequestProperty("User-Agent", "Telrise Softphone (Android)")
+                    if (body != null) {
+                        conn.doOutput = true
+                        conn.setRequestProperty("Content-Type", "application/json")
+                    }
+                    conn.connect()
+                    verbunden = true
+                    if (body != null) conn.outputStream.use { it.write(body.toString().toByteArray()) }
+                    val code = conn.responseCode
+                    if (wege.size > 1 && base != s.zweitserver?.web?.trimEnd('/')) ueberGateway = base != baseUrl(s)
+                    if (code == 200 && ziel != null) {
+                        val teil = File(ziel.path + ".teil")
+                        conn.inputStream.use { e -> teil.outputStream().use { e.copyTo(it) } }
+                        return if (teil.renameTo(ziel)) Result(true, null, "") else Result(false, null, "Datei nicht gespeichert")
+                    }
+                    val stream = if (code < 400) conn.inputStream else conn.errorStream
+                    val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                    val json = try { JSONObject(text) } catch (e: Exception) { null }
+                    if (code == 200 && json != null && json.optBoolean("ok", false)) return Result(true, json, "")
+                    val msg = json?.optString("error")?.takeIf { it.isNotEmpty() }
+                        ?: if (code == 401) "App-Schlüssel falsch" else "HTTP $code"
+                    return Result(false, json, "telrise: $msg")
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (e: Exception) {
+                // Nur wenn keine Verbindung zustande kam, den nächsten Weg nehmen (sonst ginge z. B. eine Nachricht doppelt)
+                if (erster.isEmpty()) erster = "telrise nicht erreichbar: ${e.javaClass.simpleName}"
+                if (verbunden) return Result(false, null, erster)
             }
-        } catch (e: Exception) {
-            Result(false, null, "telrise nicht erreichbar: ${e.javaClass.simpleName}")
         }
+        return Result(false, null, erster)
     }
 }

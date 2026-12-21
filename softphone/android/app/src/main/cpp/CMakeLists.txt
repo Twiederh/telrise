@@ -16,7 +16,7 @@ target_compile_options(telrisesip_jni PRIVATE -Wall -Wno-unused-parameter)
 # Die Objekte der statischen Bibliothek müssen vollständig ins Gemeinsame Objekt
 target_link_libraries(telrisesip_jni PRIVATE
   -Wl,--whole-archive "${TELRISESIP_LIB}" -Wl,--no-whole-archive
-  OpenSLES log android z m dl)
+  OpenSLES mediandk log android z m dl)
 
 # Android 15+ mit 16-KB-Seiten: LOAD-Segmente auf 16 KB ausrichten (NDK 27 setzt das noch nicht selbst)
 target_link_options(telrisesip_jni PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")

@@ -44,6 +44,7 @@ int main(int argc, char **argv) {
       printf("A screen on (ohne Auswahl) %d\n", telrisesip_set_screen(c, true));
       printf("A screen off %d\n", telrisesip_set_screen(c, false));
     }
+    if (getenv("DAUER")) sleep((unsigned)atoi(getenv("DAUER")));
     sleep(1); telrisesip_hold(c, true, "Call-Info: <urn:x-cisco-remotecc:hold>\r\n"); sleep(1);
     telrisesip_hold(c, false, "Call-Info: <urn:x-cisco-remotecc:resume>\r\n"); sleep(1);
     telrisesip_hangup(c, 0); sleep(1);

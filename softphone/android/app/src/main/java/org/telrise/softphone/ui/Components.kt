@@ -105,6 +105,7 @@ fun RegistrationBadge() {
     SipCore.version.intValue
     val color = when {
         SipCore.regOk -> CallColors.answer
+        org.telrise.softphone.Wege.zweitAktiv -> CallColors.held
         SipCore.regText.startsWith("Anmeldung läuft") -> CallColors.held
         SipCore.regText.startsWith("Anmeldung fehlgeschlagen") -> CallColors.hangup
         else -> CallColors.neutral
@@ -112,7 +113,7 @@ fun RegistrationBadge() {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(6.dp))
-        Text(SipCore.regText, style = MaterialTheme.typography.labelMedium,
+        Text(if (org.telrise.softphone.Wege.zweitAktiv) "Angemeldet am Zweitserver" else SipCore.regText, style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }

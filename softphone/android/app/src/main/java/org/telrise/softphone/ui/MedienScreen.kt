@@ -1,0 +1,103 @@
+package org.telrise.softphone.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MarkEmailUnread
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import org.telrise.softphone.Medien
+import org.telrise.softphone.SipCore
+import java.text.DateFormat
+import java.util.Date
+
+private fun dauer(s: Int) = "%d:%02d".format(s / 60, s % 60)
+
+/** Voicemail bzw. Aufnahmen: anhören, gehört/neu, löschen, zurückrufen */
+@Composable
+fun MedienListe(modifier: Modifier, voicemail: Boolean) {
+    DisposableEffect(voicemail) { Medien.laden(); onDispose { Medien.stopp() } }
+    var weg by remember { mutableStateOf<Medien.Eintrag?>(null) }
+    val liste = if (voicemail) Medien.voicemail else Medien.aufnahmen
+    val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    LazyColumn(modifier.fillMaxSize()) {
+        if (Medien.fehler.isNotEmpty()) item {
+            Text(Medien.fehler, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        items(liste, key = { it.pfad }) { e ->
+            val offen = Medien.spielt == e.pfad
+            Column {
+                ListItem(
+                    modifier = Modifier.clickable { Medien.abspielen(e) },
+                    leadingContent = {
+                        Icon(if (offen && !Medien.pause) Icons.Filled.PauseCircle else Icons.Filled.PlayCircle,
+                            if (offen && !Medien.pause) "Pause" else "Abspielen", tint = CallColors.active)
+                    },
+                    headlineContent = { Text(e.titel, maxLines = 1, fontWeight = if (e.neu) FontWeight.Bold else FontWeight.Normal) },
+                    supportingContent = {
+                        Column {
+                            Text(fmt.format(Date(e.zeit)) + " · " + dauer(e.sekunden) + (if (e.lokal) " · auf diesem Gerät" else ""))
+                            if (offen && e.text.isNotEmpty()) Text(e.text, style = MaterialTheme.typography.bodySmall)
+                        }
+                    },
+                    trailingContent = {
+                        Row {
+                            if (voicemail && !e.neu) IconButton(onClick = { Medien.gehoert(e, false) }) {
+                                Icon(Icons.Filled.MarkEmailUnread, "Als neu markieren")
+                            }
+                            if (e.nummer.isNotEmpty()) IconButton(onClick = { SipCore.dial(e.nummer) }) {
+                                Icon(Icons.Filled.Phone, "Zurückrufen", tint = CallColors.answer)
+                            }
+                            IconButton(onClick = { weg = e }) { Icon(Icons.Filled.Delete, "Löschen") }
+                        }
+                    },
+                )
+                if (offen && Medien.dauer > 0) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Slider(Medien.position.toFloat(), { Medien.springen(it.toInt()) }, Modifier.weight(1f),
+                        valueRange = 0f..Medien.dauer.toFloat())
+                    Text(dauer(Medien.position / 1000), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelMedium)
+                }
+                HorizontalDivider()
+            }
+        }
+        if (liste.isEmpty() && !Medien.laedt) item {
+            Text(if (voicemail) "Keine Nachrichten" else "Keine Aufnahmen", Modifier.fillMaxWidth().padding(32.dp),
+                textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    weg?.let { e ->
+        AlertDialog(onDismissRequest = { weg = null },
+            title = { Text(if (voicemail) "Nachricht löschen?" else "Aufnahme löschen?") },
+            text = { Text("${e.titel}, ${fmt.format(Date(e.zeit))}") },
+            confirmButton = { TextButton(onClick = { Medien.loeschen(e); weg = null }) { Text("Löschen") } },
+            dismissButton = { TextButton(onClick = { weg = null }) { Text("Abbrechen") } })
+    }
+}

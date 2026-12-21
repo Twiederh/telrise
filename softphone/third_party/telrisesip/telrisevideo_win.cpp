@@ -8,7 +8,8 @@
  *   vidisp  "telrisedisp"  Bilder der Gegenstelle -> telrisesip_video_h(remote=true, struct telrisesip_frame *)
  *   vidcodec H264 (packetization-mode=1, Constrained Baseline 42e01f) über die H.264-MFTs von Windows
  *
- * Kein H.265: Den HEVC-Dekodierer hat Windows nur mit der Erweiterung aus dem Store.
+ *   vidcodec H265          nur, wenn Windows Kodierer und Dekodierer hat („HEVC-Videoerweiterungen“ aus dem Store)
+ *
  * RTP-Verpackung/-Entpackung wie telrisevideo.m (FU-A/STAP-A), kodiert und dekodiert wird von Windows.
  *
  * Threads: Die Kamera liest in einem eigenen Thread (ReadSample blockiert) und ruft frameh von dort auf, wie
@@ -41,6 +42,7 @@ extern "C" {
 #include <rem.h>
 #include <baresip.h>
 #include "telrisesip.h"
+#include "telrisecodec.h"
 }
 
 #ifndef ENOTSUP
@@ -724,6 +726,7 @@ bool pull_output(IMFTransform *t, IMFSample **out, HRESULT *hrp)
 }  // namespace
 
 struct videnc_state {
+	bool h265;
 	struct videnc_param prm;
 	videnc_packet_h *pkth;
 	const struct video *vid;
@@ -777,12 +780,36 @@ void set_api_bool(ICodecAPI *api, const GUID &key, bool v)
 	api->SetValue(&key, &var);
 }
 
+/* H.265 über die Erweiterung aus dem Store: nur synchrone MFTs (asynchrone Hardware-MFTs arbeiten anders) */
+HRESULT hevc_mft(bool encoder, IMFTransform **mft)
+{
+	MFT_REGISTER_TYPE_INFO nv12 = { MFMediaType_Video, MFVideoFormat_NV12 };
+	MFT_REGISTER_TYPE_INFO hevc = { MFMediaType_Video, MFVideoFormat_HEVC };
+	IMFActivate **a = nullptr;
+	UINT32 n = 0;
+	*mft = nullptr;
+	HRESULT hr = MFTEnumEx(encoder ? MFT_CATEGORY_VIDEO_ENCODER : MFT_CATEGORY_VIDEO_DECODER,
+			       MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_SORTANDFILTER,
+			       encoder ? &nv12 : &hevc, encoder ? &hevc : nullptr, &a, &n);
+	if (FAILED(hr))
+		return hr;
+	hr = MF_E_TOPO_CODEC_NOT_FOUND;
+	for (UINT32 i = 0; i < n; i++) {
+		if (!*mft)
+			hr = a[i]->ActivateObject(IID_PPV_ARGS(mft));
+		a[i]->Release();
+	}
+	CoTaskMemFree(a);
+	return *mft ? S_OK : hr;
+}
+
 int enc_open(struct videnc_state *st, unsigned w, unsigned h)
 {
 	enc_reset(st);
-	HRESULT hr = CoCreateInstance(CLSID_CMSH264EncoderMFT, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&st->mft));
+	HRESULT hr = st->h265 ? hevc_mft(true, &st->mft)
+		: CoCreateInstance(CLSID_CMSH264EncoderMFT, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&st->mft));
 	if (FAILED(hr)) {
-		warning("telrisevideo: H.264-Kodierer fehlt (0x%08x)\n", (unsigned)hr);
+		warning("telrisevideo: Kodierer fehlt (0x%08x)\n", (unsigned)hr);
 		return ENODEV;
 	}
 	st->mft->QueryInterface(IID_PPV_ARGS(&st->api));
@@ -793,14 +820,15 @@ int enc_open(struct videnc_state *st, unsigned w, unsigned h)
 	hr = MFCreateMediaType(&ot);
 	if (SUCCEEDED(hr)) {
 		ot->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-		ot->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
+		ot->SetGUID(MF_MT_SUBTYPE, st->h265 ? MFVideoFormat_HEVC : MFVideoFormat_H264);
 		ot->SetUINT32(MF_MT_AVG_BITRATE, br);
 		MFSetAttributeSize(ot, MF_MT_FRAME_SIZE, w, h);
 		MFSetAttributeRatio(ot, MF_MT_FRAME_RATE, fps, 1);
 		MFSetAttributeRatio(ot, MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
 		ot->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
 		/* Baseline ohne B-Bilder: das verstehen die Cisco-Telefone und Webex (42e01f im SDP) */
-		ot->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_Base);
+		ot->SetUINT32(MF_MT_MPEG2_PROFILE, st->h265 ? (UINT32)eAVEncH265VProfile_Main_420_8
+			: (UINT32)eAVEncH264VProfile_Base);
 		hr = st->mft->SetOutputType(0, ot, 0);
 	}
 	if (SUCCEEDED(hr))
@@ -817,7 +845,7 @@ int enc_open(struct videnc_state *st, unsigned w, unsigned h)
 	SafeRelease(ot);
 	SafeRelease(it);
 	if (FAILED(hr)) {
-		warning("telrisevideo: H.264-Kodierer %ux%u: 0x%08x\n", w, h, (unsigned)hr);
+		warning("telrisevideo: Kodierer %ux%u: 0x%08x\n", w, h, (unsigned)hr);
 		enc_reset(st);
 		return ENODEV;
 	}
@@ -843,7 +871,7 @@ int enc_open(struct videnc_state *st, unsigned w, unsigned h)
 	st->mft->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
 	st->size.w = w;
 	st->size.h = h;
-	info("telrisevideo: Kodierer H264 %ux%u, %u kbit/s\n", w, h, br / 1000);
+	info("telrisevideo: Kodierer %s %ux%u, %u kbit/s\n", st->h265 ? "H265" : "H264", w, h, br / 1000);
 	return 0;
 }
 
@@ -861,6 +889,7 @@ int enc_update(struct videnc_state **vesp, const struct vidcodec *vc, struct vid
 	if (!mem)
 		return ENOMEM;
 	struct videnc_state *st = new (mem) videnc_state();
+	st->h265 = 0 == str_casecmp(vc->name, "H265");
 	st->prm = *prm;
 	st->pkth = pkth;
 	st->vid = vid;
@@ -871,21 +900,6 @@ int enc_update(struct videnc_state **vesp, const struct vidcodec *vc, struct vid
 	}
 	*vesp = st;
 	return 0;
-}
-
-/* Kommt das Schlüsselbild ohne SPS/PPS, setzt baresips Gegenstelle nicht auf: dann aus dem Format voranstellen */
-bool has_sps(const uint8_t *p, size_t n)
-{
-	const uint8_t *end = p + n, *r = h264_find_startcode(p, end);
-	while (r < end) {
-		while (r < end && !*r)
-			r++;
-		r++;
-		if (r < end && (r[0] & 0x1f) == 7)
-			return true;
-		r = h264_find_startcode(r, end);
-	}
-	return false;
 }
 
 int enc_encode(struct videnc_state *st, bool update, const struct vidframe *f, uint64_t ts)
@@ -958,9 +972,18 @@ int enc_encode(struct videnc_state *st, bool update, const struct vidframe *f, u
 			if (SUCCEEDED(ob->Lock(&q, nullptr, &len))) {
 				UINT32 key = 0;
 				o->GetUINT32(MFSampleExtension_CleanPoint, &key);
-				if (key && !st->seqhdr.empty() && !has_sps(q, len))
+				/* Kommt das Schlüsselbild ohne SPS/PPS, dann aus dem Format voranstellen */
+				if (key && !st->seqhdr.empty() && !telrise_sps(q, len, st->h265))
 					mbuf_write_mem(st->out, st->seqhdr.data(), st->seqhdr.size());
-				mbuf_write_mem(st->out, q, len);
+				if (key && !st->h265 && telrisesip_biete_h265(st->vid)) {
+					struct mbuf *t = mbuf_alloc(len + 64);
+					if (t && 0 == telrise_bild(t, q, len, nullptr, false, true))
+						mbuf_write_mem(st->out, t->buf, t->end);
+					mem_deref(t);
+				}
+				else {
+					mbuf_write_mem(st->out, q, len);
+				}
 				ob->Unlock();
 			}
 			ob->Release();
@@ -976,6 +999,9 @@ int enc_encode(struct videnc_state *st, bool update, const struct vidframe *f, u
 		return 0;
 
 	uint64_t rtp_ts = video_calc_rtp_timestamp_fix(ts);
+	if (st->h265)
+		return h265_packetize(rtp_ts, st->out->buf, st->out->end, st->prm.pktsize,
+				      (h265_packet_h *)st->pkth, (void *)st->vid);
 	return h264_packetize(rtp_ts, st->out->buf, st->out->end, st->prm.pktsize, (h264_packet_h *)st->pkth,
 			      (void *)st->vid);
 }
@@ -986,6 +1012,8 @@ int enc_encode(struct videnc_state *st, bool update, const struct vidframe *f, u
 }  // namespace
 
 struct viddec_state {
+	bool h265;
+	const struct video *vid;
 	struct mbuf *mb;       /* Annex-B des aktuellen Bildes */
 	size_t frag_start;
 	bool frag;
@@ -1038,7 +1066,7 @@ HRESULT dec_set_output(struct viddec_state *st)
 					st->w = (UINT32)area.Area.cx;
 					st->h = (UINT32)area.Area.cy;
 				}
-				info("telrisevideo: Dekodierer H264 %ux%u\n", st->w, st->h);
+				info("telrisevideo: Dekodierer %s %ux%u\n", st->h265 ? "H265" : "H264", st->w, st->h);
 			}
 			t->Release();
 			return hr;
@@ -1050,9 +1078,10 @@ HRESULT dec_set_output(struct viddec_state *st)
 int dec_open(struct viddec_state *st)
 {
 	dec_reset(st);
-	HRESULT hr = CoCreateInstance(CLSID_CMSH264DecoderMFT, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&st->mft));
+	HRESULT hr = st->h265 ? hevc_mft(false, &st->mft)
+		: CoCreateInstance(CLSID_CMSH264DecoderMFT, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&st->mft));
 	if (FAILED(hr)) {
-		warning("telrisevideo: H.264-Dekodierer fehlt (0x%08x)\n", (unsigned)hr);
+		warning("telrisevideo: Dekodierer fehlt (0x%08x)\n", (unsigned)hr);
 		return ENODEV;
 	}
 	IMFAttributes *a = nullptr;
@@ -1064,7 +1093,7 @@ int dec_open(struct viddec_state *st)
 	hr = MFCreateMediaType(&it);
 	if (SUCCEEDED(hr)) {
 		it->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-		it->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
+		it->SetGUID(MF_MT_SUBTYPE, st->h265 ? MFVideoFormat_HEVC : MFVideoFormat_H264);
 		it->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
 		hr = st->mft->SetInputType(0, it, 0);
 		it->Release();
@@ -1072,7 +1101,7 @@ int dec_open(struct viddec_state *st)
 	if (SUCCEEDED(hr) && FAILED(dec_set_output(st)))
 		info("telrisevideo: Ausgabeformat des Dekodierers erst nach dem ersten Bild\n");
 	if (FAILED(hr)) {
-		warning("telrisevideo: H.264-Dekodierer einrichten: 0x%08x\n", (unsigned)hr);
+		warning("telrisevideo: Dekodierer einrichten: 0x%08x\n", (unsigned)hr);
 		dec_reset(st);
 		return ENODEV;
 	}
@@ -1084,7 +1113,7 @@ int dec_open(struct viddec_state *st)
 
 int dec_update(struct viddec_state **vdsp, const struct vidcodec *vc, const char *fmtp, const struct video *vid)
 {
-	(void)fmtp; (void)vid;
+	(void)fmtp;
 	if (!vdsp || !vc)
 		return EINVAL;
 	if (*vdsp)
@@ -1093,6 +1122,8 @@ int dec_update(struct viddec_state **vdsp, const struct vidcodec *vc, const char
 	if (!mem)
 		return ENOMEM;
 	struct viddec_state *st = new (mem) viddec_state();
+	st->h265 = 0 == str_casecmp(vc->name, "H265");
+	st->vid = vid;
 	st->mb = mbuf_alloc(65536);
 	if (!st->mb) {
 		mem_deref(st);
@@ -1146,18 +1177,10 @@ bool dec_copy(struct viddec_state *st, IMFSample *s)
 /* fertiges Bild (Annex-B in st->mb) dekodieren */
 int dec_frame(struct viddec_state *st, struct vidframe *frame, bool *intra)
 {
-	const uint8_t *start = st->mb->buf, *end = st->mb->buf + st->mb->end;
-	bool key = false;
-	const uint8_t *r = h264_find_startcode(start, end);
-	while (r < end) {
-		while (r < end && !*r)
-			r++;
-		r++;
-		if (r < end && (r[0] & 0x1f) == 5)
-			key = true;
-		r = h264_find_startcode(r, end);
-	}
+	const bool key = telrise_key(st->mb->buf, st->mb->end, st->h265) != nullptr;
 	*intra = key;
+	if (key)
+		telrisesip_peer_h265(st->vid, st->h265 || telrise_sei_in(st->mb->buf, st->mb->end));
 
 	EnsureCom();
 	if (!st->mft) {
@@ -1244,6 +1267,15 @@ int dec_decode(struct viddec_state *st, struct vidframe *frame, struct viddec_pa
 		return EINVAL;
 	src = pkt->mb;
 	pkt->intra = false;
+	if (st->h265) {
+		bool weg = false;
+		err = telrise_h265_rtp(st->mb, &st->frag_start, &st->frag, &st->frag_seq, src, pkt->hdr->seq, &weg);
+		if (weg)
+			return 0;
+		if (err)
+			goto out;
+		goto fertig;
+	}
 	err = h264_nal_header_decode(&hdr, src);
 	if (err)
 		return err;
@@ -1295,6 +1327,7 @@ int dec_decode(struct viddec_state *st, struct vidframe *frame, struct viddec_pa
 	}
 	if (err)
 		goto out;
+ fertig:
 	if (!pkt->hdr->m) {
 		if (st->mb->end > DECODE_MAXSZ) {
 			err = ENOMEM;
@@ -1344,6 +1377,7 @@ bool h264_fmtp_cmp(const char *lfmtp, const char *rfmtp, void *arg)
 /* ---------------------------------------------------------------- Anmeldung */
 
 struct vidcodec vc_h264;
+struct vidcodec vc_h265;
 struct vidsrc *camsrc;
 struct vidsrc *screensrc;
 struct vidisp *disp;
@@ -1408,6 +1442,24 @@ int telrisevideo_init(void)
 	vc_h264.fmtp_ench = h264_fmtp_enc;
 	vc_h264.fmtp_cmph = h264_fmtp_cmp;
 	vidcodec_register(baresip_vidcodecl(), &vc_h264);
+
+	/* H265 nur mit Kodierer und Dekodierer; umgeschaltet wird in telrisesip.c (telrisecodec.h) */
+	memset(&vc_h265, 0, sizeof(vc_h265));
+	EnsureCom();
+	IMFTransform *e = nullptr, *d = nullptr;
+	if (SUCCEEDED(hevc_mft(true, &e)) && SUCCEEDED(hevc_mft(false, &d))) {
+		vc_h265.name = "H265";
+		vc_h265.encupdh = enc_update;
+		vc_h265.ench = enc_encode;
+		vc_h265.decupdh = dec_update;
+		vc_h265.dech = dec_decode;
+		vidcodec_register(baresip_vidcodecl(), &vc_h265);
+	}
+	else {
+		info("telrisevideo: H.265 fehlt in Windows, es bleibt H.264\n");
+	}
+	SafeRelease(e);
+	SafeRelease(d);
 	err = vidsrc_register(&camsrc, baresip_vidsrcl(), "telrisecam", cam_alloc, nullptr);
 	err |= vidsrc_register(&screensrc, baresip_vidsrcl(), "telrisescreen", screen_alloc, nullptr);
 	err |= vidisp_register(&disp, baresip_vidispl(), "telrisedisp", disp_alloc, nullptr, disp_disp, nullptr);
@@ -1421,6 +1473,10 @@ void telrisevideo_close(void)
 	disp = (struct vidisp *)mem_deref(disp);
 	if (vc_h264.name)
 		vidcodec_unregister(&vc_h264);
+	if (vc_h265.name) {
+		vidcodec_unregister(&vc_h265);
+		vc_h265.name = nullptr;
+	}
 	if (mf_started) {
 		MFShutdown();
 		mf_started = false;

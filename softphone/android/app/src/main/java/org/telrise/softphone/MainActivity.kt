@@ -15,7 +15,7 @@ import org.telrise.softphone.ui.MainScreen
 /** Startseite (Compose): Telefon mit Wähltastatur bzw. Gesprächskarte, Anrufliste, Protokoll. */
 class MainActivity : AppCompatActivity() {
 
-    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Kamera.weiter() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -36,12 +36,18 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // Nach dem Gespräch nicht mehr über dem Sperrbildschirm bleiben
+        Kamera.weiter()
         SipCore.onChange = { if (SipCore.calls.isEmpty()) showOverLockScreen(false) }
     }
 
     override fun onPause() {
         super.onPause()
         SipCore.onChange = null
+    }
+
+    companion object {
+        /** Nummer aus einem Link, die Oberfläche übernimmt sie ins Wählfeld */
+        val wahlwunsch = androidx.compose.runtime.mutableStateOf<String?>(null)
     }
 
     private fun showOverLockScreen(on: Boolean) {
@@ -54,6 +60,15 @@ class MainActivity : AppCompatActivity() {
     /** Aus der Anrufbenachrichtigung: über dem Sperrbildschirm zeigen, bei "Annehmen" gleich annehmen. */
     private fun handleCallIntent(i: Intent?) {
         if (i == null) return
+        if (i.action == Intent.ACTION_VIEW || i.action == Intent.ACTION_DIAL) {
+            // Link (tel:, sip:, telrise://dial): nur ins Wählfeld, gewählt wird von Hand
+            i.dataString?.let { l ->
+                val n = Eingabe.ausLink(l)
+                if (n != null) wahlwunsch.value = n else SipCore.post("Link lässt sich nicht wählen")
+            }
+            i.action = null
+            return
+        }
         val answer = i.action == CallNotification.ACTION_ANSWER
         if (answer || i.getBooleanExtra(CallNotification.EXTRA_INCOMING, false)) showOverLockScreen(true)
         if (i.action == CallNotification.ACTION_TAKEOVER) {
@@ -77,6 +92,7 @@ class MainActivity : AppCompatActivity() {
     private fun requestNeededPermissions() {
         val wanted = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Settings(this).video) wanted.add(Manifest.permission.CAMERA)
         val missing = wanted.filter {
             ContextCompat.checkSelfPermission(this, it) != android.content.pm.PackageManager.PERMISSION_GRANTED
         }

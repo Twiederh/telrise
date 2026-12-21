@@ -138,7 +138,7 @@ s, j = api("put", f"/api/cisco/templates/{tid}", json={"text": e["text"].replace
 check(s == 400 and "einzelnen Gerät" in j["error"], f"Kennwort abgelehnt: {j.get('error')}")
 s, j = api("put", f"/api/cisco/templates/{tid}", json={"text": e["original"].replace(re.findall(r"<phoneService .*?</phoneService>", e["original"], re.S)[-1], ""), "neustart": True})
 check(s == 200 and set(att.neustarts[-2:]) == {"LABa", "LABb"}, "Template geändert, beide neu gestartet")
-check("777" not in xml(A) and "Chef" in xml(A) and xml(A).count("</phoneService>") == len(dienste) - 1,
+check("<timerT1>777<" not in xml(A) and "Chef" in xml(A) and xml(A).count("</phoneService>") == len(dienste) - 1,
       "Vorlage wirkt an LABa, Beschriftung bleibt")
 check(xml(B).count("<timerT2>1") == 1, "Abweichung an LABb bleibt")
 

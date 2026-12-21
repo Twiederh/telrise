@@ -11,7 +11,10 @@
 #include <stdlib.h>
 #include <android/log.h>
 
+#include <android/native_window_jni.h>
+
 #include "telrisesip.h"
+#include "telrisevideo_android.h"
 
 #define TAG "telrisesip_jni"
 #define CLS "org/telrise/softphone/sip/TelriseSipNative"
@@ -19,6 +22,8 @@
 static JavaVM *g_vm;
 static jobject g_listener;          /* globale Referenz auf den Listener */
 static jmethodID g_on_event;        /* void onEvent(int, String, String, String) */
+static jmethodID g_on_camera;       /* void onCamera(boolean, String) */
+static jmethodID g_on_size;         /* void onVideoSize(boolean, int, int) */
 
 /* ---------- Hilfen ---------- */
 
@@ -77,6 +82,54 @@ static void event_cb(int ev, const char *call_id, const char *peer, const char *
 		(*g_vm)->DetachCurrentThread(g_vm);
 }
 
+/* Aufruf in Java aus einem beliebigen Thread */
+static JNIEnv *env_holen(bool *attached)
+{
+	JNIEnv *env = NULL;
+	*attached = false;
+	if (!g_vm || !g_listener)
+		return NULL;
+	jint r = (*g_vm)->GetEnv(g_vm, (void **)&env, JNI_VERSION_1_6);
+	if (r == JNI_EDETACHED) {
+		if ((*g_vm)->AttachCurrentThread(g_vm, &env, NULL) != JNI_OK)
+			return NULL;
+		*attached = true;
+	}
+	else if (r != JNI_OK) {
+		return NULL;
+	}
+	return env;
+}
+
+static void camera_cb(bool on, const char *dev)
+{
+	bool attached;
+	JNIEnv *env = env_holen(&attached);
+	if (!env)
+		return;
+	jstring d = to_jstring(env, dev);
+	(*env)->CallVoidMethod(env, g_listener, g_on_camera, on ? JNI_TRUE : JNI_FALSE, d);
+	if ((*env)->ExceptionCheck(env))
+		(*env)->ExceptionClear(env);
+	if (d)
+		(*env)->DeleteLocalRef(env, d);
+	if (attached)
+		(*g_vm)->DetachCurrentThread(g_vm);
+}
+
+static void size_cb(bool remote, unsigned w, unsigned h)
+{
+	bool attached;
+	JNIEnv *env = env_holen(&attached);
+	if (!env)
+		return;
+	(*env)->CallVoidMethod(env, g_listener, g_on_size, remote ? JNI_TRUE : JNI_FALSE, (jint)w, (jint)h);
+	if ((*env)->ExceptionCheck(env))
+		(*env)->ExceptionClear(env);
+	if (attached)
+		(*g_vm)->DetachCurrentThread(g_vm);
+}
+
 /* ---------- Laden ---------- */
 
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
@@ -101,9 +154,13 @@ Java_org_telrise_softphone_sip_TelriseSipNative_nativeStart(JNIEnv *env, jclass 
 		jclass lc = (*env)->GetObjectClass(env, listener);
 		g_on_event = (*env)->GetMethodID(env, lc, "onEvent",
 			"(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+		g_on_camera = (*env)->GetMethodID(env, lc, "onCamera", "(ZLjava/lang/String;)V");
+		g_on_size = (*env)->GetMethodID(env, lc, "onVideoSize", "(ZII)V");
 		(*env)->DeleteLocalRef(env, lc);
-		if (!g_on_event)
+		if (!g_on_event || !g_on_camera || !g_on_size)
 			return -1;
+		telrisevideo_set_camera_handler(camera_cb);
+		telrisevideo_set_size_handler(size_cb);
 	}
 
 	char *t;
@@ -389,4 +446,122 @@ Java_org_telrise_softphone_sip_TelriseSipNative_nativeSetTrace(JNIEnv *env, jcla
 {
 	(void)env; (void)cls;
 	return telrisesip_set_trace(on == JNI_TRUE);
+}
+
+/* ---------- Zweitserver, Wege, Verbindungen ---------- */
+
+JNIEXPORT jint JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeSetAccount2(JNIEnv *env, jclass cls, jstring wert)
+{
+	(void)cls;
+	char *t;
+	const char *c = jstr(env, wert, &t);
+	int r = telrisesip_set_account2(c);
+	jstr_done(env, wert, c);
+	return r;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeUseSecond(JNIEnv *env, jclass cls, jboolean on)
+{
+	(void)env; (void)cls;
+	return telrisesip_use_second(on == JNI_TRUE);
+}
+
+JNIEXPORT jint JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeResetTransports(JNIEnv *env, jclass cls)
+{
+	(void)env; (void)cls;
+	return telrisesip_reset_transports();
+}
+
+JNIEXPORT jint JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeSetHostAddr(JNIEnv *env, jclass cls, jstring host, jstring addr)
+{
+	(void)cls;
+	char *t;
+	const char *h = jstr(env, host, &t);
+	const char *a = jstr(env, addr, &t);
+	int err = telrisesip_set_host_addr(h, a);
+	jstr_done(env, host, h);
+	jstr_done(env, addr, a);
+	return err;
+}
+
+/* ---------- Video ---------- */
+
+JNIEXPORT jstring JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeDialIdleVideo(JNIEnv *env, jclass cls, jstring uri, jstring fromUri)
+{
+	(void)cls;
+	char *t;
+	char buf[256] = {0};
+	const char *u = jstr(env, uri, &t);
+	const char *f = jstr(env, fromUri, &t);
+	int err = telrisesip_dial_idle_video(u, f, buf, sizeof(buf));
+	jstr_done(env, uri, u);
+	jstr_done(env, fromUri, f);
+	return err == 0 && buf[0] ? (*env)->NewStringUTF(env, buf) : NULL;
+}
+
+JNIEXPORT void JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeSetVideoSurface(JNIEnv *env, jclass cls, jboolean remote, jobject surface)
+{
+	(void)cls;
+	telrisevideo_set_window(remote == JNI_TRUE, surface ? ANativeWindow_fromSurface(env, surface) : NULL);
+}
+
+JNIEXPORT void JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeCameraFrame(JNIEnv *env, jclass cls, jobject y, jint ys, jobject u, jobject v, jint uvs, jint uvpx,
+	jint w, jint h, jint rot, jlong tsUs)
+{
+	(void)cls;
+	telrisevideo_camera_frame((*env)->GetDirectBufferAddress(env, y), (unsigned)ys,
+		(*env)->GetDirectBufferAddress(env, u), (*env)->GetDirectBufferAddress(env, v), (unsigned)uvs,
+		(unsigned)uvpx, (unsigned)w, (unsigned)h, rot, (uint64_t)tsUs);
+}
+
+JNIEXPORT jint JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeSetVideoDevice(JNIEnv *env, jclass cls, jstring wert)
+{
+	(void)cls;
+	char *t;
+	const char *c = jstr(env, wert, &t);
+	int r = telrisesip_set_video_device(c);
+	jstr_done(env, wert, c);
+	return r;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeAnswerVideo(JNIEnv *env, jclass cls, jstring callId, jboolean video)
+{
+	(void)cls;
+	char *t;
+	const char *c = jstr(env, callId, &t);
+	jint r = telrisesip_answer_video(c, video == JNI_TRUE);
+	jstr_done(env, callId, c);
+	return r;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeSetVideo(JNIEnv *env, jclass cls, jstring callId, jboolean on)
+{
+	(void)cls;
+	char *t;
+	const char *c = jstr(env, callId, &t);
+	jint r = telrisesip_set_video(c, on == JNI_TRUE);
+	jstr_done(env, callId, c);
+	return r;
+}
+
+JNIEXPORT jint JNICALL
+Java_org_telrise_softphone_sip_TelriseSipNative_nativeCallVideo(JNIEnv *env, jclass cls, jstring callId)
+{
+	(void)cls;
+	char *t;
+	const char *c = jstr(env, callId, &t);
+	jint r = (telrisesip_call_video(c) ? 1 : 0) | (telrisesip_call_video_active(c) ? 2 : 0) |
+		(telrisesip_call_video_sending(c) ? 4 : 0);
+	jstr_done(env, callId, c);
+	return r;
 }

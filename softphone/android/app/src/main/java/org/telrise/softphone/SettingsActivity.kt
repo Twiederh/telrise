@@ -64,6 +64,13 @@ class SettingsActivity : AppCompatActivity() {
     private var device by mutableStateOf("")
     private var geheim = ""          // aus dem QR-Code, gilt erst mit „Speichern“
     private var chatTon by mutableStateOf(true)
+    private var name by mutableStateOf("")
+    private var video by mutableStateOf(true)
+    private var lokal by mutableStateOf(true)
+    private var kontakte by mutableStateOf(false)
+    private var codecs by mutableStateOf(setOf<String>())
+    private val kontakteFrage = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { kontakteSetzen(it) }
     private var status by mutableStateOf("")
     /** Einrichtung aus QR-Code/Link geladen, noch nicht gespeichert */
     private var fromLink by mutableStateOf(false)
@@ -75,6 +82,8 @@ class SettingsActivity : AppCompatActivity() {
         url = s.telriseUrl; key = s.appToken; ext = s.extension; device = s.deviceLabel
         status = s.provisioningStatus
         chatTon = s.chatTon
+        name = s.anzeigename; video = s.video; lokal = s.lokaleAufnahme; kontakte = s.kontakte && Kontakte.erlaubt(this)
+        codecs = Settings.CODECS.map { it.first }.filter { s.codecAn(it) }.toSet()
         setContent { TelriseTheme { SettingsScreen() } }
         intent?.data?.let { fillFromLink(it.toString()) }
     }
@@ -84,8 +93,18 @@ class SettingsActivity : AppCompatActivity() {
         intent.data?.let { fillFromLink(it.toString()) }
     }
 
+    private fun kontakteSetzen(an: Boolean) {
+        kontakte = an
+        Settings(this).kontakte = an
+        Kontakte.vergessen()
+    }
+
     private fun save() {
         val s = Settings(this)
+        if (s.telriseUrl != url.trim()) { TelriseApi.wegVergessen(); s.zweitserver = null; s.ausweich = emptyList() }
+        s.anzeigename = name
+        s.video = video
+        for ((c, _) in Settings.CODECS) s.setCodec(c, c in codecs)
         s.telriseUrl = url
         s.appToken = key
         s.extension = ext
@@ -149,19 +168,42 @@ class SettingsActivity : AppCompatActivity() {
                 if (!fromLink && status.isNotEmpty()) {
                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Ton bei offener Unterhaltung")
-                        Text("Kurzer Ton, wenn im gerade geöffneten Chat eine Nachricht ankommt",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(chatTon, { chatTon = it; Settings(this@SettingsActivity).chatTon = it })   // wirkt sofort
+                val s = Settings(this@SettingsActivity)
+                Text("Gespräche", style = MaterialTheme.typography.titleMedium)
+                Schalter("Lokal aufnehmen", if (s.aufnahmeErlaubt) "Interne Gespräche auf diesem Gerät aufnehmen (externe nimmt die Anlage auf)"
+                    else "Aufnahmen hat der Administrator ausgeschaltet", lokal && s.aufnahmeErlaubt, s.aufnahmeErlaubt) {
+                    lokal = it; s.lokaleAufnahme = it
+                }
+                Schalter("Namen aus den Kontakten", "Anrufer mit dem Namen aus den Kontakten dieses Geräts anzeigen", kontakte) {
+                    if (it && !Kontakte.erlaubt(this@SettingsActivity)) kontakteFrage.launch(android.Manifest.permission.READ_CONTACTS)
+                    else kontakteSetzen(it)
+                }
+                Schalter("Ton bei offener Unterhaltung", "Kurzer Ton, wenn im gerade geöffneten Chat eine Nachricht ankommt", chatTon) {
+                    chatTon = it; s.chatTon = it
+                }
+                Text("Konto (gilt nach „Speichern und anmelden“)", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(name, { name = it }, label = { Text("Anzeigename") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Schalter("Video", "Videoanrufe annehmen und im Gespräch einschalten können", video) { video = it }
+                for ((c, _) in Settings.CODECS) Schalter(Settings.CODEC_NAMEN[c] ?: c, "", c in codecs) {
+                    codecs = if (it) codecs + c else codecs - c
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Build ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+
+    @Composable
+    private fun Schalter(titel: String, text: String, an: Boolean, moeglich: Boolean = true, setzen: (Boolean) -> Unit) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(titel)
+                if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(an, setzen, enabled = moeglich)
         }
     }
 

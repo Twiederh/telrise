@@ -904,10 +904,12 @@ def build_app(cfg: Config, hub: LocalPushHub, apns: APNs, fcm: "FCMSender | None
             log.error("FCM nicht konfiguriert (%s fehlt) – Anruf nicht zustellbar", fcm.path)
             return web.json_response({"error": "fcm not configured"}, status=503)
         cancel = q.get("cancel", "") == "1"
+        # Ohne Name und Nummer: Die App weckt der Push nur, die Anzeige kommt aus dem INVITE. Google bekommt so keine
+        # Anruferdaten (die Felder bleiben für ältere Apps leer stehen).
         data = {
             "call-id": q.get("call-id", ""),
-            "from-uri": q.get("from-uri", ""),
-            "display-name": q.get("from-name", ""),
+            "from-uri": "",
+            "display-name": "",
             "video": "1" if q.get("video", "") == "1" else "0",
             "cancel": "1" if cancel else "0",
         }

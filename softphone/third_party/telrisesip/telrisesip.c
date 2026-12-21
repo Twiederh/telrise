@@ -19,6 +19,7 @@
 #include <rem.h>
 #include <baresip.h>
 #include "telrisesip.h"
+#include "telrisecodec.h"
 
 #if defined(_WIN32)
 #define strncasecmp _strnicmp
@@ -51,12 +52,111 @@ static struct {
 	struct mqueue *mq;
 } g;
 
+/* H.265 zur Gegenstelle (telrisecodec.h): zuletzt gesehen je Video, Prüfung einmal je Sekunde im baresip-Thread */
+enum { PEERS = 8, PEER_MS = 12000 };
+static struct { const struct video *vid; uint64_t bis; } g_peer[PEERS];
+static const struct video *g_biete[PEERS];
+static mtx_t g_peer_mx;
+static struct tmr g_codec_tmr;
+
 static once_flag g_once = ONCE_FLAG_INIT;
 
 static void g_init(void)
 {
 	(void)mtx_init(&g.lock, mtx_plain);
+	(void)mtx_init(&g_peer_mx, mtx_plain);
 	(void)cnd_init(&g.cond);
+}
+
+
+void telrisesip_peer_h265(const struct video *vid, bool kann)
+{
+	const uint64_t jetzt = tmr_jiffies();
+	int frei = -1;
+
+	if (!vid)
+		return;
+	mtx_lock(&g_peer_mx);
+	for (int i = 0; i < PEERS; i++) {
+		if (g_peer[i].vid == vid) {
+			frei = i;
+			break;
+		}
+		if (frei < 0 && g_peer[i].bis < jetzt)
+			frei = i;
+	}
+	if (frei >= 0) {
+		g_peer[frei].vid = vid;
+		g_peer[frei].bis = kann ? jetzt + PEER_MS : 0;
+	}
+	mtx_unlock(&g_peer_mx);
+}
+
+static bool peer_kann_h265(const struct video *vid)
+{
+	const uint64_t jetzt = tmr_jiffies();
+	bool ja = false;
+
+	mtx_lock(&g_peer_mx);
+	for (int i = 0; i < PEERS; i++)
+		ja = ja || (g_peer[i].vid == vid && g_peer[i].bis > jetzt);
+	mtx_unlock(&g_peer_mx);
+	return ja;
+}
+
+/* Darf der Kodierer von vid „ich kann H.265“ mitschicken? Nur wenn H.265 auf der eigenen Strecke ausgehandelt ist. */
+bool telrisesip_biete_h265(const struct video *vid)
+{
+	bool ja = false;
+
+	mtx_lock(&g_peer_mx);
+	for (int i = 0; i < PEERS; i++)
+		ja = ja || (vid && g_biete[i] == vid);
+	mtx_unlock(&g_peer_mx);
+	return ja;
+}
+
+static void codec_pruefen(struct call *call, void *arg)
+{
+	struct video *v = call_video(call);
+	const struct vidcodec *vc;
+	const struct sdp_format *f, *f265;
+	struct sdp_media *m;
+	unsigned *n = arg;
+
+	if (!v || !call_has_video(call) || !(vc = video_codec(v, true)))
+		return;
+	m = stream_sdpmedia(video_strm(v));
+	f265 = sdp_media_rformat(m, "H265");
+	if (f265 && f265->data && *n < PEERS) {
+		const bool neu = !telrisesip_biete_h265(v);
+		mtx_lock(&g_peer_mx);
+		g_biete[(*n)++] = v;
+		mtx_unlock(&g_peer_mx);
+		if (neu)                 /* der SEI-Block steht nur in Schlüsselbildern: gleich eins schicken */
+			video_req_keyframe(v);
+	}
+	const bool ja = f265 && f265->data && peer_kann_h265(v);
+	const char *soll = ja ? "H265" : "H264";
+	if (0 == str_casecmp(vc->name, soll))
+		return;
+	f = ja ? f265 : sdp_media_rformat(m, "H264");
+	if (f && f->data && 0 == video_encoder_set(v, f->data, f->pt, f->params))
+		info("telrisesip: Video jetzt mit %s\n", soll);
+}
+
+static void codec_timer(void *arg)
+{
+	unsigned n = 0;
+	(void)arg;
+
+	uag_filter_calls(codec_pruefen, NULL, &n);
+	mtx_lock(&g_peer_mx);
+	while (n < PEERS)
+		g_biete[n++] = NULL;
+	mtx_unlock(&g_peer_mx);
+	if (uag_call_count())
+		tmr_start(&g_codec_tmr, 1000, codec_timer, NULL);
 }
 
 
@@ -160,7 +260,9 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 		break;
 	case BEVENT_CALL_RINGING:     emit(TELRISESIP_CALL_RINGING, cid, peer, txt); break;
 	case BEVENT_CALL_PROGRESS:    emit(TELRISESIP_CALL_PROGRESS, cid, peer, txt); break;
-	case BEVENT_CALL_ESTABLISHED: emit(TELRISESIP_CALL_ESTABLISHED, cid, peer, txt); break;
+	case BEVENT_CALL_ESTABLISHED:
+		tmr_start(&g_codec_tmr, 300, codec_timer, NULL);
+		emit(TELRISESIP_CALL_ESTABLISHED, cid, peer, txt); break;
 	case BEVENT_CALL_CLOSED:      emit(TELRISESIP_CALL_CLOSED, cid, peer, txt); break;
 	case BEVENT_CALL_HOLD:        emit(TELRISESIP_CALL_HOLD, cid, peer, txt); break;
 	case BEVENT_CALL_RESUME:      emit(TELRISESIP_CALL_RESUME, cid, peer, txt); break;
@@ -488,6 +590,7 @@ static int thread_main(void *unused)
 		re_main(NULL);
 
 	/* Aufräumen im selben Thread */
+	tmr_cancel(&g_codec_tmr);
 	list_flush(&subl);
 	aufilt_unregister(&rec_filt);
 	telrisevideo_close();

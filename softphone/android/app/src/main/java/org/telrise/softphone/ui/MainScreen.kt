@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -44,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -85,6 +87,13 @@ fun MainScreen() {
     // Mitteilung angetippt: Unterhaltung zeigen
     LaunchedEffect(Chat.anforderung) { if (Chat.anforderung > 0) { tab = 2; showLog = false } }
 
+    // Nummer aus einem Link: ins Wählfeld
+    val wunsch = org.telrise.softphone.MainActivity.wahlwunsch.value
+    LaunchedEffect(wunsch) {
+        if (wunsch != null) { dialRequest = wunsch; tab = 0; showLog = false; org.telrise.softphone.MainActivity.wahlwunsch.value = null }
+    }
+    LaunchedEffect(Unit) { org.telrise.softphone.Medien.laden(); if (Chat.an) Chat.zieleLaden() }
+
     if (showLog) {
         LogScreen(onBack = { showLog = false })
         return
@@ -92,7 +101,7 @@ fun MainScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(when (tab) { 0 -> "Telrise Softphone"; 2 -> "Nachrichten"; else -> "Anrufe" }) },
+                title = { Text(when (tab) { 0 -> "Telrise Softphone"; 2 -> "Nachrichten"; 3 -> "Kollegen"; else -> "Anrufe" }) },
                 actions = {
                     IconToggleButton(checked = SipCore.doNotDisturb, onCheckedChange = { SipCore.switchDoNotDisturb(it) }) {
                         Icon(if (SipCore.doNotDisturb) Icons.Filled.DoNotDisturbOn else Icons.Outlined.DoNotDisturbOn,
@@ -110,8 +119,14 @@ fun MainScreen() {
             NavigationBar {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 },
                     icon = { Icon(Icons.Filled.Dialpad, null) }, label = { Text("Telefon") })
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 },
+                    icon = { Icon(Icons.Filled.People, null) }, label = { Text("Kollegen") })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Icon(Icons.Filled.History, null) }, label = { Text("Anrufe") })
+                    icon = {
+                        BadgedBox(badge = { if (org.telrise.softphone.Medien.neue > 0) Badge { Text("${org.telrise.softphone.Medien.neue}") } }) {
+                            Icon(Icons.Filled.History, null)
+                        }
+                    }, label = { Text("Anrufe") })
                 if (Chat.an || tab == 2) NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
                     icon = {
                         BadgedBox(badge = { if (Chat.ungelesen > 0) Badge { Text("${Chat.ungelesen}") } }) {
@@ -124,8 +139,26 @@ fun MainScreen() {
         when (tab) {
             0 -> PhoneScreen(Modifier.padding(pad), dialRequest) { dialRequest = null }
             2 -> ChatScreen(Modifier.padding(pad))
-            else -> HistoryScreen(Modifier.padding(pad)) { n -> dialRequest = n; tab = 0 }
+            3 -> KollegenScreen(Modifier.padding(pad)) { n -> Chat.oeffnen(n) }
+            else -> AnrufeScreen(Modifier.padding(pad)) { n -> dialRequest = n; tab = 0 }
         }
+    }
+}
+
+/** Anrufliste, Voicemail und Aufnahmen wie in der iOS-App */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AnrufeScreen(modifier: Modifier, onPick: (String) -> Unit) {
+    var teil by rememberSaveable { mutableIntStateOf(0) }
+    val neue = org.telrise.softphone.Medien.neue
+    Column(modifier.fillMaxSize()) {
+        androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            listOf("Anrufe", if (neue > 0) "Voicemail ($neue)" else "Voicemail", "Aufnahmen").forEachIndexed { i, t ->
+                SegmentedButton(selected = teil == i, onClick = { teil = i }, icon = {},
+                    shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 3)) { Text(t, maxLines = 1) }
+            }
+        }
+        if (teil == 0) HistoryScreen(Modifier, onPick) else MedienListe(Modifier, teil == 1)
     }
 }
 
@@ -156,10 +189,10 @@ private fun HistoryScreen(modifier: Modifier, onPick: (String) -> Unit) {
                         tint = if (e.missed) CallColors.hangup else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
-                headlineContent = { Text(e.number, color = if (e.missed) CallColors.hangup else MaterialTheme.colorScheme.onSurface) },
+                headlineContent = { Text(e.name.ifEmpty { SipCore.titel(e.peer) }, color = if (e.missed) CallColors.hangup else MaterialTheme.colorScheme.onSurface) },
                 supportingContent = {
                     val d = if (e.seconds > 0) " · %d:%02d".format(e.seconds / 60, e.seconds % 60) else ""
-                    Text(fmt.format(Date(e.time)) + d)
+                    Text((if (e.name.isEmpty()) "" else e.number + " · ") + fmt.format(Date(e.time)) + d)
                 },
                 trailingContent = {
                     IconButton(onClick = { SipCore.dial(e.number) }) { Icon(Icons.Filled.Phone, "Anrufen", tint = CallColors.answer) }

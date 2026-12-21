@@ -25,7 +25,9 @@ import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -90,11 +92,22 @@ fun PhoneScreen(modifier: Modifier = Modifier, dialRequest: String?, onDialConsu
             }
         }
 
-        val call = SipCore.calls.values.firstOrNull()
-        if (call != null) {
-            CallCard(call)
-            // weitere Gespräche (z.B. gehaltenes + neues) kurz darunter
-            for (other in SipCore.calls.values.drop(1)) OtherCallRow(other)
+        val alle = SipCore.calls.values.toList()
+        val klingeln = alle.filter { it.incoming && !it.established }
+        val call = alle.firstOrNull { it.established && !it.held } ?: alle.firstOrNull { !it.incoming && !it.established }
+            ?: alle.firstOrNull { it.established }
+        if (alle.isNotEmpty()) {
+            // Zweiter Anruf während eines Gesprächs: eigene Karte mit Annehmen und Ablehnen, das laufende wird dann gehalten
+            for (k in klingeln) CallCard(k)
+            if (call != null) CallCard(call)
+            for (other in alle) if (other !== call && other !in klingeln) OtherCallRow(other)
+            if (SipCore.konferenzMoeglich) {
+                androidx.compose.material3.Button(onClick = { SipCore.konferenz() }) {
+                    Icon(Icons.Filled.Groups, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Konferenz (${alle.count { it.established }} Gespräche)")
+                }
+            }
         } else {
             for (h in SipCore.held.values.toList()) HeldCard(h)
             Dialer(ctx, dialRequest, onDialConsumed)
@@ -139,7 +152,7 @@ private fun HeldCard(h: SipCore.Held) {
 private fun OtherCallRow(c: SipCore.Call) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(peerNumber(c.peer), modifier = Modifier.weight(1f), maxLines = 1)
+            Text(SipCore.titel(c), modifier = Modifier.weight(1f), maxLines = 1)
             Text(if (c.held) "Gehalten" else c.state, style = MaterialTheme.typography.labelMedium,
                 color = if (c.held) CallColors.held else MaterialTheme.colorScheme.onSurfaceVariant)
             if (c.held) {
@@ -154,10 +167,12 @@ private fun lastDialed(ctx: Context) = ctx.getSharedPreferences("telrise", Conte
 private fun setLastDialed(ctx: Context, v: String) =
     ctx.getSharedPreferences("telrise", Context.MODE_PRIVATE).edit().putString("lastDialed", v).apply()
 
-/** Nummer oder Adresse (name@domain) für die Wahl bereinigen */
-private fun cleanDial(raw: String, address: Boolean): String =
-    if (address) raw.trim().filter { it.isLetterOrDigit() || it in "@.-_+:" }
-    else raw.filter { it.isDigit() || it in "+*#" }
+/** Nummer oder Adresse (name@domain) für die Wahl bereinigen; „,,PIN“ aus einem Link bleibt */
+private fun cleanDial(raw: String, address: Boolean): String {
+    val (n, pin) = org.telrise.softphone.Eingabe.nachwahl(raw)
+    val rein = if (address) org.telrise.softphone.Eingabe.rein(n) else n.filter { it in '0'..'9' || it in "+*#" }
+    return if (rein.isEmpty() || pin.isEmpty()) rein else "$rein,,${pin.dropLast(1)}"
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -173,7 +188,7 @@ private fun Dialer(ctx: Context, dialRequest: String?, onDialConsumed: () -> Uni
         }
     }
 
-    fun dial() {
+    fun dial(video: Boolean = false) {
         if (number.isEmpty()) {                    // leer + Anrufen = Wahlwiederholung (erst anzeigen)
             number = lastDialed(ctx)
             addressMode = number.contains('@')
@@ -182,7 +197,7 @@ private fun Dialer(ctx: Context, dialRequest: String?, onDialConsumed: () -> Uni
         val n = cleanDial(number, addressMode)
         if (n.isEmpty()) return
         setLastDialed(ctx, n)
-        SipCore.dial(n)
+        SipCore.dial(n, video)
         number = ""
         addressMode = false
     }
@@ -231,7 +246,13 @@ private fun Dialer(ctx: Context, dialRequest: String?, onDialConsumed: () -> Uni
             }
             RoundButton(Icons.Filled.Phone, if (number.isEmpty()) "Wahlwiederholung" else "Anrufen",
                 CallColors.answer, size = 76.dp, enabled = number.isNotEmpty() || lastDialed(ctx).isNotEmpty()) { dial() }
-            Spacer(Modifier.size(56.dp))
+            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                if (number.isNotEmpty() && Settings(ctx).video) {
+                    IconButton(onClick = { dial(true) }) {
+                        Icon(Icons.Filled.Videocam, "Mit Video anrufen", tint = CallColors.answer)
+                    }
+                }
+            }
         }
     }
 }

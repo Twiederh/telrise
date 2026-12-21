@@ -19,7 +19,8 @@ class TelriseMessagingService : FirebaseMessagingService() {
         SipCore.init(applicationContext)
         val data = message.data
         // Mitteilungen von telrise: Gespräch auf einem anderen Gerät gehalten / nicht mehr gehalten
-        if (data["type"] == "held" || data["type"] == "heldEnd" || data["type"] == "server") {
+        if (data["type"] == "held" || data["type"] == "heldEnd" || data["type"] == "server" ||
+            data["type"] == "lobby") {
             android.os.Handler(android.os.Looper.getMainLooper()).post { SipCore.onAppEvent(HashMap(data)) }
             return
         }

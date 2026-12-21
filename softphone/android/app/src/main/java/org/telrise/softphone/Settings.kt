@@ -89,6 +89,42 @@ class Settings(ctx: Context) {
             return fresh
         }
 
+    /** Zweiter Server der Anlage (Redundanz): "host|port|domain|web", leer = keiner */
+    var zweitserver: Zweitserver?
+        get() = str("zweitserver").split('|').takeIf { it.size == 4 && it[0].isNotEmpty() }
+            ?.let { Zweitserver(it[0], it[1].toIntOrNull() ?: 5062, it[2], it[3]) }
+        set(v) = put("zweitserver", v?.let { "${it.host}|${it.port}|${it.domain}|${it.web}" } ?: "")
+    /** Rand-Proxys: dieselbe Anlage, wenn das Gateway nicht antwortet (gleicher Port, Zertifikat des Gateways) */
+    var ausweich: List<String>
+        get() = str("ausweich").split(',').filter { it.isNotEmpty() }
+        set(v) = put("ausweich", v.joinToString(","))
+    /** Vom Administrator: Aufnehmen in den Softphones erlaubt */
+    var aufnahmeErlaubt: Boolean
+        get() = prefs.getBoolean("aufnahmeErlaubt", true)
+        set(v) = prefs.edit().putBoolean("aufnahmeErlaubt", v).apply()
+    /** Code „gehaltene Gespräche zusammenschalten“ der Anlage; leer = gibt es nicht */
+    var konferenzCode: String
+        get() = str("konferenzCode")
+        set(v) = put("konferenzCode", v)
+
+    // eigene Einstellungen
+    var anzeigename: String
+        get() = str("anzeigename")
+        set(v) = put("anzeigename", v.filter { it != '"' && it != ';' && it != '<' && it != '>' }.trim())
+    var video: Boolean
+        get() = prefs.getBoolean("video", true)
+        set(v) = prefs.edit().putBoolean("video", v).apply()
+    /** Interne Gespräche auf diesem Gerät aufnehmen (externe nimmt die Anlage auf) */
+    var lokaleAufnahme: Boolean
+        get() = prefs.getBoolean("lokaleAufnahme", true)
+        set(v) = prefs.edit().putBoolean("lokaleAufnahme", v).apply()
+    /** Namen der Anrufer aus den Kontakten des Geräts */
+    var kontakte: Boolean
+        get() = prefs.getBoolean("kontakte", false)
+        set(v) = prefs.edit().putBoolean("kontakte", v).apply()
+    fun codecAn(name: String) = prefs.getBoolean("codec_$name", true)
+    fun setCodec(name: String, an: Boolean) = prefs.edit().putBoolean("codec_$name", an).apply()
+
     /** „Nicht stören“: Konto ohne Anmeldung, Kamailio stellt diesem Gerät nichts zu (weder Push noch INVITE). */
     /** Kurzer Ton bei einer neuen Nachricht, wenn die Unterhaltung gerade offen ist */
     var chatTon: Boolean
@@ -108,6 +144,15 @@ class Settings(ctx: Context) {
     val mobilePoolName: String
         get() = "MOB" + extension.filter { it.isDigit() }
 
-    /** Codecs in der Reihenfolge, wie die anderen Apps sie anbieten. */
-    val codecList: String = "G722/16000/1,PCMA/8000/1,PCMU/8000/1,opus/48000/1"
+    /** Codecs in der Reihenfolge, wie die anderen Apps sie anbieten; alle abgeschaltet gilt wie alle an. */
+    val codecList: String
+        get() = CODECS.filter { codecAn(it.first) }.ifEmpty { CODECS }.joinToString(",") { it.second }
+
+    data class Zweitserver(val host: String, val port: Int, val domain: String, val web: String)
+
+    companion object {
+        val CODECS = listOf("G722" to "G722/16000/1", "PCMA" to "PCMA/8000/1", "PCMU" to "PCMU/8000/1",
+            "opus" to "opus/48000/1")
+        val CODEC_NAMEN = mapOf("G722" to "G.722 (HD)", "PCMA" to "G.711 A-law", "PCMU" to "G.711 µ-law", "opus" to "Opus")
+    }
 }

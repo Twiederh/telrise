@@ -51,11 +51,15 @@ object CallNotification {
         nm.deleteNotificationChannel("incoming")
     }
 
-    /** "sip:+49…@host" → "+49…" für die Anzeige */
-    fun displayName(peer: String): String =
-        peer.removePrefix("sip:").removePrefix("sips:").substringBefore('@').ifEmpty { peer }
+    /** "sip:+49…@host" → "+49…"; bei Namen die ganze Adresse (name@example.de), damit der Rückruf dorthin geht */
+    fun displayName(peer: String): String {
+        val adr = peer.removePrefix("sips:").removePrefix("sip:").substringBefore(';').substringBefore('?')
+        val user = adr.substringBefore('@')
+        if (user.isEmpty()) return peer
+        return if ('@' in adr && user.any { it.isLetter() }) user + "@" + adr.substringAfter('@').substringBefore(':') else user
+    }
 
-    fun showIncoming(ctx: Context, callId: String, peer: String) {
+    fun showIncoming(ctx: Context, callId: String, name: String) {
         ensureChannel(ctx)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val req = callId.hashCode()
@@ -83,11 +87,11 @@ object CallNotification {
             Intent(ctx, CallActionReceiver::class.java).setAction(ACTION_DECLINE).putExtra(EXTRA_CALL, callId),
             flags
         )
-        val caller = Person.Builder().setName(displayName(peer)).setImportant(true).build()
+        val caller = Person.Builder().setName(name).setImportant(true).build()
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
             .setContentTitle("Eingehender Anruf")
-            .setContentText(displayName(peer))
+            .setContentText(name)
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -107,6 +111,34 @@ object CallNotification {
     fun cancel(ctx: Context, callId: String) {
         NotificationManagerCompat.from(ctx).cancel(callId.hashCode())
     }
+
+    /** Jemand wartet in der Lobby eines Jitsi-Raums: Tippen öffnet den Raum (nur https) */
+    fun showLobby(ctx: Context, raum: String, gast: String, url: String) {
+        if (!url.startsWith("https://")) return
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("lobby", "Lobby einer Konferenz", NotificationManager.IMPORTANCE_HIGH))
+        val id = ("lobby:$raum:$gast").hashCode()
+        // Long-Poll und Push melden dasselbe: nur einmal zeigen
+        val jetzt = System.currentTimeMillis()
+        if (lobbyGezeigt[id]?.let { jetzt - it < 30_000 } == true) return
+        lobbyGezeigt[id] = jetzt
+        val open = PendingIntent.getActivity(ctx, id, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(ctx, "lobby")
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle("Lobby $raum")
+            .setContentText("${gast.ifEmpty { "Jemand" }} wartet – tippen zum Öffnen")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(id, n)
+        } catch (e: SecurityException) {
+            SipCore.post("Benachrichtigung nicht erlaubt: ${e.message}")
+        }
+    }
+    private val lobbyGezeigt = HashMap<Int, Long>()
 
     private fun heldId(callId: String) = ("held:" + callId).hashCode()
 

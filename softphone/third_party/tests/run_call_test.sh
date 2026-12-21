@@ -49,3 +49,16 @@ for vc in H264 H265; do
   echo "Bildschirm $vc: $(grep -o 'screen .*' $T/av.txt | tr '\n' ' ')"
   grep -q "screen on (ohne Auswahl) 19" $T/av.txt && grep -q "screen off 0" $T/av.txt || exit 1
 done
+
+# Umschalten (telrisecodec.h): beginnt mit H.264, zwischen zwei Telrise-Apps geht es mit H.265 weiter …
+for paar in "H264,H265 H264,H265 ja" "H264,H265 H264 nein"; do
+  p=(${=paar})
+  (LOGALL=1 VCODEC=$p[2] $T/test_call B 15150 > $T/bc.txt 2>&1 &)
+  sleep 1
+  DAUER=4 LOGALL=1 VCODEC=$p[1] $T/test_call A 15160 "sip:B@$IP:15150" > $T/ac.txt 2>&1
+  sleep 1.5
+  pkill -f "$T/test_call" || true
+  n=$(cat $T/ac.txt $T/bc.txt | grep -c 'Video jetzt mit H265' || true)
+  echo "A $p[1], B $p[2]: $n mal auf H265 umgeschaltet, $(cat $T/ac.txt | grep -o 'A video remote=[0-9]*'), $(cat $T/bc.txt | grep -o 'B video remote=[0-9]*')"
+  if [ $p[3] = ja ]; then [ $n -ge 2 ]; else [ $n -eq 0 ]; fi || { grep -h -iE "telrisevideo|jetzt|video enc" $T/ac.txt $T/bc.txt | head -30; exit 1; }
+done

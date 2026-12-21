@@ -21,7 +21,7 @@
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #endif
 #include <re.h>
-#include <re_h265.h>
+#include "telrisecodec.h"
 #include <rem.h>
 #include <baresip.h>
 #include "telrisesip.h"
@@ -760,6 +760,8 @@ static void enc_out(void *refcon, void *srcref, OSStatus status, VTEncodeInfoFla
 			if (i + 1 >= count)
 				break;
 		}
+		if (!st->h265 && telrisesip_biete_h265(st->vid))
+			write_nal(st->out, telrise_sei, sizeof(telrise_sei));
 	}
 
 	CMBlockBufferRef bb = CMSampleBufferGetDataBuffer(sb);
@@ -917,6 +919,7 @@ static int enc_encode(struct videnc_state *st, bool update, const struct vidfram
 /* ---------------------------------------------------------------- Dekodierer */
 
 struct viddec_state {
+	const struct video *vid;
 	bool h265;
 	struct mbuf *mb;       /* Annex-B des aktuellen Bildes */
 	size_t frag_start;
@@ -987,7 +990,7 @@ static void dec_out(void *refcon, void *srcref, OSStatus status, VTDecodeInfoFla
 static int dec_update(struct viddec_state **vdsp, const struct vidcodec *vc, const char *fmtp,
 		      const struct video *vid)
 {
-	(void)fmtp; (void)vid;
+	(void)fmtp;
 	if (!vdsp || !vc)
 		return EINVAL;
 	if (*vdsp)
@@ -996,6 +999,7 @@ static int dec_update(struct viddec_state **vdsp, const struct vidcodec *vc, con
 	if (!st)
 		return ENOMEM;
 	st->h265 = 0 == str_casecmp(vc->name, "H265");
+	st->vid = vid;
 	st->mb = mbuf_alloc(65536);
 	if (!st->mb) {
 		mem_deref(st);
@@ -1060,7 +1064,7 @@ static int dec_frame(struct viddec_state *st, struct vidframe *frame, bool *intr
 {
 	const uint8_t *start = st->mb->buf, *end = st->mb->buf + st->mb->end;
 	struct mbuf *avcc = mbuf_alloc(st->mb->end + 64);
-	bool key = false;
+	bool key = false, sei = false;
 	int err = 0;
 
 	if (!avcc)
@@ -1080,6 +1084,8 @@ static int dec_frame(struct viddec_state *st, struct vidframe *frame, bool *intr
 				set_ps(st, (int)t - 32, r, n);
 			else if (!st->h265 && (t == 7 || t == 8))
 				set_ps(st, t == 7 ? 0 : 1, r, n);
+			else if (!st->h265 && telrise_sei_h265(r, n))
+				sei = true;
 			else {
 				if (st->h265 ? (t >= 16 && t <= 21) : t == 5)
 					key = true;
@@ -1090,6 +1096,8 @@ static int dec_frame(struct viddec_state *st, struct vidframe *frame, bool *intr
 		r = next;
 	}
 	*intra = key;
+	if (key)
+		telrisesip_peer_h265(st->vid, st->h265 || sei);
 
 	if (!st->sess || st->ps_changed) {
 		err = dec_open(st);
@@ -1373,9 +1381,9 @@ static struct vidisp *disp;
 int telrisevideo_init(void)
 {
 	int err;
-	/* H265 zuerst: sparsamer; Gegenstellen ohne H265 nehmen H264 */
-	vidcodec_register(baresip_vidcodecl(), &vc_h265);
+	/* H264 zuerst; auf H265 schaltet telrisesip.c um, wenn die Gegenstelle es versteht (telrisecodec.h) */
 	vidcodec_register(baresip_vidcodecl(), &vc_h264);
+	vidcodec_register(baresip_vidcodecl(), &vc_h265);
 	err = vidsrc_register(&camsrc, baresip_vidsrcl(), "telrisecam", cam_alloc, NULL);
 #if TARGET_OS_OSX
 	err |= vidsrc_register(&scrsrc, baresip_vidsrcl(), "telrisescreen", (vidsrc_alloc_h *)scr_alloc, NULL);

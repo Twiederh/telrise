@@ -7,7 +7,7 @@
 #
 # Voraussetzung: Android-SDK mit NDK 27.2.12479018 und CMake 3.22.1 unter ~/Library/Android/sdk
 #   (oder ANDROID_SDK_ROOT / ANDROID_NDK_HOME setzen).
-# Ergebnis: third_party/build/android/<abi>/libtelrisesip.a (Video-Teil über telrisevideo_stub.c)
+# Ergebnis: third_party/build/android/<abi>/libtelrisesip.a (Video-Teil: telrisevideo_android.c)
 set -eu
 cd "${0:A:h}"
 TP=$PWD
@@ -38,7 +38,7 @@ done
 [ -f $TOOLCHAIN ] || { echo "FEHLER: NDK nicht gefunden ($NDK)"; exit 1; }
 
 mkdir -p $P/lib $P/include $B
-rm -rf $B/re $B/baresip $B/opus $B/telrisesip.o $B/telrisevideo_stub.o
+rm -rf $B/re $B/baresip $B/opus $B/telrisesip.o $B/telrisevideo_android.o
 echo "=== android $ABI (API $API, NDK $(basename $NDK))"
 
 common=(-G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
@@ -101,11 +101,11 @@ cmake --build $B/baresip -j $JOBS --target baresip >> $B/baresip.log 2>&1 \
 # Definitionen von libre (wie build.sh): die C-Schicht muss dieselben Strukturen sehen
 redefs=(${=$(sed -n 's/^C_DEFINES = //p' $B/re/CMakeFiles/re-objs.dir/flags.make | tr ' ' '\n' | grep -v '"')})
 
-# C-Schicht; Android hat keine Videoschicht, daher der Stub (wie unter Windows)
+# C-Schicht mit Video über AMediaCodec
 $CC -O2 -fPIC -std=c11 -I$P/include/re -I$P/include -I$SRC/baresip/include ${redefs[@]} \
   -c $TP/telrisesip/telrisesip.c -o $B/telrisesip.o
-$CC -O2 -fPIC -I$P/include/re -I$P/include -I$SRC/baresip/include -I$TP/telrisesip ${redefs[@]} \
-  -c $TP/telrisesip/telrisevideo_stub.c -o $B/telrisevideo_stub.o
+$CC -O3 -fPIC -Wall -I$P/include/re -I$P/include -I$SRC/baresip/include -I$TP/telrisesip ${redefs[@]} \
+  -c $TP/telrisesip/telrisevideo_android.c -o $B/telrisevideo_android.o
 
 # alles in eine statische Bibliothek
 libs=($B/baresip/libbaresip.a $P/lib/libre.a $P/lib/libg722.a \
@@ -114,7 +114,7 @@ libs+=($(find $B/baresip/modules -name '*.a'))
 # MRI-Skript: Archive zusammenführen (ADDLIB), Objekte einzeln (ADDMOD)
 {
   echo "CREATE $B/libtelrisesip.a"
-  for o in $B/telrisesip.o $B/telrisevideo_stub.o; do echo "ADDMOD $o"; done
+  for o in $B/telrisesip.o $B/telrisevideo_android.o; do echo "ADDMOD $o"; done
   for a in $libs; do echo "ADDLIB $a"; done
   echo "SAVE"
   echo "END"
