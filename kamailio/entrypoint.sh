@@ -830,6 +830,8 @@ db_dump() {
   kamcmd -s unix:/run/kamailio/kamailio_ctl db_text.dump >/dev/null 2>&1 || true
 }
 stop() {
+  # Wird die ganze Anlage neu gestartet, legt Asterisk vorher alle Gespräche auf: diese BYE noch zustellen
+  [ "$ANLAGE" = asterisk ] && sleep 4
   db_dump
   kill -TERM $KPID 2>/dev/null || true
   wait $KPID || true

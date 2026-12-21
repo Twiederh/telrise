@@ -162,6 +162,7 @@ class Fehler(Exception):
 # .env
 
 _ZEILE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
+AUFLEGEN_WARTEN = 3          # s: Zeit für das Auflegen vor einem Neustart der Telefonie
 _SCHLUESSEL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _UNGEQUOTET = re.compile(r"[A-Za-z0-9_.,:/@+%=-]*")
 
@@ -608,6 +609,15 @@ class Agent:
     def compose(self, *args):
         return ["compose", "-p", PROJEKT, "--project-directory", str(self.ziel), *args]
 
+    def _gespraeche_beenden(self, dienste):
+        """Vor einem Eingriff an Asterisk, Kamailio oder rtpengine alle Gespräche auflegen, solange noch alles läuft:
+        Danach kennt die Anlage sie nicht mehr, und die Telefone blieben ohne Ton offen. Scheitert das, geht es weiter."""
+        if not {"asterisk", "kamailio", "rtpengine"} & set(dienste):
+            return
+        rc, out = self.docker(self.compose("exec", "-T", "asterisk", "asterisk", "-rx", "channel request hangup all"))
+        if rc == 0 and "Requested Hangup" in out:
+            time.sleep(AUFLEGEN_WARTEN)          # BYE an beide Seiten, über Kamailio
+
     def _muss(self, args, was):
         rc, out = self.docker(args)
         if rc != 0:
@@ -847,6 +857,7 @@ class Agent:
             if rc != 0:
                 raise Fehler(f"Image der Version {tag[:7]} nicht verfügbar, nichts angehalten: {_ende(out)}")
         self._schritt(aid, "Dienste anhalten")
+        self._gespraeche_beenden(self._dienste_ohne_agent(env))
         self._muss(self.compose("stop", *self._dienste_ohne_agent(env)), "Anhalten der Dienste")
         self._schritt(aid, f"Sicherung {name} einspielen")
         args = ["run", "--rm", "--user", "0"]
@@ -1097,6 +1108,7 @@ class Agent:
             env_setzen(self.env_datei, {"IMAGE_TAG": alt_tag})
             raise Fehler(f"Laden der Images fehlgeschlagen, Version bleibt {alt_tag[:7]}: {_ende(out)}")
         self._schritt(aid, "Dienste starten")
+        self._gespraeche_beenden(DIENSTE)
         rc, out = self.docker(self.compose("up", "-d", *self._dienste_ohne_agent(env_lesen(self.env_datei))))
         if rc != 0:
             grund = f"Start der neuen Version fehlgeschlagen: {_ende(out, 200)}"
@@ -1424,7 +1436,11 @@ class Agent:
                 dienst = pfad[len("/neustart/"):]
                 if dienst not in DIENSTE:
                     return 400, {"fehler": "Unbekannter Dienst"}
-                return self._exklusiv(lambda: self._ausfuehren(self.compose("restart", dienst), "Neustart"))
+
+                def neu():
+                    self._gespraeche_beenden([dienst])
+                    return self._ausfuehren(self.compose("restart", dienst), "Neustart")
+                return self._exklusiv(neu)
             if pfad == "/module":
                 nur("PUT")
                 return self._module_setzen(self._koerper(environ))
@@ -1569,6 +1585,7 @@ class Agent:
             neu = {MODULE[m] for m in an if m not in vorher}
             neu |= {d for k in werte if k != "COMPOSE_PROFILES" for d in UMGEBUNG_DIENSTE.get(k, ())}
             dienste = [d for d in self._dienste_ohne_agent(env_lesen(self.env_datei)) if d in neu]
+            self._gespraeche_beenden(dienste)
             status = (self._ausfuehren(self.compose("up", "-d", "--remove-orphans", "--no-deps", *dienste), "Start")
                       if dienste else (200, {"ok": True}))
             # Dienste ausgeschalteter Module: --remove-orphans entfernt sie je nach Compose-Version nicht.
@@ -1622,6 +1639,7 @@ class Agent:
         self._schritt(aid, "Dienste neu: " + ", ".join(betroffen))
         # nur die betroffenen Dienste, ohne Abhängigkeiten: Ein volles up -d erzeugte direkt nach install.sh die ganze
         # Anlage neu (Compose des Hosts und des Agenten berechnen den Konfig-Hash verschieden), Asterisk eingeschlossen
+        self._gespraeche_beenden(betroffen)
         rc, out = self.docker(self.compose("up", "-d", "--no-deps", *betroffen)) if betroffen else (0, "")
         grund = f"Start fehlgeschlagen: {_ende(out, 300)}" if rc != 0 else ""
         if not grund and not self._gesund_warten(aid):

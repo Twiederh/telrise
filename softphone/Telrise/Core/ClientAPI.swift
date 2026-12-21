@@ -45,6 +45,8 @@ enum ClientAPI {
         var pushKeyID: String?
         /// Chat intern eingeschaltet (fehlt bei älterem telrise: aus)
         var chat: Bool?
+        /// Code „Konferenz“ (gehaltene Gespräche zusammenschalten, *3); leer oder fehlt: gibt es nicht
+        var konferenz: String?
         /// Nur mit gekoppeltem zweiten Server
         var server: [Server]?
 
@@ -56,7 +58,7 @@ enum ClientAPI {
             case cmeHost = "cme_host"
             case pushKey = "push_key"
             case pushKeyID = "push_key_id"
-            case chat, server
+            case chat, server, konferenz
         }
     }
 

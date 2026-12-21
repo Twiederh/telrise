@@ -26,7 +26,7 @@ final class CallKitProvider: NSObject {
     private override init() {
         let config = CXProviderConfiguration()
         config.supportsVideo = true
-        config.maximumCallGroups = 2
+        config.maximumCallGroups = 4          // Konferenz: zwei gehaltene Gespräche und der Anruf an *3
         config.maximumCallsPerCallGroup = 1
         config.supportedHandleTypes = [.phoneNumber, .emailAddress, .generic]
         config.includesCallsInRecents = true

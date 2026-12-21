@@ -1290,7 +1290,17 @@ def main() -> None:
     Api.bruecke = bruecke
     server = ThreadingHTTPServer(("0.0.0.0", API_PORT), Api)
     threading.Thread(target=server.serve_forever, daemon=True, name="api").start()
-    GLib.MainLoop().run()
+    schleife = GLib.MainLoop()
+
+    def ende() -> bool:
+        """Anhalten (Update): alle Teilnehmer auflegen, sonst blieben ihre Geräte in der Konferenz stehen"""
+        for r in list(bruecke.raeume.values()):
+            for t in list(r.teilnehmer.values() if isinstance(r.teilnehmer, dict) else r.teilnehmer):
+                bruecke.beenden(t)
+        GLib.timeout_add(1500, schleife.quit)
+        return False
+    GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, ende)
+    schleife.run()
 
 
 if __name__ == "__main__":

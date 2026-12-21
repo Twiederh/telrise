@@ -59,6 +59,7 @@ class Daten:
     ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn telrise nicht antwortet)
     fuer_nummer: str = "durchwahl"  # Anruf auf fremde Rufnummer: durchwahl (700) | ganz (+496109508700) | aus
     amt: bool = False               # Amtsholung: 0 vor Nummern nach draußen (Einstellung in telrise-anlage)
+    adhoc: bool = True              # Modul Konferenzräume: *3 (Konferenz aus gehaltenen Gesprächen)
     passiv: bool = False            # Redundanz (redundanz.py): Der andere Server meldet die Leitungen an
 
 
@@ -81,6 +82,7 @@ HINWEIS = "/etc/asterisk/cme/sounds/rec-notice"    # Ansage "Das Gespräch wird 
 AUFNAHME_DATEI = "/var/spool/asterisk/aufnahme"    # Eingang des Recorders, so sieht Asterisk ihn (aufnahme.EINGANG_ASTERISK)
 FERTIG = "/usr/local/bin/aufnahme-fertig"          # asterisk/aufnahme-fertig
 ECHOTEST = "*43"    # Testanruf: eigener Ton kommt zurück (fester Kontext echotest, Assistent und Statusseite hören mit)
+KONFERENZ = "*3"    # gehaltene Gespräche der eigenen Nummer zur Konferenz zusammenschalten (konferenz-adhoc)
 RAUM_EVENT = "UserEvent(AufnahmeRaum,Kanal: ${CHANNEL(name)})"     # aufnahme.py schließt die Datei der Leitung ab
 
 
@@ -355,6 +357,7 @@ def extensions(d: Daten) -> str:
            "; Übernehmen (INVITE mit Replaces) braucht ein vorhandenes Ziel, der Wählplan läuft dabei nicht",
            "exten => uebernehmen,1,Hangup(21)",
            "exten => *8,1,Goto(holen,s,1)",
+           *([f"exten => {KONFERENZ},1,Goto(konferenz-adhoc,s,1)"] if d.adhoc else []),
            *(["exten => *98,1,Goto(abfragen,s,1)", "exten => _*98X!,1,Goto(abfragen,${EXTEN:3},1)"] if d.voicemail else []),
            f"exten => {ECHOTEST},1,Goto(echotest,s,1)",
            # Anruf von draußen an name@<eigene Domain>: Kamailio nennt das Ziel (nur Ziffern) und die Adresse des Anrufers.

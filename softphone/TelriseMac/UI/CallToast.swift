@@ -500,6 +500,9 @@ struct CallToastView: View {
                         sip.setMuted(!sip.micMuted)
                     }
                 }
+                if case .softphone = t.source, sip.konferenzMoeglich {
+                    RoundKey(symbol: "person.3.fill", color: .blue, help: "Konferenz: alle laufenden Gespräche zusammenschalten") { sip.konferenz() }
+                }
                 if settings.aufnahmeErlaubt {
                     RoundKey(symbol: rec.isOn ? "stop.fill" : "record.circle",
                              color: rec.isOn ? .red.opacity(0.85) : Color(white: 0.5),

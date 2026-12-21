@@ -107,6 +107,9 @@ class Halten:
         art, kanal = event.get("Event"), event.get("Channel", "")
         if not kanal.startswith(KANAL):
             return
+        if art == "UserEvent" and event.get("UserEvent") == "Konferenz":
+            threading.Thread(target=self._konferenz, args=(kanal, event.get("Nummer", "")), daemon=True, name="konferenz").start()
+            return
         if art == "Hold":
             self._hold(event, kanal)
         elif art in ("Unhold", "Hangup"):
@@ -135,6 +138,29 @@ class Halten:
             self.liste.append(Gehalten(nummer, kanal, dlg, self.uhr() + self.warten))
         self._speichern(nummer)
         self._ruf_beenden(nummer)                   # gilt dem älteren, holen lässt sich jetzt das neue
+
+    def _konferenz(self, kanal: str, nummer: str) -> None:
+        """*3: Gegenseiten aller gehaltenen Gespräche der Nummer in den Raum adhoc-<nummer> (Kontext konferenz-adhoc). Der
+        Anrufer wartet auf KONFOK und kommt dann dazu. Seine alten Verbindungen enden von selbst, sobald die Gegenseite
+        weg ist; hält er schon eine Konferenz, legt telrise diese alte Verbindung auf, wenn er mit der neuen darin ist."""
+        with self.lock:
+            dran = [g for g in self.liste if g.nummer == nummer and g.kanal != kanal]
+        dabei, alte = 0, []
+        for g in dran:
+            if self.ami.getvar(g.kanal, "KONFRAUM") == nummer:
+                alte.append(g.kanal)
+                continue
+            gegen = self.ami.getvar(g.kanal, "BRIDGEPEER")
+            if not gegen or "," in gegen:
+                continue
+            r = self.ami.action("Redirect", Channel=gegen, Context="konferenz-adhoc", Exten=nummer, Priority="1")
+            dabei += r.get("Response") == "Success"
+        self.ami.action("Setvar", Channel=kanal, Variable="KONFOK", Value=str(dabei + len(alte)))
+        print(f"Konferenz von {nummer}: {dabei} Gespräch(e) zusammengeschaltet", flush=True)
+        if alte:
+            time.sleep(1.5)
+            for k in alte:
+                self.ami.action("Hangup", Channel=k, Cause="16")
 
     def _speichern(self, nummer: str) -> None:
         kanal = next((g.kanal for g in reversed(self.liste) if g.nummer == nummer), "")

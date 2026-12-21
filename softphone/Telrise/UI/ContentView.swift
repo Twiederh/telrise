@@ -399,6 +399,12 @@ struct TelefonView: View {
                         CallKitProvider.shared.requestEnd(callId: call.id)
                     }
                 }
+                if sip.konferenzMoeglich {
+                    Button { sip.konferenz() } label: {
+                        Label("Konferenz (\(sip.calls.filter { $0.isEstablished }.count) Gespräche)", systemImage: "person.3.fill")
+                    }
+                    .buttonStyle(.bordered)
+                }
                 if settings.videoEnabled && !small {
                     Button { sip.setVideo(callId: call.id, enabled: !call.hasVideo) } label: {
                         Label(call.hasVideo ? "Video aus" : "Video einschalten",

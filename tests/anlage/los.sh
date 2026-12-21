@@ -484,6 +484,7 @@ if [ "${OHNE_STANDORTE:-}" ]; then STANDORT_PUB=""; fi
     NEUSTART) dc kill anlage-asterisk; dc start anlage-asterisk ;;
     NEUANLEGEN) dc rm -sf anlage-asterisk; dc up -d --no-deps anlage-asterisk ;;   # wie bei einem Deployment
     SPOOLLEER) dc exec -T anlage-asterisk sh -c 'rm -rf /var/spool/asterisk/voicemail/default/*' ;;
+    ASTERISKSTOPP) dc stop anlage-asterisk; dc start anlage-asterisk ;;
     WEBAUS) dc kill anlage-web ;;
     WEBAN) dc start anlage-web ;;
     SPRACHEAUS) dc stop sprache ;;

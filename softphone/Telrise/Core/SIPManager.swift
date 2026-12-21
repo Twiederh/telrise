@@ -705,6 +705,20 @@ final class SIPManager: ObservableObject {
         return dial(uri, from: nil, replaces: nil, remote: uri, name: "", video: false, ruhend: true)
     }
 
+    /// Laufende Gespräche zur Konferenz zusammenschalten: alle halten, dann den Code der Anlage wählen (wie an jedem Telefon)
+    var konferenzMoeglich: Bool {
+        !settings.konferenzCode.isEmpty && calls.filter { $0.isEstablished }.count >= 2
+    }
+
+    func konferenz() {
+        guard konferenzMoeglich else { return }
+        for c in calls where c.isEstablished && !c.isPaused { setHeld(callId: c.id, held: true) }
+        let code = settings.konferenzCode
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {        // die Anlage muss das Halten erst kennen
+            MainActor.assumeIsolated { CallCenter.shared.startOutgoing(number: code, video: false) }
+        }
+    }
+
     /// Nicht auf dem Hauptthread warten: Beim Annehmen startet baresip Ton und ggf. Kamera, und AVFoundation
     /// braucht dafür teils den Hauptthread (sonst hängen beide, CallKit bekommt das fulfill nie).
     func accept(callId: String) {

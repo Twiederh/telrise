@@ -134,7 +134,11 @@ class Welt:
         return self.gesund_ok
 
     def docker_aufrufe(self):
-        return [e[1] for e in self.log if e[0] == "docker"]
+        """ohne das Auflegen vor einem Neustart (aufgelegt())"""
+        return [e[1] for e in self.log if e[0] == "docker" and e[1][-1] != "channel request hangup all"]
+
+    def aufgelegt(self):
+        return [i for i, e in enumerate(self.log) if e[0] == "docker" and e[1][-1] == "channel request hangup all"]
 
     def liste_abrufe(self):
         return [e for e in self.log if e[0] == "github" and not e[1].endswith(".yml") and "/compare/" not in e[1]]
@@ -553,6 +557,7 @@ check(a["zustand"] == "fertig", f"Zurück fertig ({a['meldung']})")
 neu_aufrufe = w.docker_aufrufe()[n:]
 check(neu_aufrufe[0] == ["image", "inspect", f"ghcr.io/twiederh/telrise:{ALT}"], "Zurück: zuerst Image der Zielversion geprüft")
 neu_aufrufe = neu_aufrufe[1:]
+check(any(w.log[j][0] == "docker" and "stop" in w.log[j][1] for j in range(w.aufgelegt()[-1] + 1, len(w.log))), "Zurück: vorher Gespräche aufgelegt")
 check(neu_aufrufe[0] == compose(w, "stop", "web", "asterisk", "kamailio", "rtpengine", "relay", "traefik"), "Zurück: erst anhalten")
 check(neu_aufrufe[1][:2] == ["run", "--rm"] and neu_aufrufe[1][-5:-1] == ["sh", "-c", agent.EINSPIELEN_SH, "sh"]
       and "cme_config:/q/config" in neu_aufrufe[1], "Zurück: Sicherung eingespielt")

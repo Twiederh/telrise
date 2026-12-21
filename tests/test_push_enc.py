@@ -281,7 +281,7 @@ print(os.path.exists(tempfile.gettempdir() + "/telrise-demo-push/zentrale"))
 aus = subprocess.run([sys.executable, "-c", CME, tempfile.mkdtemp(), ROOT], capture_output=True, text=True)
 assert aus.returncode == 0, aus.stderr[-2000:]
 zeilen = aus.stdout.strip().splitlines()
-assert json.loads(zeilen[-3]) == ["auth", "chat", "cme_host", "cme_ip", "deskphone", "device_name", "ext", "gateway", "localpush",
+assert json.loads(zeilen[-3]) == ["auth", "chat", "cme_host", "cme_ip", "deskphone", "device_name", "ext", "gateway", "konferenz", "localpush",
                                   "mobile_auth", "number", "ok", "recording", "version", "voicemail"], zeilen[-3]
 assert json.loads(zeilen[-2]) == ["number", "password"], zeilen[-2]
 assert zeilen[-1] == "False", zeilen[-1]

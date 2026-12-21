@@ -100,4 +100,18 @@ chmod -R g+rwX,u+rwX /etc/asterisk/cme /var/spool/asterisk/voicemail
 if [ -d /var/spool/asterisk/aufnahme ]; then chmod 775 /var/spool/asterisk/aufnahme; fi
 
 echo "Asterisk (Betrieb ${ANLAGE}): HOST_IP=${HOST_IP} CME_IP=${CME_IP:-} LOCAL_NET=${LOCAL_NET} RTP ${RTP_START}-${RTP_END} Sprache ${SPRACHE_URL:-ws://sprache:9091}"
-exec asterisk -f -U asterisk -G asterisk -vv
+# Beim Anhalten (Update, Neustart) erst alle Gespräche auflegen: Von selbst beendet Asterisk sie bei SIGTERM nicht, die
+# Telefone blieben ohne Ton offen. Kamailio wartet beim Anhalten so lange (kamailio/entrypoint.sh), Docker gibt 10 s.
+asterisk -f -U asterisk -G asterisk -vv &
+APID=$!
+stop() {
+  trap '' TERM INT
+  if asterisk -rx 'channel request hangup all' 2>/dev/null | grep -q 'Requested Hangup'; then sleep 2; fi
+  kill -TERM "$APID" 2>/dev/null || true
+}
+trap stop TERM INT
+RC=0
+wait "$APID" || RC=$?
+# Ein Signal unterbricht wait: weiter warten, bis Asterisk wirklich beendet ist
+while kill -0 "$APID" 2>/dev/null; do RC=0; wait "$APID" || RC=$?; done
+exit "$RC"

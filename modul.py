@@ -91,7 +91,7 @@ def fuer_waehlplan(d: waehlplan.Daten, weg: set[str]) -> waehlplan.Daten:
     elif "sprache" in weg:
         neu["menues"] = [{**m, "sprache": False, "namen": False} for m in d.menues]
     if "konferenzen" in weg:
-        neu["konferenzen"] = ()
+        neu.update(konferenzen=(), adhoc=False)
     if "aufzeichnung" in weg:
         neu["aufnahme"] = {}
     if "telefonbuch" in weg:

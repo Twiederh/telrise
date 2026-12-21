@@ -2429,6 +2429,50 @@ def pin_tippen(d, pin: str) -> None:
     d.dtmf(pin + "#")
 
 
+@scenario
+def s30_konferenz_aus_gespraechen(lab):
+    """21 hält 22, ruft 23 an, hält und wählt *3: alle drei hören sich. Legt 21 auf, sprechen 22 und 23 weiter (aus dem Haus).
+    Taste 0 holt jemanden dazu."""
+    a, b, c, d = (lab.phone(x) for x in ("LABa", "LABb", "LABc", "LABd"))
+    da, dc = connect(a, c)
+    halten(da)
+    da2, dd = connect(a, d, "23")
+    halten(da2)
+    dk = a.call("*3")
+    check(dk.wait_state("up"), f"*3: {dk.state}, Status {dk.status}")
+    check(da.wait_state("ended", 8) and da2.wait_state("ended", 8), f"alte Gespräche noch offen ({da.state}, {da2.state})")
+    time.sleep(3)
+    for wer, x in (("21", dk), ("22", dc), ("23", dd)):
+        check(x.state == "up", f"{wer} ist nicht mehr dabei ({x.state})")
+        check(x.hears(2), f"{wer} hört nichts")
+    dd.hangup()
+    time.sleep(1)
+    hoeren_sich(dk, dc, "zu zweit in der Konferenz: ")
+    dk.dtmf("0")
+    time.sleep(4)
+    dk.dtmf("23#")
+    ring = d.wait_incoming(20)
+    check(ring, "23 klingelt nach Taste 0 nicht")
+    ring.answer()
+    time.sleep(3)
+    check(ring.state == "up" and ring.hears(2), "23 ist nach Taste 0 nicht in der Konferenz")
+    dk.hangup()
+    time.sleep(2)
+    check(dc.state == "up", "22 fliegt mit dem Auflegen von 21 hinaus")
+    dc.hangup()
+
+
+@scenario
+def s31_anhalten_legt_auf(lab):
+    """Asterisk wird angehalten (Update), während 21 und 22 sprechen: beide Geräte bekommen ein Auflegen"""
+    a, c = lab.phone("LABa"), lab.phone("LABc")
+    da, dc = connect(a, c)
+    print("ASTERISKSTOPP", flush=True)
+    check(da.wait_state("ended", 15) and dc.wait_state("ended", 5), f"nach dem Anhalten noch offen ({da.state}, {dc.state})")
+    time.sleep(12)
+    bereit()
+
+
 @mit_raum()
 def k1_zwei_im_raum(lab, raum):
     a, c = lab.phone("LABa"), lab.phone("LABc")

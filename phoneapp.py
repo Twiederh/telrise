@@ -1189,6 +1189,12 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def client_telefone():
         return jsonify(ok=True, **tischtelefon_info(ext_arg()))
 
+    def konferenz_code() -> str:
+        """Code für „Konferenz“ (gehaltene Gespräche zusammenschalten), leer: gibt es nicht (mit CME, Modul aus)"""
+        import modul
+        import waehlplan
+        return waehlplan.KONFERENZ if ohne_cme and "konferenzen" not in modul.aus(db) else ""
+
     @app.get("/client/v1/info")
     def client_info():
         ext = ext_arg()
@@ -1228,7 +1234,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                        recording={"available": bool(r), "mode": (r["settings"]().get("mode", "always") if r else ""),
                                   # vom Administrator erlaubt (Tab Softphone): sonst zeigen die Apps keinen Aufnahme-Knopf
                                   "erlaubt": s.get("aufnahme", True) is not False},
-                       chat=app.config["CHAT_AN"](),
+                       chat=app.config["CHAT_AN"](), konferenz=konferenz_code(),
                        **(push_key_info(name) if ohne_cme and mob else {}))
 
     @app.get("/client/v1/calls")
@@ -1551,7 +1557,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def app_stand() -> dict[str, dict]:
         s = settings()
         alle = [gateway_info(s, True), gateway_info(s, False), zweiter_server(), s["localpush_port"], s.get("ssids", ""),
-                lp_secret(), pilot(), app.config["CHAT_AN"](), s.get("aufnahme", True) is not False,
+                lp_secret(), pilot(), app.config["CHAT_AN"](), konferenz_code(), s.get("aufnahme", True) is not False,
                 os.environ.get("SIP_DOMAIN", ""), s.get("exec_password", "")]
         r = rec()
         alle.append(r["settings"]().get("mode", "") if r else "")
