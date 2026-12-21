@@ -4,7 +4,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssl ffmpeg ghostscript \
  && rm -rf /var/lib/apt/lists/*
-COPY requirements.txt /tmp/web.txt
-COPY push-relay/requirements.txt /tmp/relay.txt
-RUN pip install -r /tmp/web.txt -r /tmp/relay.txt
+COPY requirements.lock /tmp/web.txt
+COPY push-relay/requirements.lock /tmp/relay.txt
+RUN pip install --require-hashes -r /tmp/web.txt && pip install --require-hashes -r /tmp/relay.txt
 WORKDIR /app

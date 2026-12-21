@@ -129,6 +129,7 @@ final class SIPManager: ObservableObject {
         let inp = settings.audioInputId.isEmpty ? "default" : settings.audioInputId
         return """
         sip_listen 0.0.0.0:0
+        filter_registrar udp,tcp,tls
         dns_getaddrinfo yes
         audio_player \(m),\(out)
         audio_source \(m),\(inp)
@@ -162,7 +163,7 @@ final class SIPManager: ObservableObject {
         if let ca = Bundle.main.path(forResource: "cacert", ofType: "pem") {
             return "sip_cafile \(ca)\nsip_verify_server yes"
         }
-        return "sip_verify_server no"
+        return "sip_verify_server yes"      // ohne Liste kein TLS, statt ungeprüft
     }
 
     func start() {
@@ -1197,6 +1198,11 @@ final class SIPManager: ObservableObject {
             #if os(iOS)
             pushPending[id] = nil
             #endif
+            if let zeit = abgelehnt.removeValue(forKey: id), Date().timeIntervalSince(zeit) < 120 {
+                // schon nach dem Push abgelehnt, bevor das INVITE da war: nicht noch einmal klingeln
+                DispatchQueue.global(qos: .userInitiated).async { _ = telrisesip_hangup(id, 603) }
+                return
+            }
             if entry == nil {
                 let c = Entry(id: id, remoteURI: e.peer, displayName: e.text, incoming: true, state: .IncomingReceived)
                 entries[id] = c; order.append(id); entry = c
@@ -1324,6 +1330,8 @@ final class SIPManager: ObservableObject {
         return nil
     }
 
+    /// iOS: nach dem Push abgelehnt, das INVITE kommt noch
+    var abgelehnt: [String: Date] = [:]
     /// iOS: eingehende Anrufe, die CallKit noch nicht angenommen hat (siehe CallKitProvider.reportIncoming)
     var callKitOffen: Set<String> = []
 

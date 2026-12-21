@@ -69,6 +69,16 @@ class Settings(ctx: Context) {
         get() = str("provisioningStatus")
         set(v) = put("provisioningStatus", v)
 
+    /** Geheimnis dieses Geräts gegenüber telrise (bindet das Gerät an diese App); ein QR-Code bringt ein neues mit */
+    var geraeteGeheimnis: String
+        get() {
+            val da = str("geraeteGeheimnis")
+            if (da.isNotEmpty()) return da
+            val b = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+            return b.joinToString("") { "%02x".format(it) }.also { put("geraeteGeheimnis", it) }
+        }
+        set(v) = put("geraeteGeheimnis", v)
+
     /** Feste Geräte-ID (+sip.instance), damit Kamailio die vorige Anmeldung dieses Geräts ersetzt. */
     val sipInstance: String
         get() {

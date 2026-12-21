@@ -11,6 +11,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
+import ssl
 from pathlib import Path
 
 from flask import jsonify, request
@@ -122,9 +123,9 @@ def testmail_senden(an: str) -> None:
     msg["To"], msg["Subject"] = an, "Testmail der Telefonanlage"
     msg.set_content("Der E-Mail-Versand der Telefonanlage funktioniert.\n")
     port = int(os.environ.get("VM_SMTP_PORT", "587") or 587)
-    with (smtplib.SMTP_SSL(host, port, timeout=20) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as smtp:
+    with (smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as smtp:
         if port != 465:
-            smtp.starttls()
+            smtp.starttls(context=ssl.create_default_context())
         if user:
             smtp.login(user, os.environ.get("VM_SMTP_PASSWORD", ""))
         smtp.send_message(msg)

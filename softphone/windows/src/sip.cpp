@@ -67,6 +67,7 @@ std::string BaresipConfig(const Settings &s)
 	std::string cfg =
 		// Port egal (Anmeldung über das Gateway per TCP/TLS mit RFC 5626); dns_getaddrinfo: Resolver des Systems
 		"sip_listen 0.0.0.0:0\n"
+		"filter_registrar udp,tcp,tls\n"
 		"sip_transports tcp,tls\n"   // kein UDP: spart je lokaler Adresse einen Socket
 		// Nur IPv4: Gateway und CME sind IPv4. Windows hat oft Dutzende (temporaere) IPv6-Adressen, die nach
 		// Ruhezustand wegfallen; baresip bindet an jede einzeln, eine ungueltige laesst alle Transporte scheitern.
@@ -91,7 +92,7 @@ std::string BaresipConfig(const Settings &s)
 	if (caDa)
 		cfg += "sip_cafile " + ca + "\nsip_verify_server yes\n";
 	else
-		cfg += "sip_verify_server no\n";
+		cfg += "sip_verify_server yes\n";
 	return cfg;
 }
 

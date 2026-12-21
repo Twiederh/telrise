@@ -17,8 +17,9 @@ WORKDIR /app
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg ghostscript \
  && rm -rf /var/lib/apt/lists/*
-COPY requirements.txt .
-RUN pip install -r requirements.txt \
+# requirements.lock: feste Versionen samt SHA-256, erzeugt mit tools/pakete_sperren.sh aus requirements.txt
+COPY requirements.lock .
+RUN pip install --require-hashes -r requirements.lock \
  && useradd --system --uid 10001 --create-home cme \
  && mkdir -p /data/push /data/traefik /cisco/gesehen && chown -R cme /data/push /data/traefik /cisco
 

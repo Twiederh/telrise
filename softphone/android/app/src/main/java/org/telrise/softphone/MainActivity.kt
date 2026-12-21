@@ -57,7 +57,7 @@ class MainActivity : AppCompatActivity() {
         val answer = i.action == CallNotification.ACTION_ANSWER
         if (answer || i.getBooleanExtra(CallNotification.EXTRA_INCOMING, false)) showOverLockScreen(true)
         if (i.action == CallNotification.ACTION_TAKEOVER) {
-            CallNotification.heldFromIntent(i)?.let { SipCore.takeOver(it) }
+            CallNotification.heldFromIntent(this, i)?.let { SipCore.takeOver(it) }
             i.action = null
             return
         }

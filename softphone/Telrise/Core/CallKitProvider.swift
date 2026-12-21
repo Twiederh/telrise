@@ -216,6 +216,7 @@ extension CallKitProvider: CXProviderDelegate {
                     self.sip.terminate(callId: callId)
                 } else {
                     self.sip.log("Ende für unbekannten Call \(callId.prefix(8))")
+                    self.sip.abgelehnt[callId] = Date()
                 }
                 self.forget(callId: callId)
             }

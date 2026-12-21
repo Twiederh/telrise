@@ -27,6 +27,7 @@ import json
 import os
 import re
 import secrets
+import ssl
 import threading
 import time
 from pathlib import Path
@@ -453,6 +454,38 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         """{"number", "password"} des Mobilgeraets (Gross-/Kleinschreibung egal) oder {}"""
         return next((v for k, v in mobiles().items() if k.lower() == (name or "").lower()), {})
 
+    # Eigenes Geheimnis je App-Gerät: Der App-Schlüssel ist für alle gleich, das SIP-Kennwort bekommt mit ihm allein nur
+    # noch ein Gerät, das noch nicht gebunden ist (ältere Apps). Die App erzeugt das Geheimnis und schickt es als
+    # X-Telrise-Geheim; der erste Abruf bindet das Gerät (gespeichert nur SHA-256). Ein neuer QR-Code bringt ein neues
+    # Geheimnis mit (geheim_neu), es gilt ab seiner ersten Benutzung, bis dahin bleibt das alte.
+    RE_GEHEIM = re.compile(r"[A-Za-z0-9_\-]{32,80}")
+
+    def geraet_pruefen(name: str) -> None:
+        wert = request.headers.get("X-Telrise-Geheim", "")
+        h = hashlib.sha256(wert.encode()).hexdigest() if RE_GEHEIM.fullmatch(wert) else ""
+        with lock:
+            m = mobiles()
+            key = next((k for k in m if k.lower() == name.lower()), None)
+            if key is None or m[key].get("art") == "telefon":
+                return
+            v = m[key]
+            alt, neu = v.get("geheim", ""), v.get("geheim_neu", "")
+            if h and alt and secrets.compare_digest(h, alt):
+                return
+            if h and (not alt or (neu and secrets.compare_digest(h, neu))):
+                v["geheim"] = h
+                if h == neu:
+                    v.pop("geheim_neu", None)
+                try:
+                    db.put("telrise-phoneapp-mobile", m)
+                    print(f"Softphone: {key} an seine App gebunden", flush=True)
+                except Exception as e:  # noqa: BLE001 – Server in Bereitschaft nimmt keine Änderungen an
+                    print(f"Softphone: {key} nicht gebunden ({type(e).__name__})", flush=True)
+                return
+            if alt:
+                raise AppError(f"{key} ist an eine andere App-Installation gebunden. Bitte in Telrise einen neuen "
+                               "QR-Code für das Gerät erzeugen und mit der aktuellen App scannen.")
+
     def app_pools() -> list[dict]:
         """Pools mit Geraetename CSF... aus der Router-Konfiguration."""
         if ohne_cme:
@@ -827,10 +860,11 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         print(f"Softphone: {key} von {old} auf {number} umgestellt (Pool {group})", flush=True)
         return jsonify(ok=True, name=key, number=number, pool=group)
 
-    def onboarding_link(name: str, number: str) -> str:
+    def onboarding_link(name: str, number: str, geheim: str = "") -> str:
         """Einrichtungs-Link fuer den QR-Code: telrise-Adresse, App-Schluessel, Nummer, Geraetename."""
         from urllib.parse import urlencode
-        q = urlencode({"url": server_url(), "key": ensure()["token"], "ext": number, "device": name})
+        q = urlencode({"url": server_url(), "key": ensure()["token"], "ext": number, "device": name,
+                       **({"geheim": geheim} if geheim else {})})
         return "telrise://setup?" + q
 
     def users_for_number(number: str) -> list[str]:
@@ -870,9 +904,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             subtype="html")
         msg.get_payload()[1].add_related(png, maintype="image", subtype="png", cid="<qr>", filename="telrise-qr.png")
         port = int(os.environ.get("VM_SMTP_PORT", "587") or 587)
-        with (smtplib.SMTP_SSL(host, port, timeout=20) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as smtp:
+        with (smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as smtp:
             if port != 465:
-                smtp.starttls()
+                smtp.starttls(context=ssl.create_default_context())
             smtp.login(user, os.environ.get("VM_SMTP_PASSWORD", ""))
             smtp.send_message(msg)
 
@@ -880,14 +914,18 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def admin_mobile_onboarding(name):
         """QR-Code (SVG) mit dem Einrichtungs-Link: die App scannt ihn und ist eingerichtet. Geht zusätzlich per Mail
         an die Benutzer der Rufnummer. Enthaelt den App-Schluessel – nur auf Anfrage erzeugt, nicht gespeichert."""
-        m = mobiles()
-        key = next((k for k in m if k.lower() == name.lower()), None)
-        if key is None:
-            raise AppError("Unbekanntes Gerät.")
-        if m[key].get("art", "app") != "app":
-            raise AppError("Telefone werden mit Zugangsdaten eingerichtet, nicht mit einem QR-Code.")
+        geheim = secrets.token_urlsafe(32)
+        with lock:
+            m = mobiles()
+            key = next((k for k in m if k.lower() == name.lower()), None)
+            if key is None:
+                raise AppError("Unbekanntes Gerät.")
+            if m[key].get("art", "app") != "app":
+                raise AppError("Telefone werden mit Zugangsdaten eingerichtet, nicht mit einem QR-Code.")
+            m[key]["geheim_neu"] = hashlib.sha256(geheim.encode()).hexdigest()
+            db.put("telrise-phoneapp-mobile", m)
         number = m[key].get("number", "")
-        link = onboarding_link(key, number)
+        link = onboarding_link(key, number, geheim)
         svg, png = "", b""
         try:
             import io as _io
@@ -1160,8 +1198,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         if mob and tail(mob["number"]) != tail(ext):
             # Nummer in telrise geaendert: Apps, die das koennen (follow=1, Android), uebernehmen sie
             if request.args.get("follow") != "1":
-                raise AppError(f"Das Gerät {name} gehört zu {mob['number']}, nicht zu {ext}.")
+                raise AppError(f"Das Gerät {name} gehört nicht zu {ext}.")
             ext = mob["number"]
+        if mob:
+            geraet_pruefen(name)
         r = rec()
         # SIP-Domain der Apps: ein Name (Flexisip nimmt Anmeldungen mit fremder IP-Domain nicht an),
         # Flexisip leitet ihn per Route an CME_HOST weiter
@@ -1372,6 +1412,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 raise AppError("Ungültiger FCM-Token.")
         elif not RE_APNS_TOKEN.match(token):
             raise AppError("Ungültiger Push-Token.")
+        geraet_pruefen(name)
         with lock:
             m = mobiles()
             key = next((k for k in m if k.lower() == name.lower()), None)

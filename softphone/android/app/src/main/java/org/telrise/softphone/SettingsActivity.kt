@@ -62,6 +62,7 @@ class SettingsActivity : AppCompatActivity() {
     private var key by mutableStateOf("")
     private var ext by mutableStateOf("")
     private var device by mutableStateOf("")
+    private var geheim = ""          // aus dem QR-Code, gilt erst mit „Speichern“
     private var chatTon by mutableStateOf(true)
     private var status by mutableStateOf("")
     /** Einrichtung aus QR-Code/Link geladen, noch nicht gespeichert */
@@ -89,6 +90,8 @@ class SettingsActivity : AppCompatActivity() {
         s.appToken = key
         s.extension = ext
         s.deviceLabel = device
+        if (geheim.length >= 32) s.geraeteGeheimnis = geheim
+        geheim = ""
         s.provisioningStatus = "Wird von telrise geholt …"
         SipCore.init(applicationContext)
         ContextCompat.startForegroundService(this, Intent(this, TelriseSipService::class.java))
@@ -181,6 +184,7 @@ class SettingsActivity : AppCompatActivity() {
         uri.getQueryParameter("key")?.let { key = it }
         uri.getQueryParameter("ext")?.let { ext = it }
         uri.getQueryParameter("device")?.let { device = it }
+        geheim = uri.getQueryParameter("geheim").orEmpty()
         status = "Einrichtung für $device ($ext) von $url – mit „Speichern und anmelden“ übernehmen."
         fromLink = true
     }

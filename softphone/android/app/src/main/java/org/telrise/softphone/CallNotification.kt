@@ -126,6 +126,7 @@ object CallNotification {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val values = listOf(h.callId, h.localTag, h.remoteTag, h.remoteUri, h.remoteName, h.holder)
         HELD_KEYS.zip(values).forEach { (k, v) -> i.putExtra(k, v) }
+        i.putExtra(EXTRA_BELEG, beleg(ctx))
         val take = PendingIntent.getActivity(ctx, heldId(h.callId), i,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(ctx, heldId(h.callId) + 1,
@@ -154,8 +155,14 @@ object CallNotification {
         NotificationManagerCompat.from(ctx).cancel(heldId(callId))
     }
 
-    /** Gehaltenes Gespräch aus dem Intent der Mitteilung. */
-    fun heldFromIntent(i: Intent): SipCore.Held? {
+    /** Die MainActivity ist für andere Apps aufrufbar. Nur Intents aus der eigenen Mitteilung kennen diesen Wert. */
+    private const val EXTRA_BELEG = "beleg"
+    private fun beleg(ctx: Context): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(("held:" + Settings(ctx).geraeteGeheimnis).toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /** Gehaltenes Gespräch aus dem Intent der eigenen Mitteilung (auch nach einem Neustart der App). */
+    fun heldFromIntent(ctx: Context, i: Intent): SipCore.Held? {
+        if (i.getStringExtra(EXTRA_BELEG) != beleg(ctx)) return null
         val v = HELD_KEYS.map { i.getStringExtra(it).orEmpty() }
         if (v[0].isEmpty() || !v[3].startsWith("sip")) return null
         return SipCore.Held(v[0], v[1], v[2], v[3], v[4], v[5])

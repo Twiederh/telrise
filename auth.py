@@ -46,6 +46,11 @@ OPEN_PATHS = ("/login", "/healthz", "/api/auth/info", "/auth/", "/ipphone/", "/c
 MAX_OFFEN = 1024 * 1024     # Bytes je Anfrage an OPEN_PATHS
 
 
+def _b(w) -> bytes:
+    """Für compare_digest: Umlaute gehen nur als Bytes (als Text gibt es einen TypeError)"""
+    return str("" if w is None else w).encode("utf-8", "surrogatepass")
+
+
 def _privat(ip) -> bool:
     try:
         return ipaddress.ip_address(ip or "").is_private
@@ -244,6 +249,9 @@ class _PocketId:
                 return fehler, {}
             u = d["users"].setdefault(mail, {"numbers": []})
             if u.get("sub") != bindung:
+                if info.get("email_verified") is False:
+                    # sonst übernähme jemand mit einer fremden, unbestätigten Adresse deren noch nie angemeldeten Benutzer
+                    return f"Die E-Mail-Adresse ist in {o['label']} nicht bestätigt.", {}
                 if any(v.get("sub") == bindung for v in d["users"].values()):
                     return ("Dieses Konto ist schon mit einem anderen Benutzer der Anlage verbunden. "
                             "Der Administrator kann die Bindung lösen."), {}
@@ -402,8 +410,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         if einmal:
             return False
         a = request.authorization
-        return bool(web_user and a and secrets.compare_digest(a.username or "", web_user)
-                    and secrets.compare_digest(a.password or "", web_pass))
+        return bool(web_user and a and secrets.compare_digest((a.username or "").encode(), web_user.encode())
+                    and secrets.compare_digest((a.password or "").encode(), web_pass.encode()))
 
     def is_allowed(info: dict) -> bool:
         if not allowed_groups and not allowed_users:
@@ -519,7 +527,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             if aussen and not zugriff.extern_an(einmal_dir):
                 pause()    # vor der Passwortprüfung ablehnen: kein Orakel für das Passwort
                 return jsonify(ok=False, error=zugriff.EXTERN_AUS), 403
-            ok = secrets.compare_digest(str(data.get("username", "")), web_user) \
+            ok = secrets.compare_digest(_b(data.get("username")), _b(web_user)) \
                 and einmal_pruefen(str(data.get("password", ""))) is True
             gen = None
             if aussen:
@@ -537,8 +545,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                 if aussen:
                     session["user"]["totp_gen"] = gen
                 return jsonify(ok=True, next=safe_next(data.get("next")), passwort_setzen=not eigener_hash())
-        elif web_user and secrets.compare_digest(str(data.get("username", "")), web_user) \
-                and secrets.compare_digest(str(data.get("password", "")), web_pass):
+        elif web_user and secrets.compare_digest(_b(data.get("username")), _b(web_user)) \
+                and secrets.compare_digest(_b(data.get("password")), _b(web_pass)):
             session.clear()
             session.permanent = True
             session["user"] = {"name": web_user, "email": "", "provider": "lokal", "ts": int(time.time()), "admin": True}

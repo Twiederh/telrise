@@ -1040,6 +1040,20 @@ int telrisesip_call_count(void)
 }
 
 
+/* Geheimes in der Nachricht unkenntlich machen, bevor sie ins Protokoll geht: SDES-Schluessel (a=crypto … inline:…)
+   und die Digest-Antwort. Gleiche Laenge, nur die Kopie fuer das Protokoll. */
+static void trace_redact(char *msg)
+{
+	static const char *const marks[] = { "inline:", "response=\"" };
+	for (size_t i = 0; i < RE_ARRAY_SIZE(marks); i++) {
+		char *p = msg;
+		while ((p = strstr(p, marks[i]))) {
+			for (p += strlen(marks[i]); *p && !strchr("\"|; \r\n", *p); p++)
+				*p = '*';
+		}
+	}
+}
+
 static void trace_handler(bool tx, enum sip_transp tp, const struct sa *src, const struct sa *dst,
 			  const uint8_t *pkt, size_t len, void *arg)
 {
@@ -1050,6 +1064,7 @@ static void trace_handler(bool tx, enum sip_transp tp, const struct sa *src, con
 	re_snprintf(who, sizeof(who), "%s %s %J", tx ? "tx" : "rx", sip_transp_name(tp), tx ? dst : src);
 	if (re_sdprintf(&msg, "%b", pkt, len))
 		return;
+	trace_redact(msg);
 	emit(TELRISESIP_TRACE, NULL, who, msg);
 	mem_deref(msg);
 }

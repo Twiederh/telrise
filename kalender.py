@@ -2,9 +2,13 @@
 
 Titel, Ort und Teilnehmer werden nur im Speicher dieser Funktionen gelesen und
 nie zurückgegeben, gespeichert oder protokolliert."""
+import json
 import os
+import subprocess
+import sys
 import time
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 
@@ -134,6 +138,44 @@ def intervalle(ics, schlagworte, eigene, von, bis):
         except Exception:
             continue
     return _zusammenfassen(paare)
+
+
+AUSWERTEN_ZEITLIMIT = 20
+
+
+def intervalle_sicher(ics, schlagworte, eigene, von, bis):
+    """intervalle() in einem eigenen Prozess mit Zeit- und Speichergrenze: Eine Serie im Minutentakt oder ein riesiger
+    Kalender (von einem Benutzer oder einem abonnierten Anbieter) beschäftigte telrise sonst minutenlang."""
+    einzeln = isinstance(ics, (str, bytes))
+    teile = [t.decode("utf-8", "replace") if isinstance(t, bytes) else t for t in ([ics] if einzeln else ics)]
+    daten = json.dumps({"ics": teile[0] if einzeln else teile, "schlagworte": list(schlagworte or ()),
+                        "eigene": list(eigene or ()), "von": von, "bis": bis})
+    try:
+        r = subprocess.run([sys.executable, str(Path(__file__).resolve())], input=daten.encode(), stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=AUSWERTEN_ZEITLIMIT, env={**os.environ, "OMP_NUM_THREADS": "1"})
+        aus = json.loads(r.stdout)
+    except subprocess.TimeoutExpired:
+        raise KalenderFehler("Kalender zu umfangreich (Auswertung abgebrochen)") from None
+    except (OSError, ValueError):
+        raise KalenderFehler("Kalender nicht lesbar (Auswertung gescheitert)") from None
+    if "fehler" in aus:
+        raise KalenderFehler(aus["fehler"])
+    return [tuple(p) for p in aus["paare"]]
+
+
+def _auswerten():
+    import resource
+    resource.setrlimit(resource.RLIMIT_CPU, (AUSWERTEN_ZEITLIMIT, AUSWERTEN_ZEITLIMIT))
+    try:
+        resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
+    except (ValueError, OSError):
+        pass
+    d = json.load(sys.stdin)
+    try:
+        aus = {"paare": intervalle(d["ics"], d["schlagworte"], d["eigene"], d["von"], d["bis"])}
+    except KalenderFehler as e:
+        aus = {"fehler": str(e)}
+    json.dump(aus, sys.stdout)
 
 
 def termin_bis(intervalle_, jetzt):
@@ -460,3 +502,7 @@ def holen(quelle, klartext_url, kennwort, von, bis, http=None, verify=True):
             wd.stop()
         if sess is not None:
             sess.close()
+
+
+if __name__ == "__main__":
+    _auswerten()

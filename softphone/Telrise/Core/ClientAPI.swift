@@ -111,6 +111,8 @@ enum ClientAPI {
         req.httpMethod = method
         req.setValue("Bearer \(s.appToken)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
+        // bindet das Gerät in telrise an diese App: das SIP-Kennwort bekommt sonst niemand
+        if let g = Geheimnis.geraet() { req.setValue(g, forHTTPHeaderField: "X-Telrise-Geheim") }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)

@@ -169,7 +169,7 @@ final class PhoneSettings: ObservableObject {
         cmeIP = d.string(forKey: "cmeIP") ?? "192.168.20.4"
         poolDeviceName = d.string(forKey: "poolDeviceName") ?? ""
         deviceLabel = d.string(forKey: "deviceLabel") ?? ""
-        password = d.string(forKey: "password") ?? ""
+        password = Self.geheimLesen(.kennwort)
         authUser = d.string(forKey: "authUser") ?? ""
         gatewayHost = d.string(forKey: "gatewayHost") ?? "sip.example.com"
         gatewayPort = d.object(forKey: "gatewayPort") as? Int ?? 5062
@@ -182,7 +182,7 @@ final class PhoneSettings: ObservableObject {
         localPushSSIDs = d.string(forKey: "localPushSSIDs") ?? ""
         relayHost = d.string(forKey: "relayHost") ?? "sip.example.com"
         relayPort = d.object(forKey: "relayPort") as? Int ?? 5072
-        relaySecret = d.string(forKey: "relaySecret") ?? ""
+        relaySecret = Self.geheimLesen(.relay)
         audioCodecs = Self.decode(d.data(forKey: "audioCodecs")) ?? Self.defaultAudio
         videoCodecs = Self.decode(d.data(forKey: "videoCodecs")) ?? Self.defaultVideo
         videoEnabled = d.object(forKey: "videoEnabled") as? Bool ?? true
@@ -192,7 +192,7 @@ final class PhoneSettings: ObservableObject {
         deskPhoneHost = d.string(forKey: "deskPhoneHost") ?? ""
         deskPhoneExtension = d.string(forKey: "deskPhoneExtension") ?? ""
         deskPhoneUser = d.string(forKey: "deskPhoneUser") ?? "telrise"
-        deskPhonePassword = d.string(forKey: "deskPhonePassword") ?? ""
+        deskPhonePassword = Self.geheimLesen(.tischtelefon)
         deskPhoneLine = d.object(forKey: "deskPhoneLine") as? Int ?? 1
         keyAnswer = d.string(forKey: "keyAnswer") ?? "Key:Speaker"
         keyHangup = d.string(forKey: "keyHangup") ?? "Key:Speaker"
@@ -379,6 +379,21 @@ final class PhoneSettings: ObservableObject {
         return try? JSONDecoder().decode([T].self, from: data)
     }
 
+    /// Stand im Speicher der Kennwörter: nur Änderungen schreiben, und nie „leer“ über einen Wert, der beim Start nur
+    /// nicht lesbar war (iPhone vor dem ersten Entsperren)
+    private static var geheimStand: [Geheimnis.Art: String] = [:]
+
+    private static func geheimLesen(_ art: Geheimnis.Art) -> String {
+        let (wert, _) = Geheimnis.lesen(art)
+        geheimStand[art] = wert
+        return wert
+    }
+
+    private func geheimSchreiben(_ wert: String, _ art: Geheimnis.Art) {
+        guard Self.geheimStand[art] != wert else { return }
+        if Geheimnis.setzen(wert, fuer: art) { Self.geheimStand[art] = wert }
+    }
+
     private func save() {
         guard !loading else { return }
         let d = defaults
@@ -392,7 +407,7 @@ final class PhoneSettings: ObservableObject {
         d.set(cmeIP, forKey: "cmeIP")
         d.set(poolDeviceName, forKey: "poolDeviceName")
         d.set(deviceLabel, forKey: "deviceLabel")
-        d.set(password, forKey: "password")
+        geheimSchreiben(password, .kennwort)
         d.set(authUser, forKey: "authUser")
         d.set(gatewayHost, forKey: "gatewayHost")
         d.set(gatewayPort, forKey: "gatewayPort")
@@ -405,7 +420,7 @@ final class PhoneSettings: ObservableObject {
         d.set(localPushSSIDs, forKey: "localPushSSIDs")
         d.set(relayHost, forKey: "relayHost")
         d.set(relayPort, forKey: "relayPort")
-        d.set(relaySecret, forKey: "relaySecret")
+        geheimSchreiben(relaySecret, .relay)
         d.set(try? JSONEncoder().encode(audioCodecs), forKey: "audioCodecs")
         d.set(try? JSONEncoder().encode(videoCodecs), forKey: "videoCodecs")
         d.set(videoEnabled, forKey: "videoEnabled")
@@ -415,7 +430,7 @@ final class PhoneSettings: ObservableObject {
         d.set(deskPhoneHost, forKey: "deskPhoneHost")
         d.set(deskPhoneExtension, forKey: "deskPhoneExtension")
         d.set(deskPhoneUser, forKey: "deskPhoneUser")
-        d.set(deskPhonePassword, forKey: "deskPhonePassword")
+        geheimSchreiben(deskPhonePassword, .tischtelefon)
         d.set(deskPhoneLine, forKey: "deskPhoneLine")
         d.set(keyAnswer, forKey: "keyAnswer")
         d.set(keyHangup, forKey: "keyHangup")

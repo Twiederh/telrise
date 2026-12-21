@@ -445,7 +445,7 @@ class Praesenz:
             with self._lock:
                 schlag = list(self._anschluss(self._doc(), n)["kalender"]["schlagworte"])
             ics = kalender.holen(q, url, kw, von, bis, http=self.http)
-            iv = kalender.intervalle(ics, schlag, self._eigene_mails(n), von, bis)
+            iv = kalender.intervalle_sicher(ics, schlag, self._eigene_mails(n), von, bis)
         except kalender.KalenderFehler as e:
             fehler = str(e)
         except Exception as e:

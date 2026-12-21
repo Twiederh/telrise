@@ -74,6 +74,7 @@ object TelriseApi {
             conn.connectTimeout = 10_000
             conn.readTimeout = readTimeout
             conn.setRequestProperty("Authorization", "Bearer " + s.appToken)
+            conn.setRequestProperty("X-Telrise-Geheim", s.geraeteGeheimnis)
             conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("User-Agent", "Telrise Softphone (Android)")
             if (body != null) {

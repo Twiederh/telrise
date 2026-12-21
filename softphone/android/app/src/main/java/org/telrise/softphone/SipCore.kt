@@ -166,7 +166,7 @@ object SipCore {
 
     private fun config(cacert: String?): String {
         val sb = StringBuilder()
-        sb.append("sip_listen 0.0.0.0:0\n")
+        sb.append("sip_listen 0.0.0.0:0\nfilter_registrar udp,tcp,tls\n")
         sb.append("sip_transports tcp,tls\n")   // kein UDP, wie bei den anderen Apps
         sb.append("net_af ipv4\n")              // Gateway und CME sind IPv4
         sb.append("dns_getaddrinfo yes\n")
@@ -182,7 +182,7 @@ object SipCore {
             sb.append("sip_cafile $cacert\n")
             sb.append("sip_verify_server yes\n")
         } else {
-            sb.append("sip_verify_server no\n")
+            sb.append("sip_verify_server yes\n")
         }
         return sb.toString()
     }

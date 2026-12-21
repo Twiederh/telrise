@@ -8,6 +8,8 @@ struct SetupLink {
     let key: String
     let ext: String
     let device: String
+    /// Geheimnis dieses Geräts (fehlt bei älteren Servern)
+    let geheim: String
 
     init?(_ u: URL) {
         guard u.scheme?.lowercased() == "telrise", u.host?.lowercased() == "setup",
@@ -15,7 +17,7 @@ struct SetupLink {
         func v(_ name: String) -> String {
             (items.first { $0.name == name }?.value ?? "").trimmingCharacters(in: .whitespaces)
         }
-        url = v("url"); key = v("key"); ext = v("ext"); device = v("device")
+        url = v("url"); key = v("key"); ext = v("ext"); device = v("device"); geheim = v("geheim")
         guard url.lowercased().hasPrefix("http"), !key.isEmpty, !ext.isEmpty, !device.isEmpty else { return nil }
     }
 
@@ -33,6 +35,7 @@ struct SetupLink {
         s.appToken = key
         s.extensionNumber = ext
         s.deviceLabel = device
+        if !geheim.isEmpty { Geheimnis.setzen(geheim, fuer: .geraet) }
         s.gatewayHost = ""              // kommt mit dem Abruf vom neuen Server; der alte darf nicht zuerst gefragt werden
         ClientAPI.wegVergessen()
         Provisioning.anmelden()

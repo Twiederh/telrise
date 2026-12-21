@@ -3,8 +3,9 @@ ARG TELRISE_VERSION=1.0.0
 LABEL org.opencontainers.image.version=$TELRISE_VERSION
 ENV TELRISE_VERSION=$TELRISE_VERSION
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# feste Versionen samt SHA-256 (tools/pakete_sperren.sh)
+COPY requirements.lock .
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 # alle Module des Relays (relay, pushenc, zentrale, weiterleitung); im Ordner liegen keine Tests
 COPY *.py ./
 # Gemeinsames Volume mit telrise (APNs-Schluessel, Secret, Status): gleiche Benutzer-ID wie dort (10001)
