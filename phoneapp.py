@@ -210,7 +210,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         s = {"token": "", "gateway_host": os.environ.get("SIP_GW_NAME", "").strip() or host_ip,
              "gateway_port": int(os.environ.get("SIP_GW_PORT", "5062") or 5062),
              "localpush_port": int(os.environ.get("RELAY_LOCALPUSH_PORT", "5072") or 5072),
-             "ssids": "", "sip_domains": []}
+             "ssids": "", "sip_domains": [], "aufnahme": True}
         s.update(db.get("telrise-phoneapp", {}))
         return s
 
@@ -600,7 +600,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             "env": m.get("env", "auto"), "uploaded": m.get("uploaded", "")},
             token=s["token"], secret=lp_secret(), url=server_url(), bundle_id=bundle_id,
             gateway_host=s["gateway_host"], gateway_port=s["gateway_port"], localpush_port=s["localpush_port"],
-            ssids=s.get("ssids", ""), sip_domains=s.get("sip_domains", []),
+            ssids=s.get("ssids", ""), sip_domains=s.get("sip_domains", []), aufnahme=s.get("aufnahme", True) is not False,
             public_domain=os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(), cme_host=os.environ.get("CME_HOST", ""), prefix=DEVICE_PREFIX,
             exec_user=s.get("exec_user", "telrise"), exec_password=s.get("exec_password", ""), auth_url=auth_url())
 
@@ -690,14 +690,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                     doms.append(x)
         with lock:
             s = settings()
-            neu = (s["gateway_host"], s["gateway_port"]) != (host, port)
             s.update(gateway_host=host, gateway_port=port, localpush_port=lport, ssids=ssids)
             if "sip_domains" in d:
                 s["sip_domains"] = doms[:20]
+            if isinstance(d.get("aufnahme"), bool):
+                s["aufnahme"] = d["aufnahme"]
             save(s)
         write_sip_aliases()
-        if neu and ohne_cme:
-            notify_server()
+        apps_abgleichen()
         return jsonify(ok=True)
 
     @app.get("/api/phoneapp/dnscheck")
@@ -1225,7 +1225,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                        mobile_auth=({"username": next(k for k in mobiles() if k.lower() == name.lower()),
                                      "password": mob["password"]} if mob and mob.get("art") != "telefon" else {}),
                        deskphone=tischtelefon_info(ext),
-                       recording={"available": bool(r), "mode": (r["settings"]().get("mode", "always") if r else "")},
+                       recording={"available": bool(r), "mode": (r["settings"]().get("mode", "always") if r else ""),
+                                  # vom Administrator erlaubt (Tab Softphone): sonst zeigen die Apps keinen Aufnahme-Knopf
+                                  "erlaubt": s.get("aufnahme", True) is not False},
                        chat=app.config["CHAT_AN"](),
                        **(push_key_info(name) if ohne_cme and mob else {}))
 
@@ -1242,6 +1244,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         if rid not in {a["id"] for a in my_calls(ext)}:
             raise AppError("Kein laufendes Gespräch dieser Nebenstelle.")
         on = bool(d.get("on"))
+        if settings().get("aufnahme", True) is False:
+            raise AppError("Aufnahmen in den Softphones hat der Administrator ausgeschaltet.")
         rec()["set"](rid, on)
         return jsonify(ok=True, on=on)
 
@@ -1525,7 +1529,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         """Ereignis an alle Apps der Nebenstelle: Mac (Long-Poll) und iPhone/iPad (Alert-Push)"""
         with events_cv:
             event_seq[0] = max(event_seq[0] + 1, int(time.time() * 1000))
-            events.append({"id": event_seq[0], "ext": tail(ext), "time": time.time(), **ev})
+            events.append({"id": event_seq[0], "ext": ext if ext == "*" else tail(ext), "time": time.time(), **ev})
             del events[:-100]
             events_cv.notify_all()
         if ev.get("type") == "lobby":
@@ -1539,16 +1543,67 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 queue_push(t["token"], t.get("env", "prod"), payload)
             print(f"Softphone: Lobby {ev.get('room')} -> {ext} ({len(targets)} Mobilgerät(e))", flush=True)
 
-    def notify_server() -> None:
-        """Serverdaten geändert: Apps sollen /client/v1/info neu abrufen (iOS stiller Push, Mac Long-Poll)"""
-        ziele = list(mobiles().values())
-        for n in {tail(v.get("number", "")) for v in ziele if v.get("number")}:
-            notify_event(n, {"type": "server"})
-        for v in ziele:
+    # Jede Änderung, die eine App betrifft, schiebt telrise an: Alle 10 s (und gleich nach dem Speichern) vergleicht es, was
+    # die Apps mit /client/v1/info bekämen, mit dem zuletzt gemeldeten Stand (Datei, übersteht Neustarts und Updates) und
+    # stößt genau die betroffenen Geräte an. Die Apps holen sich die Werte dann selbst (im Anstoß steht kein Inhalt).
+    stand_path, stand_lock = data / "app-stand.json", threading.Lock()
+
+    def app_stand() -> dict[str, dict]:
+        s = settings()
+        alle = [gateway_info(s, True), gateway_info(s, False), zweiter_server(), s["localpush_port"], s.get("ssids", ""),
+                lp_secret(), pilot(), app.config["CHAT_AN"](), s.get("aufnahme", True) is not False,
+                os.environ.get("SIP_DOMAIN", ""), s.get("exec_password", "")]
+        r = rec()
+        alle.append(r["settings"]().get("mode", "") if r else "")
+        aus = {}
+        for name, v in mobiles().items():
+            if v.get("art") == "telefon":
+                continue
+            eigen = [name, v.get("number", ""), v.get("password", "")]
+            if ohne_cme:                 # mit CME fragte das jedes Mal den Router
+                eigen.append([(t["name"], t["leitung"]) for t in tischtelefone(v.get("number", ""))])
+            h = hashlib.sha256(json.dumps([alle, eigen], sort_keys=True, default=str).encode()).hexdigest()[:16]
+            aus[name] = {"stand": h, "nummer": tail(v.get("number", ""))}
+        return aus
+
+    def apps_abgleichen() -> None:
+        red = app.config.get("REDUNDANZ")
+        if demo or (red and red.passiv):
+            return
+        with stand_lock:
+            neu = app_stand()
+            try:
+                alt = json.loads(stand_path.read_text())
+            except (OSError, ValueError):
+                alt = None
+            if alt == neu:
+                return
+            _write(stand_path, json.dumps(neu), 0o600)
+        if alt is None:                  # erster Lauf: nichts zu vergleichen
+            return
+        namen = [n for n in neu if n in alt and alt[n].get("stand") != neu[n]["stand"]]
+        # auch an die bisherige Nummer: dort hört die App noch zu
+        nummern = {x for n in namen for x in (neu[n]["nummer"], alt[n].get("nummer")) if x}
+        for x in (["*"] if len(nummern) > 10 else sorted(nummern)):
+            notify_event(x, {"type": "server"})
+        m = mobiles()
+        for n in namen:
+            v = m.get(n, {})
             if v.get("apns", {}).get("token"):
                 queue_push(v["apns"]["token"], v["apns"].get("env", "prod"),
                            {"aps": {"content-available": 1}, "server": {"neu": 1}}, "server", alert=False)
-        print("Softphone: Serverdaten geändert, Apps angestoßen", flush=True)
+            if v.get("fcm", {}).get("token"):
+                queue_fcm(v["fcm"]["token"], {"type": "server"})
+        if namen:
+            print(f"Softphone: Einstellungen geändert, {len(namen)} App(s) angestoßen", flush=True)
+
+    def apps_wache() -> None:
+        while True:
+            time.sleep(10)
+            try:
+                apps_abgleichen()
+            except Exception as e:  # noqa: BLE001
+                print(f"Softphone: Abgleich mit den Apps gescheitert ({type(e).__name__}: {e})", flush=True)
 
     def praesenz_geaendert() -> None:
         with events_cv:
@@ -1571,7 +1626,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             raise AppError("since/wait ungültig.")
 
         def mine():
-            return [e for e in events if e["id"] > since and e["ext"] == ext and time.time() - e["time"] < 600]
+            return [e for e in events if e["id"] > since and e["ext"] in (ext, "*") and time.time() - e["time"] < 600]
         with events_cv:
             if since <= 0:                       # erster Aufruf: nur den Stand holen, nichts Altes melden
                 return jsonify(ok=True, events=[], last=event_seq[0], praesenz=pz.stand)
@@ -1603,6 +1658,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         write_geraete()                      # ohne CME: Datei für den Relay (z. B. nach geleertem Volume)
         # erst nach dem Start aller Teile (Faxnummern aus vmapps)
         threading.Timer(5, write_sip_aliases).start()
+        threading.Thread(target=apps_wache, name="apps-wache", daemon=True).start()
         try:
             ensure()
         except OSError as e:

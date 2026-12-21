@@ -452,6 +452,10 @@ void Sip::OnEvent(const SipEvent &e)
 			}
 			std::string id = c->id;
 			calls_.erase(std::remove_if(calls_.begin(), calls_.end(), [&](const Call &x) { return x.id == id; }), calls_.end());
+			if (calls_.empty() && provisionNachher_) {
+				provisionNachher_ = false;
+				Provision(false);
+			}
 		}
 		break;
 	case TELRISESIP_CALL_HOLD:
@@ -792,6 +796,12 @@ void Sip::OnAppEvent(const Json &ev)
 		Changed();
 	} else if (type == "heldEnd") {
 		DismissHeld(ev["callId"].s());
+	} else if (type == "server") {
+		// Einstellungen in telrise geändert; während eines Gesprächs holt sie der nächste Abruf (neues Konto bräche es ab)
+		if (calls_.empty())
+			Provision(false);
+		else
+			provisionNachher_ = true;
 	} else if (type == "chat") {
 		ChatLaden();   // Ereignis ohne Inhalt: nur „es gibt Neues“, die App holt es selbst
 	} else if (type == "lobby") {

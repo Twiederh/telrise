@@ -563,7 +563,7 @@ void ToastUpdate()
 		g_buttons.push_back({ B_MUTE, g_sip.muted() ? L"Ton an" : L"Stumm", g_sip.muted() ? kOrange : kGray, {} });
 		g_buttons.push_back({ B_HOLD, c && c->heldLocal ? L"Fortsetzen" : L"Halten", c && c->heldLocal ? kOrange : kGray, {} });
 		if (recAvail)
-			g_buttons.push_back(recBtn);
+			if (g_settings.recordingAllowed) g_buttons.push_back(recBtn);
 		g_buttons.push_back({ B_MORE, L"Mehr …", kGray, {} });
 		g_buttons.push_back({ B_HANGUP, L"Auflegen", kRed, {} });
 		break;
@@ -574,7 +574,7 @@ void ToastUpdate()
 			g_buttons.push_back({ B_DESK_ANSWER, L"Annehmen", kGreen, {} });
 		} else {
 			if (recAvail && ds == DeskState::Busy)
-				g_buttons.push_back(recBtn);
+				if (g_settings.recordingAllowed) g_buttons.push_back(recBtn);
 			g_buttons.push_back({ B_DESK_HOLD, L"Halten", kGray, {} });
 			g_buttons.push_back({ B_KEYS, L"Tasten", kGray, {} });
 			g_buttons.push_back({ B_DESK_HANGUP, L"Auflegen", kRed, {} });

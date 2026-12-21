@@ -21,7 +21,7 @@ ULONGLONG g_lastPoll = 0;
 void FallbackLocal()
 {
 	const Call *c = g_localCall.empty() ? nullptr : g_sip.find(g_localCall);
-	if (c && g_settings.localRecording) {
+	if (c && g_settings.localRecording && g_settings.recordingAllowed) {
 		g_state.source = RecSource::Local;
 		g_state.id = c->id;
 		if (!g_state.busy)
@@ -39,6 +39,12 @@ void FallbackLocal()
 void Poll()
 {
 	g_lastPoll = GetTickCount64();
+	if (!g_settings.recordingAllowed) {
+		if (g_state.source == RecSource::Local && g_state.on)
+			g_sip.SetLocalRecording(g_state.id, false);
+		g_state = RecState();
+		return;
+	}
 	if (!g_settings.hasTelrise() || g_ext.empty()) {
 		FallbackLocal();
 		return;

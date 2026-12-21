@@ -91,6 +91,7 @@ private:
 
 	bool started_ = false;
 	bool accountActive_ = false;
+	bool provisionNachher_ = false;   // Einstellungen nach dem Gespräch neu holen
 	int applyGeneration_ = 0;
 	RegState reg_ = RegState::None;
 	std::string regText_;

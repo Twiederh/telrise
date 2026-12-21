@@ -27,6 +27,27 @@
     });
   }
 
+  // ---------------- Kennwort der Verwaltereinstellungen ----------------
+  function renderVerwalter(wert) {
+    $("#cisco-verwalter-card").innerHTML = `<h2>Kennwort für die Verwaltereinstellungen</h2><div class="body">
+      <form id="f-cverwalter" class="geraet"><div class="row">
+        <div><label>Kennwort (4 bis 15 Ziffern)</label><input name="kennwort" type="password" inputmode="numeric" pattern="[0-9]{4,15}" maxlength="15"
+          autocomplete="off" value="${esc(wert)}" title="4 bis 15 Ziffern"></div>
+        <div><label><input type="checkbox" name="neustart" checked> Telefone jetzt neu starten</label></div></div>
+        <div class="hint">Gilt für alle Cisco-Telefone mit Menü und wird am Telefon vor den Verwaltereinstellungen abgefragt. Erlaubt sind nur Ziffern,
+          damit es sich mit der Wähltastatur eingeben lässt. Leer: kein Kennwort. Wirksam nach dem Neustart eines Telefons; ein Neustart bricht
+          ein laufendes Gespräch ab. Eine Abweichung in der Telefon-Konfiguration geht vor.</div>
+        <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form></div>`;
+  }
+  $("#cisco-verwalter-card").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, knopf = f.querySelector("button[type=submit]");
+    knopf.disabled = true;
+    const r = await api("/api/cisco/verwalterkennwort", { method: "PUT", body: JSON.stringify({ kennwort: f.kennwort.value, neustart: f.neustart.checked }) });
+    knopf.disabled = false;
+    showMsg(f.querySelector(".msg"), r.ok, r.ok ? `Gespeichert für ${r.telefone} Telefon(e).` : r.error || "Fehler");
+  });
+
   // ---------------- Telefon-Konfiguration ----------------
   function renderKonfig() {
     const k = $("#cisco-konfig-card");
@@ -300,7 +321,8 @@
   }
   const oeffnen = () => {
     if (location.hash !== "#cisco") return;
-    if (!geladen) { geladen = true; renderKonfig(); renderSprache(); renderFirmware(); renderMedien(); }
+    if (!geladen) { geladen = true; renderKonfig(); renderSprache(); renderFirmware(); renderMedien();
+      api("/api/cisco").then(j => { if (j.ok) renderVerwalter(j.verwalter || ""); }); }
     laden();
   };
   addEventListener("cisco-geaendert", () => laden(["konfig", "fw"]));      // Template geändert (cisco_templates.js)

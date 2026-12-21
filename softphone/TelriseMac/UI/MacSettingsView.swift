@@ -117,6 +117,8 @@ private struct GeneralTab: View {
         Form {
             Section {
                 Toggle("Interne Gespräche lokal aufnehmen (nur Softphone)", isOn: $settings.localRecording)
+                    .disabled(!settings.aufnahmeErlaubt)
+                if !settings.aufnahmeErlaubt { Text("Vom Administrator ausgeschaltet").foregroundStyle(.secondary) }
                 HStack {
                     Text("Ordner: Musik/Telrise Softphone").foregroundStyle(.secondary)
                     Spacer()

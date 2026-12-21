@@ -54,6 +54,7 @@ struct Settings {
 	std::string publicDomain;
 	std::string provisioningStatus;
 	bool recordingAvailable = false;
+	bool recordingAllowed = true;  // vom Administrator: Aufnehmen in der App erlaubt
 
 	// intern
 	std::string sipInstance;       // feste +sip.instance (urn:uuid:...)

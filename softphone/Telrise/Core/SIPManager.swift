@@ -1335,6 +1335,9 @@ final class SIPManager: ObservableObject {
     /// iOS: eingehende Anrufe, die CallKit noch nicht angenommen hat (siehe CallKitProvider.reportIncoming)
     var callKitOffen: Set<String> = []
 
+    /// Einmal ausführen, wenn kein Gespräch mehr läuft (Neuanmeldung mit neuen Einstellungen)
+    var nachGespraech: (() -> Void)?
+
     func refreshCalls() {
         calls = order.compactMap { id in
             guard let c = entries[id], !callKitOffen.contains(id) else { return nil }
@@ -1358,6 +1361,7 @@ final class SIPManager: ObservableObject {
         recordingCalls.formIntersection(Set(calls.map(\.id)))
         updateRinger()
         // ohne Gespräch: Stummschaltung zurücksetzen, sonst begänne der nächste Anruf stumm
+        if calls.isEmpty, let f = nachGespraech { nachGespraech = nil; f() }
         if calls.isEmpty { durationTimer?.invalidate(); durationTimer = nil; speakerOn = false; if micMuted { micMuted = false } }
     }
 

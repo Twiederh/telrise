@@ -134,6 +134,8 @@ final class PhoneSettings: ObservableObject {
     @Published var deskPhoneNotify: Bool { didSet { save() } }
     /// Interne Gespräche im Softphone-Modus lokal aufnehmen (externe nimmt telrise-recorder auf).
     @Published var localRecording: Bool { didSet { save() } }
+    /// Vom Administrator in telrise: Aufnehmen in der App erlaubt
+    @Published var aufnahmeErlaubt: Bool { didSet { save() } }
     /// Kurzer Ton bei einer neuen Nachricht, wenn die Unterhaltung gerade offen ist
     @Published var chatTon: Bool { didSet { save() } }
     /// Darstellung der Wähltastatur (Mac)
@@ -201,6 +203,7 @@ final class PhoneSettings: ObservableObject {
         keyVoicemail = d.string(forKey: "keyVoicemail") ?? "Key:Soft2"
         deskPhoneNotify = d.object(forKey: "deskPhoneNotify") as? Bool ?? true
         localRecording = d.object(forKey: "localRecording") as? Bool ?? true
+        aufnahmeErlaubt = d.object(forKey: "aufnahmeErlaubt") as? Bool ?? true
         chatTon = d.object(forKey: "chatTon") as? Bool ?? true
         dialpadOutlined = d.object(forKey: "dialpadOutlined") as? Bool ?? false
         audioInputId = d.string(forKey: "audioInputId") ?? ""
@@ -314,6 +317,8 @@ final class PhoneSettings: ObservableObject {
         if !info.cmeHost.isEmpty { cmeHost = info.cmeHost }
         if let ip = info.cmeIP, !ip.isEmpty { cmeIP = ip }
         poolDeviceName = info.deviceName
+        if let n = info.number, !n.isEmpty, n != extensionNumber { extensionNumber = n }
+        aufnahmeErlaubt = info.recording.erlaubt ?? true
         if !info.gateway.host.isEmpty {
             gatewayHost = info.gateway.host
             gatewayPort = info.gateway.port
@@ -439,6 +444,7 @@ final class PhoneSettings: ObservableObject {
         d.set(keyVoicemail, forKey: "keyVoicemail")
         d.set(deskPhoneNotify, forKey: "deskPhoneNotify")
         d.set(localRecording, forKey: "localRecording")
+        d.set(aufnahmeErlaubt, forKey: "aufnahmeErlaubt")
         d.set(chatTon, forKey: "chatTon")
         d.set(dialpadOutlined, forKey: "dialpadOutlined")
         d.set(audioInputId, forKey: "audioInputId")

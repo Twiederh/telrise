@@ -500,9 +500,11 @@ struct CallToastView: View {
                         sip.setMuted(!sip.micMuted)
                     }
                 }
-                RoundKey(symbol: rec.isOn ? "stop.fill" : "record.circle",
-                         color: rec.isOn ? .red.opacity(0.85) : Color(white: 0.5),
-                         help: rec.help, enabled: rec.available && !rec.busy) { rec.toggle() }
+                if settings.aufnahmeErlaubt {
+                    RoundKey(symbol: rec.isOn ? "stop.fill" : "record.circle",
+                             color: rec.isOn ? .red.opacity(0.85) : Color(white: 0.5),
+                             help: rec.help, enabled: rec.available && !rec.busy) { rec.toggle() }
+                }
                 RoundKey(symbol: t.held ? "play.fill" : "pause.fill",
                          color: t.held ? .orange : Color(white: 0.5),
                          help: t.held ? "Fortsetzen" : "Halten – auf der Shared Line an einem anderen Gerät übernehmbar") {

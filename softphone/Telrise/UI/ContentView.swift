@@ -384,9 +384,11 @@ struct TelefonView: View {
                     }
                 }
                 HStack(spacing: small ? 14 : 22) {
-                    RoundButton(symbol: rec.isOn ? "stop.fill" : "record.circle",
-                                color: rec.isOn ? .red : .gray, label: rec.isOn ? "Aufnahme läuft" : "Aufnehmen",
-                                enabled: rec.available && !rec.busy, size: small ? 50 : 64) { rec.toggle() }
+                    if settings.aufnahmeErlaubt {
+                        RoundButton(symbol: rec.isOn ? "stop.fill" : "record.circle",
+                                    color: rec.isOn ? .red : .gray, label: rec.isOn ? "Aufnahme läuft" : "Aufnehmen",
+                                    enabled: rec.available && !rec.busy, size: small ? 50 : 64) { rec.toggle() }
+                    }
                     RoundButton(symbol: call.isPaused ? "play.fill" : "pause.fill",
                                 color: call.isPaused ? .orange : .gray,
                                 label: call.isPaused ? "Fortsetzen" : "Halten", enabled: true, size: small ? 50 : 64) {
@@ -404,7 +406,7 @@ struct TelefonView: View {
                     }
                     .buttonStyle(.bordered)
                 }
-                if !rec.available, !rec.help.isEmpty { 
+                if settings.aufnahmeErlaubt, !rec.available, !rec.help.isEmpty {
                     Text(rec.help).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }

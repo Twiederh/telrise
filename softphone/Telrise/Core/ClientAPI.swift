@@ -17,13 +17,16 @@ enum ClientAPI {
         /// Redundanz: [Hauptserver, Zweitserver]; domain = SIP-Domain dieses Servers, web = telrise dort
         struct Server: Codable, Equatable, Sendable { var host: String; var port: Int; var domain: String; var web: String }
         struct LocalPush: Decodable { var host: String; var port: Int; var secret: String; var ssids: [String] }
-        struct Recording: Decodable { var available: Bool; var mode: String }
+        /// erlaubt: vom Administrator (fehlt bei älteren Servern: erlaubt)
+        struct Recording: Decodable { var available: Bool; var mode: String; var erlaubt: Bool? }
         /// SIP-Zugangsdaten des Pools (CME verlangt sie von Soft-Clients); leer, wenn telrise keine kennt
         struct Auth: Decodable { var username: String?; var password: String? }
         /// Zugang für die Tischtelefon-Steuerung (CGI/Execute) – Telrise beantwortet die Authentication URL – und die
         /// Telefone, an denen die eigene Nummer hängt (fehlt bei älteren Servern)
         struct DeskAuth: Decodable { var user: String?; var password: String?; var telefone: [DeskPhone]? }
         var ext: String
+        /// Nummer des Geräts in telrise (leer, wenn telrise das Gerät nicht kennt)
+        var number: String?
         var deviceName: String
         var cmeHost: String
         var gateway: Gateway
@@ -46,7 +49,7 @@ enum ClientAPI {
         var server: [Server]?
 
         enum CodingKeys: String, CodingKey {
-            case ext, gateway, localpush, voicemail, recording, auth, deskphone
+            case ext, number, gateway, localpush, voicemail, recording, auth, deskphone
             case deviceName = "device_name"
             case cmeIP = "cme_ip"
             case mobileAuth = "mobile_auth"
@@ -195,7 +198,7 @@ enum ClientAPI {
 
     static func info(ext: String, device: String = "") async throws -> Info {
         var q = ["ext": ext]
-        if !device.isEmpty { q["device"] = device }
+        if !device.isEmpty { q["device"] = device; q["follow"] = "1" }   // Nummer in telrise geändert: übernehmen
         #if os(iOS)
         q["tls"] = "1"   // iPhone/iPad: über TLS zum Gateway (Kamailio), auch von unterwegs ohne VPN
         q["instance"] = SIPManager.sipInstanceUUID   // ordnet den Push-Schlüssel diesem Gerät zu (+sip.instance)
@@ -445,6 +448,10 @@ enum Provisioning {
                 // Ohne Zugang dieses Geräts nicht mit den alten Daten anmelden (gäbe nur „unauthorized“)
                 if ohneZugang && (info.auth?.password ?? "").isEmpty {
                     SIPManager.shared.log(s.provisioningStatus)
+                } else if (changed || ausstehend) && !SIPManager.shared.calls.isEmpty {
+                    // Ein neues Konto bräche das Gespräch ab: erst danach
+                    ausstehend = true
+                    SIPManager.shared.nachGespraech = { refresh() }
                 } else if changed || ausstehend {
                     ausstehend = false
                     SIPManager.shared.applyAccount()

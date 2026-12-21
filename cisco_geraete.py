@@ -222,6 +222,8 @@ def telefondatei(modell, geraet, leitungen, umgebung):
         x = re.sub(r"(<sipPort>\d+</sipPort>)", r"\1\n<securedSipPort>%d</securedSipPort>" % TLS_PORT, x)
         x = x.replace("<transportLayerProtocol>1</transportLayerProtocol>",
                       "<transportLayerProtocol>3</transportLayerProtocol>\n<deviceSecurityMode>3</deviceSecurityMode>", 1)
+    if umgebung.get("verwalter") and modell != "ata":      # Kennwort der Verwaltereinstellungen, zentral für alle Telefone
+        x = x.replace("<phonePassword></phonePassword>", "<phonePassword>%s</phonePassword>" % escape(umgebung["verwalter"]), 1)
     if umgebung.get("softkeys"):         # eigenes Softkey-Template statt der Standardtasten
         x = x.replace("<softKeyFile>softkey_cme.xml<", "<softKeyFile>softkey_%s.xml<" % umgebung["softkeys"])
     teile = [t for t in (auf_leitungen(umgebung.get("template") or [], len(leitungen)),
@@ -349,7 +351,7 @@ def dateien(geraete, anzeige, umgebung):
                              "kurzwahl": (umgebung.get("kurzwahl") or {}).get(c["mac"]) if modell == "8845" else None,
                              "softkeys": softkey_wahl(umgebung.get("softkeys"), c["mac"]) if modell == "8845" else "",
                              "tasten": tasten_wahl(umgebung.get("tasten"), c["mac"]) if modell == "8845" else None,
-                             "sicher": sicher, "template": t.get("regeln"), "regeln": regeln.get(datei)})
+                             "verwalter": umgebung.get("verwalter"), "sicher": sicher, "template": t.get("regeln"), "regeln": regeln.get(datei)})
         aus.append({"datei": datei, "geraet": name, "modell": modell, "typ": typ(c),
                     "mac": c["mac"], "sicher": sicher, "template": t.get("name", ""), "nummern": [l["nummer"] for l in leit], "text": text})
     return aus

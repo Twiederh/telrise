@@ -306,6 +306,8 @@ HttpResult Info()
 	std::vector<std::pair<std::string, std::string>> q = { { "ext", st.extensionNumber } };
 	if (!st.deviceLabel.empty())
 		q.push_back({ "device", st.deviceLabel });
+	if (!st.deviceLabel.empty())
+		q.push_back({ "follow", "1" });   // Nummer in telrise geändert: übernehmen
 	q.push_back({ "tls", "1" });   // TLS zum Gateway (Kamailio), auch von unterwegs ohne VPN
 	return Get("/client/v1/info", q);
 }

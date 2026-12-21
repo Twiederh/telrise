@@ -257,6 +257,9 @@ bool Settings::apply(const Json &info)
 	}
 	voicemailNumber = info["voicemail"].s();
 	recordingAvailable = info["recording"]["available"].truthy();
+	recordingAllowed = !info["recording"].has("erlaubt") || info["recording"]["erlaubt"].truthy();
+	if (!info["number"].s().empty())
+		extensionNumber = info["number"].s();   // Nummer in telrise geändert
 	// Über das Gateway (Kamailio): Zugang des Mobilgeräts (Pool MOB<Nummer>, eigener Anmeldename je Gerät)
 	const Json &mob = info["mobile_auth"];
 	const Json &a = !mob["password"].s().empty() ? mob : info["auth"];

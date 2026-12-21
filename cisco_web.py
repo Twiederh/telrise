@@ -262,7 +262,7 @@ def register(app, an) -> dict:
         server = [s["host"] for s in an.redundanz.server()] if an.redundanz else []
         return {"host": server[0] if server else os.environ.get("VM_HOST_IP", "").strip(), "host2": server[1] if server else "", "tz": os.environ.get("TZ", ""),
                 "templates": cisco_templates.umgebung(doc, cisco_dir()),
-                "firmware": firmware(), "sprache": sprache(), "kurzwahl": doc.get("kurzwahl", {}),
+                "firmware": firmware(), "sprache": sprache(), "verwalter": doc.get("verwalter", ""), "kurzwahl": doc.get("kurzwahl", {}),
                 "softkeys": cisco_softkeys.umgebung(doc), "tasten": cisco_tasten.umgebung(doc),
                 "itl": functools.partial(telefon_tls.itl, t) if (t := tls()) else None,
                 "regeln": doc.get("anpassungen", {}) if regeln else None}
@@ -566,13 +566,32 @@ def register(app, an) -> dict:
         return {"klingeltoene": ton, "hintergruende": bild}
 
     def uebersicht() -> dict:
-        return {"modul_an": "cisco" not in modul.aus(db), "firmware": firmware(), **zaehler(),
+        return {"verwalter": db.get("cisco", {}).get("verwalter", ""), "modul_an": "cisco" not in modul.aus(db), "firmware": firmware(), **zaehler(),
                 "templates": [{k: t[k] for k in ("id", "name", "modell")}
                               for t in db.get("cisco", {}).get("templates", [])]}
 
     @app.get("/api/cisco")
     def cisco_uebersicht():
         return jsonify(ok=True, **uebersicht())
+
+    @app.put("/api/cisco/verwalterkennwort")
+    def cisco_verwalterkennwort():
+        """{"kennwort": "4 bis 15 Ziffern" oder "", "neustart": bool}: Kennwort der Verwaltereinstellungen am Telefon, für
+        alle Telefone gleich. Nur Ziffern: Buchstaben und Zeichen sind auf der Wähltastatur mühsam und je Modell anders."""
+        b = request.get_json(force=True) or {}
+        kw = str(b.get("kennwort") or "").strip()
+        if kw and not re.fullmatch(r"[0-9]{4,15}", kw):
+            raise AppError("Das Kennwort besteht aus 4 bis 15 Ziffern, damit es sich am Telefon eingeben lässt.")
+        with sperre:
+            doc = db.get("cisco", {})
+            doc["verwalter"] = kw
+            db.put("cisco", doc)
+        dateien_neu()
+        telefone = [n for n, v in mobil()["mobiles"]().items() if v.get("cisco") and v["cisco"].get("modell") != "ata"]
+        if b.get("neustart"):
+            neustarten(telefone)
+        print(f"Cisco: Verwalterkennwort {'gesetzt' if kw else 'entfernt'}, {len(telefone)} Telefon(e)", flush=True)
+        return jsonify(ok=True, telefone=len(telefone), **uebersicht())
 
     @app.post("/api/cisco/dateien")
     def cisco_dateien():

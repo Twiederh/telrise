@@ -279,8 +279,14 @@ object SipCore {
             }
             "heldEnd" -> dismissHeld(e["callId"].orEmpty())
             "chat" -> Chat.laden()
+            "server" -> neuAbrufen()      // Einstellungen in telrise geändert
         }
         notifyChange()
+    }
+
+    /** Einstellungen neu holen; während eines Gesprächs erst danach (ein neues Konto bräche es ab) */
+    private fun neuAbrufen() {
+        if (calls.isEmpty()) startAsync() else main.postDelayed({ neuAbrufen() }, 5_000)
     }
 
     fun dismissHeld(callId: String) {

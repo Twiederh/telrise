@@ -53,12 +53,18 @@ final class RecordingController: ObservableObject {
     private func poll() {
         let s = PhoneSettings.shared
         let localId = localCallId
+        guard s.aufnahmeErlaubt else {
+            // vom Administrator ausgeschaltet: laufende Aufnahme in der App beenden, kein Knopf
+            if case .local(let id) = source, isOn { SIPManager.shared.setLocalRecording(callId: id, on: false) }
+            source = .none; isOn = false; message = ""
+            return
+        }
         if s.hasTelrise, !ext.isEmpty {
             let ext = self.ext
             Task { @MainActor in
                 do {
                     let calls = try await ClientAPI.calls(ext: ext)
-                    guard ext == self.ext else { return }
+                    guard ext == self.ext, PhoneSettings.shared.aufnahmeErlaubt else { return }
                     if let c = calls.first {
                         self.source = .server(c.id)
                         if !self.busy { self.isOn = c.recording }
@@ -77,7 +83,7 @@ final class RecordingController: ObservableObject {
     }
 
     private func fallbackLocal(_ callId: String?) {
-        if let callId, PhoneSettings.shared.localRecording,
+        if let callId, PhoneSettings.shared.localRecording, PhoneSettings.shared.aufnahmeErlaubt,
            let info = SIPManager.shared.calls.first(where: { $0.id == callId }) {
             source = .local(callId)
             if !busy { isOn = info.isRecording }
