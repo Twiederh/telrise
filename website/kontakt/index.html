@@ -59,6 +59,7 @@
       <option>Hilfe zur App Telrise Softphone</option>
       <option>Installation und Einrichtung</option>
       <option>Support gegen Bezahlung</option>
+      <option>Als Tester für Android mitmachen</option>
       <option>Datenschutz</option>
       <option>Sonstiges</option>
     </select>
@@ -70,6 +71,10 @@
   <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
   <button type="submit">Nachricht senden</button>
 </form>
+<script>
+  if (new URLSearchParams(location.search).get("anliegen") === "tester")
+    document.querySelector("select[name=anliegen]").value = "Als Tester für Android mitmachen";
+</script>
 </div>
 </div></main>
 <footer>
