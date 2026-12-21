@@ -23,13 +23,13 @@ val telriseAppId: String = lokal.getProperty("telrise.applicationId") ?: "org.te
 
 android {
     namespace = "org.telrise.softphone"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = telriseAppId
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = gitCommits
         versionName = "$telriseVersion ($gitCommits)"
 
