@@ -364,7 +364,11 @@ route[MEDIEN] {
 	if ($var(vonz) == 1) {
 		$var(proto) = "RTP/AVP";
 		if ($sht(srtp=>$var(k)) == 1) $var(proto) = "RTP/SAVP";
-		rtpengine_manage("$var(proto) replace-origin replace-session-connection ICE=remove direction=tunnel direction=ext$var(rz)");
+		# Anruf an eine Adresse draußen: ohne Opus. Webex antwortet auf ein Angebot mit Opus vorn nur mit G.722, schickt
+		# aber Opus auf dem angebotenen Payload 96 (kein Ton in beide Richtungen); von Webex herein kommt nie Opus.
+		$var(ohne) = "";
+		if ($sht(art=>$var(k)) == "ziel") $var(ohne) = " codec-strip=opus";
+		rtpengine_manage("$var(proto) replace-origin replace-session-connection ICE=remove direction=tunnel direction=ext$var(rz)$var(ohne)");
 	} else {
 		rtpengine_manage("RTP/AVP replace-origin replace-session-connection ICE=remove direction=ext direction=tunnel$var(rz)");
 	}
