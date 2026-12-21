@@ -1,4 +1,4 @@
-// Karte „Automatische Sicherung und Updates“ im Tab Einstellungen (Server: dienste.py → Agent /wartung, wartung.py).
+// Karte „Automatische Sicherung und Updates“ im Tab Dienste und Updates (Server: dienste.py → Agent /wartung, wartung.py).
 // Formular wird nur beim Laden und nach dem Speichern neu gezeichnet, der Stand darunter alle 60 s.
 (() => {
   const karte = $("#wartung-card");
