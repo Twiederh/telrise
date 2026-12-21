@@ -138,13 +138,21 @@ final class SIPManager: ObservableObject {
         video_size 1280x720
         video_fps 30
         videnc_format nv12
-        video_bitrate 1500000
+        video_bitrate \(Self.videoBitrate)
         opus_bitrate 32000
         opus_stereo no
         opus_sprop_stereo no
         \(Self.tlsConfig)
         """
     }
+
+    /// Mac im LAN: 4 Mbit/s (mit 1,5 Mbit/s sah das Bild auf großen Gegenstellen wie dem Webex Board 55 grob aus).
+    /// iOS bleibt bei 1,5 Mbit/s (Mobilfunk).
+    #if os(macOS)
+    static let videoBitrate = 4_000_000
+    #else
+    static let videoBitrate = 1_500_000
+    #endif
 
     /// TLS zum Gateway: Zertifikat gegen die mitgelieferten Wurzelzertifikate (cacert.pem, Mozilla-Liste aus macOS)
     /// und den Namen des Gateways prüfen
