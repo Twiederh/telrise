@@ -39,9 +39,28 @@ android {
         }
     }
 
+    // Upload-Schlüssel für Google Play (Play App Signing): liegt außerhalb des Repos, Ordner aus
+    // lokal.properties (telrise.uploadDir, Standard ~/.telrise-android) mit upload.jks und upload.passwort.
+    val uploadDir = File(lokal.getProperty("telrise.uploadDir") ?: (System.getProperty("user.home") + "/.telrise-android"))
+    val uploadJks = uploadDir.resolve("upload.jks")
+    if (uploadJks.exists()) {
+        val pw = uploadDir.resolve("upload.passwort").readText().trim()
+        signingConfigs {
+            create("upload") {
+                storeFile = uploadJks
+                storePassword = pw
+                keyAlias = "upload"
+                keyPassword = pw
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (uploadJks.exists()) signingConfig = signingConfigs.getByName("upload")
+            // Symbole der nativen Bibliotheken für Absturzberichte in der Play Console
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
 
