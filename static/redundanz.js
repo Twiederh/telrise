@@ -15,12 +15,12 @@
     if (!an) { if (b) b.remove(); return; }
     if (!b) {
       b = document.createElement("div");
-      b.id = "redundanz-banner"; b.className = "msg warn"; b.style.margin = "0 0 12px";
-      document.querySelector("main").prepend(b);
+      b.id = "redundanz-banner"; b.setAttribute("role", "alert");
+      document.querySelector("header").append(b);
     }
     b.innerHTML = D.unbestaetigt ? `Weder der andere Server noch der Proxy ist erreichbar. Änderungen sind gesperrt, bis einer der beiden
-      wieder antwortet. Telefonieren geht weiter.` : `Dieser Server ist in Bereitschaft und nimmt keine Änderungen an. Bitte am
-      <a href="http://${esc(D.partner)}/">aktiven Server</a> ändern.`;
+      wieder antwortet. Telefonieren geht weiter.` : `⚠ Dieser Server ist in Bereitschaft (nicht aktiv): Einstellungen lassen sich hier nicht ändern.
+      Bitte am <a href="http://${esc(D.partner)}/">aktiven Server ${esc(D.partner)}</a> ändern.`;
   }
 
   function ohne() {

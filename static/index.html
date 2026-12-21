@@ -91,6 +91,11 @@
   .msg { margin-top: 10px; padding: 8px 10px; border-radius: 7px; font-size: 13px; white-space: pre-wrap; display: none; }
   .msg.ok { display: block; background: var(--ok-bg); color: var(--ok); }
   .msg.bad { display: block; background: var(--bad-bg); color: var(--bad); }
+  .msg.warn { display: block; background: var(--warn-bg); color: var(--warn); }
+  header:has(#redundanz-banner) { flex-wrap: wrap; row-gap: 10px; }
+  #redundanz-banner { flex-basis: 100%; order: 99; margin: 0 -24px -14px; padding: 10px 24px; background: var(--bad);
+                      color: #fff; font-weight: 600; font-size: 14px; }
+  #redundanz-banner a { color: #fff; text-decoration: underline; }
   .errors { background: var(--warn-bg); color: var(--warn); border-radius: var(--radius); padding: 10px 14px;
             margin-bottom: 16px; display: none; white-space: pre-wrap; font-size: 13px; }
   pre.raw { margin: 0; padding: 12px 16px; max-height: 420px; overflow: auto; font-size: 12px;
