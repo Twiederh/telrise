@@ -1,0 +1,14 @@
+#demo-leiste {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 8px 24px; background: #0f2a4a; color: #e8eef7; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+#demo-leiste span { opacity: .75; }
+#demo-leiste nav { margin-left: auto; display: flex; gap: 6px; }
+#demo-leiste a { color: #e8eef7; text-decoration: none; padding: 3px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,.25); }
+#demo-leiste a.an { background: #fff; color: #0f2a4a; }
+#demo-toast {
+  position: fixed; right: 20px; bottom: 20px; z-index: 1000; max-width: 360px;
+  padding: 10px 14px; border-radius: 8px; background: #0f2a4a; color: #fff; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  box-shadow: 0 6px 20px rgba(0,0,0,.25); opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none;
+}
+#demo-toast.zeigen { opacity: 1; transform: none; }

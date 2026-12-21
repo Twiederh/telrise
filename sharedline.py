@@ -44,6 +44,7 @@ from db import open_db
 BASE = Path(__file__).resolve().parent
 
 EXPIRES = 600
+BLF_SAMMELN = 0.3               # Sekunden: Änderungen der Besetztanzeige sammeln, dann ein NOTIFY je BLF-Taste
 DIALOG_NOTIFY_PAUSE = 0.2       # Sekunden zwischen 200 auf ein dialog-SUBSCRIBE und dem ersten NOTIFY (topos)
 KAMAILIO_NETZ = ipaddress.ip_network("172.16.0.0/12")    # Docker-Netze (Kamailio, Testanlage); nicht 172.104/14 o. ä.
 # Anmeldungen der Apps (iPhone/iPad) bei Flexisip: im Hintergrund erneuert iOS sie nicht – sie müssen bis zum
@@ -399,6 +400,8 @@ class Agent:
                         if code == "481":
                             for abos in filter(None, (self.cisco, self.blf)):
                                 abos.weg(_header(msg, "Call-ID"))       # das Telefon kennt das Abo nicht mehr
+                        if self.blf is not None:
+                            self.blf.bestaetigt(_header(msg, "Call-ID"), int(m.group(1)), code)
                         self._erst_antwort(_header(msg, "Call-ID"), int(m.group(1)), code)
             elif msg.startswith("SUBSCRIBE") and self.cisco is not None \
                     and _header(msg, "Event").split(";")[0].strip().lower() == "dialog":
@@ -933,12 +936,27 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         blf = cisco_blf.BlfAbos(abos.nummer_von, host, port, realm, datei=None if demo else Path(cfgdir) / "cisco-blf-abos.json")
         blf.lock = abos.lock        # eine Sperre für beide: der Versand (senden, _erst_senden) läuft unter ihr
 
-        def blf_melden() -> None:
-            """Beobachter der Besetztanzeige: geänderte Zustände an die BLF-Tasten"""
+        blf_timer = {"t": None}
+        blf_tlock = threading.Lock()
+
+        def blf_senden() -> None:
+            with blf_tlock:
+                blf_timer["t"] = None
             a = info["agent"]
             if a:
                 with blf.lock:
                     a.senden(blf.geaendert())
+
+        def blf_melden() -> None:
+            """Beobachter der Besetztanzeige: geänderte Zustände an die BLF-Tasten. Gesammelt für BLF_SAMMELN s, dann
+            nur der jetzige Stand: Zwei NOTIFYs direkt hintereinander verarbeiten verschiedene Kamailio-Prozesse,
+            „klingelt“ konnte „frei“ überholen, die Taste blinkte danach weiter."""
+            with blf_tlock:
+                if blf_timer["t"] is not None:
+                    return
+                t = blf_timer["t"] = threading.Timer(BLF_SAMMELN, blf_senden)
+                t.daemon = True
+                t.start()
 
     def mobile_cfg() -> dict:
         return app.config.get("PHONEAPP_MOBILE") or {}
@@ -1078,12 +1096,18 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
 
     def abos_takt() -> None:
         """Abgelaufene dialog-Abos und Abos einer alten Nummer mit terminated beenden"""
+        runde = 0
         while True:
-            time.sleep(10)
+            time.sleep(2)
+            runde += 1
             try:
                 a = info["agent"]
                 if a:
                     with abos.lock:     # senden in der Reihenfolge von Version/CSeq
+                        if blf.praesenz:
+                            a.senden(blf.nachsenden())
+                        if runde % 5:
+                            continue
                         a.senden(abos.abgelaufen(time.time()))
                         if blf.praesenz:
                             a.senden(blf.abgelaufen(time.time()))

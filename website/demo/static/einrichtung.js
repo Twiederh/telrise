@@ -1,0 +1,610 @@
+// Einrichtungsassistent (/einrichtung, nur ohne CME). Server: einrichtung.py; die Schritte benutzen die vorhandenen
+// Schnittstellen (/api/acme, /api/anlage, /api/phoneapp, /api/users, /api/sharedline). Der Stand kommt immer vom Server.
+// Die Helfer esc, badge und api braucht auch static/module.js (ModulKarte), deshalb stehen sie hier global.
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const badge = (cls, txt) => `<span class="badge ${cls}">${esc(txt)}</span>`;
+
+async function api(path, opts = {}) {
+  let r;
+  try { r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts }); }
+  catch { return { ok: false, error: "telrise ist nicht erreichbar." }; }
+  if (r.status === 401) {   // Sitzung abgelaufen -> zur Anmeldung
+    location.href = "/login?next=" + encodeURIComponent(location.pathname);
+    return { ok: false, error: "Nicht angemeldet" };
+  }
+  let j; try { j = await r.json(); } catch { j = { ok: false, error: `HTTP ${r.status}` }; }
+  if (!r.ok && j.ok === undefined) j.ok = false;
+  return j;
+}
+
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const senden = (path, methode, body) => api(path, { method: methode, body: JSON.stringify(body ?? {}) });
+  const meldung = (el, ok, text) => { if (el) { el.className = "msg " + (ok ? "ok" : "bad"); el.textContent = text; } };
+  const warte = (ms) => new Promise(r => setTimeout(r, ms));
+  const e164 = (t) => {
+    const n = t.replace(/[\s/().-]/g, "");
+    return n.startsWith("+") ? n : n.startsWith("00") ? "+" + n.slice(2) : n.startsWith("0") ? "+49" + n.slice(1) : n;
+  };
+  const feld = (name, titel, wert = "", extra = "") =>
+    `<div><label>${esc(titel)}</label><input name="${esc(name)}" value="${esc(wert)}" ${extra}></div>`;
+  const auswahl = (name, titel, werte, gewaehlt) =>
+    `<div><label>${esc(titel)}</label><select name="${esc(name)}">${werte.map(([w, t]) =>
+      `<option value="${esc(w)}" ${String(w) === String(gewaehlt) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
+  const WO = { name: ["einstellungen", "Tab Einstellungen, Karte „Zertifikat“"], anbindung: ["anlage", "Tab Anlage, Karte „Leitungen“"],
+    nummern: ["anlage", "Tab Anlage"], module: ["module", "Tab Module"], push: ["einstellungen", "Tab Einstellungen"],
+    testanruf: ["einstellungen", "Tab Einstellungen"] };
+  const ANLAGE = "/?anlage=1";      // Oberfläche der Anlage ohne Umleitung in den Assistenten (anlage_asterisk.index)
+
+  let S = null;            // Antwort von GET /api/einrichtung
+  let cur = "";            // Kennung des gezeigten Schritts
+  let gen = 0;             // zählt die Anzeigen: laufende Abfragen alter Anzeigen hören auf
+
+  const idx = () => S.schritte.findIndex(s => s.id === cur);
+  const schritt = () => S.schritte[idx()];
+
+  async function neuLaden() {
+    const r = await api("/api/einrichtung");
+    const fehler = $("#errors");
+    if (!r.ok) { if (fehler) { fehler.className = "msg bad"; fehler.textContent = (r.error || "Fehler beim Laden") + " Nächster Versuch folgt."; } return false; }
+    if (fehler) { fehler.className = "errors"; fehler.textContent = ""; }
+    S = r;
+    return true;
+  }
+
+  // ---------- Rahmen ----------
+  function kopf() {
+    const abg = S.stand.abgeschlossen;
+    $("#kopf-card").innerHTML = `<div class="body">
+      ${abg ? `<div class="msg ok">Der Assistent ist abgeschlossen. <a href="/">Zur Anlage</a>
+        <button type="button" class="small" id="nochmal">Noch einmal durchlaufen</button></div>` : ""}
+      ${S.installation && !abg ? `<div class="hint">Bis zum Zertifikat warnt der Browser vor der Adresse. Im Heimnetz geht die Anlage weiterhin
+        über http://${esc(S.host_ip || "IP-Adresse-der-Anlage")}:8080.</div>` : ""}
+      <div class="actions" style="flex-wrap:wrap">${S.schritte.map((s, i) => `<button type="button" class="small ${s.id === cur ? "primary" : ""}"
+        data-schritt="${esc(s.id)}">${i + 1}. ${esc(s.titel)} ${s.zustand === "erledigt" ? "✓" : s.zustand === "uebersprungen" ? "–" : ""}</button>`).join("")}</div></div>`;
+    $("#kopf-card").querySelectorAll("button[data-schritt]").forEach(b => b.addEventListener("click", () => gehe(b.dataset.schritt)));
+    const n = $("#nochmal");
+    if (n) n.addEventListener("click", async () => { await senden("/api/einrichtung/neu", "POST"); await neuLaden(); kopf(); });
+  }
+
+  function fuss() {
+    const s = schritt(), letzter = idx() === S.schritte.length - 1;
+    const el = $("#fuss");
+    if (!el) return;
+    const frei = s.erfuellt || s.id === "module";          // Module: „Weiter“ bestätigt die Auswahl
+    el.innerHTML = `<div class="actions" style="margin-top:14px">
+      <button type="button" data-nav="zurueck" ${idx() === 0 ? "disabled" : ""}>Zurück</button>
+      <button type="button" data-nav="ueberspringen">Überspringen</button>
+      <button type="button" class="primary" data-nav="weiter" ${frei ? "" : "disabled"}>${letzter ? "Fertig" : "Weiter"}</button></div>
+      <div class="hint">Später finden Sie das hier: <a href="${ANLAGE}#${esc(WO[s.id][0])}" target="_blank" rel="noopener">${esc(WO[s.id][1])}</a>.
+        ${s.erfuellt ? "" : "„Weiter“ geht, sobald der Schritt erledigt ist."}</div><div class="msg" id="fuss-msg"></div>`;
+    el.querySelectorAll("button[data-nav]").forEach(b => b.addEventListener("click", () => navigieren(b.dataset.nav)));
+  }
+
+  async function navigieren(wie) {
+    const s = schritt(), i = idx();
+    if (wie === "zurueck") { if (i > 0) gehe(S.schritte[i - 1].id); return; }
+    const r = await senden(`/api/einrichtung/schritt/${encodeURIComponent(s.id)}`, "PUT", { zustand: wie === "weiter" ? "erledigt" : "uebersprungen" });
+    if (!r.ok) { meldung($("#fuss-msg"), false, r.error || "Fehler"); return; }
+    if (i === S.schritte.length - 1) { await beenden(); return; }
+    await neuLaden();
+    gehe(S.schritte[i + 1].id);
+  }
+
+  async function beenden() {
+    const r = await senden("/api/einrichtung/abschliessen", "POST");
+    if (!r.ok) { meldung($("#fuss-msg"), false, r.error || "Fehler"); return; }
+    location.href = "/";
+  }
+
+  async function gehe(id) {
+    gen++;
+    const g = gen;
+    cur = id;
+    if (!await neuLaden()) { await warte(3000); if (g === gen) gehe(id); return; }
+    if (g !== gen) return;
+    kopf();
+    const s = schritt();
+    $("#schritt-card").innerHTML = `<h2>${idx() + 1}. ${esc(s.titel)} ${badge(s.zustand === "erledigt" ? "ok" : s.zustand === "uebersprungen" ? "neutral" : "warn",
+      s.zustand === "erledigt" ? "erledigt" : s.zustand === "uebersprungen" ? "übersprungen" : "offen")}</h2>
+      <div class="body" id="inhalt"><div class="empty">Lädt …</div></div><div class="body" id="fuss"></div>`;
+    fuss();
+    await SCHRITTE[id]($("#inhalt"), g);
+  }
+
+  const aktuell = (g) => g === gen;
+  let standTimer = null;            // höchstens ein Neuversuch gleichzeitig
+  async function stand() {          // nach einer Änderung: Haken und Weiter neu; scheitert das Laden, nach 3 s noch einmal
+    const g = gen;
+    clearTimeout(standTimer); standTimer = null;
+    if (await neuLaden()) { kopf(); fuss(); return; }
+    standTimer = setTimeout(() => { standTimer = null; if (aktuell(g)) stand(); }, 3000);
+  }
+
+  // ---------- 1. Name und Zertifikat ----------
+  async function schrittName(el, g) {
+    let A = await api("/api/acme");
+    if (!aktuell(g)) return;
+    if (!A.ok) { el.innerHTML = `<div class="msg bad">${esc(A.error || "Fehler")}</div>`; return; }
+    const st = A.settings, c = A.cert;
+    const vorlage = (p) => ((A.providers[p] || {}).vars || []).map(k => `${k}=`).join("\n");
+    const dns = Object.entries(A.providers).filter(([k]) => !["duckdns", "ipv64"].includes(k));
+    const prov = dns.some(([k]) => k === st.provider) ? st.provider : (dns[0] || [""])[0];
+    el.innerHTML = `
+      <div class="hint">Smartphones und Telefone von unterwegs erreichen die Anlage über einen Namen im Internet. Dafür braucht sie einen Namen
+        und ein Zertifikat (Let's Encrypt).</div>
+      <div>Zertifikat: ${c ? badge(c.days > 30 ? "ok" : "warn", `gültig bis ${new Date(c.until * 1000).toLocaleDateString("de-DE")}`) + " " + esc(c.names.join(", "))
+        : badge("neutral", "noch keins")}</div>
+      <form id="f-name" autocomplete="off">
+        <div class="row">${auswahl("art", "Ich habe", [["eigen", "Einen eigenen Namen"], ["duckdns", "DuckDNS"], ["ipv64", "IPv64"]], "eigen")}
+          ${feld("name", "Name der Anlage im Internet", (st.domains || [])[0] || "", 'required placeholder="telefon.example.de" autocapitalize="none" spellcheck="false"')}</div>
+        <div id="teil-eigen">
+          ${A.http_moeglich ? `<div class="row">${auswahl("pruefung", "Prüfung", [["http", "Über Port 80 (HTTP)"], ["dns", "Über den DNS-Anbieter"]],
+              st.methode === "dns" && (st.env || c) ? "dns" : "http")}<div></div></div>
+            <div class="hint" id="teil-http">Die Prüfung läuft über Port 80: Der Name muss auf diese Anlage zeigen, und Port 80 muss von außen ankommen.</div>` : ""}
+          <div id="teil-dns">
+            <div class="hint">Die Prüfung läuft über einen TXT-Eintrag beim DNS-Anbieter (lego); Port 80 ist dafür nicht nötig.</div>
+            <div class="row">${auswahl("provider", "DNS-Anbieter", dns.map(([k, p]) => [k, p.name]), prov)}<div></div></div>
+            <div><label>Zugangsdaten (NAME=Wert, eine Zeile je Variable)</label>
+              <textarea name="env" class="mono" rows="3" spellcheck="false" style="width:100%">${esc(st.env || vorlage(prov))}</textarea></div>
+          </div>
+        </div>
+        <div id="teil-duckdns" hidden>${feld("duckdns", "DuckDNS-Token", "", 'type="password" autocomplete="new-password"')}</div>
+        <div id="teil-ipv64" hidden>${feld("ipv64", "IPv64-API-Schlüssel", "", 'type="password" autocomplete="new-password"')}</div>
+        <div class="row">${feld("email", "E-Mail-Adresse für Let's Encrypt (Hinweise bei Problemen)", st.email || "", 'type="email"')}<div></div></div>
+        <div class="actions"><button type="button" id="pruefen">Prüfen</button>
+          <button type="submit" class="primary" id="ausstellen">Ausstellen</button></div>
+        <div id="dns-out"></div><div class="msg" id="name-msg"></div><div id="acme-out"></div></form>`;
+    const f = $("#f-name", el);
+    const zeige = () => { const a = f.elements.art.value;
+      ["eigen", "duckdns", "ipv64"].forEach(k => { $(`#teil-${k}`, el).hidden = k !== a; });
+      const http = !!f.elements.pruefung && f.elements.pruefung.value === "http";
+      $("#teil-dns", el).hidden = http;
+      if (f.elements.pruefung) $("#teil-http", el).hidden = !http; };
+    f.elements.art.addEventListener("change", zeige);
+    if (f.elements.pruefung) f.elements.pruefung.addEventListener("change", zeige);
+    f.elements.provider.addEventListener("change", () => {
+      f.elements.env.value = f.elements.provider.value === st.provider && st.env ? st.env : vorlage(f.elements.provider.value); });
+    $("#pruefen", el).addEventListener("click", async () => {
+      const out = $("#dns-out", el), name = f.elements.name.value.trim();
+      const r = await api("/api/einrichtung/dns?name=" + encodeURIComponent(name));
+      if (!aktuell(g)) return;
+      out.innerHTML = r.ok ? `<div class="msg ${r.warnung ? "bad" : "ok"}"></div>` : `<div class="msg bad"></div>`;
+      $(".msg", out).textContent = r.ok ? `${(r.ips || []).length ? "Zeigt auf " + r.ips.join(", ") + ". " : "Der Name hat noch keine Adresse. "}${r.hinweis || ""}` : (r.error || "Fehler");
+    });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (verfolgtGen === g) return;            // es wird schon ausgestellt
+      const knopf = $("#ausstellen", el);
+      if (knopf) knopf.disabled = true;
+      const art = f.elements.art.value, name = f.elements.name.value.trim(), m = $("#name-msg", el);
+      let methode = "dns", provider = "", env = "";
+      if (art === "duckdns") { provider = "duckdns"; env = "DUCKDNS_TOKEN=" + f.elements.duckdns.value.trim(); }
+      else if (art === "ipv64") { provider = "ipv64"; env = "IPV64_API_KEY=" + f.elements.ipv64.value.trim(); }
+      else if (f.elements.pruefung && f.elements.pruefung.value === "http") methode = "http";
+      else { provider = f.elements.provider.value; env = f.elements.env.value; }
+      meldung(m, true, "Wird gespeichert …");
+      const s = await senden("/api/acme", "POST", { domains: name, methode, provider, env, email: f.elements.email.value.trim(),
+        resolver: st.resolver || "", wait: st.wait, staging: false, auto: true });
+      if (!s.ok) { meldung(m, false, s.error || "Fehler"); if (knopf) knopf.disabled = false; return; }
+      const i = await senden("/api/acme/issue", "POST");
+      if (!i.ok) { meldung(m, false, i.error || "Fehler"); if (knopf) knopf.disabled = false; return; }
+      m.className = "msg"; m.textContent = "";
+      await verfolgen(el, g);
+    });
+    zeige();
+    if (A.state && A.state.running) verfolgen(el, g);
+  }
+
+  let verfolgtGen = -1;
+  async function verfolgen(el, g) {          // alle 3 s fragen, bis lego fertig ist; telrise startet danach kurz neu
+    if (verfolgtGen === g) return;
+    verfolgtGen = g;
+    const knopf = $("#ausstellen", el);       // gesperrt, solange gefragt wird (auch beim Öffnen mit laufendem lego)
+    if (knopf) knopf.disabled = true;
+    const fertig = () => { verfolgtGen = -1; if (knopf && aktuell(g)) knopf.disabled = false; };
+    const out = $("#acme-out", el);
+    const t0 = Date.now();
+    for (;;) {
+      const A = await api("/api/acme");
+      if (!aktuell(g)) return;
+      const s = A.state || {};
+      if (!A.ok) {
+        out.innerHTML = `<div class="msg ok" id="acme-msg"></div>`;
+        $("#acme-msg", out).textContent = Date.now() - t0 > 180000 ? "telrise antwortet nicht. Bitte die Seite neu laden."
+          : "telrise startet neu …";
+        if (Date.now() - t0 > 180000) { fertig(); return; }
+        await warte(3000);
+        if (!aktuell(g)) return;
+        continue;
+      }
+      out.innerHTML = `<div class="msg ${s.running ? "ok" : s.ok === false ? "bad" : "ok"}" id="acme-msg"></div><pre class="mono" id="acme-log" hidden
+        style="white-space:pre-wrap;font-size:11.5px;max-height:260px;overflow:auto"></pre>`;
+      $("#acme-msg", out).textContent = s.running ? "Das Zertifikat wird ausgestellt, das dauert bis zu einigen Minuten …"
+        : s.ok === false ? "Das Ausstellen ist fehlgeschlagen. Protokoll siehe unten." : A.cert ? "Das Zertifikat ist da." : "";
+      if (s.log && s.ok === false) { const l = $("#acme-log", out); l.hidden = false; l.textContent = s.log; }
+      if (!s.running) { fertig(); await stand(); return; }
+      await warte(3000);
+      if (!aktuell(g)) return;
+    }
+  }
+
+  // ---------- 2. Anbindung ----------
+  const ZUSTAND = { "angemeldet": ["ok", "angemeldet"], "ohne Anmeldung": ["neutral", "ohne Anmeldung"], "abgelehnt": ["bad", "abgelehnt – Benutzername oder Kennwort falsch?"],
+    "nicht erreichbar": ["bad", "nicht erreichbar"], "meldet sich an": ["warn", "meldet sich an …"], "": ["warn", "wird geprüft …"] };
+  const NAMEN = { provider: "Festnetz", siptrunk: "SIP-Trunk", fritzbox: "Fritz!Box", trunk: "TK-Anlage" };
+
+  async function schrittAnbindung(el, g) {
+    const D = await api("/api/anlage");
+    if (!aktuell(g)) return;
+    if (!D.ok) { el.innerHTML = `<div class="msg bad">${esc(D.error || "Fehler")}</div>`; return; }
+    const bereits = D.leitungen.length > 0;
+    el.innerHTML = `<div class="hint">Die Anlage braucht eine Verbindung nach draußen: zu einem Provider, einer Fritz!Box oder einer anderen TK-Anlage.
+        Ohne sie sind keine Anrufe nach draußen möglich, auch nicht 110 und 112.</div>
+      <div id="leitungen"></div><div id="gegenstelle"></div><div id="leitung-form"></div>`;
+    const tk = D.leitungen.find(l => l.art === "trunk");
+    if (tk) $("#gegenstelle", el).innerHTML = gegenstelle(D, tk);
+    leitungenZeigen(el, D, (l) => leitungForm(el, g, D, l));
+    if (bereits) { pruefenLeitungen(el, g, (l) => leitungForm(el, g, D, l)); return; }
+    leitungForm(el, g, D, null);
+    if (S.stand.anbindung === "intern") {
+      $("#leitungen", el).insertAdjacentHTML("beforebegin", `<div class="msg bad">Nur intern: Es gibt keinen Notruf (110, 112) und keine Anrufe nach draußen.</div>`);
+    }
+  }
+
+  // Was die andere TK-Anlage eintragen muss: Asterisk nimmt Leitungen nur auf UDP 5080 an (installation/docker-compose.yml)
+  // und erkennt sie an der Adresse (identify), Codecs und DTMF wie waehlplan.pjsip
+  function gegenstelle(D, l) {
+    const ip = D.host_ip || "<IP dieser Anlage>";
+    const beispiel = `dial-peer voice <Nummer> voip\n destination-pattern <Rufnummern dieser Anlage>\n session protocol sipv2\n` +
+      ` session target ipv4:${ip}:5080\n session transport udp\n codec g711alaw`;     // ohne Codec-Zeile nähme die CME G.729
+    return `<div class="hint"><b>Auf der anderen TK-Anlage eintragen</b>
+      <ul style="margin:6px 0 6px 18px;padding:0">
+        <li>Gegenstelle <b>${esc(ip)}</b>, Port <b>5080</b>, <b>UDP</b>, ohne Anmeldung. Diese Anlage erkennt die andere an ihrer Adresse${l ? ` (${esc(l.host)})` : ""}.</li>
+        <li>Anrufe hierher an die Rufnummern, die in dieser Anlage angelegt sind (Schritt „Nummern und Benutzer“), mit der Nummer in der Zieladresse (Request-URI).</li>
+        <li>Anrufe von hier kommen von ${esc(ip)}; die andere Anlage muss sie annehmen.</li>
+        <li>Codecs G.722 oder G.711; Tasten (DTMF) nach RFC 2833.</li>
+      </ul>
+      Bei der Cisco CME zum Beispiel ein Dial-Peer (er macht die Adresse zugleich vertrauenswürdig):
+      <pre style="margin:6px 0 0;white-space:pre-wrap">${esc(beispiel)}</pre></div>`;
+  }
+
+  // Formular für eine neue (l = null) oder vorhandene Leitung; Kennwort leer = unverändert
+  function leitungForm(el, g, D, l) {
+    const box = $("#leitung-form", el);
+    const arten = [["provider", "Provider (SIP-Anschluss)"], ["siptrunk", "SIP-Trunk (ein Konto, mehrere Rufnummern)"], ["fritzbox", "Fritz!Box"], ["trunk", "TK-Anlage (feste Adresse)"]];
+    const startArt = l && arten.some(([k]) => k === l.art) ? l.art : "provider";
+    box.innerHTML = `<form id="f-leitung" autocomplete="off">
+        ${l ? `<h4 style="margin:12px 0 4px"></h4>` : ""}
+        <div class="row">${auswahl("art", "Verbindung", arten, startArt)}
+          ${feld("name", "Name", l ? l.name : NAMEN.provider, 'required maxlength="60"')}</div>
+        <div class="row">${feld("host", "Server", l ? l.host : "", 'required autocapitalize="none" spellcheck="false"')}${feld("port", "Port", l ? l.port : D.vorgaben.provider.port, 'type="number" min="1" max="65535" required')}</div>
+        <div class="row" id="zugang">${feld("benutzer", "Benutzername", l ? l.benutzer || "" : "", 'autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"')}
+          <div><label>Kennwort</label><input name="kennwort" type="password" autocomplete="new-password" maxlength="128"
+            ${l && l.kennwort_gesetzt ? 'placeholder="gesetzt – leer lassen = unverändert"' : ""}></div></div>
+        <div class="hint" id="art-hinweis"></div>
+        <div class="actions"><button type="submit" class="primary">${l ? "Speichern" : "Anlegen"}</button>
+          ${l ? `<button type="button" id="abbrechen">Abbrechen</button>` : `<button type="button" id="intern">Nur intern, ohne Verbindung nach draußen</button>`}</div>
+        <div class="msg" id="leitung-msg"></div></form>`;
+    const f = $("#f-leitung", box);
+    if (l) { $("h4", f).textContent = `Leitung ${l.name} ändern`; f.scrollIntoView({ block: "nearest" }); }
+    const art = () => f.elements.art.value;
+    const hinweis = () => {
+      const v = D.vorgaben[art()] || D.vorgaben.provider;
+      $("#zugang", f).hidden = !v.anmelden && art() === "trunk";
+      $("#art-hinweis", el).textContent = art() === "fritzbox"
+        ? "In der Fritz!Box ein Telefoniegerät „Telefon (mit und ohne Anrufbeantworter)“ mit Anschluss „LAN/WLAN“ anlegen. Dessen Benutzername und Kennwort gehören hierher."
+        : art() === "trunk" ? "Die andere TK-Anlage muss diese Anlage als Gegenstelle eintragen; es wird keine Anmeldung nötig."
+        : "Server, Benutzername und Kennwort stehen in den Zugangsdaten Ihres Providers.";
+      // Bei einer neuen TK-Anlage steht über dem Formular, was drüben einzutragen ist
+      if (!l) $("#gegenstelle", el).innerHTML = art() === "trunk" ? gegenstelle(D, null) : "";
+    };
+    f.elements.art.addEventListener("change", () => {       // andere Art: Vorgaben für Name und Port
+      f.elements.name.value = NAMEN[art()]; f.elements.port.value = (D.vorgaben[art()] || D.vorgaben.provider).port; hinweis(); });
+    hinweis();
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const m = $("#leitung-msg", f), v = D.vorgaben[art()] || D.vorgaben.provider;
+      const b = { art: art(), name: f.elements.name.value, host: f.elements.host.value.trim(),
+        benutzer: f.elements.benutzer.value.trim(), kennwort: f.elements.kennwort.value, port: f.elements.port.value };
+      if (!l || art() !== l.art) b.transport = v.transport;   // beim Ändern bleibt der Transport, sonst Vorgabe der Art
+      // TK-Anlage ohne Anmeldung (Formular ohne Zugang): Anmeldung aus. Stand sie noch an (früher von der Fritz!Box
+      // übernommen), passen auch Format, gerufene Nummer und Absender nicht: dann die Vorgaben der TK-Anlage.
+      if (art() === "trunk" && !v.anmelden) {
+        b.anmelden = 0;
+        if (l && l.anmelden) for (const k of ["format", "gerufen", "absender"]) b[k] = v[k];
+      }
+      if (!l) b.standort = D.standorte[0].id;
+      const r = await senden(`/api/anlage/leitung/${l ? l.id : "neu"}`, "PUT", b);
+      if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+      await senden("/api/einrichtung/schritt/anbindung", "PUT", { zustand: schritt().zustand, wahl: "leitung" });
+      await stand();
+      if (aktuell(g)) await schrittAnbindung(el, g);
+    });
+    if (l) { $("#abbrechen", f).addEventListener("click", () => { box.textContent = ""; }); return; }
+    $("#intern", f).addEventListener("click", async () => {
+      if (!confirm("Ohne Verbindung nach draußen gibt es keine Anrufe nach draußen und keinen Notruf (110, 112). Trotzdem nur intern einrichten?")) return;
+      const r = await senden("/api/einrichtung/schritt/anbindung", "PUT", { zustand: "erledigt", wahl: "intern" });
+      if (!r.ok) { meldung($("#leitung-msg", f), false, r.error || "Fehler"); return; }
+      await stand();
+      if (aktuell(g)) await schrittAnbindung(el, g);
+    });
+  }
+
+  function leitungenZeigen(el, D, aendern) {
+    const box = $("#leitungen", el);
+    box.textContent = "";
+    for (const l of D.leitungen) {
+      const z = ZUSTAND[l.zustand] || ["warn", l.zustand];
+      const zeile = document.createElement("div");
+      zeile.style.padding = "4px 0";
+      zeile.innerHTML = `<b></b> <span class="muted"></span> ${badge(z[0], z[1])} <button type="button" class="small">Ändern</button>`;
+      zeile.querySelector("b").textContent = l.name;
+      zeile.querySelector(".muted").textContent = l.host;
+      zeile.querySelector("button").addEventListener("click", () => aendern(l));
+      for (const h of D.hinweise.filter(h => h.stufe !== "info" && h.text.startsWith(`Leitung ${l.name}:`))) {
+        const m = document.createElement("div");
+        m.className = "msg bad";
+        m.textContent = h.text;
+        zeile.appendChild(m);
+      }
+      box.appendChild(zeile);
+    }
+  }
+
+  async function pruefenLeitungen(el, g, aendern) {      // Zustand alle 2 s, bis alle angemeldet sind, längstens 60 s
+    for (let t = 0; t < 30; t++) {
+      await warte(2000);
+      if (!aktuell(g)) return;
+      const D = await api("/api/anlage");
+      if (!aktuell(g) || !D.ok) return;
+      leitungenZeigen(el, D, aendern);
+      if (D.leitungen.every(l => ["angemeldet", "ohne Anmeldung", "abgelehnt"].includes(l.zustand))) return;
+    }
+  }
+
+  // ---------- 3. Nummern und Benutzer ----------
+  async function schrittNummern(el, g) {
+    const D = await api("/api/anlage");
+    if (!aktuell(g)) return;
+    if (!D.ok) { el.innerHTML = `<div class="msg bad">${esc(D.error || "Fehler")}</div>`; return; }
+    const ort = D.standorte[0], mitLeitung = D.leitungen.length > 0;
+    const an = D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]);
+    el.innerHTML = `
+      <h3>Erster Anschluss</h3>
+      <div class="hint">Ein Anschluss ist eine Nummer, unter der Telefon und App erreichbar sind, zum Beispiel 21.</div>
+      ${D.anschluesse.length ? `<div id="liste-an"></div>` : ""}
+      <form id="f-anschluss" autocomplete="off"><div class="row">${feld("nummer", "Nummer (2 bis 5 Ziffern)", "", 'required inputmode="numeric" placeholder="21"')}
+        ${feld("name", "Name", "", 'required maxlength="60" placeholder="Empfang"')}</div>
+        <div class="actions"><button type="submit" class="primary">${D.anschluesse.length ? "Weiteren Anschluss anlegen" : "Anschluss anlegen"}</button></div><div class="msg"></div></form>
+      ${mitLeitung ? `<h3>Erste Rufnummer</h3>
+        <div class="hint">Unter dieser Nummer erreichen Anrufer von draußen die Anlage.</div>
+        ${D.rufnummern.length ? `<div id="liste-ruf"></div>` : ""}
+        <form id="f-ruf" autocomplete="off"><div class="row">${feld("nummer", "Rufnummer mit Vorwahl", "", 'required inputmode="tel" placeholder="03027 1111"')}
+          ${auswahl("leitung", "Leitung", D.leitungen.map(l => [l.id, l.name]))}</div>
+          <div class="row">${auswahl("ziel", "Klingelt bei", an)}<div></div></div>
+          <div class="actions"><button type="submit" class="primary" ${an.length ? "" : "disabled"}>Rufnummer anlegen</button></div><div class="msg"></div></form>
+        <h3>Notruf</h3>
+        <div class="hint">Über diese Leitung gehen 110 und 112 hinaus. Ohne Auswahl nimmt die Anlage eine der angemeldeten Leitungen.</div>
+        <form id="f-notruf"><div class="row">${auswahl("notruf", `Notrufleitung für ${ort.name}`, [["", "keine feste Leitung"], ...D.leitungen.map(l => [l.id, l.name])], ort.notruf_leitung ?? "")}<div></div></div>
+          <div class="actions"><button type="submit">Speichern</button></div><div class="msg"></div></form>` : ""}
+      <h3>Benutzer</h3>
+      <div class="hint">Der Benutzer bekommt den QR-Code zum Einrichten der App per Mail, wenn dafür ein Mailserver eingerichtet ist.</div>
+      <form id="f-benutzer" autocomplete="off"><div class="row">${feld("email", "E-Mail-Adresse", "", 'type="email" required placeholder="name@example.de"')}
+        ${auswahl("nummer", "Nummer", an)}</div>
+        <div class="actions"><button type="submit" class="primary" ${an.length ? "" : "disabled"}>Benutzer anlegen</button></div><div class="msg"></div></form>`;
+    const weiter = async () => { await stand(); if (aktuell(g)) await schrittNummern(el, g); };
+    // Vorhandenes mit „Löschen“: Falsch Eingetipptes lässt sich so im Assistenten korrigieren (löschen, neu anlegen)
+    const liste = (box, eintraege, art) => {
+      if (!box) return;
+      box.textContent = "";
+      for (const [key, text] of eintraege) {
+        const z = document.createElement("div");
+        z.style.padding = "2px 0";
+        z.innerHTML = `<span></span> <button type="button" class="small">Löschen</button> <span class="msg" style="display:inline"></span>`;
+        z.firstElementChild.textContent = text;
+        z.querySelector("button").addEventListener("click", async () => {
+          if (!confirm(`${text} löschen?`)) return;
+          const r = await senden(`/api/anlage/${art}/${encodeURIComponent(key)}`, "DELETE");
+          if (!r.ok) { meldung(z.querySelector(".msg"), false, r.error || "Fehler"); return; }
+          await weiter();
+        });
+        box.appendChild(z);
+      }
+    };
+    liste($("#liste-an", el), D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]), "anschluss");
+    liste($("#liste-ruf", el), D.rufnummern.map(r => [r.e164, `${r.e164} → ${r.ziel}`]), "rufnummer");
+    const absenden = (form, tun) => $(form, el) && $(form, el).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target, m = $(".msg", f);
+      const r = await tun(f);
+      if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+      await weiter();
+      const neu = $(form, el);
+      if (neu) meldung($(".msg", neu), true, "Gespeichert.");
+    });
+    absenden("#f-anschluss", f => senden(`/api/anlage/anschluss/${encodeURIComponent(f.elements.nummer.value.trim())}`, "PUT",
+      { neu: true, name: f.elements.name.value, standort: ort.id }));
+    absenden("#f-ruf", f => senden(`/api/anlage/rufnummer/${encodeURIComponent(e164(f.elements.nummer.value))}`, "PUT",
+      { neu: true, leitung: f.elements.leitung.value, ziel: f.elements.ziel.value }));
+    absenden("#f-notruf", f => senden(`/api/anlage/standort/${encodeURIComponent(ort.id)}`, "PUT",
+      { name: ort.name, vorwahl: ort.vorwahl || "", notruf_leitung: f.elements.notruf.value || null }));
+    absenden("#f-benutzer", async f => {
+      const key = f.elements.email.value.trim().toLowerCase();
+      const U = await api("/api/users");              // vorhandene Nummern und SIP-Domain des Benutzers behalten
+      if (!U.ok) return U;
+      const alt = (U.users || []).find(u => u.key === key) || {};
+      const nummern = [...new Set([...(alt.numbers || []), f.elements.nummer.value])];
+      return senden(`/api/users/${encodeURIComponent(key)}`, "PUT", { numbers: nummern, sip_domain: alt.sip_domain || "" });
+    });
+  }
+
+  // ---------- 4. Module ----------
+  async function schrittModule(el) {
+    el.innerHTML = `<div class="hint">Wählen Sie, was die Anlage können soll. Das lässt sich später im Tab Module ändern.</div>
+      <section class="card" id="modul-karte"></section>`;
+    if (window.ModulKarte) await window.ModulKarte($("#modul-karte", el));
+    else $("#modul-karte", el).textContent = "Die Modulliste konnte nicht geladen werden.";
+  }
+
+  // ---------- 5. Push ----------
+  async function schrittPush(el, g) {
+    const [P, Z] = await Promise.all([api("/api/phoneapp"), api("/api/push-zentrale")]);
+    if (!aktuell(g)) return;
+    const da = P.ok && P.apns && P.apns.configured;
+    const zz = Z.ok ? (Z.zustand || {}) : {};
+    const zustand = !Z.ok ? badge("bad", Z.error || "Zustand unbekannt")
+      : !Z.gesetzt ? badge("neutral", "kein Schlüssel eingetragen")
+      : zz.ok === true ? badge("ok", "erreichbar") : zz.ok === false ? badge("bad", "nicht erreichbar: " + (zz.fehler || "unbekannt"))
+      : badge("neutral", "noch nicht geprüft");
+    el.innerHTML = `<div class="hint">Damit das iPhone auch bei geschlossener App klingelt, braucht die Anlage einen Push-Dienst von Apple (APNs).
+        Ohne eigenen APNs-Schlüssel weckt der zentrale Push-Dienst die iPhones; dafür brauchen Sie einen Schlüssel für diese Anlage.</div>
+      <div>${da ? badge("ok", "eigener APNs-Schlüssel vorhanden") : badge("neutral", "kein eigener APNs-Schlüssel")}</div>
+      ${da || P.ok ? "" : `<div class="msg bad">${esc(P.error || "Fehler")}</div>`}
+      <form id="f-zentrale" autocomplete="off">
+        <div class="hint">Zentraler Push-Dienst${Z.url ? ` (${esc(Z.url)})` : ""}: ${zustand}${Z.gesetzt && Z.name ? ` – Anlage „${esc(Z.name)}“` : ""}</div>
+        ${da ? `<div class="hint">Mit eigenem APNs-Schlüssel ist der zentrale Push-Dienst nicht nötig.</div>` : ""}
+        <div class="row"><div><label>Schlüssel für den zentralen Push-Dienst</label>
+          <input name="schluessel" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="100"
+            placeholder="${Z.gesetzt ? "eingetragen – zum Ändern neu eingeben" : "cpz1.…"}"></div></div>
+        <div class="actions"><button type="submit" class="primary">Speichern</button></div>
+        <div class="msg" id="zentrale-msg"></div></form>
+      <div class="hint">Einen eigenen APNs-Schlüssel laden Sie im Tab Einstellungen hoch.</div>
+      <div class="actions"><a href="${ANLAGE}#einstellungen" target="_blank" rel="noopener">Tab Einstellungen öffnen</a></div>`;
+    const f = $("#f-zentrale", el);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const m = $("#zentrale-msg", el);
+      const schluessel = f.elements.schluessel.value.trim();
+      if (!schluessel) { meldung(m, false, "Bitte den Schlüssel eingeben."); return; }
+      meldung(m, true, "Prüfe den Schlüssel …");
+      const r = await senden("/api/push-zentrale", "PUT", { schluessel });
+      if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+      await stand();
+      if (aktuell(g)) await schrittPush(el, g);
+    });
+  }
+
+  // ---------- 6. Testanruf ----------
+  async function schrittTest(el, g) {
+    const [D, M] = await Promise.all([api("/api/anlage"), api("/api/phoneapp/mobiles")]);
+    if (!aktuell(g)) return;
+    if (!D.ok || !M.ok) { el.innerHTML = `<div class="msg bad">${esc(D.error || M.error || "Fehler")}</div>`; return; }
+    const an = D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]);
+    el.innerHTML = `<div class="hint">Zum Schluss ein Echotest: Sie wählen *43 und hören sich selbst mit kurzer Verzögerung.</div>
+      ${an.length ? `<form id="f-test" autocomplete="off">
+        ${M.devices.length ? auswahl("vorhanden", "Gerät", [["", "– neues Gerät anlegen –"], ...M.devices.map(d => [d.name, `${d.name} (${d.number})`])], "") : ""}
+        <div id="neu-geraet"><div class="row">${auswahl("art", "Ich teste mit", [["app", "App (QR-Code)"], ["telefon", "Telefon (Zugangsdaten)"]], "app")}
+          ${feld("name", "Name des Geräts", "MOBtest", 'maxlength="20"')}</div>
+          <div class="row">${auswahl("dn", "Anschluss", an)}<div></div></div></div>
+        <div class="actions"><button type="submit" class="primary">Testanruf vorbereiten</button></div><div class="msg" id="test-msg"></div></form>`
+      : `<div class="msg bad">Es gibt noch keinen Anschluss. Legen Sie ihn im Schritt „Nummern und Benutzer“ an.</div>`}
+      <div id="test-out"></div>`;
+    const f = $("#f-test", el);
+    if (!f) return;
+    const neuZeigen = () => { $("#neu-geraet", el).hidden = !!(f.elements.vorhanden && f.elements.vorhanden.value); };
+    if (f.elements.vorhanden) f.elements.vorhanden.addEventListener("change", neuZeigen);
+    neuZeigen();
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const m = $("#test-msg", el), bestehend = f.elements.vorhanden ? f.elements.vorhanden.value : "";
+      let name = bestehend, art = "app", neuesGeraet = false;
+      if (bestehend) art = (M.devices.find(d => d.name === bestehend) || {}).art || "app";
+      else {
+        name = f.elements.name.value.trim(); art = f.elements.art.value;
+        const r = await senden("/api/phoneapp/mobiles", "POST", { name, dn: f.elements.dn.value, art });
+        if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+        neuesGeraet = true;
+      }
+      m.className = "msg"; m.textContent = "";
+      const out = $("#test-out", el);
+      const t = await senden("/api/einrichtung/testanruf", "POST", { geraet: name });
+      if (!t.ok) {
+        if (neuesGeraet) {                          // Gerät ist angelegt: Liste neu laden, es lässt sich nun wählen
+          await schrittTest(el, g);
+          if (!aktuell(g)) return;
+          meldung($("#test-msg", el), false, t.error || "Fehler");      // nach dem Neuzeichnen, sonst gleich wieder weg
+        } else meldung(m, false, t.error || "Fehler");
+        return;
+      }
+      out.innerHTML = `<div id="zugang-box"></div>`;
+      await zugangZeigen($("#zugang-box", out), name, art);
+      out.insertAdjacentHTML("beforeend", `<div id="warten"></div>`);
+      f.querySelectorAll("button,input,select").forEach(x => { x.disabled = true; });
+      await auf_echo($("#warten", out), name, g);
+    });
+  }
+
+  async function zugangZeigen(box, name, art) {
+    if (art === "app") {
+      const r = await senden(`/api/phoneapp/mobiles/${encodeURIComponent(name)}/onboarding`, "POST");
+      if (!r.ok) { box.innerHTML = `<div class="msg bad"></div>`; $(".msg", box).textContent = r.error || "Fehler"; return; }
+      box.innerHTML = `<div class="hint">Scannen Sie den QR-Code mit der App „Telrise Softphone“.</div><img alt="QR-Code zum Einrichten der App" width="220" height="220">
+        <div class="msg" id="mail-msg"></div>`;
+      if (r.svg) $("img", box).src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(r.svg)));
+      else $("img", box).remove();
+      const mail = r.mail || {};
+      if (mail.sent) meldung($("#mail-msg", box), true, "Der QR-Code ging auch per Mail an: " + (mail.to || []).join(", "));
+      else if (mail.error) { const x = $("#mail-msg", box); x.className = "msg bad"; x.textContent = mail.error; }
+      return;
+    }
+    const r = await api(`/api/phoneapp/mobiles/${encodeURIComponent(name)}/zugang`);
+    if (!r.ok) {
+      // Kennwort schon einmal angezeigt (vorhandenes Telefon): kein Fehler, nur auf Wunsch ein neues
+      box.innerHTML = `<div class="hint"></div><div class="actions"><button type="button" class="btn">Neues Kennwort erzeugen</button></div><div class="msg"></div>`;
+      $(".hint", box).textContent = (r.error || "Fehler") + " Ist das Telefon schon eingerichtet, wählen Sie einfach *43.";
+      $("button", box).addEventListener("click", async () => {
+        if (!confirm("Neues Kennwort für " + name + " erzeugen? Das alte gilt dann nicht mehr.")) return;
+        const p = await senden(`/api/phoneapp/mobiles/${encodeURIComponent(name)}/password`, "POST");
+        if (!p.ok) { const m = $(".msg", box); m.className = "msg bad"; m.textContent = p.error || "Fehler"; return; }
+        await zugangZeigen(box, name, art);
+      });
+      return;
+    }
+    const z = [["Server", r.server], ["Port", r.port], ["Domain", r.domain], ["Benutzer", r.username], ["Kennwort", r.password]];
+    box.innerHTML = `<div class="hint">Diese Zugangsdaten tragen Sie am Telefon ein. Das Kennwort wird nur dieses eine Mal angezeigt.</div>
+      <div class="hint">Ein neu angelegtes Gerät kann sich erst nach bis zu 20 Sekunden anmelden.</div>
+      <table><tbody>${z.map(([k]) => `<tr><td>${esc(k)}</td><td class="mono"></td></tr>`).join("")}</tbody></table>`;
+    box.querySelectorAll("td.mono").forEach((td, i) => { td.textContent = z[i][1] ?? ""; });
+  }
+
+  async function auf_echo(box, name, g) {
+    box.innerHTML = `<div>${badge("warn", "wartet auf die Anmeldung des Geräts")}</div><div class="msg" id="echo-msg"></div>`;
+    let angemeldet = 0, start = Date.now();
+    for (;;) {
+      await warte(2000);
+      if (!aktuell(g)) return;
+      const [T, Sl] = await Promise.all([api("/api/einrichtung/testanruf"), api("/api/sharedline")]);
+      if (!aktuell(g)) return;
+      if (T.ok && T.echo) {
+        box.innerHTML = `<div class="msg ok"></div><div class="actions"><a href="/" class="btn primary" style="text-decoration:none">Zur Anlage</a></div>`;
+        $(".msg", box).textContent = "Fertig: Der Echotest hat funktioniert. Die Anlage ist eingerichtet.";
+        await stand();
+        return;
+      }
+      const da = Sl.ok && (Sl.apps || []).some(a => String(a.name).toLowerCase() === name.toLowerCase() && a.state === "angemeldet");
+      if (da && !angemeldet) angemeldet = Date.now();
+      const warnung = (angemeldet ? Date.now() - angemeldet : Date.now() - start) > 60000;
+      box.innerHTML = `<div>${badge(da ? "ok" : "warn", da ? "Gerät angemeldet" : "wartet auf die Anmeldung des Geräts")}</div>
+        ${da ? `<div class="msg ok" id="echo-msg"></div>` : `<div class="msg" id="echo-msg"></div>`}
+        ${warnung ? `<div class="msg bad" id="echo-warn"></div>` : ""}`;
+      if (da) $("#echo-msg", box).textContent = "Wählen Sie jetzt *43. Sie hören sich selbst mit kurzer Verzögerung.";
+      if (warnung) $("#echo-warn", box).textContent = da
+        ? "Noch kein Ton? Dann sind vermutlich die Ports UDP 40000 bis 40399 und 5062 in der Firewall des Anbieters nicht freigegeben."
+        : "Das Gerät hat sich noch nicht angemeldet. Prüfen Sie Zugangsdaten und Netzverbindung.";
+    }
+  }
+
+  const SCHRITTE = { name: schrittName, anbindung: schrittAnbindung, nummern: schrittNummern, module: schrittModule, push: schrittPush, testanruf: schrittTest };
+
+  // ---------- Start ----------
+  (async () => {
+    $("#ende").addEventListener("click", async () => {
+      if (confirm("Den Assistenten beenden? Offene Schritte gelten als übersprungen und stehen später in den Tabs der Anlage.")) await beenden();
+    });
+    api("/api/me").then(me => { if (me.user) { $("#user-name").textContent = me.user.name + (me.user.provider ? ` (${me.user.provider})` : ""); $("#user").hidden = false; } });
+    if (!await neuLaden()) return;
+    const offen = S.schritte.find(s => s.zustand === "offen");
+    await gehe(offen ? offen.id : S.schritte[0].id);
+  })();
+})();

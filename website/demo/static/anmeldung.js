@@ -1,0 +1,200 @@
+// Tab „Anmeldung“ (Betrieb ohne CME, static/anlage.html; Server: anmeldung.py, adsync.py): Anmeldung über Pocket ID und
+// Abgleich der Benutzer mit dem Active Directory. Gibt es nur mit eigenem Passwort (Installation), sonst fehlen
+// Datei und Tab (tabZeigen in anlage.js). Benutzt api, esc, badge, showMsg aus anlage.js und kopieren aus phoneapp.js. Lädt erst beim Öffnen.
+(() => {
+  const kOidc = document.getElementById("oidc-card"), kAd = document.getElementById("ad-card");
+  if (!kOidc || !kAd) return;
+  window.tabZeigen("tab-anmeldung");
+  let O = null, A = null, V = null, geladen = false;       // V: angezeigte Vorschau
+  const ART = { neu: ["ok", "neu"], zurueck: ["ok", "wieder da"], umgezogen: ["warn", "neue E-Mail-Adresse"],
+                geaendert: ["neutral", "geändert"], gesperrt: ["bad", "wird gesperrt"] };
+  const zeit = (t) => new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+  const feld = (name, text, wert, rest = "") => `<div><label>${text}</label><input name="${name}" value="${esc(wert)}" autocomplete="off" ${rest}></div>`;
+  const geheim = (name, text, gesetzt, leer) => `<div><label>${text}</label><input name="${name}" type="password" autocomplete="new-password"
+    placeholder="${gesetzt ? "gespeichert – leer lassen = unverändert" : leer}"></div>`;
+
+  function oidcZeigen() {
+    kOidc.innerHTML = `<h2>Anmeldung über Pocket ID <span class="right">${O.an ? badge("ok", "an") : badge("neutral", "aus")}</span></h2>
+      <div class="body"><div class="hint">Benutzer melden sich mit ihrem Pocket-ID-Konto an und sehen <b>Mein Telefon</b> (Voicemail, Faxe,
+        Besetztanzeige). Das geht nur aus dem eigenen Netz. Der Benutzer <span class="mono">admin</span> bleibt davon unabhängig. In Pocket ID
+        sollten Benutzer ihre E-Mail-Adresse nicht selbst ändern dürfen: Die Adresse entscheidet, wessen Voicemail jemand hört.</div>
+      <form autocomplete="off">
+        <label class="check"><input type="checkbox" name="an" ${O.an ? "checked" : ""}> Anmeldung über Pocket ID einschalten</label>
+        <div class="row">${feld("issuer", "Adresse von Pocket ID", O.issuer, 'class="mono" placeholder="https://id.example.com"')}
+          ${feld("label", "Beschriftung des Knopfs", O.label, 'maxlength="40"')}</div>
+        <div class="row">${feld("client_id", "Client-ID", O.client_id, 'class="mono"')}
+          ${geheim("secret", "Client-Secret", O.secret_gesetzt, "leer bei einem öffentlichen Client")}</div>
+        ${O.secret_gesetzt ? `<label class="check"><input type="checkbox" name="secret_loeschen"> Gespeichertes Client-Secret löschen</label>` : ""}
+        <div class="row">${feld("admin_gruppe", "Administratoren sind in der Gruppe", O.admin_gruppe, 'placeholder="niemand"')}
+          ${feld("gruppe", "Anmelden darf sich nur die Gruppe", O.gruppe, 'placeholder="alle"')}</div>
+        <div class="hint">Beides sind Gruppen in Pocket ID. Ist der Abgleich mit dem Active Directory aktiv, entscheidet er, wer sich anmelden
+          darf; die zweite Gruppe zählt dann nicht.</div>
+        <label style="display:block;font-size:12px;color:var(--muted)">Callback-Adressen (in Pocket ID beim Client eintragen)</label>
+        ${O.callbacks.map(c => `<div style="display:flex;gap:6px;margin:3px 0"><input class="mono" readonly value="${esc(c)}" style="flex:1">
+          <button type="button" class="small" data-kopie="${esc(c)}">Kopieren</button></div>`).join("")}
+        <div class="actions" style="margin-top:12px"><button class="primary" type="submit">Speichern</button>
+          <button type="button" data-a="oidc-testen">Testen</button></div>
+        <div class="msg"></div></form></div>`;
+  }
+
+  function stand() {
+    const s = A.stand || {};
+    if (!s.ts) return '<span class="muted">noch kein Abgleich</span>';
+    const z = s.zahlen || {};
+    return `${s.ok ? badge("ok", "in Ordnung") : badge("bad", "fehlgeschlagen")} ${zeit(s.ts)}
+      ${s.ok ? `<div class="muted">${z.gelesen || 0} Benutzer gelesen, ${z.neu || 0} neu, ${z.gesperrt || 0} gesperrt, ${z.ohne_anschluss || 0} ohne passenden Anschluss</div>`
+             : `<div class="msg bad">${esc(s.fehler)}</div>`}
+      ${(s.hinweise || []).length ? `<details><summary>${s.hinweise.length} Hinweise</summary>${s.hinweise.map(h => `<div>${esc(h)}</div>`).join("")}</details>` : ""}`;
+  }
+
+  function adZeigen() {
+    const wahl = (name, text, werte, ist) => `<div><label>${text}</label><select name="${name}">${werte.map(([w, t]) =>
+      `<option value="${w}" ${w === ist ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
+    kAd.innerHTML = `<h2>Benutzer aus dem Active Directory <span class="right">${!A.an ? badge("neutral", "aus")
+        : A.frei ? badge("ok", "an") : badge("warn", "wartet auf die erste Übernahme")}</span></h2>
+      <div class="body"><div class="hint">Übernimmt Name, E-Mail-Adresse und Telefonnummer und ordnet jedem Benutzer den Anschluss mit dieser Nummer zu,
+        nach der ersten Übernahme jede Stunde von selbst. Wer im AD fehlt oder deaktiviert ist, wird gesperrt. Das AD wird nur gelesen.
+        Im AD darf jeder seine Telefonnummer ab Werk selbst ändern: Ein Anschluss, den schon ein anderer Benutzer hat, wird deshalb
+        nie von selbst zugeordnet. Einen freien Anschluss bekommt, wer dessen Nummer einträgt; wer das nicht will, nimmt das Recht im AD weg.
+        Anmelden dürfen sich dann nur Benutzer aus dem AD, auch Administratoren.</div>
+      <form autocomplete="off">
+        <label class="check"><input type="checkbox" name="an" ${A.an ? "checked" : ""}> Abgleich einschalten</label>
+        <div class="row">${feld("server", "Server (mehrere mit Komma)", A.server.join(", "), 'class="mono" placeholder="dc1.example.com"')}
+          ${wahl("tls", "Verschlüsselung", [["ldaps", "LDAPS (Port 636)"], ["starttls", "StartTLS (Port 389)"]], A.tls)}</div>
+        <div class="row">${feld("konto", "Lesekonto", A.konto, 'class="mono" placeholder="leser@example.com"')}
+          ${geheim("kennwort", "Kennwort des Lesekontos", A.kennwort_gesetzt, "")}</div>
+        <div class="row">${feld("basis", "Suchbasis", A.basis, 'class="mono" placeholder="OU=Benutzer,DC=example,DC=com"')}
+          ${feld("gruppe", "Nur Mitglieder der Gruppe", A.gruppe, 'placeholder="alle Benutzer unter der Suchbasis"')}</div>
+        <div class="row">${wahl("feld", "Telefonnummer steht im Feld", [["telephoneNumber", "telephoneNumber (Rufnummer)"], ["ipPhone", "ipPhone (IP-Telefon)"]], A.feld)}<div></div></div>
+        <details ${A.ca ? "open" : ""}><summary>Eigene Zertifizierungsstelle</summary>
+          <label>Zertifikat der Stelle (PEM), wenn das AD kein öffentlich gültiges Zertifikat hat</label>
+          <textarea name="ca" rows="5" class="mono" style="width:100%;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
+            placeholder="-----BEGIN CERTIFICATE-----">${esc(A.ca)}</textarea></details>
+        <div class="actions" style="margin-top:12px"><button class="primary" type="submit">Speichern</button>
+          <button type="button" data-a="ad-testen">Testen</button>
+          <button type="button" data-a="ad-vorschau">Speichern und Vorschau</button>
+          ${A.an && A.frei ? '<button type="button" data-a="ad-abgleich">Jetzt abgleichen</button>' : ""}</div>
+        <div class="msg"></div></form>
+      <p><b>Letzter Abgleich:</b> ${stand()}</p></div><div id="ad-vorschau"></div>`;
+    vorschauZeigen();
+  }
+
+  function vorschauZeigen() {
+    const el = document.getElementById("ad-vorschau");
+    if (!V) { el.innerHTML = ""; return; }
+    const z = V.zahlen;
+    el.innerHTML = `<div class="body" style="border-top:1px solid var(--line)"><b>Vorschau</b>: ${z.gelesen} Benutzer gelesen, ${z.neu} neu,
+        ${z.geaendert + z.umgezogen} geändert, ${z.zurueck} wieder da, ${z.gesperrt} gesperrt, ${z.ohne_anschluss} ohne passenden Anschluss.
+        ${V.massensperre ? `<div class="msg bad">Mehr als die Hälfte der Benutzer würde gesperrt. Stimmen Suchbasis und Gruppe?</div>` : ""}
+        ${z.von_aussen ? `<div class="hint">${z.von_aussen} Benutzer werden dadurch neu unter ihrer E-Mail-Adresse als SIP-Adresse von außen erreichbar.</div>` : ""}
+        ${V.hinweise.length ? `<details open><summary>${V.hinweise.length} Hinweise</summary>${V.hinweise.map(h => `<div>${esc(h)}</div>`).join("")}</details>` : ""}</div>
+      ${V.zeilen.length ? `<table><thead><tr><th>Benutzer</th><th>Änderung</th><th>Nummer im AD</th><th>Anschluss</th></tr></thead><tbody>
+        ${V.zeilen.map(r => `<tr><td>${esc(r.name || r.key)}<br><span class="muted mono" style="font-size:12px">${esc(r.key)}</span></td>
+          <td>${badge(...(ART[r.art] || ["neutral", r.art]))}${r.vorher ? `<br><span class="muted">bisher ${esc(r.vorher)}</span>` : ""}</td>
+          <td class="mono">${esc(r.nummer) || '<span class="muted">keine</span>'}</td>
+          <td class="mono">${esc(r.anschluss) || '<span class="muted">keiner</span>'}${r.hand ? ' <span class="muted">von Hand</span>' : ""}</td></tr>`).join("")}</tbody></table>`
+        : '<div class="empty">Keine Änderungen.</div>'}
+      <div class="body"><div class="actions">${A.an ? `<button class="primary" data-a="ad-uebernehmen">Übernehmen</button>`
+          : '<span class="muted">Zum Übernehmen den Abgleich einschalten.</span>'}
+        <button data-a="ad-verwerfen">Schließen</button></div><div class="msg"></div></div>`;
+  }
+
+  async function laden() {
+    const [o, a] = await Promise.all([api("/api/anmeldung/oidc"), api("/api/anmeldung/ad")]);
+    if (!o.ok || !a.ok) {
+      kOidc.innerHTML = `<h2>Anmeldung</h2><div class="empty">${esc(o.error || a.error || "Fehler beim Laden")}</div>`;
+      kAd.hidden = true;
+      geladen = false;                                     // beim nächsten Öffnen noch einmal versuchen
+      return;
+    }
+    O = o; A = a;
+    kAd.hidden = false;
+    oidcZeigen(); adZeigen();
+  }
+
+  function werte(f) {
+    const w = {};
+    for (const el of f.elements) if (el.name) w[el.name] = el.type === "checkbox" ? el.checked : el.value;
+    return w;
+  }
+  const senden = (pfad, methode, w) => api(`/api/anmeldung/${pfad}`, { method: methode, body: JSON.stringify(w || {}) });
+
+  // Knopf gesperrt, solange die Anfrage läuft
+  async function mit(knopf, tun) {
+    knopf.disabled = true;
+    try { return await tun(); } finally { knopf.disabled = false; }
+  }
+  const meldung = (karte, ok, text) => showMsg(karte.querySelector("form .msg"), ok, text);
+
+  async function adSpeichern() {
+    const j = await senden("ad", "PUT", werte(kAd.querySelector("form")));
+    if (!j.ok) { meldung(kAd, false, j.error || "Fehler"); return false; }
+    A = j; V = null; adZeigen();
+    return true;
+  }
+
+  async function uebernehmen(kennung) {
+    const j = await senden("ad/abgleich", "POST", { kennung });
+    if (j.ok) { V = null; document.dispatchEvent(new Event("benutzer-geaendert")); }
+    const neu = await api("/api/anmeldung/ad");
+    // Eingaben im Formular bleiben stehen, wenn es nicht geklappt hat
+    if (j.ok && neu.ok) { A = neu; adZeigen(); }
+    return j;
+  }
+
+  kOidc.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await mit(e.submitter || kOidc.querySelector("[type=submit]"), async () => {
+      const j = await senden("oidc", "PUT", werte(e.target));
+      if (!j.ok) { meldung(kOidc, false, j.error || "Fehler"); return; }
+      O = j; oidcZeigen();
+      meldung(kOidc, true, "Gespeichert.");
+    });
+  });
+  kAd.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await mit(e.submitter || kAd.querySelector("[type=submit]"), async () => {
+      if (await adSpeichern()) meldung(kAd, true, A.an && !A.frei ? "Gespeichert. Der Abgleich beginnt, wenn die Vorschau übernommen ist." : "Gespeichert.");
+    });
+  });
+  kOidc.addEventListener("click", async (e) => {
+    const b = e.target.closest("button[type=button]");
+    if (!b) return;
+    if (b.dataset.kopie) { b.textContent = await kopieren(b.dataset.kopie) ? "Kopiert" : "Bitte von Hand kopieren"; return; }
+    await mit(b, async () => {
+      const j = await senden("oidc/pruefen", "POST", { issuer: kOidc.querySelector("[name=issuer]").value });
+      meldung(kOidc, !!j.ok, j.ok ? j.text : j.error || "Fehler");
+    });
+  });
+  kAd.addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-a]");
+    if (!b) return;
+    const a = b.dataset.a;
+    if (a === "ad-verwerfen") { V = null; vorschauZeigen(); return; }
+    await mit(b, async () => {
+      if (a === "ad-testen") {
+        const j = await senden("ad/pruefen", "POST", werte(kAd.querySelector("form")));
+        meldung(kAd, !!j.ok, j.ok ? j.text : j.error || "Fehler");
+      } else if (a === "ad-vorschau") {
+        if (!await adSpeichern()) return;
+        meldung(kAd, true, "Gespeichert. Die Vorschau wird gelesen …");
+        const j = await senden("ad/vorschau", "POST");
+        if (!j.ok) { meldung(kAd, false, j.error || "Fehler"); return; }
+        V = j; vorschauZeigen();
+        meldung(kAd, true, "Die Vorschau steht unten. Erst „Übernehmen“ ändert die Benutzer.");
+      } else if (a === "ad-abgleich") {
+        const j = await uebernehmen("");
+        meldung(kAd, !!j.ok, j.ok ? "Abgeglichen." : j.error || "Fehler");
+      } else if (a === "ad-uebernehmen") {
+        if (V.zahlen.gesperrt && !confirm(`${V.zahlen.gesperrt} Benutzer werden gesperrt. Übernehmen?`)) return;
+        const j = await uebernehmen(V.kennung);
+        if (j.ok) meldung(kAd, true, "Übernommen.");
+        else showMsg(document.querySelector("#ad-vorschau .actions + .msg"), false, j.error || "Fehler");
+      }
+    });
+  });
+
+  const oeffnen = () => { if (!geladen && location.hash === "#anmeldung") { geladen = true; laden(); } };
+  addEventListener("hashchange", oeffnen);
+  oeffnen();
+})();

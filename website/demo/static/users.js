@@ -1,0 +1,148 @@
+// Administration, Tab Benutzer: welche Rufnummern (Durchwahlen, Faxnummern) zu welchem angemeldeten Benutzer
+// gehoeren. Die Benutzer sehen auf /me nur ihre eigene Voicemail, Faxe und Kurzwahlen (portal.py).
+// Nutzt die Helfer aus index.html ($, esc, badge, api, showMsg).
+(() => {
+  let card = document.getElementById("users-card");
+  if (!card) {
+    card = document.createElement("section");
+    card.className = "card";
+    card.id = "users-card";
+    document.querySelector("main").appendChild(card);
+  }
+  // Link zur eigenen Benutzerseite im Kopf
+  const hdr = document.querySelector("header .user");
+  if (hdr && !document.getElementById("me-link")) {
+    hdr.insertAdjacentHTML("beforebegin", `<a id="me-link" href="../benutzer/" style="color:var(--accent);text-decoration:none;font-size:13px">Meine Seite</a>`);
+  }
+  let D = { users: [], numbers: [] }, open = null;
+  const fmt = (t) => t ? new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–";
+  const numLabel = (n) => `${n.number}${n.name ? " – " + n.name : ""}${n.kind === "fax" ? " (Fax)" : ""}`;
+
+  // Anlage ohne CME (D.anmeldung): Abgleich mit dem AD und Anmeldung über Pocket ID, siehe anmeldung.js
+  const HINWEIS = `Wie sich Benutzer anmelden und woher sie kommen, steht im Tab <a href="#anmeldung">Anmeldung</a>. Sie sehen nur
+        <b>Mein Telefon</b>: die Voicemail ihrer Rufnummern, Faxe senden und empfangen, die Besetztanzeige und das gemeinsame Telefonbuch.
+        Rufnummern, die hier gespeichert werden, ändert der Abgleich mit dem AD nicht mehr.`;
+  const herkunft = (u) => !D.anmeldung ? "" : `<br>${u.ad ? badge("neutral", "AD") : D.ad_an ? '<span class="muted" style="font-size:12px">nicht aus dem AD</span>' : ""}
+    ${u.gesperrt ? badge("bad", "gesperrt") : ""}`;
+  const adNummer = (u) => !u.ad ? "" : `<br><span class="muted" style="font-size:12px">im AD: ${esc(u.ad_nummer) || "keine Nummer"}${u.hand ? ", von Hand zugeordnet" : ""}</span>
+    ${u.kein_anschluss ? "<br>" + badge("warn", "kein Anschluss zugeordnet") : ""}`;
+  const entfernbar = (u) => u.key !== D.me && !(u.ad && D.ad_an && !u.gesperrt);
+
+  function render() {
+    card.innerHTML = `<h2>Benutzer <span class="count">(${D.users.length})</span>
+        <span class="right muted" style="font-weight:400;font-size:12px">Benutzerseite: /me</span></h2>
+      <div class="body"><div class="hint">${D.anmeldung ? HINWEIS : `Wer zur Gruppe <span class="mono">telrise-admins</span> gehört (TELRISE_ADMIN_GROUPS) oder sich lokal
+        anmeldet, ist Administrator und sieht diese Seite. Alle anderen sehen nur <b>Mein Telefon</b>: die Voicemail ihrer
+        Rufnummern, Faxe senden und empfangen, die Kurzwahltasten ihrer Telefone und das gemeinsame Telefonbuch.
+        Benutzer erscheinen hier nach der ersten Anmeldung – oder vorab mit ihrer E-Mail-Adresse eintragen.`}</div></div>
+      <table><thead><tr><th>Benutzer</th><th>Rolle</th><th>Zuletzt angemeldet</th><th>Rufnummern</th><th></th></tr></thead><tbody>
+      ${D.users.map(u => `<tr><td>${esc(u.name || u.key)}<br><span class="muted mono" style="font-size:12px">${esc(u.key)}</span>${herkunft(u)}</td>
+        <td>${u.admin ? badge("ok", "Administrator") : badge("neutral", "Benutzer")}</td>
+        <td>${fmt(u.ts)}${u.provider ? ` <span class="muted">${esc(u.provider)}</span>` : ""}</td>
+        <td class="mono">${u.numbers.length ? u.numbers.map(esc).join("<br>") : '<span class="muted">keine</span>'}${u.sip_domain
+          ? `<br><span class="muted" style="font-size:12px">Absender @${esc(u.sip_domain)}</span>` : ""}${adNummer(u)}</td>
+        <td><div class="actions">${u.gesperrt ? "" : `<button class="small" data-uedit="${esc(u.key)}">${open === u.key ? "Schließen" : "Bearbeiten"}</button>`}
+          ${u.gebunden ? `<button class="small" data-ubindung="${esc(u.key)}">Bindung lösen</button>` : ""}
+          ${entfernbar(u) ? `<button class="small danger" data-udel="${esc(u.key)}">Entfernen</button>` : ""}</div></td></tr>
+        ${open === u.key ? `<tr><td colspan="5"><form data-uform="${esc(u.key)}">
+          <div style="display:flex;flex-wrap:wrap;gap:4px 18px;margin:4px 0 10px">${D.numbers.map(n => `<label class="check" style="margin:0">
+            <input type="checkbox" name="n" value="${esc(n.number)}" ${u.numbers.includes(n.number) ? "checked" : ""}> ${esc(numLabel(n))}</label>`).join("")
+            || '<span class="muted">Noch keine Rufnummern angelegt.</span>'}</div>
+          ${D.domains && D.domains.length ? `<div class="row"><div><label>Absender bei Anrufen nach draußen (SIP-Adresse)</label>
+            <select name="sd"><option value="">wie die E-Mail-Adresse (${esc(u.key.split("@")[0])}@${esc(u.key.split("@").pop())})</option>
+            ${D.domains.map(d => `<option value="${esc(d)}" ${u.sip_domain === d ? "selected" : ""}>${esc(u.key.split("@")[0])}@${esc(d)}</option>`).join("")}
+            </select></div><div></div></div>` : ""}
+          <div class="actions"><button class="primary small" type="submit">Speichern</button>
+            ${u.hand ? `<button class="small" type="button" data-uzuordnung="${esc(u.key)}">Zuordnung wieder aus dem AD</button>` : ""}</div>
+          <div class="msg"></div></form></td></tr>` : ""}`).join("")
+        || `<tr><td colspan="5" class="empty">Noch niemand angemeldet.</td></tr>`}</tbody></table>
+      <div class="body" style="border-top:1px solid var(--line)">
+        <form id="f-uadd"><div class="row">
+          <div><label>Benutzer vorab eintragen (E-Mail-Adresse wie im Identity Provider)</label>
+            <input name="key" type="email" required placeholder="name@example.de"></div><div></div></div>
+          <div class="actions"><button class="primary" type="submit">Hinzufügen</button></div>
+          <div class="msg" id="m-uadd"></div></form>
+      </div>`;
+  }
+
+  async function load() {
+    const j = await api("/api/users");
+    if (!j.ok) { card.innerHTML = `<h2>Benutzer</h2><div class="empty">${esc(j.error || "Fehler")}</div>`; return; }
+    D = j;
+    render();
+  }
+
+  card.addEventListener("click", async (e) => {
+    const d = e.target.dataset || {};
+    if (d.uedit) {
+      open = open === d.uedit ? null : d.uedit;
+      render();
+    } else if (d.udel) {
+      if (!confirm(`${d.udel} entfernen? Die Zuordnung der Rufnummern geht verloren.`)) return;
+      const j = await api(`/api/users/${encodeURIComponent(d.udel)}`, { method: "DELETE" });
+      if (!j.ok) { alert(j.error || "Fehler"); return; }
+      load();
+    } else if (d.ubindung || d.uzuordnung) {
+      if (d.ubindung && !confirm(`Bindung von ${d.ubindung} an das Pocket-ID-Konto lösen? Die nächste Anmeldung mit dieser E-Mail-Adresse bindet das dann benutzte Konto.`)) return;
+      const j = await api(`/api/users/${encodeURIComponent(d.ubindung || d.uzuordnung)}/${d.ubindung ? "bindung" : "zuordnung"}`, { method: "DELETE" });
+      if (!j.ok) { alert(j.error || "Fehler"); return; }
+      if (d.uzuordnung) open = null;
+      load();
+    }
+  });
+  document.addEventListener("benutzer-geaendert", load);
+
+  card.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.dataset.uform) {
+      const key = f.dataset.uform;
+      const numbers = [...f.querySelectorAll("input[name=n]:checked")].map(i => i.value);
+      const sip_domain = f.sd ? f.sd.value : "";
+      const j = await api(`/api/users/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ numbers, sip_domain }) });
+      if (!j.ok) { showMsg(f.querySelector(".msg"), false, j.error || "Fehler"); return; }
+      open = null;
+      await load();
+    } else if (f.id === "f-uadd") {
+      const key = f.key.value.trim().toLowerCase();
+      if (!D.users.some(u => u.key === key)) D.users.push({ key, name: "", numbers: [], admin: false, ts: 0 });
+      open = key;
+      render();
+    }
+  });
+
+  // ---------------- Karte „Besetztanzeige“ (Administrator) ----------------
+  let bzKarte = document.getElementById("praesenz-card");
+  if (!bzKarte) {
+    bzKarte = document.createElement("div");
+    bzKarte.id = "praesenz-card";
+    bzKarte.style.borderTop = "1px solid var(--line)";
+    card.after(bzKarte);
+  }
+  async function bzLaden() {
+    const j = await api("/api/praesenz/admin");
+    if (!j.ok) { bzKarte.innerHTML = `<h2>Besetztanzeige</h2><div class="empty">${esc(j.error || "Fehler")}</div>`; return; }
+    bzKarte.className = "card";
+    bzKarte.innerHTML = `<h2>Besetztanzeige</h2>
+      <div class="body"><div class="hint"><b>Verborgen</b>: Der Anschluss steht in keiner Liste „Kollegen“. <b>Fest unsichtbar</b>: Andere sehen immer
+        „unbekannt“, der Benutzer kann es nicht ändern.</div></div>
+      <table><thead><tr><th>Anschluss</th><th>Verborgen</th><th>Fest unsichtbar</th><th></th></tr></thead><tbody>
+      ${j.anschluesse.map(a => `<tr data-bznr="${esc(a.nummer)}"><td>${esc(a.nummer)}${a.name ? " – " + esc(a.name) : ""}</td>
+        <td><input type="checkbox" name="verborgen" ${a.verborgen ? "checked" : ""}></td>
+        <td><input type="checkbox" name="fest" ${a.unsichtbar_fest ? "checked" : ""}></td>
+        <td><button class="small" data-bzsave>Speichern</button> <span class="msg" style="display:inline"></span></td></tr>`).join("")
+        || `<tr><td colspan="4" class="empty">Keine Anschlüsse.</td></tr>`}</tbody></table>`;
+  }
+  bzKarte.addEventListener("click", async (e) => {
+    if (e.target.dataset.bzsave === undefined) return;
+    const tr = e.target.closest("tr"), m = tr.querySelector(".msg");
+    e.target.disabled = true;
+    const j = await api(`/api/praesenz/admin/${encodeURIComponent(tr.dataset.bznr)}`, { method: "PUT",
+      body: JSON.stringify({ verborgen: tr.querySelector("[name=verborgen]").checked, unsichtbar_fest: tr.querySelector("[name=fest]").checked }) });
+    e.target.disabled = false;
+    showMsg(m, !!j.ok, j.ok ? "Gespeichert." : (j.error || "Fehler"));
+  });
+  bzLaden();
+
+  load();
+})();

@@ -1,0 +1,122 @@
+// Tab „Redundanz“ (nur ohne CME): zwei Server, der in Bereitschaft spiegelt den aktiven.
+// Server: redundanz.py (/api/redundanz…). Helfer aus anlage.js ($, esc, api, badge).
+(() => {
+  const karte = document.getElementById("redundanz-card");
+  if (!karte) return;
+  const zeit = (t) => t ? new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "medium" }) : "–";
+  const holen = async (pfad, opt) => { const r = await api(pfad, opt); if (r.ok === false) throw new Error(r.error || "Fehler"); return r; };
+  const post = (pfad, d = {}) => holen(`/api/redundanz/${pfad}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
+  let D = null, code = null, meldung = null, beschaeftigt = false;
+
+  // Auf jeder Seite der Anlage sichtbar: Änderungen nimmt nur der aktive Server an
+  function banner() {
+    let b = document.getElementById("redundanz-banner");
+    const an = D && D.gekoppelt && (!D.aktiv || D.unbestaetigt);
+    if (!an) { if (b) b.remove(); return; }
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "redundanz-banner"; b.setAttribute("role", "alert");
+      document.querySelector("header").append(b);
+    }
+    b.innerHTML = D.unbestaetigt ? `Weder der andere Server noch der Proxy ist erreichbar. Änderungen sind gesperrt, bis einer der beiden
+      wieder antwortet. Telefonieren geht weiter.` : `⚠ Dieser Server ist in Bereitschaft (nicht aktiv): Einstellungen lassen sich hier nicht ändern.
+      Bitte am <a href="${esc(D.partner_web || "http://" + D.partner)}/">aktiven Server ${esc((D.partner_web || "").replace(/^https?:\/\//, "") || D.partner)}</a> ändern.`;
+  }
+
+  function ohne() {
+    const offen = D.rolle === "haupt" && D.code_bis * 1000 > Date.now();
+    return `<h2>Zweiter Server</h2><div class="body">
+      <p>Ein zweiter Server bekommt laufend alle Einstellungen und Cisco-Dateien. Fällt der Hauptserver aus oder wird er aktualisiert,
+        meldet der zweite die Leitungen bei den Anbietern an. Telefone und Apps melden sich an beiden an.</p>
+      ${D.rolle === "getrennt" ? `<div class="msg warn">Dieser Server war Zweitserver und ist entkoppelt. Er meldet die gespiegelten Leitungen nicht an,
+        damit sie nicht doppelt angemeldet sind. <button type="button" class="small" data-r="allein">Leitungen hier anmelden</button></div>` : ""}</div>
+      <h3>Dieser Server ist der Hauptserver</h3><div class="body">
+        ${code ? `<p>Am anderen Server im Tab Redundanz eintragen, gilt 30 Minuten:</p>
+          <p>Adresse <span class="mono">${esc(code.adresse)}</span><br>Code <span class="mono" style="word-break:break-all">${esc(code.code)}</span></p>` : ""}
+        ${offen && !code ? `<div class="hint">Ein Code ist offen bis ${esc(zeit(D.code_bis))}. Ein neuer ersetzt ihn.</div>` : ""}
+        <button type="button" data-r="code" ${beschaeftigt ? "disabled" : ""}>${code || offen ? "Neuen Code erzeugen" : "Kopplungscode erzeugen"}</button></div>
+      <h3>Dieser Server ist der Zweitserver</h3><div class="body">
+        <div class="geraet"><input id="red-adresse" placeholder="Adresse des Hauptservers, z. B. 192.168.10.5:8080" style="min-width:300px">
+          <input id="red-code" type="password" autocomplete="off" placeholder="Code" style="min-width:260px">
+          <button type="button" class="primary" data-r="koppeln" ${beschaeftigt ? "disabled" : ""}>Koppeln</button></div>
+        <div class="hint">Dabei werden alle Einstellungen dieses Servers durch die des Hauptservers ersetzt, auch Benutzer und Passwort.
+          Vorher wird gesichert (Tab Einstellungen, Dienste und Updates).</div></div>`;
+  }
+
+  function mit() {
+    const haupt = D.rolle === "haupt", andere = haupt ? "Zweitserver" : "Hauptserver";
+    const zeile = (name, adresse, da, gesund, aktiv) => `<tr><td>${esc(name)}</td><td class="mono">${esc(adresse)}</td>
+      <td>${!da ? badge("bad", "nicht erreichbar") : gesund ? badge("ok", "in Ordnung") : badge("bad", "Asterisk antwortet nicht")}</td>
+      <td>${aktiv ? badge("ok", "aktiv") : da ? "in Bereitschaft" : "–"}</td></tr>`;
+    const dritte = !D.zeuge ? "" : `<tr><td>Proxy (dritte Stelle)</td><td class="mono">${esc(D.zeuge)}</td>
+      <td>${D.zeuge_da ? badge("ok", "in Ordnung") : badge("bad", "nicht erreichbar")}</td>
+      <td>${!D.zeuge_da ? "–" : D.zeuge_halter ? `sieht ${D.zeuge_halter === "haupt" ? "Hauptserver" : "Zweitserver"} aktiv` : "–"}</td></tr>`;
+    const ich = zeile(`${haupt ? "Hauptserver" : "Zweitserver"} (dieser)`, D.eigene, true, D.gesund, D.aktiv);
+    const er = zeile(andere, D.partner, D.partner_da, D.partner_gesund, D.partner_da && D.partner_aktiv);
+    const hinweise = [];
+    if (D.partner_fehler) hinweise.push(D.partner_fehler);
+    if (D.fehler) hinweise.push(D.fehler);
+    if (!D.gleiche_version) hinweise.push("Die Server laufen mit verschiedenen Versionen. Bitte den anderen ebenfalls aktualisieren.");
+    if (D.partner_da && D.mail !== D.partner_mail) hinweise.push("Der E-Mail-Versand ist nur auf einem der beiden Server eingerichtet (Tab Einstellungen).");
+    return `<h2>Zwei Server</h2>
+      <table><thead><tr><th>Server</th><th>Adresse</th><th>Zustand</th><th>Leitungen</th></tr></thead><tbody>${haupt ? ich + er : er + ich}${dritte}</tbody></table>
+      <div class="body">
+        ${hinweise.map(h => `<div class="msg bad">${esc(h)}</div>`).join("")}
+        <p>${D.laeuft ? esc(D.laeuft) + " …" : D.partner_da ? (D.abgeglichen ? "Die Einstellungen sind auf beiden Servern gleich." : "Änderungen werden gleich übertragen.") : ""}
+          ${D.abgleich ? `<span class="muted">Zuletzt übernommen ${esc(zeit(D.abgleich))}.</span>` : ""}</p>
+        ${D.seit ? `<p class="muted">Letzter Wechsel ${esc(zeit(D.seit))}: dieser Server ${D.aktiv ? "aktiv" : "in Bereitschaft"}${D.grund ? ` (${esc(D.grund)})` : ""}</p>` : ""}
+        ${D.gehalten ? `<div class="hint">Von Hand umgeschaltet: Der Hauptserver übernimmt erst wieder, wenn Sie zurückschalten.</div>` : ""}
+        <button type="button" data-r="umschalten" ${beschaeftigt || !D.partner_da ? "disabled" : ""}>${D.aktiv === haupt ? "Auf den Zweitserver umschalten" : "Auf den Hauptserver zurückschalten"}</button>
+        ${D.aktiv ? "" : `<button type="button" data-r="abgleichen" ${beschaeftigt || !D.partner_da ? "disabled" : ""}>Jetzt abgleichen</button>`}
+        <button type="button" data-r="entkoppeln" ${beschaeftigt ? "disabled" : ""}>Entkoppeln</button>
+        <div class="hint">Laufende Gespräche bleiben beim Umschalten bestehen. Fällt ein Server aus, brechen sie ab; der andere übernimmt nach etwa 30 Sekunden.
+          Änderungen nimmt immer nur der aktive Server an. Was am Zweitserver geändert wurde, holt der Hauptserver, bevor er wieder übernimmt.
+          ${D.zeuge ? `Sehen sich beide Server nicht, entscheidet der Proxy, welcher aktiv ist. Erreicht ein Server weder den anderen noch den Proxy,
+          telefoniert er weiter, nimmt aber keine Änderungen an.` : `Sehen sich beide Server nicht, sind beide aktiv: Wurde dann an beiden geändert,
+          gelten die Änderungen des Hauptservers, der Stand des Zweitservers liegt als Sicherung unter Dienste und Updates.
+          ${D.proxy ? "Der Proxy kann das verhindern, sobald er die aktuelle Version hat." : "Ein Proxy (Tab Proxy) verhindert das als dritte Stelle."}`}</div></div>
+      <h3>Telefone</h3><div class="body">
+        <p>DHCP-Option 150: <span class="mono">${esc(D.server.join(", "))}</span>. Die Cisco-Telefone danach einmal neu starten, dann kennen sie beide Server.</p>
+        <div class="hint">Andere Tischtelefone (Gigaset u. a.) brauchen den zweiten Server als Ersatz-Server in ihren eigenen Einstellungen.
+          Module mit eigenem Dienst (Cisco-Telefone, Aufzeichnung …) auf beiden Servern einschalten.
+          Voicemails, Chats und Aufnahmen bleiben auf dem Server, auf dem sie entstanden sind.</div></div>`;
+  }
+
+  function zeigen() {
+    if (karte.contains(document.activeElement) && document.activeElement.matches("input")) return;
+    const alt = ["red-adresse", "red-code"].map(i => (document.getElementById(i) || {}).value || "");
+    karte.innerHTML = (D.gekoppelt ? mit() : ohne()) + (meldung ? `<div class="body"><div class="msg ${meldung.ok ? "ok" : "bad"}">${esc(meldung.text)}</div></div>` : "");
+    ["red-adresse", "red-code"].forEach((i, n) => { const e = document.getElementById(i); if (e) e.value = alt[n]; });
+  }
+
+  async function laden() {
+    try { D = await holen("/api/redundanz"); if (D.gekoppelt) code = null; banner(); zeigen(); }
+    catch (e) { if (!D) karte.innerHTML = `<h2>Redundanz</h2><div class="body"><div class="msg bad">${esc(e.message)}</div></div>`; }
+  }
+
+  const FRAGEN = {
+    koppeln: "Alle Einstellungen dieses Servers werden durch die des Hauptservers ersetzt. Koppeln?",
+    entkoppeln: "Entkoppeln? Beide Server behalten ihre Einstellungen. Der Zweitserver übernimmt dann nicht mehr.",
+    umschalten: "Die Leitungen jetzt am anderen Server anmelden?",
+    allein: "Die Leitungen an diesem Server anmelden? Am früheren Hauptserver sollten sie dann aus sein.",
+  };
+  const FERTIG = { koppeln: "Gekoppelt. Die Einstellungen werden jetzt geholt, danach startet die Oberfläche neu. Dann gilt das Passwort des Hauptservers.",
+    umschalten: "Umgeschaltet.", abgleichen: "Der Abgleich beginnt gleich.", entkoppeln: "Entkoppelt.", allein: "Die Leitungen melden sich hier an." };
+  karte.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button[data-r]");
+    if (!b || beschaeftigt) return;
+    const was = b.dataset.r;
+    const d = was === "koppeln" ? { adresse: $("#red-adresse").value.trim(), code: $("#red-code").value.trim() } : {};
+    if (FRAGEN[was] && !confirm(FRAGEN[was])) return;
+    beschaeftigt = true; meldung = null; zeigen();
+    try {
+      const r = await post(was, d);
+      if (was === "code") code = r; else meldung = { ok: !r.warnung, text: r.warnung || FERTIG[was] };
+      if (was === "koppeln") $("#red-code").value = "";
+    } catch (e) { meldung = { ok: false, text: e.message }; }
+    beschaeftigt = false;
+    await laden();
+  });
+  laden();
+  setInterval(() => { if (!document.hidden && !beschaeftigt) laden(); }, location.hash === "#redundanz" ? 5000 : 10000);
+})();

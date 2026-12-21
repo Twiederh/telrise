@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<link rel="stylesheet" href="../demo.css">
+<script src="../daten-verwaltung.js"></script>
+<script src="../demo-api.js"></script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise Demo – Verwaltung</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #6b7385; --line: #e3e6ec;
+    --accent: #1f6feb; --ok: #1a7f37; --ok-bg: #e6f4ea; --bad: #c62828; --bad-bg: #fdecea;
+    --warn: #9a6700; --warn-bg: #fff4d6; --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --card: #1d2128; --text: #e6e9ef; --muted: #959cab; --line: #2c313a;
+      --accent: #58a6ff; --ok: #56d364; --ok-bg: #12301b; --bad: #ff7b72; --bad-bg: #3a1614;
+      --warn: #e3b341; --warn-bg: #33290f; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--card);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .host { color: var(--muted); }
+  header .spacer { flex: 1; }
+  .stamp { color: var(--muted); font-size: 12px; }
+  .user { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .user a { color: var(--accent); text-decoration: none; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .kpi .label { color: var(--muted); font-size: 12px; }
+  .kpi .value { font-size: 24px; font-weight: 600; margin-top: 2px; }
+  .kpi .sub { font-size: 12px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+                 margin-bottom: 16px; overflow: hidden; }
+  section.card > h2 { font-size: 14px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line);
+                      display: flex; align-items: center; gap: 8px; }
+  section.card > h2 .count { color: var(--muted); font-weight: 400; }
+  section.card > h2 .right { margin-left: auto; }
+  .body { padding: 14px 16px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 500; }
+  tr:last-child td { border-bottom: none; }
+  td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  .bad-text { color: #c0392b; }
+  .empty { padding: 16px; color: var(--muted); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .badge.neutral { background: var(--line); color: var(--muted); }
+  button, .btn { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+                 border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.small { padding: 2px 8px; font-size: 12px; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.danger { color: var(--bad); }
+  button.danger:hover { border-color: var(--bad); }
+  button.save.dirty { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+  form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  form label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  input, select { width: 100%; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px;
+                  background: var(--bg); color: var(--text); }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .lines { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .lines .ln { display: flex; gap: 6px; align-items: center; }
+  .lines .ln span { width: 72px; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  label.check { display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 13px; margin-bottom: 10px; }
+  label.check input { width: auto; }
+  section.card.editing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  #codec-rows select { max-width: 260px; }
+  #hunt-rows select { max-width: 380px; }
+  .walls { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 14px 16px; }
+  .wall { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+  .wall .img { width: 100%; aspect-ratio: 139 / 109; background: var(--line); display: flex;
+               align-items: center; justify-content: center; color: var(--muted); font-size: 12px; }
+  .wall img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .wall .cap { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 12px; }
+  .wall .cap span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  input[type=file] { padding: 4px; }
+  .hint { font-size: 12px; color: var(--muted); background: var(--bg); border: 1px dashed var(--line);
+          border-radius: 7px; padding: 8px 10px; margin-bottom: 10px; }
+  .actions { display: flex; gap: 8px; align-items: center; }
+  .msg { margin-top: 10px; padding: 8px 10px; border-radius: 7px; font-size: 13px; white-space: pre-wrap; display: none; }
+  .msg.ok { display: block; background: var(--ok-bg); color: var(--ok); }
+  .msg.bad { display: block; background: var(--bad-bg); color: var(--bad); }
+  .msg.warn { display: block; background: var(--warn-bg); color: var(--warn); }
+  header:has(#redundanz-banner) { flex-wrap: wrap; row-gap: 10px; }
+  #redundanz-banner { flex-basis: 100%; order: 99; margin: 0 -24px -14px; padding: 10px 24px; background: var(--bad);
+                      color: #fff; font-weight: 600; font-size: 14px; }
+  #redundanz-banner a { color: #fff; text-decoration: underline; }
+  .errors { background: var(--warn-bg); color: var(--warn); border-radius: var(--radius); padding: 10px 14px;
+            margin-bottom: 16px; display: none; white-space: pre-wrap; font-size: 13px; }
+  pre.raw { margin: 0; padding: 12px 16px; max-height: 420px; overflow: auto; font-size: 12px;
+            background: var(--bg); border-top: 1px solid var(--line); }
+  .demo { background: var(--warn-bg); color: var(--warn); padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent);
+          border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Telefonanlage</h1>
+  <span class="host" id="version"></span>
+  <span class="demo" id="demo" hidden>Demo-Modus</span>
+  <span class="spacer"></span>
+  <span class="user" id="user" hidden><span id="user-name"></span> · <a href="../">Abmelden</a></span>
+</header>
+<main>
+  <div class="errors" id="errors"></div>
+  <nav class="tabs"></nav>
+  <section class="tab-panel" id="tab-anlage" data-label="Anlage"><section class="card" id="hinweise-card" hidden></section>
+    <section class="card" id="anschluss-card"></section><section class="card" id="gruppe-card"></section>
+    <section class="card" id="leitung-card"></section>
+    <section class="card" id="rufnummer-card"></section></section>
+  <section class="tab-panel" id="tab-rand" data-label="Proxy"><section class="card" id="rand-card"></section></section>
+  <section class="tab-panel" id="tab-xmpp" data-label="XMPP"><section class="card" id="xmpp-card"></section></section>
+  <section class="tab-panel" id="tab-cisco" data-label="Cisco-Telefone"><section class="card" id="cisco-card"></section>
+    <section class="card" id="cisco-tpl-card"></section><section class="card" id="cisco-btn-card"></section><section class="card" id="cisco-sk-card"></section>
+    <section class="card" id="cisco-konfig-card"></section><section class="card" id="cisco-sprache-card"></section>
+    <section class="card" id="cisco-fw-card"></section><section class="card" id="cisco-hg-card"></section>
+    <section class="card" id="cisco-kt-card"></section></section>
+  <section class="tab-panel" id="tab-trace" data-label="SIP-Trace"><section class="card" id="trace-card"></section></section>
+  <section class="tab-panel" id="tab-merkmale" data-label="Zusätzliche Leistungsmerkmale"><section class="card" id="menue-card" data-modul="ansagemenue"></section>
+    <section class="card" id="konferenz-card" data-modul="konferenzen"></section>
+    <section class="card" id="fax-card" data-modul="fax"></section><section class="card" id="faxablage-card" data-modul="fax"></section>
+    <section class="card" id="ki-card" data-modul="ki"></section></section>
+  <section class="tab-panel" id="tab-warteschlangen" data-label="Wartemusik und Warteschlangen"><section class="card" id="queue-card"></section></section>
+  <section class="tab-panel" id="tab-umleitung" data-label="Rufumleitung und Rechte"><section class="card" id="umleitung-card"></section></section>
+  <section class="tab-panel" id="tab-jitsi" data-label="Jitsi" data-modul="jitsi"><section class="card" id="jitsi-card"></section></section>
+  <section class="tab-panel" id="tab-recording" data-label="Aufzeichnung" data-modul="aufzeichnung"><section class="card" id="recording-card"></section></section>
+  <section class="tab-panel" id="tab-users" data-label="Benutzer"><section class="card" id="users-card"></section></section>
+  <section class="tab-panel" id="tab-anmeldung" data-label="Anmeldung"><section class="card" id="oidc-card"></section>
+    <section class="card" id="ad-card" hidden></section></section>
+  <section class="tab-panel" id="tab-sperren" data-label="Sperren"><section class="card" id="sperren-card"></section></section>
+  <section class="tab-panel" id="tab-redundanz" data-label="Redundanz"><section class="card" id="redundanz-card"></section></section>
+  <section class="tab-panel" id="tab-phonebook" data-label="Telefonbuch" data-modul="telefonbuch"><section class="card" id="phonebook-card"></section></section>
+  <section class="tab-panel" id="tab-module" data-label="Module"><section class="card" id="module-card"></section></section>
+  <section class="tab-panel" id="tab-setup" data-label="Einrichtung"><section class="card" id="setup-card"></section></section>
+  <section class="tab-panel" id="tab-einstellungen" data-label="Einstellungen"><section class="card" id="standort-card"></section>
+    <section class="card" id="domain-card"></section>
+    <section class="card" id="chat-card"></section>
+    <section class="card" id="phoneapp-card"></section>
+    <section class="card" id="acme-card"></section>
+    <section class="card" id="server-card" hidden></section>
+    <section class="card" id="mail-card" hidden></section>
+    <section class="card" id="zugriff-card" hidden></section>
+</section>
+  <section class="tab-panel" id="tab-dienste" data-label="Dienste und Updates"><section class="card" id="dienste-card" hidden></section>
+    <section class="card" id="wartung-card" hidden></section></section>
+</main>
+<script src="../static/menue.js"></script>
+<script src="../static/domains.js"></script>
+<script src="../static/chat.js"></script>
+<script src="../static/anlage.js"></script>
+<script src="../static/cisco_felder.js"></script>
+<script src="../static/cisco_dateien.js"></script>
+<script src="../static/cisco_templates.js"></script>
+<script src="../static/cisco_tasten.js"></script>
+<script src="../static/cisco_softkeys.js"></script>
+<script src="../static/umgebung.js"></script>
+<script src="../static/rand.js"></script>
+<script src="../static/xmpp.js"></script>
+<script src="../static/dienste.js"></script>
+<script src="../static/wartung.js"></script>
+<script src="../static/zugriff.js"></script>
+<script src="../static/sperren.js"></script>
+<script src="../static/redundanz.js"></script>
+<script src="../static/phoneapp.js"></script>
+<script src="../static/acme.js"></script>
+<script src="../static/users.js"></script>
+<script src="../static/anmeldung.js"></script>
+<script src="../static/phonebook.js"></script>
+<script src="../static/recording.js"></script>
+<script src="../static/fax.js"></script>
+<script src="../static/queues.js"></script>
+<script src="../static/umleitung.js"></script>
+<script src="../static/trace.js"></script>
+<script src="../static/jitsi.js"></script>
+<script src="../static/ki.js"></script>
+<script src="../static/module.js"></script>
+<script>
+// Tab „Einrichtung“: setup.js erst beim ersten Öffnen laden, sonst fragt jede Seite /api/setup (mit CME lädt index.html es sofort)
+(() => {
+  let geladen = false;
+  const oeffnen = () => {
+    if (geladen || location.hash !== "#setup") return;
+    geladen = true;
+    const s = document.createElement("script");
+    s.src = "../static/setup.js";
+    document.body.appendChild(s);
+  };
+  addEventListener("hashchange", oeffnen);
+  oeffnen();
+})();
+</script>
+<script src="../static/kennwort.js"></script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<body>
+<header>
+  <h1>Telefonanlage</h1>
+  <span class="host" id="version"></span>
+  <span class="demo" id="demo" hidden>Demo-Modus</span>
+  <span class="spacer"></span>
+  <span class="user" id="user" hidden><span id="user-name"></span> · <a href="../">Abmelden</a></span>
+</header>
+<main>
+  <div class="errors" id="errors"></div>
+  <nav class="tabs"></nav>
+  <section class="tab-panel" id="tab-anlage" data-label="Anlage"><section class="card" id="hinweise-card" hidden></section>
+    <section class="card" id="anschluss-card"></section><section class="card" id="gruppe-card"></section>
+    <section class="card" id="leitung-card"></section>
+    <section class="card" id="rufnummer-card"></section></section>
+  <section class="tab-panel" id="tab-rand" data-label="Proxy"><section class="card" id="rand-card"></section></section>
+  <section class="tab-panel" id="tab-xmpp" data-label="XMPP"><section class="card" id="xmpp-card"></section></section>
+  <section class="tab-panel" id="tab-cisco" data-label="Cisco-Telefone"><section class="card" id="cisco-card"></section>
+    <section class="card" id="cisco-tpl-card"></section><section class="card" id="cisco-btn-card"></section><section class="card" id="cisco-sk-card"></section>
+    <section class="card" id="cisco-konfig-card"></section><section class="card" id="cisco-sprache-card"></section>
+    <section class="card" id="cisco-fw-card"></section><section class="card" id="cisco-hg-card"></section>
+    <section class="card" id="cisco-kt-card"></section></section>
+  <section class="tab-panel" id="tab-trace" data-label="SIP-Trace"><section class="card" id="trace-card"></section></section>
+  <section class="tab-panel" id="tab-merkmale" data-label="Zusätzliche Leistungsmerkmale"><section class="card" id="menue-card" data-modul="ansagemenue"></section>
+    <section class="card" id="konferenz-card" data-modul="konferenzen"></section>
+    <section class="card" id="fax-card" data-modul="fax"></section><section class="card" id="faxablage-card" data-modul="fax"></section>
+    <section class="card" id="ki-card" data-modul="ki"></section></section>
+  <section class="tab-panel" id="tab-warteschlangen" data-label="Wartemusik und Warteschlangen"><section class="card" id="queue-card"></section></section>
+  <section class="tab-panel" id="tab-umleitung" data-label="Rufumleitung und Rechte"><section class="card" id="umleitung-card"></section></section>
+  <section class="tab-panel" id="tab-jitsi" data-label="Jitsi" data-modul="jitsi"><section class="card" id="jitsi-card"></section></section>
+  <section class="tab-panel" id="tab-recording" data-label="Aufzeichnung" data-modul="aufzeichnung"><section class="card" id="recording-card"></section></section>
+  <section class="tab-panel" id="tab-users" data-label="Benutzer"><section class="card" id="users-card"></section></section>
+  <section class="tab-panel" id="tab-anmeldung" data-label="Anmeldung"><section class="card" id="oidc-card"></section>
+    <section class="card" id="ad-card" hidden></section></section>
+  <section class="tab-panel" id="tab-sperren" data-label="Sperren"><section class="card" id="sperren-card"></section></section>
+  <section class="tab-panel" id="tab-redundanz" data-label="Redundanz"><section class="card" id="redundanz-card"></section></section>
+  <section class="tab-panel" id="tab-phonebook" data-label="Telefonbuch" data-modul="telefonbuch"><section class="card" id="phonebook-card"></section></section>
+  <section class="tab-panel" id="tab-module" data-label="Module"><section class="card" id="module-card"></section></section>
+  <section class="tab-panel" id="tab-setup" data-label="Einrichtung"><section class="card" id="setup-card"></section></section>
+  <section class="tab-panel" id="tab-einstellungen" data-label="Einstellungen"><section class="card" id="standort-card"></section>
+    <section class="card" id="domain-card"></section>
+    <section class="card" id="chat-card"></section>
+    <section class="card" id="phoneapp-card"></section>
+    <section class="card" id="acme-card"></section>
+    <section class="card" id="server-card" hidden></section>
+    <section class="card" id="mail-card" hidden></section>
+    <section class="card" id="zugriff-card" hidden></section>
+</section>
+  <section class="tab-panel" id="tab-dienste" data-label="Dienste und Updates"><section class="card" id="dienste-card" hidden></section>
+    <section class="card" id="wartung-card" hidden></section></section>
+</main>
+<script src="../static/menue.js"></script>
+<script src="../static/domains.js"></script>
+<script src="../static/chat.js"></script>
+<script src="../static/anlage.js"></script>
+<script src="../static/cisco_felder.js"></script>
+<script src="../static/cisco_dateien.js"></script>
+<script src="../static/cisco_templates.js"></script>
+<script src="../static/cisco_tasten.js"></script>
+<script src="../static/cisco_softkeys.js"></script>
+<script src="../static/umgebung.js"></script>
+<script src="../static/rand.js"></script>
+<script src="../static/xmpp.js"></script>
+<script src="../static/dienste.js"></script>
+<script src="../static/wartung.js"></script>
+<script src="../static/zugriff.js"></script>
+<script src="../static/sperren.js"></script>
+<script src="../static/redundanz.js"></script>
+<script src="../static/phoneapp.js"></script>
+<script src="../static/acme.js"></script>
+<script src="../static/users.js"></script>
+<script src="../static/anmeldung.js"></script>
+<script src="../static/phonebook.js"></script>
+<script src="../static/recording.js"></script>
+<script src="../static/fax.js"></script>
+<script src="../static/queues.js"></script>
+<script src="../static/umleitung.js"></script>
+<script src="../static/trace.js"></script>
+<script src="../static/jitsi.js"></script>
+<script src="../static/ki.js"></script>
+<script src="../static/module.js"></script>
+<script>
+// Tab „Einrichtung“: setup.js erst beim ersten Öffnen laden, sonst fragt jede Seite /api/setup (mit CME lädt index.html es sofort)
+(() => {
+  let geladen = false;
+  const oeffnen = () => {
+    if (geladen || location.hash !== "#setup") return;
+    geladen = true;
+    const s = document.createElement("script");
+    s.src = "../static/setup.js";
+    document.body.appendChild(s);
+  };
+  addEventListener("hashchange", oeffnen);
+  oeffnen();
+})();
+</script>
+<script src="../static/kennwort.js"></script>
+</body>
+</html>

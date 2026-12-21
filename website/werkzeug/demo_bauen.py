@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Baut die statische Demo der Telrise-Oberfläche (website/demo/).
+
+Quelle: in website/werkzeug/quelle/ die gerenderten Seiten (verwaltung.html, benutzer.html) und die mitgeschnittenen
+Antworten (verwaltung.json, benutzer.json) einer lokalen Anlage mit Demo-Daten (demo_fuellen.py, mitschnitt.py).
+Dazu die Skripte aus static/. Die Demo braucht keinen Server: demo-api.js beantwortet alle Abfragen aus daten.js,
+Änderungen werden nicht gespeichert.
+
+    python3 website/werkzeug/demo_bauen.py
+"""
+import json
+import re
+import shutil
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+QUELLE = Path(__file__).resolve().parent / "quelle"
+ZIEL = REPO / "website" / "demo"
+
+JETZT = int(time.time())
+TAG = 86400
+FIRMA = "muster-partner.example"
+SERVER = "telefon." + FIRMA
+
+
+def iso(t: int) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(t))
+
+
+# ------------------------------------------------------------------ Daten aufbereiten
+
+def verwaltung(d: dict) -> dict:
+    def body(p):
+        return d[p]["body"]
+
+    # Anlage: Leitungen angemeldet, keine Warnungen aus der lokalen Testumgebung
+    a = body("/api/anlage")
+    a["meldung"] = ""
+    a["host_ip"] = "192.168.10.20"
+    for l in a["leitungen"]:
+        l["zustand"] = "angemeldet"
+        l["verbraucht"] = {1: 137, 2: 12}.get(l["id"], 0)
+    a["hinweise"] = [h for h in a["hinweise"] if "unbekannt" not in h["text"] and "noch keine Rufnummer" not in h["text"]]
+    for p in a["postfaecher"]:
+        p["neu"], p["alt"] = {"210": (2, 3), "200": (1, 4), "230": (0, 2)}.get(p["nummer"], (0, 0))
+    for k in a["konferenzen"]:
+        if k["number"] == "800":
+            k["aktiv"] = 3
+    for s in a["standorte"]:
+        s["zuletzt"] = None
+
+    # Geräte angemeldet (Tab Anlage, Softphone)
+    ips = iter(f"192.168.10.{n}" for n in range(51, 99))
+    sl = body("/api/sharedline")
+    sl.update(error="", running=True, host="192.168.10.20", gateway=SERVER, last=JETZT)
+    sl["apps"] = []
+    for g in body("/api/phoneapp/mobiles")["devices"]:
+        g["set"] = time.strftime("%Y-%m-%d %H:%M", time.localtime(JETZT - 9 * TAG))
+        if g["art"] == "app":
+            g["push"] = g["name"].startswith("MOB")
+        zustand = "abgemeldet" if g["name"] == "MOBlukas" else "angemeldet"
+        sl["apps"].append({"name": g["name"], "number": g["number"], "state": zustand, "ip": next(ips),
+                           "time": JETZT - 3600, "until": JETZT + 6 * TAG})
+
+    # Zugangsdaten der lokalen Testanlage nicht ausliefern
+    pa = body("/api/phoneapp")
+    pa.update(exec_password="", secret="", token="", url="https://" + SERVER, gateway_host=SERVER,
+              public_domain=FIRMA, cme_host="")
+    pa["apns"].update(configured=True, key_id="ABC123DEFG", team_id="TEAM123456", uploaded=iso(JETZT - 60 * TAG))
+    pa["relay"] = {"online": True}
+    j = body("/api/jitsi")
+    j["pubkey"] = "ssh-ed25519 AAAA…demo telrise"
+
+    body("/api/me")["user"].update(name="admin", provider="lokal", admin=True)
+
+    # Zertifikat und Statusseite wie bei einer fertig eingerichteten Anlage
+    body("/api/acme")["cert"] = {"names": [SERVER], "until": JETZT + 62 * TAG, "days": 62, "issuer": "Let's Encrypt"}
+
+    # Aufzeichnung: Hauptanschluss wird aufgezeichnet, ein paar Gespräche
+    rec = body("/api/recording?q=")
+    rec["leitungen"][0]["aktiv"] = True
+    rec["settings"].update(enabled=True, leitungen=[1], transcript=True, mail=True, default_email="aufnahmen@" + FIRMA)
+    rec["mail_ready"] = True
+    rec["notice"] = {"exists": True}
+    rec["host_ip"] = "192.168.10.20"
+    rec["recorder"] = {"active": [], "online": True}
+    rec["recordings"] = [
+        {"id": "r1", "start": JETZT - 4 * 3600, "direction": "in", "internal": "210", "external": "+493023125904",
+         "duration": 312, "size": 2_480_000, "transcript_status": "ok"},
+        {"id": "r2", "start": JETZT - 27 * 3600, "direction": "out", "internal": "220", "external": "+493023125902",
+         "duration": 145, "size": 1_150_000, "transcript_status": "ok"},
+        {"id": "r3", "start": JETZT - 2 * TAG, "direction": "in", "internal": "250", "external": "+4915112345678",
+         "duration": 64, "size": 510_000, "partial": True, "transcript_status": "ok"},
+    ]
+    st = body("/api/setup")
+    gut = {
+        "einrichtung": "Abgeschlossen.",
+        "cert": f"{SERVER}, gültig noch 62 Tage (Let's Encrypt).",
+        "dns": f"{SERVER} zeigt auf diese Anlage.",
+        "ports": "5060, 5061, 80 und 443 von außen erreichbar.",
+        "leitung": "Hauptanschluss (SIP-Trunk): angemeldet, Fritz!Box Zweigstelle: angemeldet",
+        "notruf": "Standort Berlin-Mitte: über Hauptanschluss (SIP-Trunk).",
+        "push": "APNs-Schlüssel eingetragen.",
+        "smtp": "Mails gehen über mail." + FIRMA + ".",
+        "agent": "Erreichbar.",
+    }
+    for r in st["rows"]:
+        if r["id"] in gut:
+            r["state"], r["detail"] = "ok", gut[r["id"]]
+    st["ts"] = JETZT
+
+    # Module: wie in der Installation (Container-Module schaltbar)
+    body("/api/module")["agent"] = True
+
+    # Antworten, die lokal ohne Dienste-Agent fehlen
+    versionen = [
+        {"sha": "7c41d2e9a0b3", "nr": 1412, "datum": iso(JETZT - 2 * TAG), "titel": "Cisco: Typ neu gesehener Geräte bestimmen"},
+        {"sha": "5be0c87f12aa", "nr": 1398, "datum": iso(JETZT - 6 * TAG), "titel": "Rand-Proxy: automatisches Update"},
+        {"sha": "a90f3d4411c2", "nr": 1371, "datum": iso(JETZT - 12 * TAG), "titel": "Chat mit fremden XMPP-Adressen"},
+    ]
+    dienste = [{"dienst": n, "zustand": "running", "gesundheit": "healthy" if n in ("web", "asterisk", "kamailio") else "",
+                "status": "Up", "neustarts": 0, "start": iso(JETZT - 2 * TAG)}
+               for n in ("web", "kamailio", "asterisk", "rtpengine", "relay", "traefik", "recorder", "whisper", "sprache", "cisco")]
+    d["/api/dienste"] = {"status": 200, "body": {"ok": True, "status": {
+        "version": versionen[0]["sha"], "nr": versionen[0]["nr"], "frei": 41_200_000_000, "zurueck_moeglich": True,
+        "dienste": dienste, "neuer": None},
+        "sicherungen": {"sicherungen": [
+            {"name": f"sicherung-{time.strftime('%Y%m%d', time.localtime(JETZT - i * TAG))}-0300.tar.gz",
+             "zeit": iso(JETZT - i * TAG - 3600 * 5), "groesse": 18_400_000 + i * 120_000} for i in range(4)]}}}
+    d["/api/dienste/versionen"] = {"status": 200, "body": {"ok": True, "versionen": versionen}}
+    d["/api/dienste/wartung"] = {"status": 200, "body": {"ok": True,
+        "sicherung": {"an": True, "ziel": "\\\\nas\\backup\\telefon", "benutzer": "MUSTER\\sicherung", "kennwort_gesetzt": True,
+                      "von": "02:00", "bis": "04:00", "behalten": 14, "tage": [0, 1, 2, 3, 4, 5, 6]},
+        "update": {"an": True, "von": "03:00", "bis": "05:00", "tage": [5]},
+        "stand": {"sicherung": {"zeit": iso(JETZT - 18 * 3600), "ok": True, "meldung": "Sicherung kopiert (18,4 MB)."},
+                  "update": {"zeit": iso(JETZT - 2 * TAG), "ok": True, "meldung": "Update auf Build 1412 eingespielt."}}}}
+    d["/api/sperren"] = {"status": 200, "body": {"ok": True, "an": True,
+        "sperren": [{"ip": "203.0.113.47", "jail": "telrise-sip", "seit": JETZT - 5 * 3600, "bis": JETZT + 19 * 3600},
+                    {"ip": "198.51.100.12", "jail": "telrise", "seit": JETZT - 40 * 60, "bis": JETZT + 20 * 60}],
+        "versuche": [{"zeit": JETZT - 40 * 60, "ip": "198.51.100.12", "bereich": "web", "grund": "falscher App-Schlüssel"},
+                     {"zeit": JETZT - 5 * 3600, "ip": "203.0.113.47", "bereich": "sip", "grund": "falsches Kennwort für 210"},
+                     {"zeit": JETZT - 5 * 3600 - 20, "ip": "203.0.113.47", "bereich": "sip", "grund": "unbekanntes Ziel 0049900…"}]}}
+    d["/api/zugriff"] = {"status": 200, "body": {"ok": True, "totp": True, "extern": False, "zertifikat": True,
+                                                 "verwaltung_netze": ["192.168.10.0/24", "10.8.0.0/24"]}}
+    d["/api/umgebung"] = {"status": 200, "body": {"ok": True,
+        "werte": {"HOST_IP": "192.168.10.20", "WEB_PORT": "8080", "TELRISE_PUBLIC_URL": "https://" + SERVER,
+                  "SIP_DOMAIN": FIRMA, "SIP_PUBLIC_IP": "", "KAMAILIO_LOG_LEVEL": "1", "SMTP_HOST": "mail." + FIRMA,
+                  "SMTP_PORT": "587", "SMTP_USER": "telefon@" + FIRMA, "SMTP_FROM": "Telefonanlage <telefon@" + FIRMA + ">",
+                  "VERWALTUNG_NETZE": "192.168.10.0/24,10.8.0.0/24", "PUSH_ZENTRALE_URL": "", "VM_WHISPER_MODEL": "small",
+                  "STANDORTE": "", "WG_NETZ": "10.99.0", "UPDATE_BRANCH": "main", "SIP_GW_NAME": SERVER,
+                  "SIP_PUBLIC_DOMAIN": FIRMA},
+        "gesetzt": {"SMTP_PASSWORD": True}, "nur_anzeige": ["SIP_GW_NAME", "SIP_PUBLIC_DOMAIN"],
+        "aenderbar": ["HOST_IP", "WEB_PORT", "TELRISE_PUBLIC_URL", "SIP_DOMAIN", "SIP_PUBLIC_IP", "KAMAILIO_LOG_LEVEL",
+                      "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM", "VERWALTUNG_NETZE",
+                      "PUSH_ZENTRALE_URL", "VM_WHISPER_MODEL", "STANDORTE", "WG_NETZ", "UPDATE_BRANCH"],
+        "modelle": ["tiny", "base", "small", "medium"]}}
+    return d
+
+
+def benutzer(d: dict) -> dict:
+    u = d["/api/user"]["body"]
+    u["user"] = {"admin": False, "email": "anna.berger@" + FIRMA, "name": "Anna Berger", "provider": "oidc"}
+    msgs = [
+        (JETZT - 2 * 3600, "INBOX", "Kanzlei Lindner", "+493023125902", 41),
+        (JETZT - 26 * 3600, "INBOX", "", "+4915112345678", 18),
+        (JETZT - 3 * TAG, "Old", "Druckerei Hahn", "+493023125903", 33),
+    ]
+    for b in u["voicemail"]:
+        liste = msgs if b["number"] == "210" else [(JETZT - 5 * 3600, "INBOX", "Bäckerei Sonnenschein", "+493023125905", 27)]
+        b["messages"] = [{"time": t, "folder": f, "file": f"m{i}", "caller_name": n, "caller": c, "duration": s,
+                          "audio": True} for i, (t, f, n, c, s) in enumerate(liste)]
+        b["new"] = sum(1 for m in b["messages"] if m["folder"] == "INBOX")
+    u["recordings"] = [
+        {"id": "r1", "start": JETZT - 4 * 3600, "direction": "in", "internal": "210", "external": "+493023125904",
+         "duration": 312, "transcript": "Nordlicht: Guten Tag, hier Nordlicht, es geht um die Wartung am Donnerstag.\n"
+         "Anna Berger: Ja, Donnerstag ab 14 Uhr passt uns gut.\nNordlicht: Prima, dann bis Donnerstag."},
+        {"id": "r2", "start": JETZT - 2 * TAG, "direction": "out", "internal": "210", "external": "+493023125902",
+         "duration": 145, "transcript_status": "pending"},
+    ]
+    u["fax"]["numbers"] = [{"number": "290", "name": "Fax Büro"}]
+    u["fax"]["received"] = [{"id": "f1", "time": JETZT - 6 * 3600, "caller": "+493023125903", "pages": 2,
+                             "status": "SUCCESS", "pdf": True}]
+    u["fax"]["sent"] = [{"id": "s1", "time": JETZT - TAG, "to": "+493023125902", "file": "Angebot-2026-118.pdf",
+                         "pages": 3, "sent": 3, "status": "SUCCESS", "pdf": True}]
+    for e in u["phonebook"]:
+        e["calls"], e["answered"], e["last"] = 4, 3, JETZT - 2 * TAG
+    return d
+
+
+# ------------------------------------------------------------------ statische Dateien
+
+def pfade(text: str) -> str:
+    """Absolute Pfade der Oberfläche auf die Demo umbiegen (Seiten liegen eine Ebene tief)."""
+    text = text.replace("/login/kennwort.js", "/static/kennwort.js")
+    text = re.sub(r'(["\'`])/static/', r"\1../static/", text)
+    text = re.sub(r'href="/logout"', 'href="../"', text)
+    text = re.sub(r'(["\'`])/me(["\'`])', r"\1../benutzer/\2", text)
+    return text
+
+
+KOPF = """<link rel="stylesheet" href="../demo.css">
+<script src="../daten-{seite}.js"></script>
+<script src="../demo-api.js"></script>
+"""
+
+
+def seite(name: str, ziel: str, titel: str) -> None:
+    html = pfade((QUELLE / f"{name}.html").read_text())
+    html = re.sub(r"<title>[^<]*</title>", f"<title>{titel}</title>", html)
+    html = html.replace('href="/"', 'href="../verwaltung/"')
+    html = html.replace("<head>", "<head>\n" + KOPF.format(seite=name), 1)
+    (ZIEL / ziel).mkdir(parents=True, exist_ok=True)
+    (ZIEL / ziel / "index.html").write_text(html)
+
+
+def main() -> None:
+    if ZIEL.exists():
+        shutil.rmtree(ZIEL)
+    (ZIEL / "static").mkdir(parents=True)
+    for f in (REPO / "static").glob("*.js"):
+        (ZIEL / "static" / f.name).write_text(pfade(f.read_text()))
+    for f in (REPO / "static").glob("*.html"):
+        (ZIEL / "static" / f.name).write_text(pfade(f.read_text()))
+
+    for name, aufbereiten in (("verwaltung", verwaltung), ("benutzer", benutzer)):
+        daten = aufbereiten(json.loads((QUELLE / f"{name}.json").read_text()))
+        if name == "benutzer":   # die Benutzerseite fragt auch Verwaltungsdaten nicht ab, braucht aber das Telefonbuch
+            pass
+        (ZIEL / f"daten-{name}.js").write_text(
+            "// Demo-Daten (fiktiv), erzeugt von website/werkzeug/demo_bauen.py\nwindow.DEMO_DATEN = "
+            + json.dumps(daten, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    seite("verwaltung", "verwaltung", "Telrise Demo – Verwaltung")
+    seite("benutzer", "benutzer", "Telrise Demo – Mein Telefon")
+    for f in ("demo-api.js", "demo.css"):
+        shutil.copy(Path(__file__).resolve().parent / f, ZIEL / f)
+    print("Demo gebaut:", ZIEL)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #6b7385; --line: #e3e6ec;
+    --accent: #1f6feb; --ok: #1a7f37; --ok-bg: #e6f4ea; --bad: #c62828; --bad-bg: #fdecea;
+    --warn: #9a6700; --warn-bg: #fff4d6; --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --card: #1d2128; --text: #e6e9ef; --muted: #959cab; --line: #2c313a;
+      --accent: #58a6ff; --ok: #56d364; --ok-bg: #12301b; --bad: #ff7b72; --bad-bg: #3a1614;
+      --warn: #e3b341; --warn-bg: #33290f; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--card);
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .host { color: var(--muted); }
+  header .spacer { flex: 1; }
+  .stamp { color: var(--muted); font-size: 12px; }
+  .user { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .user a { color: var(--accent); text-decoration: none; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .kpi .label { color: var(--muted); font-size: 12px; }
+  .kpi .value { font-size: 24px; font-weight: 600; margin-top: 2px; }
+  .kpi .sub { font-size: 12px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+                 margin-bottom: 16px; overflow: hidden; }
+  section.card > h2 { font-size: 14px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line);
+                      display: flex; align-items: center; gap: 8px; }
+  section.card > h2 .count { color: var(--muted); font-weight: 400; }
+  section.card > h2 .right { margin-left: auto; }
+  .body { padding: 14px 16px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 500; }
+  tr:last-child td { border-bottom: none; }
+  td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  .bad-text { color: #c0392b; }
+  .empty { padding: 16px; color: var(--muted); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .badge.neutral { background: var(--line); color: var(--muted); }
+  button, .btn { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+                 border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.small { padding: 2px 8px; font-size: 12px; }
+  button:disabled { opacity: .55; cursor: default; }
+  button.danger { color: var(--bad); }
+  button.danger:hover { border-color: var(--bad); }
+  button.save.dirty { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+  form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  form label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  input, select { width: 100%; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px;
+                  background: var(--bg); color: var(--text); }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .lines { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .lines .ln { display: flex; gap: 6px; align-items: center; }
+  .lines .ln span { width: 72px; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  label.check { display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 13px; margin-bottom: 10px; }
+  label.check input { width: auto; }
+  section.card.editing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  #codec-rows select { max-width: 260px; }
+  #hunt-rows select { max-width: 380px; }
+  .walls { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 14px 16px; }
+  .wall { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+  .wall .img { width: 100%; aspect-ratio: 139 / 109; background: var(--line); display: flex;
+               align-items: center; justify-content: center; color: var(--muted); font-size: 12px; }
+  .wall img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .wall .cap { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 12px; }
+  .wall .cap span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  input[type=file] { padding: 4px; }
+  .hint { font-size: 12px; color: var(--muted); background: var(--bg); border: 1px dashed var(--line);
+          border-radius: 7px; padding: 8px 10px; margin-bottom: 10px; }
+  .actions { display: flex; gap: 8px; align-items: center; }
+  .msg { margin-top: 10px; padding: 8px 10px; border-radius: 7px; font-size: 13px; white-space: pre-wrap; display: none; }
+  .msg.ok { display: block; background: var(--ok-bg); color: var(--ok); }
+  .msg.bad { display: block; background: var(--bad-bg); color: var(--bad); }
+  .msg.warn { display: block; background: var(--warn-bg); color: var(--warn); }
+  header:has(#redundanz-banner) { flex-wrap: wrap; row-gap: 10px; }
+  #redundanz-banner { flex-basis: 100%; order: 99; margin: 0 -24px -14px; padding: 10px 24px; background: var(--bad);
+                      color: #fff; font-weight: 600; font-size: 14px; }
+  #redundanz-banner a { color: #fff; text-decoration: underline; }
+  .errors { background: var(--warn-bg); color: var(--warn); border-radius: var(--radius); padding: 10px 14px;
+            margin-bottom: 16px; display: none; white-space: pre-wrap; font-size: 13px; }
+  pre.raw { margin: 0; padding: 12px 16px; max-height: 420px; overflow: auto; font-size: 12px;
+            background: var(--bg); border-top: 1px solid var(--line); }
+  .demo { background: var(--warn-bg); color: var(--warn); padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent);
+          border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Telrise</h1>
+  <span class="host" id="version"></span>
+  <span class="host" id="host"></span>
+  <span class="demo" id="demo" hidden>Demo-Modus</span>
+  <span class="spacer"></span>
+  <span class="stamp" id="stamp"></span>
+  <button id="refresh" title="Neu laden">Aktualisieren</button>
+  <button id="save" class="save" title="write memory">Konfiguration speichern</button>
+  <span class="user" id="user" hidden><span id="user-name"></span> · <a href="../">Abmelden</a></span>
+</header>
+
+<main>
+  <div class="errors" id="errors"></div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">SIP-Trunk-Registrierungen</div><div class="value" id="k-trunks">–</div><div class="sub" id="k-trunks-sub"></div></div>
+    <div class="kpi"><div class="label">Dial-Peers aktiv</div><div class="value" id="k-peers">–</div><div class="sub" id="k-peers-sub"></div></div>
+    <div class="kpi"><div class="label">Telefone registriert</div><div class="value" id="k-phones">–</div><div class="sub" id="k-phones-sub"></div></div>
+    <div class="kpi"><div class="label">Rufnummern</div><div class="value" id="k-numbers">–</div><div class="sub" id="k-numbers-sub"></div></div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>SIP-Trunk · Registrierung beim Provider <span class="count" id="c-trunks"></span></h2>
+      <table><thead><tr><th>Rufnummer</th><th>Dial-Peer</th><th>Status</th><th>Läuft ab in</th></tr></thead>
+        <tbody id="t-trunks"></tbody></table>
+    </section>
+    <section class="card">
+      <h2>Dial-Peers <span class="count" id="c-peers"></span></h2>
+      <table><thead><tr><th>Tag</th><th>Muster</th><th>Ziel</th><th>Status</th></tr></thead>
+        <tbody id="t-peers"></tbody></table>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Telefone <span class="count" id="c-phones"></span></h2>
+    <table><thead><tr><th>Pool</th><th>Beschreibung</th><th>Typ</th><th>Kennung</th><th>Leitungen</th><th>IP</th><th>Status</th><th></th></tr></thead>
+      <tbody id="t-phones"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Rufnummern <span class="count" id="c-numbers"></span></h2>
+    <table><thead><tr><th>DN</th><th>Nummer</th><th>Name</th><th>Beschriftung</th><th>Telefone</th><th></th></tr></thead>
+      <tbody id="t-numbers"></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Codec-Listen <span class="count" id="c-codecs"></span></h2>
+    <table><thead><tr><th>Liste</th><th>Reihenfolge (bevorzugt zuerst)</th><th>Verwendet von</th><th></th></tr></thead>
+      <tbody id="t-codecs"></tbody></table>
+    <div class="body" style="border-top: 1px solid var(--line)">
+      <form id="f-codec">
+        <input type="hidden" name="edit_tag" value="">
+        <label id="codec-title" style="font-weight:600;color:var(--text);font-size:13px;margin-bottom:8px">Neue Codec-Liste</label>
+        <div class="lines" id="codec-rows"></div>
+        <div class="hint" id="codec-warn" hidden></div>
+        <label class="check" id="codec-restart-row" hidden><input type="checkbox" name="restart" checked> Telefone mit dieser Liste danach neu starten</label>
+        <div class="actions">
+          <button class="primary" type="submit" id="codec-submit">Anlegen</button>
+          <button type="button" id="codec-add" class="small">+ Codec</button>
+          <button type="button" id="codec-cancel" class="small" hidden>Abbrechen</button>
+        </div>
+        <div class="msg" id="m-codec"></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Sammelgruppen <span class="count" id="c-hunts"></span></h2>
+    <table><thead><tr><th>Gruppe</th><th>Pilotnummer</th><th>Art</th><th>Mitglieder</th><th>Klingeln</th><th>Sonst weiter an</th><th></th></tr></thead>
+      <tbody id="t-hunts"></tbody></table>
+    <div class="body" style="border-top: 1px solid var(--line)">
+      <form id="f-hunt">
+        <input type="hidden" name="edit_tag" value="">
+        <label id="hunt-title" style="font-weight:600;color:var(--text);font-size:13px;margin-bottom:8px">Neue Sammelgruppe</label>
+        <div class="row">
+          <div><label>Pilotnummer * (wird angerufen)</label><input name="pilot" required placeholder="+4930274191283" pattern="\+?[0-9*#]{1,32}"></div>
+          <div><label>Name</label><input name="name" maxlength="40" placeholder="Alle Telefone"></div>
+        </div>
+        <div class="row">
+          <div><label>Art</label><select name="type" id="sel-hunt-type"></select></div>
+          <div class="row" style="margin:0">
+            <div><label>Klingeldauer (s)</label><input name="timeout" type="number" min="3" max="600" placeholder="Standard"></div>
+            <div><label>Sonst weiter an</label><input name="final" placeholder="z. B. 2831" pattern="\+?[0-9*#]{1,32}"></div>
+          </div>
+        </div>
+        <div class="hint" id="hunt-type-hint"></div>
+        <label>Mitglieder *</label>
+        <div class="lines" id="hunt-rows"></div>
+        <div class="actions">
+          <button class="primary" type="submit" id="hunt-submit">Anlegen</button>
+          <button type="button" id="hunt-add" class="small">+ Mitglied</button>
+          <button type="button" id="hunt-cancel" class="small" hidden>Abbrechen</button>
+        </div>
+        <div class="msg" id="m-hunt"></div>
+      </form>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2 id="number-title">Rufnummer anlegen</h2>
+      <div class="body">
+        <form id="f-number">
+          <input type="hidden" name="edit_tag" value="">
+          <div class="row">
+            <div><label>Nummer *</label><input name="number" required placeholder="104" pattern="\+?[0-9*#]{1,32}"></div>
+            <div><label>Name</label><input name="name" maxlength="40" placeholder="Wohnzimmer"></div>
+          </div>
+          <div class="row">
+            <div><label>Beschriftung am Telefon</label><input name="label" maxlength="40" placeholder="Wohnzimmer"></div>
+            <div><label>Max. gleichzeitige Anrufe (Shared Line)</label><input name="max_calls" type="number" min="1" max="50" placeholder="Standard" disabled></div>
+          </div>
+          <label class="check"><input type="checkbox" name="shared" id="cb-shared"> Shared Line – Nummer kann auf mehreren Telefonen liegen</label>
+          <label class="check"><input type="checkbox" name="snr_enabled" id="cb-snr"> Single Number Reach – Anrufe zusätzlich auf dem Handy</label>
+          <div id="snr-box" hidden>
+            <div class="row">
+              <div><label>Handynummer * (so, wie das Telefon sie wählt)</label><input name="snr_number" placeholder="01701234567" pattern="\+?[0-9*#]{1,32}"></div>
+              <div><label>Nach Ablauf weiter an</label><input name="snr_cfwd" placeholder="z. B. Mailbox" pattern="\+?[0-9*#]{1,32}"></div>
+            </div>
+            <div class="row">
+              <div><label>Handy klingelt nach (s)</label><input name="snr_delay" type="number" min="0" max="30" placeholder="0"></div>
+              <div><label>Handy klingelt für (s)</label><input name="snr_timeout" type="number" min="5" max="60" placeholder="20"></div>
+            </div>
+            <div class="row">
+              <div><label>„Zu früh angenommen“ (s, gegen Handy-Mailbox)</label><input name="snr_ats" type="number" min="1" max="5" placeholder="aus"></div>
+              <div></div>
+            </div>
+            <label class="check"><input type="checkbox" name="snr_ring_stop" checked> Tischtelefon hört auf zu klingeln, wenn das Handy abnimmt</label>
+            <label class="check"><input type="checkbox" name="snr_calling_local"> Am Handy die eigene Rufnummer statt der des Anrufers anzeigen</label>
+            <div class="hint">Klingelt der Anschluss, ruft die Anlage nach der Verzögerung zusätzlich das Handy über den
+              SIP-Trunk an. Wer zuerst abnimmt, hat das Gespräch; ein Gespräch am Handy lässt sich am Tischtelefon mit
+              <b>Fortsetzen</b> zurückholen. Die Nummer muss zu einem ausgehenden Dial-Peer passen (ggf. mit Amtsziffer).
+              Viele Provider lehnen eine fremde Absendernummer ab – dann „eigene Rufnummer anzeigen“ einschalten.</div>
+          </div>
+          <label class="check" id="number-restart-row" hidden><input type="checkbox" name="restart" checked> Betroffene Telefone nach dem Speichern neu starten</label>
+          <div class="actions">
+            <button class="primary" type="submit" id="number-submit">Anlegen</button>
+            <button type="button" id="number-cancel" class="small" hidden>Abbrechen</button>
+          </div>
+          <div class="msg" id="m-number"></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 id="phone-title">Telefon anlegen</h2>
+      <div class="body">
+        <form id="f-phone">
+          <input type="hidden" name="edit_tag" value="">
+          <div class="row">
+            <div id="wrap-mac"><label>MAC-Adresse *</label><input name="mac" required placeholder="70DB.98A1.0C11"></div>
+            <div id="wrap-device" hidden><label>Gerätename (Device ID) *</label><input name="device_id" placeholder="CSFMAX" pattern="[A-Za-z0-9_\-]{3,50}"></div>
+            <div><label>Typ</label><select name="type" id="sel-type"></select></div>
+          </div>
+          <div class="hint" id="ip-hint" hidden>
+            CME erkennt auch Fremdgeräte nur an der <b>MAC-Adresse</b> (bei Gigaset: MAC der Basis,
+            steht auf dem Aufkleber und in der Weboberfläche). Am Gerät eintragen:
+            <b>Registrar/Proxy</b> = IP des Routers, Port 5060 · <b>Benutzername</b> = Rufnummer der
+            Leitung · <b>Authentifizierungsname</b> und <b>Passwort</b> = SIP-Benutzer und SIP-Passwort von unten.
+          </div>
+          <div class="hint" id="jabber-hint" hidden>
+            Jabber wird über einen <b>Gerätenamen</b> erkannt, nicht über die MAC. Üblich ist ein Präfix plus
+            Benutzername: <b>CSF</b>… für Windows/Mac, <b>TCT</b>… für iPhone, <b>BOT</b>… für Android
+            (z. B. <span class="mono">CSFMAX</span>). Denselben Namen in Jabber eintragen; als Server
+            die IP des Routers, Anmeldung mit SIP-Benutzer und SIP-Passwort von unten.
+          </div>
+          <div class="row">
+            <div><label>Beschreibung</label><input name="description" maxlength="40" placeholder="Büro"></div>
+            <div><label>Codec</label><select name="codec" id="sel-codec"></select></div>
+          </div>
+          <label>Leitungen *</label>
+          <div class="lines" id="lines"></div>
+          <div class="row">
+            <div><label>SIP-Benutzer (leer = Nummer von Leitung 1)</label><input name="username" placeholder="automatisch"></div>
+            <div><label id="pw-label">SIP-Passwort (leer = zufällig)</label><input name="password" placeholder="automatisch" title="6–15 Buchstaben/Ziffern, mind. eine Ziffer, ein Groß- und ein Kleinbuchstabe"></div>
+          </div>
+          <label class="check" id="mobility-row"><input type="checkbox" name="mobility_key"> Mobility-Taste am Telefon (Single Number Reach ein-/ausschalten)</label>
+          <label class="check" id="restart-row" hidden><input type="checkbox" name="restart" checked> Telefon nach dem Speichern neu starten</label>
+          <div class="actions">
+            <button class="primary" type="submit" id="phone-submit">Anlegen</button>
+            <button type="button" id="add-line" class="small">+ Leitung</button>
+            <button type="button" id="edit-cancel" class="small" hidden>Abbrechen</button>
+          </div>
+          <div class="msg" id="m-phone"></div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Hintergrundbilder <span class="count" id="c-walls"></span>
+        <span class="right muted" style="font-weight:400;font-size:12px">88xx · 800×480</span></h2>
+      <div class="walls" id="walls"><div class="muted">Lädt …</div></div>
+      <div class="body" style="border-top: 1px solid var(--line)">
+        <form id="f-wall">
+          <div class="row">
+            <div><label>Bild (JPG, PNG, WebP …) *</label><input type="file" name="file" accept="image/*" required></div>
+            <div><label>Name</label><input name="name" maxlength="40" placeholder="aus dem Dateinamen"></div>
+          </div>
+          <div class="hint">Das Bild wird mittig auf 800×480 zugeschnitten, dazu entsteht ein Vorschaubild
+            in 139×109. Am Telefon unter <b>Einstellungen → Hintergrundbild</b> auswählen; nach dem
+            Festlegen dauert es ein paar Sekunden, bis es erscheint.</div>
+          <div class="actions"><button class="primary" type="submit" id="wall-submit">Hochladen</button></div>
+          <div class="msg" id="m-wall"></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Klingeltöne <span class="count" id="c-rings"></span></h2>
+      <table><thead><tr><th>Name</th><th>Datei</th><th>Anhören</th><th></th></tr></thead>
+        <tbody id="t-rings"></tbody></table>
+      <div class="body" style="border-top: 1px solid var(--line)">
+        <form id="f-ring">
+          <div class="row">
+            <div><label>Ton (MP3, WAV, M4A, MP4 …) *</label><input type="file" name="file" accept="audio/*,video/*" required></div>
+            <div><label>Name am Telefon</label><input name="name" maxlength="40" placeholder="aus dem Dateinamen"></div>
+          </div>
+          <div class="row">
+            <div><label>Start ab Sekunde</label><input name="start" type="number" min="0" max="600" step="0.1" placeholder="0"></div>
+            <div></div>
+          </div>
+          <div class="hint">Wird auf das Cisco-Format umgerechnet (8 kHz, µ-law, mono). Stille am Anfang
+            wird abgeschnitten; erlaubt sind höchstens <b>2 Sekunden</b>, die das Telefon in Schleife spielt.</div>
+          <div class="actions"><button class="primary" type="submit" id="ring-submit">Hochladen</button></div>
+          <div class="msg" id="m-ring"></div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Router-Ausgabe
+      <span class="right actions">
+        <select id="raw-cmd" style="width:auto"></select>
+        <button id="raw-run" class="small">Anzeigen</button>
+      </span>
+    </h2>
+    <pre class="raw mono" id="raw-out">Befehl auswählen und „Anzeigen“ klicken.</pre>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let data = null, busy = false, META = { codecs: [], list_codecs: [] };
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const badge = (cls, txt) => `<span class="badge ${cls}">${esc(txt)}</span>`;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (r.status === 401) {   // Sitzung abgelaufen -> zur Anmeldung
+    location.href = "/login?next=" + encodeURIComponent(location.pathname);
+    return { ok: false, error: "Nicht angemeldet" };
+  }
+  let j; try { j = await r.json(); } catch { j = { ok: false, error: `HTTP ${r.status}` }; }
+  if (!r.ok && j.ok === undefined) j.ok = false;
+  return j;
+}
+
+function fmtSecs(s) {
+  if (s < 0) return "–";
+  const m = Math.floor(s / 60);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+}
+
+function render() {
+  const d = data;
+  $("#host").textContent = d.hostname ? `· ${d.hostname}` : "";
+  $("#stamp").textContent = "Stand " + new Date(d.ts * 1000).toLocaleTimeString("de-DE");
+  $("#save").classList.toggle("dirty", d.dirty);
+  $("#save").textContent = d.dirty ? "Ungespeichert · speichern" : "Konfiguration speichern";
+
+  const err = $("#errors");
+  err.style.display = d.errors.length ? "block" : "none";
+  err.textContent = d.errors.length ? "Hinweise vom Router:\n" + d.errors.join("\n") : "";
+
+  // KPIs
+  const tOk = d.trunks.filter(t => t.registered).length;
+  $("#k-trunks").innerHTML = d.trunks.length ? `${tOk} / ${d.trunks.length}` : "–";
+  $("#k-trunks-sub").textContent = d.trunks.length ? (tOk === d.trunks.length ? "alle registriert" : `${d.trunks.length - tOk} nicht registriert`) : "keine Registrierung gefunden";
+  const voip = d.dialpeers.filter(p => p.type === "voip");
+  const pUp = d.dialpeers.filter(p => p.admin === "up" && p.oper === "up").length;
+  $("#k-peers").textContent = d.dialpeers.length ? `${pUp} / ${d.dialpeers.length}` : "–";
+  $("#k-peers-sub").textContent = `${voip.length} VoIP, ${d.dialpeers.length - voip.length} POTS`;
+  const phOk = d.phones.filter(p => p.state === "REGISTERED").length;
+  $("#k-phones").textContent = `${phOk} / ${d.phones.length}`;
+  $("#k-phones-sub").textContent = d.phones.length - phOk ? `${d.phones.length - phOk} offline` : "alle online";
+  $("#k-numbers").textContent = d.numbers.length;
+  $("#k-numbers-sub").textContent = `${d.numbers.filter(n => !n.pools.length).length} ohne Telefon`;
+
+  // Trunks
+  $("#c-trunks").textContent = d.trunks.length ? `(${d.trunks.length})` : "";
+  $("#t-trunks").innerHTML = d.trunks.length ? d.trunks.map(t => `<tr>
+      <td class="mono">${esc(t.line)}</td><td class="mono">${esc(t.peer)}</td>
+      <td>${t.registered ? badge("ok", "registriert") : badge("bad", "nicht registriert")}</td>
+      <td class="muted">${fmtSecs(t.expires)}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">Keine Registrierungen (show sip-ua register status ist leer).</td></tr>`;
+
+  // Dial-Peers
+  $("#c-peers").textContent = d.dialpeers.length ? `(${d.dialpeers.length})` : "";
+  $("#t-peers").innerHTML = d.dialpeers.length ? d.dialpeers.map(p => {
+      let st;
+      if (p.admin !== "up") st = badge("neutral", "deaktiviert");
+      else if (p.oper !== "up") st = badge("bad", "down");
+      else st = badge("ok", "up");
+      if (p.keepalive === "busyout") st += " " + badge("bad", "Keepalive: busyout");
+      else if (p.keepalive === "active") st += " " + badge("ok", "Keepalive ok");
+      return `<tr><td class="mono">${esc(p.tag)} <span class="muted">${esc(p.type)}</span></td>
+        <td class="mono">${esc(p.pattern) || '<span class="muted">–</span>'}</td>
+        <td class="mono">${esc(p.target) || '<span class="muted">–</span>'}</td><td>${st}</td></tr>`;
+    }).join("") : `<tr><td colspan="4" class="empty">Keine Dial-Peers gefunden.</td></tr>`;
+
+  // Telefone
+  $("#c-phones").textContent = `(${d.phones.length})`;
+  $("#t-phones").innerHTML = d.phones.length ? d.phones.map(p => {
+      const st = p.state === "REGISTERED" ? badge("ok", "registriert")
+               : p.state === "UNBEKANNT" ? badge("neutral", "unbekannt") : badge("bad", "offline");
+      const lines = p.lines.map(l => `<div><span class="muted">${esc(l.ln)}:</span> <span class="mono">${esc(l.number)}</span> ${l.name ? `<span class="muted">${esc(l.name)}</span>` : ""}</div>`).join("");
+      return `<tr><td class="mono">${esc(p.tag)}</td><td>${esc(p.description) || '<span class="muted">–</span>'}
+          ${p.mobility_key ? badge("neutral", "Mobility-Taste") : ""}</td>
+        <td>${p.type ? esc(TYPE_LABEL[p.type] ?? p.type) : '<span class="muted">Fremdgerät</span>'}</td>
+        <td class="mono">${p.mac ? esc(p.mac) : p.device_id ? esc(p.device_id) : (p.id_ip ? `<span class="muted">IP</span> ${esc(p.id_ip)}` : `<span class="bad-text">keine Kennung</span>`)}</td><td>${lines}</td>
+        <td class="mono">${esc(p.ip) || '<span class="muted">–</span>'}</td><td>${st}</td>
+        <td><div class="actions"><button class="small" data-edit="${esc(p.tag)}">Bearbeiten</button>
+          <button class="small" data-restart="${esc(p.tag)}">Neustart</button>
+          <button class="small danger" data-delete="${esc(p.tag)}">Löschen</button></div></td></tr>`;
+    }).join("") : `<tr><td colspan="8" class="empty">Noch keine Telefone angelegt.</td></tr>`;
+
+  // Rufnummern
+  $("#c-numbers").textContent = `(${d.numbers.length})`;
+  const poolName = Object.fromEntries(d.phones.map(p => [p.tag, p.description || `Pool ${p.tag}`]));
+  $("#t-numbers").innerHTML = d.numbers.length ? d.numbers.map(n => `<tr>
+      <td class="mono">${esc(n.tag)}</td>
+      <td><span class="mono">${esc(n.number)}</span> ${n.shared ? badge("warn", "Shared" + (n.max_calls ? ` · max ${n.max_calls}` : "")) : ""}
+        ${n.snr && n.snr.number ? badge(n.mobility ? "ok" : "neutral", `SNR → ${n.snr.number}` + (n.mobility ? "" : " (aus)")) : ""}</td>
+      <td>${esc(n.name)}</td><td>${esc(n.label)}</td>
+      <td>${n.pools.length ? n.pools.map(t => esc(poolName[t] || `Pool ${t}`)).join(", ") : '<span class="muted">keinem Telefon zugeordnet</span>'}
+        ${(n.huntgroups || []).map(t => badge("neutral", `Sammelgruppe ${t}`)).join(" ")}</td>
+      <td><div class="actions"><button class="small" data-edit-number="${esc(n.tag)}">Bearbeiten</button>
+        <button class="small danger" data-delete-number="${esc(n.tag)}">Löschen</button></div></td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty">Noch keine Rufnummern angelegt.</td></tr>`;
+
+  // Codec-Listen
+  const lists = d.codec_lists || [];
+  $("#c-codecs").textContent = `(${lists.length})`;
+  $("#t-codecs").innerHTML = lists.length ? lists.map(c => {
+      const users = c.pools.map(t => esc(poolName[t] || `Pool ${t}`))
+        .concat(c.dialpeers.map(t => `<span class="muted">Dial-Peer</span> ${esc(t)}`));
+      return `<tr><td class="mono">${esc(c.tag)}</td>
+        <td class="mono">${c.codecs.map(esc).join(' <span class="muted">›</span> ')}</td>
+        <td>${users.length ? users.join(", ") : '<span class="muted">nicht verwendet</span>'}</td>
+        <td><div class="actions"><button class="small" data-edit-codec="${esc(c.tag)}">Bearbeiten</button>
+          <button class="small danger" data-delete-codec="${esc(c.tag)}">Löschen</button></div></td></tr>`;
+    }).join("") : `<tr><td colspan="4" class="empty">Noch keine Codec-Listen angelegt.</td></tr>`;
+
+  // Sammelgruppen
+  const hunts = d.huntgroups || [];
+  $("#c-hunts").textContent = `(${hunts.length})`;
+  $("#t-hunts").innerHTML = hunts.length ? hunts.map(h => {
+      const mem = h.members.map(m => `<div><span class="mono">${esc(m.number)}</span> ` +
+        (m.dn ? `<span class="muted">${esc(m.name || "")}${m.pools.length ? " · " + m.pools.map(t => esc(poolName[t] || `Pool ${t}`)).join(", ") : " · kein Telefon"}</span>`
+              : badge("bad", "unbekannte Nummer")) + `</div>`).join("");
+      return `<tr><td>${esc(h.name) || `<span class="muted">Gruppe ${esc(h.tag)}</span>`} <span class="muted mono">#${esc(h.tag)}</span></td>
+        <td class="mono">${esc(h.pilot)}</td><td>${esc(HUNT_LABEL[h.type] || h.type)}</td><td>${mem}</td>
+        <td class="muted">${h.timeout ? esc(h.timeout) + " s" : "Standard"}</td>
+        <td class="mono">${esc(h.final) || '<span class="muted">–</span>'}</td>
+        <td><div class="actions"><button class="small" data-edit-hunt="${esc(h.tag)}">Bearbeiten</button>
+          <button class="small danger" data-delete-hunt="${esc(h.tag)}">Löschen</button></div></td></tr>`;
+    }).join("") : `<tr><td colspan="7" class="empty">Noch keine Sammelgruppen angelegt.</td></tr>`;
+
+  refreshLineSelects();
+  refreshCodecSelect();
+  refreshHuntSelects();
+  if (!$("#codec-rows").children.length) resetCodecForm();
+}
+
+const HUNT_LABEL = {
+  "parallel": "Parallel – alle gleichzeitig",
+  "sequential": "Nacheinander – immer ab dem ersten",
+  "peer": "Reihum – ab dem nächsten",
+  "longest-idle": "Längste Ruhezeit zuerst",
+};
+const HUNT_HINT = {
+  "parallel": "Alle Mitglieder klingeln gleichzeitig; wer zuerst abnimmt, bekommt den Anruf.",
+  "sequential": "Die Mitglieder klingeln nacheinander in der Reihenfolge der Liste, jeweils für die Klingeldauer.",
+  "peer": "Wie nacheinander, aber jeder Anruf beginnt beim Mitglied nach dem, das zuletzt geklingelt hat.",
+  "longest-idle": "Es klingelt zuerst das Mitglied, das am längsten keinen Anruf hatte.",
+};
+
+function huntOptions(selected) {
+  return `<option value="">– Rufnummer wählen –</option>` + data.numbers.map(n =>
+    `<option value="${esc(n.number)}" ${n.number === selected ? "selected" : ""}>${esc(n.number)}${n.name ? " · " + esc(n.name) : ""}</option>`).join("");
+}
+function addHuntRow(sel = "") {
+  const box = $("#hunt-rows"), i = box.children.length + 1;
+  const div = document.createElement("div");
+  div.className = "ln";
+  div.innerHTML = `<span>${i}.</span><select name="m">${data ? huntOptions(sel) : ""}</select>` +
+    (i > 1 ? `<button type="button" class="small" title="entfernen">✕</button>` : "");
+  div.querySelector("button")?.addEventListener("click", () => {
+    div.remove();
+    [...box.children].forEach((d, k) => d.querySelector("span").textContent = `${k + 1}.`);
+  });
+  box.appendChild(div);
+}
+function refreshHuntSelects() {
+  if (!$("#hunt-rows").children.length) { addHuntRow(); addHuntRow(); }
+  $("#hunt-rows").querySelectorAll("select").forEach(s => { const v = s.value; s.innerHTML = huntOptions(v); });
+}
+function updateHuntHint() {
+  $("#hunt-type-hint").textContent = HUNT_HINT[$("#sel-hunt-type").value] || "";
+}
+function resetHuntForm() {
+  const f = $("#f-hunt");
+  f.reset(); f.edit_tag.value = "";
+  f.type.value = "parallel"; updateHuntHint();
+  $("#hunt-rows").innerHTML = "";
+  if (data) { addHuntRow(); addHuntRow(); }
+}
+function startHuntEdit(tag) {
+  const h = data.huntgroups.find(x => x.tag === tag);
+  if (!h) return;
+  const f = $("#f-hunt");
+  f.reset(); f.edit_tag.value = tag;
+  f.pilot.value = h.pilot; f.name.value = h.name || ""; f.type.value = h.type;
+  f.timeout.value = (h.timeout || "").split(",")[0]; f.final.value = h.final || "";
+  updateHuntHint();
+  $("#hunt-rows").innerHTML = "";
+  (h.list.length ? h.list : [""]).forEach(n => addHuntRow(n));
+  $("#hunt-title").textContent = `Sammelgruppe ${tag} bearbeiten` + (h.name ? ` (${h.name})` : "");
+  $("#hunt-submit").textContent = "Änderungen speichern";
+  $("#hunt-cancel").hidden = false;
+  $("#m-hunt").className = "msg";
+  const card = f.closest("section.card");
+  card.classList.add("editing");
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function endHuntEdit(clearMsg = true) {
+  resetHuntForm();
+  $("#hunt-title").textContent = "Neue Sammelgruppe";
+  $("#hunt-submit").textContent = "Anlegen";
+  $("#hunt-cancel").hidden = true;
+  $("#f-hunt").closest("section.card").classList.remove("editing");
+  if (clearMsg) $("#m-hunt").className = "msg";
+}
+
+function refreshCodecSelect() {
+  const sel = $("#sel-codec"), v = sel.value;
+  const lists = (data && data.codec_lists) || [];
+  sel.innerHTML = `<optgroup label="Einzelner Codec">` +
+    META.codecs.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("") + `</optgroup>` +
+    (lists.length ? `<optgroup label="Codec-Liste">` + lists.map(c =>
+      `<option value="list:${esc(c.tag)}">Liste ${esc(c.tag)}: ${esc(c.codecs.join(" › "))}</option>`).join("") + `</optgroup>` : "");
+  if ([...sel.options].some(o => o.value === v)) sel.value = v;
+}
+
+function numberOptions(selected) {
+  const own = $("#f-phone").edit_tag.value;
+  const poolName = Object.fromEntries(data.phones.map(p => [p.tag, p.description || `Pool ${p.tag}`]));
+  return `<option value="">– Rufnummer wählen –</option>` + data.numbers.map(n => {
+    const others = n.pools.filter(t => t !== own);
+    const blocked = others.length && !n.shared && String(selected) !== n.tag;
+    let hint = "";
+    if (n.shared) hint = " · Shared";
+    else if (others.length) hint = ` · belegt (${others.map(t => poolName[t] || `Pool ${t}`).join(", ")})`;
+    return `<option value="${esc(n.tag)}" ${String(selected) === n.tag ? "selected" : ""} ${blocked ? "disabled" : ""}>` +
+      `${esc(n.number)}${n.name ? " · " + esc(n.name) : ""}${esc(hint)}</option>`;
+  }).join("");
+}
+function addLine(sel = "") {
+  const box = $("#lines"), i = box.children.length + 1;
+  const div = document.createElement("div");
+  div.className = "ln";
+  div.innerHTML = `<span>Leitung ${i}</span><select name="dn">${data ? numberOptions(sel) : ""}</select>` +
+    (i > 1 ? `<button type="button" class="small" title="entfernen">✕</button>` : "");
+  div.querySelector("button")?.addEventListener("click", () => { div.remove(); renumber(); });
+  box.appendChild(div);
+}
+function renumber() { [...$("#lines").children].forEach((d, i) => d.querySelector("span").textContent = `Leitung ${i + 1}`); }
+function refreshLineSelects() {
+  if (!$("#lines").children.length) addLine();
+  $("#lines").querySelectorAll("select").forEach(s => { const v = s.value; s.innerHTML = numberOptions(v); });
+}
+
+async function load(force = false) {
+  if (busy) return;
+  busy = true;
+  $("#refresh").innerHTML = `<span class="spin"></span> Lädt`;
+  try {
+    const j = await api("/api/status" + (force ? "?force=1" : ""));
+    if (j.ok === false) throw new Error(j.error);
+    data = j; render();
+  } catch (e) {
+    const err = $("#errors"); err.style.display = "block"; err.textContent = "Fehler beim Laden: " + e.message;
+  } finally {
+    busy = false; $("#refresh").textContent = "Aktualisieren";
+  }
+}
+
+function showMsg(el, ok, text) { el.className = "msg " + (ok ? "ok" : "bad"); el.textContent = text; }
+
+$("#f-number").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, btn = f.querySelector("button[type=submit]"), m = $("#m-number");
+  const editTag = f.edit_tag.value;
+  const body = {
+    number: f.number.value, name: f.name.value, label: f.label.value,
+    shared: f.shared.checked, max_calls: f.shared.checked ? f.max_calls.value : "",
+    snr: { enabled: f.snr_enabled.checked, number: f.snr_number.value, cfwd_noan: f.snr_cfwd.value,
+           delay: f.snr_delay.value, timeout: f.snr_timeout.value, answer_too_soon: f.snr_ats.value,
+           ring_stop: f.snr_ring_stop.checked, calling_local: f.snr_calling_local.checked },
+    restart: f.restart.checked,
+  };
+  btn.disabled = true;
+  const j = editTag
+    ? await api(`/api/numbers/${editTag}`, { method: "PUT", body: JSON.stringify(body) })
+    : await api("/api/numbers", { method: "POST", body: JSON.stringify(body) });
+  btn.disabled = false;
+  if (!j.ok) { showMsg(m, false, j.error || "Fehler"); return; }
+  if (editTag) {
+    showMsg(m, true, j.unchanged ? "Keine Änderungen." : `Rufnummer gespeichert (voice register dn ${j.tag}).\n\n${j.config.join("\n")}`);
+    endNumberEdit(false);
+  } else {
+    showMsg(m, true, `Rufnummer angelegt (voice register dn ${j.tag}).\n${j.config.join("\n")}`);
+    resetNumberForm();
+  }
+  load(true);
+});
+
+function resetNumberForm() {
+  const f = $("#f-number");
+  f.reset(); f.edit_tag.value = ""; f.max_calls.disabled = true;
+  updateSnrBox();
+}
+function updateSnrBox() {
+  const f = $("#f-number"), on = f.snr_enabled.checked;
+  $("#snr-box").hidden = !on;
+  f.snr_number.required = on;
+}
+$("#cb-snr").addEventListener("change", updateSnrBox);
+
+function startNumberEdit(tag) {
+  const n = data.numbers.find(x => x.tag === tag);
+  if (!n) return;
+  const f = $("#f-number");
+  f.reset();
+  f.edit_tag.value = tag;
+  f.number.value = n.number;
+  f.name.value = n.name || "";
+  f.label.value = n.label || "";
+  f.shared.checked = !!n.shared;
+  f.max_calls.value = n.max_calls || "";
+  f.max_calls.disabled = !n.shared;
+  const snr = n.snr || {};
+  f.snr_enabled.checked = !!(n.mobility && snr.number);
+  f.snr_number.value = snr.number || "";
+  f.snr_cfwd.value = snr.cfwd_noan || "";
+  f.snr_delay.value = snr.delay || "";
+  f.snr_timeout.value = snr.timeout || "";
+  f.snr_ats.value = snr.answer_too_soon || "";
+  f.snr_ring_stop.checked = snr.number ? !!snr.ring_stop : true;
+  f.snr_calling_local.checked = !!snr.calling_local;
+  updateSnrBox();
+  $("#number-title").textContent = `Rufnummer bearbeiten · DN ${tag}` + (n.name ? ` (${n.name})` : "");
+  $("#number-submit").textContent = "Änderungen speichern";
+  $("#number-restart-row").hidden = !n.pools.length;
+  $("#number-cancel").hidden = false;
+  $("#m-number").className = "msg";
+  const card = f.closest("section.card");
+  card.classList.add("editing");
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function endNumberEdit(clearMsg = true) {
+  resetNumberForm();
+  $("#number-title").textContent = "Rufnummer anlegen";
+  $("#number-submit").textContent = "Anlegen";
+  $("#number-restart-row").hidden = true;
+  $("#number-cancel").hidden = true;
+  $("#f-number").closest("section.card").classList.remove("editing");
+  if (clearMsg) $("#m-number").className = "msg";
+}
+
+$("#cb-shared").addEventListener("change", (e) => {
+  const mc = $("#f-number").max_calls;
+  mc.disabled = !e.target.checked;
+  if (!e.target.checked) mc.value = "";
+});
+$("#number-cancel").addEventListener("click", () => endNumberEdit());
+
+$("#f-phone").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, btn = f.querySelector("button[type=submit]"), m = $("#m-phone");
+  const fd = new FormData(f);
+  const editTag = fd.get("edit_tag");
+  const body = Object.fromEntries([...fd.entries()].filter(([k]) => k !== "dn" && k !== "edit_tag" && k !== "restart"));
+  body.dns = fd.getAll("dn").filter(Boolean);
+  body.restart = fd.get("restart") === "on";
+  btn.disabled = true;
+  const j = editTag
+    ? await api(`/api/phones/${editTag}`, { method: "PUT", body: JSON.stringify(body) })
+    : await api("/api/phones", { method: "POST", body: JSON.stringify(body) });
+  btn.disabled = false;
+  if (!j.ok) { showMsg(m, false, j.error || "Fehler"); return; }
+  if (editTag) {
+    showMsg(m, true, j.unchanged ? "Keine Änderungen." :
+      `Telefon gespeichert (voice register pool ${j.tag}).` + (j.password ? `\nSIP-Benutzer: ${j.username}  Passwort: ${j.password}` : "") +
+      `\n\n${j.config.join("\n")}`);
+    endEdit(false);
+  } else {
+    showMsg(m, true, `Telefon angelegt (voice register pool ${j.tag}).\nSIP-Benutzer: ${j.username}  Passwort: ${j.password}\n\n${j.config.join("\n")}`);
+    resetPhoneForm();
+  }
+  load(true);
+});
+
+function resetPhoneForm() {
+  const f = $("#f-phone");
+  f.reset(); f.edit_tag.value = "";
+  updateTypeHint();
+  $("#lines").innerHTML = ""; addLine();
+}
+
+function startEdit(tag) {
+  const p = data.phones.find(x => x.tag === tag);
+  if (!p) return;
+  const f = $("#f-phone");
+  f.reset();
+  f.edit_tag.value = tag;
+  f.mac.value = p.mac || "";
+  f.device_id.value = p.device_id || "";
+  if (![...f.type.options].some(o => o.value === p.type)) f.type.add(new Option(p.type, p.type));
+  f.type.value = p.type;
+  updateTypeHint();
+  f.description.value = p.description || "";
+  refreshCodecSelect();
+  f.codec.value = p.codec_list ? `list:${p.codec_list}` : (p.codec || "g711alaw");
+  f.username.value = p.username || "";
+  f.password.value = "";
+  f.mobility_key.checked = !!p.mobility_key;
+  $("#lines").innerHTML = "";
+  (p.lines.length ? p.lines : [{ dn: "" }]).forEach(l => addLine(l.dn));
+  refreshLineSelects();
+  $("#phone-title").textContent = `Telefon bearbeiten · Pool ${tag}` + (p.description ? ` (${p.description})` : "");
+  $("#phone-submit").textContent = "Änderungen speichern";
+  $("#pw-label").textContent = "SIP-Passwort (leer = unverändert)";
+  f.password.placeholder = "unverändert";
+  $("#restart-row").hidden = false;
+  $("#edit-cancel").hidden = false;
+  $("#m-phone").className = "msg";
+  const card = f.closest("section.card");
+  card.classList.add("editing");
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function endEdit(clearMsg = true) {
+  resetPhoneForm();
+  $("#phone-title").textContent = "Telefon anlegen";
+  $("#phone-submit").textContent = "Anlegen";
+  $("#pw-label").textContent = "SIP-Passwort (leer = zufällig)";
+  $("#f-phone").password.placeholder = "automatisch";
+  $("#restart-row").hidden = true;
+  $("#edit-cancel").hidden = true;
+  $("#f-phone").closest("section.card").classList.remove("editing");
+  if (clearMsg) $("#m-phone").className = "msg";
+}
+
+const TYPE_LABEL = {
+  "": "Fremdgerät (ohne Typ)",
+  "Jabber-CSF-Client": "Cisco Jabber (Windows/Mac)",
+  "Jabber-iPhone": "Cisco Jabber (iPhone)",
+  "Jabber-Android": "Cisco Jabber (Android)",
+};
+function updateTypeHint() {
+  const f = $("#f-phone"), t = f.type.value, jabber = t.startsWith("Jabber-");
+  $("#ip-hint").hidden = t !== "";
+  $("#jabber-hint").hidden = !jabber;
+  $("#wrap-mac").hidden = jabber;
+  $("#wrap-device").hidden = !jabber;
+  f.mac.required = !jabber;
+  f.device_id.required = jabber;
+  const noKeys = jabber || ["", "6901", "ATA190"].includes(t);
+  $("#mobility-row").hidden = noKeys;
+  if (noKeys) f.mobility_key.checked = false;
+}
+$("#sel-type").addEventListener("change", updateTypeHint);
+
+function addCodecRow(sel = "") {
+  const box = $("#codec-rows"), i = box.children.length + 1;
+  const div = document.createElement("div");
+  div.className = "ln";
+  div.innerHTML = `<span>${i}. Wahl</span><select name="c">` +
+    META.list_codecs.map(c => `<option ${c === sel ? "selected" : ""}>${esc(c)}</option>`).join("") + `</select>` +
+    (i > 1 ? `<button type="button" class="small" title="entfernen">✕</button>` : "");
+  div.querySelector("button")?.addEventListener("click", () => {
+    div.remove();
+    [...box.children].forEach((d, k) => d.querySelector("span").textContent = `${k + 1}. Wahl`);
+  });
+  box.appendChild(div);
+}
+
+function resetCodecForm() {
+  const f = $("#f-codec");
+  f.reset(); f.edit_tag.value = "";
+  $("#codec-rows").innerHTML = "";
+  addCodecRow("g722-64"); addCodecRow("g711alaw");
+}
+
+function startCodecEdit(tag) {
+  const c = data.codec_lists.find(x => x.tag === tag);
+  if (!c) return;
+  const f = $("#f-codec");
+  f.reset(); f.edit_tag.value = tag;
+  $("#codec-rows").innerHTML = "";
+  c.codecs.forEach(x => addCodecRow(x));
+  $("#codec-title").textContent = `Codec-Liste ${tag} bearbeiten`;
+  $("#codec-submit").textContent = "Änderungen speichern";
+  $("#codec-cancel").hidden = false;
+  $("#codec-restart-row").hidden = !c.pools.length;
+  const warn = $("#codec-warn");
+  warn.hidden = !c.dialpeers.length;
+  warn.textContent = c.dialpeers.length
+    ? `Achtung: Diese Liste wird auch von Dial-Peer ${c.dialpeers.join(", ")} verwendet (z. B. SIP-Trunk). ` +
+      `Eine Änderung wirkt dort sofort.` : "";
+  $("#m-codec").className = "msg";
+  const card = f.closest("section.card");
+  card.classList.add("editing");
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function endCodecEdit(clearMsg = true) {
+  resetCodecForm();
+  $("#codec-title").textContent = "Neue Codec-Liste";
+  $("#codec-submit").textContent = "Anlegen";
+  $("#codec-cancel").hidden = true;
+  $("#codec-restart-row").hidden = true;
+  $("#codec-warn").hidden = true;
+  $("#f-codec").closest("section.card").classList.remove("editing");
+  if (clearMsg) $("#m-codec").className = "msg";
+}
+
+$("#f-codec").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, btn = $("#codec-submit"), m = $("#m-codec");
+  const editTag = f.edit_tag.value;
+  const body = { codecs: [...f.querySelectorAll("select[name=c]")].map(s => s.value), restart: f.restart.checked };
+  btn.disabled = true;
+  const j = editTag
+    ? await api(`/api/codeclists/${editTag}`, { method: "PUT", body: JSON.stringify(body) })
+    : await api("/api/codeclists", { method: "POST", body: JSON.stringify(body) });
+  btn.disabled = false;
+  if (!j.ok) { showMsg(m, false, j.error || "Fehler"); return; }
+  showMsg(m, true, j.unchanged ? "Keine Änderungen." :
+    `Codec-Liste ${j.tag} ${editTag ? "gespeichert" : "angelegt"}.\n\n${j.config.join("\n")}`);
+  endCodecEdit(false);
+  load(true);
+});
+$("#codec-add").addEventListener("click", () => addCodecRow());
+
+$("#f-hunt").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, btn = $("#hunt-submit"), m = $("#m-hunt");
+  const editTag = f.edit_tag.value;
+  const body = {
+    pilot: f.pilot.value, name: f.name.value, type: f.type.value, timeout: f.timeout.value,
+    final: f.final.value, members: [...f.querySelectorAll("select[name=m]")].map(s => s.value).filter(Boolean),
+  };
+  if (editTag) {
+    const h = data.huntgroups.find(x => x.tag === editTag);
+    if (h && h.type !== body.type && !confirm("Die Art einer Sammelgruppe lässt sich nicht direkt ändern. " +
+        "Die Gruppe wird dafür gelöscht und neu angelegt – Anrufe auf die Pilotnummer gehen dabei kurz ins Leere. Fortfahren?")) return;
+  }
+  btn.disabled = true;
+  const j = editTag
+    ? await api(`/api/huntgroups/${editTag}`, { method: "PUT", body: JSON.stringify(body) })
+    : await api("/api/huntgroups", { method: "POST", body: JSON.stringify(body) });
+  btn.disabled = false;
+  if (!j.ok) { showMsg(m, false, j.error || "Fehler"); return; }
+  showMsg(m, true, j.unchanged ? "Keine Änderungen." :
+    `Sammelgruppe ${j.tag} ${editTag ? "gespeichert" : "angelegt"}.\n\n${j.config.join("\n")}`);
+  endHuntEdit(false);
+  load(true);
+});
+$("#hunt-add").addEventListener("click", () => addHuntRow());
+$("#hunt-cancel").addEventListener("click", () => endHuntEdit());
+$("#sel-hunt-type").addEventListener("change", updateHuntHint);
+
+document.addEventListener("click", async (e) => {
+  const etag = e.target.dataset?.editHunt;
+  if (etag) { startHuntEdit(etag); return; }
+  const tag = e.target.dataset?.deleteHunt;
+  if (!tag) return;
+  const h = data.huntgroups.find(x => x.tag === tag);
+  if (!confirm(`Sammelgruppe ${h?.name || tag} (Pilot ${h?.pilot}) wirklich löschen?\n\n` +
+               `Anrufe auf ${h?.pilot} kommen danach nirgends mehr an.`)) return;
+  e.target.disabled = true;
+  const j = await api(`/api/huntgroups/${tag}`, { method: "DELETE" });
+  e.target.disabled = false;
+  if (!j.ok) { alert(j.error || "Fehler"); return; }
+  if ($("#f-hunt").edit_tag.value === tag) endHuntEdit();
+  load(true);
+});
+$("#codec-cancel").addEventListener("click", () => endCodecEdit());
+
+$("#edit-cancel").addEventListener("click", () => endEdit());
+$("#add-line").addEventListener("click", () => addLine());
+$("#refresh").addEventListener("click", () => load(true));
+
+$("#save").addEventListener("click", async () => {
+  const b = $("#save"); b.disabled = true; b.innerHTML = `<span class="spin"></span> Speichert`;
+  const j = await api("/api/save", { method: "POST" });
+  b.disabled = false;
+  if (!j.ok) alert("Speichern fehlgeschlagen:\n" + (j.error || j.output));
+  load(true);
+});
+
+document.addEventListener("click", (e) => {
+  const tag = e.target.dataset?.edit;
+  if (tag) startEdit(tag);
+  const ntag = e.target.dataset?.editNumber;
+  if (ntag) startNumberEdit(ntag);
+  const ctag = e.target.dataset?.editCodec;
+  if (ctag) startCodecEdit(ctag);
+});
+
+document.addEventListener("click", async (e) => {
+  const tag = e.target.dataset?.deleteCodec;
+  if (!tag) return;
+  const c = data.codec_lists.find(x => x.tag === tag);
+  if (!confirm(`Codec-Liste ${tag} (${c?.codecs.join(" › ")}) wirklich löschen?`)) return;
+  e.target.disabled = true;
+  const j = await api(`/api/codeclists/${tag}`, { method: "DELETE" });
+  e.target.disabled = false;
+  if (!j.ok) { alert(j.error || "Fehler"); return; }
+  if ($("#f-codec").edit_tag.value === tag) endCodecEdit();
+  load(true);
+});
+
+document.addEventListener("click", async (e) => {
+  const tag = e.target.dataset?.restart;
+  if (!tag) return;
+  if (!confirm(`Telefon in Pool ${tag} neu starten?`)) return;
+  e.target.disabled = true;
+  const j = await api(`/api/phones/${tag}/restart`, { method: "POST" });
+  e.target.disabled = false;
+  if (!j.ok) alert(j.error || "Fehler");
+  setTimeout(() => load(true), 4000);
+});
+
+document.addEventListener("click", async (e) => {
+  const ptag = e.target.dataset?.delete;
+  const ntag = e.target.dataset?.deleteNumber;
+  if (!ptag && !ntag) return;
+  let url, question;
+  if (ptag) {
+    const p = data.phones.find(x => x.tag === ptag);
+    question = `Telefon „${p?.description || "Pool " + ptag}“ (${p?.mac || p?.device_id || p?.id_ip || ""}) wirklich löschen?\n\n` +
+               `Die Rufnummern bleiben erhalten.`;
+    url = `/api/phones/${ptag}`;
+  } else {
+    const n = data.numbers.find(x => x.tag === ntag);
+    const poolName = Object.fromEntries(data.phones.map(p => [p.tag, p.description || `Pool ${p.tag}`]));
+    question = `Rufnummer ${n?.number}${n?.name ? " (" + n.name + ")" : ""} wirklich löschen?`;
+    if (n?.pools.length) {
+      question += `\n\nSie wird dabei von folgenden Telefonen entfernt, die danach neu starten:\n` +
+                  n.pools.map(t => "• " + (poolName[t] || `Pool ${t}`)).join("\n");
+    }
+    url = `/api/numbers/${ntag}?detach=1`;
+  }
+  if (!confirm(question)) return;
+  e.target.disabled = true;
+  const j = await api(url, { method: "DELETE" });
+  e.target.disabled = false;
+  if (!j.ok) { alert(j.error || "Fehler"); return; }
+  if (ptag && $("#f-phone").edit_tag.value === ptag) endEdit();
+  if (ntag && $("#f-number").edit_tag.value === ntag) endNumberEdit();
+  load(true);
+});
+
+// ---------------- Hintergrundbilder und Klingeltöne ----------------
+let MEDIA = { wallpapers: [], ringtones: [] };
+
+async function loadMedia(force = false) {
+  const j = await api("/api/media" + (force ? "?force=1" : ""));
+  if (!j.ok) {
+    $("#walls").innerHTML = `<div class="bad-text">${esc(j.error || "Fehler beim Laden")}</div>`;
+    return;
+  }
+  MEDIA = j;
+  $("#c-walls").textContent = `(${j.wallpapers.length})`;
+  $("#walls").innerHTML = j.wallpapers.length ? j.wallpapers.map(w => `<div class="wall">
+      <div class="img"><img loading="lazy" alt="" src="/api/media/thumb/${encodeURIComponent(w.thumb)}"
+        onerror="this.replaceWith(document.createTextNode('keine Vorschau'))"></div>
+      <div class="cap"><span title="${esc(w.file)}">${esc(w.name)}</span>
+        ${w.alias_ok ? "" : badge("warn", "kein Alias")}
+        <button class="small danger" data-del-wall="${esc(w.name)}" title="Löschen">✕</button></div></div>`).join("")
+    : `<div class="muted">Noch keine Hintergrundbilder.</div>`;
+  $("#c-rings").textContent = `(${j.ringtones.length})`;
+  $("#t-rings").innerHTML = j.ringtones.length ? j.ringtones.map(r => `<tr>
+      <td>${esc(r.display)}</td><td class="mono">${esc(r.file)} ${r.alias_ok ? "" : badge("warn", "kein Alias")}</td>
+      <td><button class="small" data-play="${esc(r.file)}">▶</button></td>
+      <td><button class="small danger" data-del-ring="${esc(r.file)}">Löschen</button></td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">Noch keine Klingeltöne.</td></tr>`;
+}
+
+async function uploadMedia(form, url, btn, msg, okText) {
+  const fd = new FormData(form);
+  btn.disabled = true;
+  showMsg(msg, true, "Wird umgerechnet und übertragen … das kann eine halbe Minute dauern.");
+  let j;
+  try {
+    const r = await fetch(url, { method: "POST", body: fd, headers: { "X-Telrise-Request": "1" } });
+    if (r.status === 401) { location.href = "/login"; return; }
+    if (r.status === 413) j = { ok: false, error: "Datei zu groß (höchstens 30 MB)." };
+    else { try { j = await r.json(); } catch { j = { ok: false, error: `HTTP ${r.status}` }; } }
+  } catch (e) { j = { ok: false, error: e.message }; }
+  btn.disabled = false;
+  if (!j.ok) { showMsg(msg, false, j.error || "Fehler"); return; }
+  showMsg(msg, true, okText(j) + (j.config.length ? `\n\n${j.config.join("\n")}` : ""));
+  form.reset();
+  await loadMedia(true);
+  load(true);
+}
+
+$("#f-wall").addEventListener("submit", (e) => {
+  e.preventDefault();
+  uploadMedia(e.target, "/api/media/wallpapers", $("#wall-submit"), $("#m-wall"),
+    j => `Hintergrundbild „${j.name}“ hochgeladen (${Math.round(j.size / 1024)} KB).`);
+});
+$("#f-ring").addEventListener("submit", (e) => {
+  e.preventDefault();
+  uploadMedia(e.target, "/api/media/ringtones", $("#ring-submit"), $("#m-ring"),
+    j => `Klingelton ${j.file} hochgeladen (${j.seconds} s).`);
+});
+
+let player = null;
+document.addEventListener("click", async (e) => {
+  const play = e.target.dataset?.play;
+  if (play) {
+    if (player) player.pause();
+    player = new Audio(`/api/media/ring/${encodeURIComponent(play)}`);
+    player.play().catch(() => alert("Abspielen nicht möglich."));
+    return;
+  }
+  const wall = e.target.dataset?.delWall, ring = e.target.dataset?.delRing;
+  if (!wall && !ring) return;
+  if (!confirm(wall ? `Hintergrundbild „${wall}“ löschen?\n\nTelefone, die es gerade nutzen, behalten es bis zum Neustart.`
+                    : `Klingelton ${ring} löschen?`)) return;
+  e.target.disabled = true;
+  const j = await api(wall ? `/api/media/wallpapers/${encodeURIComponent(wall)}`
+                           : `/api/media/ringtones/${encodeURIComponent(ring)}`, { method: "DELETE" });
+  e.target.disabled = false;
+  if (!j.ok) { alert(j.error || "Fehler"); return; }
+  await loadMedia(true);
+  load(true);
+});
+
+$("#raw-run").addEventListener("click", async () => {
+  const out = $("#raw-out"); out.textContent = "Lädt …";
+  const j = await api("/api/raw?cmd=" + encodeURIComponent($("#raw-cmd").value));
+  out.textContent = j.ok ? (j.output || "(leer)") : "Fehler: " + j.error;
+});
+
+(async () => {
+  const meta = await api("/api/meta");
+  META = meta;
+  if (window.limitTabs) limitTabs(meta.tabs);
+  const me = await api("/api/me");
+  if (me.user) {
+    $("#user-name").textContent = me.user.name + (me.user.provider ? ` (${me.user.provider})` : "");
+    $("#user").hidden = false;
+  }
+  $("#demo").hidden = !meta.demo;
+  $("#version").textContent = meta.version ? `Version ${meta.version}` : "";
+  $("#sel-type").innerHTML = meta.phone_types.map(t =>
+    `<option value="${esc(t)}" ${t === "8851" ? "selected" : ""}>${esc(TYPE_LABEL[t] ?? t)}</option>`).join("");
+  refreshCodecSelect();
+  $("#sel-codec").value = "g711alaw";
+  $("#sel-hunt-type").innerHTML = (meta.hunt_types || []).map(t =>
+    `<option value="${esc(t)}">${esc(HUNT_LABEL[t] || t)}</option>`).join("");
+  updateHuntHint();
+  $("#raw-cmd").innerHTML = meta.raw_commands.map(c => `<option>${esc(c)}</option>`).join("");
+  await load();
+  loadMedia();
+  setInterval(() => { if (!document.hidden) load(); }, 30000);
+})();
+</script>
+<script src="../static/kennwort.js"></script>
+</body>
+</html>

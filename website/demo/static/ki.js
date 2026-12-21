@@ -1,0 +1,170 @@
+// Tab „KI-Empfang“ der Anlage ohne CME: Assistent, der Anrufe annimmt und an Max oder Petra weitergibt.
+// Server: ki_einstellung.py (GET/PUT /api/ki, POST /api/ki/pruefen). Nutzt die Helfer aus anlage.js ($, esc, api, badge, showMsg).
+// Schlüssel und Token liefert der Server nie aus, nur {"gesetzt": true|false}; leeres Feld = unverändert, „Löschen“ schickt null.
+(() => {
+  const box = document.getElementById("ki-card");
+  if (!box) return;
+  let K = null, anschluesse = [], loeschen = new Set(), pruefung = null;
+  const STANDARD_ANWEISUNG = "Leer = eingebauter Text: Sie-Form, kurz, fragt nach der Person, prüft „verfuegbar“, verbindet, "
+    + "leitet ans Handy weiter oder nimmt eine Nachricht auf; nennt nie Gründe.";
+  const STANDARD_BEGRUESSUNG = "Hallo, willkommen bei den Musters. Hier spricht der digitale Assistent.";
+  const ZIELE = [["zu_hause", "Tischtelefone"], ["handy", "Handy (App)"]];
+  const opt = (liste, wert) => liste.map(([k, t]) => `<option value="${esc(k)}" ${k === wert ? "selected" : ""}>${esc(t)}</option>`).join("");
+
+  async function load() {
+    const [k, a] = await Promise.all([api("/api/ki"), api("/api/anlage")]);
+    K = k;
+    anschluesse = (a && a.anschluesse) || [];
+    loeschen = new Set();
+    render();
+  }
+
+  function geheim(feld, titel, platz) {
+    const g = K[feld] && K[feld].gesetzt && !loeschen.has(feld);
+    return `<div><label>${esc(titel)} ${g ? badge("ok", "gesetzt") : badge("neutral", "nicht gesetzt")}</label>
+      <div style="display:flex;gap:6px"><input name="${feld}" type="password" autocomplete="new-password" placeholder="${g ? "unverändert – neuen Wert eingeben zum Ändern" : esc(platz)}">
+      ${g ? `<button type="button" class="small danger" data-ki-loeschen="${feld}">Löschen</button>` : ""}</div></div>`;
+  }
+
+  const personZeile = (p, i) => `<tr data-ki-person="${i}">
+      <td><input name="p_name" maxlength="30" value="${esc(p.name || "")}" placeholder="Max"></td>
+      <td><select name="p_anschluss">${opt(anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name || ""}`]), p.anschluss)}</select></td>
+      <td><input name="p_entitaet" maxlength="100" value="${esc(p.entitaet || "")}" placeholder="person.max"></td>
+      <td><label style="font-weight:normal"><input type="checkbox" name="p_ankuendigen" ${p.ankuendigen !== false ? "checked" : ""}> ankündigen</label></td>
+      <td><button type="button" class="small danger" data-ki-weg="person" data-i="${i}">Entfernen</button></td></tr>`;
+
+  const listeZeile = (x, i, namen) => `<tr data-ki-liste="${i}">
+      <td><input name="l_nummer" inputmode="tel" value="${esc(x.nummer || "")}" placeholder="+491701234567"></td>
+      <td><input name="l_name" maxlength="60" value="${esc(x.name || "")}"></td>
+      <td><select name="l_person">${opt(namen.map(n => [n, n]), x.person)}</select></td>
+      <td><select name="l_ziel">${opt(ZIELE, x.ziel || "zu_hause")}</select></td>
+      <td><label style="font-weight:normal"><input type="checkbox" name="l_nachts" ${x.nachts ? "checked" : ""}> auch nachts</label></td>
+      <td><button type="button" class="small danger" data-ki-weg="liste" data-i="${i}">Entfernen</button></td></tr>`;
+
+  function render() {
+    if (!K || K.ok === false) {
+      box.innerHTML = `<h2>KI-Empfang</h2><div class="body"><div class="msg bad" style="display:block">${esc((K && K.error) || "Fehler")}</div></div>`;
+      return;
+    }
+    const namen = K.personen.map(p => p.name).filter(Boolean);
+    const n = K.nacht;
+    const p = pruefung;
+    box.innerHTML = `<h2>KI-Empfang ${K.an ? badge("ok", "an") : badge("neutral", "aus")}</h2>
+      <form id="f-ki" autocomplete="off"><div class="body">
+        <div class="hint">Der Ton der Gespräche mit dem Assistenten geht an OpenAI bzw. Google. Anrufe auf diese Rufnummern werden nicht aufgezeichnet.
+          Welche Rufnummer beim Assistenten landet, steht im Tab Anlage bei der Rufnummer („Klingelt bei: KI-Empfang“).</div>
+        <div class="row"><div><label><input type="checkbox" name="an" ${K.an ? "checked" : ""}> Assistent nimmt Anrufe an</label>
+            <div class="muted">Aus: Anrufe auf diese Rufnummern klingeln bei der Rückfall-Person.</div></div>
+          <div><label>Gleichzeitig</label><input name="gleichzeitig" type="number" min="1" max="5" value="${esc(K.gleichzeitig)}">
+            <div class="muted">Weitere Anrufer gehen an die Rückfall-Person.</div></div></div>
+        <h3>Modell</h3>
+        <div class="row"><div><label>Anbieter</label><select name="modell">${opt([["openai", "OpenAI Realtime"], ["gemini", "Google Gemini Live"]], K.modell)}</select></div>
+          <div><label>Modell-ID <span class="muted">(leer = Standard)</span></label><input name="modell_id" maxlength="100" value="${esc(K.modell_id)}" placeholder="gpt-realtime-2.1 bzw. models/gemini-live-1"></div></div>
+        <div class="row"><div><label>Stimme <span class="muted">(leer = Standard)</span></label><input name="stimme" maxlength="50" value="${esc(K.stimme)}" placeholder="marin bzw. Kore"></div><div></div></div>
+        <div class="row">${geheim("schluessel_openai", "API-Schlüssel OpenAI", "sk-…")}${geheim("schluessel_gemini", "API-Schlüssel Google", "AIza…")}</div>
+        <h3>Home Assistant <span class="muted">(wer ist zu Hause)</span></h3>
+        <div class="row"><div><label>Adresse</label><input name="ha_url" maxlength="200" value="${esc(K.ha_url)}" placeholder="http://homeassistant.local:8123"></div>
+          ${geheim("ha_token", "Token (langlebig)", "Token aus dem Benutzerprofil")}</div>
+        <h3>Personen</h3>
+        <table><thead><tr><th>Name</th><th>Anschluss (Tischtelefone und App)</th><th>Entität in Home Assistant</th><th>Weiterleiten ans Handy</th><th></th></tr></thead>
+          <tbody>${K.personen.map(personZeile).join("") || '<tr><td colspan="5" class="empty">Noch keine Person.</td></tr>'}</tbody></table>
+        <div class="actions"><button type="button" class="small" data-ki-neu="person" ${anschluesse.length ? "" : "disabled"}>+ Person</button>
+          ${anschluesse.length ? "" : '<span class="muted">Zuerst einen Anschluss anlegen.</span>'}</div>
+        <div class="row"><div><label>Rückfall-Person <span class="muted">(Assistent nicht erreichbar, besetzt, Fehler)</span></label>
+          <select name="rueckfall_person">${opt([["", namen.length ? "erste Person" : "–"], ...namen.map(x => [x, x])], K.rueckfall_person)}</select></div><div></div></div>
+        <h3>Nummern, die direkt durchgestellt werden</h3>
+        <div class="muted">Ohne Assistent: Tischtelefone oder Handy der Person. Nachts nur mit „auch nachts“, sonst Voicemail. Unterdrückte Nummern treffen nie.</div>
+        <table><thead><tr><th>Nummer</th><th>Name</th><th>Person</th><th>Ziel</th><th>Nachts</th><th></th></tr></thead>
+          <tbody>${K.liste.map((x, i) => listeZeile(x, i, namen)).join("") || '<tr><td colspan="6" class="empty">Keine Nummern.</td></tr>'}</tbody></table>
+        <div class="actions"><button type="button" class="small" data-ki-neu="liste" ${K.personen.length ? "" : "disabled"}>+ Nummer</button></div>
+        <h3>Nacht <span class="muted">(Anrufer hinterlassen eine Nachricht)</span></h3>
+        <div class="row"><div><label><input type="checkbox" name="n_an" ${n.an ? "checked" : ""}> Nachtregel an</label></div><div></div></div>
+        <div class="row"><div><label>Mo–Fr von – bis</label><div style="display:flex;gap:6px"><input name="n_wt_von" type="time" value="${esc(n.werktag[0])}"><input name="n_wt_bis" type="time" value="${esc(n.werktag[1])}"></div></div>
+          <div><label>Sa–So von – bis</label><div style="display:flex;gap:6px"><input name="n_we_von" type="time" value="${esc(n.wochenende[0])}"><input name="n_we_bis" type="time" value="${esc(n.wochenende[1])}"></div></div></div>
+        <h3>Begrüßung und Anweisung</h3>
+        <div><label>Begrüßung</label><input name="begruessung" maxlength="4000" value="${esc(K.begruessung)}" placeholder="${esc(STANDARD_BEGRUESSUNG)}"></div>
+        <div><label>Anweisung an den Assistenten</label><textarea name="anweisung" rows="6" maxlength="4000" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--bg2, transparent);color:inherit" placeholder="${esc(STANDARD_ANWEISUNG)}">${esc(K.anweisung)}</textarea></div>
+        <div class="actions"><button class="primary" type="submit">Speichern</button>
+          <button type="button" data-ki-pruefen>Verbindung prüfen</button></div>
+        <div class="msg" id="m-ki"></div>
+        ${p ? `<div class="hint">Dienst ki-agent: ${p.agent === null ? badge("neutral", "nicht eingerichtet") : p.agent ? badge("ok", "erreichbar") : badge("bad", "nicht erreichbar")}
+          · Schlüssel: ${p.schluessel ? badge("ok", "gesetzt") : badge("bad", "fehlt")}
+          ${Object.entries(p.ha || {}).map(([nm, z]) => ` · ${esc(nm)}: ${badge(z === "zu Hause" ? "ok" : z === "nicht zu Hause" ? "neutral" : "warn", z)}`).join("")}</div>` : ""}
+      </div></form>`;
+  }
+
+  // Formular → Einstellung (ohne Geheimnisse, die kommen extra)
+  function lesen(f) {
+    const v = (n) => f.elements[n].value.trim();
+    const personen = [...f.querySelectorAll("tr[data-ki-person]")].map(tr => ({
+      name: tr.querySelector("[name=p_name]").value.trim(), anschluss: tr.querySelector("[name=p_anschluss]").value,
+      entitaet: tr.querySelector("[name=p_entitaet]").value.trim(), ankuendigen: tr.querySelector("[name=p_ankuendigen]").checked }));
+    const liste = [...f.querySelectorAll("tr[data-ki-liste]")].map(tr => ({
+      nummer: tr.querySelector("[name=l_nummer]").value.trim(), name: tr.querySelector("[name=l_name]").value.trim(),
+      person: tr.querySelector("[name=l_person]").value, ziel: tr.querySelector("[name=l_ziel]").value,
+      nachts: tr.querySelector("[name=l_nachts]").checked }));
+    return { an: f.elements.an.checked, gleichzeitig: parseInt(v("gleichzeitig"), 10), modell: v("modell"), modell_id: v("modell_id"),
+      stimme: v("stimme"), ha_url: v("ha_url"), personen, liste, rueckfall_person: v("rueckfall_person"),
+      nacht: { an: f.elements.n_an.checked, werktag: [v("n_wt_von"), v("n_wt_bis")], wochenende: [v("n_we_von"), v("n_we_bis")] },
+      begruessung: v("begruessung"), anweisung: f.elements.anweisung.value.trim() };
+  }
+
+  // Ungespeicherte Eingaben bleiben beim Hinzufügen/Entfernen von Zeilen erhalten
+  function merken() {
+    const f = $("#f-ki");
+    if (f) Object.assign(K, lesen(f));
+  }
+
+  box.addEventListener("click", async (e) => {
+    const t = e.target;
+    if (t.dataset.kiNeu) {
+      merken();
+      if (t.dataset.kiNeu === "person") {
+        const frei = anschluesse.find(a => !K.personen.some(p => p.anschluss === a.nummer));
+        K.personen.push({ name: "", anschluss: (frei || anschluesse[0]).nummer, entitaet: "", ankuendigen: true });
+      } else {
+        const p = K.personen.find(x => x.name);
+        if (!p) { showMsg($("#m-ki"), false, "Zuerst einer Person einen Namen geben."); return; }
+        K.liste.push({ nummer: "", name: "", person: p.name, ziel: "zu_hause", nachts: false });
+      }
+      render();
+    } else if (t.dataset.kiWeg) {
+      merken();
+      (t.dataset.kiWeg === "person" ? K.personen : K.liste).splice(parseInt(t.dataset.i, 10), 1);
+      render();
+    } else if (t.dataset.kiLoeschen) {
+      merken();
+      loeschen.add(t.dataset.kiLoeschen);
+      render();
+      showMsg($("#m-ki"), true, "Wird beim Speichern gelöscht.");
+    } else if (t.hasAttribute("data-ki-pruefen")) {
+      t.disabled = true;
+      merken();
+      pruefung = await api("/api/ki/pruefen", { method: "POST", body: "{}" });
+      render();
+      if (pruefung.ok === false) showMsg($("#m-ki"), false, pruefung.error || "Prüfen gescheitert.");
+    }
+  });
+
+  box.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector("button[type=submit]");
+    const b = lesen(f);
+    for (const g of ["schluessel_openai", "schluessel_gemini", "ha_token"]) {
+      if (loeschen.has(g)) b[g] = null;
+      else if (f.elements[g].value.trim()) b[g] = f.elements[g].value.trim();
+    }
+    btn.disabled = true;
+    showMsg($("#m-ki"), true, "Speichern … (Ansagen werden vorgelesen)");
+    const j = await api("/api/ki", { method: "PUT", body: JSON.stringify(b) });
+    btn.disabled = false;
+    if (j.ok === false) { showMsg($("#m-ki"), false, j.error || "Speichern gescheitert."); return; }
+    K = j;
+    loeschen = new Set();
+    render();
+    showMsg($("#m-ki"), !j.ansage_fehler, j.ansage_fehler ? `Gespeichert. ${j.ansage_fehler}` : "Gespeichert.");
+    if (window.anlageLaden) window.anlageLaden();      // Zielauswahl „KI-Empfang (<Person>)“ bei den Rufnummern
+  });
+
+  load();
+})();
