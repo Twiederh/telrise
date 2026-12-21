@@ -284,7 +284,8 @@
         <li><b>Notbetrieb</b><span>Ohne Tunnel wird intern weiter telefoniert, der Notruf geht über die Leitung vor Ort.</span></li>
       </ul></div>
       <div class="card"><h3>Proxy mit fester IP</h3><ul>
-        <li><b>Vor der Anlage</b><span>Ein kleiner Server im Rechenzentrum nimmt Leitungen und Apps von unterwegs an; die Anlage selbst braucht keine offenen Ports für SIP.</span></li>
+        <li><b>Auf einem virtuellen Server oder in der DMZ</b><span>Der Proxy nimmt Leitungen und Apps von unterwegs an, die Anlage selbst steht geschützt im internen Netz.</span></li>
+        <li><b>Verbindung nur von innen nach außen</b><span>Die Anlage baut den Tunnel zum Proxy selbst auf. Vom Proxy nach innen muss in der Firewall keine Verbindung freigegeben werden.</span></li>
         <li><b>Notbetrieb</b><span>Apps telefonieren über den Proxy weiter, wenn die Zentrale nicht erreichbar ist.</span></li>
         <li><b>Zweiter Proxy</b><span>Übernimmt die Leitungen, wenn der erste ausfällt.</span></li>
         <li><b>Aktualisiert sich selbst</b><span>Per Script oder als Portainer-Stack installierbar.</span></li>
@@ -328,6 +329,7 @@
     <h2 id="sicherheit">Sicherheit</h2>
     <div class="merkmale" style="margin-top:20px">
       <div class="card"><h3>Zugriff</h3><ul>
+        <li><b>Anlage hinter dem Proxy</b><span>Mit dem Proxy auf einem virtuellen Server oder in der DMZ ist die Anlage von außen nicht erreichbar; der Tunnel geht nur von innen nach außen.</span></li>
         <li><b>Verwaltung nur intern</b><span>Von außen nur, wenn eingeschaltet, und dann nur mit zweitem Faktor (TOTP).</span></li>
         <li><b>HTTPS</b><span>Über Traefik mit Zertifikat von Let's Encrypt.</span></li>
         <li><b>Ratenbegrenzung</b><span>Bremst das Durchprobieren von Kennwörtern.</span></li>
