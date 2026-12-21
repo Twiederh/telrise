@@ -135,6 +135,7 @@ services:
       - web
 
   asterisk:
+    stop_grace_period: 20s   # Gespräche auflegen, Anmeldungen sichern
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-voicemail:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-asterisk
     cpu_shares: 4096
@@ -188,6 +189,7 @@ services:
   # H.264, Ton je Teilnehmer ohne die eigene Stimme, Abschrift mit Namen über whisper. Geräte kommen über Kamailio
   # (htable vk, mit Bild), Anrufer von draußen über Asterisk (nur Ton). Kein Port auf dem Host.
   konferenz:
+    stop_grace_period: 20s   # Gespräche auflegen, Anmeldungen sichern
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-konferenz:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-konferenz
     profiles: [videokonferenz]
@@ -267,6 +269,7 @@ services:
       - anlage
 
   kamailio:
+    stop_grace_period: 20s   # Gespräche auflegen, Anmeldungen sichern
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-kamailio
     cpu_shares: 2048

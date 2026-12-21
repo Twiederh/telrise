@@ -830,6 +830,8 @@ db_dump() {
   kamcmd -s unix:/run/kamailio/kamailio_ctl db_text.dump >/dev/null 2>&1 || true
 }
 stop() {
+  # Zuerst sichern: Docker beendet den Container sonst womöglich hart, bevor die Anmeldungen auf der Platte sind
+  db_dump
   # Wird die ganze Anlage neu gestartet, legt Asterisk vorher alle Gespräche auf: diese BYE noch zustellen
   [ "$ANLAGE" = asterisk ] && sleep 4
   db_dump
