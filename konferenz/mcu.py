@@ -637,7 +637,7 @@ class Raum:
             t.ain += [q, senke]
         # Ton hinaus: eigene Mischung (alle anderen), Stille als Takt
         t.mix = mk("audiomixer", f"mix_{t.id}", ignore_inactive_pads=True, latency=40 * Gst.MSECOND,
-                   output_buffer_duration=20 * Gst.MSECOND)
+                   output_buffer_duration=20 * Gst.MSECOND, start_time_selection="first")
         stille = kette(self.pipe, [mk("audiotestsrc", is_live=True, wave="silence", samplesperbuffer=320), caps(ROH16)])
         hinaus = kette(self.pipe, [t.mix, caps(ROH16), mk("audioconvert"), mk("audioresample"),
                                    caps(f"audio/x-raw,format=S16LE,rate={rate},channels=1"), mk(enc),
