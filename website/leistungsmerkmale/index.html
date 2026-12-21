@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/png" href="../favicon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise – Leistungsmerkmale</title>
+<meta name="description" content="Alle Leistungsmerkmale der Open-Source-Telefonanlage Telrise: Apps, Tischtelefone, Leitungen, Voicemail, Fax, Ansagemenüs, Konferenzen, Aufzeichnung, KI-Empfang, Standorte und Ausfallsicherheit.">
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6578; --line: #e3e6ec; --accent: #1f6feb; --navy: #0f2a4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); }
+  header { background: var(--navy); color: #fff; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; }
+  nav .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: .3px; }
+  nav .spacer { flex: 1; }
+  nav a { color: #d6e2f2; text-decoration: none; font-size: 15px; }
+  .hero { padding: 56px 0 72px; }
+  .hero h1 { font-size: 40px; line-height: 1.15; margin: 0 0 16px; max-width: 760px; }
+  .hero p { font-size: 19px; color: #c9d6e8; max-width: 680px; margin: 0 0 28px; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; margin: 0 10px 10px 0; }
+  .btn.primary { background: #fff; color: var(--navy); }
+  .btn.ghost { border: 1px solid rgba(255,255,255,.4); color: #fff; }
+  section { padding: 56px 0; }
+  h2 { font-size: 28px; margin: 0 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 28px; max-width: 720px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .demo { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .demo .grid .card { display: flex; flex-direction: column; gap: 12px; }
+  .demo .card a.btn { background: var(--accent); color: #fff; align-self: flex-start; margin: 0; }
+  footer { padding: 32px 0; color: var(--muted); font-size: 14px; }
+
+  .hero.klein { padding: 40px 0 48px; }
+  .hero.klein h1 { font-size: 34px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #eef1f6; font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+  .hinweis { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 10px; padding: 14px 18px; margin: 20px 0 0; font-size: 15px; }
+  .weiss { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  ul.liste { margin: 0; padding-left: 20px; } ul.liste li { margin: 4px 0; }
+  .stufe { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-bottom: 8px; }
+  .stufe.ist { background: #dcf3e2; color: #1b6b34; } .stufe.plan { background: #e3ecfb; color: #1f4fa3; }
+  pre.befehl { background: #0f2a4a; color: #e6eefa; padding: 14px 18px; border-radius: 10px; overflow-x: auto; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0 0 16px; }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .merkmale { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .merkmale .card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: 15px; }
+  .merkmale .card li { margin: 8px 0; }
+  .merkmale .card li > b { display: block; color: var(--text); font-weight: 600; }
+  .merkmale .card li > span { display: block; }
+  .sprung { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
+  .sprung a { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 12px; font-size: 14px; text-decoration: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><a class="logo" href="../" style="color:#fff;text-decoration:none"><img src="../logo.png" alt="" width="32" height="32">Telrise</a><span class="spacer"></span>
+      <a href="../#funktionen">Funktionen</a><a href="./">Leistungsmerkmale</a><a href="../#demo">Demo</a><a href="../anforderungen/">Anforderungen</a><a href="https://github.com/Twiederh/telrise">GitHub</a></nav>
+    <div class="hero klein">
+      <h1>Leistungsmerkmale</h1>
+      <p>Was die Telefonanlage Telrise im Einzelnen kann – von der App bis zum zweiten Server. Alles in einer Weboberfläche, ohne Lizenzserver und ohne Cloud-Zwang.</p>
+      <a class="btn primary" href="../demo/verwaltung/">Demo ansehen</a>
+      <a class="btn ghost" href="../anforderungen/">Anforderungen</a>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="sprung">
+      <a href="#telefonie">Telefonie im Büro</a><a href="#apps">Telrise Softphone</a><a href="#tischtelefone">Tischtelefone</a><a href="#leitungen">Leitungen nach draußen</a><a href="#dienste">Voicemail, Fax, Menüs, Konferenzen</a><a href="#zusammenarbeit">Zusammenarbeit</a><a href="#ki">KI-Empfang</a><a href="#standorte">Standorte und Ausfallsicherheit</a><a href="#verwaltung">Installation und Verwaltung</a><a href="#sicherheit">Sicherheit</a>
+    </div>
+
+    <h2 id="telefonie">Telefonie im Büro</h2>
+    <p class="lead">Die Grundfunktionen einer Telefonanlage – aufgebaut auf Asterisk und Kamailio.</p>
+    <div class="merkmale">
+      <div class="card"><h3>Anschlüsse und Gruppen</h3><ul>
+        <li><b>Mehrere Geräte je Anschluss</b><span>Tischtelefon, App und Laptop klingeln gemeinsam; abgenommen wird, wo man gerade ist.</span></li>
+        <li><b>Eigene Rufnummer je Anschluss</b><span>Jeder Anschluss kann eine Durchwahl nach außen haben, die interne Nummer bleibt als Kurzwahl.</span></li>
+        <li><b>Muster für interne Nummern</b><span>Die interne Nummer ergibt sich auf Wunsch aus den letzten Ziffern der Rufnummer.</span></li>
+        <li><b>Rufgruppen</b><span>Eine Nummer für das Team, es klingelt bei allen Mitgliedern.</span></li>
+        <li><b>Amtsholung mit 0</b><span>Wer es von der alten Anlage gewohnt ist, wählt mit 0 vorweg; abschaltbar.</span></li>
+      </ul></div>
+      <div class="card"><h3>Halten, Übernehmen, Heranholen</h3><ul>
+        <li><b>Gespräch übernehmen</b><span>Am Schreibtisch angenommen, auf dem Handy weitertelefoniert – ohne Unterbrechung für den Anrufer.</span></li>
+        <li><b>Hinweis beim Halten</b><span>Die anderen Geräte der Nummer bekommen eine Mitteilung bzw. einen kurzen Hinweis-Anruf und können das Gespräch holen.</span></li>
+        <li><b>Gehaltenes Gespräch holen</b><span>Mit <span class="mono">*8</span> holt man das zuletzt gehaltene Gespräch an jedes Telefon.</span></li>
+        <li><b>Heranholen</b><span>Klingelt es beim Kollegen, nimmt man den Anruf mit <span class="mono">**&lt;Nummer&gt;</span> oder per BLF-Taste an.</span></li>
+      </ul></div>
+      <div class="card"><h3>Rufumleitung und Rechte</h3><ul>
+        <li><b>Rufumleitung</b><span>Sofort, bei besetzt oder nach Zeit – in der Oberfläche, auf „Mein Telefon“ oder per Taste am Cisco-Telefon.</span></li>
+        <li><b>Wahlberechtigungen</b><span>Je Anschluss festlegen, ob intern, national oder auch ins Ausland gewählt werden darf.</span></li>
+        <li><b>Notruf immer</b><span>110 und 112 gehen an allen Sperren und Grenzen vorbei, notfalls über eine andere Leitung.</span></li>
+      </ul></div>
+      <div class="card"><h3>Warten und Prüfen</h3><ul>
+        <li><b>Eigene Wartemusik</b><span>Musikdateien hochladen und je Zweck auswählen.</span></li>
+        <li><b>Warteschlangen</b><span>Anrufer warten mit Ansage und Musik, bis ein Mitarbeiter frei ist.</span></li>
+        <li><b>Echotest <span class="mono">*43</span></b><span>Prüft Mikrofon, Lautsprecher und Verbindung eines Geräts ohne zweiten Teilnehmer.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2 id="apps">Telrise Softphone</h2>
+    <p class="lead">Eigene Apps für iPhone, iPad, Mac, Windows und Android – angebunden über TLS und SRTP.</p>
+    <div class="merkmale">
+      <div class="card"><h3>Überall erreichbar</h3><ul>
+        <li><b>Push-Anrufe auf iPhone und iPad</b><span>Anrufe kommen über CallKit an, auch wenn die App geschlossen ist – wie ein normaler Telefonanruf.</span></li>
+        <li><b>Mac und Windows</b><span>Als Menüleisten- bzw. Infobereich-App immer griffbereit, mit Wähltastatur und Anrufliste.</span></li>
+        <li><b>Einrichtung per Link</b><span>Ein Link oder QR-Code aus der Oberfläche richtet die App vollständig ein.</span></li>
+        <li><b>Nicht stören</b><span>Meldet das Gerät ab; Anrufe gehen an die anderen Geräte oder ins Postfach.</span></li>
+      </ul></div>
+      <div class="card"><h3>Ton, Video, Bildschirm</h3><ul>
+        <li><b>HD-Audio</b><span>G.722 und Opus für klare Sprache, G.711 für Leitungen und ältere Geräte.</span></li>
+        <li><b>Video</b><span>Im Gespräch zuschaltbar, auch mit Cisco-Videotelefonen und Webex.</span></li>
+        <li><b>Bildschirm teilen</b><span>Bildschirm oder ein einzelnes Fenster zeigen (Mac und Windows).</span></li>
+        <li><b>Verschlüsselt</b><span>TLS für Anmeldung und Signalisierung, SRTP für den Ton.</span></li>
+      </ul></div>
+      <div class="card"><h3>Im Alltag</h3><ul>
+        <li><b>Anrufliste, Voicemail, Aufnahmen</b><span>Alles direkt in der App anhören und zurückrufen.</span></li>
+        <li><b>Kollegen</b><span>Sieht, wer gerade telefoniert, klingelt oder im Termin ist.</span></li>
+        <li><b>Chat</b><span>Kurze Nachrichten an Kollegen, ohne Messenger eines Dritten.</span></li>
+        <li><b>Adressen anrufen</b><span>Ziele wie <span class="mono">name@firma.de</span> direkt wählen, zum Beispiel Webex-Räume.</span></li>
+      </ul></div>
+      <div class="card"><h3>Push ohne eigenen Apple-Schlüssel</h3><ul>
+        <li><b>Zentraler Push-Dienst</b><span>Wer kein Apple-Entwicklerkonto hat, nutzt den Push-Dienst des Projekts.</span></li>
+        <li><b>Verschlüsselt</b><span>Name und Nummer des Anrufers sind für den Push-Dienst nicht lesbar (AES-256-GCM).</span></li>
+        <li><b>Eigene Schlüssel</b><span>Wahlweise eigener APNs- bzw. FCM-Schlüssel, dann läuft nichts über Dritte.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 id="tischtelefone">Tischtelefone</h2>
+    <p class="lead">Cisco-Telefone werden automatisch bereitgestellt, andere SIP-Telefone und DECT-Basen melden sich normal an.</p>
+    <div class="merkmale">
+      <div class="card"><h3>Cisco 88xx, 69xx, 8945, 99xx, ATA 191/192</h3><ul>
+        <li><b>Automatisch erkannt</b><span>Ein neues Telefon im Netz erscheint in der Oberfläche und wird mit einem Klick angelegt.</span></li>
+        <li><b>Bereitstellung</b><span>Telefondatei, Firmware, Sprachpaket und deutsche Töne kommen per TFTP/HTTP von der Anlage.</span></li>
+        <li><b>Mehrere Leitungen</b><span>Bis zu fünf Nummern auf einem 88xx.</span></li>
+        <li><b>Neustart aus der Oberfläche</b><span>Änderungen wirken, ohne zum Telefon zu gehen.</span></li>
+      </ul></div>
+      <div class="card"><h3>Tasten und Anzeige</h3><ul>
+        <li><b>Templates</b><span>Einstellungen, Softkeys und Tastenbelegung einmal festlegen und vielen Telefonen zuweisen.</span></li>
+        <li><b>BLF-Tasten</b><span>Leuchten, wenn der Kollege telefoniert; Drücken beim Klingeln holt den Anruf heran.</span></li>
+        <li><b>Leitungsanzeige</b><span>Zeigt Gespräche der anderen Geräte derselben Nummer; „Forts.“ übernimmt sie.</span></li>
+        <li><b>Hintergründe und Klingeltöne</b><span>Eigene Bilder und Töne hochladen, die Anlage rechnet sie passend um.</span></li>
+      </ul></div>
+      <div class="card"><h3>Dienste am Display</h3><ul>
+        <li><b>Voicemail und Aufnahmen</b><span>Nachrichten am Telefon auswählen und anhören.</span></li>
+        <li><b>Telefonbuch</b><span>Anrufer werden mit Namen angezeigt.</span></li>
+        <li><b>Nachrichtenlampe</b><span>Leuchtet bei neuer Voicemail.</span></li>
+        <li><b>Verschlüsselung</b><span>TLS und SRTP je Telefon (88xx) mit eigenem Zertifikat der Anlage.</span></li>
+      </ul></div>
+      <div class="card"><h3>Andere Geräte</h3><ul>
+        <li><b>Beliebige SIP-Telefone</b><span>Zum Beispiel Gigaset-DECT-Basen mit Mobilteilen.</span></li>
+        <li><b>Fritz!Box</b><span>Als Telefon oder als Leitung an einem Standort.</span></li>
+        <li><b>Wählplan</b><span>Cisco-Telefone wählen interne Nummern und den Notruf sofort, ohne Wartezeit.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2 id="leitungen">Leitungen nach draußen</h2>
+    <p class="lead">SIP-Anbieter enden an Kamailio, nicht direkt an der Anlage.</p>
+    <div class="merkmale">
+      <div class="card"><h3>Anbieter</h3><ul>
+        <li><b>Rufnummern und SIP-Trunks</b><span>Einzelne Nummern ebenso wie Konten mit vielen Rufnummern, z. B. sipgate, easybell, Deutsche Giganetz.</span></li>
+        <li><b>Flexible Anbindung</b><span>UDP, TCP und TLS, mit oder ohne Anmeldung, auf Wunsch über einen Outbound Proxy.</span></li>
+        <li><b>Absender nach Wunsch des Anbieters</b><span>In From, P-Asserted- oder P-Preferred-Identity, mit oder ohne +.</span></li>
+      </ul></div>
+      <div class="card"><h3>Grenzen und Schutz</h3><ul>
+        <li><b>Minuten pro Tag</b><span>Begrenzt den Schaden, falls ein Zugang missbraucht wird.</span></li>
+        <li><b>Gleichzeitige Gespräche</b><span>Je Leitung einstellbar.</span></li>
+        <li><b>Teure Ziele</b><span>Ausland, 0900 und 118xx nur mit Freigabe.</span></li>
+        <li><b>Notrufleitung je Standort</b><span>Damit der Notruf beim richtigen Amt ankommt.</span></li>
+      </ul></div>
+      <div class="card"><h3>Adressen statt Nummern</h3><ul>
+        <li><b>SIP-Adressen</b><span>Anrufe an und von <span class="mono">name@domain</span>, zum Beispiel mit Webex.</span></li>
+        <li><b>Domain-Regel</b><span>Festlegen, mit welchen fremden Domains telefoniert werden darf.</span></li>
+        <li><b>Eigene Domains</b><span>Mit SRV-Einträgen und Zertifikat von Let's Encrypt.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 id="dienste">Voicemail, Fax, Menüs, Konferenzen</h2>
+    <div class="merkmale" style="margin-top:20px">
+      <div class="card"><h3>Voicemail</h3><ul>
+        <li><b>Postfach je Anschluss</b><span>Abfrage mit <span class="mono">*98</span> von jedem Telefon, PIN einstellbar.</span></li>
+        <li><b>Überall abhören</b><span>Als Mail mit Anhang, in der App und am Telefon.</span></li>
+        <li><b>Gute Ansagen</b><span>Deutscher Ansagensatz in HD-Qualität.</span></li>
+      </ul></div>
+      <div class="card"><h3>Fax</h3><ul>
+        <li><b>Faxnummern</b><span>Eingehende Faxe kommen als PDF per Mail.</span></li>
+        <li><b>Fax senden</b><span>PDF hochladen, Nummer eingeben, fertig.</span></li>
+        <li><b>T.38</b><span>Mit Rückfall auf G.711, wenn der Anbieter T.38 nicht kann.</span></li>
+      </ul></div>
+      <div class="card"><h3>Ansagemenüs</h3><ul>
+        <li><b>Tastenmenüs</b><span>„Drücken Sie die 1“ mit Untermenüs und Durchwahl.</span></li>
+        <li><b>Ansagen aus Text</b><span>Text eintippen, die Anlage spricht ihn ein.</span></li>
+        <li><b>Spracherkennung</b><span>Anrufer sagen ein Stichwort oder den Namen statt eine Taste zu drücken.</span></li>
+      </ul></div>
+      <div class="card"><h3>Konferenzen und Jitsi</h3><ul>
+        <li><b>Konferenzräume</b><span>Mit PIN, Moderator-PIN und Höchstzahl der Teilnehmer.</span></li>
+        <li><b>Von überall erreichbar</b><span>Intern per Nummer, von draußen über eine Rufnummer, aus Ansagemenüs.</span></li>
+        <li><b>Jitsi-Einwahl</b><span>Per Telefon in Jitsi-Videokonferenzen, mit Warteraum bis der Gastgeber da ist.</span></li>
+      </ul></div>
+      <div class="card"><h3>Aufzeichnung</h3><ul>
+        <li><b>Gewählte Leitungen und Räume</b><span>Etwa für Bestellannahme oder Protokolle.</span></li>
+        <li><b>Mit Ansage</b><span>Der Anrufer hört, dass aufgezeichnet wird; Ein/Aus im Gespräch.</span></li>
+        <li><b>Stereo-MP3 und Abschrift</b><span>Beide Seiten getrennt, auf Wunsch als Text per Whisper.</span></li>
+        <li><b>Nie Notruf und Fax</b></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2 id="zusammenarbeit">Zusammenarbeit</h2>
+    <div class="merkmale" style="margin-top:20px">
+      <div class="card"><h3>Besetztanzeige</h3><ul>
+        <li><b>Fünf Zustände</b><span>Frei, klingelt, spricht, gehalten, im Termin.</span></li>
+        <li><b>Kalender</b><span>Termine aus ICS, CalDAV oder iCloud; Inhalte der Termine werden nicht gespeichert.</span></li>
+        <li><b>Selbst bestimmen</b><span>Unsichtbar schalten, Liste ausblenden und ordnen.</span></li>
+      </ul></div>
+      <div class="card"><h3>Chat</h3><ul>
+        <li><b>Nachrichten zwischen Anschlüssen</b><span>In allen Apps, gelesen auf einem Gerät heißt gelesen auf allen.</span></li>
+        <li><b>Quittungen</b><span>Gesendet, zugestellt, gelesen.</span></li>
+        <li><b>XMPP</b><span>Mit fremden XMPP-Adressen über den Proxy.</span></li>
+        <li><b>Aufbewahrung einstellbar</b></li>
+      </ul></div>
+      <div class="card"><h3>Benutzer</h3><ul>
+        <li><b>Mein Telefon</b><span>Jeder Benutzer verwaltet Umleitung, Voicemail, Kurzwahlen und Fax selbst.</span></li>
+        <li><b>Active Directory</b><span>Benutzer und Telefonnummern kommen per LDAP, ausgeschiedene werden gesperrt.</span></li>
+        <li><b>Pocket ID</b><span>Anmeldung mit Passkey über OpenID Connect.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 id="ki">KI-Empfang</h2>
+    <p class="lead">Ein Sprachassistent nimmt Anrufe an, fragt, wen der Anrufer sprechen möchte, und stellt durch.</p>
+    <div class="merkmale">
+      <div class="card"><h3>Was er tut</h3><ul>
+        <li><b>Durchstellen</b><span>Zum Tischtelefon, zur App mit Ankündigung („Taste 1 zum Annehmen“) oder ins Postfach.</span></li>
+        <li><b>Weiß, wer da ist</b><span>Berücksichtigt Besetztanzeige, Termine, Nachtzeiten und Anwesenheit aus Home Assistant.</span></li>
+        <li><b>Modelle</b><span>OpenAI Realtime oder Gemini Live.</span></li>
+      </ul></div>
+      <div class="card"><h3>Was er nicht tut</h3><ul>
+        <li><b>Selbst entscheiden</b><span>Wer wann erreichbar ist, legen Regeln in der Anlage fest, nicht das Modell.</span></li>
+        <li><b>Aufzeichnen</b><span>Das Gespräch mit dem Assistenten wird nicht mitgeschnitten.</span></li>
+        <li><b>Anrufer verlieren</b><span>Fällt er aus, hört der Anrufer eine Ansage und landet im Postfach.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2 id="standorte">Standorte und Ausfallsicherheit</h2>
+    <div class="merkmale" style="margin-top:20px">
+      <div class="card"><h3>Standort-Proxy</h3><ul>
+        <li><b>Zweigstellen</b><span>Telefone und Fritz!Box eines zweiten Standorts über WireGuard an der Zentrale.</span></li>
+        <li><b>Einfach gekoppelt</b><span>Code in der Oberfläche erzeugen, ein Befehl vor Ort.</span></li>
+        <li><b>Notbetrieb</b><span>Ohne Tunnel wird intern weiter telefoniert, der Notruf geht über die Leitung vor Ort.</span></li>
+      </ul></div>
+      <div class="card"><h3>Proxy mit fester IP</h3><ul>
+        <li><b>Vor der Anlage</b><span>Ein kleiner Server im Rechenzentrum nimmt Leitungen und Apps von unterwegs an; die Anlage selbst braucht keine offenen Ports für SIP.</span></li>
+        <li><b>Notbetrieb</b><span>Apps telefonieren über den Proxy weiter, wenn die Zentrale nicht erreichbar ist.</span></li>
+        <li><b>Zweiter Proxy</b><span>Übernimmt die Leitungen, wenn der erste ausfällt.</span></li>
+        <li><b>Aktualisiert sich selbst</b><span>Per Script oder als Portainer-Stack installierbar.</span></li>
+      </ul></div>
+      <div class="card"><h3>Zweiter Server</h3><ul>
+        <li><b>Spiegelung</b><span>Alle Einstellungen, Ansagen und Telefondateien laufend auf dem Zweitserver.</span></li>
+        <li><b>Übernahme</b><span>Bei Ausfall oder Update in unter einer Minute.</span></li>
+        <li><b>Kein doppelter Betrieb</b><span>Der Proxy entscheidet als dritte Stelle, welcher Server aktiv ist.</span></li>
+        <li><b>Geräte kennen beide</b><span>Apps und Cisco-Telefone melden sich an beiden Servern an.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 id="verwaltung">Installation und Verwaltung</h2>
+    <div class="merkmale" style="margin-top:20px">
+      <div class="card"><h3>Installation</h3><ul>
+        <li><b>Ein Befehl</b><span>Richtet alles auf einem leeren Linux-Server ein (Debian oder Ubuntu).</span></li>
+        <li><b>Assistent</b><span>Führt bis zum ersten Testanruf.</span></li>
+        <li><b>KI-gestützt</b><span>Die beigefügte SKILL.md lässt einen KI-Assistenten durch Installation und Fehlersuche führen.</span></li>
+      </ul></div>
+      <div class="card"><h3>Betrieb</h3><ul>
+        <li><b>Updates per Klick</b><span>Mit Sicherung vorher und automatischem Zurück, wenn etwas nicht startet.</span></li>
+        <li><b>Sicherungen</b><span>Anlegen, herunterladen, hochladen, einspielen.</span></li>
+        <li><b>Module</b><span>Was nicht gebraucht wird, wird ausgeschaltet.</span></li>
+        <li><b>Keine Konfigurationsdateien</b><span>Alle Einstellungen in der Oberfläche.</span></li>
+      </ul></div>
+      <div class="card"><h3>Fehlersuche</h3><ul>
+        <li><b>SIP-Trace</b><span>Je Gerät oder Leitung mitschneiden, als Ablaufdiagramm ansehen oder als pcap für Wireshark laden.</span></li>
+        <li><b>Statusseite</b><span>Zeigt jeden Einrichtungsschritt mit Ampel.</span></li>
+        <li><b>Mail bei Ausfällen</b><span>Etwa wenn ein Standort oder der Push-Dienst nicht erreichbar ist.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2 id="sicherheit">Sicherheit</h2>
+    <div class="merkmale" style="margin-top:20px">
+      <div class="card"><h3>Zugriff</h3><ul>
+        <li><b>Verwaltung nur intern</b><span>Von außen nur, wenn eingeschaltet, und dann nur mit zweitem Faktor (TOTP).</span></li>
+        <li><b>HTTPS</b><span>Über Traefik mit Zertifikat von Let's Encrypt.</span></li>
+        <li><b>Ratenbegrenzung</b><span>Bremst das Durchprobieren von Kennwörtern.</span></li>
+      </ul></div>
+      <div class="card"><h3>Schutz vor Angriffen</h3><ul>
+        <li><b>fail2ban</b><span>Sperrt Adressen nach wiederholten Fehlversuchen an SIP und Web.</span></li>
+        <li><b>Strenge Prüfung</b><span>Kamailio prüft Nummer, Gerät und Berechtigung jeder Anfrage.</span></li>
+        <li><b>Gefälschte Kopfzeilen</b><span>Werden entfernt, bevor sie die Anlage erreichen.</span></li>
+        <li><b>Gesperrte Adressen</b><span>In der Oberfläche einsehbar.</span></li>
+      </ul></div>
+      <div class="card"><h3>Daten</h3><ul>
+        <li><b>Verschlüsselt gespeichert</b><span>Kennwörter und Zugangsdaten zu Leitungen, Kalendern und KI.</span></li>
+        <li><b>Sparsame Protokolle</b><span>Chat-Inhalte und Termine erscheinen nie im Protokoll.</span></li>
+        <li><b>Eigener Server</b><span>Alles läuft bei Ihnen, nicht in einer fremden Cloud.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap"><a href="https://github.com/Twiederh/telrise">GitHub</a> · <a href="../">Zur Produktseite</a> · <a href="../anforderungen/">Anforderungen</a> · <a href="../demo/verwaltung/">Demo</a> · <a href="../support/">Support</a> · <a href="../datenschutz/">Datenschutz</a> · <a href="../impressum/">Impressum</a> · © Telrise</div>
+</footer>
+</body>
+</html>
