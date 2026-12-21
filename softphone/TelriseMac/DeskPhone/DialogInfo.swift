@@ -69,7 +69,7 @@ enum DialogInfoParser {
                 current = Dialog(id: attributeDict["id"], direction: attributeDict["direction"])
             case "identity" where path.contains("remote"):
                 current?.remoteDisplay = attributeDict["display"]
-            case "on-the-phone", "busy", "away", "meeting":
+            case "on-the-phone", "busy", "away", "meeting", "alerting":
                 activities.insert(elementName)
             default: break
             }
@@ -120,6 +120,7 @@ enum DialogInfoParser {
                     || notes.contains(where: { $0.contains("phone") || $0.contains("busy") || $0.contains("besetzt") }) {
                     return LineStatus(state: .busy)
                 }
+                if activities.contains("alerting") { return LineStatus(state: .ringing) }   // Telrise ohne CME
                 if basic == "open" { return LineStatus(state: .idle) }
                 if basic == "closed" { return LineStatus(state: .busy) }
             }
