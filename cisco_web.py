@@ -534,8 +534,11 @@ def register(app, an) -> dict:
                 continue
             if not isinstance(j, dict):
                 continue
+            typ = str(j.get("typ", ""))
+            unterstuetzt = any(typ in t for t in cisco_geraete.REIHEN.values())
             aus.append({"mac": mac, "datei": str(j.get("datei", ""))[:80], "adresse": str(j.get("adresse", ""))[:64],
-                        "weg": str(j.get("weg", ""))[:16], "zeit": zeit})
+                        "weg": str(j.get("weg", ""))[:16], "zeit": zeit, "typ": typ if unterstuetzt else "",
+                        "modell_text": str(j.get("modell_text", ""))[:60] if typ else ""})
         return jsonify(aus)
 
     @app.post("/api/cisco/gesehen/<mac>/ausblenden")

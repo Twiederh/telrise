@@ -500,7 +500,7 @@ async function api(path, opts = {}) {
         : '<span class="muted">–</span>';
     };
     const gesehen = (g) => {
-      const id = esc(g.mac), vor = g.datei.startsWith("ATA") ? "ata" : "8845";
+      const id = esc(g.mac), vor = g.datei.startsWith("ATA") ? "ata" : (g.typ || "8845");
       // Port 2 eines ATA fragt ATA<MAC ohne die ersten zwei Ziffern>01 an: echte MAC aus Port 1 (angelegt oder gesehen)
       let mac = g.mac, port = "1", hinweis = "";
       if (vor === "ata" && g.mac.endsWith("01")) {
@@ -517,7 +517,9 @@ async function api(path, opts = {}) {
         ${ciscoFelder({ sichtbar: true, modell: vor, mac, port, hinweis })}
         <div class="actions"><button class="primary" type="submit">Anlegen</button>
           <button type="button" class="small" data-act="auf" data-id="cisco/${id}">Abbrechen</button></div><div class="msg"></div></form>`;
-      return `<div class="geraet">Neues Gerät gesehen: <span class="mono">${esc(g.mac)}</span>
+      const typText = g.typ ? (g.typ === "ata" ? "Cisco ATA" : `Cisco ${g.typ}`)
+        : g.modell_text ? `${g.modell_text} (nicht unterstützt)` : "Typ unbekannt";
+      return `<div class="geraet">Neues Gerät gesehen: <b title="${esc(g.modell_text || "")}">${esc(typText)}</b> <span class="mono">${esc(g.mac)}</span>
         <span class="muted">${esc(g.datei)}${g.adresse ? `, ${esc(g.adresse)}` : ""}, ${esc(zeit(g.zeit))}</span>
         <button class="small primary" data-act="auf" data-id="cisco/${id}">Anlegen</button>
         <button class="small" data-act="cisco-ausblenden" data-key="${id}">Ausblenden</button></div>`;

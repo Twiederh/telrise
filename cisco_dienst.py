@@ -3,7 +3,9 @@
 
 Liefert Dateien aus CISCO_DIR (Standard /cisco): Telefondateien, Töne, später Firmware.
 Fragt ein Telefon eine unbekannte SEP<MAC>.cnf.xml / ATA<MAC>.cnf.xml an, legt der Dienst
-gesehen/<MAC>.json ab (höchstens einmal je MAC und 60 s); telrise liest den Ordner.
+gesehen/<MAC>.json ab (höchstens einmal je MAC und 60 s); telrise liest den Ordner. Den Typ (8845, 6901 …)
+ergänzt der Dienst danach im Hintergrund: aus dem User-Agent der HTTP-Anfrage, sonst von der Weboberfläche des
+Telefons (/DeviceInformationX, sonst Startseite; nur private Adressen, 3 s, höchstens 64 KB).
 
 Lauscht nur auf HOST_IP und antwortet nur Absendern aus privaten Netzen (10/8, 172.16/12,
 192.168/16, 127/8), sonst gar nicht. Protokoll: Weg, Absender, Dateiname, Status, nie Inhalt.
@@ -31,6 +33,8 @@ GESEHEN_MAX = 200        # höchstens so viele Meldungen in gesehen/ (die ältes
 HTTP_TIMEOUT = 10        # Sekunden je HTTP-Verbindung ohne Daten (sonst hält ein stummer Client einen Faden)
 GERAET = re.compile(r"^(?:SEP|ATA)([0-9A-Fa-f]{12})\.cnf\.xml$")
 TELEFONDIENST = ".telefondienst"   # schreibt telrise (telefondienst.py): Adresse für /ipphone/…
+TYP_MUSTER = re.compile(r"(?:CP-?|Cisco[- ]?(?:IP[- ]?Phone[- ]?)?)(\d{4})", re.I)
+ATA_MUSTER = re.compile(r"ATA[- ]?19[12]", re.I)
 WEITER = ("Content-Type", "Refresh", "Cache-Control", "Expires")
 TEXT = {".xml": "text/xml"}
 
@@ -41,6 +45,40 @@ def erlaubt(adresse: str) -> bool:
     except ValueError:
         return False
     return any(a in n for n in NETZE)
+
+
+def typ_aus_text(text: str) -> str:
+    """Telefontyp aus User-Agent, modelNumber oder Webseite: "8845", "6901", "ata" oder "" """
+    if not text:
+        return ""
+    if ATA_MUSTER.search(text):
+        return "ata"
+    m = TYP_MUSTER.search(text)
+    return m.group(1) if m else ""
+
+
+def typ_fragen(adresse: str, timeout: float = 3) -> tuple[str, str]:
+    """Weboberfläche des Telefons fragen: (typ, Modellbezeichnung). 88xx/69xx/79xx liefern /DeviceInformationX
+    mit <modelNumber>; sonst steht das Modell meist auf der Startseite. Nichts gefunden: ("", "")."""
+    if not erlaubt(adresse):
+        return "", ""
+    for pfad in ("/DeviceInformationX", "/"):
+        try:
+            c = http.client.HTTPConnection(adresse, 80, timeout=timeout)
+            try:
+                c.request("GET", pfad, headers={"User-Agent": "telrise"})
+                r = c.getresponse()
+                text = r.read(65536).decode("utf-8", "replace") if r.status == 200 else ""
+            finally:
+                c.close()
+        except (OSError, http.client.HTTPException, ValueError):
+            return "", ""           # Telefon antwortet nicht auf 80: zweiten Pfad nicht mehr versuchen
+        m = re.search(r"<modelNumber>\s*([^<]{1,40}?)\s*</modelNumber>", text, re.I)
+        modell = m.group(1) if m else ""
+        typ = typ_aus_text(modell or text)
+        if typ:
+            return typ, _sauber(modell or ("ATA" if typ == "ata" else "CP-" + typ))
+    return "", ""
 
 
 def rechte_abgeben(system=os, uid: int = 10001, gid: int = 10001) -> bool:
@@ -67,6 +105,7 @@ class Dienst:
         self.http_port = http_port
         self.uhr = uhr
         self.abgeben = abgeben
+        self.typ_fragen = typ_fragen
         self.log = lambda zeile: print(zeile, flush=True)
         self._gemeldet: dict[str, float] = {}
         self._sperre = threading.Lock()
@@ -107,7 +146,7 @@ class Dienst:
         except (OSError, ValueError, http.client.HTTPException):
             return 502, {"Content-Type": "text/plain"}, b"telrise nicht erreichbar\n"
 
-    def melden(self, name: str, adresse: str, weg: str) -> None:
+    def melden(self, name: str, adresse: str, weg: str, agent: str = "") -> None:
         m = GERAET.match(name)
         if not m:
             return
@@ -123,15 +162,48 @@ class Dienst:
                     return
             self._gemeldet[mac] = jetzt
         ziel = self.ordner / "gesehen"
+        meldung = {"mac": mac, "datei": name, "adresse": adresse, "weg": weg,
+                   "zeit": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+        typ = "ata" if name.upper().startswith("ATA") else typ_aus_text(agent)
+        try:                        # Typ von einer früheren Meldung derselben Adresse übernehmen
+            alt = json.loads((ziel / f"{mac}.json").read_text(encoding="utf-8"))
+            if not typ and alt.get("adresse") == adresse and alt.get("typ"):
+                typ, meldung["modell_text"] = alt["typ"], alt.get("modell_text", "")
+        except (OSError, ValueError, AttributeError):
+            pass
+        if typ:
+            meldung["typ"] = typ
+            if agent and "modell_text" not in meldung:
+                meldung["modell_text"] = _sauber(agent)[:60]
+        if not self._schreiben(ziel, mac, meldung):
+            return
+        self._aufraeumen(ziel)
+        if not typ:
+            threading.Thread(target=self._typ_ergaenzen, args=(ziel, mac, meldung), daemon=True).start()
+
+    def _schreiben(self, ziel: Path, mac: str, meldung: dict) -> bool:
         try:
             ziel.mkdir(parents=True, exist_ok=True)
             tmp = ziel / f".{mac}.tmp"
-            tmp.write_text(json.dumps({"mac": mac, "datei": name, "adresse": adresse, "weg": weg,
-                                       "zeit": time.strftime("%Y-%m-%dT%H:%M:%S%z")}), encoding="utf-8")
+            tmp.write_text(json.dumps(meldung), encoding="utf-8")
             os.replace(tmp, ziel / f"{mac}.json")
-            self._aufraeumen(ziel)
+            return True
         except OSError as e:
             self.log(f"cisco: Meldung für {mac} nicht geschrieben ({e.__class__.__name__})")
+            return False
+
+    def _typ_ergaenzen(self, ziel: Path, mac: str, meldung: dict) -> None:
+        try:
+            typ, text = self.typ_fragen(meldung["adresse"])
+        except Exception:           # Fragen darf den Dienst nie stören
+            return
+        if not typ:
+            return
+        with self._sperre:
+            if not (ziel / f"{mac}.json").exists():     # inzwischen aufgeräumt
+                return
+            self._schreiben(ziel, mac, {**meldung, "typ": typ, "modell_text": text})
+        self.log(f"cisco: {mac} ist Typ {typ}")
 
     def _aufraeumen(self, ziel: Path) -> None:
         """gesehen/ auf GESEHEN_MAX Meldungen begrenzen, die ältesten (Änderungszeit) zuerst löschen"""
@@ -267,7 +339,7 @@ class Dienst:
                     if not kopf:
                         self.wfile.write(body)
                     dienst._protokoll("http", self.client_address[0], name.lstrip("/"), 404)
-                    dienst.melden(name.lstrip("/"), self.client_address[0], "http")
+                    dienst.melden(name.lstrip("/"), self.client_address[0], "http", self.headers.get("User-Agent", "")[:200])
                     return
                 try:
                     f = p.open("rb")

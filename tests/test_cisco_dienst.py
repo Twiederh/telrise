@@ -164,3 +164,23 @@ check(d._handler().timeout == cisco_dienst.HTTP_TIMEOUT == 10, "HTTP-Zeitlimit 1
 
 d.stop()
 print("alles in Ordnung")
+
+
+# Typ des Telefons: aus Text, aus dem User-Agent, im Hintergrund von der Weboberfläche
+import cisco_dienst as _cd
+check(_cd.typ_aus_text("CP-8845") == "8845" and _cd.typ_aus_text("Cisco-CP8865/14.2.1") == "8865"
+      and _cd.typ_aus_text("<title>Cisco IP Phone 6901</title>") == "6901" and _cd.typ_aus_text("ATA192-3PW-K9") == "ata"
+      and _cd.typ_aus_text("Linux") == "", "typ_aus_text")
+d2 = _cd.Dienst(ordner, "127.0.0.1", 0, 0, abgeben=False)
+d2.log = lambda z: None
+d2.melden("SEP0A0B0C0D0E01.cnf.xml", "127.0.0.1", "http", "Cisco-CP8851/14.2.1")
+j = json.loads((ordner / "gesehen" / "0A0B0C0D0E01.json").read_text())
+check(j.get("typ") == "8851", f"Typ aus User-Agent {j}")
+d2.typ_fragen = lambda a: ("6901", "CP-6901")
+d2.melden("SEP0A0B0C0D0E02.cnf.xml", "127.0.0.1", "tftp")
+for _ in range(50):
+    j = json.loads((ordner / "gesehen" / "0A0B0C0D0E02.json").read_text())
+    if j.get("typ"):
+        break
+    time.sleep(0.05)
+check(j.get("typ") == "6901" and j.get("modell_text") == "CP-6901", f"Typ von der Weboberfläche {j}")
