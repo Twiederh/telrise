@@ -267,7 +267,7 @@ standort_proxy.entkoppeln(conn, s2)
 # --- befehl, zentrale_url, voraussetzung ---
 check(standort_proxy.zentrale_url() == "https://anlage.test", "zentrale_url")
 check(standort_proxy.befehl("C0DE", "https://anlage.test", "abc123") ==
-      "curl -fsSL https://raw.githubusercontent.com/example/telrise/abc123/installation/install.sh | "
+      "curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/abc123/installation/install.sh | "
       "sudo bash -s -- --standort C0DE --zentrale https://anlage.test", "befehl mit Tag")
 check("/telrise/main/installation/" in standort_proxy.befehl("C0DE", "https://anlage.test", ""), "befehl ohne Tag: main")
 os.environ.pop("AGENT_URL", None)
@@ -551,7 +551,7 @@ check(k["wg_ip"] == wip and schluessel(54) in p and schluessel(51) not in p and 
 
 # --- Oberfläche: Code erzeugen mit Adresse, Befehl, peers.conf, Verwerfen, Benutzen durch den Tunnel, Ablauf ---
 check(standort_proxy.befehl("C0DE", "", "abc123", zentrale_verbindet=f"{schluessel(42)}@10.99.0.5") ==
-      "curl -fsSL https://raw.githubusercontent.com/example/telrise/abc123/installation/install.sh | "
+      "curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/abc123/installation/install.sh | "
       f"sudo bash -s -- --standort C0DE --zentrale-verbindet {schluessel(42)}@10.99.0.5", "befehl mit Adresse")
 pt = standort_proxy.portainer("C0DE", "abc123", f"{schluessel(42)}@10.99.0.5")
 check(pt["stack"].endswith("/telrise/abc123/installation/docker-compose.rand.portainer.yml")

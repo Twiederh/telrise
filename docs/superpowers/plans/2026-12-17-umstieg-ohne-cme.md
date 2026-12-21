@@ -39,7 +39,7 @@ Grundsatz: **Die neue Anlage läuft zuerst daneben.** Die CME bleibt bis zum End
 
 ## 3. Phase 1 – Anlage aufsetzen
 
-1. Auf dem neuen Host: `curl -fsSL https://raw.githubusercontent.com/example/telrise/main/installation/install.sh | sudo bash`.
+1. Auf dem neuen Host: `curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash`.
 2. Mit dem Einmal-Passwort anmelden, eigenes Passwort setzen, danach `/var/log/telrise-install.log` löschen (enthält das Einmal-Passwort).
 3. Assistent `/einrichtung`: Name, Anbindung, Nummern, Module, Push, Testanruf (`*43`).
 

@@ -16,7 +16,7 @@
 - Keine E-Mail-Adressen, keine Passwörter in Code, Tests, Commits.
 - Sprache: deutsche UI-Texte, Meldungen, Kommentare, Commit-Messages; Commits enden mit `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Installationsziel `/opt/telrise` (Variable `TELRISE_ZIEL`), Compose-Projektname `cme`, Container `telrise-anlage-<dienst>`; nie Namen des CME-Stacks (`telrise-kamailio` …).
-- Images immer mit festem Tag = Commit-SHA (`IMAGE_TAG`), nie `latest`; Präfix `IMAGE_PREFIX` (Standard `ghcr.io/example`).
+- Images immer mit festem Tag = Commit-SHA (`IMAGE_TAG`), nie `latest`; Präfix `IMAGE_PREFIX` (Standard `ghcr.io/twiederh`).
 - Agent: Port 9095, feste IP `${NETZ}.13`, `Authorization: Bearer <AGENT_TOKEN>`; Dienste- und Modullisten fest; `docker` nur mit Argumentlisten (`subprocess.run([...])`, nie `shell=True`).
 - Module mit Container: `sprache` (Dienst `sprache`), `aufzeichnung` (Dienst `recorder`), `abschrift` (Dienst `whisper`); als Compose-Profile über `COMPOSE_PROFILES` in `.env`.
 - Sicherung: Volumes `config softphone kamailio asterisk spool` + `.env` + `docker-compose.yml` nach `<ziel>/sicherungen/<YYYYmmdd-HHMMSS>-<sha7>.tar.gz`, höchstens 5 behalten; SQLite vorher per `VACUUM INTO`.

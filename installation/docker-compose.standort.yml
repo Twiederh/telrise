@@ -11,7 +11,7 @@ name: telrise-standort
 
 services:
   wg:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-standort-wg
     entrypoint: ["/usr/local/bin/wg.sh", "standort"]
     network_mode: host
@@ -27,7 +27,7 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
   kamailio:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-standort-kamailio
     network_mode: host
     restart: unless-stopped
@@ -45,7 +45,7 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
   rtpengine:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-standort-rtpengine
     network_mode: host
     restart: unless-stopped

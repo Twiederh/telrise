@@ -257,7 +257,7 @@ def volume_von(container, ziel):
 def im_volume(volume, *befehl_):
     """Befehl in einem kurzlebigen Container mit dem Volume unter /v (Image der Version alt, nur lesend)."""
     rc, out = befehl(["docker", "run", "--rm", "--network", "none", "-v", f"{volume}:/v:ro", "--entrypoint",
-                      befehl_[0], f"{REGISTRY}/example/telrise:{ALT}", *befehl_[1:]])
+                      befehl_[0], f"{REGISTRY}/Twiederh/telrise:{ALT}", *befehl_[1:]])
     if rc != 0:
         raise Gescheitert(f"{befehl_} im Volume {volume}: {out}")
     return out
@@ -443,7 +443,7 @@ def i8_server():
 def in_volume_schreiben(volume, pfad, inhalt):
     """Datei ins Volume (lesbar für alle, telrise läuft als uid 10001)"""
     r = subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "--user", "0", "-v", f"{volume}:/v",
-                        "--entrypoint", "sh", f"{REGISTRY}/example/telrise:{ALT}", "-c",
+                        "--entrypoint", "sh", f"{REGISTRY}/Twiederh/telrise:{ALT}", "-c",
                         f'cat >"/v/{pfad}" && chmod 0644 "/v/{pfad}"'], input=inhalt, capture_output=True, timeout=120)
     if r.returncode != 0:
         raise Gescheitert(f"{pfad} ins Volume {volume}: {r.stderr.decode(errors='replace')}")

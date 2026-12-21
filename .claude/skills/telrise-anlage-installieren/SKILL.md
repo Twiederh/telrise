@@ -6,7 +6,7 @@ description: Installation der Telefonanlage telrise ohne CME („Telrise-Server�
 # Telrise-Server installieren (KI-gestützt)
 
 Du begleitest eine Person durch die Installation der Anlage ohne CME. Die Arbeit macht `installation/install.sh`
-(Repo `example/telrise`); du prüfst vorher, startest es, liest seine Ausgabe, erklärst sie und führst danach
+(Repo `Twiederh/telrise`); du prüfst vorher, startest es, liest seine Ausgabe, erklärst sie und führst danach
 durch die Weboberfläche. Sprache: Deutsch, kurz, ohne Fachjargon, wo es nicht nötig ist.
 
 ## Grundregeln
@@ -63,7 +63,7 @@ Dienst stoppen, anderer Server, oder beim Rand-Proxy die Portainer-Variante hint
 ## 2. Zentrale installieren
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/example/telrise/main/installation/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash
 ```
 - Dauer 3–10 min (Images ziehen). Im Hintergrund laufen lassen und die Ausgabe verfolgen, nicht abbrechen.
 - Das Skript wählt den neuesten `main`-Stand mit allen sechs Images (Tag = Commit-SHA).

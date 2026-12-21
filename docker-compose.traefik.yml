@@ -3,7 +3,7 @@
 services:
   telrise:
     # Fertige Images aus GitHub (.github/workflows/images.yml); selbst bauen: docker-compose.build.yml
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}
     container_name: telrise
     restart: unless-stopped
     # Oberflaeche nur ueber Traefik. Eigener Port fuer die Telefondienste (Visual Voicemail):
@@ -133,7 +133,7 @@ services:
 
   # Asterisk als Voicemail fuer CME. Braucht auf dem Docker-Host UDP 5060 und 10000-10049.
   asterisk:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-voicemail:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-voicemail:${IMAGE_TAG:-latest}
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"
@@ -169,7 +169,7 @@ services:
   # Gespraechsaufzeichnung: nimmt die vom Router (SIPREC) kopierten Gespraeche an.
   # Braucht auf dem Docker-Host UDP/TCP 5070 und UDP 10100-10139.
   recorder:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-recorder:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-recorder:${IMAGE_TAG:-latest}
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"
@@ -216,7 +216,7 @@ services:
   # Spracherkennung der Ansagemenüs (sprache_dienst.py, Vosk, Modell im Image): Asterisk verbindet sich je Anruf
   # per WebSocket (AEAP, Port 9091), nur im Docker-Netz. Keine Aufnahme, im Protokoll nur Menü, Wort, Bewertung.
   sprache:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"
@@ -238,7 +238,7 @@ services:
   # Die Apps melden sich hier an (TCP/UDP SIP_GW_PORT, 5062); CME klingelt den Pool MOB<Nummer> unter
   # VM_HOST_IP:B2BUA_PORT (5064, nur UDP von der CME). Host-Netz (SIP braucht die echten Absender-IPs).
   kamailio:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:-latest}
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"
@@ -299,7 +299,7 @@ services:
   # Medien der Apps: SRTP zu den iOS-Geräten, RTP zur CME (gesteuert von Kamailio, Ordner rtpengine/).
   # Braucht UDP APP_RTP_PORTS (40000-40199) auf VM_HOST_IP.
   rtpengine:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-rtpengine:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-rtpengine:${IMAGE_TAG:-latest}
     labels:
       - "com.centurylinklabs.watchtower.enable=false"
     container_name: telrise-rtpengine
@@ -319,7 +319,7 @@ services:
   # Weckt schlafende Apps: im Heim-WLAN per Local Push (TCP RELAY_LOCALPUSH_PORT, 5072), sonst per APNs.
   # Eingerichtet wird er in telrise (Tab Softphone): APNs-Schluessel und Secret liegen im Volume softphone-data.
   push-relay:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-push-relay:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-push-relay:${IMAGE_TAG:-latest}
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"

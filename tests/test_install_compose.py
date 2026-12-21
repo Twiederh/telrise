@@ -246,7 +246,7 @@ check(zf["entrypoint"] == ["/usr/local/bin/f2b.sh", "dienst"] and zf["cap_add"] 
 check(open(os.path.join(ROOT, "fehlversuche.py")).read() == open(os.path.join(ROOT, "push-relay", "fehlversuche.py")).read(),
       "fehlversuche.py: in push-relay gleich")
 z = zs["services"]["zentrale"]
-check(re.fullmatch(r"ghcr\.io/example/telrise-push-relay:\$\{IMAGE_TAG:\?[^}]+\}", z["image"]) is not None,
+check(re.fullmatch(r"ghcr\.io/twiederh/telrise-push-relay:\$\{IMAGE_TAG:\?[^}]+\}", z["image"]) is not None,
       f"zentrale: Image telrise-push-relay mit Tag ${{IMAGE_TAG:?…}} ({z['image']})")
 check(z["container_name"] == "telrise-push-zentrale", "zentrale: Container telrise-push-zentrale")
 ze = z["environment"]

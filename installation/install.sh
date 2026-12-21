@@ -2,7 +2,7 @@
 # Installation der Telefonanlage ohne CME (Asterisk hinter Kamailio, verwaltet in telrise) auf Debian 12/13 oder
 # Ubuntu 22.04/24.04:
 #
-#   curl -fsSL https://raw.githubusercontent.com/example/telrise/main/installation/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash
 #
 # Ablauf (Entwurf docs/superpowers/specs/2026-12-16-installation-design.md, §4.1):
 #   1. System und Ports prüfen   2. Docker aus dem offiziellen Repository   3. Version wählen (neuester Commit auf
@@ -43,7 +43,7 @@
 #   TELRISE_ZIEL            Installationsordner (/opt/telrise)
 #   TELRISE_QUELLE          Verzeichnis oder URL statt GitHub: <TELRISE_QUELLE>/versionen.json (Antwort der GitHub-API
 #                       /commits) und <TELRISE_QUELLE>/<sha>/docker-compose.yml und traefik.yml – wie im Agent (agent.py)
-#   IMAGE_PREFIX        Registry und Namensraum der Images (ghcr.io/example). Ob ein Image existiert, fragt das
+#   IMAGE_PREFIX        Registry und Namensraum der Images (ghcr.io/twiederh). Ob ein Image existiert, fragt das
 #                       Skript immer bei dieser Registry (HEAD auf das Manifest), auch mit TELRISE_QUELLE; ghcr.io anonym
 #                       mit Token, andere ohne Anmeldung. AGENT_REGISTRY_HTTP=1: http statt https (lokale Registry).
 #   TELRISE_PRUEFUNG_ARCH=0 Prüfung auf x86-64 abschalten (Test auf arm64)
@@ -109,8 +109,8 @@ if [ -z "$PROJEKT" ]; then
         PROJEKT=$PROJEKT_NEU
     fi
 fi
-STANDARD_PREFIX=ghcr.io/example
-GITHUB_REPO=${TELRISE_REPO:-example/telrise}   # eigene Kopie: TELRISE_REPO=<konto>/<repo>
+STANDARD_PREFIX=ghcr.io/twiederh
+GITHUB_REPO=${TELRISE_REPO:-Twiederh/telrise}   # eigene Kopie: TELRISE_REPO=<konto>/<repo>
 BILDER=(telrise telrise-voicemail telrise-kamailio telrise-rtpengine telrise-push-relay telrise-recorder)   # wie BILDER in agent.py
 HOECHSTENS_COMMITS=20
 ALPHABET=ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789

@@ -14,7 +14,7 @@ ENV = f"""# Anlage
 HOST_IP=192.168.10.50
 NETZ=172.30.5
 AGENT_TOKEN={TOKEN}
-IMAGE_PREFIX=ghcr.io/example
+IMAGE_PREFIX=ghcr.io/twiederh
 IMAGE_TAG={ALT}
 
 COMPOSE_PROFILES=
@@ -403,7 +403,7 @@ try:
     check(False, "UPDATE_BRANCH: fremder Branch abgelehnt")
 except ValueError:
     check(True, "UPDATE_BRANCH: fremder Branch abgelehnt")
-check(w.liste_abrufe()[-1][1] == "https://api.github.com/repos/example/telrise/commits?sha=main&per_page=30", "versionen: GitHub-API")
+check(w.liste_abrufe()[-1][1] == "https://api.github.com/repos/Twiederh/telrise/commits?sha=main&per_page=30", "versionen: GitHub-API")
 w.commits = [{"sha": f"{i:040x}", "commit": {"message": str(i)}} for i in range(1, 31)]
 check(len(agent.versionen(w.github, w.registry, agent.BILDER)) == 20, "versionen: höchstens 20")
 
@@ -433,7 +433,7 @@ check(agent.versionen_adresse() == "/quelle/versionen.json"
       and agent.compose_adresse(NEU) == f"/quelle/{NEU}/docker-compose.yml", "TELRISE_QUELLE ersetzt GitHub")
 del os.environ["TELRISE_QUELLE"]
 check(agent.compose_adresse(NEU)
-      == f"https://raw.githubusercontent.com/example/telrise/{NEU}/installation/docker-compose.yml", "Compose-Adresse")
+      == f"https://raw.githubusercontent.com/Twiederh/telrise/{NEU}/installation/docker-compose.yml", "Compose-Adresse")
 
 # --- Update gelingt ---
 w = Welt()
@@ -507,18 +507,18 @@ up = [x for x in w.docker_aufrufe() if x[5:7] == ["up", "-d"]][0]
 check(up == compose(w, "up", "-d", "web", "asterisk", "kamailio", "rtpengine", "relay", "traefik"), "up -d ohne agent")
 check([e[1] for e in w.log if e[0] == "gesund"] == ["http://172.30.5.11:8080/healthz"], "Healthcheck an .11:8080")
 check([e[1] for e in w.log if e[0] == "github" and e[1].endswith(".yml")]
-      == [f"https://raw.githubusercontent.com/example/telrise/{NEU}/installation/docker-compose.yml",
-          f"https://raw.githubusercontent.com/example/telrise/{NEU}/installation/traefik/traefik.yml"],
+      == [f"https://raw.githubusercontent.com/Twiederh/telrise/{NEU}/installation/docker-compose.yml",
+          f"https://raw.githubusercontent.com/Twiederh/telrise/{NEU}/installation/traefik/traefik.yml"],
       "Compose-Datei und Traefik-Konfiguration des SHA geladen")
 check((w.ziel / "docker-compose.yml").read_bytes() == COMPOSE_NEU and w.env()["IMAGE_TAG"] == NEU
       and (w.ziel / "traefik" / "traefik.yml").read_bytes() == TRAEFIK_NEU,
       "neue Compose-Datei, Traefik-Konfiguration und IMAGE_TAG bleiben")
 nach = [x for x in w.docker_aufrufe() if x[:2] == ["run", "-d"]][0]
-check(nach[-4:] == [f"ghcr.io/example/telrise:{NEU}", "python3", "agent.py", "--nachfolger"]
+check(nach[-4:] == [f"ghcr.io/twiederh/telrise:{NEU}", "python3", "agent.py", "--nachfolger"]
       and f"TELRISE_ZIEL={w.ziel}" in nach, "Nachfolger mit neuem Image")
 sich = [x for x in w.docker_aufrufe() if x[:1] == ["run"] and agent.SICHERN_SH in x][0]
 check(all(f"cme_{v}:/q/{v}:ro" in sich for v in ("config", "softphone", "kamailio", "asterisk", "spool"))
-      and f"ghcr.io/example/telrise:{ALT}" in sich and f"{w.ziel}/sicherungen:/z" in sich,
+      and f"ghcr.io/twiederh/telrise:{ALT}" in sich and f"{w.ziel}/sicherungen:/z" in sich,
       "Sicherung: Volumes nur lesend, laufendes Image")
 check(f"{w.ziel}/traefik/traefik.yml:/q/traefik.yml:ro" in sich, "Sicherung: Traefik-Konfiguration dabei")
 check(agent.SICHERN_SH.startswith("umask 077") and "tar -czf" in agent.SICHERN_SH and agent.SICHERUNG_NAME.fullmatch(sich[-1]),
@@ -540,12 +540,12 @@ s, r = w.anfrage("POST", "/zurueck")
 a = w.warten(r["auftrag"])
 check(a["zustand"] == "fertig", f"Zurück fertig ({a['meldung']})")
 neu_aufrufe = w.docker_aufrufe()[n:]
-check(neu_aufrufe[0] == ["image", "inspect", f"ghcr.io/example/telrise:{ALT}"], "Zurück: zuerst Image der Zielversion geprüft")
+check(neu_aufrufe[0] == ["image", "inspect", f"ghcr.io/twiederh/telrise:{ALT}"], "Zurück: zuerst Image der Zielversion geprüft")
 neu_aufrufe = neu_aufrufe[1:]
 check(neu_aufrufe[0] == compose(w, "stop", "web", "asterisk", "kamailio", "rtpengine", "relay", "traefik"), "Zurück: erst anhalten")
 check(neu_aufrufe[1][:2] == ["run", "--rm"] and neu_aufrufe[1][-5:-1] == ["sh", "-c", agent.EINSPIELEN_SH, "sh"]
       and "cme_config:/q/config" in neu_aufrufe[1], "Zurück: Sicherung eingespielt")
-check(f"ghcr.io/example/telrise:{ALT}" in neu_aufrufe[1] and not any(NEU in x for x in neu_aufrufe[1]),
+check(f"ghcr.io/twiederh/telrise:{ALT}" in neu_aufrufe[1] and not any(NEU in x for x in neu_aufrufe[1]),
       "Zurück: Einspielen mit dem Image der Version aus der Sicherung (alt), nicht dem laufenden (neu)")
 check((w.ziel / "docker-compose.yml").read_bytes() == COMPOSE_ALT and w.env()["IMAGE_TAG"] == ALT
       and oct((w.ziel / ".env").stat().st_mode & 0o777) == "0o600", "Zurück: alte Compose-Datei und alter Tag")
@@ -572,7 +572,7 @@ a = w.warten(r["auftrag"])
 neu_aufrufe = w.docker_aufrufe()[n:]
 check(a["zustand"] == "fehler" and f"Image der Version {ALT[:7]} nicht verfügbar, nichts angehalten" in a["meldung"],
       f"Zurück ohne Image: Fehler gemeldet ({a['meldung']})")
-check(["pull", f"ghcr.io/example/telrise:{ALT}"] in neu_aufrufe, "Zurück ohne Image: pull versucht")
+check(["pull", f"ghcr.io/twiederh/telrise:{ALT}"] in neu_aufrufe, "Zurück ohne Image: pull versucht")
 check(not any("stop" in x for x in neu_aufrufe) and not any(agent.EINSPIELEN_SH in x for x in neu_aufrufe),
       "Zurück ohne Image: nichts angehalten, nichts eingespielt")
 check(w.env()["IMAGE_TAG"] == NEU, "Zurück ohne Image: Version bleibt")
@@ -581,7 +581,7 @@ w, n = nach_update(bild_fehlt=True)
 s, r = w.anfrage("POST", "/zurueck")
 a = w.warten(r["auftrag"])
 neu_aufrufe = w.docker_aufrufe()[n:]
-i_pull = neu_aufrufe.index(["pull", f"ghcr.io/example/telrise:{ALT}"])
+i_pull = neu_aufrufe.index(["pull", f"ghcr.io/twiederh/telrise:{ALT}"])
 i_stop = next(i for i, x in enumerate(neu_aufrufe) if "stop" in x)
 check(a["zustand"] == "fertig" and i_pull < i_stop, "Zurück: fehlendes Image erst geladen, dann angehalten")
 
@@ -589,7 +589,7 @@ w, n = nach_update()
 s, r = w.anfrage("POST", "/zurueck")
 w.warten(r["auftrag"])
 neu_aufrufe = w.docker_aufrufe()[n:]
-check(neu_aufrufe[0] == ["image", "inspect", f"ghcr.io/example/telrise:{ALT}"]
+check(neu_aufrufe[0] == ["image", "inspect", f"ghcr.io/twiederh/telrise:{ALT}"]
       and not any(x[:1] == ["pull"] for x in neu_aufrufe), "Zurück: vorhandenes Image nicht neu geladen")
 
 
@@ -623,7 +623,7 @@ check((w.ziel / "docker-compose.yml").read_bytes() == COMPOSE_ALT and w.env()["I
       "nach Fehlschlag: alte Compose-Datei, alter Tag")
 check(any(x[:2] == ["run", "--rm"] and agent.EINSPIELEN_SH in x for x in w.docker_aufrufe()), "Sicherung eingespielt")
 einsp = [x for x in w.docker_aufrufe() if x[:2] == ["run", "--rm"] and agent.EINSPIELEN_SH in x][0]
-check(f"ghcr.io/example/telrise:{ALT}" in einsp and not any(NEU in x for x in einsp),
+check(f"ghcr.io/twiederh/telrise:{ALT}" in einsp and not any(NEU in x for x in einsp),
       "automatisch zurück: Einspielen mit dem Image der alten Version, nicht dem der gescheiterten")
 check(len([e for e in w.log if e[0] == "gesund"]) == 2 * agent.GESUND_WARTEN // agent.GESUND_TAKT,
       "Healthcheck bis 300 s, nach dem Zurück erneut")
@@ -827,8 +827,8 @@ def urlopen(req, timeout=None):
 echt = urllib.request.urlopen
 urllib.request.urlopen = urlopen
 try:
-    check(agent.registry_pruefen("ghcr.io/example", "telrise", "x1") is True, "Registry: vorhanden")
-    check(agent.registry_pruefen("ghcr.io/example", "telrise", "fehlt") is False, "Registry: 404 → fehlt")
+    check(agent.registry_pruefen("ghcr.io/twiederh", "telrise", "x1") is True, "Registry: vorhanden")
+    check(agent.registry_pruefen("ghcr.io/twiederh", "telrise", "fehlt") is False, "Registry: 404 → fehlt")
     check(sum("/token?" in u for u in abrufe) == 1, "Registry: Token je Repo wiederverwendet")
     for i, code in enumerate((401, 403, 429, 500, 503)):
         try:
@@ -1091,13 +1091,13 @@ roh = b"".join(w.agent.app()({"REQUEST_METHOD": "GET", "PATH_INFO": f"/sicherung
 check(kopf == ["200 OK"] and roh == (w.ziel / "sicherungen" / alt).read_bytes(), "Herunterladen")
 check(w.anfrage("GET", f"/sicherungen/{alt}", token="falsch")[0] == 401, "Herunterladen nur mit Token")
 
-fremd_env = ENV.replace("HOST_IP=192.168.10.50", "HOST_IP=10.9.9.9").replace("ghcr.io/example", "boese.test/x") \
+fremd_env = ENV.replace("HOST_IP=192.168.10.50", "HOST_IP=10.9.9.9").replace("ghcr.io/twiederh", "boese.test/x") \
     .replace("COMPOSE_PROFILES=", "COMPOSE_PROFILES=sprache,fremd") + "SMTP_HOST=mail.test\n"
 s1, r1 = w.anfrage("PUT", "/sicherungen/hochladen", roh=archiv(fremd_env))
 check(s1 == 201 and r1["name"].endswith("-hochgeladen.tar.gz"), "Hochladen")
 a = w.warten(w.anfrage("POST", "/einspielen", {"name": r1["name"]})[1]["auftrag"])
 e = w.env()
-check(a["zustand"] == "fertig" and e["HOST_IP"] == "192.168.10.50" and e["IMAGE_PREFIX"] == "ghcr.io/example"
+check(a["zustand"] == "fertig" and e["HOST_IP"] == "192.168.10.50" and e["IMAGE_PREFIX"] == "ghcr.io/twiederh"
       and e["SMTP_HOST"] == "mail.test" and e["COMPOSE_PROFILES"] == "sprache", f"hochgeladen: Rechnerwerte bleiben ({a['meldung']})")
 check((w.ziel / "docker-compose.yml").read_bytes() == COMPOSE_ALT, "Compose-Datei nie aus dem hochgeladenen Archiv")
 link = tarfile.TarInfo("./config/x"); link.type = tarfile.SYMTYPE; link.linkname = "/etc"

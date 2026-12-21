@@ -11,7 +11,7 @@ name: anlage
 
 services:
   anlage-web:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}
     container_name: anlage-web
     restart: unless-stopped
     ports:
@@ -67,7 +67,7 @@ services:
       - anlage-asterisk
 
   anlage-asterisk:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-voicemail:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-voicemail:${IMAGE_TAG:-latest}
     container_name: anlage-asterisk
     cpu_shares: 4096
     restart: unless-stopped
@@ -101,7 +101,7 @@ services:
   # Spracherkennung der Ansagemenüs (sprache_dienst.py, Vosk, Modell im Image), nur im internen Netz.
   # Keine Aufnahme, im Protokoll nur Menü, Wort, Bewertung.
   sprache:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}
     container_name: anlage-sprache
     command: ["python3", "sprache_dienst.py"]
     healthcheck:
@@ -118,7 +118,7 @@ services:
   # KI-Empfang: Agent (ki_agent.py, Pipecat) spricht mit OpenAI bzw. Google, telrise reicht den Ton per WebSocket.
   # Nur im internen Netz, kein Port. Keine Aufnahme; Schlüssel kommt je Anruf von telrise, nie aus der Umgebung.
   ki-agent:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}
     container_name: anlage-ki-agent
     command: ["python3", "ki_agent.py"]
     healthcheck:
@@ -134,7 +134,7 @@ services:
   # Aufzeichnung: wertet die Dateien von Asterisk aus (MP3 links intern / rechts extern, JSON, Abschrift, Mail).
   # Ohne HOST_IP kein SIPREC, nur der Eingang. Asterisk, telrise und der Recorder laufen alle mit uid 10001.
   anlage-recorder:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-recorder:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-recorder:${IMAGE_TAG:-latest}
     container_name: anlage-recorder
     cpu_shares: 4096                       # wie im CME-Stack
     restart: unless-stopped
@@ -157,7 +157,7 @@ services:
       - anlage
 
   anlage-kamailio:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:-latest}
     container_name: anlage-kamailio
     cpu_shares: 2048
     network_mode: host
@@ -179,7 +179,7 @@ services:
       - anlage-rtpengine
 
   anlage-rtpengine:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-rtpengine:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-rtpengine:${IMAGE_TAG:-latest}
     container_name: anlage-rtpengine
     cpu_shares: 4096
     network_mode: host
@@ -191,7 +191,7 @@ services:
       TZ: Europe/Berlin
 
   anlage-relay:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-push-relay:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-push-relay:${IMAGE_TAG:-latest}
     container_name: anlage-relay
     network_mode: host
     restart: unless-stopped
@@ -206,7 +206,7 @@ services:
   # Volume softphone (wg/, peers.conf schreibt telrise). Ohne Standorte (STANDORTE nicht 1) beendet sich der Dienst
   # sofort mit Exit 0 und bleibt aus (restart: on-failure).
   wg:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:-latest}
     container_name: anlage-wg
     entrypoint: ["/usr/local/bin/wg.sh", "zentrale"]
     network_mode: host
@@ -226,7 +226,7 @@ services:
   # antwortet nur Absendern aus privaten Netzen. Startet als root nur für Port 69 und wechselt danach auf uid 10001 (cap_drop ALL, NET_BIND_SERVICE/SETUID/SETGID), Dateien nur lesbar;
   # beschreibbar ist allein der Unterordner gesehen (Meldungen über unbekannte Telefone, liest telrise).
   cisco:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}
     container_name: anlage-cisco
     command: ["python3", "cisco_dienst.py"]
     user: "0"

@@ -66,7 +66,7 @@ ein Wegwerf-Skript über die API an, das Max mit seinem Passwort startet. Handgr
   voraus). Warten, bis die Actions für den Commit alle sechs Images gebaut haben (`gh run list --branch main`).
 - [ ] **Step 2:** Alten Stack ganz entfernen (`docker compose -f docker-compose.anlage.yml down`, Volumes
   bleiben), Ports 80, 443, 5060–5068, 8080, 8091, 40000–40399 frei prüfen (`ss -tulpn`).
-- [ ] **Step 3:** Auf „telefon“: `curl -fsSL https://raw.githubusercontent.com/example/telrise/main/installation/install.sh | sudo bash`
+- [ ] **Step 3:** Auf „telefon“: `curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash`
   (Max startet, weil sudo); Ergebnis: Protokoll `/var/log/telrise-install.log` endet ohne Fehler,
   `docker ps` zeigt `telrise-anlage-*` gesund.
 - [ ] **Step 4:** Max meldet sich unter `http://192.168.20.111:8080` mit dem Einmal-Passwort an und setzt ein

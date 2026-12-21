@@ -52,7 +52,7 @@ Jeder Teil ist für sich nutzbar, bekommt einen eigenen Plan und wird nach seine
 ### 4.1 Der eine Befehl
 
 ```
-curl -fsSL https://raw.githubusercontent.com/example/telrise/main/installation/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash
 ```
 
 Repo und Images sind öffentlich (geprüft 16.12.: GitHub 200, ghcr anonym 200), also keine Anmeldung nötig.
@@ -64,7 +64,7 @@ Repo und Images sind öffentlich (geprüft 16.12.: GitHub 200, ghcr anonym 200),
    dem Prozess und bricht ab, außer der Port gehört schon zur Anlage (zweiter Lauf).
 2. Docker aus dem offiziellen Docker-Repository (Schlüssel geprüft), falls nicht vorhanden oder ohne Compose-Plugin.
    **[Festlegung]** Die Pakete der Distribution haben auf Debian 12 kein Compose v2.
-3. Version wählen: der neueste Commit auf `main`, für den alle Images unter `ghcr.io/example/<name>:<sha>` existieren
+3. Version wählen: der neueste Commit auf `main`, für den alle Images unter `ghcr.io/twiederh/<name>:<sha>` existieren
    (höchstens 20 Commits zurück). `IMAGE_TAG` = dieser SHA. Nie `latest`.
 4. Nach `/opt/telrise/` (**[Festlegung]**, `TELRISE_ZIEL` ändert es) legen: `docker-compose.yml` aus genau diesem Commit,
    `.env` (nur beim ersten Lauf; fehlende Schlüssel ergänzt ein zweiter Lauf), `version` (SHA und Datum).

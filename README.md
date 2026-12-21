@@ -36,7 +36,7 @@ Linux-Server und wird vollständig über die Weboberfläche eingerichtet.
 Ein Befehl richtet die Anlage auf einem leeren Server ein:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/example/telrise/main/installation/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash
 ```
 
 **Voraussetzungen:** Debian 12 oder 13, Ubuntu 22.04 oder 24.04, x86-64, mindestens 2 GB RAM, 10 GB frei unter `/opt`.
@@ -47,7 +47,7 @@ was zu entfernen ist. Ohne Docker holt es Docker CE aus dem offiziellen Reposito
 `install.sh`, Assistent, Proxys und Fehlersuche. Im geklonten Repo lädt Claude Code ihn selbst; sonst auf dem Rechner mit
 Claude Code:
 ```
-mkdir -p ~/.claude/skills/telrise-anlage-installieren/scripts && cd ~/.claude/skills/telrise-anlage-installieren && curl -fsSLO https://raw.githubusercontent.com/example/telrise/main/.claude/skills/telrise-anlage-installieren/SKILL.md && curl -fsSL -o scripts/vorpruefung.sh https://raw.githubusercontent.com/example/telrise/main/.claude/skills/telrise-anlage-installieren/scripts/vorpruefung.sh
+mkdir -p ~/.claude/skills/telrise-anlage-installieren/scripts && cd ~/.claude/skills/telrise-anlage-installieren && curl -fsSLO https://raw.githubusercontent.com/Twiederh/telrise/main/.claude/skills/telrise-anlage-installieren/SKILL.md && curl -fsSL -o scripts/vorpruefung.sh https://raw.githubusercontent.com/Twiederh/telrise/main/.claude/skills/telrise-anlage-installieren/scripts/vorpruefung.sh
 ```
 Dann in Claude Code: „Installiere den Telrise-Server auf diesem Server“ (oder per SSH auf einem anderen).
 

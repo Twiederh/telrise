@@ -214,13 +214,13 @@ check(r.returncode != 0 and "Kein freies Netz" in r.stderr, "freies_netz: 172.30
 ziel = TMP / "ziel"
 SHA1 = "1" * 40
 SHA2 = "2" * 40
-r = lauf("schreibe_env", SHA1, "192.168.10.5", "172.30.3", IMAGE_PREFIX="ghcr.io/example")
+r = lauf("schreibe_env", SHA1, "192.168.10.5", "172.30.3", IMAGE_PREFIX="ghcr.io/twiederh")
 check(r.returncode == 0, f"schreibe_env: erster Lauf ({r.stderr.strip()})")
 env_datei = ziel / ".env"
 check(stat.S_IMODE(env_datei.stat().st_mode) == 0o600, "schreibe_env: Rechte 0600")
 werte = agent.env_lesen(env_datei)
 for k, v in (("IMAGE_TAG", SHA1), ("HOST_IP", "192.168.10.5"), ("NETZ", "172.30.3"), ("SIP_DOMAIN", "192.168.10.5"),
-             ("WEB_PORT", "8080"), ("COMPOSE_PROFILES", ""), ("IMAGE_PREFIX", "ghcr.io/example"),
+             ("WEB_PORT", "8080"), ("COMPOSE_PROFILES", ""), ("IMAGE_PREFIX", "ghcr.io/twiederh"),
              ("TELRISE_ZIEL", str(ziel))):
     check(werte.get(k) == v, f"schreibe_env: {k}={v!r} ({werte.get(k)!r})")
 geheim = {k: werte.get(k, "") for k in ("AMI_SECRET", "TELRISE_SECRET_KEY", "AGENT_TOKEN", "ARI_PASS")}
@@ -240,7 +240,7 @@ text = env_datei.read_text()
 env_datei.write_text("\n".join(z for z in text.splitlines() if not z.startswith("AGENT_TOKEN=")))  # ohne \n am Ende
 env_datei.chmod(0o644)
 vorher = agent.env_lesen(env_datei)
-r = lauf("schreibe_env", "3" * 40, "10.9.9.9", "172.30.9", IMAGE_PREFIX="ghcr.io/example")
+r = lauf("schreibe_env", "3" * 40, "10.9.9.9", "172.30.9", IMAGE_PREFIX="ghcr.io/twiederh")
 check(r.returncode == 0, f"schreibe_env: zweiter Lauf ({r.stderr.strip()})")
 nachher = agent.env_lesen(env_datei)
 check(all(nachher[k] == v for k, v in vorher.items()), "schreibe_env: vorhandene Werte unverändert")
@@ -331,17 +331,18 @@ for name in agent.BILDER:
         (reg / "example" / name / sha).touch()
     if name != "telrise-recorder":
         (reg / "example" / name / NEU).touch()
+(reg / "twiederh").symlink_to(reg / "example")   # ghcr.io/twiederh und localhost:5000/example sehen dieselben Images
 curl_log = TMP / "curl.log"
-r = lauf("waehle_version", TELRISE_QUELLE=quelle_v, FAKE_REG=reg, CURL_LOG=curl_log, IMAGE_PREFIX="ghcr.io/example")
+r = lauf("waehle_version", TELRISE_QUELLE=quelle_v, FAKE_REG=reg, CURL_LOG=curl_log, IMAGE_PREFIX="ghcr.io/twiederh")
 check(r.returncode == 0 and r.stdout.strip() == MITTE,
       f"waehle_version: neuester Commit mit allen Images ({r.stdout.strip()!r}, {r.stderr.strip()})")
 check("telrise-recorder fehlt" in r.stderr, "waehle_version: nennt das fehlende Image")
 log = curl_log.read_text()
-check("https://ghcr.io/token?scope=repository:example/telrise:pull" in log, "waehle_version: anonymes ghcr-Token")
-check(f"https://ghcr.io/v2/example/telrise/manifests/{MITTE}" in log and " -I " in f" {log} ",
+check("https://ghcr.io/token?scope=repository:twiederh/telrise:pull" in log, "waehle_version: anonymes ghcr-Token")
+check(f"https://ghcr.io/v2/twiederh/telrise/manifests/{MITTE}" in log and " -I " in f" {log} ",
       "waehle_version: HEAD auf das Manifest")
 check("api.github.com" not in log, "waehle_version: mit TELRISE_QUELLE keine Anfrage an GitHub")
-check(log.count("ghcr.io/token?scope=repository:example/telrise:pull") == 1, "waehle_version: Token je Repo einmal")
+check(log.count("ghcr.io/token?scope=repository:twiederh/telrise:pull") == 1, "waehle_version: Token je Repo einmal")
 
 curl_log.write_text("")
 r = lauf("waehle_version", TELRISE_QUELLE=quelle_v, FAKE_REG=TMP / "reg-lokal", CURL_LOG=curl_log,
@@ -355,8 +356,8 @@ r = lauf("waehle_version", TELRISE_QUELLE=quelle_v, FAKE_REG=TMP / "reg-lokal", 
 check(r.stdout.strip() == MITTE, "waehle_version: eigene Registry (IMAGE_PREFIX) entscheidet")
 r = lauf("waehle_version", TELRISE_QUELLE=quelle_v, FAKE_REG=reg, CURL_LOG=curl_log, REG_KAPUTT=1)
 check(r.returncode != 0 and "nicht erreichbar" in r.stderr and not r.stdout, "waehle_version: Registry weg → Abbruch")
-for code, prefix in (("429", "ghcr.io/example"), ("401", "localhost:5000/example"), ("403", "ghcr.io/example"),
-                     ("500", "ghcr.io/example")):
+for code, prefix in (("429", "ghcr.io/twiederh"), ("401", "localhost:5000/example"), ("403", "ghcr.io/twiederh"),
+                     ("500", "ghcr.io/twiederh")):
     r = lauf("waehle_version", TELRISE_QUELLE=quelle_v, FAKE_REG=reg, CURL_LOG=curl_log, REG_CODE=code, IMAGE_PREFIX=prefix)
     check(r.returncode != 0 and f"HTTP {code}" in r.stderr and "nicht erreichbar" in r.stderr and not r.stdout,
           f"waehle_version: Registry antwortet {code} → Abbruch statt ältere Version")
@@ -421,7 +422,7 @@ reihe = [i for i, z in enumerate(dlog) if z in (f"{compose_kopf} pull", f"{compo
 check(len(reihe) == 3 and dlog[reihe[0]].endswith(" pull") and dlog[reihe[1]].startswith("run ")
       and dlog[reihe[2]].endswith("up -d --remove-orphans"), "Hauptablauf: pull, Passwort ablegen, up -d")
 lauf_run = dlog[reihe[1]]
-check(f"-v telrise_config:/data/asterisk" in lauf_run and f"ghcr.io/example/telrise:{NEU}" in lauf_run
+check(f"-v telrise_config:/data/asterisk" in lauf_run and f"ghcr.io/twiederh/telrise:{NEU}" in lauf_run
       and "--network none" in lauf_run, "Hauptablauf: Passwort über das telrise-Image ins Volume config")
 check(pw.group(1) not in "\n".join(dlog), "Hauptablauf: Passwort nicht in den Argumenten von docker")
 check(any(z.startswith("volume create --label com.docker.compose.project=telrise") for z in dlog),
@@ -727,7 +728,7 @@ r, ziel_k, clog, _ = koppeln("ohne-endpunkt", f"200 {json.dumps(ohne_ep)}")
 check(r.returncode == 0 and json.loads((ziel_k / "wg" / "standort.json").read_text())["endpunkt"] == "sip.anlage.test:51820",
       "standort_koppeln: ohne Endpunkt der Zentrale gilt <Name aus --zentrale>:51820")
 r = lauf("standort_compose_adresse", ST_TAG)
-check(r.stdout == f"https://raw.githubusercontent.com/example/telrise/{ST_TAG}/installation/docker-compose.standort.yml",
+check(r.stdout == f"https://raw.githubusercontent.com/Twiederh/telrise/{ST_TAG}/installation/docker-compose.standort.yml",
       f"standort_compose_adresse: GitHub ({r.stdout!r})")
 r = lauf("standort_compose_adresse", ST_TAG, TELRISE_QUELLE="/q/")
 check(r.stdout == f"/q/{ST_TAG}/docker-compose.standort.yml", "standort_compose_adresse: TELRISE_QUELLE")

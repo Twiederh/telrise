@@ -19,7 +19,7 @@
 - **Kein eigenes Image `telrise-wg`** (bräuchte eine Workflow-Änderung, Entscheidung Max „So lassen“): `wg` läuft weiter aus dem Kamailio-Image. `.github/workflows` nicht anfassen.
 - **Beim ersten Koppeln schaltet telrise `STANDORTE=1` selbst ein**, über den vorhandenen Agent-Auftrag `umgebung` (`PUT /umgebung {"STANDORTE": "1"}`). Kein neuer Auftragstyp `standorte`: `umgebung` setzt genau diesen Schlüssel und erzeugt nach `UMGEBUNG_DIENSTE["STANDORTE"]` = kamailio, rtpengine, wg neu (Abweichung vom Entwurf 6.1, im Bericht nennen).
 - Kopplungscode: 128 Bit (`secrets.token_urlsafe(16)`), nur sha256 in der DB, einmalig, gültig 1800 s. Standort-Token 256 Bit (vorhanden), nur sha256. Kopplung und Abruf nur über HTTPS (`/client/v1/`, Traefik).
-- Befehl für den Standort: `curl -fsSL https://raw.githubusercontent.com/example/telrise/<IMAGE_TAG>/installation/install.sh | sudo bash -s -- --standort <Code> --zentrale https://<SIP_GW_NAME>` (`main` statt `<IMAGE_TAG>`, wenn der Tag leer ist).
+- Befehl für den Standort: `curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/<IMAGE_TAG>/installation/install.sh | sudo bash -s -- --standort <Code> --zentrale https://<SIP_GW_NAME>` (`main` statt `<IMAGE_TAG>`, wenn der Tag leer ist).
 - WireGuard-Endpunkt der Zentrale: `<SIP_GW_NAME>:51820`. Tunnelnetz `WG_NETZ` (Standard `10.99.0`), Zentrale `.1`, Standorte ab `.2`.
 - Statusgrenzen (Spec 6.4): Tunnel gesund, wenn der letzte Handshake < 180 s alt ist; Abruf gesund, wenn `zuletzt` < 180 s; Mail bei Tunnelausfall ≥ 600 s, eine je Ausfall, an „Meldung an“ wie B4.
 - Nie echte 110/112 wählen; Notruf nur über `NOTRUF_TEST` (Testanlage).

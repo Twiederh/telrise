@@ -96,9 +96,9 @@ PROJEKT = "cme"
 def projekt_aus_env(env_datei):
     return (env_lesen(env_datei).get("TELRISE_PROJEKT") or "").strip() or "cme"
 PORT = int(os.environ.get("AGENT_PORT", "9095"))
-STANDARD_PREFIX = "ghcr.io/example"
+STANDARD_PREFIX = "ghcr.io/twiederh"
 # GitHub-Repository der Quellen (Versionen, Compose-Dateien), eigene Kopie: TELRISE_REPO in der .env
-GITHUB_REPO = os.environ.get("TELRISE_REPO", "").strip() or "example/telrise"
+GITHUB_REPO = os.environ.get("TELRISE_REPO", "").strip() or "Twiederh/telrise"
 DOCKER_SOCK = "/var/run/docker.sock"
 SICHERUNGEN_BEHALTEN = 5
 PROTOKOLL_MAX = 2000

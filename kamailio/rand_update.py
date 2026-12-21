@@ -33,9 +33,9 @@ PORTAINER = ART == "portainer"
 ZIEL = Path("/ziel")
 ORDNER = Path(os.environ.get("UPDATE_DIR", "/data/update" if PORTAINER else "/ziel/update"))
 WG_DATA = Path(os.environ.get("WG_DATA", "/data/wg"))
-PREFIX = os.environ.get("IMAGE_PREFIX", "").strip() or "ghcr.io/example"
+PREFIX = os.environ.get("IMAGE_PREFIX", "").strip() or "ghcr.io/twiederh"
 QUELLE = os.environ.get("UPDATE_QUELLE", "").strip()             # nur Tests: Ordner oder URL statt GitHub
-GITHUB = "https://raw.githubusercontent.com/" + (os.environ.get("TELRISE_REPO", "").strip() or "example/telrise")
+GITHUB = "https://raw.githubusercontent.com/" + (os.environ.get("TELRISE_REPO", "").strip() or "Twiederh/telrise")
 IMAGES = ("telrise-kamailio", "telrise-rtpengine", "telrise-push-relay")
 ICH = "telrise-rand-update"
 HAUPT = "telrise-rand-kamailio"            # sein Image-Tag gilt als laufende Version

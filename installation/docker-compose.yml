@@ -11,7 +11,7 @@
 #   AGENT_TOKEN    Bearer-Token zwischen telrise und Agent
 #   ARI_PASS       Kennwort des ARI-Benutzers cme (telrise <-> Asterisk, KI-Empfang); fehlt es, kein KI-Empfang
 # Mit Standardwert (optional):
-#   IMAGE_PREFIX (ghcr.io/example), TELRISE_ZIEL (/opt/telrise), COMPOSE_PROFILES (Module: sprache, aufzeichnung,
+#   IMAGE_PREFIX (ghcr.io/twiederh), TELRISE_ZIEL (/opt/telrise), COMPOSE_PROFILES (Module: sprache, aufzeichnung,
 #   abschrift), WEB_PORT (8080), SIP_DOMAIN (anlage.local), TELRISE_PUBLIC_URL, TELRISE_SECRET_KEY, SMTP_HOST, SMTP_PORT,
 #   SMTP_USER, SMTP_PASSWORD, SMTP_FROM, APNS_TEAM_ID, WHISPER_URL (setzt B3 beim Einschalten von „abschrift“,
 #   http://whisper:9000), KAMAILIO_LOG_LEVEL, VM_WHISPER_MODEL (small).
@@ -29,7 +29,7 @@ name: telrise
 
 services:
   web:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-web
     restart: unless-stopped
     ports:
@@ -133,7 +133,7 @@ services:
       - web
 
   asterisk:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-voicemail:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-voicemail:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-asterisk
     cpu_shares: 4096
     restart: unless-stopped
@@ -167,7 +167,7 @@ services:
   # Modul „sprache“: Spracherkennung der Ansagemenüs (sprache_dienst.py, Vosk, Modell im Image), nur im internen Netz.
   # Keine Aufnahme, im Protokoll nur Menü, Wort, Bewertung.
   sprache:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-sprache
     profiles: [sprache]
     command: ["python3", "sprache_dienst.py"]
@@ -185,7 +185,7 @@ services:
   # Modul „ki“: KI-Empfang (ki_agent.py, Pipecat). Spricht mit OpenAI Realtime bzw. Gemini Live; telrise schickt ihm
   # je Gespräch den Ton (WebSocket, Twilio-Format) und führt seine Werkzeuge aus. Kein Port auf dem Host.
   ki-agent:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-ki-agent
     profiles: [ki]
     command: ["python3", "ki_agent.py"]
@@ -202,7 +202,7 @@ services:
   # Modul „aufzeichnung“: wertet die Dateien von Asterisk aus (MP3 links intern / rechts extern, JSON, Abschrift, Mail).
   # Ohne HOST_IP kein SIPREC, nur der Eingang. Asterisk, telrise und der Recorder laufen alle mit uid 10001.
   recorder:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-recorder:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-recorder:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-recorder
     profiles: [aufzeichnung]
     cpu_shares: 4096                       # wie im CME-Stack
@@ -243,7 +243,7 @@ services:
       - anlage
 
   kamailio:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-kamailio
     cpu_shares: 2048
     network_mode: host
@@ -267,7 +267,7 @@ services:
       - rtpengine
 
   rtpengine:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-rtpengine
     cpu_shares: 4096
     network_mode: host
@@ -284,7 +284,7 @@ services:
       TZ: Europe/Berlin
 
   relay:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-relay
     network_mode: host
     restart: unless-stopped
@@ -301,7 +301,7 @@ services:
   # Volume softphone (wg/, peers.conf schreibt telrise). Ohne Standorte (STANDORTE nicht 1) beendet sich der Dienst
   # sofort mit Exit 0 und bleibt aus (restart: on-failure); den ersten Standort schaltet telrise über den Agent ein.
   wg:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-wg
     entrypoint: ["/usr/local/bin/wg.sh", "zentrale"]
     network_mode: host
@@ -321,7 +321,7 @@ services:
   # antwortet nur Absendern aus privaten Netzen. Startet als root nur für Port 69 und wechselt danach auf uid 10001 (cap_drop ALL, NET_BIND_SERVICE/SETUID/SETGID), Dateien nur lesbar;
   # beschreibbar ist allein der Unterordner gesehen (Meldungen über unbekannte Telefone, liest telrise).
   cisco:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-cisco
     profiles: [cisco]
     command: ["python3", "cisco_dienst.py"]
@@ -351,7 +351,7 @@ services:
   # Das Installationsverzeichnis liegt unter demselben Pfad im Container wie auf dem Host, damit `docker compose`
   # im Agent dieselben Pfade benutzt wie der Host (Dateien, Volumes). Kein Port auf dem Host.
   agent:
-    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-agent
     command: ["python3", "agent.py"]
     user: "0"

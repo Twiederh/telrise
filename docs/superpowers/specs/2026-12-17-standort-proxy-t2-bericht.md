@@ -16,7 +16,7 @@ unverändert), ebenso `/client/v1/info`.
   Ohne `SIP_GW_NAME` oder ohne `AGENT_URL`: 409 mit Text. Ist `STANDORTE` aus: 409 `bestaetigen`, bestätigt startet
   telrise den Agent-Auftrag `umgebung` mit genau `{"STANDORTE": "1"}` (erzeugt kamailio, rtpengine, wg neu) und gibt
   `auftrag` zurück.
-- Befehl: `curl -fsSL https://raw.githubusercontent.com/example/telrise/<IMAGE_TAG>/installation/install.sh |
+- Befehl: `curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/<IMAGE_TAG>/installation/install.sh |
   sudo bash -s -- --standort <Code> --zentrale https://<SIP_GW_NAME>` (`main` bei leerem Tag).
 - `POST /client/v1/standort/koppeln` (`{"code", "wg_pub"}`): erst Code prüfen (`hmac.compare_digest` über alle
   Standorte; unbekannt/abgelaufen → 403), dann Schlüssel (400) und `zentrale.pub` (fehlt → 503, Tunnel der Zentrale
