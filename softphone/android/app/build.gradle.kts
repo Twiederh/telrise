@@ -57,10 +57,13 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: verkleinert vor allem die Material-Icons (ohne: 20 MB AAB)
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // keine Symbole im Bundle (sonst über 10 MB für den Upload im Browser)
+            ndk { debugSymbolLevel = "NONE" }
             if (uploadJks.exists()) signingConfig = signingConfigs.getByName("upload")
-            // Symbole der nativen Bibliotheken für Absturzberichte in der Play Console
-            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
 
