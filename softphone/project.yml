@@ -80,6 +80,10 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: $(TELRISE_BUNDLE_ID).call
             CFBundleURLSchemes: [tel, telrise]
+        # Szenen: ohne den Eintrag läuft die App im alten Modus, iPadOS zeigt sie dann nur im Vollbild
+        # (kein Fenster, kein Split View). Ein Fenster genügt, die App hat einen gemeinsamen Gesprächszustand.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     entitlements:
       path: Telrise/Resources/Telrise.entitlements
