@@ -619,7 +619,15 @@ object SipCore {
         am.mode = if (inCall) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL
     }
 
+    /** 0 kein Gespräch, 1 klingelt/wählt, 2 verbunden (für den Typ des Vordergrunddienstes). */
+    fun gespraechsStufe(): Int = when {
+        calls.values.any { it.established } -> 2
+        calls.isNotEmpty() -> 1
+        else -> 0
+    }
+
     private fun notifyChange() {
+        TelriseSipService.instanz?.vordergrund(gespraechsStufe())
         version.intValue++
         onChange?.invoke()
     }
