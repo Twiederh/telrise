@@ -46,6 +46,7 @@ VERSION=$(tr -d " \n" < ../VERSION 2>/dev/null || echo 1.0.0)
 # Bundle-ID, Team und Upload-Adresse: Konfiguration.xcconfig, eigene Werte in Lokal.xcconfig (nicht eingecheckt)
 konf() { local v=""; for f in Konfiguration.xcconfig Lokal.xcconfig; do [ -f $f ] && { local w=$(sed -n "s/^$1 *= *//p" $f | tail -1); [ -n "$w" ] && v=$w; }; done; echo "$v"; }
 TEAM=$(konf TELRISE_TEAM_ID); BUNDLE=$(konf TELRISE_BUNDLE_ID); APPS=$(konf TELRISE_APPS_URL)
+NOTAR=$(konf TELRISE_NOTAR_PROFIL); NOTAR=${NOTAR:-telrise}   # Name des Zugangs für notarytool
 BUILD_INFO="Build $BUILD_NO · $BUILD_HASH · $(date '+%d.%m. %H:%M')"
 say "$BUILD_INFO"
 
@@ -63,14 +64,14 @@ fi
 # Weitergabe: Der normale Bau ist mit dem Entwicklerzertifikat signiert und startet nur auf diesem Mac. Für andere
 # Macs signiert Xcode mit „Developer ID“, und Apple beglaubigt die App (notarytool). Einmalig nötig:
 #   Zertifikat: Xcode → Settings → Accounts → Manage Certificates… → + → Developer ID Application
-#   Zugang:     xcrun notarytool store-credentials telrise --team-id $TEAM
+#   Zugang:     xcrun notarytool store-credentials $NOTAR --team-id $TEAM
 if [ "${WEITERGABE:-0}" = "1" ]; then
   ONLY=mac
   FEHLT=0
   security find-identity -v -p codesigning | grep -q "Developer ID Application:.*($TEAM)" || {
     say "FEHLER: Zertifikat „Developer ID Application“ fehlt (Xcode → Settings → Accounts → Manage Certificates…)"; FEHLT=1; }
-  xcrun notarytool history --keychain-profile telrise >/dev/null 2>&1 || {
-    say "FEHLER: kein Zugang zur Beglaubigung: xcrun notarytool store-credentials telrise --team-id $TEAM"; FEHLT=1; }
+  xcrun notarytool history --keychain-profile $NOTAR >/dev/null 2>&1 || {
+    say "FEHLER: kein Zugang zur Beglaubigung: xcrun notarytool store-credentials $NOTAR --team-id $TEAM"; FEHLT=1; }
   [ $FEHLT = 0 ] || exit 1
 fi
 
@@ -169,9 +170,9 @@ if [ "${WEITERGABE:-0}" = "1" ]; then
   ditto -c -k --keepParent "$APP" "$ZIP"
   beglaubigen() {   # Name, Protokoll, Datei – endet auch bei Ablehnung mit 0, deshalb entscheidet der Status
     schritt "$1 von Apple beglaubigen lassen (dauert einige Minuten)" "$2" \
-      xcrun notarytool submit "$3" --keychain-profile telrise --wait
+      xcrun notarytool submit "$3" --keychain-profile $NOTAR --wait
     grep -q "status: Accepted" "build-logs/$2" || {
-      say "FEHLER: von Apple abgelehnt. Gründe: xcrun notarytool log <id aus build-logs/$2> --keychain-profile telrise"; exit 1; }
+      say "FEHLER: von Apple abgelehnt. Gründe: xcrun notarytool log <id aus build-logs/$2> --keychain-profile $NOTAR"; exit 1; }
   }
   beglaubigen "App" weitergabe-notar.log "$ZIP"
   schritt "Beglaubigung anheften" weitergabe-staple.log xcrun stapler staple "$APP"

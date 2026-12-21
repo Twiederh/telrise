@@ -3,3 +3,5 @@ TELRISE_BUNDLE_ID = com.example.softphone
 TELRISE_TEAM_ID = ABCDE12345
 // Ziel für WEITERGABE=1 (Upload des DMG), leer = kein Upload; nur build.command liest den Wert
 TELRISE_APPS_URL = https://apps.example.com
+// Name des Zugangs für notarytool (xcrun notarytool store-credentials <Name>), Standard telrise
+TELRISE_NOTAR_PROFIL = telrise
