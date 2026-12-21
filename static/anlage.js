@@ -189,7 +189,7 @@ async function api(path, opts = {}) {
     wahl(D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]), nummer)}</select>`;
 
   const geraet = (g) => `<div class="geraet"><span class="mono">${esc(g.name)}</span>
-      <span class="muted">${g.cisco ? `Cisco ${g.cisco.modell === "ata" ? "ATA" : esc(g.cisco.typ || g.cisco.modell)}` : g.art === "telefon" ? "Telefon" : "App"}</span> ${zustand(g.name)}
+      <span class="muted">${g.cisco ? (g.cisco.modell === "webexboard" ? "WebexBoard" : `Cisco ${g.cisco.modell === "ata" ? "ATA" : esc(g.cisco.typ || g.cisco.modell)}`) : g.art === "telefon" ? "Telefon" : "App"}</span> ${zustand(g.name)}
       ${g.art === "telefon" ? "" : `<button class="small" data-act="qr" data-name="${esc(g.name)}">QR-Code</button>`}
       ${offen === `nummer/${g.name}` ? nummerWahl(g, g.nummer || "") : `<button class="small" data-act="auf" data-id="nummer/${esc(g.name)}">Nummer ändern</button>`}
       <button class="small" data-act="kennwort" data-art="${esc(g.art)}" data-name="${esc(g.name)}">Neues Kennwort</button>
@@ -232,14 +232,14 @@ async function api(path, opts = {}) {
     mac, ...(m === "ata" ? { port } : {}) });
   // Felder für Cisco-Telefone (Anlegen und „Übernehmen“ eines gesehenen Geräts); erscheinen nur bei Art „Cisco-Telefon“
   const ciscoFelder = (w = {}) => `<div class="row cisco-felder" ${w.sichtbar ? "" : "hidden"}>
-      <div><label>Modell</label><select name="modell">${wahl([...Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), ["ata", "Cisco ATA 191/192"]], w.modell || "8845")}</select></div>
+      <div><label>Modell</label><select name="modell">${wahl([...Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), ["ata", "Cisco ATA 191/192"], ["webexboard", "WebexBoard"]], w.modell || "8845")}</select></div>
       <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" maxlength="17" placeholder="00AABB112233" value="${esc(w.mac || "")}" ${w.mac && !w.hinweis ? "readonly" : ""}></div>
       <div class="cisco-port" ${w.modell === "ata" ? "" : "hidden"}><label>Port am ATA</label><select name="port">${wahl([["1", "1"], ["2", "2"]], w.port || "1")}</select></div></div>
       ${w.hinweis ? `<div class="hint">${esc(w.hinweis)}</div>` : ""}`;
 
   const formGeraet = (a) => `<form data-form="geraet" data-key="${esc(a.nummer)}">
       <div class="row"><div><label>Art</label><select name="art">${wahl([["app", "App (iPhone, iPad, Mac, Android, Windows)"],
-          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (69xx, 88xx, 8945, 99xx, ATA)"]] : [])], "app")}</select></div>
+          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (69xx, 88xx, 8945, 99xx, ATA, WebexBoard)"]] : [])], "app")}</select></div>
         <div><label>Gerätename (ohne Leerzeichen, eindeutig)</label><input name="name" required maxlength="20" pattern="[A-Za-z0-9]{3,20}"
           title="3 bis 20 Buchstaben und Ziffern" placeholder="iPhoneKueche"></div></div>
       ${D.module && D.module.cisco !== false ? ciscoFelder() : ""}
@@ -493,7 +493,7 @@ async function api(path, opts = {}) {
     }
     const geraete = D.anschluesse.flatMap(a => a.geraete.filter(g => g.cisco).map(g => ({ ...g, nummer: a.nummer })));
     const telefone = D.anschluesse.flatMap(a => a.geraete.filter(g => g.art === "telefon" && !g.cisco).map(g => g.name));
-    const modellName = (c) => c.modell === "ata" ? "Cisco ATA" : `Cisco ${c.typ || c.modell}`;
+    const modellName = (c) => c.modell === "ata" ? "Cisco ATA" : c.modell === "webexboard" ? "WebexBoard" : `Cisco ${c.typ || c.modell}`;
     const templateWahl = (g) => {
       const passend = (CISCO.templates || []).filter(t => t.modell === g.cisco.modell);
       return passend.length ? `<select data-ct-geraet="${esc(g.name)}" aria-label="Template von ${esc(g.name)}">${wahl([["", "keins"], ...passend.map(t => [t.id, t.name])], g.cisco.template || "")}</select>`

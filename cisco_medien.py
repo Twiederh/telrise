@@ -248,7 +248,7 @@ def register(app, ctx: dict) -> None:
                 geraete_je.setdefault(cisco_geraete.typ(c), []).append(name)
         typen = []
         for ty in cisco_web.TYPEN:
-            if not geraete_je.get(ty) and not roh.get(ty):
+            if ty == "webexboard" or (not geraete_je.get(ty) and not roh.get(ty)):   # Board: Firmware nicht über telrise
                 continue
             auswahl = [l for l in vorhanden if ty in cisco_web.firmware_typen(l + ".loads")]
             typen.append({"typ": ty, "name": TYP_NAME.get(ty, ty), "geraete": geraete_je.get(ty, []),

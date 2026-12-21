@@ -11,7 +11,7 @@ from xml.sax.saxutils import escape
 TYPEN_88XX = ("8811", "8841", "8845", "8851", "8861", "8865")
 # Modell (= Telefondatei, Templates) -> Telefontypen (= Firmware). Der Typ, der wie das Modell heißt, steht nicht am Gerät.
 REIHEN = {"8845": TYPEN_88XX, "6901": ("6901", "6911", "6921", "6941", "6945", "6961"), "8945": ("8945",),
-          "9971": ("9951", "9971"), "ata": ("ata",)}
+          "9971": ("9951", "9971"), "ata": ("ata",), "webexboard": ("webexboard",)}
 MODELLE = tuple(REIHEN)
 # Sprache der Menues: Code -> Name des Ordners (SIP_<Name>/); de_DE ist der Standard
 SPRACHE_STANDARD = "de_DE"
@@ -171,7 +171,7 @@ def sprache(code, sprachen=None):
 def _vorlage(modell):
     if modell not in MODELLE:
         raise ValueError("Modell unbekannt")
-    if modell in ("8945", "9971"):       # wie 88xx, ohne deren eigene Optionen
+    if modell in ("8945", "9971", "webexboard"):   # wie 88xx, ohne deren eigene Optionen (Webex Board: RoomOS im CUCM-Modus)
         return re.sub(r"<(lineMode|simplifiedNewCall)>.*?</\1>\n", "", _vorlage("8845"))
     return (VORLAGEN / (modell + ".xml")).read_text(encoding="utf-8")
 

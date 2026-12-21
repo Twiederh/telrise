@@ -32,6 +32,7 @@ MELDEPAUSE = 60          # Sekunden je MAC zwischen zwei Meldungen
 GESEHEN_MAX = 200        # höchstens so viele Meldungen in gesehen/ (die ältesten fallen weg)
 HTTP_TIMEOUT = 10        # Sekunden je HTTP-Verbindung ohne Daten (sonst hält ein stummer Client einen Faden)
 GERAET = re.compile(r"^(?:SEP|ATA)([0-9A-Fa-f]{12})\.cnf\.xml$")
+MAC_KLEIN = re.compile(r"^(SEP|ATA|CTLSEP|ITLSEP)([0-9A-Fa-f]{12})(\.cnf\.xml|\.tlv)$")
 TELEFONDIENST = ".telefondienst"   # schreibt telrise (telefondienst.py): Adresse für /ipphone/…
 TYP_MUSTER = re.compile(r"(?:CP-?|Cisco[- ]?(?:IP[- ]?Phone[- ]?)?)(\d{4})", re.I)
 ATA_MUSTER = re.compile(r"ATA[- ]?19[12]", re.I)
@@ -128,6 +129,10 @@ class Dienst:
             return None
         if rel.parts and (rel.parts[0] == "gesehen" or rel.parts[0].startswith(".")):
             return None
+        if not p.is_file():         # RoomOS (Webex Board) fragt die MAC klein geschrieben an, die Dateien sind groß
+            m = MAC_KLEIN.match(p.name)
+            if m and len(rel.parts) == 1:
+                p = wurzel / f"{m.group(1)}{m.group(2).upper()}{m.group(3)}"
         return p if p.is_file() else None
 
     def telefondienst(self, pfad: str, adresse: str, host: str) -> tuple[int, dict, bytes]:
