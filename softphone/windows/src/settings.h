@@ -7,6 +7,12 @@
 
 struct Json;
 
+// Tischtelefon, das Telrise dieser Rufnummer zugewiesen hat (Name aus der Konfiguration)
+struct DeskPhone {
+	std::string name, modell, adresse;
+	int leitung = 1;
+};
+
 struct Settings {
 	// vom Benutzer
 	std::string telriseURL;         // z.B. https://telrise.example.de
@@ -32,6 +38,8 @@ struct Settings {
 	std::string deskPhoneUser = "telrise";   // Zugang kommt von telrise (info.deskphone)
 	std::string deskPhonePassword;
 	int deskPhoneLine = 1;
+	std::string deskPhoneName;     // gewähltes Telefon (Name wie in Telrise)
+	std::vector<DeskPhone> deskPhones;   // Auswahl, kommt von Telrise (info.deskphone.telefone)
 	std::string keyAnswer = "Key:Speaker", keyHangup = "Key:Speaker", keyHold = "Key:Hold", keyDecline = "Key:Soft3";
 
 	// von telrise
@@ -53,6 +61,8 @@ struct Settings {
 
 	void load();
 	void save() const;
+	// Telefon nach Namen wählen: Adresse, Leitung und Nebenstelle folgen der Liste
+	void selectDeskPhone(const std::string &name);
 
 	bool hasTelrise() const { return !telriseURL.empty() && !appToken.empty(); }
 	bool isConfigured() const { return !extensionNumber.empty() && !cmeHost.empty() && !gatewayHost.empty(); }

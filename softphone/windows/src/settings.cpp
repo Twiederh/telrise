@@ -126,6 +126,28 @@ void Settings::load()
 	deskPhoneUser = RegStr(k, "deskPhoneUser", "telrise");
 	deskPhonePassword = RegSecret(k, "deskPhonePassword");
 	deskPhoneLine = (int)RegNum(k, "deskPhoneLine", 1);
+	deskPhoneName = RegStr(k, "deskPhoneName");
+	deskPhones.clear();
+	{	// je Zeile: Name \t Modell \t Adresse \t Leitung
+		std::string liste = RegStr(k, "deskPhones"), zeile;
+		size_t pos = 0;
+		while (pos < liste.size()) {
+			size_t nl = liste.find('\n', pos);
+			zeile = liste.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+			pos = nl == std::string::npos ? liste.size() : nl + 1;
+			std::vector<std::string> f;
+			size_t a = 0;
+			for (;;) {
+				size_t t = zeile.find('\t', a);
+				f.push_back(zeile.substr(a, t == std::string::npos ? std::string::npos : t - a));
+				if (t == std::string::npos) break;
+				a = t + 1;
+			}
+			if (f.size() < 4 || f[0].empty()) continue;
+			DeskPhone d{ f[0], f[1], f[2], atoi(f[3].c_str()) };
+			deskPhones.push_back(d);
+		}
+	}
 	keyAnswer = RegStr(k, "keyAnswer", "Key:Speaker");
 	keyHangup = RegStr(k, "keyHangup", "Key:Speaker");
 	keyHold = RegStr(k, "keyHold", "Key:Hold");
@@ -177,6 +199,13 @@ void Settings::save() const
 	RegSet(k, "deskPhoneUser", deskPhoneUser);
 	RegSetSecret(k, "deskPhonePassword", deskPhonePassword);
 	RegSet(k, "deskPhoneLine", std::to_string(deskPhoneLine));
+	RegSet(k, "deskPhoneName", deskPhoneName);
+	{
+		std::string liste;
+		for (const DeskPhone &d : deskPhones)
+			liste += d.name + "\t" + d.modell + "\t" + d.adresse + "\t" + std::to_string(d.leitung) + "\n";
+		RegSet(k, "deskPhones", liste);
+	}
 	RegSet(k, "keyAnswer", keyAnswer);
 	RegSet(k, "keyHangup", keyHangup);
 	RegSet(k, "keyHold", keyHold);
@@ -235,14 +264,40 @@ bool Settings::apply(const Json &info)
 		password = a["password"].s();
 		authUser = a["username"].s();
 	}
-	// Zugang für die Tischtelefon-Steuerung (telrise beantwortet die Authentication URL der Telefone)
+	// Zugang und Telefone für die Tischtelefon-Steuerung (Telrise beantwortet die Authentication URL der Telefone)
 	const Json &desk = info["deskphone"];
 	if (!desk["password"].s().empty()) {
 		deskPhoneUser = desk["user"].s("telrise");
 		deskPhonePassword = desk["password"].s();
 	}
+	if (desk.has("telefone")) {   // älterer Server ohne Liste: alte Einstellung bleibt
+		deskPhones.clear();
+		for (const Json &t : desk["telefone"].arr) {
+			DeskPhone d{ t["name"].s(), t["modell"].s(), t["adresse"].s(), (int)t["leitung"].i(1) };
+			if (!d.name.empty())
+				deskPhones.push_back(d);
+		}
+		selectDeskPhone(deskPhoneName);
+	}
 	save();
 	return before != accountFingerprint();
+}
+
+void Settings::selectDeskPhone(const std::string &name)
+{
+	const DeskPhone *t = nullptr;
+	for (const DeskPhone &d : deskPhones)
+		if (d.name == name) t = &d;
+	if (!t && !deskPhones.empty())
+		t = &deskPhones.front();   // gewähltes Telefon gibt es nicht mehr: erstes nehmen
+	if (!t)
+		return;
+	deskPhoneName = t->name;
+	if (!t->adresse.empty())
+		deskPhoneHost = t->adresse;
+	deskPhoneLine = t->leitung < 1 ? 1 : t->leitung;
+	if (!extensionNumber.empty())
+		deskPhoneExtension = extensionNumber;
 }
 
 // --- Autostart, URL-Handler ---

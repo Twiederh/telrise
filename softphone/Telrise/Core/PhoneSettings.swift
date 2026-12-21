@@ -110,14 +110,18 @@ final class PhoneSettings: ObservableObject {
 
     // MARK: macOS / Tischtelefon
     @Published var macMode: MacMode { didSet { save() } }
-    /// IP oder Hostname des Cisco-Telefons (z.B. 8851 am Schreibtisch).
+    /// Gewähltes Tischtelefon: Name aus der Konfiguration in Telrise (Gerätename bzw. Beschreibung des Pools)
+    @Published var deskPhoneName: String { didSet { save() } }
+    /// Telefone, an denen die eigene Nummer hängt (von Telrise, /client/v1/telefone bzw. info.deskphone)
+    @Published var deskPhones: [ClientAPI.DeskPhone] { didSet { save() } }
+    /// Adresse des gewählten Telefons (aus der Liste, nicht von Hand)
     @Published var deskPhoneHost: String { didSet { save() } }
-    /// Nebenstelle des Tischtelefons (für Statusabo / Anzeige), z.B. "10".
+    /// Nebenstelle des Tischtelefons (Statusabo / Anzeige) = eigene Nummer
     @Published var deskPhoneExtension: String { didSet { save() } }
-    /// Zugangsdaten für CGI/Execute (CME: "authentication credential …").
+    /// Zugangsdaten für CGI/Execute: kommen von Telrise, keine Eingabe
     @Published var deskPhoneUser: String { didSet { save() } }
     @Published var deskPhonePassword: String { didSet { save() } }
-    /// Leitung für SendDigits (meist 1).
+    /// Leitungstaste der eigenen Nummer am gewählten Telefon (SendDigits)
     @Published var deskPhoneLine: Int { didSet { save() } }
     /// Tasten-URIs (modellabhängig, daher einstellbar).
     @Published var keyAnswer: String { didSet { save() } }
@@ -183,6 +187,8 @@ final class PhoneSettings: ObservableObject {
         videoCodecs = Self.decode(d.data(forKey: "videoCodecs")) ?? Self.defaultVideo
         videoEnabled = d.object(forKey: "videoEnabled") as? Bool ?? true
         macMode = MacMode(rawValue: d.string(forKey: "macMode") ?? "") ?? .softphone
+        deskPhoneName = d.string(forKey: "deskPhoneName") ?? ""
+        deskPhones = Self.decode(d.data(forKey: "deskPhones")) ?? []
         deskPhoneHost = d.string(forKey: "deskPhoneHost") ?? ""
         deskPhoneExtension = d.string(forKey: "deskPhoneExtension") ?? ""
         deskPhoneUser = d.string(forKey: "deskPhoneUser") ?? "telrise"
@@ -277,7 +283,30 @@ final class PhoneSettings: ObservableObject {
         #endif
     }
 
-    /// Werte aus telrise übernehmen (GET /client/v1/info).
+    /// Zugang und Telefonliste der Telefonsteuerung übernehmen; ohne Auswahl gilt das erste Telefon
+    func applyDesk(_ d: ClientAPI.Info.DeskAuth) {
+        if let pw = d.password, !pw.isEmpty {
+            deskPhoneUser = d.user ?? "telrise"
+            deskPhonePassword = pw
+        }
+        guard let liste = d.telefone else { return }     // älterer Server: alte Einstellung bleibt
+        if liste != deskPhones { deskPhones = liste }
+        if !liste.contains(where: { $0.name == deskPhoneName }), let erstes = liste.first {
+            deskPhoneName = erstes.name
+        }
+        selectDeskPhone(deskPhoneName)
+    }
+
+    /// Telefon nach Namen wählen: Adresse, Leitung und Nebenstelle folgen der Liste
+    func selectDeskPhone(_ name: String) {
+        if deskPhoneName != name { deskPhoneName = name }
+        guard let t = deskPhones.first(where: { $0.name == name }) else { return }
+        if !t.adresse.isEmpty, deskPhoneHost != t.adresse { deskPhoneHost = t.adresse }
+        if deskPhoneLine != max(1, t.leitung) { deskPhoneLine = max(1, t.leitung) }
+        if !extensionNumber.isEmpty, deskPhoneExtension != extensionNumber { deskPhoneExtension = extensionNumber }
+    }
+
+    /// Werte aus Telrise übernehmen (GET /client/v1/info).
     @discardableResult
     func apply(info: ClientAPI.Info) -> Bool {
         let before = accountFingerprint
@@ -311,10 +340,7 @@ final class PhoneSettings: ObservableObject {
             password = pw
             authUser = a.username ?? ""
         }
-        if let d = info.deskphone, let pw = d.password, !pw.isEmpty {
-            deskPhoneUser = d.user ?? "telrise"
-            deskPhonePassword = pw
-        }
+        if let d = info.deskphone { applyDesk(d) }
         #if os(iOS)
         // Push-Schlüssel (nur ohne CME): neuer Schlüssel ersetzt den alten; kennt telrise keinen oder einen
         // anderen, wird der eigene gelöscht – die App meldet sich dann ohne telrise-enc=1 an (Klartext-Push).
@@ -348,9 +374,9 @@ final class PhoneSettings: ObservableObject {
         localPushSSIDs.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
-    private static func decode(_ data: Data?) -> [CodecEntry]? {
+    private static func decode<T: Decodable>(_ data: Data?) -> [T]? {
         guard let data else { return nil }
-        return try? JSONDecoder().decode([CodecEntry].self, from: data)
+        return try? JSONDecoder().decode([T].self, from: data)
     }
 
     private func save() {
@@ -384,6 +410,8 @@ final class PhoneSettings: ObservableObject {
         d.set(try? JSONEncoder().encode(videoCodecs), forKey: "videoCodecs")
         d.set(videoEnabled, forKey: "videoEnabled")
         d.set(macMode.rawValue, forKey: "macMode")
+        d.set(deskPhoneName, forKey: "deskPhoneName")
+        d.set(try? JSONEncoder().encode(deskPhones), forKey: "deskPhones")
         d.set(deskPhoneHost, forKey: "deskPhoneHost")
         d.set(deskPhoneExtension, forKey: "deskPhoneExtension")
         d.set(deskPhoneUser, forKey: "deskPhoneUser")

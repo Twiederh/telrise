@@ -224,7 +224,8 @@ struct MenuPanel: View {
         case .softphone:
             return "\(settings.extensionNumber.isEmpty ? "Softphone" : settings.extensionNumber) · \(sip.registration.label)"
         case .deskPhone:
-            let ext = settings.deskPhoneExtension.isEmpty ? "?" : settings.deskPhoneExtension
+            let ext = !settings.deskPhoneName.isEmpty ? settings.deskPhoneName
+                : (settings.deskPhoneExtension.isEmpty ? "?" : settings.deskPhoneExtension)
             if sip.registration.kannTelefonieren { return "Tischtelefon \(ext) · \(desk.status.state.label)" }
             return "Tischtelefon \(ext) · \(sip.registration.label)"
         }

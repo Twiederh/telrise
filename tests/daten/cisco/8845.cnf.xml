@@ -155,7 +155,7 @@
 <version />
 </phoneService>
 </phoneServices>
-<versionStamp>1596116813</versionStamp>
+<versionStamp>4216281953</versionStamp>
 <userLocale>
 <name>SIP_German_Germany</name>
 <langCode>de_DE</langCode>
@@ -165,7 +165,7 @@
 <name>SIP_Germany</name>
 </networkLocaleInfo>
 <idleTimeout>0</idleTimeout>
-<authenticationURL></authenticationURL>
+<authenticationURL>http://192.0.2.10:6970/ipphone/authenticate</authenticationURL>
 <directoryURL>http://192.0.2.10:6970/ipphone/dir</directoryURL>
 <idleURL></idleURL>
 <servicesURL>http://192.0.2.10:6970/ipphone/vvm</servicesURL>

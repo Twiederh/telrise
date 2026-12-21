@@ -72,9 +72,10 @@ void UpdateStatus()
 	if (!s.gatewayHost.empty())
 		st += "\r\nGateway: " + s.gatewayHost + ":" + std::to_string(s.gatewayPort) + " (" + s.transport + ")";
 	if (s.deskMode && !s.deskPhoneHost.empty()) {
-		st += "\r\nTischtelefon: " + U(DeskStateLabel(DeskGetStatus().state));
+		st += "\r\nTischtelefon " + (s.deskPhoneName.empty() ? s.deskPhoneHost : s.deskPhoneName + " (" + s.deskPhoneHost + ")") +
+		      ": " + U(DeskStateLabel(DeskGetStatus().state));
 		if (s.deskPhonePassword.empty())
-			st += " – Zugang fehlt (kommt von telrise)";
+			st += " – Zugang fehlt (kommt von Telrise)";
 		if (!DeskLastResult().empty())
 			st += " · " + DeskLastResult();
 	}
@@ -128,8 +129,22 @@ void Load()
 	CheckDlgButton(g_win, ID_LOCALREC, s.localRecording);
 	SetDlgItemTextW(g_win, ID_CONTACTS, W(s.contactsFile).c_str());
 	CheckDlgButton(g_win, ID_DESKMODE, s.deskMode);
-	SetDlgItemTextW(g_win, ID_DESKHOST, W(s.deskPhoneHost).c_str());
-	SetDlgItemTextW(g_win, ID_DESKEXT, W(s.deskPhoneExtension).c_str());
+	{	// Telefone, die Telrise dieser Rufnummer zugewiesen hat
+		HWND c = GetDlgItem(g_win, ID_DESKHOST);
+		SendMessageW(c, CB_RESETCONTENT, 0, 0);
+		int cur = 0;
+		for (size_t i = 0; i < s.deskPhones.size(); i++) {
+			const DeskPhone &d = s.deskPhones[i];
+			std::string zeile = d.name;
+			if (!d.modell.empty()) zeile += " – " + d.modell;
+			zeile += d.adresse.empty() ? " (nicht angemeldet)" : " (" + d.adresse + ", Leitung " + std::to_string(d.leitung) + ")";
+			SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)W(zeile).c_str());
+			if (d.name == s.deskPhoneName) cur = (int)i;
+		}
+		if (s.deskPhones.empty())
+			SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)L"Kein Tischtelefon für diese Nummer in Telrise");
+		SendMessageW(c, CB_SETCURSEL, cur, 0);
+	}
 	UpdateStatus();
 }
 
@@ -157,12 +172,18 @@ bool SaveAndApply()
 		return false;
 	}
 	std::string mic = ComboId(ID_MIC, g_mics), spk = ComboId(ID_SPK, g_spks), cam = ComboId(ID_CAM, g_cams);
-	std::string contacts = Text(ID_CONTACTS), deskHost = Text(ID_DESKHOST), deskExt = Text(ID_DESKEXT);
+	std::string contacts = Text(ID_CONTACTS), deskName;
 	bool deskMode = Checked(ID_DESKMODE);
-	if (deskMode && (deskHost.empty() || deskExt.empty())) {
-		MessageBoxW(g_win, L"Für das Tischtelefon bitte Adresse (IP) und Nebenstelle des Telefons eintragen.", L"Telrise Softphone",
-		            MB_ICONINFORMATION);
-		return false;
+	{
+		Settings s = SettingsCopy();
+		int sel = (int)SendDlgItemMessageW(g_win, ID_DESKHOST, CB_GETCURSEL, 0, 0);
+		if (sel >= 0 && sel < (int)s.deskPhones.size())
+			deskName = s.deskPhones[sel].name;
+		if (deskMode && s.deskPhones.empty() && s.deskPhoneHost.empty()) {
+			MessageBoxW(g_win, L"Telrise meldet für diese Nummer kein steuerbares Tischtelefon.", L"Telrise Softphone",
+			            MB_ICONINFORMATION);
+			return false;
+		}
 	}
 	bool audioChanged, camChanged, contactsChanged, deskChanged;
 	{
@@ -190,10 +211,10 @@ bool SaveAndApply()
 		s.localRecording = Checked(ID_LOCALREC);
 		contactsChanged = contacts != s.contactsFile;
 		s.contactsFile = contacts;
-		deskChanged = deskMode != s.deskMode || deskHost != s.deskPhoneHost || deskExt != s.deskPhoneExtension;
+		std::string vorher = s.deskPhoneName + "|" + s.deskPhoneHost + "|" + s.deskPhoneExtension;
+		s.selectDeskPhone(deskName.empty() ? s.deskPhoneName : deskName);
+		deskChanged = deskMode != s.deskMode || vorher != s.deskPhoneName + "|" + s.deskPhoneHost + "|" + s.deskPhoneExtension;
 		s.deskMode = deskMode;
-		s.deskPhoneHost = deskHost;
-		s.deskPhoneExtension = deskExt;
 		s.provisioningStatus = "Wird von telrise geholt …";
 		s.save();
 	}
@@ -333,10 +354,9 @@ void Create()
 	Label(L"Tischtelefon", pad, y, lw);
 	Check(ID_DESKMODE, L"Anrufe über das Tischtelefon führen (Cisco XML)", x2, y, fw);
 	y += S(28);
-	Label(L"Telefon-Adresse", pad, y, lw);
-	Edit(ID_DESKHOST, x2, y, S(150));
-	Label(L"Nebenstelle", x2 + S(160), y, S(80));
-	Edit(ID_DESKEXT, x2 + S(240), y, fw - S(240));
+	Label(L"Telefon", pad, y, lw);
+	CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, x2, y, fw, S(300),
+	                g_win, (HMENU)(INT_PTR)ID_DESKHOST, g_app.inst, nullptr);
 	y += row + S(10);
 
 	CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT, pad, y, cw - 2 * pad, S(70), g_win, (HMENU)ID_STATUS,
