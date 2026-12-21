@@ -20,8 +20,178 @@ index e1d5ed2..291d3d8 100644
  int  ua_add_custom_hdr(struct ua *ua, const struct pl *name,
  		       const struct pl *value);
  int  ua_rm_custom_hdr(struct ua *ua, struct pl *name);
+diff --git a/modules/audiounit/audiounit.c b/modules/audiounit/audiounit.c
+index a705b49..1f3780f 100644
+--- a/modules/audiounit/audiounit.c
++++ b/modules/audiounit/audiounit.c
+@@ -29,6 +29,9 @@ struct conv_buf {
+ 
+ AudioComponent audiounit_comp_io;
+ AudioComponent audiounit_comp_conv;
++/* Telrise: ein Player oder Recorder ist gescheitert (telrisesip baut den Ton
++ * nach der Freigabe durch CallKit nur dann neu auf) */
++bool audiounit_fehler;
+ 
+ static struct auplay *auplay;
+ static struct ausrc *ausrc;
+diff --git a/modules/audiounit/audiounit.h b/modules/audiounit/audiounit.h
+index c719df3..7503794 100644
+--- a/modules/audiounit/audiounit.h
++++ b/modules/audiounit/audiounit.h
+@@ -10,6 +10,7 @@
+ 
+ extern AudioComponent audiounit_comp_io;
+ extern AudioComponent audiounit_comp_conv;
++extern bool audiounit_fehler;
+ 
+ 
+ struct audiosess;
+diff --git a/modules/audiounit/player.c b/modules/audiounit/player.c
+index 4bc168d..fc987f0 100644
+--- a/modules/audiounit/player.c
++++ b/modules/audiounit/player.c
+@@ -206,6 +206,7 @@ int audiounit_player_alloc(struct auplay_st **stp, const struct auplay *ap,
+ 
+  out:
+ 	if (ret) {
++		audiounit_fehler = true;
+ 		warning("audiounit: player failed: %d (%c%c%c%c)\n", ret,
+ 			ret>>24, ret>>16, ret>>8, ret);
+ 		err = ENODEV;
+diff --git a/modules/audiounit/recorder.c b/modules/audiounit/recorder.c
+index ced3d4b..02f1190 100644
+--- a/modules/audiounit/recorder.c
++++ b/modules/audiounit/recorder.c
+@@ -24,6 +24,8 @@ struct ausrc_st {
+ 	ausrc_read_h *rh;
+ 	struct conv_buf *buf;
+ 	void *arg;
++	struct tmr tmr_start;   /* Telrise: späterer Start (Vision Pro) */
++	int versuche;
+ };
+ 
+ 
+@@ -31,6 +33,8 @@ static void ausrc_destructor(void *arg)
+ {
+ 	struct ausrc_st *st = arg;
+ 
++	tmr_cancel(&st->tmr_start);
++
+ 	mtx_lock(&st->mutex);
+ 	st->rh = NULL;
+ 	mtx_unlock(&st->mutex);
+@@ -167,6 +171,28 @@ static OSStatus convert_callback(void *inRefCon,
+ }
+ 
+ 
++/* Telrise: Die Vision Pro lehnt den Start der Aufnahme bei ausgehenden
++ * Anrufen zunächst ab (-10875, CallKit hat die Sitzung schon beim Klingeln
++ * freigegeben). Statt das Gespräch zu beenden, später erneut versuchen. */
++static void start_spaeter(void *arg)
++{
++	struct ausrc_st *st = arg;
++	OSStatus ret = AudioOutputUnitStart(st->au_in);
++
++	++st->versuche;
++	if (!ret) {
++		info("audiounit: record gestartet nach %d Versuchen\n",
++		     st->versuche);
++		return;
++	}
++	if (st->versuche < 50) {
++		tmr_start(&st->tmr_start, 200, start_spaeter, st);
++		return;
++	}
++	warning("audiounit: record startet nicht (%d), aufgegeben\n", ret);
++}
++
++
+ static void interrupt_handler(bool interrupted, void *arg)
+ {
+ 	struct ausrc_st *st = arg;
+@@ -239,7 +265,16 @@ int audiounit_recorder_alloc(struct ausrc_st **stp, const struct ausrc *as,
+ 	if (err)
+ 		goto out;
+ 
+-	ret = AudioComponentInstanceNew(audiounit_comp_io, &st->au_in);
++#if TARGET_OS_IPHONE
++	AudioComponent comp = audiounit_comp_io;
++	int schritt = 0;
++#define SCHRITT(n) schritt = (n)
++#else
++	AudioComponent comp = audiounit_comp_io;
++#define SCHRITT(n)
++#endif
++	SCHRITT(1);
++	ret = AudioComponentInstanceNew(comp, &st->au_in);
+ 	if (ret)
+ 		goto out;
+ 
+@@ -278,7 +313,22 @@ int audiounit_recorder_alloc(struct ausrc_st **stp, const struct ausrc *as,
+ #endif
+ 
+ #if TARGET_OS_IPHONE
+-	hw_srate = prm->srate;
++	/* Telrise: Aufnahme mit der Rate der Hardware, der Konverter rechnet um.
++	 * Die Vision Pro startet das Mikrofon nur mit dieser Rate (16 kHz für
++	 * G.722 → record failed -10875, 21.12.). */
++	{
++		AudioStreamBasicDescription hw_fmt;
++		UInt32 hw_fmt_size = sizeof(hw_fmt);
++		memset(&hw_fmt, 0, sizeof(hw_fmt));
++		if (!AudioUnitGetProperty(st->au_in,
++					  kAudioUnitProperty_StreamFormat,
++					  kAudioUnitScope_Input, inputBus,
++					  &hw_fmt, &hw_fmt_size)
++		    && hw_fmt.mSampleRate >= 8000.0)
++			hw_srate = hw_fmt.mSampleRate;
++		else
++			hw_srate = prm->srate;
++	}
+ 	(void)hw_size;
+ #else
+ 	ret = AudioUnitGetProperty(st->au_in,
+@@ -320,6 +370,7 @@ int audiounit_recorder_alloc(struct ausrc_st **stp, const struct ausrc *as,
+ 		goto out;
+ 
+ 	/* NOTE: done after desc */
++	SCHRITT(2);
+ 	ret = AudioUnitInitialize(st->au_in);
+ 	if (ret)
+ 		goto out;
+@@ -376,16 +427,30 @@ int audiounit_recorder_alloc(struct ausrc_st **stp, const struct ausrc *as,
+ 	if (ret)
+ 		goto out;
+ 
++	SCHRITT(3);
+ 	ret = AudioUnitInitialize(st->au_conv);
+ 	if (ret)
+ 		goto out;
+ 
++	SCHRITT(4);
+ 	ret = AudioOutputUnitStart(st->au_in);
+ 	if (ret)
+ 		goto out;
+ 
+  out:
++#if TARGET_OS_IPHONE
++	if (ret && !err && schritt == 4) {
++		warning("audiounit: record Start abgelehnt (%d), "
++			"versuche es weiter\n", ret);
++		st->versuche = 0;
++		tmr_start(&st->tmr_start, 200, start_spaeter, st);
++		ret = 0;
++	}
++	else if (ret)
++		warning("audiounit: record Schritt %d\n", schritt);
++#endif
+ 	if (ret) {
++		audiounit_fehler = true;
+ 		warning("audiounit: record failed: %d (%c%c%c%c)\n", ret,
+ 			ret>>24, ret>>16, ret>>8, ret);
+ 		err = ENODEV;
 diff --git a/src/call.c b/src/call.c
-index 9c14665..314fa06 100644
+index 9c14665..cede843 100644
 --- a/src/call.c
 +++ b/src/call.c
 @@ -36,6 +36,7 @@ struct call {
@@ -172,7 +342,7 @@ index c22060e..ee61271 100644
  void call_set_xrtpstat(struct call *call);
  void call_set_custom_hdrs(struct call *call, const struct list *hdrs);
 diff --git a/src/ua.c b/src/ua.c
-index 4d8441c..da6dc8a 100644
+index 4d8441c..236c06b 100644
 --- a/src/ua.c
 +++ b/src/ua.c
 @@ -245,6 +245,38 @@ static int start_register(struct ua *ua, bool fallback)
@@ -215,7 +385,7 @@ index 4d8441c..da6dc8a 100644
   * Start registration of a User-Agent
   *
 diff --git a/src/video.c b/src/video.c
-index 545ce50..e5e6c7f 100644
+index 545ce50..26e760f 100644
 --- a/src/video.c
 +++ b/src/video.c
 @@ -281,6 +281,11 @@ static void video_destructor(void *arg)

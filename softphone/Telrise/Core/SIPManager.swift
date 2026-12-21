@@ -987,6 +987,20 @@ final class SIPManager: ObservableObject {
     /// CallKit hat die Audio-Sitzung aktiviert bzw. beendet: Audio-Units starten/stoppen
     func audioSession(active: Bool) {
         log("Audio-Sitzung \(active ? "aktiv" : "inaktiv") (CallKit)")
+        if active {
+            let s = AVAudioSession.sharedInstance()
+            // Videogespräch: Modus videoChat (Vision Pro: mit voiceChat scheiterte das Mikrofon beim Annehmen
+            // mit Video, audiounit record -10875, 21.12. – Versuch)
+            let video = calls.contains { $0.hasVideo }
+            let mode: AVAudioSession.Mode = video ? .videoChat : .voiceChat
+            if s.mode != mode {
+                do { try s.setMode(mode) } catch { log("Audio-Sitzung: Modus \(mode.rawValue): \(error.localizedDescription)") }
+            }
+            log("Audio-Sitzung: \(s.category.rawValue)/\(s.mode.rawValue), Eingang \(s.isInputAvailable ? "da" : "fehlt") "
+                + "(\(s.currentRoute.inputs.map { $0.portType.rawValue }.joined(separator: ","))), "
+                + "Ausgang \(s.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ",")), "
+                + "\(Int(s.sampleRate)) Hz, Video \(video)")
+        }
         _ = telrisesip_audio_session(active)
     }
 

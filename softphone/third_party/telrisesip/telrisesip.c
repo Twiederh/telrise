@@ -1316,6 +1316,7 @@ int telrisesip_set_instance(const char *uuid)
 #if TARGET_OS_IPHONE
 /* modules/audiounit/sess.c: stoppt (true) bzw. startet (false) alle Audio-Units */
 void audiosess_interrupt(bool interrupted);
+extern bool audiounit_fehler;
 
 static int do_audio_session(void *p)
 {
@@ -1324,6 +1325,11 @@ static int do_audio_session(void *p)
 	audiosess_interrupt(!active);
 	if (!active)
 		return 0;
+	/* Nur neu aufbauen, wenn vorher etwas gescheitert ist: Der Neustart wartete auf der Vision Pro, bis die
+	 * Kamera lief (18 s), und hielt so lange den baresip-Thread samt ACK und Video auf (21.12.). */
+	if (!audiounit_fehler)
+		return 0;
+	audiounit_fehler = false;
 	/* Ton neu aufbauen: Startete er vor der Freigabe durch CallKit (Annehmen kommt vor didActivate),
 	 * lehnte iOS die Audio-Units ab ('!pri'), und audio_update brach ab – ohne Player, Mikrofon
 	 * und Empfang. */

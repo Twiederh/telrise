@@ -95,6 +95,7 @@ struct vidsrc_st {
 @interface TelriseCamDelegate : NSObject <AVCaptureVideoDataOutputSampleBufferDelegate>
 @property (nonatomic, assign) struct vidsrc_st *st;
 @property (atomic, assign) unsigned frames;   /* gelieferte Bilder (Prüfung, ob die Kamera wirklich läuft) */
+@property (nonatomic, strong) AVCaptureSession *session;   /* nur auf cam_session_queue */
 #if TARGET_OS_IPHONE
 @property (nonatomic, weak) AVCaptureConnection *conn;
 @property (nonatomic, strong) id rot;      /* AVCaptureDeviceRotationCoordinator (iOS 17) */
@@ -103,6 +104,9 @@ struct vidsrc_st {
 
 #if TARGET_OS_IPHONE
 static NSString *const ROT_KEY = @"videoRotationAngleForHorizonLevelCapture";
+/* Zuletzt gemessene Lage: gilt schon für die ersten Bilder, bis der Koordinator antwortet (Vision Pro: Bild lag
+ * sonst anfangs auf der Seite, 21.12.) */
+static CGFloat letzter_winkel = -1;
 #endif
 
 @implementation TelriseCamDelegate
@@ -117,6 +121,9 @@ static NSString *const ROT_KEY = @"videoRotationAngleForHorizonLevelCapture";
 		if (!rc || !c)
 			return;
 		CGFloat a = rc.videoRotationAngleForHorizonLevelCapture;
+		if (letzter_winkel != a)
+			[NSUserDefaults.standardUserDefaults setDouble:a forKey:@"telriseKameraWinkel"];
+		letzter_winkel = a;
 		info("telrisevideo: Lage des Geräts %d Grad, Kamera %d Grad%s\n", (int)a, (int)c.videoRotationAngle,
 		     [c isVideoRotationAngleSupported:a] ? "" : " (nicht unterstützt)");
 		if (c.videoRotationAngle != a && [c isVideoRotationAngleSupported:a]) {
@@ -205,11 +212,13 @@ static void cam_destructor(void *arg)
 	}
 	else
 		d.st = NULL;
-	if (st->session) {
+	if (d) {
 		/* Nicht warten: stopRunning dauert, und baresip schickt das BYE erst nach dem Abbau der Medien
-		 * (Auflegen dauerte ~5 s). Die Queue hält die Reihenfolge zu einem noch laufenden startRunning. */
-		AVCaptureSession *s = CFBridgingRelease(st->session);
-		dispatch_async(cam_session_queue(), ^{ [s stopRunning]; });
+		 * (Auflegen dauerte ~5 s). Die Queue hält die Reihenfolge zum Aufbau und zu startRunning. */
+		dispatch_async(cam_session_queue(), ^{
+			[d.session stopRunning];
+			d.session = nil;
+		});
 	}
 	if (d) {
 #if TARGET_OS_IPHONE
@@ -302,17 +311,31 @@ static int cam_alloc(struct vidsrc_st **stp, const struct vidsrc *vs, struct vid
 			mem_deref(st);
 			return ENODEV;
 		}
+		/* Aufbau der Sitzung auf cam_session_queue: Auf der Vision Pro dauerte er 18 s (21.12.). Im
+		 * baresip-Thread stand so lange alles, das Mikrofon startete erst danach, Anrufe mit Video kamen
+		 * erst nach dieser Zeit zustande. */
+		TelriseCamDelegate *d = [[TelriseCamDelegate alloc] init];
+		d.st = st;
+		dispatch_queue_t q = dispatch_queue_create("telrisevideo.camera", DISPATCH_QUEUE_SERIAL);
+		st->delegate = (void *)CFBridgingRetain(d);
+		st->queue = (void *)CFBridgingRetain(q);
+		const double fps = prm ? prm->fps : 0;
+		NSString *preset = (size && size->w >= 1280) ? AVCaptureSessionPreset1280x720
+			: AVCaptureSessionPreset640x480;
+		dispatch_async(cam_session_queue(), ^{ @autoreleasepool {
+		if (!d.st)
+			return;
 		NSError *e = nil;
 		AVCaptureDeviceInput *in = [AVCaptureDeviceInput deviceInputWithDevice:cam error:&e];
 		if (!in) {
 			warning("telrisevideo: Kamera %s: %s\n", cam.localizedName.UTF8String,
 				e.localizedDescription.UTF8String);
-			mem_deref(st);
-			return EACCES;
+			return;
 		}
 		AVCaptureSession *s = [[AVCaptureSession alloc] init];
-		NSString *preset = (size && size->w >= 1280) ? AVCaptureSessionPreset1280x720
-			: AVCaptureSessionPreset640x480;
+#if TARGET_OS_IPHONE
+		s.automaticallyConfiguresApplicationAudioSession = NO;
+#endif
 		if ([s canSetSessionPreset:preset])
 			s.sessionPreset = preset;
 		if ([s canAddInput:in])
@@ -321,20 +344,50 @@ static int cam_alloc(struct vidsrc_st **stp, const struct vidsrc *vs, struct vid
 		out.videoSettings = @{ (id)kCVPixelBufferPixelFormatTypeKey:
 				       @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) };
 		out.alwaysDiscardsLateVideoFrames = YES;
-		TelriseCamDelegate *d = [[TelriseCamDelegate alloc] init];
-		d.st = st;
-		dispatch_queue_t q = dispatch_queue_create("telrisevideo.camera", DISPATCH_QUEUE_SERIAL);
 		[out setSampleBufferDelegate:d queue:q];
 		if ([s canAddOutput:out])
 			[s addOutput:out];
 		AVCaptureConnection *c = [out connectionWithMediaType:AVMediaTypeVideo];
 #if TARGET_OS_IPHONE
-		/* Ausrichtung folgt dem Gerät (hoch/quer), nicht mehr fest Hochformat */
-		/* AVCaptureDeviceRotationCoordinator ist an den Hauptthread gebunden. cam_alloc läuft im baresip-Thread,
-		 * während der Hauptthread beim Annehmen auf diesen wartet (telrisesip run()) – direkt angelegt hingen beide
-		 * fest (Build 357–362: Anruf mit Video ließ sich auf iPhone/Vision Pro nicht annehmen). Deshalb asynchron. */
+		/* Ausrichtung folgt dem Gerät. Bis der Koordinator antwortet, gilt die zuletzt gemessene Lage. */
 		if (@available(iOS 17.0, *)) {
 			d.conn = c;
+			if (letzter_winkel < 0 && [NSUserDefaults.standardUserDefaults objectForKey:@"telriseKameraWinkel"])
+				letzter_winkel = [NSUserDefaults.standardUserDefaults doubleForKey:@"telriseKameraWinkel"];
+			if (letzter_winkel >= 0 && [c isVideoRotationAngleSupported:letzter_winkel])
+				c.videoRotationAngle = letzter_winkel;
+		}
+#endif
+		(void)c;
+		/* Bildrate nur setzen, wenn ein Bereich des aktuellen Formats sie abdeckt (min UND max) – sonst
+		 * wirft AVFoundation NSInvalidArgumentException und die App stürzt ab (Mac, 28.11., Build 342/353) */
+		if (fps > 0 && [cam lockForConfiguration:nil]) {
+			@try {
+				for (AVFrameRateRange *r in cam.activeFormat.videoSupportedFrameRateRanges) {
+					if (r.minFrameRate <= fps && fps <= r.maxFrameRate) {
+						CMTime dur = CMTimeMakeWithSeconds(1.0 / fps, 1000000);
+						if (CMTimeCompare(dur, r.minFrameDuration) < 0)
+							dur = r.minFrameDuration;
+						if (CMTimeCompare(dur, r.maxFrameDuration) > 0)
+							dur = r.maxFrameDuration;
+						cam.activeVideoMinFrameDuration = dur;
+						break;
+					}
+				}
+			}
+			@catch (NSException *ex) {
+				warning("telrisevideo: Bildrate %.0f nicht einstellbar (%s)\n", fps, ex.reason.UTF8String);
+			}
+			[cam unlockForConfiguration];
+		}
+		d.session = s;
+		[s startRunning];
+		info("telrisevideo: Kamera %s (%s) gestartet\n", cam.localizedName.UTF8String, preset.UTF8String);
+#if TARGET_OS_IPHONE
+		/* AVCaptureDeviceRotationCoordinator ist an den Hauptthread gebunden und wartete dort auf der Vision Pro,
+		 * bis die Kamera lief (18 s). Der baresip-Thread wartet zeitweise auf den Hauptthread: Gespräch und
+		 * Video standen so lange (21.12.). Deshalb erst nach startRunning anlegen. */
+		if (@available(iOS 17.0, *)) {
 			dispatch_async(dispatch_get_main_queue(), ^{
 				if (!d.st || !d.conn) {
 					info("telrisevideo: Drehung: Kamera schon wieder zu\n");
@@ -348,42 +401,17 @@ static int cam_alloc(struct vidsrc_st **stp, const struct vidsrc *vs, struct vid
 			});
 		}
 #endif
-		(void)c;
-		/* Bildrate nur setzen, wenn ein Bereich des aktuellen Formats sie abdeckt (min UND max) – sonst
-		 * wirft AVFoundation NSInvalidArgumentException und die App stürzt ab (Mac, 28.11., Build 342/353) */
-		if (prm && prm->fps > 0 && [cam lockForConfiguration:nil]) {
-			@try {
-				for (AVFrameRateRange *r in cam.activeFormat.videoSupportedFrameRateRanges) {
-					if (r.minFrameRate <= prm->fps && prm->fps <= r.maxFrameRate) {
-						CMTime dur = CMTimeMakeWithSeconds(1.0 / prm->fps, 1000000);
-						if (CMTimeCompare(dur, r.minFrameDuration) < 0)
-							dur = r.minFrameDuration;
-						if (CMTimeCompare(dur, r.maxFrameDuration) > 0)
-							dur = r.maxFrameDuration;
-						cam.activeVideoMinFrameDuration = dur;
-						break;
-					}
-				}
-			}
-			@catch (NSException *ex) {
-				warning("telrisevideo: Bildrate %.0f nicht einstellbar (%s)\n", prm->fps, ex.reason.UTF8String);
-			}
-			[cam unlockForConfiguration];
-		}
-		st->session = (void *)CFBridgingRetain(s);
-		st->delegate = (void *)CFBridgingRetain(d);
-		st->queue = (void *)CFBridgingRetain(q);
-		dispatch_async(cam_session_queue(), ^{ [s startRunning]; });
 		/* Nach dem Bildschirmteilen lief die Sitzung laut AVFoundation, lieferte aber kein Bild (Mac, 29.11.).
 		 * Kommt nach 3 s nichts, die Sitzung einmal neu starten. */
 		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), cam_session_queue(), ^{
-			if (!d.st || d.frames > 0)
+			if (!d.st || !d.session || d.frames > 0)
 				return;
 			warning("telrisevideo: Kamera liefert kein Bild (läuft: %d) – Neustart\n",
 				s.isRunning);
 			[s stopRunning];
 			[s startRunning];
 		});
+		}});
 		info("telrisevideo: Kamera %s (%s)\n", cam.localizedName.UTF8String, preset.UTF8String);
 	}
 	*stp = st;
