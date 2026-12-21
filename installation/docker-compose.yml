@@ -82,7 +82,6 @@ services:
       TELRISE_REPO: ${TELRISE_REPO:-}       # GitHub-Repository der Quellen (Befehl für die Proxys)
       AGENT_URL: http://${NETZ}.13:9095     # Dienste-Agent (Status, Protokoll, Neustart, Module, Update, Sicherung)
       AGENT_TOKEN: ${AGENT_TOKEN:?AGENT_TOKEN setzen}
-      TELRISE_REPO: ${TELRISE_REPO:-}
       TZ: Europe/Berlin
     volumes:
       - config:/data/asterisk
