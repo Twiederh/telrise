@@ -265,7 +265,7 @@ void Handle(const DeskStatus &n)
 	if (old.state == DeskState::Busy && n.state == DeskState::Idle)
 		SetPending("");   // Gespräch nach Wahl vom PC beendet
 	g_status = n;
-	Log("Tischtelefon " + g_settings.deskPhoneExtension + ": " + U(DeskStateLabel(n.state)) +
+	Log("Tischtelefon " + (g_settings.deskPhoneName.empty() ? g_settings.deskPhoneExtension : g_settings.deskPhoneName) + ": " + U(DeskStateLabel(n.state)) +
 	    (n.remoteNumber.empty() ? "" : " " + n.remoteNumber));
 	g_sip.Changed();   // Anruf-Fenster zeigt den Zustand
 }

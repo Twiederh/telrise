@@ -224,17 +224,44 @@ private struct DeskPhoneTab: View {
     @EnvironmentObject private var settings: PhoneSettings
     @EnvironmentObject private var desk: DeskPhoneController
     @State private var rawURI = ""
+    @State private var laden = false
+    @State private var fehler = ""
+
+    private func neuLaden() async {
+        laden = true; fehler = ""
+        defer { laden = false }
+        do {
+            let d = try await ClientAPI.telefone(ext: settings.extensionNumber)
+            settings.applyDesk(d)
+            desk.startMonitoring()
+        } catch { fehler = "Liste nicht geladen: \(error.localizedDescription)" }
+    }
 
     var body: some View {
         Form {
             Section {
-                TextField("IP / Hostname des Telefons", text: $settings.deskPhoneHost)
-                TextField("Nebenstelle des Telefons", text: $settings.deskPhoneExtension)
-                TextField("Benutzer", text: $settings.deskPhoneUser)
-                SecureField("Passwort", text: $settings.deskPhonePassword)
-                Stepper("Leitung \(settings.deskPhoneLine)", value: $settings.deskPhoneLine, in: 1...16)
-            } header: { Text("Cisco-Telefon") } footer: {
-                Text("Steuerung über Cisco XML (POST /CGI/Execute). Das Telefon prüft Benutzer und Passwort über die Authentication URL von cme-web – beides kommt automatisch aus cme-web (Tab Softphone → Tischtelefon-Steuerung).")
+                if settings.deskPhones.isEmpty {
+                    Text(laden ? "Lade Telefone …" : "Telrise meldet für \(settings.extensionNumber.isEmpty ? "diese Nummer" : settings.extensionNumber) kein steuerbares Tischtelefon.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker("Telefon", selection: Binding(
+                        get: { settings.deskPhoneName },
+                        set: { settings.selectDeskPhone($0); desk.startMonitoring() })) {
+                        ForEach(settings.deskPhones) { t in Text(t.name).tag(t.name) }
+                    }
+                    if let t = settings.deskPhones.first(where: { $0.name == settings.deskPhoneName }) {
+                        LabeledContent("Modell", value: t.modell.isEmpty ? "–" : t.modell)
+                        LabeledContent("Adresse", value: t.adresse.isEmpty ? "nicht angemeldet" : t.adresse)
+                        LabeledContent("Leitung", value: "\(max(1, t.leitung))")
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button("Liste neu laden") { Task { await neuLaden() } }.disabled(laden)
+                }
+                if !fehler.isEmpty { Text(fehler).font(.caption).foregroundStyle(.red) }
+            } header: { Text("Tischtelefon") } footer: {
+                Text("Zur Auswahl stehen die Telefone, denen in Telrise diese Rufnummer zugewiesen ist (Name aus der Konfiguration). Adresse, Leitung und Zugang kommen automatisch aus Telrise, ein Passwort ist nicht nötig.")
             }
             Section {
                 TextField("Annehmen", text: $settings.keyAnswer)
@@ -264,6 +291,7 @@ private struct DeskPhoneTab: View {
             }
         }
         .formStyle(.grouped)
+        .task { await neuLaden() }
     }
 }
 

@@ -1010,6 +1010,9 @@ def create_app(router, web_user: str = "", web_pass: str = "") -> Flask:
             threading.Thread(target=refresh_background, daemon=True).start()
         return {**state["cache"], "dirty": state["dirty"], "errors": state["cache"].get("errors", []) + db.problems()}
 
+    # Telefone der CME samt Adresse und Leitungen (Telefonsteuerung der Apps, phoneapp.tischtelefone)
+    app.config["CME_TELEFONE"] = lambda: get_status()["phones"]
+
     # Treiber der Telefonanlage (ANLAGE), die Module holen ihn sich bei Bedarf aus app.config
     import anlage
     demo = isinstance(router, DemoRouter)

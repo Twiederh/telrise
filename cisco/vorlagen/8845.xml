@@ -165,7 +165,7 @@
 <name>SIP_Germany</name>
 </networkLocaleInfo>
 <idleTimeout>0</idleTimeout>
-<authenticationURL></authenticationURL>
+<authenticationURL>http://{{HOST}}:6970/ipphone/authenticate</authenticationURL>
 <directoryURL>http://{{HOST}}:6970/ipphone/dir</directoryURL>
 <idleURL></idleURL>
 <servicesURL>http://{{HOST}}:6970/ipphone/vvm</servicesURL>

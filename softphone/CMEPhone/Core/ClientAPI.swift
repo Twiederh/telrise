@@ -20,8 +20,9 @@ enum ClientAPI {
         struct Recording: Decodable { var available: Bool; var mode: String }
         /// SIP-Zugangsdaten des Pools (CME verlangt sie von Soft-Clients); leer, wenn cme-web keine kennt
         struct Auth: Decodable { var username: String?; var password: String? }
-        /// Zugang für die Tischtelefon-Steuerung (CGI/Execute) – cme-web beantwortet die Authentication URL
-        struct DeskAuth: Decodable { var user: String?; var password: String? }
+        /// Zugang für die Tischtelefon-Steuerung (CGI/Execute) – Telrise beantwortet die Authentication URL – und die
+        /// Telefone, an denen die eigene Nummer hängt (fehlt bei älteren Servern)
+        struct DeskAuth: Decodable { var user: String?; var password: String?; var telefone: [DeskPhone]? }
         var ext: String
         var deviceName: String
         var cmeHost: String
@@ -54,6 +55,15 @@ enum ClientAPI {
             case pushKeyID = "push_key_id"
             case chat, server
         }
+    }
+
+    /// Tischtelefon mit der eigenen Nummer: Name aus der Konfiguration, Adresse der Anmeldung, Leitungstaste der Nummer
+    struct DeskPhone: Codable, Equatable, Identifiable, Sendable {
+        var name: String
+        var modell: String
+        var adresse: String
+        var leitung: Int
+        var id: String { name }
     }
 
     /// Laufendes externes Gespräch beim cme-recorder.
@@ -189,6 +199,11 @@ enum ClientAPI {
         q["instance"] = SIPManager.sipInstanceUUID   // ordnet den Push-Schlüssel diesem Gerät zu (+sip.instance)
         #endif
         return try await load(try request("/client/v1/info", query: q), as: Info.self)
+    }
+
+    /// Tischtelefone der Nummer samt Zugang (Telefonsteuerung)
+    static func telefone(ext: String) async throws -> Info.DeskAuth {
+        try await load(try request("/client/v1/telefone", query: ["ext": ext]), as: Info.DeskAuth.self)
     }
 
     /// Ereignis der Nebenstelle (Mac: Long-Poll), z.B. „jemand wartet in der Lobby“ eines Jitsi-Raums

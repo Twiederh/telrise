@@ -1076,6 +1076,70 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             return {"username": pool["username"], "password": pool["plain"]}
         return {}
 
+    # ---------------- Tischtelefone einer Nummer (Telefonsteuerung der Apps) ----------------
+    # Die Mac- und Windows-App steuern ein Cisco-Telefon per CGI/Execute. Zur Auswahl stehen die Telefone, an denen
+    # die Nummer der App hängt; angezeigt wird ihr Name aus der Konfiguration. Adresse: ohne CME aus der Anmeldung bei
+    # Kamailio (htable adr), mit CME aus „show voice register pool all brief“. Den Zugang (exec_user/exec_password)
+    # prüft Telrise selbst (/ipphone/authenticate), die App fragt kein Passwort mehr ab.
+    RE_STEUERBAR = re.compile(r"^(78|79|88|89|99)\d\d")    # Cisco-Telefone mit CGI/Execute (nicht 69xx, ATA)
+    adr_cache = {"t": 0.0, "adr": {}}
+
+    def kamailio_adr() -> dict[str, str]:
+        if time.monotonic() - adr_cache["t"] > 20 or not adr_cache["t"]:
+            adr_cache["t"] = time.monotonic()
+            try:
+                import sip_trace_web
+                import standort_status
+                rpc = sip_trace_web.kamailio_rpc(standort_status.rpc_url())
+                adr_cache["adr"] = sip_trace_web._htable(rpc("htable.dump", "adr"))
+            except Exception:  # noqa: BLE001
+                adr_cache["adr"] = {}
+        return adr_cache["adr"]
+
+    def tischtelefone(ext: str) -> list[dict]:
+        """[{name, modell, adresse, leitung}] – leitung = Index der Leitungstaste mit dieser Nummer (1 …)"""
+        out = []
+        if ohne_cme:
+            adr = {k.lower(): v for k, v in kamailio_adr().items()}
+            for name, g in mobiles().items():
+                c = g.get("cisco") or {}
+                if not c or c.get("modell") not in ("8845", "8945", "9971"):
+                    continue
+                nummern = [str(x.get("nummer") or "") for x in c.get("leitungen") or []] or [str(g.get("number") or "")]
+                idx = next((i for i, n in enumerate(nummern, 1) if n and tail(n) == tail(ext)), 0)
+                if not idx:
+                    continue
+                wert = adr.get(name.lower(), "")
+                ip = wert.rpartition(":")[0] if wert and "/" not in wert else ""
+                out.append({"name": name, "modell": str(c.get("typ") or c.get("modell") or ""), "adresse": ip,
+                            "leitung": idx})
+        else:
+            telefone = app.config.get("CME_TELEFONE")
+            try:
+                pools = telefone() if telefone else []
+            except Exception:  # noqa: BLE001
+                pools = []
+            for p in pools:
+                if not RE_STEUERBAR.match(str(p.get("type") or "")):
+                    continue
+                lines = sorted(p.get("lines") or [], key=lambda x: int(x.get("ln") or 0))
+                idx = next((int(x.get("ln") or i) for i, x in enumerate(lines, 1)
+                            if x.get("number") and tail(x["number"]) == tail(ext)), 0)
+                if not idx:
+                    continue
+                out.append({"name": p.get("description") or p.get("device_id") or f"Pool {p.get('tag')}",
+                            "modell": str(p.get("type") or ""), "adresse": p.get("ip", ""), "leitung": idx})
+        return sorted(out, key=lambda t: t["name"].lower())
+
+    def tischtelefon_info(ext: str) -> dict:
+        s = ensure()
+        return {"user": s.get("exec_user", "cmephone"), "password": s.get("exec_password", ""),
+                "telefone": tischtelefone(ext)}
+
+    @app.get("/client/v1/telefone")
+    def client_telefone():
+        return jsonify(ok=True, **tischtelefon_info(ext_arg()))
+
     @app.get("/client/v1/info")
     def client_info():
         ext = ext_arg()
@@ -1108,7 +1172,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                        # in cme-web nicht angelegt)
                        mobile_auth=({"username": next(k for k in mobiles() if k.lower() == name.lower()),
                                      "password": mob["password"]} if mob and mob.get("art") != "telefon" else {}),
-                       deskphone={"user": s.get("exec_user", "cmephone"), "password": s.get("exec_password", "")},
+                       deskphone=tischtelefon_info(ext),
                        recording={"available": bool(r), "mode": (r["settings"]().get("mode", "always") if r else "")},
                        chat=app.config["CHAT_AN"](),
                        **(push_key_info(name) if ohne_cme and mob else {}))
