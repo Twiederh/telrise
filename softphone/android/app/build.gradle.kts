@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("com.google.gms.google-services")
@@ -14,7 +16,7 @@ val gitCommits: Int = try {
 // Versionsnummer aus VERSION im Hauptordner, Paketname aus lokal.properties (nicht eingecheckt, Schlüssel
 // telrise.applicationId; muss zu google-services.json passen), sonst der Platzhalter.
 val telriseVersion: String = rootDir.resolve("../../VERSION").takeIf { it.exists() }?.readText()?.trim() ?: "1.0.0"
-val lokal = java.util.Properties().apply {
+val lokal = Properties().apply {
     rootDir.resolve("lokal.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 val telriseAppId: String = lokal.getProperty("telrise.applicationId") ?: "org.telrise.softphone"
