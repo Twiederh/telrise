@@ -2598,6 +2598,28 @@ def k5_amt_ruft(lab, raum):
     warten(lambda: im_raum(raum) == 1, "Amt nach dem Auflegen noch im Raum", 10)
 
 
+@mit_raum(pin="0123")
+def k8_reservierung(lab, raum):
+    """Reservierter Raum: Zum Beginn ruft die Anlage 21 und 22 an, mit Taste 1 sind sie ohne PIN in der Konferenz, ohne
+    Taste nicht. Eine Tischtelefon-Umleitung oder Voicemail kommt nie hinein"""
+    a, c = lab.phone("LABa"), lab.phone("LABc")
+    jetzt = time.time()
+    r = ruf("POST", "/api/reservierung", {"raum": "300", "titel": "Test", "beginn": jetzt + 4, "ende": jetzt + 600, "anwahl": ["21", "22"], "absender": "21"})
+    try:
+        ra, rc = a.wait_incoming(20), c.wait_incoming(5)
+        check(ra and rc, f"nicht beide klingeln (21 {bool(ra)}, 22 {bool(rc)})")
+        ra.answer()
+        rc.answer()
+        time.sleep(3)
+        ra.dtmf("1")
+        warten(lambda: im_raum(raum) == 1, f"21 ist nach Taste 1 nicht im Raum ({im_raum(raum)})", 10)
+        check(rc.wait_state("ended", 30), "22 ohne Taste 1 bleibt dran")
+        check(im_raum(raum) == 1, "22 ist ohne Taste 1 im Raum")
+        ra.hangup()
+    finally:
+        ruf("DELETE", f"/api/reservierung/{r['id']}")
+
+
 @mit_raum()
 def k6_menue_taste(lab, raum):
     a = lab.phone("LABa")

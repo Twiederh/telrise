@@ -4,6 +4,7 @@ Titel, Ort und Teilnehmer werden nur im Speicher dieser Funktionen gelesen und
 nie zurückgegeben, gespeichert oder protokolliert."""
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -143,9 +144,10 @@ def intervalle(ics, schlagworte, eigene, von, bis):
 AUSWERTEN_ZEITLIMIT = 20
 
 
-def intervalle_sicher(ics, schlagworte, eigene, von, bis):
+def intervalle_sicher(ics, schlagworte, eigene, von, bis, termine=None):
     """intervalle() in einem eigenen Prozess mit Zeit- und Speichergrenze: Eine Serie im Minutentakt oder ein riesiger
-    Kalender (von einem Benutzer oder einem abonnierten Anbieter) beschäftigte telrise sonst minutenlang."""
+    Kalender (von einem Benutzer oder einem abonnierten Anbieter) beschäftigte telrise sonst minutenlang.
+    termine: Liste, die dazu die reservierten Konferenzen bekommt (konferenzen())"""
     einzeln = isinstance(ics, (str, bytes))
     teile = [t.decode("utf-8", "replace") if isinstance(t, bytes) else t for t in ([ics] if einzeln else ics)]
     daten = json.dumps({"ics": teile[0] if einzeln else teile, "schlagworte": list(schlagworte or ()),
@@ -160,7 +162,27 @@ def intervalle_sicher(ics, schlagworte, eigene, von, bis):
         raise KalenderFehler("Kalender nicht lesbar (Auswertung gescheitert)") from None
     if "fehler" in aus:
         raise KalenderFehler(aus["fehler"])
+    if termine is not None:
+        termine += [tuple(p) for p in aus.get("konferenzen") or []]
     return [tuple(p) for p in aus["paare"]]
+
+
+RE_KONFERENZ = re.compile(r"telrise-konferenz:([0-9a-f]{16})")
+
+
+def konferenzen(ics, eigene, von, bis):
+    """[(Beginn, id)] der Termine mit einer reservierten Konferenz (reservierung.py). Aus dem Text kommt nur die id heraus."""
+    import icalendar
+    import recurring_ical_events
+    zone, eigene = _zone(), {e.lower() for e in (eigene or ())}
+    aus = []
+    for ev in recurring_ical_events.of(icalendar.Calendar.from_ical(ics)).between(
+            datetime.fromtimestamp(von, timezone.utc), datetime.fromtimestamp(bis, timezone.utc)):
+        m = RE_KONFERENZ.search(" ".join(str(ev.get(k, "")) for k in ("DESCRIPTION", "LOCATION", "URL")))
+        ds = ev.get("DTSTART")
+        if m and ds is not None and isinstance(ds.dt, datetime) and _zaehlt(ev, (), eigene):
+            aus.append((_epoch(ds.dt, zone), m[1]))
+    return aus
 
 
 def _auswerten():
@@ -173,6 +195,10 @@ def _auswerten():
     d = json.load(sys.stdin)
     try:
         aus = {"paare": intervalle(d["ics"], d["schlagworte"], d["eigene"], d["von"], d["bis"])}
+        try:
+            aus["konferenzen"] = konferenzen(d["ics"], d["eigene"], d["von"], d["bis"])
+        except Exception:                    # die Besetztanzeige geht auch ohne
+            aus["konferenzen"] = []
     except KalenderFehler as e:
         aus = {"fehler": str(e)}
     json.dump(aus, sys.stdout)

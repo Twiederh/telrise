@@ -1803,6 +1803,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     import aufnahme as aufnahme_modul    # KI-Protokoll für Audio- und Videokonferenzen
     import protokoll
     protokoll.register(app, an, cfgdir, aufnahme_modul.eingang_pfad(), demo)
+    import reservierung                  # Konferenzen reservieren, Einwahl zum Beginn
+    reservierung.register(app, an, demo)
     import jitsi                         # Jitsi-Räume: Nummern im Nummernraum, Warteraum liest JITSI_RAUM, keine Dial-Peers
     jitsi.register(app, router, nicht, demo, cfgdir, ami=an.ami, anlage=JitsiAnlage(an))
     import setupstatus

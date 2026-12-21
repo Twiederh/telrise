@@ -81,6 +81,7 @@ class Praesenz:
         self._schnappschuss: dict | None = None
         self.http = None  # None: requests (Tests setzen einen Fake)
         self._kal_status: dict[tuple[str, str], dict] = {}
+        self._konferenzen: dict = {}           # (Nummer, Quelle) -> [(Beginn, id)] reservierter Konferenzen
         self._kal_faellig: dict[tuple[str, str], float] = {}
         self._kal_laeuft: set[tuple[str, str]] = set()
         self._kal_pool = ThreadPoolExecutor(max_workers=KALENDER_PARALLEL, thread_name_prefix="kalender")
@@ -424,6 +425,16 @@ class Praesenz:
                             "stand": s.get("stand")})
             return out
 
+    def konferenztermine(self) -> dict[str, list[tuple[float, str]]]:
+        """Reservierte Konferenzen aus den Kalendern: Nummer -> [(Beginn, id)] (reservierung.py)"""
+        with self._lock:
+            doc = self._doc()["anschluesse"]
+            aus: dict[str, set] = {}
+            for (n, qid), termine in self._konferenzen.items():
+                if any(x.get("id") == qid for x in (doc.get(n) or {}).get("kalender", {}).get("quellen", [])):
+                    aus.setdefault(n, set()).update(termine)
+        return {n: sorted(t) for n, t in aus.items()}
+
     def _kalender_abruf(self, nummer: str, q: dict) -> None:
         """Ein Abruf samt Auswertung; setzt Intervalle und Status. Wirft nie."""
         import kalender
@@ -431,6 +442,7 @@ class Praesenz:
         schluessel = (n, q["id"])
         fehler = ""
         iv: list[tuple[float, float]] = []
+        termine: list[tuple[float, str]] = []
         try:
             url = self.geheim.auf(q["url"].encode())
             if not url:
@@ -445,7 +457,7 @@ class Praesenz:
             with self._lock:
                 schlag = list(self._anschluss(self._doc(), n)["kalender"]["schlagworte"])
             ics = kalender.holen(q, url, kw, von, bis, http=self.http)
-            iv = kalender.intervalle_sicher(ics, schlag, self._eigene_mails(n), von, bis)
+            iv = kalender.intervalle_sicher(ics, schlag, self._eigene_mails(n), von, bis, termine)
         except kalender.KalenderFehler as e:
             fehler = str(e)
         except Exception as e:
@@ -455,6 +467,8 @@ class Praesenz:
                        (self._doc()["anschluesse"].get(n) or {}).get("kalender", {}).get("quellen", []))
             if not noch:  # inzwischen entfernt
                 return
+            if not fehler:                   # bei einem Fehler gilt der letzte Stand weiter, sonst fiele eine Einwahl aus
+                self._konferenzen[schluessel] = termine
             self._kal_status[schluessel] = {"ok": not fehler, "fehler": fehler, "stand": self.uhr()}
             self._kal_faellig[schluessel] = self.uhr() + KALENDER_TAKT + random.uniform(0, KALENDER_VERSATZ)
         self.kalender_intervalle(n, q["id"], iv)  # bei Fehler leer

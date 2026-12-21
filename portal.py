@@ -177,6 +177,12 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         ("POST", r"/api/phonebook/entries", always),
         ("PUT", r"/api/phonebook/entries/[0-9A-Za-z]{1,40}", always),
         ("DELETE", r"/api/phonebook/entries/[0-9A-Za-z]{1,40}", always),
+        # Reservierungen: Der Server zeigt und löscht für Benutzer nur eigene; Räume freigeben darf nur der Administrator
+        ("GET", r"/api/reservierung", always),
+        ("POST", r"/api/reservierung", always),
+        ("DELETE", r"/api/reservierung/[0-9a-f]{16}", always),
+        ("GET", r"/api/reservierung/[0-9a-f]{16}\.ics", always),
+        ("PUT", r"/api/reservierung/auto/([0-9]{1,20})", chk_nummer),
         ("GET", r"/api/umleitung/mein", always),
         ("PUT", r"/api/umleitung/mein/([0-9]{1,20})", chk_nummer),
         ("GET", r"/api/praesenz/mein", always),
