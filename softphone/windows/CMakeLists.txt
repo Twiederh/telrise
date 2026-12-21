@@ -31,7 +31,7 @@ if(NOT MODULE_OBJS)
   message(FATAL_ERROR "Keine baresip-Module unter ${TELRISE_DEPS}/baresip/modules – build.ps1 -Deps")
 endif()
 
-# Video: Kamera und H.264 über Media Foundation (telrisevideo_win.cpp). Mit -DCME_VIDEO=OFF die Fassung ohne Video.
+# Video: Kamera und H.264 über Media Foundation (telrisevideo_win.cpp). Mit -DTELRISE_VIDEO=OFF die Fassung ohne Video.
 option(TELRISE_VIDEO "Video über Media Foundation" ON)
 if(TELRISE_VIDEO)
   set(TELRISE_VIDEO_SRC ${TP}/telrisesip/telrisevideo_win.cpp)
