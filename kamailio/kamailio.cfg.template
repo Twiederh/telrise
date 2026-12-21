@@ -1317,6 +1317,26 @@ route[FROM_APP] {
 			$rU = "*" + $(rU{s.substr,28,0});
 			xlog("L_INFO", "Cisco-Kurzwahl von $var(geraet): $rU\n");
 		}
+		# Adresse in einer eigenen Domain (thomas@<eigene Domain>, Tab Benutzer): auf die Nummer umsetzen wie bei
+		# Anrufen von draußen (FROM_EXT); Asterisk kennt nur Nummern ("extension not found").
+		if (!is_present_hf("Replaces") && $rU != $null && !($rU =~ "^\+?[0-9*#]+$")
+		    && $sht(alias=>$(rU{s.tolower})) =~ "^[0-9]+$") {
+			$var(eigen) = 0;
+			$var(dk) = "@d=" + $(rd{s.tolower});
+			if ($rd =~ "^[0-9.]+$" || $(rd{s.tolower}) == "${SIP_DOMAIN}" || $sht(alias=>$var(dk)) != $null) {
+				$var(eigen) = 1;
+			}
+#!ifdef WITH_EXT
+			if ($(rd{s.tolower}) == "${PUBLIC_DOMAIN}" || $(rd{s.tolower}) == "${EXT_NAME}") {
+				$var(eigen) = 1;
+			}
+#!endif
+			if ($var(eigen) == 1) {
+				$var(an) = $sht(alias=>$(rU{s.tolower}));
+				xlog("L_INFO", "Adresse von $var(geraet): $rU@$rd -> $var(an)\n");
+				$rU = $var(an);
+			}
+		}
 	}
 #!endif
 #!ifdef WITH_EXT
