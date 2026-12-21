@@ -597,7 +597,7 @@ class AsteriskAnlage:
     def einstellungen(self) -> dict:
         e = self.db.get("cme-anlage", {})
         return {"hinweis_ruf": e.get("hinweis_ruf", True) is not False, "amt": e.get("amt") is True,
-                "fuer_nummer": e.get("fuer_nummer") if e.get("fuer_nummer") in ("durchwahl", "kurz", "ganz", "aus") else "durchwahl"}
+                "fuer_nummer": e.get("fuer_nummer") if e.get("fuer_nummer") in ("durchwahl", "ganz", "aus") else "durchwahl"}
 
     def geraete(self, nummer: str) -> list[dict]:
         return [{"name": k, "art": v.get("art", "app"),
@@ -1881,7 +1881,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     def anlage_einstellungen():
         b = request.get_json(force=True, silent=True)
         if not isinstance(b, dict) or not b or not all((k in ("hinweis_ruf", "amt") and isinstance(v, bool))
-                                                       or (k == "fuer_nummer" and v in ("durchwahl", "kurz", "ganz", "aus")) for k, v in b.items()):
+                                                       or (k == "fuer_nummer" and v in ("durchwahl", "ganz", "aus")) for k, v in b.items()):
             raise AnlageError("Ungültige Anfrage.")
         with an.lock:
             an.db.put("cme-anlage", {**an.db.get("cme-anlage", {}), **b})

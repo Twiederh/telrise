@@ -55,7 +55,7 @@ class Daten:
     wahlrechte: dict = field(default_factory=dict)      # Wahlberechtigung je Anschluss, fehlt = unbeschränkt
     telefonbuch: list | tuple = ()  # (Rufnummer, Name) aus dem Telefonbuch für „Namen beim Klingeln“
     ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn cme-web nicht antwortet)
-    fuer_nummer: str = "durchwahl"  # Anruf auf fremde Rufnummer: durchwahl (-700) | kurz (700) | ganz (+496109508700) | aus
+    fuer_nummer: str = "durchwahl"  # Anruf auf fremde Rufnummer: durchwahl (700) | ganz (+496109508700) | aus
     amt: bool = False               # Amtsholung: 0 vor Nummern nach draußen (Einstellung in cme-anlage)
     passiv: bool = False            # Redundanz (redundanz.py): Der andere Server meldet die Leitungen an
 
@@ -480,16 +480,16 @@ def extensions(d: Daten) -> str:
     if fax:     # herein: an diese Nummern weder Ansage noch Aufzeichnung, das zerstörte den Faxton
         out += ["", "; Rufnummern mit einer Faxnummer als Ziel", "[faxziel]",
                 *(f"exten => {r['e164']},1,Return()" for r in d.rufnummern if r["ziel"] in fax)]
-    # herein: Anrufe auf eine fremde Rufnummer zeigen vor dem Namen, für welche Nummer sie waren (z. B. „-700: Name“).
+    # herein: Anrufe auf eine fremde Rufnummer zeigen vor dem Namen, für welche Nummer sie waren (z. B. „700: Name“).
     # Nicht bei der eigenen Rufnummer des Anschlusses, der einzigen Nummer eines Ziels, Fax und KI-Empfang.
     eigen = {a["abgehend"] for a in d.anschluesse if a["abgehend"]} | {
         r["e164"] for r in d.rufnummern if sum(x["ziel"] == r["ziel"] for x in d.rufnummern) == 1}
     fuer = [r["e164"] for r in d.rufnummern if r["e164"] not in eigen and r["ziel"] not in fax and not ki_ziel(r["ziel"])[0]]
-    if fuer and d.fuer_nummer in ("durchwahl", "kurz", "ganz"):
+    if fuer and d.fuer_nummer in ("durchwahl", "ganz"):
         out += ["", "; Anrufe von draußen auf diese Rufnummern: Name mit der Durchwahl davor", "[fuer-nummer]"]
         for e in fuer:
             out += [f"exten => {e},1,ExecIf($[${{LEN(${{CALLERID(name)}})}} = 0]?Set(CALLERID(name)=${{CALLERID(num)}}))",
-                    f" same => n,Set(CALLERID(name)={'-' + e[-3:] if d.fuer_nummer == 'durchwahl' else e[-3:] if d.fuer_nummer == 'kurz' else e}: ${{CALLERID(name)}})", " same => n,Return()"]
+                    f" same => n,Set(CALLERID(name)={e[-3:] if d.fuer_nummer == 'durchwahl' else e}: ${{CALLERID(name)}})", " same => n,Return()"]
     if kinr := [r["e164"] for r in d.rufnummern if ki_ziel(r["ziel"])[0]]:
         # herein: Gespräche mit dem Assistenten werden nie aufgezeichnet, auch nicht das Durchstellen danach
         out += ["", "; Rufnummern mit dem KI-Empfang als Ziel", "[kiziel]", *(f"exten => {e},1,Return()" for e in kinr)]

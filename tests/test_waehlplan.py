@@ -878,9 +878,8 @@ print("ok")
 d = vorher_daten()
 d.rufnummern.append({"e164": "+496109508700", "leitung": 1, "ziel": "21", "notbetrieb_an": None})
 x = extensions(d)
-check("[fuer-nummer]\nexten => +496109508700,1," in x and "-700: ${CALLERID(name)}" in x and "exten => +4961871111,1,ExecIf" not in x,
-      "fremde Rufnummer: -700 vor dem Namen, die eigene nicht")
+check("[fuer-nummer]\nexten => +496109508700,1," in x and "Set(CALLERID(name)=700: ${CALLERID(name)})" in x and "exten => +4961871111,1,ExecIf" not in x,
+      "fremde Rufnummer: 700 vor dem Namen, die eigene nicht")
 x = extensions(dataclasses.replace(d, fuer_nummer="ganz"))
 check("Set(CALLERID(name)=+496109508700: ${CALLERID(name)})" in x, "ganze Rufnummer vor dem Namen")
 check("[fuer-nummer]" not in extensions(dataclasses.replace(d, fuer_nummer="aus")), "aus: kein Zusatz")
-check("Set(CALLERID(name)=700: ${CALLERID(name)})" in extensions(dataclasses.replace(d, fuer_nummer="kurz")), "Durchwahl ohne -")
