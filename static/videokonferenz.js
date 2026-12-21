@@ -1,0 +1,120 @@
+// Tab „Videokonferenz“ (nur ohne CME): Räume (Nummer, Name), laufende Konferenzen mit Teilnehmern, „nach vorn“, Auflegen,
+// Abschriften. Server: videokonferenz.py (/api/videokonferenz…), der Rest kommt von der Brücke (Dienst konferenz).
+// Namen der Teilnehmer und Abschriften stammen von Anrufern: nur über esc().
+(() => {
+  const karte = document.getElementById("videokonferenz-card");
+  if (!karte) return;
+  const offen = () => location.hash === "#videokonferenz";
+  const zeit = (t) => t ? new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–";
+  const dauer = (t) => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  let V = null, liste = [], aenderung = false, abschriften = null, laeuft = false;
+
+  function raumZeile(r, i) {
+    return `<tr data-vk="${i}"><td><input name="nr" inputmode="numeric" maxlength="5" value="${esc(r.number)}" style="width:6em"></td>
+      <td><input name="name" maxlength="60" value="${esc(r.name)}" placeholder="Besprechung"></td>
+      <td><button type="button" class="small danger" data-vk-weg="${i}">Entfernen</button></td></tr>`;
+  }
+
+  function konferenz(k) {
+    const name = (liste.find(r => r.number === k.nummer) || {}).name || "";
+    return `<h3>${esc(k.nummer)} ${esc(name)} <span class="hint">seit ${esc(dauer(k.seit))}</span></h3>
+      <table><thead><tr><th>Name</th><th>Nummer</th><th>Bild</th><th>Ton</th><th></th></tr></thead><tbody>
+      ${k.teilnehmer.map(t => `<tr><td>${t.spricht ? "🔊 " : ""}${esc(t.name)} ${k.vorne === t.id ? badge("ok", "vorn") : ""}</td>
+        <td class="mono">${esc(t.nummer)}</td>
+        <td>${t.video ? (t.bild ? badge("ok", "Bild") : badge("neutral", "wartet")) : badge("neutral", "nur Ton")}</td>
+        <td>${esc(t.codec)}</td>
+        <td style="white-space:nowrap">${k.vorne === t.id
+          ? `<button type="button" class="small" data-vk-vorne="${esc(k.nummer)}" data-t="">Alle gleich</button>`
+          : `<button type="button" class="small" data-vk-vorne="${esc(k.nummer)}" data-t="${esc(t.id)}">Nach vorn</button>`}
+          <button type="button" class="small danger" data-vk-auflegen="${esc(k.nummer)}" data-t="${esc(t.id)}">Auflegen</button></td></tr>`).join("")}
+      </tbody></table>
+      ${k.abschrift && k.abschrift.length ? `<details><summary>Abschrift (letzte Sätze)</summary><pre class="mono" style="white-space:pre-wrap">${
+        esc(k.abschrift.map(z => typeof z === "string" ? z : `${z.name || ""}: ${z.text || ""}`).join("\n"))}</pre></details>` : ""}`;
+  }
+
+  function zeigen() {
+    const b = V.bruecke;
+    const zustand = b ? `${badge("ok", "läuft")} Kodierer ${esc(b.kodierer)}, ${esc(b.kerne)} Kerne, höchstens ${esc(b.max_kacheln)} Bilder,
+        ${esc(b.max_teilnehmer)} Teilnehmer je Raum, Abschrift ${b.abschrift ? "an" : "aus (Modul Abschrift)"}`
+      : `${badge("bad", "nicht erreichbar")} ${esc(V.fehler)}`;
+    karte.innerHTML = `<h2>Videokonferenz</h2><div class="body">
+        <div class="hint">Wer die Nummer eines Raums wählt, ist in der Konferenz. Alle sehen ein gemeinsames Bild; einer kann nach vorn
+          (z. B. zum Bildschirm teilen, am Telefon <span class="mono">*1</span>, zurück <span class="mono">*0</span>).
+          Apps und Tischtelefone kommen mit Bild, Anrufer von draußen nur mit Ton. ${V.mit_bild ? "" : "<b>KONFERENZ_SIP fehlt: alle nur mit Ton.</b>"}</div>
+        <p>Brücke: ${zustand}</p></div>
+      <h2>Räume</h2>
+      <table><thead><tr><th>Nummer</th><th>Name</th><th></th></tr></thead><tbody>
+        ${liste.map(raumZeile).join("") || `<tr><td class="empty" colspan="3">Noch kein Raum.</td></tr>`}</tbody></table>
+      <div class="body"><button type="button" class="small" data-vk-neu>+ Raum</button>
+        <button type="button" data-vk-speichern ${aenderung ? "" : "disabled"}>Speichern</button>
+        <div class="msg" id="vk-msg"></div></div>
+      <h2>Laufende Konferenzen</h2><div class="body">
+        ${b && b.raeume.length ? b.raeume.map(konferenz).join("") : `<div class="hint">Zurzeit keine.</div>`}</div>
+      <h2>Abschriften</h2>
+      <table><thead><tr><th>Raum</th><th>Beginn</th><th>Größe</th><th></th></tr></thead><tbody>
+        ${(abschriften || []).map(a => `<tr><td>${esc(a.raum)}</td><td>${esc(zeit(a.zeit))}</td><td>${esc(Math.ceil(a.groesse / 1024))} KB</td>
+          <td><a class="small" href="/api/videokonferenz/abschriften/${encodeURIComponent(a.datei)}" target="_blank">Ansehen</a>
+          <button type="button" class="small danger" data-vk-loeschen="${esc(a.datei)}">Löschen</button></td></tr>`).join("")
+        || `<tr><td class="empty" colspan="4">${abschriften ? "Keine Abschriften." : "–"}</td></tr>`}</tbody></table>`;
+  }
+
+  function einlesen() {
+    karte.querySelectorAll("tr[data-vk]").forEach(tr => {
+      const i = +tr.dataset.vk;
+      liste[i] = { number: tr.querySelector("[name=nr]").value.trim(), name: tr.querySelector("[name=name]").value.trim() };
+    });
+  }
+
+  async function laden(alles) {
+    if (laeuft || !offen() || document.hidden) return;
+    laeuft = true;
+    try {
+      const j = await api("/api/videokonferenz");
+      if (!j.ok) { karte.innerHTML = `<h2>Videokonferenz</h2><div class="body"><div class="msg bad">${esc(j.error || "Fehler")}</div></div>`; return; }
+      V = j;
+      if (alles || !aenderung) { liste = j.raeume.map(r => ({ ...r })); aenderung = false; }
+      if (alles || abschriften === null) {
+        const a = await api("/api/videokonferenz/abschriften");
+        abschriften = a.ok ? a.dateien : [];
+      }
+      if (!karte.contains(document.activeElement) || !document.activeElement.matches("input")) zeigen();
+    } finally { laeuft = false; }
+  }
+
+  karte.addEventListener("input", () => {
+    if (!aenderung) { aenderung = true; const k = karte.querySelector("[data-vk-speichern]"); if (k) k.disabled = false; }
+  });
+  karte.addEventListener("click", async (e) => {
+    const el = e.target.closest("button");
+    if (!el) return;
+    if (el.hasAttribute("data-vk-neu")) { einlesen(); liste.push({ number: "", name: "" }); aenderung = true; zeigen(); return; }
+    if (el.dataset.vkWeg !== undefined) { einlesen(); liste.splice(+el.dataset.vkWeg, 1); aenderung = true; zeigen(); return; }
+    if (el.hasAttribute("data-vk-speichern")) {
+      einlesen();
+      const j = await api("/api/videokonferenz", { method: "PUT", body: JSON.stringify({ raeume: liste }) });
+      if (!j.ok) { showMsg($("#vk-msg"), false, j.error || "Fehler"); return; }
+      aenderung = false;
+      await laden(true);
+      showMsg($("#vk-msg"), true, j.warnung || "Gespeichert. Telefone erreichen neue Räume nach bis zu 20 s mit Bild.");
+      return;
+    }
+    const raum = el.dataset.vkVorne || el.dataset.vkAuflegen;
+    if (raum) {
+      const aktion = el.dataset.vkVorne ? "vorne" : "auflegen";
+      if (aktion === "auflegen" && !confirm("Diesen Teilnehmer aus der Konferenz werfen?")) return;
+      const j = await api(`/api/videokonferenz/raum/${encodeURIComponent(raum)}/${aktion}`,
+        { method: "POST", body: JSON.stringify({ teilnehmer: el.dataset.t || null }) });
+      if (!j.ok) alert(j.error || "Fehler");
+      await laden(false);
+      return;
+    }
+    if (el.dataset.vkLoeschen) {
+      if (!confirm("Abschrift löschen?")) return;
+      await api(`/api/videokonferenz/abschriften/${encodeURIComponent(el.dataset.vkLoeschen)}`, { method: "DELETE" });
+      await laden(true);
+    }
+  });
+  window.addEventListener("hashchange", () => { if (offen()) laden(true); });
+  setInterval(() => laden(false), 3000);
+  if (offen()) laden(true);
+})();

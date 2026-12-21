@@ -1,0 +1,1243 @@
+#!/usr/bin/env python3
+"""Videokonferenz-Brücke (MCU) der Anlage ohne CME.
+
+Jeder Teilnehmer ruft die Nummer eines Videoraums an (SIP über UDP; Geräte und Apps über Kamailio, Anrufer von draußen
+über Asterisk nur mit Ton). Die Brücke dekodiert alle Bilder, setzt sie zu einem Bild zusammen (Raster, ab mehr
+Teilnehmern als Kacheln nur die zuletzt Sprechenden, oder ein Teilnehmer groß vorn), kodiert einmal H.264 und schickt
+das Bild an alle mit Video. Ton: je Teilnehmer eine eigene Mischung ohne die eigene Stimme. Abschrift: je Teilnehmer
+eigene Tonspur, Sprachabschnitte gehen an whisper, im Text steht der Name.
+
+Steuerung: DTMF *1 = ich vorn, *0 = alle im Raster; HTTP auf API_PORT für telrise (Tab Videokonferenz).
+Ein Prozess, ein GLib-Hauptfaden: SIP, Pipelines und Zeitgeber laufen dort; HTTP und whisper in eigenen Fäden.
+"""
+import json
+import os
+import queue
+import re
+import secrets
+import socket
+import threading
+import time
+import urllib.request
+import uuid
+import wave
+import faulthandler
+import signal
+import io
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import gi
+gi.require_version("Gst", "1.0")
+gi.require_version("GstVideo", "1.0")
+gi.require_version("Gio", "2.0")
+from gi.repository import GLib, Gio, GObject, Gst, GstVideo  # noqa: E402
+
+import numpy as np  # noqa: E402
+
+faulthandler.register(signal.SIGUSR1, all_threads=True)
+
+Gst.init(None)
+
+SIP_PORT = int(os.environ.get("SIP_PORT", "5060"))
+API_PORT = int(os.environ.get("API_PORT", "8097"))
+RTP_VON, RTP_BIS = (int(x) for x in os.environ.get("RTP_PORTS", "30000-30999").split("-"))
+BREITE, HOEHE, BILDER = int(os.environ.get("BREITE", "1280")), int(os.environ.get("HOEHE", "720")), int(os.environ.get("BILDER", "15"))
+BITRATE = int(os.environ.get("BITRATE", "1800"))            # kbit/s des gemeinsamen Bildes
+MAX_TEILNEHMER = int(os.environ.get("MAX_TEILNEHMER", "30"))
+WHISPER_URL = os.environ.get("WHISPER_URL", "").rstrip("/")
+ABSCHRIFT = os.environ.get("ABSCHRIFT", "1") != "0" and bool(WHISPER_URL)
+DATEN = Path(os.environ.get("DATEN", "/data"))
+ABLAGE = DATEN / "abschriften"
+SPRICHT_DB = float(os.environ.get("SPRICHT_DB", "-42"))     # Pegel (RMS, dBFS), ab dem ein Teilnehmer als sprechend gilt
+
+
+def _liste(name: str) -> set[str]:
+    return {x.strip() for x in os.environ.get(name, "").split(",") if x.strip()}
+
+
+SIP_ERLAUBT = _liste("SIP_ERLAUBT")         # leer = alle (Docker-Netz); sonst nur Kamailio und Asterisk
+API_ERLAUBT = _liste("API_ERLAUBT")
+
+
+def eigene_ip() -> str:
+    if os.environ.get("MCU_IP"):
+        return os.environ["MCU_IP"]
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))       # schickt nichts, wählt nur die Schnittstelle
+        return s.getsockname()[0]
+    finally:
+        s.close()
+
+
+MEINE_IP = eigene_ip()
+
+
+def log(text: str) -> None:
+    print(f"konferenz: {text}", flush=True)
+
+
+# ---------------------------------------------------------------- GStreamer-Hilfen
+
+def mk(fabrik: str, name: str | None = None, **props) -> Gst.Element:
+    e = Gst.ElementFactory.make(fabrik, name)
+    if e is None:
+        raise RuntimeError(f"GStreamer-Element {fabrik} fehlt")
+    for k, v in props.items():
+        k = k.rstrip("_").replace("_", "-")
+        spec = e.find_property(k)
+        if isinstance(v, str) and spec is not None and spec.value_type != GObject.TYPE_STRING:
+            Gst.util_set_object_arg(e, k, v)           # Aufzählungen und Flags als Text
+        else:
+            e.set_property(k, v)
+    return e
+
+
+def caps(text: str) -> Gst.Element:
+    return mk("capsfilter", caps=Gst.Caps.from_string(text))
+
+
+def kette(pipe: Gst.Pipeline, elemente: list[Gst.Element]) -> list[Gst.Element]:
+    for e in elemente:
+        pipe.add(e)
+    for a, b in zip(elemente, elemente[1:]):
+        if not a.link(b):
+            raise RuntimeError(f"{a.get_name()} -> {b.get_name()} lässt sich nicht verbinden")
+    return elemente
+
+
+def starten(elemente: list[Gst.Element]) -> None:
+    for e in reversed(elemente):                       # von hinten, damit niemand ins Leere schiebt
+        e.sync_state_with_parent()
+
+
+def weg(pipe: Gst.Pipeline, elemente: list[Gst.Element]) -> None:
+    for e in elemente:
+        e.set_state(Gst.State.NULL)
+    for e in elemente:
+        if e.get_parent() is pipe:
+            pipe.remove(e)
+
+
+def tee_trennen(pipe: Gst.Pipeline, tee: Gst.Element, pad: Gst.Pad, danach: list[Gst.Element]) -> None:
+    """Abzweig eines laufenden tee lösen: im Leerlauf des Pads abtrennen, dann die Elemente dahinter entfernen"""
+    def probe(p, _info):
+        peer = p.get_peer()
+        if peer is not None:
+            p.unlink(peer)
+        def aufraeumen():
+            tee.release_request_pad(p)
+            weg(pipe, danach)
+            return False
+        GLib.idle_add(aufraeumen)
+        return Gst.PadProbeReturn.REMOVE
+    pad.add_probe(Gst.PadProbeType.IDLE, probe)
+
+
+def _probe_pipeline(beschreibung: str) -> bool:
+    try:
+        p = Gst.parse_launch(beschreibung)
+    except GLib.Error:
+        return False
+    p.set_state(Gst.State.PLAYING)
+    msg = p.get_bus().timed_pop_filtered(10 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+    p.set_state(Gst.State.NULL)
+    return msg is not None and msg.type == Gst.MessageType.EOS
+
+
+H264_CAPS = "video/x-h264,profile=constrained-baseline,stream-format=byte-stream,alignment=au"
+
+
+def kodierer_waehlen() -> str:
+    """va (Intel Quick Sync über VA-API), sonst x264. KODIERER=x264 erzwingt Software."""
+    wunsch = os.environ.get("KODIERER", "auto")
+    if wunsch != "x264" and Path("/dev/dri").exists() and Gst.ElementFactory.find("vah264enc"):
+        if _probe_pipeline(f"videotestsrc num-buffers=5 ! video/x-raw,width=320,height=240 ! videoconvert ! video/x-raw,format=NV12 "
+                           f"! vah264enc ! h264parse ! {H264_CAPS} ! fakesink"):
+            return "va"
+        log("VA-API vorhanden, aber H.264 baseline geht nicht: x264")
+    return "x264"
+
+
+KODIERER = kodierer_waehlen()
+
+
+def kerne() -> int:
+    try:
+        n = len(os.sched_getaffinity(0))
+    except AttributeError:
+        n = os.cpu_count() or 2
+    try:                                                # Grenze des Containers (cpus:)
+        q, p = Path("/sys/fs/cgroup/cpu.max").read_text().split()
+        if q != "max":
+            n = min(n, max(1, round(int(q) / int(p))))
+    except (OSError, ValueError):
+        pass
+    return n
+
+
+def max_kacheln() -> int:
+    if int(os.environ.get("MAX_KACHELN", "0") or 0) > 0:
+        return int(os.environ["MAX_KACHELN"])
+    k = kerne()
+    if KODIERER == "va":
+        return 9 if k >= 6 else 6
+    return 4 if k <= 4 else 6 if k <= 8 else 9
+
+
+MAX_KACHELN = max_kacheln()
+
+
+def encoder() -> list[Gst.Element]:
+    if KODIERER == "va":
+        return [caps("video/x-raw,format=NV12"), mk("vah264enc", "enc", bitrate=BITRATE, key_int_max=BILDER * 2)]
+    return [caps("video/x-raw,format=I420"),
+            mk("x264enc", "enc", tune="zerolatency", speed_preset="ultrafast", bitrate=BITRATE, key_int_max=BILDER * 2,
+               threads=max(1, min(4, kerne() - 1)))]
+
+
+AUDIO = {   # Codec: (Depayloader, Decoder, Encoder, Payloader, Abtastrate des Codecs)
+    "G722": ("rtpg722depay", "avdec_g722", "avenc_g722", "rtpg722pay", 16000),
+    "PCMA": ("rtppcmadepay", "alawdec", "alawenc", "rtppcmapay", 8000),
+    "PCMU": ("rtppcmudepay", "mulawdec", "mulawenc", "rtppcmupay", 8000),
+}
+STATISCH = {"0": ("PCMU", 8000), "8": ("PCMA", 8000), "9": ("G722", 8000)}
+ROH16 = "audio/x-raw,format=S16LE,rate=16000,channels=1,layout=interleaved"
+
+
+# ---------------------------------------------------------------- SDP
+
+def sdp_lesen(text: str) -> list[dict]:
+    sess_ip, medien, cur = None, [], None
+    for zeile in text.replace("\r\n", "\n").split("\n"):
+        k, _, v = zeile.partition("=")
+        if k == "m":
+            teile = v.split()
+            cur = {"art": teile[0], "port": int(teile[1]), "proto": teile[2], "pts": teile[3:], "rtpmap": {}, "fmtp": {},
+                   "attr": [], "ip": None, "richtung": "sendrecv"}
+            medien.append(cur)
+        elif k == "c":
+            ip = v.split()[-1].split("/")[0]
+            if cur is None:
+                sess_ip = ip
+            else:
+                cur["ip"] = ip
+        elif k == "a" and cur is not None:
+            cur["attr"].append(v)
+            if v.startswith("rtpmap:"):
+                pt, _, rest = v[7:].partition(" ")
+                name, _, rate = rest.partition("/")
+                cur["rtpmap"][pt] = (name.upper(), int(rate.split("/")[0] or 0))
+            elif v.startswith("fmtp:"):
+                pt, _, rest = v[5:].partition(" ")
+                cur["fmtp"][pt] = rest
+            elif v in ("sendrecv", "sendonly", "recvonly", "inactive"):
+                cur["richtung"] = v
+    for m in medien:
+        m["ip"] = m["ip"] or sess_ip
+        for pt in m["pts"]:
+            if pt not in m["rtpmap"] and pt in STATISCH:
+                m["rtpmap"][pt] = STATISCH[pt]
+    return medien
+
+
+def angebot_waehlen(medien: list[dict]) -> dict | None:
+    """Ton (G.722 vor G.711) und Bild (H.264, packetization-mode 1 und baseline bevorzugt)"""
+    wahl = {"audio": None, "video": None}
+    for i, m in enumerate(medien):
+        if m["port"] == 0:
+            continue
+        if m["art"] == "audio" and wahl["audio"] is None:
+            for codec in ("G722", "PCMA", "PCMU"):
+                pt = next((p for p in m["pts"] if m["rtpmap"].get(p, ("",))[0] == codec), None)
+                if pt is not None:
+                    dtmf = next((p for p in m["pts"] if m["rtpmap"].get(p, ("",))[0] == "TELEPHONE-EVENT"
+                                 and m["rtpmap"][p][1] == 8000), None)
+                    wahl["audio"] = {"index": i, "pt": int(pt), "codec": codec, "dtmf": int(dtmf) if dtmf else None,
+                                     "ip": m["ip"], "port": m["port"], "richtung": m["richtung"]}
+                    break
+        elif m["art"] == "video" and wahl["video"] is None and not any(a.startswith("content:") and "main" not in a for a in m["attr"]):
+            kandidaten = [p for p in m["pts"] if m["rtpmap"].get(p, ("",))[0] == "H264"]
+            def guete(p):
+                f = m["fmtp"].get(p, "")
+                return ("packetization-mode=1" in f) * 2 + bool(re.search(r"profile-level-id=42", f, re.I))
+            if kandidaten:
+                pt = max(kandidaten, key=guete)
+                wahl["video"] = {"index": i, "pt": int(pt), "ip": m["ip"], "port": m["port"], "richtung": m["richtung"],
+                                 "mode1": "packetization-mode=1" in m["fmtp"].get(pt, "")}
+    return wahl if wahl["audio"] else None
+
+
+GEGEN = {"sendonly": "recvonly", "recvonly": "sendonly", "inactive": "inactive", "sendrecv": "sendrecv"}
+
+
+def sdp_antwort(t: "Teilnehmer") -> str:
+    out = ["v=0", f"o=telrise {t.sitzung} {t.sdp_version} IN IP4 {MEINE_IP}", "s=telrise-videokonferenz",
+           f"c=IN IP4 {MEINE_IP}", "t=0 0"]
+    for i, m in enumerate(t.medien):
+        a, v = t.wahl["audio"], t.wahl["video"]
+        if a and i == a["index"]:
+            pts = [str(a["pt"])] + ([str(a["dtmf"])] if a["dtmf"] is not None else [])
+            out += [f"m=audio {t.aport} {m['proto']} {' '.join(pts)}",
+                    f"a=rtpmap:{a['pt']} {a['codec']}/8000"]
+            if a["dtmf"] is not None:
+                out += [f"a=rtpmap:{a['dtmf']} telephone-event/8000", f"a=fmtp:{a['dtmf']} 0-16"]
+            out += ["a=ptime:20", f"a={GEGEN.get(a['richtung'], 'sendrecv')}"]
+        elif v and i == v["index"]:
+            out += [f"m=video {t.vport} {m['proto']} {v['pt']}", f"a=rtpmap:{v['pt']} H264/90000",
+                    f"a=fmtp:{v['pt']} profile-level-id=42e01f;packetization-mode={1 if v['mode1'] else 0}",
+                    f"a={GEGEN.get(v['richtung'], 'sendrecv')}"]
+        else:
+            out += [f"m={m['art']} 0 {m['proto']} {m['pts'][0] if m['pts'] else '0'}"]
+    return "\r\n".join(out) + "\r\n"
+
+
+# ---------------------------------------------------------------- SIP-Nachrichten
+
+KURZ = {"v": "via", "f": "from", "t": "to", "i": "call-id", "m": "contact", "l": "content-length", "c": "content-type"}
+
+
+class Nachricht:
+    def __init__(self, roh: bytes, quelle: tuple[str, int]):
+        text = roh.decode("utf-8", "replace")
+        kopf, _, body = text.partition("\r\n\r\n")
+        zeilen = kopf.split("\r\n")
+        self.quelle, self.erste, self.kopf = quelle, zeilen[0], []
+        for z in zeilen[1:]:
+            if z[:1] in (" ", "\t") and self.kopf:
+                self.kopf[-1][1] += " " + z.strip()
+                continue
+            name, _, wert = z.partition(":")
+            n = name.strip().lower()
+            self.kopf.append([KURZ.get(n, n), wert.strip()])
+        laenge = self.h("content-length")
+        self.body = body[:int(laenge)] if laenge and laenge.isdigit() else body
+        teile = self.erste.split(" ", 2)
+        self.antwort = teile[0].startswith("SIP/")
+        self.code = int(teile[1]) if self.antwort else 0
+        self.methode = "" if self.antwort else teile[0]
+        self.uri = "" if self.antwort else teile[1]
+
+    def h(self, name: str) -> str:
+        return next((w for n, w in self.kopf if n == name), "")
+
+    def alle(self, name: str) -> list[str]:
+        return [w for n, w in self.kopf if n == name]
+
+    @property
+    def cseq_methode(self) -> str:
+        return self.h("cseq").split()[-1] if self.h("cseq") else ""
+
+
+def uri_aus(kopf: str) -> str:
+    m = re.search(r"<([^>]*)>", kopf)
+    return (m.group(1) if m else kopf.split(";")[0]).strip()
+
+
+def host_port(uri: str) -> tuple[str, int]:
+    m = re.match(r"sips?:(?:[^@;>]*@)?(\[[^\]]+\]|[^:;>]+)(?::(\d+))?", uri)
+    if not m:
+        raise ValueError(uri)
+    return m.group(1).strip("[]"), int(m.group(2) or 5060)
+
+
+def anzeige(kopf: str) -> tuple[str, str]:
+    """From: Name und Nummer (Benutzerteil der URI)"""
+    m = re.match(r'\s*(?:"((?:[^"\\]|\\.)*)"|([^<"]*?))\s*<', kopf)
+    name = ((m.group(1) or m.group(2) or "") if m else "").replace('\\"', '"').strip()
+    nr = re.search(r"sips?:([^@;>]+)@", kopf)
+    nummer = nr.group(1) if nr else ""
+    return (name if name and name != nummer else nummer or "Gast"), nummer
+
+
+def routen_aus(werte: list[str]) -> list[str]:
+    out = []
+    for w in werte:
+        out += [x.strip() for x in re.findall(r"<[^>]*>[^,]*", w)]
+    return out
+
+
+# ---------------------------------------------------------------- Abschrift
+
+class Abschrift:
+    """Sprachabschnitte je Teilnehmer (einfache Pegelgrenze) an whisper; ein Faden, damit whisper nicht überläuft"""
+
+    def __init__(self):
+        self.auftraege: queue.Queue = queue.Queue(maxsize=200)
+        self.lock = threading.Lock()
+        threading.Thread(target=self._lauf, daemon=True, name="whisper").start()
+
+    def abgeben(self, raum: "Raum", name: str, beginn: float, pcm: bytes) -> None:
+        try:
+            self.auftraege.put_nowait((raum, name, beginn, pcm))
+        except queue.Full:
+            log(f"Abschrift Raum {raum.nummer}: whisper kommt nicht nach, Abschnitt verworfen")
+
+    def _lauf(self):
+        while True:
+            raum, name, beginn, pcm = self.auftraege.get()
+            try:
+                text = self._whisper(pcm)
+            except Exception as e:  # noqa: BLE001
+                log(f"Abschrift: whisper {type(e).__name__}: {e}")
+                continue
+            if text:
+                raum.zeile(name, beginn, text)
+
+    @staticmethod
+    def _whisper(pcm: bytes) -> str:
+        wav = io.BytesIO()
+        with wave.open(wav, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(pcm)
+        grenze = uuid.uuid4().hex
+        body = (f"--{grenze}\r\nContent-Disposition: form-data; name=\"audio_file\"; filename=\"abschnitt.wav\"\r\n"
+                f"Content-Type: audio/wav\r\n\r\n").encode() + wav.getvalue() + f"\r\n--{grenze}--\r\n".encode()
+        req = urllib.request.Request(
+            f"{WHISPER_URL}/asr?task=transcribe&language={os.environ.get('WHISPER_LANGUAGE', 'de')}&output=json&encode=true&vad_filter=true",
+            data=body, method="POST", headers={"Content-Type": f"multipart/form-data; boundary={grenze}"})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            j = json.loads(r.read().decode("utf-8", "replace") or "{}")
+        return " ".join(str(j.get("text") or "").split())
+
+
+ABSCHRIFT_DIENST = Abschrift() if ABSCHRIFT else None
+
+
+class Sprache:
+    """Pegelgrenze mit Nachlauf: Abschnitt endet nach 0,8 s Stille, mindestens 0,5 s, höchstens 20 s"""
+    RATE, VORLAUF, STILLE, MIN, MAX = 16000, 0.3, 0.8, 0.5, 20.0
+
+    def __init__(self, raum: "Raum", t: "Teilnehmer"):
+        self.raum, self.t = raum, t
+        self.vor: list[bytes] = []
+        self.puffer: list[bytes] = []
+        self.dauer = self.still = 0.0
+        self.beginn = 0.0
+        self.aktiv = False
+
+    def daten(self, pcm: bytes) -> None:
+        s = np.frombuffer(pcm, dtype=np.int16)
+        if not len(s):
+            return
+        dauer = len(s) / self.RATE
+        db = 20 * np.log10(max(1e-9, float(np.sqrt(np.mean(s.astype(np.float32) ** 2))) / 32768))
+        laut = db > SPRICHT_DB
+        if not self.aktiv:
+            self.vor.append(pcm)
+            while sum(len(x) for x in self.vor) > self.VORLAUF * self.RATE * 2:
+                self.vor.pop(0)
+            if laut:
+                self.aktiv, self.puffer, self.dauer, self.still = True, list(self.vor), self.VORLAUF + dauer, 0.0
+                self.beginn = time.time() - self.VORLAUF
+                self.vor = []
+            return
+        self.puffer.append(pcm)
+        self.dauer += dauer
+        self.still = 0.0 if laut else self.still + dauer
+        if self.still >= self.STILLE or self.dauer >= self.MAX:
+            self.ende()
+
+    def ende(self) -> None:
+        if self.aktiv and self.dauer - self.still >= self.MIN and ABSCHRIFT_DIENST:
+            ABSCHRIFT_DIENST.abgeben(self.raum, self.t.name, self.beginn, b"".join(self.puffer))
+        self.aktiv, self.puffer, self.dauer, self.still = False, [], 0.0, 0.0
+
+
+# ---------------------------------------------------------------- Ports
+
+class Ports:
+    def __init__(self):
+        self.frei = list(range(RTP_VON - RTP_VON % 2, RTP_BIS - 3, 4))
+
+    def nehmen(self) -> int:
+        if not self.frei:
+            raise RuntimeError("keine RTP-Ports frei")
+        return self.frei.pop(0)
+
+    def zurueck(self, p: int) -> None:
+        self.frei.append(p)
+
+
+PORTS = Ports()
+
+
+def udp_socket(port: int) -> Gio.Socket:
+    s = Gio.Socket.new(Gio.SocketFamily.IPV4, Gio.SocketType.DATAGRAM, Gio.SocketProtocol.UDP)
+    s.bind(Gio.InetSocketAddress.new_from_string("0.0.0.0", port), True)
+    return s
+
+
+# ---------------------------------------------------------------- Teilnehmer und Raum
+
+class Teilnehmer:
+    zaehler = 0
+
+    def __init__(self, invite: Nachricht, wahl: dict, medien: list[dict], raum: "Raum"):
+        Teilnehmer.zaehler += 1
+        self.id = str(Teilnehmer.zaehler)
+        self.raum = raum
+        self.name, self.nummer = anzeige(invite.h("from"))
+        self.callid = invite.h("call-id")
+        self.fern = invite.h("from")
+        self.tag = secrets.token_hex(6)
+        to = invite.h("to")
+        self.lokal = to if ";tag=" in to else f"{to};tag={self.tag}"
+        self.kontakt = uri_aus(invite.h("contact")) or uri_aus(invite.h("from"))
+        self.routen = routen_aus(invite.alle("record-route"))
+        self.quelle = invite.quelle
+        self.cseq = 1
+        self.sitzung = str(int(time.time()))
+        self.sdp_version = 1
+        self.wahl, self.medien = wahl, medien
+        self.basis = PORTS.nehmen()
+        self.aport, self.vport = self.basis, self.basis + 2
+        self.asock, self.vsock = udp_socket(self.aport), udp_socket(self.vport)
+        self.seit = time.time()
+        self.zuletzt_gesprochen = 0.0
+        self.zuletzt_ton = time.time()
+        self.pegel = -100.0
+        self.bild_da = False
+        self.pfu = 0
+        self.dtmf: list[tuple[int, float]] = []
+        self.bestaetigt = False
+        # GStreamer
+        self.ain: list = []
+        self.aout: list = []
+        self.vin: list = []
+        self.platz: list = []
+        self.vout: list = []
+        self.atee = self.mix = None
+        self.pad_bild = self.pad_platz = self.pad_vout = None
+        self.ovl = None
+        self.mischungen: dict[str, tuple] = {}      # andere id -> (tee-Pad dort, queue, Mixer-Pad hier)
+        self.sprache = None
+
+    @property
+    def video(self) -> bool:
+        return self.wahl["video"] is not None
+
+    def schliessen(self) -> None:
+        for s in (self.asock, self.vsock):
+            try:
+                s.close()
+            except GLib.Error:
+                pass
+        PORTS.zurueck(self.basis)
+
+
+class Raum:
+    def __init__(self, nummer: str, brueecke: "Bruecke"):
+        self.nummer, self.bruecke = nummer, brueecke
+        self.teilnehmer: dict[str, Teilnehmer] = {}
+        self.vorne: str | None = None
+        self.beginn = time.time()
+        self.zeilen: list[dict] = []
+        self.datei = ABLAGE / f"{nummer}-{time.strftime('%Y-%m-%d_%H-%M-%S', time.localtime(self.beginn))}.txt"
+        self.lock = threading.Lock()
+        self.sichtbar: tuple = ()
+        self.pipe = Gst.Pipeline.new(f"raum-{nummer}")
+        bus = self.pipe.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message", self._bus)
+        # Bild: schwarzer Hintergrund treibt den Takt, Kacheln darüber
+        self.comp = mk("compositor", "comp", background="black", ignore_inactive_pads=True, latency=50 * Gst.MSECOND)
+        hinten = kette(self.pipe, [mk("videotestsrc", is_live=True, pattern="black"),
+                                   caps(f"video/x-raw,width={BREITE},height={HOEHE},framerate={BILDER}/1")])
+        self.pipe.add(self.comp)
+        p = self.comp.request_pad_simple("sink_%u")
+        p.set_property("zorder", 0)
+        hinten[-1].get_static_pad("src").link(p)
+        self.venc = kette(self.pipe, [caps(f"video/x-raw,width={BREITE},height={HOEHE},framerate={BILDER}/1"), mk("videoconvert"),
+                                      *encoder(), mk("h264parse", config_interval=-1), caps(H264_CAPS),
+                                      mk("tee", "vtee", allow_not_linked=True)])
+        self.comp.link(self.venc[0])
+        self.enc = self.pipe.get_by_name("enc")
+        self.vtee = self.pipe.get_by_name("vtee")
+        self.letzter_key = 0.0
+        self.pipe.set_state(Gst.State.PLAYING)
+        self.takt = GLib.timeout_add(500, self._takt)
+        log(f"Raum {nummer} eröffnet ({KODIERER}, höchstens {MAX_KACHELN} Kacheln)")
+
+    # ---- Abschrift
+    def zeile(self, name: str, beginn: float, text: str) -> None:
+        z = {"zeit": beginn, "name": name, "text": text}
+        with self.lock:
+            self.zeilen.append(z)
+            self.zeilen.sort(key=lambda x: x["zeit"])
+            del self.zeilen[:-200]
+            ABLAGE.mkdir(parents=True, exist_ok=True)
+            neu = not self.datei.exists()
+            with self.datei.open("a", encoding="utf-8") as f:
+                if neu:
+                    f.write(f"Videokonferenz {self.nummer}, Beginn {time.strftime('%d.%m.%Y %H:%M', time.localtime(self.beginn))}\n\n")
+                f.write(f"[{time.strftime('%H:%M:%S', time.localtime(beginn))}] {name}: {text}\n")
+            with self.datei.with_suffix(".jsonl").open("a", encoding="utf-8") as f:
+                f.write(json.dumps(z, ensure_ascii=False) + "\n")
+
+    # ---- Teilnehmer
+    def aufnehmen(self, t: Teilnehmer) -> None:
+        a = t.wahl["audio"]
+        depay, dec, enc, pay, rate = AUDIO[a["codec"]]
+        # Ton herein: udpsrc -> Puffer -> nach Payload-Typ getrennt (Ton, DTMF, Rest verworfen) -> 16 kHz -> tee
+        src = mk("udpsrc", f"asrc_{t.id}", caps=Gst.Caps.from_string("application/x-rtp,media=audio,clock-rate=8000"))
+        src.set_property("socket", t.asock)
+        src.set_property("close-socket", False)
+        jb = mk("rtpjitterbuffer", latency=60, drop_on_latency=True)
+        demux = mk("rtpptdemux")
+
+        def pt_map(_el, pt, *_):
+            if pt == a["pt"]:
+                return Gst.Caps.from_string(f"application/x-rtp,media=audio,clock-rate=8000,encoding-name={a['codec']},payload={pt}")
+            if pt == a["dtmf"]:
+                return Gst.Caps.from_string(f"application/x-rtp,media=audio,clock-rate=8000,encoding-name=TELEPHONE-EVENT,payload={pt}")
+            return None
+        jb.connect("request-pt-map", pt_map)
+        demux.connect("request-pt-map", pt_map)
+        kette(self.pipe, [src, jb, demux])
+        ton = kette(self.pipe, [mk(depay), mk(dec), mk("audioconvert"), mk("audioresample"), caps(ROH16),
+                                mk("level", f"lvl_{t.id}", interval=100 * Gst.MSECOND, post_messages=True),
+                                mk("tee", f"atee_{t.id}", allow_not_linked=True)])
+        dtmf = kette(self.pipe, [mk("rtpdtmfdepay", f"dtmf_{t.id}"), mk("fakesink", sync=False, async_=False)]) \
+            if a["dtmf"] is not None else []
+        rest: list = []
+
+        def neues_pad(_d, pad):
+            m = re.match(r"src_(\d+)", pad.get_name())
+            pt = int(m.group(1)) if m else -1
+            if pt == a["pt"]:
+                pad.link(ton[0].get_static_pad("sink"))
+            elif dtmf and pt == a["dtmf"]:
+                pad.link(dtmf[0].get_static_pad("sink"))
+            else:
+                f = mk("fakesink", sync=False, async_=False)
+                self.pipe.add(f)
+                f.sync_state_with_parent()
+                pad.link(f.get_static_pad("sink"))
+                rest.append(f)
+        demux.connect("pad-added", neues_pad)
+        t.atee = ton[-1]
+        t.ain = [src, jb, demux, *ton, *dtmf]
+        t._rest = rest
+        if ABSCHRIFT_DIENST:
+            senke = mk("appsink", emit_signals=True, sync=False, drop=True, max_buffers=50)
+            t.sprache = Sprache(self, t)
+
+            def probe(s):
+                buf = s.emit("pull-sample").get_buffer()
+                t.sprache.daten(buf.extract_dup(0, buf.get_size()))
+                return Gst.FlowReturn.OK
+            senke.connect("new-sample", probe)
+            q = mk("queue", leaky="downstream", max_size_time=2 * Gst.SECOND, max_size_buffers=0, max_size_bytes=0)
+            kette(self.pipe, [q, senke])
+            t.atee.request_pad_simple("src_%u").link(q.get_static_pad("sink"))
+            t.ain += [q, senke]
+        # Ton hinaus: eigene Mischung (alle anderen), Stille als Takt
+        t.mix = mk("audiomixer", f"mix_{t.id}", ignore_inactive_pads=True, latency=40 * Gst.MSECOND,
+                   output_buffer_duration=20 * Gst.MSECOND)
+        stille = kette(self.pipe, [mk("audiotestsrc", is_live=True, wave="silence", samplesperbuffer=320), caps(ROH16)])
+        hinaus = kette(self.pipe, [t.mix, caps(ROH16), mk("audioconvert"), mk("audioresample"),
+                                   caps(f"audio/x-raw,format=S16LE,rate={rate},channels=1"), mk(enc),
+                                   mk(pay, pt=a["pt"], min_ptime=20 * Gst.MSECOND, max_ptime=20 * Gst.MSECOND),
+                                   mk("udpsink", f"asink_{t.id}", host=a["ip"], port=a["port"], sync=False, async_=False)])
+        hinaus[-1].set_property("socket", t.asock)
+        hinaus[-1].set_property("close-socket", False)
+        stille[-1].link(t.mix)
+        t.aout = [*stille, *hinaus]
+        # Bild herein und Platzhalter mit Namen
+        if t.video:
+            v = t.wahl["video"]
+            vsrc = mk("udpsrc", f"vsrc_{t.id}", caps=Gst.Caps.from_string(
+                f"application/x-rtp,media=video,clock-rate=90000,encoding-name=H264,payload={v['pt']}"))
+            vsrc.set_property("socket", t.vsock)
+            vsrc.set_property("close-socket", False)
+            t.ovl = mk("textoverlay", text=t.name, valignment="bottom", halignment="left", font_desc="Sans Bold 20",
+                       shaded_background=True)
+            t.vin = kette(self.pipe, [vsrc, mk("rtpjitterbuffer", latency=120, drop_on_latency=True), mk("rtph264depay"),
+                                      mk("h264parse"), mk("avdec_h264", max_threads=2), mk("videoconvert"), t.ovl,
+                                      mk("queue", leaky="downstream", max_size_buffers=3, max_size_time=0, max_size_bytes=0)])
+            dec_src = t.vin[4].get_static_pad("src")
+
+            def erstes(_p, _i):
+                if not t.bild_da:
+                    t.bild_da = True
+                    GLib.idle_add(self.anordnen, True)
+                return Gst.PadProbeReturn.OK
+            dec_src.add_probe(Gst.PadProbeType.BUFFER, erstes)
+            t.pad_bild = self.comp.request_pad_simple("sink_%u")
+            t.pad_bild.set_property("zorder", 2)
+            t.vin[-1].get_static_pad("src").link(t.pad_bild)
+        t.platz = kette(self.pipe, [mk("videotestsrc", is_live=True, pattern="solid-color", foreground_color=0xff2b2f36),
+                                    caps("video/x-raw,width=640,height=360,framerate=5/1"),
+                                    mk("textoverlay", text=t.name, valignment="center", halignment="center", font_desc="Sans 30"),
+                                    mk("queue", leaky="downstream", max_size_buffers=2, max_size_time=0, max_size_bytes=0)])
+        t.pad_platz = self.comp.request_pad_simple("sink_%u")
+        t.pad_platz.set_property("zorder", 1)
+        t.platz[-1].get_static_pad("src").link(t.pad_platz)
+        # Bild hinaus: gemeinsames H.264 mit eigenem Payload-Typ
+        if t.video:
+            v = t.wahl["video"]
+            vsink = mk("udpsink", f"vsink_{t.id}", host=v["ip"], port=v["port"], sync=False, async_=False)
+            vsink.set_property("socket", t.vsock)
+            vsink.set_property("close-socket", False)
+            t.vout = kette(self.pipe, [mk("queue", leaky="downstream", max_size_buffers=60, max_size_time=0, max_size_bytes=0),
+                                       mk("rtph264pay", pt=v["pt"], config_interval=-1, mtu=1200,
+                                          aggregate_mode="zero-latency"), vsink])
+            t.pad_vout = self.vtee.request_pad_simple("src_%u")
+            t.pad_vout.link(t.vout[0].get_static_pad("sink"))
+        # Mischungen mit den anderen
+        for o in self.teilnehmer.values():
+            self._mischen(o, t)
+            self._mischen(t, o)
+        self.teilnehmer[t.id] = t
+        starten([*t.aout, *t.ain, *t.vin, *t.platz, *t.vout, *rest])
+        for o in self.teilnehmer.values():
+            for _tp, q, _mp in o.mischungen.values():
+                q.sync_state_with_parent()
+        self.anordnen(True)
+        self.schluesselbild()
+        log(f"Raum {self.nummer}: {t.name} ({t.nummer}) dabei, {'mit' if t.video else 'ohne'} Bild, {a['codec']}, "
+            f"{len(self.teilnehmer)} Teilnehmer")
+
+    def _mischen(self, von: Teilnehmer, zu: Teilnehmer) -> None:
+        """Stimme von 'von' in die Mischung von 'zu'"""
+        q = mk("queue", leaky="downstream", max_size_time=200 * Gst.MSECOND, max_size_buffers=0, max_size_bytes=0)
+        self.pipe.add(q)
+        tp = von.atee.request_pad_simple("src_%u")
+        mp = zu.mix.request_pad_simple("sink_%u")
+        tp.link(q.get_static_pad("sink"))
+        q.get_static_pad("src").link(mp)
+        zu.mischungen[von.id] = (tp, q, mp)
+
+    def entfernen(self, t: Teilnehmer) -> None:
+        if self.teilnehmer.pop(t.id, None) is None:
+            return
+        if t.sprache:
+            t.sprache.ende()
+        if self.vorne == t.id:
+            self.vorne = None
+        # eigene Stimme bei den anderen: Quelle (unser tee) hält an, dann queue und Mixer-Pad dort weg
+        weg(self.pipe, t.ain + getattr(t, "_rest", []))
+        for o in self.teilnehmer.values():
+            eintrag = o.mischungen.pop(t.id, None)
+            if eintrag:
+                _tp, q, mp = eintrag
+                weg(self.pipe, [q])
+                o.mix.release_request_pad(mp)
+        # Stimmen der anderen in unserer Mischung: an deren tee im Leerlauf lösen
+        for oid, (tp, q, _mp) in t.mischungen.items():
+            o = self.teilnehmer.get(oid)
+            if o is not None:
+                tee_trennen(self.pipe, o.atee, tp, [q])
+            else:
+                weg(self.pipe, [q])
+        t.mischungen.clear()
+        weg(self.pipe, t.aout)
+        for elemente, pad in ((t.vin, t.pad_bild), (t.platz, t.pad_platz)):
+            weg(self.pipe, elemente)
+            if pad is not None:
+                self.comp.release_request_pad(pad)
+        if t.pad_vout is not None:
+            tee_trennen(self.pipe, self.vtee, t.pad_vout, t.vout)
+        GLib.timeout_add(2000, lambda: (t.schliessen(), False)[1])
+        log(f"Raum {self.nummer}: {t.name} gegangen, {len(self.teilnehmer)} bleiben")
+        if self.teilnehmer:
+            self.anordnen(True)
+        else:
+            self.schliessen()
+
+    def schliessen(self) -> None:
+        GLib.source_remove(self.takt)
+        self.pipe.set_state(Gst.State.NULL)
+        self.pipe.get_bus().remove_signal_watch()
+        self.bruecke.raeume.pop(self.nummer, None)
+        log(f"Raum {self.nummer} geschlossen")
+
+    # ---- Bild
+    def schluesselbild(self) -> None:
+        jetzt = time.monotonic()
+        if jetzt - self.letzter_key < 1.0:
+            return
+        self.letzter_key = jetzt
+        ev = GstVideo.video_event_new_upstream_force_key_unit(Gst.CLOCK_TIME_NONE, True, 0)
+        self.enc.get_static_pad("src").send_event(ev)
+
+    def anordnen(self, immer: bool = False) -> bool:
+        alle = list(self.teilnehmer.values())             # Reihenfolge des Eintritts
+        if not alle:
+            return False
+        jetzt = time.time()
+        rechtecke: dict[str, tuple] = {}
+        vorne = self.teilnehmer.get(self.vorne) if self.vorne else None
+        if vorne:
+            andere = sorted((t for t in alle if t is not vorne), key=lambda t: -t.zuletzt_gesprochen)[:5]
+            gross_h = HOEHE * 4 // 5
+            rechtecke[vorne.id] = (0, 0, BREITE, gross_h)
+            if andere:
+                h = HOEHE - gross_h
+                w = min(BREITE // len(andere), h * 16 // 9)
+                x0 = (BREITE - w * len(andere)) // 2
+                for i, t in enumerate(andere):
+                    rechtecke[t.id] = (x0 + i * w, gross_h, w, h)
+        else:
+            if len(alle) > MAX_KACHELN:      # nur die zuletzt Sprechenden, in fester Reihenfolge
+                oben = set(t.id for t in sorted(alle, key=lambda t: (-t.zuletzt_gesprochen, int(t.id)))[:MAX_KACHELN])
+                zeigen = [t for t in alle if t.id in oben]
+            else:
+                zeigen = alle
+            n = len(zeigen)
+            spalten = 1 if n == 1 else 2 if n <= 4 else 3 if n <= 9 else 4
+            zeilen = -(-n // spalten)
+            w, h = BREITE // spalten, HOEHE // zeilen
+            for i, t in enumerate(zeigen):
+                r, s = divmod(i, spalten)
+                rest = n - r * spalten                   # letzte Zeile mittig
+                x0 = (BREITE - min(rest, spalten) * w) // 2 if rest < spalten else 0
+                rechtecke[t.id] = (x0 + s * w, r * h, w, h)
+        stand = tuple(sorted((k, v, self.teilnehmer[k].bild_da) for k, v in rechtecke.items()))
+        if stand == self.sichtbar and not immer:
+            return False
+        self.sichtbar = stand
+        for t in alle:
+            r = rechtecke.get(t.id)
+            for pad, ist_bild in ((t.pad_bild, True), (t.pad_platz, False)):
+                if pad is None:
+                    continue
+                zeigen = r is not None and (ist_bild or not t.bild_da)
+                x, y, w, h = r if r else (0, 0, 2, 2)
+                pad.set_property("xpos", x + 2)
+                pad.set_property("ypos", y + 2)
+                pad.set_property("width", max(2, w - 4))
+                pad.set_property("height", max(2, h - 4))
+                pad.set_property("alpha", 1.0 if zeigen else 0.0)
+                Gst.util_set_object_arg(pad, "sizing-policy", "keep-aspect-ratio")
+        _ = jetzt
+        return False
+
+    def _takt(self) -> bool:
+        jetzt = time.time()
+        for t in list(self.teilnehmer.values()):
+            if t.ovl is not None:
+                t.ovl.set_property("color", 0xffffd24a if jetzt - t.zuletzt_gesprochen < 1.0 else 0xffffffff)
+            if t.video and not t.bild_da and t.pfu < 8 and jetzt - t.seit > t.pfu * 2:
+                t.pfu += 1
+                self.bruecke.bild_anfordern(t)
+            ruhig = t.wahl["audio"]["richtung"] in ("inactive", "recvonly")
+            if not ruhig and jetzt - t.zuletzt_ton > 120:
+                log(f"Raum {self.nummer}: von {t.name} kommt seit 120 s kein Ton, beendet")
+                self.bruecke.beenden(t)
+        self.anordnen()
+        return True
+
+    def _bus(self, _bus, msg) -> None:
+        if msg.type == Gst.MessageType.ELEMENT:
+            s = msg.get_structure()
+            name = msg.src.get_name() if msg.src else ""
+            if s.get_name() == "level" and name.startswith("lvl_"):
+                t = self.teilnehmer.get(name[4:])
+                if t:
+                    rms = s.get_value("rms")
+                    t.pegel = float(rms[0]) if rms else -100.0
+                    t.zuletzt_ton = time.time()
+                    if t.pegel > SPRICHT_DB:
+                        t.zuletzt_gesprochen = time.time()
+            elif s.get_name() == "dtmf-event" and name.startswith("dtmf_"):
+                t = self.teilnehmer.get(name[5:])
+                if t:
+                    self._dtmf(t, s.get_value("number"))
+        elif msg.type == Gst.MessageType.ERROR:
+            err, info = msg.parse_error()
+            log(f"Raum {self.nummer}: Fehler in {msg.src.get_name() if msg.src else '?'}: {err.message} ({info})")
+        elif msg.type == Gst.MessageType.WARNING:
+            err, _ = msg.parse_warning()
+            log(f"Raum {self.nummer}: Warnung {msg.src.get_name() if msg.src else '?'}: {err.message}")
+
+    def _dtmf(self, t: Teilnehmer, nummer: int) -> None:
+        jetzt = time.monotonic()
+        if t.dtmf and t.dtmf[-1][0] == nummer and jetzt - t.dtmf[-1][1] < 0.3:
+            return
+        t.dtmf.append((nummer, jetzt))
+        del t.dtmf[:-2]
+        if len(t.dtmf) == 2 and t.dtmf[0][0] == 10 and jetzt - t.dtmf[0][1] < 3:
+            if nummer == 1:
+                self.nach_vorn(t.id)
+            elif nummer == 0:
+                self.nach_vorn(None)
+
+    def nach_vorn(self, tid: str | None) -> None:
+        self.vorne = tid if tid in self.teilnehmer else None
+        log(f"Raum {self.nummer}: {'vorn ' + self.teilnehmer[tid].name if self.vorne else 'Raster'}")
+        self.anordnen(True)
+        self.schluesselbild()
+
+    def status(self) -> dict:
+        jetzt = time.time()
+        return {"nummer": self.nummer, "seit": self.beginn, "vorne": self.vorne, "datei": self.datei.name,
+                "teilnehmer": [{"id": t.id, "name": t.name, "nummer": t.nummer, "video": t.video, "bild": t.bild_da,
+                                "codec": t.wahl["audio"]["codec"], "spricht": jetzt - t.zuletzt_gesprochen < 1.0,
+                                "sichtbar": any(k == t.id for k, _r, _b in self.sichtbar), "seit": t.seit}
+                               for t in self.teilnehmer.values()],
+                "abschrift": self.zeilen[-30:]}
+
+
+# ---------------------------------------------------------------- SIP-Seite
+
+class Bruecke:
+    def __init__(self):
+        self.raeume: dict[str, Raum] = {}
+        self.dialoge: dict[str, Teilnehmer] = {}
+        self.offen: dict[str, int] = {}            # branch -> GLib-Zeitgeber unserer Anfragen
+        self.ok_wdh: dict[str, int] = {}           # Call-ID -> Zeitgeber für 200 auf INVITE bis ACK
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("0.0.0.0", SIP_PORT))
+        GLib.io_add_watch(self.sock.fileno(), GLib.IO_IN, self._lesen)
+        log(f"SIP auf {MEINE_IP}:{SIP_PORT}, Kodierer {KODIERER}, {kerne()} Kerne, höchstens {MAX_KACHELN} Kacheln, "
+            f"Abschrift {'an' if ABSCHRIFT_DIENST else 'aus'}")
+
+    def senden(self, text: str, ziel: tuple[str, int]) -> None:
+        try:
+            self.sock.sendto(text.encode("utf-8"), ziel)
+        except OSError as e:
+            log(f"SIP an {ziel}: {e}")
+
+    def _lesen(self, _fd, _cond) -> bool:
+        try:
+            roh, quelle = self.sock.recvfrom(65535)
+        except OSError:
+            return True
+        if not roh.strip():
+            return True                                  # Keepalive
+        if SIP_ERLAUBT and quelle[0] not in SIP_ERLAUBT:
+            return True
+        try:
+            m = Nachricht(roh, quelle)
+            if m.antwort:
+                self._antwort_erhalten(m)
+            else:
+                self._anfrage(m)
+        except Exception as e:  # noqa: BLE001
+            log(f"SIP von {quelle[0]}: {type(e).__name__}: {e}")
+        return True
+
+    def antworten(self, req: Nachricht, code: int, grund: str, extra: list[str] = (), body: str = "",
+                  to_tag: str | None = None) -> str:
+        to = req.h("to")
+        if to_tag and ";tag=" not in to:
+            to = f"{to};tag={to_tag}"
+        z = [f"SIP/2.0 {code} {grund}", *(f"Via: {v}" for v in req.alle("via")), f"From: {req.h('from')}", f"To: {to}",
+             f"Call-ID: {req.h('call-id')}", f"CSeq: {req.h('cseq')}"]
+        if req.methode == "INVITE" and 200 <= code < 300:
+            z += [f"Record-Route: {r}" for r in req.alle("record-route")]
+        z += [*extra, "Server: telrise-videokonferenz"]
+        if body:
+            z += ["Content-Type: application/sdp"]
+        text = "\r\n".join(z + [f"Content-Length: {len(body.encode())}", "", body])
+        self.senden(text, req.quelle)
+        return text
+
+    def _anfrage(self, m: Nachricht) -> None:
+        cid = m.h("call-id")
+        t = self.dialoge.get(cid)
+        if m.methode == "INVITE":
+            if t is not None:
+                self._reinvite(m, t)
+            elif ";tag=" in m.h("to"):
+                self.antworten(m, 481, "Call/Transaction Does Not Exist")
+            else:
+                self._invite(m)
+        elif m.methode == "ACK":
+            if cid in self.ok_wdh:
+                GLib.source_remove(self.ok_wdh.pop(cid))
+            if t is not None:
+                t.bestaetigt = True
+        elif m.methode == "BYE":
+            self.antworten(m, 200 if t else 481, "OK" if t else "Call/Transaction Does Not Exist")
+            if t is not None:
+                self._weg(t)
+        elif m.methode == "CANCEL":
+            self.antworten(m, 200 if t else 481, "OK" if t else "Call/Transaction Does Not Exist")
+        elif m.methode == "INFO":
+            self.antworten(m, 200 if t else 481, "OK" if t else "Call/Transaction Does Not Exist")
+            if t is not None and "picture_fast_update" in m.body:
+                t.raum.schluesselbild()
+        elif m.methode == "OPTIONS":
+            self.antworten(m, 200, "OK", ["Allow: INVITE, ACK, BYE, CANCEL, INFO, OPTIONS", "Accept: application/sdp"])
+        elif m.methode in ("UPDATE", "NOTIFY", "REFER", "MESSAGE", "SUBSCRIBE"):
+            self.antworten(m, 405 if m.methode != "UPDATE" or not t else 200, "Method Not Allowed" if m.methode != "UPDATE" or not t else "OK")
+        else:
+            self.antworten(m, 501, "Not Implemented")
+
+    def _invite(self, m: Nachricht) -> None:
+        raum_nr = re.sub(r"^sips?:", "", m.uri).split("@")[0].split(";")[0]
+        if not re.fullmatch(r"[0-9]{2,8}", raum_nr):
+            self.antworten(m, 404, "Not Found")
+            return
+        self.antworten(m, 100, "Trying")
+        medien = sdp_lesen(m.body) if m.body else []
+        wahl = angebot_waehlen(medien)
+        if not wahl:
+            self.antworten(m, 488, "Not Acceptable Here")
+            return
+        raum = self.raeume.get(raum_nr)
+        if raum and len(raum.teilnehmer) >= MAX_TEILNEHMER:
+            self.antworten(m, 486, "Busy Here")
+            return
+        try:
+            if raum is None:
+                raum = self.raeume[raum_nr] = Raum(raum_nr, self)
+            t = Teilnehmer(m, wahl, medien, raum)
+        except Exception as e:  # noqa: BLE001
+            log(f"Raum {raum_nr}: Teilnehmer nicht angelegt: {type(e).__name__}: {e}")
+            self.antworten(m, 503, "Service Unavailable")
+            if raum is not None and not raum.teilnehmer:
+                raum.schliessen()
+            return
+        try:
+            raum.aufnehmen(t)
+        except Exception as e:  # noqa: BLE001
+            log(f"Raum {raum_nr}: {type(e).__name__}: {e}")
+            self.antworten(m, 500, "Server Internal Error")
+            t.schliessen()
+            if not raum.teilnehmer:
+                raum.schliessen()
+            return
+        self.dialoge[t.callid] = t
+        text = self.antworten(m, 200, "OK", [f"Contact: <sip:mcu@{MEINE_IP}:{SIP_PORT}>",
+                                             "Allow: INVITE, ACK, BYE, CANCEL, INFO, OPTIONS"], sdp_antwort(t), t.tag)
+        self._ok_wiederholen(t, text, m.quelle)
+
+    def _ok_wiederholen(self, t: Teilnehmer, text: str, ziel) -> None:
+        stand = {"n": 0, "pause": 500}
+
+        def wieder():
+            if t.bestaetigt or t.callid not in self.dialoge:
+                self.ok_wdh.pop(t.callid, None)
+                return False
+            stand["n"] += 1
+            if stand["n"] > 7:
+                self.ok_wdh.pop(t.callid, None)
+                log(f"Raum {t.raum.nummer}: kein ACK von {t.name}, beendet")
+                self.beenden(t)
+                return False
+            self.senden(text, ziel)
+            stand["pause"] = min(stand["pause"] * 2, 4000)
+            self.ok_wdh[t.callid] = GLib.timeout_add(stand["pause"], wieder)
+            return False
+        self.ok_wdh[t.callid] = GLib.timeout_add(500, wieder)
+
+    def _reinvite(self, m: Nachricht, t: Teilnehmer) -> None:
+        self.antworten(m, 100, "Trying")
+        if m.body:
+            medien = sdp_lesen(m.body)
+            wahl = angebot_waehlen(medien)
+            if wahl:
+                a = wahl["audio"]
+                t.wahl["audio"].update(ip=a["ip"], port=a["port"], richtung=a["richtung"])
+                sink = t.raum.pipe.get_by_name(f"asink_{t.id}")
+                if sink is not None and a["port"]:
+                    sink.set_property("host", a["ip"])
+                    sink.set_property("port", a["port"])
+                if t.video and wahl["video"]:
+                    v = wahl["video"]
+                    t.wahl["video"].update(ip=v["ip"], port=v["port"], richtung=v["richtung"])
+                    vs = t.raum.pipe.get_by_name(f"vsink_{t.id}")
+                    if vs is not None and v["port"]:
+                        vs.set_property("host", v["ip"])
+                        vs.set_property("port", v["port"])
+                t.medien = medien
+            t.sdp_version += 1
+        if m.h("contact"):
+            t.kontakt = uri_aus(m.h("contact"))
+        text = self.antworten(m, 200, "OK", [f"Contact: <sip:mcu@{MEINE_IP}:{SIP_PORT}>"], sdp_antwort(t), t.tag)
+        t.bestaetigt = False
+        self._ok_wiederholen(t, text, m.quelle)
+        t.raum.schluesselbild()
+
+    def _antwort_erhalten(self, m: Nachricht) -> None:
+        via = m.alle("via")
+        b = re.search(r"branch=([^;,\s]+)", via[0]) if via else None
+        if b and m.code >= 200 and b.group(1) in self.offen:
+            GLib.source_remove(self.offen.pop(b.group(1)))
+            if m.cseq_methode == "INFO" and m.code >= 400:
+                t = self.dialoge.get(m.h("call-id"))
+                if t:
+                    t.pfu = 99                           # versteht kein INFO: nicht weiter fragen
+
+    def anfrage(self, t: Teilnehmer, methode: str, body: str = "", typ: str = "") -> None:
+        t.cseq += 1
+        branch = "z9hG4bK" + secrets.token_hex(8)
+        hop = uri_aus(t.routen[0]) if t.routen else t.kontakt
+        try:
+            ziel = host_port(hop)
+        except ValueError:
+            ziel = t.quelle
+        z = [f"{methode} {t.kontakt} SIP/2.0", f"Via: SIP/2.0/UDP {MEINE_IP}:{SIP_PORT};branch={branch};rport",
+             "Max-Forwards: 70", f"From: {t.lokal}", f"To: {t.fern}", f"Call-ID: {t.callid}", f"CSeq: {t.cseq} {methode}",
+             *(f"Route: {r}" for r in t.routen), f"Contact: <sip:mcu@{MEINE_IP}:{SIP_PORT}>"]
+        if body:
+            z.append(f"Content-Type: {typ}")
+        text = "\r\n".join(z + [f"Content-Length: {len(body.encode())}", "", body])
+        self.senden(text, ziel)
+        stand = {"n": 0, "pause": 500}
+
+        def wieder():
+            stand["n"] += 1
+            if stand["n"] > 6:
+                self.offen.pop(branch, None)
+                return False
+            self.senden(text, ziel)
+            stand["pause"] = min(stand["pause"] * 2, 4000)
+            self.offen[branch] = GLib.timeout_add(stand["pause"], wieder)
+            return False
+        self.offen[branch] = GLib.timeout_add(500, wieder)
+
+    def bild_anfordern(self, t: Teilnehmer) -> None:
+        """Schlüsselbild beim Teilnehmer anfordern (Cisco/Webex/Apps verstehen SIP-INFO, RTCP-PLI reicht dort nicht)"""
+        if t.bestaetigt:
+            self.anfrage(t, "INFO", '<?xml version="1.0" encoding="utf-8" ?><media_control><vc_primitive><to_encoder>'
+                                    "<picture_fast_update/></to_encoder></vc_primitive></media_control>",
+                         "application/media_control+xml")
+
+    def beenden(self, t: Teilnehmer) -> None:
+        if t.callid in self.dialoge:
+            self.anfrage(t, "BYE")
+            self._weg(t)
+
+    def _weg(self, t: Teilnehmer) -> None:
+        self.dialoge.pop(t.callid, None)
+        if t.callid in self.ok_wdh:
+            GLib.source_remove(self.ok_wdh.pop(t.callid))
+        t.raum.entfernen(t)
+
+    def status(self) -> dict:
+        return {"kodierer": KODIERER, "kerne": kerne(), "max_kacheln": MAX_KACHELN, "max_teilnehmer": MAX_TEILNEHMER,
+                "abschrift": bool(ABSCHRIFT_DIENST), "raeume": [r.status() for r in self.raeume.values()]}
+
+
+# ---------------------------------------------------------------- HTTP für telrise
+
+def im_hauptfaden(fn):
+    fertig, ergebnis = threading.Event(), {}
+
+    def lauf():
+        try:
+            ergebnis["wert"] = fn()
+        except Exception as e:  # noqa: BLE001
+            ergebnis["fehler"] = e
+        fertig.set()
+        return False
+    GLib.idle_add(lauf)
+    if not fertig.wait(5):
+        raise TimeoutError("Hauptfaden antwortet nicht")
+    if "fehler" in ergebnis:
+        raise ergebnis["fehler"]
+    return ergebnis.get("wert")
+
+
+DATEINAME = re.compile(r"^[0-9]{2,8}-[0-9_-]{19}\.(txt|jsonl)$")
+
+
+class Api(BaseHTTPRequestHandler):
+    bruecke: Bruecke
+
+    def log_message(self, *_):
+        pass
+
+    def _json(self, code: int, wert) -> None:
+        body = json.dumps(wert, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _erlaubt(self) -> bool:
+        if API_ERLAUBT and self.client_address[0] not in API_ERLAUBT and self.path != "/gesund":
+            self._json(403, {"ok": False, "error": "nicht erlaubt"})
+            return False
+        return True
+
+    def do_GET(self):
+        if not self._erlaubt():
+            return
+        if self.path == "/gesund":
+            self._json(200, {"ok": True})
+        elif self.path == "/status":
+            self._json(200, {"ok": True, **im_hauptfaden(self.bruecke.status)})
+        elif self.path == "/abschriften":
+            dateien = sorted(ABLAGE.glob("*.txt"), key=lambda p: p.stat().st_mtime, reverse=True) if ABLAGE.exists() else []
+            self._json(200, {"ok": True, "dateien": [{"datei": p.name, "raum": p.name.split("-")[0], "zeit": p.stat().st_mtime,
+                                                       "groesse": p.stat().st_size} for p in dateien[:200]]})
+        elif self.path.startswith("/abschriften/") and DATEINAME.match(self.path[13:]):
+            p = ABLAGE / self.path[13:]
+            if not p.exists():
+                self._json(404, {"ok": False, "error": "nicht gefunden"})
+                return
+            body = p.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self._json(404, {"ok": False, "error": "nicht gefunden"})
+
+    def do_DELETE(self):
+        if not self._erlaubt():
+            return
+        name = self.path[13:] if self.path.startswith("/abschriften/") else ""
+        if not DATEINAME.match(name) or not name.endswith(".txt"):
+            self._json(404, {"ok": False, "error": "nicht gefunden"})
+            return
+        for p in (ABLAGE / name, (ABLAGE / name).with_suffix(".jsonl")):
+            p.unlink(missing_ok=True)
+        self._json(200, {"ok": True})
+
+    def do_POST(self):
+        if not self._erlaubt():
+            return
+        m = re.fullmatch(r"/raum/([0-9]{2,8})/(vorne|auflegen)", self.path)
+        try:
+            laenge = int(self.headers.get("Content-Length") or 0)
+            b = json.loads(self.rfile.read(min(laenge, 10000)) or b"{}")
+        except ValueError:
+            b = None
+        if not m or not isinstance(b, dict):
+            self._json(400, {"ok": False, "error": "ungültig"})
+            return
+        nr, was = m.groups()
+        tid = b.get("teilnehmer")
+        tid = str(tid) if tid is not None else None
+
+        def tun():
+            raum = self.bruecke.raeume.get(nr)
+            if raum is None:
+                return "Raum ist leer."
+            if was == "vorne":
+                if tid is not None and tid not in raum.teilnehmer:
+                    return "Teilnehmer nicht gefunden."
+                raum.nach_vorn(tid)
+            else:
+                t = raum.teilnehmer.get(tid or "")
+                if t is None:
+                    return "Teilnehmer nicht gefunden."
+                self.bruecke.beenden(t)
+            return ""
+        fehler = im_hauptfaden(tun)
+        self._json(400 if fehler else 200, {"ok": not fehler, **({"error": fehler} if fehler else {})})
+
+
+def main() -> None:
+    ABLAGE.mkdir(parents=True, exist_ok=True)
+    bruecke = Bruecke()
+    Api.bruecke = bruecke
+    server = ThreadingHTTPServer(("0.0.0.0", API_PORT), Api)
+    threading.Thread(target=server.serve_forever, daemon=True, name="api").start()
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    main()

@@ -41,6 +41,8 @@ jobs:
             context: ./kamailio
           - name: telrise-rtpengine
             context: ./rtpengine
+          - name: telrise-konferenz
+            context: ./konferenz
     steps:
       - uses: actions/checkout@v4
 

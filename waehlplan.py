@@ -47,6 +47,8 @@ class Daten:
                                     # anlage_asterisk.ErsatzZentrale): Weg wie ueber_kamailio, mit Anmeldung
     faxe: list | tuple = ()         # Faxnummern (Tabelle fax): nummer, name, mail, abgehend
     jitsi: list | tuple = ()        # Jitsi-Räume (Dokument telrise-jitsi): number, jid (Raum@MUC), name, room
+    video_ziel: str = ""            # Adresse der Brücke (KONFERENZ_SIP, ip:port), leer = nur Ton geht nicht
+    video: list | tuple = ()        # Videokonferenz-Räume (Dokument videokonferenz, Dienst konferenz): number, name
     ki: bool = False                # KI-Empfang an (Dokument ki-empfang „an“ und Modul ki); aus: Ziel ki → Rückfall
     warteschlangen: list | tuple = ()   # warteschlange.py (Dokument warteschlangen)
     musik: list | tuple = ()        # Wartemusik: id, name, shuffle, files
@@ -140,7 +142,7 @@ def umleiten(d: Daten, nr: str, ziel: str) -> list[str] | None:
         return ["Set(DIALSTATUS=)", f"Set(POSTFACH={nr})", "Goto(aufsprechen,s,1)"] if nr in _postfaecher(d) else None
     if ziel in {x["nummer"] for x in [*d.anschluesse, *d.gruppen]} - {nr}:
         return [f"Goto(von-geraet,{ziel},klingeln)"]
-    if ziel in {x["number"] for x in [*d.menues, *d.konferenzen, *d.jitsi, *d.warteschlangen]}:
+    if ziel in {x["number"] for x in [*d.menues, *d.konferenzen, *d.jitsi, *d.video, *d.warteschlangen]}:
         return [f"Goto(von-geraet,{ziel},1)"]
     if re.fullmatch(r"\+[1-9][0-9]{4,16}", ziel) and any(a["nummer"] == nr and a["abgehend"] for a in d.anschluesse):
         return ["UserEvent(UmleitungExtern)", f"Set(ANLAGE_NR={nr})", f"Set(GEWAEHLT={ziel})", "Set(FREMD=0)", "Goto(raus,s,recht)"]
@@ -312,6 +314,7 @@ def von_adresse(d: Daten) -> list[str]:
              *((m["number"], f"Goto(ivr-{m['id']},s,1)") for m in d.menues),
              *((r["number"], f"Goto(conf-{r['id']},s,1)") for r in d.konferenzen),
              *((j["number"], f"Goto(von-geraet,{j['number']},1)") for j in d.jitsi),
+             *((v["number"], f"Goto(von-geraet,{v['number']},1)") for v in d.video),
              *((q["number"], f"Goto(warteschlange,q{q['id']},1)") for q in d.warteschlangen)]
     out = ["", "; Anrufe von draußen über eine Adresse: nur interne Ziele, alles andere legt auf", "[von-adresse]"]
     for nummer, sprung in ziele:
@@ -393,6 +396,13 @@ def extensions(d: Daten) -> str:
         schritte_ = [*([RAUM_EVENT, "StopMixMonitor()"] if aufnahme_modus(d) else []), f"Set(__JITSI_RAUM={raum})",
                      "Goto(telrise-confwait,confwait,1)"]
         out += [f"exten => {j['number']},1,{schritte_[0]}", *(f" same => n,{z}" for z in schritte_[1:])]
+    # Videokonferenz-Räume: Geräte schickt Kamailio mit Bild direkt an die Brücke (htable vk). Hier landen Anrufer von
+    # draußen, aus Menüs und Geräte, wenn Kamailio den Raum noch nicht kennt: nur Ton (Endpunkt videokonferenz).
+    for v in d.video:
+        schritte_ = [*([RAUM_EVENT, "StopMixMonitor()"] if aufnahme_modus(d) else []),
+                     f'Set(CALLERID(name)=${{IF($["${{CALLERID(name)}}" = ""]?${{CALLERID(num)}}:${{CALLERID(name)}})}})',
+                     f"Dial(PJSIP/{v['number']}@videokonferenz,,g)", "Hangup()"]
+        out += [f"exten => {v['number']},1,{schritte_[0]}", *(f" same => n,{z}" for z in schritte_[1:])]
     for f in d.faxe:            # Fax empfangen (fester Kontext fax-empfang): nie aufgezeichnet, PDF per Mail
         out += [f"exten => {f['nummer']},1,Set(FAXNUM={f['nummer']})", f" same => n,Set(FAXMAIL={_mail(f['mail'])})",
                 f" same => n,Set(FAXNAME={text(f['name']).replace('(', ' ').replace(')', ' ').strip() or f['nummer']})",
@@ -463,7 +473,7 @@ def extensions(d: Daten) -> str:
     menue_id = {m["number"]: m["id"] for m in d.menues}
     raum_id = {r["number"]: r["id"] for r in d.konferenzen}
     fax = {f["nummer"] for f in d.faxe}
-    direkt = fax | {j["number"] for j in d.jitsi} | {q["number"] for q in d.warteschlangen}     # Ziele mit eigener Zeile in [von-geraet] ohne Marke klingeln
+    direkt = fax | {j["number"] for j in d.jitsi} | {v["number"] for v in d.video} | {q["number"] for q in d.warteschlangen}     # Ziele mit eigener Zeile in [von-geraet] ohne Marke klingeln
     for r in d.rufnummern:
         ki, person = ki_ziel(r["ziel"])
         if ki:
@@ -636,6 +646,12 @@ def pjsip(d: Daten, host_ip: str, medien_ip: str | None = None) -> str:
     # TCP-Verbindung selbst auf. transport-leitung darf von den Leitungen abhängen: UDP kennt der Resolver vom Start
     # (transport-udp), und das Ziel ist immer Kamailio als IP-Adresse.
     # Nur für Verbindungen, die Asterisk selbst aufbaut, der Port ist nicht veröffentlicht.
+    if d.video and d.video_ziel:
+        # Videokonferenz-Brücke (Dienst konferenz): nur Ton, Geräte mit Bild schickt Kamailio direkt hin
+        out.append(_abschnitt("videokonferenz", type="endpoint", transport="transport-udp", context="videokonferenz", disallow="all",
+                              allow="g722,alaw,ulaw", aors="videokonferenz", direct_media="no", rtp_symmetric="yes",
+                              dtmf_mode="rfc4733", language="de", send_pai="no", allow_transfer="no"))
+        out.append(_abschnitt("videokonferenz", type="aor", contact=f"sip:{d.video_ziel}"))
     out.append(_abschnitt(
         "transport-tls", type="transport", protocol="tls", bind="0.0.0.0:5081",
         external_media_address=host_ip, external_signaling_address=host_ip,

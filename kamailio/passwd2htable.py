@@ -134,6 +134,31 @@ def conf(src: Path, dbdir: Path) -> int:
     return 0
 
 
+VIDEO = re.compile(r"^(@ziel (?:[0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}|[1-9][0-9]{1,4} 1)$")
+
+
+def video(src: Path, dbdir: Path) -> int:
+    """Videokonferenz-Räume (telrise: videoraeume): "@ziel ip:port" der Brücke, "<nummer> 1" je Raum → htable vk.
+    Ohne @ziel bleibt die Tabelle leer (Geräte gehen dann über Asterisk, nur Ton)."""
+    try:
+        lines = src.read_text().splitlines()
+    except OSError:
+        lines = []
+    data = {}
+    for raw in lines:
+        if VIDEO.match(raw.strip()):
+            k, v = raw.strip().split(" ", 1)
+            data[k] = v
+    # db_text trennt Spalten mit ":", deshalb Adresse und Port der Brücke getrennt (@ip, @port)
+    ziel = data.pop("@ziel", "")
+    if not ziel:
+        data = {}
+    else:
+        data["@ip"], _, data["@port"] = ziel.partition(":")
+    print("changed" if write_tables(dbdir, [("video_raum", data)]) else "unchanged")
+    return 0
+
+
 STANDORT = re.compile(r"^([0-9]{1,9}) ((?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}"
                       r"(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9]))$")
 STANDORT_LEITUNG = re.compile(r"^L([0-9]{1,9}) ([0-9]{1,9})$")
@@ -334,6 +359,8 @@ def main() -> int:
         return partner(Path(sys.argv[2]), Path(sys.argv[3]))
     if sys.argv[1] == "--standorte":
         return standorte(Path(sys.argv[2]), Path(sys.argv[3]))
+    if sys.argv[1] == "--video":
+        return video(Path(sys.argv[2]), Path(sys.argv[3]))
     if sys.argv[1] == "--conf":
         return conf(Path(sys.argv[2]), Path(sys.argv[3]))
     if sys.argv[1] == "--aliases":

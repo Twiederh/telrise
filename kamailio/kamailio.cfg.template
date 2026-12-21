@@ -159,6 +159,8 @@ modparam("htable", "htable", "srtp=>size=8;autoexpire=43200;")
 # Konferenzräume (telrise: conferences): @ip/@port = Jigasi, Rufnummer -> Raum, =<name> -> Raum (von draußen)
 modparam("htable", "htable", "conf=>size=6;dbtable=conf_room;")
 #!ifdef WITH_ASTERISK
+# Videokonferenz-Räume (telrise: videoraeume): @ziel = Brücke ip:port, Nummer -> 1. Geräte gehen mit Bild direkt hin.
+modparam("htable", "htable", "vk=>size=4;dbtable=video_raum;")
 # Wem gehört ein Gespräch: Call-ID -> Nummer (Übernehmen nur mit der eigenen Nummer). Bleibt nach dem Auflegen stehen.
 modparam("htable", "htable", "own=>size=10;autoexpire=43200;")
 # Anmeldename klein -> Adresse ip:port, "@" + Adresse -> Anmeldename (wer hat angenommen, ANGENOMMEN_MELDEN);
@@ -1373,6 +1375,13 @@ route[FROM_APP] {
 		rtpengine_manage("RTP/AVP rtcp-mux-demux replace-origin replace-session-connection ICE=remove$var(rtpdir)");
 	}
 	$du = "sip:${CME_IP}:${CME_PORT};transport=udp";
+#!ifdef WITH_ASTERISK
+	# Videokonferenz: Raumnummer direkt an die Brücke (mit Bild); Asterisk könnte das Bild nicht weiterreichen
+	if (is_method("INVITE") && $rU != $null && $sht(vk=>$rU) != $null && $sht(vk=>@ip) != $null) {
+		$du = "sip:" + $sht(vk=>@ip) + ":" + $sht(vk=>@port) + ";transport=udp";
+		xlog("L_INFO", "Videokonferenz: $var(geraet) in Raum $rU\n");
+	}
+#!endif
 	force_send_socket(udp:${HOST_IP}:${CME_SIDE_PORT});
 	t_on_reply("MANAGE");
 	t_on_failure("FROM_APP");

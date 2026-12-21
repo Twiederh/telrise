@@ -119,9 +119,9 @@ def liste(client=None):
 
 
 # --- Modulliste ---
-check(set(modul.MODULE) == {"voicemail", "ansagemenue", "konferenzen", "telefonbuch", "chat", "fax", "jitsi", "sprache", "aufzeichnung", "abschrift", "cisco", "ki", "warteschlangen"},
+check(set(modul.MODULE) == {"voicemail", "ansagemenue", "konferenzen", "telefonbuch", "chat", "fax", "jitsi", "sprache", "aufzeichnung", "abschrift", "cisco", "ki", "warteschlangen", "videokonferenz"},
       "feste Kennungen")
-check({k for k, m in modul.MODULE.items() if m["container"]} == {"sprache", "aufzeichnung", "abschrift", "cisco", "ki"}, "Container-Module")
+check({k for k, m in modul.MODULE.items() if m["container"]} == {"sprache", "aufzeichnung", "abschrift", "cisco", "ki", "videokonferenz"}, "Container-Module")
 check(modul.MODULE["abschrift"]["bedarf"] == {"speicher_mb": 1500, "platz_mb": 3000, "ports": [], "hinweis": "2 Prozessorkerne"},
       "Bedarf der Abschrift")
 check(all(m["bedarf"]["ports"] == [] for m in modul.MODULE.values()), "keine Ports von außen")
@@ -129,10 +129,10 @@ class OhneStand:
     def get(self, name, default):
         return default
 check(modul.aus(OhneStand(), agent=False) == set(), "ohne Agent: alles an")
-check(modul.aus(OhneStand(), agent=True) == {"sprache", "aufzeichnung", "abschrift", "cisco", "ki"},
+check(modul.aus(OhneStand(), agent=True) == {"sprache", "aufzeichnung", "abschrift", "cisco", "ki", "videokonferenz"},
       "mit Agent, noch ohne gemerkten Stand: Container-Module aus (B1-Standard)")
 app.config["MODULE_ABGLEICH"].join(5)
-check(dokument()["container_an"] == ["aufzeichnung"] and modul.aus(an.db) == {"sprache", "abschrift", "cisco", "ki"},
+check(dokument()["container_an"] == ["aufzeichnung"] and modul.aus(an.db) == {"sprache", "abschrift", "cisco", "ki", "videokonferenz"},
       "Start: Stand des Agenten im Hintergrund übernommen")
 
 # --- Grunddaten ---
@@ -147,15 +147,15 @@ vorher_ext, vorher_mb = ext.read_bytes(), mb.read_bytes()
 check(b"exten => *98,1" in vorher_ext and b"21 => 0471" in vorher_mb and b"*43" in vorher_ext, "vorher: *98, *43 und Postfach")
 j = c.get("/api/module").get_json()
 an_ = {m["id"]: m["an"] for m in j["module"]}
-check(j["agent"] is True and an_ == {**{k: True for k in modul.MODULE}, "sprache": False, "abschrift": False, "cisco": False, "ki": False},
+check(j["agent"] is True and an_ == {**{k: True for k in modul.MODULE}, "sprache": False, "abschrift": False, "cisco": False, "ki": False, "videokonferenz": False},
       f"GET: interne an, Container-Module wie der Agent meldet {an_}")
 check(isinstance(j["frei"], int) and not isinstance(j["frei"], bool) and j["frei"] == 7, f"frei in MB aus dem Agenten {j['frei']}")
 check(j["speicher_frei"] is None or isinstance(j["speicher_frei"], int), "speicher_frei: Zahl oder None")
 check(dokument()["container_an"] == ["aufzeichnung"], "GET merkt sich die Container-Module aus /status")
-check(modul.aus(an.db) == {"sprache", "abschrift", "cisco", "ki"}, "aus: Container-Module laut Zwischenspeicher")
+check(modul.aus(an.db) == {"sprache", "abschrift", "cisco", "ki", "videokonferenz"}, "aus: Container-Module laut Zwischenspeicher")
 agent["module"] = ["sprache", "aufzeichnung", "abschrift"]
 c.get("/api/module")
-check(modul.aus(an.db) == {"cisco", "ki"}, "alle Container-Module (außer cisco und ki, nie an) wieder an")
+check(modul.aus(an.db) == {"cisco", "ki", "videokonferenz"}, "alle Container-Module (außer cisco und ki, nie an) wieder an")
 
 s, j = schalten("voicemail", False)
 check(s == 200 and j["ok"], f"Voicemail aus {j}")

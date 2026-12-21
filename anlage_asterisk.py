@@ -440,7 +440,8 @@ class AsteriskAnlage:
         buch = [(e.get("number"), e.get("name")) for e in pb.get("entries") or [] if e.get("name")] \
             if (pb.get("settings") or {}).get("ring_names") else []
         return dataclasses.replace(d, passiv=self.passiv, amt=self.einstellungen()["amt"], fuer_nummer=self.einstellungen()["fuer_nummer"], konferenzen=raeume, telefonbuch=buch, aufnahme=self.aufnahme_daten(), ersatz=self.ersatz.angemeldet() | self._direkt,
-                                   jitsi=self.jitsi_raeume(), warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
+                                   jitsi=self.jitsi_raeume(), video=self.video_raeume(), video_ziel=os.environ.get("KONFERENZ_SIP", "").strip(),
+                                   warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
                                    umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),
                                    menues=[self._menue_zeile(m, namen) for m in alle("SELECT * FROM menue ORDER BY id")])
 
@@ -453,6 +454,26 @@ class AsteriskAnlage:
         return [{"number": str(x["number"]), "jid": jitsi.room_jid(str(x.get("room") or ""), muc), "name": str(x.get("name") or ""),
                  "room": str(x.get("room") or "")}
                 for x in s.get("rooms") or [] if isinstance(x, dict) and x.get("number") and x.get("room")]
+
+    def video_raeume(self) -> list[dict]:
+        """Videokonferenz-Räume (Dokument videokonferenz, Tab Videokonferenz)"""
+        s = self.db.get("videokonferenz", {})
+        s = s if isinstance(s, dict) else {}
+        return [{"number": str(x["number"]), "name": str(x.get("name") or "")}
+                for x in s.get("raeume") or [] if isinstance(x, dict) and x.get("number")]
+
+    def videoraeume_schreiben(self) -> None:
+        """Datei videoraeume für Kamailio (htable vk): "@ziel ip:port", dann "<nummer> 1" je Raum. Modul aus oder ohne
+        KONFERENZ_SIP: leer, Geräte gehen dann über Asterisk (nur Ton)."""
+        import standort_proxy
+        ziel = os.environ.get("KONFERENZ_SIP", "").strip()
+        zeilen = ""
+        if ziel and "videokonferenz" not in modul.aus(self.db):
+            zeilen = f"@ziel {ziel}\n" + "".join(f"{v['number']} 1\n" for v in self.video_raeume())
+        try:
+            standort_proxy._schreiben(self.datadir / "videoraeume", zeilen, 0o644)
+        except OSError as e:
+            print(f"Anlage: videoraeume nicht geschrieben: {e}", flush=True)
 
     def aufnahme_daten(self) -> dict:
         """Einstellungen der Aufzeichnung für den Wählplan (Dokument telrise-recording, ohne CME standardmäßig aus)"""
@@ -674,6 +695,7 @@ class AsteriskAnlage:
                 self.meldung = f"Asterisk hat die Änderung noch nicht übernommen ({e}). telrise versucht es weiter."
                 print(f"Anlage: {self.meldung}", flush=True)
         self.leitungen_schreiben()
+        self.videoraeume_schreiben()
 
     def leitungen_schreiben(self) -> None:
         """Datei leitungen für Kamailio (htable lip): "<ip> <leitung>" je Adresse einer Leitung ohne Anmeldung.
@@ -895,6 +917,7 @@ class AsteriskAnlage:
                            ("Menü", [{"nummer": m["number"]} for m in d.menues]),
                            ("Konferenzraum", [{"nummer": r["number"]} for r in d.konferenzen]), ("Fax", d.faxe),
                            ("Jitsi-Raum", [{"nummer": j["number"]} for j in d.jitsi]),
+                           ("Videokonferenz", [{"nummer": v["number"]} for v in d.video]),
                            ("Warteschlange", [{"nummer": q["number"]} for q in d.warteschlangen])):
             if any(x["nummer"] == nummer for x in liste):
                 raise AnlageError(f"Die Nummer {nummer} gibt es schon ({art}).")
@@ -1080,7 +1103,7 @@ class AsteriskAnlage:
                 self._vorhanden(d.anschluesse, "nummer", person, "Das Ziel")
         else:
             self._vorhanden(d.anschluesse + d.gruppen + list(d.faxe)
-                            + [{"nummer": m["number"]} for m in d.menues + list(d.konferenzen) + list(d.jitsi) + list(d.warteschlangen)],
+                            + [{"nummer": m["number"]} for m in d.menues + list(d.konferenzen) + list(d.jitsi) + list(d.video) + list(d.warteschlangen)],
                             "nummer", ziel, "Das Ziel")
         c.execute("INSERT INTO rufnummer (e164, leitung, ziel, notbetrieb_an) VALUES (?, ?, ?, ?) ON CONFLICT (e164) DO UPDATE "
                   "SET leitung = excluded.leitung, ziel = excluded.ziel, notbetrieb_an = excluded.notbetrieb_an",
@@ -1767,6 +1790,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     warteschlange.register(app, an, demo)      # Wartemusik und Warteschlangen (/api/queues wie mit CME)
     import ki_einstellung                # KI-Empfang: Einstellung, Home Assistant, /api/ki
     ki_einstellung.register(app, an)
+    import videokonferenz                # Videokonferenz-Brücke (Dienst konferenz): Räume, Status, Abschriften
+    videokonferenz.register(app, an, demo)
     import jitsi                         # Jitsi-Räume: Nummern im Nummernraum, Warteraum liest JITSI_RAUM, keine Dial-Peers
     jitsi.register(app, router, nicht, demo, cfgdir, ami=an.ami, anlage=JitsiAnlage(an))
     import setupstatus

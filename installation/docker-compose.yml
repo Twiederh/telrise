@@ -74,6 +74,8 @@ services:
       ARI_URL: http://${NETZ}.10:8088
       ARI_PASS: ${ARI_PASS:-}               # install.sh erzeugt es; leer = Rufnummern mit KI-Ziel nehmen den Rückfall
       KI_AGENT_URL: ws://${NETZ}.15:9092
+      KONFERENZ_URL: http://${NETZ}.16:8097
+      KONFERENZ_SIP: ${NETZ}.16:5060
       KI_RTP_HOST: ${NETZ}.11
       VM_REC_DIR: /data/recordings          # fertige Aufnahmen (Recorder)
       AUFNAHME_EINGANG: /data/aufnahme      # Eingang des Recorders: hier legt telrise <id>.info.json ab
@@ -181,6 +183,28 @@ services:
     networks:
       anlage:
         ipv4_address: ${NETZ}.12
+
+  # Modul „videokonferenz“: Videokonferenz-Brücke (konferenz/mcu.py, GStreamer). Ein Bild für alle (Raster, einer vorn),
+  # H.264, Ton je Teilnehmer ohne die eigene Stimme, Abschrift mit Namen über whisper. Geräte kommen über Kamailio
+  # (htable vk, mit Bild), Anrufer von draußen über Asterisk (nur Ton). Kein Port auf dem Host.
+  konferenz:
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-konferenz:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-konferenz
+    profiles: [videokonferenz]
+    cpu_shares: 1024
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Berlin
+      MCU_IP: ${NETZ}.16
+      SIP_ERLAUBT: ${HOST_IP},${NETZ}.10    # Kamailio (sendet von HOST_IP) und Asterisk
+      API_ERLAUBT: ${NETZ}.11                # nur telrise
+      WHISPER_URL: ${WHISPER_URL:-}
+      KODIERER: ${KONFERENZ_KODIERER:-auto}
+    volumes:
+      - konferenz:/data
+    networks:
+      anlage:
+        ipv4_address: ${NETZ}.16
 
   # Modul „ki“: KI-Empfang (ki_agent.py, Pipecat). Spricht mit OpenAI Realtime bzw. Gemini Live; telrise schickt ihm
   # je Gespräch den Ton (WebSocket, Twilio-Format) und führt seine Werkzeuge aus. Kein Port auf dem Host.
@@ -384,6 +408,7 @@ networks:
           ip_range: ${NETZ}.128/25   # freie Adressen nur oben, die festen (.10 bis .15) bleiben frei
 
 volumes:
+  konferenz:
   config:
   asterisk:
   spool:

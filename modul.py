@@ -46,6 +46,7 @@ MODULE: dict[str, dict] = {
     "abschrift": _modul("Abschrift", True, 1500, 3000, "2 Prozessorkerne"),
     "cisco": _modul("Cisco-Telefone", True, 50, 50, "TFTP/HTTP für Cisco-Telefone im LAN (Ports 69, 6970)"),
     "ki": _modul("KI-Empfang", True, 300, 400, "Ton der Gespräche mit dem Assistenten geht an OpenAI bzw. Google"),
+    "videokonferenz": _modul("Videokonferenz", True, 800, 400, "Bild für alle Teilnehmer, 2 bis 4 Kerne je Raum (Quick Sync entlastet)"),
 }
 INTERN = tuple(k for k, m in MODULE.items() if not m["container"])
 CONTAINER = tuple(k for k, m in MODULE.items() if m["container"])
@@ -104,6 +105,9 @@ def fuer_waehlplan(d: waehlplan.Daten, weg: set[str]) -> waehlplan.Daten:
     if "warteschlangen" in weg and d.warteschlangen:
         nummern = {q["number"] for q in d.warteschlangen}
         neu.update(warteschlangen=(), rufnummern=[r for r in neu.get("rufnummern", d.rufnummern) if r["ziel"] not in nummern])
+    if "videokonferenz" in weg and d.video:
+        nummern = {v["number"] for v in d.video}
+        neu.update(video=(), rufnummern=[r for r in neu.get("rufnummern", d.rufnummern) if r["ziel"] not in nummern])
     if "ki" in weg and d.ki:
         neu["ki"] = False           # Rufnummern mit Ziel ki gehen in den Rückfall
     return dataclasses.replace(d, **neu) if neu else d
@@ -139,6 +143,9 @@ def nutzer(kennung: str, d: waehlplan.Daten) -> list[str]:
     if kennung == "warteschlangen":
         nummern = {q["number"] for q in d.warteschlangen}
         return [f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] in nummern] + _menues_mit(d, "queue")
+    if kennung == "videokonferenz":
+        nummern = {v["number"] for v in d.video}
+        return [f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] in nummern]
     if kennung == "ki":
         return [f"Rufnummer {r['e164']}" for r in d.rufnummern if waehlplan.ki_ziel(r["ziel"])[0]]
     return []
@@ -167,6 +174,8 @@ def pruefen(weg: set[str], art: str, b: dict, d: waehlplan.Daten) -> None:
             raise _ausgeschaltet("warteschlangen")
         if "ki" in weg and waehlplan.ki_ziel(ziel)[0]:
             raise _ausgeschaltet("ki")
+        if "videokonferenz" in weg and any(v["number"] == ziel for v in d.video):
+            raise _ausgeschaltet("videokonferenz")
     if art == "menue":
         for a in _aktionen(b):
             kennung = {"conf": "konferenzen", "voicemail": "voicemail", "jitsi": "jitsi", "queue": "warteschlangen"}.get(a.get("action"))

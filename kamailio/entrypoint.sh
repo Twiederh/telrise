@@ -456,6 +456,7 @@ CONF_PORT="${CONF_PORT:-5068}"
 # Warteraum für Konferenzen (Asterisk, Port im Stack veröffentlicht)
 ASTERISK_SIP="${ASTERISK_SIP:-${HOST_IP}:5060}"
 CONFERENCES="${CONFERENCES_FILE:-/data/push/conferences}"
+VIDEORAEUME="${VIDEORAEUME_FILE:-/data/push/videoraeume}"     # Videokonferenz-Räume (telrise, nur ohne CME)
 ACME_JSON="${ACME_JSON:-/data/acme/acme.json}"
 TLSDIR=/run/kamailio/tls
 VORLAGE="${KAMAILIO_VORLAGE:-/usr/local/share/kamailio/kamailio.cfg.template}"
@@ -562,6 +563,7 @@ fi
 
 python3 /usr/local/bin/passwd2htable.py --aliases "$ALIASES" "$DBDIR" >/dev/null || true
 python3 /usr/local/bin/passwd2htable.py --conf "$CONFERENCES" "$DBDIR" >/dev/null || true
+python3 /usr/local/bin/passwd2htable.py --video "$VIDEORAEUME" "$DBDIR" >/dev/null || true
 # Anmeldungen der Leitungen (htable lr, dbmode=1): bleiben über Neustarts; expires darf leer sein, sonst schreibt
 # htable.store nichts
 [ "$ANLAGE" = asterisk ] && [ ! -f "$DBDIR/leitung_lr" ] && printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int,null)\n' > "$DBDIR/leitung_lr" || true
@@ -853,6 +855,10 @@ while kill -0 $KPID 2>/dev/null; do
   if out=$(python3 /usr/local/bin/passwd2htable.py --conf "$CONFERENCES" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload conf >/dev/null 2>&1 || true
     echo "kamailio: Konferenzräume (Jitsi) aktualisiert"
+  fi
+  if [ "${ANLAGE:-cme}" = asterisk ] && out=$(python3 /usr/local/bin/passwd2htable.py --video "$VIDEORAEUME" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
+    kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload vk >/dev/null 2>&1 || true
+    echo "kamailio: Videokonferenz-Räume aktualisiert"
   fi
   if out=$(python3 /usr/local/bin/passwd2htable.py --leitungen "$LEITUNGEN_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload lip >/dev/null 2>&1 || true

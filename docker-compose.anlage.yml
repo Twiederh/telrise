@@ -48,6 +48,8 @@ services:
       ARI_URL: http://${NETZ:-172.30.77}.10:8088
       ARI_PASS: ${ARI_PASS:-}               # leer = kein ARI-Benutzer, Rufnummern mit KI-Ziel nehmen den Rückfall
       KI_AGENT_URL: ws://${NETZ:-172.30.77}.15:9092
+      KONFERENZ_URL: http://${NETZ:-172.30.77}.16:8097
+      KONFERENZ_SIP: ${NETZ:-172.30.77}.16:5060
       KI_RTP_HOST: ${NETZ:-172.30.77}.11
       VM_REC_DIR: /data/recordings          # fertige Aufnahmen (Recorder)
       AUFNAHME_EINGANG: /data/aufnahme      # Eingang des Recorders: hier legt telrise <id>.info.json ab
@@ -114,6 +116,28 @@ services:
     networks:
       anlage:
         ipv4_address: ${NETZ:-172.30.77}.12
+
+  # Modul „videokonferenz“: Videokonferenz-Brücke (konferenz/mcu.py, GStreamer). Ein Bild für alle (Raster, einer vorn),
+  # H.264, Ton je Teilnehmer ohne die eigene Stimme, Abschrift mit Namen über whisper. Geräte kommen über Kamailio
+  # (htable vk, mit Bild), Anrufer von draußen über Asterisk (nur Ton). Kein Port auf dem Host.
+  konferenz:
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-konferenz:${IMAGE_TAG:-latest}
+    container_name: anlage-konferenz
+    profiles: [videokonferenz]
+    cpu_shares: 1024
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Berlin
+      MCU_IP: ${NETZ:-172.30.77}.16
+      SIP_ERLAUBT: ${HOST_IP},${NETZ:-172.30.77}.10    # Kamailio (sendet von HOST_IP) und Asterisk
+      API_ERLAUBT: ${NETZ:-172.30.77}.11                # nur telrise
+      WHISPER_URL: ${WHISPER_URL:-}
+      KODIERER: ${KONFERENZ_KODIERER:-auto}
+    volumes:
+      - konferenz:/data
+    networks:
+      anlage:
+        ipv4_address: ${NETZ:-172.30.77}.16
 
   # KI-Empfang: Agent (ki_agent.py, Pipecat) spricht mit OpenAI bzw. Google, telrise reicht den Ton per WebSocket.
   # Nur im internen Netz, kein Port. Keine Aufnahme; Schlüssel kommt je Anruf von telrise, nie aus der Umgebung.
@@ -259,6 +283,7 @@ networks:
           ip_range: ${NETZ:-172.30.77}.128/25   # freie Adressen nur oben, die festen (.10–.15, Tests .20–.40) bleiben frei
 
 volumes:
+  konferenz:
   config:
   asterisk:
   spool:
