@@ -349,9 +349,18 @@ async function api(path, opts = {}) {
     kennwort: f.elements.kennwort.value, rufnummern: f.elements.rufnummern.value, nummern: f.elements.rufnummern.value.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean),
     ...Object.fromEntries(["mehrfach", "ersatz", "reserve"].map(n => [n, f.elements[n].checked ? 1 : 0])) });
 
+  // freie Nummern der gewählten Leitung (Feld „Rufnummern des Anbieters“) zum Anklicken
+  const nummernWahl = (lid, ausser) => {
+    const frei = freieNummern(ausser).filter(({ l }) => String(l.id) === String(lid));
+    const l = D.leitungen.find(x => String(x.id) === String(lid));
+    return frei.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${frei.map(({ n }) =>
+        `<button type="button" class="small mono" data-act="nummer-setzen" data-nummer="${esc(n)}">${esc(n)}</button>`).join("")}</div>`
+      : `<div class="hint">${l && (l.nummern || []).length ? "Alle Rufnummern dieser Leitung sind vergeben."
+        : "Für diese Leitung sind keine Rufnummern des Anbieters eingetragen (Leitung bearbeiten, Feld „Rufnummern“)."}</div>`;
+  };
   const formRufnummer = (r) => `<form data-form="rufnummer" data-key="${esc(r ? r.e164 : "")}">
       <div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="nummer" required inputmode="tel" placeholder="06187 1111"
-          value="${esc(r ? r.e164 : "")}">${r ? '<div class="hint">Anschlüsse und Faxnummern, die unter dieser Nummer nach draußen anrufen, übernehmen die Änderung.</div>' : ""}</div>
+          value="${esc(r ? r.e164 : "")}"><div class="nummern-wahl">${nummernWahl(r ? r.leitung : (D.leitungen[0] || {}).id, r && r.e164)}</div>${r ? '<div class="hint">Anschlüsse und Faxnummern, die unter dieser Nummer nach draußen anrufen, übernehmen die Änderung.</div>' : ""}</div>
         <div><label>Leitung</label><select name="leitung">${wahl(D.leitungen.map(l => [l.id, l.name]), r && r.leitung)}</select></div></div>
       <div class="row"><div><label>Klingelt bei</label><select name="ziel">${[["Anschlüsse", D.anschluesse], ["Gruppen", D.gruppen],
           ["Ansagemenüs", D.menues.map(m => ({ nummer: m.number, name: m.name }))],
@@ -700,7 +709,7 @@ async function api(path, opts = {}) {
   // Karten von anlage.js stehen in den Tabs Anlage, Einstellungen (Standorte), Cisco-Telefone und Fax (Faxnummern)
   const beide = (typ, f) => ["#tab-anlage", "#tab-einstellungen", "#tab-dienste", "#tab-cisco", "#tab-merkmale"].forEach(t => $(t).addEventListener(typ, f));
   const EIGENE_AKTE = new Set(["auf", "kopie", "menue-hoeren", "weg", "geraet-weg", "kennwort", "menue-ansage",
-    "sipgate-nummern", "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "cisco-fw-weg", "qr", "hinweis"]);
+    "sipgate-nummern", "nummer-setzen", "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "cisco-fw-weg", "qr", "hinweis"]);
   beide("click", async (e) => {
     const b = e.target.closest("button[data-act]");
     // nur eigene Knöpfe: im Tab Einstellungen liegen auch Karten anderer Skripte (Softphone, Zertifikat) mit data-act
@@ -715,6 +724,12 @@ async function api(path, opts = {}) {
       render();
       const f = $(`form[data-form="${ziel.split("/")[0]}"][data-key="${ziel.split("/")[1]}"]`);
       setTimeout(() => { if (f) f.scrollIntoView({ block: "center" }); }, 50);   // erst, wenn der Tab sichtbar ist
+      return;
+    }
+    if (act === "nummer-setzen") {        // Rufnummer des Anbieters ins Feld übernehmen
+      const f = b.closest("form");
+      f.elements.nummer.value = b.dataset.nummer;
+      f.querySelectorAll('[data-act="nummer-setzen"]').forEach(x => x.classList.toggle("primary", x === b));
       return;
     }
     if (act === "sipgate-nummern") {        // Rufnummern des Kontos über die REST-API von sipgate, Zugang nur für diesen Abruf
@@ -786,6 +801,10 @@ async function api(path, opts = {}) {
 
   beide("change", async (e) => {
     const f = e.target.form;
+    if (f && f.dataset.form === "rufnummer" && e.target.name === "leitung") {      // Auswahl der Nummern dieser Leitung
+      f.querySelector(".nummern-wahl").innerHTML = nummernWahl(e.target.value, f.dataset.key);
+      return;
+    }
     if (e.target.classList.contains("geraet-nummer")) {        // Nummer eines Geräts ändern
       const s = e.target, name = s.dataset.name, neu = s.value;
       const g = alleGeraete().find(x => x.name === name);
