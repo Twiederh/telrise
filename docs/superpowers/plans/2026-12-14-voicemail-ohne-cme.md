@@ -4,7 +4,7 @@
 
 **Goal:** Im Betrieb ohne CME landet ein nicht angenommener Anruf im Postfach des Anschlusses oder der Gruppe und ist in App, Benutzerseite, am Telefon und per E-Mail abrufbar.
 
-**Architecture:** Asterisk nimmt mit `app_voicemail` auf, cme-web schreibt Postfächer und Wählplan aus der Tabelle `postfach`. Lesen und Löschen der Nachrichten wird ein gemeinsames Modul mit der Voicemail der CME. Kamailio beendet bei 302 das Klingeln aller Geräte und reicht die Nachrichtenanzeige an Tischtelefone weiter.
+**Architecture:** Asterisk nimmt mit `app_voicemail` auf, telrise schreibt Postfächer und Wählplan aus der Tabelle `postfach`. Lesen und Löschen der Nachrichten wird ein gemeinsames Modul mit der Voicemail der CME. Kamailio beendet bei 302 das Klingeln aller Geräte und reicht die Nachrichtenanzeige an Tischtelefone weiter.
 
 **Tech Stack:** Python/Flask, SQLite, Asterisk 20.6, Kamailio, JavaScript ohne Framework, Testanlage in Docker
 
@@ -12,10 +12,10 @@
 
 ## Global Constraints
 
-- Branch `voicemail-ohne-cme`. Kein Push auf `main` ohne Thomas' Ja, er startet dessen Anlage neu.
+- Branch `voicemail-ohne-cme`. Kein Push auf `main` ohne Max' Ja, er startet dessen Anlage neu.
 - Mit `ANLAGE=cme` oder ohne `ANLAGE` ändert sich nichts; `kamailio.cfg` bleibt dort Zeile für Zeile gleich.
 - Anlegen und Ändern eines Postfachs startet Asterisk nicht neu und trennt keine Gespräche.
-- Nur cme-web schreibt in die Datenbank. PINs stehen weder in API-Antworten noch im Protokoll.
+- Nur telrise schreibt in die Datenbank. PINs stehen weder in API-Antworten noch im Protokoll.
 - Klingelzeit 5–120 s, Vorgabe 25. PIN 4–10 Ziffern. Nachricht höchstens 180 s, mindestens 2 s. Postfach 100 Nachrichten.
 - 110/112 nur am simulierten Amt. Keine Tests mit der sipgate-Anmeldung der CME.
 - Testcontainer heißen nie `cme-*`. `.github/workflows` nicht ändern. Keine Adressen und Kennwörter in Repo und Befehlen.
@@ -27,7 +27,7 @@
 1. Zwei Leute löschen im Gruppenpostfach kurz nacheinander: Asterisk nummeriert die Dateien um, gelöscht wird trotzdem nur die gemeinte Nachricht (Aufgabe 5).
 2. Der Anrufer legt während der Ansage oder nach weniger als 2 s auf: keine leere Nachricht (Aufgabe 4, V8).
 3. Anrufer ohne Rufnummer: Nachricht erscheint mit leerem Namen und ohne Rückrufnummer, nicht als Fehler (Aufgabe 5).
-4. cme-web steht, während jemand aufspricht: Nachricht wird aufgenommen, die Anzeige nach dem Start nachgeholt (Aufgabe 6, V13).
+4. telrise steht, während jemand aufspricht: Nachricht wird aufgenommen, die Anzeige nach dem Start nachgeholt (Aufgabe 6, V13).
 5. Name mit Komma, `|`, `;` oder Umlaut: Die Zeile in `mailboxes.conf` bleibt gültig (Aufgabe 3).
 
 ## Dateien
@@ -59,7 +59,7 @@ Zuerst, weil hier die beiden offenen Fragen des Entwurfs liegen.
 
 - [ ] **Step 1: Abläufe schreiben**
   - `v1_knopf_voicemail`: LABc ruft 21, LABa und LABb klingeln, `da.redirect("*98")`. Erwartet: `db.wait_state("ended", 2)` und `dc.wait_state("ended", 2)`. Zweiter Teil mit 486 statt 302: LABb klingelt nach 2 s noch.
-  - `v2_anzeige_nur_telefone`: LABa (App, Contact mit `cme-srtp=1`) und LABgig sind angemeldet. AMI `PJSIPNotify` mit `URI=sip:21@HOST_IP:5064` und `Variable=Event=message-summary,Content-type=application/simple-message-summary,Content=Messages-Waiting: yes,Content=Voice-Message: 2/5 (0/0)`. Erwartet: LABgig hat genau ein NOTIFY mit `Messages-Waiting: yes` und `Voice-Message: 2/5 (0/0)`, LABa keins.
+  - `v2_anzeige_nur_telefone`: LABa (App, Contact mit `telrise-srtp=1`) und LABgig sind angemeldet. AMI `PJSIPNotify` mit `URI=sip:21@HOST_IP:5064` und `Variable=Event=message-summary,Content-type=application/simple-message-summary,Content=Messages-Waiting: yes,Content=Voice-Message: 2/5 (0/0)`. Erwartet: LABgig hat genau ein NOTIFY mit `Messages-Waiting: yes` und `Voice-Message: 2/5 (0/0)`, LABa keins.
   - V-Abläufe benutzen `@scenario`.
 - [ ] **Step 2:** `tests/anlage/los.sh V1 V2` → beide scheitern (LABb klingelt weiter; kein NOTIFY).
 - [ ] **Step 3: Umsetzen**, alles in `#!ifdef WITH_ASTERISK`:
@@ -68,10 +68,10 @@ Zuerst, weil hier die beiden offenen Fragen des Entwurfs liegen.
   - `pjsip.conf`, `[global]`: `default_outbound_endpoint=kamailio`.
 - [ ] **Step 4:** `tests/anlage/los.sh V1 V2 S1 S2 S17 S25 S27` → alle ok. `tests/run.sh test_kamailio_cfg` → ok (Fassung für die CME unverändert).
 - [ ] **Step 5: Commit** „Ohne CME: Knopf Voicemail beendet das Klingeln, Nachrichtenanzeige an Tischtelefone“
-- [ ] **Step 6: An echten Geräten probieren, mit Thomas.** Testanlage 192.168.11.111 auf diesen Stand bringen (Images dort bauen und eigens benennen. Den Workflow nicht für den Branch starten: Er überschreibt `latest`, und damit liefe der Stand beim nächsten Neustart auf Thomas' Anlage).
-  1. NOTIFY wie in V2 an die Nummer des Gigaset. Frage an Thomas: Erscheint die Anzeige? Danach `Messages-Waiting: no` und `0/0`: Geht sie aus?
+- [ ] **Step 6: An echten Geräten probieren, mit Max.** Testanlage 192.168.20.111 auf diesen Stand bringen (Images dort bauen und eigens benennen. Den Workflow nicht für den Branch starten: Er überschreibt `latest`, und damit liefe der Stand beim nächsten Neustart auf Max' Anlage).
+  1. NOTIFY wie in V2 an die Nummer des Gigaset. Frage an Max: Erscheint die Anzeige? Danach `Messages-Waiting: no` und `0/0`: Geht sie aus?
   2. iPhone gesperrt und Mac klingeln, am Mac „Voicemail“ drücken. Erwartet: Das iPhone verstummt.
-  - Zeigt das Gigaset nichts an: im Protokoll von Kamailio nach seiner Antwort und einem eigenen SUBSCRIBE sehen, Thomas den Befund vorlegen und Aufgabe 6 bis zu seiner Entscheidung zurückstellen. Die Aufgaben 2–5 und 7–8 gehen weiter.
+  - Zeigt das Gigaset nichts an: im Protokoll von Kamailio nach seiner Antwort und einem eigenen SUBSCRIBE sehen, Max den Befund vorlegen und Aufgabe 6 bis zu seiner Entscheidung zurückstellen. Die Aufgaben 2–5 und 7–8 gehen weiter.
 
 ### Task 2: Nachrichten als gemeinsames Modul
 
@@ -83,7 +83,7 @@ Zuerst, weil hier die beiden offenen Fragen des Entwurfs liegen.
 - Produces in `nachrichten.py`: `FOLDERS`, `read_msg(txt: Path) -> dict`, `parse_callerid(cid: str) -> tuple[str, str]`, `list_messages(spool: Path, mailbox: str) -> list[dict]`, `resequence(folder: Path) -> None` (unverändert verschoben), dazu `msg_path(spool: Path, box: str, folder: str, file: str) -> Path` und `msg_action(ami, spool: Path, box: str, folder: str, file: str, action: dict) -> dict`. Beide werfen `NachrichtFehler(ValueError)`.
 - `voicemail.py` importiert die Namen, sodass `from voicemail import list_messages` weiter geht. `VMError` bleibt die Fehlerklasse seiner Routen, die Texte bleiben gleich.
 
-- [ ] **Step 1: Verhalten festhalten, vor dem Umbau.** `tests/test_voicemail.py` startet `create_app(DemoRouter())` mit `CME_DEMO=true` und prüft: `/api/voicemail` liefert Postfächer mit Nachrichten; Audio 200 mit `audio/wav`; Verschieben INBOX → Old ändert `new`/`old` um je 1; Löschen entfernt genau eine; `folder=../x` und `file=msg1` geben 400; die Schlüssel von `app.config["VOICEMAIL"]` sind `settings, numbers, mbid, enabled, messages, msg_path, msg_action`.
+- [ ] **Step 1: Verhalten festhalten, vor dem Umbau.** `tests/test_voicemail.py` startet `create_app(DemoRouter())` mit `TELRISE_DEMO=true` und prüft: `/api/voicemail` liefert Postfächer mit Nachrichten; Audio 200 mit `audio/wav`; Verschieben INBOX → Old ändert `new`/`old` um je 1; Löschen entfernt genau eine; `folder=../x` und `file=msg1` geben 400; die Schlüssel von `app.config["VOICEMAIL"]` sind `settings, numbers, mbid, enabled, messages, msg_path, msg_action`.
 - [ ] **Step 2:** `tests/run.sh test_voicemail` → ok mit dem alten Code.
 - [ ] **Step 3:** Funktionen verschieben.
 - [ ] **Step 4:** `tests/run.sh` → alle ok, `test_voicemail.py` dabei unverändert.
@@ -176,7 +176,7 @@ Zuerst, weil hier die beiden offenen Fragen des Entwurfs liegen.
 
 ### Task 6: Nachrichtenanzeige
 
-Nur nach Erfolg am Gigaset in Aufgabe 1 oder nach Thomas' Entscheidung.
+Nur nach Erfolg am Gigaset in Aufgabe 1 oder nach Max' Entscheidung.
 
 **Files:**
 - Create: `lampe.py`, `tests/test_lampe.py`
@@ -224,7 +224,7 @@ Nur nach Erfolg am Gigaset in Aufgabe 1 oder nach Thomas' Entscheidung.
 - Consumes: API aus Aufgabe 3
 
 - [ ] **Step 1: Umsetzen.** Im aufgeklappten Anschluss und in der Gruppe ein Formular `data-form="postfach"`: Haken „Postfach“, „Klingelzeit in Sekunden“ (nur beim Anschluss), „PIN (4–10 Ziffern)“ als Kennwortfeld mit Platzhalter „gespeichert, leer lassen zum Behalten“, „E-Mail (freiwillig)“, Knopf „Speichern“. Daneben „2 neue, 5 alte Nachrichten“. Hinweise: „Abhören am Telefon mit *98“, bei Gruppen „Abhören am Telefon mit *98<Nummer> und PIN“; ohne Mailserver „E-Mail-Versand ist nicht eingerichtet.“. Beim Löschen mit Nachrichten: „Anschluss wirklich löschen? Auch 7 Nachrichten werden gelöscht.“, erst dann `?nachrichten=1`.
-- [ ] **Step 2: Im Browser prüfen** (`BLEIBT=1 tests/anlage/los.sh V3`, sonst cme-web lokal mit erzeugten Werten): anlegen, ändern ohne PIN, falsche PIN zeigt die Meldung am Formular, abschalten, Gruppe, Löschen abbrechen und bestätigen; auch bei 375 px Breite und dunkel. Erwartet: keine Fehler in der Konsole, keine PIN in den Antworten.
+- [ ] **Step 2: Im Browser prüfen** (`BLEIBT=1 tests/anlage/los.sh V3`, sonst telrise lokal mit erzeugten Werten): anlegen, ändern ohne PIN, falsche PIN zeigt die Meldung am Formular, abschalten, Gruppe, Löschen abbrechen und bestätigen; auch bei 375 px Breite und dunkel. Erwartet: keine Fehler in der Konsole, keine PIN in den Antworten.
 - [ ] **Step 3: Commit** „Tab Anlage: Postfächer“
 
 ### Task 9: Dokumentation und Abnahme
@@ -235,7 +235,7 @@ Nur nach Erfolg am Gigaset in Aufgabe 1 oder nach Thomas' Entscheidung.
 
 - [ ] **Step 1:** README: Postfach einrichten, `*98`, Variablen für Mailserver und Whisper, Nachrichten liegen im Volume `spool`. Ohne installationsspezifische Angaben.
 - [ ] **Step 2:** `tests/run.sh` → alle ok. `tests/anlage/los.sh` → alle ok.
-- [ ] **Step 3: Abnahme auf der Testanlage mit Thomas.** Den Zugang zum Mailserver trägt er selbst im Stack ein.
+- [ ] **Step 3: Abnahme auf der Testanlage mit Max.** Den Zugang zum Mailserver trägt er selbst im Stack ein.
   1. Anruf über die Deutsche Giganetz, niemand nimmt an → Nachricht auf iPhone und Mac, Anzeige am Gigaset, E-Mail mit Aufnahme.
   2. Am Gigaset mit `*98` abhören, in der App löschen → Anzeige geht aus.
   3. „Voicemail“ am iPhone, während Mac und Gigaset klingeln → alle still, Anrufer hört die Ansage.
@@ -243,4 +243,4 @@ Nur nach Erfolg am Gigaset in Aufgabe 1 oder nach Thomas' Entscheidung.
 - [ ] **Step 4:** Bericht mit Ergebnissen und allem Ungetesteten, CLAUDE.md um Stolpersteine ergänzen.
 - [ ] **Step 5: Commit** „Voicemail ohne CME: Dokumentation und Bericht“
 
-Danach Prüfung des ganzen Branches. Übernahme nach `main` und Push nur nach Thomas' Ja.
+Danach Prüfung des ganzen Branches. Übernahme nach `main` und Push nur nach Max' Ja.

@@ -88,7 +88,7 @@ def register(app, db, cfgdir, demo: bool = False) -> Praesenz:
 
     def eigene_nummern() -> set[str]:
         u = me()
-        users = (db.get("cme-users", {}) or {}).get("users", {})
+        users = (db.get("telrise-users", {}) or {}).get("users", {})
         return {normal(n) for n in (users.get(u.get("key", ""), {}) or {}).get("numbers", []) if normal(n)}
 
     def anschluesse() -> dict[str, dict]:

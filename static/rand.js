@@ -103,7 +103,7 @@
         <div class="hint">Auf dem Server als root ausführen.</div>${ports}`;
     }
     const st = STACK[p.stack] || { laedt: true };
-    return `<div class="hint">1. In Portainer „Add stack“ → „Web editor“, Name <span class="mono">cme-rand</span>, diese Stack-Datei einfügen:</div>
+    return `<div class="hint">1. In Portainer „Add stack“ → „Web editor“, Name <span class="mono">telrise-rand</span>, diese Stack-Datei einfügen:</div>
       ${st.text ? `<textarea class="mono" readonly rows="8" style="width:100%" onclick="this.select()">${esc(st.text)}</textarea>
           <div class="actions">${knopf("kopieren-stack", "Stack-Datei kopieren")}</div>`
         : st.laedt ? '<div class="muted">Stack-Datei wird geladen …</div>'

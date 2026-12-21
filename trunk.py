@@ -72,7 +72,7 @@ def _leitung(r: dict, alt: dict | None, geheim) -> dict:
         raise TrunkFehler(f"{name}: Transport nur UDP oder TCP.")
     vorwahl = str(r.get("vorwahl") or "").strip()
     if not re.fullmatch(r"[1-9][0-9]{1,4}", vorwahl):
-        raise TrunkFehler(f"{name}: Ortsvorwahl ohne führende 0, 2 bis 5 Ziffern (z. B. 6187).")
+        raise TrunkFehler(f"{name}: Ortsvorwahl ohne führende 0, 2 bis 5 Ziffern (z. B. 3027).")
     fmt = r.get("format") or "plus"
     if fmt not in FORMATE:
         raise TrunkFehler(f"{name}: Nummernformat ungültig.")

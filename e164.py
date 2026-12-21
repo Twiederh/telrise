@@ -1,5 +1,5 @@
 """
-e164.py - E.164-Pattern-Maps (voice class e164-pattern-map) fuer cme_web
+e164.py - E.164-Pattern-Maps (voice class e164-pattern-map) fuer telrise
 
 Anzeigen, neu anlegen, loeschen, Eintraege hinzufuegen/entfernen, Beschreibung aendern und
 zeigen, welche Dial-Peers eine Map verwenden (destination / incoming called / incoming calling).
@@ -79,7 +79,7 @@ def entries_input(raw) -> list[str]:
     return out
 
 
-EGRESS_DESC = "Absender fuer Dial-Peer {tag} (cme-web)"
+EGRESS_DESC = "Absender fuer Dial-Peer {tag} (telrise)"
 DEFAULT_PATTERN = "T"         # jeder Absender, auch weitergeleitete externe Anrufer
 # Regel fuer den eingehenden Dial-Peer: erst Absender UND Ziel passend, sonst wie bisher nur nach Ziel
 POLICY_LINES = ["preference 1 calling called", "preference 2 called"]
@@ -399,7 +399,7 @@ def register(app, router, apply) -> None:
             return False
         if host_ip and host_ip in p["target"]:
             return False                        # Asterisk, Recorder
-        return not re.search(r"Asterisk|cme-recorder|cme-web", p["desc"])
+        return not re.search(r"Asterisk|telrise-recorder|telrise", p["desc"])
 
     def show_pools() -> str:
         if demo:
@@ -511,7 +511,7 @@ def register(app, router, apply) -> None:
             if p["policy"] in ours_pol:
                 legacy += [f"dial-peer voice {p['tag']} voip", f" no destination provision-policy {p['policy']}"]
         for t, m in maps.items():
-            if m["description"].startswith("Absender fuer Dial-Peer") and m["description"].endswith("(cme-web)"):
+            if m["description"].startswith("Absender fuer Dial-Peer") and m["description"].endswith("(telrise)"):
                 legacy.append(f"no voice class e164-pattern-map {t}")
         legacy += [f"no voice class dial-peer provision-policy {t}" for t in sorted(ours_pol)]
         return {"providers": [{"tag": p["tag"], "desc": p["desc"], "name": name_of[p["tag"]], "corlist": p["corlist"],

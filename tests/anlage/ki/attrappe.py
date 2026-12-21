@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Attrappen der Testanlage für den KI-Empfang (Abläufe KE), laufen im cme-web-Image (websockets).
+"""Attrappen der Testanlage für den KI-Empfang (Abläufe KE), laufen im telrise-Image (websockets).
 
-Agent (WebSocket 9092, Twilio-Format wie ki_bruecke): schickt nach "start" cme.bereit, dann alle 20 ms einen festen
-Ton (TON, μ-law), hört mit und führt das zuletzt gesetzte Skript aus (Werkzeugaufrufe cme.werkzeug).
+Agent (WebSocket 9092, Twilio-Format wie ki_bruecke): schickt nach "start" telrise.bereit, dann alle 20 ms einen festen
+Ton (TON, μ-law), hört mit und führt das zuletzt gesetzte Skript aus (Werkzeugaufrufe telrise.werkzeug).
 Home Assistant (HTTP 8123): GET /api/states/<entität> mit Bearer HA_TOKEN, Zustände aus POST /ha.
 Steuerung (HTTP 8097):
   POST /skript      [{"name", "args", "warten": s vor dem Aufruf, "ergebnis": auf das Ergebnis warten (Standard ja)}]
@@ -54,7 +54,7 @@ async def skript_ausfuehren(ws, s: dict, schritte: list) -> None:
         await asyncio.sleep(float(schritt.get("warten", 0.5)))
         wid = f"w{i + 1}"
         s["ergebnisse"].append({"id": wid, "name": schritt["name"], "args": schritt.get("args", {}), "ergebnis": None})
-        await ws.send(json.dumps({"event": "cme.werkzeug", "id": wid, "name": schritt["name"],
+        await ws.send(json.dumps({"event": "telrise.werkzeug", "id": wid, "name": schritt["name"],
                                   "args": schritt.get("args", {})}))
         log(f"Werkzeug {schritt['name']}")
         if schritt.get("ergebnis", True):
@@ -76,11 +76,11 @@ async def verbindung(ws) -> None:
             art = d.get("event")
             if art == "start":
                 s["parameter"] = d["start"].get("customParameters", {})
-                await ws.send(json.dumps({"event": "cme.bereit"}))
+                await ws.send(json.dumps({"event": "telrise.bereit"}))
                 aufgaben.append(asyncio.create_task(ton_senden(ws, d.get("streamSid", ""))))
                 aufgaben.append(asyncio.create_task(skript_ausfuehren(ws, s, schritte)))
                 log(f"Sitzung {s['parameter'].get('modus')}")
-            elif art == "cme.konfig":
+            elif art == "telrise.konfig":
                 s["konfig"] = {k: v for k, v in d.items() if k != "schluessel"} | {"schluessel": bool(d.get("schluessel"))}
             elif art == "media":
                 p = base64.b64decode(d["media"]["payload"])
@@ -88,7 +88,7 @@ async def verbindung(ws) -> None:
                     with lock:
                         gehoert.append((time.time(), p[0]))
                         del gehoert[:-500]
-            elif art == "cme.ergebnis":
+            elif art == "telrise.ergebnis":
                 for e in s["ergebnisse"]:
                     if e["id"] == d.get("id"):
                         e["ergebnis"] = {k: v for k, v in d.items() if k not in ("event", "id")}

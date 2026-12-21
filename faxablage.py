@@ -50,7 +50,7 @@ def tiff_pages(path: Path) -> int:
 def to_tiff(pdf: Path, tif: Path) -> int:
     gs = shutil.which("gs")
     if not gs:
-        raise FaxFehler("Ghostscript fehlt im cme-web-Image (neu bauen).")
+        raise FaxFehler("Ghostscript fehlt im telrise-Image (neu bauen).")
     # Fax-Format: 1728 Punkte breit, 204x196 dpi (fein), A4, eine Seite je Blatt
     r = subprocess.run([gs, "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=tiffg4", "-r204x196",
                         "-g1728x2292", "-dFIXEDMEDIA", "-dPDFFitPage", f"-sOutputFile={tif}", str(pdf)],
@@ -110,7 +110,7 @@ def register(app, *, faxdir: Path, outdir: Path, need: Callable[[], None], absen
         return jsonify(ok=True)
 
     # ---------------- Fax senden ----------------
-    # cme-web rechnet das PDF mit Ghostscript in ein Fax-TIFF um (fax/out/<id>.tif) und lässt Asterisk per AMI
+    # telrise rechnet das PDF mit Ghostscript in ein Fax-TIFF um (fax/out/<id>.tif) und lässt Asterisk per AMI
     # anrufen. Das Ergebnis schreibt der Wählplan nach <id>.result.
 
     def sent_list() -> list[dict]:

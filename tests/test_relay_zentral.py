@@ -151,15 +151,15 @@ async def test_schluessel():
 async def test_voip_weitergabe():
     async with Umgebung() as u:
         _, s = u.neu()
-        call = {"call-id": "92BB@192.168.11.4", "uuid": "<urn:uuid:5b007447>", "enc": "QUJD", "video": True,
+        call = {"call-id": "92BB@192.168.20.4", "uuid": "<urn:uuid:5b007447>", "enc": "QUJD", "video": True,
                 "from-uri": "", "display-name": ""}
         r = await u.push(s, call=call)
         assert r.status_code == 200, r.text
         a = u.attrappe.anfragen[-1]
         assert a["pfad"] == f"/3/device/{TOK}", a
-        assert a["kopf"]["apns-push-type"] == "voip" and a["kopf"]["apns-topic"] == "de.wiederhol.cmephone.voip", a
+        assert a["kopf"]["apns-push-type"] == "voip" and a["kopf"]["apns-topic"] == "org.telrise.softphone.voip", a
         assert a["kopf"]["authorization"].startswith("bearer "), a
-        assert a["json"]["enc"] == "QUJD" and a["json"]["aps"]["call-id"] == "92BB@192.168.11.4", a
+        assert a["json"]["enc"] == "QUJD" and a["json"]["aps"]["call-id"] == "92BB@192.168.20.4", a
         assert a["json"]["video"] is True and a["json"]["display-name"] == "", a
         # Abbruch
         r = await u.push(s, call={"call-id": "X1", "cancel": True})
@@ -173,7 +173,7 @@ async def test_alert():
         r = await u.push(s, art="alert", payload=pl, collapse="held-1")
         assert r.status_code == 200, r.text
         a = u.attrappe.anfragen[-1]
-        assert a["kopf"]["apns-topic"] == "de.wiederhol.cmephone" and a["kopf"]["apns-push-type"] == "alert", a
+        assert a["kopf"]["apns-topic"] == "org.telrise.softphone" and a["kopf"]["apns-push-type"] == "alert", a
         assert a["kopf"]["apns-collapse-id"] == "held-1" and a["json"] == pl, a
         r = await u.push(s, art="background", payload={"aps": {"content-available": 1}})
         a = u.attrappe.anfragen[-1]
@@ -462,14 +462,14 @@ async def test_erreichbar():
     # zwei Proxys (NPM im LAN, dann Traefik): von rechts nach links alle Proxy-Adressen übersprungen
     netze = ["192.168.0.0/16", "172.16.0.0/12"]
     traefik = "172.20.0.2"
-    assert zentrale.aufrufer_ip(Anfrage(traefik, "203.0.113.5, 192.168.1.2"), netze) == "203.0.113.5"
+    assert zentrale.aufrufer_ip(Anfrage(traefik, "203.0.113.5, 192.168.10.2"), netze) == "203.0.113.5"
     # gefälschter Eintrag des Aufrufers links davon zählt nicht
-    assert zentrale.aufrufer_ip(Anfrage(traefik, "198.51.100.9, 203.0.113.5, 192.168.1.2"), netze) == "203.0.113.5"
+    assert zentrale.aufrufer_ip(Anfrage(traefik, "198.51.100.9, 203.0.113.5, 192.168.10.2"), netze) == "203.0.113.5"
     # gefälschte interne Adresse wird übersprungen, nie geprüft: dann gilt die Verbindung
-    assert zentrale.aufrufer_ip(Anfrage(traefik, "192.168.5.5, 192.168.1.2"), netze) == traefik
+    assert zentrale.aufrufer_ip(Anfrage(traefik, "192.168.5.5, 192.168.10.2"), netze) == traefik
     # erster Eintrag außerhalb unbrauchbar: Verbindung, nicht der Eintrag weiter links
     for schlecht in ("kein-ip", "127.0.0.1", "169.254.1.1", "0.0.0.0", "240.0.0.1"):
-        xff = f"203.0.113.5, {schlecht}, 192.168.1.2"
+        xff = f"203.0.113.5, {schlecht}, 192.168.10.2"
         assert zentrale.aufrufer_ip(Anfrage(traefik, xff), netze) == traefik, schlecht
     assert zentrale.aufrufer_ip(Anfrage(traefik, ""), netze) == traefik
 
@@ -522,8 +522,8 @@ class Oertlich:
 
     def kamailio(self, **extra):
         """Parameter wie in kamailio.cfg.template (route PUSH, mit WITH_ASTERISK &enc=)."""
-        p = {"pn-prid": f"{TOK}:voip", "app-id": "ABCDE12345.de.wiederhol.cmephone.voip", "pn-provider": "apns",
-             "call-id": "92BB@192.168.11.4", "from-uri": "sip:0711999@example.de",
+        p = {"pn-prid": f"{TOK}:voip", "app-id": "ABCDE12345.org.telrise.softphone.voip", "pn-provider": "apns",
+             "call-id": "92BB@192.168.20.4", "from-uri": "sip:0711999@example.de",
              "from-name-hex": '"Jörg Müller"'.encode().hex(), "uid": U_UID, "video": "0", "enc": "1"}
         p.update(extra)
         return p
@@ -561,12 +561,12 @@ async def test_kette_voip():
             assert "Jörg" not in roh and "0711999" not in roh, roh
             assert a["json"]["display-name"] == "" and a["json"]["from-uri"] == "", a
             assert a["json"]["aps"]["uuid"] == f"<urn:uuid:{U_INST.upper()}>", a
-            assert pushenc.entschluesseln(GKEY, "92BB@192.168.11.4", a["json"]["enc"]) == {
+            assert pushenc.entschluesseln(GKEY, "92BB@192.168.20.4", a["json"]["enc"]) == {
                 "display-name": "Jörg Müller", "from-uri": "sip:0711999@example.de"}
             assert o.weiter.tokens_von(U_INST) == [TOK], o.weiter.tokens_von(U_INST)
             assert "voip" in o.weiter.letztes and "200" in o.weiter.letztes, o.weiter.letztes
             # Abbruch-Push geht ebenso über die Zentrale
-            r = await o.c.get("/push", params={"cancel": "1", "pn-prid": f"{TOK}:voip", "call-id": "92BB@192.168.11.4",
+            r = await o.c.get("/push", params={"cancel": "1", "pn-prid": f"{TOK}:voip", "call-id": "92BB@192.168.20.4",
                                                 "uid": U_UID})
             assert r.status_code == 200 and u.attrappe.anfragen[-1]["json"]["cancel"] is True, r.text
             # status.json
@@ -716,12 +716,12 @@ async def test_abmelden_auftrag():
         async with Oertlich(u.url, a) as o:
             r = await o.c.get("/push", params=o.kamailio())
             assert r.json() == {"delivered": "zentrale"}, r.text
-            # Mitteilungs-Token (aus cme-web) ebenfalls im Besitz der alten Installation
+            # Mitteilungs-Token (aus telrise) ebenfalls im Besitz der alten Installation
             o.auftrag({"time": _zeit.time(), "token": TOK2, "env": "prod", "payload": {"aps": {}}, "type": "alert"})
             await o.outbox_einmal()
             assert (await u.push(b)).status_code == 403
             assert (await u.push(b, token=TOK2, art="alert", payload={"aps": {}})).status_code == 403
-            # Gerät in cme-web gelöscht: Auftrag abmelden (auch ohne "time" bzw. mit altem "time")
+            # Gerät in telrise gelöscht: Auftrag abmelden (auch ohne "time" bzw. mit altem "time")
             o.auftrag({"time": _zeit.time() - 3600, "art": "abmelden", "instanz": U_INST, "tokens": [TOK2]})
             await o.outbox_einmal()
             assert o.weiter.tokens_von(U_INST) == []

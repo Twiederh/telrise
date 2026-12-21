@@ -23,7 +23,7 @@ EASY = {"id": 1, "name": "easybell", "server": EASYBELL, "port": 5060, "transpor
         "vorwahl": "30", "nummern": ["+4930555100", "+493055520X"], "format": "plus", "gerufen": "ruri",
         "absender": ["from", "pai"], "aktiv": True}
 GIGA = {"id": 2, "name": "giganetz", "server": GIGANETZ, "port": 5060, "transport": "udp", "anmeldung": True,
-        "benutzer": "gnkonto", "kennwort": KENNWORT, "vorwahl": "6187", "nummern": ["+496187999100"],
+        "benutzer": "gnkonto", "kennwort": KENNWORT, "vorwahl": "3027", "nummern": ["+493027999100"],
         "format": "nullnull", "gerufen": "fest", "absender": ["pai"], "aktiv": True}   # Kennung im From, Nummer in PAI
 
 
@@ -52,7 +52,7 @@ def warten(f, text: str, sekunden: float = 20):
 def ruf(methode: str, pfad: str, daten=None):
     req = urllib.request.Request(f"http://{HOST}:8080{pfad}", method=methode,
                                  data=json.dumps(daten).encode() if daten is not None else None,
-                                 headers={"Content-Type": "application/json", "X-CME-Request": "1"})
+                                 headers={"Content-Type": "application/json", "X-Telrise-Request": "1"})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return json.load(r)
@@ -109,7 +109,7 @@ def raus(p: Phone, ziel: str, absender: str, ppi: bool = True):
 
 
 def einrichten() -> None:
-    warten(lambda: _geht(lambda: ruf("GET", "/api/trunk")), "cme-web antwortet nicht", 120)
+    warten(lambda: _geht(lambda: ruf("GET", "/api/trunk")), "telrise antwortet nicht", 120)
     if os.environ.get("ROT"):
         return
     leitungen()
@@ -163,9 +163,9 @@ def tk1_anmeldung():
 def tk2_easybell_herein():
     """easybell ruft national an: die CME bekommt E.164 in R-URI und From, G.722, Ton in beide Richtungen"""
     vorher = db(CME, "cme")
-    anbieter_ruft(EASYBELL, f"PJSIP/anlage/sip:030555100@{HOST}:5080", "06187555222", 2)
+    anbieter_ruft(EASYBELL, f"PJSIP/anlage/sip:030555100@{HOST}:5080", "03027555222", 2)
     w = warten(neu(CME, "cme", vorher), "kein Anruf bei der CME", 20)
-    check(w == ["+4930555100", "+496187555222", "g722"], f"CME sah {w}")
+    check(w == ["+4930555100", "+493027555222", "g722"], f"CME sah {w}")
     rx = warten(lambda: db(CME, "cmerx") and db(EASYBELL, "rx").get(2) and db(CME, "cmerx"), "Gespräch endet nicht", 20)
     cme_rx, amt_rx = int(max(rx.items())[1][0] or 0), int(db(EASYBELL, "rx")[2][0] or 0)
     check(cme_rx > 100 and amt_rx > 100, f"Ton: bei der CME {cme_rx}, beim Anbieter {amt_rx} Pakete")
@@ -175,9 +175,9 @@ def tk2_easybell_herein():
 def tk3_giganetz_kontoname():
     """giganetz nennt nur den Kontonamen, Anrufer 0049…: die CME bekommt die feste Nummer und +49…"""
     vorher = db(CME, "cme")
-    anbieter_ruft(GIGANETZ, "PJSIP/gnkonto", "00496187555111", 3)
+    anbieter_ruft(GIGANETZ, "PJSIP/gnkonto", "00493027555111", 3)
     w = warten(neu(CME, "cme", vorher), "kein Anruf bei der CME", 20)
-    check(w == ["+496187999100", "+496187555111", "g722"], f"CME sah {w}")
+    check(w == ["+493027999100", "+493027555111", "g722"], f"CME sah {w}")
 
 
 @scenario
@@ -188,7 +188,7 @@ def tk4_abgehend():
         for ziel, absender, ppi, amt, nr, von, pai in (
                 ("+491701234567", "+4930555100", True, EASYBELL, "+491701234567", "+4930555100", "+4930555100"),
                 ("+491701234568", "+4930555205", True, EASYBELL, "+491701234568", "+4930555205", "+4930555205"),
-                ("+491701234569", "+496187999100", False, GIGANETZ, "00491701234569", "gnkonto", "00496187999100"),
+                ("+491701234569", "+493027999100", False, GIGANETZ, "00491701234569", "gnkonto", "00493027999100"),
                 ("+491701234570", "+4989111222", True, EASYBELL, "+491701234570", "+4930555100", "+4930555100")):
             vorher = db(amt, "amt")
             d = raus(p, ziel, absender, ppi)
@@ -267,7 +267,7 @@ def tk7_anonym():
 
 @scenario
 def tk8_kein_kennwort():
-    """das Kennwort des Kontos steht nirgends in den Protokollen von Kamailio und cme-web"""
+    """das Kennwort des Kontos steht nirgends in den Protokollen von Kamailio und telrise"""
     log = protokoll()
     teile = [KENNWORT] + [t for t in KENNWORT.replace(":", " ").split() if len(t) >= 8]
     for t in teile:
@@ -317,13 +317,13 @@ def tk10_format_ohne_plus():
     try:
         def angekommen():
             vorher = db(CME, "cme")
-            anbieter_ruft(EASYBELL, f"PJSIP/anlage/sip:4930555100@{HOST}:5080", "496187555222", 10)
+            anbieter_ruft(EASYBELL, f"PJSIP/anlage/sip:4930555100@{HOST}:5080", "493027555222", 10)
             try:
                 return warten(neu(CME, "cme", vorher), "", 8)
             except Fehler:
                 return None
         w = warten(angekommen, "kein Anruf bei der CME", 60)
-        check(w[:2] == ["+4930555100", "+496187555222"], f"CME sah {w}")
+        check(w[:2] == ["+4930555100", "+493027555222"], f"CME sah {w}")
     finally:
         zurueck()
 
@@ -334,7 +334,7 @@ def tk11_rufnummer_unterdrueckt():
     p = cme_telefon()
     try:
         for amt, absender, von, nr in ((EASYBELL, "+4930555100", "anonymous", "+4930555100"),
-                                      (GIGANETZ, "+496187999100", "gnkonto", "00496187999100")):
+                                      (GIGANETZ, "+493027999100", "gnkonto", "00493027999100")):
             vorher = db(amt, "amt")
             d = p.call("+491701234591", extra=(f"P-Preferred-Identity: <sip:{absender}@{CME}>", "Privacy: id"),
                        von="anonymous")

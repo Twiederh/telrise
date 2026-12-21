@@ -1,6 +1,6 @@
-# SIP-Trace in cme-web (Anlage ohne CME) – Entwurf
+# SIP-Trace in telrise (Anlage ohne CME) – Entwurf
 
-Stand 18.12.2026. Nur `ANLAGE=asterisk`. Mit `ANLAGE=cme` bleiben `kamailio.cfg` und cme-web Zeichen für Zeichen gleich.
+Stand 18.12.2026. Nur `ANLAGE=asterisk`. Mit `ANLAGE=cme` bleiben `kamailio.cfg` und telrise Zeichen für Zeichen gleich.
 
 ## Wozu
 
@@ -26,46 +26,46 @@ Der Administrator will einen Fehler („klingelt nicht“, „403“, „kein To
 
 ## Anti-Ziele
 
-- Kein Mitschnitt, wenn kein Trace läuft (weder Kosten noch Daten). Nach einem Neustart von cme-web oder Kamailio darf ein Mitschnitt nicht unbemerkt weiterlaufen.
+- Kein Mitschnitt, wenn kein Trace läuft (weder Kosten noch Daten). Nach einem Neustart von telrise oder Kamailio darf ein Mitschnitt nicht unbemerkt weiterlaufen.
 - Kein Zugriff außer für den Administrator; Traces nie im Protokoll, nie per Mail.
 - Der Trace darf Kamailio nicht ausbremsen oder Anrufe stören.
 
 ## Ansätze
 
-- **A – Kamailio `siptrace` → HEP an cme-web (gewählt).** Kamailio spiegelt bei laufendem Trace jede gesendete und empfangene Nachricht per HEPv3 an einen UDP-Empfänger in cme-web; gefiltert wird in cme-web. Sieht TLS im Klartext, beide Seiten, alle Nachrichten im Dialog. Lücke: TLS-Leitungen.
+- **A – Kamailio `siptrace` → HEP an telrise (gewählt).** Kamailio spiegelt bei laufendem Trace jede gesendete und empfangene Nachricht per HEPv3 an einen UDP-Empfänger in telrise; gefiltert wird in telrise. Sieht TLS im Klartext, beide Seiten, alle Nachrichten im Dialog. Lücke: TLS-Leitungen.
 - B – tcpdump im Host-Netz: einfacher, aber Apps (TLS 5061) nur verschlüsselt. Verworfen.
 - C – A plus `pjsip set logger` von Asterisk für TLS-Leitungen: schließt die Lücke, zweite Quelle mit eigenem Format. Zurückgestellt.
 
-Thomas hat A gewählt (18.12.).
+Max hat A gewählt (18.12.).
 
 ## Wie (entschieden)
 
 ### Kamailio (`kamailio.cfg.template`, nur `#!ifdef WITH_ASTERISK`)
 
-- `loadmodule "siptrace.so"`, Mitschnitt über Core-Ereignisse (`trace_mode` 1: alle gesendeten und empfangenen Nachrichten auf Netzebene, nach TLS-Entschlüsselung), `hep_mode_on 1`, `hep_version 3`, `trace_on 0` (beim Start aus), `duplicate_uri` = Empfänger in cme-web.
+- `loadmodule "siptrace.so"`, Mitschnitt über Core-Ereignisse (`trace_mode` 1: alle gesendeten und empfangenen Nachrichten auf Netzebene, nach TLS-Entschlüsselung), `hep_mode_on 1`, `hep_version 3`, `trace_on 0` (beim Start aus), `duplicate_uri` = Empfänger in telrise.
 - Ein- und Ausschalten ohne Neustart über RPC `siptrace.status on|off` (vorhandener JSON-RPC auf `HOST_IP:5069`).
 - Paket im Image prüfen (`siptrace` steht in `kamailio` bzw. `kamailio-extra-modules`). Der Builder prüft in der Testanlage, dass bei `trace_mode` 1 TLS-Nachrichten entschlüsselt ankommen und topos' Umschreibungen (Nachricht zu Asterisk) als gesendete Fassung erscheinen.
 - `tests/daten/kamailio-vorher.cfg` (CME) bleibt unverändert.
 
-### Empfänger und Speicher (cme-web)
+### Empfänger und Speicher (telrise)
 
 - Neues Modul `sip_trace.py` (ohne Flask): HEPv3-Parser, Filter, Gruppierung, pcap-Erzeugung, Speicher. `sip_trace_web.py`: Routen. Nur mit `ANLAGE=asterisk` registriert.
 - UDP-Empfänger in einem Faden auf Port 9060 (`TRACE_PORT`) im Container web. Kamailio (Host-Netz) schickt direkt an die feste Adresse von web im Docker-Netz (`${NETZ}.11:9060`, Umgebung `TRACE_ZIEL` für Kamailio); **kein veröffentlichter Port**. Angenommen werden nur Pakete von `HOST_IP` und dem Gateway des Docker-Netzes; alles andere still verworfen. Läuft kein Trace, wird verworfen.
 - Ein Trace zur Zeit (zweiter Start → 409).
-- Start: cme-web legt den Trace an, schaltet per RPC `on`. Ende (Knopf, Ablauf der Dauer, Größengrenze): `off`. Beim Start von cme-web immer `off` senden, ein beim Neustart laufender Trace gilt als beendet („unterbrochen“). Scheitert `off`, versucht der Taktgeber es alle 30 s erneut, solange cme-web keinen aktiven Trace hat. Kamailio startet immer mit `trace_on 0`.
-- Neustart von Kamailio während eines Trace: Der Taktgeber fragt alle 10 s `siptrace.status check`. Meldet Kamailio „Disabled“, schaltet cme-web wieder ein und vermerkt im Trace eine Lücke („Kamailio neu gestartet, 14:05:10–14:05:31 nichts mitgeschnitten“), die die Ansicht als Zeile zeigt. Ist Kamailio nicht erreichbar, läuft der Trace weiter und vermerkt die Lücke ebenso.
+- Start: telrise legt den Trace an, schaltet per RPC `on`. Ende (Knopf, Ablauf der Dauer, Größengrenze): `off`. Beim Start von telrise immer `off` senden, ein beim Neustart laufender Trace gilt als beendet („unterbrochen“). Scheitert `off`, versucht der Taktgeber es alle 30 s erneut, solange telrise keinen aktiven Trace hat. Kamailio startet immer mit `trace_on 0`.
+- Neustart von Kamailio während eines Trace: Der Taktgeber fragt alle 10 s `siptrace.status check`. Meldet Kamailio „Disabled“, schaltet telrise wieder ein und vermerkt im Trace eine Lücke („Kamailio neu gestartet, 14:05:10–14:05:31 nichts mitgeschnitten“), die die Ansicht als Zeile zeigt. Ist Kamailio nicht erreichbar, läuft der Trace weiter und vermerkt die Lücke ebenso.
 - Ablage: Volume `config`, Ordner `sip-trace/` (0700), je Trace `<id>.jsonl` (eine Nachricht je Zeile: Zeit µs, Richtung, Quelle/Ziel IP:Port, Transport, Rohtext) und `<id>.json` (Ziel, Start, Ende, Zustand, Zähler), Dateien 0600. Höchstens 10 Traces (ältester fällt weg), je Trace 20 MB (dann endet er mit Grund „Größe erreicht“), Dauer höchstens 60 min.
 
 ### Was zum Trace gehört
 
-Kamailio spiegelt alles; cme-web behält nur, was zum Ziel gehört:
+Kamailio spiegelt alles; telrise behält nur, was zum Ziel gehört:
 
-- Nur SIP: Pakete, die nicht mit einer SIP-Anfrage- oder Statuszeile beginnen (z. B. Kamailios eigener JSON-RPC über HTTP auf 5069, auch die `ul.dump`-Abfragen von cme-web), und alles mit Port 5069 verwirft der Empfänger sofort.
-- **Gerät:** Nachricht trifft das Gerät, wenn Quelle oder Ziel eine Adresse **IP:Port** des Geräts ist (aus `ul.dump`: `received`/Contact-Adresse, beim Start und alle 30 s neu gelesen, plus jede IP:Port, von der eine Anfrage mit `Authorization username` = Anmeldename des Geräts kommt – so wird eine neue TCP/TLS-Verbindung, z. B. iOS nach einem Push, gleich gelernt), oder wenn sie `X-CME-Geraet: <gerät>` trägt (Kamailio → Asterisk). Nur IP reicht nicht: Testtelefone teilen eine IP, Apps hinter NAT ebenso.
-- **Geräte am Standort-Proxy:** Alle kommen von der Tunneladresse des Proxys. Für sie zählt nicht die Adresse, sondern `X-CME-Quelle: st<id>/<ip:port>` (Proxy → Zentrale), die Path-/Contact-Angabe aus `ul.dump` und `Authorization username`; die Adresse des Proxys allein trifft nie.
-- **Leitung:** Quelle oder Ziel ist die Adresse des Anbieters (Anmeldung aus htable `lr`, Leitungen ohne Anmeldung aus `leitungen`; Hostnamen auflösen), oder die Nachricht trägt `cme-ln=<id>` in einer Route, `line=<kürzel der Leitung>` in R-URI/To oder `X-CME-Amt-Leitung: <id>`. Leitungen am Standort (Fritz!Box) sind wählbar und werden nur über `cme-st=`/`cme-ln=`, `X-CME-Leitung` und `line` erkannt, nie über die Adresse des Proxys.
+- Nur SIP: Pakete, die nicht mit einer SIP-Anfrage- oder Statuszeile beginnen (z. B. Kamailios eigener JSON-RPC über HTTP auf 5069, auch die `ul.dump`-Abfragen von telrise), und alles mit Port 5069 verwirft der Empfänger sofort.
+- **Gerät:** Nachricht trifft das Gerät, wenn Quelle oder Ziel eine Adresse **IP:Port** des Geräts ist (aus `ul.dump`: `received`/Contact-Adresse, beim Start und alle 30 s neu gelesen, plus jede IP:Port, von der eine Anfrage mit `Authorization username` = Anmeldename des Geräts kommt – so wird eine neue TCP/TLS-Verbindung, z. B. iOS nach einem Push, gleich gelernt), oder wenn sie `X-Telrise-Geraet: <gerät>` trägt (Kamailio → Asterisk). Nur IP reicht nicht: Testtelefone teilen eine IP, Apps hinter NAT ebenso.
+- **Geräte am Standort-Proxy:** Alle kommen von der Tunneladresse des Proxys. Für sie zählt nicht die Adresse, sondern `X-Telrise-Quelle: st<id>/<ip:port>` (Proxy → Zentrale), die Path-/Contact-Angabe aus `ul.dump` und `Authorization username`; die Adresse des Proxys allein trifft nie.
+- **Leitung:** Quelle oder Ziel ist die Adresse des Anbieters (Anmeldung aus htable `lr`, Leitungen ohne Anmeldung aus `leitungen`; Hostnamen auflösen), oder die Nachricht trägt `telrise-ln=<id>` in einer Route, `line=<kürzel der Leitung>` in R-URI/To oder `X-Telrise-Amt-Leitung: <id>`. Leitungen am Standort (Fritz!Box) sind wählbar und werden nur über `telrise-st=`/`telrise-ln=`, `X-Telrise-Leitung` und `line` erkannt, nie über die Adresse des Proxys.
 - Trifft eine Nachricht, gehört **ihre ganze Call-ID** zum Trace (auch spätere Nachrichten und Antworten ohne Treffer).
-- **Verbundene Gesprächsabschnitte (Asterisk ist B2BUA):** cme-web hält alle gespiegelten Nachrichten der letzten 10 s im Speicher. Beginnt eine getroffene Call-ID mit INVITE, gehören auch INVITE-Call-IDs von/zu Asterisk dazu, die binnen ±5 s beginnen und eine Nummer teilen (From-/To-/R-URI-Benutzer, letzte 8 Ziffern wie `praesenz.normal`); sie werden aus dem Puffer nachgetragen und künftig behalten. In der Ansicht sind sie als „verbunden“ mit dem Ausgangsgespräch markiert. Das ist eine Heuristik; Fehlzuordnungen bei gleichzeitigen Anrufen derselben Nummer sind möglich und werden in Kauf genommen.
+- **Verbundene Gesprächsabschnitte (Asterisk ist B2BUA):** telrise hält alle gespiegelten Nachrichten der letzten 10 s im Speicher. Beginnt eine getroffene Call-ID mit INVITE, gehören auch INVITE-Call-IDs von/zu Asterisk dazu, die binnen ±5 s beginnen und eine Nummer teilen (From-/To-/R-URI-Benutzer, letzte 8 Ziffern wie `praesenz.normal`); sie werden aus dem Puffer nachgetragen und künftig behalten. In der Ansicht sind sie als „verbunden“ mit dem Ausgangsgespräch markiert. Das ist eine Heuristik; Fehlzuordnungen bei gleichzeitigen Anrufen derselben Nummer sind möglich und werden in Kauf genommen.
 - OPTIONS werden gespeichert (zählen zur Größe), aber standardmäßig ausgeblendet. Hinweis: ein Gerät, das alle 30 s OPTIONS schickt, braucht ~1 KB je Ping – unkritisch für 20 MB.
 
 ### Ansicht (Tab „SIP-Trace“, `static/trace.js`)
@@ -78,10 +78,10 @@ Frühere Traces: 18.12. 13:40 LABcis (beendet, 1,2 MB) [Öffnen] [pcap] [Lösche
 
 Gespräche   [x] OPTIONS ausblenden   Suche [______]
  14:02:15  REGISTER  21 → anlage.test           200
- 14:03:02  INVITE    21 → +496187999            200  (+1 verbunden)
+ 14:03:02  INVITE    21 → +493027999            200  (+1 verbunden)
  14:03:02   └ INVITE Asterisk → Amt             200
 
-Ablauf: INVITE 21 → +496187999
+Ablauf: INVITE 21 → +493027999
          Telefon 21      Kamailio      Asterisk       Amt
 14:03:02.101 |--INVITE------->|             |            |
 14:03:02.104 |<-100-----------|             |            |
@@ -105,12 +105,12 @@ Ablauf: INVITE 21 → +496187999
 
 ### Datenschutz
 
-Traces enthalten Nummern, Namen, Digest-Antworten, `line`-Kürzel und Push-Token im Contact. Deshalb: nur Administrator, Dateien 0600, nie im Protokoll von cme-web (nur „SIP-Trace <id> gestartet/beendet (<Ziel>, <n> Nachrichten)“), Löschen-Knopf, Höchstzahl 10. Die Oberfläche weist beim pcap-Download darauf hin.
+Traces enthalten Nummern, Namen, Digest-Antworten, `line`-Kürzel und Push-Token im Contact. Deshalb: nur Administrator, Dateien 0600, nie im Protokoll von telrise (nur „SIP-Trace <id> gestartet/beendet (<Ziel>, <n> Nachrichten)“), Löschen-Knopf, Höchstzahl 10. Die Oberfläche weist beim pcap-Download darauf hin.
 
 ## Tests
 
 - `tests/run.sh`: HEPv3-Parser (Fixture-Pakete), Filter Gerät/Leitung, Call-ID-Übernahme, verbundene Abschnitte, OPTIONS-Ausblenden, Grenzen (Größe, Anzahl), pcap von Wireshark-lesbar (Kopf prüfen), Kamailio-Ausgabe mit CME unverändert, Absenderprüfung des Empfängers.
-- Testanlage, neue Abläufe T1–T3: T1 Trace auf ein Test-Telefon, Anruf zum Amt: Gesprächsliste hat INVITE Telefon→Kamailio→Asterisk und den verbundenen Abschnitt Asterisk→Amt, OPTIONS ausgeblendet; T2 Trace auf die Leitung des Amts zeigt REGISTER und einen eingehenden Anruf, aber kein Gespräch eines anderen Geräts; T3 nach Ende bzw. Neustart von cme-web ist `siptrace.status` aus; T4 Neustart von Kamailio während eines Trace: Trace läuft weiter, Lücke vermerkt, danach wieder Nachrichten; T5 zwei Test-Telefone an derselben IP: Trace auf eines zeigt das andere nicht.
+- Testanlage, neue Abläufe T1–T3: T1 Trace auf ein Test-Telefon, Anruf zum Amt: Gesprächsliste hat INVITE Telefon→Kamailio→Asterisk und den verbundenen Abschnitt Asterisk→Amt, OPTIONS ausgeblendet; T2 Trace auf die Leitung des Amts zeigt REGISTER und einen eingehenden Anruf, aber kein Gespräch eines anderen Geräts; T3 nach Ende bzw. Neustart von telrise ist `siptrace.status` aus; T4 Neustart von Kamailio während eines Trace: Trace läuft weiter, Lücke vermerkt, danach wieder Nachrichten; T5 zwei Test-Telefone an derselben IP: Trace auf eines zeigt das andere nicht.
 - Ein Blick im Browser auf den Tab (Liste, Diagramm, pcap).
 
 ## Dem Builder überlassen

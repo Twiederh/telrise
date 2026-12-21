@@ -1,23 +1,23 @@
 # Rand-Proxy (R1): der öffentliche Rand einer Anlage ohne CME. Provider, Apps von unterwegs und Gegenstellen draußen
 # erreichen ihn; zur Zentrale geht alles durch den WireGuard-Tunnel, den die Zentrale aufbaut („Zentrale verbindet“).
 # Alle Dienste im Host-Netz:
-#   wg         Tunnel cme-wg (wg.sh rand, ListenPort 51820), Abruf der Daten (standort_abruf.py → ./wg/rand/)
+#   wg         Tunnel telrise-wg (wg.sh rand, ListenPort 51820), Abruf der Daten (standort_abruf.py → ./wg/rand/)
 #   kamailio   SIP draußen (KAMAILIO_ROLLE=rand, rand.cfg.template): Apps über TLS 5061, Leitungen UDP/TCP 5060,
 #              Adressen; fail2ban (nftables, NET_ADMIN)
 #   rtpengine  Medien zwischen draußen (ext, RAND_OEFFENTLICH) und Tunnel (tunnel/<wg_ip>)
-#   traefik    :443 /client/v1/ und :80 /.well-known/acme-challenge/ → cme-web der Zentrale durch den Tunnel
+#   traefik    :443 /client/v1/ und :80 /.well-known/acme-challenge/ → telrise der Zentrale durch den Tunnel
 #   relay      Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1; Zugang und Geräteschlüssel aus ./wg/rand/)
 #   update     hält den Proxy auf der Version der Zentrale (docker.sock)
 #   xmpp       Chat mit fremden XMPP-Servern (TCP 5269, nur wenn in der Zentrale eingeschaltet)
 # Die Kopplung (standort.json) und die Daten des Rands (HA1, Leitungen, Zertifikat; alles 0600) liegen im Ordner ./wg
 # (install.sh --rand legt ihn an). Keine Klartext-Kennwörter der Geräte auf dem Rand, nur HA1.
 # RAND_OEFFENTLICH in .env: öffentliche IPv4 hinter NAT, besser im Tab Proxy der Zentrale (gilt vor .env); leer = Adresse der Standardroute.
-name: cme-rand
+name: telrise-rand
 
 services:
   wg:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-wg
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-wg
     entrypoint: ["/usr/local/bin/wg.sh", "rand"]
     network_mode: host
     cap_add: [NET_ADMIN]
@@ -27,13 +27,13 @@ services:
       CA_DATEI: ${CA_DATEI:-}            # nur Installationstest: eigener Vertrauensanker für den Abruf
       TZ: Europe/Berlin
     volumes:
-      - ./wg:/data/wg                   # /opt/cme-rand/wg (0700): Schlüssel, standort.json, rand/ (Abruf)
+      - ./wg:/data/wg                   # /opt/telrise-rand/wg (0700): Schlüssel, standort.json, rand/ (Abruf)
     labels:
       com.centurylinklabs.watchtower.enable: "false"
 
   kamailio:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-kamailio
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-kamailio
     network_mode: host
     restart: unless-stopped
     cap_add: [NET_ADMIN]                # fail2ban sperrt per nftables
@@ -53,8 +53,8 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
   rtpengine:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-rtpengine
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-rtpengine
     network_mode: host
     restart: unless-stopped
     cpu_shares: 4096
@@ -71,7 +71,7 @@ services:
 
   traefik:
     image: ${TRAEFIK_IMAGE:-traefik:v3.3.5}
-    container_name: cme-rand-traefik
+    container_name: telrise-rand-traefik
     network_mode: host
     restart: unless-stopped
     # Als root ohne Capabilities außer NET_BIND_SERVICE: im Host-Netz verbietet Docker die Netz-Sysctl
@@ -97,8 +97,8 @@ services:
   zeuge:
     # Dritte Stelle für die Redundanz der beiden Telefon-Server (rand_zeuge.py): merkt sich, welcher aktiv sein darf.
     # Ohne zweiten Server ohne Wirkung.
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-zeuge
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-zeuge
     entrypoint: ["python3", "-u", "/usr/local/bin/rand_zeuge.py"]
     network_mode: host
     restart: unless-stopped
@@ -118,8 +118,8 @@ services:
     # Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1 für Kamailio): Zugang (push.json) und Geräteschlüssel
     # (geraete.json) aus dem Abruf, nur lesend. Die Dateien gehören root (0600, Ordner 0700, schreibt wg): deshalb als
     # root, aber ohne Capabilities (kein DAC_OVERRIDE: liest nur Dateien, die root gehören).
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-relay
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-relay
     network_mode: host
     restart: unless-stopped
     user: "0"
@@ -141,8 +141,8 @@ services:
   xmpp:
     # Chat mit fremden XMPP-Servern (TCP 5269, Prosody nur Server-zu-Server, rand_xmpp.py). Solange XMPP in der Zentrale
     # ausgeschaltet ist, lauscht der Dienst nicht. Root liest die Dateien des Abrufs, Prosody läuft als eigener Benutzer.
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-xmpp
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-xmpp
     entrypoint: ["python3", "/usr/local/bin/rand_xmpp.py"]
     network_mode: host
     restart: unless-stopped
@@ -163,8 +163,8 @@ services:
     # Automatisches Update (rand_update.py): bringt den Proxy auf die Version der Zentrale, wartet dafür auf das Ende der
     # Gespräche und geht bei einem Fehler zurück. An/aus und „Jetzt aktualisieren“: Zentrale, Tab „Proxy“. Hat als einziger
     # Dienst Zugriff auf Docker (docker.sock = volle Rechte auf diesem Server), aber keinen offenen Port.
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-update
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-update
     entrypoint: ["python3", "-u", "/usr/local/bin/rand_update.py"]
     network_mode: host
     restart: unless-stopped
@@ -175,6 +175,7 @@ services:
       UPDATE_ART: installation
       WG_DATA: /ziel/wg
       IMAGE_PREFIX: ${IMAGE_PREFIX:-}
+      TELRISE_REPO: ${TELRISE_REPO:-}
       UPDATE_QUELLE: ${UPDATE_QUELLE:-}   # nur Tests: Ordner oder URL statt GitHub
       TZ: Europe/Berlin
     volumes:

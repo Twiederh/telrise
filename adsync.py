@@ -2,7 +2,7 @@
 adsync.py - Benutzer aus dem Active Directory abgleichen (nur ohne CME)
 
 lesen() holt die Personen per LDAPS oder StartTLS (Zertifikat immer geprüft), planen() rechnet daraus das neue Dokument
-cme-users, ohne etwas zu ändern. Abgleich schreibt es unter der Sperre von portal.py. Regeln im Entwurf
+telrise-users, ohne etwas zu ändern. Abgleich schreibt es unter der Sperre von portal.py. Regeln im Entwurf
 docs/superpowers/specs/2026-12-19-benutzer-ad-pocketid-design.md. Das Protokoll nennt nur Zahlen.
 """
 
@@ -252,7 +252,7 @@ def _von_aussen(d: dict, domains: list[str]) -> set[str]:
 
 
 def planen(d: dict, g: Gelesen, daten, domains: list[str]) -> Plan:
-    """Neues Dokument cme-users aus dem jetzigen und den Personen; d bleibt unverändert"""
+    """Neues Dokument telrise-users aus dem jetzigen und den Personen; d bleibt unverändert"""
     neu = copy.deepcopy(d)
     users, seen = neu["users"], neu["seen"]
     zeilen, hinweise, fest = [], [], set()      # fest: GUID, deren Eintrag in diesem Lauf unverändert bleibt

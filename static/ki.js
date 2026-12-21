@@ -1,4 +1,4 @@
-// Tab „KI-Empfang“ der Anlage ohne CME: Assistent, der Anrufe annimmt und an Thomas oder Petra weitergibt.
+// Tab „KI-Empfang“ der Anlage ohne CME: Assistent, der Anrufe annimmt und an Max oder Petra weitergibt.
 // Server: ki_einstellung.py (GET/PUT /api/ki, POST /api/ki/pruefen). Nutzt die Helfer aus anlage.js ($, esc, api, badge, showMsg).
 // Schlüssel und Token liefert der Server nie aus, nur {"gesetzt": true|false}; leeres Feld = unverändert, „Löschen“ schickt null.
 (() => {
@@ -7,7 +7,7 @@
   let K = null, anschluesse = [], loeschen = new Set(), pruefung = null;
   const STANDARD_ANWEISUNG = "Leer = eingebauter Text: Sie-Form, kurz, fragt nach der Person, prüft „verfuegbar“, verbindet, "
     + "leitet ans Handy weiter oder nimmt eine Nachricht auf; nennt nie Gründe.";
-  const STANDARD_BEGRUESSUNG = "Hallo, willkommen bei den Wiederholds. Hier spricht der digitale Assistent.";
+  const STANDARD_BEGRUESSUNG = "Hallo, willkommen bei den Musters. Hier spricht der digitale Assistent.";
   const ZIELE = [["zu_hause", "Tischtelefone"], ["handy", "Handy (App)"]];
   const opt = (liste, wert) => liste.map(([k, t]) => `<option value="${esc(k)}" ${k === wert ? "selected" : ""}>${esc(t)}</option>`).join("");
 
@@ -27,9 +27,9 @@
   }
 
   const personZeile = (p, i) => `<tr data-ki-person="${i}">
-      <td><input name="p_name" maxlength="30" value="${esc(p.name || "")}" placeholder="Thomas"></td>
+      <td><input name="p_name" maxlength="30" value="${esc(p.name || "")}" placeholder="Max"></td>
       <td><select name="p_anschluss">${opt(anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name || ""}`]), p.anschluss)}</select></td>
-      <td><input name="p_entitaet" maxlength="100" value="${esc(p.entitaet || "")}" placeholder="person.thomas"></td>
+      <td><input name="p_entitaet" maxlength="100" value="${esc(p.entitaet || "")}" placeholder="person.max"></td>
       <td><label style="font-weight:normal"><input type="checkbox" name="p_ankuendigen" ${p.ankuendigen !== false ? "checked" : ""}> ankündigen</label></td>
       <td><button type="button" class="small danger" data-ki-weg="person" data-i="${i}">Entfernen</button></td></tr>`;
 

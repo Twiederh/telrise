@@ -26,7 +26,7 @@ from geheim import Geheim
 
 BASE = Path(__file__).resolve().parent
 DOK_OIDC, DOK_AD, DOK_STAND = "anmeldung-oidc", "anmeldung-ad", "anmeldung-ad-stand"
-OIDC_STANDARD = {"an": False, "issuer": "", "client_id": "", "label": "Pocket ID", "admin_gruppe": "cme-admins", "gruppe": ""}
+OIDC_STANDARD = {"an": False, "issuer": "", "client_id": "", "label": "Pocket ID", "admin_gruppe": "telrise-admins", "gruppe": ""}
 AD_STANDARD = {"an": False, "server": [], "tls": "ldaps", "ca": "", "konto": "", "basis": "", "gruppe": "",
                "feld": "telephoneNumber"}
 FELDER = ("telephoneNumber", "ipPhone")
@@ -180,7 +180,7 @@ class Einstellungen:
     # ---------------- Wer darf hinein ----------------
 
     def zulassung(self, benutzer: dict, mail: str, issuer: str, sub: str, laufend: bool = False) -> str:
-        """Grund der Ablehnung oder "". benutzer: Dokument cme-users. laufend: Sitzung besteht schon, dann muss auch die
+        """Grund der Ablehnung oder "". benutzer: Dokument telrise-users. laufend: Sitzung besteht schon, dann muss auch die
         Bindung noch stehen (gelöste Bindung beendet die Sitzung)."""
         u = benutzer.get("users", {}).get(mail) or {}
         if u.get("gesperrt"):
@@ -294,7 +294,7 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
         return send_file(BASE / "static" / "anmeldung.js", mimetype="text/javascript", max_age=0)
 
     def callbacks() -> list[str]:
-        fest = os.environ.get("CME_PUBLIC_URL", "").strip().rstrip("/")
+        fest = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
         basen = [fest] if fest.startswith("https://") else [request.host_url.rstrip("/"), fest]
         return [f"{x}/auth/callback/oidc" for x in dict.fromkeys(x for x in basen if x)]
 

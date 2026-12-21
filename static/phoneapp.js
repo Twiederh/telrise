@@ -1,4 +1,4 @@
-// Tab "Softphone": CME Phone (eigene App fuer iPhone, iPad, Mac) - APNs-Schluessel, Local Push, App-Schluessel,
+// Tab "Softphone": Telrise Softphone (eigene App fuer iPhone, iPad, Mac) - APNs-Schluessel, Local Push, App-Schluessel,
 // ohne CME zusaetzlich die Karte „Zentraler Push-Dienst“.
 // Eigene Karte; nutzt die Helfer aus index.html ($, esc, api, badge, showMsg). Server: phoneapp.py
 (() => {
@@ -9,7 +9,7 @@
     card.id = "phoneapp-card";
     document.querySelector("main").appendChild(card);
   }
-  card.innerHTML = `<h2>CME Phone (Softphone)</h2><div class="body" id="pa-body"><div class="empty">Lädt …</div></div>`;
+  card.innerHTML = `<h2>Telrise Softphone (Softphone)</h2><div class="body" id="pa-body"><div class="empty">Lädt …</div></div>`;
   let reveal = false;
   // Ohne CME (ANLAGE=asterisk) stehen die Geräte im Tab „Anlage“
   const ohneCme = typeof META !== "undefined" && META.anlage === "asterisk";
@@ -24,7 +24,7 @@
   async function load() {
     const [j, d, mob, sl] = await Promise.all([api("/api/phoneapp"), api("/api/phoneapp/devices"), api("/api/phoneapp/mobiles"),
       api("/api/sharedline").catch(() => ({}))]);
-    // Anmeldung der Mobilgeräte am Gateway (cme-web prüft das Passwort): Name (klein) -> Status
+    // Anmeldung der Mobilgeräte am Gateway (telrise prüft das Passwort): Name (klein) -> Status
     const appReg = Object.fromEntries(((sl && (sl.apps_alle || sl.apps)) || []).map(a => [a.name.toLowerCase(), a]));
     const cmeState = (x) => x.state === "REGISTERED"
       ? badge("ok", "an CME angemeldet") + (x.ip ? ` <span class="mono muted">${esc(x.ip)}</span>` : "")
@@ -52,7 +52,7 @@
     b.innerHTML = `
       <div class="hint">${ohneCme ? "Geräte anlegen und einrichten: Tab <b>Anlage</b>. Schläft" : "Die App meldet sich über das SIP-Gateway (Kamailio) an CME an. Schläft"} die App, weckt sie der push-relay:
         im Heim-WLAN direkt über Local Push, unterwegs über Apple (APNs).${ohneCme ? "" : ` Am Router wird jede App als Telefon vom Typ
-        <b>CME Phone</b> angelegt (Gerätename <span class="mono">${esc(j.prefix)}&lt;Nebenstelle&gt;</span>, Tab Telefone).`}</div>
+        <b>Telrise Softphone</b> angelegt (Gerätename <span class="mono">${esc(j.prefix)}&lt;Nebenstelle&gt;</span>, Tab Telefone).`}</div>
 
       <h3>Status</h3>
       <div class="kv"><span class="muted">push-relay</span><span>${relay}</span></div>
@@ -67,7 +67,7 @@
       ${ohneCme ? "" : `<h3>Geräte (Pools vom Typ Softphone)</h3>
       <div class="hint">Der <b>Mac</b> meldet sich wie Cisco Jabber direkt an CME an – als Telefon vom Typ <b>Softphone</b>
         (Tab Telefone) mit frei wählbarem Gerätenamen, z. B. <span class="mono">SIPMacMini</span>; denselben Namen in der App eintragen.
-        CME speichert Passwörter verschlüsselt, deshalb merkt cme-web sie sich; fehlt eins, hier <b>Zugangsdaten setzen</b>.</div>
+        CME speichert Passwörter verschlüsselt, deshalb merkt telrise sie sich; fehlt eins, hier <b>Zugangsdaten setzen</b>.</div>
       ${(d && d.devices && d.devices.some(x => x.kind !== "mobile")) ? d.devices.filter(x => x.kind !== "mobile").map(x => `
         <div class="kv"><span><span class="mono">${esc(x.device)}</span> <span class="muted">Pool ${esc(x.tag)}</span>
           <br>${cmeState(x)}</span>
@@ -91,7 +91,7 @@
         || '<div class="empty">Noch kein Mobilgerät.</div>'}
       ${((d && d.devices) || []).filter(x => x.kind === "mobile").map(x => `
         <div class="kv"><span><span class="muted">Für CME: Pool ${esc(x.tag)}</span> <span class="mono">${esc(x.device)}</span>
-          <span class="muted">(steht für alle Mobilgeräte der Nummer, legt cme-web selbst an)</span>
+          <span class="muted">(steht für alle Mobilgeräte der Nummer, legt telrise selbst an)</span>
           <br>${cmeState(x)}</span>
           <span>${x.creds ? badge("ok", "Zugangsdaten hinterlegt") : badge("bad", "Zugangsdaten fehlen")}
             <button class="small" data-act="creds" data-tag="${esc(x.tag)}">${x.creds ? "Neu setzen" : "Zugangsdaten setzen"}</button></span></div>`).join("")}
@@ -104,9 +104,9 @@
 
       <h3>Einrichtung in der App</h3>
       <div class="hint">Am einfachsten: ${ohneCme ? "im Tab Anlage" : "unter Mobilgeräte"} beim Gerät <b>QR-Code</b> wählen (geht auch per Mail an den Benutzer).
-        Von Hand: iPhone/iPad <b>Einstellungen → Apps → CME Phone</b>. Mac: Menüleiste → <b>Einstellungen</b>.
+        Von Hand: iPhone/iPad <b>Einstellungen → Apps → Telrise Softphone</b>. Mac: Menüleiste → <b>Einstellungen</b>.
         Mehr braucht die App nicht – den Rest (Gateway, ${ohneCme ? "" : "CME, "}Local Push, Voicemail-Nummer) holt sie sich hier ab.</div>
-      <div class="kv"><span class="muted">cme-web-Adresse</span><span class="mono">${esc(j.url)}</span></div>
+      <div class="kv"><span class="muted">telrise-Adresse</span><span class="mono">${esc(j.url)}</span></div>
       <div class="kv"><span class="muted">App-Schlüssel</span><span><span class="mono">${secretTxt(j.token)}</span>
         <button class="small" data-act="reveal">${reveal ? "Verbergen" : "Anzeigen"}</button>
         <button class="small" data-act="copy" data-v="${esc(j.token)}">Kopieren</button>
@@ -116,7 +116,7 @@
       ${ohneCme ? "" : `<h3>Tischtelefon-Steuerung (Mac)</h3>
       <div class="hint">Der Mac steuert ein Cisco-Tischtelefon über dessen Webserver (CGI/Execute). Das Telefon prüft die
         Zugangsdaten über die <b>Authentication URL</b> – CMEs eigenes <span class="mono">authenticate.asp</span> kennt nur
-        SCCP-Telefone, deshalb beantwortet cme-web die Abfrage. Die Mac-App übernimmt Benutzer und Passwort automatisch.
+        SCCP-Telefone, deshalb beantwortet telrise die Abfrage. Die Mac-App übernimmt Benutzer und Passwort automatisch.
         Einmal am CME eintragen und die Tischtelefone neu starten:</div>
       <pre class="mono">voice register global
  url authentication ${esc(j.auth_url)}
@@ -183,7 +183,7 @@ telephony-service
       <form id="f-pa-fcm">
         <div class="hint">Firebase-Konsole → Projekteinstellungen → <b>Dienstkonten</b> → <b>Neuen privaten Schlüssel generieren</b>.
           Die JSON-Datei enthält den Schlüssel; sie wird nur im Volume gespeichert und nicht angezeigt.
-          Paket der App: <span class="mono">de.wiederhol.cmephone</span>.</div>
+          Paket der App: <span class="mono">org.telrise.softphone</span>.</div>
         <div class="row">
           <div><label>Dienstkonto-Datei (.json)${fc.configured ? " – leer lassen, um nichts zu ändern" : ""}</label>
             <input name="keyfile" type="file" accept=".json,application/json"></div>
@@ -311,12 +311,12 @@ telephony-service
     } else if (f.id === "f-pa-fcm") {
       const fd = new FormData(f);
       if (!f.keyfile.files.length) fd.delete("keyfile");
-      const r = await fetch("/api/phoneapp/fcm", { method: "POST", body: fd, headers: { "X-CME-Request": "1" } });
+      const r = await fetch("/api/phoneapp/fcm", { method: "POST", body: fd, headers: { "X-Telrise-Request": "1" } });
       try { j = await r.json(); } catch { j = { ok: false, error: `HTTP ${r.status}` }; }
     } else if (f.id === "f-pa-apns") {
       const fd = new FormData(f);
       if (!f.keyfile.files.length) fd.delete("keyfile");
-      const r = await fetch("/api/phoneapp/apns", { method: "POST", body: fd, headers: { "X-CME-Request": "1" } });
+      const r = await fetch("/api/phoneapp/apns", { method: "POST", body: fd, headers: { "X-Telrise-Request": "1" } });
       try { j = await r.json(); } catch { j = { ok: false, error: `HTTP ${r.status}` }; }
     }
     btn.disabled = false;
@@ -432,7 +432,7 @@ async function kopieren(text) {
   return ok;
 }
 
-// Onboarding: QR-Code mit cme-web-Adresse, App-Schlüssel, Rufnummer und Gerätename. Die App scannt ihn
+// Onboarding: QR-Code mit telrise-Adresse, App-Schlüssel, Rufnummer und Gerätename. Die App scannt ihn
 // (Android: Einstellungen → „QR-Code scannen“) und übernimmt alles. Der Code enthält den App-Schlüssel.
 function showOnboarding(r) {
   const old = document.getElementById("pa-onboarding");
@@ -445,7 +445,7 @@ function showOnboarding(r) {
   box.innerHTML = `<div style="background:var(--bg,#fff);color:inherit;padding:20px;border-radius:10px;max-width:420px;text-align:center">
       <h3 style="margin-top:0">${esc2(r.name)} einrichten</h3>
       <div class="hint">iPhone/iPad: mit der Kamera-App scannen. Android: in der App <b>Einstellungen → QR-Code scannen</b>.
-        Mac/Windows: diese Seite auf dem Gerät selbst aufrufen und <b>Auf diesem Gerät öffnen</b> anklicken, oder den Link dorthin kopieren. Die App übernimmt cme-web-Adresse, App-Schlüssel, Rufnummer ${esc2(r.number)} und Gerätename.</div>
+        Mac/Windows: diese Seite auf dem Gerät selbst aufrufen und <b>Auf diesem Gerät öffnen</b> anklicken, oder den Link dorthin kopieren. Die App übernimmt telrise-Adresse, App-Schlüssel, Rufnummer ${esc2(r.number)} und Gerätename.</div>
       <div style="background:#fff;display:inline-block;padding:8px;margin:12px 0">${r.svg ||
         '<div class="muted">QR-Code nicht verfügbar (Paket segno fehlt) – Link unten verwenden.</div>'}</div>
       <div class="hint">Der Code enthält den App-Schlüssel. Nicht weitergeben oder abfotografieren lassen.</div>

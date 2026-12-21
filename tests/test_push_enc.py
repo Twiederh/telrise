@@ -115,20 +115,20 @@ async def main():
 asyncio.run(main())
 
 
-# ================================================================ Teil cme-web: Geräteschlüssel bei der Provisionierung
+# ================================================================ Teil telrise: Geräteschlüssel bei der Provisionierung
 import hashlib, stat, subprocess
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
                   SIP_GW_NAME="", MENUE_SPRACHE_ERSATZ="1", SPRACHE_HOST="127.0.0.1", SPRACHE_PORT="9")
 for k in ("CME_HOST", "AGENT_URL", "VM_SMTP_HOST", "VM_SMTP_USER", "PUSH_ZENTRALE_URL"):
     os.environ.pop(k, None)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
-import anlage_asterisk, auth, cme_web, phoneapp, push_zentrale
+import anlage_asterisk, auth, telrise, phoneapp, push_zentrale
 from db import open_db
 
-# dieselbe Regel für die Instanz wie im Relay (cme-web importiert den Relay nicht)
+# dieselbe Regel für die Instanz wie im Relay (telrise importiert den Relay nicht)
 for roh in ('"<urn:uuid:0A1B2C3D-0000-4000-8000-ABCDEF012345>"', "<urn:uuid:0a1b2c3d-0000-4000-8000-abcdef012345>",
             "urn:uuid:0a1b2c3d-0000-4000-8000-abcdef012345", "0A1B2C3D-0000-4000-8000-ABCDEF012345", " x ", "", None,
             "0a1b2c3d-0000-4000-8000-abcdef01234", '"0a1b2c3d-0000-4000-8000-abcdef012345"', "<0a1b2c3d-0000-4000-8000-abcdef012345>"):
@@ -143,12 +143,12 @@ class Ami:
 anlage_asterisk.ami_verbindung = lambda: Ami()
 anlage_asterisk.Halten.start = lambda self: None
 push_zentrale.Wache.starten = lambda self: None
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 db = open_db(Path(d) / "cfg")
 geraete = Path(d) / "push" / "zentrale" / "geraete.json"
 outbox = Path(d) / "push" / "outbox"
-db.put("cme-phoneapp-mobile", {
+db.put("telrise-phoneapp-mobile", {
     "EINapp": {"number": "21", "password": "Abc123def456ghi"},
     "ZWEIapp": {"number": "21", "password": "Abc123def456ghj"},
     "Tisch": {"number": "21", "password": "Abc123def456ghk", "art": "telefon"}})
@@ -169,7 +169,7 @@ def info(device, instance=None, tls=True):
 # ohne TLS: nie ein Schlüssel, auch keine ID (noch keiner erzeugt)
 j = info("EINapp", U1, tls=False)
 assert "push_key" not in j and "push_key_id" not in j, j
-assert "push_key" not in db.get("cme-phoneapp-mobile", {})["EINapp"]
+assert "push_key" not in db.get("telrise-phoneapp-mobile", {})["EINapp"]
 # ohne gültiges instance: kein Schlüssel
 for falsch in (None, "", "keine-uuid", "0a1b2c3d-0000-4000-8000-abcdef01234"):
     j = info("EINapp", falsch)
@@ -180,7 +180,7 @@ j = info("EINapp", U1.upper())
 k1 = j["push_key"]
 assert len(k1) == 44 and len(base64.b64decode(k1, validate=True)) == 32, k1
 assert j["push_key_id"] == hashlib.sha256(base64.b64decode(k1)).hexdigest()[:8], j
-m = db.get("cme-phoneapp-mobile", {})["EINapp"]
+m = db.get("telrise-phoneapp-mobile", {})["EINapp"]
 assert m["push_key"] == k1 and m["instanz"] == U1, m
 assert json.loads(geraete.read_text()) == {U1: k1}
 assert stat.S_IMODE(geraete.stat().st_mode) == 0o600 and stat.S_IMODE(geraete.parent.stat().st_mode) == 0o700
@@ -200,7 +200,7 @@ for env in ({"wsgi.url_scheme": "https"}, {auth.UEBER_TRAEFIK: True}):
 # Tischtelefon: nie
 j = info("Tisch", U2)
 assert "push_key" not in j and "push_key_id" not in j, j
-assert "push_key" not in db.get("cme-phoneapp-mobile", {})["Tisch"]
+assert "push_key" not in db.get("telrise-phoneapp-mobile", {})["Tisch"]
 # unbekanntes Gerät: nie
 j = info("Fremd", U2)
 assert "push_key" not in j and "push_key_id" not in j, j
@@ -214,13 +214,13 @@ assert json.loads(geraete.read_text()) == {U3: k1, U2: k2}
 # dieselbe Instanz an einem anderen Gerät (umbenannt): gehört dann nur diesem
 assert info("ZWEIapp", U3)["push_key"] == k2
 assert json.loads(geraete.read_text()) == {U3: k2}
-assert "instanz" not in db.get("cme-phoneapp-mobile", {})["EINapp"]
+assert "instanz" not in db.get("telrise-phoneapp-mobile", {})["EINapp"]
 assert info("EINapp", U1)["push_key"] == k1 and json.loads(geraete.read_text()) == {U1: k1, U3: k2}
 
 # Gerät löschen: Eintrag weg, Auftrag „abmelden“ für den Relay
 c.post("/client/v1/push", headers=H, json={"device": "EINapp", "token": "AB" * 32, "env": "prod"})
 vorher = set(outbox.glob("*.json")) if outbox.exists() else set()
-r = c.delete("/api/phoneapp/mobiles/einapp", headers={"X-CME-Request": "1"})
+r = c.delete("/api/phoneapp/mobiles/einapp", headers={"X-Telrise-Request": "1"})
 assert r.status_code == 200, r.get_data(as_text=True)
 assert json.loads(geraete.read_text()) == {U3: k2}
 neu = [json.loads(f.read_text()) for f in set(outbox.glob("*.json")) - vorher]
@@ -231,58 +231,58 @@ assert abs(job["time"] - __import__("time").time()) < 10, job
 assert pushenc.instanz_id(job["instanz"]) == job["instanz"]
 # Tischtelefon löschen: kein Auftrag
 vorher = set(outbox.glob("*.json"))
-assert c.delete("/api/phoneapp/mobiles/Tisch", headers={"X-CME-Request": "1"}).status_code == 200
+assert c.delete("/api/phoneapp/mobiles/Tisch", headers={"X-Telrise-Request": "1"}).status_code == 200
 assert set(outbox.glob("*.json")) == vorher
 # Instanz auch ohne TLS gemerkt (kein Schlüssel): Löschen gibt das VoIP-Token über die Instanz frei
 U4 = "44444444-5555-4666-8777-888888888888"
-m = db.get("cme-phoneapp-mobile", {})
+m = db.get("telrise-phoneapp-mobile", {})
 m["DREIapp"] = {"number": "21", "password": "Abc123def456ghl"}
-db.put("cme-phoneapp-mobile", m)
+db.put("telrise-phoneapp-mobile", m)
 j = info("DREIapp", U4.upper(), tls=False)
 assert "push_key" not in j and "push_key_id" not in j, j
-m = db.get("cme-phoneapp-mobile", {})["DREIapp"]
+m = db.get("telrise-phoneapp-mobile", {})["DREIapp"]
 assert m["instanz"] == U4 and "push_key" not in m, m
 assert json.loads(geraete.read_text()) == {U3: k2}    # ohne Schlüssel nicht in geraete.json
 vorher = set(outbox.glob("*.json"))
-assert c.delete("/api/phoneapp/mobiles/DREIapp", headers={"X-CME-Request": "1"}).status_code == 200
+assert c.delete("/api/phoneapp/mobiles/DREIapp", headers={"X-Telrise-Request": "1"}).status_code == 200
 neu = [json.loads(f.read_text()) for f in set(outbox.glob("*.json")) - vorher]
 assert len(neu) == 1 and neu[0]["art"] == "abmelden" and neu[0]["instanz"] == U4 and neu[0]["tokens"] == [], neu
 
-# geleertes Volume: beim Start schreibt cme-web die Datei neu
+# geleertes Volume: beim Start schreibt telrise die Datei neu
 geraete.unlink()
-cme_web.create_app(anlage_asterisk.KeineCme())
+telrise.create_app(anlage_asterisk.KeineCme())
 assert json.loads(geraete.read_text()) == {U3: k2}
 
 # ---------------------------------------------------------------- mit CME: /client/v1/info genau wie bisher
 CME = r"""
 import os, sys, json, tempfile, shutil
 os.environ.update(VM_CONFIG_DIR=sys.argv[1] + "/cfg", PHONEAPP_DATA_DIR=sys.argv[1] + "/push", VM_REC_DIR=sys.argv[1] + "/rec",
-                  CME_HOST="192.168.11.4", VM_HOST_IP="192.168.1.110", SIP_GW_NAME="sip-gw.example.de", CME_DEMO="true")
-for k in ("ANLAGE", "CME_ANMELDUNG"):
+                  CME_HOST="192.168.20.4", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="sip-gw.example.de", TELRISE_DEMO="true")
+for k in ("ANLAGE", "TELRISE_ANMELDUNG"):
     os.environ.pop(k, None)
 sys.path.insert(0, sys.argv[2])
-shutil.rmtree(tempfile.gettempdir() + "/cme-web-demo-push", ignore_errors=True)
-shutil.rmtree(tempfile.gettempdir() + "/cme-web-demo-vm", ignore_errors=True)
-import auth, cme_web
+shutil.rmtree(tempfile.gettempdir() + "/telrise-demo-push", ignore_errors=True)
+shutil.rmtree(tempfile.gettempdir() + "/telrise-demo-vm", ignore_errors=True)
+import auth, telrise
 from pathlib import Path
 from db import open_db
-app = cme_web.create_app(cme_web.DemoRouter())
+app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
 tok = c.get("/api/phoneapp").get_json()["token"]
-db = open_db(Path(tempfile.gettempdir() + "/cme-web-demo-vm/config"))
-db.put("cme-phoneapp-mobile", {"EINapp": {"number": "21", "password": "Abc123def456ghi"}})
+db = open_db(Path(tempfile.gettempdir() + "/telrise-demo-vm/config"))
+db.put("telrise-phoneapp-mobile", {"EINapp": {"number": "21", "password": "Abc123def456ghi"}})
 r = c.get("/client/v1/info?ext=21&device=EINapp&tls=1&instance=0a1b2c3d-0000-4000-8000-abcdef012345",
           headers={"Authorization": "Bearer " + tok}, environ_overrides={auth.UEBER_TRAEFIK: True, "wsgi.url_scheme": "https"})
 assert r.status_code == 200, r.get_data(as_text=True)
 print(json.dumps(sorted(r.get_json())))
-print(json.dumps(sorted(db.get("cme-phoneapp-mobile", {})["EINapp"])))
-print(os.path.exists(tempfile.gettempdir() + "/cme-web-demo-push/zentrale"))
+print(json.dumps(sorted(db.get("telrise-phoneapp-mobile", {})["EINapp"])))
+print(os.path.exists(tempfile.gettempdir() + "/telrise-demo-push/zentrale"))
 """
 aus = subprocess.run([sys.executable, "-c", CME, tempfile.mkdtemp(), ROOT], capture_output=True, text=True)
 assert aus.returncode == 0, aus.stderr[-2000:]
 zeilen = aus.stdout.strip().splitlines()
 assert json.loads(zeilen[-3]) == ["auth", "chat", "cme_host", "cme_ip", "deskphone", "device_name", "ext", "gateway", "localpush",
-                                  "mobile_auth", "number", "ok", "recording", "voicemail"], zeilen[-3]
+                                  "mobile_auth", "number", "ok", "recording", "version", "voicemail"], zeilen[-3]
 assert json.loads(zeilen[-2]) == ["number", "password"], zeilen[-2]
 assert zeilen[-1] == "False", zeilen[-1]
 print("ok")

@@ -215,7 +215,7 @@ def register(app, an) -> Umleitungen:
     def u_mein():
         f = (app.config.get("AUTH") or {}).get("whoami")
         u = (f() if f else None) or {}
-        users = (an.db.get("cme-users", {}) or {}).get("users", {})
+        users = (an.db.get("telrise-users", {}) or {}).get("users", {})
         mein = {normal(n) for n in (users.get(u.get("key", ""), {}) or {}).get("numbers", [])} - {""}
         d = an.daten()
         return jsonify(ok=True, anschluesse=[eintrag(a) for a in d.anschluesse if normal(a["nummer"]) in mein],

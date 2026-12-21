@@ -5,7 +5,7 @@ Branch `cisco-telefone` (nicht gepusht), Entwurf `2026-12-17-cisco-telefone-anla
 
 ## Ergebnis
 
-Cisco 8845/88xx, 6901 und ATA192 (Port 1/2) lassen sich in cme-web anlegen. cme-web erzeugt Telefondatei und Zugang,
+Cisco 8845/88xx, 6901 und ATA192 (Port 1/2) lassen sich in telrise anlegen. telrise erzeugt Telefondatei und Zugang,
 der neue Dienst `cisco` liefert die Dateien per TFTP und HTTP aus und meldet unbekannte Geräte. Das 8845 bekommt die
 Gespräche der anderen Geräte seiner Nummer als dialog-NOTIFY im Format der CME (Belegt, Gehalten, „Forts.“). Der
 Hinweis-Anruf beim Halten lässt Telefone mit Leitungsanzeige aus. Alles nur mit `ANLAGE=asterisk`; mit CME bleibt
@@ -33,17 +33,17 @@ In der Testanlage laufen alle Abläufe dazu grün (Z1–Z7, S28, S29). Mit echte
   Das Volume `cisco` ist nur lesbar eingehängt, schreibbar ist allein `gesehen/` (`volume.subpath`, Compose ≥ 2.26).
 - **Neustart-NOTIFY:** Kamailio nimmt `NOTIFY Event: service-control` nur per UDP von Quellport 5074 an `APP_PORT`
   (5062) und nur von `HOST_IP` oder 172.16/12 an (dieselbe Vertrauensgrenze wie für Asterisk und den Warteraum),
-  und nur mit `X-CME-Geraet`. Es geht allein an den Contact dieses Geräts.
+  und nur mit `X-Telrise-Geraet`. Es geht allein an den Contact dieses Geräts.
 - **Annehmendes Gerät:** Asterisk weiß nicht, welches Gerät hinter Kamailio angenommen hat. Kamailio meldet es bei der
-  200 mit `NOTIFY Event: x-cme-angenommen` (`X-CME-Call`, `X-CME-Geraet`) an cme-web, das Gespräch geht dann nur an die
+  200 mit `NOTIFY Event: x-telrise-angenommen` (`X-Telrise-Call`, `X-Telrise-Geraet`) an telrise, das Gespräch geht dann nur an die
   anderen Geräte. Ohne Meldung bekommen alle Abos das Gespräch (lieber doppelt als „frei“ trotz Gespräch).
-- **Abos überleben einen Neustart von cme-web:** `cisco-dialog-abos.json` im Konfigurationsordner (0600, atomar, ohne
+- **Abos überleben einen Neustart von telrise:** `cisco-dialog-abos.json` im Konfigurationsordner (0600, atomar, ohne
   Gespräche). Danach bekommt jedes Abo einmal ein volles NOTIFY aus dem Bestand.
 - **`DIALOG_NOTIFY_PAUSE` 0,2 s:** Das erste NOTIFY direkt nach der 200 auf das SUBSCRIBE beantwortete Kamailio mit
   `404 Not here`, weil topos den Abo-Dialog in dem Augenblick noch nicht kannte (Mitschnitt; dasselbe NOTIFY später: 200).
 - **Wählplan des Telefons:** statt Mustern je erster Ziffer eine genaue Regel je interner Nummer; 110/112 zuerst ohne
   Wartezeit; eine Nummer, die Präfix einer anderen oder von 110/112 ist, wartet 3 s.
-- **Gesehene Geräte** meldet der Dienst als Datei `gesehen/<MAC>.json` im Volume, nicht per `POST` an cme-web wie im
+- **Gesehene Geräte** meldet der Dienst als Datei `gesehen/<MAC>.json` im Volume, nicht per `POST` an telrise wie im
   Entwurf.
 
 ## Testanlage
@@ -59,7 +59,7 @@ Schnittstelle angelegt wie ein echtes. Abläufe (Buchstabe Z):
 | Z4 | Abo auf eine fremde Nummer → 403, ohne Anmeldung → 407 |
 | Z5 | A (21) ruft nach draußen und hält; B schickt „Forts.“ (INVITE mit Replaces aus dem NOTIFY) → B hat das Gespräch, Ton in beide Richtungen, A bekommt BYE, beim Amt kein neuer Anruf, Anzeige `terminated` |
 | Z6 | Hinweis-Anruf: Cisco mit Abo klingelt nicht, die Gigaset-Attrappe (21, ohne Abo) schon; Fortsetzen beendet das Klingeln |
-| Z7 | `POST /api/cisco/neustart/<name>` → `action=restart` nur an dieses Gerät, ohne `X-CME-Geraet`; das andere Telefon der Nummer bekommt nichts; Nicht-Cisco-Gerät → 400 |
+| Z7 | `POST /api/cisco/neustart/<name>` → `action=restart` nur an dieses Gerät, ohne `X-Telrise-Geraet`; das andere Telefon der Nummer bekommt nichts; Nicht-Cisco-Gerät → 400 |
 | S28 | Leitungsanzeige: das annehmende Gerät sieht sein eigenes Gespräch nicht |
 | S29 | Hinweis-Anruf mit und ohne Abo, nach Abo-Ende klingelt das Telefon wieder |
 
@@ -91,12 +91,12 @@ für `gesehen/`) ohne Änderung an den Compose-Dateien.
   Dial mit `b(amt-kanal^s^1)`), das NOTIFY nannte `sip:s@…`. Jetzt nimmt `Quelle._gegen` in `cisco_dialog.py` dann
   die gewählte Nummer aus `AUFNAHME_EXTERN` am Gerätekanal (gesetzt in `[raus]`), BridgeEnter überschreibt eine
   Nummer nie mit `s`, ohne Ersatz steht `anonymous`. Wählplan unverändert. Unit-Test in `tests/test_cisco_dialog.py`;
-  Z5 prüft `+496187999` (vor dem Fix rot mit `'s'`). Der Anzeigename bleibt leer, wenn Asterisk nur `s` meldet.
+  Z5 prüft `+493027999` (vor dem Fix rot mit `'s'`). Der Anzeigename bleibt leer, wenn Asterisk nur `s` meldet.
 - Ein aus der Datei geladenes Abo gilt bis zu seinem Ablauf als aktiv. Hat das Telefon es in Wahrheit nicht mehr,
   klingelt es so lange beim Hinweis-Anruf nicht.
 - Quelle 172.16/12 für das Neustart-NOTIFY ist zu breit, wenn `HOST_IP` selbst in 172.16/12 liegt (`install.sh`
   erlaubt das): Ein LAN-Gerät, das von Port 5074 sendet, könnte Tischtelefone neu starten. Besser: nur `HOST_IP` oder
-  eine feste Adresse von cme-web.
+  eine feste Adresse von telrise.
 - Behoben (Gesamtprüfung): 481 und andere Antworten auf NOTIFYs gelten nur von Kamailio; `DIALOG_NOTIFY_PAUSE` nur
   beim neuen Abo und per Timer (nicht mehr `sleep` im Empfangsthread unter der Sperre), spätere NOTIFYs desselben
   Abos warten dahinter; 404 auf das erste NOTIFY → einmal ein neues volles. Sonst NOTIFYs über UDP ohne Wiederholung.
@@ -106,17 +106,17 @@ für `gesehen/`) ohne Änderung an den Compose-Dateien.
 - Behoben (Gesamtprüfung): `dialplan.xml` kennt alle internen Nummern der Anlage (Anschlüsse, Gruppen, Menüs,
   Konferenzräume), nicht nur die Leitungen der Cisco-Telefone; sonst war z. B. Gruppe 210 an einem Telefon auf 21
   nicht wählbar. **Die Telefone lesen `dialplan.xml` nur beim Neustart.**
-- Behoben (Gesamtprüfung): Die Telefondateien schreibt cme-web erst nach dem Speichern der Geräte und liest im
+- Behoben (Gesamtprüfung): Die Telefondateien schreibt telrise erst nach dem Speichern der Geräte und liest im
   Abgleich alle 60 s die Geräte unter der Sperre (vorher konnte der Abgleich eine frische Datei mit altem Kennwort
   überschreiben). Hochladen entpackt ohne die Sperre. Platzhalter in einem Durchgang (Name `{{KENNWORT}}` zeigte das
   Kennwort). `gesehen/` höchstens 200 Dateien, HTTP mit 10 s Zeitlimit. Ohne Abo keine getvar-Rundreisen in
   `Quelle`. ATA Port 2 (gemeldet als `ATA<MAC[2:]>01`): „Anlegen“ setzt MAC und Port 2 ein, wenn Port 1 bekannt ist.
-- Das annehmende Gerät wird nicht gesichert: nach einem Neustart von cme-web sieht es sein laufendes Gespräch wieder.
+- Das annehmende Gerät wird nicht gesichert: nach einem Neustart von telrise sieht es sein laufendes Gespräch wieder.
 - Testtelefone teilen eine IP. Die Anmeldung eines Geräts mit `+sip.instance` entfernt Contacts derselben Nummer von
   derselben privaten Adresse (gewollt für neu installierte Apps); in der Testanlage trifft das `LABa` beim Abmelden von
   `LABcis`. Jeder Ablauf meldet seine Telefone neu an.
 - Weitere kleine Punkte aus den Reviews (TFTP-Fristen und -Plätze, alte Firmware-Dateien bleiben beim Ersetzen
-  liegen, Gerätenamen mit `-`/`_` fallen still aus `X-CME-Ohne`) stehen im Ledger der Umsetzung. Bewusst offen:
+  liegen, Gerätenamen mit `-`/`_` fallen still aus `X-Telrise-Ohne`) stehen im Ledger der Umsetzung. Bewusst offen:
   `NEUSTART` 172.16/12 in Kamailio (wie `AST_CONTACT`/`CONF`), globales `MAX_CONTENT_LENGTH`, `_bestand` überschreibt
   Hold, annehmendes Gerät nach einem Neustart von Kamailio nicht gemeldet.
 - Der Commit `777cbef` (Transporte TCP und TLS immer anlegen) kam von außerhalb dieses Plans auf den Branch: Asterisk
@@ -135,7 +135,7 @@ Behoben in der Gesamtprüfung (d26b2a5): Platzhalter in einem Durchgang, dateien
 - Task 2: Hakenfehler → kein Neustart des geänderten Telefons (nur protokolliert)
 - Task 3: TFTP-Worker ohne Gesamtfrist bei falschen ACKs; ACK nur IP, nicht Port geprüft
 - Task 3: 32 TFTP-Plätze von einem Absender belegbar; Überlauf ohne Protokoll
-- Task 4: NEUSTART-Quelle 172.16/12 zu breit, wenn HOST_IP selbst in 172.16/12 (install.sh erlaubt das) → besser HOST_IP oder feste cme-web-IP (CME_WEB_IP)
+- Task 4: NEUSTART-Quelle 172.16/12 zu breit, wenn HOST_IP selbst in 172.16/12 (install.sh erlaubt das) → besser HOST_IP oder feste telrise-IP (TELRISE_WEB_IP)
 - Task 4: alle Zweige verworfen → 480 ungetestet; nur erste Event-Kopfzeile geprüft
 - Task 5: Bestand kann frischeres Halten überschreiben (_bestand prüft laufend nicht erneut)
 - Task 5: sendto und DB-Zugriffe unter Sperren (_bestand, abgelaufen → nummer_von)
@@ -147,8 +147,8 @@ Behoben in der Gesamtprüfung (d26b2a5): Platzhalter in einem Durchgang, dateien
 - Task 6: alte Firmware-Dateien bleiben beim Ersetzen liegen
 - Task 6: Knopf nach 401 nicht wieder aktiv; Cisco-Dateien als Abschnitt statt eigener Karte
 - Task 6: ZIP-intern Datei a und Ordner a/b nicht gegeneinander vorgeprüft (meldet „teilweise abgelegt“)
-- Task 7: Gerätenamen mit -/_/Umlaut still aus X-CME-Ohne gefiltert, ohne Protokollzeile
+- Task 7: Gerätenamen mit -/_/Umlaut still aus X-Telrise-Ohne gefiltert, ohne Protokollzeile
 - Task 7: Nummernvergleich nr == nummer exakt statt praesenz.normal()
 - Task 7: HINWEIS_RUF mit allgemeinen $var-Namen ($var(ok) auch in TO_APP)
-- Task 8: Z4 „cme-web sieht nichts“ nur indirekt geprüft
+- Task 8: Z4 „telrise sieht nichts“ nur indirekt geprüft
 - BridgeEnter zwischen Schnappschuss und Nachholen eines neuen Abos geht verloren (nur Anzeige); ziel() ignoriert Hostnamen im Record-Route (heute immer HOST_IP).

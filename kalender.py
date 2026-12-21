@@ -222,7 +222,7 @@ def _caldav_zusammen(*antworten):
             else:
                 gesehen.add(tz)
         teile.append(inner)
-    return ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//cme-web//Besetztanzeige//DE\r\n"
+    return ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//telrise//Besetztanzeige//DE\r\n"
             + "".join(teile) + "END:VCALENDAR\r\n").replace("\n", "\r\n").replace("\r\r\n", "\r\n").encode()
 
 
@@ -352,7 +352,7 @@ _PROPFIND = ('<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" '
 
 
 def _konto_adresse(url):
-    """Nur der Server ohne Kalender (https://caldav.icloud.com/): Die Kalender sucht cme-web selbst."""
+    """Nur der Server ohne Kalender (https://caldav.icloud.com/): Die Kalender sucht telrise selbst."""
     from urllib.parse import urlsplit
     return urlsplit(url).path.rstrip("/") in ("", "/.well-known/caldav")
 

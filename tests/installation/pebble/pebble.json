@@ -9,6 +9,6 @@
     "ocspResponderURL": "",
     "externalAccountBindingRequired": false,
     "retryAfter": {"authz": 1, "order": 1},
-    "profiles": {"default": {"description": "Ende-zu-Ende-Test cme-anlage", "validityPeriod": 7776000}}
+    "profiles": {"default": {"description": "Ende-zu-Ende-Test telrise-anlage", "validityPeriod": 7776000}}
   }
 }

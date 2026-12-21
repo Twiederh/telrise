@@ -4,22 +4,22 @@
 #include <string>
 
 // --- Aufnahme (recording.cpp), wie RecordingController.swift ---
-// Externe Gespräche nimmt der cme-recorder auf (Ein/Aus über cme-web), interne die App selbst (WAV).
+// Externe Gespräche nimmt der telrise-recorder auf (Ein/Aus über telrise), interne die App selbst (WAV).
 enum class RecSource { None, Server, Local };
 struct RecState {
 	RecSource source = RecSource::None;
-	std::string id;          // Aufnahme-ID beim cme-recorder bzw. SIP-Call-ID (lokal)
+	std::string id;          // Aufnahme-ID beim telrise-recorder bzw. SIP-Call-ID (lokal)
 	bool on = false;
 	bool busy = false;
 	std::string message;     // warum keine Aufnahme möglich ist / letzter Fehler
 };
 // Laufendes Gespräch beobachten (ext = eigene Nebenstelle bzw. die des Tischtelefons, localCallId = SIP-Call-ID
-// im Softphone, leer beim Tischtelefon). Mehrfach aufrufen ist billig: fragt cme-web höchstens alle 2 s.
+// im Softphone, leer beim Tischtelefon). Mehrfach aufrufen ist billig: fragt telrise höchstens alle 2 s.
 void RecordingTrack(const std::string &ext, const std::string &localCallId);
 void RecordingStop();
 const RecState &RecordingState();
 void RecordingToggle();
-std::wstring RecordingsFolder();   // Musik\CME Phone Aufnahmen
+std::wstring RecordingsFolder();   // Musik\Telrise Softphone Aufnahmen
 
 // --- Voicemail und Aufnahmen (ui_media.cpp), wie MediaLibrary.swift ---
 void ShowMedia();

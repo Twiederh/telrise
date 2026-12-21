@@ -38,33 +38,33 @@ heute = ["/usr/local/bin/lego", "--accept-tos", "--email", "x@example.de", "--pa
          "--domains", "b.example.de", "run"]
 check(A.lego_args("/d", "x@example.de", "allinkl", ["a.example.de", "b.example.de"], "1.1.1.1:53", True, False) == heute,
       "ohne methode identisch zu vorher")
-# CME_ACME_SERVER (Ende-zu-Ende-Test mit Pebble): eigene ACME-Adresse statt Let's Encrypt, nur wenn gesetzt
-os.environ["CME_ACME_SERVER"] = "https://172.28.250.4:14000/dir"
+# TELRISE_ACME_SERVER (Ende-zu-Ende-Test mit Pebble): eigene ACME-Adresse statt Let's Encrypt, nur wenn gesetzt
+os.environ["TELRISE_ACME_SERVER"] = "https://172.28.250.4:14000/dir"
 s = A.lego_args("/d", "x@example.de", "", dom, "", False, False, methode="http")
 check(s[-5:] == ["--server", "https://172.28.250.4:14000/dir", "--domains", "a.example.de", "run"],
-      f"CME_ACME_SERVER: --server vor den Domains {s}")
+      f"TELRISE_ACME_SERVER: --server vor den Domains {s}")
 s = A.lego_args("/d", "x@example.de", "allinkl", dom, "", True, False)
 check(s.count("--server") == 1 and s[s.index("--server") + 1] == "https://172.28.250.4:14000/dir",
-      "CME_ACME_SERVER gilt auch vor staging (nur ein --server)")
-os.environ["CME_ACME_SERVER"] = "  "
+      "TELRISE_ACME_SERVER gilt auch vor staging (nur ein --server)")
+os.environ["TELRISE_ACME_SERVER"] = "  "
 check(A.lego_args("/d", "x@example.de", "allinkl", ["a.example.de", "b.example.de"], "1.1.1.1:53", True, False) == heute,
-      "CME_ACME_SERVER leer: wie vorher")
-del os.environ["CME_ACME_SERVER"]
+      "TELRISE_ACME_SERVER leer: wie vorher")
+del os.environ["TELRISE_ACME_SERVER"]
 check("ipv64" in A.PROVIDERS and A.PROVIDERS["ipv64"][1] == ["IPV64_API_KEY"], "ipv64 in der Anbieterliste")
 
 # DNS-Prüfung
 orig = A.aufloesen
-TAB = {"ok.example.de": (["192.168.1.5"], []), "privat.example.de": (["192.168.9.9"], []),
-       "oeff.example.de": (["8.8.8.8"], []), "v6.example.de": (["192.168.1.5"], ["2001:db8::1"])}
+TAB = {"ok.example.de": (["192.168.10.5"], []), "privat.example.de": (["192.168.9.9"], []),
+       "oeff.example.de": (["8.8.8.8"], []), "v6.example.de": (["192.168.10.5"], ["2001:db8::1"])}
 A.aufloesen = lambda d, zeitlimit=4.0: TAB.get(d, ([], []))
-check(A.a_pruefung(["ok.example.de"], "192.168.1.5") == ("", ""), "HOST_IP: alles ok")
-w, h = A.a_pruefung(["privat.example.de"], "192.168.1.5")
-check("privat.example.de" in w and "192.168.1.5" in w and h == "", "private Adresse ungleich HOST_IP: Warnung")
-w, h = A.a_pruefung(["weg.example.de"], "192.168.1.5")
+check(A.a_pruefung(["ok.example.de"], "192.168.10.5") == ("", ""), "HOST_IP: alles ok")
+w, h = A.a_pruefung(["privat.example.de"], "192.168.10.5")
+check("privat.example.de" in w and "192.168.10.5" in w and h == "", "private Adresse ungleich HOST_IP: Warnung")
+w, h = A.a_pruefung(["weg.example.de"], "192.168.10.5")
 check("nicht auflösbar" in w, "nicht auflösbar: Warnung")
-w, h = A.a_pruefung(["oeff.example.de"], "192.168.1.5")
+w, h = A.a_pruefung(["oeff.example.de"], "192.168.10.5")
 check(w == "" and "oeff.example.de" in h and "Port 80" in h and "Router" in h, "öffentliche Adresse: nur Hinweis")
-w, h = A.a_pruefung(["v6.example.de"], "192.168.1.5")
+w, h = A.a_pruefung(["v6.example.de"], "192.168.10.5")
 check("AAAA" in w and "IPv6" in w, "AAAA-Eintrag: Warnung")
 
 # Ablauf mit Attrappe
@@ -97,7 +97,7 @@ cfg, data = d / "cfg", d / "data"
 cfg.mkdir(); data.mkdir()
 A.register(app, True, cfg, data)
 web = app.test_client()
-os.environ["HOST_IP"] = "192.168.1.5"
+os.environ["HOST_IP"] = "192.168.10.5"
 body = {"methode": "http", "domains": "ok.example.de", "email": "x@example.de"}
 # HTTP-Prüfung nur mit eigenem Traefik (Installation, TRAEFIK_IP); im CME-Stack weder Auswahl noch Speichern
 os.environ.pop("TRAEFIK_IP", None)
@@ -106,7 +106,7 @@ r = web.post("/api/acme", json=body)
 check(r.status_code == 400 and "Traefik" in r.get_json()["error"], "ohne TRAEFIK_IP: HTTP abgelehnt")
 os.environ["TRAEFIK_IP"] = "172.30.3.14"
 check(web.get("/api/acme").get_json()["http_moeglich"] is True, "mit TRAEFIK_IP: http_moeglich true")
-A.aufloesen = lambda d, zeitlimit=4.0: TAB.get(d, ([], [])) if d != "falsch.example.de" else (["192.168.7.7"], [])
+A.aufloesen = lambda d, zeitlimit=4.0: TAB.get(d, ([], [])) if d != "falsch.example.de" else (["192.168.40.7"], [])
 r = web.post("/api/acme", json=body).get_json()
 check(r["ok"] and "warnung" not in r, "HTTP speichern ohne Anbieter, A-Eintrag passt")
 r = web.post("/api/acme", json={**body, "domains": "falsch.example.de"}).get_json()
@@ -166,7 +166,7 @@ check(gerufen == [["ok.example.de"]], "beim Start laufen die Haken erneut (Zerti
 from db import open_db
 cfg2, data2 = d / "cfg2", d / "data2"
 cfg2.mkdir(); data2.mkdir()
-open_db(cfg2).put("cme-acme", {"domains": ["ok.example.de"], "provider": "allinkl", "email": "x@example.de", "env": {}})
+open_db(cfg2).put("telrise-acme", {"domains": ["ok.example.de"], "provider": "allinkl", "email": "x@example.de", "env": {}})
 app2 = flask.Flask("t2")
 A.register(app2, True, cfg2, data2)
 w2 = app2.test_client()

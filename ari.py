@@ -1,7 +1,7 @@
 """Schlanker Client für Asterisks ARI (REST + Ereignis-WebSocket), nur ohne CME (KI-Empfang).
 
 REST über requests mit Basic-Anmeldung; Ereignisse in einem Faden über websockets (sync), Wiederverbinden alle
-WIEDER_S Sekunden. Ein Verbindungsverlust kommt als Pseudo-Ereignis {"type": "CMEVerbindungVerloren"} (wie ami.py),
+WIEDER_S Sekunden. Ein Verbindungsverlust kommt als Pseudo-Ereignis {"type": "TelriseVerbindungVerloren"} (wie ami.py),
 damit der Aufrufer laufende Sitzungen aufräumt. Kennwort nie in URL oder Protokoll."""
 import base64, json, logging, threading, time
 from typing import Callable
@@ -144,9 +144,9 @@ class Ari:
             if verbunden:
                 verbunden = False
                 try:
-                    rueckruf({"type": "CMEVerbindungVerloren"})
+                    rueckruf({"type": "TelriseVerbindungVerloren"})
                 except Exception:
-                    log.exception("ARI: Fehler bei CMEVerbindungVerloren")
+                    log.exception("ARI: Fehler bei TelriseVerbindungVerloren")
             self._halt.wait(self.WIEDER_S)
 
     def schliessen(self) -> None:

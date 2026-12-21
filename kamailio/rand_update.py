@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rand-Proxy: hält sich selbst auf der Version der Zentrale (Dienst update, Container cme-rand-update).
+"""Rand-Proxy: hält sich selbst auf der Version der Zentrale (Dienst update, Container telrise-rand-update).
 
 Die Version der Zentrale (image_tag) und die Schalter aus ihrem Tab „Proxy“ bringt der Abruf mit: standort_abruf.py legt
 sie in WG_DATA/rand/update.json ab ({"ziel", "auto", "jetzt"}). Läuft der Proxy mit einer anderen Version:
@@ -33,12 +33,12 @@ PORTAINER = ART == "portainer"
 ZIEL = Path("/ziel")
 ORDNER = Path(os.environ.get("UPDATE_DIR", "/data/update" if PORTAINER else "/ziel/update"))
 WG_DATA = Path(os.environ.get("WG_DATA", "/data/wg"))
-PREFIX = os.environ.get("IMAGE_PREFIX", "").strip() or "ghcr.io/twiederh"
+PREFIX = os.environ.get("IMAGE_PREFIX", "").strip() or "ghcr.io/example"
 QUELLE = os.environ.get("UPDATE_QUELLE", "").strip()             # nur Tests: Ordner oder URL statt GitHub
-GITHUB = "https://raw.githubusercontent.com/Twiederh/cme-web"
-IMAGES = ("cme-kamailio", "cme-rtpengine", "cme-push-relay")
-ICH = "cme-rand-update"
-HAUPT = "cme-rand-kamailio"            # sein Image-Tag gilt als laufende Version
+GITHUB = "https://raw.githubusercontent.com/" + (os.environ.get("TELRISE_REPO", "").strip() or "example/telrise")
+IMAGES = ("telrise-kamailio", "telrise-rtpengine", "telrise-push-relay")
+ICH = "telrise-rand-update"
+HAUPT = "telrise-rand-kamailio"            # sein Image-Tag gilt als laufende Version
 # Variablen des Portainer-Stacks, aus denen der Dienst die .env schreibt (die Compose-Datei gibt sie ihm mit). Ohne
 # KOPPEL_CODE und ZENTRALE: der Code gilt einmal, und ein Proxy, der hier ankommt, ist schon gekoppelt.
 VARIABLEN = ("IMAGE_PREFIX", "RAND_HOST", "RAND_OEFFENTLICH", "F2B_IGNOREIP",
@@ -133,7 +133,7 @@ def projekt() -> tuple[str, str]:
     if n := os.environ.get("UPDATE_PROJEKT"):      # der Nachfolger bekommt beides mit
         return n, os.environ["UPDATE_ORDNER"]
     ich = behaelter(ICH) or {}
-    name = ((ich.get("Config") or {}).get("Labels") or {}).get("com.docker.compose.project") or "cme-rand"
+    name = ((ich.get("Config") or {}).get("Labels") or {}).get("com.docker.compose.project") or "telrise-rand"
     if PORTAINER:
         return name, str(ORDNER)
     ordner = next((m["Source"] for m in ich.get("Mounts", []) if m.get("Destination") == str(ZIEL)), None)
@@ -156,7 +156,7 @@ def laden(sha: str, datei: str) -> bytes:
     try:
         if QUELLE and "://" not in QUELLE:
             return Path(quelle).read_bytes()
-        anfrage = urllib.request.Request(quelle, headers={"User-Agent": "cme-rand-update"})
+        anfrage = urllib.request.Request(quelle, headers={"User-Agent": "telrise-rand-update"})
         with urllib.request.urlopen(anfrage, timeout=30) as a:
             return a.read(1024 * 1024)
     except (OSError, ValueError) as e:
@@ -363,7 +363,7 @@ class Updater:
                "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", "-e", f"UPDATE_ART={ART}",
                "-e", f"UPDATE_PROJEKT={name}", "-e", f"UPDATE_ORDNER={ordner}",
                "--label", "com.centurylinklabs.watchtower.enable=false", "--entrypoint", "python3",
-               f"{PREFIX}/cme-kamailio:{sha}", "/usr/local/bin/rand_update.py", "nachfolger")
+               f"{PREFIX}/telrise-kamailio:{sha}", "/usr/local/bin/rand_update.py", "nachfolger")
 
     def runde(self) -> None:
         self.version = tag(behaelter(HAUPT))

@@ -4,8 +4,8 @@ Fixture neu schreiben (nur mit Absicht): FIXTURE_NEU=1, Repo schreibbar eingehä
 import json, os, shutil, sys, tempfile, time
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(CME_DEMO="true", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec", CME_HOST="192.168.11.4",
-                  VM_HOST_IP="192.168.1.110", SIP_GW_NAME="sip-gw.example.de")
+os.environ.update(TELRISE_DEMO="true", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec", CME_HOST="192.168.20.4",
+                  VM_HOST_IP="192.168.10.110", SIP_GW_NAME="sip-gw.example.de")
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 FIXTURE = ROOT / "tests" / "daten" / "recording-cme-vorher.json"
@@ -17,12 +17,12 @@ def check(cond, msg):
 
 
 tmp = Path(tempfile.gettempdir())
-cfg = tmp / "cme-web-demo-vm" / "config"
-recdir = tmp / "cme-web-demo-rec"
-for p in (tmp / "cme-web-demo-vm", recdir):
+cfg = tmp / "telrise-demo-vm" / "config"
+recdir = tmp / "telrise-demo-rec"
+for p in (tmp / "telrise-demo-vm", recdir):
     shutil.rmtree(p, ignore_errors=True)
 
-import cme_web
+import telrise
 from db import open_db
 import recording
 
@@ -30,14 +30,14 @@ import recording
 
 cfg.mkdir(parents=True)
 DB = open_db(cfg)
-DB.put("cme-apps", {"fax": [{"id": "f1", "number": "+4961871234", "name": "Fax", "email": ""}], "ivrs": []})
-DB.put("cme-recording", {"internal": ["21", "+4961872024990", "+49301234"], "notice": True, "prefix": "8199"})
+DB.put("telrise-apps", {"fax": [{"id": "f1", "number": "+4930271234", "name": "Fax", "email": ""}], "ivrs": []})
+DB.put("telrise-recording", {"internal": ["21", "+4930272024990", "+49301234"], "notice": True, "prefix": "8199"})
 (cfg / "sounds").mkdir()
 (cfg / "sounds" / "rec-notice.wav").write_bytes(b"RIFF")
-app = cme_web.create_app(cme_web.DemoRouter())
+app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
 out = {"conf_mit_ansage": (cfg / "extensions_rec.conf").read_text()}
-check("[cme-recnotice]" in out["conf_mit_ansage"] and "Playback(" in out["conf_mit_ansage"], "Wählplan mit Ansage geschrieben")
+check("[telrise-recnotice]" in out["conf_mit_ansage"] and "Playback(" in out["conf_mit_ansage"], "Wählplan mit Ansage geschrieben")
 c.delete("/api/recording/notice")
 out["conf_ohne_ansage"] = (cfg / "extensions_rec.conf").read_text()
 check("Playback(" not in out["conf_ohne_ansage"], "Wählplan ohne Ansage")
@@ -69,7 +69,7 @@ for name, body in (("gueltig", OK),
     puts.append([name, r.status_code, r.get_json()])
 out["put"] = puts
 out["nach_put_settings"] = c.get("/api/recording").get_json()["settings"]
-out["nach_put_datei"] = json.loads((cfg / "cme-recording.json").read_text())
+out["nach_put_datei"] = json.loads((cfg / "telrise-recording.json").read_text())
 out["nach_put_conf"] = (cfg / "extensions_rec.conf").read_text()
 
 # laufendes Gespräch ein/aus
@@ -125,7 +125,7 @@ app2 = Flask("anlage")
 recording.register_anlage(app2, False, {
     "cfgdir": cfg2, "db": open_db(cfg2), "treiber": fake, "numbers": lambda: [{"number": "21", "name": "Eins"}, {"number": "22", "name": "Zwei"}],
     "mail_ready": True, "vm_emails": lambda: {"21": "name@example.com"}, "tts_info": lambda: {"available": True, "voices": []},
-    "own": lambda: ["+4961871234"], "raeume_aufzeichnen": lambda: RAEUME["aufzeichnen"]})
+    "own": lambda: ["+4930271234"], "raeume_aufzeichnen": lambda: RAEUME["aufzeichnen"]})
 c2 = app2.test_client()
 Rdir = Path(d) / "rec"
 Rdir.mkdir(exist_ok=True)
@@ -136,7 +136,7 @@ check(set(out["get"]) | {"anlage", "leitungen"} == set(g), f"GET: dieselben Schl
 check(g["settings"]["enabled"] is False and g["settings"]["leitungen"] == [], "Standard: aus, keine Leitungen")
 check(g["settings"]["transcript"] is False, "Standard ohne CME: keine Abschrift (kein whisper im Stack der Anlage)")
 check(set(out["get"]["settings"]) | {"leitungen"} == set(g["settings"]), "settings: dieselben Schlüssel plus leitungen")
-check(g["settings"]["internal"] == ["21", "22"] and g["settings"]["own"] == ["+4961871234"]
+check(g["settings"]["internal"] == ["21", "22"] and g["settings"]["own"] == ["+4930271234"]
       and g["settings"]["vm_emails"] == {"21": "name@example.com"}, "Rufnummern an den Recorder weitergegeben")
 check(g["notice"] == {"exists": False} and g["vm_emails"] == {"21": "name@example.com"} and g["mail_ready"] is True, "Ansage, Adressen")
 
@@ -146,7 +146,7 @@ OK2 = {"enabled": True, "transcript": True, "mail": True, "emails": {"21": "name
 fake.kaputt = True
 r = c2.put("/api/recording/settings", json=OK2)
 check(r.status_code == 400 and "Ansage" in r.get_json()["error"] and "Piper fehlt" in r.get_json()["error"] and fake.angewandt == []
-      and open_db(cfg2).get("cme-recording", {}).get("enabled") is not True, f"Ansage nicht erzeugbar: abgelehnt {r.get_json()}")
+      and open_db(cfg2).get("telrise-recording", {}).get("enabled") is not True, f"Ansage nicht erzeugbar: abgelehnt {r.get_json()}")
 fake.kaputt = False
 r = c2.put("/api/recording/settings", json={**OK2, "notice": False})
 check(r.status_code == 200 and fake.ansagen == [], "Ansage aus: keine erzeugt")
@@ -176,12 +176,12 @@ r = c2.put("/api/recording/settings", json={**OK2, "mode": "x"})
 check(r.status_code == 400 and r.get_json()["error"] == "Modus: always oder demand.", "Modus geprüft")
 r = c2.put("/api/recording/settings", json={**OK2, "prefix": "1"})     # ohne CME keine Vorwahl: kein Fehler, kein Eintrag
 check(r.status_code == 200 and r.get_json()["ok"], f"Vorwahl wird nicht geprüft {r.get_json()}")
-s2 = json.loads((cfg2 / "cme-recording.json").read_text())
+s2 = json.loads((cfg2 / "telrise-recording.json").read_text())
 check(s2["leitungen"] == [2, 1] and s2["enabled"] and s2["mode"] == "demand" and s2["prefix"] == "8199",
-      f"cme-recording.json geschrieben, Leitungen ohne Doppelte, Vorwahl unberührt {s2}")
+      f"telrise-recording.json geschrieben, Leitungen ohne Doppelte, Vorwahl unberührt {s2}")
 check(len(fake.angewandt) == 1 and fake.angewandt[-1]["leitungen"] == [2, 1], "apply nach dem Speichern")
-check(not (cfg2 / "extensions_rec.conf").exists(), "keine Wählplandatei von cme-web")
-check(open_db(cfg2).get("cme-recording", {})["leitungen"] == [2, 1], "Datenbankdokument")
+check(not (cfg2 / "extensions_rec.conf").exists(), "keine Wählplandatei von telrise")
+check(open_db(cfg2).get("telrise-recording", {})["leitungen"] == [2, 1], "Datenbankdokument")
 
 rid = "20261122-160000-abcdef"
 fake.laufend = [{"id": rid, "start": 1000, "recording": False, "mode": "demand", "numbers": ["21"], "events": []}]
@@ -217,7 +217,7 @@ check(c2.delete("/api/recording/notice").get_json()["ok"] and not (cfg2 / "sound
       and len(fake.angewandt) == n + 1, "Ansage löschen, Wählplan neu")
 
 # Aufnahmen: Liste, Datei, Benutzerseite, Löschen mit den gemeinsamen Helfern
-(Rdir / f"{rid}.json").write_text(json.dumps({"start": 1, "duration": 9, "direction": "in", "internal": "21", "external": "+4961870000",
+(Rdir / f"{rid}.json").write_text(json.dumps({"start": 1, "duration": 9, "direction": "in", "internal": "21", "external": "+4930270000",
                                               "parties": [], "channels": ["Eins", "Extern"], "transcript": "Hallo"}))
 (Rdir / f"{rid}.mp3").write_bytes(b"ID3")
 check([x["id"] for x in c2.get("/api/recording?q=hallo").get_json()["recordings"]] == [rid], "Aufnahmeliste, Suche")

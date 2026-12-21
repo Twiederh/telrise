@@ -24,9 +24,9 @@ check(!CiscoXML.parseResponse(Data("<html>404</html>".utf8)).isOK, "HTML -> unex
 // Dialog-info
 let ringing = """
 <?xml version="1.0"?>
-<dialog-info xmlns="urn:ietf:params:xml:ns:dialog-info" version="3" state="full" entity="sip:10@192.168.11.4">
+<dialog-info xmlns="urn:ietf:params:xml:ns:dialog-info" version="3" state="full" entity="sip:10@192.168.20.4">
  <dialog id="a1" direction="recipient"><state>early</state>
-  <remote><identity display="Max Muster">sip:0711999@192.168.11.4;user=phone</identity></remote>
+  <remote><identity display="Max Muster">sip:0711999@192.168.20.4;user=phone</identity></remote>
  </dialog>
 </dialog-info>
 """

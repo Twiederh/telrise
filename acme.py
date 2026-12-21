@@ -6,7 +6,7 @@ https://go-acme.github.io/lego/dns/). Ablage im Volume softphone-data:
   /data/push/acme/              Konto und Zertifikate von lego
   /data/push/tls/cert.pem       Zertifikat mit Kette  } liest Kamailio (TLS_CERT_DIR), übernimmt Änderungen
   /data/push/tls/key.pem        privater Schlüssel    } binnen 20 s ohne Neustart (tls.reload)
-Einstellungen (mit den Zugangsdaten) in der Datenbank (db.py, cme-acme). Verlängert wird automatisch 30 Tage vor Ablauf.
+Einstellungen (mit den Zugangsdaten) in der Datenbank (db.py, telrise-acme). Verlängert wird automatisch 30 Tage vor Ablauf.
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ PROVIDERS = {
 }
 
 METHODEN = ("dns", "http")
-HTTP_PORT = ":8089"       # Traefik leitet /.well-known/acme-challenge/ (Port 80) an diesen Port von cme-web
+HTTP_PORT = ":8089"       # Traefik leitet /.well-known/acme-challenge/ (Port 80) an diesen Port von telrise
 
 
 def http_moeglich() -> bool:
@@ -139,7 +139,7 @@ def lego_args(path: str, email: str, provider: str, domains: list[str], resolver
             a += ["--dns.resolvers", resolver]
         if wait:        # ersetzt legos eigene Prüfung, ob der Eintrag schon da ist
             a += ["--dns.propagation-wait", f"{wait}s"]
-    server = os.environ.get("CME_ACME_SERVER", "").strip()     # nur Ende-zu-Ende-Test (Pebble), im Betrieb leer
+    server = os.environ.get("TELRISE_ACME_SERVER", "").strip()     # nur Ende-zu-Ende-Test (Pebble), im Betrieb leer
     if server:
         a += ["--server", server]
     elif staging:
@@ -227,11 +227,11 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
     def settings() -> dict:
         s = {"domains": default_domains(), "provider": "allinkl", "env": {}, "email": "", "resolver": "1.1.1.1:53",
              "staging": False, "auto": True, "wait": WAIT, "methode": "dns"}
-        s.update(db.get("cme-acme", {}))
+        s.update(db.get("telrise-acme", {}))
         return s
 
     def save(s: dict) -> None:
-        db.put("cme-acme", s)
+        db.put("telrise-acme", s)
 
     def current() -> dict | None:
         try:
@@ -262,7 +262,7 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
         return "; ".join(fehler)
 
     def heilen() -> None:
-        """Haken erneut, wenn ein Zertifikat da ist (Start von cme-web, Schleife der Verlängerung): holt nach, was ein
+        """Haken erneut, wenn ein Zertifikat da ist (Start von telrise, Schleife der Verlängerung): holt nach, was ein
         Abbruch oder ein Fehler beim Ausstellen liegen ließ"""
         if not nach_ausstellung or state.get("running"):      # läuft gerade eine Ausstellung, macht sie die Haken selbst
             return

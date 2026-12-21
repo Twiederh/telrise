@@ -1,6 +1,6 @@
 """Chat intern, Kern (ohne Flask): Nachrichten zwischen Anschlussnummern.
 
-Eigene SQLite-Datei (`cme-chat.db`, user_version 1). Alles gehört zur
+Eigene SQLite-Datei (`telrise-chat.db`, user_version 1). Alles gehört zur
 Anschlussnummer (praesenz.normal). Teilnehmer draußen (Art `adr`) sind XMPP-Adressen
 `name@domain`, klein geschrieben; interne Kennungen bestehen nur aus Ziffern, deshalb
 entscheidet das `@`. Nachrichten nach draußen warten in `ausgang`, bis der Rand-Proxy sie

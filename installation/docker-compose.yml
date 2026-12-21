@@ -1,36 +1,36 @@
 # Stack der Installation (installation/install.sh): Telefonanlage ohne Cisco CME, Asterisk hinter Kamailio, verwaltet
-# in cme-web (Tab Anlage) und vom Dienste-Agent (agent.py) betreut. Liegt als <CME_ZIEL>/docker-compose.yml neben .env.
-# Gleicher Aufbau wie docker-compose.anlage.yml, aber: Projekt cme, Container cme-anlage-<dienst>, feste Image-Tags,
-# Module als Profile, kein CME_WEB_PASS (Anmeldung mit Einmal-Passwort), zusätzlich der Agent.
+# in telrise (Tab Anlage) und vom Dienste-Agent (agent.py) betreut. Liegt als <TELRISE_ZIEL>/docker-compose.yml neben .env.
+# Gleicher Aufbau wie docker-compose.anlage.yml, aber: Projekt telrise (ältere Installationen cme, siehe TELRISE_PROJEKT), Container telrise-<dienst>, feste Image-Tags,
+# Module als Profile, kein TELRISE_WEB_PASS (Anmeldung mit Einmal-Passwort), zusätzlich der Agent.
 #
 # Pflicht in .env (schreibt der Installer, ohne sie bricht `docker compose` ab):
 #   IMAGE_TAG      Commit-SHA der Version (nie latest)
 #   NETZ           erste drei Stellen des internen /24-Netzes, z. B. 172.31.0 (.10 asterisk, .11 web, .12 sprache, .13 agent, .14 traefik)
 #   HOST_IP        LAN-Adresse des Docker-Hosts
-#   AMI_SECRET     Passwort für Asterisks AMI (cme-web <-> Asterisk), lang und zufällig
-#   AGENT_TOKEN    Bearer-Token zwischen cme-web und Agent
-#   ARI_PASS       Kennwort des ARI-Benutzers cme (cme-web <-> Asterisk, KI-Empfang); fehlt es, kein KI-Empfang
+#   AMI_SECRET     Passwort für Asterisks AMI (telrise <-> Asterisk), lang und zufällig
+#   AGENT_TOKEN    Bearer-Token zwischen telrise und Agent
+#   ARI_PASS       Kennwort des ARI-Benutzers cme (telrise <-> Asterisk, KI-Empfang); fehlt es, kein KI-Empfang
 # Mit Standardwert (optional):
-#   IMAGE_PREFIX (ghcr.io/twiederh), CME_ZIEL (/opt/cme-anlage), COMPOSE_PROFILES (Module: sprache, aufzeichnung,
-#   abschrift), WEB_PORT (8080), SIP_DOMAIN (anlage.local), CME_PUBLIC_URL, CME_SECRET_KEY, SMTP_HOST, SMTP_PORT,
+#   IMAGE_PREFIX (ghcr.io/example), TELRISE_ZIEL (/opt/telrise), COMPOSE_PROFILES (Module: sprache, aufzeichnung,
+#   abschrift), WEB_PORT (8080), SIP_DOMAIN (anlage.local), TELRISE_PUBLIC_URL, TELRISE_SECRET_KEY, SMTP_HOST, SMTP_PORT,
 #   SMTP_USER, SMTP_PASSWORD, SMTP_FROM, APNS_TEAM_ID, WHISPER_URL (setzt B3 beim Einschalten von „abschrift“,
 #   http://whisper:9000), KAMAILIO_LOG_LEVEL, VM_WHISPER_MODEL (small).
 # Weitere Variablen (optional): VERWALTUNG_NETZE (Netze, aus denen die Verwaltung erreichbar ist; leer = private Netze),
-#   SIP_GW_NAME, SIP_PUBLIC_DOMAIN (setzt cme-web über den Agent nach der Zertifikatsausstellung), TRAEFIK_IMAGE,
+#   SIP_GW_NAME, SIP_PUBLIC_DOMAIN (setzt telrise über den Agent nach der Zertifikatsausstellung), TRAEFIK_IMAGE,
 #   SIP_PUBLIC_IP (öffentliche Adresse für rtpengine, nur nötig, wenn SIP_GW_NAME über 1.1.1.1 nicht auflösbar ist;
 #   nur von Hand in .env), PUSH_ZENTRALE_URL (zentraler Push-Dienst für Installationen ohne eigenen APNs-Schlüssel,
-#   Standard https://push.wiederhol.de; nur von Hand in .env, nicht über den Agent).
+#   Standard leer = kein zentraler Push-Dienst; im Tab Einstellungen, Push-Karte).
 #   STANDORTE (1 = Dienst wg läuft, Tunnel zu Standort-Proxys), WG_NETZ (Tunnelnetz, Standard 10.99.0); beide im Tab
 #   Einstellungen, Karte Standorte (über den Agent).
 # Ports auf dem Host: TCP 80 und 443 (Traefik), TCP WEB_PORT, TCP 127.0.0.1:8091 (Standort-Proxys über wg), UDP 51820 (wg, nur mit Standorten), UDP 5074 (Anmeldungen der Apps), TCP/UDP 5062 (Geräte), UDP 5064, 5066, 5068,
 # TCP/UDP 5080 (Kamailio, Leitungen nach draußen), UDP 40000-40399. Asterisk ist nur im Docker-Netz erreichbar. Der
 # Agent hat keinen Port auf dem Host (nur ${NETZ}.13:9095 im internen Netz).
-name: cme
+name: telrise
 
 services:
   web:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-web:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-web
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-web
     restart: unless-stopped
     ports:
       - "${HOST_IP:?HOST_IP = LAN-Adresse des Docker-Hosts}:${WEB_PORT:-8080}:8080"
@@ -42,21 +42,21 @@ services:
       - "127.0.0.1:8091:8091"
     environment:
       ANLAGE: asterisk
-      # kein CME_WEB_PASS: ohne Passwort gilt im Betrieb ohne CME die Anmeldung mit Einmal-Passwort
-      CME_PUBLIC_URL: ${CME_PUBLIC_URL:-}
-      CME_SECRET_KEY: ${CME_SECRET_KEY:-}
+      # kein TELRISE_WEB_PASS: ohne Passwort gilt im Betrieb ohne CME die Anmeldung mit Einmal-Passwort
+      TELRISE_PUBLIC_URL: ${TELRISE_PUBLIC_URL:-${CME_PUBLIC_URL:-}}
+      TELRISE_SECRET_KEY: ${TELRISE_SECRET_KEY:-${CME_SECRET_KEY:-}}
       VM_HOST_IP: ${HOST_IP}
       CONFWAIT_HOOK_URL: http://${NETZ}.11:8080/hooks/jitsi/confwait   # Warteraum der Jitsi-Räume meldet wartende Anrufer
       HOST_IP: ${HOST_IP}                   # Absender HOST_IP (Server selbst, SSH-Tunnel) zählt als Verwaltungsnetz
       VM_AMI_HOST: ${NETZ:?NETZ = Netz der Anlage, z. B. 172.31.0}.10
       VM_AMI_SECRET: ${AMI_SECRET:?AMI_SECRET setzen}
       PHONEAPP_DATA_DIR: /data/push
-      SIP_GW_NAME: ${SIP_GW_NAME:-}          # setzt cme-web nach dem Zertifikat über den Agent (der erzeugt web dabei neu)
+      SIP_GW_NAME: ${SIP_GW_NAME:-}          # setzt telrise nach dem Zertifikat über den Agent (der erzeugt web dabei neu)
       SIP_PUBLIC_DOMAIN: ${SIP_PUBLIC_DOMAIN:-}
       TRAEFIK_IP: ${NETZ}.14                # nur von dort gilt X-Forwarded-For (Einmal-/Eigen-Modus)
       VERWALTUNG_NETZE: ${VERWALTUNG_NETZE:-}
       # Nur für den Ende-zu-Ende-Test (Pebble als CA), im Betrieb leer: ACME-Adresse für lego und CA, der lego traut
-      CME_ACME_SERVER: ${CME_ACME_SERVER:-}
+      TELRISE_ACME_SERVER: ${TELRISE_ACME_SERVER:-${CME_ACME_SERVER:-}}
       LEGO_CA_CERTIFICATES: ${LEGO_CA_CERTIFICATES:-}
       VM_SPOOL_DIR: /data/voicemail
       VM_SMTP_HOST: ${SMTP_HOST:-}         # Mailserver: Sprachnachrichten und QR-Code per E-Mail
@@ -66,9 +66,9 @@ services:
       VM_SMTP_FROM: ${SMTP_FROM:-}
       SIP_DOMAIN: ${SIP_DOMAIN:-anlage.local}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
-      PUSH_ZENTRALE_URL: ${PUSH_ZENTRALE_URL:-https://push.wiederhol.de}   # zentraler Push-Dienst (Überwachung, Ports von außen)
+      PUSH_ZENTRALE_URL: ${PUSH_ZENTRALE_URL:-}   # zentraler Push-Dienst (Überwachung, Ports von außen)
       # Spracherkennung der Ansagemenüs: feste Adresse, kein Warten auf DNS. Ist der Dienst aus, antwortet unter
-      # der Adresse niemand: Verbindungen warten bis zu ihrem Zeitlimit (cme-web 1 s, Asterisk 2 s, danach Tasten)
+      # der Adresse niemand: Verbindungen warten bis zu ihrem Zeitlimit (telrise 1 s, Asterisk 2 s, danach Tasten)
       SPRACHE_HOST: ${NETZ}.12
       # KI-Empfang: ARI von Asterisk (nur Docker-Netz), Agent (Profil ki) und Adresse, an die Asterisk den Ton schickt
       ARI_URL: http://${NETZ}.10:8088
@@ -76,33 +76,35 @@ services:
       KI_AGENT_URL: ws://${NETZ}.15:9092
       KI_RTP_HOST: ${NETZ}.11
       VM_REC_DIR: /data/recordings          # fertige Aufnahmen (Recorder)
-      AUFNAHME_EINGANG: /data/aufnahme      # Eingang des Recorders: hier legt cme-web <id>.info.json ab
+      AUFNAHME_EINGANG: /data/aufnahme      # Eingang des Recorders: hier legt telrise <id>.info.json ab
       WG_NETZ: ${WG_NETZ:-10.99.0}          # Tunnelnetz der Standort-Proxys (wie Dienst wg)
       IMAGE_TAG: ${IMAGE_TAG}               # Version für Standort-Proxys (Kopplung, Abruf, Befehl von install.sh)
+      TELRISE_REPO: ${TELRISE_REPO:-}       # GitHub-Repository der Quellen (Befehl für die Proxys)
       AGENT_URL: http://${NETZ}.13:9095     # Dienste-Agent (Status, Protokoll, Neustart, Module, Update, Sicherung)
       AGENT_TOKEN: ${AGENT_TOKEN:?AGENT_TOKEN setzen}
+      TELRISE_REPO: ${TELRISE_REPO:-}
       TZ: Europe/Berlin
     volumes:
       - config:/data/asterisk
       - softphone:/data/push
-      - traefik:/data/traefik               # dynamische Konfiguration für Traefik (dyn/cme.yml)
+      - traefik:/data/traefik               # dynamische Konfiguration für Traefik (dyn/telrise.yml)
       - spool:/data/voicemail
       - aufnahmen:/data/aufnahme
       - recordings:/data/recordings
-      - cisco:/cisco                        # Telefondateien (cme-web schreibt, Dienst cisco liefert)
+      - cisco:/cisco                        # Telefondateien (telrise schreibt, Dienst cisco liefert)
     networks:
       anlage:
         ipv4_address: ${NETZ}.11
     depends_on:
       - asterisk
 
-  # Reverse-Proxy vor cme-web: HTTPS mit dem Zertifikat aus dem Volume softphone (tls/), Verwaltung nur aus den
+  # Reverse-Proxy vor telrise: HTTPS mit dem Zertifikat aus dem Volume softphone (tls/), Verwaltung nur aus den
   # Netzen in VERWALTUNG_NETZE, /client/v1/ (Apps) von überall. Statische Datei: installation/traefik/traefik.yml.
   traefik:
     image: ${TRAEFIK_IMAGE:-traefik:v3.3.5}
-    container_name: cme-anlage-traefik
+    container_name: telrise-traefik
     restart: unless-stopped
-    # Als uid 10001 (wie cme-web): liest key.pem (0600, gehört cme-web) ohne Root-Rechte; Ports 80/443 über die
+    # Als uid 10001 (wie telrise): liest key.pem (0600, gehört telrise) ohne Root-Rechte; Ports 80/443 über die
     # Netz-Sysctl statt NET_BIND_SERVICE (Capabilities wirken für Nicht-root-Benutzer nicht).
     user: "10001:10001"
     security_opt: [no-new-privileges:true]
@@ -110,7 +112,7 @@ services:
     sysctls:
       net.ipv4.ip_unprivileged_port_start: 0
     ports:
-      # nur IPv4: Auf IPv6 nähme docker-proxy an, und cme-web sähe die Gateway-Adresse des Netzes statt des Clients.
+      # nur IPv4: Auf IPv6 nähme docker-proxy an, und telrise sähe die Gateway-Adresse des Netzes statt des Clients.
       # IPv6 von außen erst mit enable_ipv6 im Netz anlage (später).
       - "0.0.0.0:80:80"
       - "0.0.0.0:443:443"
@@ -132,8 +134,8 @@ services:
       - web
 
   asterisk:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-voicemail:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-asterisk
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-voicemail:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-asterisk
     cpu_shares: 4096
     restart: unless-stopped
     ulimits:
@@ -166,12 +168,12 @@ services:
   # Modul „sprache“: Spracherkennung der Ansagemenüs (sprache_dienst.py, Vosk, Modell im Image), nur im internen Netz.
   # Keine Aufnahme, im Protokoll nur Menü, Wort, Bewertung.
   sprache:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-web:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-sprache
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-sprache
     profiles: [sprache]
     command: ["python3", "sprache_dienst.py"]
     healthcheck:
-      disable: true                        # der HEALTHCHECK des Images prüft cme-web (Port 8080)
+      disable: true                        # der HEALTHCHECK des Images prüft telrise (Port 8080)
     cpu_shares: 128                        # Asterisk behält Vorrang
     cpus: "1.0"
     restart: unless-stopped
@@ -181,15 +183,15 @@ services:
       anlage:
         ipv4_address: ${NETZ}.12
 
-  # Modul „ki“: KI-Empfang (ki_agent.py, Pipecat). Spricht mit OpenAI Realtime bzw. Gemini Live; cme-web schickt ihm
+  # Modul „ki“: KI-Empfang (ki_agent.py, Pipecat). Spricht mit OpenAI Realtime bzw. Gemini Live; telrise schickt ihm
   # je Gespräch den Ton (WebSocket, Twilio-Format) und führt seine Werkzeuge aus. Kein Port auf dem Host.
   ki-agent:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-web:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-ki-agent
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-ki-agent
     profiles: [ki]
     command: ["python3", "ki_agent.py"]
     healthcheck:
-      disable: true                        # der HEALTHCHECK des Images prüft cme-web (Port 8080)
+      disable: true                        # der HEALTHCHECK des Images prüft telrise (Port 8080)
     cpu_shares: 512
     restart: unless-stopped
     environment:
@@ -199,17 +201,17 @@ services:
         ipv4_address: ${NETZ}.15
 
   # Modul „aufzeichnung“: wertet die Dateien von Asterisk aus (MP3 links intern / rechts extern, JSON, Abschrift, Mail).
-  # Ohne HOST_IP kein SIPREC, nur der Eingang. Asterisk, cme-web und der Recorder laufen alle mit uid 10001.
+  # Ohne HOST_IP kein SIPREC, nur der Eingang. Asterisk, telrise und der Recorder laufen alle mit uid 10001.
   recorder:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-recorder:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-recorder
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-recorder:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-recorder
     profiles: [aufzeichnung]
     cpu_shares: 4096                       # wie im CME-Stack
     restart: unless-stopped
     environment:
       EINGANG: /eingang
       REC_DIR: /recordings
-      REC_CONFIG: /config/cme-recording.json
+      REC_CONFIG: /config/telrise-recording.json
       WHISPER_URL: ${WHISPER_URL:-}        # Abschrift, z. B. http://whisper:9000; leer = ohne
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -228,7 +230,7 @@ services:
   # Nicht eilig: niedrige Priorität und höchstens 2 der Kerne, damit Asterisk beim Transkribieren nicht stockt.
   whisper:
     image: onerahmet/openai-whisper-asr-webservice:v1.9.1
-    container_name: cme-anlage-whisper
+    container_name: telrise-whisper
     profiles: [abschrift]
     cpu_shares: 128
     cpus: "2.0"
@@ -242,8 +244,8 @@ services:
       - anlage
 
   kamailio:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-kamailio
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-kamailio
     cpu_shares: 2048
     network_mode: host
     cap_add: [NET_ADMIN, NET_RAW]
@@ -266,15 +268,15 @@ services:
       - rtpengine
 
   rtpengine:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-rtpengine
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rtpengine
     cpu_shares: 4096
     network_mode: host
     restart: unless-stopped
     environment:
       HOST_IP: ${HOST_IP}
       # Zugang von außen: öffentliche Adresse fürs SDP (leer = SIP_GW_NAME über 1.1.1.1 auflösen); SIP_GW_NAME und
-      # SIP_PUBLIC_DOMAIN setzt cme-web nach dem Zertifikat (der Agent erzeugt rtpengine dabei neu)
+      # SIP_PUBLIC_DOMAIN setzt telrise nach dem Zertifikat (der Agent erzeugt rtpengine dabei neu)
       SIP_GW_NAME: ${SIP_GW_NAME:-}
       SIP_PUBLIC_DOMAIN: ${SIP_PUBLIC_DOMAIN:-}
       SIP_PUBLIC_IP: ${SIP_PUBLIC_IP:-}
@@ -283,25 +285,25 @@ services:
       TZ: Europe/Berlin
 
   relay:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-relay
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-relay
     network_mode: host
     restart: unless-stopped
     environment:
       RELAY_HTTP_HOST: 127.0.0.1
       RELAY_DATA_DIR: /data
-      # ohne eigenen APNs-Schlüssel: VoIP- und Alert-Pushes über den zentralen Push-Dienst (Schlüssel von cme-web)
-      PUSH_ZENTRALE_URL: ${PUSH_ZENTRALE_URL:-https://push.wiederhol.de}
+      # ohne eigenen APNs-Schlüssel: VoIP- und Alert-Pushes über den zentralen Push-Dienst (Schlüssel von telrise)
+      PUSH_ZENTRALE_URL: ${PUSH_ZENTRALE_URL:-}
       TZ: Europe/Berlin
     volumes:
       - softphone:/data
 
-  # Tunnel zu den Standort-Proxys (WireGuard, UDP 51820 im Host-Netz, cme-wg = ${WG_NETZ}.1). Schlüssel und Peers im
-  # Volume softphone (wg/, peers.conf schreibt cme-web). Ohne Standorte (STANDORTE nicht 1) beendet sich der Dienst
-  # sofort mit Exit 0 und bleibt aus (restart: on-failure); den ersten Standort schaltet cme-web über den Agent ein.
+  # Tunnel zu den Standort-Proxys (WireGuard, UDP 51820 im Host-Netz, telrise-wg = ${WG_NETZ}.1). Schlüssel und Peers im
+  # Volume softphone (wg/, peers.conf schreibt telrise). Ohne Standorte (STANDORTE nicht 1) beendet sich der Dienst
+  # sofort mit Exit 0 und bleibt aus (restart: on-failure); den ersten Standort schaltet telrise über den Agent ein.
   wg:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-wg
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-wg
     entrypoint: ["/usr/local/bin/wg.sh", "zentrale"]
     network_mode: host
     cap_add: [NET_ADMIN]
@@ -309,19 +311,19 @@ services:
     environment:
       STANDORTE: ${STANDORTE:-}
       WG_NETZ: ${WG_NETZ:-10.99.0}
-      WG_WEB_ZIEL: ${NETZ}.11:8091          # cme-web für Standort-Proxys durch den Tunnel (DNAT von ${WG_NETZ}.1:8091)
+      WG_WEB_ZIEL: ${NETZ}.11:8091          # telrise für Standort-Proxys durch den Tunnel (DNAT von ${WG_NETZ}.1:8091)
       TZ: Europe/Berlin
     volumes:
       - softphone:/data/push
     depends_on:
-      - web   # erst cme-web: es füllt das leere Volume softphone (Besitzer uid 10001)
+      - web   # erst telrise: es füllt das leere Volume softphone (Besitzer uid 10001)
 
   # Modul „cisco“: TFTP (69) und HTTP (6970) für Cisco-Telefone im LAN (cisco_dienst.py), lauscht nur auf HOST_IP und
   # antwortet nur Absendern aus privaten Netzen. Startet als root nur für Port 69 und wechselt danach auf uid 10001 (cap_drop ALL, NET_BIND_SERVICE/SETUID/SETGID), Dateien nur lesbar;
-  # beschreibbar ist allein der Unterordner gesehen (Meldungen über unbekannte Telefone, liest cme-web).
+  # beschreibbar ist allein der Unterordner gesehen (Meldungen über unbekannte Telefone, liest telrise).
   cisco:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-web:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-cisco
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-cisco
     profiles: [cisco]
     command: ["python3", "cisco_dienst.py"]
     user: "0"
@@ -329,7 +331,7 @@ services:
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE, SETUID, SETGID]   # Port 69 binden, dann auf uid 10001 wechseln (cisco_dienst.py)
     healthcheck:
-      disable: true                        # der HEALTHCHECK des Images prüft cme-web (Port 8080)
+      disable: true                        # der HEALTHCHECK des Images prüft telrise (Port 8080)
     cpu_shares: 512
     restart: unless-stopped
     environment:
@@ -344,32 +346,33 @@ services:
         volume:
           subpath: gesehen
     depends_on:
-      - web   # erst cme-web: es legt das Volume cisco samt gesehen/ an
+      - web   # erst telrise: es legt das Volume cisco samt gesehen/ an
 
   # Dienste-Agent (agent.py): einziger Dienst mit Zugriff auf Docker. Läuft als root (docker.sock, .env mit 0600).
   # Das Installationsverzeichnis liegt unter demselben Pfad im Container wie auf dem Host, damit `docker compose`
   # im Agent dieselben Pfade benutzt wie der Host (Dateien, Volumes). Kein Port auf dem Host.
   agent:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-web:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-anlage-agent
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-agent
     command: ["python3", "agent.py"]
     user: "0"
     healthcheck:
-      disable: true                        # der HEALTHCHECK des Images prüft cme-web (Port 8080)
+      disable: true                        # der HEALTHCHECK des Images prüft telrise (Port 8080)
     restart: unless-stopped
     environment:
-      CME_ZIEL: ${CME_ZIEL:-/opt/cme-anlage}
+      TELRISE_ZIEL: ${TELRISE_ZIEL:-${CME_ZIEL:-/opt/telrise}}
       AGENT_TOKEN: ${AGENT_TOKEN:?AGENT_TOKEN setzen}
+      TELRISE_REPO: ${TELRISE_REPO:-}
       NETZ: ${NETZ}
       TZ: Europe/Berlin
       # Nur für den Ende-zu-Ende-Test (tests/installation), im Betrieb leer: Versionsliste aus einem Ordner unter
-      # CME_ZIEL statt GitHub, Registry über http, kürzere Wartezeit auf cme-web nach einem Update.
-      CME_QUELLE: ${CME_QUELLE:-}
+      # TELRISE_ZIEL statt GitHub, Registry über http, kürzere Wartezeit auf telrise nach einem Update.
+      TELRISE_QUELLE: ${TELRISE_QUELLE:-${CME_QUELLE:-}}
       AGENT_REGISTRY_HTTP: ${AGENT_REGISTRY_HTTP:-}
       AGENT_GESUND_WARTEN: ${AGENT_GESUND_WARTEN:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${CME_ZIEL:-/opt/cme-anlage}:${CME_ZIEL:-/opt/cme-anlage}
+      - ${TELRISE_ZIEL:-${CME_ZIEL:-/opt/telrise}}:${TELRISE_ZIEL:-${CME_ZIEL:-/opt/telrise}}
     networks:
       anlage:
         ipv4_address: ${NETZ}.13

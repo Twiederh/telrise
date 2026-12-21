@@ -9,7 +9,7 @@ function showMsg(el, ok, text) { el.className = "msg " + (ok ? "ok" : "bad"); el
 async function api(path, opts = {}) {
   let r;
   try { r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts }); }
-  catch { return { ok: false, error: "cme-web ist nicht erreichbar." }; }
+  catch { return { ok: false, error: "telrise ist nicht erreichbar." }; }
   if (r.status === 401) {   // Sitzung abgelaufen -> zur Anmeldung
     location.href = "/login?next=" + encodeURIComponent(location.pathname);
     return { ok: false, error: "Nicht angemeldet" };
@@ -36,7 +36,7 @@ async function api(path, opts = {}) {
   const panels = [...document.querySelectorAll("section.tab-panel")], nav = $("nav.tabs");
   nav.innerHTML = panels.map(p => `<button type="button" data-tab="${p.id.slice(4)}">${esc(p.dataset.label)}</button>`).join("");
   // nicht erreichbar und nicht in der Reiterleiste: Tabs ausgeschalteter Module (data-modul); tab-anmeldung, bis
-  // anmeldung.js da ist (gibt es nur mit eigenem Passwort, nicht mit CME_WEB_PASS); tab-sperren und tab-dienste nur mit Dienste-Agent
+  // anmeldung.js da ist (gibt es nur mit eigenem Passwort, nicht mit TELRISE_WEB_PASS); tab-sperren und tab-dienste nur mit Dienste-Agent
   const weg = new Set(["tab-anmeldung", "tab-sperren", "tab-dienste"]);
   const knopf = (id) => nav.querySelector(`button[data-tab="${id.slice(4)}"]`);
   weg.forEach(id => { knopf(id).hidden = true; });
@@ -69,6 +69,7 @@ async function api(path, opts = {}) {
   (async () => {
     const [meta, me] = await Promise.all([api("/api/meta"), api("/api/me")]);
     $("#demo").hidden = !meta.demo;
+    if ($("#version")) $("#version").textContent = meta.version ? `Telrise ${meta.version}` : "";
     if (me.user) {
       $("#user-name").textContent = me.user.name + (me.user.provider ? ` (${me.user.provider})` : "");
       $("#user").hidden = false;
@@ -203,7 +204,7 @@ async function api(path, opts = {}) {
   const formAnschluss = (a) => {
     const andere = D.rufnummern.filter(r => !a || r.e164 !== a.rufnummer);
     return `<form data-form="anschluss" data-key="${esc(a ? a.nummer : "")}">
-      ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="rufnummer" inputmode="tel" placeholder="06187 4191286"
+      ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="rufnummer" inputmode="tel" placeholder="03027 4191286"
           list="nummern-frei-${esc(a ? a.nummer : "neu")}" value="${esc(a ? a.rufnummer || "" : "")}">${nummernFrei(`nummern-frei-${a ? a.nummer : "neu"}`, a && a.rufnummer)}
           <div class="hint">Leer = nur intern. Zur Auswahl stehen die freien Rufnummern der Leitungen (Feld „Rufnummern“ der Leitung).</div></div>
         <div><label>Leitung</label><select name="leitung">${wahl(D.leitungen.map(l => [l.id, l.name]), a && a.leitung)}</select></div></div>` : ""}
@@ -232,7 +233,7 @@ async function api(path, opts = {}) {
   // Felder für Cisco-Telefone (Anlegen und „Übernehmen“ eines gesehenen Geräts); erscheinen nur bei Art „Cisco-Telefon“
   const ciscoFelder = (w = {}) => `<div class="row cisco-felder" ${w.sichtbar ? "" : "hidden"}>
       <div><label>Modell</label><select name="modell">${wahl([...Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), ["ata", "Cisco ATA 191/192"]], w.modell || "8845")}</select></div>
-      <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" maxlength="17" placeholder="009E1EAC45AF" value="${esc(w.mac || "")}" ${w.mac && !w.hinweis ? "readonly" : ""}></div>
+      <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" maxlength="17" placeholder="00AABB112233" value="${esc(w.mac || "")}" ${w.mac && !w.hinweis ? "readonly" : ""}></div>
       <div class="cisco-port" ${w.modell === "ata" ? "" : "hidden"}><label>Port am ATA</label><select name="port">${wahl([["1", "1"], ["2", "2"]], w.port || "1")}</select></div></div>
       ${w.hinweis ? `<div class="hint">${esc(w.hinweis)}</div>` : ""}`;
 
@@ -274,7 +275,7 @@ async function api(path, opts = {}) {
 
   const formStandort = (s) => `<form data-form="standort" data-key="${esc(s ? s.id : "neu")}">
       <div class="row"><div><label>Name</label><input name="name" required maxlength="60" value="${esc(s ? s.name : "")}"></div>
-        <div><label>Vorwahl (für Anrufe ohne Vorwahl)</label><input name="vorwahl" inputmode="numeric" placeholder="06187"
+        <div><label>Vorwahl (für Anrufe ohne Vorwahl)</label><input name="vorwahl" inputmode="numeric" placeholder="03027"
           value="${esc(s && s.vorwahl ? "0" + s.vorwahl : "")}"></div></div>
       ${D.leitungen.length ? `<div class="row"><div><label>Notrufleitung (110 und 112)</label><select name="notruf_leitung">${wahl([["", "nicht gewählt"],
           ...D.leitungen.map(l => [l.id, l.name])], s && s.notruf_leitung)}</select></div>
@@ -315,7 +316,7 @@ async function api(path, opts = {}) {
         ${feld("minuten", "Minuten je Tag", 'type="number" min="1" max="1440" required')}
         ${feld("gleichzeitig", "Gespräche gleichzeitig", 'type="number" min="1" max="50" required')}</div></div>
       <div class="row"><div><label>Rufnummern des Anbieters (durch Komma getrennt)</label>
-          <textarea name="rufnummern" rows="2" class="mono" spellcheck="false" placeholder="+4961871111, +4961871112">${esc((w.nummern || []).join(", "))}</textarea>
+          <textarea name="rufnummern" rows="2" class="mono" spellcheck="false" placeholder="+4930271111, +4930271112">${esc((w.nummern || []).join(", "))}</textarea>
           ${/sipgate/i.test(w.host || "") || w.art === "siptrunk" ? '<button type="button" class="small" data-act="sipgate-nummern" style="margin-top:4px">Von sipgate holen</button>' : ""}</div>
         <div class="hint">Diese Nummern stehen bei den Anschlüssen im Feld „Rufnummer“ zur Auswahl. Erst dort zugeordnet klingeln sie.
           sipgate: Personal Access Token mit Scope „numbers:read“ (sipgate-App → Einstellungen → Personal Access Tokens), er wird nicht gespeichert.</div></div>
@@ -359,7 +360,7 @@ async function api(path, opts = {}) {
         : "Für diese Leitung sind keine Rufnummern des Anbieters eingetragen (Leitung bearbeiten, Feld „Rufnummern“)."}</div>`;
   };
   const formRufnummer = (r) => `<form data-form="rufnummer" data-key="${esc(r ? r.e164 : "")}">
-      <div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="nummer" required inputmode="tel" placeholder="06187 1111"
+      <div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="nummer" required inputmode="tel" placeholder="03027 1111"
           value="${esc(r ? r.e164 : "")}"><div class="nummern-wahl">${nummernWahl(r ? r.leitung : (D.leitungen[0] || {}).id, r && r.e164)}</div>${r ? '<div class="hint">Anschlüsse und Faxnummern, die unter dieser Nummer nach draußen anrufen, übernehmen die Änderung.</div>' : ""}</div>
         <div><label>Leitung</label><select name="leitung">${wahl(D.leitungen.map(l => [l.id, l.name]), r && r.leitung)}</select></div></div>
       <div class="row"><div><label>Klingelt bei</label><select name="ziel">${[["Anschlüsse", D.anschluesse], ["Gruppen", D.gruppen],
@@ -613,7 +614,7 @@ async function api(path, opts = {}) {
   }
 
   const formFax = (x) => `<form data-form="fax" data-key="${esc(x ? x.nummer : "")}" autocomplete="off">
-      ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="rufnummer" inputmode="tel" placeholder="06187 4191286"
+      ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="rufnummer" inputmode="tel" placeholder="03027 4191286"
           value="${esc(x ? x.rufnummer || "" : "")}"><div class="hint">Neu oder schon vorhanden. Hier kommen Faxe an, und unter ihr wird gesendet. Leer = nur intern.</div></div>
         <div><label>Leitung</label><select name="leitung">${wahl(D.leitungen.map(l => [l.id, l.name]), x && x.leitung)}</select></div></div>` : ""}
       <div class="row"><div><label>Interne Nummer</label><input name="nummer" required inputmode="numeric" pattern="[1-9][0-9]{1,4}" title="2 bis 5 Ziffern"
@@ -682,7 +683,7 @@ async function api(path, opts = {}) {
     box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:1000";
     box.innerHTML = `<div role="dialog" style="background:var(--card);padding:20px;border-radius:10px;max-width:520px">
       <h3 style="margin-top:0">${esc(name)} einrichten</h3>
-      ${app ? `<div class="hint"><b>App „CME Phone“:</b> nichts zu tun, sie holt sich das Kennwort beim nächsten Abruf selbst.</div>
+      ${app ? `<div class="hint"><b>App „Telrise Softphone“:</b> nichts zu tun, sie holt sich das Kennwort beim nächsten Abruf selbst.</div>
       <div class="hint"><b>Anderes Gerät</b> (z. B. Gigaset): diese Werte dort eintragen und das Gerät als Telefon führen.</div>` : ""}
       <div class="hint">${app ? "" : "Diese Werte am Telefon eintragen. "}Nach bis zu 20 Sekunden gilt das neue Kennwort. Das Kennwort erscheint nur dieses eine Mal, danach hilft <b>Neues Kennwort</b>.</div>
       <table class="zugang">${zeilen.map(([t, w]) => `<tr><td class="muted">${t}</td><td class="mono">${esc(w)}</td>
@@ -886,10 +887,10 @@ async function api(path, opts = {}) {
       hochladend = true;
       showMsg(msg, true, "Wird hochgeladen …");
       try {
-        const x = await fetch("/api/cisco/dateien", { method: "POST", headers: { "X-CME-Request": "1" }, body: (() => { const d = new FormData(); d.append("datei", datei); return d; })() });
+        const x = await fetch("/api/cisco/dateien", { method: "POST", headers: { "X-Telrise-Request": "1" }, body: (() => { const d = new FormData(); d.append("datei", datei); return d; })() });
         if (x.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname); return; }
         r = await x.json().catch(() => ({ ok: false, error: x.status === 413 ? "Die Datei ist zu groß." : `HTTP ${x.status}` }));
-      } catch { r = { ok: false, error: "cme-web ist nicht erreichbar." }; }
+      } catch { r = { ok: false, error: "telrise ist nicht erreichbar." }; }
       hochladend = false;
       btn.disabled = false;
       if (!r.ok) { showMsg(msg, false, r.error || "Fehler"); return; }

@@ -4,7 +4,7 @@ Stand 18.12.2026. Gilt nur für `ANLAGE=asterisk`. Mit CME ändert sich nichts (
 
 ## 1. Absicht
 
-Thomas will die Anlage so aufteilen:
+Max will die Anlage so aufteilen:
 
 - **Rand-Proxy** auf einem gemieteten virtuellen Server mit fester IP: Dort hängen der SIP-Provider, die Softphones
   (damit sie auch gehen, wenn das interne Netz weg ist), Anrufe an Adressen (`name@domain`) und später die
@@ -49,7 +49,7 @@ Dieser Entwurf legt R1 fest und skizziert R2 und R3 so weit, dass R1 ihnen nicht
 - Anrufe an Adressen im Notbetrieb.
 - Mehrere Rand-Proxys.
 - Update des Rands ohne Unterbrechung: Ein Neustart von Kamailio/rtpengine am Rand trennt laufende Gespräche
-  über den Rand, Apps melden sich binnen Sekunden neu an. Entscheidung Thomas 18.12.: Die kurze Unterbrechung reicht,
+  über den Rand, Apps melden sich binnen Sekunden neu an. Entscheidung Max 18.12.: Die kurze Unterbrechung reicht,
   kein zweiter Rand.
 
 **Anti-Ziele**
@@ -67,7 +67,7 @@ Dieser Entwurf legt R1 fest und skizziert R2 und R3 so weit, dass R1 ihnen nicht
 | B: Rand nur als Paketweiterleiter (keine SIP-Logik, nur Ports durch den Tunnel) | sehr einfach | kein Notbetrieb, Provider sieht trotzdem den Tunnel-Ausgang, keine Wahl der Zentrale in R2 |
 | C: Rand als volle zweite Anlage | alles geht auch ohne Zentrale | Daten doppelt, Gespräche über zwei Asterisk, widerspricht „Regeln an einer Stelle“ |
 
-Thomas hat A gewählt (18.12.).
+Max hat A gewählt (18.12.).
 
 ## 4. R1 im Einzelnen
 
@@ -80,7 +80,7 @@ Adressen ─┘   wg, kamailio(rand),                              wg, kamailio,
               rtpengine(rand), traefik, relay                  rtpengine, web, …
 ```
 
-- Stack `installation/docker-compose.rand.yml`, Projekt `cme-rand`, Host-Netz wie beim Standort-Proxy.
+- Stack `installation/docker-compose.rand.yml`, Projekt `telrise-rand`, Host-Netz wie beim Standort-Proxy.
 - Tunnel: Der Rand lauscht auf UDP 51820 (fester Schlüssel), die Zentrale verbindet sich (`Endpoint`,
   `PersistentKeepalive 25`) und braucht keine eingehenden Ports. Tunnelnetz = `WG_NETZ` wie bei Standorten (Zentrale
   `.1`, Rand eine Tunneladresse wie ein Standort) **[Entscheidung Claude im Plan, statt eigenem `WG_RAND_NETZ`]**.
@@ -103,10 +103,10 @@ Adressen ─┘   wg, kamailio(rand),                              wg, kamailio,
   Asterisk-Endpunkte dieser Leitungen melden sich nicht mehr an (`registration` entfällt), Asterisk schickt über
   Kamailio der Zentrale → Tunnel → Rand; der Rand authentifiziert abgehende INVITEs mit `uac_auth`.
 - Eingehend: Rand erkennt die Leitung (wie heute `VON_LEITUNG`: `line`-Kürzel aus der eigenen Anmeldung bzw.
-  Adresse) und reicht mit `X-CME-Amt-Leitung` durch den Tunnel an Kamailio der Zentrale, die wie heute an
+  Adresse) und reicht mit `X-Telrise-Amt-Leitung` durch den Tunnel an Kamailio der Zentrale, die wie heute an
   `transport-leitung` übergibt.
 - Medien der Leitungen am Rand laufen über rtpengine des Rands (sonst sähe der Provider die Zentrale). Fax über
-  Leitungen am Rand mit T.38, Rückfall auf G.711 **[Thomas, 19.12.]** (vorher: nur G.711).
+  Leitungen am Rand mit T.38, Rückfall auf G.711 **[Max, 19.12.]** (vorher: nur G.711).
 - Notbetrieb abgehend: Rand wählt über die Leitung des Anschlusses (`abgehend`, sonst erste Leitung), Absender wie
   `[raus]` in der Zentrale (aus dem Abruf). Grenzen: Ausland, 0900, 118xx nur mit Freigabe des Anschlusses
   (Freigabe im Abruf); Minutengrenzen gelten im Notbetrieb nicht **[Vorschlag Claude]**.
@@ -116,7 +116,7 @@ Adressen ─┘   wg, kamailio(rand),                              wg, kamailio,
 - Notruf im Notbetrieb: über die Notrufleitung der Zentrale, wenn sie am Rand ist, sonst erste Leitung am Rand;
   Absender `standard` wie beim Standort-Proxy.
 
-- **Mischbetrieb (Thomas 18.12.):** Jede Leitung liegt entweder an der Zentrale (Fritz!Box, TK-Anlage im LAN,
+- **Mischbetrieb (Max 18.12.):** Jede Leitung liegt entweder an der Zentrale (Fritz!Box, TK-Anlage im LAN,
   TLS-Leitungen, Leitungen am Standort) oder am Rand. Die Zuordnung ist umschaltbar (wie heute der Standort einer
   Leitung): Der Administrator kann eine Leitung des Rands an die Zentrale holen, wenn der Rand weg ist, und zurück.
 - **Automatik je Leitung „Ersatz Zentrale“** (Schalter, Standard aus): Ist der Tunnel länger als `RAND_ERSATZ_NACH`
@@ -125,7 +125,7 @@ Adressen ─┘   wg, kamailio(rand),                              wg, kamailio,
   Zeiten]**. Risiko: Ist nur der Tunnel weg, der Rand aber noch beim Provider angemeldet, sind kurz beide angemeldet;
   der Provider stellt dann an die letzte Anmeldung zu. Der Rand meldet die Leitung deshalb ab, wenn er die Zentrale
   `RAND_ERSATZ_NACH` lang nicht erreicht.
-- **Art der Anmeldung je Leitung (Thomas 18.12.):** Easybell und Deutsche Giganetz sind Client-Konten und erlauben
+- **Art der Anmeldung je Leitung (Max 18.12.):** Easybell und Deutsche Giganetz sind Client-Konten und erlauben
   mehrere Anmeldungen, sipgate (Trunk) nur eine. Je Leitung daher „Mehrfachanmeldung erlaubt“ (ja/nein):
   - **ja:** Rand und Zentrale sind **dauernd beide** angemeldet, keine Umschaltung nötig. Der Provider ruft beide
     an; Kamailio der Zentrale nimmt je Anruf nur den ersten Weg an (gleiche Call-ID bzw. From-Tag+CSeq über beide
@@ -134,14 +134,14 @@ Adressen ─┘   wg, kamailio(rand),                              wg, kamailio,
   - **nein (Trunk):** nur einer angemeldet, Umschalten wie oben; Übergabe immer „erst abmelden, dann anmelden“.
   Ob ein Provider bei mehreren Anmeldungen wirklich gabelt (alle zugleich) oder nur die letzte nimmt, an der echten
   Leitung prüfen, bevor „ja“ gesetzt wird.
-- **Reserveleitung (Thomas 18.12.):** Eine Leitung kann „Reserve“ sein (z. B. ein zweiter Provider an der Zentrale,
+- **Reserveleitung (Max 18.12.):** Eine Leitung kann „Reserve“ sein (z. B. ein zweiter Provider an der Zentrale,
   auf den der Hauptprovider bei Verbindungsverlust umleitet). Eingehend klingeln dann **alle Telefone** (Broadcast:
   alle Tischtelefone und Apps aller Anschlüsse, Vorschlag: außer Anschlüssen mit „Nicht stören“); abgehend läuft
   sie wie jede andere Leitung. Notruf darf sie immer.
 
 ### 4.3 Apps
 
-- **Apps im Büro (Thomas 18.12., Variante b):** Apps erreichen die Anlage intern direkt an der Zentrale und von
+- **Apps im Büro (Max 18.12., Variante b):** Apps erreichen die Anlage intern direkt an der Zentrale und von
   unterwegs am Rand. Weg: Split-DNS (`SIP_GW_NAME` zeigt intern auf die Zentrale) oder eine zweite Adresse in
   `/client/v1/info` (`gateway.intern`), die die App zuerst versucht. Die Zentrale nimmt Apps dafür auch ohne Rand
   an (TLS 5061 intern mit demselben Zertifikat, das der Rand ausstellt und im Abruf zurückmeldet). Eine App ist
@@ -151,7 +151,7 @@ Adressen ─┘   wg, kamailio(rand),                              wg, kamailio,
   (braucht App-Änderung).
 - Apps unterwegs melden sich am Rand an (DNS `SIP_GW_NAME` zeigt öffentlich auf die feste IP). Normalbetrieb: Der Rand prüft den
   Digest selbst (HA1 aus dem Abruf), merkt sich die Anmeldung (htable `lokal`, wie Standort-Proxy) und reicht
-  REGISTER mit Path an die Zentrale weiter; Registrar bleibt die Zentrale (Push, tsilo, `x-cme-app` unverändert).
+  REGISTER mit Path an die Zentrale weiter; Registrar bleibt die Zentrale (Push, tsilo, `x-telrise-app` unverändert).
   **[Vorschlag Claude]**: Prüfung schon am Rand, damit F2B am Rand wirkt und Angreifer den Tunnel nicht belasten.
 - Notbetrieb: Rand ist Registrar aus `lokal` (bekannte Geräte, Anmeldung höchstens 600 s, damit Apps nach der
   Rückkehr schnell wieder bei der Zentrale landen) und schickt Pushes selbst über seinen push-relay (gleiches Image;
@@ -165,8 +165,8 @@ Adressen ─┘   wg, kamailio(rand),                              wg, kamailio,
   wie heute zum Tunnel. Zwei rtpengine im Weg (Rand und Zentrale) **[Vorschlag Claude]**, damit Asterisk nichts von
   der Außenseite wissen muss. Im Notbetrieb nur rtpengine des Rands.
 - `/client/v1/`: Traefik am Rand (Zertifikat, Ratenbegrenzung) leitet durch den Tunnel an web der Zentrale weiter
-  (Weg wie `TunnelWeg`, Port 8091 erweitert um `/client/v1/` von der Rand-Adresse). Der Rand gilt für cme-web wie
-  `TRAEFIK_IP`: Er setzt `X-Forwarded-For` (echte Adresse der App) und `X-Forwarded-Proto: https`, cme-web glaubt
+  (Weg wie `TunnelWeg`, Port 8091 erweitert um `/client/v1/` von der Rand-Adresse). Der Rand gilt für telrise wie
+  `TRAEFIK_IP`: Er setzt `X-Forwarded-For` (echte Adresse der App) und `X-Forwarded-Proto: https`, telrise glaubt
   beides nur von der Tunneladresse des Rands; Sperren gelten je echter Adresse, `push_key` geht nur bei https
   **[Entscheidung Claude]**. Im Notbetrieb antwortet der Rand
   selbst nur auf `/client/v1/info` (aus dem letzten Abruf) und gibt sonst 503.
@@ -178,12 +178,12 @@ Adressen ─┘   wg, kamailio(rand),                              wg, kamailio,
 - Umsetzung: neuer Zweig `WITH_RAND` in `kamailio.cfg.template`; ohne Rand bleibt `WITH_EXT` wie heute (Rückweg),
   die D-Abläufe laufen in beiden Varianten **[Entscheidung Claude]**. Mit `WITH_RAND`: statt eigener öffentlicher
   Sockets geht `TO_EXT_OUT` an den Rand (`$du` = Tunneladresse, Ziel in einer Kopfzeile oder R-URI), und Anfragen
-  von draußen kommen mit `X-CME-Quelle` vom Rand. Genauer Schnitt bleibt dem Umsetzer (siehe 9).
+  von draußen kommen mit `X-Telrise-Quelle` vom Rand. Genauer Schnitt bleibt dem Umsetzer (siehe 9).
 
 ### 4.5 Zertifikat und Name
 
-- `SIP_GW_NAME` und `SIP_PUBLIC_DOMAIN` zeigen auf den Rand. Das Zertifikat holt weiter cme-web der Zentrale per
-  HTTP-01; die Anfrage der CA kommt am Rand (Port 80) an und geht durch den Tunnel zu cme-web, Zertifikat und Schlüssel
+- `SIP_GW_NAME` und `SIP_PUBLIC_DOMAIN` zeigen auf den Rand. Das Zertifikat holt weiter telrise der Zentrale per
+  HTTP-01; die Anfrage der CA kommt am Rand (Port 80) an und geht durch den Tunnel zu telrise, Zertifikat und Schlüssel
   bekommt der Rand im Abruf **[Entscheidung Claude im Plan]**. Die Zentrale braucht kein öffentliches Zertifikat mehr; die Karte „Zertifikat“ zeigt mit Rand
   dessen Zustand.
 
@@ -197,12 +197,12 @@ Adressen ─┘   wg, kamailio(rand),                              wg, kamailio,
 - Zentrale A und B bauen beide den Tunnel zum Rand auf. Der Rand ist der Zeuge (Gesamtentwurf Abschnitt 9: zwei von
   drei Stimmen), entscheidet, welche aktiv ist, und schickt alles an sie (dispatcher mit zwei Zielen, Priorität).
 - Eine virtuelle IP im internen Netz (VRRP/keepalived) für die Tischtelefone und die Fritz!Box, wenn A und B im
-  selben Netz stehen. Thomas: „Telefone hängen an der Zentrale, die kann redundant ausgelegt sein (z. B. über eine
+  selben Netz stehen. Max: „Telefone hängen an der Zentrale, die kann redundant ausgelegt sein (z. B. über eine
   virtuelle IP)“. Die VIP hält nur die aktive (vom Zeugen bestätigt), damit nie beide sie haben.
 - Daten (DB, Voicemail, Anmeldungen) wie im Gesamtentwurf zur Reserve kopiert.
 - Der Provider merkt nichts: Er sieht nur den Rand.
 
-- **Update ohne Ausfall (Ziel, Thomas 18.12.):** Ein Upgrade oder Downgrade läuft ohne Ausfall, als
+- **Update ohne Ausfall (Ziel, Max 18.12.):** Ein Upgrade oder Downgrade läuft ohne Ausfall, als
   rollierendes Update:
   1. Reserve B auf die neue Version bringen und prüfen.
   2. A „abklingen“ lassen: Der Rand schickt neue Anrufe und Anmeldungen an B, laufende Gespräche bleiben auf A bis

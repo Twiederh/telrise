@@ -14,7 +14,7 @@
     return new Promise((fertig) => {
       const x = new XMLHttpRequest();
       x.open("POST", url);
-      x.setRequestHeader("X-CME-Request", "1");
+      x.setRequestHeader("X-Telrise-Request", "1");
       x.upload.onprogress = (e) => { if (e.lengthComputable && msg) showMsg(msg, true, `Wird hochgeladen … ${Math.round(e.loaded * 100 / e.total)} %`); };
       x.onload = () => {
         if (x.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname); return; }
@@ -22,7 +22,7 @@
         if (x.status >= 400 && j.ok === undefined) j.ok = false;
         fertig(j);
       };
-      x.onerror = () => fertig({ ok: false, error: "cme-web ist nicht erreichbar." });
+      x.onerror = () => fertig({ ok: false, error: "telrise ist nicht erreichbar." });
       x.send(daten);
     });
   }
@@ -34,7 +34,7 @@
     const ed = $("#ckonfig-editor");
     const edOffen = ed && !ed.hidden ? ed : null;
     k.innerHTML = `<h2>Telefon-Konfiguration <span class="count">${liste.length ? `(${liste.length})` : ""}</span></h2>
-      <div class="body"><div class="hint">Die Telefondateien (SEP&lt;MAC&gt;.cnf.xml, ATA…) erzeugt cme-web aus den Geräten und ihren Templates. Was mehrere Telefone betrifft, gehört ins Template. Was du hier änderst,
+      <div class="body"><div class="hint">Die Telefondateien (SEP&lt;MAC&gt;.cnf.xml, ATA…) erzeugt telrise aus den Geräten und ihren Templates. Was mehrere Telefone betrifft, gehört ins Template. Was du hier änderst,
         gilt nur für dieses eine Telefon:
         Die Seite merkt es sich als Abweichung (Wert setzen, Element entfernen, Attribut ändern) und schreibt es bei jedem Erzeugen
         wieder hinein. „Felder“ zeigt die Optionen als Text- und Auswahlfelder, „XML“ die ganze Datei. Das Telefon übernimmt eine geänderte Datei erst nach einem Neustart.</div></div>
@@ -188,7 +188,7 @@
     const paket = S.auswahl.filter(a => a.installiert);
     k.innerHTML = `<h2>Sprache der Telefone</h2>
       <div class="body"><div class="hint">Menüs und Texte der Telefone. Die Sprache kommt aus einem Sprachpaket von Cisco für CME
-        (<span class="mono">CME-locale-de_DE-German_Germany-….tar</span>); cme-web legt die Dateien im Ordner
+        (<span class="mono">CME-locale-de_DE-German_Germany-….tar</span>); telrise legt die Dateien im Ordner
         <span class="mono">SIP_&lt;Sprache&gt;</span> ab und trägt die Sprache in alle Telefondateien ein. Töne (Freizeichen, Besetzt) bleiben deutsch.
         Englisch ist in den Telefonen eingebaut.</div>
         <form id="f-csprache" class="geraet"><div class="row">

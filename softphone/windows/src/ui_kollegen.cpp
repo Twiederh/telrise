@@ -1,6 +1,6 @@
-// ui_kollegen.cpp – Fenster „Kollegen“: Besetztanzeige der internen Anschlüsse (cme-web /client/v1/praesenz).
+// ui_kollegen.cpp – Fenster „Kollegen“: Besetztanzeige der internen Anschlüsse (telrise /client/v1/praesenz).
 // Liste mit Punkt in der Zustandsfarbe, Name, Nummer und Zustand. Doppelklick wählt, das Kontextmenü (WM_CONTEXTMENU)
-// bietet Anrufen, Heranholen (nur bei „klingelt“ und wenn cme-web es anbietet) und Ausblenden/Einblenden.
+// bietet Anrufen, Heranholen (nur bei „klingelt“ und wenn telrise es anbietet) und Ausblenden/Einblenden.
 // Häkchen „Unsichtbar“: andere sehen „Status unbekannt“ (vom Administrator festgelegt: gesperrt).
 // UI nur im Hauptthread, HTTP in Hintergrundthreads (Ergebnis per RunOnMain). Abfragen laufen nur bei sichtbarem
 // Fenster: sip.cpp schickt `praesenz` im Long-Poll nur dann mit (KollegenAktiv) und lädt bei neuem Stand neu.
@@ -122,7 +122,7 @@ void LadenThread()
 		bool ok = r.ok() && ParseAntwort(r.body, a);
 		std::string err;
 		if (!ok) {
-			err = r.error.empty() ? "Antwort von cme-web nicht lesbar" : r.error;
+			err = r.error.empty() ? "Antwort von telrise nicht lesbar" : r.error;
 			Log("Kollegen: " + err);
 		} else {
 			g_stand = a.stand;   // nur nach Erfolg: sonst gilt ein Stand, den wir nie gesehen haben
@@ -376,7 +376,7 @@ void KollegenLaden()
 void ShowKollegen()
 {
 	if (!g_win) {
-		g_win = ReiterBereichErzeugen(L"CMEPhoneKollegen", Proc);   // Reiter „Kollegen“ im Hauptfenster
+		g_win = ReiterBereichErzeugen(L"TelriseKollegen", Proc);   // Reiter „Kollegen“ im Hauptfenster
 		g_list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
 		                         LVS_SHOWSELALWAYS, 0, 0, 10, 10, g_win, (HMENU)(INT_PTR)ID_LIST, g_app.inst, nullptr);
 		ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);

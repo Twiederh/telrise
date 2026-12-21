@@ -110,7 +110,7 @@
     // XMLHttpRequest statt fetch: zeigt den Fortschritt des Hochladens zum Server
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/firmware/upload");
-    xhr.setRequestHeader("X-CME-Request", "1");
+    xhr.setRequestHeader("X-Telrise-Request", "1");
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable) {
         F.job = { state: "running", file: file.name, step: "Übertrage zum Server …", total: ev.total, done: ev.loaded };

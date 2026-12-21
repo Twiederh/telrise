@@ -1,13 +1,13 @@
 #!/bin/zsh
-# CME Phone – beide Projekte erzeugen und bauen (iOS + macOS).
+# Telrise Softphone – beide Projekte erzeugen und bauen (iOS + macOS).
 # Doppelklick im Finder oder: ./build.command
 #   nur iOS:   ONLY=ios zsh build.command   (die laufende Mac-App bleibt unberührt)
 #   nur Mac:   ONLY=mac zsh build.command
 #   Mac-App für andere Macs: WEITERGABE=1 zsh build.command   (siehe unten, „Weitergabe“): beglaubigtes DMG,
-#                            wird auf apps.wiederhol.de hochgeladen (UPLOAD=0 schaltet das ab)
+#                            wird nach TELRISE_APPS_URL (Lokal.xcconfig) hochgeladen (UPLOAD=0 schaltet das ab)
 #   iOS-App zu TestFlight: TESTFLIGHT=1 zsh build.command   (Archiv bauen und zu App Store Connect hochladen; nach jeder
 #                            neuen Version der iOS-App. Erst committen: Jede Build-Nummer geht nur einmal)
-# Die Mac-App wird nach dem Bauen nach /Applications/CMEPhone.app kopiert und neu gestartet
+# Die Mac-App wird nach dem Bauen nach /Applications/Telrise.app kopiert und neu gestartet
 # (INSTALL=0 schaltet das ab). Starte sie immer von dort – nicht aus build/DerivedData: dort ersetzt jeder
 # Build das Bundle, und macOS beendet die laufende App dabei.
 # Logs: build-logs/*.log
@@ -42,31 +42,35 @@ say "$(xcodebuild -version | head -1)"
 BUILD_NO=$(git rev-list --count HEAD 2>/dev/null || echo 0)
 BUILD_HASH=$(git rev-parse --short HEAD 2>/dev/null || echo "?")
 git diff --quiet HEAD -- . 2>/dev/null || BUILD_HASH="$BUILD_HASH+"
+VERSION=$(tr -d " \n" < ../VERSION 2>/dev/null || echo 1.0.0)
+# Bundle-ID, Team und Upload-Adresse: Konfiguration.xcconfig, eigene Werte in Lokal.xcconfig (nicht eingecheckt)
+konf() { local v=""; for f in Konfiguration.xcconfig Lokal.xcconfig; do [ -f $f ] && { local w=$(sed -n "s/^$1 *= *//p" $f | tail -1); [ -n "$w" ] && v=$w; }; done; echo "$v"; }
+TEAM=$(konf TELRISE_TEAM_ID); BUNDLE=$(konf TELRISE_BUNDLE_ID); APPS=$(konf TELRISE_APPS_URL)
 BUILD_INFO="Build $BUILD_NO · $BUILD_HASH · $(date '+%d.%m. %H:%M')"
 say "$BUILD_INFO"
 
 # SIP-Bibliothek der Mac-App (baresip, third_party/): nur bauen, wenn sie fehlt oder die C-Schicht neuer ist
-XCF=third_party/build/CMESIP.xcframework
+XCF=third_party/build/TELRISESIP.xcframework
 # immer alle Plattformen (build.sh baut das xcframework nur aus den gebauten Teilen)
 if true; then
-  if [ ! -d $XCF/macos-arm64 ] || [ ! -d $XCF/ios-arm64 ] || [ -n "$(find third_party/cmesip third_party/patches -newer $XCF -type f 2>/dev/null)" ]; then
+  if [ ! -d $XCF/macos-arm64 ] || [ ! -d $XCF/ios-arm64 ] || [ -n "$(find third_party/telrisesip third_party/patches -newer $XCF -type f 2>/dev/null)" ]; then
     say "--- SIP-Bibliothek (baresip) bauen"
-    { zsh third_party/fetch.sh && zsh third_party/build.sh; } > build-logs/cmesip.log 2>&1 \
-      && say "SIP-Bibliothek OK" || { say "SIP-Bibliothek FEHLER (siehe build-logs/cmesip.log)"; exit 1; }
+    { zsh third_party/fetch.sh && zsh third_party/build.sh; } > build-logs/telrisesip.log 2>&1 \
+      && say "SIP-Bibliothek OK" || { say "SIP-Bibliothek FEHLER (siehe build-logs/telrisesip.log)"; exit 1; }
   fi
 fi
 
 # Weitergabe: Der normale Bau ist mit dem Entwicklerzertifikat signiert und startet nur auf diesem Mac. Für andere
 # Macs signiert Xcode mit „Developer ID“, und Apple beglaubigt die App (notarytool). Einmalig nötig:
 #   Zertifikat: Xcode → Settings → Accounts → Manage Certificates… → + → Developer ID Application
-#   Zugang:     xcrun notarytool store-credentials cmephone --team-id 83BLV56527
+#   Zugang:     xcrun notarytool store-credentials telrise --team-id $TEAM
 if [ "${WEITERGABE:-0}" = "1" ]; then
   ONLY=mac
   FEHLT=0
-  security find-identity -v -p codesigning | grep -q "Developer ID Application:.*(83BLV56527)" || {
+  security find-identity -v -p codesigning | grep -q "Developer ID Application:.*($TEAM)" || {
     say "FEHLER: Zertifikat „Developer ID Application“ fehlt (Xcode → Settings → Accounts → Manage Certificates…)"; FEHLT=1; }
-  xcrun notarytool history --keychain-profile cmephone >/dev/null 2>&1 || {
-    say "FEHLER: kein Zugang zur Beglaubigung: xcrun notarytool store-credentials cmephone --team-id 83BLV56527"; FEHLT=1; }
+  xcrun notarytool history --keychain-profile telrise >/dev/null 2>&1 || {
+    say "FEHLER: kein Zugang zur Beglaubigung: xcrun notarytool store-credentials telrise --team-id $TEAM"; FEHLT=1; }
   [ $FEHLT = 0 ] || exit 1
 fi
 
@@ -91,7 +95,7 @@ xcodegen generate --spec project-mac.yml > build-logs/xcodegen-mac.log 2>&1 && s
 # Local Push (NetworkExtension app-push-provider) vergibt Apple nur auf Antrag. Erst nach der Freigabe:
 #   LOCALPUSH=1 zsh build.command   (trägt das Entitlement in die erzeugten Entitlements ein)
 if [ "${LOCALPUSH:-0}" = "1" ]; then
-  for f in CMEPhone/Resources/CMEPhone.entitlements LocalPushProvider/LocalPushProvider.entitlements; do
+  for f in Telrise/Resources/Telrise.entitlements LocalPushProvider/LocalPushProvider.entitlements; do
     [ -f "$f" ] || continue
     /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.networking.networkextension" "$f" >/dev/null 2>&1
     /usr/libexec/PlistBuddy -c "Add :com.apple.developer.networking.networkextension array" \
@@ -110,7 +114,7 @@ DD="$PWD/build/DerivedData"
 if [ "${SIGN:-0}" = "1" ]; then
   # -allowProvisioningDeviceRegistration: trägt diesen Mac selbst im Developer-Account ein
   SIGNARGS=(-allowProvisioningUpdates -allowProvisioningDeviceRegistration)
-  say "Signierung iOS: an (Team 83BLV56527)"
+  say "Signierung iOS: an (Team $TEAM)"
 else
   SIGNARGS=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="")
   say "Signierung iOS: aus (nur Kompilieren) – Mac-App wird immer signiert"
@@ -118,7 +122,7 @@ fi
 
 MAC=-; IOS=-
 # Mac-App immer signiert bauen (Team-Zertifikat aus Xcode): Nur so läuft sie in der Sandbox und liest ihre
-# Einstellungen aus ~/Library/Containers/de.wiederhol.cmephone.mac. Unsigniert hätte sie eigene, leere
+# Einstellungen aus ~/Library/Containers/<Bundle-ID>.mac. Unsigniert hätte sie eigene, leere
 # Einstellungen (kein Gerätename/Passwort -> 401 Unauthorized). MACSIGN=0 baut unsigniert (nur zum Kompilieren).
 if [ "${MACSIGN:-1}" = "1" ]; then
   MACSIGNARGS=(-allowProvisioningUpdates)
@@ -130,89 +134,88 @@ schritt() {   # Name, Protokoll, Befehl …
   local log="build-logs/$2"; shift 2
   "$@" > "$log" 2>&1 || { say "FEHLER (siehe $log)"; grep -E "error:|status:" "$log" | sort -u | head -20 | tee -a "$LOG"; exit 1; }
 }
-# TestFlight: Release-Archiv, signieren und hochladen macht xcodebuild mit dem in Xcode angemeldeten Konto (Team 83BLV56527)
+# TestFlight: Release-Archiv, signieren und hochladen macht xcodebuild mit dem in Xcode angemeldeten Konto (Team $TEAM)
 if [ "${TESTFLIGHT:-0}" = "1" ]; then
   ZIEL="$PWD/build/TestFlight"
   rm -rf "$ZIEL" && mkdir -p "$ZIEL"
-  schritt "iOS-App für TestFlight bauen" testflight-bau.log xcodebuild -project CMEPhone.xcodeproj \
-    -scheme CMEPhone -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$DD" \
-    -archivePath "$ZIEL/CMEPhone.xcarchive" -allowProvisioningUpdates CME_BUILD_INFO="$BUILD_INFO" archive
+  schritt "iOS-App für TestFlight bauen" testflight-bau.log xcodebuild -project Telrise.xcodeproj \
+    -scheme Telrise -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$DD" \
+    -archivePath "$ZIEL/Telrise.xcarchive" -allowProvisioningUpdates TELRISE_BUILD_INFO="$BUILD_INFO" TELRISE_VERSION="$VERSION" archive
   OPT="$ZIEL/export.plist"
   # manageAppVersionAndBuildNumber aus: sonst vergibt Apple eine andere Build-Nummer als die aus Git
   /usr/libexec/PlistBuddy -c "Add :method string app-store-connect" -c "Add :destination string upload" \
-    -c "Add :teamID string 83BLV56527" -c "Add :signingStyle string automatic" \
+    -c "Add :teamID string $TEAM" -c "Add :signingStyle string automatic" \
     -c "Add :manageAppVersionAndBuildNumber bool false" "$OPT" >/dev/null
   schritt "zu TestFlight hochladen" testflight-upload.log xcodebuild -exportArchive \
-    -archivePath "$ZIEL/CMEPhone.xcarchive" -exportPath "$ZIEL" -exportOptionsPlist "$OPT" -allowProvisioningUpdates
+    -archivePath "$ZIEL/Telrise.xcarchive" -exportPath "$ZIEL" -exportOptionsPlist "$OPT" -allowProvisioningUpdates
   say "=== fertig: Build $BUILD_NO ist bei App Store Connect (Verarbeitung dauert einige Minuten) ==="
   exit 0
 fi
 if [ "${WEITERGABE:-0}" = "1" ]; then
   ZIEL="$PWD/build/Weitergabe"
-  ZIP="$ZIEL/CMEPhone-$BUILD_NO.zip"
+  ZIP="$ZIEL/Telrise-$BUILD_NO.zip"
   rm -rf "$ZIEL" && mkdir -p "$ZIEL"
-  # nur arm64: CMESIP.xcframework enthält keinen Intel-Teil
-  schritt "Mac-App für andere Macs bauen" weitergabe-bau.log xcodebuild -project CMEPhoneMac.xcodeproj \
-    -scheme CMEPhoneMac -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$DD" \
-    -archivePath "$ZIEL/CMEPhone.xcarchive" -allowProvisioningUpdates ARCHS=arm64 \
-    CURRENT_PROJECT_VERSION="$BUILD_NO" CME_BUILD_INFO="$BUILD_INFO" archive
+  # nur arm64: TELRISESIP.xcframework enthält keinen Intel-Teil
+  schritt "Mac-App für andere Macs bauen" weitergabe-bau.log xcodebuild -project TelriseMac.xcodeproj \
+    -scheme TelriseMac -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$DD" \
+    -archivePath "$ZIEL/Telrise.xcarchive" -allowProvisioningUpdates ARCHS=arm64 \
+    CURRENT_PROJECT_VERSION="$BUILD_NO" TELRISE_BUILD_INFO="$BUILD_INFO" TELRISE_VERSION="$VERSION" archive
   OPT="$ZIEL/export.plist"
-  /usr/libexec/PlistBuddy -c "Add :method string developer-id" -c "Add :teamID string 83BLV56527" \
+  /usr/libexec/PlistBuddy -c "Add :method string developer-id" -c "Add :teamID string $TEAM" \
     -c "Add :signingStyle string automatic" "$OPT" >/dev/null
   schritt "mit Developer ID signieren" weitergabe-export.log xcodebuild -exportArchive \
-    -archivePath "$ZIEL/CMEPhone.xcarchive" -exportPath "$ZIEL" -exportOptionsPlist "$OPT" -allowProvisioningUpdates
-  APP="$ZIEL/CMEPhone.app"
+    -archivePath "$ZIEL/Telrise.xcarchive" -exportPath "$ZIEL" -exportOptionsPlist "$OPT" -allowProvisioningUpdates
+  APP="$ZIEL/Telrise.app"
   ditto -c -k --keepParent "$APP" "$ZIP"
   beglaubigen() {   # Name, Protokoll, Datei – endet auch bei Ablehnung mit 0, deshalb entscheidet der Status
     schritt "$1 von Apple beglaubigen lassen (dauert einige Minuten)" "$2" \
-      xcrun notarytool submit "$3" --keychain-profile cmephone --wait
+      xcrun notarytool submit "$3" --keychain-profile telrise --wait
     grep -q "status: Accepted" "build-logs/$2" || {
-      say "FEHLER: von Apple abgelehnt. Gründe: xcrun notarytool log <id aus build-logs/$2> --keychain-profile cmephone"; exit 1; }
+      say "FEHLER: von Apple abgelehnt. Gründe: xcrun notarytool log <id aus build-logs/$2> --keychain-profile telrise"; exit 1; }
   }
   beglaubigen "App" weitergabe-notar.log "$ZIP"
   schritt "Beglaubigung anheften" weitergabe-staple.log xcrun stapler staple "$APP"
   schritt "prüfen wie ein fremder Mac" weitergabe-pruefen.log spctl -a -t exec -vv "$APP"
   rm "$ZIP"
-  # DMG mit fester Benennung wie bei den anderen Apps auf apps.wiederhol.de; der Build steht im Namen des Volumes
-  DMG="$ZIEL/CMEPhone.dmg"
-  mkdir "$ZIEL/dmg" && ditto "$APP" "$ZIEL/dmg/CMEPhone.app" && ln -s /Applications "$ZIEL/dmg/Programme"
+  # DMG mit fester Benennung wie bei den anderen Apps am Upload-Ziel; der Build steht im Namen des Volumes
+  DMG="$ZIEL/Telrise.dmg"
+  mkdir "$ZIEL/dmg" && ditto "$APP" "$ZIEL/dmg/Telrise.app" && ln -s /Applications "$ZIEL/dmg/Programme"
   schritt "DMG erstellen" weitergabe-dmg.log \
-    hdiutil create -volname "CME Phone $BUILD_NO" -srcfolder "$ZIEL/dmg" -ov -format UDZO "$DMG"
+    hdiutil create -volname "Telrise Softphone $BUILD_NO" -srcfolder "$ZIEL/dmg" -ov -format UDZO "$DMG"
   rm -rf "$ZIEL/dmg"
   schritt "DMG signieren" weitergabe-dmg-sign.log \
-    codesign --force --timestamp --sign "Developer ID Application: Thomas Wiederhold (83BLV56527)" "$DMG"
+    codesign --force --timestamp --sign "$(security find-identity -v -p codesigning | sed -n "s/.*\"\(Developer ID Application:.*($TEAM)\)\".*/\1/p" | head -1)" "$DMG"
   beglaubigen "DMG" weitergabe-dmg-notar.log "$DMG"
   schritt "Beglaubigung ans DMG anheften" weitergabe-dmg-staple.log xcrun stapler staple "$DMG"
   schritt "DMG prüfen wie ein fremder Mac" weitergabe-dmg-pruefen.log \
     spctl -a -t open --context context:primary-signature -vv "$DMG"
-  if [ "${UPLOAD:-1}" = "1" ]; then
-    APPS=https://apps.wiederhol.de
+  if [ "${UPLOAD:-1}" = "1" ] && [ -n "$APPS" ]; then
     schritt "auf $APPS hochladen" weitergabe-upload.log curl -sSf -F "file=@$DMG" "$APPS/upload"
     # der Server leitet auch bei Fehlern um, deshalb zurückladen und vergleichen
     schritt "Upload prüfen" weitergabe-upload-pruefen.log \
-      zsh -c 'set -o pipefail; curl -sSf "$1/download/CMEPhone.dmg" | cmp - "$2"' - "$APPS" "$DMG"
-    say "hochgeladen: $APPS/download/CMEPhone.dmg"
+      zsh -c 'set -o pipefail; curl -sSf "$1/download/Telrise.dmg" | cmp - "$2"' - "$APPS" "$DMG"
+    say "hochgeladen: $APPS/download/Telrise.dmg"
   fi
   say "=== fertig: $DMG (Build $BUILD_NO) ==="
   exit 0
 fi
 if [ "${ONLY:-}" != "ios" ]; then
   say "--- macOS bauen"
-  xcodebuild -project CMEPhoneMac.xcodeproj -scheme CMEPhoneMac -configuration Debug \
+  xcodebuild -project TelriseMac.xcodeproj -scheme TelriseMac -configuration Debug \
     -derivedDataPath "$DD" "${MACSIGNARGS[@]}" \
-    CURRENT_PROJECT_VERSION="$BUILD_NO" CME_BUILD_INFO="$BUILD_INFO" build > build-logs/build-mac.log 2>&1
+    CURRENT_PROJECT_VERSION="$BUILD_NO" TELRISE_BUILD_INFO="$BUILD_INFO" TELRISE_VERSION="$VERSION" build > build-logs/build-mac.log 2>&1
   MAC=$?
   say "macOS: $([ $MAC -eq 0 ] && echo ERFOLG || echo "FEHLER ($MAC)")"
   [ $MAC -ne 0 ] && [ "${MACSIGN:-1}" = "1" ] && grep -q -i -E "error:.*(sign|provision|certificate|team)" build-logs/build-mac.log && \
-    say "Hinweis: Signieren fehlgeschlagen – in Xcode unter Settings → Accounts anmelden (Team 83BLV56527)"
+    say "Hinweis: Signieren fehlgeschlagen – in Xcode unter Settings → Accounts anmelden (Team $TEAM)"
   grep -E "error:|warning: .*deprecated" build-logs/build-mac.log | sort -u | head -60 >> "$LOG"
 fi
 
 if [ "${ONLY:-}" != "mac" ]; then
   say "--- iOS bauen (generisches Gerät)"
-  xcodebuild -project CMEPhone.xcodeproj -scheme CMEPhone -configuration Debug \
+  xcodebuild -project Telrise.xcodeproj -scheme Telrise -configuration Debug \
     -destination 'generic/platform=iOS' -derivedDataPath "$DD" "${SIGNARGS[@]}" \
-    CME_BUILD_INFO="$BUILD_INFO" build > build-logs/build-ios.log 2>&1
+    TELRISE_BUILD_INFO="$BUILD_INFO" TELRISE_VERSION="$VERSION" build > build-logs/build-ios.log 2>&1
   IOS=$?
   say "iOS: $([ $IOS -eq 0 ] && echo ERFOLG || echo "FEHLER ($IOS)")"
   grep -E "error:" build-logs/build-ios.log | sort -u | head -60 >> "$LOG"
@@ -221,13 +224,13 @@ fi
 # Mac-App installieren: laufende App sauber beenden (meldet sich an der CME ab), nach /Applications kopieren,
 # neu starten. So läuft immer eine feste Kopie, die ein neuer Build nicht unter der laufenden App ersetzt.
 if [ "$MAC" = "0" ] && [ "${INSTALL:-1}" = "1" ] && [ "${MACSIGN:-1}" = "1" ]; then
-  BID=de.wiederhol.cmephone.mac
-  SRC="$DD/Build/Products/Debug/CMEPhone.app"
-  DEST=/Applications/CMEPhone.app
-  if pgrep -f "/CMEPhone.app/Contents/MacOS/" >/dev/null 2>&1; then
+  BID=$BUNDLE.mac
+  SRC="$DD/Build/Products/Debug/Telrise.app"
+  DEST=/Applications/Telrise.app
+  if pgrep -f "/Telrise.app/Contents/MacOS/" >/dev/null 2>&1; then
     say "Mac-App beenden …"
     osascript -e "tell application id \"$BID\" to quit" >/dev/null 2>&1
-    for i in {1..10}; do pgrep -f "/CMEPhone.app/Contents/MacOS/" >/dev/null 2>&1 || break; sleep 0.5; done
+    for i in {1..10}; do pgrep -f "/Telrise.app/Contents/MacOS/" >/dev/null 2>&1 || break; sleep 0.5; done
   fi
   if ditto "$SRC" "$DEST.new" 2>>"$LOG" && rm -rf "$DEST" && mv "$DEST.new" "$DEST"; then
     say "Mac-App installiert: $DEST (Build $BUILD_NO)"

@@ -161,7 +161,7 @@ check(menue.wort("21") is None, "wort: 21")
 check(menue.wort("Fax-Gerät") == "fax gerät", "wort: Fax-Gerät, Bindestrich wird Leerzeichen")
 check(menue.wort("ABC") == "abc", "wort: ABC")
 check(menue.wort("Küche") == "küche" and menue.wort("Straße") == "straße", "wort: Umlaute und ß bleiben")
-check(menue.wort("  Thomas   Wiederhold ") == "thomas wiederhold", "wort: Leerzeichen")
+check(menue.wort("  Thomas   Muster ") == "thomas muster", "wort: Leerzeichen")
 check(menue.wort("X 1") is None and menue.wort("") is None and menue.wort("-") is None, "wort: zu kurz")
 check(menue.wort("Fax - Gerät:|") == "fax gerät", "wort: Sonderzeichen raus")
 
@@ -211,10 +211,10 @@ check("SpeechCreate(sprache)" in txt, "SpeechCreate")
 check("Set(SPEECH_ENGINE(ziele)=chef:1|thomas:n21|verkauf:2)" in txt, "ziele sortiert, Name als n21")
 check("Set(IVR_WAHL=${FILTER(0123456789*#n+,${SPEECH_TEXT(0)})})" in txt, "Ergebnis gefiltert")
 # Mit CME sind die Ziele Rufnummern mit +: Der Filter darf kein Zeichen eines Ziels entfernen
-zc = "\n".join(kontexte([BSP], ["+4961874191283"], akt, lambda m: "/s/menue-7", namen={"+4961874191283": "Thomas"}, satz=satz))
+zc = "\n".join(kontexte([BSP], ["+4930274191283"], akt, lambda m: "/s/menue-7", namen={"+4930274191283": "Thomas"}, satz=satz))
 erlaubt = set(re.search(r"FILTER\(([^,]+),", zc).group(1))
 ziele_cme = re.search(r"SPEECH_ENGINE\(ziele\)=([^)]*)\)", zc).group(1)
-check("thomas:n+4961874191283" in ziele_cme and all(set(z.split(":")[1]) <= erlaubt for z in ziele_cme.split("|")),
+check("thomas:n+4930274191283" in ziele_cme and all(set(z.split(":")[1]) <= erlaubt for z in ziele_cme.split("|")),
       "Filter lässt Ziele mit + (CME) unverändert")
 check("DIALPLAN_EXISTS(ivr-7," in txt, "Ergebnis nur auf vorhandene Zeile")
 i_create, i_bg = txt.index("SpeechCreate(sprache)"), txt.index("Background(/s/menue-7)")

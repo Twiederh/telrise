@@ -31,7 +31,7 @@
   function render() {
     card.innerHTML = `<h2>Benutzer <span class="count">(${D.users.length})</span>
         <span class="right muted" style="font-weight:400;font-size:12px">Benutzerseite: /me</span></h2>
-      <div class="body"><div class="hint">${D.anmeldung ? HINWEIS : `Wer zur Gruppe <span class="mono">cme-admins</span> gehört (CME_ADMIN_GROUPS) oder sich lokal
+      <div class="body"><div class="hint">${D.anmeldung ? HINWEIS : `Wer zur Gruppe <span class="mono">telrise-admins</span> gehört (TELRISE_ADMIN_GROUPS) oder sich lokal
         anmeldet, ist Administrator und sieht diese Seite. Alle anderen sehen nur <b>Mein Telefon</b>: die Voicemail ihrer
         Rufnummern, Faxe senden und empfangen, die Kurzwahltasten ihrer Telefone und das gemeinsame Telefonbuch.
         Benutzer erscheinen hier nach der ersten Anmeldung – oder vorab mit ihrer E-Mail-Adresse eintragen.`}</div></div>

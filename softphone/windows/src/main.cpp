@@ -1,9 +1,9 @@
-// main.cpp – Start von CME Phone für Windows: eine Instanz, Infobereich, baresip.
-//   CMEPhone.exe                 starten (bzw. Fenster der laufenden Instanz zeigen, z. B. Klick auf den
+// main.cpp – Start von Telrise Softphone für Windows: eine Instanz, Infobereich, baresip.
+//   Telrise.exe                 starten (bzw. Fenster der laufenden Instanz zeigen, z. B. Klick auf den
 //                                angehefteten Taskleisten-Knopf)
-//   CMEPhone.exe tel:+49...      wählen (tel:, sip:, callto:)
-//   CMEPhone.exe cmephone://setup?…  Einrichtung aus cme-web übernehmen (QR-Code/Mail, mit Rückfrage)
-//   CMEPhone.exe --autostart     beim Anmelden an Windows (Fenster nur minimiert in der Taskleiste)
+//   Telrise.exe tel:+49...      wählen (tel:, sip:, callto:)
+//   Telrise.exe telrise://setup?…  Einrichtung aus telrise übernehmen (QR-Code/Mail, mit Rückfrage)
+//   Telrise.exe --autostart     beim Anmelden an Windows (Fenster nur minimiert in der Taskleiste)
 #include "app.h"
 #include "settings.h"
 #include "sip.h"
@@ -31,9 +31,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
 	std::wstring arg = FirstArg();
 
 	// Nur eine Instanz: Argument (z.B. tel:-Link) an die laufende weitergeben
-	HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\CMEPhone.Instance");
+	HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\Telrise.Instance");
 	if (GetLastError() == ERROR_ALREADY_EXISTS) {
-		HWND other = FindWindowW(L"CMEPhoneMain", nullptr);
+		HWND other = FindWindowW(L"TelriseMain", nullptr);
 		if (other) {
 			if (arg == L"--autostart")
 				return 0;
@@ -57,11 +57,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
 	g_app.exeDir.erase(g_app.exeDir.find_last_of(L'\\'));
 	PWSTR appdata = nullptr;
 	if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &appdata))) {
-		g_app.dataDir = std::wstring(appdata) + L"\\CME Phone";
+		g_app.dataDir = std::wstring(appdata) + L"\\Telrise Softphone";
 		CoTaskMemFree(appdata);
 		CreateDirectoryW(g_app.dataDir.c_str(), nullptr);
 	}
-	g_app.buildText = std::string("Build ") + CME_BUILD_NUMBER + " (" + CME_BUILD_HASH + ")";
+	g_app.buildText = std::string("Build ") + TELRISE_BUILD_NUMBER + " (" + TELRISE_BUILD_HASH + ")";
 
 	g_app.icon = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, GetSystemMetrics(SM_CXICON),
 	                               GetSystemMetrics(SM_CYICON), 0);
@@ -82,17 +82,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
 	ApplyAutostart(g_settings.autostart);
 
 	if (!CreateMainWindow()) {
-		MessageBoxW(nullptr, L"Das Hauptfenster konnte nicht erstellt werden.", L"CME Phone", MB_ICONERROR);
+		MessageBoxW(nullptr, L"Das Hauptfenster konnte nicht erstellt werden.", L"Telrise Softphone", MB_ICONERROR);
 		return 1;
 	}
 	g_sip.Start();
 	// Hauptfenster „Anrufe“ mit Knopf in der Taskleiste (anheften: Rechtsklick → An Taskleiste anheften)
 	ShowDialpadAtStart(!arg.empty());
-	// Einrichtungs-Link (cmephone://setup) auch bei noch leerer Einrichtung annehmen: das ist das Onboarding
-	bool setupLink = _wcsnicmp(arg.c_str(), L"cmephone://setup", 16) == 0;
+	// Einrichtungs-Link (telrise://setup) auch bei noch leerer Einrichtung annehmen: das ist das Onboarding
+	bool setupLink = _wcsnicmp(arg.c_str(), L"telrise://setup", 16) == 0;
 	if (setupLink)
 		HandleCommandLine(arg);
-	if (!g_settings.hasCmeWeb() || g_settings.extensionNumber.empty() || g_settings.deviceLabel.empty())
+	if (!g_settings.hasTelrise() || g_settings.extensionNumber.empty() || g_settings.deviceLabel.empty())
 		ShowSettings();
 	else if (!setupLink && !arg.empty() && arg != L"--autostart")
 		HandleCommandLine(arg);

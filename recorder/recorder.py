@@ -10,12 +10,12 @@ Ergebnis je Gespraech in REC_DIR:
   <id>.mp3    Stereo: links die interne Seite, rechts die Gegenseite
   <id>.json   Zeit, Dauer, Richtung, Rufnummern, Abschrift, Mailstatus
 
-Aufnahme ein/aus waehrend des Gespraechs: cme-web schreibt REC_DIR/.control.json ({id: true|false});
+Aufnahme ein/aus waehrend des Gespraechs: telrise schreibt REC_DIR/.control.json ({id: true|false});
 im Modus "demand" (nur auf Wunsch) beginnt jedes Gespraech pausiert. Pausen werden zu Stille in der Aufnahme.
 
 Danach optional: Abschrift (Whisper, je Kanal getrennt -> Dialog), Mail mit Anhang,
 automatisches Loeschen nach N Tagen. Einstellungen liest der Dienst bei jedem Gespraech aus
-REC_CONFIG (schreibt cme-web).
+REC_CONFIG (schreibt telrise).
 
 Betrieb ohne CME: Asterisk legt fertige Dateien in EINGANG, siehe README.
 
@@ -56,7 +56,7 @@ SIP_PORT = int(os.environ.get("SIP_PORT", "5070"))
 RTP_START = int(os.environ.get("RTP_START", "10100"))
 RTP_END = int(os.environ.get("RTP_END", "10139"))
 REC_DIR = Path(os.environ.get("REC_DIR", "/recordings"))
-REC_CONFIG = Path(os.environ.get("REC_CONFIG", "/config/cme-recording.json"))
+REC_CONFIG = Path(os.environ.get("REC_CONFIG", "/config/telrise-recording.json"))
 IDLE_SECS = int(os.environ.get("REC_IDLE_SECS", "1800"))      # ohne RTP: Gespraech beenden
 MAX_SECS = int(os.environ.get("REC_MAX_SECS", str(6 * 3600)))
 EINGANG = Path(os.environ.get("EINGANG", "/eingang"))              # fertige Dateien aus Asterisk
@@ -156,7 +156,7 @@ def respond(req: Msg, code: int, reason: str, to_tag: str = "", body: bytes = b"
     if code < 300 and req.method in ("INVITE", "UPDATE"):
         out.append(f"Contact: <sip:recorder@{HOST_IP}:{SIP_PORT}>")
     out += extra or []
-    out += [f"Allow: {ALLOW}", "Server: cme-recorder/" + VERSION]
+    out += [f"Allow: {ALLOW}", "Server: telrise-recorder/" + VERSION]
     if body:
         out.append(f"Content-Type: {ctype}")
     out.append(f"Content-Length: {len(body)}")
@@ -460,7 +460,7 @@ class Call:
             usable += 1
         if not usable:
             return None
-        head = [f"v=0", f"o=cme-recorder {self.sess_id} {self.sdp_version} IN IP4 {HOST_IP}", "s=cme-recorder",
+        head = [f"v=0", f"o=telrise-recorder {self.sess_id} {self.sdp_version} IN IP4 {HOST_IP}", "s=telrise-recorder",
                 f"c=IN IP4 {HOST_IP}", "t=0 0"]
         self.sdp_version += 1
         return ("\r\n".join(head + lines) + "\r\n").encode()
@@ -554,7 +554,7 @@ def finish(call: Call, why: str) -> None:
 
 
 def control() -> None:
-    """Ein/Aus aus cme-web uebernehmen (REC_DIR/.control.json: {aufnahme-id: true|false})."""
+    """Ein/Aus aus telrise uebernehmen (REC_DIR/.control.json: {aufnahme-id: true|false})."""
     path, seen = REC_DIR / ".control.json", None
     while True:
         time.sleep(0.5)
@@ -573,7 +573,7 @@ def control() -> None:
             calls = list(CALLS.values())
         for c in calls:
             if c.id in want:
-                c.set_recording(bool(want[c.id]), "cme-web")
+                c.set_recording(bool(want[c.id]), "telrise")
 
 
 def watchdog() -> None:
@@ -768,7 +768,7 @@ def send_mail(to: str, meta: dict, mp3: Path) -> None:
              f"Intern:  {meta['internal'] or '–'}", f"Extern:  {other}", ""]
     big = mp3.stat().st_size > MAIL_MAX
     if big:
-        lines += ["Die Aufnahme ist zu groß für den Anhang, sie liegt in cme-web unter Aufzeichnung.", ""]
+        lines += ["Die Aufnahme ist zu groß für den Anhang, sie liegt in telrise unter Aufzeichnung.", ""]
     if meta.get("transcript"):
         lines += ["Abschrift (automatisch erstellt, kann Fehler enthalten):", "", meta["transcript"], ""]
     msg.set_content("\n".join(lines))
@@ -1055,7 +1055,7 @@ def eingang_auswerten(rid: str, s: dict) -> None:
 
 def eingang_einmal(warten: float | None = None) -> None:
     """Ein Durchlauf über den Eingang: fertige Gespräche auswerten, alte Reste ohne .fertig löschen.
-    `.fertig` kommt zuletzt; cme-web legt `info.json` kurz davor oder danach ab, darauf wartet ein
+    `.fertig` kommt zuletzt; telrise legt `info.json` kurz davor oder danach ab, darauf wartet ein
     frisches `.fertig` bis zu `warten` Sekunden (Standard INFO_WARTEN)."""
     if not EINGANG.is_dir():
         return
@@ -1098,7 +1098,7 @@ def worker() -> None:
 
 
 def housekeeping() -> None:
-    """Statusdatei fuer cme-web, alte Aufnahmen und Reste loeschen."""
+    """Statusdatei fuer telrise, alte Aufnahmen und Reste loeschen."""
     last_clean = 0.0
     while True:
         try:
@@ -1147,10 +1147,10 @@ def main() -> None:
     funktionen = [housekeeping, eingang]
     if HOST_IP:
         funktionen += [udp_server, tcp_server, watchdog, worker, control]
-        log(f"cme-recorder {VERSION}: SIP {HOST_IP}:{SIP_PORT} (UDP/TCP), RTP {RTP_START}-{RTP_END}, "
+        log(f"telrise-recorder {VERSION}: SIP {HOST_IP}:{SIP_PORT} (UDP/TCP), RTP {RTP_START}-{RTP_END}, "
             f"nur von {', '.join(sorted(CME_IPS)) or 'allen'}")
     else:
-        log(f"cme-recorder {VERSION}: HOST_IP (VM_HOST_IP) fehlt - kein SIPREC, nur Eingang {EINGANG}")
+        log(f"telrise-recorder {VERSION}: HOST_IP (VM_HOST_IP) fehlt - kein SIPREC, nur Eingang {EINGANG}")
     for fn in funktionen:
         threading.Thread(target=fn, daemon=True, name=fn.__name__).start()
     while True:

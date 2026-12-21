@@ -1,4 +1,4 @@
-// ui_log.cpp – Protokollfenster (letzte Zeilen inkl. SIP-Nachrichten); die Datei liegt in %APPDATA%\CME Phone.
+// ui_log.cpp – Protokollfenster (letzte Zeilen inkl. SIP-Nachrichten); die Datei liegt in %APPDATA%\Telrise Softphone.
 #include "app.h"
 #include <shellapi.h>
 
@@ -76,7 +76,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 void ShowLog()
 {
 	if (!g_win) {
-		g_win = ReiterBereichErzeugen(L"CMEPhoneLog", Proc);   // Reiter „Protokoll“ im Hauptfenster
+		g_win = ReiterBereichErzeugen(L"TelriseLog", Proc);   // Reiter „Protokoll“ im Hauptfenster
 		g_edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE |
 		                         ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL, 0, 0, 10, 10, g_win, nullptr, g_app.inst, nullptr);
 		SendMessageW(g_edit, EM_SETLIMITTEXT, 0, 0);

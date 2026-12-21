@@ -69,10 +69,10 @@ def i9():
     pruefe(s == 403, f"I9: http://{SERVER}/ von außen: {s} statt 403")
     s, _ = ruf(f"https://{SERVER}/auth/local", "POST", {"username": "admin", "password": "x"})
     pruefe(s == 403, f"I9: Anmeldung über Traefik von außen: {s} statt 403")
-    for kopf in ({"X-Forwarded-For": "127.0.0.1"}, {"X-Forwarded-For": "192.168.1.5", "X-Real-Ip": "192.168.1.5"}):
+    for kopf in ({"X-Forwarded-For": "127.0.0.1"}, {"X-Forwarded-For": "192.168.10.5", "X-Real-Ip": "192.168.10.5"}):
         s, _ = ruf(f"https://{SERVER}/", kopf=kopf)
         pruefe(s == 403, f"I9: gefälschtes {kopf}: {s} statt 403")
-    # direkt an cme-web (:8080, an Traefik vorbei): X-Forwarded-For übernimmt cme-web nur von Traefiks Adresse
+    # direkt an telrise (:8080, an Traefik vorbei): X-Forwarded-For übernimmt telrise nur von Traefiks Adresse
     s, d = ruf(f"http://{SERVER}:8080/auth/local", "POST", {"username": "admin", "password": "x"},
                kopf={"X-Forwarded-For": "127.0.0.1", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "localhost"})
     pruefe(s == 403, f"I9: direkt :8080 mit X-Forwarded-For 127.0.0.1: {s} {d} statt 403")

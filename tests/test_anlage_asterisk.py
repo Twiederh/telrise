@@ -2,15 +2,15 @@
 import contextlib, io, os, sys, tempfile, threading, time
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
 os.environ.pop("CME_HOST", None)
 os.environ["MENUE_SPRACHE_ERSATZ"] = "1"           # Sprachausgabe: 1 s Stille statt Piper
 os.environ.update(SPRACHE_HOST="127.0.0.1", SPRACHE_PORT="9")   # Spracherkennung: niemand hört dort
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 import anlage_asterisk
-import cme_web
+import telrise
 
 
 def check(cond, msg):
@@ -43,7 +43,7 @@ class Router(anlage_asterisk.KeineCme):
         return super().show(*a, **k)
 
 
-app = cme_web.create_app(Router())
+app = telrise.create_app(Router())
 c = app.test_client()
 an = app.config["ANLAGE"]
 
@@ -80,7 +80,7 @@ for falsch in ("7", "123456", "021", "110", "112", "115", "11", "2a", "*8"):
 nein("anschluss", "24", "Standort", neu=True, name="x", standort=9)
 nein("anschluss", "24", "gibt es nicht", name="x", standort=1)
 nein("anschluss", "24", "Name", neu=True, name="", standort=1)
-nein("anschluss", "21", "Rufnummer", name="x", standort=1, abgehend="+4961871234")
+nein("anschluss", "21", "Rufnummer", name="x", standort=1, abgehend="+4930271234")
 ok("anschluss", "22", name="Küche unten", standort=1)
 
 # --- Gruppen ---
@@ -94,9 +94,9 @@ nein("gruppe", "31", "Sekunden", neu=True, name="x", mitglieder=["21"], sekunden
 nein("gruppe", "31", "Sekunden", neu=True, name="x", mitglieder=["21"], sekunden="viel")
 
 # --- Standorte ---
-s, j = put("standort", "neu", name="Lager", vorwahl="06187")
+s, j = put("standort", "neu", name="Lager", vorwahl="03027")
 check(s == 200 and j["id"] == 2, "zweiter Standort")
-check([x["vorwahl"] for x in c.get("/api/anlage").get_json()["standorte"]] == ["", "6187"], "Vorwahl ohne führende Null")
+check([x["vorwahl"] for x in c.get("/api/anlage").get_json()["standorte"]] == ["", "3027"], "Vorwahl ohne führende Null")
 nein("standort", "neu", "Vorwahl", name="x", vorwahl="abc")
 nein("standort", "9", "gibt es nicht", name="x")
 check(c.delete("/api/anlage/standort/1").status_code == 400, "Standort mit Anschlüssen bleibt")
@@ -125,7 +125,7 @@ check({x["name"]: x["art"] for x in liste.get_json()["devices"]} == {"LABa": "ap
 check("password" not in liste.get_data(as_text=True), "Liste ohne Kennwort")
 check("password" not in c.get("/api/anlage").get_data(as_text=True), "Anlage ohne Kennwort")
 z = c.get(G + "/LABgig/zugang").get_json()
-check(z["ok"] and z["server"] == "192.168.1.110" and z["port"] == 5062 and z["domain"] == "anlage.test"
+check(z["ok"] and z["server"] == "192.168.10.110" and z["port"] == 5062 and z["domain"] == "anlage.test"
       and z["username"] == "LABgig" and z["number"] == "21" and len(z["password"]) == 12, "Zugangsdaten zum Abtippen")
 check(z["password"] not in c.get(G).get_data(as_text=True), "Kennwort nicht in der Liste")
 r = c.get(G + "/LABgig/zugang")
@@ -153,14 +153,14 @@ def link_url(basis):
     with contextlib.redirect_stdout(io.StringIO()):
         r = c.post(G + "/LABa/onboarding", json={}, base_url=basis).get_json()
     return parse_qs(urlparse(r["link"]).query)["url"][0]
-check(link_url("http://telefon.example.com:8080") == "http://192.168.1.110:8080", "Link über http: IP statt Name")
-check(link_url("http://192.168.1.50:8080") == "http://192.168.1.50:8080", "Link über http: IP bleibt")
+check(link_url("http://telefon.example.com:8080") == "http://192.168.10.110:8080", "Link über http: IP statt Name")
+check(link_url("http://192.168.10.50:8080") == "http://192.168.10.50:8080", "Link über http: IP bleibt")
 check(link_url("https://telefon.example.com") == "https://telefon.example.com", "Link über https: Name bleibt")
-os.environ["CME_PUBLIC_URL"] = "https://cme.example.com/"
-check(link_url("http://telefon.example.com:8080") == "https://cme.example.com", "CME_PUBLIC_URL gilt vor allem")
-os.environ["CME_PUBLIC_URL"] = "http://cme.example.com:8080"
-check(link_url("http://telefon.example.com:8080") == "http://192.168.1.110:8080", "auch CME_PUBLIC_URL mit http: IP")
-del os.environ["CME_PUBLIC_URL"]
+os.environ["TELRISE_PUBLIC_URL"] = "https://telrise.example.com/"
+check(link_url("http://telefon.example.com:8080") == "https://telrise.example.com", "TELRISE_PUBLIC_URL gilt vor allem")
+os.environ["TELRISE_PUBLIC_URL"] = "http://telrise.example.com:8080"
+check(link_url("http://telefon.example.com:8080") == "http://192.168.10.110:8080", "auch TELRISE_PUBLIC_URL mit http: IP")
+del os.environ["TELRISE_PUBLIC_URL"]
 check(c.post(G + "/LABa/number", json={"dn": "22"}).get_json()["number"] == "22", "Nummer ändern")
 c.post(G + "/LABa/number", json={"dn": "21"})
 pw = Path(d + "/push/flexisip-passwd").read_text()
@@ -275,25 +275,25 @@ check({k: l[k] for k in ("port", "transport", "anmelden", "format", "gerufen", "
           "minuten": 120, "gleichzeitig": 2}, "Vorgaben für Provider")
 check(l["kennwort_gesetzt"] and l["kennwort_lesbar"] and "kennwort" not in l, "Kennwort nur als Zustand")
 check(ami.befehle[-1] == "module reload res_pjsip.so", "Leitungen neu geladen")
-s, j = put("leitung", "neu", name="Box", art="fritzbox", standort=1, host="192.168.1.1", benutzer="620", kennwort=PW + "2")
+s, j = put("leitung", "neu", name="Box", art="fritzbox", standort=1, host="192.168.10.1", benutzer="620", kennwort=PW + "2")
 l = leitungen()[2]
 check((l["format"], l["gerufen"], l["absender"]) == ("national", "fest", "konto"), "Vorgaben für Fritz!Box")
 s, j = put("leitung", "neu", name="TK", art="trunk", standort=1, host="10.0.0.5")
 check(s == 200 and leitungen()[3]["anmelden"] == 0 and not leitungen()[3]["kennwort_gesetzt"], "TK-Anlage ohne Anmeldung")
 # Art wechseln (Assistent „Ändern“: Fritz!Box → TK-Anlage): Vorgaben der neuen Art statt der alten Werte
-s, j = put("leitung", "neu", name="Wechsel", art="fritzbox", standort=1, host="192.168.1.2", benutzer="621", kennwort=PW)
+s, j = put("leitung", "neu", name="Wechsel", art="fritzbox", standort=1, host="192.168.10.2", benutzer="621", kennwort=PW)
 wid = j["id"]
-s, j = put("leitung", str(wid), art="trunk", name="Wechsel", host="192.168.1.3", benutzer="621", kennwort="")
+s, j = put("leitung", str(wid), art="trunk", name="Wechsel", host="192.168.10.3", benutzer="621", kennwort="")
 l = leitungen()[wid]
 check(s == 200 and (l["anmelden"], l["gerufen"], l["absender"], l["format"]) == (0, "ruri", "from", "e164"),
       f"Art gewechselt: Vorgaben der TK-Anlage ({s} {j} {l})")
-s, j = put("leitung", str(wid), art="trunk", name="Wechsel", host="192.168.1.3", gerufen="to")
+s, j = put("leitung", str(wid), art="trunk", name="Wechsel", host="192.168.10.3", gerufen="to")
 check(s == 200 and leitungen()[wid]["gerufen"] == "to" and leitungen()[wid]["anmelden"] == 0, "gleiche Art: eigene Werte bleiben")
 check(c.delete(f"/api/anlage/leitung/{wid}").status_code == 200, "Wechsel-Leitung gelöscht")
 # Rufnummern des Anbieters an der Leitung (Auswahl bei den Anschlüssen)
-s, j = put("leitung", "3", rufnummern="+49 6187 1111, 4961871112;061871113")
-check(s == 200 and leitungen()[3]["nummern"] == ["+4961871111", "+4961871112", "+4961871113"], f"Rufnummern der Leitung ({s} {j})")
-s, j = put("leitung", "3", rufnummern="+4961871111, Unsinn")
+s, j = put("leitung", "3", rufnummern="+49 3027 1111, 4930271112;030271113")
+check(s == 200 and leitungen()[3]["nummern"] == ["+4930271111", "+4930271112", "+4930271113"], f"Rufnummern der Leitung ({s} {j})")
+s, j = put("leitung", "3", rufnummern="+4930271111, Unsinn")
 check(s == 400 and "Unsinn" in j["error"] and len(leitungen()[3]["nummern"]) == 3, "ungültige Rufnummer abgelehnt, nichts geändert")
 s, j = put("leitung", "3", rufnummern="")
 check(s == 200 and leitungen()[3]["nummern"] == [], "Rufnummern geleert")
@@ -310,7 +310,7 @@ check(l["name"] == "Amt 2" and l["minuten"] == 60 and l["host"] == "sip.example.
 ok("leitung", "1", kennwort="")
 check(leitungen()[1]["kennwort_gesetzt"], "leeres Feld ändert das Kennwort nicht")
 basis = dict(name="x", art="sip", standort=1, host="h.example", benutzer="u", kennwort="p")
-for feld, wert, teil in (("host", "", "Server"), ("host", "a b", "Server"), ("host", "192.168.1.110", "Server"), ("port", 0, "Port"), ("port", "x", "Port"),
+for feld, wert, teil in (("host", "", "Server"), ("host", "a b", "Server"), ("host", "192.168.10.110", "Server"), ("port", 0, "Port"), ("port", "x", "Port"),
                          ("transport", "ws", "Transport"), ("art", "isdn", "Art"), ("standort", 9, "Standort"), ("format", "x", "Format"),
                          ("gerufen", "x", "Rufnummer"), ("absender", "x", "Absender"), ("minuten", 0, "Minuten"), ("gleichzeitig", 0, "Gespräche"),
                          ("benutzer", "", "Benutzer"), ("kennwort", "", "Kennwort"), ("ausland", "ja", "Ausland"), ("anmelden", "ja", "Anmelden"),
@@ -353,73 +353,73 @@ check(not any("tk.example.net" in h["text"] for h in c.get("/api/anlage").get_js
 check(c.delete(f"/api/anlage/leitung/{tk2}").status_code == 200 and lt.read_text() == "10.0.0.5 3\n", "gelöscht: Adressen weg")
 
 # --- Rufnummern ---
-ok("rufnummer", "+4961871111", neu=True, leitung=1, ziel="21")
-ok("rufnummer", "+4961872222", neu=True, leitung=2, ziel="30")
-nein("rufnummer", "+4961871111", "schon", neu=True, leitung=1, ziel="21")
-nein("rufnummer", "061871111", "+49", neu=True, leitung=1, ziel="21")
-nein("rufnummer", "+4961873333", "Leitung", neu=True, leitung=9, ziel="21")
-nein("rufnummer", "+4961873333", "99", neu=True, leitung=1, ziel="99")
-nein("rufnummer", "+4961873333", "gibt es nicht", leitung=1, ziel="21")
-nein("rufnummer", "+4961873333", "eine Rufnummer", neu=True, leitung=2, ziel="21")
-ok("rufnummer", "+4961873333", neu=True, leitung=1, ziel="22")
+ok("rufnummer", "+4930271111", neu=True, leitung=1, ziel="21")
+ok("rufnummer", "+4930272222", neu=True, leitung=2, ziel="30")
+nein("rufnummer", "+4930271111", "schon", neu=True, leitung=1, ziel="21")
+nein("rufnummer", "030271111", "+49", neu=True, leitung=1, ziel="21")
+nein("rufnummer", "+4930273333", "Leitung", neu=True, leitung=9, ziel="21")
+nein("rufnummer", "+4930273333", "99", neu=True, leitung=1, ziel="99")
+nein("rufnummer", "+4930273333", "gibt es nicht", leitung=1, ziel="21")
+nein("rufnummer", "+4930273333", "eine Rufnummer", neu=True, leitung=2, ziel="21")
+ok("rufnummer", "+4930273333", neu=True, leitung=1, ziel="22")
 # Kurznummern gibt es nicht mehr: Feld kurz wird nicht gespeichert, 286 bleibt frei
-ok("rufnummer", "+4961874191386", neu=True, leitung=1, ziel="22", kurz="286")
+ok("rufnummer", "+4930274191386", neu=True, leitung=1, ziel="22", kurz="286")
 check("exten => 286," not in f.read_text(), "kurz im Body ohne Wirkung")
-check(c.delete("/api/anlage/rufnummer/+4961874191386").get_json()["ok"], "Rufnummer weg")
+check(c.delete("/api/anlage/rufnummer/+4930274191386").get_json()["ok"], "Rufnummer weg")
 # Rufnummer am Anschluss: die E.164 ist die Nummer des Anschlusses, die Anschlussnummer die interne Schattennummer
 def anschl(nr):
     return next(a for a in c.get("/api/anlage").get_json()["anschluesse"] if a["nummer"] == nr)
 def ruf(e164):
     return next((r for r in c.get("/api/anlage").get_json()["rufnummern"] if r["e164"] == e164), None)
-ok("anschluss", "286", neu=True, name="Wiederhold", standort=1, rufnummer="+4961874191286", leitung=1)
+ok("anschluss", "286", neu=True, name="Muster", standort=1, rufnummer="+4930274191286", leitung=1)
 a = anschl("286")
-check(a["rufnummer"] == "+4961874191286" and a["leitung"] == 1 and a["abgehend"] == "+4961874191286", f"Rufnummer am Anschluss {a}")
-check(ruf("+4961874191286")["ziel"] == "286" and "exten => +4961874191286," in f.read_text(), "Rufnummer-Zeile ziel 286, im Wählplan")
-nein("anschluss", "288", "gehört schon zu", neu=True, name="X", standort=1, rufnummer="+4961872222", leitung=1)
+check(a["rufnummer"] == "+4930274191286" and a["leitung"] == 1 and a["abgehend"] == "+4930274191286", f"Rufnummer am Anschluss {a}")
+check(ruf("+4930274191286")["ziel"] == "286" and "exten => +4930274191286," in f.read_text(), "Rufnummer-Zeile ziel 286, im Wählplan")
+nein("anschluss", "288", "gehört schon zu", neu=True, name="X", standort=1, rufnummer="+4930272222", leitung=1)
 check(not any(a["nummer"] == "288" for a in c.get("/api/anlage").get_json()["anschluesse"]), "abgelehnt: Anschluss nicht angelegt")
-nein("anschluss", "286", "Leitung", name="Wiederhold", standort=1, rufnummer="+4961874191286")
-nein("anschluss", "286", "eine Rufnummer", name="Wiederhold", standort=1, rufnummer="+4961874191286", leitung=2)
-nein("anschluss", "286", "+49", name="Wiederhold", standort=1, rufnummer="061874191286", leitung=1)
-ok("anschluss", "286", name="Wiederhold", standort=1)
-check(anschl("286")["rufnummer"] == "+4961874191286", "ohne Feld rufnummer bleibt sie")
-ok("anschluss", "286", name="Wiederhold", standort=1, rufnummer="+4961874191287", leitung=1)
-check(ruf("+4961874191286") is None and anschl("286")["rufnummer"] == "+4961874191287", "Wechsel: alte Zeile weg")
-ok("rufnummer", "+4961874191287", leitung=1, ziel="30")
+nein("anschluss", "286", "Leitung", name="Muster", standort=1, rufnummer="+4930274191286")
+nein("anschluss", "286", "eine Rufnummer", name="Muster", standort=1, rufnummer="+4930274191286", leitung=2)
+nein("anschluss", "286", "+49", name="Muster", standort=1, rufnummer="030274191286", leitung=1)
+ok("anschluss", "286", name="Muster", standort=1)
+check(anschl("286")["rufnummer"] == "+4930274191286", "ohne Feld rufnummer bleibt sie")
+ok("anschluss", "286", name="Muster", standort=1, rufnummer="+4930274191287", leitung=1)
+check(ruf("+4930274191286") is None and anschl("286")["rufnummer"] == "+4930274191287", "Wechsel: alte Zeile weg")
+ok("rufnummer", "+4930274191287", leitung=1, ziel="30")
 check(anschl("286")["rufnummer"] == "", "zeigt die Rufnummer auf etwas anderes, ist sie nicht mehr die eigene")
-ok("anschluss", "286", name="Wiederhold", standort=1, rufnummer="+4961874191286", leitung=1)
-check(ruf("+4961874191287")["ziel"] == "30", "Wechsel: Zeile, die auf die Gruppe zeigt, bleibt")
-check(c.delete("/api/anlage/rufnummer/+4961874191287").get_json()["ok"], "Hilfsnummer weg")
+ok("anschluss", "286", name="Muster", standort=1, rufnummer="+4930274191286", leitung=1)
+check(ruf("+4930274191287")["ziel"] == "30", "Wechsel: Zeile, die auf die Gruppe zeigt, bleibt")
+check(c.delete("/api/anlage/rufnummer/+4930274191287").get_json()["ok"], "Hilfsnummer weg")
 # Rufnummer berichtigen (Feld nummer): die Anschlüsse darunter ziehen mit, im Wählplan steht nur die neue
-nein("rufnummer", "+4961874191286", "schon", nummer="+4961872222", leitung=1, ziel="286")
-nein("rufnummer", "+4961874191286", "+49", nummer="0618", leitung=1, ziel="286")
-nein("rufnummer", "+4961874191286", "eine Rufnummer", nummer="+4961874191289", leitung=2, ziel="286")
-check(ruf("+4961874191286") and ruf("+4961874191289") is None, "abgelehnt: nichts geändert")
-ok("rufnummer", "+4961872222", nummer="+4961872223", leitung=2, ziel="30")
-ok("rufnummer", "+4961872223", nummer="+4961872222", leitung=2, ziel="30")
-ok("rufnummer", "+4961874191286", nummer="+4961874191289", leitung=1, ziel="286")
-check(ruf("+4961874191286") is None and anschl("286")["rufnummer"] == anschl("286")["abgehend"] == "+4961874191289"
-      and "+4961874191286" not in f.read_text() and "exten => +4961874191289," in f.read_text(), "Rufnummer berichtigt")
-ok("rufnummer", "+4961874191289", nummer="+4961874191286", leitung=1, ziel="286")
-ok("anschluss", "286", name="Wiederhold", standort=1, rufnummer="", abgehend="")
-check(ruf("+4961874191286") is None and anschl("286")["abgehend"] is None, "Rufnummer geleert: Zeile weg, abgehend leer")
-ok("anschluss", "286", name="Wiederhold", standort=1, abgehend="+4961872222")
-check(anschl("286")["rufnummer"] == "" and anschl("286")["abgehend"] == "+4961872222", "Hauptnummer als Nummer nach draußen ist keine eigene")
-ok("anschluss", "286", name="Wiederhold", standort=1, rufnummer="+4961874191286", leitung=1, abgehend="+4961872222")
-check(anschl("286")["abgehend"] == "+4961874191286", "mit eigener Rufnummer ist abgehend fest diese")
+nein("rufnummer", "+4930274191286", "schon", nummer="+4930272222", leitung=1, ziel="286")
+nein("rufnummer", "+4930274191286", "+49", nummer="0618", leitung=1, ziel="286")
+nein("rufnummer", "+4930274191286", "eine Rufnummer", nummer="+4930274191289", leitung=2, ziel="286")
+check(ruf("+4930274191286") and ruf("+4930274191289") is None, "abgelehnt: nichts geändert")
+ok("rufnummer", "+4930272222", nummer="+4930272223", leitung=2, ziel="30")
+ok("rufnummer", "+4930272223", nummer="+4930272222", leitung=2, ziel="30")
+ok("rufnummer", "+4930274191286", nummer="+4930274191289", leitung=1, ziel="286")
+check(ruf("+4930274191286") is None and anschl("286")["rufnummer"] == anschl("286")["abgehend"] == "+4930274191289"
+      and "+4930274191286" not in f.read_text() and "exten => +4930274191289," in f.read_text(), "Rufnummer berichtigt")
+ok("rufnummer", "+4930274191289", nummer="+4930274191286", leitung=1, ziel="286")
+ok("anschluss", "286", name="Muster", standort=1, rufnummer="", abgehend="")
+check(ruf("+4930274191286") is None and anschl("286")["abgehend"] is None, "Rufnummer geleert: Zeile weg, abgehend leer")
+ok("anschluss", "286", name="Muster", standort=1, abgehend="+4930272222")
+check(anschl("286")["rufnummer"] == "" and anschl("286")["abgehend"] == "+4930272222", "Hauptnummer als Nummer nach draußen ist keine eigene")
+ok("anschluss", "286", name="Muster", standort=1, rufnummer="+4930274191286", leitung=1, abgehend="+4930272222")
+check(anschl("286")["abgehend"] == "+4930274191286", "mit eigener Rufnummer ist abgehend fest diese")
 # Nutzt ein anderer Anschluss oder ein Fax die eigene Rufnummer als Nummer nach draußen, darf sie nicht still verschwinden
-ok("anschluss", "22", name="Keller", standort=1, abgehend="+4961874191286")
-for w in ({"rufnummer": "", "abgehend": ""}, {"rufnummer": "+4961874191289", "leitung": 1}):
-    nein("anschluss", "286", "Wird noch benutzt: Anschluss 22", name="Wiederhold", standort=1, **w)
-    check(anschl("286")["rufnummer"] == "+4961874191286" and ruf("+4961874191286"), f"abgelehnt: eigene Rufnummer bleibt ({w})")
+ok("anschluss", "22", name="Keller", standort=1, abgehend="+4930274191286")
+for w in ({"rufnummer": "", "abgehend": ""}, {"rufnummer": "+4930274191289", "leitung": 1}):
+    nein("anschluss", "286", "Wird noch benutzt: Anschluss 22", name="Muster", standort=1, **w)
+    check(anschl("286")["rufnummer"] == "+4930274191286" and ruf("+4930274191286"), f"abgelehnt: eigene Rufnummer bleibt ({w})")
 r = c.delete("/api/anlage/anschluss/286")
-check(r.status_code == 400 and "Anschluss 22" in r.get_json()["error"] and ruf("+4961874191286"), f"Löschen abgelehnt: {r.get_json()}")
+check(r.status_code == 400 and "Anschluss 22" in r.get_json()["error"] and ruf("+4930274191286"), f"Löschen abgelehnt: {r.get_json()}")
 ok("anschluss", "22", name="Keller", standort=1, abgehend="")
 # „fest“: Wechsel der eigenen Rufnummer auf derselben Leitung (die alte fällt weg, also bleibt es eine)
 ok("leitung", "3", gerufen="fest")
-ok("anschluss", "286", name="Wiederhold", standort=1, rufnummer="+4961874191290", leitung=3)
-ok("anschluss", "286", name="Wiederhold", standort=1, rufnummer="+4961874191291", leitung=3)
-check(ruf("+4961874191290") is None and anschl("286")["rufnummer"] == "+4961874191291", "fest: Wechsel auf derselben Leitung")
-ok("anschluss", "286", name="Wiederhold", standort=1, rufnummer="+4961874191286", leitung=1)
+ok("anschluss", "286", name="Muster", standort=1, rufnummer="+4930274191290", leitung=3)
+ok("anschluss", "286", name="Muster", standort=1, rufnummer="+4930274191291", leitung=3)
+check(ruf("+4930274191290") is None and anschl("286")["rufnummer"] == "+4930274191291", "fest: Wechsel auf derselben Leitung")
+ok("anschluss", "286", name="Muster", standort=1, rufnummer="+4930274191286", leitung=1)
 ok("leitung", "3", gerufen="ruri")
 # Scheitert das Schreiben des Anschlusses, bleibt auch die Rufnummer (eine Transaktion)
 import sqlite3 as _sq
@@ -433,26 +433,26 @@ class _Kaputt:
     def __getattr__(s, n): return getattr(s.c, n)
 an.db.anlage = lambda: _Kaputt(_alt())
 try:
-    s_, j_ = put("anschluss", "286", name="Wiederhold", standort=1, rufnummer="+4961874191292", leitung=1)
+    s_, j_ = put("anschluss", "286", name="Muster", standort=1, rufnummer="+4930274191292", leitung=1)
 finally:
     an.db.anlage = _alt
-check(s_ != 200 and ruf("+4961874191286") and ruf("+4961874191292") is None and anschl("286")["abgehend"] == "+4961874191286",
+check(s_ != 200 and ruf("+4930274191286") and ruf("+4930274191292") is None and anschl("286")["abgehend"] == "+4930274191286",
       f"Fehler beim Schreiben: nichts geändert ({s_} {j_})")
-check(c.delete("/api/anlage/anschluss/286").get_json()["ok"] and ruf("+4961874191286") is None, "Löschen nimmt die eigene Rufnummer mit")
+check(c.delete("/api/anlage/anschluss/286").get_json()["ok"] and ruf("+4930274191286") is None, "Löschen nimmt die eigene Rufnummer mit")
 nein("leitung", "1", "höchstens eine Rufnummer", gerufen="fest")
-ok("rufnummer", "+4961871111", leitung=1, ziel="30")
-ok("anschluss", "21", name="Thomas", standort=1, abgehend="+4961871111")
-for pfad, teil in (("rufnummer/+4961871111", "21"), ("leitung/1", "+4961871111"), ("gruppe/30", "+4961871111")):
+ok("rufnummer", "+4930271111", leitung=1, ziel="30")
+ok("anschluss", "21", name="Thomas", standort=1, abgehend="+4930271111")
+for pfad, teil in (("rufnummer/+4930271111", "21"), ("leitung/1", "+4930271111"), ("gruppe/30", "+4930271111")):
     r = c.delete("/api/anlage/" + pfad)
     check(r.status_code == 400 and teil in r.get_json()["error"], f"{pfad} wird noch benutzt: {r.get_json()['error']}")
-ok("standort", "1", name="Zentrale", vorwahl="6187", notruf_leitung=3)
+ok("standort", "1", name="Zentrale", vorwahl="3027", notruf_leitung=3)
 check(put("standort", "1", name="Zentrale", notruf_leitung=9)[0] == 400, "Notrufleitung muss es geben")
-ok("standort", "1", name="Zentrale", vorwahl="6187")
+ok("standort", "1", name="Zentrale", vorwahl="3027")
 check(c.get("/api/anlage").get_json()["standorte"][0]["notruf_leitung"] == 3, "Notrufleitung bleibt ohne Angabe")
 check("Zentrale" in c.delete("/api/anlage/leitung/3").get_json()["error"], "Notrufleitung wird noch benutzt")
-ok("standort", "1", name="Zentrale", vorwahl="6187", notruf_leitung=None)
+ok("standort", "1", name="Zentrale", vorwahl="3027", notruf_leitung=None)
 
-# --- Leitung am Rand-Proxy: Asterisk meldet sich nicht selbst an, schickt über Kamailio mit cme-st (der Rand meldet an) ---
+# --- Leitung am Rand-Proxy: Asterisk meldet sich nicht selbst an, schickt über Kamailio mit telrise-st (der Rand meldet an) ---
 s, j = put("standort", "neu", name="Rand", art="rand", proxy_adresse="rand.example.test")
 rid = j["id"]
 # Öffentliche IP-Adresse hinter einem Router: gespeichert, bleibt ohne Angabe, leer entfernt sie
@@ -462,7 +462,7 @@ _r = dict(name="Rand", proxy_adresse="rand.example.test")
 ok("standort", str(rid), **_r, oeffentlich="203.0.113.5")
 ok("standort", str(rid), **_r)
 check(_oeff() == "203.0.113.5", "öffentliche Adresse gespeichert, bleibt ohne Angabe")
-nein("standort", str(rid), "nicht erreichbar", **_r, oeffentlich="192.168.2.112")
+nein("standort", str(rid), "nicht erreichbar", **_r, oeffentlich="192.168.30.112")
 nein("standort", str(rid), "IPv4", **_r, oeffentlich="proxy.example.de")
 check(_oeff() == "203.0.113.5", "abgelehnt: alter Wert bleibt")
 ok("standort", str(rid), **_r, oeffentlich="")
@@ -471,16 +471,16 @@ s, j = put("leitung", "neu", name="Randamt", art="provider", standort=rid, host=
 check(s == 200, f"Leitung am Rand angelegt {j}")
 rl = j["id"]
 teil = pj.read_text().split(f"[leitung-{rl}]", 1)[1].split("\n; ", 1)[0]
-check(f"outbound_proxy = sip:192.168.1.110:5064\;lr\;cme-st={rid}\;cme-ln={rl}\n" in teil and "transport = transport-udp\n" in teil,
-      f"Rand: über Kamailio mit cme-st und cme-ln {teil}")
-# Mehrfachanmeldung: die Zentrale meldet zusätzlich selbst an, direkt über Kamailio (ohne cme-st); abgehend über den Rand
+check(f"outbound_proxy = sip:192.168.10.110:5064\;lr\;telrise-st={rid}\;telrise-ln={rl}\n" in teil and "transport = transport-udp\n" in teil,
+      f"Rand: über Kamailio mit telrise-st und telrise-ln {teil}")
+# Mehrfachanmeldung: die Zentrale meldet zusätzlich selbst an, direkt über Kamailio (ohne telrise-st); abgehend über den Rand
 reg = pj.read_text().split("; Randamt", 1)[1].split("type = registration", 1)
-check(len(reg) == 2 and f"outbound_proxy = sip:192.168.1.110:5064\;lr\;cme-ln={rl}\n" in reg[1].split("\n; ", 1)[0]
-      and "transport = transport-leitung\n" in reg[1].split("\n; ", 1)[0] and "cme-st=" not in reg[1].split("\n; ", 1)[0],
+check(len(reg) == 2 and f"outbound_proxy = sip:192.168.10.110:5064\;lr\;telrise-ln={rl}\n" in reg[1].split("\n; ", 1)[0]
+      and "transport = transport-leitung\n" in reg[1].split("\n; ", 1)[0] and "telrise-st=" not in reg[1].split("\n; ", 1)[0],
       "Rand mit Mehrfachanmeldung: Zentrale meldet direkt über Kamailio an")
 check("[transport-leitung]" in pj.read_text(), "transport-leitung für die direkte Anmeldung")
-check(f"match_header = X-CME-Amt-Leitung: {rl}\n" in teil and "match = sip.rand.test" not in teil, "Rand: erkannt an X-CME-Amt-Leitung")
-check("deny = 0.0.0.0/0.0.0.0\n" in teil and "permit = 192.168.1.110/255.255.255.255\n" in teil, "Rand: nur von Kamailio")
+check(f"match_header = X-Telrise-Amt-Leitung: {rl}\n" in teil and "match = sip.rand.test" not in teil, "Rand: erkannt an X-Telrise-Amt-Leitung")
+check("deny = 0.0.0.0/0.0.0.0\n" in teil and "permit = 192.168.10.110/255.255.255.255\n" in teil, "Rand: nur von Kamailio")
 check("t38_udptl = yes\n" in teil and "qualify_frequency" not in teil, "Rand: T.38 ab Werk an, keine Nachfrage")
 check(f"[leitung-{rl}]\ntype = aor\ncontact = sip:sip.rand.test:5060\n" in pj.read_text(), "Rand: aor mit dem Server")
 l = leitungen()[rl]
@@ -563,12 +563,12 @@ check(an._tunnel_weg == T0, "unbekannt dazwischen setzt nichts zurück")
 an.ersatz_pruefen(T0 + 330, {"zeit": T0 + 330, "peers": {"PUBRAND": T0 - 200}})
 teil = pj.read_text().split("; Randamt", 1)[1].split("\n; ", 1)[0]
 check(an.ersatz.angemeldet() == {rl} and f"pjsip send register leitung-{rl}" in ami.befehle, f"Ersatz: angemeldet {ami.befehle}")
-check(f"outbound_proxy = sip:192.168.1.110:5064\;lr\;cme-ln={rl}\n" in teil and "cme-st=" not in teil
+check(f"outbound_proxy = sip:192.168.10.110:5064\;lr\;telrise-ln={rl}\n" in teil and "telrise-st=" not in teil
       and "type = registration" in teil and "transport = transport-leitung" in teil, "Ersatz: direkter Weg über Kamailio")
 import standort_proxy as SP
 dz = SP.daten(rid, an.daten(klartext=True), db=an.db, datadir=Path(d + "/push"), ersatz_aktiv=an.ersatz.gemeldet())
 check(next(x for x in dz["rand"]["leitungen"] if x["id"] == rl)["ersatz_aktiv"] is True, "Abruf: ersatz_aktiv = ja")
-# Neustart von cme-web mitten im Ersatz: Stand aus rand-ersatz.json, Anmeldung schon im ersten schreiben()
+# Neustart von telrise mitten im Ersatz: Stand aus rand-ersatz.json, Anmeldung schon im ersten schreiben()
 import json, stat as _stat
 sd = Path(d + "/cfg") / E.ERSATZ_DATEI
 check(sd.is_file() and _stat.S_IMODE(sd.stat().st_mode) == 0o600 and json.loads(sd.read_text())["aktiv"] == [rl]
@@ -582,7 +582,7 @@ def neustart():
 an_alt = an
 an = neustart()
 teil = pj.read_text().split("; Randamt", 1)[1].split("\n; ", 1)[0]
-check(an.ersatz.angemeldet() == {rl} and an._tunnel_weg == T0 and "type = registration" in teil and "cme-st=" not in teil,
+check(an.ersatz.angemeldet() == {rl} and an._tunnel_weg == T0 and "type = registration" in teil and "telrise-st=" not in teil,
       "Neustart im Ersatz: Leitung bleibt angemeldet, keine Lücke")
 check(rl in an.ersatz.gemeldet(), "Neustart im Ersatz: Abruf meldet weiter ersatz_aktiv")
 an.ersatz_pruefen(T0 + 340, None)
@@ -600,7 +600,7 @@ an.ersatz_pruefen(T0 + 700, {"zeit": T0 + 700, "peers": {"PUBRAND": T0 + 690}})
 check(not an.ersatz.angemeldet() and ami.befehle and ami.befehle[0] == f"pjsip send unregister leitung-{rl}",
       f"nach 300 s stabil: erst abmelden {ami.befehle}")
 teil = pj.read_text().split("; Randamt", 1)[1].split("\n; ", 1)[0]
-check(f"cme-st={rid}" in teil and "type = registration" not in teil, "danach wieder über den Rand")
+check(f"telrise-st={rid}" in teil and "type = registration" not in teil, "danach wieder über den Rand")
 check(an.ersatz.gemeldet() == {rl}, "Abruf meldet ersatz_aktiv bis zur Freigabe")
 an = neustart()
 check(not an.ersatz.angemeldet() and an.ersatz.gemeldet() == {rl} and "type = registration" not in
@@ -614,10 +614,10 @@ check(an.ersatz.gemeldet() == set(), "Freigabe vorbei")
 ok("leitung", str(rl), ersatz=0, mehrfach=1)
 an.ersatz_pruefen(T0 + 800, {"zeit": T0 + 800, "peers": {"PUBRAND": T0 + 500}})
 teil = pj.read_text().split("; Randamt", 1)[1].split("\n; ", 1)[0]
-check("cme-st=" not in teil and not an.ersatz.angemeldet(), "Mehrfach, Tunnel weg: direkt hinaus, kein Ersatz")
+check("telrise-st=" not in teil and not an.ersatz.angemeldet(), "Mehrfach, Tunnel weg: direkt hinaus, kein Ersatz")
 an.ersatz_pruefen(T0 + 810, {"zeit": T0 + 810, "peers": {"PUBRAND": T0 + 805}})
 teil = pj.read_text().split("; Randamt", 1)[1].split("\n; ", 1)[0]
-check(f"cme-st={rid}" in teil and "type = registration" in teil, "Mehrfach, Tunnel da: wieder über den Rand, Zentrale angemeldet")
+check(f"telrise-st={rid}" in teil and "type = registration" in teil, "Mehrfach, Tunnel da: wieder über den Rand, Zentrale angemeldet")
 ok("leitung", str(rl), mehrfach=0, ersatz=1)
 # Meldung des Rands im Abruf (?leitungen=…&notbetrieb=…), andere Fassungen still toleriert
 SP.meldung_merken(rid, f"{rl}:1,abc,99999999999:1,7:0,x:y", "1", T0)
@@ -691,18 +691,18 @@ assert SP.update_meldung(rid) is None
 with an.lock:
     an.db.anlage().execute("UPDATE standort SET proxy = 0, wg_pub = NULL, wg_ip = NULL WHERE id = ?", (rid,))
 an.ersatz_pruefen(T0 + 900, None)
-nein("rufnummer", "+4961879999", "Anschluss", neu=True, leitung=rl, ziel="21", notbetrieb_an="30")
-ok("rufnummer", "+4961879999", neu=True, leitung=rl, ziel="30", notbetrieb_an="22")
-check(next(x for x in c.get("/api/anlage").get_json()["rufnummern"] if x["e164"] == "+4961879999")["notbetrieb_an"] == "22", "notbetrieb_an")
+nein("rufnummer", "+4930279999", "Anschluss", neu=True, leitung=rl, ziel="21", notbetrieb_an="30")
+ok("rufnummer", "+4930279999", neu=True, leitung=rl, ziel="30", notbetrieb_an="22")
+check(next(x for x in c.get("/api/anlage").get_json()["rufnummern"] if x["e164"] == "+4930279999")["notbetrieb_an"] == "22", "notbetrieb_an")
 r = c.delete("/api/anlage/anschluss/22")
-check(r.status_code == 400 and "+4961879999 (im Notbetrieb)" in r.get_json()["error"], f"Anschluss als Ersatzziel: Löschen abgelehnt {r.get_json()}")
-ok("rufnummer", "+4961879999", leitung=rl, ziel="30", notbetrieb_an="")
-check(next(x for x in c.get("/api/anlage").get_json()["rufnummern"] if x["e164"] == "+4961879999")["notbetrieb_an"] is None, "leer = NULL")
+check(r.status_code == 400 and "+4930279999 (im Notbetrieb)" in r.get_json()["error"], f"Anschluss als Ersatzziel: Löschen abgelehnt {r.get_json()}")
+ok("rufnummer", "+4930279999", leitung=rl, ziel="30", notbetrieb_an="")
+check(next(x for x in c.get("/api/anlage").get_json()["rufnummern"] if x["e164"] == "+4930279999")["notbetrieb_an"] is None, "leer = NULL")
 # Leitung an die Zentrale holen: wieder mit eigener Anmeldung über Kamailio
 ok("leitung", str(rl), standort=1)
 teil = pj.read_text().split(f"[leitung-{rl}]", 1)[1]
-check("cme-st=" not in teil.split("[leitung-", 1)[0] and "type = registration" in pj.read_text().split(f"; Randamt", 1)[1], "an der Zentrale: Asterisk meldet an")
-check(c.delete("/api/anlage/rufnummer/+4961879999").status_code == 200 and c.delete(f"/api/anlage/leitung/{rl}").status_code == 200
+check("telrise-st=" not in teil.split("[leitung-", 1)[0] and "type = registration" in pj.read_text().split(f"; Randamt", 1)[1], "an der Zentrale: Asterisk meldet an")
+check(c.delete("/api/anlage/rufnummer/+4930279999").status_code == 200 and c.delete(f"/api/anlage/leitung/{rl}").status_code == 200
       and c.delete(f"/api/anlage/standort/{rid}").status_code == 200, "Rand wieder weg")
 sd.write_text("{kaputt")
 check(E.AsteriskAnlage(Path(d + "/cfg")).ersatz.angemeldet() == frozenset(), "kaputter Stand: wie ohne Datei")
@@ -724,7 +724,7 @@ TTS = {"text": "Willkommen. Für die Küche drücken Sie die 1.", "voice": "de_D
 def menues():
     return {m["id"]: m for m in c.get("/api/anlage").get_json()["menues"]}
 def zeilen():
-    return sqlite3.connect(d + "/cfg/cme-web.db").execute("SELECT count(*) FROM menue").fetchone()[0]
+    return sqlite3.connect(d + "/cfg/telrise.db").execute("SELECT count(*) FROM menue").fetchone()[0]
 def mput(key, /, **w):
     w = {"name": "Hauptmenü", "number": "200", "keys": {"1": {"action": "dial", "target": "22"}}, "tts": TTS, **w}
     return put("menue", key, **w)
@@ -745,7 +745,7 @@ check({k: m1[k] for k in ("name", "number", "timeout", "repeats", "direct", "ans
       and m1["keys"] == {"1": {"action": "dial", "target": "22"}} and m1["on_timeout"] == {"action": "hangup"}, f"Menü in /api/anlage {m1}")
 sp = c.get("/api/anlage").get_json()["sprache"]
 check(sp["available"] and any(v["id"] == "de_DE-thorsten-medium" for v in sp["voices"]), "Sprachausgabe in /api/anlage")
-inhalt = json.loads(sqlite3.connect(d + "/cfg/cme-web.db").execute("SELECT inhalt FROM menue").fetchone()[0])
+inhalt = json.loads(sqlite3.connect(d + "/cfg/telrise.db").execute("SELECT inhalt FROM menue").fetchone()[0])
 check(set(inhalt) == {"timeout", "repeats", "direct", "sprache", "namen", "keys", "on_timeout", "on_invalid", "tts", "erzeugt",
                      "erzeugt_saetze"}
       and inhalt["erzeugt"] == TTS and inhalt["sprache"] is False and inhalt["namen"] is False,
@@ -772,7 +772,7 @@ mnein("neu", "Name", number="201", name="")
 for taste in ("_X.", "1,2", "11", "a"):
     mnein("neu", "Taste", number="201", keys={taste: {"action": "dial", "target": "22"}})
 # Ziele
-for ziel in ("+4961871111", "99", "200", "*98", "110"):
+for ziel in ("+4930271111", "99", "200", "*98", "110"):
     mnein("neu", "Durchstellen", number="201", keys={"1": {"action": "dial", "target": ziel}})
 mnein("neu", "Warteschlange auswählen", number="201", keys={"1": {"action": "queue", "target": "1"}})
 mnein("neu", "ungueltige Aktion", number="201", keys={"1": {"action": "zzz", "target": "1"}})
@@ -791,11 +791,11 @@ mnein("1", "Wartezeit", timeout=31)
 check(put("menue", "9", name="x", number="209", tts=TTS)[0] == 400, "Menü, das es nicht gibt")
 
 # Rufnummer zeigt auf ein Menü
-ok("rufnummer", "+4961874444", neu=True, leitung=1, ziel="200")
-check("exten => +4961874444,1,Goto(ivr-1,s,1)" in ext.read_text(), "Rufnummer → Menü")
+ok("rufnummer", "+4930274444", neu=True, leitung=1, ziel="200")
+check("exten => +4930274444,1,Goto(ivr-1,s,1)" in ext.read_text(), "Rufnummer → Menü")
 r = c.delete("/api/anlage/menue/1")
-check(r.status_code == 400 and "Wird noch benutzt: Rufnummer +4961874444" in r.get_json()["error"], f"Menü mit Rufnummer bleibt {r.get_json()}")
-mnein("1", "Wird noch benutzt: Rufnummer +4961874444", number="201")
+check(r.status_code == 400 and "Wird noch benutzt: Rufnummer +4930274444" in r.get_json()["error"], f"Menü mit Rufnummer bleibt {r.get_json()}")
+mnein("1", "Wird noch benutzt: Rufnummer +4930274444", number="201")
 
 # Untermenüs: Kreis erlaubt, auf sich selbst nicht
 s, j = mput("neu", name="Service", number="201", keys={"1": {"action": "ivr", "target": "1"}, "9": {"action": "repeat"}})
@@ -873,7 +873,7 @@ def dazwischen(*a):
     return echt(*a)
 an.sprache.vorlesen, vorher = dazwischen, (wav / "menue-1.wav").read_bytes()
 s, j = mput("1", tts={**TTS, "text": "Zwischendurch"}, keys=TASTEN1)
-inhalt = json.loads(sqlite3.connect(d + "/cfg/cme-web.db").execute("SELECT inhalt FROM menue WHERE id = 1").fetchone()[0])
+inhalt = json.loads(sqlite3.connect(d + "/cfg/telrise.db").execute("SELECT inhalt FROM menue WHERE id = 1").fetchone()[0])
 check(s == 200 and j["ansage_fehler"] == "" and j["ansage_veraltet"] and (wav / "menue-1.wav").read_bytes() == vorher
       and inhalt["tts"]["text"] == "Noch neuer" and inhalt["erzeugt"]["text"] == "Neuer Text", f"überholtes Ergebnis verworfen {j}")
 an.sprache.vorlesen = echt
@@ -898,7 +898,7 @@ an.sprache.vorlesen = echt
 # Löschen entfernt die Ansage
 check(c.delete("/api/anlage/menue/3").get_json()["ok"] and not (wav / "menue-3.wav").exists() and "[ivr-3]" not in ext.read_text(),
       "Menü gelöscht samt Ansage")
-check(c.delete("/api/anlage/rufnummer/+4961874444").get_json()["ok"], "Rufnummer zum Menü gelöscht")
+check(c.delete("/api/anlage/rufnummer/+4930274444").get_json()["ok"], "Rufnummer zum Menü gelöscht")
 ok("menue", "1", name="Hauptmenü", number="200", tts={**TTS, "text": "Neuer Text"}, keys={"1": {"action": "dial", "target": "22"}})
 for i in (2, 1):
     check(c.delete(f"/api/anlage/menue/{i}").get_json()["ok"], f"Menü {i} gelöscht")
@@ -924,7 +924,7 @@ check((wav / f"menue-{mid}.wav").exists() and saetze_da() == SOLL, f"Ansage und 
 check(sorted(g[0] for g in gelesen) == sorted([TTS["text"], menue.UNGUELTIG, "Ich verbinde mit Keller.", "Keller, richtig? Sagen Sie Ja oder drücken Sie die 1.",
       "Tschüss, richtig? Sagen Sie Ja oder drücken Sie die 1."] + [t.format(n) for n in ("Thomas", "Keller", "Anna", "Alle")
       for t in ("Ich verbinde mit {}.", "{}, richtig? Sagen Sie Ja oder drücken Sie die 1.")]), "Texte der Sätze")
-inhalt = json.loads(sqlite3.connect(d + "/cfg/cme-web.db").execute("SELECT inhalt FROM menue WHERE id = ?", (mid,)).fetchone()[0])
+inhalt = json.loads(sqlite3.connect(d + "/cfg/telrise.db").execute("SELECT inhalt FROM menue WHERE id = ?", (mid,)).fetchone()[0])
 check(inhalt["sprache"] and inhalt["namen"] and inhalt["keys"]["1"]["stichworte"] == ["Küche", "Kochen"]
       and inhalt["keys"]["2"]["stichworte"] == ["Tschüss"] and len(inhalt["erzeugt_saetze"]) == len(SOLL), "Stichworte und Schalter im Inhalt")
 mm, j = menues()[mid], c.get("/api/anlage").get_json()
@@ -1022,7 +1022,7 @@ def asterisk(an1, an2, tk):
 ==========================================================================================
 
  leitung-1/sip:sip.example.net:5060                      leitung-1                   {an1}
- leitung-2/sip:192.168.1.1:5060                          leitung-2                   {an2}
+ leitung-2/sip:192.168.10.1:5060                          leitung-2                   {an2}
 
 Objects found: 2
 """, "pjsip show contacts": f"""
@@ -1074,9 +1074,9 @@ def hinweise(zustand="angemeldet", verbraucht=0, ort=None, leitung=None, anschlu
     """Eine vollständig eingerichtete Anlage, davon abweichend nur das Angegebene"""
     l = {"id": 1, "name": "Amt", "standort": 1, "transport": "tls", "ausland": 0, "minuten": 120, "gerufen": "to",
          "anmelden": 1, "host": "sip.example.net", "kennwort_gesetzt": True, "kennwort_lesbar": True, **(leitung or {})}
-    d_ = waehlplan.Daten([{"id": 1, "name": "Zentrale", "vorwahl": "6187", "notruf_leitung": 1, **(ort or {})}],
-                         [{"nummer": "21", "name": "Thomas", "standort": 1, "abgehend": "+4961871111", **(anschluss or {})}], [],
-                         [] if leer else [{"e164": "+4961871111", "leitung": 1, "ziel": "21"}], [] if leer else [l])
+    d_ = waehlplan.Daten([{"id": 1, "name": "Zentrale", "vorwahl": "3027", "notruf_leitung": 1, **(ort or {})}],
+                         [{"nummer": "21", "name": "Thomas", "standort": 1, "abgehend": "+4930271111", **(anschluss or {})}], [],
+                         [] if leer else [{"e164": "+4930271111", "leitung": 1, "ziel": "21"}], [] if leer else [l])
     return [(h["stufe"], h["text"]) for h in anlage_asterisk.hinweise(d_, {1: zustand}, {1: verbraucht})]
 def meldet(liste, stufe, teil):
     check(any(s == stufe and teil in t for s, t in liste), f"{stufe}: {teil} {liste}")
@@ -1165,7 +1165,7 @@ check(raeume()[rid]["aufzeichnen"] is False and "record_" not in cb.read_text(),
 ok("konferenz", str(rid), name="Besprechung", number="300", pin="1234", mpin="0987", max=10, music="default", aufzeichnen=True)
 check(raeume()[rid]["aufzeichnen"] is True, "aufzeichnen gespeichert und gelesen")
 check("record_" not in cb.read_text(), "Aufzeichnung der Anlage aus: Raum zeichnet nicht auf")
-an.db.put("cme-recording", {"enabled": True, "mode": "always", "notice": True, "leitungen": []})
+an.db.put("telrise-recording", {"enabled": True, "mode": "always", "notice": True, "leitungen": []})
 an.schreiben()
 check("record_file=/var/spool/asterisk/aufnahme/konf-%d.wav" % rid in cb.read_text(), "Aufzeichnung an: Profil mit record_file")
 check("Playback(/etc/asterisk/cme/sounds/rec-notice)" not in ext.read_text(), "ohne Ansage-WAV keine Ansage im Raum")
@@ -1178,23 +1178,23 @@ r = c.put("/api/recording/settings", json={"enabled": True, "mode": "always", "n
                                            "mail": False, "retention_days": 90, "min_secs": 3, "emails": {}, "default_email": ""})
 check(r.status_code == 200 and wav.exists(), f"Tab Aufzeichnung kennt die Räume mit Aufzeichnen {r.get_json()}")
 wav.unlink()
-an.db.put("cme-recording", {"enabled": True, "mode": "always", "notice": True, "leitungen": []})
+an.db.put("telrise-recording", {"enabled": True, "mode": "always", "notice": True, "leitungen": []})
 an.schreiben()
 ok("konferenz", str(rid), name="Besprechung", number="300", pin="1234", mpin="0987", max=10, music="default")
 check(raeume()[rid]["aufzeichnen"] is True, "ohne Angabe bleibt aufzeichnen")
 ok("konferenz", str(rid), name="Besprechung", number="300", pin="1234", mpin="0987", max=10, music="default", aufzeichnen=False)
 check(raeume()[rid]["aufzeichnen"] is False and "record_" not in cb.read_text(), "aufzeichnen wieder aus")
-an.db.put("cme-recording", {})
+an.db.put("telrise-recording", {})
 an.schreiben()
-ok("rufnummer", "+4961875555", neu=True, leitung=1, ziel="300")
-check("exten => +4961875555,1,Goto(conf-%d,s,1)" % rid in ext.read_text(), "Rufnummer → Raum")
-nein("konferenz", str(rid), "Wird noch benutzt: Rufnummer +4961875555", name="Besprechung", number="301")
+ok("rufnummer", "+4930275555", neu=True, leitung=1, ziel="300")
+check("exten => +4930275555,1,Goto(conf-%d,s,1)" % rid in ext.read_text(), "Rufnummer → Raum")
+nein("konferenz", str(rid), "Wird noch benutzt: Rufnummer +4930275555", name="Besprechung", number="301")
 s, j = mput("neu", name="Konfmenü", number="201", keys={"1": {"action": "conf", "target": str(rid)}})
 check(s == 200 and j["ok"], f"Menü mit Raum {j}")
 mnein("neu", "Konferenzraum auswählen.", number="202", keys={"1": {"action": "conf", "target": "99"}})
 r = c.delete(f"/api/anlage/konferenz/{rid}")
-check(r.status_code == 400 and "Wird noch benutzt: Rufnummer +4961875555, Menü Konfmenü." in r.get_json()["error"], f"Raum bleibt {r.get_json()}")
-check(c.delete("/api/anlage/rufnummer/+4961875555").get_json()["ok"], "Rufnummer weg")
+check(r.status_code == 400 and "Wird noch benutzt: Rufnummer +4930275555, Menü Konfmenü." in r.get_json()["error"], f"Raum bleibt {r.get_json()}")
+check(c.delete("/api/anlage/rufnummer/+4930275555").get_json()["ok"], "Rufnummer weg")
 ok("konferenz", str(rid), name="Besprechung", number="302", pin="1234", mpin="0987")
 check("exten => 302,1,Goto(conf-%d,s,1)" % rid in ext.read_text() and "Goto(conf-%d,s,1)" % rid in ext.read_text().split("[ivr-")[-1],
       "Nummer ändern geht, wenn nur ein Menü per ID zeigt; das Menü springt weiter auf conf-<id>")
@@ -1213,7 +1213,7 @@ check(c.delete(f"/api/anlage/konferenz/{rid}").status_code == 400, "zweimal lös
 def jraeume(rooms):
     r = c.post("/api/jitsi/rooms", json={"rooms": rooms, "moh": "default"})
     return r.status_code, r.get_json()
-an.db.put("cme-jitsi", {**an.db.get("cme-jitsi", {}), "muc": "conference.jitsi.example.de"})
+an.db.put("telrise-jitsi", {**an.db.get("telrise-jitsi", {}), "muc": "conference.jitsi.example.de"})
 s, j = jraeume([{"number": "21", "room": "team"}])
 check(s == 400 and "gibt es schon (Anschluss)" in j["error"], f"Jitsi-Raum auf Anschlussnummer abgelehnt {j}")
 s, j = jraeume([{"number": "", "name": "nurname", "room": "team"}])
@@ -1224,27 +1224,27 @@ s, j = jraeume([{"number": "880", "room": "team-a", "name": "Team"}])
 check(s == 200 and j["ok"] and not gefragt[-1:] == [("show running-config | section dial-peer voice",)], f"Jitsi-Raum gespeichert {j}")
 check("exten => 880,1,Set(__JITSI_RAUM=team-a@conference.jitsi.example.de)" in ext.read_text(), "Jitsi-Raum im Wählplan")
 wc = Path(d + "/cfg/extensions_confwait.conf").read_text()
-check("${JITSI_RAUM}" in wc and "X-CME-Room)" not in wc.splitlines()[3], "Warteraum der Anlage liest JITSI_RAUM")
+check("${JITSI_RAUM}" in wc and "X-Telrise-Room)" not in wc.splitlines()[3], "Warteraum der Anlage liest JITSI_RAUM")
 check(c.get("/api/jitsi").get_json()["anlage"] is True, "Tab Jitsi weiß von der Anlage")
 jl = c.get("/api/anlage").get_json()["jitsi"]
 check([(x["number"], x["room"]) for x in jl] == [("880", "team-a")], f"Jitsi-Räume in /api/anlage {jl}")
 nein("anschluss", "880", "gibt es schon (Jitsi-Raum)", neu=True, name="x", standort=1)
 nein("konferenz", "neu", "gibt es schon (Jitsi-Raum)", name="x", number="880")
-ok("rufnummer", "+4961875556", neu=True, leitung=1, ziel="880")
-check("exten => +4961875556,1,Goto(von-geraet,880,1)" in ext.read_text(), "Rufnummer → Jitsi-Raum")
+ok("rufnummer", "+4930275556", neu=True, leitung=1, ziel="880")
+check("exten => +4930275556,1,Goto(von-geraet,880,1)" in ext.read_text(), "Rufnummer → Jitsi-Raum")
 s, j = mput("neu", name="Jitsimenü", number="203", keys={"1": {"action": "jitsi", "target": "880"}})
 check(s == 200 and j["ok"], f"Menü mit Jitsi-Raum {j}")
 mnein("neu", "Jitsi-Raum auswählen.", number="204", keys={"1": {"action": "jitsi", "target": "881"}})
 s, j = jraeume([{"number": "881", "room": "team-a"}])
-check(s == 400 and "Wird noch benutzt: Rufnummer +4961875556, Menü Jitsimenü." in j["error"], f"Jitsi-Raum umnummerieren abgelehnt {j}")
+check(s == 400 and "Wird noch benutzt: Rufnummer +4930275556, Menü Jitsimenü." in j["error"], f"Jitsi-Raum umnummerieren abgelehnt {j}")
 s, j = jraeume([])
 check(s == 400 and "Wird noch benutzt" in j["error"], "Jitsi-Raum löschen abgelehnt")
 r = c.put("/api/module/jitsi", json={"an": False})
-check(r.status_code == 400 and "Rufnummer +4961875556" in r.get_json()["error"], f"Modul Jitsi lässt sich nicht ausschalten {r.get_json()}")
-check(c.delete("/api/anlage/rufnummer/+4961875556").get_json()["ok"] and c.delete("/api/anlage/menue/%d" % max(menues())).get_json()["ok"], "Nutzer weg")
+check(r.status_code == 400 and "Rufnummer +4930275556" in r.get_json()["error"], f"Modul Jitsi lässt sich nicht ausschalten {r.get_json()}")
+check(c.delete("/api/anlage/rufnummer/+4930275556").get_json()["ok"] and c.delete("/api/anlage/menue/%d" % max(menues())).get_json()["ok"], "Nutzer weg")
 r = c.put("/api/module/jitsi", json={"an": False})
 check(r.status_code == 200 and "880" not in ext.read_text().split("[von-adresse]")[0], f"Modul Jitsi aus: Raum nicht im Wählplan {r.get_json()}")
-nein("rufnummer", "+4961875556", "ausgeschaltet", neu=True, leitung=1, ziel="880")
+nein("rufnummer", "+4930275556", "ausgeschaltet", neu=True, leitung=1, ziel="880")
 s, j = jraeume([{"number": "880", "room": "team-a"}])
 check(s == 400 and "ausgeschaltet" in j["error"], f"Modul aus: Räume nicht änderbar {j}")
 check(c.put("/api/module/jitsi", json={"an": True}).status_code == 200, "Modul Jitsi wieder an")
@@ -1253,20 +1253,20 @@ check(s == 200 and "JITSI_RAUM" not in ext.read_text(), "Jitsi-Räume gelöscht"
 
 # --- wegräumen ---
 ok("anschluss", "21", name="Thomas", standort=1)
-an.db.put("cme-recording", {"enabled": True, "mode": "always", "leitungen": [1, 2, 3]})
+an.db.put("telrise-recording", {"enabled": True, "mode": "always", "leitungen": [1, 2, 3]})
 an.schreiben()
 check([z for z in ext.read_text().split("[aufnahme]\n")[1].splitlines() if z.startswith("exten")]
       == ["exten => 1,1,Return(always)", "exten => 2,1,Return(always)", "exten => 3,1,Return(always)"],
       "[aufnahme] nennt die gewählten Leitungen")
-for x in ("rufnummer/+4961871111", "rufnummer/+4961872222", "rufnummer/+4961873333", "leitung/1", "leitung/2", "leitung/3"):
+for x in ("rufnummer/+4930271111", "rufnummer/+4930272222", "rufnummer/+4930273333", "leitung/1", "leitung/2", "leitung/3"):
     check(c.delete("/api/anlage/" + x).get_json()["ok"], f"{x} gelöscht")
     if x.startswith("leitung/"):
-        check(int(x[8:]) not in an.db.get("cme-recording", {})["leitungen"], f"{x} nicht mehr in der Aufzeichnung")
-check(an.db.get("cme-recording", {})["leitungen"] == [] and an.db.get("cme-recording", {})["enabled"] is True,
+        check(int(x[8:]) not in an.db.get("telrise-recording", {})["leitungen"], f"{x} nicht mehr in der Aufzeichnung")
+check(an.db.get("telrise-recording", {})["leitungen"] == [] and an.db.get("telrise-recording", {})["enabled"] is True,
       "Einstellungen sonst unverändert, keine Leitung mehr aufgezeichnet")
 an.schreiben()
 check([z for z in ext.read_text().split("[aufnahme]\n")[1].splitlines() if z.startswith("exten")] == [], "[aufnahme] ohne Zeilen")
-an.db.put("cme-recording", {})
+an.db.put("telrise-recording", {})
 check("leitung-" not in pj.read_text(), "keine Leitung mehr in der Datei")
 
 # --- übrige Teile ohne CME ---
@@ -1284,7 +1284,7 @@ _ed = (Path(__file__).resolve().parent.parent / "static" / "menue.js").read_text
 check(all(x in _ed for x in ("name=\"sprache\"", "name=\"namen\"", "name=\"stichworte\"", "body.keys", "stichworte", "Spracherkennung nicht erreichbar", "kennt die Erkennung nicht")), "Editor hat Felder für Spracherkennung")
 check("anschluss-card" in seite and "menue-card" in seite and "/static/menue.js" in seite and "CME Telefonanlage" not in seite and "f-phone" not in seite, "eigene Startseite ohne CME-Teile")
 check([x["tag"] for x in c.get("/api/phoneapp/devices").get_json()["numbers"]] == ["21", "22"], "Anschlüsse im Formular")
-check(c.post("/api/phonebook/entries", json={"number": "061871234", "name": "Max"}).get_json()["ok"], "Telefonbuch")
+check(c.post("/api/phonebook/entries", json={"number": "030271234", "name": "Max"}).get_json()["ok"], "Telefonbuch")
 check(c.post("/api/phonebook/collect", json={}).get_json()["ok"], "keine Anrufliste der CME")
 check(c.get("/api/status").status_code == 404 and c.get("/api/voicemail").status_code == 404, "CME-Teile sind nicht da")
 check(gefragt == [], f"der Router wird nie gefragt: {gefragt}")
@@ -1299,9 +1299,9 @@ import socket, time
 so = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 so.settimeout(0.5)
 for _ in range(20):
-    so.sendto(("NOTIFY sip:cme-web@127.0.0.1 SIP/2.0\r\nVia: SIP/2.0/UDP x;branch=z9hG4bK1\r\nFrom: <sip:k@x>;tag=1\r\n"
-               "To: <sip:c@x>\r\nCall-ID: 1\r\nCSeq: 1 NOTIFY\r\nEvent: x-cme-app\r\nX-CME-Device: LABa\r\n"
-               "X-CME-Number: 21\r\nX-CME-Expires: 600\r\nContent-Length: 0\r\n\r\n").encode(), ("127.0.0.1", 5074))
+    so.sendto(("NOTIFY sip:telrise@127.0.0.1 SIP/2.0\r\nVia: SIP/2.0/UDP x;branch=z9hG4bK1\r\nFrom: <sip:k@x>;tag=1\r\n"
+               "To: <sip:c@x>\r\nCall-ID: 1\r\nCSeq: 1 NOTIFY\r\nEvent: x-telrise-app\r\nX-Telrise-Device: LABa\r\n"
+               "X-Telrise-Number: 21\r\nX-Telrise-Expires: 600\r\nContent-Length: 0\r\n\r\n").encode(), ("127.0.0.1", 5074))
     try:
         so.recv(2000)
         break

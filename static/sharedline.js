@@ -13,8 +13,8 @@
     const subs = j.subs || [];
     b.innerHTML = `
       <div class="hint">CME klingelt eine Shared Line nur an Geräten an, die die Leitung selbst abonnieren
-        (Cisco-Telefone, CME Phone). Für andere Geräte auf einer Shared Line – etwa eine Gigaset-Basis – hält
-        cme-web das Abo stellvertretend, damit sie mitklingeln. Das Gerät muss dazu mit der Nummer angemeldet sein.</div>
+        (Cisco-Telefone, Telrise Softphone). Für andere Geräte auf einer Shared Line – etwa eine Gigaset-Basis – hält
+        telrise das Abo stellvertretend, damit sie mitklingeln. Das Gerät muss dazu mit der Nummer angemeldet sein.</div>
       <label class="check"><input type="checkbox" id="sl-enabled" ${j.enabled ? "checked" : ""}>
         Shared-Line-Abos für Fremdgeräte halten</label>
       ${j.error ? `<div class="msg bad" style="display:block">${esc(j.error)}</div>` : ""}

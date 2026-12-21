@@ -1,0 +1,262 @@
+[
+ [
+  "erstes Gerät einer Nummer ohne Shared Line",
+  200,
+  {
+   "name": "MOBeins",
+   "ok": true,
+   "pool": "MOB101"
+  },
+  [
+   [
+    "show",
+    "show running-config | section voice register pool"
+   ],
+   [
+    "show",
+    "show running-config | section voice register"
+   ],
+   [
+    "show",
+    "show running-config | section voice register"
+   ],
+   [
+    "configure",
+    [
+     "voice register dn 1",
+     " shared-line max-calls 5",
+     "voice register pool 5",
+     " id device-id-name MOB101",
+     " type Jabber-CSF-Client",
+     " number 1 dn 1",
+     " username MOB101 password ***",
+     " dtmf-relay rtp-nte sip-notify",
+     " voice-class codec 3",
+     " description CME Mobil",
+     "voice register global",
+     " create profile"
+    ]
+   ],
+   [
+    "save"
+   ]
+  ]
+ ],
+ [
+  "zweites Gerät derselben Nummer",
+  200,
+  {
+   "name": "MOBzwei",
+   "ok": true,
+   "pool": "MOB101"
+  },
+  [
+   [
+    "show",
+    "show running-config | section voice register pool"
+   ],
+   [
+    "show",
+    "show running-config | section voice register"
+   ],
+   [
+    "show",
+    "show running-config | section voice register"
+   ],
+   [
+    "show",
+    "show running-config | section voice register pool"
+   ]
+  ]
+ ],
+ [
+  "gleicher Name",
+  400,
+  {
+   "error": "Den Namen mobEINS gibt es schon.",
+   "ok": false
+  },
+  []
+ ],
+ [
+  "unbekannte Nummer",
+  400,
+  {
+   "error": "Unbekannte Rufnummer.",
+   "ok": false
+  },
+  [
+   [
+    "show",
+    "show running-config | section voice register pool"
+   ],
+   [
+    "show",
+    "show running-config | section voice register"
+   ]
+  ]
+ ],
+ [
+  "ungültiger Name",
+  400,
+  {
+   "error": "Name: 3–20 Buchstaben/Ziffern, z. B. MOBIphone.",
+   "ok": false
+  },
+  []
+ ],
+ [
+  "andere Nummer",
+  200,
+  {
+   "name": "MOBzwei",
+   "number": "102",
+   "ok": true,
+   "pool": "MOB102"
+  },
+  [
+   [
+    "show",
+    "show running-config | section voice register"
+   ],
+   [
+    "show",
+    "show running-config | section voice register"
+   ],
+   [
+    "configure",
+    [
+     "voice register dn 2",
+     " shared-line max-calls 5",
+     "voice register pool 6",
+     " id device-id-name MOB102",
+     " type Jabber-CSF-Client",
+     " number 1 dn 2",
+     " username MOB102 password ***",
+     " dtmf-relay rtp-nte sip-notify",
+     " voice-class codec 3",
+     " description CME Mobil",
+     "voice register global",
+     " create profile"
+    ]
+   ],
+   [
+    "save"
+   ]
+  ]
+ ],
+ [
+  "zurück",
+  200,
+  {
+   "name": "MOBzwei",
+   "number": "101",
+   "ok": true,
+   "pool": "MOB101"
+  },
+  [
+   [
+    "show",
+    "show running-config | section voice register"
+   ],
+   [
+    "show",
+    "show running-config | section voice register"
+   ],
+   [
+    "show",
+    "show running-config | section voice register pool"
+   ]
+  ]
+ ],
+ [
+  "andere Nummer unbekannt",
+  400,
+  {
+   "error": "Unbekannte Rufnummer.",
+   "ok": false
+  },
+  [
+   [
+    "show",
+    "show running-config | section voice register"
+   ]
+  ]
+ ],
+ [
+  "unbekanntes Gerät",
+  400,
+  {
+   "error": "Unbekanntes Gerät.",
+   "ok": false
+  },
+  [
+   [
+    "show",
+    "show running-config | section voice register"
+   ]
+  ]
+ ],
+ [
+  "Pool ohne Codec",
+  200,
+  {
+   "name": "MOBvier",
+   "ok": true,
+   "pool": "MOB101"
+  },
+  [
+   [
+    "show",
+    "show running-config | section voice register pool"
+   ],
+   [
+    "show",
+    "show running-config | section voice register"
+   ],
+   [
+    "show",
+    "show running-config | section voice register"
+   ],
+   [
+    "show",
+    "show running-config | section voice register pool"
+   ],
+   [
+    "configure",
+    [
+     "voice register pool 5",
+     " voice-class codec 3",
+     "voice register global",
+     " create profile"
+    ]
+   ],
+   [
+    "save"
+   ]
+  ]
+ ],
+ [
+  "App hält",
+  200,
+  {
+   "ok": true,
+   "sent": 0
+  },
+  []
+ ],
+ [
+  "Ereignis",
+  [
+   {
+    "callId": "a@192.168.20.4",
+    "holder": "MOBeins",
+    "localTag": "1",
+    "remoteName": "x",
+    "remoteTag": "2",
+    "remoteURI": "sip:1@192.168.20.4",
+    "type": "held"
+   }
+  ]
+ ]
+]

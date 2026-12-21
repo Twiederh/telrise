@@ -1,6 +1,6 @@
 #!/bin/sh
 # Simulierter Anbieter (AMT=giganetz oder easybell) aus dem Asterisk-Image der Anlage, eigene Konfiguration
-cp /opt/cme-anlage/modules.conf /etc/asterisk/modules.conf
+cp /opt/telrise/modules.conf /etc/asterisk/modules.conf
 printf 'load => res_pjsip_registrar.so\nload => app_echo.so\n' >> /etc/asterisk/modules.conf
 # Originate setzt Variablen und schreibt in die AstDB: nur im Test erlaubt
 sed -i 's/^\[options\]$/[options]\nlive_dangerously = yes/' /etc/asterisk/asterisk.conf

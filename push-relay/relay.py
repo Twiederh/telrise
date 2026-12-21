@@ -1,5 +1,5 @@
 """
-cme-push-relay
+telrise-push-relay
 ==============
 
 Kleiner Dienst neben Flexisip. Flexisip ruft für jeden Anruf an ein schlafendes iPhone/iPad
@@ -15,14 +15,14 @@ Endpunkte
                GET      /health
                GET      /devices (Diagnose: verbundene Local-Push-Geräte)
   TCP   :5072  Local-Push-Kanal (zeilenbasiertes JSON, siehe softphone/Shared/SharedConfig.swift)
-  Datei outbox/*.json  Mitteilungen an die App (schreibt cme-web, z.B. „gehalten – übernehmen“)
+  Datei outbox/*.json  Mitteilungen an die App (schreibt telrise, z.B. „gehalten – übernehmen“)
 
-Verwaltet wird der Relay in cme-web (Tab "Softphone"). Beide teilen sich das Volume RELAY_DATA_DIR:
-  apns/AuthKey.p8, apns/apns.json   APNs-Schlüssel (schreibt cme-web, liest der Relay bei jeder Änderung neu)
-  localpush-secret                  Secret für den Local-Push-Kanal (schreibt cme-web; sonst RELAY_LOCALPUSH_SECRET)
+Verwaltet wird der Relay in telrise (Tab "Softphone"). Beide teilen sich das Volume RELAY_DATA_DIR:
+  apns/AuthKey.p8, apns/apns.json   APNs-Schlüssel (schreibt telrise, liest der Relay bei jeder Änderung neu)
+  localpush-secret                  Secret für den Local-Push-Kanal (schreibt telrise; sonst RELAY_LOCALPUSH_SECRET)
   status.json                       Lebenszeichen, verbundene Geräte, letzter APNs-Versand (schreibt der Relay)
   zentrale/                         Weiterleitung an den zentralen Push-Dienst ohne eigenen APNs-Schlüssel
-                                    (weiterleitung.py; zentrale.json und geraete.json schreibt cme-web)
+                                    (weiterleitung.py; zentrale.json und geraete.json schreibt telrise)
 
 Konfiguration über Umgebungsvariablen (siehe docker-compose.yml).
 """
@@ -67,15 +67,15 @@ class Config:
     apns_key_path: str = os.getenv("APNS_KEY_PATH", "/run/secrets/apns.p8")
     apns_key_id: str = os.getenv("APNS_KEY_ID", "")
     apns_team_id: str = os.getenv("APNS_TEAM_ID", "")
-    apns_bundle_id: str = os.getenv("APNS_BUNDLE_ID", "de.wiederhol.cmephone")
+    apns_bundle_id: str = os.getenv("APNS_BUNDLE_ID", "org.telrise.softphone")
     # "auto": Umgebung aus Flexisip-Parametern (apns.dev / apns) ableiten
     apns_env: str = os.getenv("APNS_ENV", "auto")
     # Wie lange auf ein ACK der Extension gewartet wird, bevor zusätzlich APNs probiert wird
     lp_ack_timeout: float = float(os.getenv("RELAY_LOCALPUSH_ACK_TIMEOUT", "2.0"))
-    # Gemeinsames Volume mit cme-web (Schlüssel, Secret, Status)
+    # Gemeinsames Volume mit telrise (Schlüssel, Secret, Status)
     data_dir: str = os.getenv("RELAY_DATA_DIR", "/data")
     # Android: FCM über die HTTP-v1-API mit einem Dienstkonto (Datei read-only eingebunden)
-    # Leer = <RELAY_DATA_DIR>/fcm/firebase-sa.json (cme-web legt die Datei dort ab, wie den APNs-Schlüssel)
+    # Leer = <RELAY_DATA_DIR>/fcm/firebase-sa.json (telrise legt die Datei dort ab, wie den APNs-Schlüssel)
     fcm_sa_path: str = os.getenv("FCM_SERVICE_ACCOUNT", "")
     fcm_project: str = os.getenv("FCM_PROJECT", "softphone-3f8d8")
     # Nur fuer Tests: FCM-Attrappe statt Google (leer = Google)
@@ -97,7 +97,7 @@ class Config:
         "RELAY_PROXY_NETZE", "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8").split(",") if n.strip()])
 
     def secret(self) -> str:
-        """Local-Push-Secret: aus cme-web (Datei im Volume), sonst aus der Umgebung."""
+        """Local-Push-Secret: aus telrise (Datei im Volume), sonst aus der Umgebung."""
         try:
             v = (Path(self.data_dir) / "localpush-secret").read_text().strip()
             if v:
@@ -144,7 +144,7 @@ class KeyStore:
 
     @property
     def version(self) -> tuple:
-        """Ändert sich mit jeder Änderung der Dateien (auch durch cme-web) -> APNs-Client erneuert sein JWT."""
+        """Ändert sich mit jeder Änderung der Dateien (auch durch telrise) -> APNs-Client erneuert sein JWT."""
         def mt(p: Path) -> float:
             try:
                 return p.stat().st_mtime_ns
@@ -216,7 +216,7 @@ class KeyStore:
 
 # ---------------------------------------------------------------------------
 # Rolle rand (Rand-Proxy R1): Zugang aus <rand_dir>/push.json, geschrieben vom Abruf (standort_abruf.py) aus dem Block
-# "rand" von cme-web: {"apns_key", "key_id", "team_id", "env"} (eigener APNs-Schlüssel der Anlage) oder
+# "rand" von telrise: {"apns_key", "key_id", "team_id", "env"} (eigener APNs-Schlüssel der Anlage) oder
 # {"zentrale_url", "schluessel"} (zentraler Push-Dienst) oder null (kein Push). Nur lesen, neu bei geänderter mtime.
 # ---------------------------------------------------------------------------
 
@@ -497,7 +497,7 @@ class FCMSender:
         self.last_result = ""
 
     def _account(self) -> dict | None:
-        """Dienstkonto laden; bei geänderter Datei neu einlesen (Upload in cme-web wirkt ohne Neustart)."""
+        """Dienstkonto laden; bei geänderter Datei neu einlesen (Upload in telrise wirkt ohne Neustart)."""
         try:
             mtime = os.path.getmtime(self.path)
         except OSError:
@@ -628,7 +628,7 @@ class APNs:
 
 
 # ---------------------------------------------------------------------------
-# Aufträge von cme-web (Mitteilungen, z.B. gehaltene Gespräche): Dateien in RELAY_DATA_DIR/outbox
+# Aufträge von telrise (Mitteilungen, z.B. gehaltene Gespräche): Dateien in RELAY_DATA_DIR/outbox
 # ---------------------------------------------------------------------------
 
 
@@ -656,7 +656,7 @@ async def outbox_loop(cfg: Config, apns: APNs, every: float = 1.0, fcm: "FCMSend
             except OSError:
                 pass
             if abmelden:
-                # Gerät in cme-web gelöscht: Tokens bei der Zentrale freigeben (eilt nicht, gilt auch verspätet)
+                # Gerät in telrise gelöscht: Tokens bei der Zentrale freigeben (eilt nicht, gilt auch verspätet)
                 t = asyncio.create_task(abmelden_auftrag(weiter, job, box))
                 abmeldungen.add(t)
                 t.add_done_callback(abmeldungen.discard)
@@ -786,7 +786,7 @@ def build_app(cfg: Config, hub: LocalPushHub, apns: APNs, fcm: "FCMSender | None
     weiter = weiter or weiterleitung.Zentrale(cfg.zentrale_url, Path(cfg.data_dir) / "zentrale")
     laufend: set[asyncio.Task] = set()     # Weiterleitungen, die ein Abbruch des Aufrufers nicht stoppen darf
     rand = cfg.rolle == "rand"
-    # Rolle rand: Geräteschlüssel aus dem Abruf; sonst schreibt sie cme-web ins gemeinsame Volume
+    # Rolle rand: Geräteschlüssel aus dem Abruf; sonst schreibt sie telrise ins gemeinsame Volume
     geraete = pushenc.GeraeteSchluessel(Path(cfg.rand_dir) / "geraete.json" if rand
                                         else Path(cfg.data_dir) / "zentrale" / "geraete.json")
 
@@ -800,7 +800,7 @@ def build_app(cfg: Config, hub: LocalPushHub, apns: APNs, fcm: "FCMSender | None
                 pass
         if hexa := q.pop("from-name-hex", ""):
             q["from-name"] = anrufername(hexa)
-        # verschluesselt (App meldet cme-enc=1 und cme-web hat ihren Schluessel): Name und Nummer nicht ins Protokoll
+        # verschluesselt (App meldet telrise-enc=1 und telrise hat ihren Schluessel): Name und Nummer nicht ins Protokoll
         gkey = None
         if (rand or q.get("enc", "") == "1") and not q.get("cancel", ""):
             gkey = geraete.fuer(pushenc.instanz_id(q.get("uid", "")))
@@ -949,7 +949,7 @@ def build_app(cfg: Config, hub: LocalPushHub, apns: APNs, fcm: "FCMSender | None
 
 
 # ---------------------------------------------------------------------------
-# Status für cme-web (Datei im gemeinsamen Volume)
+# Status für telrise (Datei im gemeinsamen Volume)
 # ---------------------------------------------------------------------------
 
 
@@ -996,7 +996,7 @@ def app_runner(cfg: Config, app: web.Application) -> web.AppRunner:
 
 
 async def rand_dienst(cfg: Config) -> None:
-    """Rolle rand: nur der HTTP-Teil für Kamailio (127.0.0.1), kein Local Push, keine Outbox (keine cme-web am Rand)."""
+    """Rolle rand: nur der HTTP-Teil für Kamailio (127.0.0.1), kein Local Push, keine Outbox (keine telrise am Rand)."""
     quelle = RandPush(cfg)
     apns = APNs(cfg, RandKeyStore(cfg, quelle))
     weiter = RandZentrale(cfg, quelle)
@@ -1028,13 +1028,13 @@ async def main():
     hub = LocalPushHub(cfg)
 
     if not cfg.secret():
-        log.warning("Kein Local-Push-Secret – jeder im Netz kann sich als Gerät anmelden! (cme-web, Tab Softphone)")
+        log.warning("Kein Local-Push-Secret – jeder im Netz kann sich als Gerät anmelden! (telrise, Tab Softphone)")
     weiter = weiterleitung.Zentrale(cfg.zentrale_url, Path(cfg.data_dir) / "zentrale")
     if not apns.configured:
         if weiter.aktiv:
             log.info("Kein eigener APNs-Schlüssel – Pushes gehen über den zentralen Push-Dienst %s", weiter.url)
         else:
-            log.warning("APNs nicht konfiguriert – Schlüssel in cme-web (Tab Softphone) hochladen. Bis dahin nur Local Push.")
+            log.warning("APNs nicht konfiguriert – Schlüssel in telrise (Tab Softphone) hochladen. Bis dahin nur Local Push.")
 
     lp_server = await asyncio.start_server(hub.handle, cfg.lp_host, cfg.lp_port)
     fcm = FCMSender(cfg)

@@ -6,7 +6,7 @@
 
 **Architecture:** Optionale Adresse des Proxys je Standort; aus dem Einmalcode leiten beide Seiten einen vorläufigen Schlüssel ab, die Zentrale trägt ihn als Peer mit Endpoint/Keepalive ein, der Proxy koppelt durch den Tunnel und tauscht den Schlüssel. Ohne Adresse bleibt T2 unverändert.
 
-**Tech Stack:** Python/Flask (cme-web), Bash (install.sh, wg.sh), nftables, WireGuard, openssl, `cryptography`.
+**Tech Stack:** Python/Flask (telrise), Bash (install.sh, wg.sh), nftables, WireGuard, openssl, `cryptography`.
 
 **Spec:** docs/superpowers/specs/2026-12-18-standort-zentrale-verbindet-design.md (Grundlage: …-standort-proxy-design.md und Bericht …-standort-proxy-t2-bericht.md)
 
@@ -15,12 +15,12 @@
 - Ohne Adresse am Standort: Befehl, Peers, `standort.json`, Abruf exakt wie T2 (bestehende Tests unverändert grün).
 - Mit `ANLAGE=cme` bleibt `kamailio.cfg` Zeichen für Zeichen gleich; ohne `STANDORTE=1` ändert sich nichts.
 - DB-Version 9, Spalte `standort.proxy_adresse` (TEXT, NULL = Proxy verbindet).
-- Ableitung: privater Schlüssel = sha256(`b"cme-standort-vorlaeufig\0" + code.encode()`), öffentlicher = X25519 davon (Base64 wie `wg pubkey`).
+- Ableitung: privater Schlüssel = sha256(`b"telrise-standort-vorlaeufig\0" + code.encode()`), öffentlicher = X25519 davon (Base64 wie `wg pubkey`).
 - Befehl: `curl -fsSL <INSTALL_URL> | sudo bash -s -- --standort <Code> --zentrale-verbindet <ZentralePub>@<WG_IP>`.
 - Zentrale-Peer mit Adresse: `Endpoint = <adresse>:<port, Standard 51820>`, `PersistentKeepalive = 25`, `AllowedIPs = <wg_ip>/32`. Vorläufiger Peer nur solange der Code gilt (spätestens 60 s nach Ablauf weg).
 - Proxy: fester `ListenPort = 51820`, Peer der Zentrale ohne Endpoint, Handshake-Wartezeit bis 120 s.
 - HTTP nur an `<WG_NETZ>.1` (Tunneladresse der Zentrale), sonst bleibt HTTPS Pflicht (`standort_abruf.py`, install.sh).
-- Aus `cme-wg` erreicht der Proxy an der Zentrale nur SIP 5060, RTP und cme-web für `/client/v1/standort/koppeln` und `/client/v1/standort/daten`; jeder andere Pfad aus dem Tunnel 403/404.
+- Aus `telrise-wg` erreicht der Proxy an der Zentrale nur SIP 5060, RTP und telrise für `/client/v1/standort/koppeln` und `/client/v1/standort/daten`; jeder andere Pfad aus dem Tunnel 403/404.
 - Keine E-Mail-Adressen, keine Passwörter in Code/Doku/Commits; `.github/workflows` nicht ändern; Commits deutsch mit `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Testanlage nur mit `PROJEKT=anlagetest-t2 NETZ=172.30.88 STANDORT_NETZ=172.30.89`; nie `anlagetest`/`anlagetest-st` anfassen.
 
@@ -46,7 +46,7 @@
 - `koppeln()` Antwort mit Adresse: `zentrale_url = http://<WG_NETZ>.1:<TUNNEL_WEB_PORT>`, `endpunkt = ""`.
 
 - [ ] Tests zuerst (rot zeigen): Ableitung gegen festen Testvektor (openssl-Ergebnis im Test festhalten), Adressprüfung (gültig/ungültig wie Review Focus), Code mit Adresse reserviert wg_ip, peers_conf mit vorläufigem Peer, ohne nach Ablauf (Uhr stellen), nach `koppeln` echter Peer mit Endpoint/Keepalive, ohne Adresse Ausgabe identisch zu vorher, DB-Migration 8→9.
-- [ ] Umsetzen; cme-web schreibt `peers.conf` neu beim Erzeugen/Verwerfen/Benutzen eines Codes, beim Ändern der Adresse und im 60-s-Abgleich (Ablauf).
+- [ ] Umsetzen; telrise schreibt `peers.conf` neu beim Erzeugen/Verwerfen/Benutzen eines Codes, beim Ändern der Adresse und im 60-s-Abgleich (Ablauf).
 - [ ] Karte: Feld „Adresse des Proxys (die Zentrale verbindet sich)“, Hinweis, wann man es braucht.
 - [ ] `tests/run.sh` grün, commit.
 
@@ -54,10 +54,10 @@
 
 **Files:** Modify `kamailio/wg.sh`, `kamailio/standort_abruf.py`, ggf. `installation/docker-compose.yml`, `standort_proxy.py`/`auth.py` (Pfadsperre aus dem Tunnel); Tests `tests/test_standort_abruf.py`, `tests/test_wg_sh*.py` o. Ä.
 
-**Interfaces – Consumes:** `TUNNEL_WEB_PORT` aus Task 1. **Produces:** Zentrale erreichbar unter `http://<WG_NETZ>.1:<TUNNEL_WEB_PORT>` aus `cme-wg`, nur die zwei Standort-Pfade; `wg.sh standort` mit festem ListenPort 51820 und Peer ohne Endpoint, wenn `standort.json` kein `endpunkt` hat.
+**Interfaces – Consumes:** `TUNNEL_WEB_PORT` aus Task 1. **Produces:** Zentrale erreichbar unter `http://<WG_NETZ>.1:<TUNNEL_WEB_PORT>` aus `telrise-wg`, nur die zwei Standort-Pfade; `wg.sh standort` mit festem ListenPort 51820 und Peer ohne Endpoint, wenn `standort.json` kein `endpunkt` hat.
 
 - [ ] Tests zuerst: Abruf erlaubt `http://<WG_NETZ>.1:…`, lehnt `http://` an andere Adressen weiter ab; wg.sh-Konfiguration mit/ohne Endpunkt; Pfadsperre (anderer Pfad aus dem Tunnel → 403/404).
-- [ ] Umsetzen (Weg frei wählbar, z. B. nft-DNAT im Dienst `wg` auf cme-web; Forward-Regel nur dafür).
+- [ ] Umsetzen (Weg frei wählbar, z. B. nft-DNAT im Dienst `wg` auf telrise; Forward-Regel nur dafür).
 - [ ] Testanlage `P0 P1 P2 P5 P9 P13 P17` mit den Werten oben grün (T2-Weg unverändert), commit.
 
 ### Task 3: install.sh `--zentrale-verbindet`

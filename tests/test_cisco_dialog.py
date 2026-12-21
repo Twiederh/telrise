@@ -65,7 +65,7 @@ def subscribe(nr, geraet, cid, expires=3600, to_tag="", from_tag="ft1", cseq=1, 
                "Accept: application/dialog-info+xml", f"Expires: {expires}",
                "Contact: <sip:atpsh-11-1@192.0.2.10:5062>"]
     if geraet:
-        zeilen.append(f"X-CME-Geraet: {geraet}")
+        zeilen.append(f"X-Telrise-Geraet: {geraet}")
     return "\r\n".join(zeilen + ["Content-Length: 0", "", ""])
 
 
@@ -76,7 +76,7 @@ def status(antwort):
 a = abos()
 antwort, notifies = a.subscribe(subscribe("21", "LABa", "abo-a"), ("192.0.2.10", 5062))
 check(status(antwort) == "SIP/2.0 200 OK", "Abo angenommen")
-check(";tag=" in hdr(antwort, "To") and hdr(antwort, "Contact").startswith("<sip:cme-web@192.0.2.10:5074"),
+check(";tag=" in hdr(antwort, "To") and hdr(antwort, "Contact").startswith("<sip:telrise@192.0.2.10:5074"),
       "Antwort mit To-Tag und Contact (topos)")
 check(hdr(antwort, "Expires") == "3600", "Expires wie angefragt")
 check(len(notifies) == 1 and 'notify-state="full"' in body(notifies[0]) and 'version="1"' in body(notifies[0]),
@@ -163,7 +163,7 @@ check(status(antwort).startswith("SIP/2.0 481"), "falscher From-Tag: 481")
 antwort, n = a.subscribe(subscribe("22", "LABa", "fremd"), ("192.0.2.10", 5062))
 check(status(antwort).startswith("SIP/2.0 403") and n == [] and "fremd" not in str(list(a.abos)), "fremde Nummer: 403")
 antwort, n = a.subscribe(subscribe("21", "", "ohne"), ("192.0.2.10", 5062))
-check(status(antwort).startswith("SIP/2.0 403") and n == [], "ohne X-CME-Geraet: 403")
+check(status(antwort).startswith("SIP/2.0 403") and n == [], "ohne X-Telrise-Geraet: 403")
 antwort, n = a.subscribe(subscribe("21", "unbekannt", "ohne2"), ("192.0.2.10", 5062))
 check(status(antwort).startswith("SIP/2.0 403"), "unbekanntes Gerät: 403")
 antwort, n = a.subscribe(subscribe("21", "LABb", "gleich-weg", expires=0), ("192.0.2.10", 5062))
@@ -195,7 +195,7 @@ a.weg("abo-481")
 check(not a.hat_abo("LABa"), "weg(): Abo entfernt")
 
 
-# Wer hat angenommen (Kamailio, x-cme-angenommen): das annehmende Gerät sieht sein eigenes Gespräch nicht
+# Wer hat angenommen (Kamailio, x-telrise-angenommen): das annehmende Gerät sieht sein eigenes Gespräch nicht
 a = abos()
 a.subscribe(subscribe("21", "LABa", "abo-a"), ("192.0.2.10", 5062))
 a.subscribe(subscribe("21", "LABb", "abo-b"), ("192.0.2.10", 5062))
@@ -294,7 +294,7 @@ check(gesendet == [], "doppeltes Hangup: nichts")
 q.handle({"Event": "Newstate", "Channel": "PJSIP/leitung-1-0001", "Uniqueid": "l1", "ChannelState": "6"})
 check(gesendet == [], "Kanäle der Leitungen zählen nicht")
 # Kanal ohne Wählplan (Forts. mit Replaces): Nummer aus CallerIDNum, Gerät aus der Kopfzeile
-ami.vars[K + "2"] = {"PJSIP_HEADER(read,X-CME-Geraet)": "LABb", "CHANNEL(pjsip,call-id)": "call-2",
+ami.vars[K + "2"] = {"PJSIP_HEADER(read,X-Telrise-Geraet)": "LABb", "CHANNEL(pjsip,call-id)": "call-2",
                      "CHANNEL(pjsip,local_tag)": "ast-2", "CHANNEL(pjsip,remote_tag)": "dev-2"}
 q.handle(ev("Newstate", "2", ChannelState="6", CallerIDNum="21"))
 check(an(gesendet) == [("abo-a", "confirmed", False)], f"Forts.-Kanal von B: nur an A {an(gesendet)}")
@@ -314,7 +314,7 @@ q.handle({"Event": "UserEvent", "UserEvent": "AnlageNr", "Nummer": "21", "Unique
 q.handle(ev("Newstate", "4", ChannelState="6"))
 q.handle(ev("Hold", "4"))
 gesendet.clear()
-q.handle({"Event": "CMEVerbindungVerloren"})
+q.handle({"Event": "TelriseVerbindungVerloren"})
 check(an(gesendet) == [("abo-b", "terminated", False)], f"Verbindung weg: terminated {an(gesendet)}")
 check(a.gespraeche == {}, "keine Gespräche mehr")
 gesendet.clear()
@@ -338,18 +338,18 @@ check(an(gesendet) == [("abo-b9", "terminated", False)], "Hangup nach Bestand: t
 # Anruf nach draußen: ConnectedLineNum „s“ (Dial mit b(amt-kanal^s^1)) -> gewählte Nummer aus AUFNAHME_EXTERN
 a, ami, q, gesendet = neu()
 ami.kanal("8", geraet="LABa")
-ami.vars[K + "8"]["AUFNAHME_EXTERN"] = "+496187999"
+ami.vars[K + "8"]["AUFNAHME_EXTERN"] = "+493027999"
 q.handle(ev("Newstate", "8", ChannelState="6", ConnectedLineNum="s", ConnectedLineName="s"))
 t = body(gesendet[0][1])
-check("sip:+496187999@" in t and "sip:s@" not in t and ">s<" not in t, f"nach draußen: gewählte Nummer statt s {t}")
+check("sip:+493027999@" in t and "sip:s@" not in t and ">s<" not in t, f"nach draußen: gewählte Nummer statt s {t}")
 gesendet.clear()
 q.handle(ev("BridgeEnter", "8", ConnectedLineNum="s", ConnectedLineName=""))
 check(gesendet == [], f"BridgeEnter mit s überschreibt die Nummer nicht {an(gesendet)}")
-q.handle(ev("BridgeEnter", "8", ConnectedLineNum="+496187999", ConnectedLineName="Echo"))
-check("Echo" in body(gesendet[0][1]) and "sip:+496187999@" in body(gesendet[0][1]), "BridgeEnter mit Nummer und Name gilt")
+q.handle(ev("BridgeEnter", "8", ConnectedLineNum="+493027999", ConnectedLineName="Echo"))
+check("Echo" in body(gesendet[0][1]) and "sip:+493027999@" in body(gesendet[0][1]), "BridgeEnter mit Nummer und Name gilt")
 gesendet.clear()
 q.handle(ev("Hold", "8"))
-check("sip:+496187999@" in body(gesendet[0][1]), "Halten behält die Nummer")
+check("sip:+493027999@" in body(gesendet[0][1]), "Halten behält die Nummer")
 # ohne Ersatz: „s“ wird nicht angezeigt (anonymous), eine echte Nummer bleibt unverändert
 a, ami, q, gesendet = neu()
 ami.kanal("9", geraet="LABa")
@@ -371,7 +371,7 @@ q.warten()
 check(an(gesendet) == [("abo-b", "terminated", False)], f"alle(): Bekanntes endet {an(gesendet)}")
 
 
-# ---------- Abos über einen Neustart von cme-web (Datei im Konfigurationsordner) ----------
+# ---------- Abos über einen Neustart von telrise (Datei im Konfigurationsordner) ----------
 
 import json, stat, tempfile
 ordner = Path(tempfile.mkdtemp())
@@ -480,16 +480,16 @@ check(antworten[0].startswith("SIP/2.0 200") and zeiten[1] - zeiten[0] >= 0.15,
       "Agent: erstes NOTIFY erst nach der 200 und einer Pause (topos)")
 check(any(t.startswith("NOTIFY ") and 'notify-state="full"' in t for t in antworten), "Agent: erstes NOTIFY an Kamailio")
 check(agent.cisco.hat_abo("LABa"), "Agent: Abo angelegt")
-# x-cme-angenommen von Kamailio: Gerät zur Call-ID
+# x-telrise-angenommen von Kamailio: Gerät zur Call-ID
 check(len(agent.cisco.aendern(Gespraech("21", "", "call-s1", "ast-s", "dev-s", "", "", False), None)) == 1,
       "Gespräch an 21, Gerät unbekannt (nicht gesendet)")
-kam.sendto(("NOTIFY sip:cme-web@127.0.0.1 SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:%d;branch=z9hG4bKn1\r\n"
-            "From: <sip:kamailio@127.0.0.1>;tag=k1\r\nTo: <sip:cme-web@127.0.0.1>\r\nCall-ID: n1\r\nCSeq: 1 NOTIFY\r\n"
-            "Event: x-cme-angenommen\r\nX-CME-Call: call-s1\r\nX-CME-Geraet: LABa\r\nContent-Length: 0\r\n\r\n" % kp).encode(), ziel)
+kam.sendto(("NOTIFY sip:telrise@127.0.0.1 SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:%d;branch=z9hG4bKn1\r\n"
+            "From: <sip:kamailio@127.0.0.1>;tag=k1\r\nTo: <sip:telrise@127.0.0.1>\r\nCall-ID: n1\r\nCSeq: 1 NOTIFY\r\n"
+            "Event: x-telrise-angenommen\r\nX-Telrise-Call: call-s1\r\nX-Telrise-Geraet: LABa\r\nContent-Length: 0\r\n\r\n" % kp).encode(), ziel)
 antworten = [kam.recvfrom(65535)[0].decode() for _ in range(2)]
-check(any(t.startswith("SIP/2.0 200") for t in antworten), "x-cme-angenommen: 200")
+check(any(t.startswith("SIP/2.0 200") for t in antworten), "x-telrise-angenommen: 200")
 check(any(t.startswith("NOTIFY ") and "call-s1" in t and "<state>terminated</state>" in t for t in antworten),
-      "x-cme-angenommen: A bekommt terminated für sein eigenes Gespräch")
+      "x-telrise-angenommen: A bekommt terminated für sein eigenes Gespräch")
 # fremde Quelle: 403, kein Abo
 agent2 = sharedline.Agent("127.0.0.1", "10.9.9.9", 0, "127.0.0.1:5062", lambda n: {}, "anlage.test")
 agent2.cisco = Abos(lambda g: GERAETE.get(g.lower(), ""), "10.9.9.9", 5074, "anlage.test")

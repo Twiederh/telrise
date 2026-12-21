@@ -3,7 +3,7 @@ modul.py - Module der Anlage ein- und ausschalten (Betrieb ohne CME)
 
 Module ohne Container (voicemail, ansagemenue, konferenzen, telefonbuch, chat) stehen im DB-Dokument module als {"aus": [...]},
 Standard an. „Aus“ filtert die Daten vor dem Wählplan (fuer_waehlplan), die Daten selbst bleiben. Module mit Container
-(sprache, aufzeichnung, abschrift = agent.MODULE) schaltet der Dienste-Agent; cme-web merkt sich seinen Stand in
+(sprache, aufzeichnung, abschrift = agent.MODULE) schaltet der Dienste-Agent; telrise merkt sich seinen Stand in
 container_an (beim Start, bei jedem GET /api/module und nach jedem Schalten). Fehlt der Stand noch, gelten sie wie in B1
 als aus. Ohne Agent (Testanlage) gelten sie als an und sind nicht schaltbar.
 """
@@ -231,7 +231,7 @@ def register(app, an, client):
             return False
 
     def beim_start() -> None:
-        """Bis zum ersten Erfolg wiederholen (der Agent startet womöglich später als cme-web), dann Schluss"""
+        """Bis zum ersten Erfolg wiederholen (der Agent startet womöglich später als telrise), dann Schluss"""
         while not abgleichen():
             time.sleep(ABGLEICH_PAUSE)
 

@@ -8,19 +8,19 @@
 #   Apps (TLS 5061), Anbieter (UDP/TCP 5060), Gegenstellen (Adressen)  -->  Rand  --TCP ${WG_IP} -> ${ZENTRALE}:5060-->  Zentrale
 #
 # - Kein Registrar (außer im Notbetrieb). Kennwörter der Geräte gibt es am Rand nicht, nur HA1 (htable ha1/num aus rand/ha1). Der Rand prüft
-#   den Digest der Apps selbst und gibt die Anfrage ohne Zugangsdaten an die Zentrale weiter (X-CME-Rand: app,
-#   X-CME-Rand-Geraet: <Gerät>, X-CME-Quelle: <ip>:<port>); Anmeldungen mit Path (received = Adresse der App), Anfragen der
+#   den Digest der Apps selbst und gibt die Anfrage ohne Zugangsdaten an die Zentrale weiter (X-Telrise-Rand: app,
+#   X-Telrise-Rand-Geraet: <Gerät>, X-Telrise-Quelle: <ip>:<port>); Anmeldungen mit Path (received = Adresse der App), Anfragen der
 #   Zentrale an eine App kommen mit dieser Route und gehen über die TLS-Verbindung der App hinaus.
-# - Alles, was an die Zentrale geht, trägt X-CME-Rand: app | leitung | adresse. X-CME-* von draußen entfernt der Rand
+# - Alles, was an die Zentrale geht, trägt X-Telrise-Rand: app | leitung | adresse. X-Telrise-* von draußen entfernt der Rand
 #   immer zuerst (QUELLE, Antworten in ANTWORT/REGISTER), P-Asserted-Identity und Ähnliches von Apps und Gegenstellen.
 # - Leitungen (rand/leitungen.json, nur UDP/TCP mit Anmeldung): der Rand meldet sie an (uac_reg, Contact
 #   sip:<Kürzel>@<öffentlich>:5060). Anrufe der Anbieter an das Kürzel nur von ihren Adressen (htable ln, q:<IP>), an
-#   die Zentrale mit X-CME-Amt-Leitung. Anrufe hinaus schickt die Zentrale mit X-CME-Leitung; der Rand setzt Ziel und
+#   die Zentrale mit X-Telrise-Amt-Leitung. Anrufe hinaus schickt die Zentrale mit X-Telrise-Leitung; der Rand setzt Ziel und
 #   Transport der Leitung und beantwortet 401/407 mit ihrem Zugang (htable lauth, nur in /run, 0600).
 # - Adressen: name@<eigene Domain> von draußen mit der Domain-Regel (htable dom) an die Zentrale; Anrufe der Zentrale mit
-#   X-CME-Ziel-Uri über TLS an die Adresse.
+#   X-Telrise-Ziel-Uri über TLS an die Adresse.
 # - Medien: rtpengine am Rand zwischen ext (öffentlich) und tunnel; SRTP nur zu Apps, die es können (pn-provider,
-#   cme-srtp=1), Wahl je Call-ID in htable srtp. Zum Tunnel immer RTP/AVP.
+#   telrise-srtp=1), Wahl je Call-ID in htable srtp. Zum Tunnel immer RTP/AVP.
 # - Aus dem Tunnel nur von der Zentrale (${ZENTRALE}), sonst 403. fail2ban wie an der Zentrale (route F2B), nie für den
 #   Tunnel, private Netze und Adressen der Anbieter.
 # - Notbetrieb: dispatcher prüft die Zentrale alle 5 s mit OPTIONS durch den Tunnel (Satz 1, Liste von entrypoint.sh),
@@ -29,7 +29,7 @@
 #   (NB_INTERN), hinaus über die Leitung des Anschlusses (NB_RAUS; Ausland, 0900, 118xx nur mit Freigabe, keine
 #   Minutengrenzen), Notruf über die Notrufleitung (NB_NOTRUF, Absender standard), Anrufe der Anbieter an die Apps des
 #   Anschlusses bzw. „Im Notbetrieb an“ mit Push über den Relay am Rand (NB_REIN, Name nur verschlüsselt). Daten aus
-#   htable nb (rand_tabellen.py). Gespräche des Notbetriebs tragen cme-nb im Record-Route und laufen am Rand zu Ende,
+#   htable nb (rand_tabellen.py). Gespräche des Notbetriebs tragen telrise-nb im Record-Route und laufen am Rand zu Ende,
 #   auch wenn die Zentrale zurück ist. Leitungen „Ersatz Zentrale“ ohne „mehrfach“ meldet der Rand nach
 #   RAND_ERSATZ_NACH ohne Zentrale ab (route NB_TAKT) und erst nach einem Abruf mit ersatz_aktiv = nein wieder an.
 
@@ -47,8 +47,8 @@ auto_aliases=no
 mhomed=1
 # Bei jedem Start neu (entrypoint.sh): rtpengine hält Befehle sonst nach einem Neustart für Wiederholungen
 server_id=${SERVER_ID}
-server_header="Server: CME-Rand"
-user_agent_header="User-Agent: CME-Rand"
+server_header="Server: Telrise-Proxy"
+user_agent_header="User-Agent: Telrise-Proxy"
 
 # Öffentlich: UDP nur für Anbieter (Apps nie über UDP), TCP für Anbieter und Gegenstellen, TLS für Apps und Adressen
 listen=udp:${LOKAL}:5060 advertise ${OEFF}:5060
@@ -197,7 +197,7 @@ modparam("htable", "htable", "nbvon=>size=8;autoexpire=300;")
 modparam("htable", "htable", "nbd=>size=8;autoexpire=86400;")
 # im Notbetrieb angemeldete Geräte: <Gerät> -> Quelle (ip:port), Gültigkeit wie gewährt (höchstens 60 s)
 modparam("htable", "htable", "nbr=>size=8;")
-# Geheimnis für den Prüfwert cme-a (Schlüssel ra): entrypoint.sh schreibt es aus dem Datenordner nach /run/kamailio/geheim_r
+# Geheimnis für den Prüfwert telrise-a (Schlüssel ra): entrypoint.sh schreibt es aus dem Datenordner nach /run/kamailio/geheim_r
 modparam("htable", "htable", "geheim=>size=1;dbtable=geheim_r;")
 # Angenommene Anmeldungen der Apps (für den Push im Notbetrieb): <Gerät> -> "<Contact>|<Nummer>|<ip:port>|<Instanz>",
 # Gültigkeit wie von der Zentrale gewährt; entrypoint.sh legt sie alle 20 s und beim Beenden ab
@@ -250,7 +250,7 @@ request_route {
 	route(VON_DRAUSSEN);
 }
 
-# Woher kommt die Anfrage? $var(vonz) = 1: Zentrale im Tunnel, 0: draußen. Von draußen gehen alle X-CME-* weg, bevor
+# Woher kommt die Anfrage? $var(vonz) = 1: Zentrale im Tunnel, 0: draußen. Von draußen gehen alle X-Telrise-* weg, bevor
 # irgendetwas sie liest oder weitergibt.
 route[QUELLE] {
 	$var(vonz) = 0;
@@ -263,7 +263,7 @@ route[QUELLE] {
 		$var(vonz) = 1;
 		return;
 	}
-	route(X_CME_WEG);
+	route(X_TELRISE_WEG);
 	if ($sht(ln=>q:$si) == $null) {
 		if ($sht(ban=>$si) != $null) {
 			exit;
@@ -277,9 +277,9 @@ route[QUELLE] {
 	force_rport();
 }
 
-# Hinweise für die Zentrale (X-CME-*, jede Schreibweise) setzt nur der Rand selbst
-route[X_CME_WEG] {
-	remove_hf_re("^[Xx]-[Cc][Mm][Ee]-");
+# Hinweise für die Zentrale (X-Telrise-*, jede Schreibweise) setzt nur der Rand selbst
+route[X_TELRISE_WEG] {
+	remove_hf_re("^[Xx]-([Cc][Mm][Ee]|[Tt][Ee][Ll][Rr][Ii][Ss][Ee])-");
 }
 
 # Fehlversuch von draußen: fail2ban (entrypoint.sh) liest diese Zeilen und sperrt die Adresse nach F2B_MAXRETRY
@@ -370,22 +370,22 @@ route[MEDIEN] {
 	}
 }
 
-# Prüfwert cme-a ($var(aw)) für den Teil einer App: aus Call-ID und Geheimnis des Rands (entrypoint.sh, im Datenordner,
+# Prüfwert telrise-a ($var(aw)) für den Teil einer App: aus Call-ID und Geheimnis des Rands (entrypoint.sh, im Datenordner,
 # bleibt über Neustarts; htable geheim aus /run, 0600; nie in einer Befehlszeile oder in dieser Datei)
-# Fehlt das Geheimnis oder ist es kaputt: $var(aw) = "" (fail-closed: kein cme-a in der Record-Route, Teil der App bei
+# Fehlt das Geheimnis oder ist es kaputt: $var(aw) = "" (fail-closed: kein telrise-a in der Record-Route, Teil der App bei
 # einer Haarnadel abgelehnt)
 route[A_PRUEFWERT] {
 	$var(aw) = "";
 	if ($sht(geheim=>ra) == $null) return;
 	if (!($sht(geheim=>ra) =~ "^[0-9a-f]{32}$")) return;
-	# Präfix "a|" vorn: cme-nb nimmt "nb|", keine Call-ID ergibt dieselbe Eingabe (sonst wäre cme-a für "nb:X" = cme-nb für "X")
+	# Präfix "a|" vorn: telrise-nb nimmt "nb|", keine Call-ID ergibt dieselbe Eingabe (sonst wäre telrise-a für "nb:X" = telrise-nb für "X")
 	$var(ax) = "a|" + $sht(geheim=>ra) + "|" + $ci;
 	$var(aw) = $(var(ax){s.md5}{s.substr,0,16});
 }
 
 # Welcher Teil eines Anrufs? Normal ein Teil je Call-ID ($var(k) = Call-ID). Wählt eine App über den Rand eine Adresse,
 # schickt die Zentrale den Anruf mit derselben Call-ID zurück (ZU_ADRESSE): Der Teil nach draußen (Flag 4; Record-Route
-# mit cme-z=1, daran erkennen ihn die Folgeanfragen) hat eigene Schlüssel z:<ci> und bei rtpengine die Call-ID z-<ci>.
+# mit telrise-z=1, daran erkennen ihn die Folgeanfragen) hat eigene Schlüssel z:<ci> und bei rtpengine die Call-ID z-<ci>.
 # Sonst überschriebe er Art, Quelle und Medien des Teils der App. Flag 4 gilt in Antworten und failure_route mit.
 route[BEIN] {
 	$var(k) = $ci;
@@ -398,10 +398,10 @@ route[BEIN] {
 
 route[WITHINDLG] {
 	if (!has_totag()) return;
-	# Gespräch des Notbetriebs (Record-Route mit cme-nb): läuft am Rand zu Ende, auch wenn die Zentrale zurück ist. Nur
+	# Gespräch des Notbetriebs (Record-Route mit telrise-nb): läuft am Rand zu Ende, auch wenn die Zentrale zurück ist. Nur
 	# mit dem Prüfwert dieser Call-ID; eine gefälschte Route geht den normalen Weg (und scheitert dort).
-	if ($var(vonz) != 1 && $route_uri != $null && $(route_uri{s.tolower}) =~ ";cme-nb=[0-9a-f]+") {
-		$var(nbr) = $(route_uri{s.tolower}{re.subst,/^.*;cme-nb=([0-9a-f]+).*$/\1/});
+	if ($var(vonz) != 1 && $route_uri != $null && $(route_uri{s.tolower}) =~ ";telrise-nb=[0-9a-f]+") {
+		$var(nbr) = $(route_uri{s.tolower}{re.subst,/^.*;telrise-nb=([0-9a-f]+).*$/\1/});
 		route(NB_PRUEFWERT);
 		if ($var(nbw) != "" && $var(nbr) == $var(nbw)) {
 			route(NB_DIALOG);
@@ -409,7 +409,7 @@ route[WITHINDLG] {
 	}
 	if ($var(vonz) != 1) {
 		# Teil nach draußen eines zurückgekehrten Anrufs (route BEIN): an der eigenen Record-Route erkannt
-		if ($(route_uri{uri.param,cme-z}) == "1") setflag(4);
+		if ($(route_uri{uri.param,telrise-z}) == "1") setflag(4);
 		route(BEIN);
 		# Von draußen nur Folgeanfragen eines Dialogs, den der Rand selbst weitergeleitet hat (art je Call-ID), und nur
 		# mit der eigenen Record-Route der Außenseite als erster Route. Sonst schickte loose_route() jede Anfrage mit
@@ -419,15 +419,15 @@ route[WITHINDLG] {
 			$var(dgrund) = "Dialog unbekannt";
 			route(DIALOG_FREMD);
 		}
-		# Haarnadel: Teil der App (ohne cme-z) nur mit ihrem Prüfwert cme-a, nicht mit der Route der Gegenstelle
+		# Haarnadel: Teil der App (ohne telrise-z) nur mit ihrem Prüfwert telrise-a, nicht mit der Route der Gegenstelle
 		if (!isflagset(4) && $sht(art=>z:$ci) != $null) {
 			route(A_PRUEFWERT);
 			if ($var(aw) == "") {
-				xlog("L_ERR", "Haarnadel: Geheimnis für cme-a fehlt, Teil der App abgelehnt\n");
+				xlog("L_ERR", "Haarnadel: Geheimnis für telrise-a fehlt, Teil der App abgelehnt\n");
 				$var(dgrund) = "Geheimnis fehlt";
 				route(DIALOG_FREMD);
 			}
-			if ($(route_uri{uri.param,cme-a}) != $var(aw)) {
+			if ($(route_uri{uri.param,telrise-a}) != $var(aw)) {
 				$var(dgrund) = "Teil der App ohne Prüfwert";
 				route(DIALOG_FREMD);
 			}
@@ -488,7 +488,7 @@ route[WITHINDLG] {
 		exit;
 	}
 	if ($var(vonz) == 1) {
-		route(X_CME_WEG);
+		route(X_TELRISE_WEG);
 		# Ziel aus dem alias-Parameter des Contacts (NAT bei der App oder der Gegenstelle)
 		handle_ruri_alias();
 		route(NACH_DRAUSSEN);
@@ -496,7 +496,7 @@ route[WITHINDLG] {
 			sl_send_reply("403", "Ziel nicht erlaubt");
 			exit;
 		}
-		if (check_route_param("cme-z=1")) setflag(4);
+		if (check_route_param("telrise-z=1")) setflag(4);
 	} else {
 		# Anrufer draußen (Adresse, Leitung) dürfen nicht verbinden: Asterisk verbände sonst mit Rechten der Anlage
 		if (is_method("REFER") && $sht(art=>$var(k)) != "app") {
@@ -511,8 +511,8 @@ route[WITHINDLG] {
 		if (nat_uac_test("18")) {
 			set_contact_alias();
 		}
-		append_hf("X-CME-Rand: $sht(art=>$var(k))\r\n");
-		append_hf("X-CME-Quelle: $si:$sp\r\n");
+		append_hf("X-Telrise-Rand: $sht(art=>$var(k))\r\n");
+		append_hf("X-Telrise-Quelle: $si:$sp\r\n");
 		route(ZUR_ZENTRALE);
 	}
 	route(BEIN);
@@ -637,7 +637,7 @@ route[REGISTER_APP] {
 	remove_hf("Path");
 	remove_hf("Route");
 	append_hf("Supported: path\r\n");
-	append_hf("X-CME-Rand: app\r\nX-CME-Rand-Geraet: $avp(lk)\r\nX-CME-Quelle: $si:$sp\r\n");
+	append_hf("X-Telrise-Rand: app\r\nX-Telrise-Rand-Geraet: $avp(lk)\r\nX-Telrise-Quelle: $si:$sp\r\n");
 	route(ZUR_ZENTRALE);
 	# Path nennt den Socket im Tunnel, received die Adresse der App (TLS-Verbindung)
 	if (!add_path_received()) {
@@ -694,15 +694,15 @@ route[VON_APP] {
 	if (nat_uac_test("18")) {
 		set_contact_alias();
 	}
-	append_hf("X-CME-Rand: app\r\nX-CME-Rand-Geraet: $var(g)\r\nX-CME-Quelle: $si:$sp\r\n");
+	append_hf("X-Telrise-Rand: app\r\nX-Telrise-Rand-Geraet: $var(g)\r\nX-Telrise-Quelle: $si:$sp\r\n");
 	if (is_method("INVITE|SUBSCRIBE|REFER")) {
-		# Prüfwert cme-a: Kommt der Anruf als Haarnadel zurück (ZU_ADRESSE), gilt der Teil der App nur mit ihm (die
+		# Prüfwert telrise-a: Kommt der Anruf als Haarnadel zurück (ZU_ADRESSE), gilt der Teil der App nur mit ihm (die
 		# Gegenstelle kennt ihn nicht). Kein Binden an die Adresse: Apps wechseln sie im Gespräch (Mobilnetz, WLAN).
 		route(A_PRUEFWERT);
 		if ($var(aw) != "") {
-			add_rr_param(";cme-a=$var(aw)");
+			add_rr_param(";telrise-a=$var(aw)");
 		} else {
-			xlog("L_ERR", "Geheimnis für cme-a fehlt: Record-Route ohne Prüfwert\n");
+			xlog("L_ERR", "Geheimnis für telrise-a fehlt: Record-Route ohne Prüfwert\n");
 		}
 		record_route();
 		$sht(art=>$ci) = "app";
@@ -724,7 +724,7 @@ route[VON_APP] {
 }
 
 # Anfrage eines Anbieters an das Kürzel der Anmeldung ($var(lk)): nur von seinen Adressen, an die Zentrale mit
-# R-URI sip:<Kürzel>@${ZENTRALE} und X-CME-Amt-Leitung
+# R-URI sip:<Kürzel>@${ZENTRALE} und X-Telrise-Amt-Leitung
 route[VON_LEITUNG] {
 	$var(id) = $sht(ln=>$var(lk));
 	if ($sht(ln=>q:$si:$var(id)) == $null) {
@@ -758,7 +758,7 @@ route[VON_LEITUNG] {
 	} else {
 		$ru = "sip:" + $var(lk) + "@${ZENTRALE}";
 	}
-	append_hf("X-CME-Rand: leitung\r\nX-CME-Amt-Leitung: $var(id)\r\nX-CME-Quelle: $si:$sp\r\n");
+	append_hf("X-Telrise-Rand: leitung\r\nX-Telrise-Amt-Leitung: $var(id)\r\nX-Telrise-Quelle: $si:$sp\r\n");
 	if (nat_uac_test("18")) {
 		set_contact_alias();
 	}
@@ -837,7 +837,7 @@ route[VON_ADRESSE] {
 	$sht(art=>$ci) = "adresse";
 	$shtex(art=>$ci) = 180;
 	$sht(artq=>$ci) = $si;
-	append_hf("X-CME-Rand: adresse\r\nX-CME-Quelle: $si:$sp\r\n");
+	append_hf("X-Telrise-Rand: adresse\r\nX-Telrise-Quelle: $si:$sp\r\n");
 	record_route();
 	route(MEDIEN);
 	route(RUF_OFFEN);
@@ -885,14 +885,14 @@ route[DOMAIN_PRUEFEN] {
 }
 
 # ---------------- von der Zentrale ----------------
-# Neue Anfrage der Zentrale: an eine App (Path-Route), an eine Leitung (X-CME-Leitung) oder an eine Adresse
-# (X-CME-Ziel-Uri). Die Hinweise werden gelesen und entfernt, nichts davon geht hinaus.
+# Neue Anfrage der Zentrale: an eine App (Path-Route), an eine Leitung (X-Telrise-Leitung) oder an eine Adresse
+# (X-Telrise-Ziel-Uri). Die Hinweise werden gelesen und entfernt, nichts davon geht hinaus.
 route[VON_ZENTRALE] {
 	$var(ln) = "";
 	$var(zu) = "";
-	if (is_present_hf("X-CME-Leitung")) $var(ln) = $(hdr(X-CME-Leitung){s.trim});
-	if (is_present_hf("X-CME-Ziel-Uri")) $var(zu) = $(hdr(X-CME-Ziel-Uri){s.trim});
-	route(X_CME_WEG);
+	if (is_present_hf("X-Telrise-Leitung")) $var(ln) = $(hdr(X-Telrise-Leitung){s.trim});
+	if (is_present_hf("X-Telrise-Ziel-Uri")) $var(zu) = $(hdr(X-Telrise-Ziel-Uri){s.trim});
+	route(X_TELRISE_WEG);
 	if ($var(ln) != "") {
 		route(ZU_LEITUNG);
 	} else if ($var(zu) != "") {
@@ -933,10 +933,10 @@ route[ZUR_APP] {
 		if (has_body("application/sdp")) {
 			$sht(ruf=>m:$ci) = 1;
 			route(FIX_PT);
-			# SRTP für Apps, die es können (cme-srtp=1 oder pn-provider im Contact); Zweige derselben Call-ID an
+			# SRTP für Apps, die es können (telrise-srtp=1 oder pn-provider im Contact); Zweige derselben Call-ID an
 			# mehrere Apps: rtpengine je Zweig (via-branch), die Wahl gilt beim Annehmen (onreply, bflag 1)
 			setflag(2);
-			if ($ru =~ "pn-provider=|cme-srtp=1") {
+			if ($ru =~ "pn-provider=|telrise-srtp=1") {
 				setbflag(1);
 				rtpengine_offer("RTP/SAVP replace-origin replace-session-connection ICE=remove via-branch=1 direction=tunnel direction=ext");
 			} else {
@@ -955,7 +955,7 @@ route[ZUR_APP] {
 	exit;
 }
 
-# An eine Leitung (X-CME-Leitung = ID, von ZU_STANDORT der Zentrale): Ziel und Transport der Leitung, Digest mit ihrem
+# An eine Leitung (X-Telrise-Leitung = ID, von ZU_STANDORT der Zentrale): Ziel und Transport der Leitung, Digest mit ihrem
 # Zugang in failure_route[LEITUNG_AUTH]. Anmelden tut der Rand selbst (uac_reg), nie Asterisk.
 route[ZU_LEITUNG] {
 	if (!($var(ln) =~ "^[0-9]{1,9}$") || $sht(lauth=>z:$var(ln)) == $null) {
@@ -1004,7 +1004,7 @@ route[ZU_LEITUNG] {
 	exit;
 }
 
-# An eine Adresse (X-CME-Ziel-Uri, sip:name@domain): über TLS hinaus (DNS: _sips._tcp der Domain)
+# An eine Adresse (X-Telrise-Ziel-Uri, sip:name@domain): über TLS hinaus (DNS: _sips._tcp der Domain)
 route[ZU_ADRESSE] {
 	if (!is_method("INVITE")) {
 		sl_send_reply("405", "Method Not Allowed");
@@ -1023,12 +1023,12 @@ route[ZU_ADRESSE] {
 		exit;
 	}
 	# Anruf einer App über den Rand (VON_APP, gleiche Call-ID): eigener Teil nach draußen (route BEIN). Der Teil der App
-	# gilt ab jetzt nur mit dem Prüfwert cme-a ihrer Record-Route (WITHINDLG), sonst gäbe sich die Gegenstelle ohne
-	# cme-z=1 als App aus.
+	# gilt ab jetzt nur mit dem Prüfwert telrise-a ihrer Record-Route (WITHINDLG), sonst gäbe sich die Gegenstelle ohne
+	# telrise-z=1 als App aus.
 	if ($sht(art=>$ci) == "app") {
 		setflag(4);
 		# Die Zentrale (topos) schickt keine Record-Route mit. Käme doch eine, enthielte sie die Route der App samt
-		# cme-a und ginge mit dem INVITE an die Gegenstelle: ablehnen
+		# telrise-a und ginge mit dem INVITE an die Gegenstelle: ablehnen
 		if (is_present_hf("Record-Route")) {
 			xlog("L_WARN", "Haarnadel von der Zentrale mit Record-Route abgelehnt\n");
 			sl_send_reply("400", "Record-Route nicht erlaubt");
@@ -1041,7 +1041,7 @@ route[ZU_ADRESSE] {
 	$shtex(art=>$var(k)) = 180;
 	$sht(artq=>$var(k)) = $null;
 	if (isflagset(4)) {
-		record_route(";cme-z=1");
+		record_route(";telrise-z=1");
 	} else {
 		record_route();
 	}
@@ -1057,9 +1057,9 @@ route[ZU_ADRESSE] {
 }
 
 # ---------------- Antworten ----------------
-# X-CME-* nur vom Rand; Antworten von draußen tragen die Quelle (die Zentrale ordnet damit das annehmende Gerät zu)
+# X-Telrise-* nur vom Rand; Antworten von draußen tragen die Quelle (die Zentrale ordnet damit das annehmende Gerät zu)
 onreply_route[ANTWORT] {
-	route(X_CME_WEG);
+	route(X_TELRISE_WEG);
 	route(BEIN);
 	# 2xx auf INVITE/UPDATE/SUBSCRIBE/NOTIFY bestätigt den Dialog: art (und artq) volle Dauer (autoexpire 24 h). Nie
 	# durch OPTIONS/INFO/MESSAGE, nie durch eine Anfrage allein.
@@ -1078,7 +1078,7 @@ onreply_route[ANTWORT] {
 		$shtex(art=>$var(k)) = 32;
 	}
 	if ($Ri != "${WG_IP}") {
-		append_hf("X-CME-Quelle: $si:$sp\r\n");
+		append_hf("X-Telrise-Quelle: $si:$sp\r\n");
 		if (nat_uac_test("18")) {
 			set_contact_alias();
 		}
@@ -1112,7 +1112,7 @@ onreply_route[ANTWORT] {
 # Angenommene Anmeldung einer App: lokal merken (Notbetrieb, Aufgabe 5), Gültigkeit wie von der Zentrale gewährt
 # (expires am eigenen Contact der Antwort); outbound wie an der Zentrale
 onreply_route[REGISTER] {
-	route(X_CME_WEG);
+	route(X_TELRISE_WEG);
 	if ($rs != 200) return;
 	if ($avp(ob) == 1 && !is_present_hf("Flow-Timer")) {
 		append_hf("Require: outbound\r\nFlow-Timer: 30\r\n");
@@ -1255,7 +1255,7 @@ route[FEHLER_ENDE] {
 # ---------------- Notruf einer App, solange die Zentrale als erreichbar gilt ----------------
 # Erst an die Zentrale (wie jeder Anruf, sie kennt alle Leitungen), aber 3 s ohne vorläufige Antwort reichen
 # (die Zentrale schickt 100 sofort). Keine Antwort, 408 oder 503: neuer Zweig über die Notrufleitung am Rand (nb nl,
-# Absender nb ns) wie NB_NOTRUF. Alles, was nur zur Zentrale gehört (X-CME-*, Record-Route mit cme-a, Medien zum
+# Absender nb ns) wie NB_NOTRUF. Alles, was nur zur Zentrale gehört (X-Telrise-*, Record-Route mit telrise-a, Medien zum
 # Tunnel), setzt der Zweig selbst (branch_route), sonst trüge es auch der Zweig zum Anbieter. Grenze: Stirbt der Tunnel
 # erst nach der 100 der Zentrale, kommt der neue Zweig erst nach fr_inv_timer (180 s).
 route[NOTRUF_ZENTRALE] {
@@ -1263,7 +1263,7 @@ route[NOTRUF_ZENTRALE] {
 	route(A_PRUEFWERT);
 	$avp(aw) = $var(aw);
 	if ($var(aw) == "") {
-		xlog("L_ERR", "Geheimnis für cme-a fehlt: Record-Route ohne Prüfwert\n");
+		xlog("L_ERR", "Geheimnis für telrise-a fehlt: Record-Route ohne Prüfwert\n");
 	}
 	$sht(art=>$ci) = "app";
 	route(BEIN);
@@ -1294,9 +1294,9 @@ branch_route[NOTRUF_ZENTRALE] {
 	if (nat_uac_test("18")) {
 		set_contact_alias();
 	}
-	append_hf("X-CME-Rand: app\r\nX-CME-Rand-Geraet: $avp(ng)\r\nX-CME-Quelle: $si:$sp\r\n");
+	append_hf("X-Telrise-Rand: app\r\nX-Telrise-Rand-Geraet: $avp(ng)\r\nX-Telrise-Quelle: $si:$sp\r\n");
 	if ($avp(aw) != "") {
-		add_rr_param(";cme-a=$avp(aw)");
+		add_rr_param(";telrise-a=$avp(aw)");
 	}
 	record_route();
 	if (has_body("application/sdp")) {
@@ -1356,7 +1356,7 @@ failure_route[NOTRUF_ZENTRALE] {
 # Zweig über die Notrufleitung (failure_route NOTRUF_ZENTRALE, auch die Wiederholung mit Digest): wie NB_HINAUS
 branch_route[NOTRUF_LEITUNG] {
 	$var(lh) = $(sht(lauth=>z:$avp(ln)){s.select,0,:});
-	add_rr_param(";cme-nb=$avp(nbw)");
+	add_rr_param(";telrise-nb=$avp(nbw)");
 	record_route();
 	uac_replace_from("sip:$avp(nabs)@$var(lh)");
 	append_hf("P-Asserted-Identity: <sip:$avp(nabs)@$var(lh)>\r\n");
@@ -1392,9 +1392,9 @@ route[ZWEIG_ENDE] {
 # ================================================================ Notbetrieb
 # Zentrale nicht erreichbar ($var(nb) = 1, dispatcher). Daten aus htable nb (rand_tabellen.py), Anmeldungen der Apps aus
 # lokal (Contact|Nummer|Quelle|Instanz, gemerkt bei jeder 200 der Zentrale) und dem Registrar (nur Anmeldungen im
-# Notbetrieb, höchstens 60 s). Gespräche des Notbetriebs: Record-Route mit cme-nb (Prüfwert), Medien draußen zu draußen,
+# Notbetrieb, höchstens 60 s). Gespräche des Notbetriebs: Record-Route mit telrise-nb (Prüfwert), Medien draußen zu draußen,
 # SRTP nur zu Apps, die es können (Merker in nbd).
-# Prüfwert cme-nb ($var(nbw)) aus Call-ID und Geheimnis des Rands; ohne Geheimnis "" (dann kein Gespräch im Notbetrieb).
+# Prüfwert telrise-nb ($var(nbw)) aus Call-ID und Geheimnis des Rands; ohne Geheimnis "" (dann kein Gespräch im Notbetrieb).
 # Notrufe (nbd n:<ci>) gehen immer hinaus: Fehlt das Geheimnis, gilt für sie ein Prüfwert nur aus der Call-ID (schwächer,
 # aber nur für ein laufendes Notrufgespräch, das der Rand selbst kennt; NB_DIALOG prüft dazu nbd t:<ci> und die Quelle
 # der Leitung).
@@ -1511,7 +1511,7 @@ route[NB_INTERN] {
 	if (nat_uac_test("18")) {
 		set_contact_alias();
 	}
-	add_rr_param(";cme-nb=$var(nbw)");
+	add_rr_param(";telrise-nb=$var(nbw)");
 	record_route();
 	xlog("L_INFO", "Notbetrieb: Anruf von $fU an $var(ziel)\n");
 	route(NB_RUF);
@@ -1604,7 +1604,7 @@ route[NB_HINAUS] {
 		exit;
 	}
 	$var(lh) = $(sht(lauth=>z:$var(lid)){s.select,0,:});
-	add_rr_param(";cme-nb=$var(nbw)");
+	add_rr_param(";telrise-nb=$var(nbw)");
 	record_route();
 	uac_replace_from("sip:$var(abs)@$var(lh)");
 	remove_hf("P-Asserted-Identity");
@@ -1631,12 +1631,12 @@ route[NB_HINAUS] {
 	exit;
 }
 
-# Contact einer App zum Anbieter (Anfrage oder Antwort): ohne Push-Angaben (pn-*, cme-*, +sip.instance), mit alias wie
+# Contact einer App zum Anbieter (Anfrage oder Antwort): ohne Push-Angaben (pn-*, telrise-*, cme-*, +sip.instance), mit alias wie
 # set_contact_alias (Folgeanfragen des Anbieters erreichen die App über ihre Verbindung, auch nach einem Adresswechsel)
 route[NB_CONTACT_ZUR_LEITUNG] {
 	if ($ct == $null) return;
 	$var(cu) = $(ct{nameaddr.uri});
-	$var(cu) = $(var(cu){re.subst,/;(pn-[a-z-]+|cme-[a-z-]+|alias)=[^;>]*//gi});
+	$var(cu) = $(var(cu){re.subst,/;(pn-[a-z-]+|cme-[a-z-]+|telrise-[a-z-]+|alias)=[^;>]*//gi});
 	if (nat_uac_test("18")) {
 		$var(cu) = $var(cu) + ";alias=" + $si + "~" + $sp + "~" + $prid;
 	}
@@ -1680,7 +1680,7 @@ route[NB_REIN] {
 	$sht(nbd=>l:$ci) = $var(id);
 	$sht(nbd=>ls:$ci) = "a";
 	$var(ohne) = "";
-	add_rr_param(";cme-nb=$var(nbw)");
+	add_rr_param(";telrise-nb=$var(nbw)");
 	record_route();
 	xlog("L_INFO", "Notbetrieb: Anruf über Leitung $var(id) an $var(ziel)\n");
 	route(NB_RUF);
@@ -1812,7 +1812,7 @@ route[NB_PUSH] {
 }
 
 # Abbruch-Push an die geweckten Apps eines Anrufs (nbp), außer der Quelle $var(pc_keep) (hat angenommen); nur Apps mit
-# cme-srtp=1 (ältere zeigten ihn als neuen Anruf). Danach vergessen.
+# telrise-srtp=1 (ältere zeigten ihn als neuen Anruf). Danach vergessen.
 route[NB_PUSH_ABBRUCH] {
 	$var(lst) = $sht(nbp=>$ci);
 	$sht(nbp=>$ci) = $null;
@@ -1831,7 +1831,7 @@ route[NB_PUSH_ABBRUCH] {
 			if ($var(pc_keep) != "" && ($(var(v){s.select,2,|}) == $var(pc_keep) || $sht(nbr=>$var(dk)) == $var(pc_keep))) {
 				$var(go) = 0;
 			}
-			if ($(var(cu){uri.param,cme-srtp}) != "1") $var(go) = 0;
+			if ($(var(cu){uri.param,telrise-srtp}) != "1") $var(go) = 0;
 		}
 		if ($var(go) == 1) {
 			$var(inst) = $(var(v){s.select,3,|});
@@ -1857,7 +1857,7 @@ branch_route[NB_ZWEIG] {
 		drop;
 	}
 	set_forward_no_connect();
-	if ($ru =~ "pn-provider=|cme-srtp=1") {
+	if ($ru =~ "pn-provider=|telrise-srtp=1") {
 		setbflag(1);
 		rtpengine_offer("RTP/SAVP replace-origin replace-session-connection ICE=remove via-branch=1 direction=ext direction=ext");
 	} else {
@@ -1865,9 +1865,9 @@ branch_route[NB_ZWEIG] {
 	}
 }
 
-# Antworten im Notbetrieb: keine X-CME-* hinaus, Medien beantworten, Annahme merken (Abbruch-Push an die übrigen)
+# Antworten im Notbetrieb: keine X-Telrise-* hinaus, Medien beantworten, Annahme merken (Abbruch-Push an die übrigen)
 onreply_route[NB_ANTWORT] {
-	route(X_CME_WEG);
+	route(X_TELRISE_WEG);
 	$var(al) = "";
 	if ($sht(nbd=>l:$ci) != $null) $var(al) = $sht(nbd=>l:$ci);
 	if ($var(al) != "" && $sht(ln=>q:$si:$var(al)) != $null) {

@@ -5,7 +5,7 @@ Stand 15.12.2026. Zum Plan `docs/superpowers/plans/2026-12-15-ansagemenue-ohne-c
 ## Ergebnis
 Im Betrieb ohne CME hört ein Anrufer auf einer Rufnummer mit Menü eine vorgelesene Ansage und landet per Taste bei einem Anschluss, einer Gruppe, einem Postfach oder einem Untermenü. Eingerichtet wird es nur im Tab Anlage (Karte „Ansagemenüs“, Ziel-Auswahl bei den Rufnummern). Das Sprachmenü mit CME benutzt jetzt denselben Kern (`menue.py`) und denselben Editor (`static/menue.js`). Mit `ANLAGE=cme` (Standard) bleibt der Wählplan des Menüs Zeichen für Zeichen gleich (`tests/daten/ivr-cme-vorher.conf`, vor dem Umbau aufgenommen).
 
-Auf Branch `ansagemenue-ohne-cme`, noch nicht in `main`. Das Zusammenführen startet Thomas' Anlage neu und geschieht erst nach seinem Ja, außerhalb eines Gesprächs.
+Auf Branch `ansagemenue-ohne-cme`, noch nicht in `main`. Das Zusammenführen startet Max' Anlage neu und geschieht erst nach seinem Ja, außerhalb eines Gesprächs.
 
 ## Geprüft
 | Prüfung | Ergebnis |
@@ -24,8 +24,8 @@ Abläufe M1 bis M7 (Anruf vom simulierten Amt, Tasten per DTMF):
 - M7: intern das Menü wählen und eine Taste tippen.
 
 ## Nicht geprüft (offen)
-- **Oberfläche im Tab Anlage:** am 15.12. im Browser auf der Testanlage durchgeklickt, ok: neues Menü anlegen („Gespeichert.“, Editor bleibt mit dem gespeicherten Menü offen), Aktionsliste ohne Warteschlange und Konferenz, Durchstellen-Ziel als Auswahl (21, 22, 23, 30), Ziel-Auswahl der Rufnummer mit Gruppe „Ansagemenüs“ und Verweis in beiden Karten, Löschen eines noch benutzten Menüs mit „Wird noch benutzt: Rufnummer …“ abgelehnt, Anhören liefert audio/wav, erneutes Öffnen zeigt die gespeicherten Werte. Offen: der Fehlerweg `ansage_fehler` im Browser (nur im Unit-Test) und der Tab mit CME nach dem Auslagern des Editors (braucht Thomas' CME, bisher nur gelesen und mit `node --check` geprüft).
-- **Mit CME an Thomas' Anlage:** nicht getestet. Nach dem Zusammenführen am Tab mit CME ein Menü öffnen und speichern, dann ein Anruf auf ein Menü.
+- **Oberfläche im Tab Anlage:** am 15.12. im Browser auf der Testanlage durchgeklickt, ok: neues Menü anlegen („Gespeichert.“, Editor bleibt mit dem gespeicherten Menü offen), Aktionsliste ohne Warteschlange und Konferenz, Durchstellen-Ziel als Auswahl (21, 22, 23, 30), Ziel-Auswahl der Rufnummer mit Gruppe „Ansagemenüs“ und Verweis in beiden Karten, Löschen eines noch benutzten Menüs mit „Wird noch benutzt: Rufnummer …“ abgelehnt, Anhören liefert audio/wav, erneutes Öffnen zeigt die gespeicherten Werte. Offen: der Fehlerweg `ansage_fehler` im Browser (nur im Unit-Test) und der Tab mit CME nach dem Auslagern des Editors (braucht Max' CME, bisher nur gelesen und mit `node --check` geprüft).
+- **Mit CME an Max' Anlage:** nicht getestet. Nach dem Zusammenführen am Tab mit CME ein Menü öffnen und speichern, dann ein Anruf auf ein Menü.
 - **Tasten über die echte Leitung (Deutsche Giganetz):** ungeprüft. Ob der Provider DTMF als RFC 4733 schickt, ist offen. Sonst braucht die Leitung eine andere DTMF-Einstellung in `pjsip`.
 - **Echte Sprachausgabe (Piper):** auf der Testanlage nicht gelaufen, dort ersetzt `MENUE_SPRACHE_ERSATZ=1` sie durch 1 s Stille. Die erste Nutzung einer Stimme lädt sie aus dem Internet (60 bis 110 MB).
 - **Piepton nach gescheiterter Sprachausgabe:** nur im Unit-Test (`tests/test_anlage_asterisk.py`), nicht als Ablauf.

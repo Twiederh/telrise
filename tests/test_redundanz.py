@@ -141,7 +141,7 @@ def paar():
 
 def test_sperre():
     h, z = paar()
-    assert h.setzen("wert", "neu") and not z.setzen("wert", "falsch") and z.setzen("cme-acme", {"a": 1})
+    assert h.setzen("wert", "neu") and not z.setzen("wert", "falsch") and z.setzen("telrise-acme", {"a": 1})
     for pfad, zu in {"/api/anlage/anschluss": 1, "/api/auth/passwort": 1, "/api/module/fax": 1, "/api/vmapps/fax/send": 1,
                      "/api/vmapps/ivr": 1, "/client/v1/praesenz/auswahl": 1, "/client/v1/standort/koppeln": 1,
                      "/api/redundanz/umschalten": 0, "/api/dienste/update": 0, "/api/auth/login": 0, "/api/umgebung": 0,
@@ -150,7 +150,7 @@ def test_sperre():
         assert z.r.sperre_anfrage("POST", pfad) == bool(zu), pfad
         assert not h.r.sperre_anfrage("POST", pfad) and not z.r.sperre_anfrage("GET", pfad)
     laufen(120)
-    assert z.wert("wert") == "neu" and z.wert("cme-acme") == {"a": 1}
+    assert z.wert("wert") == "neu" and z.wert("telrise-acme") == {"a": 1}
 
 
 def test_ausfall_und_zurueck():
@@ -327,9 +327,9 @@ def test_von_hand():
 def test_https_namen():
     assert r.tls_namen({"gw": "sip.x.de", "public_url": "https://web.x.de"}) == ["sip.x.de", "web.x.de"]
     assert r.tls_namen({"gw": "", "public_url": "http://1.2.3.4:8080"}) == []
-    assert r.web_adresse({"public_url": "https://web.x.de/"}, "192.168.1.5:8080") == "https://web.x.de"
-    assert r.web_adresse({"public_url": "", "gw": "sip.x.de"}, "192.168.1.5:8080") == "https://sip.x.de"
-    assert r.web_adresse({"public_url": ""}, "192.168.1.5:8080") == "http://192.168.1.5:8080"
+    assert r.web_adresse({"public_url": "https://web.x.de/"}, "192.168.10.5:8080") == "https://web.x.de"
+    assert r.web_adresse({"public_url": "", "gw": "sip.x.de"}, "192.168.10.5:8080") == "https://sip.x.de"
+    assert r.web_adresse({"public_url": ""}, "192.168.10.5:8080") == "http://192.168.10.5:8080"
 
 if __name__ == "__main__":
     for n, f in list(globals().items()):

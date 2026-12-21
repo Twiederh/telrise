@@ -1,4 +1,4 @@
-// http.h – Anfragen an cme-web (/client/v1/...) über WinHTTP, wie ClientAPI.swift.
+// http.h – Anfragen an telrise (/client/v1/...) über WinHTTP, wie ClientAPI.swift.
 // Synchron: nur aus Hintergrundthreads aufrufen.
 #pragma once
 #include <string>
@@ -22,7 +22,7 @@ HttpResult Delete(const std::string &path, const std::vector<std::pair<std::stri
 // Datei (Audio) laden: bis 64 MB, 60 s; Inhalt in body
 HttpResult Download(const std::string &path, const std::vector<std::pair<std::string, std::string>> &query);
 
-// Aufnahmen beim cme-recorder und Voicemail der eigenen Nebenstelle
+// Aufnahmen beim telrise-recorder und Voicemail der eigenen Nebenstelle
 HttpResult Calls(const std::string &ext);                // {"calls":[{"id","other","recording","start"}]}
 HttpResult SetRecording(const std::string &id, const std::string &ext, bool on);
 HttpResult Voicemail();                                  // {"messages":[{"box","folder","file","time",...}]}

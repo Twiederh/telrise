@@ -1,15 +1,15 @@
 # Variante hinter einem vorhandenen Traefik (v3).
 # In Portainer als "Compose path" diese Datei angeben.
 services:
-  cme-web:
+  telrise:
     # Fertige Images aus GitHub (.github/workflows/images.yml); selbst bauen: docker-compose.build.yml
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-web:${IMAGE_TAG:-latest}
-    container_name: cme-web
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:-latest}
+    container_name: telrise
     restart: unless-stopped
     # Oberflaeche nur ueber Traefik. Eigener Port fuer die Telefondienste (Visual Voicemail):
     # die Telefone koennen kein HTTPS mit Anmeldung, der Port liefert nur /ipphone/... aus.
     ports:
-      - "${CME_PHONE_PORT:-8081}:8081"
+      - "${TELRISE_PHONE_PORT:-${CME_PHONE_PORT:-8081}}:8081"
       # Shared Line fuer Fremdgeraete (sharedline.py): NOTIFYs der CME an die stellvertretenden Abos
       - "${SHARED_LINE_PORT:-5074}:${SHARED_LINE_PORT:-5074}/udp"
     environment:
@@ -18,13 +18,13 @@ services:
       CME_PASSWORD: ${CME_PASSWORD}
       CME_SECRET: ${CME_SECRET:-}
       CME_SSH_PORT: ${CME_SSH_PORT:-22}
-      CME_WEB_USER: ${CME_WEB_USER}
-      CME_WEB_PASS: ${CME_WEB_PASS}
-      CME_DEMO: ${CME_DEMO:-false}
+      TELRISE_WEB_USER: ${TELRISE_WEB_USER:-${CME_WEB_USER:-}}
+      TELRISE_WEB_PASS: ${TELRISE_WEB_PASS:-${CME_WEB_PASS:-}}
+      TELRISE_DEMO: ${TELRISE_DEMO:-${CME_DEMO:-false}}
       TZ: Europe/Berlin
       # Anmeldung (siehe README: "Anmeldung mit Authentik / Pocket-ID")
-      CME_PUBLIC_URL: ${CME_PUBLIC_URL:-}
-      CME_SECRET_KEY: ${CME_SECRET_KEY:-}
+      TELRISE_PUBLIC_URL: ${TELRISE_PUBLIC_URL:-${CME_PUBLIC_URL:-}}
+      TELRISE_SECRET_KEY: ${TELRISE_SECRET_KEY:-${CME_SECRET_KEY:-}}
       OIDC_PROVIDERS: ${OIDC_PROVIDERS:-}
       OIDC_AUTHENTIK_ISSUER: ${OIDC_AUTHENTIK_ISSUER:-}
       OIDC_AUTHENTIK_CLIENT_ID: ${OIDC_AUTHENTIK_CLIENT_ID:-}
@@ -37,8 +37,8 @@ services:
       OIDC_POCKETID_SCOPES: ${OIDC_POCKETID_SCOPES:-openid email profile groups}
       OIDC_ALLOWED_GROUPS: ${OIDC_ALLOWED_GROUPS:-}
       OIDC_ALLOWED_USERS: ${OIDC_ALLOWED_USERS:-}
-      CME_ADMIN_GROUPS: ${CME_ADMIN_GROUPS:-cme-admins}
-      # Voicemail (Container cme-voicemail, siehe README)
+      TELRISE_ADMIN_GROUPS: ${TELRISE_ADMIN_GROUPS:-${CME_ADMIN_GROUPS:-telrise-admins,cme-admins}}
+      # Voicemail (Container telrise-voicemail, siehe README)
       VM_HOST_IP: ${VM_HOST_IP:-}
       VM_AMI_SECRET: ${VM_AMI_SECRET:-}
       VM_AMI_HOST: asterisk
@@ -48,10 +48,10 @@ services:
       VM_SMTP_PASSWORD: ${VM_SMTP_PASSWORD:-}
       VM_SMTP_FROM: ${VM_SMTP_FROM:-}
       VM_REC_DIR: /data/recordings
-      # Visual Voicemail: Port, unter dem die Telefone cme-web erreichen (siehe ports)
-      CME_PHONE_URL_PORT: ${CME_PHONE_PORT:-8081}
+      # Visual Voicemail: Port, unter dem die Telefone telrise erreichen (siehe ports)
+      TELRISE_PHONE_URL_PORT: ${TELRISE_PHONE_PORT:-${CME_PHONE_PORT:-8081}}
       SHARED_LINE_PORT: ${SHARED_LINE_PORT:-5074}
-      # CME Phone (Tab Softphone, siehe softphone/README.md)
+      # Telrise Softphone (Tab Softphone, siehe softphone/README.md)
       PHONEAPP_DATA_DIR: /data/push
       SIP_DOMAIN: ${SIP_DOMAIN:-cme.local}
       SIP_GW_NAME: ${SIP_GW_NAME:-}
@@ -74,7 +74,7 @@ services:
       B2BUA_PORT: ${B2BUA_PORT:-5064}
       RELAY_LOCALPUSH_PORT: ${RELAY_LOCALPUSH_PORT:-5072}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
-      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-de.wiederhol.cmephone}
+      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-org.telrise.softphone}
       # Spracherkennung der Ansagemenüs (Dienst sprache): Status und Wortprüfung im Editor
       SPRACHE_HOST: sprache
     volumes:
@@ -93,51 +93,51 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=${TRAEFIK_NETWORK:-proxy}"
       # HTTPS
-      - "traefik.http.routers.cme-web.rule=Host(`${CME_DOMAIN}`)"
-      - "traefik.http.routers.cme-web.entrypoints=${TRAEFIK_ENTRYPOINT_HTTPS:-websecure}"
-      - "traefik.http.routers.cme-web.tls=true"
-      - "traefik.http.routers.cme-web.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
-      - "traefik.http.routers.cme-web.middlewares=cme-web-lan,cme-web-headers"
+      - "traefik.http.routers.telrise.rule=Host(`${TELRISE_DOMAIN:-${CME_DOMAIN:-}}`)"
+      - "traefik.http.routers.telrise.entrypoints=${TRAEFIK_ENTRYPOINT_HTTPS:-websecure}"
+      - "traefik.http.routers.telrise.tls=true"
+      - "traefik.http.routers.telrise.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.routers.telrise.middlewares=telrise-lan,telrise-headers"
       # HTTP -> HTTPS
-      - "traefik.http.routers.cme-web-http.rule=Host(`${CME_DOMAIN}`)"
-      - "traefik.http.routers.cme-web-http.entrypoints=${TRAEFIK_ENTRYPOINT_HTTP:-web}"
-      - "traefik.http.routers.cme-web-http.middlewares=cme-web-https"
-      - "traefik.http.middlewares.cme-web-https.redirectscheme.scheme=https"
-      - "traefik.http.middlewares.cme-web-https.redirectscheme.permanent=true"
+      - "traefik.http.routers.telrise-http.rule=Host(`${TELRISE_DOMAIN:-${CME_DOMAIN:-}}`)"
+      - "traefik.http.routers.telrise-http.entrypoints=${TRAEFIK_ENTRYPOINT_HTTP:-web}"
+      - "traefik.http.routers.telrise-http.middlewares=telrise-https"
+      - "traefik.http.middlewares.telrise-https.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.telrise-https.redirectscheme.permanent=true"
       # Nur aus dem eigenen Netz erreichbar
-      - "traefik.http.middlewares.cme-web-lan.ipallowlist.sourcerange=${TRAEFIK_ALLOW:-192.168.0.0/16,10.0.0.0/8,172.16.0.0/12}"
+      - "traefik.http.middlewares.telrise-lan.ipallowlist.sourcerange=${TRAEFIK_ALLOW:-192.168.0.0/16,10.0.0.0/8,172.16.0.0/12}"
       # Sicherheits-Header
-      - "traefik.http.middlewares.cme-web-headers.headers.stsSeconds=31536000"
-      - "traefik.http.middlewares.cme-web-headers.headers.contentTypeNosniff=true"
-      - "traefik.http.middlewares.cme-web-headers.headers.frameDeny=true"
-      - "traefik.http.middlewares.cme-web-headers.headers.referrerPolicy=same-origin"
+      - "traefik.http.middlewares.telrise-headers.headers.stsSeconds=31536000"
+      - "traefik.http.middlewares.telrise-headers.headers.contentTypeNosniff=true"
+      - "traefik.http.middlewares.telrise-headers.headers.frameDeny=true"
+      - "traefik.http.middlewares.telrise-headers.headers.referrerPolicy=same-origin"
       # Zertifikat für das SIP-Gateway (Kamailio liest es aus der acme.json), Seite nur aus dem eigenen Netz
-      - "traefik.http.routers.cme-web-sipgw.rule=Host(`${SIP_GW_NAME:-sip-gw.invalid}`)"
-      - "traefik.http.routers.cme-web-sipgw.entrypoints=${TRAEFIK_ENTRYPOINT_HTTPS:-websecure}"
-      - "traefik.http.routers.cme-web-sipgw.tls=true"
-      - "traefik.http.routers.cme-web-sipgw.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
-      - "traefik.http.routers.cme-web-sipgw.middlewares=cme-web-lan,cme-web-headers"
+      - "traefik.http.routers.telrise-sipgw.rule=Host(`${SIP_GW_NAME:-sip-gw.invalid}`)"
+      - "traefik.http.routers.telrise-sipgw.entrypoints=${TRAEFIK_ENTRYPOINT_HTTPS:-websecure}"
+      - "traefik.http.routers.telrise-sipgw.tls=true"
+      - "traefik.http.routers.telrise-sipgw.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.routers.telrise-sipgw.middlewares=telrise-lan,telrise-headers"
       # Schnittstelle der Apps von unterwegs (ohne VPN): nur /client/v1/ unter dem Gateway-Namen, ohne LAN-Sperre.
       # Jeder Endpunkt dort verlangt das App-Token (phoneapp.client_guard); Weboberfläche bleibt intern.
-      - "traefik.http.routers.cme-web-app.rule=Host(`${SIP_GW_NAME:-sip-gw.invalid}`) && PathPrefix(`/client/v1/`)"
-      - "traefik.http.routers.cme-web-app.priority=100"
-      - "traefik.http.routers.cme-web-app.entrypoints=${TRAEFIK_ENTRYPOINT_HTTPS:-websecure}"
-      - "traefik.http.routers.cme-web-app.tls=true"
-      - "traefik.http.routers.cme-web-app.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
-      - "traefik.http.routers.cme-web-app.middlewares=cme-web-ratelimit,cme-web-headers"
-      - "traefik.http.routers.cme-web-app.service=cme-web"
-      - "traefik.http.middlewares.cme-web-ratelimit.ratelimit.average=10"
-      - "traefik.http.middlewares.cme-web-ratelimit.ratelimit.burst=40"
+      - "traefik.http.routers.telrise-app.rule=Host(`${SIP_GW_NAME:-sip-gw.invalid}`) && PathPrefix(`/client/v1/`)"
+      - "traefik.http.routers.telrise-app.priority=100"
+      - "traefik.http.routers.telrise-app.entrypoints=${TRAEFIK_ENTRYPOINT_HTTPS:-websecure}"
+      - "traefik.http.routers.telrise-app.tls=true"
+      - "traefik.http.routers.telrise-app.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.routers.telrise-app.middlewares=telrise-ratelimit,telrise-headers"
+      - "traefik.http.routers.telrise-app.service=telrise"
+      - "traefik.http.middlewares.telrise-ratelimit.ratelimit.average=10"
+      - "traefik.http.middlewares.telrise-ratelimit.ratelimit.burst=40"
       # Ziel im Container
-      - "traefik.http.services.cme-web.loadbalancer.server.port=8080"
+      - "traefik.http.services.telrise.loadbalancer.server.port=8080"
 
   # Asterisk als Voicemail fuer CME. Braucht auf dem Docker-Host UDP 5060 und 10000-10049.
   asterisk:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-voicemail:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-voicemail:${IMAGE_TAG:-latest}
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"
-    container_name: cme-voicemail
+    container_name: telrise-voicemail
     # Audio in Echtzeit (Ansagen, Voicemail, Konferenz): bei knapper CPU zuerst bedienen
     cpu_shares: 4096
     restart: unless-stopped
@@ -169,11 +169,11 @@ services:
   # Gespraechsaufzeichnung: nimmt die vom Router (SIPREC) kopierten Gespraeche an.
   # Braucht auf dem Docker-Host UDP/TCP 5070 und UDP 10100-10139.
   recorder:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-recorder:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-recorder:${IMAGE_TAG:-latest}
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"
-    container_name: cme-recorder
+    container_name: telrise-recorder
     # Gespraechsaufzeichnung (RTP in Echtzeit): bei knapper CPU zuerst bedienen
     cpu_shares: 4096
     restart: unless-stopped
@@ -201,7 +201,7 @@ services:
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"
-    container_name: cme-whisper
+    container_name: telrise-whisper
     # Abschrift ist nicht eilig: niedrige Prioritaet und hoechstens 2 der 4 Kerne, damit Asterisk und der
     # Recorder beim Transkribieren nicht ins Stocken geraten
     cpu_shares: 128
@@ -216,13 +216,13 @@ services:
   # Spracherkennung der Ansagemenüs (sprache_dienst.py, Vosk, Modell im Image): Asterisk verbindet sich je Anruf
   # per WebSocket (AEAP, Port 9091), nur im Docker-Netz. Keine Aufnahme, im Protokoll nur Menü, Wort, Bewertung.
   sprache:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-web:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise:${IMAGE_TAG:-latest}
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"
-    container_name: cme-sprache
+    container_name: telrise-sprache
     command: ["python3", "sprache_dienst.py"]
-    # Der HEALTHCHECK des Images prüft cme-web auf Port 8080, den gibt es hier nicht
+    # Der HEALTHCHECK des Images prüft telrise auf Port 8080, den gibt es hier nicht
     healthcheck:
       disable: true
     # Erkennung ist leicht (wenige Prozent eines Kerns je Anruf), Asterisk behält aber Vorrang
@@ -233,16 +233,16 @@ services:
       TZ: Europe/Berlin
 
 
-  # ---------------- CME Phone (Softphone, Ordner softphone/) ----------------
+  # ---------------- Telrise Softphone (Softphone, Ordner softphone/) ----------------
   # SIP-Server der Apps (iPhone/iPad): Registrar, Proxy zur CME, Push über push-relay (Ordner kamailio/).
   # Die Apps melden sich hier an (TCP/UDP SIP_GW_PORT, 5062); CME klingelt den Pool MOB<Nummer> unter
   # VM_HOST_IP:B2BUA_PORT (5064, nur UDP von der CME). Host-Netz (SIP braucht die echten Absender-IPs).
   kamailio:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:-latest}
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"
-    container_name: cme-kamailio
+    container_name: telrise-kamailio
     # SIP-Signalisierung der Apps: vor den uebrigen Diensten, hinter Asterisk/Recorder
     cpu_shares: 2048
     network_mode: host
@@ -265,16 +265,16 @@ services:
       # UDP von draußen (Router: UDP 5060 -> VM_HOST_IP:EXT_UDP_PORT, 5060 belegt hier Asterisk)
       EXT_UDP_PORT: ${EXT_UDP_PORT:-5067}
       CME_EXT_PORT: ${CME_EXT_PORT:-5066}
-      # Konferenzen in Jitsi über Jigasi (cme-web Tab Jitsi): CME und Jigasi kommen über UDP CONF_PORT
+      # Konferenzen in Jitsi über Jigasi (telrise Tab Jitsi): CME und Jigasi kommen über UDP CONF_PORT
       CONF_PORT: ${CONF_PORT:-5068}
-      # Leitungen vor der CME (cme-web Tab Leitungen): Anbieter an LEITUNG_PORT (UDP/TCP, Router weiterleiten),
+      # Leitungen vor der CME (telrise Tab Leitungen): Anbieter an LEITUNG_PORT (UDP/TCP, Router weiterleiten),
       # die CME schickt über UDP TRUNK_PORT (Dial-Peer zu VM_HOST_IP:TRUNK_PORT)
       LEITUNG_PORT: ${LEITUNG_PORT:-5080}
       TRUNK_PORT: ${TRUNK_PORT:-5065}
-      # Contact des Pools MOB<Nummer> bei CME (cme-web meldet ihn mit diesem Port an)
+      # Contact des Pools MOB<Nummer> bei CME (telrise meldet ihn mit diesem Port an)
       B2BUA_PORT: ${B2BUA_PORT:-5064}
       RELAY_PORT: ${RELAY_HTTP_PORT:-8092}
-      # JSON-RPC für cme-web (Anmeldestatus der Apps)
+      # JSON-RPC für telrise (Anmeldestatus der Apps)
       RPC_PORT: ${KAMAILIO_RPC_PORT:-5069}
       # 1 = SRTP zu den Apps (Standard), 0 = unverschlüsselt
       APP_SRTP: ${APP_SRTP:-1}
@@ -291,18 +291,18 @@ services:
     volumes:
       # Anmeldungen der Apps (überstehen einen Neustart)
       - kamailio-data:/data/kamailio
-      # Passwoerter der Apps (cme-web schreibt flexisip-passwd) und Adressen (sip-aliases), nur lesbar
+      # Passwoerter der Apps (telrise schreibt flexisip-passwd) und Adressen (sip-aliases), nur lesbar
       - softphone-data:/data/push:ro
-      # Zertifikat für SIP_GW_NAME (TLS): Traefik holt es über den Router cme-web-sipgw (siehe cme-web)
+      # Zertifikat für SIP_GW_NAME (TLS): Traefik holt es über den Router telrise-sipgw (siehe telrise)
       - ${TRAEFIK_ACME_JSON:-/opt/containers/traefik/letsencrypt/acme.json}:/data/acme/acme.json:ro
 
   # Medien der Apps: SRTP zu den iOS-Geräten, RTP zur CME (gesteuert von Kamailio, Ordner rtpengine/).
   # Braucht UDP APP_RTP_PORTS (40000-40199) auf VM_HOST_IP.
   rtpengine:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-rtpengine:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-rtpengine:${IMAGE_TAG:-latest}
     labels:
       - "com.centurylinklabs.watchtower.enable=false"
-    container_name: cme-rtpengine
+    container_name: telrise-rtpengine
     # Medien: gleiche Priorität wie Asterisk/Recorder
     cpu_shares: 4096
     network_mode: host
@@ -317,13 +317,13 @@ services:
       TZ: Europe/Berlin
 
   # Weckt schlafende Apps: im Heim-WLAN per Local Push (TCP RELAY_LOCALPUSH_PORT, 5072), sonst per APNs.
-  # Eingerichtet wird er in cme-web (Tab Softphone): APNs-Schluessel und Secret liegen im Volume softphone-data.
+  # Eingerichtet wird er in telrise (Tab Softphone): APNs-Schluessel und Secret liegen im Volume softphone-data.
   push-relay:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-push-relay:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-push-relay:${IMAGE_TAG:-latest}
     labels:
       # Updates über Portainer (Pull and redeploy), nicht über Watchtower – kein Neustart mitten im Gespräch
       - "com.centurylinklabs.watchtower.enable=false"
-    container_name: cme-push-relay
+    container_name: telrise-push-relay
     network_mode: host
     restart: unless-stopped
     environment:
@@ -332,7 +332,7 @@ services:
       RELAY_LOCALPUSH_HOST: 0.0.0.0
       RELAY_LOCALPUSH_PORT: ${RELAY_LOCALPUSH_PORT:-5072}
       RELAY_DATA_DIR: /data
-      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-de.wiederhol.cmephone}
+      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-org.telrise.softphone}
       LOG_LEVEL: INFO
       TZ: Europe/Berlin
     volumes:

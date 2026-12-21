@@ -93,7 +93,7 @@ def dns(host: str) -> list[str]:
 
 
 def leitungen(rd: Path) -> list[dict]:
-    """Brauchbare Leitungen am Rand: UDP/TCP mit Anmeldung (TLS und ohne Anmeldung erzeugt cme-web am Rand nicht)"""
+    """Brauchbare Leitungen am Rand: UDP/TCP mit Anmeldung (TLS und ohne Anmeldung erzeugt telrise am Rand nicht)"""
     out = []
     for l in _json(rd / "leitungen.json", []) or []:
         try:
@@ -224,7 +224,7 @@ def namen(rd: Path) -> dict:
     realm = str(n.get("sip_domain") or "").strip()
     eigene = [str(d).strip().lower().rstrip(".") for d in (n.get("eigene_domains") or []) if isinstance(d, str)]
     return {"gw": gw if HOST_RE.fullmatch(gw or "-") and gw else "",
-            "realm": realm if re.fullmatch(r"[A-Za-z0-9._-]{1,253}", realm) else "cme-web",
+            "realm": realm if re.fullmatch(r"[A-Za-z0-9._-]{1,253}", realm) else "telrise",
             "eigene": [d for d in eigene if DOMAIN_RE.fullmatch(d) and not d.startswith("*.")]}
 
 

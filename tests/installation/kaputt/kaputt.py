@@ -8,7 +8,7 @@ from pathlib import Path
 config = Path("/data/asterisk")
 (config / "kaputt-war-hier").write_text("kaputt\n")
 geloescht = 0
-db = config / "cme-web.db"
+db = config / "telrise.db"
 if db.exists():
     c = sqlite3.connect(db)
     geloescht = c.execute("DELETE FROM anschluss WHERE nummer = '22'").rowcount

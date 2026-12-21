@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CMEPhone"
+rootProject.name = "Telrise"
 include(":app")

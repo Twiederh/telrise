@@ -3,8 +3,8 @@ import os, sys, tempfile
 from pathlib import Path
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
-os.environ.setdefault("CME_SESSION_HOURS", "1")
-os.environ.setdefault("CME_SECRET_KEY", "test")
+os.environ.setdefault("TELRISE_SESSION_HOURS", "1")
+os.environ.setdefault("TELRISE_SECRET_KEY", "test")
 from flask import Flask
 import auth
 from db import open_db
@@ -84,12 +84,12 @@ check(r.status_code == 200 and login(app_mit(cfg).test_client(), "noch-ein-neues
 r = c2.post("/api/auth/passwort", json={"alt": "noch-ein-neues", "neu": "noch-ein-neues"})
 check(r.status_code == 400 and "unterscheiden" in r.get_json()["error"], "neu = bisheriges: 400")
 
-# Mit CME_WEB_PASS: wie bisher
+# Mit TELRISE_WEB_PASS: wie bisher
 cfg2 = Path(tempfile.mkdtemp())
 app = Flask(__name__)
 auth.setup_auth(app, Path(ROOT), "admin", "x", einmal_dir=cfg2)
 c = app.test_client()
-check(login(c, "x").status_code == 200, "CME_WEB_PASS: Login")
+check(login(c, "x").status_code == 200, "TELRISE_WEB_PASS: Login")
 check(c.get("/api/auth/info").get_json().get("passwort_setzen") in (None, False), "passwort_setzen fehlt oder false")
 check(c.post("/api/auth/passwort", json={"alt": "x", "neu": "langes-passwort"}).status_code == 404, "Route 404")
 
@@ -99,31 +99,31 @@ auth.setup_auth(app, Path(ROOT), "admin", "x")
 check(login(app.test_client(), "x").status_code == 200, "ohne einmal_dir: Login")
 
 # create_app: wann der Einmal-Modus gilt
-import cme_web
-os.environ.pop("CME_ANMELDUNG", None)
+import telrise
+os.environ.pop("TELRISE_ANMELDUNG", None)
 os.environ["VM_CONFIG_DIR"] = str(cfg2)
 os.environ["ANLAGE"] = "asterisk"
-check(cme_web._einmal_dir("") == cfg2, "Asterisk ohne CME_WEB_PASS: immer Einmal-Modus (auch ohne Datei und Hash)")
-os.environ["CME_ANMELDUNG"] = "offen"
-check(cme_web._einmal_dir("") is None, "CME_ANMELDUNG=offen: ausdrücklich ohne")
-os.environ["CME_ANMELDUNG"] = "eigen"
-check(cme_web._einmal_dir("") == cfg2, "CME_ANMELDUNG=eigen: Einmal-Modus")
-check(cme_web._einmal_dir("x") is None, "mit CME_WEB_PASS: nie")
-check(cme_web._einmal_dir("", demo=True) is None, "Demo: nie")
+check(telrise._einmal_dir("") == cfg2, "Asterisk ohne TELRISE_WEB_PASS: immer Einmal-Modus (auch ohne Datei und Hash)")
+os.environ["TELRISE_ANMELDUNG"] = "offen"
+check(telrise._einmal_dir("") is None, "TELRISE_ANMELDUNG=offen: ausdrücklich ohne")
+os.environ["TELRISE_ANMELDUNG"] = "eigen"
+check(telrise._einmal_dir("") == cfg2, "TELRISE_ANMELDUNG=eigen: Einmal-Modus")
+check(telrise._einmal_dir("x") is None, "mit TELRISE_WEB_PASS: nie")
+check(telrise._einmal_dir("", demo=True) is None, "Demo: nie")
 os.environ["ANLAGE"] = "cme"
-check(cme_web._einmal_dir("") is None, "ANLAGE=cme: nie")
+check(telrise._einmal_dir("") is None, "ANLAGE=cme: nie")
 
 # Öffentliche Adresse mit https (Karte „Server und Netz“): Im LAN über HTTP bleibt das Cookie ohne Secure, sonst
 # verwirft es der Browser und die Anmeldung über http://HOST_IP:WEB_PORT ginge nicht mehr; ohne Einmal-Modus wie bisher
-os.environ["CME_PUBLIC_URL"] = "https://anlage.example.test"
+os.environ["TELRISE_PUBLIC_URL"] = "https://anlage.example.test"
 c = app_mit(cfg).test_client()
 r = login(c, "noch-ein-neues")
 kopf = r.headers.get("Set-Cookie", "")
 check(r.status_code == 200 and "cme_session=" in kopf and "Secure" not in kopf, f"Installation, https-URL, HTTP: ohne Secure ({kopf[:80]})")
 check(c.get("/api/daten").status_code == 200, "Installation, https-URL: Sitzung über HTTP gültig")
 a2 = app_mit(cfg, web_pass="x", einmal=False)
-check(a2.config["SESSION_COOKIE_SECURE"] is True, "mit CME_WEB_PASS: https-URL setzt Secure wie bisher")
-del os.environ["CME_PUBLIC_URL"]
+check(a2.config["SESSION_COOKIE_SECURE"] is True, "mit TELRISE_WEB_PASS: https-URL setzt Secure wie bisher")
+del os.environ["TELRISE_PUBLIC_URL"]
 
 # Ordner fehlt: kein Absturz, Login 401
 c = app_mit(Path(tempfile.gettempdir()) / "gibt-es-nicht" / "x").test_client()

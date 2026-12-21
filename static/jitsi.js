@@ -43,7 +43,7 @@
         ${L.mail ? "" : badge("warn", "E-Mail-Versand nicht eingerichtet")} ${last}</div>
       <div class="hint">Wartet jemand in der Lobby eines Raums, gehen Mitteilungen an die Einträge in der Spalte „Benachrichtigen“:
         Nebenstellen bekommen sie in der App (iPhone/iPad per Push, Mac als Mitteilung), E-Mail-Adressen per Mail. Ein Tippen öffnet den Raum.
-        Prosody meldet sich dafür bei ${L.url ? `<span class="mono">${esc(L.url)}</span>` : "cme-web (CME_PUBLIC_URL fehlt)"}.
+        Prosody meldet sich dafür bei ${L.url ? `<span class="mono">${esc(L.url)}</span>` : "telrise (TELRISE_PUBLIC_URL fehlt)"}.
         Das Einrichten startet Prosody, Jicofo, Videobridge und Jigasi neu.</div>
       <div class="msg" id="m-jt-lobby"></div>`;
   }
@@ -101,7 +101,7 @@
         <div class="muted" style="margin:4px 0 8px">G.722-Bibliothek auf dem Jitsi-Server: ${g.g722_lib ? badge("ok", "vorhanden") :
           badge(g.encodings["G722/8000"] ? "bad" : "warn", "fehlt")}
           ${!g.g722_lib && g.encodings["G722/8000"] ? " – mit G.722 bricht Jigasi den Ton ab. G.722 auf 0 setzen oder die Bibliothek einrichten." : ""}
-          <button type="button" class="small" id="jt-g722" title="Baut libjng722.so aus den Quellen in cme-web (libg722, gemeinfrei) mit gcc auf dem Jitsi-Server und startet Jigasi neu">
+          <button type="button" class="small" id="jt-g722" title="Baut libjng722.so aus den Quellen in telrise (libg722, gemeinfrei) mit gcc auf dem Jitsi-Server und startet Jigasi neu">
             ${g.g722_lib ? "G.722-Bibliothek neu bauen" : "G.722 für Jigasi einrichten"}</button> <span class="msg" id="m-jt-g722"></span></div>
         <label>Video-Codecs zur SIP-Seite (0 = aus). Experimentell: Jigasi rechnet Video nicht um, die Gegenstelle muss denselben Codec wie die Konferenz sprechen.</label>
         <div class="row" style="grid-template-columns: repeat(4, 1fr)">${VCODECS.map(([k, n]) =>
@@ -137,7 +137,7 @@
         <div><label>Port</label><input name="port" value="${esc(s.port)}" class="mono"></div></div>
         <button type="submit">Speichern und verbinden</button><div class="msg" id="m-jt-conn"></div></form>
       ${J.error ? `<div class="msg bad" style="display:block">${esc(J.error)}</div>` : ""}
-      <details ${g ? "" : "open"} style="margin-top:8px"><summary>SSH-Schlüssel von cme-web</summary>
+      <details ${g ? "" : "open"} style="margin-top:8px"><summary>SSH-Schlüssel von telrise</summary>
         <div class="hint">Auf dem Jitsi-Server in <span class="mono">~${esc(s.user)}/.ssh/authorized_keys</span> eintragen:</div>
         <pre class="mono" style="white-space:pre-wrap;word-break:break-all;font-size:11.5px">${esc(J.pubkey)}</pre></details>
       ${jig}

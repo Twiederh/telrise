@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
-        android:label="CME Phone"
+        android:label="Telrise Softphone"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
@@ -29,17 +29,17 @@
             android:name=".SettingsActivity"
             android:exported="true"
             android:launchMode="singleTop">
-            <!-- Einrichtungs-Link aus dem QR-Code von cme-web -->
+            <!-- Einrichtungs-Link aus dem QR-Code von telrise -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="cmephone" android:host="setup" />
+                <data android:scheme="telrise" android:host="setup" />
             </intent-filter>
         </activity>
 
         <service
-            android:name=".CmeMessagingService"
+            android:name=".TelriseMessagingService"
             android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
@@ -51,7 +51,7 @@
             android:exported="false" />
 
         <service
-            android:name=".CmeSipService"
+            android:name=".TelriseSipService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
     </application>

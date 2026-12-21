@@ -3,7 +3,7 @@ setupstatus.py - Tab "Einrichtung": Statusseite mit Einrichtungs-Assistent
 
 Prüft die Schritte, die eine neue Umgebung braucht (Umgebungsvariablen, Zertifikat, DNS, Router, Proxy,
 Anmeldung, APNs, CME), und zeigt je Schritt: ok / Hinweis / fehlt / von Hand / aus.
-Wo cme-web an der CME schreiben darf, gibt es "Einrichten": erst eine Vorschau der Befehle, dann auf Knopfdruck
+Wo telrise an der CME schreiben darf, gibt es "Einrichten": erst eine Vorschau der Befehle, dann auf Knopfdruck
 an den Router (ohne Speichern; das geht wie sonst über "Konfiguration speichern").
 
 Selbst eingerichtet werden nur Teile, die sonst kein Tab anlegt:
@@ -35,9 +35,9 @@ EXT_URI = "KAMAILIOEXT"
 EXT_DESC = "Anrufe aus dem Internet (Kamailio)"
 CB_DESC = "Rueckruf an URI ueber Kamailio (*9 + 8 Ziffern)"
 CB_PATTERN = "*9........"
-TRUNK_URI = "CMEWEB-TRUNK"
-TRUNK_DESC_EIN = "cme-web Leitungen eingehend"
-TRUNK_DESC_AUS = "cme-web Leitungen abgehend"
+TRUNK_URI = "TELRISE-TRUNK"
+TRUNK_DESC_EIN = "telrise Leitungen eingehend"
+TRUNK_DESC_AUS = "telrise Leitungen abgehend"
 # vom Dial-Peer des Anbieters übernommen (Codec immer Klasse 3, Übersetzung nur called)
 # max-conn nicht: über den Trunk laufen am Ende alle Anrufe nach draußen, die Grenze eines Anbieters gälte für alle
 TRUNK_UEBERNEHMEN = ("corlist outgoing", "destination-pattern", "destination e164-pattern-map", "media-class",
@@ -172,13 +172,13 @@ def env_check(env: dict) -> dict:
         ("Docker-Host und Dienste", ["VM_HOST_IP", "VM_AMI_SECRET", "SIP_DOMAIN"]),
     ]
     missing = [k for _, keys in groups for k in keys if not env.get(k, "").strip()]
-    if not (env.get("OIDC_PROVIDERS", "").strip() or env.get("CME_WEB_PASS", "").strip()):
-        missing.append("OIDC_PROVIDERS oder CME_WEB_USER/CME_WEB_PASS")
-    ext = [k for k in ("SIP_GW_NAME", "SIP_PUBLIC_DOMAIN", "CME_PUBLIC_URL") if not env.get(k, "").strip()]
+    if not (env.get("OIDC_PROVIDERS", "").strip() or env.get("TELRISE_WEB_PASS", "").strip()):
+        missing.append("OIDC_PROVIDERS oder TELRISE_WEB_USER/TELRISE_WEB_PASS")
+    ext = [k for k in ("SIP_GW_NAME", "SIP_PUBLIC_DOMAIN", "TELRISE_PUBLIC_URL") if not env.get(k, "").strip()]
     if missing:
         return {"state": BAD, "detail": "Es fehlen: " + ", ".join(missing)}
-    if env.get("OIDC_PROVIDERS", "").strip() and not env.get("CME_SECRET_KEY", "").strip():
-        return {"state": WARN, "detail": "CME_SECRET_KEY fehlt: Nach jedem Neustart müssen sich alle neu anmelden."}
+    if env.get("OIDC_PROVIDERS", "").strip() and not env.get("TELRISE_SECRET_KEY", "").strip():
+        return {"state": WARN, "detail": "TELRISE_SECRET_KEY fehlt: Nach jedem Neustart müssen sich alle neu anmelden."}
     if ext:
         return {"state": INFO, "detail": "Grundausstattung vollständig. Für den Zugang von außen leer: " + ", ".join(ext)}
     return {"state": OK, "detail": "Alle nötigen Werte gesetzt."}
@@ -220,7 +220,7 @@ def _uri_trifft(lines: list[str], server: str) -> bool:
 
 
 def _anbieter_peer(peers: dict, host: str, uris: dict, server: list[str] | None = None) -> str | None:
-    """Abgehender Dial-Peer zum Anbieter: der zum Server einer Leitung in cme-web, sonst der kleinste Tag mit Ziel"""
+    """Abgehender Dial-Peer zum Anbieter: der zum Server einer Leitung in telrise, sonst der kleinste Tag mit Ziel"""
     tags = sorted((t for t, l in peers.items() if is_trunk(l, host, uris) and value(l, "session target")), key=int)
     sv = {x.lower() for x in server or []}
     passend = [t for t in tags if _ziel_host(peers[t]) in sv]
@@ -274,7 +274,7 @@ def cme_rows(cfg: str, env: dict, pilot: str = "8000", trunk_aktiv: bool = False
     rows.append(r)
 
     # Voicemail (Tab Voicemail)
-    r = {"id": "cme-voicemail", "area": "CME", "title": f"Voicemail: Dial-Peer {pilot} zu Asterisk und zurück", "tab": "voicemail"}
+    r = {"id": "telrise-voicemail", "area": "CME", "title": f"Voicemail: Dial-Peer {pilot} zu Asterisk und zurück", "tab": "voicemail"}
     to_vm = [t for t, l in peers.items() if value(l, "destination-pattern") == pilot and host and target_of(l) == f"{host}:{pt['vm']}"]
     from_ast = [t for t, l in peers.items() if (u := value(l, "incoming uri via")) and uri_matches(uris.get(u, []), f"{host}:{pt['vm']}")]
     if not host:
@@ -287,7 +287,7 @@ def cme_rows(cfg: str, env: dict, pilot: str = "8000", trunk_aktiv: bool = False
     rows.append(r)
 
     # Aufzeichnung (Tab Aufzeichnung): media-class an den Trunk-Dial-Peers
-    r = {"id": "cme-trunks", "area": "CME", "title": "Trunk-Dial-Peers mit media-class (Aufzeichnung)", "tab": "recording"}
+    r = {"id": "telrise-trunks", "area": "CME", "title": "Trunk-Dial-Peers mit media-class (Aufzeichnung)", "tab": "recording"}
     trunks = {t: l for t, l in peers.items() if is_trunk(l, host, uris)}
     with_mc = [t for t, l in trunks.items() if value(l, "media-class")]
     without = [t for t in trunks if t not in with_mc]
@@ -332,7 +332,7 @@ def cme_rows(cfg: str, env: dict, pilot: str = "8000", trunk_aktiv: bool = False
     rows.append(r)
 
     # Jitsi (Tab Jitsi)
-    r = {"id": "cme-jitsi", "area": "CME", "title": f"Jitsi: Anrufe von Jigasi (Kamailio :{pt['conf']})", "tab": "jitsi"}
+    r = {"id": "telrise-jitsi", "area": "CME", "title": f"Jitsi: Anrufe von Jigasi (Kamailio :{pt['conf']})", "tab": "jitsi"}
     hpc = f"{host}:{pt['conf']}"
     j_uris = [n for n, l in uris.items() if host and uri_matches(l, hpc)]
     j_in = [t for t, l in peers.items() if value(l, "incoming uri via") in j_uris]
@@ -346,7 +346,7 @@ def cme_rows(cfg: str, env: dict, pilot: str = "8000", trunk_aktiv: bool = False
     rows.append(r)
 
     # Leitungen vor der CME (Tab Leitungen): Trunk zu Kamailio :TRUNK_PORT
-    r = {"id": "cme-trunk", "area": "CME", "title": f"Trunk zu cme-web (Leitungen, Kamailio :{pt['trunk']})", "tab": "trunk"}
+    r = {"id": "telrise-trunk", "area": "CME", "title": f"Trunk zu telrise (Leitungen, Kamailio :{pt['trunk']})", "tab": "trunk"}
     kl, ein, aus = _trunk_teile(peers, uris, host, pt["trunk"])
     hand = "" if _anbieter_peer(peers, host, uris) else " Kein Dial-Peer zum Anbieter gefunden: Ziel-Nummern von Hand."
     if not trunk_aktiv:
@@ -354,7 +354,7 @@ def cme_rows(cfg: str, env: dict, pilot: str = "8000", trunk_aktiv: bool = False
     elif not host:
         r.update(state=BAD, detail="VM_HOST_IP fehlt.")
     elif ein and aus:
-        r.update(state=OK, detail=f"Dial-Peer {', '.join(ein)} von cme-web, {', '.join(aus)} zu cme-web "
+        r.update(state=OK, detail=f"Dial-Peer {', '.join(ein)} von telrise, {', '.join(aus)} zu telrise "
                                   f"(preference {value(peers[aus[0]], 'preference') or '0'}).")
     elif ein or aus:
         r.update(state=WARN, fix=True, detail=("Abgehender" if ein else "Eingehender") + " Dial-Peer fehlt." + hand)
@@ -368,7 +368,7 @@ def cme_rows(cfg: str, env: dict, pilot: str = "8000", trunk_aktiv: bool = False
 
 def fix_lines(row_id: str, cfg: str, env: dict, server: list[str] | None = None) -> list[str]:
     """Befehle für "Einrichten" (Konfigurationsmodus, Einrückung = Untermodus). server: Server der aktiven Leitungen
-    in cme-web; cme-trunk nimmt die Dial-Peers dieses Anbieters als Vorlage."""
+    in telrise; telrise-trunk nimmt die Dial-Peers dieses Anbieters als Vorlage."""
     host = env.get("VM_HOST_IP", "").strip()
     if not host:
         raise ValueError("VM_HOST_IP fehlt.")
@@ -400,7 +400,7 @@ def fix_lines(row_id: str, cfg: str, env: dict, server: list[str] | None = None)
         return lines + [f"dial-peer voice {tag} voip", f" description {CB_DESC}", f" destination-pattern {CB_PATTERN}",
                         " session protocol sipv2", f" session target ipv4:{host}:{pt['ext']}", " session transport udp",
                         f" voice-class codec {CODEC_TAG}", " dtmf-relay rtp-nte", " no vad"]
-    if row_id == "cme-trunk":
+    if row_id == "telrise-trunk":
         return trunk_lines(cfg, host, pt["trunk"], peers, uris, need_codec, server)
     raise ValueError(f"Für „{row_id}“ gibt es kein Einrichten.")
 
@@ -408,7 +408,7 @@ def fix_lines(row_id: str, cfg: str, env: dict, server: list[str] | None = None)
 def trunk_lines(cfg: str, host: str, port: int, peers: dict, uris: dict, need_codec: bool,
                 server: list[str] | None = None) -> list[str]:
     """URI-Klasse, eingehender und abgehender Dial-Peer zu Kamailio :port (nur was fehlt).
-    Vorlage sind die Dial-Peers des Anbieters, dessen Server eine Leitung in cme-web hat (sonst der erste Anbieter):
+    Vorlage sind die Dial-Peers des Anbieters, dessen Server eine Leitung in telrise hat (sonst der erste Anbieter):
     abgehend Ziel (destination-pattern bzw. e164-pattern-map), corlist, Codec-Klasse, DTMF, media-class,
     preference + 1; eingehend Codec-Klasse, DTMF, sip-profiles (Namen der Anrufer), media-class. Nicht übernommen:
     Ziel, Tenant, Profile und bind abgehend und die Übersetzung des Absenders (Kamailio normalisiert, setzt die
@@ -416,7 +416,7 @@ def trunk_lines(cfg: str, host: str, port: int, peers: dict, uris: dict, need_co
     Absender daraus."""
     kl, ein, aus = _trunk_teile(peers, uris, host, port)
     if ein and aus:
-        raise ValueError("Den Trunk zu cme-web gibt es schon.")
+        raise ValueError("Den Trunk zu telrise gibt es schon.")
     used = set(peers)
     vor = _anbieter_peer(peers, host, uris, server)
     vl = peers.get(vor, []) if vor else []
@@ -464,7 +464,7 @@ def trunk_lines(cfg: str, host: str, port: int, peers: dict, uris: dict, need_co
 
 
 def manual_rows(env: dict) -> list[dict]:
-    """Schritte außerhalb von cme-web: nur Anleitung"""
+    """Schritte außerhalb von telrise: nur Anleitung"""
     gw = env.get("SIP_GW_NAME", "").strip() or "sip-gw.example.de"
     host = env.get("VM_HOST_IP", "").strip() or "<VM_HOST_IP>"
     pt = ports(env)
@@ -489,15 +489,15 @@ def manual_rows(env: dict) -> list[dict]:
 
 def oidc_row(env: dict) -> dict:
     provs = [p.strip() for p in env.get("OIDC_PROVIDERS", "").split(",") if p.strip()]
-    base = env.get("CME_PUBLIC_URL", "").strip().rstrip("/")
+    base = env.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
     r = {"id": "oidc", "area": "Anmeldung", "title": "OIDC-Client im Identity Provider"}
     if provs:
-        uris = [f"{base or '<CME_PUBLIC_URL>'}/auth/callback/{p}" for p in provs]
+        uris = [f"{base or '<TELRISE_PUBLIC_URL>'}/auth/callback/{p}" for p in provs]
         r.update(state=MANUAL if base else WARN,
-                 detail=("Redirect-URIs im Identity Provider eintragen: " if base else "CME_PUBLIC_URL fehlt. Redirect-URIs: ")
+                 detail=("Redirect-URIs im Identity Provider eintragen: " if base else "TELRISE_PUBLIC_URL fehlt. Redirect-URIs: ")
                  + ", ".join(uris))
-    elif env.get("CME_WEB_PASS", "").strip():
-        r.update(state=INFO, detail="Anmeldung mit Benutzer und Passwort (CME_WEB_USER/CME_WEB_PASS), kein OIDC.")
+    elif env.get("TELRISE_WEB_PASS", "").strip():
+        r.update(state=INFO, detail="Anmeldung mit Benutzer und Passwort (TELRISE_WEB_USER/TELRISE_WEB_PASS), kein OIDC.")
     else:
         r.update(state=BAD, detail="Weder OIDC noch Passwort: Die Seite ist ohne Anmeldung erreichbar.")
     return r
@@ -524,7 +524,7 @@ def cert_row(env: dict, info: dict | None) -> dict:
 
 
 def dns_row(env: dict, res: dict | None, err: str = "", provider: tuple[bool, str] = (False, "")) -> dict:
-    """provider: (cme-web kann beim Anbieter anlegen, Name bzw. Grund)"""
+    """provider: (telrise kann beim Anbieter anlegen, Name bzw. Grund)"""
     r = {"id": "dns", "area": "DNS", "title": "SRV-Einträge der SIP-Domains, A-Eintrag des Gateways", "tab": "softphone"}
     if not ext_on(env):
         r.update(state=OFF, detail="Zugang von außen ist aus.")
@@ -541,7 +541,7 @@ def dns_row(env: dict, res: dict | None, err: str = "", provider: tuple[bool, st
         import dnsprovider
         if dnsprovider.missing(res):
             if provider[0]:
-                r.update(fix=True, detail=r["detail"] + f". Fehlende Einträge kann cme-web bei {provider[1]} anlegen.")
+                r.update(fix=True, detail=r["detail"] + f". Fehlende Einträge kann telrise bei {provider[1]} anlegen.")
             elif provider[1]:
                 r["hint"] = provider[1]
     return r
@@ -649,7 +649,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path) -> None:
             return dns_cache["res"], dns_cache["err"]
 
     def acme_settings() -> dict:
-        return open_db(cfgdir).get("cme-acme", {})
+        return open_db(cfgdir).get("telrise-acme", {})
 
     def pilot() -> str:
         vm = app.config.get("VOICEMAIL") or {}
@@ -665,7 +665,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path) -> None:
                 if isinstance(l, dict) and l.get("aktiv", True) and l.get("server")]
 
     def trunk_aktiv() -> bool:
-        """Gibt es im Tab Leitungen eine aktive Leitung? (dann Zeile cme-trunk)"""
+        """Gibt es im Tab Leitungen eine aktive Leitung? (dann Zeile telrise-trunk)"""
         doc = open_db(cfgdir).get("trunk", {}) or {}
         return any(l.get("aktiv", True) for l in doc.get("leitungen", []) if isinstance(l, dict))
 
@@ -712,7 +712,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path) -> None:
         if err:
             raise SetupError(err)
         try:
-            lines = fix_lines(row_id, cfg, env(), trunk_server() if row_id == "cme-trunk" else None)
+            lines = fix_lines(row_id, cfg, env(), trunk_server() if row_id == "telrise-trunk" else None)
         except ValueError as e:
             raise SetupError(str(e)) from None
         if (request.get_json(silent=True) or {}).get("apply"):
@@ -737,7 +737,7 @@ def rand_zeile(zeile, st: dict, jetzt: float) -> None:
     ersatz = [l for l in ln if l.get("ersatz_aktiv")]
     ersatz_text = f" Die Zentrale hält {len(ersatz)} Leitung(en) selbst (Ersatz Zentrale)." if ersatz else ""
     if st["tunnel"] == "fehler":
-        zeile(*kopf, BAD, "Zustand nicht lesbar (Einzelheiten im Protokoll von cme-web).", tab="rand")
+        zeile(*kopf, BAD, "Zustand nicht lesbar (Einzelheiten im Protokoll von telrise).", tab="rand")
     elif st["tunnel"] == "unbekannt":
         zeile(*kopf, BAD, "Dienst wg meldet keinen Stand." + ersatz_text, tab="rand")
     elif st["tunnel"] == "weg":
@@ -784,7 +784,7 @@ def standort_zeile(zeile, st: dict, jetzt: float) -> None:
         if st["id"] == 0:
             zeile("standorte", "Standorte", "Standorte", BAD, "Zustand nicht lesbar.", tab="einstellungen")
         else:
-            zeile(*kopf, BAD, "Zustand nicht lesbar (Einzelheiten im Protokoll von cme-web).", tab="einstellungen")
+            zeile(*kopf, BAD, "Zustand nicht lesbar (Einzelheiten im Protokoll von telrise).", tab="einstellungen")
     elif st["tunnel"] == "unbekannt":
         zeile(*kopf, BAD, "Dienst wg meldet keinen Stand." + kein_notruf, tab="einstellungen")
     elif st["tunnel"] == "weg":
@@ -957,7 +957,7 @@ def register_anlage(app, an, cfgdir: Path) -> None:
     lock = threading.Lock()
 
     def name() -> str:
-        doms = open_db(cfgdir).get("cme-acme", {}).get("domains") or []
+        doms = open_db(cfgdir).get("telrise-acme", {}).get("domains") or []
         return str(doms[0]).strip() if doms else os.environ.get("SIP_GW_NAME", "").strip()
 
     def dns(n: str, force: bool) -> tuple[str, str] | None:

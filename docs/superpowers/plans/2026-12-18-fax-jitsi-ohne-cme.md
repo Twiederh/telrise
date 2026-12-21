@@ -28,7 +28,7 @@
 - Faxnummer mit Ziel über eine aufgezeichnete Leitung: Ansage „wird aufgezeichnet“ würde den Faxton zerstören → keine Ansage, kein MixMonitor, kein `AufnahmeBeginn` (Test in Task 2 `test_herein_fax_ohne_aufnahme`, Ablauf F1).
 - Faxversand an `+1…` von einer Faxnummer ohne Ausland-Freigabe oder an `110`: muss scheitern, ohne dass beim Amt etwas klingelt (Task 2 `test_fax_raus_*`, Ablauf F3).
 - Jigasi wählt eine Nummer, die kein Anschluss/keine Gruppe ist (`110`, `*98`, `0049…`, Menü, Raum, leer): Asterisk legt auf, nichts geht nach draußen (Task 5 `test_von_jitsi_nur_anschluesse`, Ablauf J4).
-- Gerät schickt gefälschtes `X-CME-Room` oder `X-CME-Ziel`, um in einen anderen Raum oder am Rechte-Check vorbei zu kommen: wirkungslos (Task 6 Kamailio-Test, Ablauf J5).
+- Gerät schickt gefälschtes `X-Telrise-Room` oder `X-Telrise-Ziel`, um in einen anderen Raum oder am Rechte-Check vorbei zu kommen: wirkungslos (Task 6 Kamailio-Test, Ablauf J5).
 - Nummer einer Faxnummer/eines Jitsi-Raums kollidiert mit vorhandenen Nummern, oder ein benutztes Ziel wird gelöscht: Fehlermeldung statt kaputtem Wählplan (Task 1 und 4 Tests).
 
 ---
@@ -48,7 +48,7 @@
 | `fax_anlage.py` (neu) | Faxnummern der Anlage an `faxablage` anbinden, Originate über `fax-raus` |
 | `modul.py` | Module `fax`, `jitsi` |
 | `jitsi.py` | `register(..., anlage=None)`, `confwait_dialplan(..., anlage=False)` |
-| `kamailio/kamailio.cfg.template` | `route[VON_JIGASI]` und Aufruf in `route[CONF]`, `X-CME-Room` in `GERAET_HDR` (alles `WITH_ASTERISK`) |
+| `kamailio/kamailio.cfg.template` | `route[VON_JIGASI]` und Aufruf in `route[CONF]`, `X-Telrise-Room` in `GERAET_HDR` (alles `WITH_ASTERISK`) |
 | `static/anlage.html`, `static/anlage.js`, `static/menue.js`, `static/jitsi.js` | Tabs Fax/Jitsi, Ziel Fax/Jitsi, T.38, Menüaktion |
 | Compose (`docker-compose.anlage.yml`, `installation/docker-compose.yml`, `tests/anlage/docker-compose.test.yml`) | `CONFWAIT_HOOK_URL`, Jigasi-Attrappe nur im Test |
 | `tests/anlage/szenarien.py`, `tests/anlage/jigasi/` (neu) | F1–F3, J1–J7 |
@@ -90,7 +90,7 @@
 
 - [ ] **Step 1: Tests schreiben** in `tests/test_waehlplan.py`:
   - `test_ohne_fax_unveraendert`: bestehende Fixture-Daten ohne `faxe` → Ausgabe gleich wie vorher (vorhandener Vergleich bleibt grün, kein neuer Fixture-Stand).
-  - `test_fax_intern_und_eigene`: Fax `8100` (Mail gesetzt), Rufnummer `+496187…296 → 8100` → `[von-geraet]` enthält `exten => 8100,1,Set(FAXNUM=8100)` … `Goto(fax-empfang,s,1)`; `[eigene]` springt für die E.164 auf `Goto(von-geraet,8100,1)`; `[faxziel]` enthält `exten => +496187…296,1,Return()`.
+  - `test_fax_intern_und_eigene`: Fax `8100` (Mail gesetzt), Rufnummer `+493027…296 → 8100` → `[von-geraet]` enthält `exten => 8100,1,Set(FAXNUM=8100)` … `Goto(fax-empfang,s,1)`; `[eigene]` springt für die E.164 auf `Goto(von-geraet,8100,1)`; `[faxziel]` enthält `exten => +493027…296,1,Return()`.
   - `test_fax_text_gefiltert`: Name/Mail mit `,()";` erscheinen gefiltert (Wählplan-Text nur `[-a-z0-9._+@]` für Mail, `text()` für Namen).
   - `test_fax_abgehend`: Fax mit `abgehend` → `[abgehend]` hat `exten => 8100,…Set(ABGEHEND=…)`, `Set(_LEITUNG=…)`, kein `NOTRUF`-Eintrag nötig, aber Zeile wie beim Anschluss; Fax ohne `abgehend` → nur `Set(VORWAHL=…)`.
   - `test_t38`: Leitung mit `t38=1` → `pjsip()` enthält im Endpunkt `t38_udptl=yes`, `t38_udptl_ec=redundancy`, `t38_udptl_maxdatagram=400`; ohne → keine dieser Zeilen.
@@ -98,7 +98,7 @@
 - [ ] **Step 2:** `tests/run.sh test_waehlplan` → scheitern.
 - [ ] **Step 3: `waehlplan.py` umsetzen.** `Daten.faxe: tuple = ()`. Faxzeilen in `[von-geraet]` nach den Räumen (Vorwahl für `[abgehend]`: Standort des ersten Standorts, da Faxnummern keinen Standort haben). `[faxziel]` nach `[eigene]`. T.38-Zeilen in `pjsip()` beim Endpunkt `leitung-<id>`.
 - [ ] **Step 4: `extensions.conf` umsetzen.**
-  - `[fax-empfang]`: Inhalt von `[cme-fax]` aus `asterisk/etc/extensions.conf` übernehmen (ReceiveFax, `h` mit `fax-mail.py`), erste Zeile `Set(KEINE_AUFNAHME=1)`.
+  - `[fax-empfang]`: Inhalt von `[telrise-fax]` aus `asterisk/etc/extensions.conf` übernehmen (ReceiveFax, `h` mit `fax-mail.py`), erste Zeile `Set(KEINE_AUFNAHME=1)`.
   - `[herein]`: vor `Gosub(aufzeichnen,s,1(in))` die Zeile `ExecIf(${DIALPLAN_EXISTS(faxziel,${NUMMER},1)}?Set(__KEINE_AUFNAHME=1))`.
   - `[aufzeichnen]`: erste Zeile `GotoIf($["${KEINE_AUFNAHME}" = "1"]?nein)`.
   - `[raus]`: Marke `n(recht)` an `Gosub(abgehend,${ANLAGE_NR},1)`.
@@ -116,11 +116,11 @@
 
 **Interfaces:**
 - Produces: `faxablage.register(app, *, faxdir: Path, outdir: Path, need: Callable[[], None], absender: Callable[[], set[str]], originate: Callable[[dict], None], numbers: Callable[[], list[dict]], enabled: Callable[[], bool]) -> None` registriert `/api/vmapps/fax/files/…`, `/send`, `/sent/…` wie bisher und setzt `app.config["FAX"]` (Schlüssel unverändert: `received`, `sent`, `numbers`, `faxdir`, `outdir`, `enabled`). `fax_anlage.register(app, an: AsteriskAnlage, ami, demo: bool)`.
-- Originate in der Anlage: `Channel: Local/<to>@fax-raus/n`, `Context: fax-senden`, `Exten: s` (neuer Kontext `[fax-senden]` in `asterisk/etc-anlage/extensions.conf` als Kopie von `[cme-faxout]`, mit `failed`), `Variable: FAXJOB=…,FAXSTATION=…,FAXHDR=…,FAXNR=<from>`.
+- Originate in der Anlage: `Channel: Local/<to>@fax-raus/n`, `Context: fax-senden`, `Exten: s` (neuer Kontext `[fax-senden]` in `asterisk/etc-anlage/extensions.conf` als Kopie von `[telrise-faxout]`, mit `failed`), `Variable: FAXJOB=…,FAXSTATION=…,FAXHDR=…,FAXNR=<from>`.
 - `app.config["FAX"]["numbers"]()` liefert in der Anlage die Faxnummern als `{"number", "name"}`; damit bieten Tab Benutzer und Benutzerseite sie wie mit CME an (Zuordnung Benutzer ↔ Faxnummer über die Nummernliste des Benutzers).
 - Modul `fax`: `modul.MODULE["fax"] = _modul("Fax", False)`; `fuer_waehlplan` leert `faxe` und lässt Rufnummern mit Faxziel weg; `nutzer("fax")` = Rufnummern mit Faxziel; `pruefen` lehnt Art `fax` und Rufnummer-Ziel Fax bei „aus“ ab; aus → `/api/vmapps/fax/send` 404.
 
-- [ ] **Step 1: Tests schreiben.** `tests/test_fax_anlage.py` mit Flask-Testclient, `CME_ANLAGE=…`, `CME_ANMELDUNG=offen` und AMI-Attrappe (Muster aus `tests/test_anlage_asterisk.py`):
+- [ ] **Step 1: Tests schreiben.** `tests/test_fax_anlage.py` mit Flask-Testclient, `TELRISE_ANLAGE=…`, `TELRISE_ANMELDUNG=offen` und AMI-Attrappe (Muster aus `tests/test_anlage_asterisk.py`):
   - `test_senden_von_faxnummer`: Fax `8100` mit `abgehend`, POST `/api/vmapps/fax/send` (PDF aus `tests/daten/`, sonst ein Ein-Seiten-PDF per `gs` erzeugen) → 200, AMI bekam `Channel == "Local/+4930123@fax-raus/n"`, `Context == "fax-senden"`, `FAXNR=8100` in `Variable`.
   - `test_senden_von_anschluss`: Absender Anschluss `21` → erlaubt, `FAXNR=21`.
   - `test_senden_ohne_abgehend`: Fax ohne `abgehend` als Absender → 400 „Für diese Faxnummer ist keine Rufnummer nach draußen eingestellt.“
@@ -144,16 +144,16 @@
 **Interfaces:**
 - Produces: `jitsi.register(app, router, apply, demo, cfgdir, ami=None, anlage=None)`; `anlage` hat `nummer_frei(nummer: str, eigene: str = "") -> None` (wirft `AnlageError`) und `wahlplan_neu() -> None`. Mit `anlage`: keine Dial-Peers/`cme_lines`, kein `apply`; Speichern eines Raums prüft die Nummer über `anlage.nummer_frei` und ruft danach `anlage.wahlplan_neu()`; `GET /api/jitsi` liefert zusätzlich `"anlage": true`.
 - `jitsi.confwait_dialplan(host_ip, conf_port, moh, hdr_file, hook_url, anlage: bool = False)`: mit `anlage=True` ist die erste Zeile `Set(ROOM=${FILTER(a-z0-9._@,${TOLOWER(${JITSI_RAUM})})})` (nie aus der Kopfzeile); ohne bleibt der Text gleich.
-- `waehlplan.Daten.jitsi: tuple[dict] = ()` mit `number`, `jid` (aus `jitsi.room_jid`). Zeilen: `[von-geraet]` `exten => <nr>,1,Set(__JITSI_RAUM=<jid>)`, bei Aufzeichnung davor `RAUM_EVENT` und `StopMixMonitor()` (wie `raum_stopp`), dann `Goto(cme-confwait,confwait,1)`; `[eigene]` mit Ziel Raum → `Goto(von-geraet,<nr>,1)`; `von_adresse()` mit Räumen; Menüaktion `{"action":"jitsi","target":"<nr>"}` → `Goto(von-geraet,<nr>,1)`.
+- `waehlplan.Daten.jitsi: tuple[dict] = ()` mit `number`, `jid` (aus `jitsi.room_jid`). Zeilen: `[von-geraet]` `exten => <nr>,1,Set(__JITSI_RAUM=<jid>)`, bei Aufzeichnung davor `RAUM_EVENT` und `StopMixMonitor()` (wie `raum_stopp`), dann `Goto(telrise-confwait,confwait,1)`; `[eigene]` mit Ziel Raum → `Goto(von-geraet,<nr>,1)`; `von_adresse()` mit Räumen; Menüaktion `{"action":"jitsi","target":"<nr>"}` → `Goto(von-geraet,<nr>,1)`.
 - Modul `jitsi` (`_modul("Jitsi", False)`), `fuer_waehlplan` leert `jitsi`, `nutzer` = Rufnummern und Menüs mit Raumziel.
 
 - [ ] **Step 1: Tests schreiben.**
-  - `tests/test_jitsi.py::test_confwait_cme_unveraendert` (Vergleich mit dem bisherigen Text, ohne `anlage`) und `test_confwait_anlage_raum_aus_variable` (Zeile mit `JITSI_RAUM`, kein `PJSIP_HEADER(read,X-CME-Room)`).
+  - `tests/test_jitsi.py::test_confwait_cme_unveraendert` (Vergleich mit dem bisherigen Text, ohne `anlage`) und `test_confwait_anlage_raum_aus_variable` (Zeile mit `JITSI_RAUM`, kein `PJSIP_HEADER(read,X-Telrise-Room)`).
   - `tests/test_jitsi.py::test_anlage_raum_nummer_belegt`: Attrappe `anlage.nummer_frei` wirft → PUT der Räume 400 mit dieser Meldung, `cme_lines` nie aufgerufen.
-  - `tests/test_waehlplan.py::test_jitsi_raum_zeilen`, `test_jitsi_aufzeichnung_stoppt` (bei `aufnahme_modus` → `UserEvent(AufnahmeRaum` vor `Goto(cme-confwait`), `test_jitsi_von_adresse`, `test_menue_aktion_jitsi`, `test_ohne_jitsi_unveraendert`.
+  - `tests/test_waehlplan.py::test_jitsi_raum_zeilen`, `test_jitsi_aufzeichnung_stoppt` (bei `aufnahme_modus` → `UserEvent(AufnahmeRaum` vor `Goto(telrise-confwait`), `test_jitsi_von_adresse`, `test_menue_aktion_jitsi`, `test_ohne_jitsi_unveraendert`.
   - `tests/test_anlage_asterisk.py::test_jitsi_nummer_im_nummernraum`: Raum `8888` vorhanden → Anschluss `8888` → „(Jitsi-Raum)“; Rufnummer mit Ziel `8888` erlaubt; Raum löschen/umnummerieren mit Rufnummer darauf → „Wird noch benutzt“ (Prüfung über `anlage.nummer_frei`/eigene Prüffunktion beim Speichern der Raumliste).
 - [ ] **Step 2:** `tests/run.sh test_jitsi test_waehlplan test_anlage_asterisk` → scheitern.
-- [ ] **Step 3: Umsetzen.** Räume bleiben im Dokument `cme-jitsi` (`rooms`); `AsteriskAnlage.daten()` liest sie in `Daten.jitsi`. `anlage_asterisk.register` ruft `jitsi.register(..., ami=an.ami, anlage=<Gegenstück>)` und `write_confwait` mit `anlage=True`; `CONFWAIT_HOOK_URL` kommt aus der Umgebung. `asterisk/etc-anlage/extensions.conf` `#include cme/extensions_confwait.conf` (Entrypoint legt leere Datei an, wie bei `confbridge_anlage.conf`). `TABS` um `"fax"`, `"jitsi"` ergänzen.
+- [ ] **Step 3: Umsetzen.** Räume bleiben im Dokument `telrise-jitsi` (`rooms`); `AsteriskAnlage.daten()` liest sie in `Daten.jitsi`. `anlage_asterisk.register` ruft `jitsi.register(..., ami=an.ami, anlage=<Gegenstück>)` und `write_confwait` mit `anlage=True`; `CONFWAIT_HOOK_URL` kommt aus der Umgebung. `asterisk/etc-anlage/extensions.conf` `#include cme/extensions_confwait.conf` (Entrypoint legt leere Datei an, wie bei `confbridge_anlage.conf`). `TABS` um `"fax"`, `"jitsi"` ergänzen.
 - [ ] **Step 4:** Tests aus Step 2 → grün; `tests/run.sh` gesamt grün.
 - [ ] **Step 5: Commit** `Anlage: Jitsi-Räume im Nummernraum, Wählplan und Warteraum`.
 
@@ -164,7 +164,7 @@
 - Test: `tests/test_waehlplan.py`
 
 **Interfaces:**
-- Produces: `[von-geraet]` `exten => jitsi,1,Goto(von-jitsi,${FILTER(0-9,${PJSIP_HEADER(read,X-CME-Ziel)})},1)`; `waehlplan.von_jitsi(d) -> list[str]`: Kontext `[von-jitsi]` nur mit Anschlüssen und Gruppen: `Set(__JITSI=1)`, `Set(CALLERID(name)=Jitsi)`, `Goto(von-geraet,<nr>,klingeln)`; dahinter `exten => _X!,1,Hangup(1)`, `exten => s,1,Hangup(1)`, `exten => jitsi,1,Hangup(1)`. `[anrufer]`: zweite Zeile `GotoIf($["${JITSI}" != ""]?extern)`.
+- Produces: `[von-geraet]` `exten => jitsi,1,Goto(von-jitsi,${FILTER(0-9,${PJSIP_HEADER(read,X-Telrise-Ziel)})},1)`; `waehlplan.von_jitsi(d) -> list[str]`: Kontext `[von-jitsi]` nur mit Anschlüssen und Gruppen: `Set(__JITSI=1)`, `Set(CALLERID(name)=Jitsi)`, `Goto(von-geraet,<nr>,klingeln)`; dahinter `exten => _X!,1,Hangup(1)`, `exten => s,1,Hangup(1)`, `exten => jitsi,1,Hangup(1)`. `[anrufer]`: zweite Zeile `GotoIf($["${JITSI}" != ""]?extern)`.
 
 - [ ] **Step 1: Test `test_von_jitsi_nur_anschluesse`**: Daten mit Anschluss 21, Gruppe 30, Menü 40, Raum 300, Fax 8100, Jitsi-Raum 8888 → `[von-jitsi]` enthält Zeilen für 21 und 30, keine für 40, 300, 8100, 8888, `110`, `*98`; letzte Zeilen sind die drei Hangup.
 - [ ] **Step 2:** scheitert → umsetzen → `tests/run.sh test_waehlplan` grün.
@@ -178,9 +178,9 @@
 
 **Interfaces:**
 - Consumes: `jitsi`-Extension aus Task 5.
-- Produces (nur `WITH_ASTERISK`): in `route[CONF]` im Zweig `$si == $sht(conf=>@ip)` vor dem CME-Teil `route(VON_JIGASI); exit;`. `route[VON_JIGASI]`: `$rU` muss `^[1-9][0-9]{1,4}$` sein, sonst `404 Not Found`; entfernt `Jitsi-Conference-Room`, `X-CME-Ziel`, `X-CME-Adresse`, `X-CME-Geraet`, `X-CME-Room`, PAI/RPID; setzt `X-CME-Ziel: $rU`; `$ru = "sip:jitsi@${ASTERISK_SIP}"`, Weg und rtpengine wie `TO_CONFWAIT`. REFER in Dialogen mit Jigasi → `403 Verbinden nicht erlaubt` (Stelle wie bei Adressen in `WITHINDLG`). `GERAET_HDR` entfernt zusätzlich `X-CME-Room` (nur `WITH_ASTERISK`).
+- Produces (nur `WITH_ASTERISK`): in `route[CONF]` im Zweig `$si == $sht(conf=>@ip)` vor dem CME-Teil `route(VON_JIGASI); exit;`. `route[VON_JIGASI]`: `$rU` muss `^[1-9][0-9]{1,4}$` sein, sonst `404 Not Found`; entfernt `Jitsi-Conference-Room`, `X-Telrise-Ziel`, `X-Telrise-Adresse`, `X-Telrise-Geraet`, `X-Telrise-Room`, PAI/RPID; setzt `X-Telrise-Ziel: $rU`; `$ru = "sip:jitsi@${ASTERISK_SIP}"`, Weg und rtpengine wie `TO_CONFWAIT`. REFER in Dialogen mit Jigasi → `403 Verbinden nicht erlaubt` (Stelle wie bei Adressen in `WITHINDLG`). `GERAET_HDR` entfernt zusätzlich `X-Telrise-Room` (nur `WITH_ASTERISK`).
 
-- [ ] **Step 1: Tests** in `tests/test_kamailio_cfg.py`: `test_cme_unveraendert` bleibt grün (Vorlage ohne `WITH_ASTERISK` gleich `tests/daten/kamailio-vorher.cfg`); neu `test_asterisk_von_jigasi`: erzeugte Konfiguration mit `WITH_ASTERISK` enthält `route[VON_JIGASI]`, `sip:jitsi@`, die Prüfung `^[1-9][0-9]{1,4}$` und `remove_hf("X-CME-Room")` in `GERAET_HDR`; `kamailio -c` (Entrypoint `check`) läuft in `tests/anlage/los.sh` ohnehin.
+- [ ] **Step 1: Tests** in `tests/test_kamailio_cfg.py`: `test_cme_unveraendert` bleibt grün (Vorlage ohne `WITH_ASTERISK` gleich `tests/daten/kamailio-vorher.cfg`); neu `test_asterisk_von_jigasi`: erzeugte Konfiguration mit `WITH_ASTERISK` enthält `route[VON_JIGASI]`, `sip:jitsi@`, die Prüfung `^[1-9][0-9]{1,4}$` und `remove_hf("X-Telrise-Room")` in `GERAET_HDR`; `kamailio -c` (Entrypoint `check`) läuft in `tests/anlage/los.sh` ohnehin.
 - [ ] **Step 2:** scheitern → umsetzen → `tests/run.sh test_kamailio_cfg` grün.
 - [ ] **Step 3: Commit** `Kamailio: Jigasi ruft in die Anlage ohne CME`.
 
@@ -209,10 +209,10 @@
   - `f2_fax_senden`: `POST /api/vmapps/fax/send` von `8100` an die Fax-Nummer des Amts → Auftrag `SUCCESS`, Amt hat die Seiten; Minuten der Leitung gezählt; keine Aufnahme.
   - `f3_fax_grenzen`: von `8100` an `+1…` (Ausland nicht frei) → `FAILED`, beim Amt kein Anruf; an `110` → `FAILED`, kein Anruf beim Amt; von `8101` (ohne `abgehend`) → 400.
   - `j1_raum_vom_amt`: Amt ruft die Rufnummer des Raums `8888` → Jigasi-Attrappe bekommt INVITE mit `Jitsi-Conference-Room` = JID des Raums; Ton beidseitig.
-  - `j2_warteraum`: Attrappe lehnt die ersten Versuche ab → Anrufer hört Ansage, Hook `/hooks/jitsi/confwait` meldet (cme-web-Protokoll „wartet am Telefon“), nächster Versuch verbindet.
+  - `j2_warteraum`: Attrappe lehnt die ersten Versuche ab → Anrufer hört Ansage, Hook `/hooks/jitsi/confwait` meldet (telrise-Protokoll „wartet am Telefon“), nächster Versuch verbindet.
   - `j3_jigasi_ruft_anschluss`: Attrappe ruft `21` → Test-Telefon `LABa` klingelt, Ton beidseitig, Anzeigename „Jitsi“.
   - `j4_jigasi_nur_intern`: Attrappe ruft `110`, `*98`, `004930…`, Menü-Nummer, Raum `300`, `8100` → jeweils Ablehnung, beim Amt kein Anruf, kein Gerät klingelt; REFER der Attrappe im Gespräch mit `21` → 403.
-  - `j5_gefaelschte_kopfzeilen`: `LABa` wählt `8888` mit `X-CME-Room: anderer@…` und `X-CME-Ziel: 110` → Attrappe sieht den Raum von `8888`; `LABa` wählt `jitsi` → Auflegen.
+  - `j5_gefaelschte_kopfzeilen`: `LABa` wählt `8888` mit `X-Telrise-Room: anderer@…` und `X-Telrise-Ziel: 110` → Attrappe sieht den Raum von `8888`; `LABa` wählt `jitsi` → Auflegen.
   - `j6_raum_ueber_aufgezeichnete_leitung`: wie R9: Ansage spielt, Aufnahme der Leitung endet vor dem Warteraum (`AufnahmeRaum`), keine Aufnahme der Konferenz.
   - `j7_adressen`: Anruf der Gegenstelle an eine Adresse mit Alias `8888` → Attrappe bekommt den Anruf; Alias auf `8100` → kein Fax, Auflegen (404/Hangup), nichts beim Amt.
 - [ ] **Step 2:** `tests/anlage/los.sh F1 F2 F3 J1 J2 J3 J4 J5 J6 J7` → grün (vorher rot, solange Task 1–7 fehlen, bei sauberer Reihenfolge direkt grün; einen Ablauf zur Probe gegen `HEAD~` rot sehen).

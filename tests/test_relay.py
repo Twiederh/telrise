@@ -32,7 +32,7 @@ async def main():
                 w.write(json.dumps({"type":"ack","call-id":msg["call-id"]}).encode()+b"\n"); await w.drain()
     dt = asyncio.create_task(device())
     async with httpx.AsyncClient() as c:
-        resp = await c.get("http://127.0.0.1:18090/push", params={"type":"apple","token":f"{TOK}:voip","call-id":"abc123","from-uri":"sip:0711@192.168.11.4","from-name":"Test"})
+        resp = await c.get("http://127.0.0.1:18090/push", params={"type":"apple","token":f"{TOK}:voip","call-id":"abc123","from-uri":"sip:0711@192.168.20.4","from-name":"Test"})
         print("push (connected) ->", resp.status_code, resp.json())
         dt.cancel(); w.close(); await asyncio.sleep(0.2)
         resp = await c.get("http://127.0.0.1:18090/push", params={"type":"apple","token":f"{TOK}:voip","call-id":"def"})
@@ -49,10 +49,10 @@ for roh, soll in (('"Küche"', "Küche"), ('"Thomas Müller "', "Thomas Müller"
 assert relay.anrufername("keinhex") == "" and relay.anrufername("ff22") == '\ufffd"'
 
 # VoIP-Push wie Flexisip: liblinphone sucht "call-id" und "uuid" in "aps"
-pl = relay.voip_payload({"call-id": "92BB@192.168.11.4", "from-uri": "sip:0179@192.168.11.4", "display-name": "Thomas",
+pl = relay.voip_payload({"call-id": "92BB@192.168.20.4", "from-uri": "sip:0179@192.168.20.4", "display-name": "Thomas",
                          "uuid": '"<urn:uuid:5b007447>"'})
-assert pl["aps"]["call-id"] == "92BB@192.168.11.4" and pl["aps"]["uuid"] == "<urn:uuid:5b007447>", pl
-assert pl["aps"]["loc-key"] == "IC_MSG" and pl["aps"]["loc-args"] == ["Thomas"] and pl["from-uri"] == "sip:0179@192.168.11.4"
+assert pl["aps"]["call-id"] == "92BB@192.168.20.4" and pl["aps"]["uuid"] == "<urn:uuid:5b007447>", pl
+assert pl["aps"]["loc-key"] == "IC_MSG" and pl["aps"]["loc-args"] == ["Thomas"] and pl["from-uri"] == "sip:0179@192.168.20.4"
 pc = relay.voip_payload({"call-id": "X1", "cancel": True})
 assert pc["aps"]["cancel"] is True and pc["cancel"] is True and "cancel" not in pl and "cancel" not in pl["aps"], pc
 pv = relay.voip_payload({"call-id": "V1", "video": True})

@@ -70,8 +70,8 @@ def kontext(r: dict, hinweis: str | None = None, vorher: list[str] | None = None
     vor dem Betreten läuft, wenn der Raum aufgezeichnet wird. vorher (nur ohne CME) = Anwendungen nach dem Annehmen, vor
     Ansage und PIN (Ende der Aufnahme einer Leitung)."""
     i = r["id"]
-    user = f"ConfBridge(cme-{i},cme-{i}-bridge,cme-{i}-user,cme-user-menu)"
-    admin = f"ConfBridge(cme-{i},cme-{i}-bridge,cme-{i}-admin,cme-admin-menu)"
+    user = f"ConfBridge(cme-{i},cme-{i}-bridge,cme-{i}-user,telrise-user-menu)"
+    admin = f"ConfBridge(cme-{i},cme-{i}-bridge,cme-{i}-admin,telrise-admin-menu)"
     out = ["", f"; {r['name']}", f"[conf-{i}]",
            "exten => s,1,Answer()",
            " same => n,Wait(0.5)"]

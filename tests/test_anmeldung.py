@@ -11,16 +11,16 @@ from pathlib import Path
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", CME_SECRET_KEY="t",
-                  VM_SPOOL_DIR=d + "/spool", MENUE_SPRACHE_ERSATZ="1", CME_PUBLIC_URL="https://anlage.example.com",
+os.environ.update(ANLAGE="asterisk", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", TELRISE_SECRET_KEY="t",
+                  VM_SPOOL_DIR=d + "/spool", MENUE_SPRACHE_ERSATZ="1", TELRISE_PUBLIC_URL="https://anlage.example.com",
                   SIP_PUBLIC_DOMAIN="example.com")
-for k in ("CME_WEB_PASS", "CME_ANMELDUNG", "ANLAGE_KEY_FILE"):
+for k in ("TELRISE_WEB_PASS", "TELRISE_ANMELDUNG", "ANLAGE_KEY_FILE"):
     os.environ.pop(k, None)
 import adsync
 import anlage_asterisk
 import anmeldung
 import auth
-import cme_web
+import telrise
 import push_zentrale
 from anmeldung import AnmeldungFehler, Einstellungen
 from db import open_db
@@ -47,10 +47,10 @@ def wirft(f, teil):
 # ---------------------------------------------------------------- Einstellungen
 cfg = Path(tempfile.mkdtemp())
 e = Einstellungen(cfg)
-check(e.oidc() == {"an": False, "issuer": "", "client_id": "", "label": "Pocket ID", "admin_gruppe": "cme-admins", "gruppe": "",
+check(e.oidc() == {"an": False, "issuer": "", "client_id": "", "label": "Pocket ID", "admin_gruppe": "telrise-admins", "gruppe": "",
                    "stand": "", "secret_gesetzt": False}, f"Standard Pocket ID {e.oidc()}")
 check(e.ad()["feld"] == "telephoneNumber" and not e.ad()["an"] and not e.ad_aktiv(), "Standard AD")
-O = {"an": True, "issuer": "https://id.example.com/", "client_id": "abc", "admin_gruppe": "cme-admins", "gruppe": "", "label": "PID"}
+O = {"an": True, "issuer": "https://id.example.com/", "client_id": "abc", "admin_gruppe": "telrise-admins", "gruppe": "", "label": "PID"}
 e.oidc_schreiben({**O, "secret": "streng geheim"})
 check(e.oidc()["issuer"] == "https://id.example.com" and e.oidc_secret() == "streng geheim" and e.oidc()["secret_gesetzt"], "gespeichert")
 check("streng" not in json.dumps(open_db(cfg).get("anmeldung-oidc", {})) and "streng" not in str(e.oidc()), "Secret verschlüsselt")
@@ -118,9 +118,9 @@ def lesen(w, **_):
 
 adsync.Abgleich.__init__.__defaults__ = (lesen,)
 adsync.lesen = lesen
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
-c.environ_base["REMOTE_ADDR"] = "192.168.1.5"
+c.environ_base["REMOTE_ADDR"] = "192.168.10.5"
 check(c.get("/api/anmeldung/ad").status_code == 401, "ohne Anmeldung 401")
 check(c.post("/auth/local", json={"username": "admin", "password": PW}).status_code == 200, "Anmeldung admin")
 
@@ -154,7 +154,7 @@ def person(g, nummer="", mail=None):
 
 personen = [person("a", "21"), person("b", "77")]
 v = ruf("post", "/api/anmeldung/ad/vorschau")
-check(v["zahlen"]["neu"] == 2 and v["zahlen"]["von_aussen"] == 1 and not db.get("cme-users", {}).get("users"), f"Vorschau schreibt nicht {v}")
+check(v["zahlen"]["neu"] == 2 and v["zahlen"]["von_aussen"] == 1 and not db.get("telrise-users", {}).get("users"), f"Vorschau schreibt nicht {v}")
 personen[1]["nummer"] = "22"
 check("geändert" in ruf("post", "/api/anmeldung/ad/abgleich", 409, kennung=v["kennung"])["error"], "veraltete Vorschau")
 check(not ruf("get", "/api/anmeldung/ad")["frei"], "409 gibt nicht frei")
@@ -187,7 +187,7 @@ check(benutzer()["a@example.com"]["numbers"] == ["22"] and benutzer()["a@example
 ruf("delete", "/api/users/a@example.com/zuordnung")
 check(benutzer()["a@example.com"]["numbers"] == ["21"] and not benutzer()["a@example.com"]["hand"], "wieder aus dem AD")
 ruf("put", "/api/users/a@example.com", numbers=[])
-check("a@example.com" in db.get("cme-users", {})["users"], "ohne Nummern bleibt der AD-Eintrag stehen")
+check("a@example.com" in db.get("telrise-users", {})["users"], "ohne Nummern bleibt der AD-Eintrag stehen")
 ruf("delete", "/api/users/a@example.com/zuordnung")
 ruf("delete", "/api/users/a@example.com", 400)
 ruf("delete", "/api/users/fehlt@example.com/zuordnung", 400)
@@ -208,11 +208,11 @@ ruf("delete", "/api/users/a@example.com")
 check("a@example.com" not in benutzer(), "gesperrter Benutzer entfernt")
 
 # Fehler ändert nichts, steht in der Karte
-vor = db.get("cme-users", {})
+vor = db.get("telrise-users", {})
 personen = adsync.AdFehler("Das AD antwortet nicht rechtzeitig.")
 ruf("post", "/api/anmeldung/ad/abgleich", 400)
 s = ruf("get", "/api/anmeldung/ad")["stand"]
-check(db.get("cme-users", {}) == vor and not s["ok"] and "rechtzeitig" in s["fehler"], "Fehler")
+check(db.get("telrise-users", {}) == vor and not s["ok"] and "rechtzeitig" in s["fehler"], "Fehler")
 
 # Massensperre
 personen = [person(f"m{i}") for i in range(6)] + [person("b", "22")]
@@ -229,7 +229,7 @@ check(benutzer()["m1@example.com"]["gesperrt"], "bestätigt")
 warten = (threading.Event(), threading.Event())
 abgleich = []
 zweiter = app.test_client()
-zweiter.environ_base["REMOTE_ADDR"] = "192.168.1.5"
+zweiter.environ_base["REMOTE_ADDR"] = "192.168.10.5"
 zweiter.post("/auth/local", json={"username": "admin", "password": PW})
 t = threading.Thread(target=lambda: abgleich.append(zweiter.post("/api/anmeldung/ad/vorschau", json={}).status_code))
 t.start()
@@ -241,12 +241,12 @@ warten = None
 check(abgleich == [200], "der erste lief durch")
 
 # Bindung lösen
-x = db.get("cme-users", {})
+x = db.get("telrise-users", {})
 x["users"]["nur@example.com"] = {"numbers": [], "sub": {"issuer": "i", "sub": "s"}}
-db.put("cme-users", x)
+db.put("telrise-users", x)
 check(benutzer()["nur@example.com"]["gebunden"], "Bindung angezeigt")
 ruf("delete", "/api/users/nur@example.com/bindung")
-check("nur@example.com" not in db.get("cme-users", {})["users"], "leerer Eintrag weg")
+check("nur@example.com" not in db.get("telrise-users", {})["users"], "leerer Eintrag weg")
 check(c.get("/static/anmeldung.js").status_code == 200, "Skript")
 
 # ---------------------------------------------------------------- mit CME und mit festem Passwort: nichts davon

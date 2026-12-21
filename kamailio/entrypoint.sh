@@ -1,5 +1,5 @@
 #!/bin/sh
-# Kamailio für CME Phone: Konfiguration aus der Vorlage, Passwörter der Apps aus cme-web, dann starten.
+# Kamailio für Telrise Softphone: Konfiguration aus der Vorlage, Passwörter der Apps aus telrise, dann starten.
 set -eu
 
 # Standort-Proxy (KAMAILIO_ROLLE=standort, Stack installation/docker-compose.standort.yml): eigene Vorlage
@@ -75,15 +75,15 @@ PY
   for t in ha1 num ln lauth dom nb; do ln -sf "/run/kamailio/${t}_r" "$DBDIR/${t}_r"; done
   # Notbetrieb: dispatcher prüft die Zentrale im Tunnel (Satz 1), wie am Standort
   printf '1 sip:%s:5060;transport=tcp 0 0 socket=tcp:%s:5060\n' "$ZENTRALE" "$WG_IP" > /run/kamailio/dispatcher.list
-  # Geheimnis für den Prüfwert cme-a (Teil der App bei einer Haarnadel): einmal erzeugt, bleibt über Neustarts. Kamailio
+  # Geheimnis für den Prüfwert telrise-a (Teil der App bei einer Haarnadel): einmal erzeugt, bleibt über Neustarts. Kamailio
   # liest es aus geheim_r (nur unter /run, 0600; im Datenordner nur der Verweis), nie aus einer Befehlszeile
   # gültig: genau eine Zeile aus 32 Hexziffern (grep liest die Datei, das Geheimnis steht nie in einer Befehlszeile)
   ra_ok() { [ "$(grep -c '' "$DBDIR/ra_geheim" 2>/dev/null)" = 1 ] && grep -qxE '[0-9a-f]{32}' "$DBDIR/ra_geheim"; }
   if ! ra_ok; then
     (umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$DBDIR/ra_geheim")
   fi
-  # Ohne gültiges Geheimnis nicht starten (sonst trügen Apps kein cme-a und jede Haarnadel scheiterte still)
-  ra_ok || { echo "kamailio: Geheimnis für cme-a ($DBDIR/ra_geheim) nicht erzeugt" >&2; exit 1; }
+  # Ohne gültiges Geheimnis nicht starten (sonst trügen Apps kein telrise-a und jede Haarnadel scheiterte still)
+  ra_ok || { echo "kamailio: Geheimnis für telrise-a ($DBDIR/ra_geheim) nicht erzeugt" >&2; exit 1; }
   (umask 077; { printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int,null)\nra:0:0:'
                 tr -dc 0-9a-f < "$DBDIR/ra_geheim"; printf ':\n'; } > /run/kamailio/geheim_r)
   ln -sf /run/kamailio/geheim_r "$DBDIR/geheim_r"
@@ -136,13 +136,13 @@ TLSCFG
     rm -f /etc/fail2ban/jail.d/*.conf /etc/fail2ban/jail.d/*.local
     ANBIETER=$(python3 "$HILFE" anbieter "$RD" | tr '\n' ' ')
     IGNORE="127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 ${ZENTRALE} ${ANBIETER} ${F2B_IGNOREIP:-}"
-    printf '[Definition]\nfailregex = ^.*F2B: .* von <HOST>$\nignoreregex =\ndatepattern = {NONE}\n' > /etc/fail2ban/filter.d/cme-sip.conf
+    printf '[Definition]\nfailregex = ^.*F2B: .* von <HOST>$\nignoreregex =\ndatepattern = {NONE}\n' > /etc/fail2ban/filter.d/telrise-sip.conf
     printf '[Definition]\nlogtarget = STDERR\ndbfile = %s/fail2ban.sqlite3\ndbpurgeage = 7d\n' "$DATA" > /etc/fail2ban/fail2ban.local
-    cat > /etc/fail2ban/jail.d/cme-sip.local <<F2BJ
-[cme-sip]
+    cat > /etc/fail2ban/jail.d/telrise-sip.local <<F2BJ
+[telrise-sip]
 enabled = true
 backend = polling
-filter = cme-sip
+filter = telrise-sip
 logpath = $F2BLOG
 maxretry = ${F2B_MAXRETRY:-10}
 findtime = ${F2B_FINDTIME:-1h}
@@ -150,10 +150,10 @@ bantime = ${F2B_BANTIME:-1d}
 bantime.increment = true
 bantime.maxtime = 4w
 ignoreip = $IGNORE
-action = nftables[type=multiport, actname=nft-tcp, name=cme-sip-tcp, port="5060,5061", protocol=tcp]
-         nftables[type=multiport, actname=nft-udp, name=cme-sip-udp, port="5060", protocol=udp]
+action = nftables[type=multiport, actname=nft-tcp, name=telrise-sip-tcp, port="5060,5061", protocol=tcp]
+         nftables[type=multiport, actname=nft-udp, name=telrise-sip-udp, port="5060", protocol=udp]
 F2BJ
-    # Web-Ports: falsche App-Schlüssel, die cme-web der Zentrale sieht (kommen mit dem Abruf)
+    # Web-Ports: falsche App-Schlüssel, die telrise der Zentrale sieht (kommen mit dem Abruf)
     . /usr/local/bin/f2b.sh
     f2b_web "$RD/f2b-web.log" "$IGNORE"
     mkdir -p /run/fail2ban
@@ -272,7 +272,7 @@ PY
     [ -f "$DBDIR/$t" ] || printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int,null)\n' > "$DBDIR/$t"
   done
   SERVER_ID=$(( $(od -An -N4 -tu4 /dev/urandom) % 2000000000 + 1 ))
-  # Geheimnis für den Prüfwert cme-nb (Gespräche des Notbetriebs): einmal erzeugt, bleibt über Neustarts
+  # Geheimnis für den Prüfwert telrise-nb (Gespräche des Notbetriebs): einmal erzeugt, bleibt über Neustarts
   if ! grep -qE '^[0-9a-f]{32}$' "$DBDIR/nb_geheim" 2>/dev/null; then
     (umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$DBDIR/nb_geheim")
   fi
@@ -415,10 +415,10 @@ case "$ANLAGE" in
   asterisk) CME_PORT="${CME_PORT:-5080}" ;;
   *) echo "kamailio: ANLAGE=$ANLAGE unbekannt (cme oder asterisk)" >&2; exit 1 ;;
 esac
-# SIP-Trace (nur ohne CME): HEP an cme-web, feste IP .11 im Netz von Asterisk (CME_IP = .10)
+# SIP-Trace (nur ohne CME): HEP an telrise, feste IP .11 im Netz von Asterisk (CME_IP = .10)
 if [ "$ANLAGE" = asterisk ]; then TRACE_ZIEL="${TRACE_ZIEL:-${CME_IP%.*}.11:9060}"; else TRACE_ZIEL="127.0.0.1:9"; fi
 SIP_DOMAIN="${SIP_DOMAIN:-cme.local}"
-# Port der Apps (wie bisher Flexisip) und Port zur CME (Contact des Pools MOB<Nummer>, cme-web: B2BUA_PORT)
+# Port der Apps (wie bisher Flexisip) und Port zur CME (Contact des Pools MOB<Nummer>, telrise: B2BUA_PORT)
 APP_PORT="${SIP_PORT:-5062}"
 CME_SIDE_PORT="${CME_SIDE_PORT:-${B2BUA_PORT:-5064}}"
 RPC_PORT="${RPC_PORT:-5069}"
@@ -446,12 +446,12 @@ EXT_ADV_UDP="${EXT_UDP_PUBLIC_PORT:-5060}"
 EXT_ADV_TCP="${EXT_SIP_PUBLIC_PORT:-5060}"
 EXT_ADV_TLS="${EXT_TLS_PUBLIC_PORT:-5061}"
 CME_EXT_PORT="${CME_EXT_PORT:-5066}"
-# Tischtelefone verschlüsselt, nur ohne CME: eigenes Zertifikat (cme-web, telefon_tls.py), auch ohne Zugang von außen
+# Tischtelefone verschlüsselt, nur ohne CME: eigenes Zertifikat (telrise, telefon_tls.py), auch ohne Zugang von außen
 TEL_TLS_PORT="${TEL_TLS_PORT:-5063}"
 TEL_TLS_QUELLE="${TEL_TLS_CERT_DIR:-/data/push/telefon-tls}"
 TEL_TLSDIR=/run/kamailio/telefon-tls
 ALIASES="${ALIASES_FILE:-/data/push/sip-aliases}"
-# Konferenzen in Jitsi über Jigasi (cme-web, Tab Jitsi): CME und Jigasi kommen über diesen Port
+# Konferenzen in Jitsi über Jigasi (telrise, Tab Jitsi): CME und Jigasi kommen über diesen Port
 CONF_PORT="${CONF_PORT:-5068}"
 # Warteraum für Konferenzen (Asterisk, Port im Stack veröffentlicht)
 ASTERISK_SIP="${ASTERISK_SIP:-${HOST_IP}:5060}"
@@ -459,15 +459,15 @@ CONFERENCES="${CONFERENCES_FILE:-/data/push/conferences}"
 ACME_JSON="${ACME_JSON:-/data/acme/acme.json}"
 TLSDIR=/run/kamailio/tls
 VORLAGE="${KAMAILIO_VORLAGE:-/usr/local/share/kamailio/kamailio.cfg.template}"
-# Standort-Proxys (cme-web: Datei standorte, "<id> <wg_ip>"), nur ohne CME mit STANDORTE=1
+# Standort-Proxys (telrise: Datei standorte, "<id> <wg_ip>"), nur ohne CME mit STANDORTE=1
 STANDORTE_DATEI="${STANDORTE_FILE:-/data/push/standorte}"
 # Leitungen nach draußen ohne CME: Kamailio nimmt sie auf HOST_IP:LEITUNG_PORT an (Asterisk nur im Docker-Netz).
-# cme-web schreibt die Adressen der Leitungen ohne Anmeldung ("<ip> <leitung>", htable lip)
+# telrise schreibt die Adressen der Leitungen ohne Anmeldung ("<ip> <leitung>", htable lip)
 LEITUNG_PORT="${LEITUNG_PORT:-5080}"
 LEITUNGEN_DATEI="${LEITUNGEN_FILE:-/data/push/leitungen}"
 # Der andere Server bei Redundanz ("<ip> <schlüssel>", 0600, htable partner): Anrufe klingeln auch an seinen Geräten
 PARTNER_DATEI="${PARTNER_FILE:-/data/push/partner}"
-# Leitungen vor der CME (nur ANLAGE=cme, cme-web Tab Leitungen): Anbieter auf HOST_IP:LEITUNG_PORT (UDP/TCP), zur CME
+# Leitungen vor der CME (nur ANLAGE=cme, telrise Tab Leitungen): Anbieter auf HOST_IP:LEITUNG_PORT (UDP/TCP), zur CME
 # über den SIP-Trunk HOST_IP:TRUNK_PORT (UDP, nur von CME_IP). trunk = htable tk, trunk-uacreg = Anmeldungen und
 # Kennwörter (0600). Ein nur, wenn eine Leitung eingetragen ist und die öffentliche Adresse bekannt ist.
 TRUNK_PORT="${TRUNK_PORT:-5065}"
@@ -492,7 +492,7 @@ if [ "$ANLAGE" = cme ] && grep -q '^L' "$TRUNK_DATEI" 2>/dev/null; then
   fi
 fi
 
-# Standorte: Tunnel cme-wg (Dienst wg) mit ${WG_NETZ}.1. Kamailio hört dort auf TCP 5060 (Geräte und Leitungen hinter
+# Standorte: Tunnel telrise-wg (Dienst wg) mit ${WG_NETZ}.1. Kamailio hört dort auf TCP 5060 (Geräte und Leitungen hinter
 # den Standort-Proxys) und braucht die Adresse schon beim Start: bis WG_WARTEN (30) s warten. Kommt sie nicht, startet
 # Kamailio ohne Standorte und beendet sich, sobald sie da ist (Docker startet neu, dann mit Standorten).
 STANDORT=0
@@ -516,7 +516,7 @@ if [ "$ANLAGE" = asterisk ] && [ "${STANDORTE:-}" = 1 ]; then
     echo "kamailio: WARNUNG Tunneladresse $WG_IP fehlt (Dienst wg?) - zunächst ohne Standorte" >&2
   fi
 fi
-# Rand-Proxy (R1): Zeile "R <id>" in der Datei standorte (cme-web, Rand gekoppelt) und dazu "<id> <wg_ip>". Nur mit
+# Rand-Proxy (R1): Zeile "R <id>" in der Datei standorte (telrise, Rand gekoppelt) und dazu "<id> <wg_ip>". Nur mit
 # Standorten; der Zweig WITH_RAND gilt ab dem Start, kommt oder geht der Rand, startet Kamailio neu (wie WG_WARTET).
 # Zwei Rands: "R <erster> <Adresse des aktiven> [<Adresse des anderen> <0|1>]", beide Adressen mit eigener Zeile.
 rand_da() {
@@ -581,7 +581,7 @@ CALLBACKS="$DATA/callbacks"
 python3 /usr/local/bin/passwd2htable.py --callbacks "$CALLBACKS" "$DBDIR" >/dev/null || \
   { [ -f "$DBDIR/ext_callback" ] || printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/ext_callback"; }
 
-# Zertifikat: eigene Dateien in TLS_CERT_DIR (cert.pem, key.pem; Standard: von cme-web per Let's Encrypt im Volume
+# Zertifikat: eigene Dateien in TLS_CERT_DIR (cert.pem, key.pem; Standard: von telrise per Let's Encrypt im Volume
 # softphone-data) oder aus der acme.json von Traefik
 TLS_CERT_DIR="${TLS_CERT_DIR:-/data/push/tls}"
 cert_update() {
@@ -605,7 +605,7 @@ if [ -n "$PUBLIC_DOMAIN" ] && [ -n "$EXT_NAME" ]; then
     echo "kamailio: kein Zertifikat für $EXT_NAME (ACME_JSON $ACME_JSON bzw. TLS_CERT_DIR) - kein Zugang von außen"
   fi
 fi
-# Zertifikat für die Tischtelefone übernehmen. Fehlt es noch (cme-web schreibt es beim ersten Start), tut es ein
+# Zertifikat für die Tischtelefone übernehmen. Fehlt es noch (telrise schreibt es beim ersten Start), tut es ein
 # vorläufiges, damit der Port da ist; die Telefone nehmen nur das echte an.
 tel_cert_update() {
   if [ -f "$TEL_TLS_QUELLE/cert.pem" ] && [ -f "$TEL_TLS_QUELLE/key.pem" ]; then
@@ -649,7 +649,7 @@ TLS
 HOST_IP_RE=$(printf '%s' "$HOST_IP" | sed 's/\./\\\\./g')
 # Domains klein (Kamailio vergleicht mit $(rd{s.tolower}), sonst sperrte „nur“ die eigene Domain bei SIP_PUBLIC_DOMAIN
 # mit Großbuchstaben). Das Zertifikat sucht cert_update weiter unter dem Namen wie gesetzt. SIP_DOMAIN bleibt: Sie ist
-# der Realm des Digest, cme-web rechnet die HA1 mit dem Wert wie gesetzt.
+# der Realm des Digest, telrise rechnet die HA1 mit dem Wert wie gesetzt.
 PUBLIC_DOMAIN_K=$(printf '%s' "$PUBLIC_DOMAIN" | tr 'A-Z' 'a-z')
 EXT_NAME_K=$(printf '%s' "$EXT_NAME" | tr 'A-Z' 'a-z')
 case "$SIP_DOMAIN" in
@@ -761,7 +761,7 @@ if [ "$F2B_ON" = 1 ]; then
   IGNORE="127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 ${HOST_IP} ${SIP_PUBLIC_IP:-} ${F2B_IGNOREIP:-}"
   # Tunnel der Standorte nie sperren (sonst sperrt ein falsch eingestelltes Telefon den ganzen Standort)
   [ "$STANDORT" = 1 ] && IGNORE="$IGNORE ${WG_NETZ_K}.0/24"
-  cat > /etc/fail2ban/filter.d/cme-sip.conf <<'F2BF'
+  cat > /etc/fail2ban/filter.d/telrise-sip.conf <<'F2BF'
 [Definition]
 failregex = ^.*F2B: .* von <HOST>$
 ignoreregex =
@@ -773,11 +773,11 @@ logtarget = STDERR
 dbfile = $DATA/fail2ban.sqlite3
 dbpurgeage = 7d
 F2BS
-  cat > /etc/fail2ban/jail.d/cme-sip.local <<F2BJ
-[cme-sip]
+  cat > /etc/fail2ban/jail.d/telrise-sip.local <<F2BJ
+[telrise-sip]
 enabled = true
 backend = polling
-filter = cme-sip
+filter = telrise-sip
 logpath = $F2BLOG
 maxretry = ${F2B_MAXRETRY:-10}
 findtime = ${F2B_FINDTIME:-1h}
@@ -785,11 +785,11 @@ bantime = ${F2B_BANTIME:-1d}
 bantime.increment = true
 bantime.maxtime = 4w
 ignoreip = $IGNORE
-action = nftables[type=multiport, actname=nft-tcp, name=cme-sip-tcp, port="${F2B_TCP}", protocol=tcp]
-         nftables[type=multiport, actname=nft-udp, name=cme-sip-udp, port="${F2B_UDP}", protocol=udp]
+action = nftables[type=multiport, actname=nft-tcp, name=telrise-sip-tcp, port="${F2B_TCP}", protocol=tcp]
+         nftables[type=multiport, actname=nft-udp, name=telrise-sip-udp, port="${F2B_UDP}", protocol=udp]
 F2BJ
-  # ohne CME auch die Web-Ports (Traefik): cme-web meldet falsche App-Schlüssel und Anmeldungen. Mit CME sieht
-  # cme-web nur die Adresse des Proxys davor, dort geht das nicht.
+  # ohne CME auch die Web-Ports (Traefik): telrise meldet falsche App-Schlüssel und Anmeldungen. Mit CME sieht
+  # telrise nur die Adresse des Proxys davor, dort geht das nicht.
   if [ "$ANLAGE" = asterisk ]; then
     . /usr/local/bin/f2b.sh
     f2b_web /data/push/f2b-web.log "$IGNORE"
@@ -836,7 +836,7 @@ stop() {
 }
 trap stop TERM INT
 
-# Neue Passwörter von cme-web übernehmen (alle 20 s), dann die htables neu laden
+# Neue Passwörter von telrise übernehmen (alle 20 s), dann die htables neu laden
 while kill -0 $KPID 2>/dev/null; do
   sleep 20 &
   wait $! || true

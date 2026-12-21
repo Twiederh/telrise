@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CME Telefonanlage</title>
+<title>Telrise</title>
 <style>
   :root {
     --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #6b7385; --line: #e3e6ec;
@@ -108,7 +108,8 @@
 </head>
 <body>
 <header>
-  <h1>CME Telefonanlage</h1>
+  <h1>Telrise</h1>
+  <span class="host" id="version"></span>
   <span class="host" id="host"></span>
   <span class="demo" id="demo" hidden>Demo-Modus</span>
   <span class="spacer"></span>
@@ -183,7 +184,7 @@
         <input type="hidden" name="edit_tag" value="">
         <label id="hunt-title" style="font-weight:600;color:var(--text);font-size:13px;margin-bottom:8px">Neue Sammelgruppe</label>
         <div class="row">
-          <div><label>Pilotnummer * (wird angerufen)</label><input name="pilot" required placeholder="+4961874191283" pattern="\+?[0-9*#]{1,32}"></div>
+          <div><label>Pilotnummer * (wird angerufen)</label><input name="pilot" required placeholder="+4930274191283" pattern="\+?[0-9*#]{1,32}"></div>
           <div><label>Name</label><input name="name" maxlength="40" placeholder="Alle Telefone"></div>
         </div>
         <div class="row">
@@ -259,7 +260,7 @@
           <input type="hidden" name="edit_tag" value="">
           <div class="row">
             <div id="wrap-mac"><label>MAC-Adresse *</label><input name="mac" required placeholder="70DB.98A1.0C11"></div>
-            <div id="wrap-device" hidden><label>Gerätename (Device ID) *</label><input name="device_id" placeholder="CSFTHOMAS" pattern="[A-Za-z0-9_\-]{3,50}"></div>
+            <div id="wrap-device" hidden><label>Gerätename (Device ID) *</label><input name="device_id" placeholder="CSFMAX" pattern="[A-Za-z0-9_\-]{3,50}"></div>
             <div><label>Typ</label><select name="type" id="sel-type"></select></div>
           </div>
           <div class="hint" id="ip-hint" hidden>
@@ -271,7 +272,7 @@
           <div class="hint" id="jabber-hint" hidden>
             Jabber wird über einen <b>Gerätenamen</b> erkannt, nicht über die MAC. Üblich ist ein Präfix plus
             Benutzername: <b>CSF</b>… für Windows/Mac, <b>TCT</b>… für iPhone, <b>BOT</b>… für Android
-            (z. B. <span class="mono">CSFTHOMAS</span>). Denselben Namen in Jabber eintragen; als Server
+            (z. B. <span class="mono">CSFMAX</span>). Denselben Namen in Jabber eintragen; als Server
             die IP des Routers, Anmeldung mit SIP-Benutzer und SIP-Passwort von unten.
           </div>
           <div class="row">
@@ -1021,7 +1022,7 @@ async function uploadMedia(form, url, btn, msg, okText) {
   showMsg(msg, true, "Wird umgerechnet und übertragen … das kann eine halbe Minute dauern.");
   let j;
   try {
-    const r = await fetch(url, { method: "POST", body: fd, headers: { "X-CME-Request": "1" } });
+    const r = await fetch(url, { method: "POST", body: fd, headers: { "X-Telrise-Request": "1" } });
     if (r.status === 401) { location.href = "/login"; return; }
     if (r.status === 413) j = { ok: false, error: "Datei zu groß (höchstens 30 MB)." };
     else { try { j = await r.json(); } catch { j = { ok: false, error: `HTTP ${r.status}` }; } }
@@ -1083,6 +1084,7 @@ $("#raw-run").addEventListener("click", async () => {
     $("#user").hidden = false;
   }
   $("#demo").hidden = !meta.demo;
+  $("#version").textContent = meta.version ? `Version ${meta.version}` : "";
   $("#sel-type").innerHTML = meta.phone_types.map(t =>
     `<option value="${esc(t)}" ${t === "8851" ? "selected" : ""}>${esc(TYPE_LABEL[t] ?? t)}</option>`).join("");
   refreshCodecSelect();

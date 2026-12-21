@@ -1,8 +1,8 @@
 """
 cisco_dialog.py - Leitungsanzeige der Cisco-Telefone ohne CME (dialog-Abos, NOTIFYs im Format der CME)
 
-Kamailio gibt `SUBSCRIBE Event: dialog` der Tischtelefone an den SIP-Teil von cme-web (sharedline.Agent, Port 5074),
-mit `X-CME-Geraet` (geprüfter Anmeldename) und Record-Route. `Abos` beantwortet sie und baut die NOTIFYs; senden tut
+Kamailio gibt `SUBSCRIBE Event: dialog` der Tischtelefone an den SIP-Teil von telrise (sharedline.Agent, Port 5074),
+mit `X-Telrise-Geraet` (geprüfter Anmeldename) und Record-Route. `Abos` beantwortet sie und baut die NOTIFYs; senden tut
 sharedline.Agent. `Quelle` hört am AMI-Strom (anlage_asterisk.Mithoerer) mit und meldet jedes Gespräch eines Geräts
 (Kanal Asterisk ↔ Kamailio) an `Abos.aendern`. Jedes Gerät einer Nummer sieht die Gespräche der anderen Geräte:
 `confirmed`, gehalten mit `<param pname="+sip.rendering" pval="no"/>`, Ende `terminated`. `early` nie: auf einer
@@ -12,13 +12,13 @@ Ohne die Cisco-Erweiterung (Namensraum mit Ciscos Tippfehler „parmams“) zeig
 gesetzt, dass „Forts.“ `Replaces: <call-id>;to-tag=<local-tag>;from-tag=<remote-tag>` schickt: local-tag ist das Tag
 von Asterisk, remote-tag das des Geräts (wie bei den Apps).
 
-Gerät eines Gesprächs: bei Anrufen vom Gerät aus GERAET (Wählplan) bzw. X-CME-Geraet (Forts. ohne Wählplan). Bei
+Gerät eines Gesprächs: bei Anrufen vom Gerät aus GERAET (Wählplan) bzw. X-Telrise-Geraet (Forts. ohne Wählplan). Bei
 Anrufen an die Nummer weiß Asterisk nicht, welches Gerät angenommen hat: das meldet Kamailio (NOTIFY
-`Event: x-cme-angenommen`, Call-ID und Anmeldename, `Abos.angenommen`). Kommt die Meldung nach dem Gespräch, bekommt
+`Event: x-telrise-angenommen`, Call-ID und Anmeldename, `Abos.angenommen`). Kommt die Meldung nach dem Gespräch, bekommt
 das annehmende Gerät `terminated` für sein eigenes Gespräch; fehlt sie, bekommen alle Abos der Nummer das Gespräch.
 
 Gesendet wird immer unter `Abos.lock`, damit die NOTIFYs eines Abos in der Reihenfolge ihrer Version/CSeq rausgehen.
-Die Abos stehen in einer Datei im Konfigurationsordner (0600, atomar) und gelten nach einem Neustart von cme-web weiter;
+Die Abos stehen in einer Datei im Konfigurationsordner (0600, atomar) und gelten nach einem Neustart von telrise weiter;
 nach dem ersten Bestand von Asterisk (`Quelle._bestand`) bekommen sie ein volles NOTIFY mit dem aktuellen Stand.
 Protokoll: nur Gerät, Nummer und Anzahl, nie Namen der Gegenseite.
 """
@@ -43,7 +43,7 @@ CISCO_NS = "urn:x-cisco:parmams:xml:ns:dialog-info:dialog:callinfo-dialog"
 KANAL = "PJSIP/kamailio-"       # Geräte (Tischtelefone und Apps), nicht die Leitungen
 EXPIRES_MAX = 7200
 EXPIRES_STANDARD = 3600
-VERLOREN = "CMEVerbindungVerloren"
+VERLOREN = "TelriseVerbindungVerloren"
 ANGENOMMEN_HALTEN = 43200       # Call-ID -> annehmendes Gerät, so lange wie ein Gespräch höchstens dauert
 
 
@@ -225,7 +225,7 @@ class Abos:
         zeilen += [f"Route: {r}" for r in abo.route]
         zeilen += [f"From: {abo.an}", f"To: {abo.von}", f"Call-ID: {abo.call_id}", f"CSeq: {abo.cseq} NOTIFY",
                    "Max-Forwards: 70", f"Event: {self.EVENT}", f"Subscription-State: {zustand}",
-                   f"Contact: <sip:cme-web@{self.host}:{self.port}>",
+                   f"Contact: <sip:telrise@{self.host}:{self.port}>",
                    f"Content-Type: {self.TYP}", f"Content-Length: {len(inhalt.encode())}", "", inhalt]
         return "\r\n".join(zeilen)
 
@@ -271,7 +271,7 @@ class Abos:
                         self.abos.pop(abo.schluessel, None)
                     return self._antwort(msg, "481 Call/Transaction Does Not Exist"), []
                 return self._annehmen(msg, abo, expires)
-            geraet = re.sub(r"[^A-Za-z0-9]", "", _header(msg, "X-CME-Geraet"))
+            geraet = re.sub(r"[^A-Za-z0-9]", "", _header(msg, "X-Telrise-Geraet"))
             m = re.search(r"sips?:([^@;>]+)@", _header(msg, "To"))
             nummer = m.group(1) if m else ""
             if not geraet or not nummer or not self._darf(geraet, nummer) or not _tag(_header(msg, "From")):
@@ -297,7 +297,7 @@ class Abos:
     def _annehmen(self, msg: str, abo: Abo, expires: int) -> tuple[str, list[str]]:
         abo.ablauf = self.uhr() + expires
         antwort = self._antwort(msg, "200 OK", _tag(abo.an),
-                                [f"Contact: <sip:cme-web@{self.host}:{self.port}>", f"Expires: {expires}"])
+                                [f"Contact: <sip:telrise@{self.host}:{self.port}>", f"Expires: {expires}"])
         if not expires:
             self.abos.pop(abo.schluessel, None)
             self.geladen.discard(abo.schluessel)
@@ -516,7 +516,7 @@ class Quelle:
             return None
         geraet = self.ami.getvar(kanal, "GERAET")
         if not geraet and not dialplan and not self.ami.getvar(kanal, "ANLAGE_NR"):
-            geraet = self.ami.getvar(kanal, "PJSIP_HEADER(read,X-CME-Geraet)")     # Forts. ohne Wählplan
+            geraet = self.ami.getvar(kanal, "PJSIP_HEADER(read,X-Telrise-Geraet)")     # Forts. ohne Wählplan
         call_id = self.ami.getvar(kanal, "CHANNEL(pjsip,call-id)")
         if not call_id:
             return None
@@ -659,7 +659,7 @@ class Quelle:
         except Exception as ex:  # noqa: BLE001
             print(f"Leitungsanzeige: Bestand nicht übernommen ({type(ex).__name__})", flush=True)
             return
-        # Abos aus der Datei (Neustart von cme-web): jetzt den vollen Stand, sobald gesendet werden kann
+        # Abos aus der Datei (Neustart von telrise): jetzt den vollen Stand, sobald gesendet werden kann
         for _ in range(60):
             if not self.abos.geladen or self.bereit():
                 break

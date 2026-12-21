@@ -6,7 +6,7 @@ Standardbibliothek. wg.sh rand startet das Skript, wenn KOPPEL_CODE gesetzt ist:
   ZENTRALE     <öffentlicher Schlüssel der Zentrale>@<Tunneladresse des Rand-Proxys>
 
 Wie install.sh --rand … --zentrale-verbindet: vorlaeufig.key aus dem Code ableiten und eine standort.json ohne Token
-schreiben (wg.sh baut damit cme-wg, die Zentrale verbindet sich), durch den Tunnel koppeln, dann die endgültige
+schreiben (wg.sh baut damit telrise-wg, die Zentrale verbindet sich), durch den Tunnel koppeln, dann die endgültige
 standort.json schreiben und vorlaeufig.key löschen. Ein erledigter Code (gekoppelt, abgelehnt oder abgelaufen) steht als
 sha256 in .code-erledigt: Die Variablen dürfen im Stack stehen bleiben, ein Neustart koppelt nicht noch einmal.
 War der Rand schon gekoppelt, kommt die alte Kopplung nach einem Fehlschlag zurück. Code und Token nie im Protokoll.
@@ -27,7 +27,7 @@ DATEN = Path(os.environ.get("WG_DATA", "/data/wg"))
 PORT = 8091                                  # standort_proxy.TUNNEL_WEB_PORT
 FRIST = float(os.environ.get("KOPPELN_FRIST", "1800"))       # so lange gilt ein Code
 PAUSE = float(os.environ.get("KOPPELN_PAUSE", "5"))
-PRAEFIX = b"cme-standort-vorlaeufig\0"       # standort_proxy.py und install.sh
+PRAEFIX = b"telrise-standort-vorlaeufig\0"       # standort_proxy.py und install.sh
 CODE = r"[A-Za-z0-9_-]{16,64}"
 SCHLUESSEL = r"[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]="
 NEUER_CODE = "Bitte im Tab „Proxy“ der Zentrale einen neuen Code erzeugen und im Stack eintragen."
@@ -75,7 +75,7 @@ def fragen(zentrale_ip: str, code: str, pub: str) -> tuple[int, dict]:
     """(HTTP-Status, Antwort); 0 = nicht erreichbar"""
     req = urllib.request.Request(f"http://{zentrale_ip}:{PORT}/client/v1/standort/koppeln", method="POST",
                                  data=json.dumps({"code": code, "wg_pub": pub}).encode(),
-                                 headers={"Content-Type": "application/json", "User-Agent": "cme-rand"})
+                                 headers={"Content-Type": "application/json", "User-Agent": "telrise-rand"})
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=30) as r:
             status, roh = r.status, r.read(65536)

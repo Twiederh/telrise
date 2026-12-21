@@ -1,6 +1,6 @@
-"""SIP-Trace (nur ohne CME): Kamailio spiegelt per HEPv3 (siptrace) an cme-web, cme-web behält nur, was zum
+"""SIP-Trace (nur ohne CME): Kamailio spiegelt per HEPv3 (siptrace) an telrise, telrise behält nur, was zum
 gewählten Gerät oder zur gewählten Leitung gehört. Steuerung über Kamailios RPC siptrace.status on|off: an nur
-während eines Traces, beim Start von cme-web immer aus. Einer gleichzeitig, höchstens 60 min, siehe sip_trace.py."""
+während eines Traces, beim Start von telrise immer aus. Einer gleichzeitig, höchstens 60 min, siehe sip_trace.py."""
 import ipaddress
 import json
 import os
@@ -262,7 +262,7 @@ class SipTrace:
 
 def kamailio_ports() -> list[int]:
     """Ports, auf denen Kamailio lauscht (Standardwerte wie in kamailio/entrypoint.sh). Geräte der Testanlage und
-    cme-web haben dieselbe IP: Im Diagramm heißt nur eine Adresse an diesen Ports "Kamailio"."""
+    telrise haben dieselbe IP: Im Diagramm heißt nur eine Adresse an diesen Ports "Kamailio"."""
     e = os.environ.get
     werte = (e("SIP_PORT") or 5062, e("CME_SIDE_PORT") or e("B2BUA_PORT") or 5064, e("EXT_SIP_PORT") or 5060,
              e("EXT_TLS_PORT") or 5061, e("EXT_UDP_PORT") or 5067, e("CME_EXT_PORT") or 5066, e("CONF_PORT") or 5068,
@@ -298,7 +298,7 @@ def routen(app, tr: SipTrace) -> None:
     def sip_trace_liste():
         namen = {ip: name for ip, name in ((tr.host_ip, "Kamailio"), (tr.cme_ip, "Asterisk")) if ip}
         if tr.host_ip:
-            namen[f"{tr.host_ip}:{os.environ.get('SHARED_LINE_PORT') or 5074}"] = "cme-web"
+            namen[f"{tr.host_ip}:{os.environ.get('SHARED_LINE_PORT') or 5074}"] = "telrise"
         return jsonify(ok=True, ziele=tr.ziele_liste(), aktiv=tr.speicher.aktiv(), traces=tr.speicher.liste(), namen=namen,
                        kamailio_ports=kamailio_ports())
 

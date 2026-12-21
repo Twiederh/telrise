@@ -2,7 +2,7 @@
 speichern, Gespräche bilden, pcap erzeugen.
 
 Kamailio spiegelt bei laufendem Trace jede gesendete und empfangene Nachricht per HEPv3 (Modul siptrace,
-trace_mode 1) an cme-web; sip_trace_web.py nimmt sie an und schaltet den Mitschnitt. Inhalte der Nachrichten
+trace_mode 1) an telrise; sip_trace_web.py nimmt sie an und schaltet den Mitschnitt. Inhalte der Nachrichten
 erscheinen nie im Protokoll. Entwurf: docs/superpowers/specs/2026-12-18-sip-trace-design.md
 Start der Tests: tests/run.sh test_sip_trace
 """
@@ -144,7 +144,7 @@ def _hep(daten: bytes) -> Nachricht | None:
 
 # ---------------- Zuordnung zum Ziel ----------------
 
-PUFFER_S = 10.0         # so lange hält cme-web alle gespiegelten Nachrichten für verbundene Abschnitte im Speicher
+PUFFER_S = 10.0         # so lange hält telrise alle gespiegelten Nachrichten für verbundene Abschnitte im Speicher
 VERBUND_S = 5.0         # Abstand der INVITEs zweier Abschnitte desselben Anrufs (Asterisk ist B2BUA)
 RE_USERNAME = re.compile(r'\busername\s*=\s*"([^"]*)"', re.I)
 RE_BENUTZER = re.compile(r"sips?:([^@;>\s]+)@", re.I)
@@ -157,7 +157,7 @@ class Ziel:
     name: str
     geraet: str = ""                                    # Anmeldename klein
     adressen: set[str] = field(default_factory=set)     # IP:Port des Geräts
-    quellen: set[str] = field(default_factory=set)      # X-CME-Quelle des Standort-Proxys: st<id>/ip:port
+    quellen: set[str] = field(default_factory=set)      # X-Telrise-Quelle des Standort-Proxys: st<id>/ip:port
     leitung: str = ""
     anbieter: set[str] = field(default_factory=set)     # IPs des Anbieters
     kuerzel: set[str] = field(default_factory=set)      # line-Kürzel der Leitung
@@ -181,7 +181,7 @@ def _nummern(n: Nachricht) -> set[str]:
 
 def _gleiche_nummer(a: set[str], b: set[str]) -> bool:
     """Gleich ohne führende Nullen und +, oder (ab 6 Ziffern) die kürzere ist das Ende der längeren:
-    06187999 und +496187999, 061874191283 und +4961874191283; 22 und +496187122 nicht"""
+    03027999 und +493027999, 030274191283 und +4930274191283; 22 und +493027122 nicht"""
     for x in a:
         for y in b:
             k, l = sorted((x, y), key=len)
@@ -230,10 +230,10 @@ class Zuordnung:
         if self._adresse_trifft(n.quelle) or self._adresse_trifft(n.ziel):
             return True
         if z.art == "geraet":
-            if any(w.strip().lower() == z.geraet for w in n.kopf("x-cme-geraet")):
+            if any(w.strip().lower() == z.geraet for w in n.kopf("x-telrise-geraet")):
                 return True
             sid = z.proxys.get(_ip(n.quelle))
-            if sid and any(f"st{sid}/{w.strip()}" in z.quellen for w in n.kopf("x-cme-quelle")):
+            if sid and any(f"st{sid}/{w.strip()}" in z.quellen for w in n.kopf("x-telrise-quelle")):
                 return True
             for w in n.kopf("authorization") + n.kopf("proxy-authorization"):
                 m = RE_USERNAME.search(w)
@@ -243,10 +243,10 @@ class Zuordnung:
                     return True
             return False
         ln = re.escape(z.leitung)
-        if any(w.strip() == z.leitung for w in n.kopf("x-cme-amt-leitung") + n.kopf("x-cme-leitung")):
+        if any(w.strip() == z.leitung for w in n.kopf("x-telrise-amt-leitung") + n.kopf("x-telrise-leitung")):
             return True
         for w in [n.erste_zeile] + n.kopf("route"):
-            if re.search(rf";cme-ln={ln}(?![0-9A-Za-z])", w):
+            if re.search(rf";telrise-ln={ln}(?![0-9A-Za-z])", w):
                 return True
         for w in [n.erste_zeile] + n.kopf("to"):
             m = re.search(r";line=([^;>\s]+)", w)

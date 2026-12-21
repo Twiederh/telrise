@@ -1,11 +1,11 @@
-// ui_chat.cpp – Fenster „Nachrichten“: Chat zwischen internen Anschlüssen (cme-web /client/v1/chat…).
+// ui_chat.cpp – Fenster „Nachrichten“: Chat zwischen internen Anschlüssen (telrise /client/v1/chat…).
 // Links die Unterhaltungen (Gegenüber, Zahl ungelesen, letzte Nachricht), rechts der Verlauf, unten die Eingabe
 // (Enter sendet, Strg+Enter = neue Zeile, per Unterklasse des Eingabefelds). „Neue Nachricht“ öffnet eine Liste der Anschlüsse mit App.
 // Regeln (Paging, Stand, ungelesen, Länge in Unicode-Scalars) stehen in chat_logik.h und sind dort getestet.
 // UI und Modell nur im Hauptthread, HTTP in Hintergrundthreads (Ergebnis per RunOnMain, Generationszähler gegen
 // veraltete Ergebnisse nach Nummernwechsel oder Abschalten). Fehler beim Laden: Statuszeile unten; Fehler beim
 // Senden: Zeile über der Eingabe, gelöscht beim nächsten Senden oder bei Texteingabe. Gelesen wird lokal erst
-// nach der Bestätigung von cme-web vermerkt. Der Text einer Nachricht kommt nie ins Protokoll.
+// nach der Bestätigung von telrise vermerkt. Der Text einer Nachricht kommt nie ins Protokoll.
 #include "chat.h"
 #include "app.h"
 #include "chat_logik.h"
@@ -30,7 +30,7 @@ enum { CMD_ADRESSE = 999, CMD_ZIEL_BASE = 1000, CMD_LOESCHEN = 900, CMD_KORB_BAS
 
 // --- Zustand (nur Hauptthread) ---
 Modell g_m;
-bool g_an = false;                 // Modul bei cme-web eingeschaltet
+bool g_an = false;                 // Modul bei telrise eingeschaltet
 int g_gen = 0;                     // zählt hoch, wenn Ergebnisse laufender Anfragen nicht mehr gelten
 bool g_laedt = false, g_nochmal = false, g_wiederholung = false;
 bool g_sendet = false;
@@ -368,7 +368,7 @@ Ergebnis Holen(long long seit)
 	HttpResult r = ClientAPI::Chat(seit);
 	e.ok = r.ok() && ParseSeite(r.body, e.seite);
 	if (!e.ok)
-		e.fehler = r.error.empty() ? "Antwort von cme-web nicht lesbar" : r.error;
+		e.fehler = r.error.empty() ? "Antwort von telrise nicht lesbar" : r.error;
 	return e;
 }
 
@@ -382,7 +382,7 @@ void ZieleLaden()
 		std::vector<Ziel> z;
 		bool ok = r.ok() && ParseZiele(r.body, z);
 		EigeneAdresse eigene = ok ? ParseEigeneAdresse(r.body) : EigeneAdresse{};
-		std::string err = ok ? "" : (r.error.empty() ? "Antwort von cme-web nicht lesbar" : r.error);
+		std::string err = ok ? "" : (r.error.empty() ? "Antwort von telrise nicht lesbar" : r.error);
 		RunOnMain([gen, ok, z, eigene, err] {
 			if (gen != g_gen)
 				return;
@@ -428,7 +428,7 @@ void SendenAnfordern()
 		HttpResult r = ClientAPI::ChatSenden(an, t);
 		Nachricht m;
 		bool ok = r.ok() && ParseGesendet(r.body, m);
-		std::string err = ok ? "" : (r.error.empty() ? "Antwort von cme-web nicht lesbar" : r.error);
+		std::string err = ok ? "" : (r.error.empty() ? "Antwort von telrise nicht lesbar" : r.error);
 		if (ok)
 			Log("Chat: gesendet an " + (IstAdresse(an) ? std::string("eine Adresse") : an) + " (" + std::to_string(zeichen) + " Zeichen)");   // nie der Text
 		RunOnMain([an, t, gen, ok, m, err] {
@@ -608,7 +608,7 @@ void ListenMenue(int zeile)
 		const Unterhaltung &u = korb[(cmd - CMD_KORB_BASE) / 2];
 		if ((cmd - CMD_KORB_BASE) % 2 == 0)
 			Loeschen(u.nummer, "zurueck");
-		else if (MessageBoxW(g_win, W("Unterhaltung mit " + u.anzeige() + " endgültig löschen?").c_str(), L"CME Phone",
+		else if (MessageBoxW(g_win, W("Unterhaltung mit " + u.anzeige() + " endgültig löschen?").c_str(), L"Telrise Softphone",
 		                     MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES)
 			Loeschen(u.nummer, "endgueltig");
 	}
@@ -764,7 +764,7 @@ void ChatLaden()
 	if (!g_an)
 		return;
 	Settings st = SettingsCopy();
-	if (!st.hasCmeWeb() || st.extensionNumber.empty())
+	if (!st.hasTelrise() || st.extensionNumber.empty())
 		return;
 	if (g_m.nummer() != chat::Normal(st.extensionNumber)) {   // andere Nummer: alles Gespeicherte gilt nicht mehr
 		Zuruecksetzen();
@@ -791,7 +791,7 @@ void ShowChat()
 	if (!g_an)
 		return;
 	if (!g_win) {
-		g_win = ReiterBereichErzeugen(L"CMEPhoneChat", Proc);   // Reiter „Nachrichten“ im Hauptfenster
+		g_win = ReiterBereichErzeugen(L"TelriseChat", Proc);   // Reiter „Nachrichten“ im Hauptfenster
 		g_list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
 		                         LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER, 0, 0, 10, 10, g_win, (HMENU)(INT_PTR)ID_LIST,
 		                         g_app.inst, nullptr);

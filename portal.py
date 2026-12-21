@@ -1,8 +1,8 @@
 """
-portal.py - Benutzerseite und Rechte fuer cme_web
+portal.py - Benutzerseite und Rechte fuer telrise
 
 Zwei Rollen:
-  * Administratoren (lokaler Benutzer, OIDC-Gruppe aus CME_ADMIN_GROUPS): die bisherige Seite "/" mit allem
+  * Administratoren (lokaler Benutzer, OIDC-Gruppe aus TELRISE_ADMIN_GROUPS): die bisherige Seite "/" mit allem
   * Benutzer: nur die Seite "/me" mit den eigenen Rufnummern:
       - Voicemail der eigenen Postfaecher anhoeren, als gehoert markieren, loeschen
       - Faxe senden (Absender: eigene Nummern) und die empfangenen Faxe der eigenen Faxnummern
@@ -11,7 +11,7 @@ Zwei Rollen:
       - Gespraechsaufzeichnungen, an denen eine der eigenen Rufnummern beteiligt war (anhoeren, herunterladen)
 
 Welche Rufnummern (Durchwahlen, Faxnummern) zu welchem Benutzer gehoeren, legt der Administrator fest
-(Tab Benutzer). Ablage: Datenbank (db.py, cme-users).
+(Tab Benutzer). Ablage: Datenbank (db.py, telrise-users).
 
 Die Benutzerseite nutzt fuer Aktionen die vorhandenen API-Aufrufe; guard() laesst fuer Benutzer nur diese
 zu und prueft, dass Postfach, Fax oder Telefon zu den eigenen Rufnummern gehoert.
@@ -35,7 +35,7 @@ BASE = Path(__file__).resolve().parent
 RE_NUM = re.compile(r"^\+?[0-9*#]{1,32}$")
 
 
-# Wer cme-users ändert (diese Datei, adsync.py, auth.py), liest, ändert und schreibt unter dieser Sperre
+# Wer telrise-users ändert (diese Datei, adsync.py, auth.py), liest, ändert und schreibt unter dieser Sperre
 LOCK = threading.RLock()
 
 
@@ -44,14 +44,14 @@ class PortalError(ValueError):
 
 
 def laden(db) -> dict:
-    d = db.get("cme-users", {})
+    d = db.get("telrise-users", {})
     d.setdefault("users", {})
     d.setdefault("seen", {})
     return d
 
 
 def speichern(app, db, d: dict) -> None:
-    db.put("cme-users", d)
+    db.put("telrise-users", d)
     # Adressen für Anrufe von draußen (phoneapp.write_sip_aliases) neu schreiben
     f = app.config.get("SIP_ALIASES")
     if f:
@@ -255,7 +255,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def user_page():
         # gleiche Gestaltung wie die Administration: <head> (Stile) aus index.html uebernehmen
         html = (BASE / "static" / "index.html").read_text(encoding="utf-8")
-        head = html.split("</head>", 1)[0].replace("<title>CME Telefonanlage</title>", "<title>Telefon</title>")
+        head = html.split("</head>", 1)[0].replace("<title>Telrise</title>", "<title>Telefon</title>")
         body = (BASE / "static" / "user.html").read_text(encoding="utf-8")
         return head + "</head>\n" + body, 200, {"Content-Type": "text/html; charset=utf-8",
                                                 "Cache-Control": "no-cache"}

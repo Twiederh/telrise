@@ -1,5 +1,5 @@
 """BLF-Tasten der Cisco 8845/88xx ohne CME: Das Telefon abonniert je Taste die Nummer (SUBSCRIBE Event: presence, über
-Kamailio route BLF_ABO mit X-CME-Geraet) und bekommt den Zustand aus der Besetztanzeige (praesenz.py) als NOTIFY.
+Kamailio route BLF_ABO mit X-Telrise-Geraet) und bekommt den Zustand aus der Besetztanzeige (praesenz.py) als NOTIFY.
 
 Format wie bei der CME (tests/daten/cme-presence), Klingeln als <ce:alerting/> wie bei usecallmanager.nz. Unsichtbare und
 unbekannte Anschlüsse erscheinen als nicht erreichbar (Closed), ein Termin zählt als frei: Die Taste kennt nur

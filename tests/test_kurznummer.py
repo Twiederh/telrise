@@ -18,10 +18,10 @@ def fehler(f, *a) -> str:
     return ""
 
 
-check(aus_muster("XXX", "+4961874191286") == "286", "XXX nimmt die letzten drei Ziffern")
-check(aus_muster("1XX", "+4961874191078") == "178", "1XX ersetzt die erste Stelle")
-check(aus_muster("XXXX", "+4961874191286") == "1286", "XXXX nimmt vier Ziffern")
-check(aus_muster("2X3", "+4961874191286") == "283", "X an derselben Stelle vom Ende")
+check(aus_muster("XXX", "+4930274191286") == "286", "XXX nimmt die letzten drei Ziffern")
+check(aus_muster("1XX", "+4930274191078") == "178", "1XX ersetzt die erste Stelle")
+check(aus_muster("XXXX", "+4930274191286") == "1286", "XXXX nimmt vier Ziffern")
+check(aus_muster("2X3", "+4930274191286") == "283", "X an derselben Stelle vom Ende")
 check(not hasattr(kurznummer, "vorschau") and not hasattr(kurznummer, "eingabe"), "Vorschau und Kurznummer-Eingabe entfallen")
 
 for m in ("0XX", "XX", "XXXXX", "XAX", "X X"):

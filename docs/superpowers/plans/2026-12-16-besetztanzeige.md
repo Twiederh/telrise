@@ -4,23 +4,23 @@
 
 **Goal:** Die Apps zeigen eine Liste „Kollegen“ mit dem Zustand jedes internen Anschlusses (frei, klingelt, spricht, gehalten, im Termin, unbekannt), gespeist aus Asterisk bzw. CME, Kamailio und Kalendern, mit „unsichtbar“ und Heranholen.
 
-**Architecture:** cme-web setzt den Zustand je Anschluss in einem neuen Kern `praesenz.py` zusammen. Quellen: AMI-Mithörer ohne CME (`praesenz_ami.py`), presence-Abos bei der CME (in `sharedline.py`), Meldungen von Kamailio für Gespräche an Adressen (`x-cme-gespraech`) und Kalender (`kalender.py`). Die Apps holen die Liste über `/client/v1/praesenz` und erfahren Änderungen über einen eigenen Zähler im Long-Poll, nicht über den Ereignispuffer.
+**Architecture:** telrise setzt den Zustand je Anschluss in einem neuen Kern `praesenz.py` zusammen. Quellen: AMI-Mithörer ohne CME (`praesenz_ami.py`), presence-Abos bei der CME (in `sharedline.py`), Meldungen von Kamailio für Gespräche an Adressen (`x-telrise-gespraech`) und Kalender (`kalender.py`). Die Apps holen die Liste über `/client/v1/praesenz` und erfahren Änderungen über einen eigenen Zähler im Long-Poll, nicht über den Ereignispuffer.
 
-**Tech Stack:** Python 3.12/Flask (cme-web), `icalendar` + `recurring-ical-events` + `tzdata`, CalDAV per `requests` (REPORT, kein caldav-Paket), Asterisk 20 AMI und Wählplan, Kamailio-Template, SwiftUI (iOS/Mac), Win32/C++ (Windows).
+**Tech Stack:** Python 3.12/Flask (telrise), `icalendar` + `recurring-ical-events` + `tzdata`, CalDAV per `requests` (REPORT, kein caldav-Paket), Asterisk 20 AMI und Wählplan, Kamailio-Template, SwiftUI (iOS/Mac), Win32/C++ (Windows).
 
 **Spec:** `docs/superpowers/specs/2026-12-16-blf-chat-domains-design.md`, Abschnitte „Bezug: alles je Anschluss“ und „Schritt 2: Besetztanzeige“.
 
 ## Global Constraints
 
-- Alles gehört zur **Anschlussnummer**, nicht zur Person: „unsichtbar“, Auswahl/Reihenfolge, Kalender. Auf der Benutzerseite pflegt man die eigenen Nummern (`numbers` in `cme-users`); hat eine Nummer mehrere Benutzer, dürfen alle sie ändern.
+- Alles gehört zur **Anschlussnummer**, nicht zur Person: „unsichtbar“, Auswahl/Reihenfolge, Kalender. Auf der Benutzerseite pflegt man die eigenen Nummern (`numbers` in `telrise-users`); hat eine Nummer mehrere Benutzer, dürfen alle sie ändern.
 - Zustände (API-Werte): `frei`, `klingelt`, `spricht`, `gehalten`, `termin`, `unbekannt`. Farben: frei grün, klingelt gelb, spricht rot, gehalten orange, im Termin violett, unbekannt grau. Vorrang: `spricht` > `gehalten` > `klingelt` > `termin` > `frei`.
 - Unsichtbar oder Quelle für Gespräche nicht verfügbar: andere sehen `unbekannt` (Termin zählt dann noch: `termin` statt `unbekannt`; unsichtbar zeigt immer `unbekannt`). Was eine Quelle nicht liefern kann, ist nie `frei`.
 - Ein Unsichtbarer bleibt in der Liste der anderen, Anrufen geht weiter.
-- Standardliste: alle internen Anschlüsse der ganzen Anlage außer vom Administrator verborgenen und der eigenen Nummer; jeder kann ausblenden und umsortieren (gespeichert in cme-web).
+- Standardliste: alle internen Anschlüsse der ganzen Anlage außer vom Administrator verborgenen und der eigenen Nummer; jeder kann ausblenden und umsortieren (gespeichert in telrise).
 - Anderen gezeigt wird nur „im Termin bis HH:MM“. Titel, Ort und Teilnehmer werden nie gespeichert, nie protokolliert, nie ausgeliefert.
 - Kalender-Links und Kennwörter verschlüsselt mit `geheim.Geheim` (Schlüssel `ANLAGE_KEY_FILE` oder `<cfgdir>/anlage.key`); die API liefert nur „gesetzt“ und den Hostnamen. Im Protokoll höchstens Hostname und Status.
 - Kalender: ICS nur `https://` (Ausnahme `KALENDER_HTTP_ERLAUBT=1` nur für die Testanlage), CalDAV-URL `https://`. Abruf alle 300 s je Quelle mit Zufallsversatz 0–60 s, Zeitlimit 15 s.
-- Zählt nicht: ganztägige Termine, `TRANSP:TRANSPARENT`, `STATUS:CANCELLED`, eigene Einladung mit `PARTSTAT=DECLINED` (eigen = ATTENDEE `mailto:` gleich einem Schlüssel/einer E-Mail der Benutzer dieser Nummer in `cme-users`). Schlagworte: Groß-/Kleinschreibung egal, Teilwort im Titel genügt, leer = jeder Termin zählt.
+- Zählt nicht: ganztägige Termine, `TRANSP:TRANSPARENT`, `STATUS:CANCELLED`, eigene Einladung mit `PARTSTAT=DECLINED` (eigen = ATTENDEE `mailto:` gleich einem Schlüssel/einer E-Mail der Benutzer dieser Nummer in `telrise-users`). Schlagworte: Groß-/Kleinschreibung egal, Teilwort im Titel genügt, leer = jeder Termin zählt.
 - Kein Push für Präsenz. Statusanzeige nur bei geöffneter App.
 - Der Ereignispuffer `/client/v1/events` (100 Einträge) bekommt **keine** Präsenz-Ereignisse; Präsenz läuft über einen eigenen Zähler. Ohne den neuen Parameter verhält sich der Long-Poll genau wie vorher.
 - `ANLAGE=cme`: `kamailio.cfg` ändert sich nur um `route[GESPRAECH_MELDEN]` und ihre Aufrufe (Fixture `tests/daten/kamailio-vorher.cfg` wird genau darum ergänzt, wie in Schritt 1 für `DOMAIN_PRUEFEN`). Keine Konfigurationsänderung an der CME ohne Freigabe des Nutzers; `allow watch` an allen DNs ist seit 16.12. gesetzt und gespeichert.
@@ -30,7 +30,7 @@
 ## Review Focus
 
 - Kalenderserver antwortet nicht oder sehr langsam: andere Quellen und `liste()` dürfen nicht warten; nach 15 s Fehler „Zeitüberschreitung“, Status fällt auf „nicht im Termin“ zurück (Test in Task 3).
-- AMI-Verbindung bricht ab oder cme-web startet mitten im Gespräch neu: kein hängendes `spricht`/`frei`; bis zur Neuverbindung `unbekannt`, danach Bestand über `CoreShowChannels` neu (Test in Task 6).
+- AMI-Verbindung bricht ab oder telrise startet mitten im Gespräch neu: kein hängendes `spricht`/`frei`; bis zur Neuverbindung `unbekannt`, danach Bestand über `CoreShowChannels` neu (Test in Task 6).
 - Termine über Mitternacht, über den Sommerzeitwechsel, ohne `DTEND` (nur `DURATION` oder gar nichts), in „floating time“ (ohne Zeitzone = Europe/Berlin): richtiges „bis“ (Tests in Task 2).
 - Anschluss wird gelöscht, umbenannt oder neu angelegt: Liste folgt binnen 60 s; Auswahl und Kalender einer gelöschten Nummer stören nicht (Test in Task 1).
 - Alte Apps ohne Parameter `praesenz` im Long-Poll: werden durch Präsenzwechsel nicht aufgeweckt, Antwort wie vorher plus Feld `praesenz` (Test in Task 4).
@@ -57,7 +57,7 @@
   - DB-Dokument `praesenz` = `{"anschluesse": {<normal(nr)>: {"unsichtbar": bool, "aus": [...], "reihenfolge": [...], "kalender": {"schlagworte": [...], "quellen": [...]}}}, "admin": {<normal(nr)>: {"verborgen": bool, "unsichtbar_fest": bool}}}`. Quellen-Felder legt Task 3 fest.
   - `heranholen: bool` (Konstruktor-Argument, Standard `False`).
 
-- [ ] **Step 1: Write the failing tests** in `tests/test_praesenz.py` (Stil wie `tests/test_domains.py`: einfache Funktionen, am Ende aufgerufen, `tests/run.sh` startet die Datei). Mit Fake-DB im Temp-Ordner, fester Uhr und `nummern` = 21 Thomas, 22 Küche, 23 Büro:
+- [ ] **Step 1: Write the failing tests** in `tests/test_praesenz.py` (Stil wie `tests/test_domains.py`: einfache Funktionen, am Ende aufgerufen, `tests/run.sh` startet die Datei). Mit Fake-DB im Temp-Ordner, fester Uhr und `nummern` = 21 Max, 22 Küche, 23 Büro:
   - `test_vorrang`: Kanäle `spricht` und `klingelt` auf 22 → `zustand("22") == ("spricht", None)`; `gehalten` + `klingelt` → `gehalten`; nur Termin bis T → `("termin", T)`; Termin und `klingelt` → `klingelt`.
   - `test_mehrere_kanaele`: zwei Kanäle auf 21, einer `spricht`, einer weg → `spricht`; beide weg → `frei`.
   - `test_quelle_weg`: `quelle_status("ami", False)` → alle `unbekannt`; mit laufendem Termin `termin`; danach `quelle_status("ami", True)` → `frei`.
@@ -67,7 +67,7 @@
   - `test_auswahl`: `setze_auswahl("21", aus=["22"], reihenfolge=["23","22"])` → `liste("21")["kollegen"]` = 23, 22 (22 mit `ausgeblendet: True`); eigene Nummer 21 nie enthalten.
   - `test_nummern_folgen` (Review Focus): `nummern` liefert danach nur 21 und 24 „Neu“; nach 61 s Uhr: 22/23 fehlen, 24 erscheint ans Ende; Auswahl mit 22 stört nicht.
   - `test_stand_und_beobachter`: Zustandswechsel erhöht `stand` genau einmal und ruft jeden Beobachter; gleicher Zustand erneut gesetzt → keine Erhöhung.
-  - `test_normal`: `+4961874191283` und `4191283`-Varianten: `normal("+49 6187 4191283") == "74191283"`, `normal("21") == "21"`.
+  - `test_normal`: `+4930274191283` und `4191283`-Varianten: `normal("+49 3027 4191283") == "74191283"`, `normal("21") == "21"`.
 
 - [ ] **Step 2: Run** `tests/run.sh test_praesenz` → FAIL (Modul fehlt).
 
@@ -151,9 +151,9 @@
 - Test: `tests/test_praesenz_api.py`
 
 **Interfaces:**
-- Consumes: Task 1/3 (`Praesenz`), `app.config["ANLAGE"].numbers`, `app.config["AUTH"]["whoami"]`, Dokument `cme-users`.
+- Consumes: Task 1/3 (`Praesenz`), `app.config["ANLAGE"].numbers`, `app.config["AUTH"]["whoami"]`, Dokument `telrise-users`.
 - Produces:
-  - `praesenz_web.register(app, db, cfgdir) -> Praesenz`; legt `app.config["PRAESENZ"]` an, startet `kalender_starten()` (nicht in `CME_DEMO`), `heranholen = app.config["ANLAGE"].name != "cme"`.
+  - `praesenz_web.register(app, db, cfgdir) -> Praesenz`; legt `app.config["PRAESENZ"]` an, startet `kalender_starten()` (nicht in `TELRISE_DEMO`), `heranholen = app.config["ANLAGE"].name != "cme"`.
   - `GET /client/v1/praesenz?ext=` → `{"ok": true, "stand": int, "heranholen": bool, "unsichtbar": bool, "unsichtbar_fest": bool, "kollegen": [{"nummer", "name", "zustand", "bis"?: "HH:MM", "ausgeblendet": bool}]}` in Auswahl-Reihenfolge (erst `reihenfolge`, Rest nach Nummer). `bis` als Ortszeit `HH:MM` (Europe/Berlin bzw. `TZ`).
   - `PUT /client/v1/praesenz/auswahl` Body `{"ext", "aus": [...], "reihenfolge": [...]}`; `PUT /client/v1/praesenz/unsichtbar` Body `{"ext", "an": bool}` → 409 `{"ok": false, "error": "Vom Administrator festgelegt."}` bei fest.
   - Long-Poll `GET /client/v1/events`: neuer optionaler Parameter `praesenz=<int>`; Antwort enthält immer `"praesenz": <stand>`. Nur wenn der Parameter da ist, endet das Warten auch, sobald `stand != praesenz`. `phoneapp` hängt einen Beobachter an, der `events_cv.notify_all()` aufruft.
@@ -161,7 +161,7 @@
   - Administrator: `GET /api/praesenz/admin` → `{"ok", "anschluesse": [{"nummer", "name", "verborgen", "unsichtbar_fest"}]}`; `PUT /api/praesenz/admin/<nr>` Body `{"verborgen", "unsichtbar_fest"}`.
   - `portal.RULES`: `GET /api/praesenz/mein` mit `always`; `PUT|POST|DELETE` unter `/api/praesenz/mein/<nr>...` mit neuer Prüfung `chk_nummer` (Nummer per `normal()` in den eigenen Nummern). `/api/praesenz/admin` bleibt nur für Administratoren.
 
-- [ ] **Step 1: Write failing tests** (Muster `tests/test_domains_api.py` / `tests/test_phoneapp.py`, Flask-Testclient, `CME_DEMO=true`):
+- [ ] **Step 1: Write failing tests** (Muster `tests/test_domains_api.py` / `tests/test_phoneapp.py`, Flask-Testclient, `TELRISE_DEMO=true`):
   - `test_client_liste`: Format und Reihenfolge wie oben; ohne gültigen App-Schlüssel 401.
   - `test_client_unsichtbar_fest_409`.
   - `test_longpoll_alt_unveraendert` (Review Focus): ohne `praesenz`-Parameter weckt ein Zustandswechsel den Long-Poll nicht (Antwort erst nach `wait`, `events == []`), Feld `praesenz` vorhanden.
@@ -192,7 +192,7 @@
 
 - [ ] **Step 2: Administrator** Karte „Besetztanzeige“: Tabelle aller Anschlüsse mit Häkchen „Verborgen“ und „Fest unsichtbar“, Speichern je Zeile.
 
-- [ ] **Step 3: Im Browser prüfen** mit dem Demo-Container (wie in Schritt 1: `CME_DEMO=true`, beide Betriebsarten): Quelle mit ungültiger URL hinzufügen zeigt den Fehlertext, Schlagworte bleiben nach Neuladen, Admin-Häkchen wirken in `/client/v1/praesenz`. Konsole ohne Fehler.
+- [ ] **Step 3: Im Browser prüfen** mit dem Demo-Container (wie in Schritt 1: `TELRISE_DEMO=true`, beide Betriebsarten): Quelle mit ungültiger URL hinzufügen zeigt den Fehlertext, Schlagworte bleiben nach Neuladen, Admin-Häkchen wirken in `/client/v1/praesenz`. Konsole ohne Fehler.
 
 - [ ] **Step 4: Commit**, Message „Besetztanzeige: Benutzerseite und Karte für den Administrator“.
 
@@ -232,9 +232,9 @@
 
 **Interfaces:**
 - Consumes: `Praesenz.gespraech("kamailio", nummer, call_id, "spricht"|None)`.
-- Produces: `route[GESPRAECH_MELDEN]` im `WITH_EXT`-Block: `uac_req` `NOTIFY sip:cme-web@${HOST_IP}:${SHARED_LINE_PORT}`, Kopfzeilen `Event: x-cme-gespraech`, `X-CME-Number: <Nummer der App>`, `X-CME-Call: <Call-ID>`, `X-CME-Zustand: beginn|ende` (Muster der `x-cme-app`-Meldung in `route[REGISTER]`). Beginn beim 200 OK auf das erste INVITE eines Anrufs mit `ext=3` aus `TO_EXT_OUT` (Nummer der App beim INVITE in einer htable merken, z. B. `$sht(xnr=>$ci)`), Ende beim BYE in `WITHINDLG` an der Stelle, die `ext` aufräumt. `sharedline` nimmt die Meldung nur von denselben Absendern an wie `x-cme-app` und gibt sie an `app.config.get("PRAESENZ")`. cme-web vergisst Einträge ohne Ende nach 8 h.
+- Produces: `route[GESPRAECH_MELDEN]` im `WITH_EXT`-Block: `uac_req` `NOTIFY sip:telrise@${HOST_IP}:${SHARED_LINE_PORT}`, Kopfzeilen `Event: x-telrise-gespraech`, `X-Telrise-Number: <Nummer der App>`, `X-Telrise-Call: <Call-ID>`, `X-Telrise-Zustand: beginn|ende` (Muster der `x-telrise-app`-Meldung in `route[REGISTER]`). Beginn beim 200 OK auf das erste INVITE eines Anrufs mit `ext=3` aus `TO_EXT_OUT` (Nummer der App beim INVITE in einer htable merken, z. B. `$sht(xnr=>$ci)`), Ende beim BYE in `WITHINDLG` an der Stelle, die `ext` aufräumt. `sharedline` nimmt die Meldung nur von denselben Absendern an wie `x-telrise-app` und gibt sie an `app.config.get("PRAESENZ")`. telrise vergisst Einträge ohne Ende nach 8 h.
 
-- [ ] **Step 1: Write failing tests:** `test_kamailio_cfg.py`: für `WITH_EXT` und `WITH_ASTERISK+WITH_EXT` gibt es die Route mit genau den vier Kopfzeilen, Aufruf in `TO_EXT_OUT`-Antwortweg und in `WITHINDLG`; CME-Vergleich gegen die ergänzte Fixture bleibt gleich; ohne `WITH_EXT` taucht die Route nicht auf. `test_sharedline.py`: NOTIFY `x-cme-gespraech` von 172.x → `gespraech("kamailio", "21", "<cid>", "spricht")` und bei `ende` `None`; von fremder Adresse ignoriert.
+- [ ] **Step 1: Write failing tests:** `test_kamailio_cfg.py`: für `WITH_EXT` und `WITH_ASTERISK+WITH_EXT` gibt es die Route mit genau den vier Kopfzeilen, Aufruf in `TO_EXT_OUT`-Antwortweg und in `WITHINDLG`; CME-Vergleich gegen die ergänzte Fixture bleibt gleich; ohne `WITH_EXT` taucht die Route nicht auf. `test_sharedline.py`: NOTIFY `x-telrise-gespraech` von 172.x → `gespraech("kamailio", "21", "<cid>", "spricht")` und bei `ende` `None`; von fremder Adresse ignoriert.
 
 - [ ] **Step 2: Run** `tests/run.sh test_kamailio_cfg test_sharedline` → FAIL.
 
@@ -255,9 +255,9 @@
 
 **Interfaces:**
 - Consumes: `Praesenz.gespraech("cme", nummer, nummer, zustand|None)`, `quelle_status("cme", …)`, `app.config["ANLAGE"].numbers`.
-- Produces: in `sharedline.Agent`: `beobachten(nummern: set[str]) -> None` (SUBSCRIBE `Event: presence`, `Accept: application/pidf+xml`, From `sip:cme-web@<host>`, Expires 600, Erneuerung bei 0,8·Expires wie `start(Sub)`), Auswertung der NOTIFYs in `parse_presence(body: str) -> str | None` (`frei`/`klingelt`/`spricht`/`None` = nicht lesbar). Aufruf aus `check()` alle 60 s mit allen DNs aus `numbers()`. Scheitert ein Abo (keine Antwort, 4xx), zählt die Nummer als `unbekannt` (eigener Kanal mit Zustand fehlt, `quelle_status("cme", …)` nur für die Verbindung zur CME insgesamt).
+- Produces: in `sharedline.Agent`: `beobachten(nummern: set[str]) -> None` (SUBSCRIBE `Event: presence`, `Accept: application/pidf+xml`, From `sip:telrise@<host>`, Expires 600, Erneuerung bei 0,8·Expires wie `start(Sub)`), Auswertung der NOTIFYs in `parse_presence(body: str) -> str | None` (`frei`/`klingelt`/`spricht`/`None` = nicht lesbar). Aufruf aus `check()` alle 60 s mit allen DNs aus `numbers()`. Scheitert ein Abo (keine Antwort, 4xx), zählt die Nummer als `unbekannt` (eigener Kanal mit Zustand fehlt, `quelle_status("cme", …)` nur für die Verbindung zur CME insgesamt).
 
-- [ ] **Step 1: Probe gegen die echte CME** (nur SUBSCRIBE/NOTIFY, keine Konfigurationsänderung): `tools/cme_praesenz_probe.py <CME-IP> <DN> <eigene-IP>` abonniert eine DN, gibt jede NOTIFY roh aus. Der Controller lässt sie auf docker01 laufen (die CME vertraut 192.168.1.110), während am 8845 (DN +4961874191283) klingelt, gesprochen, gehalten und aufgelegt wird. Die Bodies als `tests/daten/cme-presence/{frei,klingelt,spricht,gehalten}.xml` speichern (anonymisiert: Nummern bleiben, keine Namen). Ergebnis in den Bericht: welche Zustände die CME liefert. Liefert sie kein „klingelt“ oder „gehalten“, wird es `spricht` bzw. bleibt unbekannt, nie `frei`.
+- [ ] **Step 1: Probe gegen die echte CME** (nur SUBSCRIBE/NOTIFY, keine Konfigurationsänderung): `tools/cme_praesenz_probe.py <CME-IP> <DN> <eigene-IP>` abonniert eine DN, gibt jede NOTIFY roh aus. Der Controller lässt sie auf cme-server laufen (die CME vertraut 192.168.10.110), während am 8845 (DN +4930274191283) klingelt, gesprochen, gehalten und aufgelegt wird. Die Bodies als `tests/daten/cme-presence/{frei,klingelt,spricht,gehalten}.xml` speichern (anonymisiert: Nummern bleiben, keine Namen). Ergebnis in den Bericht: welche Zustände die CME liefert. Liefert sie kein „klingelt“ oder „gehalten“, wird es `spricht` bzw. bleibt unbekannt, nie `frei`.
 
 - [ ] **Step 2: Write failing tests** `parse_presence` gegen die vier Dateien; Abo-Ablauf mit Fake-Socket (200 → aktiv, NOTIFY → `gespraech`, 403 → Nummer `unbekannt`, keine Antwort 3× → `unbekannt`).
 
@@ -274,7 +274,7 @@
 ### Task 9: Testanlage, Abläufe P1–P7
 
 **Files:**
-- Modify: `tests/anlage/szenarien.py`, `tests/anlage/docker-compose.test.yml` (`KALENDER_HTTP_ERLAUBT=1` für cme-web), ggf. `tests/anlage/einrichten.py`
+- Modify: `tests/anlage/szenarien.py`, `tests/anlage/docker-compose.test.yml` (`KALENDER_HTTP_ERLAUBT=1` für telrise), ggf. `tests/anlage/einrichten.py`
 
 **Interfaces:**
 - Consumes: alle Schnittstellen aus Task 4, 6, 7; Helfer `ruf`, `KEY`, `lab.phone`, `connect`, `halten`, `warten`, `check`.
@@ -298,8 +298,8 @@
 ### Task 10: Mac-App (Kollegen im Menüfenster)
 
 **Files:**
-- Modify: `softphone/CMEPhone/Core/ClientAPI.swift`, `softphone/CMEPhoneMac/UI/MenuPanel.swift`, `softphone/CMEPhoneMac/App/LobbyWatcher.swift`
-- Create: `softphone/CMEPhone/Core/Kollegen.swift` (gemeinsam iOS/Mac)
+- Modify: `softphone/Telrise/Core/ClientAPI.swift`, `softphone/TelriseMac/UI/MenuPanel.swift`, `softphone/TelriseMac/App/LobbyWatcher.swift`
+- Create: `softphone/Telrise/Core/Kollegen.swift` (gemeinsam iOS/Mac)
 
 **Interfaces:**
 - Consumes: Task 4 (`/client/v1/praesenz`, `…/auswahl`, `…/unsichtbar`, Long-Poll `praesenz`).
@@ -309,7 +309,7 @@
 
 - [ ] **Step 2: Bauen und installieren** `ONLY=mac softphone/build.command` (installiert und startet neu); Build-Nummer notieren.
 
-- [ ] **Step 3: Von Hand prüfen** gegen docker01 nach dem Ausrollen (Absprache mit dem Nutzer, kein Push während eines Tests): Gespräch am 8845 → Mac zeigt „spricht“; Unsichtbar am Mac → iPhone/anderer Anschluss sieht „Status unbekannt“.
+- [ ] **Step 3: Von Hand prüfen** gegen cme-server nach dem Ausrollen (Absprache mit dem Nutzer, kein Push während eines Tests): Gespräch am 8845 → Mac zeigt „spricht“; Unsichtbar am Mac → iPhone/anderer Anschluss sieht „Status unbekannt“.
 
 - [ ] **Step 4: Commit**, Message „Mac: Kollegen mit Besetztanzeige“.
 
@@ -318,8 +318,8 @@
 ### Task 11: iOS-App (Tab „Kollegen“)
 
 **Files:**
-- Modify: `softphone/CMEPhone/UI/ContentView.swift` (Wurzel in `TabView`: „Telefon“ = bisheriger Inhalt, „Kollegen“), Einstellungsansicht (Schalter „Unsichtbar“ und Zeile „Kalender auf der Benutzerseite einrichten“, öffnet `<cme-web>/me`)
-- Create: `softphone/CMEPhone/UI/KollegenView.swift`
+- Modify: `softphone/Telrise/UI/ContentView.swift` (Wurzel in `TabView`: „Telefon“ = bisheriger Inhalt, „Kollegen“), Einstellungsansicht (Schalter „Unsichtbar“ und Zeile „Kalender auf der Benutzerseite einrichten“, öffnet `<telrise>/me`)
+- Create: `softphone/Telrise/UI/KollegenView.swift`
 
 **Interfaces:**
 - Consumes: Task 10 (`KollegenModell`, `ClientAPI`-Funktionen).
@@ -328,7 +328,7 @@
 
 - [ ] **Step 2: Bauen** `ONLY=ios softphone/build.command` → kompiliert ohne Fehler; auf das iPhone per Xcode, Build-Nummer notieren.
 
-- [ ] **Step 3: Von Hand prüfen:** Tab zeigt die Liste, Zustandswechsel kommen binnen 2 s, Hintergrund → keine Anfragen (Protokoll von cme-web).
+- [ ] **Step 3: Von Hand prüfen:** Tab zeigt die Liste, Zustandswechsel kommen binnen 2 s, Hintergrund → keine Anfragen (Protokoll von telrise).
 
 - [ ] **Step 4: Commit**, Message „iOS: Tab Kollegen mit Besetztanzeige“.
 

@@ -47,7 +47,7 @@ def warte(p):
 
 
 def test_normal():
-    check(P.normal("+49 6187 4191283") == "74191283", "normal lang")
+    check(P.normal("+49 3027 4191283") == "74191283", "normal lang")
     check(P.normal("21") == "21", "normal kurz")
     check(P.normal("4191283") == "4191283", "normal sieben Ziffern")
 

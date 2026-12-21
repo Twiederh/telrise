@@ -1,29 +1,29 @@
-# CME Phone für Windows
+# Telrise Softphone für Windows
 
 Win32-App (C++20, MSVC) auf derselben SIP-Schicht wie iPhone und Mac: baresip/libre mit der C-Schicht
-`../third_party/cmesip`. Sie verhält sich wie die Mac-App über Kamailio: Hauptfenster „Anrufe“ mit Knopf in der Taskleiste, Symbol im
+`../third_party/telrisesip`. Sie verhält sich wie die Mac-App über Kamailio: Hauptfenster „Anrufe“ mit Knopf in der Taskleiste, Symbol im
 Infobereich und Anruf-Fenster unten rechts.
 
 | | |
 |---|---|
-| Anmeldung | über das Gateway (Kamailio), Pool `MOB<Nummer>`, eigener Gerätename aus cme-web, TLS wenn cme-web es anbietet, sonst TCP; RFC 5626 (`sipnat=outbound`) und feste `+sip.instance` |
+| Anmeldung | über das Gateway (Kamailio), Pool `MOB<Nummer>`, eigener Gerätename aus telrise, TLS wenn telrise es anbietet, sonst TCP; RFC 5626 (`sipnat=outbound`) und feste `+sip.instance` |
 | Audio | WASAPI (baresip-Modul `wasapi`), G.722, G.711 A/µ, Opus; SRTP (SDES) zum Gateway |
-| Video | H.264 (Constrained Baseline, packetization-mode=1) über die Codecs von Windows (Media Foundation), Kamera über Media Foundation (`cmevideo_win.cpp`). **Videoanruf** über das Kamera-Feld rechts am Knopf „Anruf“ (wie am Mac; der Knopf selbst ruft ohne Video an); Adressen (name@domain, z. B. Webex) bekommen Video immer angeboten. Videofenster mit eigenem Bild, Vollbild (Doppelklick/F11), Video an/aus. Einstellungen: Video an/aus, Kamera. Kein H.265 (der HEVC-Dekodierer ist unter Windows eine Store-Erweiterung). |
+| Video | H.264 (Constrained Baseline, packetization-mode=1) über die Codecs von Windows (Media Foundation), Kamera über Media Foundation (`telrisevideo_win.cpp`). **Videoanruf** über das Kamera-Feld rechts am Knopf „Anruf“ (wie am Mac; der Knopf selbst ruft ohne Video an); Adressen (name@domain, z. B. Webex) bekommen Video immer angeboten. Videofenster mit eigenem Bild, Vollbild (Doppelklick/F11), Video an/aus. Einstellungen: Video an/aus, Kamera. Kein H.265 (der HEVC-Dekodierer ist unter Windows eine Store-Erweiterung). |
 | Videofenster | Ersetzt im Videogespräch das Anruf-Fenster: Leiste oben mit Name, Dauer und Knöpfen (Stumm, Halten, Aufnahme, Video an/aus, Teilen, Tasten, Vollbild, Auflegen), schwebt über anderen Fenstern. Beim Teilen schrumpft es zu einer Leiste oben in der Mitte (Bild aufklappbar) und ist vom geteilten Bild ausgenommen. Schließen bringt das Anruf-Fenster zurück |
-| Video zuschalten | Einstellung „Video im Gespräch zuschaltbar“ (Standard an; mit dem 8845 getestet, Gigaset und sipgate noch nicht): Anrufe ohne Video bieten Video ruhend an (`m=video` mit `a=inactive`, `cmesip_dial_idle_video`), „Video einschalten“ schickt dann ein re-INVITE. Ohne die Einstellung geht Video nur in Videoanrufen (Kamera-Feld, Anrufliste „Videoanruf“) |
+| Video zuschalten | Einstellung „Video im Gespräch zuschaltbar“ (Standard an; mit dem 8845 getestet, Gigaset und sipgate noch nicht): Anrufe ohne Video bieten Video ruhend an (`m=video` mit `a=inactive`, `telrisesip_dial_idle_video`), „Video einschalten“ schickt dann ein re-INVITE. Ohne die Einstellung geht Video nur in Videoanrufen (Kamera-Feld, Anrufliste „Videoanruf“) |
 | Eingehend | Anruf-Fenster mit **Voicemail** (302 an die Voicemail-Nummer), **Ablehnen** (603), **Annehmen**, Klingelton `Ring01.wav` |
 | Im Gespräch | **Stumm**, **Halten** (re-INVITE mit `Call-Info: <urn:x-cisco-remotecc:hold>`, meldet `/client/v1/held`), **Aufnahme**, **Mehr …** (Wähltastatur, Videofenster, Bildschirm teilen), **Auflegen** |
-| Aufnahme | Wie am Mac: Kennt der cme-recorder das Gespräch (`/client/v1/calls`), schaltet der Knopf die Aufnahme dort (`POST /client/v1/calls/<id>`); sonst (interne Gespräche) nimmt die App lokal als WAV auf (`Musik\CME Phone Aufnahmen\<Datum> <Nummer>.wav`, abschaltbar) |
-| Voicemail und Aufnahmen | Reiter „Voicemail“ (Menü: „Voicemail und Aufnahmen“, hieß vor dem Chat „Nachrichten“): Voicemail (`/client/v1/voicemail`) und Aufnahmen des cme-recorders (`/client/v1/recordings`, mit Abschrift) plus lokale Aufnahmen. Abspielen (MCI, Zwischenspeicher `%TEMP%\cme-media`), Rückruf, gehört/neu, Löschen. Abgespielte Voicemail gilt als gehört. Zahl neuer Voicemails im Reiter und im Menü des Symbols |
-| Bildschirm teilen | Nur bei Videogesprächen, über **Mehr …** → Bildschirm (jeder Monitor) oder ein Fenster. Quelle `cmescreen` in `cmevideo_win.cpp` (GDI, 10 Bilder/s, höchstens 1920×1080, Fenster per `PrintWindow`), „Teilen beenden“ schaltet zurück auf die Kamera. Weitere Anrufe gehen beim Teilen an die Voicemail. Wird das geteilte Fenster geschlossen, endet das Teilen |
-| Tischtelefon | Einstellung „Anrufe über das Tischtelefon führen“: Wählen schickt `Dial:` per Cisco XML (`POST http://<telefon>/CGI/Execute`, Zugang von cme-web wie am Mac) an das Telefon, Status über `SUBSCRIBE presence` auf dessen Nebenstelle. Anruf-Fenster mit Annehmen/Ablehnen/Halten/Auflegen (Tasten wie am Mac: `Key:Speaker`, `Key:Hold`, `Key:Soft3`), Ziffern im Gespräch als `SendDigits`, Aufnahme über den cme-recorder. Videoanrufe und Adressen wählt weiter die App |
+| Aufnahme | Wie am Mac: Kennt der telrise-recorder das Gespräch (`/client/v1/calls`), schaltet der Knopf die Aufnahme dort (`POST /client/v1/calls/<id>`); sonst (interne Gespräche) nimmt die App lokal als WAV auf (`Musik\Telrise Softphone Aufnahmen\<Datum> <Nummer>.wav`, abschaltbar) |
+| Voicemail und Aufnahmen | Reiter „Voicemail“ (Menü: „Voicemail und Aufnahmen“, hieß vor dem Chat „Nachrichten“): Voicemail (`/client/v1/voicemail`) und Aufnahmen des telrise-recorders (`/client/v1/recordings`, mit Abschrift) plus lokale Aufnahmen. Abspielen (MCI, Zwischenspeicher `%TEMP%\telrise-media`), Rückruf, gehört/neu, Löschen. Abgespielte Voicemail gilt als gehört. Zahl neuer Voicemails im Reiter und im Menü des Symbols |
+| Bildschirm teilen | Nur bei Videogesprächen, über **Mehr …** → Bildschirm (jeder Monitor) oder ein Fenster. Quelle `telrisescreen` in `telrisevideo_win.cpp` (GDI, 10 Bilder/s, höchstens 1920×1080, Fenster per `PrintWindow`), „Teilen beenden“ schaltet zurück auf die Kamera. Weitere Anrufe gehen beim Teilen an die Voicemail. Wird das geteilte Fenster geschlossen, endet das Teilen |
+| Tischtelefon | Einstellung „Anrufe über das Tischtelefon führen“: Wählen schickt `Dial:` per Cisco XML (`POST http://<telefon>/CGI/Execute`, Zugang von telrise wie am Mac) an das Telefon, Status über `SUBSCRIBE presence` auf dessen Nebenstelle. Anruf-Fenster mit Annehmen/Ablehnen/Halten/Auflegen (Tasten wie am Mac: `Key:Speaker`, `Key:Hold`, `Key:Soft3`), Ziffern im Gespräch als `SendDigits`, Aufnahme über den telrise-recorder. Videoanrufe und Adressen wählt weiter die App |
 | Kontakte | Namen zu Nummern aus einer vCard-Datei (`.vcf`, Export aus Outlook, Google oder iCloud; Einstellungen → Kontakte). Nummernvergleich wie am Mac (+49/0049/0, Amtsholung), sonst letzte 8 Ziffern. Anzeige im Anruf-Fenster, in der Mitteilung „Verpasst“ und bei Voicemail und Aufnahmen |
 | Übernehmen | Hält ein anderes Gerät derselben Nummer, kommt die Meldung über den Long-Poll `/client/v1/events` (`type: held`), Knopf **Übernehmen** (INVITE mit Replaces) |
 | Kollegen | Reiter „Kollegen“ (Hauptfenster und Infobereich-Menü): Besetztanzeige der internen Anschlüsse (Punkt in Zustandsfarbe, Name, Nummer, Zustand), Doppelklick wählt, Kontextmenü **Heranholen** (nur bei „klingelt“, nur ohne CME), **Ausblenden**/**Einblenden**, Häkchen **Unsichtbar**. Die Liste kommt von `/client/v1/praesenz`, Änderungen über den Long-Poll (`praesenz`), nur bei sichtbarem Fenster |
-| Nachrichten | Reiter „Nachrichten“ (Hauptfenster und Infobereich-Menü, nur wenn cme-web den Chat meldet: `info.chat`; Zahl ungelesener in Klammern): Chat mit internen Anschlüssen, die eine App haben (Liste links, Verlauf rechts, Eingabe unten, **Neue Nachricht** aus `/client/v1/chat/ziele`). Enter sendet, Strg+Enter neue Zeile, höchstens 2000 Zeichen (Unicode-Scalars wie der Server). Status ✓ gesendet, ✓✓ zugestellt, ✓✓ gelesen. Änderungen kommen über den Long-Poll (`type: chat`, ohne Text), die App holt dann `seit=<stand>` seitenweise. Neue Nachricht: Infobereich-Meldung, im Gespräch mit `NIIF_NOSOUND`. Logik in `src/chat_logik.h`, Test ohne Windows: `sh tests/run_chat_logik_test.sh` |
+| Nachrichten | Reiter „Nachrichten“ (Hauptfenster und Infobereich-Menü, nur wenn telrise den Chat meldet: `info.chat`; Zahl ungelesener in Klammern): Chat mit internen Anschlüssen, die eine App haben (Liste links, Verlauf rechts, Eingabe unten, **Neue Nachricht** aus `/client/v1/chat/ziele`). Enter sendet, Strg+Enter neue Zeile, höchstens 2000 Zeichen (Unicode-Scalars wie der Server). Status ✓ gesendet, ✓✓ zugestellt, ✓✓ gelesen. Änderungen kommen über den Long-Poll (`type: chat`, ohne Text), die App holt dann `seit=<stand>` seitenweise. Neue Nachricht: Infobereich-Meldung, im Gespräch mit `NIIF_NOSOUND`. Logik in `src/chat_logik.h`, Test ohne Windows: `sh tests/run_chat_logik_test.sh` |
 | Wählen | Reiter „Telefon“ im Hauptfenster (Strg+D, Klick aufs Symbol oder den Taskleisten-Knopf): Nummer oder Adresse, Tasten mit Buchstaben, langes Drücken von 0 oder * gibt „+“, leer + Anruf = Wahlwiederholung, **Voicemail** (wählt die Voicemail-Nummer); `tel:`/`sip:`/`callto:`-Links |
-| Reiter | Ein Fenster wie am Mac: Telefon, Anrufliste, Voicemail, Kollegen, Nachrichten (Chat) sowie Zahnrad (Einstellungen) und Protokoll rechts erscheinen als Reiter im Hauptfenster, auch aus dem Menü des Infobereichs; keine eigenen Fenster mehr. Jeder Reiter hat seine Größe (Telefon und Einstellungen fest, die übrigen mit der Maus änderbar, gemerkt unter `HKCU\Software\CME Phone\Fenster`). Esc, Abbrechen und Speichern führen zurück zum Reiter Telefon |
-| Sonstiges | Autostart, Neuanmeldung nach Netzwechsel und Ruhezustand, Protokoll (inkl. SIP) in `%APPDATA%\CME Phone\cmephone.log` |
+| Reiter | Ein Fenster wie am Mac: Telefon, Anrufliste, Voicemail, Kollegen, Nachrichten (Chat) sowie Zahnrad (Einstellungen) und Protokoll rechts erscheinen als Reiter im Hauptfenster, auch aus dem Menü des Infobereichs; keine eigenen Fenster mehr. Jeder Reiter hat seine Größe (Telefon und Einstellungen fest, die übrigen mit der Maus änderbar, gemerkt unter `HKCU\Software\Telrise Softphone\Fenster`). Esc, Abbrechen und Speichern führen zurück zum Reiter Telefon |
+| Sonstiges | Autostart, Neuanmeldung nach Netzwechsel und Ruhezustand, Protokoll (inkl. SIP) in `%APPDATA%\Telrise Softphone\telrise.log` |
 
 Noch nicht: Lobby-Mitteilungen von Jitsi. Windows-Kontakte (Outlook/Personen-App) direkt lesen geht für
 Desktop-Apps nicht ohne Paketidentität, deshalb die vCard-Datei.
@@ -38,7 +38,7 @@ Dauerhaft anheften geht unter Windows nur von Hand, Apps dürfen sich nicht selb
 * **Taskleiste:** Rechtsklick auf den Knopf → **An Taskleiste anheften**. Ein Klick auf den angehefteten Knopf
   startet die App bzw. holt das Fenster der laufenden nach vorn.
 * **Symbol im Infobereich immer sichtbar:** Windows 11 → Einstellungen → Personalisierung → Taskleiste →
-  **Andere Symbole der Taskleiste** → CME Phone einschalten (Windows 10: „Symbole für die Anzeige auf der Taskleiste
+  **Andere Symbole der Taskleiste** → Telrise Softphone einschalten (Windows 10: „Symbole für die Anzeige auf der Taskleiste
   auswählen“). Alternativ das Symbol aus dem Überlaufbereich (˄) in die Leiste ziehen.
 
 ## Bauen
@@ -59,28 +59,28 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\build.ps1
 * Beim ersten Mal holt das Skript die Quellen (feste Versionen aus `third_party/fetch.sh`, mit `patches/`) nach
   `third_party/src/`, baut OpenSSL über vcpkg (`third_party/src/vcpkg`, dauert einige Minuten) und danach
   libg722, Opus, libre und baresip (statisch, `/MT`) nach `softphone/windows/build/deps`.
-* Video ist eingeschaltet (`CME_VIDEO=ON` in `CMakeLists.txt`). Klappt es beim Bauen nicht, lässt sich die
-  Fassung ohne Video mit `-DCME_VIDEO=OFF` bauen (nimmt `cmevideo_stub.c`).
+* Video ist eingeschaltet (`TELRISE_VIDEO=ON` in `CMakeLists.txt`). Klappt es beim Bauen nicht, lässt sich die
+  Fassung ohne Video mit `-DCME_VIDEO=OFF` bauen (nimmt `telrisevideo_stub.c`).
 * `-Deps` baut die Abhängigkeiten neu (z. B. nach Änderungen an `patches/`; das passiert auch automatisch, wenn
   `patches/` oder `fetch.sh` neuer sind), `-Debug` die App als Debug-Build.
-* Ergebnis: `softphone\windows\build\app\CMEPhone.exe` plus `cacert.pem` (Wurzelzertifikate für TLS). Beide
+* Ergebnis: `softphone\windows\build\app\Telrise.exe` plus `cacert.pem` (Wurzelzertifikate für TLS). Beide
   Dateien zusammen weitergeben bzw. in einen Ordner kopieren. Weitere DLLs braucht die App nicht.
 * Build-Nummer = Anzahl der Commits (wie bei iOS/Mac), `+` am Hash bei uncommitteten Änderungen.
 
 ## Einrichten
 
-1. **cme-web → Tab Softphone → Mobilgeräte**: ein Gerät für den PC anlegen (z. B. `MOBpc` mit der Nummer).
-2. CME Phone starten → **Einstellungen**: cme-web-Adresse, App-Schlüssel, Nebenstelle, Gerätename.
-   **Speichern** holt alles Weitere von cme-web und meldet an. Der Status steht unten im Fenster und im
+1. **telrise → Tab Softphone → Mobilgeräte**: ein Gerät für den PC anlegen (z. B. `MOBpc` mit der Nummer).
+2. Telrise Softphone starten → **Einstellungen**: telrise-Adresse, App-Schlüssel, Nebenstelle, Gerätename.
+   **Speichern** holt alles Weitere von telrise und meldet an. Der Status steht unten im Fenster und im
    Tooltip des Symbols.
-3. Optional **Standard-App für Anrufe …**: unter Windows → Standard-Apps CME Phone für `TEL` wählen.
+3. Optional **Standard-App für Anrufe …**: unter Windows → Standard-Apps Telrise Softphone für `TEL` wählen.
 
-Die Einstellungen liegen in der Registry unter `HKCU\Software\CME Phone`. App-Schlüssel und SIP-Passwort sind
+Die Einstellungen liegen in der Registry unter `HKCU\Software\Telrise Softphone`. App-Schlüssel und SIP-Passwort sind
 dort mit DPAPI verschlüsselt, also nur für diesen Windows-Benutzer lesbar.
 
 ## Firewall
 
-Windows fragt beim ersten Start, ob CME Phone im Netzwerk kommunizieren darf. Für **private Netzwerke** zulassen.
+Windows fragt beim ersten Start, ob Telrise Softphone im Netzwerk kommunizieren darf. Für **private Netzwerke** zulassen.
 RTP läuft über UDP 30000–30999, die Anmeldung als ausgehende TCP/TLS-Verbindung zum Gateway.
 
 ## Kamera
@@ -93,7 +93,7 @@ Windows lässt Desktop-Apps nur an die Kamera, wenn Einstellungen → Datenschut
 
 ```
 build.ps1            Quellen holen, Abhängigkeiten + App bauen (MSVC, CMake, Ninja aus den Build Tools)
-CMakeLists.txt       App; cmesip.c mit den Definitionen von libre (re-config.cmake)
+CMakeLists.txt       App; telrisesip.c mit den Definitionen von libre (re-config.cmake)
 src/main.cpp         Start, eine Instanz, tel:-Links an die laufende Instanz
 src/app.cpp          Hauptfenster (unsichtbar), Infobereich, Protokoll, Netz-/Ruhezustands-Ereignisse
 src/sip.cpp          Konto, Anrufe, Halten/Übernehmen, Long-Poll /client/v1/events (wie SIPManager.swift)
@@ -102,10 +102,10 @@ src/settings.cpp     Registry, DPAPI, Autostart, URL-Handler
 src/ui_dialpad.cpp   Hauptfenster „Anrufe“ (Wähltastatur, Taskleisten-Knopf)
 src/ui_video.cpp     Videofenster (Bild der Gegenstelle, eigenes Bild, Vollbild)
 src/ui_media.cpp     Fenster „Nachrichten“ (Voicemail, Aufnahmen; wie MediaLibrary.swift)
-src/recording.cpp    Aufnahme-Knopf: cme-recorder oder lokal (wie RecordingController.swift)
+src/recording.cpp    Aufnahme-Knopf: telrise-recorder oder lokal (wie RecordingController.swift)
 src/deskphone.cpp    Tischtelefon: Cisco XML Execute, Status über presence (wie DeskPhoneController.swift)
 src/contacts.cpp     Namen zu Nummern aus einer vCard-Datei (wie ContactLookup.swift)
 src/ui_*.cpp         Anruf-Fenster, Anrufliste, Einstellungen, Protokoll
-../third_party/cmesip/cmevideo_win.cpp  Video: Kamera, H.264-Kodierer/-Dekodierer (Media Foundation), Anzeige
-../third_party/cmesip/cmevideo_stub.c   Video-Funktionen ohne Video (CME_VIDEO=OFF)
+../third_party/telrisesip/telrisevideo_win.cpp  Video: Kamera, H.264-Kodierer/-Dekodierer (Media Foundation), Anzeige
+../third_party/telrisesip/telrisevideo_stub.c   Video-Funktionen ohne Video (TELRISE_VIDEO=OFF)
 ```

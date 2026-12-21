@@ -166,13 +166,13 @@ class Halten:
 
     def _hinweis(self, g: Gehalten) -> None:
         """Anruf oder SIP-Nachricht: Kamailio gibt beides an die Tischtelefone der Nummer weiter, nicht an die Apps und
-        nicht an das Gerät, das laut X-CME-Call selbst hält. Ob ein Telefon die Nachricht anzeigt, entscheidet es."""
+        nicht an das Gerät, das laut X-Telrise-Call selbst hält. Ob ein Telefon die Nachricht anzeigt, entscheidet es."""
         nummer = g.dlg["remote_uri"].removeprefix("sip:").partition("@")[0]
         wer = g.dlg["remote_name"] or (nummer if nummer != "anonymous" else "Gespräch")
         if self.klingeln():
             return self._anrufen(g, wer)
         self.ami.action("MessageSend", Destination=f"pjsip:kamailio/sip:{g.nummer}@{self.kamailio}",
-                        From=f"sip:*8@{self.domain}", Variable=f"X-CME-Call={g.dlg['call_id']}",
+                        From=f"sip:*8@{self.domain}", Variable=f"X-Telrise-Call={g.dlg['call_id']}",
                         Body=f"{wer} wird gehalten. *8 zum Übernehmen")
 
     def _anrufen(self, g: Gehalten, wer: str) -> None:
@@ -183,7 +183,7 @@ class Halten:
             self.rufe[kennung] = Ruf(g, self.uhr())
         # Die Call-ID bestimmt das Gerät. Mit Zeichen, die hier eine Bedeutung haben, bleibt sie weg.
         call_id = g.dlg["call_id"] if re.fullmatch(r"[\w.@:+-]+", g.dlg["call_id"], re.A) else "unbekannt"
-        variablen = f"ANLAGE_NR={g.nummer},HALTER={g.kanal},PJSIP_HEADER(add,X-CME-Call)={call_id}"
+        variablen = f"ANLAGE_NR={g.nummer},HALTER={g.kanal},PJSIP_HEADER(add,X-Telrise-Call)={call_id}"
         # Cisco-Telefone mit Leitungsanzeige sehen das gehaltene Gespräch schon (Forts.): Kamailio lässt sie aus.
         # Namen nur aus Buchstaben und Ziffern, alles andere könnte Variablen oder Kopfzeilen einschleusen.
         try:
@@ -192,7 +192,7 @@ class Halten:
             print(f"Halten: Leitungsanzeige unbekannt ({type(e).__name__})", flush=True)
             ohne = []
         if ohne:
-            variablen += f",PJSIP_HEADER(add,X-CME-Ohne)={';'.join(ohne)}"
+            variablen += f",PJSIP_HEADER(add,X-Telrise-Ohne)={';'.join(ohne)}"
         # Der Timeout ist nur die Absicherung, faellig() beendet den Anruf vorher
         self.ami.action("Originate", Channel=f"PJSIP/{g.nummer}@kamailio", ChannelId=kennung, Async="true",
                         Context="hinweis-ruf", Exten="s", Priority="1", Timeout=str(int(RUFDAUER * 1000) + 5000),

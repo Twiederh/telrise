@@ -1,9 +1,9 @@
-// ui_settings.cpp – Einstellungen: cme-web-Adresse, App-Schlüssel, Nebenstelle, Gerätename; Audio, Codecs.
-// Alles Weitere (Gateway, Domain, SIP-Zugang, Voicemail) kommt von cme-web.
+// ui_settings.cpp – Einstellungen: telrise-Adresse, App-Schlüssel, Nebenstelle, Gerätename; Audio, Codecs.
+// Alles Weitere (Gateway, Domain, SIP-Zugang, Voicemail) kommt von telrise.
 #include "app.h"
 #include "settings.h"
 #include "sip.h"
-#include "cmesip.h"
+#include "telrisesip.h"
 #include "features.h"
 #include <shellapi.h>
 #include <commdlg.h>
@@ -23,12 +23,12 @@ enum {
 };
 std::vector<AudioDevice> g_mics, g_spks, g_cams;
 
-// Kameras aus cmesip ("link<TAB>Name\n" je Zeile)
+// Kameras aus telrisesip ("link<TAB>Name\n" je Zeile)
 std::vector<AudioDevice> ListCameras()
 {
 	std::vector<AudioDevice> out;
 	std::string buf(8192, '\0');
-	if (cmesip_video_devices(buf.data(), buf.size()) != 0)
+	if (telrisesip_video_devices(buf.data(), buf.size()) != 0)
 		return out;
 	buf.resize(strlen(buf.c_str()));
 	size_t pos = 0;
@@ -74,7 +74,7 @@ void UpdateStatus()
 	if (s.deskMode && !s.deskPhoneHost.empty()) {
 		st += "\r\nTischtelefon: " + U(DeskStateLabel(DeskGetStatus().state));
 		if (s.deskPhonePassword.empty())
-			st += " – Zugang fehlt (kommt von cme-web)";
+			st += " – Zugang fehlt (kommt von telrise)";
 		if (!DeskLastResult().empty())
 			st += " · " + DeskLastResult();
 	}
@@ -104,7 +104,7 @@ std::string ComboId(int id, const std::vector<AudioDevice> &devs)
 void Load()
 {
 	Settings s = SettingsCopy();
-	SetDlgItemTextW(g_win, ID_URL, W(s.cmeWebURL).c_str());
+	SetDlgItemTextW(g_win, ID_URL, W(s.telriseURL).c_str());
 	SetDlgItemTextW(g_win, ID_TOKEN, s.appToken.empty() ? L"" : kTokenKept);
 	SetDlgItemTextW(g_win, ID_EXT, W(s.extensionNumber).c_str());
 	SetDlgItemTextW(g_win, ID_DEVICE, W(s.deviceLabel).c_str());
@@ -153,14 +153,14 @@ bool SaveAndApply()
 {
 	std::string url = Text(ID_URL), ext = Text(ID_EXT), dev = Text(ID_DEVICE), token = Text(ID_TOKEN);
 	if (url.empty() || ext.empty() || dev.empty()) {
-		MessageBoxW(g_win, L"Bitte cme-web-Adresse, Nebenstelle und Gerätename eintragen.", L"CME Phone", MB_ICONINFORMATION);
+		MessageBoxW(g_win, L"Bitte telrise-Adresse, Nebenstelle und Gerätename eintragen.", L"Telrise Softphone", MB_ICONINFORMATION);
 		return false;
 	}
 	std::string mic = ComboId(ID_MIC, g_mics), spk = ComboId(ID_SPK, g_spks), cam = ComboId(ID_CAM, g_cams);
 	std::string contacts = Text(ID_CONTACTS), deskHost = Text(ID_DESKHOST), deskExt = Text(ID_DESKEXT);
 	bool deskMode = Checked(ID_DESKMODE);
 	if (deskMode && (deskHost.empty() || deskExt.empty())) {
-		MessageBoxW(g_win, L"Für das Tischtelefon bitte Adresse (IP) und Nebenstelle des Telefons eintragen.", L"CME Phone",
+		MessageBoxW(g_win, L"Für das Tischtelefon bitte Adresse (IP) und Nebenstelle des Telefons eintragen.", L"Telrise Softphone",
 		            MB_ICONINFORMATION);
 		return false;
 	}
@@ -174,7 +174,7 @@ bool SaveAndApply()
 		s.chatTon = Checked(ID_CHATTON);
 		s.videoIdleOffer = Checked(ID_VIDEOIDLE);
 		s.videoDeviceId = cam;
-		s.cmeWebURL = url;
+		s.telriseURL = url;
 		if (token != U(kTokenKept))
 			s.appToken = token;
 		s.extensionNumber = ext;
@@ -194,13 +194,13 @@ bool SaveAndApply()
 		s.deskMode = deskMode;
 		s.deskPhoneHost = deskHost;
 		s.deskPhoneExtension = deskExt;
-		s.provisioningStatus = "Wird von cme-web geholt …";
+		s.provisioningStatus = "Wird von telrise geholt …";
 		s.save();
 	}
 	if (contactsChanged) {
 		ContactsReload();
 		if (!contacts.empty() && ContactsCount() == 0)
-			MessageBoxW(g_win, L"In der vCard-Datei wurden keine Kontakte mit Telefonnummer gefunden.", L"CME Phone",
+			MessageBoxW(g_win, L"In der vCard-Datei wurden keine Kontakte mit Telefonnummer gefunden.", L"Telrise Softphone",
 			            MB_ICONINFORMATION);
 	}
 	if (deskChanged) {
@@ -282,16 +282,16 @@ HWND Check(int id, const wchar_t *t, int x, int y, int w)
 void Create()
 {
 	// Reiter „Einstellungen“ im Hauptfenster; feste Anordnung, die Größe des Reiters (ui_dialpad.cpp) passt dazu
-	g_win = ReiterBereichErzeugen(L"CMEPhoneSettings", Proc);
+	g_win = ReiterBereichErzeugen(L"TelriseSettings", Proc);
 	int pad = S(16), lw = S(150), fw = S(300), row = S(34);
 	int cw = pad + lw + fw + pad;
 
 	int x2 = pad + lw, y = pad;
-	Label(L"cme-web-Adresse", pad, y, lw); Edit(ID_URL, x2, y, fw); y += row;
+	Label(L"telrise-Adresse", pad, y, lw); Edit(ID_URL, x2, y, fw); y += row;
 	Label(L"App-Schlüssel", pad, y, lw); Edit(ID_TOKEN, x2, y, fw, ES_PASSWORD); y += row;
 	Label(L"Nebenstelle", pad, y, lw); Edit(ID_EXT, x2, y, S(120)); y += row;
 	Label(L"Gerätename", pad, y, lw); Edit(ID_DEVICE, x2, y, S(180));
-	Label(L"(cme-web → Softphone → Mobilgeräte)", x2 + S(186), y, fw - S(186)); y += row;
+	Label(L"(telrise → Softphone → Mobilgeräte)", x2 + S(186), y, fw - S(186)); y += row;
 	Label(L"Anzeigename", pad, y, lw); Edit(ID_NAME, x2, y, fw); y += row + S(10);
 
 	Label(L"Mikrofon", pad, y, lw);

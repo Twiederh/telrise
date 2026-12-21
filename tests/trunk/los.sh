@@ -23,7 +23,7 @@ weg
 trap 'exit 130' INT TERM
 dc up -d --build --quiet-pull >/tmp/trunktest-start.log 2>&1 || { tail -30 /tmp/trunktest-start.log; exit 1; }
 rcdatei=$(mktemp)
-# Abläufe melden LOG: Protokolle von Kamailio und cme-web ins Ergebnis legen (TK5, TK8)
+# Abläufe melden LOG: Protokolle von Kamailio und telrise ins Ergebnis legen (TK5, TK8)
 { dc run --rm -T ${ROT:+-e ROT=1} test python -u ablaeufe.py "$@"; echo $? >"$rcdatei"; } | while IFS= read -r zeile; do
   case "$zeile" in
     LOG) dc logs --no-color --no-log-prefix kamailio web >"$ERGEBNIS/.log" 2>&1; mv "$ERGEBNIS/.log" "$ERGEBNIS/log" ;;

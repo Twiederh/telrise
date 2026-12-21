@@ -15,7 +15,7 @@ import threading
 from praesenz import normal
 
 QUELLE = "ami"
-VERLOREN = "CMEVerbindungVerloren"      # schickt ami.AMI, wenn die Verbindung endet
+VERLOREN = "TelriseVerbindungVerloren"      # schickt ami.AMI, wenn die Verbindung endet
 
 
 class PraesenzAmi:

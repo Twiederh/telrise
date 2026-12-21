@@ -358,7 +358,7 @@ def dateien(geraete, anzeige, umgebung):
 def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
     """Schreibt alle Telefondateien plus dialplan.xml, softkey_cme.xml und SIP_Germany/g3-tones.xml.
 
-    geraete = Dokument cme-phoneapp-mobile ({name: {"number", "password", "cisco": {...}}}, nur
+    geraete = Dokument telrise-phoneapp-mobile ({name: {"number", "password", "cisco": {...}}}, nur
     Einträge mit `cisco` zählen); anzeige(nummer) -> Name des Anschlusses;
     umgebung = {"host", "tz", "firmware": {telefontyp: Name oder None}, "sprache": (Ordner, langCode) oder None,
     "regeln": {datei: [Regeln]}}; intern = alle internen Nummern der Anlage

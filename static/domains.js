@@ -9,7 +9,7 @@
       const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
       if (!r.ok && j.ok === undefined) j.ok = false;
       return j;
-    } catch { return { ok: false, error: "cme-web ist nicht erreichbar." }; }
+    } catch { return { ok: false, error: "telrise ist nicht erreichbar." }; }
   }
   const MODI = [["alle", "alle Domains erlauben"], ["nur", "nur diese Domains erlauben"], ["ausser", "alle außer diesen Domains"]];
 

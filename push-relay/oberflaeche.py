@@ -4,7 +4,7 @@ Aus der Umgebung:
   PUBLIC_URL          Adresse des Dienstes, z. B. https://push.example.com (daraus <PUBLIC_URL>/auth/callback)
   OIDC_ISSUER         Adresse von Pocket ID
   OIDC_CLIENT_ID      OIDC_CLIENT_SECRET (Secret leer = öffentlicher Client, nur PKCE)
-  OIDC_GRUPPE         nur Mitglieder dieser Gruppe kommen hinein (Standard cme-admins)
+  OIDC_GRUPPE         nur Mitglieder dieser Gruppe kommen hinein (Standard telrise-admins)
 Fehlt PUBLIC_URL, OIDC_ISSUER oder OIDC_CLIENT_ID, gibt es keine Oberfläche (alle Wege 404).
 
 Wege
@@ -18,7 +18,7 @@ Wege
   POST /verwaltung/installationen         {"name"} → {"id", "schluessel"}; den Schlüssel gibt es nur hier
   POST /verwaltung/installationen/{id}/sperren
 
-Sitzungen liegen nur im Speicher (Neustart = neu anmelden). Änderungen brauchen die Kopfzeile X-CME-Request und, wenn
+Sitzungen liegen nur im Speicher (Neustart = neu anmelden). Änderungen brauchen die Kopfzeile X-Telrise-Request und, wenn
 der Browser Origin schickt, die eigene Adresse. Schlüssel stehen nie im Protokoll und in keiner anderen Antwort.
 """
 from __future__ import annotations
@@ -59,7 +59,7 @@ class Einstellungen:
     issuer: str = field(default_factory=lambda: os.getenv("OIDC_ISSUER", "").strip().rstrip("/"))
     client_id: str = field(default_factory=lambda: os.getenv("OIDC_CLIENT_ID", "").strip())
     client_secret: str = field(default_factory=lambda: os.getenv("OIDC_CLIENT_SECRET", "").strip())
-    gruppe: str = field(default_factory=lambda: os.getenv("OIDC_GRUPPE", "").strip() or "cme-admins")
+    gruppe: str = field(default_factory=lambda: os.getenv("OIDC_GRUPPE", "").strip() or "telrise-admins,cme-admins")
 
     def fehlt(self) -> list[str]:
         f = [n for n, w in (("PUBLIC_URL", self.public_url), ("OIDC_ISSUER", self.issuer),
@@ -146,7 +146,8 @@ class PocketId:
                 raise ValueError("userinfo gehört zu einem anderen Konto")
             info = {**mehr, **info}
         g = info.get("groups") or []
-        if self.e.gruppe.lower() not in {str(x).lower() for x in ([g] if isinstance(g, str) else g)}:
+        erlaubt = {x.strip().lower() for x in self.e.gruppe.split(",") if x.strip()}
+        if not erlaubt & {str(x).lower() for x in ([g] if isinstance(g, str) else g)}:
             raise Anmeldefehler(f"Dieses Konto gehört nicht zur Gruppe „{self.e.gruppe}“.")
         return {"sub": str(info["sub"]), "name": str(info.get("name") or info.get("preferred_username") or "")}
 
@@ -213,7 +214,7 @@ def einbauen(app: web.Application, apns, fcm, inst, besitz, limit_minute: int,
             "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     def eigene_anfrage(request: web.Request) -> bool:
-        return request.headers.get("X-CME-Request") == "1" and \
+        return request.headers.get("X-Telrise-Request") == "1" and \
             request.headers.get("Origin", e.public_url).rstrip("/").lower() == e.public_url.lower()
 
     def geschuetzt(fn):

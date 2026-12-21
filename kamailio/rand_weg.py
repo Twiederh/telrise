@@ -7,7 +7,7 @@ Prozesse mit einem Unix-Socket in einem gemeinsamen Volume:
   rand_weg.py aussen   im Netz von Traefik: TCP 8080 → Socket
                        und TCP 8081 → Socket des Dienstes zeuge (rand_zeuge.py)
   rand_weg.py innen    im Host-Netz: Socket → <zentrale_wg_ip>:8091 (aus standort.json, Ziel sonst nirgends einstellbar)
-Reicht nur Bytes durch. X-Forwarded-For/-Proto setzt Traefik, was erlaubt ist, entscheidet cme-web (TunnelWeg).
+Reicht nur Bytes durch. X-Forwarded-For/-Proto setzt Traefik, was erlaubt ist, entscheidet telrise (TunnelWeg).
 """
 import asyncio
 import ipaddress

@@ -4,10 +4,10 @@ import shutil
 import tempfile
 from pathlib import Path
 
-os.environ["CME_DEMO"] = "true"
-shutil.rmtree(Path(tempfile.gettempdir()) / "cme-web-demo-vm", ignore_errors=True)
+os.environ["TELRISE_DEMO"] = "true"
+shutil.rmtree(Path(tempfile.gettempdir()) / "telrise-demo-vm", ignore_errors=True)
 
-from cme_web import DemoRouter, create_app  # noqa: E402
+from telrise import DemoRouter, create_app  # noqa: E402
 
 app = create_app(DemoRouter())
 c = app.test_client()
@@ -21,7 +21,7 @@ p = postfach()
 box = p["id"]
 assert box == "101" and p["new"] == 2 and p["old"] == 0, p
 assert [m["file"] for m in p["messages"]] == ["msg0000", "msg0001"]
-assert p["messages"][0]["caller_name"] == "Max Muster" and p["messages"][0]["caller"] == "061871234567"
+assert p["messages"][0]["caller_name"] == "Max Muster" and p["messages"][0]["caller"] == "030271234567"
 assert p["messages"][0]["duration"] == 4 and p["messages"][0]["audio"]
 
 r = c.get(f"/api/voicemail/audio/{box}/INBOX/msg0000")
@@ -45,7 +45,7 @@ p = postfach()
 assert (p["new"], p["old"]) == (2, 0), p
 assert c.delete(f"/api/voicemail/messages/{box}/INBOX/msg0000").get_json() == {"ok": True}
 p = postfach()
-assert (p["new"], p["old"]) == (1, 0) and p["messages"][0]["caller"] == "061871234567", p
+assert (p["new"], p["old"]) == (1, 0) and p["messages"][0]["caller"] == "030271234567", p
 
 # Schnittstelle für Benutzerseite und Apps
 assert set(app.config["VOICEMAIL"]) == {"settings", "numbers", "mbid", "enabled", "messages", "msg_path", "msg_action"}

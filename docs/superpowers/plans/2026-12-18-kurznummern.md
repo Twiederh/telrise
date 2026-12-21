@@ -6,7 +6,7 @@
 
 **Goal:** Jede externe Rufnummer bekommt eine interne Kurznummer (3–4 Ziffern); ohne CME über den Wählplan, mit CME über `num-exp`.
 
-**Architecture:** Ein reiner Kern `kurznummer.py` (Muster auflösen, prüfen, Vorschau). Ohne CME speichert `rufnummer.kurz` die Zahl, `waehlplan.py` erzeugt `exten => <kurz>,1,Goto(eigene,<e164>,1)`. Mit CME liest `cme_web.py` `num-exp`-Zeilen und schreibt sie beim Speichern/Löschen einer DN. `kurznummer_web.py` bietet Standardmuster, Vorschau und „Für alle anlegen“ über eine kleine Quelle je Betriebsart.
+**Architecture:** Ein reiner Kern `kurznummer.py` (Muster auflösen, prüfen, Vorschau). Ohne CME speichert `rufnummer.kurz` die Zahl, `waehlplan.py` erzeugt `exten => <kurz>,1,Goto(eigene,<e164>,1)`. Mit CME liest `telrise.py` `num-exp`-Zeilen und schreibt sie beim Speichern/Löschen einer DN. `kurznummer_web.py` bietet Standardmuster, Vorschau und „Für alle anlegen“ über eine kleine Quelle je Betriebsart.
 
 **Tech Stack:** Python 3 (Flask), SQLite (`db.py`), Asterisk-Wählplan, IOS `num-exp`, Vanilla-JS (`static/anlage.js`, `static/index.html`).
 
@@ -51,12 +51,12 @@
   - `standard(db) -> str`, `standard_setzen(db, muster: str) -> str` (über `muster_normal`, Dokument `kurznummern`)
 
 - [ ] **Step 1: Failing tests** in `tests/test_kurznummer.py` (Stil wie die übrigen `tests/test_*.py`):
-  - `aus_muster("XXX", "+4961874191286") == "286"`, `aus_muster("1XX", "+4961874191078") == "178"`, `aus_muster("XXXX", "+4961874191286") == "1286"`
-  - `eingabe(" xxx ", "+4961874191286") == "286"`, `eingabe("", …) == ""`, `eingabe("345", …) == "345"`
-  - `eingabe("XXX", "+4961874191078")` → `KurzError` mit „beginnt mit 0“
+  - `aus_muster("XXX", "+4930274191286") == "286"`, `aus_muster("1XX", "+4930274191078") == "178"`, `aus_muster("XXXX", "+4930274191286") == "1286"`
+  - `eingabe(" xxx ", "+4930274191286") == "286"`, `eingabe("", …) == ""`, `eingabe("345", …) == "345"`
+  - `eingabe("XXX", "+4930274191078")` → `KurzError` mit „beginnt mit 0“
   - `pruefen("112")`, `pruefen("12")`, `pruefen("12345")`, `pruefen("12a")` → `KurzError`
   - `frei("286", {"286": "Anschluss Müller"})` → Meldung exakt `Kurznummer 286 ist schon Anschluss Müller.`
-  - `vorschau([{"e164": "+491", "kurz": "201"}, {"e164": "+4961874191286", "kurz": ""}, {"e164": "+4969111286", "kurz": ""}, {"e164": "+4961874191078", "kurz": ""}], "XXX", {})` → zwei Einträge 286 (zweiter mit Fehler „ist schon Kurznummer von +4961874191286“), 078 mit Fehler „beginnt mit 0“; `+491` fehlt
+  - `vorschau([{"e164": "+491", "kurz": "201"}, {"e164": "+4930274191286", "kurz": ""}, {"e164": "+4969111286", "kurz": ""}, {"e164": "+4930274191078", "kurz": ""}], "XXX", {})` → zwei Einträge 286 (zweiter mit Fehler „ist schon Kurznummer von +4930274191286“), 078 mit Fehler „beginnt mit 0“; `+491` fehlt
   - `muster_normal("0XX")`, `muster_normal("XX")`, `muster_normal("XXXXX")` → `KurzError`
   - `standard_setzen`/`standard` über ein `db.Db(tmpdir)` hin und zurück
 - [ ] **Step 2:** `tests/run.sh test_kurznummer` → FAIL (Modul fehlt)
@@ -79,8 +79,8 @@
 
 - [ ] **Step 1: Failing tests:**
   - `test_db`: nach Öffnen `PRAGMA user_version == 11`, Spalte `kurz` in `rufnummer`
-  - `test_anlage_asterisk`: Rufnummer `+4961874191286` mit `kurz: "XXX"` → gespeichert `"286"`; zweite Rufnummer mit `kurz: "286"` → 400 „ist schon Kurznummer von +4961874191286“; Anschluss `286` anlegen danach → 400 (Meldung aus `_frei` nennt „Kurznummer“); Kurznummer gleich vorhandenem Anschluss `21` (dreistellig: Anschluss `210`) → 400 mit Namen; Rufnummer löschen → Kurznummer wieder frei
-  - `test_waehlplan`: `Daten` mit `rufnummern=[{"e164": "+4961874191286", "leitung": 1, "ziel": "21", "kurz": "286"}]` → `extensions()` enthält `exten => 286,1,Goto(eigene,+4961874191286,1)` im Block `[von-geraet]`, nicht in `[von-adresse]`; mit `kurz: ""` oder ohne Schlüssel → Ausgabe gleich der heutigen (bestehende Fixture-Vergleiche bleiben grün)
+  - `test_anlage_asterisk`: Rufnummer `+4930274191286` mit `kurz: "XXX"` → gespeichert `"286"`; zweite Rufnummer mit `kurz: "286"` → 400 „ist schon Kurznummer von +4930274191286“; Anschluss `286` anlegen danach → 400 (Meldung aus `_frei` nennt „Kurznummer“); Kurznummer gleich vorhandenem Anschluss `21` (dreistellig: Anschluss `210`) → 400 mit Namen; Rufnummer löschen → Kurznummer wieder frei
+  - `test_waehlplan`: `Daten` mit `rufnummern=[{"e164": "+4930274191286", "leitung": 1, "ziel": "21", "kurz": "286"}]` → `extensions()` enthält `exten => 286,1,Goto(eigene,+4930274191286,1)` im Block `[von-geraet]`, nicht in `[von-adresse]`; mit `kurz: ""` oder ohne Schlüssel → Ausgabe gleich der heutigen (bestehende Fixture-Vergleiche bleiben grün)
 - [ ] **Step 2:** `tests/run.sh test_db test_anlage_asterisk test_waehlplan` → FAIL
 - [ ] **Step 3:** umsetzen
   - `db.py`: `["ALTER TABLE rufnummer ADD COLUMN kurz TEXT"]` als Stand 11
@@ -95,7 +95,7 @@
 
 **Files:**
 - Create: `kurznummer_web.py`
-- Modify: `anlage_asterisk.py` (`register`: Quelle anmelden), `cme_web.py` (Aufruf von `kurznummer_web.register`)
+- Modify: `anlage_asterisk.py` (`register`: Quelle anmelden), `telrise.py` (Aufruf von `kurznummer_web.register`)
 - Test: `tests/test_kurznummer_api.py`
 
 **Interfaces:**
@@ -117,10 +117,10 @@
 
 ### Task 4: CME – `num-exp` lesen und schreiben
 
-> **Zurückgestellt (18.12.):** Thomas: „lass den CME erst mal raus, da funktioniert das noch nicht“. Umgesetzt ist nur der Betrieb ohne CME.
+> **Zurückgestellt (18.12.):** Max: „lass den CME erst mal raus, da funktioniert das noch nicht“. Umgesetzt ist nur der Betrieb ohne CME.
 
 **Files:**
-- Modify: `cme_web.py` (`collect`, `number_input`, `add_number`, `edit_number`, `delete_number`, `DemoRouter`, CME-Quelle für Task 3)
+- Modify: `telrise.py` (`collect`, `number_input`, `add_number`, `edit_number`, `delete_number`, `DemoRouter`, CME-Quelle für Task 3)
 - Test: `tests/test_numexp.py`
 
 **Interfaces:**
@@ -131,13 +131,13 @@
   - DN-Body nimmt `kurz`; `number_input` gibt `"kurz"` zurück (über `kurznummer.eingabe`)
   - `belegt` mit CME: alle DN-Nummern (`"DN <tag> <name>"`), Pilot-Nummern der Sammelgruppen, alle `num-exp`-Quellen; ein Platzhalter-`num-exp` (`.`) belegt jede passende Kurznummer (`re.fullmatch(von.replace(".", "[0-9]"), kurz)`)
 
-- [ ] **Step 1: Failing tests** gegen `cme_web.create_app(cme_web.DemoRouter())` (Aufbau wie `tests/test_trunk_api.py`):
-  - `parse_num_exp("num-exp 286 +4961874191286\nnum-exp 2.. +49618741912..\n")` → beide Paare
-  - DN mit `number: "+4961874191286", kurz: "XXX"` anlegen → Router-Konfiguration enthält `num-exp 286 +4961874191286`, Status liefert `kurz == "286"`
-  - Kurznummer ändern auf `1286` → Befehle `no num-exp 286 +4961874191286` und `num-exp 1286 +4961874191286`
+- [ ] **Step 1: Failing tests** gegen `telrise.create_app(telrise.DemoRouter())` (Aufbau wie `tests/test_trunk_api.py`):
+  - `parse_num_exp("num-exp 286 +4930274191286\nnum-exp 2.. +49302741912..\n")` → beide Paare
+  - DN mit `number: "+4930274191286", kurz: "XXX"` anlegen → Router-Konfiguration enthält `num-exp 286 +4930274191286`, Status liefert `kurz == "286"`
+  - Kurznummer ändern auf `1286` → Befehle `no num-exp 286 +4930274191286` und `num-exp 1286 +4930274191286`
   - Nummer der DN ändern → altes `num-exp` raus, neues auf die neue Nummer
   - DN löschen → `no num-exp …` in den Befehlen
-  - Kurznummer `101` (DN-Nummer im Demo) → 400 mit „ist schon DN 1 Thomas“; Kurznummer `199` (Pilot) → 400; mit `num-exp 2.. …` im Demo: Kurznummer `286` → 400
+  - Kurznummer `101` (DN-Nummer im Demo) → 400 mit „ist schon DN 1 Max“; Kurznummer `199` (Pilot) → 400; mit `num-exp 2.. …` im Demo: Kurznummer `286` → 400
   - DN ohne `kurz` anlegen/ändern → Befehlsliste genau wie heute (kein `num-exp`)
 - [ ] **Step 2:** `tests/run.sh test_numexp` → FAIL
 - [ ] **Step 3:** umsetzen; `collect()` liest `show running-config | include ^num-exp`; `DemoRouter.configure` merkt `num-exp`/`no num-exp`-Zeilen in einer Liste und `show` liefert sie; `apply`-Zeilen: `num-exp` steht auf oberster Ebene, also nach dem DN-Block (`end`/Ebenenwechsel wie bei `tftp-server`)
@@ -155,7 +155,7 @@
 - [ ] **Step 1:** Rufnummern-Tabelle: Spalte „Kurznummer“; Formular: Feld „Kurznummer“ (Platzhalter = Standardmuster, Hinweis „Muster wie XXX oder 1XX, oder Zahl; leer = keine“); neue Rufnummer: vorausgefüllt mit dem Standardmuster
 - [ ] **Step 2:** Über der Tabelle: Feld „Standardmuster“ mit Speichern, Knopf „Für alle ohne Kurznummer anlegen“ → Vorschau-Tabelle (Rufnummer, Kurznummer, Konflikt rot), Knopf „Anlegen“
 - [ ] **Step 3:** CME: `num_exp_fremd` als kleine Liste „Weitere num-exp (nur Anzeige)“
-- [ ] **Step 4:** Im Browser prüfen: ohne CME gegen die Testanlage (`BLEIBT=1 tests/anlage/los.sh S1`), mit CME gegen die Demo (`CME_DEMO=1`); beide Karten: anlegen, ändern, Konflikt, Vorschau
+- [ ] **Step 4:** Im Browser prüfen: ohne CME gegen die Testanlage (`BLEIBT=1 tests/anlage/los.sh S1`), mit CME gegen die Demo (`TELRISE_DEMO=1`); beide Karten: anlegen, ändern, Konflikt, Vorschau
 - [ ] **Step 5:** Commit `Kurznummern: Oberfläche`
 
 ### Task 6: Ablauf in der Testanlage und Doku

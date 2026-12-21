@@ -1,11 +1,11 @@
 """
-queues.py - Warteschlangen (Asterisk app_queue) mit hochladbarer Wartemusik fuer cme_web
+queues.py - Warteschlangen (Asterisk app_queue) mit hochladbarer Wartemusik fuer telrise
 
-Asterisk-Seite (Container cme-voicemail, Volume /etc/asterisk/cme):
+Asterisk-Seite (Container telrise-voicemail, Volume /etc/asterisk/cme):
   cme/queues.conf               je Warteschlange [q-<id>] mit Strategie, Klingeldauer, Mitgliedern
   cme/musiconhold.conf          je Musik-Klasse [cme-<id>] (mode=files)
   cme/moh/<id>/<datei>.wav      Wartemusik, 8 kHz (G.711) und .sln16 (16 kHz, fuer G.722)
-  cme/extensions_queue.conf     [cme-queues]: Nummer -> [queue-run] q<id> -> Queue(), danach Ausweichziel
+  cme/extensions_queue.conf     [telrise-queues]: Nummer -> [queue-run] q<id> -> Queue(), danach Ausweichziel
 
 Mitglieder sind Rufnummern von CME-Telefonen (Anruf zurueck ueber den Endpunkt "cme").
 Router-Seite: je Warteschlange mit Nummer ein Dial-Peer zu Asterisk.
@@ -46,7 +46,7 @@ def dial_targets(numbers: list[dict], cfgdir: Path) -> list[dict]:
     """Vorschläge fürs Durchstellen: Rufnummern der Telefone und Jitsi-Räume.
     Durchstellen geht aber an jede Nummer, die die CME wählen kann."""
     out = [{"number": n["number"], "name": n.get("name", "")} for n in numbers]
-    rooms = open_db(cfgdir).get("cme-jitsi", {}).get("rooms", [])
+    rooms = open_db(cfgdir).get("telrise-jitsi", {}).get("rooms", [])
     have = {n["number"] for n in out}
     out += [{"number": r["number"], "name": f"Jitsi {r.get('room', '')}"} for r in rooms
             if r.get("number") and r["number"] not in have]
@@ -122,11 +122,11 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
 
     def data() -> dict:
         d = {"queues": [], "music": []}
-        d.update(db.get("cme-queues", {}, strict=True))
+        d.update(db.get("telrise-queues", {}, strict=True))
         return d
 
     def apps() -> dict:
-        return db.get("cme-apps", {"fax": [], "ivrs": []}, strict=True)
+        return db.get("telrise-apps", {"fax": [], "ivrs": []}, strict=True)
 
     def dial_target(num: str, secs: int = 60) -> str:
         return f"Dial(PJSIP/{num}@cme,{secs})"
@@ -143,8 +143,8 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
 
     def write_asterisk(d: dict) -> dict[str, str]:
         mohs = {m["id"]: m for m in d["music"]}
-        q = ["; Von cme-web erzeugt - Aenderungen hier gehen verloren."]
-        e = ["; Von cme-web erzeugt - Aenderungen hier gehen verloren.", "", "[cme-queues]"]
+        q = ["; Von telrise erzeugt - Aenderungen hier gehen verloren."]
+        e = ["; Von telrise erzeugt - Aenderungen hier gehen verloren.", "", "[telrise-queues]"]
         for qu in d["queues"]:
             if qu.get("number"):
                 e.append(f"exten => {qu['number']},1,Goto(queue-run,q{qu['id']},1)")
@@ -173,7 +173,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
                   f" same => n,Queue(q-{qid},{opts},,,{wait if wait else ''})",
                   f" same => n,Verbose(1,Warteschlange q-{qid} verlassen: ${{QUEUESTATUS}})"]
             e += [f" same => n,{l}" for l in fallback_lines(qu.get("fallback") or {})]
-        m = ["; Von cme-web erzeugt - Aenderungen hier gehen verloren."]
+        m = ["; Von telrise erzeugt - Aenderungen hier gehen verloren."]
         for mo in d["music"]:
             m += ["", f"; {mo['name']}", f"[cme-{mo['id']}]", "mode=files",
                   f"directory=/etc/asterisk/cme/moh/{mo['id']}",
@@ -184,7 +184,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
     def save(d: dict, reload_moh: bool = False) -> None:
         cfgdir.mkdir(parents=True, exist_ok=True)
         files = write_asterisk(d)
-        db.put("cme-queues", d)
+        db.put("telrise-queues", d)
         for name, text in files.items():
             tmp = cfgdir / f".{name}.tmp"
             tmp.write_text(text, encoding="utf-8")
@@ -205,7 +205,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
         except Exception as e:
             print(f"Warteschlangen: Dateien nicht neu geschrieben ({type(e).__name__}: {e})", flush=True)
 
-    if not demo and db.get("cme-queues", None) is not None:
+    if not demo and db.get("telrise-queues", None) is not None:
         threading.Thread(target=regenerate, daemon=True, name="queues-regen").start()
 
     # ---------------- Router ----------------

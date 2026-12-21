@@ -1,4 +1,4 @@
-// ui_history.cpp – Anrufliste (%APPDATA%\CME Phone\history.json, die letzten 300 Gespräche).
+// ui_history.cpp – Anrufliste (%APPDATA%\Telrise Softphone\history.json, die letzten 300 Gespräche).
 // Doppelklick bzw. „Anrufen“ wählt die Nummer unverändert zurück, „Videoanruf“ (auch im Kontextmenü) mit Video.
 #include "app.h"
 #include "json.h"
@@ -165,7 +165,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		if (LOWORD(wp) == ID_VIDEO) { CallSelected(true); return 0; }
 		if (LOWORD(wp) == IDCANCEL) { ReiterZurueck(); return 0; }
 		if (LOWORD(wp) == ID_CLEAR) {
-			if (MessageBoxW(h, L"Anrufliste wirklich leeren?", L"CME Phone", MB_YESNO | MB_ICONQUESTION) == IDYES) {
+			if (MessageBoxW(h, L"Anrufliste wirklich leeren?", L"Telrise Softphone", MB_YESNO | MB_ICONQUESTION) == IDYES) {
 				g_entries.clear();
 				Save();
 				Fill();
@@ -234,7 +234,7 @@ void ShowHistory()
 {
 	Load();
 	if (!g_win) {
-		g_win = ReiterBereichErzeugen(L"CMEPhoneHistory", Proc);   // Reiter „Anrufliste“ im Hauptfenster
+		g_win = ReiterBereichErzeugen(L"TelriseHistory", Proc);   // Reiter „Anrufliste“ im Hauptfenster
 		g_list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
 		                         LVS_SHOWSELALWAYS, 0, 0, 10, 10, g_win, (HMENU)ID_LIST, g_app.inst, nullptr);
 		ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);

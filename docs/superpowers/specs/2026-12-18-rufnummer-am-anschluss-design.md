@@ -4,7 +4,7 @@ Ersetzt den Ansatz aus `2026-12-18-kurznummern-design.md`. Nur `ANLAGE=asterisk`
 
 ## Warum
 
-Thomas: „Eigentlich sollten alle Geräte e164er Nummern haben und zusätzlich eine dreistellige Schattennummer.“
+Max: „Eigentlich sollten alle Geräte e164er Nummern haben und zusätzlich eine dreistellige Schattennummer.“
 Mit der Kurznummer gab es drei Nummern (Rufnummer, Kurznummer, Anschlussnummer). Gewollt sind zwei: Die E.164 ist die
 Nummer des Anschlusses, die dreistellige Anschlussnummer ist seine interne Schattennummer (wie `num-exp` an der CME).
 
@@ -13,7 +13,7 @@ Nummer des Anschlusses, die dreistellige Anschlussnummer ist seine interne Schat
 - **A (gewählt):** Der Anschluss trägt seine E.164 (Feld „Rufnummer“). Die Anschlussnummer bleibt der interne Schlüssel
   (Anmeldung, Voicemail, Besetztanzeige, Chat unverändert) und wird beim Anlegen per Muster aus der E.164 vorgeschlagen.
 - B: Anschluss = E.164, Geräte melden sich mit `+49…` an. Verworfen: Umbau von Kamailio, Apps, Cisco, Voicemail, Chat,
-  Standorten und fast aller Abläufe, ohne Nutzen für Thomas.
+  Standorten und fast aller Abläufe, ohne Nutzen für Max.
 
 ## Verhalten
 

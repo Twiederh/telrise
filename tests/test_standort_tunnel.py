@@ -1,13 +1,13 @@
-"""Standort-Proxy „Zentrale verbindet“: Weg durch den Tunnel zu cme-web (TUNNEL_WEB_PORT, nur koppeln und daten)"""
+"""Standort-Proxy „Zentrale verbindet“: Weg durch den Tunnel zu telrise (TUNNEL_WEB_PORT, nur koppeln und daten)"""
 import json, os, socket, sys, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="",
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="",
                   NOTRUF_TEST="9110", IMAGE_TAG="abc123")
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
-import anlage_asterisk, cme_web, standort_proxy
+import anlage_asterisk, telrise, standort_proxy
 
 
 def check(cond, msg):
@@ -22,7 +22,7 @@ class Ami:
 
 anlage_asterisk.ami_verbindung = lambda: Ami()
 anlage_asterisk.Halten.start = lambda self: None
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 P = standort_proxy.TUNNEL_WEB_PORT
 TUNNEL = f"http://10.99.0.1:{P}"
@@ -56,7 +56,7 @@ for m, pfad in (("GET", "/api/anlage"), ("GET", "/"), ("GET", "/einrichtung"), (
                 ("GET", "/static/anlage.js")):
     r = tunnel(m, pfad)
     check(r.status_code == 404, f"Tunnel: {m} {pfad} -> 404 ({r.status_code})")
-r = tunnel("GET", "/api/anlage", headers={"X-Forwarded-Port": "8080", "Host": "192.168.1.110:8080"})
+r = tunnel("GET", "/api/anlage", headers={"X-Forwarded-Port": "8080", "Host": "192.168.10.110:8080"})
 check(r.status_code == 404, f"Tunnel: gefälschter Host/X-Forwarded-Port hilft nicht ({r.status_code})")
 
 r = tunnel("GET", "/client/v1/standort/daten")
@@ -70,7 +70,7 @@ check(r.status_code == 401, f"Tunnel: X-Forwarded-* entfernt ({r.status_code} {r
 
 # VERWALTUNG_NETZE ohne Tunnelnetz: 10.99.0.x gilt als öffentlich; durch den Tunnel trotzdem HTTP (Merkmal der Hülle)
 import zugriff
-os.environ["VERWALTUNG_NETZE"] = "192.168.1.0/24"
+os.environ["VERWALTUNG_NETZE"] = "192.168.10.0/24"
 check(zugriff.oeffentlich("10.99.0.2"), "VERWALTUNG_NETZE ohne Tunnelnetz: 10.99.0.2 öffentlich")
 r = tunnel("GET", "/client/v1/standort/daten")
 check(r.status_code == 401 and "Token" in r.get_json()["error"], f"Tunnel mit VERWALTUNG_NETZE: daten 401 ({r.status_code} {r.get_json()})")
@@ -89,9 +89,9 @@ check(r.status_code == 403 and r.get_json()["error"] == zugriff.NUR_HTTPS, f"WEB
 del os.environ["VERWALTUNG_NETZE"]
 
 # --- waitress: zwei Ports, SERVER_PORT kommt vom Socket ---
-check(cme_web.listen_adressen("0.0.0.0", 8080) == "0.0.0.0:8080", "listen: nur WEB_PORT (Tunnelport hat eigenen Server)")
-check(cme_web.listen_adressen("::", 8080) == "[::]:8080", "listen IPv6 in Klammern")
-check(cme_web.WAITRESS_THREADS == 128 and cme_web.WAITRESS_VERBINDUNGEN == 1000, "waitress: 128 Threads, 1000 Verbindungen (Long-Polls)")
+check(telrise.listen_adressen("0.0.0.0", 8080) == "0.0.0.0:8080", "listen: nur WEB_PORT (Tunnelport hat eigenen Server)")
+check(telrise.listen_adressen("::", 8080) == "[::]:8080", "listen IPv6 in Klammern")
+check(telrise.WAITRESS_THREADS == 128 and telrise.WAITRESS_VERBINDUNGEN == 1000, "waitress: 128 Threads, 1000 Verbindungen (Long-Polls)")
 
 
 def frei():
@@ -131,8 +131,8 @@ check(holen(p2, "/api/anlage", {"Host": f"127.0.0.1:{p1}", "X-Forwarded-Port": s
 check(holen(p2, "/client/v1/standort/daten") == 200, "waitress: Tunnelport lässt daten durch")
 srv.close()
 
-# Tunnelport mit eigenem waitress-Server (cme_web.tunnel_server): X-Forwarded-* kommen bei TunnelWeg an, auch ohne
-# Einmal-Modus (hier: CME_WEB_PASS gesetzt, waitress_optionen leer). Der Rand ist hier 127.0.0.1.
+# Tunnelport mit eigenem waitress-Server (telrise.tunnel_server): X-Forwarded-* kommen bei TunnelWeg an, auch ohne
+# Einmal-Modus (hier: TELRISE_WEB_PASS gesetzt, waitress_optionen leer). Der Rand ist hier 127.0.0.1.
 import auth
 check(auth.waitress_optionen(app.config["AUTH"]) == {}, "Testaufbau: nicht im Einmal-Modus")
 gesehen = {}
@@ -145,8 +145,8 @@ def merk_app(environ, start_response):
 
 
 p3 = frei()
-t_srv = cme_web.tunnel_server(standort_proxy.TunnelWeg(merk_app, p3, rand_adresse=lambda: "127.0.0.1"), "127.0.0.1", p3)
-check(t_srv.adj.threads == cme_web.WAITRESS_THREADS, f"Tunnelport: so viele Threads wie WEB_PORT ({t_srv.adj.threads})")
+t_srv = telrise.tunnel_server(standort_proxy.TunnelWeg(merk_app, p3, rand_adresse=lambda: "127.0.0.1"), "127.0.0.1", p3)
+check(t_srv.adj.threads == telrise.WAITRESS_THREADS, f"Tunnelport: so viele Threads wie WEB_PORT ({t_srv.adj.threads})")
 threading.Thread(target=t_srv.run, daemon=True).start()
 time.sleep(0.3)
 st = holen(p3, "/client/v1/info?ext=21", {"X-Forwarded-For": "1.2.3.4, 203.0.113.7", "X-Forwarded-Proto": "https"})
@@ -154,7 +154,7 @@ check(st != 404 and gesehen.get("REMOTE_ADDR") == "203.0.113.7" and gesehen.get(
       and gesehen.get(auth.UEBER_TRAEFIK) is True, f"waitress-Tunnelport: Rand mit XFF erreicht /client/v1/info ({st}, {gesehen.get('REMOTE_ADDR')})")
 t_srv.close()
 p4 = frei()
-t_srv = cme_web.tunnel_server(standort_proxy.TunnelWeg(merk_app, p4, rand_adresse=lambda: "10.99.0.9"), "127.0.0.1", p4)
+t_srv = telrise.tunnel_server(standort_proxy.TunnelWeg(merk_app, p4, rand_adresse=lambda: "10.99.0.9"), "127.0.0.1", p4)
 threading.Thread(target=t_srv.run, daemon=True).start()
 time.sleep(0.3)
 gesehen.clear()

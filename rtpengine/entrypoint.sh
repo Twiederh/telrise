@@ -1,5 +1,5 @@
 #!/bin/sh
-# rtpengine für CME Phone: Schnittstelle "int" (LAN-IP des Docker-Hosts), Steuerung nur lokal.
+# rtpengine für Telrise Softphone: Schnittstelle "int" (LAN-IP des Docker-Hosts), Steuerung nur lokal.
 # Mit SIP_PUBLIC_IP bzw. SIP_GW_NAME zusätzlich "ext": gleiche LAN-IP, im SDP aber die öffentliche Adresse
 # (Anrufe aus dem Internet, Portweiterleitung UDP RTP_PORTS am Router). Kamailio wählt sie mit direction=ext.
 set -eu
@@ -106,7 +106,7 @@ if [ -n "$PUB" ]; then
   set -- "$@" --interface="ext/${HOST_IP}!${PUB}"
 fi
 
-# Standorte (STANDORTE=1): Schnittstelle "tunnel" an cme-wg (${WG_NETZ}.1, Dienst wg) für Geräte und Leitungen hinter
+# Standorte (STANDORTE=1): Schnittstelle "tunnel" an telrise-wg (${WG_NETZ}.1, Dienst wg) für Geräte und Leitungen hinter
 # den Standort-Proxys; Kamailio wählt sie mit direction=tunnel. Bis WG_WARTEN (30) s auf die Adresse warten; kommt sie
 # später, beendet sich rtpengine dann (Docker startet neu, dann mit "tunnel").
 WG_IP=""

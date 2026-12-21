@@ -1,5 +1,5 @@
-"""Ablauf I16 im dritten „leeren Server“ (Container cmeinst-standort2, siehe los.sh): Standort-Proxy „Zentrale
-verbindet“. Der Server erreicht die Zentrale außerhalb des Tunnels nicht (iptables-Kette CMEINST-SPERRE von los.sh:
+"""Ablauf I16 im dritten „leeren Server“ (Container telriseinst-standort2, siehe los.sh): Standort-Proxy „Zentrale
+verbindet“. Der Server erreicht die Zentrale außerhalb des Tunnels nicht (iptables-Kette TELRISEINST-SPERRE von los.sh:
 neue Verbindungen zur Zentrale verworfen und gezählt, Antworten erlaubt), die Zentrale erreicht ihn auf UDP 51820. Nur
 Standardbibliothek. Umgebung von los.sh: ALT, NEU, KAPUTT, REGISTRY, ZENTRALE_IP. stdin: JSON {"code", "verbindet",
 "image_tag"} (Version der Zentrale).
@@ -18,10 +18,10 @@ import sys
 import time
 from pathlib import Path
 
-ZIEL = Path("/opt/cme-standort")
+ZIEL = Path("/opt/telrise-standort")
 QUELLE = Path("/srv/quelle-standort")
-LOG = Path("/var/log/cme-standort-install.log")
-DIENSTE = ("cme-standort-wg", "cme-standort-kamailio", "cme-standort-rtpengine")
+LOG = Path("/var/log/telrise-standort-install.log")
+DIENSTE = ("telrise-standort-wg", "telrise-standort-kamailio", "telrise-standort-rtpengine")
 ZAEHLER = Path("/tmp/i16-sperre-zaehler")
 
 
@@ -63,17 +63,17 @@ def vorbereiten(zentrale_tag):
 
 
 def sperre_zaehler():
-    rc, out = befehl(["iptables", "-L", "CMEINST-SPERRE", "-v", "-n", "-x"])
+    rc, out = befehl(["iptables", "-L", "TELRISEINST-SPERRE", "-v", "-n", "-x"])
     m = re.search(r"^\s*(\d+)\s+\d+\s+DROP\b(?!.*dpt:51820).*$", out, re.M)    # die Regel ohne UDP 51820
     pruefe(rc == 0 and m is not None, f"Sperre fehlt: {out}")
     return int(m.group(1))
 
 
 def installieren(d, warten=None):
-    umgebung = {"CME_ZIEL": str(ZIEL), "CME_QUELLE": str(QUELLE), "IMAGE_PREFIX": f"{os.environ['REGISTRY']}/twiederh",
-                "AGENT_REGISTRY_HTTP": "1", "CME_PRUEFUNG_ARCH": "0"}
+    umgebung = {"TELRISE_ZIEL": str(ZIEL), "TELRISE_QUELLE": str(QUELLE), "IMAGE_PREFIX": f"{os.environ['REGISTRY']}/example",
+                "AGENT_REGISTRY_HTTP": "1", "TELRISE_PRUEFUNG_ARCH": "0"}
     if warten is not None:
-        umgebung["CME_HANDSHAKE_WARTEN"] = str(warten)
+        umgebung["TELRISE_HANDSHAKE_WARTEN"] = str(warten)
     return befehl(["bash", "/installation/install.sh", "--standort", d["code"], "--zentrale-verbindet", d["verbindet"]],
                   umgebung)
 
@@ -100,7 +100,7 @@ def i16_falsch():
     zentrale = os.environ["ZENTRALE_IP"]
     vorher = sperre_zaehler()
     s, _ = http(f"http://{zentrale}:8080/healthz", frist=4)
-    pruefe(s == 0 and sperre_zaehler() > vorher, f"cme-web der Zentrale außerhalb des Tunnels erreichbar ({s}): "
+    pruefe(s == 0 and sperre_zaehler() > vorher, f"telrise der Zentrale außerhalb des Tunnels erreichbar ({s}): "
                                                  "Sperre wirkt nicht")
     s, _ = http(f"http://{os.environ['REGISTRY']}/v2/", frist=4)
     pruefe(s == 200, f"Registry nicht erreichbar ({s})")
@@ -117,7 +117,7 @@ def i16_falsch():
                        input=d["code"] + "\n", capture_output=True, text=True, timeout=30)
     shutil.rmtree("/tmp/i16-v", ignore_errors=True)
     vpub = r.stdout.strip()
-    rc, out = befehl(["docker", "exec", "cme-standort-wg", "wg", "show", "cme-wg", "dump"])
+    rc, out = befehl(["docker", "exec", "telrise-standort-wg", "wg", "show", "telrise-wg", "dump"])
     zeilen = [z.split("\t") for z in out.strip().splitlines()]
     pruefe(rc == 0 and len(vpub) == 44 and zeilen and zeilen[0][1] == vpub and zeilen[0][2] == "51820"
            and len(zeilen) == 2 and zeilen[1][0] == d["verbindet"].split("@")[0] and zeilen[1][2] == "(none)",
@@ -153,10 +153,10 @@ def i16_installieren():
 
     # WireGuard am Proxy: fester Port, eigener Schlüssel, Peer der Zentrale
     eigen = (ZIEL / "wg" / "public.key").read_text().strip()
-    rc, out = befehl(["docker", "exec", "cme-standort-wg", "wg", "show", "cme-wg", "dump"])
+    rc, out = befehl(["docker", "exec", "telrise-standort-wg", "wg", "show", "telrise-wg", "dump"])
     zeilen = [z.split("\t") for z in out.strip().splitlines()]
     pruefe(rc == 0 and zeilen and zeilen[0][1] == eigen and zeilen[0][2] == "51820" and len(zeilen) == 2
-           and zeilen[1][0] == k["zentrale_pub"] and zeilen[1][3] == f"{zwip}/32", f"wg show cme-wg dump am Proxy: {[z[1:] for z in zeilen]}")
+           and zeilen[1][0] == k["zentrale_pub"] and zeilen[1][3] == f"{zwip}/32", f"wg show telrise-wg dump am Proxy: {[z[1:] for z in zeilen]}")
 
     # Abruf frisch über HTTP durch den Tunnel (ohne STANDORT_HTTP_ERLAUBT)
     ok = ZIEL / "wg" / "abruf.ok"
@@ -183,9 +183,9 @@ def i16_installieren():
     # Reparaturlauf ohne Code: keine Kopplung, standort.json bleibt, Stack läuft
     vorher = (ZIEL / "wg" / "standort.json").read_bytes()
     rc, out = befehl(["bash", "/installation/install.sh", "--standort"],
-                     {"CME_ZIEL": str(ZIEL), "CME_QUELLE": str(QUELLE),
-                      "IMAGE_PREFIX": f"{os.environ['REGISTRY']}/twiederh", "AGENT_REGISTRY_HTTP": "1",
-                      "CME_PRUEFUNG_ARCH": "0"})
+                     {"TELRISE_ZIEL": str(ZIEL), "TELRISE_QUELLE": str(QUELLE),
+                      "IMAGE_PREFIX": f"{os.environ['REGISTRY']}/example", "AGENT_REGISTRY_HTTP": "1",
+                      "TELRISE_PRUEFUNG_ARCH": "0"})
     pruefe(rc == 0, f"Reparaturlauf ohne Code: Exit {rc}\n{out[-2000:]}")
     pruefe((ZIEL / "wg" / "standort.json").read_bytes() == vorher, "Reparaturlauf hat standort.json geändert")
     c = container()

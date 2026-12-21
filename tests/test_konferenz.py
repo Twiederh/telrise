@@ -74,7 +74,7 @@ def abschnitt(pfad, name):
     return [z for z in m.group(1).splitlines() if z.strip() and not z.startswith(";")] if m else None
 
 
-for name in ("cme-user-menu", "cme-admin-menu"):
+for name in ("telrise-user-menu", "telrise-admin-menu"):
     a = abschnitt("asterisk/etc/confbridge.conf", name)
     check(a and a == abschnitt("asterisk/etc-anlage/confbridge.conf", name), f"{name} mit und ohne CME gleich")
 check("#include cme/confbridge_anlage.conf" in (DATEN.parent.parent / "asterisk/etc-anlage/confbridge.conf").read_text(),

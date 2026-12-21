@@ -11,7 +11,7 @@ Grundsatz: **Die neue Anlage läuft zuerst daneben.** Die CME bleibt bis zum End
 | Leitung sipgate | Dial-Peer 1/2, `sipconnect.sipgate.de`, UDP, `asserted-id ppi`, Codec-Klasse 2, Fax per Pass-through | Leitung, Format „ohne +“ möglich. **Nicht echt geprüft**, Anlage schickt PAI statt PPI |
 | Leitung Deutsche Giganetz | Dial-Peer 3/4, `tel.dgn.digital`, TCP hinaus, T.38 | Leitung, echt geprüft am 14.12. (`gerufen=fest`, „Nur der Kontoname“) |
 | Webex Calling (Local Gateway) | Dial-Peer 100, `sip-server`, SRTP, STUN | **Fehlt.** Es gibt nur Adressen (`name@domain`) über Kamailio, keinen Webex-Trunk |
-| Anschlüsse (DN) | 1 Keller (…279), 2 Thomas (…283), 3 Test2 (…284), 4 Thomas (…2024990), 5 Petra (…4170058), 6/7 = 300/301 (ATAs), 8 (…2090, Leitungsgruppe am 8845), 9 Windows (…2092) | Anschlüsse mit Durchwahl, Rufnummern je Leitung. DNs sind auf der CME volle E.164-Nummern, in der Anlage kurze Nummern (Zuordnung in 3.2) |
+| Anschlüsse (DN) | 1 Keller (…279), 2 Max (…283), 3 Test2 (…284), 4 Max (…2024990), 5 Petra (…4170058), 6/7 = 300/301 (ATAs), 8 (…2090, Leitungsgruppe am 8845), 9 Windows (…2092) | Anschlüsse mit Durchwahl, Rufnummern je Leitung. DNs sind auf der CME volle E.164-Nummern, in der Anlage kurze Nummern (Zuordnung in 3.2) |
 | Weiterleitung bei besetzt/keine Antwort | DN 1 → Voicemail 8000 nach 20 s | Postfach je Anschluss, Klingeldauer einstellbar |
 | Voicemail | Asterisk im CME-Stack (Pilot 8000) | `app_voicemail` der Anlage, `*98` |
 | Ansagemenü | +…285 → Asterisk (TestIVR) | Ansagemenü, Rufnummer zeigt auf das Menü |
@@ -27,9 +27,9 @@ Grundsatz: **Die neue Anlage läuft zuerst daneben.** Die CME bleibt bis zum End
 
 ## 2. Phase 0 – Vorbereitung (kein Eingriff in den Betrieb)
 
-1. **Host festlegen.** Die Anlage braucht dieselben Ports wie der Stack `cmeconfig` (5062, 5064, 5066, 5068, 5074, 5080, 40000–40399). Auf docker01 mit derselben IP geht das nicht. Möglich sind:
+1. **Host festlegen.** Die Anlage braucht dieselben Ports wie der Stack `cmeconfig` (5062, 5064, 5066, 5068, 5074, 5080, 40000–40399). Auf cme-server mit derselben IP geht das nicht. Möglich sind:
    - eine eigene VM mit Debian 12 (x86-64, Empfehlung), oder
-   - eine zweite IP auf docker01 als `HOST_IP` (ungetestet, Traefik 80/443 kollidiert mit dem vorhandenen Traefik).
+   - eine zweite IP auf cme-server als `HOST_IP` (ungetestet, Traefik 80/443 kollidiert mit dem vorhandenen Traefik).
 2. Zahlenplan festlegen (3.2) und als Tabelle hier eintragen.
 3. Bei sipgate und Deutscher Giganetz nachsehen bzw. anfragen:
    - ob ein **zweites Konto oder eine Testnummer** möglich ist (für den Parallelbetrieb), und
@@ -39,8 +39,8 @@ Grundsatz: **Die neue Anlage läuft zuerst daneben.** Die CME bleibt bis zum End
 
 ## 3. Phase 1 – Anlage aufsetzen
 
-1. Auf dem neuen Host: `curl -fsSL https://raw.githubusercontent.com/Twiederh/cme-web/main/installation/install.sh | sudo bash`.
-2. Mit dem Einmal-Passwort anmelden, eigenes Passwort setzen, danach `/var/log/cme-anlage-install.log` löschen (enthält das Einmal-Passwort).
+1. Auf dem neuen Host: `curl -fsSL https://raw.githubusercontent.com/example/telrise/main/installation/install.sh | sudo bash`.
+2. Mit dem Einmal-Passwort anmelden, eigenes Passwort setzen, danach `/var/log/telrise-install.log` löschen (enthält das Einmal-Passwort).
 3. Assistent `/einrichtung`: Name, Anbindung, Nummern, Module, Push, Testanruf (`*43`).
 
 ### 3.1 Leitungen
@@ -55,13 +55,13 @@ Grundsatz: **Die neue Anlage läuft zuerst daneben.** Die CME bleibt bis zum End
 
 | Durchwahl | Name | Rufnummer | Postfach |
 |---|---|---|---|
-| 279 | Keller | +4961874191279 | ja, nach 20 s |
-| 283 | Thomas | +4961874191283 | ja |
-| 284 | Test2 | +4961874191284 | nein |
-| ? | Thomas (2. Nummer) | +4961872024990 | ? |
-| ? | Petra | +4961874170058 | ? |
-| ? | Windows | +4961874192092 | ? |
-| ? | Gruppe (bisher DN 8) | +4961874192090 | – |
+| 279 | Keller | +4930274191279 | ja, nach 20 s |
+| 283 | Max | +4930274191283 | ja |
+| 284 | Test2 | +4930274191284 | nein |
+| ? | Max (2. Nummer) | +4930272024990 | ? |
+| ? | Petra | +4930274170058 | ? |
+| ? | Windows | +4930274192092 | ? |
+| ? | Gruppe (bisher DN 8) | +4930274192090 | – |
 
 Die Apps vergleichen Nummern über die letzten 8 Ziffern (`praesenz.normal`). Kurze Durchwahlen sind dafür unkritisch.
 
@@ -71,7 +71,7 @@ Ansagemenü (+…285), Konferenzraum (3333), Aufzeichnung je Leitung, Benutzer u
 
 ### 3.4 Zugang von außen und Push
 
-- Für die Testphase einen **eigenen Namen** verwenden (nicht `sip-gw.wiederhol.de`, das bleibt bei der CME): Zertifikat per DNS-Challenge (All-Inkl), SRV-Einträge erst in Phase 5 umstellen.
+- Für die Testphase einen **eigenen Namen** verwenden (nicht `sip.example.com`, das bleibt bei der CME): Zertifikat per DNS-Challenge (All-Inkl), SRV-Einträge erst in Phase 5 umstellen.
 - Push: eigenen APNs-Schlüssel eintragen (wie im CME-Stack) oder den zentralen Push-Dienst nutzen (nicht ausgerollt, also eigener Schlüssel).
 
 **Abnahme Phase 1:** Statusseite (Tab Einrichtung) ohne rote Zeilen, Testleitung „angemeldet“, `*43` mit einer App.
@@ -110,7 +110,7 @@ Jede Lücke ist ein eigener Entwurf mit Testablauf in `tests/anlage/` (wie bishe
 3. **Warteschlange +…892821:** durch eine Klingelgruppe ersetzen oder `app_queue` einbauen.
 4. **Jitsi 8888:** weglassen oder für die Anlage nachbauen (Weg über Kamailio 5068 gibt es, die Konfiguration hängt an Dial-Peers der CME).
 5. **+…892820:** Zweck klären.
-6. **Host:** eigene VM oder zweite IP auf docker01.
+6. **Host:** eigene VM oder zweite IP auf cme-server.
 
 ## 7. Phase 4 – Umstieg (ruhige Zeit, nicht während eines Gesprächs)
 
@@ -120,7 +120,7 @@ Jede Lücke ist ein eigener Entwurf mit Testablauf in `tests/anlage/` (wie bishe
    2. In der Anlage die Leitung mit dem echten Konto anlegen, warten bis „angemeldet“.
    3. Anruf von draußen herein und hinaus, Absendernummer prüfen.
 3. Geräte umstellen: Apps auf den neuen Server, N610-Mobilteile auf das Konto der Anlage.
-4. Von außen: SRV `_sips._tcp` und `sip-gw.wiederhol.de` auf den neuen Host, Portweiterleitungen (5061, 5060, UDP 5067→5060, 443) umstellen, Nginx-Proxy-Host `sip-gw.wiederhol.de` auf den Traefik der Anlage.
+4. Von außen: SRV `_sips._tcp` und `sip.example.com` auf den neuen Host, Portweiterleitungen (5061, 5060, UDP 5067→5060, 443) umstellen, Nginx-Proxy-Host `sip.example.com` auf den Traefik der Anlage.
 5. Notruftest wie mit dem Provider vereinbart.
 
 **Rückweg:** Leitung in der Anlage ausschalten, Registrierung auf der CME wieder einschalten, Geräte auf das alte Konto. Die CME bleibt dafür bis zum Ende von Phase 5 unverändert.

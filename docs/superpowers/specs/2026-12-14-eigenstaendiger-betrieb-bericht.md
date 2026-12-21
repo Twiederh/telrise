@@ -3,12 +3,12 @@
 Stand 14.12.2026. Zum Plan `docs/superpowers/plans/2026-12-12-eigenstaendiger-betrieb.md`, Teilprojekt 2.
 
 ## Ergebnis
-**Die Testanlage telefoniert ohne CME über eine echte Leitung in beide Richtungen.** Klingeln, Push, Halten und Übernehmen laufen dabei mit iOS-App, Mac-App und Gigaset N610. Verwaltet wird alles im Tab Anlage von cme-web.
+**Die Testanlage telefoniert ohne CME über eine echte Leitung in beide Richtungen.** Klingeln, Push, Halten und Übernehmen laufen dabei mit iOS-App, Mac-App und Gigaset N610. Verwaltet wird alles im Tab Anlage von telrise.
 
-Mit `ANLAGE=cme` (Standard) bleibt alles wie bisher. Nach dem Merge am 14.12. von Thomas auf der Anlage mit CME geprüft: Halten und Übernehmen zwischen iPhone, Mac und 8845 gehen.
+Mit `ANLAGE=cme` (Standard) bleibt alles wie bisher. Nach dem Merge am 14.12. von Max auf der Anlage mit CME geprüft: Halten und Übernehmen zwischen iPhone, Mac und 8845 gehen.
 
 ## Echte Leitung
-Anbieter Deutsche Giganetz, Anmeldung mit Benutzername, UDP. Geprüft am 14.12. mit Mitschnitt auf der Testanlage (192.168.11.111).
+Anbieter Deutsche Giganetz, Anmeldung mit Benutzername, UDP. Geprüft am 14.12. mit Mitschnitt auf der Testanlage (192.168.20.111).
 
 | Ablauf | Ergebnis |
 |---|---|
@@ -21,7 +21,7 @@ Anbieter Deutsche Giganetz, Anmeldung mit Benutzername, UDP. Geprüft am 14.12. 
 | Absender | ok, draußen erscheint die eingestellte Rufnummer |
 | Halten, Übernehmen App ↔ Gigaset | ok, das Gigaset über den Hinweis-Anruf |
 | Halten, Übernehmen iOS ↔ Mac | ok |
-| `*8` am Gigaset | ok laut Thomas, im Mitschnitt nicht einzeln belegt |
+| `*8` am Gigaset | ok laut Max, im Mitschnitt nicht einzeln belegt |
 | Auflegen von beiden Seiten | ok |
 | Anruf herein nach langer Ruhe | ok, der Anruf erreichte die Anlage nach 2 h 20 min ohne Gespräch |
 | Notrufleitung | nur in der Oberfläche und gegen das simulierte Amt geprüft, nie gewählt |
@@ -48,7 +48,7 @@ Diese Teile liefen nie gegen eine echte Gegenstelle:
 
 ## Bekannte Grenzen
 - Laufende Gespräche zählen erst am Ende zu den Minuten. Mehrere gleichzeitige können die Grenze überschreiten.
-- Startet cme-web neu, während ein Gespräch gehalten wird, findet `*8` nichts. Startet Kamailio neu, wird das Übernehmen mit 403 abgelehnt.
+- Startet telrise neu, während ein Gespräch gehalten wird, findet `*8` nichts. Startet Kamailio neu, wird das Übernehmen mit 403 abgelehnt.
 - Alle Apps einer Anlage benutzen denselben Schlüssel und können damit Daten anderer Nummern abrufen. Das ist mit CME genauso.
 - SIP-Adressen von außen (`name@domain`) gibt es ohne CME noch nicht.
 
@@ -57,7 +57,7 @@ Voicemail, Ansagemenü, Konferenzen und Aufzeichnung ohne CME, Installationsskri
 
 ## Anhang: zurückgestellte Kleinigkeiten
 - keine Warnung, wenn nach Rückweg+erneutem Umstieg eine JSON-Datei neuer ist als die DB (dokumentiert).
-- cme-web-Neustart beim Halten → *8 findet nichts; Kamailio-Neustart beim Halten → Übernehmen 403; Reihenfolge verbunden/Hold nach AMI-Login.
+- telrise-Neustart beim Halten → *8 findet nichts; Kamailio-Neustart beim Halten → Übernehmen 403; Reihenfolge verbunden/Hold nach AMI-Login.
 - /static/acme.js und sharedline.js werden jetzt auch mit CME ausgeliefert → Karten Zertifikat und Shared Line erscheinen.
 - kein Hinweis im Tab Anlage, wenn einem Standort die Vorwahl fehlt.
 - Adresse des Providers (identify match=Name) löst Asterisk nur beim Laden auf; nach einem Wechsel der IP hängt die Zuordnung eingehender Anrufe allein an line=, ungeprüft.
@@ -65,17 +65,17 @@ Voicemail, Ansagemenü, Konferenzen und Aufzeichnung ohne CME, Installationsskri
 ## Anhang: Entscheidungen während der Umsetzung
 Stichworte aus dem Arbeitsprotokoll, meist mit dem Preis, falls die Entscheidung falsch war.
 
-- Aufgabe 2: Ordner nicht beschreibbar (Neuinstallation, vor Asterisks chown) → Db startet trotzdem, liest JSON, put meldet Fehler — cme-web lief bisher auch so an — falls falsch: Fehler fällt erst beim Speichern auf.
-- Aufgabe 2: DB mit höherer user_version wird abgelehnt (RuntimeError, cme-web startet nicht) — sonst Schaden an neuerem Schema — nur nach Downgrade relevant.
+- Aufgabe 2: Ordner nicht beschreibbar (Neuinstallation, vor Asterisks chown) → Db startet trotzdem, liest JSON, put meldet Fehler — telrise lief bisher auch so an — falls falsch: Fehler fällt erst beim Speichern auf.
+- Aufgabe 2: DB mit höherer user_version wird abgelehnt (RuntimeError, telrise startet nicht) — sonst Schaden an neuerem Schema — nur nach Downgrade relevant.
 - Aufgabe 4: voicemail.py und sharedline.py unverändert — im Betrieb cme nichts umzustellen, Abschaltung kommt mit dem zweiten Treiber (Aufgabe 6) — falls falsch: etwas mehr Arbeit dort.
-- Aufgabe 4: ANLAGE=asterisk bricht bis Aufgabe 6 mit klarer Meldung ab — sonst liefe cme-web halb — keine Kosten.
+- Aufgabe 4: ANLAGE=asterisk bricht bis Aufgabe 6 mit klarer Meldung ab — sonst liefe telrise halb — keine Kosten.
 - Aufgabe 4: Vergleichsdatei enthält auch die show-Befehle und das save, nicht nur configure — strenger als der Plan.
-- Abschluss: kaputte cme-phoneapp.json → App-Schlüssel wird nicht neu erzeugt, Apps gehen bis zur Reparatur nicht — besser als dauerhaft neuer Schlüssel.
+- Abschluss: kaputte telrise-phoneapp.json → App-Schlüssel wird nicht neu erzeugt, Apps gehen bis zur Reparatur nicht — besser als dauerhaft neuer Schlüssel.
 - Abschnitt B: Branch eigenstaendiger-betrieb-b ab 5077412 (Ruling: eigener Branch, A ist gemergt). BASE Task 5: 5077412
 - Aufgabe 5: func_import.so gibt es in Asterisk 20 (Ubuntu) nicht, IMPORT ist trotzdem da — Zeile weggelassen — keine Kosten.
 - Aufgabe 5: wiederverwendete fremde Call-ID → 403, sonst ließe sich own überschreiben (S6 umgehen) — Test in Aufgabe 7.
 - Aufgabe 5: INVITE mit Replaces bekommt Ziel "uebernehmen" statt Nummer der Gegenstelle — sonst 404 bei Gegenstellen ohne Wählplan-Eintrag (unterdrückte Nummer) — Wählplan muss uebernehmen enthalten (Aufgabe 6).
-- Aufgabe 6: feste Kontexte (anrufer, zum-geraet, holen) in etc-anlage/extensions.conf, cme-web schreibt nur von-geraet/anschluss — weniger erzeugter Text — keine Kosten.
+- Aufgabe 6: feste Kontexte (anrufer, zum-geraet, holen) in etc-anlage/extensions.conf, telrise schreibt nur von-geraet/anschluss — weniger erzeugter Text — keine Kosten.
 - Aufgabe 6: Nummer 11 ebenfalls gesperrt (Anfang von 110/112) — keine Kosten.
 - Aufgabe 6: Klingeldauer in Kamailio ohne CME 125 s statt 30 s, sonst enden Gruppen/Dial nach 30 s.
 - Aufgabe 6: ANLAGE=asterisk: app_held meldet noch nichts (Tags der App nützen anderen nichts), kommt mit Aufgabe 8.
@@ -88,7 +88,7 @@ Stichworte aus dem Arbeitsprotokoll, meist mit dem Preis, falls die Entscheidung
 - Aufgabe 9: eigene Startseite static/anlage.html statt Umbau von tabs.js/index.html – die Oberfläche der CME bleibt dadurch unberührt.
 - Aufgabe 9: Geräte stehen nur im Tab Anlage, im Tab Softphone entfällt der Teil.
 - Aufgabe 9: Nummer eines Geräts ändern nur per Entfernen und neu Anlegen (Schnittstelle kann es, Knopf fehlt).
-- Abschluss: gemeinsamer App-Schlüssel (Apps einer Anlage können Daten anderer Nummern abrufen) bleibt — Altbestand, eigene Aufgabe, Thomas entscheidet.
+- Abschluss: gemeinsamer App-Schlüssel (Apps einer Anlage können Daten anderer Nummern abrufen) bleibt — Altbestand, eigene Aufgabe, Max entscheidet.
 - Aufgabe 10: Zustand aus „pjsip show registrations/contacts“ statt AMI PJSIPShowRegistrationsOutbound — dort steht bei Stille und Ablehnung gleich „Rejected“, NextReg 0 — kurz vor dem nächsten Versuch (30 von 300 s) zeigt eine abgelehnte Leitung „nicht erreichbar“.
 - Aufgabe 10: external_media_address für UDP steht in etc-anlage/pjsip.conf (transport-udp), pjsip() erzeugt nur TCP/TLS-Transporte — Port 5080 gibt es nur einmal.
 - Aufgabe 10: „fest“ verlangt höchstens eine Rufnummer (beim Anlegen gibt es noch keine); fehlt sie, meldet es Aufgabe 12.
@@ -107,7 +107,7 @@ Stichworte aus dem Arbeitsprotokoll, meist mit dem Preis, falls die Entscheidung
 - Aufgabe 12: nach dem Ändern einer Leitung „pjsip send register“ — falsches Kennwort fiel sonst bis 2 min nicht auf (im Browser gemessen) — falsch: kurze Ab-/Anmeldung bei jedem Speichern.
 - Aufgabe 12: zusätzliche Hinweise: gar keine Leitung, Minuten verbraucht, „fest“ ohne Rufnummer, Zustand der Notrufleitung unbekannt, nicht erreichbar — falsch: ein Hinweis zu viel.
 - Aufgabe 12: „send register“ nur bei geändertem Zugang, nicht bei Namen oder Grenzen — A8 verlor sonst einen Anruf in der kurzen Abmeldung (Unit-Test RED→GREEN).
-- Aufgabe 13: keine Automatik für den Kontonamen, sondern Einstellung gerufen=fest (Wunsch Thomas) — falsch: man muss sie kennen, Hinweis steht daneben.
+- Aufgabe 13: keine Automatik für den Kontonamen, sondern Einstellung gerufen=fest (Wunsch Max) — falsch: man muss sie kennen, Hinweis steht daneben.
 - Aufgabe 13: Dial-Option I bei Anrufen von draußen (WAHLOPTION) — erste Antwort nannte dem Provider sonst manchmal Name und Nummer des Anschlusses (P-Asserted-Identity, Wettlauf in Asterisk); A14 RED→GREEN auf einem Kern — falsch: keine, send_connected_line war ohnehin aus.
 - Aufgabe 13: anlage-asterisk läuft im Test auf einem Kern (cpuset 0), sonst fällt der Wettlauf nicht auf — falsch: andere, nur mit mehreren Kernen sichtbare Wettläufe seltener.
-- Abschluss: 49… ohne + eingehend immer erkannt (A15 RED→GREEN, 41/41) — auf Wunsch von Thomas — falsch nur, wenn eine Ortsnummer zufällig der eigenen Rufnummer ohne + gleicht
+- Abschluss: 49… ohne + eingehend immer erkannt (A15 RED→GREEN, 41/41) — auf Wunsch von Max — falsch nur, wenn eine Ortsnummer zufällig der eigenen Rufnummer ohne + gleicht

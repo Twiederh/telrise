@@ -20,7 +20,7 @@
         neue Nummern erscheinen hier ohne Namen – Name eintragen, fertig. Die Namen erscheinen in der Voicemail (Web und Telefon),
         im Verzeichnis am Telefon und – wenn eingeschaltet – beim Klingeln.`}</div>
       <form id="f-pb-add" class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:10px 0">
-        <div><label>Rufnummer</label><input name="number" placeholder="z. B. 006187123456" required></div>
+        <div><label>Rufnummer</label><input name="number" placeholder="z. B. 003027123456" required></div>
         <div style="flex:1;min-width:200px"><label>Name</label><input name="name" placeholder="Name" style="width:100%"></div>
         <div class="actions" style="margin:0"><button class="primary" type="submit">Hinzufügen</button></div>
       </form>

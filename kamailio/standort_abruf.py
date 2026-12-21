@@ -10,8 +10,8 @@ Der Token und die Zugangsdaten der Notrufleitung erscheinen nie im Protokoll. Nu
 Rand-Proxy (R1, wg.sh rand): Trägt die Antwort einen Block "rand", entstehen daraus Dateien unter WG_DATA/rand/
 (Ordner 0700, Dateien 0600, atomar, nur bei Änderung): ha1 (Zeilen „geraet ha1 nummer“), leitungen.json,
 anschluesse.json, rufnummern.json, push.json, geraete.json (Push-Schlüssel je Instanz), domains.json, oeffentlich, tls/cert.pem und
-tls/key.pem (weg, wenn tls null ist), update.json (automatisches Update) und traefik/cme.yml (dynamische Konfiguration von Traefik am Rand: :443
-/client/v1/ und :80 /.well-known/acme-challenge/ an cme-web der Zentrale durch den Tunnel, Zertifikat als PEM-Inhalt;
+tls/key.pem (weg, wenn tls null ist), update.json (automatisches Update) und traefik/telrise.yml (dynamische Konfiguration von Traefik am Rand: :443
+/client/v1/ und :80 /.well-known/acme-challenge/ an telrise der Zentrale durch den Tunnel, Zertifikat als PEM-Inhalt;
 gehört wie alles hier root, Traefik liest als root ohne weitere Rechte als NET_BIND_SERVICE). notruf.json enthält den Block dann nicht (die Geheimnisse liegen nur
 einmal auf der Platte). Inhalte nie im Protokoll.
 """
@@ -32,7 +32,7 @@ TAKT = 60
 TAKT_PAAR = 15         # zwei Rand-Proxys: so schnell erfährt der andere, dass er die Leitungen übernimmt
 ZEITLIMIT = 15
 PAUSE_MAX = 300                        # längste Pause nach HTTP 429 (Retry-After)
-TUNNEL_WEB_PORT = 8091                 # cme-web der Zentrale durch den Tunnel (standort_proxy.TUNNEL_WEB_PORT)
+TUNNEL_WEB_PORT = 8091                 # telrise der Zentrale durch den Tunnel (standort_proxy.TUNNEL_WEB_PORT)
 
 
 class Gedrosselt(RuntimeError):
@@ -118,7 +118,7 @@ def traefik_dyn(zentrale_wg_ip: str, tls) -> bytes:
             "rand-acme": {"rule": "PathPrefix(`/.well-known/acme-challenge/`)", "entryPoints": ["web"],
                           "service": "rand-zentrale"},
         },
-        "middlewares": {"rand-rate": {"rateLimit": {"average": 10, "burst": 40}}},     # wie cme-rate (traefik_dyn.py)
+        "middlewares": {"rand-rate": {"rateLimit": {"average": 10, "burst": 40}}},     # wie telrise-rate (traefik_dyn.py)
         "services": {"rand-zentrale": {"loadBalancer": {"servers": [{"url": ziel}]}},
                      "rand-zeuge": {"loadBalancer": {"servers": [{"url": "http://127.0.0.1:8094"}]}}},
     }
@@ -185,7 +185,7 @@ def rand_schreiben(rand: dict, kopplung: dict) -> None:
         for n in ("cert.pem", "key.pem"):
             (rd / "tls" / n).unlink(missing_ok=True)
     _ordner(rd / "traefik")
-    _wenn_anders(rd / "traefik" / "cme.yml", traefik_dyn(kopplung["zentrale_wg_ip"], tls))
+    _wenn_anders(rd / "traefik" / "telrise.yml", traefik_dyn(kopplung["zentrale_wg_ip"], tls))
 
 
 def update_schreiben(image_tag, schalter) -> None:
@@ -204,7 +204,7 @@ def update_schreiben(image_tag, schalter) -> None:
 
 
 def fehlversuche_schreiben(liste) -> None:
-    """Falsche App-Schlüssel, die cme-web der Zentrale über den Rand gesehen hat, für fail2ban am Rand (f2b.sh).
+    """Falsche App-Schlüssel, die telrise der Zentrale über den Rand gesehen hat, für fail2ban am Rand (f2b.sh).
     [[Kennung, Adresse], …]; die Zentrale schickt die letzten 10 min, neu ist nur, was über f2b-web.stand liegt."""
     rd = WG_DATA / "rand"
     try:

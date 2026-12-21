@@ -15,7 +15,7 @@ Settings SettingsCopy()
 	return g_settings;
 }
 
-static const wchar_t *kKey = L"Software\\CME Phone";
+static const wchar_t *kKey = L"Software\\Telrise Softphone";
 
 static std::string RegStr(HKEY k, const char *name, const std::string &def = "")
 {
@@ -69,7 +69,7 @@ static void RegSetSecret(HKEY k, const char *name, const std::string &v)
 		return;
 	}
 	DATA_BLOB in{ (DWORD)v.size(), (BYTE *)v.data() }, out{};
-	if (!CryptProtectData(&in, L"CME Phone", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out))
+	if (!CryptProtectData(&in, L"Telrise Softphone", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out))
 		return;
 	RegSetValueExW(k, W(name).c_str(), 0, REG_BINARY, out.pbData, out.cbData);
 	LocalFree(out.pbData);
@@ -91,7 +91,7 @@ void Settings::load()
 	HKEY k;
 	if (RegCreateKeyExW(HKEY_CURRENT_USER, kKey, 0, nullptr, 0, KEY_READ | KEY_WRITE, nullptr, &k, nullptr) != ERROR_SUCCESS)
 		return;
-	cmeWebURL = RegStr(k, "cmeWebURL");
+	telriseURL = RegStr(k, "cmeWebURL");
 	appToken = RegSecret(k, "appToken");
 	extensionNumber = RegStr(k, "extensionNumber");
 	deviceLabel = RegStr(k, "deviceLabel");
@@ -123,7 +123,7 @@ void Settings::load()
 	deskMode = RegNum(k, "deskMode", 0) != 0;
 	deskPhoneHost = RegStr(k, "deskPhoneHost");
 	deskPhoneExtension = RegStr(k, "deskPhoneExtension");
-	deskPhoneUser = RegStr(k, "deskPhoneUser", "cmephone");
+	deskPhoneUser = RegStr(k, "deskPhoneUser", "telrise");
 	deskPhonePassword = RegSecret(k, "deskPhonePassword");
 	deskPhoneLine = (int)RegNum(k, "deskPhoneLine", 1);
 	keyAnswer = RegStr(k, "keyAnswer", "Key:Speaker");
@@ -142,7 +142,7 @@ void Settings::save() const
 	HKEY k;
 	if (RegCreateKeyExW(HKEY_CURRENT_USER, kKey, 0, nullptr, 0, KEY_WRITE, nullptr, &k, nullptr) != ERROR_SUCCESS)
 		return;
-	RegSet(k, "cmeWebURL", cmeWebURL);
+	RegSet(k, "cmeWebURL", telriseURL);
 	RegSetSecret(k, "appToken", appToken);
 	RegSet(k, "extensionNumber", extensionNumber);
 	RegSet(k, "deviceLabel", deviceLabel);
@@ -235,10 +235,10 @@ bool Settings::apply(const Json &info)
 		password = a["password"].s();
 		authUser = a["username"].s();
 	}
-	// Zugang für die Tischtelefon-Steuerung (cme-web beantwortet die Authentication URL der Telefone)
+	// Zugang für die Tischtelefon-Steuerung (telrise beantwortet die Authentication URL der Telefone)
 	const Json &desk = info["deskphone"];
 	if (!desk["password"].s().empty()) {
-		deskPhoneUser = desk["user"].s("cmephone");
+		deskPhoneUser = desk["user"].s("telrise");
 		deskPhonePassword = desk["password"].s();
 	}
 	save();
@@ -256,9 +256,9 @@ void ApplyAutostart(bool on)
 		wchar_t exe[MAX_PATH];
 		GetModuleFileNameW(nullptr, exe, MAX_PATH);
 		std::wstring cmd = L"\"" + std::wstring(exe) + L"\" --autostart";
-		RegSetValueExW(k, L"CME Phone", 0, REG_SZ, (const BYTE *)cmd.c_str(), (DWORD)((cmd.size() + 1) * sizeof(wchar_t)));
+		RegSetValueExW(k, L"Telrise Softphone", 0, REG_SZ, (const BYTE *)cmd.c_str(), (DWORD)((cmd.size() + 1) * sizeof(wchar_t)));
 	} else {
-		RegDeleteValueW(k, L"CME Phone");
+		RegDeleteValueW(k, L"Telrise Softphone");
 	}
 	RegCloseKey(k);
 }
@@ -272,26 +272,26 @@ static void SetRegValue(HKEY root, const std::wstring &path, const wchar_t *name
 	RegCloseKey(k);
 }
 
-// tel:, sip:, callto: – Windows zeigt CME Phone dann unter Einstellungen → Apps → Standard-Apps zur Auswahl an
+// tel:, sip:, callto: – Windows zeigt Telrise Softphone dann unter Einstellungen → Apps → Standard-Apps zur Auswahl an
 void RegisterUrlHandlers()
 {
 	wchar_t exe[MAX_PATH];
 	GetModuleFileNameW(nullptr, exe, MAX_PATH);
 	std::wstring cmd = L"\"" + std::wstring(exe) + L"\" \"%1\"";
-	std::wstring prog = L"Software\\Classes\\CMEPhone.URL";
-	SetRegValue(HKEY_CURRENT_USER, prog, nullptr, L"CME Phone");
+	std::wstring prog = L"Software\\Classes\\Telrise.URL";
+	SetRegValue(HKEY_CURRENT_USER, prog, nullptr, L"Telrise Softphone");
 	SetRegValue(HKEY_CURRENT_USER, prog, L"URL Protocol", L"");
 	SetRegValue(HKEY_CURRENT_USER, prog + L"\\DefaultIcon", nullptr, std::wstring(exe) + L",0");
 	SetRegValue(HKEY_CURRENT_USER, prog + L"\\shell\\open\\command", nullptr, cmd);
-	std::wstring cap = L"Software\\CME Phone\\Capabilities";
-	SetRegValue(HKEY_CURRENT_USER, cap, L"ApplicationName", L"CME Phone");
+	std::wstring cap = L"Software\\Telrise Softphone\\Capabilities";
+	SetRegValue(HKEY_CURRENT_USER, cap, L"ApplicationName", L"Telrise Softphone");
 	SetRegValue(HKEY_CURRENT_USER, cap, L"ApplicationDescription", L"Softphone für Cisco CME");
 	for (const wchar_t *p : { L"tel", L"sip", L"callto" })
-		SetRegValue(HKEY_CURRENT_USER, cap + L"\\URLAssociations", p, L"CMEPhone.URL");
-	SetRegValue(HKEY_CURRENT_USER, L"Software\\RegisteredApplications", L"CME Phone", cap);
-	// cmephone://setup?… – Einrichtungs-Link aus cme-web (Mail mit QR-Code); eigenes Schema, immer diese App
-	std::wstring own = L"Software\\Classes\\cmephone";
-	SetRegValue(HKEY_CURRENT_USER, own, nullptr, L"URL:CME Phone");
+		SetRegValue(HKEY_CURRENT_USER, cap + L"\\URLAssociations", p, L"Telrise.URL");
+	SetRegValue(HKEY_CURRENT_USER, L"Software\\RegisteredApplications", L"Telrise Softphone", cap);
+	// telrise://setup?… – Einrichtungs-Link aus telrise (Mail mit QR-Code); eigenes Schema, immer diese App
+	std::wstring own = L"Software\\Classes\\telrise";
+	SetRegValue(HKEY_CURRENT_USER, own, nullptr, L"URL:Telrise Softphone");
 	SetRegValue(HKEY_CURRENT_USER, own, L"URL Protocol", L"");
 	SetRegValue(HKEY_CURRENT_USER, own + L"\\DefaultIcon", nullptr, std::wstring(exe) + L",0");
 	SetRegValue(HKEY_CURRENT_USER, own + L"\\shell\\open\\command", nullptr, cmd);

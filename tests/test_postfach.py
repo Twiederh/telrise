@@ -2,12 +2,12 @@
 import os, re, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
 os.environ.pop("CME_HOST", None)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import anlage_asterisk
-import cme_web
+import telrise
 from nachrichten import resequence
 
 SPOOL = Path(d) / "spool" / "default"
@@ -51,7 +51,7 @@ class Ami:
 ami = Ami()
 anlage_asterisk.ami_verbindung = lambda: ami
 anlage_asterisk.Halten.start = lambda self: None
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 
 

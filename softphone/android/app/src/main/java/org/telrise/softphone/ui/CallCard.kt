@@ -1,0 +1,115 @@
+package org.telrise.softphone.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Voicemail
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.telrise.softphone.SipCore
+import kotlinx.coroutines.delay
+
+/** Gesprächskarte wie in der iOS-App: Name, Status/Dauer und die Knöpfe je nach Phase. */
+@Composable
+fun CallCard(call: SipCore.Call) {
+    SipCore.version.intValue
+    var showKeypad by remember(call.id) { mutableStateOf(false) }
+    var dtmf by remember(call.id) { mutableStateOf("") }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(call.id, call.established) {
+        while (call.established) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val incoming = call.incoming && !call.established
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(peerNumber(call.peer), style = MaterialTheme.typography.headlineSmall, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                val status = when {
+                    incoming -> "Eingehender Anruf"
+                    !call.established -> if (call.state == "Klingelt") "Klingelt …" else "${call.state} …"
+                    else -> {
+                        val secs = ((now - call.startedAt) / 1000).coerceAtLeast(0)
+                        val d = "%d:%02d".format(secs / 60, secs % 60)
+                        if (call.held) "Gehalten · $d – an einem anderen Gerät übernehmbar" else d
+                    }
+                }
+                Text(status, style = MaterialTheme.typography.bodyMedium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    color = if (call.held) CallColors.held else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            when {
+                incoming -> Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    RoundButton(Icons.Filled.Voicemail, "Voicemail", CallColors.neutral) { SipCore.declineToVoicemail(call.id) }
+                    RoundButton(Icons.Filled.CallEnd, "Ablehnen", CallColors.hangup) { SipCore.hangup(call.id, 603) }
+                    RoundButton(Icons.Filled.Phone, "Annehmen", CallColors.answer) { SipCore.answer(call.id) }
+                }
+                !call.established -> Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    RoundButton(Icons.AutoMirrored.Filled.VolumeUp, "Lautsprecher",
+                        if (SipCore.speakerOn) CallColors.active else CallColors.neutral) { SipCore.toggleSpeaker() }
+                    RoundButton(Icons.Filled.CallEnd, "Auflegen", CallColors.hangup) { SipCore.hangup(call.id, 0) }
+                }
+                else -> {
+                    if (showKeypad) {
+                        Text(dtmf.ifEmpty { " " }, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                        Keypad(keySize = 64.dp, spacing = 12.dp) { key ->
+                            if (key == "+") return@Keypad          // „+“ gibt es als Tonwahl nicht
+                            dtmf += key
+                            SipCore.dtmf(call.id, key[0])
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                        RoundButton(Icons.Filled.MicOff, "Stumm",
+                            if (call.muted) CallColors.held else CallColors.neutral) { SipCore.mute(call.id, !call.muted) }
+                        RoundButton(Icons.Filled.Dialpad, if (showKeypad) "Ausblenden" else "Tastatur",
+                            if (showKeypad) CallColors.active else CallColors.neutral) { showKeypad = !showKeypad }
+                        RoundButton(Icons.AutoMirrored.Filled.VolumeUp, "Lautsprecher",
+                            if (SipCore.speakerOn) CallColors.active else CallColors.neutral) { SipCore.toggleSpeaker() }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                        RoundButton(if (call.held) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                            if (call.held) "Fortsetzen" else "Halten",
+                            if (call.held) CallColors.held else CallColors.neutral) { SipCore.hold(call.id, !call.held) }
+                        RoundButton(Icons.Filled.CallEnd, "Auflegen", CallColors.hangup) { SipCore.hangup(call.id, 0) }
+                    }
+                }
+            }
+        }
+    }
+}

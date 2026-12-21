@@ -13,26 +13,26 @@ erzeugte `kamailio.cfg` Zeichen für Zeichen gleich (`tests/test_kamailio_cfg.py
   Antwort: Notrufleitung (Host, Port, Transport, Benutzer, Kennwort), Absender je Anschluss im Format der Leitung,
   `standard` (erste Rufnummer der Notrufleitung), Ziele 110/112 (und `NOTRUF_TEST`, nur Testanlage). Schreibt
   `wg/peers.conf` und `standorte` bei jedem Start und jeder Änderung.
-- Dienst `wg` (aus dem Kamailio-Image, `kamailio/wg.sh zentrale`): Tunnel `cme-wg`, `${WG_NETZ}.1/24`, UDP 51820,
-  `AllowedIPs` je Peer /32, nftables `inet cme-wg` verbietet Forwarding zwischen Peers. Ohne `STANDORTE=1` beendet
-  er sich sofort mit 0 (Karte „Dienste“: „aus (keine Standorte)“). Fasst ein fremdes `cme-wg` nicht an.
+- Dienst `wg` (aus dem Kamailio-Image, `kamailio/wg.sh zentrale`): Tunnel `telrise-wg`, `${WG_NETZ}.1/24`, UDP 51820,
+  `AllowedIPs` je Peer /32, nftables `inet telrise-wg` verbietet Forwarding zwischen Peers. Ohne `STANDORTE=1` beendet
+  er sich sofort mit 0 (Karte „Dienste“: „aus (keine Standorte)“). Fasst ein fremdes `telrise-wg` nicht an.
 - Kamailio der Zentrale (`WITH_STANDORTE`): `listen=tcp:${WG_NETZ}.1:5060`, Path (`path_mode 2`), Geräteadresse aus
-  `X-CME-Quelle` mit Standort-Präfix (`st<id>/ip:port`, keine Verwechslung gleicher LAN-Adressen an zwei Standorten),
-  Weg zu Leitungen am Standort (`ZU_STANDORT`, Route-Parameter `cme-st`/`cme-ln` von Asterisk), Anrufe von Leitungen
+  `X-Telrise-Quelle` mit Standort-Präfix (`st<id>/ip:port`, keine Verwechslung gleicher LAN-Adressen an zwei Standorten),
+  Weg zu Leitungen am Standort (`ZU_STANDORT`, Route-Parameter `telrise-st`/`telrise-ln` von Asterisk), Anrufe von Leitungen
   am Standort zu Asterisk (`VON_STANDORT_LEITUNG`). Im ganzen Asterisk-Betrieb entfernt Kamailio `line` aus
   R-URIs von Geräten und lehnt neue Anfragen mit `line` im To mit 403 ab (siehe „Schlussprüfung“, I1). OPTIONS ohne Benutzer aus dem Tunnel bekommen sofort 200 (Prüfung des Proxys).
 - rtpengine der Zentrale: Schnittstelle `tunnel/${WG_NETZ}.1`.
-- Asterisk: Leitungen am Proxy-Standort mit `outbound_proxy=sip:<HOST_IP>:5064;lr;cme-st=…;cme-ln=…`,
+- Asterisk: Leitungen am Proxy-Standort mit `outbound_proxy=sip:<HOST_IP>:5064;lr;telrise-st=…;telrise-ln=…`,
   `endpoint_identifier_order=ip` (wie vor dem Branch; die Erkennung am `line` läuft in Asterisk 20.6 ohnehin immer
   zuerst, siehe I1); TLS-Leitungen und Leitungen ohne Anmeldung am Proxy-Standort werden nicht
   erzeugt (Hinweis im Tab Anlage).
 
-**Standort** (`installation/docker-compose.standort.yml`, Projekt `cme-standort`, alles im Host-Netz)
+**Standort** (`installation/docker-compose.standort.yml`, Projekt `telrise-standort`, alles im Host-Netz)
 - `wg` (`wg.sh standort`): Tunnel zur Zentrale, Keepalive 25 s, Abgleich alle 10 s, hält den einmal gewählten UDP-Port;
   startet `standort_abruf.py` (alle 60 s, schreibt `notruf.json` 0600, alte Daten bleiben bei Fehlern).
 - `kamailio` (`KAMAILIO_ROLLE=standort`, `kamailio/standort.cfg.template`): Edge-Proxy ohne Registrar und ohne
   Kennwörter. LAN UDP/TCP 5060, zur Zentrale TCP im Tunnel. LAN-Adresse und Netz von der Schnittstelle der
-  Standardroute (`LAN_IP` nur Überschreibung). Anmeldungen mit Path (received), jede neue Anfrage mit `X-CME-Quelle`.
+  Standardroute (`LAN_IP` nur Überschreibung). Anmeldungen mit Path (received), jede neue Anfrage mit `X-Telrise-Quelle`.
   Fritz!Box: Contact mit dem `line`-Kürzel von Asterisk, Zuordnung in der htable `leitung` (db_text, bleibt über
   Neustarts). rtpengine-Sitzungen nicht angenommener Anrufe gibt `failure_route[FEHLER]` frei (Zähler je Call-ID).
 - `rtpengine` (`RTPENGINE_ROLLE=standort`): Schnittstellen `lan` und `tunnel`.
@@ -40,7 +40,7 @@ erzeugte `kamailio.cfg` Zeichen für Zeichen gleich (`tests/test_kamailio_cfg.py
   Dann vermittelt der Proxy selbst: Anmeldungen bekannter Geräte (htable `lokal`, Schlüssel Nummer + Quelle, gemerkt
   bei jeder 200 der Zentrale) mit höchstens 60 s, interne Anrufe an alle Geräte der Nummer am Standort (Medien direkt,
   ohne rtpengine), Notrufe über die Notrufleitung vor Ort mit Digest (`uac_auth`). Alles andere 503, fremde Nummer
-  eines bekannten Geräts 403. Gespräche des Notbetriebs tragen `cme-nb=<Prüfwert>` im Record-Route und bleiben im LAN.
+  eines bekannten Geräts 403. Gespräche des Notbetriebs tragen `telrise-nb=<Prüfwert>` im Record-Route und bleiben im LAN.
 
 ## Merge von main und Einstellungen in der Oberfläche (17.12.)
 
@@ -58,7 +58,7 @@ Regel „jede Einstellung in der Oberfläche“: `STANDORTE` und `WG_NETZ` laufe
   leer oder `0` = aus (gespeichert leer).
 - Nach dem Auftrag gilt `wg` ohne `STANDORTE=1` mit Exit 0 als in Ordnung (`Agent._laeuft_wie_gewollt`); sonst nahm
   der Agent jede Änderung zurück, die `wg` neu erzeugt. Mit `STANDORTE=1` muss `wg` laufen, sonst zurück.
-- cme-web (`umgebung.standort_fehler`): `WG_NETZ` ändern nur ohne gekoppelten Proxy (die Tunneladressen der
+- telrise (`umgebung.standort_fehler`): `WG_NETZ` ändern nur ohne gekoppelten Proxy (die Tunneladressen der
   gekoppelten Standorte lägen sonst im alten Netz) und nicht, wenn `HOST_IP` im Tunnelnetz läge (ebenso umgekehrt
   bei `HOST_IP`). Ausschalten mit gekoppelten Proxys nur nach Rückfrage (Notbetrieb an den Standorten); jede
   Änderung warnt vor abgebrochenen Gesprächen (kamailio, rtpengine).
@@ -77,12 +77,12 @@ Regel „jede Einstellung in der Oberfläche“: `STANDORTE` und `WG_NETZ` laufe
 
 ## Nachbesserungen in Task 7 (aus der Prüfung von Task 6)
 
-1. **`cme-nb` fälschbar:** Der Wert ist jetzt ein Prüfwert (md5 aus Geheimnis und Call-ID, 16 Zeichen). Das Geheimnis
+1. **`telrise-nb` fälschbar:** Der Wert ist jetzt ein Prüfwert (md5 aus Geheimnis und Call-ID, 16 Zeichen). Das Geheimnis
    erzeugt `entrypoint.sh` einmal im Datenordner (`db/nb_geheim`, 0600) und behält es über Neustarts, damit laufende
    Gespräche des Notbetriebs einen Neustart des Proxys überstehen. Ohne bzw. mit falschem Wert geht eine Folgeanfrage
    wie jede Anfrage aus dem LAN zur Zentrale; nur Anfragen aus dem LAN werden geprüft. Nachweis P10: LABs1 schickt
-   außerhalb des Notbetriebs eine MESSAGE mit `Route: <sip:<Proxy>;lr;cme-nb=1>` bzw. `cme-nb=0123456789abcdef` an
-   LABs3; LABs3 bekommt nichts. RED vorher: „Route mit cme-nb=1 wirkt: LABs3 bekam die Nachricht (SIP/2.0 200 OK)“.
+   außerhalb des Notbetriebs eine MESSAGE mit `Route: <sip:<Proxy>;lr;telrise-nb=1>` bzw. `telrise-nb=0123456789abcdef` an
+   LABs3; LABs3 bekommt nichts. RED vorher: „Route mit telrise-nb=1 wirkt: LABs3 bekam die Nachricht (SIP/2.0 200 OK)“.
 2. **Notruf von jedem LAN-Gerät im Notbetrieb** (Entscheidung des Koordinators): Fehlt der `lokal`-Eintrag (neuer Port,
    Neustart, fremde Nummer), geht ein INVITE an ein Notrufziel trotzdem an die Notrufleitung, Absender =
    `notruf["standard"]` (nie die Nummer aus dem From). Andere Ziele bleiben 503. Erreichbar nur über `VOM_LAN`, also
@@ -128,7 +128,7 @@ Regel „jede Einstellung in der Oberfläche“: `STANDORTE` und `WG_NETZ` laufe
     (LEITUNG='1'): Gerät im Kontext von-leitung-1“, ebenso mit `OHNE_STANDORTE=1`; P15 „LABc: Kanal
     PJSIP/leitung-3-00000002 (LEITUNG='3'): Gerät im Kontext von-leitung-3“. GREEN: siehe „Tests“.
 - **Nachtrag N1 (aus dem Re-Review):** Die To-Prüfung lehnte das CANCEL der Fritz!Box ab: Der Proxy baut es per tm ohne
-  `X-CME-Leitung`, mit dem To des INVITE (Kürzel). Legte der Anrufer vor dem Annehmen auf, klingelte das Gerät weiter.
+  `X-Telrise-Leitung`, mit dem To des INVITE (Kürzel). Legte der Anrufer vor dem Annehmen auf, klingelte das Gerät weiter.
   CANCEL ist jetzt ausgenommen (es geht nur an eine bestehende Transaktion, `t_check_trans`). Ablauf **P16** (Fritz!Box
   legt vor dem Annehmen auf: LABs1 hört binnen 3 s auf, kein Kanal der Leitung, keine Ablehnung im Protokoll), RED:
   „LABs1 klingelt weiter … CANCEL mit Parameter line im To abgelehnt“. **A17** dasselbe für das Amt an der Zentrale
@@ -138,7 +138,7 @@ Regel „jede Einstellung in der Oberfläche“: `STANDORTE` und `WG_NETZ` laufe
 - **M2 Prüfwert-Geheimnis nicht in argv:** `NB_GEHEIM` wird nicht mehr per sed eingesetzt. Der Entrypoint schreibt
   `/run/kamailio/geheim_st` (umask 077, nur Hex-Zeichen aus `db/nb_geheim`, ohne Befehlszeile: `tr` liest die Datei
   über die Umleitung), Kamailio lädt es als htable `geheim` (db_text, wie `notruf_st`).
-- **M3 `cme-nb` in allen Route-Köpfen:** `NB_DIALOG` prüft `$(hdr(Route)[*])` statt nur den ersten Kopf. Kein eigener
+- **M3 `telrise-nb` in allen Route-Köpfen:** `NB_DIALOG` prüft `$(hdr(Route)[*])` statt nur den ersten Kopf. Kein eigener
   Ablauf mit doppeltem Record-Route (TCP-Notrufleitung); P7/P10 decken den bisherigen Weg ab.
 - **M9:** Meldungen in `tests/test_db.py` nennen Stand 7; `standort_proxy.daten()` ohne unbenutzte Verbindung;
   `transport-tcp`/`-tls` entstehen nicht mehr nur für Leitungen am Proxy (Test in `tests/test_waehlplan.py`), lange
@@ -185,7 +185,7 @@ Regel „jede Einstellung in der Oberfläche“: `STANDORTE` und `WG_NETZ` laufe
 
 ## Abweichungen vom Entwurf
 
-- Schnittstelle heißt `cme-wg` statt `wg0` (auf Servern mit eigenem WireGuard gibt es oft schon `wg0`).
+- Schnittstelle heißt `telrise-wg` statt `wg0` (auf Servern mit eigenem WireGuard gibt es oft schon `wg0`).
 - `WG_NETZ` steht in der `.env` (Standard `10.99.0`), nicht im DB-Dokument `standorte`; gesetzt wird es wie
   `STANDORTE` im Tab Einstellungen, Karte „Standorte“ (über den Agent, siehe Merge von main).
 - Notrufziele nur `110`/`112` (und `NOTRUF_TEST`), keine Schreibweisen `0110`/mit Vorwahl. Das ist dieselbe Regel wie
@@ -196,8 +196,8 @@ Regel „jede Einstellung in der Oberfläche“: `STANDORTE` und `WG_NETZ` laufe
 - Kein `save()` am Proxy: `lokal` merkt sich nur das anmeldende Gerät (die Antwort der Zentrale nennt alle Kontakte
   der Nummer, auch solche an der Zentrale).
 - Kürzel der Fritz!Box im Contact = `line`-Wert von Asterisk (Asterisk erkennt die Leitung zuerst am `line` im To).
-- Statt `X-CME-Standort` vom Proxy erkennt die Zentrale den Standort an der Tunneladresse (htable `standort`) und
-  das Gerät an `X-CME-Quelle`.
+- Statt `X-Telrise-Standort` vom Proxy erkennt die Zentrale den Standort an der Tunneladresse (htable `standort`) und
+  das Gerät an `X-Telrise-Quelle`.
 - `server_id` je Start zufällig (Proxy und Zentrale mit `ANLAGE=asterisk`): rtpengine hielt sonst Befehle nach einem
   Neustart von Kamailio für Wiederholungen (kein Ton).
 - Mehr Abläufe als P1–P9: P0 (Tunnel), P10 (Fälschungen), P11 (Neustart der Zentrale), P12 (gleiche LAN-Adresse an
@@ -223,9 +223,9 @@ Regel „jede Einstellung in der Oberfläche“: `STANDORTE` und `WG_NETZ` laufe
 ## Offen für T2/T3
 
 - Aus der Schlussprüfung, nicht behoben: **M1** Leitung nicht an den Standort gebunden (Zentrale prüft nicht, ob
-  `X-CME-Leitung`/Kürzel zu diesem Standort gehört; htable Leitung → Standort). **M4** `wg` löscht `cme-wg` beim
+  `X-Telrise-Leitung`/Kürzel zu diesem Standort gehört; htable Leitung → Standort). **M4** `wg` löscht `telrise-wg` beim
   Anhalten: jedes Neuerzeugen des Dienstes schickt alle Standorte für 10–70 s in den Notbetrieb. **M5** kein
-  Forwarding-Verbot zwischen `cme-wg` und dem LAN an beiden Enden (siehe auch T2 unten). **M6** `standort_abruf.py`
+  Forwarding-Verbot zwischen `telrise-wg` und dem LAN an beiden Enden (siehe auch T2 unten). **M6** `standort_abruf.py`
   erzwingt kein HTTPS (Token und Kennwort der Notrufleitung bei `http://` im Klartext). **M7** Dienst `wg` sieht das
   ganze Volume `softphone` (`flexisip-passwd`, `tls/`, `zentrale/`). **M8** kein Limit für 401 am Abruf (Token 256
   Bit, Ratenbegrenzung nur über Traefik).
@@ -250,9 +250,9 @@ Regel „jede Einstellung in der Oberfläche“: `STANDORTE` und `WG_NETZ` laufe
   Anlage über eine Umrechnung annimmt, ebenso stumm bleiben kann, ist ungeprüft (Anlage und Kamailio unverändert).
 - T2: Kopplung über die Oberfläche (Karte „Standorte“, Kopplungscode, `install.sh --standort`), `STANDORTE` beim
   ersten Koppeln selbst einschalten (der Schalter steht seit dem Merge in der Karte), Statusseite je Standort, Mail
-  bei Ausfall, eigenes Image `cme-wg` (braucht Workflow-Änderung).
-- T2: `wg` zwischen `ip link add` und erstem `syncconf` beendet → fremd wirkendes `cme-wg`, Neustartschleife; Zugriff
-  aus `cme-wg` ins LAN der Zentrale nicht gesperrt (Härtung).
+  bei Ausfall, eigenes Image `telrise-wg` (braucht Workflow-Änderung).
+- T2: `wg` zwischen `ip link add` und erstem `syncconf` beendet → fremd wirkendes `telrise-wg`, Neustartschleife; Zugriff
+  aus `telrise-wg` ins LAN der Zentrale nicht gesperrt (Härtung).
 - T3: echte Fritz!Box im Notbetrieb (nimmt sie ein INVITE mit Digest an, wenn die Anmeldung von Asterisk abgelaufen
   ist? sonst `uac_reg` im Proxy), echte Telefone (Gigaset) über den Tunnel, TCP zur Notrufleitung, Name statt IP für
   die Notrufleitung, `fr_timer` an echten Geräten beobachten.

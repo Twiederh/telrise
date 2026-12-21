@@ -14,7 +14,7 @@ from flask import jsonify, request
 import totp
 import traefik_dyn
 
-AUSSTELLER = "CME-Anlage"
+AUSSTELLER = "Telrise"
 BENUTZER = "admin"
 SPERRE = threading.Lock()      # jedes Lesen-Ändern-Schreiben des Dokuments anmeldung (Code, Zähler, Passwort)
 NEU_GUELTIG = 600              # ausstehendes Geheimnis (Einrichten) verfällt nach 10 min
@@ -164,7 +164,7 @@ def register(app, cfgdir, whoami, passwort_ok) -> None:
     try:
         traefik_dyn.netze_aus_env()
     except ValueError as e:
-        print(f"FEHLER: VERWALTUNG_NETZE ungültig ({e}) – cme-web behandelt jetzt ALLE Adressen außer HOST_IP als öffentlich "
+        print(f"FEHLER: VERWALTUNG_NETZE ungültig ({e}) – telrise behandelt jetzt ALLE Adressen außer HOST_IP als öffentlich "
               "(Verwaltung nur noch von außen mit zweitem Faktor, sonst gesperrt). Wert in .env korrigieren.", flush=True)
 
     def passwort_verlangen():

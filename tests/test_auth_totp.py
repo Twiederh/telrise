@@ -4,8 +4,8 @@ import os, sys, tempfile, time
 from pathlib import Path
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
-os.environ.setdefault("CME_SESSION_HOURS", "1")
-os.environ.setdefault("CME_SECRET_KEY", "test")
+os.environ.setdefault("TELRISE_SESSION_HOURS", "1")
+os.environ.setdefault("TELRISE_SECRET_KEY", "test")
 os.environ.pop("VERWALTUNG_NETZE", None)
 os.environ.pop("HOST_IP", None)
 ZERT = tempfile.mkdtemp()                  # PHONEAPP_DATA_DIR: Zertifikat in tls/ erst ab „extern einschalten“
@@ -46,27 +46,27 @@ check(totp.pruefen(RFC, totp.code(RFC, T), T, "kaputt") is None and totp.pruefen
       "kaputter letzter Zeitschritt: abgelehnt statt Absturz")
 
 # ---------- öffentliche Adresse ----------
-check(not zugriff.oeffentlich("192.168.1.5") and not zugriff.oeffentlich("10.1.2.3")
+check(not zugriff.oeffentlich("192.168.10.5") and not zugriff.oeffentlich("10.1.2.3")
       and not zugriff.oeffentlich("127.0.0.1") and not zugriff.oeffentlich("fd00::1")
-      and not zugriff.oeffentlich("::ffff:192.168.1.5"), "private Adressen")
+      and not zugriff.oeffentlich("::ffff:192.168.10.5"), "private Adressen")
 check(zugriff.oeffentlich("203.0.113.5") and zugriff.oeffentlich("2001:db8::1") and zugriff.oeffentlich("")
       and zugriff.oeffentlich("kaputt"), "öffentliche und unlesbare Adressen")
-os.environ["VERWALTUNG_NETZE"] = "192.168.7.0/24"
-check(zugriff.oeffentlich("192.168.1.5") and not zugriff.oeffentlich("192.168.7.9"), "VERWALTUNG_NETZE gilt")
-os.environ["VERWALTUNG_NETZE"] = "192.168.7.0/24,unsinn"
-check(zugriff.oeffentlich("192.168.7.9"), "ungültige Netzliste: alles öffentlich")
+os.environ["VERWALTUNG_NETZE"] = "192.168.40.0/24"
+check(zugriff.oeffentlich("192.168.10.5") and not zugriff.oeffentlich("192.168.40.9"), "VERWALTUNG_NETZE gilt")
+os.environ["VERWALTUNG_NETZE"] = "192.168.40.0/24,unsinn"
+check(zugriff.oeffentlich("192.168.40.9"), "ungültige Netzliste: alles öffentlich")
 for leer in ("", "  "):
     os.environ["VERWALTUNG_NETZE"] = leer
-    check(not zugriff.oeffentlich("192.168.1.5") and zugriff.oeffentlich("203.0.113.5"), f"VERWALTUNG_NETZE={leer!r}: Standardnetze")
+    check(not zugriff.oeffentlich("192.168.10.5") and zugriff.oeffentlich("203.0.113.5"), f"VERWALTUNG_NETZE={leer!r}: Standardnetze")
 os.environ.pop("VERWALTUNG_NETZE")
 check(zugriff.oeffentlich("172.31.0.1"), "Gateway des Docker-Netzes (aus TRAEFIK_IP) gilt als öffentlich")
 check(not zugriff.oeffentlich("172.31.0.11") and not zugriff.oeffentlich("172.30.0.1"), "übrige Adressen im Docker-Netz privat")
 os.environ["HOST_IP"] = "198.51.100.7"     # VPS: öffentliche Adresse des Servers (SSH-Tunnel kommt von ihr)
 check(not zugriff.oeffentlich("198.51.100.7") and zugriff.oeffentlich("198.51.100.8"), "HOST_IP zählt als Verwaltungsnetz")
-os.environ["VERWALTUNG_NETZE"] = "192.168.7.0/24"
+os.environ["VERWALTUNG_NETZE"] = "192.168.40.0/24"
 check(not zugriff.oeffentlich("198.51.100.7"), "HOST_IP auch mit eigener VERWALTUNG_NETZE")
 os.environ["VERWALTUNG_NETZE"] = "unsinn"
-check(not zugriff.oeffentlich("198.51.100.7") and zugriff.oeffentlich("192.168.1.5"),
+check(not zugriff.oeffentlich("198.51.100.7") and zugriff.oeffentlich("192.168.10.5"),
       "ungültige Netzliste: alles öffentlich außer HOST_IP")
 os.environ.pop("VERWALTUNG_NETZE")
 os.environ["HOST_IP"] = "172.31.0.1"
@@ -85,7 +85,7 @@ for _ in range(4):
     zugriff.PAUSEN.release()
 
 # ---------- Anwendung ----------
-LAN, AUSSEN = "192.168.1.5", "203.0.113.5"
+LAN, AUSSEN = "192.168.10.5", "203.0.113.5"
 PW = "eigenes-passwort"
 
 
@@ -98,7 +98,7 @@ def app_mit(cfg, web_pass="", einmal=True):
     def daten():
         return {"ok": True}
 
-    @app.get("/hooks/ip")      # offener Pfad: zeigt, welche Adresse cme-web sieht
+    @app.get("/hooks/ip")      # offener Pfad: zeigt, welche Adresse telrise sieht
     def ip():
         return {"ip": auth.client_ip(request), "schema": request.scheme}
     return app
@@ -137,8 +137,8 @@ check(r.get_json() == {"ip": AUSSEN, "schema": "http"}, "X-Forwarded-* von ander
 r = client(app, LAN).get("/hooks/ip", headers={"X-Forwarded-For": "8.8.8.8"})
 check(r.get_json()["ip"] == LAN, "auch aus dem LAN kein XFF ohne Traefik")
 
-# Echter Server (waitress wie in cme_web.main): waitress 3 verwirft X-Forwarded-* von sich aus, ohne die Optionen aus
-# auth.waitress_optionen sah cme-web hinter Traefik nur Traefiks Adresse (alle Anfragen „privat“, Ende-zu-Ende I11).
+# Echter Server (waitress wie in telrise.main): waitress 3 verwirft X-Forwarded-* von sich aus, ohne die Optionen aus
+# auth.waitress_optionen sah telrise hinter Traefik nur Traefiks Adresse (alle Anfragen „privat“, Ende-zu-Ende I11).
 import threading, urllib.error, urllib.request, waitress
 os.environ["TRAEFIK_IP"] = "127.0.0.1"          # der Test verbindet sich von 127.0.0.1, wie Traefik von TRAEFIK_IP
 ew = app_mit(cfg)
@@ -180,7 +180,7 @@ check(ueber_waitress(ew, {}, 18472) == {"ip": "127.0.0.1", "schema": "http"},
       "ohne die Optionen verwirft waitress X-Forwarded-* (Ursache des Fehlers)")
 
 # Gefälschte X-Forwarded-* von einer Adresse, die nicht TRAEFIK_IP ist, kommen zwar durch waitress, aber
-# _NurVonTraefik übernimmt sie nicht (würde es umgangen, sähe cme-web hier die gefälschten Werte)
+# _NurVonTraefik übernimmt sie nicht (würde es umgangen, sähe telrise hier die gefälschten Werte)
 os.environ["TRAEFIK_IP"] = "10.9.9.9"
 fremd = app_mit(cfg)
 
@@ -201,7 +201,7 @@ check(d == {"host": "127.0.0.1:18473"}, f"gefälschter X-Forwarded-Host bleibt w
 # umgekehrt: 127.0.0.1 ist öffentlich (VERWALTUNG_NETZE ohne 127/8) und gibt sich als LAN-Adresse aus
 os.environ["VERWALTUNG_NETZE"] = "192.168.0.0/16"
 s, d = anfrage(18473, kopf={"X-Forwarded-For": LAN})
-check(d.get("ip") == "127.0.0.1", f"gefälschte LAN-Adresse: cme-web sieht die echte ({d})")
+check(d.get("ip") == "127.0.0.1", f"gefälschte LAN-Adresse: telrise sieht die echte ({d})")
 s, d = anfrage(18473, "/auth/local", kopf={"X-Forwarded-For": LAN}, daten={"username": "admin", "password": PW})
 check(s == 403 and d.get("error") == zugriff.NUR_HTTPS, f"Anmeldung mit gefälschter LAN-Adresse: 403 ({s} {d})")
 s, d = anfrage(18473, "/api/daten", kopf={"X-Forwarded-For": LAN})
@@ -258,7 +258,7 @@ check(lan.post("/api/zugriff/totp/bestaetigen", json={"code": "123456"}).status_
 r = lan.post("/api/zugriff/totp/start", json={})
 j = r.get_json()
 geheim = j["geheimnis"]
-check(r.status_code == 200 and j["otpauth"] == f"otpauth://totp/CME-Anlage:admin?secret={geheim}&issuer=CME-Anlage",
+check(r.status_code == 200 and j["otpauth"] == f"otpauth://totp/Telrise:admin?secret={geheim}&issuer=Telrise",
       "Start: otpauth-URL")
 try:
     import segno  # noqa: F401
@@ -438,17 +438,17 @@ check(nicht.put("/api/zugriff", json={"extern": False}).status_code == 403, "Nic
 check(nicht.delete("/api/zugriff/totp", json={"passwort": PW}).status_code == 403, "Nicht-Admin: DELETE 403")
 check(client(app, LAN).get("/api/zugriff").status_code == 401, "ohne Anmeldung: 401")
 
-# ---------- mit CME_WEB_PASS: wie bisher ----------
+# ---------- mit TELRISE_WEB_PASS: wie bisher ----------
 from werkzeug.middleware.proxy_fix import ProxyFix
 cfg2 = Path(tempfile.mkdtemp())
 for einmal in (True, False):
     a = app_mit(cfg2, web_pass="x", einmal=einmal)
-    check(isinstance(a.wsgi_app, ProxyFix), f"CME_WEB_PASS (einmal_dir={einmal}): ProxyFix wie bisher")
+    check(isinstance(a.wsgi_app, ProxyFix), f"TELRISE_WEB_PASS (einmal_dir={einmal}): ProxyFix wie bisher")
     c = client(a, AUSSEN)
     check(c.get("/hooks/ip", headers={"X-Forwarded-For": "8.8.8.8"}).get_json()["ip"] == "8.8.8.8",
-          "CME_WEB_PASS: XFF von jeder Adresse wie bisher")
-    check(login(c, "x").status_code == 200, "CME_WEB_PASS: Anmeldung von außen ohne Code")
+          "TELRISE_WEB_PASS: XFF von jeder Adresse wie bisher")
+    check(login(c, "x").status_code == 200, "TELRISE_WEB_PASS: Anmeldung von außen ohne Code")
     for m, p in (("get", "/api/zugriff"), ("put", "/api/zugriff"), ("post", "/api/zugriff/totp/start"),
                  ("post", "/api/zugriff/totp/bestaetigen"), ("delete", "/api/zugriff/totp")):
-        check(getattr(c, m)(p, json={}).status_code == 404, f"CME_WEB_PASS: {m.upper()} {p} 404")
+        check(getattr(c, m)(p, json={}).status_code == 404, f"TELRISE_WEB_PASS: {m.upper()} {p} 404")
 print("alles ok")

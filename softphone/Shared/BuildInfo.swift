@@ -7,7 +7,7 @@ enum BuildInfo {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
     }
     static var details: String {
-        let info = Bundle.main.object(forInfoDictionaryKey: "CMEBuildInfo") as? String ?? ""
+        let info = Bundle.main.object(forInfoDictionaryKey: "TelriseBuildInfo") as? String ?? ""
         if !info.isEmpty && info != "Xcode" { return info }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         return "Build \(build) (Xcode)"

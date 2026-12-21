@@ -4,14 +4,14 @@ import json, os, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
                   SIP_GW_NAME="", MENUE_SPRACHE_ERSATZ="0.2")
 os.environ.pop("CME_HOST", None)
 os.environ.pop("KI_AGENT_URL", None)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import anlage_asterisk
-import cme_web
+import telrise
 import ki_einstellung
 import modul
 
@@ -31,7 +31,7 @@ class Ami:
 
 anlage_asterisk.ami_verbindung = lambda: Ami()
 anlage_asterisk.Halten.start = lambda self: None
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 an = app.config["ANLAGE"]
 for nr, name in (("21", "Thomas"), ("22", "Petra")):
@@ -190,18 +190,18 @@ def leitung() -> int:
 
 def test_ki_ziel_pruefen():
     l = leitung()
-    s, j = rput("+4961874191280", neu=True, leitung=l, ziel="ki")
+    s, j = rput("+4930274191280", neu=True, leitung=l, ziel="ki")
     check(s == 200, f"Ziel ki gespeichert {j}")
-    s, j = rput("+4961874191281", neu=True, leitung=l, ziel="ki:21")
+    s, j = rput("+4930274191281", neu=True, leitung=l, ziel="ki:21")
     check(s == 200, f"Ziel ki:21 gespeichert {j}")
-    s, j = rput("+4961874191282", neu=True, leitung=l, ziel="ki:99")
+    s, j = rput("+4930274191282", neu=True, leitung=l, ziel="ki:99")
     check(s == 400 and "Das Ziel" in j["error"], f"ki:99 abgelehnt {j}")
-    s, j = rput("+4961874191282", neu=True, leitung=l, ziel="ki:")
+    s, j = rput("+4930274191282", neu=True, leitung=l, ziel="ki:")
     check(s == 400, "ki: ohne Anschluss abgelehnt")
     alt = modul.aus
     modul.aus = lambda db, agent=None: {"ki"}
     try:
-        s, j = rput("+4961874191282", neu=True, leitung=l, ziel="ki")
+        s, j = rput("+4930274191282", neu=True, leitung=l, ziel="ki")
         check(s == 400 and "KI-Empfang" in j["error"] and "ausgeschaltet" in j["error"], f"Modul aus: {j}")
     finally:
         modul.aus = alt
@@ -215,7 +215,7 @@ def test_wählplan_daten_ki():
     put(an=True)
     check(modul.fuer_waehlplan(an.daten(), {"ki"}).ki is False, "Modul aus: Daten.ki falsch (Rückfall)")
     check(an.daten().ki_rueckfall == "21", f"Daten.ki_rueckfall: Anschluss der Rückfall-Person {an.daten().ki_rueckfall!r}")
-    check(modul.nutzer("ki", an.daten()) == ["Rufnummer +4961874191280", "Rufnummer +4961874191281"],
+    check(modul.nutzer("ki", an.daten()) == ["Rufnummer +4930274191280", "Rufnummer +4930274191281"],
           f"nutzer: {modul.nutzer('ki', an.daten())}")
 
 
@@ -240,7 +240,7 @@ def test_anschluss_loeschen_ki():
     check(r.status_code == 400 and "KI-Empfang (Petra)" in r.get_json()["error"], f"Person: {r.get_json()}")
     r = c.delete("/api/anlage/anschluss/21")
     e = r.get_json()["error"]
-    check(r.status_code == 400 and "KI-Empfang (Thomas)" in e and "Rufnummer +4961874191281" in e, f"Person und Vorauswahl: {e}")
+    check(r.status_code == 400 and "KI-Empfang (Thomas)" in e and "Rufnummer +4930274191281" in e, f"Person und Vorauswahl: {e}")
 
 
 def test_tab_skript():

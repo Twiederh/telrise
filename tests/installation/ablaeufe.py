@@ -1,8 +1,8 @@
-"""Abläufe des Ende-zu-Ende-Tests der Installation, laufen im „Server“ (Container cmeinst-server, siehe los.sh) als
+"""Abläufe des Ende-zu-Ende-Tests der Installation, laufen im „Server“ (Container telriseinst-server, siehe los.sh) als
 root, nur Standardbibliothek. Umgebung von los.sh: ALT, NEU, KAPUTT (Versionen = Image-Tags), REGISTRY (<ip>:<port>),
 TRAEFIK_BILD (Traefik in der Registry), PEBBLE (ACME-Adresse der Test-CA), NAME (Name des Servers bei Pebble).
 
-Reihenfolge: I1 Installation, I3 Passwort (vor I2: ohne eigenes Passwort lässt cme-web keine API-Aufrufe zu, der
+Reihenfolge: I1 Installation, I3 Passwort (vor I2: ohne eigenes Passwort lässt telrise keine API-Aufrufe zu, der
 Anschluss für I2 braucht sie), I2 zweiter Lauf, I4 Modul, I5 Update, I6 kaputtes Update, I7 Zurück, I8 (Server-Seite;
 die Netz-Seite prüft los.sh von einem anderen Container aus), I9 vorbereiten (VERWALTUNG_NETZE ohne das äußere Netz).
 Dann prüft los.sh I9 von außen (tests/installation/pruefer.py) und ruft `ablaeufe.py i10` auf: I10 Zertifikat per
@@ -42,24 +42,24 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-ZIEL = Path("/opt/cme-anlage")
-QUELLE = ZIEL / "quelle"          # unter CME_ZIEL: der Agent sieht den Ordner unter demselben Pfad
+ZIEL = Path("/opt/telrise")
+QUELLE = ZIEL / "quelle"          # unter TELRISE_ZIEL: der Agent sieht den Ordner unter demselben Pfad
 ALT, NEU, KAPUTT = os.environ["ALT"], os.environ["NEU"], os.environ["KAPUTT"]
 REGISTRY = os.environ["REGISTRY"]
 INSTALL_UMGEBUNG = {
-    "CME_ZIEL": str(ZIEL),
-    "CME_QUELLE": str(QUELLE),
-    "IMAGE_PREFIX": f"{REGISTRY}/twiederh",
+    "TELRISE_ZIEL": str(ZIEL),
+    "TELRISE_QUELLE": str(QUELLE),
+    "IMAGE_PREFIX": f"{REGISTRY}/example",
     "AGENT_REGISTRY_HTTP": "1",
-    "CME_PRUEFUNG_ARCH": "0",
+    "TELRISE_PRUEFUNG_ARCH": "0",
     "AGENT_GESUND_WARTEN": "120",
     "TRAEFIK_IMAGE": os.environ["TRAEFIK_BILD"],
 }
 # Nur für den Test, landen in I1 in .env: lego fragt Pebble statt Let's Encrypt und traut dessen Test-CA. Die Datei
-# legt I9 ins Volume config (cme-web: /data/asterisk).
-TEST_UMGEBUNG = {"CME_ACME_SERVER": os.environ["PEBBLE"], "LEGO_CA_CERTIFICATES": "/data/asterisk/pebble-ca.pem"}
+# legt I9 ins Volume config (telrise: /data/asterisk).
+TEST_UMGEBUNG = {"TELRISE_ACME_SERVER": os.environ["PEBBLE"], "LEGO_CA_CERTIFICATES": "/data/asterisk/pebble-ca.pem"}
 NAME = os.environ["NAME"]
-ZUSTAND = Path("/tmp/cmeinst-zustand.json")
+ZUSTAND = Path("/tmp/telriseinst-zustand.json")
 AUFTRAG_FRIST = 900
 
 
@@ -127,7 +127,7 @@ def warten(bedingung, frist, takt=3):
         time.sleep(takt)
 
 
-# -- cme-web -----------------------------------------------------------------------------------------------------
+# -- telrise -----------------------------------------------------------------------------------------------------
 
 class _OhneUmleitung(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -223,13 +223,13 @@ def auftrag_abwarten(aid):
 
 def agent_auf(sha):
     """Der Nachfolger hat den Agent mit dem Image der Version neu erstellt, und er antwortet."""
-    return warten(lambda: (inspect("cme-anlage-agent", "{{.Config.Image}}") or "").endswith(":" + sha)
+    return warten(lambda: (inspect("telrise-agent", "{{.Config.Image}}") or "").endswith(":" + sha)
                   and agent("GET", "/status")[0] == 200, 180)
 
 
 def anmeldung_zaehler():
-    """Fehlversuche und Sperre aus dem DB-Dokument `anmeldung` (gelesen im laufenden cme-web, ohne Geheimnisse)"""
-    rc, out = befehl(["docker", "exec", "-e", "PYTHONPATH=/app", "cme-anlage-web", "python3", "-c",
+    """Fehlversuche und Sperre aus dem DB-Dokument `anmeldung` (gelesen im laufenden telrise, ohne Geheimnisse)"""
+    rc, out = befehl(["docker", "exec", "-e", "PYTHONPATH=/app", "telrise-web", "python3", "-c",
                       "import json, os; from db import open_db; "
                       "d = open_db(os.environ.get('VM_CONFIG_DIR', '/data/asterisk')).get('anmeldung', {}); "
                       "print(json.dumps({k: d.get(k) for k in ('fehl_passwort', 'fehl_code', 'sperre_bis')}))"])
@@ -257,14 +257,14 @@ def volume_von(container, ziel):
 def im_volume(volume, *befehl_):
     """Befehl in einem kurzlebigen Container mit dem Volume unter /v (Image der Version alt, nur lesend)."""
     rc, out = befehl(["docker", "run", "--rm", "--network", "none", "-v", f"{volume}:/v:ro", "--entrypoint",
-                      befehl_[0], f"{REGISTRY}/twiederh/cme-web:{ALT}", *befehl_[1:]])
+                      befehl_[0], f"{REGISTRY}/example/telrise:{ALT}", *befehl_[1:]])
     if rc != 0:
         raise Gescheitert(f"{befehl_} im Volume {volume}: {out}")
     return out
 
 
 def web_version_label():
-    return inspect("cme-anlage-web", '{{index .Config.Labels "cmeinst.version"}}')
+    return inspect("telrise-web", '{{index .Config.Labels "telriseinst.version"}}')
 
 
 # -- Abläufe -----------------------------------------------------------------------------------------------------
@@ -280,23 +280,23 @@ def i1():
     pruefe(web.gesund(), "I1", "/healthz antwortet nicht mit 200")
     e = env()
     pruefe(e.get("IMAGE_TAG") == ALT, "I1", f"IMAGE_TAG {e.get('IMAGE_TAG')} statt alt")
-    pruefe(inspect("cme-anlage-agent", "{{.State.Running}}") == "true", "I1", "Agent läuft nicht")
+    pruefe(inspect("telrise-agent", "{{.State.Running}}") == "true", "I1", "Agent läuft nicht")
     # Testeinstellungen dauerhaft in .env: Der Agent wird nach Update und Zurück neu erstellt, dabei liest Compose sie
     # aus .env (der Nachfolger kennt die Umgebung von install.sh nicht). Danach ist .env für I2 fest.
     with open(ZIEL / ".env", "a") as f:
-        for k in ("CME_QUELLE", "AGENT_REGISTRY_HTTP", "AGENT_GESUND_WARTEN"):
+        for k in ("TELRISE_QUELLE", "AGENT_REGISTRY_HTTP", "AGENT_GESUND_WARTEN"):
             f.write(f"{k}={INSTALL_UMGEBUNG[k]}\n")
         for k, v in TEST_UMGEBUNG.items():
             f.write(f"{k}={v}\n")
     pruefe(e.get("TRAEFIK_IMAGE") == INSTALL_UMGEBUNG["TRAEFIK_IMAGE"], "I1", "TRAEFIK_IMAGE nicht in .env")
-    pruefe(inspect("cme-anlage-traefik", "{{.State.Running}}") == "true", "I1", "Traefik läuft nicht")
+    pruefe(inspect("telrise-traefik", "{{.State.Running}}") == "true", "I1", "Traefik läuft nicht")
     schritt("I1", f"Installation Exit 0, /healthz 200, Einmal-Passwort in der Ausgabe, Version alt ({ALT[:7]})")
     return web, m.group(1)
 
 
 def i1b(einmal):
     """Zweiter Lauf, bevor jemand sich anmeldet: dasselbe Einmal-Passwort, Datei unverändert."""
-    config = volume_von("cme-anlage-web", "/data/asterisk")
+    config = volume_von("telrise-web", "/data/asterisk")
     vorher = im_volume(config, "cat", "/v/einmal-passwort")
     pruefe(vorher.strip() == einmal, "I1b", "Datei einmal-passwort passt nicht zur Ausgabe")
     rc, out = installieren()
@@ -320,9 +320,9 @@ def i3(web, einmal):
     pruefe(s == 401, "I3", f"Einmal-Passwort nach dem eigenen: {s} statt 401")
     s, d = web.anmelden(eigen)
     pruefe(s == 200 and d.get("passwort_setzen") is False, "I3", f"Anmeldung mit eigenem Passwort: {s} {d}")
-    dateien = im_volume(volume_von("cme-anlage-web", "/data/asterisk"), "ls", "/v").split()
-    pruefe("cme-web.db" in dateien and "einmal-passwort" not in dateien, "I3",
-           f"im Volume config: {dateien} (verlangt: cme-web.db da, einmal-passwort weg)")
+    dateien = im_volume(volume_von("telrise-web", "/data/asterisk"), "ls", "/v").split()
+    pruefe("telrise.db" in dateien and "einmal-passwort" not in dateien, "I3",
+           f"im Volume config: {dateien} (verlangt: telrise.db da, einmal-passwort weg)")
     schritt("I3", "Anmeldung mit Einmal-Passwort, eigenes gesetzt, Einmal-Passwort danach abgelehnt (401)")
     return eigen
 
@@ -348,12 +348,12 @@ def i4():
     pruefe(agent_bereit(), "I4", "Agent antwortet nicht")
     s, d = agent("PUT", "/module", {"an": ["sprache"]}, frist=600)
     pruefe(s == 200, "I4", f"Modul sprache an: {s} {d}")
-    pruefe(warten(lambda: inspect("cme-anlage-sprache", "{{.State.Running}}") == "true", 60), "I4",
-           "cme-anlage-sprache läuft nicht")
+    pruefe(warten(lambda: inspect("telrise-sprache", "{{.State.Running}}") == "true", 60), "I4",
+           "telrise-sprache läuft nicht")
     pruefe("COMPOSE_PROFILES=sprache" in (ZIEL / ".env").read_text().splitlines(), "I4", "COMPOSE_PROFILES nicht gesetzt")
     s, d = agent("PUT", "/module", {"an": []}, frist=600)
     pruefe(s == 200, "I4", f"Modul sprache aus: {s} {d}")
-    pruefe(inspect("cme-anlage-sprache", "{{.State.Status}}") is None, "I4", "cme-anlage-sprache noch vorhanden")
+    pruefe(inspect("telrise-sprache", "{{.State.Status}}") is None, "I4", "telrise-sprache noch vorhanden")
     schritt("I4", "Modul sprache an → Container läuft, aus → Container weg")
 
 
@@ -366,7 +366,7 @@ def i5(web, eigen):
     pruefe(agent_auf(NEU), "I5", "Agent nicht auf neu erneuert")
     s, st = agent("GET", "/status")
     pruefe(st.get("version") == NEU, "I5", f"Version {st.get('version')} statt neu")
-    pruefe(web_version_label() == "neu", "I5", f"cme-web nicht aus dem neuen Image (Label {web_version_label()!r})")
+    pruefe(web_version_label() == "neu", "I5", f"telrise nicht aus dem neuen Image (Label {web_version_label()!r})")
     pruefe(warten(web.gesund, 120), "I5", "/healthz nach dem Update")
     s, d = web.anmelden(eigen)
     pruefe(s == 200, "I5", f"Anmeldung nach dem Update: {s} {d}")
@@ -381,8 +381,8 @@ def i5(web, eigen):
 
 
 def i6(web, eigen):
-    config = volume_von("cme-anlage-web", "/data/asterisk")
-    aufnahmen = volume_von("cme-anlage-web", "/data/aufnahme")
+    config = volume_von("telrise-web", "/data/asterisk")
+    aufnahmen = volume_von("telrise-web", "/data/aufnahme")
     pruefe({"21", "22"} <= web.anschluesse(), "I6", "vorher: Anschlüsse 21/22 fehlen")
     pruefe("kaputt-war-hier" not in im_volume(config, "ls", "/v").split(), "I6", "Markierung schon vorher da")
     quelle(KAPUTT, NEU, ALT)
@@ -395,7 +395,7 @@ def i6(web, eigen):
     s, st = agent("GET", "/status")
     pruefe(st.get("version") == NEU, "I6", f"Version {st.get('version')} statt neu")
     pruefe(env().get("IMAGE_TAG") == NEU, "I6", "IMAGE_TAG in .env nicht zurück")
-    pruefe((inspect("cme-anlage-web", "{{.Config.Image}}") or "").endswith(":" + NEU), "I6", "cme-web nicht auf neu")
+    pruefe((inspect("telrise-web", "{{.Config.Image}}") or "").endswith(":" + NEU), "I6", "telrise nicht auf neu")
     pruefe(warten(web.gesund, 120), "I6", "/healthz nach dem Zurück")
     s, d = web.anmelden(eigen)
     pruefe(s == 200, "I6", f"Anmeldung nach dem Zurück: {s} {d}")
@@ -418,7 +418,7 @@ def i7(web, eigen):
     pruefe(agent_auf(ALT), "I7", "Agent nicht auf alt erneuert")
     s, st = agent("GET", "/status")
     pruefe(st.get("version") == ALT, "I7", f"Version {st.get('version')} statt alt")
-    pruefe(not web_version_label(), "I7", "cme-web noch aus dem neuen Image")
+    pruefe(not web_version_label(), "I7", "telrise noch aus dem neuen Image")
     pruefe(warten(web.gesund, 120), "I7", "/healthz nach dem Zurück")
     s, d = web.anmelden(eigen)
     pruefe(s == 200, "I7", f"Anmeldung nach dem Zurück: {s} {d}")
@@ -441,17 +441,17 @@ def i8_server():
 # -- B2: Zugriff, Zertifikat, zweiter Faktor --------------------------------------------------------------------
 
 def in_volume_schreiben(volume, pfad, inhalt):
-    """Datei ins Volume (lesbar für alle, cme-web läuft als uid 10001)"""
+    """Datei ins Volume (lesbar für alle, telrise läuft als uid 10001)"""
     r = subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "--user", "0", "-v", f"{volume}:/v",
-                        "--entrypoint", "sh", f"{REGISTRY}/twiederh/cme-web:{ALT}", "-c",
+                        "--entrypoint", "sh", f"{REGISTRY}/example/telrise:{ALT}", "-c",
                         f'cat >"/v/{pfad}" && chmod 0644 "/v/{pfad}"'], input=inhalt, capture_output=True, timeout=120)
     if r.returncode != 0:
         raise Gescheitert(f"{pfad} ins Volume {volume}: {r.stderr.decode(errors='replace')}")
 
 
 def traefik_datei():
-    """Dynamische Datei von Traefik (cme.yml, JSON), wie cme-web sie geschrieben hat"""
-    return json.loads(im_volume(volume_von("cme-anlage-traefik", "/data/traefik"), "cat", "/v/dyn/cme.yml"))
+    """Dynamische Datei von Traefik (telrise.yml, JSON), wie telrise sie geschrieben hat"""
+    return json.loads(im_volume(volume_von("telrise-traefik", "/data/traefik"), "cat", "/v/dyn/telrise.yml"))
 
 
 def env_von(container):
@@ -483,7 +483,7 @@ def von_pebble(z):
 def i9_vorbereiten(web, eigen):
     """Nur das innere Netz des Servers und localhost gelten als Verwaltungsnetze: Das äußere Testnetz (Prüfer) ist
     öffentlich. Die eigene Adresse (Anfragen des Servers an HOST_IP:8080 kommen mit Absender HOST_IP an, wie über
-    einen SSH-Tunnel) steht nicht in der Liste: cme-web nimmt sie immer dazu (VPS, Finding 1 der Fix-Welle)."""
+    einen SSH-Tunnel) steht nicht in der Liste: telrise nimmt sie immer dazu (VPS, Finding 1 der Fix-Welle)."""
     e = env()
     netze = f"{e['NETZ']}.0/24,127.0.0.0/8"
     pruefe(agent_bereit(), "I9", "Agent antwortet nicht")
@@ -491,19 +491,19 @@ def i9_vorbereiten(web, eigen):
     pruefe(s == 202 and d.get("auftrag"), "I9", f"VERWALTUNG_NETZE setzen: {s} {d}")
     a = auftrag_abwarten(d["auftrag"])
     pruefe(a["zustand"] == "fertig", "I9", f"Auftrag VERWALTUNG_NETZE: {a}")
-    pruefe(env_von("cme-anlage-web").get("VERWALTUNG_NETZE") == netze, "I9", "cme-web nicht mit VERWALTUNG_NETZE neu erzeugt")
+    pruefe(env_von("telrise-web").get("VERWALTUNG_NETZE") == netze, "I9", "telrise nicht mit VERWALTUNG_NETZE neu erzeugt")
     pruefe(warten(web.gesund, 120), "I9", "/healthz nach dem Setzen")
 
     def liste_neu():
-        lan = traefik_datei()["http"]["middlewares"]["cme-lan"]["ipAllowList"]["sourceRange"]
+        lan = traefik_datei()["http"]["middlewares"]["telrise-lan"]["ipAllowList"]["sourceRange"]
         return f"{e['HOST_IP']}/32" in lan and not any(n.startswith("172.16.") for n in lan)
     pruefe(warten(liste_neu, 60), "I9", "Traefik-Datei ohne die neuen Netze")
     s, d = web.anmelden(eigen)
     pruefe(s == 200, "I9", f"Anmeldung aus dem Server (HOST_IP:8080): {s} {d}")
     with urllib.request.urlopen(web.basis + "/", timeout=20) as a:      # Umleitung auf /login, die Seite selbst
         pruefe(a.status == 200, "I9", f"http://HOST_IP:8080/ aus dem Server: {a.status}")
-    # Test-CA für lego (Ablauf I10); cme-web liest sie erst beim Ausstellen
-    in_volume_schreiben(volume_von("cme-anlage-web", "/data/asterisk"), "pebble-ca.pem",
+    # Test-CA für lego (Ablauf I10); telrise liest sie erst beim Ausstellen
+    in_volume_schreiben(volume_von("telrise-web", "/data/asterisk"), "pebble-ca.pem",
                         Path("/pebble/ca.pem").read_bytes())
     time.sleep(3)       # Traefik beobachtet die Datei, liest sie aber nicht im selben Augenblick
     schritt("I9", f"vorbereitet: VERWALTUNG_NETZE={netze} (ohne HOST_IP), Traefik-Datei mit HOST_IP/32, aus dem "
@@ -511,20 +511,20 @@ def i9_vorbereiten(web, eigen):
 
 
 def i10(web, eigen):
-    pruefe({k: env_von("cme-anlage-web").get(k) for k in TEST_UMGEBUNG} == TEST_UMGEBUNG, "I10",
-           f"cme-web ohne die Testumgebung für lego: {env_von('cme-anlage-web')}")
-    traefik_start = inspect("cme-anlage-traefik", "{{.State.StartedAt}}")
+    pruefe({k: env_von("telrise-web").get(k) for k in TEST_UMGEBUNG} == TEST_UMGEBUNG, "I10",
+           f"telrise ohne die Testumgebung für lego: {env_von('telrise-web')}")
+    traefik_start = inspect("telrise-traefik", "{{.State.StartedAt}}")
     s, d = web.anmelden(eigen)
     pruefe(s == 200, "I10", f"Anmeldung: {s} {d}")
     s, d = web.ruf("POST", "/api/acme", {"methode": "http", "domains": NAME, "email": "x@example.de", "auto": True})
     pruefe(s == 200 and d.get("ok"), "I10", f"Einstellungen speichern: {s} {d}")
     s, d = web.ruf("POST", "/api/acme/issue", {})
     pruefe(s == 200 and d.get("ok"), "I10", f"Ausstellen: {s} {d}")
-    # Nach der Ausstellung setzt cme-web über den Agent SIP_GW_NAME: Kamailio und cme-web werden neu erzeugt
-    if not warten(lambda: env_von("cme-anlage-kamailio").get("SIP_GW_NAME") == NAME
-                  and env_von("cme-anlage-kamailio").get("SIP_PUBLIC_DOMAIN") == NAME
-                  and env_von("cme-anlage-web").get("SIP_GW_NAME") == NAME
-                  and inspect("cme-anlage-kamailio", "{{.State.Running}}") == "true", 400, takt=5):
+    # Nach der Ausstellung setzt telrise über den Agent SIP_GW_NAME: Kamailio und telrise werden neu erzeugt
+    if not warten(lambda: env_von("telrise-kamailio").get("SIP_GW_NAME") == NAME
+                  and env_von("telrise-kamailio").get("SIP_PUBLIC_DOMAIN") == NAME
+                  and env_von("telrise-web").get("SIP_GW_NAME") == NAME
+                  and inspect("telrise-kamailio", "{{.State.Running}}") == "true", 400, takt=5):
         try:
             stand = web.ruf("GET", "/api/acme")
         except (OSError, urllib.error.URLError) as x:
@@ -535,18 +535,18 @@ def i10(web, eigen):
     pruefe(s == 200, "I10", f"Anmeldung nach dem Neuerzeugen: {s} {d}")
     s, d = web.ruf("GET", "/api/acme")
     c = d.get("cert") or {}
-    pruefe(s == 200 and c.get("names") == [NAME] and "Pebble" in c.get("issuer", ""), "I10", f"Zertifikat in cme-web: {d}")
+    pruefe(s == 200 and c.get("names") == [NAME] and "Pebble" in c.get("issuer", ""), "I10", f"Zertifikat in telrise: {d}")
     z443, z5061 = {}, {}
     pruefe(warten(lambda: von_pebble(z443.update(zert(443, NAME) or {}) or z443), 60, takt=2), "I10",
            f"443 liefert nicht das Zertifikat von Pebble: {z443}")
     pruefe(warten(lambda: von_pebble(z5061.update(zert(5061) or {}) or z5061), 90, takt=3), "I10",
-           f"Kamailio (5061) liefert nicht das Zertifikat von Pebble: {z5061} (Protokoll: docker logs cme-anlage-kamailio)")
+           f"Kamailio (5061) liefert nicht das Zertifikat von Pebble: {z5061} (Protokoll: docker logs telrise-kamailio)")
     schritt("I10", f"ausgestellt per HTTP-01: 443 und 5061 mit {z443['issuer']}, Name {NAME}, Seriennummer "
             f"{z443['serial'][:12]}…; Kamailio mit SIP_GW_NAME neu erzeugt")
 
     # Zweite Ausstellung: kein Neustart, neue Seriennummer auf 443 binnen 30 s, Kamailio per tls.reload
-    kamailio_start = inspect("cme-anlage-kamailio", "{{.State.StartedAt}}")
-    traefik_start2 = inspect("cme-anlage-traefik", "{{.State.StartedAt}}")
+    kamailio_start = inspect("telrise-kamailio", "{{.State.StartedAt}}")
+    traefik_start2 = inspect("telrise-traefik", "{{.State.StartedAt}}")
     _, d = web.ruf("GET", "/api/acme")
     zeit_vorher = (d.get("state") or {}).get("time")
     s, d = web.ruf("POST", "/api/acme/issue", {})
@@ -574,9 +574,9 @@ def i10(web, eigen):
     pruefe(warten(lambda: von_pebble(neu5061.update(zert(5061) or {}) or neu5061)
                   and neu5061["serial"] == neu443["serial"], 90, takt=3), "I10",
            f"5061: neues Zertifikat nicht übernommen ({neu5061}, erwartet {neu443['serial']})")
-    pruefe(inspect("cme-anlage-traefik", "{{.State.StartedAt}}") == traefik_start2, "I10", "Traefik neu gestartet")
-    pruefe(inspect("cme-anlage-kamailio", "{{.State.StartedAt}}") == kamailio_start, "I10", "Kamailio neu gestartet")
-    traefik_gleich = inspect("cme-anlage-traefik", "{{.State.StartedAt}}") == traefik_start
+    pruefe(inspect("telrise-traefik", "{{.State.StartedAt}}") == traefik_start2, "I10", "Traefik neu gestartet")
+    pruefe(inspect("telrise-kamailio", "{{.State.StartedAt}}") == kamailio_start, "I10", "Kamailio neu gestartet")
+    traefik_gleich = inspect("telrise-traefik", "{{.State.StartedAt}}") == traefik_start
     schritt("I10", f"zweite Ausstellung: neue Seriennummer auf 443 nach {dauer:.0f} s, auf 5061 ebenso, ohne Neustart "
             f"von Traefik und Kamailio (Traefik seit vor der ersten Ausstellung {'ohne' if traefik_gleich else 'mit'} Neustart)")
 
@@ -601,8 +601,8 @@ def i11_vorbereiten(web, eigen):
     pruefe(s == 200 and d.get("extern") is True, "I11", f"extern an: {s} {d}")
 
     def offen():
-        r = traefik_datei()["http"]["routers"]["cme-web-tls"]["middlewares"]
-        return "cme-lan" not in r
+        r = traefik_datei()["http"]["routers"]["telrise-tls"]["middlewares"]
+        return "telrise-lan" not in r
     pruefe(warten(offen, 60), "I11", "Traefik-Datei sperrt die Verwaltung noch")
     time.sleep(3)
     ZUSTAND.write_text(json.dumps({"passwort": eigen, "totp": geheim, "schritt": schritt_}))
@@ -752,10 +752,10 @@ def https_client(pfad, app_schluessel):
 
 
 def push_wie_kamailio(token, call_id, instanz):
-    """GET 127.0.0.1:8092/push im Relay wie Kamailio (route PUSH mit WITH_ASTERISK, App mit cme-enc=1):
+    """GET 127.0.0.1:8092/push im Relay wie Kamailio (route PUSH mit WITH_ASTERISK, App mit telrise-enc=1):
     (Status, JSON)"""
     q = urllib.parse.urlencode({
-        "pn-prid": f"{token}:voip", "app-id": "de.wiederhol.cmephone.voip", "pn-provider": "apns",
+        "pn-prid": f"{token}:voip", "app-id": "org.telrise.softphone.voip", "pn-provider": "apns",
         "call-id": call_id, "from-uri": ANRUFER_URI, "from-name-hex": f'"{ANRUFER}"'.encode().hex(),
         "uid": f"<urn:uuid:{instanz}>", "video": "0", "enc": "1"})
     skript = ("import sys, urllib.request, urllib.error\n"
@@ -764,7 +764,7 @@ def push_wie_kamailio(token, call_id, instanz):
               "    print(a.status, a.read().decode())\n"
               "except urllib.error.HTTPError as e:\n"
               "    print(e.code, e.read().decode())\n")
-    rc, out = befehl(["docker", "exec", "cme-anlage-relay", "python3", "-c", skript, q], frist=60)
+    rc, out = befehl(["docker", "exec", "telrise-relay", "python3", "-c", skript, q], frist=60)
     if rc != 0:
         raise Gescheitert(f"I13: Push im Relay nicht abgesetzt: {out}")
     status, _, text = out.strip().splitlines()[-1].partition(" ")
@@ -785,7 +785,7 @@ def entschluesseln(schluessel_b64, call_id, enc):
               "roh = base64.b64decode(e['enc'])\n"
               "klar = AESGCM(base64.b64decode(e['key'])).decrypt(roh[:12], roh[12:], e['aad'].encode())\n"
               "print(klar.decode())\n")
-    r = subprocess.run(["docker", "exec", "-i", "cme-anlage-relay", "python3", "-c", skript],
+    r = subprocess.run(["docker", "exec", "-i", "telrise-relay", "python3", "-c", skript],
                        input=json.dumps({"key": schluessel_b64, "aad": call_id, "enc": enc}),
                        capture_output=True, text=True, timeout=60)
     if r.returncode != 0:
@@ -800,7 +800,7 @@ def i13(web, eigen, schluessel):
     env_setzen("PUSH_ZENTRALE_URL", ZENTRALE)
     rc, out = compose("up", "-d", "--no-deps", "relay", "web")
     pruefe(rc == 0, "I13", f"up -d relay web: {out[-2000:]}")
-    for c in ("cme-anlage-relay", "cme-anlage-web"):
+    for c in ("telrise-relay", "telrise-web"):
         pruefe(env_von(c).get("PUSH_ZENTRALE_URL") == ZENTRALE, "I13", f"{c} ohne PUSH_ZENTRALE_URL={ZENTRALE}")
     pruefe(warten(web.gesund, 180), "I13", "/healthz nach dem Neuerzeugen")
     s, d = web.anmelden(eigen)
@@ -855,14 +855,14 @@ def i13(web, eigen, schluessel):
     stand = {}
 
     def push_zugestellt():
-        # geraete.json schreibt cme-web beim Abruf von /client/v1/info; der Relay liest sie bei neuer mtime
+        # geraete.json schreibt telrise beim Abruf von /client/v1/info; der Relay liest sie bei neuer mtime
         stand["antwort"] = push_wie_kamailio(token, call_id, instanz)
         return stand["antwort"] == (200, {"delivered": "zentrale"})
     pruefe(warten(push_zugestellt, 15, takt=3), "I13", f"Push über die Zentrale: {stand.get('antwort')}")
     neu = [x for x in attrappe()[vorher:] if x["token"] == token]
     pruefe(len(neu) == 1, "I13", f"Attrappe: {len(neu)} Pushes an den Token statt 1")
     p = neu[0]
-    pruefe(p["kopf"]["apns-push-type"] == "voip" and p["kopf"]["apns-topic"] == "de.wiederhol.cmephone.voip"
+    pruefe(p["kopf"]["apns-push-type"] == "voip" and p["kopf"]["apns-topic"] == "org.telrise.softphone.voip"
            and p["jwt"], "I13", f"Kopfzeilen bei APNs: {p['kopf']}, JWT {p['jwt']}")
     roh = p["koerper"]
     for spur in (ANRUFER, json.dumps(ANRUFER)[1:-1], ANRUFER.encode().hex(), ANRUFER_URI, "4969123456789"):
@@ -888,9 +888,9 @@ def i13_gesperrt(web, eigen):
     schritt("I13", f"Installation gesperrt: nächster Push {status} (Zentrale {d.get('status')}), nichts bei APNs")
 
     # Die Wache prüft nach /health auch den Schlüssel (GET /v1/ich): nach dem Neustart meldet sie ihn als gesperrt
-    start = inspect("cme-anlage-web", "{{.State.StartedAt}}")
-    rc, out = befehl(["docker", "restart", "cme-anlage-web"], frist=120)
-    pruefe(rc == 0 and inspect("cme-anlage-web", "{{.State.StartedAt}}") != start, "I13", f"Neustart cme-web: {out}")
+    start = inspect("telrise-web", "{{.State.StartedAt}}")
+    rc, out = befehl(["docker", "restart", "telrise-web"], frist=120)
+    pruefe(rc == 0 and inspect("telrise-web", "{{.State.StartedAt}}") != start, "I13", f"Neustart telrise: {out}")
     pruefe(warten(web.gesund, 180), "I13", "/healthz nach dem Neustart")
     s, d = web.anmelden(eigen)
     pruefe(s == 200, "I13", f"Anmeldung nach dem Neustart: {s} {d}")
@@ -924,7 +924,7 @@ def i14(web, eigen):
     # Mail und öffentliche Adresse: Rückfrage (Asterisk startet neu), dann Auftrag; Werte in .env und Containern
     kennwort = "i14-" + secrets.token_hex(6)
     werte = {"SMTP_HOST": "mail.i14.test", "SMTP_PORT": "465", "SMTP_USER": "anlage", "SMTP_PASSWORD": kennwort,
-             "CME_PUBLIC_URL": "https://anlage.i14.test/"}
+             "TELRISE_PUBLIC_URL": "https://anlage.i14.test/"}
     s, d = web.ruf("PUT", "/api/umgebung", {"werte": werte})
     pruefe(s == 409 and any("Gespräche" in t for t in d.get("bestaetigen", [])), "I14", f"ohne Bestätigung: {s} {d}")
     s, d = web.ruf("PUT", "/api/umgebung", {"werte": werte, "bestaetigt": True})
@@ -933,11 +933,11 @@ def i14(web, eigen):
     pruefe(a["zustand"] == "fertig", "I14", f"Auftrag: {a}")
     e = env()
     pruefe(e.get("SMTP_HOST") == "mail.i14.test" and e.get("SMTP_PASSWORD") == kennwort
-           and e.get("CME_PUBLIC_URL") == "https://anlage.i14.test", "I14", "Werte nicht in .env")
-    web_env = env_von("cme-anlage-web")
-    pruefe(web_env.get("VM_SMTP_HOST") == "mail.i14.test" and web_env.get("CME_PUBLIC_URL") == "https://anlage.i14.test",
-           "I14", f"cme-web hat die Werte nicht: {web_env.get('VM_SMTP_HOST')} {web_env.get('CME_PUBLIC_URL')}")
-    pruefe(env_von("cme-anlage-asterisk").get("SMTP_HOST") == "mail.i14.test", "I14", "Asterisk hat SMTP_HOST nicht")
+           and e.get("TELRISE_PUBLIC_URL") == "https://anlage.i14.test", "I14", "Werte nicht in .env")
+    web_env = env_von("telrise-web")
+    pruefe(web_env.get("VM_SMTP_HOST") == "mail.i14.test" and web_env.get("TELRISE_PUBLIC_URL") == "https://anlage.i14.test",
+           "I14", f"telrise hat die Werte nicht: {web_env.get('VM_SMTP_HOST')} {web_env.get('TELRISE_PUBLIC_URL')}")
+    pruefe(env_von("telrise-asterisk").get("SMTP_HOST") == "mail.i14.test", "I14", "Asterisk hat SMTP_HOST nicht")
     pruefe(kennwort not in (ZIEL / "agent" / "auftraege.json").read_text(), "I14", "Kennwort in auftraege.json")
     pruefe(warten(web.gesund, 120), "I14", "/healthz nach dem Auftrag")
     s, d = web.anmelden(eigen)
@@ -947,10 +947,10 @@ def i14(web, eigen):
     s, d = web.ruf("PUT", "/api/umgebung", {"werte": {**werte, "SMTP_PASSWORD": ""}, "bestaetigt": True})
     pruefe(s == 200 and d.get("geaendert") == [], "I14", f"unverändert mit leerem Kennwortfeld: {s} {d}")
     pruefe(env().get("SMTP_PASSWORD") == kennwort, "I14", "leeres Kennwortfeld hat das Kennwort gelöscht")
-    schritt("I14", "Mail und CME_PUBLIC_URL über die Oberfläche gesetzt (Rückfrage, Auftrag, .env, Container), "
+    schritt("I14", "Mail und TELRISE_PUBLIC_URL über die Oberfläche gesetzt (Rückfrage, Auftrag, .env, Container), "
             "Kennwort nie in Antworten oder auftraege.json; leeres Feld ändert nichts")
 
-    # Belegter Port: compose up scheitert, der Agent nimmt die Änderung zurück, cme-web läuft unter dem alten Port
+    # Belegter Port: compose up scheitert, der Agent nimmt die Änderung zurück, telrise läuft unter dem alten Port
     belegt = subprocess.Popen(["python3", "-c", "import socket, time; s = socket.socket(); "
                                "s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); "
                                f"s.bind(('{env()['HOST_IP']}', 8090)); s.listen(); time.sleep(600)"])
@@ -963,18 +963,18 @@ def i14(web, eigen):
         pruefe(a["zustand"] == "fehler" and "zurückgenommen" in (a.get("meldung") or ""), "I14",
                f"Auftrag mit belegtem Port: {a}")
         pruefe((ZIEL / ".env").read_bytes() == vorher, "I14", ".env nach dem Zurücknehmen nicht wie vorher")
-        pruefe(warten(web.gesund, 180), "I14", "cme-web unter dem alten Port nicht gesund")
+        pruefe(warten(web.gesund, 180), "I14", "telrise unter dem alten Port nicht gesund")
     finally:
         belegt.kill()
     schritt("I14", f"WEB_PORT auf belegten Port 8090: Auftrag scheitert ({a.get('meldung')}), .env wie vorher, "
-            "cme-web unter dem alten Port gesund")
+            "telrise unter dem alten Port gesund")
 
 
 # -- T2: Standort-Proxy -----------------------------------------------------------------------------------------
 
 STANDORT_NAME = "Außenstelle"
 STANDORT_TELEFONE = {"ZT31": "31", "ST41": "41", "ST42": "42"}
-STANDORT_LAN = "172.28.251.2"       # LAN-Adresse des Standort-Proxys (cmeinst-standort im Netz cmeinst-lan)
+STANDORT_LAN = "172.28.251.2"       # LAN-Adresse des Standort-Proxys (telriseinst-standort im Netz telriseinst-lan)
 
 
 def zustand_i15(**neu):
@@ -992,7 +992,7 @@ def standort_zeile(web, sid):
 
 
 def peers_conf():
-    rc, out = befehl(["docker", "exec", "cme-anlage-wg", "cat", "/data/push/wg/peers.conf"])
+    rc, out = befehl(["docker", "exec", "telrise-wg", "cat", "/data/push/wg/peers.conf"])
     return out if rc == 0 else ""
 
 
@@ -1029,12 +1029,12 @@ def i15(web, eigen):
     a = auftrag_abwarten(d["auftrag"])
     pruefe(a["zustand"] == "fertig", "I15", f"Auftrag STANDORTE=1: {a}")
     pruefe(env().get("STANDORTE") == "1", "I15", ".env ohne STANDORTE=1")
-    pruefe(warten(lambda: inspect("cme-anlage-wg", "{{.State.Running}}") == "true", 60), "I15",
-           f"cme-anlage-wg läuft nicht: {inspect('cme-anlage-wg', '{{.State.Status}}')}")
+    pruefe(warten(lambda: inspect("telrise-wg", "{{.State.Running}}") == "true", 60), "I15",
+           f"telrise-wg läuft nicht: {inspect('telrise-wg', '{{.State.Status}}')}")
     zustand_i15(sid=sid, code=code, telefone={"domain": domain, "zentrale": env()["HOST_IP"], "proxy": STANDORT_LAN,
                                               "geraete": geraete})
     schritt("I15", f"Kopplung: erst 409 (Rückfrage STANDORTE), dann Code und Befehl mit --zentrale https://{NAME}; "
-            "Auftrag fertig, STANDORTE=1 in .env, cme-anlage-wg läuft")
+            "Auftrag fertig, STANDORTE=1 in .env, telrise-wg läuft")
 
 
 def i15_status(web, eigen):
@@ -1079,7 +1079,7 @@ def i15_entkoppeln(web, eigen):
     s, d = web.ruf("DELETE", f"/api/anlage/standort/{sid}/proxy")
     pruefe(s == 200 and d.get("ok"), "I15", f"Entkoppeln: {s} {d}")
     pruefe(warten(lambda: pub not in peers_conf(), 10, takt=1), "I15", "peers.conf enthält den Schlüssel noch")
-    pruefe(warten(lambda: pub not in befehl(["docker", "exec", "cme-anlage-wg", "wg", "show", "cme-wg", "peers"])[1],
+    pruefe(warten(lambda: pub not in befehl(["docker", "exec", "telrise-wg", "wg", "show", "telrise-wg", "peers"])[1],
                   60), "I15", "wg der Zentrale kennt den Peer noch")
     schritt("I15", "entkoppelt: Schlüssel weder in peers.conf noch in wg der Zentrale")
     s, d = web.ruf("POST", f"/api/anlage/standort/{sid}/kopplung", {})
@@ -1092,7 +1092,7 @@ def i15_entkoppeln(web, eigen):
 
 STANDORT2_NAME = "Filiale"
 STANDORT2_TELEFONE = {"ZT33": "33", "ST51": "51", "ST52": "52"}
-STANDORT2_ADRESSE = "172.28.250.12"     # cmeinst-standort2 im äußeren Netz: hier erreicht die Zentrale den Proxy
+STANDORT2_ADRESSE = "172.28.250.12"     # telriseinst-standort2 im äußeren Netz: hier erreicht die Zentrale den Proxy
 STANDORT2_FALSCH = "172.28.250.99"      # dort antwortet niemand
 STANDORT2_LAN = "172.28.252.2"
 
@@ -1105,7 +1105,7 @@ def zustand_i16(**neu):
 
 
 def vorlaeufig_pub(code):
-    """Öffentlicher vorläufiger Schlüssel zum Code, so wie ihn install.sh am Proxy ableitet (unabhängig von cme-web)"""
+    """Öffentlicher vorläufiger Schlüssel zum Code, so wie ihn install.sh am Proxy ableitet (unabhängig von telrise)"""
     ordner = Path("/tmp/i16-vorlaeufig")
     shutil.rmtree(ordner, ignore_errors=True)
     r = subprocess.run(["bash", "/installation/install.sh", "--nur", "vorlaeufiger_schluessel", str(ordner)],
@@ -1126,7 +1126,7 @@ def peer_block(sid):
 
 
 def wg_peers_zentrale():
-    return befehl(["docker", "exec", "cme-anlage-wg", "wg", "show", "cme-wg", "dump"])[1]
+    return befehl(["docker", "exec", "telrise-wg", "wg", "show", "telrise-wg", "dump"])[1]
 
 
 def i16(web, eigen):
@@ -1182,7 +1182,7 @@ def i16(web, eigen):
                   befehl_)
     pruefe(m is not None and "--zentrale " not in befehl_ and befehl_.startswith("curl -fsSL https://"), "I16",
            f"Befehl: {befehl_}")
-    zpub = befehl(["docker", "exec", "cme-anlage-wg", "wg", "show", "cme-wg", "public-key"])[1].strip()
+    zpub = befehl(["docker", "exec", "telrise-wg", "wg", "show", "telrise-wg", "public-key"])[1].strip()
     pruefe(m.group(1) == zpub, "I16", f"Schlüssel im Befehl {m.group(1)} ≠ Schlüssel der Zentrale {zpub}")
     zustand_i16(sid=sid, code=code, verbindet=f"{m.group(1)}@{m.group(2)}", wg_ip=m.group(2),
                 vpub=vorlaeufig_pub(code), image_tag=env().get("IMAGE_TAG", ""),
@@ -1229,7 +1229,7 @@ def i16_status(web, eigen):
     pruefe(warten(lambda: z["vpub"] not in wg_peers_zentrale(), 30, takt=2), "I16",
            "vorläufiger Schlüssel nach der Kopplung noch in wg der Zentrale")
     # der echte Weiterleitungsweg in Docker: DNAT <WG_NETZ>.1:8091 → web (.11:8091), veröffentlicht an 127.0.0.1
-    rc, regeln = befehl(["docker", "exec", "cme-anlage-wg", "nft", "list", "table", "inet", "cme-wg"])
+    rc, regeln = befehl(["docker", "exec", "telrise-wg", "nft", "list", "table", "inet", "telrise-wg"])
     pruefe(rc == 0 and f"dnat ip to {env()['NETZ']}.11:8091" in regeln, "I16", f"DNAT zu web fehlt: {regeln[-800:]}")
     rc, ver = befehl(["docker", "version", "-f", "{{.Server.Version}}"])
     schritt("I16", f"Zentrale: Tunnel ok (Handshake vor {stand['handshake']:.0f} s), Abruf ok; Peer mit dem eigenen "
@@ -1251,7 +1251,7 @@ def i16_nach(web, eigen):
 # -- Rand-Proxy (I17) --------------------------------------------------------------------------------------------
 
 RAND_NAME = "Rand"
-RAND_ADRESSE = "172.28.250.14"      # cmeinst-rand im äußeren Netz: hier erreicht die Zentrale den Rand
+RAND_ADRESSE = "172.28.250.14"      # telriseinst-rand im äußeren Netz: hier erreicht die Zentrale den Rand
 AMT_ADRESSE = "172.28.250.15"       # simuliertes Amt (tests/anlage/amt) im äußeren Netz, Konto konto3
 RAND_NR = "+496183777"              # Rufnummer der Leitung am Rand, Ziel und Absender der 61
 RAND_APP, RAND_TELEFON = ("RA61", "61"), ("ZT62", "62")
@@ -1326,8 +1326,8 @@ def i17(web, eigen):
         pruefe(s in (200, 503) and d.get("auftrag"), "I17", f"Kopplung mit Bestätigung: {s} {d}")
         a = auftrag_abwarten(d["auftrag"])
         pruefe(a["zustand"] == "fertig", "I17", f"Auftrag STANDORTE=1: {a}")
-        pruefe(warten(lambda: inspect("cme-anlage-wg", "{{.State.Running}}") == "true", 60), "I17",
-               "cme-anlage-wg läuft nicht")
+        pruefe(warten(lambda: inspect("telrise-wg", "{{.State.Running}}") == "true", 60), "I17",
+               "telrise-wg läuft nicht")
         if s == 503:
             erg = {}
 

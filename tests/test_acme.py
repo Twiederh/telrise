@@ -37,7 +37,7 @@ check(a[a.index("--dns.propagation-wait") + 1] == "90s" and a[-1] == "run", "War
 check("--dns.propagation-wait" not in A.lego_args("/d", "x@example.de", "allinkl", ["a.example.de"], "", False, False, 0),
       "0 = lego prüft selbst")
 
-# Ablauf mit Attrappe: lego schreibt Zertifikat und Schlüssel, cme-web legt sie für Kamailio ab
+# Ablauf mit Attrappe: lego schreibt Zertifikat und Schlüssel, telrise legt sie für Kamailio ab
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -72,12 +72,12 @@ web = app.test_client()
 body = {"domains": "sip-gw.example.de, example.net", "provider": "allinkl", "email": "x@example.de",
            "env": "ALL_INKL_LOGIN=w123\nALL_INKL_PASSWORD=geheim99", "resolver": "1.1.1.1:53"}
 check(web.post("/api/acme", json=body).get_json()["ok"], "gespeichert")
-check(oct((cfg / "cme-web.db").stat().st_mode)[-3:] == "600", "Einstellungen nur für cme-web lesbar")
+check(oct((cfg / "telrise.db").stat().st_mode)[-3:] == "600", "Einstellungen nur für telrise lesbar")
 st = web.get("/api/acme").get_json()
 check("geheim99" not in json.dumps(st) and "ALL_INKL_PASSWORD=" + A.MASK in st["settings"]["env"], "Passwort nicht in der Oberfläche")
 body = {**body, "env": "ALL_INKL_LOGIN=w123\nALL_INKL_PASSWORD=" + A.MASK}
 web.post("/api/acme", json=body)
-check(open_db(cfg).get("cme-acme", {})["env"]["ALL_INKL_PASSWORD"] == "geheim99", "Passwort bleibt beim Speichern")
+check(open_db(cfg).get("telrise-acme", {})["env"]["ALL_INKL_PASSWORD"] == "geheim99", "Passwort bleibt beim Speichern")
 web.post("/api/acme/issue")
 for _ in range(50):
     st = web.get("/api/acme").get_json()

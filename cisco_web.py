@@ -31,7 +31,7 @@ MAX_HOCHLADEN = 400 * 1024 * 1024     # Größe der Anfrage (ZIP oder Datei)
 MAX_ENTPACKT = 300 * 1024 * 1024      # entpackt, Summe aller Dateien
 MAX_EINTRAEGE = 5000
 ENDUNGEN = (".loads", ".sgn", ".sbn", ".zz", ".raw", ".xml", ".png", ".jpg", ".tar")
-# diese Dateien schreibt cme-web selbst oder der Dienst: nie durch Hochladen ersetzen
+# diese Dateien schreibt telrise selbst oder der Dienst: nie durch Hochladen ersetzen
 GESCHUETZT = ("dialplan.xml", "softkey_cme.xml", "sip_germany/g3-tones.xml")
 # Firmware (Anfang des Namens der .loads) -> Telefontypen, wie im alten Tab „Telefon-Firmware“ (firmware.py)
 FIRMWARE_TYPEN = (("sip8845_65", ("8845", "8865")), ("sip88xx", ("8811", "8841", "8851", "8861")),
@@ -43,7 +43,7 @@ TYPEN = tuple(t for r in cisco_geraete.REIHEN.values() for t in r)
 
 def pfad_pruefen(name: str) -> tuple[str, ...]:
     """Teile des relativen Pfads einer hochgeladenen Datei, sonst ValueError. Keine absoluten Pfade, kein `..`,
-    nur zulässige Endungen, keine Dateien, die cme-web oder der Dienst selbst schreiben."""
+    nur zulässige Endungen, keine Dateien, die telrise oder der Dienst selbst schreiben."""
     if not name or "\0" in name or "\\" in name or name.startswith("/") or re.match(r"^[A-Za-z]:", name):
         raise ValueError(name)
     teile = tuple(name.split("/"))

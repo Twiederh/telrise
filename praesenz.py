@@ -319,7 +319,7 @@ class Praesenz:
     def _eigene_mails(self, nummer: str) -> set[str]:
         n = normal(nummer)
         try:
-            users = (self.db.get("cme-users", {}) or {}).get("users", {})
+            users = (self.db.get("telrise-users", {}) or {}).get("users", {})
             return {k.lower() for k, u in users.items()
                     if "@" in k and any(normal(x) == n for x in (u or {}).get("numbers", []))}
         except Exception:

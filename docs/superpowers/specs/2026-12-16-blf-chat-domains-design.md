@@ -35,24 +35,24 @@ Stand 16.12.2026. Gilt für beide Betriebsarten (`ANLAGE=cme` und `ANLAGE=asteri
 
 ### Chat
 1. **Nur SIP MESSAGE über Kamailio.** Wenig Arbeit, intern gut, nach draußen praktisch niemand erreichbar (nur SIP-Softphones; Webex/Teams nehmen keine SIP-Nachrichten). Verlauf über mehrere Geräte und Zwischenspeichern selbst zu bauen.
-2. **XMPP im Server, Apps sprechen nur mit cme-web (gewählt).** cme-web hält Postfächer und Verlauf in der eigenen DB, liefert über `/client/v1/` und Long-Poll aus, weckt per Push. Für draußen kommt später Prosody als Modul dazu, cme-web hängt sich als Komponente (XEP-0114) dran. Apps brauchen keine XMPP-Bibliothek. XMPP ist das einzige offene Chat-Netz, das zwischen fremden Servern heute wirklich funktioniert (Conversations, Monal, Gajim, Snikket, Cisco IM&P).
+2. **XMPP im Server, Apps sprechen nur mit telrise (gewählt).** telrise hält Postfächer und Verlauf in der eigenen DB, liefert über `/client/v1/` und Long-Poll aus, weckt per Push. Für draußen kommt später Prosody als Modul dazu, telrise hängt sich als Komponente (XEP-0114) dran. Apps brauchen keine XMPP-Bibliothek. XMPP ist das einzige offene Chat-Netz, das zwischen fremden Servern heute wirklich funktioniert (Conversations, Monal, Gajim, Snikket, Cisco IM&P).
 3. **Echtes XMPP in jeder App.** Vollwertige Jabber-Clients, aber eine XMPP-Bibliothek je Plattform, Mehrgeräte-Abgleich, XEP-0357-Push, Archiv: ein Vielfaches an App-Arbeit.
 
 Gewählt: 2. Grund: Intern sofort ohne neuen Container, nach draußen der einzige Weg mit Gegenstellen, Apps bleiben einfach.
 
 ### Besetztanzeige
 - a) App abonniert per SIP SUBSCRIBE über Kamailio bei Asterisk/CME: Termine und „unsichtbar“ kennen Asterisk/CME nicht, müssten in Kamailio hineingemischt werden.
-- **b) cme-web setzt den Status zusammen (gewählt)** aus Gesprächszustand, Kalender und „unsichtbar“; Apps holen ihn über `/client/v1/` und Long-Poll. Gleicher Kanal wie der Chat, Windows ohne Mehraufwand.
+- **b) telrise setzt den Status zusammen (gewählt)** aus Gesprächszustand, Kalender und „unsichtbar“; Apps holen ihn über `/client/v1/` und Long-Poll. Gleicher Kanal wie der Chat, Windows ohne Mehraufwand.
 
 ### Kalender
-1. **ICS-Link oder CalDAV, eingetragen in cme-web (gewählt für jetzt).** Geht für alle Benutzer, unabhängig von laufenden Apps, auch mit Windows. Geheimer Link liegt auf dem Server.
+1. **ICS-Link oder CalDAV, eingetragen in telrise (gewählt für jetzt).** Geht für alle Benutzer, unabhängig von laufenden Apps, auch mit Windows. Geheimer Link liegt auf dem Server.
 2. **EventKit in der App (später, nur Mac zuverlässig).** Nichts Geheimes auf dem Server; iPhone meldet im Hintergrund unregelmäßig, Windows gar nicht.
 
 Gewählt: 1 jetzt, 2 als spätere Ergänzung. Das Datenmodell sieht beide Quellen vor.
 
 ## Bezug: alles je Anschluss
 
-Chat, „unsichtbar“, Auswahl der Kollegen und Kalender gehören zur **Anschlussnummer**, nicht zur Person (Entscheidung Thomas, 16.12.; wie das Postfach). Nachrichten an 22 sehen alle Apps von 22. Auf der Benutzerseite pflegt man die Einstellungen für die eigenen Nummern (`numbers` in `cme-users`); hat eine Nummer mehrere Benutzer, dürfen alle sie ändern. Wer privat schreiben will, braucht eine eigene Nummer. Die Kollegenliste zeigt Anschlüsse (Nummer + Name des Anschlusses), nicht Personen. Wo unten „Benutzer“ steht, ist der Anschluss gemeint, sofern es nicht um die Benutzerseite selbst geht.
+Chat, „unsichtbar“, Auswahl der Kollegen und Kalender gehören zur **Anschlussnummer**, nicht zur Person (Entscheidung Max, 16.12.; wie das Postfach). Nachrichten an 22 sehen alle Apps von 22. Auf der Benutzerseite pflegt man die Einstellungen für die eigenen Nummern (`numbers` in `telrise-users`); hat eine Nummer mehrere Benutzer, dürfen alle sie ändern. Wer privat schreiben will, braucht eine eigene Nummer. Die Kollegenliste zeigt Anschlüsse (Nummer + Name des Anschlusses), nicht Personen. Wo unten „Benutzer“ steht, ist der Anschluss gemeint, sofern es nicht um die Benutzerseite selbst geht.
 
 ## Reihenfolge
 
@@ -85,7 +85,7 @@ Prüfen: [ name@domain       ] → „erlaubt“ / „gesperrt durch *.example.o
 - Gespeichert im DB-Dokument `domains` `{"modus": "alle"|"nur"|"ausser", "liste": [...]}`.
 
 ### Durchsetzung
-- cme-web schreibt die Regel in eine db_text-Tabelle für Kamailio (wie `sip-aliases`), Kamailio lädt sie wie die anderen Tabellen neu (≤ 20 s).
+- telrise schreibt die Regel in eine db_text-Tabelle für Kamailio (wie `sip-aliases`), Kamailio lädt sie wie die anderen Tabellen neu (≤ 20 s).
 - Kamailio prüft in `TO_EXT_OUT`, `CME_TO_EXT` und `FROM_EXT` vor allem anderen. Gesperrt: 403 „Domain nicht erlaubt“, Protokollzeile ohne Benutzerteil der fremden Adresse (nur Domain), kein F2B-Eintrag (sonst sperrt fail2ban harmlose Gegenstellen).
 - Geprüft wird an jedem Weg nach draußen und von draußen, auch bei Rückrufen auf alte `*9`-Kürzel zu inzwischen gesperrten Domains (`CME_TO_EXT`) und bei Anrufen von draußen ohne passenden Alias (Entscheidung beim Entwurf: lieber einmal zu viel prüfen).
 - Bei Anrufen von draußen zählt die Domain im From; ein gefälschter From ist damit nicht abgewehrt, die Regel ist eine Richtlinie, keine Sicherheitsgrenze (im Hinweistext der Karte sagen).
@@ -115,7 +115,7 @@ Neue Liste „Kollegen“ (iOS eigener Tab, Mac im Menü-Fenster, Windows im Hau
 ```
 
 - Zustände und Farben: frei (grün), klingelt (gelb), spricht (rot), gehalten (orange), im Termin (violett), unbekannt (grau). Vorrang: spricht/gehalten/klingelt vor Termin vor frei.
-- Standard: alle internen Anschlüsse der ganzen Anlage (über Standorte hinweg), die nicht verborgen sind (Entscheidung beim Entwurf; Einschränkung je Standort später möglich); jeder kann einzelne ausblenden und Reihenfolge ändern. Die Auswahl gilt je Benutzer und wird in cme-web gespeichert (gleich auf allen Geräten).
+- Standard: alle internen Anschlüsse der ganzen Anlage (über Standorte hinweg), die nicht verborgen sind (Entscheidung beim Entwurf; Einschränkung je Standort später möglich); jeder kann einzelne ausblenden und Reihenfolge ändern. Die Auswahl gilt je Benutzer und wird in telrise gespeichert (gleich auf allen Geräten).
 - „Heranholen“ bei klingelt: ohne CME über die Heranhol-Funktion von Asterisk (Kennziffer im Wählplan, z. B. `**<Nummer>`; existiert sie nicht, wird sie in diesem Schritt angelegt, nur für interne Anschlüsse, nur in `[von-geraet]`). Mit CME über deren Directed Pickup, falls auf der CME konfiguriert; sonst Knopf weglassen. Vor dem Bau auf der CME per `show` prüfen, Konfigurationsänderungen nur nach Freigabe.
 - „Nachricht“ erscheint erst ab Schritt 3.
 - Statusanzeige nur bei geöffneter App; kein Push für Zustandswechsel.
@@ -136,9 +136,9 @@ Auf der Benutzerseite (und in der App unter Einstellungen) Abschnitt „Kalender
 - Microsoft 365: Hinweis auf der Benutzerseite, dass der veröffentlichte Kalender „alle Details“ freigeben muss, sonst greifen Schlagworte nicht (ohne Titel zählt dann jeder Termin, wenn Schlagworte leer, sonst keiner).
 
 ### Woher der Gesprächszustand kommt
-- **Ohne CME:** cme-web hört über AMI mit (wie `halten.py`), z. B. `DeviceStateChange`/`ExtensionStatus` mit Hints je Anschluss in `[von-geraet]`. Welche Ereignisse genau: Sache des Bauenden; Anforderung: klingelt/spricht/gehalten/frei je Anschlussnummer, auch bei mehreren Geräten einer Nummer (irgendeins spricht → spricht).
-- **Mit CME:** cme-web abonniert `dialog` je beobachtetem DN bei der CME, wie `sharedline.py` für die Shared Lines. Vorher auf der CME prüfen, ob dafür `presence`/`allow watch` nötig ist (nur `show`-Befehle; Konfigurationsänderungen nur nach Freigabe, dann als Teil von „Einrichten“ in der Statusseite anbieten). Was die CME nicht liefern kann, bleibt „unbekannt“, nicht „frei“.
-- Gespräche der Apps direkt nach draußen (Adresse, `ext=3`), die an Asterisk/CME vorbeilaufen: Kamailio meldet Beginn/Ende an cme-web (NOTIFY wie `x-cme-app`), damit sie als „spricht“ zählen.
+- **Ohne CME:** telrise hört über AMI mit (wie `halten.py`), z. B. `DeviceStateChange`/`ExtensionStatus` mit Hints je Anschluss in `[von-geraet]`. Welche Ereignisse genau: Sache des Bauenden; Anforderung: klingelt/spricht/gehalten/frei je Anschlussnummer, auch bei mehreren Geräten einer Nummer (irgendeins spricht → spricht).
+- **Mit CME:** telrise abonniert `dialog` je beobachtetem DN bei der CME, wie `sharedline.py` für die Shared Lines. Vorher auf der CME prüfen, ob dafür `presence`/`allow watch` nötig ist (nur `show`-Befehle; Konfigurationsänderungen nur nach Freigabe, dann als Teil von „Einrichten“ in der Statusseite anbieten). Was die CME nicht liefern kann, bleibt „unbekannt“, nicht „frei“.
+- Gespräche der Apps direkt nach draußen (Adresse, `ext=3`), die an Asterisk/CME vorbeilaufen: Kamailio meldet Beginn/Ende an telrise (NOTIFY wie `x-telrise-app`), damit sie als „spricht“ zählen.
 
 ### Schnittstelle zu den Apps
 - `GET /client/v1/praesenz` → Liste `{nummer, name, zustand, bis?}` der für diesen Benutzer sichtbaren Kollegen plus eigene Auswahl/Reihenfolge.
@@ -172,7 +172,7 @@ Auf der Benutzerseite (und in der App unter Einstellungen) Abschnitt „Kalender
 
 ## Schritt 4 (später, nur vorbereitet)
 
-- **Prosody** als Container-Modul „Chat nach draußen“ (Agent schaltet es wie `sprache`), Port 5269 nach außen, SRV `_xmpp-server._tcp.<domain>`, Zertifikat auf die Domain. cme-web als externe Komponente für die eigenen Domains; Domain-Regeln aus Schritt 1 setzt Prosody für Server-zu-Server-Verbindungen durch. Die Statusseite prüft DNS und Port wie heute die SRV-Einträge für SIP.
+- **Prosody** als Container-Modul „Chat nach draußen“ (Agent schaltet es wie `sprache`), Port 5269 nach außen, SRV `_xmpp-server._tcp.<domain>`, Zertifikat auf die Domain. telrise als externe Komponente für die eigenen Domains; Domain-Regeln aus Schritt 1 setzt Prosody für Server-zu-Server-Verbindungen durch. Die Statusseite prüft DNS und Port wie heute die SRV-Einträge für SIP.
 - **EventKit** auf dem Mac: zweite Kalenderquelle „Gerät“.
 - Präsenz nach draußen (XMPP presence) nur, wenn gewünscht; Standard aus.
 
@@ -181,7 +181,7 @@ Auf der Benutzerseite (und in der App unter Einstellungen) Abschnitt „Kalender
 ## Was dem Bauenden überlassen bleibt
 
 - Genaue AMI-Ereignisse bzw. Hints und die Abbildung auf die Zustände; Dialog-Abos bei der CME im Detail.
-- ICS/CalDAV-Bibliothek (muss ins cme-web-Image, ohne Netz testbar) und Abrufsteuerung.
+- ICS/CalDAV-Bibliothek (muss ins telrise-Image, ohne Netz testbar) und Abrufsteuerung.
 - Wie Präsenz im Long-Poll übertragen wird (Anforderung siehe oben).
 - Layout der Listen in den drei Apps im Rahmen der Skizzen.
 - Name und Form der db_text-Tabelle für die Domain-Regeln; Kennziffer fürs Heranholen ohne CME, falls noch keine da ist.

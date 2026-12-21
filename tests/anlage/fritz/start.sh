@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fritz!Box-Attrappe am Standort: Asterisk aus dem Image der Anlage mit eigener Konfiguration (wie amt/start.sh)
-cp /opt/cme-anlage/modules.conf /etc/asterisk/modules.conf
+cp /opt/telrise/modules.conf /etc/asterisk/modules.conf
 printf 'load => res_pjsip_registrar.so\nload => app_echo.so\n' >> /etc/asterisk/modules.conf
 for f in pjsip extensions manager; do sed "s|@KENNWORT@|$AMI_SECRET|g" "/fritz/$f.conf" > "/etc/asterisk/$f.conf"; done
 : > /etc/asterisk/aeap.conf                    # keine Spracherkennung

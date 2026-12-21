@@ -1,4 +1,4 @@
-// Gespraechsaufzeichnung ueber den CUBE (SIPREC, Container cme-recorder).
+// Gespraechsaufzeichnung ueber den CUBE (SIPREC, Container telrise-recorder).
 // Eigene Karte (Tab "Aufzeichnung"); nutzt die Helfer aus index.html ($, esc, badge, api, showMsg).
 (() => {
   let R = { enabled: false };
@@ -37,7 +37,7 @@
     const A = !!R.anlage;      // Betrieb ohne CME: Leitungen statt Router
     const st = R.router || { peers: [] }, s = R.settings, rc = R.recorder;
     $("#c-rec").textContent = R.recordings.length ? `(${R.recordings.length})` : "";
-    $("#rec-version").textContent = rc.online && rc.version ? `cme-recorder ${rc.version}` : "";
+    $("#rec-version").textContent = rc.online && rc.version ? `telrise-recorder ${rc.version}` : "";
     const active = (rc.active || []).length;
     const tabN = document.getElementById("n-recording");
     if (tabN) tabN.innerHTML = active ? ` ${badge("bad", "● läuft")}` : "";
@@ -53,7 +53,7 @@
           ${s.notice ? (R.notice.exists ? badge("ok", "Ansage vorhanden") : badge("warn", "Ansage fehlt")) : badge("neutral", "ohne Ansage")}
         </div>
         ${rc.online ? "" : (A ? `<div class="hint">Der Recorder meldet sich nicht. Gespräche werden dann zwar aufgenommen, aber erst ausgewertet,
-          wenn er wieder läuft.</div>` : `<div class="hint">Der Container <b>cme-recorder</b> meldet sich nicht. Er braucht auf dem Docker-Host
+          wenn er wieder läuft.</div>` : `<div class="hint">Der Container <b>telrise-recorder</b> meldet sich nicht. Er braucht auf dem Docker-Host
           UDP/TCP ${R.host_ip}:5070 und UDP 10100–10139 (im Stack enthalten, nach dem Update neu deployen).</div>`)}
         ${R.router_error ? `<div class="msg bad" style="display:block">${esc(R.router_error)}</div>` : ""}
         ${A ? `<div class="hint">Asterisk zeichnet die Gespräche über die gewählten Leitungen auf. Aufgezeichnet werden eingehende und ausgehende
@@ -280,7 +280,7 @@
       showMsg(m, true, "Wird umgerechnet …");
       let j;
       try {
-        const r = await fetch("/api/recording/notice", { method: "POST", body: new FormData(f), headers: { "X-CME-Request": "1" } });
+        const r = await fetch("/api/recording/notice", { method: "POST", body: new FormData(f), headers: { "X-Telrise-Request": "1" } });
         j = await r.json();
       } catch (err) { j = { ok: false, error: err.message }; }
       if (!j.ok) { showMsg(m, false, j.error || "Fehler"); return; }

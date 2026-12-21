@@ -19,7 +19,7 @@
         <div class="hint">Sichert die CME-Teile der running-config (voice, dial-peer, sip-ua, telephony-service, voice register,
           Übersetzungen, tftp-server …) als ZIP. Mit „Dateien“ kommen alle Dateien aus dem Flash dazu, auf die diese Konfiguration
           verweist (Firmware, Klingeltöne, Hintergründe, Sprachpakete) – das kann einige hundert MB groß werden und dauert.
-          Daten von cme-web selbst (Voicemail, Fax, Benutzer, Telefonbuch) liegen im Docker-Volume und sind hier nicht enthalten.</div>
+          Daten von telrise selbst (Voicemail, Fax, Benutzer, Telefonbuch) liegen im Docker-Volume und sind hier nicht enthalten.</div>
         <label class="check"><input type="checkbox" name="files" checked> Dateien aus dem Flash mitnehmen</label>
         <div class="actions"><button class="primary small" type="submit">Sicherung erstellen</button></div>
       </form>
@@ -27,7 +27,7 @@
     <div class="body" style="border-top:1px solid var(--line)">
       <form id="f-rs">
         <label style="font-weight:600;color:var(--text);font-size:13px;margin-bottom:8px">Sicherung auf diesen Router übertragen</label>
-        <div class="hint">Erst hochladen – danach zeigt cme-web, was übertragen wird, und welche IP-Adressen, Speicherorte und
+        <div class="hint">Erst hochladen – danach zeigt telrise, was übertragen wird, und welche IP-Adressen, Speicherorte und
           Schnittstellen auf dem neuen Router anders sein müssen.</div>
         <div class="row">
           <div><input type="file" name="file" accept=".zip" required></div>
@@ -118,7 +118,7 @@
       btn.disabled = true;
       const xhr = new XMLHttpRequest();
       xhr.open("POST", "/api/restore/upload");
-      xhr.setRequestHeader("X-CME-Request", "1");
+      xhr.setRequestHeader("X-Telrise-Request", "1");
       xhr.upload.onprogress = (ev) => {
         if (ev.lengthComputable) showMsg(m, true, `Übertrage … ${Math.round(100 * ev.loaded / ev.total)} %`);
       };

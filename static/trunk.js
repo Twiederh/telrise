@@ -51,7 +51,7 @@
     body.innerHTML = `
       <div class="hint">Die Anbieter melden sich an Kamailio an (Port ${esc(D.leitung_port)}); die CME bekommt alle Anrufe als
         +49… über einen SIP-Trunk. Abgehend wählt Kamailio die Leitung nach der Absendernummer. Kein Umrechnen von Codecs.</div>
-      <div class="hint">Am Router UDP/TCP ${esc(D.leitung_port)} auf docker01 weiterleiten.
+      <div class="hint">Am Router UDP/TCP ${esc(D.leitung_port)} auf cme-server weiterleiten.
         Öffentliche Adresse: ${D.pub_ip ? `<span class="mono">${esc(D.pub_ip)}</span>` : `<b>fehlt</b> (SIP_PUBLIC_IP setzen oder Zugang von außen einrichten)`}</div>
       <table><thead><tr><th>Name</th><th>Server</th><th>Rufnummern</th><th>Zustand</th><th></th></tr></thead><tbody>
         ${ls.map((l, i) => `<tr>
@@ -114,12 +114,12 @@
         <div><label>Realm (leer = vom Anbieter)</label>${inp("realm")}</div>
       </div>
       <div class="row">
-        <div><label>Ortsvorwahl ohne 0</label>${inp("vorwahl", "6187")}</div>
+        <div><label>Ortsvorwahl ohne 0</label>${inp("vorwahl", "3027")}</div>
         <div><label>Nummernformat beim Anbieter</label>${sel("format", FORMATE)}</div>
         <div><label>Gerufene Nummer bei Anrufen von draußen</label>${sel("gerufen", GERUFEN)}</div>
       </div>
       <div><label>Rufnummern (+49…, Block mit X am Ende, getrennt durch Komma oder Zeilenumbruch)</label>
-        <textarea data-k="nummern" class="mono" rows="2" style="width:100%" placeholder="+4961871234, +496187999X">${esc(l.nummern.join(", "))}</textarea></div>
+        <textarea data-k="nummern" class="mono" rows="2" style="width:100%" placeholder="+4930271234, +493027999X">${esc(l.nummern.join(", "))}</textarea></div>
       <div><label>Weitere Adressen des Anbieters (IPv4, nur wenn er von anderen Adressen anruft als sein Server)</label>
         <input data-k="adressen" class="mono" style="width:100%" placeholder="217.10.79.9, 217.10.79.10" value="${esc((l.adressen || []).join(", "))}"></div>
       <div><label>Absender abgehend in (ohne „From“ trägt der From die Kennung, z. B. sipgate, Deutsche Giganetz)</label>

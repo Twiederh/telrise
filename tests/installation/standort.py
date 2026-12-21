@@ -1,4 +1,4 @@
-"""Ablauf I15 im zweiten „leeren Server“ (Container cmeinst-standort, siehe los.sh): install.sh --standort als root,
+"""Ablauf I15 im zweiten „leeren Server“ (Container telriseinst-standort, siehe los.sh): install.sh --standort als root,
 nur Standardbibliothek. Umgebung von los.sh: ALT, NEU, KAPUTT (Versionen = Image-Tags), REGISTRY (<ip>:<port>),
 PEBBLE_WURZEL (Management-Adresse von Pebble für die Wurzel der ausgestellten Zertifikate), NAME (Name der Zentrale).
 
@@ -17,13 +17,13 @@ import sys
 import time
 from pathlib import Path
 
-ZIEL = Path("/opt/cme-standort")
+ZIEL = Path("/opt/telrise-standort")
 QUELLE = Path("/srv/quelle-standort")
 CA = Path("/tmp/pebble-wurzel.pem")
-LOG = Path("/var/log/cme-standort-install.log")
+LOG = Path("/var/log/telrise-standort-install.log")
 NAME = os.environ.get("NAME", "anlage.test")
 ZENTRALE = f"https://{NAME}"
-DIENSTE = ("cme-standort-wg", "cme-standort-kamailio", "cme-standort-rtpengine")
+DIENSTE = ("telrise-standort-wg", "telrise-standort-kamailio", "telrise-standort-rtpengine")
 
 
 class Gescheitert(Exception):
@@ -46,7 +46,7 @@ def befehl(args, umgebung=None, frist=900, eingabe=None):
 
 
 def vorbereiten():
-    """Compose-Datei des Standorts je Version (wie <CME_QUELLE>/<sha>/ in ablaeufe.quelle) und die Wurzel von
+    """Compose-Datei des Standorts je Version (wie <TELRISE_QUELLE>/<sha>/ in ablaeufe.quelle) und die Wurzel von
     Pebble, die die Zertifikate der Zentrale ausstellt (nicht die CA der ACME-Schnittstelle)"""
     for sha in (os.environ["ALT"], os.environ["NEU"], os.environ["KAPUTT"]):
         (QUELLE / sha).mkdir(parents=True, exist_ok=True)
@@ -57,8 +57,8 @@ def vorbereiten():
 
 def installieren(code=None, ziel=ZIEL):
     """install.sh --standort [<Code>] --zentrale https://<NAME>: (Exit, Ausgabe)"""
-    umgebung = {"CME_ZIEL": str(ziel), "CME_QUELLE": str(QUELLE), "IMAGE_PREFIX": f"{os.environ['REGISTRY']}/twiederh",
-                "AGENT_REGISTRY_HTTP": "1", "CME_PRUEFUNG_ARCH": "0", "CME_CA_DATEI": str(CA)}
+    umgebung = {"TELRISE_ZIEL": str(ziel), "TELRISE_QUELLE": str(QUELLE), "IMAGE_PREFIX": f"{os.environ['REGISTRY']}/example",
+                "AGENT_REGISTRY_HTTP": "1", "TELRISE_PRUEFUNG_ARCH": "0", "TELRISE_CA_DATEI": str(CA)}
     args = ["bash", "/installation/install.sh", "--standort"] + ([code] if code else []) + ["--zentrale", ZENTRALE]
     return befehl(args, umgebung)
 
@@ -110,7 +110,7 @@ def i15_installieren():
             f"Tunneladresse {k['wg_ip']}, standort.json und private.key 0600, Token und Code nicht im Protokoll")
 
     # derselbe Code noch einmal (kopierter Befehl auf einem zweiten Rechner): abgelehnt, nichts installiert
-    zweit = Path("/opt/cme-standort-2")
+    zweit = Path("/opt/telrise-standort-2")
     rc, out = installieren(code, zweit)
     pruefe(rc != 0 and "HTTP 403" in out, f"zweiter Lauf mit demselben Code: Exit {rc}\n{out[-2000:]}")
     pruefe(not (zweit / ".env").exists() and not (zweit / "docker-compose.yml").exists(),
@@ -134,7 +134,7 @@ def i15_reparieren():
 def i15_entkoppelt():
     ende = time.monotonic() + 90
     while True:
-        rc, out = befehl(["docker", "logs", "--since", "3m", "cme-standort-wg"])
+        rc, out = befehl(["docker", "logs", "--since", "3m", "telrise-standort-wg"])
         if rc == 0 and any("standort_abruf: Abruf fehlgeschlagen" in z and "HTTP 401" in z for z in out.splitlines()):
             break
         pruefe(time.monotonic() < ende, f"kein HTTP 401 im Abruf 90 s nach dem Entkoppeln:\n{out[-1500:]}")

@@ -18,7 +18,7 @@ from faxablage import FaxFehler, fax_text
 
 
 def register(app, an, demo: bool) -> None:
-    """an: AsteriskAnlage. Asterisk erreicht cme-web über an.ami (None ohne VM_AMI_SECRET)."""
+    """an: AsteriskAnlage. Asterisk erreicht telrise über an.ami (None ohne VM_AMI_SECRET)."""
     faxdir = an.spool / "fax"
     outdir = faxdir / "out"
 

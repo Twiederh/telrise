@@ -3,14 +3,14 @@
 Stand 16.12.2026. Zum Entwurf `docs/superpowers/specs/2026-12-16-einstellungen-gui-design.md` und zum Plan `docs/superpowers/plans/2026-12-16-einstellungen-gui.md`. Branch `einstellungen-gui`.
 
 ## Ergebnis
-Alle Einstellungen der Installation, die ein Betreiber ändern muss, lassen sich in cme-web setzen. `/opt/cme-anlage/.env` muss niemand mehr von Hand bearbeiten (Regel von Thomas, 16.12.). `.env` bleibt die einzige Quelle. Jede Änderung läuft als Auftrag des Dienste-Agenten: Er schreibt `.env`, erzeugt die betroffenen Dienste neu, prüft sie und nimmt die Änderung zurück, wenn etwas scheitert. Sicherung und Zurück übernehmen die Werte mit `.env` wie bisher.
+Alle Einstellungen der Installation, die ein Betreiber ändern muss, lassen sich in telrise setzen. `/opt/telrise/.env` muss niemand mehr von Hand bearbeiten (Regel von Max, 16.12.). `.env` bleibt die einzige Quelle. Jede Änderung läuft als Auftrag des Dienste-Agenten: Er schreibt `.env`, erzeugt die betroffenen Dienste neu, prüft sie und nimmt die Änderung zurück, wenn etwas scheitert. Sicherung und Zurück übernehmen die Werte mit `.env` wie bisher.
 
 Alles gibt es nur mit `ANLAGE=asterisk` und `AGENT_URL`. Mit CME und in der Testanlage ohne Agent liefert `/api/umgebung` 404 und die Karten bleiben verborgen. `.github/workflows` ist nicht angefasst.
 
 ## Wo was steht
 | Einstellung | Ort |
 |---|---|
-| `HOST_IP`, `WEB_PORT`, `CME_PUBLIC_URL`, `SIP_DOMAIN`, `SIP_PUBLIC_IP`, `KAMAILIO_LOG_LEVEL` | Karte „Server und Netz“ (Tab Anlage) |
+| `HOST_IP`, `WEB_PORT`, `TELRISE_PUBLIC_URL`, `SIP_DOMAIN`, `SIP_PUBLIC_IP`, `KAMAILIO_LOG_LEVEL` | Karte „Server und Netz“ (Tab Anlage) |
 | `SIP_GW_NAME`, `SIP_PUBLIC_DOMAIN` | dort nur Anzeige; der Haken nach der Zertifikatausstellung setzt sie |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Karte „E-Mail-Versand“ mit Testmail |
 | `VERWALTUNG_NETZE` | Karte „Anmeldung und Zugriff“ |
@@ -19,12 +19,12 @@ Alles gibt es nur mit `ANLAGE=asterisk` und `AGENT_URL`. Mit CME und in der Test
 | `APNS_TEAM_ID` | wie bisher (Push-Karte) |
 | `WHISPER_URL` | setzt das Modul Abschrift, nicht änderbar |
 
-Nur in `.env` bleiben Geheimnisse und Interna (`AGENT_TOKEN`, `CME_SECRET_KEY`, `VM_AMI_SECRET`, `NETZ`, `IMAGE_TAG`, `COMPOSE_PROFILES`) und Testhilfen (`CME_ACME_SERVER`, `LEGO_CA_CERTIFICATES`, …).
+Nur in `.env` bleiben Geheimnisse und Interna (`AGENT_TOKEN`, `TELRISE_SECRET_KEY`, `VM_AMI_SECRET`, `NETZ`, `IMAGE_TAG`, `COMPOSE_PROFILES`) und Testhilfen (`TELRISE_ACME_SERVER`, `LEGO_CA_CERTIFICATES`, …).
 
 ## Was gebaut ist
 - **Agent (`agent.py`):**
   - `UMGEBUNG_ERLAUBT` um `HOST_IP`, `WEB_PORT`, `SIP_PUBLIC_IP`, `PUSH_ZENTRALE_URL`, `KAMAILIO_LOG_LEVEL` und `VM_WHISPER_MODEL` erweitert. `PUSH_ZENTRALE_URL` war in B4 bewusst ausgeschlossen („nur von Hand“, ohne Sicherheitsgrund); das gilt nach der neuen Regel nicht mehr, `tests/test_install_compose.py` ist angepasst.
-  - `umgebung_pruefen(k, v)` prüft und normalisiert jeden Wert. Der Agent und cme-web nutzen dieselbe Funktion.
+  - `umgebung_pruefen(k, v)` prüft und normalisiert jeden Wert. Der Agent und telrise nutzen dieselbe Funktion.
     - IPv4 nicht unspezifiziert, Loopback, Multicast, reserviert oder link-local.
     - `WEB_PORT` 1024–65535 und keiner der festen Ports (80, 443, 5060–5080, 9091, 9095, 40000–40399).
     - URLs nur http/https, ohne Schrägstrich am Ende.
@@ -43,7 +43,7 @@ Nur in `.env` bleiben Geheimnisse und Interna (`AGENT_TOKEN`, `CME_SECRET_KEY`, 
     - Die betroffenen Dienste laufen zweimal im Abstand von 5 s, ohne dass die Zahl der Neustarts wächst. Das ist nötig, weil Kamailio, rtpengine und relay im Host-Netz erst beim Binden an einer falschen Adresse scheitern.
 
     Scheitert etwas, schreibt er die alte `.env` zurück, führt `up -d` erneut aus und meldet „… Änderung zurückgenommen.“
-- **cme-web (`umgebung.py`):**
+- **telrise (`umgebung.py`):**
   - `GET /api/umgebung` liefert die Werte und dazu `aenderbar`, `nur_anzeige`, `modelle` und `absender` (die eigene Adresse).
   - `PUT /api/umgebung {"werte", "bestaetigt"}`:
     - Ein leeres Kennwortfeld bedeutet unverändert. Gelöscht wird das Kennwort nur mit `SMTP_PASSWORD_LOESCHEN`.
@@ -53,7 +53,7 @@ Nur in `.env` bleiben Geheimnisse und Interna (`AGENT_TOKEN`, `CME_SECRET_KEY`, 
 - **Rückfragen:** Vor dem Speichern muss bestätigt werden:
   - **`HOST_IP`:** Tischtelefone und Leitungen müssen danach die neue Adresse benutzen.
   - **`HOST_IP` oder `WEB_PORT`:** neue Adresse der Oberfläche, die Antwort enthält den Link.
-  - **`SIP_DOMAIN`:** neuer Realm. cme-web rechnet die HA1 aus den gespeicherten Kennwörtern neu, nur fest eingetragene Tischtelefone müssen angepasst werden.
+  - **`SIP_DOMAIN`:** neuer Realm. telrise rechnet die HA1 aus den gespeicherten Kennwörtern neu, nur fest eingetragene Tischtelefone müssen angepasst werden.
   - **`VERWALTUNG_NETZE`:** wenn die eigene Adresse danach nicht mehr dazugehört. Leer heißt private Netze, und `HOST_IP` zählt immer dazu.
   - **`PUSH_ZENTRALE_URL`:** nur bei eingetragenem Schlüssel, weil der Schlüssel an die neue Adresse geht.
   - **Neustart von Kamailio, Asterisk oder rtpengine:** Laufende Gespräche brechen ab. Das betrifft auch jede Änderung am Mailversand, denn Asterisk verschickt die Sprachnachrichten.
@@ -71,14 +71,14 @@ Nur in `.env` bleiben Geheimnisse und Interna (`AGENT_TOKEN`, `CME_SECRET_KEY`, 
   - Zurücknehmen nach gescheitertem `up`, nach ungesundem web und nach Kamailio im Neustart-Kreislauf, jeweils mit `.env` byteweise wie vorher.
   - Ein anderer Dienst, der ohnehin steht, verhindert die Änderung nicht.
   - Zwei PUTs laufen nacheinander.
-- **`tests/test_umgebung.py` (neu, echter Agent mit docker-Attrappe hinter cme-web):**
+- **`tests/test_umgebung.py` (neu, echter Agent mit docker-Attrappe hinter telrise):**
   - Karten und Skript in der Seite.
   - Prüffehler 400, leeres Kennwortfeld, Kennwort löschen.
   - Rückfragen für Mail (Gespräche), `WEB_PORT` (neue Adresse), `HOST_IP`, `SIP_DOMAIN`, Verwaltungsnetz ohne eigene Adresse, Push-URL mit Schlüssel.
   - Normalisierung, Testmail (Adresse, Erfolg, Fehler des Servers).
 - **I14 in `tests/installation/los.sh` (`ablaeufe.py i14`):**
-  - Mail und `CME_PUBLIC_URL` über `/api/umgebung` setzen: Rückfrage, Auftrag, Werte in `.env`, in cme-web und Asterisk. Das Kennwort steht weder in Antworten noch in `auftraege.json`, und ein leeres Feld ändert nichts.
-  - `WEB_PORT` auf einen belegten Port: Der Auftrag scheitert, `.env` ist byteweise wie vorher, cme-web ist unter dem alten Port gesund.
+  - Mail und `TELRISE_PUBLIC_URL` über `/api/umgebung` setzen: Rückfrage, Auftrag, Werte in `.env`, in telrise und Asterisk. Das Kennwort steht weder in Antworten noch in `auftraege.json`, und ein leeres Feld ändert nichts.
+  - `WEB_PORT` auf einen belegten Port: Der Auftrag scheitert, `.env` ist byteweise wie vorher, telrise ist unter dem alten Port gesund.
 - Ergebnisse: siehe Abschnitt „Stand der Prüfung“ unten.
 
 ## Grenzen
@@ -93,9 +93,9 @@ Nur in `.env` bleiben Geheimnisse und Interna (`AGENT_TOKEN`, `CME_SECRET_KEY`, 
 - `tests/run.sh`: alle 49 Dateien ok (vor dem Cookie-Fix; danach `test_auth_einmal`, `test_auth_totp`, `test_traefik_dyn`, `test_umgebung` erneut ok).
 - `tests/installation/los.sh`: I1–I14 grün (643 s). Der erste Lauf scheiterte an I9 (der Test erwartete 200 statt Auftrag), der zweite an I14 und fand dabei einen echten Fehler (unten).
 - Im Browser gegen den „leeren Server“ geprüft, über eine Weiterleitung aus dem Verwaltungsnetz:
-  - Karten „Server und Netz“ (Speichern von `CME_PUBLIC_URL`, Auftrag mit Schritten, „Gespeichert.“) und „E-Mail-Versand“ (Rückfrage „asterisk … Gespräche brechen ab“, Auftrag, Testmail mit verständlichem Fehler bei unbekanntem Server).
+  - Karten „Server und Netz“ (Speichern von `TELRISE_PUBLIC_URL`, Auftrag mit Schritten, „Gespeichert.“) und „E-Mail-Versand“ (Rückfrage „asterisk … Gespräche brechen ab“, Auftrag, Testmail mit verständlichem Fehler bei unbekanntem Server).
   - Feld Verwaltungsnetze in „Anmeldung und Zugriff“, Modell der Abschrift im Tab Module, Adresse in der Push-Karte.
-- **Gefundener Fehler (behoben):** Mit einer https-`CME_PUBLIC_URL` setzte cme-web das Sitzungs-Cookie immer `Secure`; der Browser verwarf es über `http://HOST_IP:WEB_PORT`, die Anmeldung im LAN ging nicht mehr (Anmeldung 200, danach 401). Bisher fiel das nicht auf, weil `CME_PUBLIC_URL` in der Installation nur von Hand gesetzt wurde. In der Installation (Einmal-/Eigen-Modus) richtet sich `Secure` jetzt nur nach der Anfrage (`_sitzung_https`); mit CME unverändert (`tests/test_auth_einmal.py`).
+- **Gefundener Fehler (behoben):** Mit einer https-`TELRISE_PUBLIC_URL` setzte telrise das Sitzungs-Cookie immer `Secure`; der Browser verwarf es über `http://HOST_IP:WEB_PORT`, die Anmeldung im LAN ging nicht mehr (Anmeldung 200, danach 401). Bisher fiel das nicht auf, weil `TELRISE_PUBLIC_URL` in der Installation nur von Hand gesetzt wurde. In der Installation (Einmal-/Eigen-Modus) richtet sich `Secure` jetzt nur nach der Anfrage (`_sitzung_https`); mit CME unverändert (`tests/test_auth_einmal.py`).
 - Nach der Sichtprüfung geändert: Während eines Auftrags zeigen die Felder die gespeicherten Werte (vorher sprangen sie auf die alten zurück; im Browser mit eingespielter `umgebung.js` gesehen) und Abstand vor dem Adressfeld der Push-Karte (nicht im Browser gesehen).
 - **Echter Server (17.12., telefon2, Proxmox-LXC, Debian 13, 2 Kerne, 4 GB, nesting/keyctl):** `install.sh` mit Stand
   `5f0be16` lief durch (mit 1 GB brach es wie vorgesehen ab: „Zu wenig Arbeitsspeicher“). Zertifikat über All-Inkl (KAS)

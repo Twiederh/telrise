@@ -2,15 +2,15 @@
 import os, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
                   SIP_GW_NAME="gw.eigen.test", SIP_PUBLIC_DOMAIN="")
 os.environ.pop("CME_HOST", None)
 os.environ["MENUE_SPRACHE_ERSATZ"] = "1"
 os.environ.update(SPRACHE_HOST="127.0.0.1", SPRACHE_PORT="9")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import anlage_asterisk
-import cme_web
+import telrise
 
 
 def check(cond, msg):
@@ -25,7 +25,7 @@ class Ami:
 
 anlage_asterisk.ami_verbindung = lambda: Ami()
 anlage_asterisk.Halten.start = lambda self: None
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 
 aufrufe = []
@@ -80,8 +80,8 @@ r = c.get("/static/domains.js")
 check(r.status_code == 200 and "javascript" in r.mimetype and b"domainKarte" in r.data, "domains.js ausgeliefert")
 check(c.get("/static/anlage.js").status_code == 200, "anlage.js ausgeliefert")
 # Fix 4: ohne Anmeldung
-os.environ.pop("CME_ANMELDUNG")
-app2 = cme_web.create_app(anlage_asterisk.KeineCme())
+os.environ.pop("TELRISE_ANMELDUNG")
+app2 = telrise.create_app(anlage_asterisk.KeineCme())
 c2 = app2.test_client()
 for m, pfad in (("get", "/api/domains"), ("put", "/api/domains"), ("post", "/api/domains/pruefen")):
     r = getattr(c2, m)(pfad, json={"modus": "alle"})

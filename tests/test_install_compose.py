@@ -79,7 +79,7 @@ def block(zeilen, i, tiefe):
 neu = lesen(os.path.join(ROOT, "installation", "docker-compose.yml"))
 alt = lesen(os.path.join(ROOT, "docker-compose.anlage.yml"))
 
-check(neu["name"] == "cme", "Projektname cme")
+check(neu["name"] == "telrise", "Projektname telrise")
 dienste = set(neu["services"])
 check(dienste == set(agent.DIENSTE), f"Dienstnamen wie agent.DIENSTE ({sorted(dienste)})")
 
@@ -87,28 +87,30 @@ check(dienste == set(agent.DIENSTE), f"Dienstnamen wie agent.DIENSTE ({sorted(di
 ALT = {"web": "anlage-web", "asterisk": "anlage-asterisk", "kamailio": "anlage-kamailio",
        "rtpengine": "anlage-rtpengine", "relay": "anlage-relay", "sprache": "sprache", "recorder": "anlage-recorder",
        "wg": "wg", "ki-agent": "ki-agent"}
-# Abweichungen: nur Anmeldung (Einmal-Passwort statt CME_WEB_PASS) und der Agent
+# Abweichungen: nur Anmeldung (Einmal-Passwort statt TELRISE_WEB_PASS) und der Agent
 ERLAUBT_NEU = {"web": {"AGENT_URL", "AGENT_TOKEN", "TRAEFIK_IP", "VERWALTUNG_NETZE", "SIP_GW_NAME", "SIP_PUBLIC_DOMAIN",
-                       "CME_ACME_SERVER", "LEGO_CA_CERTIFICATES",     # beide nur im Ende-zu-Ende-Test gesetzt
+                       "TELRISE_ACME_SERVER", "LEGO_CA_CERTIFICATES",     # beide nur im Ende-zu-Ende-Test gesetzt
                        "HOST_IP",                                     # zählt als Verwaltungsnetz (zugriff.py)
                        "PUSH_ZENTRALE_URL",                           # B4: zentraler Push-Dienst (Überwachung)
-                       "IMAGE_TAG"},                                  # T2: Version für Standort-Proxys
+                       "IMAGE_TAG", "TELRISE_REPO"},                                  # T2: Version für Standort-Proxys
                "relay": {"PUSH_ZENTRALE_URL"},                        # B4: Weiterleitung ohne eigenen APNs-Schlüssel
                "kamailio": {"SIP_GW_NAME", "SIP_PUBLIC_DOMAIN"},
                "rtpengine": {"SIP_GW_NAME", "SIP_PUBLIC_DOMAIN", "SIP_PUBLIC_IP"}}
-ERLAUBT_ALT = {"web": {"CME_WEB_USER", "CME_WEB_PASS"}}
+ERLAUBT_ALT = {"web": {"TELRISE_WEB_USER", "TELRISE_WEB_PASS"}}
 for d, a in ALT.items():
     en, ea = set(neu["services"][d]["environment"]), set(alt["services"][a]["environment"])
     check(en - ea == ERLAUBT_NEU.get(d, set()), f"{d}: nur erlaubte neue Variablen ({sorted(en - ea)})")
     check(ea - en == ERLAUBT_ALT.get(d, set()), f"{d}: keine Variable gegenüber anlage.yml verloren ({sorted(ea - en)})")
-    check(neu["services"][d]["container_name"] == f"cme-anlage-{d}", f"{d}: Container cme-anlage-{d}")
+    check(neu["services"][d]["container_name"] == f"telrise-{d}", f"{d}: Container telrise-{d}")
     for k in ("cpu_shares", "cpus", "network_mode", "cap_add", "ulimits"):
         if k in alt["services"][a]:
             check(neu["services"][d].get(k) == alt["services"][a][k], f"{d}: {k} wie anlage.yml")
 
-check("CME_WEB_PASS" not in neu["services"]["web"]["environment"], "web: kein CME_WEB_PASS")
-for k in ("CME_ACME_SERVER", "LEGO_CA_CERTIFICATES"):
-    check(neu["services"]["web"]["environment"][k] == "${%s:-}" % k, f"web: {k} im Betrieb leer (Testhilfe)")
+check("TELRISE_WEB_PASS" not in neu["services"]["web"]["environment"], "web: kein TELRISE_WEB_PASS")
+for k in ("TELRISE_ACME_SERVER", "LEGO_CA_CERTIFICATES"):
+    alt_k = k.replace("TELRISE_", "CME_")
+    check(neu["services"]["web"]["environment"][k] in ("${%s:-}" % k, "${%s:-${%s:-}}" % (k, alt_k)),
+          f"web: {k} im Betrieb leer (Testhilfe)")
 check(neu["services"]["web"]["environment"]["AGENT_URL"] == "http://${NETZ}.13:9095", "web: AGENT_URL")
 check(neu["services"]["web"]["environment"]["AGENT_TOKEN"].startswith("${AGENT_TOKEN"), "web: AGENT_TOKEN aus .env")
 check(neu["services"]["web"]["environment"].get("IMAGE_TAG") == "${IMAGE_TAG}", "web: IMAGE_TAG (Version für Standort-Proxys)")
@@ -129,9 +131,10 @@ check(agent_s["user"] == "0", "agent: root")
 check(agent_s["restart"] == "unless-stopped", "agent: restart unless-stopped")
 check(agent_s["networks"]["anlage"]["ipv4_address"] == "${NETZ}.13", "agent: feste IP .13")
 check(agent_s["command"] == ["python3", "agent.py"], "agent: Startbefehl")
-check("${CME_ZIEL:-/opt/cme-anlage}:${CME_ZIEL:-/opt/cme-anlage}" in agent_s["volumes"], "agent: Ziel unter gleichem Pfad")
-for k in ("CME_QUELLE", "AGENT_REGISTRY_HTTP", "AGENT_GESUND_WARTEN"):   # nur Ende-zu-Ende-Test, im Betrieb leer
-    check(agent_s["environment"].get(k) == "${" + k + ":-}", f"agent: {k} nur aus der Umgebung, sonst leer")
+check("${TELRISE_ZIEL:-${CME_ZIEL:-/opt/telrise}}:${TELRISE_ZIEL:-${CME_ZIEL:-/opt/telrise}}" in agent_s["volumes"], "agent: Ziel unter gleichem Pfad")
+for k in ("TELRISE_QUELLE", "AGENT_REGISTRY_HTTP", "AGENT_GESUND_WARTEN"):   # nur Ende-zu-Ende-Test, im Betrieb leer
+    check(agent_s["environment"].get(k) in ("${" + k + ":-}", "${%s:-${%s:-}}" % (k, k.replace("TELRISE_", "CME_"))),
+          f"agent: {k} nur aus der Umgebung, sonst leer")
 check(neu["services"]["asterisk"]["networks"]["anlage"]["ipv4_address"] == "${NETZ}.10", "asterisk: .10")
 # Port 5080 nur im Docker-Netz: Leitungen laufen über Kamailio (Task 6b), Asterisk veröffentlicht nur die Medien
 for name, c_ in (("installation", neu["services"]["asterisk"]), ("anlage.yml", alt["services"]["anlage-asterisk"])):
@@ -143,7 +146,7 @@ check(neu["services"]["sprache"]["networks"]["anlage"]["ipv4_address"] == "${NET
 # Traefik (B2)
 t = neu["services"]["traefik"]
 check(t["image"] == "${TRAEFIK_IMAGE:-traefik:v3.3.5}", "traefik: Image fest, für den Test überschreibbar")
-check(t["container_name"] == "cme-anlage-traefik", "traefik: Container")
+check(t["container_name"] == "telrise-traefik", "traefik: Container")
 check(t["networks"]["anlage"]["ipv4_address"] == "${NETZ}.14", "traefik: feste IP .14")
 check(t["ports"] == ["0.0.0.0:80:80", "0.0.0.0:443:443"], "traefik: Ports 80 und 443 nur IPv4 (kein docker-proxy für IPv6)")
 check(set(t["volumes"]) == {"./traefik/traefik.yml:/etc/traefik/traefik.yml:ro", "traefik:/data/traefik:ro",
@@ -152,7 +155,7 @@ check("ping" in " ".join(t["healthcheck"]["test"]), "traefik: Healthcheck über 
 check("docker.sock" not in str(t), "traefik: kein Docker-Zugriff")
 check(t["security_opt"] == ["no-new-privileges:true"] and t["cap_drop"] == ["ALL"] and "cap_add" not in t,
       "traefik: no-new-privileges, keine Capabilities")
-check(t["user"] == "10001:10001", "traefik: als uid 10001 (liest key.pem von cme-web)")
+check(t["user"] == "10001:10001", "traefik: als uid 10001 (liest key.pem von telrise)")
 check(str(t["sysctls"]["net.ipv4.ip_unprivileged_port_start"]) == "0", "traefik: Ports < 1024 ohne Capability")
 w_env = neu["services"]["web"]["environment"]
 check(w_env["TRAEFIK_IP"] == "${NETZ}.14" and w_env["VERWALTUNG_NETZE"] == "${VERWALTUNG_NETZE:-}", "web: TRAEFIK_IP, VERWALTUNG_NETZE")
@@ -176,13 +179,13 @@ check(not any(str(v).startswith("traefik:") for d_, s_ in neu["services"].items(
 # Tunnel zu den Standort-Proxys: aus dem Kamailio-Image, ohne Standorte aus (Exit 0, kein Neustart)
 for datei, dienste_ in (("neu", neu), ("alt", alt)):
     g = dienste_["services"]["wg"]
-    check(g["entrypoint"] == ["/usr/local/bin/wg.sh", "zentrale"] and "/cme-kamailio:" in g["image"], f"wg ({datei}): wg.sh zentrale aus cme-kamailio")
+    check(g["entrypoint"] == ["/usr/local/bin/wg.sh", "zentrale"] and "/telrise-kamailio:" in g["image"], f"wg ({datei}): wg.sh zentrale aus telrise-kamailio")
     check(g["network_mode"] == "host" and g["cap_add"] == ["NET_ADMIN"] and g["restart"] == "on-failure",
           f"wg ({datei}): Host-Netz, NET_ADMIN, restart on-failure")
     netz = "${NETZ}" if datei == "neu" else "${NETZ:-172.30.77}"
     check(g["environment"] == {"STANDORTE": "${STANDORTE:-}", "WG_NETZ": "${WG_NETZ:-10.99.0}",
                                "WG_WEB_ZIEL": f"{netz}.11:8091", "TZ": "Europe/Berlin"},
-          f"wg ({datei}): STANDORTE leer, WG_NETZ mit Standard, DNAT an cme-web (.11:8091)")
+          f"wg ({datei}): STANDORTE leer, WG_NETZ mit Standard, DNAT an telrise (.11:8091)")
     w_ = dienste_["services"][ALT["web"] if datei == "alt" else "web"]
     check(w_["networks"]["anlage"]["ipv4_address"] == f"{netz}.11" and "127.0.0.1:8091:8091" in w_["ports"],
           f"web ({datei}): feste Adresse .11, Tunnelport 8091 nur auf 127.0.0.1 veröffentlicht")
@@ -223,8 +226,8 @@ for v, wo in (("config", "web"), ("softphone", "web"), ("kamailio", "kamailio"),
 
 # Zentraler Push-Dienst (B4): Standard-URL in relay und web; seit den Einstellungen in der Oberfläche über den Agent
 for d in ("relay", "web"):
-    check(neu["services"][d]["environment"].get("PUSH_ZENTRALE_URL") == "${PUSH_ZENTRALE_URL:-https://push.wiederhol.de}",
-          f"{d}: PUSH_ZENTRALE_URL mit Standard https://push.wiederhol.de")
+    check(neu["services"][d]["environment"].get("PUSH_ZENTRALE_URL") == "${PUSH_ZENTRALE_URL:-}",
+          f"{d}: PUSH_ZENTRALE_URL ohne Standard")
 check("PUSH_ZENTRALE_URL" in agent.UMGEBUNG_ERLAUBT, "PUSH_ZENTRALE_URL über den Agent änderbar (Karte Push-Zentrale)")
 
 # Image des Relays: alle Module (pushenc, zentrale, weiterleitung) per Glob, keine Testdateien im Ordner
@@ -243,9 +246,9 @@ check(zf["entrypoint"] == ["/usr/local/bin/f2b.sh", "dienst"] and zf["cap_add"] 
 check(open(os.path.join(ROOT, "fehlversuche.py")).read() == open(os.path.join(ROOT, "push-relay", "fehlversuche.py")).read(),
       "fehlversuche.py: in push-relay gleich")
 z = zs["services"]["zentrale"]
-check(re.fullmatch(r"ghcr\.io/twiederh/cme-push-relay:\$\{IMAGE_TAG:\?[^}]+\}", z["image"]) is not None,
-      f"zentrale: Image cme-push-relay mit Tag ${{IMAGE_TAG:?…}} ({z['image']})")
-check(z["container_name"] == "cme-push-zentrale", "zentrale: Container cme-push-zentrale")
+check(re.fullmatch(r"ghcr\.io/example/telrise-push-relay:\$\{IMAGE_TAG:\?[^}]+\}", z["image"]) is not None,
+      f"zentrale: Image telrise-push-relay mit Tag ${{IMAGE_TAG:?…}} ({z['image']})")
+check(z["container_name"] == "telrise-push-zentrale", "zentrale: Container telrise-push-zentrale")
 ze = z["environment"]
 check(ze["RELAY_ROLLE"] == "zentral", "zentrale: RELAY_ROLLE zentral")
 check(ze["RELAY_HTTP_HOST"] == "0.0.0.0" and str(ze["RELAY_HTTP_PORT"]) == "8093", "zentrale: hört auf 0.0.0.0:8093 (hinter Traefik)")
@@ -260,7 +263,7 @@ check(hc[:2] == ["CMD", "python3"] and "http://127.0.0.1:8093/health" in " ".joi
 check(z["networks"] == ["proxy"] and zs["networks"]["proxy"]["external"] == "true", "zentrale: nur Netz proxy (extern)")
 lab = set(z["labels"])
 for l in ("traefik.enable=true", "traefik.docker.network=proxy",
-          "traefik.http.routers.push-zentrale.rule=Host(`${PUSH_HOST:-push.wiederhol.de}`)",
+          "traefik.http.routers.push-zentrale.rule=Host(`${PUSH_HOST:-push.example.com}`)",
           "traefik.http.routers.push-zentrale.entrypoints=https",
           "traefik.http.routers.push-zentrale.tls.certresolver=letsencrypt",
           "traefik.http.services.push-zentrale.loadbalancer.server.port=8093"):
@@ -269,14 +272,14 @@ check("docker.sock" not in str(zs), "zentrale: kein Docker-Zugriff")
 
 # Container ohne Namen des CME-Stacks
 for d, s in neu["services"].items():
-    check(s["container_name"] == f"cme-anlage-{d}", f"{d}: Containername")
+    check(s["container_name"] == f"telrise-{d}", f"{d}: Containername")
 
 # Stack des Standort-Proxys (installation/docker-compose.standort.yml)
 st = lesen(os.path.join(ROOT, "installation", "docker-compose.standort.yml"))
-check(st["name"] == "cme-standort", "Standort: Projekt cme-standort")
+check(st["name"] == "telrise-standort", "Standort: Projekt telrise-standort")
 check(set(st["services"]) == {"wg", "kamailio", "rtpengine"}, "Standort: nur wg, kamailio, rtpengine")
 for d, s in st["services"].items():
-    check(s["container_name"] == f"cme-standort-{d}", f"Standort {d}: Containername")
+    check(s["container_name"] == f"telrise-standort-{d}", f"Standort {d}: Containername")
     check(s["network_mode"] == "host" and "ports" not in s, f"Standort {d}: Host-Netz")
     check(s["environment"]["WG_DATA"] == "/data/wg" and s["volumes"][0].startswith("./wg:/data/wg"), f"Standort {d}: Kopplung im Ordner ./wg")
 check(st["services"]["wg"]["entrypoint"] == ["/usr/local/bin/wg.sh", "standort"], "Standort wg: wg.sh standort")
@@ -295,13 +298,13 @@ check(all(k in ("KAMAILIO_ROLLE", "RTPENGINE_ROLLE", "LAN_IP", "WG_DATA", "TZ", 
           for s in st["services"].values() for k in s["environment"]), "Standort: keine weiteren Einstellungen über .env")
 # Stack des Rand-Proxys (installation/docker-compose.rand.yml, R1)
 rd = lesen(os.path.join(ROOT, "installation", "docker-compose.rand.yml"))
-check(rd["name"] == "cme-rand", "Rand: Projekt cme-rand")
+check(rd["name"] == "telrise-rand", "Rand: Projekt telrise-rand")
 check(set(rd["services"]) == {"wg", "kamailio", "rtpengine", "traefik", "relay", "xmpp", "update", "zeuge"}, "Rand: wg, kamailio, rtpengine, traefik, relay, xmpp, update, zeuge")
 xm = rd["services"]["xmpp"]
-check("cme-kamailio:" in xm["image"] and xm["volumes"] == ["./wg:/data/wg:ro"] and xm["cap_drop"] == ["ALL"]
+check("telrise-kamailio:" in xm["image"] and xm["volumes"] == ["./wg:/data/wg:ro"] and xm["cap_drop"] == ["ALL"]
       and "no-new-privileges:true" in xm["security_opt"], "Rand xmpp: vorhandenes Image, ./wg nur lesend, wenige Capabilities")
 for d, s in rd["services"].items():
-    check(s["container_name"] == f"cme-rand-{d}", f"Rand {d}: Containername")
+    check(s["container_name"] == f"telrise-rand-{d}", f"Rand {d}: Containername")
     check(s["network_mode"] == "host" and "ports" not in s, f"Rand {d}: Host-Netz")
     check(s["labels"]["com.centurylinklabs.watchtower.enable"] == "false", f"Rand {d}: ohne Watchtower")
 check(rd["services"]["wg"]["entrypoint"] == ["/usr/local/bin/wg.sh", "rand"] and rd["services"]["wg"]["volumes"] == ["./wg:/data/wg"],
@@ -331,7 +334,7 @@ check(tstat["entryPoints"]["web"]["address"] == ":80" and tstat["entryPoints"]["
       and "forwardedHeaders" not in str(tstat) and "certificatesResolvers" not in tstat, "Rand traefik.yml: 80/443, Ping lokal, kein ACME")
 # Rand-Proxy als Portainer-Stack hinter vorhandenem Traefik
 rp = lesen(os.path.join(ROOT, "installation", "docker-compose.rand.portainer.yml"))
-check(rp["name"] == "cme-rand" and set(rp["services"]) == {"wg", "kamailio", "rtpengine", "relay", "xmpp", "weg-innen", "weg-aussen", "update", "zeuge"},
+check(rp["name"] == "telrise-rand" and set(rp["services"]) == {"wg", "kamailio", "rtpengine", "relay", "xmpp", "weg-innen", "weg-aussen", "update", "zeuge"},
       "Rand Portainer: Dienste ohne eigenen Traefik")
 check([v for s in rp["services"].values() for v in s.get("volumes", []) if v.startswith((".", "/"))] == ["/var/run/docker.sock:/var/run/docker.sock"],
       "Rand Portainer: nur benannte Volumes (kein Projektordner im Web-Editor)")

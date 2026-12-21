@@ -1,18 +1,18 @@
 # Standort-Proxy: Telefone und Fritz!Box eines Standorts erreichen die Zentrale über einen WireGuard-Tunnel.
-# Drei Dienste aus dem Image cme-kamailio bzw. cme-rtpengine, alle im Host-Netz:
-#   wg         Tunnel cme-wg zur Zentrale (wg.sh standort), Abruf der Standortdaten (standort_abruf.py)
+# Drei Dienste aus dem Image telrise-kamailio bzw. telrise-rtpengine, alle im Host-Netz:
+#   wg         Tunnel telrise-wg zur Zentrale (wg.sh standort), Abruf der Standortdaten (standort_abruf.py)
 #   kamailio   Proxy (KAMAILIO_ROLLE=standort) auf der LAN-Adresse UDP/TCP 5060, zur Zentrale per TCP durch den Tunnel
 #   rtpengine  Medien zwischen LAN (lan) und Tunnel (tunnel/<wg_ip>)
 # Die Kopplung (standort.json: zentrale_url, token, wg_ip, zentrale_pub, zentrale_wg_ip, endpunkt, sip_domain) liegt im
 # Ordner ./wg (install.sh legt ihn an); sie kommt aus der Zentrale (GET /client/v1/standort/daten bzw. der Einrichtung in T2), nicht aus .env.
 # LAN: Kamailio und rtpengine nehmen Adresse und Netz der Schnittstelle der Standardroute (Protokoll beim Start).
 # LAN_IP in .env nur als Überschreibung für Rechner mit mehreren Netzen.
-name: cme-standort
+name: telrise-standort
 
 services:
   wg:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-standort-wg
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-standort-wg
     entrypoint: ["/usr/local/bin/wg.sh", "standort"]
     network_mode: host
     cap_add: [NET_ADMIN]
@@ -22,13 +22,13 @@ services:
       CA_DATEI: ${CA_DATEI:-}            # nur Installationstest: eigener Vertrauensanker für den Abruf
       TZ: Europe/Berlin
     volumes:
-      - ./wg:/data/wg                   # /opt/cme-standort/wg (0700): install.sh legt Schlüssel und standort.json dort ab
+      - ./wg:/data/wg                   # /opt/telrise-standort/wg (0700): install.sh legt Schlüssel und standort.json dort ab
     labels:
       com.centurylinklabs.watchtower.enable: "false"
 
   kamailio:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-standort-kamailio
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-standort-kamailio
     network_mode: host
     restart: unless-stopped
     cpu_shares: 2048
@@ -45,8 +45,8 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
   rtpengine:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-standort-rtpengine
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-standort-rtpengine
     network_mode: host
     restart: unless-stopped
     cpu_shares: 4096

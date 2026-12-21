@@ -19,7 +19,7 @@ E = {"an": True, "modell": "openai", "modell_id": "", "stimme": "alloy",
      "liste": [{"nummer": "+491701234567", "name": "Mutti", "person": "Thomas", "ziel": "handy", "nachts": False},
                {"nummer": "+491709999999", "name": "Nachbar", "person": "Petra", "ziel": "zu_hause", "nachts": True}],
      "nacht": {"an": True, "werktag": ["22:00", "07:00"], "wochenende": ["23:00", "08:00"]},
-     "anweisung": "Sei freundlich.", "begruessung": "Hallo bei Wiederholds.", "rueckfall_person": "Thomas",
+     "anweisung": "Sei freundlich.", "begruessung": "Hallo bei Musters.", "rueckfall_person": "Thomas",
      "gleichzeitig": 2}
 SCHLUESSEL = "sk-geheim-123"
 
@@ -140,7 +140,7 @@ def bauen(e=None, uhr=TAG, praesenz=None, ha=None, bruecken=None, **kw):
         return f"/etc/asterisk/cme/sounds/{name}"
 
     k = KiEmpfang(ari, Einst(e), praesenz or Praesenz(), {"21": "21", "22": "22"}.get, bruecke, lambda: uhr,
-                  name=lambda nr: "Frau Müller" if nr == "+4961871111" else "", ha=ha or (lambda ent: True),
+                  name=lambda nr: "Frau Müller" if nr == "+4930271111" else "", ha=ha or (lambda ent: True),
                   ansage=ansage, sounds=sounds, bereit_s=kw.pop("bereit_s", 0.2), **kw)
     k.texte, k.made, k.sounds_dir = texte, made, sounds
     for nr in ("21", "22"):                      # Ansagen ki-verbinde-<nr> wie nach dem Speichern
@@ -148,7 +148,7 @@ def bauen(e=None, uhr=TAG, praesenz=None, ha=None, bruecken=None, **kw):
     return k, ari
 
 
-def anruf(k, kanal="k1", von="+4961871111", args=None):
+def anruf(k, kanal="k1", von="+4930271111", args=None):
     k.ereignis({"type": "StasisStart", "args": args or [], "channel": {
         "id": kanal, "name": f"PJSIP/leitung-1-{kanal}", "caller": {"number": von, "name": ""}}})
 
@@ -164,7 +164,7 @@ def weg(k, kanal):
 
 def wz(k, name, kanal="k1", **args):
     s = k.sitzung(kanal)
-    return k.werkzeug(s, {"event": "cme.werkzeug", "id": "w-" + name, "name": name, "args": args})
+    return k.werkzeug(s, {"event": "telrise.werkzeug", "id": "w-" + name, "name": name, "args": args})
 
 
 def test_liste_ohne_agent():
@@ -204,7 +204,7 @@ def test_nacht_modus():
     par, konf = k3.made[0].start
     check(par["modus"] == "normal" and par["fromName"] == "Frau Müller", f"normal {par}")
     check(konf == {"modell": "openai", "modell_id": "", "stimme": "alloy", "schluessel": SCHLUESSEL,
-                   "anweisung": "Sei freundlich.", "begruessung": "Hallo bei Wiederholds."}, f"Konfig {konf}")
+                   "anweisung": "Sei freundlich.", "begruessung": "Hallo bei Musters."}, f"Konfig {konf}")
     check(k3.aktiv() == 1, "eine Sitzung")
     b = k3.made[0]
     em = ari_em = None
@@ -260,7 +260,7 @@ def test_zu_hause_nur_wenn_verfuegbar():
     k, ari = bauen(praesenz=pr)
     anruf(k)
     r = wz(k, "verfuegbar", person="Thomas")
-    check(r == {"event": "cme.ergebnis", "id": "w-verfuegbar", "ok": True, "verfuegbar": False}, f"Termin {r}")
+    check(r == {"event": "telrise.ergebnis", "id": "w-verfuegbar", "ok": True, "verfuegbar": False}, f"Termin {r}")
     r = wz(k, "zu_hause", person="Thomas")
     check(r["ok"] is False and r["grund"] == "nicht_verfuegbar", "zu_hause abgelehnt")
     check(ari.arten("continue") == [], "kein continue")
@@ -318,7 +318,7 @@ def test_zurueck_nicht_angenommen():
     wz(k, "handy", person="Thomas", ansage="Frau Müller")
     zurueck(k, "k1", "BUSY")
     e = b.gesendet[-1]
-    check(e == {"event": "cme.ergebnis", "id": "w-handy", "ok": False, "grund": "abgelehnt"}, f"abgelehnt {e}")
+    check(e == {"event": "telrise.ergebnis", "id": "w-handy", "ok": False, "grund": "abgelehnt"}, f"abgelehnt {e}")
     check(b.ton[-1] == ("an", "172.30.80.10:40203"), f"neue External Media {b.ton}")
     check(ari.letztes("bridge_add")[2] == "em3", "neue External Media in der Bridge")
     # Der Anrufer verließ die Bridge mit continue: zurück in Stasis muss er wieder hinein (Testanlage KE5)
@@ -350,10 +350,10 @@ def test_person_unscharf():
     k, ari = bauen()
     anruf(k)
     check(wz(k, "verfuegbar", person=" thomas ")["ok"] is True, "Groß/Klein und Leerzeichen egal")
-    for n in ("Herr Wiederhold", "Petra W.", "Klaus", "", None):
+    for n in ("Herr Muster", "Petra W.", "Klaus", "", None):
         r = wz(k, "verfuegbar", person=n)
         check(r["ok"] is False and r["grund"] == "unbekannte_person", f"{n!r} unbekannt")
-    r = wz(k, "nachricht", person="Thomas Wiederhold")
+    r = wz(k, "nachricht", person="Max Muster")
     check(r["grund"] == "unbekannte_person", "nachricht nur für bekannte Personen")
     check(ari.arten("continue") == [], "nichts gewählt")
 
@@ -438,7 +438,7 @@ def test_angenommen_stoppt_agent():
     check(not any(x.get("verbunden") for x in b.gesendet), "noch nicht verbunden")
     k.ereignis({"type": "ChannelVarset", "variable": "BRIDGEPEER", "value": "PJSIP/kamailio-00000012",
                 "channel": {"id": "k1"}})
-    check(b.gesendet[-1] == {"event": "cme.ergebnis", "id": "w-handy", "ok": True, "verbunden": True}, "Ergebnis verbunden")
+    check(b.gesendet[-1] == {"event": "telrise.ergebnis", "id": "w-handy", "ok": True, "verbunden": True}, "Ergebnis verbunden")
     check(b.gestoppt, "Agent bekommt stop")
     check(k.aktiv() == 0, "zählt nicht mehr")
     weg(k, "k1")
@@ -458,7 +458,7 @@ def test_protokoll_ohne_inhalt():
         k2, a2 = bauen()
         anruf(k2, von="+491701234567")
     log = out.getvalue()
-    for s in ("Geheimnis", "Erbschaft", "Frau Müller", SCHLUESSEL, "+4961871111", "+491701234567"):
+    for s in ("Geheimnis", "Erbschaft", "Frau Müller", SCHLUESSEL, "+4930271111", "+491701234567"):
         check(s not in log, f"{s!r} nicht im Protokoll")
     for s in ("KI-Empfang k1: normal", "verfuegbar Thomas nein", "handy Thomas nicht_angenommen", "nachricht Thomas",
               "KI-Empfang k1: liste Thomas handy"):
@@ -531,7 +531,7 @@ def test_ari_weg_rueckfall():
     """ARI-Verbindung verloren: Anrufer beim Agenten bekommt den Rückfall, nicht Stille"""
     k, ari = bauen()
     anruf(k)
-    k.ereignis({"type": "CMEVerbindungVerloren"})
+    k.ereignis({"type": "TelriseVerbindungVerloren"})
     c = ari.letztes("continue")
     check(c and c[1] == "k1" and c[3] in ("rueckfall", "postfach"), f"Rückfall {c}")
     check(k.aktiv() == 0 and k.sitzung("k1") is None, "Sitzung zu")

@@ -3,7 +3,7 @@ import os, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
 os.environ.update(VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec",
-                  CME_HOST="192.168.11.4", VM_HOST_IP="192.168.1.110", SIP_GW_NAME="gw.eigen.test")
+                  CME_HOST="192.168.20.4", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="gw.eigen.test")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from flask import Flask
@@ -59,7 +59,7 @@ def ziele():
 
 def neu():
     rpc, uhr = Rpc(), Uhr()
-    rpc.tabellen["adr"] = {"laba": "192.168.1.50:5062", "@192.168.1.50:5062": "laba", "labb": "192.168.1.51:5062"}
+    rpc.tabellen["adr"] = {"laba": "192.168.10.50:5062", "@192.168.10.50:5062": "laba", "labb": "192.168.10.51:5062"}
     sp = T.Speicher(Path(tempfile.mkdtemp()) / "sip-trace")
     tr = W.SipTrace(sp, rpc, ziele, HOST, AST, uhr)
     app = Flask(__name__)
@@ -67,7 +67,7 @@ def neu():
     return tr, rpc, uhr, app.test_client()
 
 
-H = {"X-CME-Request": "1"}
+H = {"X-Telrise-Request": "1"}
 
 
 def test_start_schaltet_ein():
@@ -77,8 +77,8 @@ def test_start_schaltet_ein():
     check(rpc.status() == ["on"], f"RPC on: {rpc.aufrufe}")
     j = c.get("/api/sip-trace").get_json()
     check(j["aktiv"]["ziel"]["name"] == "LABa", "aktiv")
-    check(j["namen"] == {HOST: "Kamailio", AST: "Asterisk", f"{HOST}:5074": "cme-web"}, f"Namen fürs Diagramm: {j.get('namen')}")
-    # Geräte und cme-web können dieselbe IP wie Kamailio haben: "Kamailio" heißt nur, was an seinen Ports liegt
+    check(j["namen"] == {HOST: "Kamailio", AST: "Asterisk", f"{HOST}:5074": "telrise"}, f"Namen fürs Diagramm: {j.get('namen')}")
+    # Geräte und telrise können dieselbe IP wie Kamailio haben: "Kamailio" heißt nur, was an seinen Ports liegt
     check(j["kamailio_ports"] == [5060, 5061, 5062, 5064, 5066, 5067, 5068, 5080], f"Ports: {j.get('kamailio_ports')}")
     r = c.post("/api/sip-trace", json={"art": "geraet", "id": "labb", "minuten": 10}, headers=H)
     check(r.status_code == 409, f"zweiter Start {r.status_code}")
@@ -155,12 +155,12 @@ def test_adresse_bleibt_nach_neustart():
     rpc.tabellen["adr"] = {}
     uhr.t += 40
     tr.takt()
-    tr.empfangen(hep(src="192.168.1.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)
+    tr.empfangen(hep(src="192.168.10.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)
     check(tr.speicher.aktiv()["anzahl"] == 1, f"Adresse vergessen: {tr.speicher.aktiv()}")
-    rpc.tabellen["adr"] = {"laba": "192.168.1.60:5062"}   # neue Adresse: gilt ab dem nächsten Nachschlagen
+    rpc.tabellen["adr"] = {"laba": "192.168.10.60:5062"}   # neue Adresse: gilt ab dem nächsten Nachschlagen
     uhr.t += 40
     tr.takt()
-    tr.empfangen(hep(src="192.168.1.60", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)
+    tr.empfangen(hep(src="192.168.10.60", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)
     check(tr.speicher.aktiv()["anzahl"] == 2, f"neue Adresse: {tr.speicher.aktiv()}")
 
 
@@ -184,7 +184,7 @@ def test_nachschlagen_ohne_sperre():
     t.start()
     check(drin.wait(2), "Nachschlagen begonnen")
     e = threading.Thread(target=lambda: tr.empfangen(
-        hep(src="192.168.1.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST))
+        hep(src="192.168.10.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST))
     e.start()
     e.join(1)
     frei = not e.is_alive()
@@ -200,7 +200,7 @@ def test_lesen_ohne_sperre():
     import threading
     tr, rpc, uhr, c = neu()
     id = tr.starten("geraet", "laba", 10)["id"]
-    tr.empfangen(hep(src="192.168.1.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)
+    tr.empfangen(hep(src="192.168.10.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)
     gesperrt = []
     alt = T.json.loads
 
@@ -232,7 +232,7 @@ def test_luecke_ab_letztem_lebenszeichen():
     uhr.t += 10
     tr.takt()                           # T0+10: an
     uhr.t += 5
-    tr.empfangen(hep(src="192.168.1.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)   # T0+15
+    tr.empfangen(hep(src="192.168.10.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)   # T0+15
     rpc.an = False                      # Neustart irgendwann danach
     uhr.t += 10
     tr.takt()                           # T0+25: bemerkt
@@ -266,7 +266,7 @@ INVITE_A = sip("INVITE sip:22@anlage SIP/2.0", call_id="inv1")
 def test_fremder_absender():
     tr, rpc, uhr, c = neu()
     id = tr.starten("geraet", "laba", 10)["id"]
-    paket = hep(src="192.168.1.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A)
+    paket = hep(src="192.168.10.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A)
     tr.empfangen(paket, "8.8.8.8")
     tr.empfangen(paket, "172.30.77.5")
     check(tr.speicher.meta(id)["anzahl"] == 0, "fremde Absender verworfen")
@@ -274,14 +274,14 @@ def test_fremder_absender():
     tr.empfangen(paket, HOST)
     check(tr.speicher.meta(id)["anzahl"] == 1, "von HOST_IP gespeichert")
     tr.empfangen(paket, "172.30.77.1")
-    tr.empfangen(hep(src="192.168.1.51", sport=5062, dst=HOST, dport=5062, payload=sip("INVITE sip:x SIP/2.0", "b")),
+    tr.empfangen(hep(src="192.168.10.51", sport=5062, dst=HOST, dport=5062, payload=sip("INVITE sip:x SIP/2.0", "b")),
                  HOST)
     check(tr.speicher.meta(id)["anzahl"] == 2, "anderes Gerät nicht")
 
 
 def test_ohne_trace_verworfen():
     tr, rpc, uhr, c = neu()
-    tr.empfangen(hep(src="192.168.1.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)
+    tr.empfangen(hep(src="192.168.10.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)
     check(tr.speicher.liste() == [], "nichts gespeichert")
 
 
@@ -292,7 +292,7 @@ def test_groesse_schaltet_aus():
     T.MAX_BYTES = 400
     try:
         for _ in range(3):
-            tr.empfangen(hep(src="192.168.1.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)
+            tr.empfangen(hep(src="192.168.10.50", sport=5062, dst=HOST, dport=5062, payload=INVITE_A), HOST)
     finally:
         T.MAX_BYTES = alt
     check(tr.speicher.meta(id)["grund"] == "groesse", "Größe erreicht")
@@ -304,13 +304,13 @@ def test_gespraeche_api():
     id = tr.starten("geraet", "laba", 10)["id"]
     for text in (sip("REGISTER sip:anlage SIP/2.0", "reg", "1 REGISTER"), sip("OPTIONS sip:anlage SIP/2.0", "opt", "1 OPTIONS"),
                  INVITE_A, sip("SIP/2.0 200 OK", "inv1")):
-        tr.empfangen(hep(src="192.168.1.50", sport=5062, dst=HOST, dport=5062, payload=text), HOST)
+        tr.empfangen(hep(src="192.168.10.50", sport=5062, dst=HOST, dport=5062, payload=text), HOST)
     j = c.get(f"/api/sip-trace/{id}/gespraeche?options=0").get_json()
     check(len(j["gespraeche"]) == 2, f"ohne OPTIONS: {j}")
     check(len(c.get(f"/api/sip-trace/{id}/gespraeche?options=1").get_json()["gespraeche"]) == 3, "mit OPTIONS")
     j = c.get(f"/api/sip-trace/{id}/gespraech?callid=inv1").get_json()
     check([n["erste"] for n in j["nachrichten"]] == ["INVITE sip:22@anlage SIP/2.0", "SIP/2.0 200 OK"], f"Gespräch {j}")
-    check(j["nachrichten"][0]["quelle"] == "192.168.1.50:5062" and "text" in j["nachrichten"][0], "Felder")
+    check(j["nachrichten"][0]["quelle"] == "192.168.10.50:5062" and "text" in j["nachrichten"][0], "Felder")
     r = c.get(f"/api/sip-trace/{id}.pcap")
     check(r.status_code == 200 and r.data[:4] == bytes.fromhex("d4c3b2a1"), "pcap")
     check(r.mimetype == "application/vnd.tcpdump.pcap" and f"sip-trace-{id}.pcap" in r.headers["Content-Disposition"],
@@ -334,8 +334,8 @@ def test_geraet_standort():
 
 
 def test_ohne_anlage():
-    import cme_web
-    app = cme_web.create_app(cme_web.DemoRouter())
+    import telrise
+    app = telrise.create_app(telrise.DemoRouter())
     check(not any(r.rule.startswith("/api/sip-trace") for r in app.url_map.iter_rules()), "keine Routen mit CME")
 
 
@@ -343,12 +343,12 @@ def test_mit_anlage():
     """Registrierung im Betrieb ohne CME (eigener Prozess: ANLAGE wird beim Import gelesen)"""
     import subprocess
     code = ("import os,sys,tempfile; d=tempfile.mkdtemp();"
-            "os.environ.update(ANLAGE='asterisk', CME_ANMELDUNG='offen', CME_DEMO='', VM_CONFIG_DIR=d+'/cfg',"
-            "PHONEAPP_DATA_DIR=d+'/push', VM_SPOOL_DIR=d+'/spool', VM_HOST_IP='192.168.1.110', SIP_DOMAIN='anlage.test',"
+            "os.environ.update(ANLAGE='asterisk', TELRISE_ANMELDUNG='offen', TELRISE_DEMO='', VM_CONFIG_DIR=d+'/cfg',"
+            "PHONEAPP_DATA_DIR=d+'/push', VM_SPOOL_DIR=d+'/spool', VM_HOST_IP='192.168.10.110', SIP_DOMAIN='anlage.test',"
             "VM_AMI_SECRET='probe', SIP_GW_NAME='', KAMAILIO_RPC_URL='http://127.0.0.1:9/RPC', TRACE_PORT='0',"
             "SPRACHE_HOST='127.0.0.1', SPRACHE_PORT='9', MENUE_SPRACHE_ERSATZ='1');"
-            "os.environ.pop('CME_HOST', None); sys.path.insert(0, '.'); import cme_web;"
-            "app = cme_web.create_app(cme_web.DemoRouter()); c = app.test_client();"
+            "os.environ.pop('CME_HOST', None); sys.path.insert(0, '.'); import telrise;"
+            "app = telrise.create_app(telrise.DemoRouter()); c = app.test_client();"
             "j = c.get('/api/sip-trace').get_json(); print('ZIELE', sorted(j['ziele']), j['aktiv'], j['traces']);"
             "r = c.get('/static/trace.js'); print('JS', r.status_code, r.mimetype, b'trace-card' in r.data)")
     r = subprocess.run([sys.executable, "-c", code], cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."),

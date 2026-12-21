@@ -1,4 +1,4 @@
-"""phonebook.py - Telefonbuch fuer cme_web: Namen zu Rufnummern, Verzeichnis am Telefon, Kurzwahltasten
+"""phonebook.py - Telefonbuch fuer telrise: Namen zu Rufnummern, Verzeichnis am Telefon, Kurzwahltasten
 
   - Eintraege (Nummer, Name) von Hand oder automatisch aus der Anrufliste des Routers
     (show call history voice brief, jede Minute); Namen vergibt man in der Weboberflaeche.
@@ -52,7 +52,7 @@ def key(number: str) -> str:
 
 def same(a: str, b: str) -> bool:
     """Gleiche Nummer? Kurze (interne) Nummern exakt, sonst darf eine Form ein Praefix haben
-    (+49 / 0049 / Amtsholung): 061871234567 == +4961871234567 == 0061871234567."""
+    (+49 / 0049 / Amtsholung): 030271234567 == +4930271234567 == 0030271234567."""
     ka, kb = key(a), key(b)
     if not ka or not kb:
         return False
@@ -227,7 +227,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
     if demo and db.get("phonebook", None) is None:
         now = int(time.time())
         save({"entries": [
-            {"id": "d1", "number": "061871234567", "name": "Max Muster", "source": "manual", "calls": 3, "answered": 2, "last": now - 3600},
+            {"id": "d1", "number": "030271234567", "name": "Max Muster", "source": "manual", "calls": 3, "answered": 2, "last": now - 3600},
             {"id": "d2", "number": "004917012345678", "name": "", "source": "router", "calls": 1, "answered": 0, "last": now - 86400},
             {"id": "d3", "number": "0069123456", "name": "Zahnarzt Dr. Schmidt", "source": "lookup", "calls": 1, "answered": 1, "last": now - 7200},
         ], "seen": [], "settings": {}})
@@ -276,7 +276,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
         if not nat:
             return "", "keine deutsche Rufnummer"
         url = url_tpl.replace("{number}", urllib.parse.quote(nat))
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (cme-web Rueckwaertssuche)",
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (telrise Rueckwaertssuche)",
                                                    "Accept-Language": "de"})
         try:
             with urllib.request.urlopen(req, timeout=8) as r:
@@ -393,7 +393,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
             k = key(e["number"])
             if k.startswith("49") and len(k) >= 12:
                 k = k[2:]
-            # From: "irgendwas" <sip:+4961871234567@...>  ->  From: Max Muster <sip:+4961871234567@...>
+            # From: "irgendwas" <sip:+4930271234567@...>  ->  From: Max Muster <sip:+4930271234567@...>
             # (ohne "?" - das ist in der IOS-CLI die Hilfe-Taste)
             rules.append(f'request INVITE sip-header From modify ":[^<]*<sip:([+]*[0-9]*{k})@" ": {nm} <sip:\\1@"')
         return rules, tag

@@ -1,8 +1,8 @@
-"""Telefon-Dateien (phonecfg.py): Anpassungen kommen wieder, wenn CME die Dateien an cme-web vorbei neu erzeugt.
+"""Telefon-Dateien (phonecfg.py): Anpassungen kommen wieder, wenn CME die Dateien an telrise vorbei neu erzeugt.
 Start: tests/run.sh test_phonecfg"""
 import os, sys, tempfile
 d = tempfile.mkdtemp()
-os.environ.update(CME_DEMO="true", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec")
+os.environ.update(TELRISE_DEMO="true", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 
@@ -11,12 +11,12 @@ def check(cond, msg):
     assert cond, msg
 
 
-import cme_web, phonecfg
+import telrise, phonecfg
 
-router = cme_web.DemoRouter()
-app = cme_web.create_app(router, "", "")
+router = telrise.DemoRouter()
+app = telrise.create_app(router, "", "")
 c = app.test_client()
-H = {"X-CME-Request": "1"}
+H = {"X-Telrise-Request": "1"}
 f = c.get("/api/phonecfg").get_json()["files"][0]
 name, path = f["name"], f["path"]
 frisch = router.files[path]
@@ -28,7 +28,7 @@ check(r.status_code == 200 and b">g722<" in router.files[path], f"Anpassung gesc
 
 reapply = app.config["PHONECFG_REAPPLY"]
 check(reapply() == [], "unverändert: nichts zu tun")
-router.files[path] = frisch     # "create profile" direkt auf der CME, an cme-web vorbei
+router.files[path] = frisch     # "create profile" direkt auf der CME, an telrise vorbei
 check(reapply() == [name] and b">g722<" in router.files[path], "Anpassung wieder eingesetzt")
 check(reapply() == [], "danach wieder nichts zu tun")
 

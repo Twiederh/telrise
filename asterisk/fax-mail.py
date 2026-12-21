@@ -2,7 +2,7 @@
 """
 fax-mail.py - empfangenes Fax als PDF ablegen und per Mail verschicken
 
-Aufruf aus dem Dialplan (Kontext cme-fax, Extension h):
+Aufruf aus dem Dialplan (Kontext telrise-fax, Extension h):
   fax-mail.py <datei ohne Endung> <email> <status> <seiten> <fehler> <absender-kennung>
               <anrufer> <faxnummer> <name>
 

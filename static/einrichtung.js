@@ -7,7 +7,7 @@ const badge = (cls, txt) => `<span class="badge ${cls}">${esc(txt)}</span>`;
 async function api(path, opts = {}) {
   let r;
   try { r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts }); }
-  catch { return { ok: false, error: "cme-web ist nicht erreichbar." }; }
+  catch { return { ok: false, error: "telrise ist nicht erreichbar." }; }
   if (r.status === 401) {   // Sitzung abgelaufen -> zur Anmeldung
     location.href = "/login?next=" + encodeURIComponent(location.pathname);
     return { ok: false, error: "Nicht angemeldet" };
@@ -197,7 +197,7 @@ async function api(path, opts = {}) {
   }
 
   let verfolgtGen = -1;
-  async function verfolgen(el, g) {          // alle 3 s fragen, bis lego fertig ist; cme-web startet danach kurz neu
+  async function verfolgen(el, g) {          // alle 3 s fragen, bis lego fertig ist; telrise startet danach kurz neu
     if (verfolgtGen === g) return;
     verfolgtGen = g;
     const knopf = $("#ausstellen", el);       // gesperrt, solange gefragt wird (auch beim Öffnen mit laufendem lego)
@@ -211,8 +211,8 @@ async function api(path, opts = {}) {
       const s = A.state || {};
       if (!A.ok) {
         out.innerHTML = `<div class="msg ok" id="acme-msg"></div>`;
-        $("#acme-msg", out).textContent = Date.now() - t0 > 180000 ? "cme-web antwortet nicht. Bitte die Seite neu laden."
-          : "cme-web startet neu …";
+        $("#acme-msg", out).textContent = Date.now() - t0 > 180000 ? "telrise antwortet nicht. Bitte die Seite neu laden."
+          : "telrise startet neu …";
         if (Date.now() - t0 > 180000) { fertig(); return; }
         await warte(3000);
         if (!aktuell(g)) return;
@@ -380,7 +380,7 @@ async function api(path, opts = {}) {
       ${mitLeitung ? `<h3>Erste Rufnummer</h3>
         <div class="hint">Unter dieser Nummer erreichen Anrufer von draußen die Anlage.</div>
         ${D.rufnummern.length ? `<div id="liste-ruf"></div>` : ""}
-        <form id="f-ruf" autocomplete="off"><div class="row">${feld("nummer", "Rufnummer mit Vorwahl", "", 'required inputmode="tel" placeholder="06187 1111"')}
+        <form id="f-ruf" autocomplete="off"><div class="row">${feld("nummer", "Rufnummer mit Vorwahl", "", 'required inputmode="tel" placeholder="03027 1111"')}
           ${auswahl("leitung", "Leitung", D.leitungen.map(l => [l.id, l.name]))}</div>
           <div class="row">${auswahl("ziel", "Klingelt bei", an)}<div></div></div>
           <div class="actions"><button type="submit" class="primary" ${an.length ? "" : "disabled"}>Rufnummer anlegen</button></div><div class="msg"></div></form>
@@ -539,7 +539,7 @@ async function api(path, opts = {}) {
     if (art === "app") {
       const r = await senden(`/api/phoneapp/mobiles/${encodeURIComponent(name)}/onboarding`, "POST");
       if (!r.ok) { box.innerHTML = `<div class="msg bad"></div>`; $(".msg", box).textContent = r.error || "Fehler"; return; }
-      box.innerHTML = `<div class="hint">Scannen Sie den QR-Code mit der App „CME Phone“.</div><img alt="QR-Code zum Einrichten der App" width="220" height="220">
+      box.innerHTML = `<div class="hint">Scannen Sie den QR-Code mit der App „Telrise Softphone“.</div><img alt="QR-Code zum Einrichten der App" width="220" height="220">
         <div class="msg" id="mail-msg"></div>`;
       if (r.svg) $("img", box).src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(r.svg)));
       else $("img", box).remove();

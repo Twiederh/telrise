@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Installation der Telefonanlage ohne CME (Asterisk hinter Kamailio, verwaltet in cme-web) auf Debian 12/13 oder
+# Installation der Telefonanlage ohne CME (Asterisk hinter Kamailio, verwaltet in telrise) auf Debian 12/13 oder
 # Ubuntu 22.04/24.04:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Twiederh/cme-web/main/installation/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/example/telrise/main/installation/install.sh | sudo bash
 #
 # Ablauf (Entwurf docs/superpowers/specs/2026-12-16-installation-design.md, §4.1):
 #   1. System und Ports prüfen   2. Docker aus dem offiziellen Repository   3. Version wählen (neuester Commit auf
-#   main mit allen Images)   4. <CME_ZIEL>/docker-compose.yml, .env, version   5. Einmal-Passwort im Volume config
+#   main mit allen Images)   4. <TELRISE_ZIEL>/docker-compose.yml, .env, version   5. Einmal-Passwort im Volume config
 #   6. pull, up -d, warten auf /healthz, Adresse und Einmal-Passwort ausgeben.
 # Ein zweiter Lauf repariert: vorhandene Werte in .env (Geheimnisse, IMAGE_TAG, NETZ …) bleiben, fehlende kommen
 # dazu, die Compose-Datei wird nur geholt, wenn sie fehlt, ein vorhandenes Passwort bleibt. Updates macht der Agent.
@@ -15,7 +15,7 @@
 #
 #   curl -fsSL …/installation/install.sh | sudo bash -s -- --standort <Code> --zentrale https://<SIP_GW_NAME>
 #
-#   Ziel /opt/cme-standort, Projekt cme-standort, Stack installation/docker-compose.standort.yml (wg, kamailio,
+#   Ziel /opt/telrise-standort, Projekt telrise-standort (ältere Installationen cme-standort), Stack installation/docker-compose.standort.yml (wg, kamailio,
 #   rtpengine im Host-Netz). Prüft System, Docker und die Ports TCP/UDP 5060 und UDP 40000-40199, erzeugt den
 #   WireGuard-Schlüssel (wg/private.key), tauscht den Einmalcode bei der Zentrale (POST /client/v1/standort/koppeln)
 #   gegen Tunneladresse und Token (wg/standort.json, 0600) und nimmt die Version der Zentrale. Ohne Code (zweiter
@@ -28,41 +28,46 @@
 #   curl -fsSL …/installation/install.sh | sudo bash -s -- --standort <Code> --zentrale-verbindet <ZentralePub>@<WG_IP>
 #
 #   Für Netze, in denen der Standort die Zentrale nicht erreicht, die Zentrale aber den Standort (UDP 51820). Aus dem
-#   Code entsteht ein vorläufiger WireGuard-Schlüssel (wg/vorlaeufig.key, sha256("cme-standort-vorlaeufig\0" + Code),
-#   den die Zentrale ebenso ableitet); nur der Dienst wg startet (Version: neuester Stand auf main mit cme-kamailio,
+#   Code entsteht ein vorläufiger WireGuard-Schlüssel (wg/vorlaeufig.key, sha256("telrise-standort-vorlaeufig\0" + Code),
+#   den die Zentrale ebenso ableitet); nur der Dienst wg startet (Version: neuester Stand auf main mit telrise-kamailio,
 #   denn die Version der Zentrale kommt erst mit der Kopplung), Peer der Zentrale ohne Endpoint, ListenPort 51820.
 #   Nach dem Handshake koppelt das Skript durch den Tunnel (http://<WG_NETZ>.1:8091) mit einem eigenen Schlüssel,
 #   löscht vorlaeufig.key (wg wechselt binnen 10 s auf private.key) und startet den Stack in der Version der Zentrale.
 #   Die Zentrale außerhalb des Tunnels wird nie angesprochen; GitHub und die Registry schon.
 #
-# Proxy für unterwegs (--rand <Code> --zentrale-verbindet …, Ziel /opt/cme-rand): Läuft auf dem Server noch ein alter
-# Proxy (cme-standort-* oder cme-rand-* aus einem Portainer-Stack), fragt das Skript am Terminal und entfernt ihn nach
-# einem Ja samt Volumes, /opt/cme-standort und Tunnel. Sonst bricht es ab, der Code bleibt gültig.
+# Proxy für unterwegs (--rand <Code> --zentrale-verbindet …, Ziel /opt/telrise-rand): Läuft auf dem Server noch ein alter
+# Proxy (telrise-standort-* oder telrise-rand-* aus einem Portainer-Stack), fragt das Skript am Terminal und entfernt ihn nach
+# einem Ja samt Volumes, /opt/telrise-standort und Tunnel. Sonst bricht es ab, der Code bleibt gültig.
 #
 # Umgebung (vor allem für Tests):
-#   CME_ZIEL            Installationsordner (/opt/cme-anlage)
-#   CME_QUELLE          Verzeichnis oder URL statt GitHub: <CME_QUELLE>/versionen.json (Antwort der GitHub-API
-#                       /commits) und <CME_QUELLE>/<sha>/docker-compose.yml und traefik.yml – wie im Agent (agent.py)
-#   IMAGE_PREFIX        Registry und Namensraum der Images (ghcr.io/twiederh). Ob ein Image existiert, fragt das
-#                       Skript immer bei dieser Registry (HEAD auf das Manifest), auch mit CME_QUELLE; ghcr.io anonym
+#   TELRISE_ZIEL            Installationsordner (/opt/telrise)
+#   TELRISE_QUELLE          Verzeichnis oder URL statt GitHub: <TELRISE_QUELLE>/versionen.json (Antwort der GitHub-API
+#                       /commits) und <TELRISE_QUELLE>/<sha>/docker-compose.yml und traefik.yml – wie im Agent (agent.py)
+#   IMAGE_PREFIX        Registry und Namensraum der Images (ghcr.io/example). Ob ein Image existiert, fragt das
+#                       Skript immer bei dieser Registry (HEAD auf das Manifest), auch mit TELRISE_QUELLE; ghcr.io anonym
 #                       mit Token, andere ohne Anmeldung. AGENT_REGISTRY_HTTP=1: http statt https (lokale Registry).
-#   CME_PRUEFUNG_ARCH=0 Prüfung auf x86-64 abschalten (Test auf arm64)
+#   TELRISE_PRUEFUNG_ARCH=0 Prüfung auf x86-64 abschalten (Test auf arm64)
 #   TRAEFIK_IMAGE       anderes Traefik-Image (Test: Spiegel in der lokalen Registry); landet in .env
-#   CME_OS_RELEASE      Pfad statt /etc/os-release;  CME_MEMINFO  Pfad statt /proc/meminfo
-#   CME_LOG             Protokoll (/var/log/cme-anlage-install.log)
-#   CME_GESUND_WARTEN   Sekunden bis cme-web /healthz beantworten muss (300)
+#   TELRISE_OS_RELEASE      Pfad statt /etc/os-release;  TELRISE_MEMINFO  Pfad statt /proc/meminfo
+#   TELRISE_LOG             Protokoll (/var/log/telrise-install.log)
+#   TELRISE_GESUND_WARTEN   Sekunden bis telrise /healthz beantworten muss (300)
 #   Nur --standort:
-#   CME_CA_DATEI        eigener Vertrauensanker (Installationstest): curl --cacert und wg/ca.pem → CA_DATEI in .env
-#   CME_KOPPELN_WARTEN  Sekunden, die die Kopplung bei 503 (Tunnel der Zentrale startet) wiederholt (300)
-#   CME_KOPPELN_PAUSE   Pause zwischen den Versuchen (10)
-#   CME_STANDORT_WARTEN Sekunden bis Ping durch den Tunnel und erster Abruf gehen (120); CME_STANDORT_PAUSE (5)
-#   CME_HANDSHAKE_WARTEN Sekunden bis zum Handshake der Zentrale mit dem vorläufigen Schlüssel (120);
-#                       CME_HANDSHAKE_PAUSE (2)
-#   Nur --rand: CME_ALT_ZIEL (/opt/cme-standort), CME_ANTWORT_VON (/dev/tty)
+#   TELRISE_CA_DATEI        eigener Vertrauensanker (Installationstest): curl --cacert und wg/ca.pem → CA_DATEI in .env
+#   TELRISE_KOPPELN_WARTEN  Sekunden, die die Kopplung bei 503 (Tunnel der Zentrale startet) wiederholt (300)
+#   TELRISE_KOPPELN_PAUSE   Pause zwischen den Versuchen (10)
+#   TELRISE_STANDORT_WARTEN Sekunden bis Ping durch den Tunnel und erster Abruf gehen (120); TELRISE_STANDORT_PAUSE (5)
+#   TELRISE_HANDSHAKE_WARTEN Sekunden bis zum Handshake der Zentrale mit dem vorläufigen Schlüssel (120);
+#                       TELRISE_HANDSHAKE_PAUSE (2)
+#   Nur --rand: TELRISE_ALT_ZIEL (/opt/telrise-standort), TELRISE_ANTWORT_VON (/dev/tty)
 #
 # Einzelne Schritte für Tests: bash install.sh --nur <funktion> [argumente]
 set -euo pipefail
 
+# Übergang von cme-web (bis 1.0): alte Variablen CME_* gelten weiter, wenn die neue TELRISE_* fehlt
+for _v in ZIEL QUELLE LOG PRUEFUNG_ARCH OS_RELEASE CA_DATEI HANDSHAKE_WARTEN HANDSHAKE_PAUSE STANDORT_WARTEN \
+          STANDORT_PAUSE KOPPELN_WARTEN KOPPELN_PAUSE ALT_ZIEL ANTWORT_VON WG_DA; do
+    eval "[ -n \"\${TELRISE_$_v+x}\" ] || [ -z \"\${CME_$_v+x}\" ] || TELRISE_$_v=\"\$CME_$_v\""
+done
 STANDORT_MODUS=0
 RAND_MODUS=0                  # Rand-Proxy (R1): wie ein Standort mit „Zentrale verbindet“, eigener Stack cme-rand
 for _arg in "$@"; do
@@ -70,33 +75,52 @@ for _arg in "$@"; do
     if [ "$_arg" = --rand ]; then STANDORT_MODUS=1; RAND_MODUS=1; fi
 done
 if [ "$RAND_MODUS" = 1 ]; then
-    CME_ZIEL=${CME_ZIEL:-/opt/cme-rand}
-    CME_LOG=${CME_LOG:-/var/log/cme-rand-install.log}
+    [ -n "${TELRISE_ZIEL:-}" ] || { [ -d /opt/cme-rand ] && [ ! -d /opt/telrise-rand ] && TELRISE_ZIEL=/opt/cme-rand; } || true   # Installation aus cme-web
+    TELRISE_ZIEL=${TELRISE_ZIEL:-/opt/telrise-rand}
+    TELRISE_LOG=${TELRISE_LOG:-/var/log/telrise-rand-install.log}
 elif [ "$STANDORT_MODUS" = 1 ]; then
-    CME_ZIEL=${CME_ZIEL:-/opt/cme-standort}
-    CME_LOG=${CME_LOG:-/var/log/cme-standort-install.log}
+    [ -n "${TELRISE_ZIEL:-}" ] || { [ -d /opt/cme-standort ] && [ ! -d /opt/telrise-standort ] && TELRISE_ZIEL=/opt/cme-standort; } || true
+    TELRISE_ZIEL=${TELRISE_ZIEL:-/opt/telrise-standort}
+    TELRISE_LOG=${TELRISE_LOG:-/var/log/telrise-standort-install.log}
 fi
-CME_ZIEL=${CME_ZIEL:-/opt/cme-anlage}
-CME_QUELLE=${CME_QUELLE:-}
-CME_PRUEFUNG_ARCH=${CME_PRUEFUNG_ARCH:-1}
-CME_OS_RELEASE=${CME_OS_RELEASE:-/etc/os-release}
-CME_MEMINFO=${CME_MEMINFO:-/proc/meminfo}
-CME_LOG=${CME_LOG:-/var/log/cme-anlage-install.log}
+[ -n "${TELRISE_ZIEL:-}" ] || { [ -d /opt/cme-anlage ] && [ ! -d /opt/telrise ] && TELRISE_ZIEL=/opt/cme-anlage; } || true
+TELRISE_ZIEL=${TELRISE_ZIEL:-/opt/telrise}
+TELRISE_QUELLE=${TELRISE_QUELLE:-}
+TELRISE_PRUEFUNG_ARCH=${TELRISE_PRUEFUNG_ARCH:-1}
+TELRISE_OS_RELEASE=${TELRISE_OS_RELEASE:-/etc/os-release}
+TELRISE_MEMINFO=${TELRISE_MEMINFO:-/proc/meminfo}
+TELRISE_LOG=${TELRISE_LOG:-/var/log/telrise-install.log}
 
-PROJEKT=cme
-if [ "$RAND_MODUS" = 1 ]; then PROJEKT=cme-rand; elif [ "$STANDORT_MODUS" = 1 ]; then PROJEKT=cme-standort; fi
-STANDARD_PREFIX=ghcr.io/twiederh
-GITHUB_REPO=Twiederh/cme-web
-BILDER=(cme-web cme-voicemail cme-kamailio cme-rtpengine cme-push-relay cme-recorder)   # wie BILDER in agent.py
+# Compose-Projekt: neue Installationen telrise, telrise-rand, telrise-standort. Installationen von vor der Umbenennung
+# behalten cme, cme-rand, cme-standort (sonst verwaisten ihre Volumes). Festgehalten in .env als TELRISE_PROJEKT.
+PROJEKT_NEU=telrise PROJEKT_ALT=cme
+if [ "$RAND_MODUS" = 1 ]; then PROJEKT_NEU=telrise-rand PROJEKT_ALT=cme-rand
+elif [ "$STANDORT_MODUS" = 1 ]; then PROJEKT_NEU=telrise-standort PROJEKT_ALT=cme-standort; fi
+PROJEKT=$(sed -n "s/^[[:space:]]*\(export[[:space:]]*\)\{0,1\}TELRISE_PROJEKT[[:space:]]*=[[:space:]]*['\"]\{0,1\}\([a-z0-9_-]*\).*/\2/p" \
+    "$TELRISE_ZIEL/.env" 2>/dev/null | tail -n 1 || true)
+if [ -z "$PROJEKT" ]; then
+    if [ -f "$TELRISE_ZIEL/.env" ]; then
+        PROJEKT=$PROJEKT_ALT                                  # Installation ohne TELRISE_PROJEKT: von vor der Umbenennung
+    elif command -v docker >/dev/null 2>&1 &&
+        { [ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJEKT_ALT" 2>/dev/null)" ] ||
+          [ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJEKT_ALT" 2>/dev/null)" ]; }; then
+        PROJEKT=$PROJEKT_ALT                                  # .env fehlt, aber Container oder Volumes der alten Anlage
+    else
+        PROJEKT=$PROJEKT_NEU
+    fi
+fi
+STANDARD_PREFIX=ghcr.io/example
+GITHUB_REPO=${TELRISE_REPO:-example/telrise}   # eigene Kopie: TELRISE_REPO=<konto>/<repo>
+BILDER=(telrise telrise-voicemail telrise-kamailio telrise-rtpengine telrise-push-relay telrise-recorder)   # wie BILDER in agent.py
 HOECHSTENS_COMMITS=20
 ALPHABET=ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789
 RAM_MIN_KB=1800000            # „2 GB“: Server mit 2 GB melden etwas weniger als 2 GiB
 PLATZ_MIN_KB=10000000         # 10 GB unter /opt
-GESUND_WARTEN=${CME_GESUND_WARTEN:-300}   # s bis cme-web /healthz beantwortet
+GESUND_WARTEN=${TELRISE_GESUND_WARTEN:-300}   # s bis telrise /healthz beantwortet
 DOCKER_SCHLUESSEL=9DC858229FC7DD38854AE2D88D81803C0EBFCD88   # Fingerabdruck des Docker-Repository-Schlüssels
-UA=cme-anlage-install
+UA=telrise-install
 # Ports der Anlage (Entwurf §4.1 und installation/docker-compose.yml); dazu TCP WEB_PORT (8080)
-# 8091: 127.0.0.1:8091 von web (cme-web für Standort-Proxys durch den Tunnel), auch ohne Standorte veröffentlicht
+# 8091: 127.0.0.1:8091 von web (telrise für Standort-Proxys durch den Tunnel), auch ohne Standorte veröffentlicht
 PORTS_TCP=(80 443 5060 5061 5062 5080 8091 8092)   # 5080: Leitungen nach draußen (Kamailio)
 WEB_PORT_PRUEFEN=8080
 PORTS_UDP=(5060 5062 5064 5066 5067 5068 5074 5080)   # 5067: SIP über UDP von außen (Kamailio mit Zertifikat)
@@ -109,17 +133,17 @@ STANDORT_PORTS_UDP=(5060)
 STANDORT_PORTS_UDP_BEREICH=(40000 40199)
 # Rand-Proxy: Traefik (80/443), Kamailio (5060 UDP/TCP, 5061 TLS), WireGuard (51820), rtpengine (installation/docker-compose.rand.yml)
 RAND_PORTS_TCP=(80 443 5060 5061 5269)
-RAND_PORTS_UDP=(5060)                     # dazu 51820, solange kein eigenes cme-wg darauf sitzt
+RAND_PORTS_UDP=(5060)                     # dazu 51820, solange kein eigenes telrise-wg darauf sitzt
 RAND_PORTS_UDP_BEREICH=(40000 40199)
 WG_PORT=51820
-KOPPELN_WARTEN=${CME_KOPPELN_WARTEN:-300}
-KOPPELN_PAUSE=${CME_KOPPELN_PAUSE:-10}
-STANDORT_WARTEN=${CME_STANDORT_WARTEN:-120}
-STANDORT_PAUSE=${CME_STANDORT_PAUSE:-5}
-HANDSHAKE_WARTEN=${CME_HANDSHAKE_WARTEN:-120}
-HANDSHAKE_PAUSE=${CME_HANDSHAKE_PAUSE:-2}
-TUNNEL_WEB_PORT=8091          # cme-web der Zentrale durch den Tunnel (standort_proxy.TUNNEL_WEB_PORT)
-VORLAEUFIG_PRAEFIX='cme-standort-vorlaeufig'   # + NUL + Code (standort_proxy.VORLAEUFIG_PRAEFIX)
+KOPPELN_WARTEN=${TELRISE_KOPPELN_WARTEN:-300}
+KOPPELN_PAUSE=${TELRISE_KOPPELN_PAUSE:-10}
+STANDORT_WARTEN=${TELRISE_STANDORT_WARTEN:-120}
+STANDORT_PAUSE=${TELRISE_STANDORT_PAUSE:-5}
+HANDSHAKE_WARTEN=${TELRISE_HANDSHAKE_WARTEN:-120}
+HANDSHAKE_PAUSE=${TELRISE_HANDSHAKE_PAUSE:-2}
+TUNNEL_WEB_PORT=8091          # telrise der Zentrale durch den Tunnel (standort_proxy.TUNNEL_WEB_PORT)
+VORLAEUFIG_PRAEFIX='telrise-standort-vorlaeufig'   # + NUL + Code (standort_proxy.VORLAEUFIG_PRAEFIX)
 
 meldung() { printf '%s\n' "$*" >&2; }
 fehler() { printf 'FEHLER: %s\n' "$*" >&2; exit 1; }
@@ -130,7 +154,7 @@ warnung() { printf 'WARNUNG: %s\n' "$*" >&2; }
 
 pruefe_system() {
     [ "$(id -u)" = 0 ] || fehler "Bitte als root starten (… | sudo bash)."
-    [ -r "$CME_OS_RELEASE" ] || fehler "$CME_OS_RELEASE fehlt: unbekanntes System. Unterstützt: Debian 12/13, Ubuntu 22.04/24.04."
+    [ -r "$TELRISE_OS_RELEASE" ] || fehler "$TELRISE_OS_RELEASE fehlt: unbekanntes System. Unterstützt: Debian 12/13, Ubuntu 22.04/24.04."
     local id ver name
     id=$(os_wert ID)
     ver=$(os_wert VERSION_ID)
@@ -139,7 +163,7 @@ pruefe_system() {
         debian:12 | debian:13 | ubuntu:22.04 | ubuntu:24.04) ;;
         *) fehler "${name:-$id $ver} wird nicht unterstützt. Unterstützt: Debian 12/13, Ubuntu 22.04/24.04." ;;
     esac
-    if [ "$CME_PRUEFUNG_ARCH" != 0 ]; then
+    if [ "$TELRISE_PRUEFUNG_ARCH" != 0 ]; then
         local arch
         arch=$(uname -m)
         [ "$arch" = x86_64 ] || fehler "Prozessor $arch wird nicht unterstützt, die Images gibt es nur für x86-64."
@@ -149,7 +173,7 @@ pruefe_system() {
 
 os_wert() {
     local z
-    z=$(grep -E "^$1=" "$CME_OS_RELEASE" | tail -n 1) || true
+    z=$(grep -E "^$1=" "$TELRISE_OS_RELEASE" | tail -n 1) || true
     z=${z#*=}
     z=${z#\"}; z=${z%\"}; z=${z#\'}; z=${z%\'}
     printf '%s' "$z"
@@ -159,9 +183,9 @@ os_wert() {
 pruefe_ressourcen() {
     local ram platz ort mangel=fehler
     [ "${1:-}" = warnen ] && mangel=warnung
-    ram=$(awk '/^MemTotal:/ {print $2}' "$CME_MEMINFO")
+    ram=$(awk '/^MemTotal:/ {print $2}' "$TELRISE_MEMINFO")
     [ "${ram:-0}" -ge "$RAM_MIN_KB" ] || $mangel "Zu wenig Arbeitsspeicher: $((${ram:-0} / 1024)) MB, nötig sind mindestens 2 GB."
-    ort=$CME_ZIEL
+    ort=$TELRISE_ZIEL
     while [ ! -d "$ort" ]; do ort=$(dirname "$ort"); done
     platz=$(df -Pk "$ort" | awk 'NR == 2 {print $4}')
     [ "${platz:-0}" -ge "$PLATZ_MIN_KB" ] || $mangel "Zu wenig Platz unter $ort: $((${platz:-0} / 1024 / 1024)) GB frei, nötig sind mindestens 10 GB."
@@ -207,7 +231,7 @@ pruefe_ports() {
                 done
             fi
             if [ "$proto" = tcp ] && [ "$port" = 8091 ] && [ "$STANDORT_MODUS" != 1 ]; then
-                belegt+=("TCP 8091 (${prozess:-unbekannter Prozess}) – die Anlage braucht 127.0.0.1:8091 für Standort-Proxys (cme-web durch den Tunnel), auch ohne Standorte")
+                belegt+=("TCP 8091 (${prozess:-unbekannter Prozess}) – die Anlage braucht 127.0.0.1:8091 für Standort-Proxys (telrise durch den Tunnel), auch ohne Standorte")
             else
                 belegt+=("${proto^^} $port (${prozess:-unbekannter Prozess})")
             fi
@@ -324,7 +348,7 @@ hilfsprogramme() {
 # ---------------------------------------------------------------------------------------------------------------
 # 3. Version
 
-# Inhalt von <CME_QUELLE>/<pfad> (Verzeichnis oder URL) bzw. einer https-Adresse
+# Inhalt von <TELRISE_QUELLE>/<pfad> (Verzeichnis oder URL) bzw. einer https-Adresse
 quelle_holen() {
     case "$1" in
         http://* | https://*) curl -fsSL -A "$UA" --max-time 60 "$1" ;;
@@ -333,24 +357,24 @@ quelle_holen() {
 }
 
 versionen_adresse() {
-    if [ -n "$CME_QUELLE" ]; then
-        printf '%s/versionen.json' "${CME_QUELLE%/}"
+    if [ -n "$TELRISE_QUELLE" ]; then
+        printf '%s/versionen.json' "${TELRISE_QUELLE%/}"
     else
         printf 'https://api.github.com/repos/%s/commits?sha=main&per_page=30' "$GITHUB_REPO"
     fi
 }
 
 compose_adresse() {
-    if [ -n "$CME_QUELLE" ]; then
-        printf '%s/%s/docker-compose.yml' "${CME_QUELLE%/}" "$1"
+    if [ -n "$TELRISE_QUELLE" ]; then
+        printf '%s/%s/docker-compose.yml' "${TELRISE_QUELLE%/}" "$1"
     else
         printf 'https://raw.githubusercontent.com/%s/%s/installation/docker-compose.yml' "$GITHUB_REPO" "$1"
     fi
 }
 
 traefik_adresse() {
-    if [ -n "$CME_QUELLE" ]; then
-        printf '%s/%s/traefik.yml' "${CME_QUELLE%/}" "$1"
+    if [ -n "$TELRISE_QUELLE" ]; then
+        printf '%s/%s/traefik.yml' "${TELRISE_QUELLE%/}" "$1"
     else
         printf 'https://raw.githubusercontent.com/%s/%s/installation/traefik/traefik.yml' "$GITHUB_REPO" "$1"
     fi
@@ -421,9 +445,9 @@ print("\n".join([s for s in shas if re.fullmatch(r"[0-9a-f]{40}", s)][:int(sys.a
     fehler "Keine der letzten $HOECHSTENS_COMMITS Versionen hat alle Images unter ${IMAGE_PREFIX:-$STANDARD_PREFIX}. Später erneut versuchen."
 }
 
-# compose_holen <sha> [<adresse>]: Compose-Datei der Version nach <CME_ZIEL>/docker-compose.yml
+# compose_holen <sha> [<adresse>]: Compose-Datei der Version nach <TELRISE_ZIEL>/docker-compose.yml
 compose_holen() {
-    local sha=$1 ziel="$CME_ZIEL/docker-compose.yml" adresse=${2:-}
+    local sha=$1 ziel="$TELRISE_ZIEL/docker-compose.yml" adresse=${2:-}
     [ -n "$adresse" ] || adresse=$(compose_adresse "$sha")
     quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Compose-Datei der Version ${sha:0:7} nicht erreichbar ($adresse)."; }
     grep -q '^services:' "$ziel.neu" || { rm -f "$ziel.neu"; fehler "Unerwarteter Inhalt statt der Compose-Datei ($adresse)."; }
@@ -431,11 +455,11 @@ compose_holen() {
     mv "$ziel.neu" "$ziel"
 }
 
-# Statische Konfiguration von Traefik nach <CME_ZIEL>/traefik/traefik.yml (der Stack bindet sie ein)
+# Statische Konfiguration von Traefik nach <TELRISE_ZIEL>/traefik/traefik.yml (der Stack bindet sie ein)
 traefik_holen() {
-    local sha=$1 ziel="$CME_ZIEL/traefik/traefik.yml" adresse
+    local sha=$1 ziel="$TELRISE_ZIEL/traefik/traefik.yml" adresse
     adresse=$(traefik_adresse "$sha")
-    mkdir -p "$CME_ZIEL/traefik"
+    mkdir -p "$TELRISE_ZIEL/traefik"
     quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Traefik-Konfiguration der Version ${sha:0:7} nicht erreichbar ($adresse)."; }
     grep -q '^entryPoints:' "$ziel.neu" || { rm -f "$ziel.neu"; fehler "Unerwarteter Inhalt statt der Traefik-Konfiguration ($adresse)."; }
     chmod 0644 "$ziel.neu"
@@ -501,7 +525,7 @@ geheimnis() {
 
 # Wert eines Schlüssels aus .env (Format wie agent.py: KEY=wert oder KEY='wert'); leer, wenn er fehlt
 env_wert() {
-    local datei="$CME_ZIEL/.env" z
+    local datei="$TELRISE_ZIEL/.env" z
     [ -f "$datei" ] || return 0
     z=$(grep -E "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" "$datei" | tail -n 1) || true
     z=${z#*=}
@@ -515,7 +539,7 @@ env_wert() {
 }
 
 env_hat() {
-    [ -f "$CME_ZIEL/.env" ] && grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" "$CME_ZIEL/.env"
+    [ -f "$TELRISE_ZIEL/.env" ] && grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" "$TELRISE_ZIEL/.env"
 }
 
 # Zeile wie agent._wert_schreiben: ohne Hochkommas, wenn nur unkritische Zeichen, sonst in einfachen Hochkommas
@@ -529,18 +553,18 @@ env_zeile() {
     fi
 }
 
-# schreibe_env <IMAGE_TAG> <HOST_IP> <NETZ>: legt <CME_ZIEL>/.env an (Rechte 0600). Gibt es sie schon, bleiben alle
+# schreibe_env <IMAGE_TAG> <HOST_IP> <NETZ>: legt <TELRISE_ZIEL>/.env an (Rechte 0600). Gibt es sie schon, bleiben alle
 # vorhandenen Werte unverändert, nur fehlende Schlüssel kommen ans Ende.
 schreibe_env() {
-    local tag=$1 host=$2 netz=$3 datei="$CME_ZIEL/.env" k neu
-    mkdir -p "$CME_ZIEL"
-    local schluessel=(IMAGE_PREFIX IMAGE_TAG CME_ZIEL HOST_IP NETZ SIP_DOMAIN WEB_PORT COMPOSE_PROFILES
-                      AMI_SECRET CME_SECRET_KEY AGENT_TOKEN ARI_PASS TRAEFIK_IMAGE)
+    local tag=$1 host=$2 netz=$3 datei="$TELRISE_ZIEL/.env" k neu
+    mkdir -p "$TELRISE_ZIEL"
+    local schluessel=(TELRISE_PROJEKT IMAGE_PREFIX IMAGE_TAG TELRISE_ZIEL HOST_IP NETZ SIP_DOMAIN WEB_PORT COMPOSE_PROFILES
+                      AMI_SECRET TELRISE_SECRET_KEY AGENT_TOKEN ARI_PASS TRAEFIK_IMAGE)
     declare -A wert=(
-        [IMAGE_PREFIX]=${IMAGE_PREFIX:-$STANDARD_PREFIX} [IMAGE_TAG]=$tag [CME_ZIEL]=$CME_ZIEL [HOST_IP]=$host
+        [TELRISE_PROJEKT]=$PROJEKT [IMAGE_PREFIX]=${IMAGE_PREFIX:-$STANDARD_PREFIX} [TELRISE_REPO]=$GITHUB_REPO [IMAGE_TAG]=$tag [TELRISE_ZIEL]=$TELRISE_ZIEL [HOST_IP]=$host
         [NETZ]=$netz [SIP_DOMAIN]=$host [WEB_PORT]=${WEB_PORT:-8080} [COMPOSE_PROFILES]=""
     )
-    neu=$(umask 077; mktemp "$CME_ZIEL/.env.XXXXXX")
+    neu=$(umask 077; mktemp "$TELRISE_ZIEL/.env.XXXXXX")
     if [ -f "$datei" ]; then
         cat "$datei" >"$neu"
         [ -z "$(tail -c 1 "$datei")" ] || printf '\n' >>"$neu"
@@ -550,7 +574,7 @@ schreibe_env() {
     for k in "${schluessel[@]}"; do
         env_hat "$k" && continue
         case "$k" in
-            AMI_SECRET | CME_SECRET_KEY | AGENT_TOKEN | ARI_PASS) env_zeile "$k" "$(geheimnis)" >>"$neu" ;;
+            AMI_SECRET | TELRISE_SECRET_KEY | AGENT_TOKEN | ARI_PASS) env_zeile "$k" "$(geheimnis)" >>"$neu" ;;
             # Testhilfe (Traefik aus einer lokalen Registry): nur wenn gesetzt, sonst gilt das feste Tag der Compose-Datei
             TRAEFIK_IMAGE) [ -z "${TRAEFIK_IMAGE:-}" ] || env_zeile "$k" "$TRAEFIK_IMAGE" >>"$neu" ;;
             IMAGE_TAG | HOST_IP | NETZ | SIP_DOMAIN)
@@ -564,24 +588,24 @@ schreibe_env() {
 }
 
 version_schreiben() {
-    [ -f "$CME_ZIEL/version" ] && return 0
-    printf '%s\n%s\n' "$1" "$(date -Iseconds)" >"$CME_ZIEL/.version.neu"
-    chmod 0644 "$CME_ZIEL/.version.neu"
-    mv "$CME_ZIEL/.version.neu" "$CME_ZIEL/version"
+    [ -f "$TELRISE_ZIEL/version" ] && return 0
+    printf '%s\n%s\n' "$1" "$(date -Iseconds)" >"$TELRISE_ZIEL/.version.neu"
+    chmod 0644 "$TELRISE_ZIEL/.version.neu"
+    mv "$TELRISE_ZIEL/.version.neu" "$TELRISE_ZIEL/version"
 }
 
 # Ordner des Dienste-Agents: Sicherungen (mit .env, also allen Geheimnissen) und Auftragsdaten nur für root,
 # auch wenn es sie schon gibt.
 agent_ordner() {
-    install -d -m 0700 "$CME_ZIEL/sicherungen" "$CME_ZIEL/agent"
-    chmod 0700 "$CME_ZIEL/sicherungen" "$CME_ZIEL/agent"
-    find "$CME_ZIEL/sicherungen" -maxdepth 1 -type f -exec chmod 0600 {} +
+    install -d -m 0700 "$TELRISE_ZIEL/sicherungen" "$TELRISE_ZIEL/agent"
+    chmod 0700 "$TELRISE_ZIEL/sicherungen" "$TELRISE_ZIEL/agent"
+    find "$TELRISE_ZIEL/sicherungen" -maxdepth 1 -type f -exec chmod 0600 {} +
 }
 
 # Wartet oder läuft beim Dienste-Agent ein Auftrag (Update, Zurück, Sicherung), nichts anfassen: Beide würden
 # zugleich Compose-Datei, .env und Dienste ändern. Ein alter Stand zählt nur, solange der Agent läuft.
 pruefe_agent_auftrag() {
-    local datei="$CME_ZIEL/agent/auftraege.json"
+    local datei="$TELRISE_ZIEL/agent/auftraege.json"
     [ -f "$datei" ] || return 0
     command -v docker >/dev/null 2>&1 || return 0
     [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$PROJEKT" \
@@ -602,13 +626,13 @@ einmal_passwort() {
     printf '%s\n' "${zufall:0:12}"
 }
 
-# Legt das Einmal-Passwort im Volume config ab (cme-web: /data/asterisk/einmal-passwort, 0640, uid 10001) und gibt
+# Legt das Einmal-Passwort im Volume config ab (telrise: /data/asterisk/einmal-passwort, 0640, uid 10001) und gibt
 # das gültige aus. Gibt es die Datei schon, bleibt sie (Ausgabe: ihr Inhalt); gibt es schon eine Datenbank von
-# cme-web ohne die Datei, ist das Passwort längst gesetzt (keine Ausgabe).
+# telrise ohne die Datei, ist das Passwort längst gesetzt (keine Ausgabe).
 einmal_passwort_ablegen() {
     local volume="${PROJEKT}_config" bild neu
     neu=$(einmal_passwort)
-    bild="$(env_wert IMAGE_PREFIX)/cme-web:$(env_wert IMAGE_TAG)"
+    bild="$(env_wert IMAGE_PREFIX)/telrise:$(env_wert IMAGE_TAG)"
     if ! docker volume inspect "$volume" >/dev/null 2>&1; then
         docker volume create --label "com.docker.compose.project=$PROJEKT" --label com.docker.compose.volume=config \
             "$volume" >/dev/null || fehler "Volume $volume lässt sich nicht anlegen."
@@ -617,7 +641,7 @@ einmal_passwort_ablegen() {
         set -e
         d=/data/asterisk
         if [ -s "$d/einmal-passwort" ]; then cat "$d/einmal-passwort"; exit 0; fi
-        [ -e "$d/cme-web.db" ] && exit 0
+        [ -e "$d/telrise.db" ] && exit 0
         umask 027
         cat >"$d/.einmal-passwort.neu"
         chown 10001:10001 "$d" "$d/.einmal-passwort.neu"
@@ -630,7 +654,7 @@ einmal_passwort_ablegen() {
 # 6. Start
 
 compose() {
-    docker compose -p "$PROJEKT" --project-directory "$CME_ZIEL" -f "$CME_ZIEL/docker-compose.yml" "$@" </dev/null
+    docker compose -p "$PROJEKT" --project-directory "$TELRISE_ZIEL" -f "$TELRISE_ZIEL/docker-compose.yml" "$@" </dev/null
 }
 
 ist_privat() {
@@ -665,13 +689,13 @@ protokoll_schliessen() {
     exit "$rc"
 }
 
-# Ausgabe ab hier zusätzlich ins Protokoll <CME_LOG> (0600: enthält das Einmal-Passwort)
+# Ausgabe ab hier zusätzlich ins Protokoll <TELRISE_LOG> (0600: enthält das Einmal-Passwort)
 protokoll_starten() {
-    mkdir -p "$(dirname "$CME_LOG")"
-    (umask 077; touch "$CME_LOG")
-    chmod 0600 "$CME_LOG"
+    mkdir -p "$(dirname "$TELRISE_LOG")"
+    (umask 077; touch "$TELRISE_LOG")
+    chmod 0600 "$TELRISE_LOG"
     exec 3>&1 4>&2
-    exec > >(tee -a "$CME_LOG") 2>&1
+    exec > >(tee -a "$TELRISE_LOG") 2>&1
     TEE_PID=$!
     trap protokoll_schliessen EXIT
 }
@@ -681,12 +705,12 @@ main() {
     meldung "== Installation der Anlage, $(date -Iseconds) =="
 
     pruefe_system
-    mkdir -p "$CME_ZIEL"
-    chmod 0755 "$CME_ZIEL"
-    exec 9>"$CME_ZIEL/.install.lock"
-    flock -n 9 || fehler "install.sh läuft bereits (Sperre $CME_ZIEL/.install.lock). Bitte das Ende abwarten."
+    mkdir -p "$TELRISE_ZIEL"
+    chmod 0755 "$TELRISE_ZIEL"
+    exec 9>"$TELRISE_ZIEL/.install.lock"
+    flock -n 9 || fehler "install.sh läuft bereits (Sperre $TELRISE_ZIEL/.install.lock). Bitte das Ende abwarten."
     pruefe_agent_auftrag
-    if [ -f "$CME_ZIEL/.env" ]; then
+    if [ -f "$TELRISE_ZIEL/.env" ]; then
         pruefe_ressourcen warnen
     else
         pruefe_ressourcen
@@ -705,14 +729,14 @@ main() {
         tag=$(waehle_version)
         meldung "Version: ${tag:0:7}"
     fi
-    [ -f "$CME_ZIEL/docker-compose.yml" ] || compose_holen "$tag"
-    if [ -d "$CME_ZIEL/traefik/traefik.yml" ] && [ ! -L "$CME_ZIEL/traefik/traefik.yml" ]; then
+    [ -f "$TELRISE_ZIEL/docker-compose.yml" ] || compose_holen "$tag"
+    if [ -d "$TELRISE_ZIEL/traefik/traefik.yml" ] && [ ! -L "$TELRISE_ZIEL/traefik/traefik.yml" ]; then
         # Ordner statt Datei: legt Docker an, wenn traefik ohne die Datei gestartet wurde (Update von B1 durch den
         # Agent von B1); der Container hängt ihn dann ein, deshalb unten up -d mit --force-recreate für traefik
-        rm -rf "$CME_ZIEL/traefik/traefik.yml"
+        rm -rf "$TELRISE_ZIEL/traefik/traefik.yml"
         TRAEFIK_NEU_ERZEUGEN=1
     fi
-    if [ ! -f "$CME_ZIEL/traefik/traefik.yml" ] && grep -q '^  traefik:' "$CME_ZIEL/docker-compose.yml"; then
+    if [ ! -f "$TELRISE_ZIEL/traefik/traefik.yml" ] && grep -q '^  traefik:' "$TELRISE_ZIEL/docker-compose.yml"; then
         traefik_holen "$tag"      # Stände vor B2 (Compose-Datei ohne Dienst traefik) brauchen sie nicht
     fi
     host=$(env_wert HOST_IP)
@@ -722,7 +746,7 @@ main() {
     schreibe_env "$tag" "$host" "$netz"
     version_schreiben "$tag"
     agent_ordner
-    meldung "Anlage in $CME_ZIEL, Netz $netz.0/24, Adresse $host"
+    meldung "Anlage in $TELRISE_ZIEL, Netz $netz.0/24, Adresse $host"
 
     meldung "Lade die Images …"
     compose pull || fehler "Die Images lassen sich nicht laden."
@@ -757,8 +781,8 @@ main() {
     meldung "  Ports für Telefone und Apps (Firewall des Anbieters): TCP/UDP 5062, TCP/UDP 5080, UDP 40000-40399;"
     meldung "  für Zertifikat und Zugang von außen: TCP 80 und 443 (Traefik); sobald ein Zertifikat da ist"
     meldung "  TCP 5060 und 5061 (SIP über TCP und TLS) und UDP 5067 (SIP über UDP, am Router UDP 5060 → 5067)."
-    meldung "  Protokoll dieser Installation: $CME_LOG (enthält das Einmal-Passwort)."
-    meldung "  Bitte nach dem ersten Anmelden löschen: rm $CME_LOG"
+    meldung "  Protokoll dieser Installation: $TELRISE_LOG (enthält das Einmal-Passwort)."
+    meldung "  Bitte nach dem ersten Anmelden löschen: rm $TELRISE_LOG"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -795,7 +819,7 @@ wg_pub() {
 }
 
 # vorlaeufiger_schluessel <ordner>: liest den Code von stdin und schreibt <ordner>/vorlaeufig.key (0600) =
-# Base64(sha256("cme-standort-vorlaeufig\0" + Code)), wie standort_proxy.vorlaeufig_priv an der Zentrale. Gibt den
+# Base64(sha256("telrise-standort-vorlaeufig\0" + Code)), wie standort_proxy.vorlaeufig_priv an der Zentrale. Gibt den
 # öffentlichen Schlüssel aus. Code und Schlüssel stehen nie in argv (printf ist eingebaut, openssl liest stdin).
 vorlaeufiger_schluessel() {
     local ordner=$1 code="" tmp
@@ -836,7 +860,7 @@ zentrale_verbindet_pruefen() {
 # standort_vorlaeufig_json <wg_ip> <zentrale_pub> <zentrale_wg_ip>: vorläufige wg/standort.json (0600, ohne Token und
 # Endpunkt) – genug für wg.sh standort (Peer der Zentrale ohne Endpoint, ListenPort 51820)
 standort_vorlaeufig_json() {
-    python3 - "$CME_ZIEL/wg" "$1" "$2" "$3" <<'PY' || fehler "Die vorläufige standort.json lässt sich nicht schreiben."
+    python3 - "$TELRISE_ZIEL/wg" "$1" "$2" "$3" <<'PY' || fehler "Die vorläufige standort.json lässt sich nicht schreiben."
 import json, os, sys
 ordner, wg_ip, pub, zwip = sys.argv[1:5]
 tmp = os.path.join(ordner, ".standort.json.tmp")
@@ -858,7 +882,7 @@ try:
     d = json.load(open(sys.argv[1], encoding="utf-8"))
 except Exception:
     sys.exit(1)
-sys.exit(0 if isinstance(d, dict) and isinstance(d.get("token"), str) and d["token"] else 1)' "$CME_ZIEL/wg/standort.json"
+sys.exit(0 if isinstance(d, dict) and isinstance(d.get("token"), str) and d["token"] else 1)' "$TELRISE_ZIEL/wg/standort.json"
 }
 
 # handshake_da <zentrale_pub> <seit> <vorläufiger pub>: steht der Tunnel mit dem vorläufigen Schlüssel? Zählt ein
@@ -867,8 +891,8 @@ sys.exit(0 if isinstance(d, dict) and isinstance(d.get("token"), str) and d["tok
 # Schlüssels (wg/if.pub, geschrieben von wg.sh bei jedem Schlüsselwechsel; ein Wechsel verwirft die Sitzungen) und
 # jünger als 180 s (REJECT_AFTER_TIME). Sonst käme der nächste Handshake erst mit dem Rekey der Zentrale (bis ~145 s).
 handshake_da() {
-    local liste ifpub="$CME_ZIEL/wg/if.pub" gesetzt=""
-    liste=$(compose exec -T wg wg show cme-wg latest-handshakes 2>/dev/null) || return 1
+    local liste ifpub="$TELRISE_ZIEL/wg/if.pub" gesetzt=""
+    liste=$(compose exec -T wg wg show telrise-wg latest-handshakes 2>/dev/null) || return 1
     if [ -s "$ifpub" ] && [ "$(tr -d '[:space:]' <"$ifpub")" = "$3" ]; then
         gesetzt=$(stat -c %Y "$ifpub")
     fi
@@ -885,27 +909,27 @@ STANDORT_SICHERUNG=""
 standort_sichern() {
     local d
     for d in wg/standort.json .env docker-compose.yml; do
-        rm -f "$CME_ZIEL/$d.vorher"
-        [ ! -f "$CME_ZIEL/$d" ] || cp -p "$CME_ZIEL/$d" "$CME_ZIEL/$d.vorher"
+        rm -f "$TELRISE_ZIEL/$d.vorher"
+        [ ! -f "$TELRISE_ZIEL/$d" ] || cp -p "$TELRISE_ZIEL/$d" "$TELRISE_ZIEL/$d.vorher"
     done
     STANDORT_SICHERUNG=1
 }
 standort_sicherung_weg() {
-    rm -f "$CME_ZIEL/wg/standort.json.vorher" "$CME_ZIEL/.env.vorher" "$CME_ZIEL/docker-compose.yml.vorher"
+    rm -f "$TELRISE_ZIEL/wg/standort.json.vorher" "$TELRISE_ZIEL/.env.vorher" "$TELRISE_ZIEL/docker-compose.yml.vorher"
     STANDORT_SICHERUNG=""
 }
 standort_zuruecklegen() {
     local d
     STANDORT_SICHERUNG=""
-    if [ -e "$CME_ZIEL/wg/.code-verbraucht" ]; then
+    if [ -e "$TELRISE_ZIEL/wg/.code-verbraucht" ]; then
         # Die Zentrale hat den Code angenommen, der alte Token gilt dort nicht mehr: nichts zurücklegen
-        rm -f "$CME_ZIEL/wg/.code-verbraucht"
+        rm -f "$TELRISE_ZIEL/wg/.code-verbraucht"
         standort_sicherung_weg
         return 0
     fi
-    rm -f "$CME_ZIEL/wg/vorlaeufig.key"     # wg kehrt im nächsten Takt zum eigenen Schlüssel zurück
+    rm -f "$TELRISE_ZIEL/wg/vorlaeufig.key"     # wg kehrt im nächsten Takt zum eigenen Schlüssel zurück
     for d in wg/standort.json .env docker-compose.yml; do
-        [ ! -f "$CME_ZIEL/$d.vorher" ] || mv -f "$CME_ZIEL/$d.vorher" "$CME_ZIEL/$d"
+        [ ! -f "$TELRISE_ZIEL/$d.vorher" ] || mv -f "$TELRISE_ZIEL/$d.vorher" "$TELRISE_ZIEL/$d"
     done
     local sch=--standort ort="die Karte Standorte"
     [ "$RAND_MODUS" != 1 ] || { sch=--rand; ort="der Tab Proxy"; }
@@ -913,12 +937,13 @@ standort_zuruecklegen() {
 }
 
 # ---------------------------------------------------------------------------------------------------------------
-# --rand: alter Proxy auf diesem Server (Standort-Proxy cme-standort-* oder der Portainer-Stack cme-rand-*). Er belegt
-# 5060 und die Tunnelschnittstelle cme-wg. Entfernt wird er nur nach einem Ja am Terminal.
+# --rand: alter Proxy auf diesem Server (Standort-Proxy telrise-standort-* oder der Portainer-Stack telrise-rand-*). Er belegt
+# 5060 und die Tunnelschnittstelle telrise-wg. Entfernt wird er nur nach einem Ja am Terminal.
 
 ALTER_PROXY=()                # Container des alten Proxys
-ALTER_PROXY_ORDNER=${CME_ALT_ZIEL:-/opt/cme-standort}
-ANTWORT_VON=${CME_ANTWORT_VON:-/dev/tty}    # stdin ist bei „curl … | sudo bash“ das Skript
+ALTER_PROXY_ORDNER=${TELRISE_ALT_ZIEL:-/opt/telrise-standort}; [ -n "${TELRISE_ALT_ZIEL:-}" ] || [ -d "$ALTER_PROXY_ORDNER" ] || ALTER_PROXY_ORDNER=/opt/cme-standort
+[ -n "${TELRISE_ALT_ZIEL:-}" ] || [ -d "$ALTER_PROXY_ORDNER" ] || [ ! -d /opt/cme-standort ] || ALTER_PROXY_ORDNER=/opt/cme-standort
+ANTWORT_VON=${TELRISE_ANTWORT_VON:-/dev/tty}    # stdin ist bei „curl … | sudo bash“ das Skript
 
 alter_proxy_suchen() {
     local liste name ordner
@@ -927,8 +952,8 @@ alter_proxy_suchen() {
     liste=$(docker ps -a --format '{{.Names}}|{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null) || return 0
     while IFS='|' read -r name ordner; do
         case "$name" in
-            cme-standort-*) ALTER_PROXY+=("$name") ;;
-            cme-rand-*) [ "$ordner" = "$CME_ZIEL" ] || ALTER_PROXY+=("$name") ;;
+            telrise-standort-*|cme-standort-*) ALTER_PROXY+=("$name") ;;
+            telrise-rand-*|cme-rand-*) [ "$ordner" = "$TELRISE_ZIEL" ] || ALTER_PROXY+=("$name") ;;
         esac
     done <<<"$liste"
 }
@@ -940,7 +965,7 @@ alter_proxy_entfernen() {
             *-wg) wg=$c ;;
         esac
         case "$c" in
-            cme-standort-*) [ ! -d "$ALTER_PROXY_ORDNER" ] || ordner=1 ;;
+            telrise-standort-*|cme-standort-*) [ ! -d "$ALTER_PROXY_ORDNER" ] || ordner=1 ;;
             *) portainer=1 ;;
         esac
         # nur Volumes, die der Stack selbst angelegt hat (keine externen)
@@ -959,7 +984,7 @@ alter_proxy_entfernen() {
     meldung "  Container: ${ALTER_PROXY[*]}"
     [ "${#volumes[@]}" = 0 ] || meldung "  Volumes: ${volumes[*]}"
     [ "$ordner" = 0 ] || meldung "  Ordner: $ALTER_PROXY_ORDNER (Schlüssel und Kopplung)"
-    meldung "  Tunnel cme-wg des alten Proxys"
+    meldung "  Tunnel telrise-wg des alten Proxys"
     meldung "Telefone und Leitungen, die über ihn laufen, sind danach getrennt."
     meldung "Alten Proxy jetzt entfernen? [j/N]"
     if ! { IFS= read -r antwort <"$ANTWORT_VON"; } 2>/dev/null && [ -z "$antwort" ]; then
@@ -971,20 +996,20 @@ alter_proxy_entfernen() {
     esac
     meldung "Entferne den alten Proxy …"
     docker stop "${ALTER_PROXY[@]}" >/dev/null || fehler "Der alte Proxy lässt sich nicht anhalten."
-    # cme-wg bleibt beim Anhalten stehen. Löschen nur, wenn es den Schlüssel des alten Proxys trägt (wie unser_if in
+    # telrise-wg bleibt beim Anhalten stehen. Löschen nur, wenn es den Schlüssel des alten Proxys trägt (wie unser_if in
     # kamailio/wg.sh); wg und nft gibt es nur in seinem Image.
-    if [ -n "$wg" ] && ip link show dev cme-wg >/dev/null 2>&1; then
+    if [ -n "$wg" ] && ip link show dev telrise-wg >/dev/null 2>&1; then
         docker run --rm --network host --cap-add NET_ADMIN --volumes-from "$wg" --entrypoint sh \
             "$(docker inspect -f '{{.Config.Image}}' "$wg")" -c '
-                k=$(wg show cme-wg private-key) || exit 1
+                k=$(wg show telrise-wg private-key) || exit 1
                 for d in private.key vorlaeufig.key; do
                     if [ "$k" = "(none)" ] || { [ -s "/data/wg/$d" ] && [ "$k" = "$(cat "/data/wg/$d")" ]; }; then
-                        ip link del cme-wg && { nft delete table inet cme-wg 2>/dev/null || true; }
+                        ip link del telrise-wg && { nft delete table inet telrise-wg 2>/dev/null || true; }
                         exit
                     fi
                 done
                 exit 1' </dev/null >/dev/null 2>&1 \
-            || warnung "Die Schnittstelle cme-wg gehört nicht zum alten Proxy und bleibt."
+            || warnung "Die Schnittstelle telrise-wg gehört nicht zum alten Proxy und bleibt."
     fi
     docker rm "${ALTER_PROXY[@]}" >/dev/null || fehler "Die Container des alten Proxys lassen sich nicht entfernen."
     for v in ${volumes[@]+"${volumes[@]}"}; do
@@ -996,37 +1021,37 @@ alter_proxy_entfernen() {
     [ "$portainer" = 0 ] || warnung "Der alte Proxy kam aus einem anderen Stack: ihn auch in Portainer löschen, sonst startet er dort wieder."
 }
 
-# Neuester Stand auf main mit cme-kamailio: nur für den Start von wg vor der Kopplung („Zentrale verbindet“). Die
+# Neuester Stand auf main mit telrise-kamailio: nur für den Start von wg vor der Kopplung („Zentrale verbindet“). Die
 # Version der Zentrale kennt der Proxy erst nach der Kopplung, und install.sh kennt den eigenen Commit nicht (es kommt
 # per curl | bash). wg.sh dieses Stands kann den vorläufigen Schlüssel; danach gilt die Version der Zentrale.
 standort_startversion() {
-    local BILDER=(cme-kamailio)
+    local BILDER=(telrise-kamailio)
     waehle_version
 }
 
 standort_compose_adresse() {
     local datei=docker-compose.standort.yml
     [ "$RAND_MODUS" != 1 ] || datei=docker-compose.rand.yml
-    if [ -n "$CME_QUELLE" ]; then
-        printf '%s/%s/%s' "${CME_QUELLE%/}" "$1" "$datei"
+    if [ -n "$TELRISE_QUELLE" ]; then
+        printf '%s/%s/%s' "${TELRISE_QUELLE%/}" "$1" "$datei"
     else
         printf 'https://raw.githubusercontent.com/%s/%s/installation/%s' "$GITHUB_REPO" "$1" "$datei"
     fi
 }
 
 rand_traefik_adresse() {
-    if [ -n "$CME_QUELLE" ]; then
-        printf '%s/%s/rand.yml' "${CME_QUELLE%/}" "$1"
+    if [ -n "$TELRISE_QUELLE" ]; then
+        printf '%s/%s/rand.yml' "${TELRISE_QUELLE%/}" "$1"
     else
         printf 'https://raw.githubusercontent.com/%s/%s/installation/traefik/rand.yml' "$GITHUB_REPO" "$1"
     fi
 }
 
-# Statische Konfiguration von Traefik am Rand nach <CME_ZIEL>/traefik/rand.yml (der Stack bindet sie ein)
+# Statische Konfiguration von Traefik am Rand nach <TELRISE_ZIEL>/traefik/rand.yml (der Stack bindet sie ein)
 rand_traefik_holen() {
-    local sha=$1 ziel="$CME_ZIEL/traefik/rand.yml" adresse
+    local sha=$1 ziel="$TELRISE_ZIEL/traefik/rand.yml" adresse
     adresse=$(rand_traefik_adresse "$sha")
-    mkdir -p "$CME_ZIEL/traefik"
+    mkdir -p "$TELRISE_ZIEL/traefik"
     quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Traefik-Konfiguration des Proxys (Version ${sha:0:7}) nicht erreichbar ($adresse)."; }
     grep -q '^entryPoints:' "$ziel.neu" || { rm -f "$ziel.neu"; fehler "Unerwarteter Inhalt statt der Traefik-Konfiguration ($adresse)."; }
     chmod 0644 "$ziel.neu"
@@ -1035,12 +1060,12 @@ rand_traefik_holen() {
 
 # standort_koppeln <zentrale> <code> <pub> [verbindet]: Einmalcode bei der Zentrale gegen Tunneladresse und Token
 # tauschen. Mit „verbindet“ ist <zentrale> http://<zentrale_wg_ip>:8091 (durch den Tunnel), der Endpunkt bleibt leer.
-# Schreibt <CME_ZIEL>/wg/standort.json (0600) und gibt image_tag der Zentrale aus. 503 (Tunnel der Zentrale startet):
+# Schreibt <TELRISE_ZIEL>/wg/standort.json (0600) und gibt image_tag der Zentrale aus. 503 (Tunnel der Zentrale startet):
 # alle KOPPELN_PAUSE s erneut bis KOPPELN_WARTEN s; jede andere Ablehnung bricht mit der Meldung der Zentrale ab.
 # Code und Token gehen nur über stdin bzw. eine Datei (0600), nie in eine Befehlszeile oder die Ausgabe.
 standort_koppeln() {
-    local zentrale=${1%/} code=$2 pub=$3 modus=${4:-} ordner="$CME_ZIEL/wg" antwort http ende text ca=()
-    [ -z "${CME_CA_DATEI:-}" ] || ca=(--cacert "$CME_CA_DATEI")
+    local zentrale=${1%/} code=$2 pub=$3 modus=${4:-} ordner="$TELRISE_ZIEL/wg" antwort http ende text ca=()
+    [ -z "${TELRISE_CA_DATEI:-}" ] || ca=(--cacert "$TELRISE_CA_DATEI")
     install -d -m 0700 "$ordner"
     antwort=$(umask 077; mktemp "$ordner/.koppeln.XXXXXX")
     ende=$((SECONDS + KOPPELN_WARTEN))
@@ -1124,7 +1149,7 @@ import json, sys
 try:
     print(json.load(open(sys.argv[1], encoding="utf-8")).get(sys.argv[2]) or "")
 except Exception:
-    print("")' "$CME_ZIEL/wg/standort.json" "$1"
+    print("")' "$TELRISE_ZIEL/wg/standort.json" "$1"
 }
 
 # Version aus dem letzten Abruf (wg/notruf.json, Feld image_tag); leer, wenn es keinen gibt
@@ -1135,29 +1160,30 @@ try:
     t = json.load(open(sys.argv[1], encoding="utf-8")).get("image_tag") or ""
 except Exception:
     t = ""
-print(t if isinstance(t, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,128}", t) else "")' "$CME_ZIEL/wg/notruf.json"
+print(t if isinstance(t, str) and re.fullmatch(r"[A-Za-z0-9._-]{1,128}", t) else "")' "$TELRISE_ZIEL/wg/notruf.json"
 }
 
-# .env des Standorts (0600): IMAGE_TAG, IMAGE_PREFIX und mit CME_CA_DATEI auch CA_DATEI neu; alles andere (LAN_IP) bleibt
+# .env des Standorts (0600): IMAGE_TAG, IMAGE_PREFIX und mit TELRISE_CA_DATEI auch CA_DATEI neu; alles andere (LAN_IP) bleibt
 standort_env() {
-    local tag=$1 datei="$CME_ZIEL/.env" neu muster='IMAGE_TAG|IMAGE_PREFIX'
-    [ -z "${CME_CA_DATEI:-}" ] || muster="$muster|CA_DATEI"
-    neu=$(umask 077; mktemp "$CME_ZIEL/.env.XXXXXX")
+    local tag=$1 datei="$TELRISE_ZIEL/.env" neu muster='IMAGE_TAG|IMAGE_PREFIX'
+    [ -z "${TELRISE_CA_DATEI:-}" ] || muster="$muster|CA_DATEI"
+    neu=$(umask 077; mktemp "$TELRISE_ZIEL/.env.XXXXXX")
     if [ -f "$datei" ]; then
         grep -Ev "^[[:space:]]*(export[[:space:]]+)?($muster)[[:space:]]*=" "$datei" >"$neu" || true
     else
         printf '# Standort-Proxy - geschrieben von install.sh (--standort).\n' >"$neu"
     fi
+    env_hat TELRISE_PROJEKT || env_zeile TELRISE_PROJEKT "$PROJEKT" >>"$neu"
     env_zeile IMAGE_PREFIX "$IMAGE_PREFIX" >>"$neu"
     env_zeile IMAGE_TAG "$tag" >>"$neu"
-    [ -z "${CME_CA_DATEI:-}" ] || env_zeile CA_DATEI /data/wg/ca.pem >>"$neu"
+    [ -z "${TELRISE_CA_DATEI:-}" ] || env_zeile CA_DATEI /data/wg/ca.pem >>"$neu"
     chmod 0600 "$neu"
     mv "$neu" "$datei"
 }
 
-# Steht der Tunnel (Ping an die Zentrale durch cme-wg) und gelang ein Abruf nach <seit> (Epoche)?
+# Steht der Tunnel (Ping an die Zentrale durch telrise-wg) und gelang ein Abruf nach <seit> (Epoche)?
 standort_bereit() {
-    local zentrale_ip=$1 seit=$2 ok="$CME_ZIEL/wg/abruf.ok"
+    local zentrale_ip=$1 seit=$2 ok="$TELRISE_ZIEL/wg/abruf.ok"
     compose exec -T wg ping -c 1 -W 2 "$zentrale_ip" >/dev/null 2>&1 || return 1
     [ -f "$ok" ] && [ "$(stat -c %Y "$ok")" -ge "$seit" ]
 }
@@ -1219,10 +1245,10 @@ standort_main() {
     fi
 
     pruefe_system
-    mkdir -p "$CME_ZIEL"
-    chmod 0755 "$CME_ZIEL"
-    exec 9>"$CME_ZIEL/.install.lock"
-    flock -n 9 || fehler "install.sh läuft bereits (Sperre $CME_ZIEL/.install.lock). Bitte das Ende abwarten."
+    mkdir -p "$TELRISE_ZIEL"
+    chmod 0755 "$TELRISE_ZIEL"
+    exec 9>"$TELRISE_ZIEL/.install.lock"
+    flock -n 9 || fehler "install.sh läuft bereits (Sperre $TELRISE_ZIEL/.install.lock). Bitte das Ende abwarten."
     if [ "$hat_code" = 0 ] && ! standort_gekoppelt; then
         if [ "$RAND_MODUS" = 1 ]; then
             fehler "Dieser Proxy ist noch nicht gekoppelt: erst koppeln mit install.sh --rand <Code> --zentrale-verbindet <Schlüssel>@<Tunneladresse> (Befehl aus dem Tab „Proxy“ der Zentrale)."
@@ -1230,7 +1256,7 @@ standort_main() {
         fehler "Dieser Standort ist noch nicht gekoppelt: erst koppeln mit install.sh --standort <Code> --zentrale https://<Name der Zentrale> (Code aus der Karte „Standorte“ der Zentrale)."
     fi
     # Ein liegengebliebener vorläufiger Schlüssel (Abbruch nach der Kopplung) hielte wg auf ihm fest
-    rm -f "$CME_ZIEL/wg/vorlaeufig.key" "$CME_ZIEL/wg/.code-verbraucht"
+    rm -f "$TELRISE_ZIEL/wg/vorlaeufig.key" "$TELRISE_ZIEL/wg/.code-verbraucht"
     if standort_gekoppelt; then
         pruefe_ressourcen warnen
     else
@@ -1255,9 +1281,9 @@ standort_main() {
             alter_proxy_entfernen
         fi
     fi
-    # Zentrale verbindet: wg lauscht fest auf UDP 51820 (ein eigenes cme-wg darf dort schon sitzen, ss zeigt für
+    # Zentrale verbindet: wg lauscht fest auf UDP 51820 (ein eigenes telrise-wg darf dort schon sitzen, ss zeigt für
     # WireGuard im Kernel keinen Prozess); am Rand immer
-    if { [ "$RAND_MODUS" = 1 ] || { [ "$hat_code" = 1 ] && [ -n "$verbindet" ]; }; } && ! ip link show dev cme-wg >/dev/null 2>&1; then
+    if { [ "$RAND_MODUS" = 1 ] || { [ "$hat_code" = 1 ] && [ -n "$verbindet" ]; }; } && ! ip link show dev telrise-wg >/dev/null 2>&1; then
         PORTS_UDP+=("$WG_PORT")
     fi
     pruefe_ports                # vor der Kopplung: scheitert die Installation hier, bleibt der Code gültig
@@ -1265,13 +1291,13 @@ standort_main() {
     IMAGE_PREFIX=${IMAGE_PREFIX:-$(env_wert IMAGE_PREFIX)}
     IMAGE_PREFIX=${IMAGE_PREFIX:-$STANDARD_PREFIX}
 
-    pub=$(wg_schluessel "$CME_ZIEL/wg")
-    if [ -n "${CME_CA_DATEI:-}" ]; then
-        install -m 0644 "$CME_CA_DATEI" "$CME_ZIEL/wg/ca.pem"
+    pub=$(wg_schluessel "$TELRISE_ZIEL/wg")
+    if [ -n "${TELRISE_CA_DATEI:-}" ]; then
+        install -m 0644 "$TELRISE_CA_DATEI" "$TELRISE_ZIEL/wg/ca.pem"
     fi
     if [ "$hat_code" = 1 ] && [ -n "$verbindet" ]; then
         # Zentrale verbindet: vorläufiger Schlüssel aus dem Code, nur wg starten, auf die Zentrale warten
-        v_eigen=$(printf '%s\n' "$code" | vorlaeufiger_schluessel "$CME_ZIEL/wg")
+        v_eigen=$(printf '%s\n' "$code" | vorlaeufiger_schluessel "$TELRISE_ZIEL/wg")
         # schon gekoppelt: alten Stand erst nach erfolgreicher Kopplung ersetzen (sonst zurücklegen)
         if standort_gekoppelt; then standort_sichern; fi
         standort_vorlaeufig_json "$v_ip" "$v_pub" "$v_zentrale"
@@ -1296,7 +1322,7 @@ standort_main() {
         tag=$(standort_koppeln "$zentrale" "$code" "$pub" verbindet)
         code=""
         standort_sicherung_weg          # neue Kopplung gilt, der alte Token nicht mehr
-        rm -f "$CME_ZIEL/wg/vorlaeufig.key"    # wg wechselt im nächsten Takt (≤ 10 s) auf private.key
+        rm -f "$TELRISE_ZIEL/wg/vorlaeufig.key"    # wg wechselt im nächsten Takt (≤ 10 s) auf private.key
         meldung "Gekoppelt: Tunneladresse $(standort_wert wg_ip), Zentrale $(standort_wert zentrale_wg_ip)."
         [ -n "$tag" ] || fehler "Die Zentrale nennt keine Version (IMAGE_TAG). Bitte an der Zentrale prüfen."
     elif [ "$hat_code" = 1 ]; then
@@ -1313,8 +1339,8 @@ standort_main() {
         meldung "Vorhandene Kopplung, Version der Zentrale: ${tag:0:7}"
     fi
     standort_env "$tag"         # gleich nach der Kopplung: ein erneuter Aufruf ohne Code kennt dann die Version
-    bilder=(cme-kamailio cme-rtpengine)
-    [ "$RAND_MODUS" != 1 ] || bilder+=(cme-push-relay)
+    bilder=(telrise-kamailio telrise-rtpengine)
+    [ "$RAND_MODUS" != 1 ] || bilder+=(telrise-push-relay)
     for name in "${bilder[@]}"; do
         rc=0
         bild_da "$name" "$tag" || rc=$?
@@ -1323,7 +1349,7 @@ standort_main() {
     done
     compose_holen "$tag" "$(standort_compose_adresse "$tag")"
     [ "$RAND_MODUS" != 1 ] || rand_traefik_holen "$tag"
-    meldung "$art in $CME_ZIEL, Version ${tag:0:7}"
+    meldung "$art in $TELRISE_ZIEL, Version ${tag:0:7}"
 
     meldung "Lade die Images …"
     compose pull || fehler "Die Images lassen sich nicht laden."
@@ -1351,7 +1377,7 @@ standort_main() {
         meldung ""
         meldung "Der Proxy läuft, der Tunnel zur Zentrale steht."
         meldung "Von außen erreichbar sein müssen: TCP 80, 443, 5060, 5061 und UDP 5060, 51820, 40000-40199 an $lan."
-        meldung "  Protokoll dieser Installation: $CME_LOG"
+        meldung "  Protokoll dieser Installation: $TELRISE_LOG"
         return 0
     fi
     lan=$(env_wert LAN_IP)
@@ -1360,7 +1386,7 @@ standort_main() {
     meldung ""
     meldung "Der Standort-Proxy läuft, der Tunnel zur Zentrale steht."
     meldung "Telefone am Standort: Server $lan:5060, Domain ${domain:-wie an der Zentrale}, Zugangsdaten wie an der Zentrale."
-    meldung "  Protokoll dieser Installation: $CME_LOG"
+    meldung "  Protokoll dieser Installation: $TELRISE_LOG"
 }
 
 NUR_ERLAUBT=(pruefe_system pruefe_ressourcen pruefe_ports waehle_version schreibe_env einmal_passwort freies_netz

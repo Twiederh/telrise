@@ -2,13 +2,13 @@
 
 > **Abgelöst** (18.12.) durch `docs/superpowers/specs/2026-12-18-rufnummer-am-anschluss-design.md`: Die Kurznummern sind zurückgebaut, die interne Nummer ist die des Anschlusses.
 
-Stand 18.12.2026, mit Thomas abgestimmt.
+Stand 18.12.2026, mit Max abgestimmt.
 
 ## Wozu
 
 Jede externe Rufnummer bekommt intern eine Kurznummer (3–4 Ziffern). Wer sie im Haus wählt, erreicht dasselbe Ziel wie ein
 Anrufer von draußen unter der vollen Nummer (Zentrale, Menü, Fax …), ohne die volle Nummer zu wählen. Vorbild ist
-`num-exp` der CME (`num-exp 286 +4961874191286`, dort heute von Hand gesetzt).
+`num-exp` der CME (`num-exp 286 +4930274191286`, dort heute von Hand gesetzt).
 
 ## Ziele
 
@@ -31,7 +31,7 @@ Anrufer von draußen unter der vollen Nummer (Zentrale, Menü, Fax …), ohne di
 ## Regeln
 
 - Muster: Ziffern und `X`, 3–4 Zeichen, keine 0 vorn. Jedes `X` übernimmt die Ziffer an derselben Stelle vom Ende der
-  Rufnummer: `XXX` + `+4961874191286` → `286`; `1XX` + `…4191078` → `178`. Gespeichert wird die errechnete Zahl.
+  Rufnummer: `XXX` + `+4930274191286` → `286`; `1XX` + `…4191078` → `178`. Gespeichert wird die errechnete Zahl.
 - Feld je Rufnummer: leer = keine Kurznummer; Muster oder 3–4 Ziffern.
 - Standardmuster: DB-Dokument `kurznummern` `{"muster": "XXX"}` (leer = kein Standard). Es füllt neue Rufnummern vor und
   dient dem Knopf „Für alle ohne Kurznummer anlegen“ (Vorschau, dann Ausführen).
@@ -49,12 +49,12 @@ Anrufer von draußen unter der vollen Nummer (Zentrale, Menü, Fax …), ohne di
 
 ## Mit CME (`ANLAGE=cme`)
 
-> **Zurückgestellt (18.12.):** Thomas: „lass den CME erst mal raus, da funktioniert das noch nicht“. Umgesetzt ist nur der Betrieb ohne CME.
+> **Zurückgestellt (18.12.):** Max: „lass den CME erst mal raus, da funktioniert das noch nicht“. Umgesetzt ist nur der Betrieb ohne CME.
 
 - Kurznummer als Feld im Formular der DN (Tab Rufnummern). Speichern: `no num-exp <alt> <nummer>` (falls vorhanden),
   `num-exp <kurz> <nummer>`. DN löschen nimmt ihr `num-exp` mit heraus. Nummer der DN ändern zieht das `num-exp` nach.
 - Lesen: `show running-config | include ^num-exp`. Ein `num-exp` mit fester Kurznummer und genau passender DN-Nummer gilt
-  als deren Kurznummer (so erscheint das vorhandene `num-exp 286 +4961874191286` sofort). Andere Einträge (Platzhalter,
+  als deren Kurznummer (so erscheint das vorhandene `num-exp 286 +4930274191286` sofort). Andere Einträge (Platzhalter,
   ohne DN) zeigt der Tab nur an.
 - Prüfung zusätzlich gegen alle DN-Nummern und alle übrigen `num-exp`.
 - Standardmuster und Vorschau-Knopf im Tab Rufnummern.
@@ -63,7 +63,7 @@ Anrufer von draußen unter der vollen Nummer (Zentrale, Menü, Fax …), ohne di
 
 1. **Kurznummer je Rufnummer, Muster als Eingabehilfe** (gewählt): einfach, jede Ausnahme direkt sichtbar, auf der CME
    genau ein `num-exp` je DN.
-2. Nur ein Muster (Platzhalter-`num-exp` wie `num-exp 2.. +49618741912..`): weniger Einträge, aber keine Ausnahmen je
+2. Nur ein Muster (Platzhalter-`num-exp` wie `num-exp 2.. +49302741912..`): weniger Einträge, aber keine Ausnahmen je
    Nummer (`1XX` für Nummern mit 0) und ohne CME schwer gegen den Nummernraum zu prüfen.
 3. Muster je Leitung: ohne CME naheliegend, mit CME gibt es keine Leitungen; verworfen zugunsten eines gemeinsamen Musters.
 

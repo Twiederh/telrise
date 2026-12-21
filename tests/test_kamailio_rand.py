@@ -39,10 +39,10 @@ rd.mkdir()
 (rd / "ha1").write_text(f"MOBanna {HA1} 21\nMOBbob {'b' * 32} 22\nkaputt\n")
 (rd / "leitungen.json").write_text(json.dumps([
     {"id": 1, "kuerzel": K1, "server": "sip.anbieter.test", "port": 5060, "transport": "udp", "benutzer": "konto1",
-     "kennwort": PROVIDER_KW, "format": "e164", "gerufen": "to", "mehrfach": 1, "ersatz": 0, "nummern": ["+496187990"]},
+     "kennwort": PROVIDER_KW, "format": "e164", "gerufen": "to", "mehrfach": 1, "ersatz": 0, "nummern": ["+493027990"]},
     {"id": 2, "kuerzel": K2, "server": "198.51.100.9", "port": 5070, "transport": "tcp", "benutzer": "konto2",
      "kennwort": "", "format": "e164", "gerufen": "to", "mehrfach": 0, "ersatz": 0, "nummern": []},
-    # TLS erzeugt cme-web am Rand nicht; fällt heraus
+    # TLS erzeugt telrise am Rand nicht; fällt heraus
     {"id": 3, "kuerzel": K3, "server": "tls.anbieter.test", "port": 5061, "transport": "tls", "benutzer": "konto3",
      "kennwort": "x", "format": "e164", "gerufen": "to", "mehrfach": 0, "ersatz": 0, "nummern": []},
 ]))
@@ -89,7 +89,7 @@ check(la == {"u:1": "konto1", "r:1": "konto1", "p:1": PROVIDER_KW, "z:1": "sip.a
              "u:2": "konto2", "r:2": "konto2", "z:2": "198.51.100.9:5070;transport=tcp"}, f"lauth: Zugang und Ziel je Leitung, leeres Kennwort ohne Eintrag ({la})")
 # Benutzer der R-URI zur Zentrale wie contact_user auf dem direkten Weg (waehlplan.py: quote(…, safe=""))
 from urllib.parse import quote as _quote
-for konto, erwartet in (("kunde@anbieter.de", "kunde%40anbieter.de"), ("+4961871234", "%2B4961871234"),
+for konto, erwartet in (("kunde@anbieter.de", "kunde%40anbieter.de"), ("+4930271234", "%2B4930271234"),
                         ("konto1", "konto1"), ("a b:c;d", "a%20b%3Ac%3Bd")):
     check(rt.ruri_benutzer(konto) == erwartet == _quote(konto, safe=""), f"R-URI-Benutzer {konto!r} -> {erwartet}")
 check(rt.ruri_benutzer("") == "" and rt.ruri_benutzer(None) == "" and rt.ruri_benutzer("x" * 200) == "",
@@ -119,7 +119,7 @@ check((uac / "version").read_text().splitlines()[1] == "0:uacreg:5", "uac: Versi
 check(rt.schreiben(rd, ziel, uac, OEFF, aufloesen) == ["dom"] and "@m" not in tabelle("dom")
       and "@x=partner.test" not in tabelle("dom"), "Modus alle: keine Regel, nur eigene Domains")
 check(rt.namen(rd) == {"gw": "sip.example.test", "realm": REALM, "eigene": ["example.test", "zweite.test"]}, "namen")
-check(rt.namen(tmp / "fehlt") == {"gw": "", "realm": "cme-web", "eigene": []}, "namen ohne name.json")
+check(rt.namen(tmp / "fehlt") == {"gw": "", "realm": "telrise", "eigene": []}, "namen ohne name.json")
 
 # ---------------- Vorlage ----------------
 VORLAGE = (ROOT / "kamailio/rand.cfg.template").read_text()
@@ -156,27 +156,27 @@ check(not re.search(r"xlog\([^)]*(lauth=>p|nb_p|auth_password)", VORLAGE), "Kenn
 for gesetzt in ({"WITH_TLS"}, set()):
     r = routen(auswerten(VORLAGE, gesetzt))
     rr = r["request_route"]
-    # X-CME-* von draußen: QUELLE entfernt sie vor allem anderen; nur von der Zentrale bleiben sie bis VON_ZENTRALE
+    # X-Telrise-* von draußen: QUELLE entfernt sie vor allem anderen; nur von der Zentrale bleiben sie bis VON_ZENTRALE
     erste = [z for z in rr if z.startswith("route(")]
     check(erste and erste[0] == "route(QUELLE);", f"request_route: zuerst QUELLE ({erste[:2]}, {gesetzt})")
     q = r["route[QUELLE]"]
     i_tunnel = next(i for i, z in enumerate(q) if "return;" in z)
-    check(any("route(X_CME_WEG);" in z for z in q[i_tunnel:]), "QUELLE: von draußen X-CME-* weg")
-    weg = r["route[X_CME_WEG]"]
+    check(any("route(X_TELRISE_WEG);" in z for z in q[i_tunnel:]), "QUELLE: von draußen X-Telrise-* weg")
+    weg = r["route[X_TELRISE_WEG]"]
     m = re.search(r'remove_hf_re\("([^"]+)"\)', " ".join(weg))
-    check(m is not None, "X_CME_WEG: remove_hf_re")
+    check(m is not None, "X_TELRISE_WEG: remove_hf_re")
     if m:
         muster = re.compile(m.group(1))
-        for h in ("X-CME-Quelle", "x-cme-rand", "X-Cme-Amt-Leitung", "X-CME-Ziel-Uri", "X-CME-Rand-Geraet"):
-            check(muster.search(h), f"X_CME_WEG trifft {h}")
-        check(not muster.search("X-CMEx") and not muster.search("Via"), "X_CME_WEG trifft sonst nichts")
+        for h in ("X-Telrise-Quelle", "x-telrise-rand", "X-Telrise-Amt-Leitung", "X-Telrise-Ziel-Uri", "X-Telrise-Rand-Geraet"):
+            check(muster.search(h), f"X_TELRISE_WEG trifft {h}")
+        check(not muster.search("X-Telrisex") and not muster.search("Via"), "X_TELRISE_WEG trifft sonst nichts")
     for name in ("onreply_route[ANTWORT]", "onreply_route[REGISTER]"):
-        check(r[name] and r[name][0] == "route(X_CME_WEG);", f"{name}: X-CME-* zuerst weg (Antworten von draußen)")
-    # Was an die Zentrale geht, trägt X-CME-Rand; App-Anfragen ohne fremde Identität
+        check(r[name] and r[name][0] == "route(X_TELRISE_WEG);", f"{name}: X-Telrise-* zuerst weg (Antworten von draußen)")
+    # Was an die Zentrale geht, trägt X-Telrise-Rand; App-Anfragen ohne fremde Identität
     for name, art in (("route[REGISTER_APP]", "app"), ("route[VON_APP]", "app"), ("route[VON_LEITUNG]", "leitung"),
                       ("route[VON_ADRESSE]", "adresse")):
         text = "\n".join(r[name])
-        check(f"X-CME-Rand: {art}" in text and "X-CME-Quelle: $si:$sp" in text, f"{name}: X-CME-Rand {art} und Quelle")
+        check(f"X-Telrise-Rand: {art}" in text and "X-Telrise-Quelle: $si:$sp" in text, f"{name}: X-Telrise-Rand {art} und Quelle")
         check("route(ZUR_ZENTRALE);" in text, f"{name}: zur Zentrale")
     for name in ("route[VON_APP]", "route[VON_ADRESSE]"):
         text = "\n".join(r[name])
@@ -258,19 +258,19 @@ for gesetzt in ({"WITH_TLS"}, set()):
           "NB_NOTRUF: Notrufleitung, Absender standard, Ziel unverändert")
     nh = "\n".join(r["route[NB_HINAUS]"])
     check("route(NACH_DRAUSSEN);" in nh and 't_on_failure("LEITUNG_AUTH");' in nh and "uac_replace_from(" in nh
-          and 'add_rr_param(";cme-nb=$var(nbw)");' in nh, "NB_HINAUS: Digest der Leitung, Absender, Prüfwert")
-    check("direction=ext direction=ext" in nh and "X-CME" not in nh, "NB_HINAUS: Medien draußen, keine X-CME-*")
+          and 'add_rr_param(";telrise-nb=$var(nbw)");' in nh, "NB_HINAUS: Digest der Leitung, Absender, Prüfwert")
+    check("direction=ext direction=ext" in nh and "X-Telrise" not in nh, "NB_HINAUS: Medien draußen, keine X-Telrise-*")
     check('append_hf("P-Asserted-Identity: <sip:$var(abs)@$var(lh)>\\r\\n");' in nh
           and nh.index('remove_hf("P-Asserted-Identity");') < nh.index('append_hf("P-Asserted-Identity'), "NB_HINAUS: PAI im Format der Leitung")
     nc = "\n".join(r["route[NB_CONTACT_ZUR_LEITUNG]"])
     check("route(NB_CONTACT_ZUR_LEITUNG);" in nh, "NB_HINAUS: Contact über NB_CONTACT_ZUR_LEITUNG")
-    check("re.subst,/;(pn-[a-z-]+|cme-[a-z-]+|alias)=[^;>]*//gi" in nc and 'remove_hf("Contact");' in nc
+    check("re.subst,/;(pn-[a-z-]+|cme-[a-z-]+|telrise-[a-z-]+|alias)=[^;>]*//gi" in nc and 'remove_hf("Contact");' in nc
           and 'append_hf("Contact: <$var(cu)>\\r\\n");' in nc and 'nat_uac_test("18")' in nc
-          and ';alias=" + $si + "~" + $sp + "~" + $prid' in nc, "NB_CONTACT_ZUR_LEITUNG: ohne pn-*, cme-*, +sip.instance, mit alias")
+          and ';alias=" + $si + "~" + $sp + "~" + $prid' in nc, "NB_CONTACT_ZUR_LEITUNG: ohne pn-*, telrise-*, cme-*, +sip.instance, mit alias")
     m_ = re.search(r"re\.subst,(/[^/]+/)/gi", nc)
     if m_:
         rx_ = re.compile(m_.group(1)[1:-1], re.I)
-        ct_ = "sip:21@198.51.100.50:5555;transport=tls;pn-provider=apns;pn-prid=abc;pn-param=T.x.voip;cme-srtp=1;cme-enc=1;alias=1.2.3.4~5~3;ob"
+        ct_ = "sip:21@198.51.100.50:5555;transport=tls;pn-provider=apns;pn-prid=abc;pn-param=T.x.voip;telrise-srtp=1;telrise-enc=1;alias=1.2.3.4~5~3;ob"
         check(rx_.sub("", ct_) == "sip:21@198.51.100.50:5555;transport=tls;ob", f"Contact-Filter ({rx_.sub('', ct_)})")
     check(nh.index('if (has_body("application/sdp")) {') < nh.index("rtpengine_offer("), "NB_HINAUS: rtpengine nur mit SDP")
     # Gespräche des Notbetriebs: Dialog bekannt, eigene Route, Quelle der Leitung, Ziel geprüft vor dem Digest
@@ -303,7 +303,7 @@ for gesetzt in ({"WITH_TLS"}, set()):
     np = "\n".join(r["route[NB_PUSH]"])
     check("&enc=1" in np and "127.0.0.1:8092" in np and "pushed=>$var(pk)" in np, "NB_PUSH: immer enc=1, einmal je Anruf")
     pa = "\n".join(r["route[NB_PUSH_ABBRUCH]"])
-    check("cancel=1" in pa and "cme-srtp" in pa and "$var(pc_keep)" in pa, "NB_PUSH_ABBRUCH: nur cme-srtp=1, ohne annehmendes Gerät")
+    check("cancel=1" in pa and "telrise-srtp" in pa and "$var(pc_keep)" in pa, "NB_PUSH_ABBRUCH: nur telrise-srtp=1, ohne annehmendes Gerät")
     nz = "\n".join(r["branch_route[NB_ZWEIG]"])
     check("set_forward_no_connect();" in nz and "drop;" in nz and "RTP/SAVP" in nz, "NB_ZWEIG: bestehende Verbindung, nie zum Anrufer")
     nd = "\n".join(r["route[NB_DIALOG]"])
@@ -314,17 +314,17 @@ for gesetzt in ({"WITH_TLS"}, set()):
         m = re.search(r'\$var\(' + var + r'\) = "([^"]*)" \+ \$sht\(geheim=>ra\) \+ "([^"]*)" \+ \$ci;', text)
         return (lambda g, ci: m.group(1) + g + m.group(2) + ci) if m else None
     fa, fn = _ableitung(ap_ := "\n".join(r["route[A_PRUEFWERT]"]), "ax"), _ableitung("\n".join(r["route[NB_PRUEFWERT]"]), "nbx")
-    check(fa and fn, "cme-a und cme-nb: Ableitungen gefunden")
+    check(fa and fn, "telrise-a und telrise-nb: Ableitungen gefunden")
     if fa and fn:
         g = "0123456789abcdef" * 2
         for x in ("X", "abc@host", "", "nb|x"):
             for pre in ("nb:", ":nb:", "nb|", "|nb|", "a|", ""):
-                check(fa(g, pre + x) != fn(g, x) and fn(g, pre + x) != fa(g, x), f"keine Kollision cme-a/cme-nb ({pre!r}+{x!r})")
+                check(fa(g, pre + x) != fn(g, x) and fn(g, pre + x) != fa(g, x), f"keine Kollision telrise-a/telrise-nb ({pre!r}+{x!r})")
         check(not fa(g, "").startswith(fn(g, "")[:2]) and fa(g, "")[0] != fn(g, "")[0], "Präfixe verschieden ab dem ersten Zeichen")
     check(npw.index('$var(nbw) = "";') < npw.index("{s.md5}") and '$var(nbx) = "nb|" + $sht(geheim=>ra) + "|" + $ci;' in npw,
           "NB_PRUEFWERT: fail-closed, eigener Prüfwert")
     wdn = "\n".join(r["route[WITHINDLG]"])
-    i_nb = wdn.index(";cme-nb=[0-9a-f]+")
+    i_nb = wdn.index(";telrise-nb=[0-9a-f]+")
     check('$var(vonz) != 1 && $route_uri != $null && $(route_uri{s.tolower}) =~ ' in wdn[max(0, i_nb - 120):i_nb]
           and wdn.index("route(NB_PRUEFWERT);", i_nb) < wdn.index('$var(nbw) != "" && $var(nbr) == $var(nbw)', i_nb)
           < wdn.index("route(NB_DIALOG);", i_nb) < wdn.index("loose_route()"),
@@ -360,7 +360,7 @@ for gesetzt in ({"WITH_TLS"}, set()):
     rest = "\n".join(wd[i_draussen:])
     for h in ("P-Asserted-Identity", "P-Preferred-Identity", "Remote-Party-ID", "Diversion"):
         check(f'remove_hf("{h}")' in rest, f"WITHINDLG: {h} von draußen weg")
-    check('append_hf("X-CME-Rand: $sht(art=>$var(k))\\r\\n");' in rest, "WITHINDLG: X-CME-Rand immer")
+    check('append_hf("X-Telrise-Rand: $sht(art=>$var(k))\\r\\n");' in rest, "WITHINDLG: X-Telrise-Rand immer")
     wdt = "\n".join(wd)
     check("$shtex(art=>$ci) = 32;" not in wdt, "WITHINDLG: BYE allein verkürzt art nicht")
     check("$sht(art=>$ci) = $sht(art=>$ci)" not in wdt, "WITHINDLG: Anfragen allein frischen art nicht auf")
@@ -387,7 +387,7 @@ for gesetzt in ({"WITH_TLS"}, set()):
     check(any("$sht(art=>$ci) = " in x for x in r["route[VON_ADRESSE]"]), "route[VON_ADRESSE]: art gesetzt")
     check(any("$sht(art=>$var(k)) = " in x for x in r["route[ZU_ADRESSE]"]), "route[ZU_ADRESSE]: art gesetzt")
     # Haarnadel (App über den Rand an eine Adresse, gleiche Call-ID kommt von der Zentrale zurück): Teil nach draußen
-    # mit eigenen Schlüsseln z:<ci> und eigener Call-ID bei rtpengine, erkannt an cme-z=1 in der eigenen Record-Route
+    # mit eigenen Schlüsseln z:<ci> und eigener Call-ID bei rtpengine, erkannt an telrise-z=1 in der eigenen Record-Route
     be = "\n".join(r["route[BEIN]"])
     check('$var(k) = $ci;' in be and '$var(k) = "z:" + $ci;' in be and '" call-id=z-" + $ci' in be
           and "isflagset(4)" in be, "BEIN: Teil nach draußen mit z:<ci> und eigener Call-ID")
@@ -398,42 +398,42 @@ for gesetzt in ({"WITH_TLS"}, set()):
     blk = "\n".join(r["route[ZU_ADRESSE]"][i_app:i_app + 6])
     check("setflag(4);" in blk and "artq=>a:" not in "\n".join(r["route[ZU_ADRESSE]"]),
           "ZU_ADRESSE: Haarnadel markiert, Teil der App nicht an eine Adresse gebunden")
-    check('record_route(";cme-z=1");' in za, "ZU_ADRESSE: Record-Route mit cme-z=1")
+    check('record_route(";telrise-z=1");' in za, "ZU_ADRESSE: Record-Route mit telrise-z=1")
     i_bein = za.index("route(BEIN);")
     check(i_bein < za.index('$sht(art=>$var(k)) = "ziel";') and za.index("setflag(4);") < i_bein,
           "ZU_ADRESSE: BEIN nach dem Flag, vor art")
     va = "\n".join(r["route[VON_APP]"])
     check("artq=>a:" not in VORLAGE, "Teil der App nie an ihre Adresse gebunden (Apps wechseln sie)")
-    check(va.index("route(A_PRUEFWERT);") < va.index('add_rr_param(";cme-a=$var(aw)");') < va.index("record_route();"),
-          "VON_APP: Record-Route mit Prüfwert cme-a")
+    check(va.index("route(A_PRUEFWERT);") < va.index('add_rr_param(";telrise-a=$var(aw)");') < va.index("record_route();"),
+          "VON_APP: Record-Route mit Prüfwert telrise-a")
     ap = "\n".join(r["route[A_PRUEFWERT]"])
     check('$var(ax) = "a|" + $sht(geheim=>ra) + "|" + $ci;' in ap and "{s.md5}" in ap, "A_PRUEFWERT: md5 aus Geheimnis und Call-ID")
-    # fail-closed: ohne gültiges Geheimnis $var(aw) = "", kein leeres cme-a, Teil der App abgelehnt
+    # fail-closed: ohne gültiges Geheimnis $var(aw) = "", kein leeres telrise-a, Teil der App abgelehnt
     check(ap.index('$var(aw) = "";') < ap.index('$sht(geheim=>ra) == $null') < ap.index('"^[0-9a-f]{32}$"') < ap.index("{s.md5}"),
           "A_PRUEFWERT: leer, wenn das Geheimnis fehlt oder kaputt ist")
-    i_rr = va.index('add_rr_param(";cme-a=$var(aw)");')
-    check('if ($var(aw) != "") {' in va[i_rr - 40:i_rr], "VON_APP: nie ein leeres cme-a in der Record-Route")
+    i_rr = va.index('add_rr_param(";telrise-a=$var(aw)");')
+    check('if ($var(aw) != "") {' in va[i_rr - 40:i_rr], "VON_APP: nie ein leeres telrise-a in der Record-Route")
     i_l = vor.index('if ($var(aw) == "") {')
     i_a = vor.index("if (!isflagset(4) && $sht(art=>z:$ci) != $null) {")
-    i_c = vor.index("if ($(route_uri{uri.param,cme-a}) != $var(aw)) {")
+    i_c = vor.index("if ($(route_uri{uri.param,telrise-a}) != $var(aw)) {")
     check(i_a < i_l < vor.index("route(DIALOG_FREMD);", i_l) < i_c and "xlog(" in vor[i_l:i_c],
           "WITHINDLG: leerer Prüfwert -> DIALOG_FREMD mit Protokoll")
     i_h = za.index('if ($sht(art=>$ci) == "app") {')
     i_rrh = za.index('if (is_present_hf("Record-Route")) {', i_h)
     check(i_rrh < za.index("route(BEIN);") and 'sl_send_reply("400", "Record-Route nicht erlaubt");' in za[i_rrh:za.index("route(BEIN);")],
-          "ZU_ADRESSE: Haarnadel mit Record-Route -> 400 (cme-a nie nach draußen)")
+          "ZU_ADRESSE: Haarnadel mit Record-Route -> 400 (telrise-a nie nach draußen)")
     check('"geheim=>size=1;dbtable=geheim_r;"' in VORLAGE and "ra_geheim" not in VORLAGE,
           "Geheimnis nur über die Tabelle geheim_r, nie in der Konfiguration")
     i_fr = vor.index("$sht(art=>$var(k)) == $null")
     i_a = vor.index("if (!isflagset(4) && $sht(art=>z:$ci) != $null) {")
-    i_c = vor.index("if ($(route_uri{uri.param,cme-a}) != $var(aw)) {")
+    i_c = vor.index("if ($(route_uri{uri.param,telrise-a}) != $var(aw)) {")
     check(i_fr < i_a < vor.index("route(A_PRUEFWERT);", i_a) < i_c < vor.index("route(DIALOG_FREMD);", i_c),
-          "WITHINDLG: Teil der App bei Haarnadel nur mit cme-a")
+          "WITHINDLG: Teil der App bei Haarnadel nur mit telrise-a")
     check(vor.index("setflag(4)") < vor.index("route(BEIN);") < vor.index("$sht(art=>$var(k)) == $null")
-          and "$(route_uri{uri.param,cme-z})" in vor, "WITHINDLG: Teil von draußen an cme-z vor der Prüfung")
+          and "$(route_uri{uri.param,telrise-z})" in vor, "WITHINDLG: Teil von draußen an telrise-z vor der Prüfung")
     nach = "\n".join(wd[i_lr:])
-    check('check_route_param("cme-z=1")' in nach and 'rtpengine_delete("$var(rz)")' in nach,
-          "WITHINDLG: Teil aus dem Tunnel an cme-z, BYE gibt die richtige Call-ID frei")
+    check('check_route_param("telrise-z=1")' in nach and 'rtpengine_delete("$var(rz)")' in nach,
+          "WITHINDLG: Teil aus dem Tunnel an telrise-z, BYE gibt die richtige Call-ID frei")
     for name in ("route[MEDIEN]", "onreply_route[ANTWORT]", "route[ZWEIG_ENDE]", "route[WITHINDLG]"):
         t = "\n".join(r[name])
         for m in re.finditer(r'rtpengine_(manage|answer|offer|delete)\(("[^"]*")?\)', t):
@@ -446,7 +446,7 @@ for gesetzt in ({"WITH_TLS"}, set()):
     # Notruf einer App bei eben totem Tunnel (Gesamtprüfung, Important 1): erst die Zentrale mit 3 s, dann die
     # Notrufleitung am Rand; alles nur für die Zentrale im Zweig (sonst trüge es auch der Zweig zum Anbieter)
     va = "\n".join(r["route[VON_APP]"])
-    check(va.index("route(NB_APP);") < va.index("route(NOTRUF_ZENTRALE);") < va.index('append_hf("X-CME-Rand: app'),
+    check(va.index("route(NB_APP);") < va.index("route(NOTRUF_ZENTRALE);") < va.index('append_hf("X-Telrise-Rand: app'),
           "VON_APP: Notruf nach dem Notbetrieb, vor den Kopfzeilen für die Zentrale")
     nz = "\n".join(r["route[NOTRUF_ZENTRALE]"])
     check('t_on_branch("NOTRUF_ZENTRALE");' in nz and "t_set_fr(0, 3000);" in nz
@@ -454,15 +454,15 @@ for gesetzt in ({"WITH_TLS"}, set()):
           and "append_hf" not in nz and "record_route" not in nz and "rtpengine_offer" not in nz,
           "NOTRUF_ZENTRALE: 3 s, Kopfzeilen, Route und Medien nur im Zweig")
     bz = "\n".join(r["branch_route[NOTRUF_ZENTRALE]"])
-    check('X-CME-Rand: app' in bz and "record_route();" in bz and "direction=ext direction=tunnel" in bz,
-          "Zweig zur Zentrale: Kopfzeilen, Record-Route mit cme-a, Medien zum Tunnel")
+    check('X-Telrise-Rand: app' in bz and "record_route();" in bz and "direction=ext direction=tunnel" in bz,
+          "Zweig zur Zentrale: Kopfzeilen, Record-Route mit telrise-a, Medien zum Tunnel")
     fz = "\n".join(r["failure_route[NOTRUF_ZENTRALE]"])
     check('t_check_status("408|503")' in fz and "t_is_canceled()" in fz and 't_on_branch("NOTRUF_LEITUNG");' in fz
           and "route(NACH_DRAUSSEN);" in fz and "$sht(nbd=>n:$ci) = 1;" in fz and "rtpengine_delete();" in fz,
           "failure_route[NOTRUF_ZENTRALE]: nur ohne Antwort/408/503, nicht nach CANCEL, über die Notrufleitung")
     bl = "\n".join(r["branch_route[NOTRUF_LEITUNG]"])
-    check(";cme-nb=$avp(nbw)" in bl and "uac_replace_from" in bl and "direction=ext direction=ext" in bl
-          and "X-CME" not in bl, "Zweig zur Notrufleitung wie NB_HINAUS, ohne Kopfzeilen der Zentrale")
+    check(";telrise-nb=$avp(nbw)" in bl and "uac_replace_from" in bl and "direction=ext direction=ext" in bl
+          and "X-Telrise" not in bl, "Zweig zur Notrufleitung wie NB_HINAUS, ohne Kopfzeilen der Zentrale")
     la = "\n".join(r["failure_route[LEITUNG_AUTH]"])
     check(la.index('$ru = $avp(nru);') < la.index('route(NACH_DRAUSSEN);') < la.index('uac_auth()') < la.index('t_on_branch("NOTRUF_LEITUNG");') < la.index('t_relay()'),
           "Digest der Notrufleitung: Ziel und Socket der Leitung, Zweig bleibt")
@@ -499,37 +499,37 @@ nbd = tmp / "nb"
 nbd.mkdir()
 (nbd / "leitungen.json").write_text(json.dumps([
     {"id": 4, "kuerzel": K1, "server": "198.51.100.7", "port": 5060, "transport": "udp", "benutzer": "k4", "kennwort": PROVIDER_KW,
-     "format": "national", "gerufen": "to", "mehrfach": 0, "ersatz": 1, "ersatz_aktiv": True, "nummern": ["+496187990", "+496187991"],
+     "format": "national", "gerufen": "to", "mehrfach": 0, "ersatz": 1, "ersatz_aktiv": True, "nummern": ["+493027990", "+493027991"],
      "unbekannt": "egal"},
     {"id": 5, "kuerzel": K2, "server": "198.51.100.8", "port": 5060, "transport": "udp", "benutzer": "k5", "kennwort": "x",
      "format": "ohneplus", "gerufen": "fest", "mehrfach": 1, "ersatz": 1, "nummern": ["+4930555"]},
 ]))
 (nbd / "anschluesse.json").write_text(json.dumps([
-    {"nummer": "21", "abgehend": "+4930555", "ausland": 1, "vorwahl": "6187"},
+    {"nummer": "21", "abgehend": "+4930555", "ausland": 1, "vorwahl": "3027"},
     {"nummer": "22", "abgehend": "+4989111", "ausland": 0},
     {"nummer": "23", "abgehend": None},
     {"nummer": "x; drop", "abgehend": "+4930555"},
 ]))
 (nbd / "rufnummern.json").write_text(json.dumps([
-    {"nummer": "+496187990", "anschluss": "21"}, {"nummer": "+496187991", "anschluss": None, "notbetrieb_an": "22"},
+    {"nummer": "+493027990", "anschluss": "21"}, {"nummer": "+493027991", "anschluss": None, "notbetrieb_an": "22"},
     {"nummer": "+4930555", "anschluss": "23"}, {"nummer": "+4940999", "anschluss": "21"},
 ]))
 (nbd / "notbetrieb.json").write_text(json.dumps({"notruf_leitung": 5, "ersatz_nach": 1, "notrufe": ["110", "112", "abc"],
                                                  "neu": 1}))
 (tmp / "abruf.ok").write_text("")
 nbt = dict(rt.notbetrieb(nbd))
-check(nbt.get("a:21") == "1" and nbt.get("av:21") == "6187" and nbt.get("au:21") == "1" and "au:22" not in nbt,
+check(nbt.get("a:21") == "1" and nbt.get("av:21") == "3027" and nbt.get("au:21") == "1" and "au:22" not in nbt,
       f"nb: Anschlüsse, Vorwahl, Ausland ({nbt})")
 check(nbt.get("al:21") == "5" and nbt.get("as:21") == "4930555", "nb: abgehend über ihre Leitung im Format (ohneplus)")
-check(nbt.get("al:22") == "4" and nbt.get("as:22") == "06187990", "nb: Nummer nicht am Rand -> erste Leitung, deren Nummer")
+check(nbt.get("al:22") == "4" and nbt.get("as:22") == "03027990", "nb: Nummer nicht am Rand -> erste Leitung, deren Nummer")
 check("al:23" not in nbt and "a:23" in nbt, "nb: ohne abgehend nur Notruf")
 check(not any("drop" in k for k in nbt), "nb: kaputte Anschlussnummer fällt heraus")
 check(nbt.get("ers:4") == K1 and nbt.get("ea:4") == "1" and "ers:5" not in nbt, "nb: Ersatz nur ohne mehrfach")
 check(nbt.get("nl") == "5" and nbt.get("ns") == "4930555", "nb: Notrufleitung und standard im Format")
 check(nbt.get("nz:110") == "1" and nbt.get("nz:112") == "1" and "nz:abc" not in nbt, "nb: Notrufziele")
-check(nbt.get("rz:+496187990") == "21" and nbt.get("rz:06187990") == "21" and nbt.get("rz:00496187990") == "21"
-      and nbt.get("rz:496187990") == "21", "nb: gerufene Nummer in allen Schreibweisen")
-check(nbt.get("rz:+496187991") == "22", "nb: „Im Notbetrieb an“")
+check(nbt.get("rz:+493027990") == "21" and nbt.get("rz:03027990") == "21" and nbt.get("rz:00493027990") == "21"
+      and nbt.get("rz:493027990") == "21", "nb: gerufene Nummer in allen Schreibweisen")
+check(nbt.get("rz:+493027991") == "22", "nb: „Im Notbetrieb an“")
 check("rz:+4940999" not in nbt, "nb: nur Nummern der Leitungen am Rand")
 check(nbt.get("rf:5") == "23", "nb: Nur der Kontoname -> einzige Nummer der Leitung")
 check(nbt.get("en") == "5", "nb: Ersatz-Frist mindestens 5 s")
@@ -539,9 +539,9 @@ check(PROVIDER_KW not in json.dumps(nbt), "nb: kein Kennwort")
 check(rt.notbetrieb(nbd) == [], "nb: ohne Leitung am Rand leer (alles 480/503)")
 ep = (ROOT / "kamailio" / "entrypoint.sh").read_text()
 check("ra_ok ||" in ep and "exit 1" in ep[ep.index("ra_ok ||"):ep.index("ra_ok ||") + 200]
-      and "grep -c ''" in ep and "grep -qxE '[0-9a-f]{32}'" in ep, "entrypoint: ohne gültiges Geheimnis für cme-a kein Start")
+      and "grep -c ''" in ep and "grep -qxE '[0-9a-f]{32}'" in ep, "entrypoint: ohne gültiges Geheimnis für telrise-a kein Start")
 check("ra_geheim" in ep and "/run/kamailio/geheim_r" in ep and "umask 077" in ep[ep.index("ra_geheim") - 200:ep.index("geheim_r\"")],
-      "entrypoint: Geheimnis für cme-a einmal erzeugt, nur unter /run (0600)")
+      "entrypoint: Geheimnis für telrise-a einmal erzeugt, nur unter /run (0600)")
 for v in ("OEFF", "LOKAL", "TLS_NAME"):
     check(f'{v}=$(printf %s "${v}" | tr A-Z a-z)' in ep, f"entrypoint: {v} klein (Vergleich der Route)")
 

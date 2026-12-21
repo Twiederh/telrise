@@ -61,7 +61,7 @@ std::string NowText()
 	return b;
 }
 
-// tel:+49 (6187) 123-45 → +4961871234; sip:/Adressen (name@domain) bleiben unverändert
+// tel:+49 (3027) 123-45 → +4930271234; sip:/Adressen (name@domain) bleiben unverändert
 std::string NormalizeNumber(const std::string &in)
 {
 	std::string s = in;
@@ -118,10 +118,10 @@ void Log(const std::string &line)
 	if (!g_logFile) {
 		std::wstring dir = g_app.dataDir;
 		if (!dir.empty()) {
-			std::wstring path = dir + L"\\cmephone.log";
+			std::wstring path = dir + L"\\telrise.log";
 			WIN32_FILE_ATTRIBUTE_DATA fa;
 			if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa) && fa.nFileSizeLow > 5 * 1024 * 1024) {
-				std::wstring old = dir + L"\\cmephone.1.log";
+				std::wstring old = dir + L"\\telrise.1.log";
 				MoveFileExW(path.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING);
 			}
 			g_logFile = _wfopen(path.c_str(), L"ab");
@@ -159,7 +159,7 @@ static void TrayAdd()
 	g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
 	g_nid.uCallbackMessage = WM_APP_TRAY;
 	g_nid.hIcon = g_app.iconSmall;
-	wcscpy_s(g_nid.szTip, L"CME Phone");
+	wcscpy_s(g_nid.szTip, L"Telrise Softphone");
 	Shell_NotifyIconW(NIM_ADD, &g_nid);
 	g_nid.uVersion = NOTIFYICON_VERSION_4;
 	Shell_NotifyIconW(NIM_SETVERSION, &g_nid);
@@ -167,7 +167,7 @@ static void TrayAdd()
 
 void TrayUpdate()
 {
-	std::wstring tip = L"CME Phone – " + W(g_sip.StatusText());
+	std::wstring tip = L"Telrise Softphone – " + W(g_sip.StatusText());
 	if (!g_sip.calls().empty())
 		tip += L"\n" + std::to_wstring(g_sip.calls().size()) + L" Gespräch(e)";
 	wcsncpy_s(g_nid.szTip, tip.c_str(), _TRUNCATE);
@@ -210,7 +210,7 @@ static void TrayMenu()
 	// „Nachrichten“ ist der Chat (wie am Mac); Voicemail und Aufnahmen heißen deshalb nach ihrem Inhalt
 	AppendMenuW(m, MF_STRING, ID_MEDIA, vmNew ? (L"Voicemail (" + std::to_wstring(vmNew) + L" neu) und Aufnahmen").c_str() : L"Voicemail und Aufnahmen");
 	AppendMenuW(m, MF_STRING, ID_KOLLEGEN, L"Kollegen");
-	if (ChatAn()) {   // Modul bei cme-web eingeschaltet (info.chat), sonst kein Eintrag
+	if (ChatAn()) {   // Modul bei telrise eingeschaltet (info.chat), sonst kein Eintrag
 		int offen = ChatUngelesen();
 		AppendMenuW(m, MF_STRING, ID_CHAT, offen > 0 ? (L"Nachrichten (" + std::to_wstring(offen) + L")").c_str() : L"Nachrichten");
 	}
@@ -226,7 +226,7 @@ static void TrayMenu()
 	AppendMenuW(m, MF_STRING, ID_LOG, L"Protokoll");
 	AppendMenuW(m, MF_STRING | (g_settings.autostart ? MF_CHECKED : 0), ID_AUTOSTART, L"Mit Windows starten");
 	AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-	AppendMenuW(m, MF_STRING | MF_GRAYED, 0, W("CME Phone " + g_app.buildText).c_str());
+	AppendMenuW(m, MF_STRING | MF_GRAYED, 0, W("Telrise Softphone " + g_app.buildText).c_str());
 	AppendMenuW(m, MF_STRING, ID_QUIT, L"Beenden");
 	SetMenuDefaultItem(m, ID_DIALPAD, FALSE);
 
@@ -270,7 +270,7 @@ static void TrayMenu()
 	}
 }
 
-// %XX in Abfrageparametern auflösen (+ = Leerzeichen, wie urlencode in cme-web)
+// %XX in Abfrageparametern auflösen (+ = Leerzeichen, wie urlencode in telrise)
 static std::string UrlDecode(const std::string &v)
 {
 	std::string out;
@@ -286,13 +286,13 @@ static std::string UrlDecode(const std::string &v)
 	return out;
 }
 
-// Einrichtungs-Link aus cme-web: cmephone://setup?url=…&key=…&ext=…&device=… (QR-Code/Mail).
+// Einrichtungs-Link aus telrise: telrise://setup?url=…&key=…&ext=…&device=… (QR-Code/Mail).
 // Erst nachfragen – ein fremder Link soll die App nicht unbemerkt auf einen anderen Server umstellen.
 static bool HandleSetupLink(const std::string &a)
 {
 	std::string lower = a;
 	for (auto &c : lower) c = (char)tolower((unsigned char)c);
-	if (lower.rfind("cmephone://setup", 0) != 0)
+	if (lower.rfind("telrise://setup", 0) != 0)
 		return false;
 	std::map<std::string, std::string> q;
 	size_t qm = a.find('?');
@@ -312,24 +312,24 @@ static bool HandleSetupLink(const std::string &a)
 	}
 	std::string url = q["url"], key = q["key"], ext = q["ext"], dev = q["device"];
 	if (url.rfind("http", 0) != 0 || key.empty() || ext.empty() || dev.empty()) {
-		MessageBoxW(nullptr, L"Der Einrichtungs-Link ist unvollständig.", L"CME Phone", MB_ICONWARNING);
+		MessageBoxW(nullptr, L"Der Einrichtungs-Link ist unvollständig.", L"Telrise Softphone", MB_ICONWARNING);
 		return true;
 	}
-	std::wstring msg = L"CME Phone einrichten?\n\nGerät " + W(dev) + L", Rufnummer " + W(ext) + L"\ncme-web: " + W(url) +
+	std::wstring msg = L"Telrise Softphone einrichten?\n\nGerät " + W(dev) + L", Rufnummer " + W(ext) + L"\nServer: " + W(url) +
 	                   L"\n\nDie bisherigen Einstellungen werden ersetzt.";
-	if (MessageBoxW(nullptr, msg.c_str(), L"CME Phone", MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) != IDYES)
+	if (MessageBoxW(nullptr, msg.c_str(), L"Telrise Softphone", MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) != IDYES)
 		return true;
 	{
 		std::lock_guard<std::mutex> l(g_settingsLock);
 		Settings &s = g_settings;
-		s.cmeWebURL = url;
+		s.telriseURL = url;
 		s.appToken = key;
 		s.extensionNumber = ext;
 		s.deviceLabel = dev;
-		s.provisioningStatus = "Wird von cme-web geholt …";
+		s.provisioningStatus = "Wird von telrise geholt …";
 		s.save();
 	}
-	Log("Einrichtung aus cme-web übernommen: " + dev + " (" + ext + ")");
+	Log("Einrichtung aus telrise übernommen: " + dev + " (" + ext + ")");
 	g_sip.Provision(true);
 	return true;
 }
@@ -454,11 +454,11 @@ bool CreateMainWindow()
 	WNDCLASSEXW wc{ sizeof(wc) };
 	wc.lpfnWndProc = MainProc;
 	wc.hInstance = g_app.inst;
-	wc.lpszClassName = L"CMEPhoneMain";
+	wc.lpszClassName = L"TelriseMain";
 	wc.hIcon = g_app.icon;
 	wc.hIconSm = g_app.iconSmall;
 	RegisterClassExW(&wc);
-	g_app.hwnd = CreateWindowExW(0, wc.lpszClassName, L"CME Phone", 0, 0, 0, 0, 0, nullptr, nullptr, g_app.inst, nullptr);
+	g_app.hwnd = CreateWindowExW(0, wc.lpszClassName, L"Telrise Softphone", 0, 0, 0, 0, 0, nullptr, nullptr, g_app.inst, nullptr);
 	if (!g_app.hwnd)
 		return false;
 	TrayAdd();

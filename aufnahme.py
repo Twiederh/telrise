@@ -3,8 +3,8 @@ aufnahme.py - laufende Aufnahmen im Betrieb ohne CME (Treiber für recording.reg
 
 Asterisk zeichnet mit MixMonitor am Kanal der Leitung auf (Wählplan, Kontext aufnahme). Zu Beginn meldet er ein
 UserEvent AufnahmeBeginn. Hier läuft die Buchführung dazu: welche Gespräche gerade aufgezeichnet werden, mit wem, und wann
-die Aufnahme ein- und ausgeschaltet war. Nach dem Auflegen legt cme-web <id>.info.json in den Eingang, dort liegt auch
-<id>.fertig von Asterisk. Der Recorder wertet beides aus (recorder/README.md, „Betrieb ohne CME“). Ist cme-web nicht
+die Aufnahme ein- und ausgeschaltet war. Nach dem Auflegen legt telrise <id>.info.json in den Eingang, dort liegt auch
+<id>.fertig von Asterisk. Der Recorder wertet beides aus (recorder/README.md, „Betrieb ohne CME“). Ist telrise nicht
 dabei, wertet er trotzdem aus, dann nur mit den Angaben aus .fertig.
 
 Im Modus demand startet der Wählplan keine Aufnahme (UserEvent mit Modus demand, die Datei fehlt noch). Erst set(id, True)
@@ -14,7 +14,7 @@ Konferenzräume: Der Kontext [conf-<id>] meldet UserEvent AufnahmeRaum und beend
 StopMixMonitor, bevor der Anrufer den Raum betritt; sonst zeichnete MixMonitor am Kanal der Leitung die ganze Konferenz
 auf, ohne Häkchen und ohne Ansage für die anderen. Räume mit „Aufzeichnen“ zeichnet die Brücke selbst auf. Hier wird die
 Datei bis dahin abgeschlossen (info.json sofort), Ein/Aus ist danach abgelehnt. Kommt der Kanal ohne Wählplan in einen
-Raum (ConfbridgeJoin, etwa nach einer Übergabe mit Rückfrage), beendet cme-web die Aufnahme über AMI.
+Raum (ConfbridgeJoin, etwa nach einer Übergabe mit Rückfrage), beendet telrise die Aufnahme über AMI.
 
 Befehl am Ende der Aufnahme: Der Wählplan nimmt BEFEHL als dritten Parameter von MixMonitor und setzt vorher die Variablen
 AUFNAHME_ID, AUFNAHME_RICHTUNG, LEITUNG, AUFNAHME_INTERN und AUFNAHME_EXTERN (nur gefilterte Werte, ID aus [0-9a-f-],
@@ -141,7 +141,7 @@ class Aufnahmen:
 
     def leitungen(self) -> list[dict]:
         """Leitungen der Anlage; aktiv = wird aufgezeichnet"""
-        gewaehlt = {int(x) for x in self.db.get("cme-recording", {}).get("leitungen") or []}
+        gewaehlt = {int(x) for x in self.db.get("telrise-recording", {}).get("leitungen") or []}
         return [{"id": int(l["id"]), "name": l["name"], "aktiv": int(l["id"]) in gewaehlt} for l in self.leitungen_aus()]
 
     def notice(self, text: str, voice: str | None = None, speed: float | None = None) -> None:
@@ -158,7 +158,7 @@ class Aufnahmen:
         return self.ansage.exists()
 
     def apply(self, s: dict) -> None:
-        """Nach dem Speichern der Einstellungen: Wählplan neu schreiben und laden (liest cme-recording aus der Datenbank)"""
+        """Nach dem Speichern der Einstellungen: Wählplan neu schreiben und laden (liest telrise-recording aus der Datenbank)"""
         self.laden()
 
     # ---------- Ereignisse aus Asterisk ----------

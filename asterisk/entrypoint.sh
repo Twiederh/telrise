@@ -33,20 +33,20 @@ mkdir -p /etc/asterisk/cme
 for f in pjsip_mwi.conf mailboxes.conf vm_general.conf globals.conf; do
   [ -e "/etc/asterisk/cme/$f" ] || : > "/etc/asterisk/cme/$f"
 done
-[ -e /etc/asterisk/cme/extensions_cme.conf ] || echo "[cme-numbers]" > /etc/asterisk/cme/extensions_cme.conf
-[ -e /etc/asterisk/cme/extensions_rec.conf ] || echo "[cme-recnotice]" > /etc/asterisk/cme/extensions_rec.conf
-[ -e /etc/asterisk/cme/extensions_queue.conf ] || printf '[cme-queues]\n[queue-run]\n' > /etc/asterisk/cme/extensions_queue.conf
-[ -e /etc/asterisk/cme/extensions_conf.conf ] || echo "[cme-conf]" > /etc/asterisk/cme/extensions_conf.conf
-[ -e /etc/asterisk/cme/extensions_confwait.conf ] || printf '[cme-confwait]\nexten => confwait,1,Hangup(34)\n' > /etc/asterisk/cme/extensions_confwait.conf
+[ -e /etc/asterisk/cme/extensions_cme.conf ] || echo "[telrise-numbers]" > /etc/asterisk/cme/extensions_cme.conf
+[ -e /etc/asterisk/cme/extensions_rec.conf ] || echo "[telrise-recnotice]" > /etc/asterisk/cme/extensions_rec.conf
+[ -e /etc/asterisk/cme/extensions_queue.conf ] || printf '[telrise-queues]\n[queue-run]\n' > /etc/asterisk/cme/extensions_queue.conf
+[ -e /etc/asterisk/cme/extensions_conf.conf ] || echo "[telrise-conf]" > /etc/asterisk/cme/extensions_conf.conf
+[ -e /etc/asterisk/cme/extensions_confwait.conf ] || printf '[telrise-confwait]\nexten => confwait,1,Hangup(34)\n' > /etc/asterisk/cme/extensions_confwait.conf
 [ -e /etc/asterisk/cme/confbridge_cme.conf ] || : > /etc/asterisk/cme/confbridge_cme.conf
 for f in queues.conf musiconhold.conf; do
   [ -e "/etc/asterisk/cme/$f" ] || : > "/etc/asterisk/cme/$f"
 done
 mkdir -p /etc/asterisk/cme/sounds /etc/asterisk/cme/moh /var/spool/asterisk/voicemail/fax/out
 
-sources=(/opt/cme-asterisk/*.conf)
+sources=(/opt/telrise-asterisk/*.conf)
 if [ "$ANLAGE" = asterisk ]; then
-  # Wartemusik, bis cme-web die Datei geschrieben hat
+  # Wartemusik, bis telrise die Datei geschrieben hat
   [ -s /etc/asterisk/cme/musiconhold.conf ] || printf '[default]\nmode=files\ndirectory=/usr/share/asterisk/moh\n' > /etc/asterisk/cme/musiconhold.conf
   # AstDB: gehaltene Gespraeche (held/...) zeigten nach einem Neustart auf fremde Kanaele. Von den verbrauchten Minuten
   # der Leitungen bleibt der heutige Tag, sonst hebt ein Neustart die Grenze auf.
@@ -58,7 +58,7 @@ if os.path.exists(p):
     c.execute("DELETE FROM astdb WHERE key NOT LIKE '/minuten/%/' || ?", (time.strftime("%Y%m%d"),))
     c.commit()
 PY
-  sources+=(/opt/cme-anlage/*.conf)   # danach: ueberschreibt gleichnamige
+  sources+=(/opt/telrise/*.conf)   # danach: ueberschreibt gleichnamige
   [ -e /etc/asterisk/cme/confbridge_anlage.conf ] || : > /etc/asterisk/cme/confbridge_anlage.conf
   [ -e /etc/asterisk/cme/pjsip_anlage.conf ] || : > /etc/asterisk/cme/pjsip_anlage.conf
   [ -e /etc/asterisk/cme/extensions_confwait.conf ] || : > /etc/asterisk/cme/extensions_confwait.conf
@@ -79,7 +79,7 @@ printf '[sprache]\ntype=client\nurl=%s\nprotocol=speech_to_text\ncodecs=slin16\n
   "${SPRACHE_URL:-ws://sprache:9091}" > /etc/asterisk/aeap.conf
 chmod 640 /etc/asterisk/aeap.conf
 
-# KI-Empfang (nur ohne CME): ARI-Benutzer cme fuer cme-web. Ohne ARI_PASS kein Benutzer, Stasis(ki-empfang) kehrt dann
+# KI-Empfang (nur ohne CME): ARI-Benutzer cme fuer telrise. Ohne ARI_PASS kein Benutzer, Stasis(ki-empfang) kehrt dann
 # sofort zurueck und der Wählplan nimmt den Rueckfall. Das Kennwort steht nur in dieser Datei (0640), nie in argv.
 if [ "$ANLAGE" = asterisk ]; then
   if [ -n "${ARI_PASS:-}" ]; then
@@ -91,7 +91,7 @@ if [ "$ANLAGE" = asterisk ]; then
 fi
 
 mkdir -p /var/spool/asterisk/voicemail/default /run/asterisk
-# Eingang des Recorders (Aufzeichnung ohne CME, Volume aufnahmen): Asterisk schreibt, cme-web legt <id>.info.json dazu, der
+# Eingang des Recorders (Aufzeichnung ohne CME, Volume aufnahmen): Asterisk schreibt, telrise legt <id>.info.json dazu, der
 # Recorder liest und loescht. Alle drei laufen mit uid 10001 (Recorder mit --clear-groups, also nur ueber den Besitzer);
 # ein neues Volume gehoert aber root, wenn ein anderer Container es zuerst eingehaengt hat.
 if [ "$ANLAGE" = asterisk ]; then mkdir -p /var/spool/asterisk/aufnahme; fi

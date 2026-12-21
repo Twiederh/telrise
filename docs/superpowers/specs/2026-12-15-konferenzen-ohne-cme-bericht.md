@@ -5,7 +5,7 @@ Stand 15.12.2026. Zum Plan `docs/superpowers/plans/2026-12-15-konferenzen-ohne-c
 ## Ergebnis
 Im Betrieb ohne CME gibt es Konferenzräume (Asterisk ConfBridge) mit denselben Einstellungen wie mit CME: Name, Nummer, PIN, Moderator-PIN, höchstens N Teilnehmer, Wartemusik, Ansage der Teilnehmerzahl. Verwaltet wird im Tab Anlage (Karte „Konferenzräume“, mit der Zahl der Teilnehmer gerade). Erreichbar sind sie intern über die Nummer, von draußen als Ziel einer Rufnummer und aus dem Ansagemenü über die Aktion „Konferenzraum“. Mit `ANLAGE=cme` (Standard) bleiben `extensions_conf.conf` und `confbridge_cme.conf` Zeichen für Zeichen gleich (Fixture `tests/daten/konferenz-cme-vorher.json` und `.conf`, aus dem unveränderten Code aufgenommen).
 
-In `main`, noch nicht ausgerollt. Das Ausrollen startet die Anlage neu und geschieht erst nach Thomas' Ja, außerhalb eines Gesprächs.
+In `main`, noch nicht ausgerollt. Das Ausrollen startet die Anlage neu und geschieht erst nach Max' Ja, außerhalb eines Gesprächs.
 
 ## Was gebaut ist
 - **Kern `konferenz.py`:** Prüfung der Eingaben, Profile, Kontext `[conf-<id>]`, Teilnehmer aus `confbridge list`. `features.py` (CME) nutzt ihn; die Fehlertexte sind dieselben.
@@ -37,7 +37,7 @@ Oberfläche (Browser-Pane, Testanlage, 15.12.): Raum anlegen; Nummer 21 → „g
 ## Nicht geprüft (offen)
 - **Echte Leitung und echte Geräte** (Deutsche Giganetz, Tischtelefone, Apps): nur gegen das simulierte Amt und Test-Telefone.
 - **Rufnummer als Ziel in der Oberfläche:** in der Testanlage gibt es keine Leitung, nur über die API (K5) geprüft.
-- **Betrieb mit CME nach dem Umbau von `features.py`:** nur über die Fixture, nicht an Thomas' CME.
+- **Betrieb mit CME nach dem Umbau von `features.py`:** nur über die Fixture, nicht an Max' CME.
 - **Dreierkonferenz aus dem Gespräch** (Tischtelefon, Apps): eigener Punkt.
 - **Aufzeichnung von Konferenzen:** kommt mit „Aufzeichnung“.
 - **Eigene Wartemusik ohne CME:** nur ja oder nein, Klasse `default`.
@@ -45,7 +45,7 @@ Oberfläche (Browser-Pane, Testanlage, 15.12.): Raum anlegen; Nummer 21 → „g
 
 ## Was dabei auffiel
 - **Startfehler von Modulen** meldet Asterisk 20 als `Error loading module` oder `could not be loaded`. `los.sh` fand sie zuerst nicht; es sucht jetzt auch danach und nach fehlenden Ansagen (`does not exist in any format`). Wirksamkeit geprüft, indem `app_read.so` kurz verfälscht wurde (rc=1).
-- **Leere `confbridge_anlage.conf`:** Ohne sie scheitert das Include beim Start. Der Entrypoint legt sie an, cme-web schreibt sie auch ohne Räume (nur Kopf).
+- **Leere `confbridge_anlage.conf`:** Ohne sie scheitert das Include beim Start. Der Entrypoint legt sie an, telrise schreibt sie auch ohne Räume (nur Kopf).
 - **Reihenfolge beim Neuladen:** `app_confbridge` muss vor dem Wählplan neu geladen werden.
 - **Hotfix auf `main`** (575401d, `FILTER` mit `+`) kam beim Merge in den Branch.
 

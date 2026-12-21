@@ -1,4 +1,4 @@
-// sip.h – SIP-Steuerung der Windows-App über cmesip (baresip), Gegenstück zu SIPManager.swift.
+// sip.h – SIP-Steuerung der Windows-App über telrisesip (baresip), Gegenstück zu SIPManager.swift.
 // Anmeldung wie die Mac-App über das Gateway (Kamailio): Pool MOB<Nummer>, RFC 5626 (sipnat=outbound), feste
 // +sip.instance, SRTP (SDES). Alle Methoden nur im Hauptthread aufrufen.
 #pragma once
@@ -21,15 +21,15 @@ struct Call {
 	time_t established = 0;
 	bool heldLocal = false;    // wir halten
 	bool heldRemote = false;   // Gegenstelle hält
-	bool video = false;        // Video läuft (cmesip_call_video_active)
+	bool video = false;        // Video läuft (telrisesip_call_video_active)
 	bool videoAfterSetup = false;   // nach dem Aufbau Video nachfordern (Übernehmen einer Adresse)
-	bool recording = false;    // lokale Aufnahme läuft (cmesip_record)
+	bool recording = false;    // lokale Aufnahme läuft (telrisesip_record)
 	std::string recordingPath;
 	std::string info;          // "codec=G722/16000 menc=srtp ..."
 	bool answered() const { return state == CallState::Established; }
 };
 
-// Gespräch, das ein anderes Gerät derselben Nummer hält (Meldung von cme-web) – hier übernehmbar
+// Gespräch, das ein anderes Gerät derselben Nummer hält (Meldung von telrise) – hier übernehmbar
 struct HeldLineCall {
 	std::string callId, localTag, remoteTag, remoteURI, remoteName, holder;
 };
@@ -44,7 +44,7 @@ public:
 	void Start();
 	void Shutdown();                // abmelden, baresip beenden (beim Beenden der App)
 	void ApplyAccount();            // Konto (neu) anmelden
-	void Provision(bool thenApply); // Einstellungen von cme-web holen
+	void Provision(bool thenApply); // Einstellungen von telrise holen
 	void NetworkChanged();
 	void OnEvent(const SipEvent &e);
 	void OnAppEvent(const Json &ev);   // /client/v1/events

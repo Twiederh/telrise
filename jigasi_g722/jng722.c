@@ -7,7 +7,7 @@
  *   encoder_process(h, in, inOff, out, outOff, outLen): outLen Bytes G.722 aus 2*outLen Samples (16 bit)
  *   decoder_process(h, in, inOff, out, outOff, outLen): outLen Bytes PCM (outLen/2 Samples) aus outLen/4 Bytes G.722
  *
- * Bauen (cme-web, Tab Jitsi → „G.722 für Jigasi einrichten“):
+ * Bauen (telrise, Tab Jitsi → „G.722 für Jigasi einrichten“):
  *   gcc -O2 -shared -fPIC -I$JDK/include -I$JDK/include/linux *.c -o /usr/share/jigasi/lib/libjng722.so
  */
 #include <jni.h>

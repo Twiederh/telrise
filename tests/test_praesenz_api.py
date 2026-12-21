@@ -3,10 +3,10 @@ import os, sys, tempfile, threading, time
 from pathlib import Path
 d = tempfile.mkdtemp()
 os.environ.update(VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec",
-                  CME_HOST="192.168.11.4", VM_HOST_IP="192.168.1.110", SIP_GW_NAME="gw.eigen.test",
+                  CME_HOST="192.168.20.4", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="gw.eigen.test",
                   KALENDER_HTTP_ERLAUBT="")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-import cme_web
+import telrise
 from db import open_db
 
 
@@ -15,9 +15,9 @@ def check(cond, msg):
     assert cond, msg
 
 
-app = cme_web.create_app(cme_web.DemoRouter())
+app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
-DB = open_db(Path(tempfile.gettempdir() + "/cme-web-demo-vm/config"))
+DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-vm/config"))
 anl = app.config["ANLAGE"]
 anl.numbers = lambda: [{"number": "21", "name": "Anna"}, {"number": "22", "name": "Bert"},
                        {"number": "23", "name": "Cora"}, {"number": "24", "name": "Dirk"}]
@@ -83,7 +83,7 @@ j = c.get(f"/client/v1/events?ext=21&since={last}&praesenz=0&wait=0", headers=H)
 check([e["type"] for e in j["events"]] == ["held"], f"held kommt an {j['events']}")
 
 # --- Benutzer ---
-DB.put("cme-users", {"users": {"eins": {"numbers": ["21"]}}, "seen": {}})
+DB.put("telrise-users", {"users": {"eins": {"numbers": ["21"]}}, "seen": {}})
 admin = {"key": "root", "name": "Root", "admin": True}
 wer = {"key": "eins", "name": "Eins", "admin": False}
 app.config["AUTH"] = {**(app.config.get("AUTH") or {}), "whoami": lambda: wer}

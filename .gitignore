@@ -8,3 +8,8 @@ softphone/project.gen.yml
 # baresip/libre-Quellen (softphone/third_party/fetch.sh)
 softphone/third_party/src/
 softphone/third_party/build/
+
+# lokale Einstellungen der Apps (Bundle-ID, Team) und Projektnotizen
+softphone/Lokal.xcconfig
+softphone/android/lokal.properties
+CLAUDE.local.md

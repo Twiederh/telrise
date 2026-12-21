@@ -12,8 +12,8 @@ assert [x["ip"] for x in s] == ["2001:db8::1", "203.0.113.5"] and s[0]["bis"] is
 (d / "sip").write_text("2026-12-19 13:00:01 5(12) WARNING: <script>: F2B: falsches Passwort (REGISTER über udp) von 203.0.113.9\n"
                        " 5(12) WARNING: <script>: F2B: alte Zeile von 203.0.113.8\nF2B: x von keine-ip\n")
 (d / "web").write_text("".join(f"2026-12-19 12:00:{i % 60:02d} F2B: falscher Schlüssel von 198.51.100.{i}\n" for i in range(80)))
-j = f.stand([("sip", d / "sip"), ("web", d / "web"), ("x", d / "fehlt")], {"cme-web": s})
-assert j["an"] and j["sperren"][0]["jail"] == "cme-web" and len(j["versuche"]) == f.VERSUCHE
+j = f.stand([("sip", d / "sip"), ("web", d / "web"), ("x", d / "fehlt")], {"telrise": s})
+assert j["an"] and j["sperren"][0]["jail"] == "telrise" and len(j["versuche"]) == f.VERSUCHE
 assert j["versuche"][0]["grund"] == "falsches Passwort (REGISTER über udp)" and j["versuche"][0]["bereich"] == "sip"
 assert f.versuche("sip", d / "sip")[1]["zeit"] is None and not f.stand([], None)["an"]
 f.main(["--datei", str(d / "s.json"), f"web={d / 'web'}"])          # ohne fail2ban: an = false

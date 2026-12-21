@@ -1,11 +1,11 @@
 #!/bin/sh
-# Test-CA und TLS-Zertifikat für Pebbles ACME-Schnittstelle (tests/installation/los.sh): lego in cme-web prüft die
+# Test-CA und TLS-Zertifikat für Pebbles ACME-Schnittstelle (tests/installation/los.sh): lego in telrise prüft die
 # Verbindung zu https://<PEBBLE_IP>:14000 gegen ca.pem (LEGO_CA_CERTIFICATES). Pebbles eigenes Testzertifikat lautet
 # nur auf localhost. Aufruf: zertifikat.sh <ordner> <PEBBLE_IP>
 set -e
 d=$1 ip=$2
 cd "$d"
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=cmeinst-Test-CA \
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=telriseinst-Test-CA \
     -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign \
     -keyout ca.key -out ca.pem 2>/dev/null
 openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=pebble \

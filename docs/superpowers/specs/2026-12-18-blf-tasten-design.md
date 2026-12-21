@@ -1,6 +1,6 @@
 # BLF-Tasten an Cisco-Telefonen (Anlage ohne CME) – Entwurf
 
-Stand 18.12.2026, Entscheidung Thomas („mach alles so“).
+Stand 18.12.2026, Entscheidung Max („mach alles so“).
 
 ## Zweck
 
@@ -23,7 +23,7 @@ Cisco-Telefone stören und den Umzug nicht aufhalten.
 - Drücken bei „klingelt“ = Heranholen wie `**<Nummer>` (Rechte wie dort), sonst Anruf an die Nummer.
 - Unsichtbar (Besetztanzeige) zeigt „unbekannt“/aus; Heranholen geht trotzdem (wie in den Apps).
 - Jeder interne Anschluss darf jeden beobachten und heranholen; keine Freigaben je Anschluss
-  (Entscheidung Thomas 18.12.).
+  (Entscheidung Max 18.12.).
 - Ändern der Tasten schreibt die Telefondatei neu und startet das Telefon neu (wie Nummer/Kennwort heute).
 
 ## Nicht-Ziele
@@ -44,11 +44,11 @@ Cisco-Telefone stören und den Umzug nicht aufhalten.
 
 - Zustände je Anschluss: `praesenz.py` (Quellen `ami`, Kamailio), inkl. unsichtbar.
 - Heranholen: `**<Nummer>` in `[von-geraet]` mit Rechteprüfung.
-- dialog-Abos von Tischtelefonen: Kamailio `route DIALOG_ABO` → cme-web 5074 (`sharedline.py`,
+- dialog-Abos von Tischtelefonen: Kamailio `route DIALOG_ABO` → telrise 5074 (`sharedline.py`,
   `cisco_dialog.py`), bisher nur für die eigene Nummer (sonst 403).
 - Telefondatei: `cisco_geraete.telefondatei`, Vorlage `cisco/vorlagen/8845.xml` (Zeilenblock je Leitung,
   `featureID` 9).
-- Prüfstand `tools/cisco_pruef.py` (192.168.11.111, altes 8845 SEP5006AB818C20): protokolliert jede Nachricht.
+- Prüfstand `tools/cisco_pruef.py` (192.168.20.111, altes 8845 SEP00AABB445566): protokolliert jede Nachricht.
 
 ## Unbekannt: Protokoll des Telefons
 
@@ -61,7 +61,7 @@ und was sie beim Drücken während „klingelt“ sendet (INVITE an die Nummer, 
 
 1. **Erst Mitschnitt am Prüfstand, dann bauen (gewählt).** BLF-Zeile in die Datei des Prüfstands, Abo und
    Tastendruck mitschneiden, `cisco_pruef.py` um passende NOTIFYs erweitern. Danach steht fest, was Kamailio
-   und cme-web sprechen müssen. Kostet einen Handtest am Telefon, vermeidet Raten.
+   und telrise sprechen müssen. Kostet einen Handtest am Telefon, vermeidet Raten.
 2. Direkt nach Annahme bauen (presence/PIDF wie die CME). Schneller, aber wenn das Telefon anders abonniert,
    ist ein Teil umsonst.
 3. BLF über die CME nachstellen (`blf-speed-dial` im Pool) und dort mitschneiden. Verworfen: ändert die
@@ -73,9 +73,9 @@ und was sie beim Drücken während „klingelt“ sendet (INVITE an die Nummer, 
   so viele wie das Modell freie Tasten hat; Nummer muss ein Anschluss sein (sonst 400).
 - **Telefondatei:** je Taste ein `<line button="n">` mit BLF-Kurzwahl (Werte aus dem Mitschnitt).
 - **Kamailio (`#!ifdef WITH_ASTERISK`):** Abo eines angemeldeten Tischtelefons für eine fremde Nummer nur,
-  wenn die Nummer zu den Tasten dieses Geräts gehört (htable aus einer Datei von cme-web, wie `kinur`/`ln`),
-  sonst weiter 403. Weiter an cme-web mit `X-CME-Geraet`.
-- **cme-web:** beantwortet die Abos aus `praesenz.py` (eigene Klasse neben `cisco_dialog`), NOTIFY bei jedem
+  wenn die Nummer zu den Tasten dieses Geräts gehört (htable aus einer Datei von telrise, wie `kinur`/`ln`),
+  sonst weiter 403. Weiter an telrise mit `X-Telrise-Geraet`.
+- **telrise:** beantwortet die Abos aus `praesenz.py` (eigene Klasse neben `cisco_dialog`), NOTIFY bei jedem
   Zustandswechsel der beobachteten Nummer, Abos überleben einen Neustart wie die dialog-Abos.
 - **Heranholen:** Was das Telefon beim Drücken schickt, wird in Kamailio/Asterisk auf `**<Nummer>`
   abgebildet (nie direkt `Pickup()` aus einer Kopfzeile).

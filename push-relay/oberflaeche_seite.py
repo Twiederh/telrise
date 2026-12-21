@@ -96,7 +96,7 @@ Adresse <code id="adresse"></code>.</p>
 <p id="s-sperren"></p>
 <div class="tabelle" id="t-sperren"><table><thead><tr><th>Adresse</th><th>Gesperrt seit</th><th>Bis</th></tr></thead>
 <tbody id="sperren"></tbody></table>
-<p class="leise">Vorzeitig entsperren, auf dem Server: <code>sudo docker exec cme-push-fail2ban fail2ban-client unban &lt;Adresse&gt;</code></p></div>
+<p class="leise">Vorzeitig entsperren, auf dem Server: <code>sudo docker exec telrise-push-fail2ban fail2ban-client unban &lt;Adresse&gt;</code></p></div>
 <div id="b-versuche"><h2>Letzte Fehlversuche</h2>
 <div class="tabelle"><table><thead><tr><th>Zeit</th><th>Adresse</th><th>Grund</th></tr></thead>
 <tbody id="versuche"></tbody></table></div></div>
@@ -122,7 +122,7 @@ function anmelden(text) {
 async function api(methode, pfad, inhalt) {
   let r;
   try {
-    r = await fetch(pfad, {method: methode, headers: {"X-CME-Request": "1", "Content-Type": "application/json"},
+    r = await fetch(pfad, {method: methode, headers: {"X-Telrise-Request": "1", "Content-Type": "application/json"},
       body: inhalt === undefined ? undefined : JSON.stringify(inhalt)});
   } catch { throw new Error("Der Dienst ist nicht erreichbar."); }
   const j = await r.json().catch(() => ({}));

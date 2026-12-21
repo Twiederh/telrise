@@ -5,11 +5,11 @@ was dann an ihm geändert wurde, holt sich der Hauptserver, bevor er wieder übe
   * Zustand <cfgdir>/redundanz.json (0600), nicht in der Datenbank: Die wird ja gespiegelt.
   * „aktiv“ = dieser Server meldet die Leitungen an (waehlplan.pjsip, Daten.passiv). Immer nur einer.
   * Verbindung: POST https://<IP des Partners>:443/client/v1/redundanz/<aktion> über seinen Traefik (SNI und geprüftes
-    Zertifikat: SIP_GW_NAME bzw. Name aus CME_PUBLIC_URL des Partners); http://<partner> (WEB_PORT, 8080) nur beim
+    Zertifikat: SIP_GW_NAME bzw. Name aus TELRISE_PUBLIC_URL des Partners); http://<partner> (WEB_PORT, 8080) nur beim
     Koppeln und als Rückfall, wenn HTTPS scheitert (dann 10 min nur HTTP). Anfrage und Antwort mit AES-256-GCM versiegelt
     (gemeinsamer Schlüssel = Kopplungscode). Kein Weg über Traefik, also nur im eigenen Netz.
   * Nur der aktive Server nimmt Änderungen an (sperre_anfrage, sperre_db). Der andere holt sie, ersetzt seine
-    Einstellungen und startet cme-web neu.
+    Einstellungen und startet telrise neu.
   * „geändert“ = der aktive Server hat etwas, das der andere noch nicht hat: sein Stand weicht von „basis“ ab (dem Stand,
     den beide zuletzt hatten). „unverteilt“ = das galt noch, als er in Bereitschaft ging; vor dem Ersetzen wird dann gesichert.
   * Dritte Stelle ist der Proxy (kamailio/rand_zeuge.py), sobald er einmal geantwortet hat: Der aktive Server erneuert dort
@@ -50,7 +50,7 @@ from flask import Response, jsonify, request
 
 TAKT = 5                 # s zwischen zwei Nachfragen beim Partner
 AUSFALL = 15             # s ohne gesunden aktiven Partner -> übernehmen
-AUSFALL_WEB = 90         # dasselbe, wenn nur cme-web des Partners fehlt, seine Telefonie (Kamailio) aber antwortet
+AUSFALL_WEB = 90         # dasselbe, wenn nur telrise des Partners fehlt, seine Telefonie (Kamailio) aber antwortet
 STABIL = 60              # s gesund, bevor der Hauptserver die Leitungen zurücknimmt
 ABGLEICH = 60            # s mindestens zwischen zwei Übernahmen der Einstellungen
 RUHE = 15                # s unverändert, bevor der Server in Bereitschaft eine Änderung holt
@@ -64,10 +64,10 @@ STUECK = 4 << 20
 PFAD = "/client/v1/redundanz/"
 
 # Bleibt je Server: Zertifikat und dessen Zugang, gemeldete Apps, Stand des AD-Abgleichs
-LOKAL = ("cme-acme", "cme-sharedline-apps", "anmeldung-ad-stand")
+LOKAL = ("telrise-acme", "telrise-sharedline-apps", "anmeldung-ad-stand")
 # Dürfen am Server in Bereitschaft trotzdem in die Datenbank: Fehlversuche und Codes der Anmeldung, Bindung an Pocket ID,
 # laufende Module dieses Servers (alles ersetzt der nächste Abgleich)
-DB_FREI = (*LOKAL, "anmeldung", "cme-users", "module")
+DB_FREI = (*LOKAL, "anmeldung", "telrise-users", "module")
 # Schreibende Anfragen, die nur diesen Server betreffen oder nichts ändern
 FREI = re.compile(r"/api/(redundanz|dienste|umgebung|acme|sip-trace|auth|voicemail/messages|recording/(files|active)"
                   r"|vmapps/fax/(files|sent)|cisco/neustart)(/.*)?|/api/.*/(pruefen|test)")
@@ -112,7 +112,7 @@ def schluessel_aus(code: str) -> bytes:
 
 
 def adresse_pruefen(text: str) -> str:
-    """„192.168.1.5“ oder „192.168.1.5:8080“ -> mit Port; nur private Adressen"""
+    """„192.168.10.5“ oder „192.168.10.5:8080“ -> mit Port; nur private Adressen"""
     host, _, port = str(text or "").strip().removeprefix("http://").rstrip("/").partition(":")
     try:
         ip = ipaddress.IPv4Address(host)
@@ -120,7 +120,7 @@ def adresse_pruefen(text: str) -> str:
         if not (ip.is_private and not ip.is_loopback and 0 < p < 65536) and not os.environ.get("REDUNDANZ_TEST"):
             raise ValueError
     except ValueError:
-        raise RedundanzFehler("Adresse des Hauptservers: IP-Adresse im eigenen Netz, zum Beispiel 192.168.1.5 oder 192.168.1.5:8080.")
+        raise RedundanzFehler("Adresse des Hauptservers: IP-Adresse im eigenen Netz, zum Beispiel 192.168.10.5 oder 192.168.10.5:8080.")
     return f"{ip}:{p}"
 
 
@@ -204,8 +204,8 @@ class Dateien:
     def __init__(self, cfgdir: Path, datadir: Path, cisco: Path, keyfile: Path):
         self.ordner = {"sounds": cfgdir / "sounds", "moh": cfgdir / "moh", "cisco": cisco,
                        "apns": datadir / "apns", "fcm": datadir / "fcm"}
-        self.einzeln = {"jitsi-ssh": cfgdir / "cme-jitsi-ssh", "jitsi-hosts": cfgdir / "cme-jitsi-known_hosts",
-                        "aufzeichnung": cfgdir / "cme-recording.json", "konferenzen": datadir / "conferences",
+        self.einzeln = {"jitsi-ssh": cfgdir / "telrise-jitsi-ssh", "jitsi-hosts": cfgdir / "telrise-jitsi-known_hosts",
+                        "aufzeichnung": cfgdir / "telrise-recording.json", "konferenzen": datadir / "conferences",
                         "zentrale": datadir / "zentrale" / "zentrale.json", "schluessel": keyfile}
         self._summen: dict[str, tuple] = {}
 
@@ -357,9 +357,9 @@ class Redundanz:
     def eigen(self) -> dict:
         """Was der andere Server für Telefone und Apps wissen muss"""
         return {"host": self.an.host_ip, "domain": os.environ.get("SIP_DOMAIN", "").strip() or self.an.host_ip,
-                "web": web_adresse({"public_url": os.environ.get("CME_PUBLIC_URL", ""),
+                "web": web_adresse({"public_url": os.environ.get("TELRISE_PUBLIC_URL", ""),
                                     "gw": os.environ.get("SIP_GW_NAME", "")}, self.z.get("eigene", "")),
-                "public_url": os.environ.get("CME_PUBLIC_URL", "").strip().rstrip("/"),
+                "public_url": os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/"),
                 "port": int(os.environ.get("SIP_GW_PORT", "5062") or 5062),
                 "mail": bool(os.environ.get("VM_SMTP_HOST", "").strip()), "gw": os.environ.get("SIP_GW_NAME", "").strip()}
 
@@ -452,7 +452,7 @@ class Redundanz:
         return {"schluessel": base64.b64encode(self._zeuge_key()).decode()} if self.gekoppelt and self.z.get("schluessel") else None
 
     def _zeuge_key(self) -> bytes:
-        return hashlib.sha256(b"cme-zeuge\0" + base64.b64decode(self.z["schluessel"])).digest()
+        return hashlib.sha256(b"telrise-zeuge\0" + base64.b64decode(self.z["schluessel"])).digest()
 
     def zeuge_fragen(self, aktion: str) -> bool | None:
         """True: die Vergabe liegt bei diesem Server, False: beim anderen oder bei keinem, None: kein Proxy oder keine Antwort"""
@@ -690,7 +690,7 @@ class Redundanz:
                 raise
 
     def _partner_holen_lassen(self) -> None:
-        """Vor einer Übergabe: Der andere Server holt die letzten Änderungen (startet dabei cme-web neu), höchstens WARTEN s"""
+        """Vor einer Übergabe: Der andere Server holt die letzten Änderungen (startet dabei telrise neu), höchstens WARTEN s"""
         self._partner_stand = ""
         ende, gebeten = time.monotonic() + WARTEN, False
         while True:
@@ -728,7 +728,7 @@ class Redundanz:
 
     def vor_eingriff(self) -> None:
         """Vor Update, Zurück oder Einspielen auf diesem Server: Leitungen an den anderen geben, wenn er gesund ist"""
-        self._eingriff = time.monotonic()     # jetzt keinen Abgleich beginnen, der cme-web neu startet
+        self._eingriff = time.monotonic()     # jetzt keinen Abgleich beginnen, der telrise neu startet
         if self.gekoppelt and self.z.get("aktiv"):
             try:
                 a, _ = self.rufen("status")
@@ -843,7 +843,7 @@ class Redundanz:
         text = ""
         if self.gekoppelt and self.z.get("schluessel") and time.time() - self.partner_zeit < 30:
             ip = socket.gethostbyname(self.z["partner"].split(":")[0])
-            key = hashlib.sha256(b"cme-partner-sip\0" + base64.b64decode(self.z["schluessel"])).hexdigest()
+            key = hashlib.sha256(b"telrise-partner-sip\0" + base64.b64decode(self.z["schluessel"])).hexdigest()
             text = f"{ip} {key}\n"
         datei = self.partner_datei
         if (datei.read_text() if datei.exists() else "") == text:
@@ -955,7 +955,7 @@ class Redundanz:
             finally:
                 for tmp, _ in fertig:
                     tmp.unlink(missing_ok=True)
-            print(f"Redundanz: Einstellungen übernommen ({len(holen)} Dateien), cme-web startet neu", flush=True)
+            print(f"Redundanz: Einstellungen übernommen ({len(holen)} Dateien), telrise startet neu", flush=True)
             self.neustart()
         except (RedundanzFehler, OSError, sqlite3.Error, ValueError, KeyError) as e:
             self.merken_fehler(f"Abgleich gescheitert: {e}")
@@ -1000,7 +1000,7 @@ def _privat(adresse) -> bool:
 
 
 def web_adresse(info: dict, adresse: str) -> str:
-    """https://<Name aus CME_PUBLIC_URL>, sonst https://<SIP_GW_NAME> (gesetzt erst mit Zertifikat),
+    """https://<Name aus TELRISE_PUBLIC_URL>, sonst https://<SIP_GW_NAME> (gesetzt erst mit Zertifikat),
     sonst http://<IP:WEB_PORT> (Ersteinrichtung, kein Zertifikat)"""
     url = str(info.get("public_url") or "").strip().rstrip("/")
     if url.startswith("https://"):
@@ -1048,7 +1048,7 @@ def _rufen(partner: str, key: bytes, aktion: str, daten: dict | None, zeitlimit:
                 roh = _https_post(ip, name, pfad, koerper, zeitlimit)
                 break
             except urllib.error.HTTPError as e:
-                if e.code < 500 and e.code not in (403, 404, 429):   # Antwort von cme-web: gilt
+                if e.code < 500 and e.code not in (403, 404, 429):   # Antwort von telrise: gilt
                     roh = e
                     break
             except (TimeoutError, socket.timeout):
@@ -1078,7 +1078,7 @@ def _rufen(partner: str, key: bytes, aktion: str, daten: dict | None, zeitlimit:
             text = json.loads(e.read()).get("error")
         except (ValueError, AttributeError, OSError):
             text = ""
-        if e.code >= 500:                     # cme-web startet gerade oder ist kaputt
+        if e.code >= 500:                     # telrise startet gerade oder ist kaputt
             raise NichtErreichbar(f"Der andere Server antwortet mit einem Fehler (HTTP {e.code}).")
         raise RedundanzFehler(text or f"Der andere Server lehnt ab (HTTP {e.code}).")
     except (OSError, urllib.error.URLError):
@@ -1102,11 +1102,11 @@ def _zeuge_rufen(adresse: str, name: str, key: bytes, wer: str, aktion: str, por
     try:
         c.sock = ctx.wrap_socket(socket.create_connection((adresse, port), zeitlimit), server_hostname=name)
         c.request("POST", ZEUGE_PFAD, koerper, {"Content-Type": "application/json",
-                                              "X-CME-Mac": hmac.new(key, b"anfrage" + koerper, hashlib.sha256).hexdigest()})
+                                              "X-Telrise-Mac": hmac.new(key, b"anfrage" + koerper, hashlib.sha256).hexdigest()})
         r = c.getresponse()
         roh = r.read(2000)
         soll = hmac.new(key, b"antwort" + nonce.encode() + roh, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(soll.encode(), (r.getheader("X-CME-Mac") or "").encode("utf-8", "replace")):
+        if not hmac.compare_digest(soll.encode(), (r.getheader("X-Telrise-Mac") or "").encode("utf-8", "replace")):
             raise ValueError("keine gültige Antwort")
         return json.loads(roh)
     finally:

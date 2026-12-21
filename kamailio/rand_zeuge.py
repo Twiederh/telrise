@@ -6,7 +6,7 @@ sie erst, wenn sie abgelaufen oder zurückgegeben ist. So werden bei getrenntem 
 
   POST /client/v1/zeuge  {"t", "nonce", "wer": "haupt"|"zweit", "aktion": "halten"|"frei"|"stand"}
                       →  {"halter", "rest"}
-  X-CME-Mac: HMAC-SHA256 über "anfrage"+Körper, in der Antwort über "antwort"+nonce+Körper. Der Schlüssel kommt mit dem
+  X-Telrise-Mac: HMAC-SHA256 über "anfrage"+Körper, in der Antwort über "antwort"+nonce+Körper. Der Schlüssel kommt mit dem
   Abruf (WG_DATA/rand/zeuge.json), abgeleitet aus der Kopplung der Server. Ohne Schlüssel 404.
 
 Lauscht auf 127.0.0.1:8094 (Traefik im Host-Netz) oder auf dem Unix-Socket ZEUGE_SOCKET (rand_weg.py aussen).
@@ -99,7 +99,7 @@ class Anfrage(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            a = self.zeuge.bearbeiten(schluessel(), self.rfile.read(n), self.headers.get("X-CME-Mac") or "") \
+            a = self.zeuge.bearbeiten(schluessel(), self.rfile.read(n), self.headers.get("X-Telrise-Mac") or "") \
                 if self.path == PFAD and 0 < n <= 2000 else None
         except (ValueError, KeyError, TypeError, AttributeError):
             a = None
@@ -111,7 +111,7 @@ class Anfrage(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(roh)))
         if a:
-            self.send_header("X-CME-Mac", a[1])
+            self.send_header("X-Telrise-Mac", a[1])
         self.end_headers()
         self.wfile.write(roh)
 

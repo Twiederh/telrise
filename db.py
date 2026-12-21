@@ -1,5 +1,5 @@
 """
-Einstellungen von cme-web in einer SQLite-Datenbank: <VM_CONFIG_DIR>/cme-web.db
+Einstellungen von telrise in einer SQLite-Datenbank: <VM_CONFIG_DIR>/telrise.db
 
 Die früheren JSON-Dateien sind Dokumente in der Tabelle "dokument" (Name = Dateiname ohne .json, Inhalt = JSON).
 Beim Öffnen wird jede Datei übernommen, deren Name noch nicht in der Tabelle steht. Die Dateien bleiben als
@@ -7,11 +7,14 @@ Sicherung liegen und werden danach nicht mehr gelesen. Eine kaputte Datei bleibt
 Oberfläche gemeldet (problems) und beim nächsten Start wieder versucht. Bis dahin lehnt put() ihr Dokument ab, damit
 keine Vorgaben gespeichert werden.
 
-Nur cme-web schreibt in die Datenbank.
+Nur telrise schreibt in die Datenbank.
 
-Zurück zu einer älteren Fassung von cme-web:
+Zurück zu einer älteren Fassung von telrise:
     python3 db.py --export <VM_CONFIG_DIR> <Zielordner>      schreibt alle Dokumente wieder als <name>.json
-Vor einem erneuten Umstieg cme-web.db* löschen, sonst gilt der alte Stand aus der Datenbank.
+Vor einem erneuten Umstieg telrise.db* löschen, sonst gilt der alte Stand aus der Datenbank.
+
+Übergang von cme-web (bis 1.0): cme-web.db wird beim ersten Start zu telrise.db, Dokumente cme-<x> zu telrise-<x>
+(uebergang, Db._dokumente_umbenennen). Zurück zu cme-web geht danach nur über --export und die alten Namen.
 """
 
 import copy
@@ -23,12 +26,37 @@ import threading
 import time
 from pathlib import Path
 
-DATEI = "cme-web.db"
+DATEI = "telrise.db"
 VERSION = 13                # höchster Stand, den diese Fassung kennt
 VERSION_CME = 1             # reicht für den Betrieb mit der CME, siehe Db.anlage
-NAMEN = ("cme-acme", "cme-apps", "cme-conf", "cme-jitsi", "cme-phoneapp", "cme-phoneapp-creds",
-         "cme-phoneapp-mobile", "cme-queues", "cme-recording", "cme-sharedline", "cme-sharedline-apps",
-         "cme-users", "cme-voicemail", "phonebook", "phonecfg")
+NAMEN = ("telrise-acme", "telrise-apps", "telrise-conf", "telrise-jitsi", "telrise-phoneapp", "telrise-phoneapp-creds",
+         "telrise-phoneapp-mobile", "telrise-queues", "telrise-recording", "telrise-sharedline", "telrise-sharedline-apps",
+         "telrise-users", "telrise-voicemail", "phonebook", "phonecfg")
+
+# Übergang von cme-web (bis 1.0): alte Dateinamen im Konfigurationsordner -> neue (nur, solange die neue fehlt)
+UEBERGANG_DATEIEN = (("cme-web.db", DATEI), ("cme-chat.db", "telrise-chat.db"),
+                     ("cme-recording.json", "telrise-recording.json"))
+
+
+def uebergang(cfgdir: Path) -> list[str]:
+    """Benennt Dateien aus cme-web um (SQLite samt -wal/-shm). Gibt die alten Namen zurück."""
+    d = Path(cfgdir)
+    erledigt = []
+    for alt, neu in UEBERGANG_DATEIEN:
+        if (d / alt).exists() and not (d / neu).exists():
+            for x in ("-wal", "-shm", ""):          # die Hauptdatei zuletzt: erst dann gilt die neue als vorhanden
+                if (d / f"{alt}{x}").exists():
+                    os.replace(d / f"{alt}{x}", d / f"{neu}{x}")
+            erledigt.append(alt)
+    if erledigt:
+        print(f"Übergang: umbenannt {', '.join(erledigt)}", flush=True)
+    return erledigt
+
+
+def _alter_name(name: str) -> str | None:
+    """Name eines Dokuments in cme-web (telrise-users -> cme-users), sonst None"""
+    return "cme-" + name[len("telrise-"):] if name.startswith("telrise-") else None
+
 
 # Schritte von user_version n nach n+1
 SCHEMA = [
@@ -41,7 +69,7 @@ SCHEMA = [
     ["""CREATE TABLE IF NOT EXISTS standort (
         id             INTEGER PRIMARY KEY,
         name           TEXT NOT NULL,
-        vorwahl        TEXT NOT NULL DEFAULT '',      -- ohne führende 0, z. B. 6187
+        vorwahl        TEXT NOT NULL DEFAULT '',      -- ohne führende 0, z. B. 3027
         notruf_leitung INTEGER
     )""", """CREATE TABLE IF NOT EXISTS anschluss (
         nummer   TEXT PRIMARY KEY,
@@ -167,13 +195,15 @@ class Db:
 
     def _prepare(self) -> bool:
         """Datenbank anlegen und Dateien übernehmen. False, solange das nicht geht: Bei einer Neuinstallation gibt erst
-        der Asterisk-Container den Ordner frei, cme-web kann früher starten; oder das Volume ist voll."""
+        der Asterisk-Container den Ordner frei, telrise kann früher starten; oder das Volume ist voll."""
         if self._ready:
             return True
         with self._lock:
             if self._ready:
                 return True
             try:
+                if self.dir.is_dir() and self._writable():
+                    uebergang(self.dir)
                 if not self.path.exists():
                     self.dir.mkdir(parents=True, exist_ok=True)
                     if not self._writable():
@@ -186,7 +216,7 @@ class Db:
             c = self._conn()
             v = c.execute("PRAGMA user_version").fetchone()[0]
             if v > VERSION:
-                raise RuntimeError(f"{self.path} stammt von einer neueren Fassung von cme-web "
+                raise RuntimeError(f"{self.path} stammt von einer neueren Fassung von telrise "
                                    f"(Stand {v}, diese kennt {VERSION}).")
             try:
                 c.execute("PRAGMA journal_mode = WAL")
@@ -205,17 +235,21 @@ class Db:
 
     def _not_yet(self, e: Exception) -> bool:
         if not self._later:
-            print(f"Datenbank: noch nicht angelegt, cme-web liest die JSON-Dateien ({e})", flush=True)
+            print(f"Datenbank: noch nicht angelegt, telrise liest die JSON-Dateien ({e})", flush=True)
         self._later = str(e)
         return False
 
     def _import(self, c: sqlite3.Connection, version: int) -> None:
         """Tabellen anlegen und fehlende Dokumente übernehmen, ganz oder gar nicht"""
         self.import_errors = []
+        if version:
+            self._dokumente_umbenennen(c)
         have = {r["name"] for r in c.execute("SELECT name FROM dokument")} if version else set()
         found = {}
         for name in NAMEN:
             f = self.dir / f"{name}.json"
+            if not f.exists() and _alter_name(name):
+                f = self.dir / f"{_alter_name(name)}.json"     # Dateien aus cme-web
             if name in have or not f.exists():
                 continue
             try:
@@ -241,6 +275,22 @@ class Db:
         if found:
             print(f"Datenbank: übernommen {', '.join(found)}", flush=True)
 
+    @staticmethod
+    def _dokumente_umbenennen(c: sqlite3.Connection) -> None:
+        """Übergang von cme-web: Dokumente cme-<x> heißen telrise-<x> (gibt es das neue schon, bleibt das alte liegen)"""
+        alt = [r["name"] for r in c.execute("SELECT name FROM dokument WHERE name LIKE 'cme-%'")]
+        if not alt:
+            return
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            c.execute("UPDATE OR IGNORE dokument SET name = 'telrise-' || substr(name, 5) WHERE name LIKE 'cme-%'")
+            c.execute("COMMIT")
+        except BaseException:
+            if c.in_transaction:
+                c.execute("ROLLBACK")
+            raise
+        print(f"Übergang: Dokumente umbenannt ({len(alt)})", flush=True)
+
     def _insert(self, c: sqlite3.Connection, name: str, value) -> None:
         # OR IGNORE: ein zweiter Prozess kann schneller gewesen sein
         c.execute("INSERT OR IGNORE INTO dokument VALUES (?, ?, ?)", (name, json.dumps(value), _now()))
@@ -256,7 +306,7 @@ class Db:
         if f"{name}.json" not in self.import_errors:
             return None
         return KaputteDatei(f"{self.dir / name}.json ist unlesbar, die Einstellungen darin gelten nicht und lassen sich "
-                            "nicht ändern. Datei reparieren (oder löschen, dann gelten die Vorgaben) und cme-web neu starten.")
+                            "nicht ändern. Datei reparieren (oder löschen, dann gelten die Vorgaben) und telrise neu starten.")
 
     def _conn(self) -> sqlite3.Connection:
         c = getattr(self._local, "conn", None)
@@ -275,7 +325,7 @@ class Db:
 
     def anlage(self) -> sqlite3.Connection:
         """Verbindung mit den Tabellen für den Betrieb ohne CME. Sie entstehen erst hier, damit sich die Datenbank einer
-        Anlage mit CME weiter mit der vorigen Fassung von cme-web öffnen lässt."""
+        Anlage mit CME weiter mit der vorigen Fassung von telrise öffnen lässt."""
         c = self.connect()
         if c.execute("PRAGMA user_version").fetchone()[0] < VERSION:
             c.execute("BEGIN IMMEDIATE")

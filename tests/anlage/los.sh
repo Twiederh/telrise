@@ -25,23 +25,23 @@
 #   gesehene MAC, Z2 Alarm-REFER, Z3 Leitungsanzeige, Z4 fremdes Abo/ohne Anmeldung, Z5 „Forts.“ ohne neuen Anruf beim Amt,
 #   Z6 Hinweis-Anruf lässt das Telefon mit Abo aus, Z7 Neustart nur am Gerät
 # Abläufe P (Standort-Proxy, zweiter Standort im Netz STANDORT_NETZ mit Proxy, Tunnel und Fritz!Box-Attrappe):
-#   P0 Tunnel, Abruf und cme-web durch den Tunnel (nur koppeln/daten), P1 Anmeldung über den Proxy, P2 Gespräch, P3 Halten/*8/Übernehmen, P4 zwei Telefone einer
+#   P0 Tunnel, Abruf und telrise durch den Tunnel (nur koppeln/daten), P1 Anmeldung über den Proxy, P2 Gespräch, P3 Halten/*8/Übernehmen, P4 zwei Telefone einer
 #   Nummer, P5 Fritz!Box-Leitung, P6 Notbetrieb intern, P7 Notruf vor Ort (NOTRUF_TEST, nie 110/112), P8 Grenzen im
 #   Notbetrieb, P9 zurück an die Zentrale, P10 Fälschungen, P11 Neustart der Zentrale, P12 gleiche LAN-Adresse an zwei
 #   Standorten, P13 Tunnel ohne Quelle, P14 rtpengine des Proxys gibt nicht angenommene Anrufe frei, P15 Kürzel der
 #   Fritz!Box im To eines Geräts (403), P16 Fritz!Box legt vor dem Annehmen auf (CANCEL über den Proxy), P17 Leitung
 #   eines anderen Standorts aus dem Tunnel (403), P18 wg der Zentrale neu erzeugt und Rest ohne Schlüssel, P19 nur SIP
 #   und RTP im Tunnel
-# Abläufe F (Fax ohne CME, Faxgerät des Amts +496187995): F1 Empfang über eine aufgezeichnete Leitung ohne Ansage
+# Abläufe F (Fax ohne CME, Faxgerät des Amts +493027995): F1 Empfang über eine aufgezeichnete Leitung ohne Ansage
 #   und Aufnahme, F2 Senden über [raus] mit Minuten, F3 Ausland/110/ohne abgehende Rufnummer
 # Abläufe J (Jitsi-Räume, Jigasi-Attrappe jigasi/ .33): J1 Raum vom Amt, J2 Warteraum, J3 Jigasi ruft 21, J4 Jigasi
 #   nur an Anschlüsse und Gruppen, REFER 403, J5 gefälschte Kopfzeilen, J6 Raum über aufgezeichnete Leitung, J7 Adressen
 # Abläufe KE (KI-Empfang, Attrappen ki/attrappe.py .34: Agent WS 9092, Home Assistant 8123): KE1 Liste nur
 #   Tischtelefon, KE2 Nacht → Postfach, KE3 zu_hause, KE4 Handy mit Ankündigung und Taste 1, KE5 ohne Taste →
 #   abgelehnt → Postfach, KE6 Agent tot → Rückfall, KE7 keine Aufnahme, KE8 Termin und unbekannte Person, KE9
-#   gefälschtes X-CME-Nur, KE10 durchgestelltes Gespräch halten und mit *8 holen
-# Abläufe T (SIP-Trace über HEP an cme-web): T1 Gerät mit Anruf zum Amt (Abschnitt bei Asterisk, OPTIONS ausgeblendet),
-#   T2 Leitung (REGISTER, Anruf vom Amt, interner Anruf nicht), T3 Beenden und Neustart von cme-web schalten Kamailio
+#   gefälschtes X-Telrise-Nur, KE10 durchgestelltes Gespräch halten und mit *8 holen
+# Abläufe T (SIP-Trace über HEP an telrise): T1 Gerät mit Anruf zum Amt (Abschnitt bei Asterisk, OPTIONS ausgeblendet),
+#   T2 Leitung (REGISTER, Anruf vom Amt, interner Anruf nicht), T3 Beenden und Neustart von telrise schalten Kamailio
 #   aus, T4 Neustart von Kamailio (Lücke, wieder an), T5 zwei Geräte mit gleicher IP
 # Leitungen über Kamailio (Asterisk 5080 nur im Docker-Netz): A18 Leitung am Standort nur von Kamailio (acl), A19
 #   Anmeldung beim Amt über HOST_IP:5080, fremde Adresse mit Kürzel abgelehnt, A20 Leitung ohne Anmeldung an der
@@ -56,7 +56,7 @@ export PROJEKT NETZ STANDORT_NETZ RAND_NETZ HOST_IP="$NETZ.20" SIP_DOMAIN=anlage
 # Rand (die Kopplung scheiterte mit „Zertifikat für den Rand nicht übernommen“, OHNE_EXT lief gar nicht)
 if [ "${OHNE_STANDORTE:-}" ] || [ "${OHNE_EXT:-}" ]; then OHNE_RAND=1; fi
 LOGS=/tmp/$PROJEKT${OHNE_EXT:+-ohne-ext}${OHNE_STANDORTE:+-ohne-standorte}${OHNE_RAND:+-ohne-rand}
-export CME_WEB_USER=- CME_WEB_PASS=-      # verlangt die Compose-Datei, im Test ohne Anmeldung
+export TELRISE_WEB_USER=- TELRISE_WEB_PASS=-      # verlangt die Compose-Datei, im Test ohne Anmeldung
 AMI_SECRET=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); export AMI_SECRET
 ARI_PASS=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); export ARI_PASS
 OHNE_KURZ="S1 S4 S12 A1 E1"
@@ -85,7 +85,7 @@ kamailio_pruefen() {
           ip addr add 10.99.0.1/32 dev lo || exit 1
           export STANDORTE=1 WG_NETZ=10.99.0
         fi
-        # Rand-Proxy gekoppelt: Zeile "R <id>" in der Datei standorte von cme-web (WITH_RAND)
+        # Rand-Proxy gekoppelt: Zeile "R <id>" in der Datei standorte von telrise (WITH_RAND)
         mkdir -p /data/push && printf "2 10.99.0.2\n" > /data/push/standorte
         [ "$RAND" = 1 ] && printf "R 2\n" >> /data/push/standorte
         /usr/local/bin/kamailio-entrypoint check >/tmp/k.log 2>&1 || { cat /tmp/k.log; exit 1; }
@@ -161,7 +161,7 @@ for _ in $(seq 30); do
 done
 [ -n "${STANDORT_PUB:-}" ] || { echo "standort-wg: kein öffentlicher Schlüssel"; dc logs standort-wg | tail -10; exit 1; }
 # Rand-Proxy (Abläufe RP): Standardroute nach draußen (Kamailio und rtpengine des Rands nehmen ihre öffentliche Adresse
-# daraus), Zertifikat der Zentrale für TLS am Rand (cme-web gibt es mit dem Abruf weiter), öffentlicher Schlüssel an
+# daraus), Zertifikat der Zentrale für TLS am Rand (telrise gibt es mit dem Abruf weiter), öffentlicher Schlüssel an
 # einrichten.py. Die Test-Apps draußen binden .21–.29 im Netzwerkraum der Zentrale (Netz draussen).
 RAND_PUB=""
 if [ -z "${OHNE_RAND:-}" ]; then
@@ -184,7 +184,7 @@ fi
 # Tunnel prüfen (Ablauf P0): Ping zur Zentrale und letzter Handshake, Ergebnis in das Volume, das der Test liest
 tunnel_pruefen() {
   dc exec -T standort-wg sh -c '{ if ping -c1 -W2 10.99.0.1 >/dev/null 2>&1; then echo ping=ok; else echo ping=fehler; fi
-    echo "handshake=$(wg show cme-wg latest-handshakes | awk "{print \$2}")"; echo "port=$(wg show cme-wg listen-port)"; } >/data/wg/.pruefung.tmp && mv /data/wg/.pruefung.tmp /data/wg/pruefung'
+    echo "handshake=$(wg show telrise-wg latest-handshakes | awk "{print \$2}")"; echo "port=$(wg show telrise-wg listen-port)"; } >/data/wg/.pruefung.tmp && mv /data/wg/.pruefung.tmp /data/wg/pruefung'
 }
 # Anfrage aus dem Tunnel (Abläufe P13, P17): neues INVITE über TCP an die Zentrale, erste endgültige Antwort
 tunnel_anfrage() {
@@ -252,7 +252,7 @@ kamailio_log() {
   dc logs --no-color --no-log-prefix anlage-kamailio 2>&1 | grep -a -E "Push an|F2B|Quelle|Parameter line|nicht zu Standort|Leitung|Cisco-Alarm" |
     dc exec -T standort-wg sh -c 'cat >/data/wg/.zentrale.log && mv /data/wg/.zentrale.log /data/wg/zentrale.log'
 }
-# Protokoll von cme-web (Ablauf C4: der Text einer Chat-Nachricht darf nicht darin stehen)
+# Protokoll von telrise (Ablauf C4: der Text einer Chat-Nachricht darf nicht darin stehen)
 web_log() {
   dc logs --no-color --no-log-prefix anlage-web 2>&1 |
     dc exec -T standort-wg sh -c 'cat >/data/wg/.web.log && mv /data/wg/.web.log /data/wg/web.log'
@@ -282,7 +282,7 @@ route_pause() {
 # (zentrale_url, Port 8080). Sonst fiele eine falsche Richtung in rtpengine nicht auf: Medien gingen am Tunnel vorbei.
 # $1: zusätzliche Regel vorn (Ablauf P19: Weg durch den Tunnel ins Docker-Netz der Zentrale versuchen)
 trennung() {
-  printf 'table inet cme-trennung\ndelete table inet cme-trennung\ntable inet cme-trennung {\n chain aus { type filter hook output priority 0; %s ip daddr %s.0/24 udp dport 51820 accept; ip daddr %s tcp dport 8080 accept; ip daddr %s.0/24 drop; }\n}\n' \
+  printf 'table inet telrise-trennung\ndelete table inet telrise-trennung\ntable inet telrise-trennung {\n chain aus { type filter hook output priority 0; %s ip daddr %s.0/24 udp dport 51820 accept; ip daddr %s tcp dport 8080 accept; ip daddr %s.0/24 drop; }\n}\n' \
     "${1:-}" "$NETZ" "$HOST_IP" "$NETZ" | dc exec -T standort-wg nft -f -
 }
 if [ -z "${OHNE_STANDORTE:-}" ]; then
@@ -292,11 +292,11 @@ fi
 # Adressen draußen (.21–.29) gehören den Test-Apps. $1 im Rand: zusätzliche Regel (Tunnel aus, Abläufe RP5–RP13), in
 # beiden Richtungen: nur hinaus ließ ct established die Pakete der Zentrale noch herein (RP13 sah zwei Anrufe)
 rand_trennung() {
-  printf 'table inet cme-trennung\ndelete table inet cme-trennung\ntable inet cme-trennung {\n chain aus { type filter hook output priority 0; %s ip daddr %s.0/24 udp dport 51820 accept; ip daddr %s.0/24 udp sport 51820 accept; ip daddr %s.0/24 drop; }\n chain ein { type filter hook input priority 0; %s ct state established,related accept; ip saddr %s.0/24 udp dport 51820 accept; ip saddr %s.0/24 drop; }\n}\n' \
+  printf 'table inet telrise-trennung\ndelete table inet telrise-trennung\ntable inet telrise-trennung {\n chain aus { type filter hook output priority 0; %s ip daddr %s.0/24 udp dport 51820 accept; ip daddr %s.0/24 udp sport 51820 accept; ip daddr %s.0/24 drop; }\n chain ein { type filter hook input priority 0; %s ct state established,related accept; ip saddr %s.0/24 udp dport 51820 accept; ip saddr %s.0/24 drop; }\n}\n' \
     "${1:-}" "$NETZ" "$NETZ" "$NETZ" "${1:-}" "$NETZ" "$NETZ" | dc exec -T rand-wg nft -f -
 }
 zentrale_trennung() {
-  printf 'table inet cme-rand-trennung\ndelete table inet cme-rand-trennung\ntable inet cme-rand-trennung {\n chain aus { type filter hook output priority 0; ip daddr %s.0/24 ip saddr %s.21-%s.29 accept; ip daddr %s.0/24 drop; }\n chain ein { type filter hook input priority 0; ip saddr %s.0/24 ip daddr %s.21-%s.29 accept; ip saddr %s.0/24 drop; }\n}\n' \
+  printf 'table inet telrise-rand-trennung\ndelete table inet telrise-rand-trennung\ntable inet telrise-rand-trennung {\n chain aus { type filter hook output priority 0; ip daddr %s.0/24 ip saddr %s.21-%s.29 accept; ip daddr %s.0/24 drop; }\n chain ein { type filter hook input priority 0; ip saddr %s.0/24 ip daddr %s.21-%s.29 accept; ip saddr %s.0/24 drop; }\n}\n' \
     "$RAND_NETZ" "$RAND_NETZ" "$RAND_NETZ" "$RAND_NETZ" "$RAND_NETZ" "$RAND_NETZ" "$RAND_NETZ" "$RAND_NETZ" | dc exec -T wg nft -f -
 }
 if [ -z "${OHNE_RAND:-}" ]; then
@@ -304,7 +304,7 @@ if [ -z "${OHNE_RAND:-}" ]; then
 fi
 # Ergebnis eines Befehls (stdin) als Datei $1 in das Volume von rand-wg (Abläufe RP)
 rand_ablegen() { dc exec -T rand-wg sh -c "cat >/data/wg/.$1 && mv /data/wg/.$1 /data/wg/$1"; }
-# Protokolle von Rand-Kamailio, Zentrale-Kamailio, cme-web, Asterisk (nur Zeilen der Abläufe RP) und Sitzungen in
+# Protokolle von Rand-Kamailio, Zentrale-Kamailio, telrise, Asterisk (nur Zeilen der Abläufe RP) und Sitzungen in
 # rtpengine des Rands
 rand_log() {
   { echo "== rand"; dc logs --no-color --no-log-prefix rand-kamailio 2>&1 | grep -a -E "Notbetrieb|Leitung|Zentrale|Rand|F2B|Push|Fälsch|403|503|482|Anmeldung|kamailio:" | tail -400
@@ -318,7 +318,7 @@ rand_log() {
     echo "== f2b-rand"; dc logs --no-color --no-log-prefix rand-kamailio 2>&1 | grep -a "F2B:"
   } | rand_ablegen randlog
 }
-# Ablauf RP12: SIP aus dem Tunnel von der Adresse des Standort-Proxys mit X-CME-Rand (als wäre es der Rand)
+# Ablauf RP12: SIP aus dem Tunnel von der Adresse des Standort-Proxys mit X-Telrise-Rand (als wäre es der Rand)
 RANDFAELSCHUNG='
 import secrets, socket, sys
 lid = sys.argv[1]
@@ -327,8 +327,8 @@ ich = s.getsockname()
 sdp = "v=0\r\no=x 1 1 IN IP4 %s\r\ns=-\r\nc=IN IP4 %s\r\nt=0 0\r\nm=audio 4000 RTP/AVP 8\r\n" % (ich[0], ich[0])
 inv = ("INVITE sip:+4961823333@10.99.0.1 SIP/2.0\r\nVia: SIP/2.0/TCP %s:%d;branch=z9hG4bK%s\r\nMax-Forwards: 70\r\n"
        "From: <sip:+491701234567@amt.test>;tag=f1\r\nTo: <sip:+4961823333@amt.test>\r\nCall-ID: %s@x\r\n"
-       "CSeq: 1 INVITE\r\nContact: <sip:x@%s:%d;transport=tcp>\r\nX-CME-Rand: leitung\r\nX-CME-Amt-Leitung: %s\r\n"
-       "X-CME-Quelle: 172.30.87.30:5060\r\nContent-Type: application/sdp\r\nContent-Length: %d\r\n\r\n%s") % (
+       "CSeq: 1 INVITE\r\nContact: <sip:x@%s:%d;transport=tcp>\r\nX-Telrise-Rand: leitung\r\nX-Telrise-Amt-Leitung: %s\r\n"
+       "X-Telrise-Quelle: 172.30.87.30:5060\r\nContent-Type: application/sdp\r\nContent-Length: %d\r\n\r\n%s") % (
     ich[0], ich[1], secrets.token_hex(6), secrets.token_hex(8), ich[0], ich[1], lid, len(sdp), sdp)
 s.sendall(inv.encode())
 s.settimeout(5)
@@ -384,11 +384,11 @@ gabel() {
 ablegen() { dc exec -T standort-wg sh -c "cat >/data/wg/.$1 && mv /data/wg/.$1 /data/wg/$1"; }
 # Ablauf P18: wg der Zentrale wie bei einem Update neu erzeugen
 wg_neu() { dc up -d --force-recreate --no-deps wg; date +%s | ablegen wgneu; }
-# Ablauf P18: cme-wg ohne Schlüssel (Rest eines abgebrochenen Starts) im Netzwerkraum der Zentrale, dann wg starten
+# Ablauf P18: telrise-wg ohne Schlüssel (Rest eines abgebrochenen Starts) im Netzwerkraum der Zentrale, dann wg starten
 wg_rest() {
   dc stop wg
   if dc run --rm --no-deps -T --entrypoint sh wg -c \
-      'ip link del cme-wg 2>/dev/null; ip link add cme-wg type wireguard && [ "$(wg show cme-wg private-key)" = "(none)" ]'; then
+      'ip link del telrise-wg 2>/dev/null; ip link add telrise-wg type wireguard && [ "$(wg show telrise-wg private-key)" = "(none)" ]'; then
     e=ok
   else
     e=fehler
@@ -432,20 +432,20 @@ tunnel_probe() {
     dc exec -T standort-wg python3 -c "$PRUEFER" st 10.99.0.1 tcp:5060 tcp:8080 udp:5080
     dc exec -T wg python3 -c "$PRUEFER" ze "$wg_ip" tcp:5060 tcp:22
     # Weg ins Docker-Netz der Zentrale (Asterisk): am Standort freigeben (Trennung, AllowedIPs, Route), an der
-    # Zentrale zählen, was aus cme-wg ankommt und was weitergeleitet hinausgeht (Quelle im Tunnelnetz; die
-    # verschlüsselten Pakete von WireGuard selbst tragen auch iif cme-wg, aber die Adresse der Zentrale)
-    printf 'table inet cme-test-fw {\n chain an { type filter hook prerouting priority -300; iifname "cme-wg" ip daddr %s.10 counter; }\n chain weiter { type filter hook postrouting priority 300; iifname "cme-wg" ip saddr 10.99.0.0/24 oifname != "cme-wg" counter; }\n}\n' "$NETZ" |
+    # Zentrale zählen, was aus telrise-wg ankommt und was weitergeleitet hinausgeht (Quelle im Tunnelnetz; die
+    # verschlüsselten Pakete von WireGuard selbst tragen auch iif telrise-wg, aber die Adresse der Zentrale)
+    printf 'table inet telrise-test-fw {\n chain an { type filter hook prerouting priority -300; iifname "telrise-wg" ip daddr %s.10 counter; }\n chain weiter { type filter hook postrouting priority 300; iifname "telrise-wg" ip saddr 10.99.0.0/24 oifname != "telrise-wg" counter; }\n}\n' "$NETZ" |
       dc exec -T wg nft -f -
-    trennung 'oifname "cme-wg" accept;'
-    dc exec -T standort-wg sh -c "wg set cme-wg peer '$zpub' allowed-ips 10.99.0.1/32,$NETZ.10/32 && ip route replace $NETZ.10/32 dev cme-wg"
+    trennung 'oifname "telrise-wg" accept;'
+    dc exec -T standort-wg sh -c "wg set telrise-wg peer '$zpub' allowed-ips 10.99.0.1/32,$NETZ.10/32 && ip route replace $NETZ.10/32 dev telrise-wg"
     if dc exec -T standort-wg ping -c2 -W2 "$NETZ.10" >/dev/null 2>&1; then echo fw_ping=ok; else echo fw_ping=fehler; fi
-    dc exec -T wg nft list table inet cme-test-fw | awk '/counter/ {n++; sub(/.*packets /, ""); print (n == 1 ? "fw_an=" : "fw_weiter=") $1}'
-    dc exec -T wg nft delete table inet cme-test-fw
-    dc exec -T standort-wg sh -c "ip route del $NETZ.10/32 dev cme-wg; wg set cme-wg peer '$zpub' allowed-ips 10.99.0.1/32"
+    dc exec -T wg nft list table inet telrise-test-fw | awk '/counter/ {n++; sub(/.*packets /, ""); print (n == 1 ? "fw_an=" : "fw_weiter=") $1}'
+    dc exec -T wg nft delete table inet telrise-test-fw
+    dc exec -T standort-wg sh -c "ip route del $NETZ.10/32 dev telrise-wg; wg set telrise-wg peer '$zpub' allowed-ips 10.99.0.1/32"
     trennung
   } 2>&1 | ablegen probe
 }
-# Ablauf P0: cme-web durch den Tunnel (DNAT in wg an Port 8091): nur koppeln und daten, alles andere 404
+# Ablauf P0: telrise durch den Tunnel (DNAT in wg an Port 8091): nur koppeln und daten, alles andere 404
 TUNNELWEB='
 import json, urllib.request, urllib.error
 # koppeln mit falschem Code (Form wie token_urlsafe(16)) und gültigem Schlüssel: 403 mit Fehlertext CODE_UNGUELTIG
@@ -489,8 +489,8 @@ if [ "${OHNE_STANDORTE:-}" ]; then STANDORT_PUB=""; fi
     SPRACHEAUS) dc stop sprache ;;
     SPRACHEKILL) dc kill sprache ;;
     SPRACHEAN) dc start sprache ;;
-    TUNNELAUS) printf 'table inet cme-test {\n chain aus { type filter hook output priority 0; udp dport 51820 drop; }\n chain ein { type filter hook input priority 0; udp sport 51820 drop; }\n}\n' | dc exec -T standort-wg nft -f - ;;
-    TUNNELAN) dc exec -T standort-wg nft delete table inet cme-test ;;
+    TUNNELAUS) printf 'table inet telrise-test {\n chain aus { type filter hook output priority 0; udp dport 51820 drop; }\n chain ein { type filter hook input priority 0; udp sport 51820 drop; }\n}\n' | dc exec -T standort-wg nft -f - ;;
+    TUNNELAN) dc exec -T standort-wg nft delete table inet telrise-test ;;
     TUNNELPRUEFEN) tunnel_pruefen ;;
     KAMAILIONEU) dc restart anlage-kamailio ;;
     PROXYNEU) dc restart standort-kamailio ;;

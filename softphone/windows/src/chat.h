@@ -1,5 +1,5 @@
 // chat.h – Chat „Nachrichten“ (ui_chat.cpp). Gegenstück zu ChatModell/ChatBereich am Mac.
-// Änderungen meldet cme-web im Long-Poll (`type: "chat"`, ohne Text); die App holt dann `seit=<stand>`.
+// Änderungen meldet telrise im Long-Poll (`type: "chat"`, ohne Text); die App holt dann `seit=<stand>`.
 #pragma once
 
 void ShowChat();              // Fenster „Nachrichten“ öffnen (nur Hauptthread)

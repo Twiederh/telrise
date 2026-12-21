@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Passwörter der Apps (von cme-web, phoneapp.write_flexisip_passwd) in db_text-Tabellen für Kamailio umsetzen.
+"""Passwörter der Apps (von telrise, phoneapp.write_flexisip_passwd) in db_text-Tabellen für Kamailio umsetzen.
 
 Eingabe (eine Zeile je Gerät und From-Domain, erste Zeile "version:1"):
-    +4961874191283@cme.local md5:<HA1 aus Anmeldename:Realm:Passwort> ; MOBiPhone
+    +4930274191283@cme.local md5:<HA1 aus Anmeldename:Realm:Passwort> ; MOBiPhone
     @l TestL2 Test 23         weitere Leitung eines Cisco-Telefons: Konto Test darf auch die 23, Leitung heißt TestL2
 Ausgabe im db_text-Verzeichnis (htable "ha1" und "num", Schlüssel = Anmeldename in Kleinbuchstaben):
     subs_ha1:  mobiphone -> <HA1>
-    subs_num:  mobiphone -> +4961874191283, test/23 -> TestL2
+    subs_num:  mobiphone -> +4930274191283, test/23 -> TestL2
 
 Aufruf: passwd2htable.py <passwd-datei> <db_text-verzeichnis>
 Exit 0 = geschrieben (oder unverändert), 1 = Eingabe fehlt/ungültig (alte Tabellen bleiben).
 
-Mit --aliases <datei> <db_text-verzeichnis>: Adressen für Anrufe von draußen (cme-web, phoneapp.write_sip_aliases)
+Mit --aliases <datei> <db_text-verzeichnis>: Adressen für Anrufe von draußen (telrise, phoneapp.write_sip_aliases)
     version:1
     <name> <rufnummer> [Anzeigename]   Anzeigename zusätzlich unter "n=<name>" (P-Asserted-Identity nach draußen),
                               Rückrichtung "r=<rufnummer>" -> <name> (Absender bei Anrufen der Apps nach draußen)
@@ -22,14 +22,14 @@ Mit --aliases <datei> <db_text-verzeichnis>: Adressen für Anrufe von draußen (
                               Identität nach draußen <name>@<domain>
 in die Tabelle sip_alias (htable "alias", Schlüssel = Name in Kleinbuchstaben).
 
-Mit --trunk <datei> <db_text-verzeichnis>: Leitungen vor der CME (cme-web, trunk.kamailio_trunk), Tabelle trunk
+Mit --trunk <datei> <db_text-verzeichnis>: Leitungen vor der CME (telrise, trunk.kamailio_trunk), Tabelle trunk
     (htable tk, Schlüssel = erstes Wort: L<id>, N<nummer>, B<präfix>, A<ip>, K<benutzer>, U<id>, S, R, P).
 Mit --uacreg <datei> <db_text-verzeichnis> <HOST_IP>: Anmeldungen der Leitungen (trunk.kamailio_uacreg) in die
     db_text-Tabelle uacreg (uac_reg) und Kennwörter in trunk_auth (htable tka), beide 0600.
 
-Mit --conf <datei> <db_text-verzeichnis>: Konferenzräume in Jitsi (cme-web, jitsi.write_conf)
+Mit --conf <datei> <db_text-verzeichnis>: Konferenzräume in Jitsi (telrise, jitsi.write_conf)
     version:1
-    @ip 192.168.2.111          Jigasi (SIP)
+    @ip 192.168.30.111          Jigasi (SIP)
     @port 5060
     8888 raum@conference.jitsi.example.de      Rufnummer an der CME -> Raum
     =team team@conference.jitsi.example.de     Name von draußen (<name>@SIP_PUBLIC_DOMAIN) -> Raum
@@ -43,7 +43,7 @@ letzten 90 Tage (letzter gilt), <datei> wird auf diese Einträge gekürzt.
     *912345678   -> name@domain
     l*912345678  -> angerufener Name (Absender beim Rückruf)
 
-Mit --standorte <datei> <db_text-verzeichnis>: Standorte mit Proxy (cme-web, standort_proxy.kamailio_standorte)
+Mit --standorte <datei> <db_text-verzeichnis>: Standorte mit Proxy (telrise, standort_proxy.kamailio_standorte)
     <id> <wg_ip>               eine Zeile je Standort, ohne Kopfzeile; fehlt die Datei: keine Standorte
     L<leitung> <id>            eine Zeile je Leitung an einem dieser Standorte
     R <id>                     gekoppelter Rand-Proxy (höchstens einer, die erste Zeile gilt)
@@ -181,7 +181,7 @@ LEITUNG_IP = re.compile(r"^((?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.
 
 
 def leitungen(src: Path, dbdir: Path) -> int:
-    """cme-web: leitungen ("<ip> <leitung>", Leitungen ohne Anmeldung) -> Tabelle leitung_ip (htable lip, ip=<ip>)"""
+    """telrise: leitungen ("<ip> <leitung>", Leitungen ohne Anmeldung) -> Tabelle leitung_ip (htable lip, ip=<ip>)"""
     try:
         lines = src.read_text().splitlines()
     except OSError:
@@ -196,7 +196,7 @@ def leitungen(src: Path, dbdir: Path) -> int:
 
 
 def partner(src: Path, dbdir: Path) -> int:
-    """cme-web: partner ("<ip> <schlüssel>", der andere Server bei Redundanz) -> Tabelle partner (htable partner)"""
+    """telrise: partner ("<ip> <schlüssel>", der andere Server bei Redundanz) -> Tabelle partner (htable partner)"""
     try:
         m = re.fullmatch(r"([0-9]{1,3}(?:\.[0-9]{1,3}){3}) ([0-9a-f]{64})\s*", src.read_text())
     except OSError:
@@ -279,7 +279,7 @@ def _schreiben(path: Path, body: str, modus=None) -> bool:
 
 
 def trunk(src: Path, dbdir: Path) -> int:
-    """Leitungen vor der CME (cme-web, trunk.kamailio_trunk) → Tabelle trunk (htable tk)"""
+    """Leitungen vor der CME (telrise, trunk.kamailio_trunk) → Tabelle trunk (htable tk)"""
     try:
         lines = src.read_text().splitlines()
     except OSError:
@@ -295,7 +295,7 @@ def trunk(src: Path, dbdir: Path) -> int:
 
 
 def uacreg(src: Path, dbdir: Path, host_ip: str) -> int:
-    """Anmeldungen der Leitungen (cme-web, trunk.kamailio_uacreg, Tab-getrennt) → db_text uacreg (uac_reg) und
+    """Anmeldungen der Leitungen (telrise, trunk.kamailio_uacreg, Tab-getrennt) → db_text uacreg (uac_reg) und
     trunk_auth (htable tka, P<id> → Kennwort für uac_auth abgehend). Beide 0600, Kennwörter nie im Protokoll."""
     try:
         lines = src.read_text().splitlines()

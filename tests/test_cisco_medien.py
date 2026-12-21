@@ -3,15 +3,15 @@
 import contextlib, io, os, subprocess, sys, tarfile, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
                   SIP_GW_NAME="", CISCO_DIR=d + "/cisco", TZ="Europe/Berlin")
 os.environ.pop("CME_HOST", None)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import anlage_asterisk
 import cisco_medien
 import cisco_web
-import cme_web
+import telrise
 
 cisco_web.ASYNC = False
 
@@ -46,7 +46,7 @@ class Attrappe:
 att = Attrappe()
 log = io.StringIO()
 with contextlib.redirect_stdout(log):
-    app = cme_web.create_app(Router())
+    app = telrise.create_app(Router())
 app.config["SHAREDLINE_AGENT"] = lambda: att
 c = app.test_client()
 CD = Path(d) / "cisco"
@@ -66,7 +66,7 @@ for nr, name in (("21", "Thomas"), ("22", "Küche")):
     s, j = api("put", f"/api/anlage/anschluss/{nr}", json={"neu": True, "name": name, "standort": 1})
     check(s == 200, f"Anschluss {nr}")
 s, j = api("post", "/api/phoneapp/mobiles", json={"name": "LAB8845", "dn": "21", "art": "telefon",
-                                                    "cisco": {"modell": "8845", "mac": "009E1EAC45AF"}})
+                                                    "cisco": {"modell": "8845", "mac": "00AABB112233"}})
 check(s == 200, f"8845 angelegt {j}")
 s, j = api("post", "/api/phoneapp/mobiles", json={"name": "LAB8851", "dn": "22", "art": "telefon",
                                                     "cisco": {"modell": "8845", "mac": "AABBCCDDEEFF", "typ": "8851"}})
@@ -76,7 +76,7 @@ s, j = api("post", "/api/phoneapp/mobiles", json={"name": "LABfalsch", "dn": "22
 check(s == 400, "unbekannter Typ abgelehnt")
 s, j = api("get", "/api/phoneapp/mobiles")
 check(next(g for g in j["devices"] if g["name"] == "LAB8851")["cisco"].get("typ") == "8851", "Typ gemerkt")
-d45, d51 = CD / "SEP009E1EAC45AF.cnf.xml", CD / "SEPAABBCCDDEEFF.cnf.xml"
+d45, d51 = CD / "SEP00AABB112233.cnf.xml", CD / "SEPAABBCCDDEEFF.cnf.xml"
 
 # --- Sprache: Standard Deutsch in jeder Datei ---
 check("<name>SIP_German_Germany</name>" in d45.read_text() and "<langCode>de_DE</langCode>" in d45.read_text(), "Deutsch voreingestellt")

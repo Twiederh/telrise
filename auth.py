@@ -1,9 +1,9 @@
 """
-auth.py - Anmeldung fuer cme_web
+auth.py - Anmeldung fuer telrise
 
 Unterstuetzt
   * OIDC / OAuth2 mit beliebig vielen Anbietern gleichzeitig (z.B. Authentik und Pocket-ID)
-  * einen lokalen Benutzer (CME_WEB_USER / CME_WEB_PASS) als Notzugang
+  * einen lokalen Benutzer (TELRISE_WEB_USER / TELRISE_WEB_PASS) als Notzugang
 
 Konfiguration ueber Umgebungsvariablen:
 
@@ -14,15 +14,15 @@ Konfiguration ueber Umgebungsvariablen:
   OIDC_<NAME>_LABEL=Authentik                  Text auf dem Login-Knopf (optional)
   OIDC_<NAME>_SCOPES=openid email profile      Scopes (optional, z.B. "... groups" fuer Pocket-ID)
 
-  OIDC_ALLOWED_GROUPS=cme-admins               Nur Mitglieder dieser Gruppen (optional, kommagetrennt)
-  OIDC_ALLOWED_USERS=thomas@example.de         Nur diese Benutzer/E-Mails (optional, kommagetrennt)
-  CME_ADMIN_GROUPS=cme-admins                  Mitglieder dieser Gruppen sind Administratoren (Standard cme-admins,
+  OIDC_ALLOWED_GROUPS=telrise-admins               Nur Mitglieder dieser Gruppen (optional, kommagetrennt)
+  OIDC_ALLOWED_USERS=admin@example.de         Nur diese Benutzer/E-Mails (optional, kommagetrennt)
+  TELRISE_ADMIN_GROUPS=telrise-admins                  Mitglieder dieser Gruppen sind Administratoren (Standard telrise-admins,
                                                "*" = alle). Alle anderen sehen nur die Benutzerseite (/me).
                                                Der lokale Benutzer ist immer Administrator.
 
-  CME_PUBLIC_URL=https://cme.example.de        Oeffentliche URL (fuer die Redirect-URI hinter Traefik)
-  CME_SECRET_KEY=...                           Schluessel fuer die Session-Cookies (sonst zufaellig)
-  CME_SESSION_HOURS=12                         Wie lange eine Anmeldung gilt
+  TELRISE_PUBLIC_URL=https://telrise.example.de        Oeffentliche URL (fuer die Redirect-URI hinter Traefik)
+  TELRISE_SECRET_KEY=...                           Schluessel fuer die Session-Cookies (sonst zufaellig)
+  TELRISE_SESSION_HOURS=12                         Wie lange eine Anmeldung gilt
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from urllib.parse import quote, urlsplit
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
 # /ipphone/: XML-Dienste fuer die Telefone; nur ueber den eigenen Telefon-Port erreichbar (vvm.py prueft das)
-# /client/: Schnittstelle fuer CME Phone (eigene Anmeldung mit App-Schluessel, phoneapp.py)
+# /client/: Schnittstelle fuer Telrise Softphone (eigene Anmeldung mit App-Schluessel, phoneapp.py)
 OPEN_PATHS = ("/login", "/healthz", "/api/auth/info", "/auth/", "/ipphone/", "/client/", "/hooks/")   # /hooks/: eigener Schlüssel
 
 
@@ -182,7 +182,7 @@ class _PocketId:
             return redirect("/login?error=" + quote("Von außen geht die Anmeldung nur mit Passwort und Code."))
         # Mit einer öffentlichen HTTPS-Adresse läuft die Anmeldung nur dort: Pocket ID lehnt http als Rücksprung ab, und
         # das Sitzungs-Cookie gilt nur für den Namen, unter dem sie begann.
-        fest = os.environ.get("CME_PUBLIC_URL", "").strip().rstrip("/")
+        fest = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
         if fest.startswith("https://") and request.host.lower() != urlsplit(fest).netloc.lower():
             return redirect(f"{fest}/auth/login/oidc?next=" + quote(weiter))
         o = self.e.oidc()
@@ -238,7 +238,7 @@ class _PocketId:
                     return ("Dieses Konto ist schon mit einem anderen Benutzer der Anlage verbunden. "
                             "Der Administrator kann die Bindung lösen."), {}
                 u["sub"] = bindung
-                e.db.put("cme-users", d)
+                e.db.put("telrise-users", d)
         return "", {"name": str(info.get("name") or info.get("preferred_username") or mail), "email": mail,
                     "provider": o["label"], "ts": int(time.time()), "oidc": o["stand"], "sub": sub,
                     "admin": bool(o["admin_gruppe"]) and o["admin_gruppe"].lower() in gruppen}
@@ -247,7 +247,7 @@ class _PocketId:
 def waitress_optionen(auth: dict) -> dict:
     """Optionen für waitress.serve. waitress (ab 2.0) verwirft X-Forwarded-* von sich aus; im Einmal-/Eigen-Modus
     (Installation hinter Traefik) muss die Adresse des Aufrufers aber ankommen, über sie entscheidet _NurVonTraefik
-    (nur von TRAEFIK_IP). Mit CME_WEB_PASS oder OIDC bleibt alles wie bisher."""
+    (nur von TRAEFIK_IP). Mit TELRISE_WEB_PASS oder OIDC bleibt alles wie bisher."""
     return {"clear_untrusted_proxy_headers": False} if auth.get("einmal") else {}
 
 
@@ -255,7 +255,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                einmal_dir: Path | None = None) -> dict:
     """Richtet die Anmeldung ein. Gibt eine kurze Beschreibung der aktiven Verfahren zurueck.
 
-    einmal_dir (Konfigurationsordner von cme-web, nur ohne web_pass): Anmeldung mit Einmal-Passwort aus der Datei
+    einmal_dir (Konfigurationsordner von telrise, nur ohne web_pass): Anmeldung mit Einmal-Passwort aus der Datei
     einmal-passwort, danach mit eigenem Passwort (Hash im Dokument "anmeldung"). Ohne beides kommt niemand lokal hinein."""
     from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -267,26 +267,26 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
     providers = load_providers()
     allowed_groups = {g.lower() for g in _split(os.environ.get("OIDC_ALLOWED_GROUPS", ""))}
     allowed_users = {u.lower() for u in _split(os.environ.get("OIDC_ALLOWED_USERS", ""))}
-    admin_groups = {g.lower() for g in _split(os.environ.get("CME_ADMIN_GROUPS", "cme-admins"))}
-    public_url = os.environ.get("CME_PUBLIC_URL", "").strip().rstrip("/")
+    admin_groups = {g.lower() for g in _split(os.environ.get("TELRISE_ADMIN_GROUPS") or os.environ.get("CME_ADMIN_GROUPS") or "telrise-admins,cme-admins")}
+    public_url = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
     enabled = bool(providers or web_user)   # im Einmal-Modus ist web_user schon gesetzt
 
-    secret_key = os.environ.get("CME_SECRET_KEY", "").strip()
+    secret_key = os.environ.get("TELRISE_SECRET_KEY", "").strip()
     if not secret_key:
         secret_key = secrets.token_hex(32)
         if enabled:
-            print("Hinweis: CME_SECRET_KEY nicht gesetzt - nach einem Neustart muss man sich "
+            print("Hinweis: TELRISE_SECRET_KEY nicht gesetzt - nach einem Neustart muss man sich "
                   "neu anmelden.", flush=True)
     app.secret_key = secret_key
     app.config.update(
         SESSION_COOKIE_NAME="cme_session",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
-        # Installation (einmal): Secure je Anfrage (_sitzung_https); eine https-CME_PUBLIC_URL darf den LAN-Weg
+        # Installation (einmal): Secure je Anfrage (_sitzung_https); eine https-TELRISE_PUBLIC_URL darf den LAN-Weg
         # über http://HOST_IP:WEB_PORT nicht aussperren (der Browser verwirft ein Secure-Cookie über HTTP)
         SESSION_COOKIE_SECURE=(public_url.startswith("https://") and not einmal)
-        or os.environ.get("CME_COOKIE_SECURE", "").lower() in ("1", "true", "yes"),
-        PERMANENT_SESSION_LIFETIME=timedelta(hours=float(os.environ.get("CME_SESSION_HOURS", "12"))),
+        or os.environ.get("TELRISE_COOKIE_SECURE", "").lower() in ("1", "true", "yes"),
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=float(os.environ.get("TELRISE_SESSION_HOURS", "12"))),
     )
     if einmal:
         # Installation: X-Forwarded-* nur von Traefik (TRAEFIK_IP), sonst gilt REMOTE_ADDR
@@ -430,10 +430,10 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                 return redirect("/login?passwort=1")
             # Schutz gegen CSRF: aendernde API-Aufrufe nur als JSON (Browser senden das
             # von fremden Seiten nicht ohne CORS-Freigabe).
-            # Datei-Uploads (multipart) tragen stattdessen den Kopf X-CME-Request, den fremde
+            # Datei-Uploads (multipart) tragen stattdessen den Kopf X-Telrise-Request, den fremde
             # Seiten ebenfalls nicht ohne CORS-Freigabe setzen koennen.
             if request.method in ("POST", "PUT", "DELETE") and path.startswith("/api/") \
-                    and not request.is_json and request.headers.get("X-CME-Request") != "1":
+                    and not request.is_json and request.headers.get("X-Telrise-Request") != "1":
                 return jsonify(ok=False, error="Anfrage muss JSON sein"), 415
             return None
         if path.startswith("/api/"):

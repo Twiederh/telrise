@@ -1,6 +1,6 @@
 // deskphone.cpp – Tischtelefon fernsteuern (wie DeskPhoneController.swift / CiscoXML.swift / DialogInfo.swift).
 // Befehle: HTTP POST http://<telefon>/CGI/Execute mit CiscoIPPhoneExecute (Dial:, Key:, SendDigits:), Zugang
-// Basic-Auth (Benutzer/Passwort von cme-web, das die Authentication URL der Telefone beantwortet).
+// Basic-Auth (Benutzer/Passwort von telrise, das die Authentication URL der Telefone beantwortet).
 // Status: SUBSCRIBE presence auf die Nebenstelle des Telefons über das eigene Konto. CME liefert für SIP-Telefone
 // nur presence (frei/belegt); „dialog“ nimmt sie an, schickt aber nie NOTIFYs.
 #include "features.h"
@@ -8,7 +8,7 @@
 #include "http.h"
 #include "settings.h"
 #include "sip.h"
-#include "cmesip.h"
+#include "telrisesip.h"
 #include <winhttp.h>
 #include <wincrypt.h>
 #include <algorithm>
@@ -82,7 +82,7 @@ std::string Execute(const Settings &s, const std::string &uri)
 	std::string xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?><CiscoIPPhoneExecute><ExecuteItem Priority=\"0\" URL=\"" +
 	                  XmlEscape(uri) + "\"/></CiscoIPPhoneExecute>";
 	std::string body = "XML=" + UrlEncode(xml);
-	HINTERNET ses = WinHttpOpen(L"CME Phone", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+	HINTERNET ses = WinHttpOpen(L"Telrise Softphone", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 	if (!ses)
 		return "WinHTTP fehlt";
 	std::string result;
@@ -291,7 +291,7 @@ void DeskStartMonitoring()
 	    g_sip.reg() != RegState::Ok)
 		return;
 	std::string uri = "sip:" + g_settings.deskPhoneExtension + "@" + g_settings.cmeHost;
-	int id = cmesip_subscribe(uri.c_str(), "presence", nullptr, 3600, "Accept: application/pidf+xml\r\n");
+	int id = telrisesip_subscribe(uri.c_str(), "presence", nullptr, 3600, "Accept: application/pidf+xml\r\n");
 	if (id > 0) {
 		g_subId = id;
 		Log("Tischtelefon: Statusabo (presence) auf " + uri);
@@ -304,7 +304,7 @@ void DeskStopMonitoring()
 {
 	g_retryGen++;
 	if (g_subId > 0)
-		cmesip_unsubscribe(g_subId);
+		telrisesip_unsubscribe(g_subId);
 	g_subId = 0;
 	g_lastBody.clear();
 	g_status = DeskStatus();

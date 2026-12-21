@@ -1,6 +1,6 @@
 # Konferenzräume ohne CME – Entwurf
 
-Stand 15.12.2026, freigegeben von Thomas („passt so“). Teilprojekt 3, Teil A (Konzept `2026-12-12-eigenstaendige-anlage-design.md` §6: „Konferenzen – in Asterisk, ConfBridge, ohne Video“).
+Stand 15.12.2026, freigegeben von Max („passt so“). Teilprojekt 3, Teil A (Konzept `2026-12-12-eigenstaendige-anlage-design.md` §6: „Konferenzen – in Asterisk, ConfBridge, ohne Video“).
 
 ## Wozu
 

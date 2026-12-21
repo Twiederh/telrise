@@ -15,7 +15,7 @@ def chunk(typ: int, wert: bytes) -> bytes:
     return struct.pack("!HHH", 0, typ, 6 + len(wert)) + wert
 
 
-def hep(src="192.168.1.50", sport=5062, dst="192.168.1.10", dport=5062, payload="", proto=17,
+def hep(src="192.168.10.50", sport=5062, dst="192.168.10.10", dport=5062, payload="", proto=17,
         sek=1_800_000_000, usek=123456, typ=1) -> bytes:
     body = (chunk(1, b"\x02") + chunk(2, bytes([proto])) + chunk(3, socket.inet_aton(src))
             + chunk(4, socket.inet_aton(dst)) + chunk(7, struct.pack("!H", sport)) + chunk(8, struct.pack("!H", dport))
@@ -25,7 +25,7 @@ def hep(src="192.168.1.50", sport=5062, dst="192.168.1.10", dport=5062, payload=
 
 
 def sip(erste: str, call_id="abc@x", cseq="1 INVITE", extra: str = "") -> str:
-    return (f"{erste}\r\nVia: SIP/2.0/UDP 192.168.1.50:5062;branch=z9hG4bK1\r\nFrom: <sip:21@anlage>;tag=a\r\n"
+    return (f"{erste}\r\nVia: SIP/2.0/UDP 192.168.10.50:5062;branch=z9hG4bK1\r\nFrom: <sip:21@anlage>;tag=a\r\n"
             f"To: <sip:22@anlage>\r\nCall-ID: {call_id}\r\nCSeq: {cseq}\r\n{extra}Content-Length: 0\r\n\r\n")
 
 
@@ -37,7 +37,7 @@ INVITE = sip("INVITE sip:22@anlage SIP/2.0")
 def test_invite():
     n = T.hep_lesen(hep(payload=INVITE))
     check(n is not None, "INVITE gelesen")
-    check(n.quelle == "192.168.1.50:5062" and n.ziel == "192.168.1.10:5062", f"Adressen {n.quelle} {n.ziel}")
+    check(n.quelle == "192.168.10.50:5062" and n.ziel == "192.168.10.10:5062", f"Adressen {n.quelle} {n.ziel}")
     check(n.transport == "udp", n.transport)
     check(n.methode == "INVITE" and n.status is None, f"{n.methode} {n.status}")
     check(n.call_id == "abc@x", n.call_id)
@@ -114,7 +114,7 @@ def resp(status, call_id, methode="INVITE"):
 
 
 def geraet(**kw):
-    d = dict(art="geraet", id="laba", name="LABa", geraet="laba", adressen={"192.168.1.50:5062"})
+    d = dict(art="geraet", id="laba", name="LABa", geraet="laba", adressen={"192.168.10.50:5062"})
     d.update(kw)
     return T.Ziel(**d)
 
@@ -125,17 +125,17 @@ def gespeichert(z, n):
 
 def test_geraet_adresse():
     z = T.Zuordnung(geraet(), EIGENE)
-    r = gespeichert(z, nachricht("192.168.1.50:5062", f"{KAM}:5062", req("REGISTER", "sip:anlage", "reg1")))
+    r = gespeichert(z, nachricht("192.168.10.50:5062", f"{KAM}:5062", req("REGISTER", "sip:anlage", "reg1")))
     check(r == [("reg1", None)], f"REGISTER vom Gerät: {r}")
-    r = gespeichert(z, nachricht(f"{KAM}:5062", "192.168.1.50:5062", resp(200, "reg1", "REGISTER")))
+    r = gespeichert(z, nachricht(f"{KAM}:5062", "192.168.10.50:5062", resp(200, "reg1", "REGISTER")))
     check(r == [("reg1", None)], f"200 an das Gerät: {r}")
-    r = gespeichert(z, nachricht("192.168.1.51:5062", f"{KAM}:5062", req("REGISTER", "sip:anlage", "reg2")))
+    r = gespeichert(z, nachricht("192.168.10.51:5062", f"{KAM}:5062", req("REGISTER", "sip:anlage", "reg2")))
     check(r == [], f"anderes Gerät: {r}")
 
 
 def test_gleiche_ip():
     z = T.Zuordnung(geraet(), EIGENE)
-    r = gespeichert(z, nachricht("192.168.1.50:5070", f"{KAM}:5062", req("REGISTER", "sip:anlage", "reg3", von="22")))
+    r = gespeichert(z, nachricht("192.168.10.50:5070", f"{KAM}:5062", req("REGISTER", "sip:anlage", "reg3", von="22")))
     check(r == [], f"gleiche IP, anderer Port: {r}")
 
 
@@ -150,7 +150,7 @@ def test_auth_lernt():
 
 def test_call_id_folgt():
     z = T.Zuordnung(geraet(), EIGENE)
-    gespeichert(z, nachricht("192.168.1.50:5062", f"{KAM}:5062", req("INVITE", "sip:22@anlage", "c5")))
+    gespeichert(z, nachricht("192.168.10.50:5062", f"{KAM}:5062", req("INVITE", "sip:22@anlage", "c5")))
     for t in (req("ACK", "sip:22@anlage", "c5"), req("BYE", "sip:22@anlage", "c5")):
         r = gespeichert(z, nachricht(f"{AST}:5080", f"{KAM}:5064", t))
         check(r == [("c5", None)], f"Folgenachricht ohne Merkmal: {r}")
@@ -159,8 +159,8 @@ def test_call_id_folgt():
 def test_geraet_kopfzeile():
     z = T.Zuordnung(geraet(), EIGENE)
     r = gespeichert(z, nachricht(f"{KAM}:5064", f"{AST}:5080",
-                                 req("INVITE", "sip:22@x", "c6", extra="X-CME-Geraet: LABa\r\n")))
-    check(r == [("c6", None)], f"X-CME-Geraet: {r}")
+                                 req("INVITE", "sip:22@x", "c6", extra="X-Telrise-Geraet: LABa\r\n")))
+    check(r == [("c6", None)], f"X-Telrise-Geraet: {r}")
 
 
 def test_standort_proxy_trifft_nicht():
@@ -169,10 +169,10 @@ def test_standort_proxy_trifft_nicht():
     r = gespeichert(z, nachricht("10.99.0.2:5060", "10.99.0.1:5060", req("REGISTER", "sip:anlage", "s1")))
     check(r == [], f"Proxy ohne Merkmal: {r}")
     r = gespeichert(z, nachricht("10.99.0.2:5060", "10.99.0.1:5060",
-                                 req("REGISTER", "sip:anlage", "s2", extra="X-CME-Quelle: 172.30.83.21:5060\r\n")))
-    check(r == [("s2", None)], f"X-CME-Quelle: {r}")
+                                 req("REGISTER", "sip:anlage", "s2", extra="X-Telrise-Quelle: 172.30.83.21:5060\r\n")))
+    check(r == [("s2", None)], f"X-Telrise-Quelle: {r}")
     r = gespeichert(z, nachricht("10.99.0.3:5060", "10.99.0.1:5060",
-                                 req("REGISTER", "sip:anlage", "s2b", extra="X-CME-Quelle: 172.30.83.21:5060\r\n")))
+                                 req("REGISTER", "sip:anlage", "s2b", extra="X-Telrise-Quelle: 172.30.83.21:5060\r\n")))
     check(r == [], f"gleiche LAN-Adresse an einem anderen Standort: {r}")
     auth = 'Authorization: Digest username="laba", response="x"\r\n'
     r = gespeichert(z, nachricht("10.99.0.2:5060", "10.99.0.1:5060", req("REGISTER", "sip:anlage", "s3", extra=auth)))
@@ -190,31 +190,31 @@ def test_leitung():
     r = gespeichert(z, nachricht(f"{KAM}:5080", f"{AMT}:5060", req("REGISTER", f"sip:{AMT}", "l1")))
     check(r == [("l1", None)], f"REGISTER an den Anbieter: {r}")
     r = gespeichert(z, nachricht(f"{AST}:5082", f"{KAM}:5064",
-                                 req("INVITE", "sip:+496187999@amt", "l2", extra=f"Route: <sip:{KAM}:5064;lr;cme-ln=2>\r\n")))
-    check(r == [("l2", None)], f"cme-ln: {r}")
+                                 req("INVITE", "sip:+493027999@amt", "l2", extra=f"Route: <sip:{KAM}:5064;lr;telrise-ln=2>\r\n")))
+    check(r == [("l2", None)], f"telrise-ln: {r}")
     r = gespeichert(z, nachricht(f"{KAM}:5080", f"{AST}:5082", req("INVITE", "sip:konto@x;line=x7k", "l3")))
     check(r == [("l3", None)], f"line-Kürzel: {r}")
     r = gespeichert(z, nachricht(f"{AST}:5082", f"{KAM}:5064",
-                                 req("INVITE", "sip:+49@amt", "l4", von="23", an="+4930111", extra=f"Route: <sip:{KAM}:5064;lr;cme-ln=23>\r\n")))
-    check(r == [], f"cme-ln=23 ist nicht 2: {r}")
+                                 req("INVITE", "sip:+49@amt", "l4", von="23", an="+4930111", extra=f"Route: <sip:{KAM}:5064;lr;telrise-ln=23>\r\n")))
+    check(r == [], f"telrise-ln=23 ist nicht 2: {r}")
     r = gespeichert(z, nachricht(f"{KAM}:5080", f"{AST}:5082", req("INVITE", "sip:x@y", "l5",
-                                                                     extra="X-CME-Amt-Leitung: 2\r\n")))
-    check(r == [("l5", None)], f"X-CME-Amt-Leitung: {r}")
+                                                                     extra="X-Telrise-Amt-Leitung: 2\r\n")))
+    check(r == [("l5", None)], f"X-Telrise-Amt-Leitung: {r}")
 
 
 def test_verbunden():
     z = T.Zuordnung(geraet(), EIGENE)
     t0 = 1_800_000_000.0
-    gespeichert(z, nachricht("192.168.1.50:5062", f"{KAM}:5062",
-                             req("INVITE", "sip:061874191283@anlage", "tel", an="061874191283"), t0))
+    gespeichert(z, nachricht("192.168.10.50:5062", f"{KAM}:5062",
+                             req("INVITE", "sip:030274191283@anlage", "tel", an="030274191283"), t0))
     r = gespeichert(z, nachricht(f"{AST}:5082", f"{KAM}:5064",
-                                 req("INVITE", "sip:+4961874191283@amt", "ast", von="+496187999", an="+4961874191283"),
+                                 req("INVITE", "sip:+4930274191283@amt", "ast", von="+493027999", an="+4930274191283"),
                                  t0 + 1))
     check(r == [("ast", "tel")], f"Asterisk-Abschnitt verbunden: {r}")
     r = gespeichert(z, nachricht(f"{KAM}:5080", f"{AMT}:5060", resp(200, "ast"), t0 + 2))
     check(r == [("ast", "tel")], f"Folgenachricht des verbundenen Abschnitts: {r}")
     r = gespeichert(z, nachricht(f"{AST}:5082", f"{KAM}:5064",
-                                 req("INVITE", "sip:+4961874191283@amt", "spaet", an="+4961874191283"), t0 + 7))
+                                 req("INVITE", "sip:+4930274191283@amt", "spaet", an="+4930274191283"), t0 + 7))
     check(r == [], f"7 s später nicht verbunden: {r}")
     r = gespeichert(z, nachricht(f"{AST}:5082", f"{KAM}:5064",
                                  req("INVITE", "sip:+4930123456@amt", "fremd", von="+4930999", an="+4930123456"),
@@ -223,20 +223,20 @@ def test_verbunden():
 
 
 def test_verbunden_kurze_nummer():
-    """Gerät wählt 06187999, Asterisk schickt +496187999 (letzte 8 Ziffern verschieden): trotzdem verbunden;
+    """Gerät wählt 03027999, Asterisk schickt +493027999 (letzte 8 Ziffern verschieden): trotzdem verbunden;
     eine Nummer, die nur am Ende gleich ist, verbindet nicht"""
     z = T.Zuordnung(geraet(), EIGENE)
     t0 = 1_800_000_000.0
-    gespeichert(z, nachricht("192.168.1.50:5062", f"{KAM}:5062",
-                             req("INVITE", "sip:06187999@anlage", "tel", an="06187999"), t0))
+    gespeichert(z, nachricht("192.168.10.50:5062", f"{KAM}:5062",
+                             req("INVITE", "sip:03027999@anlage", "tel", an="03027999"), t0))
     r = gespeichert(z, nachricht(f"{AST}:5082", f"{KAM}:5064",
-                                 req("INVITE", "sip:+496187999@amt", "ast", von="+4961871111", an="+496187999"), t0 + 0.1))
-    check(r == [("ast", "tel")], f"06187999 und +496187999: {r}")
+                                 req("INVITE", "sip:+493027999@amt", "ast", von="+4930271111", an="+493027999"), t0 + 0.1))
+    check(r == [("ast", "tel")], f"03027999 und +493027999: {r}")
     z = T.Zuordnung(geraet(), EIGENE)
-    gespeichert(z, nachricht("192.168.1.50:5062", f"{KAM}:5062", req("INVITE", "sip:22@anlage", "kurz", an="22"), t0))
+    gespeichert(z, nachricht("192.168.10.50:5062", f"{KAM}:5062", req("INVITE", "sip:22@anlage", "kurz", an="22"), t0))
     r = gespeichert(z, nachricht(f"{AST}:5082", f"{KAM}:5064",
-                                 req("INVITE", "sip:+496187122@amt", "x", von="+4961871111", an="+496187122"), t0 + 0.1))
-    check(r == [], f"22 verbindet nicht mit +496187122: {r}")
+                                 req("INVITE", "sip:+493027122@amt", "x", von="+4930271111", an="+493027122"), t0 + 0.1))
+    check(r == [], f"22 verbindet nicht mit +493027122: {r}")
 
 
 def test_verbunden_rueckwaerts():
@@ -245,14 +245,14 @@ def test_verbunden_rueckwaerts():
     r = gespeichert(z, nachricht(f"{AST}:5080", f"{KAM}:5064",
                                  req("INVITE", "sip:21@anlage", "vorher", von="+491701234567", an="21"), t0))
     check(r == [], f"noch kein Treffer: {r}")
-    r = gespeichert(z, nachricht(f"{KAM}:5062", "192.168.1.50:5062",
-                                 req("INVITE", "sip:21@192.168.1.50", "vorher", von="+491701234567", an="21"), t0 + 0.1))
+    r = gespeichert(z, nachricht(f"{KAM}:5062", "192.168.10.50:5062",
+                                 req("INVITE", "sip:21@192.168.10.50", "vorher", von="+491701234567", an="21"), t0 + 0.1))
     check(r == [("vorher", None), ("vorher", None)], f"Treffer holt den eigenen Anfang aus dem Puffer: {r}")
     z = T.Zuordnung(geraet(), EIGENE)
     gespeichert(z, nachricht(f"{KAM}:5080", f"{AST}:5082",
-                             req("INVITE", "sip:+4961874191283@x", "amt-ein", von="+491701234567", an="+4961874191283"),
+                             req("INVITE", "sip:+4930274191283@x", "amt-ein", von="+491701234567", an="+4930274191283"),
                              t0))
-    r = gespeichert(z, nachricht(f"{KAM}:5062", "192.168.1.50:5062",
+    r = gespeichert(z, nachricht(f"{KAM}:5062", "192.168.10.50:5062",
                                  req("INVITE", "sip:21@x", "zum-tel", von="+491701234567", an="21"), t0 + 0.5))
     check(("amt-ein", "zum-tel") in r and ("zum-tel", None) in r, f"Abschnitt davor nachgetragen: {r}")
 
@@ -261,8 +261,8 @@ def test_puffer_verfaellt():
     z = T.Zuordnung(geraet(), EIGENE)
     t0 = 1_800_000_000.0
     gespeichert(z, nachricht(f"{KAM}:5080", f"{AST}:5082",
-                             req("INVITE", "sip:+49@x", "alt", von="+491701234567", an="+4961874191283"), t0))
-    r = gespeichert(z, nachricht(f"{KAM}:5062", "192.168.1.50:5062",
+                             req("INVITE", "sip:+49@x", "alt", von="+491701234567", an="+4930274191283"), t0))
+    r = gespeichert(z, nachricht(f"{KAM}:5062", "192.168.10.50:5062",
                                  req("INVITE", "sip:21@x", "neu", von="+491701234567", an="21"), t0 + T.PUFFER_S + 1))
     check(r == [("neu", None)], f"alter Puffer nicht nachgetragen: {r}")
 

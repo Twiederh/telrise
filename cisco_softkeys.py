@@ -16,7 +16,7 @@ import cisco_web
 from cisco_web import AppError
 
 MAX_TASTEN = 12
-# Belegung aus der Vorlage von Thomas (19.12.); die übrigen Zustände wie im Standard der Anlage
+# Belegung aus der Vorlage von Max (19.12.); die übrigen Zustände wie im Standard der Anlage
 KLASSISCH = {"On Hook": ["Redial", "NewCall", "CFwdALL", "DND", "PickUp"],
              "Connected": ["Hold", "EndCall", "Transfer", "Confrn", "Park"],
              "Ring In": ["Answer", "iDivert"]}

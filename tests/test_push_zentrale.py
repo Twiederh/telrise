@@ -1,11 +1,11 @@
-"""Zentraler Push-Dienst in cme-web (push_zentrale.py): Schlüssel, Überwachung mit Mail, Ports von außen.
+"""Zentraler Push-Dienst in telrise (push_zentrale.py): Schlüssel, Überwachung mit Mail, Ports von außen.
 Die Zentrale ist eine http.server-Attrappe, die Zeit wird gestellt. Start: tests/run.sh test_push_zentrale"""
 import json, os, stat, subprocess, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
 for k in ("CME_HOST", "AGENT_URL", "VM_SMTP_HOST", "VM_SMTP_USER"):
     os.environ.pop(k, None)
 os.environ["MENUE_SPRACHE_ERSATZ"] = "1"
@@ -43,7 +43,7 @@ class Attrappe(BaseHTTPRequestHandler):
         self.rfile.read(laenge)
         auth = self.headers.get("Authorization", "")
         gesehen.append((methode, self.path, auth))
-        if self.path.startswith("/umleitung/"):       # 302 auf die echte Adresse: cme-web darf nicht folgen
+        if self.path.startswith("/umleitung/"):       # 302 auf die echte Adresse: telrise darf nicht folgen
             self.send_response(302)
             self.send_header("Location", URL + self.path[len("/umleitung"):])
             self.send_header("Content-Length", "0")
@@ -72,7 +72,7 @@ URL = f"http://127.0.0.1:{server.server_address[1]}"
 os.environ["PUSH_ZENTRALE_URL"] = URL + "/"
 
 import anlage_asterisk
-import cme_web
+import telrise
 import push_zentrale
 from db import open_db
 
@@ -85,7 +85,7 @@ class Ami:
 anlage_asterisk.ami_verbindung = lambda: Ami()
 anlage_asterisk.Halten.start = lambda self: None
 push_zentrale.Wache.starten = lambda self: None      # kein Hintergrund-Thread: der Test stellt die Zeit selbst
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 datei = Path(d) / "push" / "zentrale" / "zentrale.json"
 db = open_db(Path(d) / "cfg")
@@ -191,7 +191,7 @@ check(r.status_code == 200 and not datei.exists() and db.get("push-zentrale", No
 check(c.get("/api/push-zentrale").get_json()["gesetzt"] is False, "GET nach DELETE: nicht gesetzt")
 check(c.delete("/api/push-zentrale").status_code == 200, "DELETE ohne Schlüssel: kein Fehler")
 
-# Beim Start schreibt cme-web die Datei aus dem Dokument neu (Volume geleert)
+# Beim Start schreibt telrise die Datei aus dem Dokument neu (Volume geleert)
 db.put("push-zentrale", {"schluessel": SCHLUESSEL, "name": "Testanlage", "meldung_an": ""})
 push_zentrale.datei_abgleichen(db, Path(d) / "push")   # ruft register() beim Start auf
 check(json.loads(datei.read_text()) == {"schluessel": SCHLUESSEL}, "Start: Datei aus dem Dokument wiederhergestellt")
@@ -275,15 +275,15 @@ w2u = push_zentrale.Wache(wdb, URL + "/umleitung", senden=senden)
 w2u.pruefen(0)
 check(w2u.zustand()["ok"] is False and "302" in w2u.zustand()["fehler"], f"/health mit 302: Ausfall {w2u.zustand()}")
 
-# ohne meldung_an: E-Mail aus cme-acme
+# ohne meldung_an: E-Mail aus telrise-acme
 post.clear()
 wdb.put("push-zentrale", {"schluessel": SCHLUESSEL, "name": "Testanlage", "meldung_an": ""})
-wdb.put("cme-acme", {"email": "zertifikat@example.de"})
+wdb.put("telrise-acme", {"email": "zertifikat@example.de"})
 w3 = push_zentrale.Wache(wdb, URL, senden=senden)
 zentrale["health"] = (500, {})
 w3.pruefen(0)
 w3.pruefen(600)
-check(len(post) == 1 and post[0][0] == ["zertifikat@example.de"], f"ohne meldung_an: an die E-Mail aus cme-acme {post}")
+check(len(post) == 1 and post[0][0] == ["zertifikat@example.de"], f"ohne meldung_an: an die E-Mail aus telrise-acme {post}")
 
 # ohne SMTP: keine Mail, kein Fehler
 post.clear()
@@ -339,16 +339,16 @@ check(wweg.zustand()["erreichbar"] is None, "Zentrale weg: kein Stand, kein Fehl
 # ---------------------------------------------------------------- empfaenger(): auch für die Mail der Standort-Proxys
 edb = open_db(Path(tempfile.mkdtemp()))
 check(push_zentrale.empfaenger(edb) == "", "empfaenger: ohne alles leer")
-edb.put("cme-acme", {"email": "zertifikat@example.de"})
-check(push_zentrale.empfaenger(edb) == "zertifikat@example.de", "empfaenger: ohne meldung_an die E-Mail aus cme-acme")
+edb.put("telrise-acme", {"email": "zertifikat@example.de"})
+check(push_zentrale.empfaenger(edb) == "zertifikat@example.de", "empfaenger: ohne meldung_an die E-Mail aus telrise-acme")
 edb.put("push-zentrale", {"meldung_an": " technik@example.de "})
 check(push_zentrale.empfaenger(edb) == "technik@example.de", "empfaenger: meldung_an hat Vorrang")
 edb.put("push-zentrale", {"meldung_an": ""})
 check(push_zentrale.empfaenger(edb) == "zertifikat@example.de", "empfaenger: leeres meldung_an zählt nicht")
 
 # ---------------------------------------------------------------- mit CME: keine Route
-code = ("import os, sys; sys.path.insert(0, %r); os.environ.pop('ANLAGE', None); import cme_web, push_zentrale;"
-        "app = cme_web.create_app(cme_web.DemoRouter());"
+code = ("import os, sys; sys.path.insert(0, %r); os.environ.pop('ANLAGE', None); import telrise, push_zentrale;"
+        "app = telrise.create_app(telrise.DemoRouter());"
         "print(any(r.rule.startswith('/api/push-zentrale') for r in app.url_map.iter_rules()));"
         "r = app.test_client().get('/api/push-zentrale'); print(r.status_code, r.get_data(as_text=True))") % ROOT
 env = {k: v for k, v in os.environ.items() if k != "ANLAGE"}

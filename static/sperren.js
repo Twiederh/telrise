@@ -4,7 +4,7 @@
 (() => {
   const karte = document.getElementById("sperren-card");
   if (!karte) return;
-  const BEREICH = { "cme-sip": "Telefonie (SIP)", "cme-web": "Web", sip: "Telefonie (SIP)", web: "Web" };
+  const BEREICH = { "telrise-sip": "Telefonie (SIP)", "telrise": "Web", sip: "Telefonie (SIP)", web: "Web" };
   const zeit = (t) => t ? new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–";
   const offen = () => location.hash === "#sperren";
   let laeuft = false, da = false;
@@ -25,7 +25,7 @@
           <td>${esc(zeit(s.seit))}</td><td>${s.bis ? esc(zeit(s.bis)) : "dauerhaft"}</td></tr>`).join("")
         || `<tr><td class="empty" colspan="4">Zurzeit ist keine Adresse gesperrt.</td></tr>`}</tbody></table>
       ${j.sperren.length ? `<div class="body"><div class="hint">Vorzeitig entsperren, auf dem Server:
-        <span class="mono">sudo docker exec cme-anlage-kamailio fail2ban-client unban &lt;Adresse&gt;</span></div></div>` : ""}
+        <span class="mono">sudo docker exec telrise-kamailio fail2ban-client unban &lt;Adresse&gt;</span></div></div>` : ""}
       <h2>Letzte Fehlversuche</h2>
       <table><thead><tr><th>Zeit</th><th>Adresse</th><th>Bereich</th><th>Grund</th></tr></thead><tbody>
         ${j.versuche.map(v => `<tr><td>${esc(zeit(v.zeit))}</td><td class="mono">${esc(v.ip)}</td><td>${esc(BEREICH[v.bereich] || v.bereich)}</td>

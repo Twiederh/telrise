@@ -5,7 +5,7 @@ cd "${0:A:h}"
 IP=$(ipconfig getifaddr $(route -n get default | awk '/interface:/ {print $2}'))
 B=../build
 T=$(mktemp -d)
-xcrun clang -I$B/headers test_stale_conn.c $B/macos/libcmesip.a -framework CoreAudio -framework AudioToolbox \
+xcrun clang -I$B/headers test_stale_conn.c $B/macos/libtelrisesip.a -framework CoreAudio -framework AudioToolbox \
   -framework CoreFoundation -framework SystemConfiguration -framework Security -framework Foundation \
   -framework AVFoundation -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework ScreenCaptureKit -lz -lresolv -o $T/test
 P=15200

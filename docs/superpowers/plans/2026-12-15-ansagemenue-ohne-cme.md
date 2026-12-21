@@ -12,14 +12,14 @@
 
 ## Global Constraints
 
-- Branch `ansagemenue-ohne-cme`. Kein Push auf `main` ohne Thomas' Ja, er startet dessen Anlage neu.
+- Branch `ansagemenue-ohne-cme`. Kein Push auf `main` ohne Max' Ja, er startet dessen Anlage neu.
 - Mit `ANLAGE=cme` oder ohne `ANLAGE` ändert sich nichts: Der Wählplan des Sprachmenüs bleibt Zeichen für Zeichen gleich (`tests/daten/ivr-cme-vorher.conf`, aufgenommen vor dem Umbau), API und Oberfläche des Tabs mit CME bleiben gleich, Hochladen einer Ansage bleibt dort.
 - `kamailio/kamailio.cfg.template` wird nicht geändert.
 - Ein Anrufer von draußen kommt über ein Menü nie nach draußen, an `*98`, `*8`, `110`/`112` oder auf ein Wählmuster von `[von-geraet]`.
 - Ändern eines Menüs lädt nur den Wählplan neu (`dialplan reload`), kein Neustart von Asterisk.
 - Grenzen wie mit CME: Name `RE_NAME` (1–40 Zeichen), Wartezeit 1–30 s (Vorgabe 5), Wiederholungen 1–5 (Vorgabe 2), Ansagetext 1–1500 Zeichen, Tempo 0,7–1,4, Tasten `1234567890*#`.
 - Ohne CME: Menü-Nummer Pflicht, Regeln wie für Anschlüsse (`RE_NUMMER`, keine 11x), frei unter Anschlüssen, Gruppen und Menüs. Ansagetext Pflicht, kein Hochladen.
-- Nur cme-web schreibt in die Datenbank. Testcontainer heißen nie `cme-*`. `.github/workflows` nicht ändern. Keine Adressen und Kennwörter in Repo und Befehlen.
+- Nur telrise schreibt in die Datenbank. Testcontainer heißen nie `cme-*`. `.github/workflows` nicht ändern. Keine Adressen und Kennwörter in Repo und Befehlen.
 - Oberfläche, Protokoll und Commits deutsch. Commits enden mit `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Python-Tests: `tests/run.sh <name>` (Skripte mit `check()`, ohne Netz), Abläufe: `tests/anlage/los.sh <Nr>`.
 
@@ -84,7 +84,7 @@ Expected: FEHLER (`ModuleNotFoundError: menue`)
 
 - [ ] **Step 4: `menue.py` anlegen, `vmapps.py` darauf umstellen**
 
-Code aus `vmapps.py` verschieben, nicht neu schreiben. `vmapps.extensions` wird `wahlplan()` (Fax-Teil und `[cme-numbers]` bleiben in `vmapps.py`, die IVR-Kontexte kommen aus `menue.kontexte` mit `aktion` = heutigem `action_lines`, `ansage` = heutigem Pfad/`beep`, `vorspann=()`). `ivr_input` ruft `menue.pruefen` mit den heutigen Fehlertexten je Aktion; `check_free` wird `nummer_frei`. Die Löschprüfung „Das Menue wird noch verwendet“ benutzt `menue.ivr_ziele`.
+Code aus `vmapps.py` verschieben, nicht neu schreiben. `vmapps.extensions` wird `wahlplan()` (Fax-Teil und `[telrise-numbers]` bleiben in `vmapps.py`, die IVR-Kontexte kommen aus `menue.kontexte` mit `aktion` = heutigem `action_lines`, `ansage` = heutigem Pfad/`beep`, `vorspann=()`). `ivr_input` ruft `menue.pruefen` mit den heutigen Fehlertexten je Aktion; `check_free` wird `nummer_frei`. Die Löschprüfung „Das Menue wird noch verwendet“ benutzt `menue.ivr_ziele`.
 
 - [ ] **Step 5: Tests laufen lassen**
 
@@ -117,7 +117,7 @@ git commit -m "Sprachmenü: gemeinsamer Kern menue.py, Wählplan mit CME unverä
 
 - [ ] **Step 2: Im Demo-Modus prüfen, dass der Tab mit CME gleich aussieht und funktioniert**
 
-Run: `CME_DEMO=true python3 cme_web.py` (bzw. wie im README für den Demo-Modus), dann im Browser: Menü anlegen, Tasten setzen, speichern, Ansage per Text erzeugen (ohne Piper: Fehlermeldung wie vorher), bearbeiten, löschen.
+Run: `TELRISE_DEMO=true python3 telrise.py` (bzw. wie im README für den Demo-Modus), dann im Browser: Menü anlegen, Tasten setzen, speichern, Ansage per Text erzeugen (ohne Piper: Fehlermeldung wie vorher), bearbeiten, löschen.
 Expected: gleiche Felder, gleiche Meldungen wie vor dem Umbau; Konsole ohne Fehler.
 
 - [ ] **Step 3: Commit**
@@ -156,11 +156,11 @@ Weiter:
 - `[eigene]`: Rufnummer, deren `ziel` die Nummer eines Menüs ist → `Goto(ivr-<id>,s,1)` statt `Goto(von-geraet,<ziel>,klingeln)`.
 - Die Kontexte stehen in `extensions_anlage.conf` nach `[eigene]`.
 
-- [ ] **Step 1: Tests schreiben** (in `tests/test_waehlplan.py`, Daten aus `daten()` plus ein Menü 200 mit Durchwahl und Tasten 1 → Anschluss 21, 2 → Postfach 21, 3 → Menü 2, 4 → Anschluss 99 (gibt es nicht), Rufnummer `+4961871111` mit Ziel 200)
+- [ ] **Step 1: Tests schreiben** (in `tests/test_waehlplan.py`, Daten aus `daten()` plus ein Menü 200 mit Durchwahl und Tasten 1 → Anschluss 21, 2 → Postfach 21, 3 → Menü 2, 4 → Anschluss 99 (gibt es nicht), Rufnummer `+4930271111` mit Ziel 200)
   - `[ivr-1]` existiert, enthält `Set(CHANNEL(language)=de)` direkt nach `Answer()` und `Set(TIMEOUT(digit)=2)`.
   - Taste 1 → `Goto(von-geraet,21,1)`; Taste 2 → `Set(POSTFACH=21)` nur wenn Postfach 21 eingeschaltet, sonst `Hangup()`; Taste 4 → `Hangup()`.
   - Durchwahl-Zeilen genau für 21, 22, 30; in `[ivr-*]` kommt kein `raus`, `notruf`, `abfragen`, `holen` und kein Muster (`exten => _`) vor.
-  - `[von-geraet]` hat `exten => 200,1,Goto(ivr-1,s,1)`; `[eigene]` hat `exten => +4961871111,1,Goto(ivr-1,s,1)`.
+  - `[von-geraet]` hat `exten => 200,1,Goto(ivr-1,s,1)`; `[eigene]` hat `exten => +4930271111,1,Goto(ivr-1,s,1)`.
   - Zwei Menüs im Kreis erzeugen ohne Fehler; Kontextnamen nicht doppelt (`kontexte()` im Test prüft das schon).
   - Ohne Menüs ist `extensions(daten())` gleich wie vorher (Vergleich mit einem vor der Änderung erzeugten Text im Test).
 
@@ -214,7 +214,7 @@ Regeln:
 - [ ] **Step 1: Tests schreiben** (`tests/test_anlage_asterisk.py`, mit `MENUE_SPRACHE_ERSATZ=1`)
   - Menü 200 anlegen mit Taste 1 → 21 und Text → `id` 1, `sounds/ivr-1.wav` existiert, `extensions_anlage.conf` enthält `[ivr-1]` und `sounds/ivr-1`.
   - Nummer 21 (Anschluss) oder 110 für ein Menü → Fehler; Anschluss 200 anlegen, wenn Menü 200 existiert → Fehler.
-  - `dial` auf `+4961871111` oder 99 → Fehler; `queue` → Fehler; `voicemail` auf ausgeschaltetes Postfach → Fehler.
+  - `dial` auf `+4930271111` oder 99 → Fehler; `queue` → Fehler; `voicemail` auf ausgeschaltetes Postfach → Fehler.
   - Leerer Text → Fehler, nichts gespeichert.
   - Rufnummer mit Ziel 200 speichern geht; Menü 200 löschen → „Wird noch benutzt: Rufnummer +49…“; Nummer von 200 auf 201 ändern → derselbe Fehler.
   - Anschluss 21 löschen, solange Taste 1 → 21 → „Wird noch benutzt: Menü …“; Postfach 21 ausschalten, solange eine Taste dorthin zeigt → Fehler.
@@ -297,7 +297,7 @@ git commit -m "Test: Abläufe M1–M7 für Ansagemenüs"
 - Modify: `CLAUDE.md` (Abschnitt „Betrieb ohne CME“, ein Punkt „Ansagemenüs“ wie bei Voicemail), `docs/superpowers/specs/2026-12-14-eigenstaendiger-betrieb-bericht.md` nicht ändern
 - Create: `docs/superpowers/specs/2026-12-15-ansagemenue-ohne-cme-bericht.md` (wie der Voicemail-Bericht: was geht, was offen ist, Entscheidungen während der Umsetzung)
 
-- [ ] **Step 1:** Doku und Bericht schreiben. Offen bleibt im Bericht: Tasten über die echte Leitung (Deutsche Giganetz), Test mit CME an Thomas' Anlage.
+- [ ] **Step 1:** Doku und Bericht schreiben. Offen bleibt im Bericht: Tasten über die echte Leitung (Deutsche Giganetz), Test mit CME an Max' Anlage.
 - [ ] **Step 2: Commit**
 
 ```bash
@@ -305,4 +305,4 @@ git add CLAUDE.md docs/superpowers/specs/2026-12-15-ansagemenue-ohne-cme-bericht
 git commit -m "Ansagemenü ohne CME: Dokumentation und Bericht"
 ```
 
-- [ ] **Step 3: Mit Thomas** (nicht selbstständig): Merge nach `main` erst nach seinem Ja und außerhalb eines Gesprächs; danach am Tab mit CME ein Menü öffnen und speichern, Anruf auf ein Menü mit CME; ohne CME am echten Anschluss Tasten vom Handy.
+- [ ] **Step 3: Mit Max** (nicht selbstständig): Merge nach `main` erst nach seinem Ja und außerhalb eines Gesprächs; danach am Tab mit CME ein Menü öffnen und speichern, Anruf auf ein Menü mit CME; ohne CME am echten Anschluss Tasten vom Handy.

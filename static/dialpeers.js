@@ -1,5 +1,5 @@
 // Dial-Peers, SIP-Tenants und SIP-Profile bearbeiten (Tab "Dial-Peers & Trunks").
-// Bearbeitet wird der Konfigurationstext; cme-web schickt nur die Unterschiede an den Router.
+// Bearbeitet wird der Konfigurationstext; telrise schickt nur die Unterschiede an den Router.
 // Nutzt die Helfer aus index.html ($, esc, badge, api, showMsg).
 (() => {
   let card = document.getElementById("dialpeer-card");
@@ -47,7 +47,7 @@
           <span class="mono">password &lt;klartext&gt;</span> eintragen, der Router verschlüsselt es selbst.
           ${e.kind === "profile" ? "<br>Neue Regeln hängt der Router ans Ende an; für eine andere Reihenfolge Regeln entfernen und neu eintragen." : ""}
           ${e.kind === "global" ? "<br><b>Vorsicht:</b> Diese Einstellungen gelten für die ganze Anlage. Untermodi (z. B. <span class='mono'>sip</span>, <span class='mono'>ip address trusted list</span>) wie in der running-config einrücken." +
-            (e.tag === "regglobal" ? " Nach dem Übernehmen führt cme-web <span class='mono'>create profile</span> aus; die Telefone übernehmen die Änderung nach einem Neustart." : "") : ""}</div>
+            (e.tag === "regglobal" ? " Nach dem Übernehmen führt telrise <span class='mono'>create profile</span> aus; die Telefone übernehmen die Änderung nach einem Neustart." : "") : ""}</div>
         <div class="actions"><button class="primary" type="submit">${e.new ? "Anlegen" : "Am Router übernehmen"}</button>
           <button type="button" class="small" id="dp-cancel">Schließen</button></div>
         <div class="msg" id="m-dp"></div>
@@ -62,7 +62,7 @@
       <table><thead><tr><th>Tag</th><th>Beschreibung</th><th>Muster / eingehend</th><th>Ziel</th><th>Tenant</th><th></th></tr></thead><tbody>
         ${dp.map(p => `<tr>
           <td class="mono">${esc(p.tag)} <span class="muted">${esc(p.type)}</span></td>
-          <td>${esc(p.desc) || '<span class="muted">–</span>'} ${p.managed ? badge("neutral", "cme-web") : ""} ${p.shutdown ? badge("bad", "shutdown") : ""}</td>
+          <td>${esc(p.desc) || '<span class="muted">–</span>'} ${p.managed ? badge("neutral", "telrise") : ""} ${p.shutdown ? badge("bad", "shutdown") : ""}</td>
           <td class="mono">${esc(p.pattern)}${p.incoming ? `<br><span class="muted">ein: ${esc(p.incoming)}</span>` : ""}</td>
           <td class="mono" style="font-size:12px">${esc(p.target)}</td>
           <td class="mono">${esc(p.tenant)}</td>
@@ -152,7 +152,7 @@
     } else if (d.edit || d.copy) {
       const [kind, tag] = (d.edit || d.copy).split(":");
       const x = list(kind).find(y => y.tag === tag);
-      const warn = x.managed ? "Diesen Dial-Peer verwaltet cme-web (Voicemail, Fax, Aufzeichnung, Berechtigungen …). " +
+      const warn = x.managed ? "Diesen Dial-Peer verwaltet telrise (Voicemail, Fax, Aufzeichnung, Berechtigungen …). " +
         "Änderungen hier können dort wieder überschrieben werden." : "";
       edit = d.edit ? { kind, tag, new: false, type: x.type, text: x.lines.join("\n"),
                         title: kind === "global" ? `${GLOBAL_HEAD[tag]} bearbeiten` : `${NAMES[kind]} ${tag} bearbeiten`, warn }

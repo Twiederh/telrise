@@ -9,14 +9,14 @@
 #   IMAGE_TAG           Commit-SHA einer Version aus main, nie latest (Pflicht)
 #   OIDC_ISSUER         Adresse von Pocket ID, z. B. https://id.example.com
 #   OIDC_CLIENT_ID      OIDC_CLIENT_SECRET, aus dem Client in Pocket ID, Callback https://<PUSH_HOST>/auth/callback
-#   OIDC_GRUPPE         nur Mitglieder dieser Gruppe kommen hinein (Standard cme-admins)
-#   PUSH_HOST           Standard push.wiederhol.de
+#   OIDC_GRUPPE         nur Mitglieder dieser Gruppe kommen hinein (Standard telrise-admins)
+#   PUSH_HOST           Standard push.example.com
 # Ohne OIDC_ISSUER oder OIDC_CLIENT_ID gibt es keine Oberfläche, der Push-Dienst läuft trotzdem.
 #
 # Oberfläche https://<PUSH_HOST>/: APNs-Schlüssel (.p8) und FCM-Schlüssel (JSON) hochladen, Schlüssel je
 # Telefonanlage erzeugen und sperren. Gespeichert wird je Anlage nur der SHA-256, der Schlüssel erscheint einmal.
 # Dasselbe auf der Konsole:
-#   docker exec cme-push-zentrale python3 relay.py installation neu <Name> | sperren <id> | liste
+#   docker exec telrise-push-zentrale python3 relay.py installation neu <Name> | sperren <id> | liste
 #
 # Optional: F2B_IGNOREIP, F2B_WEB_MAXRETRY, F2B_WEB_FINDTIME, F2B_WEB_BANTIME, F2B=0 (siehe Dienst fail2ban).
 # Optional: RELAY_LIMIT_MINUTE (120 Pushes je Installation und Minute), RELAY_TOKEN_TAGE (90),
@@ -28,19 +28,19 @@ name: push-zentrale
 
 services:
   zentrale:
-    image: ghcr.io/twiederh/cme-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-push-zentrale
+    image: ghcr.io/example/telrise-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-push-zentrale
     restart: unless-stopped
     environment:
       RELAY_ROLLE: zentral
       RELAY_HTTP_HOST: 0.0.0.0              # hinter Traefik, nur im Netz proxy erreichbar
       RELAY_HTTP_PORT: 8093
       RELAY_DATA_DIR: /data                 # installationen.json, tokens.json, APNs- und FCM-Schlüssel
-      PUBLIC_URL: https://${PUSH_HOST:-push.wiederhol.de}
+      PUBLIC_URL: https://${PUSH_HOST:-push.example.com}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      OIDC_GRUPPE: ${OIDC_GRUPPE:-cme-admins}
+      OIDC_GRUPPE: ${OIDC_GRUPPE:-telrise-admins,cme-admins}
       RELAY_LIMIT_MINUTE: ${RELAY_LIMIT_MINUTE:-120}
       RELAY_TOKEN_TAGE: ${RELAY_TOKEN_TAGE:-90}
       RELAY_F2B_DATEI: /fehlversuche/f2b-web.log    # falsche Schlüssel und Anmeldungen für fail2ban
@@ -59,11 +59,11 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=proxy"
-      - "traefik.http.routers.push-zentrale.rule=Host(`${PUSH_HOST:-push.wiederhol.de}`)"
+      - "traefik.http.routers.push-zentrale.rule=Host(`${PUSH_HOST:-push.example.com}`)"
       - "traefik.http.routers.push-zentrale.entrypoints=https"
       - "traefik.http.routers.push-zentrale.tls.certresolver=letsencrypt"
       # Anmeldung: bremst Anfragen, die jeweils Pocket ID befragen
-      - "traefik.http.routers.push-zentrale-auth.rule=Host(`${PUSH_HOST:-push.wiederhol.de}`) && PathPrefix(`/auth/`)"
+      - "traefik.http.routers.push-zentrale-auth.rule=Host(`${PUSH_HOST:-push.example.com}`) && PathPrefix(`/auth/`)"
       - "traefik.http.routers.push-zentrale-auth.entrypoints=https"
       - "traefik.http.routers.push-zentrale-auth.tls.certresolver=letsencrypt"
       - "traefik.http.routers.push-zentrale-auth.service=push-zentrale"
@@ -76,11 +76,11 @@ services:
 
   # Sperrt Adressen nach falschen Schlüsseln oder Anmeldungen an TCP 80/443 des ganzen Hosts (nftables, auch für die
   # anderen Dienste hinter Traefik). Sieht nur die Datei mit den Fehlversuchen, nie die Schlüssel in `daten`.
-  #   docker exec cme-push-fail2ban fail2ban-client status cme-web
-  #   docker exec cme-push-fail2ban fail2ban-client set cme-web unbanip <IP>
+  #   docker exec telrise-push-fail2ban fail2ban-client status telrise
+  #   docker exec telrise-push-fail2ban fail2ban-client set telrise unbanip <IP>
   fail2ban:
-    image: ghcr.io/twiederh/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-push-fail2ban
+    image: ghcr.io/example/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-push-fail2ban
     entrypoint: ["/usr/local/bin/f2b.sh", "dienst"]
     network_mode: host
     cap_add: [NET_ADMIN]

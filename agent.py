@@ -55,7 +55,7 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 DIENSTE = ("web", "asterisk", "kamailio", "rtpengine", "relay", "wg", "sprache", "recorder", "whisper", "cisco", "ki-agent", "traefik", "agent")
 MODULE = {"sprache": "sprache", "aufzeichnung": "recorder", "abschrift": "whisper", "cisco": "cisco", "ki": "ki-agent"}
 WHISPER_URL = "http://whisper:9000"      # in die .env, solange das Modul abschrift an ist
-UMGEBUNG_ERLAUBT = ("SIP_DOMAIN", "CME_PUBLIC_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD",
+UMGEBUNG_ERLAUBT = ("SIP_DOMAIN", "TELRISE_PUBLIC_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD",
                     "SMTP_FROM", "WHISPER_URL", "SIP_GW_NAME", "SIP_PUBLIC_DOMAIN", "VERWALTUNG_NETZE",
                     "HOST_IP", "WEB_PORT", "SIP_PUBLIC_IP", "PUSH_ZENTRALE_URL", "KAMAILIO_LOG_LEVEL",
                     "VM_WHISPER_MODEL", "STANDORTE", "WG_NETZ", "UPDATE_BRANCH")
@@ -64,20 +64,20 @@ UPDATE_BRANCHES = ("main", "telefon")
 # Welche Dienste eine Änderung neu erzeugt (aus installation/docker-compose.yml; Compose erzeugt nur sie neu).
 # Die Oberfläche warnt damit vor abgebrochenen Gesprächen, der Agent prüft danach, ob sie laufen.
 UMGEBUNG_DIENSTE = {
-    "HOST_IP": ("web", "asterisk", "kamailio", "rtpengine"), "WEB_PORT": ("web",), "CME_PUBLIC_URL": ("web",),
+    "HOST_IP": ("web", "asterisk", "kamailio", "rtpengine"), "WEB_PORT": ("web",), "TELRISE_PUBLIC_URL": ("web",),
     "SIP_DOMAIN": ("web", "kamailio"), "SIP_PUBLIC_IP": ("rtpengine",), "KAMAILIO_LOG_LEVEL": ("kamailio",),
     "SIP_GW_NAME": ("web", "kamailio", "rtpengine"), "SIP_PUBLIC_DOMAIN": ("web", "kamailio", "rtpengine"),
     "SMTP_HOST": ("web", "asterisk", "recorder"), "SMTP_PORT": ("web", "asterisk", "recorder"),
     "SMTP_USER": ("web", "asterisk", "recorder"), "SMTP_PASSWORD": ("web", "asterisk", "recorder"),
     "SMTP_FROM": ("web", "asterisk", "recorder"), "VERWALTUNG_NETZE": ("web",),
     "PUSH_ZENTRALE_URL": ("web", "relay"), "VM_WHISPER_MODEL": ("whisper",), "WHISPER_URL": ("asterisk", "recorder"),
-    # Standort-Proxys: wg baut den Tunnel, Kamailio und rtpengine hören darin, cme-web vergibt die Tunneladressen
+    # Standort-Proxys: wg baut den Tunnel, Kamailio und rtpengine hören darin, telrise vergibt die Tunneladressen
     "STANDORTE": ("kamailio", "rtpengine", "wg"), "WG_NETZ": ("web", "kamailio", "rtpengine", "wg"),
     "UPDATE_BRANCH": (),                           # liest nur der Agent, direkt aus der .env
 }
 # Vorgaben der Compose-Datei (${K:-wert}): Ein fehlender Schlüssel gilt mit diesem Wert
 UMGEBUNG_STANDARD = {"WEB_PORT": "8080", "SMTP_PORT": "587", "SIP_DOMAIN": "anlage.local", "KAMAILIO_LOG_LEVEL": "2",
-                     "VM_WHISPER_MODEL": "small", "PUSH_ZENTRALE_URL": "https://push.wiederhol.de",
+                     "VM_WHISPER_MODEL": "small", "PUSH_ZENTRALE_URL": "",
                      "WG_NETZ": "10.99.0", "UPDATE_BRANCH": "main"}
 UMGEBUNG_GEHEIM = ("SMTP_PASSWORD",)               # nie in einer Antwort
 WHISPER_MODELLE = ("tiny", "base", "small", "medium", "large-v3")
@@ -86,27 +86,34 @@ FESTE_PORTE = ((80, 80), (443, 443), (5060, 5080), (9091, 9091), (9095, 9095), (
 UMGEBUNG_LAUFEN = 10            # s nach up -d: dann müssen die betroffenen Dienste laufen (zweimal geprüft)
 KERN = ("web", "asterisk", "kamailio", "rtpengine", "relay", "traefik", "agent")   # ohne Profil, laufen immer
 VOLUMES = ("config", "softphone", "kamailio", "asterisk", "spool")       # in die Sicherung, Aufnahmen nicht
-BILDER = ("cme-web", "cme-voicemail", "cme-kamailio", "cme-rtpengine", "cme-push-relay", "cme-recorder")
+BILDER = ("telrise", "telrise-voicemail", "telrise-kamailio", "telrise-rtpengine", "telrise-push-relay", "telrise-recorder")
 
+# Compose-Projekt: neue Installationen „telrise“, ältere (vor der Umbenennung) „cme“, sonst verwaisten ihre Volumes.
+# install.sh hält es in der .env fest (TELRISE_PROJEKT); fehlt der Schlüssel, ist es eine ältere Installation.
 PROJEKT = "cme"
+
+
+def projekt_aus_env(env_datei):
+    return (env_lesen(env_datei).get("TELRISE_PROJEKT") or "").strip() or "cme"
 PORT = int(os.environ.get("AGENT_PORT", "9095"))
-STANDARD_PREFIX = "ghcr.io/twiederh"
-GITHUB_REPO = "Twiederh/cme-web"
+STANDARD_PREFIX = "ghcr.io/example"
+# GitHub-Repository der Quellen (Versionen, Compose-Dateien), eigene Kopie: TELRISE_REPO in der .env
+GITHUB_REPO = os.environ.get("TELRISE_REPO", "").strip() or "example/telrise"
 DOCKER_SOCK = "/var/run/docker.sock"
 SICHERUNGEN_BEHALTEN = 5
 PROTOKOLL_MAX = 2000
 PROTOKOLL_STANDARD = 200
-# s bis cme-web nach dem Update /healthz beantworten muss; AGENT_GESUND_WARTEN kürzer nur für den Ende-zu-Ende-Test
+# s bis telrise nach dem Update /healthz beantworten muss; AGENT_GESUND_WARTEN kürzer nur für den Ende-zu-Ende-Test
 GESUND_WARTEN = int(os.environ.get("AGENT_GESUND_WARTEN") or 300)
 GESUND_TAKT = 5
 VERSIONEN_CACHE = 600
 AUFTRAEGE_BEHALTEN = 50
 KOERPER_MAX = 64 * 1024
-UA = "cme-anlage-agent"
+UA = "telrise-agent"
 
-# Datenbank von cme-web (VM_CONFIG_DIR im Volume config). VACUUM INTO gibt eine stimmige Kopie, auch wenn
-# cme-web gerade schreibt. Ohne Datenbank (Exit 3) entsteht keine leere Kopie.
-DB_PFAD = "/data/asterisk/cme-web.db"
+# Datenbank von telrise (VM_CONFIG_DIR im Volume config). VACUUM INTO gibt eine stimmige Kopie, auch wenn
+# telrise gerade schreibt. Ohne Datenbank (Exit 3) entsteht keine leere Kopie.
+DB_PFAD = "/data/asterisk/telrise.db"
 SICHERUNG_DB = "/data/asterisk/sicherung.db"
 VACUUM_CODE = ("import os, sqlite3, sys\n"
                f"q, z = {DB_PFAD!r}, {SICHERUNG_DB!r}\n"
@@ -121,20 +128,20 @@ EINSPIELEN_SH = ("set -e\n"
                  "for v in " + " ".join(VOLUMES) + "; do find \"/q/$v\" -mindepth 1 -delete; done\n"
                  "tar -xzf \"/z/$1\" -C /q\n"
                  "if [ -f /q/config/sicherung.db ]; then\n"
-                 "  mv /q/config/sicherung.db /q/config/cme-web.db\n"
-                 "  rm -f /q/config/cme-web.db-wal /q/config/cme-web.db-shm\n"
+                 "  mv /q/config/sicherung.db /q/config/telrise.db\n"
+                 "  rm -f /q/config/telrise.db-wal /q/config/telrise.db-shm\n"
                  "fi\n")
 
 # Sicherung im kurzlebigen Container (root): Archiv nur für root lesbar, es enthält .env mit allen Geheimnissen.
 # $1 = Name der Sicherung.
-# tar endet mit 1, wenn sich beim Packen etwas geändert hat (cme-web läuft weiter, z. B. "./config: file changed as we
+# tar endet mit 1, wenn sich beim Packen etwas geändert hat (telrise läuft weiter, z. B. "./config: file changed as we
 # read it"): Das Archiv ist trotzdem vollständig, die Datenbank liegt als eigene Kopie darin. Erst ab 2 ist es ein Fehler.
 SICHERN_SH = 'umask 077; tar -czf "/z/$1" -C /q . || [ $? -eq 1 ]'
 
 # Statische Konfiguration von Traefik im eigenen Image (Dockerfile): legt der Agent beim Start an, wenn sie fehlt
 # (Update von B1 auf B2 durch den Agent von B1, der die Datei nicht kennt)
 TRAEFIK_VORLAGE = Path(__file__).resolve().parent / "installation" / "traefik" / "traefik.yml"
-TRAEFIK_CONTAINER = "cme-anlage-traefik"
+TRAEFIK_CONTAINER = "telrise-traefik"
 
 HOCHGELADEN = "-hochgeladen.tar.gz"      # Endung hochgeladener Sicherungen: Compose-Datei und Rechnerwerte von hier
 HOCHLADEN_MAX = 1024 * 1024 * 1024
@@ -232,6 +239,31 @@ def env_setzen(p, werte):
     _atomar_schreiben(p, ("\n".join(aus) + "\n").encode(), 0o600)
 
 
+def env_uebergang(p):
+    """Übergang von cme-web (bis 1.0): CME_<X> in der .env heißt jetzt TELRISE_<X> (nur Schlüssel, deren neuer Name
+    fehlt; Bezeichnungen der Cisco-Anlage wie CME_IP bleiben). Gibt die umbenannten Schlüssel zurück."""
+    p = Path(p)
+    if not p.exists():
+        return []
+    werte = env_lesen(p)
+    alt = [k for k in werte if k.startswith("CME_") and k[4:] in ENV_UEBERGANG and "TELRISE_" + k[4:] not in werte]
+    if not alt:
+        return []
+    zeilen = []
+    for z in p.read_text().splitlines():
+        m = None if z.lstrip().startswith("#") else _ZEILE.match(z)
+        if m and m.group(1) in alt:
+            z = z.replace(m.group(1), "TELRISE_" + m.group(1)[4:], 1)
+        zeilen.append(z)
+    _atomar_schreiben(p, ("\n".join(zeilen) + "\n").encode(), 0o600)
+    return alt
+
+
+ENV_UEBERGANG = {"ZIEL", "PUBLIC_URL", "QUELLE", "WEB_PASS", "WEB_USER", "DEMO", "ANMELDUNG", "SECRET_KEY", "LOG",
+                 "ACME_SERVER", "ADMIN_GROUPS", "DOMAIN", "WEB_PORT", "PHONE_PORT", "SESSION_HOURS", "COOKIE_SECURE",
+                 "LISTEN", "WEB_IP", "WEB"}
+
+
 _HOSTNAME = re.compile(r"(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*")
 
 
@@ -294,7 +326,7 @@ def wg_netz_pruefen(w):
 
 
 def umgebung_pruefen(k, v):
-    """Prüft und normalisiert einen Wert für die .env (ValueError mit deutschem Text). Für Agent und cme-web."""
+    """Prüft und normalisiert einen Wert für die .env (ValueError mit deutschem Text). Für Agent und telrise."""
     if k not in UMGEBUNG_ERLAUBT:
         raise ValueError("Schlüssel nicht erlaubt")
     if isinstance(v, bool) or not isinstance(v, (str, int)):
@@ -314,7 +346,7 @@ def umgebung_pruefen(k, v):
         return w
     if k == "SMTP_PORT":
         return _port(w)
-    if k in ("CME_PUBLIC_URL", "PUSH_ZENTRALE_URL", "WHISPER_URL"):
+    if k in ("TELRISE_PUBLIC_URL", "PUSH_ZENTRALE_URL", "WHISPER_URL"):
         return _url(w)
     if k == "SIP_DOMAIN":
         if not w:
@@ -350,7 +382,7 @@ def umgebung_pruefen(k, v):
     if k == "VERWALTUNG_NETZE":
         netze = [n.strip() for n in w.split(",") if n.strip()]
         if netze:
-            import traefik_dyn              # gleiche Prüfung wie für Traefik und cme-web
+            import traefik_dyn              # gleiche Prüfung wie für Traefik und telrise
             traefik_dyn._pruefen(netze)
         return ",".join(netze)
     return w                               # SMTP_USER, SMTP_PASSWORD: frei (ohne Zeilenumbruch und Hochkomma)
@@ -366,21 +398,21 @@ def umgebung_wirksam(env):
 # Versionen (GitHub, Registry)
 
 def versionen_adresse(branch="main"):
-    q = os.environ.get("CME_QUELLE")
+    q = os.environ.get("TELRISE_QUELLE")
     if q:
         return str(Path(q) / "versionen.json")
     return f"https://api.github.com/repos/{GITHUB_REPO}/commits?sha={branch}&per_page=30"
 
 
 def compose_adresse(sha):
-    q = os.environ.get("CME_QUELLE")
+    q = os.environ.get("TELRISE_QUELLE")
     if q:
         return str(Path(q) / sha / "docker-compose.yml")
     return f"https://raw.githubusercontent.com/{GITHUB_REPO}/{sha}/installation/docker-compose.yml"
 
 
 def traefik_adresse(sha):
-    q = os.environ.get("CME_QUELLE")
+    q = os.environ.get("TELRISE_QUELLE")
     if q:
         return str(Path(q) / sha / "traefik.yml")
     return f"https://raw.githubusercontent.com/{GITHUB_REPO}/{sha}/installation/traefik/traefik.yml"
@@ -418,7 +450,7 @@ def versionen(github, registry, bilder, hoechstens=20, branch="main"):
 
 
 def holen(adresse):
-    """Inhalt einer https-Adresse oder (CME_QUELLE, Tests) einer lokalen Datei."""
+    """Inhalt einer https-Adresse oder (TELRISE_QUELLE, Tests) einer lokalen Datei."""
     if adresse.startswith(("https://", "http://")):
         req = urllib.request.Request(adresse, headers={"User-Agent": UA})
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -584,7 +616,7 @@ class Agent:
         tag = env.get("IMAGE_TAG", "")
         if not tag:
             raise Fehler("IMAGE_TAG fehlt in .env")
-        return f"{env.get('IMAGE_PREFIX') or STANDARD_PREFIX}/cme-web:{tag}"
+        return f"{env.get('IMAGE_PREFIX') or STANDARD_PREFIX}/telrise:{tag}"
 
     @staticmethod
     def _module(env):
@@ -712,7 +744,7 @@ class Agent:
         ziel = str(self.ziel)
         rc, out = self.docker(["run", "-d", "--rm", "--user", "0",
                                "-v", f"{DOCKER_SOCK}:{DOCKER_SOCK}", "-v", f"{ziel}:{ziel}",
-                               "-e", f"CME_ZIEL={ziel}", self._bild(env), "python3", "agent.py", "--nachfolger"])
+                               "-e", f"TELRISE_ZIEL={ziel}", self._bild(env), "python3", "agent.py", "--nachfolger"])
         if rc != 0:
             print("Nachfolger des Agents nicht gestartet:", _ende(out), file=sys.stderr)
             self._schritt(aid, f"Agent nicht erneuert: {_ende(out, 200)}")
@@ -757,7 +789,7 @@ class Agent:
         self._schritt(aid, "Datenbank kopieren")
         rc, _ = self.docker(self.compose("exec", "-T", "web", "python", "-c", VACUUM_CODE))
         if rc != 0:
-            self._schritt(aid, "Datenbank nicht kopiert (cme-web läuft nicht?), sie wird so gesichert")
+            self._schritt(aid, "Datenbank nicht kopiert (telrise läuft nicht?), sie wird so gesichert")
         self._schritt(aid, f"Sicherung {name}")
         args = ["run", "--rm", "--user", "0"]
         for v in VOLUMES:
@@ -795,7 +827,7 @@ class Agent:
         if name.endswith(HOCHGELADEN):
             dateien = self._hochgeladen_anpassen(name, dateien)
         env = env_lesen(self.env_datei)
-        # Einspielen mit dem cme-web-Image der Version aus der Sicherung (wohin es zurückgeht, schon geladen), nicht
+        # Einspielen mit dem telrise-Image der Version aus der Sicherung (wohin es zurückgeht, schon geladen), nicht
         # mit dem laufenden: Nach einem gescheiterten Update wäre das das kaputte Image.
         # Vor dem Anhalten sicherstellen, dass es da ist: Scheitert es, läuft die Anlage unverändert weiter.
         try:
@@ -884,7 +916,7 @@ class Agent:
         if not netz:
             raise Fehler("NETZ fehlt in .env")
         url = f"http://{netz}.11:8080/healthz"
-        self._schritt(aid, "Warten auf cme-web")
+        self._schritt(aid, "Warten auf telrise")
         for _ in range(max(1, GESUND_WARTEN // GESUND_TAKT)):
             if self.gesund(url):
                 return True
@@ -934,7 +966,7 @@ class Agent:
         self._vorige_schreiben({"tag": alt_tag, "sicherung": jetzt, "version": alt_tag, "unterbrochen": True})
         try:
             self._einspielen(aid, name)
-            grund = "" if self._gesund_warten(aid) else f"cme-web meldete sich nicht binnen {GESUND_WARTEN} s"
+            grund = "" if self._gesund_warten(aid) else f"telrise meldete sich nicht binnen {GESUND_WARTEN} s"
         except Exception as e:  # noqa: BLE001 – wie beim Update: nie halb eingespielt stehen lassen
             if not isinstance(e, Fehler):
                 traceback.print_exc()
@@ -1022,7 +1054,7 @@ class Agent:
                     "„Zurück zur vorigen Version“ versucht es erneut.")
         self._vorige_schreiben(vorher)
         return (f"Interner Fehler: {e}. Sicherung {name} zurückgespielt, Version {alt_tag[:7]}"
-                + ("." if wieder else ", cme-web meldet sich aber nicht."))
+                + ("." if wieder else ", telrise meldet sich aber nicht."))
 
     def _update_ausfuehren(self, aid, sha, alt_tag, name):
         self._schritt(aid, "Compose-Datei laden")
@@ -1058,7 +1090,7 @@ class Agent:
         if rc != 0:
             grund = f"Start der neuen Version fehlgeschlagen: {_ende(out, 200)}"
         elif not self._gesund_warten(aid):
-            grund = f"cme-web meldete sich nach dem Update nicht binnen {GESUND_WARTEN} s"
+            grund = f"telrise meldete sich nach dem Update nicht binnen {GESUND_WARTEN} s"
         else:
             if traefik != alt_traefik and self._hat_dienst("traefik"):
                 self._schritt(aid, "Traefik neu erzeugen")
@@ -1081,7 +1113,7 @@ class Agent:
         except Fehler as e:
             raise Fehler(f"{grund}. Zurück fehlgeschlagen: {e}")
         raise Fehler(f"{grund}. Zurück auf {alt_tag[:7]} mit der Sicherung {name}"
-                     + ("." if wieder else ", cme-web meldet sich aber auch dort nicht."))
+                     + ("." if wieder else ", telrise meldet sich aber auch dort nicht."))
 
     def _auftrag_zurueck(self, a):
         aid = a["id"]
@@ -1100,7 +1132,7 @@ class Agent:
         self._schritt(aid, "Agent erneuern")
         self._nachfolger_starten(aid)
         if not gesund:
-            raise Fehler("Vorige Version eingespielt, cme-web meldet sich aber nicht")
+            raise Fehler("Vorige Version eingespielt, telrise meldet sich aber nicht")
 
     def traefik_heilen(self):
         """Beim Start: Fehlt <ziel>/traefik/traefik.yml oder ist dort ein Ordner (legt Docker an, wenn die Datei beim
@@ -1144,7 +1176,7 @@ class Agent:
         """Build-Nummer je Version ("nr"); einmal gefragt, dann gemerkt (GitHub erlaubt 60 Abfragen je Stunde).
         Ohne Antwort fehlt nur die Nummer."""
         nummern = self._nummern()
-        if not os.environ.get("CME_QUELLE"):
+        if not os.environ.get("TELRISE_QUELLE"):
             neu = False
             for sha in [env_lesen(self.env_datei).get("IMAGE_TAG", ""), *(v["sha"] for v in liste)]:
                 if sha in nummern or not SHA.fullmatch(sha):
@@ -1260,7 +1292,7 @@ class Agent:
                         n = m.name[2:] if m.name.startswith("./") else m.name
                         if n.startswith("/") or ".." in n.split("/") or not (m.isfile() or m.isdir()):
                             raise Fehler(f"Keine Sicherung dieser Anlage (unerlaubter Eintrag {n[:80]})")
-                        if n in (".env", "docker-compose.yml", "config/cme-web.db", "config/sicherung.db"):
+                        if n in (".env", "docker-compose.yml", "config/telrise.db", "config/sicherung.db"):
                             namen.add(n)
                         elif n not in (".", "", "traefik.yml") and n.split("/")[0] not in VOLUMES:
                             raise Fehler(f"Keine Sicherung dieser Anlage (unbekannter Eintrag {n[:80]})")
@@ -1408,7 +1440,7 @@ class Agent:
                     return 400, {"fehler": "Version muss ein vollständiger Commit-SHA sein"}
                 if sha == env_lesen(self.env_datei).get("IMAGE_TAG"):
                     return 400, {"fehler": "Diese Version läuft bereits."}
-                # main und Images prüft der Auftrag: Die Antwort kommt sofort, ein Zeitlimit von cme-web lässt
+                # main und Images prüft der Auftrag: Die Antwort kommt sofort, ein Zeitlimit von telrise lässt
                 # keinen Auftrag zurück, von dem die Oberfläche nichts weiß.
                 return self._versionsauftrag("update", version=sha)
             if pfad == "/zurueck":
@@ -1515,14 +1547,14 @@ class Agent:
             env = env_lesen(self.env_datei)
             vorher = self._module(env)
             werte = {"COMPOSE_PROFILES": ",".join(an)}
-            # Recorder und cme-web schreiben nur mit WHISPER_URL eine Abschrift; nur bei Änderung schreiben
+            # Recorder und telrise schreiben nur mit WHISPER_URL eine Abschrift; nur bei Änderung schreiben
             whisper = WHISPER_URL if "abschrift" in an else ""
             if (env.get("WHISPER_URL") or "") != whisper:
                 werte["WHISPER_URL"] = whisper
             env_setzen(self.env_datei, werte)
             # Nur die neuen Module und wer eine geänderte Einstellung liest (WHISPER_URL: asterisk, recorder), nicht alle:
             # Compose der Installation und des Agenten rechnen verschiedene Hashes, „up“ mit allen Diensten erzeugte sonst
-            # auch cme-web neu (die Oberfläche wartete gerade auf diese Antwort: „nicht erreichbar“) und Asterisk grundlos.
+            # auch telrise neu (die Oberfläche wartete gerade auf diese Antwort: „nicht erreichbar“) und Asterisk grundlos.
             neu = {MODULE[m] for m in an if m not in vorher}
             neu |= {d for k in werte if k != "COMPOSE_PROFILES" for d in UMGEBUNG_DIENSTE.get(k, ())}
             dienste = [d for d in self._dienste_ohne_agent(env_lesen(self.env_datei)) if d in neu]
@@ -1542,7 +1574,7 @@ class Agent:
 
     def _umgebung_setzen(self, daten):
         """Prüft alle Werte (400), lässt unveränderte weg (alles gleich: 200 ohne Neustart) und legt sonst einen
-        Auftrag an (202): cme-web wird dabei neu erzeugt, die Oberfläche verfolgt den Auftrag."""
+        Auftrag an (202): telrise wird dabei neu erzeugt, die Oberfläche verfolgt den Auftrag."""
         if not isinstance(daten, dict) or not daten:
             return 400, {"fehler": "Keine Werte"}
         werte = {}
@@ -1562,7 +1594,7 @@ class Agent:
         return 202, {"auftrag": a["id"]}
 
     def _auftrag_umgebung(self, a):
-        """.env setzen, betroffene Dienste neu, cme-web gesund und die betroffenen Dienste laufen; sonst alte .env
+        """.env setzen, betroffene Dienste neu, telrise gesund und die betroffenen Dienste laufen; sonst alte .env
         zurück und erneut up -d (falsche HOST_IP, belegter WEB_PORT …)."""
         aid = a["id"]
         werte = self._umgebung_werte.pop(aid, None)
@@ -1582,7 +1614,7 @@ class Agent:
         rc, out = self.docker(self.compose("up", "-d", "--no-deps", *betroffen)) if betroffen else (0, "")
         grund = f"Start fehlgeschlagen: {_ende(out, 300)}" if rc != 0 else ""
         if not grund and not self._gesund_warten(aid):
-            grund = "cme-web meldet sich nicht"
+            grund = "telrise meldet sich nicht"
         if not grund:
             grund = self._laufen_pruefen(aid, betroffen, env)
         if not grund:
@@ -1638,13 +1670,18 @@ def main(argv=None):
     p = argparse.ArgumentParser(description="Dienste-Agent der Anlage")
     p.add_argument("--nachfolger", action="store_true", help="nach 3 s den Agent neu erstellen (Selbst-Update)")
     args = p.parse_args(argv)
-    ziel = Path(os.environ.get("CME_ZIEL", "/opt/cme-anlage"))
+    ziel = Path(os.environ.get("TELRISE_ZIEL") or os.environ.get("CME_ZIEL") or "/opt/telrise")   # CME_ZIEL: Übergang
+    global PROJEKT
+    PROJEKT = projekt_aus_env(ziel / ".env")
     if args.nachfolger:
         time.sleep(3)
         rc, out = docker_ausfuehren(["compose", "-p", PROJEKT, "--project-directory", str(ziel),
                                      "up", "-d", "--no-deps", "agent"])
         print(out, end="")
         return rc
+    umbenannt = env_uebergang(ziel / ".env")
+    if umbenannt:
+        print("Übergang: in .env umbenannt: " + ", ".join(umbenannt), flush=True)
     token = env_lesen(ziel / ".env").get("AGENT_TOKEN") or os.environ.get("AGENT_TOKEN", "")
     if not token:
         print("AGENT_TOKEN fehlt in .env", file=sys.stderr)

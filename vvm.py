@@ -9,7 +9,7 @@ Das Telefon wird an seiner IP-Adresse erkannt (show voice register pool all brie
 die Mailboxen seiner eigenen Leitungen.
 
 Die Telefone sprechen nur einfaches HTTP ohne Anmeldung. Deshalb laeuft der Dienst auf einem
-eigenen Port (CME_PHONE_PORT, Standard 8081), der nur die Pfade /ipphone/... ausliefert.
+eigenen Port (TELRISE_PHONE_PORT, Standard 8081), der nur die Pfade /ipphone/... ausliefert.
 Ueber den normalen Port (Traefik/Login) sind diese Pfade gesperrt.
 
 Wird aus voicemail.register() eingehaengt; Oberflaeche: static/vvm.js (Tab Voicemail).
@@ -28,8 +28,8 @@ from xml.sax.saxutils import escape, quoteattr
 from flask import Response, jsonify, request, send_file
 
 BASE = Path(__file__).resolve().parent
-PHONE_PORT = int(os.environ.get("CME_PHONE_PORT", "8081"))                 # Port im Container
-URL_PORT = int(os.environ.get("CME_PHONE_URL_PORT") or PHONE_PORT)          # Port auf dem Docker-Host
+PHONE_PORT = int(os.environ.get("TELRISE_PHONE_PORT", "8081"))                 # Port im Container
+URL_PORT = int(os.environ.get("TELRISE_PHONE_URL_PORT") or PHONE_PORT)          # Port auf dem Docker-Host
 RTP_PORT = int(os.environ.get("VVM_RTP_PORT", "20480"))
 PREFIX = "/ipphone/vvm"
 RE_ID = re.compile(r"^[\w.+-]{1,64}$")
@@ -424,13 +424,13 @@ def register(app, router, demo: bool, ctx: dict) -> None:
     def serve_phones():
         try:
             from waitress import serve
-            serve(phone_only, host="0.0.0.0", port=PHONE_PORT, threads=4, ident="cme-web-phone")
+            serve(phone_only, host="0.0.0.0", port=PHONE_PORT, threads=4, ident="telrise-phone")
         except ImportError:
             from werkzeug.serving import make_server
             make_server("0.0.0.0", PHONE_PORT, phone_only, threaded=True).serve_forever()
         except OSError as e:
             print(f"Telefon-Dienste: Port {PHONE_PORT} nicht verfügbar ({e})", flush=True)
 
-    if os.environ.get("CME_PHONE_PORT", "") != "0":
+    if os.environ.get("TELRISE_PHONE_PORT", "") != "0":
         threading.Thread(target=serve_phones, daemon=True, name="phone-services").start()
         print(f"Telefon-Dienste (Visual Voicemail): http://0.0.0.0:{PHONE_PORT}{PREFIX}", flush=True)

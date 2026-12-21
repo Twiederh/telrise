@@ -23,7 +23,7 @@ class Uhr:
 
 
 def neu():
-    pfad = Path(tempfile.mkdtemp()) / "cme-chat.db"
+    pfad = Path(tempfile.mkdtemp()) / "telrise-chat.db"
     uhr = Uhr()
     return C.Chat(pfad, uhr=uhr), uhr, pfad
 
@@ -122,8 +122,8 @@ def test_einzelnes_surrogat_abgelehnt():
 
 def test_normalisierung():
     c, _, _ = neu()
-    c.senden("+4961874191283", "22", "Hallo")
-    a = c.abholen("061874191283", 0)
+    c.senden("+4930274191283", "22", "Hallo")
+    a = c.abholen("030274191283", 0)
     check(len(a["nachrichten"]) == 1 and a["nachrichten"][0]["von"] == "74191283",
           "normalisiert gespeichert und gefunden")
 

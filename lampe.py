@@ -3,7 +3,7 @@ lampe.py - Nachrichtenanzeige an den Tischtelefonen, Betrieb ohne CME
 
 Asterisk meldet über AMI, wenn sich in einem Postfach etwas geändert hat (MessageWaiting). Dann bekommt jede Nummer mit
 einem Tischtelefon, deren Anzeige dieses Postfach mitzählt, ein NOTIFY mit der Summe ihrer Postfächer. Kamailio gibt es
-nur an Tischtelefone weiter, die Apps fragen cme-web selbst.
+nur an Tischtelefone weiter, die Apps fragen telrise selbst.
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """
-translation.py - Voice Translation Rules und Translation Profiles fuer cme_web
+translation.py - Voice Translation Rules und Translation Profiles fuer telrise
 
   voice translation-rule <tag>
    rule <1-15> /<muster>/ /<ersetzung>/ [type <von> <nach>] [plan <von> <nach>]
@@ -7,7 +7,7 @@ translation.py - Voice Translation Rules und Translation Profiles fuer cme_web
   voice translation-profile <name>
    translate calling|called|redirect-called <tag>
 
-Die Oberflaeche (static/translation.js) wird von cme_web in index.html eingehaengt.
+Die Oberflaeche (static/translation.js) wird von telrise in index.html eingehaengt.
 """
 
 from __future__ import annotations

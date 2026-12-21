@@ -25,7 +25,7 @@ def pausen(l: dict) -> tuple[int, int]:
 KLINGELN = 60       # Sekunden, einzelner Anschluss ohne Postfach
 UM_CODES = (("21", "immer"), ("61", "keine"), ("67", "besetzt"))     # wie im Festnetz
 CFWD = "service-uri-cfwdall"             # callForwardURI in cisco/vorlagen/*.xml
-KOPF = "; von cme-web erzeugt, Änderungen gehen verloren\n"
+KOPF = "; von telrise erzeugt, Änderungen gehen verloren\n"
 
 
 @dataclass(frozen=True)
@@ -46,7 +46,7 @@ class Daten:
     ersatz: frozenset = frozenset() # Leitungen am Rand, die die Zentrale gerade selbst anmeldet (Ersatz Zentrale,
                                     # anlage_asterisk.ErsatzZentrale): Weg wie ueber_kamailio, mit Anmeldung
     faxe: list | tuple = ()         # Faxnummern (Tabelle fax): nummer, name, mail, abgehend
-    jitsi: list | tuple = ()        # Jitsi-Räume (Dokument cme-jitsi): number, jid (Raum@MUC), name, room
+    jitsi: list | tuple = ()        # Jitsi-Räume (Dokument telrise-jitsi): number, jid (Raum@MUC), name, room
     ki: bool = False                # KI-Empfang an (Dokument ki-empfang „an“ und Modul ki); aus: Ziel ki → Rückfall
     warteschlangen: list | tuple = ()   # warteschlange.py (Dokument warteschlangen)
     musik: list | tuple = ()        # Wartemusik: id, name, shuffle, files
@@ -54,9 +54,9 @@ class Daten:
     umleitungen: dict = field(default_factory=dict)     # Rufumleitung je Anschluss (umleitung.py)
     wahlrechte: dict = field(default_factory=dict)      # Wahlberechtigung je Anschluss, fehlt = unbeschränkt
     telefonbuch: list | tuple = ()  # (Rufnummer, Name) aus dem Telefonbuch für „Namen beim Klingeln“
-    ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn cme-web nicht antwortet)
+    ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn telrise nicht antwortet)
     fuer_nummer: str = "durchwahl"  # Anruf auf fremde Rufnummer: durchwahl (700) | ganz (+496109508700) | aus
-    amt: bool = False               # Amtsholung: 0 vor Nummern nach draußen (Einstellung in cme-anlage)
+    amt: bool = False               # Amtsholung: 0 vor Nummern nach draußen (Einstellung in telrise-anlage)
     passiv: bool = False            # Redundanz (redundanz.py): Der andere Server meldet die Leitungen an
 
 
@@ -75,7 +75,7 @@ def namen(d: Daten) -> dict[str, str]:
 
 
 AUFLEGEN = ["Playback(vm-goodbye)", "Hangup()"]
-HINWEIS = "/etc/asterisk/cme/sounds/rec-notice"    # Ansage "Das Gespräch wird aufgezeichnet" (cme-web schreibt rec-notice.wav)
+HINWEIS = "/etc/asterisk/cme/sounds/rec-notice"    # Ansage "Das Gespräch wird aufgezeichnet" (telrise schreibt rec-notice.wav)
 AUFNAHME_DATEI = "/var/spool/asterisk/aufnahme"    # Eingang des Recorders, so sieht Asterisk ihn (aufnahme.EINGANG_ASTERISK)
 FERTIG = "/usr/local/bin/aufnahme-fertig"          # asterisk/aufnahme-fertig
 ECHOTEST = "*43"    # Testanruf: eigener Ton kommt zurück (fester Kontext echotest, Assistent und Statusseite hören mit)
@@ -269,7 +269,7 @@ def hinweis_an(d: Daten) -> bool:
 
 
 def raum_aufzeichnen(d: Daten, r: dict) -> bool:
-    """Wird dieser Raum aufgezeichnet? Nur im Modus always: im Modus demand schaltet cme-web Gespräche zu, Räume gehören nicht dazu."""
+    """Wird dieser Raum aufgezeichnet? Nur im Modus always: im Modus demand schaltet telrise Gespräche zu, Räume gehören nicht dazu."""
     return bool(r.get("aufzeichnen") and aufnahme_modus(d) == "always")
 
 
@@ -297,17 +297,17 @@ def aufnahme_kontext(d: Daten) -> list[str]:
 
 
 # Bindestrich zuerst: am Ende gilt er in FILTER als Bereich ab @ und fällt weg (in Asterisk 20 geprüft)
-ADRESSE_MERKEN = ["Set(__ADRESSE=${FILTER(-a-z0-9._+@,${PJSIP_HEADER(read,X-CME-Adresse)})})",
+ADRESSE_MERKEN = ["Set(__ADRESSE=${FILTER(-a-z0-9._+@,${PJSIP_HEADER(read,X-Telrise-Adresse)})})",
                   'ExecIf($["${ADRESSE}" = ""]?Hangup(1))',
                   "Set(CALLERID(num)=${ADRESSE})"]
 
 
 def von_adresse(d: Daten) -> list[str]:
-    """[von-adresse]: Anrufe von draußen über eine Adresse (name@<eigene Domain>, Ziel aus X-CME-Ziel). Nur ausdrücklich
+    """[von-adresse]: Anrufe von draußen über eine Adresse (name@<eigene Domain>, Ziel aus X-Telrise-Ziel). Nur ausdrücklich
     erzeugte interne Ziele, kein Muster: Nichts führt nach draußen, an 110/112, *98, *8 oder *43. Anschlüsse und Gruppen
     klingeln über die Marke klingeln, also ohne Gosub(anrufer): Der Anrufer wird nie als Gerät erkannt. Die Adresse
     (vererbt) wird Anrufernummer, so passt auch keine Nummer eines Anschlusses (ein Anrufer sip:21@… ist nicht Anschluss 21);
-    [anrufer] lässt Kanäle mit ADRESSE ohne Rechte, [zum-geraet] gibt sie Kamailio als X-CME-Adresse mit."""
+    [anrufer] lässt Kanäle mit ADRESSE ohne Rechte, [zum-geraet] gibt sie Kamailio als X-Telrise-Adresse mit."""
     ziele = [*((x["nummer"], f"Goto(von-geraet,{x['nummer']},klingeln)") for x in [*d.anschluesse, *d.gruppen]),
              *((m["number"], f"Goto(ivr-{m['id']},s,1)") for m in d.menues),
              *((r["number"], f"Goto(conf-{r['id']},s,1)") for r in d.konferenzen),
@@ -320,7 +320,7 @@ def von_adresse(d: Daten) -> list[str]:
 
 
 def von_jitsi(d: Daten) -> list[str]:
-    """[von-jitsi]: Jigasi ruft aus einer Konferenz an (Kamailio route VON_JIGASI, Ziel aus X-CME-Ziel). Nur Anschlüsse und
+    """[von-jitsi]: Jigasi ruft aus einer Konferenz an (Kamailio route VON_JIGASI, Ziel aus X-Telrise-Ziel). Nur Anschlüsse und
     Gruppen, über die Marke klingeln: nie nach draußen, an 110/112, *98, Menüs oder Räume. JITSI (vererbt) lässt [anrufer]
     den Kanal ohne Rechte eines Anschlusses."""
     out = ["", "; Anrufe von Jigasi (Jitsi-Konferenz): nur Anschlüsse und Gruppen", "[von-jitsi]"]
@@ -355,10 +355,10 @@ def extensions(d: Daten) -> str:
            *(["exten => *98,1,Goto(abfragen,s,1)", "exten => _*98X!,1,Goto(abfragen,${EXTEN:3},1)"] if d.voicemail else []),
            f"exten => {ECHOTEST},1,Goto(echotest,s,1)",
            # Anruf von draußen an name@<eigene Domain>: Kamailio nennt das Ziel (nur Ziffern) und die Adresse des Anrufers.
-           # Ein Gerät, das selbst adresse wählt, kommt ohne X-CME-Ziel an und landet in [von-adresse] beim Auflegen.
-           "exten => adresse,1,Goto(von-adresse,${FILTER(0-9,${PJSIP_HEADER(read,X-CME-Ziel)})},1)",
+           # Ein Gerät, das selbst adresse wählt, kommt ohne X-Telrise-Ziel an und landet in [von-adresse] beim Auflegen.
+           "exten => adresse,1,Goto(von-adresse,${FILTER(0-9,${PJSIP_HEADER(read,X-Telrise-Ziel)})},1)",
            # Jigasi ruft aus einer Konferenz an (nur mit Jitsi-Räumen): Ziel nur Anschlüsse und Gruppen
-           *(["exten => jitsi,1,Goto(von-jitsi,${FILTER(0-9,${PJSIP_HEADER(read,X-CME-Ziel)})},1)"] if d.jitsi else []),
+           *(["exten => jitsi,1,Goto(von-jitsi,${FILTER(0-9,${PJSIP_HEADER(read,X-Telrise-Ziel)})},1)"] if d.jitsi else []),
            # Rufumleitung am Telefon: *21*<Ziel> immer, *61* keine Antwort, *67* besetzt; ohne Ziel aus
            *(f"exten => {code},1,Goto(umleitung-setzen,{art},1)" for c, art in UM_CODES for code in (f"*{c}", f"#{c}#")),
            *(f"exten => _*{c}*!,1,Set(UMZIEL=${{FILTER(0-9+,${{EXTEN:4}})}})\n same => n,Goto(umleitung-setzen,{art},1)" for c, art in UM_CODES),
@@ -386,12 +386,12 @@ def extensions(d: Daten) -> str:
     out += [f"exten => {r['number']},1,Goto(conf-{r['id']},s,1)" for r in d.konferenzen]
     for q in d.warteschlangen:
         out += [f"exten => {q['number']},1,Gosub(anrufer,s,1)", f" same => n,Goto(warteschlange,q{q['id']},1)"]
-    # Jitsi-Räume: Warteraum [cme-confwait] (jitsi.confwait_dialplan) wählt Jigasi über Kamailio, Raum in JITSI_RAUM (vererbt,
+    # Jitsi-Räume: Warteraum [telrise-confwait] (jitsi.confwait_dialplan) wählt Jigasi über Kamailio, Raum in JITSI_RAUM (vererbt,
     # nie aus einer Kopfzeile). Die Aufnahme einer Leitung endet vorher wie vor einem Konferenzraum.
     for j in d.jitsi:
         raum = re.sub(r"[^-a-z0-9._@]", "", str(j["jid"]).lower())
         schritte_ = [*([RAUM_EVENT, "StopMixMonitor()"] if aufnahme_modus(d) else []), f"Set(__JITSI_RAUM={raum})",
-                     "Goto(cme-confwait,confwait,1)"]
+                     "Goto(telrise-confwait,confwait,1)"]
         out += [f"exten => {j['number']},1,{schritte_[0]}", *(f" same => n,{z}" for z in schritte_[1:])]
     for f in d.faxe:            # Fax empfangen (fester Kontext fax-empfang): nie aufgezeichnet, PDF per Mail
         out += [f"exten => {f['nummer']},1,Set(FAXNUM={f['nummer']})", f" same => n,Set(FAXMAIL={_mail(f['mail'])})",
@@ -581,11 +581,11 @@ def direkt_anmelden(d: Daten, l: dict) -> bool:
 
 
 def zentral_weg(host_ip: str, l: dict) -> str:
-    """outbound_proxy einer Leitung über Kamailio (HOST_IP:5080 hinaus). cme-tp: Asterisk lässt beim INVITE die
+    """outbound_proxy einer Leitung über Kamailio (HOST_IP:5080 hinaus). telrise-tp: Asterisk lässt beim INVITE die
     Parameter des AOR-Contacts weg (auch transport=tcp), Kamailio erführe den Transport sonst nur bei der Anmeldung.
-    cme-px: Outbound Proxy des Anbieters (Port wie die Leitung), Kamailio schickt dorthin statt an den Server"""
-    return f"sip:{host_ip}:5064;lr;cme-ln={l['id']}" + (";cme-tp=tcp" if l["transport"] == "tcp" else "") \
-        + (f";cme-px={l['proxy']}" if l.get("proxy") else "")
+    telrise-px: Outbound Proxy des Anbieters (Port wie die Leitung), Kamailio schickt dorthin statt an den Server"""
+    return f"sip:{host_ip}:5064;lr;telrise-ln={l['id']}" + (";telrise-tp=tcp" if l["transport"] == "tcp" else "") \
+        + (f";telrise-px={l['proxy']}" if l.get("proxy") else "")
 
 
 def leitungen_ohne_anmeldung(d: Daten, aufloesen) -> list[tuple[str, int]]:
@@ -642,11 +642,11 @@ def pjsip(d: Daten, host_ip: str, medien_ip: str | None = None) -> str:
         method="tlsv1_2", verify_server="yes", ca_list_path="/etc/ssl/certs"))
     for l in erz:
         n, transport = f"leitung-{l['id']}", f"transport-{l['transport']}"
-        # Am Standort mit Proxy und am Rand geht alles über Kamailio (Port 5064, wie die Geräte); cme-st/cme-ln sagen
+        # Am Standort mit Proxy und am Rand geht alles über Kamailio (Port 5064, wie die Geräte); telrise-st/telrise-ln sagen
         # ihm, wohin
         # Im Ersatz (Tunnel zum Rand lange weg) ist eine Leitung am Rand eine gewöhnliche Leitung über Kamailio
         rand = ueber_rand(d, l)
-        proxy = f"sip:{host_ip}:5064;lr;cme-st={l['standort']};cme-ln={l['id']}" if am_proxy(d, l) or rand else None
+        proxy = f"sip:{host_ip}:5064;lr;telrise-st={l['standort']};telrise-ln={l['id']}" if am_proxy(d, l) or rand else None
         if proxy:         # Asterisk -> Kamailio immer UDP (Port 5064); ins LAN geht der Proxy nach server_uri (transport=...)
             transport = "transport-udp"
         elif ueber_kamailio(d, l):
@@ -681,7 +681,7 @@ def pjsip(d: Daten, host_ip: str, medien_ip: str | None = None) -> str:
         out.append(f"; {text(l['name'])}\n" + endpunkt(n, transport, proxy, RAND_RTP_TIMEOUT if rand else None))
         if direkt_anmelden(d, l):
             # Mehrfachanmeldung am Rand: zweiter Weg hinaus direkt über Kamailio (die Zentrale ist dort ohnehin angemeldet).
-            # [raus] und [notruf] nehmen ihn, wenn der Weg über den Rand scheitert (L_DIREKT), bevor cme-web den
+            # [raus] und [notruf] nehmen ihn, wenn der Weg über den Rand scheitert (L_DIREKT), bevor telrise den
             # Tunnelausfall bemerkt (bis TUNNEL_GESUND)
             out.append(endpunkt(f"{n}-direkt", "transport-leitung", zentral_weg(host_ip, l)))
         # Nachfragen (OPTIONS) nur ohne Anmeldung: Manche Provider antworten nicht, die Leitung gälte dann als tot
@@ -690,10 +690,10 @@ def pjsip(d: Daten, host_ip: str, medien_ip: str | None = None) -> str:
         if not proxy:     # TLS: an der Adresse erkannt
             out.append(_abschnitt(n, type="identify", endpoint=n, match=",".join(h for h in (l["host"], l.get("proxy")) if h)))
         elif not am_proxy(d, l):
-            # Am Rand nennt Kamailio die Leitung immer in X-CME-Amt-Leitung (der Rand erkennt sie an seiner Anmeldung)
+            # Am Rand nennt Kamailio die Leitung immer in X-Telrise-Amt-Leitung (der Rand erkennt sie an seiner Anmeldung)
             # Anfragen ohne line-Parameter: Kamailio nennt die Leitung, ohne Anmeldung nur von ihren Adressen (Datei
             # leitungen), mit Anmeldung nur von der Adresse, die die Anmeldung bestätigt hat (wie früher match=host)
-            out.append(_abschnitt(n, type="identify", endpoint=n, match_header=f"X-CME-Amt-Leitung: {l['id']}"))
+            out.append(_abschnitt(n, type="identify", endpoint=n, match_header=f"X-Telrise-Amt-Leitung: {l['id']}"))
         if auth:
             out.append(_abschnitt(n, type="auth", auth_type="userpass", username=l["benutzer"], password=l["kennwort"]))
         # Am Rand meldet der Rand an (uac_reg), nicht Asterisk; mit Mehrfachanmeldung zusätzlich die Zentrale direkt

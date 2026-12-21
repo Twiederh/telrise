@@ -6,7 +6,7 @@
 #include "kollegen.h"
 #include "chat.h"
 #include "settings.h"
-#include "cmesip.h"
+#include "telrisesip.h"
 #include "features.h"
 #include <mmsystem.h>
 #include <algorithm>
@@ -23,14 +23,14 @@ std::atomic<int> g_pollGeneration{ 0 };
 // Läuft im baresip-Thread: nur kopieren und an den Hauptthread geben
 void Callback(int ev, const char *callId, const char *peer, const char *text, void *)
 {
-	if (ev == CMESIP_LOG) {
+	if (ev == TELRISESIP_LOG) {
 		std::string t = text ? text : "";
 		while (!t.empty() && (t.back() == '\n' || t.back() == '\r'))
 			t.pop_back();
 		Log(t);
 		return;
 	}
-	if (ev == CMESIP_TRACE) {
+	if (ev == TELRISESIP_TRACE) {
 		Log(std::string("SIP ") + (peer ? peer : "") + "\n" + (text ? text : ""));
 		return;
 	}
@@ -58,10 +58,10 @@ std::string BaresipConfig(const Settings &s)
 		"rtp_ports 30000-30999\n"
 		"rtp_timeout 60\n"
 		"opus_bitrate 32000\n"
-		// Video (cmevideo_win.cpp): Kamera über Media Foundation, H.264 über die Windows-Codecs. NV12 ohne
+		// Video (telrisevideo_win.cpp): Kamera über Media Foundation, H.264 über die Windows-Codecs. NV12 ohne
 		// Umwandlung durch baresip (am Mac legte die Umwandlung einen Puffer nur in der Größe des ersten Bildes an).
-		"video_source cmecam," + s.videoDeviceId + "\n"
-		"video_display cmedisp,app\n"
+		"video_source telrisecam," + s.videoDeviceId + "\n"
+		"video_display telrisedisp,app\n"
 		"video_size 1280x720\n"
 		"video_fps 30\n"
 		"videnc_format nv12\n"
@@ -109,7 +109,7 @@ std::string Sip::StatusText() const
 	case RegState::Progress: return "Anmeldung läuft" + ext;
 	case RegState::Failed: return "Anmeldung fehlgeschlagen: " + regText_;
 	default:
-		if (!g_settings.hasCmeWeb() || g_settings.extensionNumber.empty())
+		if (!g_settings.hasTelrise() || g_settings.extensionNumber.empty())
 			return "Nicht eingerichtet – Einstellungen öffnen";
 		return "Nicht angemeldet" + ext;
 	}
@@ -127,7 +127,7 @@ void Sip::Changed()
 void Sip::RefreshVideo(const std::string &id)
 {
 	RunInBackground([id] {
-		bool v = cmesip_call_video_active(id.c_str());   // ruhend angebotenes Video (inactive) zählt nicht
+		bool v = telrisesip_call_video_active(id.c_str());   // ruhend angebotenes Video (inactive) zählt nicht
 		RunOnMain([id, v] {
 			if (Call *x = g_sip.find(id)) {
 				if (x->video != v)
@@ -144,8 +144,8 @@ void Sip::Start()
 	if (started_)
 		return;
 	Settings s = SettingsCopy();
-	std::string software = "CME Phone/" CME_BUILD_NUMBER " (Windows)";
-	int err = cmesip_start(software.c_str(), BaresipConfig(s).c_str(), "g711,libg722,opus,srtp,wasapi", Callback, nullptr);
+	std::string software = "Telrise Softphone/" TELRISE_BUILD_NUMBER " (Windows)";
+	int err = telrisesip_start(software.c_str(), BaresipConfig(s).c_str(), "g711,libg722,opus,srtp,wasapi", Callback, nullptr);
 	if (err) {
 		Log("baresip-Start fehlgeschlagen: " + U(ErrText(err)));
 		reg_ = RegState::Failed;
@@ -154,13 +154,13 @@ void Sip::Start()
 		return;
 	}
 	started_ = true;
-	cmesip_set_trace(true);
-	cmesip_set_video_handler(VideoOnFrame, nullptr);
+	telrisesip_set_trace(true);
+	telrisesip_set_video_handler(VideoOnFrame, nullptr);
 	// Feste Geräte-ID (+sip.instance): Kamailio ersetzt damit die vorige Anmeldung dieses Geräts (RFC 5626)
-	cmesip_set_instance(s.sipInstance.c_str());
-	Log("CME Phone " + g_app.buildText + ", baresip gestartet");
+	telrisesip_set_instance(s.sipInstance.c_str());
+	Log("Telrise Softphone " + g_app.buildText + ", baresip gestartet");
 	StartEventPoll();
-	if (s.hasCmeWeb())
+	if (s.hasTelrise())
 		Provision(true);
 	else
 		ApplyAccount();
@@ -181,15 +181,15 @@ void Sip::Shutdown()
 			TerminateProcess(GetCurrentProcess(), 1);
 		}
 	}).detach();
-	cmesip_unsubscribe(0);
+	telrisesip_unsubscribe(0);
 	Log("Beenden: Abos beendet");
 	if (accountActive_) {
-		cmesip_unregister();
+		telrisesip_unregister();
 		// Abmeldung abschicken lassen (läuft im baresip-Thread)
 		Sleep(700);
 		Log("Beenden: abgemeldet");
 	}
-	cmesip_stop();
+	telrisesip_stop();
 	SetEvent(done);
 	Log("Beendet");
 }
@@ -199,7 +199,7 @@ void Sip::Provision(bool thenApply)
 	if (provisioning_)
 		return;
 	Settings s = SettingsCopy();
-	if (!s.hasCmeWeb() || s.extensionNumber.empty()) {
+	if (!s.hasTelrise() || s.extensionNumber.empty()) {
 		if (thenApply)
 			ApplyAccount();
 		return;
@@ -213,22 +213,22 @@ void Sip::Provision(bool thenApply)
 			bool changed = false;
 			if (r.ok()) {
 				changed = g_settings.apply(r.json);
-				ChatAnAus(r.json["chat"].truthy());   // fehlt das Feld (älteres cme-web): aus
-				std::string st = "Von cme-web übernommen (" + NowText().substr(11, 5) + ")";
+				ChatAnAus(r.json["chat"].truthy());   // fehlt das Feld (älteres telrise): aus
+				std::string st = "Von telrise übernommen (" + NowText().substr(11, 5) + ")";
 				if (r.json["mobile_auth"]["password"].s().empty())
 					st = g_settings.deviceLabel.empty()
-						? "Gerätename fehlt – in cme-web (Tab Softphone → Mobilgeräte) anlegen und hier eintragen"
-						: g_settings.deviceLabel + " ist in cme-web nicht als Mobilgerät angelegt (Tab Softphone → Mobilgeräte)";
+						? "Gerätename fehlt – in telrise (Tab Softphone → Mobilgeräte) anlegen und hier eintragen"
+						: g_settings.deviceLabel + " ist in telrise nicht als Mobilgerät angelegt (Tab Softphone → Mobilgeräte)";
 				{
 					std::lock_guard<std::mutex> l(g_settingsLock);
 					g_settings.provisioningStatus = st;
 				}
-				Log("cme-web: Einstellungen übernommen, Gateway " + g_settings.gatewayHost + ":" +
+				Log("telrise: Einstellungen übernommen, Gateway " + g_settings.gatewayHost + ":" +
 				    std::to_string(g_settings.gatewayPort) + " " + g_settings.transport);
 			} else {
 				std::lock_guard<std::mutex> l(g_settingsLock);
 				g_settings.provisioningStatus = r.error;
-				Log("cme-web: " + r.error);
+				Log("telrise: " + r.error);
 			}
 			if (thenApply || changed || !sip.accountActive_)
 				sip.ApplyAccount();
@@ -247,7 +247,7 @@ void Sip::ApplyAccount()
 	bool wasRegistered = accountActive_ && (reg_ == RegState::Ok || reg_ == RegState::Progress);
 	reg_ = RegState::None;
 	if (accountActive_) {
-		cmesip_remove_account();
+		telrisesip_remove_account();
 		accountActive_ = false;
 	}
 	Changed();
@@ -270,7 +270,7 @@ void Sip::AddAccount()
 {
 	Settings s = SettingsCopy();
 	if (!s.isConfigured() || s.password.empty()) {
-		Log("Kein Konto konfiguriert (Nebenstelle, cme-web, Gerätename prüfen)");
+		Log("Kein Konto konfiguriert (Nebenstelle, telrise, Gerätename prüfen)");
 		Changed();
 		return;
 	}
@@ -301,7 +301,7 @@ void Sip::AddAccount()
 	                        "\";+u.sip!model.ccm.cisco.com=\"503\"";
 	reg_ = RegState::Progress;
 	regText_.clear();
-	int err = cmesip_set_account(aor.c_str(), "cme-srtp=1", hdrParams.c_str(), nullptr);
+	int err = telrisesip_set_account(aor.c_str(), "telrise-srtp=1", hdrParams.c_str(), nullptr);
 	if (err) {
 		Log("Konto-Fehler: " + U(ErrText(err)));
 		reg_ = RegState::Failed;
@@ -320,29 +320,29 @@ void Sip::NetworkChanged()
 	if (!started_)
 		return;
 	Log("Netz geändert – Transporte neu");
-	RunInBackground([] { cmesip_network_changed(); });
+	RunInBackground([] { telrisesip_network_changed(); });
 }
 
 void Sip::OnEvent(const SipEvent &e)
 {
 	Call *c = e.callId.empty() ? nullptr : find(e.callId);
 	switch (e.ev) {
-	case CMESIP_REGISTER_OK:
+	case TELRISESIP_REGISTER_OK:
 		reg_ = RegState::Ok;
 		regText_ = e.text;
 		Log("Angemeldet: " + e.text);
 		DeskStartMonitoring();   // Statusabo des Tischtelefons läuft über dieses Konto
 		break;
-	case CMESIP_REGISTER_FAIL:
+	case TELRISESIP_REGISTER_FAIL:
 		reg_ = RegState::Failed;
 		regText_ = e.text;
 		Log("Anmeldung fehlgeschlagen: " + e.text);
 		break;
-	case CMESIP_UNREGISTERED:
+	case TELRISESIP_UNREGISTERED:
 		if (reg_ == RegState::Ok)
 			reg_ = RegState::None;
 		break;
-	case CMESIP_CALL_INCOMING: {
+	case TELRISESIP_CALL_INCOMING: {
 		if (!c) {
 			Call n;
 			n.id = e.callId;
@@ -361,7 +361,7 @@ void Sip::OnEvent(const SipEvent &e)
 		}
 		break;
 	}
-	case CMESIP_CALL_OUTGOING:
+	case TELRISESIP_CALL_OUTGOING:
 		if (!c) {
 			Call n;
 			n.id = e.callId;
@@ -371,19 +371,19 @@ void Sip::OnEvent(const SipEvent &e)
 			calls_.push_back(n);
 		}
 		break;
-	case CMESIP_CALL_RINGING:
+	case TELRISESIP_CALL_RINGING:
 		if (c) c->state = CallState::Ringing;
 		break;
-	case CMESIP_CALL_PROGRESS:
+	case TELRISESIP_CALL_PROGRESS:
 		if (c) c->state = CallState::Early;
 		break;
-	case CMESIP_CALL_ESTABLISHED:
+	case TELRISESIP_CALL_ESTABLISHED:
 		if (c) {
 			c->state = CallState::Established;
 			c->established = time(nullptr);
 			std::string id = c->id;
 			if (muted_)
-				RunInBackground([id] { cmesip_mute(id.c_str(), true); });
+				RunInBackground([id] { telrisesip_mute(id.c_str(), true); });
 			RefreshVideo(id);
 			if (c->videoAfterSetup) {
 				// Die CME beantwortet das Übernehmen mit dem Stand des gehaltenen Gesprächs (m=video 0), ohne Video
@@ -396,7 +396,7 @@ void Sip::OnEvent(const SipEvent &e)
 			}
 			RunInBackground([id] {
 				char buf[256] = {};
-				if (cmesip_call_info(id.c_str(), buf, sizeof(buf)) == 0) {
+				if (telrisesip_call_info(id.c_str(), buf, sizeof(buf)) == 0) {
 					std::string info = buf;
 					RunOnMain([id, info] {
 						if (Call *x = g_sip.find(id)) {
@@ -409,7 +409,7 @@ void Sip::OnEvent(const SipEvent &e)
 			});
 		}
 		break;
-	case CMESIP_CALL_CLOSED:
+	case TELRISESIP_CALL_CLOSED:
 		if (c) {
 			Log("Gespräch beendet: " + c->remoteURI + (e.text.empty() ? "" : " (" + e.text + ")"));
 			if (c->heldLocal)
@@ -433,19 +433,19 @@ void Sip::OnEvent(const SipEvent &e)
 			calls_.erase(std::remove_if(calls_.begin(), calls_.end(), [&](const Call &x) { return x.id == id; }), calls_.end());
 		}
 		break;
-	case CMESIP_CALL_HOLD:
+	case TELRISESIP_CALL_HOLD:
 		if (c) c->heldRemote = true;
 		break;
-	case CMESIP_CALL_RESUME:
+	case TELRISESIP_CALL_RESUME:
 		if (c) c->heldRemote = false;
 		break;
-	case CMESIP_CALL_MENC:
+	case TELRISESIP_CALL_MENC:
 		Log("Verschlüsselung: " + e.text);
 		break;
-	case CMESIP_NOTIFY:
+	case TELRISESIP_NOTIFY:
 		DeskOnNotify(atoi(e.callId.c_str()), e.text);
 		break;
-	case CMESIP_SUB_CLOSED:
+	case TELRISESIP_SUB_CLOSED:
 		DeskOnSubClosed(atoi(e.callId.c_str()), e.text);
 		break;
 	default:
@@ -466,7 +466,7 @@ std::string Sip::PlaceCall(const std::string &number, bool video)
 		return "desk:" + n;
 	}
 	if (!started_ || !accountActive_) {
-		TrayBalloon(L"CME Phone", L"Nicht angemeldet – Anruf nicht möglich");
+		TrayBalloon(L"Telrise Softphone", L"Nicht angemeldet – Anruf nicht möglich");
 		return "";
 	}
 	std::string target = n.find('@') != std::string::npos ? n : "sip:" + n + "@" + g_settings.cmeHost;
@@ -478,8 +478,8 @@ std::string Sip::PlaceCall(const std::string &number, bool video)
 	char buf[256] = {};
 	// Ohne Video: auf Wunsch Video ruhend anbieten, damit es sich im Gespräch einschalten lässt (Versuch, 16.12.)
 	bool idleVideo = !offerVideo && g_settings.videoEnabled && g_settings.videoIdleOffer;
-	int err = idleVideo ? cmesip_dial_idle_video(target.c_str(), nullptr, buf, sizeof(buf))
-	                    : cmesip_dial(target.c_str(), nullptr, nullptr, offerVideo, buf, sizeof(buf));
+	int err = idleVideo ? telrisesip_dial_idle_video(target.c_str(), nullptr, buf, sizeof(buf))
+	                    : telrisesip_dial(target.c_str(), nullptr, nullptr, offerVideo, buf, sizeof(buf));
 	if (err) {
 		Log("Anruf fehlgeschlagen: " + U(ErrText(err)));
 		TrayBalloon(L"Anruf fehlgeschlagen", ErrText(err));
@@ -496,7 +496,7 @@ std::string Sip::PlaceCall(const std::string &number, bool video)
 		calls_.push_back(c);
 	}
 	if (muted_)
-		cmesip_mute(id.c_str(), true);
+		telrisesip_mute(id.c_str(), true);
 	Log(std::string(offerVideo ? "Videoanruf an " : "Anruf an ") + target);
 	Changed();
 	return id;
@@ -510,7 +510,7 @@ void Sip::Accept(const std::string &id)
 			SetHeld(c.id, true);
 	bool video = g_settings.videoEnabled;
 	RunInBackground([id, video] {
-		int err = cmesip_answer_video(id.c_str(), video);
+		int err = telrisesip_answer_video(id.c_str(), video);
 		if (err)
 			Log("Annehmen fehlgeschlagen: " + U(ErrText(err)));
 	});
@@ -518,7 +518,7 @@ void Sip::Accept(const std::string &id)
 
 void Sip::Hangup(const std::string &id)
 {
-	RunInBackground([id] { cmesip_hangup(id.c_str(), 0); });
+	RunInBackground([id] { telrisesip_hangup(id.c_str(), 0); });
 }
 
 // Abweisen. An die Voicemail: 302 auf die Voicemail-Nummer – CME leitet dann den GANZEN Anruf um (auch bei
@@ -528,14 +528,14 @@ void Sip::Decline(const std::string &id, bool toVoicemail)
 	std::string vm = g_settings.voicemailNumber.empty() ? "" : "sip:" + g_settings.voicemailNumber + "@" + g_settings.cmeHost;
 	RunInBackground([id, toVoicemail, vm] {
 		if (toVoicemail && !vm.empty()) {
-			int err = cmesip_redirect(id.c_str(), vm.c_str());
+			int err = telrisesip_redirect(id.c_str(), vm.c_str());
 			if (!err) {
 				Log("An Voicemail umgeleitet (" + vm + ")");
 				return;
 			}
 			Log("Umleiten an Voicemail fehlgeschlagen: " + U(ErrText(err)) + " – lehne mit besetzt ab");
 		}
-		cmesip_hangup(id.c_str(), toVoicemail ? 486 : 603);
+		telrisesip_hangup(id.c_str(), toVoicemail ? 486 : 603);
 	});
 }
 
@@ -544,7 +544,7 @@ void Sip::Decline(const std::string &id, bool toVoicemail)
 void Sip::SetHeld(const std::string &id, bool held)
 {
 	std::string hdr = std::string("Call-Info: <urn:x-cisco-remotecc:") + (held ? "hold" : "resume") + ">\r\n";
-	int err = cmesip_hold(id.c_str(), held, hdr.c_str());
+	int err = telrisesip_hold(id.c_str(), held, hdr.c_str());
 	if (err) {
 		Log("Halten: " + U(ErrText(err)));
 		return;
@@ -557,16 +557,16 @@ void Sip::SetHeld(const std::string &id, bool held)
 	Changed();
 }
 
-// Gehalten/fortgesetzt an cme-web melden: Für die CME sind alle Apps einer Nummer EIN Pool (MOB…), sie meldet das
-// Halten den anderen Apps nicht. cme-web schickt ihnen dann „Übernehmen“ (Replaces mit Call-ID und Tags).
+// Gehalten/fortgesetzt an telrise melden: Für die CME sind alle Apps einer Nummer EIN Pool (MOB…), sie meldet das
+// Halten den anderen Apps nicht. telrise schickt ihnen dann „Übernehmen“ (Replaces mit Call-ID und Tags).
 void Sip::ReportHeld(const Call &c, bool held)
 {
-	if (!g_settings.hasCmeWeb() || g_settings.deviceLabel.empty())
+	if (!g_settings.hasTelrise() || g_settings.deviceLabel.empty())
 		return;
 	std::string localTag, remoteTag;
 	if (held) {
 		char buf[256] = {};
-		int err = cmesip_call_tags(c.id.c_str(), buf, sizeof(buf));
+		int err = telrisesip_call_tags(c.id.c_str(), buf, sizeof(buf));
 		if (err) {
 			Log("Halten melden: keine Dialog-Tags (" + U(ErrText(err)) + ")");
 			return;
@@ -591,7 +591,7 @@ void Sip::SetMuted(bool muted)
 	muted_ = muted;
 	for (auto &c : calls_) {
 		std::string id = c.id;
-		RunInBackground([id, muted] { cmesip_mute(id.c_str(), muted); });
+		RunInBackground([id, muted] { telrisesip_mute(id.c_str(), muted); });
 	}
 	Changed();
 }
@@ -601,7 +601,7 @@ void Sip::SendDtmf(char key)
 	for (auto &c : calls_)
 		if (c.answered() && !c.heldLocal) {
 			std::string id = c.id;
-			RunInBackground([id, key] { cmesip_send_dtmf(id.c_str(), key); });
+			RunInBackground([id, key] { telrisesip_send_dtmf(id.c_str(), key); });
 			return;
 		}
 }
@@ -623,7 +623,7 @@ void Sip::TakeOver(const HeldLineCall &h)
 	bool isAddress = !user.empty() && user.find_first_not_of("+0123456789*#") != std::string::npos;
 	bool video = isAddress && g_settings.videoEnabled;
 	char buf[256] = {};
-	int err = cmesip_dial(h.remoteURI.c_str(), from.empty() ? nullptr : from.c_str(), rep.c_str(), video, buf, sizeof(buf));
+	int err = telrisesip_dial(h.remoteURI.c_str(), from.empty() ? nullptr : from.c_str(), rep.c_str(), video, buf, sizeof(buf));
 	if (err) {
 		Log("Übernehmen fehlgeschlagen: " + U(ErrText(err)));
 		return;
@@ -652,7 +652,7 @@ void Sip::SetVideo(const std::string &id, bool on)
 	if (!started_)
 		return;
 	RunInBackground([id, on] {
-		int err = cmesip_set_video(id.c_str(), on);
+		int err = telrisesip_set_video(id.c_str(), on);
 		if (err)
 			Log(std::string("Video ") + (on ? "an" : "aus") + " fehlgeschlagen: " + U(ErrText(err)));
 		if (err == ENOTSUP && on)
@@ -671,7 +671,7 @@ void Sip::SetVideoDevice(const std::string &dev)
 {
 	if (!started_)
 		return;
-	RunInBackground([dev] { cmesip_set_video_device(dev.c_str()); });
+	RunInBackground([dev] { telrisesip_set_video_device(dev.c_str()); });
 }
 
 // Lokale Aufnahme (interne Gespräche): "<yyyy-MM-dd HH.mm.ss> <Nummer>.wav" im Aufnahme-Ordner wie am Mac
@@ -693,7 +693,7 @@ void Sip::SetLocalRecording(const std::string &id, bool on)
 				ch = '_';
 		path = U(RecordingsFolder()) + "\\" + stamp + " " + (num.empty() ? "Anruf" : num) + ".wav";
 	}
-	int err = cmesip_record(id.c_str(), on ? path.c_str() : nullptr);
+	int err = telrisesip_record(id.c_str(), on ? path.c_str() : nullptr);
 	if (err) {
 		Log("Lokale Aufnahme: " + U(ErrText(err)));
 		return;
@@ -713,12 +713,12 @@ bool Sip::SetScreen(const std::string &id, const std::string &spec)
 		return false;
 	bool on = !spec.empty();
 	if (on)
-		cmesip_screen_filter((void *)spec.c_str());   // kopiert den Text
+		telrisesip_screen_filter((void *)spec.c_str());   // kopiert den Text
 	int err = 0;
 	if (on && screenCall_ == id)
-		err = cmesip_screen_update((void *)spec.c_str());   // nur die Auswahl wechseln
+		err = telrisesip_screen_update((void *)spec.c_str());   // nur die Auswahl wechseln
 	else
-		err = cmesip_set_screen(id.c_str(), on);
+		err = telrisesip_set_screen(id.c_str(), on);
 	if (err) {
 		Log(std::string("Bildschirm teilen ") + (on ? "an" : "aus") + ": " + U(ErrText(err)));
 		if (on)
@@ -748,10 +748,10 @@ void Sip::SetAudioDevices(const std::string &input, const std::string &output)
 	if (!started_)
 		return;
 	std::string in = input, out = output;
-	RunInBackground([in, out] { cmesip_set_audio_devices(in.c_str(), out.c_str()); });
+	RunInBackground([in, out] { telrisesip_set_audio_devices(in.c_str(), out.c_str()); });
 }
 
-// --- Ereignisse von cme-web (Long-Poll) ---
+// --- Ereignisse von telrise (Long-Poll) ---
 
 void Sip::OnAppEvent(const Json &ev)
 {
@@ -790,7 +790,7 @@ void Sip::StartEventPoll()
 		long long pStand = -1;
 		while (g_pollRunning && g_pollGeneration == gen) {
 			Settings s = SettingsCopy();
-			if (!s.hasCmeWeb() || s.extensionNumber.empty()) {
+			if (!s.hasTelrise() || s.extensionNumber.empty()) {
 				Sleep(5000);
 				continue;
 			}

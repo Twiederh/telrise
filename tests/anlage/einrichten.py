@@ -1,4 +1,4 @@
-"""Testanlage über die Schnittstelle von cme-web einrichten, wie es die Oberfläche macht. Mehrfach aufrufbar."""
+"""Testanlage über die Schnittstelle von telrise einrichten, wie es die Oberfläche macht. Mehrfach aufrufbar."""
 import json
 import os
 import secrets

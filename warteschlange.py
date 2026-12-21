@@ -177,7 +177,7 @@ def register(app, an, demo: bool) -> None:
         return name
 
     def musik_nutzer(d: dict, mid: str) -> list[str]:
-        jitsi = db.get("cme-jitsi", {})
+        jitsi = db.get("telrise-jitsi", {})
         return (["Halten"] if d["halten"] == mid else []) + [q["name"] for q in d["queues"] if q["music"] == mid] + [
             f"Konferenzraum {r['name']}" for r in an.daten().konferenzen if r.get("music") == f"cme-{mid}"] + (
             ["Jitsi-Warteraum"] if isinstance(jitsi, dict) and f"cme-{mid}" in (jitsi.get("wait_music"), jitsi.get("moh")) else [])

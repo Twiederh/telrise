@@ -23,7 +23,7 @@
     <div class="body" style="padding-bottom:0">
       <div class="row">
         <div><label>Nummer prüfen: welche Muster passen?</label>
-          <input id="e164-test" class="mono" placeholder="+4961874191283" autocomplete="off"></div>
+          <input id="e164-test" class="mono" placeholder="+4930274191283" autocomplete="off"></div>
         <div id="e164-test-out" class="mono" style="align-self:end;padding-bottom:8px"></div>
       </div>
     </div>
@@ -38,7 +38,7 @@
             <div><label>Beschreibung</label><input name="description" maxlength="80" placeholder="z. B. Eigene Rufnummern"></div>
           </div>
           <div><label>Muster (eins pro Zeile)</label>
-            <textarea name="entries" rows="3" class="mono" placeholder="+4961874191[2-9]..&#10;0T"
+            <textarea name="entries" rows="3" class="mono" placeholder="+4930274191[2-9]..&#10;0T"
               style="width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:7px;background:transparent;color:inherit"></textarea></div>
         </div>
         <div class="hint">Muster wie bei <span class="mono">destination-pattern</span>: <span class="mono">.</span> eine Ziffer,
@@ -124,7 +124,7 @@
           </tbody></table>
           <form class="f-e164add" data-tag="${esc(m.tag)}">
             <div class="row"><div><label>Muster hinzufügen (mehrere mit Leerzeichen oder Zeilen trennen)</label>
-              <input name="entries" class="mono" placeholder="+4961874191299"></div>
+              <input name="entries" class="mono" placeholder="+4930274191299"></div>
               <div style="align-self:end"><button class="small primary" type="submit">Hinzufügen</button></div></div>
           </form>`}
           <div class="msg" id="m-e164-${esc(m.tag)}"></div></div></td></tr>` : ""}`;

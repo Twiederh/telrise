@@ -5,11 +5,11 @@ SUBSCRIBE Event: dialog abonniert haben ("show shared-line details"). Den Teilne
 From-URI des Abos und sucht seinen Dial-Peer über den Host darin – das Abo muss also nicht vom Gerät selbst
 kommen, es muss nur dessen IP im From tragen. Die INVITEs schickt CME dann direkt an das Gerät.
 
-Cisco-Telefone und CME Phone abonnieren selbst. Für jedes andere angemeldete Gerät auf einer Shared Line, das
+Cisco-Telefone und Telrise Softphone abonnieren selbst. Für jedes andere angemeldete Gerät auf einer Shared Line, das
 CME nicht als Teilnehmer führt, hält dieser Dienst stellvertretend das Abo: SUBSCRIBE mit der Geräte-IP im
 From, NOTIFYs bestätigen, rechtzeitig erneuern, beim Abmelden des Geräts beenden.
 
-Mobilgeräte (iPhone/iPad, CME Phone) einer Rufnummer: Die Apps melden sich nur an Flexisip an (Push-Gateway).
+Mobilgeräte (iPhone/iPad, Telrise Softphone) einer Rufnummer: Die Apps melden sich nur an Flexisip an (Push-Gateway).
 Flexisip reicht ihre REGISTER hierher weiter; dieser Dienst prüft das Passwort des Pools MOB<Nummer> und
 antwortet. Für CME meldet er EINEN Pool MOB<Nummer> mit Flexisip als Ziel an und hält dafür das Shared-Line-
 Abo (From = IP von Flexisip). Klingelt die Nummer, schickt CME das INVITE an Flexisip, und Flexisip weckt
@@ -52,7 +52,7 @@ APP_MAX_EXPIRES = 7 * 24 * 3600
 GESPRAECH_MAX = 8 * 3600     # Gespräche an Adressen ohne gemeldetes Ende werden danach vergessen
 CHECK_EVERY = 60          # so oft wird die Router-Konfiguration verglichen
 MISSING_ROUNDS = 2        # erst abonnieren, wenn das Gerät so oft hintereinander als Teilnehmer fehlt
-# Diese Geräte abonnieren selbst (Cisco-Telefone; Jabber/CME Phone haben Gerätenamen CSF…)
+# Diese Geräte abonnieren selbst (Cisco-Telefone; Jabber/Telrise Softphone haben Gerätenamen CSF…)
 SELF_SUBSCRIBING = re.compile(r"^(\d{4}|CiscoMobile|CIPC)", re.I)
 CISCO_SUPPORTED = ("replaces,join,sdp-anat,norefersub,resource-priority,extended-refer,X-cisco-callinfo,"
                    "X-cisco-serviceuri,X-cisco-escapecodes,X-cisco-service-control,X-cisco-srtp-fallback,"
@@ -149,7 +149,7 @@ def authorization(challenge: str, method: str, uri: str, user: str, password: st
 
 
 def parse_shared_users(out: str) -> dict[str, set[str]]:
-    """show shared-line details -> {"+4961…": {"192.168.11.46", …}}"""
+    """show shared-line details -> {"+4961…": {"192.168.20.46", …}}"""
     res: dict[str, set[str]] = {}
     cur = None
     for line in out.splitlines():
@@ -167,7 +167,7 @@ def wanted(dns: dict, pools: dict, brief: dict, users: dict[str, set[str]]) -> l
     """Geräte auf Shared Lines, die nicht selbst abonnieren: [{number, ip, pool}]"""
     out = []
     for tag, p in pools.items():
-        # Jabber/CME Phone (CSF…) abonnieren selbst; Mobilgeräte-Pools (MOB…) übernimmt dieser Dienst
+        # Jabber/Telrise Softphone (CSF…) abonnieren selbst; Mobilgeräte-Pools (MOB…) übernimmt dieser Dienst
         if SELF_SUBSCRIBING.match(p.get("type", "")) or p.get("device_id", "").upper().startswith("CSF"):
             continue
         b = brief.get(tag) or {}
@@ -216,16 +216,16 @@ class Reg:
 
     def __init__(self, number: str, device: str, username: str, password: str):
         self.number, self.device, self.username, self.password = number, device, username, password
-        # Call-ID je Pool fest, CSeq aus der Uhrzeit: Nach einem Neustart von cme-web ist das REGISTER für die CME eine
+        # Call-ID je Pool fest, CSeq aus der Uhrzeit: Nach einem Neustart von telrise ist das REGISTER für die CME eine
         # Auffrischung. Mit neuer Call-ID galten zwei Anmeldungen, und die CME nahm den Pool bis zum Ablauf der alten
         # (bis 10 min) von der Shared Line – die Apps klingelten solange nicht.
-        self.call_id = hashlib.md5(f"cme-web-reg:{device}".encode()).hexdigest()[:16]
+        self.call_id = hashlib.md5(f"telrise-reg:{device}".encode()).hexdigest()[:16]
         self.tag, self.cseq = _rnd(9), int(time.time())
         self.state, self.error, self.since, self.next = "neu", "", 0.0, 0.0
 
 
 class Agent:
-    def __init__(self, cme: str, host: str, port: int, flexisip: str = "", credentials=None, realm: str = "cme-web"):
+    def __init__(self, cme: str, host: str, port: int, flexisip: str = "", credentials=None, realm: str = "telrise"):
         self.cme, self.host, self.port = cme, host, port
         self.flexisip = flexisip                      # "IP:Port" von Flexisip (Contact der Mobilgeräte-Pools)
         self.credentials = credentials or (lambda name: {})   # Mobilgerät: Name -> {number, password}
@@ -233,7 +233,7 @@ class Agent:
         self.regs: dict[str, Reg] = {}
         self.nonces: dict[str, float] = {}
         self.app_regs: dict[str, float] = {}          # Nummer -> letzte erfolgreiche App-Anmeldung
-        # Mobilgerät (Anmeldename, klein) -> {name, number, time, expires, ip, ua}; für die Anzeige in cme-web
+        # Mobilgerät (Anmeldename, klein) -> {name, number, time, expires, ip, ua}; für die Anzeige in telrise
         self.app_devices: dict[str, dict] = {}
         self.subs: dict[tuple[str, str], Sub] = {}
         # presence-Abos je DN (Gesprächszustand für die Besetztanzeige); eigene Sperre, weil die NOTIFYs während
@@ -336,7 +336,7 @@ class Agent:
             return False
 
     def _dialog_abo(self, msg: str, addr, abos=None) -> None:
-        """SUBSCRIBE Event: dialog oder presence eines Tischtelefons, von Kamailio (X-CME-Geraet) -> cisco_dialog, cisco_blf"""
+        """SUBSCRIBE Event: dialog oder presence eines Tischtelefons, von Kamailio (X-Telrise-Geraet) -> cisco_dialog, cisco_blf"""
         if not self._von_kamailio(addr):
             self._reply(msg, addr, "403 Forbidden")
             return
@@ -370,7 +370,7 @@ class Agent:
             return
         try:
             with self.cisco.lock:
-                self.senden(self.cisco.angenommen(_header(msg, "X-CME-Call"), _header(msg, "X-CME-Geraet")))
+                self.senden(self.cisco.angenommen(_header(msg, "X-Telrise-Call"), _header(msg, "X-Telrise-Geraet")))
         except Exception as e:  # noqa: BLE001
             print(f"sharedline: angenommen: {type(e).__name__}", flush=True)
 
@@ -411,14 +411,14 @@ class Agent:
                     self._app_register(msg, addr)
                 except Exception:  # noqa: BLE001
                     self._reply(msg, addr, "500 Server Internal Error")
-            elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-cme-app":
+            elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-telrise-app":
                 # Kamailio meldet eine erfolgreiche Anmeldung einer App (Digest prüft Kamailio selbst)
                 self._reply_ok(msg, addr)
                 if self._von_kamailio(addr):
                     self._app_registered(msg)
-            elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-cme-angenommen":
+            elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-telrise-angenommen":
                 self._angenommen(msg, addr)
-            elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-cme-gespraech":
+            elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-telrise-gespraech":
                 # Kamailio meldet Beginn/Ende eines Gesprächs einer App an eine Adresse (läuft an Asterisk/CME vorbei)
                 self._reply_ok(msg, addr)
                 if self._von_kamailio(addr):
@@ -513,7 +513,7 @@ class Agent:
         if not ok:
             if not known:
                 self._reply(msg, addr, "403 Forbidden",
-                            ["Warning: 399 cme-web \"Gerät in cme-web nicht angelegt oder andere Nummer\""])
+                            ["Warning: 399 telrise \"Gerät in telrise nicht angelegt oder andere Nummer\""])
                 return
             nonce = _rnd(24)
             self.nonces[nonce] = now
@@ -536,21 +536,21 @@ class Agent:
         self._reply(msg, addr, "200 OK", extra)
 
     def _app_registered(self, msg: str) -> None:
-        """Anmeldung einer App, gemeldet von Kamailio (X-CME-Device/-Number/-Expires/-Source/-UA)."""
-        name = _header(msg, "X-CME-Device").strip()
-        number = _header(msg, "X-CME-Number").strip()
+        """Anmeldung einer App, gemeldet von Kamailio (X-Telrise-Device/-Number/-Expires/-Source/-UA)."""
+        name = _header(msg, "X-Telrise-Device").strip()
+        number = _header(msg, "X-Telrise-Number").strip()
         if not name or not number:
             return
         try:
-            expires = min(int(_header(msg, "X-CME-Expires") or 600), APP_MAX_EXPIRES)
+            expires = min(int(_header(msg, "X-Telrise-Expires") or 600), APP_MAX_EXPIRES)
         except ValueError:
             expires = 600
         now = time.time()
         if expires:
             self.app_regs[number] = now
         self.app_devices[name.lower()] = {"name": name, "number": number, "time": now, "expires": expires,
-                                          "ip": _header(msg, "X-CME-Source").strip(),
-                                          "ua": _header(msg, "X-CME-UA")[:60]}
+                                          "ip": _header(msg, "X-Telrise-Source").strip(),
+                                          "ua": _header(msg, "X-Telrise-UA")[:60]}
         if self.on_app_reg:
             self.on_app_reg(name, expires > 0)
 
@@ -587,7 +587,7 @@ class Agent:
         ziel = re.sub(r"[^0-9+*#]", "", ziel)
         cid = _rnd(8)
         return self._an_geraet(geraet, "REFER", [
-            f"Refer-To: cid:{cid}", f"Referred-By: <sip:cme-web@{self.host}:{self.port}>", "Require: norefersub",
+            f"Refer-To: cid:{cid}", f"Referred-By: <sip:telrise@{self.host}:{self.port}>", "Require: norefersub",
             f"Content-Id: {cid}", "Content-Type: application/x-cisco-remotecc-request+xml"],
             '<?xml version="1.0" encoding="UTF-8"?>\n<x-cisco-remotecc-request>\n<cfwdallupdate>\n'
             f"<linenumber>{int(leitung)}</linenumber>\n<fwdaddress>{ziel}</fwdaddress>\n"
@@ -599,15 +599,15 @@ class Agent:
         if not nummer or ":" not in self.flexisip:
             return False
         ziel, _, zport = self.flexisip.rpartition(":")
-        call_id = f"{_rnd(16)}@cme-web"
+        call_id = f"{_rnd(16)}@telrise"
         msg = "\r\n".join([
             f"{methode} sip:{nummer}@{self.realm} SIP/2.0",
             f"Via: SIP/2.0/UDP {self.host}:{self.port};branch=z9hG4bK{_rnd()};rport",
-            f"From: <sip:cme-web@{self.realm}>;tag={_rnd(8)}",
+            f"From: <sip:telrise@{self.realm}>;tag={_rnd(8)}",
             f"To: <sip:{nummer}@{self.realm}>",
             f"Call-ID: {call_id}", f"CSeq: 1 {methode}", "Max-Forwards: 70",
-            f"Contact: <sip:cme-web@{self.host}:{self.port}>",
-            f"X-CME-Geraet: {geraet}", *kopf, f"Content-Length: {len(inhalt)}", "", inhalt])
+            f"Contact: <sip:telrise@{self.host}:{self.port}>",
+            f"X-Telrise-Geraet: {geraet}", *kopf, f"Content-Length: {len(inhalt)}", "", inhalt])
         ev, box = threading.Event(), []
         self.waiting[(call_id, 1)] = (ev, box)
         try:
@@ -620,10 +620,10 @@ class Agent:
         return bool(box) and box[0].split()[1].startswith("2")
 
     def _gespraech(self, msg: str) -> None:
-        """Beginn oder Ende eines Gesprächs einer App an eine Adresse (X-CME-Number/-Call/-Zustand)."""
-        number = _header(msg, "X-CME-Number").strip()
-        call_id = _header(msg, "X-CME-Call").strip()
-        zustand = _header(msg, "X-CME-Zustand").strip().lower()
+        """Beginn oder Ende eines Gesprächs einer App an eine Adresse (X-Telrise-Number/-Call/-Zustand)."""
+        number = _header(msg, "X-Telrise-Number").strip()
+        call_id = _header(msg, "X-Telrise-Call").strip()
+        zustand = _header(msg, "X-Telrise-Zustand").strip().lower()
         if not number or not call_id or zustand not in ("beginn", "ende"):
             return
         self.gespraeche_abraeumen()
@@ -745,7 +745,7 @@ class Agent:
             f"Expires: {expires}",
             f"Contact: <{s.contact or f'sip:{s.number}@{self.host}:{self.port}'};transport=udp>",
             "Allow: ACK,BYE,CANCEL,INVITE,NOTIFY,OPTIONS,REFER,REGISTER,UPDATE,SUBSCRIBE",
-            "User-Agent: cme-web-shared-line",
+            "User-Agent: telrise-shared-line",
             "Content-Length: 0", "", ""])
         ev, box = threading.Event(), []
         self.waiting[(s.call_id, s.cseq)] = (ev, box)
@@ -835,8 +835,8 @@ class Agent:
                     neu.append(n)
                     # From und Contact wie in tools/cme_praesenz_probe.py (gegen die echte CME geprüft); der Contact
                     # darf nicht der eines Shared-Line-Teilnehmers (sip:<DN>@host:port) sein
-                    s.von = f"sip:cme-web@{self.host}"
-                    s.contact = f"sip:cme-web@{self.host}:{self.port}"
+                    s.von = f"sip:telrise@{self.host}"
+                    s.contact = f"sip:telrise@{self.host}:{self.port}"
                     s.event, s.accept = "presence", "application/pidf+xml"
                     self.pres[n] = s
             faellig = [s for s in self.pres.values() if now >= s.next]
@@ -906,12 +906,12 @@ class Agent:
 
 
 def register(app, router, demo: bool, cfgdir: Path) -> None:
-    from cme_web import parse_pool_brief, parse_voice_register_config
+    from telrise import parse_pool_brief, parse_voice_register_config
 
     db = open_db(cfgdir)
     # Anmeldungen der Mobilgeräte: gelten bis zu 7 Tage, die App erneuert sie im Hintergrund nicht - nach einem
-    # Neustart von cme-web sonst bis zum nächsten Öffnen der App unbekannt (Dokument cme-sharedline-apps)
-    ohne_cme = app.config["ANLAGE"].name != "cme"          # dann nur die Anmeldungen der Apps (x-cme-app)
+    # Neustart von telrise sonst bis zum nächsten Öffnen der App unbekannt (Dokument telrise-sharedline-apps)
+    ohne_cme = app.config["ANLAGE"].name != "cme"          # dann nur die Anmeldungen der Apps (x-telrise-app)
     cme = "" if ohne_cme else os.environ.get("CME_HOST", "").strip()
     host = os.environ.get("SHARED_LINE_HOST", "").strip() or os.environ.get("VM_HOST_IP", "").strip()
     port = int(os.environ.get("SHARED_LINE_PORT", "5074") or 5074)
@@ -920,13 +920,13 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     # Adresse. Ohne B2BUA_PORT (alter Aufbau): der Flexisip-Proxy (SIP_GW_PORT).
     mob_port = os.environ.get("B2BUA_PORT", "").strip() or os.environ.get("SIP_GW_PORT", "5062") or "5062"
     flexisip = f"{os.environ.get('VM_HOST_IP', '').strip()}:{mob_port}" if os.environ.get("VM_HOST_IP", "").strip() else ""
-    realm = os.environ.get("SIP_DOMAIN", "").strip() or "cme-web"
+    realm = os.environ.get("SIP_DOMAIN", "").strip() or "telrise"
     info = {"agent": None, "error": "", "last": 0.0, "candidates": []}
     abos = blf = None
     if ohne_cme:
         app.config["SHAREDLINE_AGENT"] = lambda: info["agent"]   # cisco_web: Neustart der Tischtelefone
         # Leitungsanzeige der Cisco-Telefone: Abos hier, die Gespräche meldet anlage_asterisk (cisco_dialog.Quelle).
-        # Die Abos gelten über einen Neustart von cme-web hinaus (Datei im Konfigurationsordner, nicht in der Demo)
+        # Die Abos gelten über einen Neustart von telrise hinaus (Datei im Konfigurationsordner, nicht in der Demo)
         abos = app.config["CISCO_DIALOG"] = cisco_dialog.Abos(
             lambda geraet: str((credentials(geraet) or {}).get("number", "")).strip(), host, port, realm,
             datei=None if demo else Path(cfgdir) / "cisco-dialog-abos.json")
@@ -993,7 +993,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
 
     def settings() -> dict:
         s = {"enabled": True}
-        s.update(db.get("cme-sharedline", {}))
+        s.update(db.get("telrise-sharedline", {}))
         return s
 
     def check() -> None:
@@ -1021,7 +1021,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
             try:
                 if info["agent"] is None and (cme or ohne_cme) and host:
                     a = Agent(cme, host, port, flexisip, credentials, realm)
-                    a.app_devices = db.get("cme-sharedline-apps", a.app_devices)
+                    a.app_devices = db.get("telrise-sharedline-apps", a.app_devices)
                     if not ohne_cme:
                         a.on_held = lambda number, d, holder: notify("held", number, d, holder)
                         a.on_held_end = lambda number, call_id: notify("held_end", number, {"call_id": call_id}, "")
@@ -1040,7 +1040,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                     a.gespraeche_abraeumen()
                 if a and a.app_devices != info.get("apps_saved"):
                     info["apps_saved"] = json.loads(json.dumps(a.app_devices))
-                    db.put("cme-sharedline-apps", info["apps_saved"])
+                    db.put("telrise-sharedline-apps", info["apps_saved"])
                 info["error"] = ""
             except Exception as e:  # noqa: BLE001
                 info["error"] = str(e)[:300]
@@ -1069,7 +1069,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         d = request.get_json(force=True) or {}
         s = settings()
         s["enabled"] = bool(d.get("enabled"))
-        db.put("cme-sharedline", s)
+        db.put("telrise-sharedline", s)
         if not s["enabled"] and info["agent"]:
             threading.Thread(target=info["agent"].stop_all, daemon=True).start()
         else:

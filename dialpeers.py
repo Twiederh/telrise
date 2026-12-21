@@ -1,7 +1,7 @@
 """
 dialpeers.py - Dial-Peers, SIP-Tenants und SIP-Profile bearbeiten (Tab "Dial-Peers & Trunks")
 
-Beide werden als Konfigurationstext bearbeitet (so wie in der running-config, ohne Kopfzeile). cme-web vergleicht
+Beide werden als Konfigurationstext bearbeitet (so wie in der running-config, ohne Kopfzeile). telrise vergleicht
 mit dem Stand am Router und schickt nur die Unterschiede:
   weggefallene Zeilen  -> "no <zeile>"  (bzw. bei "no xyz" -> "xyz")
   neue Zeilen          -> "<zeile>"
@@ -36,7 +36,7 @@ GLOBALS = {"voip": "voice service voip", "regglobal": "voice register global", "
 RE_TAG = {"uri": r"[A-Za-z0-9_.\-]{1,32}", "global": "|".join(GLOBALS)}
 RE_FORBIDDEN = re.compile(r"^(end|exit|do|!|configure|interface|router|line|username|enable|aaa|crypto(?! signaling)|no dial-peer|"
                           r"no voice class)\b", re.I)
-CME_DESC = re.compile(r"\(cme-web\)|Asterisk|cme-recorder")
+CME_DESC = re.compile(r"\(telrise\)|Asterisk|telrise-recorder")
 
 
 class DPError(ValueError):

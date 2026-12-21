@@ -11,8 +11,8 @@ def check(cond, msg):
 
 HOST = "10.0.0.5"
 ENV = {"CME_HOST": "10.0.0.4", "CME_USER": "u", "CME_PASSWORD": "p", "VM_HOST_IP": HOST, "VM_AMI_SECRET": "s",
-       "SIP_DOMAIN": "cme.local", "CME_WEB_PASS": "x", "SIP_GW_NAME": "gw.example.de", "SIP_PUBLIC_DOMAIN": "example.de",
-       "CME_PUBLIC_URL": "https://cme.example.de"}
+       "SIP_DOMAIN": "cme.local", "TELRISE_WEB_PASS": "x", "SIP_GW_NAME": "gw.example.de", "SIP_PUBLIC_DOMAIN": "example.de",
+       "TELRISE_PUBLIC_URL": "https://telrise.example.de"}
 
 FULL = r"""
 voice service voip
@@ -64,11 +64,11 @@ by = lambda rows: {r["id"]: r for r in rows}
 # Alles eingerichtet
 r = by(S.evaluate(ENV, FULL, apns=True, cert={"names": ["gw.example.de"], "days": 60, "issuer": "LE"},
                   dns={"all_ok": True, "domains": [{}], "gateway": "gw.example.de", "gateway_ips": ["1.2.3.4"]}))
-for k in ("env", "cme", "cert", "dns", "apns", "cme-trusted", "cme-codec", "cme-voicemail", "cme-ext", "cme-callback", "cme-jitsi"):
+for k in ("env", "cme", "cert", "dns", "apns", "cme-trusted", "cme-codec", "telrise-voicemail", "cme-ext", "cme-callback", "telrise-jitsi"):
     check(r[k]["state"] == "ok", f"{k} ok ({r[k]['detail']})")
 check(r["cme-trusted"]["detail"].startswith(HOST), "Trusted über das Netz 10.0.0.0/24 erkannt")
-check(r["cme-trunks"]["state"] == "info" and "ohne: 100" in r["cme-trunks"]["detail"]
-      and "8191" not in r["cme-trunks"]["detail"], "Trunks: Webex ohne media-class, Asterisk-Dial-Peer kein Trunk")
+check(r["telrise-trunks"]["state"] == "info" and "ohne: 100" in r["telrise-trunks"]["detail"]
+      and "8191" not in r["telrise-trunks"]["detail"], "Trunks: Webex ohne media-class, Asterisk-Dial-Peer kein Trunk")
 check(not any(x.get("fix") for x in r.values()), "nichts einzurichten")
 check(r["router"]["state"] == "manual" and "UDP 5060 → 5067" in r["router"]["detail"], "Router: Anleitung mit Ports")
 
@@ -77,8 +77,8 @@ EMPTY = "voice service voip\n allow-connections sip to sip\ndial-peer voice 1 vo
 r = by(S.evaluate(ENV, EMPTY))
 for k in ("cme-trusted", "cme-codec", "cme-ext", "cme-callback"):
     check(r[k]["state"] == "bad" and r[k].get("fix"), f"{k} fehlt, Einrichten angeboten")
-check(r["cme-voicemail"]["state"] == "warn" and r["cme-voicemail"]["tab"] == "voicemail", "Voicemail: Verweis auf den Tab")
-check(r["cme-jitsi"]["state"] == "off" and r["cme-trunks"]["state"] == "off", "Jitsi und Aufzeichnung aus")
+check(r["telrise-voicemail"]["state"] == "warn" and r["telrise-voicemail"]["tab"] == "voicemail", "Voicemail: Verweis auf den Tab")
+check(r["telrise-jitsi"]["state"] == "off" and r["telrise-trunks"]["state"] == "off", "Jitsi und Aufzeichnung aus")
 check(r["cert"]["state"] == "bad" and r["apns"]["state"] == "bad", "Zertifikat und APNs fehlen")
 
 ext = S.fix_lines("cme-ext", EMPTY, ENV)
@@ -119,9 +119,9 @@ check(r["env"]["state"] == "info", "Umgebung: Hinweis auf leere Werte für drau�
 
 # Umgebung und Anmeldung
 check(S.env_check({})["state"] == "bad", "leere Umgebung")
-check(S.env_check({**ENV, "OIDC_PROVIDERS": "pocketid"})["state"] == "warn", "OIDC ohne CME_SECRET_KEY")
+check(S.env_check({**ENV, "OIDC_PROVIDERS": "pocketid"})["state"] == "warn", "OIDC ohne TELRISE_SECRET_KEY")
 o = S.oidc_row({**ENV, "OIDC_PROVIDERS": "pocketid, authentik"})
-check(o["state"] == "manual" and "https://cme.example.de/auth/callback/authentik" in o["detail"], "Redirect-URIs")
+check(o["state"] == "manual" and "https://telrise.example.de/auth/callback/authentik" in o["detail"], "Redirect-URIs")
 check(S.oidc_row({})["state"] == "bad", "ohne Anmeldung")
 
 # Zertifikat
@@ -275,7 +275,7 @@ if not ohne_flask:
     check(x["state"] == "warn" and x["detail"] ==
           "Von 203.0.113.7 aus nicht erreichbar: TCP 443, 5060. Portweiterleitung im Router prüfen.", f"Ports zu ({x})")
 
-# Leitungen vor der CME (Tab Leitungen): Trunk cme-web <-> CME über Kamailio :5065
+# Leitungen vor der CME (Tab Leitungen): Trunk telrise <-> CME über Kamailio :5065
 TK = FULL.replace("dial-peer voice 1 voip\n session target dns:sipconnect.sipgate.de\n",
                   "voice translation-rule 1\n /^0/ //\nvoice translation-rule 6\n /^/ /0/\n"
                   "voice translation-profile stripzero\n translate called 1\n translate calling 6\n"
@@ -283,44 +283,44 @@ TK = FULL.replace("dial-peer voice 1 voip\n session target dns:sipconnect.sipgat
                   " max-conn 4\n session target dns:sipconnect.sipgate.de\n translation-profile outgoing stripzero\n"
                   " voice-class sip asserted-id ppi\n voice-class sip options-keepalive\n voice-class codec 2\n")
 r = by(S.evaluate(ENV, TK))
-check(r["cme-trunk"]["state"] == "off" and not r["cme-trunk"].get("fix") and r["cme-trunk"]["tab"] == "trunk",
-      "cme-trunk aus ohne aktive Leitung")
-check(r["cme-trunk"]["title"] == "Trunk zu cme-web (Leitungen, Kamailio :5065)", "Titel")
+check(r["telrise-trunk"]["state"] == "off" and not r["telrise-trunk"].get("fix") and r["telrise-trunk"]["tab"] == "trunk",
+      "telrise-trunk aus ohne aktive Leitung")
+check(r["telrise-trunk"]["title"] == "Trunk zu telrise (Leitungen, Kamailio :5065)", "Titel")
 r = by(S.evaluate(ENV, TK, trunk_aktiv=True))
-check(r["cme-trunk"]["state"] == "bad" and r["cme-trunk"].get("fix"), f"fehlt -> Einrichten ({r['cme-trunk']})")
-tl = S.fix_lines("cme-trunk", TK, ENV)
+check(r["telrise-trunk"]["state"] == "bad" and r["telrise-trunk"].get("fix"), f"fehlt -> Einrichten ({r['telrise-trunk']})")
+tl = S.fix_lines("telrise-trunk", TK, ENV)
 print("  " + "\n  ".join(tl))
-check("voice class uri CMEWEB-TRUNK sip" in tl and r" pattern 10\.0\.0\.5:5065" in tl, "URI-Klasse auf Kamailio :5065")
+check("voice class uri TELRISE-TRUNK sip" in tl and r" pattern 10\.0\.0\.5:5065" in tl, "URI-Klasse auf Kamailio :5065")
 i_ein = tl.index("dial-peer voice 5065 voip")
 ein = tl[i_ein:]
-check(" incoming uri via CMEWEB-TRUNK" in ein and " voice-class codec 2" in ein and " dtmf-relay rtp-nte" in ein
-      and " description cme-web Leitungen eingehend" in ein, "eingehender Dial-Peer")
+check(" incoming uri via TELRISE-TRUNK" in ein and " voice-class codec 2" in ein and " dtmf-relay rtp-nte" in ein
+      and " description telrise Leitungen eingehend" in ein, "eingehender Dial-Peer")
 i_aus = tl.index("dial-peer voice 5069 voip") if "dial-peer voice 5069 voip" in tl else \
     next(i for i, l in enumerate(tl) if l.startswith("dial-peer voice") and i > i_ein)
 aus = tl[i_aus:]
 # Aufzeichnung (SIPREC) auch für Anrufe von draußen: media-class wie am Dial-Peer zum Anbieter
 check(" media-class 8999" in tl[i_ein:i_aus], "eingehend mit media-class 8999")
-for z in (" description cme-web Leitungen abgehend", " corlist outgoing intern", " destination-pattern 0T",
+for z in (" description telrise Leitungen abgehend", " corlist outgoing intern", " destination-pattern 0T",
           " media-class 8999", " voice-class sip asserted-id ppi", " voice-class sip options-keepalive",
           " preference 2", " session protocol sipv2", " session target ipv4:10.0.0.5:5065", " session transport udp",
-          " voice-class codec 2", " translation-profile outgoing CMEWEB-TRUNK"):
+          " voice-class codec 2", " translation-profile outgoing TELRISE-TRUNK"):
     check(z in aus, f"abgehend: {z.strip()}")
 check(not any("stripzero" in z for z in tl) and not any("translate calling" in z for z in tl),
       "stripzero und calling-Übersetzung kommen nicht mit")
-check("voice translation-profile CMEWEB-TRUNK" in tl and " translate called 1" in tl, "nur translate called 1")
+check("voice translation-profile TELRISE-TRUNK" in tl and " translate called 1" in tl, "nur translate called 1")
 check(not any("dns:" in z or "tenant" in z for z in aus), "kein Ziel und kein Tenant des Anbieters")
 # eingerichtet -> OK, Einrichten abgelehnt
 fertig = TK + "\n".join(tl) + "\n"
 r = by(S.evaluate(ENV, fertig, trunk_aktiv=True))
-check(r["cme-trunk"]["state"] == "ok", f"eingerichtet -> ok ({r['cme-trunk']['detail']})")
+check(r["telrise-trunk"]["state"] == "ok", f"eingerichtet -> ok ({r['telrise-trunk']['detail']})")
 try:
-    S.fix_lines("cme-trunk", fertig, ENV)
+    S.fix_lines("telrise-trunk", fertig, ENV)
     check(False, "doppelt einrichten abgelehnt")
 except ValueError as e:
     check("schon" in str(e), f"doppelt einrichten abgelehnt: {e}")
 # ohne Dial-Peer zum Anbieter: feste Werte, Hinweis auf Ziel-Nummern
 ohne = EMPTY.replace(" session target dns:x\n", " session target ipv4:10.0.0.5:5060\n")
-tl = S.fix_lines("cme-trunk", ohne, {**ENV, "TRUNK_PORT": "5075"})
+tl = S.fix_lines("telrise-trunk", ohne, {**ENV, "TRUNK_PORT": "5075"})
 aus = tl[next(i for i, l in enumerate(tl) if "abgehend" in l) - 1:]
 check(" preference 2" in aus and " media-class 8999" in aus and " voice-class sip asserted-id ppi" in aus
       and not any(z.startswith(" destination-pattern") for z in aus) and " session target ipv4:10.0.0.5:5075" in aus,
@@ -330,17 +330,17 @@ check(" media-class 8999" in tl[i_e:tl.index(next(l for l in tl if "abgehend" in
       "ohne Anbieter-Dial-Peer: eingehend mit media-class 8999")
 check(tl[:4] == S.CODEC_LINES, "Codec-Klasse 3 wird mit angelegt")
 r = by(S.evaluate(ENV, ohne, trunk_aktiv=True))
-check("Ziel-Nummern von Hand" in r["cme-trunk"]["detail"], "Hinweis Ziel-Nummern von Hand")
+check("Ziel-Nummern von Hand" in r["telrise-trunk"]["detail"], "Hinweis Ziel-Nummern von Hand")
 # Teile da: nur das Fehlende
-halb = TK + "voice class uri CMEWEB-TRUNK sip\n pattern 10\\.0\\.0\\.5:5065\ndial-peer voice 5065 voip\n incoming uri via CMEWEB-TRUNK\n"
+halb = TK + "voice class uri TELRISE-TRUNK sip\n pattern 10\\.0\\.0\\.5:5065\ndial-peer voice 5065 voip\n incoming uri via TELRISE-TRUNK\n"
 r = by(S.evaluate(ENV, halb, trunk_aktiv=True))
-check(r["cme-trunk"]["state"] == "warn" and r["cme-trunk"].get("fix"), "nur eingehend -> warn mit Einrichten")
-tl = S.fix_lines("cme-trunk", halb, ENV)
-check(not any(z.startswith("voice class uri") for z in tl) and " incoming uri via CMEWEB-TRUNK" not in tl
+check(r["telrise-trunk"]["state"] == "warn" and r["telrise-trunk"].get("fix"), "nur eingehend -> warn mit Einrichten")
+tl = S.fix_lines("telrise-trunk", halb, ENV)
+check(not any(z.startswith("voice class uri") for z in tl) and " incoming uri via TELRISE-TRUNK" not in tl
       and " session target ipv4:10.0.0.5:5065" in tl, "nur der abgehende Dial-Peer")
 
 # Wie die echte CME (18.12.): sipgate (1/2) und Giganetz (3/4), Leitwahl per COR, Ziel über e164-pattern-map.
-# Die Leitungen in cme-web nennen tel.dgn.digital: Vorlage ist der Dial-Peer zu Giganetz, nicht der zu sipgate.
+# Die Leitungen in telrise nennen tel.dgn.digital: Vorlage ist der Dial-Peer zu Giganetz, nicht der zu sipgate.
 ECHT = r"""
 voice service voip
  ip address trusted list
@@ -354,11 +354,11 @@ voice class codec 2
 voice class codec 3
  codec preference 1 g722-64
 voice translation-rule 1
- rule 1 /^0\([1-9].*\)/ /06187\1/
+ rule 1 /^0\([1-9].*\)/ /03027\1/
 voice translation-rule 11
  rule 3 /.*/ /285440/
 voice translation-rule 10
- rule 1 /285440/ /+4961872024990/
+ rule 1 /285440/ /+4930272024990/
 voice translation-profile dgn-out
  translate calling 11
  translate called 1
@@ -431,7 +431,7 @@ dial-peer voice 4 voip
  media-class 8999
  dtmf-relay rtp-nte sip-notify
 """
-tl = S.fix_lines("cme-trunk", ECHT, ENV, server=["tel.dgn.digital"])
+tl = S.fix_lines("telrise-trunk", ECHT, ENV, server=["tel.dgn.digital"])
 print("  " + "\n  ".join(tl))
 i_e = tl.index("dial-peer voice 5065 voip")
 i_a = next(i for i, l in enumerate(tl) if l.startswith("dial-peer voice") and i > i_e)
@@ -454,12 +454,12 @@ check(not any(z.startswith((" corlist", " no voice-class sip asserted-id", " voi
       f"echt abgehend: nichts von sipgate, kein Tenant/Profil/bind ({aus})")
 check(" translate called 1" in tl and not any("translate calling" in z for z in tl), "echt: nur translate called 1")
 # ohne Leitungsserver: wie bisher der erste Dial-Peer zum Anbieter (sipgate), dessen corlist bleibt
-tl = S.fix_lines("cme-trunk", ECHT, ENV)
+tl = S.fix_lines("telrise-trunk", ECHT, ENV)
 check(" corlist outgoing CME-OUT-VIA-SIPGATE" in tl, "ohne Server: erster Anbieter")
 # alle Anrufe nach draußen laufen über den Trunk: keine Grenze eines einzelnen Anbieters
 check(not any(z.startswith(" max-conn") for z in tl), "kein max-conn am Trunk")
 
-# Web-Teil (nur mit Flask, z. B. im Container cme-web)
+# Web-Teil (nur mit Flask, z. B. im Container telrise)
 try:
     import flask  # noqa: F401
 except ImportError:
@@ -470,8 +470,8 @@ if flask:
     d = tempfile.mkdtemp()
     os.environ.update(VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec",
                       SIP_PUBLIC_IP="203.0.113.5", **ENV)
-    import cme_web
-    c = cme_web.create_app(cme_web.DemoRouter()).test_client()
+    import telrise
+    c = telrise.create_app(telrise.DemoRouter()).test_client()
     j = c.get("/api/setup").get_json()
     check(j["ok"] and {"env", "cme", "router", "oidc"} <= {x["id"] for x in j["rows"]}, "GET /api/setup")
     check(c.get("/static/setup.js").status_code == 200, "setup.js wird ausgeliefert")
@@ -481,12 +481,12 @@ if flask:
     check(j["ok"] and j["config"][-1] == f"  ipv4 {HOST}", "Vorschau ohne Übernehmen")
     check(c.post("/api/setup/fix/gibtsnicht", json={}).status_code == 400, "unbekannter Schritt -> 400")
     rows = {x["id"]: x for x in c.get("/api/setup").get_json()["rows"]}
-    check(rows["cme-trunk"]["state"] == "off", "Web: cme-trunk aus ohne Leitung")
+    check(rows["telrise-trunk"]["state"] == "off", "Web: telrise-trunk aus ohne Leitung")
     l = {"name": "Giganetz", "aktiv": True, "server": "192.0.2.10", "port": 5060, "transport": "udp",
-         "benutzer": "konto", "kennwort": "x", "anmelden": True, "format": "plus", "vorwahl": "6187",
-         "gerufen": "ruri", "absender": ["from"], "nummern": ["+4961879990"]}
+         "benutzer": "konto", "kennwort": "x", "anmelden": True, "format": "plus", "vorwahl": "3027",
+         "gerufen": "ruri", "absender": ["from"], "nummern": ["+4930279990"]}
     a = c.put("/api/trunk", json={"leitungen": [l], "standard": None, "ablehnen": False})
     check(a.status_code == 200, f"Web: Leitung gespeichert ({a.status_code} {a.get_json()})")
     rows = {x["id"]: x for x in c.get("/api/setup").get_json()["rows"]}
-    check(rows["cme-trunk"]["state"] != "off", f"Web: aktive Leitung -> cme-trunk geprüft ({rows['cme-trunk']['state']})")
+    check(rows["telrise-trunk"]["state"] != "off", f"Web: aktive Leitung -> telrise-trunk geprüft ({rows['telrise-trunk']['state']})")
 print("alles ok")

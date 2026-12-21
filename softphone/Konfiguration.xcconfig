@@ -1,0 +1,9 @@
+// Gemeinsame Einstellungen der Apps (iOS und macOS). Eigene Werte (Bundle-ID, Team) gehören in
+// Lokal.xcconfig daneben (nicht eingecheckt, Vorlage Lokal.xcconfig.example).
+TELRISE_BUNDLE_ID = org.telrise.softphone
+TELRISE_TEAM_ID = ABCDE12345
+DEVELOPMENT_TEAM = $(TELRISE_TEAM_ID)
+// Versionsnummer: build.command setzt sie aus der Datei VERSION im Hauptordner
+TELRISE_VERSION = 1.0.0
+MARKETING_VERSION = $(TELRISE_VERSION)
+#include? "Lokal.xcconfig"

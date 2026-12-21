@@ -4,10 +4,10 @@ import NetworkExtension
 import os
 
 /// Local-Push-Extension: läuft, solange das Gerät in einem der konfigurierten Heim-WLANs ist.
-/// Hält eine TCP-Verbindung zum push-relay (neben Flexisip auf docker01) und meldet
+/// Hält eine TCP-Verbindung zum push-relay (neben Flexisip auf cme-server) und meldet
 /// eingehende Anrufe per `reportIncomingCall(userInfo:)` an die App – ganz ohne APNs/Internet.
 final class PushProvider: NEAppPushProvider {
-    private let log = Logger(subsystem: "de.wiederhol.cmephone.localpush", category: "provider")
+    private let log = Logger(subsystem: "org.telrise.softphone.localpush", category: "provider")
     private let queue = DispatchQueue(label: "localpush")
     private var connection: NWConnection?
     private var buffer = Data()

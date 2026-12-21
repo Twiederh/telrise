@@ -13,13 +13,13 @@ def check(cond, msg):
     assert cond, msg
 
 
-P = {"modus": "normal", "from": "+4961871111", "fromName": "", "person": "", "personen": "Thomas,Petra"}
+P = {"modus": "normal", "from": "+4930271111", "fromName": "", "person": "", "personen": "Thomas,Petra"}
 
 
 def test_anweisung_modi():
     a = ki_agent.anweisung(P, "", "")
     check("Wen möchten Sie sprechen?" in a and "siezen" in a.lower() or "Sie" in a, "Standardtext mit Begrüßung")
-    check("Hallo, willkommen bei den Wiederholds." in a, "Standardbegrüßung")
+    check("Hallo, willkommen bei den Musters." in a, "Standardbegrüßung")
     check("Thomas, Petra" in a, "Personen genannt")
     check("nur das Werkzeug nachricht" not in a, "normal ohne Nacht-Regel")
     n = ki_agent.anweisung({**P, "modus": "nacht"}, "", "")
@@ -74,15 +74,15 @@ def test_werkzeug_hin_und_zurueck():
                 break
             await asyncio.sleep(0.01)
         g = gesendet[0]
-        check(g["event"] == "cme.werkzeug" and g["name"] == "handy" and g["args"] == {"person": "Thomas", "ansage": "Frau Müller"}
-              and g["id"], f"cme.werkzeug {g}")
-        frames = await ser.deserialize(json.dumps({"event": "cme.ergebnis", "id": g["id"], "ok": False, "grund": "abgelehnt"}))
-        check(frames == [], "cme.ergebnis wird kein Frame")
+        check(g["event"] == "telrise.werkzeug" and g["name"] == "handy" and g["args"] == {"person": "Thomas", "ansage": "Frau Müller"}
+              and g["id"], f"telrise.werkzeug {g}")
+        frames = await ser.deserialize(json.dumps({"event": "telrise.ergebnis", "id": g["id"], "ok": False, "grund": "abgelehnt"}))
+        check(frames == [], "telrise.ergebnis wird kein Frame")
         await asyncio.wait_for(t, 1)
         check(p.ergebnis == {"ok": False, "grund": "abgelehnt"}, f"Ergebnis an das Modell {p.ergebnis}")
         # fremde/unbekannte Ergebnisse stören nicht
-        check(await ser.deserialize(json.dumps({"event": "cme.ergebnis", "id": "nix", "ok": True})) == [], "unbekannte id egal")
-        check(await ser.deserialize(json.dumps({"event": "cme.konfig", "schluessel": SCHLUESSEL})) == [], "cme.konfig kein Frame")
+        check(await ser.deserialize(json.dumps({"event": "telrise.ergebnis", "id": "nix", "ok": True})) == [], "unbekannte id egal")
+        check(await ser.deserialize(json.dumps({"event": "telrise.konfig", "schluessel": SCHLUESSEL})) == [], "telrise.konfig kein Frame")
         # Zeitablauf
         w2 = ki_agent.Werkzeuge(senden, zeit=0.1)
         p2 = Params("verfuegbar", {"person": "Petra"})
@@ -122,7 +122,7 @@ def test_konfig_lesen():
 
         ws = WS([json.dumps({"event": "connected"}),
                  json.dumps({"event": "start", "streamSid": "MZ1", "start": {"callSid": "CA1", "customParameters": P}}),
-                 json.dumps({"event": "cme.konfig", "modell": "openai", "schluessel": SCHLUESSEL})])
+                 json.dumps({"event": "telrise.konfig", "modell": "openai", "schluessel": SCHLUESSEL})])
         start, konfig = await ki_agent.anfang_lesen(ws, zeit=1)
         check(start["streamSid"] == "MZ1" and start["start"]["customParameters"]["personen"] == "Thomas,Petra", "start gelesen")
         check(konfig["schluessel"] == SCHLUESSEL, "konfig gelesen")

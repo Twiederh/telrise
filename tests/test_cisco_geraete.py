@@ -21,7 +21,7 @@ def fall(modell, name, mac, port=1):
 
 
 FAELLE = {
-    "8845": ("8845", "LAB8845a", "5006AB818C20", 1),
+    "8845": ("8845", "LAB8845a", "00AABB445566", 1),
     "6901": ("6901", "LAB6901b", "E840400D4BEE", 1),
     "ata1": ("ata", "LABata1", "34DBFD18A806", 1),
     "ata2": ("ata", "LABata2", "34DBFD18A806", 2),
@@ -39,7 +39,7 @@ for schlecht in ("E840400D4BE", "E840400D4BEEE", "G840400D4BEE", ""):
         check(str(e) == "MAC: 12 Hex-Ziffern", "MAC %r abgelehnt" % schlecht)
 check(cg.dateiname("ata", "34DBFD18A806", 2) == "ATADBFD18A80601.cnf.xml", "ATA Port 2")
 check(cg.dateiname("ata", "34DBFD18A806") == "ATA34DBFD18A806.cnf.xml", "ATA Port 1")
-check(cg.dateiname("8845", "5006AB818C20") == "SEP5006AB818C20.cnf.xml", "SEP-Name")
+check(cg.dateiname("8845", "00AABB445566") == "SEP00AABB445566.cnf.xml", "SEP-Name")
 
 # Fixtures
 for k, (m, n, mac, p) in FAELLE.items():
@@ -53,7 +53,7 @@ for k, (m, n, mac, p) in FAELLE.items():
 
 # Transport, Codec, kpml
 for m in ("8845", "6901"):
-    t = fall(m, "X", "5006AB818C20")
+    t = fall(m, "X", "00AABB445566")
     check("<transportLayerProtocol>1</transportLayerProtocol>" in t, m + " TCP")
     check("<preferredCodec>g722</preferredCodec>" in t, m + " g722")
 t = fall("ata", "X", "34DBFD18A806")
@@ -69,16 +69,16 @@ def namen_aussen(x):
     return re.findall(r"<name>(.*?)</name>", x[:a] + x[b:])
 for m in cg.MODELLE:
     vor = cg._vorlage(m).replace("{{LOCALE}}", "SIP_German_Germany")
-    t = fall(m, "X", "5006AB818C20")
+    t = fall(m, "X", "00AABB445566")
     check(namen_aussen(t) == namen_aussen(vor), "<name> außerhalb sipLines unverändert " + m)
     check(re.findall(r"<name>(.*?)</name>", t[t.index("<sipLines>"):t.index("</sipLines>")]) == ["22"],
           "Leitung eingesetzt " + m)
 
 # Firmware
-t = fall("8845", "X", "5006AB818C20")
+t = fall("8845", "X", "00AABB445566")
 check("<loadInformation></loadInformation>" in t, "ohne Firmware leer")
 u = dict(UMG, firmware="sip8845_65.14-4-1-0401-1")
-t = cg.telefondatei("8845", {"name": "X", "password": "p", "mac": "5006AB818C20", "port": 1},
+t = cg.telefondatei("8845", {"name": "X", "password": "p", "mac": "00AABB445566", "port": 1},
                     [{"nummer": "22", "anzeige": "K"}], u)
 check("<loadInformation>sip8845_65.14-4-1-0401-1</loadInformation>" in t, "mit Firmware")
 
@@ -98,7 +98,7 @@ check(cg.zeitzone("Mars/Olympus") == "Greenwich Standard Time", "Zone unbekannt"
 check(cg.zeitzone("") == "Greenwich Standard Time", "Zone leer")
 
 # Platzhalter nur einmal eingesetzt: Name "{{KENNWORT}}" zeigt nie das Kennwort
-t = cg.telefondatei("8845", {"name": "{{KENNWORT}}", "password": "geheimXYZ", "mac": "5006AB818C20", "port": 1},
+t = cg.telefondatei("8845", {"name": "{{KENNWORT}}", "password": "geheimXYZ", "mac": "00AABB445566", "port": 1},
                     [{"nummer": "21", "anzeige": "{{KENNWORT}} {{HOST}}"}], UMG)
 check(t.count("geheimXYZ") == 1 and "<displayName>{{KENNWORT}} {{HOST}}</displayName>" in t
       and "<authName>{{KENNWORT}}</authName>" in t, "eingesetzte Werte werden nicht erneut ersetzt")
@@ -129,18 +129,18 @@ with tempfile.TemporaryDirectory() as td:
     (o / "RingList.xml").write_text("fremd")
     doc = {"x": {"number": "9", "password": "p"},
            "LAB8845a": {"number": "21", "password": "geheim123",
-                        "cisco": {"modell": "8845", "mac": "5006AB818C20", "leitungen": [{"nummer": "21"}]}},
+                        "cisco": {"modell": "8845", "mac": "00AABB445566", "leitungen": [{"nummer": "21"}]}},
            "LABata2": {"number": "23", "password": "geheim456",
                        "cisco": {"modell": "ata", "mac": "34DBFD18A806", "port": 2}}}
     um = {"host": "192.0.2.10", "tz": "Europe/Berlin", "firmware": {"8845": "sip8845_65.14-4-1-0401-1"}}
     erg = cg.schreiben(o, doc, lambda n: "Name" + n, um)
-    check({"SEP5006AB818C20.cnf.xml", "ATADBFD18A80601.cnf.xml", "dialplan.xml", "softkey_cme.xml",
+    check({"SEP00AABB445566.cnf.xml", "ATADBFD18A80601.cnf.xml", "dialplan.xml", "softkey_cme.xml",
            "SIP_Germany/g3-tones.xml"} == erg, "Rückgabe: " + ", ".join(sorted(erg)))
-    check(stat.S_IMODE((o / "SEP5006AB818C20.cnf.xml").stat().st_mode) == 0o640, "Modus 0640")
+    check(stat.S_IMODE((o / "SEP00AABB445566.cnf.xml").stat().st_mode) == 0o640, "Modus 0640")
     check((o / "SIP_Germany" / "g3-tones.xml").read_bytes() == cg.TOENE.read_bytes(), "Töne byte-gleich")
     check(not (o / "SEPAAAAAAAAAAAA.cnf.xml").exists(), "verwaiste Datei gelöscht")
     check((o / "RingList.xml").exists(), "fremde Datei bleibt")
-    t = (o / "SEP5006AB818C20.cnf.xml").read_text(encoding="utf-8")
+    t = (o / "SEP00AABB445566.cnf.xml").read_text(encoding="utf-8")
     check("sip8845_65.14-4-1-0401-1" in t and "NameN" not in t and "Name21" in t, "Firmware je Modell, Anzeige")
     a = (o / "ATADBFD18A80601.cnf.xml").read_text(encoding="utf-8")
     check("<loadInformation></loadInformation>" in a and "<name>23</name>" in a, "ATA ohne Firmware, Nummer")
@@ -153,5 +153,5 @@ with tempfile.TemporaryDirectory() as td:
           f"Leitung 21 wartet wegen Gruppe 210, 210 sofort: {r}")
     # zweiter Lauf: Gerät weg
     cg.schreiben(o, {}, lambda n: "", um)
-    check(not (o / "SEP5006AB818C20.cnf.xml").exists(), "Gerät gelöscht -> Datei weg")
+    check(not (o / "SEP00AABB445566.cnf.xml").exists(), "Gerät gelöscht -> Datei weg")
 print("ok")

@@ -1,4 +1,4 @@
-"""Ablauf I15 mit Test-Telefonen (Container cmeinst-telefon, siehe los.sh; tests/anlage/sipclient.py unter /anlage).
+"""Ablauf I15 mit Test-Telefonen (Container telriseinst-telefon, siehe los.sh; tests/anlage/sipclient.py unter /anlage).
 Zugänge auf stdin (JSON von ablaeufe.py i15: domain, zentrale = HOST_IP, proxy = LAN-Adresse des Standort-Proxys,
 geraete = {Name: [Nummer, Kennwort]}). Befehle an los.sh auf stdout: TUNNELAUS, TUNNELAN (UDP 51820 im
 Standort-Server verwerfen bzw. wieder durchlassen).
@@ -98,7 +98,7 @@ def main():
     try:
         for p in (zt, *st.values()):
             anmelden(p)
-        pruefe(s1.letzte.header("server") != "CME-Standort", f"Anmeldung von {n_s1} vom Proxy statt der Zentrale")
+        pruefe(s1.letzte.header("server") != "Telrise-Standort", f"Anmeldung von {n_s1} vom Proxy statt der Zentrale")
         schritt(f"{n_zt} an der Zentrale ({z['zentrale']}:5062), {n_s1} und {n_s2} über den Proxy ({proxy[0]}:5060, "
                 f"Ports {s1.port} und {s2.port}) angemeldet")
 
@@ -112,7 +112,7 @@ def main():
             # Erst wenn der Proxy selbst die Anmeldung beantwortet, ist er im Notbetrieb; ein Anruf davor ginge noch
             # über die Zentrale (los.sh setzt die Sperre erst nach der Zeile TUNNELAUS) und verlöre den Ton
             versuche = []
-            while not (versuche and versuche[-1] == 200 and s1.letzte.header("server") == "CME-Standort"):
+            while not (versuche and versuche[-1] == 200 and s1.letzte.header("server") == "Telrise-Standort"):
                 pruefe(time.monotonic() - beginn < 30, f"Notbetrieb: Proxy nimmt Anmeldungen nicht binnen 30 s "
                                                        f"selbst an ({versuche})")
                 time.sleep(1)

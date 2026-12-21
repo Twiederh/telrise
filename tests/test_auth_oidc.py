@@ -16,9 +16,9 @@ from urllib.parse import parse_qs, unquote, urlsplit
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 for k in list(os.environ):
-    if k.startswith(("OIDC", "POCKET", "AUTH_", "ADMIN_", "CME_WEB", "CME_ANMELDUNG")):
+    if k.startswith(("OIDC", "POCKET", "AUTH_", "ADMIN_", "TELRISE_WEB", "TELRISE_ANMELDUNG")):
         del os.environ[k]
-os.environ.update(ANLAGE="asterisk", CME_SECRET_KEY="t", TRAEFIK_IP="172.29.89.14", CME_PUBLIC_URL="https://anlage.example.com")
+os.environ.update(ANLAGE="asterisk", TELRISE_SECRET_KEY="t", TRAEFIK_IP="172.29.89.14", TELRISE_PUBLIC_URL="https://anlage.example.com")
 from flask import Flask, jsonify
 from joserfc import jwt
 from joserfc.jwk import RSAKey
@@ -115,7 +115,7 @@ def einstellen(e, **w):
     alt = anmeldung.issuer_pruefen
     anmeldung.issuer_pruefen = lambda x: x
     try:
-        e.oidc_schreiben({"an": True, "issuer": ISS, "client_id": "cme", "label": "Pocket ID", "admin_gruppe": "cme-admins",
+        e.oidc_schreiben({"an": True, "issuer": ISS, "client_id": "cme", "label": "Pocket ID", "admin_gruppe": "telrise-admins",
                           "gruppe": "", "secret": SECRET, **w})
     finally:
         anmeldung.issuer_pruefen = alt
@@ -123,7 +123,7 @@ def einstellen(e, **w):
 
 def innen(app):
     c = app.test_client()
-    c.environ_base["REMOTE_ADDR"] = "192.168.1.5"
+    c.environ_base["REMOTE_ADDR"] = "192.168.10.5"
     return c
 
 
@@ -158,7 +158,7 @@ def wer(c):
 
 
 ANNA = {"sub": "s-anna", "email": "Anna@Example.com", "email_verified": True, "name": "Anna", "groups": ["users"]}
-BERT = {"sub": "s-bert", "email": "bert@example.com", "email_verified": True, "name": "Bert", "groups": ["cme-admins"]}
+BERT = {"sub": "s-bert", "email": "bert@example.com", "email_verified": True, "name": "Bert", "groups": ["telrise-admins"]}
 protokoll = io.StringIO()
 
 with redirect_stdout(protokoll):
@@ -171,12 +171,12 @@ with redirect_stdout(protokoll):
     check(info["providers"] == [{"name": "oidc", "label": "Pocket ID"}], f"Knopf ohne Neustart {info}")
 
     # öffentliche HTTPS-Adresse: von http://… aus erst dorthin, dort beginnt die Anmeldung ohne Schleife
-    os.environ["CME_PUBLIC_URL"] = "https://anlage.example.com"
+    os.environ["TELRISE_PUBLIC_URL"] = "https://anlage.example.com"
     r = c.get("/auth/login/oidc?next=/me")
     check(r.status_code == 302 and r.headers["Location"] == "https://anlage.example.com/auth/login/oidc?next=/me", f"zur HTTPS-Adresse {r.headers}")
     r = c.get("/auth/login/oidc?next=/me", base_url="https://anlage.example.com")
     check(r.status_code == 302 and not r.headers["Location"].startswith("https://anlage.example.com"), f"dort zu Pocket ID {r.headers}")
-    del os.environ["CME_PUBLIC_URL"]
+    del os.environ["TELRISE_PUBLIC_URL"]
 
     # ohne AD: jeder, den Pocket ID zulässt
     check(anmelden(c, ANNA, weiter="/me") == "" and c.ziel == "/me", "Anmeldung")
@@ -184,7 +184,7 @@ with redirect_stdout(protokoll):
     w = wer(c)
     check(w and w["email"] == "anna@example.com" and w["key"] == "anna@example.com" and w["admin"] is False, f"Benutzer {w}")
     check(w and "sub" not in w and "oidc" not in w, "sub und Stand bleiben intern")
-    check(db.get("cme-users", {})["users"]["anna@example.com"] == {"numbers": [], "sub": {"issuer": ISS, "sub": "s-anna"}}, "gebunden")
+    check(db.get("telrise-users", {})["users"]["anna@example.com"] == {"numbers": [], "sub": {"issuer": ISS, "sub": "s-anna"}}, "gebunden")
     for boese in ("/%5Cevil.example", "/%09/evil.example", "//evil.example"):
         f = innen(app)
         anmelden(f, ANNA, weiter=boese)
@@ -233,10 +233,10 @@ with redirect_stdout(protokoll):
 
     # mit AD
     with portal.LOCK:
-        d = db.get("cme-users", {})
+        d = db.get("telrise-users", {})
         d["users"] = {"anna@example.com": {"numbers": ["21"], "zuordnung": "ad", "ad": {"guid": "g1", "nummer": "21"}},
                       "hand@example.com": {"numbers": ["22"]}}
-        db.put("cme-users", d)
+        db.put("telrise-users", d)
     db.put("anmeldung-ad", {"an": True, "frei": True})
     check(e.ad_aktiv(), "AD aktiv")
     einstellen(e, gruppe="Telefon")
@@ -244,13 +244,13 @@ with redirect_stdout(protokoll):
     h = innen(app)
     check(anmelden(h, {**ANNA, "sub": "s-hand", "email": "hand@example.com"}) != "", "mit AD nur Abgeglichene, auch wenn von Hand eingetragen")
     check(anmelden(innen(app), BERT) != "", "weder AD noch von Hand")
-    check("bert@example.com" not in db.get("cme-users", {})["users"], "Abgelehnte hinterlassen keinen Eintrag")
+    check("bert@example.com" not in db.get("telrise-users", {})["users"], "Abgelehnte hinterlassen keinen Eintrag")
 
     def aendern(key, **w):
         with portal.LOCK:
-            d = db.get("cme-users", {})
+            d = db.get("telrise-users", {})
             d["users"][key].update(w)
-            db.put("cme-users", d)
+            db.put("telrise-users", d)
     aendern("anna@example.com", gesperrt=True)
     check(wer(c) is None, "Sperre wirkt in der laufenden Sitzung")
     check(anmelden(innen(app), ANNA) != "", "gesperrt")
@@ -260,9 +260,9 @@ with redirect_stdout(protokoll):
     check(wer(c) is None, "gelöste Bindung beendet die Sitzung")
     check(anmelden(c, {**ANNA, "sub": "s-neu"}) == "", "nach dem Lösen neues Konto")
     with portal.LOCK:
-        d = db.get("cme-users", {})
+        d = db.get("telrise-users", {})
         del d["users"]["anna@example.com"]
-        db.put("cme-users", d)
+        db.put("telrise-users", d)
     check(wer(c) is None, "entfernter Benutzer fliegt hinaus")
 
     # von außen
@@ -270,9 +270,9 @@ with redirect_stdout(protokoll):
     check(a.get("/api/auth/info").get_json()["providers"] == [], "von außen kein Knopf")
     check("Von außen" in meldung(a.get("/auth/login/oidc")) and "Von außen" in meldung(a.get("/auth/callback/oidc?code=x&state=y")), "gesperrt")
     with portal.LOCK:
-        d = db.get("cme-users", {})
+        d = db.get("telrise-users", {})
         d["users"]["hand@example.com"]["ad"] = {"guid": "g2", "nummer": ""}
-        db.put("cme-users", d)
+        db.put("telrise-users", d)
     check(anmelden(h, {**ANNA, "sub": "s-hand", "email": "hand@example.com"}) == "", "abgeglichen")
     keks = h.get_cookie("session") or h.get_cookie("cme_session")
     if keks:
@@ -302,7 +302,7 @@ with k.session_transaction() as s:
     s["user"] = {"name": "Anna", "email": "anna@example.com", "provider": "x", "admin": False}
 check(k.get("/api/users").status_code == 401 and k.get("/").status_code == 302, "Sitzung endet zwischen den Prüfungen")
 check(k.get("/login").status_code == 200, "Anmeldeseite bleibt offen")
-# Wechsel auf CME_WEB_PASS mit altem Cookie von Pocket ID: abmelden statt Fehler 500
+# Wechsel auf TELRISE_WEB_PASS mit altem Cookie von Pocket ID: abmelden statt Fehler 500
 app4 = Flask("t4", static_folder=None)
 app4.config["AUTH"] = auth.setup_auth(app4, Path(ROOT), "admin", "x", einmal_dir=None)
 k = app4.test_client()

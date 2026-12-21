@@ -1,6 +1,9 @@
 # Medien-Anker für die Apps (Kamailio steuert ihn über das ng-Protokoll auf 127.0.0.1):
 # SRTP (SDES) zu den iOS-Geräten, RTP zur CME. Nur Userspace-Weiterleitung, kein Kernelmodul.
 FROM debian:trixie
+ARG TELRISE_VERSION=1.0.0
+LABEL org.opencontainers.image.version=$TELRISE_VERSION
+ENV TELRISE_VERSION=$TELRISE_VERSION
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rtpengine-daemon bind9-dnsutils iproute2 \

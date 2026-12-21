@@ -1,17 +1,17 @@
 """
-recording.py - Gespraechsaufzeichnung ueber den CUBE (SIPREC) fuer cme_web
+recording.py - Gespraechsaufzeichnung ueber den CUBE (SIPREC) fuer telrise
 
 Router:  media profile recorder / media class ... siprec an den gewaehlten Trunk-Dial-Peers,
-         Dial-Peer zum Recorder (Container cme-recorder, UDP 5070),
+         Dial-Peer zum Recorder (Container telrise-recorder, UDP 5070),
          Dial-Peer fuer Anrufe von Asterisk (incoming uri via), damit Gespraeche ueber Asterisk
          nicht doppelt aufgezeichnet werden,
          optional Dial-Peer <prefix>T -> Asterisk fuer die Ansage vor eingehenden Gespraechen.
          Ansage automatisch: fuer jeden aufgezeichneten eingehenden Dial-Peer eine Kopie seines
          translation-profile incoming (Name <profil>-rec, Regelsatz 8190-8299), deren called-Regeln die
          Vorwahl voranstellen; der Dial-Peer wird auf die Kopie umgestellt (Ausschalten stellt ihn zurueck).
-Asterisk: cme/extensions_rec.conf mit [cme-recnotice]: Ansage als Early Media, dann zur Nummer
+Asterisk: cme/extensions_rec.conf mit [telrise-recnotice]: Ansage als Early Media, dann zur Nummer
           (Fax-Nummern ohne Ansage, IVR/Konferenz/Warteschlange direkt in Asterisk).
-Recorder: liest cme-recording.json (Kopie aus der Datenbank: Einstellungen, interne und eigene Rufnummern),
+Recorder: liest telrise-recording.json (Kopie aus der Datenbank: Einstellungen, interne und eigene Rufnummern),
           schreibt Aufnahmen und .status.json nach VM_REC_DIR.
 Ein/Aus waehrend des Gespraechs: .control.json in VM_REC_DIR (Weboberflaeche und Telefondienst /ipphone/rec);
 Modus "demand" = jedes Gespraech beginnt ohne Aufnahme.
@@ -39,11 +39,11 @@ RE_NUM = re.compile(r"^\+?[0-9]{1,32}$")
 RE_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$")
 REC_PORT = 5070
 REC_PATTERN = "89990001"          # Rufnummer des Recorders (nur fuer die SIP-Anfrage)
-REC_DESC = "Aufzeichnung (cme-recorder)"
-AST_DESC = "Von Asterisk (cme-web)"
+REC_DESC = "Aufzeichnung (telrise-recorder)"
+AST_DESC = "Von Asterisk (telrise)"
 NOTICE_DESC = "Aufzeichnungshinweis (Asterisk)"
 NOTICE_SUFFIX = "-rec"               # Kopie des Uebersetzungsprofils mit Vorwahl
-NOTICE_DEFAULT = "cme-rec-in"        # Kopie fuer Dial-Peers ohne eigenes Profil
+NOTICE_DEFAULT = "telrise-rec-in"        # Kopie fuer Dial-Peers ohne eigenes Profil
 NOTICE_RULES = range(8190, 8300)     # Regelsaetze der Kopien
 DEFAULT_NOTICE = ("Dieses Gespräch wird aufgezeichnet. Wenn Sie damit nicht einverstanden sind, "
                   "beenden Sie bitte jetzt den Anruf.")
@@ -219,14 +219,14 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
     notice_wav = sounds / "rec-notice.wav"
     recdir = Path(os.environ.get("VM_REC_DIR", "/data/recordings"))
     if demo:
-        recdir = Path(tempfile.gettempdir()) / "cme-web-demo-rec"
+        recdir = Path(tempfile.gettempdir()) / "telrise-demo-rec"
         demo_seed(recdir)
 
     # ---------------- Einstellungen ----------------
 
     def settings() -> dict:
         s = standard_einstellungen()
-        s.update(db.get("cme-recording", {}))
+        s.update(db.get("telrise-recording", {}))
         return s
 
     def own_numbers() -> list[str]:
@@ -239,27 +239,27 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
 
     def asterisk_conf(s: dict) -> str:
         p = s["prefix"]
-        out = ["; Von cme-web erzeugt (Aufzeichnung) - Aenderungen hier gehen verloren.", "",
+        out = ["; Von telrise erzeugt (Aufzeichnung) - Aenderungen hier gehen verloren.", "",
                "; Eingehende Gespraeche mit vorangestellter Nummer: Hinweis abspielen, dann zur Nummer",
-               "[cme-recnotice]",
+               "[telrise-recnotice]",
                f"exten => _{p}X.,1,Set(RNUM=${{EXTEN:{len(p)}}})",
-               " same => n,Goto(cme-recnotice-run,s,1)"]
-        # Rufnummern mit + (z. B. +4961872024990): der Router setzt 8199 vor die Ziffern ohne +,
+               " same => n,Goto(telrise-recnotice-run,s,1)"]
+        # Rufnummern mit + (z. B. +4930272024990): der Router setzt 8199 vor die Ziffern ohne +,
         # Asterisk stellt das + beim Weiterverbinden wieder voran
         for n in sorted({x for x in s.get("internal") or [] if x.startswith("+") and x[1:].isdigit()}):
-            out += [f"exten => {p}{n[1:]},1,Set(RNUM={n})", " same => n,Goto(cme-recnotice-run,s,1)"]
+            out += [f"exten => {p}{n[1:]},1,Set(RNUM={n})", " same => n,Goto(telrise-recnotice-run,s,1)"]
         # Faxe ohne Ansage (die wuerde die Faxuebertragung stoeren)
-        faxes = [f["number"] for f in db.get("cme-apps", {}).get("fax", [])]
+        faxes = [f["number"] for f in db.get("telrise-apps", {}).get("fax", [])]
         for n in sorted(set(faxes)):
-            out += [f"exten => {p}{n.lstrip('+')},1,Goto(cme-numbers,{n},1)"]
-        out += ["", "[cme-recnotice-run]",
+            out += [f"exten => {p}{n.lstrip('+')},1,Goto(telrise-numbers,{n},1)"]
+        out += ["", "[telrise-recnotice-run]",
                 "exten => s,1,Verbose(1,Aufzeichnungshinweis fuer ${RNUM} von ${CALLERID(num)})",
                 " same => n,Set(CHANNEL(tonezone)=de)"]
         if s.get("notice") and notice_wav.exists():
             out += [" same => n,Progress()", " same => n,Wait(0.3)",
                     f" same => n,Playback({notice_wav.with_suffix('')},noanswer)"]
         # Sprachmenue, Konferenz, Warteschlange: gleich in Asterisk weiter, sonst zurueck an CME
-        for c in ("cme-numbers", "cme-conf", "cme-queues"):
+        for c in ("telrise-numbers", "telrise-conf", "telrise-queues"):
             out.append(f" same => n,GotoIf(${{DIALPLAN_EXISTS({c},${{RNUM}},1)}}?{c},${{RNUM}},1)")
         out += [" same => n,Dial(PJSIP/${RNUM}@cme,180,r)", " same => n,Hangup()"]
         return "\n".join(out) + "\n"
@@ -274,8 +274,8 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
                 pass
         cfgdir.mkdir(parents=True, exist_ok=True)
         # der Recorder-Container liest seine Einstellungen aus der Datei
-        files = {"cme-recording.json": json.dumps(s, indent=2, ensure_ascii=False), "extensions_rec.conf": asterisk_conf(s)}
-        db.put("cme-recording", s)
+        files = {"telrise-recording.json": json.dumps(s, indent=2, ensure_ascii=False), "extensions_rec.conf": asterisk_conf(s)}
+        db.put("telrise-recording", s)
         for name, text in files.items():
             tmp = cfgdir / f".{name}.tmp"
             tmp.write_text(text, encoding="utf-8")
@@ -451,7 +451,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
             tw["called"] = rtag
             th = (have or {}).get("translate", {})
             if copy in profiles and not have:
-                raise RecError(f"Es gibt schon ein Uebersetzungsprofil {copy}, das nicht von cme-web ist.")
+                raise RecError(f"Es gibt schon ein Uebersetzungsprofil {copy}, das nicht von telrise ist.")
             pl = [f" no translate {k}" for k in th if k not in tw]
             pl += [f" translate {k} {v}" for k, v in tw.items() if th.get(k) != v]
             if pl:
@@ -709,7 +709,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
         return jsonify(ok=True)
 
     # ---------------- Aufnahme ein/aus waehrend des Gespraechs ----------------
-    # cme-web schreibt recdir/.control.json ({aufnahme-id: true|false}); der Recorder liest sie zweimal je Sekunde.
+    # telrise schreibt recdir/.control.json ({aufnahme-id: true|false}); der Recorder liest sie zweimal je Sekunde.
 
     ctl_lock = threading.Lock()
 
@@ -896,13 +896,13 @@ def register_anlage(app, demo: bool, ctx: dict) -> None:
     notice_wav = cfgdir / "sounds" / "rec-notice.wav"
     recdir = Path(os.environ.get("VM_REC_DIR", "/data/recordings"))
     if demo:
-        recdir = Path(tempfile.gettempdir()) / "cme-web-demo-rec"
+        recdir = Path(tempfile.gettempdir()) / "telrise-demo-rec"
         demo_seed(recdir)
     ab = Ablage(recdir)
 
     def settings() -> dict:
         s = standard_einstellungen(anlage=True)
-        s.update(db.get("cme-recording", {}))
+        s.update(db.get("telrise-recording", {}))
         return s
 
     def save(s: dict, refresh: bool = True, apply: bool = True) -> None:
@@ -914,11 +914,11 @@ def register_anlage(app, demo: bool, ctx: dict) -> None:
             except Exception:
                 pass
         cfgdir.mkdir(parents=True, exist_ok=True)
-        db.put("cme-recording", s)
+        db.put("telrise-recording", s)
         # der Recorder-Container liest seine Einstellungen aus der Datei
-        tmp = cfgdir / ".cme-recording.json.tmp"
+        tmp = cfgdir / ".telrise-recording.json.tmp"
         tmp.write_text(json.dumps(s, indent=2, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(cfgdir / "cme-recording.json")
+        tmp.replace(cfgdir / "telrise-recording.json")
         if apply:
             t.apply(s)
 
@@ -1035,9 +1035,9 @@ def demo_seed(recdir: Path) -> None:
         return
     import math
     now = time.time()
-    rows = [("in", "101", "+4917012345678", 95, "Thomas", "Mobil Anna",
-             "[0:00] Thomas: Guten Tag, Wiederhold.\n[0:02] Mobil Anna: Hallo, hier ist Anna, ich wollte kurz "
-             "wegen des Termins morgen anrufen.\n[0:07] Thomas: Ja gerne, passt zehn Uhr?"),
+    rows = [("in", "101", "+4917012345678", 95, "Max", "Mobil Anna",
+             "[0:00] Max: Guten Tag, Muster.\n[0:02] Mobil Anna: Hallo, hier ist Anna, ich wollte kurz "
+             "wegen des Termins morgen anrufen.\n[0:07] Max: Ja gerne, passt zehn Uhr?"),
             ("out", "102", "06151123456", 42, "Küche", "06151123456", "")]
     for i, (direction, internal, external, dur, a, b, text) in enumerate(rows):
         start = now - 3600 * (i * 20 + 2)
@@ -1055,6 +1055,6 @@ def demo_seed(recdir: Path) -> None:
         meta = {"id": rid, "start": start, "duration": dur, "direction": direction, "internal": internal,
                 "external": external, "parties": [], "channels": [a, b], "codec": "G722", "file": f"{rid}.wav",
                 "size": (recdir / f"{rid}.wav").stat().st_size, "transcript": text,
-                "transcript_status": "ok" if text else "off", "mailed": "thomas@example.de" if text else "",
+                "transcript_status": "ok" if text else "off", "mailed": "admin@example.de" if text else "",
                 "mail_error": ""}
         (recdir / f"{rid}.json").write_text(json.dumps(meta, ensure_ascii=False))

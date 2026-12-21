@@ -4,7 +4,7 @@
 
 **Goal:** Ein Anrufer im Ansagemenü kann schon während der Ansage Stichworte eines Menüpunkts oder den Namen eines Anschlusses oder einer Gruppe sagen und landet dort, wo die Taste oder Durchwahl hinführt – in beiden Betriebsarten, Tasten gehen immer weiter.
 
-**Architecture:** Ein kleiner Python-Dienst `sprache_dienst.py` (Vosk, kleines deutsches Modell) spricht AEAP über WebSocket mit Asterisk (`res_speech_aeap`). Er läuft als eigener Container aus dem cme-web-Image (kein neues Image, keine Änderung an den Workflows). Menüs mit Erkennung spielen ihre Ansage mit `SpeechBackground`; der Dienst bekommt je Menü die Zuordnung Wort → Ziel-Extension und liefert die Extension zurück, der Wählplan springt nur auf vorhandene Zeilen des Kontexts `[ivr-<id>]`. Kern bleibt `menue.py` für beide Betriebsarten.
+**Architecture:** Ein kleiner Python-Dienst `sprache_dienst.py` (Vosk, kleines deutsches Modell) spricht AEAP über WebSocket mit Asterisk (`res_speech_aeap`). Er läuft als eigener Container aus dem telrise-Image (kein neues Image, keine Änderung an den Workflows). Menüs mit Erkennung spielen ihre Ansage mit `SpeechBackground`; der Dienst bekommt je Menü die Zuordnung Wort → Ziel-Extension und liefert die Extension zurück, der Wählplan springt nur auf vorhandene Zeilen des Kontexts `[ivr-<id>]`. Kern bleibt `menue.py` für beide Betriebsarten.
 
 **Tech Stack:** Python 3.12, vosk (pip), websockets (pip), Asterisk 20.6 (Ubuntu 24.04, `res_aeap`, `res_speech_aeap`, `app_speech_utils`), Piper, Flask, JavaScript ohne Framework, Testanlage in Docker
 
@@ -12,18 +12,18 @@
 
 ## Global Constraints
 
-- Branch `spracherkennung-menue` (von `main`). Kein Push auf `main` ohne Thomas' Ja, er startet dessen Anlage neu.
+- Branch `spracherkennung-menue` (von `main`). Kein Push auf `main` ohne Max' Ja, er startet dessen Anlage neu.
 - Menüs ohne Spracherkennung erzeugen genau die heutigen Zeilen, in beiden Betriebsarten (`tests/daten/ivr-cme-vorher.conf`, `tests/daten/waehlplan-vorher.conf` bleiben gültig). Menüs ohne die neuen Felder gelten als „aus“.
 - Sprache führt nur dorthin, wo Taste oder Durchwahl hinkäme: nie nach draußen, nie `*98`, `*8`, 110/112, nie auf ein Wählmuster. Der Wählplan springt auf ein Ergebnis des Dienstes nur, wenn `DIALPLAN_EXISTS(ivr-<id>,<ergebnis>,1)` gilt, sonst `i`.
 - Ist der Dienst nicht erreichbar (`SpeechCreate` scheitert), spielt das Menü wie ohne Erkennung (`Background`/`WaitExten`).
 - Erkennung lokal, keine Aufnahme wird gespeichert. Der Dienst protokolliert je Ergebnis nur Menü, Wort, Bewertung.
-- Kein neues Image und keine Änderung an `.github/workflows` oder `docker-compose.build.yml`: Der Dienst läuft aus dem cme-web-Image (`command`), Vosk und das Modell kommen in `Dockerfile` (Modell beim Bau geladen, SHA-256 geprüft wie in `asterisk/Dockerfile`).
+- Kein neues Image und keine Änderung an `.github/workflows` oder `docker-compose.build.yml`: Der Dienst läuft aus dem telrise-Image (`command`), Vosk und das Modell kommen in `Dockerfile` (Modell beim Bau geladen, SHA-256 geprüft wie in `asterisk/Dockerfile`).
 - CPU: Dienst `cpu_shares: 128`, `cpus: "1.0"`; Asterisk behält Vorrang.
 - `kamailio/kamailio.cfg.template` wird nicht geändert.
 - Schwelle „sicher“: eine Konstante `SICHER` in `menue.py` (Bewertung 0–1000, Startwert 700). Keine Einstellung in der Oberfläche.
 - Texte: „Ich verbinde mit <Name>.“ und „<Name>, richtig? Sagen Sie Ja oder drücken Sie die 1.“ (wörtlich, `<Name>` = Name des Ziels bzw. erstes Stichwort bei Menüpunkten ohne Durchstellen).
 - Grenzen: je Menüpunkt höchstens 5 Stichworte, je Stichwort 2–30 Zeichen (Buchstaben inkl. Umlaute/ß, Leerzeichen, Bindestrich); Vergleich ohne Groß/Klein.
-- Nur cme-web schreibt in die Datenbank. Testcontainer heißen nie `cme-*`. Keine Adressen und Kennwörter in Repo und Befehlen.
+- Nur telrise schreibt in die Datenbank. Testcontainer heißen nie `cme-*`. Keine Adressen und Kennwörter in Repo und Befehlen.
 - Oberfläche, Protokoll, Commits deutsch; Commits enden mit `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Python-Tests: `tests/run.sh <name>` (ohne Netz); Abläufe: `tests/anlage/los.sh <Nr>`.
 
@@ -85,7 +85,7 @@
   - `satz_datei(prefix: str, mid: int, art: str, ext: str) -> str`: `<prefix>-<mid>-<art>-<ext>` mit `*`→`stern`, `#`→`raute`, `art` ∈ `v`, `f`.
   - `kontexte(..., namen: dict[str, str] = {}, satz: Callable[[dict, str, str], str | None] = lambda m, art, ext: None)`: `satz` liefert den Pfad der Satz-Datei oder `None`, wenn sie fehlt.
 
-- [ ] **Step 1:** Tests: `pruefen` mit Stichworten (Grenzen aus Global Constraints; doppelt über zwei Tasten → `MenueFehler` „Stichwort … doppelt“; gleich einem Namen bei `namen` an → `MenueFehler`; `sprache` aus → Stichworte bleiben gespeichert); `wort("Büro 2") == "büro"`, `wort("21") is None`, `wort("Fax-Gerät") == "fax-gerät"`; `treffer` und `saetze` an einem Beispiel mit Taste 1 = dial 21 „Thomas“ + Stichwort „chef“, Taste 2 = ivr + „verkauf“; Wählplan: Menü ohne `sprache` = bisherige Fixture-Ausgabe; mit `sprache`: enthält `SpeechCreate(sprache)`, `SPEECH_ENGINE(ziele)=chef:1|thomas:21|verkauf:2` (sortiert), `DIALPLAN_EXISTS(ivr-<id>,`, Rückfall `Background(` nach gescheitertem `SpeechCreate`, Nachfrage-Zweig mit `ja:1|nein:0`, keine Zeile `exten => 110` / `*98`. Lauf: `tests/run.sh test_menue` → FAIL.
+- [ ] **Step 1:** Tests: `pruefen` mit Stichworten (Grenzen aus Global Constraints; doppelt über zwei Tasten → `MenueFehler` „Stichwort … doppelt“; gleich einem Namen bei `namen` an → `MenueFehler`; `sprache` aus → Stichworte bleiben gespeichert); `wort("Büro 2") == "büro"`, `wort("21") is None`, `wort("Fax-Gerät") == "fax-gerät"`; `treffer` und `saetze` an einem Beispiel mit Taste 1 = dial 21 „Max“ + Stichwort „chef“, Taste 2 = ivr + „verkauf“; Wählplan: Menü ohne `sprache` = bisherige Fixture-Ausgabe; mit `sprache`: enthält `SpeechCreate(sprache)`, `SPEECH_ENGINE(ziele)=chef:1|thomas:21|verkauf:2` (sortiert), `DIALPLAN_EXISTS(ivr-<id>,`, Rückfall `Background(` nach gescheitertem `SpeechCreate`, Nachfrage-Zweig mit `ja:1|nein:0`, keine Zeile `exten => 110` / `*98`. Lauf: `tests/run.sh test_menue` → FAIL.
 - [ ] **Step 2:** Umsetzen. Ablauf im Kontext bei `sprache` (Ziffern-/Durchwahlverhalten nach Befund Task 1): `SpeechCreate` → bei `${ERROR}` Sprung auf den alten Ablauf `Background`/`WaitExten`; sonst `SpeechBackground(ansage,timeout)`; kein Ergebnis → `t`; Grammatik `dtmf` → Ziffern wie heute; sonst Ergebnis-Extension prüfen (`DIALPLAN_EXISTS`, sonst `i`); Bewertung ≥ `SICHER` → Satz `v` abspielen (falls vorhanden) und `Goto(<ext>,1)`; darunter → Satz `f` vorhanden? dann `SpeechBackground(f,timeout)` mit `ziele=ja:1|nein:0`, „ja“ oder Taste 1 → `Goto(<ext>,1)`, sonst `i`; ohne Satz `f` → `i`. `SpeechDestroy` vor jedem Verlassen. Tests → PASS, `tests/run.sh` gesamt grün.
 - [ ] **Step 3:** Commit „Spracherkennung: Kern in menue.py“.
 
@@ -122,7 +122,7 @@
 
 **Interfaces:**
 - Consumes: Module und Parameter aus dem Befund von Task 1; alles aus Task 2–4.
-- Produces: Dienst `sprache` in beiden Stacks (Image cme-web, `command: python3 sprache_dienst.py`, CPU wie Global Constraints, `restart: unless-stopped`, Container-Name `cme-sprache` nur im CME-Stack); Asterisk erreicht ihn über `SPRACHE_URL` (Vorgabe passend zum jeweiligen Netz).
+- Produces: Dienst `sprache` in beiden Stacks (Image telrise, `command: python3 sprache_dienst.py`, CPU wie Global Constraints, `restart: unless-stopped`, Container-Name `telrise-sprache` nur im CME-Stack); Asterisk erreicht ihn über `SPRACHE_URL` (Vorgabe passend zum jeweiligen Netz).
 - `MENUE_SPRACHE_ERSATZ`: Wert = Sekunden Stille (`"1"` wie bisher); Testanlage `"4"`, damit Sprechen während der Ansage prüfbar ist.
 
 - [ ] **Step 1:** Verdrahten; `los.sh` meldet keine fehlenden Funktionen.

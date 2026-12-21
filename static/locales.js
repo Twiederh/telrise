@@ -103,7 +103,7 @@
     btn.disabled = true;
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/locales/upload");
-    xhr.setRequestHeader("X-CME-Request", "1");
+    xhr.setRequestHeader("X-Telrise-Request", "1");
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable) {
         L.job = { state: "running", file: file.name, step: "Übertrage zum Server …", total: ev.total, done: ev.loaded };

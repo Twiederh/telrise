@@ -29,7 +29,7 @@ assert p.takt(10, {2: False, 5: True}, ja) == "" and stand()[0] == 2
 assert "übernimmt" in p.takt(20, {2: False, 5: True}, ja)
 assert stand() == (5, {5}, {2}) and rand_paar.verteilung(RANDS)["primaer"] == 2
 assert json.loads(datei.read_text()) == {"aktiv": 5} and os.stat(datei).st_mode & 0o777 == 0o600
-# Neustart von cme-web: der gemerkte bleibt aktiv, auch vor dem ersten Takt
+# Neustart von telrise: der gemerkte bleibt aktiv, auch vor dem ersten Takt
 rand_paar.stand_setzen(None, (), ())
 p = rand_paar.Paar(datei)
 assert stand()[:2] == (5, {5})

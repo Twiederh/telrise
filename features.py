@@ -15,7 +15,7 @@ Berechtigungen (COR, feste Stufen)
   IOS probiert bei einer COR-Sperre den naechsten passenden Dial-Peer - deshalb ist der Provider-Dial-Peer
   selbst (z. B. 0T) die strengste Kategorie "Sonderrufnummern" (alles, was nicht eindeutig zugeordnet ist:
   0900, 0137, 0180, 0700, Call-by-Call ...). Fuer Festnetz (0[2-6], 07[1-9], 08[1-9], 0800, 09[1-9]), Mobilfunk (015-017)
-  und Ausland (00) legt cme-web Kopien mit engerem Muster an ("COR ... zu DP n (cme-web)"); die werden im
+  und Ausland (00) legt telrise Kopien mit engerem Muster an ("COR ... zu DP n (telrise)"); die werden im
   Hintergrund nachgezogen, wenn sich der Provider-Dial-Peer aendert. Dial-Peers nur fuer Notrufe
   (110, 112, 115, 116...) bleiben ohne Sperre.
 
@@ -24,7 +24,7 @@ Autoregistrierung (SIP)
   service-enable / no service-enable (ein/aus).
 
 Konferenzraeume (Asterisk ConfBridge)
-  cme/extensions_conf.conf   [cme-conf] mit den Nummern, je Raum [conf-<id>] (PIN-Abfrage)
+  cme/extensions_conf.conf   [telrise-conf] mit den Nummern, je Raum [conf-<id>] (PIN-Abfrage)
   cme/confbridge_cme.conf    je Raum Bridge-, Teilnehmer- und Moderatorprofil
   Router: je Nummer ein Dial-Peer zu Asterisk ("Konferenz (Asterisk) ...").
 """
@@ -69,7 +69,7 @@ CATEGORIES = [("national", ["0[2-6]T", "07[1-9]T", "08[1-9]T", "0800T", "09[1-9]
 STAGE_LISTS = {f"CME-IN-{s.upper()}" for s in STAGES}
 HEAD = 1 + len(COR_NAMES) + 2 * len(OUT_LISTS) + sum(1 + len(m) for m in STAGES.values())
 RE_EMERGENCY = re.compile(r"^(110|112|115|116T|116\.+|19222)$")
-RE_CLONE = re.compile(r"^COR (\w+) (\S+) zu DP (\d+) \(cme-web\)$")
+RE_CLONE = re.compile(r"^COR (\w+) (\S+) zu DP (\d+) \(telrise\)$")
 CLONE_SKIP = ("description ", "destination-pattern ", "incoming ", "answer-address ", "corlist ",
               "destination provision-policy ", "destination e164-pattern-map ")
 
@@ -224,8 +224,8 @@ def parse_autoreg(cfg: str) -> dict:
 
 
 def cme_dateien(d: dict) -> dict[str, str]:
-    """Dateiname -> Text für Asterisk auf dem cme-web-Host (Wählplan und ConfBridge-Profile)."""
-    out = ["; Von cme-web erzeugt - Aenderungen hier gehen verloren.", "", "[cme-conf]"]
+    """Dateiname -> Text für Asterisk auf dem telrise-Host (Wählplan und ConfBridge-Profile)."""
+    out = ["; Von telrise erzeugt - Aenderungen hier gehen verloren.", "", "[telrise-conf]"]
     for r in d["rooms"]:
         for num in (r["number"], r.get("external", "")):
             if num:
@@ -233,7 +233,7 @@ def cme_dateien(d: dict) -> dict[str, str]:
     for r in d["rooms"]:
         out += konferenz.kontext(r)
     return {"extensions_conf.conf": "\n".join(out) + "\n",
-            "confbridge_cme.conf": "; Von cme-web erzeugt\n\n"
+            "confbridge_cme.conf": "; Von telrise erzeugt\n\n"
             + "\n".join(konferenz.profile(r, lambda m: f"cme-{m}") for r in d["rooms"])}
 
 
@@ -359,7 +359,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
             return False
         if host_ip and host_ip in p["target"]:
             return False
-        return not re.search(r"Asterisk|cme-recorder|cme-web", p["desc"])
+        return not re.search(r"Asterisk|telrise-recorder|telrise", p["desc"])
 
     def access_of(pattern: str) -> str | None:
         if pattern in ("T", ".T"):
@@ -389,7 +389,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
                         full = acc + pat
                         if not rx.match(sample(full)):
                             continue        # laeuft gar nicht ueber diesen Provider
-                        lines = [f"description COR {cat} {full} zu DP {p['tag']} (cme-web)",
+                        lines = [f"description COR {cat} {full} zu DP {p['tag']} (telrise)",
                                  f"destination-pattern {full}"] + base
                         if cat in OUT_LISTS:
                             lines.append(f"corlist outgoing CME-OUT-{cat.upper()}")
@@ -614,20 +614,20 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
     db = open_db(cfgdir)
 
     def data() -> dict:
-        d = db.get("cme-conf", {})
+        d = db.get("telrise-conf", {})
         d.setdefault("rooms", [])
         return d
 
     def music() -> list[dict]:
         try:
             return [{"id": m["id"], "name": m["name"]}
-                    for m in db.get("cme-queues", {}).get("music", [])]
+                    for m in db.get("telrise-queues", {}).get("music", [])]
         except KeyError:
             return []
 
     def save(d: dict) -> None:
         cfgdir.mkdir(parents=True, exist_ok=True)
-        db.put("cme-conf", d)
+        db.put("telrise-conf", d)
         for name, text in cme_dateien(d).items():
             tmp = cfgdir / f".{name}.tmp"
             tmp.write_text(text, encoding="utf-8")
@@ -682,10 +682,10 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
 
     def taken_numbers(d: dict, own_id) -> dict[str, str]:
         taken = {}
-        apps = db.get("cme-apps", {})
+        apps = db.get("telrise-apps", {})
         taken.update({f["number"]: f"Fax {f['number']}" for f in apps.get("fax", [])})
         taken.update({i["number"]: f"Sprachmenü {i['name']}" for i in apps.get("ivrs", []) if i.get("number")})
-        qs = db.get("cme-queues", {}).get("queues", [])
+        qs = db.get("telrise-queues", {}).get("queues", [])
         taken.update({q["number"]: f"Warteschlange {q['name']}" for q in qs if q.get("number")})
         for r in d["rooms"]:
             if r["id"] != own_id:
@@ -784,7 +784,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
         need()
         with conf_lock:
             d = data()
-            ivrs = db.get("cme-apps", {}).get("ivrs", [])
+            ivrs = db.get("telrise-apps", {}).get("ivrs", [])
             used = [i["name"] for i in ivrs
                     if any(a.get("action") == "conf" and a.get("target") == str(rid)
                            for a in [*(i.get("keys") or {}).values(), i.get("on_timeout") or {}, i.get("on_invalid") or {}])]

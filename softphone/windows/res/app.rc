@@ -1,11 +1,12 @@
-// Ressourcen von CME Phone für Windows (Symbol aus dem Mac-App-Symbol, Manifest, Versionsinfo)
+// Ressourcen von Telrise Softphone für Windows (Symbol aus dem Mac-App-Symbol, Manifest, Versionsinfo)
 #pragma code_page(65001)
 #include <winres.h>
 #include "resource.h"
 
-IDI_APP ICON "cmephone.ico"
+IDI_APP ICON "telrise.ico"
 1 RT_MANIFEST "app.manifest"
 
+// Version wie in der Datei VERSION im Wurzelordner (bei einer neuen Version beide ändern)
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 1,0,0,0
  PRODUCTVERSION 1,0,0,0
@@ -16,10 +17,12 @@ BEGIN
   BEGIN
     BLOCK "040704b0"
     BEGIN
-      VALUE "CompanyName", "cme-web"
-      VALUE "FileDescription", "CME Phone – Softphone für Cisco CME"
-      VALUE "ProductName", "CME Phone"
-      VALUE "OriginalFilename", "CMEPhone.exe"
+      VALUE "CompanyName", "telrise"
+      VALUE "FileDescription", "Telrise Softphone – Softphone für Cisco CME"
+      VALUE "ProductName", "Telrise Softphone"
+      VALUE "OriginalFilename", "Telrise.exe"
+      VALUE "FileVersion", "1.0.0"
+      VALUE "ProductVersion", "1.0.0"
     END
   END
   BLOCK "VarFileInfo"

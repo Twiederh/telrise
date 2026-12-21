@@ -4,9 +4,9 @@
 
 **Goal:** Der Administrator legt fest, mit welchen fremden Domains über Adressen telefoniert werden darf; im Betrieb ohne CME gehen Adressen nach draußen und von draußen überhaupt erst.
 
-**Architecture:** cme-web speichert die Regel (DB-Dokument `domains`) und hängt sie als zusätzliche Zeilen an `sip-aliases`; `passwd2htable.py --aliases` legt sie in die htable `alias`, die Kamailio ohnehin alle 20 s neu lädt. Eine Kamailio-Route `DOMAIN_PRUEFEN` entscheidet an jedem Weg nach/von draußen. Ohne CME schickt Kamailio Anrufe an Adressen an Asterisk auf die feste Extension `adresse` (Ziel in `X-CME-Ziel`), Asterisk springt in den von cme-web erzeugten Kontext `[von-adresse]`, der nur interne Ziele kennt.
+**Architecture:** telrise speichert die Regel (DB-Dokument `domains`) und hängt sie als zusätzliche Zeilen an `sip-aliases`; `passwd2htable.py --aliases` legt sie in die htable `alias`, die Kamailio ohnehin alle 20 s neu lädt. Eine Kamailio-Route `DOMAIN_PRUEFEN` entscheidet an jedem Weg nach/von draußen. Ohne CME schickt Kamailio Anrufe an Adressen an Asterisk auf die feste Extension `adresse` (Ziel in `X-Telrise-Ziel`), Asterisk springt in den von telrise erzeugten Kontext `[von-adresse]`, der nur interne Ziele kennt.
 
-**Tech Stack:** Python 3.12/Flask (cme-web), Kamailio-Konfiguration (`kamailio.cfg.template`), Asterisk-Wählplan, Testanlage `tests/anlage/` (Docker).
+**Tech Stack:** Python 3.12/Flask (telrise), Kamailio-Konfiguration (`kamailio.cfg.template`), Asterisk-Wählplan, Testanlage `tests/anlage/` (Docker).
 
 **Spec:** `docs/superpowers/specs/2026-12-16-blf-chat-domains-design.md`, Abschnitt „Schritt 1“.
 
@@ -24,7 +24,7 @@
 
 ## Review Focus
 
-1. Gerät oder Gegenstelle schickt selbst `X-CME-Ziel`/`X-CME-Adresse` → Kamailio entfernt sie, bevor etwas zu Asterisk geht (Test: Task 5, Ablauf D6).
+1. Gerät oder Gegenstelle schickt selbst `X-Telrise-Ziel`/`X-Telrise-Adresse` → Kamailio entfernt sie, bevor etwas zu Asterisk geht (Test: Task 5, Ablauf D6).
 2. Groß-/Kleinschreibung und abschließender Punkt (`Fremd.TEST.`) → wird wie `fremd.test` behandelt (Test: Task 1 und 4).
 3. `*.example.com` darf weder `example.com` noch `badexample.com` treffen (Test: Task 1 und Ablauf D3).
 4. Modus „nur“ mit leerer Liste → alle fremden Domains gesperrt, Karte warnt deutlich (Test: Task 1 und 3).
@@ -96,7 +96,7 @@ assert D.zeilen({"modus": "alle", "liste": ["a.de"]}) == []
 
 - [ ] **Step 1: Tests.** In `tests/test_domains.py`: `passwd2htable.aliases()` auf eine Datei mit `version:1`, `@m nur`, `@x *.example.com`, `@x fremd.test`, `@x 1.2.3.4`, `@m quatsch` → Tabelle `sip_alias` enthält `@m:0:0:nur:0`, `@x=*.example.com:0:0:1:0`, `@x=fremd.test:0:0:1:0`, aber keinen Eintrag für `1.2.3.4` und `@m` nicht `quatsch`. In `tests/test_phoneapp.py`: mit gesetztem `SIP_PUBLIC_DOMAIN` und `db["domains"] = {"modus": "nur", "liste": ["fremd.test"]}` endet `sip-aliases` mit `@m nur` und `@x fremd.test`; ohne Dokument keine `@m`-Zeile.
 - [ ] **Step 2:** `tests/run.sh test_domains test_phoneapp` → FEHLER.
-- [ ] **Step 3: Umsetzen.** `passwd2htable.py`: Regex `^@m (nur|ausser)$` und `^@x (\*\.)?[a-z0-9.-]{3,253}$` (zweite prüft nur Zeichen; die echte Prüfung macht cme-web). `write_sip_aliases`: `lines += domains.zeilen(db.get("domains", {...}))` nach den `@d`-Zeilen, auch wenn keine Benutzer da sind. Docstring von `passwd2htable.py` um die zwei Zeilenarten ergänzen.
+- [ ] **Step 3: Umsetzen.** `passwd2htable.py`: Regex `^@m (nur|ausser)$` und `^@x (\*\.)?[a-z0-9.-]{3,253}$` (zweite prüft nur Zeichen; die echte Prüfung macht telrise). `write_sip_aliases`: `lines += domains.zeilen(db.get("domains", {...}))` nach den `@d`-Zeilen, auch wenn keine Benutzer da sind. Docstring von `passwd2htable.py` um die zwei Zeilenarten ergänzen.
 - [ ] **Step 4:** `tests/run.sh test_domains test_phoneapp test_callbacks test_jitsi` → alle ok.
 - [ ] **Step 5: Commit** `"Domain-Regeln: über sip-aliases in die htable alias"`
 
@@ -105,7 +105,7 @@ assert D.zeilen({"modus": "alle", "liste": ["a.de"]}) == []
 ### Task 3: API und Karte „Adressen nach draußen“
 
 **Files:**
-- Modify: `domains.py` (Registrierung), `cme_web.py` (Aufruf `domains.register`), `static/anlage.html` (Script), Tab Softphone (`static/phoneapp.js`, Karte neben „Weitere SIP-Domains“)
+- Modify: `domains.py` (Registrierung), `telrise.py` (Aufruf `domains.register`), `static/anlage.html` (Script), Tab Softphone (`static/phoneapp.js`, Karte neben „Weitere SIP-Domains“)
 - Create: `static/domains.js`
 - Test: `tests/test_domains.py` (Flask-Testclient)
 
@@ -121,7 +121,7 @@ assert D.zeilen({"modus": "alle", "liste": ["a.de"]}) == []
 - [ ] **Step 1: Tests** mit Testclient (Muster: `tests/test_module.py`): GET liefert Standard `alle`; PUT mit `{"modus": "nur", "liste": "Fremd.test"}` → 200, `liste == ["fremd.test"]`, die `sip-aliases`-Funktion wurde aufgerufen; PUT `{"modus": "egal"}` → 400; PUT 201 Einträge → 400; `pruefen` mit `x@fremd.test` → erlaubt, mit `x@andere.test` → `nicht in der Liste`; ohne Admin-Sitzung → 401/403 wie andere `/api/`-Routen.
 - [ ] **Step 2:** `tests/run.sh test_domains` → FEHLER.
 - [ ] **Step 3: Umsetzen.** Routen unter `/api/` wie `modul.py`; in beiden Betriebsarten registrieren. Karte im Tab Anlage (ohne CME) unter den Leitungen, im Tab Softphone (mit CME) direkt nach „Weitere SIP-Domains“.
-- [ ] **Step 4:** `tests/run.sh test_domains test_module test_phoneapp` → ok; Karte im Browser gegen `CME_DEMO=true` einmal ansehen (Speichern, Prüfen-Feld, Warnung bei leerem „nur“).
+- [ ] **Step 4:** `tests/run.sh test_domains test_module test_phoneapp` → ok; Karte im Browser gegen `TELRISE_DEMO=true` einmal ansehen (Speichern, Prüfen-Feld, Warnung bei leerem „nur“).
 - [ ] **Step 5: Commit** `"Domain-Regeln: API und Karte Adressen nach draußen"`
 
 ---
@@ -167,9 +167,9 @@ if ($sht(alias=>@m) == "nur") $var(dok) = $var(hit); else $var(dok) = 1 - $var(h
 - Test: `tests/test_kamailio_cfg.py`
 
 **Interfaces:**
-- Produces (zu Asterisk, nur `WITH_ASTERISK`): Anruf von draußen an `name@<eigene Domain>` geht als `INVITE sip:adresse@${CME_IP}:${CME_PORT}` mit `X-CME-Ziel: <rufnummer aus alias>` und `X-CME-Adresse: <name>@<domain des Anrufers>` (klein). Von Asterisk zurück erwartet Kamailio im INVITE an ein Gerät `X-CME-Adresse`; `FROM_CME` setzt damit den From für die Apps (`uac_replace_from("sip:<adresse>")`) und entfernt den Header.
+- Produces (zu Asterisk, nur `WITH_ASTERISK`): Anruf von draußen an `name@<eigene Domain>` geht als `INVITE sip:adresse@${CME_IP}:${CME_PORT}` mit `X-Telrise-Ziel: <rufnummer aus alias>` und `X-Telrise-Adresse: <name>@<domain des Anrufers>` (klein). Von Asterisk zurück erwartet Kamailio im INVITE an ein Gerät `X-Telrise-Adresse`; `FROM_CME` setzt damit den From für die Apps (`uac_replace_from("sip:<adresse>")`) und entfernt den Header.
 
-- [ ] **Step 1: Tests** (nur `{WITH_ASTERISK, WITH_EXT}`): `TO_EXT_OUT` und `FROM_EXT` beginnen nicht mehr mit dem 403 „Adressen von draussen sind abgeschaltet“; `CME_TO_EXT` und `FROM_EXT_CONF` schon; `FROM_EXT` enthält `sip:adresse@` und `append_hf("X-CME-Ziel: `; kein `*9`-Kürzel (`XN:`) im Zweig ohne CME; `GERAET_HDR` entfernt `X-CME-Ziel` und `X-CME-Adresse`; `FROM_OUTSIDE` entfernt beide vor `route(FROM_EXT)`; `FROM_CME` enthält `remove_hf("X-CME-Adresse")`. Kommentar Zeile 25 („SIP-Adressen von draußen sind abgeschaltet“) angepasst. CME-Vergleich unverändert grün.
+- [ ] **Step 1: Tests** (nur `{WITH_ASTERISK, WITH_EXT}`): `TO_EXT_OUT` und `FROM_EXT` beginnen nicht mehr mit dem 403 „Adressen von draussen sind abgeschaltet“; `CME_TO_EXT` und `FROM_EXT_CONF` schon; `FROM_EXT` enthält `sip:adresse@` und `append_hf("X-Telrise-Ziel: `; kein `*9`-Kürzel (`XN:`) im Zweig ohne CME; `GERAET_HDR` entfernt `X-Telrise-Ziel` und `X-Telrise-Adresse`; `FROM_OUTSIDE` entfernt beide vor `route(FROM_EXT)`; `FROM_CME` enthält `remove_hf("X-Telrise-Adresse")`. Kommentar Zeile 25 („SIP-Adressen von draußen sind abgeschaltet“) angepasst. CME-Vergleich unverändert grün.
 - [ ] **Step 2:** `tests/run.sh test_kamailio_cfg` → FEHLER.
 - [ ] **Step 3: Umsetzen** mit `#!ifdef WITH_ASTERISK`/`#!else` innerhalb `FROM_EXT`, damit der CME-Zweig zeichengleich bleibt. Medien wie im CME-Zweig (rtpengine `direction=ext direction=int` bei `pubsrc`), Ziel `$du = "sip:${CME_IP}:${CME_PORT};transport=udp"`, `t_on_failure("FROM_APP")`.
 - [ ] **Step 4:** `tests/run.sh test_kamailio_cfg` → ok.
@@ -184,8 +184,8 @@ if ($sht(alias=>@m) == "nur") $var(dok) = $var(hit); else $var(dok) = 1 - $var(h
 - Test: `tests/test_waehlplan.py`
 
 **Interfaces:**
-- Consumes: `X-CME-Ziel`, `X-CME-Adresse` aus Task 5.
-- Produces: in `[von-geraet]` die Zeile `exten => adresse,1,Goto(von-adresse,${FILTER(0-9,${PJSIP_HEADER(read,X-CME-Ziel)})},1)`; Kontext `[von-adresse]` mit je einer Zeile für jeden Anschluss und jede Gruppe (`Goto(von-geraet,<nr>,klingeln)`), jedes Menü (`Goto(ivr-<id>,s,1)`) und jeden Raum (`Goto(conf-<id>,s,1)`), davor `Set(__ADRESSE=${FILTER(a-z0-9._+@-,${PJSIP_HEADER(read,X-CME-Adresse)})})` und `Set(CALLERID(num)=${ADRESSE})`; Rest `exten => _X!,1,Hangup(1)` und `exten => s,1,Hangup(1)`. `[zum-geraet]` hängt bei gesetztem `ADRESSE` `X-CME-Adresse` an.
+- Consumes: `X-Telrise-Ziel`, `X-Telrise-Adresse` aus Task 5.
+- Produces: in `[von-geraet]` die Zeile `exten => adresse,1,Goto(von-adresse,${FILTER(0-9,${PJSIP_HEADER(read,X-Telrise-Ziel)})},1)`; Kontext `[von-adresse]` mit je einer Zeile für jeden Anschluss und jede Gruppe (`Goto(von-geraet,<nr>,klingeln)`), jedes Menü (`Goto(ivr-<id>,s,1)`) und jeden Raum (`Goto(conf-<id>,s,1)`), davor `Set(__ADRESSE=${FILTER(a-z0-9._+@-,${PJSIP_HEADER(read,X-Telrise-Adresse)})})` und `Set(CALLERID(num)=${ADRESSE})`; Rest `exten => _X!,1,Hangup(1)` und `exten => s,1,Hangup(1)`. `[zum-geraet]` hängt bei gesetztem `ADRESSE` `X-Telrise-Adresse` an.
 
 - [ ] **Step 1: Tests** in `tests/test_waehlplan.py`: mit zwei Anschlüssen (21, 22), einer Gruppe (30), einem Menü (40) und einem Raum (50) enthält `[von-adresse]` genau diese fünf Ziele und `_X!` → `Hangup(1)`; `110`, `112`, `*98`, `*43`, `_+X.`, `_0X.` kommen in `[von-adresse]` nicht vor; ohne Anschlüsse nur die Hangup-Zeilen; Modul Konferenzen/Menüs aus (`modul.py`) entfernt deren Zeilen auch hier. Fixtures für `ANLAGE=cme` unverändert.
 - [ ] **Step 2:** `tests/run.sh test_waehlplan` → FEHLER.
@@ -211,7 +211,7 @@ if ($sht(alias=>@m) == "nur") $var(dok) = $var(hit); else $var(dok) = 1 - $var(h
   - D3 Modus `ausser` [`*.gesperrt.test`]: `x@a.gesperrt.test` → 403; `bob@fremd.test` → klingelt.
   - D4 Gegenstelle ruft `anna@anlage.test` (Alias auf 21) → Apps von 21 klingeln, Absender in der App `bob@fremd.test`, beide hören sich.
   - D5 Wie D4 von `a.gesperrt.test` mit Modus `ausser` → Gegenstelle bekommt 403, Asterisk sieht keinen Kanal.
-  - D6 Gegenstelle schickt `X-CME-Ziel: 110` an `anna@anlage.test`, und eine App schickt `X-CME-Ziel: 110` mit Wahl 21 → klingelt jeweils 21, nie Notruf/Amt (Amt-AMI zeigt keinen Kanal).
+  - D6 Gegenstelle schickt `X-Telrise-Ziel: 110` an `anna@anlage.test`, und eine App schickt `X-Telrise-Ziel: 110` mit Wahl 21 → klingelt jeweils 21, nie Notruf/Amt (Amt-AMI zeigt keinen Kanal).
   - D7 Gegenstelle ruft `notruf@anlage.test`, der per Alias auf `110` zeigt (in `einrichten.py` absichtlich so eingetragen) → aufgelegt, Amt sieht nichts.
   Nach jedem Ablauf Modus zurück auf `alle` (über `PUT /api/domains`, dann 25 s warten oder `htable.reload alias` per `kamcmd` im Kamailio-Container).
 - [ ] **Step 2:** `tests/anlage/los.sh D1 D2 D3 D4 D5 D6 D7` → schlägt vor der Infrastruktur fehl.

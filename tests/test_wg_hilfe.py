@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HILFE = ROOT / "kamailio" / "wg_hilfe.py"
 d = Path(tempfile.mkdtemp())
-ZPUB = "aAcqLRCL2iU2o2EVATaiu4/2HfFUoFlH6ZiNJsHUIHY="
+ZPUB = "qF8Lgynbql4bnHg6hux2gS4Ux9bP0kEyoC7a/hie0ho="
 
 
 def check(cond, msg):
@@ -53,7 +53,7 @@ AllowedIPs = 10.99.0.2/32
 # Standort 2
 PublicKey = BBBB
 AllowedIPs = 10.99.0.3/32
-Endpoint = 192.168.2.10:51820
+Endpoint = 192.168.30.10:51820
 PersistentKeepalive = 25
 
 [Peer]
@@ -73,7 +73,7 @@ PersistentKeepalive = 25
 rc, aus, err = lauf("aufloesen", eingabe=peers)
 zeilen = aus.splitlines()
 check(rc == 0, f"aufloesen endet mit 0 ({err})")
-check("Endpoint = 192.168.2.10:51820" in zeilen, "IPv4 bleibt")
+check("Endpoint = 192.168.30.10:51820" in zeilen, "IPv4 bleibt")
 check("Endpoint = 127.0.0.1:5182" in zeilen, f"Name aufgelöst (localhost) ({zeilen})")
 check(not any("gibtesnicht" in z for z in zeilen) and "gibtesnicht.invalid" in err,
       f"nicht auflösbar: Endpoint weg, Meldung ({err.strip()})")

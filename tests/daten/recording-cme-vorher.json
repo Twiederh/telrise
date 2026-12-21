@@ -45,15 +45,15 @@
    ]
   ]
  ],
- "conf_mit_ansage": "; Von cme-web erzeugt (Aufzeichnung) - Aenderungen hier gehen verloren.\n\n; Eingehende Gespraeche mit vorangestellter Nummer: Hinweis abspielen, dann zur Nummer\n[cme-recnotice]\nexten => _8199X.,1,Set(RNUM=${EXTEN:4})\n same => n,Goto(cme-recnotice-run,s,1)\nexten => 819949301234,1,Set(RNUM=+49301234)\n same => n,Goto(cme-recnotice-run,s,1)\nexten => 81994961872024990,1,Set(RNUM=+4961872024990)\n same => n,Goto(cme-recnotice-run,s,1)\nexten => 81994961871234,1,Goto(cme-numbers,+4961871234,1)\n\n[cme-recnotice-run]\nexten => s,1,Verbose(1,Aufzeichnungshinweis fuer ${RNUM} von ${CALLERID(num)})\n same => n,Set(CHANNEL(tonezone)=de)\n same => n,Progress()\n same => n,Wait(0.3)\n same => n,Playback(/tmp/cme-web-demo-vm/config/sounds/rec-notice,noanswer)\n same => n,GotoIf(${DIALPLAN_EXISTS(cme-numbers,${RNUM},1)}?cme-numbers,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(cme-conf,${RNUM},1)}?cme-conf,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(cme-queues,${RNUM},1)}?cme-queues,${RNUM},1)\n same => n,Dial(PJSIP/${RNUM}@cme,180,r)\n same => n,Hangup()\n",
- "conf_ohne_ansage": "; Von cme-web erzeugt (Aufzeichnung) - Aenderungen hier gehen verloren.\n\n; Eingehende Gespraeche mit vorangestellter Nummer: Hinweis abspielen, dann zur Nummer\n[cme-recnotice]\nexten => _8199X.,1,Set(RNUM=${EXTEN:4})\n same => n,Goto(cme-recnotice-run,s,1)\nexten => 819949301234,1,Set(RNUM=+49301234)\n same => n,Goto(cme-recnotice-run,s,1)\nexten => 81994961872024990,1,Set(RNUM=+4961872024990)\n same => n,Goto(cme-recnotice-run,s,1)\nexten => 81994961871234,1,Goto(cme-numbers,+4961871234,1)\n\n[cme-recnotice-run]\nexten => s,1,Verbose(1,Aufzeichnungshinweis fuer ${RNUM} von ${CALLERID(num)})\n same => n,Set(CHANNEL(tonezone)=de)\n same => n,GotoIf(${DIALPLAN_EXISTS(cme-numbers,${RNUM},1)}?cme-numbers,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(cme-conf,${RNUM},1)}?cme-conf,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(cme-queues,${RNUM},1)}?cme-queues,${RNUM},1)\n same => n,Dial(PJSIP/${RNUM}@cme,180,r)\n same => n,Hangup()\n",
+ "conf_mit_ansage": "; Von telrise erzeugt (Aufzeichnung) - Aenderungen hier gehen verloren.\n\n; Eingehende Gespraeche mit vorangestellter Nummer: Hinweis abspielen, dann zur Nummer\n[telrise-recnotice]\nexten => _8199X.,1,Set(RNUM=${EXTEN:4})\n same => n,Goto(telrise-recnotice-run,s,1)\nexten => 819949301234,1,Set(RNUM=+49301234)\n same => n,Goto(telrise-recnotice-run,s,1)\nexten => 81994930272024990,1,Set(RNUM=+4930272024990)\n same => n,Goto(telrise-recnotice-run,s,1)\nexten => 81994930271234,1,Goto(telrise-numbers,+4930271234,1)\n\n[telrise-recnotice-run]\nexten => s,1,Verbose(1,Aufzeichnungshinweis fuer ${RNUM} von ${CALLERID(num)})\n same => n,Set(CHANNEL(tonezone)=de)\n same => n,Progress()\n same => n,Wait(0.3)\n same => n,Playback(/tmp/telrise-demo-vm/config/sounds/rec-notice,noanswer)\n same => n,GotoIf(${DIALPLAN_EXISTS(telrise-numbers,${RNUM},1)}?telrise-numbers,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(telrise-conf,${RNUM},1)}?telrise-conf,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(telrise-queues,${RNUM},1)}?telrise-queues,${RNUM},1)\n same => n,Dial(PJSIP/${RNUM}@cme,180,r)\n same => n,Hangup()\n",
+ "conf_ohne_ansage": "; Von telrise erzeugt (Aufzeichnung) - Aenderungen hier gehen verloren.\n\n; Eingehende Gespraeche mit vorangestellter Nummer: Hinweis abspielen, dann zur Nummer\n[telrise-recnotice]\nexten => _8199X.,1,Set(RNUM=${EXTEN:4})\n same => n,Goto(telrise-recnotice-run,s,1)\nexten => 819949301234,1,Set(RNUM=+49301234)\n same => n,Goto(telrise-recnotice-run,s,1)\nexten => 81994930272024990,1,Set(RNUM=+4930272024990)\n same => n,Goto(telrise-recnotice-run,s,1)\nexten => 81994930271234,1,Goto(telrise-numbers,+4930271234,1)\n\n[telrise-recnotice-run]\nexten => s,1,Verbose(1,Aufzeichnungshinweis fuer ${RNUM} von ${CALLERID(num)})\n same => n,Set(CHANNEL(tonezone)=de)\n same => n,GotoIf(${DIALPLAN_EXISTS(telrise-numbers,${RNUM},1)}?telrise-numbers,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(telrise-conf,${RNUM},1)}?telrise-conf,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(telrise-queues,${RNUM},1)}?telrise-queues,${RNUM},1)\n same => n,Dial(PJSIP/${RNUM}@cme,180,r)\n same => n,Hangup()\n",
  "control": {
   "20261122-160000-abcdef": false
  },
  "get": {
   "active": [],
   "enabled": true,
-  "host_ip": "192.168.1.110",
+  "host_ip": "192.168.10.110",
   "mail_ready": true,
   "notice": {
    "exists": false
@@ -61,7 +61,7 @@
   "notice_sync": null,
   "numbers": [
    {
-    "name": "Thomas",
+    "name": "Max",
     "number": "101",
     "tag": "1"
    },
@@ -81,7 +81,7 @@
     "tag": "4"
    },
    {
-    "name": "Thomas mobil",
+    "name": "Max mobil",
     "number": "105",
     "tag": "6"
    },
@@ -109,7 +109,7 @@
   "recordings": [
    {
     "channels": [
-     "Thomas",
+     "Max",
      "Mobil Anna"
     ],
     "codec": "G722",
@@ -118,10 +118,10 @@
     "external": "+4917012345678",
     "internal": "101",
     "mail_error": "",
-    "mailed": "thomas@example.de",
+    "mailed": "admin@example.de",
     "parties": [],
     "size": 96044,
-    "transcript": "[0:00] Thomas: Guten Tag, Wiederhold.\n[0:02] Mobil Anna: Hallo, hier ist Anna, ich wollte kurz wegen des Termins morgen anrufen.\n[0:07] Thomas: Ja gerne, passt zehn Uhr?",
+    "transcript": "[0:00] Max: Guten Tag, Muster.\n[0:02] Mobil Anna: Hallo, hier ist Anna, ich wollte kurz wegen des Termins morgen anrufen.\n[0:07] Max: Ja gerne, passt zehn Uhr?",
     "transcript_status": "ok"
    },
    {
@@ -243,7 +243,7 @@
  "get_suche": {
   "active": [],
   "enabled": true,
-  "host_ip": "192.168.1.110",
+  "host_ip": "192.168.10.110",
   "mail_ready": true,
   "notice": {
    "exists": false
@@ -251,7 +251,7 @@
   "notice_sync": null,
   "numbers": [
    {
-    "name": "Thomas",
+    "name": "Max",
     "number": "101",
     "tag": "1"
    },
@@ -271,7 +271,7 @@
     "tag": "4"
    },
    {
-    "name": "Thomas mobil",
+    "name": "Max mobil",
     "number": "105",
     "tag": "6"
    },
@@ -299,7 +299,7 @@
   "recordings": [
    {
     "channels": [
-     "Thomas",
+     "Max",
      "Mobil Anna"
     ],
     "codec": "G722",
@@ -308,10 +308,10 @@
     "external": "+4917012345678",
     "internal": "101",
     "mail_error": "",
-    "mailed": "thomas@example.de",
+    "mailed": "admin@example.de",
     "parties": [],
     "size": 96044,
-    "transcript": "[0:00] Thomas: Guten Tag, Wiederhold.\n[0:02] Mobil Anna: Hallo, hier ist Anna, ich wollte kurz wegen des Termins morgen anrufen.\n[0:07] Thomas: Ja gerne, passt zehn Uhr?",
+    "transcript": "[0:00] Max: Guten Tag, Muster.\n[0:02] Mobil Anna: Hallo, hier ist Anna, ich wollte kurz wegen des Termins morgen anrufen.\n[0:07] Max: Ja gerne, passt zehn Uhr?",
     "transcript_status": "ok"
    }
   ],
@@ -413,7 +413,7 @@
   },
   "vm_emails": {}
  },
- "nach_put_conf": "; Von cme-web erzeugt (Aufzeichnung) - Aenderungen hier gehen verloren.\n\n; Eingehende Gespraeche mit vorangestellter Nummer: Hinweis abspielen, dann zur Nummer\n[cme-recnotice]\nexten => _8123X.,1,Set(RNUM=${EXTEN:4})\n same => n,Goto(cme-recnotice-run,s,1)\nexten => 81234961871234,1,Goto(cme-numbers,+4961871234,1)\n\n[cme-recnotice-run]\nexten => s,1,Verbose(1,Aufzeichnungshinweis fuer ${RNUM} von ${CALLERID(num)})\n same => n,Set(CHANNEL(tonezone)=de)\n same => n,GotoIf(${DIALPLAN_EXISTS(cme-numbers,${RNUM},1)}?cme-numbers,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(cme-conf,${RNUM},1)}?cme-conf,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(cme-queues,${RNUM},1)}?cme-queues,${RNUM},1)\n same => n,Dial(PJSIP/${RNUM}@cme,180,r)\n same => n,Hangup()\n",
+ "nach_put_conf": "; Von telrise erzeugt (Aufzeichnung) - Aenderungen hier gehen verloren.\n\n; Eingehende Gespraeche mit vorangestellter Nummer: Hinweis abspielen, dann zur Nummer\n[telrise-recnotice]\nexten => _8123X.,1,Set(RNUM=${EXTEN:4})\n same => n,Goto(telrise-recnotice-run,s,1)\nexten => 81234930271234,1,Goto(telrise-numbers,+4930271234,1)\n\n[telrise-recnotice-run]\nexten => s,1,Verbose(1,Aufzeichnungshinweis fuer ${RNUM} von ${CALLERID(num)})\n same => n,Set(CHANNEL(tonezone)=de)\n same => n,GotoIf(${DIALPLAN_EXISTS(telrise-numbers,${RNUM},1)}?telrise-numbers,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(telrise-conf,${RNUM},1)}?telrise-conf,${RNUM},1)\n same => n,GotoIf(${DIALPLAN_EXISTS(telrise-queues,${RNUM},1)}?telrise-queues,${RNUM},1)\n same => n,Dial(PJSIP/${RNUM}@cme,180,r)\n same => n,Hangup()\n",
  "nach_put_datei": {
   "default_email": "chef@example.com",
   "emails": {

@@ -1,8 +1,11 @@
 # Asterisk als Voicemail-Server fuer Cisco CME (Ansagen deutsch) oder als eigene Anlage (ANLAGE=asterisk)
 FROM ubuntu:24.04
+ARG TELRISE_VERSION=1.0.0
+LABEL org.opencontainers.image.version=$TELRISE_VERSION
+ENV TELRISE_VERSION=$TELRISE_VERSION
 
 ENV DEBIAN_FRONTEND=noninteractive TZ=Europe/Berlin
-# Benutzer asterisk bekommt die UID von cme-web (10001), damit beide die Volumes teilen koennen
+# Benutzer asterisk bekommt die UID von telrise (10001), damit beide die Volumes teilen koennen
 RUN apt-get update \
  && apt-get install -y --no-install-recommends asterisk asterisk-modules asterisk-core-sounds-en \
       asterisk-prompt-de iproute2 tzdata python3 ca-certificates libtiff-tools \
@@ -34,9 +37,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl unzip && r
  && chown -R root:root "$S" && chmod -R a+rX "$S" \
  && apt-get purge -y unzip && apt-get autoremove -y
 
-COPY etc/ /opt/cme-asterisk/
+COPY etc/ /opt/telrise-asterisk/
 # Betrieb ohne CME (ANLAGE=asterisk): ersetzt gleichnamige Dateien aus etc/
-COPY etc-anlage/ /opt/cme-anlage/
+COPY etc-anlage/ /opt/telrise/
 COPY entrypoint.sh /entrypoint.sh
 COPY vm-mail.py fax-mail.py aufnahme-fertig /usr/local/bin/
 RUN chmod 755 /usr/local/bin/vm-mail.py /usr/local/bin/fax-mail.py /usr/local/bin/aufnahme-fertig

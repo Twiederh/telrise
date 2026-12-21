@@ -88,7 +88,7 @@ m.handle(ev("Hangup", "k7")); check(p.kanaele == {}, "aufgelegt: weg")
 # Verbindungsverlust, danach Bestand
 p, a, m = neu()
 m.handle(nr("k1", "21")); m.handle(ev("Newstate", "k1", ChannelState="6"))
-m.handle({"Event": "CMEVerbindungVerloren"})
+m.handle({"Event": "TelriseVerbindungVerloren"})
 check(p.status is False and p.kanaele == {}, "Verlust: Quelle aus, nichts steht")
 m.handle(ev("Newstate", "k1", ChannelState="6")); check(p.kanaele == {}, "alte Zuordnung ist vergessen")
 a.vars = {("PJSIP/21-1", "ANLAGE_NR"): "21", ("PJSIP/22-2", "ANLAGE_NR"): "22"}

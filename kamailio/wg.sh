@@ -1,41 +1,41 @@
 #!/bin/sh
 # Dienst wg: WireGuard-Tunnel zwischen der Zentrale und den Standort-Proxys (Kamailio-Image, Host-Netz, NET_ADMIN).
-#   wg.sh zentrale   cme-wg = ${WG_NETZ}.1/24, UDP 51820, Peers aus ${WG_DATA}/peers.conf (schreibt cme-web)
-#   wg.sh standort   cme-wg = Tunneladresse aus ${WG_DATA}/standort.json (Kopplung), ein Peer: die Zentrale;
+#   wg.sh zentrale   telrise-wg = ${WG_NETZ}.1/24, UDP 51820, Peers aus ${WG_DATA}/peers.conf (schreibt telrise)
+#   wg.sh standort   telrise-wg = Tunneladresse aus ${WG_DATA}/standort.json (Kopplung), ein Peer: die Zentrale;
 #                    dazu standort_abruf.py (Notruf-Daten von der Zentrale, alle 60 s)
 #   wg.sh rand       Rand-Proxy (R1): wie standort (die Zentrale verbindet sich, fester ListenPort 51820), der Abruf
 #                    schreibt zusätzlich die Rand-Dateien nach ${WG_DATA}/rand/; Filter außen: UDP 51820 ausdrücklich
 # Beide übernehmen Änderungen alle 10 s per wg syncconf. Die Schlüssel entstehen beim ersten Start im Volume
-# (private.key 0600, public.key); die Zentrale legt den öffentlichen Schlüssel zusätzlich als zentrale.pub für cme-web ab
-# und schreibt in jedem Takt status.json (letzter Handshake je Peer) für cme-web.
-# cme-wg und die nft-Tabelle bleiben beim Anhalten stehen: Wird der Dienst neu erzeugt (Update, Einstellung), läuft der
-# Tunnel im Kernel weiter, und der nächste Start übernimmt das eigene cme-wg. Entfernt werden beide nur an der Zentrale
+# (private.key 0600, public.key); die Zentrale legt den öffentlichen Schlüssel zusätzlich als zentrale.pub für telrise ab
+# und schreibt in jedem Takt status.json (letzter Handshake je Peer) für telrise.
+# telrise-wg und die nft-Tabelle bleiben beim Anhalten stehen: Wird der Dienst neu erzeugt (Update, Einstellung), läuft der
+# Tunnel im Kernel weiter, und der nächste Start übernimmt das eigene telrise-wg. Entfernt werden beide nur an der Zentrale
 # ohne Standorte. Im Tunnel kommt nur SIP (TCP 5060) und RTP (UDP RTP_PORTS) an, weitergeleitet wird nichts außer
-# (nur Zentrale) TCP ${WG_NETZ}.1:8091 per DNAT an cme-web (WG_WEB_ZIEL = <IPv4>:<Port>, dort nur koppeln und daten der
+# (nur Zentrale) TCP ${WG_NETZ}.1:8091 per DNAT an telrise (WG_WEB_ZIEL = <IPv4>:<Port>, dort nur koppeln und daten der
 # Standort-Proxys, standort_proxy.TunnelWeg).
 # „Zentrale verbindet“ (Standort): standort.json ohne endpunkt = Peer der Zentrale ohne Endpoint, fester ListenPort 51820
 # (die Zentrale verbindet sich dorthin). Liegt vorlaeufig.key im Ordner (install.sh, aus dem Kopplungscode abgeleitet),
-# trägt cme-wg diesen Schlüssel statt private.key, bis install.sh die Datei nach der Kopplung löscht (Wechsel im
+# trägt telrise-wg diesen Schlüssel statt private.key, bis install.sh die Datei nach der Kopplung löscht (Wechsel im
 # nächsten Takt per syncconf, ohne Neustart).
 set -eu
 
 ROLLE="${1:-zentrale}"
 WG_DATA="${WG_DATA:-/data/push/wg}"
 WG_NETZ="${WG_NETZ:-10.99.0}"
-WG_IF=cme-wg
+WG_IF=telrise-wg
 WG_PORT=51820
 TAKT="${WG_TAKT:-10}"
-CONF="${WG_CONF:-/run/cme-wg.conf}"     # überschreibbar nur für tests/test_wg_sh.py
+CONF="${WG_CONF:-/run/telrise-wg.conf}"     # überschreibbar nur für tests/test_wg_sh.py
 RTP_PORTS="${RTP_PORTS:-40000-40199}"   # Bereich der rtpengine dieser Rolle (wie rtpengine/entrypoint.sh)
-TUNNEL_WEB_PORT=8091                     # cme-web durch den Tunnel (standort_proxy.TUNNEL_WEB_PORT)
-WG_WEB_ZIEL="${WG_WEB_ZIEL:-}"           # Zentrale: Ziel des DNAT (cme-web im Docker-Netz bzw. HOST_IP), leer = kein Weg
+TUNNEL_WEB_PORT=8091                     # telrise durch den Tunnel (standort_proxy.TUNNEL_WEB_PORT)
+WG_WEB_ZIEL="${WG_WEB_ZIEL:-}"           # Zentrale: Ziel des DNAT (telrise im Docker-Netz bzw. HOST_IP), leer = kein Weg
 HILFE="${WG_HILFE:-/usr/local/bin/wg_hilfe.py}"
 ABRUF_SKRIPT="${WG_ABRUF:-/usr/local/bin/standort_abruf.py}"
 
 log() { echo "wg: $*"; }
 
 case "$ROLLE" in zentrale|standort|rand) ;; *) log "Rolle $ROLLE unbekannt (zentrale, standort oder rand)"; exit 2 ;; esac
-# WG_NETZ: genau drei Oktette 0–255 (das vierte vergeben Zentrale .1 und cme-web für die Standorte)
+# WG_NETZ: genau drei Oktette 0–255 (das vierte vergeben Zentrale .1 und telrise für die Standorte)
 netz_ok() {
   printf '%s\n' "$1" | grep -Eq '^(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){2}$'
 }
@@ -46,7 +46,7 @@ if [ -n "$WG_WEB_ZIEL" ]; then
     || { log "WG_WEB_ZIEL=$WG_WEB_ZIEL ungültig, z. B. 172.31.0.11:8091"; exit 2; }
 fi
 
-# Gehört cme-wg uns? Nur dann wird es gelöscht oder neu angelegt: Im Host-Netz könnte ein fremdes liegen.
+# Gehört telrise-wg uns? Nur dann wird es gelöscht oder neu angelegt: Im Host-Netz könnte ein fremdes liegen.
 # (Nicht wg0: so heißt oft ein eigenes VPN des Betreibers.)
 # Eigen: der Schlüssel aus private.key oder vorlaeufig.key, oder der zuletzt von uns gesetzte (if.pub; Neustart
 # zwischen dem Löschen von vorlaeufig.key und dem nächsten Abgleich).
@@ -57,12 +57,12 @@ unser_if() {
   done
   [ -s "$WG_DATA/if.pub" ] && [ "$(wg show "$WG_IF" public-key 2>/dev/null)" = "$(cat "$WG_DATA/if.pub")" ]
 }
-# Schlüssel für cme-wg: am Standort (und Rand) der vorläufige, solange vorlaeufig.key da ist
+# Schlüssel für telrise-wg: am Standort (und Rand) der vorläufige, solange vorlaeufig.key da ist
 aktiver_schluessel() {
   if [ "$ROLLE" != zentrale ] && [ -s "$WG_DATA/vorlaeufig.key" ]; then echo "$WG_DATA/vorlaeufig.key"
   else echo "$WG_DATA/private.key"; fi
 }
-# cme-wg ohne privaten Schlüssel: Rest eines abgebrochenen Starts (zwischen "ip link add" und syncconf), gilt als eigen
+# telrise-wg ohne privaten Schlüssel: Rest eines abgebrochenen Starts (zwischen "ip link add" und syncconf), gilt als eigen
 rest_ohne_schluessel() {
   [ "$(wg show "$WG_IF" private-key 2>/dev/null)" = "(none)" ]
 }
@@ -73,16 +73,27 @@ if_weg() {
   fi
 }
 
+# Übergang von cme-web (bis 1.0): Die Schnittstelle hieß cme-wg. Gehört sie uns, weg damit samt Filter, sonst belegt sie
+# UDP 51820 und die Tunneladresse.
+if ip link show cme-wg >/dev/null 2>&1; then
+  _neu_if=$WG_IF; WG_IF=cme-wg
+  if unser_if || rest_ohne_schluessel; then
+    ip link del cme-wg && log "alte Schnittstelle cme-wg entfernt"
+    nft delete table inet cme-wg 2>/dev/null || true
+  else log "cme-wg gehört nicht zu diesem Dienst, bleibt unberührt"; fi
+  WG_IF=$_neu_if
+fi
+
 if [ "$ROLLE" = zentrale ] && [ "${STANDORTE:-}" != 1 ]; then
   # Installation ohne Standorte: nichts tun. Exit 0, restart: on-failure startet den Dienst nicht neu.
   if_weg || true
-  nft delete table inet cme-wg 2>/dev/null || true
+  nft delete table inet telrise-wg 2>/dev/null || true
   log "keine Standorte (STANDORTE nicht 1), Dienst ruht"
   exit 0
 fi
 
 schluessel() {
-  # Ordner gehört dem Besitzer des Volumes (cme-web, uid 10001), sonst kann cme-web peers.conf nicht schreiben
+  # Ordner gehört dem Besitzer des Volumes (telrise, uid 10001), sonst kann telrise peers.conf nicht schreiben
   if [ ! -d "$WG_DATA" ]; then
     mkdir -p "$WG_DATA"
     chown "$(stat -c %u:%g "$(dirname "$WG_DATA")")" "$WG_DATA"
@@ -96,7 +107,7 @@ schluessel() {
   chmod 644 "$WG_DATA/public.key"
 }
 
-# Genau diese IPv4-Adresse an cme-wg; eine gleiche bleibt unberührt (bestehende Verbindungen laufen weiter)
+# Genau diese IPv4-Adresse an telrise-wg; eine gleiche bleibt unberührt (bestehende Verbindungen laufen weiter)
 adresse_setzen() {   # $1 = Adresse mit /24
   ip addr replace "$1" dev "$WG_IF"
   for a in $(ip -4 -o addr show dev "$WG_IF" | awk '{print $4}'); do
@@ -127,8 +138,8 @@ anlegen() {   # $1 = eigene Adresse mit /24
   log "$WG_IF mit $1 angelegt"
 }
 
-# Filter für den Tunnel (beide Rollen, bei jedem Start neu): nichts von oder nach cme-wg weiterleiten (kein Weg von
-# Standort zu Standort, keiner in Docker-Netze; Kamailio und rtpengine laufen im Host-Netz). Aus cme-wg nur Antworten,
+# Filter für den Tunnel (beide Rollen, bei jedem Start neu): nichts von oder nach telrise-wg weiterleiten (kein Weg von
+# Standort zu Standort, keiner in Docker-Netze; Kamailio und rtpengine laufen im Host-Netz). Aus telrise-wg nur Antworten,
 # Ping, SIP (TCP 5060) und RTP (UDP RTP_PORTS) annehmen. Rand: außen UDP 51820 ausdrücklich erlauben (die Zentrale
 # verbindet sich dorthin; die Richtlinie ist accept, die Regel hält das fest, falls jemand sie verschärft).
 filter() {
@@ -148,9 +159,9 @@ filter() {
     web_ein=$web_ct
   fi
   nft -f - <<EOF
-table inet cme-wg
-delete table inet cme-wg
-table inet cme-wg {
+table inet telrise-wg
+delete table inet telrise-wg
+table inet telrise-wg {
   $web_vor
   chain forward {
     type filter hook forward priority 0; policy accept;
@@ -174,10 +185,10 @@ table inet cme-wg {
 EOF
 }
 
-# Für cme-web (Statusseite, Mail): letzter Handshake je Peer (Epoche, 0 = nie), atomar, lesbar für uid 10001
+# Für telrise (Statusseite, Mail): letzter Handshake je Peer (Epoche, 0 = nie), atomar, lesbar für uid 10001
 status_schreiben() {
   hs=$(wg show "$WG_IF" latest-handshakes 2>/dev/null) || return 0
-  # Zwei Rand-Proxys (rand-pruefen schreibt cme-web): antwortet ihr Kamailio durch den Tunnel?
+  # Zwei Rand-Proxys (rand-pruefen schreibt telrise): antwortet ihr Kamailio durch den Tunnel?
   da=""
   if [ "$ROLLE" = zentrale ] && [ -s "$WG_DATA/rand-pruefen" ]; then
     da=$(python3 "$HILFE" erreichbar <"$WG_DATA/rand-pruefen" 2>/dev/null) || da=""
@@ -212,7 +223,7 @@ abgleichen() {   # $1 = Text der Peers, $2 = fest: ListenPort 51820 (Standort, d
   fi
 }
 
-# Beim Anhalten bleiben cme-wg und die Tabelle stehen (siehe oben): Der Tunnel überbrückt das Neuerzeugen
+# Beim Anhalten bleiben telrise-wg und die Tabelle stehen (siehe oben): Der Tunnel überbrückt das Neuerzeugen
 beenden() {
   kill "${ABRUF:-}" 2>/dev/null || true
   log "beendet ($WG_IF bleibt)"
@@ -221,7 +232,7 @@ beenden() {
 trap beenden INT TERM
 
 schluessel
-# Gehört cme-wg einem anderen Dienst, nichts daran ändern, auch nicht die Filter (anlegen prüft es noch einmal)
+# Gehört telrise-wg einem anderen Dienst, nichts daran ändern, auch nicht die Filter (anlegen prüft es noch einmal)
 if ip link show "$WG_IF" >/dev/null 2>&1 && ! unser_if && ! rest_ohne_schluessel; then
   log "Abbruch: $WG_IF ist schon belegt (gehört nicht zu diesem Dienst)"
   exit 1
@@ -230,10 +241,10 @@ filter
 
 if [ "$ROLLE" = zentrale ]; then
   anlegen "$WG_NETZ.1/24"
-  # erst mit cme-wg: cme-web koppelt Standorte nur, wenn der Tunnel der Zentrale steht
+  # erst mit telrise-wg: telrise koppelt Standorte nur, wenn der Tunnel der Zentrale steht
   cp "$WG_DATA/public.key" "$WG_DATA/.zentrale.pub.tmp" && mv "$WG_DATA/.zentrale.pub.tmp" "$WG_DATA/zentrale.pub"
-  [ -n "$WG_WEB_ZIEL" ] && log "cme-web durch den Tunnel: $WG_NETZ.1:$TUNNEL_WEB_PORT -> $WG_WEB_ZIEL" \
-    || log "kein Weg zu cme-web durch den Tunnel (WG_WEB_ZIEL leer)"
+  [ -n "$WG_WEB_ZIEL" ] && log "telrise durch den Tunnel: $WG_NETZ.1:$TUNNEL_WEB_PORT -> $WG_WEB_ZIEL" \
+    || log "kein Weg zu telrise durch den Tunnel (WG_WEB_ZIEL leer)"
   alt=""; warn_alt=""
   while :; do
     peers=$(cat "$WG_DATA/peers.conf" 2>/dev/null || true)       # fehlt = keine Peers

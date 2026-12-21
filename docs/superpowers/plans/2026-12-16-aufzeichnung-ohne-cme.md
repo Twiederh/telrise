@@ -4,7 +4,7 @@
 
 **Goal:** Im Betrieb `ANLAGE=asterisk` werden Gespräche über ausgewählte Leitungen und Konferenzräume aufgezeichnet. Das Ergebnis, die Oberfläche und die App-Schnittstelle sind dieselben wie mit CME.
 
-**Architecture:** Asterisk zeichnet mit MixMonitor am Kanal der Leitung in das Volume `aufnahmen` auf. Konferenzen zeichnet das Bridge-Profil auf. Nach dem Auflegen legt ein Befehl `<id>.fertig` an. Der Recorder (`recorder/recorder.py`) bekommt einen zweiten Eingang für solche Dateien und wertet sie auf demselben Weg aus wie SIPREC: MP3, JSON, Abschrift, Mail. cme-web (`aufnahme.py`) hört über AMI mit, kennt so die laufenden Aufnahmen, schaltet sie ein und aus und schreibt `<id>.info.json`. `recording.py` bekommt einen Treiber: Mit CME bleibt alles gleich, ohne CME liefert `aufnahme.py` Status, laufende Gespräche, Ein/Aus und die Leitungen.
+**Architecture:** Asterisk zeichnet mit MixMonitor am Kanal der Leitung in das Volume `aufnahmen` auf. Konferenzen zeichnet das Bridge-Profil auf. Nach dem Auflegen legt ein Befehl `<id>.fertig` an. Der Recorder (`recorder/recorder.py`) bekommt einen zweiten Eingang für solche Dateien und wertet sie auf demselben Weg aus wie SIPREC: MP3, JSON, Abschrift, Mail. telrise (`aufnahme.py`) hört über AMI mit, kennt so die laufenden Aufnahmen, schaltet sie ein und aus und schreibt `<id>.info.json`. `recording.py` bekommt einen Treiber: Mit CME bleibt alles gleich, ohne CME liefert `aufnahme.py` Status, laufende Gespräche, Ein/Aus und die Leitungen.
 
 **Tech Stack:** Python 3.12 (Flask, keine neuen Abhängigkeiten), Asterisk 20 (MixMonitor, ConfBridge), ffmpeg im Recorder, Docker Compose, Testanlage `tests/anlage/`.
 
@@ -16,7 +16,7 @@
 
 - Projektsprache Deutsch: UI-Texte, Protokoll, Kommentare, Commit-Messages. Commits enden mit `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Keine E-Mail-Adressen und keine Passwörter in Code, Tests, Commits oder Doku. Beispieladressen nur als `name@example.com`.
-- `.github/workflows` nicht anfassen. Neue Dienste nutzen bestehende Images (`cme-recorder`, `cme-voicemail`, `cme-web`).
+- `.github/workflows` nicht anfassen. Neue Dienste nutzen bestehende Images (`telrise-recorder`, `telrise-voicemail`, `telrise`).
 - `ANLAGE=cme` bleibt Zeichen für Zeichen gleich. Dazu gehören `recording.py` (Ausgabe von `asterisk_conf`, Antworten von `/api/recording*`), der Wählplan mit CME und `features.py`/`konferenz.py` mit CME (`tests/daten/konferenz-cme-vorher.*`). `kamailio.cfg` wird nicht angefasst.
 - Der SIPREC-Weg im Recorder ändert sein Verhalten nicht.
 - Aufnahme-ID im Format `JJJJMMTT-HHMMSS-xxxxxx` (`RE_ID` in `recording.py`: `^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$`).
@@ -24,8 +24,8 @@
 - Stereo: links intern, rechts extern.
 - Notrufe (Kontext `notruf`) werden nie aufgezeichnet. Interne Gespräche werden nicht aufgezeichnet.
 - Ohne CME ist die Aufzeichnung standardmäßig aus (`enabled` false, `leitungen` leer).
-- Im Modus `demand` startet der Wählplan keine Aufnahme. Nur cme-web startet sie über AMI. Ist cme-web aus, entsteht keine Aufnahme.
-- Einstellungen stehen im DB-Dokument `cme-recording` (neu: `leitungen`, Liste von Leitungs-IDs als Zahlen). Die Kopie `cme-recording.json` liegt im Konfigurationsordner, der Recorder liest sie.
+- Im Modus `demand` startet der Wählplan keine Aufnahme. Nur telrise startet sie über AMI. Ist telrise aus, entsteht keine Aufnahme.
+- Einstellungen stehen im DB-Dokument `telrise-recording` (neu: `leitungen`, Liste von Leitungs-IDs als Zahlen). Die Kopie `telrise-recording.json` liegt im Konfigurationsordner, der Recorder liest sie.
 - Der Eingang liegt in Asterisk unter `/var/spool/asterisk/aufnahme` und im Recorder unter `/eingang` (Umgebung `EINGANG`). Das Volume heißt `aufnahmen`.
 - Test nur gegen das simulierte Amt. 110/112 nie an einer echten Leitung.
 - Neue Python-Tests als `tests/test_<name>.py` im Stil der bestehenden (ausführbar mit `python tests/test_x.py`, über `tests/run.sh`).
@@ -33,7 +33,7 @@
 ## Review Focus
 
 - **Übernehmen mitten im Gespräch (`*8`, Replaces):** Es bleibt eine Aufnahme mit durchgehendem Ton, weil MixMonitor am Kanal der Leitung hängt. Test: R6.
-- **cme-web startet neu, während ein Gespräch läuft:** Die Aufnahme läuft weiter. Nach dem Neustart kennt cme-web sie nicht mehr; der Recorder wertet sie trotzdem mit den Angaben aus `.fertig` aus. Test: Unit-Test in Task 1, Recorder ohne `info.json`.
+- **telrise startet neu, während ein Gespräch läuft:** Die Aufnahme läuft weiter. Nach dem Neustart kennt telrise sie nicht mehr; der Recorder wertet sie trotzdem mit den Angaben aus `.fertig` aus. Test: Unit-Test in Task 1, Recorder ohne `info.json`.
 - **Dateirechte:** Asterisk schreibt in `aufnahmen`, der Recorder (uid 10001) muss lesen und löschen können. Test: R1 läuft im echten Container.
 - **Doppelte Auswertung:** Recorder-Neustart während einer Auswertung, oder `.fertig` kommt zweimal. Es darf höchstens eine Aufnahme je ID entstehen. Test: Unit-Test in Task 1.
 - **Modus `demand` ohne Einschalten:** keine Datei, kein Eintrag in der Liste. Test: R5.
@@ -52,7 +52,7 @@
   - Dateien im Eingang je ID:
     - `<id>.sln16`: Stereo, s16le, 16 kHz, verschachtelt; Kanal 0 = extern (von der Leitung), Kanal 1 = intern. Alternativ `<id>-r.sln16` (extern) und `<id>-t.sln16` (intern), mono. Konferenz: `<id>.wav` mono oder `<id>.sln16` mono, erkannt an `direction` `conf`.
     - `<id>.fertig`: JSON, vom Wählplan, nur aus gefilterten Werten: `{"richtung":"in|out|conf","leitung":"3","intern":"21","extern":"+4930…","format":"D|rt|mono"}`.
-    - `<id>.info.json` (optional, von cme-web, Vorrang vor `.fertig`): `{"direction","internal","external","parties":[{"number","name"}],"channels":[…],"events":[[sek, bool]…],"start":epoch}`.
+    - `<id>.info.json` (optional, von telrise, Vorrang vor `.fertig`): `{"direction","internal","external","parties":[{"number","name"}],"channels":[…],"events":[[sek, bool]…],"start":epoch}`.
   - Ergebnis in `REC_DIR` wie heute: `<id>.mp3`, `<id>.json` mit denselben Feldern.
 
 - [ ] **Step 1: Tests schreiben.** Kleine Stereo-Datei mit ffmpeg erzeugen: 2 s, links Sinus 440 Hz, rechts Stille, s16le 16 kHz.
@@ -106,7 +106,7 @@
   - Fixture ablegen. Die Tests sind grün.
 - [ ] **Step 2: Tests für `register_anlage` mit einem Fake-Treiber.** Prüfen:
   - die Schlüssel von `GET /api/recording` (`anlage` true, `leitungen`)
-  - das Speichern von `leitungen` (unbekannte ID ergibt 400 „Unbekannte Leitung: 9“), dass `apply` aufgerufen wird und `cme-recording.json` geschrieben ist
+  - das Speichern von `leitungen` (unbekannte ID ergibt 400 „Unbekannte Leitung: 9“), dass `apply` aufgerufen wird und `telrise-recording.json` geschrieben ist
   - `active` und `toggle` gehen an den Treiber
   - `/api/recording/router` ergibt 404
   - `RECORDING["set"]` ruft `treiber.set` auf
@@ -133,7 +133,7 @@
     - `UserEvent` `AufnahmeBeginn` mit `ID`, `Kanal`, `Richtung`, `Leitung`, `Intern`, `Extern`, `Modus`.
     - `BridgeEnter` des Leitungskanals: Die andere Seite gibt `intern` bei eingehenden Gesprächen. Über `Getvar ANLAGE_NR` am anderen Kanal, sonst über dessen CallerID-Nummer.
     - `Hangup` des Leitungskanals.
-  - Nach `Hangup` schreibt cme-web `<id>.info.json` in den Eingang. cme-web braucht dafür das Volume `aufnahmen`, eingebunden unter `/data/aufnahme`, Umgebung `AUFNAHME_EINGANG`.
+  - Nach `Hangup` schreibt telrise `<id>.info.json` in den Eingang. telrise braucht dafür das Volume `aufnahmen`, eingebunden unter `/data/aufnahme`, Umgebung `AUFNAHME_EINGANG`.
   - Modus `demand`, erstes `set(rid, True)`: AMI `MixMonitor` mit `Channel`, `File=<eingang-asterisk>/<id>.sln16`, `Options=bD` und `Command` wie im Wählplan (Task 4, gemeinsame Konstante `BEFEHL` in `aufnahme.py`). Danach `MixMonitorMute` mit `State` 0 bzw. 1, `Direction` both.
   - `events` zählen ab dem Start der Datei. Im Modus `always` ist das das `AufnahmeBeginn`; Option `b` fängt erst mit dem Verbinden an, deshalb verschiebt `BridgeEnter` den Nullpunkt dorthin.
   - Bei `demand` ohne Einschalten bleibt nichts im Eingang zurück.
@@ -162,7 +162,7 @@
 - Test: `tests/test_waehlplan.py`, `tests/test_konferenz.py`, `tests/test_anlage_asterisk.py`
 
 **Interfaces:**
-- Consumes: Einstellungen `cme-recording` (`enabled`, `mode`, `notice`, `leitungen`) aus Task 2 und 3, `BEFEHL` aus `aufnahme.py`.
+- Consumes: Einstellungen `telrise-recording` (`enabled`, `mode`, `notice`, `leitungen`) aus Task 2 und 3, `BEFEHL` aus `aufnahme.py`.
 - Produces:
   - `Daten.aufnahme: dict`, Standard `{}`, Felder `enabled, mode, notice, leitungen, ansage` (WAV vorhanden).
   - Kontext `[aufnahme]` in `extensions_anlage.conf`, erzeugt von `waehlplan.extensions`. Je ausgewählter Leitung `exten => <id>,1,Return(<modus>)`. Fehlt sie oder ist `enabled` aus, gibt es den Kontext ohne Zeilen außer einem Kommentar.
@@ -201,13 +201,13 @@
 **Interfaces:**
 - Consumes: alles aus Task 1–4.
 - Produces:
-  - Dienst `anlage-recorder` (`${IMAGE_PREFIX…}/cme-recorder`, `cpu_shares: 4096`, `restart: unless-stopped`) im Netz `anlage`, ohne Ports.
-    - Umgebung: `EINGANG=/eingang`, `REC_DIR=/recordings`, `REC_CONFIG=/config/cme-recording.json`, `WHISPER_URL=${WHISPER_URL:-}`, `SMTP_*` wie bei Asterisk, `TZ`.
+  - Dienst `anlage-recorder` (`${IMAGE_PREFIX…}/telrise-recorder`, `cpu_shares: 4096`, `restart: unless-stopped`) im Netz `anlage`, ohne Ports.
+    - Umgebung: `EINGANG=/eingang`, `REC_DIR=/recordings`, `REC_CONFIG=/config/telrise-recording.json`, `WHISPER_URL=${WHISPER_URL:-}`, `SMTP_*` wie bei Asterisk, `TZ`.
     - Volumes: `aufnahmen:/eingang`, `recordings:/recordings`, `config:/config:ro`.
   - Asterisk: `aufnahmen:/var/spool/asterisk/aufnahme`.
-  - cme-web: `aufnahmen:/data/aufnahme`, `recordings:/data/recordings`, `VM_REC_DIR=/data/recordings`, `AUFNAHME_EINGANG=/data/aufnahme`.
+  - telrise: `aufnahmen:/data/aufnahme`, `recordings:/data/recordings`, `VM_REC_DIR=/data/recordings`, `AUFNAHME_EINGANG=/data/aufnahme`.
   - Testanlage: Recorder lokal gebaut (`build: ./recorder`, Image `anlagetest-recorder`). Der Kopf von `docker-compose.anlage.yml` nennt den neuen Dienst. `docker-compose.yml` und `docker-compose.traefik.yml` bleiben unberührt, denn sie sind der CME-Stack.
-  - Abläufe R1–R8 wie im Entwurf, Abschnitt „Prüfung“. Jeder stellt die Einstellungen über die API von cme-web ein und wartet bis 30 s auf `<id>.json` im Volume `recordings`.
+  - Abläufe R1–R8 wie im Entwurf, Abschnitt „Prüfung“. Jeder stellt die Einstellungen über die API von telrise ein und wartet bis 30 s auf `<id>.json` im Volume `recordings`.
     - Ton je Seite prüfen: Das Amt und das Test-Telefon senden unterschiedliche Töne, wie es die bestehenden Abläufe können. Pegel je Kanal per ffmpeg im Recorder-Container.
     - R2 prüft, dass das Amt vor dem 200 OK Ton bekommt (Early Media). Die Ansage ist in der Testanlage Stille aus `MENUE_SPRACHE_ERSATZ`; geprüft wird nur, dass 183 mit Ton vor dem 200 kommt.
     - R6 nutzt `*8` wie S-Abläufe.

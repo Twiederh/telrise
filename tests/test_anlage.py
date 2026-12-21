@@ -1,13 +1,13 @@
 """Treiber-Schnittstelle (anlage.py), CME als erster Treiber. Start: tests/run.sh test_anlage
 
-tests/daten/cme-befehle.json hält fest, was cme-web beim Anlegen und Umstellen von Mobilgeräten an den Router schickt.
+tests/daten/telrise-befehle.json hält fest, was telrise beim Anlegen und Umstellen von Mobilgeräten an den Router schickt.
 Aufgezeichnet vor Einführung der Schnittstelle; der CME-Treiber muss genau dasselbe schicken.
 Neu aufzeichnen (nur bei gewollter Änderung): python tests/test_anlage.py --aufzeichnen <Datei>"""
 import json, os, re, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(CME_DEMO="true", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec", CME_HOST="192.168.11.4",
-                  VM_HOST_IP="192.168.1.110", SIP_GW_NAME="sip-gw.example.de")
+os.environ.update(TELRISE_DEMO="true", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec", CME_HOST="192.168.20.4",
+                  VM_HOST_IP="192.168.10.110", SIP_GW_NAME="sip-gw.example.de")
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 
@@ -17,10 +17,10 @@ def check(cond, msg):
     assert cond, msg
 
 
-import cme_web
+import telrise
 
 
-class Mitschnitt(cme_web.DemoRouter):
+class Mitschnitt(telrise.DemoRouter):
     """Demo-Router, der jeden Befehl aufschreibt (Passwörter ersetzt)"""
     def __init__(self):
         self.log = []
@@ -40,7 +40,7 @@ class Mitschnitt(cme_web.DemoRouter):
 
 
 router = Mitschnitt()
-app = cme_web.create_app(router)
+app = telrise.create_app(router)
 c = app.test_client()
 
 
@@ -53,7 +53,7 @@ def ablauf() -> list:
         r = c.post(url, json=body)
         out.append([name, r.status_code, r.get_json(), list(router.log)])
 
-    dns, _ = cme_web.parse_voice_register_config(super(Mitschnitt, router).show("show running-config | section voice register"))
+    dns, _ = telrise.parse_voice_register_config(super(Mitschnitt, router).show("show running-config | section voice register"))
     solo = next(t for t, x in dns.items() if x.get("number") and not x.get("shared"))
     zwei = next(t for t, x in dns.items() if x.get("number") and t != solo)
     neu = "/api/phoneapp/mobiles"
@@ -67,7 +67,7 @@ def ablauf() -> list:
     schritt("andere Nummer unbekannt", neu + "/MOBzwei/number", {"dn": "999"})
     schritt("unbekanntes Gerät", neu + "/Fremd/number", {"dn": solo})
     # Pool ohne Codec und ohne gemerkte Zugangsdaten: wird ergänzt
-    _, pools = cme_web.parse_voice_register_config(super(Mitschnitt, router).show("show running-config | section voice register"))
+    _, pools = telrise.parse_voice_register_config(super(Mitschnitt, router).show("show running-config | section voice register"))
     tag = next(t for t, p in pools.items() if p["device_id"].upper().startswith("MOB"))
     super(Mitschnitt, router).configure([f"voice register pool {tag}", " no voice-class codec 3"])
     schritt("Pool ohne Codec", neu, {"name": "MOBvier", "dn": solo})
@@ -76,15 +76,15 @@ def ablauf() -> list:
     number = next(x["number"] for x in c.get(neu).get_json()["devices"] if x["name"] == "MOBeins")
     router.log.clear()
     r = c.post("/client/v1/held", headers={"Authorization": f"Bearer {tok}"}, json={
-        "device": "MOBeins", "held": "1", "callId": "a@192.168.11.4", "localTag": "1", "remoteTag": "2",
-        "remoteURI": "sip:1@192.168.11.4", "remoteName": "x"})
+        "device": "MOBeins", "held": "1", "callId": "a@192.168.20.4", "localTag": "1", "remoteTag": "2",
+        "remoteURI": "sip:1@192.168.20.4", "remoteName": "x"})
     out.append(["App hält", r.status_code, r.get_json(), list(router.log)])
     ev = c.get(f"/client/v1/events?ext={number}&since=1&wait=0", headers={"Authorization": f"Bearer {tok}"}).get_json()
     out.append(["Ereignis", [{k: v for k, v in e.items() if k not in ("id", "ts", "time")} for e in ev.get("events", [])]])
     return out
 
 
-DATEI = Path(__file__).parent / "daten" / "cme-befehle.json"
+DATEI = Path(__file__).parent / "daten" / "telrise-befehle.json"
 jetzt = ablauf()
 if sys.argv[1:2] == ["--aufzeichnen"]:
     Path(sys.argv[2]).write_text(json.dumps(jetzt, indent=1, ensure_ascii=False) + "\n")
@@ -120,7 +120,7 @@ check(nums and all(set(n) == {"number", "name"} for n in nums)
       and nums == [{"number": n["number"], "name": n["name"]} for n in c.get("/api/users").get_json()["numbers"]
                    if n["kind"] == "phone"], "numbers() = Nummern im Tab Benutzer")
 from phoneapp import AppError
-dns, _ = cme_web.parse_voice_register_config(router.show("show running-config | section voice register"))
+dns, _ = telrise.parse_voice_register_config(router.show("show running-config | section voice register"))
 t = next(iter(dns))
 check(an.device_number(t) == dns[t]["number"], "device_number")
 for f in (an.device_number, an.prepare_device):

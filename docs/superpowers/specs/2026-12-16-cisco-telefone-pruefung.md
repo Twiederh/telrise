@@ -3,7 +3,7 @@
 Frage: Was braucht ein Cisco 8845 mit Enterprise-Firmware, um ohne CME an Kamailio/Asterisk zu laufen?
 Geprüft mit dem Prüfstand `tools/cisco_pruef.py` (HTTP 6970, SIP 5070, schreibt alles mit, baut keine Gespräche auf).
 Das 8845 (Firmware `sip8845_65.14-4-1-0401-1`, CP-8845/14.4.1) wurde dafür per „Alternativer TFTP“ auf den Mac umgestellt.
-Grundlage der Konfiguration: die Datei der CME (`more flash:/its/SEP5006AB818C20.cnf.xml`), geändert nur Server, Port, Transport TCP, zwei statt vier Leitungen, Testkennwort.
+Grundlage der Konfiguration: die Datei der CME (`more flash:/its/SEP00AABB445566.cnf.xml`), geändert nur Server, Port, Transport TCP, zwei statt vier Leitungen, Testkennwort.
 
 ## Ergebnisse
 
@@ -51,7 +51,7 @@ Grundlage der Konfiguration: die Datei der CME (`more flash:/its/SEP5006AB818C20
 
 ## Gespräche über die Testanlage ohne CME (16.12. abends)
 
-Das 8845 (Konfiguration vom Prüfstand, nur HTTP) an der Testanlage 192.168.11.111: Kamailio TCP 5062, Asterisk dahinter,
+Das 8845 (Konfiguration vom Prüfstand, nur HTTP) an der Testanlage 192.168.20.111: Kamailio TCP 5062, Asterisk dahinter,
 Gerät `LAB8845a` (Art „telefon“) auf Anschluss 21, zusammen mit Gigaset N610 und zwei Apps. Mitschnitt auf der Testanlage.
 
 | Ablauf | Ergebnis |
@@ -83,7 +83,7 @@ Gefunden:
 Das 8845 abonniert je Leitung `Event: dialog`. Der Prüfstand (`/dialog/<zustand>`) schickt dazu NOTIFYs, ohne echtes Gespräch.
 
 - **Ohne die Cisco-Erweiterung zeigt das 8845 nichts** (nur bei `early` ein kleines Symbol oben). Nötig ist das Format der
-  CME (mitgeschnitten am 16.12., Abo von cme-web auf die -283):
+  CME (mitgeschnitten am 16.12., Abo von telrise auf die -283):
   ```xml
   <dialog-info xmlns="urn:ietf:params:xml:ns:dialog-info"
       xmlns:call="urn:x-cisco:parmams:xml:ns:dialog-info:dialog:callinfo-dialog" ... version="6" notify-state="partial"
@@ -116,8 +116,8 @@ Das 8845 abonniert je Leitung `Event: dialog`. Der Prüfstand (`/dialog/<zustand
 - Neustart des Telefons aus der Anlage: `kamcmd tm.t_uac_start NOTIFY <Contact> . . "<From/To/Event: service-control …>" "<action=restart…>"`
   über die bestehende Verbindung von Kamailio geht (16.12.). Direkt geht es nicht, das 8845 öffnet keinen eigenen TCP-Port.
 
-Möglicher Weg für die Anlage: Kamailio leitet `SUBSCRIBE Event: dialog` der Tischtelefone an cme-web weiter (wie heute die
-Anmeldemeldungen an Port 5074). cme-web kennt über AMI (`halten.py`) jedes Gespräch einer Nummer: klingelt, verbunden,
+Möglicher Weg für die Anlage: Kamailio leitet `SUBSCRIBE Event: dialog` der Tischtelefone an telrise weiter (wie heute die
+Anmeldemeldungen an Port 5074). telrise kennt über AMI (`halten.py`) jedes Gespräch einer Nummer: klingelt, verbunden,
 gehalten, mit Call-ID und Tags des Zweigs Asterisk ↔ Gerät, und schickt die NOTIFYs im Format oben über Kamailio
 (Record-Route des Abos). „Forts.“ ergibt dann ein INVITE mit Replaces auf den Zweig des haltenden Geräts. Das nimmt
 Asterisk schon heute an (Übernehmen App ↔ App). Zu prüfen: Kamailio lässt das INVITE an `<anrufer>` mit Replaces nicht
@@ -134,7 +134,7 @@ Diensten und Sprachen.
   Anmeldung (kein gemeinsamer Anmeldename wie bei den Leitungen des 8845). Holt per TFTP (nicht HTTP 6970),
   `CTLSEP…tlv` fehlt ohne Folgen, `SIP_Germany/g3-tones.xml` hatte auch die CME nicht (Töne amerikanisch). Beide Ports angemeldet
   über UDP 5062 (`LABata1` 22, `LABata2` 23), Nachrichtenanzeige geschickt. Gespräche noch nicht geprüft.
-- ATA192, Gespräche (17.12.), nach Umstecken an 192.168.1.81:
+- ATA192, Gespräche (17.12.), nach Umstecken an 192.168.10.81:
   - Ohne Wählplan schickt der ATA das INVITE nach der ersten Ziffer (`sip:2@…`) und will den Rest per KPML
     nachliefern (CME kann das, die Anlage nicht: 404, Besetztton). Abhilfe: `dialplan.xml` (`2.`, `3.`, `110`, `112`
     sofort, sonst 3 s) und `<kpml>0</kpml>`. Erst nach vollständigem Neustart (Leitungen wieder da) abheben.
@@ -151,7 +151,7 @@ Diensten und Sprachen.
   Port 69), das 8845 hat dort seinen alternativen TFTP-Server.
 
 ## Offen
-1. Mehrere Leitungen: ein Anmeldename für mehrere Nummern in Kamailio (und cme-web: Gerät mit Leitungen).
+1. Mehrere Leitungen: ein Anmeldename für mehrere Nummern in Kamailio (und telrise: Gerät mit Leitungen).
 2. Shared Line: dialog-NOTIFYs aus der Anlage liefern (Weg oben), „Forts.“ gegen Asterisk prüfen, Aufschalten entscheiden.
 3. Softkeys mit remotecc (Konferenz, Parken): nachbauen, durch eigene Softkey-Datei ersetzen oder weglassen.
 4. Sprache Deutsch ohne CME-Locale-Installer, Firmware-Ablage, HTTPS-Bereitstellung mit eigener ITL (Kennwort nicht im Klartext).
@@ -183,6 +183,6 @@ nicht, das ATA lief deshalb mit amerikanischen Tönen. Neu: `tools/cisco/SIP_Ger
   Richtungen (17.12., Test des Nutzers).
 - Uhrzeit: In den cnf steht NTP `0.0.0.0`. Die Telefone stellen die Uhr nach dem `Date` der Antwort auf REGISTER, das
   die CME schickt, Kamailio bisher nicht (8845 zeigte 2:26). Kamailio setzt `Date` jetzt in `route[REGISTER]` (nur
-  `WITH_ASTERISK`); danach stimmte die Uhr am 8845. NTP gäbe es auf der CME (192.168.11.4), nicht am Gateway.
+  `WITH_ASTERISK`); danach stimmte die Uhr am 8845. NTP gäbe es auf der CME (192.168.20.4), nicht am Gateway.
 - Das erste 6901 (`SEP108CCF75E087`, `LAB6901`, 23) ist aus dem Test genommen (Gerät und cnf gelöscht, 17.12.); die 23 hat nur noch ATA-Port 2. Klingeltöne und Hintergründe (`RingList.xml`, `CTU24.raw`, `Desktops/800x480x24/`) von der CME auf den Prüfstand gelegt, das 8845 zeigt sie an.
 

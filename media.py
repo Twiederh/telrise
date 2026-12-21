@@ -270,7 +270,7 @@ DIR_LINE_RE = re.compile(r"^\s*\d+\s+[-drwx]+\s+(\d+)\s+.*?\s(\S+)\s*$")
 
 
 class RouterFiles:
-    """Dateioperationen ueber die netmiko-Verbindung der Klasse Router aus cme_web."""
+    """Dateioperationen ueber die netmiko-Verbindung der Klasse Router aus telrise."""
 
     def __init__(self, router):
         self.r = router
@@ -491,7 +491,7 @@ def cache_dir(demo: bool) -> Path:
     if os.environ.get("CME_MEDIA_CACHE"):
         return Path(os.environ["CME_MEDIA_CACHE"])
     if demo:
-        return Path(tempfile.gettempdir()) / "cme-web-demo-media-cache"
+        return Path(tempfile.gettempdir()) / "telrise-demo-media-cache"
     return Path(os.environ.get("VM_CONFIG_DIR", "/data/asterisk")) / "media-cache"
 
 

@@ -37,7 +37,7 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
 
     cfgdir = Path(cfgdir)
     cfgdir.mkdir(parents=True, exist_ok=True)
-    c = chat.Chat(cfgdir / "cme-chat.db")
+    c = chat.Chat(cfgdir / "telrise-chat.db")
     app.config["CHAT"] = c
     fenster: dict[str, deque] = {}
     fenster_lock = threading.Lock()

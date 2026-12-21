@@ -12,7 +12,7 @@ assert m["android"]["priority"] == "high"
 cfg = relay.Config()
 assert not relay.FCMSender(cfg).configured, "ohne Schlüsseldatei nicht eingerichtet"
 
-# Outbox: FCM-Auftrag von cme-web (gehaltenes Gespraech) geht an FCMSender, nicht an APNs
+# Outbox: FCM-Auftrag von telrise (gehaltenes Gespraech) geht an FCMSender, nicht an APNs
 import asyncio, json, time
 from pathlib import Path
 

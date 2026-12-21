@@ -2,15 +2,15 @@
 import contextlib, io, os, re, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
                   SIP_GW_NAME="", CISCO_DIR=d + "/cisco", TZ="Europe/Berlin")
 os.environ.pop("CME_HOST", None)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import anlage_asterisk
 import cisco_templates
 import cisco_web
-import cme_web
+import telrise
 
 cisco_web.ASYNC = False
 
@@ -45,7 +45,7 @@ class Attrappe:
 att = Attrappe()
 log = io.StringIO()
 with contextlib.redirect_stdout(log):
-    app = cme_web.create_app(Router())
+    app = telrise.create_app(Router())
 app.config["SHAREDLINE_AGENT"] = lambda: att
 c = app.test_client()
 CD = Path(d) / "cisco"
@@ -79,7 +79,7 @@ def ohne_stand(t):
     return re.sub(r"<versionStamp>.*?</versionStamp>", "", t)
 
 
-A, B, C6 = "009E1EAC45AF", "AABBCCDDEEFF", "001122334455"
+A, B, C6 = "00AABB112233", "AABBCCDDEEFF", "001122334455"
 geraet("LABa", "21", A)
 geraet("LABb", "22", B, typ="8851")
 geraet("LABc", "23", C6, modell="6901")

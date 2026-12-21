@@ -50,7 +50,7 @@ class Praesenz:
 
 def abo(nr, cid="c1"):
     return (f"SUBSCRIBE sip:{nr}@x SIP/2.0\r\nVia: SIP/2.0/UDP 192.0.2.1:5062;branch=z9hG4bK1\r\nFrom: <sip:21@x>;tag=a\r\nTo: <sip:{nr}@x>\r\n"
-            f"Call-ID: {cid}\r\nCSeq: 1 SUBSCRIBE\r\nEvent: presence\r\nContact: <sip:21@192.0.2.9:5060>\r\nX-CME-Geraet: T\r\n"
+            f"Call-ID: {cid}\r\nCSeq: 1 SUBSCRIBE\r\nEvent: presence\r\nContact: <sip:21@192.0.2.9:5060>\r\nX-Telrise-Geraet: T\r\n"
             "Expires: 3600\r\nContent-Length: 0\r\n\r\n")
 
 

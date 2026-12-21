@@ -10,7 +10,7 @@ weiter: abgehend über die Leitung am Rand, Notruf, von draußen angerufen. Nur 
 
 ## Gebaut
 
-**Zentrale (cme-web)**
+**Zentrale (telrise)**
 
 - DB-Version 13 (vor dem Merge mit main 10; nur hinzufügend): `standort.art` (`standort`|`rand`), `leitung.mehrfach`, `leitung.ersatz`,
   `leitung.reserve`, `rufnummer.notbetrieb_an`. Höchstens ein Rand (400 „Es gibt schon einen Rand-Proxy.“), Adresse des
@@ -26,38 +26,38 @@ weiter: abgehend über die Leitung am Rand, Notruf, von draußen angerufen. Nur 
   Schlüssel. Der Rand meldet beim Abruf `?leitungen=<id>:<0|1>,…&notbetrieb=<0|1>` (nur im Speicher,
   `standort_proxy.meldung_merken`), Statusseite und Tab zeigen das.
 - Leitungen am Rand: nur UDP/TCP mit Anmeldung (R5), Asterisk-Endpunkt ohne `registration`, Erkennung über
-  `identify match_header X-CME-Amt-Leitung`, `outbound_proxy …;cme-st=<rand>;cme-ln=<id>` (R1), T.38 wie an der Zentrale (seit 19.12., RP16),
+  `identify match_header X-Telrise-Amt-Leitung`, `outbound_proxy …;telrise-st=<rand>;telrise-ln=<id>` (R1), T.38 wie an der Zentrale (seit 19.12., RP16),
   `rtp_timeout=60`. Wählplan: tote Rand-Strecke (503 „Rand antwortet nicht“, CHANUNAVAIL/CONGESTION) → bei
   Mehrfach-Leitungen direkt von der Zentrale, auch 110/112.
 - Ersatz Zentrale: Ist der Tunnel `RAND_ERSATZ_NACH` (300 s) weg, meldet Asterisk die Leitung direkt an; steht er wieder
-  300 s, erst abmelden, dann übernimmt der Rand. Zustand übersteht einen Neustart von cme-web.
+  300 s, erst abmelden, dann übernimmt der Rand. Zustand übersteht einen Neustart von telrise.
 - Reserveleitung: eingehend klingeln alle Tischtelefone und Apps aller Anschlüsse außer abgemeldeten Apps.
 - `/client/v1/` durch den Tunnel: Port 8091 (`TunnelWeg`) nimmt vom Rand auch `/client/v1/` an und glaubt
   `X-Forwarded-For`/`-Proto` nur von dessen Tunneladresse (R8); Sperren je echter Adresse, `push_key` nur bei https.
-- Zertifikat: lego bleibt in cme-web (HTTP-01 über Traefik des Rands und den Tunnel), Zertifikat und Schlüssel gehen
+- Zertifikat: lego bleibt in telrise (HTTP-01 über Traefik des Rands und den Tunnel), Zertifikat und Schlüssel gehen
   per Abruf an den Rand.
 
 **Kamailio der Zentrale (`WITH_RAND` in `kamailio.cfg.template`)**
 
-- Kopfzeilenvertrag mit dem Rand: `X-CME-Rand: app|leitung|adresse`, `X-CME-Quelle`, `X-CME-Amt-Leitung`,
-  `X-CME-Ziel-Uri`, `X-CME-Rand-Geraet`. Die Zentrale entfernt sie von jeder Quelle außer der Tunneladresse des Rands
+- Kopfzeilenvertrag mit dem Rand: `X-Telrise-Rand: app|leitung|adresse`, `X-Telrise-Quelle`, `X-Telrise-Amt-Leitung`,
+  `X-Telrise-Ziel-Uri`, `X-Telrise-Rand-Geraet`. Die Zentrale entfernt sie von jeder Quelle außer der Tunneladresse des Rands
   (auch in `GERAET_HDR`); Folgeanfragen aus dem Tunnel gelten nie als geprüft. REGISTER und INVITE vom Rand ohne zweiten
-  Digest (der Rand hat geprüft), Registrar bleibt die Zentrale (Path, Push, tsilo, `x-cme-app` unverändert).
-- Adressanrufe: `TO_EXT_OUT` geht mit `X-CME-Ziel-Uri` an den Rand, von draußen kommen sie mit `X-CME-Quelle`. Regeln
+  Digest (der Rand hat geprüft), Registrar bleibt die Zentrale (Path, Push, tsilo, `x-telrise-app` unverändert).
+- Adressanrufe: `TO_EXT_OUT` geht mit `X-Telrise-Ziel-Uri` an den Rand, von draußen kommen sie mit `X-Telrise-Quelle`. Regeln
   (`DOMAIN_PRUEFEN`, `alias`) bleiben in der Zentrale.
 - Haarnadel (App draußen ruft Adresse draußen): getrennt über die Zentrale, Teil der App per geheimem
-  Record-Route-Merkmal `cme-a` (fail-closed bei leerem Geheimnis), RTP/AVP zum Rand.
+  Record-Route-Merkmal `telrise-a` (fail-closed bei leerem Geheimnis), RTP/AVP zum Rand.
 - Mehrfachanmeldung: Ein Anbieter, der beide Anmeldungen anruft (Rand und Zentrale), bekommt für die zweite Kopie
   derselben Call-ID `482 Merged` (htable 32 s), ohne F2B.
 - `handle_ruri_alias()` nicht, wenn der nächste Hop der Rand ist (sonst gingen BYE/ACK am Tunnel vorbei).
 
-**Rand (`installation/docker-compose.rand.yml`, Projekt `cme-rand`, Host-Netz)**
+**Rand (`installation/docker-compose.rand.yml`, Projekt `telrise-rand`, Host-Netz)**
 
 - Dienste `wg`, `kamailio` (`kamailio/rand.cfg.template`, Tabellen aus `kamailio/rand_tabellen.py`), `rtpengine`
   (Schnittstellen `ext` und `tunnel`), `traefik` (`installation/traefik/rand.yml`; Router nur `/client/v1/` und ACME zu
-  cme-web durch den Tunnel, als root mit nur `NET_BIND_SERVICE`, R9), `relay` (Pushes im Notbetrieb).
-- `install.sh --rand <Code> --zentrale-verbindet <Pub>@<WG_IP>`: `/opt/cme-rand`, Protokoll
-  `/var/log/cme-rand-install.log`, sonst wie „Zentrale verbindet“ (nur `wg`, Handshake, Kopplung durch den Tunnel, dann
+  telrise durch den Tunnel, als root mit nur `NET_BIND_SERVICE`, R9), `relay` (Pushes im Notbetrieb).
+- `install.sh --rand <Code> --zentrale-verbindet <Pub>@<WG_IP>`: `/opt/telrise-rand`, Protokoll
+  `/var/log/telrise-rand-install.log`, sonst wie „Zentrale verbindet“ (nur `wg`, Handshake, Kopplung durch den Tunnel, dann
   der Stack in der Version der Zentrale). `RAND_OEFFENTLICH` = Adresse der Standardroute.
 - Apps: REGISTER nur über TLS 5061, Digest am Rand (HA1), F2B am Rand, weiter mit Path an die Zentrale. Leitungen:
   `uac_reg` beim Anbieter, eingehend Erkennung am `line`-Kürzel/Adresse, abgehend `uac_auth`. Folgeanfragen von draußen
@@ -66,7 +66,7 @@ weiter: abgehend über die Leitung am Rand, Notruf, von draußen angerufen. Nur 
 - Notbetrieb: dispatcher OPTIONS alle 5 s, tot nach 2 Fehlschlägen; Anmeldung bekannter Apps höchstens 60 s, abgehend
   über die Leitung des Anschlusses mit dessen Absender (Ausland aus der Leitung, R7), Notruf über die Notrufleitung am
   Rand (sonst erste), eingehend gerufene Nummer → Anschluss bzw. „Im Notbetrieb an“ → alle Apps mit Push, sonst 480.
-  Gespräche des Notbetriebs tragen `cme-nb` im Record-Route; Contact-Bereinigung und `alias` an Apps in Folgeanfragen.
+  Gespräche des Notbetriebs tragen `telrise-nb` im Record-Route; Contact-Bereinigung und `alias` an Apps in Folgeanfragen.
 - Tunnel stirbt im Gespräch: dialog keepalive (`ka_interval 30`, 2 Fehlschläge) beendet beide Seiten (`send_bye`).
 - `RAND_TEST_DRAUSSEN=<a.b.c>.0/24` nur für Tests: dieses private Netz gilt als „draußen“ (sonst lehnt `NACH_DRAUSSEN`
   private Ziele ab).
@@ -75,7 +75,7 @@ weiter: abgehend über die Leitung am Rand, Notruf, von draußen angerufen. Nur 
 
 | | Entscheidung | Grund |
 |---|---|---|
-| R1 | Asterisk-Endpunkte der Leitungen am Rand ohne `registration`, Erkennung über `X-CME-Amt-Leitung`, `outbound_proxy …;cme-st;cme-ln` | Der Rand meldet sich selbst an (Entwurf 4.2), sonst doppelte Anmeldung |
+| R1 | Asterisk-Endpunkte der Leitungen am Rand ohne `registration`, Erkennung über `X-Telrise-Amt-Leitung`, `outbound_proxy …;telrise-st;telrise-ln` | Der Rand meldet sich selbst an (Entwurf 4.2), sonst doppelte Anmeldung |
 | R2 | Rand liest `ersatz_aktiv` mit Standard false | Reihenfolge der Aufgaben |
 | R3 | `RAND_ERSATZ_NACH` als Umgebung (Standard 300) | Testanlage braucht 20 s |
 | R4 | DB-Version 10 auf dem Zweig; beim Merge mit main (Stand 12) auf 13 umnummeriert | main hatte 9 |
@@ -88,7 +88,7 @@ weiter: abgehend über die Leitung am Rand, Notruf, von draußen angerufen. Nur 
 | R11 | 404 ohne F2B für BYE/ACK/CANCEL bei unbekanntem Dialog | Neustart des Rands sonst Sperren |
 | R12 | Haarnadel und `gerufen=exten` im Fix der Zentrale | wer beide Seiten kennt |
 
-Entscheidung Thomas (18.12.): Update des Rands mit kurzer Unterbrechung reicht, kein zweiter Rand.
+Entscheidung Max (18.12.): Update des Rands mit kurzer Unterbrechung reicht, kein zweiter Rand.
 
 ## Getestet
 
@@ -105,7 +105,7 @@ Entscheidung Thomas (18.12.): Update des Rands mit kurzer Unterbrechung reicht, 
   - RP7 Notruf im Notbetrieb (nur `NOTRUF_TEST`, gegen das simulierte Amt).
   - RP8 Rückkehr der Zentrale: Notbetrieb nach 5 s beendet, ein Klingeln.
   - RP9 Tunnel stirbt im Gespräch: BYE am Gerät nach 60 s, beim Amt nach 75 s, rtpengine leer nach 135 s.
-  - RP10 Ersatz Zentrale und zurück, nie beide angemeldet, übersteht Neustart von cme-web.
+  - RP10 Ersatz Zentrale und zurück, nie beide angemeldet, übersteht Neustart von telrise.
   - RP11 Mehrfach: gabelnder Anbieter, zweite Kopie 482, kein F2B an beiden Kamailios.
   - RP12 Fälschungen von draußen (403) und aus dem Tunnel (407).
   - RP13 toter Tunnel an Mehrfach-Leitung: 503 nach 5 s, direkt über die Zentrale (auch 110); CANCEL vor Antwort ohne
@@ -115,8 +115,8 @@ Entscheidung Thomas (18.12.): Update des Rands mit kurzer Unterbrechung reicht, 
     `OHNE_STANDORTE=1` 11/11, `OHNE_RAND=1` 11/11).
   - Fix-Runde nach der Gesamtprüfung: RP15 (Notruf bei eben totem Tunnel) neu. Voller Lauf 195/195, rc 0 (Hauptlauf 168
     samt angehängter Modi); `tests/run.sh` 70/70.
-- Installationstest I17 (`tests/installation/rand.py`, vierter „leerer Server“ `cmeinst-rand` .14 im äußeren Netz,
-  simuliertes Amt `cmeinst-amt` .15 aus dem Asterisk-Image): siehe „Installationstest“ unten.
+- Installationstest I17 (`tests/installation/rand.py`, vierter „leerer Server“ `telriseinst-rand` .14 im äußeren Netz,
+  simuliertes Amt `telriseinst-amt` .15 aus dem Asterisk-Image): siehe „Installationstest“ unten.
 
 ## Installationstest I17
 
@@ -156,7 +156,7 @@ Voller Lauf `tests/installation/los.sh` (I1–I17): alle grün nach 1222 s, rc 0
 - **Mehrfachanmeldung:** Gabelt der Anbieter seriell und kommt die zweite Kopie innerhalb von 32 s, ist sie `482`
   (gewollt); verschiedene Call-IDs je Anmeldung werden nicht entdoppelt (beide klingeln). Ruft ein Mehrfach-Anbieter im
   Notbetrieb nur den Contact der Zentrale an, erreicht der Anruf die App draußen nicht.
-- **Geheimnis des Rands:** Ein neues Datenverzeichnis am Rand ergibt ein neues Geheimnis (`cme-a`, `cme-nb`); geänderte
+- **Geheimnis des Rands:** Ein neues Datenverzeichnis am Rand ergibt ein neues Geheimnis (`telrise-a`, `telrise-nb`); geänderte
   Ableitungen brechen laufende Dialoge ab.
 - **Notbetrieb:** Abmeldung einer App im Notbetrieb ungetestet; wirkt nur, wenn die App sie später an der Zentrale
   wiederholt. `nbd` (Dialoge des Notbetriebs) nur im Speicher. Die private Adresse der App kann im Contact zum Anbieter
@@ -172,13 +172,13 @@ Voller Lauf `tests/installation/los.sh` (I1–I17): alle grün nach 1222 s, rc 0
   Ausweichen. Fordert die Notrufleitung Digest an, setzt `failure_route[LEITUNG_AUTH]` Ziel und Socket der Leitung
   neu (`$avp(nru)`): Die Anfrage einer failure_route ist die ursprüngliche mit Ziel Zentrale, ohne das ging die
   Wiederholung mit Digest an die tote Zentrale (im ersten Lauf von RP15 gefunden).
-- **Notruf ohne Geheimnis des Rands:** Fehlt das Geheimnis (`cme-nb`), lehnt der Notbetrieb normale Anrufe ab (500),
+- **Notruf ohne Geheimnis des Rands:** Fehlt das Geheimnis (`telrise-nb`), lehnt der Notbetrieb normale Anrufe ab (500),
   Notrufe gehen trotzdem hinaus (Prüfwert dann nur aus der Call-ID, gilt nur für ein Notrufgespräch, das der Rand
   selbst kennt).
 - **Zustand der Leitungen am Rand:** Asterisk meldet sie nicht selbst an (außer Mehrfach oder Ersatz Zentrale). Ihr
   Zustand kommt aus der Meldung des Rands (`standort_proxy.meldung`, frisch < 180 s) und dem Tunnel: Tunnel weg oder
   Rand im Notbetrieb = „nicht erreichbar“ (`leitung-weg` gesetzt, der Notruf der Zentrale versucht sie zuletzt), ohne
-  frische Meldung „unbekannt“, nie tot nur wegen eines Neustarts von cme-web (`anlage_asterisk.rand_leitung_zustand`).
+  frische Meldung „unbekannt“, nie tot nur wegen eines Neustarts von telrise (`anlage_asterisk.rand_leitung_zustand`).
 - **Tunnel:** Stirbt der Tunnel nach `100 Trying`, weicht nichts aus (408 nach 125 s, Asterisk `Dial` 120 s). Ist er nur
   in einer Richtung tot, sind zwei Anrufe beim Anbieter möglich (503 nach 5 s, dann direkt). Ein kurzer Aussetzer
   (unter 10–12 s) ist für die Zentrale unsichtbar. Leitungen an der Zentrale und am Standort-Proxy klingeln abgehend
@@ -199,7 +199,7 @@ Voller Lauf `tests/installation/los.sh` (I1–I17): alle grün nach 1222 s, rc 0
   `ANLAGE=asterisk`, mit und ohne Rand (`kamailio/entrypoint.sh`). Die Vorlage ändert sich dadurch nicht; der Speicher
   wird erst bei Bedarf belegt, aber es ist eine Änderung im Betrieb bestehender Installationen.
 - **Versionen von Rand und Zentrale:** Der Rand wird nicht automatisch aktualisiert; seine Version (`IMAGE_TAG`) ändert
-  sich nur mit einem Reparaturlauf `install.sh --rand` am VPS. Die Zentrale lehnt unbekannte Werte von `X-CME-Rand`
+  sich nur mit einem Reparaturlauf `install.sh --rand` am VPS. Die Zentrale lehnt unbekannte Werte von `X-Telrise-Rand`
   mit 403 ab. R10 („Unbekanntes ignorieren“) gilt deshalb nur in einer Richtung: Ein neuerer Rand vor einer älteren
   (zurückgespielten) Zentrale bekommt für neue `art`-Werte 403. Nach einem Update der Zentrale den Rand per
   Reparaturlauf nachziehen.

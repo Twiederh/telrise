@@ -7,7 +7,7 @@ Datei standorte für Kamailio und der Abruf, mit dem der Proxy alle 60 s Notruf-
 
 Kopplung (T2): Die Karte „Standorte“ erzeugt einen Einmalcode (nur sha256 in der DB, 30 min gültig) und den Befehl
 für install.sh --standort; das Skript vor Ort tauscht ihn über POST /client/v1/standort/koppeln gegen Tunneladresse und
-Token. Beim ersten Proxy schaltet cme-web STANDORTE=1 über den Dienste-Agenten ein (Auftrag umgebung).
+Token. Beim ersten Proxy schaltet telrise STANDORTE=1 über den Dienste-Agenten ein (Auftrag umgebung).
 
 „Zentrale verbindet“ (18.12.): Hat der Standort eine Adresse des Proxys (proxy_adresse, host[:port]), baut die Zentrale den
 Tunnel auf. Schon beim Erzeugen des Codes reserviert sie die Tunneladresse und trägt einen vorläufigen Peer ein, dessen
@@ -45,12 +45,13 @@ ZENTRALE_ADRESSE = 1                       # Zentrale = <WG_NETZ>.1, Standorte a
 NOTRUFE = ("110", "112")
 KOPPLUNG_GUELTIG = 1800                    # Sekunden, die ein Kopplungscode gilt
 WG_PORT = 51820
-TUNNEL_WEB_PORT = 8091                     # cme-web für Proxys durch den Tunnel (nur koppeln und daten), an <WG_NETZ>.1
+TUNNEL_WEB_PORT = 8091                     # telrise für Proxys durch den Tunnel (nur koppeln und daten), an <WG_NETZ>.1
 KEEPALIVE = 25                             # PersistentKeepalive der Peers, zu denen die Zentrale verbindet
 ABGLEICH = 60                              # s: so spät verschwindet ein vorläufiger Peer nach Ablauf seines Codes
-VORLAEUFIG_PRAEFIX = b"cme-standort-vorlaeufig\0"
-INSTALL_URL = "https://raw.githubusercontent.com/Twiederh/cme-web/{tag}/installation/install.sh"
-PORTAINER_URL = "https://raw.githubusercontent.com/Twiederh/cme-web/{tag}/installation/docker-compose.rand.portainer.yml"
+VORLAEUFIG_PRAEFIX = b"telrise-standort-vorlaeufig\0"
+REPO = os.environ.get("TELRISE_REPO", "").strip() or "example/telrise"   # GitHub-Repository der Quellen
+INSTALL_URL = "https://raw.githubusercontent.com/" + REPO + "/{tag}/installation/install.sh"
+PORTAINER_URL = "https://raw.githubusercontent.com/" + REPO + "/{tag}/installation/docker-compose.rand.portainer.yml"
 STANDORTE_EIN = ("Der Tunnel zu Standort-Proxys wird eingeschaltet: Kamailio und rtpengine starten neu, "
                  "laufende Gespräche brechen ab.")
 CODE_UNGUELTIG = "Code falsch, abgelaufen oder schon benutzt."
@@ -306,7 +307,7 @@ def koppeln(conn, code: str, wg_pub: str, jetzt: float) -> dict:
 
 
 def tunnel_url() -> str:
-    """cme-web der Zentrale durch den Tunnel (HTTP, der Tunnel verschlüsselt)"""
+    """telrise der Zentrale durch den Tunnel (HTTP, der Tunnel verschlüsselt)"""
     return f"http://{_netz()}.{ZENTRALE_ADRESSE}:{TUNNEL_WEB_PORT}"
 
 
@@ -507,7 +508,7 @@ def rand_verteilung(conn) -> dict:
 def rand_kuerzel(token_hash: str | None, leitung_id: int) -> str:
     """line-Kürzel einer Leitung am Rand: abgeleitet aus dem Token des Rands (nur sein sha256 liegt in der DB), je Leitung
     verschieden, gleichbleibend bis zum nächsten Koppeln. Nichts Neues zu speichern, und ein Kürzel verrät kein Token."""
-    return hashlib.sha256(f"cme-rand-kuerzel\0{token_hash or ''}\0{leitung_id}".encode()).hexdigest()[:16]
+    return hashlib.sha256(f"telrise-rand-kuerzel\0{token_hash or ''}\0{leitung_id}".encode()).hexdigest()[:16]
 
 
 def _lesen(pfad: Path) -> str | None:
@@ -530,8 +531,8 @@ def rand_block(ort: dict, d, db, datadir, ersatz_aktiv=frozenset()) -> dict:
     die stehen im LAN der Zentrale oder eines Standorts, nie draußen)."""
     import phoneapp
     rid = ort["id"]
-    realm = os.environ.get("SIP_DOMAIN", "").strip() or "cme-web"
-    mobil = (db.get("cme-phoneapp-mobile", {}) if db is not None else {}) or {}
+    realm = os.environ.get("SIP_DOMAIN", "").strip() or "telrise"
+    mobil = (db.get("telrise-phoneapp-mobile", {}) if db is not None else {}) or {}
     apps = {n: m for n, m in mobil.items() if isinstance(m, dict) and m.get("art", "app") != "telefon"}
     ha1, nach_nummer = [], {}
     for name, m in sorted(apps.items()):
@@ -594,7 +595,7 @@ def rand_block(ort: dict, d, db, datadir, ersatz_aktiv=frozenset()) -> dict:
     # Eigene Domains für Adressanrufe von draußen (name@<Domain>): SIP_PUBLIC_DOMAIN und die weiteren SIP-Domains
     # (Tab Softphone), wie phoneapp.sip_domains
     oeff = os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()
-    weitere = ((db.get("cme-phoneapp", {}) or {}).get("sip_domains", []) if db is not None else []) or []
+    weitere = ((db.get("telrise-phoneapp", {}) or {}).get("sip_domains", []) if db is not None else []) or []
     eigene = ([oeff] + [str(x).lower() for x in weitere if isinstance(x, str) and x.lower() != oeff]) if oeff else []
     return {"ha1": ha1, "leitungen": leitungen, "anschluesse": anschluesse, "rufnummern": rufnummern, "push": push,
             "geraete_schluessel": schluessel, "domains": domains if isinstance(domains, dict) and domains else {"modus": "alle", "liste": []},
@@ -705,13 +706,13 @@ def dateien_schreiben(conn, datadir: Path) -> None:
 TUNNEL_PFADE = ("/client/v1/standort/koppeln", "/client/v1/standort/daten",
                 "/client/v1/standort/xmpp/ein", "/client/v1/standort/xmpp/aus", "/client/v1/standort/xmpp/status")
 # environ-Merkmal: Anfrage kam am Tunnelport an (nur die Hülle setzt es; Kopfzeilen landen als HTTP_* im environ)
-TUNNEL_MERKMAL = "cme.tunnel"
+TUNNEL_MERKMAL = "telrise.tunnel"
 # Rand-Proxy (R1): Von der Tunneladresse des Rands kommen zusätzlich die Anfragen von draußen, die Traefik am Rand
 # weiterreicht (mit X-Forwarded-For/-Proto). Merkmal wie UEBER_TRAEFIK; _NurVonTraefik lässt es stehen.
 RAND_MERKMAL = auth.UEBER_RAND
 RAND_PRAEFIXE = ("/client/v1/", "/.well-known/acme-challenge/")
 ACME_PRAEFIX = "/.well-known/acme-challenge/"
-ACME_PORT = 8089                    # lego in cme-web (acme.HTTP_PORT); Traefik der Zentrale nimmt denselben Weg
+ACME_PORT = 8089                    # lego in telrise (acme.HTTP_PORT); Traefik der Zentrale nimmt denselben Weg
 RAND_MERKEN = 20                    # s, so lange gilt die nachgeschlagene Tunneladresse des Rands
 
 
@@ -738,7 +739,7 @@ def _xff_adresse(wert: str) -> str | None:
 
 
 def _acme_weiter(environ, start_response, port: int):
-    """HTTP-01 der CA (über Traefik am Rand und den Tunnel) an lego in cme-web; Host-Kopf bleibt (lego prüft ihn).
+    """HTTP-01 der CA (über Traefik am Rand und den Tunnel) an lego in telrise; Host-Kopf bleibt (lego prüft ihn).
     Nur GET/HEAD, kleine Antwort; läuft lego nicht, 404."""
     import http.client
     from urllib.parse import quote
@@ -1029,7 +1030,7 @@ def register(app, an) -> None:
             aus["rand"]["zeuge"] = an.redundanz.zeuge_block()
         if isinstance(aus.get("rand"), dict) and (x := app.config.get("XMPP")) and x.an():
             aus["rand"]["xmpp"] = {"an": True, "domains": x.domains()}
-        # falsche App-Schlüssel sieht nur cme-web, sperren muss fail2ban am Rand
+        # falsche App-Schlüssel sieht nur telrise, sperren muss fail2ban am Rand
         if isinstance(aus.get("rand"), dict) and (fehl := app.extensions.get("fehlversuche")):
             aus["rand"]["fehlversuche"] = fehl.fuer_rand()
         return jsonify(ok=True, **aus), \

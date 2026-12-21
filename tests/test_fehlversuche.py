@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fehlversuche für fail2ban: Zählweise, cme-web (welche Antworten zählen), Übergabe an den Rand-Proxy."""
+"""Fehlversuche für fail2ban: Zählweise, telrise (welche Antworten zählen), Übergabe an den Rand-Proxy."""
 import importlib
 import json
 import os
@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 tmp = Path(tempfile.mkdtemp())
-os.environ.update(PHONEAPP_DATA_DIR=str(tmp), TRAEFIK_IP="172.30.0.14", HOST_IP="192.168.1.5", WG_DATA=str(tmp / "wg"),
+os.environ.update(PHONEAPP_DATA_DIR=str(tmp), TRAEFIK_IP="172.30.0.14", HOST_IP="192.168.10.5", WG_DATA=str(tmp / "wg"),
                   VERWALTUNG_NETZE="")
 
 
@@ -54,7 +54,7 @@ ruf("/client/v1/info", headers={"Authorization": "Bearer eins"})
 check(anzahl() == 1, "App mit altem Schlüssel zählt einmal")
 ruf("/client/v1/info", headers={"Authorization": "Bearer zwei"})
 check(anzahl() == 2 and "eins" not in log.read_text(), "anderer Schlüssel zählt, steht nicht in der Datei")
-ruf("/client/v1/info", ip="192.168.1.20", headers={"Authorization": "Bearer drei"})
+ruf("/client/v1/info", ip="192.168.10.20", headers={"Authorization": "Bearer drei"})
 check(anzahl() == 2, "LAN zählt nicht")
 ruf("/api/users")
 check(anzahl() == 2, "Oberfläche ohne Anmeldung zählt nicht")

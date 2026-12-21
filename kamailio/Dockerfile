@@ -1,6 +1,9 @@
-# SIP-Server für die Apps (ersetzt Flexisip): Registrar, Proxy zur CME, Push über cme-push-relay.
+# SIP-Server für die Apps (ersetzt Flexisip): Registrar, Proxy zur CME, Push über telrise-push-relay.
 # Medien (SRTP zu den iOS-Geräten, RTP zur CME) laufen über rtpengine (eigener Container, rtpengine/).
 FROM debian:trixie
+ARG TELRISE_VERSION=1.0.0
+LABEL org.opencontainers.image.version=$TELRISE_VERSION
+ENV TELRISE_VERSION=$TELRISE_VERSION
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -31,8 +34,8 @@ COPY rand_koppeln.py rand_weg.py /usr/local/bin/
 COPY rand_zeuge.py /usr/local/bin/rand_zeuge.py
 # Rand-Proxy: Chat mit fremden XMPP-Servern (Prosody, nur Server-zu-Server)
 COPY rand_xmpp.py /usr/local/bin/rand_xmpp.py
-COPY prosody/mod_cme_rand.lua /usr/local/lib/prosody-cme/mod_cme_rand.lua
-# Rand-Proxy: automatisches Update (Dienst update), dafür Docker-CLI mit Compose wie im cme-web-Image
+COPY prosody/mod_telrise_rand.lua /usr/local/lib/prosody-telrise/mod_telrise_rand.lua
+# Rand-Proxy: automatisches Update (Dienst update), dafür Docker-CLI mit Compose wie im telrise-Image
 COPY rand_update.py /usr/local/bin/rand_update.py
 COPY --from=docker:27.5.1-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:27.5.1-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose

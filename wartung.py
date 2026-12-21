@@ -175,9 +175,9 @@ class Wartung:
         if neu:
             s = pruefen({"sicherung": {**neu, "an": False}, "update": {}}, {"sicherung": s})["sicherung"]
         smb, pfad = self._verbinden(s)
-        probe = f"{pfad}\\cme-probe-{os.getpid()}.txt"
+        probe = f"{pfad}\\telrise-probe-{os.getpid()}.txt"
         with smb.open_file(probe, mode="wb") as f:
-            f.write(b"cme-anlage\n")
+            f.write(b"telrise-anlage\n")
         smb.remove(probe)
         frei = ""
         try:

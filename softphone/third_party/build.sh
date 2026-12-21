@@ -1,12 +1,12 @@
 #!/bin/zsh
 # Baut libre (re), libg722 und baresip statisch für macOS, iOS-Gerät und iOS-Simulator
-# und packt sie zusammen mit der C-Schicht (cmesip/) in CMESIP.xcframework.
+# und packt sie zusammen mit der C-Schicht (telrisesip/) in TELRISESIP.xcframework.
 #
 #   zsh third_party/build.sh              alle Plattformen
 #   SLICES="macos" zsh third_party/build.sh   nur eine (macos | ios | iossim)
 #
 # Quellen: third_party/fetch.sh (re, baresip v4.13.0, libg722 v_1_2_0, opus v1.6.1, openssl 3.5.9) nach third_party/src/.
-# Ergebnis: third_party/build/CMESIP.xcframework (Swift: import CMESIP)
+# Ergebnis: third_party/build/TELRISESIP.xcframework (Swift: import TELRISESIP)
 set -eu
 cd "${0:A:h}"
 TP=$PWD
@@ -117,22 +117,22 @@ build_slice() {
 
   # C-Schicht der App – mit denselben Definitionen wie libre (sonst stimmt z.B. struct sa nicht überein)
   local redefs=(${=$(sed -n 's/^C_DEFINES = //p' $B/re/CMakeFiles/re-objs.dir/flags.make | tr ' ' '\n' | grep -v '"')})
-  if [ -d $TP/cmesip ]; then
+  if [ -d $TP/telrisesip ]; then
     ${=cc} -arch $arch -isysroot $sysroot $minflag -O2 -std=c11 -fblocks \
       -I$P/include/re -I$P/include -I$SRC/baresip/include ${redefs[@]} \
-      -c $TP/cmesip/cmesip.c -o $B/cmesip.o
+      -c $TP/telrisesip/telrisesip.c -o $B/telrisesip.o
     # Video (Kamera, VideoToolbox H.264/H.265, Anzeige)
     ${=cc} -arch $arch -isysroot $sysroot $minflag -O2 -fobjc-arc -fblocks \
-      -I$P/include/re -I$P/include -I$SRC/baresip/include -I$TP/cmesip ${redefs[@]} \
-      -c $TP/cmesip/cmevideo.m -o $B/cmevideo.o
+      -I$P/include/re -I$P/include -I$SRC/baresip/include -I$TP/telrisesip ${redefs[@]} \
+      -c $TP/telrisesip/telrisevideo.m -o $B/telrisevideo.o
   fi
 
   # alles in eine Bibliothek
   local libs=($P/lib/libre.a $P/lib/libg722.a $P/lib/libopus.a $P/lib/libssl.a $P/lib/libcrypto.a $B/baresip/libbaresip.a)
   libs+=($(find $B/baresip/modules -name '*.a'))
-  [ -f $B/cmesip.o ] && libs+=($B/cmesip.o $B/cmevideo.o)
-  xcrun libtool -static -o $B/libcmesip.a ${libs[@]} 2>/dev/null
-  echo "    $(du -h $B/libcmesip.a | cut -f1) $B/libcmesip.a"
+  [ -f $B/telrisesip.o ] && libs+=($B/telrisesip.o $B/telrisevideo.o)
+  xcrun libtool -static -o $B/libtelrisesip.a ${libs[@]} 2>/dev/null
+  echo "    $(du -h $B/libtelrisesip.a | cut -f1) $B/libtelrisesip.a"
 }
 
 for s in ${SLICES[@]}; do build_slice $s; done
@@ -140,12 +140,12 @@ for s in ${SLICES[@]}; do build_slice $s; done
 # xcframework mit Header + Modul-Map (nur die C-Schicht ist für Swift sichtbar)
 HDR=$OUT/headers
 rm -rf $HDR && mkdir -p $HDR
-if [ -f $TP/cmesip/cmesip.h ]; then
-  cp $TP/cmesip/cmesip.h $HDR/
-  printf 'module CMESIP {\n  header "cmesip.h"\n  export *\n}\n' > $HDR/module.modulemap
+if [ -f $TP/telrisesip/telrisesip.h ]; then
+  cp $TP/telrisesip/telrisesip.h $HDR/
+  printf 'module TELRISESIP {\n  header "telrisesip.h"\n  export *\n}\n' > $HDR/module.modulemap
 fi
 args=()
-for s in ${SLICES[@]}; do args+=(-library $OUT/$s/libcmesip.a -headers $HDR); done
-rm -rf $OUT/CMESIP.xcframework
-xcodebuild -create-xcframework ${args[@]} -output $OUT/CMESIP.xcframework >/dev/null
-echo "fertig: $OUT/CMESIP.xcframework (${SLICES[*]})"
+for s in ${SLICES[@]}; do args+=(-library $OUT/$s/libtelrisesip.a -headers $HDR); done
+rm -rf $OUT/TELRISESIP.xcframework
+xcodebuild -create-xcframework ${args[@]} -output $OUT/TELRISESIP.xcframework >/dev/null
+echo "fertig: $OUT/TELRISESIP.xcframework (${SLICES[*]})"

@@ -2,12 +2,12 @@
 // Karten „Server und Netz“ und „E-Mail-Versand“ im Tab Einstellungen; andere Karten bauen einzelne Felder ein:
 // <div data-umgebung="SCHLUESSEL[,SCHLUESSEL]"></div> und danach window.UMGEBUNG.einbauen(karte).
 // Speichern: PUT /api/umgebung; 409 = Rückfrage (confirm), 202 = Auftrag des Agenten, verfolgt über
-// /api/dienste/auftrag/<id> (cme-web startet dabei neu, Fehler in der Zeit sind erwartet).
+// /api/dienste/auftrag/<id> (telrise startet dabei neu, Fehler in der Zeit sind erwartet).
 (() => {
   const FELDER = {
     HOST_IP: { name: "Adresse des Servers im LAN", hinweis: "IPv4-Adresse dieses Servers. Telefone, Leitungen und die Oberfläche benutzen sie." },
     WEB_PORT: { name: "Port der Oberfläche im LAN", hinweis: "http://<Adresse>:<Port>/ – der Weg über den Namen (https) ist davon unabhängig." },
-    CME_PUBLIC_URL: { name: "Öffentliche Adresse der Oberfläche", hinweis: "Für die Anmeldung über Pocket ID und Links in E-Mails, z. B. https://anlage.example.de. Leer: Adresse der Anfrage.", ph: "https://…" },
+    TELRISE_PUBLIC_URL: { name: "Öffentliche Adresse der Oberfläche", hinweis: "Für die Anmeldung über Pocket ID und Links in E-Mails, z. B. https://anlage.example.de. Leer: Adresse der Anfrage.", ph: "https://…" },
     SIP_DOMAIN: { name: "SIP-Domain (Realm)", hinweis: "Realm der Gerätekennwörter und Domain der Apps. Ändern betrifft fest eingerichtete Tischtelefone." },
     SIP_PUBLIC_IP: { name: "Öffentliche IP für Medien", hinweis: "Nur nötig, wenn die öffentliche Adresse nicht über den Gateway-Namen zu finden ist. Meist leer.", ph: "leer = automatisch" },
     KAMAILIO_LOG_LEVEL: { name: "Protokollstufe Kamailio", auswahl: [["-1", "-1 nur Fehler"], ["0", "0 Warnungen"], ["1", "1 Hinweise"], ["2", "2 Information (Standard)"], ["3", "3 Fehlersuche (viel)"]] },
@@ -18,7 +18,7 @@
     SMTP_USER: { name: "Benutzer" },
     SMTP_PASSWORD: { name: "Kennwort", typ: "password" },
     SMTP_FROM: { name: "Absender", hinweis: "Leer: der Benutzer.", ph: "Telefonanlage <anlage@example.de>" },
-    VERWALTUNG_NETZE: { name: "Verwaltungsnetze", hinweis: "Netze mit Komma, z. B. 192.168.1.0/24,10.8.0.0/24. Leer: alle privaten Netze. Die Adresse des Servers gehört immer dazu.", ph: "leer = private Netze" },
+    VERWALTUNG_NETZE: { name: "Verwaltungsnetze", hinweis: "Netze mit Komma, z. B. 192.168.10.0/24,10.8.0.0/24. Leer: alle privaten Netze. Die Adresse des Servers gehört immer dazu.", ph: "leer = private Netze" },
     PUSH_ZENTRALE_URL: { name: "Adresse des zentralen Push-Dienstes", ph: "https://…" },
     VM_WHISPER_MODEL: { name: "Modell der Abschrift", hinweis: "Größere Modelle erkennen besser, brauchen aber mehr Arbeitsspeicher und Zeit." },
     STANDORTE: { name: "Tunnel zu Standort-Proxys", auswahl: [["", "aus"], ["1", "an"]], hinweis: "An: Dienst wg baut den Tunnel auf, Kamailio und rtpengine hören darin. Kamailio und rtpengine starten neu." },
@@ -158,7 +158,7 @@
       server.innerHTML = `<h2>Server und Netz</h2><div class="body">
         <div class="hint">Einstellungen der Installation. Beim Speichern startet der Dienste-Agent die betroffenen Dienste neu
           und nimmt die Änderung zurück, wenn sie danach nicht laufen.</div>
-        ${formular("server", ["HOST_IP", "WEB_PORT", "CME_PUBLIC_URL", "SIP_DOMAIN", "SIP_PUBLIC_IP", "KAMAILIO_LOG_LEVEL"])}
+        ${formular("server", ["HOST_IP", "WEB_PORT", "TELRISE_PUBLIC_URL", "SIP_DOMAIN", "SIP_PUBLIC_IP", "KAMAILIO_LOG_LEVEL"])}
         <h3>Vom Zertifikat gesetzt</h3>${formular("gateway", ["SIP_GW_NAME", "SIP_PUBLIC_DOMAIN"])}</div>`;
     }
     if (mail) {

@@ -6,7 +6,7 @@
 
 **Architecture:** Der Rand ist ein Standort besonderer Art (`standort.art = 'rand'`, höchstens einer): Kopplung, Tunnel („Zentrale verbindet“), Abruf, Status und Karte der Standorte werden wiederverwendet. Neu sind eine Kamailio-Vorlage `kamailio/rand.cfg.template` (Rolle `rand`), ein Zweig `WITH_RAND` in `kamailio/kamailio.cfg.template` der Zentrale, Leitungseigenschaften (am Rand, Mehrfachanmeldung, Ersatz Zentrale, Reserve) und der Stack `installation/docker-compose.rand.yml`.
 
-**Tech Stack:** Kamailio 5.x (uac/uac_reg, dispatcher, htable, tls, rtpengine, path), rtpengine, WireGuard/nftables (`kamailio/wg.sh`), Traefik v3, Python/Flask (cme-web), Asterisk PJSIP, Bash (`installation/install.sh`).
+**Tech Stack:** Kamailio 5.x (uac/uac_reg, dispatcher, htable, tls, rtpengine, path), rtpengine, WireGuard/nftables (`kamailio/wg.sh`), Traefik v3, Python/Flask (telrise), Asterisk PJSIP, Bash (`installation/install.sh`).
 
 **Spec:** docs/superpowers/specs/2026-12-18-rand-proxy-design.md (nur R1; Grundlagen: …-standort-proxy-design.md, …-standort-zentrale-verbindet-design.md)
 
@@ -24,11 +24,11 @@
 - Mehrfachanmeldung „nein“ + „Ersatz Zentrale“: nach `RAND_ERSATZ_NACH` = 300 s Tunnel weg meldet Asterisk direkt an; nach 300 s stabilem Tunnel zuerst Abmelden an der Zentrale, dann übernimmt der Rand. Der Rand meldet eine solche Leitung ab, wenn er die Zentrale 300 s nicht erreicht.
 - Reserveleitung eingehend: alle Tischtelefone und Apps aller Anschlüsse außer abgemeldeten Apps („Nicht stören“); abgehend und Notruf normal.
 - Leitungen am Rand: Fax nur G.711, T.38 wird für sie nicht erzeugt (`t38` aus). **Überholt 19.12.:** T.38 ab Werk an, auch am Rand, Rückfall auf G.711.
-- `/client/v1` durch den Tunnel: cme-web glaubt `X-Forwarded-For`/`X-Forwarded-Proto` nur von der Tunneladresse des Rands; Sperren je echter Adresse; `push_key` nur bei https.
-- Zertifikat: lego bleibt in cme-web der Zentrale (Methode `http`); die HTTP-01-Anfrage erreicht cme-web über Traefik des Rands und den Tunnel; Zertifikat und Schlüssel gehen per Abruf an den Rand und gelten intern weiter an der Zentrale (Apps im Büro über Split-DNS). **Ruling Claude** (Entwurf 4.5: „Rand holt selbst“) – ein ACME-Weg statt zweier.
+- `/client/v1` durch den Tunnel: telrise glaubt `X-Forwarded-For`/`X-Forwarded-Proto` nur von der Tunneladresse des Rands; Sperren je echter Adresse; `push_key` nur bei https.
+- Zertifikat: lego bleibt in telrise der Zentrale (Methode `http`); die HTTP-01-Anfrage erreicht telrise über Traefik des Rands und den Tunnel; Zertifikat und Schlüssel gehen per Abruf an den Rand und gelten intern weiter an der Zentrale (Apps im Büro über Split-DNS). **Ruling Claude** (Entwurf 4.5: „Rand holt selbst“) – ein ACME-Weg statt zweier.
 - DB-Version: nächste freie nach `main` (heute 10). Landet `fax-jitsi-ohne-cme` (DB 10) vorher auf `main`, wird umnummeriert (11).
 - Neue Oberfläche als eigener Tab „Rand-Proxy“ (Nutzervorgabe: Tabs statt Karten).
-- Keine E-Mail-Adressen, keine Passwörter in Code/Doku/Commits; `.github/workflows` nicht ändern (Rand nutzt die vorhandenen Images `cme-kamailio`, `cme-rtpengine`, `cme-push-relay`, `traefik`); Commits deutsch mit `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Keine E-Mail-Adressen, keine Passwörter in Code/Doku/Commits; `.github/workflows` nicht ändern (Rand nutzt die vorhandenen Images `telrise-kamailio`, `telrise-rtpengine`, `telrise-push-relay`, `traefik`); Commits deutsch mit `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Testanlage nur mit `PROJEKT=anlagetest-t2 NETZ=172.30.88 STANDORT_NETZ=172.30.89` (Rand-Netz neu: `RAND_NETZ=172.30.87`); nie `anlagetest`/`anlagetest-st` anfassen.
 
 ## Review Focus
@@ -36,7 +36,7 @@
 - Tunnel weg mitten in einem Gespräch über eine Leitung am Rand: Gespräch endet sauber (BYE an beide Seiten nach Medienzeitlimit), keine hängende rtpengine-Sitzung; neue Anrufe sofort im Notbetrieb. Test in Task 7 (RP9).
 - Zentrale kommt zurück, App hat noch eine Notbetrieb-Anmeldung am Rand: binnen 60 s wieder über die Zentrale angemeldet, kein doppeltes Klingeln. Test in Task 7 (RP8).
 - Gabelnder Provider bei Mehrfachanmeldung schickt dieselbe Call-ID über Rand und direkt: nur ein Klingeln, die zweite Kopie 482, kein F2B. Test in Task 4 (Unit/Kamailio) und Task 7 (RP11).
-- Gefälschte Kopfzeilen von draußen am Rand (`X-CME-Quelle`, `X-CME-Amt-Leitung`, `X-CME-Rand`, `X-Forwarded-For` an Traefik): wirkungslos, Zentrale vertraut sie nur vom Rand im Tunnel. Test in Task 3 und Task 7 (RP12).
+- Gefälschte Kopfzeilen von draußen am Rand (`X-Telrise-Quelle`, `X-Telrise-Amt-Leitung`, `X-Telrise-Rand`, `X-Forwarded-For` an Traefik): wirkungslos, Zentrale vertraut sie nur vom Rand im Tunnel. Test in Task 3 und Task 7 (RP12).
 - Rand-Konfiguration in einer Installation ohne Standorte (`STANDORTE` aus): Kopplung fragt wie bei Standorten nach (409 `bestaetigen`) und schaltet `STANDORTE` per Agent ein. Test in Task 1.
 
 ---
@@ -60,8 +60,8 @@
 ### Task 2: Rand-Stack, Tunnel, Abruf, Traefik, install.sh
 
 **Files:**
-- Create: `installation/docker-compose.rand.yml` (Projekt `cme-rand`, Host-Netz: `wg`, `kamailio` mit `KAMAILIO_ROLLE=rand`, `rtpengine` mit `RTPENGINE_ROLLE=rand`, `traefik`, `relay` mit `RELAY_ROLLE=rand`), `installation/traefik/rand.yml`
-- Modify: `kamailio/wg.sh` (Rolle `rand` = Standort-Verhalten + Filter: aus dem Tunnel nur TCP 5060, UDP RTP; von außen UDP 51820), `kamailio/standort_abruf.py` (Rand-Block → `/data/wg/rand/` Dateien `ha1`, `leitungen.json`, `anschluesse.json`, `push.json`, `geraete.json`, `tls/cert.pem`, `tls/key.pem`, alle 0600), `rtpengine/entrypoint.sh` (Rolle `rand`: Schnittstellen `ext` = öffentliche Adresse, `tunnel` = wg_ip), `standort_proxy.py` (`TunnelWeg`: von der Rand-Tunneladresse auch `/client/v1/` und `/.well-known/acme-challenge/`; XFF/Proto von dort übernehmen statt löschen), `installation/install.sh` (`--rand <Code> --zentrale-verbindet <Pub>@<WG_IP>`, Ziel `/opt/cme-rand`, Protokoll `/var/log/cme-rand-install.log`, Ports TCP 80/443/5060/5061, UDP 5060/51820/RTP prüfen)
+- Create: `installation/docker-compose.rand.yml` (Projekt `telrise-rand`, Host-Netz: `wg`, `kamailio` mit `KAMAILIO_ROLLE=rand`, `rtpengine` mit `RTPENGINE_ROLLE=rand`, `traefik`, `relay` mit `RELAY_ROLLE=rand`), `installation/traefik/rand.yml`
+- Modify: `kamailio/wg.sh` (Rolle `rand` = Standort-Verhalten + Filter: aus dem Tunnel nur TCP 5060, UDP RTP; von außen UDP 51820), `kamailio/standort_abruf.py` (Rand-Block → `/data/wg/rand/` Dateien `ha1`, `leitungen.json`, `anschluesse.json`, `push.json`, `geraete.json`, `tls/cert.pem`, `tls/key.pem`, alle 0600), `rtpengine/entrypoint.sh` (Rolle `rand`: Schnittstellen `ext` = öffentliche Adresse, `tunnel` = wg_ip), `standort_proxy.py` (`TunnelWeg`: von der Rand-Tunneladresse auch `/client/v1/` und `/.well-known/acme-challenge/`; XFF/Proto von dort übernehmen statt löschen), `installation/install.sh` (`--rand <Code> --zentrale-verbindet <Pub>@<WG_IP>`, Ziel `/opt/telrise-rand`, Protokoll `/var/log/telrise-rand-install.log`, Ports TCP 80/443/5060/5061, UDP 5060/51820/RTP prüfen)
 - Test: `tests/test_standort_abruf.py`, `tests/test_wg_sh.py`, `tests/test_install_sh.py`, `tests/test_standort_proxy.py`
 
 **Interfaces:**
@@ -80,14 +80,14 @@
 - Test: `tests/test_kamailio_rand.py` (Vorlage füllen, `kamailio -c` im Container wie `los.sh` es tut)
 
 **Interfaces:**
-- Produces (Kopfzeilen zur Zentrale, nur aus dem Tunnel gültig): `X-CME-Rand: app|leitung|adresse`, `X-CME-Quelle: <ip>:<port>` (Adresse der App draußen), `X-CME-Amt-Leitung: <id>` (eingehend von einer Leitung), `X-CME-Ziel-Uri: <sip-uri>` (Zentrale → Rand: Adressanruf nach draußen). Path beim Weiterreichen von REGISTER.
+- Produces (Kopfzeilen zur Zentrale, nur aus dem Tunnel gültig): `X-Telrise-Rand: app|leitung|adresse`, `X-Telrise-Quelle: <ip>:<port>` (Adresse der App draußen), `X-Telrise-Amt-Leitung: <id>` (eingehend von einer Leitung), `X-Telrise-Ziel-Uri: <sip-uri>` (Zentrale → Rand: Adressanruf nach draußen). Path beim Weiterreichen von REGISTER.
 - Listen: `tls:<öffentlich>:5061`, `tcp:<öffentlich>:5060`, `udp:<öffentlich>:5060`, `tcp:<wg_ip>:5060`.
 
-- [ ] **Step 1: Tests zuerst** – Vorlage besteht `kamailio -c` mit Beispieldaten; Unit-Prüfung der Vorlage: keine Klartext-Kennwörter, `X-CME-*` werden von draußen entfernt (`remove_hf` vor jeder Weitergabe), REGISTER ohne TLS → 403 + F2B.
+- [ ] **Step 1: Tests zuerst** – Vorlage besteht `kamailio -c` mit Beispieldaten; Unit-Prüfung der Vorlage: keine Klartext-Kennwörter, `X-Telrise-*` werden von draußen entfernt (`remove_hf` vor jeder Weitergabe), REGISTER ohne TLS → 403 + F2B.
 - [ ] **Step 2:** rot. **Step 3:** umsetzen:
   - Apps: Digest gegen htable `ha1` (`pv_auth_check` mit `$sht(ha1=>…)`), Nummer im To = Nummer des Geräts, sonst 403; REGISTER mit Path an die Zentrale; Antwort 200 → htable `lokal` (Gerät → Contact, Nummer, Push-Parameter).
-  - Leitungen: `uac_reg` je Leitung am Rand (bei `mehrfach` oder ohne Ersatzlage immer); eingehend erkannt am `line` der eigenen Anmeldung bzw. Adresse → Zentrale mit `X-CME-Amt-Leitung`; abgehend aus dem Tunnel (`ZU_STANDORT` der Zentrale schickt `X-CME-Leitung`) mit `uac_auth` an den Provider.
-  - Adressen: von draußen (fremde From-Domain an `name@SIP_PUBLIC_DOMAIN`) → Zentrale mit `X-CME-Rand: adresse` und `X-CME-Quelle`; aus dem Tunnel mit `X-CME-Ziel-Uri` → TLS nach draußen (DNS NAPTR/SRV durch Kamailio).
+  - Leitungen: `uac_reg` je Leitung am Rand (bei `mehrfach` oder ohne Ersatzlage immer); eingehend erkannt am `line` der eigenen Anmeldung bzw. Adresse → Zentrale mit `X-Telrise-Amt-Leitung`; abgehend aus dem Tunnel (`ZU_STANDORT` der Zentrale schickt `X-Telrise-Leitung`) mit `uac_auth` an den Provider.
+  - Adressen: von draußen (fremde From-Domain an `name@SIP_PUBLIC_DOMAIN`) → Zentrale mit `X-Telrise-Rand: adresse` und `X-Telrise-Quelle`; aus dem Tunnel mit `X-Telrise-Ziel-Uri` → TLS nach draußen (DNS NAPTR/SRV durch Kamailio).
   - Medien: rtpengine `direction=ext direction=tunnel` bzw. umgekehrt, SRTP zu Apps mit `pn-provider` wie Zentrale.
 - [ ] **Step 4:** `tests/run.sh test_kamailio_rand` grün. **Step 5:** Commit „Rand-Proxy: Kamailio des Rands (Normalbetrieb)“.
 
@@ -99,7 +99,7 @@
 
 **Interfaces:**
 - Consumes: Kopfzeilen aus Task 3.
-- Produces: Zentrale nimmt `X-CME-Rand`/`X-CME-Amt-Leitung`/`X-CME-Quelle` nur von `$sht(standort=>rand)` im Tunnel an (sonst entfernt); `TO_EXT_OUT` mit `WITH_RAND` → Rand mit `X-CME-Ziel-Uri` statt eigenem TLS; `FROM_EXT` akzeptiert Anfragen vom Rand wie von draußen (Domainregel, Alias, `X-CME-Adresse`), F2B nur am Rand; htable `mehr` (Call-ID, 32 s): zweite Kopie eines eingehenden INVITE von einer Leitung mit `mehrfach` → `482 Merged` ohne F2B.
+- Produces: Zentrale nimmt `X-Telrise-Rand`/`X-Telrise-Amt-Leitung`/`X-Telrise-Quelle` nur von `$sht(standort=>rand)` im Tunnel an (sonst entfernt); `TO_EXT_OUT` mit `WITH_RAND` → Rand mit `X-Telrise-Ziel-Uri` statt eigenem TLS; `FROM_EXT` akzeptiert Anfragen vom Rand wie von draußen (Domainregel, Alias, `X-Telrise-Adresse`), F2B nur am Rand; htable `mehr` (Call-ID, 32 s): zweite Kopie eines eingehenden INVITE von einer Leitung mit `mehrfach` → `482 Merged` ohne F2B.
 
 - [ ] **Step 1: Tests zuerst** – `test_cme_unveraendert`, `test_ohne_rand_wie_vorher` (Ausgabe ohne R-Zeile = Ausgabe vor dem Zweig), `kamailio -c` mit `WITH_RAND` und mit `WITH_RAND`+`WITH_EXT`.
 - [ ] **Step 2:** rot. **Step 3:** umsetzen; `WITH_EXT` bleibt mit Rand für TLS intern (Apps im Büro), öffentliche UDP/TCP-Sockets der Zentrale bleiben, werden aber durch den Rand nicht mehr gebraucht. **Step 4:** grün.
@@ -116,7 +116,7 @@
 - Produces: dispatcher-Satz 1 = Zentrale (`<zentrale_wg_ip>:5060;transport=tcp`); `$var(nb)=1` wenn tot; Notbetrieb-Routen `NB_REGISTER` (bekannte Geräte, `expires` ≤ 60), `NB_RAUS`, `NB_NOTRUF`, `NB_REIN`, `NB_INTERN` (nur direkte Anschlussnummer).
 
 - [ ] **Step 1: Tests zuerst** – Vorlage enthält `max_expires` 60 im Notbetrieb; Freigabeprüfung Ausland (`^00`, `^\+(?!49)`), 0900, 118 nur mit `ausland`; Relay Rolle rand: Push mit `enc` entschlüsselbar (wie `test_push_enc`), ohne Schlüssel → Name leer.
-- [ ] **Step 2:** rot. **Step 3:** umsetzen; Anmeldung einer Leitung ohne `mehrfach`: Rand meldet nach 300 s ohne Zentrale ab (`uac_reg_disable` per Timer `rtimer`), nach Rückkehr wieder an, sobald cme-web im Abruf `ersatz_aktiv=false` meldet (Task 6).
+- [ ] **Step 2:** rot. **Step 3:** umsetzen; Anmeldung einer Leitung ohne `mehrfach`: Rand meldet nach 300 s ohne Zentrale ab (`uac_reg_disable` per Timer `rtimer`), nach Rückkehr wieder an, sobald telrise im Abruf `ersatz_aktiv=false` meldet (Task 6).
 - [ ] **Step 4:** grün. **Step 5:** Commit „Rand-Proxy: Notbetrieb am Rand“.
 
 ### Task 6: Zentrale – Ersatz Zentrale, Reserveleitung, Notbetrieb-Ziel, Zustand
@@ -151,7 +151,7 @@ Abläufe (je Ton beidseitig per Pegel wie S-Abläufe):
 - RP9 Tunnel weg mitten im Gespräch → beide Seiten bekommen BYE, rtpengine des Rands ohne offene Sitzung
 - RP10 Ersatz Zentrale: Leitung ohne Mehrfach, Tunnel 300 s weg (`RAND_ERSATZ_NACH` in der Testanlage 20 s) → Asterisk meldet direkt an, Amt ruft durch; Tunnel zurück → Rand wieder angemeldet
 - RP11 Mehrfachanmeldung, Amt gabelt an beide → ein Klingeln, zweite Kopie 482
-- RP12 Fälschungen: `X-CME-Quelle`/`X-CME-Amt-Leitung` von draußen, `X-Forwarded-For` an Traefik des Rands, SIP aus dem Tunnel von einer Standort-Adresse mit `X-CME-Rand` → wirkungslos/403
+- RP12 Fälschungen: `X-Telrise-Quelle`/`X-Telrise-Amt-Leitung` von draußen, `X-Forwarded-For` an Traefik des Rands, SIP aus dem Tunnel von einer Standort-Adresse mit `X-Telrise-Rand` → wirkungslos/403
 
 - [ ] **Step 1:** Abläufe schreiben, `PROJEKT=anlagetest-t2 NETZ=172.30.88 STANDORT_NETZ=172.30.89 RAND_NETZ=172.30.87 tests/anlage/los.sh RP1 … RP12` → rot vor den Fixes, die sie finden.
 - [ ] **Step 2:** Fehler beheben (in den Dateien der Tasks 1–6).
@@ -162,7 +162,7 @@ Abläufe (je Ton beidseitig per Pegel wie S-Abläufe):
 
 **Files:**
 - Create: `tests/installation/rand.py`, `docs/superpowers/specs/2026-12-18-rand-proxy-bericht.md`
-- Modify: `tests/installation/los.sh` (dritter „leerer Server“ `cmeinst-rand` .14 im Netz „öffentlich“, Zentrale nur mit Ausgang; I17: Kopplung, `install.sh --rand`, App draußen über den Rand angemeldet, Anruf zum Telefon im LAN der Zentrale, Notbetrieb abgehend, Entkoppeln), `CLAUDE.md` (Tabelle „Aufbau“ und Abschnitt unter „Standort-Proxy“), `installation/docker-compose.yml` nur falls Ports nötig
+- Modify: `tests/installation/los.sh` (dritter „leerer Server“ `telriseinst-rand` .14 im Netz „öffentlich“, Zentrale nur mit Ausgang; I17: Kopplung, `install.sh --rand`, App draußen über den Rand angemeldet, Anruf zum Telefon im LAN der Zentrale, Notbetrieb abgehend, Entkoppeln), `CLAUDE.md` (Tabelle „Aufbau“ und Abschnitt unter „Standort-Proxy“), `installation/docker-compose.yml` nur falls Ports nötig
 - Test: `tests/installation/los.sh I17`
 
 - [ ] **Step 1:** I17 schreiben, `tests/installation/los.sh I17` → grün nach Fixes.

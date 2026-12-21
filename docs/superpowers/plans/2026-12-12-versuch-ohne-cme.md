@@ -4,16 +4,16 @@
 
 **Goal:** Nachweisen, dass zwei Apps und das Gigaset ohne CME gemeinsam klingeln, halten und übernehmen können, und die Ergebnisse in einem Bericht festhalten.
 
-**Architecture:** Eine eigene Linux-VM betreibt Kamailio, rtpengine und push-relay unverändert aus dem Repo und dazu einen neuen Asterisk. Kamailio bekommt als `CME_IP` die feste Adresse des Asterisk-Containers und behandelt ihn damit wie die CME. Ein kleiner Dienst liest gehaltene Gespräche aus Asterisk (AMI) und ersetzt für die Apps cme-web.
+**Architecture:** Eine eigene Linux-VM betreibt Kamailio, rtpengine und push-relay unverändert aus dem Repo und dazu einen neuen Asterisk. Kamailio bekommt als `CME_IP` die feste Adresse des Asterisk-Containers und behandelt ihn damit wie die CME. Ein kleiner Dienst liest gehaltene Gespräche aus Asterisk (AMI) und ersetzt für die Apps telrise.
 
-**Tech Stack:** Docker Compose, Kamailio, rtpengine, Asterisk 20 (Ubuntu 24.04), Python 3 nur mit Standardbibliothek, CME Phone (baresip).
+**Tech Stack:** Docker Compose, Kamailio, rtpengine, Asterisk 20 (Ubuntu 24.04), Python 3 nur mit Standardbibliothek, Telrise Softphone (baresip).
 
 **Spec:** [docs/superpowers/specs/2026-12-12-eigenstaendige-anlage-design.md](../specs/2026-12-12-eigenstaendige-anlage-design.md), Abschnitte 4.1, 4.2 und 11 (Teilprojekt 1)
 
 ## Global Constraints
 
 - Wegwerf-Aufbau: alles in `versuch/` auf dem Branch `versuch-ohne-cme`. Nach `main` kommt nur der Bericht.
-- docker01, die CME und der laufende Stack werden nicht verändert. `.github/workflows` bleibt unangetastet.
+- cme-server, die CME und der laufende Stack werden nicht verändert. `.github/workflows` bleibt unangetastet.
 - `kamailio/`, `rtpengine/` und `push-relay/` werden unverändert benutzt. Muss dort etwas geändert werden, ist das ein Befund für den Bericht.
 - Container heißen `versuch-*`, nie `cme-*`.
 - Keine Passwörter, Schlüssel oder E-Mail-Adressen im Repo. Zufällige Testpasswörter liegen nur auf der VM in `versuch/data/` (in `.gitignore`).
@@ -21,15 +21,15 @@
 - Ports: Apps 5062 TCP/UDP, Kamailio → Asterisk 5064 UDP, labweb 8090 TCP, rtpengine 40000–40199 UDP.
 - Texte, Protokolle und Commits auf Deutsch. Commits enden mit `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
-## Was von Thomas gebraucht wird
+## Was von Max gebraucht wird
 
 | Wann | Was |
 |---|---|
 | Vor Aufgabe 1 | VM mit Debian 12 oder Ubuntu 24.04 (x86-64, 2 Kerne, 2 GB RAM, 15 GB Platte) im LAN, SSH-Zugang, Freigabe für die Docker-Installation |
-| Aufgabe 5 | iPad für den Versuch, am Mac angeschlossen. Der APNs-Schlüssel wird von Thomas selbst auf die VM kopiert |
-| Aufgabe 6 | Zweites SIP-Konto am Gigaset N610, von Thomas eingetragen |
+| Aufgabe 5 | iPad für den Versuch, am Mac angeschlossen. Der APNs-Schlüssel wird von Max selbst auf die VM kopiert |
+| Aufgabe 6 | Zweites SIP-Konto am Gigaset N610, von Max eingetragen |
 
-Das iPhone bleibt an der echten Anlage. iPad und Mac-App hängen während ihrer Tests am Versuch und werden danach per QR-Code aus cme-web zurückgestellt.
+Das iPhone bleibt an der echten Anlage. iPad und Mac-App hängen während ihrer Tests am Versuch und werden danach per QR-Code aus telrise zurückgestellt.
 
 ## Review Focus
 
@@ -49,7 +49,7 @@ Das iPhone bleibt an der echten Anlage. iPad und Mac-App hängen während ihrer 
 | `versuch/sipclient.py` | Test-Telefon in Python (UDP, Digest, G.711 A-law, Halten, `Replaces`) |
 | `versuch/szenarien.py` | automatische Abläufe S1–S11, Ausgabe als Tabelle |
 | `versuch/holdwatch.py` | liest Halten/Fortsetzen/Ende aus dem AMI, pflegt `held/<nummer>` in der AstDB |
-| `versuch/labweb.py` | Ersatz für `/client/v1/...` aus cme-web |
+| `versuch/labweb.py` | Ersatz für `/client/v1/...` aus telrise |
 | `versuch/tests/test_*.py` | Tests ohne Netz |
 | `docs/superpowers/specs/2026-12-12-versuch-ohne-cme-bericht.md` | Bericht (kommt nach `main`) |
 
@@ -118,14 +118,14 @@ exten => s,1,Set(LAB_NUM=${ARG1})
 - [ ] **Step 7: Auf der VM starten**
 
 ```bash
-rsync -a --exclude data versuch kamailio rtpengine push-relay "$LAB_HOST":cme-versuch/
-ssh "$LAB_HOST" 'cd cme-versuch/versuch && python3 setup.py "$(hostname -I | cut -d" " -f1)" && docker compose up -d --build'
+rsync -a --exclude data versuch kamailio rtpengine push-relay "$LAB_HOST":telrise-versuch/
+ssh "$LAB_HOST" 'cd telrise-versuch/versuch && python3 setup.py "$(hostname -I | cut -d" " -f1)" && docker compose up -d --build'
 ```
 
 - [ ] **Step 8: Prüfen**
 
 ```bash
-ssh "$LAB_HOST" 'cd cme-versuch/versuch; docker compose ps; docker exec versuch-asterisk asterisk -rx "module show like refer"; docker exec versuch-asterisk asterisk -rx "pjsip show endpoint kamailio"'
+ssh "$LAB_HOST" 'cd telrise-versuch/versuch; docker compose ps; docker exec versuch-asterisk asterisk -rx "module show like refer"; docker exec versuch-asterisk asterisk -rx "pjsip show endpoint kamailio"'
 ```
 
 Erwartet: vier Container laufen, `res_pjsip_refer.so` ist `Running`, der Endpunkt ist vorhanden.
@@ -198,7 +198,7 @@ def test_hold_sdp_ist_sendonly():
 - [ ] **Step 6: Auf der VM laufen lassen**
 
 ```bash
-ssh "$LAB_HOST" 'cd cme-versuch/versuch && python3 szenarien.py S1 S2'
+ssh "$LAB_HOST" 'cd telrise-versuch/versuch && python3 szenarien.py S1 S2'
 ```
 
 Erwartet: `S1 ok`, `S2 ok`. Antwortet Kamailio Asterisk mit 407, kommt Asterisk nicht mit `172.30.77.10` an. Dann mit `docker exec versuch-kamailio` und `tcpdump` die Absenderadresse prüfen und `CME_IP` anpassen.
@@ -305,7 +305,7 @@ def test_unbekanntes_hangup_ist_egal()        # keine Ausnahme, kein Callback
 **Files:**
 - Create: `versuch/labweb.py`
 - Modify: `versuch/docker-compose.yml` (`versuch-labweb` startet `labweb.py`, das `HoldWatch` enthält)
-- Modify: `softphone/CMEPhone/Resources/Info.plist` (nur auf dem Branch: `NSAppTransportSecurity` mit `NSAllowsLocalNetworking`, wie in der Mac-App)
+- Modify: `softphone/Telrise/Resources/Info.plist` (nur auf dem Branch: `NSAppTransportSecurity` mit `NSAllowsLocalNetworking`, wie in der Mac-App)
 - Test: `versuch/tests/test_labweb.py`
 
 **Interfaces:**
@@ -336,13 +336,13 @@ def test_outbox_format()                          # Felder wie phoneapp.queue_pu
 
 - [ ] **Step 2: Laufen lassen** (Fehler), **`labweb.py` schreiben** (`ThreadingHTTPServer`), **erneut laufen lassen** (bestanden). Der Auftrag für die Mitteilung geht 1 s nach dem Halten raus, damit das haltende Gerät bekannt ist.
 
-- [ ] **Step 3: Einrichtungs-Links erzeugen.** `setup.py --link LABmac` und `--link LABipad` geben `cmephone://setup?url=http://<HOST_IP>:8090&key=…&ext=21&device=…` nur auf der VM aus. Thomas öffnet sie selbst.
+- [ ] **Step 3: Einrichtungs-Links erzeugen.** `setup.py --link LABmac` und `--link LABipad` geben `telrise://setup?url=http://<HOST_IP>:8090&key=…&ext=21&device=…` nur auf der VM aus. Max öffnet sie selbst.
 
-- [ ] **Step 4: APNs-Schlüssel.** Thomas kopiert `apns/` (Schlüssel und `apns.json`) aus dem Volume `softphone-data` nach `versuch/data/apns/` auf der VM. Danach `docker logs versuch-relay`: keine Meldung „APNs nicht konfiguriert“ beim ersten Push.
+- [ ] **Step 4: APNs-Schlüssel.** Max kopiert `apns/` (Schlüssel und `apns.json`) aus dem Volume `softphone-data` nach `versuch/data/apns/` auf der VM. Danach `docker logs versuch-relay`: keine Meldung „APNs nicht konfiguriert“ beim ersten Push.
 
 - [ ] **Step 5: iPad-App bauen und installieren.** Vorher committen, dann `cd softphone; ONLY=ios SIGN=1 zsh build.command` und mit `xcrun devicectl device install app` aufs iPad. Die Build-Nummer in den Bericht schreiben. Die Mac-App bleibt unverändert, sie braucht nur den Link.
 
-- [ ] **Step 6: Mit Thomas testen**, Ergebnis je Zeile notieren
+- [ ] **Step 6: Mit Max testen**, Ergebnis je Zeile notieren
 
 | Nr. | Ablauf | Erwartet |
 |---|---|---|
@@ -356,7 +356,7 @@ def test_outbox_format()                          # Felder wie phoneapp.queue_pu
 
 22 übernimmt `python3 szenarien.py --anrufen 21`: klingeln lassen, nach dem Annehmen einen Ton senden, melden, ob Ton ankommt.
 
-- [ ] **Step 7: Apps zurückstellen.** Thomas scannt die QR-Codes aus cme-web (Tab Softphone). Auf dem iPad danach wieder die TestFlight-Version. Prüfen: beide Geräte erscheinen in cme-web als angemeldet, ein Testanruf klingelt.
+- [ ] **Step 7: Apps zurückstellen.** Max scannt die QR-Codes aus telrise (Tab Softphone). Auf dem iPad danach wieder die TestFlight-Version. Prüfen: beide Geräte erscheinen in telrise als angemeldet, ein Testanruf klingelt.
 
 - [ ] **Step 8: Commit** – „Versuch: echte Apps mit Push, Halten und Übernehmen“
 
@@ -369,11 +369,11 @@ def test_outbox_format()                          # Felder wie phoneapp.queue_pu
 **Interfaces:**
 - Consumes: Gerät `LABgig`, `*8` aus Aufgabe 4
 
-- [ ] **Step 1: Konto anlegen.** Thomas trägt am N610 ein zusätzliches SIP-Konto ein: Anmeldename `LABgig`, Benutzername `21`, Domain `lab.test`, Proxy und Registrar `HOST_IP` Port 5062, UDP. Ein Mobilteil bekommt dieses Konto. Das vorhandene Konto zur CME bleibt.
+- [ ] **Step 1: Konto anlegen.** Max trägt am N610 ein zusätzliches SIP-Konto ein: Anmeldename `LABgig`, Benutzername `21`, Domain `lab.test`, Proxy und Registrar `HOST_IP` Port 5062, UDP. Ein Mobilteil bekommt dieses Konto. Das vorhandene Konto zur CME bleibt.
 
 - [ ] **Step 2: Anmeldung prüfen** – `docker logs versuch-kamailio | grep LABgig`. Erwartet: `angemeldet: LABgig (21)`. Bei 403 steht im Protokoll, ob Anmeldename und Nummer nicht passen.
 
-- [ ] **Step 3: Mit Thomas testen**
+- [ ] **Step 3: Mit Max testen**
 
 | Nr. | Ablauf | Erwartet |
 |---|---|---|
@@ -407,6 +407,6 @@ Schickt das Gigaset beim Halten keinen re-INVITE, erkennt Asterisk es nicht. Das
 
 - [ ] **Step 2: Abschnitt 4.2 des Entwurfs** an die Ergebnisse anpassen
 
-- [ ] **Step 3: Nur diese beiden Dateien nach `main` bringen** (`git switch main; git checkout versuch-ohne-cme -- <dateien>`), committen. Vor dem Pushen Thomas fragen, ob gerade telefoniert wird.
+- [ ] **Step 3: Nur diese beiden Dateien nach `main` bringen** (`git switch main; git checkout versuch-ohne-cme -- <dateien>`), committen. Vor dem Pushen Max fragen, ob gerade telefoniert wird.
 
 - [ ] **Step 4: VM anhalten** (`docker compose down`). Löschen von VM, Branch und kopiertem APNs-Schlüssel nur nach Rückfrage.

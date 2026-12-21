@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rand-Proxy, Dienst xmpp: Föderation mit fremden XMPP-Servern (s2s, TCP 5269) für den Chat der Apps.
 
-Startet Prosody (Debian) mit mod_cme_rand.lua, solange die Zentrale XMPP eingeschaltet hat (rand/xmpp.json aus dem
+Startet Prosody (Debian) mit mod_telrise_rand.lua, solange die Zentrale XMPP eingeschaltet hat (rand/xmpp.json aus dem
 Abruf) und ein Zertifikat da ist. Sonst lauscht hier nichts. Keine Konten, kein c2s, kein Speicher.
 Läuft als root nur zum Lesen von WG_DATA (0600) und Schreiben der Konfiguration; Prosody läuft als Benutzer prosody."""
 import grp
@@ -16,8 +16,8 @@ import time
 from pathlib import Path
 
 WG_DATA = Path(os.environ.get("WG_DATA", "/data/wg"))
-LAUF = Path("/run/cme-xmpp")
-MODULE = "/usr/local/lib/prosody-cme"
+LAUF = Path("/run/telrise-xmpp")
+MODULE = "/usr/local/lib/prosody-telrise"
 PORT = 8091                              # standort_proxy.TUNNEL_WEB_PORT
 RE_DOMAIN = re.compile(r"^(?=.{4,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$")
 RE_TOKEN = re.compile(r"^[A-Za-z0-9_-]{16,200}$")
@@ -32,7 +32,7 @@ def konfiguration(domains: list[str], zentrale: str, token: str) -> str:
     z = [f'''pidfile = "{LAUF}/daten/prosody.pid"
 data_path = "{LAUF}/daten"
 plugin_paths = {{ "{MODULE}" }}
-modules_enabled = {{ "tls", "dialback", "saslauth", "disco", "ping", "limits", "cme_rand" }}
+modules_enabled = {{ "tls", "dialback", "saslauth", "disco", "ping", "limits", "telrise_rand" }}
 modules_disabled = {{ "c2s", "presence", "message", "iq", "offline", "posix" }}
 allow_registration = false
 storage = "memory"
@@ -44,8 +44,8 @@ s2s_stanza_size_limit = 65536
 limits = {{ s2sin = {{ rate = "20kb/s"; burst = "5s" }} }}
 ssl = {{ certificate = "{LAUF}/cert.pem"; key = "{LAUF}/key.pem" }}
 log = {{ {{ levels = {{ min = "info" }}, to = "console" }} }}
-cme_url = "http://{zentrale}:{PORT}"
-cme_token = "{token}"
+telrise_url = "http://{zentrale}:{PORT}"
+telrise_token = "{token}"
 ''']
     z += [f'VirtualHost "{d}"\n' for d in domains]
     return "".join(z)

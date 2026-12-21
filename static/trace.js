@@ -8,7 +8,7 @@
   const uhrzeit = (t) => t ? new Date(t * 1000).toLocaleTimeString("de-DE") : "";
   const datum = (t) => t ? new Date(t * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
   const groesse = (b) => b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.ceil((b || 0) / 1024)} KB`;
-  const GRUND = { ablauf: "Zeit abgelaufen", knopf: "beendet", groesse: "20 MB erreicht", unterbrochen: "cme-web neu gestartet" };
+  const GRUND = { ablauf: "Zeit abgelaufen", knopf: "beendet", groesse: "20 MB erreicht", unterbrochen: "telrise neu gestartet" };
   const offen = () => location.hash === "#trace";
 
   function style() {
@@ -135,7 +135,7 @@
   }
 
   // Spalte im Diagramm: bekannte Adressen mit Namen; Kamailio nur an seinen Ports (Geräte der Testanlage und
-  // cme-web haben dieselbe IP), sonst die Adresse selbst
+  // telrise haben dieselbe IP), sonst die Adresse selbst
   function teilnehmer(adresse) {
     const namen = S.namen || {};
     if (namen[adresse]) return namen[adresse];

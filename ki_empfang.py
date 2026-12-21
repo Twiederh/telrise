@@ -1,7 +1,7 @@
-"""KI-Empfang: Ablauf je Anruf (nur ohne CME). Läuft wie halten.py in cme-web, hört über ARI (App ki-empfang) mit.
+"""KI-Empfang: Ablauf je Anruf (nur ohne CME). Läuft wie halten.py in telrise, hört über ARI (App ki-empfang) mit.
 
-Die Regeln stehen im Code, nicht im Modell: Liste und Nacht entscheidet cme-web vor dem Agenten (ki_regeln), die
-Werkzeuge des Agenten (verfuegbar, zu_hause, handy, nachricht) prüft cme-web und führt sie über den Wählplan aus
+Die Regeln stehen im Code, nicht im Modell: Liste und Nacht entscheidet telrise vor dem Agenten (ki_regeln), die
+Werkzeuge des Agenten (verfuegbar, zu_hause, handy, nachricht) prüft telrise und führt sie über den Wählplan aus
 (Kontext ki-empfang in extensions.conf). Protokoll nur Ablaufschritte, nie Ton, Anliegen, Ansagetext, Name oder
 Nummer des Anrufers."""
 import re, threading, time
@@ -108,7 +108,7 @@ class KiEmpfang:
                 s, peer = self.sitzung(kid), str(e.get("value") or "")
                 if s and s.draussen and peer and not peer.startswith("UnicastRTP/"):
                     self._verbunden(s)
-            elif art == "CMEVerbindungVerloren":
+            elif art == "TelriseVerbindungVerloren":
                 with self._lock:
                     alle = list(self._sitzungen.values())
                 for s in alle:
@@ -247,7 +247,7 @@ class KiEmpfang:
         args = nachricht.get("args") if isinstance(nachricht.get("args"), dict) else {}
 
         def antwort(ok: bool, **x) -> dict:
-            return {"event": "cme.ergebnis", "id": wid, "ok": ok, **x}
+            return {"event": "telrise.ergebnis", "id": wid, "ok": ok, **x}
 
         if not s.lock.acquire(blocking=False):
             return antwort(False, grund="beschaeftigt")
@@ -319,7 +319,7 @@ class KiEmpfang:
             log(f"{s.kanal}: {name} gescheitert ({type(x).__name__})")
             s.offen, s.draussen = None, False
             self._ende(s, "fehler")
-            return {"event": "cme.ergebnis", "id": wid, "ok": False, "grund": "fehler"}
+            return {"event": "telrise.ergebnis", "id": wid, "ok": False, "grund": "fehler"}
         return None
 
     def _nachricht(self, s: Sitzung, p: dict, antwort) -> dict:
@@ -359,14 +359,14 @@ class KiEmpfang:
                 self._ende(s, "fehler")
                 return
             if offen:
-                s.bruecke.senden({"event": "cme.ergebnis", "id": offen["id"], "ok": False, "grund": grund})
+                s.bruecke.senden({"event": "telrise.ergebnis", "id": offen["id"], "ok": False, "grund": grund})
 
     def _verbunden(self, s: Sitzung) -> None:
         with s.lock:
             offen, s.offen = s.offen, None
             if offen:
                 log(f"{s.kanal}: {offen['name']} {offen['person']['name']} angenommen")
-                s.bruecke.senden({"event": "cme.ergebnis", "id": offen["id"], "ok": True, "verbunden": True})
+                s.bruecke.senden({"event": "telrise.ergebnis", "id": offen["id"], "ok": True, "verbunden": True})
             self._agent_zu(s)
 
     def _agent_zu(self, s: Sitzung) -> None:

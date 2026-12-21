@@ -56,7 +56,7 @@ def laden(db, geheim) -> dict | None:
     doc = db.get(DOKUMENT, {})
     if not doc:
         marke = secrets.token_hex(3)
-        cert, key = _zertifikat(f"CME-Anlage-{marke}")
+        cert, key = _zertifikat(f"Telrise-Server-{marke}")
         sast, skey = _zertifikat(f"CME-ITL-{marke}")
         doc = {"cert": cert.decode(), "key": geheim.zu(key).decode(), "sast_cert": sast.decode(),
                "sast_key": geheim.zu(skey).decode(), "zeit": int(time.time())}

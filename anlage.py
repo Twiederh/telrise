@@ -1,5 +1,5 @@
 """
-Welche Telefonanlage cme-web verwaltet (Umgebungsvariable ANLAGE):
+Welche Telefonanlage telrise verwaltet (Umgebungsvariable ANLAGE):
   cme        Cisco CME über SSH (Standard)
   asterisk   Asterisk als eigene Anlage, ohne CME
 
@@ -57,7 +57,7 @@ class CmeAnlage:
         return [{"number": n["number"], "name": n["name"]} for n in (vm["numbers"]() if vm else [])]
 
     def _register(self) -> tuple[dict, dict]:
-        from cme_web import parse_voice_register_config
+        from telrise import parse_voice_register_config
         return parse_voice_register_config(self.router.show("show running-config | section voice register"))
 
     def device_number(self, ziel: str) -> str:

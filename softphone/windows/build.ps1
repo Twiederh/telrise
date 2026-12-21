@@ -1,5 +1,5 @@
 <#
-  build.ps1 – baut CME Phone für Windows (x64, MSVC).
+  build.ps1 – baut Telrise Softphone für Windows (x64, MSVC).
 
     powershell -ExecutionPolicy Bypass -File softphone\windows\build.ps1           Abhängigkeiten (falls nötig) + App
     ... build.ps1 -Deps                                                          Abhängigkeiten neu bauen
@@ -10,7 +10,7 @@
 
   Quellen: dieselben festen Versionen wie softphone/third_party/fetch.sh (die Liste wird aus fetch.sh gelesen),
   inkl. patches/. OpenSSL (statisch) kommt über vcpkg statt aus den Quellen (Perl/NASM-Build unter Windows).
-  Ergebnis: softphone\windows\build\app\CMEPhone.exe
+  Ergebnis: softphone\windows\build\app\Telrise.exe
 #>
 param([switch]$Deps, [switch]$Debug)
 # 'Continue': Windows PowerShell 5.1 macht sonst jede stderr-Zeile eines Programms (git, cmake) zum Abbruch.
@@ -82,8 +82,8 @@ function Get-Sources {
   }
   foreach ($p in 're', 'baresip') {
     # Patch mit LF-Zeilenenden verwenden (bei core.autocrlf=true checkt Git ihn mit CRLF aus)
-    $f = Join-Path $Src "$p-cmephone.lf.patch"
-    $txt = [IO.File]::ReadAllText("$TP\patches\$p-cmephone.patch") -replace "`r`n", "`n"
+    $f = Join-Path $Src "$p-telrise.lf.patch"
+    $txt = [IO.File]::ReadAllText("$TP\patches\$p-telrise.patch") -replace "`r`n", "`n"
     [IO.File]::WriteAllText($f, $txt, (New-Object Text.UTF8Encoding $false))
     & $git -C "$Src\$p" apply --check $f 2>$null
     if ($LASTEXITCODE -eq 0) { Invoke-Native $git -C "$Src\$p" apply $f; Write-Host "${p}: Patch eingespielt"; continue }
@@ -166,10 +166,10 @@ $hash = (& $git -C $Win rev-parse --short HEAD).Trim()
 # „+“ bei uncommitteten Änderungen (auch neuen Dateien) unter softphone/
 if (& $git -C $Win status --porcelain -- .. 2>$null) { $hash += '+' }
 $cfg = if ($Debug) { 'Debug' } else { 'Release' }
-Write-Step "CME Phone (Build $build, $hash, $cfg)"
+Write-Step "Telrise Softphone (Build $build, $hash, $cfg)"
 $ssl = "$Src\vcpkg\installed\x64-windows-static"
 Invoke-Native cmake -S $Win -B "$Out\app" -G Ninja "-DCMAKE_BUILD_TYPE=$cfg" '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' `
   "-DOPENSSL_ROOT_DIR=$ssl" '-DOPENSSL_USE_STATIC_LIBS=ON' '-DOPENSSL_MSVC_STATIC_RT=ON' `
   "-DCME_DEPS=$DepB" "-DCME_BUILD_NUMBER=$build" "-DCME_BUILD_HASH=$hash"
 Invoke-Native cmake --build "$Out\app"
-Write-Host "fertig: $Out\app\CMEPhone.exe" -ForegroundColor Green
+Write-Host "fertig: $Out\app\Telrise.exe" -ForegroundColor Green

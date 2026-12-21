@@ -1,7 +1,7 @@
 """Chat mit Adressen draußen (XMPP): Zentrale der Anlage ohne CME.
 
 Die Föderation Server-zu-Server (s2s, TCP 5269) endet am Rand-Proxy (Dienst xmpp: Prosody mit
-kamailio/prosody/mod_cme_rand.lua). Der Rand reicht Nachrichten durch den WireGuard-Tunnel hierher und holt die
+kamailio/prosody/mod_telrise_rand.lua). Der Rand reicht Nachrichten durch den WireGuard-Tunnel hierher und holt die
 ausgehenden hier ab, immer mit dem Token des Rands und nur über den Tunnelport (standort_proxy.TunnelWeg).
 Entschieden wird alles hier: Adresse <-> Anschluss (dieselbe Zuordnung wie Anrufe über Adressen), Domain-Regel,
 Ratenbegrenzung. Konten für draußen gibt es nicht.

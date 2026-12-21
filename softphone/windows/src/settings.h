@@ -1,6 +1,6 @@
-// settings.h – Einstellungen (Registry HKCU\Software\CME Phone, Geheimnisse per DPAPI verschlüsselt).
-// Wie PhoneSettings.swift: In der App stehen nur Nebenstelle, cme-web-Adresse, App-Schlüssel und Gerätename,
-// alles Weitere kommt von cme-web (GET /client/v1/info).
+// settings.h – Einstellungen (Registry HKCU\Software\Telrise Softphone, Geheimnisse per DPAPI verschlüsselt).
+// Wie PhoneSettings.swift: In der App stehen nur Nebenstelle, telrise-Adresse, App-Schlüssel und Gerätename,
+// alles Weitere kommt von telrise (GET /client/v1/info).
 #pragma once
 #include <string>
 #include <vector>
@@ -9,10 +9,10 @@ struct Json;
 
 struct Settings {
 	// vom Benutzer
-	std::string cmeWebURL;         // z.B. https://cme.example.de
-	std::string appToken;          // App-Schlüssel (cme-web → Softphone)
+	std::string telriseURL;         // z.B. https://telrise.example.de
+	std::string appToken;          // App-Schlüssel (telrise → Softphone)
 	std::string extensionNumber;   // Nebenstelle / Rufnummer
-	std::string deviceLabel;       // Gerätename wie in cme-web (Tab Softphone → Mobilgeräte)
+	std::string deviceLabel;       // Gerätename wie in telrise (Tab Softphone → Mobilgeräte)
 	std::string displayName;
 	std::string audioInputId;      // WASAPI-Geräte-ID, leer = Standard
 	std::string audioOutputId;
@@ -21,20 +21,20 @@ struct Settings {
 	bool videoEnabled = true;      // Videoanrufe (Kamera, H.264); aus = nur Ton, auch bei Angeboten mit Video
 	bool chatTon = true;           // kurzer Ton bei neuer Nachricht in der offenen Unterhaltung
 	bool videoIdleOffer = true;    // Anrufe ohne Video bieten Video ruhend an (a=inactive), zuschaltbar im Gespräch
-	std::string videoDeviceId;     // Kamera (symbolischer Link aus cmesip_video_devices), leer = erste
-	bool localRecording = true;    // interne Gespräche in der App aufnehmen (WAV), externe nimmt der cme-recorder auf
+	std::string videoDeviceId;     // Kamera (symbolischer Link aus telrisesip_video_devices), leer = erste
+	bool localRecording = true;    // interne Gespräche in der App aufnehmen (WAV), externe nimmt der telrise-recorder auf
 	std::string contactsFile;      // vCard-Datei (.vcf) für Anrufernamen, leer = keine
 
 	// Tischtelefon fernsteuern (Cisco XML Execute, wie die Mac-App im Modus „Tischtelefon“)
 	bool deskMode = false;         // Wählen/Annehmen/Auflegen über das Tischtelefon
 	std::string deskPhoneHost;     // IP oder Name des Telefons (http://<host>/CGI/Execute)
 	std::string deskPhoneExtension;// Nebenstelle des Telefons (Statusabo presence)
-	std::string deskPhoneUser = "cmephone";   // Zugang kommt von cme-web (info.deskphone)
+	std::string deskPhoneUser = "telrise";   // Zugang kommt von telrise (info.deskphone)
 	std::string deskPhonePassword;
 	int deskPhoneLine = 1;
 	std::string keyAnswer = "Key:Speaker", keyHangup = "Key:Speaker", keyHold = "Key:Hold", keyDecline = "Key:Soft3";
 
-	// von cme-web
+	// von telrise
 	std::string cmeHost;           // SIP-Domain (Request-URIs)
 	std::string cmeIP;             // IP der CME (From beim Übernehmen)
 	std::string gatewayHost = "";
@@ -54,7 +54,7 @@ struct Settings {
 	void load();
 	void save() const;
 
-	bool hasCmeWeb() const { return !cmeWebURL.empty() && !appToken.empty(); }
+	bool hasTelrise() const { return !telriseURL.empty() && !appToken.empty(); }
 	bool isConfigured() const { return !extensionNumber.empty() && !cmeHost.empty() && !gatewayHost.empty(); }
 	// Pool der Mobilgeräte in der CME (Gerätename im Contact)
 	std::string mobilePoolName() const;

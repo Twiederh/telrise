@@ -144,7 +144,7 @@ def bewerten(standorte: list[dict], wg: dict | None, geraete: dict[int, int] | N
 
 
 def zustand(an, datadir: Path, jetzt: float) -> list[dict]:
-    """Alle Daten holen und bewerten (cme-web: Karte, Statusseite, Wache)"""
+    """Alle Daten holen und bewerten (telrise: Karte, Statusseite, Wache)"""
     import standort_proxy
     d = an.daten(klartext=True)
     proxys = [s for s in d.standorte if s.get("proxy")]

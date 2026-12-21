@@ -1,6 +1,6 @@
 """Domain-Regeln: mit welchen fremden Domains über Adressen telefoniert werden darf.
 
-Dokument `domains` = {"modus": "alle"|"nur"|"ausser", "liste": [...]}. cme-web hängt die Regel
+Dokument `domains` = {"modus": "alle"|"nur"|"ausser", "liste": [...]}. telrise hängt die Regel
 als Zeilen an `sip-aliases` (`zeilen`), Kamailio entscheidet danach (route DOMAIN_PRUEFEN).
 Einträge: `example.com` oder `*.example.com` (trifft nur Unterdomains)."""
 import ipaddress

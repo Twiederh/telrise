@@ -2,21 +2,21 @@
 
 Entwurf: `2026-12-16-standort-proxy-design.md` (Abschnitte 6.1–6.4, 7, Tabelle 8 Zeile T2), Plan:
 `docs/superpowers/plans/2026-12-17-standort-proxy-t2.md`, Bericht T1: `2026-12-16-standort-proxy-t1-bericht.md`.
-Branch `standort-t2` (Worktree `~/Projekte/cme-web-standort`, von 0b846c2), Stand 17.12.2026. Nur `ANLAGE=asterisk`;
+Branch `standort-t2` (Worktree `~/Projekte/telrise-standort`, von 0b846c2), Stand 17.12.2026. Nur `ANLAGE=asterisk`;
 mit `ANLAGE=cme` ist die erzeugte `kamailio.cfg` Zeichen für Zeichen gleich (`tests/test_kamailio_cfg.py`, Fixture
 unverändert), ebenso `/client/v1/info`.
 
 ## Was gebaut ist
 
-**Kopplung (cme-web, `standort_proxy.py`, DB-Version 8)**
+**Kopplung (telrise, `standort_proxy.py`, DB-Version 8)**
 - Spalten `standort.kopplung_hash`, `standort.kopplung_bis`. Kopplungscode `secrets.token_urlsafe(16)` (128 Bit,
   22 Zeichen, nie mit `-` vorn, sonst hielte ihn `install.sh` für eine Option), nur sha256 in der DB, einmalig,
   1800 s gültig; ein neuer Code ersetzt den offenen.
 - `POST /api/anlage/standort/<id>/kopplung` (Code und Befehl, `Cache-Control: no-store`), `DELETE …` (verwerfen).
   Ohne `SIP_GW_NAME` oder ohne `AGENT_URL`: 409 mit Text. Ist `STANDORTE` aus: 409 `bestaetigen`, bestätigt startet
-  cme-web den Agent-Auftrag `umgebung` mit genau `{"STANDORTE": "1"}` (erzeugt kamailio, rtpengine, wg neu) und gibt
+  telrise den Agent-Auftrag `umgebung` mit genau `{"STANDORTE": "1"}` (erzeugt kamailio, rtpengine, wg neu) und gibt
   `auftrag` zurück.
-- Befehl: `curl -fsSL https://raw.githubusercontent.com/Twiederh/cme-web/<IMAGE_TAG>/installation/install.sh |
+- Befehl: `curl -fsSL https://raw.githubusercontent.com/example/telrise/<IMAGE_TAG>/installation/install.sh |
   sudo bash -s -- --standort <Code> --zentrale https://<SIP_GW_NAME>` (`main` bei leerem Tag).
 - `POST /client/v1/standort/koppeln` (`{"code", "wg_pub"}`): erst Code prüfen (`hmac.compare_digest` über alle
   Standorte; unbekannt/abgelaufen → 403), dann Schlüssel (400) und `zentrale.pub` (fehlt → 503, Tunnel der Zentrale
@@ -30,11 +30,11 @@ unverändert), ebenso `/client/v1/info`.
 - `push_zentrale.empfaenger(db)` herausgezogen (Empfänger der Meldungen wie B4).
 
 **Dienst `wg` (`kamailio/wg.sh`, beide Rollen)**
-- Anhalten lässt `cme-wg` und die Tabelle `inet cme-wg` stehen; der nächste Start übernimmt ein eigenes `cme-wg`
+- Anhalten lässt `telrise-wg` und die Tabelle `inet telrise-wg` stehen; der nächste Start übernimmt ein eigenes `telrise-wg`
   (gleicher privater Schlüssel, `ip addr replace`, Peers per `syncconf`). Neuerzeugen von `wg` (Update, Einstellung,
   Agent-Auftrag) schickt die Standorte nicht mehr in den Notbetrieb (M4 aus T1). Ein Rest ohne Schlüssel (`(none)`)
   wird gelöscht und neu angelegt (keine Neustartschleife), ein fremder Schlüssel bleibt Exit 1.
-- Filter bei jedem Start (M5): `forward` verwirft alles von und nach `cme-wg`; Eingang aus `cme-wg` nur
+- Filter bei jedem Start (M5): `forward` verwirft alles von und nach `telrise-wg`; Eingang aus `telrise-wg` nur
   established/related, ICMP echo, TCP 5060 und UDP `RTP_PORTS` (Standard `40000-40199`, geprüft), sonst drop.
 - Zentrale schreibt in jedem Takt `wg/status.json` (`{"zeit", "peers": {"<pub>": <Epoche des Handshakes>}}`, 0644).
 
@@ -44,7 +44,7 @@ unverändert), ebenso `/client/v1/info`.
   `status.json` fehlt, kaputt oder älter als 60 s → „unbekannt“, nie „Tunnel steht“.
 - Statusseite (`setupstatus.py`): Zeile `standort_<id>` je Proxy, WARN/BAD nach 600 s Ausfall, WARN „kein Notruf“
   ohne Notrufleitung; nicht lesbarer Zustand ergibt eine BAD-Zeile (nie stilles Verschwinden).
-- Wache: Mail bei Tunnelausfall ab 600 s, eine je Ausfall, an „Meldung an“ (sonst E-Mail aus `cme-acme`), nicht in
+- Wache: Mail bei Tunnelausfall ab 600 s, eine je Ausfall, an „Meldung an“ (sonst E-Mail aus `telrise-acme`), nicht in
   der Demo.
 
 **Karte „Standorte“ (`static/anlage.js`)**
@@ -54,12 +54,12 @@ unverändert), ebenso `/client/v1/info`.
   Notrufhinweis; Zustand höchstens alle 30 s.
 
 **`install.sh --standort <Code> --zentrale <https-URL>`**
-- Ziel `/opt/cme-standort`, Projekt `cme-standort`, Protokoll `/var/log/cme-standort-install.log` (0600). Erst alle
+- Ziel `/opt/telrise-standort`, Projekt `telrise-standort`, Protokoll `/var/log/telrise-standort-install.log` (0600). Erst alle
   Prüfungen (System, Sperre, Ressourcen, fremdes Docker, Hilfsprogramme mit `openssl`, Ports TCP/UDP 5060 und
   UDP 40000–40199, Docker), dann Schlüssel und Kopplung: scheitert vorher etwas, bleibt der Code gültig.
 - WireGuard-Schlüssel mit `openssl genpkey -algorithm X25519` (Rohbytes Base64 wie `wg genkey`), `wg/private.key`
   0600 im Ordner `wg` 0700; der private Schlüssel steht nie in argv.
-- Kopplung per curl (Körper über stdin, ohne Umleitungen, `--cacert` mit `CME_CA_DATEI`): 503 → Wiederholung alle
+- Kopplung per curl (Körper über stdin, ohne Umleitungen, `--cacert` mit `TELRISE_CA_DATEI`): 503 → Wiederholung alle
   10 s bis 300 s, 400/403/404/429 → Abbruch mit der Meldung der Zentrale. `standort.json` (0600) atomar, `.env` mit
   `IMAGE_PREFIX`/`IMAGE_TAG` (andere Schlüssel wie `LAN_IP` bleiben), Compose-Datei der Version holen, `pull`,
   `up -d`. Warten bis 120 s auf Ping durch den Tunnel und ein frisches `abruf.ok`, sonst „An der Zentrale muss
@@ -86,17 +86,17 @@ unverändert), ebenso `/client/v1/info`.
   `HOST_IP:5080` (UDP/TCP, `LEITUNG_PORT`), fail2ban schützt auch 5080.
 - Asterisk: Transport `transport-leitung` (UDP `0.0.0.0:5082`, ohne `local_net`, `external_signaling_address=HOST_IP`,
   `external_signaling_port=5080`, `external_media_address`). UDP- und TCP-Leitungen (nicht am Standort) gehen über
-  `outbound_proxy=sip:HOST_IP:5064;lr;cme-ln=<id>[;cme-tp=tcp]`, `deny 0.0.0.0/0`, `permit HOST_IP/32`, erkannt am
-  `line` bzw. an `identify match_header = X-CME-Amt-Leitung: <id>`; `endpoint_identifier_order=header,ip`.
+  `outbound_proxy=sip:HOST_IP:5064;lr;telrise-ln=<id>[;telrise-tp=tcp]`, `deny 0.0.0.0/0`, `permit HOST_IP/32`, erkannt am
+  `line` bzw. an `identify match_header = X-Telrise-Amt-Leitung: <id>`; `endpoint_identifier_order=header,ip`.
   `transport-tcp` entfällt. **TLS-Leitungen bleiben direkt** (5081 nie veröffentlicht), TLS ohne Anmeldung lehnt
-  cme-web mit 400 ab.
+  telrise mit 400 ab.
 - Kamailio (nur `WITH_ASTERISK`): `ZU_LEITUNG`, `LEITUNG_SOCKET`, `onreply_route[LEITUNG_REG]`, `VON_LEITUNG`,
   `LEITUNG_QUELLE`, `LEITUNG_ABLEHNEN`. htable `lr` (Kürzel → Leitung, Adresse der bestätigten Anmeldung) dauerhaft
   (`dbtable=leitung_lr`, beim Stoppen gespeichert) mit der **gewährten** Dauer plus 600 s (mindestens 3600 s,
-  höchstens 604800 s, per `$shtex`). Leitungen ohne Anmeldung: cme-web löst die Hosts auf und schreibt
+  höchstens 604800 s, per `$shtex`). Leitungen ohne Anmeldung: telrise löst die Hosts auf und schreibt
   `<PHONEAPP_DATA_DIR>/leitungen` (beim Speichern und alle 600 s), Kamailio lädt sie als htable `lip` alle 20 s.
   Ohne `line` erkennt Kamailio eine angemeldete Leitung an der Adresse ihrer Anmeldung; zwei Leitungen an derselben
-  Adresse (Markierung `m=`) → 403 ohne F2B. `line` in To und R-URI müssen gleich sein. `X-CME-Amt-Leitung` entfernt
+  Adresse (Markierung `m=`) → 403 ohne F2B. `line` in To und R-URI müssen gleich sein. `X-Telrise-Amt-Leitung` entfernt
   Kamailio aus jeder Anfrage.
 - **Gültiges Kürzel von fremder Adresse → 403 ohne F2B** (Entscheidung des Nutzers 17.12.). Die Regel ist eine Zeile
   in `route[LEITUNG_QUELLE]` (`if ($sht(lr=>q=$var(ln)) != $si) return -1;`); soll ein Kürzel von jeder Adresse
@@ -109,18 +109,18 @@ unverändert), ebenso `/client/v1/info`.
 
 ## Abweichungen vom Entwurf und Plan
 
-- **Auftrag `umgebung` statt neuem Auftrag `standorte`** (Entwurf 6.1): cme-web schaltet `STANDORTE=1` beim ersten
+- **Auftrag `umgebung` statt neuem Auftrag `standorte`** (Entwurf 6.1): telrise schaltet `STANDORTE=1` beim ersten
   Koppeln über den vorhandenen Auftrag ein (`PUT /umgebung {"STANDORTE": "1"}`, Dienste nach
   `UMGEBUNG_DIENSTE["STANDORTE"]`).
 - **Ordner `./wg` statt Volume am Standort**: install.sh muss Schlüssel und Kopplungsdaten vor dem ersten Start
   ablegen.
-- **`cme-wg` bleibt nach `docker compose down` bestehen** (gewollt für M4). Wegräumen von Hand:
-  `ip link del cme-wg; nft delete table inet cme-wg`.
-- Kein eigenes Image `cme-wg` (bräuchte eine Workflow-Änderung, Entscheidung „So lassen“); `wg` läuft aus dem
+- **`telrise-wg` bleibt nach `docker compose down` bestehen** (gewollt für M4). Wegräumen von Hand:
+  `ip link del telrise-wg; nft delete table inet telrise-wg`.
+- Kein eigenes Image `telrise-wg` (bräuchte eine Workflow-Änderung, Entscheidung „So lassen“); `wg` läuft aus dem
   Kamailio-Image.
 - Task 6 Teil B (Provider-Leitungen per acl) nicht gebaut, ersetzt durch Task 6b (5080 nur im Docker-Netz).
 - Route der Statusabfrage in `standort_status.register` statt in `standort_proxy.py`.
-- Transport TCP als Route-Parameter `cme-tp=tcp` (Asterisk lässt beim INVITE die Parameter des AOR-Contacts weg, auch
+- Transport TCP als Route-Parameter `telrise-tp=tcp` (Asterisk lässt beim INVITE die Parameter des AOR-Contacts weg, auch
   `;transport=tcp`).
 
 ## Task 6b: Vorprüfung und Risiken
@@ -144,7 +144,7 @@ unverändert), ebenso `/client/v1/info`.
     `conntrack -L -p udp --dport 5080` ansehen.
   - Zwei Leitungen ohne Anmeldung an derselben Adresse: `lip` behält still nur die letzte (kein Hinweis beim
     Speichern). Steht eine Adresse in `lip` und `lr`, gewinnt `lip`.
-  - cme-web löst Hosts der Leitungen ohne Anmeldung bei jedem Speichern synchron auf; bei gestörtem DNS hängt die
+  - telrise löst Hosts der Leitungen ohne Anmeldung bei jedem Speichern synchron auf; bei gestörtem DNS hängt die
     Antwort der API für die Dauer des Resolver-Zeitlimits.
   - ~~`LEITUNG_REG` liest die Dauer nur aus dem ersten Contact der 200~~ – behoben nach der Schlussprüfung (I1, A22).
 
@@ -180,10 +180,10 @@ Abschluss (17.12., Stand nach d0ca268):
 ## Nicht geprüft
 
 - Kein echter Server: weder eine echte Zentrale mit Portweiterleitung UDP 51820 noch ein echter Standort-Rechner
-  (geplant: `proxy.wiederhol.de`, nach dem Push nach `main` `install.sh --standort` dort ausführen).
+  (geplant: `proxy.example.com`, nach dem Push nach `main` `install.sh --standort` dort ausführen).
 - Keine echte Leitung über Kamailio (Deutsche Giganetz, sipgate, Fritz!Box als Anbieter); keine TCP-Leitung über
   Kamailio.
-- Karte „Standorte“ nur gegen eine lokale cme-web mit Agent-Attrappe im Browser gesehen (Koppeln mit Rückfrage,
+- Karte „Standorte“ nur gegen eine lokale telrise mit Agent-Attrappe im Browser gesehen (Koppeln mit Rückfrage,
   Befehl, Verwerfen, Entkoppeln); echte Zustände `ok`/`weg` nur in I15 über die API, nicht im Browser.
 - Mail bei Tunnelausfall nur per Unit-Test (Wache mit Attrappe), nicht Ende zu Ende.
 - Der openssl-Weg für den öffentlichen WireGuard-Schlüssel ist nur mit OpenSSL 3 im Testcontainer (Debian 12) erprobt.
@@ -201,7 +201,7 @@ Abschluss (17.12., Stand nach d0ca268):
   lädt.
 - Ein Reparaturlauf von `install.sh --standort` kann nach 120 s scheitern, wenn die Zentrale den Abruf gerade mit
   429 drosselt (Pause bis 300 s); ebenso gilt der Abruf dann in der Statusseite als ungesund.
-- WARN/BAD und die Mail hängen am Gedächtnis der Wache: Nach einem Neustart von cme-web während eines langen
+- WARN/BAD und die Mail hängen am Gedächtnis der Wache: Nach einem Neustart von telrise während eines langen
   Ausfalls zeigt die Statusseite 10 min WARN statt BAD, und es geht eine zweite Mail für denselben Ausfall hinaus.
 - Karte: Ohne Agent fragt die Karte bei jedem Auffrischen `/api/umgebung` (404). (Das Verwerfen des eben
   ausgegebenen Befehls durch ein laufendes Auffrischen ist nach der Schlussprüfung behoben, M2.)
@@ -210,7 +210,7 @@ Abschluss (17.12., Stand nach d0ca268):
 - **T3:** echte Geräte (Gigaset, Cisco) über den Tunnel, echte Fritz!Box im Notbetrieb (auch mit abgelaufener
   Anmeldung von Asterisk), echter Server mit Portweiterleitung UDP 51820, TCP zur Notrufleitung, Name statt IP für
   die Notrufleitung.
-- Eigenes Image `cme-wg`: bewusst nicht (Workflow-Änderung).
+- Eigenes Image `telrise-wg`: bewusst nicht (Workflow-Änderung).
 
 ## Nachbesserung nach der Schlussprüfung (17.12.)
 
@@ -234,14 +234,14 @@ Befunde: `.superpowers/sdd/2026-12-17-standort-proxy-t2/final-review.md`.
   (wird nicht verbrannt); dann in der Karte verwerfen.
 - **M2** – Karte: Befehl merkt sich den Zeitpunkt des Erzeugens; ein `load()`, das davor begann, löscht ihn nicht.
 - **M8** – Hinweis in der Karte: Der Code gilt einmal und ist nach dem Koppeln wertlos, auch im Verlauf der Shell.
-- **M9** – `wg.sh` prüft das Eigentum an `cme-wg` vor dem Filter; ein fremdes `cme-wg` bleibt ganz unberührt (Exit 1).
+- **M9** – `wg.sh` prüft das Eigentum an `telrise-wg` vor dem Filter; ein fremdes `telrise-wg` bleibt ganz unberührt (Exit 1).
 - CLAUDE.md: DB-Version 8 (T1 7), Satz zu Port 5080 (Asterisk nur im Docker-Netz, Leitungen über Kamailio
   `HOST_IP:5080` → Asterisk `transport-leitung` 5082), Zahl der Abläufe 140 (A22).
 
 **Offen (bewusst nicht in dieser Nachbesserung)**
 - M3: Sperre je Adresse sperrt Proxys hinter derselben NAT-Adresse bis 300 s aus (länger als `ABRUF_GESUND`); braucht
   eine Entscheidung über getrenntes Zählen oder kürzere Pause.
-- M4: Zwei Leitungen ohne Anmeldung an derselben Adresse: die zuletzt geschriebene gewinnt, cme-web warnt noch nicht.
+- M4: Zwei Leitungen ohne Anmeldung an derselben Adresse: die zuletzt geschriebene gewinnt, telrise warnt noch nicht.
 - M5: TCP-Leitung über Kamailio weiter ungetestet (Amt-Attrappe spricht nur UDP); vor der ersten echten TCP-Leitung.
 - M6: Port 5080 ohne `pike` (wie vorher bei Asterisk), nur fail2ban.
 - M7: `lr` übersteht einen harten Absturz von Kamailio nur bis zum letzten `htable.store`.

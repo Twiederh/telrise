@@ -1,5 +1,5 @@
 // Uebersetzungsregeln (voice translation-rule) und -profile (voice translation-profile)
-// Wird von cme_web in index.html eingehaengt und nutzt dessen Helfer ($, esc, badge, api, showMsg).
+// Wird von telrise in index.html eingehaengt und nutzt dessen Helfer ($, esc, badge, api, showMsg).
 (() => {
   const KIND_LABEL = { "calling": "Anrufer (calling)", "called": "Ziel (called)", "redirect-called": "Umleitung (redirect-called)" };
   let T = { rulesets: [], profiles: [], number_types: [], number_plans: [], translate_kinds: [] };
@@ -22,14 +22,14 @@
         </div>
         <div class="lines" id="trule-rows"></div>
         <div class="row" style="margin-top:8px">
-          <div><label>Vorschau: Testnummer</label><input id="tprev-num" class="mono" placeholder="061871234567" autocomplete="off"></div>
+          <div><label>Vorschau: Testnummer</label><input id="tprev-num" class="mono" placeholder="030271234567" autocomplete="off"></div>
           <div><label>Nummerntyp der Testnummer</label><select id="tprev-type"></select></div>
         </div>
         <div id="tprev-out" class="mono" style="min-height:20px;margin:4px 0 8px"></div>
         <div class="hint">Muster und Ersetzung sind IOS-Regex ohne Leerzeichen: <span class="mono">^</span> Anfang,
           <span class="mono">$</span> Ende, <span class="mono">.</span> beliebige Ziffer, <span class="mono">*</span> beliebig oft,
           <span class="mono">\\(…\\)</span> merken und <span class="mono">\\1</span> wieder einsetzen.
-          Beispiel: <span class="mono">/^0\\(.*\\)/</span> → <span class="mono">/+49\\1/</span> macht aus 06187… die Nummer +496187….
+          Beispiel: <span class="mono">/^0\\(.*\\)/</span> → <span class="mono">/+49\\1/</span> macht aus 03027… die Nummer +493027….
           Die erste passende Regel gewinnt.</div>
         <div class="hint" id="trule-warn" hidden></div>
         <div class="actions">
@@ -45,7 +45,7 @@
         <label style="font-weight:600;color:var(--text);font-size:13px;margin-bottom:8px">Gespeicherten Regelsatz testen (am Router)</label>
         <div class="row">
           <div><label>Regelsatz</label><select name="tag" id="ttest-tag"></select></div>
-          <div><label>Nummer</label><input name="number" placeholder="061871234567" required></div>
+          <div><label>Nummer</label><input name="number" placeholder="030271234567" required></div>
         </div>
         <div class="actions"><button type="submit" id="ttest-submit">Testen</button>
           <span id="ttest-result" class="mono"></span></div>
@@ -80,7 +80,7 @@
         <label style="font-weight:600;color:var(--text);font-size:13px;margin-bottom:8px">Profil testen (am Router)</label>
         <div class="row">
           <div><label>Profil</label><select name="name" id="tptest-name"></select></div>
-          <div><label>Anrufer (calling)</label><input name="calling" class="mono" placeholder="061871234567"></div>
+          <div><label>Anrufer (calling)</label><input name="calling" class="mono" placeholder="030271234567"></div>
         </div>
         <div class="row">
           <div><label>Ziel (called)</label><input name="called" class="mono" placeholder="0301234567"></div>

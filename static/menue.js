@@ -15,7 +15,7 @@
     if (typeof window.api === "function") return window.api(path, opts);
     let r;
     try { r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts }); }
-    catch { return { ok: false, error: "cme-web ist nicht erreichbar." }; }
+    catch { return { ok: false, error: "telrise ist nicht erreichbar." }; }
     let j; try { j = await r.json(); } catch { j = { ok: false, error: `HTTP ${r.status}` }; }
     if (!r.ok && j.ok === undefined) j.ok = false;
     return j;
@@ -153,7 +153,7 @@
         <label style="font-weight:600;color:var(--text);font-size:13px;margin-bottom:8px">${ivr ? `Menü „${esc(ivr.name)}“ bearbeiten` : esc(opt.titelNeu || "Neues Sprachmenü")}</label>
         <div class="row">
           <div><label>Name *</label><input name="name" required maxlength="40" value="${esc(v.name)}" placeholder="Hauptmenü"></div>
-          <div><label>${opt.nummerPflicht ? "Nummer *" : "Nummer (leer = Untermenü)"}</label><input name="number" class="mono" ${opt.nummerPflicht ? "required" : ""} value="${esc(v.number || "")}" placeholder="${esc(opt.nummerPlatzhalter || "4961874191280")}"></div>
+          <div><label>${opt.nummerPflicht ? "Nummer *" : "Nummer (leer = Untermenü)"}</label><input name="number" class="mono" ${opt.nummerPflicht ? "required" : ""} value="${esc(v.number || "")}" placeholder="${esc(opt.nummerPlatzhalter || "4930274191280")}"></div>
         </div>
         <div class="row">
           <div class="row" style="margin:0">
@@ -191,7 +191,7 @@
         <div class="actions"><button type="button" id="tts-preview">▶ Probehören</button>
           <button type="submit" class="primary" id="tts-save">Als Ansage speichern</button></div>
         <div class="msg" id="m-ivr-tts"></div>
-      </form>` : '<div class="hint">Die Sprachausgabe ist auf dem Server nicht installiert (piper-tts). Nach dem nächsten Neubau von cme-web ist sie da.</div>'}
+      </form>` : '<div class="hint">Die Sprachausgabe ist auf dem Server nicht installiert (piper-tts). Nach dem nächsten Neubau von telrise ist sie da.</div>'}
       ${opt.hochladen ? `<form id="f-ivr-greet" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
         <div class="row">
           <div><label>… oder eigene Aufnahme hochladen (MP3, WAV, M4A …)</label><input type="file" name="file" accept="audio/*" required></div>
@@ -258,7 +258,7 @@
         showMsg(m, true, "Wird umgerechnet …");
         let j;
         try {
-          const r = await fetch(opt.urls.ansageDatei(id), { method: "POST", body: new FormData(f), headers: { "X-CME-Request": "1" } });
+          const r = await fetch(opt.urls.ansageDatei(id), { method: "POST", body: new FormData(f), headers: { "X-Telrise-Request": "1" } });
           j = r.status === 413 ? { ok: false, error: "Datei zu groß (höchstens 30 MB)." } : await r.json();
         } catch (err) { j = { ok: false, error: err.message }; }
         btn.disabled = false;

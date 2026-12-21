@@ -1,8 +1,8 @@
 """
-vmapps.py - Fax-Empfang und Sprachmenues (IVR) mit Asterisk fuer cme_web
+vmapps.py - Fax-Empfang und Sprachmenues (IVR) mit Asterisk fuer telrise
 
-Asterisk-Seite (Container cme-voicemail):
-  cme/extensions_cme.conf   von hier erzeugt: [cme-numbers] mit den Fax- und IVR-Nummern,
+Asterisk-Seite (Container telrise-voicemail):
+  cme/extensions_cme.conf   von hier erzeugt: [telrise-numbers] mit den Fax- und IVR-Nummern,
                             je IVR ein Kontext [ivr-<id>]
   cme/sounds/ivr-<id>.wav   Ansagen (hochgeladen, mit ffmpeg auf 8 kHz mono umgerechnet)
   voicemail/fax/            empfangene Faxe als PDF + JSON (fax-mail.py), per Mail verschickt
@@ -60,18 +60,18 @@ def action_lines(a: dict, mbid) -> list[str]:
 
 
 def wahlplan(d: dict, dn_numbers: list[str], sounds: Path, mbid, namen: dict[str, str] | None = None) -> str:
-    """extensions_cme.conf: [cme-numbers] mit Fax- und Menue-Nummern, dazu je Menue ein Kontext [ivr-<id>].
+    """extensions_cme.conf: [telrise-numbers] mit Fax- und Menue-Nummern, dazu je Menue ein Kontext [ivr-<id>].
     namen: Nummer -> Name der DNs (Spracherkennung); Saetze ivr-<id>-<v|f>-<ext>.wav nur, wenn die Datei da ist."""
     def satz(i: dict, art: str, ext: str) -> str | None:
         datei = menue.satz_datei("ivr", i["id"], art, ext)
         return f"/etc/asterisk/cme/sounds/{datei}" if (sounds / f"{datei}.wav").exists() else None
 
-    out = ["; Von cme-web erzeugt - Aenderungen hier gehen verloren.", "", "[cme-numbers]"]
+    out = ["; Von telrise erzeugt - Aenderungen hier gehen verloren.", "", "[telrise-numbers]"]
     for f in d["fax"]:
         out += [f"exten => {f['number']},1,Set(FAXMAIL={f['email']})",
                 f" same => n,Set(FAXNAME={re.sub(r'[,()]', ' ', f['name']) or f['number']})",
                 f" same => n,Set(FAXNUM={f['number']})",
-                " same => n,Goto(cme-fax,s,1)"]
+                " same => n,Goto(telrise-fax,s,1)"]
     for ivr in d["ivrs"]:
         if ivr.get("number"):
             out.append(f"exten => {ivr['number']},1,Goto(ivr-{ivr['id']},s,1)")
@@ -96,7 +96,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> dict:
 
     def data() -> dict:
         d = {"fax": [], "ivrs": []}
-        d.update(db.get("cme-apps", {}, strict=True))
+        d.update(db.get("telrise-apps", {}, strict=True))
         return d
 
     def dn_namen() -> dict[str, str]:
@@ -107,7 +107,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> dict:
         cfgdir.mkdir(parents=True, exist_ok=True)
         dn_numbers = [n["number"] for n in ctx["numbers"]()]
         files = {"extensions_cme.conf": wahlplan(d, dn_numbers, sounds, ctx["mbid"], dn_namen())}
-        db.put("cme-apps", d)
+        db.put("telrise-apps", d)
         for name, text in files.items():
             tmp = cfgdir / f".{name}.tmp"
             tmp.write_text(text, encoding="utf-8")
@@ -188,10 +188,10 @@ def register(app, router, apply, demo: bool, ctx: dict) -> dict:
         return r
 
     def queue_list() -> list[dict]:
-        return db.get("cme-queues", {}, strict=True).get("queues", [])
+        return db.get("telrise-queues", {}, strict=True).get("queues", [])
 
     def conf_list() -> list[dict]:
-        return db.get("cme-conf", {}).get("rooms", [])
+        return db.get("telrise-conf", {}).get("rooms", [])
 
     def dial_targets() -> list[dict]:
         import queues
@@ -312,14 +312,14 @@ def register(app, router, apply, demo: bool, ctx: dict) -> dict:
 
     # ---------------- Fax senden ----------------
     # Ablage und Routen in faxablage.py (gemeinsam mit der Anlage ohne CME). Mit CME ruft Asterisk über die CME an
-    # (Kontext cme-faxout).
+    # (Kontext telrise-faxout).
 
     def originate(job: dict) -> None:
         if demo:
             (outdir / f"{job['id']}.result").write_text(f"SUCCESS|{job['pages']}||DEMO\n")
             return
         station = fax_text(job["from"], 20)
-        r = ami.run({"Action": "Originate", "Channel": f"PJSIP/{job['to']}@cme", "Context": "cme-faxout",
+        r = ami.run({"Action": "Originate", "Channel": f"PJSIP/{job['to']}@cme", "Context": "telrise-faxout",
                      "Exten": "s", "Priority": "1", "Timeout": "60000", "Async": "true",
                      "CallerID": f"\"{fax_text(job['header'] or job['from'], 30)}\" <{job['from']}>",
                      "Codecs": "alaw,ulaw",

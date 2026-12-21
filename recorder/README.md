@@ -1,9 +1,9 @@
-# cme-recorder – Gesprächsaufzeichnung für CUBE / Cisco CME
+# telrise-recorder – Gesprächsaufzeichnung für CUBE / Cisco CME
 
 Der Router kopiert die Sprache externer Gespräche (Media Forking, SIPREC) und schickt sie an diesen
 Container. Je Gespräch entsteht eine Stereo-MP3 (links die interne Seite, rechts die Gegenseite) mit
 JSON-Metadaten, optional mit Abschrift (Whisper) und Mail. Eingerichtet und bedient wird alles in
-cme-web im Tab **Aufzeichnung**.
+telrise im Tab **Aufzeichnung**.
 
 > In Deutschland dürfen Gespräche nur mit Einwilligung aller Beteiligten aufgezeichnet werden (§ 201 StGB).
 
@@ -14,7 +14,7 @@ cme-web im Tab **Aufzeichnung**.
 | UDP/TCP 5070 | SIP vom Router (nur von `CME_HOST` angenommen) |
 | UDP 10100–10139 | Sprache (2 Ports je Gespräch, also 20 Gespräche gleichzeitig) |
 
-## Was cme-web am Router einrichtet
+## Was telrise am Router einrichtet
 
 ```
 voice class codec 8999                     ! Codecs, die der Recorder versteht
@@ -24,14 +24,14 @@ voice class codec 8999                     ! Codecs, die der Recorder versteht
 voice class uri 8999 sip                   ! Anrufe von Asterisk erkennen
  host ipv4:<VM_HOST_IP>
 dial-peer voice 8190 voip                  ! zum Recorder
- description Aufzeichnung (cme-recorder)
+ description Aufzeichnung (telrise-recorder)
  destination-pattern 89990001
  session protocol sipv2
  session target ipv4:<VM_HOST_IP>:5070
  session transport udp
  voice-class codec 8999
 dial-peer voice 8191 voip                  ! Anrufe von Asterisk (IVR, Ansage) nicht doppelt aufzeichnen
- description Von Asterisk (cme-web)
+ description Von Asterisk (telrise)
  incoming uri via 8999
 dial-peer voice 8192 voip                  ! nur mit Ansage: <prefix>T -> Asterisk
  description Aufzeichnungshinweis (Asterisk)
@@ -69,7 +69,7 @@ Je Gespräch, ID im Format `JJJJMMTT-HHMMSS-xxxxxx`:
 | `<id>-r.sln16`, `<id>-t.sln16` | Je Seite mono: `-r` extern, `-t` intern. So schreibt es die Anlage (MixMonitor `r()`/`t()`; Asterisk 20.6 kennt die Option `D` nicht) |
 | `<id>.wav` | Konferenz (`richtung` `conf`), mono, sonst wie `.sln16` |
 | `<id>.fertig` | JSON von Asterisk, kommt zuletzt: `{"richtung":"in|out|conf","leitung":"3","intern":"21","extern":"+4930…","format":"D|rt|mono"}` |
-| `<id>.info.json` | optional, von cme-web, hat Vorrang: `{"direction","internal","external","parties":[{"number","name"}],"channels":[…],"events":[[sek, an/aus]…],"start":epoch}` |
+| `<id>.info.json` | optional, von telrise, hat Vorrang: `{"direction","internal","external","parties":[{"number","name"}],"channels":[…],"events":[[sek, an/aus]…],"start":epoch}` |
 
 Ohne `info.json` wartet der Recorder bis 5 s nach `.fertig`, danach gelten die Angaben aus `.fertig`.
 Im MP3 liegt intern links, extern rechts. Gespräche unter `min_secs` entfallen. Eine ID wird nur
@@ -84,9 +84,9 @@ show voip recmsp session              ! laufende Aufzeichnungen
 debug ccsip messages                  ! INVITE an <VM_HOST_IP>:5070 mit multipart/mixed (SDP + Metadaten)
 ```
 
-Im Tab Aufzeichnung zeigt cme-web unten das Protokoll des Recorders.
+Im Tab Aufzeichnung zeigt telrise unten das Protokoll des Recorders.
 
 ## Dateien
 
-- `recordings`-Volume: `<id>.mp3`, `<id>.json`, `.status.json` (Lebenszeichen für cme-web)
-- Einstellungen: `cme-recording.json` im Volume `vm-config` (schreibt cme-web)
+- `recordings`-Volume: `<id>.mp3`, `<id>.json`, `.status.json` (Lebenszeichen für telrise)
+- Einstellungen: `telrise-recording.json` im Volume `vm-config` (schreibt telrise)

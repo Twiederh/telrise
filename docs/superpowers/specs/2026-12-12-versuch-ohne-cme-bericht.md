@@ -8,9 +8,9 @@ Stand 12.12.2026. Zum Entwurf `2026-12-12-eigenstaendige-anlage-design.md`, Teil
 Vor dem echten Betrieb muss eine Lücke geschlossen werden: Eine fremde Nummer kann ein gehaltenes Gespräch übernehmen, wenn sie dessen Kennungen kennt (S6). Zwei weitere Lücken (S13, S14) hat die Abschlussprüfung gefunden, sie sind im Versuch behoben.
 
 ## Aufbau
-- LXC-Container 192.168.11.111, Debian 13, Docker aus den Debian-Paketen
+- LXC-Container 192.168.20.111, Debian 13, Docker aus den Debian-Paketen
 - Kamailio, rtpengine und push-relay aus diesem Repo, Asterisk (PJSIP) an der Stelle der CME
-- `labweb` als kleiner Ersatz für `/client/v1/…` aus cme-web
+- `labweb` als kleiner Ersatz für `/client/v1/…` aus telrise
 - iPad mit Build 471 (Branch), Mac mit Build 462 (unverändert), Gigaset N610 IP PRO 83.V2.71.1
 - Transport TCP bzw. UDP im LAN, kein TLS, kein Zugang von außen
 
@@ -77,7 +77,7 @@ S1 bis S12 liefen lokal in Docker und auf dem Container im LAN, S13 und S14 nur 
 
 - **Verbinden durch Auflegen:** Beobachtet mit den internen Nummern 22 und 23. Bei zwei Anrufen nach draußen spräche danach wohl extern mit extern weiter, auf Kosten der Anlage. Vorschlag: nur erlauben, wenn mindestens eine Seite intern ist.
 
-**cme-web**
+**telrise**
 - Gehaltene Gespräche aus dem AMI, Vorlage `versuch/holdwatch.py`. Dort noch offen: Wechselt die Gegenseite während des Haltens das Gerät, zeigt der Eintrag auf einen beendeten Kanal. Nach einem Neustart bleiben alte Einträge stehen.
 - **Zu viele Mitteilungen beim Makeln:** In etwa 10 s gingen acht Mitteilungen ans iPad. Erst senden, wenn ein Gespräch einige Sekunden am Stück gehalten ist.
 - Der Ordner des Push-Dienstes muss für dessen Benutzer beschreibbar sein

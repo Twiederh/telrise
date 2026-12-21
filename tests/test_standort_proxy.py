@@ -1,16 +1,16 @@
-"""Standort-Proxy: Daten je Standort in cme-web (standort_proxy.py)"""
+"""Standort-Proxy: Daten je Standort in telrise (standort_proxy.py)"""
 import base64, contextlib, io, os, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="",
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="",
                   NOTRUF_TEST="9110", IMAGE_TAG="abc123")
 os.environ.pop("WG_ZENTRALE_PUB", None)
 ZPUB = Path(d) / "push" / "wg" / "zentrale.pub"      # schreibt der Dienst wg der Zentrale
 os.environ.pop("CME_HOST", None)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
-import anlage_asterisk, cme_web, standort_proxy, waehlplan
+import anlage_asterisk, telrise, standort_proxy, waehlplan
 
 
 def check(cond, msg):
@@ -25,7 +25,7 @@ class Ami:
 
 anlage_asterisk.ami_verbindung = lambda: Ami()
 anlage_asterisk.Halten.start = lambda self: None
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 an = app.config["ANLAGE"]
 conn = an.db.anlage()
@@ -78,7 +78,7 @@ check(conn.execute("SELECT proxy FROM standort WHERE id = 1").fetchone()[0] == 0
 ZPUB.write_text(schluessel(42) + "\n")
 
 # --- Adressen und Token ---
-s2 = put("standort", "neu", name="Lager", vorwahl="06187")["id"]
+s2 = put("standort", "neu", name="Lager", vorwahl="03027")["id"]
 s3 = put("standort", "neu", name="Laden", vorwahl="06181")["id"]
 a = standort_proxy.einrichten(conn, 1, schluessel(1))
 b = standort_proxy.einrichten(conn, s2, schluessel(2))
@@ -118,28 +118,28 @@ check((Path(d) / "push" / "standorte").read_text() == f"{s2} 10.99.0.3\nL{l1} {s
 put("anschluss", "21", neu=True, name="Anna", standort=s2)
 put("anschluss", "22", neu=True, name="Bert", standort=s2)
 put("anschluss", "30", neu=True, name="Zentrale Chef", standort=1)
-put("rufnummer", "+4961874191283", neu=True, leitung=l1, ziel="21")
-put("anschluss", "21", name="Anna", standort=s2, abgehend="+4961874191283")
-put("standort", str(s2), name="Lager", vorwahl="06187", notruf_leitung=l1)
+put("rufnummer", "+4930274191283", neu=True, leitung=l1, ziel="21")
+put("anschluss", "21", name="Anna", standort=s2, abgehend="+4930274191283")
+put("standort", str(s2), name="Lager", vorwahl="03027", notruf_leitung=l1)
 r = heute(s2)
 check(r["notruf"] == {"host": "192.168.178.1", "port": 5060, "transport": "udp", "benutzer": "620", "kennwort": PW,
-                      "ziele": {"110": "110", "112": "112", "9110": "9110"}, "standard": "061874191283"},
+                      "ziele": {"110": "110", "112": "112", "9110": "9110"}, "standard": "030274191283"},
       f"Notruf-Zugang {r['notruf']}")
-check(r["absender"]["21"] == "061874191283", f"Absender mit eigener Nummer {r['absender']}")
-check(r["absender"]["22"] == "061874191283", "ohne eigene Nummer: erste Nummer der Notrufleitung (wie L_NR)")
+check(r["absender"]["21"] == "030274191283", f"Absender mit eigener Nummer {r['absender']}")
+check(r["absender"]["22"] == "030274191283", "ohne eigene Nummer: erste Nummer der Notrufleitung (wie L_NR)")
 check("30" not in r["absender"] and r["image_tag"] == "abc123" and r["sip_domain"] == "anlage.test", "nur Anschlüsse des Standorts")
 put("leitung", str(l1), format="ohneplus")
-check(heute(s2)["absender"]["21"] == "4961874191283", "Format ohneplus")
-check(heute(s2)["notruf"]["standard"] == "4961874191283", "Absender für Geräte anderer Anschlüsse im Format der Leitung")
+check(heute(s2)["absender"]["21"] == "4930274191283", "Format ohneplus")
+check(heute(s2)["notruf"]["standard"] == "4930274191283", "Absender für Geräte anderer Anschlüsse im Format der Leitung")
 put("leitung", str(l1), format="e164")
-check(heute(s2)["absender"]["21"] == "+4961874191283", "Format e164")
+check(heute(s2)["absender"]["21"] == "+4930274191283", "Format e164")
 put("leitung", str(l1), format="national")
-put("standort", str(s2), name="Lager", vorwahl="06187", notruf_leitung=l2)          # Leitung der Zentrale
+put("standort", str(s2), name="Lager", vorwahl="03027", notruf_leitung=l2)          # Leitung der Zentrale
 check(heute(s2)["notruf"] is None, "Notrufleitung an anderem Standort: None")
-put("standort", str(s2), name="Lager", vorwahl="06187", notruf_leitung=None)
+put("standort", str(s2), name="Lager", vorwahl="03027", notruf_leitung=None)
 check(heute(s2)["notruf"] is None, "ohne Notrufleitung: None")
 put("leitung", str(l1), transport="tls", port=5061)
-put("standort", str(s2), name="Lager", vorwahl="06187", notruf_leitung=l1)
+put("standort", str(s2), name="Lager", vorwahl="03027", notruf_leitung=l1)
 check(heute(s2)["notruf"] is None, "TLS-Leitung: None")
 put("leitung", str(l1), transport="udp", port=5060)
 
@@ -148,8 +148,8 @@ ext = (Path(ROOT) / "asterisk/etc-anlage/extensions.conf").read_text()
 block = ext.split("[format]", 1)[1].split("\n[", 1)[0]
 check("exten => e164,1,Return(${ARG1})" in block and "exten => ohneplus,1,Return(${ARG1:1})" in block
       and "Return(00${ARG1:1})" in block and "Return(0${ARG1:3})" in block, "Kontext format wie erwartet")
-for fmt, nr, soll in (("e164", "+4961871111", "+4961871111"), ("ohneplus", "+4961871111", "4961871111"),
-                      ("national", "+4961871111", "061871111"), ("national", "+43123456", "0043123456")):
+for fmt, nr, soll in (("e164", "+4930271111", "+4930271111"), ("ohneplus", "+4930271111", "4930271111"),
+                      ("national", "+4930271111", "030271111"), ("national", "+43123456", "0043123456")):
     check(waehlplan.format_nummer(fmt, nr) == soll, f"format_nummer {fmt} {nr}")
 
 # --- Abruf ---
@@ -267,9 +267,9 @@ standort_proxy.entkoppeln(conn, s2)
 # --- befehl, zentrale_url, voraussetzung ---
 check(standort_proxy.zentrale_url() == "https://anlage.test", "zentrale_url")
 check(standort_proxy.befehl("C0DE", "https://anlage.test", "abc123") ==
-      "curl -fsSL https://raw.githubusercontent.com/Twiederh/cme-web/abc123/installation/install.sh | "
+      "curl -fsSL https://raw.githubusercontent.com/example/telrise/abc123/installation/install.sh | "
       "sudo bash -s -- --standort C0DE --zentrale https://anlage.test", "befehl mit Tag")
-check("/cme-web/main/installation/" in standort_proxy.befehl("C0DE", "https://anlage.test", ""), "befehl ohne Tag: main")
+check("/telrise/main/installation/" in standort_proxy.befehl("C0DE", "https://anlage.test", ""), "befehl ohne Tag: main")
 os.environ.pop("AGENT_URL", None)
 check(standort_proxy.voraussetzung() == "Kopplung braucht die Installation mit Dienste-Agent.", "voraussetzung ohne Agent")
 os.environ["AGENT_URL"] = "http://agent.test:9095"
@@ -433,15 +433,15 @@ import hashlib
 # --- Ableitung des vorläufigen Schlüssels: Testvektor, einmal mit openssl berechnet (X25519 aus den 32 Rohbytes,
 # PKCS#8-DER-Kopf 302e020100300506032b656e04220420) und mit cryptography, beide gleich ---
 TCODE = "AbCdEfGhIjKlMnOpQrStUv"
-check(standort_proxy.vorlaeufig_priv(TCODE) == hashlib.sha256(b"cme-standort-vorlaeufig\0" + TCODE.encode()).digest()
+check(standort_proxy.vorlaeufig_priv(TCODE) == hashlib.sha256(b"telrise-standort-vorlaeufig\0" + TCODE.encode()).digest()
       and len(standort_proxy.vorlaeufig_priv(TCODE)) == 32, "vorläufiger privater Schlüssel = sha256 mit Präfix")
-check(standort_proxy.vorlaeufig_pub(TCODE) == "aAcqLRCL2iU2o2EVATaiu4/2HfFUoFlH6ZiNJsHUIHY=", "vorläufiger öffentlicher Schlüssel: Testvektor")
+check(standort_proxy.vorlaeufig_pub(TCODE) == "qF8Lgynbql4bnHg6hux2gS4Ux9bP0kEyoC7a/hie0ho=", "vorläufiger öffentlicher Schlüssel: Testvektor")
 check(standort_proxy._schluessel_ok(standort_proxy.vorlaeufig_pub("x" * 22)), "vorläufiger Schlüssel im Format von wg pubkey")
 
 # --- Adresse prüfen ---
-for roh, soll in (("proxy.wiederhol.de", "proxy.wiederhol.de"), ("Proxy.Example.DE", "proxy.example.de"),
-                  ("192.168.2.10", "192.168.2.10"), ("192.168.2.10:51821", "192.168.2.10:51821"),
-                  (" 192.168.2.10 ", "192.168.2.10"), ("proxy:05182", "proxy:5182"), ("lager-1.firma.test:1", "lager-1.firma.test:1"),
+for roh, soll in (("proxy.example.com", "proxy.example.com"), ("Proxy.Example.DE", "proxy.example.de"),
+                  ("192.168.30.10", "192.168.30.10"), ("192.168.30.10:51821", "192.168.30.10:51821"),
+                  (" 192.168.30.10 ", "192.168.30.10"), ("proxy:05182", "proxy:5182"), ("lager-1.firma.test:1", "lager-1.firma.test:1"),
                   ("", None), (None, None), ("   ", None)):
     check(standort_proxy.adresse_pruefen(roh) == soll, f"Adresse {roh!r} → {soll!r}")
 for schlecht in ("proxy example.de", "https://proxy.de", "http://1.2.3.4", "[::1]", "::1", "2001:db8::1", "[2001:db8::1]:51820",
@@ -530,11 +530,11 @@ standort_proxy.entkoppeln(conn, 1)
 
 # --- Adresse ändern nach der Kopplung: Peer bekommt den neuen Endpoint, ohne neues Koppeln (Datei peers.conf) ---
 uhr[0] = T1 + 40
-put("standort", str(s4), name="Werk", vorwahl="06182", proxy_adresse="192.168.2.77:51999")
-check(f"PublicKey = {schluessel(51)}\nAllowedIPs = {wip}/32\nEndpoint = 192.168.2.77:51999\nPersistentKeepalive = 25\n" in pc.read_text(),
+put("standort", str(s4), name="Werk", vorwahl="06182", proxy_adresse="192.168.30.77:51999")
+check(f"PublicKey = {schluessel(51)}\nAllowedIPs = {wip}/32\nEndpoint = 192.168.30.77:51999\nPersistentKeepalive = 25\n" in pc.read_text(),
       "Adresse geändert: peers.conf mit neuem Endpoint")
 put("standort", str(s4), name="Werk", vorwahl="06182", proxy_adresse="")
-check(f"PublicKey = {schluessel(51)}\nAllowedIPs = {wip}/32\n\n" in pc.read_text() + "\n" and "192.168.2.77" not in pc.read_text(),
+check(f"PublicKey = {schluessel(51)}\nAllowedIPs = {wip}/32\n\n" in pc.read_text() + "\n" and "192.168.30.77" not in pc.read_text(),
       "Adresse gelöscht: Peer ohne Endpoint (Proxy verbindet)")
 put("standort", str(s4), name="Werk", vorwahl="06182", proxy_adresse="proxy.werk.test")
 
@@ -551,10 +551,10 @@ check(k["wg_ip"] == wip and schluessel(54) in p and schluessel(51) not in p and 
 
 # --- Oberfläche: Code erzeugen mit Adresse, Befehl, peers.conf, Verwerfen, Benutzen durch den Tunnel, Ablauf ---
 check(standort_proxy.befehl("C0DE", "", "abc123", zentrale_verbindet=f"{schluessel(42)}@10.99.0.5") ==
-      "curl -fsSL https://raw.githubusercontent.com/Twiederh/cme-web/abc123/installation/install.sh | "
+      "curl -fsSL https://raw.githubusercontent.com/example/telrise/abc123/installation/install.sh | "
       f"sudo bash -s -- --standort C0DE --zentrale-verbindet {schluessel(42)}@10.99.0.5", "befehl mit Adresse")
 pt = standort_proxy.portainer("C0DE", "abc123", f"{schluessel(42)}@10.99.0.5")
-check(pt["stack"].endswith("/cme-web/abc123/installation/docker-compose.rand.portainer.yml")
+check(pt["stack"].endswith("/telrise/abc123/installation/docker-compose.rand.portainer.yml")
       and f"KOPPEL_CODE=C0DE\nZENTRALE={schluessel(42)}@10.99.0.5\n" in pt["variablen"]
       and pt["variablen"].startswith("IMAGE_TAG=abc123\n"), "portainer: Stack-Datei der Version und Variablen")
 check(standort_proxy.befehl("C0DE", "https://anlage.test", "abc123", zentrale_verbindet="") ==
@@ -671,31 +671,31 @@ for feld in ("mehrfach", "ersatz", "reserve"):
     check(r.status_code == 400, f"{feld}: nur ja oder nein")
 check(f"L{lr} {rid}\nL{lt} {rid}\n" in standort_proxy.kamailio_standorte(conn), "standorte: Leitungen am Rand")
 put("anschluss", "35", neu=True, name="Rand-Test", standort=1)
-put("rufnummer", "+4961875555", neu=True, leitung=lr, ziel="21")
-put("rufnummer", "+4961876666", neu=True, leitung=lr, ziel="35")
+put("rufnummer", "+4930275555", neu=True, leitung=lr, ziel="21")
+put("rufnummer", "+4930276666", neu=True, leitung=lr, ziel="35")
 # test_notbetrieb_an_nur_anschluss
 put("gruppe", "60", neu=True, name="Alle", mitglieder=["21", "22"])
-r = c.put("/api/anlage/rufnummer/+4961877777", json={"neu": True, "leitung": lr, "ziel": "60", "notbetrieb_an": "60"})
+r = c.put("/api/anlage/rufnummer/+4930277777", json={"neu": True, "leitung": lr, "ziel": "60", "notbetrieb_an": "60"})
 check(r.status_code == 400 and "Anschluss" in r.get_json()["error"], f"Im Notbetrieb an: Gruppe 400 {r.get_json()}")
-r = c.put("/api/anlage/rufnummer/+4961877777", json={"neu": True, "leitung": lr, "ziel": "60", "notbetrieb_an": "99"})
+r = c.put("/api/anlage/rufnummer/+4930277777", json={"neu": True, "leitung": lr, "ziel": "60", "notbetrieb_an": "99"})
 check(r.status_code == 400, "Im Notbetrieb an: unbekannte Nummer 400")
-put("rufnummer", "+4961877777", neu=True, leitung=lr, ziel="60", notbetrieb_an="35")
-put("rufnummer", "+4961876666", leitung=lr, ziel="35")
-check(next(x for x in c.get("/api/anlage").get_json()["rufnummern"] if x["e164"] == "+4961877777")["notbetrieb_an"] == "35",
+put("rufnummer", "+4930277777", neu=True, leitung=lr, ziel="60", notbetrieb_an="35")
+put("rufnummer", "+4930276666", leitung=lr, ziel="35")
+check(next(x for x in c.get("/api/anlage").get_json()["rufnummern"] if x["e164"] == "+4930277777")["notbetrieb_an"] == "35",
       "notbetrieb_an gespeichert")
-put("rufnummer", "+4961877777", leitung=lr, ziel="60")
-check(next(x for x in c.get("/api/anlage").get_json()["rufnummern"] if x["e164"] == "+4961877777")["notbetrieb_an"] == "35",
+put("rufnummer", "+4930277777", leitung=lr, ziel="60")
+check(next(x for x in c.get("/api/anlage").get_json()["rufnummern"] if x["e164"] == "+4930277777")["notbetrieb_an"] == "35",
       "ohne Feld bleibt notbetrieb_an")
-put("anschluss", "35", name="Rand-Test", standort=1, abgehend="+4961876666")
+put("anschluss", "35", name="Rand-Test", standort=1, abgehend="+4930276666")
 
 # Geräte, Push, Zertifikat
 G = "/api/phoneapp/mobiles"
 check(c.post(G, json={"name": "LABr1", "dn": "21"}).get_json()["ok"] and c.post(G, json={"name": "LABr2", "dn": "35"}).get_json()["ok"]
       and c.post(G, json={"name": "LABtisch", "dn": "21", "art": "telefon"}).get_json()["ok"], "Geräte angelegt")
-mob = an.db.get("cme-phoneapp-mobile", {})
+mob = an.db.get("telrise-phoneapp-mobile", {})
 mob["LABr1"].update(instanz="11111111-2222-3333-4444-555555555555", push_key=schluessel(70))
 mob["LABtisch"].update(instanz="99999999-2222-3333-4444-555555555555", push_key=schluessel(71))
-an.db.put("cme-phoneapp-mobile", mob)
+an.db.put("telrise-phoneapp-mobile", mob)
 pws = [v["password"] for v in mob.values()]
 
 def rand_heute():
@@ -717,18 +717,18 @@ check(sorted(l["id"] for l in rb["leitungen"]) == sorted([lr, lt]), f"nur Leitun
 le = next(l for l in rb["leitungen"] if l["id"] == lr)
 check({k: le[k] for k in ("server", "port", "transport", "benutzer", "kennwort", "format", "gerufen", "mehrfach", "ersatz")}
       == {"server": "sip.easybell.test", "port": 5060, "transport": "udp", "benutzer": "eb1", "kennwort": PW2, "format": "e164",
-          "gerufen": "to", "mehrfach": 1, "ersatz": 0} and sorted(le["nummern"]) == ["+4961875555", "+4961876666", "+4961877777"],
+          "gerufen": "to", "mehrfach": 1, "ersatz": 0} and sorted(le["nummern"]) == ["+4930275555", "+4930276666", "+4930277777"],
       f"Leitung mit Zugang {le}")
 check(len(le["kuerzel"]) == 16 and le["kuerzel"] != next(l for l in rb["leitungen"] if l["id"] == lt)["kuerzel"]
       and le["kuerzel"] == rand_heute()["rand"]["leitungen"][0]["kuerzel"], "Kürzel je Leitung, gleichbleibend")
 check(PW2 not in protokoll.getvalue(), "Kennwort der Leitung nicht im Protokoll")
 an_ = {x["nummer"]: x for x in rb["anschluesse"]}
-check(an_["21"]["apps"] == ["LABr1"] and an_["35"]["apps"] == ["LABr2"] and an_["35"]["abgehend"] == "+4961876666"
+check(an_["21"]["apps"] == ["LABr1"] and an_["35"]["apps"] == ["LABr2"] and an_["35"]["abgehend"] == "+4930276666"
       and an_["35"]["ausland"] == 0 and all("LABtisch" not in x["apps"] for x in rb["anschluesse"]), f"Anschlüsse {rb['anschluesse']}")
 ru = {x["nummer"]: x for x in rb["rufnummern"]}
-check(set(ru) == {"+4961875555", "+4961876666", "+4961877777"}
-      and ru["+4961877777"] == {"nummer": "+4961877777", "anschluss": None, "notbetrieb_an": "35"}
-      and ru["+4961875555"] == {"nummer": "+4961875555", "anschluss": "21", "notbetrieb_an": None}, f"Rufnummern nur am Rand {ru}")
+check(set(ru) == {"+4930275555", "+4930276666", "+4930277777"}
+      and ru["+4930277777"] == {"nummer": "+4930277777", "anschluss": None, "notbetrieb_an": "35"}
+      and ru["+4930275555"] == {"nummer": "+4930275555", "anschluss": "21", "notbetrieb_an": None}, f"Rufnummern nur am Rand {ru}")
 # Notbetrieb am Rand: Notrufleitung nur, wenn sie am Rand liegt; Frist für „Ersatz Zentrale“; Vorwahl je Anschluss
 nb = rb["notbetrieb"]
 check(set(nb) == {"notruf_leitung", "ersatz_nach", "notrufe"} and nb["ersatz_nach"] == 300 and nb["notrufe"][:2] == ["110", "112"]
@@ -747,7 +747,7 @@ check(rb["push"] is None and rb["tls"] is None and rb["sip_gw_name"] == "anlage.
       and rb["domains"]["modus"] == "alle", f"ohne Push und Zertifikat {rb['push']} {rb['tls']}")
 _oeff = os.environ.get("SIP_PUBLIC_DOMAIN")
 os.environ["SIP_PUBLIC_DOMAIN"] = "Example.Test"
-an.db.put("cme-phoneapp", dict(an.db.get("cme-phoneapp", {}) or {}, sip_domains=["zweite.test", "example.test"]))
+an.db.put("telrise-phoneapp", dict(an.db.get("telrise-phoneapp", {}) or {}, sip_domains=["zweite.test", "example.test"]))
 check(rand_heute()["rand"]["eigene_domains"] == ["example.test", "zweite.test"], "eigene Domains: öffentliche zuerst, ohne doppelte")
 os.environ.pop("SIP_PUBLIC_DOMAIN")
 check(rand_heute()["rand"]["eigene_domains"] == [], "ohne SIP_PUBLIC_DOMAIN keine eigenen Domains")
@@ -783,6 +783,6 @@ standort_proxy.entkoppeln(conn, s3)
 
 # --- ANLAGE=cme: keine Routen ---
 os.environ["ANLAGE"] = "cme"
-cme = cme_web.create_app(cme_web.DemoRouter())
+cme = telrise.create_app(telrise.DemoRouter())
 check(all("standort" not in str(u) for u in cme.url_map.iter_rules()), "ANLAGE=cme: keine Standort-Routen")
 print("alle Prüfungen ok")

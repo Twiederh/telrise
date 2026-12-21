@@ -198,7 +198,7 @@ WATCH_SECS = 1800
 
 
 def watch(reapply, sleep=time.sleep, log=print, fatal=()) -> None:
-    """Erzeugt CME die Dateien an cme-web vorbei neu ("create profile" per SSH), sind die Anpassungen weg, und das
+    """Erzeugt CME die Dateien an telrise vorbei neu ("create profile" per SSH), sind die Anpassungen weg, und das
     Telefon lädt sie beim nächsten Start so. Deshalb regelmäßig nachsehen und wieder einsetzen."""
     pause = 60
     while True:
@@ -221,7 +221,7 @@ def register(app, router, apply) -> None:
     files = media.DemoFiles(router) if demo else media.RouterFiles(router)
     store = Path(os.environ.get("PHONECFG_DIR") or os.environ.get("VM_CONFIG_DIR") or "/data/asterisk")
     if demo:
-        store = Path(tempfile.gettempdir()) / "cme-web-demo-vm" / "config"
+        store = Path(tempfile.gettempdir()) / "telrise-demo-vm" / "config"
     db = open_db(store)
     lock = threading.Lock()
 
@@ -308,7 +308,7 @@ def register(app, router, apply) -> None:
                         time.sleep(2)       # CME schreibt die Dateien kurz nach dem Befehl
                     reapply()
                 except Exception as e:      # Anpassen darf das Speichern nicht scheitern lassen
-                    out += f"\n(cme-web: Telefon-Anpassungen nicht neu geschrieben: {type(e).__name__}: {e})"
+                    out += f"\n(telrise: Telefon-Anpassungen nicht neu geschrieben: {type(e).__name__}: {e})"
             return out
         router.configure = configure
         router._phonecfg_wrapped = True

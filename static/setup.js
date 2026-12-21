@@ -1,5 +1,5 @@
 // Tab "Einrichtung": Statusseite mit Einrichtungs-Assistent (setupstatus.py).
-// Jede Zeile zeigt den Zustand eines Einrichtungsschritts; wo cme-web an der CME schreiben darf, gibt es
+// Jede Zeile zeigt den Zustand eines Einrichtungsschritts; wo telrise an der CME schreiben darf, gibt es
 // "Einrichten" mit Vorschau der Befehle. Nutzt die Helfer aus index.html ($, esc, badge, api, showMsg).
 (() => {
   let card = document.getElementById("setup-card");
@@ -61,7 +61,7 @@
     const j = await api("/api/setup" + (dns ? "?dns=1" : ""));
     loading = false;
     if (j.ok) { rows = j.rows; ts = j.ts; }
-    else rows = [{ id: "err", area: "cme-web", title: "Statusseite", state: "bad", detail: j.error }];
+    else rows = [{ id: "err", area: "telrise", title: "Statusseite", state: "bad", detail: j.error }];
     render();
   }
 

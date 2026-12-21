@@ -38,7 +38,7 @@ def annehmen() -> None:
         d = p.incoming.get()
         m = d.invite
         eintrag = {"cid": d.call_id, "raum": m.header("jitsi-conference-room"), "ruri": m.start.split()[1],
-                   "kopf": {k: v for k, v in m.headers if k.lower().startswith("x-cme")}, "zustand": "angenommen"}
+                   "kopf": {k: v for k, v in m.headers if k.lower().startswith("x-telrise")}, "zustand": "angenommen"}
         with lock:
             dialoge[d.call_id] = d
             if ablehnen[0] > 0:

@@ -1,23 +1,23 @@
-# cme-voicemail – Asterisk als Voicemail für Cisco CME
+# telrise-voicemail – Asterisk als Voicemail für Cisco CME
 
 Der Container nimmt nur Anrufe vom CME-Router an: umgeleitete Anrufe landen im Postfach
 der umleitenden Rufnummer, Anrufe auf die Voicemail-Nummer fragen das eigene Postfach ab.
 Neue Nachrichten meldet Asterisk per SIP NOTIFY (unsolicited MWI) an den Router, die
 Telefone zeigen dann Lampe bzw. Briefumschlag. Ansagen sind deutsch.
 
-Eingerichtet und bedient wird alles im Tab **Voicemail** von cme-web.
+Eingerichtet und bedient wird alles im Tab **Voicemail** von telrise.
 
 ## Variablen im Portainer-Stack
 
 | Variable | Beispiel | Bedeutung |
 |---|---|---|
-| `VM_HOST_IP` | `192.168.11.20` | IP des Docker-Hosts; dorthin schickt der Router die Anrufe |
-| `VM_AMI_SECRET` | (lang, zufällig) | Passwort für die Verbindung cme-web → Asterisk |
-| `CME_HOST` | `192.168.11.4` | ist schon gesetzt; nur von dort nimmt Asterisk Anrufe an |
+| `VM_HOST_IP` | `192.168.20.20` | IP des Docker-Hosts; dorthin schickt der Router die Anrufe |
+| `VM_AMI_SECRET` | (lang, zufällig) | Passwort für die Verbindung telrise → Asterisk |
+| `CME_HOST` | `192.168.20.4` | ist schon gesetzt; nur von dort nimmt Asterisk Anrufe an |
 
 Auf dem Docker-Host müssen **UDP 5060** und **UDP 10000–10049** frei sein.
 
-## Was cme-web am Router einrichtet
+## Was telrise am Router einrichtet
 
 ```
 sip-ua
@@ -42,8 +42,8 @@ Am Router muss außerdem `allow-connections sip to sip` unter `voice service voi
 ## Dateien
 
 - `etc/*.conf` – Vorlagen, das Startskript setzt IPs und Passwort ein
-- Volume `vm-config` (`/etc/asterisk/cme`) – Postfächer usw., schreibt cme-web
+- Volume `vm-config` (`/etc/asterisk/cme`) – Postfächer usw., schreibt telrise
 - Volume `vm-spool` (`/var/spool/asterisk/voicemail`) – die Nachrichten (WAV)
 
-Fehlersuche: `docker exec -it cme-voicemail asterisk -rvvv`, dort z. B.
+Fehlersuche: `docker exec -it telrise-voicemail asterisk -rvvv`, dort z. B.
 `pjsip set logger on` oder `voicemail show users`.

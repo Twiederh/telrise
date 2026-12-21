@@ -46,7 +46,7 @@
      },
      "*": {
       "action": "dial",
-      "target": "+4961871111"
+      "target": "+4930271111"
      }
     },
     "on_timeout": {

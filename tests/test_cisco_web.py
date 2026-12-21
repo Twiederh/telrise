@@ -3,14 +3,14 @@ Start: tests/run.sh test_cisco_web"""
 import contextlib, io, json, os, socket, sys, tempfile, threading
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe",
                   SIP_GW_NAME="", CISCO_DIR=d + "/cisco", TZ="Europe/Berlin")
 os.environ.pop("CME_HOST", None)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import anlage_asterisk
 import cisco_web
-import cme_web
+import telrise
 import sharedline
 
 cisco_web.ASYNC = False
@@ -49,7 +49,7 @@ class Attrappe:
 att = Attrappe()
 log = io.StringIO()
 with contextlib.redirect_stdout(log):
-    app = cme_web.create_app(Router())
+    app = telrise.create_app(Router())
 app.config["SHAREDLINE_AGENT"] = lambda: att
 c = app.test_client()
 an = app.config["ANLAGE"]
@@ -154,9 +154,9 @@ check(s == 400, "Übernehmen nur bei Tischtelefonen")
 
 # --- Gesehene Geräte ---
 (CD / "gesehen").mkdir(exist_ok=True)
-(CD / "gesehen" / "E840400D4BEE.json").write_text(json.dumps({"datei": "SEPE840400D4BEE.cnf.xml", "adresse": "192.168.1.5",
+(CD / "gesehen" / "E840400D4BEE.json").write_text(json.dumps({"datei": "SEPE840400D4BEE.cnf.xml", "adresse": "192.168.10.5",
                                                                "weg": "tftp", "zeit": 1000}))
-(CD / "gesehen" / "112233445566.json").write_text(json.dumps({"datei": "SEP112233445566.cnf.xml", "adresse": "192.168.1.6",
+(CD / "gesehen" / "112233445566.json").write_text(json.dumps({"datei": "SEP112233445566.cnf.xml", "adresse": "192.168.10.6",
                                                               "weg": "http", "zeit": 2000}))
 (CD / "gesehen" / "kaputt.json").write_text("{")
 s, j = api("get", "/api/cisco/gesehen")
@@ -232,7 +232,7 @@ threading.Thread(target=ag._recv_loop, daemon=True).start()
 check(ag.neustart("TEL") is True, "Agent.neustart: 200 -> True")
 m = empfangen[0]
 check(m.startswith("NOTIFY sip:21@anlage.test SIP/2.0") and "Event: service-control" in m
-      and "X-CME-Geraet: TEL" in m and "Subscription-State: active" in m and "action=restart" in m
+      and "X-Telrise-Geraet: TEL" in m and "Subscription-State: active" in m and "action=restart" in m
       and "ConfigVersionStamp={00000000-0000-0000-0000-000000000000}" in m, "NOTIFY im Format der CME")
 check(ag.neustart("TEL") is False, "Agent.neustart: 480 -> False")
 check(ag.neustart("unbekannt") is False, "Agent.neustart: unbekanntes Gerät -> False")
@@ -274,12 +274,12 @@ def fw3(j):
 check(s == 200 and j["modul_an"] is True and set(j["firmware"].values()) == {None} and "8851" in j["firmware"]
       and j["klingeltoene"] == 0 and j["hintergruende"] == 0, f"GET /api/cisco leer {j}")
 api("post", "/api/phoneapp/mobiles", json={"name": "LAB8845", "dn": "22", "art": "telefon",
-                                             "cisco": {"modell": "8845", "mac": "009E1EAC45AF"}})
+                                             "cisco": {"modell": "8845", "mac": "00AABB112233"}})
 api("post", "/api/phoneapp/mobiles", json={"name": "LAB6901c", "dn": "21", "art": "telefon",
                                              "cisco": {"modell": "6901", "mac": "E840400D4BEE"}})
 api("post", "/api/phoneapp/mobiles", json={"name": "LABata", "dn": "21", "art": "telefon",
                                              "cisco": {"modell": "ata", "mac": "112233445566"}})
-d8845 = CD / "SEP009E1EAC45AF.cnf.xml"
+d8845 = CD / "SEP00AABB112233.cnf.xml"
 t0 = d8845.read_text()
 check("sip8845" not in t0 and "sip88xx" not in t0, "ohne Firmware: loadInformation leer")
 
@@ -397,12 +397,12 @@ m["LAB8845"]["password"] = "frischXYZ123"
 danach = app.config["CISCO_NEU"](m, ())
 check("frischXYZ123" not in d8845.read_text(), "Haken schreibt noch nicht (vor dem Speichern)")
 app.config["CISCO"]["dateien_neu"]()             # Abgleich alle 60 s im falschen Augenblick
-an.db.put("cme-phoneapp-mobile", m)               # phoneapp.mobile_save speichert
+an.db.put("telrise-phoneapp-mobile", m)               # phoneapp.mobile_save speichert
 check(danach is not None, "Haken liefert den Schritt nach dem Speichern")
 danach()
 check("frischXYZ123" in d8845.read_text() and alt_pw not in d8845.read_text(), "Datei hat den gespeicherten Stand")
 m["LAB8845"]["password"] = alt_pw
-an.db.put("cme-phoneapp-mobile", m)
+an.db.put("telrise-phoneapp-mobile", m)
 app.config["CISCO"]["dateien_neu"]()
 
 # Befund 5: Entpacken ohne die Sperre, Ablegen mit ihr

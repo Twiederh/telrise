@@ -4,7 +4,7 @@
 
 **Goal:** In der Anlage ohne CME kommen Benutzer samt Telefonnummer aus dem AD und melden sich mit Pocket ID an.
 
-**Architecture:** `adsync.py` liest das AD und rechnet aus Personen, `cme-users` und Nummern der Anlage einen Plan (reine
+**Architecture:** `adsync.py` liest das AD und rechnet aus Personen, `telrise-users` und Nummern der Anlage einen Plan (reine
 Funktion), den es unter der Sperre von `portal.py` schreibt. `anmeldung.py` hält Einstellungen, Geheimnisse und Routen.
 `auth.py` baut den OIDC-Client aus der Datenbank und prüft Pocket-ID-Sitzungen bei jeder Anfrage.
 
@@ -61,10 +61,10 @@ Funktion), den es unter der Sperre von `portal.py` schreibt. `anmeldung.py` häl
 - `planen(d, gelesen, daten, sip_domains) -> Plan` mit `neu` (Dokument), `zeilen` (`{"key","art","name","nummer","anschluss"}`, art: neu/geaendert/umgezogen/gesperrt/zurueck), `hinweise`, `zahlen`, `massensperre: bool`, `kennung: str`; ändert `d` nicht.
 - Stand im Dokument `anmeldung-ad-stand`: `{"ts","ok","fehler","zahlen","hinweise"}`.
 
-- [ ] Test Nummern: `+49 (0)6187 999-21`, `06187/99921`, `004961879 9921`, `21` → Anschluss; Gruppe/Menü als Ziel, `99921` ohne 0, Text → `""`; eigene Rufnummer vor Ziel.
+- [ ] Test Nummern: `+49 (0)3027 999-21`, `03027/99921`, `004930279 9921`, `21` → Anschluss; Gruppe/Menü als Ziel, `99921` ohne 0, Text → `""`; eigene Rufnummer vor Ziel.
 - [ ] Test Plan: neu, Hand mit Nummern bleibt, ohne Nummern übernimmt, Umzug samt `sub`, `sip_domain`, `seen`, Umzug auf belegten Schlüssel → Hinweis und unverändert, Tausch zweier Adressen → unverändert, neue GUID bei gleicher Mail → Konflikt, Sperre und Rückkehr (Hand und AD), nur `ad` wird gesperrt, übersprungene mit bekannter GUID bleiben, Massensperre genau an der Grenze (4 von 5 nein, 5 von 10 nein, 5 von 9 ja), Zahl der von außen Erreichbaren.
 - [ ] Test Lesen: `MOCK_SYNC` mit deaktiviertem Konto, ohne Mail, doppelter Mail; Filter bei Gruppe maskiert (`*()\`); leere Liste und Fehler mitten im Lesen → `AdFehler`; selbstsigniertes Zertifikat an einem echten TLS-Socket abgelehnt.
-- [ ] Test Routen: erster Abgleich ohne Kennung → 400; veraltete Kennung → 409; Übernahme setzt `frei`; Massensperre ohne Kennung → 409 und nichts geändert; parallel → 409; Fehler ändert `cme-users` nicht; Protokoll ohne Namen/Adressen; `PUT /api/users` setzt `hand`, gesperrt → 400; `DELETE` bei aktivem AD-Benutzer → 400; `DELETE …/zuordnung` setzt die AD-Nummer wieder; mit CME dieselbe Antwort wie vorher.
+- [ ] Test Routen: erster Abgleich ohne Kennung → 400; veraltete Kennung → 409; Übernahme setzt `frei`; Massensperre ohne Kennung → 409 und nichts geändert; parallel → 409; Fehler ändert `telrise-users` nicht; Protokoll ohne Namen/Adressen; `PUT /api/users` setzt `hand`, gesperrt → 400; `DELETE` bei aktivem AD-Benutzer → 400; `DELETE …/zuordnung` setzt die AD-Nummer wieder; mit CME dieselbe Antwort wie vorher.
 - [ ] Rot, umsetzen, grün, dazu `test_portal*`/`test_postfach`. Commit.
 
 ### Task 3: Anmeldung über Pocket ID (`auth.py`)

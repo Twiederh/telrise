@@ -470,7 +470,7 @@
       showMsg(m, true, "PDF wird umgerechnet …");
       let j;
       try {
-        const r = await fetch("/api/vmapps/fax/send", { method: "POST", body: new FormData(f), headers: { "X-CME-Request": "1" } });
+        const r = await fetch("/api/vmapps/fax/send", { method: "POST", body: new FormData(f), headers: { "X-Telrise-Request": "1" } });
         j = r.status === 413 ? { ok: false, error: "Datei zu groß." } : await r.json();
       } catch (err) { j = { ok: false, error: err.message }; }
       btn.disabled = false;

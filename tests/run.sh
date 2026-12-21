@@ -3,7 +3,7 @@
 #   tests/run.sh                  alle tests/test_*.py
 #   tests/run.sh test_db          nur diese
 cd "$(dirname "$0")/.." || exit 1
-IMG=cme-web-tests
+IMG=telrise-tests
 docker build -q -t "$IMG" -f tests/Dockerfile . >/dev/null || { echo "Testimage lässt sich nicht bauen"; exit 1; }
 
 [ $# -gt 0 ] || set -- $(ls tests/test_*.py)
@@ -12,7 +12,7 @@ for t in "$@"; do
     t=$(basename "$t" .py)
     # jede Datei im eigenen Container: gemeinsame Ordner unter /tmp beeinflussen sich sonst
     if out=$(docker run --rm --network none -v "$PWD:/app:ro" \
-            -e PYTHONPATH=/app -e CME_DEMO=true -e PYTHONDONTWRITEBYTECODE=1 \
+            -e PYTHONPATH=/app -e TELRISE_DEMO=true -e PYTHONDONTWRITEBYTECODE=1 \
             "$IMG" python "tests/$t.py" 2>&1); then
         echo "ok      $t"
     else

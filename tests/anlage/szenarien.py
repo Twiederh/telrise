@@ -255,7 +255,7 @@ def events(since: int, wait: int) -> dict:
 
 @scenario
 def s12_wie_die_apps(lab):
-    """Übernehmen mit den Angaben aus cme-web, zusammengesetzt wie in SIPManager.takeOver (App unverändert)"""
+    """Übernehmen mit den Angaben aus telrise, zusammengesetzt wie in SIPManager.takeOver (App unverändert)"""
     last = events(0, 0)["last"]
 
     def holen(b, da):
@@ -401,11 +401,11 @@ def neustart(lab, d, c, wie: str = "NEUSTART") -> None:
 
 @scenario
 def s22_neustart_ohne_cme_web(lab):
-    """Asterisk stürzt ab, während cme-web weg ist: *8 darf danach kein fremdes Gespräch holen. Die Kanalnamen beginnen
+    """Asterisk stürzt ab, während telrise weg ist: *8 darf danach kein fremdes Gespräch holen. Die Kanalnamen beginnen
     nach dem Neustart wieder von vorn, ein alter Eintrag zeigte deshalb auf das nächste Gespräch."""
     a, b, c, d = (lab.phone(x) for x in ("LABa", "LABb", "LABc", "LABd"))
     neustart(lab, d, c)
-    for _ in range(20):                           # cme-web hat Asterisk wieder
+    for _ in range(20):                           # telrise hat Asterisk wieder
         if not ruf("GET", "/api/anlage")["meldung"]:
             break
         time.sleep(1)
@@ -462,7 +462,7 @@ def s25_hinweis_am_tischtelefon(lab):
 
 
 def nachricht_statt_anruf(lab) -> None:
-    app = lab.phone("LABb", app=";cme-srtp=1")
+    app = lab.phone("LABb", app=";telrise-srtp=1")
     a, b, c = lab.phone("LABa"), lab.phone("LABb"), lab.phone("LABc")
     for halter, anderer, anruf in ((a, b, lambda: connect(c, a)), (b, a, lambda: connect(b, c)[::-1])):
         dc, dh = anruf()
@@ -486,7 +486,7 @@ def nachricht_statt_anruf(lab) -> None:
 @scenario
 def s27_hinweis_anruf(lab):
     """Gehalten: Tischtelefone klingeln kurz, Abheben übernimmt. Apps und das haltende Gerät klingeln nicht."""
-    app = lab.phone("LABb", app=";cme-srtp=1")
+    app = lab.phone("LABb", app=";telrise-srtp=1")
     a, b, c = lab.phone("LABa"), lab.phone("LABb"), lab.phone("LABc")
 
     def leeren():
@@ -620,7 +620,7 @@ def s29_hinweis_leitungsanzeige(lab):
 @scenario
 def s26_name_im_push(lab):
     """Der Anrufername kommt auch mit Umlauten im Push an"""
-    lab.phone("LABa", app=f";cme-srtp=1;pn-provider=apns;pn-prid={'ab' * 32}:voip;pn-param=TEAM.app.voip")
+    lab.phone("LABa", app=f";telrise-srtp=1;pn-provider=apns;pn-prid={'ab' * 32}:voip;pn-param=TEAM.app.voip")
     c = lab.phone("LABc")
     d = c.call("21")
     ende, von = time.time() + 15, None            # das Relay schreibt seinen Stand alle 5 s
@@ -676,12 +676,12 @@ def s20_nicht_erreichbar(lab):
 
 # ---------- Leitungen nach draußen, gegen das simulierte Amt (amt/) ----------
 
-NR1, NR2 = "+4961871111", "+4961872222"
+NR1, NR2 = "+4930271111", "+4930272222"
 def ami(aktion: str, **felder) -> dict:
     """Eine AMI-Aktion an die Anlage, Ergebnis: ihre Antwort"""
     zeilen = [f"Action: {aktion}", "ActionID: lab"] + [f"{k}: {v}" for k, v in felder.items()]
     with socket.create_connection((os.environ["ASTERISK"], 5038), 5) as s:
-        s.sendall((f"Action: Login\r\nUsername: cmeweb\r\nSecret: {os.environ['AMT_KENNWORT']}\r\nEvents: off\r\n\r\n"
+        s.sendall((f"Action: Login\r\nUsername: telrise\r\nSecret: {os.environ['AMT_KENNWORT']}\r\nEvents: off\r\n\r\n"
                    + "\r\n".join(zeilen) + "\r\n\r\nAction: Logoff\r\n\r\n").encode())
         out = b""
         while data := s.recv(65536):
@@ -713,8 +713,8 @@ def v1_knopf_voicemail(lab):
 @scenario
 def v2_anzeige_nur_telefone(lab):
     """Nachrichtenanzeige: Tischtelefone bekommen sie, Apps nicht"""
-    app, tel = lab.phone("LABa", app=";cme-srtp=1"), lab.phone("LABgig")
-    time.sleep(1.5)                                # nach der Anmeldung schickt cme-web den Stand
+    app, tel = lab.phone("LABa", app=";telrise-srtp=1"), lab.phone("LABgig")
+    time.sleep(1.5)                                # nach der Anmeldung schickt telrise den Stand
     tel.notifies.clear()
     r = ami("PJSIPNotify", URI=f"sip:21@{HOST_IP}:5064", Variable="Event=message-summary,"
             "Content-type=application/simple-message-summary,Content=Messages-Waiting: yes,Content=Voice-Message: 2/5 (0/0)")
@@ -726,7 +726,7 @@ def v2_anzeige_nur_telefone(lab):
     check(app.notifies == [], "die App hat die Anzeige auch bekommen")
 
 
-ECHO, ANSAGE = "06187999", "06187998"
+ECHO, ANSAGE = "03027999", "03027998"
 
 
 def amt(*aktionen: str) -> str:
@@ -779,7 +779,7 @@ def leitung(nr: int, **w) -> None:
 
 
 def standort(notruf) -> None:
-    ruf("PUT", "/api/anlage/standort/1", {"name": "Zentrale", "vorwahl": "6187", "notruf_leitung": notruf})
+    ruf("PUT", "/api/anlage/standort/1", {"name": "Zentrale", "vorwahl": "3027", "notruf_leitung": notruf})
 
 
 def warten(f, text: str, sekunden: float = 20) -> None:
@@ -862,7 +862,7 @@ def echo(d, text: str = "") -> None:
 @amtslauf
 def a1_hinaus(lab):
     a = lab.phone("LABa")
-    for nummer, erwartet in ((ECHO, "+496187999"), ("999000", "+496187999000"), ("004930123456", "+4930123456"),
+    for nummer, erwartet in ((ECHO, "+493027999"), ("999000", "+493027999000"), ("004930123456", "+4930123456"),
                              ("+4930123456", "+4930123456"), ("116117", "116117")):
         d = waehlen(a, nummer)
         g = gesehen()[-1]
@@ -870,7 +870,7 @@ def a1_hinaus(lab):
         check(g[1] == "konto1" and f"sip:{NR1}@" in g[2] and g[3] == "konto1", f"Absender: {g}")
         echo(d)
         d.hangup()
-    for unsinn in ("+490336123456", "+49+30123456", "0", "+0301234567", "11999", "0030&PJSIP/21", "06187999)"):
+    for unsinn in ("+490336123456", "+49+30123456", "0", "+0301234567", "11999", "0030&PJSIP/21", "03027999)"):
         abgelehnt(a, unsinn, 404)
 
 
@@ -910,7 +910,7 @@ def a2_herein(lab):
         warten(lambda: amt_gespraeche() == 0, "nach dem Ablehnen klingelt es beim Amt weiter", 5)
     finally:
         leitung(1, gerufen="to")
-    for fremd in ("konto1", "+4961879999", "22", "*8", "+4930123456"):        # nicht unsere Nummern
+    for fremd in ("konto1", "+4930279999", "22", "*8", "+4930123456"):        # nicht unsere Nummern
         amt_ruft(fremd)
         time.sleep(1)
         check(all(p.incoming.empty() for p in lab.phones), f"Anruf an {fremd} klingelt")
@@ -949,8 +949,8 @@ def a23_amtsholung(lab):
     ruf("PUT", "/api/anlage/einstellungen", {"amt": True})
     try:
         time.sleep(2)
-        for gewaehlt, soll in (("02345", "+4961872345"), ("0999", "+496187999"), ("006187999", "+496187999"),
-                               ("061872345", "+4961872345")):
+        for gewaehlt, soll in (("02345", "+4930272345"), ("0999", "+493027999"), ("003027999", "+493027999"),
+                               ("030272345", "+4930272345")):
             waehlen(a, gewaehlt).hangup()
             check(gesehen()[-1][0] == soll, f"{gewaehlt}: das Amt sieht {gesehen()[-1]}")
         check(ruf("GET", "/api/anlage")["einstellungen"]["hinweis_ruf"] is True, "hinweis_ruf überschrieben")
@@ -1047,7 +1047,7 @@ def a9_notruf_ohne_notrufleitung(lab):
     leitung(1, host=f"{AMT.rpartition('.')[0]}.99")                  # da ist niemand
     try:
         warten(lambda: zustand(1) == "nicht erreichbar", "Leitung 1 gilt noch als erreichbar", 60)
-        time.sleep(11)                             # cme-web sagt es Asterisk alle 10 s
+        time.sleep(11)                             # telrise sagt es Asterisk alle 10 s
         for p in (a, c):
             start = time.time()
             waehlen(p, "112").hangup()
@@ -1060,7 +1060,7 @@ def a9_notruf_ohne_notrufleitung(lab):
 @amtslauf
 def a10_eigene_nummer_von_innen(lab):
     a, c = lab.phone("LABa"), lab.phone("LABc")
-    for nummer in (NR1, "061871111", "00" + NR1[1:]):
+    for nummer in (NR1, "030271111", "00" + NR1[1:]):
         dc, da = connect(c, a, nummer)
         hoeren_sich(dc, da)
         check("sip:22@" in da.invite.header("from"), f"Anrufer: {da.invite.header('from')}")
@@ -1077,7 +1077,7 @@ def a11_fremdes_geraet(lab):
     p = Phone("LABa", nummer, kennwort, (FREMD, 5099), DOMAIN, HOST_IP, 0, 0x55)
     try:
         for ziel in ("22", ECHO, "112", "*8"):
-            d = p.call(ziel, extra=("X-CME-Geraet: LABa",))
+            d = p.call(ziel, extra=("X-Telrise-Geraet: LABa",))
             check(not d.wait_state("up", 2), f"{ziel} ging durch")
         check(c.incoming.empty(), "22 klingelt")
         check(gesehen() == [], f"beim Amt angekommen: {gesehen()}")
@@ -1471,7 +1471,7 @@ def v12_in_der_app(lab):
 
 @mit_postfach("21")
 def v13_anzeige(lab):
-    """Nachrichtenanzeige am Tischtelefon: neue Nachricht, gelöscht, neu angemeldet, cme-web war weg"""
+    """Nachrichtenanzeige am Tischtelefon: neue Nachricht, gelöscht, neu angemeldet, telrise war weg"""
     def zeigt(p, ja: str, zahl: str, sekunden: float = 8) -> None:
         warten(lambda: p.notifies, f"keine Anzeige ({ja}, {zahl})", sekunden)
         time.sleep(0.5)
@@ -1608,7 +1608,7 @@ def a15_nummern_ohne_plus(lab):
     a, b = lab.phone("LABa"), lab.phone("LABb")
     try:
         leitung(1, format="ohneplus")
-        for nummer, erwartet in (("004930123456", "4930123456"), (ECHO, "496187999"), ("116117", "116117")):
+        for nummer, erwartet in (("004930123456", "4930123456"), (ECHO, "493027999"), ("116117", "116117")):
             d = waehlen(a, nummer)
             g = gesehen()[-1]
             check(g[0] == erwartet, f"{nummer}: das Amt sieht {g[0]}")
@@ -1626,7 +1626,7 @@ def a15_nummern_ohne_plus(lab):
         warten(lambda: amt_gespraeche() == 0, "beim Amt läuft noch ein Gespräch", 5)
         amt_ruft(NR1, von="999000")                # mit + gerufen: der Anrufer ist eine Ortsnummer
         ra, rb = a.wait_incoming(), b.wait_incoming()
-        check(ra and rb and "sip:+496187999000@" in ra.invite.header("from"), f"Ortsnummer: {ra and ra.invite.header('from')}")
+        check(ra and rb and "sip:+493027999000@" in ra.invite.header("from"), f"Ortsnummer: {ra and ra.invite.header('from')}")
         ra.hangup()
         rb.hangup()
     finally:
@@ -2012,7 +2012,7 @@ def angenommen(ruf: int) -> float:
 
 def anlage_befehl(b: str) -> str:
     with socket.create_connection((os.environ["ASTERISK"], 5038), 5) as s:
-        s.sendall((f"Action: Login\r\nUsername: cmeweb\r\nSecret: {os.environ['AMT_KENNWORT']}\r\nEvents: off\r\n\r\n"
+        s.sendall((f"Action: Login\r\nUsername: telrise\r\nSecret: {os.environ['AMT_KENNWORT']}\r\nEvents: off\r\n\r\n"
                    f"Action: Command\r\nCommand: {b}\r\n\r\nAction: Logoff\r\n\r\n").encode())
         out = b""
         while data := s.recv(65536):
@@ -2556,7 +2556,7 @@ def k7_kein_weg_nach_draussen(lab, raum):
 # Aufnahme, ob links intern und rechts extern liegt. Der Recorder schreibt nach /recordings (Volume recordings), sein
 # Eingang ist /eingang (Volume aufnahmen); beide sind hier nur lesbar eingehängt. ffmpeg kommt aus dem Recorder-Image.
 
-TON = "06187997"
+TON = "03027997"
 HZ_GERAET, HZ_AMT, HZ_ZWEITES = 1000, 400, 600
 AUFNAHMEN, EINGANG = Path("/recordings"), Path("/eingang")
 RE_AUFNAHME = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$")
@@ -2601,7 +2601,7 @@ def id_in_ortszeit(m: dict) -> None:
 
 
 def keine_aufnahme(vorher: set[str], sekunden: float = 8) -> None:
-    """Der Recorder wartet bis 5 s auf die Info von cme-web: so lange und etwas länger entsteht nichts"""
+    """Der Recorder wartet bis 5 s auf die Info von telrise: so lange und etwas länger entsteht nichts"""
     time.sleep(sekunden)
     check(aufnahmen() == vorher, f"Aufnahme entstanden: {sorted(aufnahmen() - vorher)}")
     eingang_leer(0.5)
@@ -2681,15 +2681,15 @@ def r1_hinaus(lab):
     a = mit_ton(lab.phone("LABa"), HZ_GERAET)
     vorher = aufnahmen()
     d = waehlen(a, TON)
-    warten(lambda: len(laufende()) == 1, "cme-web kennt das Gespräch nicht", 5)
+    warten(lambda: len(laufende()) == 1, "telrise kennt das Gespräch nicht", 5)
     g = laufende()[0]
     check(g["recording"] and g["mode"] == "always", f"laufend: {g}")
     time.sleep(6)
     d.hangup()
     m = neue_aufnahme(vorher)
-    check(m["direction"] == "out" and m["internal"] == "21" and m["external"].endswith("6187997"),
+    check(m["direction"] == "out" and m["internal"] == "21" and m["external"].endswith("3027997"),
           f"Richtung/Nummern: {m['direction']} {m['internal']} {m['external']}")
-    check(not m["partial"] and m["channels"][1].endswith("6187997"), f"JSON: {m}")
+    check(not m["partial"] and m["channels"][1].endswith("3027997"), f"JSON: {m}")
     check(5 <= m["duration"] <= 8, f"Dauer {m['duration']} s statt etwa 6 s")
     id_in_ortszeit(m)
     check(kanaele(m) == 2, f"MP3 mit {kanaele(m)} Kanälen")
@@ -2755,7 +2755,7 @@ def r4_aus_und_ein(lab):
     a = mit_ton(lab.phone("LABa"), HZ_GERAET)
     vorher = aufnahmen()
     d = waehlen(a, TON)
-    warten(lambda: len(laufende()) == 1, "cme-web kennt das Gespräch nicht", 5)
+    warten(lambda: len(laufende()) == 1, "telrise kennt das Gespräch nicht", 5)
     rid = laufende()[0]["id"]
     time.sleep(3)
     schalten(rid, False)
@@ -2783,13 +2783,13 @@ def r5_nur_auf_wunsch(lab):
     a = mit_ton(lab.phone("LABa"), HZ_GERAET)
     vorher = aufnahmen()
     d = waehlen(a, TON)
-    warten(lambda: len(laufende()) == 1, "cme-web kennt das Gespräch nicht", 5)
+    warten(lambda: len(laufende()) == 1, "telrise kennt das Gespräch nicht", 5)
     check(not laufende()[0]["recording"], f"läuft ohne Einschalten: {laufende()}")
     time.sleep(3)
     d.hangup()
     keine_aufnahme(vorher)
     d = waehlen(a, TON)
-    warten(lambda: len(laufende()) == 1, "cme-web kennt das zweite Gespräch nicht", 5)
+    warten(lambda: len(laufende()) == 1, "telrise kennt das zweite Gespräch nicht", 5)
     time.sleep(3)
     schalten(laufende()[0]["id"], True)
     time.sleep(4)
@@ -2879,7 +2879,7 @@ def r9_raum_ueber_leitung(lab):
         ruf("PUT", f"/api/anlage/rufnummer/{NR1}", {"leitung": 1, "ziel": "300"})
         amt_spielt()
         warten(lambda: im_raum(raum) == 2, "Anruf vom Amt kommt nicht in den Raum", 15)
-        warten(lambda: len(laufende()) == 1, "cme-web kennt das Gespräch der Leitung nicht", 5)
+        warten(lambda: len(laufende()) == 1, "telrise kennt das Gespräch der Leitung nicht", 5)
         check(not laufende()[0]["recording"], f"im Raum läuft die Aufnahme der Leitung: {laufende()}")
         time.sleep(6)
         amt_legt_auf()
@@ -2904,7 +2904,7 @@ def r9_raum_ueber_leitung(lab):
 # ---------- Domain-Regeln und Adressen ohne CME, gegen die Gegenstelle draußen per TLS (gegenstelle/) ----------
 
 GEGEN = os.environ.get("GEGENSTELLE", "")
-BOESE = "boese@boese.test"                 # gefälschte X-CME-Adresse (Ablauf D6)
+BOESE = "boese@boese.test"                 # gefälschte X-Telrise-Adresse (Ablauf D6)
 
 
 def gegen(*aktionen: str) -> str:
@@ -2924,7 +2924,7 @@ def gegen_befehl(b: str) -> str:
 
 
 def gegen_gesehen() -> list[list[str]]:
-    """Anrufe der Anlage bei der Gegenstelle: [Request-URI, To, From, PAI, X-CME-Geraet, X-CME-Ziel, X-CME-Adresse]"""
+    """Anrufe der Anlage bei der Gegenstelle: [Request-URI, To, From, PAI, X-Telrise-Geraet, X-Telrise-Ziel, X-Telrise-Adresse]"""
     zeilen = [z.partition("/gegen/")[2] for z in gegen_befehl("database show gegen").splitlines()]
     return [w.split("|") for _, w in sorted((int(k), w.strip()) for k, _, w in (z.partition(":") for z in zeilen if z))]
 
@@ -2947,7 +2947,7 @@ def gegen_auflegen() -> None:
 def gegen_ruft(name: str, von: str = "anlage", ziel: str = "", adresse: str = "", dauer: int = 30,
                vorlauf: float = 0) -> None:
     """Gegenstelle ruft <name>@anlage.test als bob@fremd.test (von="gesperrt": bob@a.gesperrt.test) und spielt nach
-    dem Annehmen Echo; ziel/adresse: gefälschte X-CME-Ziel/X-CME-Adresse; dauer: Klingeldauer in s; vorlauf: Wartezeit
+    dem Annehmen Echo; ziel/adresse: gefälschte X-Telrise-Ziel/X-Telrise-Adresse; dauer: Klingeldauer in s; vorlauf: Wartezeit
     in s nach dem 200, bevor die Brücke steht (D10)"""
     variablen = ([f"VON={von}", f"DAUER={dauer}"] + [f"__ZIELKOPF={ziel}"] * bool(ziel)
                  + [f"__ADRKOPF={adresse}"] * bool(adresse) + [f"__VORLAUF={vorlauf}"] * bool(vorlauf))
@@ -3048,15 +3048,15 @@ def hinaus(p: Phone, adresse: str, domain: str = "fremd.test") -> None:
 
 
 def eingehend(lab, *geraete: Phone, name: str = "anna", **w) -> list:
-    """Gegenstelle ruft name@anlage.test: alle geraete klingeln, Absender bob@fremd.test, keine Kopfzeilen X-CME-*"""
+    """Gegenstelle ruft name@anlage.test: alle geraete klingeln, Absender bob@fremd.test, keine Kopfzeilen X-Telrise-*"""
     gegen_ruft(name, **w)
     rufe = [p.wait_incoming(8) for p in geraete]
     check(all(rufe), f"nicht alle Geräte klingeln ({[p.device for p, r in zip(geraete, rufe) if not r]})")
     for r in rufe:
         von = r.invite.header("from")
         check("<sip:bob@fremd.test>" in von, f"{r.phone.device}: Absender {von}")
-        check(not [k for k, _ in r.invite.headers if k.startswith("x-cme")], f"{r.phone.device}: Kopfzeilen X-CME-* "
-              f"{[k for k, _ in r.invite.headers if k.startswith('x-cme')]}")
+        check(not [k for k, _ in r.invite.headers if k.startswith("x-telrise")], f"{r.phone.device}: Kopfzeilen X-Telrise-* "
+              f"{[k for k, _ in r.invite.headers if k.startswith('x-telrise')]}")
     return rufe
 
 
@@ -3137,7 +3137,7 @@ def d4_von_draussen(lab):
     check(verlauf, "kein SIP-Verlauf bei der Gegenstelle")
     check(any("SIP/2.0 200" in v for v in verlauf), "im SIP-Verlauf der Gegenstelle fehlt die 200-Antwort")
     for text in (gegen_wert("pai"), gegen_wert("rpid"), verbunden, *verlauf):
-        for intern in ("Thomas", "sip:21@", "sip:22@", "X-CME", "<sip:21>"):
+        for intern in ("Thomas", "sip:21@", "sip:22@", "X-Telrise", "<sip:21>"):
             check(intern not in text, f"nach draußen: {intern!r} in {text[:600]!r}")
     check("anna@anlage.test" in gegen_wert("pai"), f"PAI der Antwort: {gegen_wert('pai')!r}")
     return f"ok, verbunden mit {verbunden!r}"
@@ -3160,13 +3160,13 @@ def d5_von_gesperrter_domain(lab):
 
 @adresslauf(mit_amt=True)
 def d6_gefaelschte_kopfzeilen(lab):
-    """X-CME-Ziel/X-CME-Adresse von draußen oder von einem Gerät: zählen nie, nichts geht zum Notruf oder Amt"""
+    """X-Telrise-Ziel/X-Telrise-Adresse von draußen oder von einem Gerät: zählen nie, nichts geht zum Notruf oder Amt"""
     a, b, c = lab.phone("LABa"), lab.phone("LABb"), lab.phone("LABc")
     for ziel, adresse in (("110", ""), ("110", BOESE), ("", BOESE)):
         rufe = eingehend(lab, a, b, ziel=ziel, adresse=adresse)
         gegen_auflegen()
         check(all(r.wait_state("ended") for r in rufe), "nach dem Auflegen klingelt es weiter")
-    for extra in (("X-CME-Ziel: 110",), ("X-CME-Ziel: 110", f"X-CME-Adresse: {BOESE}")):
+    for extra in (("X-Telrise-Ziel: 110",), ("X-Telrise-Ziel: 110", f"X-Telrise-Adresse: {BOESE}")):
         dc = c.call("21", extra=extra)
         ra = a.wait_incoming()
         check(ra, f"21 klingelt nicht ({dc.status})")
@@ -3176,7 +3176,7 @@ def d6_gefaelschte_kopfzeilen(lab):
         check(ra.wait_state("ended"), "21 klingelt nach dem Auflegen weiter")
         b.wait_incoming(1)
     for ziel in ("110", "21"):                     # Extension "adresse" vom Gerät aus: legt auf
-        dc = c.call("adresse", extra=(f"X-CME-Ziel: {ziel}", f"X-CME-Adresse: {BOESE}"))
+        dc = c.call("adresse", extra=(f"X-Telrise-Ziel: {ziel}", f"X-Telrise-Adresse: {BOESE}"))
         check(dc.wait_state("ended", 5) and dc.status != 200, f"adresse mit Ziel {ziel}: {dc.state}, {dc.status}")
         niemand_klingelt(a, b, sekunden=1)
     check(gesehen() == [] and amt_gespraeche() == 0, f"beim Amt angekommen: {gesehen()}")
@@ -3315,7 +3315,7 @@ def p0_tunnel(lab):
     finally:
         print("TUNNELAN", flush=True)
     tunnel_wird("ok", 20)
-    # cme-web durch den Tunnel (wg leitet 10.99.0.1:8091 an cme-web): koppeln und daten erreichbar, sonst 404;
+    # telrise durch den Tunnel (wg leitet 10.99.0.1:8091 an telrise): koppeln und daten erreichbar, sonst 404;
     # die Verwaltung (8080) bleibt aus dem Tunnel gesperrt
     w = schluessel_werte(los_sh("TUNNELWEB", "tunnelweb", 60))
     # koppeln mit falschem Code: genau 403 „Code falsch …“ (Route erreicht, über HTTP angenommen, nicht 404/NUR_HTTPS)
@@ -3323,8 +3323,8 @@ def p0_tunnel(lab):
             "client_v1_standort_koppeln_fehler": "Code_falsch,_abgelaufen_oder_schon_benutzt.", "api_anlage": "404",
             "wurzel": "404", "client_v1_info": "404", "st_tcp8091": "offen", "st_tcp8080": "zeit"}
     falsch = {k: w.get(k) for k, v in soll.items() if w.get(k) not in v.split("|")}
-    check(not falsch, f"cme-web durch den Tunnel: {falsch} (soll {soll}, alles {w})")
-    return f"ok, Handshake {time.time() - int(t['handshake']):.0f} s alt, cme-web durch den Tunnel nur koppeln/daten"
+    check(not falsch, f"telrise durch den Tunnel: {falsch} (soll {soll}, alles {w})")
+    return f"ok, Handshake {time.time() - int(t['handshake']):.0f} s alt, telrise durch den Tunnel nur koppeln/daten"
 
 
 def zentrale_log(muster: str) -> list[str]:
@@ -3347,25 +3347,25 @@ def zentrale_von(d, text: str) -> None:
 
 @scenario
 def p1_anmelden_ueber_proxy(lab):
-    """Anmeldung über den Proxy: die Zentrale prüft das Kennwort, cme-web sieht die echte Adresse"""
+    """Anmeldung über den Proxy: die Zentrale prüft das Kennwort, telrise sieht die echte Adresse"""
     lab.phone("LABs2")                           # wartet, bis der Proxy da ist
     nr, pw = DEVICES["LABs1"]
     falsch = Phone("LABs1", nr, "x" + pw, PROXY, DOMAIN, f"{STANDORT_NETZ}.20", 0, 0, nur_von=PROXY[0])
     lab.phones.append(falsch)
     status = falsch.register()
     check(status == 401, f"falsches Kennwort: {status} statt 401")
-    check(falsch.letzte.header("server") == "CME-Kamailio", f"401 nicht von der Zentrale ({falsch.letzte.header('server')!r})")
+    check(falsch.letzte.header("server") == "Telrise-Server", f"401 nicht von der Zentrale ({falsch.letzte.header('server')!r})")
     falsch.close()
     lab.phones.remove(falsch)
     p = lab.phone("LABs1")
-    check(p.letzte.header("server") == "CME-Kamailio", f"200 nicht von der Zentrale ({p.letzte.header('server')!r})")
+    check(p.letzte.header("server") == "Telrise-Server", f"200 nicht von der Zentrale ({p.letzte.header('server')!r})")
     check(any(f"@{p.local_ip}:{p.port}" in c for c in p.letzte.all("contact")), f"Contact fehlt: {p.letzte.all('contact')}")
 
     def gemeldet():
         return next((x for x in ruf("GET", "/api/sharedline")["apps"] if x["name"] == "LABs1" and x["expires"]), None)
-    warten(gemeldet, "cme-web kennt die Anmeldung von LABs1 nicht", 10)
+    warten(gemeldet, "telrise kennt die Anmeldung von LABs1 nicht", 10)
     echt = f"{p.local_ip}:{p.port}"             # .20:<port>, nicht die Adresse des Proxys
-    check(gemeldet()["ip"] == echt, f"cme-web zeigt {gemeldet()['ip']!r} statt {echt}")
+    check(gemeldet()["ip"] == echt, f"telrise zeigt {gemeldet()['ip']!r} statt {echt}")
 
 
 @scenario
@@ -3623,7 +3623,7 @@ def p6_notbetrieb_intern(lab):
         # erneute Anmeldung im Notbetrieb: beantwortet der Proxy, höchstens 60 s
         for p in (s1, s2):
             check(p.register() == 200, f"{p.device} im Notbetrieb nicht angemeldet ({p.letzte.start if p.letzte else ''})")
-            check(p.letzte.header("server") == "CME-Standort", f"200 nicht vom Proxy ({p.letzte.header('server')!r})")
+            check(p.letzte.header("server") == "Telrise-Standort", f"200 nicht vom Proxy ({p.letzte.header('server')!r})")
             g = lokal_passt(p, f"{p.device} im Notbetrieb")
             check(g <= 60, f"{p.device}: im Notbetrieb {g} s gewährt")
         # angemeldet bleibt angemeldet: LABs3 ruft LABs1 (41), beide Geräte der 41 klingeln
@@ -3734,7 +3734,7 @@ def p8_notbetrieb_grenzen(lab):
     time.sleep(1)
     check(len(proxy_log("Neustart")) == neustarts, f"Neustart ohne Standardroute: {proxy_log('Neustart')[-2:]}")
     check(proxy_log("Standardroute fehlt"), "keine Meldung über die fehlende Standardroute")
-    check(s1.register() == 200 and s1.letzte.header("server") == "CME-Kamailio", "LABs1 nach der Routenpause nicht angemeldet")
+    check(s1.register() == 200 and s1.letzte.header("server") == "Telrise-Server", "LABs1 nach der Routenpause nicht angemeldet")
 
 
 @scenario
@@ -3745,7 +3745,7 @@ def p9_zurueck_aus_dem_notbetrieb(lab):
     print("TUNNELAUS", flush=True)
     try:
         warten(lambda: proxy_zustand() == "notbetrieb", "kein Notbetrieb 15 s nach dem Abschalten des Tunnels", 15)
-        check(s1.register() == 200 and s1.letzte.header("server") == "CME-Standort", "Anmeldung im Notbetrieb")
+        check(s1.register() == 200 and s1.letzte.header("server") == "Telrise-Standort", "Anmeldung im Notbetrieb")
         g = lokal_passt(s1, "im Notbetrieb")
         angemeldet = time.time()
     finally:
@@ -3755,7 +3755,7 @@ def p9_zurueck_aus_dem_notbetrieb(lab):
     while True:
         time.sleep(max(0.0, naechste - time.time()))
         st = s1.register()
-        if st == 200 and s1.letzte.header("server") == "CME-Kamailio":
+        if st == 200 and s1.letzte.header("server") == "Telrise-Server":
             break
         check(time.time() - start < 70, f"LABs1 70 s nach dem Tunnel nicht an der Zentrale ({st}, "
                                         f"{s1.letzte.header('server') if s1.letzte else ''})")
@@ -3775,8 +3775,8 @@ def p9_zurueck_aus_dem_notbetrieb(lab):
 
 @scenario
 def p10_faelschungen(lab):
-    """Gerät an der Zentrale (LABc) fälscht Hinweise des Proxys: Path (403), X-CME-Quelle (wirkt nicht), line-Kürzel der
-    Fritz!Box-Leitung mit Route-Parameter cme-st/cme-ln (nicht von-leitung, nicht zur Attrappe); line einer Leitung an
+    """Gerät an der Zentrale (LABc) fälscht Hinweise des Proxys: Path (403), X-Telrise-Quelle (wirkt nicht), line-Kürzel der
+    Fritz!Box-Leitung mit Route-Parameter telrise-st/telrise-ln (nicht von-leitung, nicht zur Attrappe); line einer Leitung an
     der Zentrale (Amt) geht weiter"""
     leitungen_anlegen()
     lid = fritz_leitung()
@@ -3786,11 +3786,11 @@ def p10_faelschungen(lab):
     st = c.register(zusatz=(pfad,))
     check(st == 403, f"REGISTER mit Path: {st} ({c.letzte.start if c.letzte else ''})")
     check(c.register() == 200, "LABc danach nicht angemeldet")
-    # X-CME-Quelle mit der Adresse von LABa: die Zentrale nimmt trotzdem die echte (LABc ruft die Gruppe 30, LABa klingelt)
-    d = c.call("30", extra=(f"X-CME-Quelle: {a.local_ip}:{a.port}",))
+    # X-Telrise-Quelle mit der Adresse von LABa: die Zentrale nimmt trotzdem die echte (LABc ruft die Gruppe 30, LABa klingelt)
+    d = c.call("30", extra=(f"X-Telrise-Quelle: {a.local_ip}:{a.port}",))
     ra = a.wait_incoming()
-    check(ra, "LABa klingelt nicht: X-CME-Quelle hat gewirkt")
-    check(not c.wait_incoming(1), "LABc klingelt beim eigenen Gruppenruf: X-CME-Quelle hat gewirkt")
+    check(ra, "LABa klingelt nicht: X-Telrise-Quelle hat gewirkt")
+    check(not c.wait_incoming(1), "LABc klingelt beim eigenen Gruppenruf: X-Telrise-Quelle hat gewirkt")
     c.cancel(d)
     check(ra.wait_state("ended"), "LABa klingelt nach dem Abbruch weiter")
     # line-Kürzel der Fritz!Box (aus der Anmeldung bei der Attrappe) mit Route zum Standort
@@ -3801,7 +3801,7 @@ def p10_faelschungen(lab):
     vorher_f, vorher_log = len(fritz_gesehen()), len(zentrale_log("Parameter line"))
     for ziel in ("x", "0301234567"):
         d = c.call(f"{ziel}@{HOST_IP}:5080;line={kuerzel}",
-                   extra=(f"Route: <sip:{HOST_IP}:5062;lr;cme-st={einr.STANDORT_ID};cme-ln={lid}>",))
+                   extra=(f"Route: <sip:{HOST_IP}:5062;lr;telrise-st={einr.STANDORT_ID};telrise-ln={lid}>",))
         ende = time.time() + 8
         while d.state not in ("ended", "up") and time.time() < ende:
             kanaele = anlage_befehl("core show channels concise")
@@ -3812,18 +3812,18 @@ def p10_faelschungen(lab):
         check(d.state in ("ended", "up") or d.wait_state("ended", 2), f"{ziel}: keine Antwort ({d.state})")
     check(len(fritz_gesehen()) == vorher_f, "gefälschter Anruf kam bei der Attrappe an")
     check(len(zentrale_log("Parameter line")) >= vorher_log + 2, "Zentrale hat den line-Parameter nicht entfernt")
-    # Gerät am Standort fälscht außerhalb des Notbetriebs die Route eines Gesprächs im Notbetrieb (cme-nb, ohne bzw.
+    # Gerät am Standort fälscht außerhalb des Notbetriebs die Route eines Gesprächs im Notbetrieb (telrise-nb, ohne bzw.
     # mit falschem Prüfwert): der Proxy schickt die Anfrage nicht direkt an ein anderes Gerät im LAN
     s1, s3 = lab.phone("LABs1"), lab.phone("LABs3")
     for wert in ("1", "0123456789abcdef"):
         f = Dialog(s1, f"faelschung-{wert}-{time.time_ns()}")
         f.remote_tag, f.target = "faelschung", f"sip:21@{s3.local_ip}:{s3.port}"
         f.local_uri, f.remote_uri = f"<sip:41@{DOMAIN}>", f"<sip:21@{DOMAIN}>"
-        f.routes = [f"<sip:{PROXY[0]};lr;cme-nb={wert}>"]
-        r = s1.in_dialog(f, "MESSAGE", body=f"cme-nb={wert}")
+        f.routes = [f"<sip:{PROXY[0]};lr;telrise-nb={wert}>"]
+        r = s1.in_dialog(f, "MESSAGE", body=f"telrise-nb={wert}")
         f._set("ended")
         time.sleep(0.5)
-        check(f"cme-nb={wert}" not in s3.texte, f"Route mit cme-nb={wert} wirkt: LABs3 bekam die Nachricht ({r.start})")
+        check(f"telrise-nb={wert}" not in s3.texte, f"Route mit telrise-nb={wert} wirkt: LABs3 bekam die Nachricht ({r.start})")
     # Leitung an der Zentrale (Amt, ohne Proxy): ihr Anruf mit line landet weiter im Kontext von-leitung-1
     amt_ruft(NR1)
     r = a.wait_incoming(10)
@@ -3863,7 +3863,7 @@ def p12_gleiche_adresse_zwei_standorte(lab):
     prid = "cd" * 32
     port = 15060
     s3 = lab.phone("LABs3", port=port, teilen=True, verbinden=PROXY)
-    a = lab.phone("LABa", app=f";cme-srtp=1;pn-provider=apns;pn-prid={prid}:voip;pn-param=TEAM.app.voip",
+    a = lab.phone("LABa", app=f";telrise-srtp=1;pn-provider=apns;pn-prid={prid}:voip;pn-param=TEAM.app.voip",
                   local_ip=f"{STANDORT_NETZ}.20", port=port, teilen=True, verbinden=(HOST_IP, 5062))
     c = lab.phone("LABc")
     check(s3.register() == 200, "LABs3 nach der Anmeldung von LABa nicht mehr anmeldbar")
@@ -3906,7 +3906,7 @@ def p12_gleiche_adresse_zwei_standorte(lab):
 
 @scenario
 def p13_tunnel_ohne_quelle(lab):
-    """Neue Anfrage aus dem Tunnel ohne X-CME-Quelle: 403 von der Zentrale"""
+    """Neue Anfrage aus dem Tunnel ohne X-Telrise-Quelle: 403 von der Zentrale"""
     datei = STANDORT_WG / "anfrage"
     datei.unlink(missing_ok=True)
     print("TUNNELANFRAGE", flush=True)
@@ -4019,7 +4019,7 @@ def p15_line_im_to(lab):
 @scenario
 def p16_fritz_legt_auf(lab):
     """Fritz!Box am Standort ruft an und legt vor dem Annehmen auf: Das CANCEL kommt über den Proxy (tm baut es ohne
-    X-CME-Leitung, der To trägt das Kürzel) und muss an der Zentrale durchgehen, LABs1 hört auf zu klingeln"""
+    X-Telrise-Leitung, der To trägt das Kürzel) und muss an der Zentrale durchgehen, LABs1 hört auf zu klingeln"""
     leitungen_anlegen()
     lid = fritz_leitung()
     warten(lambda: zustand(lid) == "angemeldet", f"Fritz!Box-Leitung: {zustand(lid)}", 60)
@@ -4032,7 +4032,7 @@ def p16_fritz_legt_auf(lab):
 
 @scenario
 def p17_leitung_vom_falschen_standort(lab):
-    """Anfrage aus dem Tunnel (Quelle = Tunneladresse des Proxys) gibt sich mit X-CME-Leitung und line-Kürzel als
+    """Anfrage aus dem Tunnel (Quelle = Tunneladresse des Proxys) gibt sich mit X-Telrise-Leitung und line-Kürzel als
     Leitung an der Zentrale (Amt, Leitung 1) aus: 403 von der Zentrale, kein Kanal der Leitung, beim Amt kommt nichts
     an; das Protokoll nennt Standort und Leitung, nicht das Kürzel. Gegenprobe: P5 (Fritz!Box am Standort)"""
     leitungen_anlegen()
@@ -4043,7 +4043,7 @@ def p17_leitung_vom_falschen_standort(lab):
     asterisk = os.environ["ASTERISK"]
     (STANDORT_WG / "anfrage.ein").write_text(json.dumps({
         "ruri": f"sip:{NR1}@{asterisk}:5080;line={k}", "to": f"<sip:{NR1}@{asterisk}:5080>",
-        "kopf": [f"X-CME-Quelle: {STANDORT_NETZ}.20:5060", "X-CME-Leitung: 1"]}))
+        "kopf": [f"X-Telrise-Quelle: {STANDORT_NETZ}.20:5060", "X-Telrise-Leitung: 1"]}))
     antwort = los_sh("TUNNELANFRAGE", "anfrage", 30).strip()
     r = a.wait_incoming(2)
     kanal = leitungskanal(1)
@@ -4256,8 +4256,8 @@ def a22_leitung_ablauf_aus_eigenem_contact(lab):
 
 @amtslauf
 def a20_leitung_ohne_anmeldung(lab):
-    """Leitung 2 ohne Anmeldung: Kamailio erkennt sie an der Adresse des Amts (Datei leitungen von cme-web, htable lip)
-    und nennt sie Asterisk in X-CME-Amt-Leitung. Amt ruft über `trunk` (ohne line) NR2 an: Gruppe 30 klingelt,
+    """Leitung 2 ohne Anmeldung: Kamailio erkennt sie an der Adresse des Amts (Datei leitungen von telrise, htable lip)
+    und nennt sie Asterisk in X-Telrise-Amt-Leitung. Amt ruft über `trunk` (ohne line) NR2 an: Gruppe 30 klingelt,
     Anrufer richtig. 21 wählt über Leitung 2: das Amt sieht den Zugang trunk. Dieselbe Kopfzeile von einem fremden
     Gerät direkt an Asterisk: kein Kanal. Danach Leitung 2 wieder mit Anmeldung"""
     a, b, c = lab.phone("LABa"), lab.phone("LABb"), lab.phone("LABc")
@@ -4265,7 +4265,7 @@ def a20_leitung_ohne_anmeldung(lab):
         leitung(2, anmelden=0, benutzer="")
         warten(lambda: zustand(2) == "ohne Anmeldung", f"Leitung 2 ohne Anmeldung: {zustand(2)}", 90)
         time.sleep(22)                             # Kamailio liest die Datei leitungen alle 20 s
-        s = fremd_ruft(5099, f"{NR2}@{os.environ['ASTERISK']}:5080", 2, extra=("X-CME-Amt-Leitung: 2",))
+        s = fremd_ruft(5099, f"{NR2}@{os.environ['ASTERISK']}:5080", 2, extra=("X-Telrise-Amt-Leitung: 2",))
         check(s in (401, 403, 408), f"Kopfzeile direkt an Asterisk: Status {s}")
         check(not c.wait_incoming(1), "Gruppe klingelt beim fremden Anruf")
         amt_ruft(NR2, "trunk", "01701234567")
@@ -4307,8 +4307,8 @@ def schluessel_werte(text: str) -> dict:
 
 @scenario
 def p18_wg_neu_erzeugt(lab):
-    """Dienst wg der Zentrale wird neu erzeugt (Update, Einstellung, Agent): cme-wg bleibt, kein Notbetrieb, das
-    Gespräch hat weiter Ton, ein neuer Anruf klingelt. Danach ein cme-wg ohne Schlüssel (Rest eines abgebrochenen
+    """Dienst wg der Zentrale wird neu erzeugt (Update, Einstellung, Agent): telrise-wg bleibt, kein Notbetrieb, das
+    Gespräch hat weiter Ton, ein neuer Anruf klingelt. Danach ein telrise-wg ohne Schlüssel (Rest eines abgebrochenen
     Starts): wg räumt es weg und läuft, keine Neustartschleife, der Tunnel steht wieder"""
     s1, c = lab.phone("LABs1"), lab.phone("LABc")
     tunnel_wird("ok", 30)
@@ -4327,7 +4327,7 @@ def p18_wg_neu_erzeugt(lab):
     hoeren_sich(d3, d4, "neuer Anruf: ")
     d3.hangup()
     z = schluessel_werte(los_sh("WGREST", "wgrest", 90))
-    check(z.get("rest") == "ok", f"cme-wg ohne Schlüssel nicht angelegt ({z})")
+    check(z.get("rest") == "ok", f"telrise-wg ohne Schlüssel nicht angelegt ({z})")
     time.sleep(20)
     z = schluessel_werte(los_sh("WGZUSTAND", "wgzustand"))
     check(z.get("status") == "running" and z.get("neustarts") == "0", f"wg nach dem Rest: {z}")
@@ -4673,7 +4673,7 @@ def c3_grenzen(lab):
 @scenario
 def c4_modul_und_protokoll(lab):
     """Modul Chat aus: 404 und info chat false; wieder an: Nachricht aus C1 noch da; der Text steht nicht im Protokoll
-    von cme-web"""
+    von telrise"""
     check(chat("GET", "?ext=22&seit=0")["nachrichten"], "keine Nachrichten (läuft C1 vor C4?)")
     texte = [x["text"] for x in chat("GET", "?ext=22&seit=0")["nachrichten"]]
     ruf("PUT", "/api/module/chat", {"an": False})
@@ -4692,7 +4692,7 @@ def c4_modul_und_protokoll(lab):
     log = datei.read_text(errors="replace")
     check("Chat: 21 -> 22" in log, "Protokoll hat keine Chat-Zeile")
     for t in ("Kunde wartet", "Zweite Nachricht", "Flut"):
-        check(t not in log, f"{t!r} steht im Protokoll von cme-web")
+        check(t not in log, f"{t!r} steht im Protokoll von telrise")
 
 
 # ---- Abläufe Z: Cisco-Telefone (Dienst cisco, Leitungsanzeige, Alarm, Neustart) ----
@@ -4854,7 +4854,7 @@ def z3_leitungsanzeige(lab):
 
 @scenario
 def z4_abo_fremd(lab):
-    """dialog-Abo auf eine fremde Nummer: 403; ohne Anmeldung: 407; cme-web schickt in beiden Fällen nichts"""
+    """dialog-Abo auf eine fremde Nummer: 403; ohne Anmeldung: 407; telrise schickt in beiden Fällen nichts"""
     b = cisco_telefon(lab)
     r = b.subscribe("dialog", 3600, nummer="22")
     check(r and r.status == 403, f"Abo auf 22: {r.start if r else 'keine Antwort'}")
@@ -4878,7 +4878,7 @@ def z5_fortsetzen(lab):
     x = dialoge(b, da.call_id)[-1]
     lt, rt = re.search(r'local-tag="([^"]+)"', x).group(1), re.search(r'remote-tag="([^"]+)"', x).group(1)
     nummer = re.search(r"<remote><identity[^>]*>sip:([^@<]+)@", x).group(1)
-    check(nummer == "+496187999", f"Gegenseite im NOTIFY ist die gewählte Nummer, nicht {nummer!r}")
+    check(nummer == "+493027999", f"Gegenseite im NOTIFY ist die gewählte Nummer, nicht {nummer!r}")
     d = b.call(nummer, f"{da.call_id};to-tag={lt};from-tag={rt}")
     check(d.wait_state("up"), f"Forts.: {d.state}, Status {d.status}")
     check(da.wait_state("ended") and da.bye is not None, "LABa bekam kein BYE")
@@ -4922,7 +4922,7 @@ def z7_neustart(lab):
     check(r.get("gesendet") is True, f"Neustart nicht zugestellt: {r}")
     m = b.wait_notify(5, "service-control")
     check(m and m.body.startswith("action=restart"), f"kein Neustart am Telefon: {m.body if m else None}")
-    check("x-cme-geraet" not in {k.lower() for k, _ in m.headers}, "X-CME-Geraet bis zum Telefon durchgereicht")
+    check("x-telrise-geraet" not in {k.lower() for k, _ in m.headers}, "X-Telrise-Geraet bis zum Telefon durchgereicht")
     check(gig.wait_notify(2, "service-control") is None, "LABgig (gleiche Nummer) bekam den Neustart auch")
     try:
         ruf("POST", "/api/cisco/neustart/LABgig", {})
@@ -4933,12 +4933,12 @@ def z7_neustart(lab):
 
 @scenario
 def z9_verschluesselt(lab):
-    """Tischtelefon über TLS (Port 5063): Zertifikat von cme-web, SRTP kommend und gehend"""
+    """Tischtelefon über TLS (Port 5063): Zertifikat von telrise, SRTP kommend und gehend"""
     nummer, kennwort = DEVICES["LABgig"]
     p = Phone("LABgig", nummer, kennwort, (HOST_IP, 5063), DOMAIN, HOST_IP, 0, TONES["LABgig"], tls=True)
     p.srtp = True
     lab.phones.append(p)
-    check(b"CME-Anlage-" in p.sock.s.getpeercert(True), "nicht das Zertifikat von cme-web")
+    check(b"Telrise-Server-" in p.sock.s.getpeercert(True), "nicht das Zertifikat von telrise")
     check(p.register() == 200, "Anmeldung über TLS abgelehnt")
     b = lab.phone("LABc")
     d = b.call(nummer)
@@ -5092,7 +5092,7 @@ def z9_rufumleitung_taste(lab):
 # Rands) mit NR3 -> 21, Rand 4 (konto4, Mehrfachanmeldung) mit NR4 -> Gruppe 30, im Notbetrieb an 22.
 RAND_WG = Path("/rand-wg")
 NR3, NR4 = "+4961823333", "+4961824444"
-KLINGELT = "06187996"           # Amt: klingelt 40 s, nimmt dann an (Echo)
+KLINGELT = "03027996"           # Amt: klingelt 40 s, nimmt dann an (Echo)
 RAND_DA: list = []
 
 
@@ -5257,8 +5257,8 @@ def rp2_app_draussen_hinaus(lab):
     vorher = len(gesehen())
     d = waehlen(r, ECHO)
     g = amt_neu(vorher)
-    check(len(g) == 1 and g[0][0] == "+496187999" and g[0][3] == "konto3" and f"sip:{NR3}@" in g[0][2],
-          f"Amt sieht {g} (erwartet +496187999, PAI {NR3}, Konto konto3)")
+    check(len(g) == 1 and g[0][0] == "+493027999" and g[0][3] == "konto3" and f"sip:{NR3}@" in g[0][2],
+          f"Amt sieht {g} (erwartet +493027999, PAI {NR3}, Konto konto3)")
     echo(d, "App draußen hinaus: ")
     d.hangup()
     warten(lambda: amt_gespraeche() == 0, "Amt hat das Gespräch noch", 5)
@@ -5346,12 +5346,12 @@ def rand_koppeln_versuch(quelle: str, xff: str = "") -> int:
               headers={"Host": "sip.anlage.test", "Content-Type": "application/json", **({"X-Forwarded-For": xff} if xff else {})})
     a = c.getresponse()
     text = a.read().decode(errors="replace")
-    return a.status if a.status != 429 or "Fehlversuche" in text else -429      # -429: Traefik, nicht cme-web
+    return a.status if a.status != 429 or "Fehlversuche" in text else -429      # -429: Traefik, nicht telrise
 
 
 @randlauf
 def rp4_client_ueber_traefik(lab):
-    """/client/v1/… über Traefik des Rands: push_key nur über https; cme-web sieht die Adresse der App (Sperre je
+    """/client/v1/… über Traefik des Rands: push_key nur über https; telrise sieht die Adresse der App (Sperre je
     Adresse nach 10 Fehlversuchen trifft nur sie), ein gefälschtes X-Forwarded-For ändert daran nichts"""
     q1, q2 = f"{RAND_NETZ}.23", f"{RAND_NETZ}.24"
     pfad = "/client/v1/info?device=LABr&ext=21&tls=1&instance=00000000-0000-4000-8000-000000000001"
@@ -5384,7 +5384,7 @@ def rp4_client_ueber_traefik(lab):
     st2 = rand_koppeln_versuch(q2)
     check(st2 == 403, f"{q2} mit gesperrt: {st2}")
     st3 = rand_koppeln_versuch(q2, xff=q1)
-    check(st3 == 403, f"{q2} mit X-Forwarded-For {q1}: {st3} (cme-web hält die Anfrage für {q1})")
+    check(st3 == 403, f"{q2} mit X-Forwarded-For {q1}: {st3} (telrise hält die Anfrage für {q1})")
     return f"ok, push_key über https, http: {http_st}, Sperre nur für {q1}, XFF wirkungslos"
 
 
@@ -5400,7 +5400,7 @@ def rp5_notbetrieb_hinaus(lab):
     d = waehlen(r, ECHO)
     g = amt_neu(vorher)
     try:
-        check(len(g) == 1 and g[0][0] == "+496187999" and g[0][3] == "konto3" and f"sip:{NR3}@" in (g[0][2] + g[0][1]),
+        check(len(g) == 1 and g[0][0] == "+493027999" and g[0][3] == "konto3" and f"sip:{NR3}@" in (g[0][2] + g[0][1]),
               f"Amt sieht {g} im Notbetrieb")
         echo(d, "Notbetrieb hinaus: ")
     finally:
@@ -5447,7 +5447,7 @@ def rp6_notbetrieb_herein(lab):
         app = None
         if geraet:
             prid = secrets_hex(32)
-            app = app_draussen(lab, geraet, f";cme-srtp=1;pn-provider=apns;pn-prid={prid}:voip;pn-param=TEAM.app.voip")
+            app = app_draussen(lab, geraet, f";telrise-srtp=1;pn-provider=apns;pn-prid={prid}:voip;pn-param=TEAM.app.voip")
         push_leeren()
         rand_tunnel(False)
         vorher = len(rand_log("rand", "keine App für"))
@@ -5575,7 +5575,7 @@ def rp9_tunnel_stirbt_im_gespraech(lab):
 @randlauf
 def rp10_ersatz_zentrale(lab):
     """Leitung Rand 3 (Ersatz, nur eine Anmeldung): Tunnel weg -> Rand meldet nach RAND_ERSATZ_NACH ab, erst danach
-    meldet die Zentrale selbst an (nie beide); Anruf vom Amt kommt direkt an; Neustart von cme-web im Ersatz lässt die
+    meldet die Zentrale selbst an (nie beide); Anruf vom Amt kommt direkt an; Neustart von telrise im Ersatz lässt die
     Anmeldung stehen; Tunnel zurück -> Zentrale gibt ab, Rand meldet wieder an"""
     a = lab.phone("LABa")
     rand_tunnel(False)
@@ -5591,7 +5591,7 @@ def rp10_ersatz_zentrale(lab):
     check(folge[-1] == (HOST_IP,), f"Zentrale meldet nicht an: {folge}")
     check(() in folge and folge.index(()) < folge.index((HOST_IP,)), f"Reihenfolge der Anmeldungen: {folge}")
     check(all(len(x) <= 1 for x in folge), f"beide angemeldet: {folge}")
-    check(rand_log("web", "Ersatz Zentrale"), "cme-web meldet den Ersatz nicht")
+    check(rand_log("web", "Ersatz Zentrale"), "telrise meldet den Ersatz nicht")
     amt_ruft_rand("konto3")
     ra = a.wait_incoming(10)
     check(ra, "Ersatz: Tischtelefon klingelt nicht")
@@ -5606,9 +5606,9 @@ def rp10_ersatz_zentrale(lab):
     d.hangup()
     print("WEBNEU", flush=True)
     time.sleep(5)
-    warten(lambda: ruf_ok(), "cme-web kommt nicht wieder", 90)
+    warten(lambda: ruf_ok(), "telrise kommt nicht wieder", 90)
     time.sleep(30)
-    check(amt_aor("konto3") == [HOST_IP], f"nach Neustart von cme-web: {amt_aor('konto3')}")
+    check(amt_aor("konto3") == [HOST_IP], f"nach Neustart von telrise: {amt_aor('konto3')}")
     t1 = time.time()
     rand_tunnel(True)
     zurueck = []
@@ -5722,9 +5722,9 @@ def sip_roh(quelle: str, ziel: tuple[str, int], text: str, warten_s: float = 5) 
 
 @randlauf
 def rp12_faelschungen(lab):
-    """Fälschungen: INVITE mit Kürzel und X-CME-Quelle/X-CME-Amt-Leitung von einer fremden Adresse draußen (kein
+    """Fälschungen: INVITE mit Kürzel und X-Telrise-Quelle/X-Telrise-Amt-Leitung von einer fremden Adresse draußen (kein
     Anbieter) -> abgelehnt, nichts klingelt; App mit gefälschten Kopfzeilen -> wie ohne; aus dem Tunnel von einer
-    Standortadresse mit X-CME-Rand -> 403"""
+    Standortadresse mit X-Telrise-Rand -> 403"""
     a, r = lab.phone("LABa"), app_draussen(lab, "LABr")
     l3 = rand_leitung("Rand 3")
     k = kuerzel_rand("konto3")
@@ -5733,14 +5733,14 @@ def rp12_faelschungen(lab):
     inv = (f"INVITE sip:{k}@{RAND_NETZ}.5:5060 SIP/2.0\r\nVia: SIP/2.0/UDP {q}:@PORT@;branch=z9hG4bK{secrets_hex(6)};rport\r\n"
            f"Max-Forwards: 70\r\nFrom: <sip:+491701234567@amt.test>;tag=f1\r\nTo: <sip:{k}@amt.test>\r\n"
            f"Call-ID: {secrets_hex(8)}@x\r\nCSeq: 1 INVITE\r\nContact: <sip:x@{q}:@PORT@>\r\n"
-           f"X-CME-Quelle: {RAND_NETZ}.30:5060\r\nX-CME-Amt-Leitung: {l3}\r\nX-CME-Rand: leitung\r\n"
+           f"X-Telrise-Quelle: {RAND_NETZ}.30:5060\r\nX-Telrise-Amt-Leitung: {l3}\r\nX-Telrise-Rand: leitung\r\n"
            f"Content-Type: application/sdp\r\nContent-Length: {len(sdp)}\r\n\r\n{sdp}")
     st1 = sip_roh(q, (f"{RAND_NETZ}.5", 5060), inv)
     check(not st1 or re.match(r"SIP/2.0 4", st1), f"fremde Adresse mit Kürzel: {st1}")
     check(a.wait_incoming(4) is None, "fremde Adresse mit Kürzel: Tischtelefon klingelt")
     vorher = len(gesehen())
-    d = r.call(ECHO, extra=(f"X-CME-Quelle: {RAND_NETZ}.30:5060", f"X-CME-Amt-Leitung: {rand_leitung('Rand 4')}",
-                            "X-CME-Rand: leitung"))
+    d = r.call(ECHO, extra=(f"X-Telrise-Quelle: {RAND_NETZ}.30:5060", f"X-Telrise-Amt-Leitung: {rand_leitung('Rand 4')}",
+                            "X-Telrise-Rand: leitung"))
     check(d.wait_state("up", 10), f"App mit gefälschten Kopfzeilen: {d.state} {d.status}")
     g = amt_neu(vorher)
     check(len(g) == 1 and g[0][3] == "konto3", f"App mit Fälschung: Amt sieht {g}")
@@ -5748,7 +5748,7 @@ def rp12_faelschungen(lab):
     tunnel = "nicht geprüft (ohne Standort)"
     if os.environ.get("STANDORT"):
         aus = rand_sh(f"RANDFAELSCHUNG {l3}", "randfaelschung")
-        # X-CME-Rand gilt nur von der Tunneladresse des Rands; von einem Standort entfernt die Zentrale die Kopfzeilen,
+        # X-Telrise-Rand gilt nur von der Tunneladresse des Rands; von einem Standort entfernt die Zentrale die Kopfzeilen,
         # die Anfrage ist dann eine gewöhnliche des Standort-Proxys ohne Anmeldung (407) - wirkungslos wie 403
         check(re.search(r"SIP/2.0 40[37]", aus), f"aus dem Tunnel von einer Standortadresse: {aus.strip()}")
         check(a.wait_incoming(3) is None, "Fälschung aus dem Tunnel: Tischtelefon klingelt")
@@ -5932,7 +5932,7 @@ def bereit() -> None:
 
 # ---- Abläufe F: Fax ohne CME (Empfang, Senden über [raus], Grenzen) und J: Jitsi-Räume mit der Jigasi-Attrappe ----
 
-FAX_AMT = "06187995"                      # Faxgerät beim Amt (amt/extensions.conf, ReceiveFAX), E.164 +496187995
+FAX_AMT = "03027995"                      # Faxgerät beim Amt (amt/extensions.conf, ReceiveFAX), E.164 +493027995
 JIGASI = os.environ.get("JIGASI", "")     # Jigasi-Attrappe (jigasi/jigasi.py): SIP 5060, Steuerung HTTP 8099
 JIGASI_TON = 0x5B                         # Ton, den die Attrappe schickt
 RAUM_JID = "testraum@conference.jitsi.test"
@@ -5968,13 +5968,13 @@ def faxe() -> dict:
 def fax_senden(to: str, von: str) -> tuple[int, dict]:
     """POST /api/vmapps/fax/send mit einer einseitigen Test-PDF (multipart wie der Tab Fax), Ergebnis (Status, Antwort)"""
     pdf = minimal_pdf()
-    grenze = "----cmetest" + os.urandom(6).hex()
+    grenze = "----telrisetest" + os.urandom(6).hex()
     teile = [f'--{grenze}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
              for k, v in (("to", to), ("from", von), ("header", "Testanlage"))]
     teile.append(f'--{grenze}\r\nContent-Disposition: form-data; name="file"; filename="test.pdf"\r\n'
                  f"Content-Type: application/pdf\r\n\r\n".encode() + pdf + b"\r\n")
     r = urllib.request.Request(WEB + "/api/vmapps/fax/send", method="POST", data=b"".join(teile) + f"--{grenze}--\r\n".encode(),
-                               headers={"Content-Type": f"multipart/form-data; boundary={grenze}", "X-CME-Request": "1"})
+                               headers={"Content-Type": f"multipart/form-data; boundary={grenze}", "X-Telrise-Request": "1"})
     try:
         with urllib.request.urlopen(r, timeout=60) as a:
             return a.status, json.loads(a.read())
@@ -6057,7 +6057,7 @@ def f2_fax_senden(lab):
     job = auftrag_fertig(r["job"]["id"])
     check(job["status"] == "SUCCESS" and job["sent"] >= 1, f"Auftrag: {job['status']} {job.get('error')}, {job['sent']} Seiten")
     g = gesehen()
-    check(len(g) == 1 and g[0][0] == "+496187995" and NR1 in g[0][2] and g[0][3] == "konto1", f"beim Amt: {g}")
+    check(len(g) == 1 and g[0][0] == "+493027995" and NR1 in g[0][2] and g[0][3] == "konto1", f"beim Amt: {g}")
     warten(lambda: amt_faxe(), "das Amt meldet kein Fax", 10)
     st, seiten, _, art, _ = amt_faxe()[0]
     check(st == "SUCCESS" and int(seiten or 0) >= 1 and art == "audio", f"Amt: {st}, {seiten} Seiten, {art}")
@@ -6260,7 +6260,7 @@ def j4_jigasi_nur_intern(lab):
     raum_anlegen()
     try:
         ergebnisse = {}
-        for nummer in ("110", "112", "*98", "004930123456", "06187999", "200", "300", "8100", "8888"):
+        for nummer in ("110", "112", "*98", "004930123456", "03027999", "200", "300", "8100", "8888"):
             cid = jigasi_ruft(nummer)
             warten(lambda: jigasi_ruf(cid)["zustand"] == "ended", f"{nummer}: nicht abgelehnt", 10)
             r = jigasi_ruf(cid)
@@ -6273,7 +6273,7 @@ def j4_jigasi_nur_intern(lab):
         check(d, "LABa klingelt nicht")
         d.answer()
         warten(lambda: jigasi_ruf(cid)["zustand"] == "up", "Jigasi nicht verbunden", 5)
-        status = jigasi("POST", f"/refer/{cid}/06187999")["status"]
+        status = jigasi("POST", f"/refer/{cid}/03027999")["status"]
         check(status == 403, f"REFER: {status} statt 403")
         check("REFER" not in d.anfragen and d.state == "up", f"LABa: {d.state}, {d.anfragen}")
         check(gesehen() == [], f"beim Amt angekommen: {gesehen()}")
@@ -6286,10 +6286,10 @@ def j4_jigasi_nur_intern(lab):
 
 @jitsilauf
 def j5_gefaelschte_kopfzeilen(lab):
-    """LABa wählt 8888 mit gefälschtem X-CME-Room und X-CME-Ziel: Jigasi bekommt den Raum von 8888; LABa wählt jitsi:
+    """LABa wählt 8888 mit gefälschtem X-Telrise-Room und X-Telrise-Ziel: Jigasi bekommt den Raum von 8888; LABa wählt jitsi:
     kein Anruf bei Jigasi"""
     a = lab.phone("LABa")
-    d = a.call("8888", extra=("X-CME-Room: anderer@conference.jitsi.test", "X-CME-Ziel: 110"))
+    d = a.call("8888", extra=("X-Telrise-Room: anderer@conference.jitsi.test", "X-Telrise-Ziel: 110"))
     j = jigasi_angenommen("8888")
     check(j["raum"] == RAUM_JID, f"Raum {j['raum']!r} statt {RAUM_JID}")
     check(d.wait_state("up", 10), f"LABa nicht verbunden: {d.state} {d.status}")
@@ -6317,7 +6317,7 @@ def j6_raum_ueber_aufgezeichnete_leitung(lab):
         warten(ansage_spielt, "keine Ansage „wird aufgezeichnet“", 10)
         a = jigasi_angenommen("nach der Ansage", 30)
         check(a["raum"] == RAUM_JID, f"Raum {a['raum']!r}")
-        warten(lambda: len(laufende()) == 1, "cme-web kennt das Gespräch der Leitung nicht", 5)
+        warten(lambda: len(laufende()) == 1, "telrise kennt das Gespräch der Leitung nicht", 5)
         check(not laufende()[0]["recording"], f"im Raum läuft die Aufnahme der Leitung: {laufende()}")
         time.sleep(6)
         amt_legt_auf()
@@ -6361,12 +6361,12 @@ def j7_adressen(lab):
 
 
 # ---------- Rufnummer am Anschluss (N) ----------
-NR22 = "+4961871122"
+NR22 = "+4930271122"
 
 
 @amtslauf
 def n1_rufnummer_am_anschluss(lab):
-    """21 hat NR1 als eigene Rufnummer. 22 bekommt +4961871122 auf Leitung 1: das Amt ruft sie an, nur 22 klingelt;
+    """21 hat NR1 als eigene Rufnummer. 22 bekommt +4930271122 auf Leitung 1: das Amt ruft sie an, nur 22 klingelt;
     22 ruft hinaus mit ihr als Absender. Die Nummer der Gruppe 30 kann 22 nicht bekommen. Leer nimmt sie wieder weg."""
     a, c = lab.phone("LABa"), lab.phone("LABc")
     anschl = lambda nr: next(x for x in ruf("GET", "/api/anlage")["anschluesse"] if x["nummer"] == nr)
@@ -6497,7 +6497,7 @@ def t2_trace_leitung(lab):
 
 @scenario
 def t3_trace_aus(lab):
-    """Beenden schaltet Kamailio aus; Neustart von cme-web während eines Trace: Trace unterbrochen, Kamailio aus"""
+    """Beenden schaltet Kamailio aus; Neustart von telrise während eines Trace: Trace unterbrochen, Kamailio aus"""
     lab.phone("LABa")
     tid = trace_start("geraet", "laba")
     check("Enabled" in trace_kamailio(), f"an: {trace_kamailio()}")
@@ -6517,7 +6517,7 @@ def t3_trace_aus(lab):
     m = trace_meta(tid)
     check(m["zustand"] != "laeuft" and m["grund"] == "unterbrochen", f"nach dem Neustart: {m}")
     check(ruf("GET", "/api/sip-trace")["aktiv"] is None, "noch ein Trace aktiv")
-    check("Disabled" in trace_kamailio(), f"Kamailio nach dem Neustart von cme-web: {trace_kamailio()}")
+    check("Disabled" in trace_kamailio(), f"Kamailio nach dem Neustart von telrise: {trace_kamailio()}")
 
 
 @scenario
@@ -6568,7 +6568,7 @@ def t5_trace_gleiche_ip(lab):
 KI = os.environ.get("KI", "")             # Attrappe: Agent WS 9092, Home Assistant 8123, Steuerung 8097
 KI_TON = 0x5B                             # μ-law, den die Attrappe als Agent schickt
 FREMDE_NR = "+491709999999"               # Anrufer vom Amt, der nicht in der Liste steht
-APP = ";cme-srtp=1"                       # LABa und LABb melden sich als App (sonst gelten sie als Tischtelefone)
+APP = ";telrise-srtp=1"                       # LABa und LABb melden sich als App (sonst gelten sie als Tischtelefone)
 
 
 def ki(methode: str, pfad: str, daten=None):
@@ -6877,12 +6877,12 @@ def ke8_regeln(lab):
 
 @kilauf
 def ke9_nur_gefaelscht(lab):
-    """Gerät schickt X-CME-Nur: telefone selbst mit: Kamailio entfernt es, die App von 21 klingelt trotzdem"""
+    """Gerät schickt X-Telrise-Nur: telefone selbst mit: Kamailio entfernt es, die App von 21 klingelt trotzdem"""
     a, c = lab.phone("LABa", app=APP), lab.phone("LABc")
-    dc = c.call("21", extra=("X-CME-Nur: telefone",))
+    dc = c.call("21", extra=("X-Telrise-Nur: telefone",))
     da = a.wait_incoming(10)
     check(da, "die App klingelt nicht")
-    check(not da.invite.header("x-cme-nur"), f"X-CME-Nur kam am Gerät an: {da.invite.header('x-cme-nur')}")
+    check(not da.invite.header("x-telrise-nur"), f"X-Telrise-Nur kam am Gerät an: {da.invite.header('x-telrise-nur')}")
     dc.hangup()
     check(da.wait_state("ended"), "LABa klingelt weiter")
 

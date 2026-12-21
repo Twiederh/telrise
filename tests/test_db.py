@@ -12,29 +12,29 @@ def check(cond, msg):
 
 
 cfg = Path(tempfile.mkdtemp())
-(cfg / "cme-users.json").write_text('{"users": {"a": {"numbers": ["21"]}}}')
-(cfg / "cme-queues.json").write_text('{"queues": [')                      # abgeschnitten
-(cfg / "cme-apps.json").write_bytes(b'{"ivrs": "\xff"}')                  # kein UTF-8
+(cfg / "telrise-users.json").write_text('{"users": {"a": {"numbers": ["21"]}}}')
+(cfg / "telrise-queues.json").write_text('{"queues": [')                      # abgeschnitten
+(cfg / "telrise-apps.json").write_bytes(b'{"ivrs": "\xff"}')                  # kein UTF-8
 (cfg / "fremd.json").write_text('{"x": 1}')
 d = db.Db(cfg)
-check(d.get("cme-users", {})["users"]["a"]["numbers"] == ["21"], "JSON übernommen")
-check((cfg / "cme-users.json").exists(), "Datei bleibt als Sicherung liegen")
-check(sorted(d.import_errors) == ["cme-apps.json", "cme-queues.json"]
-      and d.get("cme-queues", {"x": 1}) == {"x": 1}, "kaputte Dateien gemeldet")
-check((cfg / "cme-queues.json").read_text() == '{"queues": [', "kaputte Datei unverändert")
+check(d.get("telrise-users", {})["users"]["a"]["numbers"] == ["21"], "JSON übernommen")
+check((cfg / "telrise-users.json").exists(), "Datei bleibt als Sicherung liegen")
+check(sorted(d.import_errors) == ["telrise-apps.json", "telrise-queues.json"]
+      and d.get("telrise-queues", {"x": 1}) == {"x": 1}, "kaputte Dateien gemeldet")
+check((cfg / "telrise-queues.json").read_text() == '{"queues": [', "kaputte Datei unverändert")
 check(d.get("fremd", None) is None, "fremde Datei bleibt draußen")
 check(d.get("phonebook", None) is None, "fehlende Datei: Vorgabe")
 
-d.put("cme-users", {"users": {}})
-(cfg / "cme-users.json").write_text('{"users": {"alt": {}}}')
-check(db.Db(cfg).get("cme-users", None) == {"users": {}}, "zweiter Start übernimmt die alte Datei nicht noch einmal")
-(cfg / "cme-queues.json").write_text('{"queues": [{"id": 1}]}')
+d.put("telrise-users", {"users": {}})
+(cfg / "telrise-users.json").write_text('{"users": {"alt": {}}}')
+check(db.Db(cfg).get("telrise-users", None) == {"users": {}}, "zweiter Start übernimmt die alte Datei nicht noch einmal")
+(cfg / "telrise-queues.json").write_text('{"queues": [{"id": 1}]}')
 e = db.Db(cfg)
-check(e.get("cme-queues", {}) == {"queues": [{"id": 1}]} and e.import_errors == ["cme-apps.json"],
+check(e.get("telrise-queues", {}) == {"queues": [{"id": 1}]} and e.import_errors == ["telrise-apps.json"],
       "reparierte Datei wird beim nächsten Start übernommen")
 
-x = d.get("cme-users", {}); x["users"]["b"] = {}
-check(d.get("cme-users", {}) == {"users": {}}, "get liefert eine Kopie")
+x = d.get("telrise-users", {}); x["users"]["b"] = {}
+check(d.get("telrise-users", {}) == {"users": {}}, "get liefert eine Kopie")
 vorgabe = {"a": []}
 d.get("gibtsnicht", vorgabe)["a"].append(1)
 check(vorgabe == {"a": []}, "auch die Vorgabe wird kopiert")
@@ -46,7 +46,7 @@ try:
 except TypeError:
     check(d.get("phonebook", {})["entries"][0]["name"] == "Jürgen Süß", "nicht speicherbarer Wert lässt den alten stehen")
 
-for f in cfg.glob("cme-web.db*"):
+for f in cfg.glob("telrise.db*"):
     check(oct(os.stat(f).st_mode)[-3:] == "600", f"Rechte 0600: {f.name}")
 c = d.connect()
 check(c.execute("PRAGMA foreign_keys").fetchone()[0] == 1 and c.execute("PRAGMA user_version").fetchone()[0] == 1
@@ -54,13 +54,13 @@ check(c.execute("PRAGMA foreign_keys").fetchone()[0] == 1 and c.execute("PRAGMA 
 check(db.open_db(cfg) is db.open_db(Path(str(cfg) + "/.")), "je Ordner ein Objekt")
 
 # kaputte Datei: Vorgaben dürfen den Inhalt nicht ersetzen, sonst gälte die reparierte Datei nicht mehr
-for what in (lambda: e.put("cme-apps", {}), lambda: e.get("cme-apps", {}, strict=True)):
+for what in (lambda: e.put("telrise-apps", {}), lambda: e.get("telrise-apps", {}, strict=True)):
     try:
         what()
         check(False, "kaputte Datei")
     except db.KaputteDatei as ex:
-        check("cme-apps.json" in str(ex) and isinstance(ex, OSError) and isinstance(ex, ValueError), "kaputte Datei: abgelehnt")
-check(len(e.problems()) == 1 and "cme-apps.json" in e.problems()[0], "Meldung für die Oberfläche")
+        check("telrise-apps.json" in str(ex) and isinstance(ex, OSError) and isinstance(ex, ValueError), "kaputte Datei: abgelehnt")
+check(len(e.problems()) == 1 and "telrise-apps.json" in e.problems()[0], "Meldung für die Oberfläche")
 
 # gleichzeitige Schreiber
 fehler = []
@@ -77,12 +77,12 @@ check(not fehler and all(d.get(f"t{i}", {}) == {"n": 49} for i in range(8)), f"8
 # Datenbank der ersten Fassung: Tabellen kommen dazu, Einstellungen bleiben
 import sqlite3
 alt = Path(tempfile.mkdtemp())
-v1 = sqlite3.connect(alt / "cme-web.db")
+v1 = sqlite3.connect(alt / "telrise.db")
 v1.executescript("""CREATE TABLE dokument (name TEXT PRIMARY KEY, inhalt TEXT NOT NULL, stand TEXT NOT NULL);
-    INSERT INTO dokument VALUES ('cme-users', '{"users": {"a": {}}}', 'x'); PRAGMA user_version = 1""")
+    INSERT INTO dokument VALUES ('telrise-users', '{"users": {"a": {}}}', 'x'); PRAGMA user_version = 1""")
 v1.close()
 a1 = db.Db(alt)
-check(a1.get("cme-users", {}) == {"users": {"a": {}}}, "Stand 1: Einstellungen bleiben")
+check(a1.get("telrise-users", {}) == {"users": {"a": {}}}, "Stand 1: Einstellungen bleiben")
 check([tuple(r) for r in a1.anlage().execute("SELECT id, name FROM standort")] == [(1, "Zentrale")]
       and a1.anlage().execute("PRAGMA user_version").fetchone()[0] == 13, "Stand 1 → 13: Tabellen und erster Standort")
 a1.anlage().execute("UPDATE standort SET name = 'Büro'"); a1.anlage().commit()
@@ -213,27 +213,27 @@ check(x9.execute("PRAGMA user_version").fetchone()[0] == 13 and x9.execute("SELE
       and "t38" in {r[1] for r in x9.execute("PRAGMA table_info(leitung)")}, "Stand 9 → 13: Tabelle fax und leitung.t38 dazu, Daten bleiben")
 
 # Stand 10 (vor den Kurznummern): Spalte rufnummer.kurz kommt dazu, Rufnummern bleiben
-x9.execute("INSERT INTO rufnummer (e164, leitung, ziel) VALUES ('+4961874191286', 1, '21')")
+x9.execute("INSERT INTO rufnummer (e164, leitung, ziel) VALUES ('+4930274191286', 1, '21')")
 ohne_kurz(x9)
 x9.execute("PRAGMA user_version = 10")
 x10 = db.Db(alt).anlage()
 check(x10.execute("PRAGMA user_version").fetchone()[0] == 13
-      and tuple(x10.execute("SELECT e164, kurz FROM rufnummer").fetchone()) == ("+4961874191286", None),
+      and tuple(x10.execute("SELECT e164, kurz FROM rufnummer").fetchone()) == ("+4930274191286", None),
       "Stand 10 → 13: Spalte rufnummer.kurz dazu, Rufnummern bleiben")
 
 # Stand 11 (Kurznummern): Kurznummern geleert, Anschluss mit genau einer Rufnummer bekommt sie als abgehend
 x10.execute("DELETE FROM anschluss")
 x10.execute("INSERT INTO anschluss (nummer, name, standort) VALUES ('21', 'A', 1), ('22', 'B', 1), ('23', 'C', 1)")
 x10.execute("UPDATE rufnummer SET kurz = '286'")
-x10.execute("INSERT INTO rufnummer (e164, leitung, ziel) VALUES ('+4961874191222', 1, '22'), ('+4961874191223', 1, '22')")
-x10.execute("UPDATE anschluss SET abgehend = '+4961874191286' WHERE nummer = '23'")
+x10.execute("INSERT INTO rufnummer (e164, leitung, ziel) VALUES ('+4930274191222', 1, '22'), ('+4930274191223', 1, '22')")
+x10.execute("UPDATE anschluss SET abgehend = '+4930274191286' WHERE nummer = '23'")
 ohne_rand(x10)
 x10.execute("PRAGMA user_version = 11")
 x11 = db.Db(alt).anlage()
 check(x11.execute("PRAGMA user_version").fetchone()[0] == 13
       and x11.execute("SELECT count(*) FROM rufnummer WHERE kurz IS NOT NULL").fetchone()[0] == 0
       and dict(x11.execute("SELECT nummer, abgehend FROM anschluss").fetchall())
-      == {"21": "+4961874191286", "22": None, "23": "+4961874191286"},
+      == {"21": "+4930274191286", "22": None, "23": "+4930274191286"},
       "Stand 11 → 13: kurz leer, eine Rufnummer → abgehend, zwei → nichts, vorhandenes abgehend bleibt")
 
 # Stand 12 (vor dem Rand-Proxy): Standortart, Leitungseigenschaften, „Im Notbetrieb an“ kommen dazu, Daten bleiben
@@ -247,7 +247,7 @@ check(x12.execute("PRAGMA user_version").fetchone()[0] == 13
       and tuple(x12.execute("SELECT name, mehrfach, ersatz, reserve FROM leitung").fetchone()) == ("Amt", 0, 0, 0)
       and x12.execute("SELECT t38 FROM leitung").fetchone()[0] == 1
       and [tuple(r) for r in x12.execute("SELECT e164, ziel, notbetrieb_an FROM rufnummer ORDER BY e164")]
-      == [("+4961874191222", "22", None), ("+4961874191223", "22", None), ("+4961874191286", "21", None)],
+      == [("+4930274191222", "22", None), ("+4930274191223", "22", None), ("+4930274191286", "21", None)],
       "Stand 12 → 13: art = standort, Leitungen ohne Mehrfach/Ersatz/Reserve, notbetrieb_an NULL, Daten bleiben")
 
 # Datenbank einer neueren Fassung nicht anfassen
@@ -265,25 +265,25 @@ class Gesperrt(db.Db):
     def _writable(self):
         return not self.zu
 sp = Path(tempfile.mkdtemp())
-(sp / "cme-users.json").write_text('{"users": {"a": {}}}')
+(sp / "telrise-users.json").write_text('{"users": {"a": {}}}')
 g = Gesperrt(sp)
-check(g.get("cme-users", {}) == {"users": {"a": {}}} and g.get("cme-conf", 7) == 7, "nicht beschreibbar: liest die Dateien")
+check(g.get("telrise-users", {}) == {"users": {"a": {}}} and g.get("telrise-conf", 7) == 7, "nicht beschreibbar: liest die Dateien")
 try:
-    g.put("cme-users", {})
+    g.put("telrise-users", {})
     check(False, "nicht beschreibbar: put")
 except OSError:
-    check(not (sp / "cme-web.db").exists(), "nicht beschreibbar: Speichern meldet einen Fehler")
+    check(not (sp / "telrise.db").exists(), "nicht beschreibbar: Speichern meldet einen Fehler")
 g.zu = False
-g.put("cme-conf", {"rooms": []})
-check(g.get("cme-users", {}) == {"users": {"a": {}}} and g.get("cme-conf", None) == {"rooms": []},
+g.put("telrise-conf", {"rooms": []})
+check(g.get("telrise-users", {}) == {"users": {"a": {}}} and g.get("telrise-conf", None) == {"rooms": []},
       "danach beschreibbar: Dateien übernommen, Speichern geht")
 
 # einzelnes Surrogat (gültiges JSON): darf den Start nicht verhindern
 su = Path(tempfile.mkdtemp())
-(su / "cme-users.json").write_text('{"n": "\\ud83d"}')
+(su / "telrise-users.json").write_text('{"n": "\\ud83d"}')
 (su / "phonebook.json").write_text('{"entries": []}')
-check(db.Db(su).get("cme-users", {}) == {"n": "\ud83d"} and db.Db(su).get("phonebook", None) == {"entries": []}, "einzelnes Surrogat")
-check(db.export(su, su / "x") and json.loads((su / "x" / "cme-users.json").read_text()) == {"n": "\ud83d"}, "… auch im Export")
+check(db.Db(su).get("telrise-users", {}) == {"n": "\ud83d"} and db.Db(su).get("phonebook", None) == {"entries": []}, "einzelnes Surrogat")
+check(db.export(su, su / "x") and json.loads((su / "x" / "telrise-users.json").read_text()) == {"n": "\ud83d"}, "… auch im Export")
 
 # Volume voll beim Umstieg: läuft mit den Dateien weiter, übernimmt später alles oder nichts
 import sqlite3
@@ -294,11 +294,11 @@ class Voll(db.Db):
             raise sqlite3.OperationalError("database or disk is full")
         super()._insert(c, name, value)
 vo = Path(tempfile.mkdtemp())
-(vo / "cme-users.json").write_text('{"users": {}}'); (vo / "phonebook.json").write_text('{"entries": [1]}')
+(vo / "telrise-users.json").write_text('{"users": {}}'); (vo / "phonebook.json").write_text('{"entries": [1]}')
 v = Voll(vo)
-check(v.get("phonebook", {}) == {"entries": [1]} and v.get("cme-users", {}) == {"users": {}}, "Volume voll: liest die Dateien")
+check(v.get("phonebook", {}) == {"entries": [1]} and v.get("telrise-users", {}) == {"users": {}}, "Volume voll: liest die Dateien")
 try:
-    v.put("cme-users", {"neu": 1}); check(False, "Volume voll: put")
+    v.put("telrise-users", {"neu": 1}); check(False, "Volume voll: put")
 except OSError:
     check(v.problems() != [], "Volume voll: Speichern abgelehnt, Meldung in der Oberfläche")
 v.voll = False
@@ -310,22 +310,22 @@ def export(*a):
     return subprocess.run([sys.executable, ROOT + "/db.py", "--export", *map(str, a)], capture_output=True, text=True)
 r = export(cfg, ziel)
 check(r.returncode == 0, f"Export {r.stderr}")
-check(all(json.loads((ziel / f"{n}.json").read_text()) == d.get(n, None) for n in ("cme-users", "phonebook", "cme-queues"))
-      and not (ziel / "cme-acme.json").exists(), "exportierte Dateien gleich dem Inhalt")
-check(oct(os.stat(ziel / "cme-users.json").st_mode)[-3:] == "600", "Export nur für cme-web lesbar")
+check(all(json.loads((ziel / f"{n}.json").read_text()) == d.get(n, None) for n in ("telrise-users", "phonebook", "telrise-queues"))
+      and not (ziel / "telrise-acme.json").exists(), "exportierte Dateien gleich dem Inhalt")
+check(oct(os.stat(ziel / "telrise-users.json").st_mode)[-3:] == "600", "Export nur für telrise lesbar")
 leer = Path(tempfile.mkdtemp())
-check(export(leer, ziel).returncode != 0 and not (leer / "cme-web.db").exists(), "Export ohne Datenbank: Fehler, nichts angelegt")
+check(export(leer, ziel).returncode != 0 and not (leer / "telrise.db").exists(), "Export ohne Datenbank: Fehler, nichts angelegt")
 
 # Die Tabellen für den Betrieb ohne CME kommen erst, wenn ihn jemand benutzt: Mit der CME muss die vorige Fassung von
-# cme-web die Datenbank weiter öffnen können (sie lehnt Stände über 1 ab)
+# telrise die Datenbank weiter öffnen können (sie lehnt Stände über 1 ab)
 alt = Path(tempfile.mkdtemp())
-(alt / "cme-users.json").write_text('{"users": {}}')
+(alt / "telrise-users.json").write_text('{"users": {}}')
 x = db.Db(alt)
 stand = lambda: x.connect().execute("PRAGMA user_version").fetchone()[0]
 check(stand() == 1, "Betrieb mit CME: Stand bleibt 1")
 check(x.anlage().execute("SELECT name FROM standort").fetchone()[0] == "Zentrale" and stand() == 13, "Betrieb ohne CME: Tabellen da")
-x.put("cme-conf", {"a": 1})
+x.put("telrise-conf", {"a": 1})
 y = db.Db(alt)
-check(y.get("cme-conf", {}) == {"a": 1} and y.anlage().execute("SELECT count(*) FROM standort").fetchone()[0] == 1 and stand() == 13,
+check(y.get("telrise-conf", {}) == {"a": 1} and y.anlage().execute("SELECT count(*) FROM standort").fetchone()[0] == 1 and stand() == 13,
       "erneutes Öffnen ändert nichts")
 print("alles ok")

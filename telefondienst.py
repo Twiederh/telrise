@@ -1,11 +1,11 @@
 """Telefondienste der Cisco-Telefone ohne CME (Voicemail, Aufnahme, Telefonbuch am Display, Pfade /ipphone/…).
 
-Weg: Telefon -> Dienst „cisco“ (HTTP 6970, Host-Netz, cisco_dienst.py) -> cme-web, Port CME_PHONE_PORT (8081, nicht
-veröffentlicht). Der Dienst nennt die Adresse des Telefons in X-CME-Telefon; die Kopfzeile gilt nur vom Docker-Gateway,
+Weg: Telefon -> Dienst „cisco“ (HTTP 6970, Host-Netz, cisco_dienst.py) -> telrise, Port TELRISE_PHONE_PORT (8081, nicht
+veröffentlicht). Der Dienst nennt die Adresse des Telefons in X-Telrise-Telefon; die Kopfzeile gilt nur vom Docker-Gateway,
 von HOST_IP oder vom eigenen Rechner, alle anderen Absender bekommen 403. Wohin der Dienst weiterreicht, schreibt
-cme-web in die Datei .telefondienst im Volume „cisco“ (der Dienst liefert sie nie aus).
+telrise in die Datei .telefondienst im Volume „cisco“ (der Dienst liefert sie nie aus).
 
-Das Telefon erkennt cme-web an der Adresse, unter der es bei Kamailio angemeldet ist (htable adr).
+Das Telefon erkennt telrise an der Adresse, unter der es bei Kamailio angemeldet ist (htable adr).
 """
 from __future__ import annotations
 
@@ -18,9 +18,9 @@ from pathlib import Path
 
 import traefik_dyn
 
-PORT = int(os.environ.get("CME_PHONE_PORT") or "8081")
+PORT = int(os.environ.get("TELRISE_PHONE_PORT") or "8081")
 DATEI = ".telefondienst"
-KOPF = "HTTP_X_CME_TELEFON"
+KOPF = "HTTP_X_TELRISE_TELEFON"
 
 
 def eigene_adresse(ziel: str) -> str:
@@ -129,7 +129,7 @@ def register(app, db, demo: bool) -> None:
         "settings": V["settings"], "mbid": lambda b: b, "host_ip": host_ip, "enabled": True,
         "lookup": lookup, "msg_path": V["msg_path"], "dial": waehlbar})
 
-    if demo or os.environ.get("CME_PHONE_PORT", "") == "0":
+    if demo or os.environ.get("TELRISE_PHONE_PORT", "") == "0":
         return
     import cisco_web
     eigene = eigene_adresse(host_ip)
@@ -138,7 +138,7 @@ def register(app, db, demo: bool) -> None:
         from waitress import serve
         try:
             serve(NurTelefone(app.wsgi_app, vertraut(host_ip, eigene)), host="0.0.0.0", port=PORT, threads=4,
-                  ident="cme-web-telefon")
+                  ident="telrise-telefon")
         except OSError as e:
             print(f"Telefondienste: Port {PORT} nicht verfügbar ({e})", flush=True)
 

@@ -1,13 +1,13 @@
 #!/bin/zsh
 # Baut libre (re), libg722, opus, OpenSSL und baresip statisch für Android (NDK) und die C-Schicht
-# cmesip/ als libcmesip.a. Gegenstück zu build.sh (Apple); Quellen kommen aus third_party/fetch.sh.
+# telrisesip/ als libtelrisesip.a. Gegenstück zu build.sh (Apple); Quellen kommen aus third_party/fetch.sh.
 #
 #   zsh third_party/build-android.sh                  arm64-v8a (Standard)
 #   ABI=x86_64 zsh third_party/build-android.sh       Emulator
 #
 # Voraussetzung: Android-SDK mit NDK 27.2.12479018 und CMake 3.22.1 unter ~/Library/Android/sdk
 #   (oder ANDROID_SDK_ROOT / ANDROID_NDK_HOME setzen).
-# Ergebnis: third_party/build/android/<abi>/libcmesip.a (Video-Teil über cmevideo_stub.c)
+# Ergebnis: third_party/build/android/<abi>/libtelrisesip.a (Video-Teil über telrisevideo_stub.c)
 set -eu
 cd "${0:A:h}"
 TP=$PWD
@@ -38,7 +38,7 @@ done
 [ -f $TOOLCHAIN ] || { echo "FEHLER: NDK nicht gefunden ($NDK)"; exit 1; }
 
 mkdir -p $P/lib $P/include $B
-rm -rf $B/re $B/baresip $B/opus $B/cmesip.o $B/cmevideo_stub.o
+rm -rf $B/re $B/baresip $B/opus $B/telrisesip.o $B/telrisevideo_stub.o
 echo "=== android $ABI (API $API, NDK $(basename $NDK))"
 
 common=(-G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
@@ -103,9 +103,9 @@ redefs=(${=$(sed -n 's/^C_DEFINES = //p' $B/re/CMakeFiles/re-objs.dir/flags.make
 
 # C-Schicht; Android hat keine Videoschicht, daher der Stub (wie unter Windows)
 $CC -O2 -fPIC -std=c11 -I$P/include/re -I$P/include -I$SRC/baresip/include ${redefs[@]} \
-  -c $TP/cmesip/cmesip.c -o $B/cmesip.o
-$CC -O2 -fPIC -I$P/include/re -I$P/include -I$SRC/baresip/include -I$TP/cmesip ${redefs[@]} \
-  -c $TP/cmesip/cmevideo_stub.c -o $B/cmevideo_stub.o
+  -c $TP/telrisesip/telrisesip.c -o $B/telrisesip.o
+$CC -O2 -fPIC -I$P/include/re -I$P/include -I$SRC/baresip/include -I$TP/telrisesip ${redefs[@]} \
+  -c $TP/telrisesip/telrisevideo_stub.c -o $B/telrisevideo_stub.o
 
 # alles in eine statische Bibliothek
 libs=($B/baresip/libbaresip.a $P/lib/libre.a $P/lib/libg722.a \
@@ -113,11 +113,11 @@ libs=($B/baresip/libbaresip.a $P/lib/libre.a $P/lib/libg722.a \
 libs+=($(find $B/baresip/modules -name '*.a'))
 # MRI-Skript: Archive zusammenführen (ADDLIB), Objekte einzeln (ADDMOD)
 {
-  echo "CREATE $B/libcmesip.a"
-  for o in $B/cmesip.o $B/cmevideo_stub.o; do echo "ADDMOD $o"; done
+  echo "CREATE $B/libtelrisesip.a"
+  for o in $B/telrisesip.o $B/telrisevideo_stub.o; do echo "ADDMOD $o"; done
   for a in $libs; do echo "ADDLIB $a"; done
   echo "SAVE"
   echo "END"
 } > $B/merge.mri
 $TCBIN/llvm-ar -M < $B/merge.mri
-echo "fertig: $B/libcmesip.a ($(du -h $B/libcmesip.a | cut -f1))"
+echo "fertig: $B/libtelrisesip.a ($(du -h $B/libtelrisesip.a | cut -f1))"

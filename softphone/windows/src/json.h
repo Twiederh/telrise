@@ -1,4 +1,4 @@
-// json.h – kleiner JSON-Leser/-Schreiber für die Antworten von cme-web (/client/v1/...).
+// json.h – kleiner JSON-Leser/-Schreiber für die Antworten von telrise (/client/v1/...).
 #pragma once
 #include <map>
 #include <memory>

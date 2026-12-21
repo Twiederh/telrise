@@ -3,8 +3,8 @@
 ## Warum
 
 Bisher baut der Proxy am Standort alles auf: HTTPS zur Zentrale (Kopplung, Abruf alle 60 s) und den
-WireGuard-Tunnel (Endpunkt `<SIP_GW_NAME>:51820`). In Thomas' Netz darf 192.168.2.0/24 (proxy.wiederhol.de)
-kein anderes Netz erreichen, die Zentrale telefon2 (192.168.11.112) erreicht den Proxy aber. Der Nutzer will,
+WireGuard-Tunnel (Endpunkt `<SIP_GW_NAME>:51820`). In Max' Netz darf 192.168.30.0/24 (proxy.example.com)
+kein anderes Netz erreichen, die Zentrale telefon2 (192.168.20.112) erreicht den Proxy aber. Der Nutzer will,
 dass in solchen Netzen die Zentrale die Verbindung aufbaut (Entscheidung 18.12.).
 
 ## Ziele, Nicht-Ziele
@@ -31,8 +31,8 @@ dass in solchen Netzen die Zentrale die Verbindung aufbaut (Entscheidung 18.12.)
 - **Kopplungscode mit Adresse:** Die Zentrale vergibt die Tunneladresse schon beim Erzeugen des Codes (reserviert für
   den Standort), leitet den vorläufigen Schlüssel ab und schreibt einen Peer mit `Endpoint = <adresse>`,
   `PersistentKeepalive = 25`, `AllowedIPs = <wg_ip>/32`. Der Peer verschwindet, wenn der Code abläuft, verworfen oder
-  benutzt wird (cme-web schreibt die Peers spätestens 60 s nach Ablauf neu).
-- **Ableitung:** privater Schlüssel = sha256(`"cme-standort-vorlaeufig\0" + code`) (32 Byte, WireGuard klemmt selbst),
+  benutzt wird (telrise schreibt die Peers spätestens 60 s nach Ablauf neu).
+- **Ableitung:** privater Schlüssel = sha256(`"telrise-standort-vorlaeufig\0" + code`) (32 Byte, WireGuard klemmt selbst),
   öffentlicher = X25519. Zentrale mit `cryptography`, Proxy mit openssl wie `wg_schluessel` in install.sh.
 - **Befehl:** `… | sudo bash -s -- --standort <Code> --zentrale-verbindet <Schlüssel der Zentrale>@<Tunneladresse>`.
   Kein Name der Zentrale nötig. Proxy: vorläufigen Schlüssel setzen, nur `wg` starten (fester ListenPort 51820,
@@ -41,12 +41,12 @@ dass in solchen Netzen die Zentrale die Verbindung aufbaut (Entscheidung 18.12.)
   (gleiche Adresse, Endpoint, Keepalive), der Proxy schaltet auf seinen Schlüssel um, dann der Rest des Stacks.
 - **Abruf:** `standort_abruf.py` nimmt `zentrale_url = http://<WG_NETZ>.1:<Port>`; HTTP ist nur an die Tunneladresse
   der Zentrale erlaubt (der Tunnel verschlüsselt), sonst weiter nur HTTPS.
-- **Zentrale, Weg durch den Tunnel:** aus `cme-wg` nur TCP auf den festen Port für cme-web (nur
+- **Zentrale, Weg durch den Tunnel:** aus `telrise-wg` nur TCP auf den festen Port für telrise (nur
   `/client/v1/standort/koppeln` und `/daten`), dazu wie bisher SIP 5060 und RTP. Technischer Weg (DNAT im Dienst
   `wg` o. Ä.) bleibt dem Umsetzer; alles andere aus dem Tunnel bleibt gesperrt.
 - **Statusseite, Mail, Notbetrieb, Entkoppeln:** unverändert.
 
 ## Dem Umsetzer überlassen
 
-Name des Ports durch den Tunnel, wie cme-web Pfade außer den zwei Standort-Pfaden aus dem Tunnel abweist,
+Name des Ports durch den Tunnel, wie telrise Pfade außer den zwei Standort-Pfaden aus dem Tunnel abweist,
 Zeitpunkt des Neuschreibens der Peers, Form der Prüfung der Adresse.

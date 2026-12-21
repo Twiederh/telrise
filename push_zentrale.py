@@ -1,7 +1,7 @@
 """
 push_zentrale.py - Zentraler Push-Dienst (Installation B4, nur ohne CME)
 
-Installationen ohne eigenen APNs-Schlüssel wecken iPhones über den zentralen Push-Dienst (PUSH_ZENTRALE_URL). cme-web
+Installationen ohne eigenen APNs-Schlüssel wecken iPhones über den zentralen Push-Dienst (PUSH_ZENTRALE_URL). telrise
 verwaltet den Schlüssel der Installation (DB-Dokument push-zentrale {"schluessel", "name", "meldung_an"}) und legt ihn
 für den örtlichen Relay in <PHONEAPP_DATA_DIR>/zentrale/zentrale.json ab (0600, atomar). Die Wache prüft den Dienst
 alle PRUEF_TAKT s (GET /health, dann GET /v1/ich mit dem Schlüssel: merkt so auch einen gesperrten Schlüssel), meldet
@@ -27,7 +27,7 @@ import acme
 import jitsi
 from db import open_db
 
-log = logging.getLogger("cme-web.push-zentrale")
+log = logging.getLogger("telrise.push-zentrale")
 
 RE_SCHLUESSEL = re.compile(r"^cpz1\.[0-9a-f]{8}\.[A-Za-z0-9_-]{43}$")
 DOKUMENT = "push-zentrale"
@@ -108,8 +108,8 @@ def schluessel(db) -> str | None:
 
 
 def empfaenger(db) -> str:
-    """Empfänger der Mails zu Ausfällen: „Meldung an“ der Push-Karte, sonst die E-Mail aus cme-acme (leer: niemand)"""
-    acme = db.get("cme-acme", {})
+    """Empfänger der Mails zu Ausfällen: „Meldung an“ der Push-Karte, sonst die E-Mail aus telrise-acme (leer: niemand)"""
+    acme = db.get("telrise-acme", {})
     return (str(_dokument(db).get("meldung_an", "")).strip()
             or str(acme.get("email", "") if isinstance(acme, dict) else "").strip())
 

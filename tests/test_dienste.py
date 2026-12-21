@@ -3,15 +3,15 @@ Start: tests/run.sh test_dienste"""
 import json, os, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
 os.environ.pop("CME_HOST", None)
 os.environ["MENUE_SPRACHE_ERSATZ"] = "1"
 os.environ.update(SPRACHE_HOST="127.0.0.1", SPRACHE_PORT="9")
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 import anlage_asterisk
-import cme_web
+import telrise
 import dienste
 from flask import Flask
 
@@ -59,8 +59,8 @@ class Attrappe(BaseHTTPRequestHandler):
                 return self.antwort(verhalten["versionen"], {"fehler": "Versionen nicht abrufbar: kein Netz"})
             return self.antwort(200, {"versionen": [{"sha": SHA, "datum": "2026-12-16T10:00:00Z", "titel": "neu"}], "aktuell": "a" * 40})
         if self.path == "/sperren":
-            return self.antwort(200, {"zeit": 1, "an": True, "jails": ["cme-web"], "versuche": [],
-                                      "sperren": [{"jail": "cme-web", "ip": "203.0.113.5", "seit": 1, "bis": 2}]})
+            return self.antwort(200, {"zeit": 1, "an": True, "jails": ["telrise"], "versuche": [],
+                                      "sperren": [{"jail": "telrise", "ip": "203.0.113.5", "seit": 1, "bis": 2}]})
         if self.path == "/sicherungen":
             return self.antwort(200, {"sicherungen": [{"name": "x.tar.gz", "groesse": 10, "zeit": "2026-12-16T09:00:00+01:00"}]})
         if self.path.startswith("/protokoll/"):
@@ -101,7 +101,7 @@ check(leer.test_client().get("/api/dienste").status_code == 404, "ohne AGENT_URL
 os.environ.update(AGENT_URL=URL, AGENT_TOKEN=TOKEN)
 anlage_asterisk.ami_verbindung = lambda: type("A", (), {"command": lambda s, c: ""})()
 anlage_asterisk.Halten.start = lambda self: None
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 app.config["MODULE_ABGLEICH"].join(5)     # modul.py fragt beim Start einmal /status
 gesehen.clear()

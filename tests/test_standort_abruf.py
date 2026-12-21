@@ -263,9 +263,9 @@ rand_block = {
             {"geraet": "MOBcarl", "nummer": "23", "ha1": "e" * 32}],
     "leitungen": [{"id": 1, "kuerzel": "k" * 16, "server": "sip.example.test", "port": 5060, "transport": "udp",
                    "benutzer": "konto", "kennwort": PROVIDER, "format": "e164", "gerufen": "to", "mehrfach": 1,
-                   "ersatz": 0, "nummern": ["+496187990"]}],
-    "anschluesse": [{"nummer": "21", "abgehend": "+496187990", "ausland": 0, "apps": ["MOBanna"]}],
-    "rufnummern": [{"nummer": "+496187990", "anschluss": "21", "notbetrieb_an": None}],
+                   "ersatz": 0, "nummern": ["+493027990"]}],
+    "anschluesse": [{"nummer": "21", "abgehend": "+493027990", "ausland": 0, "apps": ["MOBanna"]}],
+    "rufnummern": [{"nummer": "+493027990", "anschluss": "21", "notbetrieb_an": None}],
     "push": {"zentrale_url": "https://push.example.test", "schluessel": "cpz1.0123abcd." + "A" * 43},
     "geraete_schluessel": {"0f0e": "c2NobHVlc3NlbA=="},
     "domains": {"modus": "alle", "liste": []},
@@ -304,10 +304,10 @@ check(json.loads((rd / "notbetrieb.json").read_text()) == rand_block["notbetrieb
 check(json.loads((rd / "name.json").read_text()) == {"sip_gw_name": "sip.example.test", "sip_domain": "anlage.test",
                                                      "eigene_domains": ["example.test", "zweite.test"]}, "name.json")
 check((rd / "tls" / "cert.pem").read_text() == ZERT and (rd / "tls" / "key.pem").read_text() == SCHL, "Zertifikat und Schlüssel")
-# Traefik: dynamische Datei mit dem Zertifikat als Inhalt, Ziel cme-web der Zentrale durch den Tunnel
-tdat = rd / "traefik" / "cme.yml"
+# Traefik: dynamische Datei mit dem Zertifikat als Inhalt, Ziel telrise der Zentrale durch den Tunnel
+tdat = rd / "traefik" / "telrise.yml"
 check(tdat.is_file() and _stat.S_IMODE(tdat.stat().st_mode) == 0o600 and _stat.S_IMODE(tdat.parent.stat().st_mode) == 0o700,
-      "traefik/cme.yml 0600, Ordner 0700")
+      "traefik/telrise.yml 0600, Ordner 0700")
 check(tdat.stat().st_uid == os.geteuid() and tdat.parent.stat().st_uid == os.geteuid(),
       "traefik/: gehört dem Abruf (Traefik am Rand liest als root ohne weitere Rechte)")
 tj = json.loads(tdat.read_text())
@@ -326,7 +326,7 @@ alles = aus_r.getvalue()
 for g, name in ((PROVIDER, "Provider-Kennwort"), (APNS, "APNs"), (SCHL, "TLS-Schlüssel"), ("0123456789abcdef0123456789abcdef", "HA1")):
     check(g not in alles, f"{name} nicht im Protokoll")
 # nur bei Änderung schreiben
-zeiten = {n: (rd / n).stat().st_mtime_ns for n in (*namen, "traefik/cme.yml")}
+zeiten = {n: (rd / n).stat().st_mtime_ns for n in (*namen, "traefik/telrise.yml")}
 SCHLAF(0.05)
 abruf.abrufen()
 check(all((rd / n).stat().st_mtime_ns == t for n, t in zeiten.items()), "unverändert: keine Datei neu geschrieben")

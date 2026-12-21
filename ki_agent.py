@@ -2,9 +2,9 @@
 Echtzeit-Sprachmodell (OpenAI Realtime oder Gemini Live).
 
 Protokoll wie Twilio Media Streams (connected, start, media, mark, clear, stop) plus eigene Nachrichten:
-  Brücke → Agent: cme.konfig (Modell, Stimme, Schlüssel, Anweisung, Begrüßung), cme.ergebnis (Antwort auf ein Werkzeug)
-  Agent → Brücke: cme.bereit (Pipeline läuft, Modell verbunden), cme.werkzeug (verfuegbar, zu_hause, handy, nachricht)
-Die Werkzeuge entscheidet und führt cme-web aus (ki_empfang.py); hier wird nur weitergereicht.
+  Brücke → Agent: telrise.konfig (Modell, Stimme, Schlüssel, Anweisung, Begrüßung), telrise.ergebnis (Antwort auf ein Werkzeug)
+  Agent → Brücke: telrise.bereit (Pipeline läuft, Modell verbunden), telrise.werkzeug (verfuegbar, zu_hause, handy, nachricht)
+Die Werkzeuge entscheidet und führt telrise aus (ki_empfang.py); hier wird nur weitergereicht.
 
 Kein Protokoll von Ton, Text, Werkzeug-Argumenten oder Schlüsseln: Pipecat schreibt über loguru, das hier nur Stufe und
 Modul ausgibt, nie die Meldung. Eigene Zeilen: „Sitzung <callSid[:8]> <modell> <Dauer> s“ und Fehlerklassen."""
@@ -18,15 +18,15 @@ from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 from pipecat.serializers.twilio import TwilioFrameSerializer
 
 PORT = int(os.environ.get("KI_AGENT_PORT", "9092") or 9092)
-WERKZEUG_ZEIT = 90.0            # so lange wartet ein Werkzeug auf cme.ergebnis (Klingeln plus Ankündigung)
-BEREIT_ZEIT = 2.5               # ki_empfang wartet 3 s auf cme.bereit
-ANFANG_ZEIT = 5.0               # start und cme.konfig müssen binnen 5 s kommen
+WERKZEUG_ZEIT = 90.0            # so lange wartet ein Werkzeug auf telrise.ergebnis (Klingeln plus Ankündigung)
+BEREIT_ZEIT = 2.5               # ki_empfang wartet 3 s auf telrise.bereit
+ANFANG_ZEIT = 5.0               # start und telrise.konfig müssen binnen 5 s kommen
 ANSAGE_MAX = 200
 
-BEGRUESSUNG = "Hallo, willkommen bei den Wiederholds. Hier spricht der digitale Assistent."
+BEGRUESSUNG = "Hallo, willkommen bei den Musters. Hier spricht der digitale Assistent."
 FRAGE = "Wen möchten Sie sprechen?"
 
-STANDARD = """Du bist der digitale Telefonassistent der Familie Wiederhold. Du nimmst Anrufe entgegen und verbindest.
+STANDARD = """Du bist der digitale Telefonassistent der Familie Muster. Du nimmst Anrufe entgegen und verbindest.
 Sprich Deutsch, siez den Anrufer, antworte kurz und freundlich, höchstens zwei Sätze am Stück.
 Ablauf: Frag, wen der Anrufer sprechen möchte. Prüf mit dem Werkzeug verfuegbar, ob die Person verfügbar ist. Ist sie \
 verfügbar, sag kurz, dass du verbindest, und ruf zu_hause auf. Ist sie nicht verfügbar oder nimmt niemand an, biete an: \
@@ -94,7 +94,7 @@ def werkzeuge(personen: list[str]) -> list[FunctionSchema]:
 
 
 class Werkzeuge:
-    """Reicht Werkzeug-Aufrufe des Modells als cme.werkzeug an die Brücke und wartet auf cme.ergebnis"""
+    """Reicht Werkzeug-Aufrufe des Modells als telrise.werkzeug an die Brücke und wartet auf telrise.ergebnis"""
 
     def __init__(self, senden: Callable[[dict], Awaitable[None]], zeit: float = WERKZEUG_ZEIT):
         self._senden, self.zeit = senden, zeit
@@ -105,7 +105,7 @@ class Werkzeuge:
         fut = asyncio.get_running_loop().create_future()
         self._offen[wid] = fut
         try:
-            await self._senden({"event": "cme.werkzeug", "id": wid, "name": params.function_name,
+            await self._senden({"event": "telrise.werkzeug", "id": wid, "name": params.function_name,
                                 "args": dict(params.arguments or {})})
             r = await asyncio.wait_for(fut, self.zeit)
         except asyncio.TimeoutError:
@@ -135,7 +135,7 @@ class KiSerializer(TwilioFrameSerializer):
         except (TypeError, ValueError):
             return []
         ereignis = str(m.get("event", "")) if isinstance(m, dict) else ""
-        if ereignis == "cme.ergebnis":
+        if ereignis == "telrise.ergebnis":
             self._werkzeuge.ergebnis(m)
             return []
         if ereignis.startswith("cme."):
@@ -157,7 +157,7 @@ async def verbunden_warten(llm, fehler: asyncio.Event, zeit: float = BEREIT_ZEIT
 
 
 class Bereit(FrameProcessor):
-    """Meldet cme.bereit, wenn der StartFrame das Modell passiert hat und das Modell verbunden ist; sonst Abbruch"""
+    """Meldet telrise.bereit, wenn der StartFrame das Modell passiert hat und das Modell verbunden ist; sonst Abbruch"""
 
     def __init__(self, llm, fehler: asyncio.Event, senden: Callable[[dict], Awaitable[None]],
                  abbrechen: Callable[[], Awaitable[None]]):
@@ -167,7 +167,7 @@ class Bereit(FrameProcessor):
 
     async def _melden(self):
         if await verbunden_warten(self._llm, self._fehler):
-            await self._senden({"event": "cme.bereit"})
+            await self._senden({"event": "telrise.bereit"})
         else:
             await self._abbrechen()
 
@@ -214,14 +214,14 @@ def llm_bauen(konfig: dict, anw: str):
 
 
 async def anfang_lesen(ws, zeit: float = ANFANG_ZEIT) -> tuple[dict, dict]:
-    """start und cme.konfig (vorher connected), Reihenfolge wie ki_bruecke.starten"""
+    """start und telrise.konfig (vorher connected), Reihenfolge wie ki_bruecke.starten"""
     async def lesen():
         start = konfig = None
         while start is None or konfig is None:
             m = json.loads(await ws.receive_text())
             if m.get("event") == "start":
                 start = m
-            elif m.get("event") == "cme.konfig":
+            elif m.get("event") == "telrise.konfig":
                 konfig = m
         return start, konfig
     return await asyncio.wait_for(lesen(), zeit)
@@ -271,7 +271,7 @@ async def sitzung(ws) -> None:
 
         @worker.event_handler("on_pipeline_error")
         async def pipeline_fehler(_w, frame):
-            # Verbindung zum Modell gescheitert oder abgerissen: Sitzung beenden, cme-web macht den Rückfall
+            # Verbindung zum Modell gescheitert oder abgerissen: Sitzung beenden, telrise macht den Rückfall
             print(f"KI-Agent: Sitzung {call[:8]} Modellfehler {getattr(frame, 'category', '') or 'unbekannt'}",
                   file=_STROM, flush=True)
             fehler.set()

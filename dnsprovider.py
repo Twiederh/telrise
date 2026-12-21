@@ -1,7 +1,7 @@
 """
 dnsprovider.py - SRV-Einträge der SIP-Domains beim DNS-Anbieter anlegen (Tab Einrichtung)
 
-Zugangsdaten und Anbieter kommen aus den Einstellungen für das Gateway-Zertifikat (acme.py, cme-acme.json),
+Zugangsdaten und Anbieter kommen aus den Einstellungen für das Gateway-Zertifikat (acme.py, telrise-acme.json),
 also dieselben wie für lego. Angelegt werden nur Einträge, die ganz fehlen; falsche Einträge bleiben unangetastet
 (die Statusseite zeigt sie, ändern muss man sie selbst).
 
@@ -145,7 +145,7 @@ def client(settings: dict, post=http_post, sleep=time.sleep):
         return Kas(env.get("ALL_INKL_LOGIN", "").strip(), env.get("ALL_INKL_PASSWORD", ""), post, sleep)
     if not prov:
         raise DnsProviderError("Kein DNS-Anbieter eingetragen (Tab Softphone → Zertifikat für das SIP-Gateway).")
-    raise DnsProviderError(f"Anbieter „{prov}“ kann cme-web nicht selbst ändern (nur {', '.join(SUPPORTED.values())}).")
+    raise DnsProviderError(f"Anbieter „{prov}“ kann telrise nicht selbst ändern (nur {', '.join(SUPPORTED.values())}).")
 
 
 def ready(settings: dict) -> tuple[bool, str]:

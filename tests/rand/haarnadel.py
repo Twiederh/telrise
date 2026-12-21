@@ -1,6 +1,6 @@
 # Haarnadel am Rand: App (TLS) -> Rand -> Zentrale (Attrappe) -> derselbe Anruf zurück an den Rand -> Gegenstelle X (TLS)
 import os, socket, ssl, threading, time, re, hashlib, uuid
-# HN_MODUS: leer = Geheimnis für cme-a fehlt; rr = Zentrale schickt die Haarnadel mit Record-Route
+# HN_MODUS: leer = Geheimnis für telrise-a fehlt; rr = Zentrale schickt die Haarnadel mit Record-Route
 MODUS = os.environ.get("HN_MODUS", "")
 OEFF, WG, Z, APP, DRITT, X = "203.0.113.5", "10.99.0.3", "10.99.0.1", "198.51.100.50", "198.51.100.51", "203.0.113.9"
 NEU = "198.51.100.52"     # neue Adresse der App im Gespräch
@@ -59,7 +59,7 @@ def zentrale(sock, msg):
         return
     m = erste.split(" ")[0]
     if m == "ACK": return
-    if m == "INVITE" and ";tag=" not in hdr(msg, "To")[0] and "X-CME-Rand: app" in msg:
+    if m == "INVITE" and ";tag=" not in hdr(msg, "To")[0] and "X-Telrise-Rand: app" in msg:
         z["app_inv"], z["app_sock"] = msg, sock
         sock.sendall(antwort(msg, 100, "Trying").encode())
         # Haarnadel: derselbe Anruf (Call-ID, From-Tag) an die Adresse über den Rand
@@ -67,8 +67,8 @@ def zentrale(sock, msg):
         threading.Thread(target=lesen, args=(hn, zentrale, "Zentrale<-Rand(hn)"), daemon=True).start()
         inv = (f"INVITE sip:x@{X} SIP/2.0\r\nVia: SIP/2.0/TCP {Z}:5060;branch=z9hG4bKzh{uuid.uuid4().hex[:8]}\r\nMax-Forwards: 69\r\n"
                f"From: {hdr(msg,'From')[0]}\r\nTo: {hdr(msg,'To')[0]}\r\nCall-ID: {CI}\r\nCSeq: 1 INVITE\r\n"
-               f"Contact: <sip:atpsh-1@{Z}:5060;transport=tcp>\r\nX-CME-Ziel-Uri: sip:x@{X}\r\n"
-               + (f"Record-Route: <sip:{WG};transport=tcp;lr;cme-a=0123456789abcdef>\r\n" if MODUS == "rr" else "") +
+               f"Contact: <sip:atpsh-1@{Z}:5060;transport=tcp>\r\nX-Telrise-Ziel-Uri: sip:x@{X}\r\n"
+               + (f"Record-Route: <sip:{WG};transport=tcp;lr;telrise-a=0123456789abcdef>\r\n" if MODUS == "rr" else "") +
                f"Content-Type: application/sdp\r\nContent-Length: {len(SDP(Z))}\r\n\r\n{SDP(Z)}")
         z["hn"] = hn; hn.sendall(inv.encode())
         return
@@ -155,18 +155,18 @@ def senden_und_antwort(src, text, cseqm):
         time.sleep(0.05)
     return "(keine Antwort)", s
 def zentrale_bekam(m, art, ab):
-    return [w for w, msg in log[ab:] if w.startswith("Zentrale") and msg.startswith(m + " ") and f"X-CME-Rand: {art}" in msg]
+    return [w for w, msg in log[ab:] if w.startswith("Zentrale") and msg.startswith(m + " ") and f"X-Telrise-Rand: {art}" in msg]
 ergebnis = True
 def pruefe(name, cond, info=""):
     global ergebnis; ergebnis &= bool(cond); print(("OK  " if cond else "FEHL"), name, info)
 if MODUS == "leer":
-    pruefe("ohne Geheimnis: Route der App ohne cme-a", ";cme-a=" not in app_route, app_route.replace("\r\n", " | "))
+    pruefe("ohne Geheimnis: Route der App ohne telrise-a", ";telrise-a=" not in app_route, app_route.replace("\r\n", " | "))
     n = len(log)
     a, _ = senden_und_antwort(APP, app_req(None, APP, "INVITE", 3, "lr3", SDP_S), "INVITE")
     pruefe("ohne Geheimnis: re-INVITE der App abgelehnt", "404" in a and not zentrale_bekam("INVITE", "app", n), a)
     a, _ = senden_und_antwort(APP, app_req(None, APP, "INVITE", 4, "lr4", SDP_S,
-                                           route=app_route.replace(">", ";cme-a=>", 1)), "INVITE")
-    pruefe("ohne Geheimnis: leeres cme-a abgelehnt", "404" in a and not zentrale_bekam("INVITE", "app", n), a)
+                                           route=app_route.replace(">", ";telrise-a=>", 1)), "INVITE")
+    pruefe("ohne Geheimnis: leeres telrise-a abgelehnt", "404" in a and not zentrale_bekam("INVITE", "app", n), a)
     print("ALLE OK" if ergebnis else "FEHLER")
     raise SystemExit(0 if ergebnis else 1)
 # 2 re-INVITE (Halten) der App
@@ -180,13 +180,13 @@ pruefe("re-INVITE der Gegenstelle", a.startswith("SIP/2.0 200") and zentrale_bek
 # 4 Fälschungen von dritter Adresse (beide Teile)
 n0 = len(log)
 a, _ = senden_und_antwort(DRITT, x_req(DRITT, "INFO", 3, "d1"), "INFO"); pruefe("Dritter mit Route der Gegenstelle", "404" in a, a)
-ohne_a = re.sub(r";cme-a=[0-9a-f]+", "", app_route)
-pruefe("Route der App trägt cme-a", ohne_a != app_route)
-a, _ = senden_und_antwort(DRITT, app_req(None, DRITT, "INFO", 4, "d2", route=ohne_a), "INFO"); pruefe("Dritter mit Route der App ohne cme-a", "404" in a, a)
-falsch = re.sub(r";cme-a=[0-9a-f]+", ";cme-a=0123456789abcdef", app_route)
-a, _ = senden_und_antwort(X, app_req(None, X, "INFO", 5, "d3", route=falsch), "INFO"); pruefe("Gegenstelle mit erfundenem cme-a", "404" in a, a)
-ohne_z = re.sub(r";cme-z=1", "", x_route)
-a, _ = senden_und_antwort(X, x_req(X, "INFO", 6, "d5", route=ohne_z), "INFO"); pruefe("Gegenstelle ohne cme-z (Teil der App)", "404" in a, a)
+ohne_a = re.sub(r";telrise-a=[0-9a-f]+", "", app_route)
+pruefe("Route der App trägt telrise-a", ohne_a != app_route)
+a, _ = senden_und_antwort(DRITT, app_req(None, DRITT, "INFO", 4, "d2", route=ohne_a), "INFO"); pruefe("Dritter mit Route der App ohne telrise-a", "404" in a, a)
+falsch = re.sub(r";telrise-a=[0-9a-f]+", ";telrise-a=0123456789abcdef", app_route)
+a, _ = senden_und_antwort(X, app_req(None, X, "INFO", 5, "d3", route=falsch), "INFO"); pruefe("Gegenstelle mit erfundenem telrise-a", "404" in a, a)
+ohne_z = re.sub(r";telrise-z=1", "", x_route)
+a, _ = senden_und_antwort(X, x_req(X, "INFO", 6, "d5", route=ohne_z), "INFO"); pruefe("Gegenstelle ohne telrise-z (Teil der App)", "404" in a, a)
 a, _ = senden_und_antwort(APP, x_req(APP, "INFO", 7, "d4"), "INFO"); pruefe("App über den Teil der Gegenstelle", "404" in a, a)
 pruefe("Abgelehntes nicht im Tunnel", not [w for w, m in log[n0:] if w.startswith("Zentrale") and m.startswith("INFO ")])
 # 5 App wechselt die Adresse (Mobilnetz -> WLAN): Halten und BYE gehen weiter

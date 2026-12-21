@@ -2,38 +2,38 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** „telefon“ (192.168.11.111) wird die dauerhafte Anlage ohne CME, mit allen Anschlüssen, einem App-Testgerät
+**Goal:** „telefon“ (192.168.20.111) wird die dauerhafte Anlage ohne CME, mit allen Anschlüssen, einem App-Testgerät
 und einem Gigaset-Konto auf 283, den Cisco-Dateien der CME und vorbereiteten Leitungen – ohne die CME oder die
 laufenden Geräte anzufassen.
 
 **Architecture:** Überwiegend Betrieb, kaum Code. Die Testanlage auf „telefon“ (`~/anlage`,
 `docker-compose.anlage.yml`, ohne Agent) wird nach einer Sicherung durch eine Installation per
-`installation/install.sh` ersetzt (`/opt/cme-anlage`, Agent, Traefik, Updates über die Oberfläche). Die Daten legt
-ein Wegwerf-Skript über die API an, das Thomas mit seinem Passwort startet. Handgriffe an Geräten macht Thomas.
+`installation/install.sh` ersetzt (`/opt/telrise`, Agent, Traefik, Updates über die Oberfläche). Die Daten legt
+ein Wegwerf-Skript über die API an, das Max mit seinem Passwort startet. Handgriffe an Geräten macht Max.
 
-**Tech Stack:** Debian 13 auf „telefon“ (Docker 26.1.5, Compose 2.26.1), cme-web API, macOS `tftp`, Python 3
+**Tech Stack:** Debian 13 auf „telefon“ (Docker 26.1.5, Compose 2.26.1), telrise API, macOS `tftp`, Python 3
 (nur Standardbibliothek).
 
 **Spec:** `docs/superpowers/specs/2026-12-18-umzug-asterisk-design.md`
 
 ## Global Constraints
 
-- Keine Änderung an der CME (vcube 192.168.11.4): dort nur `show`-Befehle und TFTP-Lesen.
+- Keine Änderung an der CME (cme 192.168.20.4): dort nur `show`-Befehle und TFTP-Lesen.
 - Keine Änderung an Router, DHCP, DNS, Portweiterleitungen oder Anbieterkonten ohne Freigabe im Chat.
 - Kein Konto eines Anbieters (sipgate, Giganetz) in der Anlage anlegen, solange es anderswo angemeldet ist
   („Ein Konto beim Anbieter darf nur an einer Stelle angemeldet sein“).
-- Kein Push auf `main` ohne Rückfrage, ob gerade jemand über docker01 telefoniert (Portainer deployt neu).
+- Kein Push auf `main` ohne Rückfrage, ob gerade jemand über cme-server telefoniert (Portainer deployt neu).
 - Keine Kennwörter, Einmal-Passwörter oder E-Mail-Adressen in Befehle, Code, Commits oder Protokolle dieses Plans;
-  Passwörter tippt Thomas selbst (Skript fragt per `getpass`).
+  Passwörter tippt Max selbst (Skript fragt per `getpass`).
 - Cisco-Dateien nie ins Repo oder Image; Arbeitsordner im Scratch-Verzeichnis der Sitzung.
-- Interne Nummern (Spec): 279 Keller, 286 Thomas Wiederhold, 990 Thomas, 158 Petra, 190 (…192090), 192 Windows,
-  282 Petra Wiederhold, 278 Haustür, 283 test, 300–306 ohne Namen.
+- Interne Nummern (Spec): 279 Keller, 286 Max Muster, 990 Max, 158 Petra, 190 (…192090), 192 Windows,
+  282 Petra Muster, 278 Haustür, 283 test, 300–306 ohne Namen.
 - Postfächer wie auf der CME: 279, 286, 282 mit Weiterleitung nach 20 s.
 
 ## Review Focus
 
-1. Die Anlage auf „telefon“ hat eine echte Leitung (Leitung 1 bei 185.39.86.104): Nach dem Ersetzen meldet sie
-   sich nicht mehr an. Erwartung: bewusst so, Thomas weiß es vorher (Task 1, Rückfrage).
+1. Die Anlage auf „telefon“ hat eine echte Leitung (Leitung 1 bei 203.0.113.50): Nach dem Ersetzen meldet sie
+   sich nicht mehr an. Erwartung: bewusst so, Max weiß es vorher (Task 1, Rückfrage).
 2. `install.sh` bricht wegen belegter Ports ab, solange der alte Stack läuft. Erwartung: alter Stack gestoppt,
    Volumes bleiben (Task 2).
 3. Das App-Testgerät bekommt in der Anlage ohne `SIP_GW_NAME` kein TLS; iOS ohne TLS bekommt kein SRTP und ohne
@@ -49,10 +49,10 @@ ein Wegwerf-Skript über die API an, das Thomas mit seinem Passwort startet. Han
 
 **Files:** keine im Repo; Sicherung `~/sicherung/anlage-vor-umzug-<Datum>.tgz` auf „telefon“.
 
-- [ ] **Step 1:** Thomas fragen: „Die Anlage auf telefon hat Leitung 1 bei 185.39.86.104 angemeldet. Nach dem
+- [ ] **Step 1:** Max fragen: „Die Anlage auf telefon hat Leitung 1 bei 203.0.113.50 angemeldet. Nach dem
   Umbau ist sie weg, bis wir die Leitungen anlegen. In Ordnung?“ – erst bei Ja weiter.
 - [ ] **Step 2:** Stand festhalten (ohne Kennwörter): `GET /api/anlage` als JSON nach Scratch (`curl` mit
-  Sitzung nur, wenn Thomas angemeldet ist; sonst per `docker exec anlage-web sqlite3 … .dump` nur die Tabellen
+  Sitzung nur, wenn Max angemeldet ist; sonst per `docker exec anlage-web sqlite3 … .dump` nur die Tabellen
   `leitung` (ohne Spalte Kennwort), `anschluss`, `rufnummer`).
 - [ ] **Step 3:** `cd ~/anlage && docker compose -f docker-compose.anlage.yml stop`, dann alle Volumes des
   Projekts per `docker run --rm -v <vol>:/v alpine tar czf - -C /v .` in eine Datei sichern; Größe prüfen (> 0).
@@ -62,16 +62,16 @@ ein Wegwerf-Skript über die API an, das Thomas mit seinem Passwort startet. Han
 
 **Files:** keine im Repo.
 
-- [ ] **Step 1:** Thomas fragen, ob gerade über docker01 telefoniert wird; dann `git push` (main ist origin
+- [ ] **Step 1:** Max fragen, ob gerade über cme-server telefoniert wird; dann `git push` (main ist origin
   voraus). Warten, bis die Actions für den Commit alle sechs Images gebaut haben (`gh run list --branch main`).
 - [ ] **Step 2:** Alten Stack ganz entfernen (`docker compose -f docker-compose.anlage.yml down`, Volumes
   bleiben), Ports 80, 443, 5060–5068, 8080, 8091, 40000–40399 frei prüfen (`ss -tulpn`).
-- [ ] **Step 3:** Auf „telefon“: `curl -fsSL https://raw.githubusercontent.com/Twiederh/cme-web/main/installation/install.sh | sudo bash`
-  (Thomas startet, weil sudo); Ergebnis: Protokoll `/var/log/cme-anlage-install.log` endet ohne Fehler,
-  `docker ps` zeigt `cme-anlage-*` gesund.
-- [ ] **Step 4:** Thomas meldet sich unter `http://192.168.11.111:8080` mit dem Einmal-Passwort an und setzt ein
-  eigenes; danach Protokolldatei löschen (`sudo rm /var/log/cme-anlage-install.log`).
-- [ ] **Step 5:** Assistent: Schritt „name“ ausfüllen (Thomas), übrige Schritte überspringen.
+- [ ] **Step 3:** Auf „telefon“: `curl -fsSL https://raw.githubusercontent.com/example/telrise/main/installation/install.sh | sudo bash`
+  (Max startet, weil sudo); Ergebnis: Protokoll `/var/log/telrise-install.log` endet ohne Fehler,
+  `docker ps` zeigt `telrise-anlage-*` gesund.
+- [ ] **Step 4:** Max meldet sich unter `http://192.168.20.111:8080` mit dem Einmal-Passwort an und setzt ein
+  eigenes; danach Protokolldatei löschen (`sudo rm /var/log/telrise-install.log`).
+- [ ] **Step 5:** Assistent: Schritt „name“ ausfüllen (Max), übrige Schritte überspringen.
   Erwartung: Tab Einrichtung zeigt die Zeilen, `ports`/`push` dürfen noch rot sein.
 
 ### Task 3: Grunddaten anlegen
@@ -82,34 +82,34 @@ ein Wegwerf-Skript über die API an, das Thomas mit seinem Passwort startet. Han
 **Interfaces:**
 - Produces: Standort, Anschlüsse und Postfächer in der Anlage; `GET /api/anlage` listet sie.
 
-- [ ] **Step 1:** `anlegen.py --url http://192.168.11.111:8080 [--probe]` schreiben: fragt Benutzer (`admin`) und
+- [ ] **Step 1:** `anlegen.py --url http://192.168.20.111:8080 [--probe]` schreiben: fragt Benutzer (`admin`) und
   Passwort per `getpass`, meldet sich über `/auth/local` an (Cookie in `http.cookiejar`), dann der Reihe nach
-  `PUT /api/anlage/standort/neu` `{"name": "Haus", "vorwahl": "06187"}`, je Anschluss
+  `PUT /api/anlage/standort/neu` `{"name": "Haus", "vorwahl": "03027"}`, je Anschluss
   `PUT /api/anlage/anschluss/<nr>` `{"name", "standort": <id>}` (Nummern und Namen aus Global Constraints; ohne
   Namen: Name = Nummer), je Postfach `PUT /api/anlage/postfach/<nr>` `{"eingeschaltet": true, "sekunden": 20}`
   für 279, 286, 282. `--probe` macht nur `GET /api/anlage` und druckt, was fehlt. Bereits vorhandene Einträge
   überspringen (idempotent). Gibt jede Antwort mit Status aus, nie das Passwort.
-- [ ] **Step 2:** Thomas startet `python3 <Scratch>/umzug/anlegen.py --url http://192.168.11.111:8080 --probe`;
+- [ ] **Step 2:** Max startet `python3 <Scratch>/umzug/anlegen.py --url http://192.168.20.111:8080 --probe`;
   Erwartung: Liste der fehlenden 16 Anschlüsse, keine Änderung.
-- [ ] **Step 3:** Thomas startet ohne `--probe`; Erwartung: alle Antworten 200, zweiter Lauf meldet „nichts zu tun“.
+- [ ] **Step 3:** Max startet ohne `--probe`; Erwartung: alle Antworten 200, zweiter Lauf meldet „nichts zu tun“.
 - [ ] **Step 4:** Im Browser (Tab Anlage) prüfen: 16 Anschlüsse, 3 Postfächer; Echotest `*43` geht erst mit
   einem Gerät (Task 4).
 
 ### Task 4: App-Testgerät auf 283
 
 - [ ] **Step 1:** Gerät „MOBtest283“ (Art App) für 283 anlegen (Tab Anlage, „+ Gerät“), QR-Code anzeigen.
-- [ ] **Step 2:** Thomas richtet den Mac (zweites Konto oder Testbenutzer) per QR ein; Erwartung im Kamailio-
+- [ ] **Step 2:** Max richtet den Mac (zweites Konto oder Testbenutzer) per QR ein; Erwartung im Kamailio-
   Protokoll: `angemeldet: MOBtest283 (283) … tcp`.
 - [ ] **Step 3:** Prüfen: `*43` (Echo), Anruf 283 → 283 von einem zweiten Gerät (Task 5), Voicemail `*98`.
-- [ ] **Step 4:** APNs-Schlüssel: Schlüssel und Key-ID des Relays auf docker01 (nur Pfad/Herkunft nennen, Inhalt
-  nicht ausgeben) in der Push-Karte von „telefon“ hochladen – nur mit Freigabe von Thomas. Dann iPhone-Test (Push
+- [ ] **Step 4:** APNs-Schlüssel: Schlüssel und Key-ID des Relays auf cme-server (nur Pfad/Herkunft nennen, Inhalt
+  nicht ausgeben) in der Push-Karte von „telefon“ hochladen – nur mit Freigabe von Max. Dann iPhone-Test (Push
   im LAN, ohne TLS kein SRTP; TLS erst mit `SIP_GW_NAME` beim Umschalten, Schritt 6 der Spec).
 
 ### Task 5: Gigaset-Konto auf 283
 
 - [ ] **Step 1:** Gerät „Gigaset283“ (Art Telefon) für 283 anlegen; Zugangsdaten zeigt die Oberfläche.
-- [ ] **Step 2:** Thomas trägt im N610 (Web-Oberfläche 192.168.11.6) ein **freies** Konto ein: Server
-  192.168.11.111, Port 5062, Benutzer/Anmeldename/Kennwort aus Step 1; die Konten 286/282 zur CME bleiben unberührt.
+- [ ] **Step 2:** Max trägt im N610 (Web-Oberfläche 192.168.20.6) ein **freies** Konto ein: Server
+  192.168.20.111, Port 5062, Benutzer/Anmeldename/Kennwort aus Step 1; die Konten 286/282 zur CME bleiben unberührt.
 - [ ] **Step 3:** Prüfen, Ergebnis je Punkt notieren: klingelt bei Anruf von der App; Gigaset ruft App an; Halten
   am Gigaset, Übernehmen an der App; Hinweis-Anruf; Nachrichtenanzeige nach `*98`; die CME-Konten des Gigaset
   bleiben angemeldet (`show voice register pool 1` REGISTERED) – Review Focus 4.
@@ -120,7 +120,7 @@ ein Wegwerf-Skript über die API an, das Thomas mit seinem Passwort startet. Han
 - Create: `<Scratch>/umzug/cisco/` (alle Dateien), `<Scratch>/umzug/cisco.zip`
 
 - [ ] **Step 1:** Liste per SSH: `show running-config | include ^tftp-server` → je Zeile Pfad und Alias.
-- [ ] **Step 2:** Je Alias `tftp -m binary 192.168.11.4 -c get <alias>` in den Ordner (Unterordner wie im Alias);
+- [ ] **Step 2:** Je Alias `tftp -m binary 192.168.20.4 -c get <alias>` in den Ordner (Unterordner wie im Alias);
   Erwartung: 90 Dateien.
 - [ ] **Step 3:** Größen gegen `dir bootflash:/its/ …` bzw. `dir bootflash:/phones/8851-sip/` vergleichen;
   Abweichung = Datei neu holen, sonst Abbruch mit Liste.

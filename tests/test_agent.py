@@ -4,21 +4,21 @@ import io, json, os, sys, tarfile, tempfile, threading, time, urllib.parse
 from pathlib import Path
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
-os.environ.pop("CME_QUELLE", None)
+os.environ.pop("TELRISE_QUELLE", None)
 import agent
 
 TOKEN = "test-token-123"
 ALT = "a" * 40
 NEU = "b" * 40
 ENV = f"""# Anlage
-HOST_IP=192.168.1.50
+HOST_IP=192.168.10.50
 NETZ=172.30.5
 AGENT_TOKEN={TOKEN}
-IMAGE_PREFIX=ghcr.io/twiederh
+IMAGE_PREFIX=ghcr.io/example
 IMAGE_TAG={ALT}
 
 COMPOSE_PROFILES=
-SIP_DOMAIN=192.168.1.50
+SIP_DOMAIN=192.168.10.50
 WEB_PORT=8080
 """
 COMPOSE_ALT = b"services:\n  web: {}\n  traefik: {}\n# alt\n"
@@ -173,7 +173,7 @@ def compose(w, *args):
 check(agent.DIENSTE == ("web", "asterisk", "kamailio", "rtpengine", "relay", "wg", "sprache", "recorder", "whisper",
                         "cisco", "ki-agent", "traefik", "agent"), "DIENSTE")
 check(agent.MODULE == {"sprache": "sprache", "aufzeichnung": "recorder", "abschrift": "whisper", "cisco": "cisco", "ki": "ki-agent"}, "MODULE")
-check(agent.UMGEBUNG_ERLAUBT == ("SIP_DOMAIN", "CME_PUBLIC_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER",
+check(agent.UMGEBUNG_ERLAUBT == ("SIP_DOMAIN", "TELRISE_PUBLIC_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER",
                                  "SMTP_PASSWORD", "SMTP_FROM", "WHISPER_URL", "SIP_GW_NAME", "SIP_PUBLIC_DOMAIN",
                                  "VERWALTUNG_NETZE", "HOST_IP", "WEB_PORT", "SIP_PUBLIC_IP", "PUSH_ZENTRALE_URL",
                                  "KAMAILIO_LOG_LEVEL", "VM_WHISPER_MODEL", "STANDORTE", "WG_NETZ", "UPDATE_BRANCH"),
@@ -199,7 +199,7 @@ for k, v in (("HOST_IP", "0.0.0.0"), ("HOST_IP", "127.0.0.1"), ("HOST_IP", "abc"
              ("HOST_IP", "224.0.0.1"), ("HOST_IP", "fe80::1"), ("SIP_PUBLIC_IP", "1.2.3"),
              ("WEB_PORT", "80"), ("WEB_PORT", "abc"), ("WEB_PORT", "70000"), ("WEB_PORT", "5060"),
              ("WEB_PORT", "40100"), ("WEB_PORT", "1000"), ("SMTP_PORT", "0"), ("SMTP_PORT", "x"),
-             ("CME_PUBLIC_URL", "ftp://x"), ("CME_PUBLIC_URL", "https://"), ("CME_PUBLIC_URL", "https://a b"),
+             ("TELRISE_PUBLIC_URL", "ftp://x"), ("TELRISE_PUBLIC_URL", "https://"), ("TELRISE_PUBLIC_URL", "https://a b"),
              ("PUSH_ZENTRALE_URL", "push.beispiel.test"), ("KAMAILIO_LOG_LEVEL", "9"),
              ("KAMAILIO_LOG_LEVEL", "x"), ("VM_WHISPER_MODEL", "huge"), ("SMTP_FROM", "ohne-at"),
              ("SIP_DOMAIN", ""), ("SIP_DOMAIN", "a b"), ("SIP_DOMAIN", "-x.test"), ("SMTP_HOST", "a_b c"),
@@ -212,17 +212,17 @@ for k, v in (("HOST_IP", "0.0.0.0"), ("HOST_IP", "127.0.0.1"), ("HOST_IP", "abc"
         check(False, f"umgebung_pruefen {k}={v!r} abgelehnt")
     except ValueError as e:
         check(bool(str(e)), f"umgebung_pruefen {k}={v!r} abgelehnt ({e})")
-for k, v, soll in (("HOST_IP", " 192.168.1.60 ", "192.168.1.60"), ("SIP_PUBLIC_IP", "", ""),
+for k, v, soll in (("HOST_IP", " 192.168.10.60 ", "192.168.10.60"), ("SIP_PUBLIC_IP", "", ""),
                    ("WEB_PORT", 8081, "8081"), ("SMTP_PORT", "465", "465"),
-                   ("CME_PUBLIC_URL", "https://anlage.beispiel.test/", "https://anlage.beispiel.test"),
-                   ("CME_PUBLIC_URL", "", ""), ("PUSH_ZENTRALE_URL", "https://push.beispiel.test:8443/x",
+                   ("TELRISE_PUBLIC_URL", "https://anlage.beispiel.test/", "https://anlage.beispiel.test"),
+                   ("TELRISE_PUBLIC_URL", "", ""), ("PUSH_ZENTRALE_URL", "https://push.beispiel.test:8443/x",
                                                 "https://push.beispiel.test:8443/x"),
                    ("KAMAILIO_LOG_LEVEL", "-1", "-1"), ("VM_WHISPER_MODEL", "medium", "medium"),
                    ("SMTP_FROM", "Anlage <anlage@beispiel.test>", "Anlage <anlage@beispiel.test>"),
                    ("SIP_DOMAIN", "Anlage.Beispiel.test", "anlage.beispiel.test"),
-                   ("SIP_DOMAIN", "192.168.1.50", "192.168.1.50"), ("SMTP_HOST", "", ""),
-                   ("SMTP_PASSWORD", "a$b #c", "a$b #c"), ("VERWALTUNG_NETZE", " 10.0.0.0/8 , 192.168.1.0/24",
-                                                            "10.0.0.0/8,192.168.1.0/24"),
+                   ("SIP_DOMAIN", "192.168.10.50", "192.168.10.50"), ("SMTP_HOST", "", ""),
+                   ("SMTP_PASSWORD", "a$b #c", "a$b #c"), ("VERWALTUNG_NETZE", " 10.0.0.0/8 , 192.168.10.0/24",
+                                                            "10.0.0.0/8,192.168.10.0/24"),
                    ("STANDORTE", "1", "1"), ("STANDORTE", " 0 ", ""), ("STANDORTE", "", ""), ("STANDORTE", 1, "1"),
                    ("WG_NETZ", "", "10.99.0"), ("WG_NETZ", " 10.98.7 ", "10.98.7"), ("WG_NETZ", "172.31.255", "172.31.255"),
                    ("WG_NETZ", "192.168.200", "192.168.200")):
@@ -353,7 +353,7 @@ check(s == 202 and r.get("auftrag"), "Umgebung gültig: 202 mit Auftrag")
 a = w.warten(r["auftrag"])
 check(a["zustand"] == "fertig" and a["art"] == "umgebung"
       and a.get("schluessel") == ["SMTP_HOST", "SIP_DOMAIN"], f"Umgebung: Auftrag fertig, SMTP_PORT = Vorgabe zählt nicht ({a})")
-check((w.ziel / ".env").read_text() == env_vorher.replace("SIP_DOMAIN=192.168.1.50", "SIP_DOMAIN=anlage.test")
+check((w.ziel / ".env").read_text() == env_vorher.replace("SIP_DOMAIN=192.168.10.50", "SIP_DOMAIN=anlage.test")
       + "SMTP_HOST=smtp.beispiel.test\n", "Umgebung: Werte in .env, andere Zeilen unverändert")
 check(compose(w, "up", "-d", "--no-deps", "web", "asterisk", "kamailio") in w.docker_aufrufe()
       and not any(x[5:7] == ["up", "-d"] and "relay" in x for x in w.docker_aufrufe()[m:]),
@@ -392,7 +392,7 @@ w.commits = [
     {"sha": "kaputt", "commit": {"message": "x"}},
     {"sha": "e" * 40, "commit": {"message": "eins\nmehr", "author": {"date": "1"}}},
 ]
-w.fehlende = {("cme-recorder", "d" * 40)}
+w.fehlende = {("telrise-recorder", "d" * 40)}
 v = agent.versionen(w.github, w.registry, agent.BILDER)
 check([x["sha"] for x in v] == ["c" * 40, "e" * 40], "versionen: Commit mit fehlendem Image übersprungen")
 check(v[1] == {"sha": "e" * 40, "datum": "1", "titel": "eins"}, "versionen: Datum und Titel")
@@ -403,7 +403,7 @@ try:
     check(False, "UPDATE_BRANCH: fremder Branch abgelehnt")
 except ValueError:
     check(True, "UPDATE_BRANCH: fremder Branch abgelehnt")
-check(w.liste_abrufe()[-1][1] == "https://api.github.com/repos/Twiederh/cme-web/commits?sha=main&per_page=30", "versionen: GitHub-API")
+check(w.liste_abrufe()[-1][1] == "https://api.github.com/repos/example/telrise/commits?sha=main&per_page=30", "versionen: GitHub-API")
 w.commits = [{"sha": f"{i:040x}", "commit": {"message": str(i)}} for i in range(1, 31)]
 check(len(agent.versionen(w.github, w.registry, agent.BILDER)) == 20, "versionen: höchstens 20")
 
@@ -428,12 +428,12 @@ s, r = w.anfrage("GET", "/versionen?frisch=1")
 check(s == 502 and "HTTP 429" in r["fehler"], "GET /versionen: Registry-Fehler gemeldet, keine kürzere Liste")
 check(agent.VERSIONEN_CACHE == 600, "Zwischenspeicher 10 min")
 w.registry_fehler = None
-os.environ["CME_QUELLE"] = "/quelle"
+os.environ["TELRISE_QUELLE"] = "/quelle"
 check(agent.versionen_adresse() == "/quelle/versionen.json"
-      and agent.compose_adresse(NEU) == f"/quelle/{NEU}/docker-compose.yml", "CME_QUELLE ersetzt GitHub")
-del os.environ["CME_QUELLE"]
+      and agent.compose_adresse(NEU) == f"/quelle/{NEU}/docker-compose.yml", "TELRISE_QUELLE ersetzt GitHub")
+del os.environ["TELRISE_QUELLE"]
 check(agent.compose_adresse(NEU)
-      == f"https://raw.githubusercontent.com/Twiederh/cme-web/{NEU}/installation/docker-compose.yml", "Compose-Adresse")
+      == f"https://raw.githubusercontent.com/example/telrise/{NEU}/installation/docker-compose.yml", "Compose-Adresse")
 
 # --- Update gelingt ---
 w = Welt()
@@ -449,10 +449,10 @@ a = w.warten(r["auftrag"])
 check(s == 202 and a["zustand"] == "fehler" and a["meldung"] == "Unbekannte Version (nicht auf main)",
       f"Update auf Commit außerhalb von main: Auftrag scheitert ({a['meldung']})")
 check(w.docker_aufrufe() == [] and not any(e[0] == "registry" for e in w.log), "… ohne docker und Registry")
-w.fehlende = {("cme-kamailio", NEU)}
+w.fehlende = {("telrise-kamailio", NEU)}
 s, r = w.anfrage("POST", "/update", {"version": NEU})
 a = w.warten(r["auftrag"])
-check(a["zustand"] == "fehler" and a["meldung"] == "Für diese Version fehlen Images: cme-kamailio" and not w.docker_aufrufe(),
+check(a["zustand"] == "fehler" and a["meldung"] == "Für diese Version fehlen Images: telrise-kamailio" and not w.docker_aufrufe(),
       f"Update auf Commit mit fehlendem Image: Auftrag scheitert ohne docker ({a['meldung']})")
 w.fehlende = set()
 w.registry_fehler = agent.Fehler("Registry nicht erreichbar (HTTP 503)")
@@ -507,18 +507,18 @@ up = [x for x in w.docker_aufrufe() if x[5:7] == ["up", "-d"]][0]
 check(up == compose(w, "up", "-d", "web", "asterisk", "kamailio", "rtpengine", "relay", "traefik"), "up -d ohne agent")
 check([e[1] for e in w.log if e[0] == "gesund"] == ["http://172.30.5.11:8080/healthz"], "Healthcheck an .11:8080")
 check([e[1] for e in w.log if e[0] == "github" and e[1].endswith(".yml")]
-      == [f"https://raw.githubusercontent.com/Twiederh/cme-web/{NEU}/installation/docker-compose.yml",
-          f"https://raw.githubusercontent.com/Twiederh/cme-web/{NEU}/installation/traefik/traefik.yml"],
+      == [f"https://raw.githubusercontent.com/example/telrise/{NEU}/installation/docker-compose.yml",
+          f"https://raw.githubusercontent.com/example/telrise/{NEU}/installation/traefik/traefik.yml"],
       "Compose-Datei und Traefik-Konfiguration des SHA geladen")
 check((w.ziel / "docker-compose.yml").read_bytes() == COMPOSE_NEU and w.env()["IMAGE_TAG"] == NEU
       and (w.ziel / "traefik" / "traefik.yml").read_bytes() == TRAEFIK_NEU,
       "neue Compose-Datei, Traefik-Konfiguration und IMAGE_TAG bleiben")
 nach = [x for x in w.docker_aufrufe() if x[:2] == ["run", "-d"]][0]
-check(nach[-4:] == [f"ghcr.io/twiederh/cme-web:{NEU}", "python3", "agent.py", "--nachfolger"]
-      and f"CME_ZIEL={w.ziel}" in nach, "Nachfolger mit neuem Image")
+check(nach[-4:] == [f"ghcr.io/example/telrise:{NEU}", "python3", "agent.py", "--nachfolger"]
+      and f"TELRISE_ZIEL={w.ziel}" in nach, "Nachfolger mit neuem Image")
 sich = [x for x in w.docker_aufrufe() if x[:1] == ["run"] and agent.SICHERN_SH in x][0]
 check(all(f"cme_{v}:/q/{v}:ro" in sich for v in ("config", "softphone", "kamailio", "asterisk", "spool"))
-      and f"ghcr.io/twiederh/cme-web:{ALT}" in sich and f"{w.ziel}/sicherungen:/z" in sich,
+      and f"ghcr.io/example/telrise:{ALT}" in sich and f"{w.ziel}/sicherungen:/z" in sich,
       "Sicherung: Volumes nur lesend, laufendes Image")
 check(f"{w.ziel}/traefik/traefik.yml:/q/traefik.yml:ro" in sich, "Sicherung: Traefik-Konfiguration dabei")
 check(agent.SICHERN_SH.startswith("umask 077") and "tar -czf" in agent.SICHERN_SH and agent.SICHERUNG_NAME.fullmatch(sich[-1]),
@@ -540,18 +540,18 @@ s, r = w.anfrage("POST", "/zurueck")
 a = w.warten(r["auftrag"])
 check(a["zustand"] == "fertig", f"Zurück fertig ({a['meldung']})")
 neu_aufrufe = w.docker_aufrufe()[n:]
-check(neu_aufrufe[0] == ["image", "inspect", f"ghcr.io/twiederh/cme-web:{ALT}"], "Zurück: zuerst Image der Zielversion geprüft")
+check(neu_aufrufe[0] == ["image", "inspect", f"ghcr.io/example/telrise:{ALT}"], "Zurück: zuerst Image der Zielversion geprüft")
 neu_aufrufe = neu_aufrufe[1:]
 check(neu_aufrufe[0] == compose(w, "stop", "web", "asterisk", "kamailio", "rtpengine", "relay", "traefik"), "Zurück: erst anhalten")
 check(neu_aufrufe[1][:2] == ["run", "--rm"] and neu_aufrufe[1][-5:-1] == ["sh", "-c", agent.EINSPIELEN_SH, "sh"]
       and "cme_config:/q/config" in neu_aufrufe[1], "Zurück: Sicherung eingespielt")
-check(f"ghcr.io/twiederh/cme-web:{ALT}" in neu_aufrufe[1] and not any(NEU in x for x in neu_aufrufe[1]),
+check(f"ghcr.io/example/telrise:{ALT}" in neu_aufrufe[1] and not any(NEU in x for x in neu_aufrufe[1]),
       "Zurück: Einspielen mit dem Image der Version aus der Sicherung (alt), nicht dem laufenden (neu)")
 check((w.ziel / "docker-compose.yml").read_bytes() == COMPOSE_ALT and w.env()["IMAGE_TAG"] == ALT
       and oct((w.ziel / ".env").stat().st_mode & 0o777) == "0o600", "Zurück: alte Compose-Datei und alter Tag")
 check((w.ziel / "traefik" / "traefik.yml").read_bytes() == TRAEFIK_ALT, "Zurück: alte Traefik-Konfiguration")
 check(neu_aufrufe[2] == compose(w, "up", "-d", "web", "asterisk", "kamailio", "rtpengine", "relay", "traefik")
-      and neu_aufrufe[-1][:2] == ["run", "-d"] and f"cme-web:{ALT}" in neu_aufrufe[-1][-4],
+      and neu_aufrufe[-1][:2] == ["run", "-d"] and f"telrise:{ALT}" in neu_aufrufe[-1][-4],
       "Zurück: Start und Agent auf alter Version")
 s, _ = w.anfrage("POST", "/zurueck")
 check(s == 409, "zweites Zurück: 409")
@@ -572,7 +572,7 @@ a = w.warten(r["auftrag"])
 neu_aufrufe = w.docker_aufrufe()[n:]
 check(a["zustand"] == "fehler" and f"Image der Version {ALT[:7]} nicht verfügbar, nichts angehalten" in a["meldung"],
       f"Zurück ohne Image: Fehler gemeldet ({a['meldung']})")
-check(["pull", f"ghcr.io/twiederh/cme-web:{ALT}"] in neu_aufrufe, "Zurück ohne Image: pull versucht")
+check(["pull", f"ghcr.io/example/telrise:{ALT}"] in neu_aufrufe, "Zurück ohne Image: pull versucht")
 check(not any("stop" in x for x in neu_aufrufe) and not any(agent.EINSPIELEN_SH in x for x in neu_aufrufe),
       "Zurück ohne Image: nichts angehalten, nichts eingespielt")
 check(w.env()["IMAGE_TAG"] == NEU, "Zurück ohne Image: Version bleibt")
@@ -581,7 +581,7 @@ w, n = nach_update(bild_fehlt=True)
 s, r = w.anfrage("POST", "/zurueck")
 a = w.warten(r["auftrag"])
 neu_aufrufe = w.docker_aufrufe()[n:]
-i_pull = neu_aufrufe.index(["pull", f"ghcr.io/twiederh/cme-web:{ALT}"])
+i_pull = neu_aufrufe.index(["pull", f"ghcr.io/example/telrise:{ALT}"])
 i_stop = next(i for i, x in enumerate(neu_aufrufe) if "stop" in x)
 check(a["zustand"] == "fertig" and i_pull < i_stop, "Zurück: fehlendes Image erst geladen, dann angehalten")
 
@@ -589,7 +589,7 @@ w, n = nach_update()
 s, r = w.anfrage("POST", "/zurueck")
 w.warten(r["auftrag"])
 neu_aufrufe = w.docker_aufrufe()[n:]
-check(neu_aufrufe[0] == ["image", "inspect", f"ghcr.io/twiederh/cme-web:{ALT}"]
+check(neu_aufrufe[0] == ["image", "inspect", f"ghcr.io/example/telrise:{ALT}"]
       and not any(x[:1] == ["pull"] for x in neu_aufrufe), "Zurück: vorhandenes Image nicht neu geladen")
 
 
@@ -623,7 +623,7 @@ check((w.ziel / "docker-compose.yml").read_bytes() == COMPOSE_ALT and w.env()["I
       "nach Fehlschlag: alte Compose-Datei, alter Tag")
 check(any(x[:2] == ["run", "--rm"] and agent.EINSPIELEN_SH in x for x in w.docker_aufrufe()), "Sicherung eingespielt")
 einsp = [x for x in w.docker_aufrufe() if x[:2] == ["run", "--rm"] and agent.EINSPIELEN_SH in x][0]
-check(f"ghcr.io/twiederh/cme-web:{ALT}" in einsp and not any(NEU in x for x in einsp),
+check(f"ghcr.io/example/telrise:{ALT}" in einsp and not any(NEU in x for x in einsp),
       "automatisch zurück: Einspielen mit dem Image der alten Version, nicht dem der gescheiterten")
 check(len([e for e in w.log if e[0] == "gesund"]) == 2 * agent.GESUND_WARTEN // agent.GESUND_TAKT,
       "Healthcheck bis 300 s, nach dem Zurück erneut")
@@ -827,26 +827,26 @@ def urlopen(req, timeout=None):
 echt = urllib.request.urlopen
 urllib.request.urlopen = urlopen
 try:
-    check(agent.registry_pruefen("ghcr.io/twiederh", "cme-web", "x1") is True, "Registry: vorhanden")
-    check(agent.registry_pruefen("ghcr.io/twiederh", "cme-web", "fehlt") is False, "Registry: 404 → fehlt")
+    check(agent.registry_pruefen("ghcr.io/example", "telrise", "x1") is True, "Registry: vorhanden")
+    check(agent.registry_pruefen("ghcr.io/example", "telrise", "fehlt") is False, "Registry: 404 → fehlt")
     check(sum("/token?" in u for u in abrufe) == 1, "Registry: Token je Repo wiederverwendet")
     for i, code in enumerate((401, 403, 429, 500, 503)):
         try:
-            agent.registry_pruefen(f"reg{i}.test/cme", "cme-web", f"code{code}")
+            agent.registry_pruefen(f"reg{i}.test/cme", "telrise", f"code{code}")
             check(False, f"Registry: HTTP {code} ist ein Fehler")
         except agent.Fehler as e:
             check(str(e) == f"Registry nicht erreichbar (HTTP {code})", f"Registry: HTTP {code} → {e}")
     modus["fehler"] = True
     for _ in range(2):
         try:
-            agent.registry_pruefen("registry.test:5000/cme", "cme-web", "x2")
+            agent.registry_pruefen("registry.test:5000/cme", "telrise", "x2")
             check(False, "Registry-Fehler")
         except agent.Fehler as e:
             check(str(e).startswith("Registry nicht erreichbar"), f"Registry: Netzfehler → {e}")
     check(sum("registry.test" in u for u in abrufe) == 1, "Registry: Fehler 60 s gemerkt, kein zweiter Abruf")
     agent._REGISTRY_TOKEN.clear()
     try:
-        agent.registry_pruefen("ghcr.io/anders", "cme-web", "x3")
+        agent.registry_pruefen("ghcr.io/anders", "telrise", "x3")
         check(False, "Registry: Token-Fehler")
     except agent.Fehler as e:
         check(str(e).startswith("Registry nicht erreichbar"), f"Registry: kein Token → {e}")
@@ -860,7 +860,7 @@ for _ in range(agent.AUFTRAEGE_BEHALTEN + 5):
 w.warten(r["auftrag"], frist=30)
 check(len(w.agent._auftraege) <= agent.AUFTRAEGE_BEHALTEN, "höchstens 50 Aufträge im Speicher")
 
-# --- Wartezeit auf cme-web aus der Umgebung (AGENT_GESUND_WARTEN, Ende-zu-Ende-Test), sonst 300 s ---
+# --- Wartezeit auf telrise aus der Umgebung (AGENT_GESUND_WARTEN, Ende-zu-Ende-Test), sonst 300 s ---
 import subprocess
 def gesund_warten_mit(wert):
     umg = {k: v for k, v in os.environ.items() if k != "AGENT_GESUND_WARTEN"}
@@ -889,8 +889,8 @@ a = w.warten(r["auftrag"])
 ups = [x for x in w.docker_aufrufe() if x[5:7] == ["up", "-d"]]
 check(a["zustand"] == "fertig" and ups and all("traefik" not in x for x in ups),
       f"Zurück auf Compose-Datei ohne traefik: up ohne traefik ({a['meldung']})")
-check(["rm", "-f", "cme-anlage-traefik"] in w.docker_aufrufe()
-      and w.docker_aufrufe().index(["rm", "-f", "cme-anlage-traefik"]) > w.docker_aufrufe().index(ups[-1]),
+check(["rm", "-f", "telrise-traefik"] in w.docker_aufrufe()
+      and w.docker_aufrufe().index(["rm", "-f", "telrise-traefik"]) > w.docker_aufrufe().index(ups[-1]),
       "Zurück auf Compose-Datei ohne traefik: Container traefik danach entfernt (hielte sonst 80/443)")
 
 # Update ändert traefik.yml: traefik danach neu erzeugt; unverändert: nicht
@@ -944,7 +944,7 @@ for inhalt, text in ((None, "nicht geladen"), (b"<html>", "unbrauchbar")):
 
 s, _ = Welt().anfrage("PUT", "/umgebung", {"SIP_GW_NAME": "gw.beispiel.test", "SIP_PUBLIC_DOMAIN": "gw.beispiel.test"})
 check(s == 202, "Umgebung: SIP_GW_NAME und SIP_PUBLIC_DOMAIN erlaubt")
-for netze, soll in (("10.0.0.0/8,192.168.1.0/24", 202), ("", 200), ("10.0.0.0/8,mist", 400), ("10.0.0.0/33", 400)):
+for netze, soll in (("10.0.0.0/8,192.168.10.0/24", 202), ("", 200), ("10.0.0.0/8,mist", 400), ("10.0.0.0/33", 400)):
     s, _ = Welt().anfrage("PUT", "/umgebung", {"VERWALTUNG_NETZE": netze})
     check(s == soll, f"Umgebung VERWALTUNG_NETZE={netze!r}: {soll}")
 s, r = Welt().anfrage("POST", "/neustart/traefik")
@@ -1006,7 +1006,7 @@ agent.env_setzen(w.ziel / ".env", {"SMTP_PASSWORD": "geheim-123", "SMTP_USER": "
 s, r = w.anfrage("GET", "/umgebung")
 check(s == 200 and "SMTP_PASSWORD" not in r["werte"] and r["gesetzt"] == {"SMTP_PASSWORD": True}
       and "geheim-123" not in json.dumps(r), "GET /umgebung: Kennwort nur als gesetzt")
-check(r["werte"]["HOST_IP"] == "192.168.1.50" and r["werte"]["SMTP_USER"] == "anlage"
+check(r["werte"]["HOST_IP"] == "192.168.10.50" and r["werte"]["SMTP_USER"] == "anlage"
       and r["werte"]["WEB_PORT"] == "8080" and r["werte"]["KAMAILIO_LOG_LEVEL"] == "2"
       and r["werte"]["VM_WHISPER_MODEL"] == "small" and r["werte"]["SMTP_PORT"] == "587",
       f"GET /umgebung: Werte aus .env, fehlende mit Vorgabe ({r['werte']})")
@@ -1014,7 +1014,7 @@ check("WHISPER_URL" not in r["werte"] and "AGENT_TOKEN" not in r["werte"], "GET 
 
 # unverändert → kein Auftrag, kein docker
 n = len(w.log)
-s, r = w.anfrage("PUT", "/umgebung", {"HOST_IP": "192.168.1.50", "WEB_PORT": "8080", "SMTP_PASSWORD": "geheim-123"})
+s, r = w.anfrage("PUT", "/umgebung", {"HOST_IP": "192.168.10.50", "WEB_PORT": "8080", "SMTP_PASSWORD": "geheim-123"})
 check(s == 200 and r.get("geaendert") == [] and len(w.log) == n, "PUT /umgebung unverändert: 200, nichts gestartet")
 
 # Kennwort nicht im Auftrag
@@ -1028,19 +1028,19 @@ check("neu-geheim-456" not in (w.ziel / "agent" / "auftraege.json").read_text()
 vorher = (w.ziel / ".env").read_bytes()
 w.up_rc = [1]
 n = len(w.docker_aufrufe())
-s, r = w.anfrage("PUT", "/umgebung", {"HOST_IP": "192.168.1.99"})
+s, r = w.anfrage("PUT", "/umgebung", {"HOST_IP": "192.168.10.99"})
 a = w.warten(r["auftrag"])
 ups = [x for x in w.docker_aufrufe()[n:] if "up" in x]
 check(a["zustand"] == "fehler" and "zurückgenommen" in a["meldung"] and "cannot assign" in a["meldung"],
       f"up scheitert: Auftrag fehler, zurückgenommen ({a['meldung']})")
 check((w.ziel / ".env").read_bytes() == vorher and len(ups) == 2, "up scheitert: .env byte-gleich, zweites up -d")
 
-# cme-web ungesund → zurück
+# telrise ungesund → zurück
 w.gesund_ok = False
-s, r = w.anfrage("PUT", "/umgebung", {"CME_PUBLIC_URL": "https://anlage.beispiel.test"})
+s, r = w.anfrage("PUT", "/umgebung", {"TELRISE_PUBLIC_URL": "https://anlage.beispiel.test"})
 a = w.warten(r["auftrag"])
 check(a["zustand"] == "fehler" and "zurückgenommen" in a["meldung"] and (w.ziel / ".env").read_bytes() == vorher,
-      f"cme-web ungesund: zurückgenommen ({a['meldung']})")
+      f"telrise ungesund: zurückgenommen ({a['meldung']})")
 w.gesund_ok = True
 
 # Kamailio startet nicht (restarting) → zurück; betrifft nur Dienste der geänderten Schlüssel
@@ -1078,7 +1078,7 @@ w = Welt()
 alt = w.warten(w.anfrage("POST", "/sicherung", {})[1]["auftrag"])["sicherung"]
 agent.env_setzen(w.ziel / ".env", {"SIP_DOMAIN": "danach.test"})
 a = w.warten(w.anfrage("POST", "/einspielen", {"name": alt})[1]["auftrag"])
-check(a["zustand"] == "fertig" and w.env()["SIP_DOMAIN"] == "192.168.1.50", f"gewählte Sicherung eingespielt ({a['meldung']})")
+check(a["zustand"] == "fertig" and w.env()["SIP_DOMAIN"] == "192.168.10.50", f"gewählte Sicherung eingespielt ({a['meldung']})")
 v = w.agent._vorige()
 check(v["unterbrochen"] is False and v["sicherung"] != alt, "Stand von vorher gesichert, Zurück führt dorthin")
 a = w.warten(w.anfrage("POST", "/zurueck", {})[1]["auftrag"])
@@ -1091,13 +1091,13 @@ roh = b"".join(w.agent.app()({"REQUEST_METHOD": "GET", "PATH_INFO": f"/sicherung
 check(kopf == ["200 OK"] and roh == (w.ziel / "sicherungen" / alt).read_bytes(), "Herunterladen")
 check(w.anfrage("GET", f"/sicherungen/{alt}", token="falsch")[0] == 401, "Herunterladen nur mit Token")
 
-fremd_env = ENV.replace("HOST_IP=192.168.1.50", "HOST_IP=10.9.9.9").replace("ghcr.io/twiederh", "boese.test/x") \
+fremd_env = ENV.replace("HOST_IP=192.168.10.50", "HOST_IP=10.9.9.9").replace("ghcr.io/example", "boese.test/x") \
     .replace("COMPOSE_PROFILES=", "COMPOSE_PROFILES=sprache,fremd") + "SMTP_HOST=mail.test\n"
 s1, r1 = w.anfrage("PUT", "/sicherungen/hochladen", roh=archiv(fremd_env))
 check(s1 == 201 and r1["name"].endswith("-hochgeladen.tar.gz"), "Hochladen")
 a = w.warten(w.anfrage("POST", "/einspielen", {"name": r1["name"]})[1]["auftrag"])
 e = w.env()
-check(a["zustand"] == "fertig" and e["HOST_IP"] == "192.168.1.50" and e["IMAGE_PREFIX"] == "ghcr.io/twiederh"
+check(a["zustand"] == "fertig" and e["HOST_IP"] == "192.168.10.50" and e["IMAGE_PREFIX"] == "ghcr.io/example"
       and e["SMTP_HOST"] == "mail.test" and e["COMPOSE_PROFILES"] == "sprache", f"hochgeladen: Rechnerwerte bleiben ({a['meldung']})")
 check((w.ziel / "docker-compose.yml").read_bytes() == COMPOSE_ALT, "Compose-Datei nie aus dem hochgeladenen Archiv")
 link = tarfile.TarInfo("./config/x"); link.type = tarfile.SYMTYPE; link.linkname = "/etc"

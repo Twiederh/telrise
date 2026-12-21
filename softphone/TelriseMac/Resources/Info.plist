@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Telrise Softphone</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>$(TELRISE_BUNDLE_ID).call</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>tel</string>
+				<string>sip</string>
+				<string>sips</string>
+				<string>callto</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>$(TELRISE_BUNDLE_ID).app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>telrise</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.business</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppSleepDisabled</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Für Videoanrufe.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Zeigt Name und Bild des Anrufers aus deinen Kontakten.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Verbindung zur Telefonanlage und zum Cisco-Tischtelefon.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Für Telefonate über die Cisco-Telefonanlage.</string>
+	<key>TelriseBuildInfo</key>
+	<string>$(TELRISE_BUILD_INFO)</string>
+	<key>TelriseBundleId</key>
+	<string>$(TELRISE_BUNDLE_ID)</string>
+	<key>TelriseTeamId</key>
+	<string>$(TELRISE_TEAM_ID)</string>
+</dict>
+</plist>

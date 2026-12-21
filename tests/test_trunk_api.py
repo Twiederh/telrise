@@ -34,7 +34,7 @@ trunk_web.register(app, CFG, DATA, "http://127.0.0.1:9/RPC", hintergrund=False)
 c = app.test_client()
 
 L1 = {"name": "Giganetz", "server": "sip.example.de", "port": 5060, "transport": "udp", "anmeldung": True,
-      "benutzer": "konto1", "kennwort": "ge:heim \\x", "vorwahl": "6187", "nummern": ["+4961879990"],
+      "benutzer": "konto1", "kennwort": "ge:heim \\x", "vorwahl": "3027", "nummern": ["+4930279990"],
       "format": "plus", "gerufen": "fest", "absender": ["from", "pai", "ppi"], "aktiv": True}
 
 # ohne öffentliche Adresse: keine aktive Leitung
@@ -57,14 +57,14 @@ check("kennwort" not in j["leitungen"][0] and j["leitungen"][0]["kennwort_gesetz
 roh = r.get_data(as_text=True)
 check("ge:heim" not in roh and "gAAAA" not in roh, "Kennwort weder im Klartext noch verschlüsselt in der Antwort")
 t = (DATA / "trunk").read_text()
-check(f"L{lid} sip.example.de 5060 udp plus 6187 fest from,pai,ppi +4961879990 +4961879990" in t, f"Zeile L: {t}")
+check(f"L{lid} sip.example.de 5060 udp plus 3027 fest from,pai,ppi +4930279990 +4930279990" in t, f"Zeile L: {t}")
 check(f"A192.0.2.10 {lid}" in t and f"A192.0.2.11 {lid}" in t, "zwei Adressen des Anbieters")
 check("P 203.0.113.5" in t, "öffentliche Adresse in der Datei")
 check("ge:heim" not in t, "kein Kennwort in trunk")
 u = DATA / "trunk-uacreg"
 check(stat.S_IMODE(u.stat().st_mode) == 0o600, "trunk-uacreg 0600")
 check("ge:heim \\x" in u.read_text(), "Kennwort im Klartext nur in trunk-uacreg")
-check("ge:heim" not in (CFG / "cme-web.db").read_bytes().decode("latin-1"), "Kennwort in der DB verschlüsselt")
+check("ge:heim" not in (CFG / "telrise.db").read_bytes().decode("latin-1"), "Kennwort in der DB verschlüsselt")
 
 g = c.get("/api/trunk")
 check("ge:heim" not in g.get_data(as_text=True) and "gAAAA" not in g.get_data(as_text=True), "GET ohne Kennwort")
@@ -81,7 +81,7 @@ check(f"S {lid}" in (DATA / "trunk").read_text(), "Standardleitung in der Datei"
 
 # ungültig: 400, Dateien unverändert
 t_vorher = (DATA / "trunk").read_bytes()
-for body in ({"leitungen": [{**neu, "vorwahl": "06187"}]},
+for body in ({"leitungen": [{**neu, "vorwahl": "03027"}]},
              {"leitungen": [neu, {**L1, "name": "Zweite", "server": "voip.anbieter.test"}]},   # Nummer doppelt
              {"leitungen": "x"}, [1]):
     r = c.put("/api/trunk", json=body)
@@ -120,24 +120,24 @@ check(c.get("/api/trunk/status").get_json()["status"] == {str(lid): "aus"}, "ina
 
 socket.getaddrinfo = echt_gai
 
-# cme_web: Routen nur mit CME
+# telrise: Routen nur mit CME
 prog = """
 import os, sys, tempfile
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE=sys.argv[1], CME_ANMELDUNG="offen", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", VM_AMI_SECRET="probe", CME_HOST="192.168.11.4",
+os.environ.update(ANLAGE=sys.argv[1], TELRISE_ANMELDUNG="offen", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", VM_AMI_SECRET="probe", CME_HOST="192.168.20.4",
                   MENUE_SPRACHE_ERSATZ="1", SPRACHE_HOST="127.0.0.1", SPRACHE_PORT="9")
 sys.path.insert(0, sys.argv[2])
-import cme_web
+import telrise
 if sys.argv[1] == "asterisk":
     import anlage_asterisk
     class Ami:
         def command(self, cmd): return ""
     anlage_asterisk.ami_verbindung = lambda: Ami()
     anlage_asterisk.Halten.start = lambda self: None
-    app = cme_web.create_app(anlage_asterisk.KeineCme())
+    app = telrise.create_app(anlage_asterisk.KeineCme())
 else:
-    app = cme_web.create_app(cme_web.DemoRouter())
+    app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
 print(c.get("/api/trunk").status_code, "trunk" in app.config["ANLAGE"].tabs)
 """

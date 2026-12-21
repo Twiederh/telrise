@@ -28,13 +28,13 @@ std::string UrlEncode(const std::string &s)
 
 namespace {
 
-// Unterwegs ohne VPN ist die interne cme-web-Adresse nicht erreichbar: dann über den Namen des SIP-Gateways
+// Unterwegs ohne VPN ist die interne telrise-Adresse nicht erreichbar: dann über den Namen des SIP-Gateways
 // (dort gibt der Proxy nur /client/v1/ frei). Der zuletzt erfolgreiche Weg wird zuerst versucht.
 std::atomic<bool> g_viaGateway{ false };
 
 std::string BaseURL(const Settings &st)
 {
-	std::string b = st.cmeWebURL;
+	std::string b = st.telriseURL;
 	while (!b.empty() && (b.back() == '/' || b.back() == ' '))
 		b.pop_back();
 	while (!b.empty() && b.front() == ' ')
@@ -107,7 +107,7 @@ HINTERNET Session()
 	static HINTERNET s = nullptr;
 	static std::once_flag once;
 	std::call_once(once, [] {
-		std::wstring ua = W("CME Phone/" CME_BUILD_NUMBER " (Windows)");
+		std::wstring ua = W("Telrise Softphone/" TELRISE_BUILD_NUMBER " (Windows)");
 		s = WinHttpOpen(ua.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
 		                WINHTTP_NO_PROXY_BYPASS, 0);
 	});
@@ -122,7 +122,7 @@ HttpResult Send(const Settings &st, const std::string &url, const wchar_t *metho
 	*winErr = 0;
 	Url u;
 	if (!Crack(url, u)) {
-		r.error = "cme-web-Adresse ungültig";
+		r.error = "telrise-Adresse ungültig";
 		return r;
 	}
 	HINTERNET ses = Session();
@@ -132,7 +132,7 @@ HttpResult Send(const Settings &st, const std::string &url, const wchar_t *metho
 	                    : nullptr;
 	auto done = [&](DWORD e) {
 		*winErr = e;
-		r.error = "cme-web: " + WinHttpErrText(e);
+		r.error = "telrise: " + WinHttpErrText(e);
 		if (req) WinHttpCloseHandle(req);
 		if (con) WinHttpCloseHandle(con);
 		return r;
@@ -168,15 +168,15 @@ HttpResult Send(const Settings &st, const std::string &url, const wchar_t *metho
 	if (maxBody <= 4 * 1024 * 1024 || r.status != 200)   // Audiodateien nicht als JSON lesen
 		Json::parse(r.body, r.json);
 	if (r.status == 401)
-		r.error = "App-Schlüssel falsch (cme-web → Softphone)";
+		r.error = "App-Schlüssel falsch (telrise → Softphone)";
 	else if (r.status != 200) {
 		std::string m = r.json["error"].s();
-		r.error = m.empty() ? "cme-web: HTTP " + std::to_string(r.status) : m;
+		r.error = m.empty() ? "telrise: HTTP " + std::to_string(r.status) : m;
 	}
 	return r;
 }
 
-// Adresse mit dem Gateway-Namen statt der cme-web-Adresse (leer, wenn es keinen gibt)
+// Adresse mit dem Gateway-Namen statt der telrise-Adresse (leer, wenn es keinen gibt)
 std::string GatewayURL(const Settings &st, const std::string &url)
 {
 	std::string gw = st.gatewayHost;
@@ -193,8 +193,8 @@ HttpResult Request(const std::string &pathAndQuery, const wchar_t *method, const
 {
 	HttpResult r;
 	Settings st = SettingsCopy();
-	if (!st.hasCmeWeb()) {
-		r.error = "cme-web-Adresse oder App-Schlüssel fehlt";
+	if (!st.hasTelrise()) {
+		r.error = "telrise-Adresse oder App-Schlüssel fehlt";
 		return r;
 	}
 	std::string url = BaseURL(st) + pathAndQuery;

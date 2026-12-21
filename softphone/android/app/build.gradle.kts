@@ -11,17 +11,25 @@ val gitCommits: Int = try {
     p.inputStream.bufferedReader().readText().trim().toInt()
 } catch (e: Exception) { 1 }
 
+// Versionsnummer aus VERSION im Hauptordner, Paketname aus lokal.properties (nicht eingecheckt, Schlüssel
+// telrise.applicationId; muss zu google-services.json passen), sonst der Platzhalter.
+val telriseVersion: String = rootDir.resolve("../../VERSION").takeIf { it.exists() }?.readText()?.trim() ?: "1.0.0"
+val lokal = java.util.Properties().apply {
+    rootDir.resolve("lokal.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val telriseAppId: String = lokal.getProperty("telrise.applicationId") ?: "org.telrise.softphone"
+
 android {
-    namespace = "de.wiederhol.cmephone"
+    namespace = "org.telrise.softphone"
     compileSdk = 35
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "de.wiederhol.cmephone"
+        applicationId = telriseAppId
         minSdk = 26
         targetSdk = 35
         versionCode = gitCommits
-        versionName = "1.0 ($gitCommits)"
+        versionName = "$telriseVersion ($gitCommits)"
 
         // Die SIP-Schicht ist für arm64 gebaut (third_party/build-android.sh); x86_64 folgt für den Emulator.
         ndk {
@@ -56,7 +64,7 @@ android {
 dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-messaging")
-    // QR-Code der Einrichtung (cme-web): Scanner der Play-Dienste, braucht keine Kamera-Berechtigung
+    // QR-Code der Einrichtung (telrise): Scanner der Play-Dienste, braucht keine Kamera-Berechtigung
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")

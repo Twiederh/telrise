@@ -4,10 +4,13 @@ RUN cp "$(command -v lego || echo /lego)" /lego-bin
 
 FROM python:3.12-slim
 
+ARG TELRISE_VERSION=1.0.0
+LABEL org.opencontainers.image.version=$TELRISE_VERSION
 ENV PYTHONUNBUFFERED=1 \
+    TELRISE_VERSION=$TELRISE_VERSION \
     PIP_NO_CACHE_DIR=1 \
-    CME_LISTEN=0.0.0.0 \
-    CME_WEB_PORT=8080
+    TELRISE_LISTEN=0.0.0.0 \
+    TELRISE_WEB_PORT=8080
 
 WORKDIR /app
 # ffmpeg rechnet hochgeladene Klingeltoene ins Cisco-Format um, Ghostscript PDFs in Fax-TIFFs
@@ -50,4 +53,4 @@ EXPOSE 8080 8081
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"
 
-CMD ["python", "cme_web.py"]
+CMD ["python", "telrise.py"]

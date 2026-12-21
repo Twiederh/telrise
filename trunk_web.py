@@ -3,7 +3,7 @@ trunk_web.py - Tab „Leitungen“ (nur ANLAGE=cme): Anbieter enden an Kamailio,
 SIP-Trunk. API /api/trunk, Dateien für Kamailio im Volume softphone-data:
   trunk          Zeilen für die htable tk (passwd2htable.py --trunk), ohne Kennwort
   trunk-uacreg   Anmeldungen und Kennwörter (passwd2htable.py --uacreg), 0600, Kennwörter nur hier im Klartext
-Kamailio liest beide alle 20 s. Die Adressen der Anbieter löst cme-web beim Speichern und alle 600 s auf.
+Kamailio liest beide alle 20 s. Die Adressen der Anbieter löst telrise beim Speichern und alle 600 s auf.
 """
 
 from __future__ import annotations

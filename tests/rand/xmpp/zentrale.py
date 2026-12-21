@@ -1,14 +1,14 @@
-"""Probelauf XMPP: echtes cme-web ohne Asterisk, Tunnelport 8091. Steuerung und Prüfung über den Test-Client."""
+"""Probelauf XMPP: echtes telrise ohne Asterisk, Tunnelport 8091. Steuerung und Prüfung über den Test-Client."""
 import hashlib, json, os, sys, tempfile, threading, time
 from pathlib import Path
 d = tempfile.mkdtemp()
 TOKEN = "probelauf-token-0123456789abcdef"
 GW = "sip-gw.a.example.net"
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
                   VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="172.28.77.10", HOST_IP="172.28.77.10", SIP_DOMAIN="a.example.net",
                   SIP_PUBLIC_DOMAIN="a.example.net", VM_AMI_SECRET="probe", SIP_GW_NAME=GW, IMAGE_TAG="abc123")
 sys.path.insert(0, "/app")
-import anlage_asterisk, cme_web, standort_proxy
+import anlage_asterisk, telrise, standort_proxy
 
 
 class Ami:
@@ -18,7 +18,7 @@ class Ami:
 
 anlage_asterisk.ami_verbindung = lambda: Ami()
 anlage_asterisk.Halten.start = lambda self: None
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 an, DB = app.config["ANLAGE"], app.config["XMPP"].db
 k = an.db.anlage()
@@ -26,8 +26,8 @@ k.execute("INSERT INTO standort (name, art, proxy, wg_ip, token_hash) VALUES ('R
           (hashlib.sha256(TOKEN.encode()).hexdigest(),))
 k.execute("INSERT INTO anschluss (nummer, name, standort) VALUES ('21', 'Anna', (SELECT MIN(id) FROM standort))")
 k.commit()
-DB.put("cme-users", {"users": {"anna@a.example.net": {"name": "Anna", "numbers": ["21"]}}})
-DB.put("cme-phoneapp-mobile", {"MOB21": {"number": "21", "art": "app", "apns": {"token": "a" * 64, "env": "prod"}}})
+DB.put("telrise-users", {"users": {"anna@a.example.net": {"name": "Anna", "numbers": ["21"]}}})
+DB.put("telrise-phoneapp-mobile", {"MOB21": {"number": "21", "art": "app", "apns": {"token": "a" * 64, "env": "prod"}}})
 H = {"Authorization": "Bearer " + c.get("/api/phoneapp").get_json()["token"]}
 fehler = 0
 
@@ -65,7 +65,7 @@ def fremd_log():
     return p.read_text() if p.exists() else ""
 
 
-threading.Thread(target=cme_web.tunnel_server(app, "0.0.0.0").run, daemon=True).start()
+threading.Thread(target=telrise.tunnel_server(app, "0.0.0.0").run, daemon=True).start()
 check(c.get("/api/xmpp").get_json()["an"] is False, "ab Werk aus")
 check(senden("bob@b.example.net").status_code == 400, "aus: Adresse als Empfänger abgelehnt")
 r = c.put("/api/xmpp", json={"an": True, "domains": ["a.example.net"]})

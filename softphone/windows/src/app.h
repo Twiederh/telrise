@@ -1,5 +1,5 @@
-// app.h – gemeinsame Deklarationen der Windows-App (CME Phone).
-// Alle UI-Objekte leben im Hauptthread. baresip (cmesip) und HTTP laufen in eigenen Threads und melden sich
+// app.h – gemeinsame Deklarationen der Windows-App (Telrise Softphone).
+// Alle UI-Objekte leben im Hauptthread. baresip (telrisesip) und HTTP laufen in eigenen Threads und melden sich
 // per PostMessage an das unsichtbare Hauptfenster (g_app.hwnd).
 #pragma once
 #include <windows.h>
@@ -36,7 +36,7 @@ struct App {
 	HFONT fontBold = nullptr;
 	HFONT fontBig = nullptr;
 	std::wstring exeDir;
-	std::wstring dataDir;         // %APPDATA%\CME Phone
+	std::wstring dataDir;         // %APPDATA%\Telrise Softphone
 	std::string buildText;        // "Build 512 (abc1234)"
 };
 extern App g_app;
@@ -70,7 +70,7 @@ void ShowVideo();                 // Videofenster des laufenden Gesprächs (ui_v
 bool VideoWindowActive(const std::string &callId);   // Videofenster mit Anruf-Leiste offen (ersetzt das Anruf-Fenster)
 void CallShareMenu(const std::string &callId, POINT screenPt);   // Auswahl Bildschirm/Fenster teilen (ui_toast.cpp)
 void VideoOnCallsChanged();
-void VideoOnFrame(bool remote, void *pixelBuffer, void *arg);   // cmesip_video_h, beliebiger Thread
+void VideoOnFrame(bool remote, void *pixelBuffer, void *arg);   // telrisesip_video_h, beliebiger Thread
 
 // Hilfen
 std::string NormalizeNumber(const std::string &in);   // tel:-Link / Eingabe -> wählbare Nummer oder Adresse

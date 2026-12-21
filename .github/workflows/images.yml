@@ -1,6 +1,6 @@
 # Baut die Container-Images bei jedem Push auf main oder telefon und legt sie in die GitHub Container Registry (ghcr.io).
 # main: Tags latest und Commit-SHA. telefon (Anlage ohne CME, Host telefon): nur der Commit-SHA, nie latest -
-# latest holt der Stack auf docker01.
+# latest holt der Stack auf cme-server.
 # Portainer (oder docker compose) holt sie dann nur noch: Stack → "Pull and redeploy" mit "Re-pull image".
 # Eigene Kopie (Fork): Images landen unter ghcr.io/<account>/…; im Stack IMAGE_PREFIX=ghcr.io/<account> setzen.
 name: Images
@@ -29,17 +29,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: cme-web
+          - name: telrise
             context: .
-          - name: cme-voicemail
+          - name: telrise-voicemail
             context: ./asterisk
-          - name: cme-recorder
+          - name: telrise-recorder
             context: ./recorder
-          - name: cme-push-relay
+          - name: telrise-push-relay
             context: ./push-relay
-          - name: cme-kamailio
+          - name: telrise-kamailio
             context: ./kamailio
-          - name: cme-rtpengine
+          - name: telrise-rtpengine
             context: ./rtpengine
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +47,10 @@ jobs:
       - name: Registry-Name (Kleinbuchstaben)
         id: reg
         run: echo "prefix=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Version (Datei VERSION)
+        id: ver
+        run: echo "version=$(tr -d ' \n' < VERSION)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -59,7 +63,9 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
-          build-args: ${{ matrix.args }}
+          build-args: |
+            ${{ matrix.args }}
+            TELRISE_VERSION=${{ steps.ver.outputs.version }}
           platforms: linux/amd64
           push: true
           tags: |
@@ -68,5 +74,6 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.ver.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}

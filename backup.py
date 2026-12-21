@@ -15,7 +15,7 @@ Wiederherstellung auf einem (neuen) Router:
      voice register global / create profile (und telephony-service / create cnf-files bei SCCP)
   3. optional write memory
 
-Laeuft beides im Hintergrund (Firmware-Dateien sind gross). Daten von cme-web selbst (Asterisk, Benutzer,
+Laeuft beides im Hintergrund (Firmware-Dateien sind gross). Daten von telrise selbst (Asterisk, Benutzer,
 Telefonbuch) liegen im Docker-Volume und gehoeren nicht zum Router.
 """
 
@@ -119,14 +119,14 @@ def register(app, router, apply, demo: bool) -> None:
     raw = getattr(router, "router", router)
     files = media.DemoFiles(router) if demo else media.RouterFiles(raw)
     app.config["MAX_CONTENT_LENGTH"] = max(app.config.get("MAX_CONTENT_LENGTH") or 0, MAX_RESTORE)
-    work = Path(tempfile.gettempdir()) / "cme-backup"
+    work = Path(tempfile.gettempdir()) / "telrise-backup"
     work.mkdir(parents=True, exist_ok=True)
     job: dict = {}
     job_lock = threading.Lock()
 
     def live(cmd: str) -> str:
         if demo and cmd == "show running-config":
-            return "hostname cme-demo\n!\n" + "\n".join(router.cfg) + "\n!\n" + router.dialpeers + "\n".join(router.tftp) + "\n"
+            return "hostname telrise-demo\n!\n" + "\n".join(router.cfg) + "\n!\n" + router.dialpeers + "\n".join(router.tftp) + "\n"
         return getattr(router, "show_live", router.show)(cmd)
 
     def fetch(path: str, local: Path) -> None:
@@ -227,7 +227,7 @@ def register(app, router, apply, demo: bool) -> None:
                     done += sz[p] or 0
                     upd(jid, done=done)
                 z.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
-            name = f"cme-backup-{host or 'router'}-{time.strftime('%Y%m%d-%H%M')}.zip"
+            name = f"telrise-backup-{host or 'router'}-{time.strftime('%Y%m%d-%H%M')}.zip"
             final = work / f"{jid}.zip"
             tmp.replace(final)
             for old in work.glob("*.zip"):          # nur die letzten Sicherungen aufheben
@@ -254,7 +254,7 @@ def register(app, router, apply, demo: bool) -> None:
             text = z.read("cme-config.txt").decode("utf-8", "replace")
         except KeyError:
             z.close()
-            raise BackupError("Das ist keine Sicherung von cme-web (manifest.json fehlt).")
+            raise BackupError("Das ist keine Sicherung von telrise (manifest.json fehlt).")
         return z, manifest, text
 
     def chunks(text: str) -> list[list[str]]:
@@ -366,7 +366,7 @@ def register(app, router, apply, demo: bool) -> None:
         with job_lock:
             name = job.get("name") if job.get("id") == jid else None
         return send_file(work / f"{jid}.zip", mimetype="application/zip", as_attachment=True,
-                         download_name=name or f"cme-backup-{jid}.zip")
+                         download_name=name or f"telrise-backup-{jid}.zip")
 
     @app.post("/api/restore/upload")
     def restore_upload():

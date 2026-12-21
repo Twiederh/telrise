@@ -68,7 +68,7 @@ check(t.log == [("held", "21", {"call_id": "call-1", "local_tag": "ast-1", "remo
                                 "remote_uri": "sip:22@anlage.test", "remote_name": "Carla"}, "", "")],
       f"nach 3 s genau eine Meldung: {t.log}")
 check(t.ami.gesendet == [("MessageSend", {"Destination": "pjsip:kamailio/sip:21@192.0.2.1:5064", "From": "sip:*8@anlage.test",
-                                          "Variable": "X-CME-Call=call-1",
+                                          "Variable": "X-Telrise-Call=call-1",
                                           "Body": "Carla wird gehalten. *8 zum Übernehmen"})],
       f"ein Hinweis für die Tischtelefone: {t.ami.gesendet}")
 t.ev("Hangup", "1")
@@ -135,7 +135,7 @@ t.ev("Hold", "1", name='C"a,r\nla', vor=3)
 f = t.ami.gesendet[0][1]
 check(namen(t) == ["Originate"] and f["Channel"] == "PJSIP/21@kamailio" and f["Context"] == "hinweis-ruf", f"Anruf statt Nachricht: {f}")
 check(f["CallerID"] == '"Gehalten: C a r la" <*8>', f"Name entschärft: {f['CallerID']}")
-check(f["Variable"] == f"ANLAGE_NR=21,HALTER={K}1,PJSIP_HEADER(add,X-CME-Call)=call-1", f"Variablen: {f['Variable']}")
+check(f["Variable"] == f"ANLAGE_NR=21,HALTER={K}1,PJSIP_HEADER(add,X-Telrise-Call)=call-1", f"Variablen: {f['Variable']}")
 t.jetzt += 9.9; t.h.faellig()
 check(namen(t) == ["Originate"], "klingelt knapp 10 s")
 t.ami.vars[ruf(t)] = {"CHANNEL(state)": "Ringing"}
@@ -173,18 +173,18 @@ gefragt = []
 t = neu(klingeln=True, ohne=lambda nr: gefragt.append(nr) or ["LAB8845a"])
 t.ev("Hold", "1", vor=3)
 v = t.ami.gesendet[0][1]["Variable"]
-check(gefragt == ["21"] and v == f"ANLAGE_NR=21,HALTER={K}1,PJSIP_HEADER(add,X-CME-Call)=call-1,PJSIP_HEADER(add,X-CME-Ohne)=LAB8845a",
-      f"X-CME-Ohne: {v}")
+check(gefragt == ["21"] and v == f"ANLAGE_NR=21,HALTER={K}1,PJSIP_HEADER(add,X-Telrise-Call)=call-1,PJSIP_HEADER(add,X-Telrise-Ohne)=LAB8845a",
+      f"X-Telrise-Ohne: {v}")
 t = neu(klingeln=True, ohne=lambda nr: ["LAB8845a", "a;b", "x,y=z", "", "ATA2"])
 t.ev("Hold", "1", vor=3)
 v = t.ami.gesendet[0][1]["Variable"]
-check(v.endswith(",PJSIP_HEADER(add,X-CME-Ohne)=LAB8845a;ATA2"), f"nur Namen aus Buchstaben und Ziffern: {v}")
+check(v.endswith(",PJSIP_HEADER(add,X-Telrise-Ohne)=LAB8845a;ATA2"), f"nur Namen aus Buchstaben und Ziffern: {v}")
 t = neu(klingeln=True, ohne=lambda nr: ["a;b"])
 t.ev("Hold", "1", vor=3)
-check("X-CME-Ohne" not in t.ami.gesendet[0][1]["Variable"], "kein gültiger Name: keine Kopfzeile")
+check("X-Telrise-Ohne" not in t.ami.gesendet[0][1]["Variable"], "kein gültiger Name: keine Kopfzeile")
 t = neu(klingeln=True, ohne=lambda nr: [])
 t.ev("Hold", "1", vor=3)
-check("X-CME-Ohne" not in t.ami.gesendet[0][1]["Variable"], "ohne Abo: keine Kopfzeile")
+check("X-Telrise-Ohne" not in t.ami.gesendet[0][1]["Variable"], "ohne Abo: keine Kopfzeile")
 
 
 def kaputt(nr):
@@ -193,7 +193,7 @@ def kaputt(nr):
 
 t = neu(klingeln=True, ohne=kaputt)
 t.ev("Hold", "1", vor=3)
-check(namen(t) == ["Originate"] and "X-CME-Ohne" not in t.ami.gesendet[0][1]["Variable"], "Fehler beim Fragen: klingelt wie bisher")
+check(namen(t) == ["Originate"] and "X-Telrise-Ohne" not in t.ami.gesendet[0][1]["Variable"], "Fehler beim Fragen: klingelt wie bisher")
 
 # --- AMI-Verbindung gegen einen kleinen Server ---
 srv = socket.create_server(("127.0.0.1", 0))

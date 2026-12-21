@@ -1,7 +1,7 @@
 # Sonde Haarnadel am Rand-Proxy (App über den Rand an eine Adresse, derselbe Anruf kommt von der Zentrale zurück).
 # Kamailio-Image bauen, dann (ohne Netz, Adressen an lo, Zentrale/Gegenstelle/rtpengine als Attrappen):
-#   docker build -t cme-kamailio-sonde kamailio
-#   docker run --rm --network none --cap-add NET_ADMIN -v "$PWD/tests/rand:/hn:ro" --entrypoint sh cme-kamailio-sonde /hn/haarnadel.sh
+#   docker build -t telrise-kamailio-sonde kamailio
+#   docker run --rm --network none --cap-add NET_ADMIN -v "$PWD/tests/rand:/hn:ro" --entrypoint sh telrise-kamailio-sonde /hn/haarnadel.sh
 # Auch mit -e HN_MODUS=leer (Geheimnis fehlt: Teil der App 404) und -e HN_MODUS=rr (Haarnadel mit Record-Route: 400).
 # Erwartet: „ALLE OK“, rtpengine-Attrappe sieht <ci> und z-<ci> getrennt. Kennwort und Zertifikate nur für die Sonde.
 set +e
@@ -27,7 +27,7 @@ sleep 0.5
 F2B=0 KAMAILIO_ROLLE=rand WG_DATA=/data/wg /usr/local/bin/kamailio-entrypoint > /tmp/x.log 2>&1 &
 i=0; until kamcmd -s unix:/run/kamailio/kamailio_ctl core.uptime >/dev/null 2>&1 || [ $i -ge 60 ]; do sleep 1; i=$((i+1)); done
 sleep 2
-# HN_MODUS=leer: Geheimnis für cme-a aus der htable nehmen (Kamailio läuft weiter, Prüfung fail-closed)
+# HN_MODUS=leer: Geheimnis für telrise-a aus der htable nehmen (Kamailio läuft weiter, Prüfung fail-closed)
 [ "${HN_MODUS:-}" = leer ] && kamcmd -s unix:/run/kamailio/kamailio_ctl htable.delete geheim ra
 HN_MODUS="${HN_MODUS:-}" python3 /hn/haarnadel.py; rc=$?
 echo "==== rtpengine-Attrappe ===="; cat /tmp/rtp.log

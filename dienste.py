@@ -1,6 +1,6 @@
 """Karte „Dienste und Updates“ (Tab Einstellungen): Weitergabe an den Dienste-Agenten (agent.py, Port 9095).
 
-cme-web hat selbst keinen Docker-Zugriff; alles, was Dienste betrifft, geht als HTTP mit Token an den Agenten.
+telrise hat selbst keinen Docker-Zugriff; alles, was Dienste betrifft, geht als HTTP mit Token an den Agenten.
 Registriert wird nur, wenn AGENT_URL gesetzt ist (Betrieb aus installation/docker-compose.yml)."""
 from __future__ import annotations
 
@@ -163,7 +163,7 @@ def register(app, url: str, token: str, nach_module=None) -> None:
                     yield stueck
         return Response(teile(), mimetype="application/gzip", headers={
             "Content-Length": r.headers.get("Content-Length", ""), "Cache-Control": "no-store",
-            "Content-Disposition": f'attachment; filename="cme-anlage-{name}"'})
+            "Content-Disposition": f'attachment; filename="telrise-{name}"'})
 
     @app.put("/api/dienste/sicherungen")
     def dienste_sicherung_hochladen():

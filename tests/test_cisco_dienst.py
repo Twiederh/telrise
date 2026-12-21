@@ -126,7 +126,7 @@ http("/SEP12.cnf.xml")
 check(len(list((ordner / "gesehen").glob("*.json"))) == 3, "andere fehlende Dateien melden nichts")
 
 # Absender
-check(cisco_dienst.erlaubt("192.168.11.40") and cisco_dienst.erlaubt("10.1.2.3") and cisco_dienst.erlaubt("172.31.0.5")
+check(cisco_dienst.erlaubt("192.168.20.40") and cisco_dienst.erlaubt("10.1.2.3") and cisco_dienst.erlaubt("172.31.0.5")
       and cisco_dienst.erlaubt("127.0.0.1"), "erlaubt: private Netze")
 check(not cisco_dienst.erlaubt("8.8.8.8") and not cisco_dienst.erlaubt("100.64.0.1") and not cisco_dienst.erlaubt("172.32.0.1")
       and not cisco_dienst.erlaubt("x") and not cisco_dienst.erlaubt("::1"), "erlaubt: sonst nicht")

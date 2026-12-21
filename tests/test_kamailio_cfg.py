@@ -49,7 +49,7 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
     app, dlg, cme = (r[f"route[{n}]"] for n in ("FROM_APP", "WITHINDLG", "FROM_CME"))
 
     assert '"own=>' in text and '"adr=>' in text
-    # SIP-Trace: Kamailio spiegelt per HEPv3 an cme-web, beim Start aus
+    # SIP-Trace: Kamailio spiegelt per HEPv3 an telrise, beim Start aus
     for z in ('loadmodule "siptrace.so"', 'modparam("siptrace", "trace_mode", 1)', 'modparam("siptrace", "trace_on", 0)',
               'modparam("siptrace", "hep_mode_on", 1)', 'modparam("siptrace", "hep_version", 3)',
               'modparam("siptrace", "trace_to_database", 0)', 'modparam("siptrace", "duplicate_uri", "sip:${TRACE_ZIEL}")'):
@@ -59,14 +59,14 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
 
     # Identität der Geräte: nie übernehmen, auch nicht in Folgeanfragen (S13)
     weg = r["route[GERAET_HDR]"]
-    for h in ("P-Asserted-Identity", "P-Preferred-Identity", "Remote-Party-ID", "Diversion", "X-CME-Geraet"):
+    for h in ("P-Asserted-Identity", "P-Preferred-Identity", "Remote-Party-ID", "Diversion", "X-Telrise-Geraet"):
         assert f'remove_hf("{h}");' in weg, h
     assert "route(GERAET_HDR);" in app and "route(GERAET_HDR);" in dlg
     for name, inhalt in r.items():
         for i, z in enumerate(inhalt):
-            if z.startswith('append_hf("X-CME-Geraet'):
+            if z.startswith('append_hf("X-Telrise-Geraet'):
                 davor = inhalt[:i]
-                assert 'remove_hf("X-CME-Geraet");' in davor or "route(GERAET_HDR);" in davor, name
+                assert 'remove_hf("X-Telrise-Geraet");' in davor or "route(GERAET_HDR);" in davor, name
 
     # Übernehmen nur bei eigener Nummer (S6): vor dem Weiterleiten geprüft
     assert app.index("route(NUR_EIGENE);") < app.index("route(RELAY);")
@@ -78,8 +78,8 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
     assert 'change_reply_status("603", "Decline");' in antwort
     assert antwort.count("route(PUSH_CANCEL);") == 2
 
-    # Push (B4): cme-enc der App geht an den Relay, nur im Weckruf, nicht im Abbruch-Push
-    assert 'if ($(var(addr){uri.param,cme-enc}) == "1") { $var(url) = $var(url) + "&enc=1"; }' in r["route[PUSH]"]
+    # Push (B4): telrise-enc der App geht an den Relay, nur im Weckruf, nicht im Abbruch-Push
+    assert 'if ($(var(addr){uri.param,telrise-enc}) == "1") { $var(url) = $var(url) + "&enc=1"; }' in r["route[PUSH]"]
     assert not any('"&enc=" +' in z for z in r["route[PUSH]"])     # nie der rohe Wert der App
     assert not any("&enc=" in z for z in r["route[PUSH_CANCEL]"])
 
@@ -89,14 +89,14 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
         assert r[f"route[{n}]"][1] == "exit;", n
 
     # GERAET_HDR entfernt auch die Kopfzeilen für Adressen (nur Kamailio setzt sie, Review-Fokus 1)
-    for h in ("X-CME-Ziel", "X-CME-Adresse"):
+    for h in ("X-Telrise-Ziel", "X-Telrise-Adresse"):
         assert f'remove_hf("{h}");' in weg, h
     # Asterisk -> Gerät: Adresse des Anrufers draußen als From für die Apps, Kopfzeile nicht weitergeben
-    assert 'remove_hf("X-CME-Adresse");' in cme
-    i = cme.index('remove_hf("X-CME-Adresse");')
-    assert any(z.startswith("uac_replace_from(") for z in cme[i:]), "From aus X-CME-Adresse"
-    # das Gerät setzt X-CME-Geraet erst nach der Entscheidung „nach draußen“: geht nie hinaus
-    assert app.index('append_hf("X-CME-Geraet: $var(geraet)\\r\\n");') > max(
+    assert 'remove_hf("X-Telrise-Adresse");' in cme
+    i = cme.index('remove_hf("X-Telrise-Adresse");')
+    assert any(z.startswith("uac_replace_from(") for z in cme[i:]), "From aus X-Telrise-Adresse"
+    # das Gerät setzt X-Telrise-Geraet erst nach der Entscheidung „nach draußen“: geht nie hinaus
+    assert app.index('append_hf("X-Telrise-Geraet: $var(geraet)\\r\\n");') > max(
         j for j, z in enumerate(app) if "route(TO_EXT_OUT);" in z) if "WITH_EXT" in gesetzt else True
 
     # SIP-Adressen von draußen und nach draußen (WITH_EXT): über Asterisk bzw. direkt hinaus
@@ -114,8 +114,8 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
         # FROM_EXT: feste Extension adresse bei Asterisk, Ziel und Adresse in Kopfzeilen
         text_ext = "\n".join(ext)
         assert '$ru = "sip:adresse@${CME_IP}:${CME_PORT}";' in ext
-        assert any(z.startswith('append_hf("X-CME-Ziel: ') for z in ext)
-        assert any(z.startswith('append_hf("X-CME-Adresse: ') for z in ext)
+        assert any(z.startswith('append_hf("X-Telrise-Ziel: ') for z in ext)
+        assert any(z.startswith('append_hf("X-Telrise-Adresse: ') for z in ext)
         assert '$du = "sip:${CME_IP}:${CME_PORT};transport=udp";' in ext
         assert 't_on_failure("FROM_APP");' in ext and "route(RELAY);" in ext
         assert "direction=ext direction=int" in text_ext
@@ -126,7 +126,7 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
         for n in ("FROM_EXT", "FROM_CME", "FROM_APP"):
             assert not any("XN:" in z or '"*9"' in z or "\\*9" in z or "*9" in z for z in r[f"route[{n}]"]), n
         # nach draußen: interne Kopfzeilen weg, sonst wie mit CME (Domain-Prüfung, Absender, TLS)
-        for h in ("X-CME-Geraet", "X-CME-Ziel", "X-CME-Adresse", "Diversion"):
+        for h in ("X-Telrise-Geraet", "X-Telrise-Ziel", "X-Telrise-Adresse", "Diversion"):
             assert f'remove_hf("{h}");' in out, h
         assert out.index("route(DOMAIN_PRUEFEN);") < out.index("route(EXT_OUT_ID);") < out.index("route(RELAY);")
         # Anrufer draußen (Adresse) darf nicht verbinden (REFER): Asterisk wählte sonst für das Gerät neu
@@ -189,9 +189,9 @@ for gesetzt in ({"WITH_EXT"}, {"WITH_ASTERISK", "WITH_EXT"}):
     gm = r["route[GESPRAECH_MELDEN]"]
     text = "\n".join(gm)
     assert '$uac_req(method) = "NOTIFY";' in gm and "uac_req_send();" in gm
-    assert '$uac_req(ruri) = "sip:cme-web@${HOST_IP}:${SHARED_LINE_PORT}";' in gm
+    assert '$uac_req(ruri) = "sip:telrise@${HOST_IP}:${SHARED_LINE_PORT}";' in gm
     hdrs = " ".join(gm[[i for i, z in enumerate(gm) if z.startswith("$uac_req(hdrs)")][0]:])
-    for h in ("Event: x-cme-gespraech", "X-CME-Number: ", "X-CME-Call: ", "X-CME-Zustand: "):
+    for h in ("Event: x-telrise-gespraech", "X-Telrise-Number: ", "X-Telrise-Call: ", "X-Telrise-Zustand: "):
         assert h in hdrs, h
     assert hdrs.count("\\r\\n") == 4, "genau vier Kopfzeilen"
     # Beginn: nur beim 200 OK auf das INVITE, einmal je Call-ID
@@ -231,8 +231,8 @@ import tempfile
 
 TMP = Path(tempfile.mkdtemp())
 (TMP / "bin").mkdir()
-# Attrappe für "ip": meldet ADRESSE (Standard 10.99.0.1) an cme-wg nur, wenn ADRESSE_DA=1
-(TMP / "bin/ip").write_text('#!/bin/sh\n[ "$ADRESSE_DA" = 1 ] && echo "9: cme-wg    inet ${ADRESSE:-10.99.0.1}/24 scope global cme-wg"\nexit 0\n')
+# Attrappe für "ip": meldet ADRESSE (Standard 10.99.0.1) an telrise-wg nur, wenn ADRESSE_DA=1
+(TMP / "bin/ip").write_text('#!/bin/sh\n[ "$ADRESSE_DA" = 1 ] && echo "9: telrise-wg    inet ${ADRESSE:-10.99.0.1}/24 scope global telrise-wg"\nexit 0\n')
 (TMP / "bin/ip").chmod(0o755)
 
 
@@ -276,7 +276,7 @@ r = subprocess.run(["sh", str(ROOT / "kamailio/entrypoint.sh"), "erzeugen"], cap
                         "KAMAILIO_VORLAGE": str(ROOT / "kamailio/kamailio.cfg.template")})
 assert r.returncode != 0 and "WG_NETZ" in r.stdout + r.stderr
 
-# Datei standorte (cme-web) -> htable standort (Schlüssel <id> -> wg_ip, ip=<wg_ip> -> id, ln=<leitung> -> id)
+# Datei standorte (telrise) -> htable standort (Schlüssel <id> -> wg_ip, ip=<wg_ip> -> id, ln=<leitung> -> id)
 (TMP / "standorte").write_text("2 10.99.0.2\n3 10.99.0.3\nkaputt\n4 10.99.0.4; x\nL7 2\nL8\nLx 2\nL9 2; x\n")
 r = subprocess.run([sys.executable, "-I", str(ROOT / "kamailio/passwd2htable.py"), "--standorte", str(TMP / "standorte"),
                     str(TMP / "db")], capture_output=True, text=True)
@@ -302,7 +302,7 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE"}, {"WITH_ASTERISK", "WITH_STA
     ga = "\n".join(r["route[GERAET_ADR]"])
     assert '$var(gadr) = $si + ":" + $sp;' in ga and "$var(gip) = $si;" in ga
     assert '$Ri == "${WG_IP}"' in ga and "${WG_NETZ_RE}" in ga
-    assert 'remove_hf("X-CME-Quelle");' in ga and 'remove_hf("X-CME-Leitung");' in ga
+    assert 'remove_hf("X-Telrise-Quelle");' in ga and 'remove_hf("X-Telrise-Leitung");' in ga
     assert 'sl_send_reply("403", "Standort unbekannt");' in ga
     # Tunnel-Socket nur aus dem Tunnelnetz; Anfragen aus dem Tunnel ohne Quelle (außer Leitung, Dialog, ACK/CANCEL,
     # OPTIONS an Kamailio) abgelehnt
@@ -337,8 +337,8 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE"}, {"WITH_ASTERISK", "WITH_STA
     reg = r["route[REGISTER]"]
     assert "$sht(adr=>$(au{s.tolower})) = $var(gadr);" in reg
     assert "$sht(adr=>$(var(geraet){s.tolower})) = $var(gadr);" in r["route[FROM_APP]"]
-    assert any("X-CME-Source: \" + $var(qsrc)" in z for z in reg)
-    # cme-web zeigt Geräte am Standort mit Port (Adresse ohne Standort), alle anderen wie bisher nur mit IP
+    assert any("X-Telrise-Source: \" + $var(qsrc)" in z for z in reg)
+    # telrise zeigt Geräte am Standort mit Port (Adresse ohne Standort), alle anderen wie bisher nur mit IP
     assert "$var(qsrc) = $var(qip);" in reg and "if ($var(quelle) == 1) $var(qsrc) = $var(qadr);" in reg
     assert "$sht(halt=>$ci) = $var(gadr);" in r["route[WITHINDLG]"]
     assert r["onreply_route[TO_APP]"].count("$var(pc_keep) = $var(gip);") == 2
@@ -350,9 +350,9 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE"}, {"WITH_ASTERISK", "WITH_STA
     # REGISTER: Path nur aus dem Tunnel, Quelle aus dem Tunnel Pflicht
     assert 'modparam("registrar", "use_path", 1)' in text and 'modparam("registrar", "path_mode", 2)' in text
     assert any('is_present_hf("Path")' in z for z in haupt + reg)
-    # Asterisk -> Leitung am Standort (Route-Parameter cme-st), Tunnel -> Leitung (line, X-CME-Leitung)
+    # Asterisk -> Leitung am Standort (Route-Parameter telrise-st), Tunnel -> Leitung (line, X-Telrise-Leitung)
     zst = "\n".join(r["route[ZU_STANDORT]"])
-    assert '$si != "${CME_IP}"' in zst and "cme-st" in zst and 'sl_send_reply("404", "Standort unbekannt");' in zst
+    assert '$si != "${CME_IP}"' in zst and "telrise-st" in zst and 'sl_send_reply("404", "Standort unbekannt");' in zst
     assert 'force_send_socket(tcp:${WG_IP}:5060);' in zst and "direction=int direction=tunnel" in zst
     assert ':5060;transport=tcp"' in zst
     vsl = "\n".join(r["route[VON_STANDORT_LEITUNG]"])
@@ -378,7 +378,7 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE"}, {"WITH_ASTERISK", "WITH_STA
 for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
     zeilen = auswerten(NEU, gesetzt)
     text, r = "\n".join(zeilen), routen(zeilen)
-    assert "WG_" not in text and "tunnel" not in text and "X-CME-Quelle" not in text
+    assert "WG_" not in text and "tunnel" not in text and "X-Telrise-Quelle" not in text
     ga = "\n".join(r["route[GERAET_ADR]"])
     assert "{re.subst,/;line" in ga and 'sl_send_reply("403", "Parameter line nicht erlaubt");' in ga
     assert r["request_route"].index("route(GERAET_ADR);") < r["request_route"].index("route(WITHINDLG);")
@@ -395,11 +395,11 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
     assert 'modparam("htable", "htable", "lip=>size=6;dbtable=leitung_ip;")' in text
     haupt = r["request_route"]
     # Kopfzeile der Leitungen ohne Anmeldung: aus jeder Anfrage entfernt, bevor irgendetwas sie weiterleitet
-    assert haupt.index('remove_hf("X-CME-Amt-Leitung");') < haupt.index("route(ZU_LEITUNG);")
+    assert haupt.index('remove_hf("X-Telrise-Amt-Leitung");') < haupt.index("route(ZU_LEITUNG);")
     assert haupt.index("route(ZU_LEITUNG);") < haupt.index("route(GERAET_ADR);")
     assert haupt.index("route(VON_LEITUNG);") < haupt.index("route(GERAET_ADR);")
     zl = "\n".join(r["route[ZU_LEITUNG]"])
-    assert '$si != "${CME_IP}" || $sp != 5082' in zl and "cme-ln" in zl and "cme-st" in zl
+    assert '$si != "${CME_IP}" || $sp != 5082' in zl and "telrise-ln" in zl and "telrise-st" in zl
     assert "force_send_socket(udp:${HOST_IP}:${LEITUNG_PORT});" in zl and "force_send_socket(tcp:${HOST_IP}:${LEITUNG_PORT});" in zl
     assert "rtpengine" not in zl
     vl = "\n".join(r["route[VON_LEITUNG]"])
@@ -409,14 +409,14 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
     assert "$sht(lr=>a=$si) != $null || $sht(lip=>ip=$si) != $null" in la and "route(F2B);" in la
     assert "route(F2B)" not in vl and "if (!route(LEITUNG_QUELLE))" in vl and "route[LEITUNG_QUELLE]" in r
     # ohne line von der Adresse einer Anmeldung (I2), mehrdeutig (m=) abgelehnt; To-Kürzel = R-URI-Kürzel (M1)
-    assert 'append_hf("X-CME-Amt-Leitung: $var(ln)\\r\\n");' in vl and '$sht(lr=>m=$si) != $null' in vl
+    assert 'append_hf("X-Telrise-Amt-Leitung: $var(ln)\\r\\n");' in vl and '$sht(lr=>m=$si) != $null' in vl
     assert '$var(tk) != "" && $var(tk) != $var(lk)' in vl
     lg = "\n".join(r["onreply_route[LEITUNG_REG]"])
     assert "$shtex(lr=>k=$var(lk)) = $var(ttl);" in lg and "$shtex(lr=>a=$si) = $var(ttl);" in lg
     assert 'hdr(Expires)' in lg and "expires=" in lg and "$shtex(lr=>m=$si) = $var(ttl);" in lg
     assert "$var(ln) = $sht(lip=>ip=$si);" in vl
     assert '$du = "sip:${CME_IP}:5082;transport=udp";' in vl and "force_send_socket(udp:${HOST_IP}:${CME_SIDE_PORT});" in vl
-    assert "rtpengine" not in vl and 'remove_hf("X-CME-Geraet");' in vl and 'remove_hf("X-CME-Ziel");' in vl
+    assert "rtpengine" not in vl and 'remove_hf("X-Telrise-Geraet");' in vl and 'remove_hf("X-Telrise-Ziel");' in vl
     # Kürzel nie ins Protokoll: in keiner xlog-Zeile der beiden Routen
     assert not any("xlog" in z and ("lk" in z or "line" in z) for z in r["route[VON_LEITUNG]"] + r["route[ZU_LEITUNG]"]
                    + r["route[LEITUNG_ABLEHNEN]"] + r["onreply_route[LEITUNG_REG]"])
@@ -426,7 +426,7 @@ leit = erzeugen(ANLAGE="asterisk", ADRESSE_DA="1")
 assert "listen=udp:172.30.78.20:5080" in leit and "listen=tcp:172.30.78.20:5080" in leit
 assert "listen=udp:172.30.78.20:5070" in erzeugen(ANLAGE="asterisk", ADRESSE_DA="1", LEITUNG_PORT="5070")
 
-# Datei leitungen (cme-web) -> htable lip (ip=<adresse> -> Leitung), nur IPv4 und Ziffern
+# Datei leitungen (telrise) -> htable lip (ip=<adresse> -> Leitung), nur IPv4 und Ziffern
 (TMP / "leitungen").write_text("10.0.0.5 3\n10.0.0.7 6\nkaputt\n1.2.3 4\n10.0.0.8 x\n300.0.0.1 5\n10.0.0.9 7; x\n")
 r = subprocess.run([sys.executable, "-I", str(ROOT / "kamailio/passwd2htable.py"), "--leitungen", str(TMP / "leitungen"),
                     str(TMP / "db")], capture_output=True, text=True)
@@ -436,7 +436,7 @@ assert tab[1:] == ["ip=10.0.0.5:0:0:3:0", "ip=10.0.0.7:0:0:6:0"], tab
 r = subprocess.run([sys.executable, "-I", str(ROOT / "kamailio/passwd2htable.py"), "--leitungen", str(TMP / "fehlt"),
                     str(TMP / "db")], capture_output=True, text=True)
 assert r.returncode == 0 and r.stdout.strip() == "changed" and (TMP / "db/leitung_ip").read_text().count("\n") == 1
-# --- Cisco-Tischtelefone (nur ohne CME): dialog-Abo an cme-web, Alarm-REFER 202, Neustart per service-control ---
+# --- Cisco-Tischtelefone (nur ohne CME): dialog-Abo an telrise, Alarm-REFER 202, Neustart per service-control ---
 for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"}):
     zeilen = auswerten(NEU, gesetzt)
     text, r = "\n".join(zeilen), routen(zeilen)
@@ -455,16 +455,16 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
     assert app.index("route(NUR_EIGENE);") < w[0] < app.index("route(RELAY);")
     da = r["route[DIALOG_ABO]"]
     dtext = "\n".join(da)
-    assert da[0] == 'if ($ct =~ "pn-provider=|cme-srtp=1") return;', da[0]   # Apps: weiter zu Asterisk (489)
+    assert da[0] == 'if ($ct =~ "pn-provider=|telrise-srtp=1") return;', da[0]   # Apps: weiter zu Asterisk (489)
     k = [j for j, z in enumerate(da) if "$tU" in z and "!=" in z]
     assert k and 'sl_send_reply("403", "Nur die eigene Nummer");' in da[k[0]:da.index("}", k[0])]
     assert "$rU" in da[k[0]]
     assert da.index("record_route();") > k[0]
-    assert da.index("route(GERAET_HDR);") < da.index('append_hf("X-CME-Geraet: $var(geraet)\\r\\n");')
+    assert da.index("route(GERAET_HDR);") < da.index('append_hf("X-Telrise-Geraet: $var(geraet)\\r\\n");')
     assert '$du = "sip:${HOST_IP}:${SHARED_LINE_PORT};transport=udp";' in da
     assert "force_send_socket(udp:${HOST_IP}:${APP_PORT});" in da
     assert da[-2:] == ["route(RELAY);", "}"], da[-2:]   # RELAY endet mit exit
-    # Neustart: NOTIFY service-control ohne Dialog nur von cme-web, vor FROM_CME/FROM_APP
+    # Neustart: NOTIFY service-control ohne Dialog nur von telrise, vor FROM_CME/FROM_APP
     n = haupt.index("route(NEUSTART);")
     assert n < haupt.index("route(FROM_APP);") and n < haupt.index("route(FROM_CME);")
     assert haupt.index("route(WITHINDLG);") < n
@@ -473,9 +473,9 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
     assert ns[0].startswith('if (!is_method("NOTIFY|REFER") || has_totag()'), ns[0]
     assert "$sp != ${SHARED_LINE_PORT}" in ntext and "$Rp != ${APP_PORT}" in ntext and '$pr != "udp"' in ntext
     assert '$si == "${HOST_IP}" || $si =~ "^172\\.(1[6-9]|2[0-9]|3[01])\\."' in ntext
-    assert "service-control" in ntext and 'is_present_hf("X-CME-Geraet")' in ntext
-    assert 'remove_hf("X-CME-Geraet");' in ns
-    assert ns.index('remove_hf("X-CME-Geraet");') < ns.index('if (!lookup("location")) {')
+    assert "service-control" in ntext and 'is_present_hf("X-Telrise-Geraet")' in ntext
+    assert 'remove_hf("X-Telrise-Geraet");' in ns
+    assert ns.index('remove_hf("X-Telrise-Geraet");') < ns.index('if (!lookup("location")) {')
     assert "$var(nur) = $sht(adr=>$var(ng));" in ns
     assert ns.index("record_route();") < ns.index('t_on_branch("NEUSTART");')
     assert 't_on_branch("NEUSTART");' in ns and ntext.count('t_reply("480", "Temporarily Unavailable");') >= 2
@@ -485,7 +485,7 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
     assert "drop;" in bn
     if "WITH_STANDORTE" in gesetzt:
         assert "route(TUNNEL_ZIEL);" in bn
-# Leitungsanzeige: wer hat angenommen (Call-ID + Anmeldename an cme-web), einmal je Call-ID
+# Leitungsanzeige: wer hat angenommen (Call-ID + Anmeldename an telrise), einmal je Call-ID
 for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"}):
     r = routen(auswerten(NEU, gesetzt))
     reg = r["route[REGISTER]"]
@@ -500,16 +500,16 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
     amt = "\n".join(am)
     assert am[0] == "if ($sht(fertig=>g$ci) != $null) return;" and am[1] == "$sht(fertig=>g$ci) = 1;"
     assert "if ($sht(adr=>$var(gk)) == $null) return;" in am
-    assert "Event: x-cme-angenommen" in amt and "X-CME-Call: \" + $ci" in amt
-    assert '$uac_req(ruri) = "sip:cme-web@${HOST_IP}:${SHARED_LINE_PORT}";' in am
-# Hinweis-Anruf: Cisco-Telefone mit dialog-Abo (X-CME-Ohne, Gerätenamen von halten.py) bekommen keinen Zweig
+    assert "Event: x-telrise-angenommen" in amt and "X-Telrise-Call: \" + $ci" in amt
+    assert '$uac_req(ruri) = "sip:telrise@${HOST_IP}:${SHARED_LINE_PORT}";' in am
+# Hinweis-Anruf: Cisco-Telefone mit dialog-Abo (X-Telrise-Ohne, Gerätenamen von halten.py) bekommen keinen Zweig
 for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"}):
     r = routen(auswerten(NEU, gesetzt))
     hr = r["route[HINWEIS_RUF]"]
-    assert 'remove_hf("X-CME-Ohne");' in hr and hr.index('remove_hf("X-CME-Ohne");') < hr.index('if (!lookup("location")) {')
+    assert 'remove_hf("X-Telrise-Ohne");' in hr and hr.index('remove_hf("X-Telrise-Ohne");') < hr.index('if (!lookup("location")) {')
     assert '$sht(hinweis=>$var(ok)) = 1;' in hr
     assert 'if ($var(on) =~ "^[a-z0-9]+$") {' in hr
-    assert 'remove_hf("X-CME-Ohne");' in r["route[GERAET_HDR]"]
+    assert 'remove_hf("X-Telrise-Ohne");' in r["route[GERAET_HDR]"]
     ba = r["branch_route[TO_APP]"]
     i = ba.index('$var(ok) = "o:" + $ci + ":" + $sht(adr=>$var(gk));')
     assert ba[i + 1] == "if ($sht(hinweis=>$var(ok)) != $null) {" and "drop;" in ba[i + 2:i + 4], ba[i:i + 4]
@@ -517,7 +517,7 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
 # mit CME nichts davon
 for gesetzt in (set(), {"WITH_EXT"}):
     text = "\n".join(auswerten(NEU, gesetzt))
-    for s in ("x-cisco-alarm", "service-control", "DIALOG_ABO", "NEUSTART", "ANGENOMMEN_MELDEN", "x-cme-angenommen", "adr=>@", "SHARED_LINE_PORT};transport", "X-CME-Ohne"):
+    for s in ("x-cisco-alarm", "service-control", "DIALOG_ABO", "NEUSTART", "ANGENOMMEN_MELDEN", "x-telrise-angenommen", "adr=>@", "SHARED_LINE_PORT};transport", "X-Telrise-Ohne"):
         assert s not in text, s
 # --- Rand-Proxy (R1): Zweig WITH_RAND, nur mit Standorten und einer R-Zeile in der Datei standorte ---
 VOR_RAND = (ROOT / "tests/daten/kamailio-vor-rand.cfg").read_text()
@@ -574,16 +574,16 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE", "WITH_RAND"}, {"WITH_ASTERIS
     assert 'modparam("htable", "htable", "mehr=>size=8;autoexpire=32;")' in text
     # Kopfzeilen des Rands gelten nur von seiner Tunneladresse; von allen anderen (Geräte, Anbieter, andere Standorte,
     # draußen) entfernt, bevor irgendetwas sie liest
-    for h in ("X-CME-Rand", "X-CME-Rand-Geraet", "X-CME-Ziel-Uri"):
+    for h in ("X-Telrise-Rand", "X-Telrise-Rand-Geraet", "X-Telrise-Ziel-Uri"):
         assert f'remove_hf("{h}");' in ga, h
     gat = "\n".join(ga)
     # Anbieter direkt an der Zentrale (VON_LEITUNG): Hinweise des Rands weg, bevor Asterisk sie sieht
     vl = "\n".join(r["route[VON_LEITUNG]"])
-    assert 'remove_hf_re("^[Xx]-[Cc][Mm][Ee]-([Rr][Aa][Nn][Dd]|[Zz][Ii][Ee][Ll]-[Uu][Rr][Ii]|[Qq][Uu][Ee][Ll][Ll][Ee])");' in vl
+    assert 'remove_hf_re("^[Xx]-([Cc][Mm][Ee]|[Tt][Ee][Ll][Rr][Ii][Ss][Ee])-([Rr][Aa][Nn][Dd]|[Zz][Ii][Ee][Ll]-[Uu][Rr][Ii]|[Qq][Uu][Ee][Ll][Ll][Ee])");' in vl
     assert '$var(rand) = 1;' in gat and '$sht(standort=>rid) != $null && $var(standort) == $sht(standort=>rid)' in gat
     assert '$var(standort) == $sht(standort=>rid)' in gat
-    # X-CME-Amt-Leitung (wird am Anfang für alle entfernt) vorher nur gemerkt, gelesen nur vom Rand
-    i = haupt.index('remove_hf("X-CME-Amt-Leitung");')
+    # X-Telrise-Amt-Leitung (wird am Anfang für alle entfernt) vorher nur gemerkt, gelesen nur vom Rand
+    i = haupt.index('remove_hf("X-Telrise-Amt-Leitung");')
     assert any("$var(amtln)" in z for z in haupt[:i])
     # unbekannte Art: 403 ohne F2B (R10)
     assert 'sl_send_reply("403", "Art unbekannt");' in gat
@@ -591,7 +591,7 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE", "WITH_RAND"}, {"WITH_ASTERIS
     # Leitung des Rands nur, wenn sie zum Rand gehört (wie P17)
     vrl = r["route[VON_RAND_LEITUNG]"]
     assert 'sl_send_reply("403", "Leitung gehört nicht zu diesem Standort");' in gat
-    assert 'append_hf("X-CME-Amt-Leitung: $var(randln)\\r\\n");' in vrl
+    assert 'append_hf("X-Telrise-Amt-Leitung: $var(randln)\\r\\n");' in vrl
     assert '$du = "sip:${CME_IP}:${CME_PORT};transport=udp";' in vrl
     assert 'sl_send_reply("403", "Anmeldung macht der Rand");' in vrl
     assert vrl.index("route(MEHRFACH);") < vrl.index("route(RELAY);")
@@ -662,17 +662,17 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE", "WITH_RAND"}, {"WITH_ASTERIS
         assert '$var(randart) == "adresse"' in "\n".join(r["route[EXT_CHECK]"])
         out = r["route[TO_EXT_OUT]"]
         outt = "\n".join(out)
-        assert 'append_hf("X-CME-Ziel-Uri: $var(zu)\\r\\n");' in out
+        assert 'append_hf("X-Telrise-Ziel-Uri: $var(zu)\\r\\n");' in out
         assert '$du = "sip:" + $sht(standort=>rand) + ":5060;transport=tcp";' in out
         assert "force_send_socket(tcp:${WG_IP}:5060);" in out
-        for h in ("X-CME-Leitung", "X-CME-Ziel-Uri"):
-            assert out.index(f'remove_hf("{h}");') < out.index('append_hf("X-CME-Ziel-Uri: $var(zu)\\r\\n");'), h
-        assert out.index("route(DOMAIN_PRUEFEN);") < out.index('append_hf("X-CME-Ziel-Uri: $var(zu)\\r\\n");')
+        for h in ("X-Telrise-Leitung", "X-Telrise-Ziel-Uri"):
+            assert out.index(f'remove_hf("{h}");') < out.index('append_hf("X-Telrise-Ziel-Uri: $var(zu)\\r\\n");'), h
+        assert out.index("route(DOMAIN_PRUEFEN);") < out.index('append_hf("X-Telrise-Ziel-Uri: $var(zu)\\r\\n");')
         assert "direction=tunnel" in "\n".join(r["route[FROM_EXT]"])
     else:
-        assert "X-CME-Ziel-Uri: $var(zu)" not in text
+        assert "X-Telrise-Ziel-Uri: $var(zu)" not in text
 
-# Jigasi ruft in die Anlage (Fax und Jitsi ohne CME): nur Anschlüsse/Gruppen per X-CME-Ziel, kein REFER
+# Jigasi ruft in die Anlage (Fax und Jitsi ohne CME): nur Anschlüsse/Gruppen per X-Telrise-Ziel, kein REFER
 def test_asterisk_von_jigasi():
     for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
         r = routen(auswerten(NEU, gesetzt))
@@ -682,20 +682,20 @@ def test_asterisk_von_jigasi():
         assert conf[i + 1:i + 3] == ["route(VON_JIGASI);", "exit;"], conf[i:i + 3]
         assert not any("${CME_IP}:${CME_PORT};transport" in z for z in conf[i:]), "Jigasi nie zur CME-Seite"
         assert 'if (!($rU =~ "^[1-9][0-9]{1,4}$")) {' in vj and 'sl_send_reply("404", "Not Found");' in vj
-        for h in ("Jitsi-Conference-Room", "X-CME-Ziel", "X-CME-Adresse", "X-CME-Geraet", "X-CME-Room",
+        for h in ("Jitsi-Conference-Room", "X-Telrise-Ziel", "X-Telrise-Adresse", "X-Telrise-Geraet", "X-Telrise-Room",
                   "P-Asserted-Identity", "Remote-Party-ID"):
             assert f'remove_hf("{h}");' in vj, h
-        assert vj.index('remove_hf("X-CME-Ziel");') < vj.index('append_hf("X-CME-Ziel: $rU\\r\\n");')
+        assert vj.index('remove_hf("X-Telrise-Ziel");') < vj.index('append_hf("X-Telrise-Ziel: $rU\\r\\n");')
         assert '$ru = "sip:jitsi@${CME_IP}:${CME_PORT}";' in vj
         assert "force_send_socket(udp:${HOST_IP}:${CONF_PORT});" in vj and "route(RELAY);" in vj
-        assert 'remove_hf("X-CME-Room");' in r["route[GERAET_HDR]"]
+        assert 'remove_hf("X-Telrise-Room");' in r["route[GERAET_HDR]"]
         dlg = r["route[WITHINDLG]"]
         j = dlg.index('if (is_method("REFER") && $si == $sht(conf=>@ip)) {')
         assert 'sl_send_reply("403", "Verbinden nicht erlaubt");' in dlg[j:j + 4] and j < dlg.index("route(GERAET_HDR);")
-        # Asterisk ohne X-CME-Room an den Konferenzport: nicht in den Warteraum (der wäre Kamailio selbst)
+        # Asterisk ohne X-Telrise-Room an den Konferenzport: nicht in den Warteraum (der wäre Kamailio selbst)
         assert "route(TO_CONFWAIT);" not in conf
         # Warteraum -> Jigasi: nur Asterisk selbst (feste Adresse), nicht jeder Container oder Rechner in 172.16/12
-        assert 'if ($si == "${CME_IP}" && is_present_hf("X-CME-Room")) {' in conf, conf[:20]
+        assert 'if ($si == "${CME_IP}" && is_present_hf("X-Telrise-Room")) {' in conf, conf[:20]
         assert not any("172\\.(1[6-9]" in z for z in conf), "Docker-Netz darf in der Anlage nicht Jigasi anwählen"
         k = conf.index('if ($sht(conf=>~$var(room)) == $null) {')
         assert conf[k + 1] == 'sl_send_reply("403", "Unbekannter Raum");' and k < conf.index("route(TO_JIGASI);")
@@ -714,7 +714,7 @@ def test_trunk_vorlage():
         va, vc, fa = r["route[TRUNK_VON_ANBIETER]"], r["route[TRUNK_VON_CME]"], r["failure_route[TRUNK_AUTH]"]
         for h in ("P-Asserted-Identity", "P-Preferred-Identity", "Remote-Party-ID"):
             assert f'remove_hf("{h}");' in va, h
-        assert 'remove_hf_re("^X-CME-");' in va
+        assert 'remove_hf_re("^X-Telrise-");' in va
         assert "route(F2B);" in va
         # nur bekannte Adressen (A-Zeilen), das Kürzel wählt nur die Leitung
         assert 'if ($sht(tk=>A$si) == $null) {' in va
@@ -746,7 +746,7 @@ def test_trunk_entrypoint():
     sh = (ROOT / "kamailio/entrypoint.sh").read_text()
     assert "gleich wie rtpengine" in sh
     leit = TMP / "trunk"
-    leit.write_text("L1 sip.example.de 5060 udp plus 6187 ruri from,pai,ppi - +4961879990\nN+4961879990 1\n")
+    leit.write_text("L1 sip.example.de 5060 udp plus 3027 ruri from,pai,ppi - +4930279990\nN+4930279990 1\n")
     mit = erzeugen(ANLAGE="cme", TRUNK_FILE=str(leit), SIP_PUBLIC_IP="203.0.113.5")
     assert "#!define WITH_TRUNK" in mit and "${" not in mit
     assert "listen=udp:172.30.78.20:5080 advertise 203.0.113.5:5080" in mit
@@ -778,29 +778,29 @@ test_trunk_entrypoint()
 
 
 def test_ki_nur():
-    """KI-Empfang: X-CME-Nur von Asterisk wählt nur Tischtelefone oder nur Apps (htable kinur)"""
+    """KI-Empfang: X-Telrise-Nur von Asterisk wählt nur Tischtelefone oder nur Apps (htable kinur)"""
     for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"}):
         z = auswerten(NEU, gesetzt)
         r = routen(z)
         assert any(x.startswith('modparam("htable", "htable", "kinur=>') and "autoexpire=300" in x for x in z)
         fc = r["route[FROM_CME]"]
-        i = fc.index('if (is_present_hf("X-CME-Nur")) {')
+        i = fc.index('if (is_present_hf("X-Telrise-Nur")) {')
         assert i < fc.index("route(PUSH);"), "vor dem Push"
         kn = r["route[KI_NUR]"]
-        assert '$var(kn) = $(hdr(X-CME-Nur){s.trim}{s.tolower});' in kn
+        assert '$var(kn) = $(hdr(X-Telrise-Nur){s.trim}{s.tolower});' in kn
         assert 'if ($var(kn) == "telefone" || $var(kn) == "apps") {' in kn
-        assert '$sht(kinur=>$ci) = $var(kn);' in kn and 'remove_hf("X-CME-Nur");' in kn
+        assert '$sht(kinur=>$ci) = $var(kn);' in kn and 'remove_hf("X-Telrise-Nur");' in kn
         # nur Tischtelefone: kein Push, kein Warte-Zweig (Apps würden geweckt und gleich verworfen)
         j = fc.index('if ($sht(kinur=>$ci) == "telefone") {')
         assert fc[j + 1] == "$var(pushed) = 0;" and fc[j + 2] == "} else {" and fc[j + 3] == "route(PUSH);"
         ba = r["branch_route[TO_APP]"]
-        k = ba.index('if ($sht(kinur=>$ci) == "telefone" && $ru =~ "pn-provider=|cme-srtp=1") {')
+        k = ba.index('if ($sht(kinur=>$ci) == "telefone" && $ru =~ "pn-provider=|telrise-srtp=1") {')
         assert ba[k + 1] == "drop;"
-        k = ba.index('if ($sht(kinur=>$ci) == "apps" && !($ru =~ "pn-provider=|cme-srtp=1")) {')
+        k = ba.index('if ($sht(kinur=>$ci) == "apps" && !($ru =~ "pn-provider=|telrise-srtp=1")) {')
         assert ba[k + 1] == "drop;"
-        assert 'remove_hf("X-CME-Nur");' in r["route[GERAET_HDR]"], "Geräte dürfen X-CME-Nur nicht setzen"
+        assert 'remove_hf("X-Telrise-Nur");' in r["route[GERAET_HDR]"], "Geräte dürfen X-Telrise-Nur nicht setzen"
     for gesetzt in (set(), {"WITH_EXT"}):
-        assert "X-CME-Nur" not in "\n".join(auswerten(NEU, gesetzt)) and "kinur" not in "\n".join(auswerten(NEU, gesetzt))
+        assert "X-Telrise-Nur" not in "\n".join(auswerten(NEU, gesetzt)) and "kinur" not in "\n".join(auswerten(NEU, gesetzt))
 
 
 test_ki_nur()

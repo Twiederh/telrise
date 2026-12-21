@@ -35,7 +35,7 @@ check(S.wg_status(d, T) is None, "peers kein Objekt -> None")
 
 # ul.dump: zwei Kontakte über 10.99.0.2, einer direkt, einer über einen unbekannten Pfad
 def kontakt(path):
-    c = {"Address": "sip:x@192.168.1.5:5060", "Expires": 100}
+    c = {"Address": "sip:x@192.168.10.5:5060", "Expires": 100}
     if path is not None:
         c["Path"] = path
     return {"Contact": c}
@@ -87,7 +87,7 @@ class DB:
     def __init__(self, doc): self.doc = doc
     def get(self, n, default=None): return self.doc.get(n, default)
 os.environ.update(VM_SMTP_HOST="m", VM_SMTP_USER="u")
-db = DB({"cme-acme": {"email": "a@example.de"}})
+db = DB({"telrise-acme": {"email": "a@example.de"}})
 w = S.Wache(db, Anlage(), d, senden=senden)
 def z(tunnel, notruf=True): return {"id": 2, "name": "Lager", "tunnel": tunnel, "notruf": notruf}
 zeilen[:] = [z("weg")]

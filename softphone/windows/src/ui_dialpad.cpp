@@ -69,7 +69,7 @@ const Groesse kGroesse[7] = {
 	{ 900, 650, 480, 300 },   // Protokoll
 };
 SIZE g_groesse[7];             // gemerkte Größen (96 dpi)
-const wchar_t *kFensterKey = L"Software\\CME Phone\\Fenster";
+const wchar_t *kFensterKey = L"Software\\Telrise Softphone\\Fenster";
 
 int Scale(int v) { return MulDiv(v, g_pad ? (int)GetDpiForWindow(g_pad) : (int)GetDpiForSystem(), 96); }
 int Unscale(int v) { return MulDiv(v, 96, g_pad ? (int)GetDpiForWindow(g_pad) : (int)GetDpiForSystem()); }
@@ -292,7 +292,7 @@ void Layout()
 		g_areas.push_back({ H_TAB_LOG, { right - iw, top, right, bottom } });
 		g_areas.push_back({ H_TAB_SETTINGS, { right - 2 * iw, top, right - iw, bottom } });
 		std::vector<int> ids = { H_TAB_PHONE, H_TAB_HISTORY, H_TAB_MEDIA, H_TAB_KOLLEGEN };
-		if (ChatAn())   // Chat bei cme-web eingeschaltet (info.chat)
+		if (ChatAn())   // Chat bei telrise eingeschaltet (info.chat)
 			ids.push_back(H_TAB_CHAT);
 		int n = (int)ids.size(), x = Scale(6), avail = right - 2 * iw - Scale(8) - x;
 		int cell = std::min(avail / n, Scale(92));
@@ -791,7 +791,7 @@ void Create()
 	wc.style = CS_DBLCLKS;
 	wc.lpfnWndProc = PadProc;
 	wc.hInstance = g_app.inst;
-	wc.lpszClassName = L"CMEPhoneDialpad";
+	wc.lpszClassName = L"TelriseDialpad";
 	wc.hIcon = g_app.icon;
 	wc.hIconSm = g_app.iconSmall;
 	wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -805,7 +805,7 @@ void Create()
 	RECT wa;
 	SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
 	int w = r.right - r.left, hgt = r.bottom - r.top;
-	g_pad = CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_APPWINDOW, wc.lpszClassName, L"CME Phone", style,
+	g_pad = CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_APPWINDOW, wc.lpszClassName, L"Telrise Softphone", style,
 	                        wa.right - w - MulDiv(24, dpi, 96), wa.bottom - hgt - MulDiv(190, dpi, 96), w, hgt, nullptr,
 	                        nullptr, g_app.inst, nullptr);
 	DWORD corner = 2;   // DWMWCP_ROUND (Windows 11)

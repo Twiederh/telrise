@@ -1,7 +1,7 @@
 """
-voicemail.py - Voicemail mit Asterisk (Container cme-voicemail) fuer cme_web
+voicemail.py - Voicemail mit Asterisk (Container telrise-voicemail) fuer telrise
 
-cme-web schreibt die Asterisk-Konfiguration in ein gemeinsames Volume (VM_CONFIG_DIR,
+telrise schreibt die Asterisk-Konfiguration in ein gemeinsames Volume (VM_CONFIG_DIR,
 in Asterisk /etc/asterisk/cme), liest die Nachrichten aus dem Spool-Volume (VM_SPOOL_DIR)
 und steuert Asterisk ueber AMI (Reload, MWI, Nachrichten verschieben/loeschen).
 
@@ -43,7 +43,7 @@ class VMError(NachrichtFehler):
 
 
 def vm_key(number: str) -> str:
-    """Vergleichsform einer Anrufernummer fuer die Fernabfrage (wie cme-normkey im Asterisk-Dialplan):
+    """Vergleichsform einer Anrufernummer fuer die Fernabfrage (wie telrise-normkey im Asterisk-Dialplan):
     nur Ziffern, ohne fuehrende Nullen, ohne 49 bei deutschen Nummern mit Laendervorwahl.
     001796907106, 01796907106, +491796907106 -> 1796907106"""
     k = re.sub(r"\D", "", number or "").lstrip("0")
@@ -139,15 +139,15 @@ class DemoAMI:
 
 def demo_seed(spool: Path, cfgdir: Path) -> None:
     db = open_db(cfgdir)
-    if db.get("cme-voicemail", None) is not None:
+    if db.get("telrise-voicemail", None) is not None:
         return
-    db.put("cme-voicemail", {
+    db.put("telrise-voicemail", {
         "pilot": "8000", "maxsecs": 180, "maxmsg": 50, "skip_pin": True,
         "mailboxes": {"101": {"pin": "1234", "timeout": 20, "busy": True}}})
     d = spool / "default" / "101" / "INBOX"
     d.mkdir(parents=True, exist_ok=True)
     now = int(time.time())
-    for i, (cid, age, secs) in enumerate([('"Max Muster" <061871234567>', 3600, 4),
+    for i, (cid, age, secs) in enumerate([('"Max Muster" <030271234567>', 3600, 4),
                                           ('<+4917012345678>', 86400, 2)]):
         (d / f"msg{i:04d}.txt").write_text(
             f";\n[message]\norigmailbox=101\ncallerid={cid}\norigtime={now - age}\n"
@@ -169,14 +169,14 @@ def register(app, router, apply, demo: bool) -> None:
     cme_ip = os.environ.get("CME_HOST", "")
     secret = os.environ.get("VM_AMI_SECRET", "") or os.environ.get("AMI_SECRET", "")
     if demo:
-        tmp = Path(tempfile.gettempdir()) / "cme-web-demo-vm"
+        tmp = Path(tempfile.gettempdir()) / "telrise-demo-vm"
         cfgdir, spool = tmp / "config", tmp / "spool"
-        host_ip, cme_ip = host_ip or "192.168.1.20", cme_ip or "192.168.1.4"
+        host_ip, cme_ip = host_ip or "192.168.10.20", cme_ip or "192.168.10.4"
         demo_seed(spool, cfgdir)
         ami = DemoAMI(spool)
     else:
         ami = AMI(os.environ.get("VM_AMI_HOST", "asterisk"), int(os.environ.get("VM_AMI_PORT", "5038")),
-                  os.environ.get("VM_AMI_USER", "cmeweb"), secret) if secret else None
+                  os.environ.get("VM_AMI_USER", "telrise"), secret) if secret else None
     enabled = ami is not None and bool(host_ip)
     db = open_db(cfgdir)
     # E-Mail-Versand eingerichtet (SMTP-Zugang im Stack)?
@@ -184,7 +184,7 @@ def register(app, router, apply, demo: bool) -> None:
 
     def settings() -> dict:
         s = {"pilot": "8000", "maxsecs": 180, "maxmsg": 100, "skip_pin": True, "mailboxes": {}}
-        s.update(db.get("cme-voicemail", {}, strict=True))
+        s.update(db.get("telrise-voicemail", {}, strict=True))
         return s
 
     def mbid(number: str) -> str:
@@ -234,7 +234,7 @@ def register(app, router, apply, demo: bool) -> None:
                 for number, b in sorted(boxes.items()) for r in b.get("remote", [])) + "".join(
                 f"VMA_{mbid(member)}={mbid(number)}\n" for member, number in sorted(alias.items())),
         }
-        db.put("cme-voicemail", s)
+        db.put("telrise-voicemail", s)
         try:
             mwi_changed = (cfgdir / "pjsip_mwi.conf").read_text() != files["pjsip_mwi.conf"]
         except FileNotFoundError:
@@ -336,7 +336,7 @@ def register(app, router, apply, demo: bool) -> None:
         return res
 
     def hunt_groups() -> dict[str, dict]:
-        from cme_web import parse_hunt_groups
+        from telrise import parse_hunt_groups
         try:
             return parse_hunt_groups(router.show("show running-config | section voice hunt-group"))
         except Exception:  # noqa: BLE001
@@ -658,7 +658,7 @@ def register(app, router, apply, demo: bool) -> None:
     import portal
     portal.register(app, router, demo, cfgdir)
 
-    # CME Phone (Softphone): APNs-Schluessel, Local-Push-Secret, Schnittstelle fuer die Apps
+    # Telrise Softphone (Softphone): APNs-Schluessel, Local-Push-Secret, Schnittstelle fuer die Apps
     import phoneapp
     phoneapp.register(app, router, demo, cfgdir)
 

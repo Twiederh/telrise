@@ -4,15 +4,15 @@ import json, os, sqlite3, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
 os.environ.pop("CME_HOST", None)
 os.environ["MENUE_SPRACHE_ERSATZ"] = "1"           # Sprachausgabe: 1 s Stille statt Piper
 os.environ.update(SPRACHE_HOST="127.0.0.1", SPRACHE_PORT="9")   # Spracherkennung: niemand hört dort
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 import anlage_asterisk
-import cme_web
+import telrise
 import modul
 import waehlplan
 from flask import Flask
@@ -40,7 +40,7 @@ class Attrappe(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.wfile.write(roh)
-        except BrokenPipeError:     # Zeitablauf: cme-web wartet nicht mehr
+        except BrokenPipeError:     # Zeitablauf: telrise wartet nicht mehr
             pass
 
     def behandeln(self, methode):
@@ -87,7 +87,7 @@ class Ami:
 ami = Ami()
 anlage_asterisk.ami_verbindung = lambda: ami
 anlage_asterisk.Halten.start = lambda self: None
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 an = app.config["ANLAGE"]
 cfg = Path(d + "/cfg")
@@ -161,7 +161,7 @@ s, j = schalten("voicemail", False)
 check(s == 200 and j["ok"], f"Voicemail aus {j}")
 check(b"*98" not in ext.read_bytes() and b"exten => *43,1" in ext.read_bytes(), "ohne *98, *43 bleibt")
 check(b"aufsprechen" not in ext.read_bytes() and b"21 =>" not in mb.read_bytes(), "kein Postfach im Wählplan und in mailboxes.conf")
-zeile = sqlite3.connect(d + "/cfg/cme-web.db").execute("SELECT nummer, eingeschaltet, pin FROM postfach").fetchall()
+zeile = sqlite3.connect(d + "/cfg/telrise.db").execute("SELECT nummer, eingeschaltet, pin FROM postfach").fetchall()
 check(zeile == [("21", 1, "0471")], f"Tabelle postfach unverändert {zeile}")
 check(dokument()["aus"] == ["voicemail"] and liste()["voicemail"]["an"] is False, "Dokument und Liste: voicemail aus")
 check(c.get("/api/anlage").get_json()["module"]["voicemail"] is False, "/api/anlage: module")
@@ -175,24 +175,24 @@ check(dokument()["aus"] == [], "Dokument: nichts aus")
 j = ok("menue", "neu", name="Hauptmenü", number="200", tts=TTS,
        keys={"1": {"action": "dial", "target": "22"}, "2": {"action": "voicemail", "target": "21"}})
 mid = j["id"]
-ok("rufnummer", "+4961874444", neu=True, leitung=1, ziel="200")
+ok("rufnummer", "+4930274444", neu=True, leitung=1, ziel="200")
 doc = dokument()
 s, j = schalten("ansagemenue", False)
-check(s == 400 and j["error"] == "Wird noch benutzt: Rufnummer +4961874444.", f"Ansagemenü benutzt {j}")
+check(s == 400 and j["error"] == "Wird noch benutzt: Rufnummer +4930274444.", f"Ansagemenü benutzt {j}")
 check(dokument() == doc and b"[ivr-" in ext.read_bytes(), "Dokument und Wählplan unverändert")
-check(liste()["ansagemenue"]["nutzer"] == ["Rufnummer +4961874444"], "Nutzer in der Liste")
+check(liste()["ansagemenue"]["nutzer"] == ["Rufnummer +4930274444"], "Nutzer in der Liste")
 s, j = schalten("voicemail", False)
 check(s == 400 and j["error"] == "Wird noch benutzt: Menü Hauptmenü.", f"Voicemail benutzt vom Menü {j}")
-ok("rufnummer", "+4961874444", leitung=1, ziel="21")
+ok("rufnummer", "+4930274444", leitung=1, ziel="21")
 vorher_ext = ext.read_bytes()
 s, j = schalten("ansagemenue", False)
 check(s == 200 and b"[ivr-" not in ext.read_bytes() and b"Goto(ivr-" not in ext.read_bytes(), "Ansagemenü aus: keine Menüs im Wählplan")
 def menue_zahl():
-    return sqlite3.connect(d + "/cfg/cme-web.db").execute("SELECT count(*) FROM menue").fetchone()[0]
+    return sqlite3.connect(d + "/cfg/telrise.db").execute("SELECT count(*) FROM menue").fetchone()[0]
 check(menue_zahl() == 1, "Menü bleibt in der Tabelle")
 s, j = put("menue", "neu", name="Zweites", number="201", tts=TTS, keys={})
 check(s == 400 and j["error"] == "Das Modul Ansagemenü ist ausgeschaltet." and menue_zahl() == 1, f"neues Menü abgelehnt {j}")
-s, j = put("rufnummer", "+4961874444", leitung=1, ziel="200")
+s, j = put("rufnummer", "+4930274444", leitung=1, ziel="200")
 check(s == 400 and "Ansagemenü ist ausgeschaltet" in j["error"], f"Rufnummer auf Menü abgelehnt {j}")
 s, j = schalten("ansagemenue", True)
 check(s == 200 and ext.read_bytes() == vorher_ext, "Ansagemenü wieder an: Wählplan byteweise wie vorher")
@@ -215,7 +215,7 @@ s, j = put("konferenz", str(rid), name="Besprechung", number="300", pin="1234")
 check(s == 400 and j["error"] == "Das Modul Konferenzräume ist ausgeschaltet.", f"Raum ändern abgelehnt {j}")
 s, j = put("menue", str(mid), name="Hauptmenü", number="200", tts=TTS, keys={"3": {"action": "conf", "target": str(rid)}})
 check(s == 400 and j["error"] == "Das Modul Konferenzräume ist ausgeschaltet.", f"Menü-Taste auf Raum abgelehnt {j}")
-s, j = put("rufnummer", "+4961874444", leitung=1, ziel="300")
+s, j = put("rufnummer", "+4930274444", leitung=1, ziel="300")
 check(s == 400 and j["error"] == "Das Modul Konferenzräume ist ausgeschaltet.", f"Rufnummer auf Raum abgelehnt {j}")
 check(schalten("konferenzen", True)[0] == 200 and ext.read_bytes() == vorher_ext
       and (cfg / "confbridge_anlage.conf").read_bytes() == cb, "Konferenzräume wieder an: Dateien byteweise wie vorher")
@@ -301,7 +301,7 @@ c.get("/api/module")
 check(b"SpeechCreate" in ext.read_bytes(), "GET holt den Stand, Spracherkennung wieder im Wählplan")
 
 # Aufzeichnung (Container): aus und wieder an, Wählplan byteweise gleich
-an.db.put("cme-recording", {"enabled": True, "mode": "always", "notice": False, "leitungen": [1]})
+an.db.put("telrise-recording", {"enabled": True, "mode": "always", "notice": False, "leitungen": [1]})
 an.schreiben()
 vorher_ext = ext.read_bytes()
 check(b"exten => 1,1,Return(always)" in vorher_ext, "Aufzeichnung der Leitung im Wählplan")

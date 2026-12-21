@@ -1,12 +1,12 @@
 """Weiterleitung an den zentralen Push-Dienst (örtlicher Relay ohne eigenen APNs- bzw. FCM-Schlüssel).
 
 Aktiv nur, wenn PUSH_ZENTRALE_URL gesetzt ist und `<RELAY_DATA_DIR>/zentrale/zentrale.json` einen Schlüssel hat
-(schreibt cme-web). Local Push bleibt örtlich; das entscheidet relay.py.
+(schreibt telrise). Local Push bleibt örtlich; das entscheidet relay.py.
 
 Dateien in `ordner` (= <RELAY_DATA_DIR>/zentrale):
-  zentrale.json   {"schluessel": "cpz1.…"}         schreibt cme-web, wird bei geänderter mtime neu gelesen
+  zentrale.json   {"schluessel": "cpz1.…"}         schreibt telrise, wird bei geänderter mtime neu gelesen
   gesendet.json   {instanz: [VoIP-Token, …]}       schreibt der Relay: an welche Tokens einer App schon zugestellt
-                                                    wurde (für die Abmeldung, wenn cme-web das Gerät löscht)
+                                                    wurde (für die Abmeldung, wenn telrise das Gerät löscht)
 """
 from __future__ import annotations
 

@@ -187,7 +187,7 @@ except RecError as e:
 # --- leitungen, status, notice, apply
 a, ami = neu()
 check(a.leitungen() == [{"id": 1, "name": "Amt", "aktiv": False}, {"id": 2, "name": "Zweit", "aktiv": False}], "leitungen: keine gewählt")
-db.put("cme-recording", {"leitungen": [2]})
+db.put("telrise-recording", {"leitungen": [2]})
 check([l["aktiv"] for l in a.leitungen()] == [False, True], "leitungen: aktiv = gewählt")
 check(a.status() == {"online": False, "active": []}, f"status ohne Recorder {a.status()}")
 import time
@@ -260,7 +260,7 @@ except RecError as e:
 auflegen(a)
 check(not (eingang / f"{ID7}.info.json").exists(), "demand im Raum: keine info.json")
 
-# ohne Wählplan in den Raum (ConfbridgeJoin, z. B. Übergabe mit Rückfrage): cme-web beendet die Aufnahme selbst
+# ohne Wählplan in den Raum (ConfbridgeJoin, z. B. Übergabe mit Rückfrage): telrise beendet die Aufnahme selbst
 ID8 = "20261216-103300-444444"
 a, ami = neu()
 T.jetzt = 5000.0

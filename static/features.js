@@ -74,9 +74,9 @@
       <div class="body"><div class="hint">Je Telefon festlegen, wohin es nach draußen telefonieren darf.
         <b>Notrufe (110, 112) und 116xxx gehen immer.</b> „Unbeschränkt“ erlaubt auch Sonderrufnummern
         (0900, 0137, 0180, 0700, Call-by-Call …) – alles, was nicht eindeutig Festnetz, Mobilfunk oder Ausland ist.
-        Dafür legt cme-web Kopien der Provider-Dial-Peers mit engeren Mustern an und hält sie automatisch aktuell.
+        Dafür legt telrise Kopien der Provider-Dial-Peers mit engeren Mustern an und hält sie automatisch aktuell.
         ${unsupported.length ? `<br><b>Hinweis:</b> Dial-Peer ${unsupported.map(p => `${esc(p.tag)} (${esc(p.pattern || "ohne Muster")})`).join(", ")}
-          hat ein Muster, das cme-web nicht aufteilen kann – darüber gehen Anrufe ohne Prüfung.` : ""}</div></div>
+          hat ein Muster, das telrise nicht aufteilen kann – darüber gehen Anrufe ohne Prüfung.` : ""}</div></div>
       <form id="f-cor">
         <table><thead><tr><th>Telefon</th><th>Rufnummern</th><th>Darf anrufen</th></tr></thead><tbody>
           ${C.pools.map(p => `<tr><td>${esc(p.desc || "Pool " + p.tag)} <span class="muted mono">#${esc(p.tag)}</span></td>
@@ -133,7 +133,7 @@
       </div>
       <div class="row">
         <div><label>Von extern erreichbar unter (optional)</label><input name="external" class="mono" value="${esc(v.external)}"
-          placeholder="4961874191285"></div>
+          placeholder="4930274191285"></div>
         <div><label>Höchstens Teilnehmer (optional)</label><input name="max" type="number" min="2" max="50" value="${esc(v.max || "")}"></div>
       </div>
       <div class="row">

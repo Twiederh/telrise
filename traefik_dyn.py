@@ -1,4 +1,4 @@
-"""Dynamische Traefik-Konfiguration für die Installation (Datei cme.yml im Ordner dyn).
+"""Dynamische Traefik-Konfiguration für die Installation (Datei telrise.yml im Ordner dyn).
 Inhalt ist JSON (gültiges YAML); Traefiks File-Provider liest nur .yml/.yaml/.toml, eine .json-Datei ignoriert er still."""
 import ipaddress
 import json
@@ -7,7 +7,7 @@ import socket
 from pathlib import Path
 
 STANDARD_NETZE = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,fc00::/7"
-DATEI = "cme.yml"
+DATEI = "telrise.yml"
 
 
 def _pruefen(netze):
@@ -102,42 +102,42 @@ def erzeugen(netz, verwaltung_netze, extern, zertifikat):
     if zertifikat:
         kopf["stsSeconds"] = 31536000
     mw = {
-        "cme-kopf": {"headers": kopf},
-        "cme-rate": {"rateLimit": {"average": 10, "burst": 40}},
+        "telrise-kopf": {"headers": kopf},
+        "telrise-rate": {"rateLimit": {"average": 10, "burst": 40}},
         # Verwaltung lädt beim Seitenaufbau Dutzende Skripte und Abfragen: großzügiger. Anmeldungen (/auth/) haben
-        # die strenge Begrenzung, dazu bremst cme-web Fehlversuche von außen selbst (Fehlversuchssperre).
-        "cme-rate-web": {"rateLimit": {"average": 50, "burst": 200}},
-        "cme-lan": {"ipAllowList": {"sourceRange": liste}},
+        # die strenge Begrenzung, dazu bremst telrise Fehlversuche von außen selbst (Fehlversuchssperre).
+        "telrise-rate-web": {"rateLimit": {"average": 50, "burst": 200}},
+        "telrise-lan": {"ipAllowList": {"sourceRange": liste}},
     }
 
     def kette(rate, offen):
-        return ([] if offen else ["cme-lan"]) + [rate, "cme-kopf"]
+        return ([] if offen else ["telrise-lan"]) + [rate, "telrise-kopf"]
     # (Regel, Priorität, Middlewares HTTPS, Middlewares HTTP). Über HTTP (Port 80) gilt die Liste der Netze immer, auch
     # mit „Verwaltung von außen“: Passwörter nie unverschlüsselt aus dem Internet (mit Zertifikat bedient Port 80 ohnehin
     # nur ACME und die Umleitung). /auth/ (Anmeldung) mit der strengen Ratenbegrenzung.
     basis = {
-        "cme-app": ("PathPrefix(`/client/v1/`)", 100, ["cme-rate", "cme-kopf"], ["cme-rate", "cme-kopf"]),
-        "cme-anmeldung": ("PathPrefix(`/auth/`)", 50, kette("cme-rate", extern), kette("cme-rate", False)),
-        "cme-web": ("PathPrefix(`/`)", 1, kette("cme-rate-web", extern), kette("cme-rate-web", False)),
+        "telrise-app": ("PathPrefix(`/client/v1/`)", 100, ["telrise-rate", "telrise-kopf"], ["telrise-rate", "telrise-kopf"]),
+        "telrise-anmeldung": ("PathPrefix(`/auth/`)", 50, kette("telrise-rate", extern), kette("telrise-rate", False)),
+        "telrise": ("PathPrefix(`/`)", 1, kette("telrise-rate-web", extern), kette("telrise-rate-web", False)),
     }
-    routers = {"cme-acme": {"rule": "PathPrefix(`/.well-known/acme-challenge/`)", "priority": 200,
-                            "entryPoints": ["web"], "service": "cme-acme"}}
+    routers = {"telrise-acme": {"rule": "PathPrefix(`/.well-known/acme-challenge/`)", "priority": 200,
+                            "entryPoints": ["web"], "service": "telrise-acme"}}
     for name, (regel, prio, mw_tls, mw_web) in basis.items():
-        r = {"rule": regel, "priority": prio, "service": "cme-web"}
+        r = {"rule": regel, "priority": prio, "service": "telrise"}
         # HTTPS immer (Traefiks eigenes Zertifikat, solange keins da ist)
         routers[name + "-tls"] = dict(r, middlewares=mw_tls, entryPoints=["websecure"], tls={})
         if not zertifikat:
             routers[name] = dict(r, middlewares=mw_web, entryPoints=["web"])   # HTTP normal bedienen (LAN)
     if zertifikat:
-        routers["cme-umleitung"] = {"rule": "PathPrefix(`/`)", "priority": 1, "entryPoints": ["web"],
-                                    "middlewares": ["cme-https"], "service": "noop@internal"}
-        mw["cme-https"] = {"redirectScheme": {"scheme": "https", "permanent": True}}
+        routers["telrise-umleitung"] = {"rule": "PathPrefix(`/`)", "priority": 1, "entryPoints": ["web"],
+                                    "middlewares": ["telrise-https"], "service": "noop@internal"}
+        mw["telrise-https"] = {"redirectScheme": {"scheme": "https", "permanent": True}}
     http = {
         "routers": routers,
         "middlewares": mw,
         "services": {
-            "cme-web": {"loadBalancer": {"servers": [{"url": web}]}},
-            "cme-acme": {"loadBalancer": {"servers": [{"url": acme}]}},
+            "telrise": {"loadBalancer": {"servers": [{"url": web}]}},
+            "telrise-acme": {"loadBalancer": {"servers": [{"url": acme}]}},
         },
     }
     doc = {"http": http}
@@ -192,6 +192,6 @@ def aktualisieren(cfgdir, wurzel=None, datadir=None):
     try:
         return schreiben(wurzel / "dyn" / DATEI, netz=netz, verwaltung_netze=verwaltung_netze(), extern=extern,
                          zertifikat=zertifikat)
-    except (ValueError, OSError) as e:      # cme-web darf beim Start nie daran scheitern
+    except (ValueError, OSError) as e:      # telrise darf beim Start nie daran scheitern
         print(f"Traefik: dynamische Datei nicht geschrieben ({e})", flush=True)
         return None

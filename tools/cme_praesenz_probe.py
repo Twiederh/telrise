@@ -53,7 +53,7 @@ class Abo:
         msg = "\r\n".join([
             f"SUBSCRIBE {self.target} SIP/2.0",
             f"Via: SIP/2.0/UDP {self.host}:{self.port};branch=z9hG4bK{rnd()};rport",
-            f"From: <sip:cme-web@{self.host}>;tag={self.tag}",
+            f"From: <sip:telrise@{self.host}>;tag={self.tag}",
             f"To: {to}",
             f"Call-ID: {self.call_id}",
             f"CSeq: {self.cseq} SUBSCRIBE",
@@ -61,9 +61,9 @@ class Abo:
             "Event: presence",
             "Accept: application/pidf+xml",
             f"Expires: {expires}",
-            f"Contact: <sip:cme-web@{self.host}:{self.port};transport=udp>",
+            f"Contact: <sip:telrise@{self.host}:{self.port};transport=udp>",
             "Allow: ACK,BYE,CANCEL,INVITE,NOTIFY,OPTIONS,REFER,REGISTER,UPDATE,SUBSCRIBE",
-            "User-Agent: cme-web-presence-probe",
+            "User-Agent: telrise-presence-probe",
             "Content-Length: 0", "", ""])
         addr = (self.cme, self.cme_port)
         self.sock.sendto(msg.encode(), addr)
@@ -160,7 +160,7 @@ def fake_cme(sock, dn, fertig):
                 sub = (addr, header(msg, "Call-ID"), header(msg, "From"), to)
                 for i, st in enumerate(("closed", "open")):
                     body = PIDF % (dn, st)
-                    n = "\r\n".join([f"NOTIFY sip:cme-web@{addr[0]}:{addr[1]} SIP/2.0",
+                    n = "\r\n".join([f"NOTIFY sip:telrise@{addr[0]}:{addr[1]} SIP/2.0",
                                      "Via: SIP/2.0/UDP 127.0.0.1:5060;branch=z9hG4bKfake%d" % i,
                                      f"From: {sub[3]}", f"To: {sub[2]}", f"Call-ID: {sub[1]}",
                                      f"CSeq: {i + 1} NOTIFY", "Event: presence",

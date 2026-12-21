@@ -5,24 +5,35 @@ und legt Rufnummern (`voice register dn`) und Telefone (`voice register pool`) a
 bearbeitet oder löscht sie – einschließlich Shared Lines.
 Der Container verbindet sich per SSH (netmiko) mit dem Router.
 
-Zum Stack gehören außerdem Voicemail (Asterisk), Gesprächsaufzeichnung (cme-recorder) und
-**CME Phone** – das eigene Softphone für iPhone, iPad und Mac (Ordner [`softphone/`](softphone/README.md))
+Zum Stack gehören außerdem Voicemail (Asterisk), Gesprächsaufzeichnung (telrise-recorder) und
+**Telrise Softphone** – das eigene Softphone für iPhone, iPad und Mac (Ordner [`softphone/`](softphone/README.md))
 mit Push-Gateway (Flexisip) und push-relay. Eingerichtet wird es im Tab **Softphone**.
 
 | Container | Netz | Ports auf dem Docker-Host |
 |---|---|---|
-| cme-web | Bridge / Traefik | 8080 (ohne Traefik), 8081 Telefondienste |
-| cme-voicemail (Asterisk) | Bridge | UDP 5060, UDP 10000–10049 |
-| cme-recorder | Bridge | UDP/TCP 5070, UDP 10100–10139 |
-| cme-whisper | Bridge | – |
-| cme-flexisip | Host | TCP/UDP `SIP_GW_PORT` (5062) |
-| cme-push-relay | Host | TCP `RELAY_LOCALPUSH_PORT` (5072), 127.0.0.1:8092 |
+| telrise | Bridge / Traefik | 8080 (ohne Traefik), 8081 Telefondienste |
+| telrise-voicemail (Asterisk) | Bridge | UDP 5060, UDP 10000–10049 |
+| telrise-recorder | Bridge | UDP/TCP 5070, UDP 10100–10139 |
+| telrise-whisper | Bridge | – |
+| telrise-flexisip | Host | TCP/UDP `SIP_GW_PORT` (5062) |
+| telrise-push-relay | Host | TCP `RELAY_LOCALPUSH_PORT` (5072), 127.0.0.1:8092 |
+
+## Version
+
+Die Version steht in der Datei `VERSION` (jetzt `1.0.0`) und gilt für alle Teile:
+
+- **Server und Proxy:** Der Workflow gibt sie den Images als `TELRISE_VERSION` mit (Label `org.opencontainers.image.version`). Die Weboberfläche zeigt sie im Kopf, `/api/meta` und `/client/v1/info` liefern sie im Feld `version`. Images bleiben mit dem Commit-SHA getaggt, Updates über den Agent laufen weiter nach SHA.
+- **Softphone iOS/Mac:** `MARKETING_VERSION` aus `softphone/Konfiguration.xcconfig` (liest `build.command` aus `VERSION`), Build-Nummer = Anzahl der Commits.
+- **Android:** `versionName` = `VERSION` plus Commit-Anzahl, `versionCode` = Commit-Anzahl.
+- **Windows:** Versionsinfo in `softphone/windows/res/app.rc` (von Hand angleichen).
+
+Eine neue Version: `VERSION`, `TELRISE_VERSION` in `softphone/Konfiguration.xcconfig` und `app.rc` ändern.
 
 ## Installation mit Portainer
 
-1. **Stacks → Add stack**, Name z. B. `cme-web`
+1. **Stacks → Add stack**, Name z. B. `telrise`
 2. **Build method: Repository**
-   - Repository URL: `https://github.com/<benutzer>/cme-web`
+   - Repository URL: `https://github.com/<benutzer>/telrise`
    - Repository reference: `refs/heads/main`
    - Compose path: `docker-compose.yml`
    - Bei einem privaten Repo: **Authentication** einschalten, GitHub-Benutzername
@@ -31,18 +42,18 @@ mit Push-Gateway (Flexisip) und push-relay. Eingerichtet wird es im Tab **Softph
 
 | Variable | Beispiel | Bedeutung |
 |---|---|---|
-| `CME_HOST` | `192.168.1.4` | IP des Routers |
-| `CME_USER` | `thomas` | SSH-Benutzer (privilege 15) |
+| `CME_HOST` | `192.168.10.4` | IP des Routers |
+| `CME_USER` | `admin` | SSH-Benutzer (privilege 15) |
 | `CME_PASSWORD` | | SSH-Passwort |
 | `CME_SECRET` | | enable-Passwort, nur falls nötig |
-| `CME_WEB_USER` | `admin` | Login für die Weboberfläche |
-| `CME_WEB_PASS` | | Passwort für die Weboberfläche |
-| `CME_WEB_PORT` | `8080` | Port auf dem Docker-Host |
-| `CME_DEMO` | `false` | `true` = Beispieldaten statt Router |
-| `VM_HOST_IP` | `192.168.1.110` | LAN-IP des Docker-Hosts (Voicemail, Aufzeichnung, Push-Gateway) |
+| `TELRISE_WEB_USER` | `admin` | Login für die Weboberfläche |
+| `TELRISE_WEB_PASS` | | Passwort für die Weboberfläche |
+| `TELRISE_WEB_PORT` | `8080` | Port auf dem Docker-Host |
+| `TELRISE_DEMO` | `false` | `true` = Beispieldaten statt Router |
+| `VM_HOST_IP` | `192.168.10.110` | LAN-IP des Docker-Hosts (Voicemail, Aufzeichnung, Push-Gateway) |
 | `SIP_GW_NAME` | `sip-gw.example.de` | DNS-Name des Push-Gateways für die Apps (optional) |
 | `APNS_TEAM_ID` | `ABCDE12345` | Apple-Team-ID (Vorbelegung im Tab Softphone, optional) |
-| `IMAGE_PREFIX` | `ghcr.io/twiederh` | Woher die Images kommen (eigener Fork: `ghcr.io/<account>`) |
+| `IMAGE_PREFIX` | `ghcr.io/example` | Woher die Images kommen (eigener Fork: `ghcr.io/<account>`) |
 
 4. **Deploy the stack**. Portainer baut nichts selbst, sondern holt fertige Images aus der GitHub
    Container Registry. Gebaut werden sie von GitHub Actions (`.github/workflows/images.yml`) bei jedem
@@ -74,7 +85,7 @@ zusätzlich zu den Variablen oben setzen:
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `CME_DOMAIN` | – (Pflicht) | Hostname, z. B. `cme.example.de` |
+| `TELRISE_DOMAIN` | – (Pflicht) | Hostname, z. B. `telrise.example.de` |
 | `TRAEFIK_NETWORK` | `proxy` | Docker-Netz, in dem Traefik hängt (muss existieren) |
 | `TRAEFIK_ENTRYPOINT_HTTPS` | `websecure` | HTTPS-Entrypoint von Traefik |
 | `TRAEFIK_ENTRYPOINT_HTTP` | `web` | HTTP-Entrypoint (für die Weiterleitung) |
@@ -87,27 +98,27 @@ Hinweise:
   `tls.certresolver` entfernen.
 - Steht Traefik hinter einem weiteren Proxy oder NAT, sieht die Allowlist
   dessen IP. Dann `TRAEFIK_ALLOW` anpassen oder die Zeile entfernen.
-- Der Login der Seite (`CME_WEB_USER`/`CME_WEB_PASS`) bleibt zusätzlich aktiv.
+- Der Login der Seite (`TELRISE_WEB_USER`/`TELRISE_WEB_PASS`) bleibt zusätzlich aktiv.
 
 ## Anmeldung mit Authentik / Pocket-ID (OIDC)
 
 Die Seite kann sich per OpenID Connect bei einem oder mehreren Anbietern
 anmelden. Auf der Login-Seite erscheint dann je Anbieter ein Knopf. Der lokale
-Benutzer (`CME_WEB_USER`/`CME_WEB_PASS`) bleibt als Notzugang erhalten, falls er
+Benutzer (`TELRISE_WEB_USER`/`TELRISE_WEB_PASS`) bleibt als Notzugang erhalten, falls er
 gesetzt ist – lässt man ihn weg, geht es nur noch per OIDC.
 
 | Variable | Beispiel | Bedeutung |
 |---|---|---|
-| `CME_PUBLIC_URL` | `https://cme.wiederhol.de` | Öffentliche URL, daraus wird die Redirect-URI gebildet |
-| `CME_SECRET_KEY` | (lange Zufallszeichenkette) | Schlüssel für das Session-Cookie; sonst nach Neustart neu anmelden |
+| `TELRISE_PUBLIC_URL` | `https://telrise.example.com` | Öffentliche URL, daraus wird die Redirect-URI gebildet |
+| `TELRISE_SECRET_KEY` | (lange Zufallszeichenkette) | Schlüssel für das Session-Cookie; sonst nach Neustart neu anmelden |
 | `OIDC_PROVIDERS` | `authentik,pocketid` | Aktive Anbieter |
 | `OIDC_AUTHENTIK_ISSUER` | `https://auth.example.de/application/o/cme/` | Issuer von Authentik |
 | `OIDC_AUTHENTIK_CLIENT_ID` / `_CLIENT_SECRET` | | Aus dem Authentik-Provider |
 | `OIDC_POCKETID_ISSUER` | `https://id.example.de` | Issuer von Pocket-ID |
 | `OIDC_POCKETID_CLIENT_ID` / `_CLIENT_SECRET` | | Aus dem Pocket-ID-Client (Secret leer bei „Public Client“) |
 | `OIDC_POCKETID_SCOPES` | `openid email profile groups` | Standard; `groups` liefert die Gruppen |
-| `OIDC_ALLOWED_GROUPS` | `cme-admins` | Optional: nur Mitglieder dieser Gruppen |
-| `OIDC_ALLOWED_USERS` | `thomas@example.de` | Optional: nur diese Benutzer (E-Mail oder Benutzername) |
+| `OIDC_ALLOWED_GROUPS` | `telrise-admins` | Optional: nur Mitglieder dieser Gruppen |
+| `OIDC_ALLOWED_USERS` | `admin@example.de` | Optional: nur diese Benutzer (E-Mail oder Benutzername) |
 
 Sind `OIDC_ALLOWED_GROUPS` und/oder `OIDC_ALLOWED_USERS` gesetzt, reicht es, wenn
 eine der beiden Bedingungen passt. Ohne beide darf jeder rein, den der Anbieter
@@ -115,8 +126,8 @@ anmeldet – dann den Zugriff im Anbieter selbst einschränken.
 
 Redirect-URIs, die im Anbieter eingetragen werden müssen:
 ```
-https://cme.wiederhol.de/auth/callback/authentik
-https://cme.wiederhol.de/auth/callback/pocketid
+https://telrise.example.com/auth/callback/authentik
+https://telrise.example.com/auth/callback/pocketid
 ```
 (Der letzte Teil ist der Name aus `OIDC_PROVIDERS`.) Wer zusätzlich direkt über
 Port 8080 zugreift, trägt `http://<docker-host>:8080/auth/callback/...` ebenfalls
@@ -126,7 +137,7 @@ ein – oder nutzt dort den lokalen Benutzer.
 
 1. **Applications → Providers → Create → OAuth2/OpenID Provider**
    - Client type: *Confidential*
-   - Redirect URIs: `https://cme.wiederhol.de/auth/callback/authentik`
+   - Redirect URIs: `https://telrise.example.com/auth/callback/authentik`
    - Signing Key: ein Zertifikat auswählen (z. B. „authentik Self-signed Certificate“),
      damit die ID-Tokens mit RS256 signiert werden
    - Client ID und Client Secret notieren
@@ -140,7 +151,7 @@ funktioniert also ohne weitere Einstellung.
 ### Pocket-ID
 
 1. **OIDC Clients → Add OIDC Client**, Name `CME`
-2. Callback URL: `https://cme.wiederhol.de/auth/callback/pocketid`
+2. Callback URL: `https://telrise.example.com/auth/callback/pocketid`
 3. Optional *Public Client* aktivieren – dann `OIDC_POCKETID_CLIENT_SECRET` leer
    lassen, die Anmeldung läuft dann nur mit PKCE
 4. Optional unter *Allowed User Groups* nur bestimmte Gruppen zulassen
@@ -158,7 +169,7 @@ docker compose up -d --build
 
 ## Betrieb ohne CME
 
-cme-web kann auch ohne Cisco-Router arbeiten: Asterisk ist dann die Telefonanlage, Kamailio nimmt die Geräte an.
+telrise kann auch ohne Cisco-Router arbeiten: Asterisk ist dann die Telefonanlage, Kamailio nimmt die Geräte an.
 Das ist ein eigener Stack, `docker-compose.anlage.yml`. Am Betrieb mit CME ändert er nichts.
 
 1. Neben `docker-compose.anlage.yml` eine Datei `.env` anlegen:
@@ -166,8 +177,8 @@ Das ist ein eigener Stack, `docker-compose.anlage.yml`. Am Betrieb mit CME ände
 | Variable | Bedeutung |
 |---|---|
 | `HOST_IP` | LAN-Adresse des Docker-Hosts |
-| `AMI_SECRET` | beliebiges langes Kennwort zwischen cme-web und Asterisk |
-| `CME_WEB_USER`, `CME_WEB_PASS` | Anmeldung an der Oberfläche |
+| `AMI_SECRET` | beliebiges langes Kennwort zwischen telrise und Asterisk |
+| `TELRISE_WEB_USER`, `TELRISE_WEB_PASS` | Anmeldung an der Oberfläche |
 | `SIP_DOMAIN` | SIP-Domain der Geräte (Vorgabe `anlage.local`) |
 | `APNS_TEAM_ID` | Apple-Team-ID für Push an iOS (optional) |
 | `NETZ` | erste drei Stellen des internen Netzes, falls `172.30.77` belegt ist |
@@ -225,33 +236,33 @@ Oben im Tab stehen Hinweise, solange etwas fehlt, zum Beispiel eine Notrufleitun
 Stand B4 (16.12.): Ein Befehl richtet die Anlage ohne CME auf einem leeren Server ein, mit Traefik, Zertifikat, zweitem Faktor für die Verwaltung von außen, einem Assistenten bis zum ersten Anruf und Push für iPhones über einen zentralen Dienst.
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Twiederh/cme-web/main/installation/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/example/telrise/main/installation/install.sh | sudo bash
 ```
 
-**Mit KI-Unterstützung:** Der Skill `.claude/skills/cme-anlage-installieren/` führt Claude Code durch Vorprüfung, `install.sh`, Assistent, Proxys und Fehlersuche. Im geklonten Repo lädt Claude Code ihn selbst; sonst auf dem Rechner mit Claude Code:
+**Mit KI-Unterstützung:** Der Skill `.claude/skills/telrise-anlage-installieren/` führt Claude Code durch Vorprüfung, `install.sh`, Assistent, Proxys und Fehlersuche. Im geklonten Repo lädt Claude Code ihn selbst; sonst auf dem Rechner mit Claude Code:
 ```
-mkdir -p ~/.claude/skills/cme-anlage-installieren/scripts && cd ~/.claude/skills/cme-anlage-installieren && curl -fsSLO https://raw.githubusercontent.com/Twiederh/cme-web/main/.claude/skills/cme-anlage-installieren/SKILL.md && curl -fsSL -o scripts/vorpruefung.sh https://raw.githubusercontent.com/Twiederh/cme-web/main/.claude/skills/cme-anlage-installieren/scripts/vorpruefung.sh
+mkdir -p ~/.claude/skills/telrise-anlage-installieren/scripts && cd ~/.claude/skills/telrise-anlage-installieren && curl -fsSLO https://raw.githubusercontent.com/example/telrise/main/.claude/skills/telrise-anlage-installieren/SKILL.md && curl -fsSL -o scripts/vorpruefung.sh https://raw.githubusercontent.com/example/telrise/main/.claude/skills/telrise-anlage-installieren/scripts/vorpruefung.sh
 ```
-Dann in Claude Code: „Installiere die CME-Anlage auf diesem Server“ (oder per SSH auf einem anderen).
+Dann in Claude Code: „Installiere den Telrise-Server auf diesem Server“ (oder per SSH auf einem anderen).
 
 **Voraussetzungen:** Debian 12 oder 13, Ubuntu 22.04 oder 24.04, x86-64, mindestens 2 GB RAM, 10 GB frei unter `/opt`. Docker aus der Distribution (`docker.io`) ohne Compose v2, Snap-Docker und `podman-docker` lehnt das Skript ab; es nennt, was zu entfernen ist. Ohne Docker holt es Docker CE aus dem offiziellen Repository.
 
 **Was das Skript tut:**
 1. Prüft System, Platz und Ports. Belegte Ports nennt es mit dem Prozess und bricht ab: TCP 80, 443, 5060, 5061, 5062, 8080 (bzw. `WEB_PORT`), 8092; UDP 5060, 5062, 5064, 5066, 5067, 5068, 5074, 5080; 40000–40399. Liefert `ss` keine Liste (zu alt), bricht es ab, statt „Ports frei“ zu melden.
-2. Wählt den neuesten Stand von `main`, für den alle Images unter `ghcr.io/twiederh` da sind (Tag = Commit-SHA, nie `latest`).
-3. Legt `/opt/cme-anlage` an (`CME_ZIEL` ändert den Ort): `docker-compose.yml`, `.env` (Zufallsgeheimnisse, Rechte 0600), `version`.
-4. Zieht die Images, legt das Einmal-Passwort ab und startet den Stack (Projekt `cme`, Container `cme-anlage-*`). Es wartet bis zu 5 min auf `/healthz`.
+2. Wählt den neuesten Stand von `main`, für den alle Images unter `ghcr.io/example` da sind (Tag = Commit-SHA, nie `latest`).
+3. Legt `/opt/telrise` an (`TELRISE_ZIEL` ändert den Ort): `docker-compose.yml`, `.env` (Zufallsgeheimnisse, Rechte 0600), `version`.
+4. Zieht die Images, legt das Einmal-Passwort ab und startet den Stack (Projekt `telrise`, ältere Installationen `cme` – steht in `.env` als `TELRISE_PROJEKT`; Container `telrise-*`). Es wartet bis zu 5 min auf `/healthz`.
 
-**Erste Anmeldung:** Am Ende nennt das Skript die Adresse (`http://<Server-IP>:8080`; bei einer öffentlichen Adresse stattdessen den SSH-Tunnel, siehe unten) und das Einmal-Passwort (12 Zeichen). Benutzer ist `admin`. Nach der Anmeldung verlangt die Seite ein neues Passwort (mindestens 10 Zeichen); danach ist das Einmal-Passwort ungültig und die Datei gelöscht. Bis dahin sind alle Abfragen außer der Anmeldung gesperrt. Das Passwort steht auch im Protokoll `/var/log/cme-anlage-install.log` (Rechte 0600). Nach der ersten Anmeldung löschen: `rm /var/log/cme-anlage-install.log`.
+**Erste Anmeldung:** Am Ende nennt das Skript die Adresse (`http://<Server-IP>:8080`; bei einer öffentlichen Adresse stattdessen den SSH-Tunnel, siehe unten) und das Einmal-Passwort (12 Zeichen). Benutzer ist `admin`. Nach der Anmeldung verlangt die Seite ein neues Passwort (mindestens 10 Zeichen); danach ist das Einmal-Passwort ungültig und die Datei gelöscht. Bis dahin sind alle Abfragen außer der Anmeldung gesperrt. Das Passwort steht auch im Protokoll `/var/log/telrise-install.log` (Rechte 0600). Nach der ersten Anmeldung löschen: `rm /var/log/telrise-install.log`.
 
 **Web, Zertifikat und Zugriff (B2):** Traefik nimmt TCP 80 und 443 (nur IPv4) an. Bis ein Zertifikat da ist, läuft die Verwaltung über HTTP; `http://<Server-IP>:8080` bleibt als Rückfallweg im LAN.
-- **Zugriffsregeln:** `/client/v1/` (die Apps) ist von überall erreichbar. Die Verwaltung nur aus `VERWALTUNG_NETZE` (Standard: private Netze, `127.0.0.0/8`; leer = Standard, änderbar in `.env`) und von der eigenen Adresse des Servers (`HOST_IP`, immer, auch bei ungültiger Liste). Der Docker-Host selbst gilt über 80/443 als „außen“, dort `WEB_PORT` benutzen. Von öffentlichen Adressen nimmt cme-web die Verwaltung nur über Traefik mit HTTPS an (Port 443); direkt an `WEB_PORT` oder über HTTP (Port 80) antwortet es 403 „Von außen nur über HTTPS“. Über Port 80 bleibt die Verwaltung immer auf `VERWALTUNG_NETZE` beschränkt. IPv6 von außen wird noch nicht bedient.
-- **Zertifikat:** Tab Anlage, Karte Zertifikat. Methode „HTTP (Port 80)“ braucht einen A-Eintrag des Namens auf diesen Server und offenen Port 80 aus dem Internet. „DNS-Anbieter“ geht auch ohne offenen Port. Nach der Ausstellung setzt cme-web den Namen als SIP-Gateway: Kamailio und cme-web starten einmal neu, Kamailio hört dann auch auf TCP 5060, TLS 5061 und UDP 5067 (Firewall freigeben). Erneuerung läuft selbst, ohne Neustart. Klappt die Ausstellung nicht, bleiben altes Zertifikat und Einstellungen und die Karte zeigt den Fehler. rtpengine bekommt `SIP_GW_NAME`/`SIP_PUBLIC_DOMAIN` ebenfalls und schreibt die öffentliche Adresse (A-Eintrag des Namens über 1.1.1.1) ins SDP; löst der Name dort nicht auf, `SIP_PUBLIC_IP=<Adresse>` von Hand in `.env` eintragen und `docker compose -p cme up -d rtpengine`.
+- **Zugriffsregeln:** `/client/v1/` (die Apps) ist von überall erreichbar. Die Verwaltung nur aus `VERWALTUNG_NETZE` (Standard: private Netze, `127.0.0.0/8`; leer = Standard, änderbar in `.env`) und von der eigenen Adresse des Servers (`HOST_IP`, immer, auch bei ungültiger Liste). Der Docker-Host selbst gilt über 80/443 als „außen“, dort `WEB_PORT` benutzen. Von öffentlichen Adressen nimmt telrise die Verwaltung nur über Traefik mit HTTPS an (Port 443); direkt an `WEB_PORT` oder über HTTP (Port 80) antwortet es 403 „Von außen nur über HTTPS“. Über Port 80 bleibt die Verwaltung immer auf `VERWALTUNG_NETZE` beschränkt. IPv6 von außen wird noch nicht bedient.
+- **Zertifikat:** Tab Anlage, Karte Zertifikat. Methode „HTTP (Port 80)“ braucht einen A-Eintrag des Namens auf diesen Server und offenen Port 80 aus dem Internet. „DNS-Anbieter“ geht auch ohne offenen Port. Nach der Ausstellung setzt telrise den Namen als SIP-Gateway: Kamailio und telrise starten einmal neu, Kamailio hört dann auch auf TCP 5060, TLS 5061 und UDP 5067 (Firewall freigeben). Erneuerung läuft selbst, ohne Neustart. Klappt die Ausstellung nicht, bleiben altes Zertifikat und Einstellungen und die Karte zeigt den Fehler. rtpengine bekommt `SIP_GW_NAME`/`SIP_PUBLIC_DOMAIN` ebenfalls und schreibt die öffentliche Adresse (A-Eintrag des Namens über 1.1.1.1) ins SDP; löst der Name dort nicht auf, `SIP_PUBLIC_IP=<Adresse>` von Hand in `.env` eintragen und `docker compose -p cme up -d rtpengine`.
 - **Benutzer aus dem AD, Anmeldung über Pocket ID:** Tab „Anmeldung“.
-  1. In Pocket ID einen OIDC-Client anlegen und die Callback-Adresse aus der Karte eintragen (jede Adresse, unter der cme-web geöffnet wird). Adresse, Client-ID und Client-Secret in der Karte eintragen, „Testen“, einschalten. Benutzer sollten ihre E-Mail-Adresse in Pocket ID nicht selbst ändern dürfen.
-  2. Im AD ein Konto nur zum Lesen anlegen. Server, Suchbasis, Konto, Kennwort und, bei eigener Zertifizierungsstelle, deren Zertifikat (PEM) eintragen. „Speichern und Vorschau“ zeigt, wer dazukommt und welcher Anschluss zur Telefonnummer passt. Nach „Übernehmen“ gleicht cme-web stündlich ab. Im AD darf jeder Benutzer seine Telefonnummer ab Werk selbst ändern: Einen Anschluss, den schon ein anderer hat, ordnet cme-web deshalb nie von selbst zu (Hinweis im Tab), einen freien schon. Wer das nicht will, nimmt den Benutzern im AD das Schreibrecht auf das Feld.
+  1. In Pocket ID einen OIDC-Client anlegen und die Callback-Adresse aus der Karte eintragen (jede Adresse, unter der telrise geöffnet wird). Adresse, Client-ID und Client-Secret in der Karte eintragen, „Testen“, einschalten. Benutzer sollten ihre E-Mail-Adresse in Pocket ID nicht selbst ändern dürfen.
+  2. Im AD ein Konto nur zum Lesen anlegen. Server, Suchbasis, Konto, Kennwort und, bei eigener Zertifizierungsstelle, deren Zertifikat (PEM) eintragen. „Speichern und Vorschau“ zeigt, wer dazukommt und welcher Anschluss zur Telefonnummer passt. Nach „Übernehmen“ gleicht telrise stündlich ab. Im AD darf jeder Benutzer seine Telefonnummer ab Werk selbst ändern: Einen Anschluss, den schon ein anderer hat, ordnet telrise deshalb nie von selbst zu (Hinweis im Tab), einen freien schon. Wer das nicht will, nimmt den Benutzern im AD das Schreibrecht auf das Feld.
   Wer im AD fehlt oder deaktiviert ist, wird gesperrt; seine Telefone laufen weiter. Die Anmeldung über Pocket ID geht nur aus dem eigenen Netz, `admin` bleibt davon unabhängig.
-- **Verwaltung von außen:** Karte „Anmeldung und Zugriff“. Aus (Standard) lehnt cme-web Anmeldungen von öffentlichen Adressen ab. Einschalten geht nur mit Zertifikat, eingerichtetem zweitem Faktor (Authenticator-App, TOTP, 6 Ziffern) und Passwort. Dann braucht jede Anmeldung von außen Passwort und Code; ein Code gilt nur einmal. Nach 10 falschen Passwörtern oder 5 falschen Codes von außen ist die Anmeldung von außen 15 min gesperrt (für alle, das LAN nie). Sitzungen über OIDC gelten von außen nie. Über HTTPS trägt das Sitzungs-Cookie `Secure`. Ein neues Passwort beendet alle anderen Sitzungen von außen. Anmeldungen von außen laufen über einen eigenen Traefik-Router `/auth/` mit Ratenbegrenzung 10/40; während der Sperre antwortet cme-web sofort mit 429, die Pause von 1 s nach einem Fehlversuch gibt es für höchstens 4 Anfragen gleichzeitig.
+- **Verwaltung von außen:** Karte „Anmeldung und Zugriff“. Aus (Standard) lehnt telrise Anmeldungen von öffentlichen Adressen ab. Einschalten geht nur mit Zertifikat, eingerichtetem zweitem Faktor (Authenticator-App, TOTP, 6 Ziffern) und Passwort. Dann braucht jede Anmeldung von außen Passwort und Code; ein Code gilt nur einmal. Nach 10 falschen Passwörtern oder 5 falschen Codes von außen ist die Anmeldung von außen 15 min gesperrt (für alle, das LAN nie). Sitzungen über OIDC gelten von außen nie. Über HTTPS trägt das Sitzungs-Cookie `Secure`. Ein neues Passwort beendet alle anderen Sitzungen von außen. Anmeldungen von außen laufen über einen eigenen Traefik-Router `/auth/` mit Ratenbegrenzung 10/40; während der Sperre antwortet telrise sofort mit 429, die Pause von 1 s nach einem Fehlversuch gibt es für höchstens 4 Anfragen gleichzeitig.
 - **Ports neu:** TCP 80, 443 (Traefik), TCP 5060, 5061, UDP 5067 (Kamailio, erst nach dem ersten Zertifikat).
 
 **Assistent, Module und Status (B3):** Nach dem eigenen Passwort öffnet die Anlage `/einrichtung`. Der Assistent führt durch sechs Schritte, jeder lässt sich überspringen und später wiederholen:
@@ -264,7 +275,7 @@ Dann in Claude Code: „Installiere die CME-Anlage auf diesem Server“ (oder pe
 
 Der Tab **Module** schaltet Voicemail, Ansagemenü, Konferenzen und Telefonbuch (Daten bleiben beim Ausschalten, Karten verschwinden; was noch benutzt wird, lässt sich nicht ausschalten) sowie Spracherkennung, Aufzeichnung und Abschrift (eigene Container, über den Agent, mit Angabe von RAM und Platz). Der Tab **Einrichtung** zeigt den Stand aller Schritte (Zertifikat, DNS, Ports, Leitung, Notruf, Push, Mail, Agent, Platz; mit Schlüssel für den zentralen Push-Dienst zusätzlich dessen Zustand). Die Ports von außen (TCP 80, 443, 5060, 5061) prüft der zentrale Push-Dienst; ohne Schlüssel bleibt die Zeile aus.
 
-**Push über den zentralen Dienst (B4):** iPhones klingeln nur über Apples Push (APNs). Wer keinen eigenen APNs-Schlüssel hat, trägt im Assistenten oder im Tab Softphone (Karte „Zentraler Push-Dienst“) einen Schlüssel für den zentralen Push-Dienst ein (`cpz1.…`, vergibt der Betreiber des Dienstes). Der örtliche Relay reicht die Pushes dann dorthin weiter. Der Dienst sieht nur Geräte-Token, Anrufkennung und verschlüsselte Daten: Name und Nummer des Anrufers verschlüsselt die Anlage je Gerät (AES-256-GCM), den Schlüssel bekommt die App nur über HTTPS bei der Einrichtung. Ältere Apps und App-Einrichtungen über HTTP bekommen sie weiter im Klartext, ebenso Mitteilungen wie „Gehalten“. Die Anlage prüft den Dienst alle 5 Minuten, zeigt Ausfälle auf der Statusseite und schickt nach 10 Minuten Ausfall eine Mail (an „Meldung an“, sonst an die Adresse aus der Zertifikatskarte; nur mit eingerichtetem Mailversand). Adresse des Dienstes: `PUSH_ZENTRALE_URL` in `.env` (Standard `https://push.wiederhol.de`), danach `docker compose -p cme up -d relay web`. Zieht ein iPhone zu einer neu installierten Anlage um, nimmt der Dienst sein Token erst an, wenn die alte Anlage das Gerät gelöscht hat oder ihr Schlüssel gesperrt ist. Der zentrale Dienst selbst (`push-zentrale/docker-compose.yml`) ist noch nicht in Betrieb.
+**Push über den zentralen Dienst (B4):** iPhones klingeln nur über Apples Push (APNs). Wer keinen eigenen APNs-Schlüssel hat, trägt im Assistenten oder im Tab Softphone (Karte „Zentraler Push-Dienst“) einen Schlüssel für den zentralen Push-Dienst ein (`cpz1.…`, vergibt der Betreiber des Dienstes). Der örtliche Relay reicht die Pushes dann dorthin weiter. Der Dienst sieht nur Geräte-Token, Anrufkennung und verschlüsselte Daten: Name und Nummer des Anrufers verschlüsselt die Anlage je Gerät (AES-256-GCM), den Schlüssel bekommt die App nur über HTTPS bei der Einrichtung. Ältere Apps und App-Einrichtungen über HTTP bekommen sie weiter im Klartext, ebenso Mitteilungen wie „Gehalten“. Die Anlage prüft den Dienst alle 5 Minuten, zeigt Ausfälle auf der Statusseite und schickt nach 10 Minuten Ausfall eine Mail (an „Meldung an“, sonst an die Adresse aus der Zertifikatskarte; nur mit eingerichtetem Mailversand). Adresse des Dienstes: `PUSH_ZENTRALE_URL` in `.env` (Standard `https://push.example.com`), danach `docker compose -p cme up -d relay web`. Zieht ein iPhone zu einer neu installierten Anlage um, nimmt der Dienst sein Token erst an, wenn die alte Anlage das Gerät gelöscht hat oder ihr Schlüssel gesperrt ist. Der zentrale Dienst selbst (`push-zentrale/docker-compose.yml`) ist noch nicht in Betrieb.
 
 **Die Verwaltung gehört nicht ins offene Internet.** Port 8080 in der Firewall des Anbieters gesperrt lassen. Auf einem Server mit öffentlicher Adresse (VPS) per SSH-Tunnel arbeiten: `ssh -L 8080:<HOST_IP>:8080 <benutzer>@<server>`, dann im Browser `http://localhost:8080`. Die Anfragen kommen dann von `HOST_IP` und zählen als Verwaltungsnetz. Das Skript nennt den Befehl bei einer öffentlichen Adresse.
 
@@ -273,7 +284,7 @@ Der Tab **Module** schaltet Voicemail, Ansagemenü, Konferenzen und Telefonbuch 
 **Updates:** Im Tab Anlage, Karte „Dienste und Updates“. Sie zeigt die Version, neuere Stände von `main` (bis zu 10 min alt, „Nach Updates suchen“ fragt neu), die Dienste (Neustart, Protokoll) und die Sicherungen.
 - „Update auf diese Version“ sichert zuerst, spielt dann die neuen Images ein und prüft `/healthz`. Wird die Anlage nicht binnen 5 min gesund, geht sie selbst mit der Sicherung auf die alte Version zurück.
 - „Zurück zur vorigen Version“ spielt die Sicherung von vor dem Update ein. **Was seitdem geändert wurde (Anschlüsse, Nachrichten, Einstellungen), geht dabei verloren. Auch das Passwort von `admin` ist danach wieder das von damals.**
-- Sicherungen liegen in `/opt/cme-anlage/sicherungen/<Datum>-<Zeit>-<sha7>.tar.gz` (Volumes `config softphone kamailio asterisk spool`, dazu `.env` und `docker-compose.yml`; keine Aufnahmen). Die letzten 5 bleiben, dazu die Sicherung des letzten Updates (für „Zurück“). Sie enthalten alle Geheimnisse aus `.env` und sind nur für root lesbar (Ordner 0700, Dateien 0600).
+- Sicherungen liegen in `/opt/telrise/sicherungen/<Datum>-<Zeit>-<sha7>.tar.gz` (Volumes `config softphone kamailio asterisk spool`, dazu `.env` und `docker-compose.yml`; keine Aufnahmen). Die letzten 5 bleiben, dazu die Sicherung des letzten Updates (für „Zurück“). Sie enthalten alle Geheimnisse aus `.env` und sind nur für root lesbar (Ordner 0700, Dateien 0600).
 - Module mit eigenem Container (Spracherkennung, Aufzeichnung, Abschrift) schaltet der Agent über Compose-Profile, im Tab „Module“.
 
 Laufende Gespräche brechen bei einem Update ab.
@@ -283,8 +294,8 @@ Laufende Gespräche brechen bei einem Update ab.
 ```
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python3 cme_web.py --host 192.168.1.4 --user thomas      # http://127.0.0.1:8080
-.venv/bin/python3 cme_web.py --demo                                 # ohne Router
+.venv/bin/python3 telrise.py --host 192.168.10.4 --user admin      # http://127.0.0.1:8080
+.venv/bin/python3 telrise.py --demo                                 # ohne Router
 ```
 
 ## Was die Seite an den Router schickt
@@ -368,7 +379,7 @@ Android (`Jabber-Android`). Jabber hat keine feste MAC; CME erkennt es über ein
 Gerätenamen:
 ```
 voice register pool <tag>
- id device-id-name CSFTHOMAS
+ id device-id-name CSFMAX
  type Jabber-CSF-Client
  number 1 dn <dn>
  username <benutzer> password <passwort>
@@ -462,7 +473,7 @@ gelöscht. Eine Sammelgruppe hat eine eigene **Pilotnummer**; ruft jemand sie an
 klingeln die Mitglieder (Rufnummern/DNs):
 ```
 voice hunt-group <tag> parallel
- pilot +4961874191283
+ pilot +4930274191283
  list 2831,2832
  timeout 30
  final 2831
@@ -508,14 +519,14 @@ dauerhaft gespeichert.
 **Wer klingelt mit?** CME klingelt eine Shared Line nur an den Geräten an, die die
 Leitung per `SUBSCRIBE Event: dialog` abonniert haben (`show shared-line details`).
 Den Teilnehmer führt CME unter dem From-URI des Abos und sucht dessen Dial-Peer über
-die IP darin. Cisco-Telefone und CME Phone abonnieren selbst. Für alle anderen
-angemeldeten Geräte auf einer Shared Line – etwa eine Gigaset-Basis – hält cme-web das
+die IP darin. Cisco-Telefone und Telrise Softphone abonnieren selbst. Für alle anderen
+angemeldeten Geräte auf einer Shared Line – etwa eine Gigaset-Basis – hält telrise das
 Abo stellvertretend (`sharedline.py`, Tab Telefone → „Shared Line für Fremdgeräte“):
 SUBSCRIBE mit der IP des Geräts im From, NOTIFYs bestätigen, erneuern, beim Abmelden
 beenden. Die Anrufe schickt CME weiter direkt an das Gerät.
 
-Dafür muss CME cme-web per UDP erreichen: `SHARED_LINE_PORT` (Standard `5074`) auf
-`VM_HOST_IP` bzw. `SHARED_LINE_HOST`. Zum Ausprobieren ohne cme-web:
+Dafür muss CME telrise per UDP erreichen: `SHARED_LINE_PORT` (Standard `5074`) auf
+`VM_HOST_IP` bzw. `SHARED_LINE_HOST`. Zum Ausprobieren ohne telrise:
 `python3 tools/shared_line_sub.py --cme <CME-IP> --number <Nummer> --device-ip <IP des Geräts>`.
 
 ### Visual Voicemail am Telefon
@@ -525,12 +536,12 @@ Visual Voicemail von Unity Connection am Telefon zeigt. Du siehst die Liste der 
 Anrufer, Zeit, Dauer und ob eine Nachricht neu ist. Du kannst Nachrichten abspielen, zurückrufen,
 löschen und als gehört oder neu markieren.
 
-- **Port:** Die Telefone sprechen nur HTTP ohne Anmeldung. Deshalb antwortet cme-web dafür auf
-  einem eigenen Port: `CME_PHONE_PORT`, Standard `8081`. Dieser Port liefert nur `/ipphone/...` aus.
+- **Port:** Die Telefone sprechen nur HTTP ohne Anmeldung. Deshalb antwortet telrise dafür auf
+  einem eigenen Port: `TELRISE_PHONE_PORT`, Standard `8081`. Dieser Port liefert nur `/ipphone/...` aus.
   Über den normalen Zugang (auch über Traefik) sind diese Pfade gesperrt.
 - **Erkennung:** Ein Telefon wird an seiner IP-Adresse erkannt
   (`show voice register pool all brief`). Es sieht nur die Mailboxen seiner eigenen Leitungen.
-- **Abspielen:** cme-web schickt die Aufnahme per RTP (G.711 µ-law) an das Telefon. Das Telefon
+- **Abspielen:** telrise schickt die Aufnahme per RTP (G.711 µ-law) an das Telefon. Das Telefon
   bekommt dazu `RTPRx:<eigene IP>:20480` und spielt den Ton über Hörer oder Lautsprecher ab.
   Nach dem Abspielen ist die Nachricht als gehört markiert.
 - **Tasten:** Die Karte trägt die Adresse als `servicesURL` (Taste Dienste/Anwendungen)
@@ -541,7 +552,7 @@ löschen und als gehört oder neu markieren.
 
 Der Tab „Telefonbuch“ verwaltet Rufnummern mit Namen:
 
-- **Sammeln:** cme-web fragt jede Minute `show call history voice brief` ab und übernimmt eingehende
+- **Sammeln:** telrise fragt jede Minute `show call history voice brief` ab und übernimmt eingehende
   Nummern (nur über die gewählten Provider-Dial-Peers). Neue Nummern erscheinen ohne Namen; den
   Namen trägt man in der Tabelle ein. Damit der Router genug Anrufe aufhebt:
   `dial-control-mib retain-timer 60` und `dial-control-mib max-size 500`.
@@ -553,7 +564,7 @@ Der Tab „Telefonbuch“ verwaltet Rufnummern mit Namen:
   Dial-Peers:
   ```
   voice class sip-profiles 95
-   rule 1 request INVITE sip-header From modify ":[^<]*<sip:([+]*[0-9]*61871234567)@" ": Max Muster <sip:\1@"
+   rule 1 request INVITE sip-header From modify ":[^<]*<sip:([+]*[0-9]*30271234567)@" ": Max Muster <sip:\1@"
   voice service voip
    sip
     sip-profiles inbound
@@ -565,7 +576,7 @@ Der Tab „Telefonbuch“ verwaltet Rufnummern mit Namen:
 - **Kurzwahltasten:** je Telefon `speed-dial <n> <nummer> label "<name>"` im Pool, danach
   `create profile` und Neustart.
 
-### CME Phone (Softphone)
+### Telrise Softphone (Softphone)
 
 Eigene App für iPhone/iPad (nur über die Telefon-App und CallKit, Einstellungen in der
 Einstellungen-App) und Mac (Menüleiste, Call-Toast, wahlweise Softphone oder Steuerung eines
@@ -573,15 +584,15 @@ Cisco-Tischtelefons). Im Tab **Softphone**: APNs-Schlüssel hochladen, Local Pus
 Status.
 
 * **Mac**: meldet sich wie Cisco Jabber direkt an CME an (UDP oder TCP, Port 5060) – Telefon vom
-  Typ **CME Phone** (`id device-id-name <Name>`, z. B. `SIPMacMini`, `type Jabber-CSF-Client`). Er
+  Typ **Telrise Softphone** (`id device-id-name <Name>`, z. B. `SIPMacMini`, `type Jabber-CSF-Client`). Er
   abonniert seine Leitung selbst und klingelt so auf einer Shared Line mit.
 * **iPhone/iPad/Vision Pro**: melden sich nur am Push-Gateway (Flexisip) an, jedes mit eigenem Namen
   (z. B. `MOBIphone`, Tab Softphone → „Mobilgeräte“) und Passwort. Flexisip reicht ihre REGISTER an
-  cme-web weiter (Port `SHARED_LINE_PORT`), das Name, Passwort und Nummer prüft. Für CME stehen alle
-  Mobilgeräte einer Nummer als EIN Pool `MOB<Nummer>`, den cme-web anlegt, mit Flexisip als Ziel
+  telrise weiter (Port `SHARED_LINE_PORT`), das Name, Passwort und Nummer prüft. Für CME stehen alle
+  Mobilgeräte einer Nummer als EIN Pool `MOB<Nummer>`, den telrise anlegt, mit Flexisip als Ziel
   anmeldet und für den es das Shared-Line-Abo hält. Klingelt die Nummer, weckt Flexisip alle
   Mobilgeräte der Nummer und klingelt sie parallel an.
-* In der App: Nummer und **Gerätename** eintragen (wie in cme-web angelegt); den Rest holt sie sich.
+* In der App: Nummer und **Gerätename** eintragen (wie in telrise angelegt); den Rest holt sie sich.
 Die Apps holen sich ihre Einstellungen über `/client/v1/…` (Anmeldung mit dem App-Schlüssel)
 und schalten darüber auch die Gesprächsaufzeichnung ein und aus.
 Anleitung: [softphone/README.md](softphone/README.md).
@@ -593,7 +604,7 @@ höchstens 2000 Zeichen, mit Status gesendet, zugestellt, gelesen). Nachrichten 
 nicht zum Gerät. Empfänger braucht ein App-Gerät. Im Gespräch gibt es keinen Ton. Verwaltung:
 Karte **Chat** (Tab Anlage ohne CME, Tab Softphone mit CME) mit der Aufbewahrung (Standard 90
 Tage, 1 bis 3650); ohne CME lässt sich der Chat im Tab Module ausschalten (Daten bleiben). Die
-Nachrichten liegen in der Datei `cme-chat.db` im Konfigurationsordner. Der Text steht nie im
+Nachrichten liegen in der Datei `telrise-chat.db` im Konfigurationsordner. Der Text steht nie im
 Protokoll. Mitteilungen auf dem iPhone zeigen den Text nur mit eigenem APNs-Schlüssel; über den
 zentralen Push-Dienst steht dort nur „Neue Nachricht“. Höchstens 30 Nachrichten je Minute je Gerät.
 
@@ -607,8 +618,8 @@ Jigasi ("Telefon einladen") --> Kamailio (5068) --> CME (Dial-Peer "incoming uri
 Internet: <name>@SIP_PUBLIC_DOMAIN --> Kamailio --> Jigasi (wenn der Raum einen Namen hat)
 ```
 
-- cme-web greift per SSH auf den Jitsi-Server zu (eigener Schlüssel, im Tab angezeigt; der Benutzer braucht `sudo` ohne
-  Passwort). Es liest und ändert `/etc/jitsi/jigasi/sip-communicator.properties` (Sicherung `*.cme-web-<Zeit>` daneben,
+- telrise greift per SSH auf den Jitsi-Server zu (eigener Schlüssel, im Tab angezeigt; der Benutzer braucht `sudo` ohne
+  Passwort). Es liest und ändert `/etc/jitsi/jigasi/sip-communicator.properties` (Sicherung `*.telrise-<Zeit>` daneben,
   danach Neustart von Jigasi).
 - „Mit Kamailio verbinden“ stellt das SIP-Konto von Jigasi auf Proxy `VM_HOST_IP:CONF_PORT` ohne Registrar um. Kamailio
   erkennt Jigasi an seiner IP.
@@ -622,7 +633,7 @@ Internet: <name>@SIP_PUBLIC_DOMAIN --> Kamailio --> Jigasi (wenn der Raum einen 
 
 ### Leitungen vor der CME (Tab Leitungen)
 
-Statt direkt an der CME können SIP-Anbieter an Kamailio von cme-web enden. Kamailio meldet sich beim Anbieter an,
+Statt direkt an der CME können SIP-Anbieter an Kamailio von telrise enden. Kamailio meldet sich beim Anbieter an,
 nimmt dessen Anrufe an und gibt sie als E.164-Nummer (`+49…`) über einen SIP-Trunk an die CME. Abgehend schickt die
 CME alles über denselben Trunk, und Kamailio wählt die Leitung nach der Absendernummer. Die Codecs gehen unverändert
 durch (keine Umrechnung), die Medien laufen über rtpengine.
@@ -634,13 +645,13 @@ Anbieter  <-- UDP/TCP 5080 (Router) -->  Kamailio  <-- UDP 5065 (LAN) -->  CME
 Voraussetzungen:
 - Am Router UDP und TCP 5080 auf den Docker-Host weiterleiten (`LEITUNG_PORT`), dazu wie für die Apps die
   RTP-Ports von rtpengine (40000–40199).
-- Eine öffentliche Adresse: `SIP_PUBLIC_IP`, sonst der A-Eintrag von `SIP_GW_NAME`. Ohne sie lehnt cme-web das
+- Eine öffentliche Adresse: `SIP_PUBLIC_IP`, sonst der A-Eintrag von `SIP_GW_NAME`. Ohne sie lehnt telrise das
   Speichern einer aktiven Leitung ab („Öffentliche IP fehlt“).
 - `TRUNK_PORT` (Standard 5065) ist nur für die CME; Anfragen von anderen Adressen verwirft Kamailio stumm.
 
 Einrichtung:
 1. Tab **Leitungen**: je Anbieter Server, Port, Transport (UDP/TCP), Anmeldung (Benutzer, Kennwort, optional
-   Anmeldename und Realm), Ortsvorwahl, Rufnummern (einzeln oder Blöcke wie `+4961879990X`), Nummernformat zum
+   Anmeldename und Realm), Ortsvorwahl, Rufnummern (einzeln oder Blöcke wie `+4930279990X`), Nummernformat zum
    Anbieter (`+49…`, `49…`, `0049…`, national), woher die gerufene Nummer eingehend kommt (R-URI, To oder „nur
    Kontoname“, dann gilt die erste Rufnummer) und welche Kopfzeilen den Absender tragen (From, PAI, PPI).
    Ohne „From“ steht im From die Kennung des Kontos (Feld Benutzer, auch ohne Anmeldung) und die Nummer nur in
@@ -652,7 +663,7 @@ Einrichtung:
 2. Die erste aktive Leitung startet Kamailio nach bis zu 20 s neu (ebenso das Abschalten der letzten und ein Wechsel
    der öffentlichen Adresse); laufende Gespräche über Kamailio brechen dabei ab. Weitere Änderungen wirken ohne
    Neustart.
-3. Tab **Einrichtung**, Zeile „Trunk zu cme-web“: zeigt die Befehle für die CME (URI-Klasse, eingehender Dial-Peer,
+3. Tab **Einrichtung**, Zeile „Trunk zu telrise“: zeigt die Befehle für die CME (URI-Klasse, eingehender Dial-Peer,
    abgehender Dial-Peer zu Kamailio) und führt sie erst auf Knopfdruck aus. Vorlage sind die Dial-Peers des
    Anbieters, dessen Server eine aktive Leitung im Tab Leitungen hat (sonst der erste Anbieter-Dial-Peer):
    abgehend Ziel (`destination-pattern` oder `destination e164-pattern-map`), corlist, Codec-Klasse,
@@ -686,7 +697,7 @@ Kamailio und Asterisk brauchen. Jede Zeile zeigt „ok“, „prüfen“, „feh
   wie sonst über „Konfiguration speichern“. Vorhandenes wird nicht überschrieben (freie Tags, eigene Namen).
 - **DNS:** Fehlen SRV-Einträge (`_sip._tcp`, `_sip._udp`, `_sips._tcp`) einer SIP-Domain ganz, legt „Einrichten“ sie beim
   DNS-Anbieter an. Anbieter und Zugangsdaten kommen aus „Zertifikat für das SIP-Gateway“ (Tab Softphone), wie für lego.
-  Selbst anlegen kann cme-web bisher nur bei All-Inkl (KAS-API); falsche Einträge ändert es nicht.
+  Selbst anlegen kann telrise bisher nur bei All-Inkl (KAS-API); falsche Einträge ändert es nicht.
 - **Adressen nach draußen (Domain-Regeln):** Karte „Adressen nach draußen“ (Tab Anlage ohne CME, Tab Softphone mit CME). Modus „alle“ (Standard), „nur“ (nur die Liste) oder „außer“ (alle außer der Liste); Einträge `example.com` oder `*.example.com` (nur Unterdomains). Eigene Domains sind immer erlaubt. Gesperrte Anrufe bekommen `403 Domain nicht erlaubt`. Ohne CME gehen Adressanrufe direkt über Kamailio nach draußen (ohne Aufzeichnung und Minutengrenzen) und von draußen nur an interne Anschlüsse, Gruppen, Menüs und Räume. Das Absenderfeld ist fälschbar, die Regel ist eine Richtlinie.
 - Voicemail, Aufzeichnung (`media-class` an den Trunks) und Jitsi richten ihre eigenen Tabs ein; die Statusseite zeigt nur
   den Zustand und führt dorthin.
@@ -701,7 +712,7 @@ Kamailio und Asterisk brauchen. Jede Zeile zeigt „ok“, „prüfen“, „feh
 
 ## Sicherheit
 
-- Ohne OIDC und ohne `CME_WEB_USER`/`CME_WEB_PASS` ist die Seite ohne Login
+- Ohne OIDC und ohne `TELRISE_WEB_USER`/`TELRISE_WEB_PASS` ist die Seite ohne Login
   erreichbar – im Container daher immer eines davon setzen.
 - Anmeldung über ein Session-Cookie (HttpOnly, SameSite=Lax, bei https auch
   Secure). Ändernde API-Aufrufe werden nur als JSON angenommen (Schutz gegen CSRF).

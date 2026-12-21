@@ -65,7 +65,7 @@ def test_liste():
           "Listennummer nachts ohne Haken: nacht")
     e = {**E, "liste": [{**E["liste"][0], "nachts": True}]}
     check(entscheiden(e, "+491701234567", t("2026-12-17 23:00")).art == "liste", "nachts mit Haken: liste")
-    check(entscheiden(E, "+496187999", t("2026-12-17 12:00")) == Entscheidung("normal", None, None), "fremd: normal")
+    check(entscheiden(E, "+493027999", t("2026-12-17 12:00")) == Entscheidung("normal", None, None), "fremd: normal")
 
 
 def test_anonym_nie_auf_liste():
@@ -82,7 +82,7 @@ def test_verfuegbar():
 
 def test_person_unscharf():
     check(person(E, " thomas ")["anschluss"] == "21", "Groß/Klein und Leerzeichen egal")
-    check(person(E, "Thomas W.") is None and person(E, "Herr Wiederhold") is None and person(E, None) is None,
+    check(person(E, "Thomas W.") is None and person(E, "Herr Muster") is None and person(E, None) is None,
           "andere Schreibweisen: keine Person")
 
 

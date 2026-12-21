@@ -1,15 +1,15 @@
 # Standort-Proxy „Zentrale verbindet“: Bericht (18.12.)
 
 Branch `standort-umgekehrt` (Entwurf `2026-12-18-standort-zentrale-verbindet-design.md`, Plan in
-`docs/superpowers/plans/`). Anlass: Am Standort proxy.wiederhol.de (192.168.2.0/24) darf das Netz kein anderes Netz
-erreichen. Die Zentrale (telefon2, 192.168.11.112) erreicht den Proxy aber. Mit einer Adresse des Proxys baut deshalb
+`docs/superpowers/plans/`). Anlass: Am Standort proxy.example.com (192.168.30.0/24) darf das Netz kein anderes Netz
+erreichen. Die Zentrale (telefon2, 192.168.20.112) erreicht den Proxy aber. Mit einer Adresse des Proxys baut deshalb
 die Zentrale den WireGuard-Tunnel auf. Kopplung, Abruf und SIP laufen danach nur durch den Tunnel. Ohne Adresse bleibt
 alles wie in T2, Zeichen für Zeichen: dieselben Befehle, `peers.conf`-Blöcke und Dateien. Mit `ANLAGE=cme` ändert sich
 nichts.
 
 ## Gebaut
 
-**Zentrale (cme-web, Aufgabe 1)**
+**Zentrale (telrise, Aufgabe 1)**
 
 - DB-Version 9 bringt zwei neue Spalten:
   - `standort.proxy_adresse`: IPv4 oder DNS-Name, optional `:Port`, Standard 51820. Geprüft wird sie mit
@@ -17,7 +17,7 @@ nichts.
   - `standort.kopplung_pub`: der öffentliche vorläufige Schlüssel des offenen Codes. Der Code selbst steht nirgends.
 - Feld in der Karte „Standorte“ und `PUT /api/anlage/standort/<id>` mit `proxy_adresse`. Eine Änderung schreibt
   `peers.conf` sofort neu; neu koppeln ist dafür nicht nötig.
-- Ableitung: privater Schlüssel = sha256(`"cme-standort-vorlaeufig\0" + Code`), öffentlicher = X25519.
+- Ableitung: privater Schlüssel = sha256(`"telrise-standort-vorlaeufig\0" + Code`), öffentlicher = X25519.
 - Ein Code für einen Standort mit Adresse macht drei Dinge:
   - Er reserviert die Tunneladresse.
   - Er schreibt einen vorläufigen Peer `# Standort <id> (vorläufig)` mit `Endpoint = <Adresse>` und
@@ -25,15 +25,15 @@ nichts.
   - Der Befehl lautet `--standort <Code> --zentrale-verbindet <Schlüssel der Zentrale>@<Tunneladresse>`, ohne Namen
     der Zentrale.
 - Der vorläufige Peer verschwindet, wenn der Code benutzt, verworfen oder abgelaufen ist. Nach dem Ablauf schreibt
-  cme-web die Peers spätestens nach 60 s neu.
+  telrise die Peers spätestens nach 60 s neu.
 - Nach der Kopplung gilt der echte Peer: eigener Schlüssel des Proxys, gleiche Adresse, Endpoint und Keepalive.
 
 **Weg durch den Tunnel (Aufgabe 2)**
 
-- cme-web lauscht ohne CME zusätzlich auf 8091.
+- telrise lauscht ohne CME zusätzlich auf 8091.
   - `standort_proxy.TunnelWeg` erkennt den Port am Socket und lässt nur `/client/v1/standort/koppeln` und `/daten`
     durch, sonst 404.
-  - Sie entfernt `X-Forwarded-*` und setzt das Merkmal `cme.tunnel`. Damit gilt HTTP auch, wenn `VERWALTUNG_NETZE` das
+  - Sie entfernt `X-Forwarded-*` und setzt das Merkmal `telrise.tunnel`. Damit gilt HTTP auch, wenn `VERWALTUNG_NETZE` das
     Tunnelnetz nicht enthält.
 - `wg` der Zentrale leitet `<WG_NETZ>.1:8091` per DNAT an `WG_WEB_ZIEL` (`<NETZ>.11:8091`). Aus dem Tunnel gilt sonst
   nur, was T2 erlaubt.
@@ -49,7 +49,7 @@ Ablauf:
 
 1. Vorläufigen Schlüssel aus dem Code ableiten.
 2. Vorläufige `standort.json` schreiben.
-3. Nur `wg` starten, in der neuesten Version auf `main` mit `cme-kamailio`. Gestartet wird immer mit
+3. Nur `wg` starten, in der neuesten Version auf `main` mit `telrise-kamailio`. Gestartet wird immer mit
    `--force-recreate`.
 4. Höchstens 120 s auf den Handshake der Zentrale warten.
 5. Durch den Tunnel koppeln. Dabei wird `vorlaeufig.key` gelöscht.
@@ -59,7 +59,7 @@ Einzelheiten:
 
 - **Wann ein Handshake zählt:** wenn er ab dem Start von wg kam, oder als laufende Sitzung des vorläufigen Schlüssels.
   Laufend heißt: `wg/if.pub` ist der vorläufige Schlüssel, der Handshake ist nicht älter als dessen Setzen und jünger
-  als 180 s. Das ist nötig, weil `wg.sh` ein eigenes `cme-wg` übernimmt. `--force-recreate` allein erzwingt also keinen
+  als 180 s. Das ist nötig, weil `wg.sh` ein eigenes `telrise-wg` übernimmt. `--force-recreate` allein erzwingt also keinen
   neuen Handshake.
 - **Neukoppeln eines gekoppelten Standorts:** `standort.json`, `.env` und die Compose-Datei werden vorher gesichert
   (`*.vorher`).
@@ -97,9 +97,9 @@ Einzelheiten:
   - Neukoppeln mit Erfolg: neue `standort.json`, keine Sicherung.
   - Vor dem Fix ist der Test rot.
 - **I16 in `tests/installation/los.sh`** (`ablaeufe.py i16*`, `standort_verbindet.py`, `telefone.py` mit Parametern):
-  - **Aufbau:** dritter „leerer Server“ `cmeinst-standort2` (.12, LAN `cmeinst-lan2` 172.28.252.0/24, Standardroute
-    dorthin). Die iptables-Kette `CMEINST-SPERRE` verwirft neue Verbindungen zur Zentrale (.3) und zählt sie;
-    Antworten sind erlaubt, die Registry ist erreichbar. Das Telefon `cmeinst-telefon` hängt zusätzlich im LAN2 (.20).
+  - **Aufbau:** dritter „leerer Server“ `telriseinst-standort2` (.12, LAN `telriseinst-lan2` 172.28.252.0/24, Standardroute
+    dorthin). Die iptables-Kette `TELRISEINST-SPERRE` verwirft neue Verbindungen zur Zentrale (.3) und zählt sie;
+    Antworten sind erlaubt, die Registry ist erreichbar. Das Telefon `telriseinst-telefon` hängt zusätzlich im LAN2 (.20).
   - **Zentrale:**
     - Ungültige Adresse ergibt 400.
     - Standort mit falscher Adresse.
@@ -107,7 +107,7 @@ Einzelheiten:
       Verwerfen ist er aus beiden weg.
     - Code B: Befehl mit `--zentrale-verbindet <Schlüssel der Zentrale>@<Tunneladresse>`.
   - **Falsche Adresse:** install.sh bricht mit „Die Zentrale hat den Tunnel nicht aufgebaut …“ ab
-    (`CME_HANDSHAKE_WARTEN=40`). Der Code steht weder in der Ausgabe noch im Protokoll. wg läuft mit dem vorläufigen
+    (`TELRISE_HANDSHAKE_WARTEN=40`). Der Code steht weder in der Ausgabe noch im Protokoll. wg läuft mit dem vorläufigen
     Schlüssel, ListenPort 51820, Peer ohne Endpoint.
   - **Adresse korrigiert:** Der Peer bekommt den neuen Endpoint, Code B gilt weiter.
   - **Derselbe Befehl gelingt:**
@@ -146,7 +146,7 @@ Einzelheiten:
 
 ## Nicht geprüft
 
-- Echte Netze: Zentrale telefon2 und Standort proxy.wiederhol.de mit der Sperre zwischen den Netzen, Router dazwischen,
+- Echte Netze: Zentrale telefon2 und Standort proxy.example.com mit der Sperre zwischen den Netzen, Router dazwischen,
   DNS-Name als Adresse des Proxys.
 - Docker ≥ 28 mit eigenen raw-Regeln gegen direkte Zugriffe auf Containeradressen. Der Weiterleitungsweg ist in dind
   (Docker 27.5.1) und in der Docker-Desktop-VM geprüft, nicht auf einem Debian/Ubuntu-Server.

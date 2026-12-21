@@ -1,28 +1,29 @@
 #!/bin/sh
-# fail2ban für die Web-Ports 80/443 (Jail cme-web): Fehlversuche aus fehlversuche.py ("F2B: … von <IP>").
+# fail2ban für die Web-Ports 80/443 (Jail telrise): Fehlversuche aus fehlversuche.py ("F2B: … von <IP>").
 #   . f2b.sh; f2b_web <Datei> <ignoreip>   ergänzt das Jail im fail2ban des SIP-Servers (entrypoint.sh)
 #   f2b.sh dienst                          eigener Dienst (Stack push-zentrale): Datei F2B_DATEI, Stand für die
 #                                          Oberfläche alle 10 s als sperren.json daneben (f2b_stand.py)
 # Gesperrt wird vor DNAT (prerouting, -150), damit es auch für von Docker veröffentlichte Ports gilt: Die laufen
-# durch forward, nicht durch input. Eigene Tabelle inet cme-web-f2b, IPv4 und IPv6.
-# Entsperren: fail2ban-client set cme-web unbanip <IP>
-F2B_WEB_LOG=${F2B_WEB_LOG:-/run/cme-f2b-web.log}
+# durch forward, nicht durch input. Eigene Tabelle inet telrise-f2b, IPv4 und IPv6.
+# Entsperren: fail2ban-client set telrise unbanip <IP>
+F2B_WEB_LOG=${F2B_WEB_LOG:-/run/telrise-f2b-web.log}
 
 f2b_web() {
+  nft delete table inet cme-web-f2b 2>/dev/null || true   # Tabelle aus cme-web (bis 1.0), fail2ban sperrt neu in telrise-f2b
   : > "$F2B_WEB_LOG"
   # über eine eigene Datei: die Quelle entsteht erst beim ersten Fehlversuch, fail2ban startet ohne sie nicht
   tail -n0 -F "$1" >> "$F2B_WEB_LOG" 2>/dev/null &
-  cat > /etc/fail2ban/filter.d/cme-web.conf <<'F2BF'
+  cat > /etc/fail2ban/filter.d/telrise.conf <<'F2BF'
 [Definition]
 failregex = ^.*F2B: .* von <HOST>$
 ignoreregex =
 datepattern = {NONE}
 F2BF
-  cat > /etc/fail2ban/jail.d/cme-web.local <<F2BJ
-[cme-web]
+  cat > /etc/fail2ban/jail.d/telrise.local <<F2BJ
+[telrise]
 enabled = true
 backend = polling
-filter = cme-web
+filter = telrise
 logpath = $F2B_WEB_LOG
 maxretry = ${F2B_WEB_MAXRETRY:-20}
 findtime = ${F2B_WEB_FINDTIME:-10m}
@@ -30,7 +31,7 @@ bantime = ${F2B_WEB_BANTIME:-1h}
 bantime.increment = true
 bantime.maxtime = 4w
 ignoreip = $2
-action = nftables[type=multiport, actname=nft-web, name=cme-web, table=cme-web-f2b, chain_hook=prerouting, chain_priority=-150, blocktype=drop, port="80,443", protocol=tcp]
+action = nftables[type=multiport, actname=nft-web, name=telrise, table=telrise-f2b, chain_hook=prerouting, chain_priority=-150, blocktype=drop, port="80,443", protocol=tcp]
 F2BJ
 }
 

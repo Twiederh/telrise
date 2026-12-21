@@ -7,13 +7,13 @@
 // Öffnet sich mit dem ersten Bild der Gegenstelle; Schließen blendet es für dieses Gespräch aus (dann wieder das
 // Anruf-Fenster, „Mehr …“ → Videofenster holt es zurück).
 //
-// Die Bilder kommen aus dem Kamera- bzw. baresip-Thread (cmesip_video_h). Dort nur nach BGRA wandeln und unter
+// Die Bilder kommen aus dem Kamera- bzw. baresip-Thread (telrisesip_video_h). Dort nur nach BGRA wandeln und unter
 // einer Sperre ablegen; gezeichnet wird im Hauptthread (höchstens eine Nachricht unterwegs).
 #include "app.h"
 #include "features.h"
 #include "settings.h"
 #include "sip.h"
-#include "cmesip.h"
+#include "telrisesip.h"
 #include <dwmapi.h>
 #include <windowsx.h>
 #include <algorithm>
@@ -68,7 +68,7 @@ const COLORREF kGray = RGB(78, 80, 86), kRed = RGB(222, 60, 60), kOrange = RGB(2
 inline uint8_t Clamp(int v) { return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); }
 
 // NV12 (BT.601, eingeschränkter Bereich) -> BGRA; step 2 = halbe Größe (Vorschau)
-void Convert(const cmesip_frame *f, Image &img, int step)
+void Convert(const telrisesip_frame *f, Image &img, int step)
 {
 	int w = (int)f->width / step, h = (int)f->height / step;
 	img.px.resize((size_t)w * h);
@@ -544,7 +544,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		}
 		break;
 	case WM_TIMER: {
-		// Dauer, „Warte auf Bild“, Aufnahme-Stand beim cme-recorder, geteiltes Fenster noch da?
+		// Dauer, „Warte auf Bild“, Aufnahme-Stand beim telrise-recorder, geteiltes Fenster noch da?
 		if (const Call *c = g_sip.find(g_callId)) {
 			RecordingTrack(g_settings.extensionNumber, c->id);
 			g_sip.CheckScreenTarget();
@@ -568,7 +568,7 @@ void Create()
 	wc.style = CS_DBLCLKS;
 	wc.lpfnWndProc = Proc;
 	wc.hInstance = g_app.inst;
-	wc.lpszClassName = L"CMEPhoneVideo";
+	wc.lpszClassName = L"TelriseVideo";
 	wc.hIcon = g_app.icon;
 	wc.hIconSm = g_app.iconSmall;
 	wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -578,7 +578,7 @@ void Create()
 	RECT wa;
 	SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
 	// Schwebt über anderen Fenstern (wie das Videofenster am Mac)
-	g_win = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"CME Phone – Video", WS_OVERLAPPEDWINDOW,
+	g_win = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"Telrise Softphone – Video", WS_OVERLAPPEDWINDOW,
 	                        wa.right - w - MulDiv(24, dpi, 96), wa.bottom - h - MulDiv(24, dpi, 96), w, h, nullptr, nullptr,
 	                        g_app.inst, nullptr);
 	BOOL dark = TRUE;
@@ -594,7 +594,7 @@ void Show(const Call &c)
 		Create();
 	g_callId = c.id;
 	std::wstring who = W(c.name.empty() ? NumberOf(c.remoteURI) : c.name);
-	SetWindowTextW(g_win, (L"CME Phone – " + who).c_str());
+	SetWindowTextW(g_win, (L"Telrise Softphone – " + who).c_str());
 	Layout();
 	bool wasVisible = IsWindowVisible(g_win);
 	if (!wasVisible) {
@@ -627,10 +627,10 @@ void OnFramePosted()
 
 } // namespace
 
-// cmesip_video_h: aus dem Kamera- bzw. baresip-Thread
+// telrisesip_video_h: aus dem Kamera- bzw. baresip-Thread
 void VideoOnFrame(bool remote, void *pixelBuffer, void *)
 {
-	auto *f = (const cmesip_frame *)pixelBuffer;
+	auto *f = (const telrisesip_frame *)pixelBuffer;
 	if (!f || !f->y || !f->uv || f->width < 2 || f->height < 2)
 		return;
 	{

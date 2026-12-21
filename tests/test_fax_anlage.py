@@ -1,13 +1,13 @@
 """Betrieb ohne CME: Faxnummern (anlage_asterisk.py, fax_anlage.py)"""
 import os, sqlite3, sys, tempfile
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
 os.environ.pop("CME_HOST", None)
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 import anlage_asterisk
-import cme_web
+import telrise
 import db
 
 
@@ -38,7 +38,7 @@ ami = Ami()
 anlage_asterisk.ami_verbindung = lambda: ami
 anlage_asterisk.Halten.start = lambda self: None
 
-app = cme_web.create_app(anlage_asterisk.KeineCme())
+app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 an = app.config["ANLAGE"]
 
@@ -109,35 +109,35 @@ ok("leitung", str(lid), name="Amt neu")
 check(an.daten().leitungen[0]["t38"] == 0, "ohne Feld bleibt T.38 aus")
 ok("leitung", str(lid), t38=True)
 nein("leitung", str(lid), "T.38", t38="vielleicht")
-ok("rufnummer", "+4961874191296", neu=True, leitung=lid, ziel="8100")
+ok("rufnummer", "+4930274191296", neu=True, leitung=lid, ziel="8100")
 r = c.delete("/api/anlage/fax/8100")
-check(r.status_code == 400 and "Wird noch benutzt: Rufnummer +4961874191296" in r.get_json()["error"], "benutzte Faxnummer bleibt")
-ok("fax", "8100", name="Fax Büro", mail="fax@example.invalid", abgehend="+4961874191296")
-check(an.daten().faxe[0]["abgehend"] == "+4961874191296", "Faxnummer mit Rufnummer nach draußen")
+check(r.status_code == 400 and "Wird noch benutzt: Rufnummer +4930274191296" in r.get_json()["error"], "benutzte Faxnummer bleibt")
+ok("fax", "8100", name="Fax Büro", mail="fax@example.invalid", abgehend="+4930274191296")
+check(an.daten().faxe[0]["abgehend"] == "+4930274191296", "Faxnummer mit Rufnummer nach draußen")
 check(c.delete("/api/anlage/fax/8101").get_json()["ok"], "unbenutzte Faxnummer gelöscht")
 check([x["nummer"] for x in an.daten().faxe] == ["8100"], "nur noch 8100")
-r = c.delete("/api/anlage/rufnummer/+4961874191296")
+r = c.delete("/api/anlage/rufnummer/+4930274191296")
 check(r.status_code == 400 and "Fax 8100" in r.get_json()["error"], "Rufnummer, die eine Faxnummer nach draußen nutzt, bleibt")
 
 # --- Rufnummer gleich im Fax-Formular (wie beim Anschluss) ---
 fax = lambda n: next(f for f in c.get("/api/anlage").get_json()["faxe"] if f["nummer"] == n)
 nrn = lambda: {r["e164"]: r["ziel"] for r in an.daten().rufnummern}
-ok("fax", "8200", neu=True, name="Neu", rufnummer="+4961874191297", leitung=lid)
-check(nrn()["+4961874191297"] == "8200" and fax("8200")["rufnummer"] == fax("8200")["abgehend"] == "+4961874191297", "Faxnummer mit neuer Rufnummer")
-ok("anschluss", "298", neu=True, name="Versehen", standort=1, rufnummer="+4961874191298", leitung=lid)
-nein("fax", "8201", "gehört schon zu 298", neu=True, name="x", rufnummer="+4961874191298", leitung=lid)
+ok("fax", "8200", neu=True, name="Neu", rufnummer="+4930274191297", leitung=lid)
+check(nrn()["+4930274191297"] == "8200" and fax("8200")["rufnummer"] == fax("8200")["abgehend"] == "+4930274191297", "Faxnummer mit neuer Rufnummer")
+ok("anschluss", "298", neu=True, name="Versehen", standort=1, rufnummer="+4930274191298", leitung=lid)
+nein("fax", "8201", "gehört schon zu 298", neu=True, name="x", rufnummer="+4930274191298", leitung=lid)
 check("8201" not in [f["nummer"] for f in an.daten().faxe], "nichts halb angelegt")
-ok("fax", "8201", neu=True, name="Umzug", rufnummer="+4961874191298", leitung=lid, umziehen=True)
-check(nrn()["+4961874191298"] == "8201", "Rufnummer vom Anschluss übernommen")
-ok("fax", "8200", name="Neu", rufnummer="+4961874191299", leitung=lid)
-check("+4961874191297" not in nrn() and nrn()["+4961874191299"] == "8200", "Rufnummer gewechselt")
+ok("fax", "8201", neu=True, name="Umzug", rufnummer="+4930274191298", leitung=lid, umziehen=True)
+check(nrn()["+4930274191298"] == "8201", "Rufnummer vom Anschluss übernommen")
+ok("fax", "8200", name="Neu", rufnummer="+4930274191299", leitung=lid)
+check("+4930274191297" not in nrn() and nrn()["+4930274191299"] == "8200", "Rufnummer gewechselt")
 ok("fax", "8200", name="Neu", rufnummer="", leitung=lid, abgehend=None)
-check("+4961874191299" not in nrn() and fax("8200")["abgehend"] is None, "Rufnummer weggenommen")
+check("+4930274191299" not in nrn() and fax("8200")["abgehend"] is None, "Rufnummer weggenommen")
 check(c.delete("/api/anlage/fax/8200").get_json()["ok"], "Fax ohne Rufnummer gelöscht")
 r = c.delete("/api/anlage/fax/8201").get_json()
 check(not r["ok"] and "Anschluss 298" in r["error"], "Nummer, unter der noch ein Anschluss anruft, bleibt")
 check(c.delete("/api/anlage/anschluss/298").get_json()["ok"] and c.delete("/api/anlage/fax/8201").get_json()["ok"]
-      and "+4961874191298" not in nrn(), "Löschen nimmt die eigene Rufnummer mit")
+      and "+4930274191298" not in nrn(), "Löschen nimmt die eigene Rufnummer mit")
 
 
 # --- Senden (fax_anlage.py) ---
@@ -153,10 +153,10 @@ check(r.status_code == 200 and r.get_json()["ok"], f"Fax von 8100 gesendet {r.ge
 o = ami.aktionen[-1]
 check(o["Action"] == "Originate" and o["Channel"] == "Local/+4930123@fax-raus/n" and o["Context"] == "fax-senden" and o["Exten"] == "s",
       f"Originate über fax-raus: {o}")
-check("FAXNR=8100" in o["Variable"] and "FAXJOB=" in o["Variable"] and "FAXSTATION=+4961874191296" in o["Variable"], f"Variablen: {o['Variable']}")
+check("FAXNR=8100" in o["Variable"] and "FAXJOB=" in o["Variable"] and "FAXSTATION=+4930274191296" in o["Variable"], f"Variablen: {o['Variable']}")
 job = r.get_json()["job"]
 check((Path(d) / "spool/fax/out" / f"{job['id']}.tif").exists(), "TIFF im Spool der Anlage")
-ok("anschluss", "21", name="Thomas", standort=1, abgehend="+4961874191296")
+ok("anschluss", "21", name="Thomas", standort=1, abgehend="+4930274191296")
 r = senden("21")
 check(r.status_code == 200 and "FAXNR=21" in ami.aktionen[-1]["Variable"], "Anschluss als Absender")
 ok("fax", "8101", neu=True, name="Fax ohne Amt", mail="")
@@ -187,10 +187,10 @@ check(en() if callable(en) else en, "Fax an")
 
 # --- Modul fax aus ---
 r = c.put("/api/module/fax", json={"an": False})
-check(r.status_code == 400 and "Rufnummer +4961874191296" in r.get_json()["error"], f"benutztes Modul bleibt an: {r.get_json()}")
-ok("fax", "8100", name="Fax Büro", mail="fax@example.invalid", abgehend="+4961874191296")
+check(r.status_code == 400 and "Rufnummer +4930274191296" in r.get_json()["error"], f"benutztes Modul bleibt an: {r.get_json()}")
+ok("fax", "8100", name="Fax Büro", mail="fax@example.invalid", abgehend="+4930274191296")
 ok("fax", "8100", name="Fax Büro", mail="fax@example.invalid", abgehend=None)
-ok("rufnummer", "+4961874191296", leitung=lid, ziel="21")
+ok("rufnummer", "+4930274191296", leitung=lid, ziel="21")
 r = c.put("/api/module/fax", json={"an": False})
 check(r.status_code == 200, f"Modul fax aus {r.get_json()}")
 check(senden("21").status_code == 404, "Senden bei Modul aus: 404")
@@ -199,7 +199,7 @@ check(c.get("/api/fax").status_code == 404, "Übersicht bei Modul aus: 404")
 en = app.config["FAX"]["enabled"]
 check(not (en() if callable(en) else en), "Benutzerseite: Fax aus")
 nein("fax", "8102", "ausgeschaltet", neu=True, name="x")
-nein("rufnummer", "+4961874191297", "ausgeschaltet", neu=True, leitung=lid, ziel="8100")
+nein("rufnummer", "+4930274191297", "ausgeschaltet", neu=True, leitung=lid, ziel="8100")
 import modul, waehlplan
 w = waehlplan.extensions(modul.fuer_waehlplan(an.daten(), modul.aus(an.db)))
 check("fax-empfang" not in w and "8100" not in w, "Modul aus: keine Faxzeilen im Wählplan")

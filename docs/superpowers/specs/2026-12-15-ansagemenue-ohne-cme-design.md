@@ -1,12 +1,12 @@
 # Ansagemenü im Betrieb ohne CME
 
 Stand 15.12.2026, Teilprojekt 3, Teil A, zweiter Schritt (nach der Voicemail). Gilt für `ANLAGE=asterisk`; mit CME
-ändert sich nichts. Mit **(Vorschlag)** markierte Punkte hat Claude festgelegt, Thomas hat sie noch nicht einzeln
+ändert sich nichts. Mit **(Vorschlag)** markierte Punkte hat Claude festgelegt, Max hat sie noch nicht einzeln
 bestätigt.
 
 ## Worum es geht
 
-Ein Anrufer auf einer Rufnummer der Anlage hört eine Ansage und wählt per Taste, wohin er will. Thomas' Vorgabe: Es soll
+Ein Anrufer auf einer Rufnummer der Anlage hört eine Ansage und wählt per Taste, wohin er will. Max' Vorgabe: Es soll
 **genau so funktionieren wie das Sprachmenü mit CME** (Tab Voicemail-Apps, `vmapps.py`). Von einem Menü aus erreicht man
 alle Nummern und Dienste der Anlage. Die Ansage wird als **Text** eingegeben und von der Sprachausgabe (Piper) in Ton
 umgewandelt.
@@ -74,7 +74,7 @@ Aktionen ohne CME:
 - Der Editor ist derselbe wie im Tab mit CME (Tasten-Tabelle, Durchwahl, Wartezeit, Wiederholungen, Textfeld mit Stimme,
   Tempo, „Probehören“). Ohne CME fehlt nur das Hochladen, und als Durchstell-Ziel gibt es eine Auswahlliste statt einer
   freien Nummer.
-- Der Ansagetext ist Pflicht. Beim Speichern mit geändertem Text erzeugt cme-web die Ansage neu. Reihenfolge
+- Der Ansagetext ist Pflicht. Beim Speichern mit geändertem Text erzeugt telrise die Ansage neu. Reihenfolge
   **(Vorschlag)**: erst Menü und Wählplan speichern, dann die Ansage erzeugen. Scheitert die Sprachausgabe, bleibt das
   Menü gespeichert, die alte Ansage bleibt (oder Piepton, wenn es keine gab), und der Editor zeigt den Fehler mit
   „Ansage erneut erzeugen“. Die erste Nutzung einer Stimme lädt sie aus dem
@@ -85,12 +85,12 @@ Aktionen ohne CME:
 
 ## Aufbau (Weg: gemeinsamer Kern)
 
-Mit Thomas abgestimmt: Der Kern des Sprachmenüs kommt aus `vmapps.py` in ein eigenes Modul, das beide Betriebsarten
+Mit Max abgestimmt: Der Kern des Sprachmenüs kommt aus `vmapps.py` in ein eigenes Modul, das beide Betriebsarten
 benutzen. Vorbild ist `nachrichten.py` bei der Voicemail.
 
 Erwogen und verworfen:
 - **Neu im Tab Anlage, CME-Code unberührt:** kein Risiko für die laufende Anlage, aber Prüfung, Wählplan und Oberfläche
-  doppelt, und sie laufen auseinander. Thomas will ausdrücklich dasselbe Verhalten.
+  doppelt, und sie laufen auseinander. Max will ausdrücklich dasselbe Verhalten.
 - **`vmapps.py` im Betrieb ohne CME mitladen:** schreibt Dial-Peers auf die CME und speichert in einem eigenen Dokument;
   Rufnummern und Menüs ließen sich nicht sauber verknüpfen.
 
@@ -102,7 +102,7 @@ In den gemeinsamen Kern gehören:
 - Der Editor in der Oberfläche als eigenes Skript, das `vmapps.js` und `anlage.js` einbinden
 
 Ohne CME:
-- Menüs liegen in einer neuen Tabelle der Datenbank (Schema dem Builder überlassen). Nur cme-web schreibt.
+- Menüs liegen in einer neuen Tabelle der Datenbank (Schema dem Builder überlassen). Nur telrise schreibt.
 - `waehlplan.py` erzeugt die Menü-Kontexte mit in `extensions_anlage.conf`, und `[von-geraet]` bekommt je Menü die
   Nummer. Eine Rufnummer mit Menü als Ziel springt in den Menü-Kontext statt nach `klingeln`.
 - Durchstellen springt auf die **ausdrücklich erzeugte** Zeile der Nummer in `[von-geraet]`, nie auf ein Muster: Die
@@ -113,7 +113,7 @@ Ohne CME:
 - Neu geladen wird nur der Wählplan (`dialplan reload`), wie bei den Postfächern.
 
 Mit CME:
-- `vmapps.py` benutzt den Kern; API, Oberfläche, Datenablage (`cme-apps`) und Dial-Peers bleiben, wie sie sind.
+- `vmapps.py` benutzt den Kern; API, Oberfläche, Datenablage (`telrise-apps`) und Dial-Peers bleiben, wie sie sind.
 
 ## Prüfen
 
@@ -124,7 +124,7 @@ Mit CME:
   auf Rufnummer mit Menü → Taste → Anschluss klingelt; → Postfach; → Untermenü; keine Eingabe; falsche Eingabe;
   Durchwahl; Versuch, per Durchwahl oder Taste nach draußen, an `*98` oder `110` zu kommen, endet ohne Anruf am Amt.
 - Die Testanlage hat kein Internet: Die Sprachausgabe wird dort durch eine feste Testdatei ersetzt.
-- Danach am echten Anschluss (Deutsche Giganetz) mit Thomas: Tasten vom Handy kommen an.
+- Danach am echten Anschluss (Deutsche Giganetz) mit Max: Tasten vom Handy kommen an.
 
 ## Risiken
 
@@ -134,7 +134,7 @@ Mit CME:
 
 ## Danach: Spracherkennung (eigener Schritt, eigener Entwurf)
 
-Mit Thomas besprochen am 15.12., nicht Teil dieses Entwurfs:
+Mit Max besprochen am 15.12., nicht Teil dieses Entwurfs:
 - Der Anrufer kann statt einer Taste auch sprechen: die Stichworte eines Menüpunkts oder den Namen eines Anschlusses
   oder einer Gruppe (Durchwahl per Name, ohne dass jemand Namen pflegt). Tasten gehen immer weiter.
 - Erkennung lokal mit Vosk (deutsches Modell, etwa 50 MB) und einer Wortliste je Menü: schnell und genau genug.

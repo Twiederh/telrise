@@ -65,7 +65,7 @@ window.CISCO_FELDER = (() => {
     "Pacific Standard/Daylight Time", "India Standard Time", "China Standard/Daylight Time", "Tokyo Standard Time"].map(z => [z, z]);
   const GRUPPEN = ["Leitung und Klingeln", "Anzeige und Ruhezeiten", "Ton und Codecs", "Video und Kamera", "Anruffunktionen",
     "Bedienung am Telefon", "Netzwerk und Zugriff", "Adressen und Dienste", "Datum, Sprache und Töne", "SIP-Zeiten und Protokoll",
-    "Von cme-web verwaltet", "Weitere Optionen"];
+    "Von telrise verwaltet", "Weitere Optionen"];
   const [LEITUNG, ANZEIGE, TON, VIDEO, RUF, BEDIEN, NETZ, URLS, DATUM, SIP, FEST, REST] = GRUPPEN;
   // Schlüssel „vater/tag“ oder „tag“; l = Name, g = Gruppe, w = Auswahl (w69 beim 6901), z = [von, bis], h = Hinweis, fest = nur ansehen,
   // ort = Element, in dem die Option ergänzt werden kann, v = Wert beim Ergänzen, m = Telefone (88 = nur 88xx)
@@ -113,7 +113,7 @@ window.CISCO_FELDER = (() => {
 
     g722CodecSupport: { l: "G.722 (HD-Sprache)", g: TON, w: [["0", "Vorgabe des Telefons"], ["1", "aus"], ["2", "ein"]], ort: VC, v: "2" },
     advertiseG722Codec: { l: "G.722 anbieten", g: TON, w: [["0", "nein"], ["1", "ja"], ["2", "Vorgabe des Telefons"]] },
-    preferredCodec: { l: "Bevorzugter Codec", g: TON, h: "cme-web setzt g722, beim ATA g711ulaw", w: [["g722", "G.722"], ["g711alaw", "G.711 A-law"], ["g711ulaw", "G.711 µ-law"], ["none", "keiner"]] },
+    preferredCodec: { l: "Bevorzugter Codec", g: TON, h: "telrise setzt g722, beim ATA g711ulaw", w: [["g722", "G.722"], ["g711alaw", "G.711 A-law"], ["g711ulaw", "G.711 µ-law"], ["none", "keiner"]] },
     enableVad: { l: "Sprachpausen unterdrücken (VAD)", g: TON, w: JN },
     handsetWidebandEnable: { l: "Breitband am Hörer", g: TON }, headsetWidebandEnable: { l: "Breitband am Headset", g: TON },
     handsetWidebandUIControl: { l: "Breitband am Hörer am Telefon einstellbar", g: TON }, headsetWidebandUIControl: { l: "Breitband am Headset am Telefon einstellbar", g: TON },
@@ -203,7 +203,7 @@ window.CISCO_FELDER = (() => {
     sipPort: { l: "Port des Servers", g: FEST, fest: "Adresse der Anlage" }, "line/port": { l: "Port der Leitung", g: FEST, fest: "Adresse der Anlage" },
     "line/proxy": { l: "Server der Leitung", g: FEST, fest: "immer USECALLMANAGER" }, featureID: { l: "Art der Taste", g: FEST, fest: "9 = Leitung" },
     transportLayerProtocol: { l: "Transport", g: FEST, fest: "1 = TCP, 2 = UDP" }, loadInformation: { l: "Firmware", g: FEST, fest: "Karte „Telefon-Firmware“" },
-    versionStamp: { l: "Stand der Datei", g: FEST, fest: "setzt cme-web" }, registerWithProxy: { l: "Anmelden", g: FEST, fest: "muss „true“ sein" },
+    versionStamp: { l: "Stand der Datei", g: FEST, fest: "setzt telrise" }, registerWithProxy: { l: "Anmelden", g: FEST, fest: "muss „true“ sein" },
     fullConfig: { l: "Vollständige Datei", g: FEST, fest: "immer true" }, deviceProtocol: { l: "Protokoll", g: FEST, fest: "immer SIP" }, sharedLine: { l: "Gemeinsame Leitung", g: FEST, fest: "macht die Anlage" },
   };
   const info = (pfad) => {

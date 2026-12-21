@@ -1,8 +1,8 @@
 # Statische Konfiguration von Traefik am Rand-Proxy (installation/docker-compose.rand.yml, Dienst traefik, Host-Netz).
-# Die Router stehen in der dynamischen Datei /etc/traefik/dyn/cme.yml, die der Abruf schreibt (standort_abruf.py,
-# ./wg/rand/traefik): :443 /client/v1/ und :80 /.well-known/acme-challenge/ an cme-web der Zentrale durch den Tunnel,
+# Die Router stehen in der dynamischen Datei /etc/traefik/dyn/telrise.yml, die der Abruf schreibt (standort_abruf.py,
+# ./wg/rand/traefik): :443 /client/v1/ und :80 /.well-known/acme-challenge/ an telrise der Zentrale durch den Tunnel,
 # alles andere 404. Zertifikat als PEM-Inhalt in derselben Datei (kommt von der Zentrale, lego bleibt dort).
-# Ohne forwardedHeaders: Traefik vertraut X-Forwarded-* von Clients nie, es setzt sie aus der echten Adresse; cme-web
+# Ohne forwardedHeaders: Traefik vertraut X-Forwarded-* von Clients nie, es setzt sie aus der echten Adresse; telrise
 # glaubt sie nur von der Tunneladresse des Rands (standort_proxy.TunnelWeg).
 entryPoints:
   web:

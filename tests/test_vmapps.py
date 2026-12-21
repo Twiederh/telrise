@@ -3,10 +3,10 @@ Ganze Demo-App (DemoRouter, DemoAMI). Start: tests/run.sh test_vmapps"""
 import http.server, io, json, os, sys, tempfile, threading
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(CME_DEMO="true", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec", CME_HOST="192.168.11.4",
-                  VM_HOST_IP="192.168.1.110", MENUE_SPRACHE_ERSATZ="1", SPRACHE_HOST="127.0.0.1", SPRACHE_PORT="9")
+os.environ.update(TELRISE_DEMO="true", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec", CME_HOST="192.168.20.4",
+                  VM_HOST_IP="192.168.10.110", MENUE_SPRACHE_ERSATZ="1", SPRACHE_HOST="127.0.0.1", SPRACHE_PORT="9")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-import cme_web
+import telrise
 import menue
 import sprache_dienst
 
@@ -16,9 +16,9 @@ def check(cond, msg):
     assert cond, msg
 
 
-app = cme_web.create_app(cme_web.DemoRouter())
+app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
-cfg = Path(tempfile.gettempdir()) / "cme-web-demo-vm" / "config"
+cfg = Path(tempfile.gettempdir()) / "telrise-demo-vm" / "config"
 sounds, ext = cfg / "sounds", cfg / "extensions_cme.conf"
 TTS = {"text": "Willkommen", "voice": "de_DE-thorsten-medium", "speed": 1.0}
 F = "{}, richtig? Sagen Sie Ja oder drücken Sie die 1."
@@ -70,13 +70,13 @@ j = r.get_json()
 mid = j["id"]
 check(r.status_code == 200 and j["ok"] and j["ansage_fehler"] == "" and not j["ansage_veraltet"], f"Menü mit Erkennung gespeichert {j}")
 namen = {n["number"]: n["name"] for n in apps()["numbers"]}
-check(namen["101"] == "Thomas" and namen["102"] == "Kueche", f"Namen der DNs {namen}")
+check(namen["101"] == "Max" and namen["102"] == "Kueche", f"Namen der DNs {namen}")
 soll = menue.satz_texte("ivr", ivr(mid), namen)
 check(saetze_da(mid) == sorted(f"{s}.wav" for s in soll) and f"ivr-{mid}-v-1" in soll and f"ivr-{mid}-f-n101" in soll,
       f"Sätze ivr-<id>-<v|f>-<ext>.wav {saetze_da(mid)}")
-check("Ich verbinde mit Kueche." in gelesen and F.format("Thomas") in gelesen and F.format("Tschüss") in gelesen, "Texte der Sätze")
+check("Ich verbinde mit Kueche." in gelesen and F.format("Max") in gelesen and F.format("Tschüss") in gelesen, "Texte der Sätze")
 k = kontext(mid)
-check("SPEECH_ENGINE(ziele)=" in k and "essen:1" in k and "thomas:n101" in k and "tschüss:2" in k and "SpeechBackground(beep,5)" in k,
+check("SPEECH_ENGINE(ziele)=" in k and "essen:1" in k and "max:n101" in k and "tschüss:2" in k and "SpeechBackground(beep,5)" in k,
       "Wählplan mit Wortliste (ohne Ansage: Piepton)")
 check(f"Playback(/etc/asterisk/cme/sounds/ivr-{mid}-v-1)" in k and f"Set(IVR_FRAGE=/etc/asterisk/cme/sounds/ivr-{mid}-f-n101)" in k,
       "Wählplan nennt die Sätze")
@@ -146,7 +146,7 @@ check(apps()["tts"]["erkennung"] is False, "Dienst nicht erreichbar: erkennung f
 # Hochgeladene Ansage: Stimme der Vorgabe, Sätze neu
 n = len(gelesen)
 r = c.post(f"/api/vmapps/ivr/{mid}/greeting", data={"file": (io.BytesIO(sounds.joinpath(f"ivr-{mid}.wav").read_bytes()), "a.wav")},
-           headers={"X-CME-Request": "1"}, content_type="multipart/form-data")
+           headers={"X-Telrise-Request": "1"}, content_type="multipart/form-data")
 check(r.status_code == 200 and r.get_json()["ok"] and len(gelesen) == n + len(soll) and not ivr(mid)["ansage_veraltet"],
       f"hochgeladen: Sätze mit der Vorgabe-Stimme neu {len(gelesen) - n}")
 
@@ -163,9 +163,9 @@ def aendern(f):
     def vorlesen(self, *a):
         if not getattr(vorlesen, "fertig", False):
             vorlesen.fertig = True
-            apps_ = D.get("cme-apps", {})
+            apps_ = D.get("telrise-apps", {})
             f(apps_)
-            D.put("cme-apps", apps_)
+            D.put("telrise-apps", apps_)
         return echt(self, *a)
     return vorlesen
 def stichwort_ende(apps_):

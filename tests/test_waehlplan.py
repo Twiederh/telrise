@@ -1,4 +1,4 @@
-"""Wählplan für Asterisk aus den Daten von cme-web (waehlplan.py)"""
+"""Wählplan für Asterisk aus den Daten von telrise (waehlplan.py)"""
 import dataclasses, os, re, sys
 from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -11,7 +11,7 @@ def check(cond, msg):
 
 
 def daten(namen=("Thomas", "Küche")):
-    return Daten(standorte=[{"id": 1, "name": "Zentrale", "vorwahl": "6187", "notruf_leitung": None}],
+    return Daten(standorte=[{"id": 1, "name": "Zentrale", "vorwahl": "3027", "notruf_leitung": None}],
                  anschluesse=[{"nummer": "21", "name": namen[0], "standort": 1, "abgehend": None},
                               {"nummer": "22", "name": namen[1], "standort": 1, "abgehend": None}],
                  gruppen=[{"nummer": "30", "name": "Alle", "mitglieder": ["21", "22"], "sekunden": 25}],
@@ -61,8 +61,8 @@ for boese in ("A\nexten => 99,1,System(x)", "A\r\n[neu]", "A;B", "A,B)", "A${SHE
 check(kontexte(extensions(Daten([], [], [], [], []))).keys() >= {"von-geraet", "anschluss"}, "leere Anlage: Kontexte da")
 
 # Kurznummern gibt es nicht mehr (Rufnummer am Anschluss): eine alte Spalte kurz erzeugt keine Zeile
-kk = Daten(**{**daten().__dict__, "rufnummern": [{"e164": "+4961874191286", "leitung": 1, "ziel": "21", "kurz": "286"}]})
-check("exten => 286," not in extensions(kk) and "Goto(eigene,+4961874191286" not in extensions(kk), "keine Kurznummer-Zeilen")
+kk = Daten(**{**daten().__dict__, "rufnummern": [{"e164": "+4930274191286", "leitung": 1, "ziel": "21", "kurz": "286"}]})
+check("exten => 286," not in extensions(kk) and "Goto(eigene,+4930274191286" not in extensions(kk), "keine Kurznummer-Zeilen")
 
 # --- Postfächer ---
 def mit(*postfaecher, namen=("Thomas", "Küche")):
@@ -95,9 +95,9 @@ check(kontexte(extensions(daten()))["postfach"] == [], "keine Postfächer")
 
 # --- Rufnummern ---
 for gewaehlt, vorwahl, erwartet in (
-        ("+4930123", "6187", "+4930123"), ("004930123", "6187", "+4930123"), ("030123", "6187", "+4930123"),
-        ("98765", "6187", "+49618798765"), ("0033123", "6187", "+33123"), ("98765", "", ""), ("+490123456", "6187", ""),
-        ("+0123456", "", ""), ("", "6187", ""), ("12a", "6187", "")):
+        ("+4930123", "3027", "+4930123"), ("004930123", "3027", "+4930123"), ("030123", "3027", "+4930123"),
+        ("98765", "3027", "+49302798765"), ("0033123", "3027", "+33123"), ("98765", "", ""), ("+490123456", "3027", ""),
+        ("+0123456", "", ""), ("", "3027", ""), ("12a", "3027", "")):
     check(e164(gewaehlt, vorwahl) == erwartet, f"e164({gewaehlt!r}, {vorwahl!r}) = {e164(gewaehlt, vorwahl)!r}")
 
 # --- Leitungen im Wählplan ---
@@ -105,11 +105,11 @@ def anlage(notruf=None):
     d = daten()
     d.standorte[0]["notruf_leitung"] = notruf
     d.standorte.append({"id": 2, "name": "Lager", "vorwahl": "", "notruf_leitung": None})
-    d.anschluesse[0]["abgehend"] = "+4961871111"
+    d.anschluesse[0]["abgehend"] = "+4930271111"
     l = dict(format="e164", gerufen="to", ausland=0, minuten=120, gleichzeitig=2)
     d.leitungen.extend([{**l, "id": 1, "standort": 2}, {**l, "id": 2, "standort": 1, "format": "national", "gerufen": "fest"},
                         {**l, "id": 3, "standort": 1, "format": "ohneplus", "gerufen": "ruri", "ausland": 1}])
-    d.rufnummern.extend([{"e164": "+4961871111", "leitung": 1, "ziel": "21"}, {"e164": "+4961872222", "leitung": 2, "ziel": "30"}])
+    d.rufnummern.extend([{"e164": "+4930271111", "leitung": 1, "ziel": "21"}, {"e164": "+4930272222", "leitung": 2, "ziel": "30"}])
     return kontexte(extensions(d))
 
 
@@ -119,16 +119,16 @@ check("exten => 112,1,Goto(notruf,112,1)" in k["von-geraet"] and "exten => 110,1
 def abgehend(k, nr):
     i = k["abgehend"].index(next(z for z in k["abgehend"] if z.startswith(f"exten => {nr},1,")))
     return k["abgehend"][i:i + 5]
-check(any("ABGEHEND=+4961871111" in z for z in abgehend(k, "21")) and any("LEITUNG=1" in z for z in abgehend(k, "21")), "21 ruft über Leitung 1 an")
+check(any("ABGEHEND=+4930271111" in z for z in abgehend(k, "21")) and any("LEITUNG=1" in z for z in abgehend(k, "21")), "21 ruft über Leitung 1 an")
 check(not any("ABGEHEND" in z for z in abgehend(k, "22")[:4]), "22 hat keine abgehende Nummer")
 reihe = lambda k, nr: next(z for z in abgehend(k, nr) if "NOTRUF=" in z).split("NOTRUF=")[1].rstrip(")")
 check((reihe(k, "21"), reihe(k, "22")) == ("1-2-3-", "2-3-1-"), f"Notruf ohne Notrufleitung: eigene, Standort, übrige {reihe(k, '21')} {reihe(k, '22')}")
 k = anlage(3)
 check((reihe(k, "21"), reihe(k, "22")) == ("3-1-2-", "3-2-1-"), "Notrufleitung des Standorts zuerst")
 check({"von-leitung-1", "von-leitung-2", "von-leitung-3"} <= k.keys(), "je Leitung ein Kontext für Anrufe von draußen")
-check("exten => +4961871111,1,Goto(von-geraet,21,klingeln)" in k["eigene"] and "exten => +4961872222,1,Goto(von-geraet,30,klingeln)" in k["eigene"],
+check("exten => +4930271111,1,Goto(von-geraet,21,klingeln)" in k["eigene"] and "exten => +4930272222,1,Goto(von-geraet,30,klingeln)" in k["eigene"],
       "eigene Nummern klingeln intern, ohne den Anrufer als Gerät zu prüfen")
-check(any("GERUFEN=+4961872222" in z for z in k["von-leitung-2"]), "fest: die einzige Nummer der Leitung")
+check(any("GERUFEN=+4930272222" in z for z in k["von-leitung-2"]), "fest: die einzige Nummer der Leitung")
 fest = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../asterisk/etc-anlage/extensions.conf")).read()
 n = fest.split("[notruf]")[1].split("\n[")[0]
 check(not any(w in n for w in ("L_MINUTEN", "GROUP", "L_AUSLAND", "REST", "amt-kanal")), "Notruf ohne Prüfung von Minuten, Anzahl und Ausland")
@@ -157,7 +157,7 @@ def abschnitte(text):
 
 
 def mit(*leitungen):
-    return abschnitte(pjsip(Daten([], [], [], [], list(leitungen)), "192.168.1.110"))
+    return abschnitte(pjsip(Daten([], [], [], [], list(leitungen)), "192.168.10.110"))
 
 
 x = mit(leitung(1), leitung(2, art="fritzbox", transport="tcp", absender="konto", gerufen="fest"),
@@ -180,41 +180,41 @@ check([x[(f"leitung-{i}", "endpoint")].get("media_encryption") for i in range(1,
 check([x[(f"leitung-{i}", "endpoint")]["transport"] for i in range(1, 5)]
       == ["transport-leitung", "transport-leitung", "transport-tls", "transport-leitung"], "Transport")
 check(x[("transport-tls", "transport")]["external_media_address"] == x[("transport-tls", "transport")]["external_signaling_address"]
-      == "192.168.1.110", "transport-tls")
+      == "192.168.10.110", "transport-tls")
 check(x[("transport-tls", "transport")]["verify_server"] == "yes", "TLS prüft das Zertifikat")
 check(("transport-tcp", "transport") not in x, "TCP geht über Kamailio: kein transport-tcp")
 # Leitungen über Kamailio (Task 6b): Asterisk nur im Docker-Netz, Contact/Via HOST_IP:5080 (Kamailio), SDP HOST_IP
 tl = x[("transport-leitung", "transport")]
 check(tl["protocol"] == "udp" and tl["bind"] == "0.0.0.0:5082" and "local_net" not in tl, "transport-leitung: UDP 5082, ohne local_net")
-check(tl["external_signaling_address"] == tl["external_media_address"] == "192.168.1.110" and tl["external_signaling_port"] == "5080",
+check(tl["external_signaling_address"] == tl["external_media_address"] == "192.168.10.110" and tl["external_signaling_port"] == "5080",
       "transport-leitung: Signalisierung HOST_IP:5080, Medien HOST_IP")
-tm = abschnitte(pjsip(Daten([], [], [], [], [leitung(1)]), "192.168.1.110", "172.30.88.10"))[("transport-leitung", "transport")]
-check(tm["external_media_address"] == "172.30.88.10" and tm["external_signaling_address"] == "192.168.1.110", "Medienadresse eigens (Testanlage)")
+tm = abschnitte(pjsip(Daten([], [], [], [], [leitung(1)]), "192.168.10.110", "172.30.88.10"))[("transport-leitung", "transport")]
+check(tm["external_media_address"] == "172.30.88.10" and tm["external_signaling_address"] == "192.168.10.110", "Medienadresse eigens (Testanlage)")
 check({n for n, t in mit(leitung(1)) if t == "transport"} == {"transport-leitung", "transport-tls"},
       "nur UDP: transport-leitung und (immer) transport-tls")
-for i, tp in ((1, ""), (2, "\\;cme-tp=tcp"), (4, "")):
+for i, tp in ((1, ""), (2, "\\;telrise-tp=tcp"), (4, "")):
     e, roh1 = x[(f"leitung-{i}", "endpoint")], pjsip(Daten([], [], [], [], [leitung(1), leitung(2, transport="tcp"),
-                                                                        leitung(4, art="trunk", anmelden=0, benutzer="", kennwort=None, host="10.0.0.5")]), "192.168.1.110")
-    check(e["outbound_proxy"] == f"sip:192.168.1.110:5064;lr;cme-ln={i}" + tp.replace("\\;", ";") and "cme-st" not in e["outbound_proxy"],
-          f"Leitung {i} über Kamailio (cme-ln, ohne cme-st)")
-    check(e["deny"] == "0.0.0.0/0.0.0.0" and e["permit"] == "192.168.1.110/255.255.255.255", f"Leitung {i}: nur Kamailio (HOST_IP)")
-    check(f"outbound_proxy = sip:192.168.1.110:5064\\;lr\\;cme-ln={i}{tp}\n" in roh1, f"Leitung {i}: Route mit \\; maskiert")
+                                                                        leitung(4, art="trunk", anmelden=0, benutzer="", kennwort=None, host="10.0.0.5")]), "192.168.10.110")
+    check(e["outbound_proxy"] == f"sip:192.168.10.110:5064;lr;telrise-ln={i}" + tp.replace("\\;", ";") and "telrise-st" not in e["outbound_proxy"],
+          f"Leitung {i} über Kamailio (telrise-ln, ohne telrise-st)")
+    check(e["deny"] == "0.0.0.0/0.0.0.0" and e["permit"] == "192.168.10.110/255.255.255.255", f"Leitung {i}: nur Kamailio (HOST_IP)")
+    check(f"outbound_proxy = sip:192.168.10.110:5064\\;lr\\;telrise-ln={i}{tp}\n" in roh1, f"Leitung {i}: Route mit \\; maskiert")
 for i in (1, 2):
     check(x[(f"leitung-{i}", "registration")]["outbound_proxy"] == x[(f"leitung-{i}", "endpoint")]["outbound_proxy"]
           and x[(f"leitung-{i}", "registration")]["transport"] == "transport-leitung", f"Anmeldung {i} über Kamailio")
     # Anfragen ohne line von der Adresse der Anmeldung: Kamailio nennt die Leitung in der Kopfzeile (wie vor 6b an der IP)
     check(x[(f"leitung-{i}", "identify")] == {"type": "identify", "endpoint": f"leitung-{i}",
-                                              "match_header": f"X-CME-Amt-Leitung: {i}"}, f"Leitung {i}: Kopfzeile")
+                                              "match_header": f"X-Telrise-Amt-Leitung: {i}"}, f"Leitung {i}: Kopfzeile")
 check(x[("leitung-2", "registration")]["server_uri"] == "sip:sip2.example.net:5060;transport=tcp"
       and x[("leitung-2", "aor")]["contact"] == "sip:sip2.example.net:5060;transport=tcp", "TCP: server_uri und Contact mit transport=tcp")
 i4 = x[("leitung-4", "identify")]
-check(i4 == {"type": "identify", "endpoint": "leitung-4", "match_header": "X-CME-Amt-Leitung: 4"}, f"ohne Anmeldung an der Kopfzeile erkannt: {i4}")
+check(i4 == {"type": "identify", "endpoint": "leitung-4", "match_header": "X-Telrise-Amt-Leitung: 4"}, f"ohne Anmeldung an der Kopfzeile erkannt: {i4}")
 check("deny" not in x[("leitung-3", "endpoint")] and "outbound_proxy" not in x[("leitung-3", "endpoint")], "TLS direkt")
 vorher = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "daten/pjsip-tls-vorher.conf")).read()
-check(pjsip(Daten([], [], [], [], [leitung(3, art="sip", transport="tls", port=5061, absender="from")]), "192.168.1.110") == vorher,
+check(pjsip(Daten([], [], [], [], [leitung(3, art="sip", transport="tls", port=5061, absender="from")]), "192.168.10.110") == vorher,
       "TLS-Leitung Zeichen für Zeichen wie vorher")
 tls_ohne = leitung(5, transport="tls", port=5061, anmelden=0, benutzer="", kennwort=None)
-check(not erzeugt(Daten([], [], [], [], [tls_ohne]), tls_ohne) and "leitung-5" not in pjsip(Daten([], [], [], [], [tls_ohne]), "192.168.1.110"),
+check(not erzeugt(Daten([], [], [], [], [tls_ohne]), tls_ohne) and "leitung-5" not in pjsip(Daten([], [], [], [], [tls_ohne]), "192.168.10.110"),
       "TLS ohne Anmeldung: nicht erzeugt")
 check([ueber_kamailio(Daten([], [], [], [], []), l) for l in (leitung(1), leitung(2, transport="tcp"), leitung(3, transport="tls"))]
       == [True, True, False], "ueber_kamailio: UDP/TCP ja, TLS nein")
@@ -229,7 +229,7 @@ check(leitungen_ohne_anmeldung(Daten([], [], [], [], lo), aufloesen) == [("10.0.
       "Leitungen ohne Anmeldung: IP direkt, Namen aufgelöst, ohne TLS")
 check(gefragt == ["tk.example.net"], f"IP-Literale nicht aufgelöst: {gefragt}")
 # TLS immer, auch ohne Leitung (Resolver von Asterisk kennt nur Transporte vom Start, 777cbef); kein transport-tcp
-leer = abschnitte(pjsip(Daten([], [], [], [], []), "192.168.1.110"))
+leer = abschnitte(pjsip(Daten([], [], [], [], []), "192.168.10.110"))
 check({n for n, t in leer if t == "transport"} == {"transport-tls"},
       "ohne Leitung nur TLS (TCP geht über Kamailio, transport-leitung nur mit Leitung über Kamailio)")
 check(leer[("transport-tls", "transport")] == x[("transport-tls", "transport")], "TLS-Transport unabhängig von den Leitungen")
@@ -243,22 +243,22 @@ check(("leitung-4", "auth") not in x and "outbound_auth" not in e[3], "feste IP 
 check("qualify_frequency" in x[("leitung-4", "aor")] and "qualify_frequency" not in x[("leitung-1", "aor")],
       "nur ohne Anmeldung fragt Asterisk nach, ob die Gegenstelle da ist")
 for pw in ("a;b", ";--x", ">abc", "a\\", "#x", "a=b", "${X}", "ab\\;c", "[x]", "Käse"):
-    t = pjsip(Daten([], [], [], [], [leitung(1, kennwort=pw)]), "192.168.1.110")
+    t = pjsip(Daten([], [], [], [], [leitung(1, kennwort=pw)]), "192.168.10.110")
     check(f"password = {pw.replace(';', chr(92) + ';')}\n" in t, f"Kennwort maskiert: {pw!r}")
 check(mit(leitung(1, benutzer="a@b;c"))[("leitung-1", "registration")]["client_uri"] == "sip:a%40b%3Bc@sip1.example.net", "Benutzer in der Adresse kodiert")
-gut = len(pjsip(Daten([], [], [], [], [leitung(1)]), "192.168.1.110").splitlines())
-check(len(pjsip(Daten([], [], [], [], [leitung(1, name="A\n[neu]")]), "192.168.1.110").splitlines()) == gut, "Name schleust keine Zeile ein")
+gut = len(pjsip(Daten([], [], [], [], [leitung(1)]), "192.168.10.110").splitlines())
+check(len(pjsip(Daten([], [], [], [], [leitung(1, name="A\n[neu]")]), "192.168.10.110").splitlines()) == gut, "Name schleust keine Zeile ein")
 
 # --- Leitungen an einem Standort mit Proxy ---
-ORTE = [{"id": 1, "name": "Zentrale", "vorwahl": "6187", "notruf_leitung": None, "proxy": 0},
+ORTE = [{"id": 1, "name": "Zentrale", "vorwahl": "3027", "notruf_leitung": None, "proxy": 0},
         {"id": 2, "name": "Lager", "vorwahl": "", "notruf_leitung": 4, "proxy": 1}]
 HOST = "172.30.78.20"
 pr = [leitung(1), leitung(2, standort=2, art="fritzbox", transport="tcp", gerufen="fest", absender="konto"),
       leitung(3, standort=2, transport="tls", port=5061), leitung(4, standort=2, anmelden=0, benutzer="", kennwort=None)]
 roh = pjsip(Daten(ORTE, [], [], [], list(pr)), HOST)
 x = abschnitte(roh)
-erwartet = f"sip:{HOST}:5064;lr;cme-st=2;cme-ln=2"
-check(f"outbound_proxy = sip:{HOST}:5064\\;lr\\;cme-st=2\\;cme-ln=2\n" in roh, "Proxy-Adresse mit \\; maskiert")
+erwartet = f"sip:{HOST}:5064;lr;telrise-st=2;telrise-ln=2"
+check(f"outbound_proxy = sip:{HOST}:5064\\;lr\\;telrise-st=2\\;telrise-ln=2\n" in roh, "Proxy-Adresse mit \\; maskiert")
 check(x[("leitung-2", "endpoint")]["outbound_proxy"] == x[("leitung-2", "registration")]["outbound_proxy"] == erwartet,
       "Endpunkt und Anmeldung der Leitung am Proxy gehen über Kamailio")
 check(x[("leitung-2", "endpoint")]["transport"] == x[("leitung-2", "registration")]["transport"] == "transport-udp",
@@ -270,9 +270,9 @@ check(not any(e.get("transport") == "transport-tls" for (_, t), e in x.items() i
 check(("leitung-2", "identify") not in x, "am Proxy keine Erkennung an der Adresse")
 check(x[("leitung-2", "registration")]["line"] == "yes", "am Proxy Zuordnung über line")
 check(not any(n in ("leitung-3", "leitung-4") for n, _ in x), "TLS und ohne Anmeldung am Proxy: nicht erzeugt")
-check(x[("leitung-1", "endpoint")]["outbound_proxy"] == f"sip:{HOST}:5064;lr;cme-ln=1"
-      and x[("leitung-1", "identify")].get("match_header") == "X-CME-Amt-Leitung: 1",
-      "Standort ohne Proxy: über Kamailio, ohne cme-st")
+check(x[("leitung-1", "endpoint")]["outbound_proxy"] == f"sip:{HOST}:5064;lr;telrise-ln=1"
+      and x[("leitung-1", "identify")].get("match_header") == "X-Telrise-Amt-Leitung: 1",
+      "Standort ohne Proxy: über Kamailio, ohne telrise-st")
 check(x[("leitung-2", "endpoint")].get("deny") == "0.0.0.0/0.0.0.0" and x[("leitung-2", "endpoint")].get("permit") == f"{HOST}/255.255.255.255",
       "Leitung am Proxy: nur Kamailio (HOST_IP) darf zum Endpunkt")
 check(x[("leitung-1", "endpoint")]["permit"] == f"{HOST}/255.255.255.255", "Leitung ohne Proxy: ebenfalls nur Kamailio")
@@ -284,14 +284,14 @@ check(pjsip(Daten(ohne, [], [], [], nur_eine), HOST) == pjsip(Daten([], [], [], 
 check(pjsip(Daten([{k: v for k, v in o.items() if k != "proxy"} for o in ORTE], [], [], [], nur_eine), HOST)
       == pjsip(Daten(ohne, [], [], [], nur_eine), HOST), "ohne Spalte proxy wie proxy=0")
 # Wählplan: nicht erzeugte Leitungen sind weder Notruf- noch Amtsweg
-dd = Daten(ORTE, [{"nummer": "21", "name": "T", "standort": 2, "abgehend": "+4961873333"},
+dd = Daten(ORTE, [{"nummer": "21", "name": "T", "standort": 2, "abgehend": "+4930273333"},
                   {"nummer": "22", "name": "U", "standort": 2, "abgehend": None}], [],
-           [{"e164": "+4961873333", "leitung": 3, "ziel": "21"}], list(pr))
+           [{"e164": "+4930273333", "leitung": 3, "ziel": "21"}], list(pr))
 for l in dd.leitungen:
     l.update(format="e164", ausland=0, minuten=120, gleichzeitig=2)
 ab = kontexte(extensions(dd))["abgehend"]
 # Nummer auf eine Leitung, die es gar nicht gibt: Wählplan wie vorher
-dx = Daten(ORTE, [{"nummer": "21", "name": "T", "standort": 1, "abgehend": "+4961879999"}], [], [{"e164": "+4961879999", "leitung": 9, "ziel": "21"}], [])
+dx = Daten(ORTE, [{"nummer": "21", "name": "T", "standort": 1, "abgehend": "+4930279999"}], [], [{"e164": "+4930279999", "leitung": 9, "ziel": "21"}], [])
 check(any("Set(_LEITUNG=9)" in z for z in kontexte(extensions(dx))["abgehend"]), "Nummer auf unbekannte Leitung: unverändert")
 check("Set(NOTRUF=2-1-)" in " ".join(ab), "Notruf am Standort mit Proxy: nur erzeugte Leitungen (2 am Standort, dann 1)")
 check(not any("ABGEHEND" in z or "_LEITUNG" in z for z in ab), "abgehende Nummer auf nicht erzeugter Leitung: kein Weg nach draußen")
@@ -299,12 +299,12 @@ check(not any("ABGEHEND" in z or "_LEITUNG" in z for z in ab), "abgehende Nummer
 # --- Ansagemenüs ---
 def vorher_daten():
     """Daten, mit denen tests/daten/waehlplan-vorher.conf vor dem Einbau der Menüs erzeugt wurde"""
-    d = Daten(standorte=[{"id": 1, "name": "Zentrale", "vorwahl": "6187", "notruf_leitung": 3},
+    d = Daten(standorte=[{"id": 1, "name": "Zentrale", "vorwahl": "3027", "notruf_leitung": 3},
                          {"id": 2, "name": "Lager", "vorwahl": "", "notruf_leitung": None}],
-              anschluesse=[{"nummer": "21", "name": "Thomas", "standort": 1, "abgehend": "+4961871111"},
+              anschluesse=[{"nummer": "21", "name": "Thomas", "standort": 1, "abgehend": "+4930271111"},
                            {"nummer": "22", "name": "Küche", "standort": 1, "abgehend": None}],
               gruppen=[{"nummer": "30", "name": "Alle", "mitglieder": ["21", "22"], "sekunden": 25}],
-              rufnummern=[{"e164": "+4961871111", "leitung": 1, "ziel": "21"}, {"e164": "+4961872222", "leitung": 2, "ziel": "30"}],
+              rufnummern=[{"e164": "+4930271111", "leitung": 1, "ziel": "21"}, {"e164": "+4930272222", "leitung": 2, "ziel": "30"}],
               leitungen=[], postfaecher=[{"nummer": "21", "pin": "1", "eingeschaltet": 1, "sekunden": 25, "email": ""}])
     l = dict(format="e164", gerufen="to", ausland=0, minuten=120, gleichzeitig=2)
     d.leitungen.extend([{**l, "id": 1, "standort": 2}, {**l, "id": 2, "standort": 1, "format": "national", "gerufen": "fest"},
@@ -323,7 +323,7 @@ def menue(id, nummer, keys, **w):
 
 def mit_menues(postfach_an=1, ansage=False):
     d = daten()
-    return Daten(d.standorte, d.anschluesse, d.gruppen, [{"e164": "+4961871111", "leitung": 1, "ziel": "200"}], [],
+    return Daten(d.standorte, d.anschluesse, d.gruppen, [{"e164": "+4930271111", "leitung": 1, "ziel": "200"}], [],
                  [{"nummer": "21", "pin": "1", "eingeschaltet": postfach_an, "sekunden": 25, "email": ""}],
                  menues=[menue(1, "200", {"1": {"action": "dial", "target": "21"}, "2": {"action": "voicemail", "target": "21"},
                                           "3": {"action": "ivr", "target": "2"}, "4": {"action": "dial", "target": "99"}},
@@ -362,7 +362,7 @@ for name in ("ivr-1", "ivr-2"):
     for w in ("raus", "notruf", "abfragen", "holen", "exten => _", "*98", "*8", "110", "112"):
         check(w not in t, f"{name}: kein {w!r}")
 check("exten => 200,1,Goto(ivr-1,s,1)" in k["von-geraet"] and "exten => 201,1,Goto(ivr-2,s,1)" in k["von-geraet"], "Menü-Nummern intern wählbar")
-check(k["eigene"] == ["exten => +4961871111,1,Goto(ivr-1,s,1)"], f"Rufnummer mit Ziel Menü: {k['eigene']}")
+check(k["eigene"] == ["exten => +4930271111,1,Goto(ivr-1,s,1)"], f"Rufnummer mit Ziel Menü: {k['eigene']}")
 namen = [n for n in k]
 check(namen.index("ivr-1") == namen.index("eigene") + 1, "Menü-Kontexte nach [eigene]")
 dd = mit_menues()
@@ -396,22 +396,22 @@ raum = {"id": 4, "number": "300", "name": "Team;A\nB,C", "pin": "0123", "mpin": 
 
 def mit_raum(*raeume, menues=()):
     d = mit_menues()
-    return Daten(d.standorte, d.anschluesse, d.gruppen, [{"e164": "+4961871111", "leitung": 1, "ziel": "300"}], [],
+    return Daten(d.standorte, d.anschluesse, d.gruppen, [{"e164": "+4930271111", "leitung": 1, "ziel": "300"}], [],
                  d.postfaecher, menues=list(menues), konferenzen=list(raeume))
 
 
 dr = mit_raum(raum)
 kr = kontexte(extensions(dr))
 check("exten => 300,1,Goto(conf-4,s,1)" in kr["von-geraet"], "Raumnummer intern wählbar")
-check(kr["eigene"] == ["exten => +4961871111,1,Goto(conf-4,s,1)"], f"Rufnummer mit Ziel Raum: {kr['eigene']}")
+check(kr["eigene"] == ["exten => +4930271111,1,Goto(conf-4,s,1)"], f"Rufnummer mit Ziel Raum: {kr['eigene']}")
 check(' same => n,GotoIf($["${CPIN}" = "0123"]?user)' in kr["conf-4"], "PIN mit führender Null als Text")
 text_r = extensions(dr)
 check("\nB" not in text_r and ";A" not in text_r and "Team A B C" in text_r, "Raumname im Wählplan bereinigt")
 cb = confbridge(dr)
 check("[cme-4-bridge]" in cb and "music_on_hold_class=default" in cb and "\nB" not in cb and "; Team A B C\n" in cb,
       "confbridge: Profile, Wartemusik, Name bereinigt")
-check(cb.startswith("; von cme-web erzeugt"), "confbridge beginnt mit dem Kopf")
-check(confbridge(vorher_daten()) == "; von cme-web erzeugt, Änderungen gehen verloren\n", "ohne Räume nur der Kopf")
+check(cb.startswith("; von telrise erzeugt"), "confbridge beginnt mit dem Kopf")
+check(confbridge(vorher_daten()) == "; von telrise erzeugt, Änderungen gehen verloren\n", "ohne Räume nur der Kopf")
 mr = mit_raum(raum, menues=[menue(1, "200", {"1": {"action": "conf", "target": "4"}, "2": {"action": "conf", "target": "99"}})])
 ivr_r = kontexte(extensions(mr))["ivr-1"]
 check(taste(ivr_r, "1") == ["Goto(conf-4,s,1)"], f"Taste -> Raum: {taste(ivr_r, '1')}")
@@ -467,7 +467,7 @@ fest = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../asteris
 def fester(name):
     m = re.search(r"^\[" + name + r"\]\n(.*?)(?=^\[|\Z)", fest, re.M | re.S)
     return m.group(1)
-# Minuten je Tag: Asterisk zählt den Ortstag wie cme-web (anlage_asterisk.verbraucht, time.strftime), nicht UTC
+# Minuten je Tag: Asterisk zählt den Ortstag wie telrise (anlage_asterisk.verbraucht, time.strftime), nicht UTC
 minuten_tage = re.findall(r"minuten/\$\{LEITUNG\}/\$\{STRFTIME\(\$\{(?:EPOCH|BEGINN)\},(.*?),%Y%m%d\)\}", fest)
 check(minuten_tage == ["${ENV(TZ)}"] * 2, f"Minuten im Ortstag: {minuten_tage}")
 check("aufzeichnen" not in fester("notruf") and "aufnahme" not in fester("notruf").lower(), "notruf zeichnet nie auf")
@@ -519,8 +519,8 @@ for modul in ("app_echo.so", "app_userevent.so", "func_timeout.so"):
     check(f"load => {modul}" in mods, f"{modul} wird geladen (Echotest)")
 
 # --- Anrufe von draußen über Adressen (name@eigene-Domain): [von-adresse] kennt nur interne Ziele ---
-ADRESSE_ZEILE = "exten => adresse,1,Goto(von-adresse,${FILTER(0-9,${PJSIP_HEADER(read,X-CME-Ziel)})},1)"
-SET_ADRESSE = "Set(__ADRESSE=${FILTER(-a-z0-9._+@,${PJSIP_HEADER(read,X-CME-Adresse)})})"
+ADRESSE_ZEILE = "exten => adresse,1,Goto(von-adresse,${FILTER(0-9,${PJSIP_HEADER(read,X-Telrise-Ziel)})},1)"
+SET_ADRESSE = "Set(__ADRESSE=${FILTER(-a-z0-9._+@,${PJSIP_HEADER(read,X-Telrise-Adresse)})})"
 check(sum(z == ADRESSE_ZEILE for z in kontexte(extensions(daten()))["von-geraet"]) == 1, "adresse in von-geraet springt nach von-adresse")
 da_ = Daten(daten().standorte, daten().anschluesse, daten().gruppen, [], [],
             menues=[menue(7, "40", {"1": {"action": "dial", "target": "21"}})],
@@ -560,7 +560,7 @@ _i = an_.index(' same => n,GotoIf($["${ADRESSE}" != ""]?extern)')
 check(_i < next(i for i, z in enumerate(an_) if "Gosub(anschluss" in z),
       f"anrufer: über eine Adresse nie als Anschluss erkannt (auch nach REFER oder Menü): {an_}")
 zg = fester("zum-geraet")
-check('ExecIf($["${ADRESSE}" != ""]?Set(PJSIP_HEADER(add,X-CME-Adresse)=${ADRESSE}))' in zg, "zum-geraet: X-CME-Adresse für Kamailio")
+check('ExecIf($["${ADRESSE}" != ""]?Set(PJSIP_HEADER(add,X-Telrise-Adresse)=${ADRESSE}))' in zg, "zum-geraet: X-Telrise-Adresse für Kamailio")
 # --- Rand-Proxy (R1): Reserveleitung und Ersatz Zentrale ---
 from dataclasses import replace as _ersetzen
 import waehlplan as _wp
@@ -568,7 +568,7 @@ import waehlplan as _wp
 
 def test_reserve_waehlt_alle():
     dr = _ersetzen(daten(), leitungen=[leitung(1), leitung(2, reserve=1)],
-                   rufnummern=[{"e164": "+4961871111", "leitung": 1, "ziel": "21"}, {"e164": "+4961872222", "leitung": 2, "ziel": "30"}])
+                   rufnummern=[{"e164": "+4930271111", "leitung": 1, "ziel": "21"}, {"e164": "+4930272222", "leitung": 2, "ziel": "30"}])
     k = kontexte(extensions(dr))
     check(" same => n,Set(RESERVE=1)" in k["von-leitung-2"] and not any("RESERVE" in z for z in k["von-leitung-1"]),
           "nur die Reserveleitung setzt RESERVE")
@@ -591,34 +591,34 @@ def test_reserve_waehlt_alle():
 
 def test_reserve_notruf_normal():
     a = _ersetzen(daten(), leitungen=[leitung(1), leitung(2)],
-                  rufnummern=[{"e164": "+4961872222", "leitung": 2, "ziel": "21"}])
+                  rufnummern=[{"e164": "+4930272222", "leitung": 2, "ziel": "21"}])
     b = _ersetzen(a, leitungen=[leitung(1), leitung(2, reserve=1)])
     ka, kb = kontexte(extensions(a)), kontexte(extensions(b))
     for name in ka:
         if name != "von-leitung-2":
             check(ka[name] == kb[name], f"Reserve ändert {name} nicht (abgehend, Notruf, Grenzen)")
     check([z for z in kb["von-leitung-2"] if "RESERVE" not in z] == ka["von-leitung-2"], "von-leitung: nur RESERVE dazu")
-    check(pjsip(a, "192.168.1.110") == pjsip(b, "192.168.1.110"), "Leitung selbst unverändert")
+    check(pjsip(a, "192.168.10.110") == pjsip(b, "192.168.10.110"), "Leitung selbst unverändert")
     n = fester("notruf")
     check("RESERVE" not in n, "Notruf kennt keine Reserve (jede Leitung darf)")
 
 
 def test_ersatz_pjsip():
-    st = [{"id": 1, "name": "Zentrale", "vorwahl": "6187", "notruf_leitung": None},
+    st = [{"id": 1, "name": "Zentrale", "vorwahl": "3027", "notruf_leitung": None},
           {"id": 5, "name": "Rand", "art": "rand", "proxy": 1, "notruf_leitung": None}]
     dr = Daten(st, [], [], [], [leitung(1, standort=5, ersatz=1), leitung(2, standort=5, mehrfach=1), leitung(3)])
-    x = abschnitte(pjsip(dr, "192.168.1.110"))
-    check(x[("leitung-1", "endpoint")]["outbound_proxy"] == "sip:192.168.1.110:5064;lr;cme-st=5;cme-ln=1"
+    x = abschnitte(pjsip(dr, "192.168.10.110"))
+    check(x[("leitung-1", "endpoint")]["outbound_proxy"] == "sip:192.168.10.110:5064;lr;telrise-st=5;telrise-ln=1"
           and ("leitung-1", "registration") not in x, "Rand ohne Ersatz: über den Rand, keine Anmeldung")
     r2 = x[("leitung-2", "registration")]
-    check(x[("leitung-2", "endpoint")]["outbound_proxy"] == "sip:192.168.1.110:5064;lr;cme-st=5;cme-ln=2"
-          and r2["outbound_proxy"] == "sip:192.168.1.110:5064;lr;cme-ln=2" and r2["transport"] == "transport-leitung",
+    check(x[("leitung-2", "endpoint")]["outbound_proxy"] == "sip:192.168.10.110:5064;lr;telrise-st=5;telrise-ln=2"
+          and r2["outbound_proxy"] == "sip:192.168.10.110:5064;lr;telrise-ln=2" and r2["transport"] == "transport-leitung",
           "Mehrfach: abgehend über den Rand, Anmeldung direkt über Kamailio")
-    xe = abschnitte(pjsip(_ersetzen(dr, ersatz=frozenset({1})), "192.168.1.110"))
+    xe = abschnitte(pjsip(_ersetzen(dr, ersatz=frozenset({1})), "192.168.10.110"))
     e1, r1 = xe[("leitung-1", "endpoint")], xe[("leitung-1", "registration")]
-    check(e1["outbound_proxy"] == r1["outbound_proxy"] == "sip:192.168.1.110:5064;lr;cme-ln=1"
+    check(e1["outbound_proxy"] == r1["outbound_proxy"] == "sip:192.168.10.110:5064;lr;telrise-ln=1"
           and e1["transport"] == r1["transport"] == "transport-leitung", "Ersatz: wie eine Leitung an der Zentrale über Kamailio")
-    check(xe[("leitung-1", "identify")]["match_header"] == "X-CME-Amt-Leitung: 1", "Ersatz: erkannt an X-CME-Amt-Leitung")
+    check(xe[("leitung-1", "identify")]["match_header"] == "X-Telrise-Amt-Leitung: 1", "Ersatz: erkannt an X-Telrise-Amt-Leitung")
     check(xe[("leitung-3", "endpoint")] == x[("leitung-3", "endpoint")], "andere Leitungen unverändert")
     check(_wp.ueber_rand(dr, dr.leitungen[0]) and not _wp.ueber_rand(_ersetzen(dr, ersatz=frozenset({1})), dr.leitungen[0]),
           "ueber_rand folgt dem Ersatz")
@@ -630,7 +630,7 @@ def test_ersatz_pjsip():
     # T.38 wie eingestellt, auch am Rand, auf dem direkten Weg und im Ersatz
     dt = _ersetzen(dr, leitungen=[{**l, "t38": 1} for l in dr.leitungen])
     for wie in (dt, _ersetzen(dt, ersatz=frozenset({1}))):
-        xt = abschnitte(pjsip(wie, "192.168.1.110"))
+        xt = abschnitte(pjsip(wie, "192.168.10.110"))
         check({k[0] for k, v in xt.items() if "t38_udptl" in v} == {"leitung-1", "leitung-2", "leitung-2-direkt", "leitung-3"},
               "T.38 an jeder Leitung, auch am Rand, direkt und im Ersatz")
 
@@ -641,17 +641,17 @@ test_ersatz_pjsip()
 
 def test_mehrfach_direkt_ausweichen():
     """Mehrfachanmeldung am Rand: zweiter Endpunkt direkt über Kamailio, [raus] und [notruf] weichen dorthin aus"""
-    st = [{"id": 1, "name": "Zentrale", "vorwahl": "6187", "notruf_leitung": 2},
-          {"id": 5, "name": "Rand", "vorwahl": "6187", "art": "rand", "proxy": 1, "notruf_leitung": None}]
+    st = [{"id": 1, "name": "Zentrale", "vorwahl": "3027", "notruf_leitung": 2},
+          {"id": 5, "name": "Rand", "vorwahl": "3027", "art": "rand", "proxy": 1, "notruf_leitung": None}]
     dr = Daten(st, [], [], [], [leitung(1, standort=5, ersatz=1), leitung(2, standort=5, mehrfach=1), leitung(3)])
-    x = abschnitte(pjsip(dr, "192.168.1.110"))
+    x = abschnitte(pjsip(dr, "192.168.10.110"))
     e = x.get(("leitung-2-direkt", "endpoint"))
-    check(e is not None and e["outbound_proxy"] == "sip:192.168.1.110:5064;lr;cme-ln=2" and e["transport"] == "transport-leitung"
+    check(e is not None and e["outbound_proxy"] == "sip:192.168.10.110:5064;lr;telrise-ln=2" and e["transport"] == "transport-leitung"
           and e["aors"] == "leitung-2" and e["outbound_auth"] == x[("leitung-2", "endpoint")]["outbound_auth"]
-          and e["context"] == "von-leitung-2" and e["deny"] == "0.0.0.0/0.0.0.0" and e["permit"] == "192.168.1.110/255.255.255.255",
+          and e["context"] == "von-leitung-2" and e["deny"] == "0.0.0.0/0.0.0.0" and e["permit"] == "192.168.10.110/255.255.255.255",
           f"Mehrfach am Rand: Endpunkt leitung-2-direkt {e}")
     check(("leitung-1-direkt", "endpoint") not in x and ("leitung-3-direkt", "endpoint") not in x, "nur Mehrfach am Rand")
-    xe = abschnitte(pjsip(_ersetzen(dr, ersatz=frozenset({2})), "192.168.1.110"))
+    xe = abschnitte(pjsip(_ersetzen(dr, ersatz=frozenset({2})), "192.168.10.110"))
     check(("leitung-2-direkt", "endpoint") not in xe, "schon direkt (Tunnel weg erkannt): kein zweiter Endpunkt")
     ext = extensions(dr)
     leit = ext[ext.index("[leitung]"):ext.index("[eigene]")]
@@ -666,7 +666,7 @@ def test_mehrfach_direkt_ausweichen():
     i = notruf.index("Dial(PJSIP/${EXTEN}@leitung-${LEITUNG}-direkt,,b(amt-kopf^s^1(${CALLERID(num)})))")
     check('GotoIf($["${L_DIREKT}" != "${LEITUNG}" | "${DIALSTATUS}" = "ANSWER"]?naechste)' in notruf[:i], "[notruf]: dieselbe Leitung direkt vor der nächsten")
     ohne = Daten([st[0]], [], [], [], [leitung(3)])
-    check("L_DIREKT" not in extensions(ohne) and "-direkt" not in pjsip(ohne, "192.168.1.110"), "ohne Rand: nichts davon")
+    check("L_DIREKT" not in extensions(ohne) and "-direkt" not in pjsip(ohne, "192.168.10.110"), "ohne Rand: nichts davon")
 
 
 test_mehrfach_direkt_ausweichen()
@@ -676,9 +676,9 @@ def mit_fax(t38=0):
     l = dict(format="e164", gerufen="to", ausland=0, minuten=120, gleichzeitig=2)
     d.standorte.append({"id": 2, "name": "Lager", "vorwahl": "6188", "notruf_leitung": None})
     d.leitungen.extend([{**leitung(1), "standort": 2, "t38": t38}])
-    d.rufnummern.extend([{"e164": "+4961874191296", "leitung": 1, "ziel": "8100"}])
+    d.rufnummern.extend([{"e164": "+4930274191296", "leitung": 1, "ziel": "8100"}])
     return Daten(d.standorte, d.anschluesse, d.gruppen, d.rufnummern, d.leitungen,
-                 faxe=[{"nummer": "8100", "name": 'Fax, (Büro) "x"', "mail": "fax@example.invalid", "abgehend": "+4961874191296"},
+                 faxe=[{"nummer": "8100", "name": 'Fax, (Büro) "x"', "mail": "fax@example.invalid", "abgehend": "+4930274191296"},
                        {"nummer": "8101", "name": "Ohne", "mail": "", "abgehend": None}])
 
 ohne = extensions(daten())
@@ -691,10 +691,10 @@ f8100 = vg[i:i + 4]
 check(f8100[-1] == " same => n,Goto(fax-empfang,s,1)" and any("FAXMAIL=fax@example.invalid" in z for z in f8100), f"Fax intern erreichbar: {f8100}")
 name = next(z for z in f8100 if "FAXNAME=" in z).split("FAXNAME=", 1)[1]
 check(name.endswith(")") and not re.search(r"[,()\"]", name[:-1]), f"Faxname gefiltert: {name}")
-check("exten => +4961874191296,1,Goto(von-geraet,8100,1)" in kf["eigene"], "Rufnummer mit Ziel Fax")
-check(kf["faxziel"] == ["exten => +4961874191296,1,Return()"], f"faxziel: {kf['faxziel']}")
+check("exten => +4930274191296,1,Goto(von-geraet,8100,1)" in kf["eigene"], "Rufnummer mit Ziel Fax")
+check(kf["faxziel"] == ["exten => +4930274191296,1,Return()"], f"faxziel: {kf['faxziel']}")
 fa = abgehend(kf, "8100")
-check(any("ABGEHEND=+4961874191296" in z for z in fa) and any("LEITUNG=1" in z for z in fa) and any("VORWAHL=6188" in z for z in fa),
+check(any("ABGEHEND=+4930274191296" in z for z in fa) and any("LEITUNG=1" in z for z in fa) and any("VORWAHL=6188" in z for z in fa),
       f"Fax sendet über die Leitung seiner Rufnummer, Vorwahl ihres Standorts: {fa}")
 check(not any("ABGEHEND" in z for z in abgehend(kf, "8101")[:3]), "Fax ohne abgehend: keine Rechte nach draußen")
 check("8100" not in "\n".join(kf["von-adresse"]), "Fax nicht über eine Adresse erreichbar")
@@ -706,7 +706,7 @@ z = next(z for z in bose.splitlines() if "FAXMAIL=" in z)
 check(not re.search(r"[,()\[\]$]", z.split("FAXMAIL=", 1)[1][:-1]), f"Mail gefiltert: {z}")
 
 def endpunkt(t38):
-    return abschnitte(pjsip(mit_fax(t38), "192.168.1.110"))[("leitung-1", "endpoint")]
+    return abschnitte(pjsip(mit_fax(t38), "192.168.10.110"))[("leitung-1", "endpoint")]
 check("t38_udptl" not in str(endpunkt(0)), "ohne T.38 keine T.38-Zeilen")
 e = endpunkt(1)
 check(e.get("t38_udptl") == "yes" and e.get("t38_udptl_ec") == "redundancy" and e.get("t38_udptl_maxdatagram") == "400", f"T.38 an: {e}")
@@ -731,7 +731,7 @@ check(any("Wait(1)" in a and "SendFAX" in b for a, b in zip(fs, fs[1:])), "fax-s
 check(any("PJSIP_SEND_SESSION_REFRESH" in z for z in fe) and any("FAXRAUS" in z and "!all,alaw,ulaw" in z for z in festz("amt-kanal"))
       and any("__FAXRAUS=1" in z for z in festz("fax-raus")), "Fax als Ton nur mit G.711")
 check(any(z.endswith(".tif,f)") for z in fe) and any(z.endswith(".tif,f)") for z in fs), "T.38 abgelehnt: Rückfall auf G.711 (Option f)")
-check(any("SendFAX" in z for z in fs) and any(z.startswith("exten => failed,") for z in fs), "fax-senden wie cme-faxout")
+check(any("SendFAX" in z for z in fs) and any(z.startswith("exten => failed,") for z in fs), "fax-senden wie telrise-faxout")
 mods = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../asterisk/etc-anlage/modules.conf")).read()
 check("load => app_system.so" in mods and "load => res_pjsip_t38.so" in mods and "load => res_fax.so" in mods and "load => res_fax_spandsp.so" in mods, "Fax-Module geladen")
 
@@ -740,19 +740,19 @@ from dataclasses import replace as ersetzen
 check(extensions(Daten(daten().standorte, daten().anschluesse, daten().gruppen, [], [], jitsi=())) == ohne, "ohne Jitsi-Räume unverändert")
 def mit_jitsi(**w):
     d = daten()
-    return Daten(d.standorte, d.anschluesse, d.gruppen, [{"e164": "+4961874191297", "leitung": 1, "ziel": "8800"}], [],
+    return Daten(d.standorte, d.anschluesse, d.gruppen, [{"e164": "+4930274191297", "leitung": 1, "ziel": "8800"}], [],
                  menues=[menue(7, "40", {"5": {"action": "jitsi", "target": "8800"}, "6": {"action": "jitsi", "target": "8899"}})],
                  jitsi=[{"number": "8800", "jid": "team-a@conference.jitsi.example.de", "name": "Team", "room": "team-a"}], **w)
 kj = kontexte(extensions(mit_jitsi()))
 j8800 = taste(kj["von-geraet"], "8800")
-check(j8800 == ["Set(__JITSI_RAUM=team-a@conference.jitsi.example.de)", "Goto(cme-confwait,confwait,1)"], f"Raum intern: {j8800}")
-check("exten => +4961874191297,1,Goto(von-geraet,8800,1)" in kj["eigene"], "Rufnummer mit Ziel Jitsi-Raum")
+check(j8800 == ["Set(__JITSI_RAUM=team-a@conference.jitsi.example.de)", "Goto(telrise-confwait,confwait,1)"], f"Raum intern: {j8800}")
+check("exten => +4930274191297,1,Goto(von-geraet,8800,1)" in kj["eigene"], "Rufnummer mit Ziel Jitsi-Raum")
 check("faxziel" not in kj, "Jitsi-Raum ist kein Faxziel (Ansage und Aufzeichnung bleiben)")
 check(taste(kj["von-adresse"], "8800")[-1] == "Goto(von-geraet,8800,1)", "Jitsi-Raum über eine Adresse erreichbar")
 check(aktion_anlage({"action": "jitsi", "target": "8800"}, mit_jitsi()) == ["Goto(von-geraet,8800,1)"], "Menüaktion jitsi")
 check(aktion_anlage({"action": "jitsi", "target": "8899"}, mit_jitsi()) == ["Playback(vm-goodbye)", "Hangup()"], "unbekannter Raum: auflegen")
 ja = taste(kontexte(extensions(mit_jitsi(aufnahme={"enabled": True, "mode": "always", "leitungen": [1]})))["von-geraet"], "8800")
-check(ja[0].startswith("UserEvent(AufnahmeRaum") and ja[1] == "StopMixMonitor()" and ja[-1] == "Goto(cme-confwait,confwait,1)",
+check(ja[0].startswith("UserEvent(AufnahmeRaum") and ja[1] == "StopMixMonitor()" and ja[-1] == "Goto(telrise-confwait,confwait,1)",
       f"Aufzeichnung endet vor dem Jitsi-Raum: {ja}")
 jb = extensions(ersetzen(mit_jitsi(), jitsi=[{"number": "8800", "jid": "a,b)\nexten => 9,1,System(x)", "name": "x", "room": "a"}]))
 z = next(z for z in jb.splitlines() if "JITSI_RAUM=" in z)
@@ -767,7 +767,7 @@ def test_amtsholung():
                            "001711234567": "01711234567", "01711234567": "01711234567", "0115": "115",
                            "0110": "110", "06912345678": "06912345678", "00496912345678": "00496912345678",
                            "0004969123456": "004969123456", "+4969123": "+4969123", "23456": "23456"}.items():
-        check(ohne_amt(gewaehlt, "6187") == soll, f"Amtsholung {gewaehlt} -> {ohne_amt(gewaehlt, '6187')}")
+        check(ohne_amt(gewaehlt, "3027") == soll, f"Amtsholung {gewaehlt} -> {ohne_amt(gewaehlt, '3027')}")
     aus, an = extensions(daten()), extensions(dataclasses.replace(daten(), amt=True))
     check("AMT" not in aus and "0112" not in aus, "ohne Amtsholung Wählplan wie bisher")
     check("exten => 0112,1,Goto(notruf,112,1)" in an and an.count("Set(AMT=1)") == 1, "mit Amtsholung 0112 und Kennzeichen")
@@ -789,7 +789,7 @@ def test_von_jitsi_nur_anschluesse():
     check(taste(vj, "21") == ["Set(__JITSI=1)", "Set(CALLERID(all)=\"Jitsi\" <jitsi>)", "Goto(von-geraet,21,klingeln)"],
           f"21: {taste(vj, '21')}")  # Nummer aus dem From von Jigasi nie übernehmen (Besetztanzeige ordnet nach CallerIDNum)
     check(taste(vj, "30")[-1] == "Goto(von-geraet,30,klingeln)", "Gruppe klingelt")
-    zeile = "exten => jitsi,1,Goto(von-jitsi,${FILTER(0-9,${PJSIP_HEADER(read,X-CME-Ziel)})},1)"
+    zeile = "exten => jitsi,1,Goto(von-jitsi,${FILTER(0-9,${PJSIP_HEADER(read,X-Telrise-Ziel)})},1)"
     check(sum(z == zeile for z in k["von-geraet"]) == 1, "jitsi in von-geraet springt nach von-jitsi")
     check("von-jitsi" not in extensions(daten()) and "exten => jitsi," not in extensions(daten()), "ohne Jitsi-Räume kein Rückweg")
     an_ = festz("anrufer")
@@ -797,15 +797,15 @@ def test_von_jitsi_nur_anschluesse():
 test_von_jitsi_nur_anschluesse()
 # --- KI-Empfang (Ziel „ki“) ---
 def ki_daten(ziel="ki", ki=True):
-    d = Daten(standorte=[{"id": 1, "name": "Zentrale", "vorwahl": "6187", "notruf_leitung": None}],
-              anschluesse=[{"nummer": "21", "name": "Thomas", "standort": 1, "abgehend": "+4961871111"},
+    d = Daten(standorte=[{"id": 1, "name": "Zentrale", "vorwahl": "3027", "notruf_leitung": None}],
+              anschluesse=[{"nummer": "21", "name": "Thomas", "standort": 1, "abgehend": "+4930271111"},
                            {"nummer": "22", "name": "Petra", "standort": 1, "abgehend": None}],
               gruppen=[{"nummer": "30", "name": "Alle", "mitglieder": ["21", "22"], "sekunden": 25}],
-              rufnummern=[{"e164": "+4961871111", "leitung": 1, "ziel": "21"}, {"e164": "+4961872222", "leitung": 1, "ziel": "30"}],
+              rufnummern=[{"e164": "+4930271111", "leitung": 1, "ziel": "21"}, {"e164": "+4930272222", "leitung": 1, "ziel": "30"}],
               leitungen=[dict(id=1, standort=1, format="e164", gerufen="to", ausland=0, minuten=120, gleichzeitig=2)],
               faxe=[{"nummer": "8100", "name": "F", "mail": "", "abgehend": None}], ki=ki)
     if ziel:
-        d.rufnummern.append({"e164": "+4961874191280", "leitung": 1, "ziel": ziel})
+        d.rufnummern.append({"e164": "+4930274191280", "leitung": 1, "ziel": ziel})
     return d
 
 
@@ -817,33 +817,33 @@ def test_ohne_ki_gleich():
 
 def test_ki_ziel():
     k = kontexte(extensions(ki_daten()))
-    check("exten => +4961874191280,1,Goto(ki-empfang,s,1)" in k["eigene"], f"Rufnummer → ki-empfang: {k['eigene']}")
-    check(k["kiziel"] == ["exten => +4961874191280,1,Return()"], f"[kiziel]: {k['kiziel']}")
-    check("exten => +4961871111,1,Goto(von-geraet,21,klingeln)" in k["eigene"], "andere Rufnummern unverändert")
+    check("exten => +4930274191280,1,Goto(ki-empfang,s,1)" in k["eigene"], f"Rufnummer → ki-empfang: {k['eigene']}")
+    check(k["kiziel"] == ["exten => +4930274191280,1,Return()"], f"[kiziel]: {k['kiziel']}")
+    check("exten => +4930271111,1,Goto(von-geraet,21,klingeln)" in k["eigene"], "andere Rufnummern unverändert")
 
 
 def test_ki_vorauswahl():
     e = kontexte(extensions(ki_daten("ki:21")))["eigene"]
-    i = e.index("exten => +4961874191280,1,Set(__KI_PERSON=21)")
+    i = e.index("exten => +4930274191280,1,Set(__KI_PERSON=21)")
     check(e[i + 1] == " same => n,Goto(ki-empfang,s,1)", f"Vorauswahl: {e[i:i + 2]}")
 
 
 def test_ki_aus_rueckfall():
     for ziel in ("ki", "ki:21"):
         k = kontexte(extensions(ki_daten(ziel, ki=False)))
-        check("exten => +4961874191280,1,Goto(ki-empfang,s,rueckfall)" in k["eigene"], f"aus: {ziel} → rueckfall")
-        check(k["kiziel"] == ["exten => +4961874191280,1,Return()"], "aus: trotzdem keine Aufnahme")
+        check("exten => +4930274191280,1,Goto(ki-empfang,s,rueckfall)" in k["eigene"], f"aus: {ziel} → rueckfall")
+        check(k["kiziel"] == ["exten => +4930274191280,1,Return()"], "aus: trotzdem keine Aufnahme")
 
 
 def test_ki_rueckfall_person():
     import dataclasses
     d = dataclasses.replace(ki_daten("ki:22"), ki_rueckfall="21")
     e = kontexte(extensions(d))["eigene"]
-    i = e.index("exten => +4961874191280,1,Set(KI_RUECKFALL=21)")
+    i = e.index("exten => +4930274191280,1,Set(KI_RUECKFALL=21)")
     check(e[i + 1:i + 3] == [" same => n,Set(__KI_PERSON=22)", " same => n,Goto(ki-empfang,s,1)"], f"Rückfall-Person: {e[i:i + 3]}")
     d = dataclasses.replace(d, ki=False)
     e = kontexte(extensions(d))["eigene"]
-    i = e.index("exten => +4961874191280,1,Set(KI_RUECKFALL=21)")
+    i = e.index("exten => +4930274191280,1,Set(KI_RUECKFALL=21)")
     check(e[i + 1] == " same => n,Goto(ki-empfang,s,rueckfall)", f"aus: Postfach der Rückfall-Person {e[i:i + 2]}")
 
 
@@ -858,7 +858,7 @@ def test_ki_feste_kontexte():
     check(any("VoiceMail(${POSTFACH}@default,u)" in z for z in ke), "Postfach")
     check(not any("raus" in z or "Goto(von-geraet" in z for z in ke), "kein Weg nach draußen")
     kg = festz("ki-geraet")
-    check(kg[0] == "exten => s,1,Set(PJSIP_HEADER(add,X-CME-Nur)=${ARG1})" and "Gosub(zum-geraet,s,1())" in kg[1], f"ki-geraet {kg}")
+    check(kg[0] == "exten => s,1,Set(PJSIP_HEADER(add,X-Telrise-Nur)=${ARG1})" and "Gosub(zum-geraet,s,1())" in kg[1], f"ki-geraet {kg}")
     ka = festz("ki-ansage")
     # keine Spracherkennung im Dial-Gosub (Asterisk 20.6: Anrufer bliebe im Autoservice), nur Taste 1
     check(not any("Speech" in z for z in ka) and any("Read(TASTE,${KI_ANSAGE},1,,1,10)" in z for z in ka)
@@ -878,7 +878,7 @@ print("ok")
 d = vorher_daten()
 d.rufnummern.append({"e164": "+496109508700", "leitung": 1, "ziel": "21", "notbetrieb_an": None})
 x = extensions(d)
-check("[fuer-nummer]\nexten => +496109508700,1," in x and "Set(CALLERID(name)=700: ${CALLERID(name)})" in x and "exten => +4961871111,1,ExecIf" not in x,
+check("[fuer-nummer]\nexten => +496109508700,1," in x and "Set(CALLERID(name)=700: ${CALLERID(name)})" in x and "exten => +4930271111,1,ExecIf" not in x,
       "fremde Rufnummer: 700 vor dem Namen, die eigene nicht")
 x = extensions(dataclasses.replace(d, fuer_nummer="ganz"))
 check("Set(CALLERID(name)=+496109508700: ${CALLERID(name)})" in x, "ganze Rufnummer vor dem Namen")

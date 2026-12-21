@@ -137,7 +137,7 @@ def app_rein(sock, msg):
     if m == "ACK": return
     if m == "INVITE" and ";tag=" not in hdr(msg, "To")[0]:
         app_rein.inv = msg
-        sock.sendall(antwort(msg, 200, "OK", "appt", f"Contact: <sip:21@{APP}:5999;transport=tls;pn-prid=prid1;cme-srtp=1>;+sip.instance=\"<{INST}>\"\r\n", SDP_S).encode()); return
+        sock.sendall(antwort(msg, 200, "OK", "appt", f"Contact: <sip:21@{APP}:5999;transport=tls;pn-prid=prid1;telrise-srtp=1>;+sip.instance=\"<{INST}>\"\r\n", SDP_S).encode()); return
     sock.sendall(antwort(msg, 200, "OK").encode())
 app_rein.inv = None
 def app_verbinden():
@@ -158,7 +158,7 @@ def warte(pred, t=5):
         time.sleep(0.05)
 VIA = lambda br: f"Via: SIP/2.0/TLS {APP}:{app_port};rport;branch=z9hG4bK{br}\r\n"
 CONTACT = (f"Contact: <sip:21@{APP}:{app_port};transport=tls;pn-provider=apns;pn-prid=prid1;pn-param=TEAM.de.test.voip;"
-           f"cme-srtp=1;cme-enc=1>;+sip.instance=\"<{INST}>\"\r\n")
+           f"telrise-srtp=1;telrise-enc=1>;+sip.instance=\"<{INST}>\"\r\n")
 def registrieren(tag, expires=3600):
     ci = f"reg-{tag}-{uuid.uuid4().hex[:6]}"
     def req(cseq, auth=""):
@@ -211,9 +211,9 @@ def halten(inv0, ci, cs, senden_, liste):
     ruri = re.search(r"<([^>]+)>", hdr(inv0, "Contact")[0]).group(1)
     to = hdr(inv0, "From")[0]; fr = hdr(inv0, "To")[0] + ";tag=appt"
     sdp = SDP_S + "a=sendonly\r\n"
-    kopf = lambda m, br: (f"{m} {ruri} SIP/2.0\r\nVia: SIP/2.0/TLS 192.168.1.5:5999;rport;branch=z9hG4bK{br}\r\nMax-Forwards: 70\r\n"
+    kopf = lambda m, br: (f"{m} {ruri} SIP/2.0\r\nVia: SIP/2.0/TLS 192.168.10.5:5999;rport;branch=z9hG4bK{br}\r\nMax-Forwards: 70\r\n"
                           f"From: {fr}\r\nTo: {to}\r\nCall-ID: {ci}\r\nCSeq: {cs} {m}\r\n{route}")
-    senden_(kopf("INVITE", "h" + ci[-6:]) + f"Contact: <sip:21@192.168.1.5:5999;transport=tls;pn-provider=apns;pn-prid=prid1;cme-srtp=1>"
+    senden_(kopf("INVITE", "h" + ci[-6:]) + f"Contact: <sip:21@192.168.10.5:5999;transport=tls;pn-provider=apns;pn-prid=prid1;telrise-srtp=1>"
             f";+sip.instance=\"<{INST}>\"\r\nContent-Type: application/sdp\r\nContent-Length: {len(sdp)}\r\n\r\n{sdp}")
     e = time.time() + 5; r = None
     while time.time() < e and r is None:
@@ -252,7 +252,7 @@ pruefe("Anmeldung im Notbetrieb höchstens 60 s", exp and 0 < int(exp.group(1)) 
 rx.clear(); pushes.clear(); n = len(log)
 ci_in = "amt-" + uuid.uuid4().hex[:8]
 inv = (f"INVITE sip:{K}@{OEFF}:5060 SIP/2.0\r\nVia: SIP/2.0/UDP {AMT}:5060;branch=z9hG4bKam1\r\nMax-Forwards: 70\r\n"
-       f"From: \"Anrufer\" <sip:+4930123456@{AMT}>;tag=amtf\r\nTo: <sip:+496187990@{AMT}>\r\nCall-ID: {ci_in}\r\nCSeq: 1 INVITE\r\n"
+       f"From: \"Anrufer\" <sip:+4930123456@{AMT}>;tag=amtf\r\nTo: <sip:+493027990@{AMT}>\r\nCall-ID: {ci_in}\r\nCSeq: 1 INVITE\r\n"
        f"Contact: <sip:+4930123456@{AMT}:5060>\r\nContent-Type: application/sdp\r\nContent-Length: {len(SDP(AMT))}\r\n\r\n{SDP(AMT)}")
 amt.sendto(inv.encode(), (OEFF, 5060))
 ok_in = warte_log(lambda w, m: w == "Amt" and m.startswith("SIP/2.0 200") and ci_in in m, 8, n)
@@ -266,7 +266,7 @@ pruefe("Push mit enc=1 an das Gerät", any(p.get("pn-prid") == ["prid1"] and p.g
 pruefe("Abbruch-Push nach der Annahme ohne das annehmende Gerät", not any(p.get("cancel") for p in pushes))
 if ok_in:
     rr = hdr(ok_in, "Record-Route"); route = "".join(f"Route: {x}\r\n" for x in reversed(", ".join(rr).split(", ")))
-    pruefe("Record-Route mit cme-nb", ";cme-nb=" in route)
+    pruefe("Record-Route mit telrise-nb", ";telrise-nb=" in route)
     ct = re.search(r"<([^>]+)>", hdr(ok_in, "Contact")[0]).group(1)
     amt_folge("ACK", 1, ct, ok_in, ci_in, route)
     # App hält (re-INVITE) hinter NAT: Via und Contact privat, Contact mit Push-Angaben
@@ -316,15 +316,15 @@ amt_ct[0] = AMT
 inv = amt_dlg.get("inv", "")
 pruefe("Anruf hinaus angenommen", e and e.startswith("SIP/2.0 200"), erste(e or "(keine)"))
 pruefe("Anbieter: R-URI 0711999", erste(inv).startswith(f"INVITE sip:0711999@{AMT}"), erste(inv))
-pruefe("Anbieter: Absender 06187990", "sip:06187990@" in (hdr(inv, "From") or [""])[0], (hdr(inv, "From") or [""])[0])
-pruefe("Anbieter: keine X-CME-Kopfzeilen", "x-cme" not in inv.lower())
+pruefe("Anbieter: Absender 03027990", "sip:03027990@" in (hdr(inv, "From") or [""])[0], (hdr(inv, "From") or [""])[0])
+pruefe("Anbieter: keine X-Telrise-Kopfzeilen", "x-telrise" not in inv.lower())
 pruefe("nicht zur Zentrale", not any(w == "Zentrale" for w, _, m in log[n:]))
 ct_amt = (hdr(inv, "Contact") or [""])[0]
 pruefe("Anbieter: Contact ohne Push-Angaben", ct_amt and not re.search(r"(?i)pn-|cme-|sip\.instance", ct_amt), ct_amt)
-pruefe("Anbieter: P-Asserted-Identity im Format der Leitung", "sip:06187990@" in (hdr(inv, "P-Asserted-Identity") or [""])[0],
+pruefe("Anbieter: P-Asserted-Identity im Format der Leitung", "sip:03027990@" in (hdr(inv, "P-Asserted-Identity") or [""])[0],
        (hdr(inv, "P-Asserted-Identity") or [""])[0])
 if e and e.startswith("SIP/2.0 200"):
-    # Angriffe der App mit gültigem cme-nb: Ziel ein Dritter (Digest der Leitung?), Absender als Seite der Leitung
+    # Angriffe der App mit gültigem telrise-nb: Ziel ein Dritter (Digest der Leitung?), Absender als Seite der Leitung
     rr = hdr(e, "Record-Route"); route = "".join(f"Route: {x}\r\n" for x in reversed(", ".join(rr).split(", ")))
     to = hdr(e, "To")[0]; n2 = len(log)
     def info(ruri, ftag, cs, extra=""):
@@ -353,7 +353,7 @@ n = len(log)
 e, ci = anrufen("110", "n")
 inv = warte_log(lambda w, m: w == "Amt" and m.startswith("INVITE sip:110@"), 3, n) or ""
 pruefe("Notruf erreicht nur die Attrappe des Anbieters", inv and not any(w == "Zentrale" for w, _, m in log[n:]), erste(inv))
-pruefe("Notruf: Absender standard", "sip:06187990@" in (hdr(inv, "From") or [""])[0], (hdr(inv, "From") or [""])[0])
+pruefe("Notruf: Absender standard", "sip:03027990@" in (hdr(inv, "From") or [""])[0], (hdr(inv, "From") or [""])[0])
 n = len(log)
 e, ci = anrufen("112", "o", sdp=False)
 inv = warte_log(lambda w, m: w == "Amt" and m.startswith("INVITE sip:112@"), 3, n) or ""
@@ -369,7 +369,7 @@ zentrale_an(); t_an = time.time()
 while not ds_aktiv().startswith("A") and time.time() - t_an < 30: time.sleep(0.25)
 pruefe("Zentrale wieder erreichbar (dispatcher)", ds_aktiv().startswith("A"), f"({time.time() - t_an:.1f} s)")
 n = len(log); e, ci = anrufen("0711999", "z")
-pruefe("Anruf wieder über die Zentrale", any(w == "Zentrale" and m.startswith("INVITE") and "X-CME-Rand: app" in m for w, _, m in log[n:]), erste(e or "(keine)"))
+pruefe("Anruf wieder über die Zentrale", any(w == "Zentrale" and m.startswith("INVITE") and "X-Telrise-Rand: app" in m for w, _, m in log[n:]), erste(e or "(keine)"))
 n = len(log); time.sleep(8)
 pruefe("Leitung ohne frischen Abruf nicht wieder angemeldet",
        not any(w == "Amt" and m.startswith("REGISTER ") and not re.search(r"(?i)expires[=:]\s*0\b", m) for w, _, m in log[n:]))

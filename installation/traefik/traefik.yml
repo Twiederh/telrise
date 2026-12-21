@@ -1,6 +1,6 @@
 # Statische Konfiguration von Traefik in der Installation (installation/docker-compose.yml, Dienst traefik).
-# Router, erlaubte Netze und Zertifikat stehen in der dynamischen Datei /data/traefik/dyn/cme.yml, die cme-web
-# schreibt (traefik_dyn.py). Kein ACME-Resolver (das Zertifikat holt cme-web), kein Dashboard.
+# Router, erlaubte Netze und Zertifikat stehen in der dynamischen Datei /data/traefik/dyn/telrise.yml, die telrise
+# schreibt (traefik_dyn.py). Kein ACME-Resolver (das Zertifikat holt telrise), kein Dashboard.
 # Ohne forwardedHeaders: Traefik vertraut X-Forwarded-* von Clients nie, es setzt sie aus der echten Adresse.
 entryPoints:
   web:

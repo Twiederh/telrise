@@ -4,7 +4,7 @@
 
 In der Anlage ohne CME lassen sich Benutzer eintragen, sie können sich aber nicht anmelden: Es gibt nur `admin`.
 Benutzer sollen aus dem Active Directory kommen (Name, E-Mail, Telefonnummer) und sich mit Pocket ID anmelden. Niemand
-bekommt ein eigenes cme-web-Passwort.
+bekommt ein eigenes telrise-Passwort.
 
 **Nicht-Ziele:** Schreiben ins AD, Anmeldung mit dem AD-Kennwort, Anschlüsse oder Geräte aus dem AD anlegen, Pocket ID
 von außen, Änderungen im CME-Betrieb.
@@ -16,18 +16,18 @@ Hand gesetzte Zuordnung verschwindet. `admin` kommt nicht mehr hinein.
 
 - `auth.py` kann OIDC, liest die Anbieter aber nur beim Start aus `OIDC_*`. `installation/docker-compose.yml` reicht
   diese Variablen nicht durch, die Oberfläche kennt sie nicht.
-- Benutzer stehen im DB-Dokument `cme-users`: `users[<e-mail>]` mit `numbers` und `sip_domain`, `seen[<e-mail>]` mit der
+- Benutzer stehen im DB-Dokument `telrise-users`: `users[<e-mail>]` mit `numbers` und `sip_domain`, `seen[<e-mail>]` mit der
   letzten Anmeldung. `numbers` lesen `portal.py`, `phoneapp.py`, `praesenz.py` und `praesenz_web.py`.
 - Ohne CME stehen in `numbers` die internen Nummern der Anschlüsse (`AsteriskAnlage.numbers()`).
 
 ## Wege
 
-1. **cme-web liest das AD selbst, Pocket ID nur zur Anmeldung (gewählt).** Benutzer stehen vor der ersten Anmeldung da,
+1. **telrise liest das AD selbst, Pocket ID nur zur Anmeldung (gewählt).** Benutzer stehen vor der ersten Anmeldung da,
    die Nummer kommt mit, Ausgeschiedene werden gesperrt. Kosten: LDAP-Code und ein Lesekonto.
-2. Pocket ID liest das AD, cme-web kennt nur, wer sich angemeldet hat. Kaum Code, aber Nummern von Hand und keine Sperre.
-3. cme-web fragt die Benutzerliste über die Schnittstelle von Pocket ID ab. Bindet cme-web an einen Anbieter.
+2. Pocket ID liest das AD, telrise kennt nur, wer sich angemeldet hat. Kaum Code, aber Nummern von Hand und keine Sperre.
+3. telrise fragt die Benutzerliste über die Schnittstelle von Pocket ID ab. Bindet telrise an einen Anbieter.
 
-Thomas hat am 19.12. Weg 1 gewählt: Die Telefonnummern stehen im AD und sollen von dort kommen.
+Max hat am 19.12. Weg 1 gewählt: Die Telefonnummern stehen im AD und sollen von dort kommen.
 
 ## Geltung
 
@@ -39,7 +39,7 @@ wirkt dort wie bisher.
 Eigener Tab **„Anmeldung“** (`static/anmeldung.js`, lädt erst beim Öffnen) mit zwei Karten:
 
 - **Pocket ID:** an/aus, Adresse (Issuer), Client-ID, Client-Secret (leer erlaubt: nur PKCE), Beschriftung des Knopfs,
-  Administrator-Gruppe (Standard `cme-admins`), erlaubte Gruppe (optional). Callback-Adresse zum Kopieren. „Testen“ ruft
+  Administrator-Gruppe (Standard `telrise-admins`), erlaubte Gruppe (optional). Callback-Adresse zum Kopieren. „Testen“ ruft
   die Discovery ab und vergleicht den Issuer; ob Client-ID und Secret stimmen, zeigt erst eine echte Anmeldung.
 - **Active Directory:** an/aus, Server (einer oder mehrere), LDAPS (636) oder StartTLS (389), CA-Zertifikat (PEM,
   optional), Lesekonto und Kennwort, Suchbasis, Gruppe (optional, auch verschachtelt), Feld der Telefonnummer (Standard
@@ -54,7 +54,7 @@ passender Anschluss“, „Zuordnung wieder aus dem AD“ und „Bindung an Pock
 - Dokument `anmeldung-oidc` und Dokument `anmeldung-ad`: Einstellungen. Secret und Kennwort verschlüsselt mit
   `geheim.Geheim` und demselben Schlüssel wie die Leitungen; die API liefert nur „gesetzt“. Ein leeres Feld lässt den
   Wert unverändert.
-- `cme-users`, je Benutzer zusätzlich: `name`, `ad` (objectGUID, Nummer wie im AD), `zuordnung` (`ad` oder `hand`),
+- `telrise-users`, je Benutzer zusätzlich: `name`, `ad` (objectGUID, Nummer wie im AD), `zuordnung` (`ad` oder `hand`),
   `gesperrt`, `sub` (Pocket ID) und `numbers_gesperrt` (siehe unten). `numbers` bleibt die gültige Liste, alle
   bisherigen Leser bleiben unverändert.
 - `portal.users_put` löscht Einträge ohne Nummer heute ganz. Einträge mit `ad` oder `sub` bleiben künftig stehen.
@@ -95,9 +95,9 @@ Telefons ist Sache des Administrators. Das Protokoll nennt nur Zahlen, keine Nam
 
 - `auth.py` liest die Pocket-ID-Einstellungen aus der Datenbank und baut den Client bei einer Änderung neu auf, ohne
   Neustart. Ausschalten beendet alle Sitzungen über Pocket ID.
-- Die Callback-Adresse folgt der Adresse, unter der der Browser cme-web geöffnet hat, sonst fehlt nach der Rückkehr das
+- Die Callback-Adresse folgt der Adresse, unter der der Browser telrise geöffnet hat, sonst fehlt nach der Rückkehr das
   Sitzungs-Cookie. Pocket ID lässt nur dort eingetragene Adressen zu. Die Karte zeigt die aktuelle und, falls
-  abweichend, die zu `CME_PUBLIC_URL`.
+  abweichend, die zu `TELRISE_PUBLIC_URL`.
 - **Mit aktivem AD** kommt nur hinein, wer abgeglichen und nicht gesperrt ist, auch Administratoren. Ohne AD gilt die
   erlaubte Gruppe; ist keine gesetzt, kommt jeder hinein, den Pocket ID anmeldet.
 - **Bindung:** Die erste Anmeldung merkt sich die Kennung (`sub`) des Pocket-ID-Kontos. Ein anderes Konto mit derselben
@@ -130,7 +130,7 @@ Zahl. Wer das nicht will, begrenzt den Abgleich auf eine Gruppe oder die Anrufer
   Sitzung, Adresse von außen, `admin` bei totem Pocket ID. Kein Geheimnis in Antworten und Protokoll.
 - CME-Betrieb: Routen fehlen, vorhandene Tests unverändert grün.
 - Im Browser: beide Karten und der Tab Benutzer. Danach auf „telefon“ gegen das echte AD und das echte Pocket ID; die
-  Zugangsdaten trägt Thomas selbst in der Oberfläche ein.
+  Zugangsdaten trägt Max selbst in der Oberfläche ein.
 
 ## Entscheidungen von mir
 

@@ -120,14 +120,14 @@ def ami_verbindung():
     from voicemail import AMI
     secret = os.environ.get("VM_AMI_SECRET", "")
     return AMI(os.environ.get("VM_AMI_HOST", "asterisk"), int(os.environ.get("VM_AMI_PORT", "5038")),
-               os.environ.get("VM_AMI_USER", "cmeweb"), secret) if secret else None
+               os.environ.get("VM_AMI_USER", "telrise"), secret) if secret else None
 
 
 def ereignisse():
     """Ständige Verbindung zu Asterisk (gehaltene Gespräche)"""
     from ami import AMI
     return AMI(os.environ.get("VM_AMI_HOST", "asterisk"), int(os.environ.get("VM_AMI_PORT", "5038")),
-               os.environ.get("VM_AMI_USER", "cmeweb"), os.environ.get("VM_AMI_SECRET", ""))
+               os.environ.get("VM_AMI_USER", "telrise"), os.environ.get("VM_AMI_SECRET", ""))
 
 
 def _name(d: dict) -> str:
@@ -316,7 +316,7 @@ class ErsatzZentrale:
             return frozenset(self.aktiv)
 
     def stand(self) -> dict:
-        """Zum Speichern (AsteriskAnlage._ersatz_speichern): übersteht einen Neustart von cme-web"""
+        """Zum Speichern (AsteriskAnlage._ersatz_speichern): übersteht einen Neustart von telrise"""
         with self.lock:
             return {"aktiv": sorted(self.aktiv), "freigabe": {str(l): t for l, t in sorted(self.freigabe.items())},
                     "stabil_seit": self.stabil_seit}
@@ -338,7 +338,7 @@ ERSATZ = ErsatzZentrale()
 def ersatz_takt(jetzt: float, tunnel_seit: float | None, kandidaten: set[int] | None = None,
                 zustand: ErsatzZentrale | None = None) -> set[int]:
     """IDs der Leitungen, die die Zentrale gerade selbst anmeldet (ErsatzZentrale.takt; Standard: der Zustand von
-    cme-web, kandidaten = die bisherigen)"""
+    telrise, kandidaten = die bisherigen)"""
     z = zustand or ERSATZ
     return z.takt(jetzt, tunnel_seit, z.angemeldet() if kandidaten is None else set(kandidaten))
 
@@ -445,9 +445,9 @@ class AsteriskAnlage:
                                    menues=[self._menue_zeile(m, namen) for m in alle("SELECT * FROM menue ORDER BY id")])
 
     def jitsi_raeume(self) -> list[dict]:
-        """Jitsi-Räume mit Nummer aus dem Dokument cme-jitsi (Tab Jitsi), jid = Raum@MUC"""
+        """Jitsi-Räume mit Nummer aus dem Dokument telrise-jitsi (Tab Jitsi), jid = Raum@MUC"""
         import jitsi
-        s = self.db.get("cme-jitsi", {})
+        s = self.db.get("telrise-jitsi", {})
         s = s if isinstance(s, dict) else {}
         muc = str(s.get("muc") or "")
         return [{"number": str(x["number"]), "jid": jitsi.room_jid(str(x.get("room") or ""), muc), "name": str(x.get("name") or ""),
@@ -455,8 +455,8 @@ class AsteriskAnlage:
                 for x in s.get("rooms") or [] if isinstance(x, dict) and x.get("number") and x.get("room")]
 
     def aufnahme_daten(self) -> dict:
-        """Einstellungen der Aufzeichnung für den Wählplan (Dokument cme-recording, ohne CME standardmäßig aus)"""
-        s = self.db.get("cme-recording", {})
+        """Einstellungen der Aufzeichnung für den Wählplan (Dokument telrise-recording, ohne CME standardmäßig aus)"""
+        s = self.db.get("telrise-recording", {})
         s = s if isinstance(s, dict) else {}
         ids = []
         for x in s.get("leitungen") or []:
@@ -474,7 +474,7 @@ class AsteriskAnlage:
         if not (a["enabled"] and a["mode"] == "always" and a["notice"]) or a["ansage"] or not self.aufnahmen:
             return
         import recording
-        tts = self.db.get("cme-recording", {}).get("notice_tts")
+        tts = self.db.get("telrise-recording", {}).get("notice_tts")
         tts = tts if isinstance(tts, dict) else {}
         try:
             self.aufnahmen.notice(recording.DEFAULT_NOTICE, tts.get("voice"), tts.get("speed"))
@@ -595,7 +595,7 @@ class AsteriskAnlage:
                 out[l["id"]] = rand_leitung_zustand(l, out.get(l["id"], ""), tunnel, meldung, l["id"] in im_ersatz, jetzt)
 
     def einstellungen(self) -> dict:
-        e = self.db.get("cme-anlage", {})
+        e = self.db.get("telrise-anlage", {})
         return {"hinweis_ruf": e.get("hinweis_ruf", True) is not False, "amt": e.get("amt") is True,
                 "fuer_nummer": e.get("fuer_nummer") if e.get("fuer_nummer") in ("durchwahl", "ganz", "aus") else "durchwahl"}
 
@@ -605,17 +605,17 @@ class AsteriskAnlage:
                                if x in v["cisco"]},
                                   "leitungen": [{"nummer": l["nummer"], "name": l["name"]} for _, l in zusatzleitungen({k: v})]}
                     if v.get("cisco") else {})}
-                for k, v in sorted(self.db.get("cme-phoneapp-mobile", {}).items()) if v.get("number") == nummer]
+                for k, v in sorted(self.db.get("telrise-phoneapp-mobile", {}).items()) if v.get("number") == nummer]
 
     def telefone(self) -> dict[str, str]:
         """Tischtelefon -> Nummer; weitere Leitungen eines Cisco-Telefons unter ihrem eigenen Namen"""
-        m = self.db.get("cme-phoneapp-mobile", {})
+        m = self.db.get("telrise-phoneapp-mobile", {})
         return {**{k: v.get("number", "") for k, v in m.items() if v.get("art") == "telefon"},
                 **{l["name"]: l["nummer"] for _, l in zusatzleitungen(m)}}
 
     def leitungen_am_telefon(self, nummer: str) -> list[dict]:
         """Cisco-Telefone, an denen die Nummer eine weitere Leitung ist"""
-        return [{"geraet": g, "name": l["name"]} for g, l in zusatzleitungen(self.db.get("cme-phoneapp-mobile", {}))
+        return [{"geraet": g, "name": l["name"]} for g, l in zusatzleitungen(self.db.get("telrise-phoneapp-mobile", {}))
                 if l["nummer"] == nummer]
 
     def nachrichtenstand(self, nummern: list[str]) -> tuple[int, int]:
@@ -671,7 +671,7 @@ class AsteriskAnlage:
                 self.meldung = "" if not self.offen or self.ami or self.demo else "VM_AMI_SECRET ist nicht gesetzt, Asterisk lädt Änderungen nicht."
             except OSError as e:
                 self.offen = self.offen or {"extensions_anlage.conf"}      # damit nachholen() es wieder versucht
-                self.meldung = f"Asterisk hat die Änderung noch nicht übernommen ({e}). cme-web versucht es weiter."
+                self.meldung = f"Asterisk hat die Änderung noch nicht übernommen ({e}). telrise versucht es weiter."
                 print(f"Anlage: {self.meldung}", flush=True)
         self.leitungen_schreiben()
 
@@ -810,7 +810,7 @@ class AsteriskAnlage:
                       f"hinaus ({', '.join(str(i) for i in sorted(direkt ^ self._direkt))})", flush=True)
             self._direkt = direkt
             self.ersatz_anwenden(vorher, frozenset(jetzt_an))
-        # erst nach dem Abmelden: Stirbt cme-web dazwischen, gilt die Leitung beim Start noch als im Ersatz und wird im
+        # erst nach dem Abmelden: Stirbt telrise dazwischen, gilt die Leitung beim Start noch als im Ersatz und wird im
         # nächsten Takt sauber abgegeben (erst abmelden, dann ersatz_aktiv noch ERSATZ_FREIGABE s)
         self._ersatz_speichern()
 
@@ -996,7 +996,7 @@ class AsteriskAnlage:
                 t = "+" + t
             nr = waehlplan.e164(t, vorwahl)
             if not RE_E164.fullmatch(nr):
-                raise AnlageError(f"Rufnummern: {roh.strip()} ist keine Rufnummer (mit Vorwahl, z. B. +4961871111 oder 06187 1111).")
+                raise AnlageError(f"Rufnummern: {roh.strip()} ist keine Rufnummer (mit Vorwahl, z. B. +4930271111 oder 03027 1111).")
             if nr not in aus:
                 aus.append(nr)
         if len(aus) > 1000:
@@ -1038,7 +1038,7 @@ class AsteriskAnlage:
         e164 = str(b.get("rufnummer") or "").strip()
         if e164:
             if not RE_E164.fullmatch(e164):
-                raise AnlageError("Rufnummer: mit Landesvorwahl, zum Beispiel +4961871111.")
+                raise AnlageError("Rufnummer: mit Landesvorwahl, zum Beispiel +4930271111.")
             r = next((r for r in d.rufnummern if r["e164"] == e164), None)
             if r and r["ziel"] != key and b.get("umziehen") is not True:
                 raise AnlageError(f"Die Rufnummer {e164} gehört schon zu {r['ziel']}.")
@@ -1055,7 +1055,7 @@ class AsteriskAnlage:
 
     def _rufnummer(self, c, d: waehlplan.Daten, key: str, b: dict, neu: bool) -> None:
         if not RE_E164.fullmatch(key):
-            raise AnlageError("Rufnummer: mit Landesvorwahl, zum Beispiel +4961871111.")
+            raise AnlageError("Rufnummer: mit Landesvorwahl, zum Beispiel +4930271111.")
         if not neu:
             self._vorhanden(d.rufnummern, "e164", key, "Die Rufnummer")
         elif any(r["e164"] == key for r in d.rufnummern):
@@ -1064,7 +1064,7 @@ class AsteriskAnlage:
         neue = key if neu else str(b.get("nummer") or "").strip() or key
         if neue != key:
             if not RE_E164.fullmatch(neue):
-                raise AnlageError("Rufnummer: mit Landesvorwahl, zum Beispiel +4961871111.")
+                raise AnlageError("Rufnummer: mit Landesvorwahl, zum Beispiel +4930271111.")
             if any(r["e164"] == neue for r in d.rufnummern):
                 raise AnlageError(f"Die Rufnummer {neue} gibt es schon.")
         l = self._leitung_fuer(d, neue, b, key)
@@ -1312,7 +1312,7 @@ class AsteriskAnlage:
             elif art == "standort":
                 werte = {"name": _name(b), "vorwahl": str(b.get("vorwahl") or "").strip().removeprefix("0")}
                 if not re.fullmatch(r"([1-9][0-9]{1,4})?", werte["vorwahl"]):
-                    raise AnlageError("Vorwahl: nur Ziffern, zum Beispiel 06187.")
+                    raise AnlageError("Vorwahl: nur Ziffern, zum Beispiel 03027.")
                 alt = {} if key == "neu" else self._vorhanden(d.standorte, "id", self._id(key), "Den Standort")
                 # Art nur beim Anlegen: standort (Standort, ggf. mit Proxy) oder rand (Rand-Proxy, höchstens einer)
                 st_art = b.get("art", alt.get("art", "standort"))
@@ -1513,10 +1513,10 @@ class AsteriskAnlage:
 
     def _aus_aufzeichnung(self, leitung: int) -> None:
         """Eine gelöschte Leitung verschwindet aus den aufgezeichneten, sonst wäre eine spätere mit derselben ID gleich dabei"""
-        s = self.db.get("cme-recording", {})
+        s = self.db.get("telrise-recording", {})
         if isinstance(s, dict) and leitung in [x for x in s.get("leitungen") or [] if isinstance(x, int)]:
             s["leitungen"] = [x for x in s["leitungen"] if x != leitung]
-            self.db.put("cme-recording", s)
+            self.db.put("telrise-recording", s)
 
     def postfach_leeren(self, nummer: str) -> str:
         """Nachrichten und Ansagen eines gelöschten Postfachs entfernen, sonst bekäme sie der Nächste mit dieser Nummer.
@@ -1585,7 +1585,7 @@ def aufnahme_registrieren(app, an: AsteriskAnlage, demo: bool, cfgdir: Path, ver
     """Aufzeichnung im Tab Aufzeichnung: derselbe Tab und dieselbe API wie mit CME, der Treiber ist aufnahme.Aufnahmen"""
     import aufnahme
     import recording
-    recdir = Path(tempfile.gettempdir()) / "cme-web-demo-rec" if demo else Path(os.environ.get("VM_REC_DIR", "/data/recordings"))
+    recdir = Path(tempfile.gettempdir()) / "telrise-demo-rec" if demo else Path(os.environ.get("VM_REC_DIR", "/data/recordings"))
     an.aufnahmen = aufnahme.Aufnahmen(
         verbindung, an.db, cfgdir, an.sprache, aufnahme.eingang_pfad(), recdir,
         leitungen=lambda: an.daten().leitungen, namen=lambda: {a["nummer"]: a["name"] for a in an.daten().anschluesse},
@@ -1604,7 +1604,7 @@ def aufnahme_registrieren(app, an: AsteriskAnlage, demo: bool, cfgdir: Path, ver
 
 def gateway_namen_setzen(cfgdir: Path, domains: list[str], client=None) -> bool:
     """Nach einem Zertifikat: SIP_GW_NAME und SIP_PUBLIC_DOMAIN = erster Name, über den Agent (er legt Kamailio neu an,
-    dann startet es mit WITH_EXT). Nur bei Abweichung von der Umgebung von cme-web (kommt aus .env), sonst würde jede Verlängerung Gespräche abbrechen
+    dann startet es mit WITH_EXT). Nur bei Abweichung von der Umgebung von telrise (kommt aus .env), sonst würde jede Verlängerung Gespräche abbrechen
     (ein erneuertes Zertifikat übernimmt Kamailio selbst). True, wenn der Agent gerufen wurde."""
     if not domains:
         return False
@@ -1625,14 +1625,14 @@ def gateway_namen_setzen(cfgdir: Path, domains: list[str], client=None) -> bool:
 
 def acme_haken_setzen(cfgdir: Path) -> None:
     """Nach jedem Zertifikat (und beim Start): erst die Datei für Traefik, zuletzt das Gateway (der Agent erzeugt dabei
-    auch cme-web neu, alles davor muss also schon erledigt sein)"""
+    auch telrise neu, alles davor muss also schon erledigt sein)"""
     import acme
     acme.nach_ausstellung[:] = [lambda _domains: traefik_dyn.aktualisieren(cfgdir),
                                 lambda domains: gateway_namen_setzen(cfgdir, domains)]
 
 
 class JitsiAnlage:
-    """Was jitsi.register im Betrieb ohne CME von der Anlage braucht. Räume stehen im Dokument cme-jitsi, ihre Nummern im
+    """Was jitsi.register im Betrieb ohne CME von der Anlage braucht. Räume stehen im Dokument telrise-jitsi, ihre Nummern im
     gemeinsamen Nummernraum. Fehler als JitsiError (Fehlerbehandlung des Tabs Jitsi)."""
 
     def __init__(self, an: "AsteriskAnlage"):
@@ -1666,7 +1666,7 @@ class JitsiAnlage:
 
 
 def register(app, router, demo: bool, cfgdir: Path) -> None:
-    """Ersetzt im Betrieb ohne CME den größten Teil von cme_web.create_app"""
+    """Ersetzt im Betrieb ohne CME den größten Teil von telrise.create_app"""
     import acme
     import anlage
     import phoneapp
@@ -1825,7 +1825,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
             return redirect("/einrichtung")
         # eigene Startseite, nur Kopf und Stile aus der Oberfläche der CME
         kopf = (BASE / "static" / "index.html").read_text(encoding="utf-8").split("</head>", 1)[0]
-        return (kopf.replace("<title>CME Telefonanlage</title>", "<title>Telefonanlage</title>") + "</head>\n"
+        return (kopf.replace("<title>Telrise</title>", "<title>Telefonanlage</title>") + "</head>\n"
                 + (BASE / "static" / "anlage.html").read_text(encoding="utf-8")), 200, {
             "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"}
 
@@ -1884,7 +1884,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                                                        or (k == "fuer_nummer" and v in ("durchwahl", "ganz", "aus")) for k, v in b.items()):
             raise AnlageError("Ungültige Anfrage.")
         with an.lock:
-            an.db.put("cme-anlage", {**an.db.get("cme-anlage", {}), **b})
+            an.db.put("telrise-anlage", {**an.db.get("telrise-anlage", {}), **b})
             if "amt" in b or "fuer_nummer" in b:
                 schreiben()
         return jsonify(ok=True)

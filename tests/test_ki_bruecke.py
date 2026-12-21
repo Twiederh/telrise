@@ -52,7 +52,7 @@ class Agent:
                 d = json.loads(m)
                 self.empfangen.append(d)
                 if d.get("event") == "start" and self.bereit:
-                    await ws.send(json.dumps({"event": "cme.bereit"}))
+                    await ws.send(json.dumps({"event": "telrise.bereit"}))
         except Exception:
             pass
 
@@ -118,13 +118,13 @@ def test_start_und_konfig():
     b = sitzung(agent)
     check(warte(lambda: len(agent.empfangen) >= 3), "drei Nachrichten am Agent")
     arten = [d["event"] for d in agent.empfangen[:3]]
-    check(arten == ["connected", "start", "cme.konfig"], f"Reihenfolge {arten}")
+    check(arten == ["connected", "start", "telrise.konfig"], f"Reihenfolge {arten}")
     st = agent.empfangen[1]
     check(st["start"]["streamSid"] == st["streamSid"] and st["start"]["callSid"], "streamSid und callSid")
     check(st["start"]["customParameters"] == {"anrufer": "+4917012345"}, "customParameters")
     check(st["start"]["mediaFormat"]["encoding"] == "audio/x-mulaw", "μ-law")
-    check(agent.empfangen[2]["schluessel"] == "geheim-1", "Schlüssel in cme.konfig")
-    check(all("geheim-1" not in json.dumps(d) for d in agent.empfangen[:2]), "Schlüssel nur in cme.konfig")
+    check(agent.empfangen[2]["schluessel"] == "geheim-1", "Schlüssel in telrise.konfig")
+    check(all("geheim-1" not in json.dumps(d) for d in agent.empfangen[:2]), "Schlüssel nur in telrise.konfig")
     b.stoppen()
     agent.ende()
 
@@ -314,11 +314,11 @@ def test_werkzeug_und_ergebnis():
     b = sitzung(agent)
     aufrufe = []
     b.werkzeug = aufrufe.append
-    agent.senden({"event": "cme.werkzeug", "id": "w1", "name": "verfuegbar", "argumente": {"person": "Thomas"}})
+    agent.senden({"event": "telrise.werkzeug", "id": "w1", "name": "verfuegbar", "argumente": {"person": "Thomas"}})
     check(warte(lambda: aufrufe), "Werkzeug kommt an")
     check(aufrufe[0]["name"] == "verfuegbar" and aufrufe[0]["id"] == "w1", "Inhalt des Werkzeugs")
-    b.senden({"event": "cme.ergebnis", "id": "w1", "ergebnis": {"ok": True}})
-    check(warte(lambda: agent.events("cme.ergebnis")), "Ergebnis beim Agent")
+    b.senden({"event": "telrise.ergebnis", "id": "w1", "ergebnis": {"ok": True}})
+    check(warte(lambda: agent.events("telrise.ergebnis")), "Ergebnis beim Agent")
     b.stoppen()
     agent.ende()
 
@@ -433,7 +433,7 @@ def test_ari_ereignisse_wiederverbinden():
     ari.ereignisse(erhalten.append)
     check(warte(lambda: len([e for e in erhalten if e["type"] == "StasisStart"]) == 2, 5), f"wieder verbunden {erhalten}")
     arten = [e["type"] for e in erhalten]
-    check(arten[:3] == ["StasisStart", "CMEVerbindungVerloren", "StasisStart"], f"Verlust gemeldet {arten}")
+    check(arten[:3] == ["StasisStart", "TelriseVerbindungVerloren", "StasisStart"], f"Verlust gemeldet {arten}")
     check(verbindungen[0].startswith("/ari/events?") and "app=ki-empfang" in verbindungen[0], f"Pfad {verbindungen[0]}")
     check("pw" not in verbindungen[0], "Kennwort nicht in der URL")
     ari.schliessen()

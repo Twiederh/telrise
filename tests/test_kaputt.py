@@ -12,19 +12,19 @@ def check(cond, msg):
 
 
 GUT = {
-    "cme-voicemail": {"pilot": "8123", "maxsecs": 99, "maxmsg": 50, "skip_pin": True,
+    "telrise-voicemail": {"pilot": "8123", "maxsecs": 99, "maxmsg": 50, "skip_pin": True,
                       "mailboxes": {"101": {"pin": "4711", "timeout": 20, "busy": True}}},
-    "cme-apps": {"fax": [{"id": "f1", "number": "900", "name": "Fax", "email": "x@example.de"}], "ivrs": []},
-    "cme-queues": {"queues": [], "music": [{"id": "m1", "name": "Musik", "files": []}]},
-    "cme-recording": {"enabled": False, "mode": "manual"},
-    "cme-phoneapp": {"token": "altes-token", "exec_user": "cmephone", "exec_password": "Aa1"},
+    "telrise-apps": {"fax": [{"id": "f1", "number": "900", "name": "Fax", "email": "x@example.de"}], "ivrs": []},
+    "telrise-queues": {"queues": [], "music": [{"id": "m1", "name": "Musik", "files": []}]},
+    "telrise-recording": {"enabled": False, "mode": "manual"},
+    "telrise-phoneapp": {"token": "altes-token", "exec_user": "telrise", "exec_password": "Aa1"},
     "phonebook": {"entries": [{"id": "e1", "number": "0691234567", "name": "Anna", "source": "manual"}]},
-    "cme-users": {"users": {"a@example.de": {"numbers": ["101"]}}, "seen": {}},
-    "cme-conf": {"rooms": [{"id": 7, "number": "901", "name": "Raum"}]},
+    "telrise-users": {"users": {"a@example.de": {"numbers": ["101"]}}, "seen": {}},
+    "telrise-conf": {"rooms": [{"id": 7, "number": "901", "name": "Raum"}]},
 }
 
-if len(sys.argv) > 1:       # ein Start von cme-web im eigenen Prozess
-    import cme_web, voicemail
+if len(sys.argv) > 1:       # ein Start von telrise im eigenen Prozess
+    import telrise, voicemail
 
     class Ami:
         def __init__(self, *a): pass
@@ -33,15 +33,15 @@ if len(sys.argv) > 1:       # ein Start von cme-web im eigenen Prozess
     voicemail.AMI = Ami
 
     class Router:           # kein DemoRouter: alle Startpfade wie in echt
-        def __init__(self): self.r = cme_web.DemoRouter()
+        def __init__(self): self.r = telrise.DemoRouter()
         def __getattr__(self, n): return getattr(self.r, n)
-    app = cme_web.create_app(Router())
+    app = telrise.create_app(Router())
     time.sleep(3)
     c = app.test_client()
     import db
     D = db.open_db(Path(os.environ["VM_CONFIG_DIR"]))
     def ruf(m, url, **kw):
-        r = getattr(c, m)(url, headers={"X-CME-Request": "1"}, **kw)
+        r = getattr(c, m)(url, headers={"X-Telrise-Request": "1"}, **kw)
         return [r.status_code, r.get_json()]
     out = {"vm_speichern": ruf("put", "/api/voicemail/settings", json={"pilot": "8123", "maxsecs": 60, "maxmsg": 9}),
            "vm": ruf("get", "/api/voicemail"), "queues": ruf("get", "/api/queues"), "vmapps": ruf("get", "/api/vmapps"),
@@ -57,7 +57,7 @@ if len(sys.argv) > 1:       # ein Start von cme-web im eigenen Prozess
 d = Path(tempfile.mkdtemp())
 cfg = d / "cfg"
 cfg.mkdir()
-env = {**os.environ, "CME_DEMO": "", "VM_CONFIG_DIR": str(cfg), "VM_SPOOL_DIR": str(d / "spool"), "VM_REC_DIR": str(d / "rec"),
+env = {**os.environ, "TELRISE_DEMO": "", "VM_CONFIG_DIR": str(cfg), "VM_SPOOL_DIR": str(d / "spool"), "VM_REC_DIR": str(d / "rec"),
        "PHONEAPP_DATA_DIR": str(d / "push"), "CME_HOST": "127.0.0.1", "VM_HOST_IP": "127.0.0.1", "VM_AMI_SECRET": "x"}
 
 
@@ -76,9 +76,9 @@ o = start()
 check(o["broken"] == sorted(f"{n}.json" for n in GUT), f"alle kaputten Dateien gemeldet {o['broken']}")
 check([n for n, b in vorher.items() if (cfg / n).read_bytes() != b] == [], "kaputte Dateien und mailboxes.conf unverändert")
 check(not any(o["docs"].values()), f"keine Vorgaben in der Datenbank {o['docs']}")
-check(o["vm_speichern"][0] >= 400 and "cme-voicemail.json" in o["vm_speichern"][1]["error"], f"Voicemail speichern abgelehnt {o['vm_speichern']}")
+check(o["vm_speichern"][0] >= 400 and "telrise-voicemail.json" in o["vm_speichern"][1]["error"], f"Voicemail speichern abgelehnt {o['vm_speichern']}")
 check(all(o[k][0] >= 400 for k in ("vm", "queues", "vmapps", "pb", "user", "app")), "kein Tab tut, als wäre er leer und speicherbar")
-check(o["users"][0] == 500 and "cme-apps.json" in o["users"][1]["error"], "Tab Benutzer (Faxnummern) nennt die Datei")
+check(o["users"][0] == 500 and "telrise-apps.json" in o["users"][1]["error"], "Tab Benutzer (Faxnummern) nennt die Datei")
 check(all(any(f"{n}.json" in e for e in o["errors"]) for n in GUT), f"Warnung in der Oberfläche {o['errors'][:1]}")
 
 for n, v in GUT.items():

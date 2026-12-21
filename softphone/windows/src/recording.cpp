@@ -1,5 +1,5 @@
 // recording.cpp – Aufnahme-Knopf für das laufende Gespräch (wie RecordingController.swift):
-//   1. Externe Gespräche: cme-recorder (SIPREC am Trunk) – Ein/Aus über cme-web, für Softphone und Tischtelefon.
+//   1. Externe Gespräche: telrise-recorder (SIPREC am Trunk) – Ein/Aus über telrise, für Softphone und Tischtelefon.
 //   2. Interne Gespräche im Softphone: lokale Aufnahme in der App (WAV), wenn in den Einstellungen eingeschaltet.
 #include "features.h"
 #include "app.h"
@@ -31,7 +31,7 @@ void FallbackLocal()
 		g_state.id.clear();
 		g_state.on = false;
 		if (g_state.message.empty())
-			g_state.message = g_localCall.empty() ? "Aufnahme nur bei externen Gesprächen (cme-recorder)"
+			g_state.message = g_localCall.empty() ? "Aufnahme nur bei externen Gesprächen (telrise-recorder)"
 			                                      : "Lokale Aufnahme ist ausgeschaltet";
 	}
 }
@@ -39,7 +39,7 @@ void FallbackLocal()
 void Poll()
 {
 	g_lastPoll = GetTickCount64();
-	if (!g_settings.hasCmeWeb() || g_ext.empty()) {
+	if (!g_settings.hasTelrise() || g_ext.empty()) {
 		FallbackLocal();
 		return;
 	}
@@ -79,7 +79,7 @@ std::wstring RecordingsFolder()
 	PWSTR music = nullptr;
 	std::wstring dir;
 	if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Music, KF_FLAG_CREATE, nullptr, &music)))
-		dir = std::wstring(music) + L"\\CME Phone Aufnahmen";
+		dir = std::wstring(music) + L"\\Telrise Softphone Aufnahmen";
 	else
 		dir = g_app.dataDir + L"\\Aufnahmen";
 	CoTaskMemFree(music);
@@ -143,7 +143,7 @@ void RecordingToggle()
 					g_state.message = r.error;
 					Log("Aufnahme: " + r.error);
 				} else {
-					Log(std::string("Aufnahme (cme-recorder) ") + (want ? "ein" : "aus"));
+					Log(std::string("Aufnahme (telrise-recorder) ") + (want ? "ein" : "aus"));
 				}
 				ToastUpdate();
 			});

@@ -33,11 +33,11 @@
     const certTxt = c
       ? `${badge(c.days > 30 ? "ok" : c.days > 7 ? "warn" : "bad", `gültig bis ${day(c.until)} (${c.days} Tage)`)}
          <span class="mono">${esc(c.names.join(", "))}</span> <span class="muted">${esc(c.issuer)}</span>`
-      : badge("neutral", A.http_moeglich ? "noch keins" : "noch keins von cme-web – Kamailio nutzt das Zertifikat von Traefik");
+      : badge("neutral", A.http_moeglich ? "noch keins" : "noch keins von telrise – Kamailio nutzt das Zertifikat von Traefik");
     // HTTP-Prüfung nur in der Installation (eigener Traefik auf Port 80, TRAEFIK_IP gesetzt)
     const http = A.http_moeglich && s.methode === "http";
     const haken = st.haken ? `<div class="msg bad" style="display:block">Warnung: Das Zertifikat ist da, aber die Nachbearbeitung
-      (Traefik, SIP-Gateway) meldete: ${esc(st.haken)}. Sie wird beim nächsten Start von cme-web und alle 6 Stunden wiederholt.</div>` : "";
+      (Traefik, SIP-Gateway) meldete: ${esc(st.haken)}. Sie wird beim nächsten Start von telrise und alle 6 Stunden wiederholt.</div>` : "";
     const run = st.running ? badge("warn", `${esc(st.action)} läuft …`)
       : st.ok === true ? badge("ok", "zuletzt erfolgreich") : st.ok === false ? badge("bad", "zuletzt fehlgeschlagen") : "";
     b.innerHTML = `
@@ -84,7 +84,7 @@
         <div class="msg" id="m-ac"></div>
         ${st.log ? `<details ${st.ok === false ? "open" : ""}><summary>Protokoll von lego</summary>
           <pre class="mono" style="white-space:pre-wrap;font-size:11.5px;max-height:260px;overflow:auto">${esc(st.log)}</pre></details>` : ""}
-        ${A.lego ? "" : `<div class="msg bad" style="display:block">lego fehlt im Image von cme-web.</div>`}
+        ${A.lego ? "" : `<div class="msg bad" style="display:block">lego fehlt im Image von telrise.</div>`}
       </form>`;
     const f = $("#f-ac");
     f.provider.onchange = () => {
@@ -95,8 +95,8 @@
       const h = f.methode.value === "http";
       $("#ac-dns").style.display = h ? "none" : "";
       $("#ac-weg").textContent = h
-        ? "Ausgestellt wird per HTTP-Challenge: Let's Encrypt ruft über Port 80 eine Datei unter /.well-known/acme-challenge/ ab, Traefik reicht sie an cme-web weiter. Jeder Name muss auf diese Anlage zeigen."
-        : "Ausgestellt wird per DNS-Challenge: cme-web legt beim DNS-Anbieter kurz einen TXT-Eintrag _acme-challenge an – dafür sind keine Ports nötig. Alle Namen müssen beim selben Anbieter liegen.";
+        ? "Ausgestellt wird per HTTP-Challenge: Let's Encrypt ruft über Port 80 eine Datei unter /.well-known/acme-challenge/ ab, Traefik reicht sie an telrise weiter. Jeder Name muss auf diese Anlage zeigen."
+        : "Ausgestellt wird per DNS-Challenge: telrise legt beim DNS-Anbieter kurz einen TXT-Eintrag _acme-challenge an – dafür sind keine Ports nötig. Alle Namen müssen beim selben Anbieter liegen.";
     };
     f.methode.onchange = dnsFelder;
     dnsFelder();

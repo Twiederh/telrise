@@ -7,3 +7,4 @@ local.properties
 app/src/main/jniLibs/
 .cxx/
 app/google-services.json
+lokal.properties

@@ -18,18 +18,18 @@ Stand 18.12.2026, Branch `ki-empfang`. Entwurf `2026-12-18-ki-empfang-design.md`
   `ki-agent`, Profil `ki`). Modul aus oder kein `ARI_PASS`: der Wählplan geht an Stasis vorbei in den Rückfall
   (Ansage, Postfach der Rückfall-Person).
 - **Asterisk** (`extensions.conf` `[ki-empfang]`, `[ki-geraet]`, `[ki-ansage]`, ARI in `http.conf`/`ari.conf`,
-  Port 8088 nur im Docker-Netz): Stasis-App `ki-empfang`, cme-web (`ari.py`, `ki_empfang.py`) nimmt den Anruf
+  Port 8088 nur im Docker-Netz): Stasis-App `ki-empfang`, telrise (`ari.py`, `ki_empfang.py`) nimmt den Anruf
   an, External Media (μ-law, RTP an `KI_RTP_HOST`), Ton per WebSocket an den Agenten (`ki_bruecke.py`,
-  Twilio-Media-Streams-Format plus `cme.konfig`, `cme.bereit`, `cme.werkzeug`, `cme.ergebnis`).
-- **Agent** (`ki_agent.py`, Pipecat 1.19.0, FastAPI/uvicorn, eigener Container aus dem cme-web-Image, kein Port
-  nach außen): Werkzeuge `verfuegbar`, `zu_hause`, `handy`, `nachricht`; Schlüssel kommt je Anruf von cme-web.
+  Twilio-Media-Streams-Format plus `telrise.konfig`, `telrise.bereit`, `telrise.werkzeug`, `telrise.ergebnis`).
+- **Agent** (`ki_agent.py`, Pipecat 1.19.0, FastAPI/uvicorn, eigener Container aus dem telrise-Image, kein Port
+  nach außen): Werkzeuge `verfuegbar`, `zu_hause`, `handy`, `nachricht`; Schlüssel kommt je Anruf von telrise.
 - **Durchstellen**: `continue` in `[ki-empfang]` Marke `weiter`, Dial mit Pre-Dial `b(ki-geraet^s^1(<nur>))`, das
-  `X-CME-Nur: telefone|apps` setzt; Kamailio (`route KI_NUR`, htable `kinur`) lässt dann nur Tischtelefone bzw. nur
-  Apps klingeln (App = Contact mit `pn-provider=` oder `cme-srtp=1`), entfernt die Kopfzeile von Geräten
+  `X-Telrise-Nur: telefone|apps` setzt; Kamailio (`route KI_NUR`, htable `kinur`) lässt dann nur Tischtelefone bzw. nur
+  Apps klingeln (App = Contact mit `pn-provider=` oder `telrise-srtp=1`), entfernt die Kopfzeile von Geräten
   (`GERAET_HDR`). Handy mit Ankündigung: `U(ki-ansage)`, Taste 1 verbindet, sonst `BUSY` → Werkzeug-Ergebnis
   `abgelehnt`; nicht angenommen → `nicht_angenommen`. Scheitert das Durchstellen, kehrt der Kanal per
   `Stasis(ki-empfang,zurueck,${DIALSTATUS})` zum Agenten zurück (Anrufer wieder in der Bridge).
-- **Verbunden** erkennt cme-web an `ChannelVarset BRIDGEPEER` (Gegenüber nicht `UnicastRTP/…`): Dann stoppt der
+- **Verbunden** erkennt telrise an `ChannelVarset BRIDGEPEER` (Gegenüber nicht `UnicastRTP/…`): Dann stoppt der
   Agent, das Gespräch zählt nicht mehr bei „gleichzeitig“.
 - Keine Aufnahme: `KEINE_AUFNAHME` vor dem KI-Empfang (keine Ansage, kein MixMonitor, auch nach dem Durchstellen).
 
@@ -59,7 +59,7 @@ Stand 18.12.2026, Branch `ki-empfang`. Entwurf `2026-12-18-ki-empfang-design.md`
   Ankündigung, Taste 1 → verbunden, Ton beidseitig, Auflegen beendet die App; KE5 keine Taste → nach 10 s
   abgelehnt, zurück beim Agenten (Ton), `nachricht` → Postfach; KE6 Agent tot → Rückfall binnen 5 s; KE7
   aufgezeichnete Leitung → keine Ansage, keine Aufnahme; KE8 Regeln (Termin, unbekannte Person); KE9 gefälschtes
-  `X-CME-Nur` vom Gerät wirkungslos; KE10 durchgestelltes Gespräch halten, App holt mit `*8`.
+  `X-Telrise-Nur` vom Gerät wirkungslos; KE10 durchgestelltes Gespräch halten, App holt mit `*8`.
   KE1–KE10 zusammen mit KE4 und KE5 wiederholt: 12/12, Asterisk ohne Neustart, kein FRACK.
   Voller Lauf: 178/178, rc 0; `OHNE_EXT=1` 5/5, `OHNE_STANDORTE=1` 11/11.
 - Installation (`tests/installation/los.sh`): I1–I16 grün nach 992 s, rc 0 (Modul `ki` dabei nicht eingeschaltet).
@@ -69,7 +69,7 @@ Stand 18.12.2026, Branch `ki-empfang`. Entwurf `2026-12-18-ki-empfang-design.md`
 ## Nicht geprüft
 
 - Echtes Sprachmodell (OpenAI Realtime, Gemini Live): Antwortzeit, Verständlichkeit, ob das Modell die Werkzeuge
-  wie gedacht aufruft, Kosten je Anruf. Probeanruf je Modell mit echtem Schlüssel steht aus (nur mit Thomas).
+  wie gedacht aufruft, Kosten je Anruf. Probeanruf je Modell mit echtem Schlüssel steht aus (nur mit Max).
 - Echte Leitung (-1280), echtes iPhone mit Ankündigung und Push, Petras App.
 - Echtes Home Assistant (Entitäten `person.*`), echter Kalender im Zusammenspiel.
 - Installation mit Modul `ki` auf einem echten Server; nach einem Update durch den Agenten fehlt `ARI_PASS` in der

@@ -33,7 +33,7 @@ TYP_NAME = {t: "ATA 191/192" if t == "ata" else f"Cisco {t}" for t in cisco_web.
 
 
 def firmware_fuer(load):
-    """Telefontypen einer Firmware zum Anzeigen. Auch Geräte, die cme-web nicht einrichtet (ATA 190, 3905): nur der Name,
+    """Telefontypen einer Firmware zum Anzeigen. Auch Geräte, die telrise nicht einrichtet (ATA 190, 3905): nur der Name,
     zuweisen lässt sie sich nicht."""
     typen = cisco_web.firmware_typen(load + ".loads")
     if typen:

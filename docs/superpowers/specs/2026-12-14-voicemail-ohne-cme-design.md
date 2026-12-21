@@ -1,12 +1,12 @@
 # Voicemail im Betrieb ohne CME
 
 Stand 14.12.2026, Teilprojekt 3, Teil A, erster Schritt. Gilt nur für `ANLAGE=asterisk`.
-Weg 1 ist mit Thomas abgestimmt. Mit **(Vorschlag)** markierte Punkte sind noch nicht einzeln besprochen.
+Weg 1 ist mit Max abgestimmt. Mit **(Vorschlag)** markierte Punkte sind noch nicht einzeln besprochen.
 
 ## Worum es geht
 
 Ein Anruf, den niemand annimmt, endet heute nach 60 s ohne Ergebnis. Künftig kann der Anrufer eine Nachricht
-hinterlassen, und der Angerufene hört sie in der App, am Tischtelefon oder per E-Mail. Zuerst läuft das bei Thomas, es
+hinterlassen, und der Angerufene hört sie in der App, am Tischtelefon oder per E-Mail. Zuerst läuft das bei Max, es
 soll aber für jede Anlage ohne CME passen. Ansagemenü, Konferenzen und Aufzeichnung bekommen je einen eigenen Entwurf.
 
 **Fertig ist es, wenn** ein verpasster Anruf von einer Leitung im Postfach landet und in der App, am Gigaset und per
@@ -89,23 +89,23 @@ Anschluss 21 · Empfang
    E-Mail sind mit der CME erprobt. `voicemail.py` bleibt dort fast unberührt. Preis: zwei Verwaltungen.
 2. Die heutige Voicemail-Seite für beide Betriebsarten umbauen. Eine Seite, aber sie fragt überall den Router ab, und der
    Umbau träfe die laufende Anlage.
-3. Eigene Voicemail in cme-web. Volle Freiheit, aber Menü, Anzeige und E-Mail müssten neu entstehen.
+3. Eigene Voicemail in telrise. Volle Freiheit, aber Menü, Anzeige und E-Mail müssten neu entstehen.
 
 ## Aufbau
 
 - **Nachrichten (gemeinsam):** Lesen, Pfadprüfung, Verschieben und Löschen kommen aus `voicemail.py` in ein eigenes Modul,
   das beide Betriebsarten benutzen. Das ist die einzige Änderung an der CME-Seite, vorher durch Tests abgesichert.
-- **Verwaltung (neu):** Tabelle `postfach` (Nummer, PIN, Klingelzeit, E-Mail, eingeschaltet). cme-web schreibt daraus
+- **Verwaltung (neu):** Tabelle `postfach` (Nummer, PIN, Klingelzeit, E-Mail, eingeschaltet). telrise schreibt daraus
   `cme/mailboxes.conf` und den Wählplan und lädt nur `app_voicemail` und den Wählplan neu.
 - **Anschluss an Apps und Benutzerseite:** Im Betrieb ohne CME füllt die Verwaltung `app.config["VOICEMAIL"]` wie
   `voicemail.py`. Neu ist darin, dass zu einer Nummer mehrere Postfächer gehören können. Ohne diese Angabe gilt das
   bisherige eine Postfach. `phoneapp.py` prüft weiter bei jedem Zugriff, ob das Postfach zur Nebenstelle gehört.
 - **Wählplan:** Nach dem Klingeln entscheidet der Grund des Endes über das Postfach. Feste Teile stehen wie bisher in
-  `etc-anlage/extensions.conf`, cme-web schreibt nur die Daten.
+  `etc-anlage/extensions.conf`, telrise schreibt nur die Daten.
 - **Knopf „Voicemail“:** Die App antwortet mit 302 auf die Voicemail-Nummer, hier `*98`. Kamailio macht daraus in
   diesem Betrieb ein 603. Das beendet das Klingeln aller Geräte der Nummer, und Asterisk nimmt das Postfach. Das Ziel im
   302 wird nie benutzt, ein Gerät kann also keinen Anruf beliebig umleiten.
-- **Nachrichtenanzeige:** cme-web hört die Änderungen über AMI mit, zählt eigenes Postfach und Gruppen zusammen und lässt
+- **Nachrichtenanzeige:** telrise hört die Änderungen über AMI mit, zählt eigenes Postfach und Gruppen zusammen und lässt
   Asterisk ein NOTIFY (`message-summary`) schicken. Kamailio reicht es nur an Tischtelefone weiter, heute beantwortet
   es solche Anfragen selbst mit 200.
 - **Stack:** `anlage-web` bekommt das Volume `spool`. Mailserver und `WHISPER_URL` kommen als Variablen in
@@ -116,7 +116,7 @@ Anschluss 21 · Empfang
 
 - `kamailio.cfg` bleibt ohne `WITH_ASTERISK` Zeile für Zeile gleich (`tests/test_kamailio_cfg.py`).
 - Asterisk lädt Module einzeln (`autoload=no`). Fehlt eins, scheitert der Wählplan leise; `los.sh` sucht danach.
-- Nur cme-web schreibt in die Datenbank. Bestehende Datenbanken bekommen die Tabelle beim Start.
+- Nur telrise schreibt in die Datenbank. Bestehende Datenbanken bekommen die Tabelle beim Start.
 - Die PIN muss Asterisk im Klartext lesen, wie heute mit der CME. Sie steht nie im Protokoll.
 - Keine `.github/workflows` ändern. Keine Anrufe über die sipgate-Anmeldung der CME, 110/112 nur am simulierten Amt.
 
@@ -125,7 +125,7 @@ Anschluss 21 · Empfang
 1. Beendet das 603 aus dem 302 wirklich das Klingeln auf allen Geräten, auch auf iPhones, die nach dem Push noch nicht
    angemeldet waren?
 2. Zeigt das Gigaset N610 das NOTIFY an, das ohne eigenes Abo kommt? Falls es ein Abo verlangt, kommt der Befund zu
-   Thomas, bevor mehr gebaut wird. Alles andere hängt davon nicht ab.
+   Max, bevor mehr gebaut wird. Alles andere hängt davon nicht ab.
 
 ## Prüfen
 
@@ -134,10 +134,10 @@ Anschluss 21 · Empfang
   falsche PIN, Anrufer von draußen auf `*98`, Anzeige an und aus, Nachrichten nach einem Neustart noch da.
 - Python-Tests: Zugriff auf fremde Postfächer, Gruppen, Löschen eines Anschlusses, PIN nie in der Antwort; Voicemail mit
   CME unverändert.
-- Echt, mit Thomas: verpasster Anruf über die Deutsche Giganetz, Abruf auf iPhone, Mac und Gigaset, E-Mail.
+- Echt, mit Max: verpasster Anruf über die Deutsche Giganetz, Abruf auf iPhone, Mac und Gigaset, E-Mail.
 
 ## Dem Bauenden überlassen
 
 - Name und Schnitt der Module, Aufteilung der Kontexte, Wortlaut der Oberfläche
 - Was mit einer PIN geschieht, die jemand im Telefonmenü ändert: Sie muss entweder erhalten bleiben oder dort nicht
-  änderbar sein. Stillschweigend überschreiben darf cme-web sie nicht.
+  änderbar sein. Stillschweigend überschreiben darf telrise sie nicht.

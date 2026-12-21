@@ -2,7 +2,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 # (mit Traefik: docker-compose.traefik.yml statt docker-compose.yml)
 services:
-  cme-web:
+  telrise:
     build: .
   asterisk:
     build: ./asterisk

@@ -299,7 +299,7 @@ BOOL CALLBACK AddMonitor(HMONITOR m, HDC, LPRECT, LPARAM p)
 	if (GetMonitorInfoW(m, &mi)) {
 		auto *l = (std::vector<RECT> *)p;
 		if (mi.dwFlags & MONITORINFOF_PRIMARY)
-			l->insert(l->begin(), mi.rcMonitor);   // Reihenfolge wie cmevideo_win.cpp: Hauptbildschirm zuerst
+			l->insert(l->begin(), mi.rcMonitor);   // Reihenfolge wie telrisevideo_win.cpp: Hauptbildschirm zuerst
 		else
 			l->push_back(mi.rcMonitor);
 	}
@@ -455,7 +455,7 @@ LRESULT CALLBACK ToastProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 	case WM_MOUSEACTIVATE:
 		return MA_NOACTIVATE;
 	case WM_TIMER:
-		// Aufnahme-Stand beim cme-recorder nachfragen (höchstens alle 2 s), geteiltes Fenster noch da?
+		// Aufnahme-Stand beim telrise-recorder nachfragen (höchstens alle 2 s), geteiltes Fenster noch da?
 		if (g_phase == Phase::Active) {
 			if (const Call *c = g_sip.find(g_callId))
 				RecordingTrack(g_settings.extensionNumber, c->id);
@@ -482,10 +482,10 @@ void Create()
 	WNDCLASSEXW wc{ sizeof(wc) };
 	wc.lpfnWndProc = ToastProc;
 	wc.hInstance = g_app.inst;
-	wc.lpszClassName = L"CMEPhoneToast";
+	wc.lpszClassName = L"TelriseToast";
 	wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
 	RegisterClassExW(&wc);
-	g_toast = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"CME Phone – Anruf",
+	g_toast = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"Telrise Softphone – Anruf",
 	                          WS_POPUP, 0, 0, 380, 150, nullptr, nullptr, g_app.inst, nullptr);
 	DWORD corner = 2;   // DWMWCP_ROUND (Windows 11)
 	DwmSetWindowAttribute(g_toast, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corner, sizeof(corner));

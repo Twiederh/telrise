@@ -8,25 +8,25 @@ Zweig `domain-regeln` (ab `main` 5c5a8a8). Entwurf: `2026-12-16-blf-chat-domains
 - **API und Karte:** `GET/PUT /api/domains`, `POST /api/domains/pruefen`, `static/domains.js` (Karte „Adressen nach draußen“, Tab Anlage ohne CME, Tab Softphone mit CME, Warnung bei leerer „nur“-Liste).
 - **Weg zu Kamailio:** `sip-aliases` bekommt `@m` und `@x`-Zeilen, `passwd2htable.py` legt sie in die htable `alias`.
 - **Prüfung in Kamailio:** `route[DOMAIN_PRUEFEN]` an `FROM_OUTSIDE`, `TO_EXT_OUT` und `CME_TO_EXT` (nur mit CME). Ablehnung `403 Domain nicht erlaubt`, Protokoll nur mit Domain, kein F2B. Eigene Domains immer erlaubt: `SIP_PUBLIC_DOMAIN`, `SIP_GW_NAME`, weitere SIP-Domains und **`SIP_DOMAIN` (Realm)** (Zusatz gegenüber dem Plan, damit „nur“ die eigenen Apps über TLS nicht sperrt). Mit CME ändert sich `kamailio.cfg` nur um die Route und ihre Aufrufe (`tests/daten/kamailio-vorher.cfg`).
-- **Ohne CME:** Adressen von draußen gehen an Asterisk auf die Extension `adresse` (`X-CME-Ziel` nur Ziffern, `X-CME-Adresse` = Absender); `[von-adresse]` (`waehlplan.py`) kennt nur Anschlüsse, Gruppen, Menüs und Räume. Ausgehend schickt Kamailio direkt nach draußen. Kein `*9`, `CME_TO_EXT` und `FROM_EXT_CONF` bleiben 403.
+- **Ohne CME:** Adressen von draußen gehen an Asterisk auf die Extension `adresse` (`X-Telrise-Ziel` nur Ziffern, `X-Telrise-Adresse` = Absender); `[von-adresse]` (`waehlplan.py`) kennt nur Anschlüsse, Gruppen, Menüs und Räume. Ausgehend schickt Kamailio direkt nach draußen. Kein `*9`, `CME_TO_EXT` und `FROM_EXT_CONF` bleiben 403.
 
 ## Sicherheitsentscheidungen
 
-- **Strenge Absenderprüfung:** `X-CME-Adresse` nur bei `^[a-z0-9+][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*$`. Exotische Benutzerteile (`%`, `!`, `~`) bekommen 403 „Absender nicht unterstuetzt“. Der Alias-Wert muss nur aus Ziffern bestehen (sonst 404 mit F2B).
+- **Strenge Absenderprüfung:** `X-Telrise-Adresse` nur bei `^[a-z0-9+][a-z0-9._+-]*@[a-z0-9][a-z0-9.-]*$`. Exotische Benutzerteile (`%`, `!`, `~`) bekommen 403 „Absender nicht unterstuetzt“. Der Alias-Wert muss nur aus Ziffern bestehen (sonst 404 mit F2B).
 - **FILTER-Zeichensatz `-a-z0-9._+@`:** Der Bindestrich muss vorn stehen. Am Ende gilt er in Asterisk als Bereich ab `@` und fällt weg (aus `my-firm.de` würde `myfirm.de`); in Asterisk geprüft.
-- **Gefälschte Kopfzeilen:** `GERAET_HDR` entfernt `X-CME-Ziel` und `X-CME-Adresse` von Geräten und Anrufern draußen, `TO_EXT_OUT` vor dem Weg hinaus. `[anrufer]` überspringt bei gesetzter `ADRESSE` die Gerätezuordnung (keine Rechte für Adress-Anrufer, auch nicht per Menü-Taste oder REFER).
+- **Gefälschte Kopfzeilen:** `GERAET_HDR` entfernt `X-Telrise-Ziel` und `X-Telrise-Adresse` von Geräten und Anrufern draußen, `TO_EXT_OUT` vor dem Weg hinaus. `[anrufer]` überspringt bei gesetzter `ADRESSE` die Gerätezuordnung (keine Rechte für Adress-Anrufer, auch nicht per Menü-Taste oder REFER).
 - **REFER von draußen** in einem Gespräch über eine Adresse: 403 „Verbinden nicht erlaubt“, ohne CME in beide Richtungen: Anrufer draußen (`ext` 1/2) und seit dem Schluss-Fix auch die Gegenstelle eines Anrufs nach draußen (`ext` 3, Absender nicht die App in `xo`). Vorher reichte Kamailio deren REFER an das Gerät weiter; ein Tischtelefon, das Blind Transfer befolgt (Gigaset, Cisco), hätte dann mit eigenen Rechten gewählt, auch Leitungen und 110 (D8).
 - **Mit CME bleibt die alte Lücke:** Dort reicht Kamailio ein REFER der Gegenstelle (Adressanruf, auch `ext` 1/2) wie vor diesem Zweig an Gerät bzw. CME weiter (`kamailio.cfg` mit CME Zeichen für Zeichen gleich). Nicht neu, nicht behoben.
 - **Eigene Domain mit Punkt am Ende** (`anna@anlage.test.`): `TO_EXT_OUT` normalisiert ohne CME (klein, ein Punkt weg) und antwortet bei eigener Domain (`SIP_DOMAIN`, `SIP_PUBLIC_DOMAIN`, `SIP_GW_NAME`, `@d`) mit 404 „Nicht gefunden“, statt hinauszuwählen (D3).
-- Ohne `X-CME-Adresse` legt `[von-adresse]` auf; die Extension `adresse` selbst endet mit Hangup.
+- Ohne `X-Telrise-Adresse` legt `[von-adresse]` auf; die Extension `adresse` selbst endet mit Hangup.
 
 ## Grenzen
 
 - Der Absender (From) ist fälschbar: Die Regel ist Richtlinie, kein Schutz gegen vorgetäuschte erlaubte Domains.
 - Ohne CME laufen ausgehende Adressanrufe an Asterisk vorbei: keine Aufzeichnung, keine Minutengrenzen, kein Halten über `halten.py`. Übernehmen per Replaces eines solchen Gesprächs geht nicht. Ausgehende klingeln höchstens 30 s (`fr_inv_timer`), nicht 125 s. Eingehende (`FROM_EXT`) klingeln seit dem Schluss-Fix wie interne bis 125 s (`t_set_fr(125000, 5000)`), die Klingeldauer bestimmt Asterisk (D9). Rückruf vom Tischtelefon an Adressen ohne CME offen.
 - Ausnahme `SIP_DOMAIN`: Eine fremde Gegenstelle, deren From-Domain gleich dem Realm ist (z. B. `cme.local`), kommt auch im Modus „nur“ durch.
-- Domains in Kamailio: `SIP_PUBLIC_DOMAIN` und `SIP_GW_NAME` setzt `entrypoint.sh` klein ein (Schluss-Fix); `SIP_DOMAIN` bleibt wie gesetzt (Realm des Digest, cme-web rechnet die HA1 damit), bei Großbuchstaben nur eine Warnung im Protokoll. IDN wandelt Kamailio nicht in Punycode: Eine Gegenstelle mit Umlaut-Domain im From trifft einen Eintrag `xn--…` nicht (cme-web speichert Punycode).
-- Punkte am Ende: cme-web und Kamailio entfernen genau einen (`x.test..` ist ungültig).
+- Domains in Kamailio: `SIP_PUBLIC_DOMAIN` und `SIP_GW_NAME` setzt `entrypoint.sh` klein ein (Schluss-Fix); `SIP_DOMAIN` bleibt wie gesetzt (Realm des Digest, telrise rechnet die HA1 damit), bei Großbuchstaben nur eine Warnung im Protokoll. IDN wandelt Kamailio nicht in Punycode: Eine Gegenstelle mit Umlaut-Domain im From trifft einen Eintrag `xn--…` nicht (telrise speichert Punycode).
+- Punkte am Ende: telrise und Kamailio entfernen genau einen (`x.test..` ist ungültig).
 - Die Karte zeigt „aktiv“, sobald `SIP_PUBLIC_DOMAIN` gesetzt ist, auch ohne Zertifikat (dann läuft Kamailio ohne `WITH_EXT`, die Regel wirkt nicht).
 - D7 endet mit 404 von Asterisk statt 403 (verrät, dass die Adresse existiert und kein Ziel hat).
 - `kamailio -c` findet Syntax- und Modulfehler, keine falschen Routennamen.

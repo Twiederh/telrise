@@ -1,5 +1,5 @@
 """KI-Empfang: Ton-Brücke zwischen Asterisks External Media (RTP μ-law über UDP) und dem Agenten (WebSocket im
-Twilio-Format: connected, start, media, mark, clear, stop; dazu cme.konfig, cme.bereit, cme.werkzeug, cme.ergebnis).
+Twilio-Format: connected, start, media, mark, clear, stop; dazu telrise.konfig, telrise.bereit, telrise.werkzeug, telrise.ergebnis).
 
 Je Sitzung ein UDP-Socket aus KI_RTP_PORTS und eine asyncio-Schleife in einem eigenen Faden. Nichts wird gespeichert
 oder protokolliert außer Ablaufschritten."""
@@ -67,7 +67,7 @@ class Bruecke:
     # --- Start und Ende
 
     def starten(self, parameter: dict, konfig: dict) -> None:
-        """Port belegen (OSError, wenn keiner frei), Faden starten; der Agent bekommt connected, start, cme.konfig.
+        """Port belegen (OSError, wenn keiner frei), Faden starten; der Agent bekommt connected, start, telrise.konfig.
         Scheitert die Verbindung zum Agent, kommt beendet("agent")."""
         for p in self.ports:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -114,7 +114,7 @@ class Bruecke:
                     "start": {"streamSid": self.stream_sid, "accountSid": "", "callSid": self.call_sid,
                               "tracks": ["inbound"], "customParameters": dict(parameter),
                               "mediaFormat": {"encoding": "audio/x-mulaw", "sampleRate": 8000, "channels": 1}}}))
-                await ws.send(json.dumps({"event": "cme.konfig", **konfig}))
+                await ws.send(json.dumps({"event": "telrise.konfig", **konfig}))
                 lesen = asyncio.create_task(self._lesen(ws))
                 halt = asyncio.create_task(self._halt.wait())
                 await asyncio.wait({lesen, halt}, return_when=asyncio.FIRST_COMPLETED)
@@ -162,7 +162,7 @@ class Bruecke:
         if self._sock is not None:
             self._sock.close()
 
-    # --- Agent → cme-web
+    # --- Agent → telrise
 
     async def _lesen(self, ws):
         async for roh in ws:
@@ -190,7 +190,7 @@ class Bruecke:
                 for _, name in self._marken:
                     await self._mark_zurueck(name)
                 self._marken.clear()
-            elif art == "cme.werkzeug" and self.werkzeug:
+            elif art == "telrise.werkzeug" and self.werkzeug:
                 threading.Thread(target=self.werkzeug, args=(d,), daemon=True).start()
 
     def _einreihen(self, ton: bytes):
@@ -304,7 +304,7 @@ class Bruecke:
         self._im_faden(aus)
 
     def senden(self, nachricht: dict) -> None:
-        """Nachricht an den Agent (z. B. cme.ergebnis); ohne Verbindung still verworfen"""
+        """Nachricht an den Agent (z. B. telrise.ergebnis); ohne Verbindung still verworfen"""
         loop, ws = self._loop, self._ws
         if loop is None or ws is None or loop.is_closed():
             return

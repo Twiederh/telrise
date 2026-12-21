@@ -3,7 +3,7 @@
 
 Liefert Dateien aus CISCO_DIR (Standard /cisco): Telefondateien, Töne, später Firmware.
 Fragt ein Telefon eine unbekannte SEP<MAC>.cnf.xml / ATA<MAC>.cnf.xml an, legt der Dienst
-gesehen/<MAC>.json ab (höchstens einmal je MAC und 60 s); cme-web liest den Ordner.
+gesehen/<MAC>.json ab (höchstens einmal je MAC und 60 s); telrise liest den Ordner.
 
 Lauscht nur auf HOST_IP und antwortet nur Absendern aus privaten Netzen (10/8, 172.16/12,
 192.168/16, 127/8), sonst gar nicht. Protokoll: Weg, Absender, Dateiname, Status, nie Inhalt.
@@ -30,7 +30,7 @@ MELDEPAUSE = 60          # Sekunden je MAC zwischen zwei Meldungen
 GESEHEN_MAX = 200        # höchstens so viele Meldungen in gesehen/ (die ältesten fallen weg)
 HTTP_TIMEOUT = 10        # Sekunden je HTTP-Verbindung ohne Daten (sonst hält ein stummer Client einen Faden)
 GERAET = re.compile(r"^(?:SEP|ATA)([0-9A-Fa-f]{12})\.cnf\.xml$")
-TELEFONDIENST = ".telefondienst"   # schreibt cme-web (telefondienst.py): Adresse für /ipphone/…
+TELEFONDIENST = ".telefondienst"   # schreibt telrise (telefondienst.py): Adresse für /ipphone/…
 WEITER = ("Content-Type", "Refresh", "Cache-Control", "Expires")
 TEXT = {".xml": "text/xml"}
 
@@ -92,20 +92,20 @@ class Dienst:
         return p if p.is_file() else None
 
     def telefondienst(self, pfad: str, adresse: str, host: str) -> tuple[int, dict, bytes]:
-        """/ipphone/… (Voicemail, Aufnahme, Telefonbuch am Display) an cme-web weiterreichen; Adresse des Telefons in
-        X-CME-Telefon. Wo cme-web lauscht, steht in .telefondienst."""
+        """/ipphone/… (Voicemail, Aufnahme, Telefonbuch am Display) an telrise weiterreichen; Adresse des Telefons in
+        X-Telrise-Telefon. Wo telrise lauscht, steht in .telefondienst."""
         try:
             ziel, port = (self.ordner / TELEFONDIENST).read_text().strip().rsplit(":", 1)
             c = http.client.HTTPConnection(ziel, int(port), timeout=8)
             try:
-                c.request("GET", pfad, headers={"Host": host or f"{self.host}:{self.http_port}", "X-CME-Telefon": adresse})
+                c.request("GET", pfad, headers={"Host": host or f"{self.host}:{self.http_port}", "X-Telrise-Telefon": adresse})
                 r = c.getresponse()
                 body = r.read(1_000_000)
                 return r.status, {k: r.headers[k] for k in WEITER if r.headers.get(k)}, body
             finally:
                 c.close()
         except (OSError, ValueError, http.client.HTTPException):
-            return 502, {"Content-Type": "text/plain"}, b"cme-web nicht erreichbar\n"
+            return 502, {"Content-Type": "text/plain"}, b"telrise nicht erreichbar\n"
 
     def melden(self, name: str, adresse: str, weg: str) -> None:
         m = GERAET.match(name)

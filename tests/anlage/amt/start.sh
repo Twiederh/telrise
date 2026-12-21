@@ -1,6 +1,6 @@
 #!/bin/sh
 # Zweites Asterisk aus demselben Image, mit eigener Konfiguration und demselben Satz Module
-cp /opt/cme-anlage/modules.conf /etc/asterisk/modules.conf
+cp /opt/telrise/modules.conf /etc/asterisk/modules.conf
 printf 'load => res_pjsip_registrar.so\nload => app_echo.so\nload => app_senddtmf.so\n' >> /etc/asterisk/modules.conf
 # Probelauf Spracherkennung (Ablauf M8): Module für AEAP stehen schon in modules.conf der Anlage
 # Die Probe läuft in Kanälen aus AMI-Originate, dort sperrt Asterisk Set(DB(…)) ("Dangerous function"). Nur im Amt.

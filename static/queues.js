@@ -198,7 +198,7 @@
   async function upload(url, file) {
     const fd = new FormData();
     fd.append("file", file);
-    const r = await fetch(url, { method: "POST", body: fd, headers: { "X-CME-Request": "1" } });
+    const r = await fetch(url, { method: "POST", body: fd, headers: { "X-Telrise-Request": "1" } });
     try { return await r.json(); } catch { return { ok: false, error: r.status === 413 ? "Datei zu groß." : `HTTP ${r.status}` }; }
   }
 

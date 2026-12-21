@@ -14,7 +14,7 @@ namespace chat {
 
 constexpr int kMaxZeichen = 2000;
 
-// Wie praesenz.normal in cme-web: nur Ziffern, davon die letzten 8. Der Server speichert und liefert Nummern in
+// Wie praesenz.normal in telrise: nur Ziffern, davon die letzten 8. Der Server speichert und liefert Nummern in
 // dieser Form (Nachrichten, namen, ziele[].nummer, ich); mit CME ist die eigene Nummer aber die volle DN (+49…).
 // Verglichen wird deshalb immer nur diese Form.
 // Adressen draußen (name@domain) bleiben ganz, klein geschrieben und ohne Schema und Ressource.
@@ -79,12 +79,12 @@ inline const char *StatusMarke(Status s)   // UTF-8
 }
 
 struct Seite {
-	std::string ich;   // eigene Nummer laut Server (normalisiert), leer bei älterem cme-web
+	std::string ich;   // eigene Nummer laut Server (normalisiert), leer bei älterem telrise
 	long long stand = 0;
 	bool mehr = false;
 	std::vector<Nachricht> nachrichten;
 	std::map<std::string, std::string> namen;
-	bool kannLoeschen = false;                  // Feld „papierkorb“ da (cme-web ab 20.12.2026)
+	bool kannLoeschen = false;                  // Feld „papierkorb“ da (telrise ab 20.12.2026)
 	std::map<std::string, long long> korb, weg;  // Gegenüber -> bis id im Papierkorb bzw. endgültig gelöscht
 };
 
@@ -269,13 +269,13 @@ inline bool SeitenAbrufen(const SeitenHolen &holen, long long seit, std::vector<
 		}
 		bool vorwaerts = r.seite.stand > seit;
 		bool mehr = r.seite.mehr;
-		// Stand des Servers übernehmen, auch wenn er kleiner ist (zurückgespielte cme-chat.db), wie Chat.swift
+		// Stand des Servers übernehmen, auch wenn er kleiner ist (zurückgespielte telrise-chat.db), wie Chat.swift
 		seit = r.seite.stand;
 		seiten.push_back(std::move(r.seite));
 		if (!mehr)
 			break;
 		if (!vorwaerts) {
-			fehler = "Antwort von cme-web nicht plausibel";
+			fehler = "Antwort von telrise nicht plausibel";
 			return false;
 		}
 	}

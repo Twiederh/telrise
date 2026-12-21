@@ -4,9 +4,9 @@ import contextlib, io, json, os, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
 os.environ.update(VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec",
-                  CME_HOST="192.168.11.4", VM_HOST_IP="192.168.1.110", SIP_GW_NAME="gw.eigen.test")
+                  CME_HOST="192.168.20.4", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="gw.eigen.test")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-import cme_web
+import telrise
 from db import open_db
 
 
@@ -15,10 +15,10 @@ def check(cond, msg):
     assert cond, msg
 
 
-app = cme_web.create_app(cme_web.DemoRouter())
+app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
-DB = open_db(Path(tempfile.gettempdir() + "/cme-web-demo-vm/config"))
-DATA = Path(tempfile.gettempdir()) / "cme-web-demo-push"          # im Demo-Betrieb benutzt phoneapp diesen Ordner
+DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-vm/config"))
+DATA = Path(tempfile.gettempdir()) / "telrise-demo-push"          # im Demo-Betrieb benutzt phoneapp diesen Ordner
 OUTBOX = DATA / "outbox"
 NUMMERN = [{"number": "21", "name": "Thomas"}, {"number": "22", "name": "Bert"}, {"number": "23", "name": "Cora"},
            {"number": "29", "name": "Tisch"}]
@@ -31,7 +31,7 @@ MOB = {"MOB21": {"number": "21", "art": "app", "apns": {"token": "a" * 64, "env"
        "MOB22": {"number": "22", "art": "app", "apns": {"token": "b" * 64, "env": "prod"}},
        "MOB23": {"number": "23", "art": "app"},
        "TEL29": {"number": "29", "art": "telefon", "apns": {"token": "c" * 64}}}
-DB.put("cme-phoneapp-mobile", MOB)
+DB.put("telrise-phoneapp-mobile", MOB)
 ev = {e: c.get(f"/client/v1/events?ext={e}&since=0", headers=H).get_json()["last"] for e in ("21", "22", "23")}
 
 
@@ -125,32 +125,32 @@ def test_ziele():
 
 def test_lange_nummern():
     """Mit CME ist ext die volle DN (+49…): Server vergleicht und liefert die letzten 8 Ziffern, Feld ich"""
-    lang = [{"number": "+4961874191283", "name": "Lang A"}, {"number": "+4961874191284", "name": "Lang B"}]
+    lang = [{"number": "+4930274191283", "name": "Lang A"}, {"number": "+4930274191284", "name": "Lang B"}]
     NUMMERN.extend(lang)
-    DB.put("cme-phoneapp-mobile", {**MOB, "MOBA": {"number": "+4961874191283", "art": "app"},
-                                   "MOBB": {"number": "+4961874191284", "art": "app"}})
+    DB.put("telrise-phoneapp-mobile", {**MOB, "MOBA": {"number": "+4930274191283", "art": "app"},
+                                   "MOBB": {"number": "+4930274191284", "art": "app"}})
     try:
-        z = c.get("/client/v1/chat/ziele?ext=%2B4961874191283", headers=H).get_json()["ziele"]
+        z = c.get("/client/v1/chat/ziele?ext=%2B4930274191283", headers=H).get_json()["ziele"]
         b = [x for x in z if x["name"] == "Lang B"]
-        check(b == [{"nummer": "74191284", "anzeige": "+4961874191284", "name": "Lang B"}], f"ziele normalisiert {z}")
+        check(b == [{"nummer": "74191284", "anzeige": "+4930274191284", "name": "Lang B"}], f"ziele normalisiert {z}")
         check(not any(x["name"] == "Lang A" for x in z), "eigene Nummer fehlt in ziele")
-        r = senden("+4961874191283", "0049 6187 4191284", "Hallo lang", device="MOBLANG1")
+        r = senden("+4930274191283", "0049 3027 4191284", "Hallo lang", device="MOBLANG1")
         j = r.get_json()
         check(r.status_code == 200 and j["ich"] == "74191283", f"POST liefert ich {j}")
         m = j["nachricht"]
         check(m["von"] == j["ich"] and m["an"] == b[0]["nummer"], "von/an in derselben Form wie ich und ziele")
-        e = c.get("/client/v1/chat?ext=%2B4961874191284&seit=0", headers=H).get_json()
+        e = c.get("/client/v1/chat?ext=%2B4930274191284&seit=0", headers=H).get_json()
         check(e["ich"] == "74191284", "GET liefert ich")
         n = [x for x in e["nachrichten"] if x["id"] == m["id"]]
         check(n and n[0]["an"] == e["ich"] and e["namen"].get(n[0]["von"]) == "Lang A", "Empfänger erkennt sich, Name")
-        r = c.post("/client/v1/chat/gelesen", json={"ext": "+4961874191284", "mit": n[0]["von"], "bis": m["id"]},
+        r = c.post("/client/v1/chat/gelesen", json={"ext": "+4930274191284", "mit": n[0]["von"], "bis": m["id"]},
                    headers=H)
         check(r.status_code == 200, "gelesen mit normalisierter Nummer")
-        a = c.get("/client/v1/chat?ext=%2B4961874191283&seit=0", headers=H).get_json()
+        a = c.get("/client/v1/chat?ext=%2B4930274191283&seit=0", headers=H).get_json()
         check(next(x for x in a["nachrichten"] if x["id"] == m["id"])["gelesen"], "Absender sieht gelesen")
     finally:
         del NUMMERN[-2:]
-        DB.put("cme-phoneapp-mobile", MOB)
+        DB.put("telrise-phoneapp-mobile", MOB)
 
 
 def test_riesige_zahlen():
@@ -232,13 +232,13 @@ def test_geloeschter_empfaenger():
     finally:
         NUMMERN.insert(2, {"number": "23", "name": "Cora"})
     mobs = {k: v for k, v in MOB.items() if k != "MOB22"}           # App-Gerät entfernt
-    DB.put("cme-phoneapp-mobile", mobs)
+    DB.put("telrise-phoneapp-mobile", mobs)
     try:
         r = senden("21", "22", "keine App mehr", device="MOBz3")
         check(r.status_code == 400 and r.get_json()["error"] == "Dieser Anschluss hat keine App.", "Gerät entfernt -> 400")
         check(c.get("/client/v1/chat?ext=22&seit=0", headers=H).get_json()["nachrichten"], "Verlauf bleibt")
     finally:
-        DB.put("cme-phoneapp-mobile", MOB)
+        DB.put("telrise-phoneapp-mobile", MOB)
 
 
 def test_push_scheitert():

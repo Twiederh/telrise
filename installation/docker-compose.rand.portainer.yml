@@ -21,13 +21,13 @@
 # fail2ban in kamailio sperrt auffällige Adressen für TCP 80/443 des ganzen Servers, also auch für andere Dienste
 # hinter demselben Traefik (F2B_IGNOREIP nimmt Adressen aus).
 # Stellt die Zentrale ihr Zertifikat per HTTP-01 aus, darf Traefik für RAND_HOST selbst nicht die HTTP-Challenge benutzen
-# (DNS-Challenge geht); der Router cme-rand-acme reicht sie an die Zentrale durch.
-name: cme-rand
+# (DNS-Challenge geht); der Router telrise-rand-acme reicht sie an die Zentrale durch.
+name: telrise-rand
 
 services:
   wg:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-wg
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-wg
     entrypoint: ["/usr/local/bin/wg.sh", "rand"]
     network_mode: host
     cap_add: [NET_ADMIN]
@@ -44,8 +44,8 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
   kamailio:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-kamailio
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-kamailio
     network_mode: host
     restart: unless-stopped
     cap_add: [NET_ADMIN]                # fail2ban sperrt per nftables
@@ -65,8 +65,8 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
   rtpengine:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-rtpengine
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-rtpengine
     network_mode: host
     restart: unless-stopped
     cpu_shares: 4096
@@ -84,8 +84,8 @@ services:
   # Weg vom vorhandenen Traefik in den Tunnel: weg-aussen hängt im Netz von Traefik, weg-innen im Host-Netz, dazwischen
   # ein Unix-Socket. So bleibt der Tunnel für alle anderen Container zu (rand_weg.py).
   weg-innen:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-weg-innen
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-weg-innen
     entrypoint: ["python3", "/usr/local/bin/rand_weg.py", "innen"]
     network_mode: host
     restart: unless-stopped
@@ -102,8 +102,8 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
   weg-aussen:
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-weg-aussen
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-weg-aussen
     entrypoint: ["python3", "/usr/local/bin/rand_weg.py", "aussen"]
     networks: [proxy]
     restart: unless-stopped
@@ -118,37 +118,37 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
       traefik.enable: "true"
       traefik.docker.network: ${TRAEFIK_NETZ:-proxy}
-      traefik.http.services.cme-rand.loadbalancer.server.port: "8080"
-      traefik.http.middlewares.cme-rand-rate.ratelimit.average: "10"
-      traefik.http.middlewares.cme-rand-rate.ratelimit.burst: "40"
+      traefik.http.services.telrise-rand.loadbalancer.server.port: "8080"
+      traefik.http.middlewares.telrise-rand-rate.ratelimit.average: "10"
+      traefik.http.middlewares.telrise-rand-rate.ratelimit.burst: "40"
       # Apps von unterwegs, nur /client/v1/
-      traefik.http.routers.cme-rand.rule: Host(`${RAND_HOST:?RAND_HOST = öffentlicher Name des SIP-Gateways}`) && PathPrefix(`/client/v1/`)
-      traefik.http.routers.cme-rand.entrypoints: ${TRAEFIK_HTTPS:-https}
-      traefik.http.routers.cme-rand.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
-      traefik.http.routers.cme-rand.middlewares: cme-rand-rate
-      traefik.http.routers.cme-rand.service: cme-rand
+      traefik.http.routers.telrise-rand.rule: Host(`${RAND_HOST:?RAND_HOST = öffentlicher Name des SIP-Gateways}`) && PathPrefix(`/client/v1/`)
+      traefik.http.routers.telrise-rand.entrypoints: ${TRAEFIK_HTTPS:-https}
+      traefik.http.routers.telrise-rand.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.telrise-rand.middlewares: telrise-rand-rate
+      traefik.http.routers.telrise-rand.service: telrise-rand
       # Dritte Stelle für die Redundanz der Telefon-Server: hier am Proxy (Dienst zeuge), nicht in den Tunnel
-      traefik.http.services.cme-rand-zeuge.loadbalancer.server.port: "8081"
-      traefik.http.routers.cme-rand-zeuge.rule: Host(`${RAND_HOST}`) && Path(`/client/v1/zeuge`)
-      traefik.http.routers.cme-rand-zeuge.priority: "1000"
-      traefik.http.routers.cme-rand-zeuge.entrypoints: ${TRAEFIK_HTTPS:-https}
-      traefik.http.routers.cme-rand-zeuge.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
-      traefik.http.routers.cme-rand-zeuge.middlewares: cme-rand-rate
-      traefik.http.routers.cme-rand-zeuge.service: cme-rand-zeuge
+      traefik.http.services.telrise-rand-zeuge.loadbalancer.server.port: "8081"
+      traefik.http.routers.telrise-rand-zeuge.rule: Host(`${RAND_HOST}`) && Path(`/client/v1/zeuge`)
+      traefik.http.routers.telrise-rand-zeuge.priority: "1000"
+      traefik.http.routers.telrise-rand-zeuge.entrypoints: ${TRAEFIK_HTTPS:-https}
+      traefik.http.routers.telrise-rand-zeuge.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.telrise-rand-zeuge.middlewares: telrise-rand-rate
+      traefik.http.routers.telrise-rand-zeuge.service: telrise-rand-zeuge
       # Zertifikat der Zentrale per HTTP-01. Auch auf 443: Leitet Traefik :80 fest auf https um, folgt Let's Encrypt dorthin.
-      traefik.http.routers.cme-rand-acme.rule: Host(`${RAND_HOST}`) && PathPrefix(`/.well-known/acme-challenge/`)
-      traefik.http.routers.cme-rand-acme.entrypoints: ${TRAEFIK_HTTP:-http}
-      traefik.http.routers.cme-rand-acme.service: cme-rand
-      traefik.http.routers.cme-rand-acme-tls.rule: Host(`${RAND_HOST}`) && PathPrefix(`/.well-known/acme-challenge/`)
-      traefik.http.routers.cme-rand-acme-tls.entrypoints: ${TRAEFIK_HTTPS:-https}
-      traefik.http.routers.cme-rand-acme-tls.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
-      traefik.http.routers.cme-rand-acme-tls.service: cme-rand
+      traefik.http.routers.telrise-rand-acme.rule: Host(`${RAND_HOST}`) && PathPrefix(`/.well-known/acme-challenge/`)
+      traefik.http.routers.telrise-rand-acme.entrypoints: ${TRAEFIK_HTTP:-http}
+      traefik.http.routers.telrise-rand-acme.service: telrise-rand
+      traefik.http.routers.telrise-rand-acme-tls.rule: Host(`${RAND_HOST}`) && PathPrefix(`/.well-known/acme-challenge/`)
+      traefik.http.routers.telrise-rand-acme-tls.entrypoints: ${TRAEFIK_HTTPS:-https}
+      traefik.http.routers.telrise-rand-acme-tls.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.telrise-rand-acme-tls.service: telrise-rand
 
   zeuge:
     # Dritte Stelle für die Redundanz der beiden Telefon-Server (rand_zeuge.py): merkt sich, welcher aktiv sein darf.
     # Ohne zweiten Server ohne Wirkung.
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-zeuge
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-zeuge
     entrypoint: ["python3", "-u", "/usr/local/bin/rand_zeuge.py"]
     network_mode: host
     restart: unless-stopped
@@ -170,8 +170,8 @@ services:
     # Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1 für Kamailio): Zugang (push.json) und Geräteschlüssel
     # (geraete.json) aus dem Abruf, nur lesend. Die Dateien gehören root (0600, Ordner 0700, schreibt wg): deshalb als
     # root, aber ohne Capabilities (kein DAC_OVERRIDE: liest nur Dateien, die root gehören).
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-relay
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-relay
     network_mode: host
     restart: unless-stopped
     user: "0"
@@ -193,8 +193,8 @@ services:
   xmpp:
     # Chat mit fremden XMPP-Servern (TCP 5269, Prosody nur Server-zu-Server, rand_xmpp.py). Solange XMPP in der Zentrale
     # ausgeschaltet ist, lauscht der Dienst nicht. Root liest die Dateien des Abrufs, Prosody läuft als eigener Benutzer.
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-xmpp
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-xmpp
     entrypoint: ["python3", "/usr/local/bin/rand_xmpp.py"]
     network_mode: host
     restart: unless-stopped
@@ -215,8 +215,8 @@ services:
     # Automatisches Update (rand_update.py): bringt den Proxy auf die Version der Zentrale, wartet dafür auf das Ende der
     # Gespräche und geht bei einem Fehler zurück. An/aus und „Jetzt aktualisieren“: Zentrale, Tab „Proxy“. Hat als einziger
     # Dienst Zugriff auf Docker (docker.sock = volle Rechte auf diesem Server), aber keinen offenen Port.
-    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/cme-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
-    container_name: cme-rand-update
+    image: ${IMAGE_PREFIX:-ghcr.io/example}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-update
     entrypoint: ["python3", "-u", "/usr/local/bin/rand_update.py"]
     network_mode: host
     restart: unless-stopped
@@ -227,6 +227,7 @@ services:
       UPDATE_ART: portainer
       WG_DATA: /data/wg
       IMAGE_PREFIX: ${IMAGE_PREFIX:-}
+      TELRISE_REPO: ${TELRISE_REPO:-}
       UPDATE_QUELLE: ${UPDATE_QUELLE:-}   # nur Tests: Ordner oder URL statt GitHub
       TZ: Europe/Berlin
       # Variablen des Stacks: daraus startet der Dienst die neue Version

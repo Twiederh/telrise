@@ -1,6 +1,6 @@
-"""Ablauf I17: Rand-Proxy (install.sh --rand … --zentrale-verbindet) im vierten „leeren Server“ cmeinst-rand (.14, im
+"""Ablauf I17: Rand-Proxy (install.sh --rand … --zentrale-verbindet) im vierten „leeren Server“ telriseinst-rand (.14, im
 äußeren Netz, siehe los.sh). Der Rand erreicht die Zentrale außerhalb des Tunnels nicht (iptables-Kette
-CMEINST-SPERRE wie in I16), die Zentrale baut den Tunnel zu .14:51820 auf. Nur Standardbibliothek.
+TELRISEINST-SPERRE wie in I16), die Zentrale baut den Tunnel zu .14:51820 auf. Nur Standardbibliothek.
 
 Im Rand-Server (Umgebung von los.sh: ALT, NEU, KAPUTT, REGISTRY, ZENTRALE_IP, TRAEFIK_BILD, DRAUSSEN; stdin JSON
 {"code", "verbindet", "image_tag"}):
@@ -10,7 +10,7 @@ Im Rand-Server (Umgebung von los.sh: ALT, NEU, KAPUTT, REGISTRY, ZENTRALE_IP, TR
                          keine neue Verbindung des Rands zur Zentrale
   rand.py entkoppelt     nach dem Entkoppeln bekommt der Abruf des Rands HTTP 401
 
-Im Telefon-Container cmeinst-telefon (.11, äußeres Netz = „draußen“; stdin JSON aus ablaeufe.py i17):
+Im Telefon-Container telriseinst-telefon (.11, äußeres Netz = „draußen“; stdin JSON aus ablaeufe.py i17):
   rand.py telefone       /client/v1/ über Traefik am Rand; App RA61 über TLS am Rand angemeldet, ruft das Telefon
                          ZT62 der Zentrale und umgekehrt; App wählt das Amt (Leitung am Rand, Absender wie [raus]);
                          Amt ruft die Rufnummer (App klingelt über den Rand); Tunnel weg (TUNNELAUS an los.sh):
@@ -27,12 +27,12 @@ import sys
 import time
 from pathlib import Path
 
-ZIEL = Path("/opt/cme-rand")
+ZIEL = Path("/opt/telrise-rand")
 QUELLE = Path("/srv/quelle-rand")
-LOG = Path("/var/log/cme-rand-install.log")
-DIENSTE = ("cme-rand-wg", "cme-rand-kamailio", "cme-rand-rtpengine", "cme-rand-traefik", "cme-rand-relay")
+LOG = Path("/var/log/telrise-rand-install.log")
+DIENSTE = ("telrise-rand-wg", "telrise-rand-kamailio", "telrise-rand-rtpengine", "telrise-rand-traefik", "telrise-rand-relay")
 ZAEHLER = Path("/tmp/i17-sperre-zaehler")
-ECHO = "06187999"                   # Amt: Echo (tests/anlage/amt/extensions.conf, _[+0-9]!)
+ECHO = "03027999"                   # Amt: Echo (tests/anlage/amt/extensions.conf, _[+0-9]!)
 ANRUFER = "+491701234567"
 TELEFON_IP = "172.28.250.11"
 
@@ -94,7 +94,7 @@ def vorbereiten(zentrale_tag):
 
 
 def sperre_zaehler():
-    rc, out = befehl(["iptables", "-L", "CMEINST-SPERRE", "-v", "-n", "-x"])
+    rc, out = befehl(["iptables", "-L", "TELRISEINST-SPERRE", "-v", "-n", "-x"])
     m = re.search(r"^\s*(\d+)\s+\d+\s+DROP\b(?!.*dpt:51820).*$", out, re.M)    # die Regel ohne UDP 51820
     pruefe(rc == 0 and m is not None, f"Sperre fehlt: {out}")
     return int(m.group(1))
@@ -119,13 +119,13 @@ def i17_installieren():
     zentrale = os.environ["ZENTRALE_IP"]
     vorher = sperre_zaehler()
     s, _ = http(f"http://{zentrale}:8080/healthz", frist=4)
-    pruefe(s == 0 and sperre_zaehler() > vorher, f"cme-web der Zentrale außerhalb des Tunnels erreichbar ({s})")
+    pruefe(s == 0 and sperre_zaehler() > vorher, f"telrise der Zentrale außerhalb des Tunnels erreichbar ({s})")
     ZAEHLER.write_text(str(sperre_zaehler()))
     schritt(f"Rand-Server erreicht die Zentrale ({zentrale}) außerhalb des Tunnels nicht (Sperre zählt); neueste "
             f"Version {neueste[:7]}, Zentrale {d['image_tag'][:7]}")
     beginn = time.monotonic()
-    umgebung = {"CME_QUELLE": str(QUELLE), "IMAGE_PREFIX": f"{os.environ['REGISTRY']}/twiederh",
-                "AGENT_REGISTRY_HTTP": "1", "CME_PRUEFUNG_ARCH": "0"}
+    umgebung = {"TELRISE_QUELLE": str(QUELLE), "IMAGE_PREFIX": f"{os.environ['REGISTRY']}/example",
+                "AGENT_REGISTRY_HTTP": "1", "TELRISE_PRUEFUNG_ARCH": "0"}
     rc, out = befehl(["bash", "/installation/install.sh", "--rand", d["code"], "--zentrale-verbindet", d["verbindet"]],
                      umgebung)
     pruefe(rc == 0 and "Der Proxy läuft, der Tunnel zur Zentrale steht." in out,
@@ -133,7 +133,7 @@ def i17_installieren():
     dauer = time.monotonic() - beginn
     c = container()
     pruefe(all(c.get(n) == "running" for n in DIENSTE), f"Dienste des Rands: {c}")
-    pruefe(not any(n.startswith("cme-standort") for n in c), f"Container eines Standort-Proxys am Rand: {c}")
+    pruefe(not any(n.startswith("telrise-standort") for n in c), f"Container eines Standort-Proxys am Rand: {c}")
     k = json.loads((ZIEL / "wg" / "standort.json").read_text())
     pruefe(k["zentrale_url"] == f"http://{k['zentrale_wg_ip']}:8091" and k["endpunkt"] == ""
            and k["wg_ip"] == d["verbindet"].split("@")[1], f"standort.json: { {x: k[x] for x in k if x != 'token'} }")
@@ -150,7 +150,7 @@ def i17_installieren():
             f"Token nicht im Protokoll")
 
     # Daten des Rands aus dem Abruf: Zertifikat der Zentrale für TLS 5061 und Traefik, Router nur /client/v1/ und ACME
-    dyn = ZIEL / "wg" / "rand" / "traefik" / "cme.yml"
+    dyn = ZIEL / "wg" / "rand" / "traefik" / "telrise.yml"
     pruefe(warten(lambda: dyn.exists() and "certificates" in dyn.read_text(), 120), f"{dyn} ohne Zertifikat")
     t = json.loads(dyn.read_text())
     pruefe(set(t["http"]["routers"]) == {"rand-app", "rand-acme"}
@@ -179,7 +179,7 @@ def i17_installieren():
         return any(v == 1 for v in (z.get("leitungen") or {}).values())
     pruefe(warten(angemeldet, 120, takt=3), f"Leitung am Rand nicht beim Amt angemeldet: "
                                            f"{zustand.read_text() if zustand.exists() else 'kein zustand.json'}")
-    schritt("Abruf: Zertifikat der Zentrale in der Traefik-Datei (0600), Router nur /client/v1/ und ACME zu cme-web "
+    schritt("Abruf: Zertifikat der Zentrale in der Traefik-Datei (0600), Router nur /client/v1/ und ACME zu telrise "
             "durch den Tunnel, TLS 5061 und 443 offen; Leitung am Rand beim Amt angemeldet")
 
 
@@ -196,7 +196,7 @@ def i17_entkoppelt():
     (standort_abruf schreibt abruf.ok nur bei Erfolg und protokolliert nur Wechsel, deshalb die Datei statt des
     Protokolls; ein Fehlschlag im Notbetrieb davor hätte schon dieselbe Meldung)"""
     zwip = json.loads((ZIEL / "wg" / "standort.json").read_text())["zentrale_wg_ip"]
-    rc, _ = befehl(["docker", "exec", "cme-rand-wg", "ping", "-c", "3", "-W", "2", zwip])
+    rc, _ = befehl(["docker", "exec", "telrise-rand-wg", "ping", "-c", "3", "-W", "2", zwip])
     pruefe(rc != 0, f"Zentrale {zwip} nach dem Entkoppeln durch den Tunnel noch erreichbar")
     ok = ZIEL / "wg" / "abruf.ok"
     vorher = ok.read_text()
@@ -318,7 +318,7 @@ def https_ueber_rand(t):
     r2 = subprocess.run(["openssl", "x509", "-noout", "-ext", "subjectAltName"], input=r.stdout,
                         capture_output=True, text=True, timeout=10)
     pruefe(f"DNS:{name}" in r2.stdout, f"Zertifikat an TLS 5061 des Rands: {r2.stdout or r2.stderr}")
-    schritt(f"über den Rand: https://{name}/client/v1/info 200 (durch den Tunnel zu cme-web), /api/anlage 404; "
+    schritt(f"über den Rand: https://{name}/client/v1/info 200 (durch den Tunnel zu telrise), /api/anlage 404; "
             f"TLS 5061 mit dem Zertifikat der Zentrale ({name})")
 
 
@@ -346,8 +346,8 @@ def i17_telefone():
         pruefe(d.wait_state("up", 15), f"App wählt das Amt: {d.state} {d.status}")
         try:
             g = amt.gesehen()[vorher:]
-            pruefe(len(g) == 1 and g[0][0] == "+496187999" and g[0][3] == "konto3" and f"sip:{t['nr']}@" in g[0][2],
-                   f"Amt sieht {g} (erwartet +496187999, Konto konto3, PAI {t['nr']})")
+            pruefe(len(g) == 1 and g[0][0] == "+493027999" and g[0][3] == "konto3" and f"sip:{t['nr']}@" in g[0][2],
+                   f"Amt sieht {g} (erwartet +493027999, Konto konto3, PAI {t['nr']})")
             echo(d, "App → Amt über die Leitung am Rand")
         finally:
             d.hangup()
@@ -380,7 +380,7 @@ def i17_telefone():
         pruefe(d.wait_state("up", 15), f"Notbetrieb: App wählt das Amt: {d.state} {d.status}")
         try:
             g = amt.gesehen()[vorher:]
-            pruefe(len(g) == 1 and g[0][0] == "+496187999" and g[0][3] == "konto3"
+            pruefe(len(g) == 1 and g[0][0] == "+493027999" and g[0][3] == "konto3"
                    and f"sip:{t['nr']}@" in (g[0][2] + g[0][1]), f"Notbetrieb: Amt sieht {g}")
             echo(d, "Notbetrieb App → Amt")
         finally:

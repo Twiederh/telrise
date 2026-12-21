@@ -19,7 +19,7 @@ org.jitsi.jigasi.SIP_PORT=5060
 {A}=acc1403273890647
 {A}.ACCOUNT_UID=SIP\\:jitsi
 {A}.USER_ID=jitsi
-{A}.PROXY_ADDRESS=192.168.2.4
+{A}.PROXY_ADDRESS=192.168.30.4
 {A}.PROXY_PORT=5060
 {A}.IS_PROXY_OVERRIDDEN=true
 {A}.PREFERRED_TRANSPORT=UDP
@@ -35,36 +35,36 @@ net.java.sip.communicator.impl.protocol.jabber.acc-xmpp-1.DOMAIN_BASE=jitsi.exam
 net.java.sip.communicator.impl.protocol.jabber.acc-xmpp-1.PASSWORD=
 """
 p = J.parse_props(PROPS)
-m = J.model(p, "192.168.1.110", 5068)
-check(m["account"] == "acc1403273890647" and m["proxy"] == "192.168.2.4" and not m["via_kamailio"], "SIP-Konto erkannt")
+m = J.model(p, "192.168.10.110", 5068)
+check(m["account"] == "acc1403273890647" and m["proxy"] == "192.168.30.4" and not m["via_kamailio"], "SIP-Konto erkannt")
 check(m["domain"] == "jitsi.example.de" and m["muc"] == "conference.jitsi.example.de" and m["sip_port"] == 5060, "Domain, MUC, Port")
 check(m["encodings"]["opus/48000"] == 1000 and not m["xmpp_login"], "Codecs, anonym")
 
-ch = J.changes_for(p, {"kamailio": True}, "192.168.1.110", 5068)
+ch = J.changes_for(p, {"kamailio": True}, "192.168.10.110", 5068)
 new = J.set_props(PROPS, ch)
-m2 = J.model(J.parse_props(new), "192.168.1.110", 5068)
+m2 = J.model(J.parse_props(new), "192.168.10.110", 5068)
 check(m2["via_kamailio"] and m2["proxy_port"] == "5068", "Mit Kamailio verbinden")
 check("#org.jitsi.jigasi.xmpp.acc.USER_ID=SOME_USER" in new and "ACCOUNT_UID=SIP\\:jitsi" in new, "Kommentare und Escapes bleiben")
 check(new.count(f"{A}.PROXY_ADDRESS=") == 1, "Wert an seiner Stelle geändert, nicht doppelt")
 
 ch = J.changes_for(p, {"xmpp_login": True, "default_room": "team", "trust_all": False,
-                       "encodings": {"opus/48000": 0, "G722/8000": 900, "PCMA/8000": 800, "PCMU/8000": 0}}, "192.168.1.110", 5068)
+                       "encodings": {"opus/48000": 0, "G722/8000": 900, "PCMA/8000": 800, "PCMU/8000": 0}}, "192.168.10.110", 5068)
 new = J.set_props(PROPS, ch)
 q = J.parse_props(new)
 check(q["org.jitsi.jigasi.xmpp.acc.USER_ID"] == "jigasi@auth.jitsi.example.de" and q["org.jitsi.jigasi.xmpp.acc.PASS"] == "geheim"
       and q["org.jitsi.jigasi.xmpp.acc.ANONYMOUS_AUTH"] == "false", "Anmeldung mit dem Jigasi-Konto")
 check(q[J.K_ROOM] == "team@conference.jitsi.example.de" and q[f"{A}.Encodings.opus/48000"] == "0", "Standard-Raum, Codecs")
 check(J.K_TRUST not in q, "Zertifikatsprüfung bleibt an")
-ch = J.changes_for(p, {"encodings": {"H264/90000": 500, "VP8/90000": 0}}, "192.168.1.110", 5068)
+ch = J.changes_for(p, {"encodings": {"H264/90000": 500, "VP8/90000": 0}}, "192.168.10.110", 5068)
 check(ch[f"{A}.Encodings.H264/90000"] == "500" and ch[f"{A}.Encodings.VP8/90000"] == "0", "Video-Codecs, Audio bleibt")
 sc = J.g722_script()
 import base64 as _b, io as _io, re as _re, tarfile as _tf
-blob = _re.search(r"<<'CME_G722'\n(.*?)CME_G722\n", sc, _re.S).group(1)
+blob = _re.search(r"<<'TELRISE_G722'\n(.*?)TELRISE_G722\n", sc, _re.S).group(1)
 names = _tf.open(fileobj=_io.BytesIO(_b.b64decode(blob)), mode="r:gz").getnames()
 check("jng722.c" in names and "g722_encode.c" in names and "LICENSE" in names and J.G722_LIB in sc, "G.722-Skript mit Quellen")
 for bad in ({"encodings": {c: 0 for c in J.AUDIO_CODECS}}, {"proxy": "a b"}, {"default_room": "Raum mit Leerzeichen"}, {"user_id": "a;b"}):
     try:
-        J.changes_for(p, bad, "192.168.1.110", 5068)
+        J.changes_for(p, bad, "192.168.10.110", 5068)
         check(False, f"abgelehnt: {bad}")
     except J.JitsiError:
         check(True, f"abgelehnt: {list(bad)[0]}")
@@ -78,8 +78,8 @@ try:
 except J.JitsiError:
     check(True, "doppelte Nummer abgelehnt")
 
-conf = J.conf_file("192.168.2.111", 5060, rooms, "conference.jitsi.example.de")
-check("@ip 192.168.2.111" in conf and "8801 team@conference.jitsi.example.de" in conf and "=team team@" in conf, "Datei für Kamailio")
+conf = J.conf_file("192.168.30.111", 5060, rooms, "conference.jitsi.example.de")
+check("@ip 192.168.30.111" in conf and "8801 team@conference.jitsi.example.de" in conf and "=team team@" in conf, "Datei für Kamailio")
 d = Path(tempfile.mkdtemp())
 (d / "conferences").write_text(conf + "kaputt:zeile x\n")
 out = subprocess.run([sys.executable, f"{ROOT}/kamailio/passwd2htable.py", "--conf", str(d / "conferences"), str(d / "db")],
@@ -89,7 +89,7 @@ check(out.returncode == 0 and out.stdout.strip() == "changed", "passwd2htable --
 check("8888:0:0:siptest@conference.jitsi.example.de:0" in tab and "=team:0:0:team@" in tab and "@port:0:0:5060:0" in tab
       and "kaputt" not in tab, "Tabelle conf_room")
 check("~" not in conf, "mit CME keine Rückwärtseinträge (Datei unverändert)")
-conf_a = J.conf_file("192.168.2.111", 5060, rooms, "conference.jitsi.example.de", rueck=True)
+conf_a = J.conf_file("192.168.30.111", 5060, rooms, "conference.jitsi.example.de", rueck=True)
 check("~team@conference.jitsi.example.de 1" in conf_a and conf_a.count("~siptest@conference.jitsi.example.de 1") == 1, "Anlage: Raum -> 1")
 (d / "conferences").write_text(conf_a)
 subprocess.run([sys.executable, f"{ROOT}/kamailio/passwd2htable.py", "--conf", str(d / "conferences"), str(d / "db")], check=True)
@@ -103,26 +103,26 @@ dial-peer voice 8888 voip
  description Jigasi Trunk
  destination-pattern 8888
  session protocol sipv2
- session target ipv4:192.168.2.111:5060
+ session target ipv4:192.168.30.111:5060
  voice-class codec 3
  voice-class sip bind control source-interface GigabitEthernet0/0/0
  voice-class sip bind media source-interface GigabitEthernet0/0/0
 dial-peer voice 8800 voip
  description Jitsi-Konferenz alt
  destination-pattern 8700
- session target ipv4:192.168.1.110:5068
+ session target ipv4:192.168.10.110:5068
 """
-lines = J.cme_lines(rooms, CFG, "192.168.1.110", 5068, "192.168.2.111", True)
+lines = J.cme_lines(rooms, CFG, "192.168.10.110", 5068, "192.168.30.111", True)
 txt = "\n".join(lines)
 print(txt)
-check("dial-peer voice 8888 voip" in lines and " session target ipv4:192.168.1.110:5068" in lines, "alter Dial-Peer 8888 übernommen")
+check("dial-peer voice 8888 voip" in lines and " session target ipv4:192.168.10.110:5068" in lines, "alter Dial-Peer 8888 übernommen")
 check(" no voice-class sip bind control source-interface GigabitEthernet0/0/0" in lines, "Bindung an die Schnittstelle entfernt")
 check("no dial-peer voice 8800 voip" in lines, "Raum ohne Nummer mehr: Dial-Peer weg")
 check("dial-peer voice 8801 voip" in lines and " destination-pattern 8801" in lines, "neuer Dial-Peer mit freiem Tag")
-check(" pattern 192\\.168\\.1\\.110:5068" in lines and " incoming uri via JITSI" in lines, "Dial-Peer für Jigasi -> CME")
+check(" pattern 192\\.168\\.10\\.110:5068" in lines and " incoming uri via JITSI" in lines, "Dial-Peer für Jigasi -> CME")
 check("dial-peer voice 1 voip" not in lines, "fremde Dial-Peers bleiben")
 CFG2 = CFG + "dial-peer voice 8890 voip\n description " + J.OUT_DESC + "\n incoming uri via JITSI\n"
-lines = J.cme_lines([], CFG2, "192.168.1.110", 5068, "192.168.2.111", False)
+lines = J.cme_lines([], CFG2, "192.168.10.110", 5068, "192.168.30.111", False)
 check("no dial-peer voice 8890 voip" in lines and "no voice class uri JITSI" in lines and "no dial-peer voice 8888 voip" in lines,
       "alles abbauen")
 hook = J.prosody_hook("/etc/letsencrypt/live/jitsi.example.de", ["jitsi.example.de", "auth.jitsi.example.de"])
@@ -171,7 +171,7 @@ check("TRUST=neu" in r4.stdout and 'trusted-domains: [ "auth.jitsi.example.de", 
 r5 = subprocess.run(["sh", "-s"], input=js, text=True, capture_output=True, env=env)
 check("TRUST=schon" in r5.stdout, "zweiter Lauf ändert Jicofo nicht")
 # Lobby-Mitteilungen: Benachrichtigen-Liste und Modul auf der Lobby-Komponente
-check(J.check_notify("201, a.b@example.de;201  +4961874191283") == ["201", "a.b@example.de", "+4961874191283"], "Benachrichtigen geprüft")
+check(J.check_notify("201, a.b@example.de;201  +4930274191283") == ["201", "a.b@example.de", "+4930274191283"], "Benachrichtigen geprüft")
 try:
     J.check_notify("201, kein mail")
     check(False, "Benachrichtigen: Unsinn")
@@ -199,7 +199,7 @@ def lscr(url, cfg=lf):
         "/usr/share/jitsi-meet/prosody-plugins/mod_cme_lobby_notify.lua", str(mod))
 
 
-U = "https://cme.example.de/hooks/jitsi/lobby"
+U = "https://telrise.example.de/hooks/jitsi/lobby"
 r6 = subprocess.run(["sh", "-s"], input=lscr(U), text=True, capture_output=True, env=env)
 new = lf.read_text()
 lob = new[new.index('Component "lobby.'):new.index('Component "metadata')]
@@ -226,11 +226,11 @@ try:
 except J.JitsiError:
     check(True, "Adresse mit Sonderzeichen abgelehnt")
 # Warteraum (Asterisk)
-dp = J.confwait_dialplan("192.168.1.110", 5068, "cme-abc", "/etc/asterisk/cme/confwait.hdr", "http://cme-web:8080/hooks/jitsi/confwait")
-check("[cme-confwait]" in dp and "PJSIP/kamailio/sip:conf@192.168.1.110:5068" in dp and "MusicOnHold(cme-abc,15)" in dp
-      and "PJSIP_HEADER(add,X-CME-Room)" in dp, "Dialplan Warteraum")
-check("Wait(15)" in J.confwait_dialplan("192.168.1.110", 5068, "", "/x", "http://h/x"), "ohne Wartemusik: Stille")
-for bad in (("1.2.3.4; rm", "m"), ("192.168.1.110", "a;b")):
+dp = J.confwait_dialplan("192.168.10.110", 5068, "cme-abc", "/etc/asterisk/cme/confwait.hdr", "http://telrise:8080/hooks/jitsi/confwait")
+check("[telrise-confwait]" in dp and "PJSIP/kamailio/sip:conf@192.168.10.110:5068" in dp and "MusicOnHold(cme-abc,15)" in dp
+      and "PJSIP_HEADER(add,X-Telrise-Room)" in dp, "Dialplan Warteraum")
+check("Wait(15)" in J.confwait_dialplan("192.168.10.110", 5068, "", "/x", "http://h/x"), "ohne Wartemusik: Stille")
+for bad in (("1.2.3.4; rm", "m"), ("192.168.10.110", "a;b")):
     try:
         J.confwait_dialplan(bad[0], 5068, bad[1], "/x", "http://h/x")
         check(False, f"Warteraum abgelehnt {bad}")
@@ -241,16 +241,16 @@ check(J.moh_classes("; Telefonmann\n[cme-5c4f37]\nmode=files\n[cme-x]\n") == [{"
 
 # --- Warteraum: mit CME unverändert, in der Anlage Raum aus der Variablen ---
 vorher = Path(ROOT, "tests/daten/confwait-cme-vorher.conf").read_text()
-check(J.confwait_dialplan("192.168.1.110", 5068, "cme-abc", "/etc/asterisk/cme/confwait.hdr",
-                          "http://cme-web:8080/hooks/jitsi/confwait") == vorher, "Warteraum mit CME Zeichen für Zeichen gleich")
-da = J.confwait_dialplan("192.168.1.110", 5068, "default", "/etc/asterisk/cme/confwait.hdr", "http://cme-web:8080/hooks/jitsi/confwait", anlage=True)
-check("${JITSI_RAUM}" in da.splitlines()[3] and "PJSIP_HEADER(read,X-CME-Room)" not in da, "Anlage: Raum aus JITSI_RAUM, nie aus der Kopfzeile")
+check(J.confwait_dialplan("192.168.10.110", 5068, "cme-abc", "/etc/asterisk/cme/confwait.hdr",
+                          "http://telrise:8080/hooks/jitsi/confwait") == vorher, "Warteraum mit CME Zeichen für Zeichen gleich")
+da = J.confwait_dialplan("192.168.10.110", 5068, "default", "/etc/asterisk/cme/confwait.hdr", "http://telrise:8080/hooks/jitsi/confwait", anlage=True)
+check("${JITSI_RAUM}" in da.splitlines()[3] and "PJSIP_HEADER(read,X-Telrise-Room)" not in da, "Anlage: Raum aus JITSI_RAUM, nie aus der Kopfzeile")
 check("FILTER(-a-z0-9._@," in da.splitlines()[3], "Anlage: Bindestrich im Raumnamen bleibt")
 check(da.splitlines()[4:] == vorher.replace("cme-abc", "default").splitlines()[4:], "Anlage: Rest wie mit CME")
 
 # --- Räume in der Anlage: Nummernraum, keine Dial-Peers ---
 from flask import Flask
-os.environ["VM_HOST_IP"] = "192.168.1.110"
+os.environ["VM_HOST_IP"] = "192.168.10.110"
 os.environ["PHONEAPP_DATA_DIR"] = tempfile.mkdtemp()
 
 
@@ -273,7 +273,7 @@ class AnlageAttrappe:
     def noch_benutzt(self, weg):
         self.weg.append(set(weg))
         if "8800" in weg:
-            raise J.JitsiError("Wird noch benutzt: Rufnummer +4961874191299.")
+            raise J.JitsiError("Wird noch benutzt: Rufnummer +4930274191299.")
 
     def wahlplan_neu(self):
         self.neu += 1

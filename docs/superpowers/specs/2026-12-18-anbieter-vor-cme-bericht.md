@@ -1,4 +1,4 @@
-# Bericht: Anbieter enden in cme-web, Trunk zur CME (18.12.)
+# Bericht: Anbieter enden in telrise, Trunk zur CME (18.12.)
 
 Branch `anbieter-vor-cme`. Entwurf `2026-12-18-anbieter-vor-cme-design.md`, Plan `docs/superpowers/plans/2026-12-18-anbieter-vor-cme.md`.
 
@@ -19,7 +19,7 @@ Anbieter  <-- UDP/TCP HOST_IP:5080 -->  Kamailio  <-- UDP HOST_IP:5065 -->  CME
   - `trunk` für die htable `tk`.
   - `trunk-uacreg` mit dem Klartext-Kennwort; Datei 0600, Ordner 0700, nie im Protokoll.
   - Beide entstehen über `passwd2htable.py --trunk/--uacreg` und werden alle 20 s neu geladen.
-  - Die Anbieter-Hosts löst cme-web beim Speichern und alle 600 s auf.
+  - Die Anbieter-Hosts löst telrise beim Speichern und alle 600 s auf.
 - **Kamailio `WITH_TRUNK`:**
   - Wird nur gesetzt, wenn drei Dinge zutreffen: `ANLAGE=cme`, mindestens eine Leitung und eine öffentliche Adresse bekannt.
   - Ohne Leitung bleibt `kamailio.cfg` Zeichen für Zeichen gleich.
@@ -29,7 +29,7 @@ Anbieter  <-- UDP/TCP HOST_IP:5080 -->  Kamailio  <-- UDP HOST_IP:5065 -->  CME
     - `TRUNK_AUTH`: `uac_auth` bei 401/407.
     - `TRUNK_SOCKET`: im Dialog.
   - Ändert sich ein/aus oder die öffentliche Adresse, startet Kamailio neu.
-- **Tab Einrichtung**, Zeile „Trunk zu cme-web“: Vorschau der CME-Befehle mit URI-Klasse, eingehendem und abgehendem Dial-Peer (schlechtere preference). Sie laufen nur auf Knopfdruck.
+- **Tab Einrichtung**, Zeile „Trunk zu telrise“: Vorschau der CME-Befehle mit URI-Klasse, eingehendem und abgehendem Dial-Peer (schlechtere preference). Sie laufen nur auf Knopfdruck.
 - **README:** Abschnitt „Leitungen vor der CME“ mit Portweiterleitung und Einrichtung.
 
 ## Fehler, die die Abläufe fanden
@@ -92,7 +92,7 @@ Nicht behoben (Entscheidung): Digest auf Folgeanfragen (BYE, re-INVITE) beantwor
 
 ## Umstieg (Vorschlag, nur nach Freigabe)
 
-1. `SIP_PUBLIC_IP` prüfen und am Router UDP/TCP 5080 auf docker01 weiterleiten.
+1. `SIP_PUBLIC_IP` prüfen und am Router UDP/TCP 5080 auf cme-server weiterleiten.
 2. Branch nach `main` übernehmen, aber nur in ruhiger Zeit: Portainer baut den Stack neu.
 3. Tab Leitungen: easybell anlegen. Kamailio startet einmal neu. Das Konto vorher an der CME abmelden, falls es dort steht.
 4. Tab Einrichtung: Trunk-Zeile ansehen und nach Freigabe ausführen. Der neue Dial-Peer kommt mit schlechterer preference dazu.

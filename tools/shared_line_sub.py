@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Shared-Line-Abo stellvertretend für ein Gerät, das selbst keins schickt (z.B. Gigaset).
 
-CME (vcube) nimmt ein SIP-Gerät nur dann in eine Shared Line auf ("show shared-line details"), wenn es die
+CME nimmt ein SIP-Gerät nur dann in eine Shared Line auf ("show shared-line details"), wenn es die
 Leitung mit SUBSCRIBE Event: dialog abonniert. Den Teilnehmer führt CME unter dem From-URI des Abos und sucht
-den Dial-Peer über dessen Host – ein Gerätename im Contact ist nicht nötig (getestet mit CME Phone für Mac).
+den Dial-Peer über dessen Host – ein Gerätename im Contact ist nicht nötig (getestet mit Telrise Softphone für Mac).
 
 Dieses Skript schickt das Abo mit der IP des eigentlichen Geräts im From, bestätigt die NOTIFYs und erneuert
 das Abo. Das Gerät selbst muss für die Nummer am CME angemeldet sein (Dial-Peer mit seiner IP als Ziel);
 die INVITEs schickt CME dann direkt dorthin.
 
-  python3 tools/shared_line_sub.py --cme 192.168.11.4 --number +4961874192090 --device-ip 192.168.7.213
+  python3 tools/shared_line_sub.py --cme 192.168.20.4 --number +4930274192090 --device-ip 192.168.40.213
 
 Strg-C beendet das Abo (SUBSCRIBE mit Expires 0).
 """
@@ -85,7 +85,7 @@ class Sub:
             f"Expires: {expires}",
             f"Contact: <sip:{self.a.number}@{self.local}:{self.a.port};transport=udp>",
             "Allow: ACK,BYE,CANCEL,INVITE,NOTIFY,OPTIONS,REFER,REGISTER,UPDATE,SUBSCRIBE",
-            "User-Agent: cme-shared-line",
+            "User-Agent: telrise-shared-line",
         ]
         if self.auth:
             lines.append(f"Authorization: {self.auth}")
@@ -167,8 +167,8 @@ class Sub:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--cme", required=True, help="IP der CME, z.B. 192.168.11.4")
-    ap.add_argument("--number", required=True, help="Nummer der Shared Line, z.B. +4961874192090")
+    ap.add_argument("--cme", required=True, help="IP der CME, z.B. 192.168.20.4")
+    ap.add_argument("--number", required=True, help="Nummer der Shared Line, z.B. +4930274192090")
     ap.add_argument("--device-ip", required=True, help="IP des Geräts, das mitklingeln soll (Ziel seines Dial-Peers)")
     ap.add_argument("--port", type=int, default=5070, help="lokaler UDP-Port (Standard 5070)")
     ap.add_argument("--expires", type=int, default=600)

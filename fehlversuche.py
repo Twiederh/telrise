@@ -1,4 +1,4 @@
-"""Fehlversuche von öffentlichen Adressen für fail2ban (Jail cme-web im Kamailio-Image, kamailio/f2b.sh).
+"""Fehlversuche von öffentlichen Adressen für fail2ban (Jail telrise im Kamailio-Image, kamailio/f2b.sh).
 
 Eine Zeile `F2B: <Grund> von <Adresse>` je Fehlversuch. Derselbe falsche Schlüssel von derselben Adresse zählt nur
 einmal: Ein Gerät mit alten Zugangsdaten fragt alle paar Sekunden an und sperrte sonst den ganzen Anschluss; wer

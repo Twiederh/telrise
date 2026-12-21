@@ -3,12 +3,12 @@
 Stand 16.12.2026. Teilprojekt 3, Teil A, letzter Schritt nach Voicemail, Ansagemenü, Spracherkennung und Konferenzen.
 Gilt für `ANLAGE=asterisk`. Mit CME ändert sich nichts.
 
-Thomas hat am 16.12. gesagt: „Baue bitte komplett alles“. Fragen gab es deshalb keine, alle Entscheidungen hier sind
+Max hat am 16.12. gesagt: „Baue bitte komplett alles“. Fragen gab es deshalb keine, alle Entscheidungen hier sind
 meine. Jede steht mit Begründung im Abschnitt „Entscheidungen“.
 
 ## Wozu
 
-Mit CME zeichnet der Router externe Gespräche per SIPREC auf und schickt sie an `cme-recorder`. Daraus entstehen
+Mit CME zeichnet der Router externe Gespräche per SIPREC auf und schickt sie an `telrise-recorder`. Daraus entstehen
 eine Stereo-MP3 (links intern, rechts extern), Metadaten, optional eine Abschrift und eine Mail. Außerdem gibt es eine
 Ansage vor eingehenden Gesprächen, „Aufnahme ein/aus“ im Gespräch (Tab, Apps, Telefondienst), die Modi „immer“ und
 „nur auf Wunsch“ und die Listen in Tab, Benutzerseite und Apps.
@@ -41,7 +41,7 @@ Oberfläche und denselben Dateien.
 ## Entscheidungen
 
 1. **Asterisk zeichnet selbst auf (MixMonitor), der Recorder wertet aus.**
-   - Alternativen waren ein SIPREC-Nachbau in Asterisk (gibt es nicht) und eine Auswertung in cme-web (dann gäbe es
+   - Alternativen waren ein SIPREC-Nachbau in Asterisk (gibt es nicht) und eine Auswertung in telrise (dann gäbe es
      ffmpeg, Whisper und Mail doppelt).
    - Der Recorder bekommt einen zweiten Eingang: fertige Dateien statt RTP. Danach läuft derselbe Weg zu MP3, Abschrift,
      Mail und Aufbewahrung.
@@ -63,14 +63,14 @@ Oberfläche und denselben Dateien.
      Benutzerseite unverändert.
    - Nach dem Auflegen ruft MixMonitor einen Befehl auf (dritter Parameter). Der legt `<id>.fertig` an.
    - Der Recorder wertet nur IDs mit `.fertig` aus und räumt danach den Eingang auf.
-5. **cme-web führt Buch über laufende Aufnahmen** (neues Modul `aufnahme.py`, nur im Betrieb ohne CME).
+5. **telrise führt Buch über laufende Aufnahmen** (neues Modul `aufnahme.py`, nur im Betrieb ohne CME).
    - Der Wählplan meldet jeden Beginn per `UserEvent(AufnahmeBeginn, …)` mit ID, Kanal, Richtung, Leitung, interner
      und externer Nummer.
-   - cme-web hört über AMI mit (wie `halten.py`) und kennt so die laufenden Gespräche für Tab und Apps.
-   - Bei eingehenden Gesprächen trägt cme-web nach, welcher Anschluss abgenommen hat (Bridge über AMI). Die
+   - telrise hört über AMI mit (wie `halten.py`) und kennt so die laufenden Gespräche für Tab und Apps.
+   - Bei eingehenden Gesprächen trägt telrise nach, welcher Anschluss abgenommen hat (Bridge über AMI). Die
      Benutzerseite findet die Aufnahme dann unter der Nummer des Anschlusses. Ohne diese Angabe gilt die gerufene
      Rufnummer.
-   - Nach dem Gespräch schreibt cme-web `<id>.info.json` in den Eingang: Richtung, Nummern, Namen, Leitung und die
+   - Nach dem Gespräch schreibt telrise `<id>.info.json` in den Eingang: Richtung, Nummern, Namen, Leitung und die
      Ein/Aus-Ereignisse. Fehlt die Datei, nimmt der Recorder die Angaben aus `.fertig`, die der Wählplan schreibt.
 6. **Ein/Aus im Gespräch über AMI.**
    - „Aus“ ist `MixMonitorMute` in beide Richtungen. Die Zeit läuft weiter, es entsteht Stille, wie die Pausen mit
@@ -78,16 +78,16 @@ Oberfläche und denselben Dateien.
    - Im Modus „nur auf Wunsch“ startet der Wählplan keine Aufnahme. Erst das erste „Ein“ startet sie über die
      AMI-Aktion `MixMonitor`, mit denselben Optionen und demselben Befehl am Ende. Ohne Einschalten gibt es keine
      Datei, und das Gespräch ist als „nicht eingeschaltet“ erledigt.
-   - Ist cme-web nicht erreichbar, entsteht im Modus „nur auf Wunsch“ also keine Aufnahme. Das ist der sichere Fehler.
+   - Ist telrise nicht erreichbar, entsteht im Modus „nur auf Wunsch“ also keine Aufnahme. Das ist der sichere Fehler.
 7. **Welche Leitungen, steht im Wählplan.**
-   - cme-web erzeugt den Kontext `[aufnahme]` mit einer Zeile je aufgezeichneter Leitung sowie dem Modus und der
+   - telrise erzeugt den Kontext `[aufnahme]` mit einer Zeile je aufgezeichneter Leitung sowie dem Modus und der
      Ansage.
    - Der feste Teil in `extensions.conf` prüft das mit `DIALPLAN_EXISTS`. Ist die Aufzeichnung aus oder die Leitung
      nicht ausgewählt, geschieht nichts.
    - Ändern lädt nur den Wählplan neu. Laufende Gespräche behalten ihren Stand.
 8. **Einstellungen im selben Dokument wie mit CME.**
-   - Dokument `cme-recording` mit allen bisherigen Feldern, neu kommt `leitungen` (Liste der IDs) dazu.
-   - Die Kopie `cme-recording.json` für den Recorder bleibt, wie heute.
+   - Dokument `telrise-recording` mit allen bisherigen Feldern, neu kommt `leitungen` (Liste der IDs) dazu.
+   - Die Kopie `telrise-recording.json` für den Recorder bleibt, wie heute.
    - `internal` sind die Nummern der Anschlüsse und Gruppen, `own` die eigenen Rufnummern aus dem Tab Anlage.
 9. **Gleiche Oberfläche.**
    - `recording.py` bekommt ein schmales Gegenstück für die Anlage. Nur ein Treiber stellt Status, laufende
@@ -100,7 +100,7 @@ Oberfläche und denselben Dateien.
     - Text wie heute, gesprochen mit derselben Sprachausgabe wie die Ansagemenüs (`menue.py`). Die Datei heißt
       `sounds/rec-notice.wav` im Volume `config`.
     - Eingehend spielt `herein` sie vor dem Weiterverbinden mit `Progress()` und `Playback(…,noanswer)`, wie
-      `[cme-recnotice-run]`.
+      `[telrise-recnotice-run]`.
     - Im Konferenzraum hört jeder Teilnehmer sie vor dem Betreten.
 11. **Konferenzen.**
     - Raumfeld `aufzeichnen` (Tabelle `konferenz`, Spalte im JSON `inhalt` bzw. eigene Spalte, wie der Plan festlegt).
@@ -110,11 +110,11 @@ Oberfläche und denselben Dateien.
     - Mono, im JSON `direction` = `conf`, `internal` = Nummer des Raums, `channels` = `["Konferenz"]`.
     - Nur mit Modus „immer“. Im Modus „nur auf Wunsch“ wird ein Raum nicht aufgezeichnet, und der Tab sagt das.
 12. **Stack.**
-    - Neuer Dienst `anlage-recorder` aus dem bestehenden Image `cme-recorder` (die Workflows bleiben unberührt), mit
+    - Neuer Dienst `anlage-recorder` aus dem bestehenden Image `telrise-recorder` (die Workflows bleiben unberührt), mit
       `cpu_shares` 4096 wie im CME-Stack.
     - Ohne SIP-Port: Der SIPREC-Teil startet nur, wenn `HOST_IP` und `CME_IP` gesetzt sind.
     - Neu ist `EINGANG=/eingang`. `WHISPER_URL` ist optional, leer heißt ohne Abschrift.
-    - Volumes: `aufnahmen` für Asterisk und Recorder, `recordings` für Recorder und cme-web (`VM_REC_DIR`).
+    - Volumes: `aufnahmen` für Asterisk und Recorder, `recordings` für Recorder und telrise (`VM_REC_DIR`).
 13. **Rechtliches.**
     - Die Aufzeichnung ist ohne CME standardmäßig aus (`enabled` false, keine Leitung ausgewählt).
     - Beim Einschalten zeigt der Tab den Hinweis auf § 201 StGB und die Ansage. Diesen Hinweis hat die CME-Seite schon.
@@ -125,8 +125,8 @@ Oberfläche und denselben Dateien.
    Leitung.
 2. `amt-kanal` ruft `Gosub(aufnahme,s,1(out))` auf. Ist die Leitung ausgewählt, setzt das `AUFNAHME_ID`, startet
    `MixMonitor(<eingang>/<id>.sln16,bD,<befehl>)` und meldet `UserEvent(AufnahmeBeginn,…)`.
-3. Gespräch. Ein/Aus führt cme-web per AMI aus und merkt sich die Zeitpunkte.
-4. Nach dem Auflegen legt der Befehl `<id>.fertig` an. Dann schreibt cme-web `<id>.info.json`; die Reihenfolge ist
+3. Gespräch. Ein/Aus führt telrise per AMI aus und merkt sich die Zeitpunkte.
+4. Nach dem Auflegen legt der Befehl `<id>.fertig` an. Dann schreibt telrise `<id>.info.json`; die Reihenfolge ist
    gleich, der Recorder wartet bis zu 5 s auf die Info.
 5. Der Recorder macht daraus `recordings/<id>.mp3` und `.json`, Abschrift und Mail wie bisher, und löscht den Eingang.
 
@@ -134,7 +134,7 @@ Oberfläche und denselben Dateien.
 
 - **Recorder aus:** Die Dateien bleiben im Eingang und werden beim nächsten Start ausgewertet. Der Tab zeigt
   „Recorder nicht erreichbar“, wie heute.
-- **cme-web aus:**
+- **telrise aus:**
   - Modus „immer“: Die Aufnahme entsteht trotzdem, mit den Angaben aus `.fertig`.
   - Modus „nur auf Wunsch“: keine Aufnahme.
 - **Eingang voll oder nicht schreibbar:** MixMonitor meldet einen Fehler im Protokoll, das Gespräch läuft weiter.

@@ -4,16 +4,16 @@
 # füllt entrypoint.sh aus dem LAN (Schnittstelle der Standardroute oder LAN_IP) und standort.json (Kopplung).
 #
 # Aufbau:
-#   Telefone, Fritz!Box  --UDP/TCP ${LAN_IP}:5060-->  Proxy  --TCP ${WG_IP} -> ${ZENTRALE}:5060 (Tunnel cme-wg)-->  Zentrale
+#   Telefone, Fritz!Box  --UDP/TCP ${LAN_IP}:5060-->  Proxy  --TCP ${WG_IP} -> ${ZENTRALE}:5060 (Tunnel telrise-wg)-->  Zentrale
 #
 # - Kein Registrar, keine Kennwörter: Anmeldungen gehen mit Path (received = Adresse des Geräts) an die Zentrale, sie
-#   prüft den Digest. Jede neue Anfrage eines Geräts trägt X-CME-Quelle (ip:port im LAN), die Zentrale nimmt aus dem
+#   prüft den Digest. Jede neue Anfrage eines Geräts trägt X-Telrise-Quelle (ip:port im LAN), die Zentrale nimmt aus dem
 #   Tunnel nur Anfragen mit Quelle an (außer Leitungen, Folgeanfragen, ACK/CANCEL, OPTIONS ohne Benutzer).
 # - Anfragen der Zentrale an ein Gerät kommen mit der Path-Route; loose_route nimmt das Ziel aus received.
-# - Leitungen am Standort (Fritz!Box): Asterisk meldet sich über die Zentrale an (X-CME-Leitung = ID der Leitung). Der
+# - Leitungen am Standort (Fritz!Box): Asterisk meldet sich über die Zentrale an (X-Telrise-Leitung = ID der Leitung). Der
 #   Proxy setzt seinen eigenen Contact mit dem Kürzel (line=<Kürzel>, = line-Wert von Asterisk) ein und merkt sich
 #   Kürzel -> Leitung, Adresse der Fritz!Box, Contact von Asterisk (htable leitung, bleibt über Neustarts). Anrufe der
-#   Fritz!Box an das Kürzel gehen mit der R-URI von Asterisk (line) und X-CME-Leitung an die Zentrale.
+#   Fritz!Box an das Kürzel gehen mit der R-URI von Asterisk (line) und X-Telrise-Leitung an die Zentrale.
 # - Medien: rtpengine am Standort zwischen den Schnittstellen lan (${LAN_IP}) und tunnel (${WG_IP}).
 # - Angenommen wird nur aus dem LAN des Proxys (${LAN_NETZ}, Netz der Schnittstelle von ${LAN_IP}) und von der Zentrale
 #   im Tunnel, alles andere: 403.
@@ -25,7 +25,7 @@
 #   höchstens 60 s, Anrufe an Nummern mit Geräten am Standort (alle zugleich, Medien direkt im LAN, ohne rtpengine) und
 #   Notrufe über die Notrufleitung vor Ort (htable notruf aus notruf.json, entrypoint.sh lädt sie über RPC, Kennwort nur im
 #   Speicher). Notrufe gehen auch von Geräten im LAN ohne gemerkte Anmeldung (neuer Port, Neustart), dann mit der
-#   Nummer der Notrufleitung als Absender. Alles andere: 503. Gespräche des Notbetriebs tragen cme-nb im Record-Route
+#   Nummer der Notrufleitung als Absender. Alles andere: 503. Gespräche des Notbetriebs tragen telrise-nb im Record-Route
 #   und bleiben im LAN; der Wert ist ein Prüfwert aus Call-ID und Geheimnis des Proxys (nicht fälschbar).
 
 ####### Global ##########
@@ -44,8 +44,8 @@ mhomed=1
 # Wiederholung. Nach einem Neustart im Container wiederholen sich pid und Zähler, rtpengine gab dann die
 # gespeicherte Antwort eines alten Befehls zurück (kein answer, Gespräch ohne Ton).
 server_id=${SERVER_ID}
-server_header="Server: CME-Standort"
-user_agent_header="User-Agent: CME-Standort"
+server_header="Server: Telrise-Standort"
+user_agent_header="User-Agent: Telrise-Standort"
 
 listen=udp:${LAN_IP}:5060
 listen=tcp:${LAN_IP}:5060
@@ -124,7 +124,7 @@ modparam("htable", "htable", "ruf=>size=8;autoexpire=14400;initval=0;")   # init
 # /run/kamailio/notruf_st (0600, nicht im Volume; notruf_st im Datenordner ist nur ein Verweis) und lädt per
 # htable.reload; das Kennwort steht so nie in einer Befehlszeile
 modparam("htable", "htable", "notruf=>size=4;dbtable=notruf_st;")
-# Geheimnis für den Prüfwert cme-nb (Schlüssel nb): entrypoint.sh schreibt es aus db/nb_geheim nach
+# Geheimnis für den Prüfwert telrise-nb (Schlüssel nb): entrypoint.sh schreibt es aus db/nb_geheim nach
 # /run/kamailio/geheim_st (0600), nie in eine Befehlszeile oder in diese Datei
 modparam("htable", "htable", "geheim=>size=1;dbtable=geheim_st;")
 
@@ -178,8 +178,8 @@ route[QUELLE] {
 		exit;
 	}
 	# Hinweise an die Zentrale setzt nur der Proxy selbst
-	remove_hf("X-CME-Quelle");
-	remove_hf("X-CME-Leitung");
+	remove_hf("X-Telrise-Quelle");
+	remove_hf("X-Telrise-Leitung");
 }
 
 # Socket zur Zentrale (TCP im Tunnel) und Ziel ${ZENTRALE}:5060, egal was R-URI oder Route nennen
@@ -229,12 +229,12 @@ route[WITHINDLG] {
 		sl_send_reply("404", "Not here");
 		exit;
 	}
-	# Gespräch des Notbetriebs (Record-Route mit cme-nb): bleibt im LAN, ohne rtpengine, auch wenn die Zentrale zurück ist.
+	# Gespräch des Notbetriebs (Record-Route mit telrise-nb): bleibt im LAN, ohne rtpengine, auch wenn die Zentrale zurück ist.
 	# Nur mit dem Prüfwert dieser Call-ID; eine gefälschte Route (ohne bzw. mit falschem Wert) geht wie jede Anfrage
 	# aus dem LAN zur Zentrale.
 	$var(nbr) = "";
-	if ($var(vonz) == 0 && $(hdr(Route)[*]{s.tolower}) =~ ";cme-nb=[0-9a-f]+") {
-		$var(nbr) = $(hdr(Route)[*]{s.tolower}{re.subst,/^.*;cme-nb=([0-9a-f]+).*$/\1/});
+	if ($var(vonz) == 0 && $(hdr(Route)[*]{s.tolower}) =~ ";telrise-nb=[0-9a-f]+") {
+		$var(nbr) = $(hdr(Route)[*]{s.tolower}{re.subst,/^.*;telrise-nb=([0-9a-f]+).*$/\1/});
 		route(NB_PRUEFWERT);
 	}
 	if ($var(nbr) != "" && $var(nbr) == $var(nbw)) {
@@ -248,7 +248,7 @@ route[WITHINDLG] {
 		route(INS_LAN);
 	} else {
 		# Ziel nach der Route ist die Zentrale (ihr Record-Route bzw. ihr Contact): immer durch den Tunnel
-		append_hf("X-CME-Quelle: $si:$sp\r\n");
+		append_hf("X-Telrise-Quelle: $si:$sp\r\n");
 		route(ZUR_ZENTRALE);
 	}
 	if (is_method("BYE")) {
@@ -278,7 +278,7 @@ route[VOM_LAN] {
 		route(VON_LEITUNG);
 	}
 	remove_hf("Route");
-	append_hf("X-CME-Quelle: $si:$sp\r\n");
+	append_hf("X-Telrise-Quelle: $si:$sp\r\n");
 	if (is_method("INVITE|SUBSCRIBE|REFER")) {
 		record_route();
 	}
@@ -300,7 +300,7 @@ route[REGISTER_LAN] {
 	remove_hf("Path");
 	remove_hf("Route");
 	append_hf("Supported: path\r\n");
-	append_hf("X-CME-Quelle: $si:$sp\r\n");
+	append_hf("X-Telrise-Quelle: $si:$sp\r\n");
 	route(ZUR_ZENTRALE);
 	# Path nennt die Adresse des Sockets, über den die Anfrage hinausgeht (Tunnel, TCP)
 	if (!add_path_received()) {
@@ -390,7 +390,7 @@ route[VON_LEITUNG] {
 	if ($(var(ac){uri.transport}) != "") $var(hp) = $var(hp) + ";transport=" + $(var(ac){uri.transport});
 	$ru = "sip:" + $rU + "@" + $var(hp) + ";line=" + $(var(ac){uri.param,line});
 	remove_hf("Route");
-	append_hf("X-CME-Leitung: $(var(w){s.select,0,|})\r\n");
+	append_hf("X-Telrise-Leitung: $(var(w){s.select,0,|})\r\n");
 	if (is_method("INVITE|SUBSCRIBE|REFER")) {
 		record_route();
 	}
@@ -411,11 +411,11 @@ route[VON_LEITUNG] {
 # Neue Anfrage der Zentrale: an ein Gerät (Path-Route mit received) oder an eine Leitung im LAN (R-URI)
 route[VON_ZENTRALE] {
 	$var(ln) = "";
-	if (is_present_hf("X-CME-Leitung")) {
-		$var(ln) = $(hdr(X-CME-Leitung){s.trim});
-		remove_hf("X-CME-Leitung");
+	if (is_present_hf("X-Telrise-Leitung")) {
+		$var(ln) = $(hdr(X-Telrise-Leitung){s.trim});
+		remove_hf("X-Telrise-Leitung");
 	}
-	remove_hf("X-CME-Quelle");
+	remove_hf("X-Telrise-Quelle");
 	if (is_present_hf("Route")) {
 		# Path der Anmeldung (vorgeladene Route auf den Proxy): Ziel aus received
 		if (!loose_route_preloaded()) {
@@ -495,9 +495,9 @@ onreply_route[LEITUNG_REGISTER] {
 
 # Antworten: Quelle des Geräts für die Zentrale (Annehmen, Abbruch-Pushes), Medien
 onreply_route[ANTWORT] {
-	remove_hf("X-CME-Quelle");
+	remove_hf("X-Telrise-Quelle");
 	if ($Ri == "${LAN_IP}") {
-		append_hf("X-CME-Quelle: $si:$sp\r\n");
+		append_hf("X-Telrise-Quelle: $si:$sp\r\n");
 	}
 	if (is_method("INVITE") && $rs =~ "^2") {
 		$sht(ruf=>a:$ci) = 1;
@@ -597,8 +597,8 @@ event_route[dispatcher:dst-up] {
 # Neue Anfrage aus dem LAN ohne Zentrale. Bekannt ist ein Gerät, dessen Anmeldung über die Zentrale (oder im
 # Notbetrieb) der Proxy gemerkt hat: Schlüssel "<Nummer>|<Quelle>". Nur Anmeldungen und INVITE, sonst 503.
 route[NOTBETRIEB] {
-	remove_hf("X-CME-Quelle");
-	remove_hf("X-CME-Leitung");
+	remove_hf("X-Telrise-Quelle");
+	remove_hf("X-Telrise-Leitung");
 	$var(nbfremd) = 0;
 	if (is_method("REGISTER")) {
 		route(NB_REGISTER);
@@ -721,7 +721,7 @@ route[NB_INTERN] {
 	$ru = $var(erste);
 	$du = $var(edu);
 	route(NB_PRUEFWERT);
-	add_rr_param(";cme-nb=$var(nbw)");
+	add_rr_param(";telrise-nb=$var(nbw)");
 	record_route();
 	xlog("L_NOTICE", "Notbetrieb: $fU ruft $rU am Standort\n");
 	if (!t_relay()) {
@@ -757,7 +757,7 @@ route[NB_NOTRUF] {
 	remove_hf("Remote-Party-ID");
 	uac_replace_from("sip:$var(abs)@$var(h)");
 	route(NB_PRUEFWERT);
-	add_rr_param(";cme-nb=$var(nbw)");
+	add_rr_param(";telrise-nb=$var(nbw)");
 	record_route();
 	# Notrufleitung im LAN (nie in den Tunnel); ein Name wird aufgelöst
 	if (is_ipv4("$var(h)") && (!is_in_subnet("$var(h)", "${LAN_NETZ}") || $var(h) == "${LAN_IP}")) {
@@ -778,7 +778,7 @@ route[NB_NOTRUF] {
 	exit;
 }
 
-# Prüfwert für cme-nb ($var(nbw)): aus Call-ID und Geheimnis des Proxys (entrypoint.sh, im Datenordner, bleibt über
+# Prüfwert für telrise-nb ($var(nbw)): aus Call-ID und Geheimnis des Proxys (entrypoint.sh, im Datenordner, bleibt über
 # Neustarts, damit laufende Gespräche des Notbetriebs ihn überstehen; htable geheim)
 route[NB_PRUEFWERT] {
 	$var(nbx) = $sht(geheim=>nb) + ":" + $ci;

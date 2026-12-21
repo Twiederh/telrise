@@ -86,7 +86,7 @@
     render();
   }
 
-  // Fortschritt eines Auftrags alle 2 s abfragen, ohne aufzugeben: Update und Zurück starten cme-web und den Agenten
+  // Fortschritt eines Auftrags alle 2 s abfragen, ohne aufzugeben: Update und Zurück starten telrise und den Agenten
   // neu und warten bis zu 5 min auf /healthz, ein Zurück danach noch einmal. Nur ein unbekannter Auftrag beendet es.
   async function verfolgen(id, art) {
     auftrag = { id, art, zustand: "wartet", schritte: [] }; meldung = null; render();
@@ -98,7 +98,7 @@
         if (j.error === "Auftrag unbekannt") { auftrag = null; meldung = { ok: false, text: "Auftrag nicht mehr abrufbar." }; break; }
         ++fehler;
         auftrag = { ...auftrag, neustart: fehler > 30 ? `${j.error || "Der Dienste-Agent antwortet nicht"} – versuche es weiter …`
-                                                       : "cme-web startet neu, einen Moment …" };
+                                                       : "telrise startet neu, einen Moment …" };
         render(); continue;
       }
       fehler = 0; auftrag = j.auftrag; render();
@@ -163,7 +163,7 @@
     laedt = true; meldung = null; render();
     try {
       const r = await fetch("/api/dienste/sicherungen", { method: "PUT", body: f,
-        headers: { "Content-Type": "application/gzip", "X-CME-Request": "1" } });
+        headers: { "Content-Type": "application/gzip", "X-Telrise-Request": "1" } });
       const j = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
       meldung = j.ok ? { ok: true, text: `Hochgeladen als ${j.name}. Zum Wiederherstellen „Einspielen“ wählen.` } : { ok: false, text: j.error || "Fehler" };
     } catch { meldung = { ok: false, text: "Hochladen abgebrochen." }; }

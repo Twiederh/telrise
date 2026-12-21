@@ -1,4 +1,4 @@
-"""Dienst wg, Rolle standort (kamailio/wg.sh): Konfiguration von cme-wg mit und ohne Endpunkt („Zentrale verbindet“).
+"""Dienst wg, Rolle standort (kamailio/wg.sh): Konfiguration von telrise-wg mit und ohne Endpunkt („Zentrale verbindet“).
 wg, ip und nft sind Attrappen (Aufrufe ins Protokoll, syncconf kopiert die Konfiguration); wg_hilfe.py läuft echt."""
 import json, os, signal, stat, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WG_SH = ROOT / "kamailio" / "wg.sh"
 HILFE = ROOT / "kamailio" / "wg_hilfe.py"
-ZPUB = "aAcqLRCL2iU2o2EVATaiu4/2HfFUoFlH6ZiNJsHUIHY="
+ZPUB = "qF8Lgynbql4bnHg6hux2gS4Ux9bP0kEyoC7a/hie0ho="
 PRIV = "cHJpdmF0ZS1zY2hsdWVzc2VsLWRlcy1zdGFuZG9ydHM="
 VORL = "dm9ybGFldWZpZ2VyLXNjaGx1ZXNzZWwtYXVzLWNvZGU="
 
@@ -17,7 +17,7 @@ def check(cond, msg):
 
 
 ATTRAPPEN = {
-    # wg: kein cme-wg vorhanden (show scheitert), syncconf legt die Konfiguration ab, pubkey/genkey liefern feste Werte
+    # wg: kein telrise-wg vorhanden (show scheitert), syncconf legt die Konfiguration ab, pubkey/genkey liefern feste Werte
     "wg": """#!/bin/sh
 echo "wg $*" >>"$ATTRAPPE/aufrufe"
 case "$1" in
@@ -55,7 +55,7 @@ def lauf(standort: dict, vorlaeufig: bool, sekunden=3.5, rolle="standort"):
     (data / "standort.json").write_text(json.dumps(standort))
     (d / "abruf.py").write_text("import time\ntime.sleep(60)\n")
     env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "ATTRAPPE": str(att), "WG_DATA": str(data),
-           "WG_CONF": str(d / "cme-wg.conf"), "WG_HILFE": str(HILFE), "WG_ABRUF": str(d / "abruf.py"), "WG_TAKT": "1"}
+           "WG_CONF": str(d / "telrise-wg.conf"), "WG_HILFE": str(HILFE), "WG_ABRUF": str(d / "abruf.py"), "WG_TAKT": "1"}
     p = subprocess.Popen(["sh", str(WG_SH), rolle], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, start_new_session=True)
     time.sleep(sekunden)
@@ -94,19 +94,19 @@ check(not any(z.startswith("ListenPort") for z in zeilen), "mit Endpunkt: kein f
 check(f"PrivateKey = {PRIV}" in zeilen, "mit Endpunkt: private.key")
 
 # --- Filter des Standorts: Zeichen für Zeichen wie vorher (nur Tunnel, außen nichts) ---
-STANDORT_FILTER = """table inet cme-wg
-delete table inet cme-wg
-table inet cme-wg {
+STANDORT_FILTER = """table inet telrise-wg
+delete table inet telrise-wg
+table inet telrise-wg {
   
   chain forward {
     type filter hook forward priority 0; policy accept;
     
-    iifname "cme-wg" drop
-    oifname "cme-wg" drop
+    iifname "telrise-wg" drop
+    oifname "telrise-wg" drop
   }
   chain input {
     type filter hook input priority 0; policy accept;
-    iifname "cme-wg" jump tunnel
+    iifname "telrise-wg" jump tunnel
   }
   chain tunnel {
     ct state established,related accept
@@ -126,11 +126,11 @@ zeilen = conf.splitlines()
 check(f"PrivateKey = {VORL}" in zeilen and "ListenPort = 51820" in zeilen and not any(z.startswith("Endpoint") for z in zeilen),
       f"rand: vorläufiger Schlüssel, ListenPort 51820, Peer ohne Endpoint ({conf!r} / {aus})")
 check("unbekannt" not in aus and "verbindet sich an UDP 51820" in aus, f"rand: Rolle bekannt ({aus})")
-check('iifname != "cme-wg" udp dport 51820 accept' in NFT, f"rand: UDP 51820 von außen erlaubt ({NFT!r})")
+check('iifname != "telrise-wg" udp dport 51820 accept' in NFT, f"rand: UDP 51820 von außen erlaubt ({NFT!r})")
 tunnel = NFT.split("chain tunnel {")[1].split("}")[0]
 regeln = [z.strip() for z in tunnel.splitlines() if z.strip()]
 check(regeln == ["ct state established,related accept", "icmp type echo-request accept", "tcp dport 5060 accept",
                  "udp dport 40000-40199 accept", "drop"], f"rand: aus dem Tunnel nur SIP, RTP, Ping, Antworten ({regeln})")
-check("dnat" not in NFT and "8091" not in NFT, "rand: kein DNAT zu cme-web")
-check('iifname "cme-wg" drop' in NFT and 'oifname "cme-wg" drop' in NFT, "rand: nichts weiterleiten")
+check("dnat" not in NFT and "8091" not in NFT, "rand: kein DNAT zu telrise")
+check('iifname "telrise-wg" drop' in NFT and 'oifname "telrise-wg" drop' in NFT, "rand: nichts weiterleiten")
 print("alle Prüfungen bestanden")

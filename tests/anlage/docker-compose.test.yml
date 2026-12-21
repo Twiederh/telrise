@@ -1,6 +1,6 @@
 # Testanlage auf einem Rechner ohne LAN-Adresse (Docker Desktop): alles im internen Netz, HOST_IP = ${NETZ}.20.
 # Nur zusammen mit docker-compose.anlage.yml, siehe los.sh. Die Dienste des Host-Netzes teilen sich einen Netzwerkraum,
-# dort laufen auch cme-web (Kamailio erreicht es unter HOST_IP) und die Test-Telefone.
+# dort laufen auch telrise (Kamailio erreicht es unter HOST_IP) und die Test-Telefone.
 # Zweiter Standort (Standort-Proxy): Netz standort (${STANDORT_NETZ}.0/24, das LAN des Standorts), Netzwerkraum
 # standort-netz (.2 im LAN, ${NETZ}.40 im Netz anlage als „Internet“) mit dem Tunnel standort-wg, Fritz!Box-Attrappe .30.
 # Rand-Proxy (Abläufe RP): Netz draussen (${RAND_NETZ}.0/24, „Internet“ des Rands) mit dem Netzwerkraum rand-netz
@@ -33,7 +33,7 @@ services:
     networks: !reset null
     ports: !reset []
     environment:
-      CME_WEB_USER: ""
+      TELRISE_WEB_USER: ""
       SIP_PUBLIC_DOMAIN: anlage.test      # Adressen <name>@anlage.test (Abläufe D)
       SIP_GW_NAME: sip.anlage.test
       KALENDER_HTTP_ERLAUBT: "1"   # Kalender im Ablauf P6 per http (nur Testanlage)
@@ -45,7 +45,7 @@ services:
       PUSH_ZENTRALE_URL: http://push.test:8093   # Push-Attrappe (Abläufe RP: Push im Notbetrieb des Rands)
       KI_RTP_HOST: ${NETZ:-172.30.77}.20  # web läuft im Netzwerkraum von netz: Ton des KI-Empfangs dorthin
       KI_AGENT_URL: ws://${NETZ:-172.30.77}.34:9092   # Agent-Attrappe (Abläufe KE) statt des echten Agenten
-      CONFWAIT_HOOK_URL: http://${HOST_IP}:8080/hooks/jitsi/confwait   # Warteraum (Ablauf J2): Asterisk erreicht cme-web unter HOST_IP
+      CONFWAIT_HOOK_URL: http://${HOST_IP}:8080/hooks/jitsi/confwait   # Warteraum (Ablauf J2): Asterisk erreicht telrise unter HOST_IP
   anlage-asterisk:
     build: ./asterisk
     image: ${PROJEKT:-anlagetest}-asterisk
@@ -65,7 +65,7 @@ services:
       SIP_GW_NAME: sip.anlage.test
       TLS_CERT_DIR: /tls
       STANDORTE: "1"                   # Standorte (WITH_STANDORTE) in allen Abläufen
-      TRACE_ZIEL: ${HOST_IP}:9060      # SIP-Trace (Abläufe T): cme-web liegt hier im selben Netzwerkraum, nicht auf .11
+      TRACE_ZIEL: ${HOST_IP}:9060      # SIP-Trace (Abläufe T): telrise liegt hier im selben Netzwerkraum, nicht auf .11
   anlage-rtpengine:
     build: ./rtpengine
     image: ${PROJEKT:-anlagetest}-rtpengine
@@ -81,7 +81,7 @@ services:
     restart: "no"
     environment:
       STANDORTE: "1"
-      WG_WEB_ZIEL: ${HOST_IP}:8091     # cme-web im selben Netzwerkraum (Standort-Proxys durch den Tunnel)
+      WG_WEB_ZIEL: ${HOST_IP}:8091     # telrise im selben Netzwerkraum (Standort-Proxys durch den Tunnel)
     depends_on: [anlage-kamailio]
   anlage-relay:
     build: ./push-relay
@@ -278,15 +278,15 @@ services:
     networks:
       standort:
         ipv4_address: ${STANDORT_NETZ:-172.30.81}.30
-  sprache:                      # Spracherkennung (Vosk), aus dem cme-web-Image, Adresse wie im Stack (.12)
+  sprache:                      # Spracherkennung (Vosk), aus dem telrise-Image, Adresse wie im Stack (.12)
     image: ${PROJEKT:-anlagetest}-web
     container_name: !reset null
     depends_on: [anlage-web]
-  ki-agent:                     # KI-Empfang (Abläufe KE): Agent aus dem cme-web-Image, Adresse wie im Stack (.15)
+  ki-agent:                     # KI-Empfang (Abläufe KE): Agent aus dem telrise-Image, Adresse wie im Stack (.15)
     image: ${PROJEKT:-anlagetest}-web
     container_name: !reset null
     depends_on: [anlage-web]
-  cisco:                        # TFTP/HTTP für Cisco-Telefone (aus dem cme-web-Image), im Netzwerkraum der Anlage
+  cisco:                        # TFTP/HTTP für Cisco-Telefone (aus dem telrise-Image), im Netzwerkraum der Anlage
     image: ${PROJEKT:-anlagetest}-web
     container_name: !reset null
     network_mode: !override service:netz
@@ -305,7 +305,7 @@ services:
       anlage:
         ipv4_address: ${NETZ:-172.30.77}.33
   ki:                           # Attrappen für den KI-Empfang (Abläufe KE): Agent (WS 9092), Home Assistant (8123),
-    image: ${PROJEKT:-anlagetest}-web     # Steuerung (8097); cme-web-Image wegen websockets
+    image: ${PROJEKT:-anlagetest}-web     # Steuerung (8097); telrise-Image wegen websockets
     container_name: !reset null
     init: true
     entrypoint: []

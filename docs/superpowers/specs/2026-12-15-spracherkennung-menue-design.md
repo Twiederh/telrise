@@ -1,13 +1,13 @@
 # Entwurf: Spracherkennung im Ansagemenü
 
-Stand 15.12.2026, mit Thomas besprochen. Baut auf dem Ansagemenü ohne CME auf (`menue.py`, `static/menue.js`,
+Stand 15.12.2026, mit Max besprochen. Baut auf dem Ansagemenü ohne CME auf (`menue.py`, `static/menue.js`,
 Entwurf `2026-12-15-ansagemenue-ohne-cme-design.md`, in `main` seit df4aa29).
 
 ## Worum es geht
 
 Ein Anrufer im Ansagemenü soll statt einer Taste auch sprechen können:
 - die **Stichworte eines Menüpunkts** („Verkauf“, „Bestellung“) oder
-- den **Namen eines Anschlusses oder einer Gruppe** („Thomas“, „Küche“). Das ist eine Durchwahl per Name. Die Namen
+- den **Namen eines Anschlusses oder einer Gruppe** („Max“, „Küche“). Das ist eine Durchwahl per Name. Die Namen
   stehen schon in der Anlage, niemand pflegt dafür etwas.
 
 Tasten gehen immer weiter, auch wenn die Erkennung aus ist oder ausfällt. Weil beide Betriebsarten denselben Kern
@@ -19,7 +19,7 @@ von Nummern.
 ## Ziele
 
 - Der Anrufer kann **schon während der Ansage** sprechen. Erkennt die Anlage etwas, bricht die Ansage ab, so wie heute
-  bei einer Taste (Thomas: „mach Weg 2“).
+  bei einer Taste (Max: „mach Weg 2“).
 - Wird etwas sicher erkannt, sagt die Anlage kurz „Ich verbinde mit <Name>“ und stellt durch. Bei Untermenü,
   Voicemail und den anderen Aktionen führt sie die Aktion ohne Ansage aus.
 - Ist die Erkennung unsicher, fragt sie einmal nach: „<Name>, richtig? Sagen Sie Ja oder drücken Sie die 1.“
@@ -53,7 +53,7 @@ Im Menü-Editor (beide Tabs, gemeinsames `static/menue.js`):
 Spracherkennung  [x] an
                  [x] Namen erkennen (alle Anschlüsse und Gruppen, die auch per Durchwahl erreichbar sind)
 
-Taste 1  [Durchstellen zu ▾] [21 – Thomas ▾]   Stichworte: [Thomas, Chef        ]
+Taste 1  [Durchstellen zu ▾] [21 – Max ▾]   Stichworte: [Max, Chef        ]
 Taste 2  [Untermenü ▾]       [Verkauf ▾]       Stichworte: [Verkauf, Bestellung ]
 ...
 ```
@@ -63,11 +63,11 @@ Taste 2  [Untermenü ▾]       [Verkauf ▾]       Stichworte: [Verkauf, Bestel
   erreichbaren Ziele ist aber dieselbe.
 - Das Prüfen weist Stichworte zurück, die zwei verschiedene Ziele hätten (gleiches Stichwort an zwei Tasten oder
   Stichwort = Name eines anderen Anschlusses), mit einem klaren Text.
-- Die Ansage selbst schreibt Thomas wie bisher. Er sollte die Sprachmöglichkeit darin erwähnen („Sagen Sie den Namen
+- Die Ansage selbst schreibt Max wie bisher. Er sollte die Sprachmöglichkeit darin erwähnen („Sagen Sie den Namen
   oder drücken Sie …“). Die Anlage fügt nichts automatisch hinzu.
 - Ist der Vosk-Dienst nicht erreichbar, zeigt der Editor einen Hinweis (wie heute bei der Sprachausgabe).
 
-## Bauweg (von Thomas gewählt: Weg 2, mit Rückfall auf Weg 1)
+## Bauweg (von Max gewählt: Weg 2, mit Rückfall auf Weg 1)
 
 **Weg 2, Mithören während der Ansage:** Asterisk 20.6 aus Ubuntu bringt `res_speech_aeap` und `app_speech_utils`
 mit (im Image `anlagetest-asterisk` geprüft). Menüs mit Spracherkennung spielen ihre Ansage mit `SpeechBackground`
@@ -91,7 +91,7 @@ das Ubuntu-Asterisk gebaut werden).
   beiden Stacks (mit CME neben dem Voicemail-Asterisk, ohne CME in `docker-compose.anlage.yml`) und in der Testanlage.
   Niedriger CPU-Vorrang wie whisper, Asterisk behält Vorrang.
 - **Wortliste je Menü:** Der Dienst erkennt nur die Stichworte und Namen des Menüs (Vosk mit Grammatik), dazu „ja“
-  und „nein“ für die Nachfrage. Woher der Dienst die Liste bekommt (Parameter beim Aufruf, Datei von cme-web), klärt
+  und „nein“ für die Nachfrage. Woher der Dienst die Liste bekommt (Parameter beim Aufruf, Datei von telrise), klärt
   der Probelauf.
 - **Namen** kommen aus den Anschlüssen und Gruppen: ohne CME aus `waehlplan.Daten` (`anschluesse`, `gruppen`), mit CME
   aus `ctx["numbers"]()` (`name` der DNs). Zahlen, Abkürzungen und Sonderzeichen in Namen werden für die Wortliste
@@ -110,7 +110,7 @@ das Ubuntu-Asterisk gebaut werden).
   Stichwort springt auf dieselbe Zeile wie seine Taste, ein erkannter Name auf dieselbe Zeile wie die Durchwahl dieser
   Nummer. Damit gelten die Sicherheitsregeln aus dem Ansagemenü unverändert (nur ausdrücklich erzeugte Zeilen).
 
-## Nach der Builder-Prüfung festgelegt (meine Entscheidungen, Thomas kann widersprechen)
+## Nach der Builder-Prüfung festgelegt (meine Entscheidungen, Max kann widersprechen)
 
 - **Ein Image für beide Stacks:** Beide Betriebsarten bauen Asterisk aus `asterisk/Dockerfile` und laden Module
   einzeln (`autoload=no` in `asterisk/etc/modules.conf` und `asterisk/etc-anlage/modules.conf`). Beide Listen bekommen
@@ -145,14 +145,14 @@ das Ubuntu-Asterisk gebaut werden).
   erzeugt (dem Builder überlassen; in der Testanlage ersetzt `MENUE_SPRACHE_ERSATZ=1` Piper durch Stille, das taugt
   nicht als Sprechprobe).
 - Echt: einmal von draußen über die Deutsche Giganetz (Ton nach G.711/G.722-Umweg) und einmal mit CME, beides mit
-  Thomas.
+  Max.
 
 ## Risiken
 
 - AEAP ist wenig verbreitet, das Verhalten von `SpeechBackground` mit Tasten und Abbruch ist nur aus der Doku bekannt.
   Abhilfe: Probelauf zuerst, Rückfall Weg 1.
 - Erkennungsqualität über Telefonton (8 kHz) mit dem kleinen Modell. Abhilfe: Wortliste je Menü; reicht es nicht,
-  größeres Modell (dann mehr Speicher und CPU) als spätere Entscheidung mit Thomas.
+  größeres Modell (dann mehr Speicher und CPU) als spätere Entscheidung mit Max.
 - Ähnlich klingende Namen. Abhilfe: Nachfrage bei Unsicherheit; die Prüfung warnt nur bei gleichen Wörtern, nicht
   bei ähnlichen.
 

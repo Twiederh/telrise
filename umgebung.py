@@ -23,7 +23,7 @@ import traefik_dyn
 NUR_ANZEIGE = ("SIP_GW_NAME", "SIP_PUBLIC_DOMAIN")
 AENDERBAR = tuple(k for k in agent.UMGEBUNG_ERLAUBT if k not in NUR_ANZEIGE and k != "WHISPER_URL")
 GESPRAECHE = ("kamailio", "asterisk", "rtpengine")
-NAMEN = {"HOST_IP": "Adresse des Servers", "WEB_PORT": "Port der Oberfläche", "CME_PUBLIC_URL": "Öffentliche Adresse",
+NAMEN = {"HOST_IP": "Adresse des Servers", "WEB_PORT": "Port der Oberfläche", "TELRISE_PUBLIC_URL": "Öffentliche Adresse",
          "SIP_DOMAIN": "SIP-Domain", "SIP_PUBLIC_IP": "Öffentliche IP für Medien", "KAMAILIO_LOG_LEVEL": "Protokollstufe Kamailio",
          "SMTP_HOST": "Mailserver", "SMTP_PORT": "Port", "SMTP_USER": "Benutzer", "SMTP_PASSWORD": "Kennwort",
          "SMTP_FROM": "Absender", "VERWALTUNG_NETZE": "Verwaltungsnetze", "PUSH_ZENTRALE_URL": "Adresse des Push-Dienstes",
@@ -90,7 +90,7 @@ def warnungen(neu: dict, jetzt: dict, absender: str, gateways: set[str], push_sc
         aus.append(f"Die Oberfläche ist im LAN danach unter http://{ip}:{port}/ erreichbar "
                    "(über den Namen mit https unverändert).")
     if "SIP_DOMAIN" in neu:
-        aus.append(f"Die SIP-Domain ist der Realm der Gerätekennwörter. cme-web rechnet sie neu, die Apps holen die Domain "
+        aus.append(f"Die SIP-Domain ist der Realm der Gerätekennwörter. telrise rechnet sie neu, die Apps holen die Domain "
                    f"beim nächsten Abruf. Tischtelefone, in denen „{jetzt.get('SIP_DOMAIN')}“ fest eingetragen ist, "
                    "melden sich erst nach dem Anpassen wieder an.")
     if "VERWALTUNG_NETZE" in neu:

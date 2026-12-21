@@ -1,6 +1,6 @@
-// ui_media.cpp – Fenster „Voicemail und Aufnahmen“ (vorher „Nachrichten“, der Name gehört jetzt dem Chat): Voicemail und Gesprächsaufnahmen der Nebenstelle (aus cme-web) plus
+// ui_media.cpp – Fenster „Voicemail und Aufnahmen“ (vorher „Nachrichten“, der Name gehört jetzt dem Chat): Voicemail und Gesprächsaufnahmen der Nebenstelle (aus telrise) plus
 // lokale Aufnahmen dieses PCs (wie MediaLibrary.swift). Abspielen, Rückruf, als gehört/neu markieren, löschen.
-// Abspielen über MCI (WAV und MP3); Dateien aus cme-web werden einmal nach %TEMP%\cme-media geladen.
+// Abspielen über MCI (WAV und MP3); Dateien aus telrise werden einmal nach %TEMP%\telrise-media geladen.
 #include "features.h"
 #include "app.h"
 #include "http.h"
@@ -21,7 +21,7 @@ struct Item {
 	Kind kind = Kind::Voicemail;
 	std::string key;                 // eindeutig (Cache-Dateiname)
 	std::string box, folder, file;   // Voicemail
-	std::string recId;               // cme-recorder
+	std::string recId;               // telrise-recorder
 	std::wstring path;               // lokale Datei
 	std::string number, name, transcript;
 	long long time = 0;
@@ -189,22 +189,22 @@ void Fill()
 
 void StopPlayback()
 {
-	mciSendStringW(L"close cmemedia", nullptr, 0, nullptr);
+	mciSendStringW(L"close telrisemedia", nullptr, 0, nullptr);
 	g_playing.clear();
 }
 
 void Play(const Item &it, const std::wstring &file)
 {
 	StopPlayback();
-	std::wstring cmd = L"open \"" + file + L"\" type mpegvideo alias cmemedia";
+	std::wstring cmd = L"open \"" + file + L"\" type mpegvideo alias telrisemedia";
 	MCIERROR e = mciSendStringW(cmd.c_str(), nullptr, 0, nullptr);
 	if (!e)
-		e = mciSendStringW(L"play cmemedia notify", nullptr, 0, g_win);
+		e = mciSendStringW(L"play telrisemedia notify", nullptr, 0, g_win);
 	if (e) {
 		wchar_t msg[256] = L"";
 		mciGetErrorStringW(e, msg, 256);
 		g_error = "Abspielen: " + U(msg);
-		mciSendStringW(L"close cmemedia", nullptr, 0, nullptr);
+		mciSendStringW(L"close telrisemedia", nullptr, 0, nullptr);
 		return;
 	}
 	g_playing = it.key;
@@ -231,7 +231,7 @@ void TogglePlay()
 	}
 	wchar_t tmp[MAX_PATH];
 	GetTempPathW(MAX_PATH, tmp);
-	std::wstring dir = std::wstring(tmp) + L"cme-media";
+	std::wstring dir = std::wstring(tmp) + L"telrise-media";
 	CreateDirectoryW(dir.c_str(), nullptr);
 	std::wstring file = dir + L"\\" + W(it.key) + (it.kind == Kind::Voicemail ? L".wav" : L".mp3");
 	if (GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES) {
@@ -293,7 +293,7 @@ void Delete()
 	Item it = g_items[(size_t)i];
 	std::wstring q = (it.kind == Kind::Voicemail ? L"Nachricht von " : L"Aufnahme mit ") + W(it.Title()) + L" (" +
 	                 When(it.time) + L") löschen?";
-	if (MessageBoxW(g_win, q.c_str(), L"CME Phone", MB_YESNO | MB_ICONQUESTION) != IDYES)
+	if (MessageBoxW(g_win, q.c_str(), L"Telrise Softphone", MB_YESNO | MB_ICONQUESTION) != IDYES)
 		return;
 	if (g_playing == it.key)
 		StopPlayback();
@@ -386,7 +386,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 
 void Create()
 {
-	g_win = ReiterBereichErzeugen(L"CMEPhoneMedia", Proc);   // Reiter „Voicemail“ im Hauptfenster
+	g_win = ReiterBereichErzeugen(L"TelriseMedia", Proc);   // Reiter „Voicemail“ im Hauptfenster
 	g_list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
 	                         LVS_SHOWSELALWAYS, 0, 0, 10, 10, g_win, (HMENU)ID_LIST, g_app.inst, nullptr);
 	ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
@@ -423,7 +423,7 @@ void MediaRefresh(bool force)
 	g_lastRefresh = GetTickCount64();
 	g_loading = true;
 	UpdateButtons();
-	bool cme = g_settings.hasCmeWeb() && !g_settings.extensionNumber.empty();
+	bool cme = g_settings.hasTelrise() && !g_settings.extensionNumber.empty();
 	RunInBackground([cme] {
 		std::vector<Item> vms, recs;
 		std::string err;

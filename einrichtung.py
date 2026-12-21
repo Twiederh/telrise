@@ -3,7 +3,7 @@ einrichtung.py - Einrichtungsassistent im Betrieb ohne CME (/einrichtung)
 
 Der Stand liegt im DB-Dokument einrichtung: Zustand je Schritt, abgeschlossen, Anbindung (leitung/intern, liest auch
 setupstatus.register_anlage) und der laufende Testanruf. Der Testanruf gilt, wenn das gewählte Gerät *43 wählt: Der
-Kontext [echotest] meldet UserEvent Echotest, cme-web hört über den gemeinsamen AMI-Strom mit (anlage_asterisk.Mithoerer).
+Kontext [echotest] meldet UserEvent Echotest, telrise hört über den gemeinsamen AMI-Strom mit (anlage_asterisk.Mithoerer).
 Im Installationsstack (AGENT_URL gesetzt) leitet / auf den Assistenten um, bis er abgeschlossen ist.
 """
 
@@ -192,7 +192,7 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
     def einrichtung_seite():
         # Kopf und Stile aus der Oberfläche der CME, wie die Startseite (anlage_asterisk.index)
         kopf = (BASE / "static" / "index.html").read_text(encoding="utf-8").split("</head>", 1)[0]
-        return (kopf.replace("<title>CME Telefonanlage</title>", "<title>Telefonanlage – Einrichtung</title>") + "</head>\n"
+        return (kopf.replace("<title>Telrise</title>", "<title>Telefonanlage – Einrichtung</title>") + "</head>\n"
                 + (BASE / "static" / "einrichtung.html").read_text(encoding="utf-8")), 200, {
             "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"}
 
@@ -240,7 +240,7 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
         geraet = b.get("geraet") if isinstance(b, dict) else None
         if not isinstance(geraet, str) or not geraet.strip():
             return nein("Gerät fehlt.")
-        mobil = db.get("cme-phoneapp-mobile", {})
+        mobil = db.get("telrise-phoneapp-mobile", {})
         name = next((k for k in (mobil if isinstance(mobil, dict) else {}) if k.lower() == geraet.strip().lower()), None)
         if name is None:
             return nein("Unbekanntes Gerät.")

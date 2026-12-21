@@ -40,7 +40,7 @@
           <input type="hidden" name="edit" value="">
           <label id="fax-title" style="font-weight:600;color:var(--text);font-size:13px;margin-bottom:8px">Neue Faxnummer</label>
           <div class="row">
-            <div><label>Faxnummer *</label><input name="number" class="mono" required placeholder="4961874191289"></div>
+            <div><label>Faxnummer *</label><input name="number" class="mono" required placeholder="4930274191289"></div>
             <div><label>Name</label><input name="name" maxlength="40" placeholder="Fax Büro"></div>
           </div>
           <div class="row">
@@ -212,7 +212,7 @@
       showMsg(m, true, "PDF wird umgerechnet …");
       let j;
       try {
-        const r = await fetch("/api/vmapps/fax/send", { method: "POST", body: new FormData(f), headers: { "X-CME-Request": "1" } });
+        const r = await fetch("/api/vmapps/fax/send", { method: "POST", body: new FormData(f), headers: { "X-Telrise-Request": "1" } });
         j = r.status === 413 ? { ok: false, error: "Datei zu groß." } : await r.json();
       } catch (err) { j = { ok: false, error: err.message }; }
       btn.disabled = false;

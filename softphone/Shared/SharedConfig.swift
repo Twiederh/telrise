@@ -2,7 +2,10 @@ import Foundation
 
 /// Gemeinsame Konstanten und Datentypen für App und Local-Push-Extension.
 enum SharedConfig {
-    static let appGroup = "group.de.wiederhol.cmephone"
+    /// Bundle-ID der App aus Info.plist (Konfiguration.xcconfig, eigene Werte in Lokal.xcconfig)
+    static let bundleId = Bundle.main.object(forInfoDictionaryKey: "TelriseBundleId") as? String ?? "org.telrise.softphone"
+    static let teamId = Bundle.main.object(forInfoDictionaryKey: "TelriseTeamId") as? String ?? ""
+    static let appGroup = "group." + bundleId
 
     /// Schlüssel in `NEAppPushManager.providerConfiguration`.
     enum ProviderKey {

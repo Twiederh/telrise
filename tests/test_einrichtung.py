@@ -2,19 +2,19 @@
 import os, sqlite3, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(ANLAGE="asterisk", CME_ANMELDUNG="offen", CME_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
-                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.1.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
+os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
+                  VM_SPOOL_DIR=d + "/spool", VM_HOST_IP="192.168.10.110", SIP_DOMAIN="anlage.test", VM_AMI_SECRET="probe", SIP_GW_NAME="")
 os.environ.pop("CME_HOST", None)
 os.environ.pop("AGENT_URL", None)
 os.environ["MENUE_SPRACHE_ERSATZ"] = "1"           # Sprachausgabe: 1 s Stille statt Piper
 os.environ.update(SPRACHE_HOST="127.0.0.1", SPRACHE_PORT="9")   # Spracherkennung: niemand hört dort
-os.environ.setdefault("CME_SESSION_HOURS", "1")
-os.environ.setdefault("CME_SECRET_KEY", "test")
+os.environ.setdefault("TELRISE_SESSION_HOURS", "1")
+os.environ.setdefault("TELRISE_SECRET_KEY", "test")
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 import anlage_asterisk
 import auth
-import cme_web
+import telrise
 import einrichtung
 from db import open_db
 
@@ -64,7 +64,7 @@ e.warten("EINtest", 100)
 check(e.stand()["testanruf"] == {"geraet": "EINtest", "seit": 100, "echo": None}, "warten gemerkt")
 check(e.echo("21", "eintest", 99) is False, "Ereignis vor dem Start zählt nicht")
 check(e.echo("21", "Fremd", 101) is False, "falsches Gerät zählt nicht")
-e2 = einrichtung.Einrichtung(open_db(cfg))          # cme-web neu gestartet
+e2 = einrichtung.Einrichtung(open_db(cfg))          # telrise neu gestartet
 check(e2.stand()["testanruf"]["geraet"] == "EINtest", "Warten übersteht Neustart")
 check(e2.echo("21", "eintest", 101) is True, "Echo vom richtigen Gerät")
 s = e2.stand()
@@ -132,7 +132,7 @@ anlage_asterisk.Halten.start = lambda self: None        # keine Verbindung im Te
 def neue_app(**umgebung):
     t = tempfile.mkdtemp()
     os.environ.update(VM_CONFIG_DIR=t + "/cfg", PHONEAPP_DATA_DIR=t + "/push", VM_SPOOL_DIR=t + "/spool", **umgebung)
-    return cme_web.create_app(anlage_asterisk.KeineCme()), Path(t)
+    return telrise.create_app(anlage_asterisk.KeineCme()), Path(t)
 
 
 # Installation (AGENT_URL gesetzt, Agent nicht erreichbar: niemand hört auf Port 9)
@@ -146,7 +146,7 @@ check(r.status_code == 200 and b'id="tab-einstellungen"' in r.data and b'id="pho
 check(c.get("/?anlage=0").status_code == 302, "Installation, offen: /?anlage=0 leitet weiter um")
 j = c.get("/api/einrichtung").get_json()
 check(j["installation"] is True and [x["id"] for x in j["schritte"]] == [s for s, _ in einrichtung.SCHRITTE], "GET /api/einrichtung")
-check(j["host_ip"] == "192.168.1.110", "GET /api/einrichtung: host_ip aus VM_HOST_IP")
+check(j["host_ip"] == "192.168.10.110", "GET /api/einrichtung: host_ip aus VM_HOST_IP")
 check(j["schritte"][0]["titel"] == "Name und Zertifikat" and not any(x["erfuellt"] for x in j["schritte"]), "nichts erfüllt")
 check(j["stand"]["schritte"]["name"] == "offen", "Stand dabei")
 check(c.put("/api/einrichtung/schritt/x", json={"zustand": "erledigt"}).status_code == 400, "PUT unbekannter Schritt 400")
@@ -186,7 +186,7 @@ check(j["ok"] and "127.0.0.1" in j["ips"] and "warnung" in j and "hinweis" in j,
 # Testanruf
 check(c.post("/api/einrichtung/testanruf", json={"geraet": "Unbekannt"}).status_code == 400, "Testanruf: unbekanntes Gerät 400")
 check(c.post("/api/einrichtung/testanruf", json={}).status_code == 400, "Testanruf: ohne Gerät 400")
-open_db(t / "cfg").put("cme-phoneapp-mobile", {"EINtest": {"number": "21"}, "OhneAn": {"number": "99"}})
+open_db(t / "cfg").put("telrise-phoneapp-mobile", {"EINtest": {"number": "21"}, "OhneAn": {"number": "99"}})
 r = c.post("/api/einrichtung/testanruf", json={"geraet": "ohnean"})
 check(r.status_code == 400 and r.get_json()["error"] == "Die Nummer des Geräts hat keinen Anschluss."
       and c.get("/api/einrichtung/testanruf").get_json()["geraet"] is None, "Testanruf: Nummer ohne Anschluss 400, nichts gemerkt")
@@ -216,8 +216,8 @@ app, t = neue_app(AGENT_URL="http://127.0.0.1:9", AGENT_TOKEN="x")
 c = app.test_client()
 check(c.get("/").status_code == 302, "neue Installation ohne Anschluss: / → Assistent")
 check(c.put("/api/anlage/anschluss/21", json={"neu": True, "name": "Test", "standort": 1}).status_code == 200, "Anschluss angelegt")
-sqlite3.connect(t / "cfg" / "cme-web.db").execute("DELETE FROM dokument WHERE name = 'einrichtung'").connection.commit()
-c = cme_web.create_app(anlage_asterisk.KeineCme()).test_client()      # Neustart mit dem Stand von B2
+sqlite3.connect(t / "cfg" / "telrise.db").execute("DELETE FROM dokument WHERE name = 'einrichtung'").connection.commit()
+c = telrise.create_app(anlage_asterisk.KeineCme()).test_client()      # Neustart mit dem Stand von B2
 check(c.get("/").status_code == 200, "B2 → B3 mit Anschluss: / ohne Umleitung")
 j = c.get("/api/einrichtung").get_json()
 check(j["stand"]["abgeschlossen"] is True and j["stand"]["schritte"]["name"] == "offen", "B2 → B3: abgeschlossen, Schritte unverändert")
@@ -238,14 +238,14 @@ open_db(t / "cfg").put("push-zentrale", {"schluessel": "kaputt", "name": "", "me
 check(push_beide() == (False, False), "ungültiger Schlüssel zählt nicht")
 
 # Anmeldung mit Einmal-Passwort: Umleitung erst nach dem eigenen Passwort
-os.environ.pop("CME_ANMELDUNG", None)
+os.environ.pop("TELRISE_ANMELDUNG", None)
 t = Path(tempfile.mkdtemp())
 (t / "cfg").mkdir()
 EP = "Abcd2345Efgh"
 (t / "cfg" / auth.EINMAL_DATEI).write_text(EP + "\n")
 os.environ.update(VM_CONFIG_DIR=str(t / "cfg"), PHONEAPP_DATA_DIR=str(t / "push"), VM_SPOOL_DIR=str(t / "spool"),
                   AGENT_URL="http://127.0.0.1:9", AGENT_TOKEN="x")
-c = cme_web.create_app(anlage_asterisk.KeineCme()).test_client()
+c = telrise.create_app(anlage_asterisk.KeineCme()).test_client()
 r = c.get("/")
 check(r.status_code == 302 and "/login" in r.headers["Location"], "nicht angemeldet: / → Anmeldung")
 check(c.get("/api/einrichtung").status_code == 401, "nicht angemeldet: API 401")
@@ -257,13 +257,13 @@ check(c.post("/api/auth/passwort", json={"alt": EP, "neu": "zehn-zeichen"}).stat
 r = c.get("/")
 check(r.status_code == 302 and r.headers["Location"].endswith("/einrichtung"), "eigenes Passwort: / → /einrichtung")
 os.environ.pop("AGENT_URL", None)
-os.environ["CME_ANMELDUNG"] = "offen"
+os.environ["TELRISE_ANMELDUNG"] = "offen"
 
 # Mit CME: keine Routen
 os.environ["ANLAGE"] = "cme"
-app = cme_web.create_app(cme_web.DemoRouter())
+app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
-# Mit CME macht der allgemeine Fehlerbehandler (cme_web.on_error) aus jedem NotFound eine 500 – bewusst unverändert.
+# Mit CME macht der allgemeine Fehlerbehandler (telrise.on_error) aus jedem NotFound eine 500 – bewusst unverändert.
 # Geprüft wird deshalb, dass es die Routen nicht gibt.
 check(not [r.rule for r in app.url_map.iter_rules() if "einrichtung" in r.rule], "CME: keine Routen des Assistenten")
 for url in ("/einrichtung", "/api/einrichtung", "/api/einrichtung/testanruf"):

@@ -325,7 +325,7 @@ async def verbindung(ws) -> None:
 
 
 def http(connection, request):
-    """Kein WebSocket (z. B. Prüfung aus cme-web): einfache JSON-Antwort"""
+    """Kein WebSocket (z. B. Prüfung aus telrise): einfache JSON-Antwort"""
     if request.headers.get("Upgrade", "").lower() == "websocket":
         return None
     from websockets.datastructures import Headers

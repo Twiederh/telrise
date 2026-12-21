@@ -7,16 +7,16 @@ und Übernehmen, Töne, Uhrzeit). Dieser Entwurf macht daraus einen Teil der Anl
 
 Wer von der CME auf die Anlage ohne CME (`ANLAGE=asterisk`) umsteigt, soll seine Cisco-Telefone weiter benutzen können,
 auch in einer Installation bei anderen (`install.sh`). Heute geht das nur mit dem Prüfstand (`tools/cisco_pruef.py`) und
-einem Skript, das Telefondateien aus Dateien der CME abschreibt. Ziel: cme-web legt ein Cisco-Telefon an, die Anlage
+einem Skript, das Telefondateien aus Dateien der CME abschreibt. Ziel: telrise legt ein Cisco-Telefon an, die Anlage
 stellt ihm alles bereit, und auf einer Nummer mit mehreren Geräten zeigt das 8845 Belegt/Gehalten wie an der CME.
 
 ## Ziele
 
-1. **Telefon anlegen in cme-web:** Typ (8845/88xx, 6901, ATA-Port 1/2), MAC, Nummer. cme-web erzeugt die Telefondatei
+1. **Telefon anlegen in telrise:** Typ (8845/88xx, 6901, ATA-Port 1/2), MAC, Nummer. telrise erzeugt die Telefondatei
    (`SEP<MAC>.cnf.xml`, `ATA<MAC>.cnf.xml` bzw. `ATA<MAC ohne die ersten zwei Ziffern>01.cnf.xml`) und den Zugang.
 2. **Bereitstellung:** neuer Dienst `cisco` liefert die Dateien per TFTP (UDP 69) und HTTP (TCP 6970) aus, dazu
    deutsche Töne, Wählplan des ATA, Softkey-Datei und, falls hochgeladen, Firmware, Klingeltöne, Hintergründe.
-3. **Neue Geräte erkennen:** fragt ein unbekanntes Gerät nach seiner Datei, zeigt cme-web es mit MAC, Typ und Adresse
+3. **Neue Geräte erkennen:** fragt ein unbekanntes Gerät nach seiner Datei, zeigt telrise es mit MAC, Typ und Adresse
    als „neues Gerät gesehen“, mit Knopf „Anlegen“.
 4. **Leitungsanzeige (Shared Line):** das 8845 zeigt Gespräche anderer Geräte derselben Nummer (rote LED = spricht,
    blinkend + „Forts.“ = gehalten), „Forts.“ übernimmt das gehaltene Gespräch.
@@ -47,22 +47,22 @@ stellt ihm alles bereit, und auf einer Nummer mit mehreren Geräten zeigt das 88
 ## Wege (entschieden)
 
 **Bereitstellung:** drei Wege betrachtet.
-- **A (gewählt): eigener Dienst aus dem cme-web-Image im Host-Netz**, wie `sprache` mit eigenem `command`, als Modul
-  „Cisco-Telefone“ (`cisco`) über den Agent schaltbar. cme-web schreibt die Dateien in ein gemeinsames Volume, der Dienst
-  liefert aus und meldet unbekannte MACs an cme-web. Host-Netz, weil TFTP jede Antwort von einem neuen Port schickt; durch
+- **A (gewählt): eigener Dienst aus dem telrise-Image im Host-Netz**, wie `sprache` mit eigenem `command`, als Modul
+  „Cisco-Telefone“ (`cisco`) über den Agent schaltbar. telrise schreibt die Dateien in ein gemeinsames Volume, der Dienst
+  liefert aus und meldet unbekannte MACs an telrise. Host-Netz, weil TFTP jede Antwort von einem neuen Port schickt; durch
   Dockers Portweiterleitung kommt die nicht zuverlässig zurück (der Prüfstand lief deshalb auf dem Host).
-- B: TFTP/HTTP im cme-web-Prozess. Verworfen: cme-web läuft nicht im Host-Netz (TFTP-Problem), Port 69 wäre auch ohne
+- B: TFTP/HTTP im telrise-Prozess. Verworfen: telrise läuft nicht im Host-Netz (TFTP-Problem), Port 69 wäre auch ohne
   Cisco-Telefone offen.
 - C: fertige Server (`tftpd-hpa`, Traefik für 6970). Verworfen: kein Erkennen neuer Geräte, zwei fremde Bausteine.
 
-**Leitungsanzeige:** nur ein sinnvoller Weg. Kamailio gibt die `SUBSCRIBE Event: dialog` der Cisco-Telefone an cme-web,
-cme-web antwortet und schickt NOTIFYs im Format der CME (Cisco-Erweiterungen, Call-ID und Tags je Gespräch). Asterisks
+**Leitungsanzeige:** nur ein sinnvoller Weg. Kamailio gibt die `SUBSCRIBE Event: dialog` der Cisco-Telefone an telrise,
+telrise antwortet und schickt NOTIFYs im Format der CME (Cisco-Erweiterungen, Call-ID und Tags je Gespräch). Asterisks
 eigene dialog-Meldungen und Kamailios `presence_dialoginfo` haben weder die Cisco-Erweiterungen noch die Tags des Zweigs;
 ohne sie zeigt das 8845 nichts (Prüfbericht) und „Forts.“ ginge nicht.
 
 ## Wie es gebaut wird
 
-### Daten (cme-web)
+### Daten (telrise)
 
 Ein Cisco-Telefon ist ein Gerät der Art `telefon` in der bestehenden Geräteliste (`/api/phoneapp/mobiles`), mit
 zusätzlichem Feld `cisco`:
@@ -74,7 +74,7 @@ zusätzlichem Feld `cisco`:
 - `leitungen[0].nummer` = `number` des Geräts (eine Quelle für die Wahrheit; später mehr Einträge).
 - Löschen des Geräts löscht seine Telefondatei. Nummer ändern, Kennwort neu, Name der Nummer ändern: Datei neu.
 - **Neustart nach Änderung (meine Wahl):** Ändert sich etwas, das das Telefon zum Anmelden braucht (Nummer, Kennwort,
-  Server), startet cme-web das Telefon neu: `NOTIFY Event: service-control`, `action=restart` an seinen Contact über
+  Server), startet telrise das Telefon neu: `NOTIFY Event: service-control`, `action=restart` an seinen Contact über
   Kamailio (im Prüfbericht erprobt; das Telefon öffnet keinen eigenen Port, nur die Verbindung der Anmeldung geht).
   Dazu ein Knopf „Neu starten“ je Telefon. Ist das Telefon nicht angemeldet, nur Hinweis „startet beim nächsten Einschalten
   mit der neuen Datei“.
@@ -99,7 +99,7 @@ Vorlagen je Modell im Repo (`cisco/vorlagen/8845.xml`, `6901.xml`, `ata.xml`), a
   sonst Ende nach 3 s), `softkey_cme.xml` (ohne Aufschalten, Umleiten, Konferenz, Parken), `SIP_Germany/g3-tones.xml`
   (aus `tools/cisco/`).
 
-Schreiben atomar in das Volume `cisco` (cme-web rw, Dienst ro), Dateien mit Kennwort 0640.
+Schreiben atomar in das Volume `cisco` (telrise rw, Dienst ro), Dateien mit Kennwort 0640.
 
 ### Dienst `cisco` (`cisco_dienst.py`)
 
@@ -107,7 +107,7 @@ Schreiben atomar in das Volume `cisco` (cme-web rw, Dienst ro), Dateien mit Kenn
   (`text/xml`; mit HTTP/1.0 verwirft das 8845 die Datei), nur Lesen, keine Pfade außerhalb des Volumes.
 - Lauscht nur auf `HOST_IP` und antwortet nur Absendern aus privaten Netzen (RFC 1918, wie die Voreinstellung von
   `VERWALTUNG_NETZE`). Kein Port im Compose nötig (Host-Netz).
-- Fragt ein Gerät nach `SEP…/ATA….cnf.xml`, die es nicht gibt: `POST /api/intern/cisco/gesehen` an cme-web
+- Fragt ein Gerät nach `SEP…/ATA….cnf.xml`, die es nicht gibt: `POST /api/intern/cisco/gesehen` an telrise
   (MAC, Dateiname, Adresse, TFTP/HTTP; Token wie beim Agent), höchstens einmal je MAC und Minute.
 - Protokoll: Anfragen mit Datei und Ergebnis, nie Inhalte.
 - Compose: `installation/docker-compose.yml` (Profil `cisco`), `docker-compose.anlage.yml`, Testanlage. Agent: Modul
@@ -117,9 +117,9 @@ Schreiben atomar in das Volume `cisco` (cme-web rw, Dienst ro), Dateien mit Kenn
 
 ```
 Telefone                                             [+ Telefon]
-  LAB8845a   Cisco 8845   5006AB818C20   21   angemeldet
+  LAB8845a   Cisco 8845   00AABB445566   21   angemeldet
   Küche      Cisco 6901   E840400D4BEE   22   angemeldet
-  Neues Gerät gesehen: SEP108CCF75E087 (192.168.11.40, 12:03)   [Anlegen] [Ausblenden]
+  Neues Gerät gesehen: SEP108CCF75E087 (192.168.20.40, 12:03)   [Anlegen] [Ausblenden]
 
 Cisco-Dateien (Modul Cisco-Telefone)
   Firmware 8845: sip8845_65.14-4-1-0401-1     [Hochladen] [Entfernen]
@@ -131,8 +131,8 @@ oder ZIP; Firmware-Bündel (`.loads` + `.zz.sgn`) werden am Namen erkannt, `load
 
 ### Kamailio (nur `WITH_ASTERISK`)
 
-- `SUBSCRIBE` mit `Event: dialog` von einem angemeldeten Tischtelefon → an cme-web (`SHARED_LINE_PORT` 5074, wie die
-  Meldungen `x-cme-app`), mit Record-Route; NOTIFYs von cme-web im Abo-Dialog zurück zum Gerät (`loose_route`).
+- `SUBSCRIBE` mit `Event: dialog` von einem angemeldeten Tischtelefon → an telrise (`SHARED_LINE_PORT` 5074, wie die
+  Meldungen `x-telrise-app`), mit Record-Route; NOTIFYs von telrise im Abo-Dialog zurück zum Gerät (`loose_route`).
   Das Abo muss zur Nummer des Geräts passen (sonst 403), wie heute bei INVITE/REFER.
 - `REFER` außerhalb eines Dialogs mit `Content-Type: application/x-cisco-alarm+xml` → 202, nicht weiter, kein F2B.
   Andere REFER außerhalb eines Dialogs (iDivert) weiter 403/F2B wie heute.
@@ -140,7 +140,7 @@ oder ZIP; Firmware-Bündel (`.loads` + `.zz.sgn`) werden am Namen erkannt, `load
   (heute schon: Replaces nur auf Gespräche derselben Nummer; prüfen, dass die Ziel-URI keine Leitung wählt).
 - `optionsind`/`unot` im ersten REGISTER nicht bestätigen (einfaches 200), dann abonniert das Telefon `dialog`.
 
-### Leitungsanzeige (cme-web, `cisco_dialog.py`)
+### Leitungsanzeige (telrise, `cisco_dialog.py`)
 
 - Abo-Verwaltung im bestehenden SIP-Teil von `sharedline.py` (Port 5074): SUBSCRIBE → 200 und erstes NOTIFY
   (`notify-state="full"`), Expires wie angefragt (höchstens 7200), Ablauf und `expires=0` beenden.
@@ -153,11 +153,11 @@ oder ZIP; Firmware-Bündel (`.loads` + `.zz.sgn`) werden am Namen erkannt, `load
 - `early` nicht schicken: auf einer Nummer klingeln alle Geräte selbst.
 - **Hinweis-Anruf beim Halten (entschieden 17.12.):** Cisco-Telefone mit laufendem dialog-Abo werden beim Hinweis-Anruf
   (`halten.py`, „Gehalten: …“, Kontext `hinweis-ruf`) ausgelassen; sie zeigen das Gespräch ja schon an und übernehmen per
-  „Forts.“. Weg (Vorschlag, Einzelheiten dem Bauenden): cme-web gibt beim `Originate` die auszulassenden Geräte mit
-  (Kopfzeile wie `X-CME-Call`), Kamailio (`route HINWEIS_RUF`) lässt deren Contacts aus, wie heute Apps und das haltende
-  Gerät. Hat ein Cisco-Telefon gerade kein Abo (Neustart von cme-web, Abo abgelaufen), klingelt es wie bisher. Bleibt
+  „Forts.“. Weg (Vorschlag, Einzelheiten dem Bauenden): telrise gibt beim `Originate` die auszulassenden Geräte mit
+  (Kopfzeile wie `X-Telrise-Call`), Kamailio (`route HINWEIS_RUF`) lässt deren Contacts aus, wie heute Apps und das haltende
+  Gerät. Hat ein Cisco-Telefon gerade kein Abo (Neustart von telrise, Abo abgelaufen), klingelt es wie bisher. Bleibt
   nach dem Auslassen kein Gerät übrig, gibt es keinen Hinweis-Anruf.
-- Neustart von cme-web: Abos sind weg, die Telefone erneuern sie spätestens nach Ablauf; Gespräche danach per
+- Neustart von telrise: Abos sind weg, die Telefone erneuern sie spätestens nach Ablauf; Gespräche danach per
   `CoreShowChannels` wie die Besetztanzeige.
 
 ## Prüfen

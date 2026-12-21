@@ -6,7 +6,7 @@ Aufbau:
   Jigasi ("Telefon einladen" in Jitsi) --> Kamailio (CONF_PORT) --> CME (Dial-Peer "incoming uri via" auf CONF_PORT)
   Von draußen (Kamailio WITH_EXT): <name>@SIP_PUBLIC_DOMAIN --> Jigasi, wenn der Raum einen Namen hat
 
-cme-web
+telrise
   * liest und ändert die Jigasi-Konfiguration per SSH (eigener Schlüssel, sudo ohne Passwort auf dem Jitsi-Server):
     /etc/jitsi/jigasi/sip-communicator.properties, vor jeder Änderung eine Sicherung daneben, danach Neustart von Jigasi
   * schreibt die Räume für Kamailio nach PHONEAPP_DATA_DIR/conferences (kamailio/passwd2htable.py --conf)
@@ -105,7 +105,7 @@ def set_props(text: str, changes: dict[str, str | None]) -> str:
             out.append(line)
     new = [f"{k}={v}" for k, v in changes.items() if v is not None and k not in done]
     if new:
-        out += ["", "# von cme-web (Tab Jitsi)"] + new
+        out += ["", "# von telrise (Tab Jitsi)"] + new
     return "\n".join(out) + "\n"
 
 
@@ -251,7 +251,7 @@ def check_notify(v) -> list[str]:
 
 
 LOBBY_MODULE = "cme_lobby_notify"
-LOBBY_LUA = """-- cme-web (Tab Jitsi): meldet, wenn jemand die Lobby eines Raums betritt (Moderatoren benachrichtigen).
+LOBBY_LUA = """-- telrise (Tab Jitsi): meldet, wenn jemand die Lobby eines Raums betritt (Moderatoren benachrichtigen).
 -- Auf der Lobby-Komponente geladen. Ziel und Schlüssel: cme_lobby_notify_url, cme_lobby_notify_secret.
 local http = require "net.http";
 local json = require "util.json";
@@ -269,9 +269,9 @@ module:hook("muc-occupant-joined", function(event)
     local body = json.encode({ event = "lobby", room = jid.node(room.jid), name = name,
         sip = (occupant.bare_jid or ""):match("^jigasi@") ~= nil });
     http.request(url, { method = "POST", body = body,
-        headers = { ["Content-Type"] = "application/json", ["X-CME-Secret"] = secret } },
+        headers = { ["Content-Type"] = "application/json", ["X-Telrise-Secret"] = secret } },
         function(_, code)
-            if code ~= 200 then module:log("warn", "cme-web antwortet %s", tostring(code)); end
+            if code ~= 200 then module:log("warn", "telrise antwortet %s", tostring(code)); end
         end);
 end);
 """
@@ -282,20 +282,20 @@ def prosody_lobby_script(domain: str, url: str, secret: str) -> str:
     Ausgabe LOBBY=neu bzw. LOBBY=schon."""
     if not RE_DOMAIN.fullmatch(domain) or not re.fullmatch(r"https?://[A-Za-z0-9.:/_-]{1,200}", url) \
             or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", secret):
-        raise JitsiError("Domain, Adresse von cme-web oder Schlüssel ungültig.")
+        raise JitsiError("Domain, Adresse von telrise oder Schlüssel ungültig.")
     comp = re.escape(f"lobby.{domain}")
     return f"""set -e
 F=/etc/prosody/conf.d/{domain}.cfg.lua
 M=/usr/share/jitsi-meet/prosody-plugins/mod_{LOBBY_MODULE}.lua
 test -f "$F" || {{ echo "Keine Prosody-Konfiguration $F"; exit 1; }}
 grep -q '^Component "lobby.{domain}" "muc"' "$F" || {{ echo "Komponente lobby.{domain} fehlt in $F"; exit 1; }}
-cat > "$M.new" <<'CME_LUA'
-{LOBBY_LUA}CME_LUA
+cat > "$M.new" <<'TELRISE_LUA'
+{LOBBY_LUA}TELRISE_LUA
 CH=0
 cmp -s "$M.new" "$M" 2>/dev/null && rm -f "$M.new" || {{ mv "$M.new" "$M"; chmod 644 "$M"; CH=1; }}
 HAVE=$(awk '/^Component /{{c=0}} /^Component "{comp}" "muc"/{{c=1}} c && /cme_lobby_notify_(url|secret)|"{LOBBY_MODULE}"/' "$F")
 if [ "$(printf '%s' "$HAVE" | grep -c .)" != 3 ] || ! printf '%s' "$HAVE" | grep -qF '{url}' || ! printf '%s' "$HAVE" | grep -qF '{secret}'; then
-  cp -p "$F" "$F.cme-web-$(date +%Y%m%d-%H%M%S)"
+  cp -p "$F" "$F.telrise-$(date +%Y%m%d-%H%M%S)"
   NM=$(awk '/^Component /{{c=0}} /^Component "{comp}" "muc"/{{c=1}} c && /modules_enabled *= *[{{]/{{print 1}}' "$F")
   awk -v u='{url}' -v s='{secret}' -v nm="$NM" '
     /^Component /{{c=0}}
@@ -335,7 +335,7 @@ RE_MOH = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 
 def moh_classes(text: str) -> list[dict]:
-    """Wartemusik-Klassen aus cme/musiconhold.conf (cme-web, Tab Voicemail): [{"id", "name"}]"""
+    """Wartemusik-Klassen aus cme/musiconhold.conf (telrise, Tab Voicemail): [{"id", "name"}]"""
     out, name = [], ""
     for line in text.splitlines():
         line = line.strip()
@@ -348,9 +348,9 @@ def moh_classes(text: str) -> list[dict]:
 
 
 def confwait_dialplan(host_ip: str, conf_port: int, moh: str, hdr_file: str, hook_url: str, anlage: bool = False) -> str:
-    """Asterisk-Kontext [cme-confwait]: Kamailio schickt jeden Anruf an einen Jitsi-Raum zuerst hierher.
-    Asterisk wählt Jigasi sofort an (über Kamailio, Raum im Header X-CME-Room). Lehnt Jicofo ab (kein Gastgeber),
-    nimmt Asterisk an, meldet cme-web den Wartenden, spielt Ansage und Wartemusik und versucht es erneut.
+    """Asterisk-Kontext [telrise-confwait]: Kamailio schickt jeden Anruf an einen Jitsi-Raum zuerst hierher.
+    Asterisk wählt Jigasi sofort an (über Kamailio, Raum im Header X-Telrise-Room). Lehnt Jicofo ab (kein Gastgeber),
+    nimmt Asterisk an, meldet telrise den Wartenden, spielt Ansage und Wartemusik und versucht es erneut.
     anlage: Betrieb ohne CME, der Wählplan der Anlage setzt den Raum in JITSI_RAUM (nie aus einer Kopfzeile, die käme
     vom Anrufer); Bindestrich zuerst, sonst fiele er in FILTER weg."""
     if not re.fullmatch(r"[0-9.]{7,15}", host_ip) or (moh and not RE_MOH.match(moh)) \
@@ -360,16 +360,16 @@ def confwait_dialplan(host_ip: str, conf_port: int, moh: str, hdr_file: str, hoo
     hold = f"MusicOnHold({moh},15)" if moh else "Wait(15)"
     mopt = f"m({moh})" if moh else ""
     raum = ("${{FILTER(-a-z0-9._@,${{TOLOWER(${{JITSI_RAUM}})}})}}" if anlage
-            else "${{FILTER(a-z0-9._@,${{TOLOWER(${{PJSIP_HEADER(read,X-CME-Room)}})}})}}").format()
-    return f"""; Von cme-web erzeugt (Tab Jitsi) - Aenderungen hier gehen verloren.
+            else "${{FILTER(a-z0-9._@,${{TOLOWER(${{PJSIP_HEADER(read,X-Telrise-Room)}})}})}}").format()
+    return f"""; Von telrise erzeugt (Tab Jitsi) - Aenderungen hier gehen verloren.
 ; Warteraum fuer Anrufe an Jitsi-Raeume, solange noch kein Gastgeber im Raum ist.
-[cme-confwait]
+[telrise-confwait]
 exten => confwait,1,Set(ROOM={raum})
  same => n,GotoIf($["${{ROOM}}" = ""]?bad)
  same => n,Set(WHO=${{FILTER(A-Za-z0-9 ._,${{CALLERID(name)}})}})
  same => n,ExecIf($["${{WHO}}" = ""]?Set(WHO=${{FILTER(0-9+,${{CALLERID(num)}})}}))
  same => n,Set(TRIES=0)
- same => n,Dial({dial},12,b(cme-confwait-hdr^s^1(${{ROOM}})))
+ same => n,Dial({dial},12,b(telrise-confwait-hdr^s^1(${{ROOM}})))
  same => n,GotoIf($["${{DIALSTATUS}}" = "ANSWER"]?bye)
  same => n,Verbose(1,Warteraum: ${{WHO}} wartet auf den Gastgeber von ${{ROOM}} (${{DIALSTATUS}}))
  same => n,Answer()
@@ -377,7 +377,7 @@ exten => confwait,1,Set(ROOM={raum})
  same => n,Wait(0.5)
  same => n(again),ExecIf($[${{TRIES}} % 4 = 0]?Playback(conf-waitforleader))
  same => n,Set(TRIES=$[${{TRIES}} + 1])
- same => n,Dial({dial},12,{mopt}b(cme-confwait-hdr^s^1(${{ROOM}})))
+ same => n,Dial({dial},12,{mopt}b(telrise-confwait-hdr^s^1(${{ROOM}})))
  same => n,GotoIf($["${{DIALSTATUS}}" = "ANSWER"]?bye)
  same => n,{hold}
  same => n,GotoIf($[${{TRIES}} < 60]?again)
@@ -385,8 +385,8 @@ exten => confwait,1,Set(ROOM={raum})
  same => n(bye),Hangup()
  same => n(bad),Hangup(21)
 
-[cme-confwait-hdr]
-exten => s,1,Set(PJSIP_HEADER(add,X-CME-Room)=${{ARG1}})
+[telrise-confwait-hdr]
+exten => s,1,Set(PJSIP_HEADER(add,X-Telrise-Room)=${{ARG1}})
  same => n,Return()
 """
 
@@ -500,7 +500,7 @@ def prosody_hook(le_dir: str, hosts: list[str]) -> str:
                    f'  install -m 640 -o root -g prosody "$L/fullchain.pem" "/etc/prosody/certs/{h}.crt"\n'
                    f'  install -m 640 -o root -g prosody "$L/privkey.pem" "/etc/prosody/certs/{h}.key"\n'
                    for h in hosts)
-    return ("#!/bin/sh\n# von cme-web (Tab Jitsi): Let's-Encrypt-Zertifikat auch für Prosody (XMPP), danach Neustart\n"
+    return ("#!/bin/sh\n# von telrise (Tab Jitsi): Let's-Encrypt-Zertifikat auch für Prosody (XMPP), danach Neustart\n"
             f'L="{le_dir}"\n[ -f "$L/fullchain.pem" ] || exit 0\n{body}'
             "systemctl restart prosody\nsleep 3\nsystemctl restart jicofo jitsi-videobridge2 jigasi 2>/dev/null || true\n")
 
@@ -519,14 +519,14 @@ grep -q '^Component "conference.{domain}" "muc"' "$F" || {{ echo "Komponente con
 if awk '/^Component /{{c=0}} /^Component "{comp}" "muc"/{{c=1}} c && /token_verification_allowlist/ && /"{re.escape(jid)}"/{{f=1}} END{{exit !f}}' "$F"; then
   echo ALLOW=schon; exit 0
 fi
-cp -p "$F" "$F.cme-web-$(date +%Y%m%d-%H%M%S)"
+cp -p "$F" "$F.telrise-$(date +%Y%m%d-%H%M%S)"
 # Liste schon da (ohne Jigasi): ergänzen, sonst neue Zeile nach admins
 HAS=$(awk '/^Component /{{c=0}} /^Component "{comp}" "muc"/{{c=1}} c && /token_verification_allowlist/{{print 1}}' "$F")
 awk -v jid='{jid}' -v has="$HAS" '
   /^Component /{{c=0}}
   /^Component "{comp}" "muc"/{{c=1; print; next}}
   c && /token_verification_allowlist *= *[{{]/{{sub(/[{{]/, "{{ \\"" jid "\\",") ; print; c=0; done=1; next}}
-  c && has == "" && /^ *admins *=/{{print; print "    -- cme-web (Tab Jitsi): Jigasi darf ohne Token in die Räume"; print "    token_verification_allowlist = {{ \\"" jid "\\" }}"; c=0; done=1; next}}
+  c && has == "" && /^ *admins *=/{{print; print "    -- telrise (Tab Jitsi): Jigasi darf ohne Token in die Räume"; print "    token_verification_allowlist = {{ \\"" jid "\\" }}"; c=0; done=1; next}}
   {{print}}
   END{{if (!done) exit 3}}' "$F" > "$F.new" || {{ rm -f "$F.new"; echo "Keine Stelle für den Eintrag gefunden (admins der Komponente)"; exit 1; }}
 chmod --reference="$F" "$F.new"; chown --reference="$F" "$F.new"; mv "$F.new" "$F"
@@ -555,8 +555,8 @@ H=$(find "$JDK" /usr/lib/jvm -maxdepth 3 -name jni.h -path '*/include/*' 2>/dev/
 [ -n "$H" ] || {{ echo "jni.h fehlt – auf dem Jitsi-Server: apt install default-jdk-headless" >&2; exit 1; }}
 I=$(dirname "$H")
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-base64 -d > "$T/src.tgz" <<'CME_G722'
-{b64}CME_G722
+base64 -d > "$T/src.tgz" <<'TELRISE_G722'
+{b64}TELRISE_G722
 tar xzf "$T/src.tgz" -C "$T"
 gcc -O2 -shared -fPIC -Wall -I"$I" -I"$I/linux" "$T"/*.c -o "$T/libjng722.so"
 for s in encoder_1open encoder_1process decoder_1open decoder_1process; do
@@ -576,7 +576,7 @@ def jicofo_trust_script(auth_domain: str) -> str:
 F=/etc/jitsi/jicofo/jicofo.conf
 test -f "$F" || {{ echo "Keine Jicofo-Konfiguration $F"; exit 1; }}
 if grep -q 'trusted-domains:.*"{auth_domain}"' "$F"; then echo TRUST=schon; exit 0; fi
-cp -p "$F" "$F.cme-web-$(date +%Y%m%d-%H%M%S)"
+cp -p "$F" "$F.telrise-$(date +%Y%m%d-%H%M%S)"
 if grep -q 'trusted-domains: *\\[' "$F"; then
   sed -i.cme 's/trusted-domains: *\\[/trusted-domains: [ "{auth_domain}",/' "$F" && rm -f "$F.cme"
 else
@@ -593,25 +593,25 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
     """anlage: Betrieb ohne CME (anlage_asterisk.JitsiAnlage): nummer_frei(nummer), noch_benutzt(weggefallene Nummern),
     wahlplan_neu(), lock. Dann keine Dial-Peers, Räume brauchen eine Nummer im Nummernraum der Anlage."""
     db = open_db(cfgdir)
-    key_path = cfgdir / "cme-jitsi-ssh"
-    known = cfgdir / "cme-jitsi-known_hosts"
+    key_path = cfgdir / "telrise-jitsi-ssh"
+    known = cfgdir / "telrise-jitsi-known_hosts"
     data = Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push"))
     if demo:
         import tempfile
-        data = Path(tempfile.gettempdir()) / "cme-web-demo-push"
+        data = Path(tempfile.gettempdir()) / "telrise-demo-push"
     conf_path = data / "conferences"
     host_ip = os.environ.get("VM_HOST_IP", "").strip()
     conf_port = int(os.environ.get("CONF_PORT", "5068") or 5068)
     lock = threading.Lock()
 
     def settings() -> dict:
-        s = {"host": "", "user": "thomas", "port": 22, "rooms": [], "dialout": True, "codec": "3", "muc": "",
+        s = {"host": "", "user": "", "port": 22, "rooms": [], "dialout": True, "codec": "3", "muc": "",
              "jigasi_ip": "", "sip_port": 5060, "domain": ""}
-        s.update(db.get("cme-jitsi", {}))
+        s.update(db.get("telrise-jitsi", {}))
         return s
 
     def save(s: dict) -> None:
-        db.put("cme-jitsi", s)
+        db.put("telrise-jitsi", s)
 
     # ---- SSH ----
     def pubkey() -> str:
@@ -624,7 +624,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
             os.chmod(key_path, 0o600)
         k = serialization.load_ssh_private_key(key_path.read_bytes(), None)
         return k.public_key().public_bytes(serialization.Encoding.OpenSSH,
-                                           serialization.PublicFormat.OpenSSH).decode() + " cme-web"
+                                           serialization.PublicFormat.OpenSSH).decode() + " telrise"
 
     def ssh(cmd: str, stdin: str | None = None, timeout: int = 30) -> str:
         import paramiko
@@ -639,7 +639,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
         c.set_missing_host_key_policy(paramiko.RejectPolicy() if known.exists() and known.read_text().strip()
                                       else paramiko.AutoAddPolicy())
         try:
-            c.connect(s["host"], port=int(s["port"]), username=s["user"],
+            c.connect(s["host"], port=int(s["port"]), username=s["user"] or "root",
                       pkey=paramiko.Ed25519Key.from_private_key_file(str(key_path)),
                       timeout=10, allow_agent=False, look_for_keys=False)
         except paramiko.AuthenticationException:
@@ -670,9 +670,9 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
         return ssh(f"sudo -n cat {PROPS}")
 
     def write_props(text: str) -> None:
-        ssh(f"sudo -n sh -c 'F={PROPS}; cp -p \"$F\" \"$F.cme-web-$(date +%Y%m%d-%H%M%S)\" && "
+        ssh(f"sudo -n sh -c 'F={PROPS}; cp -p \"$F\" \"$F.telrise-$(date +%Y%m%d-%H%M%S)\" && "
             "cat > \"$F.new\" && chown --reference=\"$F\" \"$F.new\" && chmod 600 \"$F.new\" && mv \"$F.new\" \"$F\" && "
-            "ls -1t \"$F\".cme-web-* | tail -n +6 | xargs -r rm -f && systemctl restart jigasi'", stdin=text)
+            "ls -1t \"$F\".telrise-* | tail -n +6 | xargs -r rm -f && systemctl restart jigasi'", stdin=text)
 
     def write_conf(s: dict) -> None:
         text = conf_file(s.get("jigasi_ip", ""), int(s.get("sip_port") or 5060), s["rooms"], s.get("muc", ""),
@@ -930,8 +930,8 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
     seen: dict[str, float] = {}
 
     def lobby_url() -> str:
-        base = os.environ.get("CME_PUBLIC_URL", "").strip().rstrip("/") or \
-            (f"https://{os.environ['CME_DOMAIN']}" if os.environ.get("CME_DOMAIN") else "")
+        base = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/") or \
+            (f"https://{os.environ['TELRISE_DOMAIN']}" if os.environ.get("TELRISE_DOMAIN") else "")
         return f"{base}/hooks/jitsi/lobby" if base else ""
 
     def lobby_secret() -> str:
@@ -945,7 +945,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
     def jitsi_lobby_install():
         url = lobby_url()
         if not url:
-            raise JitsiError("Adresse von cme-web für Jitsi unbekannt (CME_PUBLIC_URL bzw. CME_DOMAIN).")
+            raise JitsiError("Adresse von telrise für Jitsi unbekannt (TELRISE_PUBLIC_URL bzw. TELRISE_DOMAIN).")
         with lock:
             m = model(parse_props(read_props()), host_ip, conf_port)
             if not m["domain"]:
@@ -957,7 +957,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
     def jitsi_lobby_hook():
         """Prosody (mod_cme_lobby_notify): jemand wartet in der Lobby -> Moderatoren des Raums benachrichtigen"""
         s = settings()
-        got = request.headers.get("X-CME-Secret", "")
+        got = request.headers.get("X-Telrise-Secret", "")
         if not s.get("lobby_secret") or not secrets.compare_digest(got.encode(), s["lobby_secret"].encode()):
             return jsonify(ok=False), 403
         d = request.get_json(force=True, silent=True) or {}
@@ -971,7 +971,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
     def jitsi_confwait_hook():
         """Asterisk (Warteraum): ein Telefon-Anrufer wartet, weil noch kein Gastgeber im Raum ist"""
         s = settings()
-        got = request.headers.get("X-CME-Secret", "")
+        got = request.headers.get("X-Telrise-Secret", "")
         if not s.get("lobby_secret") or not secrets.compare_digest(got.encode(), s["lobby_secret"].encode()):
             return jsonify(ok=False), 403
         room = str(request.form.get("room", "")).strip().lower().split("@")[0][:80]
@@ -1009,7 +1009,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
                 try:
                     send_mail(mails, f"Jitsi: {name} {what} von {room}",
                               f"{name}{via} {what} des Raums „{room}“.\n\n"
-                              + (f"Zum Raum: {link}\n" if link else "") + "\n-- cme-web")
+                              + (f"Zum Raum: {link}\n" if link else "") + "\n-- telrise")
                 except Exception as e:  # noqa: BLE001
                     print(f"Jitsi: E-Mail an {', '.join(mails)} fehlgeschlagen: {e}", flush=True)
             threading.Thread(target=mail, daemon=True).start()
@@ -1020,13 +1020,13 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
         s = s or settings()
         if not host_ip:
             return
-        url = os.environ.get("CONFWAIT_HOOK_URL", "").strip() or "http://cme-web:8080/hooks/jitsi/confwait"
+        url = os.environ.get("CONFWAIT_HOOK_URL", "").strip() or "http://telrise:8080/hooks/jitsi/confwait"
         classes = [c["id"] for c in klassen()]
         moh = s.get("moh") if s.get("moh") in classes else (classes[0] if classes else "")
         hdr = cfgdir / "confwait.hdr"
         text = confwait_dialplan(host_ip, conf_port, moh, "/etc/asterisk/cme/confwait.hdr", url, anlage=anlage is not None)
         old = _read(cfgdir / "extensions_confwait.conf")
-        hdr_text = f"X-CME-Secret: {lobby_secret()}\n"
+        hdr_text = f"X-Telrise-Secret: {lobby_secret()}\n"
         if _read(hdr) != hdr_text:
             hdr.write_text(hdr_text)
             os.chmod(hdr, 0o644)
@@ -1044,7 +1044,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
                 reload()
                 t = threading.Timer(60, reload)
                 t.daemon = True
-                t.start()   # Asterisk startet beim Deploy evtl. erst nach cme-web
+                t.start()   # Asterisk startet beim Deploy evtl. erst nach telrise
 
     if not demo:
         t = threading.Timer(8, lambda: _safe(write_confwait))

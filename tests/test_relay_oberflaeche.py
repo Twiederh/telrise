@@ -2,7 +2,7 @@
 
 Zum Ansehen im Browser (Port 8193 Dienst, 8194 nachgebautes Pocket ID):
   docker run --rm -p 127.0.0.1:8193:8193 -p 127.0.0.1:8194:8194 -v "$PWD:/app:ro" -e PYTHONPATH=/app \\
-    cme-web-tests python tests/test_relay_oberflaeche.py --zeigen
+    telrise-tests python tests/test_relay_oberflaeche.py --zeigen
 """
 import asyncio, base64, hashlib, json, os, sys, tempfile, time
 from pathlib import Path
@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 import oberflaeche, relay, zentrale
 
 FCM = "cAbC1:" + "Xy_-" * 12
-K = {"X-CME-Request": "1"}
+K = {"X-Telrise-Request": "1"}
 
 
 def rsa_neu():
@@ -40,7 +40,7 @@ class Anbieter:
 
     def __init__(self):
         self.key, self.fremd = rsa_neu(), rsa_neu()
-        self.gruppen, self.codes, self.fcm, self.fcm_antwort = ["cme-admins"], {}, [], (200, "{}")
+        self.gruppen, self.codes, self.fcm, self.fcm_antwort = ["telrise-admins"], {}, [], (200, "{}")
         self.falsch = {}            # überschreibt Felder im ID-Token
         self.signieren = None
 
@@ -147,7 +147,7 @@ async def test_anmeldung():
         # alles, was am ID-Token falsch sein kann
         d.a.gruppen = ["andere"]
         assert await d.anmelden() == "/?fehler=gruppe"
-        d.a.gruppen = ["cme-admins"]
+        d.a.gruppen = ["telrise-admins"]
         for falsch in ({"aud": "fremd"}, {"iss": "http://fremd"}, {"nonce": "x"}, {"exp": 1}):
             d.a.falsch = falsch
             assert await d.anmelden() == "/?fehler=gescheitert", falsch
@@ -186,8 +186,8 @@ async def test_verwaltung_und_fcm():
             return (await d.c.get("/verwaltung/stand")).json()["sperren"]
         os.environ["RELAY_F2B_DATEI"] = str(d.daten / "f2b-web.log")
         assert await sperren() is None
-        f = {"zeit": int(time.time()), "an": True, "jails": ["cme-web"], "versuche": [],
-             "sperren": [{"jail": "cme-web", "ip": "203.0.113.5", "seit": 1, "bis": 2}]}
+        f = {"zeit": int(time.time()), "an": True, "jails": ["telrise"], "versuche": [],
+             "sperren": [{"jail": "telrise", "ip": "203.0.113.5", "seit": 1, "bis": 2}]}
         (d.daten / "sperren.json").write_text(json.dumps(f))
         assert (await sperren())["sperren"][0]["ip"] == "203.0.113.5"
         (d.daten / "sperren.json").write_text(json.dumps({**f, "zeit": f["zeit"] - 90}))

@@ -1,7 +1,7 @@
 # Entwurf: Standort-Proxy (Teilprojekt 4)
 
 Stand 16.12.2026. Grundlage: Gesamtentwurf `2026-12-12-eigenstaendige-anlage-design.md` (Abschnitte 3, 4.5, 6, 7, 10, 11),
-Installation `2026-12-16-installation-design.md` (B1–B4, fertig). Freigegeben von Thomas am 16.12. („passt, x86 zuerst“).
+Installation `2026-12-16-installation-design.md` (B1–B4, fertig). Freigegeben von Max am 16.12. („passt, x86 zuerst“).
 
 ## 1. Ziel und Zweck
 
@@ -16,7 +16,7 @@ Internetausfall interne Anrufe sowie der Notrufweg zur Fritz!Box gehen. Geprüft
 ## 2. Ziele, Nicht-Ziele, Anti-Ziele
 
 **Ziele**
-- Kopplung mit einem Befehl: cme-web zeigt `curl …/install.sh | sudo bash -s -- --standort <Code>`, Code einmalig, 30 min.
+- Kopplung mit einem Befehl: telrise zeigt `curl …/install.sh | sudo bash -s -- --standort <Code>`, Code einmalig, 30 min.
 - Geräte vor Ort melden sich mit ihren gewohnten Zugangsdaten am Proxy an. Alle Leistungsmerkmale (Halten, `*8`,
   Voicemail, Menüs, Konferenzen, Aufzeichnung) funktionieren wie bei direkter Anmeldung an der Zentrale.
 - Fritz!Box/TK-Anlage vor Ort ist eine normale Leitung der Zentrale („am Standort“), Asterisk erreicht sie über den Proxy.
@@ -54,37 +54,37 @@ Internetausfall interne Anrufe sowie der Notrufweg zur Fritz!Box gehen. Geprüft
 | C: Volle Anlage (Asterisk) am Standort | Notbetrieb mit allen Merkmalen | Doppelter Betrieb, Abgleich von Wählplan und Daten, weit über v1 |
 | D: Nur WireGuard, Telefone melden sich durch den Tunnel direkt an der Zentrale an (Netz-zu-Netz) | Kein Proxy-Kamailio | Router des Kunden braucht Routen, kein Notbetrieb, Tunnel öffnet LAN (Anti-Ziel) |
 
-Gewählt A. Im Gespräch mit Thomas (16.12.) war noch B beschrieben („Kennwörter kommen über den Tunnel“); beim
+Gewählt A. Im Gespräch mit Max (16.12.) war noch B beschrieben („Kennwörter kommen über den Tunnel“); beim
 Lesen des Codes ersetzt durch A, weil der Proxy damit keine Kennwörter braucht und der Notbetrieb trotzdem geht
-(siehe 5.4). **[Entscheidung Claude, Thomas kann widersprechen]**
+(siehe 5.4). **[Entscheidung Claude, Max kann widersprechen]**
 
 ## 4. Aufbau
 
 ```
  Zentrale (Cloud, Host-Netz)                          Standort (LAN des Kunden)
  ┌──────────────────────────────┐   WireGuard UDP 51820  ┌──────────────────────────────┐
- │ cme-wg 10.99.0.1 (Dienst wg) │◄──────────────────────►│ cme-wg 10.99.0.<n> (Dienst wg)│
+ │ telrise-wg 10.99.0.1 (Dienst wg) │◄──────────────────────►│ telrise-wg 10.99.0.<n> (Dienst wg)│
  │ Kamailio  HOST_IP, 10.99.0.1 │                        │ Kamailio  LAN-IP, 10.99.0.<n>│◄── Gigaset, Telefone
  │ rtpengine int/ext/tunnel     │                        │ rtpengine lan/tunnel         │◄── Fritz!Box
- │ Asterisk, cme-web, …         │                        └──────────────────────────────┘
+ │ Asterisk, telrise, …         │                        └──────────────────────────────┘
  └──────────────────────────────┘
 ```
 
-- **Keine Einstellung von Hand (Vorgabe Thomas, 16.12.):** Alles, was ein Betreiber einstellt, geht in der
-  Oberfläche; niemand muss eine `.env` bearbeiten. `STANDORTE` setzt cme-web selbst über den Agent beim ersten
-  Proxy, `WG_NETZ` steht in der Karte „Standorte“ (änderbar nur, solange kein Standort gekoppelt ist; cme-web setzt
+- **Keine Einstellung von Hand (Vorgabe Max, 16.12.):** Alles, was ein Betreiber einstellt, geht in der
+  Oberfläche; niemand muss eine `.env` bearbeiten. `STANDORTE` setzt telrise selbst über den Agent beim ersten
+  Proxy, `WG_NETZ` steht in der Karte „Standorte“ (änderbar nur, solange kein Standort gekoppelt ist; telrise setzt
   es über den Agent), WireGuard-Port, Zentrale-Adresse und Notrufdaten kommen auf dem Proxy aus Kopplung und Abruf.
   Umgebungsvariablen nur noch für Testhilfen (`NOTRUF_TEST`) und Interna (Tokens, Images).
 - **Tunnelnetz** `WG_NETZ` (Standard `10.99.0`, /24): Zentrale `.1`, Standorte ab `.2`. Je Standort ein Peer,
   `AllowedIPs` nur die Tunneladresse des Gegenübers (`/32`), keine Netze dahinter.
 - **Dienst `wg`** in beiden Stacks: läuft aus dem Kamailio-Image (`wireguard-tools` und `iproute2` kommen dazu, kein
-  neues Image, keine Workflow-Änderung), `network_mode: host`, `cap_add: NET_ADMIN`. Legt `cme-wg` an (nicht `wg0`: im Host-Netz kann ein eigenes VPN des Betreibers so heißen; ein fremdes `cme-wg` fasst der Dienst nicht an), liest seine
+  neues Image, keine Workflow-Änderung), `network_mode: host`, `cap_add: NET_ADMIN`. Legt `telrise-wg` an (nicht `wg0`: im Host-Netz kann ein eigenes VPN des Betreibers so heißen; ein fremdes `telrise-wg` fasst der Dienst nicht an), liest seine
   Konfiguration aus einem Volume und übernimmt Änderungen alle 10 s per `wg syncconf` (wie Kamailio seine Tabellen).
 - **Zentrale ohne Standorte** startet `wg` nicht und ändert an Kamailio und rtpengine nichts. Der erste Standort
   schaltet über den Agent `STANDORTE=1` ein (wie `SIP_GW_NAME` nach dem Zertifikat): `wg` startet, Kamailio und
-  rtpengine werden mit der Tunnel-Adresse neu erzeugt. Ihre Entrypoints warten bis 30 s auf `cme-wg`.
-- **Proxy-Stack** (`installation/docker-compose.standort.yml`, Projekt `cme-standort`, Container
-  `cme-standort-*`): nur `wg`, `kamailio` (`KAMAILIO_ROLLE=standort`), `rtpengine`. Kein cme-web, keine Datenbank,
+  rtpengine werden mit der Tunnel-Adresse neu erzeugt. Ihre Entrypoints warten bis 30 s auf `telrise-wg`.
+- **Proxy-Stack** (`installation/docker-compose.standort.yml`, Projekt `telrise-standort`, Container
+  `telrise-standort-*`): nur `wg`, `kamailio` (`KAMAILIO_ROLLE=standort`), `rtpengine`. Kein telrise, keine Datenbank,
   kein Agent.
 
 ## 5. Telefonie
@@ -99,11 +99,11 @@ Lesen des Codes ersetzt durch A, weil der Proxy damit keine Kennwörter braucht 
   Zentrale prüft den Digest wie bisher (gleicher Realm, gleiche Kennwörter), speichert mit Path und merkt sich den
   Standort des Kontakts. **Geräteadresse:** Alle Stellen, die heute ein Gerät an `$si`/`$sp` erkennen, nehmen eine
   einmal am Anfang berechnete Geräteadresse: bei Anfragen aus dem Tunnel die echte Adresse des Geräts (`received`,
-  vom Proxy als Parameter im Path bzw. als Kopfzeile `X-CME-Quelle` mitgegeben, nur aus dem Tunnel beachtet), sonst
+  vom Proxy als Parameter im Path bzw. als Kopfzeile `X-Telrise-Quelle` mitgegeben, nur aus dem Tunnel beachtet), sonst
   `$si:$sp`. Betroffen (Stand der Prüfung): `adr` (kamailio.cfg.template ~450, ~801), Bereinigung „gleiche private
   Adresse“ (~491; Tunneladressen dürfen dort nie als Gerät gelten, sonst löscht eine Anmeldung die der anderen Geräte
-  des Standorts), `halt` (~362), `pc_keep` (~721, ~732), `xo`-Vergleiche (~258, ~350, ~404), `X-CME-Source` an
-  cme-web (~523). Ohne Standorte ist die Geräteadresse immer `$si:$sp`, das Verhalten bleibt gleich.
+  des Standorts), `halt` (~362), `pc_keep` (~721, ~732), `xo`-Vergleiche (~258, ~350, ~404), `X-Telrise-Source` an
+  telrise (~523). Ohne Standorte ist die Geräteadresse immer `$si:$sp`, das Verhalten bleibt gleich.
 - **Domain:** Telefone am Standort bekommen als Server (Registrar/Proxy) die LAN-Adresse des Proxys; Domain und Realm
   bleiben `SIP_DOMAIN` der Zentrale (die Kopplung zeigt sie an). Der Proxy schreibt To und R-URI nicht um. An der
   Konfiguration eines Telefons ändert sich beim Umzug an den Proxy nur die Serveradresse.
@@ -124,9 +124,9 @@ Lesen des Codes ersetzt durch A, weil der Proxy damit keine Kennwörter braucht 
 
 ### 5.3 Fritz!Box und TK-Anlage vor Ort
 - Eine Leitung mit `standort` = Standort mit Proxy geht über den Proxy. **Weg hinaus:** Der Endpunkt und die
-  Registrierung der Leitung in Asterisk bekommen `outbound_proxy=sip:<HOST_IP>:5060;lr;cme-st=<standort>;cme-ln=<leitung>`.
+  Registrierung der Leitung in Asterisk bekommen `outbound_proxy=sip:<HOST_IP>:5060;lr;telrise-st=<standort>;telrise-ln=<leitung>`.
   Die Parameter stehen damit in der Route-Kopfzeile jeder Anfrage, auch bei REGISTER und Qualify-OPTIONS, für die
-  PJSIP keine eigenen Kopfzeilen kennt. Kamailio leitet nach `cme-st` durch den Tunnel an den Proxy (nur bei Anfragen
+  PJSIP keine eigenen Kopfzeilen kennt. Kamailio leitet nach `telrise-st` durch den Tunnel an den Proxy (nur bei Anfragen
   von Asterisk beachtet), der Proxy an die R-URI (Host:Port der Leitung im LAN). So stören gleiche LAN-Adressen an
   mehreren Standorten nicht (jede Fritz!Box hat ab Werk 192.168.178.1).
 - **Weg herein:** Der Proxy schreibt den Contact der Anmeldung auf seine LAN-Adresse um (Alias), damit Anrufe der
@@ -166,19 +166,19 @@ Lesen des Codes ersetzt durch A, weil der Proxy damit keine Kennwörter braucht 
 
 ## 6. Kopplung und Verwaltung
 
-### 6.1 In cme-web (nur `ANLAGE=asterisk`, nur mit Agent)
+### 6.1 In telrise (nur `ANLAGE=asterisk`, nur mit Agent)
 - Tabelle `standort` bekommt `proxy` (0/1), `wg_ip`, `wg_pub`, `token_hash`, `gekoppelt` (Zeit), `zuletzt` (Zeit).
 - Karte **„Standorte“** im Tab Anlage (vorhandene Standorte, Spalte „Proxy“): Knopf „Standort-Proxy hinzufügen“
   erzeugt Kopplungscode (zufällig, 128 Bit, nur sha256 gespeichert, einmalig, 30 min) und zeigt den Befehl.
   „Entkoppeln“ entfernt Peer und Token sofort.
 - Voraussetzungen: Zertifikat (öffentlicher Name), Agent. Sonst erklärt die Karte, was fehlt.
-- Erster Proxy: cme-web lässt den Agent `STANDORTE=1` setzen und `wg`, `kamailio`, `rtpengine` neu erzeugen
+- Erster Proxy: telrise lässt den Agent `STANDORTE=1` setzen und `wg`, `kamailio`, `rtpengine` neu erzeugen
   (neuer Auftrag `standorte`, nimmt nur diesen Schlüssel). Zentrale-Schlüsselpaar für WireGuard erzeugt `wg` beim
-  ersten Start in seinem Volume, cme-web liest den öffentlichen Schlüssel.
-- cme-web schreibt die Peer-Liste (`wg/peers.conf`, atomar) in das gemeinsame Volume; `wg` übernimmt sie.
+  ersten Start in seinem Volume, telrise liest den öffentlichen Schlüssel.
+- telrise schreibt die Peer-Liste (`wg/peers.conf`, atomar) in das gemeinsame Volume; `wg` übernimmt sie.
 
 ### 6.2 `install.sh --standort <Code>` (gleiches Skript, eigener Zweig)
-1. Prüfungen wie B1 (System, Docker, Ports UDP/TCP 5060 und RTP frei), Ziel `/opt/cme-standort`.
+1. Prüfungen wie B1 (System, Docker, Ports UDP/TCP 5060 und RTP frei), Ziel `/opt/telrise-standort`.
 2. WireGuard-Schlüssel lokal erzeugen (der private bleibt auf dem Gerät).
 3. `POST https://<Zentrale>/client/v1/standort/koppeln` mit Code und öffentlichem Schlüssel; Antwort: Tunneladresse,
    öffentlicher Schlüssel und Endpunkt der Zentrale (`<SIP_GW_NAME>:51820`), `IMAGE_TAG`, Standort-Token (für 6.3).
@@ -208,10 +208,10 @@ Lesen des Codes ersetzt durch A, weil der Proxy damit keine Kennwörter braucht 
 - Kopplungscode einmalig, 30 min, nur Hash gespeichert, Ratenbegrenzung des Routers `/client/v1/`.
 - Standort-Token 256 Bit, nur Hash in der DB, Entkoppeln widerruft ihn und den Peer.
 - Kamailio der Zentrale nimmt Anfragen ohne Digest nur von Asterisk (wie bisher); Tunnel-Adressen sind keine
-  Vertrauensstellung für Anfragen von Geräten (Digest wie bisher). Nur `X-CME-Standort` und Path von Tunnel-Adressen
+  Vertrauensstellung für Anfragen von Geräten (Digest wie bisher). Nur `X-Telrise-Standort` und Path von Tunnel-Adressen
   werden beachtet. Path von Geräten außerhalb des Tunnels: abgelehnt.
 - WireGuard: `AllowedIPs` je Peer `/32`; die Zentrale leitet zwischen Standorten nicht weiter (`wg` setzt eine
-  nftables-Regel gegen Forwarding auf `cme-wg`).
+  nftables-Regel gegen Forwarding auf `telrise-wg`).
 - Im Notbetrieb nur interne Nummern und Notruf; ein Angreifer im LAN kann höchstens, was er heute an einer Zentrale
   im LAN auch kann.
 
@@ -221,7 +221,7 @@ Lesen des Codes ersetzt durch A, weil der Proxy damit keine Kennwörter braucht 
 |---|---|---|
 | T1 | Proxy-Vorlage, `wg`-Dienst, Zentrale `WITH_STANDORTE`, rtpengine `tunnel`, Fritz!Box über den Proxy, Notbetrieb | Testanlage mit zweitem Standort: Abläufe P1–P9 grün, alle bisherigen Abläufe grün, `tests/run.sh` grün, CME-Ausgabe unverändert |
 | T2 | Kopplung (Karte, API, `install.sh --standort`, Abruf, Agent-Auftrag `standorte`), Statusseite, Mail | `tests/installation/los.sh`: zweiter „leerer Server“ als Standort gekoppelt, Telefon am Standort ruft Telefon an der Zentrale an, Tunnel weg → interner Anruf vor Ort geht |
-| T3 | Echter Test | Gigaset und Fritz!Box (falls vorhanden) über den Tunnel an der Testanlage 192.168.11.111; Notbetrieb mit Testnummer statt 110 |
+| T3 | Echter Test | Gigaset und Fritz!Box (falls vorhanden) über den Tunnel an der Testanlage 192.168.20.111; Notbetrieb mit Testnummer statt 110 |
 
 ### 8.1 Abläufe der Testanlage (T1)
 Zweiter Standort im Test-Compose: eigenes Netz `standort` (LAN), Netzwerkraum `standort-netz` mit Proxy-Kamailio,
@@ -238,7 +238,7 @@ für INVITE, wie `tests/anlage/amt/`).
   Fritz!Box-Attrappe mit Digest; echte 110/112 im Test nie gewählt.
 - P8 Tunnel weg: Anruf nach draußen und an die Zentrale → 503; unbekanntes Gerät → 503; gefälschter From → 403.
 - P9 Tunnel wieder da: binnen 70 s laufen die Anmeldungen wieder über die Zentrale, Anruf an die Zentrale geht.
-- Dazu: Path/`X-CME-Standort` von einem Gerät außerhalb des Tunnels gefälscht → wirkungslos.
+- Dazu: Path/`X-Telrise-Standort` von einem Gerät außerhalb des Tunnels gefälscht → wirkungslos.
 
 ## 9. Was dem Bau überlassen bleibt
 Namen der htables und Routen, genaue Kamailio-Module (Vorschlag: `path`, `dispatcher`, `uac`, `nathelper`), Aufbau

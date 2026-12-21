@@ -24,7 +24,7 @@ get openssl  https://github.com/openssl/openssl.git openssl-3.5.9 45e844f
 
 # Eigene Erweiterungen (patches/): Contact-Parameter für Push/Gerätename, eigene Header im re-INVITE
 for p in re baresip; do
-  f=patches/$p-cmephone.patch
+  f=patches/$p-telrise.patch
   if git -C src/$p apply --check ../../$f 2>/dev/null; then
     git -C src/$p apply ../../$f && echo "$p: Patch eingespielt"
   elif git -C src/$p apply --reverse --check ../../$f 2>/dev/null; then
