@@ -121,20 +121,26 @@
       </ul></div>
       <div class="card"><h3>Ton, Video, Bildschirm</h3><ul>
         <li><b>HD-Audio</b><span>G.722 und Opus für klare Sprache, G.711 für Leitungen und ältere Geräte.</span></li>
-        <li><b>Video</b><span>Im Gespräch zuschaltbar, auch mit Cisco-Videotelefonen und Webex.</span></li>
+        <li><b>Video</b><span>Im Gespräch zuschaltbar, auch mit Cisco-Videotelefonen und Webex (iPhone, iPad, Mac, Windows).</span></li>
         <li><b>Bildschirm teilen</b><span>Bildschirm oder ein einzelnes Fenster zeigen (Mac und Windows).</span></li>
         <li><b>Verschlüsselt</b><span>TLS für Anmeldung und Signalisierung, SRTP für den Ton.</span></li>
       </ul></div>
       <div class="card"><h3>Im Alltag</h3><ul>
-        <li><b>Anrufliste, Voicemail, Aufnahmen</b><span>Alles direkt in der App anhören und zurückrufen.</span></li>
-        <li><b>Kollegen</b><span>Sehen, wer gerade telefoniert, klingelt oder im Termin ist.</span></li>
+        <li><b>Anrufliste, Voicemail, Aufnahmen</b><span>Alles direkt in der App anhören und zurückrufen (iPhone, iPad, Mac, Windows).</span></li>
+        <li><b>Kollegen</b><span>Sehen, wer gerade telefoniert, klingelt oder im Termin ist (iPhone, iPad, Mac, Windows).</span></li>
         <li><b>Chat</b><span>Kurze Nachrichten an Kollegen, ohne Messenger eines Dritten.</span></li>
         <li><b>Adressen anrufen</b><span>Ziele wie <span class="mono">name@firma.de</span> direkt wählen, zum Beispiel Webex-Räume.</span></li>
       </ul></div>
-      <div class="card"><h3>Push ohne eigenen Apple-Schlüssel</h3><ul>
-        <li><b>Zentraler Push-Dienst</b><span>Wer kein Apple-Entwicklerkonto hat, nutzt den Push-Dienst des Projekts.</span></li>
-        <li><b>Verschlüsselt</b><span>Name und Nummer des Anrufers sind für den Push-Dienst nicht lesbar (AES-256-GCM).</span></li>
-        <li><b>Eigene Schlüssel</b><span>Wahlweise eigener APNs- bzw. FCM-Schlüssel, dann läuft nichts über Dritte.</span></li>
+      <div class="card"><h3>Telrise Softphone für Android</h3><ul>
+        <li><b>Anrufe auch bei geschlossener App</b><span>Ein Push über Google (FCM) weckt die App; der Anruf erscheint im Vollbild, auch auf dem Sperrbildschirm.</span></li>
+        <li><b>Halten und Übernehmen</b><span>Gehaltene Gespräche der eigenen Nummer meldet das Handy und übernimmt sie mit einem Tippen.</span></li>
+        <li><b>Anrufliste, Chat, Voicemail</b><span>Nachrichten an Kollegen und an XMPP-Adressen; Anrufe an die Voicemail weiterleiten und das Postfach anrufen.</span></li>
+        <li><b>Verschlüsselt und in HD</b><span>TLS und SRTP, G.722 und Opus. Einrichtung per QR-Code, ab Android 8.</span></li>
+      </ul></div>
+      <div class="card"><h3>Zentraler Push-Dienst für iPhone und Android</h3><ul>
+        <li><b>Ohne eigenes Entwicklerkonto</b><span>Der Push-Dienst des Projekts weckt iPhone und iPad über Apple (APNs) und Android über Google (FCM).</span></li>
+        <li><b>Verschlüsselt auf iPhone und iPad</b><span>Name und Nummer des Anrufers sind dort für den Push-Dienst nicht lesbar (AES-256-GCM); bei Android gehen sie unverschlüsselt an den Dienst und Google.</span></li>
+        <li><b>Eigene Schlüssel</b><span>Wahlweise eigener APNs- bzw. FCM-Schlüssel, dann schickt die Anlage direkt an Apple bzw. Google.</span></li>
       </ul></div>
     </div>
   </div>
