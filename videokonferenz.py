@@ -1,6 +1,6 @@
 """Videokonferenz (nur ohne CME): Räume im gemeinsamen Nummernraum, Tab „Videokonferenz“, Weg zur Brücke (Dienst konferenz).
 
-Räume stehen im DB-Dokument videokonferenz = {"raeume": [{"number", "name", "adresse"}]}. Die Adresse (Teil vor dem @,
+Räume stehen im DB-Dokument videokonferenz = {"raeume": [{"number", "name", "adresse", "domain"}]}. Die Adresse (Teil vor dem @,
 gilt für alle eigenen SIP-Domains) schreibt phoneapp.write_sip_aliases nach den Benutzern in sip-aliases; Kamailio schickt
 Anrufe von draußen an die Adresse eines Raums mit Bild direkt an die Brücke (FROM_EXT, htable vk). Geräte wählen die Nummer, Kamailio schickt
 sie mit Bild direkt an die Brücke (Datei videoraeume → htable vk, AsteriskAnlage.videoraeume_schreiben); Anrufer von draußen,
@@ -50,12 +50,14 @@ def _bruecke(methode: str, pfad: str, daten: dict | None = None, zeit: float = 5
 def raeume(db) -> list[dict]:
     s = db.get("videokonferenz", {})
     s = s if isinstance(s, dict) else {}
-    return [{"number": str(x["number"]), "name": str(x.get("name") or ""), "adresse": str(x.get("adresse") or "")}
+    return [{"number": str(x["number"]), "name": str(x.get("name") or ""), "adresse": str(x.get("adresse") or ""),
+             "domain": str(x.get("domain") or "")}
             for x in s.get("raeume") or [] if isinstance(x, dict) and x.get("number")]
 
 
-def pruefen(an, eingabe, benutzer: set | frozenset = frozenset()) -> list[dict]:
-    """Neue Raumliste prüfen (ganz ersetzt). `benutzer` = Adressen der Benutzer (Teil vor dem @). ValueError mit Text
+def pruefen(an, eingabe, benutzer: set | frozenset = frozenset(), domains: list | tuple = ()) -> list[dict]:
+    """Neue Raumliste prüfen (ganz ersetzt). `benutzer` = Adressen der Benutzer (Teil vor dem @),
+    `domains` = eigene SIP-Domains (Auswahl der Domain, unter der die Adresse angezeigt wird; erreichbar ist sie unter allen). ValueError mit Text
     für die Oberfläche."""
     from anlage_asterisk import AnlageError
     if not isinstance(eingabe, list) or len(eingabe) > HOECHSTENS:
@@ -84,8 +86,11 @@ def pruefen(an, eingabe, benutzer: set | frozenset = frozenset()) -> list[dict]:
             if adresse in benutzer:
                 raise ValueError(f"Die Adresse {adresse} gehört schon einem Benutzer.")
             adressen.add(adresse)
+        domain = str(x.get("domain") or "").strip().lower() if adresse else ""
+        if domain and domains and domain not in domains:
+            raise ValueError(f"Raum {nr}: Die Domain {domain} ist keine eigene SIP-Domain.")
         gesehen.add(nr)
-        neu.append({"number": nr, "name": name, "adresse": adresse})
+        neu.append({"number": nr, "name": name, "adresse": adresse, "domain": domain})
     weg = {r["number"] for r in raeume(an.db)} - gesehen
     stoert = [f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] in weg]
     for nr in sorted(weg):
@@ -131,7 +136,8 @@ def register(app, an, demo: bool = False) -> None:
         b = request.get_json(silent=True)
         try:
             benutzer = {a["local"] for a in (app.config.get("SIP_ADRESSEN") or list)()}
-            neu = pruefen(an, (b or {}).get("raeume") if isinstance(b, dict) else None, benutzer)
+            neu = pruefen(an, (b or {}).get("raeume") if isinstance(b, dict) else None, benutzer,
+                          list((app.config.get("SIP_DOMAINS") or list)()))
         except ValueError as e:
             return jsonify({"ok": False, "error": str(e)}), 400
         with an.lock:

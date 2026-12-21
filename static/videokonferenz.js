@@ -9,11 +9,15 @@
   const dauer = (t) => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   let V = null, liste = [], aenderung = false, abschriften = null, laeuft = false;
 
+  // Ohne Auswahl die erste weitere SIP-Domain (die Hauptdomain wie bei den Benutzern), sonst SIP_PUBLIC_DOMAIN
+  const standardDomain = () => (V.domains || [])[1] || (V.domains || [])[0] || "";
+
   function raumZeile(r, i) {
     return `<tr data-vk="${i}"><td><input name="nr" inputmode="numeric" maxlength="5" value="${esc(r.number)}" style="width:6em"></td>
       <td><input name="name" maxlength="60" value="${esc(r.name)}" placeholder="Besprechung"></td>
       <td><input name="adresse" maxlength="64" value="${esc(r.adresse || "")}" placeholder="besprechung" style="width:10em">
-        <span class="hint">${V.domains && V.domains[0] ? "@" + esc(V.domains[0]) : ""}</span></td>
+        ${V.domains && V.domains.length ? `@<select name="domain">${V.domains.map(d =>
+          `<option value="${esc(d)}" ${d === (r.domain || standardDomain()) ? "selected" : ""}>${esc(d)}</option>`).join("")}</select>` : ""}</td>
       <td><button type="button" class="small danger" data-vk-weg="${i}">Entfernen</button></td></tr>`;
   }
 
@@ -65,7 +69,8 @@
     karte.querySelectorAll("tr[data-vk]").forEach(tr => {
       const i = +tr.dataset.vk;
       liste[i] = { number: tr.querySelector("[name=nr]").value.trim(), name: tr.querySelector("[name=name]").value.trim(),
-        adresse: tr.querySelector("[name=adresse]").value.trim().toLowerCase() };
+        adresse: tr.querySelector("[name=adresse]").value.trim().toLowerCase(),
+        domain: (tr.querySelector("[name=domain]") || {}).value || "" };
     });
   }
 
