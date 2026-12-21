@@ -3365,9 +3365,17 @@ route[FROM_EXT] {
 		sl_send_reply("403", "Absender nicht unterstuetzt");
 		exit;
 	}
-	$ru = "sip:adresse@${CME_IP}:${CME_PORT}";
-	append_hf("X-Telrise-Ziel: $var(num)\r\n");
-	append_hf("X-Telrise-Adresse: $var(xa)\r\n");
+	# Videokonferenz-Raum mit Adresse: direkt an die Brücke (mit Bild), nicht über Asterisk
+	$var(vkb) = 0;
+	if ($sht(vk=>$var(num)) != $null && $sht(vk=>@ip) != $null) {
+		$var(vkb) = 1;
+		$ru = "sip:" + $var(num) + "@" + $sht(vk=>@ip) + ":" + $sht(vk=>@port);
+		xlog("L_INFO", "Videokonferenz: $var(xa) in Raum $var(num)\n");
+	} else {
+		$ru = "sip:adresse@${CME_IP}:${CME_PORT}";
+		append_hf("X-Telrise-Ziel: $var(num)\r\n");
+		append_hf("X-Telrise-Adresse: $var(xa)\r\n");
+	}
 	# Klingeldauer bestimmt Asterisk (wie FROM_APP), sonst endete der Anruf nach 30 s (fr_inv_timer) mit 408
 	t_set_fr(125000, 5000);
 #!else
@@ -3392,6 +3400,11 @@ route[FROM_EXT] {
 	$ru = "sip:" + $var(num) + "@${CME_IP}:${CME_PORT}";
 #!endif
 	$du = "sip:${CME_IP}:${CME_PORT};transport=udp";
+#!ifdef WITH_ASTERISK
+	if ($var(vkb) == 1) {
+		$du = "sip:" + $sht(vk=>@ip) + ":" + $sht(vk=>@port) + ";transport=udp";
+	}
+#!endif
 #!ifdef WITH_RAND
 	if ($var(rand) == 1) {
 		rtpengine_offer("RTP/AVP rtcp-mux-demux replace-origin replace-session-connection ICE=remove direction=tunnel direction=int");

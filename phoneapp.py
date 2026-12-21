@@ -428,6 +428,16 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             lines.append(f"{a['local']} {a['nummer']} {a['name']}".rstrip())
             if a["domain"] != dom:
                 lines.append(f"@e {a['local']} {a['domain']}")
+        if ohne_cme and doms:
+            # Videokonferenz-Räume mit Adresse (nach den Benutzern: eine Benutzeradresse geht vor)
+            import modul
+            import videokonferenz
+            if "videokonferenz" not in modul.aus(db):
+                benutzt = {a["local"] for a in adressen()}
+                for r in videokonferenz.raeume(db):
+                    if r["adresse"] and r["adresse"] not in benutzt:
+                        benutzt.add(r["adresse"])
+                        lines.append(f"{r['adresse']} {r['number']} {alias_name(r['name'])}".rstrip())
         try:
             _write(aliases_path, "\n".join(lines) + "\n", 0o644)
         except OSError as e:

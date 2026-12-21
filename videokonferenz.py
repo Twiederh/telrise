@@ -1,6 +1,8 @@
 """Videokonferenz (nur ohne CME): Räume im gemeinsamen Nummernraum, Tab „Videokonferenz“, Weg zur Brücke (Dienst konferenz).
 
-Räume stehen im DB-Dokument videokonferenz = {"raeume": [{"number", "name"}]}. Geräte wählen die Nummer, Kamailio schickt
+Räume stehen im DB-Dokument videokonferenz = {"raeume": [{"number", "name", "adresse"}]}. Die Adresse (Teil vor dem @,
+gilt für alle eigenen SIP-Domains) schreibt phoneapp.write_sip_aliases nach den Benutzern in sip-aliases; Kamailio schickt
+Anrufe von draußen an die Adresse eines Raums mit Bild direkt an die Brücke (FROM_EXT, htable vk). Geräte wählen die Nummer, Kamailio schickt
 sie mit Bild direkt an die Brücke (Datei videoraeume → htable vk, AsteriskAnlage.videoraeume_schreiben); Anrufer von draußen,
 aus Menüs und über Rufnummern kommen über Asterisk (Endpunkt videokonferenz, nur Ton).
 Status, „nach vorn“, Auflegen und Abschriften reicht telrise an die API der Brücke (KONFERENZ_URL, Port 8097) weiter;
@@ -20,6 +22,7 @@ from flask import Response, abort, jsonify, request, send_file
 import modul
 
 BASE = Path(__file__).resolve().parent
+RE_ADRESSE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 RE_DATEI = re.compile(r"[0-9A-Za-z._-]{1,120}\.(txt|jsonl)")
 HOECHSTENS = 50
 
@@ -47,17 +50,18 @@ def _bruecke(methode: str, pfad: str, daten: dict | None = None, zeit: float = 5
 def raeume(db) -> list[dict]:
     s = db.get("videokonferenz", {})
     s = s if isinstance(s, dict) else {}
-    return [{"number": str(x["number"]), "name": str(x.get("name") or "")}
+    return [{"number": str(x["number"]), "name": str(x.get("name") or ""), "adresse": str(x.get("adresse") or "")}
             for x in s.get("raeume") or [] if isinstance(x, dict) and x.get("number")]
 
 
-def pruefen(an, eingabe) -> list[dict]:
-    """Neue Raumliste prüfen (ganz ersetzt). ValueError mit Text für die Oberfläche."""
+def pruefen(an, eingabe, benutzer: set | frozenset = frozenset()) -> list[dict]:
+    """Neue Raumliste prüfen (ganz ersetzt). `benutzer` = Adressen der Benutzer (Teil vor dem @). ValueError mit Text
+    für die Oberfläche."""
     from anlage_asterisk import AnlageError
     if not isinstance(eingabe, list) or len(eingabe) > HOECHSTENS:
         raise ValueError(f"Höchstens {HOECHSTENS} Räume.")
     d = dataclasses.replace(an.daten(), video=())
-    neu, gesehen = [], set()
+    neu, gesehen, adressen = [], set(), set()
     for x in eingabe:
         if not isinstance(x, dict):
             raise ValueError("Ungültiger Raum.")
@@ -71,8 +75,17 @@ def pruefen(an, eingabe) -> list[dict]:
             an._frei(d, nr)
         except AnlageError as e:
             raise ValueError(str(e)) from None
+        adresse = str(x.get("adresse") or "").strip().lower()
+        if adresse:
+            if not RE_ADRESSE.fullmatch(adresse):
+                raise ValueError(f"Raum {nr}: Adresse nur aus a-z, 0-9, Punkt, Bindestrich, Unterstrich (ohne @ und Domain).")
+            if adresse in adressen:
+                raise ValueError(f"Die Adresse {adresse} steht doppelt in der Liste.")
+            if adresse in benutzer:
+                raise ValueError(f"Die Adresse {adresse} gehört schon einem Benutzer.")
+            adressen.add(adresse)
         gesehen.add(nr)
-        neu.append({"number": nr, "name": name})
+        neu.append({"number": nr, "name": name, "adresse": adresse})
     weg = {r["number"] for r in raeume(an.db)} - gesehen
     stoert = [f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] in weg]
     for nr in sorted(weg):
@@ -109,19 +122,23 @@ def register(app, an, demo: bool = False) -> None:
                 bruecke = None
         return jsonify({"ok": True, "raeume": raeume(an.db), "bruecke": bruecke,
                         "fehler": "" if bruecke else (body.decode(errors="replace") if not status else f"Brücke antwortet {status}"),
-                        "mit_bild": bool(os.environ.get("KONFERENZ_SIP"))})
+                        "mit_bild": bool(os.environ.get("KONFERENZ_SIP")),
+                        "domains": list((app.config.get("SIP_DOMAINS") or list)())})
 
     @app.put("/api/videokonferenz")
     def vk_schreiben():
         need()
         b = request.get_json(silent=True)
         try:
-            neu = pruefen(an, (b or {}).get("raeume") if isinstance(b, dict) else None)
+            benutzer = {a["local"] for a in (app.config.get("SIP_ADRESSEN") or list)()}
+            neu = pruefen(an, (b or {}).get("raeume") if isinstance(b, dict) else None, benutzer)
         except ValueError as e:
             return jsonify({"ok": False, "error": str(e)}), 400
         with an.lock:
             an.db.put("videokonferenz", {"raeume": neu})
         an.schreiben()                   # Wählplan, pjsip (Endpunkt videokonferenz), Datei videoraeume für Kamailio
+        if app.config.get("SIP_ALIASES"):
+            app.config["SIP_ALIASES"]()  # Adressen der Räume (sip-aliases)
         return jsonify({"ok": True, "raeume": neu, "warnung": an.meldung})
 
     @app.post("/api/videokonferenz/raum/<nr>/<aktion>")

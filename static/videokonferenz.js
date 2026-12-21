@@ -1,4 +1,4 @@
-// Tab „Videokonferenz“ (nur ohne CME): Räume (Nummer, Name), laufende Konferenzen mit Teilnehmern, „nach vorn“, Auflegen,
+// Tab „Videokonferenz“ (nur ohne CME): Räume (Nummer, Name, Adresse), laufende Konferenzen mit Teilnehmern, „nach vorn“, Auflegen,
 // Abschriften. Server: videokonferenz.py (/api/videokonferenz…), der Rest kommt von der Brücke (Dienst konferenz).
 // Namen der Teilnehmer und Abschriften stammen von Anrufern: nur über esc().
 (() => {
@@ -12,6 +12,8 @@
   function raumZeile(r, i) {
     return `<tr data-vk="${i}"><td><input name="nr" inputmode="numeric" maxlength="5" value="${esc(r.number)}" style="width:6em"></td>
       <td><input name="name" maxlength="60" value="${esc(r.name)}" placeholder="Besprechung"></td>
+      <td><input name="adresse" maxlength="64" value="${esc(r.adresse || "")}" placeholder="besprechung" style="width:10em">
+        <span class="hint">${V.domains && V.domains[0] ? "@" + esc(V.domains[0]) : ""}</span></td>
       <td><button type="button" class="small danger" data-vk-weg="${i}">Entfernen</button></td></tr>`;
   }
 
@@ -40,11 +42,12 @@
     karte.innerHTML = `<h2>Videokonferenz</h2><div class="body">
         <div class="hint">Wer die Nummer eines Raums wählt, ist in der Konferenz. Alle sehen ein gemeinsames Bild; einer kann nach vorn
           (z. B. zum Bildschirm teilen, am Telefon <span class="mono">*1</span>, zurück <span class="mono">*0</span>).
-          Apps und Tischtelefone kommen mit Bild, Anrufer von draußen nur mit Ton. ${V.mit_bild ? "" : "<b>KONFERENZ_SIP fehlt: alle nur mit Ton.</b>"}</div>
+          Apps und Tischtelefone kommen mit Bild, über die Adresse eines Raums auch Anrufer von draußen (z. B. Webex);
+          über eine Rufnummer nur mit Ton. ${V.domains && V.domains.length ? "" : "<b>Ohne SIP-Domain (Zertifikat) gibt es keine Adressen.</b>"} ${V.mit_bild ? "" : "<b>KONFERENZ_SIP fehlt: alle nur mit Ton.</b>"}</div>
         <p>Brücke: ${zustand}</p></div>
       <h2>Räume</h2>
-      <table><thead><tr><th>Nummer</th><th>Name</th><th></th></tr></thead><tbody>
-        ${liste.map(raumZeile).join("") || `<tr><td class="empty" colspan="3">Noch kein Raum.</td></tr>`}</tbody></table>
+      <table><thead><tr><th>Nummer</th><th>Name</th><th>Adresse</th><th></th></tr></thead><tbody>
+        ${liste.map(raumZeile).join("") || `<tr><td class="empty" colspan="4">Noch kein Raum.</td></tr>`}</tbody></table>
       <div class="body"><button type="button" class="small" data-vk-neu>+ Raum</button>
         <button type="button" data-vk-speichern ${aenderung ? "" : "disabled"}>Speichern</button>
         <div class="msg" id="vk-msg"></div></div>
@@ -61,7 +64,8 @@
   function einlesen() {
     karte.querySelectorAll("tr[data-vk]").forEach(tr => {
       const i = +tr.dataset.vk;
-      liste[i] = { number: tr.querySelector("[name=nr]").value.trim(), name: tr.querySelector("[name=name]").value.trim() };
+      liste[i] = { number: tr.querySelector("[name=nr]").value.trim(), name: tr.querySelector("[name=name]").value.trim(),
+        adresse: tr.querySelector("[name=adresse]").value.trim().toLowerCase() };
     });
   }
 
@@ -87,7 +91,7 @@
   karte.addEventListener("click", async (e) => {
     const el = e.target.closest("button");
     if (!el) return;
-    if (el.hasAttribute("data-vk-neu")) { einlesen(); liste.push({ number: "", name: "" }); aenderung = true; zeigen(); return; }
+    if (el.hasAttribute("data-vk-neu")) { einlesen(); liste.push({ number: "", name: "", adresse: "" }); aenderung = true; zeigen(); return; }
     if (el.dataset.vkWeg !== undefined) { einlesen(); liste.splice(+el.dataset.vkWeg, 1); aenderung = true; zeigen(); return; }
     if (el.hasAttribute("data-vk-speichern")) {
       einlesen();

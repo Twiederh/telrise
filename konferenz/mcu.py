@@ -113,11 +113,19 @@ def starten(elemente: list[Gst.Element]) -> None:
 
 
 def weg(pipe: Gst.Pipeline, elemente: list[Gst.Element]) -> None:
-    for e in elemente:
-        e.set_state(Gst.State.NULL)
+    """Elemente aus der laufenden Pipeline nehmen. Erst aus dem Bin (trennt die Pads, ein wartender push endet mit
+    NOT_LINKED), dann im eigenen Faden auf NULL: set_state wartet auf den Streaming-Faden des Elements; hing der in
+    einem Mischer, stand vorher die ganze Brücke (Hauptschleife) still."""
+    elemente = [e for e in elemente if e is not None]
     for e in elemente:
         if e.get_parent() is pipe:
+            e.set_locked_state(True)            # der Bin soll es beim Entfernen nicht mehr anfassen
             pipe.remove(e)
+
+    def anhalten():
+        for e in elemente:
+            e.set_state(Gst.State.NULL)
+    threading.Thread(target=anhalten, daemon=True, name="abbau").start()
 
 
 def tee_trennen(pipe: Gst.Pipeline, tee: Gst.Element, pad: Gst.Pad, danach: list[Gst.Element]) -> None:
@@ -720,13 +728,18 @@ class Raum:
         if self.vorne == t.id:
             self.vorne = None
         # eigene Stimme bei den anderen: Quelle (unser tee) hält an, dann queue und Mixer-Pad dort weg
-        weg(self.pipe, t.ain + getattr(t, "_rest", []))
+        # Zuerst die Eingänge an Mischern und Bild freigeben: ein Faden, der dort wartet, kommt damit frei
         for o in self.teilnehmer.values():
             eintrag = o.mischungen.pop(t.id, None)
             if eintrag:
                 _tp, q, mp = eintrag
-                weg(self.pipe, [q])
                 o.mix.release_request_pad(mp)
+                weg(self.pipe, [q])
+        for pad in (t.pad_bild, t.pad_platz):
+            if pad is not None:
+                self.comp.release_request_pad(pad)
+        t.pad_bild = t.pad_platz = None
+        weg(self.pipe, t.ain + getattr(t, "_rest", []))
         # Stimmen der anderen in unserer Mischung: an deren tee im Leerlauf lösen
         for oid, (tp, q, _mp) in t.mischungen.items():
             o = self.teilnehmer.get(oid)
@@ -736,10 +749,7 @@ class Raum:
                 weg(self.pipe, [q])
         t.mischungen.clear()
         weg(self.pipe, t.aout)
-        for elemente, pad in ((t.vin, t.pad_bild), (t.platz, t.pad_platz)):
-            weg(self.pipe, elemente)
-            if pad is not None:
-                self.comp.release_request_pad(pad)
+        weg(self.pipe, t.vin + t.platz)
         if t.pad_vout is not None:
             tee_trennen(self.pipe, self.vtee, t.pad_vout, t.vout)
         GLib.timeout_add(2000, lambda: (t.schliessen(), False)[1])
@@ -751,8 +761,9 @@ class Raum:
 
     def schliessen(self) -> None:
         GLib.source_remove(self.takt)
-        self.pipe.set_state(Gst.State.NULL)
         self.pipe.get_bus().remove_signal_watch()
+        pipe = self.pipe                        # Anhalten im eigenen Faden, die Hauptschleife bleibt frei (siehe weg)
+        threading.Thread(target=lambda: pipe.set_state(Gst.State.NULL), daemon=True, name="abbau").start()
         self.bruecke.raeume.pop(self.nummer, None)
         log(f"Raum {self.nummer} geschlossen")
 
