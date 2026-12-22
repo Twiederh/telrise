@@ -26,7 +26,7 @@ index b228be5..f7536c2 100644
  		  sip_resp_h *resph, void *arg);
  int  sipsess_set_close_headers(struct sipsess *sess, const char *hdrs, ...);
 diff --git a/src/sip/contact.c b/src/sip/contact.c
-index 6703384..59d9df2 100644
+index 6703384..8fd0e0b 100644
 --- a/src/sip/contact.c
 +++ b/src/sip/contact.c
 @@ -12,6 +12,40 @@
@@ -93,7 +93,7 @@ index 6703384..59d9df2 100644
 +				  g_hdr_params ? g_hdr_params : "");
  }
 diff --git a/src/sip/request.c b/src/sip/request.c
-index 7ff0fb4..b01f470 100644
+index 7ff0fb4..d65b026 100644
 --- a/src/sip/request.c
 +++ b/src/sip/request.c
 @@ -720,6 +720,27 @@ out:
@@ -137,7 +137,7 @@ index 7ff0fb4..b01f470 100644
  
  		err = request(req, req->tp, &dst);
 diff --git a/src/sipreg/reg.c b/src/sipreg/reg.c
-index a7cd5fa..e02b473 100644
+index a7cd5fa..c9e432c 100644
 --- a/src/sipreg/reg.c
 +++ b/src/sipreg/reg.c
 @@ -308,13 +308,17 @@ static int send_handler(enum sip_transp tp, struct sa *src,
@@ -160,6 +160,18 @@ index a7cd5fa..e02b473 100644
  
  	if (reg->regid > 0)
  		err |= mbuf_printf(mb, ";reg-id=%d", reg->regid);
+@@ -333,6 +337,11 @@ static int request(struct sipreg *reg, bool reset_ls)
+ 		sip_loopstate_reset(&reg->ls);
+ 	}
+ 
++	/* Telrise Softphone: Abmelden, waehrend die Anmeldung noch auf Antwort wartet.
++	 * Ohne das hier waeren zwei Anfragen offen, reg->req kennt nur die letzte. Endet
++	 * eine, wird reg freigegeben, und die andere ruft nach dem Zeitablauf ins Leere. */
++	reg->req = mem_deref(reg->req);
++
+ 	return sip_drequestf(&reg->req, reg->sip, true, "REGISTER", reg->dlg,
+ 			     0, reg->auth, send_handler, response_handler, reg,
+ 			     "%s"
 diff --git a/src/sipsess/modify.c b/src/sipsess/modify.c
 index ce33605..9858692 100644
 --- a/src/sipsess/modify.c
@@ -178,7 +190,7 @@ index ce33605..9858692 100644
  			    sess->desc ? sess->ctype : "",
  			    sess->desc ? "\r\n" : "",
 diff --git a/src/sipsess/sess.c b/src/sipsess/sess.c
-index 0165241..24bccb6 100644
+index 0165241..5b627d7 100644
 --- a/src/sipsess/sess.c
 +++ b/src/sipsess/sess.c
 @@ -152,6 +152,7 @@ static void destructor(void *arg)
