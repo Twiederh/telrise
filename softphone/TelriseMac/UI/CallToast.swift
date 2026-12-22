@@ -29,6 +29,12 @@ final class ToastController: ObservableObject {
         var viaDesk = false
         /// Softphone-Gespräch auf Halten (Shared Line: an einem anderen Gerät übernehmbar)
         var held = false
+        /// Eigene Gespräche nicht: Sonst liefe das Gespräch unsichtbar mit offenem Mikrofon weiter, und das × sieht
+        /// nach Auflegen aus (22.12.).
+        var ausblendbar: Bool {
+            if case .softphone = source { return phase == .incoming }
+            return true
+        }
         var key: String {
             switch source { case .softphone(let id): return id; case .deskPhone: return "desk"; case .held(let id): return "held-" + id }
         }
@@ -277,6 +283,7 @@ final class ToastController: ObservableObject {
 
     func hangup() {
         guard let t = toast else { return }
+        sip.log("Auflegen (Knopf): \(t.key.prefix(8))")
         switch t.source {
         case .softphone(let id): sip.terminate(callId: id)
         case .deskPhone: desk.hangup()
@@ -382,7 +389,7 @@ struct CallToastView: View {
                 )
                 .environment(\.colorScheme, .dark)
                 .overlay(alignment: .topLeading) {
-                    if hover {
+                    if hover, t.ausblendbar {
                         Button { model.close() } label: {
                             Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
                                 .frame(width: 18, height: 18)
