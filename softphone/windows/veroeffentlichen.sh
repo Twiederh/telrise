@@ -17,7 +17,9 @@ case "$REPO" in *[\'\"]*) fehler "TELRISE_WIN_REPO darf keine Anführungszeichen
 git fetch -q origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || fehler "HEAD ist nicht origin/main (erst pushen bzw. pull)"
 HASH=$(git rev-parse HEAD) NR=$(git rev-list --count HEAD) O=windows/build/signiert
-OPT=(-o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR)
+# eine Verbindung für alle Schritte
+OPT=(-o BatchMode=yes -o ConnectTimeout=30 -o ConnectionAttempts=3 -o LogLevel=ERROR -o ServerAliveInterval=15
+     -o ControlMaster=auto -o ControlPath=/tmp/telrise-win-%C -o ControlPersist=60)
 ps1() {   # PowerShell auf dem Windows-Rechner, im Ordner des Repos
   local b
   b=$({ print -r -- "\$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location (Join-Path \$HOME '$REPO')"; print -r -- "$1"; } \
