@@ -448,6 +448,20 @@ for bez, roh_tar in (("Pfadflucht", tarbytes([("../a.loads", b"x")])), ("Link", 
     s, j = hoch("t.tar", roh_tar)
     check(s == 400 and not (CD / "a.loads").exists(), f"TAR {bez} abgelehnt: {j}")
 
+# COP-Paket für den CUCM: Signatur, dahinter tar.gz; Firmware flach oder in einem TAR darin
+KOPF = bytes.fromhex("01000201010200") + b"PT=cm" * 80
+fw_cop = [("SIP894x.9-4-2SR3-1.loads", b"L"), ("SIP894x.9-4-2SR3-1.bin1.sgn", b"S")]
+for bez, inhalt in (("flach", fw_cop + [("copstart.sh", b"#!")]), ("TAR darin", [("fw.tar", tarbytes(fw_cop)), ("copstart.sh", b"#!")])):
+    for d in fw_cop:
+        (CD / d[0]).unlink(missing_ok=True)
+    s, j = hoch("cmterm-894x-sip.9-4-2SR3-1.cop.sgn", KOPF + tarbytes(inhalt, "w:gz"))
+    check(s == 200 and j["dateien"] == 2 and all((CD / d).read_bytes() == b for d, b in fw_cop), f"COP {bez} ausgepackt {j}")
+check(not list(CD.glob("*.cop*")) and not (CD / "copstart.sh").exists(), "nur Firmware aus dem COP")
+for bez, roh_cop in (("ohne Firmware", KOPF + tarbytes([("copstart.sh", b"#!")], "w:gz")), ("Webseite", b"<!DOCTYPE html>"),
+                     ("abgeschnitten", KOPF + tarbytes([("a.loads", os.urandom(9000))], "w:gz")[:3000])):
+    s, j = hoch("x.cop.sgn", roh_cop)
+    check(s == 400 and not (CD / "a.loads").exists(), f"COP {bez} abgelehnt: {j}")
+
 # Töne und Hintergründe unter denselben Pfaden
 s, j = hoch("ton.zip", zipbytes([("CTU24.raw", "r"), ("RingList.xml", "<x/>"), ("Desktops/800x480x24/List.xml", "<x/>"),
                                  ("Desktops/800x480x24/Blau.png", "p"), ("Desktops/800x480x24/Blau-tn.png", "p")]))

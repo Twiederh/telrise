@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 from datetime import datetime
 import functools
+import gzip
 import io
 import itertools
 import json
@@ -36,6 +37,8 @@ MAX_ENTPACKT = 300 * 1024 * 1024      # entpackt, Summe aller Dateien
 MAX_EINTRAEGE = 5000
 ENDUNGEN = (".loads", ".sgn", ".sbn", ".zz", ".raw", ".xml", ".png", ".jpg")
 TAR = (".tar", ".tar.gz", ".tgz")      # Cisco liefert manche Firmware so statt als ZIP, z. B. cmterm-894x-sip.9-2-2-0.tar
+COP = (".cop.sgn", ".cop.sha512")         # Paket für den CUCM: kurze Signatur, dahinter ein tar.gz
+COP_FIRMWARE = (".loads", ".sgn", ".sbn", ".zz")      # nur das zählt darin, der Rest ist das Installationsskript
 # diese Dateien schreibt telrise selbst oder der Dienst: nie durch Hochladen ersetzen
 GESCHUETZT = ("dialplan.xml", "softkey_cme.xml", "sip_germany/g3-tones.xml")
 # Firmware (Anfang des Namens der .loads) -> Telefontypen, wie im alten Tab „Telefon-Firmware“ (firmware.py)
@@ -63,8 +66,53 @@ def pfad_pruefen(name: str) -> tuple[str, ...]:
     return teile
 
 
+def cop_auspacken(stream, stage: Path) -> list[tuple[tuple[str, ...], Path]]:
+    """Firmwaredateien aus einem COP-Paket von Cisco (auch aus einem TAR darin), abgelegt in `stage`. Die Signatur des
+    Pakets prüft telrise nicht, die Dateien darin sind selbst signiert, und das Telefon prüft sie."""
+    kopf = stream.read(65536)
+    anfang = kopf.find(b"\x1f\x8b\x08")
+    if anfang < 0:
+        raise AppError("Keine gültige COP-Datei" + (" (eine Webseite, beim Herunterladen ging etwas schief)."
+                                                   if kopf.lstrip()[:1] == b"<" else "."))
+    paket = stage / "paket.tgz"
+    with open(paket, "wb") as f:
+        f.write(kopf[anfang:])
+        shutil.copyfileobj(stream, f, 1 << 20)
+    dateien: dict[str, Path] = {}
+    rest = MAX_ENTPACKT
+    offen, n = [paket], 0
+    while offen:
+        quelle_tar = offen.pop()
+        with tarfile.open(quelle_tar, mode="r:*") as tar:
+            for t in tar:
+                n += 1
+                if n > MAX_EINTRAEGE:
+                    raise AppError("COP hat zu viele Dateien.")
+                name = t.name.rsplit("/", 1)[-1]
+                innen = quelle_tar == paket and name.lower().endswith(TAR)
+                if not t.isreg() or not (innen or name.lower().endswith(COP_FIRMWARE)):
+                    continue
+                try:
+                    innen or pfad_pruefen(name)
+                except ValueError:
+                    raise AppError(f"Unzulässige Datei im COP: {name[:80]}") from None
+                rest -= t.size
+                if rest < 0:
+                    raise AppError("COP zu groß: entpackt höchstens 300 MB.")
+                ziel = stage / f"{n}.teil"
+                with tar.extractfile(t) as quelle, open(ziel, "wb") as f:
+                    shutil.copyfileobj(quelle, f, 1 << 20)
+                if innen:
+                    offen.append(ziel)
+                else:
+                    dateien[name] = ziel
+    if not any(d.lower().endswith(".loads") for d in dateien):
+        raise AppError("In dieser COP-Datei ist keine Telefon-Firmware.")
+    return [((d,), z) for d, z in dateien.items()]
+
+
 def hochladen(ordner: Path, name: str, stream, sperre=None, fertig_fn=None) -> list[str]:
-    """Legt eine Einzeldatei oder den Inhalt eines ZIP oder TAR unter `ordner` ab. Alles oder nichts: zuerst in einen
+    """Legt eine Einzeldatei oder den Inhalt eines ZIP, TAR oder COP unter `ordner` ab. Alles oder nichts: zuerst in einen
     Ordner im selben Dateisystem, dann umbenennen. Gibt die abgelegten relativen Pfade zurück.
 
     Entpackt wird ohne `sperre` (bis 300 MB dauern; sonst warteten Gerätänderungen und damit phoneapp); nur die
@@ -105,6 +153,11 @@ def hochladen(ordner: Path, name: str, stream, sperre=None, fertig_fn=None) -> l
                                 raise AppError("ZIP zu groß: entpackt höchstens 300 MB.")
                             f.write(block)
                     dateien.append((teile, ziel))
+        elif name.lower().endswith(COP):
+            try:
+                dateien = cop_auspacken(stream, stage)
+            except (tarfile.TarError, EOFError, zlib.error, gzip.BadGzipFile):
+                raise AppError("Keine gültige COP-Datei.") from None
         elif name.lower().endswith(TAR):
             try:
                 with tarfile.open(fileobj=stream, mode="r:*") as tar:
