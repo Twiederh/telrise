@@ -229,7 +229,9 @@ def telefondatei(modell, geraet, leitungen, umgebung):
         x = x.replace("<phonePassword></phonePassword>", "<phonePassword>%s</phonePassword>" % escape(umgebung["verwalter"]), 1)
     art, zahl = modul(umgebung.get("cisco") or {})
     if zahl:
-        x = x.replace("</vendorConfig>\n", "</vendorConfig>\n<addOnModules>\n" + "".join(
+        # Strom nicht per LLDP aushandeln: Antwortet der Switch nicht passend, bleibt das Modul dunkel ("power neg failed:
+        # TIMEOUT", 8865 mit BEKEM, 22.12.). Der Port muss dafür PoE+ (802.3at) liefern
+        x = x.replace("</vendorConfig>\n", "<powerNegotiation>0</powerNegotiation>\n</vendorConfig>\n<addOnModules>\n" + "".join(
             "<addOnModule idx=\"%d\">\n<deviceType>%s</deviceType>\n<deviceLine>%d</deviceLine>\n<loadInformation></loadInformation>\n</addOnModule>\n"
             % (i, art, MODULE[art][0]) for i in range(1, zahl + 1)) + "</addOnModules>\n", 1)
     if umgebung.get("softkeys"):         # eigenes Softkey-Template statt der Standardtasten

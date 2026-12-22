@@ -82,5 +82,6 @@ for tpl, soll in ((None, ["1", "2", "11", "46"]), ([L, {"art": "leer"}], ["1", "
                                                  {"host": "192.0.2.1", "kurzwahl": kw, "tasten": tpl, "cisco": c}))
     assert [z.get("button") for z in x.iter("line")] == soll
     assert x.findtext("addOnModules/addOnModule/deviceType") == "BEKEM" and x.findtext("addOnModules/addOnModule/deviceLine") == "36"
-assert "addOnModule" not in ohne
+assert x.findtext("vendorConfig/powerNegotiation") == "0"
+assert "addOnModule" not in ohne and "powerNegotiation" not in ohne
 print("ok Beistellmodule")
