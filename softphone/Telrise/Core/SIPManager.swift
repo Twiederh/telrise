@@ -1375,6 +1375,28 @@ final class SIPManager: ObservableObject {
     /// Einmal ausführen, wenn kein Gespräch mehr läuft (Neuanmeldung mit neuen Einstellungen)
     var nachGespraech: (() -> Void)?
 
+    /// Codecs laufender Gespräche: Das Video wechselt erst nach dem Aufbau von H.264 zu H.265 (codec_pruefen in telrisesip.c).
+    /// Nicht im Hauptthread, telrisesip_call_info wartet auf baresip.
+    private var codecsUnterwegs = false
+    private func codecsLesen() {
+        let ids = entries.filter { $0.value.established != nil && $0.value.state != .End && $0.value.state != .Released }.map(\.key)
+        guard !ids.isEmpty, !codecsUnterwegs else { return }
+        codecsUnterwegs = true
+        DispatchQueue.global(qos: .utility).async {
+            var stand: [String: String] = [:]
+            for id in ids {
+                var info = [CChar](repeating: 0, count: 128)
+                if telrisesip_call_info(id, &info, info.count) == 0 { stand[id] = String(cString: info) }
+            }
+            let neu = stand
+            Task { @MainActor in
+                let m = SIPManager.shared
+                m.codecsUnterwegs = false
+                for (id, info) in neu { m.entries[id]?.info = info }
+            }
+        }
+    }
+
     func refreshCalls() {
         calls = order.compactMap { id in
             guard let c = entries[id], !callKitOffen.contains(id) else { return nil }
@@ -1405,7 +1427,10 @@ final class SIPManager: ObservableObject {
     private func startDurationTimer() {
         guard durationTimer == nil else { return }
         durationTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            Task { @MainActor in SIPManager.shared.refreshCalls() }
+            Task { @MainActor in
+                SIPManager.shared.codecsLesen()
+                SIPManager.shared.refreshCalls()
+            }
         }
     }
 
