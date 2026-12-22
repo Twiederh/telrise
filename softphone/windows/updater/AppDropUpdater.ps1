@@ -5,6 +5,8 @@
     ... AppDropUpdater.ps1 -Entfernen        Aufgabe und Dateien wieder entfernen
     ... AppDropUpdater.ps1                   einmal nachsehen (so ruft ihn die Aufgabe auf)
 
+  Als MSI: build-msi.ps1.
+
   Läuft als geplante Aufgabe des angemeldeten Benutzers (stündlich, ohne Fenster), nicht als Windows-Dienst: Die MSIs
   installieren je Benutzer, ein Dienst unter SYSTEM fände die Installation nicht. Braucht keine Administratorrechte.
 

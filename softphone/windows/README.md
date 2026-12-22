@@ -69,8 +69,8 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\build.ps1
 
 ## Automatische Updates
 
-`updater\AppDropUpdater.ps1` hält die App im Hintergrund aktuell (Gegenstück zum AppDropUpdater am Mac). Einmal einrichten,
-ohne Administratorrechte:
+`updater\AppDropUpdater.ps1` hält die App im Hintergrund aktuell (Gegenstück zum AppDropUpdater am Mac). Installieren mit
+`AppDropUpdater-Windows.msi` vom Server oder aus dem Repo, beides ohne Administratorrechte:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File softphone\windows\updater\AppDropUpdater.ps1 -Einrichten -Server https://apps.example.com
@@ -84,7 +84,9 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\updater\AppDropUpdate
   Nach einem Wechsel des Zertifikats neu einrichten.
 * Klingelt oder läuft ein Gespräch, wartet er bis zum nächsten Lauf.
 * Protokoll: `%LOCALAPPDATA%\Programs\AppDropUpdater\updater.log`. Entfernen: dasselbe Skript mit `-Entfernen`.
-* Sich selbst aktualisiert er nicht: nach einer Änderung am Skript `-Einrichten` wiederholen.
+* Das MSI baut und signiert `updater\build-msi.ps1 -Server https://…` (nur Bordmittel, vorher committen), hochgeladen wird von
+  Hand. Per MSI installiert aktualisiert er sich darüber selbst; aus dem Repo eingerichtet nicht, dann `-Einrichten` wiederholen.
+* Auf anderen PCs muss das Signaturzertifikat vertrauenswürdig sein (`Telrise-Softphone-Signatur.cer`), sonst lehnt er alles ab.
 
 ## Einrichten
 
