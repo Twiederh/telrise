@@ -829,7 +829,11 @@ async function api(path, opts = {}) {
       const p = art === "anschluss" || art === "gruppe" ? postfach(key) : null, n = p ? p.neu + p.alt : 0;
       if (confirm(`${{ anschluss: "Anschluss", gruppe: "Gruppe", standort: "Standort", leitung: "Leitung", rufnummer: "Rufnummer", menue: "Ansagemenü", konferenz: "Konferenzraum", fax: "Faxnummer" }[art]} wirklich löschen?`
                   + (n ? ` Auch ${n} Nachricht${n === 1 ? " wird" : "en werden"} gelöscht.` : "")))
-        r = await api(url(art, key) + (n ? "?nachrichten=1" : ""), { method: "DELETE" });
+      {
+        const weg = (extra) => api(url(art, key) + `?nachrichten=${n ? 1 : 0}${extra}`, { method: "DELETE" });
+        r = await weg("");
+        if (!r.ok && r.bestaetigen) r = confirm([].concat(r.bestaetigen).join("\n\n") + "\n\nTrotzdem löschen?") ? await weg("&rufnummern=1") : { ok: true };
+      }
     } else if (act === "geraet-weg") {
       const g = alleGeraete().find(x => x.name === name) || {}, weitere = g.cisco ? g.leitungen || g.cisco.leitungen || [] : [];
       if (confirm(`${name} löschen?${g.nummer ? `\n\nDas Gerät hat noch die Nummer${weitere.length ? "n" : ""} ${[g.nummer, ...weitere.map(l => l.nummer)].join(", ")}. Der Anschluss und seine Rufnummer bleiben.` : ""}`

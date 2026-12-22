@@ -439,6 +439,12 @@ finally:
 check(s_ != 200 and ruf("+4930274191286") and ruf("+4930274191292") is None and anschl("286")["abgehend"] == "+4930274191286",
       f"Fehler beim Schreiben: nichts geändert ({s_} {j_})")
 check(c.delete("/api/anlage/anschluss/286").get_json()["ok"] and ruf("+4930274191286") is None, "Löschen nimmt die eigene Rufnummer mit")
+# Rufnummer zeigt noch auf den Anschluss, ist bei ihm aber nicht eingetragen: erst Rückfrage, dann beides weg
+ok("anschluss", "287", neu=True, name="Keller", standort=1)
+ok("rufnummer", "+4930274191287", neu=True, leitung=1, ziel="287")
+r = c.delete("/api/anlage/anschluss/287")
+check(r.status_code == 409 and "+4930274191287" in r.get_json()["bestaetigen"][0] and ruf("+4930274191287"), f"Rückfrage {r.get_json()}")
+check(c.delete("/api/anlage/anschluss/287?rufnummern=1").get_json()["ok"] and ruf("+4930274191287") is None, "bestätigt: Anschluss und Rufnummer weg")
 nein("leitung", "1", "höchstens eine Rufnummer", gerufen="fest")
 ok("rufnummer", "+4930271111", leitung=1, ziel="30")
 ok("anschluss", "21", name="Thomas", standort=1, abgehend="+4930271111")

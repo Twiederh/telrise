@@ -109,6 +109,10 @@ class AnlageError(ValueError):
     pass
 
 
+class Rueckfrage(AnlageError):
+    """Geht erst nach Bestätigung: Die Oberfläche zeigt den Text und fragt noch einmal an (409, Feld bestaetigen)"""
+
+
 class KeineCme:
     """Steht an der Stelle des Routers. Kein Modul darf ihn in diesem Betrieb fragen."""
     def show(self, *a, **k):
@@ -1449,8 +1453,9 @@ class AsteriskAnlage:
                           "sekunden = excluded.sekunden", (key, _name(b), json.dumps(wer), int(sek)))
             return {}
 
-    def loeschen(self, art: str, key: str, nachrichten: bool = False) -> None:
-        """nachrichten: auch, wenn im Postfach noch welche liegen"""
+    def loeschen(self, art: str, key: str, nachrichten: bool = False, rufnummern: bool = False) -> None:
+        """nachrichten: auch, wenn im Postfach noch welche liegen; rufnummern: Rufnummern, die auf den Anschluss oder die
+        Gruppe zeigen, mit entfernen (sonst Rueckfrage)"""
         with self.lock:
             d, c = self.daten(), self.db.anlage()
             if art == "standort":
@@ -1496,7 +1501,8 @@ class AsteriskAnlage:
                 liste, was = (d.anschluesse, "Den Anschluss") if art == "anschluss" else (d.gruppen, "Die Gruppe")
                 self._vorhanden(liste, "nummer", key, was)
                 eigene = next((self.eigene_rufnummer(d, a) for a in d.anschluesse if a["nummer"] == key), None) if art == "anschluss" else None
-                stoert = ([f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] == key and r is not eigene] + self.menue_nutzer(d, key)
+                zeigen = [r["e164"] for r in d.rufnummern if r["ziel"] == key and r is not eigene]
+                stoert = ([f"{x} (Nummer nach draußen {e})" for e in zeigen for x in self._abgehend_nutzer(d, e, key)] + self.menue_nutzer(d, key)
                           + (self._abgehend_nutzer(d, eigene["e164"], key) if eigene else [])
                           + [f"Warteschlange {q['name']} (Ausweichziel)" for q in d.warteschlangen
                              if q["fallback"]["action"] in ("dial", "voicemail") and q["fallback"]["target"] == key])
@@ -1529,9 +1535,15 @@ class AsteriskAnlage:
             n = len(list_messages(self.spool, key))
             if n and not nachrichten:
                 raise AnlageError(f"Im Postfach {'liegt noch 1 Nachricht' if n == 1 else f'liegen noch {n} Nachrichten'}.")
+            if zeigen and not rufnummern:
+                nr, mehr = ", ".join(zeigen), len(zeigen) > 1
+                raise Rueckfrage(f"Die Rufnummer{'n' if mehr else ''} {nr} {'führen' if mehr else 'führt'} noch zu {key} und "
+                                 f"{'werden' if mehr else 'wird'} mit entfernt. Anrufe darauf kommen dann nicht mehr an.")
             c.execute("BEGIN IMMEDIATE")
             try:
                 c.execute(sql, (wert,))
+                for e164 in zeigen:
+                    c.execute("DELETE FROM rufnummer WHERE e164 = ? AND ziel = ?", (e164, key))
                 if eigene:
                     c.execute("DELETE FROM rufnummer WHERE e164 = ? AND ziel = ?", (eigene["e164"], key))
                 c.execute("DELETE FROM postfach WHERE nummer = ?", (key,))
@@ -2030,7 +2042,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     def anlage_delete(art, key):
         if art not in ARTEN:
             abort(404)
-        an.loeschen(art, key, request.args.get("nachrichten") == "1")
+        try:
+            an.loeschen(art, key, request.args.get("nachrichten") == "1", request.args.get("rufnummern") == "1")
+        except Rueckfrage as e:
+            return jsonify(ok=False, error=str(e), bestaetigen=[str(e)]), 409
         if art in ("anschluss", "gruppe"):
             umleitungen.entfernen(key)
         schreiben()
