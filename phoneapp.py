@@ -486,6 +486,18 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 raise AppError(f"{key} ist an eine andere App-Installation gebunden. Bitte in Telrise einen neuen "
                                "QR-Code für das Gerät erzeugen und mit der aktuellen App scannen.")
 
+    def admin_pruefen(name: str) -> str:
+        """Admin-Tab der App: nur ein freigeschaltetes Gerät, das sein eigenes Geheimnis mitschickt (der App-Schlüssel ist für
+        alle gleich und reicht nicht). Gibt den Namen zurück."""
+        wert = request.headers.get("X-Telrise-Geheim", "")
+        h = hashlib.sha256(wert.encode()).hexdigest() if RE_GEHEIM.fullmatch(wert) else ""
+        key = next((k for k in mobiles() if k.lower() == name.lower()), None)
+        v = mobiles().get(key, {}) if key else {}
+        if not (ohne_cme and v.get("admin") is True and v.get("art") != "telefon" and h and v.get("geheim")
+                and secrets.compare_digest(h, v["geheim"])):
+            raise AppError("Dieses Gerät ist nicht für den Admin-Tab freigeschaltet.")
+        return key
+
     def app_pools() -> list[dict]:
         """Pools mit Geraetename CSF... aus der Router-Konfiguration."""
         if ohne_cme:
@@ -995,6 +1007,28 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 mobile_save(m)
         return jsonify(ok=True)
 
+    @app.post("/api/phoneapp/mobiles/<name>/admin")
+    def admin_mobile_admin(name):
+        """{"an": bool} - Admin-Tab in der App dieses Geräts freischalten (nur ohne CME)"""
+        an = (request.get_json(force=True) or {}).get("an")
+        if not ohne_cme or not isinstance(an, bool):
+            raise AppError("Angabe fehlt.")
+        with lock:
+            m = mobiles()
+            key = next((k for k in m if k.lower() == name.lower()), None)
+            if key is None or m[key].get("art") == "telefon":
+                raise AppError("Den Admin-Tab gibt es nur für Apps.")
+            if an and not m[key].get("geheim"):
+                # ungebunden könnte sich jeder mit dem App-Schlüssel als dieses Gerät ausgeben
+                raise AppError(f"{key} ist noch an keine App gebunden. Bitte die aktuelle App auf dem Gerät öffnen und es dann noch einmal versuchen.")
+            if an:
+                m[key]["admin"] = True
+            else:
+                m[key].pop("admin", None)
+            mobile_save(m)
+        print(f"Softphone: Admin-Tab für {key} {'ein' if an else 'aus'}", flush=True)
+        return jsonify(ok=True)
+
     @app.get("/api/phoneapp/mobiles/<name>/zugang")
     def admin_mobile_zugang(name):
         """Zugangsdaten zum Abtippen, nur einmal: bei Telefonen nach dem Anlegen oder nach einem neuen Kennwort, bei als App
@@ -1249,6 +1283,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                                   "erlaubt": s.get("aufnahme", True) is not False},
                        chat=app.config["CHAT_AN"](), konferenz=konferenz_code(),
                        **({"klingelton": klingelton(ext)} if ohne_cme else {}),
+                       **({"admin": True} if ohne_cme and mob.get("admin") is True else {}),
                        **(push_key_info(name) if ohne_cme and mob else {}))
 
     @app.get("/client/v1/calls")
@@ -1587,6 +1622,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             eigen = [name, v.get("number", ""), v.get("password", "")]
             if ohne_cme:                 # mit CME fragte das jedes Mal den Router
                 eigen.append([(t["name"], t["leitung"]) for t in tischtelefone(v.get("number", ""))])
+                if v.get("admin") is True:
+                    eigen.append("admin")
                 if ton := klingelton(v.get("number", "")):      # ohne eigenen Ton bleibt der Stand wie vor dem Update
                     eigen.append(ton)
             h = hashlib.sha256(json.dumps([alle, eigen], sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -1677,7 +1714,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             return key
 
     app.config["PHONEAPP_MOBILE"] = {"mobiles": mobiles, "aendern": aendern, "prefix": MOBILE_PREFIX, "pools": app_pools, "credentials": device_credentials,
-                                     "account": mobile_account, "pruefen": geraet_pruefen, "notify_held": notify_held, "app_registered": app_registered,
+                                     "account": mobile_account, "pruefen": geraet_pruefen, "admin_pruefen": admin_pruefen, "notify_held": notify_held, "app_registered": app_registered,
                                      "notify_event": notify_event}
 
     if not demo:

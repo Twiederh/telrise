@@ -224,6 +224,45 @@ check(s == 400, "Telefon ohne cisco: keine MAC")
 api("delete", "/api/phoneapp/mobiles/TAUSCH")
 att.neustarts.clear()
 
+# --- Admin-Tab der App: Freischaltung, gescannte MAC-Adressen ---
+kopf = {"Authorization": "Bearer " + db.get("telrise-phoneapp", {})["token"]}
+GEHEIM = "g" * 43
+def info():
+    return api("get", "/client/v1/info?ext=21&device=MOBapp", headers={**kopf, "X-Telrise-Geheim": GEHEIM})[1]
+def scan(mac="0a:00:00:00:00:77", geheim=GEHEIM, device="MOBapp", typ="8865"):
+    return api("post", "/client/v1/admin/mac", json={"device": device, "mac": mac, "typ": typ}, headers={**kopf, **({"X-Telrise-Geheim": geheim} if geheim else {})})
+s, j = api("post", "/api/phoneapp/mobiles/MOBapp/admin", json={"an": True})
+check(s == 400 and "gebunden" in j["error"], "ungebundene App: Admin-Tab abgelehnt")
+check("admin" not in info(), "info ohne admin, bindet das Gerät")
+check(scan()[0] == 400, "nicht freigeschaltet: abgelehnt")
+s, j = api("post", "/api/phoneapp/mobiles/MOBapp/admin", json={"an": True})
+check(s == 200 and info().get("admin") is True, f"freigeschaltet {j}")
+check(next(g for g in an.geraete("21") if g["name"] == "MOBapp").get("admin") is True, "Webseite sieht die Freischaltung")
+check(api("post", "/api/phoneapp/mobiles/PLAIN/admin", json={"an": True})[0] == 400, "nur für Apps")
+for g, n in ((None, "ohne"), ("x" * 43, "mit falschem")):
+    check(scan(geheim=g)[0] == 400, f"{n} Geheimnis abgelehnt")
+check(scan(device="LABneu")[0] == 400 and scan(device="gibtsnicht")[0] == 400, "anderes Gerät abgelehnt")
+check(c.post("/client/v1/admin/mac", json={"device": "MOBapp", "mac": "0A0000000077"}, headers={"X-Telrise-Geheim": GEHEIM}).status_code == 401, "ohne App-Schlüssel 401")
+s, j = scan(mac="kaputt")
+check(s == 400, "ungültige MAC")
+s, j = scan()
+check(s == 200 and j == {"ok": True, "mac": "0A0000000077", "geraet": "", "nummer": ""}, f"Scan angenommen {j}")
+s, j = api("get", "/api/cisco/gescannt")
+nr = j["liste"][0]["nr"]
+check([(x["mac"], x["typ"], x["von"]) for x in j["liste"]] == [("0A0000000077", "8865", "MOBapp")], f"Webseite sieht den Scan {j}")
+scan(typ="<b>")
+j = api("get", "/api/cisco/gescannt")[1]
+check(len(j["liste"]) == 1 and j["liste"][0]["nr"] > nr and j["liste"][0]["typ"] == "", "noch einmal gescannt: neue Nummer, unbekannter Typ leer")
+api("post", "/api/phoneapp/mobiles", json={"name": "SCAN1", "dn": "22", "art": "telefon", "cisco": {"modell": "8845", "mac": "0A0000000077"}})
+check(api("get", "/api/cisco/gescannt")[1]["liste"] == [], "eingetragen: nicht mehr in der Liste")
+s, j = scan()
+check(s == 200 and j["geraet"] == "SCAN1" and j["nummer"] == "22", f"schon eingetragen {j}")
+api("delete", "/api/phoneapp/mobiles/SCAN1")
+check("0A0000000077" not in log.getvalue().split("gescannt von")[-1][:40], "Protokoll ohne MAC")
+s, j = api("post", "/api/phoneapp/mobiles/MOBapp/admin", json={"an": False})
+check(s == 200 and "admin" not in info() and scan()[0] == 400, "ausgeschaltet: sofort abgelehnt")
+att.neustarts.clear()
+
 # --- Löschen ---
 s, j = api("delete", "/api/phoneapp/mobiles/LAB6901")
 check(s == 200 and not datei.exists(), "Löschen entfernt die Datei")

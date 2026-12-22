@@ -21,6 +21,7 @@
     ["Chat mit fremden XMPP-Adressen", "xmpp-card", "jabber nachrichten extern", "XMPP"],
     ["Cisco-Telefone verwalten", "cisco-card", "8845 8865 6901 ata mac neu starten anlegen nummer ändern tischtelefon", "Cisco-Telefone"],
     ["Cisco-Telefon vorab eintragen", "cisco-card", "neu anlegen hinzufügen automatisch registrieren provisionieren mac adresse", "Cisco-Telefone"],
+    ["Admin-Tab in der App (Barcode scannen)", "anschluss-card", "administrator scanner mac adresse iphone softphone freischalten", "Anschlüsse"],
     ["MAC-Adresse eines Telefons ändern", "cisco-card", "tauschen austausch ersetzen telefon wechseln", "Cisco-Telefone"],
     ["Telefon verschlüsseln (TLS und SRTP)", "cisco-card", "sicher verschlüsselung cisco", "Cisco-Telefone"],
     ["Mehrere Leitungen auf einem Telefon", "cisco-card", "zweite nummer leitungstaste cisco", "Cisco-Telefone"],

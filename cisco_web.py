@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import io
+import itertools
 import json
 import os
 import re
@@ -594,6 +595,52 @@ def register(app, an) -> dict:
                         "weg": str(j.get("weg", ""))[:16], "zeit": zeit, "typ": typ if unterstuetzt else "",
                         "modell_text": str(j.get("modell_text", ""))[:60] if typ else ""})
         return jsonify(aus)
+
+    # Mit dem Admin-Tab der App gescannte MAC-Adressen für das Formular der Webseite; nur im Speicher, 30 min
+    gescannt: dict[str, dict] = {}
+    scan_nr = itertools.count(int(time.time()))          # steigt auch über einen Neustart: Die Webseite merkt sich die letzte
+
+    def scans() -> list[dict]:
+        weg = {v["cisco"]["mac"] for v in mobil()["mobiles"]().values() if v.get("cisco")}
+        with sperre:
+            for m in [m for m, x in gescannt.items() if m in weg or time.time() - x["zeit"] > 1800]:
+                del gescannt[m]
+            return sorted(({"mac": m, **x} for m, x in gescannt.items()), key=lambda x: -x["nr"])
+
+    @app.post("/client/v1/admin/mac")
+    def client_admin_mac():
+        """{"device", "mac", "typ" (freiwillig)}: Admin-Tab der App. Gibt zurück, ob das Telefon schon eingetragen ist."""
+        d = request.get_json(force=True) or {}
+        von = mobil()["admin_pruefen"](str(d.get("device", "")).strip()[:40])
+        if "cisco" in modul.aus(db):
+            raise AppError("Das Modul Cisco-Telefone ist ausgeschaltet.")
+        try:
+            mac = cisco_geraete.normal_mac(d.get("mac"))
+        except ValueError as e:
+            raise AppError(str(e)) from None
+        da = [(k, v) for k, v in mobil()["mobiles"]().items() if (v.get("cisco") or {}).get("mac") == mac]
+        if da:
+            return jsonify(ok=True, mac=mac, geraet=da[0][0], nummer=str(da[0][1]["number"]))
+        typ = str(d.get("typ") or "")
+        if typ != "ata" and not any(typ in t for t in cisco_geraete.REIHEN.values()):
+            typ = ""
+        with sperre:
+            gescannt.pop(mac, None)
+            gescannt[mac] = {"typ": typ, "von": von, "zeit": int(time.time()), "nr": next(scan_nr)}
+            while len(gescannt) > 50:
+                del gescannt[next(iter(gescannt))]
+        print(f"Cisco: MAC-Adresse gescannt von {von}", flush=True)
+        return jsonify(ok=True, mac=mac, geraet="", nummer="")
+
+    @app.get("/api/cisco/gescannt")
+    def cisco_gescannt():
+        return jsonify(ok=True, liste=scans())
+
+    @app.delete("/api/cisco/gescannt/<mac>")
+    def cisco_gescannt_weg(mac):
+        with sperre:
+            gescannt.pop(mac.upper(), None)
+        return jsonify(ok=True)
 
     @app.post("/api/cisco/gesehen/<mac>/ausblenden")
     def cisco_ausblenden(mac):

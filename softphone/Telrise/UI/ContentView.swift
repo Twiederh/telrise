@@ -3,10 +3,11 @@ import UIKit
 
 /// Wurzel: Tab „Telefon“ (bisheriger Startbildschirm) und Tab „Kollegen“ (Besetztanzeige) und Tab „Nachrichten“ (Chat).
 struct ContentView: View {
-    private enum Reiter { case telefon, kollegen, nachrichten }
+    private enum Reiter { case telefon, kollegen, nachrichten, admin }
     @State private var reiter = Reiter.telefon
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var sip: SIPManager
+    @EnvironmentObject private var settings: PhoneSettings
     @ObservedObject private var chat = ChatModell.shared
     @ObservedObject private var chatNav = ChatNavigation.shared
 
@@ -25,10 +26,16 @@ struct ContentView: View {
                     .badge(chat.ungelesenGesamt)
                     .tag(Reiter.nachrichten)
             }
+            if settings.adminTab {
+                AdminView(aktiv: reiter == .admin && scenePhase == .active)
+                    .tabItem { Label("Admin", systemImage: "barcode.viewfinder") }
+                    .tag(Reiter.admin)
+            }
         }
         // Nachrichten: Einsprung aus Kollegen, Anrufliste und Mitteilung; Badge beim Wechsel in den Vordergrund aktuell
         .onChange(of: chatNav.anforderungen) { _, _ in wechselZuNachrichten() }
         .onChange(of: chat.an) { _, _ in wechselZuNachrichten() }
+        .onChange(of: settings.adminTab) { _, an in if !an, reiter == .admin { reiter = .telefon } }
         .onChange(of: scenePhase) { _, p in if p == .active { Task { await chat.aktualisieren() } } }
         // Gesprächssteuerung (Karte, Video-Vollbild) hängt nur im Tab Telefon: bei jedem Gespräch dorthin wechseln,
         // auch wenn die App schon mit laufendem Gespräch startet (CallKit-Annehmen)

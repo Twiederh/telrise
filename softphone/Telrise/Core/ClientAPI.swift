@@ -50,6 +50,8 @@ enum ClientAPI {
         /// Klingelton, den der Benutzer in Telrise für diese Nummer gewählt hat (leer: Ton der App)
         struct Klingelton: Decodable { var name: String?; var id: String? }
         var klingelton: Klingelton?
+        /// Admin-Tab für dieses Gerät freigeschaltet (fehlt: nein)
+        var admin: Bool?
         /// Nur mit gekoppeltem zweiten Server
         var server: [Server]?
 
@@ -61,7 +63,7 @@ enum ClientAPI {
             case cmeHost = "cme_host"
             case pushKey = "push_key"
             case pushKeyID = "push_key_id"
-            case chat, server, konferenz, klingelton
+            case chat, server, konferenz, klingelton, admin
         }
     }
 

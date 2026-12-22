@@ -80,7 +80,7 @@ async function api(path, opts = {}) {
 
 // ---------- Tab „Anlage“ ----------
 (() => {
-  let D = null, APPS = {}, CISCO = null, GESEHEN = [], hochladend = false, offen = "", kopie = null;   // offen: welche Zeile ein Formular zeigt, z. B. "anschluss/21"; kopie: Werte für „Leitung anlegen“ nach „Kopieren“
+  let D = null, APPS = {}, CISCO = null, GESEHEN = [], SCANS = [], hochladend = false, offen = "", kopie = null;   // offen: welche Zeile ein Formular zeigt, z. B. "anschluss/21"; kopie: Werte für „Leitung anlegen“ nach „Kopieren“
   // Standort-Proxy: Zustand je Standort (alle 30 s), frisch erzeugte Kopplungen (der Befehl wird nur einmal herausgegeben) und Agent-Auftrag
   let AGENT = false, ZUSTAND = {}, ZUSTAND_UM = 0, AUFTRAG = null;
   const KOPPLUNG = {}, PMELDUNG = {};       // Standort-ID → {befehl, bis, seit} bzw. {ok, text}
@@ -191,7 +191,9 @@ async function api(path, opts = {}) {
 
   const geraet = (g) => `<div class="geraet"><span class="mono">${esc(g.name)}</span>
       <span class="muted">${g.cisco ? (g.cisco.modell === "webexboard" ? "WebexBoard" : `Cisco ${g.cisco.modell === "ata" ? "ATA" : esc(g.cisco.typ || g.cisco.modell)}`) : g.art === "telefon" ? "Telefon" : "App"}</span> ${zustand(g.name)}
-      ${g.art === "telefon" ? "" : `<button class="small" data-act="qr" data-name="${esc(g.name)}">QR-Code</button>`}
+      ${g.art === "telefon" ? "" : `<button class="small" data-act="qr" data-name="${esc(g.name)}">QR-Code</button>
+        <button class="small" data-act="app-admin" data-name="${esc(g.name)}" data-an="${g.admin ? "" : "1"}"
+          title="Tab „Admin“ in der iPhone-App: Barcodes von Telefonen scannen">Admin-Tab ${g.admin ? "ausschalten" : "einschalten"}</button>`}
       ${offen === `nummer/${g.name}` ? nummerWahl(g, g.nummer || "") : `<button class="small" data-act="auf" data-id="nummer/${esc(g.name)}">Nummer ändern</button>`}
       <button class="small" data-act="kennwort" data-art="${esc(g.art)}" data-name="${esc(g.name)}">Neues Kennwort</button>
       <button class="small danger" data-act="geraet-weg" data-name="${esc(g.name)}">Entfernen</button></div>`;
@@ -559,6 +561,10 @@ async function api(path, opts = {}) {
         || `<tr><td colspan="9" class="empty">Noch kein Cisco-Telefon.</td></tr>`}</tbody></table>
       <div class="body">${offen === "cisco-vorab" ? formVorab() : D.anschluesse.length ? `<button class="primary" data-act="auf" data-id="cisco-vorab">+ Telefon eintragen</button>`
         : '<span class="muted">Zuerst im Tab Anlage einen Anschluss anlegen.</span>'}</div>
+      ${SCANS.length && offen !== "cisco-vorab" ? `<div class="body">${SCANS.map(s => `<div class="geraet">Gescannt: <span class="mono">${esc(s.mac)}</span>
+        <span class="muted">${s.typ ? `${s.typ === "ata" ? "Cisco ATA" : `Cisco ${esc(s.typ)}`}, ` : ""}${esc(s.von)}, ${esc(zeit(s.zeit))}</span>
+        <button class="small primary" data-act="scan-nehmen" data-key="${esc(s.mac)}">Eintragen</button>
+        <button class="small" data-act="scan-weg" data-key="${esc(s.mac)}">Verwerfen</button></div>`).join("")}</div>` : ""}
       ${GESEHEN.length ? `<div class="body">${GESEHEN.map(gesehen).join("")}</div>` : ""}
       <div class="body hint" style="border-top:1px solid var(--line)">DHCP-Option 150 = Adresse dieses Servers setzen. Firmware, Sprache, Klingeltöne,
         Hintergründe und Anpassungen der Telefondateien stehen in den Karten darunter.</div>`;
@@ -672,7 +678,34 @@ async function api(path, opts = {}) {
     CISCO = ci.ok ? ci : null;
     const gs = CISCO && CISCO.modul_an ? await api("/api/cisco/gesehen") : [];
     GESEHEN = Array.isArray(gs) ? gs : [];
+    const sc = CISCO && CISCO.modul_an && alleGeraete().some(g => g.admin) ? await api("/api/cisco/gescannt") : {};
+    SCANS = sc.ok ? sc.liste : [];
   }
+
+  // Mit der App gescannte MAC-Adresse gleich ins offene Formular übernehmen; ist keins offen, geht „Telefon eintragen“ auf
+  let scanStand = null;
+  async function scansHolen() {
+    if (document.hidden || location.hash !== "#cisco" || !D || !CISCO || !CISCO.modul_an || !alleGeraete().some(g => g.admin)) return;
+    const j = await api("/api/cisco/gescannt");
+    if (!j.ok) return;
+    SCANS = j.liste;
+    const neuster = j.liste[0];
+    const bisher = scanStand;
+    scanStand = Math.max(bisher || 0, neuster ? neuster.nr : 0);
+    if (bisher === null || !neuster || neuster.nr <= bisher) return;      // was beim Öffnen der Seite schon da war, steht nur in der Liste
+    if (!offen && D.anschluesse.length) { offen = "cisco-vorab"; renderCisco(); }
+    scanEinsetzen(neuster);
+  }
+  function scanEinsetzen(s) {
+    const f = $("#cisco-card form[data-form=cisco-vorab]") || $("#cisco-card form[data-form=cisco-mac]");
+    if (!f) return;
+    f.elements.mac.value = s.mac;
+    const t = f.elements.modell || f.elements.typ;
+    if (s.typ && t && [...t.options].some(o => o.value === s.typ)) { t.value = s.typ; t.dispatchEvent(new Event("change", { bubbles: true })); }
+    showMsg(f.querySelector(".msg"), true, `MAC-Adresse vom Scan mit ${s.von} übernommen.`);
+    f.scrollIntoView({ block: "center" });
+  }
+  setInterval(scansHolen, 2500);
 
   async function load() {
     const beginn = Date.now();
@@ -733,7 +766,7 @@ async function api(path, opts = {}) {
   // Karten von anlage.js stehen in den Tabs Anlage, Einstellungen (Standorte), Cisco-Telefone und Fax (Faxnummern)
   const beide = (typ, f) => ["#tab-anlage", "#tab-einstellungen", "#tab-dienste", "#tab-cisco", "#tab-merkmale"].forEach(t => $(t).addEventListener(typ, f));
   const EIGENE_AKTE = new Set(["auf", "kopie", "menue-hoeren", "weg", "geraet-weg", "kennwort", "menue-ansage",
-    "sipgate-nummern", "nummer-setzen", "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "cisco-fw-weg", "qr", "hinweis"]);
+    "sipgate-nummern", "nummer-setzen", "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "app-admin", "scan-weg", "scan-nehmen", "cisco-fw-weg", "qr", "hinweis"]);
   beide("click", async (e) => {
     const b = e.target.closest("button[data-act]");
     // nur eigene Knöpfe: im Tab Einstellungen liegen auch Karten anderer Skripte (Softphone, Zertifikat) mit data-act
@@ -781,6 +814,13 @@ async function api(path, opts = {}) {
       f.elements.benutzer.focus();
       return;
     }
+    if (act === "scan-nehmen") {
+      const s = SCANS.find(x => x.mac === key);
+      offen = "cisco-vorab";
+      renderCisco();
+      if (s) scanEinsetzen(s);
+      return;
+    }
     if (act === "menue-hoeren") { MenueEditor.abspielen(`/api/anlage/menue/${b.dataset.id}/ansage?t=${Date.now()}`).catch(() => alert("Abspielen nicht möglich.")); return; }
     let r = { ok: true };
     b.disabled = true;
@@ -811,6 +851,12 @@ async function api(path, opts = {}) {
           + "Löschen lässt es sich nur am Telefon selbst: Einstellungen → Administratoreinstellungen → Einstellungen zurücksetzen → Sicherheitseinstellungen."
           : `Verschlüsselung von ${name} ausschalten? Das Telefon startet neu.`))
         r = await api(`/api/cisco/verschluesselung/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ an: ein }) });
+    } else if (act === "app-admin") {
+      if (!b.dataset.an || confirm(`Admin-Tab auf ${name} einschalten? Wer dieses Gerät benutzt, kann damit MAC-Adressen von Telefonen an diese Seite schicken.`))
+        r = await api(geraetUrl(name, "/admin"), { method: "POST", body: JSON.stringify({ an: !!b.dataset.an }) });
+    } else if (act === "scan-weg") {
+      r = await api(`/api/cisco/gescannt/${encodeURIComponent(key)}`, { method: "DELETE" });
+      SCANS = SCANS.filter(x => x.mac !== key);
     } else if (act === "cisco-ausblenden") {
       r = await api(`/api/cisco/gesehen/${encodeURIComponent(key)}/ausblenden`, { method: "POST", body: "{}" });
     } else if (act === "cisco-fw-weg") {

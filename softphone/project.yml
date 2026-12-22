@@ -67,7 +67,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [voip, audio, remote-notification]
         NSMicrophoneUsageDescription: Für Telefonate über die Telefonanlage.
-        NSCameraUsageDescription: Für Videoanrufe.
+        NSCameraUsageDescription: Für Videoanrufe und zum Scannen von Barcodes an Telefonen.
         NSLocalNetworkUsageDescription: Verbindung zur Telefonanlage und zum Push-Dienst im Heimnetz.
         NSSiriUsageDescription: Anrufe über Telrise Softphone mit Siri starten.
         NSAppTransportSecurity:
