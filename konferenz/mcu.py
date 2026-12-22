@@ -157,6 +157,7 @@ def _probe_pipeline(beschreibung: str) -> bool:
 
 
 H264_CAPS = "video/x-h264,profile=constrained-baseline,stream-format=byte-stream,alignment=au"
+H265_CAPS = "video/x-h265,stream-format=byte-stream,alignment=au"
 
 
 def kodierer_waehlen() -> str:
@@ -171,6 +172,21 @@ def kodierer_waehlen() -> str:
 
 
 KODIERER = kodierer_waehlen()
+
+
+def h265_waehlen() -> bool:
+    """H.265 nur mit Hardware-Kodierer anbieten (x265 in Software ist zu teuer). H265=aus schaltet ab."""
+    if os.environ.get("H265", "auto") == "aus" or KODIERER != "va" or not Gst.ElementFactory.find("vah265enc"):
+        return False
+    if _probe_pipeline(f"videotestsrc num-buffers=5 ! video/x-raw,width=320,height=240 ! videoconvert ! video/x-raw,format=NV12 "
+                       f"! vah265enc ! h265parse ! {H265_CAPS} ! fakesink"):
+        return True
+    log("VA-API vorhanden, aber H.265 geht nicht: nur H.264")
+    return False
+
+
+H265_HW = h265_waehlen()
+BITRATE_H265 = int(os.environ.get("BITRATE_H265", str(BITRATE * 2 // 3)))
 
 
 def kerne() -> int:
@@ -199,8 +215,15 @@ def max_kacheln() -> int:
 MAX_KACHELN = max_kacheln()
 
 
-def encoder(name: str) -> list[Gst.Element]:
-    """Ein Kodierer je Teilnehmer (eigene Sicht ohne Eigenbild), deshalb höchstens 2 Fäden je x264"""
+def encoder(name: str, codec: str = "H264") -> list[Gst.Element]:
+    """Ein Kodierer je Teilnehmer (eigene Sicht ohne Eigenbild), deshalb höchstens 2 Fäden je x264/x265"""
+    if codec == "H265":
+        if KODIERER == "va" and Gst.ElementFactory.find("vah265enc"):
+            return [caps("video/x-raw,format=NV12"), mk("vah265enc", name, bitrate=BITRATE_H265, key_int_max=BILDER * 2)]
+        # nur für Gegenstellen, die ausschließlich H.265 können: teuer
+        return [caps("video/x-raw,format=I420"),
+                mk("x265enc", name, tune="zerolatency", speed_preset="ultrafast", bitrate=BITRATE_H265,
+                   key_int_max=BILDER * 2, option_string="pools=none:frame-threads=2")]
     if KODIERER == "va":
         return [caps("video/x-raw,format=NV12"), mk("vah264enc", name, bitrate=BITRATE, key_int_max=BILDER * 2)]
     return [caps("video/x-raw,format=I420"),
@@ -254,7 +277,8 @@ def sdp_lesen(text: str) -> list[dict]:
 
 
 def angebot_waehlen(medien: list[dict]) -> dict | None:
-    """Ton (G.722 vor G.711) und Bild (H.264, packetization-mode 1 und baseline bevorzugt)"""
+    """Ton (G.722 vor G.711) und Bild (H.265 nur mit Hardware-Kodierer, sonst H.264 mit packetization-mode 1
+    und baseline bevorzugt; bietet die Gegenstelle nur H.265, dann H.265 auch ohne Hardware)"""
     wahl = {"audio": None, "video": None}
     for i, m in enumerate(medien):
         if m["port"] == 0:
@@ -270,13 +294,18 @@ def angebot_waehlen(medien: list[dict]) -> dict | None:
                     break
         elif m["art"] == "video" and wahl["video"] is None and not any(a.startswith("content:") and "main" not in a for a in m["attr"]):
             kandidaten = [p for p in m["pts"] if m["rtpmap"].get(p, ("",))[0] == "H264"]
+            h265 = [p for p in m["pts"] if m["rtpmap"].get(p, ("",))[0] in ("H265", "HEVC")]
             def guete(p):
                 f = m["fmtp"].get(p, "")
                 return ("packetization-mode=1" in f) * 2 + bool(re.search(r"profile-level-id=42", f, re.I))
-            if kandidaten:
+            if h265 and (H265_HW or not kandidaten):
+                pt = h265[0]
+                wahl["video"] = {"index": i, "pt": int(pt), "ip": m["ip"], "port": m["port"], "richtung": m["richtung"],
+                                 "codec": "H265", "name": m["rtpmap"][pt][0], "mode1": True}
+            elif kandidaten:
                 pt = max(kandidaten, key=guete)
                 wahl["video"] = {"index": i, "pt": int(pt), "ip": m["ip"], "port": m["port"], "richtung": m["richtung"],
-                                 "mode1": "packetization-mode=1" in m["fmtp"].get(pt, "")}
+                                 "codec": "H264", "mode1": "packetization-mode=1" in m["fmtp"].get(pt, "")}
     return wahl if wahl["audio"] else None
 
 
@@ -296,9 +325,12 @@ def sdp_antwort(t: "Teilnehmer") -> str:
                 out += [f"a=rtpmap:{a['dtmf']} telephone-event/8000", f"a=fmtp:{a['dtmf']} 0-16"]
             out += ["a=ptime:20", f"a={GEGEN.get(a['richtung'], 'sendrecv')}"]
         elif v and i == v["index"]:
-            out += [f"m=video {t.vport} {m['proto']} {v['pt']}", f"a=rtpmap:{v['pt']} H264/90000",
-                    f"a=fmtp:{v['pt']} profile-level-id=42e01f;packetization-mode={1 if v['mode1'] else 0}",
-                    f"a={GEGEN.get(v['richtung'], 'sendrecv')}"]
+            if v.get("codec") == "H265":
+                out += [f"m=video {t.vport} {m['proto']} {v['pt']}", f"a=rtpmap:{v['pt']} {v.get('name', 'H265')}/90000"]
+            else:
+                out += [f"m=video {t.vport} {m['proto']} {v['pt']}", f"a=rtpmap:{v['pt']} H264/90000",
+                        f"a=fmtp:{v['pt']} profile-level-id=42e01f;packetization-mode={1 if v['mode1'] else 0}"]
+            out += [f"a={GEGEN.get(v['richtung'], 'sendrecv')}"]
         else:
             out += [f"m={m['art']} 0 {m['proto']} {m['pts'][0] if m['pts'] else '0'}"]
     return "\r\n".join(out) + "\r\n"
@@ -660,14 +692,16 @@ class Raum:
         # Bild herein und Platzhalter mit Namen
         if t.video:
             v = t.wahl["video"]
+            hevc = v.get("codec") == "H265"
             vsrc = mk("udpsrc", f"vsrc_{t.id}", caps=Gst.Caps.from_string(
-                f"application/x-rtp,media=video,clock-rate=90000,encoding-name=H264,payload={v['pt']}"))
+                f"application/x-rtp,media=video,clock-rate=90000,encoding-name={'H265' if hevc else 'H264'},payload={v['pt']}"))
             vsrc.set_property("socket", t.vsock)
             vsrc.set_property("close-socket", False)
             t.ovl = mk("textoverlay", text=t.name, valignment="bottom", halignment="left", font_desc="Sans Bold 20",
                        shaded_background=True)
-            t.vin = kette(self.pipe, [vsrc, mk("rtpjitterbuffer", latency=120, drop_on_latency=True), mk("rtph264depay"),
-                                      mk("h264parse"), mk("avdec_h264", max_threads=2), mk("videoconvert"), t.ovl,
+            t.vin = kette(self.pipe, [vsrc, mk("rtpjitterbuffer", latency=120, drop_on_latency=True), mk("rtph265depay" if hevc else "rtph264depay"),
+                                      mk("h265parse" if hevc else "h264parse"),
+                                      mk("avdec_h265" if hevc else "avdec_h264", max_threads=2), mk("videoconvert"), t.ovl,
                                       mk("tee", f"btee_{t.id}", allow_not_linked=True)])
             dec_src = t.vin[4].get_static_pad("src")
 
@@ -693,14 +727,20 @@ class Raum:
             vsink = mk("udpsink", f"vsink_{t.id}", host=v["ip"], port=v["port"], sync=False, async_=False)
             vsink.set_property("socket", t.vsock)
             vsink.set_property("close-socket", False)
-            kodierer = encoder(f"enc_{t.id}")
+            hevc = v.get("codec") == "H265"
+            kodierer = encoder(f"enc_{t.id}", v.get("codec", "H264"))
             t.hinweis = mk("textoverlay", text="", silent=True, valignment="top", halignment="center", font_desc="Sans Bold 22",
                            shaded_background=True)
+            if hevc:
+                packer = [mk("h265parse", config_interval=-1), caps(H265_CAPS),
+                          mk("queue", leaky="downstream", max_size_buffers=60, max_size_time=0, max_size_bytes=0),
+                          mk("rtph265pay", pt=v["pt"], config_interval=-1, mtu=1200, aggregate_mode="zero-latency")]
+            else:
+                packer = [mk("h264parse", config_interval=-1), caps(H264_CAPS),
+                          mk("queue", leaky="downstream", max_size_buffers=60, max_size_time=0, max_size_bytes=0),
+                          mk("rtph264pay", pt=v["pt"], config_interval=-1, mtu=1200, aggregate_mode="zero-latency")]
             hinaus_b = kette(self.pipe, [t.comp, caps(f"video/x-raw,width={BREITE},height={HOEHE},framerate={BILDER}/1"),
-                                         t.hinweis, mk("videoconvert"), *kodierer, mk("h264parse", config_interval=-1), caps(H264_CAPS),
-                                         mk("queue", leaky="downstream", max_size_buffers=60, max_size_time=0, max_size_bytes=0),
-                                         mk("rtph264pay", pt=v["pt"], config_interval=-1, mtu=1200,
-                                            aggregate_mode="zero-latency"), vsink])
+                                         t.hinweis, mk("videoconvert"), *kodierer, *packer, vsink])
             p = t.comp.request_pad_simple("sink_%u")
             p.set_property("zorder", 0)
             hinten[-1].get_static_pad("src").link(p)
@@ -716,7 +756,7 @@ class Raum:
         self.anordnen(True)
         self.schluesselbild()
         log(f"Raum {self.nummer}: {t.name} ({t.nummer}) {'wartet auf Einlass' if t.wartet else 'dabei'}, "
-            f"{'mit' if t.video else 'ohne'} Bild, {a['codec']}, {len(self.teilnehmer)} Teilnehmer")
+            f"{('mit Bild ' + t.wahl['video'].get('codec', 'H264')) if t.video else 'ohne Bild'}, {a['codec']}, {len(self.teilnehmer)} Teilnehmer")
         self._hinweise()
         if t.wartet:
             self.signal([o for o in self.teilnehmer.values() if o.intern])
@@ -1087,7 +1127,7 @@ class Bruecke:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("0.0.0.0", SIP_PORT))
         GLib.io_add_watch(self.sock.fileno(), GLib.IO_IN, self._lesen)
-        log(f"SIP auf {MEINE_IP}:{SIP_PORT}, Kodierer {KODIERER}, {kerne()} Kerne, höchstens {MAX_KACHELN} Kacheln, "
+        log(f"SIP auf {MEINE_IP}:{SIP_PORT}, Kodierer {KODIERER}{' mit H.265' if H265_HW else ''}, {kerne()} Kerne, höchstens {MAX_KACHELN} Kacheln, "
             f"Abschrift {'an' if ABSCHRIFT_DIENST else 'aus'}")
 
     def einstellung(self, nummer: str) -> dict:
@@ -1309,7 +1349,7 @@ class Bruecke:
         t.raum.entfernen(t)
 
     def status(self) -> dict:
-        return {"kodierer": KODIERER, "kerne": kerne(), "max_kacheln": MAX_KACHELN, "max_teilnehmer": MAX_TEILNEHMER,
+        return {"kodierer": KODIERER, "h265": H265_HW, "kerne": kerne(), "max_kacheln": MAX_KACHELN, "max_teilnehmer": MAX_TEILNEHMER,
                 "abschrift": bool(ABSCHRIFT_DIENST), "raeume": [r.status() for r in self.raeume.values()]}
 
 
