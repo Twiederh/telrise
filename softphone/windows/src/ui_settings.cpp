@@ -308,6 +308,7 @@ void Create()
 	int cw = pad + lw + fw + pad;
 
 	int x2 = pad + lw, y = pad;
+	Label(L"Version", pad, y, lw); Label(W(g_app.buildText).c_str(), x2, y, fw); y += row;
 	Label(L"telrise-Adresse", pad, y, lw); Edit(ID_URL, x2, y, fw); y += row;
 	Label(L"App-Schlüssel", pad, y, lw); Edit(ID_TOKEN, x2, y, fw, ES_PASSWORD); y += row;
 	Label(L"Nebenstelle", pad, y, lw); Edit(ID_EXT, x2, y, S(120)); y += row;

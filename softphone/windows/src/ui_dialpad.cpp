@@ -65,7 +65,7 @@ const Groesse kGroesse[7] = {
 	{ 760, 580, 640, 420 },   // Voicemail (Knopfreihe braucht 640)
 	{ 520, 540, 460, 300 },   // Kollegen
 	{ 800, 580, 560, 360 },   // Nachrichten
-	{ 500, 758, 500, 758 },   // Einstellungen (feste Anordnung, fest)
+	{ 500, 792, 500, 792 },   // Einstellungen (feste Anordnung, fest)
 	{ 900, 650, 480, 300 },   // Protokoll
 };
 SIZE g_groesse[7];             // gemerkte Größen (96 dpi)
@@ -805,7 +805,8 @@ void Create()
 	RECT wa;
 	SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
 	int w = r.right - r.left, hgt = r.bottom - r.top;
-	g_pad = CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_APPWINDOW, wc.lpszClassName, L"Telrise Softphone", style,
+	g_pad = CreateWindowExW(WS_EX_CONTROLPARENT | WS_EX_APPWINDOW, wc.lpszClassName,
+	                        L"Telrise Softphone – Build " TEXT(TELRISE_BUILD_NUMBER), style,
 	                        wa.right - w - MulDiv(24, dpi, 96), wa.bottom - hgt - MulDiv(190, dpi, 96), w, hgt, nullptr,
 	                        nullptr, g_app.inst, nullptr);
 	DWORD corner = 2;   // DWMWCP_ROUND (Windows 11)
