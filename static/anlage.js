@@ -234,7 +234,7 @@ async function api(path, opts = {}) {
   // Felder für Cisco-Telefone (Anlegen und „Übernehmen“ eines gesehenen Geräts); erscheinen nur bei Art „Cisco-Telefon“
   const ciscoFelder = (w = {}) => `<div class="row cisco-felder" ${w.sichtbar ? "" : "hidden"}>
       <div><label>Modell</label><select name="modell">${wahl([...Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), ["ata", "Cisco ATA 191/192"], ["webexboard", "WebexBoard"]], w.modell || "8845")}</select></div>
-      <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" maxlength="17" placeholder="00AABB112233" value="${esc(w.mac || "")}" ${w.mac && !w.hinweis ? "readonly" : ""}></div>
+      <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" maxlength="17" placeholder="00AABB112233" value="${esc(w.mac || "")}" ${w.sichtbar ? "required" : ""}></div>
       <div class="cisco-port" ${w.modell === "ata" ? "" : "hidden"}><label>Port am ATA</label><select name="port">${wahl([["1", "1"], ["2", "2"]], w.port || "1")}</select></div></div>
       ${w.hinweis ? `<div class="hint">${esc(w.hinweis)}</div>` : ""}`;
 
@@ -525,6 +525,21 @@ async function api(path, opts = {}) {
         <button class="small primary" data-act="auf" data-id="cisco/${id}">Anlegen</button>
         <button class="small" data-act="cisco-ausblenden" data-key="${id}">Ausblenden</button></div>`;
     };
+    // Telefon eintragen, bevor es angeschlossen ist: Die Telefondatei liegt dann schon bereit
+    const formVorab = () => `<form data-form="cisco-vorab"><div class="row">
+        <div><label>Nummer</label><select name="nummer" required>${wahl(D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}${a.rufnummer ? ` (${a.rufnummer})` : ""}`]))}</select></div>
+        <div><label>Gerätename (leer = Cisco und Nummer)</label><input name="name" maxlength="20" pattern="[A-Za-z0-9]{3,20}" title="3 bis 20 Buchstaben und Ziffern"></div></div>
+      ${ciscoFelder({ sichtbar: true })}
+      <div class="hint">Die MAC-Adresse steht auf dem Aufkleber des Telefons und auf der Verpackung. Sobald das Telefon am Netz ist, holt es seine Einstellungen
+        und meldet sich mit der Nummer an. Dafür muss im DHCP die Option 150 auf diesen Server zeigen.</div>
+      <div class="actions"><button class="primary" type="submit">Eintragen</button>
+        <button type="button" class="small" data-act="auf" data-id="cisco-vorab">Abbrechen</button></div><div class="msg"></div></form>`;
+    const formMac = (g) => `<form data-form="cisco-mac" data-key="${esc(g.name)}"><div class="row">
+        <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" required maxlength="17" value="${esc(g.cisco.mac)}"></div>
+        ${REIHEN[g.cisco.modell] && REIHEN[g.cisco.modell].length > 1 ? `<div><label>Modell</label><select name="typ">${wahl(REIHEN[g.cisco.modell].map(t => [t, "Cisco " + t]), g.cisco.typ || g.cisco.modell)}</select></div>` : ""}</div>
+      <div class="hint">Zum Beispiel nach einem Tausch des Telefons. Nummern, Template, Tasten, Kurzwahlen und Abweichungen bleiben. Das bisherige Telefon kann sich
+        danach nicht mehr anmelden; ein laufendes Gespräch bricht ab. Das neue Telefon anschließen oder neu starten.${g.cisco.modell === "ata" ? " Beim ATA wechseln beide Ports." : ""}</div>
+      <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form>`;
     const formLeitungen = (g) => `<form data-form="cisco-leitungen" data-key="${esc(g.name)}"><div class="row">${[0, 1, 2, 3].map(i =>
         `<div><label>Taste ${i + 2}</label><select name="l${i}">${wahl([["", "keine"], ...D.anschluesse.filter(a => a.nummer !== g.nummer)
           .map(a => [a.nummer, `${a.nummer} ${a.name}`])], (g.leitungen[i] || {}).nummer || "")}</select></div>`).join("")}</div>
@@ -533,15 +548,17 @@ async function api(path, opts = {}) {
     k.innerHTML = `<h2>Cisco-Telefone <span class="count">(${geraete.length})</span></h2>
       <table><thead><tr><th>Name</th><th>Modell</th><th>MAC</th><th>Nummer</th><th>Template</th><th>Weitere Leitungen</th><th>Verschlüsselung</th><th>Zustand</th><th></th></tr></thead><tbody>
       ${geraete.map(g => `<tr><td class="mono">${esc(g.name)}</td><td>${esc(modellName(g.cisco))}${g.cisco.port ? ` Port ${esc(g.cisco.port)}` : ""}</td>
-        <td class="mono">${esc(g.cisco.mac)}</td><td>${nummerWahl(g, g.nummer)}</td><td>${templateWahl(g)}</td>
+        <td><span class="mono">${esc(g.cisco.mac)}</span><br><button class="small" data-act="auf" data-id="mac/${esc(g.name)}">${offen === `mac/${g.name}` ? "Schließen" : "MAC ändern"}</button></td><td>${nummerWahl(g, g.nummer)}</td><td>${templateWahl(g)}</td>
         <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `${g.leitungen.map((l, i) =>
             `<div>Taste ${i + 2}: ${esc(l.nummer)} ${zustand(l.name)}</div>`).join("")}
           <button class="small" data-act="auf" data-id="leitungen/${esc(g.name)}">${offen === `leitungen/${g.name}` ? "Schließen" : "Leitungen ändern"}</button>`}</td>
         <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `<button class="small" data-act="cisco-sicher" data-name="${esc(g.name)}"
           data-an="${g.cisco.sicher ? "" : "1"}" title="Signalisierung über TLS, Sprache über SRTP">${g.cisco.sicher ? "🔒 Ein – ausschalten" : "Einschalten"}</button>`}</td>
         <td>${zustand(g.name)}</td>
-        <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="9">${formLeitungen(g)}</td></tr>` : ""}`).join("")
-        || `<tr><td colspan="9" class="empty">Noch kein Cisco-Telefon. Unter Anschlüsse mit „+ Gerät“ anlegen.</td></tr>`}</tbody></table>
+        <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="9">${formLeitungen(g)}</td></tr>` : ""}${offen === `mac/${g.name}` ? `<tr><td colspan="9">${formMac(g)}</td></tr>` : ""}`).join("")
+        || `<tr><td colspan="9" class="empty">Noch kein Cisco-Telefon.</td></tr>`}</tbody></table>
+      <div class="body">${offen === "cisco-vorab" ? formVorab() : D.anschluesse.length ? `<button class="primary" data-act="auf" data-id="cisco-vorab">+ Telefon eintragen</button>`
+        : '<span class="muted">Zuerst im Tab Anlage einen Anschluss anlegen.</span>'}</div>
       ${GESEHEN.length ? `<div class="body">${GESEHEN.map(gesehen).join("")}</div>` : ""}
       <div class="body hint" style="border-top:1px solid var(--line)">DHCP-Option 150 = Adresse dieses Servers setzen. Firmware, Sprache, Klingeltöne,
         Hintergründe und Anpassungen der Telefondateien stehen in den Karten darunter.</div>`;
@@ -842,7 +859,7 @@ async function api(path, opts = {}) {
       k.art.focus();
       return;
     }
-    if (f && ["geraet", "cisco-anlegen"].includes(f.dataset.form) && ["art", "modell", "wie"].includes(e.target.name)) {
+    if (f && ["geraet", "cisco-anlegen", "cisco-vorab"].includes(f.dataset.form) && ["art", "modell", "wie"].includes(e.target.name)) {
       const felder = f.querySelector(".cisco-felder");
       if (f.dataset.form === "geraet" && felder) felder.hidden = f.elements.art.value !== "cisco";
       if (felder) felder.querySelector(".cisco-port").hidden = f.elements.modell.value !== "ata";
@@ -914,6 +931,14 @@ async function api(path, opts = {}) {
       r = v("wie") === "neu"
         ? await api("/api/phoneapp/mobiles", { method: "POST", body: JSON.stringify({ name: v("name"), dn: v("nummer"), art: "telefon", cisco: c }) })
         : await api("/api/cisco/uebernehmen", { method: "POST", body: JSON.stringify({ name: v("wie"), ...c }) });
+    } else if (art === "cisco-vorab") {
+      const da = new Set(alleGeraete().map(g => g.name.toLowerCase()));
+      let name = v("name"), n = 2;
+      if (!name) for (name = `Cisco${v("nummer")}`; da.has(name.toLowerCase()); n++) name = `Cisco${v("nummer")}x${n}`;
+      if (v("name") && da.has(name.toLowerCase())) r = { ok: false, error: `Das Gerät ${name} gibt es schon.` };
+      else r = await api("/api/phoneapp/mobiles", { method: "POST", body: JSON.stringify({ name, dn: v("nummer"), art: "telefon", cisco: ciscoAngaben(v("modell"), v("mac"), v("port")) }) });
+    } else if (art === "cisco-mac") {
+      r = await api(`/api/cisco/mac/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ mac: v("mac"), typ: f.elements.typ ? v("typ") : "" }) });
     } else if (art === "cisco-leitungen") {
       r = await api(`/api/cisco/leitungen/${encodeURIComponent(key)}`, { method: "PUT",
         body: JSON.stringify({ nummern: [0, 1, 2, 3].map(i => v("l" + i)).filter(Boolean) }) });

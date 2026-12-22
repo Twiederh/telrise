@@ -193,6 +193,37 @@ check(s == 200 and "PLAIN2" in app.config["PHONEAPP_MOBILE"]["mobiles"](), "Anle
 check("TypeError" in log.getvalue() and "kaputt" not in log.getvalue(), "Protokoll nennt nur die Klasse")
 cisco_web.cisco_geraete.schreiben = orig
 
+# --- MAC ändern (Tausch des Telefons) ---
+api("post", "/api/phoneapp/mobiles", json={"name": "TAUSCH", "dn": "21", "art": "telefon", "cisco": {"modell": "8845", "mac": "0A0000000001"}})
+api("put", "/api/cisco/leitungen/TAUSCH", json={"nummern": ["22"]})
+db = app.config["ANLAGE"].db
+doc = db.get("cisco", {})
+doc.setdefault("kurzwahl", {})["0A0000000001"] = [{"number": "22", "label": "K"}]
+doc.setdefault("tasten_geraete", {})["0A0000000001"] = "t1"
+doc.setdefault("tasten_geraete", {})["0A0000000002"] = "alt"
+db.put("cisco", doc)
+vor_tausch = app.config["PHONEAPP_MOBILE"]["mobiles"]()["TAUSCH"]
+att.neustarts.clear()
+s, j = api("put", "/api/cisco/mac/TAUSCH", json={"mac": "0a:00:00:00:00:02", "typ": "8865"})
+e, doc = app.config["PHONEAPP_MOBILE"]["mobiles"]()["TAUSCH"], db.get("cisco", {})
+check(s == 200 and e["cisco"] == {**vor_tausch["cisco"], "mac": "0A0000000002", "typ": "8865"}, f"MAC und Typ geändert, Leitungen bleiben {j} {e['cisco']}")
+check(e["password"] != vor_tausch["password"] and e["password"] in (CD / "SEP0A0000000002.cnf.xml").read_text(), "neues Kennwort in der neuen Datei")
+check(not (CD / "SEP0A0000000001.cnf.xml").exists() and att.neustarts == ["TAUSCH"], "alte Datei weg, ein Neustart")
+check("0A0000000002" in doc["kurzwahl"] and "0A0000000001" not in doc["kurzwahl"] and doc["tasten_geraete"] == {"0A0000000002": "t1"},
+      "Kurzwahlen und Tasten ziehen um")
+s, j = api("put", "/api/cisco/mac/TAUSCH", json={"mac": "001122334455"})
+check(s == 400 and j["error"] == "Diese MAC gibt es schon." and app.config["PHONEAPP_MOBILE"]["mobiles"]()["TAUSCH"] == e, "belegte MAC abgelehnt, nichts geändert")
+s, j = api("put", "/api/cisco/mac/TAUSCH", json={"mac": "0A0000000002", "typ": "8845"})
+check(s == 200 and app.config["PHONEAPP_MOBILE"]["mobiles"]()["TAUSCH"]["password"] == e["password"], "nur Typ: Kennwort bleibt")
+s, j = api("put", "/api/cisco/mac/ATA1200", json={"mac": "AABBCCDDEE00"})
+check(s == 200 and j["mit"] == ["ATA2200"] and (CD / "ATAAABBCCDDEE00.cnf.xml").exists() and (CD / "ATABBCCDDEE0001.cnf.xml").exists()
+      and not (CD / "ATABBCCDDEEFF01.cnf.xml").exists(), f"ATA wechselt mit beiden Ports {j}")
+api("put", "/api/cisco/mac/ATA1200", json={"mac": "AABBCCDDEEFF"})
+s, j = api("put", "/api/cisco/mac/PLAIN", json={"mac": "AABBCCDDEE01"})
+check(s == 400, "Telefon ohne cisco: keine MAC")
+api("delete", "/api/phoneapp/mobiles/TAUSCH")
+att.neustarts.clear()
+
 # --- Löschen ---
 s, j = api("delete", "/api/phoneapp/mobiles/LAB6901")
 check(s == 200 and not datei.exists(), "Löschen entfernt die Datei")

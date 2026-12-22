@@ -23,7 +23,7 @@ from flask import jsonify, request
 import cisco_geraete
 import modul
 import telefon_tls
-from phoneapp import AppError
+from phoneapp import AppError, new_pw
 
 ASYNC = True            # Neustarts der Telefone im eigenen Thread (der Test schaltet das ab)
 INTERVALL = 60          # Sekunden zwischen zwei Abgleichen der Dateien
@@ -447,6 +447,60 @@ def register(app, an) -> dict:
 
         key = mobil()["aendern"](name, aendern, neustart=True)
         return jsonify(ok=True, name=key)
+
+    @app.put("/api/cisco/mac/<name>")
+    def cisco_mac(name):
+        """{"mac": "…", "typ": "8865" (freiwillig, gleiche Reihe)}: anderes Telefon oder Tippfehler. Nummern, Template, Tasten,
+        Kurzwahlen und Abweichungen ziehen mit um. Das Gerät bekommt ein neues Kennwort: Das bisherige Telefon behält seine
+        letzte Datei und meldete sich sonst weiter unter dem gleichen Namen an. Ein ATA wechselt mit beiden Ports."""
+        d = request.get_json(force=True) or {}
+        mit = []
+
+        def aendern(e: dict, alle: dict) -> None:
+            c = e.get("cisco")
+            if not c:
+                raise AppError("Das ist kein Cisco-Telefon.")
+            alt = c["mac"]
+            key = next(k for k, v in alle.items() if v is e)
+            neu = pruefen(alle, key, e["number"], {**c, "mac": d.get("mac"), "typ": d.get("typ") or c.get("typ")})
+            mac = neu["mac"]
+            betroffen = [(key, e)]
+            if c["modell"] == "ata" and mac != alt:
+                betroffen += [(k, v) for k, v in alle.items() if v is not e and (v.get("cisco") or {}).get("modell") == "ata"
+                              and v["cisco"]["mac"] == alt]
+                for k, v in betroffen[1:]:
+                    pruefen(alle, k, v["number"], {**v["cisco"], "mac": mac})
+            c.pop("typ", None)
+            if neu.get("typ"):
+                c["typ"] = neu["typ"]
+            if mac == alt:
+                return
+            with sperre:
+                doc = db.get("cisco", {})
+                for feld in ("kurzwahl", "softkeys_geraete", "tasten_geraete"):
+                    x = doc.get(feld, {})
+                    x.pop(mac, None)                      # Rest eines früher gelöschten Telefons
+                    if alt in x:
+                        x[mac] = x.pop(alt)
+                anp = doc.get("anpassungen", {})
+                for _, v in betroffen:
+                    port = v["cisco"].get("port") or 1
+                    von, nach = (cisco_geraete.dateiname(c["modell"], m, port) for m in (alt, mac))
+                    anp.pop(nach, None)
+                    if von in anp:
+                        anp[nach] = anp.pop(von)
+                db.put("cisco", doc)
+            for k, v in betroffen:
+                v["cisco"]["mac"] = mac
+                v["password"] = new_pw()
+                v["set"] = time.strftime("%Y-%m-%d %H:%M")
+                if k != key:
+                    mit.append(k)
+
+        key = mobil()["aendern"](name, aendern, neustart=True)
+        neustarten(mit)
+        print(f"Cisco: {', '.join([key, *mit])} MAC-Adresse oder Typ geändert", flush=True)
+        return jsonify(ok=True, name=key, mit=mit)
 
     @app.put("/api/cisco/leitungen/<name>")
     def cisco_leitungen(name):

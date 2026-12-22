@@ -20,6 +20,8 @@
     ["Automatisches Update des Proxys", "rand-card", "rand version aktualisieren", "Proxy"],
     ["Chat mit fremden XMPP-Adressen", "xmpp-card", "jabber nachrichten extern", "XMPP"],
     ["Cisco-Telefone verwalten", "cisco-card", "8845 8865 6901 ata mac neu starten anlegen nummer ändern tischtelefon", "Cisco-Telefone"],
+    ["Cisco-Telefon vorab eintragen", "cisco-card", "neu anlegen hinzufügen automatisch registrieren provisionieren mac adresse", "Cisco-Telefone"],
+    ["MAC-Adresse eines Telefons ändern", "cisco-card", "tauschen austausch ersetzen telefon wechseln", "Cisco-Telefone"],
     ["Telefon verschlüsseln (TLS und SRTP)", "cisco-card", "sicher verschlüsselung cisco", "Cisco-Telefone"],
     ["Mehrere Leitungen auf einem Telefon", "cisco-card", "zweite nummer leitungstaste cisco", "Cisco-Telefone"],
     ["Templates für Telefone", "cisco-tpl-card", "vorlage gemeinsame einstellungen cisco", "Templates"],
