@@ -109,6 +109,8 @@ static NSString *const ROT_KEY = @"videoRotationAngleForHorizonLevelCapture";
 static CGFloat letzter_winkel = -1;
 #endif
 
+static dispatch_queue_t cam_session_queue(void);
+
 @implementation TelriseCamDelegate
 #if TARGET_OS_IPHONE
 /* Bild so drehen, wie das Gerät gerade gehalten wird (hoch oder quer); die Gegenstelle und das Eigenbild
@@ -124,12 +126,18 @@ static CGFloat letzter_winkel = -1;
 		if (letzter_winkel != a)
 			[NSUserDefaults.standardUserDefaults setDouble:a forKey:@"telriseKameraWinkel"];
 		letzter_winkel = a;
-		info("telrisevideo: Lage des Geräts %d Grad, Kamera %d Grad%s\n", (int)a, (int)c.videoRotationAngle,
-		     [c isVideoRotationAngleSupported:a] ? "" : " (nicht unterstützt)");
-		if (c.videoRotationAngle != a && [c isVideoRotationAngleSupported:a]) {
-			c.videoRotationAngle = a;
-			info("telrisevideo: Kamera gedreht auf %d Grad\n", (int)a);
-		}
+		/* Drehen baut die Sitzung um und wartet, bis startRunning/stopRunning fertig ist. Im Hauptthread stand
+		 * die App dabei, iOS beendete sie nach 10 s (0x8BADF00D, Vision Pro 21.12.). */
+		dispatch_async(cam_session_queue(), ^{
+			if (!self.session)
+				return;
+			info("telrisevideo: Lage des Geräts %d Grad, Kamera %d Grad%s\n", (int)a, (int)c.videoRotationAngle,
+			     [c isVideoRotationAngleSupported:a] ? "" : " (nicht unterstützt)");
+			if (c.videoRotationAngle != a && [c isVideoRotationAngleSupported:a]) {
+				c.videoRotationAngle = a;
+				info("telrisevideo: Kamera gedreht auf %d Grad\n", (int)a);
+			}
+		});
 	}
 }
 
