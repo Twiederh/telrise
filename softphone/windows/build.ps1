@@ -1,4 +1,4 @@
-<#
+﻿<#
   build.ps1 – baut Telrise Softphone für Windows (x64, MSVC).
 
     powershell -ExecutionPolicy Bypass -File softphone\windows\build.ps1           Abhängigkeiten (falls nötig) + App
@@ -90,6 +90,11 @@ function Get-Sources {
     # Patch mit LF-Zeilenenden verwenden (bei core.autocrlf=true checkt Git ihn mit CRLF aus)
     $f = Join-Path $Src "$p-telrise.lf.patch"
     $txt = [IO.File]::ReadAllText("$TP\patches\$p-telrise.patch") -replace "`r`n", "`n"
+    # geänderter Patch: zuerst den zuletzt eingespielten zurücknehmen
+    if ((Test-Path $f) -and [IO.File]::ReadAllText($f) -cne $txt) {
+      & $git -C "$Src\$p" apply --reverse --check $f 2>$null
+      if ($LASTEXITCODE -eq 0) { Invoke-Native $git -C "$Src\$p" apply --reverse $f; Write-Host "${p}: alter Patch zurückgenommen" }
+    }
     [IO.File]::WriteAllText($f, $txt, (New-Object Text.UTF8Encoding $false))
     & $git -C "$Src\$p" apply --check $f 2>$null
     if ($LASTEXITCODE -eq 0) { Invoke-Native $git -C "$Src\$p" apply $f; Write-Host "${p}: Patch eingespielt"; continue }
