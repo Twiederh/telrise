@@ -175,8 +175,12 @@ KODIERER = kodierer_waehlen()
 
 
 def h265_waehlen() -> bool:
-    """H.265 nur mit Hardware-Kodierer anbieten (x265 in Software ist zu teuer). H265=aus schaltet ab."""
-    if os.environ.get("H265", "auto") == "aus" or KODIERER != "va" or not Gst.ElementFactory.find("vah265enc"):
+    """H.265 nur mit Hardware-Kodierer anbieten (x265 in Software ist zu teuer). H265=aus schaltet ab,
+    H265=an nimmt es auch ohne Hardware (x265, für Tests und starke Rechner)."""
+    wunsch = os.environ.get("H265", "auto")
+    if wunsch == "an" and Gst.ElementFactory.find("x265enc"):
+        return True
+    if wunsch == "aus" or KODIERER != "va" or not Gst.ElementFactory.find("vah265enc"):
         return False
     if _probe_pipeline(f"videotestsrc num-buffers=5 ! video/x-raw,width=320,height=240 ! videoconvert ! video/x-raw,format=NV12 "
                        f"! vah265enc ! h265parse ! {H265_CAPS} ! fakesink"):
