@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MSI für Telrise Softphone, gebaut mit wixl (msitools) von veroeffentlichen.sh. Installiert ohne Administratorrechte nach
+     %LOCALAPPDATA%\Programs\Telrise Softphone, legt das Startmenü an und startet die App. Einstellungen bleiben immer. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Telrise Softphone" Language="1031" Codepage="1252" Version="$(var.VERSION)" Manufacturer="Telrise"
+           UpgradeCode="6B0E5D0B-3C0C-4B52-9C57-5B4B7E1F2A61">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Description="Telrise Softphone"/>
+    <MajorUpgrade DowngradeErrorMessage="Es ist schon eine neuere Version von Telrise Softphone installiert."/>
+    <MediaTemplate EmbedCab="yes"/>
+    <!-- a = Dateien immer ersetzen: Vorhandene Dateien aus dem ZIP tragen dieselbe Dateiversion -->
+    <Property Id="REINSTALLMODE" Value="amus"/>
+    <Property Id="ARPPRODUCTICON" Value="Telrise.ico"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Icon Id="Telrise.ico" SourceFile="$(var.QUELLE)/telrise.ico"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="Programme" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="Telrise Softphone">
+            <Component Id="App" Guid="0B0C5F0A-2E8E-4C39-8F0C-4C1E5C1D7E11" Win64="yes">
+              <File Id="TelriseExe" Name="Telrise.exe" Source="$(var.QUELLE)/Telrise.exe"/>
+              <File Id="CacertPem" Name="cacert.pem" Source="$(var.QUELLE)/cacert.pem"/>
+              <RegistryValue Root="HKCU" Key="Software\Telrise Softphone\Installation" Name="App" Type="integer" Value="1" KeyPath="yes"/>
+              <RemoveFolder Id="WegOrdner" On="uninstall"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="Startmenue" Guid="2D7C3B6E-51F5-4D0B-A9C8-7E0C7E9B3F22" Win64="yes">
+          <Shortcut Id="StartmenueLink" Name="Telrise Softphone" Target="[INSTALLDIR]Telrise.exe" WorkingDirectory="INSTALLDIR"/>
+          <RegistryValue Root="HKCU" Key="Software\Telrise Softphone\Installation" Name="Startmenue" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Alles" Title="Telrise Softphone" Level="1">
+      <ComponentRef Id="App"/>
+      <ComponentRef Id="Startmenue"/>
+    </Feature>
+    <CustomAction Id="AppStarten" FileKey="TelriseExe" ExeCommand="" Return="asyncNoWait"/>
+    <InstallExecuteSequence>
+      <Custom Action="AppStarten" After="InstallFinalize">NOT REMOVE</Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

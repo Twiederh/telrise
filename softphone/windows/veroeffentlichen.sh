@@ -42,16 +42,23 @@ mkdir -p $O; rm -f $O/*(N)
 R="${REPO//\\//}/softphone/windows/build/app"
 scp -q $OPT "$WIN:$R/Telrise.exe" "$WIN:$R/cacert.pem" "$WIN:$R/Telrise-Softphone-Signatur.cer" $O/
 (cd $O && zip -q Telrise-Windows.zip Telrise.exe cacert.pem Telrise-Softphone-Signatur.cer)
+echo "=== MSI bauen und signieren"
+sh windows/build-msi.sh $O "$NR" || fehler "MSI nicht gebaut"
+scp -q $OPT $O/Telrise-Windows.msi "$WIN:$R/"
+ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\signieren.ps1 -Exe softphone\\windows\\build\\app\\Telrise-Windows.msi ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" || fehler "MSI nicht signiert"
+scp -q $OPT "$WIN:$R/Telrise-Windows.msi" $O/
 if [ "${UPLOAD:-1}" = 1 ] && [ -n "$APPS" ]; then
-  curl -sSf -o /dev/null -F "file=@$O/Telrise-Windows.zip" "$APPS/upload"
-  # der Server leitet auch bei Fehlern um, deshalb zurückladen und vergleichen
-  curl -sSf "$APPS/download/Telrise-Windows.zip" | cmp - $O/Telrise-Windows.zip || fehler "Upload nicht angekommen"
-  echo "hochgeladen: $APPS/download/Telrise-Windows.zip"
+  for f in Telrise-Windows.zip Telrise-Windows.msi; do
+    curl -sSf -o /dev/null -F "file=@$O/$f" "$APPS/upload"
+    # der Server leitet auch bei Fehlern um, deshalb zurückladen und vergleichen
+    curl -sSf "$APPS/download/$f" | cmp - "$O/$f" || fehler "Upload nicht angekommen: $f"
+    echo "hochgeladen: $APPS/download/$f"
+  done
 fi
 if [ "${UPLOAD:-1}" = 1 ]; then
-  cp $O/Telrise-Windows.zip $O/Telrise-Windows-$NR.zip
+  for e in zip msi; do cp $O/Telrise-Windows.$e $O/Telrise-Windows-$NR.$e; done
   { sed "s/@BUILD@/$NR/g; s/@COMMIT@/${HASH[1,7]}/g" windows/VERSION-TEXT.md; echo; cat windows/NEUES.md; } > $O/text.md
-  gh release create "windows-$NR" $O/Telrise-Windows-$NR.zip --target "$HASH" --prerelease --notes-file $O/text.md \
+  gh release create "windows-$NR" $O/Telrise-Windows-$NR.{zip,msi} --target "$HASH" --prerelease --notes-file $O/text.md \
     --title "Telrise Softphone für Windows – Build $NR (Vorabversion)" || fehler "GitHub: Vorabversion windows-$NR nicht angelegt"
 fi
-echo "=== fertig: $O/Telrise-Windows.zip (Build $NR)"
+echo "=== fertig: $O/Telrise-Windows.zip und .msi (Build $NR)"

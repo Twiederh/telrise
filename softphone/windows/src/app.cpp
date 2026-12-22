@@ -429,8 +429,10 @@ static LRESULT CALLBACK MainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		return TRUE;
 	case WM_ENDSESSION:
 		if (wp) {
-			Log("Windows wird beendet");
+			Log((lp & ENDSESSION_CLOSEAPP) ? "Installer beendet die App" : "Windows wird beendet");
+			Shell_NotifyIconW(NIM_DELETE, &g_nid);
 			g_sip.Shutdown();
+			PostQuitMessage(0);
 		}
 		return 0;
 	case WM_DESTROY:
