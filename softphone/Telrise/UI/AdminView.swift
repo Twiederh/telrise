@@ -47,13 +47,27 @@ struct AdminView: View {
                 }
                 if let fehler { Section { Text(fehler).foregroundStyle(.red) } }
                 if !verlauf.isEmpty {
-                    Section("Gescannt") {
+                    Section {
                         ForEach(verlauf) { e in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(e.mac + (e.typ.isEmpty ? "" : "  ·  " + (e.typ == "ata" ? "ATA" : e.typ))).font(.body.monospaced())
-                                Label(e.text, systemImage: e.neu ? "checkmark.circle" : "info.circle")
-                                    .font(.caption).foregroundStyle(e.neu ? .green : .secondary)
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(e.mac + (e.typ.isEmpty ? "" : "  ·  " + (e.typ == "ata" ? "ATA" : e.typ))).font(.body.monospaced())
+                                    Label(e.text, systemImage: e.neu ? "checkmark.circle" : "info.circle")
+                                        .font(.caption).foregroundStyle(e.neu ? .green : .secondary)
+                                }
+                                Spacer()
+                                Button { entfernen(e.id) } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain).accessibilityLabel("Aus der Liste entfernen")
                             }
+                        }
+                        .onDelete { verlauf.remove(atOffsets: $0) }
+                    } header: {
+                        HStack {
+                            Text("Gescannt")
+                            Spacer()
+                            Button("Liste leeren") { withAnimation { verlauf = [] } }.font(.caption).textCase(nil)
                         }
                     }
                 }
@@ -92,6 +106,8 @@ struct AdminView: View {
         Text(text).foregroundStyle(.white).font(.callout).multilineTextAlignment(.center).padding()
     }
 
+    private func entfernen(_ id: UUID) { withAnimation { verlauf.removeAll { $0.id == id } } }
+
     private func handSenden() {
         guard let mac = Etikett.mac(vonHand) else { return }
         senden(mac, "")
@@ -108,8 +124,16 @@ struct AdminView: View {
                 let neu = a.geraet.isEmpty
                 UINotificationFeedbackGenerator().notificationOccurred(neu ? .success : .warning)
                 verlauf.removeAll { $0.mac == a.mac }
-                verlauf.insert(Eintrag(mac: a.mac, typ: typ, text: neu ? "An die Webseite übergeben" : "Schon eingetragen: \(a.geraet) (\(a.nummer))", neu: neu), at: 0)
+                let e = Eintrag(mac: a.mac, typ: typ, text: neu ? "An die Webseite übergeben" : "Schon eingetragen: \(a.geraet) (\(a.nummer))", neu: neu)
+                verlauf.insert(e, at: 0)
                 vonHand = ""
+                // Ein schon eingetragenes Telefon ist nur ein Hinweis, er verschwindet von selbst
+                if !neu {
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(15))
+                        entfernen(e.id)
+                    }
+                }
             } catch {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 fehler = error.localizedDescription
