@@ -312,7 +312,12 @@ route[ZUR_ZENTRALE] {
 
 # Nach draußen: Socket passend zum Transport des nächsten Hops. Nie in den Tunnel, an private oder eigene Adressen
 # (IP im Ziel; Namen löst erst tm auf). $var(draussen) = 1: in Ordnung.
+# Ausnahme $var(app) = 1 (setzt der Aufrufer, gilt nur für diesen Aufruf): Ziel ist eine angemeldete App. Steht der Rand im
+# eigenen Netz, melden sich Apps dort mit privater Adresse an. Dann nur über ihre bestehende TLS-Verbindung, nie selbst
+# aufgebaut; ohne die Ausnahme bekam das iPhone zu Hause nur den Push und kein INVITE (22.12.)
 route[NACH_DRAUSSEN] {
+	$var(appziel) = $var(app);
+	$var(app) = 0;
 	$var(draussen) = 0;
 	$var(privat) = 0;
 	if (is_ipv4("$nh(d)") && $nh(d) =~ "^(0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)") {
@@ -321,6 +326,11 @@ route[NACH_DRAUSSEN] {
 		# nur Testanlage (RAND_TEST_DRAUSSEN): dieses private Netz spielt „draußen“
 		if (is_in_subnet("$nh(d)", TEST_DRAUSSEN)) $var(privat) = 0;
 #!endif
+	}
+	if ($var(appziel) == 1 && $var(privat) == 1 && $(nh(P){s.tolower}) == "tls" && !($nh(d) =~ "^(0\.|127\.|169\.254\.)")
+			&& $nh(d) != "${WG_IP}" && $nh(d) != "${ZENTRALE}") {
+		$var(privat) = 0;
+		set_forward_no_connect();
 	}
 	if ($var(privat) == 1 || $nh(d) == "${OEFF}" || $nh(d) == "${LOKAL}") {
 		xlog("L_WARN", "$rm an $nh(d): kein Ziel draußen\n");
@@ -507,12 +517,16 @@ route[WITHINDLG] {
 		route(X_TELRISE_WEG);
 		# Ziel aus dem alias-Parameter des Contacts (NAT bei der App oder der Gegenstelle)
 		handle_ruri_alias();
+		if (check_route_param("telrise-z=1")) setflag(4);
+		route(BEIN);
+		# Teil der App (nicht der Teil nach draußen einer Haarnadel): darf eine private Adresse haben
+		$var(app) = 0;
+		if (!isflagset(4) && $sht(art=>$var(k)) == "app") $var(app) = 1;
 		route(NACH_DRAUSSEN);
 		if ($var(draussen) == 0) {
 			sl_send_reply("403", "Ziel nicht erlaubt");
 			exit;
 		}
-		if (check_route_param("telrise-z=1")) setflag(4);
 	} else {
 		# Anrufer draußen (Adresse, Leitung) dürfen nicht verbinden: Asterisk verbände sonst mit Rechten der Anlage
 		if (is_method("REFER") && $sht(art=>$var(k)) != "app") {
@@ -937,6 +951,7 @@ route[ZUR_APP] {
 		sl_send_reply("403", "App nur über TLS");
 		exit;
 	}
+	$var(app) = 1;
 	route(NACH_DRAUSSEN);
 	if ($var(draussen) == 0) {
 		sl_send_reply("480", "App nicht erreichbar");
@@ -1969,6 +1984,8 @@ route[NB_DIALOG] {
 		exit;
 	}
 	handle_ruri_alias();
+	$var(app) = 1;
+	if ($var(lid) != "" && $sht(nbd=>ls:$ci) == $var(seite)) $var(app) = 0;
 	route(NACH_DRAUSSEN);
 	if ($var(draussen) == 0) {
 		sl_send_reply("403", "Ziel nicht erlaubt");
