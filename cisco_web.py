@@ -425,6 +425,8 @@ def register(app, an) -> dict:
         tid = cisco_templates.waehlen(db.get("cisco", {}), cisco, neu["modell"], alt)
         if neu["modell"] == "8845" and (alt or {}).get("sicher"):
             neu["sicher"] = True
+        if (alt or {}).get("modul") and cisco_geraete.modul({**neu, "modul": alt["modul"]})[1]:
+            neu["modul"] = alt["modul"]
         return {**neu, "template": tid} if tid else neu
 
     app.config["MAX_CONTENT_LENGTH"] = max(app.config.get("MAX_CONTENT_LENGTH") or 0, MAX_HOCHLADEN)
@@ -444,6 +446,13 @@ def register(app, an) -> dict:
         return [{"taste": i, "art": t["art"], "number": ist.get(i, {}).get("number", ""), "label": ist.get(i, {}).get("label", "")}
                 for i, t in enumerate(tpl, 1) if t["art"] not in ("leitung", "leer")]
 
+    def modul_belegung(c: dict, eintraege: list[dict]) -> list[dict]:
+        """Alle Tasten der Beistellmodule mit ihrer Belegung ("modul" = wievieltes Modul)"""
+        ist = {k["taste"]: k for k in eintraege if k.get("taste")}
+        je = cisco_geraete.MODULE.get(cisco_geraete.modul(c)[0], (1, {}))[0]
+        return [{"taste": i, "modul": (i - cisco_geraete.TASTEN - 1) // je + 1, "art": ist.get(i, {}).get("art") or "kurzwahl",
+                 "number": ist.get(i, {}).get("number", ""), "label": ist.get(i, {}).get("label", "")} for i in cisco_geraete.modultasten(c)]
+
     def telefone() -> list[dict]:
         """Alle Cisco-Telefone mit den Nummern ihrer Leitungen (Benutzerseite)"""
         return [{"name": n, "nummern": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []] or [str(g["number"])]}
@@ -453,7 +462,8 @@ def register(app, an) -> dict:
         """8845/88xx mit ihren Kurzwahltasten, im Format der Pools der CME (Tab Telefonbuch)"""
         kw = db.get("cisco", {}).get("kurzwahl", {})
         return [{"tag": n, "desc": n, "type": cisco_geraete.typ(g["cisco"]),
-                 "lines": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []], "speed": kw.get(g["cisco"]["mac"], []),
+                 "lines": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []], "speed": [k for k in kw.get(g["cisco"]["mac"], []) if (k.get("taste") or 0) <= cisco_geraete.TASTEN],
+                 "modul": modul_belegung(g["cisco"], kw.get(g["cisco"]["mac"], [])),
                  "frei": tasten_frei(g["cisco"]), "tasten": tasten_belegung(g["cisco"], kw.get(g["cisco"]["mac"], []))}
                 for n, g in sorted(app.config["PHONEAPP_MOBILE"]["mobiles"]().items())
                 if (g.get("cisco") or {}).get("modell") == "8845"]
@@ -463,6 +473,13 @@ def register(app, an) -> dict:
         if t is None:
             raise ValueError(f"Ein Telefon {name} mit Kurzwahltasten gibt es nicht.")
         mac = app.config["PHONEAPP_MOBILE"]["mobiles"]()[name]["cisco"]["mac"]
+        module = {x["taste"] for x in t["modul"]}
+        auf = [k for k in eintraege if k.get("taste") in module]
+        eintraege = [k for k in eintraege if k.get("taste") not in module]
+        if len({k["taste"] for k in auf}) != len(auf):
+            raise ValueError("Jede Taste geht nur einmal.")
+        if any((k.get("taste") or 0) > cisco_geraete.TASTEN for k in eintraege):
+            raise ValueError("Das Beistellmodul dieses Telefons hat sich geändert. Bitte die Seite neu laden.")
         if t["tasten"] is not None:          # mit Template bestimmt es die Art, das Telefon nur Nummer und Beschriftung
             arten = {x["taste"]: x["art"] for x in t["tasten"]}
             if any(k.get("taste") not in arten for k in eintraege):
@@ -471,6 +488,7 @@ def register(app, an) -> dict:
                           **({} if arten[k["taste"]] == "kurzwahl" else {"art": arten[k["taste"]]})} for k in eintraege]
         elif len(eintraege) > t["frei"]:
             raise ValueError(f"An {name} sind nur {t['frei']} Tasten frei.")
+        eintraege = eintraege + auf
         da = {str(n["number"]) for n in an.numbers()}
         for k in eintraege:
             if k.get("art") and k["number"] not in da:
@@ -565,6 +583,8 @@ def register(app, an) -> dict:
             c.pop("typ", None)
             if neu.get("typ"):
                 c["typ"] = neu["typ"]
+            if not cisco_geraete.modul({**c, "modell": modell})[1]:
+                c.pop("modul", None)
             if wechsel:
                 with sperre:
                     doc = db.get("cisco", {})
@@ -619,6 +639,29 @@ def register(app, an) -> dict:
 
         key = mobil()["aendern"](name, aendern, neustart=True)
         print(f"Cisco: {key} hat {len(nummern) + 1} Leitung(en)", flush=True)
+        return jsonify(ok=True, name=key)
+
+    @app.put("/api/cisco/modul/<name>")
+    def cisco_modul(name):
+        """{"art": "BEKEM", "anzahl": 1} oder {"art": ""}: Beistellmodule des Telefons; es startet danach neu"""
+        d = request.get_json(force=True) or {}
+        art, anzahl = str(d.get("art") or ""), d.get("anzahl", 1)
+        if art and (art not in cisco_geraete.MODULE or not isinstance(anzahl, int) or isinstance(anzahl, bool) or anzahl < 1):
+            raise AppError("Beistellmodul unbekannt.")
+
+        def aendern(e: dict, alle: dict) -> None:
+            c = e.get("cisco") or {}
+            c.pop("modul", None)
+            if art:
+                hoechstens = cisco_geraete.MODULE[art][1].get(cisco_geraete.typ(c), 0) if c else 0
+                if not hoechstens:
+                    raise AppError(f"{art} passt nicht zu diesem Telefon.")
+                if anzahl > hoechstens:
+                    raise AppError(f"Höchstens {hoechstens} Beistellmodule an diesem Telefon.")
+                c["modul"] = {"art": art, "anzahl": anzahl}
+
+        key = mobil()["aendern"](name, aendern, neustart=True)
+        print(f"Cisco: {key} Beistellmodule {f'{anzahl} x {art}' if art else 'keine'}", flush=True)
         return jsonify(ok=True, name=key)
 
     @app.put("/api/cisco/verschluesselung/<name>")

@@ -691,7 +691,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
     def sd_items_cisco(b: dict) -> list[dict]:
         """Wie sd_items, dazu die Art der Taste: "blf" / "blf_holen" (Besetztanzeige), fehlt sie: einfache Kurzwahl"""
         aus = []
-        for it in (b.get("speed") or [])[:24]:
+        for it in (b.get("speed") or [])[:130]:      # zehn Tasten und bis zu drei Beistellmodule
             if not isinstance(it, dict):
                 raise PBError("Ungültige Anfrage.")
             art = it.get("art") if it.get("art") in ("blf", "blf_holen") else ""

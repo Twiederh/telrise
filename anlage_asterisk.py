@@ -632,7 +632,7 @@ class AsteriskAnlage:
 
     def geraete(self, nummer: str) -> list[dict]:
         return [{"name": k, "art": v.get("art", "app"), **({"admin": True} if v.get("admin") is True else {}),
-                 **({"cisco": {x: v["cisco"][x] for x in ("modell", "typ", "mac", "port", "template", "sicher")
+                 **({"cisco": {x: v["cisco"][x] for x in ("modell", "typ", "mac", "port", "template", "sicher", "modul")
                                if x in v["cisco"]},
                                   "leitungen": [{"nummer": l["nummer"], "name": l["name"]} for _, l in zusatzleitungen({k: v})]}
                     if v.get("cisco") else {})}

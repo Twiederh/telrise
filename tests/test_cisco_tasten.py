@@ -71,3 +71,16 @@ for zustand, marke in (("klingelt", "<ce:alerting/>"), ("spricht", "<e:on-the-ph
     assert b.geaendert() == []
 assert not b.subscribe(abo("77", "c3"), von)[0].startswith("SIP/2.0 200")
 print("ok")
+
+# Beistellmodule: Tasten ab 11, unabhängig vom Template; ohne Modul bleiben ihre Einträge weg
+c = {"modell": "8845", "typ": "8865", "modul": {"art": "BEKEM", "anzahl": 1}}
+assert cisco_geraete.modultasten(c) == range(11, 47) and not cisco_geraete.modultasten({**c, "typ": "8841"})
+kw = [{"number": "22", "label": "A", "art": "blf"}, {"taste": 11, "number": "23", "label": "B", "art": "blf_holen"}, {"taste": 46, "number": "030", "label": "C"},
+      {"taste": 47, "number": "031", "label": "D"}]
+for tpl, soll in ((None, ["1", "2", "11", "46"]), ([L, {"art": "leer"}], ["1", "11", "46"])):
+    x = ET.fromstring(cisco_geraete.telefondatei("8845", geraet, [{"nummer": "21", "anzeige": "21"}],
+                                                 {"host": "192.0.2.1", "kurzwahl": kw, "tasten": tpl, "cisco": c}))
+    assert [z.get("button") for z in x.iter("line")] == soll
+    assert x.findtext("addOnModules/addOnModule/deviceType") == "BEKEM" and x.findtext("addOnModules/addOnModule/deviceLine") == "36"
+assert "addOnModule" not in ohne
+print("ok Beistellmodule")

@@ -128,6 +128,16 @@
     <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td>
     <td>${s.taste ? "" : `<button type="button" class="small" data-sdrm title="Zeile entfernen">✕</button>`}</td></tr>`;
 
+  // Tasten der Beistellmodule: Art, Nummer und Beschriftung frei wählbar, die Taste steht fest
+  const sdModul = (p) => [...new Set((p.modul || []).map(x => x.modul))].map(m => { const T = p.modul.filter(x => x.modul === m); return `
+    <details ${T.some(x => x.number) ? "open" : ""} style="margin:8px 0"><summary>Beistellmodul${m > 1 ? " " + m : ""} <span class="muted">Tasten ${T[0].taste} bis ${T.at(-1).taste}, ${T.filter(x => x.number).length} belegt</span></summary>
+    <table style="width:auto"><thead><tr><th>#</th><th>Art</th><th>Nummer</th><th>Beschriftung</th></tr></thead><tbody>
+    ${T.map(s => `<tr><td class="muted" data-mt="${s.taste}">${s.taste}</td>
+      <td><select name="sd-art" aria-label="Taste ${s.taste}: Art">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
+        .map(([k, v]) => `<option value="${k}" ${(s.art === "kurzwahl" ? "" : s.art) === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>
+      <td><input name="sd-number" list="u-dl" value="${esc(s.number)}" placeholder="Nummer" class="mono" style="width:180px"></td>
+      <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td></tr>`).join("")}</tbody></table></details>`; }).join("");
+
   function renderSd() {
     $("#u-sd").hidden = !U.pools.length;
     $("#u-sd-body").innerHTML = `<div class="body"><div class="hint">Freie Tasten am Telefon mit einer Nummer belegen – so eintragen,
@@ -137,7 +147,7 @@
         <form data-pool="${esc(p.tag)}" class="body" style="padding-top:6px">
           <table style="width:auto"><thead><tr><th>#</th>${U.intern ? "<th>Art</th>" : ""}<th>Nummer</th><th>Beschriftung</th><th></th></tr></thead>
             <tbody>${p.tasten ? p.tasten.map(s => sdRow(s.taste, s)).join("") || '<tr><td colspan="5" class="muted">Für dieses Telefon sind keine Kurzwahltasten vorgesehen.</td></tr>'
-              : [...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>
+              : [...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>${sdModul(p)}
           ${p.frei === undefined || p.tasten ? "" : `<div class="hint">Frei für eigene Kurzwahlen: ${p.frei} Taste${p.frei === 1 ? "" : "n"} hinter den Leitungen und den vom Administrator belegten Tasten.</div>`}
           <div class="actions" style="margin-top:8px">${p.tasten ? "" : `<button type="button" class="small" data-sdadd>Zeile hinzufügen</button>`}
             <button class="primary" type="submit">Speichern</button></div>
@@ -490,10 +500,10 @@
       showMsg($("#m-faxsend"), true, `Fax an ${j.job.to} (${j.job.pages} Seite${j.job.pages === 1 ? "" : "n"}) wird gesendet.`);
     } else if (f.dataset.pool) {
       const pool = f.dataset.pool;
-      const speed = [...f.querySelectorAll("tbody tr")].map(tr => ({
+      const speed = [...f.querySelectorAll("tbody tr")].filter(tr => tr.querySelector("[name=sd-number]")).map(tr => ({
         number: tr.querySelector("[name=sd-number]").value.trim(), label: tr.querySelector("[name=sd-label]").value.trim(),
         art: tr.querySelector("[data-taste]")?.dataset.art || tr.querySelector("[name=sd-art]")?.value || undefined,
-        taste: +tr.querySelector("[data-taste]")?.dataset.taste || undefined }))
+        taste: +tr.querySelector("[data-taste]")?.dataset.taste || +tr.querySelector("[data-mt]")?.dataset.mt || undefined }))
         .filter(s => s.number);
       btn.disabled = true;
       const j = await api(`/api/phonebook/speeddials/${encodeURIComponent(pool)}`, { method: "PUT", body: JSON.stringify({ speed, restart: true }) });

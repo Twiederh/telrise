@@ -200,7 +200,7 @@ def telefondatei(modell, geraet, leitungen, umgebung):
     x = _vorlage(modell)
     a, b = x.index("<sipLines>") + len("<sipLines>"), x.index("</sipLines>")
     block = x[a:b].strip("\n")
-    plan, tasten = tastenplan(umgebung.get("tasten"), len(leitungen), umgebung.get("kurzwahl"))
+    plan, tasten = tastenplan(umgebung.get("tasten"), len(leitungen), umgebung.get("kurzwahl"), modultasten(umgebung.get("cisco") or {}))
     leitungen = leitungen[:len(plan)]
     # Ein Durchgang je Teil: eingesetzte Werte werden nie erneut als Platzhalter gelesen (Name "{{KENNWORT}}")
     werte = {"HOST": umgebung["host"], "TRANSPORT": _TRANSPORT[modell], "CODEC": _CODEC[modell],
@@ -227,6 +227,11 @@ def telefondatei(modell, geraet, leitungen, umgebung):
                       "<transportLayerProtocol>3</transportLayerProtocol>\n<deviceSecurityMode>3</deviceSecurityMode>", 1)
     if umgebung.get("verwalter") and modell != "ata":      # Kennwort der Verwaltereinstellungen, zentral für alle Telefone
         x = x.replace("<phonePassword></phonePassword>", "<phonePassword>%s</phonePassword>" % escape(umgebung["verwalter"]), 1)
+    art, zahl = modul(umgebung.get("cisco") or {})
+    if zahl:
+        x = x.replace("</vendorConfig>\n", "</vendorConfig>\n<addOnModules>\n" + "".join(
+            "<addOnModule idx=\"%d\">\n<deviceType>%s</deviceType>\n<deviceLine>%d</deviceLine>\n<loadInformation></loadInformation>\n</addOnModule>\n"
+            % (i, art, MODULE[art][0]) for i in range(1, zahl + 1)) + "</addOnModules>\n", 1)
     if umgebung.get("softkeys"):         # eigenes Softkey-Template statt der Standardtasten
         x = x.replace("<softKeyFile>softkey_cme.xml<", "<softKeyFile>softkey_%s.xml<" % umgebung["softkeys"])
     teile = [t for t in (auf_leitungen(umgebung.get("template") or [], len(leitungen)),
@@ -243,6 +248,26 @@ def telefondatei(modell, geraet, leitungen, umgebung):
 
 TLS_PORT = int(os.environ.get("TEL_TLS_PORT", "5063") or 5063)   # Kamailio, nur Tischtelefone
 TASTEN = 10                              # Leitungstasten am 8845 (fünf links, fünf rechts)
+# Beistellmodule: Art (= deviceType der Telefondatei) -> (Tasten je Modul, {Telefontyp: höchstens so viele}). Ihre Tasten
+# zählen nach denen des Telefons weiter, das erste Modul beginnt also bei 11.
+MODULE = {"BEKEM": (36, {"8851": 2, "8861": 3, "8865": 3}), "CP-8800-Audio": (28, {"8851": 2, "8861": 3}),
+          "CP-8800-Video": (28, {"8865": 3})}
+
+
+def modul(cisco):
+    """(Art, Anzahl) der Beistellmodule eines Telefons oder ("", 0); passt die Art nicht (mehr) zum Telefontyp, zählt sie nicht"""
+    m = cisco.get("modul") or {}
+    hoechstens = MODULE.get(m.get("art"), (0, {}))[1].get(typ(cisco), 0)
+    n = min(int(m.get("anzahl") or 0), hoechstens)
+    return (m["art"], n) if n > 0 else ("", 0)
+
+
+def modultasten(cisco):
+    """Nummern der Tasten auf den Beistellmodulen"""
+    art, n = modul(cisco)
+    return range(TASTEN + 1, TASTEN + 1 + (MODULE[art][0] * n if n else 0))
+
+
 KURZWAHL = ("<line button=\"{{INDEX}}\">\n<featureID>2</featureID>\n<featureLabel>{{LABEL}}</featureLabel>\n"
             "<speedDialNumber>{{NUMMER}}</speedDialNumber>\n</line>")
 BLF = ("<line button=\"{{INDEX}}\">\n<featureID>21</featureID>\n<featureLabel>{{LABEL}}</featureLabel>\n"
@@ -250,20 +275,24 @@ BLF = ("<line button=\"{{INDEX}}\">\n<featureID>21</featureID>\n<featureLabel>{{
        "<contact>{{NUMMER}}</contact>\n</line>")
 
 
-def tastenplan(tasten, anzahl, kurzwahl):
+def tastenplan(tasten, anzahl, kurzwahl, am_modul=()):
     """Belegung der Leitungstasten -> ([Taste der 1., 2. … Leitung], [(Taste, Eintrag)]).
 
     tasten = Phone-Button-Template (cisco_tasten.py) oder None: dann erst die Leitungen, danach die Kurzwahlen. Die n-te
     Leitungstaste bekommt die n-te Leitung des Telefons; hat es weniger, bleibt sie leer, hat es mehr, fehlen die
     übrigen am Gerät. BLF- und Kurzwahltasten bekommen den Eintrag mit ihrer Tastennummer (`taste`), sonst der Reihe nach
-    einen ohne Tastennummer; ohne Eintrag bleiben sie leer."""
+    einen ohne Tastennummer; ohne Eintrag bleiben sie leer. Tasten der Beistellmodule (am_modul = ihre Nummern) stehen nicht
+    im Template, ihre Einträge tragen immer Tastennummer und Art; ohne Modul bleiben sie weg."""
+    auf = sorted(((k["taste"], {**k, "art": k.get("art") or "kurzwahl"}) for k in kurzwahl or []
+                  if (k.get("taste") or 0) in am_modul), key=lambda x: x[0])
+    kurzwahl = [k for k in kurzwahl or [] if (k.get("taste") or 0) <= TASTEN]
     if not tasten:
         n = min(anzahl, TASTEN)
         return list(range(1, n + 1)), [(i, {**k, "art": k.get("art") or "kurzwahl"})
-                                       for i, k in enumerate((kurzwahl or [])[:TASTEN - n], n + 1)]
+                                       for i, k in enumerate(kurzwahl[:TASTEN - n], n + 1)] + auf
     plan = [i for i, t in enumerate(tasten, 1) if t["art"] == "leitung"][:anzahl]
-    fest = {k["taste"]: k for k in kurzwahl or [] if k.get("taste")}
-    frei = [k for k in kurzwahl or [] if not k.get("taste")]
+    fest = {k["taste"]: k for k in kurzwahl if k.get("taste")}
+    frei = [k for k in kurzwahl if not k.get("taste")]
     belegt = []
     for i, t in enumerate(tasten, 1):
         if t["art"] in ("leitung", "leer"):
@@ -274,7 +303,7 @@ def tastenplan(tasten, anzahl, kurzwahl):
         if not k.get("taste"):
             frei.remove(k)
         belegt.append((i, {**k, "art": t["art"]}))
-    return plan, belegt
+    return plan, belegt + auf
 
 
 LEITUNG_1 = "device/sipProfile[1]/sipLines[1]/line[1]"
@@ -349,7 +378,7 @@ def dateien(geraete, anzeige, umgebung):
         text = telefondatei(modell, {"name": name, "password": g["password"], "mac": c["mac"],
                                      "port": c.get("port") or 1}, leit,
                             {"host": umgebung["host"], "host2": umgebung.get("host2"), "tz": umgebung.get("tz"),
-                             "firmware": eigene or firm.get(typ(c)),
+                             "cisco": c, "firmware": eigene or firm.get(typ(c)),
                              "sprache": t.get("sprache") or umgebung.get("sprache"),
                              "kurzwahl": (umgebung.get("kurzwahl") or {}).get(c["mac"]) if modell == "8845" else None,
                              "softkeys": softkey_wahl(umgebung.get("softkeys"), c["mac"]) if modell == "8845" else "",

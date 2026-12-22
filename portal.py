@@ -335,7 +335,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                                        **({"gesperrt": not f["abgehend"](n["number"])} if "abgehend" in f else {})}
                                       for n in out["numbers"] if n["kind"] in ("fax", "phone")]}
         out["pools"] = [{"tag": p["tag"], "desc": p["desc"], "type": p["type"], "lines": p["lines"], "speed": p["speed"],
-                         **{k: p[k] for k in ("frei", "tasten") if k in p}} for p in my_pools(nums)]
+                         **{k: p[k] for k in ("frei", "tasten", "modul") if k in p}} for p in my_pools(nums)]
         if app.config.get("CISCO"):             # ohne CME: BLF-Tasten, eigene Telefone neu starten
             out["intern"] = [{"number": n, "name": d.get("name", "")} for n, d in sorted(dns.items())]
             out["telefone"] = my_phones(nums)

@@ -60,7 +60,7 @@ def register(app, ctx) -> None:
         f = (app.config.get("PHONEBOOK") or {}).get("entries")
         return {"templates": [{**t, "standard": bool(t.get("standard"))} for t in doc.get("tasten", [])],
                 "geraete": [{"name": n, "nummer": str(g["number"]), "leitungen": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []] or [str(g["number"])],
-                             "belegung": (pools.get(n) or {}).get("tasten"), "tasten": wahl.get(g["cisco"]["mac"], "")} for n, g in telefone().items()],
+                             "belegung": (pools.get(n) or {}).get("tasten"), "modul": (pools.get(n) or {}).get("modul") or [], "tasten": wahl.get(g["cisco"]["mac"], "")} for n, g in telefone().items()],
                 "anschluesse": ctx["anschluesse"](), "max": cisco_geraete.TASTEN,
                 "telefonbuch": [{"nummer": e["number"], "name": e["name"]} for e in f() if e.get("name")] if f else []}
 
@@ -136,16 +136,22 @@ def register(app, ctx) -> None:
 
     @app.put("/api/cisco/belegung/<name>")
     def cisco_belegung(name):
-        """{leitungen: [Nummern ab der zweiten Leitungstaste], speed: [{taste, number, label}]}: Das Telefon startet danach neu"""
+        """{leitungen: [Nummern ab der zweiten Leitungstaste], speed: [{taste, number, label}], modul: [{taste, art, number, label}]}:
+        Das Telefon startet danach neu. Ohne Phone-Button-Template nur `modul` (Tasten der Beistellmodule), alles andere bleibt."""
         d = request.get_json(force=True) or {}
         if name not in telefone():
             raise AppError("Dieses Telefon gibt es nicht.")
+        pool = next(p for p in app.config["CISCO"]["kurzwahl_telefone"]() if p["tag"] == name)
+        auf = d["modul"] if isinstance(d.get("modul"), list) else [x for x in pool["modul"] if x["number"]]
+        if pool["tasten"] is None:
+            app.config["PHONEBOOK"]["speeddials_setzen"](name, {"speed": [*pool["speed"], *auf]}, True)
+            return jsonify(ok=True, **uebersicht())
         nummern = [str(n).strip() for n in d.get("leitungen") or [] if str(n).strip()]
         da = {a["nummer"] for a in ctx["anschluesse"]()}
         if fehlt := [n for n in nummern if n not in da]:
             raise AppError(f"Den Anschluss {fehlt[0]} gibt es nicht.")
         cisco_web.leitungen_setzen(copy.deepcopy(ctx["mobil"]()["mobiles"]()), name, nummern)     # nur prüfen, bevor etwas gespeichert ist
-        app.config["PHONEBOOK"]["speeddials_setzen"](name, {"speed": d.get("speed") or []}, False)
+        app.config["PHONEBOOK"]["speeddials_setzen"](name, {"speed": [*(d.get("speed") or []), *auf]}, False)
         ctx["mobil"]()["aendern"](name, lambda e, alle: cisco_web.leitungen_setzen(alle, name, nummern), neustart=True)
         return jsonify(ok=True, **uebersicht())
 
