@@ -451,8 +451,9 @@ def register(app, an) -> dict:
 
     @app.put("/api/cisco/mac/<name>")
     def cisco_mac(name):
-        """{"mac": "…", "typ": "8865" (freiwillig, gleiche Reihe)}: anderes Telefon oder Tippfehler. Nummern, Template, Tasten,
-        Kurzwahlen und Abweichungen ziehen mit um. Das Gerät bekommt ein neues Kennwort: Das bisherige Telefon behält seine
+        """{"mac": "…", "typ": "8865" (freiwillig)}: anderes Telefon oder Tippfehler. Nummern, Template, Tasten,
+        Kurzwahlen und Abweichungen ziehen mit um; wechselt die Baureihe (8845 → 6901), passen sie nicht mehr: Dann gilt das
+        Standard-Template der neuen, nur die Hauptnummer bleibt. ATA und WebexBoard wechseln die Reihe nicht. Das Gerät bekommt ein neues Kennwort: Das bisherige Telefon behält seine
         letzte Datei und meldete sich sonst weiter unter dem gleichen Namen an. Ein ATA wechselt mit beiden Ports."""
         d = request.get_json(force=True) or {}
         mit = []
@@ -463,7 +464,12 @@ def register(app, an) -> dict:
                 raise AppError("Das ist kein Cisco-Telefon.")
             alt = c["mac"]
             key = next(k for k, v in alle.items() if v is e)
-            neu = pruefen(alle, key, e["number"], {**c, "mac": d.get("mac"), "typ": d.get("typ") or c.get("typ")})
+            typ = str(d.get("typ") or c.get("typ") or c["modell"])
+            modell = next((m for m, t in cisco_geraete.REIHEN.items() if typ in t), c["modell"])
+            wechsel = modell != c["modell"]
+            if wechsel and {modell, c["modell"]} & {"ata", "webexboard"}:
+                raise AppError("Dieses Modell lässt sich nicht umstellen. Bitte das Gerät löschen und neu eintragen.")
+            neu = pruefen(alle, key, e["number"], {**c, "modell": modell, "mac": d.get("mac"), "typ": typ})
             mac = neu["mac"]
             betroffen = [(key, e)]
             if c["modell"] == "ata" and mac != alt:
@@ -474,6 +480,18 @@ def register(app, an) -> dict:
             c.pop("typ", None)
             if neu.get("typ"):
                 c["typ"] = neu["typ"]
+            if wechsel:
+                with sperre:
+                    doc = db.get("cisco", {})
+                    for feld in ("kurzwahl", "softkeys_geraete", "tasten_geraete"):
+                        doc.get(feld, {}).pop(alt, None)
+                    doc.get("anpassungen", {}).pop(cisco_geraete.dateiname(c["modell"], alt), None)
+                    db.put("cisco", doc)
+                c.update(modell=modell, leitungen=neu["leitungen"])
+                c.pop("sicher", None)
+                c.pop("template", None)
+                if tid := cisco_templates.waehlen(doc, {}, modell, None):
+                    c["template"] = tid
             if mac == alt:
                 return
             with sperre:
