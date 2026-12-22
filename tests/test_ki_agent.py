@@ -39,7 +39,7 @@ def test_anweisung_modi():
 
 def test_werkzeug_schema():
     w = {s.name: s for s in ki_agent.werkzeuge(["Thomas", "Petra"])}
-    check(set(w) == {"verfuegbar", "zu_hause", "handy", "nachricht"}, "vier Werkzeuge")
+    check(set(w) == {"zu_hause", "handy", "nachricht"}, "drei Werkzeuge")
     for s in w.values():
         check(s.properties["person"]["enum"] == ["Thomas", "Petra"], f"{s.name}: enum = Personen")
         check("person" in s.required, f"{s.name}: person Pflicht")

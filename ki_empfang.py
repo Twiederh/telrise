@@ -332,6 +332,7 @@ class KiEmpfang:
         v["POSTFACH"] = self.postfach(p["anschluss"]) or ""
         s.offen = {"id": wid, "name": name, "person": p}
         s.draussen = True
+        log(f"{s.kanal}: {name} {p['name']} klingelt")
         try:
             self._ton_aus(s)
             self.ari.continue_(s.kanal, KONTEXT, "weiter", v)

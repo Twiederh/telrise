@@ -3,7 +3,7 @@ Echtzeit-Sprachmodell (OpenAI Realtime oder Gemini Live).
 
 Protokoll wie Twilio Media Streams (connected, start, media, mark, clear, stop) plus eigene Nachrichten:
   Brücke → Agent: telrise.konfig (Modell, Stimme, Schlüssel, Anweisung, Begrüßung), telrise.ergebnis (Antwort auf ein Werkzeug)
-  Agent → Brücke: telrise.bereit (Pipeline läuft, Modell verbunden), telrise.werkzeug (verfuegbar, zu_hause, handy, nachricht)
+  Agent → Brücke: telrise.bereit (Pipeline läuft, Modell verbunden), telrise.werkzeug (zu_hause, handy, nachricht)
 Die Werkzeuge entscheidet und führt telrise aus (ki_empfang.py); hier wird nur weitergereicht.
 
 Kein Protokoll von Ton, Text, Werkzeug-Argumenten oder Schlüsseln: Pipecat schreibt über loguru, das hier nur Stufe und
@@ -28,8 +28,9 @@ FRAGE = "Wen möchten Sie sprechen?"
 
 STANDARD = """Du bist der digitale Telefonassistent der Familie Muster. Du nimmst Anrufe entgegen und verbindest.
 Sprich Deutsch, siez den Anrufer, antworte kurz und freundlich, höchstens zwei Sätze am Stück.
-Ablauf: Frag, wen der Anrufer sprechen möchte. Prüf mit dem Werkzeug verfuegbar, ob die Person verfügbar ist. Ist sie \
-verfügbar, sag kurz, dass du verbindest, und ruf zu_hause auf. Ist sie nicht verfügbar oder nimmt niemand an, biete an: \
+Ablauf: Frag, wen der Anrufer sprechen möchte. Sobald das klar ist, ruf sofort das Werkzeug zu_hause auf, ohne vorher \
+etwas zu sagen: Es prüft, ob die Person verfügbar ist, und verbindet. Sag nie, dass du verbindest, ohne das Werkzeug \
+aufzurufen. Ist die Person nicht verfügbar oder nimmt niemand an, biete an: \
 eine Nachricht hinterlassen (Werkzeug nachricht) oder die Weiterleitung aufs Handy (Werkzeug handy). Für handy frag \
 vorher nach Name und Anliegen in wenigen Worten und gib das als ansage mit.
 Nenn nie Gründe für eine Abwesenheit (Termin, nicht zu Hause, telefoniert gerade). Sag nur, dass die Person gerade \
@@ -65,7 +66,7 @@ def anweisung(params: dict, eigene: str, begruessung: str = "") -> str:
                      f"und sag dann: „{satz}“")
     elif person:
         teile.append(f"Der Anrufer möchte {person} sprechen. Frag nicht, wen er sprechen möchte; beginne mit "
-                     f"„{gruss or BEGRUESSUNG}“ und prüf gleich mit verfuegbar.")
+                     f"„{gruss or BEGRUESSUNG}“ und ruf gleich danach zu_hause auf.")
     else:
         teile.append(f"Beginne das Gespräch genau mit: „{gruss or BEGRUESSUNG + ' ' + FRAGE}“")
     return "\n\n".join(teile)
@@ -78,10 +79,11 @@ def werkzeuge(personen: list[str]) -> list[FunctionSchema]:
         return {"person": {"type": "string", "enum": namen, "description": text}}
 
     return [
-        FunctionSchema("verfuegbar", "Prüft, ob die Person jetzt verfügbar ist (vor dem Verbinden immer aufrufen).",
-                       person("Gewünschte Person"), ["person"]),
-        FunctionSchema("zu_hause", "Verbindet mit den Telefonen zu Hause. Nur nach verfuegbar = true. Das Ergebnis kommt "
-                       "erst, wenn niemand annimmt.", person("Gewünschte Person"), ["person"]),
+        # Prüfen und Verbinden in einem Schritt: Mit einem eigenen Werkzeug verfuegbar davor sagte Gemini nach „ja“
+        # manchmal nur, dass es verbindet, und rief zu_hause nie auf (22.12.)
+        FunctionSchema("zu_hause", "Prüft, ob die Person verfügbar ist, und verbindet dann mit ihr. Sofort aufrufen, wenn "
+                       "klar ist, wen der Anrufer sprechen möchte. Ein Ergebnis kommt nur, wenn die Person nicht "
+                       "verfügbar ist oder niemand annimmt.", person("Gewünschte Person"), ["person"]),
         FunctionSchema("handy", "Leitet auf das Handy der Person weiter, mit Ankündigung. Nur wenn die Person nicht "
                        "verfügbar ist oder zu Hause niemand annahm.",
                        {**person("Gewünschte Person"),

@@ -5,7 +5,7 @@
   const box = document.getElementById("ki-card");
   if (!box) return;
   let K = null, anschluesse = [], loeschen = new Set(), pruefung = null;
-  const STANDARD_ANWEISUNG = "Leer = eingebauter Text: Sie-Form, kurz, fragt nach der Person, prüft „verfuegbar“, verbindet, "
+  const STANDARD_ANWEISUNG = "Leer = eingebauter Text: Sie-Form, kurz, fragt nach der Person, verbindet mit „zu_hause“ (prüft auch, ob jemand da ist), "
     + "leitet ans Handy weiter oder nimmt eine Nachricht auf; nennt nie Gründe.";
   const STANDARD_BEGRUESSUNG = "Hallo, willkommen bei den Musters. Hier spricht der digitale Assistent.";
   const ZIELE = [["zu_hause", "Tischtelefone"], ["handy", "Handy (App)"]];
