@@ -107,6 +107,11 @@ class Settings(ctx: Context) {
         get() = str("konferenzCode")
         set(v) = put("konferenzCode", v)
 
+    /** Kennung des in Telrise gewählten Klingeltons; leer = Ton des Telefons */
+    var klingelton: String
+        get() = str("klingelton")
+        set(v) = put("klingelton", v)
+
     // eigene Einstellungen
     var anzeigename: String
         get() = str("anzeigename")

@@ -33,9 +33,17 @@ final class CallKitProvider: NSObject {
         // Symbol für den App-Knopf im Anruffenster von iOS: öffnet Telrise Softphone (auf dem Sperrbildschirm nach Face ID)
         config.iconTemplateImageData = UIImage(systemName: "phone.bubble.fill",
                                                withConfiguration: UIImage.SymbolConfiguration(pointSize: 40))?.pngData()
+        config.ringtoneSound = Klingelton.datei?.lastPathComponent
         provider = CXProvider(configuration: config)
         super.init()
         provider.setDelegate(self, queue: .main)
+    }
+
+    /// Klingelton aus Telrise (Library/Sounds), nil: Ton von iOS
+    func klingeltonSetzen() {
+        let c = provider.configuration
+        c.ringtoneSound = Klingelton.datei?.lastPathComponent
+        provider.configuration = c
     }
 
     private var sip: SIPManager { SIPManager.shared }

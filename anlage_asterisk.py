@@ -23,6 +23,7 @@ from flask import abort, jsonify, redirect, request, send_file
 
 import cisco_dialog
 import db
+import eigenbuch
 import konferenz
 import kurznummer
 import kurznummer_web
@@ -440,7 +441,7 @@ class AsteriskAnlage:
         pb = self.db.get("phonebook", {})
         buch = [(e.get("number"), e.get("name")) for e in pb.get("entries") or [] if e.get("name")] \
             if (pb.get("settings") or {}).get("ring_names") else []
-        return dataclasses.replace(d, passiv=self.passiv, amt=self.einstellungen()["amt"], fuer_nummer=self.einstellungen()["fuer_nummer"], konferenzen=raeume, telefonbuch=buch, aufnahme=self.aufnahme_daten(), ersatz=self.ersatz.angemeldet() | self._direkt,
+        return dataclasses.replace(d, passiv=self.passiv, amt=self.einstellungen()["amt"], fuer_nummer=self.einstellungen()["fuer_nummer"], konferenzen=raeume, telefonbuch=buch, buecher=eigenbuch.buecher(self.db), aufnahme=self.aufnahme_daten(), ersatz=self.ersatz.angemeldet() | self._direkt,
                                    jitsi=self.jitsi_raeume(), video=self.video_raeume(), video_ziel=os.environ.get("KONFERENZ_SIP", "").strip(),
                                    warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
                                    umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),
@@ -1721,6 +1722,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     phonebook.register(app, router, nicht, demo, cfgdir, os.environ.get("VM_HOST_IP", ""))
     postfach.register(app, an)
     portal.register(app, router, demo, cfgdir)
+    eigenbuch.register(app, an, app.config["ANGEMELDET"])       # persönliches Telefonbuch je Benutzer
     phoneapp.register(app, router, demo, cfgdir)
     acme.register(app, demo, cfgdir, Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")))
     import push_zentrale                 # B4: Schlüssel des zentralen Push-Dienstes, Überwachung, Ports von außen

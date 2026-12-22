@@ -47,6 +47,9 @@ enum ClientAPI {
         var chat: Bool?
         /// Code „Konferenz“ (gehaltene Gespräche zusammenschalten, *3); leer oder fehlt: gibt es nicht
         var konferenz: String?
+        /// Klingelton, den der Benutzer in Telrise für diese Nummer gewählt hat (leer: Ton der App)
+        struct Klingelton: Decodable { var name: String?; var id: String? }
+        var klingelton: Klingelton?
         /// Nur mit gekoppeltem zweiten Server
         var server: [Server]?
 
@@ -58,7 +61,7 @@ enum ClientAPI {
             case cmeHost = "cme_host"
             case pushKey = "push_key"
             case pushKeyID = "push_key_id"
-            case chat, server, konferenz
+            case chat, server, konferenz, klingelton
         }
     }
 
@@ -348,6 +351,10 @@ enum ClientAPI {
         try await raw(try request("/client/v1/recordings/\(id)/audio", query: ["ext": ext]))
     }
 
+    static func klingelton(ext: String) async throws -> Data {
+        try await raw(try request("/client/v1/klingelton", query: ["ext": ext]))
+    }
+
     static func deleteRecording(ext: String, id: String) async throws {
         _ = try await load(try request("/client/v1/recordings/\(id)", query: ["ext": ext], method: "DELETE"),
                            as: ErrorResponse.self)
@@ -428,6 +435,7 @@ enum Provisioning {
                 #endif
                 let changed = s.apply(info: info)
                 ChatModell.shared.setAn(info.chat == true)
+                Klingelton.abgleichen(info, ext: s.extensionNumber)
                 #if os(iOS)
                 let hatSchluessel = PushSchluessel.vorhanden
                 if !(info.pushKey ?? "").isEmpty && !hatSchluessel {

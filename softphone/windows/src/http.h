@@ -32,6 +32,7 @@ HttpResult DeleteVoicemail(const std::string &box, const std::string &folder, co
 HttpResult Recordings();                                 // {"recordings":[{"id","start","duration",...}]}
 HttpResult RecordingAudio(const std::string &id);
 HttpResult DeleteRecording(const std::string &id);
+HttpResult Klingelton();                            // WAV des in Telrise gewählten Klingeltons
 HttpResult Put(const std::string &path, const std::string &jsonBody, int timeoutMs = 6000);
 
 HttpResult Info();                                  // Einstellungen für die App

@@ -6,6 +6,7 @@
 //   Tischtelefon (Modus in den Einstellungen): klingelt → Ablehnen · Annehmen, Gespräch → (Aufnahme) · Halten · Auflegen
 #include "app.h"
 #include "features.h"
+#include "http.h"
 #include "settings.h"
 #include "sip.h"
 #include <dwmapi.h>
@@ -99,6 +100,8 @@ std::wstring CodecText(const std::string &info)
 	return r;
 }
 
+std::wstring g_klingelton;   // Datei des in Telrise gewählten Tons, leer = Ton von Windows
+
 void Ring(bool on)
 {
 	if (on == g_ringing)
@@ -106,6 +109,9 @@ void Ring(bool on)
 	g_ringing = on;
 	if (on) {
 		std::wstring f = L"C:\\Windows\\Media\\Ring01.wav";
+		if (!g_klingelton.empty() &&
+		    PlaySoundW(g_klingelton.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_LOOP | SND_NODEFAULT))
+			return;
 		if (!PlaySoundW(f.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_LOOP | SND_NODEFAULT))
 			PlaySoundW(L"SystemExclamation", nullptr, SND_ALIAS | SND_ASYNC);
 	} else {
@@ -494,6 +500,40 @@ void Create()
 }
 
 } // namespace
+
+void KlingeltonAbgleichen(const std::string &id, const std::string &name)
+{
+	for (char c : id)
+		if (!isxdigit((unsigned char)c))
+			return;
+	if (id.empty()) {
+		g_klingelton.clear();
+		return;
+	}
+	wchar_t tmp[MAX_PATH];
+	GetTempPathW(MAX_PATH, tmp);
+	std::wstring dir = std::wstring(tmp) + L"telrise-media";
+	CreateDirectoryW(dir.c_str(), nullptr);
+	std::wstring file = dir + L"\\klingelton-" + W(id) + L".wav";
+	if (GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES) {
+		g_klingelton = file;
+		return;
+	}
+	RunInBackground([file, name] {
+		HttpResult r = ClientAPI::Klingelton();
+		bool ok = r.ok() && !r.body.empty();
+		if (ok) {
+			FILE *f = _wfopen(file.c_str(), L"wb");
+			ok = f && fwrite(r.body.data(), 1, r.body.size(), f) == r.body.size();
+			if (f) fclose(f);
+			if (!ok) DeleteFileW(file.c_str());
+		}
+		RunOnMain([file, name, ok, r] {
+			if (ok) g_klingelton = file;
+			Log(ok ? "Klingelton: " + name + " übernommen" : "Klingelton nicht geladen: " + r.error);
+		});
+	});
+}
 
 void CallShareMenu(const std::string &callId, POINT screenPt)
 {

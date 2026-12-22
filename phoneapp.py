@@ -1195,6 +1195,19 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         import waehlplan
         return waehlplan.KONFERENZ if ohne_cme and "konferenzen" not in modul.aus(db) else ""
 
+    def klingelton(ext: str) -> dict:
+        """Klingelton dieser Nummer für die Apps ({name, id}); leer: die App nimmt ihren eigenen"""
+        m = app.config.get("MEDIEN")
+        return m["stand"](ext) if m else {}
+
+    @app.get("/client/v1/klingelton")
+    def client_klingelton():
+        m = app.config.get("MEDIEN")
+        ton = m["daten"](ext_arg()) if m else None
+        if ton is None:
+            return jsonify(ok=False, error="Kein eigener Klingelton."), 404
+        return Response(ton, mimetype="audio/wav")
+
     @app.get("/client/v1/info")
     def client_info():
         ext = ext_arg()
@@ -1235,6 +1248,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                                   # vom Administrator erlaubt (Tab Softphone): sonst zeigen die Apps keinen Aufnahme-Knopf
                                   "erlaubt": s.get("aufnahme", True) is not False},
                        chat=app.config["CHAT_AN"](), konferenz=konferenz_code(),
+                       **({"klingelton": klingelton(ext)} if ohne_cme else {}),
                        **(push_key_info(name) if ohne_cme and mob else {}))
 
     @app.get("/client/v1/calls")
@@ -1573,6 +1587,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             eigen = [name, v.get("number", ""), v.get("password", "")]
             if ohne_cme:                 # mit CME fragte das jedes Mal den Router
                 eigen.append([(t["name"], t["leitung"]) for t in tischtelefone(v.get("number", ""))])
+                if ton := klingelton(v.get("number", "")):      # ohne eigenen Ton bleibt der Stand wie vor dem Update
+                    eigen.append(ton)
             h = hashlib.sha256(json.dumps([alle, eigen], sort_keys=True, default=str).encode()).hexdigest()[:16]
             aus[name] = {"stand": h, "nummer": tail(v.get("number", ""))}
         return aus

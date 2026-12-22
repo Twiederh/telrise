@@ -234,6 +234,7 @@ void Sip::Provision(bool thenApply)
 			bool changed = false;
 			if (r.ok()) {
 				changed = g_settings.apply(r.json);
+				KlingeltonAbgleichen(r.json["klingelton"]["id"].s(), r.json["klingelton"]["name"].s());
 				ChatAnAus(r.json["chat"].truthy());   // fehlt das Feld (älteres telrise): aus
 				std::string st = "Von telrise übernommen (" + NowText().substr(11, 5) + ")";
 				if (r.json["mobile_auth"]["password"].s().empty())

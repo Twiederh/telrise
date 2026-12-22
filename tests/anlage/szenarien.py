@@ -6505,6 +6505,37 @@ def n1_rufnummer_am_anschluss(lab):
         ruf("PUT", "/api/anlage/anschluss/22", {"name": "Küche", "standort": 1, "abgehend": "", "rufnummer": "", "leitung": 1})
 
 
+@amtslauf
+def n2_persoenliches_telefonbuch(lab):
+    """Benutzer „admin“ hat 21. Sein persönliches Telefonbuch benennt den Anrufer vom Amt nur an 21: Bei der Gruppe 30
+    (21 und 22) steht der Name im From von LABa, bei LABc nicht. Ebenso ein interner Anrufer (22) an 21"""
+    a, c = lab.phone("LABa"), lab.phone("LABc")
+    ruf("PUT", "/api/users/admin", {"numbers": ["21"]})
+    try:
+        for nr, name in (("0170 1234567", "Tante Erna"), ("22", "Koch")):
+            ruf("POST", "/api/eigen/telefonbuch", {"number": nr, "name": name})
+        time.sleep(1)
+        amt_ruft(NR2)
+        ra, rc = a.wait_incoming(), c.wait_incoming()
+        check(ra and rc, "nicht beide klingeln")
+        fa, fc = ra.invite.header("from"), rc.invite.header("from")
+        check("Tante Erna" in fa and "+491701234567" in fa, f"LABa: {fa}")
+        check("Tante Erna" not in fc, f"LABc: {fc}")
+        ra.answer()
+        echo(ra)
+        ra.hangup()
+        warten(lambda: amt_gespraeche() == 0, "das Amt hat das Gespräch noch", 5)
+        d = c.call("21")
+        ra = a.wait_incoming()
+        check(ra and "Koch" in ra.invite.header("from"), f"intern: {ra and ra.invite.header('from')}")
+        c.cancel(d)
+        return f"ok, {fa.split('<')[0].strip()} / {fc.split('<')[0].strip() or 'ohne Namen'}"
+    finally:
+        for e in ruf("GET", "/api/eigen/telefonbuch")["eintraege"]:
+            ruf("DELETE", f"/api/eigen/telefonbuch/{e['id']}")
+        ruf("PUT", "/api/users/admin", {"numbers": []})
+
+
 # ---------- SIP-Trace (T) ----------
 def trace_start(art: str, ziel: str, minuten: int = 5) -> str:
     trace_aus()

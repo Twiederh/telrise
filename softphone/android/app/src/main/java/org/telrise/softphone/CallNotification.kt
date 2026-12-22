@@ -22,6 +22,8 @@ import androidx.core.app.Person
 object CallNotification {
     /** Neuer Kanal mit Klingelton (der Ton eines Kanals lässt sich nach dem Anlegen nicht mehr ändern). */
     private const val CHANNEL = "calls"
+    /** Anruf mit eigenem Klingelton aus Telrise: Den spielt die App (Klingelton.kt), der Kanal selbst ist stumm. */
+    private const val CHANNEL_EIGEN = "calls-eigen"
 
     const val ACTION_ANSWER = "org.telrise.softphone.ANSWER"
     const val ACTION_DECLINE = "org.telrise.softphone.DECLINE"
@@ -49,6 +51,18 @@ object CallNotification {
         nm.createNotificationChannel(ch)
         // alter Kanal ohne Klingelton (nur Push) wird nicht mehr gebraucht
         nm.deleteNotificationChannel("incoming")
+    }
+
+    private fun ensureChannelEigen(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CHANNEL_EIGEN) != null) return
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_EIGEN, "Eingehende Anrufe (Ton aus Telrise)",
+            NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Anrufe mit dem in Telrise gewählten Klingelton"
+            setSound(null, null)
+            enableVibration(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        })
     }
 
     /** "sip:+49…@host" → "+49…"; bei Namen die ganze Adresse (name@example.de), damit der Rückruf dorthin geht */
@@ -88,7 +102,9 @@ object CallNotification {
             flags
         )
         val caller = Person.Builder().setName(name).setImportant(true).build()
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
+        val eigen = Klingelton.start(ctx, callId)
+        if (eigen) ensureChannelEigen(ctx)
+        val n = NotificationCompat.Builder(ctx, if (eigen) CHANNEL_EIGEN else CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
             .setContentTitle("Eingehender Anruf")
             .setContentText(name)
@@ -109,6 +125,7 @@ object CallNotification {
     }
 
     fun cancel(ctx: Context, callId: String) {
+        Klingelton.stopp(callId)
         NotificationManagerCompat.from(ctx).cancel(callId.hashCode())
     }
 

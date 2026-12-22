@@ -829,19 +829,28 @@ final class SIPManager: ObservableObject {
         updateRinger()
     }
 
+    /// Anderer Klingelton aus Telrise: gilt ab dem nächsten Anruf
+    func klingeltonGeaendert() {
+        #if os(macOS)
+        if ringPlayer?.isPlaying != true { ringPlayer = nil }
+        #else
+        CallKitProvider.shared.klingeltonSetzen()
+        #endif
+    }
+
     private func updateRinger() {
         #if os(macOS)   // iOS: CallKit klingelt
         let ringing = ringerEnabled && !ringerQuiet && entries.values.contains { $0.incoming && $0.state == .IncomingReceived }
         if ringing {
             if ringPlayer == nil {
-                ringPlayer = try? AVAudioPlayer(data: Self.ringTone)
+                ringPlayer = Klingelton.datei.flatMap { try? AVAudioPlayer(contentsOf: $0) } ?? (try? AVAudioPlayer(data: Self.ringTone))
                 ringPlayer?.numberOfLoops = -1
                 ringPlayer?.volume = 0.6
             }
             if ringPlayer?.isPlaying == false { ringPlayer?.play() }
         } else if ringPlayer?.isPlaying == true {
             ringPlayer?.stop()
-            ringPlayer?.currentTime = 0
+            ringPlayer = nil                 // beim nächsten Anruf neu, vielleicht mit einem anderen Ton
         }
         #endif
     }

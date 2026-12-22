@@ -6,6 +6,7 @@ und Tönen wie mit CME (media.py), Anpassungen als Regeln wie phonecfg.py (Dokum
 Wird aus cisco_web.register eingehängt; Oberfläche: static/cisco_dateien.js."""
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import re
@@ -24,6 +25,9 @@ import phonecfg
 from phoneapp import AppError
 
 WALL_DIR = "Desktops/800x480x24"
+APP_DIR = "Klingeltoene-Apps"           # dieselben Töne in besserer Qualität für die Softphones (WAV)
+EIGEN = "medien-eigen"                  # {"von": {<datei>: <benutzer>}, "ton": {<anschluss>: <datei>}, "gesperrt": bool}
+MAX_JE_BENUTZER = 20
 WALL_KOPF = "<CiscoIPPhoneImageList>"
 RE_DATEI = re.compile(r"^[A-Za-z0-9_.\-]{1,80}$")
 RE_LOCALE = re.compile(r"^CME-locale-([a-z]{2})_([A-Z]{2})-([A-Za-z_]{2,40})-[A-Za-z0-9_.\-]+\.tar$")
@@ -109,6 +113,94 @@ def register(app, ctx: dict) -> None:
             raise AppError(f"Datei zu groß (höchstens {grenze // 1048576} MB).")
         return f.filename, daten
 
+    # ---------------- Wem gehört was, Klingelton der Softphones ----------------
+
+    def eigen() -> dict:
+        d = db.get(EIGEN, {})
+        d.setdefault("von", {})
+        d.setdefault("ton", {})
+        return d
+
+    def ich() -> dict:
+        f = app.config.get("ANGEMELDET")
+        return (f() if f else None) or {"admin": True, "key": ""}
+
+    def platz_pruefen() -> None:
+        u = ich()
+        if not u.get("admin") and sum(v == u.get("key") for v in eigen()["von"].values()) >= MAX_JE_BENUTZER:
+            raise AppError(f"Höchstens {MAX_JE_BENUTZER} eigene Dateien, bitte zuerst eine löschen.")
+
+    def merken(datei: str) -> None:
+        d = eigen()
+        d["von"][datei] = ich().get("key") or ""
+        db.put(EIGEN, d)
+
+    def vergessen(datei: str) -> None:
+        d = eigen()
+        d["von"].pop(datei, None)
+        d["ton"] = {n: t for n, t in d["ton"].items() if t != datei}
+        db.put(EIGEN, d)
+
+    def app_ton(datei: str) -> bytes | None:
+        """WAV für die Softphones: die gute Fassung, bei älteren Tönen die des Telefons mit einer Pause dahinter"""
+        o = ordner()
+        try:
+            return (o / APP_DIR / f"{Path(datei).stem}.wav").read_bytes()
+        except OSError:
+            pass
+        try:
+            return media.ulaw_to_wav((o / datei).read_bytes() + b"\xff" * (2 * media.RING_RATE))
+        except OSError:
+            return None
+
+    kennungen: dict[str, tuple] = {}
+
+    def ton_stand(nummer: str) -> dict:
+        """Klingelton der Softphones dieser Nummer: {name, id} oder {} (Ton der App). id ändert sich mit dem Inhalt"""
+        datei = eigen()["ton"].get(nummer, "")
+        if not datei:
+            return {}
+        o = ordner()
+        p = next((x for x in (o / APP_DIR / f"{Path(datei).stem}.wav", o / datei) if x.is_file()), None)
+        if p is None:
+            return {}
+        s = p.stat()
+        marke = (str(p), s.st_mtime_ns, s.st_size)
+        if kennungen.get(datei, (None,))[0] != marke:
+            kennungen[datei] = (marke, hashlib.sha256(p.read_bytes()).hexdigest()[:12])
+        name = next((r["display"] for r in ring_listen()["RingList.xml"] if r["file"] == datei), Path(datei).stem)
+        return {"name": name, "id": kennungen[datei][1]}
+
+    def ton_daten(nummer: str) -> bytes | None:
+        datei = eigen()["ton"].get(nummer, "")
+        return app_ton(datei) if datei else None
+
+    @app.put("/api/eigen/klingelton/<nummer>")
+    def eigen_klingelton(nummer):
+        datei = str((request.get_json(force=True) or {}).get("datei") or "")
+        if not re.fullmatch(r"[0-9]{1,20}", nummer):
+            raise AppError("Unbekannte Nummer.")
+        if datei and not any(r["file"] == datei for r in ring_listen()["RingList.xml"]):
+            raise AppError("Unbekannter Klingelton.")
+        if datei and app_ton(datei) is None:
+            raise AppError("Dieser Klingelton liegt nicht auf dem Server.")
+        with sperre:
+            d = eigen()
+            d["ton"].pop(nummer, None)
+            if datei:
+                d["ton"][nummer] = datei
+            db.put(EIGEN, d)
+        return jsonify(ok=True)
+
+    @app.put("/api/cisco/medien/benutzer")
+    def cisco_medien_benutzer():
+        an = (request.get_json(force=True) or {}).get("an")
+        if not isinstance(an, bool):
+            raise AppError("an fehlt.")
+        with sperre:
+            db.put(EIGEN, {**eigen(), "gesperrt": not an})
+        return jsonify(ok=True)
+
     # ---------------- Hintergrundbilder ----------------
 
     def wall_liste() -> list[dict]:
@@ -128,14 +220,25 @@ def register(app, ctx: dict) -> None:
                 aus[n] = media.parse_ring_list(_lesen(p))
         return aus
 
+    def medien_liste() -> dict:
+        o, von, wer = ordner(), eigen()["von"], ich()
+
+        def wem(datei: str) -> dict:
+            v = von.get(datei, "")
+            return {"eigen": bool(v) and v == wer.get("key"), **({"von": v} if wer.get("admin") else {})}
+        walls = [{"name": Path(w["file"]).stem, "datei": w["file"], "thumb": w["thumb"], **wem(w["file"]),
+                  "da": (o / WALL_DIR / w["file"]).is_file()} for w in wall_liste()]
+        rings = [{"name": r["display"], "datei": r["file"], "da": (o / r["file"]).is_file(), **wem(r["file"])}
+                 for r in ring_listen()["RingList.xml"]]
+        return {"hintergruende": walls, "klingeltoene": rings}
+
+    app.config["MEDIEN"] = {"liste": medien_liste, "erlaubt": lambda: not eigen().get("gesperrt"),
+                            "von": lambda datei: eigen()["von"].get(datei) or None,
+                            "ton": lambda nummer: eigen()["ton"].get(nummer, ""), "stand": ton_stand, "daten": ton_daten}
+
     @app.get("/api/cisco/medien")
     def cisco_medien():
-        o = ordner()
-        walls = [{"name": Path(w["file"]).stem, "datei": w["file"], "thumb": w["thumb"],
-                  "da": (o / WALL_DIR / w["file"]).is_file()} for w in wall_liste()]
-        rings = [{"name": r["display"], "datei": r["file"], "da": (o / r["file"]).is_file()}
-                 for r in ring_listen()["RingList.xml"]]
-        return jsonify(ok=True, hintergruende=walls, klingeltoene=rings)
+        return jsonify(ok=True, **medien_liste(), benutzer=not eigen().get("gesperrt"))
 
     @app.get("/api/cisco/medien/bild/<name>")
     def cisco_bild(name):
@@ -159,6 +262,7 @@ def register(app, ctx: dict) -> None:
         except media.MediaError as e:
             raise AppError(str(e)) from None
         with sperre:
+            platz_pruefen()
             liste = wall_liste()
             if any(Path(w["file"]).stem.lower() == slug.lower() for w in liste):
                 raise AppError(f"Ein Hintergrundbild „{slug}“ gibt es schon.")
@@ -166,6 +270,7 @@ def register(app, ctx: dict) -> None:
             _schreiben(ordner() / WALL_DIR / f"{slug}_thumb.png", klein)
             liste.append({"image": f"TFTP:{WALL_DIR}/{slug}_thumb.png", "url": f"TFTP:{WALL_DIR}/{slug}.png"})
             wall_schreiben(liste)
+            merken(f"{slug}.png")
         print(f"Cisco: Hintergrundbild {slug} abgelegt", flush=True)
         return jsonify(ok=True, name=slug, size=len(voll))
 
@@ -182,6 +287,7 @@ def register(app, ctx: dict) -> None:
                 for n in (w["file"], w["thumb"]):
                     if RE_DATEI.match(n) and not any(n in (x["file"], x["thumb"]) for x in liste if x not in treffer):
                         (ordner() / WALL_DIR / n).unlink(missing_ok=True)
+            vergessen(datei)
         return jsonify(ok=True)
 
     @app.post("/api/cisco/klingelton")
@@ -196,14 +302,17 @@ def register(app, ctx: dict) -> None:
             raise AppError("Start: Sekunden als Zahl.") from None
         datei = (media.slugify(anzeige) or "Ton") + ".raw"
         try:
-            roh = media.convert_ringtone(daten, dateiname, start)
+            roh, wav = media.convert_ringtone(daten, dateiname, start), media.app_klingelton(daten, dateiname, start)
         except media.MediaError as e:
             raise AppError(str(e)) from None
         with sperre:
+            platz_pruefen()
             listen = ring_listen()
             if (ordner() / datei).exists() or any(r["file"].lower() == datei.lower() for r in listen["RingList.xml"]):
                 raise AppError(f"Einen Klingelton {datei} gibt es schon.")
             _schreiben(ordner() / datei, roh)
+            _schreiben(ordner() / APP_DIR / f"{Path(datei).stem}.wav", wav)
+            merken(datei)
             for n, liste in listen.items():
                 _schreiben(ordner() / n, media.build_ring_list(liste + [{"display": anzeige, "file": datei}]))
         print(f"Cisco: Klingelton {datei} abgelegt", flush=True)
@@ -218,6 +327,8 @@ def register(app, ctx: dict) -> None:
             roh = (ordner() / datei).read_bytes()
         except OSError:
             raise AppError("Klingelton fehlt.") from None
+        if request.args.get("app"):
+            return Response(app_ton(datei), mimetype="audio/wav")
         return Response(media.ulaw_to_wav(roh), mimetype="audio/wav")
 
     @app.delete("/api/cisco/klingelton/<datei>")
@@ -232,6 +343,8 @@ def register(app, ctx: dict) -> None:
                     _schreiben(ordner() / n, media.build_ring_list([r for r in liste if r["file"] != datei]))
             if datei.lower().endswith(".raw"):
                 (ordner() / datei).unlink(missing_ok=True)
+                (ordner() / APP_DIR / f"{Path(datei).stem}.wav").unlink(missing_ok=True)
+            vergessen(datei)
         return jsonify(ok=True)
 
     # ---------------- Telefon-Firmware ----------------

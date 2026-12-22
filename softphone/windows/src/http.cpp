@@ -290,6 +290,11 @@ HttpResult RecordingAudio(const std::string &id)
 	return Download("/client/v1/recordings/" + UrlEncode(id) + "/audio", { { "ext", Ext() } });
 }
 
+HttpResult Klingelton()
+{
+	return Download("/client/v1/klingelton", { { "ext", Ext() } });
+}
+
 HttpResult DeleteRecording(const std::string &id)
 {
 	return Delete("/client/v1/recordings/" + UrlEncode(id), { { "ext", Ext() } });

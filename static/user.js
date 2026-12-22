@@ -191,10 +191,12 @@
         <table><thead><tr><th>Rufnummer</th><th>Name</th><th>Anrufe</th><th>Zuletzt</th><th></th></tr></thead><tbody id="u-pb-rows"></tbody></table>`;
       $("#u-pb-q").addEventListener("input", (e) => { pbFilter = e.target.value; renderPb(); });
     }
+    const darf = U.zentral_aendern;          // sonst pflegt es nur der Administrator
+    $("#u-pbadd").hidden = !darf;
     $("#u-pb-rows").innerHTML = rows.map(e => `<tr><td class="mono">${esc(e.number)}</td>
-      <td><input data-pbname="${esc(e.id)}" value="${esc(e.name)}" placeholder="Name eintragen" maxlength="60" style="max-width:280px"></td>
+      <td>${darf ? `<input data-pbname="${esc(e.id)}" value="${esc(e.name)}" placeholder="Name eintragen" maxlength="60" style="max-width:280px">` : esc(e.name)}</td>
       <td>${esc(e.calls || 0)}</td><td>${fmtTime(e.last)}</td>
-      <td><button class="small danger" data-pbdel="${esc(e.id)}">Löschen</button></td></tr>`).join("")
+      <td>${darf ? `<button class="small danger" data-pbdel="${esc(e.id)}">Löschen</button>` : ""}</td></tr>`).join("")
       || `<tr><td colspan="5" class="empty">${all.length ? "Keine Treffer." : "Noch keine Einträge."}</td></tr>`;
   }
 
@@ -387,6 +389,14 @@
     err.style.display = j.error ? "block" : "none";
     err.textContent = j.error || "";
     renderVm(); renderRec(); renderFax(); renderSd(); renderTel(); renderVe(); renderPb(); ladeBz(); ladeUm();
+    if (U.eigenbuch) {                        // ohne CME: persönliches Telefonbuch, Klingeltöne (static/eigenes.js)
+      if (!window.EIGENES) await new Promise((fertig) => {
+        const s = document.createElement("script");
+        s.src = "/static/eigenes.js"; s.onload = s.onerror = fertig;
+        document.body.append(s);
+      });
+      window.EIGENES?.(U, load);
+    }
     clearTimeout(poll);
     if (U.fax.enabled && U.fax.sent.some(x => x.status === "calling")) poll = setTimeout(load, 5000);
   }

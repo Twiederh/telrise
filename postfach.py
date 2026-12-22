@@ -48,6 +48,8 @@ def register(app, an) -> None:
                 m["caller"] = m["caller_name"] = ""   # unterdrückt: "anonymous", "Unknown"
             elif not m["caller_name"] and buch:
                 m["caller_name"] = buch["name"](m["caller"]) or ""
+            if m["caller"] and app.config.get("EIGENBUCH"):
+                m["caller_name"] = app.config["EIGENBUCH"]["name"](box, m["caller"]) or m["caller_name"]
             out.append({**m, "file": "m" + m["id"]})
         return out
 

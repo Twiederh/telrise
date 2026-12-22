@@ -275,7 +275,7 @@
     const bild = (n) => `/api/cisco/medien/bild/${encodeURIComponent(n)}`;
     h.innerHTML = `<h2>Hintergrundbilder <span class="count">(${M.hintergruende.length})</span></h2>
       <div class="walls">${M.hintergruende.map(w => `<div class="wall"><div class="img">${w.da ? `<img src="${bild(w.thumb)}" alt="" loading="lazy">` : "fehlt"}</div>
-        <div class="cap"><span title="${esc(w.datei)}">${esc(w.name)}</span>
+        <div class="cap"><span title="${esc(w.datei)}${w.von ? ` von ${esc(w.von)}` : ""}">${esc(w.name)}</span>
           <a class="small" href="${bild(w.datei)}" target="_blank" title="Groß ansehen">↗</a>
           <button class="small danger" data-ch-weg="${esc(w.datei)}" title="Löschen">✕</button></div></div>`).join("")
         || `<div class="muted">Noch keine Hintergrundbilder.</div>`}</div>
@@ -288,7 +288,7 @@
           <div class="actions"><button class="primary" type="submit">Hochladen</button></div><div class="msg"></div></form></div>`;
     r.innerHTML = `<h2>Klingeltöne <span class="count">(${M.klingeltoene.length})</span></h2>
       <table><thead><tr><th>Name</th><th>Datei</th><th>Anhören</th><th></th></tr></thead><tbody>
-      ${M.klingeltoene.map(t => `<tr><td>${esc(t.name)}</td><td class="mono" style="font-size:12px">${esc(t.datei)}${t.da ? "" : " " + badge("bad", "fehlt")}</td>
+      ${M.klingeltoene.map(t => `<tr><td>${esc(t.name)}${t.von ? ` <span class="muted">von ${esc(t.von)}</span>` : ""}</td><td class="mono" style="font-size:12px">${esc(t.datei)}${t.da ? "" : " " + badge("bad", "fehlt")}</td>
         <td>${t.da && /\.raw$/i.test(t.datei) ? `<button class="small" data-ck-hoeren="${esc(t.datei)}">▶</button>` : ""}</td>
         <td><button class="small danger" data-ck-weg="${esc(t.datei)}">Löschen</button></td></tr>`).join("")
         || `<tr><td colspan="4" class="empty">Noch keine Klingeltöne.</td></tr>`}</tbody></table>
@@ -298,8 +298,14 @@
           <div><label>Name am Telefon</label><input name="name" maxlength="40" placeholder="aus dem Dateinamen"></div>
           <div><label>Start ab Sekunde</label><input name="start" type="number" min="0" step="0.1" value="0" style="width:90px"></div></div>
           <div class="hint">Wird auf das Cisco-Format umgerechnet (8 kHz, µ-law, mono) und auf höchstens 2 Sekunden gekürzt;
-            das Telefon spielt ihn in Schleife. Am Telefon unter Einstellungen → Klingelton auswählen.</div>
-          <div class="actions"><button class="primary" type="submit">Hochladen</button></div><div class="msg"></div></form></div>`;
+            das Telefon spielt ihn in Schleife. Am Telefon unter Einstellungen → Klingelton auswählen. Die Softphones bekommen bis zu
+            28 Sekunden in besserer Qualität; welchen Ton sie nehmen, wählt jeder Benutzer auf seiner Seite.</div>
+          <div class="actions"><button class="primary" type="submit">Hochladen</button></div><div class="msg"></div></form>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="cm-benutzer" ${M.benutzer ? "checked" : ""}> Benutzer dürfen eigene Klingeltöne und Hintergrundbilder hochladen (höchstens 20 je Benutzer, für alle auswählbar)</label></div>`;
+    $("#cm-benutzer").addEventListener("change", async (e) => {
+      const j = await api("/api/cisco/medien/benutzer", { method: "PUT", body: JSON.stringify({ an: e.target.checked }) });
+      if (!j.ok) { e.target.checked = !e.target.checked; alert(j.error || "Fehler"); }
+    });
   }
 
   // ---------------- Laden ----------------

@@ -56,6 +56,7 @@ class Daten:
     umleitungen: dict = field(default_factory=dict)     # Rufumleitung je Anschluss (umleitung.py)
     wahlrechte: dict = field(default_factory=dict)      # Wahlberechtigung je Anschluss, fehlt = unbeschränkt
     telefonbuch: list | tuple = ()  # (Rufnummer, Name) aus dem Telefonbuch für „Namen beim Klingeln“
+    buecher: dict = field(default_factory=dict)         # persönliche Telefonbücher (eigenbuch.py): Anschluss -> [(Rufnummer, Name)]
     ki_nummer: str = ""             # interne Nummer des KI-Empfangs (z. B. für eine Türklingel), leer = keine
     ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn telrise nicht antwortet)
     fuer_nummer: str = "durchwahl"  # Anruf auf fremde Rufnummer: durchwahl (700) | ganz (+496109508700) | aus
@@ -338,6 +339,23 @@ def von_jitsi(d: Daten) -> list[str]:
     return out + ["exten => _X!,1,Hangup(1)", "exten => s,1,Hangup(1)", "exten => jitsi,1,Hangup(1)"]
 
 
+def buch_nummer(d: Daten, nummer: str) -> str:
+    """Nummer eines persönlichen Telefonbuchs, wie sie beim Klingeln ankommt: intern unverändert, sonst +49…, "" = unlesbar"""
+    nr = re.sub(r"[^0-9+]", "", str(nummer))
+    if any(nr == x["nummer"] for x in [*d.anschluesse, *d.gruppen]):
+        return nr
+    return e164(nr, next((s["vorwahl"] for s in d.standorte if s["vorwahl"]), ""))
+
+
+def buch_eintraege(d: Daten, buch: list) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for nummer, name in buch:
+        nr, name = buch_nummer(d, nummer), text(name)
+        if nr and name:
+            out.setdefault(nr, name)
+    return out
+
+
 def telefonbuch(d: Daten) -> dict[str, str]:
     """Rufnummer +49… -> Name; nicht lesbare Nummern fallen weg, bei doppelten gilt der erste Eintrag"""
     vorwahl = next((s["vorwahl"] for s in d.standorte if s["vorwahl"]), "")
@@ -431,6 +449,11 @@ def extensions(d: Daten) -> str:
     if buch:
         out += ["", "; Namen beim Klingeln (Telefonbuch), angesprungen aus [herein]", "[telefonbuch]",
                 *(f"exten => {nr},1,Set(CALLERID(name)={name})\n same => n,Return()" for nr, name in buch.items())]
+    # Name am Kanal zum Gerät: gilt nur an diesem Anschluss, auch wenn eine Gruppe klingelt. x: leere Nummer ist kein Eintrag
+    for a in d.anschluesse:
+        if eigen := buch_eintraege(d, d.buecher.get(a["nummer"], [])):
+            out += ["", "; persönliches Telefonbuch, angesprungen aus [zum-geraet]", f"[buch-{a['nummer']}]",
+                    *(f"exten => x{nr},1,Set(CONNECTEDLINE(name,i)=${{FUERNR}}{name})\n same => n,Return()" for nr, name in eigen.items())]
     out += ["", "; eingeschaltete Postfächer", "[postfach]", *(f"exten => {n},1,Return()" for n in faecher)]
     out += ["", "; Nummer und Name am Kanal eines Anschlusses, für den Anrufer und den Angerufenen", "[anschluss]"]
     for a in d.anschluesse:
@@ -510,8 +533,10 @@ def extensions(d: Daten) -> str:
     if fuer and d.fuer_nummer in ("durchwahl", "ganz"):
         out += ["", "; Anrufe von draußen auf diese Rufnummern: Name mit der Durchwahl davor", "[fuer-nummer]"]
         for e in fuer:
+            davor = e[-3:] if d.fuer_nummer == "durchwahl" else e
             out += [f"exten => {e},1,ExecIf($[${{LEN(${{CALLERID(name)}})}} = 0]?Set(CALLERID(name)=${{CALLERID(num)}}))",
-                    f" same => n,Set(CALLERID(name)={e[-3:] if d.fuer_nummer == 'durchwahl' else e}: ${{CALLERID(name)}})", " same => n,Return()"]
+                    f" same => n,Set(CALLERID(name)={davor}: ${{CALLERID(name)}})",
+                    *([f" same => n,Set(__FUERNR={davor}: )"] if d.buecher else []), " same => n,Return()"]
     if kinr := [r["e164"] for r in d.rufnummern if ki_ziel(r["ziel"])[0]]:
         # herein: Gespräche mit dem Assistenten werden nie aufgezeichnet, auch nicht das Durchstellen danach
         out += ["", "; Rufnummern mit dem KI-Empfang als Ziel", "[kiziel]", *(f"exten => {e},1,Return()" for e in kinr)]

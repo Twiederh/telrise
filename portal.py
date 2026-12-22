@@ -56,6 +56,8 @@ def speichern(app, db, d: dict) -> None:
     f = app.config.get("SIP_ALIASES")
     if f:
         f()
+    if app.config.get("EIGENBUCH"):         # Anschlüsse eines Benutzers geändert: sein Telefonbuch zieht mit
+        app.config["EIGENBUCH"]["benutzer_geaendert"]()
 
 
 def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
@@ -72,6 +74,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         auth = app.config.get("AUTH") or {}
         f = auth.get("whoami")
         return f() if f else {"admin": True, "key": "", "name": ""}
+
+    app.config["ANGEMELDET"] = me
 
     def sip_domains() -> list[str]:
         f = app.config.get("SIP_DOMAINS")
@@ -155,6 +159,22 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def always(m, nums):  # noqa: ARG001
         return True
 
+    def zentral_erlaubt() -> bool:
+        """Dürfen Benutzer das zentrale Telefonbuch ändern? (Tab Telefonbuch, ab Werk ja)"""
+        return bool(pb().get("benutzer") and pb()["benutzer"]())
+
+    def chk_buch(m, nums):  # noqa: ARG001
+        return zentral_erlaubt()
+
+    def medien():
+        return app.config.get("MEDIEN") or {}
+
+    def chk_medien(m, nums):  # noqa: ARG001
+        return bool(medien()) and medien()["erlaubt"]()
+
+    def chk_medium(m, nums):  # noqa: ARG001
+        return bool(medien()) and medien()["von"](m.group(1)) == (me() or {}).get("key")
+
     def chk_nummer(m, nums):
         """Besetztanzeige: die Nummer im Pfad gehört dem Benutzer (letzte 8 Ziffern wie phoneapp.tail)"""
         n = praesenz_normal(m.group(1))
@@ -174,9 +194,21 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         ("PUT", r"/api/phonebook/speeddials/([^/]{1,60})", chk_pool),
         ("POST", r"/api/cisco/neustart/([^/]{1,60})", chk_geraet),
         ("PUT", r"/api/voicemail/mein/([0-9]{1,20})", chk_nummer),
-        ("POST", r"/api/phonebook/entries", always),
-        ("PUT", r"/api/phonebook/entries/[0-9A-Za-z]{1,40}", always),
-        ("DELETE", r"/api/phonebook/entries/[0-9A-Za-z]{1,40}", always),
+        ("POST", r"/api/phonebook/entries", chk_buch),
+        ("PUT", r"/api/phonebook/entries/[0-9A-Za-z]{1,40}", chk_buch),
+        ("DELETE", r"/api/phonebook/entries/[0-9A-Za-z]{1,40}", chk_buch),
+        # persönliches Telefonbuch (eigenbuch.py): immer nur das eigene
+        ("GET", r"/api/eigen/telefonbuch", always),
+        ("POST", r"/api/eigen/telefonbuch(?:/import)?", always),
+        ("PUT", r"/api/eigen/telefonbuch/[0-9a-f]{1,40}", always),
+        ("DELETE", r"/api/eigen/telefonbuch/[0-9a-f]{1,40}", always),
+        # Hintergründe und Klingeltöne (cisco_medien.py): löschen nur eigene
+        ("GET", r"/api/cisco/medien", always),
+        ("GET", r"/api/cisco/medien/bild/[^/]{1,80}", always),
+        ("GET", r"/api/cisco/klingelton/[^/]{1,80}", always),
+        ("POST", r"/api/cisco/(?:hintergrund|klingelton)", chk_medien),
+        ("DELETE", r"/api/cisco/(?:hintergrund|klingelton)/([^/]{1,80})", chk_medium),
+        ("PUT", r"/api/eigen/klingelton/([0-9]{1,20})", chk_nummer),
         # Reservierungen: Der Server zeigt und löscht für Benutzer nur eigene; Räume freigeben darf nur der Administrator
         ("GET", r"/api/reservierung", always),
         ("POST", r"/api/reservierung", always),
@@ -318,6 +350,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 out["error"] = f"Aufzeichnungen: {type(e).__name__}: {e}"
         if pb().get("entries"):
             out["phonebook"] = sorted(pb()["entries"](), key=lambda e: (bool(e.get("name")), -e.get("last", 0)))
+        out["zentral_aendern"] = bool(u.get("admin")) or zentral_erlaubt()
+        if app.config.get("EIGENBUCH"):         # ohne CME
+            out["eigenbuch"] = app.config["EIGENBUCH"]["eintraege"]()
+        if medien():
+            mit_app = {str(v.get("number") or "") for v in (app.config.get("PHONEAPP_MOBILE") or {"mobiles": dict})["mobiles"]().values()
+                       if v.get("art") != "telefon"}
+            out["medien"] = {**medien()["liste"](), "hochladen": bool(u.get("admin")) or medien()["erlaubt"](),
+                             "app": {n: medien()["ton"](n) for n in nums if n in mit_app}}
         return jsonify(out)
 
     # ---------------- Administration: Zuordnung Benutzer -> Rufnummern ----------------

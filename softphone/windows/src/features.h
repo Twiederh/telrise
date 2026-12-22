@@ -19,6 +19,8 @@ void RecordingTrack(const std::string &ext, const std::string &localCallId);
 void RecordingStop();
 const RecState &RecordingState();
 void RecordingToggle();
+// Klingelton, den der Benutzer in Telrise für seine Nummer gewählt hat (id, name aus /client/v1/info; leer: Ton von Windows)
+void KlingeltonAbgleichen(const std::string &id, const std::string &name);
 std::wstring RecordingsFolder();   // Musik\Telrise Softphone Aufnahmen
 
 // --- Voicemail und Aufnahmen (ui_media.cpp), wie MediaLibrary.swift ---

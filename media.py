@@ -133,6 +133,44 @@ def ulaw_to_wav(raw: bytes) -> bytes:
     return buf.getvalue()
 
 
+APP_RATE = 22050
+APP_SEKUNDEN = 28       # iOS spielt eigene Töne nur bis 30 s
+
+
+def app_klingelton(data: bytes, filename: str = "", start: float = 0.0) -> bytes:
+    """Beliebige Audio-/Videodatei -> WAV (16 Bit, mono, höchstens 30 s) für die Softphones; sie spielen es in Schleife"""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise MediaError("ffmpeg fehlt auf dem Server.")
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, "in" + (re.sub(r"[^.A-Za-z0-9]", "", os.path.splitext(filename or "")[1])[:8] or ".bin"))
+        with open(src, "wb") as f:
+            f.write(data)
+        cmd = [ffmpeg, "-v", "error", "-y", *(["-ss", f"{start:.2f}"] if start > 0 else []), *NUR_TON, "-i", src, "-vn", "-t", str(APP_SEKUNDEN),
+               "-ac", "1", "-ar", str(APP_RATE), "-f", "s16le", "-"]
+        try:
+            res = subprocess.run(cmd, capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            raise MediaError("Umrechnen hat zu lange gedauert.") from None
+    if res.returncode != 0 or not res.stdout:
+        raise MediaError("Die Datei enthält keine lesbare Tonspur.")
+    pcm = res.stdout[: len(res.stdout) // 2 * 2]
+    if len(pcm) < 6 * APP_RATE * 2:             # kurze Töne nicht ohne Pause aneinanderreihen
+        pcm += bytes(2 * APP_RATE * 2)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(APP_RATE)
+        w.writeframes(pcm)
+    return buf.getvalue()
+
+
+# Hochladen dürfen auch Benutzer: nur echte Tondateien, keine Wiedergabelisten (die könnten Dateien des Servers einlesen)
+NUR_TON = ["-protocol_whitelist", "file", "-format_whitelist",
+           "wav,w64,mp3,aac,flac,ogg,aiff,asf,caf,amr,mov,mp4,m4a,3gp,3g2,mj2,matroska,webm"]
+
+
 def convert_ringtone(data: bytes, filename: str = "", start: float = 0.0) -> bytes:
     """Beliebige Audio-/Videodatei -> Cisco-Klingelton (8 kHz mu-law, max. 16080 Byte)."""
     import array
@@ -147,7 +185,7 @@ def convert_ringtone(data: bytes, filename: str = "", start: float = 0.0) -> byt
         cmd = [ffmpeg, "-v", "error", "-y"]
         if start > 0:
             cmd += ["-ss", f"{start:.2f}"]
-        cmd += ["-i", src, "-vn", "-ac", "1", "-ar", str(RING_RATE), "-f", "s16le", "-"]
+        cmd += [*NUR_TON, "-i", src, "-vn", "-ac", "1", "-ar", str(RING_RATE), "-f", "s16le", "-"]
         try:
             res = subprocess.run(cmd, capture_output=True, timeout=60)
         except subprocess.TimeoutExpired:

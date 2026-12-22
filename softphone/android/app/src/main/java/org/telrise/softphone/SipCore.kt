@@ -423,6 +423,7 @@ object SipCore {
         if (beide.size == 2) (beide.firstOrNull { it.host == gwHost } ?: beide[0]).domain.takeIf { it.isNotEmpty() }?.let { s.cmeHost = it }
         s.aufnahmeErlaubt = info.optJSONObject("recording")?.optBoolean("erlaubt", true) ?: true
         s.konferenzCode = info.optString("konferenz")
+        Klingelton.abgleichen(appContext, s, info)
         info.optJSONObject("gateway")?.let { gw ->
             gw.optString("host").takeIf { it.isNotEmpty() }?.let {
                 s.gatewayHost = it
@@ -565,6 +566,7 @@ object SipCore {
             post("Mikrofon-Berechtigung fehlt – Annehmen nicht möglich")
             return
         }
+        Klingelton.stopp(id)
         andereHalten(id)
         val video = Settings(appContext).video
         bg.execute { TelriseSipNative.nativeAnswerVideo(id, video) }

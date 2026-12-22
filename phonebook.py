@@ -217,6 +217,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
         s.setdefault("ring_names", False)   # Namen beim Klingeln (SIP-Profil)
         s.setdefault("profile", 95)
         s.setdefault("lookup", False)
+        s.setdefault("benutzer", True)      # Benutzer dürfen Einträge anlegen, ändern und löschen
         s.setdefault("lookup_url", LOOKUP_URL)
         return d
 
@@ -267,7 +268,8 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
         cfg = router.show("show running-config | section voice register")
         return parse_pools(cfg, parse_dns(cfg))
 
-    app.config["PHONEBOOK"] = {"name": name_for, "entries": lambda: load()["entries"], "pools": pools}
+    app.config["PHONEBOOK"] = {"name": name_for, "entries": lambda: load()["entries"], "pools": pools,
+                               "benutzer": lambda: load()["settings"]["benutzer"]}
 
     # ---------------- Rueckwaertssuche ----------------
 
@@ -444,8 +446,13 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     def dir_entries() -> list[tuple[str, str]]:
         out = {}
+        # ohne CME zuerst die persönlichen Einträge der Benutzer dieses Telefons, sie gehen dem zentralen vor
+        eigen = app.config["EIGENBUCH"]["fuer"](app.config["TELEFON_NUMMERN"](request.remote_addr)) if app.config.get("EIGENBUCH") else []
+        for nummer, name in eigen:
+            out[(name, nummer)] = 1
+        da = {key(nummer) for nummer, _ in eigen}
         for e in load()["entries"]:
-            if e.get("name"):
+            if e.get("name") and key(e["number"]) not in da:
                 out[(e["name"], e["number"])] = 1
         try:
             for dn in dns_cache():
@@ -599,6 +606,8 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
         with lock:
             d = load()
             s = d["settings"]
+            if "benutzer" in b:
+                s["benutzer"] = bool(b["benutzer"])
             if "collect" in b:
                 s["collect"] = bool(b["collect"])
             if "peers" in b:

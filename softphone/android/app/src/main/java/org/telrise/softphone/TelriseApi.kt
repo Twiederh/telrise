@@ -75,6 +75,9 @@ object TelriseApi {
     fun audio(s: Settings, pfad: String, ziel: File): Result =
         request(s, "GET", "/client/v1/$pfad/audio?ext=" + enc(s.extension), null, 60_000, ziel)
 
+    fun klingelton(s: Settings, ziel: File): Result =
+        request(s, "GET", "/client/v1/klingelton?ext=" + enc(s.extension), null, 60_000, ziel)
+
     // ---- Aufnahme im Gespräch ----
     fun calls(s: Settings): Result = get(s, "/client/v1/calls?ext=" + enc(s.extension))
     fun aufnehmen(s: Settings, id: String, an: Boolean): Result =
