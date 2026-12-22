@@ -233,8 +233,6 @@
     if (!F) { k.innerHTML = `<h2>Telefon-Firmware</h2><div class="body muted">Lädt …</div>`; return; }
     if (F.ok === false) { k.innerHTML = `<h2>Telefon-Firmware</h2><div class="body bad-text">${esc(F.error || "Fehler")}</div>`; return; }
     const name = (t) => F.namen[t] || t;
-    const reihe = (g) => (window.CISCO_REIHEN || {})[g.cisco.modell] || [];
-    const mitTyp = (window.CISCO_GERAETE || []).filter(g => g.cisco && reihe(g).length > 1);
     k.innerHTML = `<h2>Telefon-Firmware <span class="count">(${F.firmware.length})</span></h2>
       <div class="body"><div class="hint">Je Telefontyp eine Firmware. Ein Telefon lädt sie beim nächsten Neustart; ohne zugewiesene Firmware
         behält es seine eigene. Hochladen als ZIP von Cisco oder als einzelne Dateien (<span class="mono">.loads</span> und die darin genannten).
@@ -246,10 +244,6 @@
           <label class="check" style="margin:4px 0 0"><input type="checkbox" data-cf-neu="${esc(t.typ)}" checked> Telefone neu starten</label></td>
         <td><button class="small primary" data-cf-zuweisen="${esc(t.typ)}">Zuweisen</button></td></tr>`).join("")
         || `<tr><td colspan="5" class="empty">Noch kein Cisco-Telefon.</td></tr>`}</tbody></table>
-      ${mitTyp.length ? `<div class="body" style="border-top:1px solid var(--line)"><h3>Typ der Telefone</h3>
-        <div class="hint">Eine Reihe nutzt dieselbe Telefondatei, braucht aber je Typ eigene Firmware (88xx: 8845/8865 sip8845_65, sonst sip88xx; 69xx: 6921/6941/6961 SIP69xx, 6901, 6911 und 6945 je eine eigene; 9951 und 9971 je eine eigene).</div>
-        ${mitTyp.map(g => `<div class="geraet"><span class="mono">${esc(g.name)}</span> (${esc(g.nummer)})
-          <select data-cf-typ="${esc(g.name)}">${reihe(g).map(t => `<option ${t === (g.cisco.typ || g.cisco.modell) ? "selected" : ""}>${t}</option>`).join("")}</select></div>`).join("")}</div>` : ""}
       <div class="body" style="border-top:1px solid var(--line)"><h3>Vorhanden</h3></div>
       <table><thead><tr><th>Firmware</th><th>Für</th><th>Ablage</th><th>Zugewiesen</th><th></th></tr></thead><tbody>
       ${F.firmware.map(f => `<tr><td class="mono" style="font-size:12px">${esc(f.load)}</td>
@@ -313,9 +307,6 @@
     if (laeuft) return;
     laeuft = true;
     try {
-      const geraete = await api("/api/anlage");
-      if (geraete.ok !== false && geraete.anschluesse)
-        window.CISCO_GERAETE = geraete.anschluesse.flatMap(a => a.geraete.filter(g => g.cisco).map(g => ({ ...g, nummer: a.nummer })));
       const [k, s, f, m] = await Promise.all([
         was.includes("konfig") ? api("/api/cisco/konfig") : null, was.includes("sprache") ? api("/api/cisco/sprache") : null,
         was.includes("fw") ? api("/api/cisco/firmware") : null, was.includes("medien") ? api("/api/cisco/medien") : null]);
@@ -386,15 +377,6 @@
       }
       showMsg(msg, false, r.error || "Fehler");
     } finally { btn.disabled = false; }
-  });
-
-  tab.addEventListener("change", async (e) => {
-    const name = e.target.dataset && e.target.dataset.cfTyp;
-    if (!name) return;
-    const neu = confirm("Telefon gleich neu starten, damit es die passende Firmware lädt?");
-    const r = await api(`/api/cisco/typ/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ typ: e.target.value, neustart: neu }) });
-    if (!r.ok) alert(r.error || "Fehler");
-    laden(["fw", "konfig"]);
   });
 
   let ton = null;

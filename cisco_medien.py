@@ -628,25 +628,3 @@ def register(app, ctx: dict) -> None:
             db.put("cisco", x)
         dateien_neu()
         return jsonify(ok=True, **konfig_eine(datei))
-
-    # ---------------- Typ innerhalb der Reihe (88xx, 69xx, 99xx) ----------------
-
-    @app.put("/api/cisco/typ/<name>")
-    def cisco_typ(name):
-        d = request.get_json(force=True) or {}
-        ty = str(d.get("typ") or "")
-
-        def aendern(e: dict, alle: dict) -> None:
-            c = e.get("cisco")
-            reihe = cisco_geraete.REIHEN.get((c or {}).get("modell"), ())
-            if len(reihe) < 2:
-                raise AppError("Dieses Gerät hat keine Auswahl beim Typ.")
-            if ty not in reihe:
-                raise AppError("Typ: " + ", ".join(reihe) + ".")
-            if ty == c["modell"]:
-                c.pop("typ", None)
-            else:
-                c["typ"] = ty
-
-        ctx["mobil"]()["aendern"](name, aendern, neustart=bool(d.get("neustart")))
-        return jsonify(ok=True)

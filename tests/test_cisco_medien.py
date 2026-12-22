@@ -135,9 +135,9 @@ for n, (mo, ty) in enumerate((("6901", "6921"), ("6901", "6945"), ("8945", ""), 
     ci = app.config["PHONEAPP_MOBILE"]["mobiles"]().get(f"REIHE{n}", {}).get("cisco", {})
     cnf = (CD / f"SEP{mac}.cnf.xml").read_text()
     check(st == 200 and ci.get("typ", "") == ty and "{{" not in cnf and "lineMode" not in cnf and "<name>21</name>" in cnf, f"{mo}/{ty} angelegt {jj}")
-st, jj = api("put", "/api/cisco/typ/REIHE4", json={"typ": "9951"})
+mac4 = app.config["PHONEAPP_MOBILE"]["mobiles"]()["REIHE4"]["cisco"]["mac"]
+st, jj = api("put", "/api/cisco/mac/REIHE4", json={"mac": mac4, "typ": "9951"})
 check(st == 200, f"Typ 9971 -> 9951 {jj}")
-check(api("put", "/api/cisco/typ/REIHE4", json={"typ": "8851"})[0] == 400 and api("put", "/api/cisco/typ/REIHE2", json={"typ": "8845"})[0] == 400, "Typ nur aus der eigenen Reihe")
 for n in range(5):
     api("delete", f"/api/phoneapp/mobiles/REIHE{n}")
 check([cisco_medien.firmware_fuer(x) for x in ("ATA190.1-2-2-003_SR2-1", "CP3905.9-4-1SR4-2", "ata192.11-2-4", "kern")]
@@ -160,9 +160,10 @@ s, j = api("delete", "/api/cisco/firmware-datei/sip8845_65.14-4-1-0401-1")
 check(s == 200 and not (CD / "kern8845_65.sbn").exists() and not (CD / "sip8845_65.14-4-1-0401-1.loads").exists()
       and (CD / "gemeinsam.sbn").exists(), "Löschen nimmt nur Dateien, die keine andere Firmware braucht")
 # Typ umstellen
-s, j = api("put", "/api/cisco/typ/LAB8851", json={"typ": "8845"})
+mac51 = app.config["PHONEAPP_MOBILE"]["mobiles"]()["LAB8851"]["cisco"]["mac"]
+s, j = api("put", "/api/cisco/mac/LAB8851", json={"mac": mac51, "typ": "8845"})
 check(s == 200 and "sip88xx" not in d51.read_text(), "Typ zurück auf 8845: keine Firmware")
-s, j = api("put", "/api/cisco/typ/LAB8851", json={"typ": "8851"})
+s, j = api("put", "/api/cisco/mac/LAB8851", json={"mac": mac51, "typ": "8851"})
 check(s == 200 and "sip88xx" in d51.read_text(), "wieder 8851")
 
 # --- Telefon-Konfiguration ---

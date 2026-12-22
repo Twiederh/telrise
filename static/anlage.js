@@ -228,7 +228,7 @@ async function api(path, opts = {}) {
 
   // Auswahl „Modell“ nennt den Telefontyp; eine Reihe teilt die Telefondatei (modell) und unterscheidet sich im Typ (Firmware).
   // Wie REIHEN in cisco_geraete.py, auch für die Karte „Telefon-Firmware“
-  const REIHEN = window.CISCO_REIHEN = { 6901: ["6901", "6911", "6921", "6941", "6945", "6961"],
+  const REIHEN = { 6901: ["6901", "6911", "6921", "6941", "6945", "6961"],
     8845: ["8811", "8841", "8845", "8851", "8861", "8865"], 8945: ["8945"], 9971: ["9951", "9971"] };
   const reihe = (t) => Object.keys(REIHEN).find(m => REIHEN[m].includes(t)) || t;
   const ciscoAngaben = (m, mac, port) => ({ modell: reihe(m), ...(reihe(m) !== m ? { typ: m } : {}),
