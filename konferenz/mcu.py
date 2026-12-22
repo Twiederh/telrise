@@ -175,9 +175,9 @@ KODIERER = kodierer_waehlen()
 
 
 def h265_waehlen() -> bool:
-    """H.265 nur mit Hardware-Kodierer anbieten (x265 in Software ist zu teuer). H265=aus schaltet ab,
-    H265=an nimmt es auch ohne Hardware (x265, für Tests und starke Rechner)."""
-    wunsch = os.environ.get("H265", "auto")
+    """H.265 für jeden, der es anbietet (Standard H265=an; ohne Hardware über x265). H265=auto nur mit
+    Hardware-Kodierer, H265=aus nie."""
+    wunsch = os.environ.get("H265", "an")
     if wunsch == "an" and Gst.ElementFactory.find("x265enc"):
         return True
     if wunsch == "aus" or KODIERER != "va" or not Gst.ElementFactory.find("vah265enc"):
