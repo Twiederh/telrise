@@ -1339,7 +1339,7 @@ final class SIPManager: ObservableObject {
         return s.components(separatedBy: CharacterSet(charactersIn: "@;>")).first ?? uri
     }
 
-    /// "codec=G722/16000 menc=srtp" -> ("G722 16 kHz", "srtp")
+    /// "codec=G722/16000 menc=srtp" -> ("G.722 16 kHz", "srtp")
     private static func parseInfo(_ s: String) -> (codec: String, menc: String) {
         var codec = "–", menc = "none"
         for part in s.split(separator: " ") {
@@ -1347,7 +1347,7 @@ final class SIPManager: ObservableObject {
             guard kv.count == 2 else { continue }
             if kv[0] == "codec" {
                 let c = kv[1].split(separator: "/").map(String.init)
-                if c.count >= 2, c[0] != "-", let hz = Int(c[1]) { codec = "\(c[0]) \(hz / 1000) kHz" }
+                if c.count >= 2, c[0] != "-", let hz = Int(c[1]) { codec = "\(c[0] == "G722" ? "G.722" : c[0]) \(hz / 1000) kHz" }
             } else if kv[0] == "menc" { menc = kv[1] }
         }
         return (codec, menc)
