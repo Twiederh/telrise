@@ -5,3 +5,6 @@ TELRISE_TEAM_ID = ABCDE12345
 TELRISE_APPS_URL = https://apps.example.com
 // Name des Zugangs für notarytool (xcrun notarytool store-credentials <Name>), Standard telrise
 TELRISE_NOTAR_PROFIL = telrise
+// Windows-App signieren und hochladen (windows/veroeffentlichen.sh): SSH-Ziel und Fingerabdruck des Zertifikats (leer = das einzige)
+TELRISE_WIN_SSH =
+TELRISE_WIN_ZERT =
