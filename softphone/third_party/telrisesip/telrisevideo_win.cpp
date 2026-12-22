@@ -45,6 +45,11 @@ extern "C" {
 #include "telrisecodec.h"
 }
 
+#ifdef __MINGW32__
+/* Die Kopfdateien von MinGW nennen die Kennung von ICodecAPI nicht */
+__CRT_UUID_DECL(ICodecAPI, 0x901db4c7, 0x31ce, 0x41a2, 0x85, 0xdc, 0x8f, 0xa0, 0xbf, 0x41, 0xb8, 0xda)
+#endif
+
 #ifndef ENOTSUP
 #define ENOTSUP 129
 #endif

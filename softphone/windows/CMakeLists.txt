@@ -83,6 +83,9 @@ if(MSVC)
   target_compile_options(Telrise PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8 /W3 /EHsc> $<$<COMPILE_LANGUAGE:C>:/utf-8>)
   # eingebettetes Manifest kommt aus res/app.manifest (app.rc)
   target_link_options(Telrise PRIVATE /MANIFEST:NO)
+elseif(MINGW)
+  # build-docker.sh: wWinMain, alles statisch (keine DLLs von GCC neben der App)
+  target_link_options(Telrise PRIVATE -municode -static)
 endif()
 
 target_link_libraries(Telrise PRIVATE
