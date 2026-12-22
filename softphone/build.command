@@ -197,6 +197,15 @@ if [ "${WEITERGABE:-0}" = "1" ]; then
       zsh -c 'set -o pipefail; curl -sSf "$1/download/Telrise.dmg" | cmp - "$2"' - "$APPS" "$DMG"
     say "hochgeladen: $APPS/download/Telrise.dmg"
   fi
+  # dazu als Vorabversion mac-<Build> auf GitHub (Text: TelriseMac/NEUES.md, vorher anpassen), nur aus gepushtem Stand
+  if [ "${UPLOAD:-1}" = "1" ]; then
+    case "$BUILD_HASH" in *+) say "GitHub: übersprungen (nicht committet)"; exit 1;; esac
+    { echo "Telrise Softphone für macOS, Build $BUILD_NO ($BUILD_HASH). Mit Developer ID signiert und von Apple beglaubigt, nur Apple-Chip."
+      echo; cat TelriseMac/NEUES.md; } > "$ZIEL/text.md"
+    schritt "auf GitHub veröffentlichen" weitergabe-github.log gh release create "mac-$BUILD_NO" "$DMG" --prerelease \
+      --target "$(git rev-parse HEAD)" --title "Telrise Softphone für macOS – Build $BUILD_NO (Vorabversion)" --notes-file "$ZIEL/text.md"
+    say "GitHub: mac-$BUILD_NO"
+  fi
   say "=== fertig: $DMG (Build $BUILD_NO) ==="
   exit 0
 fi

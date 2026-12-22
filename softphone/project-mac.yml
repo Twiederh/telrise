@@ -34,6 +34,8 @@ targets:
     platform: macOS
     sources:
       - path: TelriseMac
+        excludes:
+          - NEUES.md                     # Text der Veröffentlichung
       - path: Shared
       - path: Telrise/Core
         excludes:
