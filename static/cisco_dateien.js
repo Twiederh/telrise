@@ -253,7 +253,7 @@
         <td>${f.zugewiesen.length || f.templates.length ? "" : `<button class="small danger" data-cf-weg="${esc(f.load)}">Löschen</button>`}</td></tr>`).join("")
         || `<tr><td colspan="5" class="empty">Noch keine Firmware hochgeladen.</td></tr>`}</tbody></table>
       <div class="body" style="border-top:1px solid var(--line)">
-        <form id="f-cfw-hoch" class="geraet"><input type="file" name="datei" required multiple accept=".zip,.tar,.tgz,.gz,.sha512,.loads,.sgn,.zz,.sbn,.bin">
+        <form id="f-cfw-hoch" class="geraet"><input type="file" name="datei" required multiple accept=".zip,.tar,.tgz,.gz,.sha512,.loads,.sgn,.zz,.sbn,.sebn,.bin">
           <button class="primary" type="submit">Hochladen</button>
           <span class="hint" style="margin:0">ZIP, TAR, COP oder einzelne Dateien, entpackt höchstens 300 MB. Ein Typ ohne Firmware bekommt die neue gleich zugewiesen.</span>
           <div class="msg"></div></form></div>`;

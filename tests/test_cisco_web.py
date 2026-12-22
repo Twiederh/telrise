@@ -420,6 +420,8 @@ check(fw3(j) == {"8845": "sip8845_65.14-4-1-0401-1", "6901": None, "ata": None}
 # Firmware 14.x besteht aus .sbn-Dateien (CME 18.12.: kern/rootfs/sb2/vc4/fbi …)
 s, j = hoch("fw14.zip", zipbytes([("kern8845_65.14-4-1-0401-1.sbn", "K"), ("rootfs8845_65.14-4-1-0401-1.sbn", "R")]))
 check(s == 200 and (CD / "kern8845_65.14-4-1-0401-1.sbn").exists(), f"Firmware 14.x (.sbn) angenommen {j}")
+s, j = hoch("fw99.zip", zipbytes([("kern9971.9-4-2SR4-1.sebn", "K")]))
+check(s == 200 and (CD / "kern9971.9-4-2SR4-1.sebn").exists(), f"Firmware 9951/9971 (.sebn) angenommen {j}")
 
 # Manche Firmware liefert Cisco als TAR (8941/8945)
 import tarfile

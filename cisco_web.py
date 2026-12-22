@@ -35,10 +35,10 @@ INTERVALL = 60          # Sekunden zwischen zwei Abgleichen der Dateien
 MAX_HOCHLADEN = 400 * 1024 * 1024     # Größe der Anfrage (ZIP oder Datei)
 MAX_ENTPACKT = 300 * 1024 * 1024      # entpackt, Summe aller Dateien
 MAX_EINTRAEGE = 5000
-ENDUNGEN = (".loads", ".sgn", ".sbn", ".zz", ".raw", ".xml", ".png", ".jpg")
+ENDUNGEN = (".loads", ".sgn", ".sbn", ".sebn", ".zz", ".raw", ".xml", ".png", ".jpg")
 TAR = (".tar", ".tar.gz", ".tgz")      # Cisco liefert manche Firmware so statt als ZIP, z. B. cmterm-894x-sip.9-2-2-0.tar
 COP = (".cop.sgn", ".cop.sha512")         # Paket für den CUCM: kurze Signatur, dahinter ein tar.gz
-COP_FIRMWARE = (".loads", ".sgn", ".sbn", ".zz")      # nur das zählt darin, der Rest ist das Installationsskript
+COP_FIRMWARE = (".loads", ".sgn", ".sbn", ".sebn", ".zz")      # .sebn: 8961, 9951, 9971; nur das zählt darin, der Rest ist das Installationsskript
 # diese Dateien schreibt telrise selbst oder der Dienst: nie durch Hochladen ersetzen
 GESCHUETZT = ("dialplan.xml", "softkey_cme.xml", "sip_germany/g3-tones.xml")
 # Firmware (Anfang des Namens der .loads) -> Telefontypen, wie im alten Tab „Telefon-Firmware“ (firmware.py)

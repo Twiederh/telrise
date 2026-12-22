@@ -70,7 +70,7 @@ def load_dateien(ordner: Path, load: str) -> set[str]:
         text = (ordner / f"{load}.loads").read_bytes().decode("latin-1")
     except OSError:
         text = ""
-    namen |= set(re.findall(r"[A-Za-z0-9_.\-]+\.(?:sbn|sgn|zz|bin|loads)(?![A-Za-z0-9_.\-])", text))
+    namen |= set(re.findall(r"[A-Za-z0-9_.\-]+\.(?:sbn|sebn|sgn|zz|bin|loads)(?![A-Za-z0-9_.\-])", text))
     try:
         namen |= {p.name for p in ordner.iterdir() if p.name.startswith(load + ".")}
     except OSError:
