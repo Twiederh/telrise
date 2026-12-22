@@ -19,7 +19,7 @@ git fetch -q origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || fehler "HEAD ist nicht origin/main (erst pushen bzw. pull)"
 HASH=$(git rev-parse HEAD) NR=$(git rev-list --count HEAD) O=windows/build/signiert
 # eine Verbindung für alle Schritte
-OPT=(-o BatchMode=yes -o ConnectTimeout=30 -o ConnectionAttempts=3 -o LogLevel=ERROR -o ServerAliveInterval=15
+OPT=(-o BatchMode=yes -o ConnectTimeout=15 -o LogLevel=ERROR -o ServerAliveInterval=15
      -o ControlMaster=auto -o ControlPath=/tmp/telrise-win-%C -o ControlPersist=60)
 ps1() {   # PowerShell auf dem Windows-Rechner, im Ordner des Repos
   local b
@@ -27,6 +27,8 @@ ps1() {   # PowerShell auf dem Windows-Rechner, im Ordner des Repos
     | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
   ssh $OPT "$WIN" powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand "$b"
 }
+# Nach einer Pause antwortet der Rechner manchmal erst nach einigen Versuchen
+for i in {1..9}; do ssh $OPT "$WIN" exit 2>/dev/null && break; [ $i -lt 9 ] || fehler "keine Verbindung zu $WIN"; sleep 5; done
 echo "=== $WIN: Stand holen"
 ps1 "\$g='C:\\Program Files\\Git\\cmd\\git.exe'
 if (& \$g status --porcelain -- softphone) { 'uncommittete Änderungen unter softphone'; exit 1 }
