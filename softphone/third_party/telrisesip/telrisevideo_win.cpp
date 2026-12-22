@@ -1100,6 +1100,10 @@ int dec_open(struct viddec_state *st)
 		it->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
 		it->SetGUID(MF_MT_SUBTYPE, st->h265 ? MFVideoFormat_HEVC : MFVideoFormat_H264);
 		it->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+		/* Der HEVC-Dekodierer nennt ohne Größe kein Ausgabeformat und lehnt dann jedes Bild ab (0xc00d6d60).
+		 * Die wirkliche Größe meldet er mit dem ersten Bild (MF_E_TRANSFORM_STREAM_CHANGE). */
+		if (st->h265)
+			MFSetAttributeSize(it, MF_MT_FRAME_SIZE, 1920, 1080);
 		hr = st->mft->SetInputType(0, it, 0);
 		it->Release();
 	}

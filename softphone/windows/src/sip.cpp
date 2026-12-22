@@ -171,9 +171,17 @@ void Sip::RefreshInfo(const std::string &id)
 		if (telrisesip_call_info(id.c_str(), buf, sizeof(buf)) != 0)
 			return;
 		std::string info = buf;
-		RunOnMain([id, info] {
+		bool video = telrisesip_call_video_active(id.c_str());
+		RunOnMain([id, info, video] {
 			Call *x = g_sip.find(id);
-			if (!x || x->info == info)
+			if (!x)
+				return;
+			if (x->video != video) {   // die Gegenstelle hat Video zu- oder abgeschaltet
+				x->video = video;
+				Log(std::string("Video ") + (video ? "an" : "aus") + ": " + x->remoteURI);
+				g_sip.Changed();
+			}
+			if (x->info == info)
 				return;
 			x->info = info;
 			Log("Gespräch " + x->remoteURI + ": " + info);

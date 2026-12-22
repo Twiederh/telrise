@@ -4,3 +4,5 @@
 - Der Administrator kann das Aufnehmen in den Softphones abschalten
 - Installation und Aktualisierung mit einem MSI
 - Im Gespräch stehen Audio- und Videocodec, z. B. „G.722 · H.265 · SRTP“
+- Behoben: H.265 von anderen Telrise-Apps wurde nicht angezeigt, das Videofenster öffnete sich nicht
+- Schaltet die Gegenseite ihr Video ab, zeigt die App das jetzt an
