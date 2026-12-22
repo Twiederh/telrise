@@ -67,6 +67,25 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\build.ps1
   Dateien zusammen weitergeben bzw. in einen Ordner kopieren. Weitere DLLs braucht die App nicht.
 * Build-Nummer = Anzahl der Commits (wie bei iOS/Mac), `+` am Hash bei uncommitteten Änderungen.
 
+## Automatische Updates
+
+`updater\AppDropUpdater.ps1` hält die App im Hintergrund aktuell (Gegenstück zum AppDropUpdater am Mac). Einmal einrichten,
+ohne Administratorrechte:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File softphone\windows\updater\AppDropUpdater.ps1 -Einrichten -Server https://apps.example.com
+```
+
+* Geplante Aufgabe `AppDropUpdater` des angemeldeten Benutzers, stündlich, ohne Fenster. Kein Windows-Dienst, weil die MSIs je
+  Benutzer installieren.
+* Aktualisiert jedes MSI des Servers, das hier schon installiert ist (gleicher UpgradeCode) und eine höhere Version hat. Neue
+  Programme installiert er nie.
+* Installiert nur, was gültig und mit demselben Zertifikat signiert ist wie die installierte `Telrise.exe` (sonst `-Zert`).
+  Nach einem Wechsel des Zertifikats neu einrichten.
+* Klingelt oder läuft ein Gespräch, wartet er bis zum nächsten Lauf.
+* Protokoll: `%LOCALAPPDATA%\Programs\AppDropUpdater\updater.log`. Entfernen: dasselbe Skript mit `-Entfernen`.
+* Sich selbst aktualisiert er nicht: nach einer Änderung am Skript `-Einrichten` wiederholen.
+
 ## Einrichten
 
 1. **telrise → Tab Softphone → Mobilgeräte**: ein Gerät für den PC anlegen (z. B. `MOBpc` mit der Nummer).
