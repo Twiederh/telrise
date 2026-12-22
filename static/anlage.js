@@ -36,7 +36,7 @@ async function api(path, opts = {}) {
   const panels = [...document.querySelectorAll("section.tab-panel")], nav = $("nav.tabs");
   nav.innerHTML = panels.map(p => `<button type="button" data-tab="${p.id.slice(4)}">${esc(p.dataset.label)}</button>`).join("");
   // nicht erreichbar und nicht in der Reiterleiste: Tabs ausgeschalteter Module (data-modul); tab-anmeldung, bis
-  // anmeldung.js da ist (gibt es nur mit eigenem Passwort, nicht mit TELRISE_WEB_PASS); tab-sperren und tab-dienste nur mit Dienste-Agent
+  // anmeldung.js da ist (gibt es nur mit eigenem Passwort, nicht mit TELRISE_WEB_PASS); tab-sperren zeigt anrufsperre.js, tab-dienste nur mit Dienste-Agent
   const weg = new Set(["tab-anmeldung", "tab-sperren", "tab-dienste"]);
   const knopf = (id) => nav.querySelector(`button[data-tab="${id.slice(4)}"]`);
   weg.forEach(id => { knopf(id).hidden = true; });

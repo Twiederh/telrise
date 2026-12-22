@@ -8,6 +8,7 @@ Die festen Kontexte (anrufer, zum-geraet, holen, raus, notruf, herein, aufsprech
 from __future__ import annotations
 
 import ipaddress
+import hashlib
 import re
 from dataclasses import dataclass, field
 from urllib.parse import quote
@@ -62,6 +63,8 @@ class Daten:
     fuer_nummer: str = "durchwahl"  # Anruf auf fremde Rufnummer: durchwahl (700) | ganz (+496109508700) | aus
     amt: bool = False               # Amtsholung: 0 vor Nummern nach draußen (Einstellung in telrise-anlage)
     adhoc: bool = True              # Modul Konferenzräume: *3 (Konferenz aus gehaltenen Gesprächen)
+    sperre: dict = field(default_factory=dict)          # Anrufsperre (anrufsperre.py): liste, frei, zeit {wert: bis}; leer = nichts gesperrt
+    ki_vorher: dict = field(default_factory=dict)       # anrufsperre.py: anonym, fern, nah (Muster, die direkt klingeln); leer = aus
     passiv: bool = False            # Redundanz (redundanz.py): Der andere Server meldet die Leitungen an
 
 
@@ -144,6 +147,8 @@ def umleiten(d: Daten, nr: str, ziel: str) -> list[str] | None:
     umleitenden Anschlusses (Kontext raus, Marke recht), nie an 110/112."""
     if ziel == "voicemail":
         return ["Set(DIALSTATUS=)", f"Set(POSTFACH={nr})", "Goto(aufsprechen,s,1)"] if nr in _postfaecher(d) else None
+    if ziel == "ki":        # Der Assistent stellt direkt an die Geräte durch, an der Umleitung vorbei (KI_UMGELEITET: ki_empfang.py)
+        return ki_schritte(d, nr, umgeleitet=True) if d.ki else None
     if ziel in {x["nummer"] for x in [*d.anschluesse, *d.gruppen]} - {nr}:
         return [f"Goto(von-geraet,{ziel},klingeln)"]
     if ziel in {x["number"] for x in [*d.menues, *d.konferenzen, *d.jitsi, *d.video, *d.warteschlangen]}:
@@ -151,6 +156,38 @@ def umleiten(d: Daten, nr: str, ziel: str) -> list[str] | None:
     if re.fullmatch(r"\+[1-9][0-9]{4,16}", ziel) and any(a["nummer"] == nr and a["abgehend"] for a in d.anschluesse):
         return ["UserEvent(UmleitungExtern)", f"Set(ANLAGE_NR={nr})", f"Set(GEWAEHLT={ziel})", "Set(FREMD=0)", "Goto(raus,s,recht)"]
     return None
+
+
+def ki_schritte(d: Daten, nr: str, umgeleitet: bool = False) -> list[str]:
+    """Ein Anruf an diesen Anschluss geht an den KI-Empfang (Rufumleitung, unterdrückte oder entfernte Nummer). Gespräche mit
+    dem Assistenten werden nie aufgezeichnet, eine schon laufende Aufnahme der Leitung endet hier."""
+    rueckfall = nr if nr in _postfaecher(d) else d.ki_rueckfall
+    return [*([RAUM_EVENT, "StopMixMonitor()"] if umgeleitet and aufnahme_modus(d) else []), "Set(__KEINE_AUFNAHME=1)",
+            *([f"Set(KI_RUECKFALL={rueckfall})"] if rueckfall else []), f"Set(__KI_PERSON={nr})",
+            *([f"Set(KI_UMGELEITET={nr})"] if umgeleitet else []), "Goto(ki-empfang,s,1)"]
+
+
+def ki_vorher(d: Daten) -> list[str]:
+    """[ki-vorher] entscheidet in [herein], ob ein Anruf an einen Anschluss oder eine Gruppe erst zum KI-Empfang geht, und setzt
+    VOR_KI. [ki-nah]: Nummern, die direkt klingeln. [ki-statt]: der Weg zum Assistenten je gerufener Rufnummer."""
+    v = d.ki_vorher
+    nummern = {x["nummer"] for x in [*d.anschluesse, *d.gruppen]}
+    ziele = [r for r in d.rufnummern if r["ziel"] in nummern]
+    if not d.ki or not v or not ziele:
+        return []
+    out = ["", "; KI-Empfang vor dem Klingeln: unterdrückte und entfernte Rufnummern", "[ki-vorher]",
+           "exten => s,1,GotoIf(${DIALPLAN_EXISTS(ki-statt,${NUMMER},1)}?:nein)",
+           f' same => n,GotoIf($["${{CALLERID(num)}}" = "anonymous"]?{"ja" if v["anonym"] else "nein"})']
+    if v["fern"]:
+        out += [" same => n,GotoIf(${DIALPLAN_EXISTS(ki-nah,${CALLERID(num)},1)}?nein:ja)"]
+    out += [" same => n(nein),Return()", " same => n(ja),Set(VOR_KI=1)", " same => n,Set(__KEINE_AUFNAHME=1)", " same => n,Return()"]
+    if v["fern"]:
+        out += ["[ki-nah]", *(f"exten => {_sperre_exten(w)},1,Return()" for w in dict.fromkeys(v["nah"]))]
+    out += ["[ki-statt]"]
+    for r in ziele:
+        schritte = ki_schritte(d, r["ziel"])
+        out += [f"exten => {r['e164']},1,{schritte[0]}", *(f" same => n,{z}" for z in schritte[1:])]
+    return out
 
 
 def anschluss_klingeln(d: Daten, nr: str, sekunden: int, danach: list[str]) -> list[str]:
@@ -324,8 +361,26 @@ def von_adresse(d: Daten) -> list[str]:
              *((q["number"], f"Goto(warteschlange,q{q['id']},1)") for q in d.warteschlangen)]
     out = ["", "; Anrufe von draußen über eine Adresse: nur interne Ziele, alles andere legt auf", "[von-adresse]"]
     for nummer, sprung in ziele:
-        out += [f"exten => {nummer},1,{ADRESSE_MERKEN[0]}", *(f" same => n,{z}" for z in [*ADRESSE_MERKEN[1:], sprung])]
+        out += [f"exten => {nummer},1,{ADRESSE_MERKEN[0]}",
+                *(f" same => n,{z}" for z in [*ADRESSE_MERKEN[1:], "Gosub(sperre-adresse,s,1)", sprung])]
     return out + ["exten => adresse,1,Hangup(1)", "exten => _X!,1,Hangup(1)", "exten => s,1,Hangup(1)"]
+
+
+def _sperre_exten(wert: str) -> str:
+    """Eintrag der Anrufsperre als Extension: Bereich +49900* als Muster, Adresse als a<sha1> (- zählt in Extensions nicht)"""
+    if "@" in wert:
+        return "a" + hashlib.sha1(wert.encode()).hexdigest()
+    return f"_{wert[:-1]}." if wert.endswith("*") else wert
+
+
+def anrufsperre(s: dict) -> list[str]:
+    """[gesperrt], [gesperrt-frei], [gesperrt-zeit]: geprüft in [sperre]. Eine Sperre auf Zeit endet von selbst (Epoch)."""
+    if not s:
+        return []
+    out = ["", "; Anrufsperre, geprüft in [sperre]"]
+    for kontext, werte in (("gesperrt", s["liste"]), ("gesperrt-frei", s["frei"])):
+        out += [f"[{kontext}]", *(f"exten => {_sperre_exten(w)},1,Return()" for w in dict.fromkeys(werte))]
+    return [*out, "[gesperrt-zeit]", *(f"exten => {_sperre_exten(w)},1,Return({int(bis)})" for w, bis in s["zeit"].items())]
 
 
 def von_jitsi(d: Daten) -> list[str]:
@@ -445,6 +500,8 @@ def extensions(d: Daten) -> str:
     out += von_adresse(d)
     if d.jitsi:
         out += von_jitsi(d)
+    out += anrufsperre(d.sperre)
+    out += ki_vorher(d)
     buch = telefonbuch(d)
     if buch:
         out += ["", "; Namen beim Klingeln (Telefonbuch), angesprungen aus [herein]", "[telefonbuch]",

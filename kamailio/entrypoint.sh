@@ -156,6 +156,7 @@ F2BJ
     # Web-Ports: falsche App-Schlüssel, die telrise der Zentrale sieht (kommen mit dem Abruf)
     . /usr/local/bin/f2b.sh
     f2b_web "$RD/f2b-web.log" "$IGNORE"
+    f2b_langsam
     mkdir -p /run/fail2ban
     ok=0
     if fail2ban-client -t >/dev/null 2>&1; then
@@ -795,6 +796,7 @@ F2BJ
   if [ "$ANLAGE" = asterisk ]; then
     . /usr/local/bin/f2b.sh
     f2b_web /data/push/f2b-web.log "$IGNORE"
+    f2b_langsam
   fi
   mkdir -p /run/fail2ban
   ok=0

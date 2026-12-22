@@ -3359,6 +3359,29 @@ def d9_klingelt_laenger(lab):
 
 
 @adresslauf()
+def d11_adresse_gesperrt(lab):
+    """Anrufsperre über Adressen: Adresse gesperrt, dann Domain gesperrt, dann Domain gesperrt mit der Adresse als Ausnahme"""
+    a, b = lab.phone("LABa"), lab.phone("LABb")
+    sperre = "/api/anrufsperre"
+    try:
+        for wert in ("bob@fremd.test", "@fremd.test"):
+            ruf("POST", f"{sperre}/liste", {"wert": wert})
+            gegen_ruft("anna")
+            niemand_klingelt(a, b, sekunden=3)
+            check(gegen_wert("ende").startswith("BUSY"), f"{wert}: Gegenstelle {gegen_wert('ende')!r}")
+            check(ruf("GET", sperre)["letzte"][0] | {"zeit": 0} == {"zeit": 0, "wert": "bob@fremd.test", "gesperrt": True}, "nicht in den letzten Anrufen")
+        ruf("POST", f"{sperre}/liste/entfernen", {"wert": "bob@fremd.test"})
+        ruf("POST", f"{sperre}/frei", {"wert": "bob@fremd.test"})
+        ra, rb = eingehend(lab, a, b)
+        ra.reject(603)
+        rb.reject(603)
+        return "ok"
+    finally:
+        for liste, wert in (("liste", "bob@fremd.test"), ("liste", "@fremd.test"), ("frei", "bob@fremd.test")):
+            ruf("POST", f"{sperre}/{liste}/entfernen", {"wert": wert})
+
+
+@adresslauf()
 def d10_erstes_paket(lab):
     """Wie D9 im ungünstigen Fall: Das erste RTP-Paket der Anlage (andere SSRC und Folgenummer, so schickt es Asterisk
     vor seiner nativen Brücke) kommt bei der Gegenstelle an, bevor deren Brücke steht. Das Echo muss trotzdem kommen
@@ -6536,6 +6559,47 @@ def n2_persoenliches_telefonbuch(lab):
         ruf("PUT", "/api/users/admin", {"numbers": []})
 
 
+@amtslauf
+def n3_anrufsperre(lab):
+    """Sperrliste: Anrufer hört besetzt, nichts klingelt; Bereich mit Ausnahme; nach drei Anrufen von selbst gesperrt,
+    Entsperren hilft sofort; unterdrückte Nummer abgewiesen"""
+    a = lab.phone("LABa")
+    von, sperre = "+491701234567", "/api/anrufsperre"
+
+    def klingelt(ja: bool, text: str, wer: str = von) -> None:
+        amt_ruft(von=wer)
+        if ja:
+            r = a.wait_incoming()
+            check(r is not None, f"{text}: klingelt nicht")
+            r.reject(486)
+        else:
+            niemand_klingelt(a, sekunden=2)
+        warten(lambda: amt_gespraeche() == 0, f"{text}: das Amt hat das Gespräch noch", 5)
+
+    try:
+        ruf("POST", f"{sperre}/liste", {"wert": von})
+        klingelt(False, "Sperrliste")
+        ruf("POST", f"{sperre}/liste/entfernen", {"wert": von})
+        klingelt(True, "nach dem Entfernen")
+        ruf("POST", f"{sperre}/liste", {"wert": "+4930*"})
+        ruf("POST", f"{sperre}/frei", {"wert": "+49301111111"})
+        klingelt(False, "Bereich", "+49302222222")
+        klingelt(True, "Ausnahme im Bereich", "+49301111111")
+        ruf("PUT", sperre, {"auto": True, "anzahl": 3, "anonym": "sperren"})
+        klingelt(False, "unterdrückt", "anonymous")
+        for _ in range(3):
+            klingelt(True, "vor der Sperre", "+491751111111")
+        warten(lambda: ruf("GET", sperre)["gesperrt"], "nicht von selbst gesperrt", 5)
+        klingelt(False, "von selbst gesperrt", "+491751111111")
+        ruf("POST", f"{sperre}/gesperrt/entfernen", {"wert": "+491751111111"})
+        klingelt(True, "entsperrt", "+491751111111")
+        return "ok"
+    finally:
+        ruf("PUT", sperre, {"auto": False, "anonym": ""})
+        for liste, wert in (("liste", von), ("liste", "+4930*"), ("frei", "+49301111111"), ("gesperrt", "+491751111111")):
+            ruf("POST", f"{sperre}/{liste}/entfernen", {"wert": wert})
+
+
 # ---------- SIP-Trace (T) ----------
 def trace_start(art: str, ziel: str, minuten: int = 5) -> str:
     trace_aus()
@@ -7089,11 +7153,49 @@ def ke11_eigene_regel(lab):
         ruf("PUT", "/api/ki", {**{k: v for k, v in e.items() if not isinstance(v, dict) or k == "nacht"}, "nummer": "", "anrufer": []})
 
 
+@kilauf
+def ke12_ferne_und_umleitung(lab):
+    """Unterdrückt und Ausland gehen statt an 21 zum Assistenten, Inland klingelt. 21 leitet auf den KI-Empfang um: Thomas gilt
+    als nicht verfügbar, handy erreicht seine Apps an der Umleitung vorbei, das Tischtelefon klingelt nicht"""
+    a, c, g = lab.phone("LABa", app=APP), lab.phone("LABc"), lab.phone("LABgig")
+    ruf("PUT", f"/api/anlage/rufnummer/{NR1}", {"leitung": 1, "ziel": "21"})
+    try:
+        ruf("PUT", "/api/anrufsperre", {"anonym": "ki", "fern": "ausland"})
+        for i, von in enumerate(("anonymous", "+441632960001"), 1):
+            amt_ruft(von=von)
+            warten(lambda: len(ki_stand()["sitzungen"]) == i, f"{von}: kein Gespräch mit dem Assistenten", 10)
+            check(ki_stand()["sitzungen"][-1]["parameter"]["person"] == "Thomas", f"Person {ki_stand()['sitzungen'][-1]['parameter']}")
+            niemand_klingelt(a, g, sekunden=1)
+            amt_befehl("channel request hangup all")
+            warten(lambda: amt_gespraeche() == 0, "das Amt hat das Gespräch noch", 8)
+        amt_ruft(von="+49301111111")
+        r = g.wait_incoming(10)
+        check(r, "Inland klingelt nicht")
+        amt_befehl("channel request hangup all")
+        warten(lambda: amt_gespraeche() == 0, "das Amt hat das Gespräch noch", 8)
+        lab.reset() if hasattr(lab, "reset") else time.sleep(2)
+        ki("POST", "/reset")
+        ki("POST", "/skript", [{"name": "verfuegbar", "args": {"person": "Thomas"}, "warten": 1},
+                               {"name": "handy", "args": {"person": "Thomas", "ansage": "Küche"}, "warten": 1}])
+        ruf("PUT", "/api/umleitung/21", {"immer": "ki"})
+        dc = waehlen(c, "21")
+        check(ki_ergebnis(1) == {"ok": True, "verfuegbar": False}, f"verfuegbar: {ki_ergebnis(1)}")
+        da = a.wait_incoming(20)
+        check(da, "die App klingelt nicht, Umleitung nicht durchbrochen")
+        niemand_klingelt(g, sekunden=1)
+        dc.hangup()
+        return "ok"
+    finally:
+        ruf("PUT", "/api/umleitung/21", {"immer": ""})
+        ruf("PUT", "/api/anrufsperre", {"anonym": "", "fern": ""})
+
+
 def main(args: list[str]) -> int:
     global KEY
     KEY, geraete = einrichten()
     DEVICES.update(geraete)
     bereit()
+    ruf("PUT", "/api/anrufsperre", {"auto": False})      # die Abläufe rufen ständig mit derselben Nummer an (Sperre: N3)
     if args[:1] == ["--anrufen"]:
         anrufen(args[1], *map(float, args[2:3]))
         return 0

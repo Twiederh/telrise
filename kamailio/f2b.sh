@@ -35,6 +35,14 @@ action = nftables[type=multiport, actname=nft-web, name=telrise, table=telrise-f
 F2BJ
 }
 
+# Zweites Jail telrise-sip-langsam: wer unter F2B_MAXRETRY je F2B_FINDTIME bleibt, es aber den ganzen Tag über versucht.
+# Einstellungen (Datei, ignoreip, Ports) aus dem Jail telrise-sip, Tabelle und Mengen mit eigenem Namen.
+f2b_langsam() {
+  sed -e 's/^\[telrise-sip\]/[telrise-sip-langsam]/' -e "s/^maxretry = .*/maxretry = ${F2B_LANGSAM_MAXRETRY:-20}/" \
+    -e "s/^findtime = .*/findtime = ${F2B_LANGSAM_FINDTIME:-1d}/" -e "s/^bantime = .*/bantime = ${F2B_LANGSAM_BANTIME:-1w}/" \
+    -e 's/name=telrise-sip-/name=telrise-lsip-/' /etc/fail2ban/jail.d/telrise-sip.local > /etc/fail2ban/jail.d/telrise-sip-langsam.local
+}
+
 # Datei klein halten (fail2ban merkt das Kürzen und liest von vorn)
 f2b_web_kuerzen() {
   if [ -f "$F2B_WEB_LOG" ] && [ "$(wc -c < "$F2B_WEB_LOG")" -gt 1048576 ]; then : > "$F2B_WEB_LOG"; fi

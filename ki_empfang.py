@@ -28,6 +28,7 @@ def log(text: str) -> None:
 class Sitzung:
     def __init__(self, kanal: str, modus: str):
         self.kanal, self.modus = kanal, modus
+        self.umgeleitet = ""                    # Anschluss, der hierher umgeleitet hat (KI_UMGELEITET)
         self.regel: dict | None = None          # eigene Regel dieses Anrufers (ki_regeln.anrufer_regel)
         self.lock = threading.RLock()
         self.bruecke = None
@@ -137,14 +138,15 @@ class KiEmpfang:
         if regel and d.art == "nacht" and regel["nachts"]:
             d = ki_regeln.Entscheidung("normal", None, None)
         e = ki_regeln.mit_regel(e, regel)
+        um = self._umgeleitet(kid)
         if d.art == "liste" and not regel:
-            self._liste(kid, e, d)
+            self._liste(kid, e, d, um)
             return
         with self._lock:
             voll = sum(1 for s in self._sitzungen.values() if s.zaehlt) >= int(e.get("gleichzeitig", 2))
             if not voll:
                 s = self._sitzungen[kid] = Sitzung(kid, "normal" if d.art == "liste" else d.art)
-                s.regel = regel
+                s.regel, s.umgeleitet = regel, um
         if voll:
             log(f"{kid}: rueckfall voll")
             self.ari.continue_(kid, KONTEXT, "rueckfall")
@@ -157,13 +159,20 @@ class KiEmpfang:
             self._aufraeumen(s, None)
             self.ari.continue_(kid, KONTEXT, "rueckfall")
 
-    def _liste(self, kid: str, e: dict, d) -> None:
+    def _umgeleitet(self, kid: str) -> str:
+        """Anschluss, der seine Anrufe hierher umgeleitet hat: Dort ist niemand am Tischtelefon, es geht gleich ans Handy"""
+        try:
+            return self.ari.lesen(kid, "KI_UMGELEITET") or ""
+        except Exception:  # noqa: BLE001 – ARI: 404, wenn nicht gesetzt
+            return ""
+
+    def _liste(self, kid: str, e: dict, d, umgeleitet: str = "") -> None:
         p = ki_regeln.person(e, d.person)
         if not p:
             self.ari.continue_(kid, KONTEXT, "rueckfall")
             return
-        log(f"{kid}: liste {p['name']} {d.ziel}")
-        handy = d.ziel == "handy"
+        log(f"{kid}: liste {p['name']} {'handy' if p['anschluss'] == umgeleitet else d.ziel}")
+        handy = d.ziel == "handy" or p["anschluss"] == umgeleitet
         v = {"KI_NR": p["anschluss"], "KI_NUR": "apps" if handy else "telefone", "KI_OPT": "m" if handy else "",
              "_KI_ANSAGE": "", "POSTFACH": self.postfach(p["anschluss"]) or ""}
         self.ari.answer(kid)
@@ -274,12 +283,12 @@ class KiEmpfang:
             if s.modus == "nacht":
                 return antwort(False, grund="nacht")
             if name == "verfuegbar":
-                ja = self._alle(s) or self._verfuegbar(p)
+                ja = self._alle(s) or p["anschluss"] != s.umgeleitet and self._verfuegbar(p)
                 (s.nicht_verfuegbar.discard if ja else s.nicht_verfuegbar.add)(p["name"])
                 log(f"{s.kanal}: verfuegbar {p['name']} {'ja' if ja else 'nein'}")
                 return antwort(True, verfuegbar=ja)
             if name == "zu_hause":
-                if not self._alle(s) and not self._verfuegbar(p):
+                if not self._alle(s) and (p["anschluss"] == s.umgeleitet or not self._verfuegbar(p)):
                     s.nicht_verfuegbar.add(p["name"])
                     log(f"{s.kanal}: zu_hause {p['name']} nicht_verfuegbar")
                     return antwort(False, grund="nicht_verfuegbar")

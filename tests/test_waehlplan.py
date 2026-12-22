@@ -536,7 +536,7 @@ check(taste(va, "40")[-1] == "Goto(ivr-7,s,1)" and taste(va, "50")[-1] == "Goto(
 for nr in ("21", "22", "30", "40", "50"):
     sc = taste(va, nr)
     check(sc[0] == SET_ADRESSE and sc[1] == "ExecIf($[\"${ADRESSE}\" = \"\"]?Hangup(1))" and sc[2] == "Set(CALLERID(num)=${ADRESSE})"
-          and len(sc) == 4, f"{nr}: erst Adresse merken (ohne: auflegen) und als Anrufer setzen, dann springen: {sc}")
+          and sc[3] == "Gosub(sperre-adresse,s,1)" and len(sc) == 5, f"{nr}: erst Adresse merken (ohne: auflegen) und als Anrufer setzen, dann springen: {sc}")
 for nr in ("adresse", "_X!", "s"):
     check(taste(va, nr) == ["Hangup(1)"], f"{nr}: auflegen")
 tva = "\n".join(va)

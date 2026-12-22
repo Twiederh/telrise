@@ -4,13 +4,13 @@
 (() => {
   const karte = document.getElementById("sperren-card");
   if (!karte) return;
-  const BEREICH = { "telrise-sip": "Telefonie (SIP)", "telrise": "Web", sip: "Telefonie (SIP)", web: "Web" };
+  const BEREICH = { "telrise-sip": "Telefonie (SIP)", "telrise-sip-langsam": "Telefonie (SIP)", "telrise": "Web", sip: "Telefonie (SIP)", web: "Web" };
   const zeit = (t) => t ? new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–";
   const offen = () => location.hash === "#sperren";
   let laeuft = false, da = false;
 
   function zeigen(j) {
-    const kopf = `<h2>Gesperrte Adressen</h2>`;
+    const kopf = `<h2>Gesperrte IP-Adressen</h2>`;
     if (!j.ok) { karte.innerHTML = `${kopf}<div class="body"><div class="msg bad">${esc(j.error || "Fehler beim Laden")}</div></div>`; return; }
     if (!j.an) {
       karte.innerHTML = `${kopf}<div class="body"><p>${badge("bad", "fail2ban läuft nicht")}</p>
@@ -37,10 +37,10 @@
     if (laeuft || (da && (!offen() || document.hidden))) return;
     laeuft = true;
     try {
-      if (!da) {                 // ohne Dienste-Agent (Testanlage) gibt es die Route nicht: Tab bleibt verborgen
+      if (!da) {                 // ohne Dienste-Agent (Testanlage) gibt es die Route nicht: Karte bleibt verborgen
         const r = await fetch("/api/sperren").catch(() => null);
         if (!r || r.status === 404) return;
-        da = true; window.tabZeigen("tab-sperren");
+        da = true; karte.hidden = false;
         if (!offen()) return;
       }
       const j = await api("/api/sperren");

@@ -65,7 +65,7 @@ STUECK = 4 << 20
 PFAD = "/client/v1/redundanz/"
 
 # Bleibt je Server: Zertifikat und dessen Zugang, gemeldete Apps, Stand des AD-Abgleichs
-LOKAL = ("telrise-acme", "telrise-sharedline-apps", "anmeldung-ad-stand")
+LOKAL = ("telrise-acme", "telrise-sharedline-apps", "anmeldung-ad-stand", "anrufsperre-auto")
 # Dürfen am Server in Bereitschaft trotzdem in die Datenbank: Fehlversuche und Codes der Anmeldung, Bindung an Pocket ID,
 # laufende Module dieses Servers (alles ersetzt der nächste Abgleich)
 DB_FREI = (*LOKAL, "anmeldung", "telrise-users", "module")
