@@ -7,3 +7,4 @@
 - Behoben: H.265 von anderen Telrise-Apps wurde nicht angezeigt, das Videofenster öffnete sich nicht
 - Schaltet die Gegenseite ihr Video ab, zeigt die App das jetzt an
 - Die Version steht in der Titelzeile und in den Einstellungen
+- Behoben: Absturz, wenn die Verbindung zur Anlage beim Anmelden wegbrach (z. B. VPN- oder Netzwechsel)
