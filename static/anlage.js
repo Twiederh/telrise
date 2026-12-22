@@ -59,6 +59,7 @@ async function api(path, opts = {}) {
   window.modulSichtbar = (m) => {
     document.querySelectorAll("[data-modul]").forEach(el => {
       const aus = m[el.dataset.modul] === false;
+      el.dataset.modulAus = aus ? "1" : "";      // für die Suche (suche.js)
       if (el.classList.contains("tab-panel")) {
         aus ? weg.add(el.id) : weg.delete(el.id);
         knopf(el.id).hidden = aus;

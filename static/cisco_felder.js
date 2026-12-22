@@ -358,5 +358,7 @@ window.CISCO_FELDER = (() => {
     .cf-box .cf-kopf input[type=search],.cf-box .cf-kopf select{flex:1 1 220px;max-width:420px;margin:0}.cf-box .cf-kopf .check{margin:0}
     @media(max-width:640px){.cf-box .cf-zeile{grid-template-columns:1fr}}`;
   document.head.appendChild(stil);
-  return { anzeigen, zerlegen, setzen, entfernen, einfuegen };
+  // für die Suche in der Kopfzeile (suche.js)
+  const katalog = () => Object.entries(K).map(([name, f]) => ({ name, titel: f.l, gruppe: GRUPPEN[f.g] ?? f.g ?? "" }));
+  return { anzeigen, zerlegen, setzen, entfernen, einfuegen, katalog };
 })();
