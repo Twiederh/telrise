@@ -557,7 +557,8 @@ async function api(path, opts = {}) {
         <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `<button class="small" data-act="cisco-sicher" data-name="${esc(g.name)}"
           data-an="${g.cisco.sicher ? "" : "1"}" title="Signalisierung über TLS, Sprache über SRTP">${g.cisco.sicher ? "🔒 Ein – ausschalten" : "Einschalten"}</button>`}</td>
         <td>${zustand(g.name)}</td>
-        <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="9">${formLeitungen(g)}</td></tr>` : ""}${offen === `mac/${g.name}` ? `<tr><td colspan="9">${formMac(g)}</td></tr>` : ""}`).join("")
+        <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button>
+          <button class="small danger" data-act="geraet-weg" data-name="${esc(g.name)}">Löschen</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="9">${formLeitungen(g)}</td></tr>` : ""}${offen === `mac/${g.name}` ? `<tr><td colspan="9">${formMac(g)}</td></tr>` : ""}`).join("")
         || `<tr><td colspan="9" class="empty">Noch kein Cisco-Telefon.</td></tr>`}</tbody></table>
       <div class="body">${offen === "cisco-vorab" ? formVorab() : D.anschluesse.length ? `<button class="primary" data-act="auf" data-id="cisco-vorab">+ Telefon eintragen</button>`
         : '<span class="muted">Zuerst im Tab Anlage einen Anschluss anlegen.</span>'}</div>
@@ -830,7 +831,9 @@ async function api(path, opts = {}) {
                   + (n ? ` Auch ${n} Nachricht${n === 1 ? " wird" : "en werden"} gelöscht.` : "")))
         r = await api(url(art, key) + (n ? "?nachrichten=1" : ""), { method: "DELETE" });
     } else if (act === "geraet-weg") {
-      if (confirm(`${name} entfernen? Das Gerät kann sich danach nicht mehr anmelden.`)) r = await api(geraetUrl(name), { method: "DELETE" });
+      const g = alleGeraete().find(x => x.name === name) || {}, weitere = g.cisco ? g.leitungen || g.cisco.leitungen || [] : [];
+      if (confirm(`${name} löschen?${g.nummer ? `\n\nDas Gerät hat noch die Nummer${weitere.length ? "n" : ""} ${[g.nummer, ...weitere.map(l => l.nummer)].join(", ")}. Der Anschluss und seine Rufnummer bleiben.` : ""}`
+                  + "\n\nDas Gerät kann sich danach nicht mehr anmelden.")) r = await api(geraetUrl(name), { method: "DELETE" });
     } else if (act === "kennwort") {
       if (confirm(art === "telefon" ? `Neues Kennwort für ${name}? Das Telefon kann sich erst damit wieder anmelden.`
                                     : `Neues Kennwort für ${name}? Das alte gilt dann nicht mehr. Die neuen Zugangsdaten erscheinen danach.`)) {
