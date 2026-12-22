@@ -1454,6 +1454,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     # ---------------- Mitteilungen an die Mobilgeräte (gehaltene Gespräche) ----------------
 
     RE_APNS_TOKEN = re.compile(r"^[0-9a-fA-F]{32,200}$")
+    RE_BUNDLE = re.compile(r"[A-Za-z0-9-]{1,60}(?:\.[A-Za-z0-9-]{1,60}){1,8}")
     RE_FCM_TOKEN = re.compile(r"^[A-Za-z0-9_:\-]{32,400}$")
     outbox = data / "outbox"
 
@@ -1481,7 +1482,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             if fcm:
                 m[key]["fcm"] = {"token": fcm, "set": time.strftime("%Y-%m-%d %H:%M")}
             else:
-                m[key]["apns"] = {"token": token.lower(), "env": env, "set": time.strftime("%Y-%m-%d %H:%M")}
+                bundle = str(d.get("bundle", "")).strip()       # Kennung der App: entscheidet, wohin Apple den Push stellt
+                m[key]["apns"] = {"token": token.lower(), "env": env, "set": time.strftime("%Y-%m-%d %H:%M"),
+                                  **({"bundle": bundle} if RE_BUNDLE.fullmatch(bundle) else {})}
             mobile_save(m)
         return jsonify(ok=True)
 
@@ -1515,6 +1518,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         """Auftrag für den push-relay (gemeinsames Volume): er verschickt ihn per APNs und löscht die Datei."""
         job = {"time": time.time(), "token": token, "env": env, "payload": payload, "collapse": collapse,
                "type": "alert" if alert else "background"}
+        bundle = next((v["apns"]["bundle"] for v in mobiles().values()
+                       if v.get("apns", {}).get("token") == token and v["apns"].get("bundle")), "")
+        if bundle:
+            job["bundle"] = bundle
         _write(outbox / f"{time.time_ns()}-{secrets.token_hex(3)}.json", json.dumps(job), 0o600)
 
     def queue_fcm(token: str, data: dict) -> None:

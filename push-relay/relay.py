@@ -596,14 +596,14 @@ class APNs:
             return self.cfg.apns_url.rstrip("/")
         return "https://api.sandbox.push.apple.com" if sandbox else "https://api.push.apple.com"
 
-    async def send_voip(self, token: str, call: dict, sandbox: bool) -> tuple[int, str]:
+    async def send_voip(self, token: str, call: dict, sandbox: bool, bundle: str = "") -> tuple[int, str]:
         payload = voip_payload(call)
         r = await self.client.post(
             f"{self._basis(sandbox)}/3/device/{token}",
             json=payload,
             headers={
                 "authorization": f"bearer {self._token()}",
-                "apns-topic": f"{self.cfg.apns_bundle_id}.voip",
+                "apns-topic": f"{bundle or self.cfg.apns_bundle_id}.voip",
                 "apns-push-type": "voip",
                 "apns-priority": "10",
                 "apns-expiration": "0",
@@ -612,11 +612,11 @@ class APNs:
         return r.status_code, r.text
 
     async def send_app(self, token: str, payload: dict, sandbox: bool, alert: bool = True,
-                       collapse: str = "") -> tuple[int, str]:
+                       collapse: str = "", bundle: str = "") -> tuple[int, str]:
         """Normaler Push an die App (Topic = Bundle-ID): Mitteilung (alert) oder still (background)."""
         headers = {
             "authorization": f"bearer {self._token()}",
-            "apns-topic": self.cfg.apns_bundle_id,
+            "apns-topic": bundle or self.cfg.apns_bundle_id,
             "apns-push-type": "alert" if alert else "background",
             "apns-priority": "10" if alert else "5",
             "apns-expiration": str(int(time.time()) + 120),
@@ -625,6 +625,16 @@ class APNs:
             headers["apns-collapse-id"] = collapse[:64]
         r = await self.client.post(f"{self._basis(sandbox)}/3/device/{token}", json=payload, headers=headers)
         return r.status_code, r.text
+
+
+RE_BUNDLE = re.compile(r"[A-Za-z0-9-]{1,60}(?:\.[A-Za-z0-9-]{1,60}){1,8}")
+
+
+def bundle_aus(app_id: str) -> str:
+    """Kennung der App aus pn-param "<Team>.<Bundle-ID>.voip" (steht in der Anmeldung jeder iOS-App); leer = APNS_BUNDLE_ID.
+    So bekommen Apps mit verschiedenen Kennungen (Umstellung, eigener Build) beide ihren Push."""
+    m = re.fullmatch(r"[A-Z0-9]{10}\.(.+)\.voip", app_id or "")
+    return m.group(1) if m and RE_BUNDLE.fullmatch(m.group(1)) else ""
 
 
 # ---------------------------------------------------------------------------
@@ -684,6 +694,9 @@ async def outbox_loop(cfg: Config, apns: APNs, every: float = 1.0, fcm: "FCMSend
             token = str(job.get("token", ""))
             alert = job.get("type") != "background"
             sandbox = job.get("env") == "sandbox"
+            bundle = str(job.get("bundle") or "")
+            if not RE_BUNDLE.fullmatch(bundle):
+                bundle = ""
             if not apns.configured:
                 if weiter.aktiv:
                     status, _ = await weiter.app(token, job.get("payload", {}), "sandbox" if sandbox else "prod",
@@ -692,11 +705,12 @@ async def outbox_loop(cfg: Config, apns: APNs, every: float = 1.0, fcm: "FCMSend
                              token[:10], status)
                 continue
             try:
-                status, text = await apns.send_app(token, job.get("payload", {}), sandbox, alert, job.get("collapse", ""))
+                status, text = await apns.send_app(token, job.get("payload", {}), sandbox, alert, job.get("collapse", ""),
+                                                   bundle)
                 if status == 400 and "BadDeviceToken" in text:
                     sandbox = not sandbox
                     status, text = await apns.send_app(token, job.get("payload", {}), sandbox, alert,
-                                                       job.get("collapse", ""))
+                                                       job.get("collapse", ""), bundle)
                 log.info("Mitteilung (%s, %s) an %s… -> %s %s", "alert" if alert else "still",
                          "sandbox" if sandbox else "prod", token[:10], status, text[:120])
             except Exception as e:  # noqa: BLE001
@@ -861,12 +875,14 @@ def build_app(cfg: Config, hub: LocalPushHub, apns: APNs, fcm: "FCMSender | None
             log.error("APNs nicht konfiguriert – Anruf %s nicht zustellbar", call["call-id"][:12])
             return web.json_response({"error": "apns not configured"}, status=503)
 
-        status, text = await apns.send_voip(token, call_aussen, sandbox)
+        bundle = bundle_aus(q.get("app-id", ""))
+        wohin = (bundle,) if bundle else ()
+        status, text = await apns.send_voip(token, call_aussen, sandbox, *wohin)
         log.info("APNs (%s) -> %s %s", "sandbox" if sandbox else "prod", status, text[:200])
         if status == 400 and "BadDeviceToken" in text and env == "auto":
             # Token gehört zur anderen Umgebung (Debug-Build vs. TestFlight/Ad-hoc)
             sandbox = not sandbox
-            status, text = await apns.send_voip(token, call_aussen, sandbox)
+            status, text = await apns.send_voip(token, call_aussen, sandbox, *wohin)
             log.info("APNs-Retry (%s) -> %s %s", "sandbox" if sandbox else "prod", status, text[:200])
         apns.last_result = f"{time.strftime('%H:%M:%S')} {'sandbox' if sandbox else 'production'}: {status} {text[:120]}"
         hub.last_push["via"] = f"apns {status}"

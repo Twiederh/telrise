@@ -24,7 +24,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>$(TELRISE_BUNDLE_ID).call</string>
+			<string>$(TELRISE_MAC_BUNDLE_ID).call</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>tel</string>
@@ -37,7 +37,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>$(TELRISE_BUNDLE_ID).app</string>
+			<string>$(TELRISE_MAC_BUNDLE_ID).app</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>telrise</string>
@@ -68,7 +68,7 @@
 	<key>TelriseBuildInfo</key>
 	<string>$(TELRISE_BUILD_INFO)</string>
 	<key>TelriseBundleId</key>
-	<string>$(TELRISE_BUNDLE_ID)</string>
+	<string>$(TELRISE_MAC_BUNDLE_ID)</string>
 	<key>TelriseTeamId</key>
 	<string>$(TELRISE_TEAM_ID)</string>
 </dict>

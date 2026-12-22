@@ -48,6 +48,29 @@ pfad.write_text(json.dumps({U: base64.b64encode(K).decode()}))
 os.utime(pfad, ns=(1, 2))                        # mtime sicher anders
 assert gs.fuer(U) == K and gs.fuer("") is None and gs.fuer("fremd") is None
 
+# --- Kennung der App je Gerät (apns-topic) ---
+assert relay.bundle_aus("ABCDE12345.de.beispiel.app.voip") == "de.beispiel.app"
+for x in ("", "ABCDE12345.voip", "ABCDE12345.a\r\nb.c.voip", "kurz.de.beispiel.app.voip", "ABCDE12345.de.beispiel.app"):
+    assert relay.bundle_aus(x) == "", x
+
+
+async def topic():
+    import types
+    apns, koepfe = relay.APNs(relay.Config()), []
+    apns._token = lambda: "t"
+
+    async def post(url, json, headers):
+        koepfe.append(headers["apns-topic"])
+        return types.SimpleNamespace(status_code=200, text="")
+    apns.client = types.SimpleNamespace(post=post)
+    call = {"call-id": "c", "from-uri": "", "display-name": "", "uuid": "", "video": False}
+    await apns.send_voip("a" * 64, call, False, "de.beispiel.app")
+    await apns.send_voip("a" * 64, call, False)
+    await apns.send_app("a" * 64, {}, False, bundle="de.beispiel.app")
+    await apns.send_app("a" * 64, {}, False)
+    assert koepfe == ["de.beispiel.app.voip", "org.telrise.softphone.voip", "de.beispiel.app", "org.telrise.softphone"], koepfe
+asyncio.run(topic())
+
 # --- Relay in-process mit APNs-Attrappe ---
 TOK = "a" * 64
 gesendet = []

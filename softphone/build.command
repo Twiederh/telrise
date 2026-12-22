@@ -45,7 +45,7 @@ git diff --quiet HEAD -- . 2>/dev/null || BUILD_HASH="$BUILD_HASH+"
 VERSION=$(tr -d " \n" < ../VERSION 2>/dev/null || echo 1.0.0)
 # Bundle-ID, Team und Upload-Adresse: Konfiguration.xcconfig, eigene Werte in Lokal.xcconfig (nicht eingecheckt)
 konf() { local v=""; for f in Konfiguration.xcconfig Lokal.xcconfig; do [ -f $f ] && { local w=$(sed -n "s/^$1 *= *//p" $f | tail -1); [ -n "$w" ] && v=$w; }; done; echo "$v"; }
-TEAM=$(konf TELRISE_TEAM_ID); BUNDLE=$(konf TELRISE_BUNDLE_ID); APPS=$(konf TELRISE_APPS_URL)
+TEAM=$(konf TELRISE_TEAM_ID); BUNDLE=$(konf TELRISE_BUNDLE_ID); MACBUNDLE=$(sed -n "s/^TELRISE_MAC_BUNDLE_ID *= *//p" Lokal.xcconfig 2>/dev/null | tail -1); MACBUNDLE=${MACBUNDLE:-$BUNDLE}; APPS=$(konf TELRISE_APPS_URL)
 NOTAR=$(konf TELRISE_NOTAR_PROFIL); NOTAR=${NOTAR:-telrise}   # Name des Zugangs für notarytool
 BUILD_INFO="Build $BUILD_NO · $BUILD_HASH · $(date '+%d.%m. %H:%M')"
 say "$BUILD_INFO"
@@ -234,7 +234,7 @@ fi
 # Mac-App installieren: laufende App sauber beenden (meldet sich an der CME ab), nach /Applications kopieren,
 # neu starten. So läuft immer eine feste Kopie, die ein neuer Build nicht unter der laufenden App ersetzt.
 if [ "$MAC" = "0" ] && [ "${INSTALL:-1}" = "1" ] && [ "${MACSIGN:-1}" = "1" ]; then
-  BID=$BUNDLE.mac
+  BID=$MACBUNDLE.mac
   SRC="$DD/Build/Products/Debug/Telrise.app"
   DEST=/Applications/Telrise.app
   if pgrep -f "/Telrise.app/Contents/MacOS/" >/dev/null 2>&1; then

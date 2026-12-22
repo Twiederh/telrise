@@ -65,7 +65,7 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         TelriseBuildInfo: "$(TELRISE_BUILD_INFO)"
-        TelriseBundleId: "$(TELRISE_BUNDLE_ID)"
+        TelriseBundleId: "$(TELRISE_MAC_BUNDLE_ID)"
         TelriseTeamId: "$(TELRISE_TEAM_ID)"
         LSApplicationCategoryType: public.app-category.business
         # Nur Menüleiste, kein Dock-Symbol
@@ -79,10 +79,10 @@ targets:
           # Cisco-Telefone sprechen CGI/Execute nur per HTTP – im LAN (IP-Adressen) erlauben
           NSAllowsLocalNetworking: true
         CFBundleURLTypes:
-          - CFBundleURLName: $(TELRISE_BUNDLE_ID).call
+          - CFBundleURLName: $(TELRISE_MAC_BUNDLE_ID).call
             CFBundleURLSchemes: [tel, sip, sips, callto]
             CFBundleTypeRole: Viewer
-          - CFBundleURLName: $(TELRISE_BUNDLE_ID).app
+          - CFBundleURLName: $(TELRISE_MAC_BUNDLE_ID).app
             CFBundleURLSchemes: [telrise]
             CFBundleTypeRole: Viewer
     entitlements:
@@ -98,7 +98,7 @@ targets:
         com.apple.security.assets.music.read-write: true            # lokale Aufnahmen in ~/Musik/Telrise Softphone
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(TELRISE_BUNDLE_ID).mac
+        PRODUCT_BUNDLE_IDENTIFIER: $(TELRISE_MAC_BUNDLE_ID).mac
         PRODUCT_NAME: Telrise              # Telrise.app
         PRODUCT_MODULE_NAME: TelriseMac
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -133,6 +133,6 @@ targets:
         com.apple.security.application-groups: [$(TELRISE_TEAM_ID).telrise]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(TELRISE_BUNDLE_ID).mac.jitsi
+        PRODUCT_BUNDLE_IDENTIFIER: $(TELRISE_MAC_BUNDLE_ID).mac.jitsi
         PRODUCT_NAME: TelriseJitsi
         SKIP_INSTALL: YES
