@@ -25,9 +25,28 @@ import modul
 
 DOK = "ki-empfang"
 GEHEIM = ("schluessel_openai", "schluessel_gemini", "ha_token")
+GEMEINSAM = ("schluessel_openai", "schluessel_gemini")      # gelten auch für das KI-Protokoll, nur einmal einzutragen
+DOK_PROTOKOLL = "protokoll"                                 # dort lagen sie bis 22.12.2026 getrennt, wird noch gelesen
+DOK_LOCK = threading.RLock()                                # KI-Empfang und Protokoll schreiben dasselbe Dokument
 RE_ENTITAET = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 RUECKFALL_TEXT = "Leider ist gerade niemand erreichbar. Bitte hinterlassen Sie eine Nachricht nach dem Signalton."
 VERBINDE_TEXT = "Einen Moment, ich verbinde mit {name}."
+
+
+def gemeinsamer_schluessel(db, feld: str) -> str | None:
+    """Verschlüsselter API-Schlüssel (GEMEINSAM) für KI-Empfang und KI-Protokoll"""
+    for dok in (DOK, DOK_PROTOKOLL):
+        d = db.get(dok, {})
+        if isinstance(d, dict) and d.get(feld):
+            return d[feld]
+    return None
+
+
+def gemeinsamen_schluessel_setzen(db, feld: str, blob: str) -> None:
+    with DOK_LOCK:
+        d = db.get(DOK, {})
+        d[feld] = blob
+        db.put(DOK, d)
 
 
 def zu_hause(url: str, token: str, entitaet: str, timeout: float = 2.0) -> bool | None:
@@ -60,10 +79,13 @@ def wav_schreiben(sounds: Path, name: str, audio: bytes) -> None:
 class KiEinstellung:
     def __init__(self, db, geheim, sounds: Path):
         self.db, self.geheim, self.sounds = db, geheim, Path(sounds)
-        self.lock = threading.Lock()
+        self.lock = DOK_LOCK
 
     def _roh(self) -> dict:
         return self.db.get(DOK, {})
+
+    def _blob(self, feld: str) -> str | None:
+        return gemeinsamer_schluessel(self.db, feld) if feld in GEMEINSAM else self._roh().get(feld)
 
     def einstellung(self) -> dict:
         """Gespeicherte Einstellung ohne Geheimnisse (Standardwerte für Fehlendes)"""
@@ -73,10 +95,10 @@ class KiEinstellung:
     def lesen(self) -> dict:
         roh = self._roh()
         return {**self.einstellung(), "ha_url": roh.get("ha_url", ""),
-                **{g: {"gesetzt": bool(roh.get(g))} for g in GEHEIM}}
+                **{g: {"gesetzt": bool(self._blob(g))} for g in GEHEIM}}
 
     def _klartext(self, feld: str) -> str | None:
-        blob = self._roh().get(feld)
+        blob = self._blob(feld)
         return self.geheim.auf(base64.b64decode(blob)) if blob else None
 
     def schluessel(self, modell: str) -> str | None:
@@ -108,6 +130,10 @@ class KiEinstellung:
                     neu[g] = alt[g]                             # leer oder fehlt = unverändert
             neu["erzeugt"] = alt.get("erzeugt", {})
             self.db.put(DOK, neu)
+            alt = self.db.get(DOK_PROTOKOLL, {})
+            weg = [g for g in GEMEINSAM if g in b and b[g] is None and alt.get(g)]
+            if weg:                                             # gelöscht heißt auch die frühere Kopie des Protokolls
+                self.db.put(DOK_PROTOKOLL, {k: v for k, v in alt.items() if k not in weg})
         return neu
 
     def ansagen_soll(self) -> dict[str, str]:

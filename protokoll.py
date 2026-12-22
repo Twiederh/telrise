@@ -7,7 +7,8 @@ zusammen; das Protokoll geht per Mail hinaus und steht im Tab Protokolle.
 
 Einschalten: Tab Protokolle oder am Telefon (Audio Taste 8, Video *3). Alle Teilnehmer hören eine Ansage, vorher beginnt
 nichts. Die Tonaufnahme wird nach der Abschrift gelöscht. Texte stehen nie im Protokoll des Containers.
-Dokument protokoll: {"anbieter", "modell_id", "schluessel_<anbieter>" (verschlüsselt), "mail", "anweisung", "tage"}."""
+Dokument protokoll: {"anbieter", "modell_id", "schluessel_claude" (verschlüsselt), "mail", "anweisung", "tage"}.
+Die Schlüssel für OpenAI und Gemini sind dieselben wie beim KI-Empfang (ki_einstellung.gemeinsamer_schluessel)."""
 from __future__ import annotations
 
 import base64
@@ -29,6 +30,7 @@ from pathlib import Path
 from flask import abort, jsonify, request, send_file
 
 import agent
+import ki_einstellung
 import modul
 import videokonferenz
 
@@ -178,11 +180,19 @@ class Protokolle:
         d = self.an.db.get(DOK, {})
         return d if isinstance(d, dict) else {}
 
+    def _blob(self, anbieter: str) -> str | None:
+        feld = f"schluessel_{anbieter}"
+        return ki_einstellung.gemeinsamer_schluessel(self.an.db, feld) if feld in ki_einstellung.GEMEINSAM else self.roh().get(feld)
+
+    def anbieter(self) -> str:
+        """Gewählter Anbieter; noch keiner gewählt: der erste, für den schon ein Schlüssel da ist"""
+        return self.roh().get("anbieter") or next((a for a in ANBIETER if self._blob(a)), "claude")
+
     def lesen(self) -> dict:
         d = self.roh()
-        return {"anbieter": d.get("anbieter") or "claude", "modell_id": d.get("modell_id") or "", "mail": d.get("mail") or "",
+        return {"anbieter": self.anbieter(), "modell_id": d.get("modell_id") or "", "mail": d.get("mail") or "",
                 "anweisung": d.get("anweisung") or "", "tage": int(d.get("tage") or 0),
-                "schluessel": {a: bool(d.get(f"schluessel_{a}")) for a in ANBIETER}, "standard_modell": STANDARD_MODELL}
+                "schluessel": {a: bool(self._blob(a)) for a in ANBIETER}, "standard_modell": STANDARD_MODELL}
 
     def schreiben(self, b: dict) -> None:
         anbieter = b.get("anbieter")
@@ -206,18 +216,21 @@ class Protokolle:
         if not 0 <= tage <= 3650:
             raise ValueError("Aufbewahrung: 0 (unbegrenzt) bis 3650 Tage.")
         with self.lock:
+            s = b.get("schluessel")
+            neu = s.strip() if isinstance(s, str) else ""
+            if len(neu) > 500:
+                raise ValueError("Schlüssel: höchstens 500 Zeichen.")
+            feld, blob = f"schluessel_{anbieter}", base64.b64encode(self.an.geheim.zu(neu)).decode() if neu else ""
+            if blob and feld in ki_einstellung.GEMEINSAM:
+                ki_einstellung.gemeinsamen_schluessel_setzen(self.an.db, feld, blob)
             d = self.roh()
             d.update(anbieter=anbieter, modell_id=modell, mail=", ".join(mail), anweisung=anweisung, tage=tage)
-            s = b.get("schluessel")
-            if isinstance(s, str) and s.strip():
-                if len(s) > 500:
-                    raise ValueError("Schlüssel: höchstens 500 Zeichen.")
-                d[f"schluessel_{anbieter}"] = base64.b64encode(self.an.geheim.zu(s.strip())).decode()
+            if blob and feld not in ki_einstellung.GEMEINSAM:
+                d[feld] = blob
             self.an.db.put(DOK, d)
 
     def schluessel(self) -> str:
-        d = self.roh()
-        blob = d.get(f"schluessel_{d.get('anbieter') or 'claude'}")
+        blob = self._blob(self.anbieter())
         return (self.an.geheim.auf(base64.b64decode(blob)) or "") if blob else ""
 
     def fehlt(self) -> str:
@@ -471,7 +484,7 @@ class Protokolle:
                 kopf = (f"Besprechung: {d['raum']}\nBeginn: {time.strftime('%d.%m.%Y %H:%M', time.localtime(d['beginn']))}\n"
                         f"Dauer: {round((d['ende'] - d['beginn']) / 60)} Minuten\nTeilnehmer: {', '.join(d['teilnehmer'])}\n\n")
                 system = SYSTEM + (f"\n\nZusätzliche Vorgaben des Betreibers:\n{e['anweisung']}" if e.get("anweisung") else "")
-                d["protokoll"] = zusammenfassen(e.get("anbieter") or "claude", e.get("modell_id") or "", self.schluessel(), system,
+                d["protokoll"] = zusammenfassen(self.anbieter(), e.get("modell_id") or "", self.schluessel(), system,
                                                 kopf + "<abschrift>\n" + abschrift_text(d["abschrift"]) + "\n</abschrift>")
                 d.update(zustand="fertig", fehler="")
                 self._speichern(d)

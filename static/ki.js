@@ -71,6 +71,7 @@
           <div><label>Modell-ID <span class="muted">(leer = Standard)</span></label><input name="modell_id" maxlength="100" value="${esc(K.modell_id)}" placeholder="gpt-realtime-2.1 bzw. models/gemini-live-1"></div></div>
         <div class="row"><div><label>Stimme <span class="muted">(leer = Standard)</span></label><input name="stimme" maxlength="50" value="${esc(K.stimme)}" placeholder="marin bzw. Kore"></div><div></div></div>
         <div class="row">${geheim("schluessel_openai", "API-Schlüssel OpenAI", "sk-…")}${geheim("schluessel_gemini", "API-Schlüssel Google", "AIza…")}</div>
+        <div class="muted">Die Schlüssel gelten auch für das KI-Protokoll (Tab Protokolle).</div>
         <h3>Home Assistant <span class="muted">(wer ist zu Hause)</span></h3>
         <div class="row"><div><label>Adresse</label><input name="ha_url" maxlength="200" value="${esc(K.ha_url)}" placeholder="http://homeassistant.local:8123"></div>
           ${geheim("ha_token", "Token (langlebig)", "Token aus dem Benutzerprofil")}</div>
