@@ -44,8 +44,10 @@ try {
   for ($i = 0; $i -lt 120 -and -not (Test-Path $datei); $i++) { Start-Sleep -Milliseconds 500 }
 } finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
 if (-not (Test-Path $datei)) { Write-Host "FEHLER: keine Antwort aus der angemeldeten Sitzung (ist $ich am Rechner angemeldet?)"; exit 1 }
-Write-Host "Signieren: $(Get-Content $datei)"
+Write-Host "Signieren: $(Get-Content $datei -Encoding UTF8)"
 Remove-Item $datei
 $s = Get-AuthenticodeSignature $Exe
 Write-Host "Signatur: $($s.Status), $($s.SignerCertificate.Subject), Zeitstempel: $([bool]$s.TimeStamperCertificate)"
 if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Thumbprint -ne $z[0].Thumbprint -or -not $s.TimeStamperCertificate) { exit 1 }
+# öffentlicher Teil des Zertifikats, zum Importieren auf anderen PCs
+Export-Certificate -Cert $z[0] -FilePath (Join-Path (Split-Path $Exe) 'Telrise-Softphone-Signatur.cer') | Out-Null

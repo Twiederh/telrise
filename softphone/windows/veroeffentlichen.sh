@@ -1,6 +1,7 @@
 #!/bin/zsh
 # veroeffentlichen.sh – baut Telrise.exe auf dem Windows-Rechner (build.ps1, MSVC), signiert sie dort (signieren.ps1) und
-# lädt Telrise-Windows.zip von hier nach TELRISE_APPS_URL (UPLOAD=0: nur bauen und signieren).
+# lädt sie von hier hoch: als Telrise-Windows.zip nach TELRISE_APPS_URL und als Vorabversion windows-<Build> auf GitHub
+# (Text: NEUES.md, vorher anpassen). UPLOAD=0: nur bauen und signieren.
 #   Lokal.xcconfig: TELRISE_WIN_SSH  = benutzer@rechner     OpenSSH-Server, Anmeldung mit Schlüssel
 #                   TELRISE_WIN_REPO = Projekte\cme-web      Kopie des Repos, ab dem Benutzerordner
 #                   TELRISE_WIN_ZERT = <Fingerabdruck>       leer: das einzige gültige Code-Signing-Zertifikat
@@ -35,14 +36,20 @@ echo "=== $WIN: bauen (Build $NR)"
 ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\build.ps1; exit \$LASTEXITCODE" || fehler "Bau gescheitert"
 echo "=== $WIN: signieren"
 ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\signieren.ps1 -Exe softphone\\windows\\build\\app\\Telrise.exe ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" || fehler "Signieren gescheitert"
-mkdir -p $O; rm -f $O/*
+mkdir -p $O; rm -f $O/*(N)
 R="${REPO//\\//}/softphone/windows/build/app"
-scp -q $OPT "$WIN:$R/Telrise.exe" "$WIN:$R/cacert.pem" $O/
-(cd $O && zip -q Telrise-Windows.zip Telrise.exe cacert.pem)
+scp -q $OPT "$WIN:$R/Telrise.exe" "$WIN:$R/cacert.pem" "$WIN:$R/Telrise-Softphone-Signatur.cer" $O/
+(cd $O && zip -q Telrise-Windows.zip Telrise.exe cacert.pem Telrise-Softphone-Signatur.cer)
 if [ "${UPLOAD:-1}" = 1 ] && [ -n "$APPS" ]; then
   curl -sSf -o /dev/null -F "file=@$O/Telrise-Windows.zip" "$APPS/upload"
   # der Server leitet auch bei Fehlern um, deshalb zurückladen und vergleichen
   curl -sSf "$APPS/download/Telrise-Windows.zip" | cmp - $O/Telrise-Windows.zip || fehler "Upload nicht angekommen"
   echo "hochgeladen: $APPS/download/Telrise-Windows.zip"
+fi
+if [ "${UPLOAD:-1}" = 1 ]; then
+  cp $O/Telrise-Windows.zip $O/Telrise-Windows-$NR.zip
+  { sed "s/@BUILD@/$NR/g; s/@COMMIT@/${HASH[1,7]}/g" windows/VERSION-TEXT.md; echo; cat windows/NEUES.md; } > $O/text.md
+  gh release create "windows-$NR" $O/Telrise-Windows-$NR.zip --target "$HASH" --prerelease --notes-file $O/text.md \
+    --title "Telrise Softphone für Windows – Build $NR (Vorabversion)" || fehler "GitHub: Vorabversion windows-$NR nicht angelegt"
 fi
 echo "=== fertig: $O/Telrise-Windows.zip (Build $NR)"
