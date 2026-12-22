@@ -92,8 +92,9 @@ ERLAUBT_NEU = {"web": {"AGENT_URL", "AGENT_TOKEN", "TRAEFIK_IP", "VERWALTUNG_NET
                        "TELRISE_ACME_SERVER", "LEGO_CA_CERTIFICATES",     # beide nur im Ende-zu-Ende-Test gesetzt
                        "HOST_IP",                                     # zählt als Verwaltungsnetz (zugriff.py)
                        "PUSH_ZENTRALE_URL",                           # B4: zentraler Push-Dienst (Überwachung)
+                       "APNS_BUNDLE_ID",
                        "IMAGE_TAG", "TELRISE_REPO"},                                  # T2: Version für Standort-Proxys
-               "relay": {"PUSH_ZENTRALE_URL"},                        # B4: Weiterleitung ohne eigenen APNs-Schlüssel
+               "relay": {"PUSH_ZENTRALE_URL", "APNS_BUNDLE_ID"},                        # B4: Weiterleitung ohne eigenen APNs-Schlüssel
                "kamailio": {"SIP_GW_NAME", "SIP_PUBLIC_DOMAIN"},
                "rtpengine": {"SIP_GW_NAME", "SIP_PUBLIC_DOMAIN", "SIP_PUBLIC_IP"}}
 ERLAUBT_ALT = {"web": {"TELRISE_WEB_USER", "TELRISE_WEB_PASS"}}

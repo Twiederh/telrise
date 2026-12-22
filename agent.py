@@ -58,7 +58,7 @@ WHISPER_URL = "http://whisper:9000"      # in die .env, solange das Modul abschr
 UMGEBUNG_ERLAUBT = ("SIP_DOMAIN", "TELRISE_PUBLIC_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD",
                     "SMTP_FROM", "WHISPER_URL", "SIP_GW_NAME", "SIP_PUBLIC_DOMAIN", "VERWALTUNG_NETZE",
                     "HOST_IP", "WEB_PORT", "SIP_PUBLIC_IP", "PUSH_ZENTRALE_URL", "KAMAILIO_LOG_LEVEL",
-                    "VM_WHISPER_MODEL", "STANDORTE", "WG_NETZ", "UPDATE_BRANCH")
+                    "VM_WHISPER_MODEL", "STANDORTE", "WG_NETZ", "UPDATE_BRANCH", "APNS_BUNDLE_ID")
 # Branches, aus denen Updates kommen dürfen: nur für sie baut GitHub Images (.github/workflows/images.yml)
 UPDATE_BRANCHES = ("main", "telefon")
 # Welche Dienste eine Änderung neu erzeugt (aus installation/docker-compose.yml; Compose erzeugt nur sie neu).
@@ -70,14 +70,14 @@ UMGEBUNG_DIENSTE = {
     "SMTP_HOST": ("web", "asterisk", "recorder"), "SMTP_PORT": ("web", "asterisk", "recorder"),
     "SMTP_USER": ("web", "asterisk", "recorder"), "SMTP_PASSWORD": ("web", "asterisk", "recorder"),
     "SMTP_FROM": ("web", "asterisk", "recorder"), "VERWALTUNG_NETZE": ("web",),
-    "PUSH_ZENTRALE_URL": ("web", "relay"), "VM_WHISPER_MODEL": ("whisper",), "WHISPER_URL": ("asterisk", "recorder", "konferenz"),
+    "PUSH_ZENTRALE_URL": ("web", "relay"), "APNS_BUNDLE_ID": ("web", "relay"), "VM_WHISPER_MODEL": ("whisper",), "WHISPER_URL": ("asterisk", "recorder", "konferenz"),
     # Standort-Proxys: wg baut den Tunnel, Kamailio und rtpengine hören darin, telrise vergibt die Tunneladressen
     "STANDORTE": ("kamailio", "rtpengine", "wg"), "WG_NETZ": ("web", "kamailio", "rtpengine", "wg"),
     "UPDATE_BRANCH": (),                           # liest nur der Agent, direkt aus der .env
 }
 # Vorgaben der Compose-Datei (${K:-wert}): Ein fehlender Schlüssel gilt mit diesem Wert
 UMGEBUNG_STANDARD = {"WEB_PORT": "8080", "SMTP_PORT": "587", "SIP_DOMAIN": "anlage.local", "KAMAILIO_LOG_LEVEL": "2",
-                     "VM_WHISPER_MODEL": "small", "PUSH_ZENTRALE_URL": "",
+                     "VM_WHISPER_MODEL": "small", "PUSH_ZENTRALE_URL": "", "APNS_BUNDLE_ID": "org.telrise.softphone",
                      "WG_NETZ": "10.99.0", "UPDATE_BRANCH": "main"}
 UMGEBUNG_GEHEIM = ("SMTP_PASSWORD",)               # nie in einer Antwort
 WHISPER_MODELLE = ("tiny", "base", "small", "medium", "large-v3")
@@ -376,6 +376,10 @@ def umgebung_pruefen(k, v):
         if w not in ("", "0", "1"):
             raise ValueError("1 (an) oder leer (aus)")
         return "1" if w == "1" else ""
+    if k == "APNS_BUNDLE_ID":
+        if w and not re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", w):
+            raise ValueError("Kennung wie org.telrise.softphone")
+        return w
     if k == "UPDATE_BRANCH":
         if w not in UPDATE_BRANCHES:
             raise ValueError("Branch: " + ", ".join(UPDATE_BRANCHES))

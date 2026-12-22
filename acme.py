@@ -112,6 +112,19 @@ def merge_env(new: dict[str, str], old: dict[str, str]) -> dict[str, str]:
     return {k: (old.get(k, "") if v == MASK else v) for k, v in new.items()}
 
 
+def app_name(db, domains: list[str]) -> str:
+    """Name, unter dem die Apps das Gateway erreichen (Tab Einstellungen), wenn das Zertifikat ihn enthält; sonst leer"""
+    host = str((db.get("telrise-phoneapp", {}) or {}).get("gateway_host") or "").strip().lower()
+    return host if host and host in {str(x).lower() for x in domains} else ""
+
+
+def gateway_name(db) -> str:
+    """Name des Gateways für die Apps: Ein Zertifikat mit mehreren Namen gilt für jeden davon, SIP_GW_NAME nennt nur einen.
+    Weicht er vom eingestellten Namen ab, meldeten sich die Apps sonst ohne TLS am Port für das eigene Netz an."""
+    name = os.environ.get("SIP_GW_NAME", "").strip()
+    return (app_name(db, (db.get("telrise-acme", {}) or {}).get("domains") or []) or name) if name else ""
+
+
 def check_domains(v) -> list[str]:
     items = v if isinstance(v, list) else re.split(r"[,;\s]+", str(v or ""))
     out = []

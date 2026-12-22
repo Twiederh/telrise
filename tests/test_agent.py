@@ -180,7 +180,8 @@ check(agent.MODULE == {"sprache": "sprache", "aufzeichnung": "recorder", "abschr
 check(agent.UMGEBUNG_ERLAUBT == ("SIP_DOMAIN", "TELRISE_PUBLIC_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER",
                                  "SMTP_PASSWORD", "SMTP_FROM", "WHISPER_URL", "SIP_GW_NAME", "SIP_PUBLIC_DOMAIN",
                                  "VERWALTUNG_NETZE", "HOST_IP", "WEB_PORT", "SIP_PUBLIC_IP", "PUSH_ZENTRALE_URL",
-                                 "KAMAILIO_LOG_LEVEL", "VM_WHISPER_MODEL", "STANDORTE", "WG_NETZ", "UPDATE_BRANCH"),
+                                 "KAMAILIO_LOG_LEVEL", "VM_WHISPER_MODEL", "STANDORTE", "WG_NETZ", "UPDATE_BRANCH",
+                                 "APNS_BUNDLE_ID"),
       "UMGEBUNG_ERLAUBT (ab B2 mit Gateway und Netzen, seit Einstellungen-GUI alles aus der Oberfläche, Standort-Proxys)")
 check(agent.UMGEBUNG_DIENSTE["STANDORTE"] == ("kamailio", "rtpengine", "wg")
       and agent.UMGEBUNG_DIENSTE["WG_NETZ"] == ("web", "kamailio", "rtpengine", "wg"), "UMGEBUNG_DIENSTE: Standort-Proxys")
@@ -204,7 +205,7 @@ for k, v in (("HOST_IP", "0.0.0.0"), ("HOST_IP", "127.0.0.1"), ("HOST_IP", "abc"
              ("WEB_PORT", "80"), ("WEB_PORT", "abc"), ("WEB_PORT", "70000"), ("WEB_PORT", "5060"),
              ("WEB_PORT", "40100"), ("WEB_PORT", "1000"), ("SMTP_PORT", "0"), ("SMTP_PORT", "x"),
              ("TELRISE_PUBLIC_URL", "ftp://x"), ("TELRISE_PUBLIC_URL", "https://"), ("TELRISE_PUBLIC_URL", "https://a b"),
-             ("PUSH_ZENTRALE_URL", "push.beispiel.test"), ("KAMAILIO_LOG_LEVEL", "9"),
+             ("PUSH_ZENTRALE_URL", "push.beispiel.test"), ("APNS_BUNDLE_ID", "ohnepunkt"), ("APNS_BUNDLE_ID", "a.b c"), ("KAMAILIO_LOG_LEVEL", "9"),
              ("KAMAILIO_LOG_LEVEL", "x"), ("VM_WHISPER_MODEL", "huge"), ("SMTP_FROM", "ohne-at"),
              ("SIP_DOMAIN", ""), ("SIP_DOMAIN", "a b"), ("SIP_DOMAIN", "-x.test"), ("SMTP_HOST", "a_b c"),
              ("SIP_GW_NAME", "*.beispiel.test"), ("VERWALTUNG_NETZE", "10.0.0.0/33"), ("SMTP_PASSWORD", "it's"),

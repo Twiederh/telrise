@@ -48,6 +48,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from flask import Response, jsonify, request
 
+import acme
 TAKT = 5                 # s zwischen zwei Nachfragen beim Partner
 AUSFALL = 15             # s ohne gesunden aktiven Partner -> übernehmen
 AUSFALL_WEB = 90         # dasselbe, wenn nur telrise des Partners fehlt, seine Telefonie (Kamailio) aber antwortet
@@ -358,10 +359,10 @@ class Redundanz:
         """Was der andere Server für Telefone und Apps wissen muss"""
         return {"host": self.an.host_ip, "domain": os.environ.get("SIP_DOMAIN", "").strip() or self.an.host_ip,
                 "web": web_adresse({"public_url": os.environ.get("TELRISE_PUBLIC_URL", ""),
-                                    "gw": os.environ.get("SIP_GW_NAME", "")}, self.z.get("eigene", "")),
+                                    "gw": acme.gateway_name(self.an.db)}, self.z.get("eigene", "")),
                 "public_url": os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/"),
                 "port": int(os.environ.get("SIP_GW_PORT", "5062") or 5062),
-                "mail": bool(os.environ.get("VM_SMTP_HOST", "").strip()), "gw": os.environ.get("SIP_GW_NAME", "").strip()}
+                "mail": bool(os.environ.get("VM_SMTP_HOST", "").strip()), "gw": acme.gateway_name(self.an.db)}
 
     def server(self) -> list[dict]:
         """[Hauptserver, Zweitserver], auf beiden Servern gleich; leer ohne Kopplung"""

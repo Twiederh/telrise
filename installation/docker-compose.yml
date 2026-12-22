@@ -66,6 +66,7 @@ services:
       VM_SMTP_FROM: ${SMTP_FROM:-}
       SIP_DOMAIN: ${SIP_DOMAIN:-anlage.local}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-org.telrise.softphone}   # Kennung der iOS-App (eigener Build)
       PUSH_ZENTRALE_URL: ${PUSH_ZENTRALE_URL:-}   # zentraler Push-Dienst (Überwachung, Ports von außen)
       # Spracherkennung der Ansagemenüs: feste Adresse, kein Warten auf DNS. Ist der Dienst aus, antwortet unter
       # der Adresse niemand: Verbindungen warten bis zu ihrem Zeitlimit (telrise 1 s, Asterisk 2 s, danach Tasten)
@@ -319,6 +320,7 @@ services:
       RELAY_HTTP_HOST: 127.0.0.1
       RELAY_DATA_DIR: /data
       # ohne eigenen APNs-Schlüssel: VoIP- und Alert-Pushes über den zentralen Push-Dienst (Schlüssel von telrise)
+      APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-org.telrise.softphone}
       PUSH_ZENTRALE_URL: ${PUSH_ZENTRALE_URL:-}
       TZ: Europe/Berlin
     volumes:

@@ -40,6 +40,7 @@ import domains
 import chat_web
 import praesenz_web
 from cisco_geraete import zusatzleitungen
+import acme
 from db import open_db
 
 BASE = Path(__file__).resolve().parent
@@ -1333,7 +1334,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def gateway_info(s: dict, app_tls: bool = True) -> dict:
         """Gateway für die Apps: TLS (Kamailio, EXT_TLS_PORT), wenn der Zugang von außen an ist und die Apps den
         Namen des Zertifikats (SIP_GW_NAME) nutzen – sonst TCP auf SIP_GW_PORT."""
-        name = os.environ.get("SIP_GW_NAME", "").strip()
+        name = acme.gateway_name(db) if ohne_cme else os.environ.get("SIP_GW_NAME", "").strip()
         # Adressen <name>@SIP_PUBLIC_DOMAIN (Konferenzräume, Aliasse): Apps, die direkt an der CME hängen (Mac),
         # schicken sie an Kamailio (TCP EXT_SIP_PORT) – intern zeigt der SRV-Eintrag der Domain auf CUCM/CME
         uri = {"domain": os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(),

@@ -381,7 +381,7 @@ telephony-service
           ${z.gesetzt ? '<button type="button" class="danger" data-act="pz-del">Entfernen</button>' : ""}</div>
         <div class="msg"></div>
       </form>
-      ${window.UMGEBUNG ? '<div data-umgebung="PUSH_ZENTRALE_URL" style="margin-top:16px;border-top:1px solid #e5e7eb;padding-top:12px"></div>' : ""}</div>`;
+      ${window.UMGEBUNG ? '<div data-umgebung="PUSH_ZENTRALE_URL,APNS_BUNDLE_ID" style="margin-top:16px;border-top:1px solid #e5e7eb;padding-top:12px"></div>' : ""}</div>`;
     if (window.UMGEBUNG) window.UMGEBUNG.einbauen(zKarte);
   }
   async function zentraleSpeichern(e) {

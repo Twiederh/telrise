@@ -205,6 +205,20 @@ check(AA.gateway_namen_setzen(cfg3, ["sip.example.de"], ag) is False and len(ag.
 check(AA.gateway_namen_setzen(cfg3, ["neu.example.de"], ag) is True and len(ag.calls) == 2, "anderer Name: Aufruf")
 os.environ["SIP_PUBLIC_DOMAIN"] = "anders.example.de"
 check(AA.gateway_namen_setzen(cfg3, ["sip.example.de"], ag) is True, "nur ein Schlüssel stimmt: Aufruf")
+import db as _db    # noqa: E402
+_db.open_db(cfg3).put("telrise-phoneapp", {"gateway_host": "Telefon.example.de"})
+_db.open_db(cfg3).put("telrise-acme", {"domains": ["example.de", "telefon.example.de"]})
+_vor = dict(os.environ)
+os.environ.update(SIP_GW_NAME="telefon.example.de", SIP_PUBLIC_DOMAIN="telefon.example.de")
+AA.gateway_namen_setzen(cfg3, ["example.de", "telefon.example.de"], ag)
+check(ag.calls[-1][-1] == {"SIP_GW_NAME": "telefon.example.de", "SIP_PUBLIC_DOMAIN": "example.de"} or
+      {"SIP_GW_NAME": "telefon.example.de", "SIP_PUBLIC_DOMAIN": "example.de"} in ag.calls[-1],
+      f"Domain vorn im Zertifikat: Gateway-Name der Apps bleibt {ag.calls[-1]}")
+os.environ.update(SIP_GW_NAME="example.de", SIP_PUBLIC_DOMAIN="example.de")
+check(A.gateway_name(_db.open_db(cfg3)) == "telefon.example.de", "Apps bekommen ihren Namen auch bei anderem SIP_GW_NAME")
+_db.open_db(cfg3).put("telrise-phoneapp", {"gateway_host": "192.0.2.1"})
+check(A.gateway_name(_db.open_db(cfg3)) == "example.de", "Name nicht im Zertifikat: SIP_GW_NAME")
+os.environ.clear(); os.environ.update(_vor)
 check(AA.gateway_namen_setzen(cfg3, ["*.example.de"], ag) is False, "Platzhalter nie als Gateway-Name")
 os.environ.pop("AGENT_URL", None)
 check(AA.gateway_namen_setzen(cfg3, ["a.example.de"], None) is False, "ohne AGENT_URL nichts")

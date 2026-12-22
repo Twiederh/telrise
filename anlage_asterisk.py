@@ -1635,13 +1635,16 @@ def aufnahme_registrieren(app, an: AsteriskAnlage, demo: bool, cfgdir: Path, ver
 
 
 def gateway_namen_setzen(cfgdir: Path, domains: list[str], client=None) -> bool:
-    """Nach einem Zertifikat: SIP_GW_NAME und SIP_PUBLIC_DOMAIN = erster Name, über den Agent (er legt Kamailio neu an,
+    """Nach einem Zertifikat: SIP_PUBLIC_DOMAIN = erster Name, SIP_GW_NAME = Name, den die Apps benutzen (steht er
+    nicht im Zertifikat: erster Name), über den Agent (er legt Kamailio neu an,
     dann startet es mit WITH_EXT). Nur bei Abweichung von der Umgebung von telrise (kommt aus .env), sonst würde jede Verlängerung Gespräche abbrechen
     (ein erneuertes Zertifikat übernimmt Kamailio selbst). True, wenn der Agent gerufen wurde."""
     if not domains:
         return False
-    name = domains[0]
-    if name.startswith("*."):               # Platzhalter taugt nicht als Name des Gateways
+    import acme
+    domain = domains[0]
+    name = acme.app_name(open_db(cfgdir), domains) or domain
+    if name.startswith("*.") or domain.startswith("*."):               # Platzhalter taugt nicht als Name des Gateways
         return False
     if client is None:
         url = os.environ.get("AGENT_URL", "").strip()
@@ -1649,9 +1652,9 @@ def gateway_namen_setzen(cfgdir: Path, domains: list[str], client=None) -> bool:
             return False
         import dienste
         client = dienste.Client(url, os.environ.get("AGENT_TOKEN", ""))
-    if name == os.environ.get("SIP_GW_NAME") and name == os.environ.get("SIP_PUBLIC_DOMAIN"):
+    if name == os.environ.get("SIP_GW_NAME") and domain == os.environ.get("SIP_PUBLIC_DOMAIN"):
         return False        # web wird mit den Werten aus .env erzeugt: stimmen sie, ist alles gesetzt
-    client.aufruf("PUT", "/umgebung", {"SIP_GW_NAME": name, "SIP_PUBLIC_DOMAIN": name}, zeitlimit=180)
+    client.aufruf("PUT", "/umgebung", {"SIP_GW_NAME": name, "SIP_PUBLIC_DOMAIN": domain}, zeitlimit=180)
     return True
 
 
