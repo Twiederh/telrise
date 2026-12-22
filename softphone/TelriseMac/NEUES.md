@@ -5,3 +5,4 @@
 - Gehaltene Gespräche zu einer Konferenz zusammenschalten
 - Plugin für den Apple-Kalender: Konferenzräume der Anlage im Termin auswählen
 - Kennwörter liegen im Schlüsselbund, der Administrator kann das Aufnehmen abschalten
+- Im Gespräch heißen die Videocodecs jetzt H.264 und H.265

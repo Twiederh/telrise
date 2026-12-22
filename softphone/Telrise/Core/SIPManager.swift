@@ -1353,11 +1353,16 @@ final class SIPManager: ObservableObject {
         return (codec, menc)
     }
 
-    /// "vcodec=H264" aus telrisesip_call_info
+    /// "vcodec=H264" aus telrisesip_call_info, zur Anzeige als "H.264"
     private static func videoCodec(_ info: String) -> String? {
         for part in info.split(separator: " ") where part.hasPrefix("vcodec=") {
             let v = String(part.dropFirst(7))
-            return v == "-" ? nil : v
+            switch v.uppercased() {
+            case "-": return nil
+            case "H264": return "H.264"
+            case "H265": return "H.265"
+            default: return v
+            }
         }
         return nil
     }

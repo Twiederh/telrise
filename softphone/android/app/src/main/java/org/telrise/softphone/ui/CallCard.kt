@@ -126,14 +126,14 @@ fun CallCard(call: SipCore.Call) {
     }
 }
 
-/** "codec=G722/16000 menc=srtp vcodec=H265" → "G722 16 kHz · H265 · SRTP" */
+/** "codec=G722/16000 menc=srtp vcodec=H265" → "G722 16 kHz · H.265 · SRTP" */
 fun verbindung(info: String): String {
     val w = info.split(' ').mapNotNull { t -> t.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
     val a = w["codec"].orEmpty().split('/')
     val hz = a.getOrNull(1)?.toIntOrNull() ?: 0
     return listOfNotNull(
         a[0].takeIf { it.isNotEmpty() && it != "-" }?.let { if (hz > 0) "$it ${hz / 1000} kHz" else it },
-        w["vcodec"]?.takeIf { it != "-" },
+        w["vcodec"]?.takeIf { it != "-" }?.let { when (it) { "H264" -> "H.264"; "H265" -> "H.265"; else -> it } },
         if (w["menc"] == "srtp") "SRTP" else null,
     ).joinToString(" · ")
 }
