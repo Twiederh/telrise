@@ -1,7 +1,22 @@
 // Demo der Telrise-Oberfläche ohne Server: beantwortet Abfragen aus window.DEMO_DATEN (daten-*.js).
 // Lesen liefert die aufgezeichneten Antworten, Ändern wird nicht gespeichert (Hinweis unten rechts).
 (() => {
-  const D = window.DEMO_DATEN || {};
+  // Zeitpunkte um ganze Tage bis heute verschieben, damit Termine und Sicherungen nicht veralten
+  const STAND = window.DEMO_STAND || 0, TAGE = Math.max(0, Math.floor((Date.now() / 1000 - STAND) / 86400));
+  const iso = /^\d{4}-\d\d-\d\d([T ]\d\d:\d\d)/;
+  const p2 = (n) => String(n).padStart(2, "0");
+  const heute = (w) => {
+    if (typeof w === "number") return Math.abs(w - STAND) < 100 * 86400 ? w + TAGE * 86400 : w;
+    if (typeof w === "string" && iso.test(w)) {
+      const t = new Date(w.slice(0, 10) + "T12:00:00");
+      t.setDate(t.getDate() + TAGE);
+      return `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}${w.slice(10)}`;
+    }
+    if (Array.isArray(w)) return w.map(heute);
+    if (w && typeof w === "object") return Object.fromEntries(Object.entries(w).map(([k, v]) => [k, heute(v)]));
+    return w;
+  };
+  const D = heute(window.DEMO_DATEN || {});
   const echt = window.fetch.bind(window);
   const API = /^\/(api|client|auth|hooks|login|logout)(\/|$|\?)/;
 
@@ -40,7 +55,9 @@
     await new Promise(r => setTimeout(r, 60));
     if (methode !== "GET") {
       hinweis("Demo: Änderungen werden nicht gespeichert.");
-      return antwort(200, { ok: true, demo: true, gesendet: true });
+      // manche Karten zeichnen sich aus der Antwort neu: denselben Stand wie beim Lesen zurückgeben
+      const alt = D[pfad.startsWith("/api/anrufsperre") ? "/api/anrufsperre" : pfad];
+      return antwort(200, { ...(alt && !Array.isArray(alt.body) ? alt.body : {}), ok: true, demo: true, gesendet: true });
     }
     const r = suchen(pfad);
     if (r) return antwort(r.status, JSON.parse(JSON.stringify(r.body)));

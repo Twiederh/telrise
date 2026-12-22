@@ -155,10 +155,91 @@ def verwaltung(d: dict) -> dict:
                       "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM", "VERWALTUNG_NETZE",
                       "PUSH_ZENTRALE_URL", "VM_WHISPER_MODEL", "STANDORTE", "WG_NETZ", "UPDATE_BRANCH"],
         "modelle": ["tiny", "base", "small", "medium"]}}
+    neue_funktionen(d)
     return d
 
 
+PROTOKOLL = """Zusammenfassung
+Das Team hat den Projektstart für den Neubau besprochen. Der Zeitplan steht, offen ist die Netzwerkverkabelung im ersten Stock.
+
+Beschlüsse
+- Die Telefone im Neubau werden am 14. Januar angeschlossen.
+- IT-Dienstleister Nordlicht übernimmt die Verkabelung.
+
+Aufgaben
+- Anna Berger: Angebot von Nordlicht bis Freitag bestätigen.
+- Lukas Hoffmann: Liste der Anschlüsse je Raum erstellen."""
+ABSCHRIFT = """Anna Berger: Guten Morgen zusammen, wir sprechen heute über den Start im Neubau.
+Lukas Hoffmann: Die Räume sind fertig, im ersten Stock fehlt noch die Verkabelung.
+Nordlicht: Das übernehmen wir, wenn die Bestellung bis Freitag da ist.
+Anna Berger: Gut, dann schließen wir die Telefone am 14. Januar an."""
+
+
+def raeume_mit_adresse(r: dict) -> None:
+    """Videoräume haben mit eigener SIP-Domain eine Adresse"""
+    for x in r["raeume"]:
+        if x["nummer"] in ("810", "811") and "adresse" in x:
+            x["adresse"] = {"810": "besprechung", "811": "beratung"}[x["nummer"]] + "@" + FIRMA
+
+
+def neue_funktionen(d: dict) -> None:
+    """Zustände, die lokal ohne Brücke, whisper und echte Anrufe fehlen: Videokonferenz, KI-Protokoll, Anrufer sperren"""
+    raeume_mit_adresse(d["/api/reservierung"]["body"])
+
+    vk = d["/api/videokonferenz"]["body"]
+    teiln = lambda i, name, nr, **mehr: {"id": i, "name": name, "nummer": nr, "video": True, "bild": True, "codec": "Opus",  # noqa: E731
+                                         "spricht": False, "wartet": False, "intern": True, **mehr}
+    vk.update(domains=[FIRMA], mit_bild=True, fehler="", bruecke={
+        "kodierer": "H.264 und H.265", "kerne": 8, "max_kacheln": 9, "max_teilnehmer": 16, "abschrift": True, "raeume": [
+            {"nummer": "810", "seit": JETZT - 1140, "vorne": "t1", "protokoll": True, "teilnehmer": [
+                teiln("t1", "Anna Berger", "210", spricht=True), teiln("t2", "Lukas Hoffmann", "240"),
+                teiln("t3", "Besprechungsraum", "270", codec="G.722"),
+                teiln("t4", "IT-Dienstleister Nordlicht", "+493023125904", video=False, bild=False, intern=False, codec="G.711"),
+                teiln("t5", "gast@kunde.example", "gast@kunde.example", intern=False, wartet=True)],
+             "abschrift": [{"name": "Lukas Hoffmann", "text": "Die Räume sind fertig, im ersten Stock fehlt noch die Verkabelung."},
+                           {"name": "Anna Berger", "text": "Dann schauen wir uns das am Donnerstag vor Ort an."}]}]})
+    d["/api/videokonferenz/abschriften"] = {"status": 200, "body": {"ok": True, "dateien": [
+        {"datei": "810-1.txt", "raum": "810", "zeit": JETZT - 3 * TAG, "groesse": 18_400}]}}
+
+    p = d["/api/protokoll"]["body"]
+    p["fehlt"] = ""
+    p["einstellung"].update(mail="team@" + FIRMA, tage=90, schluessel={"claude": True, "openai": False, "gemini": False},
+                            anweisung="Kurz und sachlich, Aufgaben mit Namen und Termin.")
+    p["konferenzen"] = [{"kennung": "v:810", "name": "Videokonferenz Besprechung", "teilnehmer": 5, "protokoll": True},
+                        {"kennung": "a:cme-1", "name": "Team-Besprechung", "teilnehmer": 3, "protokoll": False}]
+    p["protokolle"] = [
+        {"id": "p1", "raum": "Videokonferenz Besprechung", "beginn": JETZT - 3 * TAG, "ende": JETZT - 3 * TAG + 2460, "zustand": "fertig",
+         "teilnehmer": ["Anna Berger", "Lukas Hoffmann", "Nordlicht"], "fehler": "", "mail": "team@" + FIRMA},
+        {"id": "p2", "raum": "Team-Besprechung", "beginn": JETZT - 7 * TAG, "ende": JETZT - 7 * TAG + 1800, "zustand": "fertig",
+         "teilnehmer": ["Anna Berger", "Jonas Keller", "Mira Schneider"], "fehler": "", "mail": "team@" + FIRMA}]
+    for x in p["protokolle"]:
+        d["/api/protokoll/" + x["id"]] = {"status": 200, "body": {"ok": True, **x, "protokoll": PROTOKOLL, "abschrift": ABSCHRIFT}}
+
+    d["/api/anmeldung/oidc"] = {"status": 200, "body": {"ok": True, "an": True, "issuer": "https://id." + FIRMA, "label": "Mit Pocket ID anmelden",
+        "client_id": "telrise", "secret_gesetzt": True, "admin_gruppe": "telrise-admins", "gruppe": "",
+        "callbacks": [f"https://{SERVER}/auth/callback"]}}
+    d["/api/anmeldung/ad"] = {"status": 200, "body": {"ok": True, "an": True, "frei": True, "server": ["dc1." + FIRMA], "tls": "ldaps",
+        "konto": "leser@" + FIRMA, "kennwort_gesetzt": True, "basis": "OU=Benutzer,DC=muster-partner,DC=example", "gruppe": "Telefonie",
+        "feld": "telephoneNumber", "ca": "", "stand": {"ts": JETZT - 1800, "ok": True, "hinweise": [],
+                                                     "zahlen": {"gelesen": 6, "neu": 0, "gesperrt": 0, "ohne_anschluss": 0}}}}
+
+    a = d["/api/anrufsperre"]["body"]
+    a["gesperrt"] = [{"wert": "+493023125988", "anzahl": 14, "seit": JETZT - 1500, "bis": JETZT + 2100}]
+    a["letzte"] = [{"zeit": JETZT - m * 60, "wert": w, "gesperrt": g} for m, w, g in (
+        (12, "+493023125988", True), (25, "+493023125988", False), (48, "+493023125904", False), (95, "", False), (180, "+493023125999", True))]
+    a["liste"] = [{**x, "seit": JETZT - 20 * TAG} for x in a["liste"]]
+    a["frei"] = [{**x, "seit": JETZT - 20 * TAG} for x in a["frei"]]
+
+
 def benutzer(d: dict) -> dict:
+    # Reservierungen wie für einen Benutzer: nur eigene Anschlüsse und freigegebene Räume, fremde Termine als „belegt“
+    r = d["/api/reservierung"]["body"]
+    raeume_mit_adresse(r)
+    frei = {x["nummer"] for x in r["raeume"] if x["frei"]}
+    r["admin"] = False
+    r["anschluesse"] = [x for x in r["anschluesse"] if x["nummer"] == "210"]
+    r["raeume"] = [{k: x[k] for k in ("art", "nummer", "name")} for x in r["raeume"] if x["nummer"] in frei]
+    r["liste"] = [x if x["absender"] == "210" else {k: x[k] for k in ("raum", "beginn", "ende")} for x in r["liste"] if x["raum"] in frei]
     u = d["/api/user"]["body"]
     u["user"] = {"admin": False, "email": "anna.berger@" + FIRMA, "name": "Anna Berger", "provider": "oidc"}
     msgs = [
@@ -193,6 +274,8 @@ def benutzer(d: dict) -> dict:
 def pfade(text: str) -> str:
     """Absolute Pfade der Oberfläche auf die Demo umbiegen (Seiten liegen eine Ebene tief)."""
     text = text.replace("/login/kennwort.js", "/static/kennwort.js")
+    text = text.replace("`/api/cisco/medien/bild/", "`../bilder/")
+    text = text.replace("location.href = `/api/reservierung/", "void `/api/reservierung/")     # Kalendereintrag nach dem Anlegen
     text = re.sub(r'(["\'`])/static/', r"\1../static/", text)
     text = re.sub(r'href="/logout"', 'href="../"', text)
     text = re.sub(r'(["\'`])/me(["\'`])', r"\1../benutzer/\2", text)
@@ -220,6 +303,7 @@ def main() -> None:
     (ZIEL / "static").mkdir(parents=True)
     for f in (REPO / "static").glob("*.js"):
         (ZIEL / "static" / f.name).write_text(pfade(f.read_text()))
+    shutil.copytree(QUELLE / "bilder", ZIEL / "bilder")
     for f in (REPO / "static").glob("*.html"):
         (ZIEL / "static" / f.name).write_text(pfade(f.read_text()))
 
@@ -228,7 +312,7 @@ def main() -> None:
         if name == "benutzer":   # die Benutzerseite fragt auch Verwaltungsdaten nicht ab, braucht aber das Telefonbuch
             pass
         (ZIEL / f"daten-{name}.js").write_text(
-            "// Demo-Daten (fiktiv), erzeugt von website/werkzeug/demo_bauen.py\nwindow.DEMO_DATEN = "
+            "// Demo-Daten (fiktiv), erzeugt von website/werkzeug/demo_bauen.py\nwindow.DEMO_STAND = " + str(JETZT) + ";\nwindow.DEMO_DATEN = "
             + json.dumps(daten, ensure_ascii=False, separators=(",", ":")) + ";\n")
     seite("verwaltung", "verwaltung", "Telrise Demo – Verwaltung")
     seite("benutzer", "benutzer", "Telrise Demo – Mein Telefon")

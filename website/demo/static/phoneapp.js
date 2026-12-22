@@ -148,6 +148,9 @@ telephony-service
           auf das Gateway zeigen. Kamailio übernimmt die Liste in spätestens 20 s.
           <button class="small" type="button" data-act="dnscheck" ${j.public_domain ? "" : "disabled"}>DNS prüfen</button></div>
         <div id="pa-dns"></div>
+        <label><input type="checkbox" name="aufnahme" ${j.aufnahme ? "checked" : ""}> Benutzer dürfen in den Softphones aufnehmen</label>
+        <div class="hint">Aus: Die Apps zeigen keinen Aufnahme-Knopf, eine laufende Aufnahme in der App endet. Die Aufzeichnung
+          durch die Anlage (Tab Aufzeichnung) läuft unabhängig davon weiter. Änderungen gehen sofort an alle Apps.</div>
         <div class="kv"><span class="muted">Local-Push-Secret</span><span><span class="mono">${secretTxt(j.secret)}</span>
           <button class="small" type="button" data-act="renew" data-what="secret">Neu erzeugen</button></span></div>
         <div class="hint">Die Ports müssen zum Stack passen (<span class="mono">SIP_GW_PORT</span>, <span class="mono">RELAY_LOCALPUSH_PORT</span>).
@@ -306,7 +309,7 @@ telephony-service
     if (f.id === "f-pa-set") {
       j = await api("/api/phoneapp/settings", { method: "POST", body: JSON.stringify({
         gateway_host: f.gateway_host.value, gateway_port: f.gateway_port.value,
-        localpush_port: f.localpush_port.value, ssids: f.ssids.value,
+        localpush_port: f.localpush_port.value, ssids: f.ssids.value, aufnahme: f.aufnahme.checked,
         ...(f.sip_domains.disabled ? {} : { sip_domains: f.sip_domains.value }) }) });
     } else if (f.id === "f-pa-fcm") {
       const fd = new FormData(f);
@@ -378,7 +381,7 @@ telephony-service
           ${z.gesetzt ? '<button type="button" class="danger" data-act="pz-del">Entfernen</button>' : ""}</div>
         <div class="msg"></div>
       </form>
-      ${window.UMGEBUNG ? '<div data-umgebung="PUSH_ZENTRALE_URL" style="margin-top:16px;border-top:1px solid #e5e7eb;padding-top:12px"></div>' : ""}</div>`;
+      ${window.UMGEBUNG ? '<div data-umgebung="PUSH_ZENTRALE_URL,APNS_BUNDLE_ID" style="margin-top:16px;border-top:1px solid #e5e7eb;padding-top:12px"></div>' : ""}</div>`;
     if (window.UMGEBUNG) window.UMGEBUNG.einbauen(zKarte);
   }
   async function zentraleSpeichern(e) {

@@ -73,7 +73,9 @@
 
 <script>
 const params = new URLSearchParams(location.search);
-const next = params.get("next") || "/";
+// nur Pfade dieser Oberfläche, wie safe_next in auth.py (sonst liefe javascript:… aus einem fremden Link)
+const ziel = params.get("next") || "/";
+const next = /^\/(?!\/)[^\\\x00-\x1f]*$/.test(ziel) ? ziel : "/";
 const showErr = (t) => { const e = document.getElementById("err"); e.textContent = t; e.hidden = !t; };
 if (params.get("error")) showErr(params.get("error"));
 

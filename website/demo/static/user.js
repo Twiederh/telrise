@@ -191,10 +191,12 @@
         <table><thead><tr><th>Rufnummer</th><th>Name</th><th>Anrufe</th><th>Zuletzt</th><th></th></tr></thead><tbody id="u-pb-rows"></tbody></table>`;
       $("#u-pb-q").addEventListener("input", (e) => { pbFilter = e.target.value; renderPb(); });
     }
+    const darf = U.zentral_aendern;          // sonst pflegt es nur der Administrator
+    $("#u-pbadd").hidden = !darf;
     $("#u-pb-rows").innerHTML = rows.map(e => `<tr><td class="mono">${esc(e.number)}</td>
-      <td><input data-pbname="${esc(e.id)}" value="${esc(e.name)}" placeholder="Name eintragen" maxlength="60" style="max-width:280px"></td>
+      <td>${darf ? `<input data-pbname="${esc(e.id)}" value="${esc(e.name)}" placeholder="Name eintragen" maxlength="60" style="max-width:280px">` : esc(e.name)}</td>
       <td>${esc(e.calls || 0)}</td><td>${fmtTime(e.last)}</td>
-      <td><button class="small danger" data-pbdel="${esc(e.id)}">Löschen</button></td></tr>`).join("")
+      <td>${darf ? `<button class="small danger" data-pbdel="${esc(e.id)}">Löschen</button>` : ""}</td></tr>`).join("")
       || `<tr><td colspan="5" class="empty">${all.length ? "Keine Treffer." : "Noch keine Einträge."}</td></tr>`;
   }
 
@@ -257,9 +259,9 @@
 
   let UM = null;
   const umFeld = (a, art, text) => {
-    const w = !a[art] ? "" : a[art] === "voicemail" ? "voicemail" : "nummer";
+    const w = !a[art] ? "" : ["voicemail", "ki"].includes(a[art]) ? a[art] : "nummer";
     return `<div class="field"><label>${text}</label><select data-um-wahl aria-label="${text}: Ziel">
-      ${[["", "aus"], ["voicemail", "Voicemail"], ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
+      ${[["", "aus"], ["voicemail", "Voicemail"], ...(UM.ki || w === "ki" ? [["ki", "KI-Empfang"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
       <input name="${art}" list="u-um-ziele" value="${esc(a[art])}" placeholder="Name suchen oder Nummer" aria-label="${text}: Nummer" style="margin-top:4px" ${w === "nummer" ? "required" : "hidden"}></div>`;
   };
   async function ladeUm() {
@@ -272,16 +274,16 @@
       ${sub(`${esc(a.nummer)} ${esc(a.name)}`)}<form class="body" data-um="${esc(a.nummer)}" autocomplete="off"><div class="row">
         ${umFeld(a, "immer", "Immer")}${umFeld(a, "besetzt", "Wenn besetzt")}${umFeld(a, "keine", "Wenn niemand abnimmt")}
         <div class="field"><label>… nach Sekunden</label><input name="sekunden" type="number" min="5" max="120" value="${a.sekunden}"></div></div>
-        <div class="hint">„Voicemail“ ist das eigene Postfach. Am Telefon: *21*Ziel (immer), *67*Ziel (besetzt),
+        <div class="hint">„Voicemail“ ist das eigene Postfach. ${UM.ki ? "Der KI-Empfang stellt an der Umleitung vorbei durch, gleich ans Handy (Telrise-App). " : ""}Am Telefon: *21*Ziel (immer), *67*Ziel (besetzt),
           *61*Ziel (niemand nimmt ab), ohne Ziel aus.</div>
         <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
   }
-  $("#u-um").addEventListener("change", (e) => {          // „aus“ und „Voicemail“ brauchen kein Nummernfeld
+  $("#u-um").addEventListener("change", (e) => {          // „aus“, „Voicemail“ und „KI-Empfang“ brauchen kein Nummernfeld
     const w = e.target;
     if (w.dataset.umWahl === undefined) return;
     const z = w.parentElement.querySelector("input");
     z.hidden = !(z.required = w.value === "nummer");
-    z.value = w.value === "voicemail" ? "voicemail" : "";
+    z.value = ["voicemail", "ki"].includes(w.value) ? w.value : "";
     if (z.required) z.focus();
   });
   $("#u-um").addEventListener("submit", async (e) => {
@@ -387,6 +389,14 @@
     err.style.display = j.error ? "block" : "none";
     err.textContent = j.error || "";
     renderVm(); renderRec(); renderFax(); renderSd(); renderTel(); renderVe(); renderPb(); ladeBz(); ladeUm();
+    if (U.eigenbuch) {                        // ohne CME: persönliches Telefonbuch, Klingeltöne (static/eigenes.js)
+      if (!window.EIGENES) await new Promise((fertig) => {
+        const s = document.createElement("script");
+        s.src = "../static/eigenes.js"; s.onload = s.onerror = fertig;
+        document.body.append(s);
+      });
+      window.EIGENES?.(U, load);
+    }
     clearTimeout(poll);
     if (U.fax.enabled && U.fax.sent.some(x => x.status === "calling")) poll = setTimeout(load, 5000);
   }

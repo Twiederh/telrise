@@ -93,11 +93,17 @@
         <li><b>Hinweis beim Halten</b><span>Die anderen Geräte der Nummer bekommen eine Mitteilung bzw. einen kurzen Hinweis-Anruf und können das Gespräch holen.</span></li>
         <li><b>Gehaltenes Gespräch holen</b><span>Mit <span class="mono">*8</span> holt man das zuletzt gehaltene Gespräch an jedes Telefon.</span></li>
         <li><b>Heranholen</b><span>Klingelt es beim Kollegen, nimmt man den Anruf mit <span class="mono">**&lt;Nummer&gt;</span> oder per BLF-Taste an.</span></li>
+        <li><b>Konferenz aus dem Gespräch</b><span>Gespräche halten und <span class="mono">*3</span> wählen oder in der App auf Konferenz tippen: Alle Gehaltenen kommen zusammen, mit der Taste 0 ruft man weitere dazu.</span></li>
       </ul></div>
       <div class="card"><h3>Rufumleitung und Rechte</h3><ul>
-        <li><b>Rufumleitung</b><span>Sofort, bei besetzt oder nach Zeit – in der Oberfläche, auf „Mein Telefon“ oder per Taste am Cisco-Telefon.</span></li>
+        <li><b>Rufumleitung</b><span>Sofort, bei besetzt oder nach Zeit – in der Oberfläche, auf „Mein Telefon“ oder per Taste am Cisco-Telefon. Ziel kann eine Nummer, die Voicemail oder der KI-Empfang sein.</span></li>
         <li><b>Wahlberechtigungen</b><span>Je Anschluss festlegen, ob intern, national oder auch ins Ausland gewählt werden darf.</span></li>
         <li><b>Notruf immer</b><span>110 und 112 gehen an allen Sperren und Grenzen vorbei, notfalls über eine andere Leitung.</span></li>
+      </ul></div>
+      <div class="card"><h3>Anrufer sperren</h3><ul>
+        <li><b>Sperrliste</b><span>Einzelne Rufnummern, ganze Bereiche wie <span class="mono">0900*</span> oder Adressen; Gesperrte hören „besetzt“.</span></li>
+        <li><b>Dauerversuche von selbst sperren</b><span>Wer in kurzer Zeit immer wieder anruft, wird automatisch gesperrt, bei Wiederholung länger.</span></li>
+        <li><b>Unterdrückte und entfernte Nummern</b><span>Auf Wunsch abweisen oder zuerst an den KI-Empfang geben; Bekannte aus dem Telefonbuch klingeln immer durch.</span></li>
       </ul></div>
       <div class="card"><h3>Warten und Prüfen</h3><ul>
         <li><b>Eigene Wartemusik</b><span>Musikdateien hochladen und je Zweck auswählen.</span></li>
@@ -121,12 +127,13 @@
         <li><b>Push-Anrufe auf iPhone und iPad</b><span>Anrufe kommen über CallKit an, auch wenn die App geschlossen ist – wie ein normaler Telefonanruf.</span></li>
         <li><b>Mac und Windows</b><span>Als Menüleisten- bzw. Infobereich-App immer griffbereit, mit Wähltastatur und Anrufliste.</span></li>
         <li><b>Einrichtung per E-Mail</b><span>Link und QR-Code kommen automatisch per E-Mail, sobald der Administrator das Gerät anlegt. Einmal scannen oder antippen richtet die App vollständig ein.</span></li>
+        <li><b>Windows ohne Administratorrechte</b><span>Als signierte MSI-Datei installierbar; ein Updater hält die App auf Wunsch von selbst aktuell, nie während eines Gesprächs.</span></li>
         <li><b>Nicht stören</b><span>Meldet das Gerät ab; Anrufe gehen an die anderen Geräte oder ins Postfach.</span></li>
       </ul></div>
       <div class="card"><h3>Ton, Video, Bildschirm</h3><ul>
         <li><b>HD-Audio</b><span>G.722 und Opus für klare Sprache, G.711 für Leitungen und ältere Geräte.</span></li>
         <li><b>Video</b><span>In allen Apps im Gespräch zuschaltbar, auch mit Cisco-Videotelefonen und Webex.</span></li>
-        <li><b>H.264 und H.265</b><span>Zwischen Telrise-Apps läuft Video in H.265: bessere Bildqualität bei gleicher Bandbreite. Mit Cisco, Webex und in Videokonferenzen gilt H.264. Windows braucht für H.265 die HEVC-Videoerweiterungen aus dem Microsoft Store.</span></li>
+        <li><b>H.264 und H.265</b><span>Zwischen Telrise-Apps läuft Video in H.265: bessere Bildqualität bei gleicher Bandbreite. Auch Videokonferenzen nutzen H.265 für jeden, dessen App es kann. Mit Cisco und Webex gilt H.264. Windows braucht für H.265 die HEVC-Videoerweiterungen aus dem Microsoft Store.</span></li>
         <li><b>Bildschirm teilen</b><span>Bildschirm oder ein einzelnes Fenster zeigen (Mac und Windows).</span></li>
         <li><b>Verschlüsselt</b><span>TLS für Anmeldung und Signalisierung, SRTP für den Ton.</span></li>
       </ul></div>
@@ -135,6 +142,8 @@
         <li><b>Kollegen</b><span>Sehen, wer gerade telefoniert, klingelt oder im Termin ist.</span></li>
         <li><b>Chat</b><span>Kurze Nachrichten an Kollegen, ohne Messenger eines Dritten.</span></li>
         <li><b>Adressen anrufen</b><span>Ziele wie <span class="mono">name@firma.de</span> direkt wählen, zum Beispiel Webex-Räume.</span></li>
+        <li><b>Eigener Klingelton</b><span>Je Nummer auswählbar, auch selbst hochgeladen.</span></li>
+        <li><b>Aufnehmen erlauben oder sperren</b><span>Der Administrator legt fest, ob Benutzer in den Apps aufnehmen dürfen.</span></li>
       </ul></div>
       <div class="card"><h3>Telrise Softphone für Android</h3><ul>
         <li><b>Anrufe auch bei geschlossener App</b><span>Ein Push über Google (FCM) weckt die App; der Anruf erscheint im Vollbild, auch auf dem Sperrbildschirm.</span></li>
@@ -159,9 +168,12 @@
     <div class="merkmale">
       <div class="card"><h3>Cisco 88xx, 69xx, 8945, 99xx, ATA 191/192</h3><ul>
         <li><b>Automatisch erkannt</b><span>Ein neues Telefon im Netz erscheint in der Oberfläche und wird mit einem Klick angelegt.</span></li>
+        <li><b>Vorab eintragen</b><span>Telefone mit MAC-Adresse schon anlegen, bevor sie angeschlossen sind; beim Austausch genügt die neue MAC-Adresse.</span></li>
+        <li><b>Barcode scannen</b><span>Die MAC-Adresse vom Etikett liest das iPhone des Administrators ein und schickt sie direkt ins Formular.</span></li>
         <li><b>Bereitstellung</b><span>Telefondatei, Firmware, Sprachpaket und deutsche Töne kommen per TFTP/HTTP von der Anlage.</span></li>
         <li><b>Mehrere Leitungen</b><span>Bis zu fünf Nummern auf einem 88xx.</span></li>
         <li><b>Neustart aus der Oberfläche</b><span>Änderungen wirken, ohne zum Telefon zu gehen.</span></li>
+        <li><b>Verwaltereinstellungen geschützt</b><span>Ein gemeinsames Kennwort für die Einstellungen an allen Cisco-Telefonen.</span></li>
       </ul></div>
       <div class="card"><h3>Tasten und Anzeige</h3><ul>
         <li><b>Templates</b><span>Einstellungen, Softkeys und Tastenbelegung einmal festlegen und vielen Telefonen zuweisen.</span></li>
@@ -233,9 +245,16 @@
         <li><b>Von überall erreichbar</b><span>Intern per Nummer, von draußen über eine Rufnummer, aus Ansagemenüs.</span></li>
         <li><b>Jitsi-Einwahl</b><span>Per Telefon in Jitsi-Videokonferenzen, mit Warteraum bis der Gastgeber da ist.</span></li>
       </ul></div>
+      <div class="card"><h3>Videokonferenzen</h3><ul>
+        <li><b>Eigene Videobrücke</b><span>Räume mit Nummer und Adresse auf dem eigenen Server; alle sehen ein gemeinsames Bild.</span></li>
+        <li><b>Mit App, Tischtelefon oder von draußen</b><span>Telrise-Apps und Cisco-Videotelefone wählen die Nummer, andere Systeme wie Webex die Adresse <span class="mono">raum@firma.de</span>. Über eine Rufnummer nimmt man mit Ton teil.</span></li>
+        <li><b>Warteraum</b><span>Anrufer von draußen sehen und hören nichts, bis sie jemand hereinlässt.</span></li>
+        <li><b>Einer nach vorn</b><span>Zum Beispiel zum Bildschirmteilen, in der Oberfläche oder per Taste am Telefon.</span></li>
+      </ul></div>
       <div class="card"><h3>Konferenzen reservieren</h3><ul>
         <li><b>Raum und Zeit festlegen</b><span>Termin in einem Raum für Audio- oder Videokonferenzen eintragen, im Tab Reservierungen oder auf der Benutzerseite.</span></li>
         <li><b>Einladung als Kalendereintrag</b><span>Termin mit Einwahl-Links zum Verschicken (ICS), passend für jeden Kalender.</span></li>
+        <li><b>Direkt im Apple-Kalender</b><span>Mit der Mac-App stehen die Räume im Kalender unter „Videoanruf“ zur Auswahl.</span></li>
         <li><b>Die Konferenz ruft an</b><span>Zum Beginn klingelt es bei den eingetragenen Nummern, auch auf dem Handy; mit der Taste 1 ist man dabei.</span></li>
         <li><b>Folgt dem Kalender</b><span>Steht der Termin im verbundenen Kalender eines Anschlusses, ruft die Anlage ihn auf Wunsch von selbst an, auch wenn der Termin verschoben wurde.</span></li>
       </ul></div>
@@ -297,7 +316,9 @@
       <div class="card"><h3>Telefone und Tasten</h3><ul>
         <li><b>Meine Telefone</b><span>Die eigenen Tischtelefone mit ihren Nummern sehen und neu starten.</span></li>
         <li><b>Kurzwahltasten</b><span>Freie Tasten am Cisco-Telefon selbst belegen: Kurzwahl oder Besetztanzeige (BLF), auf Wunsch mit Heranholen.</span></li>
-        <li><b>Telefonbuch</b><span>Namen für eingehende Anrufe eintragen; sie gelten für alle Telefone der Anlage.</span></li>
+        <li><b>Eigenes Telefonbuch</b><span>Persönliche Namen eintragen oder aus einer vCard-Datei übernehmen; sie gelten nur an den eigenen Telefonen und Apps und gehen dem zentralen Telefonbuch vor.</span></li>
+        <li><b>Zentrales Telefonbuch</b><span>Namen für alle Telefone der Anlage pflegen, wenn der Administrator es erlaubt.</span></li>
+        <li><b>Klingeltöne und Hintergründe</b><span>Klingelton der Apps wählen, eigene Töne und Hintergrundbilder für die Telefone hochladen.</span></li>
       </ul></div>
       <div class="card"><h3>Fax, Aufzeichnungen, Konferenzen</h3><ul>
         <li><b>Konferenz reservieren</b><span>Freigegebene Räume selbst reservieren, Einladung verschicken und sich zum Beginn anrufen lassen.</span></li>
@@ -317,6 +338,8 @@
       <div class="card"><h3>Was er tut</h3><ul>
         <li><b>Durchstellen</b><span>Zum Tischtelefon, zur App mit Ankündigung („Taste 1 zum Annehmen“) oder ins Postfach.</span></li>
         <li><b>Weiß, wer da ist</b><span>Berücksichtigt Besetztanzeige, Termine, Nachtzeiten und Anwesenheit aus Home Assistant.</span></li>
+        <li><b>Eigene Begrüßung je Anrufer</b><span>Bestimmte Anrufer begrüßt er anders und bietet ihnen nur ausgewählte Personen an.</span></li>
+        <li><b>Türklingel</b><span>Eine SIP-Türklingel ruft den Assistenten an; er fragt, zu wem der Besucher möchte, und lässt dort alle Geräte klingeln.</span></li>
         <li><b>Modelle</b><span>OpenAI Realtime oder Gemini Live.</span></li>
       </ul></div>
       <div class="card"><h3>Was er nicht tut</h3><ul>
@@ -370,6 +393,7 @@
         <li><b>Zeitgesteuerte Sicherungen auf SMB-Freigaben</b><span>Automatische Sicherungen nach Zeitplan auf eine externe Windows- oder NAS-Freigabe.</span></li>
         <li><b>Module</b><span>Was nicht gebraucht wird, wird ausgeschaltet.</span></li>
         <li><b>Keine Konfigurationsdateien</b><span>Alle Einstellungen in der Oberfläche.</span></li>
+        <li><b>Suche in der Oberfläche</b><span>Stichwort eingeben, zum Beispiel „Ausland“ oder „Klingelton“, und direkt zur Einstellung springen.</span></li>
       </ul></div>
       <div class="card"><h3>Fehlersuche</h3><ul>
         <li><b>SIP-Trace</b><span>Je Gerät oder Leitung mitschneiden, als Ablaufdiagramm ansehen oder als pcap für Wireshark laden.</span></li>
@@ -392,6 +416,8 @@
       </ul></div>
       <div class="card"><h3>Schutz vor Angriffen</h3><ul>
         <li><b>fail2ban</b><span>Sperrt Adressen nach wiederholten Fehlversuchen an SIP und Web.</span></li>
+        <li><b>Auch langsame Versuche</b><span>Wer sein Durchprobieren über den Tag verteilt, wird ebenfalls gesperrt.</span></li>
+        <li><b>Zugang an die App gebunden</b><span>Das Kennwort für die Telefonie gibt die Anlage nur an das eingerichtete Gerät heraus (iPhone, iPad, Mac und Android).</span></li>
         <li><b>Strenge Prüfung</b><span>Kamailio prüft Nummer, Gerät und Berechtigung jeder Anfrage.</span></li>
         <li><b>Gefälschte Kopfzeilen</b><span>Werden entfernt, bevor sie die Anlage erreichen.</span></li>
         <li><b>Gesperrte Adressen</b><span>In der Oberfläche einsehbar.</span></li>

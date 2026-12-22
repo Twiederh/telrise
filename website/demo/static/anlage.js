@@ -36,7 +36,7 @@ async function api(path, opts = {}) {
   const panels = [...document.querySelectorAll("section.tab-panel")], nav = $("nav.tabs");
   nav.innerHTML = panels.map(p => `<button type="button" data-tab="${p.id.slice(4)}">${esc(p.dataset.label)}</button>`).join("");
   // nicht erreichbar und nicht in der Reiterleiste: Tabs ausgeschalteter Module (data-modul); tab-anmeldung, bis
-  // anmeldung.js da ist (gibt es nur mit eigenem Passwort, nicht mit TELRISE_WEB_PASS); tab-sperren und tab-dienste nur mit Dienste-Agent
+  // anmeldung.js da ist (gibt es nur mit eigenem Passwort, nicht mit TELRISE_WEB_PASS); tab-sperren zeigt anrufsperre.js, tab-dienste nur mit Dienste-Agent
   const weg = new Set(["tab-anmeldung", "tab-sperren", "tab-dienste"]);
   const knopf = (id) => nav.querySelector(`button[data-tab="${id.slice(4)}"]`);
   weg.forEach(id => { knopf(id).hidden = true; });
@@ -59,6 +59,7 @@ async function api(path, opts = {}) {
   window.modulSichtbar = (m) => {
     document.querySelectorAll("[data-modul]").forEach(el => {
       const aus = m[el.dataset.modul] === false;
+      el.dataset.modulAus = aus ? "1" : "";      // für die Suche (suche.js)
       if (el.classList.contains("tab-panel")) {
         aus ? weg.add(el.id) : weg.delete(el.id);
         knopf(el.id).hidden = aus;
@@ -79,7 +80,7 @@ async function api(path, opts = {}) {
 
 // ---------- Tab „Anlage“ ----------
 (() => {
-  let D = null, APPS = {}, CISCO = null, GESEHEN = [], hochladend = false, offen = "", kopie = null;   // offen: welche Zeile ein Formular zeigt, z. B. "anschluss/21"; kopie: Werte für „Leitung anlegen“ nach „Kopieren“
+  let D = null, APPS = {}, CISCO = null, GESEHEN = [], SCANS = [], hochladend = false, offen = "", kopie = null;   // offen: welche Zeile ein Formular zeigt, z. B. "anschluss/21"; kopie: Werte für „Leitung anlegen“ nach „Kopieren“
   // Standort-Proxy: Zustand je Standort (alle 30 s), frisch erzeugte Kopplungen (der Befehl wird nur einmal herausgegeben) und Agent-Auftrag
   let AGENT = false, ZUSTAND = {}, ZUSTAND_UM = 0, AUFTRAG = null;
   const KOPPLUNG = {}, PMELDUNG = {};       // Standort-ID → {befehl, bis, seit} bzw. {ok, text}
@@ -189,8 +190,10 @@ async function api(path, opts = {}) {
     wahl(D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]), nummer)}</select>`;
 
   const geraet = (g) => `<div class="geraet"><span class="mono">${esc(g.name)}</span>
-      <span class="muted">${g.cisco ? `Cisco ${g.cisco.modell === "ata" ? "ATA" : esc(g.cisco.typ || g.cisco.modell)}` : g.art === "telefon" ? "Telefon" : "App"}</span> ${zustand(g.name)}
-      ${g.art === "telefon" ? "" : `<button class="small" data-act="qr" data-name="${esc(g.name)}">QR-Code</button>`}
+      <span class="muted">${g.cisco ? (g.cisco.modell === "webexboard" ? "WebexBoard" : `Cisco ${g.cisco.modell === "ata" ? "ATA" : esc(g.cisco.typ || g.cisco.modell)}`) : g.art === "telefon" ? "Telefon" : "App"}</span> ${zustand(g.name)}
+      ${g.art === "telefon" ? "" : `<button class="small" data-act="qr" data-name="${esc(g.name)}">QR-Code</button>
+        <button class="small" data-act="app-admin" data-name="${esc(g.name)}" data-an="${g.admin ? "" : "1"}"
+          title="Tab „Admin“ in der iPhone-App: Barcodes von Telefonen scannen">Admin-Tab ${g.admin ? "ausschalten" : "einschalten"}</button>`}
       ${offen === `nummer/${g.name}` ? nummerWahl(g, g.nummer || "") : `<button class="small" data-act="auf" data-id="nummer/${esc(g.name)}">Nummer ändern</button>`}
       <button class="small" data-act="kennwort" data-art="${esc(g.art)}" data-name="${esc(g.name)}">Neues Kennwort</button>
       <button class="small danger" data-act="geraet-weg" data-name="${esc(g.name)}">Entfernen</button></div>`;
@@ -225,21 +228,39 @@ async function api(path, opts = {}) {
 
   // Auswahl „Modell“ nennt den Telefontyp; eine Reihe teilt die Telefondatei (modell) und unterscheidet sich im Typ (Firmware).
   // Wie REIHEN in cisco_geraete.py, auch für die Karte „Telefon-Firmware“
-  const REIHEN = window.CISCO_REIHEN = { 6901: ["6901", "6911", "6921", "6941", "6945", "6961"],
+  const REIHEN = { 6901: ["6901", "6911", "6921", "6941", "6945", "6961"],
     8845: ["8811", "8841", "8845", "8851", "8861", "8865"], 8945: ["8945"], 9971: ["9951", "9971"] };
   const reihe = (t) => Object.keys(REIHEN).find(m => REIHEN[m].includes(t)) || t;
   const ciscoAngaben = (m, mac, port) => ({ modell: reihe(m), ...(reihe(m) !== m ? { typ: m } : {}),
     mac, ...(m === "ata" ? { port } : {}) });
+  // Hat telrise das Telefon mit dieser MAC schon gesehen, steht sein Typ fest; die Auswahl gibt es nur für unbekannte
+  const erkannt = (mac) => ((CISCO && CISCO.erkannt) || {})[String(mac || "").replace(/[^0-9a-f]/gi, "").toUpperCase()] || "";
+  const erkanntText = (t) => `${t === "ata" ? "Cisco ATA" : `Cisco ${t}`} (erkannt)`;
+  const modellFeld = (name, mac, liste, wert) => {
+    const t = erkannt(mac);
+    return `<div><label>Modell</label><select name="${name}" ${t ? 'style="display:none"' : ""}>${wahl(liste, t || wert)}</select>
+      <div class="modell-erkannt" ${t ? "" : "hidden"}>${t ? esc(erkanntText(t)) : ""}</div></div>`;
+  };
+  function modellAnpassen(f) {
+    const s = f.elements.modell || f.elements.typ, e = f.querySelector(".modell-erkannt");
+    if (!s || !e) return;
+    const t = erkannt(f.elements.mac.value), da = !!t && [...s.options].some(o => o.value === t);
+    if (!da && !e.hidden && s.name === "modell") s.value = "";      // das Modell gehörte zur vorigen MAC
+    s.style.display = da ? "none" : "";
+    e.hidden = !da;
+    e.textContent = da ? erkanntText(t) : "";
+    if (da && s.value !== t) { s.value = t; s.dispatchEvent(new Event("change", { bubbles: true })); }
+  }
   // Felder für Cisco-Telefone (Anlegen und „Übernehmen“ eines gesehenen Geräts); erscheinen nur bei Art „Cisco-Telefon“
   const ciscoFelder = (w = {}) => `<div class="row cisco-felder" ${w.sichtbar ? "" : "hidden"}>
-      <div><label>Modell</label><select name="modell">${wahl([...Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), ["ata", "Cisco ATA 191/192"]], w.modell || "8845")}</select></div>
-      <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" maxlength="17" placeholder="00AABB112233" value="${esc(w.mac || "")}" ${w.mac && !w.hinweis ? "readonly" : ""}></div>
+      ${modellFeld("modell", w.mac, [["", "bitte wählen"], ...Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), ["ata", "Cisco ATA 191/192"], ["webexboard", "WebexBoard"]], w.modell || "")}
+      <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" maxlength="17" placeholder="00AABB112233" value="${esc(w.mac || "")}" ${w.sichtbar ? "required" : ""}></div>
       <div class="cisco-port" ${w.modell === "ata" ? "" : "hidden"}><label>Port am ATA</label><select name="port">${wahl([["1", "1"], ["2", "2"]], w.port || "1")}</select></div></div>
       ${w.hinweis ? `<div class="hint">${esc(w.hinweis)}</div>` : ""}`;
 
   const formGeraet = (a) => `<form data-form="geraet" data-key="${esc(a.nummer)}">
       <div class="row"><div><label>Art</label><select name="art">${wahl([["app", "App (iPhone, iPad, Mac, Android, Windows)"],
-          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (69xx, 88xx, 8945, 99xx, ATA)"]] : [])], "app")}</select></div>
+          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (69xx, 88xx, 8945, 99xx, ATA, WebexBoard)"]] : [])], "app")}</select></div>
         <div><label>Gerätename (ohne Leerzeichen, eindeutig)</label><input name="name" required maxlength="20" pattern="[A-Za-z0-9]{3,20}"
           title="3 bis 20 Buchstaben und Ziffern" placeholder="iPhoneKueche"></div></div>
       ${D.module && D.module.cisco !== false ? ciscoFelder() : ""}
@@ -493,14 +514,14 @@ async function api(path, opts = {}) {
     }
     const geraete = D.anschluesse.flatMap(a => a.geraete.filter(g => g.cisco).map(g => ({ ...g, nummer: a.nummer })));
     const telefone = D.anschluesse.flatMap(a => a.geraete.filter(g => g.art === "telefon" && !g.cisco).map(g => g.name));
-    const modellName = (c) => c.modell === "ata" ? "Cisco ATA" : `Cisco ${c.typ || c.modell}`;
+    const modellName = (c) => c.modell === "ata" ? "Cisco ATA" : c.modell === "webexboard" ? "WebexBoard" : `Cisco ${c.typ || c.modell}`;
     const templateWahl = (g) => {
       const passend = (CISCO.templates || []).filter(t => t.modell === g.cisco.modell);
       return passend.length ? `<select data-ct-geraet="${esc(g.name)}" aria-label="Template von ${esc(g.name)}">${wahl([["", "keins"], ...passend.map(t => [t.id, t.name])], g.cisco.template || "")}</select>`
         : '<span class="muted">–</span>';
     };
     const gesehen = (g) => {
-      const id = esc(g.mac), vor = g.datei.startsWith("ATA") ? "ata" : (g.typ || "8845");
+      const id = esc(g.mac), vor = g.datei.startsWith("ATA") ? "ata" : (g.typ || "");
       // Port 2 eines ATA fragt ATA<MAC ohne die ersten zwei Ziffern>01 an: echte MAC aus Port 1 (angelegt oder gesehen)
       let mac = g.mac, port = "1", hinweis = "";
       if (vor === "ata" && g.mac.endsWith("01")) {
@@ -524,6 +545,21 @@ async function api(path, opts = {}) {
         <button class="small primary" data-act="auf" data-id="cisco/${id}">Anlegen</button>
         <button class="small" data-act="cisco-ausblenden" data-key="${id}">Ausblenden</button></div>`;
     };
+    // Telefon eintragen, bevor es angeschlossen ist: Die Telefondatei liegt dann schon bereit
+    const formVorab = () => `<form data-form="cisco-vorab"><div class="row">
+        <div><label>Nummer</label><select name="nummer" required>${wahl(D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}${a.rufnummer ? ` (${a.rufnummer})` : ""}`]))}</select></div>
+        <div><label>Gerätename (leer = Cisco und Nummer)</label><input name="name" maxlength="20" pattern="[A-Za-z0-9]{3,20}" title="3 bis 20 Buchstaben und Ziffern"></div></div>
+      ${ciscoFelder({ sichtbar: true })}
+      <div class="hint">Die MAC-Adresse steht auf dem Aufkleber des Telefons und auf der Verpackung. Sobald das Telefon am Netz ist, holt es seine Einstellungen
+        und meldet sich mit der Nummer an. Dafür muss im DHCP die Option 150 auf diesen Server zeigen.</div>
+      <div class="actions"><button class="primary" type="submit">Eintragen</button>
+        <button type="button" class="small" data-act="auf" data-id="cisco-vorab">Abbrechen</button></div><div class="msg"></div></form>`;
+    const formMac = (g) => `<form data-form="cisco-mac" data-key="${esc(g.name)}"><div class="row">
+        <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" required maxlength="17" value="${esc(g.cisco.mac)}"></div>
+        ${REIHEN[g.cisco.modell] ? `${modellFeld("typ", g.cisco.mac, Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), g.cisco.typ || g.cisco.modell)}` : ""}</div>
+      <div class="hint">Zum Beispiel nach einem Tausch des Telefons. Nummern, Template, Tasten, Kurzwahlen und Abweichungen bleiben. Das bisherige Telefon kann sich
+        danach nicht mehr anmelden; ein laufendes Gespräch bricht ab. Das neue Telefon anschließen oder neu starten.${g.cisco.modell === "ata" ? " Beim ATA wechseln beide Ports." : ""}</div>
+      <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form>`;
     const formLeitungen = (g) => `<form data-form="cisco-leitungen" data-key="${esc(g.name)}"><div class="row">${[0, 1, 2, 3].map(i =>
         `<div><label>Taste ${i + 2}</label><select name="l${i}">${wahl([["", "keine"], ...D.anschluesse.filter(a => a.nummer !== g.nummer)
           .map(a => [a.nummer, `${a.nummer} ${a.name}`])], (g.leitungen[i] || {}).nummer || "")}</select></div>`).join("")}</div>
@@ -532,15 +568,22 @@ async function api(path, opts = {}) {
     k.innerHTML = `<h2>Cisco-Telefone <span class="count">(${geraete.length})</span></h2>
       <table><thead><tr><th>Name</th><th>Modell</th><th>MAC</th><th>Nummer</th><th>Template</th><th>Weitere Leitungen</th><th>Verschlüsselung</th><th>Zustand</th><th></th></tr></thead><tbody>
       ${geraete.map(g => `<tr><td class="mono">${esc(g.name)}</td><td>${esc(modellName(g.cisco))}${g.cisco.port ? ` Port ${esc(g.cisco.port)}` : ""}</td>
-        <td class="mono">${esc(g.cisco.mac)}</td><td>${nummerWahl(g, g.nummer)}</td><td>${templateWahl(g)}</td>
+        <td><span class="mono">${esc(g.cisco.mac)}</span><br><button class="small" data-act="auf" data-id="mac/${esc(g.name)}">${offen === `mac/${g.name}` ? "Schließen" : REIHEN[g.cisco.modell] ? "Modell/MAC ändern" : "MAC ändern"}</button></td><td>${nummerWahl(g, g.nummer)}</td><td>${templateWahl(g)}</td>
         <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `${g.leitungen.map((l, i) =>
             `<div>Taste ${i + 2}: ${esc(l.nummer)} ${zustand(l.name)}</div>`).join("")}
           <button class="small" data-act="auf" data-id="leitungen/${esc(g.name)}">${offen === `leitungen/${g.name}` ? "Schließen" : "Leitungen ändern"}</button>`}</td>
         <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `<button class="small" data-act="cisco-sicher" data-name="${esc(g.name)}"
           data-an="${g.cisco.sicher ? "" : "1"}" title="Signalisierung über TLS, Sprache über SRTP">${g.cisco.sicher ? "🔒 Ein – ausschalten" : "Einschalten"}</button>`}</td>
         <td>${zustand(g.name)}</td>
-        <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="9">${formLeitungen(g)}</td></tr>` : ""}`).join("")
-        || `<tr><td colspan="9" class="empty">Noch kein Cisco-Telefon. Unter Anschlüsse mit „+ Gerät“ anlegen.</td></tr>`}</tbody></table>
+        <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button>
+          <button class="small danger" data-act="geraet-weg" data-name="${esc(g.name)}">Löschen</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="9">${formLeitungen(g)}</td></tr>` : ""}${offen === `mac/${g.name}` ? `<tr><td colspan="9">${formMac(g)}</td></tr>` : ""}`).join("")
+        || `<tr><td colspan="9" class="empty">Noch kein Cisco-Telefon.</td></tr>`}</tbody></table>
+      <div class="body">${offen === "cisco-vorab" ? formVorab() : D.anschluesse.length ? `<button class="primary" data-act="auf" data-id="cisco-vorab">+ Telefon eintragen</button>`
+        : '<span class="muted">Zuerst im Tab Anlage einen Anschluss anlegen.</span>'}</div>
+      ${SCANS.length && offen !== "cisco-vorab" ? `<div class="body">${SCANS.map(s => `<div class="geraet">Gescannt: <span class="mono">${esc(s.mac)}</span>
+        <span class="muted">${s.typ ? `${s.typ === "ata" ? "Cisco ATA" : `Cisco ${esc(s.typ)}`}, ` : ""}${esc(s.von)}, ${esc(zeit(s.zeit))}</span>
+        <button class="small primary" data-act="scan-nehmen" data-key="${esc(s.mac)}">Eintragen</button>
+        <button class="small" data-act="scan-weg" data-key="${esc(s.mac)}">Verwerfen</button></div>`).join("")}</div>` : ""}
       ${GESEHEN.length ? `<div class="body">${GESEHEN.map(gesehen).join("")}</div>` : ""}
       <div class="body hint" style="border-top:1px solid var(--line)">DHCP-Option 150 = Adresse dieses Servers setzen. Firmware, Sprache, Klingeltöne,
         Hintergründe und Anpassungen der Telefondateien stehen in den Karten darunter.</div>`;
@@ -654,7 +697,39 @@ async function api(path, opts = {}) {
     CISCO = ci.ok ? ci : null;
     const gs = CISCO && CISCO.modul_an ? await api("/api/cisco/gesehen") : [];
     GESEHEN = Array.isArray(gs) ? gs : [];
+    const sc = CISCO && CISCO.modul_an && alleGeraete().some(g => g.admin) ? await api("/api/cisco/gescannt") : {};
+    SCANS = sc.ok ? sc.liste : [];
   }
+
+  // Mit der App gescannte MAC-Adresse gleich ins offene Formular übernehmen; ist keins offen, geht „Telefon eintragen“ auf
+  let scanStand = null;
+  async function scansHolen() {
+    if (document.hidden || location.hash !== "#cisco" || !D || !CISCO || !CISCO.modul_an || !alleGeraete().some(g => g.admin)) return;
+    const j = await api("/api/cisco/gescannt");
+    if (!j.ok) return;
+    SCANS = j.liste;
+    const neuster = j.liste[0];
+    const bisher = scanStand;
+    scanStand = Math.max(bisher || 0, neuster ? neuster.nr : 0);
+    if (bisher === null || !neuster || neuster.nr <= bisher) return;      // was beim Öffnen der Seite schon da war, steht nur in der Liste
+    if (!offen && D.anschluesse.length) { offen = "cisco-vorab"; renderCisco(); }
+    scanEinsetzen(neuster);
+  }
+  function scanEinsetzen(s) {
+    const f = $("#cisco-card form[data-form=cisco-vorab]") || $("#cisco-card form[data-form=cisco-mac]");
+    if (!f) return;
+    f.elements.mac.value = s.mac;
+    modellAnpassen(f);
+    const t = f.elements.modell || f.elements.typ;
+    if (t && !erkannt(s.mac)) {      // Modell vom Barcode; steht es nicht darauf, von Hand wählen
+      if (s.typ && [...t.options].some(o => o.value === s.typ)) t.value = s.typ;
+      else if (t.name === "modell") t.value = "";
+      t.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    showMsg(f.querySelector(".msg"), true, `MAC-Adresse vom Scan mit ${s.von} übernommen.`);
+    f.scrollIntoView({ block: "center" });
+  }
+  setInterval(scansHolen, 2500);
 
   async function load() {
     const beginn = Date.now();
@@ -715,7 +790,7 @@ async function api(path, opts = {}) {
   // Karten von anlage.js stehen in den Tabs Anlage, Einstellungen (Standorte), Cisco-Telefone und Fax (Faxnummern)
   const beide = (typ, f) => ["#tab-anlage", "#tab-einstellungen", "#tab-dienste", "#tab-cisco", "#tab-merkmale"].forEach(t => $(t).addEventListener(typ, f));
   const EIGENE_AKTE = new Set(["auf", "kopie", "menue-hoeren", "weg", "geraet-weg", "kennwort", "menue-ansage",
-    "sipgate-nummern", "nummer-setzen", "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "cisco-fw-weg", "qr", "hinweis"]);
+    "sipgate-nummern", "nummer-setzen", "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "app-admin", "scan-weg", "scan-nehmen", "cisco-fw-weg", "qr", "hinweis"]);
   beide("click", async (e) => {
     const b = e.target.closest("button[data-act]");
     // nur eigene Knöpfe: im Tab Einstellungen liegen auch Karten anderer Skripte (Softphone, Zertifikat) mit data-act
@@ -763,6 +838,13 @@ async function api(path, opts = {}) {
       f.elements.benutzer.focus();
       return;
     }
+    if (act === "scan-nehmen") {
+      const s = SCANS.find(x => x.mac === key);
+      offen = "cisco-vorab";
+      renderCisco();
+      if (s) scanEinsetzen(s);
+      return;
+    }
     if (act === "menue-hoeren") { MenueEditor.abspielen(`/api/anlage/menue/${b.dataset.id}/ansage?t=${Date.now()}`).catch(() => alert("Abspielen nicht möglich.")); return; }
     let r = { ok: true };
     b.disabled = true;
@@ -770,9 +852,15 @@ async function api(path, opts = {}) {
       const p = art === "anschluss" || art === "gruppe" ? postfach(key) : null, n = p ? p.neu + p.alt : 0;
       if (confirm(`${{ anschluss: "Anschluss", gruppe: "Gruppe", standort: "Standort", leitung: "Leitung", rufnummer: "Rufnummer", menue: "Ansagemenü", konferenz: "Konferenzraum", fax: "Faxnummer" }[art]} wirklich löschen?`
                   + (n ? ` Auch ${n} Nachricht${n === 1 ? " wird" : "en werden"} gelöscht.` : "")))
-        r = await api(url(art, key) + (n ? "?nachrichten=1" : ""), { method: "DELETE" });
+      {
+        const weg = (extra) => api(url(art, key) + `?nachrichten=${n ? 1 : 0}${extra}`, { method: "DELETE" });
+        r = await weg("");
+        if (!r.ok && r.bestaetigen) r = confirm([].concat(r.bestaetigen).join("\n\n") + "\n\nTrotzdem löschen?") ? await weg("&rufnummern=1") : { ok: true };
+      }
     } else if (act === "geraet-weg") {
-      if (confirm(`${name} entfernen? Das Gerät kann sich danach nicht mehr anmelden.`)) r = await api(geraetUrl(name), { method: "DELETE" });
+      const g = alleGeraete().find(x => x.name === name) || {}, weitere = g.cisco ? g.leitungen || g.cisco.leitungen || [] : [];
+      if (confirm(`${name} löschen?${g.nummer ? `\n\nDas Gerät hat noch die Nummer${weitere.length ? "n" : ""} ${[g.nummer, ...weitere.map(l => l.nummer)].join(", ")}. Der Anschluss und seine Rufnummer bleiben.` : ""}`
+                  + "\n\nDas Gerät kann sich danach nicht mehr anmelden.")) r = await api(geraetUrl(name), { method: "DELETE" });
     } else if (act === "kennwort") {
       if (confirm(art === "telefon" ? `Neues Kennwort für ${name}? Das Telefon kann sich erst damit wieder anmelden.`
                                     : `Neues Kennwort für ${name}? Das alte gilt dann nicht mehr. Die neuen Zugangsdaten erscheinen danach.`)) {
@@ -793,6 +881,12 @@ async function api(path, opts = {}) {
           + "Löschen lässt es sich nur am Telefon selbst: Einstellungen → Administratoreinstellungen → Einstellungen zurücksetzen → Sicherheitseinstellungen."
           : `Verschlüsselung von ${name} ausschalten? Das Telefon startet neu.`))
         r = await api(`/api/cisco/verschluesselung/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ an: ein }) });
+    } else if (act === "app-admin") {
+      if (!b.dataset.an || confirm(`Admin-Tab auf ${name} einschalten? Wer dieses Gerät benutzt, kann damit MAC-Adressen von Telefonen an diese Seite schicken.`))
+        r = await api(geraetUrl(name, "/admin"), { method: "POST", body: JSON.stringify({ an: !!b.dataset.an }) });
+    } else if (act === "scan-weg") {
+      r = await api(`/api/cisco/gescannt/${encodeURIComponent(key)}`, { method: "DELETE" });
+      SCANS = SCANS.filter(x => x.mac !== key);
     } else if (act === "cisco-ausblenden") {
       r = await api(`/api/cisco/gesehen/${encodeURIComponent(key)}/ausblenden`, { method: "POST", body: "{}" });
     } else if (act === "cisco-fw-weg") {
@@ -841,7 +935,7 @@ async function api(path, opts = {}) {
       k.art.focus();
       return;
     }
-    if (f && ["geraet", "cisco-anlegen"].includes(f.dataset.form) && ["art", "modell", "wie"].includes(e.target.name)) {
+    if (f && ["geraet", "cisco-anlegen", "cisco-vorab"].includes(f.dataset.form) && ["art", "modell", "wie"].includes(e.target.name)) {
       const felder = f.querySelector(".cisco-felder");
       if (f.dataset.form === "geraet" && felder) felder.hidden = f.elements.art.value !== "cisco";
       if (felder) felder.querySelector(".cisco-port").hidden = f.elements.modell.value !== "ata";
@@ -861,6 +955,7 @@ async function api(path, opts = {}) {
   });
 
   beide("input", (e) => {
+    if (e.target.name === "mac" && e.target.form) modellAnpassen(e.target.form);
     const f = e.target.form;
     if (!f || !["anschluss", "fax"].includes(f.dataset.form)) return;
     if (e.target.name === "nummer") f.dataset.selbst = "1";        // selbst getippt: das Muster überschreibt nichts mehr
@@ -913,6 +1008,17 @@ async function api(path, opts = {}) {
       r = v("wie") === "neu"
         ? await api("/api/phoneapp/mobiles", { method: "POST", body: JSON.stringify({ name: v("name"), dn: v("nummer"), art: "telefon", cisco: c }) })
         : await api("/api/cisco/uebernehmen", { method: "POST", body: JSON.stringify({ name: v("wie"), ...c }) });
+    } else if (art === "cisco-vorab") {
+      const da = new Set(alleGeraete().map(g => g.name.toLowerCase()));
+      let name = v("name"), n = 2;
+      if (!name) for (name = `Cisco${v("nummer")}`; da.has(name.toLowerCase()); n++) name = `Cisco${v("nummer")}x${n}`;
+      if (v("name") && da.has(name.toLowerCase())) r = { ok: false, error: `Das Gerät ${name} gibt es schon.` };
+      else r = await api("/api/phoneapp/mobiles", { method: "POST", body: JSON.stringify({ name, dn: v("nummer"), art: "telefon", cisco: ciscoAngaben(v("modell"), v("mac"), v("port")) }) });
+    } else if (art === "cisco-mac") {
+      const g = alleGeraete().find(x => x.name === key), typ = f.elements.typ ? v("typ") : "";
+      if (g && typ && reihe(typ) !== g.cisco.modell && !confirm(`${key} auf Cisco ${typ} umstellen?\n\nDie Nummer ${g.nummer} bleibt. `
+          + "Weitere Leitungen, Template, Tasten, Kurzwahlen, Verschlüsselung und eigene Anpassungen gehören zum bisherigen Modell und werden entfernt.")) { btn.disabled = false; return; }
+      r = await api(`/api/cisco/mac/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ mac: v("mac"), typ: f.elements.typ ? v("typ") : "" }) });
     } else if (art === "cisco-leitungen") {
       r = await api(`/api/cisco/leitungen/${encodeURIComponent(key)}`, { method: "PUT",
         body: JSON.stringify({ nummern: [0, 1, 2, 3].map(i => v("l" + i)).filter(Boolean) }) });

@@ -41,6 +41,15 @@
       <td><label style="font-weight:normal"><input type="checkbox" name="l_nachts" ${x.nachts ? "checked" : ""}> auch nachts</label></td>
       <td><button type="button" class="small danger" data-ki-weg="liste" data-i="${i}">Entfernen</button></td></tr>`;
 
+  const anruferZeile = (x, i, namen) => `<tr data-ki-anrufer="${i}">
+      <td><input name="a_nummer" inputmode="tel" value="${esc(x.nummer || "")}" placeholder="29 oder +49170…"><input name="a_name" maxlength="60" value="${esc(x.name || "")}" placeholder="Türklingel"></td>
+      <td><input name="a_begruessung" maxlength="4000" value="${esc(x.begruessung || "")}" placeholder="Hallo, zu wem möchten Sie?">
+        <textarea name="a_anweisung" rows="2" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="Anweisung, z. B.: Du sprichst über die Türklingel. Frag nur, zu wem der Besucher möchte.">${esc(x.anweisung || "")}</textarea></td>
+      <td>${namen.map(n => `<label style="font-weight:normal;display:block"><input type="checkbox" name="a_person" value="${esc(n)}" ${(x.personen || []).includes(n) ? "checked" : ""}> ${esc(n)}</label>`).join("")}</td>
+      <td><label style="font-weight:normal"><input type="checkbox" name="a_alle" ${x.alle ? "checked" : ""}> an allen Geräten klingeln</label>
+        <label style="font-weight:normal"><input type="checkbox" name="a_nachts" ${x.nachts ? "checked" : ""}> auch nachts</label></td>
+      <td><button type="button" class="small danger" data-ki-weg="anrufer" data-i="${i}">Entfernen</button></td></tr>`;
+
   function render() {
     if (!K || K.ok === false) {
       box.innerHTML = `<h2>KI-Empfang</h2><div class="body"><div class="msg bad" style="display:block">${esc((K && K.error) || "Fehler")}</div></div>`;
@@ -77,6 +86,14 @@
         <table><thead><tr><th>Nummer</th><th>Name</th><th>Person</th><th>Ziel</th><th>Nachts</th><th></th></tr></thead>
           <tbody>${K.liste.map((x, i) => listeZeile(x, i, namen)).join("") || '<tr><td colspan="6" class="empty">Keine Nummern.</td></tr>'}</tbody></table>
         <div class="actions"><button type="button" class="small" data-ki-neu="liste" ${K.personen.length ? "" : "disabled"}>+ Nummer</button></div>
+        <h3>Anrufer mit eigener Begrüßung <span class="muted">(z. B. SIP-Türklingel)</span></h3>
+        <div class="muted">Der Assistent begrüßt diese Anrufer anders und folgt einer eigenen Anweisung. Ohne Auswahl gelten alle Personen. „An allen Geräten“: Tischtelefone und
+          Apps klingeln zugleich, ohne Rückfrage bei Home Assistant. Diese Regel geht der Liste oben vor.</div>
+        <div class="row"><div><label>Interne Nummer des Assistenten <span class="muted">(die ruft die Türklingel an, leer = keine)</span></label>
+          <input name="nummer" inputmode="numeric" maxlength="5" value="${esc(K.nummer || "")}" placeholder="280"></div><div></div></div>
+        <table><thead><tr><th>Anrufer</th><th>Begrüßung und Anweisung</th><th>Personen</th><th>Klingeln</th><th></th></tr></thead>
+          <tbody>${(K.anrufer || []).map((x, i) => anruferZeile(x, i, namen)).join("") || '<tr><td colspan="5" class="empty">Keine.</td></tr>'}</tbody></table>
+        <div class="actions"><button type="button" class="small" data-ki-neu="anrufer" ${K.personen.length ? "" : "disabled"}>+ Anrufer</button></div>
         <h3>Nacht <span class="muted">(Anrufer hinterlassen eine Nachricht)</span></h3>
         <div class="row"><div><label><input type="checkbox" name="n_an" ${n.an ? "checked" : ""}> Nachtregel an</label></div><div></div></div>
         <div class="row"><div><label>Mo–Fr von – bis</label><div style="display:flex;gap:6px"><input name="n_wt_von" type="time" value="${esc(n.werktag[0])}"><input name="n_wt_bis" type="time" value="${esc(n.werktag[1])}"></div></div>
@@ -103,7 +120,10 @@
       nummer: tr.querySelector("[name=l_nummer]").value.trim(), name: tr.querySelector("[name=l_name]").value.trim(),
       person: tr.querySelector("[name=l_person]").value, ziel: tr.querySelector("[name=l_ziel]").value,
       nachts: tr.querySelector("[name=l_nachts]").checked }));
-    return { an: f.elements.an.checked, gleichzeitig: parseInt(v("gleichzeitig"), 10), modell: v("modell"), modell_id: v("modell_id"),
+    const anrufer = [...f.querySelectorAll("tr[data-ki-anrufer]")].map(tr => { const w = (n) => tr.querySelector(`[name=${n}]`); return {
+      nummer: w("a_nummer").value.trim(), name: w("a_name").value.trim(), begruessung: w("a_begruessung").value.trim(), anweisung: w("a_anweisung").value.trim(),
+      personen: [...tr.querySelectorAll("[name=a_person]:checked")].map(c => c.value), alle: w("a_alle").checked, nachts: w("a_nachts").checked }; });
+    return { an: f.elements.an.checked, nummer: v("nummer"), anrufer, gleichzeitig: parseInt(v("gleichzeitig"), 10), modell: v("modell"), modell_id: v("modell_id"),
       stimme: v("stimme"), ha_url: v("ha_url"), personen, liste, rueckfall_person: v("rueckfall_person"),
       nacht: { an: f.elements.n_an.checked, werktag: [v("n_wt_von"), v("n_wt_bis")], wochenende: [v("n_we_von"), v("n_we_bis")] },
       begruessung: v("begruessung"), anweisung: f.elements.anweisung.value.trim() };
@@ -122,6 +142,8 @@
       if (t.dataset.kiNeu === "person") {
         const frei = anschluesse.find(a => !K.personen.some(p => p.anschluss === a.nummer));
         K.personen.push({ name: "", anschluss: (frei || anschluesse[0]).nummer, entitaet: "", ankuendigen: true });
+      } else if (t.dataset.kiNeu === "anrufer") {
+        (K.anrufer = K.anrufer || []).push({ nummer: "", name: "", begruessung: "", anweisung: "", personen: [], alle: true, nachts: true });
       } else {
         const p = K.personen.find(x => x.name);
         if (!p) { showMsg($("#m-ki"), false, "Zuerst einer Person einen Namen geben."); return; }
@@ -130,7 +152,7 @@
       render();
     } else if (t.dataset.kiWeg) {
       merken();
-      (t.dataset.kiWeg === "person" ? K.personen : K.liste).splice(parseInt(t.dataset.i, 10), 1);
+      ({ person: K.personen, liste: K.liste, anrufer: K.anrufer }[t.dataset.kiWeg]).splice(parseInt(t.dataset.i, 10), 1);
       render();
     } else if (t.dataset.kiLoeschen) {
       merken();

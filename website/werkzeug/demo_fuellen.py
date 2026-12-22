@@ -5,8 +5,11 @@ Firma, Namen und Rufnummern sind erfunden. Rufnummern aus 030 23125 xxx (für Fi
 Aufruf: python3 demo_fuellen.py http://127.0.0.1:18080
 """
 import json
+import subprocess
 import sys
+import time
 import urllib.request
+import uuid
 
 BASIS = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:18080"
 VW = "+493023125"
@@ -105,4 +108,76 @@ for name, nr in (("Stadtwerke Berlin Kundenservice", "+493023125901"), ("Kanzlei
          still=True)
 
 rufe("PUT", "/api/chat", {"tage": 90})
+
+
+def ffmpeg(*args) -> bytes:
+    return subprocess.run(["docker", "exec", "telrise-demo-quelle", "ffmpeg", "-v", "error", *args, "-"], capture_output=True, check=True).stdout
+
+
+def hochladen(pfad, name, dateiname, daten):
+    grenze = uuid.uuid4().hex
+    rumpf = (f'--{grenze}\r\nContent-Disposition: form-data; name="name"\r\n\r\n{name}\r\n--{grenze}\r\nContent-Disposition: form-data; '
+             f'name="file"; filename="{dateiname}"\r\nContent-Type: application/octet-stream\r\n\r\n').encode() + daten + f"\r\n--{grenze}--\r\n".encode()
+    req = urllib.request.Request(BASIS + pfad, method="POST", data=rumpf, headers={
+        "Content-Type": f"multipart/form-data; boundary={grenze}", "X-Telrise-Request": "1"})
+    try:
+        return json.loads(urllib.request.urlopen(req, timeout=60).read())
+    except urllib.error.HTTPError as e:
+        print(f"{pfad} {name}: {e.code} {e.read().decode(errors='replace')[:200]}")
+
+
+# Klingeltöne (erzeugte Töne) und Hintergrundbilder (Farbverläufe)
+for name, f1, f2 in (("Zweiklang", 659, 523), ("Büro leise", 440, 554), ("Aufsteigend", 392, 784)):
+    hochladen("/api/cisco/klingelton", name, "ton.wav", ffmpeg(
+        "-f", "lavfi", "-i", f"sine={f1}:d=1", "-f", "lavfi", "-i", f"sine={f2}:d=1", "-filter_complex", "concat=n=2:v=0:a=1", "-f", "wav"))
+for name, c0, c1 in (("Nachtblau", "0x0f2a4a", "0x1f6feb"), ("Waldgruen", "0x0b3d2e", "0x6fbf73"), ("Abendrot", "0x5b1a3a", "0xf0935a")):
+    hochladen("/api/cisco/hintergrund", name, "bild.png", ffmpeg(
+        "-f", "lavfi", "-i", f"gradients=s=800x480:c0={c0}:c1={c1}:x0=0:y0=0:x1=800:y1=480", "-frames:v", "1", "-f", "image2pipe", "-c:v", "png"))
+
+# Wartemusik und Warteschlange
+musik = rufe("POST", "/api/queues/music", {"name": "Ruhig"})
+if musik:
+    hochladen(f"/api/queues/music/{musik['id']}/files", "Klaviermusik", "Klaviermusik.wav", ffmpeg("-f", "lavfi", "-i", "sine=330:d=95", "-f", "wav"))
+    rufe("POST", "/api/queues", {"name": "Hotline", "number": "700", "strategy": "leastrecent", "members": ["230", "240", "260"],
+                                  "music": musik["id"], "ring": 15, "retry": 3, "maxwait": 180, "announce": True, "frei": True,
+                                  "fallback": {"action": "voicemail", "target": "300"}})
+
+# Videokonferenz-Räume, Reservierungen
+rufe("PUT", "/api/videokonferenz", {"raeume": [
+    {"number": "810", "name": "Besprechung", "adresse": "besprechung", "domain": "", "warteraum": True},
+    {"number": "811", "name": "Kundenberatung", "adresse": "beratung", "domain": "", "warteraum": True}]})
+rufe("PUT", "/api/reservierung/raeume", {"raeume": ["801", "810", "811"]})
+heute = time.time() // 86400 * 86400
+for tage, stunde, dauer, raum, titel, anwahl, von in (
+        (1, 9, 1, "810", "Projektstart Neubau", ["210", "240", "+493023125904"], "210"),
+        (2, 13, 1.5, "801", "Angebot Druckerei Hahn", ["220", "+493023125903"], "220"),
+        (6, 8, 1, "800", "Wochenrunde", ["210", "220", "230", "240", "260"], "210")):
+    b = heute + tage * 86400 + stunde * 3600
+    rufe("POST", "/api/reservierung", {"raum": raum, "titel": titel, "anwahl": anwahl, "absender": von,
+                                       "beginn": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(b)),
+                                       "ende": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(b + dauer * 3600))})
+for nr in ("210", "240"):
+    rufe("PUT", f"/api/reservierung/auto/{nr}", {"an": True})
+
+# KI-Empfang mit eigener Begrüßung für die Türklingel
+rufe("PUT", "/api/ki", {
+    "an": True, "nummer": "890", "modell": "openai", "gleichzeitig": 2, "schluessel_openai": "demo",
+    "begruessung": "Guten Tag, Muster und Partner, mit wem darf ich Sie verbinden?",
+    "anweisung": "Freundlich und kurz. Bei Rechnungsfragen an Sophie verbinden.",
+    "personen": [{"name": "Anna", "anschluss": "210", "ankuendigen": True}, {"name": "Jonas", "anschluss": "220", "ankuendigen": True},
+                 {"name": "Sophie", "anschluss": "260", "ankuendigen": True}],
+    "liste": [{"nummer": "+493023125902", "name": "Kanzlei Lindner", "person": "Anna", "ziel": "handy", "nachts": True}],
+    "anrufer": [{"nummer": "280", "name": "Türklingel", "personen": ["Anna", "Jonas"], "alle": True, "nachts": False,
+                 "begruessung": "Hallo, zu wem möchten Sie?",
+                 "anweisung": "Du sprichst über die Türklingel. Frag nur, zu wem der Besucher möchte."}],
+    "nacht": {"an": True, "werktag": ["18:00", "08:00"], "wochenende": ["00:00", "23:59"]}, "rueckfall_person": "Anna"})
+
+# Rufumleitungen, Anrufer sperren
+rufe("PUT", "/api/umleitung/220", {"besetzt": "voicemail", "keine": "ki", "sekunden": 20})
+rufe("PUT", "/api/umleitung/210", {"keine": "voicemail", "sekunden": 25})
+rufe("PUT", "/api/umleitung/280", {"recht": "intern"})
+rufe("PUT", "/api/anrufsperre", {"auto": True, "anzahl": 10, "minuten": 10, "dauer": 60, "anonym": "ki", "fern": "ausland"})
+rufe("POST", "/api/anrufsperre/liste", {"wert": "0900*", "name": "Sondernummern"})
+rufe("POST", "/api/anrufsperre/liste", {"wert": "+493023125999", "name": "Werbeanrufe"})
+rufe("POST", "/api/anrufsperre/frei", {"wert": "+493023125902", "name": "Kanzlei Lindner"})
 print("fertig")

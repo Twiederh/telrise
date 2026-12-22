@@ -81,6 +81,8 @@
       <div class="hint">Fragt für jede neue deutsche Nummer einmal die Rückwärtssuche ab. Adresse
         (<span class="mono">{number}</span> = Nummer national mit 0):<br>
         <input name="lookup_url" value="${esc(s.lookup_url)}" style="width:100%;max-width:560px" class="mono"></div>
+      <label class="check"><input type="checkbox" name="benutzer" ${s.benutzer ? "checked" : ""}> Benutzer dürfen das zentrale Telefonbuch auf ihrer Seite ändern</label>
+      ${ohneCme ? '<div class="hint">Ein persönliches Telefonbuch hat jeder Benutzer unabhängig davon („Mein Telefonbuch“ auf seiner Seite); es gilt nur an seinen Anschlüssen.</div>' : ""}
       <div class="actions"><button class="primary" type="submit">Einstellungen speichern</button></div>
       <div class="msg" id="m-pb-set"></div>
     </form>
@@ -114,6 +116,8 @@
       <div class="hint">Fragt für jede neue deutsche Nummer einmal die Rückwärtssuche ab. Adresse
         (<span class="mono">{number}</span> = Nummer national mit 0):<br>
         <input name="lookup_url" value="${esc(s.lookup_url)}" style="width:100%;max-width:560px" class="mono"></div>
+      <label class="check"><input type="checkbox" name="benutzer" ${s.benutzer ? "checked" : ""}> Benutzer dürfen das zentrale Telefonbuch auf ihrer Seite ändern</label>
+      ${ohneCme ? '<div class="hint">Ein persönliches Telefonbuch hat jeder Benutzer unabhängig davon („Mein Telefonbuch“ auf seiner Seite); es gilt nur an seinen Anschlüssen.</div>' : ""}
       <div class="actions"><button class="primary" type="submit">Einstellungen speichern</button></div>
       <div class="msg" id="m-pb-set"></div>
     </form>
@@ -204,8 +208,8 @@
       await load();
       showMsg($("#m-pb"), !j.router || j.router.ok, "Hinzugefügt." + routerNote(j.router));
     } else if (f.id === "f-pb-set") {
-      const body = ohneCme ? { collect: f.collect.checked, ring_names: f.ring_names.checked, lookup: f.lookup.checked,
-        lookup_url: f.lookup_url.value } : { collect: f.collect.checked, ring_names: f.ring_names.checked, profile: f.profile.value,
+      const body = ohneCme ? { benutzer: f.benutzer.checked, collect: f.collect.checked, ring_names: f.ring_names.checked, lookup: f.lookup.checked,
+        lookup_url: f.lookup_url.value } : { benutzer: f.benutzer.checked, collect: f.collect.checked, ring_names: f.ring_names.checked, profile: f.profile.value,
         lookup: f.lookup.checked, lookup_url: f.lookup_url.value,
         peers: [...f.querySelectorAll("input[name=peer]:checked")].map(i => i.value) };
       if (!ohneCme && body.ring_names && !body.peers.length) { showMsg($("#m-pb-set"), false, "Für die Anzeige beim Klingeln mindestens einen Dial-Peer wählen."); return; }

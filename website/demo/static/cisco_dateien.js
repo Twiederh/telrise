@@ -27,6 +27,27 @@
     });
   }
 
+  // ---------------- Kennwort der Verwaltereinstellungen ----------------
+  function renderVerwalter(wert) {
+    $("#cisco-verwalter-card").innerHTML = `<h2>Kennwort für die Verwaltereinstellungen</h2><div class="body">
+      <form id="f-cverwalter" class="geraet"><div class="row">
+        <div><label>Kennwort (4 bis 15 Buchstaben oder Ziffern)</label><input name="kennwort" type="password" autocapitalize="none" pattern="[A-Za-z0-9]{4,15}" maxlength="15"
+          autocomplete="off" value="${esc(wert)}" title="4 bis 15 Buchstaben (ohne Umlaute) oder Ziffern"></div>
+        <div><label><input type="checkbox" name="neustart" checked> Telefone jetzt neu starten</label></div></div>
+        <div class="hint">Gilt für alle Cisco-Telefone mit Menü und wird am Telefon vor den Verwaltereinstellungen abgefragt. Erlaubt sind Buchstaben ohne Umlaute und Ziffern.
+          Kleinbuchstaben sind mit der Wähltastatur am schnellsten eingegeben; Groß- und Kleinschreibung zählt. Leer: kein Kennwort. Wirksam nach dem Neustart eines Telefons; ein Neustart bricht
+          ein laufendes Gespräch ab. Eine Abweichung in der Telefon-Konfiguration geht vor.</div>
+        <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form></div>`;
+  }
+  $("#cisco-verwalter-card").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, knopf = f.querySelector("button[type=submit]");
+    knopf.disabled = true;
+    const r = await api("/api/cisco/verwalterkennwort", { method: "PUT", body: JSON.stringify({ kennwort: f.kennwort.value, neustart: f.neustart.checked }) });
+    knopf.disabled = false;
+    showMsg(f.querySelector(".msg"), r.ok, r.ok ? `Gespeichert für ${r.telefone} Telefon(e).` : r.error || "Fehler");
+  });
+
   // ---------------- Telefon-Konfiguration ----------------
   function renderKonfig() {
     const k = $("#cisco-konfig-card");
@@ -212,8 +233,6 @@
     if (!F) { k.innerHTML = `<h2>Telefon-Firmware</h2><div class="body muted">Lädt …</div>`; return; }
     if (F.ok === false) { k.innerHTML = `<h2>Telefon-Firmware</h2><div class="body bad-text">${esc(F.error || "Fehler")}</div>`; return; }
     const name = (t) => F.namen[t] || t;
-    const reihe = (g) => (window.CISCO_REIHEN || {})[g.cisco.modell] || [];
-    const mitTyp = (window.CISCO_GERAETE || []).filter(g => g.cisco && reihe(g).length > 1);
     k.innerHTML = `<h2>Telefon-Firmware <span class="count">(${F.firmware.length})</span></h2>
       <div class="body"><div class="hint">Je Telefontyp eine Firmware. Ein Telefon lädt sie beim nächsten Neustart; ohne zugewiesene Firmware
         behält es seine eigene. Hochladen als ZIP von Cisco oder als einzelne Dateien (<span class="mono">.loads</span> und die darin genannten).
@@ -225,10 +244,6 @@
           <label class="check" style="margin:4px 0 0"><input type="checkbox" data-cf-neu="${esc(t.typ)}" checked> Telefone neu starten</label></td>
         <td><button class="small primary" data-cf-zuweisen="${esc(t.typ)}">Zuweisen</button></td></tr>`).join("")
         || `<tr><td colspan="5" class="empty">Noch kein Cisco-Telefon.</td></tr>`}</tbody></table>
-      ${mitTyp.length ? `<div class="body" style="border-top:1px solid var(--line)"><h3>Typ der Telefone</h3>
-        <div class="hint">Eine Reihe nutzt dieselbe Telefondatei, braucht aber je Typ eigene Firmware (88xx: 8845/8865 sip8845_65, sonst sip88xx; 69xx: 6921/6941/6961 SIP69xx, 6901, 6911 und 6945 je eine eigene; 9951 und 9971 je eine eigene).</div>
-        ${mitTyp.map(g => `<div class="geraet"><span class="mono">${esc(g.name)}</span> (${esc(g.nummer)})
-          <select data-cf-typ="${esc(g.name)}">${reihe(g).map(t => `<option ${t === (g.cisco.typ || g.cisco.modell) ? "selected" : ""}>${t}</option>`).join("")}</select></div>`).join("")}</div>` : ""}
       <div class="body" style="border-top:1px solid var(--line)"><h3>Vorhanden</h3></div>
       <table><thead><tr><th>Firmware</th><th>Für</th><th>Ablage</th><th>Zugewiesen</th><th></th></tr></thead><tbody>
       ${F.firmware.map(f => `<tr><td class="mono" style="font-size:12px">${esc(f.load)}</td>
@@ -251,10 +266,10 @@
       const t = M ? `<div class="body bad-text">${esc(M.error || "Fehler")}</div>` : `<div class="body muted">Lädt …</div>`;
       h.innerHTML = `<h2>Hintergrundbilder</h2>${t}`; r.innerHTML = `<h2>Klingeltöne</h2>${t}`; return;
     }
-    const bild = (n) => `/api/cisco/medien/bild/${encodeURIComponent(n)}`;
+    const bild = (n) => `../bilder/${encodeURIComponent(n)}`;
     h.innerHTML = `<h2>Hintergrundbilder <span class="count">(${M.hintergruende.length})</span></h2>
       <div class="walls">${M.hintergruende.map(w => `<div class="wall"><div class="img">${w.da ? `<img src="${bild(w.thumb)}" alt="" loading="lazy">` : "fehlt"}</div>
-        <div class="cap"><span title="${esc(w.datei)}">${esc(w.name)}</span>
+        <div class="cap"><span title="${esc(w.datei)}${w.von ? ` von ${esc(w.von)}` : ""}">${esc(w.name)}</span>
           <a class="small" href="${bild(w.datei)}" target="_blank" title="Groß ansehen">↗</a>
           <button class="small danger" data-ch-weg="${esc(w.datei)}" title="Löschen">✕</button></div></div>`).join("")
         || `<div class="muted">Noch keine Hintergrundbilder.</div>`}</div>
@@ -267,7 +282,7 @@
           <div class="actions"><button class="primary" type="submit">Hochladen</button></div><div class="msg"></div></form></div>`;
     r.innerHTML = `<h2>Klingeltöne <span class="count">(${M.klingeltoene.length})</span></h2>
       <table><thead><tr><th>Name</th><th>Datei</th><th>Anhören</th><th></th></tr></thead><tbody>
-      ${M.klingeltoene.map(t => `<tr><td>${esc(t.name)}</td><td class="mono" style="font-size:12px">${esc(t.datei)}${t.da ? "" : " " + badge("bad", "fehlt")}</td>
+      ${M.klingeltoene.map(t => `<tr><td>${esc(t.name)}${t.von ? ` <span class="muted">von ${esc(t.von)}</span>` : ""}</td><td class="mono" style="font-size:12px">${esc(t.datei)}${t.da ? "" : " " + badge("bad", "fehlt")}</td>
         <td>${t.da && /\.raw$/i.test(t.datei) ? `<button class="small" data-ck-hoeren="${esc(t.datei)}">▶</button>` : ""}</td>
         <td><button class="small danger" data-ck-weg="${esc(t.datei)}">Löschen</button></td></tr>`).join("")
         || `<tr><td colspan="4" class="empty">Noch keine Klingeltöne.</td></tr>`}</tbody></table>
@@ -277,8 +292,14 @@
           <div><label>Name am Telefon</label><input name="name" maxlength="40" placeholder="aus dem Dateinamen"></div>
           <div><label>Start ab Sekunde</label><input name="start" type="number" min="0" step="0.1" value="0" style="width:90px"></div></div>
           <div class="hint">Wird auf das Cisco-Format umgerechnet (8 kHz, µ-law, mono) und auf höchstens 2 Sekunden gekürzt;
-            das Telefon spielt ihn in Schleife. Am Telefon unter Einstellungen → Klingelton auswählen.</div>
-          <div class="actions"><button class="primary" type="submit">Hochladen</button></div><div class="msg"></div></form></div>`;
+            das Telefon spielt ihn in Schleife. Am Telefon unter Einstellungen → Klingelton auswählen. Die Softphones bekommen bis zu
+            28 Sekunden in besserer Qualität; welchen Ton sie nehmen, wählt jeder Benutzer auf seiner Seite.</div>
+          <div class="actions"><button class="primary" type="submit">Hochladen</button></div><div class="msg"></div></form>
+        <label class="check" style="margin-top:10px"><input type="checkbox" id="cm-benutzer" ${M.benutzer ? "checked" : ""}> Benutzer dürfen eigene Klingeltöne und Hintergrundbilder hochladen (höchstens 20 je Benutzer, für alle auswählbar)</label></div>`;
+    $("#cm-benutzer").addEventListener("change", async (e) => {
+      const j = await api("/api/cisco/medien/benutzer", { method: "PUT", body: JSON.stringify({ an: e.target.checked }) });
+      if (!j.ok) { e.target.checked = !e.target.checked; alert(j.error || "Fehler"); }
+    });
   }
 
   // ---------------- Laden ----------------
@@ -286,9 +307,6 @@
     if (laeuft) return;
     laeuft = true;
     try {
-      const geraete = await api("/api/anlage");
-      if (geraete.ok !== false && geraete.anschluesse)
-        window.CISCO_GERAETE = geraete.anschluesse.flatMap(a => a.geraete.filter(g => g.cisco).map(g => ({ ...g, nummer: a.nummer })));
       const [k, s, f, m] = await Promise.all([
         was.includes("konfig") ? api("/api/cisco/konfig") : null, was.includes("sprache") ? api("/api/cisco/sprache") : null,
         was.includes("fw") ? api("/api/cisco/firmware") : null, was.includes("medien") ? api("/api/cisco/medien") : null]);
@@ -300,7 +318,8 @@
   }
   const oeffnen = () => {
     if (location.hash !== "#cisco") return;
-    if (!geladen) { geladen = true; renderKonfig(); renderSprache(); renderFirmware(); renderMedien(); }
+    if (!geladen) { geladen = true; renderKonfig(); renderSprache(); renderFirmware(); renderMedien();
+      api("/api/cisco").then(j => { if (j.ok) renderVerwalter(j.verwalter || ""); }); }
     laden();
   };
   addEventListener("cisco-geaendert", () => laden(["konfig", "fw"]));      // Template geändert (cisco_templates.js)
@@ -358,15 +377,6 @@
       }
       showMsg(msg, false, r.error || "Fehler");
     } finally { btn.disabled = false; }
-  });
-
-  tab.addEventListener("change", async (e) => {
-    const name = e.target.dataset && e.target.dataset.cfTyp;
-    if (!name) return;
-    const neu = confirm("Telefon gleich neu starten, damit es die passende Firmware lädt?");
-    const r = await api(`/api/cisco/typ/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ typ: e.target.value, neustart: neu }) });
-    if (!r.ok) alert(r.error || "Fehler");
-    laden(["fw", "konfig"]);
   });
 
   let ton = null;
