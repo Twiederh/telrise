@@ -253,6 +253,8 @@ std::wstring Subtitle(const Call *c)
 	if (g_sip.muted()) add(L"Stumm");
 	if (RecordingState().on) add(L"Aufnahme");
 	if (c && !c->video) add(L"Video aus");
+	std::wstring codec = c && c->established ? CodecText(c->info, c->video) : L"";
+	if (!codec.empty()) add(codec.c_str());
 	return s;
 }
 
@@ -547,6 +549,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		// Dauer, „Warte auf Bild“, Aufnahme-Stand beim telrise-recorder, geteiltes Fenster noch da?
 		if (const Call *c = g_sip.find(g_callId)) {
 			RecordingTrack(g_settings.extensionNumber, c->id);
+			g_sip.RefreshInfo(c->id);
 			g_sip.CheckScreenTarget();
 		}
 		UpdateMode();

@@ -14,6 +14,26 @@
 #include <windowsx.h>
 #include <algorithm>
 
+std::wstring CodecText(const std::string &info, bool video)
+{
+	// "codec=G722/16000 menc=srtp vcodec=H265" → "G.722 · H.265 · SRTP"
+	std::wstring r;
+	auto wert = [&](const char *k) {
+		std::string s = " " + info, key = std::string(" ") + k + "=";
+		size_t p = s.find(key);
+		if (p == std::string::npos) return std::string();
+		p += key.size();
+		std::string v = s.substr(p, s.find_first_of("/ ", p) - p);
+		return v == "-" ? std::string() : v;
+	};
+	auto add = [&](const std::string &t) { if (!t.empty()) r += (r.empty() ? L"" : L" · ") + W(t); };
+	std::string a = wert("codec"), v = video ? wert("vcodec") : "";
+	add(a == "G722" ? "G.722" : a == "PCMA" ? "G.711 A" : a == "PCMU" ? "G.711 µ" : a == "opus" ? "Opus" : a);
+	add(v == "H264" ? "H.264" : v == "H265" ? "H.265" : v.empty() && video ? "Video" : v);
+	add(wert("menc") == "srtp" ? "SRTP" : "");
+	return r;
+}
+
 namespace {
 
 enum class Phase { None, Incoming, Outgoing, Active, Held, Desk };
@@ -80,24 +100,6 @@ std::wstring Duration(time_t since)
 	else
 		swprintf_s(b, L"%02ld:%02ld", s / 60, s % 60);
 	return b;
-}
-
-std::wstring CodecText(const std::string &info)
-{
-	// "codec=G722/16000 menc=srtp vcodec=-" → "G.722 · SRTP"
-	std::wstring r;
-	size_t p = info.find("codec=");
-	if (p != std::string::npos) {
-		std::string c = info.substr(p + 6, info.find_first_of("/ ", p + 6) - (p + 6));
-		if (c == "G722") c = "G.722";
-		else if (c == "PCMA") c = "G.711 A";
-		else if (c == "PCMU") c = "G.711 µ";
-		else if (c == "opus") c = "Opus";
-		r = W(c);
-	}
-	if (info.find("menc=srtp") != std::string::npos)
-		r += L" · SRTP";
-	return r;
 }
 
 std::wstring g_klingelton;   // Datei des in Telrise gewählten Tons, leer = Ton von Windows
@@ -199,9 +201,8 @@ void Paint(HWND h)
 			break;
 		default: {
 			sub = n2 + Duration(c->established ? c->established : c->created);
-			std::wstring codec = CodecText(c->info);
+			std::wstring codec = CodecText(c->info, c->video);
 			if (!codec.empty()) sub += L" · " + codec;
-			if (c->video) sub += L" · Video";
 			if (c->heldLocal) sub += L" · Gehalten";
 			else if (c->heldRemote) sub += L" · Gegenstelle hält";
 			if (g_sip.muted()) sub += L" · Stumm";
@@ -464,7 +465,7 @@ LRESULT CALLBACK ToastProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		// Aufnahme-Stand beim telrise-recorder nachfragen (höchstens alle 2 s), geteiltes Fenster noch da?
 		if (g_phase == Phase::Active) {
 			if (const Call *c = g_sip.find(g_callId))
-				RecordingTrack(g_settings.extensionNumber, c->id);
+				RecordingTrack(g_settings.extensionNumber, c->id), g_sip.RefreshInfo(c->id);
 			g_sip.CheckScreenTarget();
 		} else if (g_phase == Phase::Desk && DeskGetStatus().state == DeskState::Busy) {
 			RecordingTrack(g_settings.deskPhoneExtension, "");

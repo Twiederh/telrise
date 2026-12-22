@@ -160,6 +160,28 @@ void Sip::RefreshVideo(const std::string &id)
 	});
 }
 
+void Sip::RefreshInfo(const std::string &id)
+{
+	Call *c = find(id);
+	if (!c || !c->answered() || (c->infoTick && GetTickCount64() - c->infoTick < 2000))
+		return;
+	c->infoTick = GetTickCount64();
+	RunInBackground([id] {
+		char buf[256] = {};
+		if (telrisesip_call_info(id.c_str(), buf, sizeof(buf)) != 0)
+			return;
+		std::string info = buf;
+		RunOnMain([id, info] {
+			Call *x = g_sip.find(id);
+			if (!x || x->info == info)
+				return;
+			x->info = info;
+			Log("Gespräch " + x->remoteURI + ": " + info);
+			ToastUpdate();
+		});
+	});
+}
+
 void Sip::Start()
 {
 	if (started_)
@@ -416,19 +438,7 @@ void Sip::OnEvent(const SipEvent &e)
 					RunOnMain([id] { if (g_sip.find(id)) g_sip.SetVideo(id, true); });
 				});
 			}
-			RunInBackground([id] {
-				char buf[256] = {};
-				if (telrisesip_call_info(id.c_str(), buf, sizeof(buf)) == 0) {
-					std::string info = buf;
-					RunOnMain([id, info] {
-						if (Call *x = g_sip.find(id)) {
-							x->info = info;
-							Log("Gespräch " + x->remoteURI + ": " + info);
-							ToastUpdate();
-						}
-					});
-				}
-			});
+			RefreshInfo(id);
 		}
 		break;
 	case TELRISESIP_CALL_CLOSED:

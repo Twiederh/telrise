@@ -25,7 +25,8 @@ struct Call {
 	bool videoAfterSetup = false;   // nach dem Aufbau Video nachfordern (Übernehmen einer Adresse)
 	bool recording = false;    // lokale Aufnahme läuft (telrisesip_record)
 	std::string recordingPath;
-	std::string info;          // "codec=G722/16000 menc=srtp ..."
+	std::string info;          // "codec=G722/16000 menc=srtp vcodec=H264"
+	unsigned long long infoTick = 0;    // zuletzt gelesen (RefreshInfo)
 	bool answered() const { return state == CallState::Established; }
 };
 
@@ -72,6 +73,7 @@ public:
 
 	const std::vector<Call> &calls() const { return calls_; }
 	Call *find(const std::string &id);
+	void RefreshInfo(const std::string &id);   // Codecs lesen, höchstens alle 2 s (Video wechselt im Gespräch zu H.265)
 	const std::vector<HeldLineCall> &heldOnLine() const { return held_; }
 	RegState reg() const { return reg_; }
 	const std::string &regText() const { return regText_; }
