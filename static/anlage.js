@@ -567,7 +567,8 @@ async function api(path, opts = {}) {
     const formModul = (g) => { const m = g.cisco.modul || {}; return `<form data-form="cisco-modul" data-key="${esc(g.name)}"><div class="row">
         <div><label>Beistellmodul</label><select name="art">${wahl([["", "keins"], ...modulArten(g.cisco).map(a => [a, `${MODULE[a][0]}, ${MODULE[a][1]} Tasten`])], m.art || "")}</select></div>
         <div><label>Anzahl</label><select name="anzahl">${wahl(["1", "2", "3"].slice(0, Math.max(...modulArten(g.cisco).map(a => MODULE[a][2][g.cisco.typ]))).map(n => [n, n]), String(m.anzahl || 1))}</select></div></div>
-      <div class="hint">Mehrere Module müssen vom gleichen Typ sein. Nach dem Speichern startet das Telefon neu. Die Tasten belegst du unten unter
+      <div class="hint">Mehrere Module müssen vom gleichen Typ sein. Nach dem Speichern startet das Telefon neu. Bleibt das Modul dunkel, das Telefon kurz
+        vom Strom trennen; der Switch-Port braucht PoE+ (802.3at), sonst das Netzteil. Die Tasten belegst du unten unter
         „Tasten je Telefon“, sie zählen ab 11.</div>
       <div class="actions"><button class="primary" type="submit">Speichern und neu starten</button></div><div class="msg"></div></form>`; };
     const formLeitungen = (g) => `<form data-form="cisco-leitungen" data-key="${esc(g.name)}"><div class="row">${[0, 1, 2, 3].map(i =>
