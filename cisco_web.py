@@ -14,10 +14,12 @@ import os
 import re
 import shutil
 import stat
+import tarfile
 import tempfile
 import threading
 import time
 import zipfile
+import zlib
 from pathlib import Path
 
 from flask import jsonify, request
@@ -32,7 +34,8 @@ INTERVALL = 60          # Sekunden zwischen zwei Abgleichen der Dateien
 MAX_HOCHLADEN = 400 * 1024 * 1024     # Größe der Anfrage (ZIP oder Datei)
 MAX_ENTPACKT = 300 * 1024 * 1024      # entpackt, Summe aller Dateien
 MAX_EINTRAEGE = 5000
-ENDUNGEN = (".loads", ".sgn", ".sbn", ".zz", ".raw", ".xml", ".png", ".jpg", ".tar")
+ENDUNGEN = (".loads", ".sgn", ".sbn", ".zz", ".raw", ".xml", ".png", ".jpg")
+TAR = (".tar", ".tar.gz", ".tgz")      # Cisco liefert manche Firmware so statt als ZIP, z. B. cmterm-894x-sip.9-2-2-0.tar
 # diese Dateien schreibt telrise selbst oder der Dienst: nie durch Hochladen ersetzen
 GESCHUETZT = ("dialplan.xml", "softkey_cme.xml", "sip_germany/g3-tones.xml")
 # Firmware (Anfang des Namens der .loads) -> Telefontypen, wie im alten Tab „Telefon-Firmware“ (firmware.py)
@@ -61,7 +64,7 @@ def pfad_pruefen(name: str) -> tuple[str, ...]:
 
 
 def hochladen(ordner: Path, name: str, stream, sperre=None, fertig_fn=None) -> list[str]:
-    """Legt eine Einzeldatei oder den Inhalt eines ZIP unter `ordner` ab. Alles oder nichts: zuerst in einen
+    """Legt eine Einzeldatei oder den Inhalt eines ZIP oder TAR unter `ordner` ab. Alles oder nichts: zuerst in einen
     Ordner im selben Dateisystem, dann umbenennen. Gibt die abgelegten relativen Pfade zurück.
 
     Entpackt wird ohne `sperre` (bis 300 MB dauern; sonst warteten Gerätänderungen und damit phoneapp); nur die
@@ -102,6 +105,32 @@ def hochladen(ordner: Path, name: str, stream, sperre=None, fertig_fn=None) -> l
                                 raise AppError("ZIP zu groß: entpackt höchstens 300 MB.")
                             f.write(block)
                     dateien.append((teile, ziel))
+        elif name.lower().endswith(TAR):
+            try:
+                with tarfile.open(fileobj=stream, mode="r:*") as tar:
+                    rest = MAX_ENTPACKT
+                    for n, t in enumerate(tar):
+                        if n >= MAX_EINTRAEGE:
+                            raise AppError("TAR hat zu viele Dateien.")
+                        if t.isdir():
+                            continue
+                        try:
+                            teile = pfad_pruefen(t.name.removeprefix("./"))
+                        except ValueError:
+                            raise AppError(f"Unzulässige Datei im TAR: {t.name[:80]}") from None
+                        if not t.isreg():               # Links, Geräte
+                            raise AppError(f"Unzulässige Datei im TAR: {t.name[:80]}")
+                        rest -= t.size
+                        if rest < 0:
+                            raise AppError("TAR zu groß: entpackt höchstens 300 MB.")
+                        ziel = stage / f"{n}.teil"
+                        with tar.extractfile(t) as quelle, open(ziel, "wb") as f:
+                            shutil.copyfileobj(quelle, f, 1 << 20)
+                        dateien.append((teile, ziel))
+            except (tarfile.TarError, EOFError, zlib.error):
+                raise AppError("Kein gültiges TAR.") from None
+            if not dateien:
+                raise AppError("Das TAR enthält keine Dateien.")
         else:
             try:
                 teile = pfad_pruefen(name)

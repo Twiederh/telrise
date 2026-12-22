@@ -421,6 +421,33 @@ check(fw3(j) == {"8845": "sip8845_65.14-4-1-0401-1", "6901": None, "ata": None}
 s, j = hoch("fw14.zip", zipbytes([("kern8845_65.14-4-1-0401-1.sbn", "K"), ("rootfs8845_65.14-4-1-0401-1.sbn", "R")]))
 check(s == 200 and (CD / "kern8845_65.14-4-1-0401-1.sbn").exists(), f"Firmware 14.x (.sbn) angenommen {j}")
 
+# Manche Firmware liefert Cisco als TAR (8941/8945)
+import tarfile
+
+
+def tarbytes(eintraege, mode="w"):
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode=mode) as t:
+        for n, inhalt in eintraege:
+            i = tarfile.TarInfo(n)
+            if inhalt is None:
+                i.type, i.linkname = tarfile.SYMTYPE, "/etc/passwd"
+            else:
+                i.size = len(inhalt)
+            t.addfile(i, io.BytesIO(inhalt or b""))
+    return b.getvalue()
+
+
+s, j = hoch("cmterm-894x-sip.9-2-2-0.tar", tarbytes([("./SIP894x.9-2-2-0.loads", b"L"), ("SIP894x.9-2-2-0.bin1.sgn", b"S")]))
+check(s == 200 and j["firmware"]["8945"] == "SIP894x.9-2-2-0", f"Firmware aus TAR erkannt {j}")
+check((CD / "SIP894x.9-2-2-0.bin1.sgn").read_bytes() == b"S" and not list(CD.glob("*.tar")), "TAR ausgepackt, nicht abgelegt")
+s, j = hoch("x.tgz", tarbytes([("SIP894x.9-2-2-1.loads", b"L")], "w:gz"))
+check(s == 200 and (CD / "SIP894x.9-2-2-1.loads").exists(), "TGZ ausgepackt")
+for bez, roh_tar in (("Pfadflucht", tarbytes([("../a.loads", b"x")])), ("Link", tarbytes([("a.loads", None)])), ("kaputt", b"kein tar"),
+                     ("abgeschnitten", tarbytes([("a.loads", b"x" * 5000)], "w:gz")[:60])):
+    s, j = hoch("t.tar", roh_tar)
+    check(s == 400 and not (CD / "a.loads").exists(), f"TAR {bez} abgelehnt: {j}")
+
 # Töne und Hintergründe unter denselben Pfaden
 s, j = hoch("ton.zip", zipbytes([("CTU24.raw", "r"), ("RingList.xml", "<x/>"), ("Desktops/800x480x24/List.xml", "<x/>"),
                                  ("Desktops/800x480x24/Blau.png", "p"), ("Desktops/800x480x24/Blau-tn.png", "p")]))
