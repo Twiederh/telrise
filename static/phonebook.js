@@ -185,6 +185,9 @@
     else $("#pb-sd").innerHTML = `<div class="msg bad" style="display:block">${esc(j.error || "Fehler")}</div>`;
   }
 
+  // Tasten im Tab Cisco-Telefone geändert: neu laden, sonst löschte ein altes Formular hier die Belegung wieder
+  ["cisco-modul", "cisco-geaendert"].forEach(x => addEventListener(x, () => { if (SD) loadSD(); }));
+
   const routerNote = (r) => r && !(ohneCme && r.ok) ? (r.ok ? ` Router: ${r.rules} Name(n) im SIP-Profil.` : ` ${ohneCme ? "Anlage" : "Router"}: ${r.error || "Fehler"}`) : "";
 
   card.addEventListener("input", (e) => {
