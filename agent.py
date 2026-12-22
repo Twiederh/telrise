@@ -108,6 +108,9 @@ GESUND_WARTEN = int(os.environ.get("AGENT_GESUND_WARTEN") or 300)
 GESUND_TAKT = 5
 VERSIONEN_CACHE = 600
 AUFTRAEGE_BEHALTEN = 50
+IMAGES_ERST = 600             # s nach dem Start des Agents (also auch nach jedem Update), dann täglich
+IMAGES_TAKT = 86400
+IMAGES_STUECK = 10            # je Aufruf, dazwischen wird geprüft, ob ein Auftrag wartet
 KOERPER_MAX = 64 * 1024
 UA = "telrise-agent"
 
@@ -766,6 +769,42 @@ class Agent:
             self._schritt(aid, f"Agent nicht erneuert: {_ende(out, 200)}")
             self._aendern(aid, meldung="Die Dienste laufen mit der neuen Version, der Dienste-Agent noch mit der alten. "
                                        "Erneuern: install.sh erneut ausführen.")
+
+    # -- Alte Images -----------------------------------------------------------------------------------------
+
+    def images_aufraeumen(self):
+        """Images früherer Versionen löschen, auch unter dem früheren Namen cme-…. Die laufende und die vorige Version
+        bleiben; für ein Zurück auf ältere lädt _einspielen() sie neu. Nur eigene Images mit Commit-SHA als Tag, ohne
+        --force: Was ein Container benutzt, löscht Docker nicht. Rückgabe: Anzahl gelöschter Images."""
+        weg, versucht = 0, set()
+        while not self.beschaeftigt():
+            env = env_lesen(self.env_datei)
+            tag, vorige = env.get("IMAGE_TAG", ""), self._vorige() or {}
+            if not SHA.fullmatch(tag) or vorige.get("unterbrochen"):
+                break
+            behalten = {tag, vorige.get("tag")}
+            eigene = re.compile(re.escape(env.get("IMAGE_PREFIX") or STANDARD_PREFIX) + r"/(?:telrise|cme)(?:-[a-z-]+)?:([0-9a-f]{40})")
+            rc, out = self.docker(["image", "ls", "--format", "{{.Repository}}:{{.Tag}}"])
+            if rc != 0:
+                break
+            alte = sorted({z for z in out.split() if (m := eigene.fullmatch(z)) and m[1] not in behalten} - versucht)[:IMAGES_STUECK]
+            if not alte:
+                break
+            versucht.update(alte)
+            _, out = self.docker(["image", "rm", *alte])
+            weg += len(re.findall(r"(?m)^Untagged: \S+:[0-9a-f]{40}(?:@\S+)?\s*$", out or ""))
+        if weg:
+            print(f"{weg} Images früherer Versionen gelöscht", flush=True)
+        return weg
+
+    def images_schleife(self):
+        time.sleep(IMAGES_ERST)
+        while True:
+            try:
+                self.images_aufraeumen()
+            except Exception:  # noqa: BLE001 – der Thread läuft weiter
+                traceback.print_exc()
+            time.sleep(IMAGES_TAKT)
 
     # -- Sicherung -------------------------------------------------------------------------------------------
 
@@ -1725,6 +1764,7 @@ def main(argv=None):
 
     agent = Agent(ziel, token, docker_ausfuehren, holen, registry)
     agent.wartung_starten()
+    threading.Thread(target=agent.images_schleife, name="images", daemon=True).start()
 
     def heilen():
         try:

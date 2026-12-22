@@ -43,6 +43,7 @@ class Welt:
         (self.ziel / "traefik").mkdir()
         (self.ziel / "traefik" / "traefik.yml").write_bytes(TRAEFIK_ALT)
         self.log = []
+        self.images, self.benutzt = [], set()      # docker image ls, davon in Benutzung
         self.gesund_ok = gesund
         self.pull_rc = pull_rc
         self.bild_fehlt = False        # docker image inspect: nicht da
@@ -87,6 +88,12 @@ class Welt:
                 if (self.ziel / "traefik" / "traefik.yml").is_file():
                     t.add(self.ziel / "traefik" / "traefik.yml", arcname="./traefik.yml")
             return 0, ""
+        if args[:2] == ["image", "ls"]:
+            return 0, "\n".join(self.images) + "\n"
+        if args[:2] == ["image", "rm"]:
+            geht = [i for i in args[2:] if i not in self.benutzt]
+            self.images = [i for i in self.images if i not in geht]
+            return (1 if len(geht) < len(args) - 2 else 0), "".join(f"Untagged: {i}\nDeleted: sha256:{'0' * 64}\n" for i in geht)
         if args[:2] == ["image", "inspect"]:
             return (1, "No such image") if self.bild_fehlt else (0, "[]")
         if args[:1] == ["pull"]:
@@ -1135,5 +1142,19 @@ w.up_rc = [1]
 a = w.warten(w.anfrage("POST", "/einspielen", {"name": alt})[1]["auftrag"])
 check(a["zustand"] == "fehler" and w.env()["SIP_DOMAIN"] == "danach.test" and w.agent._vorige() is None,
       f"Start scheitert: Stand von vorher ({a['meldung']})")
+
+w = Welt()                                      # alte Images
+P = "ghcr.io/twiederh/"
+jetzt, vor = w.env()["IMAGE_TAG"], "b" * 40
+w.agent._vorige_schreiben({"tag": vor, "sicherung": "x", "version": jetzt, "unterbrochen": False})
+bleibt = [f"{P}telrise:{jetzt}", f"{P}telrise-kamailio:{vor}", f"{P}telrise:latest", f"{P}andere:{'c' * 40}", "traefik:v3.3.5",
+          f"fremd/telrise:{'c' * 40}", "<none>:<none>", f"{P}cme-web:{'d' * 40}"]
+w.benutzt = {bleibt[-1]}
+w.images = bleibt + [f"{P}{n}:{i:040x}" for i in range(12) for n in ("cme-web", "telrise-push-relay")]
+check(w.agent.images_aufraeumen() == 24 and w.images == bleibt, f"alte Images gelöscht, übrige bleiben ({w.images})")
+check(not any("--force" in a or "-f" in a for a in w.docker_aufrufe() if a[:2] == ["image", "rm"]), "nie mit --force")
+w.images = [f"{P}cme-web:{'e' * 40}"]
+w.agent._vorige_schreiben({"tag": vor, "sicherung": "x", "version": jetzt, "unterbrochen": True})
+check(w.agent.images_aufraeumen() == 0 and w.images, "unterbrochenes Update: nichts löschen")
 
 print("alle Prüfungen bestanden")
