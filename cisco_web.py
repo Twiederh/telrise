@@ -186,6 +186,8 @@ def pruefen(m: dict, name: str, number: str, cisco) -> dict:
     if not isinstance(cisco, dict):
         raise AppError("Cisco-Angaben fehlen.")
     modell = str(cisco.get("modell", "")).strip()
+    if not modell:
+        raise AppError("Bitte das Modell wählen.")
     if modell not in cisco_geraete.MODELLE:
         raise AppError("Modell: " + ", ".join(cisco_geraete.MODELLE) + ".")
     try:
@@ -588,6 +590,19 @@ def register(app, an) -> dict:
     def ausgeblendet() -> set[str]:
         return set(db.get("cisco", {}).get("ausgeblendet", []))
 
+    def erkannt() -> dict[str, str]:
+        """{MAC: Typ} aller Telefone, die der Dienst cisco schon gesehen und erkannt hat, auch der eingetragenen"""
+        aus = {}
+        for p in (cisco_dir() / "gesehen").glob("*.json"):
+            try:
+                j = json.loads(p.read_text(encoding="utf-8"))
+                typ = "ata" if str(j.get("datei", "")).startswith("ATA") else str(j.get("typ") or "")
+                if any(typ in t for t in cisco_geraete.REIHEN.values()):
+                    aus[cisco_geraete.normal_mac(p.stem)] = typ
+            except (OSError, ValueError, AttributeError):
+                continue
+        return aus
+
     @app.get("/api/cisco/gesehen")
     def cisco_gesehen():
         ordner = cisco_dir() / "gesehen"
@@ -695,7 +710,7 @@ def register(app, an) -> dict:
 
     @app.get("/api/cisco")
     def cisco_uebersicht():
-        return jsonify(ok=True, **uebersicht())
+        return jsonify(ok=True, erkannt=erkannt(), **uebersicht())
 
     @app.put("/api/cisco/verwalterkennwort")
     def cisco_verwalterkennwort():

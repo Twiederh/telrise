@@ -233,9 +233,27 @@ async function api(path, opts = {}) {
   const reihe = (t) => Object.keys(REIHEN).find(m => REIHEN[m].includes(t)) || t;
   const ciscoAngaben = (m, mac, port) => ({ modell: reihe(m), ...(reihe(m) !== m ? { typ: m } : {}),
     mac, ...(m === "ata" ? { port } : {}) });
+  // Hat telrise das Telefon mit dieser MAC schon gesehen, steht sein Typ fest; die Auswahl gibt es nur für unbekannte
+  const erkannt = (mac) => ((CISCO && CISCO.erkannt) || {})[String(mac || "").replace(/[^0-9a-f]/gi, "").toUpperCase()] || "";
+  const erkanntText = (t) => `${t === "ata" ? "Cisco ATA" : `Cisco ${t}`} (erkannt)`;
+  const modellFeld = (name, mac, liste, wert) => {
+    const t = erkannt(mac);
+    return `<div><label>Modell</label><select name="${name}" ${t ? 'style="display:none"' : ""}>${wahl(liste, t || wert)}</select>
+      <div class="modell-erkannt" ${t ? "" : "hidden"}>${t ? esc(erkanntText(t)) : ""}</div></div>`;
+  };
+  function modellAnpassen(f) {
+    const s = f.elements.modell || f.elements.typ, e = f.querySelector(".modell-erkannt");
+    if (!s || !e) return;
+    const t = erkannt(f.elements.mac.value), da = !!t && [...s.options].some(o => o.value === t);
+    if (!da && !e.hidden && s.name === "modell") s.value = "";      // das Modell gehörte zur vorigen MAC
+    s.style.display = da ? "none" : "";
+    e.hidden = !da;
+    e.textContent = da ? erkanntText(t) : "";
+    if (da && s.value !== t) { s.value = t; s.dispatchEvent(new Event("change", { bubbles: true })); }
+  }
   // Felder für Cisco-Telefone (Anlegen und „Übernehmen“ eines gesehenen Geräts); erscheinen nur bei Art „Cisco-Telefon“
   const ciscoFelder = (w = {}) => `<div class="row cisco-felder" ${w.sichtbar ? "" : "hidden"}>
-      <div><label>Modell</label><select name="modell">${wahl([...Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), ["ata", "Cisco ATA 191/192"], ["webexboard", "WebexBoard"]], w.modell || "8845")}</select></div>
+      ${modellFeld("modell", w.mac, [["", "bitte wählen"], ...Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), ["ata", "Cisco ATA 191/192"], ["webexboard", "WebexBoard"]], w.modell || "")}
       <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" maxlength="17" placeholder="00AABB112233" value="${esc(w.mac || "")}" ${w.sichtbar ? "required" : ""}></div>
       <div class="cisco-port" ${w.modell === "ata" ? "" : "hidden"}><label>Port am ATA</label><select name="port">${wahl([["1", "1"], ["2", "2"]], w.port || "1")}</select></div></div>
       ${w.hinweis ? `<div class="hint">${esc(w.hinweis)}</div>` : ""}`;
@@ -503,7 +521,7 @@ async function api(path, opts = {}) {
         : '<span class="muted">–</span>';
     };
     const gesehen = (g) => {
-      const id = esc(g.mac), vor = g.datei.startsWith("ATA") ? "ata" : (g.typ || "8845");
+      const id = esc(g.mac), vor = g.datei.startsWith("ATA") ? "ata" : (g.typ || "");
       // Port 2 eines ATA fragt ATA<MAC ohne die ersten zwei Ziffern>01 an: echte MAC aus Port 1 (angelegt oder gesehen)
       let mac = g.mac, port = "1", hinweis = "";
       if (vor === "ata" && g.mac.endsWith("01")) {
@@ -538,7 +556,7 @@ async function api(path, opts = {}) {
         <button type="button" class="small" data-act="auf" data-id="cisco-vorab">Abbrechen</button></div><div class="msg"></div></form>`;
     const formMac = (g) => `<form data-form="cisco-mac" data-key="${esc(g.name)}"><div class="row">
         <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" required maxlength="17" value="${esc(g.cisco.mac)}"></div>
-        ${REIHEN[g.cisco.modell] ? `<div><label>Modell</label><select name="typ">${wahl(Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), g.cisco.typ || g.cisco.modell)}</select></div>` : ""}</div>
+        ${REIHEN[g.cisco.modell] ? `${modellFeld("typ", g.cisco.mac, Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), g.cisco.typ || g.cisco.modell)}` : ""}</div>
       <div class="hint">Zum Beispiel nach einem Tausch des Telefons. Nummern, Template, Tasten, Kurzwahlen und Abweichungen bleiben. Das bisherige Telefon kann sich
         danach nicht mehr anmelden; ein laufendes Gespräch bricht ab. Das neue Telefon anschließen oder neu starten.${g.cisco.modell === "ata" ? " Beim ATA wechseln beide Ports." : ""}</div>
       <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form>`;
@@ -701,8 +719,13 @@ async function api(path, opts = {}) {
     const f = $("#cisco-card form[data-form=cisco-vorab]") || $("#cisco-card form[data-form=cisco-mac]");
     if (!f) return;
     f.elements.mac.value = s.mac;
+    modellAnpassen(f);
     const t = f.elements.modell || f.elements.typ;
-    if (s.typ && t && [...t.options].some(o => o.value === s.typ)) { t.value = s.typ; t.dispatchEvent(new Event("change", { bubbles: true })); }
+    if (t && !erkannt(s.mac)) {      // Modell vom Barcode; steht es nicht darauf, von Hand wählen
+      if (s.typ && [...t.options].some(o => o.value === s.typ)) t.value = s.typ;
+      else if (t.name === "modell") t.value = "";
+      t.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     showMsg(f.querySelector(".msg"), true, `MAC-Adresse vom Scan mit ${s.von} übernommen.`);
     f.scrollIntoView({ block: "center" });
   }
@@ -932,6 +955,7 @@ async function api(path, opts = {}) {
   });
 
   beide("input", (e) => {
+    if (e.target.name === "mac" && e.target.form) modellAnpassen(e.target.form);
     const f = e.target.form;
     if (!f || !["anschluss", "fax"].includes(f.dataset.form)) return;
     if (e.target.name === "nummer") f.dataset.selbst = "1";        // selbst getippt: das Muster überschreibt nichts mehr
