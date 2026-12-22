@@ -576,12 +576,12 @@ def register(app, an) -> dict:
 
     @app.put("/api/cisco/verwalterkennwort")
     def cisco_verwalterkennwort():
-        """{"kennwort": "4 bis 15 Ziffern" oder "", "neustart": bool}: Kennwort der Verwaltereinstellungen am Telefon, für
-        alle Telefone gleich. Nur Ziffern: Buchstaben und Zeichen sind auf der Wähltastatur mühsam und je Modell anders."""
+        """{"kennwort": "4 bis 15 Buchstaben oder Ziffern" oder "", "neustart": bool}: Kennwort der Verwaltereinstellungen am Telefon, für
+        alle Telefone gleich. Buchstaben sind am 88xx schneller getippt als Ziffern (dort 4- bis 5-mal drücken); keine Umlaute und Zeichen."""
         b = request.get_json(force=True) or {}
         kw = str(b.get("kennwort") or "").strip()
-        if kw and not re.fullmatch(r"[0-9]{4,15}", kw):
-            raise AppError("Das Kennwort besteht aus 4 bis 15 Ziffern, damit es sich am Telefon eingeben lässt.")
+        if kw and not re.fullmatch(r"[A-Za-z0-9]{4,15}", kw):
+            raise AppError("Das Kennwort besteht aus 4 bis 15 Buchstaben (ohne Umlaute) oder Ziffern, damit es sich am Telefon eingeben lässt.")
         with sperre:
             doc = db.get("cisco", {})
             doc["verwalter"] = kw

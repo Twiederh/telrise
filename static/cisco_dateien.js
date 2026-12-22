@@ -31,11 +31,11 @@
   function renderVerwalter(wert) {
     $("#cisco-verwalter-card").innerHTML = `<h2>Kennwort für die Verwaltereinstellungen</h2><div class="body">
       <form id="f-cverwalter" class="geraet"><div class="row">
-        <div><label>Kennwort (4 bis 15 Ziffern)</label><input name="kennwort" type="password" inputmode="numeric" pattern="[0-9]{4,15}" maxlength="15"
-          autocomplete="off" value="${esc(wert)}" title="4 bis 15 Ziffern"></div>
+        <div><label>Kennwort (4 bis 15 Buchstaben oder Ziffern)</label><input name="kennwort" type="password" autocapitalize="none" pattern="[A-Za-z0-9]{4,15}" maxlength="15"
+          autocomplete="off" value="${esc(wert)}" title="4 bis 15 Buchstaben (ohne Umlaute) oder Ziffern"></div>
         <div><label><input type="checkbox" name="neustart" checked> Telefone jetzt neu starten</label></div></div>
-        <div class="hint">Gilt für alle Cisco-Telefone mit Menü und wird am Telefon vor den Verwaltereinstellungen abgefragt. Erlaubt sind nur Ziffern,
-          damit es sich mit der Wähltastatur eingeben lässt. Leer: kein Kennwort. Wirksam nach dem Neustart eines Telefons; ein Neustart bricht
+        <div class="hint">Gilt für alle Cisco-Telefone mit Menü und wird am Telefon vor den Verwaltereinstellungen abgefragt. Erlaubt sind Buchstaben ohne Umlaute und Ziffern.
+          Kleinbuchstaben sind mit der Wähltastatur am schnellsten eingegeben; Groß- und Kleinschreibung zählt. Leer: kein Kennwort. Wirksam nach dem Neustart eines Telefons; ein Neustart bricht
           ein laufendes Gespräch ab. Eine Abweichung in der Telefon-Konfiguration geht vor.</div>
         <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form></div>`;
   }
