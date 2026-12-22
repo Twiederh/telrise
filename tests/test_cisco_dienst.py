@@ -176,7 +176,7 @@ d2.log = lambda z: None
 d2.melden("SEP0A0B0C0D0E01.cnf.xml", "127.0.0.1", "http", "Cisco-CP8851/14.2.1")
 j = json.loads((ordner / "gesehen" / "0A0B0C0D0E01.json").read_text())
 check(j.get("typ") == "8851", f"Typ aus User-Agent {j}")
-d2.typ_fragen = lambda a: ("6901", "CP-6901")
+d2.typ_fragen = lambda a, **k: ("6901", "CP-6901")
 d2.melden("SEP0A0B0C0D0E02.cnf.xml", "127.0.0.1", "tftp")
 for _ in range(50):
     j = json.loads((ordner / "gesehen" / "0A0B0C0D0E02.json").read_text())
@@ -184,3 +184,31 @@ for _ in range(50):
         break
     time.sleep(0.05)
 check(j.get("typ") == "6901" and j.get("modell_text") == "CP-6901", f"Typ von der Weboberfläche {j}")
+
+# Alte Meldung ohne Typ: der Dienst fragt von selbst nach, ohne Antwort erst nach einer Pause wieder
+uhr3, gefragt = [1000.0], []
+d3 = _cd.Dienst(ordner, "127.0.0.1", 0, 0, uhr=lambda: uhr3[0], abgeben=False)
+d3.log = lambda z: None
+f3 = ordner / "gesehen" / "0A0B0C0D0E03.json"
+f3.write_text(json.dumps({"mac": "0A0B0C0D0E03", "datei": "SEP0A0B0C0D0E03.cnf.xml", "adresse": "127.0.0.1"}))
+d3.typ_fragen = lambda a, mac="": (gefragt.append(mac), ("", ""))[1]
+d3.nachfragen(); d3.nachfragen()
+check(gefragt.count("0A0B0C0D0E03") == 1 and "0A0B0C0D0E01" not in gefragt, "ohne Antwort: Pause; mit Typ: keine Frage")
+uhr3[0] += 601
+d3.typ_fragen = lambda a, mac="": ("6901", "CP-6901")
+d3.nachfragen()
+check(json.loads(f3.read_text()).get("typ") == "6901", "Typ nachgetragen")
+
+# Die Adresse gehört inzwischen einem anderen Telefon: nichts übernehmen
+class _Antwort:
+    status = 200
+    def read(self, n): return b"<MACAddress>10:8C:CF:75:E0:87</MACAddress><ModelNumber>CP-6901</ModelNumber>"
+class _Verb:
+    def __init__(self, *a, **k): pass
+    def request(self, *a, **k): pass
+    def getresponse(self): return _Antwort()
+    def close(self): pass
+_echt, _cd.http.client.HTTPConnection = _cd.http.client.HTTPConnection, _Verb
+check(_cd.typ_fragen("127.0.0.1", mac="108CCF75E087")[0] == "6901" and _cd.typ_fragen("127.0.0.1", mac="0A0B0C0D0E03") == ("", ""), "MAC wird verglichen")
+_cd.http.client.HTTPConnection = _echt
+print("Typ nachfragen in Ordnung")

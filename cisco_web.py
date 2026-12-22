@@ -5,6 +5,7 @@ Nur mit ANLAGE=asterisk (anlage_asterisk.register). phoneapp.py kennt kein Cisco
 from __future__ import annotations
 
 import contextlib
+from datetime import datetime
 import functools
 import io
 import itertools
@@ -602,7 +603,10 @@ def register(app, an) -> dict:
                 if mac in weg:
                     continue
                 j = json.loads(p.read_text(encoding="utf-8"))
-                zeit = j.get("zeit") or int(p.stat().st_mtime)
+                try:                      # der Dienst schreibt Ortszeit mit Zone, die Seite erwartet Sekunden
+                    zeit = int(datetime.strptime(str(j["zeit"]), "%Y-%m-%dT%H:%M:%S%z").timestamp())
+                except (KeyError, ValueError):
+                    zeit = int(p.stat().st_mtime)
             except (ValueError, OSError):
                 continue
             if not isinstance(j, dict):

@@ -58,9 +58,10 @@ def typ_aus_text(text: str) -> str:
     return m.group(1) if m else ""
 
 
-def typ_fragen(adresse: str, timeout: float = 3) -> tuple[str, str]:
+def typ_fragen(adresse: str, timeout: float = 3, mac: str = "") -> tuple[str, str]:
     """Weboberfläche des Telefons fragen: (typ, Modellbezeichnung). 88xx/69xx/79xx liefern /DeviceInformationX
-    mit <modelNumber>; sonst steht das Modell meist auf der Startseite. Nichts gefunden: ("", "")."""
+    mit <modelNumber>; sonst steht das Modell meist auf der Startseite. Nichts gefunden: ("", "").
+    mac: Nennt das Telefon eine andere, hat inzwischen ein anderes Gerät diese Adresse, dann ebenso ("", "")."""
     if not erlaubt(adresse):
         return "", ""
     for pfad in ("/DeviceInformationX", "/"):
@@ -74,6 +75,9 @@ def typ_fragen(adresse: str, timeout: float = 3) -> tuple[str, str]:
                 c.close()
         except (OSError, http.client.HTTPException, ValueError):
             return "", ""           # Telefon antwortet nicht auf 80: zweiten Pfad nicht mehr versuchen
+        m = re.search(r"<MACAddress>\s*([0-9A-Fa-f:.\-]{12,17})\s*</MACAddress>", text, re.I)
+        if mac and m and re.sub(r"[^0-9A-F]", "", m.group(1).upper()) != mac:
+            return "", ""
         m = re.search(r"<modelNumber>\s*([^<]{1,40}?)\s*</modelNumber>", text, re.I)
         modell = m.group(1) if m else ""
         typ = typ_aus_text(modell or text)
@@ -109,6 +113,7 @@ class Dienst:
         self.typ_fragen = typ_fragen
         self.log = lambda zeile: print(zeile, flush=True)
         self._gemeldet: dict[str, float] = {}
+        self._gefragt: dict[str, tuple[int, float]] = {}      # MAC -> (Versuche, nächster frühestens), nachfragen()
         self._sperre = threading.Lock()
         self._laeufe = threading.BoundedSemaphore(32)
         self._tftp = None
@@ -199,7 +204,7 @@ class Dienst:
 
     def _typ_ergaenzen(self, ziel: Path, mac: str, meldung: dict) -> None:
         try:
-            typ, text = self.typ_fragen(meldung["adresse"])
+            typ, text = self.typ_fragen(meldung["adresse"], mac=mac)
         except Exception:           # Fragen darf den Dienst nie stören
             return
         if not typ:
@@ -209,6 +214,27 @@ class Dienst:
                 return
             self._schreiben(ziel, mac, {**meldung, "typ": typ, "modell_text": text})
         self.log(f"cisco: {mac} ist Typ {typ}")
+
+    def nachfragen(self) -> None:
+        """Meldungen ohne Typ noch einmal fragen, auch von eingetragenen Telefonen: Löscht jemand eins, steht es sofort
+        wieder unter „Neues Gerät gesehen“, fragt seine Datei aber erst beim nächsten Neustart an. Ohne Antwort nach
+        10, 20, 40 … min wieder, höchstens alle 24 h."""
+        ziel = self.ordner / "gesehen"
+        for p in sorted(ziel.glob("*.json")):
+            mac, jetzt = p.stem, self.uhr()
+            versuche, ab = self._gefragt.get(mac, (0, -1e9))
+            if jetzt < ab:
+                continue
+            try:
+                meldung = json.loads(p.read_text(encoding="utf-8"))
+                if meldung.get("typ") or not meldung.get("adresse"):
+                    continue
+            except (OSError, ValueError, AttributeError):
+                continue
+            self._gefragt[mac] = (versuche + 1, jetzt + min(86400, 600 * 2 ** min(versuche, 8)))
+            self._typ_ergaenzen(ziel, mac, meldung)
+        if len(self._gefragt) > 4 * GESEHEN_MAX:
+            self._gefragt.clear()
 
     def _aufraeumen(self, ziel: Path) -> None:
         """gesehen/ auf GESEHEN_MAX Meldungen begrenzen, die ältesten (Änderungszeit) zuerst löschen"""
@@ -426,7 +452,11 @@ def main() -> None:
     d = Dienst(Path(os.environ.get("CISCO_DIR", "/cisco")), host)
     d.start()
     while True:
-        time.sleep(3600)
+        try:
+            d.nachfragen()
+        except Exception as e:  # noqa: BLE001           Fragen darf den Dienst nie beenden
+            print(f"cisco: Nachfragen gescheitert ({e.__class__.__name__})", file=sys.stderr, flush=True)
+        time.sleep(60)
 
 
 if __name__ == "__main__":
