@@ -1,0 +1,58 @@
+# Lasttest (tests/last/los.sh), zusätzlich zu docker-compose.anlage.yml und tests/anlage/docker-compose.test.yml:
+# ohne Zugang von außen und ohne Standorte, Asterisk auf allen Kernen, Portbereiche einstellbar (GROSS=1).
+services:
+  anlage-web:
+    environment:
+      SIP_PUBLIC_DOMAIN: ""
+      SIP_GW_NAME: ""
+  anlage-asterisk:
+    cpuset: !reset null
+    dns: !reset []
+    environment:
+      RTP_START: ${LAST_AST_START}
+      RTP_END: ${LAST_AST_END}
+  anlage-kamailio:
+    # SHM_MB: gemeinsamer Speicher von Kamailio zum Ausprobieren (Vorgabe von Kamailio: 64)
+    entrypoint: ["sh", "-c", "sed 's/kamailio -DD -E /kamailio -DD -E -m '$$SHM_MB' /' /usr/local/bin/kamailio-entrypoint > /tmp/e && chmod +x /tmp/e && exec /tmp/e"]
+    environment:
+      SIP_PUBLIC_DOMAIN: ""
+      SIP_GW_NAME: ""
+      TLS_CERT_DIR: ""
+      STANDORTE: ""
+      TRACE_ZIEL: ""
+      SHM_MB: ${SHM_MB}
+  anlage-rtpengine:
+    environment:
+      SIP_PUBLIC_IP: ""
+      STANDORTE: ""
+      RTP_PORTS: ${LAST_RTPE_PORTS}
+  last:
+    image: python:3.12-slim
+    init: true
+    network_mode: service:netz
+    profiles: [test]
+    working_dir: /last
+    ulimits:
+      nofile: {soft: 65536, hard: 65536}
+    environment:
+      HOST_IP: ${HOST_IP}
+      SIP_DOMAIN: ${SIP_DOMAIN}
+      AMT: ${NETZ}.30
+      AMT_KENNWORT: ${AMI_SECRET}
+      RTPE_PORTS: ${LAST_RTPE_PORTS}
+      TELEFONE: ${TELEFONE}
+      BLF: ${BLF}
+      STUFEN: ${STUFEN}
+      RATE: ${RATE}
+      HALTEN: ${HALTEN}
+      EXTERN: ${EXTERN}
+      VIDEO: ${VIDEO}
+      PROZESSE: ${PROZESSE}
+      ABO_RATE: ${ABO_RATE}
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /anlage
+    volumes:
+      - ./tests/last:/last:ro
+      - ./tests/anlage:/anlage:ro
+      - ${LOGS}:/ergebnis
