@@ -39,6 +39,8 @@ GITHUB = "https://raw.githubusercontent.com/" + (os.environ.get("TELRISE_REPO", 
 IMAGES = ("telrise-kamailio", "telrise-rtpengine", "telrise-push-relay")
 ICH = "telrise-rand-update"
 HAUPT = "telrise-rand-kamailio"            # sein Image-Tag gilt als laufende Version
+STACK = "installation/docker-compose.rand.portainer.yml"      # push_update.py setzt hier seine eigenen Werte ein
+SKRIPT = "/usr/local/bin/rand_update.py"
 # Variablen des Portainer-Stacks, aus denen der Dienst die .env schreibt (die Compose-Datei gibt sie ihm mit). Ohne
 # KOPPEL_CODE und ZENTRALE: der Code gilt einmal, und ein Proxy, der hier ankommt, ist schon gekoppelt.
 VARIABLEN = ("IMAGE_PREFIX", "RAND_HOST", "RAND_OEFFENTLICH", "F2B_IGNOREIP",
@@ -155,7 +157,7 @@ def compose(*args: str, zeit: int = 300) -> str:
 # --- Dateien einer Version (ORDNER/<sha>/docker-compose.yml, rand.yml)
 
 def laden(sha: str, datei: str) -> bytes:
-    quelle = f"{QUELLE.rstrip('/')}/{sha}/{Path(datei).name}" if QUELLE else f"{GITHUB}/{sha}/installation/{datei}"
+    quelle = f"{QUELLE.rstrip('/')}/{sha}/{Path(datei).name}" if QUELLE else f"{GITHUB}/{sha}/{datei}"
     try:
         if QUELLE and "://" not in QUELLE:
             return Path(quelle).read_bytes()
@@ -168,12 +170,12 @@ def laden(sha: str, datei: str) -> bytes:
 
 def version_holen(sha: str) -> None:
     d = ORDNER / sha
-    inhalt = laden(sha, "docker-compose.rand.portainer.yml" if PORTAINER else "docker-compose.rand.yml")
+    inhalt = laden(sha, STACK if PORTAINER else "installation/docker-compose.rand.yml")
     if not re.search(rb"(?m)^services:", inhalt):
         raise Fehler("netz", f"unerwarteter Inhalt statt der Stack-Datei der Version {sha[:7]}")
     traefik = None
     if not PORTAINER:
-        traefik = laden(sha, "traefik/rand.yml")
+        traefik = laden(sha, "installation/traefik/rand.yml")
         if not re.search(rb"(?m)^entryPoints:", traefik):
             raise Fehler("netz", f"unerwarteter Inhalt statt der Traefik-Datei der Version {sha[:7]}")
     schreiben(d / "docker-compose.yml", inhalt)
@@ -366,7 +368,7 @@ class Updater:
                "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", "-e", f"UPDATE_ART={ART}",
                "-e", f"UPDATE_PROJEKT={name}", "-e", f"UPDATE_ORDNER={ordner}",
                "--label", "com.centurylinklabs.watchtower.enable=false", "--entrypoint", "python3",
-               f"{PREFIX}/telrise-kamailio:{sha}", "/usr/local/bin/rand_update.py", "nachfolger")
+               f"{PREFIX}/telrise-kamailio:{sha}", SKRIPT, "nachfolger")
 
     def runde(self) -> None:
         self.version = tag(behaelter(HAUPT))

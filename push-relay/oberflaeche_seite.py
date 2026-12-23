@@ -42,6 +42,7 @@ table{border-collapse:collapse;width:100%;font-size:.95rem;margin-top:12px}
 th,td{text-align:left;padding:8px 12px 8px 0;border-top:1px solid var(--rand);vertical-align:middle}
 th{font-weight:600;color:var(--leise);font-size:.85rem;border-top:0}
 #liste td:last-child{text-align:right;padding-right:0}
+.haken{flex-direction:row;align-items:center;gap:8px}.haken input{width:auto}
 tr.aus td{color:var(--leise)}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}
 #neu-schluessel{border:2px solid var(--akzent);border-radius:8px;padding:14px;margin-top:14px}
@@ -105,6 +106,13 @@ Adresse <code id="adresse"></code>.</p>
 <div id="b-versuche"><h2>Letzte Fehlversuche</h2>
 <div class="tabelle"><table><thead><tr><th>Zeit</th><th>Adresse</th><th>Grund</th></tr></thead>
 <tbody id="versuche"></tbody></table></div></div>
+</section>
+<section id="b-update" hidden>
+<h2>Version und Updates</h2>
+<p id="s-update"></p>
+<label class="haken"><input type="checkbox" id="u-auto"> Neue Versionen nachts automatisch einspielen</label>
+<div class="knoepfe"><button id="u-jetzt">Jetzt aktualisieren</button></div>
+<div id="m-update" class="meldung" role="status"></div>
 </section>
 </div>
 </main>
@@ -195,7 +203,21 @@ function zeige(s) {
     }
   }
   $("#leer").hidden = s.installationen.length > 0; $(".tabelle").hidden = !s.installationen.length;
-  zeigeSperren(s.sperren);
+  zeigeSperren(s.sperren); zeigeUpdate(s.update);
+}
+const UPDATE = {aktuell: "Die neueste Version ist installiert.", aus: "Eine neue Version steht bereit.",
+  wartet_zeit: "Eine neue Version wird im nächsten Zeitfenster eingespielt.", laeuft: "Das Update läuft.",
+  zurueck: "Das letzte Update ist gescheitert, der Dienst läuft wieder mit der vorigen Version.",
+  image: "Die Images der neuen Version lassen sich nicht laden.", netz: "GitHub ist nicht erreichbar.",
+  zu_alt: "Die neue Version kennt automatische Updates nicht.", docker: "Docker hat das Update abgelehnt, siehe Protokoll des Dienstes update."};
+function zeigeUpdate(u) {
+  $("#b-update").hidden = !u; if (!u) return;
+  const kurz = v => v.slice(0, 7) || "–", schlecht = u.alt || ["zurueck", "image", "netz", "zu_alt", "docker"].includes(u.stand);
+  $("#s-update").textContent = T("Installiert: {0}.", kurz(u.version)) + " "
+    + (u.ziel && u.ziel !== u.version ? T("Neu: {0}.", kurz(u.ziel)) + " " : "")
+    + T(u.alt ? "Der Dienst update meldet sich nicht." : UPDATE[u.stand] || "Zustand unbekannt.");
+  $("#s-update").className = schlecht ? "schlecht" : "";
+  $("#u-auto").checked = u.auto; $("#u-jetzt").disabled = u.stand === "laeuft";
 }
 function zeigeSperren(f) {
   const z = $("#s-sperren"), n = f ? f.sperren.length : 0;
@@ -256,9 +278,14 @@ for (const b of document.querySelectorAll("[data-loeschen]")) b.onclick = () => 
   if (!confirm(T("Den hochgeladenen Schlüssel entfernen? Geräte an allen Anlagen werden dann womöglich nicht mehr geweckt."))) return;
   mitKnopf(b, art, async () => { if (art === "apns") $("#f-apns").reset(); zeige(await api("DELETE", "/verwaltung/" + art)); melde(art, "Entfernt.", true); });
 };
-setInterval(async () => {       // nur die Sperren auffrischen, angefangene Eingaben bleiben
+$("#u-auto").onchange = ev => mitKnopf(ev.target, "update", async () => zeige(await api("PUT", "/verwaltung/update", {auto: ev.target.checked})));
+$("#u-jetzt").onclick = ev => mitKnopf(ev.target, "update", async () => {
+  zeige(await api("PUT", "/verwaltung/update", {jetzt: true}));
+  melde("update", "Der Dienst sucht jetzt nach einer neuen Version. Beim Einspielen ist er kurz nicht erreichbar, danach bitte neu anmelden.", true);
+});
+setInterval(async () => {       // nur Sperren und Update auffrischen, angefangene Eingaben bleiben
   if (!stand || document.hidden) return;
-  try { const s = await api("GET", "/verwaltung/stand"); if (stand) zeigeSperren(stand.sperren = s.sperren); } catch {}
+  try { const s = await api("GET", "/verwaltung/stand"); if (stand) { zeigeSperren(stand.sperren = s.sperren); zeigeUpdate(stand.update = s.update); } } catch {}
 }, 30000);
 $("#abmelden").onclick = async () => { try { await api("POST", "/auth/abmelden"); } catch {} anmelden(); };
 (async () => {
@@ -315,6 +342,20 @@ EN = {
         "Copying is blocked here. The key is selected, please copy it with ⌘C or Ctrl+C.",
     "Den hochgeladenen Schlüssel entfernen? Geräte an allen Anlagen werden dann womöglich nicht mehr geweckt.":
         "Remove the uploaded key? Devices on all phone systems may then no longer be woken.",
+    "Version und Updates": "Version and updates", "Neue Versionen nachts automatisch einspielen": "Install new versions automatically at night",
+    "Jetzt aktualisieren": "Update now", "Installiert: {0}.": "Installed: {0}.", "Neu: {0}.": "New: {0}.", "Zustand unbekannt.": "State unknown.",
+    "Der Dienst update meldet sich nicht.": "The update service is not responding.",
+    "Die neueste Version ist installiert.": "The latest version is installed.", "Eine neue Version steht bereit.": "A new version is available.",
+    "Eine neue Version wird im nächsten Zeitfenster eingespielt.": "A new version will be installed in the next time window.",
+    "Das Update läuft.": "The update is running.",
+    "Das letzte Update ist gescheitert, der Dienst läuft wieder mit der vorigen Version.":
+        "The last update failed; the service is running the previous version again.",
+    "Die Images der neuen Version lassen sich nicht laden.": "The images of the new version cannot be downloaded.",
+    "GitHub ist nicht erreichbar.": "GitHub cannot be reached.",
+    "Die neue Version kennt automatische Updates nicht.": "The new version does not support automatic updates.",
+    "Docker hat das Update abgelehnt, siehe Protokoll des Dienstes update.": "Docker rejected the update, see the log of the update service.",
+    "Der Dienst sucht jetzt nach einer neuen Version. Beim Einspielen ist er kurz nicht erreichbar, danach bitte neu anmelden.":
+        "The service is now looking for a new version. It is briefly unavailable while installing; please sign in again afterwards.",
     # Meldungen aus oberflaeche.py
     "Die Datei ist kein gültiges JSON.": "The file is not valid JSON.",
     "Der private Schlüssel (private_key) in der Datei ist nicht lesbar.": "The private key (private_key) in the file cannot be read.",

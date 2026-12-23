@@ -273,6 +273,29 @@ async def test_ohne_einrichtung():
         assert (await u.c.get("/")).status_code == 404 and (await u.c.get("/verwaltung/stand")).status_code == 404
 
 
+async def test_update():
+    """Karte „Version und Updates“: Die Oberfläche schreibt nur den Wunsch, der Dienst update den Stand"""
+    import json, os, tempfile, time
+    o = Path(tempfile.mkdtemp())
+    os.environ.update(RELAY_UPDATE_WUNSCH=str(o / "w.json"), RELAY_UPDATE_STAND=str(o / "s.json"))
+    try:
+        async with Dienst() as d:
+            assert (await d.c.put("/verwaltung/update", json={"jetzt": True}, headers=K)).status_code == 401
+            await d.anmelden()
+            assert (await d.c.get("/verwaltung/stand")).json()["update"] is None        # Stack ohne Dienst update
+            (o / "s.json").write_text(json.dumps({"zeit": time.time(), "version": "a" * 40, "ziel": "", "stand": "aktuell"}))
+            u = (await d.c.get("/verwaltung/stand")).json()["update"]
+            assert u["auto"] is True and u["alt"] is False and u["version"] == "a" * 40, u
+            assert (await d.c.put("/verwaltung/update", json={"auto": False})).status_code == 403       # ohne X-Telrise-Request
+            assert (await d.c.put("/verwaltung/update", json={"auto": False}, headers=K)).status_code == 200
+            assert (await d.c.put("/verwaltung/update", json={"jetzt": True}, headers=K)).status_code == 200
+            w = json.loads((o / "w.json").read_text())
+            assert w["auto"] is False and len(w) == 2, w
+            assert (await d.c.put("/verwaltung/update", json={"auto": "nein"}, headers=K)).status_code == 400
+    finally:
+        del os.environ["RELAY_UPDATE_WUNSCH"], os.environ["RELAY_UPDATE_STAND"]
+
+
 async def zeigen():
     async with Dienst(8193, "0.0.0.0") as d:
         d.apple.antworten = [(400, '{"reason":"BadDeviceToken"}')] * 50
@@ -283,7 +306,7 @@ async def zeigen():
 
 
 async def alle():
-    for f in (test_anmeldung, test_verwaltung_und_fcm, test_ohne_einrichtung):
+    for f in (test_anmeldung, test_verwaltung_und_fcm, test_update, test_ohne_einrichtung):
         await f()
         print("ok", f.__name__)
 

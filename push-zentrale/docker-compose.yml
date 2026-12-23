@@ -10,7 +10,7 @@
 #   OIDC_ISSUER         Adresse von Pocket ID, z. B. https://id.example.com
 #   OIDC_CLIENT_ID      OIDC_CLIENT_SECRET, aus dem Client in Pocket ID, Callback https://<PUSH_HOST>/auth/callback
 #   OIDC_GRUPPE         nur Mitglieder dieser Gruppe kommen hinein (Standard telrise-admins)
-#   PUSH_HOST           Standard push.example.com
+#   PUSH_HOST           Name des Dienstes, z. B. push.example.com (Pflicht)
 # Ohne OIDC_ISSUER oder OIDC_CLIENT_ID gibt es keine Oberfläche, der Push-Dienst läuft trotzdem.
 #
 # Oberfläche https://<PUSH_HOST>/: APNs-Schlüssel (.p8) und FCM-Schlüssel (JSON) hochladen, Schlüssel je
@@ -24,11 +24,16 @@
 #   RELAY_PROXY_NETZE muss jeden Proxy davor abdecken (z. B. Nginx Proxy Manager im LAN und Traefik): Der Dienst
 #   liest X-Forwarded-For von rechts nach links und überspringt alle Adressen aus diesen Netzen; die erste andere
 #   gilt als Aufrufer. Fehlt ein Proxy, prüft /v1/erreichbar die Ports des Proxys statt der Installation.
+# Optional: UPDATE_ZEIT (Zeitfenster für automatische Updates, Standard 02:00-05:00).
+#
+# Automatisches Update (Dienst update): nimmt die neueste Version aus main, an/aus und „Jetzt aktualisieren“ in der
+# Oberfläche. Portainer zeigt danach weiter das alte IMAGE_TAG; „Update the stack“ dort stellt kurz die alte Version her.
+# Neue Variablen einer späteren Version kennt der Dienst erst, wenn sie auch in Portainer eingetragen sind.
 name: push-zentrale
 
 services:
   zentrale:
-    image: ghcr.io/twiederh/telrise-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-push-zentrale
     restart: unless-stopped
     environment:
@@ -36,18 +41,21 @@ services:
       RELAY_HTTP_HOST: 0.0.0.0              # hinter Traefik, nur im Netz proxy erreichbar
       RELAY_HTTP_PORT: 8093
       RELAY_DATA_DIR: /data                 # installationen.json, tokens.json, APNs- und FCM-Schlüssel
-      PUBLIC_URL: https://${PUSH_HOST:-push.example.com}
+      PUBLIC_URL: https://${PUSH_HOST:?PUSH_HOST = Name des Dienstes}
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_GRUPPE: ${OIDC_GRUPPE:-telrise-admins,cme-admins}
       RELAY_LIMIT_MINUTE: ${RELAY_LIMIT_MINUTE:-120}
       RELAY_TOKEN_TAGE: ${RELAY_TOKEN_TAGE:-90}
+      RELAY_PROXY_NETZE: ${RELAY_PROXY_NETZE:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8}
       RELAY_F2B_DATEI: /fehlversuche/f2b-web.log    # falsche Schlüssel und Anmeldungen für fail2ban
       TZ: Europe/Berlin
     volumes:
       - daten:/data
       - fehlversuche:/fehlversuche
+      - wunsch:/wunsch                      # Schalter der Oberfläche für den Dienst update
+      - stand:/stand:ro                     # sein Zustand
     healthcheck:                            # im Image gibt es kein curl, nur python3
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8093/health', timeout=3)"]
       interval: 30s
@@ -59,11 +67,11 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=proxy"
-      - "traefik.http.routers.push-zentrale.rule=Host(`${PUSH_HOST:-push.example.com}`)"
+      - "traefik.http.routers.push-zentrale.rule=Host(`${PUSH_HOST}`)"
       - "traefik.http.routers.push-zentrale.entrypoints=https"
       - "traefik.http.routers.push-zentrale.tls.certresolver=letsencrypt"
       # Anmeldung: bremst Anfragen, die jeweils Pocket ID befragen
-      - "traefik.http.routers.push-zentrale-auth.rule=Host(`${PUSH_HOST:-push.example.com}`) && PathPrefix(`/auth/`)"
+      - "traefik.http.routers.push-zentrale-auth.rule=Host(`${PUSH_HOST}`) && PathPrefix(`/auth/`)"
       - "traefik.http.routers.push-zentrale-auth.entrypoints=https"
       - "traefik.http.routers.push-zentrale-auth.tls.certresolver=letsencrypt"
       - "traefik.http.routers.push-zentrale-auth.service=push-zentrale"
@@ -79,7 +87,7 @@ services:
   #   docker exec telrise-push-fail2ban fail2ban-client status telrise
   #   docker exec telrise-push-fail2ban fail2ban-client set telrise unbanip <IP>
   fail2ban:
-    image: ghcr.io/twiederh/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-push-fail2ban
     entrypoint: ["/usr/local/bin/f2b.sh", "dienst"]
     network_mode: host
@@ -101,6 +109,46 @@ services:
     labels:
       - "com.centurylinklabs.watchtower.enable=false"
 
+  # Automatisches Update (push_update.py): holt die neueste Version aus main, prüft sie und geht bei einem Fehler zurück.
+  # Hat als einziger Dienst Zugriff auf Docker (docker.sock = volle Rechte auf diesem Server), aber keinen offenen Port.
+  update:
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-push-update
+    entrypoint: ["python3", "-u", "/usr/local/bin/push_update.py"]
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      TZ: Europe/Berlin
+      UPDATE_ZEIT: ${UPDATE_ZEIT:-}
+      TELRISE_REPO: ${TELRISE_REPO:-}
+      UPDATE_QUELLE: ${UPDATE_QUELLE:-}         # nur Tests: URL statt GitHub
+      # Variablen des Stacks: daraus startet der Dienst die neue Version
+      IMAGE_PREFIX: ${IMAGE_PREFIX:-}
+      PUSH_HOST: ${PUSH_HOST}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_GRUPPE: ${OIDC_GRUPPE:-}
+      RELAY_LIMIT_MINUTE: ${RELAY_LIMIT_MINUTE:-}
+      RELAY_TOKEN_TAGE: ${RELAY_TOKEN_TAGE:-}
+      RELAY_PROXY_NETZE: ${RELAY_PROXY_NETZE:-}
+      F2B: ${F2B:-}
+      F2B_IGNOREIP: ${F2B_IGNOREIP:-}
+      F2B_WEB_MAXRETRY: ${F2B_WEB_MAXRETRY:-}
+      F2B_WEB_FINDTIME: ${F2B_WEB_FINDTIME:-}
+      F2B_WEB_BANTIME: ${F2B_WEB_BANTIME:-}
+    volumes:
+      - update:/data/update
+      - stand:/stand
+      - wunsch:/wunsch:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - zentrale
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+
 networks:
   proxy:
     external: true
@@ -109,3 +157,6 @@ volumes:
   daten:
   fehlversuche:
   fail2ban:
+  wunsch:
+  stand:
+  update:

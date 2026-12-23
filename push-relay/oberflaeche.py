@@ -17,6 +17,7 @@ Wege
   POST /verwaltung/pruefen                {"art": "apns"|"fcm"}: Schlüssel bei Apple/Google probieren
   POST /verwaltung/installationen         {"name"} → {"id", "schluessel"}; den Schlüssel gibt es nur hier
   POST /verwaltung/installationen/{id}/sperren
+  PUT  /verwaltung/update                 {"auto": bool} oder {"jetzt": true}: Dienst update im Stack (push_update.py)
 
 Sitzungen liegen nur im Speicher (Neustart = neu anmelden). Änderungen brauchen die Kopfzeile X-Telrise-Request und, wenn
 der Browser Origin schickt, die eigene Adresse. Schlüssel stehen nie im Protokoll und in keiner anderen Antwort.
@@ -174,12 +175,12 @@ def pruefe_fcm(text) -> dict:
     return d
 
 
-def _schreiben(pfad: Path, text: str) -> None:
+def _schreiben(pfad: Path, text: str, rechte: int = 0o600) -> None:
     pfad.parent.mkdir(parents=True, exist_ok=True)
     tmp = pfad.with_name(pfad.name + ".tmp")
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(text)
-    os.chmod(tmp, 0o600)
+    os.chmod(tmp, rechte)
     tmp.replace(pfad)
 
 
@@ -321,6 +322,29 @@ def einbauen(app: web.Application, apns, fcm, inst, besitz, limit_minute: int,
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return None
 
+    wunsch_datei = Path(os.getenv("RELAY_UPDATE_WUNSCH", "/wunsch/update.json"))
+    stand_datei = Path(os.getenv("RELAY_UPDATE_STAND", "/stand/update.json"))
+
+    def lesen(pfad: Path) -> dict:
+        try:
+            d = json.loads(pfad.read_text("utf-8"))
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def update_stand() -> dict | None:
+        """Zustand des Dienstes update; None: es gibt ihn im Stack nicht"""
+        d = lesen(stand_datei)
+        if not d:
+            return None
+        w = lesen(wunsch_datei)
+        try:
+            alt = time.time() - float(d.get("zeit", 0)) > 1800      # ein Update dauert höchstens Minuten
+        except (TypeError, ValueError):
+            alt = True
+        return {"auto": w.get("auto") is not False, "alt": alt,
+                **{k: str(d.get(k) or "") for k in ("version", "ziel", "stand")}}
+
     def stand_dict(s: dict) -> dict:
         k = apns.keys.current()
         geraete = besitz.anzahl()
@@ -328,7 +352,7 @@ def einbauen(app: web.Application, apns, fcm, inst, besitz, limit_minute: int,
             "name": s["name"], "adresse": e.public_url, "limit": limit_minute,
             "apns": {"quelle": k["source"], "key_id": k["key_id"], "team_id": k["team_id"], "env": k["env"],
                      "hochgeladen": int(apns.keys.key_path.stat().st_mtime) if k["source"] == "upload" else None} if k else None,
-            "fcm": fcm.info(), "sperren": f2b_stand(),
+            "fcm": fcm.info(), "sperren": f2b_stand(), "update": update_stand(),
             "installationen": [{**i, "geraete": geraete.get(i["id"], 0)} for i in
                                sorted(inst.liste(), key=lambda i: (i["gesperrt"], i["name"].lower()))]}
 
@@ -397,6 +421,19 @@ def einbauen(app: web.Application, apns, fcm, inst, besitz, limit_minute: int,
         log.info("Installation %s gesperrt (Oberfläche)", id_)
         return antwort(stand_dict(s))
 
+    async def update(request: web.Request, s: dict) -> web.Response:
+        d = await koerper(request)
+        w = lesen(wunsch_datei)
+        if isinstance(d.get("auto"), bool):
+            w["auto"] = d["auto"]
+        elif d.get("jetzt") is True:
+            w["jetzt"] = int(time.time())
+        else:
+            raise ValueError("Anfrage nicht lesbar.")
+        _schreiben(wunsch_datei, json.dumps(w), 0o644)      # der Dienst update liest ohne Sonderrechte
+        log.info("Update: %s", "jetzt" if "jetzt" in d else "automatisch " + ("an" if w["auto"] else "aus"))
+        return antwort(stand_dict(s))
+
     r = app.router
     r.add_get("/", seite)
     r.add_get("/auth/start", start)
@@ -410,5 +447,6 @@ def einbauen(app: web.Application, apns, fcm, inst, besitz, limit_minute: int,
     r.add_post("/verwaltung/pruefen", geschuetzt(pruefen))
     r.add_post("/verwaltung/installationen", geschuetzt(neu))
     r.add_post("/verwaltung/installationen/{id:[0-9a-f]{8}}/sperren", geschuetzt(sperren))
+    r.add_put("/verwaltung/update", geschuetzt(update))
     log.info("Oberfläche unter %s (Anmeldung über %s, Gruppe %s)", e.public_url, e.issuer, e.gruppe)
     return True

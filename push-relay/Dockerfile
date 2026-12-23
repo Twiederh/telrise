@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 COPY *.py ./
 # Gemeinsames Volume mit telrise (APNs-Schluessel, Secret, Status): gleiche Benutzer-ID wie dort (10001)
 RUN useradd --system --uid 10001 --no-create-home relay \
- && mkdir -p /data /fehlversuche && chown relay /data /fehlversuche
+ && mkdir -p /data /fehlversuche /wunsch && chown relay /data /fehlversuche /wunsch
 VOLUME /data
 USER relay
 EXPOSE 8092 5072
