@@ -882,6 +882,7 @@ class Agent:
         if name.endswith(HOCHGELADEN):
             dateien = self._hochgeladen_anpassen(name, dateien)
         env = env_lesen(self.env_datei)
+        dateien[".env"] = self._ort_behalten(dateien[".env"], env)
         # Einspielen mit dem telrise-Image der Version aus der Sicherung (wohin es zurückgeht, schon geladen), nicht
         # mit dem laufenden: Nach einem gescheiterten Update wäre das das kaputte Image.
         # Vor dem Anhalten sicherstellen, dass es da ist: Scheitert es, läuft die Anlage unverändert weiter.
@@ -922,6 +923,20 @@ class Agent:
             rc, out = self.docker(["rm", "-f", TRAEFIK_CONTAINER])
             if rc != 0 and "No such container" not in out:
                 self._schritt(aid, f"Traefik nicht entfernt: {_ende(out, 200)}")
+
+    @staticmethod
+    def _ort_behalten(text, hier):
+        """Ordner und Compose-Projekt gelten immer von hier: Eine Sicherung von vor dem Umzug (cme -> telrise) startete
+        sonst mit den alten, leeren Volumes."""
+        orte = {"TELRISE_PROJEKT": hier.get("TELRISE_PROJEKT") or PROJEKT}
+        if hier.get("TELRISE_ZIEL"):
+            orte["TELRISE_ZIEL"] = hier["TELRISE_ZIEL"]
+        namen = tuple(f"{k}=".encode() for k in orte)
+        alt = env_text(text.decode("utf-8", "replace"))
+        if all(alt.get(k) == v for k, v in orte.items()):
+            return text
+        zeilen = [z for z in text.splitlines() if not z.strip().startswith(namen)]
+        return b"\n".join(zeilen + [f"{k}={v}".encode() for k, v in orte.items()]) + b"\n"
 
     def _hochgeladen_anpassen(self, name, dateien):
         """Hochgeladene Sicherung (auch von einem anderen Server): Von ihrer .env gelten nur die Einstellungen aus
