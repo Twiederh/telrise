@@ -35,6 +35,7 @@ import rand_paar
 import traefik_dyn
 import waehlplan
 import anrufsperre
+import video_ansage
 import vm_ansagen
 import mcp_web
 import tuer
@@ -1575,6 +1576,7 @@ class AsteriskAnlage:
         """Nachrichten und Ansagen eines gelöschten Postfachs entfernen, sonst bekäme sie der Nächste mit dieser Nummer.
         Erst, wenn Asterisk das Postfach nicht mehr kennt. Ergebnis: Warnung"""
         try:
+            video_ansage.loeschen(self.sounds, nummer)
             shutil.rmtree(self.spool / "default" / nummer)
         except FileNotFoundError:
             pass
@@ -1850,6 +1852,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     warteschlange.register(app, an, demo)      # Wartemusik und Warteschlangen (/api/queues wie mit CME)
     import ki_einstellung                # KI-Empfang: Einstellung, Home Assistant, /api/ki
     ki_einstellung.register(app, an)
+    video_ansage.register(app, an)
     an.vm_ansagen = vm_ansagen.register(app, an)         # Stimme der Voicemail, Begrüßung je Postfach
     mcp_web.register(app, an)            # MCP-Server für KI-Assistenten (Tab Einstellungen)
     tuer.register(app, an)               # Türöffner über Home Assistant (Tab Türöffner)
@@ -2053,6 +2056,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
             return []
         return [{"nummer": a["nummer"], "name": a["name"], "pin": bool(pf.get(a["nummer"], {}).get("pin")),
                  "eingeschaltet": bool(pf.get(a["nummer"], {}).get("eingeschaltet")),
+                 "video_ansage": video_ansage.dateien(an.sounds, a["nummer"])[0].exists(),
                  "email": pf.get(a["nummer"], {}).get("email", ""), "sekunden": pf.get(a["nummer"], {}).get("sekunden", 25)}
                 for a in d.anschluesse if a["nummer"] in nummern]
     app.config["VOICEMAIL"]["einstellungen"] = postfach_einstellungen

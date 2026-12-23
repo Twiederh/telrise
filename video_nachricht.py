@@ -116,6 +116,8 @@ def _flv(quelle: Path, ziel: Path) -> bool:
         for ms, n in [*_nals(f), (1 << 31, b"\x00")]:
             if ms != jetzt:
                 if bild and (begonnen or schluessel):     # alles vor dem ersten Schlüsselbild ist nicht zu entschlüsseln
+                    if not begonnen and jetzt > 0:        # Bild kam erst später (Webex): bis dahin steht das erste, statt schwarz
+                        tag(aus, 0, 1, b"\x00\x01\x00\x00\x00" + bild)
                     begonnen = True
                     tag(aus, jetzt, int(schluessel), b"\x00\x01\x00\x00\x00" + bild)
                 bild, jetzt, schluessel = b"", ms, False
@@ -131,6 +133,31 @@ def _flv(quelle: Path, ziel: Path) -> bool:
     if not begonnen:
         raise VideoFehler("Das Video enthält kein vollständiges Bild.")
     return wechsel
+
+
+def rtp_schreiben(annexb: bytes, ziel: Path, bilder: int) -> None:
+    """Umgekehrt: H.264-Strom mit fester Bildrate in das Format von format_h264 (Video-Ansage, video_ansage.py).
+
+    Asterisk 20.6 liest den Abstand anders, als es ihn schreibt: Es wartet (Abstand * 4 mod 2^32) / 45 ms und nimmt den Abstand
+    zugleich als Vorhersage des RTP-Zeitstempels. Mit 90 kHz liefe das Bild achtmal zu langsam, mit dem kleineren Wert stimmten die
+    Zeitstempel nicht. 2^30 dazu ändert die Wartezeit nicht, macht die Vorhersage aber unbrauchbar, dann gilt die Uhr."""
+    nals = [n.rstrip(b"\x00") for n in re.split(rb"\x00\x00\x01", annexb)[1:]]
+    nals = [n for n in nals if n and n[0] & 0x1F in (1, 5, 7, 8)]
+    abstand = 0                                           # vor dem ersten Paket eines neuen Bildes
+    with ziel.open("wb") as aus:
+        for n in nals:
+            ende = n[0] & 0x1F in (1, 5)                  # ein Slice je Bild
+            if len(n) <= 1200:
+                teile = [n]
+            else:
+                kopf, art, rest = bytes([n[0] & 0xE0 | 28]), n[0] & 0x1F, n[1:]
+                stuecke = [rest[i:i + 1190] for i in range(0, len(rest), 1190)]
+                teile = [kopf + bytes([(0x80 if i == 0 else 0) | (0x40 if i == len(stuecke) - 1 else 0) | art]) + s for i, s in enumerate(stuecke)]
+            for i, t in enumerate(teile):
+                aus.write(struct.pack(">IH", abstand, len(t) | (0x8000 if ende and i == len(teile) - 1 else 0)) + t)
+                abstand = 0
+            if ende:
+                abstand = 11250 // bilder + (1 << 30)
 
 
 def _ordner() -> Path:

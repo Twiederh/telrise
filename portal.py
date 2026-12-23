@@ -183,6 +183,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     RULES = [
         ("GET", r"/api/voicemail/audio/(\d+)/[A-Za-z]+/(?:msg\d{4}|m\d+-[0-9a-f]+)", chk_box),
         ("GET", r"/api/voicemail/video/(\d+)/[A-Za-z]+/m\d+-[0-9a-f]+", chk_box),
+        ("GET", r"/api/voicemail/ansage/([0-9]{1,20})", chk_nummer),       # Video-Ansage (video_ansage.py)
+        ("POST", r"/api/voicemail/ansage/([0-9]{1,20})", chk_nummer),
+        ("DELETE", r"/api/voicemail/ansage/([0-9]{1,20})", chk_nummer),
         ("DELETE", r"/api/voicemail/messages/(\d+)/[A-Za-z]+/(?:msg\d{4}|m\d+-[0-9a-f]+)", chk_box),
         ("POST", r"/api/voicemail/messages/(\d+)/[A-Za-z]+/(?:msg\d{4}|m\d+-[0-9a-f]+)/move", chk_box),
         ("GET", r"/api/vmapps/fax/files/([0-9A-Za-z._\-]{1,80})\.pdf", chk_fax_in),
