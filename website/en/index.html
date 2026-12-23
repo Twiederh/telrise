@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/png" href="../favicon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise – Phone System and Softphone</title>
+<meta name="description" content="Telrise: phone system on your own server with a softphone for iPhone, Android, Mac and Windows, Cisco desk phones, voicemail, voice menus, conferences and recording.">
+<link rel="alternate" hreflang="de" href="https://telrise.de/">
+<link rel="alternate" hreflang="en" href="https://telrise.de/en/">
+<link rel="alternate" hreflang="x-default" href="https://telrise.de/">
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6578; --line: #e3e6ec; --accent: #1f6feb; --navy: #0f2a4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); }
+  header { background: var(--navy); color: #fff; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; }
+  nav .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: .3px; }
+  nav .spacer { flex: 1; }
+  nav a { color: #d6e2f2; text-decoration: none; font-size: 15px; }
+  .hero { padding: 56px 0 72px; }
+  .hero h1 { font-size: 40px; line-height: 1.15; margin: 0 0 16px; max-width: 760px; }
+  .hero p { font-size: 19px; color: #c9d6e8; max-width: 680px; margin: 0 0 28px; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; margin: 0 10px 10px 0; }
+  .btn.primary { background: #fff; color: #0f2a4a; }
+  .btn.ghost { border: 1px solid rgba(255,255,255,.4); color: #fff; }
+  section { padding: 56px 0; }
+  h2 { font-size: 28px; margin: 0 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 28px; max-width: 720px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .demo { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .demo .grid .card { display: flex; flex-direction: column; gap: 12px; }
+  .demo .card a.btn { background: var(--knopf); color: #fff; align-self: flex-start; margin: 0; }
+  .weiss { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  footer { padding: 32px 0; color: var(--muted); font-size: 14px; }
+</style>
+<link rel="stylesheet" href="../thema.css?v=2">
+<script src="../thema.js?v=2"></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><a class="logo" href="./" style="color:#fff;text-decoration:none"><img src="../logo.png" alt="" width="32" height="32">Telrise</a><span class="spacer"></span>
+      <a href="#funktionen">Overview</a><a href="features/">Features</a><a href="#demo">Demo</a><a href="requirements/">Requirements</a><a href="https://github.com/Twiederh/telrise">GitHub</a><span class="sprache" role="group" aria-label="Language"><a href="../" hreflang="de" lang="de" title="Deutsch">DE</a><b aria-current="true" title="English">EN</b></span></nav>
+    <div class="hero">
+      <h1>The phone system for your office – on your own server.</h1>
+      <p>Telrise connects SIP lines, Cisco desk phones and the Telrise Softphone for iPhone, Android, Mac and Windows. Set up with a single command, managed in the browser. Open source and free of charge.</p>
+      <a class="btn primary" href="../demo/verwaltung/?lang=en">View demo</a> <a class="btn ghost" href="features/">Features</a> <a class="btn ghost" href="requirements/">Requirements</a>
+    </div>
+  </div>
+</header>
+
+<section id="funktionen">
+  <div class="wrap">
+    <h2>What Telrise can do</h2>
+    <p class="lead">Everything an office phone system needs, in one interface – free of charge, with no license server and no forced cloud.</p>
+    <div class="grid">
+      <div class="card"><h3>Softphone for on the go</h3><p>iPhone, Android, Mac and Windows ring together with the desk phone. Put calls on hold and pick them up on another device.</p></div>
+      <div class="card"><h3>Cisco desk phones</h3><p>Cisco 88xx, 69xx and ATA are detected and provisioned automatically – with busy lamp field, speed dial and German call progress tones.</p></div>
+      <div class="card"><h3>Lines and phone numbers</h3><p>SIP trunks and Fritz!Box as lines, a separate phone number for each extension, limits for minutes, international calls and concurrent calls.</p></div>
+      <div class="card"><h3>Voicemail and fax</h3><p>Mailboxes with email notification and greetings in an AI voice; receive and send faxes over T.38 or G.711.</p></div>
+      <div class="card"><h3>Voice menus with speech recognition</h3><p>“Press 1” – or simply say the name. Announcements are created from text.</p></div>
+      <div class="card"><h3>Conferences with AI minutes</h3><p>Reserve rooms, send invitations and get called when the meeting starts. On request, AI writes the minutes. Recording of selected lines with transcript.</p></div>
+      <div class="card"><h3>Your own video conferences</h3><p>Video bridge on your own server, with a waiting room. Join with the app, a Cisco video phone or from outside using the room's address.</p></div>
+      <div class="card"><h3>AI receptionist and call blocking</h3><p>An assistant asks who the caller would like to speak to and puts them through – at the doorbell, too. Nuisance callers are blocked.</p></div>
+      <div class="card"><h3>Built-in MCP server</h3><p>AI assistants such as Claude query the phone system and change settings if you allow it – only from your own network and with their own key.</p></div>
+      <div class="card"><h3>Door opener</h3><p>Talk to the doorbell and unlock the door at the press of a button, with the camera image on Cisco phones. Switching is done through Home Assistant.</p></div>
+      <div class="card"><h3>Colleagues and chat</h3><p>Who is on the phone, who is in a meeting? Short messages between the apps, and with external XMPP addresses, too.</p></div>
+      <div class="card"><h3>Sites and high availability</h3><p>Branch offices over WireGuard, local emergency operation, a proxy on a virtual server or in the DMZ – the phone system opens the tunnel from the inside and stays protected – and a second server for failover.</p></div>
+    </div>
+    <p style="margin:20px 0 0"><a href="features/">All features in detail →</a></p>
+    <h2 id="apps" style="margin-top:48px">Status of the apps</h2>
+    <div class="grid" style="margin-top:20px">
+      <div class="card"><h3>iPhone and iPad</h3><p>The current version is in TestFlight and has been submitted to Apple for release in the App Store.</p></div>
+      <div class="card"><h3>Android: testers wanted</h3><p>The app has been submitted to Google. We are still looking for testers for the release in the Play Store. <a href="contact/?anliegen=tester">Sign up as a tester</a></p></div>
+    </div>
+  </div>
+</section>
+
+<section id="demo" class="demo">
+  <div class="wrap">
+    <h2>Try the demo</h2>
+    <p class="lead">The interface of a sample company with fictitious data. Click around freely – changes are not saved. The user interface is currently in German.</p>
+    <div class="grid">
+      <div class="card"><h3>Administrator view</h3><p>Lines, extensions, phones, menus, AI receptionist, video conferences, AI minutes, reservations, voicemail greetings, door opener, call blocking, services and updates.</p>
+        <a class="btn" href="../demo/verwaltung/?lang=en">Open administration</a></div>
+      <div class="card"><h3>User view</h3><p>What employees see: their own voicemail, recordings, faxes, call forwarding, speed dial, conference reservation, personal phone book and ringtones.</p>
+        <a class="btn" href="../demo/benutzer/?lang=en">Open “My phone”</a></div>
+    </div>
+  </div>
+</section>
+
+<section id="opensource" class="">
+  <div class="wrap">
+    <h2>Open source and freeware – with support on request</h2>
+    <p class="lead">Telrise is open source and freeware at the same time: it is free to use, there are no license fees. The source code is published under the <a href="https://github.com/Twiederh/telrise/blob/main/LICENSE">MIT license</a> and is publicly available on GitHub, together with the installation script and documentation.</p>
+    <div class="grid">
+      <div class="card"><h3>Project on GitHub</h3><p><a href="https://github.com/Twiederh/telrise">github.com/Twiederh/telrise</a> – source code, releases and questions (issues).</p></div>
+      <div class="card"><h3>Paid support</h3><p>The developer offers paid help on request with installation, setting up lines and phones, migrating from an existing phone system and day-to-day operation. Contact: <a href="https://thowiecon.de">thowiecon.de</a></p></div>
+      <div class="card"><h3>How Telrise came about</h3><p>From a web interface for a Cisco CallManager Express to a complete phone system, written with Claude: the blog post <a href="https://thowiecon.de/projekt.php?slug=free-open-source-phone-system">“A Free, Open-Source Phone System”</a> on thowiecon.de.</p></div>
+    </div>
+  </div>
+</section>
+<section class="weiss" style="padding-top:0">
+  <div class="wrap"><div class="card"><h3>Installation with a single command – AI-assisted if you like</h3>
+    <p>One command sets up the phone system on an empty Linux server; the included <a href="https://github.com/Twiederh/telrise/blob/main/.claude/skills/telrise-anlage-installieren/SKILL.md">SKILL.md</a> lets an AI assistant guide you through the installation. Details under <a href="requirements/#installation">Requirements</a>.</p></div></div>
+</section>
+
+<footer>
+  <div class="wrap"><a href="https://github.com/Twiederh/telrise">GitHub</a> · <a href="features/">Features</a> · <a href="requirements/">Requirements and scaling</a> · <a href="support/">Support</a> · <a href="https://thowiecon.de/projekt.php?slug=free-open-source-phone-system">Blog post</a> · <a href="privacy/">Privacy</a> · <a href="legal-notice/">Legal notice</a> · <a href="contact/">Contact</a> · © Telrise</div>
+</footer>
+</body>
+</html>

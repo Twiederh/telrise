@@ -24,6 +24,11 @@
   document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-themenwahl], header nav:not(.nav), .site-header .wrap, .site-footer .wrap").forEach(einbauen);
     setzen(wahl());
+    // Sprachwechsel bleibt an derselben Stelle der Seite
+    document.querySelectorAll(".sprache a").forEach(function (a) {
+      var ziel = a.getAttribute("href");
+      a.addEventListener("click", function () { a.setAttribute("href", ziel + location.search + location.hash); });
+    });
   });
   window.addEventListener("storage", function (e) { if (e.key === "thema") setzen(wahl()); });
 })();

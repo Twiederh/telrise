@@ -5,6 +5,9 @@
 <link rel="icon" type="image/png" href="../favicon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Telrise – Kontakt</title>
+<link rel="alternate" hreflang="de" href="https://telrise.de/kontakt/">
+<link rel="alternate" hreflang="en" href="https://telrise.de/en/contact/">
+<link rel="alternate" hreflang="x-default" href="https://telrise.de/kontakt/">
 <style>
   :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6578; --line: #e3e6ec; --accent: #1f6feb; --navy: #0f2a4a; }
   * { box-sizing: border-box; }
@@ -31,14 +34,14 @@
   form.kontakt .hp { position: absolute; left: -9999px; width: 1px; height: 1px; }
   form.kontakt button { font: inherit; font-weight: 600; background: var(--knopf); color: #fff; border: 0; border-radius: 8px; padding: 12px 22px; cursor: pointer; justify-self: start; }
 </style>
-<link rel="stylesheet" href="../thema.css">
-<script src="../thema.js"></script>
+<link rel="stylesheet" href="../thema.css?v=2">
+<script src="../thema.js?v=2"></script>
 </head>
 <body>
 <header>
   <div class="wrap">
     <nav><a class="logo" href="../"><img src="../logo.png" alt="" width="32" height="32">Telrise</a><span class="spacer"></span>
-      <a href="../#funktionen">Funktionen</a><a href="../anforderungen/">Anforderungen</a><a href="../support/">Support</a><a href="https://github.com/Twiederh/telrise">GitHub</a></nav>
+      <a href="../#funktionen">Funktionen</a><a href="../anforderungen/">Anforderungen</a><a href="../support/">Support</a><a href="https://github.com/Twiederh/telrise">GitHub</a><span class="sprache" role="group" aria-label="Sprache"><b aria-current="true" title="Deutsch">DE</b><a href="../en/contact/" hreflang="en" lang="en" title="English">EN</a></span></nav>
     <h1>Kontakt</h1>
   </div>
 </header>
@@ -57,13 +60,13 @@
   <label>Anliegen *
     <select name="anliegen" required>
       <option value="">Bitte wählen</option>
-      <option>Frage zu Telrise</option>
-      <option>Hilfe zur App Telrise Softphone</option>
-      <option>Installation und Einrichtung</option>
-      <option>Support gegen Bezahlung</option>
-      <option>Als Tester für Android mitmachen</option>
-      <option>Datenschutz</option>
-      <option>Sonstiges</option>
+      <option value="Frage zu Telrise">Frage zu Telrise</option>
+      <option value="Hilfe zur App Telrise Softphone">Hilfe zur App Telrise Softphone</option>
+      <option value="Installation und Einrichtung">Installation und Einrichtung</option>
+      <option value="Support gegen Bezahlung">Support gegen Bezahlung</option>
+      <option value="Als Tester für Android mitmachen">Als Tester für Android mitmachen</option>
+      <option value="Datenschutz">Datenschutz</option>
+      <option value="Sonstiges">Sonstiges</option>
     </select>
   </label>
   <label>Nachricht * <textarea name="nachricht" required maxlength="10000"></textarea></label>

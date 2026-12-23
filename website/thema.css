@@ -23,3 +23,9 @@ nav { flex-wrap: wrap; }
 svg [fill="#eef1f6"] { fill: var(--kopfzeile); } svg [fill="#e3ecfb"] { fill: var(--blau); }
 svg [fill="#5d6578"] { fill: var(--muted); } svg g[fill="#1d2330"] { fill: var(--text); }
 svg [stroke="#c9cfdb"] { stroke: var(--rand); } svg [stroke="#9db8e8"] { stroke: var(--blau-rand); } svg [stroke="#5d6578"] { stroke: var(--muted); }
+
+/* Sprachwahl DE/EN */
+.sprache { display: inline-flex; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.25); border-radius: 9px; padding: 2px; }
+.sprache a, .sprache b { font-size: 13px; line-height: 1.4; font-weight: 400; padding: 4px 10px; border-radius: 7px; }
+.sprache a:hover { background: rgba(255,255,255,.12); }
+.sprache b { background: #fff; color: #0f2a4a; }

@@ -6,6 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Telrise – Anforderungen und Skalierung</title>
 <meta name="description" content="Was ein Server für die Telefonanlage Telrise braucht: Linux oder Proxmox, Prozessor, Arbeitsspeicher, Platz, Ports – und wie weit Telrise heute skaliert.">
+<link rel="alternate" hreflang="de" href="https://telrise.de/anforderungen/">
+<link rel="alternate" hreflang="en" href="https://telrise.de/en/requirements/">
+<link rel="alternate" hreflang="x-default" href="https://telrise.de/anforderungen/">
 <style>
   :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6578; --line: #e3e6ec; --accent: #1f6feb; --navy: #0f2a4a; }
   * { box-sizing: border-box; }
@@ -50,14 +53,14 @@
   pre.befehl { background: #0f2a4a; color: #e6eefa; padding: 14px 18px; border-radius: 10px; overflow-x: auto; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0 0 16px; }
   svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 </style>
-<link rel="stylesheet" href="../thema.css">
-<script src="../thema.js"></script>
+<link rel="stylesheet" href="../thema.css?v=2">
+<script src="../thema.js?v=2"></script>
 </head>
 <body>
 <header>
   <div class="wrap">
     <nav><a class="logo" href="../" style="color:#fff;text-decoration:none"><img src="../logo.png" alt="" width="32" height="32">Telrise</a><span class="spacer"></span>
-      <a href="../#funktionen">Funktionen</a><a href="../leistungsmerkmale/">Leistungsmerkmale</a><a href="../#demo">Demo</a><a href="./">Anforderungen</a><a href="https://github.com/Twiederh/telrise">GitHub</a></nav>
+      <a href="../#funktionen">Funktionen</a><a href="../leistungsmerkmale/">Leistungsmerkmale</a><a href="../#demo">Demo</a><a href="./">Anforderungen</a><a href="https://github.com/Twiederh/telrise">GitHub</a><span class="sprache" role="group" aria-label="Sprache"><b aria-current="true" title="Deutsch">DE</b><a href="../en/requirements/" hreflang="en" lang="en" title="English">EN</a></span></nav>
     <div class="hero klein">
       <h1>Anforderungen und Skalierung</h1>
       <p>Telrise läuft auf einem eigenen Linux-Server – als Hardware, als virtuelle Maschine unter Proxmox oder beim Hoster.

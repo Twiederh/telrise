@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/png" href="../../favicon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise – Features</title>
+<meta name="description" content="All features of the free open-source phone system Telrise: apps, desk phones, lines, voicemail, fax, voice menus, conferences, recording, AI receptionist, sites and high availability.">
+<link rel="alternate" hreflang="de" href="https://telrise.de/leistungsmerkmale/">
+<link rel="alternate" hreflang="en" href="https://telrise.de/en/features/">
+<link rel="alternate" hreflang="x-default" href="https://telrise.de/leistungsmerkmale/">
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6578; --line: #e3e6ec; --accent: #1f6feb; --navy: #0f2a4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); }
+  header { background: var(--navy); color: #fff; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; }
+  nav .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: .3px; }
+  nav .spacer { flex: 1; }
+  nav a { color: #d6e2f2; text-decoration: none; font-size: 15px; }
+  .hero { padding: 56px 0 72px; }
+  .hero h1 { font-size: 40px; line-height: 1.15; margin: 0 0 16px; max-width: 760px; }
+  .hero p { font-size: 19px; color: #c9d6e8; max-width: 680px; margin: 0 0 28px; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; margin: 0 10px 10px 0; }
+  .btn.primary { background: #fff; color: #0f2a4a; }
+  .btn.ghost { border: 1px solid rgba(255,255,255,.4); color: #fff; }
+  section { padding: 56px 0; }
+  h2 { font-size: 28px; margin: 0 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 28px; max-width: 720px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .demo { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .demo .grid .card { display: flex; flex-direction: column; gap: 12px; }
+  .demo .card a.btn { background: var(--knopf); color: #fff; align-self: flex-start; margin: 0; }
+  footer { padding: 32px 0; color: var(--muted); font-size: 14px; }
+
+  .hero.klein { padding: 40px 0 48px; }
+  .hero.klein h1 { font-size: 34px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--kopfzeile); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+  .hinweis { background: var(--gelb); border: 1px solid var(--gelb-rand); border-radius: 10px; padding: 14px 18px; margin: 20px 0 0; font-size: 15px; }
+  .weiss { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  ul.liste { margin: 0; padding-left: 20px; } ul.liste li { margin: 4px 0; }
+  .stufe { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-bottom: 8px; }
+  .stufe.ist { background: var(--gruen); color: var(--gruen-text); } .stufe.plan { background: var(--blau); color: var(--blau-text); }
+  pre.befehl { background: #0f2a4a; color: #e6eefa; padding: 14px 18px; border-radius: 10px; overflow-x: auto; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0 0 16px; }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .merkmale { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .merkmale .card ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: 15px; }
+  .merkmale .card li { margin: 8px 0; }
+  .merkmale .card li > b { display: block; color: var(--text); font-weight: 600; }
+  .merkmale .card li > span { display: block; }
+  .sprung { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
+  .sprung a { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 12px; font-size: 14px; text-decoration: none; }
+</style>
+<link rel="stylesheet" href="../../thema.css?v=2">
+<script src="../../thema.js?v=2"></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><a class="logo" href="../" style="color:#fff;text-decoration:none"><img src="../../logo.png" alt="" width="32" height="32">Telrise</a><span class="spacer"></span>
+      <a href="../#funktionen">Overview</a><a href="./">Features</a><a href="../#demo">Demo</a><a href="../requirements/">Requirements</a><a href="https://github.com/Twiederh/telrise">GitHub</a><span class="sprache" role="group" aria-label="Language"><a href="../../leistungsmerkmale/" hreflang="de" lang="de" title="Deutsch">DE</a><b aria-current="true" title="English">EN</b></span></nav>
+    <div class="hero klein">
+      <h1>Features</h1>
+      <p>What the Telrise phone system can do in detail – from the app to the second server. All in one web interface, free of charge, with no license server and no forced cloud.</p>
+      <a class="btn primary" href="../../demo/verwaltung/?lang=en">View demo</a> <a class="btn ghost" href="../requirements/">Requirements</a>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="sprung">
+      <a href="#telefonie">Office telephony</a><a href="#apps">Telrise Softphone</a><a href="#tischtelefone">Desk phones</a><a href="#leitungen">Outside lines</a><a href="#dienste">Voicemail, fax, menus, conferences</a><a href="#zusammenarbeit">Collaboration</a><a href="#benutzer">User page</a><a href="#ki">AI receptionist</a><a href="#standorte">Sites and high availability</a><a href="#verwaltung">Installation and administration</a><a href="#sicherheit">Security</a>
+    </div>
+
+    <h2 id="telefonie">Office telephony</h2>
+    <p class="lead">The basic functions of a phone system – built on Asterisk and Kamailio.</p>
+    <div class="merkmale">
+      <div class="card"><h3>Extensions and groups</h3><ul>
+        <li><b>Several devices per extension</b><span>Desk phone, app and laptop ring together; answer wherever you happen to be.</span></li>
+        <li><b>A phone number for each extension</b><span>Each extension can have its own external number; the internal number remains as a short number.</span></li>
+        <li><b>Pattern for internal numbers</b><span>If you like, the internal number is derived from the last digits of the phone number.</span></li>
+        <li><b>Ring groups</b><span>One number for the team; all members' phones ring.</span></li>
+        <li><b>Dial 0 for an outside line</b><span>If you are used to it from your old phone system, dial 0 first; can be switched off.</span></li>
+      </ul></div>
+      <div class="card"><h3>Hold, take over, pick up</h3><ul>
+        <li><b>Take over a call</b><span>Answered at your desk, continued on your mobile – with no interruption for the caller.</span></li>
+        <li><b>Notification on hold</b><span>The other devices with the same number receive a notification or a short reminder call and can retrieve the call.</span></li>
+        <li><b>Retrieve a held call</b><span><span class="mono">*8</span> brings the most recently held call to any phone.</span></li>
+        <li><b>Call pickup</b><span>If a colleague's phone is ringing, answer the call with <span class="mono">**&lt;number&gt;</span> or with a BLF key.</span></li>
+        <li><b>Conference from a call</b><span>Put calls on hold and dial <span class="mono">*3</span> or tap Conference in the app: everyone on hold is brought together, and key 0 calls in more people.</span></li>
+      </ul></div>
+      <div class="card"><h3>Call forwarding and permissions</h3><ul>
+        <li><b>Call forwarding</b><span>Immediately, when busy or after a delay – in the web interface, under “My phone” or with a key on the Cisco phone. The destination can be a number, voicemail or the AI receptionist.</span></li>
+        <li><b>Dialing permissions</b><span>Define for each extension whether internal, national or international calls are allowed.</span></li>
+        <li><b>Emergency calls always work</b><span>110 and 112 bypass all blocks and limits, using another line if necessary.</span></li>
+      </ul></div>
+      <div class="card"><h3>Call blocking</h3><ul>
+        <li><b>Block list</b><span>Individual numbers, whole ranges such as <span class="mono">0900*</span> or addresses; blocked callers hear a busy tone.</span></li>
+        <li><b>Automatic blocking of repeat callers</b><span>Anyone who calls again and again within a short time is blocked automatically, and for longer if it happens again.</span></li>
+        <li><b>Withheld and distant numbers</b><span>Reject them or send them to the AI receptionist first, if you like; known callers from the phone book always ring through.</span></li>
+      </ul></div>
+      <div class="card"><h3>Waiting and testing</h3><ul>
+        <li><b>Your own music on hold</b><span>Upload music files and choose them for each purpose.</span></li>
+        <li><b>Call queues</b><span>Callers wait with announcements and music until an agent is free.</span></li>
+        <li><b>Echo test <span class="mono">*43</span></b><span>Checks a device's microphone, speaker and connection without a second person.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2 id="apps">Telrise Softphone</h2>
+    <p class="lead">Our own apps for iPhone, iPad, Mac, Windows and Android – connected over TLS and SRTP.</p>
+    <div class="grid" style="margin:0 0 16px">
+      <div class="card"><h3>iPhone and iPad</h3><p>The current version is in TestFlight and has been submitted to Apple for release in the App Store.</p></div>
+      <div class="card"><h3>Android: testers wanted</h3><p>The app has been submitted to Google. We are still looking for testers for the release in the Play Store. <a href="../contact/?anliegen=tester">Sign up as a tester</a></p></div>
+    </div>
+    <div class="merkmale">
+      <div class="card"><h3>Reachable anywhere</h3><ul>
+        <li><b>Push calls on iPhone and iPad</b><span>Calls arrive through CallKit even when the app is closed – just like a normal phone call.</span></li>
+        <li><b>Mac and Windows</b><span>Always at hand as a menu bar or notification area app, with dial pad and call history.</span></li>
+        <li><b>Setup by email</b><span>A link and a QR code are sent automatically by email as soon as the administrator creates the device. Scan or tap once and the app is fully set up.</span></li>
+        <li><b>Windows without administrator rights</b><span>Can be installed from a signed MSI file; an optional updater keeps the app up to date by itself, never during a call.</span></li>
+        <li><b>Do not disturb</b><span>Signs the device out; calls go to the other devices or to the mailbox.</span></li>
+      </ul></div>
+      <div class="card"><h3>Audio, video, screen</h3><ul>
+        <li><b>HD audio</b><span>G.722 and Opus for clear speech, G.711 for lines and older devices.</span></li>
+        <li><b>Video</b><span>Can be switched on during a call in all apps, also with Cisco video phones and Webex.</span></li>
+        <li><b>H.264 and H.265</b><span>Between Telrise apps, video runs in H.265: better picture quality at the same bandwidth. Video conferences also use H.265 for everyone whose app supports it. H.264 is used with Cisco and Webex. For H.265, Windows needs the HEVC Video Extensions from the Microsoft Store.</span></li>
+        <li><b>Screen sharing</b><span>Show your screen or a single window (Mac and Windows).</span></li>
+        <li><b>Encrypted</b><span>TLS for registration and signaling, SRTP for audio.</span></li>
+      </ul></div>
+      <div class="card"><h3>Everyday use</h3><ul>
+        <li><b>Call history, voicemail, recordings</b><span>Listen to everything and call back directly in the app.</span></li>
+        <li><b>Colleagues</b><span>See who is on the phone, whose phone is ringing or who is in a meeting.</span></li>
+        <li><b>Chat</b><span>Short messages to colleagues, without a third-party messenger.</span></li>
+        <li><b>Call addresses</b><span>Dial destinations such as <span class="mono">name@company.com</span> directly, for example Webex rooms.</span></li>
+        <li><b>Your own ringtone</b><span>Selectable for each number, including tones you upload yourself.</span></li>
+        <li><b>Allow or block recording</b><span>The administrator decides whether users may record calls in the apps.</span></li>
+      </ul></div>
+      <div class="card"><h3>Telrise Softphone for Android</h3><ul>
+        <li><b>Calls even when the app is closed</b><span>A push via Google (FCM) wakes the app; the call appears full screen, even on the lock screen.</span></li>
+        <li><b>Hold and take over</b><span>The phone notifies you of held calls on your own number and takes them over with a single tap.</span></li>
+        <li><b>Call history, chat, voicemail</b><span>Listen to voicemails and recordings directly in the app, and write messages to colleagues and XMPP addresses.</span></li>
+        <li><b>Encrypted and in HD</b><span>TLS and SRTP, G.722 and Opus. Setup by QR code, Android 8 or later.</span></li>
+        <li><b>Just like on the iPhone</b><span>Video, colleagues, call recording, conference from a call and names from your phone's contacts.</span></li>
+      </ul></div>
+      <div class="card"><h3>Central push service for iPhone and Android</h3><ul>
+        <li><b>No developer account needed</b><span>The project's push service wakes iPhone and iPad via Apple (APNs) and Android via Google (FCM).</span></li>
+        <li><b>Callers stay private</b><span>For iPhone and iPad, name and number are encrypted (AES-256-GCM); for Android, the push does not contain them at all.</span></li>
+        <li><b>Your own keys</b><span>Optionally use your own APNs or FCM key; the phone system then sends directly to Apple or Google.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 id="tischtelefone">Desk phones</h2>
+    <p class="lead">Cisco phones are provisioned automatically; other SIP phones and DECT base stations register in the usual way.</p>
+    <div class="merkmale">
+      <div class="card"><h3>Cisco 88xx, 69xx, 8945, 99xx, ATA 191/192</h3><ul>
+        <li><b>Detected automatically</b><span>A new phone on the network appears in the web interface and is added with one click.</span></li>
+        <li><b>Add in advance</b><span>Create phones by MAC address before they are connected; when replacing a phone, the new MAC address is all you need.</span></li>
+        <li><b>Scan the barcode</b><span>The administrator's iPhone reads the MAC address from the label and sends it straight to the form.</span></li>
+        <li><b>Provisioning</b><span>Phone configuration, firmware, language pack and German tones are delivered by the phone system over TFTP/HTTP.</span></li>
+        <li><b>Multiple lines</b><span>Up to five numbers on an 88xx.</span></li>
+        <li><b>Restart from the web interface</b><span>Changes take effect without a walk to the phone.</span></li>
+        <li><b>Key expansion modules</b><span>Additional keys for colleagues and speed dials on Cisco 8851, 8861 and 8865.</span></li>
+        <li><b>Protected administrator settings</b><span>One shared password for the settings on all Cisco phones.</span></li>
+      </ul></div>
+      <div class="card"><h3>Keys and display</h3><ul>
+        <li><b>Templates</b><span>Define settings, softkeys and key assignments once and apply them to many phones.</span></li>
+        <li><b>BLF keys</b><span>Light up when a colleague is on the phone; pressing the key while it rings picks up the call.</span></li>
+        <li><b>Line status</b><span>Shows calls on other devices with the same number; “Resume” takes them over.</span></li>
+        <li><b>Backgrounds and ringtones</b><span>Upload your own images and sounds; the phone system converts them to the right format.</span></li>
+      </ul></div>
+      <div class="card"><h3>Services on the display</h3><ul>
+        <li><b>Voicemail and recordings</b><span>Select and play messages on the phone.</span></li>
+        <li><b>Phone book</b><span>Callers are shown by name.</span></li>
+        <li><b>Message lamp</b><span>Lights up when there is new voicemail.</span></li>
+        <li><b>Encryption</b><span>TLS and SRTP per phone (88xx) with one click, using the phone system's own certificate.</span></li>
+      </ul></div>
+      <div class="card"><h3>Other devices</h3><ul>
+        <li><b>Any SIP phone</b><span>For example Gigaset DECT base stations with handsets.</span></li>
+        <li><b>Fritz!Box</b><span>As a phone or as a line at a site.</span></li>
+        <li><b>Dial plan</b><span>Cisco phones dial internal numbers and emergency numbers immediately, with no waiting time.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2 id="leitungen">Outside lines</h2>
+    <p class="lead">SIP providers terminate at Kamailio, not directly at the phone system.</p>
+    <div class="merkmale">
+      <div class="card"><h3>Providers</h3><ul>
+        <li><b>Phone numbers and SIP trunks</b><span>Single numbers as well as accounts with many numbers, e.g. sipgate, easybell, Deutsche Giganetz.</span></li>
+        <li><b>Flexible connection</b><span>UDP, TCP and TLS, with or without registration, optionally via an outbound proxy.</span></li>
+        <li><b>Caller ID the way the provider wants it</b><span>In From, P-Asserted-Identity or P-Preferred-Identity, with or without +.</span></li>
+      </ul></div>
+      <div class="card"><h3>Limits and protection</h3><ul>
+        <li><b>Minutes per day</b><span>Limits the damage if an account is misused.</span></li>
+        <li><b>Concurrent calls</b><span>Adjustable for each line.</span></li>
+        <li><b>Expensive destinations</b><span>International, 0900 and 118xx numbers only with permission.</span></li>
+        <li><b>Emergency line for each site</b><span>So that emergency calls reach the right local center.</span></li>
+      </ul></div>
+      <div class="card"><h3>Addresses instead of numbers</h3><ul>
+        <li><b>SIP addresses</b><span>Calls to and from <span class="mono">name@domain</span>, for example with Webex.</span></li>
+        <li><b>Domain rule</b><span>Define which external domains may be called or may call you.</span></li>
+        <li><b>Your own domains</b><span>With SRV records and a Let's Encrypt certificate.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 id="dienste">Voicemail, fax, menus, conferences</h2>
+    <div class="merkmale" style="margin-top:20px">
+      <div class="card"><h3>Voicemail</h3><ul>
+        <li><b>A mailbox for each extension</b><span>Check it with <span class="mono">*98</span> from any phone, with an adjustable PIN.</span></li>
+        <li><b>Listen anywhere</b><span>As an email attachment, in the app and on the phone.</span></li>
+        <li><b>High-quality announcements</b><span>German announcement set in HD quality.</span></li>
+        <li><b>Greeting in an AI voice</b><span>If you like, a natural voice speaks the greeting and menu, with a sample in the web interface.</span></li>
+        <li><b>Custom text for each mailbox</b><span>Type in a text, for example with your business hours; without one, the greeting states the name. If you prefer to record it yourself, do so on the phone. The text is read out via Google (your own Gemini key is required).</span></li>
+      </ul></div>
+      <div class="card"><h3>Fax</h3><ul>
+        <li><b>Fax numbers</b><span>Incoming faxes arrive as PDF by email.</span></li>
+        <li><b>Send faxes</b><span>Upload a PDF, enter the number, done.</span></li>
+        <li><b>T.38</b><span>With fallback to G.711 if the provider does not support T.38.</span></li>
+      </ul></div>
+      <div class="card"><h3>Voice menus</h3><ul>
+        <li><b>Key menus</b><span>“Press 1” with submenus and direct dialing of extensions.</span></li>
+        <li><b>Announcements from text</b><span>Type in the text and the phone system speaks it.</span></li>
+        <li><b>Speech recognition</b><span>Callers say a keyword or a name instead of pressing a key.</span></li>
+      </ul></div>
+      <div class="card"><h3>Door opener</h3><ul>
+        <li><b>Open the door during a call</b><span>Talk to the doorbell and unlock the door: with a key on the Cisco phone or with <span class="mono">*5</span> on any phone and in the apps.</span></li>
+        <li><b>Camera image</b><span>When you answer, Cisco 88xx phones show who is at the door.</span></li>
+        <li><b>Via Home Assistant</b><span>Operates any lock and any door opener that Home Assistant supports.</span></li>
+        <li><b>Only during a call</b><span>Only someone currently connected to the doorbell can open the door, and never anyone from outside.</span></li>
+      </ul></div>
+      <div class="card"><h3>Conferences and Jitsi</h3><ul>
+        <li><b>Conference rooms</b><span>With PIN, moderator PIN and maximum number of participants.</span></li>
+        <li><b>Reachable from anywhere</b><span>Internally by number, from outside via a phone number, and from voice menus.</span></li>
+        <li><b>Jitsi dial-in</b><span>Join Jitsi video conferences by phone, with a waiting room until the host arrives.</span></li>
+      </ul></div>
+      <div class="card"><h3>Video conferences</h3><ul>
+        <li><b>Your own video bridge</b><span>Rooms with a number and an address on your own server; everyone sees one shared picture.</span></li>
+        <li><b>By app, desk phone or from outside</b><span>Telrise apps and Cisco video phones dial the number; other systems such as Webex dial the address <span class="mono">room@company.com</span>. You can join with audio via a phone number.</span></li>
+        <li><b>Waiting room</b><span>Callers from outside see and hear nothing until someone lets them in.</span></li>
+        <li><b>Bring one person to the front</b><span>For example for screen sharing, in the web interface or with a key on the phone.</span></li>
+      </ul></div>
+      <div class="card"><h3>Reserve conferences</h3><ul>
+        <li><b>Choose room and time</b><span>Enter a meeting in a room for audio or video conferences, in the Reservations tab or on the user page.</span></li>
+        <li><b>Invitation as a calendar entry</b><span>Meeting with dial-in links to send out (ICS), suitable for any calendar.</span></li>
+        <li><b>Directly in Apple Calendar</b><span>With the Mac app, the rooms can be selected in Calendar under “Video Call”.</span></li>
+        <li><b>The conference calls you</b><span>At the start, the registered numbers ring, including mobile phones; press 1 to join.</span></li>
+        <li><b>Follows your calendar</b><span>If the meeting is in the connected calendar of an extension, the phone system can call it automatically, even if the meeting has been moved.</span></li>
+      </ul></div>
+      <div class="card"><h3>AI minutes</h3><ul>
+        <li><b>Takes notes during the conference</b><span>For audio and video conferences; switch it on in the web interface or with a key on the phone.</span></li>
+        <li><b>Finished minutes by email</b><span>Summary, topics discussed, decisions and tasks, with the names of the speakers.</span></li>
+        <li><b>Never in secret</b><span>All participants first hear an announcement; only then does note-taking begin.</span></li>
+        <li><b>Transcript on your own server</b><span>Whisper converts the audio to text locally, after which the audio recording is deleted. Only the text goes to the language model you choose: Claude, OpenAI or Gemini with your own key.</span></li>
+      </ul></div>
+      <div class="card"><h3>Recording</h3><ul>
+        <li><b>Selected lines and rooms</b><span>For taking orders or keeping records, for example.</span></li>
+        <li><b>With announcement</b><span>The caller hears that the call is being recorded; can be switched on and off during the call.</span></li>
+        <li><b>Stereo MP3 and transcript</b><span>Both sides on separate channels, optionally as text via Whisper.</span></li>
+        <li><b>Never emergency calls or faxes</b></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2 id="zusammenarbeit">Collaboration</h2>
+    <div class="merkmale" style="margin-top:20px">
+      <div class="card"><h3>Presence</h3><ul>
+        <li><b>Five states</b><span>Available, ringing, on a call, on hold, in a meeting.</span></li>
+        <li><b>Calendar</b><span>Appointments from ICS, CalDAV or iCloud; the contents of appointments are not stored.</span></li>
+        <li><b>You decide</b><span>Make yourself invisible, hide entries and sort the list.</span></li>
+      </ul></div>
+      <div class="card"><h3>Chat</h3><ul>
+        <li><b>Messages between extensions</b><span>In all apps; read on one device means read on all of them.</span></li>
+        <li><b>Receipts</b><span>Sent, delivered, read.</span></li>
+        <li><b>XMPP</b><span>With external XMPP addresses via the proxy.</span></li>
+        <li><b>Adjustable retention period</b></li>
+      </ul></div>
+      <div class="card"><h3>Users</h3><ul>
+        <li><b>My phone</b><span>Each user sets up their own forwarding, voicemail, speed dials and fax (<a href="#benutzer">see below</a>).</span></li>
+        <li><b>Active Directory</b><span>Users and phone numbers come in via LDAP; people who have left are locked out.</span></li>
+        <li><b>Pocket ID</b><span>Sign in with a passkey via OpenID Connect.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 id="benutzer">User page “My phone”</h2>
+    <p class="lead">Each user signs in to the web interface and sets up their own extensions – without the administrator.</p>
+    <div class="merkmale">
+      <div class="card"><h3>Availability</h3><ul>
+        <li><b>Call forwarding</b><span>Immediately, when busy or when nobody answers – to a number, a colleague from the phone book or voicemail.</span></li>
+        <li><b>Presence</b><span>Make yourself invisible; others then see “unknown”, and calling you still works.</span></li>
+        <li><b>Connect calendars</b><span>Add your own calendars (ICS, CalDAV, iCloud, Microsoft 365) so that colleagues can see “in a meeting”.</span></li>
+      </ul></div>
+      <div class="card"><h3>Voicemail</h3><ul>
+        <li><b>Listen to and delete messages</b><span>Directly in the browser, including all mailboxes of your own numbers.</span></li>
+        <li><b>Settings</b><span>Turn voicemail on and off and choose after how many seconds it answers.</span></li>
+        <li><b>PIN and email</b><span>Change the PIN for checking messages by phone and also receive new messages by email.</span></li>
+      </ul></div>
+      <div class="card"><h3>Phones and keys</h3><ul>
+        <li><b>My phones</b><span>See your own desk phones with their numbers and restart them.</span></li>
+        <li><b>Speed dial keys</b><span>Assign free keys on the Cisco phone yourself: speed dial or busy lamp field (BLF), optionally with call pickup.</span></li>
+        <li><b>Personal phone book</b><span>Enter personal names or import them from a vCard file; they apply only to your own phones and apps and take precedence over the central phone book.</span></li>
+        <li><b>Central phone book</b><span>Maintain names for all phones on the system, if the administrator allows it.</span></li>
+        <li><b>Ringtones and backgrounds</b><span>Choose the ringtone of the apps and upload your own tones and background images for the phones.</span></li>
+      </ul></div>
+      <div class="card"><h3>Fax, recordings, conferences</h3><ul>
+        <li><b>Reserve a conference</b><span>Reserve the rooms available to you, send invitations and be called when the conference starts.</span></li>
+        <li><b>Send faxes</b><span>Upload a PDF and enter the destination number – the result then appears in the list.</span></li>
+        <li><b>Received faxes</b><span>View and download as PDF.</span></li>
+        <li><b>Call recordings</b><span>Listen to and download your own recordings and read the transcript.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2 id="ki">AI receptionist</h2>
+    <p class="lead">A voice assistant answers calls, asks who the caller would like to speak to and puts them through.</p>
+    <div class="merkmale">
+      <div class="card"><h3>What it does</h3><ul>
+        <li><b>Puts calls through</b><span>To the desk phone, to the app with an announcement (“Press 1 to accept”) or to the mailbox.</span></li>
+        <li><b>Knows who is available</b><span>Takes into account presence, appointments, night hours and who is at home according to Home Assistant.</span></li>
+        <li><b>Custom greeting per caller</b><span>It can greet certain callers differently and offer them only selected people.</span></li>
+        <li><b>Doorbell</b><span>A SIP doorbell calls the assistant; it asks who the visitor wants to see and rings all of that person's devices.</span></li>
+        <li><b>Models</b><span>OpenAI Realtime or Gemini Live.</span></li>
+      </ul></div>
+      <div class="card"><h3>What it does not do</h3><ul>
+        <li><b>Decide on its own</b><span>Rules in the phone system define who can be reached when, not the model.</span></li>
+        <li><b>Record</b><span>The conversation with the assistant is not recorded.</span></li>
+        <li><b>Lose callers</b><span>If it fails, the caller hears an announcement and is sent to the mailbox.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 id="standorte">Sites and high availability</h2>
+    <div class="merkmale" style="margin-top:20px">
+      <div class="card"><h3>Site proxy</h3><ul>
+        <li><b>Branch offices</b><span>Phones and the Fritz!Box at a second site connect to the main office over WireGuard.</span></li>
+        <li><b>Easy to pair</b><span>Generate a code in the web interface, run one command on site.</span></li>
+        <li><b>Emergency operation</b><span>Without the tunnel, internal calls keep working and emergency calls use the local line.</span></li>
+      </ul></div>
+      <div class="card"><h3>Proxy with a static IP</h3><ul>
+        <li><b>On a virtual server or in the DMZ</b><span>The proxy accepts lines and apps on the go, while the phone system itself stays protected on the internal network.</span></li>
+        <li><b>Connections only from the inside out</b><span>The phone system opens the tunnel to the proxy itself. No connection from the proxy to the inside needs to be allowed in the firewall.</span></li>
+        <li><b>Emergency operation</b><span>Apps keep making calls via the proxy when the main system cannot be reached.</span></li>
+        <li><b>Second proxy</b><span>Takes over the lines if the first one fails.</span></li>
+        <li><b>Updates itself</b><span>Can be installed by script or as a Portainer stack.</span></li>
+      </ul></div>
+      <div class="card"><h3>Second server</h3><ul>
+        <li><b>Mirroring</b><span>All settings, announcements and phone configurations are continuously copied to the second server.</span></li>
+        <li><b>Takeover</b><span>In under a minute in case of failure or during an update.</span></li>
+        <li><b>No split brain</b><span>The proxy acts as a third party and decides which server is active.</span></li>
+        <li><b>Devices know both</b><span>Apps and Cisco phones register with both servers.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2 id="verwaltung">Installation and administration</h2>
+    <div class="merkmale" style="margin-top:20px">
+      <div class="card"><h3>Installation</h3><ul>
+        <li><b>One command</b><span>Sets up everything on an empty Linux server (Debian or Ubuntu).</span></li>
+        <li><b>Setup wizard</b><span>Guides you all the way to the first test call.</span></li>
+        <li><b>AI-assisted</b><span>The included SKILL.md lets an AI assistant guide you through installation and troubleshooting.</span></li>
+      </ul></div>
+      <div class="card"><h3>Operation</h3><ul>
+        <li><b>Updates with one click</b><span>With a backup first and an automatic rollback if something does not start.</span></li>
+        <li><b>Automatic updates within a time window</b><span>The phone system installs new versions by itself, only within the time window you define; an update takes 2–3 minutes.</span></li>
+        <li><b>Backups</b><span>Create, download, upload, restore.</span></li>
+        <li><b>Scheduled backups to SMB shares</b><span>Automatic scheduled backups to an external Windows or NAS share.</span></li>
+        <li><b>Low disk space warning</b><span>Email to the administrator before storage runs out.</span></li>
+        <li><b>Modules</b><span>Whatever you do not need can be switched off.</span></li>
+        <li><b>No configuration files</b><span>All settings are in the web interface.</span></li>
+        <li><b>Search in the web interface</b><span>Enter a keyword, such as “international” or “ringtone”, and jump straight to the setting (search terms currently in German).</span></li>
+      </ul></div>
+      <div class="card"><h3>Built-in MCP server</h3><ul>
+        <li><b>Manage it with your AI assistant</b><span>Assistants such as Claude query the phone system via the Model Context Protocol (MCP), help with troubleshooting and change settings if you allow it.</span></li>
+        <li><b>Read only or with changes</b><span>Each assistant gets its own key from the web interface, which can be deleted at any time.</span></li>
+        <li><b>Protected</b><span>Reachable only from your own network. The assistant never gets to see passwords, PINs or keys; anything else it reads goes to its provider.</span></li>
+      </ul></div>
+      <div class="card"><h3>Troubleshooting</h3><ul>
+        <li><b>SIP trace</b><span>Capture traffic for a device or line, view it as a sequence diagram or download it as pcap for Wireshark.</span></li>
+        <li><b>Status page</b><span>Shows every setup step with a traffic light.</span></li>
+        <li><b>Email in case of outages</b><span>For example when a site or the push service cannot be reached.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 id="sicherheit">Security</h2>
+    <div class="merkmale" style="margin-top:20px">
+      <div class="card"><h3>Access</h3><ul>
+        <li><b>Phone system behind the proxy</b><span>With the proxy on a virtual server or in the DMZ, the phone system cannot be reached from outside; the tunnel only goes from the inside out.</span></li>
+        <li><b>Administration from inside only</b><span>From outside only if enabled, and then only with a second factor (TOTP).</span></li>
+        <li><b>HTTPS</b><span>Via Traefik with a Let's Encrypt certificate.</span></li>
+        <li><b>Rate limiting</b><span>Slows down password guessing.</span></li>
+      </ul></div>
+      <div class="card"><h3>Protection against attacks</h3><ul>
+        <li><b>fail2ban</b><span>Blocks addresses after repeated failed attempts on SIP and web.</span></li>
+        <li><b>Slow attempts, too</b><span>Anyone who spreads their guessing over the day is blocked as well.</span></li>
+        <li><b>Credentials tied to the app</b><span>The phone system only releases the telephony password to the device that was set up (iPhone, iPad, Mac and Android).</span></li>
+        <li><b>Strict checks</b><span>Kamailio checks the number, device and permission of every request.</span></li>
+        <li><b>Forged headers</b><span>Are removed before they reach the phone system.</span></li>
+        <li><b>Blocked addresses</b><span>Can be viewed in the web interface.</span></li>
+      </ul></div>
+      <div class="card"><h3>Data</h3><ul>
+        <li><b>Stored encrypted</b><span>Passwords and credentials for lines, calendars and AI.</span></li>
+        <li><b>Minimal logging</b><span>Chat contents and appointments never appear in the log.</span></li>
+        <li><b>Your own server</b><span>Everything runs on your premises, not in someone else's cloud.</span></li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap"><a href="https://github.com/Twiederh/telrise">GitHub</a> · <a href="../">Product page</a> · <a href="../requirements/">Requirements</a> · <a href="../../demo/verwaltung/?lang=en">Demo</a> · <a href="../support/">Support</a> · <a href="../privacy/">Privacy</a> · <a href="../legal-notice/">Legal notice</a> · <a href="../contact/">Contact</a> · © Telrise</div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/png" href="../../favicon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise – Privacy policy</title>
+<link rel="alternate" hreflang="de" href="https://telrise.de/datenschutz/">
+<link rel="alternate" hreflang="en" href="https://telrise.de/en/privacy/">
+<link rel="alternate" hreflang="x-default" href="https://telrise.de/datenschutz/">
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6578; --line: #e3e6ec; --accent: #1f6feb; --navy: #0f2a4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); }
+  header { background: var(--navy); color: #fff; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; flex-wrap: wrap; }
+  nav .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; color: #fff; text-decoration: none; }
+  nav .spacer { flex: 1; }
+  nav a { color: #d6e2f2; text-decoration: none; font-size: 15px; }
+  h1 { font-size: 34px; margin: 0; padding: 32px 0 40px; }
+  main { padding: 40px 0; }
+  h2 { font-size: 21px; margin: 32px 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; }
+  footer { padding: 32px 0; color: var(--muted); font-size: 14px; }
+</style>
+<link rel="stylesheet" href="../../thema.css?v=2">
+<script src="../../thema.js?v=2"></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><a class="logo" href="../"><img src="../../logo.png" alt="" width="32" height="32">Telrise</a><span class="spacer"></span>
+      <a href="../#funktionen">Overview</a><a href="../requirements/">Requirements</a><a href="../support/">Support</a><a href="https://github.com/Twiederh/telrise">GitHub</a><span class="sprache" role="group" aria-label="Language"><a href="../../datenschutz/" hreflang="de" lang="de" title="Deutsch">DE</a><b aria-current="true" title="English">EN</b></span></nav>
+    <h1>Privacy policy</h1>
+  </div>
+</header>
+<main><div class="wrap">
+<div class="card">
+<p>This policy applies to the <b>Telrise Softphone</b> app (iOS, iPadOS, macOS, Android, Windows) and to this website.</p>
+
+<h2>Controller</h2>
+<p>For the website and the central push service: Thomas Wiederhold, address in the <a href="../legal-notice/">legal notice</a>.<br> For calls, messages and all data on a phone system: the company or person operating the Telrise system with which you register the app. The system runs on their own server; we have no access to it.</p>
+
+<h2>No advertising, no tracking</h2>
+<p>The app contains no advertising, no analytics or tracking tools and requires no account with us. It sends no data to us, except via the central push service (below) if your phone system uses it.</p>
+
+<h2>What the app processes</h2>
+<ul>
+  <li><b>Credentials</b> (address of the phone system, app key, phone number, device name, SIP password): only on the device and on your phone system.</li>
+  <li><b>Calls</b>: audio and, if you switch it on, video travel between the device and your phone system, encrypted when you are on the go (TLS, SRTP).</li>
+  <li><b>Call history, voicemail, chat, colleagues</b>: come from your phone system and are displayed and cached on the device.</li>
+  <li><b>Microphone and camera</b>: only during a call; the camera only for video calls.</li>
+  <li><b>Local network</b>: to reach the phone system on the company or home network.</li>
+  <li><b>Push token</b> from Apple (APNs) or Google (FCM): sent to your phone system so that it can notify you of incoming calls and messages.</li>
+</ul>
+
+<h2>Central push service</h2>
+<p>Phone systems without their own Apple push key can send notifications via our central push service. For each notification it then receives the device's push token, the time and, for calls, the caller's name and number in <b>encrypted</b> form (the key exists only on your phone system and the device; for Android, name and number are not transmitted). For chat messages, only “New message” without any content. Only checksums of the tokens and keys are stored, for at most 90 days after they were last used. Notifications are forwarded to Apple or Google. The legal basis is Art. 6(1)(b) or (f) GDPR (delivery of the notifications requested by the operator).</p>
+
+<h2>Website</h2>
+<p>When you visit this website, the hosting provider processes technically necessary data (IP address, time, page requested) in server logs. There are no cookies and no third-party embeds. If you choose “Light” or “Dark”, only your browser remembers this (localStorage); it is not transmitted.</p>
+
+<h2>Contact form</h2>
+<p>Information from the <a href="../contact/">contact form</a> (name, email, company and phone if provided, subject, message) and the IP address are sent to us by email and used only to process your inquiry and to prevent misuse. The legal basis is your consent under Art. 6(1)(a) GDPR or steps taken prior to entering into a contract under Art. 6(1)(b) GDPR, and for the IP address Art. 6(1)(f) GDPR. The data is deleted as soon as it is no longer needed to process your inquiry.</p>
+
+<h2>Your rights</h2>
+<p>You have the right of access, rectification, erasure, restriction of processing, data portability and objection, as well as the right to lodge a complaint with a data protection supervisory authority. For data on a phone system, please contact its operator; otherwise use the address in the <a href="../legal-notice/">legal notice</a>.</p>
+
+<p style="color:var(--muted);font-size:14px;margin-top:28px">As of December 2026. This is a translation; the German version prevails.</p>
+</div>
+</div></main>
+<footer>
+  <div class="wrap"><a href="https://github.com/Twiederh/telrise">GitHub</a> · <a href="../requirements/">Requirements</a> · <a href="../support/">Support</a> · <a href="./">Privacy</a> · <a href="../legal-notice/">Legal notice</a> · <a href="../contact/">Contact</a> · © Telrise</div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/png" href="../../favicon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise – Contact</title>
+<link rel="alternate" hreflang="de" href="https://telrise.de/kontakt/">
+<link rel="alternate" hreflang="en" href="https://telrise.de/en/contact/">
+<link rel="alternate" hreflang="x-default" href="https://telrise.de/kontakt/">
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6578; --line: #e3e6ec; --accent: #1f6feb; --navy: #0f2a4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); }
+  header { background: var(--navy); color: #fff; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; flex-wrap: wrap; }
+  nav .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; color: #fff; text-decoration: none; }
+  nav .spacer { flex: 1; }
+  nav a { color: #d6e2f2; text-decoration: none; font-size: 15px; }
+  h1 { font-size: 34px; margin: 0; padding: 32px 0 40px; }
+  main { padding: 40px 0; }
+  h2 { font-size: 21px; margin: 32px 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; }
+  footer { padding: 32px 0; color: var(--muted); font-size: 14px; }
+  form.kontakt { display: grid; gap: 16px; margin-top: 20px; }
+  form.kontakt .zwei { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  form.kontakt label { display: grid; gap: 4px; font-weight: 600; font-size: 15px; }
+  form.kontakt input, form.kontakt select, form.kontakt textarea { width: 100%; font: inherit; font-weight: 400; color: var(--text); background: var(--feld); padding: 10px 12px; border: 1px solid var(--rand); border-radius: 8px; }
+  form.kontakt textarea { min-height: 160px; resize: vertical; }
+  form.kontakt .haken { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
+  form.kontakt .haken input { width: auto; margin: 5px 0 0; }
+  form.kontakt .hp { position: absolute; left: -9999px; width: 1px; height: 1px; }
+  form.kontakt button { font: inherit; font-weight: 600; background: var(--knopf); color: #fff; border: 0; border-radius: 8px; padding: 12px 22px; cursor: pointer; justify-self: start; }
+</style>
+<link rel="stylesheet" href="../../thema.css?v=2">
+<script src="../../thema.js?v=2"></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><a class="logo" href="../"><img src="../../logo.png" alt="" width="32" height="32">Telrise</a><span class="spacer"></span>
+      <a href="../#funktionen">Overview</a><a href="../requirements/">Requirements</a><a href="../support/">Support</a><a href="https://github.com/Twiederh/telrise">GitHub</a><span class="sprache" role="group" aria-label="Language"><a href="../../kontakt/" hreflang="de" lang="de" title="Deutsch">DE</a><b aria-current="true" title="English">EN</b></span></nav>
+    <h1>Contact</h1>
+  </div>
+</header>
+<main><div class="wrap">
+<div class="card">
+<p style="margin-top:0">Please describe your request briefly. You can also report software bugs as an <a href="https://github.com/Twiederh/telrise/issues">issue on GitHub</a>.</p>
+<form class="kontakt" action="../../kontakt/senden.php" method="post">
+  <div class="zwei">
+    <label>Name * <input type="text" name="name" required maxlength="100" autocomplete="name"></label>
+    <label>Company <input type="text" name="firma" maxlength="100" autocomplete="organization"></label>
+  </div>
+  <div class="zwei">
+    <label>Email * <input type="email" name="email" required maxlength="200" autocomplete="email"></label>
+    <label>Phone <input type="tel" name="telefon" maxlength="50" autocomplete="tel"></label>
+  </div>
+  <label>Subject *
+    <select name="anliegen" required>
+      <option value="">Please select</option>
+      <option value="Frage zu Telrise">Question about Telrise</option>
+      <option value="Hilfe zur App Telrise Softphone">Help with the Telrise Softphone app</option>
+      <option value="Installation und Einrichtung">Installation and setup</option>
+      <option value="Support gegen Bezahlung">Paid support</option>
+      <option value="Als Tester für Android mitmachen">Join as an Android tester</option>
+      <option value="Datenschutz">Privacy</option>
+      <option value="Sonstiges">Other</option>
+    </select>
+  </label>
+  <label>Message * <textarea name="nachricht" required maxlength="10000"></textarea></label>
+  <label class="haken"><input type="checkbox" name="datenschutz" value="1" required>
+    <span>I have read the <a href="../privacy/">privacy policy</a> and consent to my details being stored in order to process my inquiry.</span></label>
+  <input type="hidden" name="sprache" value="en">
+  <!-- Falle für Spam-Programme: bleibt leer -->
+  <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <button type="submit">Send message</button>
+</form>
+<script>
+  if (new URLSearchParams(location.search).get("anliegen") === "tester")
+    document.querySelector("select[name=anliegen]").value = "Als Tester für Android mitmachen";
+</script>
+</div>
+</div></main>
+<footer>
+  <div class="wrap"><a href="https://github.com/Twiederh/telrise">GitHub</a> · <a href="../requirements/">Requirements</a> · <a href="../support/">Support</a> · <a href="../privacy/">Privacy</a> · <a href="../legal-notice/">Legal notice</a> · <a href="./">Contact</a> · © Telrise</div>
+</footer>
+</body>
+</html>

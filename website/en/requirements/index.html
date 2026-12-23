@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/png" href="../../favicon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise – Requirements and scaling</title>
+<meta name="description" content="What a server needs to run the Telrise phone system: Linux or Proxmox, processor, memory, storage, ports – and how far Telrise scales today.">
+<link rel="alternate" hreflang="de" href="https://telrise.de/anforderungen/">
+<link rel="alternate" hreflang="en" href="https://telrise.de/en/requirements/">
+<link rel="alternate" hreflang="x-default" href="https://telrise.de/anforderungen/">
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6578; --line: #e3e6ec; --accent: #1f6feb; --navy: #0f2a4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); }
+  header { background: var(--navy); color: #fff; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; }
+  nav .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: .3px; }
+  nav .spacer { flex: 1; }
+  nav a { color: #d6e2f2; text-decoration: none; font-size: 15px; }
+  .hero { padding: 56px 0 72px; }
+  .hero h1 { font-size: 40px; line-height: 1.15; margin: 0 0 16px; max-width: 760px; }
+  .hero p { font-size: 19px; color: #c9d6e8; max-width: 680px; margin: 0 0 28px; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; margin: 0 10px 10px 0; }
+  .btn.primary { background: #fff; color: #0f2a4a; }
+  .btn.ghost { border: 1px solid rgba(255,255,255,.4); color: #fff; }
+  section { padding: 56px 0; }
+  h2 { font-size: 28px; margin: 0 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 28px; max-width: 720px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .demo { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .demo .grid .card { display: flex; flex-direction: column; gap: 12px; }
+  .demo .card a.btn { background: var(--knopf); color: #fff; align-self: flex-start; margin: 0; }
+  footer { padding: 32px 0; color: var(--muted); font-size: 14px; }
+
+  .hero.klein { padding: 40px 0 48px; }
+  .hero.klein h1 { font-size: 34px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--kopfzeile); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+  .hinweis { background: var(--gelb); border: 1px solid var(--gelb-rand); border-radius: 10px; padding: 14px 18px; margin: 20px 0 0; font-size: 15px; }
+  .weiss { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  ul.liste { margin: 0; padding-left: 20px; } ul.liste li { margin: 4px 0; }
+  .stufe { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-bottom: 8px; }
+  .stufe.ist { background: var(--gruen); color: var(--gruen-text); } .stufe.plan { background: var(--blau); color: var(--blau-text); }
+  pre.befehl { background: #0f2a4a; color: #e6eefa; padding: 14px 18px; border-radius: 10px; overflow-x: auto; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0 0 16px; }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+</style>
+<link rel="stylesheet" href="../../thema.css?v=2">
+<script src="../../thema.js?v=2"></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><a class="logo" href="../" style="color:#fff;text-decoration:none"><img src="../../logo.png" alt="" width="32" height="32">Telrise</a><span class="spacer"></span>
+      <a href="../#funktionen">Overview</a><a href="../features/">Features</a><a href="../#demo">Demo</a><a href="./">Requirements</a><a href="https://github.com/Twiederh/telrise">GitHub</a><span class="sprache" role="group" aria-label="Language"><a href="../../anforderungen/" hreflang="de" lang="de" title="Deutsch">DE</a><b aria-current="true" title="English">EN</b></span></nav>
+    <div class="hero klein">
+      <h1>Requirements and scaling</h1>
+      <p>Telrise runs on your own Linux server – on hardware, as a virtual machine under Proxmox or at a hosting provider. One command installs Docker and all services.</p>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>Server</h2>
+    <p class="lead">One server with a fixed address on the company network. The installation brings everything else with it.</p>
+    <div class="grid">
+      <div class="card"><h3>Operating system</h3><p>Debian 12 or 13, Ubuntu 22.04 or 24.04 LTS, freshly installed. x86-64 processor (Intel or AMD); ARM is not supported.</p></div>
+      <div class="card"><h3>Proxmox</h3><p>Preferably as a virtual machine (KVM) with one of the systems above, CPU type <span class="mono">host</span>. Containers (LXC) are not recommended: Telrise needs WireGuard, nftables and its own network rules.</p></div>
+      <div class="card"><h3>Network</h3><p>Fixed private IPv4 address, internet access for updates and push. For apps on the go: a DNS name and port forwarding on the router (see Ports).</p></div>
+      <div class="card"><h3>Docker</h3><p>Installed from the official Docker repository if needed. Not suitable: Docker from Snap and <span class="mono">podman-docker</span>.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss">
+  <div class="wrap">
+    <h2>Server size</h2>
+    <p class="lead">The basic configuration is enough for the phone system itself. Speech recognition, recording with transcripts and the AI receptionist are modules that are enabled individually – they need additional computing power.</p>
+    <table>
+      <thead><tr><th>Configuration</th><th>Processor</th><th>Memory</th><th>Storage (SSD)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Minimum</b> – phone system, voicemail, menus, conferences, fax, chat</td><td>2 cores</td><td>2 GB</td><td>10 GB</td></tr>
+        <tr><td><b>Recommended</b> – plus speech recognition in voice menus, recording without transcripts, AI receptionist</td><td>2–4 cores</td><td>4 GB</td><td>40 GB</td></tr>
+        <tr><td><b>With transcripts</b> – recordings and voicemails are converted to text locally (Whisper)</td><td>4 cores or more</td><td>8 GB</td><td>60 GB or more</td></tr>
+        <tr><td><b>With video conferences</b> – one shared picture for all participants, optionally offloaded to Intel Quick Sync</td><td>an additional 2–4 cores per active conference</td><td>8 GB</td><td>60 GB or more</td></tr>
+      </tbody>
+    </table>
+    <div class="grid" style="margin-top:16px">
+      <div class="card"><h3>Telephony comes first</h3><p>Compute-intensive services are throttled: transcription uses at most 2 cores, speech recognition 1 core. Calls and announcements therefore do not stutter.</p></div>
+      <div class="card"><h3>Storage for recordings</h3><p>A call recording (stereo MP3) takes about 0.5 MB per minute. The retention period is adjustable; older recordings are deleted.</p></div>
+      <div class="card"><h3>AI receptionist</h3><p>The language model runs at the provider (OpenAI or Google). Only a lightweight relay runs on your server.</p></div>
+      <div class="card"><h3>Backups</h3><p>Before every update, Telrise creates a backup and restores it by itself if something goes wrong. Allow space for a few backups.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Ports</h2>
+    <p class="lead">On the company network, the phones must be able to reach the server. From outside, open only what you use.</p>
+    <table>
+      <thead><tr><th>Port</th><th>Purpose</th><th>From outside?</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">TCP 80, 443</td><td>Web interface over HTTPS, Let's Encrypt certificate, apps on the go</td><td>yes, for apps and certificate</td></tr>
+        <tr><td class="mono">TCP 5061</td><td>Registration of the apps over TLS</td><td>yes, for apps on the go</td></tr>
+        <tr><td class="mono">TCP/UDP 5080</td><td>SIP lines from the providers</td><td>depends on the provider</td></tr>
+        <tr><td class="mono">UDP 40000–40399</td><td>Voice and video (RTP), fax (T.38)</td><td>yes</td></tr>
+        <tr><td class="mono">UDP 42000–43999</td><td>Voice and video (RTP) on the company network</td><td>no</td></tr>
+        <tr><td class="mono">UDP 51820</td><td>WireGuard to sites (only with a site proxy)</td><td>only with sites</td></tr>
+        <tr><td class="mono">TCP/UDP 5062</td><td>Desk phones on the company network</td><td>no</td></tr>
+        <tr><td class="mono">UDP 69, TCP 6970</td><td>Provisioning of Cisco phones (TFTP/HTTP)</td><td>no</td></tr>
+        <tr><td class="mono">TCP 8080</td><td>Web interface on the company network without a certificate (fallback)</td><td>no</td></tr>
+      </tbody>
+    </table>
+    <p class="hinweis">No static public IP address or no port forwarding? A small proxy server at a hosting provider (1 core, 1 GB) accepts lines and apps and passes them on to the phone system over WireGuard. The phone system opens this connection itself.</p>
+  </div>
+</section>
+
+<section id="installation" class="weiss">
+  <div class="wrap">
+    <h2>Installation – with AI if you like</h2>
+    <p class="lead">On a fresh server, one command is all it takes. It checks the system, installs Docker, downloads all services and finally shows the address and the one-time password for the first sign-in.</p>
+    <pre class="befehl">curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash</pre>
+    <div class="grid">
+      <div class="card"><h3>AI-assisted installation</h3><p>The project includes instructions for AI assistants: the file <a href="https://github.com/Twiederh/telrise/blob/main/.claude/skills/telrise-anlage-installieren/SKILL.md">SKILL.md</a>. With it, Claude Code, for example, guides you through the installation step by step – checking the server in advance, running the installation script and evaluating its output, first sign-in, certificate, DNS, ports, push, site and proxy servers, repair and troubleshooting.</p></div>
+      <div class="card"><h3>How it works</h3><p>Clone the project from GitHub and start the AI assistant in the project folder – it finds the instructions under <span class="mono">.claude/skills/telrise-anlage-installieren/</span> by itself. Or copy just this folder into your own skills and say: “Install Telrise on my server.”</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="weiss" id="skalierung">
+  <div class="wrap">
+    <h2>Scaling today</h2>
+    <p class="lead">Telrise is built for small and medium-sized offices: one server, with all services running side by side as Docker containers. In December 2026 we ran a load test to measure how far this goes.</p>
+    <div class="grid">
+      <div class="card"><span class="stufe ist">measured</span><h3>300 desk phones</h3><p>Each with 5 busy lamp fields (BLF), 1500 in total, plus 45 concurrent calls: no errors.</p></div>
+      <div class="card"><span class="stufe ist">measured</span><h3>Asterisk limit: 45 concurrent calls</h3><p>Internal and external combined; 22 with video. The limit is set by the number of open voice ports, not by computing power. With typical calling patterns, this is enough for around 170 to 330 phones (see below). Further calls are rejected; ongoing calls are not affected.</p></div>
+      <div class="card"><span class="stufe ist">measured</span><h3>100 softphones</h3><p>This many apps can be open at the same time, each keeping a connection open for events. With 150, the web interface takes more than 20 seconds to respond, while calls continue.</p></div>
+      <div class="card"><span class="stufe ist">today</span><h3>High availability</h3><p>Second server on standby: takes over lines and phones in under 40 seconds, with the proxy as a third party to prevent both from being active.</p></div>
+    </div>
+    <h3 style="margin:28px 0 8px">Load test results</h3>
+    <p class="hinweis" style="margin:0 0 16px"><b>Measured on:</b> Intel Core i7-8700, WD Red SSDs, 96 GB of memory, in an LXC container. The container was allocated 2 cores and 4 GB of that. Results may differ on other hardware.</p>
+    <p class="lead" style="margin-bottom:16px">A second server on the network simulated phones and calls: desk phones (SIP over UDP) and softphones (SIP over TCP, encrypted audio), all with real voice data (G.711). “Standard installation” means the settings that come with the installation. There, Asterisk limits the number to 45 concurrent calls; this is a technical upper limit, not an assumption about how many calls are made.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Setup</th><th>Devices</th><th>Concurrent calls</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td><b>Desk phones</b>, internal</td><td>100</td><td>45</td><td>no errors up to the Asterisk limit, the 46th call is rejected</td></tr>
+        <tr><td><b>Desk phones</b>, external calls only</td><td>100</td><td>45</td><td>no errors up to the Asterisk limit, the 46th call is rejected</td></tr>
+        <tr><td><b>Desk phones</b>, with video</td><td>60</td><td>22</td><td>no errors up to the Asterisk limit, the 23rd call is rejected</td></tr>
+        <tr><td><b>Softphones</b></td><td>100</td><td>45</td><td>no errors up to the Asterisk limit, the 46th call is rejected</td></tr>
+        <tr><td><b>Desk phones</b>, 5 busy lamp fields each</td><td>300</td><td>45</td><td>no errors</td></tr>
+        <tr><td><b>Mixed</b>: 150 desk phones, 100 softphones</td><td>250</td><td>45</td><td>calls without errors, busy lamp fields delayed by up to just over 3 seconds</td></tr>
+        <tr><td><b>Mixed</b>: 150 desk phones, 150 softphones</td><td>300</td><td>45</td><td>calls without errors, web interface and busy lamp fields severely delayed</td></tr>
+        <tr><td><b>Desk phones</b>, 10 busy lamp fields each</td><td>300</td><td>45</td><td>calls without errors, a quarter of the 3000 busy lamp fields got no response</td></tr>
+        <tr><td><b>Experiment</b> with a larger port range, desk phones</td><td>300</td><td>150</td><td>no errors, limit not reached</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hinweis">All rows except the last show the standard installation. The experiment shows what the software is capable of; the installation does not come with this port range. Not tested: continuous operation over several hours, real devices in these numbers, apps on the go, proxies and recording under load; for video, only the number of connections was tested, not the picture. The load test is included in the project: <a href="https://github.com/Twiederh/telrise/tree/main/tests/last">tests/last</a>.</p>
+    <h3 style="margin:28px 0 8px">How many phones does the Asterisk limit of 45 concurrent calls support?</h3>
+    <p class="lead" style="margin-bottom:16px">Calculated with Erlang B for the busy hour: at most one in a hundred calls is rejected. 45 calls then carry 33.4 erlangs; with video, 22 calls carry 13.7 erlangs. An internal call occupies two phones, an external call only one.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Phones on a call at the same time</th><th>external calls only</th><th>half internal, half external</th><th>internal calls only</th></tr></thead>
+      <tbody>
+        <tr><td><b>10%</b> – quiet office</td><td>334 phones</td><td>501 phones</td><td>668 phones</td></tr>
+        <tr><td><b>20%</b> – common assumption</td><td>167 phones</td><td>250 phones</td><td>334 phones</td></tr>
+        <tr><td><b>40%</b> – very heavy phone use</td><td>83 phones</td><td>125 phones</td><td>167 phones</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hinweis">The table only considers the number of calls. Up to 300 phones have been measured in the standard installation; larger values are calculated.</p>
+    <h3 style="margin:28px 0 8px">Where the limits are</h3>
+    <ul class="liste">
+      <li>Asterisk is limited to 45 concurrent calls: 180 voice ports are open, each call needs four, or eight with video.</li>
+      <li>The web interface registers up to about 1500 busy lamp fields (BLF) on desk phones quickly; beyond that, some get no response.</li>
+      <li>Every service runs exactly once: one Kamailio, one rtpengine, one Asterisk, one web interface.</li>
+      <li>Registrations and call data in Kamailio are kept in text files instead of a database; tables are reloaded every 20 seconds.</li>
+      <li>The web interface serves app events with one worker thread each; presence changes wake all open lists.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="erweiterung">
+  <div class="wrap">
+    <h2>Possible extension: internal load balancer</h2>
+    <p class="lead">For larger installations, the plan is to run several instances of each service instead of one – behind an internal load balancer in front of the Docker containers. From the outside, nothing changes: one address, the same ports.</p>
+
+    <svg viewBox="0 0 960 360" width="100%" role="img" aria-label="Architecture with internal load balancer" style="background:var(--card);border:1px solid var(--line);border-radius:12px">
+      <defs><marker id="p" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#5d6578"/></marker></defs>
+      <g font-size="14" fill="#1d2330">
+        <rect x="20" y="40" width="150" height="56" rx="10" fill="#eef1f6" stroke="#c9cfdb"/><text x="95" y="64" text-anchor="middle" font-weight="600">Phones, apps</text><text x="95" y="83" text-anchor="middle" fill="#5d6578" font-size="12">SIP, RTP, HTTPS</text>
+        <rect x="20" y="150" width="150" height="56" rx="10" fill="#eef1f6" stroke="#c9cfdb"/><text x="95" y="174" text-anchor="middle" font-weight="600">SIP providers</text><text x="95" y="193" text-anchor="middle" fill="#5d6578" font-size="12">Lines</text>
+        <rect x="20" y="260" width="150" height="56" rx="10" fill="#eef1f6" stroke="#c9cfdb"/><text x="95" y="284" text-anchor="middle" font-weight="600">Browser</text><text x="95" y="303" text-anchor="middle" fill="#5d6578" font-size="12">Administration</text>
+
+        <rect x="230" y="40" width="150" height="276" rx="12" fill="#0f2a4a"/><text x="305" y="160" text-anchor="middle" fill="#fff" font-weight="600">Internal</text><text x="305" y="180" text-anchor="middle" fill="#fff" font-weight="600">load balancer</text><text x="305" y="204" text-anchor="middle" fill="#c9d6e8" font-size="12">SIP / HTTP / RTP</text>
+
+        <g><rect x="450" y="30" width="200" height="70" rx="10" fill="#e3ecfb" stroke="#9db8e8"/><text x="550" y="56" text-anchor="middle" font-weight="600">Kamailio × n</text><text x="550" y="76" text-anchor="middle" fill="#5d6578" font-size="12">Registration, routing</text></g>
+        <g><rect x="450" y="120" width="200" height="70" rx="10" fill="#e3ecfb" stroke="#9db8e8"/><text x="550" y="146" text-anchor="middle" font-weight="600">rtpengine × n</text><text x="550" y="166" text-anchor="middle" fill="#5d6578" font-size="12">Voice and video</text></g>
+        <g><rect x="450" y="210" width="200" height="70" rx="10" fill="#e3ecfb" stroke="#9db8e8"/><text x="550" y="236" text-anchor="middle" font-weight="600">Asterisk × n</text><text x="550" y="256" text-anchor="middle" fill="#5d6578" font-size="12">Dial plan, voicemail, menus</text></g>
+        <g><rect x="450" y="290" width="200" height="56" rx="10" fill="#e3ecfb" stroke="#9db8e8"/><text x="550" y="323" text-anchor="middle" font-weight="600">Web interface × n</text></g>
+
+        <rect x="730" y="120" width="210" height="160" rx="12" fill="#eef1f6" stroke="#c9cfdb"/><text x="835" y="160" text-anchor="middle" font-weight="600">Shared state</text>
+        <text x="835" y="190" text-anchor="middle" fill="#5d6578" font-size="12">Database for registrations</text><text x="835" y="210" text-anchor="middle" fill="#5d6578" font-size="12">and settings</text><text x="835" y="236" text-anchor="middle" fill="#5d6578" font-size="12">Events via a</text><text x="835" y="256" text-anchor="middle" fill="#5d6578" font-size="12">shared bus</text>
+      </g>
+      <g stroke="#5d6578" stroke-width="1.6" fill="none" marker-end="url(#p)">
+        <path d="M170,68 H226"/><path d="M170,178 H226"/><path d="M170,288 H226"/>
+        <path d="M380,90 L446,65"/><path d="M380,160 L446,155"/><path d="M380,220 L446,245"/><path d="M380,290 L446,318"/>
+        <path d="M650,65 L726,150"/><path d="M650,245 L726,230"/><path d="M650,318 L726,265"/>
+      </g>
+    </svg>
+
+    <div class="grid" style="margin-top:20px">
+      <div class="card"><span class="stufe plan">planned</span><h3>Several instances per service</h3><p>Kamailio, rtpengine, Asterisk and the web interface run several times. The load balancer distributes new registrations and calls; a call always stays with the same instance.</p></div>
+      <div class="card"><span class="stufe plan">planned</span><h3>Shared state</h3><p>Registrations and call data move from text files to a shared database so that every instance can reach every device.</p></div>
+      <div class="card"><span class="stufe plan">planned</span><h3>Events without a permanent connection</h3><p>The apps receive events via a dedicated asynchronous service or directly via SIP instead of one open HTTP connection per app.</p></div>
+      <div class="card"><span class="stufe plan">planned</span><h3>Across several servers, too</h3><p>The same setup can be spread over several Docker hosts. A failed container is replaced without dropping the other calls.</p></div>
+    </div>
+    <p class="hinweis">This extension is a plan, not a finished part of the product. It will be implemented when installations reach today's limits. Until then, one server is enough for most offices – with a second server for failover if needed.</p>
+  </div>
+</section>
+
+<section id="opensource" class="weiss">
+  <div class="wrap">
+    <h2>Open source and freeware – with support on request</h2>
+    <p class="lead">Telrise is open source and freeware at the same time: it is free to use, there are no license fees. The source code is published under the <a href="https://github.com/Twiederh/telrise/blob/main/LICENSE">MIT license</a> and is publicly available on GitHub, together with the installation script and documentation.</p>
+    <div class="grid">
+      <div class="card"><h3>Project on GitHub</h3><p><a href="https://github.com/Twiederh/telrise">github.com/Twiederh/telrise</a> – source code, releases and questions (issues).</p></div>
+      <div class="card"><h3>Paid support</h3><p>The developer offers paid help on request with installation, setting up lines and phones, migrating from an existing phone system and day-to-day operation. Contact: <a href="https://thowiecon.de">thowiecon.de</a></p></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap"><a href="https://github.com/Twiederh/telrise">GitHub</a> · <a href="../">Product page</a> · <a href="../features/">Features</a> · <a href="../../demo/verwaltung/?lang=en">Demo</a> · <a href="../contact/">Contact</a> · © Telrise</div>
+</footer>
+</body>
+</html>

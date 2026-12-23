@@ -100,10 +100,12 @@
     const b = document.createElement("div");
     b.id = "demo-leiste";
     const hier = location.pathname.includes("/benutzer/") ? "benutzer" : "verwaltung";
-    b.innerHTML = `<b>Telrise Demo</b><span>Fiktive Daten · Änderungen werden nicht gespeichert</span>
-      <nav><a href="../verwaltung/" class="${hier === "verwaltung" ? "an" : ""}">Ansicht Administrator</a>
-      <a href="../benutzer/" class="${hier === "benutzer" ? "an" : ""}">Ansicht Benutzer</a>
-      <a href="../../">Zur Produktseite</a></nav>`;
+    // Aufruf von der englischen Seite (?lang=en): Leiste englisch, die Oberfläche selbst ist deutsch
+    const en = new URLSearchParams(location.search).get("lang") === "en", q = en ? "?lang=en" : "";
+    b.innerHTML = `<b>Telrise Demo</b><span>${en ? "Fictitious data · Changes are not saved · User interface in German" : "Fiktive Daten · Änderungen werden nicht gespeichert"}</span>
+      <nav><a href="../verwaltung/${q}" class="${hier === "verwaltung" ? "an" : ""}">${en ? "Administrator view" : "Ansicht Administrator"}</a>
+      <a href="../benutzer/${q}" class="${hier === "benutzer" ? "an" : ""}">${en ? "User view" : "Ansicht Benutzer"}</a>
+      <a href="${en ? "../../en/" : "../../"}">${en ? "Product page" : "Zur Produktseite"}</a></nav>`;
     document.body.prepend(b);
   });
 })();
