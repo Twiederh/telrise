@@ -148,9 +148,9 @@ void RecordingToggle()
 				if (!r.ok()) {
 					g_state.on = !want;
 					g_state.message = r.error;
-					Log("Aufnahme: " + r.error);
+					Log(TF("Aufnahme: {0}", { r.error }));
 				} else {
-					Log(std::string("Aufnahme (telrise-recorder) ") + (want ? "ein" : "aus"));
+					Log(TF("Aufnahme (telrise-recorder) {0}", { (want ? T("ein") : T("aus")) }));
 				}
 				ToastUpdate();
 			});

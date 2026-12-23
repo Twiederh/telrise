@@ -172,7 +172,7 @@ final class SIPManager: ObservableObject {
         configureAudioSession()
         #endif
         let err = telrisesip_start(Self.software, baresipConfig, "g711,libg722,opus,srtp,\(Self.audioModule)", telrisesipCallback, nil)
-        guard err == 0 else { log("baresip-Start fehlgeschlagen: \(Self.errText(err))"); return }
+        guard err == 0 else { log(L("baresip-Start fehlgeschlagen: \(Self.errText(err))")); return }
         started = true
         _ = telrisesip_set_trace(true)
         VideoRenderer.shared.install()
@@ -185,7 +185,7 @@ final class SIPManager: ObservableObject {
         if voipToken == nil { voipToken = UserDefaults.standard.string(forKey: Self.voipTokenKey) }
         startPushKit()
         #endif
-        log("Telrise Softphone \(BuildInfo.text), baresip gestartet")
+        log(L("Telrise Softphone \(BuildInfo.text), baresip gestartet"))
         startPathMonitor()
         applyAccount()
     }
@@ -202,7 +202,7 @@ final class SIPManager: ObservableObject {
                     let first = sip.lastPath.isEmpty
                     sip.lastPath = key
                     if !first, path.status == .satisfied {
-                        sip.log("Netz geändert (\(key)) – Transporte neu")
+                        sip.log(L("Netz geändert (\(key)) – Transporte neu"))
                         sip.zweitVergessen()
                         _ = telrisesip_network_changed()
                         sip.wegPruefen()
@@ -242,7 +242,7 @@ final class SIPManager: ObservableObject {
             self.addConfiguredAccount()
         }
         if wasRegistered {
-            log("Konto wird neu angemeldet – alte Anmeldung wird zuerst beendet")
+            log(L("Konto wird neu angemeldet – alte Anmeldung wird zuerst beendet"))
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { MainActor.assumeIsolated { go() } }
         } else {
             go()
@@ -274,7 +274,7 @@ final class SIPManager: ObservableObject {
     }
 
     private func addConfiguredAccount() {
-        guard settings.isConfigured else { log("Kein Konto konfiguriert"); return }
+        guard settings.isConfigured else { log(L("Kein Konto konfiguriert")); return }
         let transport = settings.transport
         let tp = transport == .udp ? "udp" : (transport == .tls ? "tls" : "tcp")
 
@@ -327,7 +327,7 @@ final class SIPManager: ObservableObject {
             // Mit Push-Schlüssel (nur ohne CME): Name und Nummer im Push verschlüsselt (push-relay, Kamailio liest telrise-enc)
             if PushSchluessel.vorhanden { uriParams! += ";telrise-enc=1" }
         } else {
-            log("Noch kein VoIP-Token – Anmeldung ohne Push")
+            log(L("Noch kein VoIP-Token – Anmeldung ohne Push"))
         }
         #endif
 
@@ -335,12 +335,12 @@ final class SIPManager: ObservableObject {
         zweitAngemeldet = false; zweitWaehlen(false)
         let err = telrisesip_set_account(aor, uriParams, hdrParams, nil)
         if err != 0 {
-            log("Konto-Fehler: \(Self.errText(err))")
+            log(L("Konto-Fehler: \(Self.errText(err))"))
             registration = .failed(Self.errText(err))
             return
         }
         accountActive = true
-        log("Konto sip:\(settings.extensionNumber)@\(settings.sipHost) über "
+        log(L("Konto sip:\(settings.extensionNumber)@\(settings.sipHost) über ")
             + "\(settings.gatewayHost):\(settings.gatewayPort)"
             + ", Codecs \(codecs)")
         // Redundanz: dasselbe Konto am anderen Server, immer TCP im eigenen Netz. Der Realm dort ist dessen SIP-Domain.
@@ -348,7 +348,7 @@ final class SIPManager: ObservableObject {
             let aor2 = aor.replacingOccurrences(of: eigene, with: "<sip:\(settings.extensionNumber)@\(z.domain)>")
                 .replacingOccurrences(of: weg, with: ";outbound=\"sip:\(z.host):\(z.port);transport=tcp\"")
             let e2 = telrisesip_set_account2(aor2)
-            log("Zweitserver \(z.host):\(z.port)\(e2 == 0 ? "" : ": \(Self.errText(e2))")")
+            log(L("Zweitserver \(z.host):\(String(z.port))\(e2 == 0 ? "" : ": \(Self.errText(e2))")"))
         }
         hauptPruefen()
         wegPruefen()
@@ -395,8 +395,8 @@ final class SIPManager: ObservableObject {
         guard ip != ausweichIP, entries.isEmpty else { return }
         ausweichIP = ip
         _ = telrisesip_set_host_addr(settings.gatewayHost, ip)
-        log(ip.map { "\(settings.gatewayHost) antwortet nicht – Anmeldung über \(name) (\($0))" }
-            ?? "\(settings.gatewayHost) wieder direkt")
+        log(ip.map { L("\(settings.gatewayHost) antwortet nicht – Anmeldung über \(name) (\($0))") }
+            ?? L("\(settings.gatewayHost) wieder direkt"))
         guard accountActive else { return }
         connectRetry?.cancel(); connectRetry = nil
         _ = telrisesip_network_changed()
@@ -422,7 +422,7 @@ final class SIPManager: ObservableObject {
     private func zweitWaehlen(_ an: Bool) {
         if an != zweitAktiv {
             zweitAktiv = an
-            log(an ? "Hauptserver nicht erreichbar – Anrufe über den Zweitserver" : "Hauptserver wieder erreichbar")
+            log(an ? L("Hauptserver nicht erreichbar – Anrufe über den Zweitserver") : L("Hauptserver wieder erreichbar"))
             _ = telrisesip_use_second(an)
         }
         ClientAPI.zweitserver(angemeldet: zweitAngemeldet, zuerst: an)
@@ -454,7 +454,7 @@ final class SIPManager: ObservableObject {
         verbindungPruefen(z.host, z.port) { ok, _ in
             let sip = SIPManager.shared
             guard !ok, sip.zweitAktiv, sip.settings.zweitserver?.host == z.host else { return }
-            sip.log("Zweitserver \(z.host) nicht erreichbar")
+            sip.log(L("Zweitserver \(z.host) nicht erreichbar"))
             guard sip.entries.isEmpty else { return }
             sip.ensureRegistered()
         }
@@ -528,7 +528,7 @@ final class SIPManager: ObservableObject {
         guard on != doNotDisturb else { return }
         doNotDisturb = on
         UserDefaults.standard.set(on, forKey: "doNotDisturb")
-        log("Nicht stören \(on ? "an – Gerät wird abgemeldet" : "aus – Gerät wird angemeldet")")
+        log(L("Nicht stören \(on ? L("an – Gerät wird abgemeldet") : L("aus – Gerät wird angemeldet"))"))
         #if os(iOS)
         let fresh = on && accountActive && entries.isEmpty
         signOffPending = on && (fresh || registration != .ok)
@@ -555,7 +555,7 @@ final class SIPManager: ObservableObject {
     }
 
     func reRegister() {
-        log("Neu anmelden (von Hand)")
+        log(L("Neu anmelden (von Hand)"))
         if !started { start() } else { applyAccount() }
     }
 
@@ -584,7 +584,7 @@ final class SIPManager: ObservableObject {
            (e.holder ?? "").caseInsensitiveCompare(settings.deviceLabel) != .orderedSame {
             list.append(HeldLineCall(callId: callId, localTag: lt, remoteTag: rt, remoteURI: uri,
                                      remoteName: e.remoteName ?? "", holder: e.holder ?? ""))
-            log("Gehalten auf anderem Gerät: \(uri) (\(e.holder ?? ""))")
+            log(L("Gehalten auf anderem Gerät: \(uri) (\(e.holder ?? ""))"))
         }
         if list != heldOnLine { heldOnLine = list }
     }
@@ -599,7 +599,7 @@ final class SIPManager: ObservableObject {
     @discardableResult
     func takeOver(_ h: HeldLineCall) -> String? {
         heldOnLine.removeAll { $0.callId == h.callId }
-        log("Übernehme gehaltenes Gespräch \(h.remoteURI)")
+        log(L("Übernehme gehaltenes Gespräch \(h.remoteURI)"))
         // Über das Gateway: From mit der CME-IP, sonst ordnet CME das Gespräch keinem Pool der Shared Line zu
         let from = !settings.cmeIP.isEmpty ? "sip:\(settings.extensionNumber)@\(settings.cmeIP)" : nil
         // Gegenüber mit Adresse (name@domain, z. B. Webex): Video wieder anbieten wie beim Wählen (placeCall), sonst
@@ -628,7 +628,7 @@ final class SIPManager: ObservableObject {
                    onNotify: @escaping (String) -> Void, onClosed: @escaping (String) -> Void) -> Int? {
         let hdrs = headers.map { "\($0.key): \($0.value)\r\n" }.joined()
         let id = Int(telrisesip_subscribe(uri, event, from, UInt32(expires), hdrs))
-        guard id > 0 else { log("Abo \(event) auf \(uri) fehlgeschlagen: \(Self.errText(Int32(-id)))"); return nil }
+        guard id > 0 else { log(L("Abo \(event) auf \(uri) fehlgeschlagen: \(Self.errText(Int32(-id)))")); return nil }
         subHandlers[id] = (onNotify, onClosed)
         return id
     }
@@ -675,12 +675,12 @@ final class SIPManager: ObservableObject {
         // frische Verbindung wählen. (Test: third_party/tests/run_stale_conn_test.sh)
         if entries.isEmpty, accountActive {
             let e = registerZero ? telrisesip_reset_transports() : telrisesip_network_changed()
-            if e != 0 { log("Frische Verbindung zum Wählen: \(Self.errText(e))") }
+            if e != 0 { log(L("Frische Verbindung zum Wählen: \(Self.errText(e))")) }
         }
         #endif
         let err = ruhend && replaces == nil ? telrisesip_dial_idle_video(uri, from, &buf, buf.count)
             : telrisesip_dial(uri, from, replaces, video, &buf, buf.count)
-        guard err == 0 else { log("Anruf fehlgeschlagen: \(Self.errText(err))"); return nil }
+        guard err == 0 else { log(L("Anruf fehlgeschlagen: \(Self.errText(err))")); return nil }
         let id = String(cString: buf)
         if entries[id] == nil {
             entries[id] = Entry(id: id, remoteURI: remote, displayName: name, incoming: false, state: .OutgoingInit)
@@ -728,7 +728,7 @@ final class SIPManager: ObservableObject {
             let err = telrisesip_answer_video(id, video)
             guard err != 0 else { return }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { SIPManager.shared.log("Annehmen fehlgeschlagen: \(SIPManager.errText(err))") }
+                MainActor.assumeIsolated { SIPManager.shared.log(L("Annehmen fehlgeschlagen: \(SIPManager.errText(err))")) }
             }
         }
     }
@@ -744,8 +744,8 @@ final class SIPManager: ObservableObject {
     func decline(callId: String, toVoicemail: Bool) {
         if toVoicemail, !settings.voicemailNumber.isEmpty {
             let err = telrisesip_redirect(callId, "sip:\(settings.voicemailNumber)@\(settings.sipHost)")
-            if err == 0 { log("An Voicemail umgeleitet (\(settings.voicemailNumber))"); return }
-            log("Umleiten an Voicemail fehlgeschlagen: \(Self.errText(err)) – lehne mit besetzt ab")
+            if err == 0 { log(L("An Voicemail umgeleitet (\(settings.voicemailNumber))")); return }
+            log(L("Umleiten an Voicemail fehlgeschlagen: \(Self.errText(err)) – lehne mit besetzt ab"))
         }
         _ = telrisesip_hangup(callId, toVoicemail ? 486 : 603)
     }
@@ -755,9 +755,9 @@ final class SIPManager: ObservableObject {
     func setHeld(callId: String, held: Bool) {
         let hdr = "Call-Info: <urn:x-cisco-remotecc:\(held ? "hold" : "resume")>\r\n"
         let err = telrisesip_hold(callId, held, hdr)
-        guard err == 0 else { log("Halten: \(Self.errText(err))"); return }
+        guard err == 0 else { log(L("Halten: \(Self.errText(err))")); return }
         entries[callId]?.heldLocal = held
-        log(held ? "Gespräch gehalten" : "Gespräch fortgesetzt")
+        log(held ? L("Gespräch gehalten") : L("Gespräch fortgesetzt"))
         refreshCalls()
         reportHeld(callId: callId, held: held)
     }
@@ -771,7 +771,7 @@ final class SIPManager: ObservableObject {
         if held {
             var buf = [CChar](repeating: 0, count: 256)
             let err = telrisesip_call_tags(callId, &buf, buf.count)
-            guard err == 0 else { log("Halten melden: keine Dialog-Tags (\(Self.errText(err)))"); return }
+            guard err == 0 else { log(L("Halten melden: keine Dialog-Tags (\(Self.errText(err)))")); return }
             let parts = String(cString: buf).split(separator: " ").map(String.init)
             guard parts.count == 2 else { return }
             localTag = parts[0]; remoteTag = parts[1]
@@ -782,7 +782,7 @@ final class SIPManager: ObservableObject {
                 try await ClientAPI.reportHeld(device: device, held: held, callId: callId, localTag: localTag,
                                                remoteTag: remoteTag, remoteURI: uri, remoteName: name)
             } catch {
-                self.log("Halten melden: \(error.localizedDescription)")
+                self.log(L("Halten melden: \(error.localizedDescription)"))
             }
         }
     }
@@ -806,7 +806,7 @@ final class SIPManager: ObservableObject {
         do {
             try AVAudioSession.sharedInstance().overrideOutputAudioPort(want ? .speaker : .none)
             speakerOn = want
-        } catch { log("Lautsprecher: \(error.localizedDescription)") }
+        } catch { log(L("Lautsprecher: \(error.localizedDescription)")) }
         #endif
     }
 
@@ -904,9 +904,9 @@ final class SIPManager: ObservableObject {
     func setLocalRecording(callId: String, on: Bool) {
         let path = on ? Self.recordingPath(remote: call(withId: callId)?.remote ?? "") : nil
         let err = telrisesip_record(callId, path)
-        guard err == 0 else { log("Lokale Aufnahme: \(Self.errText(err))"); return }
+        guard err == 0 else { log(L("Lokale Aufnahme: \(Self.errText(err))")); return }
         if on { recordingCalls.insert(callId) } else { recordingCalls.remove(callId) }
-        log("Lokale Aufnahme \(on ? "an: \(path ?? "")" : "aus")")
+        log(L("Lokale Aufnahme \(on ? L("an: \(path ?? "")") : L("aus"))"))
         refreshCalls()
     }
 
@@ -962,9 +962,9 @@ final class SIPManager: ObservableObject {
     func setVideo(callId: String, enabled: Bool) {
         let err = telrisesip_set_video(callId, enabled)
         if err == ENOTSUP {
-            log("Video nachträglich einschalten geht nicht – Gespräch wurde ohne Video aufgebaut")
+            log(L("Video nachträglich einschalten geht nicht – Gespräch wurde ohne Video aufgebaut"))
         } else if err != 0 {
-            log("Video \(enabled ? "an" : "aus"): \(Self.errText(err))")
+            log(L("Video \(enabled ? L("an") : L("aus")): \(Self.errText(err))"))
         }
         refreshCalls()
     }
@@ -995,10 +995,10 @@ final class SIPManager: ObservableObject {
     /// App kommt nach vorn: Anmeldung auffrischen (im Hintergrund schläft baresip, die TCP-Verbindung ist evtl. weg)
     func ensureRegistered() {
         guard started else { start(); return }
-        guard accountActive else { log("Neu anmelden übersprungen: kein Konto aktiv"); return }
+        guard accountActive else { log(L("Neu anmelden übersprungen: kein Konto aktiv")); return }
         zweitVergessen()
         let err = telrisesip_network_changed()
-        log("Verbindungen neu aufgebaut, \(registerZero ? "Nicht stören: keine Anmeldung" : "Anmeldung läuft")\(err == 0 ? "" : " (Fehler \(Self.errText(err)))")")
+        log(L("Verbindungen neu aufgebaut, \(registerZero ? L("Nicht stören: keine Anmeldung") : L("Anmeldung läuft"))\(err == 0 ? "" : L(" (Fehler \(Self.errText(err)))"))"))
         wegPruefen()
     }
 
@@ -1016,12 +1016,12 @@ final class SIPManager: ObservableObject {
         let s = AVAudioSession.sharedInstance()
         do {
             try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
-        } catch { log("Audio-Sitzung: \(error.localizedDescription)") }
+        } catch { log(L("Audio-Sitzung: \(error.localizedDescription)")) }
     }
 
     /// CallKit hat die Audio-Sitzung aktiviert bzw. beendet: Audio-Units starten/stoppen
     func audioSession(active: Bool) {
-        log("Audio-Sitzung \(active ? "aktiv" : "inaktiv") (CallKit)")
+        log(L("Audio-Sitzung \(active ? L("aktiv") : L("inaktiv")) (CallKit)"))
         if active {
             let s = AVAudioSession.sharedInstance()
             // Videogespräch: Modus videoChat (Vision Pro: mit voiceChat scheiterte das Mikrofon beim Annehmen
@@ -1029,11 +1029,11 @@ final class SIPManager: ObservableObject {
             let video = calls.contains { $0.hasVideo }
             let mode: AVAudioSession.Mode = video ? .videoChat : .voiceChat
             if s.mode != mode {
-                do { try s.setMode(mode) } catch { log("Audio-Sitzung: Modus \(mode.rawValue): \(error.localizedDescription)") }
+                do { try s.setMode(mode) } catch { log(L("Audio-Sitzung: Modus \(mode.rawValue): \(error.localizedDescription)")) }
             }
-            log("Audio-Sitzung: \(s.category.rawValue)/\(s.mode.rawValue), Eingang \(s.isInputAvailable ? "da" : "fehlt") "
+            log(L("Audio-Sitzung: \(s.category.rawValue)/\(s.mode.rawValue), Eingang \(s.isInputAvailable ? L("da") : L("fehlt")) ")
                 + "(\(s.currentRoute.inputs.map { $0.portType.rawValue }.joined(separator: ","))), "
-                + "Ausgang \(s.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ",")), "
+                + L("Ausgang \(s.currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ",")), ")
                 + "\(Int(s.sampleRate)) Hz, Video \(video)")
         }
         _ = telrisesip_audio_session(active)
@@ -1061,7 +1061,7 @@ final class SIPManager: ObservableObject {
         UserDefaults.standard.set(token, forKey: Self.voipTokenKey)
         guard token != voipToken else { return }
         voipToken = token
-        log("VoIP-Token \(token.map { String($0.prefix(8)) + "…" } ?? "entfernt")")
+        log(L("VoIP-Token \(token.map { String($0.prefix(8)) + "…" } ?? L("entfernt"))"))
         if let token { LocalPushController.shared.update(deviceToken: token) }
         // Push-Parameter stehen im Contact: Konto neu setzen (ersetzt die Anmeldung, gleiche +sip.instance)
         if accountActive { addConfiguredAccount() }
@@ -1081,7 +1081,7 @@ final class SIPManager: ObservableObject {
                 from = klar.fromURI; name = klar.name
             } else {
                 from = ""; name = ""
-                log("Push nicht entschlüsselbar (\(callId.prefix(8)))")
+                log(L("Push nicht entschlüsselbar (\(String(callId.prefix(8))))"))
             }
         }
         let handle = from.isEmpty ? L("Unbekannt") : Self.user(of: from)
@@ -1092,7 +1092,7 @@ final class SIPManager: ObservableObject {
         CallCenter.shared.reportIncoming(callId: callId, handle: handle, displayName: name, hasVideo: video, fromPush: true)
         if cancel {
             // CME hat abgebrochen (woanders angenommen, Anrufer aufgelegt). Kam das INVITE schon, beendet es das CANCEL.
-            log("Abbruch-Push für \(callId.prefix(8))")
+            log(L("Abbruch-Push für \(String(callId.prefix(8)))"))
             recentlyEnded[callId] = Date()
             // Nur ein angenommenes Gespräch auf diesem Gerät bleibt stehen. Sonst sofort beenden: Kam der Push kurz
             // nach dem SIP-CANCEL (Anruf schon „End“, Eintrag noch 0,5 s da), hatte reportNewIncomingCall den
@@ -1105,9 +1105,9 @@ final class SIPManager: ObservableObject {
             CallCenter.shared.forget(callId: callId)
             return
         }
-        log("VoIP-Push für \(callId.prefix(8)) von \(handle)")
+        log(L("VoIP-Push für \(String(callId.prefix(8))) von \(handle)"))
         if let ended = recentlyEnded[callId], Date().timeIntervalSince(ended) < 120 {
-            log("Push für bereits beendeten Anruf \(callId.prefix(8)) – beende sofort")
+            log(L("Push für bereits beendeten Anruf \(String(callId.prefix(8))) – beende sofort"))
             CallCenter.shared.reportEnded(callId: callId, failed: false)
             CallCenter.shared.forget(callId: callId)
             return
@@ -1115,7 +1115,7 @@ final class SIPManager: ObservableObject {
         if entries[callId] != nil { return }   // INVITE war schneller
         if doNotDisturb {
             // Abmeldung noch nicht bei Kamailio angekommen: nicht klingeln
-            log("Nicht stören – Push für \(callId.prefix(8)) wird nicht angezeigt")
+            log(L("Nicht stören – Push für \(String(callId.prefix(8))) wird nicht angezeigt"))
             CallCenter.shared.reportEnded(callId: callId, failed: false)
             CallCenter.shared.forget(callId: callId)
             return
@@ -1130,7 +1130,7 @@ final class SIPManager: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.pushPending.removeValue(forKey: callId) != nil, self.entries[callId] == nil else { return }
-                self.log("Kein INVITE zum Push \(callId.prefix(8)) – Anruf beendet")
+                self.log(L("Kein INVITE zum Push \(String(callId.prefix(8))) – Anruf beendet"))
                 CallCenter.shared.reportEnded(callId: callId, failed: false)
                 CallCenter.shared.forget(callId: callId)
             }
@@ -1162,12 +1162,12 @@ final class SIPManager: ObservableObject {
                 if signOff { if entries.isEmpty { applyAccount() } else { applyAfterCalls = true; _ = telrisesip_unregister() } }
                 return
             }
-            if registration != .ok { log("Registrierung: Ok \(e.text)") }
+            if registration != .ok { log(L("Registrierung: Ok \(e.text)")) }
             hauptFehler = 0
             zweitWaehlen(false)
             registration = .ok
         case TELRISESIP_REGISTER_FAIL:
-            log("Registrierung: Failed \(e.text)")
+            log(L("Registrierung: Failed \(e.text)"))
             registration = .failed(e.text)
             if !(e.text.prefix(3).allSatisfy(\.isNumber) && e.text.count >= 3) { hauptWeg() }
             // Keine SIP-Antwort, sondern ein Verbindungsfehler (Kamailio startet neu, Netz weg: "Connection refused [61]",
@@ -1182,7 +1182,7 @@ final class SIPManager: ObservableObject {
                     MainActor.assumeIsolated {
                         guard let self else { return }
                         self.connectRetry = nil
-                        self.log("Erneuter Anmeldeversuch (Verbindungsfehler)")
+                        self.log(L("Erneuter Anmeldeversuch (Verbindungsfehler)"))
                         // Nach einem Verbindungsfehler die Verbindungen verwerfen: telrisesip_register allein schrieb
                         // nach dem Aufwachen durch den Push wieder in die tote TLS-Verbindung („Broken pipe“)
                         // (nicht, solange über den Zweitserver telefoniert wird: das risse auch dessen Verbindung ab)
@@ -1193,12 +1193,12 @@ final class SIPManager: ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
             }
         case TELRISESIP_REGISTER2_OK:
-            if !zweitAngemeldet { log("Zweitserver: angemeldet") }
+            if !zweitAngemeldet { log(L("Zweitserver: angemeldet")) }
             zweitAngemeldet = true
             ClientAPI.zweitserver(angemeldet: true, zuerst: zweitAktiv)
             if case .failed = registration { hauptWeg() } else if hauptFehler >= 2 { hauptWeg() }
         case TELRISESIP_REGISTER2_FAIL:
-            if zweitAngemeldet { log("Zweitserver: \(e.text)") }
+            if zweitAngemeldet { log(L("Zweitserver: \(e.text)")) }
             zweitAngemeldet = false
             if zweitAktiv { zweitWaehlen(false); registration = .failed(L("kein Server erreichbar")) }
             ClientAPI.zweitserver(angemeldet: false, zuerst: false)
@@ -1257,7 +1257,7 @@ final class SIPManager: ObservableObject {
                 // Kurz warten, bis die CME ihr re-INVITE zur Gegenstelle abgeschlossen hat
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                     guard let self, self.call(withId: id) != nil, !telrisesip_call_video(id) else { return }
-                    self.log("Übernommen ohne Video – Video nachfordern")
+                    self.log(L("Übernommen ohne Video – Video nachfordern"))
                     self.setVideo(callId: id, enabled: true)
                 }
             }

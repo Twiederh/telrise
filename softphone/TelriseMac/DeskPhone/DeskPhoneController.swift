@@ -126,7 +126,7 @@ final class DeskPhoneController: ObservableObject {
             self.busy = false
             if !r.isOK { onFail?() }
             self.lastResult = "\(label): \(r.message)"
-            SIPManager.shared.log("Tischtelefon – \(self.lastResult)")
+            SIPManager.shared.log(L("Tischtelefon – \(self.lastResult)"))
         }
     }
 
@@ -153,7 +153,7 @@ final class DeskPhoneController: ObservableObject {
                 guard let self else { return }
                 self.subId = nil
                 self.subscriptionState = L("Beendet (\(why))")
-                sip.log("Statusabo: beendet (\(why)) – erneuere in 30 s")
+                sip.log(L("Statusabo: beendet (\(why)) – erneuere in 30 s"))
                 let item = DispatchWorkItem { MainActor.assumeIsolated { self.startMonitoring() } }
                 self.retry = item
                 DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: item)
@@ -173,13 +173,13 @@ final class DeskPhoneController: ObservableObject {
         if text == lastNotifyBody, !text.isEmpty { return }
         lastNotifyBody = text
         guard !text.isEmpty else {
-            SIPManager.shared.log("Statusabo: NOTIFY ohne Inhalt")
+            SIPManager.shared.log(L("Statusabo: NOTIFY ohne Inhalt"))
             return
         }
         let new = DialogInfoParser.parse(text)
         if new.state == .unknown {
             let snippet = text.replacingOccurrences(of: "\n", with: " ").prefix(300)
-            SIPManager.shared.log("Statusabo: NOTIFY nicht auswertbar: \(snippet)")
+            SIPManager.shared.log(L("Statusabo: NOTIFY nicht auswertbar: \(snippet)"))
         }
         handle(new)
     }
@@ -190,7 +190,7 @@ final class DeskPhoneController: ObservableObject {
         // Gespräch nach Wahl vom Mac beendet
         if old.state == .busy, new.state == .idle { setPendingDial(nil) }
         status = new          // Call-Toast (ToastController) beobachtet den Status
-        SIPManager.shared.log("Tischtelefon \(settings.deskPhoneExtension): \(new.state.label) \(new.remoteNumber ?? "")")
+        SIPManager.shared.log(L("Tischtelefon \(settings.deskPhoneExtension): \(new.state.label) \(new.remoteNumber ?? "")"))
         CallHistory.shared.deskPhone(old: old, new: new)
     }
 }

@@ -65,9 +65,9 @@ final class HeldCallNotifications: NSObject, ObservableObject {
             do {
                 try await ClientAPI.registerPush(device: device, token: token, env: env)
                 self.sentFor = key
-                SIPManager.shared.log("Mitteilungen: Push-Token an telrise gemeldet (\(env))")
+                SIPManager.shared.log(L("Mitteilungen: Push-Token an telrise gemeldet (\(env))"))
             } catch {
-                SIPManager.shared.log("Mitteilungen: Push-Token nicht gemeldet: \(error.localizedDescription)")
+                SIPManager.shared.log(L("Mitteilungen: Push-Token nicht gemeldet: \(error.localizedDescription)"))
                 // ohne Token kommt keine Mitteilung an: weiter versuchen
                 self.wiederholung?.cancel()
                 self.wiederholung = Task { @MainActor in

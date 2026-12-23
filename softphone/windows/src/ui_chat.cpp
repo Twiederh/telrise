@@ -274,7 +274,7 @@ void MarkiereGelesen()
 				return;
 			g_gemeldet.erase(mit);
 			if (!err.empty()) {   // lokal nichts ändern: die Nachricht bleibt ungelesen
-				Log("Chat: gelesen melden fehlgeschlagen (" + err + ")");
+				Log(TF("Chat: gelesen melden fehlgeschlagen ({0})", { err }));
 				return;
 			}
 			g_m.GelesenBestaetigt(mit, bis);
@@ -340,7 +340,7 @@ void LadenFertig(int gen, bool ok, const std::string &f, const std::vector<Seite
 		g_fehler.clear();
 	} else {
 		g_fehler = W(f);
-		Log("Chat: Laden fehlgeschlagen (" + f + ")");
+		Log(TF("Chat: Laden fehlgeschlagen ({0})", { f }));
 	}
 	Anzeigen();
 	MarkiereGelesen();
@@ -431,7 +431,7 @@ void SendenAnfordern()
 		bool ok = r.ok() && ParseGesendet(r.body, m);
 		std::string err = ok ? "" : (r.error.empty() ? T("Antwort von telrise nicht lesbar") : r.error);
 		if (ok)
-			Log("Chat: gesendet an " + (IstAdresse(an) ? std::string("eine Adresse") : an) + " (" + std::to_string(zeichen) + " Zeichen)");   // nie der Text
+			Log(TF("Chat: gesendet an {0} ({1} Zeichen)", { (IstAdresse(an) ? std::string(T("eine Adresse")) : an), std::to_string(zeichen) }));   // nie der Text
 		RunOnMain([an, t, gen, ok, m, err] {
 			if (gen != g_gen)
 				return;

@@ -283,7 +283,7 @@ final class ToastController: ObservableObject {
 
     func hangup() {
         guard let t = toast else { return }
-        sip.log("Auflegen (Knopf): \(t.key.prefix(8))")
+        sip.log(L("Auflegen (Knopf): \(String(t.key.prefix(8)))"))
         switch t.source {
         case .softphone(let id): sip.terminate(callId: id)
         case .deskPhone: desk.hangup()

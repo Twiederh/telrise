@@ -249,7 +249,7 @@ bool SaveAndApply()
 		g_sip.SetAudioDevices(mic.empty() ? "default" : mic, spk.empty() ? "default" : spk);
 	if (camChanged)
 		g_sip.SetVideoDevice(cam);
-	Log("Einstellungen gespeichert");
+	Log(T("Einstellungen gespeichert"));
 	g_sip.Provision(true);
 	UpdateStatus();
 	return true;

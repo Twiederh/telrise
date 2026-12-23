@@ -57,7 +57,7 @@ final class ShareBarController: ObservableObject {
         sip.ringerQuiet = true
         for c in sip.calls where c.id != shared && c.isIncoming && Self.ringing.contains(c.state) && !diverted.contains(c.id) {
             diverted.insert(c.id)
-            sip.log("Zweiter Anruf beim Bildschirmteilen (\(c.remote)): an die Voicemail")
+            sip.log(L("Zweiter Anruf beim Bildschirmteilen (\(c.remote)): an die Voicemail"))
             sip.decline(callId: c.id, toVoicemail: true)
             let who = c.displayName.isEmpty ? c.remote : "\(c.displayName) (\(c.remote))"
             showNotice(L("Anruf von \(who) an die Voicemail"))
@@ -113,7 +113,7 @@ final class ShareBarController: ObservableObject {
         let bar = sharing && layout == .bar
         ToastController.shared.suppressActive = bar
         VideoWindowController.shared.shareChanged(sharing: sharing, corner: layout == .corner)
-        if bar != (panel?.isVisible == true) { SIPManager.shared.log(bar ? "Teilen: Leiste oben" : "Teilen: Leiste aus") }
+        if bar != (panel?.isVisible == true) { SIPManager.shared.log(bar ? L("Teilen: Leiste oben") : L("Teilen: Leiste aus")) }
         if bar { present() } else { panel?.orderOut(nil); panel?.contentView = nil }
     }
 

@@ -29,15 +29,15 @@ object Klingelton {
             val neu = File(ctx.filesDir, "klingelton.neu")
             val r = TelriseApi.klingelton(s, neu)
             if (!r.ok || !neu.renameTo(datei(ctx, id))) {
-                SipCore.post("Klingelton nicht geladen: ${r.error}")
+                SipCore.post(L("Klingelton nicht geladen: {0}", r.error))
                 neu.delete()
                 return
             }
         }
         s.klingelton = id
         ctx.filesDir.listFiles { f -> f.name.startsWith("klingelton-") && f != datei(ctx, id) }?.forEach { it.delete() }
-        SipCore.post(if (id.isEmpty()) "Klingelton: wieder der des Telefons"
-                     else "Klingelton: ${info.optJSONObject("klingelton")?.optString("name")} übernommen")
+        SipCore.post(if (id.isEmpty()) L("Klingelton: wieder der des Telefons")
+                     else L("Klingelton: {0} übernommen", info.optJSONObject("klingelton")?.optString("name")))
     }
 
     /** true: Die App klingelt mit dem eigenen Ton (oder schweigt, weil das Telefon stumm ist) */
@@ -61,7 +61,7 @@ object Klingelton {
             player = p
             true
         } catch (e: Exception) {
-            SipCore.post("Klingelton nicht spielbar: ${e.message}")
+            SipCore.post(L("Klingelton nicht spielbar: {0}", e.message))
             p.release()
             anrufe.remove(callId)
             false

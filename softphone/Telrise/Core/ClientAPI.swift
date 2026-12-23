@@ -409,7 +409,7 @@ enum Provisioning {
         if s.hasTelrise, UserDefaults.standard.string(forKey: quelleKey) != s.telriseURL {
             s.zugangVerwerfen()
             ClientAPI.wegVergessen()
-            SIPManager.shared.log("Anderer Server – alte Zugangsdaten verworfen")
+            SIPManager.shared.log(L("Anderer Server – alte Zugangsdaten verworfen"))
             SIPManager.shared.applyAccount()
         }
         s.provisioningStatus = L("Wird von telrise geholt …")
@@ -449,10 +449,10 @@ enum Provisioning {
                 #if os(iOS)
                 let hatSchluessel = PushSchluessel.vorhanden
                 if !(info.pushKey ?? "").isEmpty && !hatSchluessel {
-                    SIPManager.shared.log("Push-Schlüssel nicht gespeichert")
+                    SIPManager.shared.log(L("Push-Schlüssel nicht gespeichert"))
                 } else if hatSchluessel != hatteSchluessel {
-                    SIPManager.shared.log(hatSchluessel ? "Push-Schlüssel erhalten (Anrufer verschlüsselt)"
-                                                        : "Push-Schlüssel gelöscht (telrise kennt ihn nicht mehr)")
+                    SIPManager.shared.log(hatSchluessel ? L("Push-Schlüssel erhalten (Anrufer verschlüsselt)")
+                                                        : L("Push-Schlüssel gelöscht (telrise kennt ihn nicht mehr)"))
                 }
                 HeldCallNotifications.shared.sendToken()
                 #endif
@@ -464,7 +464,7 @@ enum Provisioning {
                         ? L("Gerätename fehlt – das Gerät in telrise anlegen (Tab Anlage bzw. Softphone) und den Namen hier eintragen")
                         : L("\(s.deviceLabel) gibt es in telrise nicht als App (Tab Anlage bzw. Softphone) – nicht angemeldet")
                 }
-                SIPManager.shared.log("telrise: Einstellungen übernommen, Gateway \(info.gateway.host):\(info.gateway.port)")
+                SIPManager.shared.log(L("telrise: Einstellungen übernommen, Gateway \(info.gateway.host):\(String(info.gateway.port))"))
                 // Ohne Zugang dieses Geräts nicht mit den alten Daten anmelden (gäbe nur „unauthorized“)
                 if ohneZugang && (info.auth?.password ?? "").isEmpty {
                     SIPManager.shared.log(s.provisioningStatus)

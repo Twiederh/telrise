@@ -106,7 +106,7 @@ void Load()
 		return;
 	FILE *f = _wfopen(W(file).c_str(), L"rb");
 	if (!f) {
-		Log("Kontakte: " + file + " nicht lesbar");
+		Log(TF("Kontakte: {0} nicht lesbar", { file }));
 		return;
 	}
 	std::string text;
@@ -185,7 +185,7 @@ void Load()
 			tels.push_back({ value, Label(up) });
 		}
 	}
-	Log("Kontakte: " + std::to_string(g_byNumber.size()) + " Nummern aus " + std::to_string(cards) + " Kontakten (" + file + ")");
+	Log(TF("Kontakte: {0} Nummern aus {1} Kontakten ({2})", { std::to_string(g_byNumber.size()), std::to_string(cards), file }));
 }
 
 } // namespace

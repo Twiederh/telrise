@@ -118,7 +118,7 @@ object CallNotification {
         try {
             NotificationManagerCompat.from(ctx).notify(req, n)
         } catch (e: SecurityException) {
-            SipCore.post("Benachrichtigung nicht erlaubt: ${e.message}")
+            SipCore.post(L("Benachrichtigung nicht erlaubt: {0}", e.message))
         }
     }
 
@@ -150,7 +150,7 @@ object CallNotification {
         try {
             NotificationManagerCompat.from(ctx).notify(id, n)
         } catch (e: SecurityException) {
-            SipCore.post("Benachrichtigung nicht erlaubt: ${e.message}")
+            SipCore.post(L("Benachrichtigung nicht erlaubt: {0}", e.message))
         }
     }
     private val lobbyGezeigt = HashMap<Int, Long>()
@@ -193,7 +193,7 @@ object CallNotification {
         try {
             NotificationManagerCompat.from(ctx).notify(heldId(h.callId), n)
         } catch (e: SecurityException) {
-            SipCore.post("Benachrichtigung nicht erlaubt: ${e.message}")
+            SipCore.post(L("Benachrichtigung nicht erlaubt: {0}", e.message))
         }
     }
 

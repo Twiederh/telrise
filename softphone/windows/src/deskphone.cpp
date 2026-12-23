@@ -165,7 +165,7 @@ void Run(const std::string &label, const std::string &uri, bool clearPendingOnFa
 		std::string r = Execute(s, uri);
 		RunOnMain([label, r, clearPendingOnFail] {
 			g_lastResult = label + ": " + r;
-			Log("Tischtelefon – " + g_lastResult);
+			Log(TF("Tischtelefon – {0}", { g_lastResult }));
 			if (r != "OK") {
 				if (clearPendingOnFail)
 					SetPending("");
@@ -266,8 +266,7 @@ void Handle(const DeskStatus &n)
 	if (old.state == DeskState::Busy && n.state == DeskState::Idle)
 		SetPending("");   // Gespräch nach Wahl vom PC beendet
 	g_status = n;
-	Log("Tischtelefon " + (g_settings.deskPhoneName.empty() ? g_settings.deskPhoneExtension : g_settings.deskPhoneName) + ": " + U(DeskStateLabel(n.state)) +
-	    (n.remoteNumber.empty() ? "" : " " + n.remoteNumber));
+	Log(TF("Tischtelefon {0}: {1}{2}", { (g_settings.deskPhoneName.empty() ? g_settings.deskPhoneExtension : g_settings.deskPhoneName), U(DeskStateLabel(n.state)), (n.remoteNumber.empty() ? "" : " " + n.remoteNumber) }));
 	g_sip.Changed();   // Anruf-Fenster zeigt den Zustand
 }
 
@@ -295,9 +294,9 @@ void DeskStartMonitoring()
 	int id = telrisesip_subscribe(uri.c_str(), "presence", nullptr, 3600, "Accept: application/pidf+xml\r\n");
 	if (id > 0) {
 		g_subId = id;
-		Log("Tischtelefon: Statusabo (presence) auf " + uri);
+		Log(TF("Tischtelefon: Statusabo (presence) auf {0}", { uri }));
 	} else {
-		Log("Tischtelefon: Statusabo fehlgeschlagen (" + U(ErrText(-id)) + ")");
+		Log(TF("Tischtelefon: Statusabo fehlgeschlagen ({0})", { U(ErrText(-id)) }));
 	}
 }
 
@@ -321,14 +320,14 @@ void DeskOnNotify(int subId, const std::string &body)
 		return;
 	g_lastBody = body;
 	if (body.empty()) {
-		Log("Tischtelefon: NOTIFY ohne Inhalt");
+		Log(T("Tischtelefon: NOTIFY ohne Inhalt"));
 		return;
 	}
 	DeskStatus n = Parse(body);
 	if (n.state == DeskState::Unknown) {
 		std::string snip = body.substr(0, 300);
 		std::replace(snip.begin(), snip.end(), '\n', ' ');
-		Log("Tischtelefon: NOTIFY nicht auswertbar: " + snip);
+		Log(TF("Tischtelefon: NOTIFY nicht auswertbar: {0}", { snip }));
 	}
 	Handle(n);
 }
@@ -338,7 +337,7 @@ void DeskOnSubClosed(int subId, const std::string &why)
 	if (subId != g_subId)
 		return;
 	g_subId = 0;
-	Log("Tischtelefon: Statusabo beendet (" + why + ") – erneuere in 30 s");
+	Log(TF("Tischtelefon: Statusabo beendet ({0}) – erneuere in 30 s", { why }));
 	int gen = ++g_retryGen;
 	RunInBackground([gen] {
 		Sleep(30000);

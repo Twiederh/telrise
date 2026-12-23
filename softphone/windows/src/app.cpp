@@ -239,7 +239,7 @@ static void TrayMenu()
 	DestroyMenu(m);
 	PostMessageW(g_app.hwnd, WM_NULL, 0, 0);
 	if (cmd)
-		Log("Menü: Befehl " + std::to_string(cmd));
+		Log(TF("Menü: Befehl {0}", { std::to_string(cmd) }));
 
 	switch (cmd) {
 	case ID_DIALPAD: ShowDialpad(); break;
@@ -250,7 +250,7 @@ static void TrayMenu()
 	case ID_SETTINGS: ShowSettings(); break;
 	case ID_LOG: ShowLog(); break;
 	case ID_REREGISTER:
-		Log("Neu anmelden (von Hand)");
+		Log(T("Neu anmelden (von Hand)"));
 		g_sip.Provision(true);
 		break;
 	case ID_AUTOSTART: {
@@ -331,7 +331,7 @@ static bool HandleSetupLink(const std::string &a)
 		s.provisioningStatus = T("Wird von telrise geholt …");
 		s.save();
 	}
-	Log("Einrichtung aus telrise übernommen: " + dev + " (" + ext + ")");
+	Log(TF("Einrichtung aus telrise übernommen: {0} ({1})", { dev, ext }));
 	g_sip.Provision(true);
 	return true;
 }
@@ -352,7 +352,7 @@ void HandleCommandLine(const std::wstring &arg)
 	for (char &c : klein)
 		c = (char)tolower((unsigned char)c);
 	if (klein.find_first_of("*#%") != std::string::npos || klein.find("service-uri") != std::string::npos) {
-		Log("Link mit Steuercode nicht gewählt");
+		Log(T("Link mit Steuercode nicht gewählt"));
 		return;
 	}
 	if (g_sip.reg() == RegState::Ok)
@@ -365,7 +365,7 @@ void AppNeustart()
 {
 	wchar_t exe[MAX_PATH];
 	GetModuleFileNameW(nullptr, exe, MAX_PATH);
-	Log("Neustart der App");
+	Log(T("Neustart der App"));
 	// Die neue Instanz wartet, bis diese beendet ist (main.cpp)
 	if ((INT_PTR)ShellExecuteW(nullptr, L"open", exe, L"--neustart", nullptr, SW_SHOWNORMAL) > 32)
 		PostMessageW(g_app.hwnd, WM_CLOSE, 0, 0);
@@ -419,7 +419,7 @@ static LRESULT CALLBACK MainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		return 0;
 	case WM_POWERBROADCAST:
 		if (wp == PBT_APMRESUMEAUTOMATIC) {
-			Log("Ruhezustand beendet");
+			Log(T("Ruhezustand beendet"));
 			g_sip.NetworkChanged();
 			g_sip.Provision(false);
 		}
@@ -441,16 +441,16 @@ static LRESULT CALLBACK MainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		return TRUE;
 	case WM_ENDSESSION:
 		if (wp) {
-			Log((lp & ENDSESSION_CLOSEAPP) ? "Installer beendet die App" : "Windows wird beendet");
+			Log((lp & ENDSESSION_CLOSEAPP) ? T("Installer beendet die App") : T("Windows wird beendet"));
 			Shell_NotifyIconW(NIM_DELETE, &g_nid);
 			g_sip.Shutdown();
 			PostQuitMessage(0);
 		}
 		return 0;
 	case WM_DESTROY:
-		Log("Hauptfenster wird geschlossen");
+		Log(T("Hauptfenster wird geschlossen"));
 		Shell_NotifyIconW(NIM_DELETE, &g_nid);
-		Log("Symbol entfernt");
+		Log(T("Symbol entfernt"));
 		g_sip.Shutdown();
 		PostQuitMessage(0);
 		return 0;

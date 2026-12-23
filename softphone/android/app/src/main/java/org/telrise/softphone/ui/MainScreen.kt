@@ -216,7 +216,7 @@ private fun HistoryScreen(modifier: Modifier, onPick: (String) -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text(L("Anrufliste leeren?")) },
-            confirmButton = { TextButton(onClick = { CallHistory.clear(ctx); confirmClear = false; SipCore.post("Anrufliste geleert") }) { Text(L("Leeren")) } },
+            confirmButton = { TextButton(onClick = { CallHistory.clear(ctx); confirmClear = false; SipCore.post(L("Anrufliste geleert")) }) { Text(L("Leeren")) } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(L("Abbrechen")) } },
         )
     }

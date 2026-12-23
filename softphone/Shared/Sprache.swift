@@ -2,7 +2,7 @@ import Foundation
 
 /// Sprache der Apps: Die Texte im Quelltext sind deutsch, das Englische steht in Localizable.xcstrings (Schlüssel = deutscher Text).
 /// SwiftUI übersetzt feste Texte (Text("…"), Button("…"), .help("…")) von selbst. Alles, was als String unterwegs ist, braucht L("…").
-/// Nie um Schlüssel, Werte der Schnittstelle, Dateinamen oder Protokollzeilen.
+/// Nie um Schlüssel, Werte der Schnittstelle, oder Dateinamen. Protokollzeilen ebenso: log(L("…")); Zahlen als String(port), sonst steht 5.061 da.
 func L(_ text: String.LocalizationValue) -> String { String(localized: text) }
 
 enum Sprache: String, CaseIterable, Identifiable {

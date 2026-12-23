@@ -29,7 +29,7 @@ enum Klingelton {
         if id.isEmpty {
             guard UserDefaults.standard.string(forKey: schluessel)?.isEmpty == false else { return }
             setzen("")
-            SIPManager.shared.log("Klingelton: wieder der Ton der App")
+            SIPManager.shared.log(L("Klingelton: wieder der Ton der App"))
         } else if UserDefaults.standard.string(forKey: schluessel) != id || datei == nil {
             laedt = id
             Task { @MainActor in
@@ -44,9 +44,9 @@ enum Klingelton {
                     try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: ziel.path)
                     #endif
                     setzen(id)
-                    SIPManager.shared.log("Klingelton: \(info.klingelton?.name ?? "") übernommen")
+                    SIPManager.shared.log(L("Klingelton: \(info.klingelton?.name ?? "") übernommen"))
                 } catch {
-                    SIPManager.shared.log("Klingelton nicht geladen: \(error.localizedDescription)")
+                    SIPManager.shared.log(L("Klingelton nicht geladen: \(error.localizedDescription)"))
                 }
             }
         }

@@ -163,7 +163,7 @@ object SipCore {
         Settings(appContext).doNotDisturb = on
         signOffPending = on && !regOk
         if (on) held.keys.toList().forEach { dismissHeld(it) }
-        post(if (on) "Nicht stören an – Gerät wird abgemeldet" else "Nicht stören aus – Gerät wird angemeldet")
+        post(if (on) L("Nicht stören an – Gerät wird abgemeldet") else L("Nicht stören aus – Gerät wird angemeldet"))
         notifyChange()
         bg.execute {
             if (on && started && accountActive && TelriseSipNative.nativeCallCount() > 0) TelriseSipNative.nativeUnregister()
@@ -204,7 +204,7 @@ object SipCore {
     private var neuerVersuch = 0
     private val erneut = Runnable {
         if (calls.isEmpty() && regFehler) {
-            post("Erneuter Anmeldeversuch (Verbindungsfehler)")
+            post(L("Erneuter Anmeldeversuch (Verbindungsfehler)"))
             if (Wege.zweitAktiv) bg.execute { TelriseSipNative.nativeRegister() } else neuVerbinden()
         }
     }
@@ -217,13 +217,13 @@ object SipCore {
             "g711,libg722,opus,srtp,opensles", listener
         )
         if (err != 0) {
-            post("baresip startet nicht (Fehler $err)")
+            post(L("baresip startet nicht (Fehler {0})", err))
             return
         }
         started = true
         TelriseSipNative.nativeSetTrace(true)
         TelriseSipNative.nativeSetInstance(Settings(appContext).sipInstance)
-        post("baresip gestartet")
+        post(L("baresip gestartet"))
     }
 
     private fun copyCaCert(): String? = try {
@@ -233,7 +233,7 @@ object SipCore {
         }
         file.absolutePath
     } catch (e: Exception) {
-        post("Wurzelzertifikate fehlen: ${e.message}")
+        post(L("Wurzelzertifikate fehlen: {0}", e.message))
         null
     }
 
@@ -272,7 +272,7 @@ object SipCore {
                 s.provisioningStatus = if (s.password.isEmpty())
                     N("Gerät in telrise nicht als Mobilgerät angelegt (Tab Softphone → Mobilgeräte)")
                 else N("Von telrise übernommen")
-                post("telrise: Einstellungen übernommen, Gateway ${s.gatewayHost}:${s.gatewayPort} ${s.transport}")
+                post(L("telrise: Einstellungen übernommen, Gateway {0}:{1} {2}", s.gatewayHost, s.gatewayPort, s.transport))
             } else {
                 s.provisioningStatus = r.error
                 post(r.error)
@@ -291,9 +291,9 @@ object SipCore {
         val r = TelriseApi.pushToken(s, tok)
         if (r.ok) {
             s.fcmTokenSent = tok
-            post("telrise: Push-Token gemeldet")
+            post(L("telrise: Push-Token gemeldet"))
         } else {
-            post("Push-Token melden: ${r.error}")
+            post(L("Push-Token melden: {0}", r.error))
         }
     }
 
@@ -349,7 +349,7 @@ object SipCore {
                 val isNew = !held.containsKey(h.callId)
                 held[h.callId] = h
                 if (isNew) {
-                    post("Gehalten auf ${h.holder.ifEmpty { "anderem Gerät" }}: ${h.remoteUri}")
+                    post(L("Gehalten auf {0}: {1}", h.holder.ifEmpty { L("anderem Gerät") }, h.remoteUri))
                     CallNotification.showHeld(appContext, h)
                 }
             }
@@ -379,7 +379,7 @@ object SipCore {
     fun takeOver(h: Held) {
         dismissHeld(h.callId)
         if (!hasMicPermission(appContext)) {
-            post("Mikrofon-Berechtigung fehlt – Übernehmen nicht möglich")
+            post(L("Mikrofon-Berechtigung fehlt – Übernehmen nicht möglich"))
             return
         }
         val s = Settings(appContext)
@@ -388,14 +388,14 @@ object SipCore {
         // Gegenüber mit Adresse (Webex): Video wieder anbieten, sonst geht das Bild beim Übernehmen verloren
         val video = s.video && Eingabe.istAdresse(CallNotification.displayName(h.remoteUri))
         val rep = "${h.callId};to-tag=${h.localTag};from-tag=${h.remoteTag}"
-        post("Übernehme gehaltenes Gespräch ${h.remoteUri}")
+        post(L("Übernehme gehaltenes Gespräch {0}", h.remoteUri))
         bg.execute {
             startIfNeeded()
             if (!accountActive) provisionOrApply()
             val id = TelriseSipNative.nativeDial(h.remoteUri, from, rep, video)
             main.post {
                 if (id == null) {
-                    post("Übernehmen fehlgeschlagen")
+                    post(L("Übernehmen fehlgeschlagen"))
                 } else {
                     calls[id] = Call(id, h.remoteUri, false).apply { state = N("Übernehme"); name = h.remoteName }
                     verfolgen()
@@ -409,7 +409,7 @@ object SipCore {
     private fun applyInfo(s: Settings, info: org.json.JSONObject) {
         // Nummer des Mobilgeräts in telrise geändert: übernehmen (Konto wird danach neu angelegt)
         info.optString("number").takeIf { it.isNotEmpty() && it != s.extension }?.let {
-            post("telrise: Nummer geändert ${s.extension} → $it")
+            post(L("telrise: Nummer geändert {0} → {1}", s.extension, it))
             s.extension = it
             main.post { held.clear(); notifyChange() }
         }
@@ -452,7 +452,7 @@ object SipCore {
         val s = Settings(appContext)
         if (!started) return
         if (!s.isConfigured) {
-            post("Kein Konto konfiguriert (Nebenstelle, telrise, Gerätename prüfen)")
+            post(L("Kein Konto konfiguriert (Nebenstelle, telrise, Gerätename prüfen)"))
             return
         }
         val tp = if (s.transport == "tls") "tls" else "tcp"
@@ -485,7 +485,7 @@ object SipCore {
             if (TelriseSipNative.nativeCallCount() > 0) {
                 // Konto entfernen würde das Gespräch beenden (486): nach dem Gespräch nachholen
                 applyPending = true
-                post("Kontoänderung folgt nach dem Gespräch")
+                post(L("Kontoänderung folgt nach dem Gespräch"))
                 return
             }
             TelriseSipNative.nativeRemoveAccount()
@@ -494,16 +494,16 @@ object SipCore {
         }
         val err = TelriseSipNative.nativeSetAccount(aor, uriParams, hdr, null)
         if (err != 0) {
-            post("Konto-Fehler $err")
+            post(L("Konto-Fehler {0}", err))
             return
         }
         accountActive = true
         accountKey = key
         if (aor2 != null) {
             val e2 = TelriseSipNative.nativeSetAccount2(aor2)
-            post("Zweitserver ${z.host}:${z.port}" + if (e2 != 0) " (Fehler $e2)" else "")
+            post(L("Zweitserver {0}:{1}", z.host, z.port) + if (e2 != 0) L(" (Fehler {0})", e2) else "")
         }
-        post("Konto ${s.extension}@${s.cmeHost} über ${s.gatewayHost}:${s.gatewayPort} ($tp)")
+        post(L("Konto {0}@{1} über {2}:{3} ({4})", s.extension, s.cmeHost, s.gatewayHost, s.gatewayPort, tp))
         main.post {
             regOk = false
             regFehler = false
@@ -524,11 +524,11 @@ object SipCore {
         val n = Eingabe.rein(roh)
         if (n.isEmpty()) return
         if (!hasMicPermission(appContext)) {
-            post("Mikrofon-Berechtigung fehlt – in den Android-Einstellungen erlauben")
+            post(L("Mikrofon-Berechtigung fehlt – in den Android-Einstellungen erlauben"))
             return
         }
         if (!regOk && !doNotDisturb && !Wege.zweitAktiv) {
-            post("Nicht angemeldet – Anruf nicht möglich")
+            post(L("Nicht angemeldet – Anruf nicht möglich"))
             return
         }
         val s = Settings(appContext)
@@ -547,7 +547,7 @@ object SipCore {
                 else TelriseSipNative.nativeDial(uri, null, null, mitVideo)
             main.post {
                 if (id == null) {
-                    post("Anruf fehlgeschlagen")
+                    post(L("Anruf fehlgeschlagen"))
                 } else {
                     calls[id] = Call(id, uri, false).apply { nachwahl = pin }   // SIP-Adresse: wird beim Halten an telrise gemeldet
                     setAudioMode(true)
@@ -565,7 +565,7 @@ object SipCore {
 
     fun answer(id: String) {
         if (!hasMicPermission(appContext)) {
-            post("Mikrofon-Berechtigung fehlt – Annehmen nicht möglich")
+            post(L("Mikrofon-Berechtigung fehlt – Annehmen nicht möglich"))
             return
         }
         Klingelton.stopp(id)
@@ -598,7 +598,7 @@ object SipCore {
     fun videoSchalten(id: String, an: Boolean) {
         bg.execute {
             val err = TelriseSipNative.nativeSetVideo(id, an)
-            if (err != 0) post("Video lässt sich in diesem Gespräch nicht einschalten")
+            if (err != 0) post(L("Video lässt sich in diesem Gespräch nicht einschalten"))
             main.post { abfragen() }
         }
     }
@@ -694,7 +694,7 @@ object SipCore {
             val r = TelriseApi.aufnehmen(Settings(appContext), server, an)
             main.post {
                 aufnahmeBeschaeftigt = false
-                if (!r.ok) { aufnahme = !an; post("Aufnahme: ${r.error}"); notifyChange() }
+                if (!r.ok) { aufnahme = !an; post(L("Aufnahme: {0}", r.error)); notifyChange() }
             }
         }.start()
     }
@@ -707,7 +707,7 @@ object SipCore {
         notifyChange()
         bg.execute {
             val err = TelriseSipNative.nativeRecord(c.id, f?.path)
-            if (err != 0 && an) main.post { c.datei = null; aufnahme = false; post("Aufnahme: Fehler $err"); notifyChange() }
+            if (err != 0 && an) main.post { c.datei = null; aufnahme = false; post(L("Aufnahme: Fehler {0}", err)); notifyChange() }
         }
     }
 
@@ -724,7 +724,7 @@ object SipCore {
         bg.execute {
             val err = TelriseSipNative.nativeHold(id, held, hdr)
             if (err != 0) {
-                main.post { post("Halten: Fehler $err") }
+                main.post { post(L("Halten: Fehler {0}", err)) }
                 return@execute
             }
             reportHeld(id, held, peer)
@@ -745,7 +745,7 @@ object SipCore {
         if (held) {
             val tags = TelriseSipNative.nativeCallTags(id)?.split(' ')
             if (tags == null || tags.size < 2) {
-                post("Halten melden: keine Dialog-Tags")
+                post(L("Halten melden: keine Dialog-Tags"))
                 return
             }
             localTag = tags[0]
@@ -753,7 +753,7 @@ object SipCore {
         }
         Thread {
             val r = TelriseApi.reportHeld(s, held, id, localTag, remoteTag, peer, "")
-            if (!r.ok) post("Halten melden: ${r.error}")
+            if (!r.ok) post(L("Halten melden: {0}", r.error))
         }.start()
     }
 
@@ -764,10 +764,10 @@ object SipCore {
             if (s.voicemail.isNotEmpty()) {
                 val err = TelriseSipNative.nativeRedirect(id, "sip:${s.voicemail}@${s.cmeHost}")
                 if (err == 0) {
-                    post("An Voicemail umgeleitet (${s.voicemail})")
+                    post(L("An Voicemail umgeleitet ({0})", s.voicemail))
                     return@execute
                 }
-                post("Umleiten an Voicemail fehlgeschlagen ($err) – lehne mit besetzt ab")
+                post(L("Umleiten an Voicemail fehlgeschlagen ({0}) – lehne mit besetzt ab", err))
             }
             TelriseSipNative.nativeHangup(id, 486)
         }
@@ -828,7 +828,7 @@ object SipCore {
                     bg.execute { applyAccount() }
                 }
                 regStand = if (doNotDisturb) DND else N("Angemeldet ({0})") to Settings(appContext).extension
-                post("Angemeldet: ${text.orEmpty()}")
+                post(L("Angemeldet: {0}", text.orEmpty()))
             }
             TelriseSipNative.REGISTER_FAIL -> {
                 regOk = false
@@ -841,7 +841,7 @@ object SipCore {
                     main.removeCallbacks(erneut)
                     main.postDelayed(erneut, minOf(60_000L, 5_000L shl minOf(neuerVersuch++, 4)))
                 }
-                post("Anmeldung fehlgeschlagen: ${text.orEmpty()}")
+                post(L("Anmeldung fehlgeschlagen: {0}", text.orEmpty()))
             }
             TelriseSipNative.REGISTER2_OK -> if (!doNotDisturb) Wege.zweit(true)
             TelriseSipNative.REGISTER2_FAIL -> Wege.zweit(false)
@@ -857,7 +857,7 @@ object SipCore {
                 Medien.stopp()
                 // Audiomodus "Gespräch" erst beim Annehmen (answer), sonst klingelt der Ton nicht
                 CallNotification.showIncoming(appContext, id, titel(c))
-                post("Eingehender Anruf von ${peer.orEmpty()}")
+                post(L("Eingehender Anruf von {0}", peer.orEmpty()))
             }
             TelriseSipNative.CALL_OUTGOING -> calls[callId ?: return]?.state = N("Wählt")
             TelriseSipNative.CALL_RINGING -> calls[callId ?: return]?.state = N("Klingelt")
@@ -877,7 +877,7 @@ object SipCore {
             TelriseSipNative.CALL_CLOSED -> {
                 CallNotification.cancel(appContext, callId ?: return)
                 val c = calls.remove(callId)
-                post("Gespräch beendet${c?.let { " (${it.peer})" }.orEmpty()}: ${text.orEmpty()}")
+                post(L("Gespräch beendet{0}: {1}", c?.let { " (${it.peer})" }.orEmpty(), text.orEmpty()))
                 c?.let { CallHistory.add(appContext, it) }
                 // Gehalten aufgelegt: den anderen Geräten das Ende melden, sonst bleibt ihre Mitteilung
                 // „Übernehmen“ stehen (wie iOS, SIPManager beim Gesprächsende)

@@ -51,7 +51,7 @@ enum CallRouter {
         let number = clean(s)
         guard !number.isEmpty else { return }
         guard DialInput.linkAllowed(s), DialInput.linkAllowed(number) else {
-            SIPManager.shared.log("Link mit Steuercode nicht gewählt")
+            SIPManager.shared.log(L("Link mit Steuercode nicht gewählt"))
             return
         }
         SIPManager.shared.nachwahl = nachwahl.isEmpty ? nil : (number, nachwahl)
@@ -128,7 +128,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        MainActor.assumeIsolated { SIPManager.shared.log("Mitteilungen: kein Push-Token (\(error.localizedDescription))") }
+        MainActor.assumeIsolated { SIPManager.shared.log(L("Mitteilungen: kein Push-Token (\(error.localizedDescription))")) }
     }
 
     /// Stiller Push "heldEnd": Gespräch läuft wieder bzw. ist beendet – Mitteilung entfernen.

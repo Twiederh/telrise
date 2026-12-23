@@ -33,7 +33,7 @@ enum URLRouter {
             let number = scheme.hasPrefix("sip") ? s : s.filter { "0123456789*#+".contains($0) }
             guard !number.isEmpty else { return }
             guard DialInput.linkAllowed(number) else {
-                SIPManager.shared.log("Link mit Steuercode nicht gewählt")
+                SIPManager.shared.log(L("Link mit Steuercode nicht gewählt"))
                 return
             }
             SIPManager.shared.nachwahl = nachwahl.isEmpty ? nil : (number, nachwahl)

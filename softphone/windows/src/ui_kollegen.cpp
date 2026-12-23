@@ -124,7 +124,7 @@ void LadenThread()
 		std::string err;
 		if (!ok) {
 			err = r.error.empty() ? T("Antwort von telrise nicht lesbar") : r.error;
-			Log("Kollegen: " + err);
+			Log(TF("Kollegen: {0}", { err }));
 		} else {
 			g_stand = a.stand;   // nur nach Erfolg: sonst gilt ein Stand, den wir nie gesehen haben
 		}
@@ -169,7 +169,7 @@ void SetUnsichtbarAnfordern(bool an)
 	RunInBackground([an] {
 		HttpResult r = ClientAPI::SetUnsichtbar(an);
 		std::string err = r.ok() ? "" : (r.error.empty() ? T("Unsichtbar: Fehler") : r.error);
-		Log(std::string("Kollegen: unsichtbar ") + (an ? "an" : "aus") + (r.ok() ? "" : " – " + err));
+		Log(TF("Kollegen: unsichtbar {0}{1}", { (an ? T("an") : T("aus")), (r.ok() ? "" : " – " + err) }));
 		RunOnMain([an, ok = r.ok(), err] {
 			if (ok) {
 				g_fehler.clear();
@@ -196,7 +196,7 @@ void AusblendenAnfordern(int idx, bool aus)
 		HttpResult r = ClientAPI::SetAuswahl(body);
 		std::string err = r.ok() ? "" : (r.error.empty() ? T("Auswahl nicht gespeichert") : r.error);
 		if (!r.ok())
-			Log("Kollegen: " + err);
+			Log(TF("Kollegen: {0}", { err }));
 		RunOnMain([ok = r.ok(), err] {
 			if (ok) {
 				g_fehler.clear();

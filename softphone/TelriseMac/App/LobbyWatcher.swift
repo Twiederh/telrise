@@ -56,7 +56,7 @@ final class LobbyWatcher: NSObject {
                 if since > 0, r.events.isEmpty, Date().timeIntervalSince(beginn) < 1 {
                     try? await Task.sleep(for: .seconds(2))
                 }
-                if since == 0 { SIPManager.shared.log("Lobby: warte auf Mitteilungen für \(ext)") }
+                if since == 0 { SIPManager.shared.log(L("Lobby: warte auf Mitteilungen für \(ext)")) }
                 // telrise bewahrt Ereignisse 10 min auf. Nach einer längeren Lücke (Ruhezustand) kann ein "heldEnd"
                 // fehlen, der Toast bliebe sonst stehen.
                 if Date().timeIntervalSince(lastOk) > 540 { SIPManager.shared.clearHeldOnLine() }
@@ -80,7 +80,7 @@ final class LobbyWatcher: NSObject {
                 }
             } catch {
                 failures += 1
-                if failures == 1 { SIPManager.shared.log("Lobby: telrise nicht erreichbar: \(error.localizedDescription)") }
+                if failures == 1 { SIPManager.shared.log(L("Lobby: telrise nicht erreichbar: \(error.localizedDescription)")) }
                 try? await Task.sleep(for: .seconds(min(60, 5 * failures)))
             }
         }
@@ -99,7 +99,7 @@ final class LobbyWatcher: NSObject {
             }
             let name = chat.name(von: m.von).isEmpty ? chat.anzeige(von: m.von) : chat.name(von: m.von)
             let text = m.text.count <= 100 ? m.text : String(m.text.prefix(100)) + "…"
-            SIPManager.shared.log("Chat: neue Nachricht von \(ChatModell.istAdresse(m.von) ? "einer Adresse" : m.von)")
+            SIPManager.shared.log(L("Chat: neue Nachricht von \(ChatModell.istAdresse(m.von) ? L("einer Adresse") : m.von)"))
             if ToastController.shared.imGespraech {
                 ToastController.shared.chatBanner(nummer: m.von, name: name, text: text, ton: false)
             } else {
@@ -117,7 +117,7 @@ final class LobbyWatcher: NSObject {
             let e = await UNUserNotificationCenter.current().notificationSettings()
             let erlaubt = e.authorizationStatus == .authorized && e.alertSetting == .enabled && e.alertStyle != .none
             if !erlaubt {
-                SIPManager.shared.log("Chat: Mitteilungen in macOS ausgeschaltet, eigenes Banner")
+                SIPManager.shared.log(L("Chat: Mitteilungen in macOS ausgeschaltet, eigenes Banner"))
                 ToastController.shared.chatBanner(nummer: m.von, name: name, text: text, ton: true)
             } else {
                 let c = UNMutableNotificationContent()
@@ -140,7 +140,7 @@ final class LobbyWatcher: NSObject {
         c.categoryIdentifier = Self.category
         c.threadIdentifier = "lobby"
         if let u = e.url { c.userInfo = ["url": u] }
-        SIPManager.shared.log("Lobby: \(e.name ?? "?") wartet in \(room)")
+        SIPManager.shared.log(L("Lobby: \(e.name ?? "?") wartet in \(room)"))
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "lobby-\(e.id)", content: c, trigger: nil))
     }
 }

@@ -41,14 +41,14 @@ object Wege {
                             val wechsel = letztesNetz != null && letztesNetz != n
                             letztesNetz = n
                             if (wechsel && aktiv) {
-                                SipCore.post("Netz gewechselt – Verbindungen werden neu aufgebaut")
+                                SipCore.post(L("Netz gewechselt – Verbindungen werden neu aufgebaut"))
                                 SipCore.neuVerbinden()
                             }
                         }
                     }
                 })
         } catch (e: Exception) {
-            SipCore.post("Netzwechsel wird nicht erkannt: ${e.message}")
+            SipCore.post(L("Netzwechsel wird nicht erkannt: {0}", e.message))
         }
     }
 
@@ -70,7 +70,7 @@ object Wege {
     private fun zweitWaehlen(an: Boolean) {
         if (an != zweitAktiv) {
             zweitAktiv = an
-            SipCore.post(if (an) "Hauptserver nicht erreichbar – Anrufe über den Zweitserver" else "Hauptserver wieder erreichbar")
+            SipCore.post(if (an) L("Hauptserver nicht erreichbar – Anrufe über den Zweitserver") else L("Hauptserver wieder erreichbar"))
             SipCore.imHintergrund { TelriseSipNative.nativeUseSecond(an) }
         }
         TelriseApi.zweitserver(zweitAngemeldet, an)
@@ -101,7 +101,7 @@ object Wege {
                 val z = s.zweitserver
                 if (zweitAktiv && z != null) pruefen(z.host, z.port) { ip ->
                     if (ip == null && zweitAktiv && SipCore.calls.isEmpty()) {
-                        SipCore.post("Zweitserver ${z.host} nicht erreichbar")
+                        SipCore.post(L("Zweitserver {0} nicht erreichbar", z.host))
                         SipCore.neuVerbinden()
                     }
                 }
@@ -166,7 +166,7 @@ object Wege {
         if (ip == ausweichIP || SipCore.calls.isNotEmpty()) return
         ausweichIP = ip
         val host = Settings(ctx).gatewayHost
-        SipCore.post(if (ip != null) "$host antwortet nicht – Anmeldung über $name ($ip)" else "$host wieder direkt")
+        SipCore.post(if (ip != null) L("{0} antwortet nicht – Anmeldung über {1} ({2})", host, name, ip) else L("{0} wieder direkt", host))
         SipCore.imHintergrund {
             TelriseSipNative.nativeSetHostAddr(host, ip)
             TelriseSipNative.nativeNetworkChanged()

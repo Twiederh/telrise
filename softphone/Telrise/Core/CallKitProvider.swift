@@ -91,7 +91,7 @@ final class CallKitProvider: NSObject {
             Task { @MainActor in
                 self?.sip.callKitOffen.remove(callId)
                 if let error {
-                    self?.sip.log("CallKit lehnt Anruf ab: \(error.localizedDescription)")
+                    self?.sip.log(L("CallKit lehnt Anruf ab: \(error.localizedDescription)"))
                     self?.sip.terminate(callId: callId)
                     self?.forget(callId: callId)
                 } else {
@@ -119,7 +119,7 @@ final class CallKitProvider: NSObject {
             if let error {
                 Task { @MainActor in
                     self?.pendingTakeover.removeValue(forKey: uuid)
-                    self?.sip.log("Übernehmen (CallKit): \(error.localizedDescription)")
+                    self?.sip.log(L("Übernehmen (CallKit): \(error.localizedDescription)"))
                 }
             }
         }
@@ -132,7 +132,7 @@ final class CallKitProvider: NSObject {
         let action = CXStartCallAction(call: uuid, handle: handle)
         action.isVideo = video
         controller.request(CXTransaction(action: action)) { [weak self] error in
-            if let error { Task { @MainActor in self?.sip.log("CallKit Start: \(error.localizedDescription)") } }
+            if let error { Task { @MainActor in self?.sip.log(L("CallKit Start: \(error.localizedDescription)")) } }
         }
     }
 
@@ -172,7 +172,7 @@ final class CallKitProvider: NSObject {
 
     private func request(_ action: CXAction) {
         controller.request(CXTransaction(action: action)) { [weak self] error in
-            if let error { Task { @MainActor in self?.sip.log("CallKit-Aktion: \(error.localizedDescription)") } }
+            if let error { Task { @MainActor in self?.sip.log(L("CallKit-Aktion: \(error.localizedDescription)")) } }
         }
     }
 }
@@ -223,7 +223,7 @@ extension CallKitProvider: CXProviderDelegate {
                 if self.sip.call(withId: callId) != nil {
                     self.sip.terminate(callId: callId)
                 } else {
-                    self.sip.log("Ende für unbekannten Call \(callId.prefix(8))")
+                    self.sip.log(L("Ende für unbekannten Call \(String(callId.prefix(8)))"))
                     self.sip.abgelehnt[callId] = Date()
                 }
                 self.forget(callId: callId)

@@ -16,7 +16,7 @@ import java.util.Locale
 /**
  * Text in der Sprache der App. Die Texte im Quelltext sind deutsch, Übersetzungen stehen in assets/sprachen/<kürzel>.json
  * (Schlüssel = deutscher Text, {0} {1} = Werte). Fehlt einer, erscheint der deutsche. Unter Compose zeichnet sich die
- * Oberfläche beim Umschalten von selbst neu. Nie um Schlüssel, Werte der Schnittstelle, Dateinamen oder Protokollzeilen.
+ * Oberfläche beim Umschalten von selbst neu. Nie um Schlüssel, Werte der Schnittstelle oder Dateinamen. Protokollzeilen (SipCore.post) ebenso.
  * Fehlendes findet tools/sprachen/android.py.
  */
 fun L(text: String, vararg werte: Any?): String {

@@ -109,7 +109,7 @@ fun KollegenScreen(modifier: Modifier, onNachricht: (String) -> Unit) {
             TextButton(modifier = Modifier.padding(horizontal = 8.dp), onClick = {
                 val base = TelriseApi.baseUrl(Settings(ctx))
                 try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base/me"))) } catch (e: Exception) {
-                    SipCore.post("Benutzerseite lässt sich nicht öffnen")
+                    SipCore.post(L("Benutzerseite lässt sich nicht öffnen"))
                 }
             }) { Text(L("Kalender und mehr auf der Benutzerseite")) }
             HorizontalDivider()

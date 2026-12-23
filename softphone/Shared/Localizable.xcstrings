@@ -1,6 +1,54 @@
 {
   "sourceLanguage" : "de",
   "strings" : {
+    " (Fehler %@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (Fehler %@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (error %@)"
+          }
+        }
+      }
+    },
+    " (laufende Aufnahme)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (laufende Aufnahme)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " (capture running)"
+          }
+        }
+      }
+    },
+    "%@ antwortet nicht – Anmeldung über %@ (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ antwortet nicht – Anmeldung über %@ (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ does not respond – registering via %@ (%@)"
+          }
+        }
+      }
+    },
     "%@ gibt es in telrise nicht als App (Tab Anlage bzw. Softphone) – nicht angemeldet" : {
       "localizations" : {
         "de" : {
@@ -29,6 +77,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ is waiting – click to open"
+          }
+        }
+      }
+    },
+    "%@ wieder direkt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wieder direkt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ direct again"
           }
         }
       }
@@ -65,6 +129,22 @@
         }
       }
     },
+    "Abbruch-Push für %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbruch-Push für %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel push for %@"
+          }
+        }
+      }
+    },
     "Abgemeldet" : {
       "localizations" : {
         "de" : {
@@ -93,6 +173,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Decline"
+          }
+        }
+      }
+    },
+    "Abo %@ auf %@ fehlgeschlagen: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abo %@ auf %@ fehlgeschlagen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscription %@ to %@ failed: %@"
           }
         }
       }
@@ -273,6 +369,22 @@
         }
       }
     },
+    "An Voicemail umgeleitet (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An Voicemail umgeleitet (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diverted to voicemail (%@)"
+          }
+        }
+      }
+    },
     "An die Voicemail" : {
       "localizations" : {
         "de" : {
@@ -337,6 +449,22 @@
         }
       }
     },
+    "Anderer Server – alte Zugangsdaten verworfen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anderer Server – alte Zugangsdaten verworfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Different server – old access data discarded"
+          }
+        }
+      }
+    },
     "Anderes Fenster, App oder Bildschirm teilen" : {
       "localizations" : {
         "de" : {
@@ -385,6 +513,22 @@
         }
       }
     },
+    "Anmeldung läuft" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmeldung läuft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "registering"
+          }
+        }
+      }
+    },
     "Anmeldung läuft …" : {
       "localizations" : {
         "de" : {
@@ -417,6 +561,22 @@
         }
       }
     },
+    "Annehmen fehlgeschlagen: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annehmen fehlgeschlagen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answering failed: %@"
+          }
+        }
+      }
+    },
     "Anruf" : {
       "localizations" : {
         "de" : {
@@ -429,6 +589,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Call"
+          }
+        }
+      }
+    },
+    "Anruf fehlgeschlagen: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anruf fehlgeschlagen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call failed: %@"
           }
         }
       }
@@ -625,6 +801,70 @@
         }
       }
     },
+    "Audio-Sitzung %@ (CallKit)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio-Sitzung %@ (CallKit)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio session %@ (CallKit)"
+          }
+        }
+      }
+    },
+    "Audio-Sitzung: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio-Sitzung: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio session: %@"
+          }
+        }
+      }
+    },
+    "Audio-Sitzung: %@/%@, Eingang %@ " : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio-Sitzung: %@/%@, Eingang %@ "
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio session: %@/%@, input %@ "
+          }
+        }
+      }
+    },
+    "Audio-Sitzung: Modus %@: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio-Sitzung: Modus %@: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio session: mode %@: %@"
+          }
+        }
+      }
+    },
     "Audiogeräte" : {
       "localizations" : {
         "de" : {
@@ -653,6 +893,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hang up"
+          }
+        }
+      }
+    },
+    "Auflegen (Knopf): %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auflegen (Knopf): %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hang up (button): %@"
           }
         }
       }
@@ -733,6 +989,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recording only for external calls (telrise-recorder)"
+          }
+        }
+      }
+    },
+    "Aufnahme: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahme: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording: %@"
           }
         }
       }
@@ -845,6 +1117,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Run"
+          }
+        }
+      }
+    },
+    "Ausgang %@, " : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgang %@, "
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "output %@, "
           }
         }
       }
@@ -977,6 +1265,22 @@
         }
       }
     },
+    "Bildschirm teilen geht nur in einem Gespräch mit Video" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirm teilen geht nur in einem Gespräch mit Video"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing only works in a video call"
+          }
+        }
+      }
+    },
     "Bildschirm wird geteilt" : {
       "localizations" : {
         "de" : {
@@ -1057,6 +1361,166 @@
         }
       }
     },
+    "Bildschirmfreigabe beenden: Fehler %d" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfreigabe beenden: Fehler %d"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ending screen sharing: error %d"
+          }
+        }
+      }
+    },
+    "Bildschirmfreigabe beendet, wieder Kamera" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfreigabe beendet, wieder Kamera"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing ended, back to the camera"
+          }
+        }
+      }
+    },
+    "Bildschirmfreigabe geändert: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfreigabe geändert: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing changed: %@"
+          }
+        }
+      }
+    },
+    "Bildschirmfreigabe vom System beendet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfreigabe vom System beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing ended by the system"
+          }
+        }
+      }
+    },
+    "Bildschirmfreigabe: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfreigabe: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing: %@"
+          }
+        }
+      }
+    },
+    "Bildschirmfreigabe: Auswahl %@%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfreigabe: Auswahl %@%@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing: selection %@%@"
+          }
+        }
+      }
+    },
+    "Bildschirmfreigabe: Auswahl abgebrochen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfreigabe: Auswahl abgebrochen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing: selection cancelled"
+          }
+        }
+      }
+    },
+    "Bildschirmfreigabe: Auswahl ohne Gespräch verworfen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfreigabe: Auswahl ohne Gespräch verworfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing: selection without a call discarded"
+          }
+        }
+      }
+    },
+    "Bildschirmfreigabe: Fehler %d" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfreigabe: Fehler %d"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing: error %d"
+          }
+        }
+      }
+    },
+    "Bildschirmfreigabe: kein Bildschirm gefunden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirmfreigabe: kein Bildschirm gefunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing: no screen found"
+          }
+        }
+      }
+    },
     "Bitte telrise-Adresse, App-Schlüssel und Nebenstelle eintragen" : {
       "localizations" : {
         "de" : {
@@ -1101,6 +1565,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Call toast"
+          }
+        }
+      }
+    },
+    "CallKit Start: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CallKit Start: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CallKit start: %@"
+          }
+        }
+      }
+    },
+    "CallKit lehnt Anruf ab: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CallKit lehnt Anruf ab: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CallKit rejects the call: %@"
+          }
+        }
+      }
+    },
+    "CallKit-Aktion: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CallKit-Aktion: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CallKit action: %@"
+          }
+        }
+      }
+    },
+    "Chat: Mitteilungen in macOS ausgeschaltet, eigenes Banner" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat: Mitteilungen in macOS ausgeschaltet, eigenes Banner"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat: notifications are off in macOS, using our own banner"
+          }
+        }
+      }
+    },
+    "Chat: neue Nachricht von %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat: neue Nachricht von %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat: new message from %@"
           }
         }
       }
@@ -1441,6 +1985,22 @@
         }
       }
     },
+    "Ende für unbekannten Call %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende für unbekannten Call %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End for unknown call %@"
+          }
+        }
+      }
+    },
     "Endgültig löschen" : {
       "localizations" : {
         "de" : {
@@ -1469,6 +2029,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete permanently?"
+          }
+        }
+      }
+    },
+    "Erneuter Anmeldeversuch (Verbindungsfehler)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneuter Anmeldeversuch (Verbindungsfehler)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registering again (connection error)"
           }
         }
       }
@@ -1601,6 +2177,38 @@
         }
       }
     },
+    "Fensterauswahl geschlossen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fensterauswahl geschlossen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window picker closed"
+          }
+        }
+      }
+    },
+    "Fensterliste: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fensterliste: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window list: %@"
+          }
+        }
+      }
+    },
     "Fertig" : {
       "localizations" : {
         "de" : {
@@ -1645,6 +2253,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Available"
+          }
+        }
+      }
+    },
+    "Frische Verbindung zum Wählen: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frische Verbindung zum Wählen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New connection for dialling: %@"
           }
         }
       }
@@ -1709,6 +2333,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "On hold"
+          }
+        }
+      }
+    },
+    "Gehalten auf anderem Gerät: %@ (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gehalten auf anderem Gerät: %@ (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Held on another device: %@ (%@)"
           }
         }
       }
@@ -1873,6 +2513,38 @@
         }
       }
     },
+    "Gespräch fortgesetzt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespräch fortgesetzt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call resumed"
+          }
+        }
+      }
+    },
+    "Gespräch gehalten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespräch gehalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call held"
+          }
+        }
+      }
+    },
     "Gespräch lokal aufnehmen" : {
       "localizations" : {
         "de" : {
@@ -1921,6 +2593,38 @@
         }
       }
     },
+    "Halten melden: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halten melden: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reporting hold: %@"
+          }
+        }
+      }
+    },
+    "Halten melden: keine Dialog-Tags (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halten melden: keine Dialog-Tags (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reporting hold: no dialog tags (%@)"
+          }
+        }
+      }
+    },
     "Halten – auf der Shared Line an einem anderen Gerät übernehmbar" : {
       "localizations" : {
         "de" : {
@@ -1933,6 +2637,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold – can be taken over on another device of the shared line"
+          }
+        }
+      }
+    },
+    "Halten: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halten: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold: %@"
+          }
+        }
+      }
+    },
+    "Hauptserver nicht erreichbar – Anrufe über den Zweitserver" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hauptserver nicht erreichbar – Anrufe über den Zweitserver"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main server not reachable – calls go through the second server"
+          }
+        }
+      }
+    },
+    "Hauptserver wieder erreichbar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hauptserver wieder erreichbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main server reachable again"
           }
         }
       }
@@ -2157,6 +2909,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Camera on"
+          }
+        }
+      }
+    },
+    "Kein INVITE zum Push %@ – Anruf beendet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein INVITE zum Push %@ – Anruf beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No INVITE for push %@ – call ended"
+          }
+        }
+      }
+    },
+    "Kein Konto konfiguriert" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Konto konfiguriert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No account configured"
           }
         }
       }
@@ -2401,6 +3185,54 @@
         }
       }
     },
+    "Klingelton nicht geladen: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klingelton nicht geladen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ringtone not loaded: %@"
+          }
+        }
+      }
+    },
+    "Klingelton: %@ übernommen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klingelton: %@ übernommen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ringtone: %@ applied"
+          }
+        }
+      }
+    },
+    "Klingelton: wieder der Ton der App" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klingelton: wieder der Ton der App"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ringtone: the app's own again"
+          }
+        }
+      }
+    },
     "Kollegen" : {
       "localizations" : {
         "de" : {
@@ -2461,6 +3293,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Account"
+          }
+        }
+      }
+    },
+    "Konto sip:%@@%@ über " : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto sip:%@@%@ über "
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account sip:%@@%@ via "
+          }
+        }
+      }
+    },
+    "Konto wird neu angemeldet – alte Anmeldung wird zuerst beendet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto wird neu angemeldet – alte Anmeldung wird zuerst beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registering the account again – ending the old registration first"
+          }
+        }
+      }
+    },
+    "Konto-Fehler: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto-Fehler: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account error: %@"
           }
         }
       }
@@ -2545,6 +3425,22 @@
         }
       }
     },
+    "Lautsprecher: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lautsprecher: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speaker: %@"
+          }
+        }
+      }
+    },
     "Leeren" : {
       "localizations" : {
         "de" : {
@@ -2605,6 +3501,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Light"
+          }
+        }
+      }
+    },
+    "Link mit Steuercode nicht gewählt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link mit Steuercode nicht gewählt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link with a control code not dialled"
           }
         }
       }
@@ -2689,6 +3601,70 @@
         }
       }
     },
+    "Lobby: %@ wartet in %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lobby: %@ wartet in %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lobby: %@ is waiting in %@"
+          }
+        }
+      }
+    },
+    "Lobby: telrise nicht erreichbar: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lobby: telrise nicht erreichbar: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lobby: telrise not reachable: %@"
+          }
+        }
+      }
+    },
+    "Lobby: warte auf Mitteilungen für %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lobby: warte auf Mitteilungen für %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lobby: waiting for notifications for %@"
+          }
+        }
+      }
+    },
+    "Lokale Aufnahme %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokale Aufnahme %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local recording %@"
+          }
+        }
+      }
+    },
     "Lokale Aufnahme ist ausgeschaltet" : {
       "localizations" : {
         "de" : {
@@ -2717,6 +3693,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recording locally – click to stop"
+          }
+        }
+      }
+    },
+    "Lokale Aufnahme: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokale Aufnahme: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local recording: %@"
           }
         }
       }
@@ -2829,6 +3821,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notifications are switched off. You only see new messages here."
+          }
+        }
+      }
+    },
+    "Mitteilungen: Push-Token an telrise gemeldet (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen: Push-Token an telrise gemeldet (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications: push token reported to telrise (%@)"
+          }
+        }
+      }
+    },
+    "Mitteilungen: Push-Token nicht gemeldet: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen: Push-Token nicht gemeldet: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications: push token not reported: %@"
+          }
+        }
+      }
+    },
+    "Mitteilungen: kein Push-Token (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen: kein Push-Token (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications: no push token (%@)"
           }
         }
       }
@@ -2993,6 +4033,22 @@
         }
       }
     },
+    "Netz geändert (%@) – Transporte neu" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Netz geändert (%@) – Transporte neu"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network changed (%@) – renewing transports"
+          }
+        }
+      }
+    },
     "Neu anmelden" : {
       "localizations" : {
         "de" : {
@@ -3005,6 +4061,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Register again"
+          }
+        }
+      }
+    },
+    "Neu anmelden (von Hand)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu anmelden (von Hand)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Register again (manually)"
+          }
+        }
+      }
+    },
+    "Neu anmelden übersprungen: kein Konto aktiv" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu anmelden übersprungen: kein Konto aktiv"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registering again skipped: no active account"
           }
         }
       }
@@ -3089,6 +4177,22 @@
         }
       }
     },
+    "Nicht stören %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht stören %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do not disturb %@"
+          }
+        }
+      }
+    },
     "Nicht stören ausschalten" : {
       "localizations" : {
         "de" : {
@@ -3101,6 +4205,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn off do not disturb"
+          }
+        }
+      }
+    },
+    "Nicht stören – Push für %@ wird nicht angezeigt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht stören – Push für %@ wird nicht angezeigt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do not disturb – push for %@ is not shown"
           }
         }
       }
@@ -3137,6 +4257,22 @@
         }
       }
     },
+    "Nicht stören: keine Anmeldung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht stören: keine Anmeldung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "do not disturb: no registration"
+          }
+        }
+      }
+    },
     "Nicht zugestellt" : {
       "localizations" : {
         "de" : {
@@ -3149,6 +4285,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not delivered"
+          }
+        }
+      }
+    },
+    "Noch kein VoIP-Token – Anmeldung ohne Push" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch kein VoIP-Token – Anmeldung ohne Push"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No VoIP token yet – registering without push"
           }
         }
       }
@@ -3297,6 +4449,86 @@
         }
       }
     },
+    "Push für bereits beendeten Anruf %@ – beende sofort" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push für bereits beendeten Anruf %@ – beende sofort"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push for a call that has already ended %@ – ending immediately"
+          }
+        }
+      }
+    },
+    "Push nicht entschlüsselbar (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push nicht entschlüsselbar (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push cannot be decrypted (%@)"
+          }
+        }
+      }
+    },
+    "Push-Schlüssel erhalten (Anrufer verschlüsselt)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push-Schlüssel erhalten (Anrufer verschlüsselt)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push key received (caller encrypted)"
+          }
+        }
+      }
+    },
+    "Push-Schlüssel gelöscht (telrise kennt ihn nicht mehr)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push-Schlüssel gelöscht (telrise kennt ihn nicht mehr)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push key deleted (telrise no longer knows it)"
+          }
+        }
+      }
+    },
+    "Push-Schlüssel nicht gespeichert" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push-Schlüssel nicht gespeichert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push key not saved"
+          }
+        }
+      }
+    },
     "Raum öffnen" : {
       "localizations" : {
         "de" : {
@@ -3309,6 +4541,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open room"
+          }
+        }
+      }
+    },
+    "Registrierung: Failed %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registrierung: Failed %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registration: failed %@"
+          }
+        }
+      }
+    },
+    "Registrierung: Ok %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registrierung: Ok %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registration: OK %@"
           }
         }
       }
@@ -3553,6 +4817,54 @@
         }
       }
     },
+    "Statusabo: NOTIFY nicht auswertbar: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statusabo: NOTIFY nicht auswertbar: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status subscription: NOTIFY cannot be evaluated: %@"
+          }
+        }
+      }
+    },
+    "Statusabo: NOTIFY ohne Inhalt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statusabo: NOTIFY ohne Inhalt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status subscription: NOTIFY without content"
+          }
+        }
+      }
+    },
+    "Statusabo: beendet (%@) – erneuere in 30 s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statusabo: beendet (%@) – erneuere in 30 s"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status subscription: ended (%@) – renewing in 30 s"
+          }
+        }
+      }
+    },
     "Stumm" : {
       "localizations" : {
         "de" : {
@@ -3665,6 +4977,38 @@
         }
       }
     },
+    "Teilen: Leiste aus" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teilen: Leiste aus"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing: bar off"
+          }
+        }
+      }
+    },
+    "Teilen: Leiste oben" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teilen: Leiste oben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing: bar at the top"
+          }
+        }
+      }
+    },
     "Teilnehmen: %@\nGäste warten, bis der Gastgeber den Raum betritt." : {
       "localizations" : {
         "de" : {
@@ -3757,6 +5101,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Telrise Softphone"
+          }
+        }
+      }
+    },
+    "Telrise Softphone %@, baresip gestartet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise Softphone %@, baresip gestartet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise Softphone %@, baresip started"
           }
         }
       }
@@ -4001,6 +5361,22 @@
         }
       }
     },
+    "Tischtelefon %@: %@ %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tischtelefon %@: %@ %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desk phone %@: %@ %@"
+          }
+        }
+      }
+    },
     "Tischtelefon steuern" : {
       "localizations" : {
         "de" : {
@@ -4017,6 +5393,22 @@
         }
       }
     },
+    "Tischtelefon – %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tischtelefon – %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desk phone – %@"
+          }
+        }
+      }
+    },
     "Ton auch bei geöffneter Unterhaltung" : {
       "localizations" : {
         "de" : {
@@ -4029,6 +5421,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sound even when the conversation is open"
+          }
+        }
+      }
+    },
+    "Umleiten an Voicemail fehlgeschlagen: %@ – lehne mit besetzt ab" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umleiten an Voicemail fehlgeschlagen: %@ – lehne mit besetzt ab"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diverting to voicemail failed: %@ – rejecting as busy"
           }
         }
       }
@@ -4177,6 +5585,22 @@
         }
       }
     },
+    "Verbindungen neu aufgebaut, %@%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindungen neu aufgebaut, %@%@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connections renewed, %@%@"
+          }
+        }
+      }
+    },
     "Verkleinern" : {
       "localizations" : {
         "de" : {
@@ -4241,6 +5665,22 @@
         }
       }
     },
+    "Video %@: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video %@: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video %@: %@"
+          }
+        }
+      }
+    },
     "Video aus" : {
       "localizations" : {
         "de" : {
@@ -4289,6 +5729,22 @@
         }
       }
     },
+    "Video nachträglich einschalten geht nicht – Gespräch wurde ohne Video aufgebaut" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video nachträglich einschalten geht nicht – Gespräch wurde ohne Video aufgebaut"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video cannot be switched on later – the call was set up without video"
+          }
+        }
+      }
+    },
     "Videobild ausklappen" : {
       "localizations" : {
         "de" : {
@@ -4333,6 +5789,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Video conference"
+          }
+        }
+      }
+    },
+    "VoIP-Push für %@ von %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoIP-Push für %@ von %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoIP push for %@ from %@"
+          }
+        }
+      }
+    },
+    "VoIP-Token %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoIP-Token %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoIP token %@"
           }
         }
       }
@@ -4785,6 +6273,86 @@
         }
       }
     },
+    "Zweiter Anruf beim Bildschirmteilen (%@): an die Voicemail" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zweiter Anruf beim Bildschirmteilen (%@): an die Voicemail"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second call while sharing the screen (%@): to voicemail"
+          }
+        }
+      }
+    },
+    "Zweitserver %@ nicht erreichbar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zweitserver %@ nicht erreichbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second server %@ not reachable"
+          }
+        }
+      }
+    },
+    "Zweitserver %@:%@%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zweitserver %@:%@%@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second server %@:%@%@"
+          }
+        }
+      }
+    },
+    "Zweitserver: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zweitserver: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second server: %@"
+          }
+        }
+      }
+    },
+    "Zweitserver: angemeldet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zweitserver: angemeldet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second server: registered"
+          }
+        }
+      }
+    },
     "abgehend" : {
       "localizations" : {
         "de" : {
@@ -4797,6 +6365,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "outgoing"
+          }
+        }
+      }
+    },
+    "aktiv" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aktiv"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "active"
+          }
+        }
+      }
+    },
+    "an" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "an"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on"
+          }
+        }
+      }
+    },
+    "an – Gerät wird abgemeldet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "an – Gerät wird abgemeldet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on – deregistering the device"
+          }
+        }
+      }
+    },
+    "an: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "an: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "on: %@"
           }
         }
       }
@@ -4817,6 +6449,70 @@
         }
       }
     },
+    "aus" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aus"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "off"
+          }
+        }
+      }
+    },
+    "aus – Gerät wird angemeldet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aus – Gerät wird angemeldet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "off – registering the device"
+          }
+        }
+      }
+    },
+    "baresip-Start fehlgeschlagen: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "baresip-Start fehlgeschlagen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "baresip failed to start: %@"
+          }
+        }
+      }
+    },
+    "da" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "da"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "available"
+          }
+        }
+      }
+    },
     "diese Nummer" : {
       "localizations" : {
         "de" : {
@@ -4833,6 +6529,22 @@
         }
       }
     },
+    "einer Adresse" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "einer Adresse"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "an address"
+          }
+        }
+      }
+    },
     "eingehend" : {
       "localizations" : {
         "de" : {
@@ -4845,6 +6557,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "incoming"
+          }
+        }
+      }
+    },
+    "entfernt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "entfernt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "removed"
+          }
+        }
+      }
+    },
+    "fehlt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fehlt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "missing"
           }
         }
       }
@@ -4925,6 +6669,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "in a meeting until %@"
+          }
+        }
+      }
+    },
+    "inaktiv" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "inaktiv"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "inactive"
           }
         }
       }
@@ -5073,6 +6833,22 @@
         }
       }
     },
+    "telrise: Einstellungen übernommen, Gateway %@:%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "telrise: Einstellungen übernommen, Gateway %@:%@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "telrise: settings applied, gateway %@:%@"
+          }
+        }
+      }
+    },
     "verpasst" : {
       "localizations" : {
         "de" : {
@@ -5121,6 +6897,22 @@
         }
       }
     },
+    "Übernehme gehaltenes Gespräch %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernehme gehaltenes Gespräch %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taking over held call %@"
+          }
+        }
+      }
+    },
     "Übernehmen" : {
       "localizations" : {
         "de" : {
@@ -5137,6 +6929,22 @@
         }
       }
     },
+    "Übernehmen (CallKit): %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernehmen (CallKit): %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takeover (CallKit): %@"
+          }
+        }
+      }
+    },
     "Übernehmen – das Gespräch wird auf diesem Mac fortgesetzt" : {
       "localizations" : {
         "de" : {
@@ -5149,6 +6957,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Take over – the call continues on this Mac"
+          }
+        }
+      }
+    },
+    "Übernommen ohne Video – Video nachfordern" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernommen ohne Video – Video nachfordern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taken over without video – requesting video"
           }
         }
       }

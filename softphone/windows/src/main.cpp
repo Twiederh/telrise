@@ -89,7 +89,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
 
 	g_settings.load();
 	SpracheSetzen(g_settings.spracheGewaehlt());   // vor allen Fenstern und Threads
-	Log("Start " + g_app.buildText);
+	Log(TF("Start {0}", { g_app.buildText }));
 	RegisterUrlHandlers();
 	ApplyAutostart(g_settings.autostart);
 

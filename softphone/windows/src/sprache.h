@@ -3,7 +3,7 @@
 //   Neuer Text:     T(L"…") bzw. T("…") schreiben und in sprache_en.inc eintragen.
 //   Platzhalter:    TF(L"Löschen: {0}", { wert })
 //   Weitere Sprache: sprache_<kürzel>.inc anlegen (Kopie von sprache_en.inc) und in sprache.cpp in kSprachen eintragen.
-// Protokollzeilen (Log) bleiben deutsch.
+// Protokollzeilen ebenso: Log(TF("Halten: {0}", { text })).
 #pragma once
 #include <initializer_list>
 #include <string>

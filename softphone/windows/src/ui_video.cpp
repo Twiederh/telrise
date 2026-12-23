@@ -469,7 +469,7 @@ void Hide()
 	bool was = IsWindowVisible(g_win);
 	ShowWindow(g_win, SW_HIDE);
 	if (was)
-		Log("Videofenster zu");
+		Log(T("Videofenster zu"));
 	if (was)
 		ToastUpdate();   // Anruf-Fenster übernimmt wieder
 }
@@ -604,7 +604,7 @@ void Show(const Call &c)
 	Layout();
 	bool wasVisible = IsWindowVisible(g_win);
 	if (!wasVisible) {
-		Log("Videofenster auf: " + c.remoteURI);
+		Log(TF("Videofenster auf: {0}", { c.remoteURI }));
 		ShowWindow(g_win, SW_SHOWNORMAL);
 		SetForegroundWindow(g_win);
 	}

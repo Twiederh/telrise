@@ -153,7 +153,7 @@ void Sip::RefreshVideo(const std::string &id)
 		RunOnMain([id, v] {
 			if (Call *x = g_sip.find(id)) {
 				if (x->video != v)
-					Log(std::string("Video ") + (v ? "an" : "aus") + ": " + x->remoteURI);
+					Log(TF("Video {0}: {1}", { (v ? T("an") : T("aus")), x->remoteURI }));
 				x->video = v;
 				g_sip.Changed();
 			}
@@ -179,13 +179,13 @@ void Sip::RefreshInfo(const std::string &id)
 				return;
 			if (x->video != video) {   // die Gegenstelle hat Video zu- oder abgeschaltet
 				x->video = video;
-				Log(std::string("Video ") + (video ? "an" : "aus") + ": " + x->remoteURI);
+				Log(TF("Video {0}: {1}", { (video ? T("an") : T("aus")), x->remoteURI }));
 				g_sip.Changed();
 			}
 			if (x->info == info)
 				return;
 			x->info = info;
-			Log("Gespräch " + x->remoteURI + ": " + info);
+			Log(TF("Gespräch {0}: {1}", { x->remoteURI, info }));
 			ToastUpdate();
 		});
 	});
@@ -199,7 +199,7 @@ void Sip::Start()
 	std::string software = "Telrise Softphone/" TELRISE_BUILD_NUMBER " (Windows)";
 	int err = telrisesip_start(software.c_str(), BaresipConfig(s).c_str(), "g711,libg722,opus,srtp,wasapi", Callback, nullptr);
 	if (err) {
-		Log("baresip-Start fehlgeschlagen: " + U(ErrText(err)));
+		Log(TF("baresip-Start fehlgeschlagen: {0}", { U(ErrText(err)) }));
 		reg_ = RegState::Failed;
 		regText_ = T("baresip startet nicht");
 		Changed();
@@ -210,7 +210,7 @@ void Sip::Start()
 	telrisesip_set_video_handler(VideoOnFrame, nullptr);
 	// Feste Geräte-ID (+sip.instance): Kamailio ersetzt damit die vorige Anmeldung dieses Geräts (RFC 5626)
 	telrisesip_set_instance(s.sipInstance.c_str());
-	Log("Telrise Softphone " + g_app.buildText + ", baresip gestartet");
+	Log(TF("Telrise Softphone {0}, baresip gestartet", { g_app.buildText }));
 	StartEventPoll();
 	if (s.hasTelrise())
 		Provision(true);
@@ -224,26 +224,26 @@ void Sip::Shutdown()
 	if (!started_)
 		return;
 	started_ = false;
-	Log("Beenden: abmelden …");
+	Log(T("Beenden: abmelden …"));
 	// Wächter: Beenden muss immer klappen. Hängt das Aufräumen (baresip-Thread, Audio), Prozess hart beenden.
 	static HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
 	std::thread([] {
 		if (WaitForSingleObject(done, 5000) == WAIT_TIMEOUT) {
-			Log("Beenden hängt – Prozess wird hart beendet");
+			Log(T("Beenden hängt – Prozess wird hart beendet"));
 			TerminateProcess(GetCurrentProcess(), 1);
 		}
 	}).detach();
 	telrisesip_unsubscribe(0);
-	Log("Beenden: Abos beendet");
+	Log(T("Beenden: Abos beendet"));
 	if (accountActive_) {
 		telrisesip_unregister();
 		// Abmeldung abschicken lassen (läuft im baresip-Thread)
 		Sleep(700);
-		Log("Beenden: abgemeldet");
+		Log(T("Beenden: abgemeldet"));
 	}
 	telrisesip_stop();
 	SetEvent(done);
-	Log("Beendet");
+	Log(T("Beendet"));
 }
 
 void Sip::Provision(bool thenApply)
@@ -276,12 +276,11 @@ void Sip::Provision(bool thenApply)
 					std::lock_guard<std::mutex> l(g_settingsLock);
 					g_settings.provisioningStatus = st;
 				}
-				Log("telrise: Einstellungen übernommen, Gateway " + g_settings.gatewayHost + ":" +
-				    std::to_string(g_settings.gatewayPort) + " " + g_settings.transport);
+				Log(TF("telrise: Einstellungen übernommen, Gateway {0}:{1} {2}", { g_settings.gatewayHost, std::to_string(g_settings.gatewayPort), g_settings.transport }));
 			} else {
 				std::lock_guard<std::mutex> l(g_settingsLock);
 				g_settings.provisioningStatus = r.error;
-				Log("telrise: " + r.error);
+				Log(TF("telrise: {0}", { r.error }));
 			}
 			if (thenApply || changed || !sip.accountActive_)
 				sip.ApplyAccount();
@@ -306,7 +305,7 @@ void Sip::ApplyAccount()
 	Changed();
 	if (wasRegistered) {
 		// erst die alte Anmeldung beenden lassen, dann neu anmelden
-		Log("Konto wird neu angemeldet – alte Anmeldung wird zuerst beendet");
+		Log(T("Konto wird neu angemeldet – alte Anmeldung wird zuerst beendet"));
 		RunInBackground([generation] {
 			Sleep(3000);
 			RunOnMain([generation] {
@@ -323,7 +322,7 @@ void Sip::AddAccount()
 {
 	Settings s = SettingsCopy();
 	if (!s.isConfigured() || s.password.empty()) {
-		Log("Kein Konto konfiguriert (Nebenstelle, telrise, Gerätename prüfen)");
+		Log(T("Kein Konto konfiguriert (Nebenstelle, telrise, Gerätename prüfen)"));
 		Changed();
 		return;
 	}
@@ -356,15 +355,14 @@ void Sip::AddAccount()
 	regText_.clear();
 	int err = telrisesip_set_account(aor.c_str(), "telrise-srtp=1", hdrParams.c_str(), nullptr);
 	if (err) {
-		Log("Konto-Fehler: " + U(ErrText(err)));
+		Log(TF("Konto-Fehler: {0}", { U(ErrText(err)) }));
 		reg_ = RegState::Failed;
 		regText_ = U(ErrText(err));
 		Changed();
 		return;
 	}
 	accountActive_ = true;
-	Log("Konto sip:" + s.extensionNumber + "@" + s.cmeHost + " über " + s.gatewayHost + ":" +
-	    std::to_string(s.gatewayPort) + " (" + tp + "), Codecs " + codecs);
+	Log(TF("Konto sip:{0}@{1} über {2}:{3} ({4}), Codecs {5}", { s.extensionNumber, s.cmeHost, s.gatewayHost, std::to_string(s.gatewayPort), tp, codecs }));
 	Changed();
 }
 
@@ -372,7 +370,7 @@ void Sip::NetworkChanged()
 {
 	if (!started_)
 		return;
-	Log("Netz geändert – Transporte neu");
+	Log(T("Netz geändert – Transporte neu"));
 	RunInBackground([] { telrisesip_network_changed(); });
 }
 
@@ -383,13 +381,13 @@ void Sip::OnEvent(const SipEvent &e)
 	case TELRISESIP_REGISTER_OK:
 		reg_ = RegState::Ok;
 		regText_ = e.text;
-		Log("Angemeldet: " + e.text);
+		Log(TF("Angemeldet: {0}", { e.text }));
 		DeskStartMonitoring();   // Statusabo des Tischtelefons läuft über dieses Konto
 		break;
 	case TELRISESIP_REGISTER_FAIL:
 		reg_ = RegState::Failed;
 		regText_ = e.text;
-		Log("Anmeldung fehlgeschlagen: " + e.text);
+		Log(TF("Anmeldung fehlgeschlagen: {0}", { e.text }));
 		break;
 	case TELRISESIP_UNREGISTERED:
 		if (reg_ == RegState::Ok)
@@ -406,10 +404,10 @@ void Sip::OnEvent(const SipEvent &e)
 			n.created = time(nullptr);
 			calls_.push_back(n);
 		}
-		Log("Eingehender Anruf von " + e.peer + (e.text.empty() ? "" : " (" + e.text + ")"));
+		Log(TF("Eingehender Anruf von {0}{1}", { e.peer, (e.text.empty() ? "" : " (" + e.text + ")") }));
 		// Beim Bildschirm teilen weitere Anrufe ohne Anzeige an die Voicemail (wie am Mac)
 		if (!screenCall_.empty() && screenCall_ != e.callId) {
-			Log("Bildschirm wird geteilt – Anruf geht an die Voicemail");
+			Log(T("Bildschirm wird geteilt – Anruf geht an die Voicemail"));
 			Decline(e.callId, true);
 		}
 		break;
@@ -452,11 +450,11 @@ void Sip::OnEvent(const SipEvent &e)
 		break;
 	case TELRISESIP_CALL_CLOSED:
 		if (c) {
-			Log("Gespräch beendet: " + c->remoteURI + (e.text.empty() ? "" : " (" + e.text + ")"));
+			Log(TF("Gespräch beendet: {0}{1}", { c->remoteURI, (e.text.empty() ? "" : " (" + e.text + ")") }));
 			if (c->heldLocal)
 				ReportHeld(*c, false);
 			if (c->recording)
-				Log("Lokale Aufnahme gespeichert: " + c->recordingPath);
+				Log(TF("Lokale Aufnahme gespeichert: {0}", { c->recordingPath }));
 			if (c->id == screenCall_) {
 				screenCall_.clear();
 				screenSpec_.clear();
@@ -485,7 +483,7 @@ void Sip::OnEvent(const SipEvent &e)
 		if (c) c->heldRemote = false;
 		break;
 	case TELRISESIP_CALL_MENC:
-		Log("Verschlüsselung: " + e.text);
+		Log(TF("Verschlüsselung: {0}", { e.text }));
 		break;
 	case TELRISESIP_NOTIFY:
 		DeskOnNotify(atoi(e.callId.c_str()), e.text);
@@ -526,7 +524,7 @@ std::string Sip::PlaceCall(const std::string &number, bool video)
 	int err = idleVideo ? telrisesip_dial_idle_video(target.c_str(), nullptr, buf, sizeof(buf))
 	                    : telrisesip_dial(target.c_str(), nullptr, nullptr, offerVideo, buf, sizeof(buf));
 	if (err) {
-		Log("Anruf fehlgeschlagen: " + U(ErrText(err)));
+		Log(TF("Anruf fehlgeschlagen: {0}", { U(ErrText(err)) }));
 		TrayBalloon(T(L"Anruf fehlgeschlagen"), ErrText(err));
 		return "";
 	}
@@ -542,7 +540,7 @@ std::string Sip::PlaceCall(const std::string &number, bool video)
 	}
 	if (muted_)
 		telrisesip_mute(id.c_str(), true);
-	Log(std::string(offerVideo ? "Videoanruf an " : "Anruf an ") + target);
+	Log(TF(offerVideo ? "Videoanruf an {0}" : "Anruf an {0}", { target }));
 	Changed();
 	return id;
 }
@@ -557,7 +555,7 @@ void Sip::Accept(const std::string &id)
 	RunInBackground([id, video] {
 		int err = telrisesip_answer_video(id.c_str(), video);
 		if (err)
-			Log("Annehmen fehlgeschlagen: " + U(ErrText(err)));
+			Log(TF("Annehmen fehlgeschlagen: {0}", { U(ErrText(err)) }));
 	});
 }
 
@@ -575,10 +573,10 @@ void Sip::Decline(const std::string &id, bool toVoicemail)
 		if (toVoicemail && !vm.empty()) {
 			int err = telrisesip_redirect(id.c_str(), vm.c_str());
 			if (!err) {
-				Log("An Voicemail umgeleitet (" + vm + ")");
+				Log(TF("An Voicemail umgeleitet ({0})", { vm }));
 				return;
 			}
-			Log("Umleiten an Voicemail fehlgeschlagen: " + U(ErrText(err)) + " – lehne mit besetzt ab");
+			Log(TF("Umleiten an Voicemail fehlgeschlagen: {0} – lehne mit besetzt ab", { U(ErrText(err)) }));
 		}
 		telrisesip_hangup(id.c_str(), toVoicemail ? 486 : 603);
 	});
@@ -591,14 +589,14 @@ void Sip::SetHeld(const std::string &id, bool held)
 	std::string hdr = std::string("Call-Info: <urn:x-cisco-remotecc:") + (held ? "hold" : "resume") + ">\r\n";
 	int err = telrisesip_hold(id.c_str(), held, hdr.c_str());
 	if (err) {
-		Log("Halten: " + U(ErrText(err)));
+		Log(TF("Halten: {0}", { U(ErrText(err)) }));
 		return;
 	}
 	if (Call *c = find(id)) {
 		c->heldLocal = held;
 		ReportHeld(*c, held);
 	}
-	Log(held ? "Gespräch gehalten" : "Gespräch fortgesetzt");
+	Log(held ? T("Gespräch gehalten") : T("Gespräch fortgesetzt"));
 	Changed();
 }
 
@@ -613,7 +611,7 @@ void Sip::ReportHeld(const Call &c, bool held)
 		char buf[256] = {};
 		int err = telrisesip_call_tags(c.id.c_str(), buf, sizeof(buf));
 		if (err) {
-			Log("Halten melden: keine Dialog-Tags (" + U(ErrText(err)) + ")");
+			Log(TF("Halten melden: keine Dialog-Tags ({0})", { U(ErrText(err)) }));
 			return;
 		}
 		std::string t = buf;
@@ -627,7 +625,7 @@ void Sip::ReportHeld(const Call &c, bool held)
 	RunInBackground([held, id, localTag, remoteTag, uri, name] {
 		HttpResult r = ClientAPI::ReportHeld(held, id, localTag, remoteTag, uri, name);
 		if (!r.ok())
-			Log("Halten melden: " + r.error);
+			Log(TF("Halten melden: {0}", { r.error }));
 	});
 }
 
@@ -659,7 +657,7 @@ void Sip::TakeOver(const HeldLineCall &h)
 	DismissHeld(h.callId);
 	if (!started_ || !accountActive_)
 		return;
-	Log("Übernehme gehaltenes Gespräch " + h.remoteURI);
+	Log(TF("Übernehme gehaltenes Gespräch {0}", { h.remoteURI }));
 	std::string from = g_settings.cmeIP.empty() ? "" : "sip:" + g_settings.extensionNumber + "@" + g_settings.cmeIP;
 	std::string rep = h.callId + ";to-tag=" + h.localTag + ";from-tag=" + h.remoteTag;
 	// Gegenüber mit Adresse (name@domain, z. B. Webex): Video wieder anbieten, sonst geht das Bild beim Übernehmen
@@ -670,7 +668,7 @@ void Sip::TakeOver(const HeldLineCall &h)
 	char buf[256] = {};
 	int err = telrisesip_dial(h.remoteURI.c_str(), from.empty() ? nullptr : from.c_str(), rep.c_str(), video, buf, sizeof(buf));
 	if (err) {
-		Log("Übernehmen fehlgeschlagen: " + U(ErrText(err)));
+		Log(TF("Übernehmen fehlgeschlagen: {0}", { U(ErrText(err)) }));
 		return;
 	}
 	Call c;
@@ -699,7 +697,7 @@ void Sip::SetVideo(const std::string &id, bool on)
 	RunInBackground([id, on] {
 		int err = telrisesip_set_video(id.c_str(), on);
 		if (err)
-			Log(std::string("Video ") + (on ? "an" : "aus") + " fehlgeschlagen: " + U(ErrText(err)));
+			Log(TF("Video {0} fehlgeschlagen: {1}", { (on ? T("an") : T("aus")), U(ErrText(err)) }));
 		if (err == ENOTSUP && on)
 			// baresip legt bei Anrufen ohne Video keinen Video-Kanal an; zuschalten geht nur bei Videoanrufen
 			RunOnMain([] {
@@ -739,15 +737,15 @@ void Sip::SetLocalRecording(const std::string &id, bool on)
 	}
 	int err = telrisesip_record(id.c_str(), on ? path.c_str() : nullptr);
 	if (err) {
-		Log("Lokale Aufnahme: " + U(ErrText(err)));
+		Log(TF("Lokale Aufnahme: {0}", { U(ErrText(err)) }));
 		return;
 	}
 	if (on)
 		c->recordingPath = path;
 	else if (c->recording)
-		Log("Lokale Aufnahme gespeichert: " + c->recordingPath);
+		Log(TF("Lokale Aufnahme gespeichert: {0}", { c->recordingPath }));
 	c->recording = on;
-	Log(on ? "Lokale Aufnahme: " + path : "Lokale Aufnahme beendet");
+	Log(on ? TF("Lokale Aufnahme: {0}", { path }) : T("Lokale Aufnahme beendet"));
 	Changed();
 }
 
@@ -764,14 +762,14 @@ bool Sip::SetScreen(const std::string &id, const std::string &spec)
 	else
 		err = telrisesip_set_screen(id.c_str(), on);
 	if (err) {
-		Log(std::string("Bildschirm teilen ") + (on ? "an" : "aus") + ": " + U(ErrText(err)));
+		Log(TF("Bildschirm teilen {0}: {1}", { (on ? T("an") : T("aus")), U(ErrText(err)) }));
 		if (on)
 			TrayBalloon(T(L"Bildschirm teilen"), T(L"Geht nur in Gesprächen mit Video"));
 		return false;
 	}
 	screenCall_ = on ? id : "";
 	screenSpec_ = spec;
-	Log(on ? "Bildschirm teilen: " + spec : "Bildschirm teilen beendet – zurück zur Kamera");
+	Log(on ? TF("Bildschirm teilen: {0}", { spec }) : T("Bildschirm teilen beendet – zurück zur Kamera"));
 	Changed();
 	return true;
 }
@@ -782,7 +780,7 @@ void Sip::CheckScreenTarget()
 		return;
 	HWND w = (HWND)(uintptr_t)_strtoui64(screenSpec_.c_str() + 7, nullptr, 10);
 	if (!IsWindow(w)) {
-		Log("Geteiltes Fenster geschlossen");
+		Log(T("Geteiltes Fenster geschlossen"));
 		SetScreen(screenCall_, "");
 	}
 }
@@ -810,7 +808,7 @@ void Sip::OnAppEvent(const Json &ev)
 		held_.erase(std::remove_if(held_.begin(), held_.end(), [&](const HeldLineCall &x) { return x.callId == h.callId; }),
 		            held_.end());
 		held_.push_back(h);
-		Log("Gehalten auf " + h.holder + ": " + h.remoteURI);
+		Log(TF("Gehalten auf {0}: {1}", { h.holder, h.remoteURI }));
 		PlaySoundW(L"SystemNotification", nullptr, SND_ALIAS | SND_ASYNC | SND_NODEFAULT);
 		Changed();
 	} else if (type == "heldEnd") {

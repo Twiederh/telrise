@@ -182,7 +182,7 @@ object Chat {
                 play()
             }
         } catch (e: Exception) {
-            SipCore.post("Chat: Ton nicht möglich (${e.javaClass.simpleName})")
+            SipCore.post(L("Chat: Ton nicht möglich ({0})", e.javaClass.simpleName))
         }
     }
 
@@ -305,9 +305,9 @@ object Chat {
             .build()
         try {
             NotificationManagerCompat.from(ctx).notify(nid(von), n)
-            if (id != bisher) SipCore.post("Chat: neue Nachricht von ${if (istAdresse(von)) "einer Adresse" else von.ifEmpty { "draußen" }}")
+            if (id != bisher) SipCore.post(L("Chat: neue Nachricht von {0}", if (istAdresse(von)) L("einer Adresse") else von.ifEmpty { L("draußen") }))
         } catch (e: SecurityException) {
-            SipCore.post("Benachrichtigung nicht erlaubt: ${e.message}")
+            SipCore.post(L("Benachrichtigung nicht erlaubt: {0}", e.message))
         }
     }
 

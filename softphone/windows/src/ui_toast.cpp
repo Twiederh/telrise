@@ -533,7 +533,7 @@ void KlingeltonAbgleichen(const std::string &id, const std::string &name)
 		}
 		RunOnMain([file, name, ok, r] {
 			if (ok) g_klingelton = file;
-			Log(ok ? "Klingelton: " + name + " übernommen" : "Klingelton nicht geladen: " + r.error);
+			Log(ok ? TF("Klingelton: {0} übernommen", { name }) : TF("Klingelton nicht geladen: {0}", { r.error }));
 		});
 	});
 }

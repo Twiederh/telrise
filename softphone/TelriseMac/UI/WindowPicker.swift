@@ -29,7 +29,7 @@ final class WindowPicker: NSObject, NSWindowDelegate {
             do {
                 content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             } catch {
-                SIPManager.shared.log("Fensterliste: \(error.localizedDescription)")
+                SIPManager.shared.log(L("Fensterliste: \(error.localizedDescription)"))
                 self.noPermission()
                 return
             }

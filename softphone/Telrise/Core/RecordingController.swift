@@ -116,7 +116,7 @@ final class RecordingController: ObservableObject {
                 } catch {
                     self.isOn = !want
                     self.message = error.localizedDescription
-                    SIPManager.shared.log("Aufnahme: \(error.localizedDescription)")
+                    SIPManager.shared.log(L("Aufnahme: \(error.localizedDescription)"))
                 }
             }
         }

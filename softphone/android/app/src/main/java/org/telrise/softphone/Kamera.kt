@@ -71,12 +71,12 @@ object Kamera {
     @SuppressLint("MissingPermission")
     private fun oeffnen() {
         if (oeffnet || !gewollt) return
-        if (!erlaubt(ctx)) { SipCore.post("Kamera: Berechtigung fehlt"); return }
+        if (!erlaubt(ctx)) { SipCore.post(L("Kamera: Berechtigung fehlt")); return }
         val cm = ctx.getSystemService(CameraManager::class.java)
         try {
             val seite = if (vorn) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
             val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it)[CameraCharacteristics.LENS_FACING] == seite }
-                ?: cm.cameraIdList.firstOrNull() ?: run { SipCore.post("Keine Kamera vorhanden"); return }
+                ?: cm.cameraIdList.firstOrNull() ?: run { SipCore.post(L("Keine Kamera vorhanden")); return }
             val ch = cm.getCameraCharacteristics(id)
             val sensor = ch[CameraCharacteristics.SENSOR_ORIENTATION] ?: 0
             val front = ch[CameraCharacteristics.LENS_FACING] == CameraCharacteristics.LENS_FACING_FRONT
@@ -101,12 +101,12 @@ object Kamera {
                     oeffnet = false
                     d.close()
                     if (geraet === d) schliessen()
-                    SipCore.post("Kamera: Fehler $fehler")
+                    SipCore.post(L("Kamera: Fehler {0}", fehler))
                 }
             }, h)
         } catch (e: Exception) {
             oeffnet = false
-            SipCore.post("Kamera: ${e.message}")
+            SipCore.post(L("Kamera: {0}", e.message))
         }
     }
 
@@ -137,15 +137,15 @@ object Kamera {
                         q.addTarget(r.surface)
                         fps?.let { q[CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE] = it }
                         s.setRepeatingRequest(q.build(), null, h)
-                        SipCore.post("Kamera ${if (front) "vorn" else "hinten"}, ${w}x$ho")
+                        SipCore.post(L("Kamera {0}, {1}x{2}", if (front) L("vorn") else L("hinten"), w, ho))
                     } catch (e: Exception) {
-                        SipCore.post("Kamera: ${e.message}")
+                        SipCore.post(L("Kamera: {0}", e.message))
                     }
                 }
-                override fun onConfigureFailed(s: CameraCaptureSession) = SipCore.post("Kamera lässt sich nicht einrichten")
+                override fun onConfigureFailed(s: CameraCaptureSession) = SipCore.post(L("Kamera lässt sich nicht einrichten"))
             }, h)
         } catch (e: Exception) {
-            SipCore.post("Kamera: ${e.message}")
+            SipCore.post(L("Kamera: {0}", e.message))
         }
     }
 }

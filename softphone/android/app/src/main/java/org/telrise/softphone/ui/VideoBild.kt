@@ -127,7 +127,7 @@ private fun Vollbild(call: SipCore.Call, zu: () -> Unit) {
 fun VideoKnopf(call: SipCore.Call, size: androidx.compose.ui.unit.Dp = 64.dp) {
     val ctx = LocalContext.current
     val frage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ja ->
-        if (ja) SipCore.videoSchalten(call.id, true) else SipCore.post("Kamera: Berechtigung fehlt")
+        if (ja) SipCore.videoSchalten(call.id, true) else SipCore.post(L("Kamera: Berechtigung fehlt"))
     }
     RoundButton(if (call.sendetVideo) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
         if (call.sendetVideo) L("Video aus") else L("Video ein"),

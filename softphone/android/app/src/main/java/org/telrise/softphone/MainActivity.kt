@@ -64,7 +64,7 @@ class MainActivity : AppCompatActivity() {
             // Link (tel:, sip:, telrise://dial): nur ins Wählfeld, gewählt wird von Hand
             i.dataString?.let { l ->
                 val n = Eingabe.ausLink(l)
-                if (n != null) wahlwunsch.value = n else SipCore.post("Link lässt sich nicht wählen")
+                if (n != null) wahlwunsch.value = n else SipCore.post(L("Link lässt sich nicht wählen"))
             }
             i.action = null
             return
