@@ -204,7 +204,7 @@ window.CISCO_FELDER = (() => {
     "line/proxy": { l: "Server der Leitung", g: FEST, fest: "immer USECALLMANAGER" }, featureID: { l: "Art der Taste", g: FEST, fest: "9 = Leitung" },
     transportLayerProtocol: { l: "Transport", g: FEST, fest: "1 = TCP, 2 = UDP" }, loadInformation: { l: "Firmware", g: FEST, fest: "Karte „Telefon-Firmware“" },
     versionStamp: { l: "Stand der Datei", g: FEST, fest: "setzt telrise" }, registerWithProxy: { l: "Anmelden", g: FEST, fest: "muss „true“ sein" },
-    fullConfig: { l: "Vollständige Datei", g: FEST, fest: "immer true" }, deviceProtocol: { l: "Protokoll", g: FEST, fest: "immer SIP" }, sharedLine: { l: "Gemeinsame Leitung", g: FEST, fest: "macht die Anlage" },
+    fullConfig: { l: "Vollständige Datei", g: FEST, fest: "immer true" }, deviceProtocol: { l: "Telefonprotokoll", g: FEST, fest: "immer SIP" }, sharedLine: { l: "Gemeinsame Leitung", g: FEST, fest: "macht die Anlage" },
   };
   const info = (pfad) => {
     const t = pfad.split("/").map(x => x.replace(/\[\d+\]$/, "")), tag = t[t.length - 1];

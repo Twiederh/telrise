@@ -39,6 +39,8 @@ from urllib.parse import quote, urlsplit
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
+import sprachen
+
 # /ipphone/: XML-Dienste fuer die Telefone; nur ueber den eigenen Telefon-Port erreichbar (vvm.py prueft das)
 # /client/: Schnittstelle fuer Telrise Softphone (eigene Anmeldung mit App-Schluessel, phoneapp.py)
 OPEN_PATHS = ("/login", "/healthz", "/api/auth/info", "/auth/", "/ipphone/", "/client/", "/hooks/", "/mcp")   # /hooks/, /mcp: eigener Schlüssel
@@ -502,6 +504,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         if not enabled:
             return redirect("/")
         return send_from_directory(base_dir / "static", "login.html")
+
+    sprachen.register(app)       # /login/i18n.js und /login/sprachen/
 
     @app.get("/login/kennwort.js")
     def login_kennwort_js():     # unter /login, weil /static/ erst nach der Anmeldung geht

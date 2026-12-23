@@ -1,0 +1,31 @@
+# Sprachen der Weboberfläche
+
+Der Quelltext ist und bleibt deutsch. `static/i18n.js` tauscht die Texte beim Anzeigen gegen die Übersetzung aus
+`static/sprachen/<kürzel>.json` (deutscher Text → Übersetzung). Das gilt für Administration, Assistent, Anmeldung und
+Benutzerseite, auch für Meldungen des Servers und Rückfragen (`confirm`). Fehlt ein Text, steht er auf Deutsch da.
+
+Gewählt wird in der Kopfzeile (Cookie `telrise_sprache`), sonst gilt die Sprache des Browsers; gibt es die nicht, Englisch.
+
+## Neue Sprache
+
+Beispiel Französisch:
+
+1. `python3 tools/sprachen/auslesen.py fr > fr-neu.json` schreibt alle Texte als `{"deutsch": ""}`. Als Vorlage hilft auch `static/sprachen/en.json`.
+2. Werte übersetzen. Dazu `"@name": "Français"` (Name in der Auswahl) und `"@locale": "fr-FR"` (Datum, Uhrzeit).
+3. `python3 tools/sprachen/auslesen.py fr --eintragen fr-neu.json` prüft Platzhalter und Auszeichnungen und schreibt `static/sprachen/fr.json`.
+
+Mehr ist nicht nötig, die Sprache erscheint von selbst in der Auswahl.
+
+## Neue oder geänderte Texte
+
+Einfach deutsch schreiben. `python3 tools/sprachen/auslesen.py` zeigt, was in den Wörterbüchern fehlt; eintragen wie oben.
+`null` als Übersetzung heißt „kein Text der Oberfläche“ und landet für alle Sprachen in `ausnahmen.json`.
+
+## Schreibweise
+
+- `{0}`, `{1}` … sind eingesetzte Werte, die Reihenfolge darf sich ändern.
+- `{1:e=s}` wählt eine Endung: Steht im Deutschen „e“ (Gerät**e**), wird „s“ daraus. Mehrere: `{1:e=s,en=s}`.
+- `<b>`, `<a>`, `<code>`, `<small>` … müssen in der Übersetzung ebenso oft vorkommen.
+
+Nicht übersetzt werden Eingaben, `<pre>`, `<textarea>`, `.mono` und Elemente mit `translate="no"`.
+Grenze: Heißt ein Gerät oder Benutzer genau wie ein Text der Oberfläche (zum Beispiel „Telefon“), steht auch dort die Übersetzung; gespeichert wird immer der eigene Name.

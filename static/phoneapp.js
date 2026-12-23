@@ -59,7 +59,7 @@
       <div class="kv"><span class="muted">APNs-Schlüssel</span><span>${apns}</span></div>
       <div class="kv"><span class="muted">FCM-Schlüssel (Android)</span><span>${fcmBadge}</span></div>
       <div class="kv"><span class="muted">Im WLAN verbunden (Local Push)</span><span>${devs.length
-        ? devs.map(d => `<span class="mono">${esc(d.peer)}</span> <span class="muted">seit ${ago(d.since)}</span>`).join("<br>")
+        ? devs.map(d => `<span class="mono">${esc(d.peer)}</span> <span class="muted">${ago(d.since)}</span>`).join("<br>")
         : '<span class="muted">kein Gerät</span>'}</span></div>
       <div class="kv"><span class="muted">Letzter Anruf-Push</span><span>${lp}</span></div>
       <div class="kv"><span class="muted">Letzter APNs-Versand</span><span class="mono">${esc((r.apns || {}).last_result || "–")}</span></div>

@@ -64,7 +64,7 @@
 
   function fortschritt() {
     const a = auftrag;
-    return `<div class="msg ok"><b>${esc({ update: "Update", zurueck: "Zurück", sicherung: "Sicherung", einspielen: "Sicherung einspielen" }[a.art] || a.art || "Auftrag")}</b> (${esc(a.zustand || "wartet")})
+    return `<div class="msg ok"><b>${esc({ update: "Update", zurueck: "Zurück zur vorigen Version", sicherung: "Sicherung", einspielen: "Sicherung einspielen" }[a.art] || a.art || "Auftrag")}</b> (${esc(a.zustand || "wartet")})
       <ul style="margin:4px 0 0">${(a.schritte || []).map(s => `<li>${esc(s)}</li>`).join("")}</ul>${a.neustart ? `<div>${esc(a.neustart)}</div>` : ""}</div>`;
   }
 
