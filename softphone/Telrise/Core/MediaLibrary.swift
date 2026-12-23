@@ -289,7 +289,7 @@ struct MediaListView: View {
                 #endif
             }
             if lib.playing == item.id, let v = lib.videoPlayer {
-                VideoPlayer(player: v)
+                VideoFlaeche(player: v)
                     .frame(maxWidth: .infinity).frame(height: 240)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             }
@@ -331,3 +331,40 @@ struct MediaListView: View {
         return parts.joined(separator: " · ")
     }
 }
+
+/// Videonachricht mit den Bedienelementen des Systems. Nicht VideoPlayer aus SwiftUI: Der bindet AVKit nicht ins Programm ein, die
+/// Mac-App stürzte beim Öffnen des Videos ab (Build 1250, „getSuperclassMetadata“ in _AVKit_SwiftUI).
+#if os(macOS)
+struct VideoFlaeche: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let v = AVPlayerView()
+        v.controlsStyle = .inline
+        v.player = player
+        return v
+    }
+
+    func updateNSView(_ v: AVPlayerView, context: Context) {
+        if v.player !== player { v.player = player }
+    }
+
+    static func dismantleNSView(_ v: AVPlayerView, coordinator: ()) { v.player = nil }
+}
+#else
+struct VideoFlaeche: UIViewControllerRepresentable {
+    let player: AVPlayer
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let c = AVPlayerViewController()
+        c.player = player
+        return c
+    }
+
+    func updateUIViewController(_ c: AVPlayerViewController, context: Context) {
+        if c.player !== player { c.player = player }
+    }
+
+    static func dismantleUIViewController(_ c: AVPlayerViewController, coordinator: ()) { c.player = nil }
+}
+#endif
