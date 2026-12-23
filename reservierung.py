@@ -207,6 +207,12 @@ class Reservierungen:
             t, stimme, tempo = s.eingabe({"text": ANSAGE_TEXT})
             ki_einstellung.wav_schreiben(self.an.sounds, ANSAGE, s.fuer_telefon(s.vorlesen(t, stimme, tempo)))
 
+    def ansage_sicher(self) -> None:
+        try:
+            self.ansage()
+        except Exception as e:  # noqa: BLE001 – ohne Ansage hört der Angerufene einen Signalton
+            print(f"Reservierungen: Ansage nicht erzeugt ({type(e).__name__})", flush=True)
+
     def start(self) -> None:
         def lauf():
             while True:
@@ -270,14 +276,8 @@ def register(app, an, demo: bool = False) -> Reservierungen:
         except ValueError as e:
             return jsonify(ok=False, error=str(e)), 400
         if not demo:
-            threading.Thread(target=ansage, daemon=True, name="ansage").start()
+            threading.Thread(target=v.ansage_sicher, daemon=True, name="ansage").start()
         return jsonify(ok=True, **aussen(r))
-
-    def ansage() -> None:
-        try:
-            v.ansage()
-        except Exception as e:  # noqa: BLE001 – ohne Ansage hört der Angerufene einen Signalton
-            print(f"Reservierungen: Ansage nicht erzeugt ({type(e).__name__})", flush=True)
 
     @app.delete("/api/reservierung/<rid>")
     def res_loeschen(rid):
@@ -330,7 +330,7 @@ def register(app, an, demo: bool = False) -> Reservierungen:
         except ValueError as e:
             return jsonify(ok=False, error=str(e)), 400
         if not demo:
-            threading.Thread(target=ansage, daemon=True, name="ansage").start()
+            threading.Thread(target=v.ansage_sicher, daemon=True, name="ansage").start()
         raum, (text, _ort) = v.raum(r["raum"]), v.einladung(r)
         wege = [{"titel": "Mit Bild", "url": f"sip:{raum['adresse']}"}] if raum["adresse"] else []
         if raum["rufnummer"]:

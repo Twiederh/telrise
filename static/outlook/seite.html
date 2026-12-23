@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise-Konferenz</title>
+<script src="https://officeapis.public.onecdn.static.microsoft/1/office.js"></script>
+<script src="seite.js" defer></script>
+<style>
+  :root { color-scheme: light dark; --text: #1b1b1f; --leise: #5d5d66; --grund: #fff; --feld: #f4f4f6; --rand: #d4d4da; --akzent: #0f62c0; --rot: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --text: #f0f0f3; --leise: #a9a9b3; --grund: #1f1f23; --feld: #2b2b31; --rand: #45454e; --akzent: #7db4ff; --rot: #ff9d95; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 16px; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--grund); }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
+  p { margin: 0 0 12px; }
+  .leise { color: var(--leise); font-size: 13px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+  .raum { display: block; width: 100%; min-height: 48px; margin: 0 0 8px; padding: 8px 12px; text-align: left; background: var(--feld);
+    border: 1px solid var(--rand); border-radius: 6px; overflow-wrap: anywhere; }
+  .raum:hover:enabled { border-color: var(--akzent); }
+  .raum small { display: block; color: var(--leise); }
+  .text { background: none; border: 0; padding: 8px 0; min-height: 40px; color: var(--akzent); text-decoration: underline; }
+  label { display: block; margin: 0 0 4px; font-weight: 600; }
+  input { font: inherit; width: 100%; min-height: 40px; padding: 8px 10px; margin: 0 0 12px; color: inherit; background: var(--feld); border: 1px solid var(--rand); border-radius: 6px; }
+  .haupt { min-height: 40px; padding: 8px 16px; border: 0; border-radius: 6px; background: var(--akzent); color: var(--grund); font-weight: 600; }
+  #meldung { min-height: 21px; margin: 12px 0; }
+  #meldung.schlecht { color: var(--rot); }
+  footer { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--rand); }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-t="titel"></h1>
+  <form id="verbinden" hidden>
+    <p data-t="verbinden"></p>
+    <label for="schluessel" data-t="schluessel"></label>
+    <input id="schluessel" type="password" autocomplete="off" spellcheck="false" required>
+    <button class="haupt" type="submit" data-t="los"></button>
+  </form>
+  <section id="wahl" hidden>
+    <div id="raeume"></div>
+    <button class="text" id="entfernen" type="button" data-t="entfernen" hidden></button>
+  </section>
+  <p id="meldung" role="status" aria-live="polite"></p>
+  <footer id="fuss" hidden>
+    <p class="leise" data-t="einwahl"></p>
+    <button class="text" id="neu" type="button" data-t="neu"></button>
+    &nbsp; <button class="text" id="trennen" type="button" data-t="trennen"></button>
+  </footer>
+</main>
+</body>
+</html>
