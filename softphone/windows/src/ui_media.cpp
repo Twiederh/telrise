@@ -447,8 +447,9 @@ void MediaRefresh(bool force)
 					it.box = m["box"].s();
 					it.folder = m["folder"].s();
 					it.file = m["file"].s();
-					it.key = "vm-" + it.box + "-" + it.folder + "-" + it.file;
 					it.time = m["time"].i();
+					// mit CME vergibt Asterisk msgNNNN neu: ohne die Zeit spielte die App eine frühere Nachricht aus dem Zwischenspeicher
+					it.key = "vm-" + it.box + "-" + it.folder + "-" + it.file + "-" + std::to_string(it.time);
 					it.duration = (int)m["duration"].i();
 					it.number = m["caller"].s();
 					it.name = m["caller_name"].s();

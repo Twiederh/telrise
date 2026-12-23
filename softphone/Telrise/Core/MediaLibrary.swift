@@ -59,8 +59,9 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 do {
                     voicemails = try await ClientAPI.voicemail(ext: ext).map { m in
                         // Ohne CME ist die Kennung fest: Als gehört markiert liegt die Nachricht in einem anderen Ordner, bleibt
-                        // aber dieselbe (sonst verschwände das laufende Video aus der Zeile)
-                        Item(id: m.file.hasPrefix("msg") ? "vm-\(m.box)-\(m.folder)-\(m.file)" : "vm-\(m.box)-\(m.file)",
+                        // aber dieselbe (sonst verschwände das laufende Video aus der Zeile). Mit CME vergibt Asterisk msgNNNN neu:
+                        // Die Zeit gehört dazu, sonst spielte die App eine frühere Nachricht aus dem Zwischenspeicher
+                        Item(id: m.file.hasPrefix("msg") ? "vm-\(m.box)-\(m.folder)-\(m.file)-\(m.time)" : "vm-\(m.box)-\(m.file)",
                              kind: .voicemail(box: m.box, folder: m.folder, file: m.file),
                              number: m.caller, name: m.callerName, date: Date(timeIntervalSince1970: TimeInterval(m.time)),
                              duration: m.duration, isNew: m.isNew, hasVideo: m.video ?? false)

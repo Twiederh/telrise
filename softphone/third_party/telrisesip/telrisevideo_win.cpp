@@ -1026,6 +1026,7 @@ struct viddec_state {
 	IMFTransform *mft;
 	bool streaming;
 	UINT32 w, h;           /* sichtbare Größe */
+	UINT32 fw, fh;         /* Größe des Bildes in frame (w/h können schon die nächste sein) */
 	UINT32 aw, ah;         /* Größe des Puffers (auf 16 aufgerundet) */
 	std::vector<uint8_t> frame;   /* NV12, zuletzt dekodiert (bleibt bis zum nächsten Bild gültig) */
 	unsigned n_lost;
@@ -1164,6 +1165,8 @@ bool dec_copy(struct viddec_state *st, IMFSample *s)
 	if (p && pitch > 0) {
 		unsigned w = st->w & ~1u, h = st->h & ~1u;
 		st->frame.resize((size_t)w * h * 3 / 2);
+		st->fw = w;
+		st->fh = h;
 		uint8_t *y = st->frame.data(), *uv = y + (size_t)w * h;
 		const BYTE *suv = p + (size_t)pitch * st->ah;
 		for (unsigned r = 0; r < h; r++)
@@ -1246,7 +1249,7 @@ int dec_frame(struct viddec_state *st, struct vidframe *frame, bool *intra)
 	if (!got || st->frame.empty())
 		return 0;
 
-	unsigned w = st->w & ~1u, h = st->h & ~1u;
+	unsigned w = st->fw, h = st->fh;
 	frame->fmt = VID_FMT_NV12;
 	frame->size.w = w;
 	frame->size.h = h;

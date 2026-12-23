@@ -7,6 +7,7 @@
  */
 #include <jni.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <android/log.h>
@@ -42,9 +43,42 @@ static void jstr_done(JNIEnv *env, jstring s, const char *c)
 		(*env)->ReleaseStringUTFChars(env, s, c);
 }
 
+/* UTF-8 -> Java. NewStringUTF erwartet „modified UTF-8“: Emoji und kaputte Bytes (Namen aus dem Netz) wären falsch,
+ * mit CheckJNI bräche die App ab. Ungültiges wird U+FFFD. */
 static jstring to_jstring(JNIEnv *env, const char *s)
 {
-	return s ? (*env)->NewStringUTF(env, s) : NULL;
+	if (!s)
+		return NULL;
+	const size_t n = strlen(s);
+	jchar *z = malloc((n + 1) * sizeof(*z));
+	if (!z)
+		return NULL;
+	const unsigned char *p = (const unsigned char *)s, *ende = p + n;
+	jsize k = 0;
+	while (p < ende) {
+		uint32_t c = *p++;
+		int mehr = c < 0x80 ? 0 : c >= 0xc2 && c < 0xe0 ? 1 : c >= 0xe0 && c < 0xf0 ? 2 : c >= 0xf0 && c < 0xf5 ? 3 : -1;
+		if (mehr > 0) {
+			uint32_t w = c & (0x3f >> mehr);
+			int i = 0;
+			while (i < mehr && p + i < ende && (p[i] & 0xc0) == 0x80)
+				w = w << 6 | (p[i++] & 0x3f);
+			p += i;
+			c = i < mehr || (mehr == 2 && (w < 0x800 || (w >= 0xd800 && w < 0xe000))) ||
+				(mehr == 3 && (w < 0x10000 || w > 0x10ffff)) ? 0xfffd : w;
+		} else if (mehr < 0) {
+			c = 0xfffd;
+		}
+		if (c >= 0x10000) {
+			z[k++] = (jchar)(0xd800 + ((c - 0x10000) >> 10));
+			z[k++] = (jchar)(0xdc00 + ((c - 0x10000) & 0x3ff));
+		} else {
+			z[k++] = (jchar)c;
+		}
+	}
+	jstring j = (*env)->NewString(env, z, k);
+	free(z);
+	return j;
 }
 
 /* Ereignisse aus dem baresip-Thread an Java weiterreichen */
@@ -270,7 +304,7 @@ Java_org_telrise_softphone_sip_TelriseSipNative_nativeDial(JNIEnv *env, jclass c
 	jstr_done(env, replaces, r);
 	if (err != 0 || !buf[0])
 		return NULL;
-	return (*env)->NewStringUTF(env, buf);
+	return to_jstring(env, buf);
 }
 
 JNIEXPORT jint JNICALL
@@ -343,7 +377,7 @@ Java_org_telrise_softphone_sip_TelriseSipNative_nativeCallInfo(JNIEnv *env, jcla
 	const char *c = jstr(env, callId, &t);
 	int err = telrisesip_call_info(c, buf, sizeof(buf));
 	jstr_done(env, callId, c);
-	return err == 0 ? (*env)->NewStringUTF(env, buf) : NULL;
+	return err == 0 ? to_jstring(env, buf) : NULL;
 }
 
 JNIEXPORT jstring JNICALL
@@ -355,7 +389,7 @@ Java_org_telrise_softphone_sip_TelriseSipNative_nativeCallTags(JNIEnv *env, jcla
 	const char *c = jstr(env, callId, &t);
 	int err = telrisesip_call_tags(c, buf, sizeof(buf));
 	jstr_done(env, callId, c);
-	return err == 0 ? (*env)->NewStringUTF(env, buf) : NULL;
+	return err == 0 ? to_jstring(env, buf) : NULL;
 }
 
 JNIEXPORT jint JNICALL
@@ -501,7 +535,7 @@ Java_org_telrise_softphone_sip_TelriseSipNative_nativeDialIdleVideo(JNIEnv *env,
 	int err = telrisesip_dial_idle_video(u, f, buf, sizeof(buf));
 	jstr_done(env, uri, u);
 	jstr_done(env, fromUri, f);
-	return err == 0 && buf[0] ? (*env)->NewStringUTF(env, buf) : NULL;
+	return err == 0 && buf[0] ? to_jstring(env, buf) : NULL;
 }
 
 JNIEXPORT void JNICALL

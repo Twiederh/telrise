@@ -10,3 +10,4 @@
 - During a call the codecs are now called H.264, H.265 and G.722; the display follows the switch to H.265
 - The call window can no longer be hidden during a call (the × did not hang up, the call went on invisibly)
 - Fixed: crash when the connection to the phone system was lost while registering (e.g. VPN or network change)
+- Fixed (phone system with Cisco CME): sometimes an earlier voicemail was played instead of the new one

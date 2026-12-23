@@ -250,6 +250,10 @@ void Sip::Provision(bool thenApply)
 {
 	if (provisioning_)
 		return;
+	if (!thenApply && !calls_.empty()) {   // geänderte Zugangsdaten bauten das Konto neu auf und beendeten das Gespräch
+		provisionNachher_ = true;
+		return;
+	}
 	Settings s = SettingsCopy();
 	if (!s.hasTelrise() || s.extensionNumber.empty()) {
 		if (thenApply)

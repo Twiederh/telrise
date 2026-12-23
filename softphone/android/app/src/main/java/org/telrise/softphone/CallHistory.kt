@@ -58,7 +58,7 @@ object CallHistory {
         cache = list
         val a = JSONArray()
         for (e in list) {
-            a.put(JSONObject().put("peer", e.peer).put("in", e.incoming).put("ok", e.answered).put("t", e.time).put("s", e.seconds))
+            a.put(JSONObject().put("peer", e.peer).put("in", e.incoming).put("ok", e.answered).put("t", e.time).put("s", e.seconds).put("n", e.name))
         }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, a.toString()).apply()
     }

@@ -516,6 +516,7 @@ struct viddec_state {
 	AMediaCodec *mc;
 	bool bereit;                             /* Schlüsselbild mit SPS gesehen */
 	unsigned w, h, x, y, stride, slice;
+	unsigned fw, fh;                /* Größe des Bildes in frame (w/h können schon die nächste sein) */
 	int color;
 	uint8_t *frame;                          /* NV12, gültig bis zum nächsten Bild */
 	size_t size;
@@ -643,6 +644,8 @@ static bool dec_copy(struct viddec_state *st, const uint8_t *p, size_t len)
 		st->frame = n;
 		st->size = need;
 	}
+	st->fw = w;
+	st->fh = h;
 	for (unsigned r = 0; r < h; r++)
 		memcpy(st->frame + (size_t)r * w, p + (size_t)(r + st->y) * st->stride + st->x, w);
 	uint8_t *duv = st->frame + (size_t)w * h;
@@ -721,12 +724,12 @@ static int dec_frame(struct viddec_state *st, struct vidframe *frame, bool *intr
 	if (!got)
 		return 0;
 	frame->fmt = VID_FMT_NV12;
-	frame->size.w = st->w;
-	frame->size.h = st->h;
+	frame->size.w = st->fw;
+	frame->size.h = st->fh;
 	frame->data[0] = st->frame;
-	frame->linesize[0] = (uint16_t)st->w;
-	frame->data[1] = st->frame + (size_t)st->w * st->h;
-	frame->linesize[1] = (uint16_t)st->w;
+	frame->linesize[0] = (uint16_t)st->fw;
+	frame->data[1] = st->frame + (size_t)st->fw * st->fh;
+	frame->linesize[1] = (uint16_t)st->fw;
 	frame->data[2] = frame->data[3] = NULL;
 	return 0;
 }
