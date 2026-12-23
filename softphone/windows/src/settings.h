@@ -22,6 +22,7 @@ struct Settings {
 	std::string displayName;
 	std::string audioInputId;      // WASAPI-Geräte-ID, leer = Standard
 	std::string audioOutputId;
+	std::string sprache;           // Sprache der Oberfläche ("de", "en"), leer = wie Windows
 	bool codecG722 = true, codecPCMA = true, codecPCMU = true, codecOpus = true;
 	bool autostart = true;
 	bool videoEnabled = true;      // Videoanrufe (Kamera, H.264); aus = nur Ton, auch bei Angeboten mit Video
@@ -61,6 +62,7 @@ struct Settings {
 	long long eventsSince = 0;
 
 	void load();
+	std::string spracheGewaehlt() const;   // sprache, sonst aus der Anzeigesprache von Windows (Deutsch oder Englisch)
 	void save() const;
 	// Telefon nach Namen wählen: Adresse, Leitung und Nebenstelle folgen der Liste
 	void selectDeskPhone(const std::string &name);

@@ -17,6 +17,7 @@
 #include "sip.h"
 #include "kollegen.h"
 #include "chat.h"
+#include "sprache.h"
 #include <windowsx.h>
 #include <dwmapi.h>
 #include <algorithm>
@@ -260,11 +261,11 @@ const wchar_t *TabGlyph(int id)
 std::wstring TabLabel(int id)
 {
 	switch (id) {
-	case H_TAB_PHONE: return L"Telefon";
-	case H_TAB_HISTORY: return g_tabShort ? L"Anrufe" : L"Anrufliste";
+	case H_TAB_PHONE: return T(L"Telefon");
+	case H_TAB_HISTORY: return g_tabShort ? T(L"Anrufe") : T(L"Anrufliste");
 	case H_TAB_MEDIA: return L"Voicemail";
-	case H_TAB_KOLLEGEN: return L"Kollegen";
-	case H_TAB_CHAT: return g_tabShort ? L"Nachr." : L"Nachrichten";
+	case H_TAB_KOLLEGEN: return T(L"Kollegen");
+	case H_TAB_CHAT: return g_tabShort ? T(L"Nachr.") : T(L"Nachrichten");
 	}
 	return L"";
 }
@@ -476,7 +477,7 @@ void Paint(HWND h)
 		if (videoOk && g_hover == H_MENU)
 			Fill(dc, *mr, bgHover, Scale(8));
 		COLORREF fg = enabled ? RGB(255, 255, 255) : kDisabledText;
-		std::wstring label = st == CallBtn::Hangup ? L"Auflegen" : st == CallBtn::Redial ? L"Wahlwiederholung" : L"Anruf";
+		std::wstring label = st == CallBtn::Hangup ? T(L"Auflegen") : st == CallBtn::Redial ? T(L"Wahlwiederholung") : T(L"Anruf");
 		const wchar_t *glyph = st == CallBtn::Hangup ? L"\xE778" : L"\xE717";   // HangUp / Phone
 		// Symbol + Text mittig
 		SelectObject(dc, g_fButton);
@@ -493,13 +494,13 @@ void Paint(HWND h)
 			     DT_SINGLELINE | DT_VCENTER | DT_CENTER);   // Video (Kamera)
 		}
 		// Eigene Nummer und Status
-		std::wstring own = g_settings.extensionNumber.empty() ? L"Keine Nebenstelle eingerichtet"
-		                                                      : L"Eigene Nummer: " + W(g_settings.extensionNumber);
+		std::wstring own = g_settings.extensionNumber.empty() ? T(L"Keine Nebenstelle eingerichtet")
+		                                                      : TF(L"Eigene Nummer: {0}", { W(g_settings.extensionNumber) });
 		RECT o = { pad, cr->bottom + Scale(14), CW() - pad, cr->bottom + Scale(34) };
 		Text(dc, own, o, g_fSmall, kSub, DT_SINGLELINE | DT_CENTER | DT_END_ELLIPSIS);
-		std::wstring status = InCall() ? L"Im Gespräch – Tasten senden DTMF"
-		                    : DeskInCall() ? L"Tischtelefon im Gespräch – Tasten gehen ans Telefon"
-		                    : g_settings.deskMode && DeskActive() ? L"Wählt über das Tischtelefon · " + W(g_sip.StatusText())
+		std::wstring status = InCall() ? T(L"Im Gespräch – Tasten senden DTMF")
+		                    : DeskInCall() ? T(L"Tischtelefon im Gespräch – Tasten gehen ans Telefon")
+		                    : g_settings.deskMode && DeskActive() ? TF(L"Wählt über das Tischtelefon · {0}", { W(g_sip.StatusText()) })
 		                                                          : W(g_sip.StatusText());
 		RegState reg = g_sip.reg();
 		COLORREF dot = reg == RegState::Ok ? RGB(19, 161, 14) : reg == RegState::Failed ? kRed : RGB(234, 163, 0);
@@ -815,7 +816,7 @@ void Create()
 	g_edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 10, 10, g_pad,
 	                         (HMENU)ID_EDIT, g_app.inst, nullptr);
 	SendMessageW(g_edit, WM_SETFONT, (WPARAM)g_fEdit, TRUE);
-	SendMessageW(g_edit, EM_SETCUEBANNER, TRUE, (LPARAM)L"Nummer oder Adresse eingeben");
+	SendMessageW(g_edit, EM_SETCUEBANNER, TRUE, (LPARAM)T(L"Nummer oder Adresse eingeben"));
 	g_editProc = (WNDPROC)SetWindowLongPtrW(g_edit, GWLP_WNDPROC, (LONG_PTR)EditProc);
 	Layout();
 }

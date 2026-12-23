@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "telrisesip.h"
 #include "features.h"
+#include "sprache.h"
 #include <mmsystem.h>
 #include <algorithm>
 #include <atomic>
@@ -126,13 +127,13 @@ std::string Sip::StatusText() const
 {
 	std::string ext = g_settings.extensionNumber.empty() ? "" : " (" + g_settings.extensionNumber + ")";
 	switch (reg_) {
-	case RegState::Ok: return "Angemeldet" + ext;
-	case RegState::Progress: return "Anmeldung läuft" + ext;
-	case RegState::Failed: return "Anmeldung fehlgeschlagen: " + regText_;
+	case RegState::Ok: return T("Angemeldet") + ext;
+	case RegState::Progress: return T("Anmeldung läuft") + ext;
+	case RegState::Failed: return TF("Anmeldung fehlgeschlagen: {0}", { regText_ });
 	default:
 		if (!g_settings.hasTelrise() || g_settings.extensionNumber.empty())
-			return "Nicht eingerichtet – Einstellungen öffnen";
-		return "Nicht angemeldet" + ext;
+			return T("Nicht eingerichtet – Einstellungen öffnen");
+		return T("Nicht angemeldet") + ext;
 	}
 }
 
@@ -200,7 +201,7 @@ void Sip::Start()
 	if (err) {
 		Log("baresip-Start fehlgeschlagen: " + U(ErrText(err)));
 		reg_ = RegState::Failed;
-		regText_ = "baresip startet nicht";
+		regText_ = T("baresip startet nicht");
 		Changed();
 		return;
 	}
@@ -266,11 +267,11 @@ void Sip::Provision(bool thenApply)
 				changed = g_settings.apply(r.json);
 				KlingeltonAbgleichen(r.json["klingelton"]["id"].s(), r.json["klingelton"]["name"].s());
 				ChatAnAus(r.json["chat"].truthy());   // fehlt das Feld (älteres telrise): aus
-				std::string st = "Von telrise übernommen (" + NowText().substr(11, 5) + ")";
+				std::string st = TF("Von telrise übernommen ({0})", { NowText().substr(11, 5) });
 				if (r.json["mobile_auth"]["password"].s().empty())
 					st = g_settings.deviceLabel.empty()
-						? "Gerätename fehlt – in telrise (Tab Softphone → Mobilgeräte) anlegen und hier eintragen"
-						: g_settings.deviceLabel + " ist in telrise nicht als Mobilgerät angelegt (Tab Softphone → Mobilgeräte)";
+						? T("Gerätename fehlt – in telrise (Tab Softphone → Mobilgeräte) anlegen und hier eintragen")
+						: TF("{0} ist in telrise nicht als Mobilgerät angelegt (Tab Softphone → Mobilgeräte)", { g_settings.deviceLabel });
 				{
 					std::lock_guard<std::mutex> l(g_settingsLock);
 					g_settings.provisioningStatus = st;
@@ -467,7 +468,7 @@ void Sip::OnEvent(const SipEvent &e)
 				ContactMatch m;
 				if ((name.empty() || name == num) && ContactLookup(num, m))
 					name = m.name;
-				TrayBalloon(L"Verpasster Anruf", W(name.empty() || name == num ? num : name + " (" + num + ")"));
+				TrayBalloon(T(L"Verpasster Anruf"), W(name.empty() || name == num ? num : name + " (" + num + ")"));
 			}
 			std::string id = c->id;
 			calls_.erase(std::remove_if(calls_.begin(), calls_.end(), [&](const Call &x) { return x.id == id; }), calls_.end());
@@ -510,7 +511,7 @@ std::string Sip::PlaceCall(const std::string &number, bool video)
 		return "desk:" + n;
 	}
 	if (!started_ || !accountActive_) {
-		TrayBalloon(L"Telrise Softphone", L"Nicht angemeldet – Anruf nicht möglich");
+		TrayBalloon(L"Telrise Softphone", T(L"Nicht angemeldet – Anruf nicht möglich"));
 		return "";
 	}
 	std::string target = n.find('@') != std::string::npos ? n : "sip:" + n + "@" + g_settings.cmeHost;
@@ -526,7 +527,7 @@ std::string Sip::PlaceCall(const std::string &number, bool video)
 	                    : telrisesip_dial(target.c_str(), nullptr, nullptr, offerVideo, buf, sizeof(buf));
 	if (err) {
 		Log("Anruf fehlgeschlagen: " + U(ErrText(err)));
-		TrayBalloon(L"Anruf fehlgeschlagen", ErrText(err));
+		TrayBalloon(T(L"Anruf fehlgeschlagen"), ErrText(err));
 		return "";
 	}
 	lastDialed = n;
@@ -702,8 +703,7 @@ void Sip::SetVideo(const std::string &id, bool on)
 		if (err == ENOTSUP && on)
 			// baresip legt bei Anrufen ohne Video keinen Video-Kanal an; zuschalten geht nur bei Videoanrufen
 			RunOnMain([] {
-				TrayBalloon(L"Video", L"Dieses Gespräch wurde ohne Video aufgebaut. Video lässt sich nur in "
-				                      L"Videoanrufen einschalten (Kamera-Knopf neben „Anruf“).");
+				TrayBalloon(L"Video", T(L"Dieses Gespräch wurde ohne Video aufgebaut. Video lässt sich nur in Videoanrufen einschalten (Kamera-Knopf neben „Anruf“)."));
 			});
 		// Die Antwort der Gegenstelle kommt erst mit dem re-INVITE; danach den Stand neu holen
 		Sleep(1500);
@@ -766,7 +766,7 @@ bool Sip::SetScreen(const std::string &id, const std::string &spec)
 	if (err) {
 		Log(std::string("Bildschirm teilen ") + (on ? "an" : "aus") + ": " + U(ErrText(err)));
 		if (on)
-			TrayBalloon(L"Bildschirm teilen", L"Geht nur in Gesprächen mit Video");
+			TrayBalloon(T(L"Bildschirm teilen"), T(L"Geht nur in Gesprächen mit Video"));
 		return false;
 	}
 	screenCall_ = on ? id : "";
@@ -824,7 +824,7 @@ void Sip::OnAppEvent(const Json &ev)
 	} else if (type == "chat") {
 		ChatLaden();   // Ereignis ohne Inhalt: nur „es gibt Neues“, die App holt es selbst
 	} else if (type == "lobby") {
-		TrayBalloon(W("Lobby " + ev["room"].s()), W(ev["name"].s("Jemand") + " wartet"));
+		TrayBalloon(W("Lobby " + ev["room"].s()), W(TF("{0} wartet", { ev["name"].s(T("Jemand")) })));
 	}
 }
 

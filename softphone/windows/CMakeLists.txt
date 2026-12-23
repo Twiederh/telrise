@@ -45,6 +45,7 @@ add_executable(Telrise WIN32
   src/main.cpp
   src/app.cpp
   src/settings.cpp
+  src/sprache.cpp
   src/http.cpp
   src/json.cpp
   src/sip.cpp

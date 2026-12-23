@@ -1,11 +1,2 @@
-**New since build 1111:**
-- Video messages: if someone leaves a voicemail with video, "Abspielen" (play) opens the video
-- Ringtone: the app rings with the tone chosen for the number in Telrise ("My phone" page)
-- H.265 between Telrise apps if the "HEVC Video Extensions" from the Microsoft Store are installed, otherwise H.264
-- The administrator can turn off recording in the softphones
-- Installation and updates with an MSI
-- Audio and video codec are shown during a call, e.g. "G.722 · H.265 · SRTP"
-- Fixed: H.265 from other Telrise apps was not displayed and the video window did not open
-- The app now shows when the other party turns off their video
-- The version is shown in the title bar and in the settings
-- Fixed: crash when the connection to the phone system was lost while registering (e.g. VPN or network change)
+**New since build 1249:**
+- The app is now available in English and German. By default it follows Windows; the language can be chosen at the top of the settings (applies after restarting the app)

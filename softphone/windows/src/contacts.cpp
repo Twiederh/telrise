@@ -4,6 +4,7 @@
 #include "features.h"
 #include "app.h"
 #include "settings.h"
+#include "sprache.h"
 #include <cstdio>
 #include <map>
 
@@ -47,10 +48,10 @@ std::string Label(const std::string &params)
 {
 	std::string p;
 	for (char c : params) p += (char)toupper((unsigned char)c);
-	if (p.find("CELL") != std::string::npos || p.find("MOBILE") != std::string::npos) return "mobil";
-	if (p.find("FAX") != std::string::npos) return "Fax";
-	if (p.find("WORK") != std::string::npos) return "Arbeit";
-	if (p.find("HOME") != std::string::npos) return "privat";
+	if (p.find("CELL") != std::string::npos || p.find("MOBILE") != std::string::npos) return T("mobil");
+	if (p.find("FAX") != std::string::npos) return T("Fax");
+	if (p.find("WORK") != std::string::npos) return T("Arbeit");
+	if (p.find("HOME") != std::string::npos) return T("privat");
 	return "";
 }
 

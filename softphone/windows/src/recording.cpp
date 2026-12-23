@@ -7,6 +7,7 @@
 #include "json.h"
 #include "settings.h"
 #include "sip.h"
+#include "sprache.h"
 #include <shlobj.h>
 
 namespace {
@@ -31,8 +32,8 @@ void FallbackLocal()
 		g_state.id.clear();
 		g_state.on = false;
 		if (g_state.message.empty())
-			g_state.message = g_localCall.empty() ? "Aufnahme nur bei externen Gesprächen (telrise-recorder)"
-			                                      : "Lokale Aufnahme ist ausgeschaltet";
+			g_state.message = g_localCall.empty() ? T("Aufnahme nur bei externen Gesprächen (telrise-recorder)")
+			                                      : T("Lokale Aufnahme ist ausgeschaltet");
 	}
 }
 

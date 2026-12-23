@@ -3,30 +3,29 @@
 # Telrise Softphone for Windows
 
 Win32 app (C++20, MSVC) on the same SIP layer as iPhone and Mac: baresip/libre with the C layer `../third_party/telrisesip`. It
-behaves like the Mac app via Kamailio: main window "Anrufe" (calls) with a taskbar button, an icon in the notification area and
+behaves like the Mac app via Kamailio: main window "Calls" with a taskbar button, an icon in the notification area and
 a call window at the bottom right.
-
-The app's interface is in German; its labels are quoted here in German with a translation.
 
 | | |
 |---|---|
 | Registration | through the gateway (Kamailio), pool `MOB<number>`, its own device name from telrise, TLS if telrise offers it, otherwise TCP; RFC 5626 (`sipnat=outbound`) and a fixed `+sip.instance` |
 | Audio | WASAPI (baresip module `wasapi`), G.722, G.711 A/µ, Opus; SRTP (SDES) to the gateway |
-| Video | H.264 (Constrained Baseline, packetization-mode=1) using the Windows codecs (Media Foundation), camera via Media Foundation (`telrisevideo_win.cpp`). **Video call** through the camera field to the right of the "Anruf" (call) button (as on the Mac; the button itself calls without video); addresses (name@domain, e.g. Webex) are always offered video. Video window with self-view, full screen (double-click/F11), video on/off. Settings: video on/off, camera. H.265 between Telrise apps only with the "HEVC Video Extensions" from the Store (switched in `telrisesip.c`, see `telrisecodec.h`), otherwise H.264. |
+| Video | H.264 (Constrained Baseline, packetization-mode=1) using the Windows codecs (Media Foundation), camera via Media Foundation (`telrisevideo_win.cpp`). **Video call** through the camera field to the right of the "Call" button (as on the Mac; the button itself calls without video); addresses (name@domain, e.g. Webex) are always offered video. Video window with self-view, full screen (double-click/F11), video on/off. Settings: video on/off, camera. H.265 between Telrise apps only with the "HEVC Video Extensions" from the Store (switched in `telrisesip.c`, see `telrisecodec.h`), otherwise H.264. |
 | Video window | Replaces the call window during a video call: bar at the top with name, duration and buttons (mute, hold, record, video on/off, share, keypad, full screen, hang up), floats above other windows. While sharing, it shrinks to a bar at the top centre (picture can be unfolded) and is excluded from the shared picture. Closing it brings back the call window |
-| Adding video | Setting "Video im Gespräch zuschaltbar" (video can be added during a call; on by default; tested with the 8845, not yet with Gigaset and sipgate): calls without video offer it as inactive (`m=video` with `a=inactive`, `telrisesip_dial_idle_video`), "Video einschalten" (turn on video) then sends a re-INVITE. Without the setting, video only works in video calls (camera field, "Videoanruf" in the call list) |
-| Incoming | Call window with **Voicemail** (302 to the voicemail number), **Ablehnen** (decline, 603), **Annehmen** (answer), ringtone `Ring01.wav` |
-| During a call | **Stumm** (mute), **Halten** (hold; re-INVITE with `Call-Info: <urn:x-cisco-remotecc:hold>`, reports `/client/v1/held`), **Aufnahme** (record), **Mehr …** (more: dial pad, video window, screen sharing), **Auflegen** (hang up) |
+| Adding video | Setting "Video can be added during a call" (on by default; tested with the 8845, not yet with Gigaset and sipgate): calls without video offer it as inactive (`m=video` with `a=inactive`, `telrisesip_dial_idle_video`), "Turn video on" then sends a re-INVITE. Without the setting, video only works in video calls (camera field, "Video call" in the call list) |
+| Incoming | Call window with **Voicemail** (302 to the voicemail number), **Decline** (603), **Answer**, ringtone `Ring01.wav` |
+| During a call | **Mute**, **Hold** (re-INVITE with `Call-Info: <urn:x-cisco-remotecc:hold>`, reports `/client/v1/held`), **Record**, **More …** (dial pad, video window, screen sharing), **Hang up** |
 | Recording | As on the Mac: if the telrise-recorder knows the call (`/client/v1/calls`), the button switches recording there (`POST /client/v1/calls/<id>`); otherwise (internal calls) the app records locally as WAV (`Musik\Telrise Softphone Aufnahmen\<date> <number>.wav`, can be turned off) |
-| Voicemail and recordings | Tab "Voicemail" (menu: "Voicemail und Aufnahmen", called "Nachrichten" before chat was added): voicemail (`/client/v1/voicemail`) and recordings of the telrise-recorder (`/client/v1/recordings`, with transcript) plus local recordings. Playback (MCI, cache `%TEMP%\telrise-media`), call back, heard/new, delete. A voicemail that was played counts as heard. The number of new voicemails is shown in the tab and in the icon's menu |
-| Screen sharing | Video calls only, via **Mehr …** → screen (any monitor) or a window. Source `telrisescreen` in `telrisevideo_win.cpp` (GDI, 10 frames/s, at most 1920×1080, windows via `PrintWindow`); "Teilen beenden" (stop sharing) switches back to the camera. Further calls go to voicemail while sharing. If the shared window is closed, sharing ends |
-| Desk phone | Setting "Anrufe über das Tischtelefon führen" (make calls on the desk phone): dialling sends `Dial:` via Cisco XML (`POST http://<phone>/CGI/Execute`, credentials from telrise as on the Mac) to the phone, status via `SUBSCRIBE presence` on its extension. Call window with answer/decline/hold/hang up (keys as on the Mac: `Key:Speaker`, `Key:Hold`, `Key:Soft3`), digits during a call as `SendDigits`, recording via the telrise-recorder. Video calls and addresses are still dialled by the app |
+| Voicemail and recordings | Tab "Voicemail" (menu: "Voicemail and recordings"): voicemail (`/client/v1/voicemail`) and recordings of the telrise-recorder (`/client/v1/recordings`, with transcript) plus local recordings. Playback (MCI, cache `%TEMP%\telrise-media`), call back, heard/new, delete. A voicemail that was played counts as heard. The number of new voicemails is shown in the tab and in the icon's menu |
+| Screen sharing | Video calls only, via **More …** → screen (any monitor) or a window. Source `telrisescreen` in `telrisevideo_win.cpp` (GDI, 10 frames/s, at most 1920×1080, windows via `PrintWindow`); "Stop sharing" switches back to the camera. Further calls go to voicemail while sharing. If the shared window is closed, sharing ends |
+| Desk phone | Setting "Make calls on the desk phone": dialling sends `Dial:` via Cisco XML (`POST http://<phone>/CGI/Execute`, credentials from telrise as on the Mac) to the phone, status via `SUBSCRIBE presence` on its extension. Call window with answer/decline/hold/hang up (keys as on the Mac: `Key:Speaker`, `Key:Hold`, `Key:Soft3`), digits during a call as `SendDigits`, recording via the telrise-recorder. Video calls and addresses are still dialled by the app |
 | Contacts | Names for numbers from a vCard file (`.vcf`, export from Outlook, Google or iCloud; settings → contacts). Numbers are compared as on the Mac (+49/0049/0, outside-line prefix), otherwise by the last 8 digits. Shown in the call window, in the missed-call notification and in voicemail and recordings |
-| Take over | If another device of the same number puts a call on hold, the notice arrives via the long poll `/client/v1/events` (`type: held`), button **Übernehmen** (take over; INVITE with Replaces) |
-| Colleagues | Tab "Kollegen" (main window and notification area menu): busy status of the internal extensions (dot in the status colour, name, number, status), double-click dials, context menu **Heranholen** (pick up; only while ringing), **Ausblenden**/**Einblenden** (hide/show), checkbox **Unsichtbar** (invisible). The list comes from `/client/v1/praesenz`, changes via the long poll (`praesenz`), only while the window is visible |
-| Messages | Tab "Nachrichten" (main window and notification area menu, only if telrise reports chat: `info.chat`; number of unread messages in brackets): chat with internal extensions that have an app (list on the left, conversation on the right, input at the bottom, **Neue Nachricht** (new message) from `/client/v1/chat/ziele`). Enter sends, Ctrl+Enter starts a new line, at most 2000 characters (Unicode scalars, like the server). Status ✓ sent, ✓✓ delivered, ✓✓ read. Changes arrive via the long poll (`type: chat`, without text), the app then fetches `seit=<state>` page by page. New message: notification, during a call with `NIIF_NOSOUND`. Logic in `src/chat_logik.h`, test without Windows: `sh tests/run_chat_logik_test.sh` |
-| Dialling | Tab "Telefon" in the main window (Ctrl+D, click on the icon or the taskbar button): number or address, keys with letters, holding 0 or * gives "+", empty + call = redial, **Voicemail** (dials the voicemail number); `tel:`/`sip:`/`callto:` links |
+| Take over | If another device of the same number puts a call on hold, the notice arrives via the long poll `/client/v1/events` (`type: held`), button **Take over** (INVITE with Replaces) |
+| Colleagues | Tab "Colleagues" (main window and notification area menu): busy status of the internal extensions (dot in the status colour, name, number, status), double-click dials, context menu **Pick up** (only while ringing), **Hide**/**Show**, checkbox **Invisible**. The list comes from `/client/v1/praesenz`, changes via the long poll (`praesenz`), only while the window is visible |
+| Messages | Tab "Messages" (main window and notification area menu, only if telrise reports chat: `info.chat`; number of unread messages in brackets): chat with internal extensions that have an app (list on the left, conversation on the right, input at the bottom, **New message** from `/client/v1/chat/ziele`). Enter sends, Ctrl+Enter starts a new line, at most 2000 characters (Unicode scalars, like the server). Status ✓ sent, ✓✓ delivered, ✓✓ read. Changes arrive via the long poll (`type: chat`, without text), the app then fetches `seit=<state>` page by page. New message: notification, during a call with `NIIF_NOSOUND`. Logic in `src/chat_logik.h`, test without Windows: `sh tests/run_chat_logik_test.sh` |
+| Dialling | Tab "Phone" in the main window (Ctrl+D, click on the icon or the taskbar button): number or address, keys with letters, holding 0 or * gives "+", empty + call = redial, **Voicemail** (dials the voicemail number); `tel:`/`sip:`/`callto:` links |
 | Tabs | One window as on the Mac: phone, call list, voicemail, colleagues, messages (chat), plus the gear (settings) and the log on the right appear as tabs in the main window, also from the notification area menu; no separate windows any more. Each tab has its own size (phone and settings fixed, the others resizable, remembered under `HKCU\Software\Telrise Softphone\Fenster`). Esc, cancel and save return to the phone tab |
+| Language | German or English, by default like Windows (German if Windows is in German, otherwise English); can be changed at the top of the settings, applies after restarting the app. The log stays in German. Another language: see "Structure" |
 | Other | Start at sign-in, re-registration after a network change and sleep, log (including SIP) in `%APPDATA%\Telrise Softphone\telrise.log` |
 
 Not available yet: Jitsi lobby notifications. Desktop apps cannot read Windows contacts (Outlook/People app) directly without
@@ -34,7 +33,7 @@ package identity, hence the vCard file.
 
 ## Taskbar
 
-The main window "Anrufe" has its own taskbar button. Closing it (X or Esc) only minimises it; the button stays. When started
+The main window "Calls" has its own taskbar button. Closing it (X or Esc) only minimises it; the button stays. When started
 automatically, it sits there minimised. Quit the app from the menu of the icon in the notification area.
 
 On Windows, pinning permanently has to be done by hand; apps may not pin themselves:
@@ -107,9 +106,9 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\updater\AppDropUpdate
 ## Setting up
 
 1. **telrise → Softphone tab → mobile devices**: create a device for the PC (e.g. `MOBpc` with the number).
-2. Start Telrise Softphone → **Einstellungen** (settings): telrise address, app key, extension, device name. **Speichern** (save)
+2. Start Telrise Softphone → **Settings**: telrise address, app key, extension, device name. **Save**
    fetches everything else from telrise and registers. The status is shown at the bottom of the window and in the icon's tooltip.
-3. Optional **Standard-App für Anrufe …** (default app for calls): in Windows → Default apps, choose Telrise Softphone for `TEL`.
+3. Optional **Default app for calls …**: in Windows → Default apps, choose Telrise Softphone for `TEL`.
 
 The settings are stored in the registry under `HKCU\Software\Telrise Softphone`. App key and SIP password are encrypted there with
 DPAPI, so only this Windows user can read them.
@@ -135,7 +134,8 @@ src/app.cpp          main window (invisible), notification area, log, network/sl
 src/sip.cpp          account, calls, hold/take over, long poll /client/v1/events (like SIPManager.swift)
 src/http.cpp         /client/v1/... via WinHTTP, fallback to the gateway name (like ClientAPI.swift)
 src/settings.cpp     registry, DPAPI, start at sign-in, URL handler
-src/ui_dialpad.cpp   main window "Anrufe" (dial pad, taskbar button)
+src/sprache.cpp      interface languages: T(L"…") in the source, translations in src/sprache_<code>.inc (guide in sprache.h)
+src/ui_dialpad.cpp   main window "Calls" (dial pad, taskbar button)
 src/ui_video.cpp     video window (remote picture, self-view, full screen)
 src/ui_media.cpp     voicemail and recordings (like MediaLibrary.swift)
 src/recording.cpp    record button: telrise-recorder or local (like RecordingController.swift)

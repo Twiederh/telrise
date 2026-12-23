@@ -14,6 +14,7 @@
 #include "settings.h"
 #include "sip.h"
 #include "telrisesip.h"
+#include "sprache.h"
 #include <dwmapi.h>
 #include <windowsx.h>
 #include <algorithm>
@@ -125,27 +126,27 @@ void Layout()
 	bool muted = g_sip.muted(), held = c && c->heldLocal, video = c && c->video;
 	bool sharing = c && g_sip.screenCall() == c->id;
 	const RecState &rec = RecordingState();
-	g_buttons.push_back({ B_MUTE, muted ? L"\xE74F" : L"\xE720", muted ? L"Mikrofon wieder einschalten" : L"Stummschalten",
+	g_buttons.push_back({ B_MUTE, muted ? L"\xE74F" : L"\xE720", muted ? T(L"Mikrofon wieder einschalten") : T(L"Stummschalten"),
 	                      muted ? kOrange : kGray, true, {} });
-	g_buttons.push_back({ B_HOLD, held ? L"\xE768" : L"\xE769", held ? L"Fortsetzen" : L"Halten", held ? kOrange : kGray,
+	g_buttons.push_back({ B_HOLD, held ? L"\xE768" : L"\xE769", held ? T(L"Fortsetzen") : T(L"Halten"), held ? kOrange : kGray,
 	                      true, {} });
 	if (rec.source != RecSource::None)
-		g_buttons.push_back({ B_REC, L"\xE7C8", rec.on ? L"Aufnahme beenden" : L"Aufnahme starten", rec.on ? kRed : kGray,
+		g_buttons.push_back({ B_REC, L"\xE7C8", rec.on ? T(L"Aufnahme beenden") : T(L"Aufnahme starten"), rec.on ? kRed : kGray,
 		                      !rec.busy, {} });
-	g_buttons.push_back({ B_VIDEO, L"\xE714", video ? L"Video ausschalten" : L"Video einschalten", video ? kGray : kOrange,
+	g_buttons.push_back({ B_VIDEO, L"\xE714", video ? T(L"Video ausschalten") : T(L"Video einschalten"), video ? kGray : kOrange,
 	                      true, {} });
-	g_buttons.push_back({ B_SHARE, L"\xE7F4", sharing ? L"Anderen Bildschirm / anderes Fenster teilen oder Teilen beenden"
-	                                                  : video ? L"Bildschirm oder Fenster teilen"
-	                                                          : L"Bildschirm teilen (nur mit eingeschaltetem Video)",
+	g_buttons.push_back({ B_SHARE, L"\xE7F4", sharing ? T(L"Anderen Bildschirm / anderes Fenster teilen oder Teilen beenden")
+	                                                  : video ? T(L"Bildschirm oder Fenster teilen")
+	                                                          : T(L"Bildschirm teilen (nur mit eingeschaltetem Video)"),
 	                      sharing ? kBlue : kGray, video, {} });
-	g_buttons.push_back({ B_KEYS, L"\xE75F", L"Wähltastatur (Tonwahl)", kGray, true, {} });
+	g_buttons.push_back({ B_KEYS, L"\xE75F", T(L"Wähltastatur (Tonwahl)"), kGray, true, {} });
 	if (g_compact)
-		g_buttons.push_back({ B_EXPAND, g_expanded ? L"\xE70E" : L"\xE70D", g_expanded ? L"Bild einklappen" : L"Bild ausklappen",
+		g_buttons.push_back({ B_EXPAND, g_expanded ? L"\xE70E" : L"\xE70D", g_expanded ? T(L"Bild einklappen") : T(L"Bild ausklappen"),
 		                      kGray, true, {} });
 	else
-		g_buttons.push_back({ B_FULL, g_full ? L"\xE73F" : L"\xE740", g_full ? L"Vollbild beenden (Esc)" : L"Vollbild (F11)",
+		g_buttons.push_back({ B_FULL, g_full ? L"\xE73F" : L"\xE740", g_full ? T(L"Vollbild beenden (Esc)") : T(L"Vollbild (F11)"),
 		                      kGray, true, {} });
-	g_buttons.push_back({ B_HANGUP, L"\xE778", L"Auflegen", kRed, true, {} });
+	g_buttons.push_back({ B_HANGUP, L"\xE778", T(L"Auflegen"), kRed, true, {} });
 
 	RECT rc;
 	GetClientRect(g_win, &rc);
@@ -247,12 +248,12 @@ std::wstring Subtitle(const Call *c)
 		s = b;
 	}
 	auto add = [&](const wchar_t *t) { s += (s.empty() ? L"" : L" · ") + std::wstring(t); };
-	if (c && g_sip.screenCall() == c->id) add(L"Bildschirm wird geteilt");
-	if (c && c->heldLocal) add(L"Gehalten");
-	else if (c && c->heldRemote) add(L"Gegenstelle hält");
-	if (g_sip.muted()) add(L"Stumm");
-	if (RecordingState().on) add(L"Aufnahme");
-	if (c && !c->video) add(L"Video aus");
+	if (c && g_sip.screenCall() == c->id) add(T(L"Bildschirm wird geteilt"));
+	if (c && c->heldLocal) add(T(L"Gehalten"));
+	else if (c && c->heldRemote) add(T(L"Gegenstelle hält"));
+	if (g_sip.muted()) add(T(L"Stummgeschaltet"));
+	if (RecordingState().on) add(T(L"Aufnahme"));
+	if (c && !c->video) add(T(L"Video aus"));
 	std::wstring codec = c && c->established ? CodecText(c->info, c->video) : L"";
 	if (!codec.empty()) add(codec.c_str());
 	return s;
@@ -287,7 +288,7 @@ void Paint(HWND h)
 			SetTextColor(dc, RGB(200, 200, 200));
 			RECT t = area;
 			const Call *c = g_sip.find(g_callId);
-			DrawTextW(dc, c && !c->video ? L"Video ist aus" : L"Warte auf das Bild der Gegenstelle …", -1, &t,
+			DrawTextW(dc, c && !c->video ? T(L"Video ist aus") : T(L"Warte auf das Bild der Gegenstelle …"), -1, &t,
 			          DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX);
 		}
 		if (!g_local.px.empty() && now - g_local.time < 3000) {

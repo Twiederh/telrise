@@ -5,6 +5,7 @@
 //   Telrise.exe telrise://setup?…  Einrichtung aus telrise übernehmen (QR-Code/Mail, mit Rückfrage)
 //   Telrise.exe --autostart     beim Anmelden an Windows (Fenster nur minimiert in der Taskleiste)
 #include "app.h"
+#include "sprache.h"
 #include "settings.h"
 #include "sip.h"
 #include <commctrl.h>
@@ -32,7 +33,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
 
 	// Nur eine Instanz: Argument (z.B. tel:-Link) an die laufende weitergeben
 	HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\Telrise.Instance");
-	if (GetLastError() == ERROR_ALREADY_EXISTS) {
+	bool laeuft = GetLastError() == ERROR_ALREADY_EXISTS;
+	if (arg == L"--neustart") {   // AppNeustart: die alte Instanz meldet sich noch ab
+		for (int i = 0; laeuft && i < 150; i++) {
+			CloseHandle(mutex);
+			Sleep(200);
+			mutex = CreateMutexW(nullptr, TRUE, L"Local\\Telrise.Instance");
+			laeuft = GetLastError() == ERROR_ALREADY_EXISTS;
+		}
+		arg.clear();
+	}
+	if (laeuft) {
 		HWND other = FindWindowW(L"TelriseMain", nullptr);
 		if (other) {
 			if (arg == L"--autostart")
@@ -77,12 +88,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
 	g_app.fontBig = CreateFontIndirectW(&lf);
 
 	g_settings.load();
+	SpracheSetzen(g_settings.spracheGewaehlt());   // vor allen Fenstern und Threads
 	Log("Start " + g_app.buildText);
 	RegisterUrlHandlers();
 	ApplyAutostart(g_settings.autostart);
 
 	if (!CreateMainWindow()) {
-		MessageBoxW(nullptr, L"Das Hauptfenster konnte nicht erstellt werden.", L"Telrise Softphone", MB_ICONERROR);
+		MessageBoxW(nullptr, T(L"Das Hauptfenster konnte nicht erstellt werden."), L"Telrise Softphone", MB_ICONERROR);
 		return 1;
 	}
 	g_sip.Start();

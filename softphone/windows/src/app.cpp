@@ -9,6 +9,7 @@
 #include "sip.h"
 #include "kollegen.h"
 #include "chat.h"
+#include "sprache.h"
 #include <shellapi.h>
 #include <shlobj.h>
 #include <commctrl.h>
@@ -169,7 +170,8 @@ void TrayUpdate()
 {
 	std::wstring tip = L"Telrise Softphone – " + W(g_sip.StatusText());
 	if (!g_sip.calls().empty())
-		tip += L"\n" + std::to_wstring(g_sip.calls().size()) + L" Gespräch(e)";
+		tip += L"\n" + (g_sip.calls().size() == 1 ? std::wstring(T(L"1 Gespräch"))
+		                                         : TF(L"{0} Gespräche", { std::to_wstring(g_sip.calls().size()) }));
 	wcsncpy_s(g_nid.szTip, tip.c_str(), _TRUNCATE);
 	g_nid.uFlags = NIF_TIP | NIF_SHOWTIP;
 	Shell_NotifyIconW(NIM_MODIFY, &g_nid);
@@ -204,30 +206,30 @@ static void TrayMenu()
 	HMENU m = CreatePopupMenu();
 	AppendMenuW(m, MF_STRING | MF_GRAYED, ID_STATUS, W(g_sip.StatusText()).c_str());
 	AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-	AppendMenuW(m, MF_STRING, ID_DIALPAD, L"Wähltastatur\tStrg+D");
-	AppendMenuW(m, MF_STRING, ID_HISTORY, L"Anrufliste");
+	AppendMenuW(m, MF_STRING, ID_DIALPAD, T(L"Wähltastatur\tStrg+D"));
+	AppendMenuW(m, MF_STRING, ID_HISTORY, T(L"Anrufliste"));
 	int vmNew = MediaNewVoicemails();
 	// „Nachrichten“ ist der Chat (wie am Mac); Voicemail und Aufnahmen heißen deshalb nach ihrem Inhalt
-	AppendMenuW(m, MF_STRING, ID_MEDIA, vmNew ? (L"Voicemail (" + std::to_wstring(vmNew) + L" neu) und Aufnahmen").c_str() : L"Voicemail und Aufnahmen");
-	AppendMenuW(m, MF_STRING, ID_KOLLEGEN, L"Kollegen");
+	AppendMenuW(m, MF_STRING, ID_MEDIA, vmNew ? TF(L"Voicemail ({0} neu) und Aufnahmen", { std::to_wstring(vmNew) }).c_str() : T(L"Voicemail und Aufnahmen"));
+	AppendMenuW(m, MF_STRING, ID_KOLLEGEN, T(L"Kollegen"));
 	if (ChatAn()) {   // Modul bei telrise eingeschaltet (info.chat), sonst kein Eintrag
 		int offen = ChatUngelesen();
-		AppendMenuW(m, MF_STRING, ID_CHAT, offen > 0 ? (L"Nachrichten (" + std::to_wstring(offen) + L")").c_str() : L"Nachrichten");
+		AppendMenuW(m, MF_STRING, ID_CHAT, offen > 0 ? TF(L"Nachrichten ({0})", { std::to_wstring(offen) }).c_str() : T(L"Nachrichten"));
 	}
 	const auto &held = g_sip.heldOnLine();
 	for (size_t i = 0; i < held.size() && i < 10; i++) {
 		const auto &h = held[i];
 		std::string who = h.remoteName.empty() ? h.remoteURI : h.remoteName;
-		AppendMenuW(m, MF_STRING, ID_HELD_BASE + (UINT)i, (L"Übernehmen: " + W(who)).c_str());
+		AppendMenuW(m, MF_STRING, ID_HELD_BASE + (UINT)i, TF(L"Übernehmen: {0}", { W(who) }).c_str());
 	}
 	AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-	AppendMenuW(m, MF_STRING, ID_SETTINGS, L"Einstellungen …");
-	AppendMenuW(m, MF_STRING, ID_REREGISTER, L"Neu anmelden");
-	AppendMenuW(m, MF_STRING, ID_LOG, L"Protokoll");
-	AppendMenuW(m, MF_STRING | (g_settings.autostart ? MF_CHECKED : 0), ID_AUTOSTART, L"Mit Windows starten");
+	AppendMenuW(m, MF_STRING, ID_SETTINGS, T(L"Einstellungen …"));
+	AppendMenuW(m, MF_STRING, ID_REREGISTER, T(L"Neu anmelden"));
+	AppendMenuW(m, MF_STRING, ID_LOG, T(L"Protokoll"));
+	AppendMenuW(m, MF_STRING | (g_settings.autostart ? MF_CHECKED : 0), ID_AUTOSTART, T(L"Mit Windows starten"));
 	AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
 	AppendMenuW(m, MF_STRING | MF_GRAYED, 0, W("Telrise Softphone " + g_app.buildText).c_str());
-	AppendMenuW(m, MF_STRING, ID_QUIT, L"Beenden");
+	AppendMenuW(m, MF_STRING, ID_QUIT, T(L"Beenden"));
 	SetMenuDefaultItem(m, ID_DIALPAD, FALSE);
 
 	POINT pt;
@@ -312,11 +314,11 @@ static bool HandleSetupLink(const std::string &a)
 	}
 	std::string url = q["url"], key = q["key"], ext = q["ext"], dev = q["device"];
 	if (url.rfind("http", 0) != 0 || key.empty() || ext.empty() || dev.empty()) {
-		MessageBoxW(nullptr, L"Der Einrichtungs-Link ist unvollständig.", L"Telrise Softphone", MB_ICONWARNING);
+		MessageBoxW(nullptr, T(L"Der Einrichtungs-Link ist unvollständig."), L"Telrise Softphone", MB_ICONWARNING);
 		return true;
 	}
-	std::wstring msg = L"Telrise Softphone einrichten?\n\nGerät " + W(dev) + L", Rufnummer " + W(ext) + L"\nServer: " + W(url) +
-	                   L"\n\nDie bisherigen Einstellungen werden ersetzt.";
+	std::wstring msg = TF(L"Telrise Softphone einrichten?\n\nGerät {0}, Rufnummer {1}\nServer: {2}\n\nDie bisherigen Einstellungen werden ersetzt.",
+	                      { W(dev), W(ext), W(url) });
 	if (MessageBoxW(nullptr, msg.c_str(), L"Telrise Softphone", MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) != IDYES)
 		return true;
 	{
@@ -326,7 +328,7 @@ static bool HandleSetupLink(const std::string &a)
 		s.appToken = key;
 		s.extensionNumber = ext;
 		s.deviceLabel = dev;
-		s.provisioningStatus = "Wird von telrise geholt …";
+		s.provisioningStatus = T("Wird von telrise geholt …");
 		s.save();
 	}
 	Log("Einrichtung aus telrise übernommen: " + dev + " (" + ext + ")");
@@ -357,6 +359,16 @@ void HandleCommandLine(const std::wstring &arg)
 		g_sip.PlaceCall(n);
 	else
 		ShowDialpad(n);
+}
+
+void AppNeustart()
+{
+	wchar_t exe[MAX_PATH];
+	GetModuleFileNameW(nullptr, exe, MAX_PATH);
+	Log("Neustart der App");
+	// Die neue Instanz wartet, bis diese beendet ist (main.cpp)
+	if ((INT_PTR)ShellExecuteW(nullptr, L"open", exe, L"--neustart", nullptr, SW_SHOWNORMAL) > 32)
+		PostMessageW(g_app.hwnd, WM_CLOSE, 0, 0);
 }
 
 static HANDLE g_netNotify = nullptr;

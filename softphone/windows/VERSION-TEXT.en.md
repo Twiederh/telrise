@@ -1,4 +1,4 @@
-Pre-release of the Windows app Telrise Softphone, build @BUILD@, commit @COMMIT@. The app's interface is in German.
+Pre-release of the Windows app Telrise Softphone, build @BUILD@, commit @COMMIT@.
 
 **Installation with the MSI:** open `Telrise-Windows-@BUILD@.msi`. It installs without administrator rights to `%LOCALAPPDATA%\Programs\Telrise Softphone`, creates a Start menu entry and starts the app. An older version in this folder is replaced, the settings are kept.
 

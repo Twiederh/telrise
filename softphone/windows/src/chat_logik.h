@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "json.h"
+#include "sprache.h"
 
 namespace chat {
 
@@ -68,13 +69,13 @@ inline Status StatusVon(const Nachricht &m)
 		return Status::Fehler;
 	return m.gelesen ? Status::Gelesen : (m.zugestellt ? Status::Zugestellt : Status::Gesendet);
 }
-inline const char *StatusMarke(Status s)   // UTF-8
+inline std::string StatusMarke(Status s)   // UTF-8
 {
 	switch (s) {
-	case Status::Fehler: return "nicht zugestellt";
-	case Status::Gelesen: return "\xE2\x9C\x93\xE2\x9C\x93 gelesen";
-	case Status::Zugestellt: return "\xE2\x9C\x93\xE2\x9C\x93 zugestellt";
-	default: return "\xE2\x9C\x93 gesendet";
+	case Status::Fehler: return T("nicht zugestellt");
+	case Status::Gelesen: return "\xE2\x9C\x93\xE2\x9C\x93 " + T("gelesen");
+	case Status::Zugestellt: return "\xE2\x9C\x93\xE2\x9C\x93 " + T("zugestellt");
+	default: return "\xE2\x9C\x93 " + T("gesendet");
 	}
 }
 
@@ -264,7 +265,7 @@ inline bool SeitenAbrufen(const SeitenHolen &holen, long long seit, std::vector<
 	for (;;) {
 		Ergebnis r = holen(seit);
 		if (!r.ok) {
-			fehler = r.fehler.empty() ? "Nachrichten konnten nicht geladen werden" : r.fehler;
+			fehler = r.fehler.empty() ? T("Nachrichten konnten nicht geladen werden") : r.fehler;
 			return false;
 		}
 		bool vorwaerts = r.seite.stand > seit;
@@ -275,7 +276,7 @@ inline bool SeitenAbrufen(const SeitenHolen &holen, long long seit, std::vector<
 		if (!mehr)
 			break;
 		if (!vorwaerts) {
-			fehler = "Antwort von telrise nicht plausibel";
+			fehler = T("Antwort von telrise nicht plausibel");
 			return false;
 		}
 	}

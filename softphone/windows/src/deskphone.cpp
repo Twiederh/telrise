@@ -9,6 +9,7 @@
 #include "settings.h"
 #include "sip.h"
 #include "telrisesip.h"
+#include "sprache.h"
 #include <winhttp.h>
 #include <wincrypt.h>
 #include <algorithm>
@@ -65,11 +66,11 @@ std::string Base64(const std::string &s)
 std::string ErrorText(int n)
 {
 	switch (n) {
-	case 1: return "Fehler beim Parsen des CiscoIPPhoneExecute-Objekts";
-	case 2: return "Fehler beim Bilden des Antwortobjekts";
-	case 3: return "Interner Dateifehler";
-	case 4: return "Authentifizierung fehlgeschlagen (url authentication / Zugangsdaten prüfen)";
-	case 6: return "Telefon im falschen Zustand für diese Aktion";
+	case 1: return T("Fehler beim Parsen des CiscoIPPhoneExecute-Objekts");
+	case 2: return T("Fehler beim Bilden des Antwortobjekts");
+	case 3: return T("Interner Dateifehler");
+	case 4: return T("Authentifizierung fehlgeschlagen (url authentication / Zugangsdaten prüfen)");
+	case 6: return T("Telefon im falschen Zustand für diese Aktion");
 	default: return "unbekannt";
 	}
 }
@@ -78,13 +79,13 @@ std::string ErrorText(int n)
 std::string Execute(const Settings &s, const std::string &uri)
 {
 	if (s.deskPhoneHost.empty())
-		return "Keine Telefon-Adresse eingestellt";
+		return T("Keine Telefon-Adresse eingestellt");
 	std::string xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?><CiscoIPPhoneExecute><ExecuteItem Priority=\"0\" URL=\"" +
 	                  XmlEscape(uri) + "\"/></CiscoIPPhoneExecute>";
 	std::string body = "XML=" + UrlEncode(xml);
 	HINTERNET ses = WinHttpOpen(L"Telrise Softphone", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 	if (!ses)
-		return "WinHTTP fehlt";
+		return T("WinHTTP fehlt");
 	std::string result;
 	HINTERNET con = WinHttpConnect(ses, W(s.deskPhoneHost).c_str(), INTERNET_DEFAULT_HTTP_PORT, 0);
 	HINTERNET req = con ? WinHttpOpenRequest(con, L"POST", L"/CGI/Execute", nullptr, WINHTTP_NO_REFERER,
@@ -124,14 +125,14 @@ std::string Execute(const Settings &s, const std::string &uri)
 					if ((*it)[1].str() != "0")
 						result = "Status " + (*it)[1].str() + " (" + (*it)[0].str() + ")";
 			} else {
-				result = "Unerwartete Antwort: " + resp.substr(0, 120);
+				result = TF("Unerwartete Antwort: {0}", { resp.substr(0, 120) });
 			}
 		} else {
-			result = "Telefon nicht erreichbar (Fehler " + std::to_string(GetLastError()) + ")";
+			result = TF("Telefon nicht erreichbar (Fehler {0})", { std::to_string(GetLastError()) });
 		}
 		WinHttpCloseHandle(req);
 	} else {
-		result = "Telefon-Adresse ungültig";
+		result = T("Telefon-Adresse ungültig");
 	}
 	if (con)
 		WinHttpCloseHandle(con);
@@ -168,7 +169,7 @@ void Run(const std::string &label, const std::string &uri, bool clearPendingOnFa
 			if (r != "OK") {
 				if (clearPendingOnFail)
 					SetPending("");
-				TrayBalloon(L"Tischtelefon", W(g_lastResult));
+				TrayBalloon(T(L"Tischtelefon"), W(g_lastResult));
 			}
 			g_sip.Changed();
 		});
@@ -277,11 +278,11 @@ bool DeskActive() { return g_settings.deskMode && !g_settings.deskPhoneHost.empt
 std::wstring DeskStateLabel(DeskState s)
 {
 	switch (s) {
-	case DeskState::Idle: return L"Frei";
-	case DeskState::Ringing: return L"Klingelt";
-	case DeskState::Dialing: return L"Wählt / Ruft";
-	case DeskState::Busy: return L"Im Gespräch";
-	default: return L"Unbekannt";
+	case DeskState::Idle: return T(L"Frei");
+	case DeskState::Ringing: return T(L"Klingelt");
+	case DeskState::Dialing: return T(L"Wählt / Ruft");
+	case DeskState::Busy: return T(L"Im Gespräch");
+	default: return T(L"Unbekannt");
 	}
 }
 
@@ -356,22 +357,22 @@ void DeskDial(const std::string &number)
 {
 	SetPending(number);
 	g_sip.Changed();
-	Run("Wählen " + number, "Dial:" + Sanitize(number), true);
+	Run(TF("Wählen {0}", { number }), "Dial:" + Sanitize(number), true);
 }
 
-void DeskAnswer() { Run("Annehmen", Key(g_settings.keyAnswer)); }
+void DeskAnswer() { Run(T("Annehmen"), Key(g_settings.keyAnswer)); }
 
 void DeskHangup()
 {
 	SetPending("");
-	Run("Auflegen", Key(g_settings.keyHangup));
+	Run(T("Auflegen"), Key(g_settings.keyHangup));
 	g_sip.Changed();
 }
 
-void DeskDecline() { Run("Ablehnen", Key(g_settings.keyDecline)); }
-void DeskHold() { Run("Halten", Key(g_settings.keyHold)); }
+void DeskDecline() { Run(T("Ablehnen"), Key(g_settings.keyDecline)); }
+void DeskHold() { Run(T("Halten"), Key(g_settings.keyHold)); }
 
 void DeskDigits(const std::string &digits)
 {
-	Run("Ziffern " + digits, "SendDigits:" + Sanitize(digits) + ":" + std::to_string(g_settings.deskPhoneLine));
+	Run(TF("Ziffern {0}", { digits }), "SendDigits:" + Sanitize(digits) + ":" + std::to_string(g_settings.deskPhoneLine));
 }

@@ -41,6 +41,9 @@ struct App {
 };
 extern App g_app;
 
+// App beenden und neu starten (z. B. andere Sprache)
+void AppNeustart();
+
 // Infobereich
 void TrayUpdate();
 void TrayBalloon(const std::wstring &title, const std::wstring &text, bool leise = false,   // leise = NIIF_NOSOUND

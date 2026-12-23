@@ -12,6 +12,7 @@
 #include "http.h"
 #include "settings.h"
 #include "sip.h"
+#include "sprache.h"
 #include <commctrl.h>
 #include <mmsystem.h>
 #include <cstdio>
@@ -73,7 +74,7 @@ std::string ZeitText(double z)
 	if (l.tm_year == h.tm_year && l.tm_yday == h.tm_yday)
 		snprintf(b, sizeof(b), "%02d:%02d", l.tm_hour, l.tm_min);
 	else
-		snprintf(b, sizeof(b), "%02d.%02d. %02d:%02d", l.tm_mday, l.tm_mon + 1, l.tm_hour, l.tm_min);
+		strftime(b, sizeof(b), T("%d.%m. %H:%M").c_str(), &l);
 	return b;
 }
 
@@ -101,7 +102,7 @@ void UpdateStatus()
 {
 	std::wstring t = g_fehler;
 	if (t.empty() && !g_m.initial())
-		t = L"Wird geladen …";
+		t = T(L"Wird geladen …");
 	if (t.empty() && !g_zieleFehler.empty())
 		t = g_zieleFehler;
 	SetWindowTextW(g_status, t.c_str());
@@ -173,7 +174,7 @@ void FuelleVerlauf()
 {
 	if (!g_verlauf)
 		return;
-	std::wstring kopf = g_offen.empty() ? L"Keine Unterhaltung ausgewählt"
+	std::wstring kopf = g_offen.empty() ? T(L"Keine Unterhaltung ausgewählt")
 	                                    : W(AnzeigeName(g_offen) + (g_m.Name(g_offen).empty() ? "" : " · " + g_m.Rufnummer(g_offen)));
 	SetWindowTextW(g_kopf, kopf.c_str());
 	std::vector<Nachricht> v = g_m.Verlauf(g_offen);
@@ -182,9 +183,9 @@ void FuelleVerlauf()
 	std::string t;
 	for (const Nachricht &m : v) {
 		bool eigene = m.von == g_m.nummer();
-		t += (eigene ? "Ich" : AnzeigeName(m.von)) + "  " + ZeitText(m.zeit);
+		t += (eigene ? T("Ich") : AnzeigeName(m.von)) + "  " + ZeitText(m.zeit);
 		if (eigene)
-			t += std::string("  ") + StatusMarke(StatusVon(m)) + (m.fehler.empty() ? "" : ": " + m.fehler);
+			t += std::string("  ") + StatusMarke(StatusVon(m)) + (m.fehler.empty() ? "" : ": " + T(m.fehler));
 		t += "\r\n";
 		for (char c : m.text) {
 			if (c == '\n')
@@ -246,7 +247,7 @@ void Zuruecksetzen()
 		ListView_DeleteAllItems(g_list);
 		g_fuellt = false;
 		SetWindowTextW(g_verlauf, L"");
-		SetWindowTextW(g_kopf, L"Keine Unterhaltung ausgewählt");
+		SetWindowTextW(g_kopf, T(L"Keine Unterhaltung ausgewählt"));
 		SetWindowTextW(g_eingabe, L"");
 	}
 	Anzeigen();
@@ -267,7 +268,7 @@ void MarkiereGelesen()
 	int gen = g_gen;
 	RunInBackground([mit, bis, gen] {
 		HttpResult r = ClientAPI::ChatGelesen(mit, bis);
-		std::string err = r.ok() ? "" : (r.error.empty() ? "Fehler" : r.error);
+		std::string err = r.ok() ? "" : (r.error.empty() ? T("Fehler") : r.error);
 		RunOnMain([mit, bis, gen, err] {
 			if (gen != g_gen)
 				return;
@@ -312,11 +313,11 @@ void Benachrichtigen(const std::vector<Nachricht> &neu)
 		titel = W(Kuerzen(AnzeigeName(offen[0]->von), 30, true));
 		text = W(Kuerzen(offen[0]->text, 100, true));
 	} else {
-		titel = W(std::to_string(offen.size()) + " neue Nachrichten");
+		titel = W(TF("{0} neue Nachrichten", { std::to_string(offen.size()) }));
 		std::string von;
 		for (const std::string &a : absender)
 			von += (von.empty() ? "" : ", ") + AnzeigeName(a);
-		text = W("von " + Kuerzen(von, 100, true));
+		text = W(TF("von {0}", { Kuerzen(von, 100, true) }));
 	}
 	std::string von = offen.back()->von;
 	TrayBalloon(titel, text, !g_sip.calls().empty(), [von] {
@@ -368,7 +369,7 @@ Ergebnis Holen(long long seit)
 	HttpResult r = ClientAPI::Chat(seit);
 	e.ok = r.ok() && ParseSeite(r.body, e.seite);
 	if (!e.ok)
-		e.fehler = r.error.empty() ? "Antwort von telrise nicht lesbar" : r.error;
+		e.fehler = r.error.empty() ? T("Antwort von telrise nicht lesbar") : r.error;
 	return e;
 }
 
@@ -382,7 +383,7 @@ void ZieleLaden()
 		std::vector<Ziel> z;
 		bool ok = r.ok() && ParseZiele(r.body, z);
 		EigeneAdresse eigene = ok ? ParseEigeneAdresse(r.body) : EigeneAdresse{};
-		std::string err = ok ? "" : (r.error.empty() ? "Antwort von telrise nicht lesbar" : r.error);
+		std::string err = ok ? "" : (r.error.empty() ? T("Antwort von telrise nicht lesbar") : r.error);
 		RunOnMain([gen, ok, z, eigene, err] {
 			if (gen != g_gen)
 				return;
@@ -428,7 +429,7 @@ void SendenAnfordern()
 		HttpResult r = ClientAPI::ChatSenden(an, t);
 		Nachricht m;
 		bool ok = r.ok() && ParseGesendet(r.body, m);
-		std::string err = ok ? "" : (r.error.empty() ? "Antwort von telrise nicht lesbar" : r.error);
+		std::string err = ok ? "" : (r.error.empty() ? T("Antwort von telrise nicht lesbar") : r.error);
 		if (ok)
 			Log("Chat: gesendet an " + (IstAdresse(an) ? std::string("eine Adresse") : an) + " (" + std::to_string(zeichen) + " Zeichen)");   // nie der Text
 		RunOnMain([an, t, gen, ok, m, err] {
@@ -457,7 +458,7 @@ INT_PTR CALLBACK AdressProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 	case WM_INITDIALOG: {
 		auto *d = (AdressDialog *)lp;
 		SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)d);
-		SetWindowTextW(h, L"Nachricht an eine Adresse");
+		SetWindowTextW(h, T(L"Nachricht an eine Adresse"));
 		RECT r{ 0, 0, S(360), S(124) };
 		AdjustWindowRectEx(&r, (DWORD)GetWindowLongPtrW(h, GWL_STYLE), FALSE, (DWORD)GetWindowLongPtrW(h, GWL_EXSTYLE));
 		RECT p{};
@@ -470,9 +471,9 @@ INT_PTR CALLBACK AdressProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		SendMessageW(e, EM_SETLIMITTEXT, 320, 0);
 		CreateWindowExW(0, L"STATIC", d->hinweis.c_str(), WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, S(12), S(46), S(336),
 		                S(20), h, nullptr, g_app.inst, nullptr);
-		CreateWindowExW(0, L"BUTTON", L"Weiter", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_DISABLED | BS_DEFPUSHBUTTON,
+		CreateWindowExW(0, L"BUTTON", T(L"Weiter"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_DISABLED | BS_DEFPUSHBUTTON,
 		                S(148), S(82), S(96), S(28), h, (HMENU)(INT_PTR)IDOK, g_app.inst, nullptr);
-		CreateWindowExW(0, L"BUTTON", L"Abbrechen", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, S(252), S(82),
+		CreateWindowExW(0, L"BUTTON", T(L"Abbrechen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, S(252), S(82),
 		                S(96), S(28), h, (HMENU)(INT_PTR)IDCANCEL, g_app.inst, nullptr);
 		SetDialogFont(h);
 		SetFocus(e);
@@ -509,7 +510,7 @@ void AdresseEingeben()
 	v.t.cx = 200;
 	v.t.cy = 70;
 	AdressDialog d;
-	d.hinweis = W("Absender: " + g_m.eigeneAdresse().adresse);
+	d.hinweis = W(TF("Absender: {0}", { g_m.eigeneAdresse().adresse }));
 	if (DialogBoxIndirectParamW(g_app.inst, &v.t, GetAncestor(g_win, GA_ROOT), AdressProc, (LPARAM)&d) == IDOK)
 		Oeffnen(d.adresse);
 }
@@ -518,7 +519,7 @@ void NeueNachricht()
 {
 	if (g_m.ziele().empty() && !g_m.eigeneAdresse().moeglich) {
 		if (g_zieleFehler.empty())
-			g_zieleFehler = L"Keine Anschlüsse mit App";
+			g_zieleFehler = T(L"Keine Anschlüsse mit App");
 		UpdateStatus();
 		ZieleLaden();   // beim nächsten Klick stimmt die Liste vielleicht
 		return;
@@ -532,7 +533,7 @@ void NeueNachricht()
 	if (g_m.eigeneAdresse().moeglich) {
 		bool da = !g_m.eigeneAdresse().adresse.empty();
 		AppendMenuW(m, MF_STRING | (da ? 0 : MF_GRAYED), CMD_ADRESSE,
-		            da ? L"Adresse eingeben …" : L"Adresse eingeben … (für diese Nummer keine eingetragen)");
+		            da ? T(L"Adresse eingeben …") : T(L"Adresse eingeben … (für diese Nummer keine eingetragen)"));
 		if (!z.empty())
 			AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
 	}
@@ -560,7 +561,7 @@ void Loeschen(const std::string &nr, const std::string &aktion)
 	int gen = g_gen;
 	RunInBackground([nr, aktion, bis, gen] {
 		HttpResult r = ClientAPI::ChatLoeschen(nr, aktion, bis);
-		std::string err = r.ok() ? "" : (r.error.empty() ? "Fehler" : r.error);
+		std::string err = r.ok() ? "" : (r.error.empty() ? T("Fehler") : r.error);
 		RunOnMain([nr, aktion, gen, err] {
 			if (gen != g_gen)
 				return;
@@ -589,15 +590,15 @@ void ListenMenue(int zeile)
 		korb.resize(200);
 	HMENU m = CreatePopupMenu();
 	if (!nr.empty() && g_m.Hoechste(nr) > 0)
-		AppendMenuW(m, MF_STRING, CMD_LOESCHEN, L"In den Papierkorb");
+		AppendMenuW(m, MF_STRING, CMD_LOESCHEN, T(L"In den Papierkorb"));
 	HMENU k = CreatePopupMenu();
 	for (size_t i = 0; i < korb.size(); i++) {
 		HMENU u = CreatePopupMenu();
-		AppendMenuW(u, MF_STRING, CMD_KORB_BASE + 2 * (UINT)i, L"Wiederherstellen");
-		AppendMenuW(u, MF_STRING, CMD_KORB_BASE + 2 * (UINT)i + 1, L"Endgültig löschen …");
+		AppendMenuW(u, MF_STRING, CMD_KORB_BASE + 2 * (UINT)i, T(L"Wiederherstellen"));
+		AppendMenuW(u, MF_STRING, CMD_KORB_BASE + 2 * (UINT)i + 1, T(L"Endgültig löschen …"));
 		AppendMenuW(k, MF_POPUP, (UINT_PTR)u, W(korb[i].anzeige()).c_str());
 	}
-	AppendMenuW(m, MF_POPUP | (korb.empty() ? MF_GRAYED : 0), (UINT_PTR)k, L"Papierkorb");
+	AppendMenuW(m, MF_POPUP | (korb.empty() ? MF_GRAYED : 0), (UINT_PTR)k, T(L"Papierkorb"));
 	POINT p;
 	GetCursorPos(&p);
 	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, p.x, p.y, 0, g_win, nullptr);
@@ -608,7 +609,7 @@ void ListenMenue(int zeile)
 		const Unterhaltung &u = korb[(cmd - CMD_KORB_BASE) / 2];
 		if ((cmd - CMD_KORB_BASE) % 2 == 0)
 			Loeschen(u.nummer, "zurueck");
-		else if (MessageBoxW(g_win, W("Unterhaltung mit " + u.anzeige() + " endgültig löschen?").c_str(), L"Telrise Softphone",
+		else if (MessageBoxW(g_win, W(TF("Unterhaltung mit {0} endgültig löschen?", { u.anzeige() })).c_str(), L"Telrise Softphone",
 		                     MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES)
 			Loeschen(u.nummer, "endgueltig");
 	}
@@ -802,7 +803,7 @@ void ShowChat()
 			col.cx = S(100);
 			ListView_InsertColumn(g_list, i, &col);
 		}
-		g_neu = CreateWindowExW(0, L"BUTTON", L"Neue Nachricht", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0,
+		g_neu = CreateWindowExW(0, L"BUTTON", T(L"Neue Nachricht"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0,
 		                        10, 10, g_win, (HMENU)(INT_PTR)ID_NEU, g_app.inst, nullptr);
 		g_kopf = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 0, 0, 10, 10, g_win, nullptr,
 		                         g_app.inst, nullptr);
@@ -817,7 +818,7 @@ void ShowChat()
 		                            g_app.inst, nullptr);
 		SetWindowSubclass(g_eingabe, EingabeProc, 1, 0);
 		SendMessageW(g_eingabe, EM_SETLIMITTEXT, 8000, 0);   // UTF-16-Einheiten; die Prüfung auf 2000 Zeichen steht im Senden-Knopf
-		g_senden = CreateWindowExW(0, L"BUTTON", L"Senden", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 10,
+		g_senden = CreateWindowExW(0, L"BUTTON", T(L"Senden"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 10,
 		                           10, g_win, (HMENU)(INT_PTR)ID_SENDEN, g_app.inst, nullptr);
 		g_zaehler = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_CENTER, 0, 0, 10, 10, g_win,
 		                            (HMENU)(INT_PTR)ID_ZAEHLER, g_app.inst, nullptr);

@@ -10,6 +10,7 @@
 #include "kollegen_logik.h"
 #include "settings.h"
 #include "sip.h"
+#include "sprache.h"
 #include <commctrl.h>
 #include <atomic>
 
@@ -49,11 +50,11 @@ void UpdateStatus()
 	std::wstring t = g_fehler;
 	if (t.empty()) {
 		if (!g_geladen)
-			t = L"Wird geladen …";
+			t = T(L"Wird geladen …");
 		else if (g_rows.empty())
-			t = L"Keine Kollegen";
+			t = T(L"Keine Kollegen");
 		else if (g_antwort.unsichtbarFest)
-			t = L"„Unsichtbar“ ist vom Administrator festgelegt.";
+			t = T(L"„Unsichtbar“ ist vom Administrator festgelegt.");
 	}
 	SetWindowTextW(g_status, t.c_str());
 }
@@ -122,7 +123,7 @@ void LadenThread()
 		bool ok = r.ok() && ParseAntwort(r.body, a);
 		std::string err;
 		if (!ok) {
-			err = r.error.empty() ? "Antwort von telrise nicht lesbar" : r.error;
+			err = r.error.empty() ? T("Antwort von telrise nicht lesbar") : r.error;
 			Log("Kollegen: " + err);
 		} else {
 			g_stand = a.stand;   // nur nach Erfolg: sonst gilt ein Stand, den wir nie gesehen haben
@@ -167,7 +168,7 @@ void SetUnsichtbarAnfordern(bool an)
 	g_antwort.unsichtbar = an;   // sofort anzeigen; bei Fehler (z. B. 409) holt SchreibenFehlgeschlagen den Stand zurück
 	RunInBackground([an] {
 		HttpResult r = ClientAPI::SetUnsichtbar(an);
-		std::string err = r.ok() ? "" : (r.error.empty() ? "Unsichtbar: Fehler" : r.error);
+		std::string err = r.ok() ? "" : (r.error.empty() ? T("Unsichtbar: Fehler") : r.error);
 		Log(std::string("Kollegen: unsichtbar ") + (an ? "an" : "aus") + (r.ok() ? "" : " – " + err));
 		RunOnMain([an, ok = r.ok(), err] {
 			if (ok) {
@@ -193,7 +194,7 @@ void AusblendenAnfordern(int idx, bool aus)
 	std::string body = AuswahlJson(SettingsCopy().extensionNumber, neu);
 	RunInBackground([body] {
 		HttpResult r = ClientAPI::SetAuswahl(body);
-		std::string err = r.ok() ? "" : (r.error.empty() ? "Auswahl nicht gespeichert" : r.error);
+		std::string err = r.ok() ? "" : (r.error.empty() ? T("Auswahl nicht gespeichert") : r.error);
 		if (!r.ok())
 			Log("Kollegen: " + err);
 		RunOnMain([ok = r.ok(), err] {
@@ -242,11 +243,11 @@ void ContextMenu(LPARAM lp)
 	const Kollege k = g_antwort.kollegen[(size_t)idx];   // Kopie: das Menü lässt Nachrichten durch, die die Liste ersetzen
 	struct Guard { Guard() { open = true; } ~Guard() { open = false; } } guard;
 	HMENU m = CreatePopupMenu();
-	AppendMenuW(m, MF_STRING, CMD_ANRUFEN, L"Anrufen");
+	AppendMenuW(m, MF_STRING, CMD_ANRUFEN, T(L"Anrufen"));
 	if (KannHeranholen(g_antwort, k))
-		AppendMenuW(m, MF_STRING, CMD_HERANHOLEN, L"Heranholen");
+		AppendMenuW(m, MF_STRING, CMD_HERANHOLEN, T(L"Heranholen"));
 	AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-	AppendMenuW(m, MF_STRING, CMD_AUSBLENDEN, k.ausgeblendet ? L"Einblenden" : L"Ausblenden");
+	AppendMenuW(m, MF_STRING, CMD_AUSBLENDEN, k.ausgeblendet ? T(L"Einblenden") : T(L"Ausblenden"));
 	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, x, y, 0, g_win, nullptr);
 	DestroyMenu(m);
 	PostMessageW(g_win, WM_NULL, 0, 0);
@@ -380,7 +381,7 @@ void ShowKollegen()
 		g_list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
 		                         LVS_SHOWSELALWAYS, 0, 0, 10, 10, g_win, (HMENU)(INT_PTR)ID_LIST, g_app.inst, nullptr);
 		ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-		const wchar_t *cols[] = { L"", L"Name", L"Nummer", L"Zustand" };
+		const wchar_t *cols[] = { L"", L"Name", T(L"Nummer"), T(L"Zustand") };
 		int widths[] = { S(26), S(170), S(80), S(190) };
 		for (int i = 0; i < 4; i++) {
 			LVCOLUMNW col{};
@@ -389,11 +390,11 @@ void ShowKollegen()
 			col.cx = widths[i];
 			ListView_InsertColumn(g_list, i, &col);
 		}
-		CreateWindowExW(0, L"BUTTON", L"Unsichtbar", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, 0, 0, 10, 10,
+		CreateWindowExW(0, L"BUTTON", T(L"Unsichtbar"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX, 0, 0, 10, 10,
 		                g_win, (HMENU)(INT_PTR)ID_UNSICHTBAR, g_app.inst, nullptr);
-		CreateWindowExW(0, L"BUTTON", L"Ausgeblendete anzeigen", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+		CreateWindowExW(0, L"BUTTON", T(L"Ausgeblendete anzeigen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
 		                0, 0, 10, 10, g_win, (HMENU)(INT_PTR)ID_AUSGEBL, g_app.inst, nullptr);
-		CreateWindowExW(0, L"BUTTON", L"Anrufen", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 10, 10,
+		CreateWindowExW(0, L"BUTTON", T(L"Anrufen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 10, 10,
 		                g_win, (HMENU)(INT_PTR)ID_CALL, g_app.inst, nullptr);
 		g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 0, 0, 10, 10, g_win,
 		                           nullptr, g_app.inst, nullptr);

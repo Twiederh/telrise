@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "app.h"
 #include "json.h"
+#include "sprache.h"
 #include <wincrypt.h>
 #include <rpc.h>
 #include <cctype>
@@ -86,11 +87,20 @@ static std::string NewUuid()
 	return r;
 }
 
+std::string Settings::spracheGewaehlt() const
+{
+	for (const Sprache &x : Sprachen())
+		if (x.kuerzel == sprache)
+			return sprache;
+	return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN ? "de" : "en";
+}
+
 void Settings::load()
 {
 	HKEY k;
 	if (RegCreateKeyExW(HKEY_CURRENT_USER, kKey, 0, nullptr, 0, KEY_READ | KEY_WRITE, nullptr, &k, nullptr) != ERROR_SUCCESS)
 		return;
+	sprache = RegStr(k, "sprache");
 	telriseURL = RegStr(k, "cmeWebURL");
 	appToken = RegSecret(k, "appToken");
 	extensionNumber = RegStr(k, "extensionNumber");
@@ -164,6 +174,7 @@ void Settings::save() const
 	HKEY k;
 	if (RegCreateKeyExW(HKEY_CURRENT_USER, kKey, 0, nullptr, 0, KEY_WRITE, nullptr, &k, nullptr) != ERROR_SUCCESS)
 		return;
+	RegSet(k, "sprache", sprache);
 	RegSet(k, "cmeWebURL", telriseURL);
 	RegSetSecret(k, "appToken", appToken);
 	RegSet(k, "extensionNumber", extensionNumber);
@@ -343,7 +354,7 @@ void RegisterUrlHandlers()
 	SetRegValue(HKEY_CURRENT_USER, prog + L"\\shell\\open\\command", nullptr, cmd);
 	std::wstring cap = L"Software\\Telrise Softphone\\Capabilities";
 	SetRegValue(HKEY_CURRENT_USER, cap, L"ApplicationName", L"Telrise Softphone");
-	SetRegValue(HKEY_CURRENT_USER, cap, L"ApplicationDescription", L"Softphone für die Telefonanlage Telrise");
+	SetRegValue(HKEY_CURRENT_USER, cap, L"ApplicationDescription", T(L"Softphone für die Telefonanlage Telrise"));
 	for (const wchar_t *p : { L"tel", L"sip", L"callto" })
 		SetRegValue(HKEY_CURRENT_USER, cap + L"\\URLAssociations", p, L"Telrise.URL");
 	SetRegValue(HKEY_CURRENT_USER, L"Software\\RegisteredApplications", L"Telrise Softphone", cap);

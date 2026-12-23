@@ -4,6 +4,7 @@
 #include "settings.h"
 #include "kollegen_logik.h"
 #include "chat_logik.h"
+#include "sprache.h"
 #include <winhttp.h>
 #include <atomic>
 #include <cctype>
@@ -90,15 +91,15 @@ bool IsFallbackError(DWORD e)
 std::string WinHttpErrText(DWORD e)
 {
 	switch (e) {
-	case ERROR_WINHTTP_NAME_NOT_RESOLVED: return "Name nicht gefunden";
-	case ERROR_WINHTTP_CANNOT_CONNECT: return "keine Verbindung";
-	case ERROR_WINHTTP_TIMEOUT: return "Zeitüberschreitung";
+	case ERROR_WINHTTP_NAME_NOT_RESOLVED: return T("Name nicht gefunden");
+	case ERROR_WINHTTP_CANNOT_CONNECT: return T("keine Verbindung");
+	case ERROR_WINHTTP_TIMEOUT: return T("Zeitüberschreitung");
 	case ERROR_WINHTTP_SECURE_FAILURE:
 	case ERROR_WINHTTP_SECURE_INVALID_CA:
 	case ERROR_WINHTTP_SECURE_CERT_CN_INVALID:
-	case ERROR_WINHTTP_SECURE_CERT_DATE_INVALID: return "TLS-Fehler (Zertifikat)";
-	case ERROR_WINHTTP_CONNECTION_ERROR: return "Verbindung abgebrochen";
-	default: return "Fehler " + std::to_string(e);
+	case ERROR_WINHTTP_SECURE_CERT_DATE_INVALID: return T("TLS-Fehler (Zertifikat)");
+	case ERROR_WINHTTP_CONNECTION_ERROR: return T("Verbindung abgebrochen");
+	default: return TF("Fehler {0}", { std::to_string(e) });
 	}
 }
 
@@ -122,7 +123,7 @@ HttpResult Send(const Settings &st, const std::string &url, const wchar_t *metho
 	*winErr = 0;
 	Url u;
 	if (!Crack(url, u)) {
-		r.error = "telrise-Adresse ungültig";
+		r.error = T("telrise-Adresse ungültig");
 		return r;
 	}
 	HINTERNET ses = Session();
@@ -168,10 +169,10 @@ HttpResult Send(const Settings &st, const std::string &url, const wchar_t *metho
 	if (maxBody <= 4 * 1024 * 1024 || r.status != 200)   // Audiodateien nicht als JSON lesen
 		Json::parse(r.body, r.json);
 	if (r.status == 401)
-		r.error = "App-Schlüssel falsch (telrise → Softphone)";
+		r.error = T("App-Schlüssel falsch (telrise → Softphone)");
 	else if (r.status != 200) {
 		std::string m = r.json["error"].s();
-		r.error = m.empty() ? "telrise: HTTP " + std::to_string(r.status) : m;
+		r.error = m.empty() ? "telrise: HTTP " + std::to_string(r.status) : T(m);
 	}
 	return r;
 }
@@ -194,7 +195,7 @@ HttpResult Request(const std::string &pathAndQuery, const wchar_t *method, const
 	HttpResult r;
 	Settings st = SettingsCopy();
 	if (!st.hasTelrise()) {
-		r.error = "telrise-Adresse oder App-Schlüssel fehlt";
+		r.error = T("telrise-Adresse oder App-Schlüssel fehlt");
 		return r;
 	}
 	std::string url = BaseURL(st) + pathAndQuery;

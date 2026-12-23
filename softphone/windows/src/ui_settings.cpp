@@ -5,6 +5,7 @@
 #include "sip.h"
 #include "telrisesip.h"
 #include "features.h"
+#include "sprache.h"
 #include <shellapi.h>
 #include <commdlg.h>
 
@@ -19,8 +20,9 @@ HWND g_win = nullptr;
 enum {
 	ID_URL = 10, ID_TOKEN, ID_EXT, ID_DEVICE, ID_NAME, ID_MIC, ID_SPK, ID_G722, ID_PCMA, ID_PCMU, ID_OPUS, ID_AUTOSTART,
 	ID_STATUS, ID_DEFAULTAPP, ID_VIDEO, ID_CAM, ID_LOCALREC, ID_CONTACTS, ID_CONTACTS_BROWSE, ID_DESKMODE, ID_DESKHOST,
-	ID_DESKEXT, ID_VIDEOIDLE, ID_CHATTON,
+	ID_DESKEXT, ID_VIDEOIDLE, ID_CHATTON, ID_SPRACHE,
 };
+constexpr UINT WM_SPRACHE = WM_APP + 70;
 std::vector<AudioDevice> g_mics, g_spks, g_cams;
 
 // Kameras aus telrisesip ("link<TAB>Name\n" je Zeile)
@@ -72,17 +74,17 @@ void UpdateStatus()
 	if (!s.gatewayHost.empty())
 		st += "\r\nGateway: " + s.gatewayHost + ":" + std::to_string(s.gatewayPort) + " (" + s.transport + ")";
 	if (s.deskMode && !s.deskPhoneHost.empty()) {
-		st += "\r\nTischtelefon " + (s.deskPhoneName.empty() ? s.deskPhoneHost : s.deskPhoneName + " (" + s.deskPhoneHost + ")") +
+		st += "\r\n" + TF("Tischtelefon {0}", { s.deskPhoneName.empty() ? s.deskPhoneHost : s.deskPhoneName + " (" + s.deskPhoneHost + ")" }) +
 		      ": " + U(DeskStateLabel(DeskGetStatus().state));
 		if (s.deskPhonePassword.empty())
-			st += " – Zugang fehlt (kommt von Telrise)";
+			st += " – " + T("Zugang fehlt (kommt von Telrise)");
 		if (!DeskLastResult().empty())
 			st += " · " + DeskLastResult();
 	}
 	SetDlgItemTextW(g_win, ID_STATUS, W(st).c_str());
 }
 
-void FillCombo(int id, const std::vector<AudioDevice> &devs, const std::string &sel, const wchar_t *first = L"Windows-Standard")
+void FillCombo(int id, const std::vector<AudioDevice> &devs, const std::string &sel, const wchar_t *first = T(L"Windows-Standard"))
 {
 	HWND c = GetDlgItem(g_win, id);
 	SendMessageW(c, CB_RESETCONTENT, 0, 0);
@@ -105,6 +107,18 @@ std::string ComboId(int id, const std::vector<AudioDevice> &devs)
 void Load()
 {
 	Settings s = SettingsCopy();
+	{	// Sprache: 0 = wie Windows, sonst Sprachen() in der Reihenfolge der Liste
+		HWND c = GetDlgItem(g_win, ID_SPRACHE);
+		SendMessageW(c, CB_RESETCONTENT, 0, 0);
+		SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)T(L"Automatisch (Windows)"));
+		int cur = 0, i = 0;
+		for (const Sprache &x : Sprachen()) {
+			i++;
+			SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)W(x.name).c_str());
+			if (x.kuerzel == s.sprache) cur = i;
+		}
+		SendMessageW(c, CB_SETCURSEL, cur, 0);
+	}
 	SetDlgItemTextW(g_win, ID_URL, W(s.telriseURL).c_str());
 	SetDlgItemTextW(g_win, ID_TOKEN, s.appToken.empty() ? L"" : kTokenKept);
 	SetDlgItemTextW(g_win, ID_EXT, W(s.extensionNumber).c_str());
@@ -121,7 +135,7 @@ void Load()
 	FillCombo(ID_SPK, g_spks, s.audioOutputId);
 	CheckDlgButton(g_win, ID_VIDEO, s.videoEnabled);
 	g_cams = ListCameras();
-	FillCombo(ID_CAM, g_cams, s.videoDeviceId, g_cams.empty() ? L"Keine Kamera gefunden" : L"Erste Kamera");
+	FillCombo(ID_CAM, g_cams, s.videoDeviceId, g_cams.empty() ? T(L"Keine Kamera gefunden") : T(L"Erste Kamera"));
 	EnableWindow(GetDlgItem(g_win, ID_CAM), s.videoEnabled);
 	CheckDlgButton(g_win, ID_VIDEOIDLE, s.videoIdleOffer);
 	EnableWindow(GetDlgItem(g_win, ID_VIDEOIDLE), s.videoEnabled);
@@ -137,12 +151,13 @@ void Load()
 			const DeskPhone &d = s.deskPhones[i];
 			std::string zeile = d.name;
 			if (!d.modell.empty()) zeile += " – " + d.modell;
-			zeile += d.adresse.empty() ? " (nicht angemeldet)" : " (" + d.adresse + ", Leitung " + std::to_string(d.leitung) + ")";
+			zeile += d.adresse.empty() ? " " + T("(nicht angemeldet)")
+			                            : " " + TF("({0}, Leitung {1})", { d.adresse, std::to_string(d.leitung) });
 			SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)W(zeile).c_str());
 			if (d.name == s.deskPhoneName) cur = (int)i;
 		}
 		if (s.deskPhones.empty())
-			SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)L"Kein Tischtelefon für diese Nummer in Telrise");
+			SendMessageW(c, CB_ADDSTRING, 0, (LPARAM)T(L"Kein Tischtelefon für diese Nummer in Telrise"));
 		SendMessageW(c, CB_SETCURSEL, cur, 0);
 	}
 	UpdateStatus();
@@ -155,10 +170,11 @@ void BrowseContacts()
 	wcsncpy_s(file, cur.c_str(), _TRUNCATE);
 	OPENFILENAMEW ofn{ sizeof(ofn) };
 	ofn.hwndOwner = g_win;
-	ofn.lpstrFilter = L"Kontakte (vCard)\0*.vcf;*.vcard\0Alle Dateien\0*.*\0";
+	std::wstring filter = std::wstring(T(L"Kontakte (vCard)")) + L'\0' + L"*.vcf;*.vcard" + L'\0' + T(L"Alle Dateien") + L'\0' + L"*.*" + L'\0';
+	ofn.lpstrFilter = filter.c_str();
 	ofn.lpstrFile = file;
 	ofn.nMaxFile = MAX_PATH;
-	ofn.lpstrTitle = L"Kontakte (vCard-Datei) wählen";
+	ofn.lpstrTitle = T(L"Kontakte (vCard-Datei) wählen");
 	ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY;
 	if (GetOpenFileNameW(&ofn))
 		SetDlgItemTextW(g_win, ID_CONTACTS, file);
@@ -168,7 +184,7 @@ bool SaveAndApply()
 {
 	std::string url = Text(ID_URL), ext = Text(ID_EXT), dev = Text(ID_DEVICE), token = Text(ID_TOKEN);
 	if (url.empty() || ext.empty() || dev.empty()) {
-		MessageBoxW(g_win, L"Bitte telrise-Adresse, Nebenstelle und Gerätename eintragen.", L"Telrise Softphone", MB_ICONINFORMATION);
+		MessageBoxW(g_win, T(L"Bitte telrise-Adresse, Nebenstelle und Gerätename eintragen."), L"Telrise Softphone", MB_ICONINFORMATION);
 		return false;
 	}
 	std::string mic = ComboId(ID_MIC, g_mics), spk = ComboId(ID_SPK, g_spks), cam = ComboId(ID_CAM, g_cams);
@@ -180,7 +196,7 @@ bool SaveAndApply()
 		if (sel >= 0 && sel < (int)s.deskPhones.size())
 			deskName = s.deskPhones[sel].name;
 		if (deskMode && s.deskPhones.empty() && s.deskPhoneHost.empty()) {
-			MessageBoxW(g_win, L"Telrise meldet für diese Nummer kein steuerbares Tischtelefon.", L"Telrise Softphone",
+			MessageBoxW(g_win, T(L"Telrise meldet für diese Nummer kein steuerbares Tischtelefon."), L"Telrise Softphone",
 			            MB_ICONINFORMATION);
 			return false;
 		}
@@ -215,13 +231,13 @@ bool SaveAndApply()
 		s.selectDeskPhone(deskName.empty() ? s.deskPhoneName : deskName);
 		deskChanged = deskMode != s.deskMode || vorher != s.deskPhoneName + "|" + s.deskPhoneHost + "|" + s.deskPhoneExtension;
 		s.deskMode = deskMode;
-		s.provisioningStatus = "Wird von telrise geholt …";
+		s.provisioningStatus = T("Wird von telrise geholt …");
 		s.save();
 	}
 	if (contactsChanged) {
 		ContactsReload();
 		if (!contacts.empty() && ContactsCount() == 0)
-			MessageBoxW(g_win, L"In der vCard-Datei wurden keine Kontakte mit Telefonnummer gefunden.", L"Telrise Softphone",
+			MessageBoxW(g_win, T(L"In der vCard-Datei wurden keine Kontakte mit Telefonnummer gefunden."), L"Telrise Softphone",
 			            MB_ICONINFORMATION);
 	}
 	if (deskChanged) {
@@ -237,6 +253,28 @@ bool SaveAndApply()
 	g_sip.Provision(true);
 	UpdateStatus();
 	return true;
+}
+
+// Gilt sofort, auch ohne „Speichern“ (das verlangt die Zugangsdaten). Die Fenster stehen schon, deshalb mit Neustart.
+void SpracheGewaehlt()
+{
+	std::vector<Sprache> alle = Sprachen();
+	int i = (int)SendDlgItemMessageW(g_win, ID_SPRACHE, CB_GETCURSEL, 0, 0);
+	std::string neu = i > 0 && i <= (int)alle.size() ? alle[(size_t)i - 1].kuerzel : "";
+	{
+		std::lock_guard<std::mutex> l(g_settingsLock);
+		if (g_settings.sprache == neu)
+			return;
+		g_settings.sprache = neu;
+		g_settings.save();
+	}
+	if (g_settings.spracheGewaehlt() == SpracheAktuell())
+		return;
+	if (!g_sip.calls().empty())
+		MessageBoxW(g_win, T(L"Die Sprache gilt ab dem nächsten Start der App."), L"Telrise Softphone", MB_ICONINFORMATION);
+	else if (MessageBoxW(g_win, T(L"Die Sprache gilt nach einem Neustart der App. Jetzt neu starten?"), L"Telrise Softphone",
+	                     MB_YESNO | MB_ICONQUESTION) == IDYES)
+		AppNeustart();
 }
 
 LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
@@ -256,6 +294,10 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 			EnableWindow(GetDlgItem(h, ID_CAM), Checked(ID_VIDEO));
 			EnableWindow(GetDlgItem(h, ID_VIDEOIDLE), Checked(ID_VIDEO));
 			return 0;
+		case ID_SPRACHE:
+			if (HIWORD(wp) == CBN_SELENDOK)
+				PostMessageW(h, WM_SPRACHE, 0, 0);   // erst die Liste schließen lassen
+			return 0;
 		case ID_CONTACTS_BROWSE:
 			BrowseContacts();
 			return 0;
@@ -264,6 +306,9 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 			return 0;
 		}
 		break;
+	case WM_SPRACHE:
+		SpracheGewaehlt();
+		return 0;
 	case WM_TIMER:
 		UpdateStatus();
 		return 0;
@@ -308,19 +353,22 @@ void Create()
 	int cw = pad + lw + fw + pad;
 
 	int x2 = pad + lw, y = pad;
-	Label(L"Version", pad, y, lw); Label(W(g_app.buildText).c_str(), x2, y, fw); y += row;
-	Label(L"telrise-Adresse", pad, y, lw); Edit(ID_URL, x2, y, fw); y += row;
-	Label(L"App-Schlüssel", pad, y, lw); Edit(ID_TOKEN, x2, y, fw, ES_PASSWORD); y += row;
-	Label(L"Nebenstelle", pad, y, lw); Edit(ID_EXT, x2, y, S(120)); y += row;
-	Label(L"Gerätename", pad, y, lw); Edit(ID_DEVICE, x2, y, S(180));
-	Label(L"(telrise → Softphone → Mobilgeräte)", x2 + S(186), y, fw - S(186)); y += row;
-	Label(L"Anzeigename", pad, y, lw); Edit(ID_NAME, x2, y, fw); y += row + S(10);
+	Label(T(L"Sprache"), pad, y, lw);
+	CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, x2, y, S(150), S(300),
+	                g_win, (HMENU)(INT_PTR)ID_SPRACHE, g_app.inst, nullptr);
+	Label(W(g_app.buildText).c_str(), x2 + S(158), y, fw - S(158)); y += row;
+	Label(T(L"telrise-Adresse"), pad, y, lw); Edit(ID_URL, x2, y, fw); y += row;
+	Label(T(L"App-Schlüssel"), pad, y, lw); Edit(ID_TOKEN, x2, y, fw, ES_PASSWORD); y += row;
+	Label(T(L"Nebenstelle"), pad, y, lw); Edit(ID_EXT, x2, y, S(120)); y += row;
+	Label(T(L"Gerätename"), pad, y, lw); Edit(ID_DEVICE, x2, y, S(180));
+	Label(T(L"(wie in Telrise)"), x2 + S(186), y, fw - S(186)); y += row;
+	Label(T(L"Anzeigename"), pad, y, lw); Edit(ID_NAME, x2, y, fw); y += row + S(10);
 
-	Label(L"Mikrofon", pad, y, lw);
+	Label(T(L"Mikrofon"), pad, y, lw);
 	CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, x2, y, fw, S(300),
 	                g_win, (HMENU)ID_MIC, g_app.inst, nullptr);
 	y += row;
-	Label(L"Lautsprecher", pad, y, lw);
+	Label(T(L"Lautsprecher"), pad, y, lw);
 	CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, x2, y, fw, S(300),
 	                g_win, (HMENU)ID_SPK, g_app.inst, nullptr);
 	y += row;
@@ -329,7 +377,7 @@ void Create()
 	CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, x2 + S(74), y,
 	                fw - S(74), S(300), g_win, (HMENU)ID_CAM, g_app.inst, nullptr);
 	y += row;
-	Check(ID_VIDEOIDLE, L"Video im Gespräch zuschaltbar (Anrufe bieten es ruhend an)", x2, y, fw);
+	Check(ID_VIDEOIDLE, T(L"Video im Gespräch zuschaltbar"), x2, y, fw);
 	y += S(28) + S(10);
 
 	Label(L"Codecs", pad, y, lw);
@@ -338,24 +386,24 @@ void Create()
 	Check(ID_PCMU, L"G.711 µ", x2 + S(158), y, S(80));
 	Check(ID_OPUS, L"Opus", x2 + S(242), y, S(60));
 	y += S(28);
-	Check(ID_AUTOSTART, L"Mit Windows starten", x2, y, fw);
+	Check(ID_AUTOSTART, T(L"Mit Windows starten"), x2, y, fw);
 	y += S(28);
-	Label(L"Nachrichten", pad, y, lw);
-	Check(ID_CHATTON, L"Ton auch bei geöffneter Unterhaltung", x2, y, fw);
+	Label(T(L"Nachrichten"), pad, y, lw);
+	Check(ID_CHATTON, T(L"Ton auch bei geöffneter Unterhaltung"), x2, y, fw);
 	y += S(28);
-	Label(L"Aufnahme", pad, y, lw);
-	Check(ID_LOCALREC, L"Interne Gespräche lokal aufnehmen (WAV)", x2, y, fw);
+	Label(T(L"Aufnahme"), pad, y, lw);
+	Check(ID_LOCALREC, T(L"Interne Gespräche lokal aufnehmen (WAV)"), x2, y, fw);
 	y += S(28);
-	Label(L"Kontakte (vCard)", pad, y, lw);
+	Label(T(L"Kontakte (vCard)"), pad, y, lw);
 	Edit(ID_CONTACTS, x2, y, fw - S(36));
 	CreateWindowExW(0, L"BUTTON", L"…", WS_CHILD | WS_VISIBLE | WS_TABSTOP, x2 + fw - S(32), y, S(32), S(26), g_win,
 	                (HMENU)ID_CONTACTS_BROWSE, g_app.inst, nullptr);
 	y += row + S(10);
 
-	Label(L"Tischtelefon", pad, y, lw);
-	Check(ID_DESKMODE, L"Anrufe über das Tischtelefon führen (Cisco XML)", x2, y, fw);
+	Label(T(L"Tischtelefon"), pad, y, lw);
+	Check(ID_DESKMODE, T(L"Anrufe über das Tischtelefon führen (Cisco XML)"), x2, y, fw);
 	y += S(28);
-	Label(L"Telefon", pad, y, lw);
+	Label(T(L"Telefon"), pad, y, lw);
 	CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, x2, y, fw, S(300),
 	                g_win, (HMENU)(INT_PTR)ID_DESKHOST, g_app.inst, nullptr);
 	y += row + S(10);
@@ -364,11 +412,11 @@ void Create()
 	                g_app.inst, nullptr);
 	y += S(70) + S(14);
 
-	CreateWindowExW(0, L"BUTTON", L"Standard-App für Anrufe …", WS_CHILD | WS_VISIBLE | WS_TABSTOP, pad, y, S(200), S(32),
+	CreateWindowExW(0, L"BUTTON", T(L"Standard-App für Anrufe …"), WS_CHILD | WS_VISIBLE | WS_TABSTOP, pad, y, S(200), S(32),
 	                g_win, (HMENU)ID_DEFAULTAPP, g_app.inst, nullptr);
-	CreateWindowExW(0, L"BUTTON", L"Abbrechen", WS_CHILD | WS_VISIBLE | WS_TABSTOP, cw - pad - S(240), y, S(100), S(32), g_win,
+	CreateWindowExW(0, L"BUTTON", T(L"Abbrechen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP, cw - pad - S(240), y, S(100), S(32), g_win,
 	                (HMENU)IDCANCEL, g_app.inst, nullptr);
-	CreateWindowExW(0, L"BUTTON", L"Speichern", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, cw - pad - S(130), y,
+	CreateWindowExW(0, L"BUTTON", T(L"Speichern"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, cw - pad - S(130), y,
 	                S(130), S(32), g_win, (HMENU)IDOK, g_app.inst, nullptr);
 	SetDialogFont(g_win);
 }

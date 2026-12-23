@@ -7,6 +7,7 @@
 #include "json.h"
 #include "settings.h"
 #include "sip.h"
+#include "sprache.h"
 #include <commctrl.h>
 #include <mmsystem.h>
 #include <shellapi.h>
@@ -28,7 +29,7 @@ struct Item {
 	int duration = 0;
 	bool isNew = false, incoming = true;
 	bool video = false;              // Videonachricht (MP4, nur ohne CME)
-	std::string Title() const { return name.empty() ? (number.empty() ? "Unbekannt" : number) : name; }
+	std::string Title() const { return name.empty() ? (number.empty() ? T("Unbekannt") : number) : name; }
 	std::string Dialable() const
 	{
 		std::string d;
@@ -108,11 +109,11 @@ std::wstring When(long long t)
 	localtime_s(&ln, &now);
 	wchar_t b[64];
 	if (lt.tm_year == ln.tm_year && lt.tm_yday == ln.tm_yday)
-		wcsftime(b, 64, L"heute %H:%M", &lt);
+		wcsftime(b, 64, T(L"heute %H:%M"), &lt);
 	else if (lt.tm_year == ln.tm_year && lt.tm_yday == ln.tm_yday - 1)
-		wcsftime(b, 64, L"gestern %H:%M", &lt);
+		wcsftime(b, 64, T(L"gestern %H:%M"), &lt);
 	else
-		wcsftime(b, 64, L"%d.%m.%Y %H:%M", &lt);
+		wcsftime(b, 64, T(L"%d.%m.%Y %H:%M"), &lt);
 	return b;
 }
 
@@ -141,15 +142,15 @@ void UpdateButtons()
 	int i = Selected();
 	const Item *it = i >= 0 ? &g_items[(size_t)i] : nullptr;
 	EnableWindow(GetDlgItem(g_win, ID_PLAY), it && g_downloading != it->key);
-	SetDlgItemTextW(g_win, ID_PLAY, it && g_playing == it->key ? L"Stopp" : L"Abspielen");
+	SetDlgItemTextW(g_win, ID_PLAY, it && g_playing == it->key ? T(L"Stopp") : T(L"Abspielen"));
 	EnableWindow(GetDlgItem(g_win, ID_CALLBACK), it && !it->Dialable().empty());
 	EnableWindow(GetDlgItem(g_win, ID_HEARD), it && it->kind == Kind::Voicemail);
-	SetDlgItemTextW(g_win, ID_HEARD, it && it->kind == Kind::Voicemail && !it->isNew ? L"Als neu markieren" : L"Als gehört markieren");
+	SetDlgItemTextW(g_win, ID_HEARD, it && it->kind == Kind::Voicemail && !it->isNew ? T(L"Als neu markieren") : T(L"Als gehört markieren"));
 	EnableWindow(GetDlgItem(g_win, ID_DELETE), it != nullptr);
 	SetWindowTextW(g_text, it ? W(it->transcript).c_str() : L"");
-	std::wstring st = g_loading ? L"Lädt …" : W(g_error);
+	std::wstring st = g_loading ? T(L"Lädt …") : W(g_error);
 	if (!g_downloading.empty())
-		st = L"Lädt Audio …";
+		st = T(L"Lädt Audio …");
 	SetWindowTextW(g_status, st.c_str());
 }
 
@@ -163,14 +164,14 @@ void Fill()
 	ListView_DeleteAllItems(g_list);
 	for (size_t r = 0; r < g_items.size(); r++) {
 		const Item &it = g_items[r];
-		std::wstring kind = it.kind == Kind::Voicemail ? (it.isNew ? L"● Voicemail" : L"Voicemail") : L"Aufnahme";
+		std::wstring kind = it.kind == Kind::Voicemail ? (it.isNew ? L"● Voicemail" : L"Voicemail") : T(L"Aufnahme");
 		std::wstring who = W(it.Title());
 		if (!it.name.empty() && !it.number.empty())
 			who += L" (" + W(it.number) + L")";
 		std::wstring info;
-		if (it.kind == Kind::Local) info = L"auf diesem PC";
-		else if (it.kind == Kind::Server) info = it.incoming ? L"eingehend" : L"abgehend";
-		else info = it.isNew ? L"neu" : L"gehört";
+		if (it.kind == Kind::Local) info = T(L"auf diesem PC");
+		else if (it.kind == Kind::Server) info = it.incoming ? T(L"eingehend") : T(L"abgehend");
+		else info = it.isNew ? T(L"neu") : T(L"gehört");
 		if (it.video) info += L" · Video";
 		if (g_playing == it.key) info = L"▶ " + info;
 		std::wstring when = When(it.time), dur = Dur(it.duration);
@@ -200,7 +201,7 @@ void Play(const Item &it, const std::wstring &file)
 	StopPlayback();
 	if (it.video) {                   // MP4 im Standardprogramm für Videos
 		if ((INT_PTR)ShellExecuteW(g_win, L"open", file.c_str(), nullptr, nullptr, SW_SHOWNORMAL) <= 32)
-			g_error = "Abspielen: kein Programm für MP4-Dateien";
+			g_error = TF("Abspielen: {0}", { T("kein Programm für MP4-Dateien") });
 		else
 			g_error.clear();
 		return;
@@ -212,7 +213,7 @@ void Play(const Item &it, const std::wstring &file)
 	if (e) {
 		wchar_t msg[256] = L"";
 		mciGetErrorStringW(e, msg, 256);
-		g_error = "Abspielen: " + U(msg);
+		g_error = TF("Abspielen: {0}", { U(msg) });
 		mciSendStringW(L"close telrisemedia", nullptr, 0, nullptr);
 		return;
 	}
@@ -266,7 +267,7 @@ void TogglePlay()
 		RunOnMain([it, file, ok, r] {
 			g_downloading.clear();
 			if (!ok) {
-				g_error = "Abspielen: " + (r.error.empty() ? std::string("keine Daten") : r.error);
+				g_error = TF("Abspielen: {0}", { r.error.empty() ? T("keine Daten") : r.error });
 			} else {
 				Play(it, file);
 				if (it.isNew)
@@ -301,8 +302,8 @@ void Delete()
 	if (i < 0)
 		return;
 	Item it = g_items[(size_t)i];
-	std::wstring q = (it.kind == Kind::Voicemail ? L"Nachricht von " : L"Aufnahme mit ") + W(it.Title()) + L" (" +
-	                 When(it.time) + L") löschen?";
+	std::wstring q = TF(it.kind == Kind::Voicemail ? L"Nachricht von {0} ({1}) löschen?" : L"Aufnahme mit {0} ({1}) löschen?",
+	                    { W(it.Title()), When(it.time) });
 	if (MessageBoxW(g_win, q.c_str(), L"Telrise Softphone", MB_YESNO | MB_ICONQUESTION) != IDYES)
 		return;
 	if (g_playing == it.key)
@@ -318,11 +319,11 @@ void Delete()
 			HttpResult r = ClientAPI::DeleteRecording(it.recId);
 			if (!r.ok()) err = r.error;
 		} else if (!DeleteFileW(it.path.c_str())) {
-			err = "Datei nicht gelöscht (" + std::to_string(GetLastError()) + ")";
+			err = TF("Datei nicht gelöscht ({0})", { std::to_string(GetLastError()) });
 		}
 		RunOnMain([err] {
 			if (!err.empty())
-				g_error = "Löschen: " + err;
+				g_error = TF("Löschen: {0}", { err });
 			MediaRefresh(true);
 		});
 	});
@@ -400,7 +401,7 @@ void Create()
 	g_list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
 	                         LVS_SHOWSELALWAYS, 0, 0, 10, 10, g_win, (HMENU)ID_LIST, g_app.inst, nullptr);
 	ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-	const wchar_t *cols[] = { L"Art", L"Zeit", L"Gegenstelle", L"Dauer", L"" };
+	const wchar_t *cols[] = { T(L"Art"), T(L"Zeit"), T(L"Gegenstelle"), T(L"Dauer"), L"" };
 	int widths[] = { S(100), S(130), S(260), S(70), S(120) };
 	for (int i = 0; i < 5; i++) {
 		LVCOLUMNW col{};
@@ -411,12 +412,12 @@ void Create()
 	}
 	g_text = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY |
 	                         ES_AUTOVSCROLL, 0, 0, 10, 10, g_win, (HMENU)ID_TEXT, g_app.inst, nullptr);
-	SendMessageW(g_text, EM_SETCUEBANNER, TRUE, (LPARAM)L"Abschrift (wenn vorhanden)");
+	SendMessageW(g_text, EM_SETCUEBANNER, TRUE, (LPARAM)T(L"Abschrift (wenn vorhanden)"));
 	g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT | SS_ENDELLIPSIS, 0, 0, 10, 10, g_win,
 	                           (HMENU)ID_STATUSLINE, g_app.inst, nullptr);
-	struct { int id; const wchar_t *t; } btns[] = { { ID_PLAY, L"Abspielen" }, { ID_CALLBACK, L"Rückruf" },
-		{ ID_HEARD, L"Als gehört markieren" }, { ID_DELETE, L"Löschen" }, { ID_REFRESH, L"Aktualisieren" },
-		{ ID_FOLDER, L"Aufnahme-Ordner" } };
+	struct { int id; const wchar_t *t; } btns[] = { { ID_PLAY, T(L"Abspielen") }, { ID_CALLBACK, T(L"Rückruf") },
+		{ ID_HEARD, T(L"Als gehört markieren") }, { ID_DELETE, T(L"Löschen") }, { ID_REFRESH, T(L"Aktualisieren") },
+		{ ID_FOLDER, T(L"Aufnahme-Ordner") } };
 	for (auto &b : btns)
 		CreateWindowExW(0, L"BUTTON", b.t, WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 10, 10, g_win, (HMENU)(INT_PTR)b.id,
 		                g_app.inst, nullptr);
@@ -476,7 +477,7 @@ void MediaRefresh(bool force)
 					recs.push_back(it);
 				}
 			} else if (err.empty()) {
-				err = "Aufnahmen: " + r.error;
+				err = TF("Aufnahmen: {0}", { r.error });
 			}
 		}
 		for (auto &l : LocalRecordings())

@@ -1,5 +1,6 @@
 // ui_log.cpp – Protokollfenster (letzte Zeilen inkl. SIP-Nachrichten); die Datei liegt in %APPDATA%\Telrise Softphone.
 #include "app.h"
+#include "sprache.h"
 #include <shellapi.h>
 
 std::vector<std::string> LogSnapshot(unsigned long *seq);   // app.cpp
@@ -80,7 +81,7 @@ void ShowLog()
 		g_edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE |
 		                         ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL, 0, 0, 10, 10, g_win, nullptr, g_app.inst, nullptr);
 		SendMessageW(g_edit, EM_SETLIMITTEXT, 0, 0);
-		CreateWindowExW(0, L"BUTTON", L"Ordner öffnen", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 10, 10, g_win,
+		CreateWindowExW(0, L"BUTTON", T(L"Ordner öffnen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 10, 10, g_win,
 		                (HMENU)ID_OPEN, g_app.inst, nullptr);
 		SetDialogFont(g_win);
 		HFONT mono = CreateFontW(-MulDiv(9, (int)GetDpiForSystem(), 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0,

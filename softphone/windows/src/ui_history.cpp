@@ -4,6 +4,7 @@
 #include "json.h"
 #include "settings.h"
 #include "sip.h"
+#include "sprache.h"
 #include <commctrl.h>
 #include <windowsx.h>
 #include <cstdio>
@@ -99,8 +100,8 @@ void Fill()
 		time_t t = (time_t)e.time;
 		tm lt;
 		localtime_s(&lt, &t);
-		wcsftime(when, 64, L"%d.%m.%Y %H:%M", &lt);
-		std::wstring dir = e.missed ? L"Verpasst" : e.incoming ? L"Eingehend" : L"Ausgehend";
+		wcsftime(when, 64, T(L"%d.%m.%Y %H:%M"), &lt);
+		std::wstring dir = e.missed ? T(L"Verpasst") : e.incoming ? T(L"Eingehend") : T(L"Ausgehend");
 		std::wstring who = W(e.name.empty() ? Number(e.uri) : e.name + " (" + Number(e.uri) + ")");
 		wchar_t dur[32] = L"";
 		if (e.duration > 0)
@@ -131,9 +132,9 @@ void ContextMenu(POINT pt)
 	if (ListView_GetNextItem(g_list, -1, LVNI_SELECTED) < 0)
 		return;
 	HMENU m = CreatePopupMenu();
-	AppendMenuW(m, MF_STRING, ID_CALL, L"Anrufen");
+	AppendMenuW(m, MF_STRING, ID_CALL, T(L"Anrufen"));
 	AppendMenuW(m, MF_STRING | (g_settings.videoEnabled ? 0 : MF_GRAYED), ID_VIDEO,
-	            g_settings.videoEnabled ? L"Videoanruf" : L"Videoanruf (in den Einstellungen aus)");
+	            g_settings.videoEnabled ? T(L"Videoanruf") : T(L"Videoanruf (in den Einstellungen aus)"));
 	SetMenuDefaultItem(m, ID_CALL, FALSE);
 	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, g_win, nullptr);
 	DestroyMenu(m);
@@ -165,7 +166,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		if (LOWORD(wp) == ID_VIDEO) { CallSelected(true); return 0; }
 		if (LOWORD(wp) == IDCANCEL) { ReiterZurueck(); return 0; }
 		if (LOWORD(wp) == ID_CLEAR) {
-			if (MessageBoxW(h, L"Anrufliste wirklich leeren?", L"Telrise Softphone", MB_YESNO | MB_ICONQUESTION) == IDYES) {
+			if (MessageBoxW(h, T(L"Anrufliste wirklich leeren?"), L"Telrise Softphone", MB_YESNO | MB_ICONQUESTION) == IDYES) {
 				g_entries.clear();
 				Save();
 				Fill();
@@ -238,7 +239,7 @@ void ShowHistory()
 		g_list = CreateWindowExW(0, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
 		                         LVS_SHOWSELALWAYS, 0, 0, 10, 10, g_win, (HMENU)ID_LIST, g_app.inst, nullptr);
 		ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-		const wchar_t *cols[] = { L"Zeit", L"Richtung", L"Gegenstelle", L"Dauer" };
+		const wchar_t *cols[] = { T(L"Zeit"), T(L"Richtung"), T(L"Gegenstelle"), T(L"Dauer") };
 		int widths[] = { S(120), S(80), S(220), S(60) };
 		for (int i = 0; i < 4; i++) {
 			LVCOLUMNW col{};
@@ -247,12 +248,12 @@ void ShowHistory()
 			col.cx = widths[i];
 			ListView_InsertColumn(g_list, i, &col);
 		}
-		CreateWindowExW(0, L"BUTTON", L"Anrufen", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 10, 10, g_win,
+		CreateWindowExW(0, L"BUTTON", T(L"Anrufen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 10, 10, g_win,
 		                (HMENU)ID_CALL, g_app.inst, nullptr);
-		HWND vb = CreateWindowExW(0, L"BUTTON", L"Videoanruf", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 10, 10, g_win,
+		HWND vb = CreateWindowExW(0, L"BUTTON", T(L"Videoanruf"), WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 10, 10, g_win,
 		                          (HMENU)ID_VIDEO, g_app.inst, nullptr);
 		EnableWindow(vb, g_settings.videoEnabled);
-		CreateWindowExW(0, L"BUTTON", L"Liste leeren", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 10, 10, g_win,
+		CreateWindowExW(0, L"BUTTON", T(L"Liste leeren"), WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 10, 10, g_win,
 		                (HMENU)ID_CLEAR, g_app.inst, nullptr);
 		SetDialogFont(g_win);
 		LayoutWin();

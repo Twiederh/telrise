@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "json.h"
+#include "sprache.h"
 
 namespace kollegen {
 
@@ -35,12 +36,12 @@ inline Zustand ZustandVon(const std::string &api)
 inline std::string ZustandText(const Kollege &k)
 {
 	switch (ZustandVon(k.zustand)) {
-	case Zustand::Frei: return "frei";
-	case Zustand::Klingelt: return "klingelt";
-	case Zustand::Spricht: return "spricht";
-	case Zustand::Gehalten: return "gehalten";
-	case Zustand::Termin: return k.bis.empty() ? "im Termin" : "im Termin bis " + k.bis;
-	default: return "Status unbekannt";
+	case Zustand::Frei: return T("frei");
+	case Zustand::Klingelt: return T("klingelt");
+	case Zustand::Spricht: return T("spricht");
+	case Zustand::Gehalten: return T("gehalten");
+	case Zustand::Termin: return k.bis.empty() ? T("im Termin") : TF("im Termin bis {0}", { k.bis });
+	default: return T("Status unbekannt");
 	}
 }
 
