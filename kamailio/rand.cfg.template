@@ -100,6 +100,8 @@ loadmodule "jsonrpcs.so"
 #!ifdef WITH_TLS
 loadmodule "tls.so"
 modparam("tls", "config", "/run/kamailio/tls.cfg")
+# Für TLS gilt nicht tcp_connection_lifetime, sondern dieser Wert (ab Werk 600 s ohne Verkehr)
+modparam("tls", "connection_timeout", 86400)
 #!endif
 
 modparam("ctl", "binrpc", "unix:/run/kamailio/kamailio_ctl")

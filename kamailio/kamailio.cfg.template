@@ -246,6 +246,11 @@ modparam("htable", "htable", "tka=>size=4;dbtable=trunk_auth;")
 #!endif
 
 modparam("http_client", "connection_timeout", 2)
+#!ifdef WITH_ASTERISK
+# Für TLS gilt nicht tcp_connection_lifetime, sondern dieser Wert (ab Werk 600 s ohne Verkehr): Kamailio schloss sonst
+# die Verbindung ruhiger Tischtelefone, sie wechselten für 2 min zum Zweitserver und wieder zurück
+modparam("tls", "connection_timeout", 86400)
+#!endif
 
 #!ifdef WITH_EXT
 modparam("tls", "config", "/run/kamailio/tls.cfg")
