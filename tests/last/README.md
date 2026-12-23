@@ -6,12 +6,24 @@ Tischtelefonen (UDP, Digest, BLF-Abos, echtes RTP mit G.711). Aufruf und Variabl
     tests/last/los.sh                                                    # Portbereiche wie ausgeliefert
     VIDEO=1 STUFEN="10 12 13" tests/last/los.sh
     EXTERN=100 STUFEN="40 44 46" tests/last/los.sh                       # nur Anrufe zum simulierten Amt
-    GROSS=1 SHM_MB=512 TELEFONE=500 BLF=10 STUFEN="50 150 250" tests/last/los.sh
+    GROSS=1 TELEFONE=500 BLF=10 STUFEN="50 150 250" tests/last/los.sh
 
 „stumm“: rtpengine hatte keine Ports mehr. Kamailio stellt den Anruf dann trotzdem durch und nennt dem Telefon die
 Adresse von Asterisk im Docker-Netz; im LAN ist sie nicht erreichbar.
 
-## Ergebnisse vom 23.12.2026
+## Stand nach der Änderung vom 23.12.2026
+
+rtpengine im LAN 42000–43999 (von außen weiter 40000–40199), Kamailio mit 512 MB gemeinsamem Speicher:
+
+| Lauf | Ergebnis |
+|---|---|
+| Ports wie ausgeliefert, intern, Audio | 45 Gespräche, der 46. Anruf wird abgelehnt (488, RTP-Ports von Asterisk) |
+| wie oben, mit angebotenem Video | 22 Gespräche, der 23. wird abgelehnt (603) |
+| 300 Telefone, je 10 BLF | 3000 Abos ohne Fehler, 40 Gespräche fehlerfrei, kein Absturz (vorher Absturz) |
+
+## Ergebnisse vor der Änderung (23.12.2026)
+
+„Große Ports“: rtpengine 20000–29999, Asterisk 30000–39999 (`GROSS=1`), `SHM_MB` wie angegeben.
 
 Mac mit Docker Desktop (8 Kerne, 8 GB), Generator auf demselben Rechner, Stand 80418e3/03d09e2.
 

@@ -1,6 +1,7 @@
 # Medien-Anker für die Apps (Kamailio steuert ihn über das ng-Protokoll auf 127.0.0.1):
 # SRTP (SDES) zu den iOS-Geräten, RTP zur CME. Nur Userspace-Weiterleitung, kein Kernelmodul.
-FROM debian:trixie
+# Debian 14 (forky): Eigene Portbereiche je Schnittstelle (RTP_INT_PORTS) kann rtpengine erst ab 13.5, trixie hat 12.5
+FROM debian:forky-slim
 ARG TELRISE_VERSION=1.0.0
 LABEL org.opencontainers.image.version=$TELRISE_VERSION
 ENV TELRISE_VERSION=$TELRISE_VERSION

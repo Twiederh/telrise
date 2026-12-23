@@ -707,6 +707,11 @@ PKG_M=""
 PKG_MB="${KAMAILIO_PKG_MB:-32}"
 case "$PKG_MB" in ''|*[!0-9]*) echo "kamailio: KAMAILIO_PKG_MB=$PKG_MB ungültig, nehme 32" >&2; PKG_MB=32 ;; esac
 [ "$ANLAGE" = asterisk ] && PKG_M="-M $PKG_MB"
+# Gemeinsamer Speicher (shm): Der Standard von 64 MB war mit 3000 BLF-Abos voll, Kamailio stürzte ab (tests/last). Belegt
+# wird nur, was gebraucht wird. Mit CME unverändert.
+SHM_MB="${KAMAILIO_SHM_MB:-512}"
+case "$SHM_MB" in ''|*[!0-9]*) echo "kamailio: KAMAILIO_SHM_MB=$SHM_MB ungültig, nehme 512" >&2; SHM_MB=512 ;; esac
+[ "$ANLAGE" = asterisk ] && PKG_M="$PKG_M -m $SHM_MB"
 [ "${1:-}" = "check" ] && exec kamailio -c $PKG_M -f /run/kamailio/kamailio.cfg
 # nur die Datei erzeugen (tests/test_kamailio_cfg.py)
 [ "${1:-}" = "erzeugen" ] && exit 0

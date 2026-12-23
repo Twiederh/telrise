@@ -53,7 +53,8 @@ Dann in Claude Code: „Installiere den Telrise-Server auf diesem Server“ (ode
 
 **Was das Skript tut:**
 1. Prüft System, Platz und Ports. Belegte Ports nennt es mit dem Prozess und bricht ab: TCP 80, 443, 5060, 5061, 5062,
-   8080 (bzw. `WEB_PORT`), 8091, 8092; UDP 5060, 5062, 5064, 5066, 5067, 5068, 5074, 5080; 40000–40399.
+   8080 (bzw. `WEB_PORT`), 8091, 8092; UDP 5060, 5062, 5064, 5066, 5067, 5068, 5074, 5080; 40000–40399. Im LAN benutzt
+   der Server für Sprache und Video außerdem UDP 42000–43999 (nicht geprüft, nur für Firewalls zwischen Telefonen und Server).
 2. Wählt den neuesten Stand von `main`, für den alle Images da sind (Tag = Commit-SHA, nie `latest`).
 3. Legt `/opt/telrise` an (`TELRISE_ZIEL` ändert den Ort): `docker-compose.yml`, `.env` (Zufallsgeheimnisse, Rechte 0600),
    `version`.
@@ -93,7 +94,7 @@ Platz).
   private Netze) und von der Adresse des Servers. Verwaltung von außen nur mit Zertifikat, zweitem Faktor (TOTP) und
   Passwort, einzuschalten in der Karte „Anmeldung und Zugriff“.
 - Hinter einem Router weiterleiten: TCP 80, 443 (Web, Zertifikat, Apps), TCP 5060, 5061 und UDP 5060 → 5067 (SIP von
-  außen), UDP 40000–40399 (Medien). Löst der Name nicht auf die öffentliche Adresse auf, in der Karte „Server und Netz“
+  außen), UDP 40000–40399 (Medien; 42000–43999 nicht, die gelten nur im LAN). Löst der Name nicht auf die öffentliche Adresse auf, in der Karte „Server und Netz“
   die öffentliche IP setzen.
 - Alle Einstellungen der Installation (Netz, Mailversand, Verwaltungsnetze, Push-Dienst, Standorte) setzt man in der
   Oberfläche, nicht in `.env`.

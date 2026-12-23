@@ -6,7 +6,7 @@
 # Aufzeichnung (Dienst anlage-recorder, Image telrise-recorder): Asterisk schreibt in das Volume aufnahmen, der Recorder
 # macht daraus MP3 und JSON im Volume recordings (Tab Aufzeichnung). Ohne Port; Abschrift nur mit WHISPER_URL.
 # Ports auf dem Host: TCP WEB_PORT, 5072 (Local Push); TCP/UDP 5062 (Geräte); TCP/UDP 5080 (Kamailio, Leitungen);
-# UDP 5064, 5066, 5068, 5074, 40000-40399. Asterisk (5080/5082) ist nur im Docker-Netz erreichbar.
+# UDP 5064, 5066, 5068, 5074, 40000-40399, im LAN 42000-43999. Asterisk (5080/5082) ist nur im Docker-Netz erreichbar.
 name: anlage
 
 services:
@@ -213,6 +213,7 @@ services:
     restart: unless-stopped
     environment:
       HOST_IP: ${HOST_IP}
+      RTP_INT_PORTS: 42000-43999            # nur im LAN; von außen und durch Tunnel bleibt es bei 40000-40199
       STANDORTE: ${STANDORTE:-}        # Schnittstelle "tunnel" (${WG_NETZ}.1) für Geräte an den Standorten
       WG_NETZ: ${WG_NETZ:-10.99.0}
       TZ: Europe/Berlin

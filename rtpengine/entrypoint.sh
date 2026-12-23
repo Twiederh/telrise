@@ -5,6 +5,9 @@
 set -eu
 
 PORTS="${RTP_PORTS:-40000-40199}"
+# Eigener, größerer Bereich für das LAN (Schnittstelle "int"): Ein internes Gespräch braucht 8 Ports, mit Video 16.
+# "ext" und "tunnel" bleiben in RTP_PORTS (Portweiterleitung am Router, Filter von telrise-wg). Leer = alles in RTP_PORTS.
+INT_PORTS="${RTP_INT_PORTS:-}"
 NG_PORT="${RTPENGINE_NG_PORT:-2223}"
 LOG_LEVEL="${RTPENGINE_LOG_LEVEL:-6}"
 
@@ -101,10 +104,21 @@ public_ip() {
     | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true
 }
 PUB=$(public_ip)
-set -- --interface="int/${HOST_IP}"
-if [ -n "$PUB" ]; then
-  set -- "$@" --interface="ext/${HOST_IP}!${PUB}"
+# Schnittstellen als Abschnitte einer Datei: nur dort gibt es Portbereiche je Schnittstelle
+CONF=/tmp/rtpengine.conf
+if [ -n "$INT_PORTS" ]; then
+  printf '%s\n' "$INT_PORTS" | grep -Eq '^[0-9]{1,5}-[0-9]{1,5}$' || { echo "rtpengine: RTP_INT_PORTS=$INT_PORTS ungültig, z. B. 42000-43999" >&2; exit 1; }
+  # Server mit öffentlicher Adresse: Telefone kommen von draußen, die Firewall des Anbieters kennt nur RTP_PORTS
+  case "$HOST_IP" in
+    10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) ;;
+    *) INT_PORTS="" ;;
+  esac
 fi
+{
+  printf '[rtpengine]\ninterfaces-config = schnittstelle\n\n[schnittstelle-int]\naddress = %s\n' "$HOST_IP"
+  [ -z "$INT_PORTS" ] || printf 'port-min = %s\nport-max = %s\n' "${INT_PORTS%-*}" "${INT_PORTS#*-}"
+  [ -z "$PUB" ] || printf '\n[schnittstelle-ext]\naddress = %s\nadvertised = %s\n' "$HOST_IP" "$PUB"
+} > "$CONF"
 
 # Standorte (STANDORTE=1): Schnittstelle "tunnel" an telrise-wg (${WG_NETZ}.1, Dienst wg) für Geräte und Leitungen hinter
 # den Standort-Proxys; Kamailio wählt sie mit direction=tunnel. Bis WG_WARTEN (30) s auf die Adresse warten; kommt sie
@@ -124,7 +138,7 @@ if [ "${STANDORTE:-}" = 1 ]; then
   i=0
   until wg_da || [ "$i" -ge "${WG_WARTEN:-30}" ]; do sleep 1; i=$((i + 1)); done
   if wg_da; then
-    set -- "$@" --interface="tunnel/${WG_IP}"
+    printf '\n[schnittstelle-tunnel]\naddress = %s\n' "$WG_IP" >> "$CONF"
     TUN="$WG_IP"
   else
     WG_WARTET=1
@@ -132,10 +146,9 @@ if [ "${STANDORTE:-}" = 1 ]; then
   fi
 fi
 
-echo "rtpengine: ${HOST_IP}${PUB:+, nach draußen als $PUB}${TUN:+, Standorte über $TUN}, RTP ${PORTS}, Steuerung 127.0.0.1:${NG_PORT}"
-rtpengine --foreground --log-stderr \
+echo "rtpengine: ${HOST_IP}${PUB:+, nach draußen als $PUB}${TUN:+, Standorte über $TUN}, RTP ${PORTS}${INT_PORTS:+, im LAN ${INT_PORTS}}, Steuerung 127.0.0.1:${NG_PORT}"
+rtpengine --config-file="$CONF" --foreground --log-stderr \
   --table=-1 \
-  "$@" \
   --listen-ng="127.0.0.1:${NG_PORT}" \
   --port-min="${PORTS%-*}" --port-max="${PORTS#*-}" \
   --log-level="${LOG_LEVEL}" \

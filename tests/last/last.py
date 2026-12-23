@@ -602,7 +602,7 @@ def main() -> int:
     for nr, wer in laufend.items():
         wo[wer[0]].send(("auflegen", nr))
     los = time.time()                                      # alle zugleich aufgelegt; rtpengine gibt nach 5 s frei
-    while (ports := rtpe_ports()) and time.time() - los < 90:
+    while (ports := rtpe_ports()) > 4 and time.time() - los < 90:
         sammeln(rohre, "-", 1, 1)
     ergebnis["ports_danach"], ergebnis["frei_nach"] = ports, round(time.time() - los)
     print(f"\n{ergebnis['frei_nach']} s nach dem Auflegen aller Gespräche belegt rtpengine noch {ports} Ports", flush=True)

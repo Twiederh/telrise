@@ -1,7 +1,7 @@
 #!/bin/sh
 # Lasttest der Anlage ohne CME: viele simulierte Tischtelefone (UDP) mit BLF-Abos, stufenweise mehr Gespräche.
 # Baut auf der Testanlage auf (eigenes Projekt und Netz), braucht Docker, keine echten Geräte.
-#   tests/last/los.sh                                   60 Telefone, Ports wie ausgeliefert, bis zur Grenze
+#   tests/last/los.sh                                  100 Telefone, Ports wie ausgeliefert, bis zur Grenze
 #   GROSS=1 TELEFONE=500 STUFEN="50 100 150" tests/last/los.sh    mit großen Portbereichen
 #   VIDEO=1 tests/last/los.sh                           Telefone bieten zusätzlich Video an (nur Ports, kein Bild)
 # Variablen: TELEFONE, BLF (Tasten je Telefon), STUFEN (gleichzeitige Gespräche), RATE (neue Anrufe je s),
@@ -15,13 +15,13 @@ PROJEKT=${PROJEKT:-lasttest} NETZ=${NETZ:-172.30.90}
 export PROJEKT NETZ STANDORT_NETZ="${STANDORT_NETZ:-172.30.91}" RAND_NETZ="${RAND_NETZ:-172.30.92}"
 export HOST_IP="$NETZ.20" SIP_DOMAIN=anlage.test TELRISE_WEB_USER=- TELRISE_WEB_PASS=-
 export LOGS="${LOGS:-/tmp/$PROJEKT}"
-export TELEFONE="${TELEFONE:-60}" BLF="${BLF:-5}" STUFEN="${STUFEN:-10 20 24 26 30}" RATE="${RATE:-3}" HALTEN="${HALTEN:-15}"
+export TELEFONE="${TELEFONE:-100}" BLF="${BLF:-5}" STUFEN="${STUFEN:-20 40 44 46}" RATE="${RATE:-3}" HALTEN="${HALTEN:-15}"
 export EXTERN="${EXTERN:-0}" VIDEO="${VIDEO:-0}" PROZESSE="${PROZESSE:-4}"
-export ABO_RATE="${ABO_RATE:-50}" SHM_MB="${SHM_MB:-64}"
+export ABO_RATE="${ABO_RATE:-50}" SHM_MB="${SHM_MB:-512}"
 if [ "${GROSS:-}" ]; then
   export LAST_RTPE_PORTS=20000-29999 LAST_AST_START=30000 LAST_AST_END=39999
 else
-  export LAST_RTPE_PORTS=40000-40199 LAST_AST_START=40200 LAST_AST_END=40379     # wie ausgeliefert
+  export LAST_RTPE_PORTS=42000-43999 LAST_AST_START=40200 LAST_AST_END=40379     # wie ausgeliefert
 fi
 AMI_SECRET=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); export AMI_SECRET
 ARI_PASS=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); export ARI_PASS

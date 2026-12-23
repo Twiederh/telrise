@@ -23,7 +23,7 @@
 #   STANDORTE (1 = Dienst wg läuft, Tunnel zu Standort-Proxys), WG_NETZ (Tunnelnetz, Standard 10.99.0); beide im Tab
 #   Einstellungen, Karte Standorte (über den Agent).
 # Ports auf dem Host: TCP 80 und 443 (Traefik), TCP WEB_PORT, TCP 127.0.0.1:8091 (Standort-Proxys über wg), UDP 51820 (wg, nur mit Standorten), UDP 5074 (Anmeldungen der Apps), TCP/UDP 5062 (Geräte), UDP 5064, 5066, 5068,
-# TCP/UDP 5080 (Kamailio, Leitungen nach draußen), UDP 40000-40399. Asterisk ist nur im Docker-Netz erreichbar. Der
+# TCP/UDP 5080 (Kamailio, Leitungen nach draußen), UDP 40000-40399, im LAN 42000-43999. Asterisk ist nur im Docker-Netz erreichbar. Der
 # Agent hat keinen Port auf dem Host (nur ${NETZ}.13:9095 im internen Netz).
 name: telrise
 
@@ -302,6 +302,7 @@ services:
     restart: unless-stopped
     environment:
       HOST_IP: ${HOST_IP}
+      RTP_INT_PORTS: 42000-43999            # nur im LAN; von außen und durch Tunnel bleibt es bei 40000-40199
       # Zugang von außen: öffentliche Adresse fürs SDP (leer = SIP_GW_NAME über 1.1.1.1 auflösen); SIP_GW_NAME und
       # SIP_PUBLIC_DOMAIN setzt telrise nach dem Zertifikat (der Agent erzeugt rtpengine dabei neu)
       SIP_GW_NAME: ${SIP_GW_NAME:-}

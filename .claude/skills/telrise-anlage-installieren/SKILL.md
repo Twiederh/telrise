@@ -53,7 +53,7 @@ Standort und Proxy setzen eine **laufende Zentrale** voraus; der Befehl kommt au
 
 Ports je Art (install.sh bricht bei belegten ab):
 - Zentrale: TCP 80, 443, 5060, 5061, 5062, 5080, 8080 (`WEB_PORT`), 8091, 8092; UDP 5060, 5062, 5064, 5066,
-  5067, 5068, 5074, 5080; UDP 40000–40399
+  5067, 5068, 5074, 5080; UDP 40000–40399 (im LAN dazu 42000–43999, nicht geprüft)
 - Standort: TCP/UDP 5060, UDP 40000–40199
 - Rand: TCP 80, 443, 5060, 5061, 5269; UDP 5060, 51820, 40000–40199
 

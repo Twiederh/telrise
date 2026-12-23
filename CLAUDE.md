@@ -17,7 +17,7 @@ Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages).
 |---|---|---|
 | telrise (Flask) | `telrise.py`, `phoneapp.py`, `sharedline.py`, … | Weboberfläche, Provisionierung der Apps (`/client/v1/...`), Shared-Line-Agent |
 | Kamailio | `kamailio/` (Template `kamailio.cfg.template` → `/run/kamailio/kamailio.cfg`) | Registrar und Proxy für die Apps (TCP 5062), Push über push-relay, Weg zur CME über UDP 5064 (Contact des MOB-Pools) |
-| rtpengine | `rtpengine/` | Medien-Anker: SRTP (SDES) zu den iOS-Geräten, RTP zur CME, Ports 40000–40199 |
+| rtpengine | `rtpengine/` | Medien-Anker: SRTP (SDES) zu den iOS-Geräten, RTP zur CME, Ports 40000–40199, ohne CME im LAN 42000–43999 |
 | push-relay | `push-relay/relay.py`, `pushenc.py`, `weiterleitung.py`, `zentrale.py` | APNs-Versand; läuft mit Host-Netz auf 127.0.0.1:8092. Rolle `zentral` (`RELAY_ROLLE`) = zentraler Push-Dienst für Installationen (B4) |
 | Statusseite | `setupstatus.py`, `static/setup.js`, `dnsprovider.py` (Tab Einrichtung) | Prüft alle Einrichtungsschritte; „Einrichten“ mit Vorschau für Trusted-Liste, Codec-Klasse 3, Dial-Peers zu Kamailio, fehlende SRV-Einträge bei All-Inkl (KAS, Zugangsdaten aus `telrise-acme.json`; SRV-Format record_aux = Priorität noch nicht gegen das echte KAS geprüft) (Konzept „Einrichtung und Anlagen-Unabhängigkeit“, Phase 1) |
 | Jitsi (Jigasi) | `jitsi.py`, `static/jitsi.js` (Tab Jitsi) | Jigasi auf 192.168.30.111 per SSH einrichten, Räume (Nummer → Raum) für Kamailio und CME-Dial-Peers |
@@ -358,6 +358,10 @@ Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages).
   - Standbild statt Video: `CiscoIPPhoneImageFile`, PNG höchstens 559×265, neu alle 2 s. GDS372x: `https://<Adresse>/snapshot/view0.jpg` (Basic). An privaten Adressen gilt auch ein selbst signiertes Zertifikat.
   - Geprüft: Attrappen für Home Assistant, Kamera und Telefon, `*5` in Asterisk 20.6 mit Local-Kanälen. **Nicht geprüft:** echte Telefone, echte Kamera, echtes Schloss, nach dem Durchstellen vom KI-Empfang.
 - **Volle Platte (22.12., `plattenplatz.py`, nur ohne CME):** telrise prüft alle 5 min die Platte des eigenen Servers und schickt bei 80, 90 und 95 % je eine Mail an „Meldung an“ (sonst E-Mail aus `telrise-acme`), wieder scharf unter 75 %. Stand in `<cfgdir>/plattenplatz.json`, nicht in der DB, damit auch der Server in Bereitschaft meldet. Alte Images löscht der Agent (`images_aufraeumen`, 10 min nach seinem Start, also nach jedem Update, dann täglich): Es bleiben die laufende und die vorige Version, beim Zurück auf ältere lädt er sie neu.
+- **Größe der Anlage (23.12., Lasttest `tests/last/los.sh`, Ergebnisse in `tests/last/README.md`):**
+  - rtpengine hat für das LAN (Schnittstelle `int`) eigene Ports 42000–43999 (`RTP_INT_PORTS`, nur Zentrale ohne CME); `ext` und `tunnel` bleiben in 40000–40199. Hat `HOST_IP` eine öffentliche Adresse, gilt überall 40000–40199. Bereiche je Schnittstelle kann rtpengine erst ab 13.5, deshalb Debian forky (rtpengine 26.0) als Basis, auch für CME-Betrieb und Proxys.
+  - Grenze jetzt Asterisk (180 RTP-Ports): 45 Gespräche intern und nach draußen zusammen, 22 mit Video, danach wird abgelehnt (488/603). Mehr veröffentlichte Ports kosten je Port einen Prozess von Docker (800 Ports: rund 450 MB mehr, Stoppen 23 s).
+  - Kamailio ohne CME mit 512 MB gemeinsamem Speicher (`KAMAILIO_SHM_MB`), belegt wird nur Benötigtes; mit 64 MB stürzte es bei 3000 BLF-Abos ab.
 - **Python-Pakete:** feste Versionen mit Prüfsummen in `requirements.lock` und `push-relay/requirements.lock`, erneuern mit `tools/pakete_sperren.sh`.
 - Module lädt Asterisk einzeln (`modules.conf`, `autoload=no`). Fehlt eine Funktion, scheitert der Wählplan leise; `los.sh` sucht deshalb im Protokoll danach.
 

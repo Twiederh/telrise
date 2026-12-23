@@ -12,20 +12,18 @@ services:
       RTP_START: ${LAST_AST_START}
       RTP_END: ${LAST_AST_END}
   anlage-kamailio:
-    # SHM_MB: gemeinsamer Speicher von Kamailio zum Ausprobieren (Vorgabe von Kamailio: 64)
-    entrypoint: ["sh", "-c", "sed 's/kamailio -DD -E /kamailio -DD -E -m '$$SHM_MB' /' /usr/local/bin/kamailio-entrypoint > /tmp/e && chmod +x /tmp/e && exec /tmp/e"]
     environment:
       SIP_PUBLIC_DOMAIN: ""
       SIP_GW_NAME: ""
       TLS_CERT_DIR: ""
       STANDORTE: ""
       TRACE_ZIEL: ""
-      SHM_MB: ${SHM_MB}
+      KAMAILIO_SHM_MB: ${SHM_MB}
   anlage-rtpengine:
     environment:
       SIP_PUBLIC_IP: ""
       STANDORTE: ""
-      RTP_PORTS: ${LAST_RTPE_PORTS}
+      RTP_INT_PORTS: ${LAST_RTPE_PORTS}
   last:
     image: python:3.12-slim
     init: true
