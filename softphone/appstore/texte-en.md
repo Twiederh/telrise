@@ -1,0 +1,38 @@
+# App Store – Telrise Softphone (iOS/iPadOS), English
+
+Categories, price, age rating, URLs, copyright and review notes: see `texte-de.md`.
+
+**Name:** Telrise Softphone
+**Subtitle (≤30):** Your office phone on iPhone
+
+## Promotional text (≤170)
+Your office extension on iPhone and iPad: rings together with your desk phone, lets you hold calls and pick them up on another device.
+
+## Keywords (≤100)
+PBX,SIP,VoIP,softphone,office,extension,Asterisk,Cisco,voicemail,chat,business phone,calls
+
+## Description
+Telrise Softphone turns your iPhone and iPad into a phone on your Telrise office phone system. You make calls with your own extension as if you were at your desk – over Wi-Fi in the office or over the mobile network on the go.
+
+Features
+• Incoming and outgoing calls with your office number
+• Rings together with your desk phone, Mac and Windows PC
+• Put calls on hold and pick them up on another device
+• Calls even when the device is locked, thanks to CallKit and push
+• Encrypted: sign-in over TLS, voice over SRTP
+• Video calls and screen sharing with supported devices
+• Listen to voicemail and recordings right in the app
+• Colleagues: see who is on a call or in a meeting
+• Messages: short texts between the extensions of your phone system
+• Call history and contacts from your address book
+
+Requirements
+The app needs access to a Telrise phone system. Your administrator sets up the device and gives you a QR code; once you have scanned it, the app is ready to use. The app cannot be used without such access.
+
+Telrise is a private open source project. Learn more at telrise.de.
+
+## What's New (Version 1.1.0)
+• The app is now available in English and German; choose the language in Settings.
+• Video messages: if a caller left a voicemail with video, you can watch it right in the app.
+• Notifications appear in the language of the app.
+• Various small improvements.
