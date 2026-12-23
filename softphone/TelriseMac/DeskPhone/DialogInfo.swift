@@ -9,11 +9,11 @@ struct LineStatus: Equatable {
         case idle, ringing, dialing, busy, unknown
         var label: String {
             switch self {
-            case .idle: return "Frei"
-            case .ringing: return "Klingelt"
-            case .dialing: return "Wählt / Ruft"
-            case .busy: return "Im Gespräch"
-            case .unknown: return "Unbekannt"
+            case .idle: return L("Frei")
+            case .ringing: return L("Klingelt")
+            case .dialing: return L("Wählt / Ruft")
+            case .busy: return L("Im Gespräch")
+            case .unknown: return L("Unbekannt")
             }
         }
     }

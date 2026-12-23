@@ -44,9 +44,9 @@ final class RecordingController: ObservableObject {
 
     var help: String {
         switch source {
-        case .server: return isOn ? "Aufnahme läuft (telrise-recorder) – klicken zum Beenden" : "Gespräch aufnehmen (telrise-recorder)"
-        case .local: return isOn ? "Lokale Aufnahme läuft – klicken zum Beenden" : "Gespräch lokal aufnehmen"
-        case .none: return message.isEmpty ? "Keine Aufnahme möglich" : message
+        case .server: return isOn ? L("Aufnahme läuft (telrise-recorder) – klicken zum Beenden") : L("Gespräch aufnehmen (telrise-recorder)")
+        case .local: return isOn ? L("Lokale Aufnahme läuft – klicken zum Beenden") : L("Gespräch lokal aufnehmen")
+        case .none: return message.isEmpty ? L("Keine Aufnahme möglich") : message
         }
     }
 
@@ -92,7 +92,7 @@ final class RecordingController: ObservableObject {
             isOn = false
             if message.isEmpty {
                 message = PhoneSettings.shared.macMode == .deskPhone || callId == nil
-                    ? "Aufnahme nur bei externen Gesprächen (telrise-recorder)" : "Lokale Aufnahme ist ausgeschaltet"
+                    ? L("Aufnahme nur bei externen Gesprächen (telrise-recorder)") : L("Lokale Aufnahme ist ausgeschaltet")
             }
         }
     }

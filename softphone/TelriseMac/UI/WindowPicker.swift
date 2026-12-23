@@ -67,7 +67,7 @@ final class WindowPicker: NSObject, NSWindowDelegate {
             let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 820, height: 560),
                             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                             backing: .buffered, defer: false)
-            p.title = "Fenster teilen"
+            p.title = L("Fenster teilen")
             p.level = .modalPanel
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             p.isReleasedWhenClosed = false
@@ -108,11 +108,10 @@ final class WindowPicker: NSObject, NSWindowDelegate {
 
     func permissionAlert() {
         let a = NSAlert()
-        a.messageText = "Bildschirmaufnahme nicht freigegeben"
-        a.informativeText = "Zum Teilen einzelner Fenster braucht Telrise Softphone die Freigabe „Bildschirm- und Systemaudioaufnahme“ "
-            + "in den Systemeinstellungen (Datenschutz & Sicherheit). Danach Telrise Softphone neu starten."
-        a.addButton(withTitle: "Systemeinstellungen öffnen")
-        a.addButton(withTitle: "Abbrechen")
+        a.messageText = L("Bildschirmaufnahme nicht freigegeben")
+        a.informativeText = L("Zum Teilen einzelner Fenster braucht Telrise Softphone die Freigabe „Bildschirm- und Systemaudioaufnahme“ in den Systemeinstellungen (Datenschutz & Sicherheit). Danach Telrise Softphone neu starten.")
+        a.addButton(withTitle: L("Systemeinstellungen öffnen"))
+        a.addButton(withTitle: L("Abbrechen"))
         NSApp.activate(ignoringOtherApps: true)
         if a.runModal() == .alertFirstButtonReturn,
            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {

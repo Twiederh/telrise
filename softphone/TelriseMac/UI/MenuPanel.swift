@@ -62,14 +62,14 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         var name = "phone"
         var tip = "Telrise Softphone"
         if !calls.isEmpty || (mode == .deskPhone && [.busy, .dialing].contains(desk.state)) {
-            name = "phone.connection.fill"; tip = "Telrise Softphone – im Gespräch"
+            name = "phone.connection.fill"; tip = L("Telrise Softphone – im Gespräch")
         } else if mode == .deskPhone && desk.state == .ringing {
             name = "phone.badge.waveform.fill"
         } else if reg.kannTelefonieren {
             name = mode == .deskPhone ? "phone.arrow.up.right.fill" : "phone.fill"
-            tip = "Telrise Softphone – angemeldet"
+            tip = L("Telrise Softphone – angemeldet")
         } else {
-            tip = "Telrise Softphone – \(reg.label)"
+            tip = L("Telrise Softphone – \(reg.label)")
         }
         let img = NSImage(systemSymbolName: name, accessibilityDescription: tip)
             ?? NSImage(systemSymbolName: "phone", accessibilityDescription: tip)
@@ -222,12 +222,12 @@ struct MenuPanel: View {
     private var statusLine: String {
         switch settings.macMode {
         case .softphone:
-            return "\(settings.extensionNumber.isEmpty ? "Softphone" : settings.extensionNumber) · \(sip.registration.label)"
+            return "\(settings.extensionNumber.isEmpty ? L("Softphone") : settings.extensionNumber) · \(sip.registration.label)"
         case .deskPhone:
             let ext = !settings.deskPhoneName.isEmpty ? settings.deskPhoneName
                 : (settings.deskPhoneExtension.isEmpty ? "?" : settings.deskPhoneExtension)
-            if sip.registration.kannTelefonieren { return "Tischtelefon \(ext) · \(desk.status.state.label)" }
-            return "Tischtelefon \(ext) · \(sip.registration.label)"
+            if sip.registration.kannTelefonieren { return L("Tischtelefon \(ext) · \(desk.status.state.label)") }
+            return L("Tischtelefon \(ext) · \(sip.registration.label)")
         }
     }
 }
@@ -248,7 +248,7 @@ private struct HistoryRow: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(entry.title).lineLimit(1)
                             .foregroundStyle(entry.direction == .missed ? .red : .primary)
-                        Text(entry.viaDeskPhone ? "Tischtelefon" : (entry.name.isEmpty ? "" : entry.number))
+                        Text(entry.viaDeskPhone ? L("Tischtelefon") : (entry.name.isEmpty ? "" : entry.number))
                             .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
@@ -273,7 +273,7 @@ private struct HistoryRow: View {
 
     static func when(_ d: Date) -> String {
         if Calendar.current.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
-        if Calendar.current.isDateInYesterday(d) { return "gestern" }
+        if Calendar.current.isDateInYesterday(d) { return L("gestern") }
         return d.formatted(.dateTime.day().month(.twoDigits))
     }
 }
@@ -301,7 +301,7 @@ private struct KollegenListe: View {
                 Text(f).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 14)
             }
             if sichtbar.isEmpty {
-                Text(modell.fehler == nil ? "Keine Kollegen" : "").font(.callout).foregroundStyle(.secondary)
+                Text(modell.fehler == nil ? L("Keine Kollegen") : "").font(.callout).foregroundStyle(.secondary)
                     .frame(height: 60)
             } else {
                 ScrollView {

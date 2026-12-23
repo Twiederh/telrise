@@ -23,6 +23,11 @@ Mehr ist nicht nötig, die Sprache erscheint von selbst in der Auswahl.
 Einfach deutsch schreiben. `python3 tools/sprachen/auslesen.py` zeigt, was in den Wörterbüchern fehlt; eintragen wie oben.
 `null` als Übersetzung heißt „kein Text der Oberfläche“ und landet für alle Sprachen in `ausnahmen.json`.
 
+## iPhone- und Mac-App
+
+Texte deutsch im Quelltext, Übersetzungen in `softphone/Shared/Localizable.xcstrings`. Nach dem Bauen zeigt
+`python3 tools/sprachen/apps.py > neu.json`, was fehlt; `python3 tools/sprachen/apps.py en --eintragen neu.json` trägt es ein.
+
 ## Schreibweise
 
 - `{0}`, `{1}` … sind eingesetzte Werte, die Reihenfolge darf sich ändern.

@@ -1,4 +1,5 @@
 **Neu seit Build 1100:**
+- Die App gibt es jetzt auch auf Englisch, umstellbar unter Einstellungen → Konto → Sprache
 - Videonachrichten: Spricht jemand mit Bild auf die Voicemail, lässt sich das Video in der Liste ansehen
 - Klingelton: Die App klingelt mit dem Ton, der in Telrise für die Nummer gewählt ist (Seite „Mein Telefon“)
 - Video: H.265 zwischen Telrise-Apps, höhere Bildqualität zu Webex und Cisco

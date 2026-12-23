@@ -88,7 +88,7 @@ private struct UnterhaltungZeile: View {
 
     private func zeit(_ d: Date) -> String {
         if Calendar.current.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
-        if Calendar.current.isDateInYesterday(d) { return "gestern" }
+        if Calendar.current.isDateInYesterday(d) { return L("gestern") }
         return d.formatted(.dateTime.day().month(.twoDigits))
     }
 }
@@ -154,7 +154,7 @@ private struct ZielAuswahl: View {
             .padding(.horizontal, 14)
             AdressEingabe { zurueck(); chat.offen = $0 }
             if chat.ziele.isEmpty {
-                Text(chat.zieleFehler ?? "Keine Anschlüsse mit App").font(.callout).foregroundStyle(.secondary).frame(height: 60)
+                Text(chat.zieleFehler ?? L("Keine Anschlüsse mit App")).font(.callout).foregroundStyle(.secondary).frame(height: 60)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {

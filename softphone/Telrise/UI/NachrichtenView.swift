@@ -51,9 +51,9 @@ struct NachrichtenView: View {
         NavigationStack(path: $pfad) {
             Group {
                 if !settings.hasTelrise {
-                    platzhalter("Keine Verbindung zu telrise eingerichtet.")
+                    platzhalter(L("Keine Verbindung zu telrise eingerichtet."))
                 } else if chat.unterhaltungen.isEmpty {
-                    platzhalter(chat.fehler ?? "Keine Nachrichten")
+                    platzhalter(chat.fehler ?? L("Keine Nachrichten"))
                 } else {
                     List {
                         if let f = chat.fehler { Text(f).font(.caption).foregroundStyle(.red) }
@@ -168,7 +168,7 @@ struct NachrichtenView: View {
 
 private func kurzeZeit(_ d: Date) -> String {
     if Calendar.current.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
-    if Calendar.current.isDateInYesterday(d) { return "gestern" }
+    if Calendar.current.isDateInYesterday(d) { return L("gestern") }
     return d.formatted(.dateTime.day().month(.twoDigits))
 }
 
@@ -242,7 +242,7 @@ private struct ZielAuswahl: View {
         NavigationStack {
             Group {
                 if chat.ziele.isEmpty, chat.eigeneAdresse == nil {
-                    Text(chat.zieleFehler ?? "Keine Anschlüsse mit App").font(.callout).foregroundStyle(.secondary)
+                    Text(chat.zieleFehler ?? L("Keine Anschlüsse mit App")).font(.callout).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {

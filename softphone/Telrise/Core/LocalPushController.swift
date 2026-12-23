@@ -23,7 +23,7 @@ final class LocalPushController: NSObject, ObservableObject {
         NEAppPushManager.loadAllFromPreferences { [weak self] managers, error in
             Task { @MainActor in
                 guard let self else { return }
-                if let error { self.status = "Laden: \(error.localizedDescription)" }
+                if let error { self.status = L("Laden: \(error.localizedDescription)") }
                 self.manager = managers?.first
                 self.manager?.delegate = self
                 self.isActive = self.manager?.isActive ?? false
@@ -43,17 +43,17 @@ final class LocalPushController: NSObject, ObservableObject {
             if let manager {
                 manager.removeFromPreferences { _ in }
                 self.manager = nil
-                status = "Deaktiviert"
+                status = L("Deaktiviert")
             }
             return
         }
         guard let token = deviceToken ?? manager?.providerConfiguration[SharedConfig.ProviderKey.deviceToken] as? String else {
-            status = "Warte auf Push-Token (erst einmal anmelden)"
+            status = L("Warte auf Push-Token (erst einmal anmelden)")
             return
         }
 
         let m = manager ?? NEAppPushManager()
-        m.localizedDescription = "Telrise Softphone – Heimnetz"
+        m.localizedDescription = L("Telrise Softphone – Heimnetz")
         m.providerBundleIdentifier = SharedConfig.bundleId + ".localpush"
         m.delegate = self
         m.matchSSIDs = settings.ssidList
@@ -68,10 +68,10 @@ final class LocalPushController: NSObject, ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 if let error {
-                    self.status = "Speichern: \(error.localizedDescription)"
+                    self.status = L("Speichern: \(error.localizedDescription)")
                 } else {
                     self.manager = m
-                    self.status = "Konfiguriert für \(self.settings.ssidList.joined(separator: ", "))"
+                    self.status = L("Konfiguriert für \(self.settings.ssidList.joined(separator: ", "))")
                 }
             }
         }
@@ -99,7 +99,7 @@ extension LocalPushController: NEAppPushDelegate {
         var s = uri
         if let r = s.range(of: "sip:") ?? s.range(of: "sips:") { s = String(s[r.upperBound...]) }
         if let at = s.firstIndex(of: "@") { s = String(s[..<at]) }
-        return s.isEmpty ? "Unbekannt" : s
+        return s.isEmpty ? L("Unbekannt") : s
     }
 }
 #else
@@ -109,7 +109,7 @@ extension LocalPushController: NEAppPushDelegate {
 final class LocalPushController: NSObject, ObservableObject {
     static let shared = LocalPushController()
     @Published private(set) var isActive = false
-    @Published private(set) var status = "Nicht enthalten (ohne Local-Push-Freigabe gebaut)"
+    @Published private(set) var status = L("Nicht enthalten (ohne Local-Push-Freigabe gebaut)")
     func load() {}
     func update(deviceToken: String) {}
     func apply() {}

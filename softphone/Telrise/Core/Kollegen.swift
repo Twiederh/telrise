@@ -20,12 +20,12 @@ enum KollegenZustand: String {
 
     func text(bis: String?) -> String {
         switch self {
-        case .frei: return "frei"
-        case .klingelt: return "klingelt"
-        case .spricht: return "spricht"
-        case .gehalten: return "gehalten"
-        case .termin: return (bis ?? "").isEmpty ? "im Termin" : "im Termin bis \(bis ?? "")"
-        case .unbekannt: return "Status unbekannt"
+        case .frei: return L("frei")
+        case .klingelt: return L("klingelt")
+        case .spricht: return L("spricht")
+        case .gehalten: return L("gehalten")
+        case .termin: return (bis ?? "").isEmpty ? L("im Termin") : L("im Termin bis \(bis ?? "")")
+        case .unbekannt: return L("Status unbekannt")
         }
     }
 }

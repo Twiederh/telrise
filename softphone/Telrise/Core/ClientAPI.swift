@@ -88,10 +88,10 @@ enum ClientAPI {
         case notConfigured, http(Int, String), invalid
         var errorDescription: String? {
             switch self {
-            case .notConfigured: return "telrise-Adresse oder App-Schlüssel fehlt"
-            case .http(401, _): return "App-Schlüssel falsch (telrise → Softphone)"
-            case .http(let c, let m): return m.isEmpty ? "telrise: HTTP \(c)" : m
-            case .invalid: return "Unerwartete Antwort von telrise"
+            case .notConfigured: return L("telrise-Adresse oder App-Schlüssel fehlt")
+            case .http(401, _): return L("App-Schlüssel falsch (telrise → Softphone)")
+            case .http(let c, let m): return m.isEmpty ? "telrise: HTTP \(c)" : Sprache.meldung(m)
+            case .invalid: return L("Unerwartete Antwort von telrise")
             }
         }
     }
@@ -411,13 +411,13 @@ enum Provisioning {
             SIPManager.shared.log("Anderer Server – alte Zugangsdaten verworfen")
             SIPManager.shared.applyAccount()
         }
-        s.provisioningStatus = "Wird von telrise geholt …"
+        s.provisioningStatus = L("Wird von telrise geholt …")
         refresh(forceApply: true)
     }
 
     private static func text(_ error: Error) -> String {
         if (error as? URLError)?.code == .appTransportSecurityRequiresSecureConnection {
-            return "Über http geht nur die IP-Adresse des Servers, kein Name. Bitte z. B. http://192.168.10.10:8080 eintragen."
+            return L("Über http geht nur die IP-Adresse des Servers, kein Name. Bitte z. B. http://192.168.10.10:8080 eintragen.")
         }
         return "telrise: \(error.localizedDescription)"
     }
@@ -455,13 +455,13 @@ enum Provisioning {
                 }
                 HeldCallNotifications.shared.sendToken()
                 #endif
-                s.provisioningStatus = "Von telrise übernommen (\(Date().formatted(date: .omitted, time: .shortened)))"
+                s.provisioningStatus = L("Von telrise übernommen (\(Date().formatted(date: .omitted, time: .shortened)))")
                 let ohneZugang = (info.mobileAuth?.password ?? "").isEmpty
                 if ohneZugang {
                     // Über das Push-Gateway braucht jedes Gerät einen eigenen Namen in telrise
                     s.provisioningStatus = s.deviceLabel.isEmpty
-                        ? "Gerätename fehlt – das Gerät in telrise anlegen (Tab Anlage bzw. Softphone) und den Namen hier eintragen"
-                        : "\(s.deviceLabel) gibt es in telrise nicht als App (Tab Anlage bzw. Softphone) – nicht angemeldet"
+                        ? L("Gerätename fehlt – das Gerät in telrise anlegen (Tab Anlage bzw. Softphone) und den Namen hier eintragen")
+                        : L("\(s.deviceLabel) gibt es in telrise nicht als App (Tab Anlage bzw. Softphone) – nicht angemeldet")
                 }
                 SIPManager.shared.log("telrise: Einstellungen übernommen, Gateway \(info.gateway.host):\(info.gateway.port)")
                 // Ohne Zugang dieses Geräts nicht mit den alten Daten anmelden (gäbe nur „unauthorized“)

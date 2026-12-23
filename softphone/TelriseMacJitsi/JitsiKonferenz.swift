@@ -17,7 +17,7 @@ final class JitsiKonferenz: EKVirtualConferenceProvider {
         let r = try await Self.abrufen(Raeume.self)
         UserDefaults.standard.set(r.jitsi, forKey: Self.jitsiKey)
         var typen = r.raeume.map {
-            EKVirtualConferenceRoomTypeDescriptor(title: "\($0.name) (\($0.art == "video" ? "Videokonferenz" : "Telefonkonferenz"))",
+            EKVirtualConferenceRoomTypeDescriptor(title: "\($0.name) (\($0.art == "video" ? L("Videokonferenz") : L("Telefonkonferenz")))",
                                                   identifier: "raum:" + $0.nummer)
         }
         if !r.jitsi.isEmpty { typen.append(EKVirtualConferenceRoomTypeDescriptor(title: "Jitsi-Meeting", identifier: Self.jitsiKey)) }
@@ -29,7 +29,7 @@ final class JitsiKonferenz: EKVirtualConferenceProvider {
         if identifier == Self.jitsiKey { return try await jitsi() }
         let r = try await Self.abrufen(Reservierung.self, raum: String(identifier.dropFirst("raum:".count)))
         let wege = r.wege.compactMap { w in URL(string: w.url).map { EKVirtualConferenceURLDescriptor(title: w.titel, url: $0) } }
-        guard !wege.isEmpty else { throw Self.fehler("Der Raum hat keine Einwahl.") }
+        guard !wege.isEmpty else { throw Self.fehler(L("Der Raum hat keine Einwahl.")) }
         return EKVirtualConferenceDescriptor(title: r.titel, urlDescriptors: wege, conferenceDetails: r.text)
     }
 
@@ -37,12 +37,12 @@ final class JitsiKonferenz: EKVirtualConferenceProvider {
         var basis = UserDefaults.standard.string(forKey: Self.jitsiKey) ?? ""
         if basis.isEmpty { basis = try await Self.abrufen(Raeume.self).jitsi }
         guard !basis.isEmpty, let url = URL(string: basis.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + Self.raumName()) else {
-            throw Self.fehler("In Telrise ist kein Jitsi-Server eingerichtet.")
+            throw Self.fehler(L("In Telrise ist kein Jitsi-Server eingerichtet."))
         }
         return EKVirtualConferenceDescriptor(
             title: "Jitsi-Meeting",
             urlDescriptors: [EKVirtualConferenceURLDescriptor(title: "Jitsi", url: url)],
-            conferenceDetails: "Teilnehmen: \(url.absoluteString)\nGäste warten, bis der Gastgeber den Raum betritt.")
+            conferenceDetails: L("Teilnehmen: \(url.absoluteString)\nGäste warten, bis der Gastgeber den Raum betritt."))
     }
 
     private static func fehler(_ text: String) -> NSError {
@@ -52,14 +52,14 @@ final class JitsiKonferenz: EKVirtualConferenceProvider {
     /// GET Räume, mit raum: POST Reservierung
     private static func abrufen<T: Decodable>(_ typ: T.Type, raum: String? = nil) async throws -> T {
         guard let z = KalenderZugang.lesen(), !z.url.isEmpty, !z.schluessel.isEmpty else {
-            throw fehler("Bitte zuerst Telrise Softphone auf diesem Mac einrichten.")
+            throw fehler(L("Bitte zuerst Telrise Softphone auf diesem Mac einrichten."))
         }
         var basis = z.url
         if !basis.lowercased().hasPrefix("http") { basis = "https://" + basis }
         while basis.hasSuffix("/") { basis.removeLast() }
-        guard var c = URLComponents(string: basis + "/client/v1/reservierung") else { throw fehler("Die Adresse von Telrise ist ungültig.") }
+        guard var c = URLComponents(string: basis + "/client/v1/reservierung") else { throw fehler(L("Die Adresse von Telrise ist ungültig.")) }
         c.queryItems = [URLQueryItem(name: "device", value: z.geraet)]
-        guard let url = c.url else { throw fehler("Die Adresse von Telrise ist ungültig.") }
+        guard let url = c.url else { throw fehler(L("Die Adresse von Telrise ist ungültig.")) }
         var q = URLRequest(url: url, timeoutInterval: 10)
         q.setValue("Bearer \(z.schluessel)", forHTTPHeaderField: "Authorization")
         q.setValue(z.geheim, forHTTPHeaderField: "X-Telrise-Geheim")
@@ -70,7 +70,7 @@ final class JitsiKonferenz: EKVirtualConferenceProvider {
         }
         let (daten, antwort) = try await URLSession.shared.data(for: q)
         guard (antwort as? HTTPURLResponse)?.statusCode == 200 else {
-            throw fehler((try? JSONDecoder().decode(Fehler.self, from: daten))?.error ?? "Telrise antwortet nicht wie erwartet.")
+            throw fehler((try? JSONDecoder().decode(Fehler.self, from: daten))?.error ?? L("Telrise antwortet nicht wie erwartet."))
         }
         return try JSONDecoder().decode(T.self, from: daten)
     }

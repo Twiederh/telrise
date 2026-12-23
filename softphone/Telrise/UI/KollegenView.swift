@@ -17,9 +17,9 @@ struct KollegenView: View {
         NavigationStack {
             Group {
                 if !settings.hasTelrise {
-                    placeholder("Keine Verbindung zu telrise eingerichtet.")
+                    placeholder(L("Keine Verbindung zu telrise eingerichtet."))
                 } else if sichtbar.isEmpty {
-                    placeholder(modell.fehler ?? "Keine Kollegen")
+                    placeholder(modell.fehler ?? L("Keine Kollegen"))
                 } else {
                     List {
                         if let f = modell.fehler { Text(f).font(.caption).foregroundStyle(.red) }

@@ -28,13 +28,13 @@ final class SIPManager: ObservableObject {
         var kannTelefonieren: Bool { self == .ok || self == .zweitserver }
         var label: String {
             switch self {
-            case .none: return "Nicht angemeldet"
-            case .progress: return "Anmeldung läuft …"
-            case .ok: return "Angemeldet"
-            case .zweitserver: return "Angemeldet am Zweitserver"
-            case .failed(let m): return "Fehler: \(m)"
-            case .cleared: return "Abgemeldet"
-            case .doNotDisturb: return "Nicht stören – abgemeldet"
+            case .none: return L("Nicht angemeldet")
+            case .progress: return L("Anmeldung läuft …")
+            case .ok: return L("Angemeldet")
+            case .zweitserver: return L("Angemeldet am Zweitserver")
+            case .failed(let m): return L("Fehler: \(m)")
+            case .cleared: return L("Abgemeldet")
+            case .doNotDisturb: return L("Nicht stören – abgemeldet")
             }
         }
     }
@@ -1084,7 +1084,7 @@ final class SIPManager: ObservableObject {
                 log("Push nicht entschlüsselbar (\(callId.prefix(8)))")
             }
         }
-        let handle = from.isEmpty ? "Unbekannt" : Self.user(of: from)
+        let handle = from.isEmpty ? L("Unbekannt") : Self.user(of: from)
         let cancel = (aps["cancel"] as? Bool ?? false) || (payload["cancel"] as? Bool ?? false)
         // iOS verlangt zu jedem VoIP-Push einen CallKit-Anruf – auch zum Abbruch (gleiche UUID: kein zweiter Anruf)
         // Video im Angebot: als Videoanruf melden – iOS holt die App dann nach dem Annehmen auf dem Sperrbildschirm nach vorn
@@ -1200,7 +1200,7 @@ final class SIPManager: ObservableObject {
         case TELRISESIP_REGISTER2_FAIL:
             if zweitAngemeldet { log("Zweitserver: \(e.text)") }
             zweitAngemeldet = false
-            if zweitAktiv { zweitWaehlen(false); registration = .failed("kein Server erreichbar") }
+            if zweitAktiv { zweitWaehlen(false); registration = .failed(L("kein Server erreichbar")) }
             ClientAPI.zweitserver(angemeldet: false, zuerst: false)
         case TELRISESIP_UNREGISTERED:
             registration = doNotDisturb ? .doNotDisturb : .cleared
@@ -1406,9 +1406,9 @@ final class SIPManager: ObservableObject {
             if c.established != nil {
                 details.append("Audio: \(codec)")
                 if let v = Self.videoCodec(c.info) { details.append("Video: \(v)") }
-                details.append("Verschlüsselung: " + (menc == "srtp" ? "SRTP" : "keine"))
+                details.append(menc == "srtp" ? L("Verschlüsselung: SRTP") : L("Verschlüsselung: keine"))
             }
-            details.append("Gegenstelle: \(c.remoteURI)")
+            details.append(L("Gegenstelle: \(c.remoteURI)"))
             var state = c.state
             if c.heldLocal, state == .StreamsRunning || state == .PausedByRemote { state = .Paused }
             return CallInfo(id: id, remote: Self.party(of: c.remoteURI), displayName: c.displayName, state: state,

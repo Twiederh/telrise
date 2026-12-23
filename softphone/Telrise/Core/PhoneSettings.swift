@@ -33,7 +33,7 @@ enum MacMode: String, Codable, CaseIterable, Identifiable {
     /// Der Mac steuert ein Cisco-SIP-Tischtelefon (XML Execute + Statusabo).
     case deskPhone
     var id: String { rawValue }
-    var label: String { self == .softphone ? "Softphone (Mac telefoniert)" : "Tischtelefon steuern" }
+    var label: String { self == .softphone ? L("Softphone (Mac telefoniert)") : L("Tischtelefon steuern") }
 }
 
 /// Persistente Einstellungen.

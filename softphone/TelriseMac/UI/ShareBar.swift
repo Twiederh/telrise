@@ -7,7 +7,7 @@ import Combine
 enum ShareLayout: String, CaseIterable, Identifiable {
     case bar, corner
     var id: String { rawValue }
-    var title: String { self == .bar ? "Leiste oben" : "Fenster rechts unten" }
+    var title: String { self == .bar ? L("Leiste oben") : L("Fenster rechts unten") }
 }
 
 @MainActor
@@ -60,7 +60,7 @@ final class ShareBarController: ObservableObject {
             sip.log("Zweiter Anruf beim Bildschirmteilen (\(c.remote)): an die Voicemail")
             sip.decline(callId: c.id, toVoicemail: true)
             let who = c.displayName.isEmpty ? c.remote : "\(c.displayName) (\(c.remote))"
-            showNotice("Anruf von \(who) an die Voicemail")
+            showNotice(L("Anruf von \(who) an die Voicemail"))
         }
     }
 
@@ -175,21 +175,21 @@ private struct ShareBarView: View {
                     Spacer(minLength: 6)
                     RoundKey(symbol: sip.micMuted ? "mic.slash.fill" : "mic.fill",
                              color: sip.micMuted ? .orange : Color(white: 0.5),
-                             help: sip.micMuted ? "Mikrofon wieder einschalten" : "Stummschalten (Mikrofon aus)",
+                             help: sip.micMuted ? L("Mikrofon wieder einschalten") : L("Stummschalten (Mikrofon aus)"),
                              size: 32) { sip.setMuted(!sip.micMuted) }
                     RoundKey(symbol: bar.expanded ? "chevron.up" : "video.fill", color: Color(white: 0.5),
-                             help: bar.expanded ? "Videobild einklappen" : "Videobild ausklappen", size: 32) {
+                             help: bar.expanded ? L("Videobild einklappen") : L("Videobild ausklappen"), size: 32) {
                         bar.expanded.toggle()
                     }
                     RoundKey(symbol: "macwindow.on.rectangle", color: Color(white: 0.5),
-                             help: "Anderes Fenster, App oder Bildschirm teilen", size: 32) {
+                             help: L("Anderes Fenster, App oder Bildschirm teilen"), size: 32) {
                         if let id = screen.callId { screen.start(callId: id) }
                     }
                     RoundKey(symbol: "rectangle.inset.bottomright.filled", color: Color(white: 0.5),
-                             help: "Stattdessen Videofenster rechts unten mit Toast", size: 32) { bar.layout = .corner }
+                             help: L("Stattdessen Videofenster rechts unten mit Toast"), size: 32) { bar.layout = .corner }
                     RoundKey(symbol: "rectangle.on.rectangle.slash", color: .blue,
-                             help: "Bildschirmfreigabe beenden (wieder Kamera)", size: 32) { screen.stop() }
-                    RoundKey(symbol: "phone.down.fill", color: .red, help: "Auflegen", size: 32) { toast.hangup() }
+                             help: L("Bildschirmfreigabe beenden (wieder Kamera)"), size: 32) { screen.stop() }
+                    RoundKey(symbol: "phone.down.fill", color: .red, help: L("Auflegen"), size: 32) { toast.hangup() }
                 }
                 .padding(.horizontal, 12)
                 .frame(height: ShareBarController.barHeight)
@@ -221,12 +221,12 @@ private struct ShareBarView: View {
     }
 
     private var title: String {
-        guard let t = toast.toast else { return "Bildschirm wird geteilt" }
+        guard let t = toast.toast else { return L("Bildschirm wird geteilt") }
         return t.name.isEmpty ? t.number : t.name
     }
 
     private func subtitle(_ now: Date) -> String {
-        var s = "Bildschirm wird geteilt"
+        var s = L("Bildschirm wird geteilt")
         if let since = toast.toast?.since {
             let d = Int(now.timeIntervalSince(since))
             s += String(format: " · %d:%02d", d / 60, d % 60)

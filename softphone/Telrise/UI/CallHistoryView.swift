@@ -64,9 +64,9 @@ struct CallHistoryView: View {
         var parts: [String] = []
         if !e.name.isEmpty { parts.append(e.number) }
         switch e.direction {
-        case .missed: parts.append("verpasst")
-        case .incoming: parts.append("eingehend")
-        case .outgoing: parts.append("abgehend")
+        case .missed: parts.append(L("verpasst"))
+        case .incoming: parts.append(L("eingehend"))
+        case .outgoing: parts.append(L("abgehend"))
         }
         if e.duration > 0 { parts.append(String(format: "%d:%02d", e.duration / 60, e.duration % 60)) }
         return parts.joined(separator: " · ")
@@ -74,7 +74,7 @@ struct CallHistoryView: View {
 
     private func when(_ d: Date) -> String {
         if Calendar.current.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
-        if Calendar.current.isDateInYesterday(d) { return "gestern" }
+        if Calendar.current.isDateInYesterday(d) { return L("gestern") }
         return d.formatted(.dateTime.day().month(.twoDigits))
     }
 }

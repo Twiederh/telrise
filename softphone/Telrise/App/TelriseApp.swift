@@ -60,9 +60,9 @@ enum CallRouter {
 
     /// Rückfrage vor dem Übernehmen der Einrichtung (ein fremder Link soll die App nicht umstellen)
     static func confirmSetup(_ link: SetupLink) {
-        let alert = UIAlertController(title: "Telrise Softphone einrichten?", message: link.summary, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Abbrechen", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Übernehmen", style: .default) { _ in link.apply() })
+        let alert = UIAlertController(title: L("Telrise Softphone einrichten?"), message: link.summary, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("Abbrechen"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L("Einrichten"), style: .default) { _ in link.apply() })
         let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
         var top = root
         while let p = top?.presentedViewController { top = p }
@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Sprache.anwenden()
         // Reihenfolge wichtig: CallKit-Provider und Local-Push-Delegate müssen stehen,
         // bevor iOS einen per Push gestarteten Anruf zustellt.
         _ = CallKitProvider.shared
@@ -157,6 +158,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     @MainActor
     private static func settingsChanged() {
+        Sprache.anwenden()
         let s = PhoneSettings.shared
         let fp = s.settingsBundleFingerprint
         guard fp != lastBundle else { return }

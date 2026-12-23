@@ -343,18 +343,18 @@ struct TelefonView: View {
             switch ph {
             case .incoming:
                 HStack(spacing: 28) {
-                    RoundButton(symbol: "recordingtape", color: .gray, label: "Voicemail", enabled: true) {
+                    RoundButton(symbol: "recordingtape", color: .gray, label: L("Voicemail"), enabled: true) {
                         sip.decline(callId: call.id, toVoicemail: true)
                     }
-                    RoundButton(symbol: "phone.down.fill", color: .red, label: "Ablehnen", enabled: true) {
+                    RoundButton(symbol: "phone.down.fill", color: .red, label: L("Ablehnen"), enabled: true) {
                         sip.decline(callId: call.id, toVoicemail: false)
                     }
-                    RoundButton(symbol: "phone.fill", color: .green, label: "Annehmen", enabled: true) {
+                    RoundButton(symbol: "phone.fill", color: .green, label: L("Annehmen"), enabled: true) {
                         CallKitProvider.shared.requestAnswer(callId: call.id)
                     }
                 }
             case .outgoing:
-                RoundButton(symbol: "phone.down.fill", color: .red, label: "Auflegen", enabled: true) {
+                RoundButton(symbol: "phone.down.fill", color: .red, label: L("Auflegen"), enabled: true) {
                     CallKitProvider.shared.requestEnd(callId: call.id)
                 }
             case .active:
@@ -373,19 +373,19 @@ struct TelefonView: View {
                 }
                 HStack(spacing: small ? 14 : 22) {
                     RoundButton(symbol: sip.micMuted ? "mic.slash.fill" : "mic.slash", color: sip.micMuted ? .orange : .gray,
-                                label: "Stumm", enabled: true, size: small ? 50 : 64) {
+                                label: L("Stumm"), enabled: true, size: small ? 50 : 64) {
                         CallKitProvider.shared.requestMute(callId: call.id, muted: !sip.micMuted)
                     }
                     RoundButton(symbol: "circle.grid.3x3.fill", color: showDTMF ? .blue : .gray,
-                                label: showDTMF ? "Ausblenden" : "Tastatur", enabled: true, size: small ? 50 : 64) { showDTMF.toggle() }
+                                label: showDTMF ? L("Ausblenden") : L("Tastatur"), enabled: true, size: small ? 50 : 64) { showDTMF.toggle() }
                     RoundButton(symbol: sip.speakerOn ? "speaker.wave.3.fill" : "speaker.wave.2",
-                                color: sip.speakerOn ? .blue : .gray, label: "Lautsprecher", enabled: true,
+                                color: sip.speakerOn ? .blue : .gray, label: L("Lautsprecher"), enabled: true,
                                 size: small ? 50 : 64) {
                         sip.toggleSpeaker()
                     }
                     if call.hasVideo {
                         RoundButton(symbol: call.sendsVideo ? "video.slash.fill" : "video.fill", color: .gray,
-                                    label: call.sendsVideo ? "Video aus" : "Kamera an", enabled: true, size: 50) {
+                                    label: call.sendsVideo ? L("Video aus") : L("Kamera an"), enabled: true, size: 50) {
                             sip.setVideo(callId: call.id, enabled: !call.sendsVideo)
                         }
                     }
@@ -393,15 +393,15 @@ struct TelefonView: View {
                 HStack(spacing: small ? 14 : 22) {
                     if settings.aufnahmeErlaubt {
                         RoundButton(symbol: rec.isOn ? "stop.fill" : "record.circle",
-                                    color: rec.isOn ? .red : .gray, label: rec.isOn ? "Aufnahme läuft" : "Aufnehmen",
+                                    color: rec.isOn ? .red : .gray, label: rec.isOn ? L("Aufnahme läuft") : L("Aufnehmen"),
                                     enabled: rec.available && !rec.busy, size: small ? 50 : 64) { rec.toggle() }
                     }
                     RoundButton(symbol: call.isPaused ? "play.fill" : "pause.fill",
                                 color: call.isPaused ? .orange : .gray,
-                                label: call.isPaused ? "Fortsetzen" : "Halten", enabled: true, size: small ? 50 : 64) {
+                                label: call.isPaused ? L("Fortsetzen") : L("Halten"), enabled: true, size: small ? 50 : 64) {
                         CallKitProvider.shared.requestHold(callId: call.id, held: !call.isPaused)
                     }
-                    RoundButton(symbol: "phone.down.fill", color: .red, label: "Auflegen", enabled: true,
+                    RoundButton(symbol: "phone.down.fill", color: .red, label: L("Auflegen"), enabled: true,
                                 size: small ? 50 : 64) {
                         CallKitProvider.shared.requestEnd(callId: call.id)
                     }
@@ -449,11 +449,11 @@ struct TelefonView: View {
 
     private func statusText(_ c: SIPManager.CallInfo, _ ph: Phase) -> String {
         switch ph {
-        case .incoming: return "Eingehender Anruf"
-        case .outgoing: return "Wählt …"
+        case .incoming: return L("Eingehender Anruf")
+        case .outgoing: return L("Wählt …")
         case .active:
             let d = String(format: "%d:%02d", c.duration / 60, c.duration % 60)
-            return c.isPaused ? "Gehalten · \(d) – an einem anderen Gerät übernehmbar" : d
+            return c.isPaused ? L("Gehalten · \(d) – an einem anderen Gerät übernehmbar") : d
         }
     }
 
@@ -522,16 +522,16 @@ private struct VideoFullScreen: View {
                 }
                 HStack(spacing: 26) {
                     RoundButton(symbol: sip.micMuted ? "mic.slash.fill" : "mic.slash",
-                                color: sip.micMuted ? .orange : .gray, label: "Stumm", enabled: true) {
+                                color: sip.micMuted ? .orange : .gray, label: L("Stumm"), enabled: true) {
                         CallKitProvider.shared.requestMute(callId: callId, muted: !sip.micMuted)
                     }
                     RoundButton(symbol: call?.sendsVideo == false ? "video.fill" : "video.slash.fill", color: .gray,
-                                label: call?.sendsVideo == false ? "Kamera an" : "Video aus", enabled: true) {
+                                label: call?.sendsVideo == false ? L("Kamera an") : L("Video aus"), enabled: true) {
                         sip.setVideo(callId: callId, enabled: call?.sendsVideo == false)
                     }
-                    RoundButton(symbol: "arrow.down.right.and.arrow.up.left", color: .gray, label: "Verkleinern",
+                    RoundButton(symbol: "arrow.down.right.and.arrow.up.left", color: .gray, label: L("Verkleinern"),
                                 enabled: true) { dismiss() }
-                    RoundButton(symbol: "phone.down.fill", color: .red, label: "Auflegen", enabled: true) {
+                    RoundButton(symbol: "phone.down.fill", color: .red, label: L("Auflegen"), enabled: true) {
                         CallKitProvider.shared.requestEnd(callId: callId)
                     }
                 }

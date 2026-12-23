@@ -65,8 +65,8 @@ struct DialpadView: View {
 
     private var modeLabel: String {
         settings.macMode == .deskPhone
-            ? "Wählt am Tischtelefon \(settings.deskPhoneName.isEmpty ? settings.deskPhoneExtension : settings.deskPhoneName)"
-            : "Wählt über den Mac (\(settings.extensionNumber))"
+            ? L("Wählt am Tischtelefon \(settings.deskPhoneName.isEmpty ? settings.deskPhoneExtension : settings.deskPhoneName)")
+            : L("Wählt über den Mac (\(settings.extensionNumber))")
     }
 
     private func call() {

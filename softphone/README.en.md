@@ -17,6 +17,10 @@ managed in the phone system's web interface.
 All of them: hold and take over between all devices of a number, voicemail and recordings, busy status ("Kollegen"), chat,
 calls to addresses (`name@domain`). iPhone, iPad, Mac and Android can also register with a second server (redundancy).
 
+Languages: iPhone, iPad, Mac and Windows in German and English, by default the same as the device, changeable in the app's
+settings (iPhone: Settings → Apps → Telrise Softphone). Texts for iPhone and Mac: German in the source code, English in
+[`Shared/Localizable.xcstrings`](Shared/Localizable.xcstrings); after building, `python3 ../tools/sprachen/apps.py` shows what is missing.
+
 ## Architecture
 
 ```

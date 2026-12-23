@@ -52,7 +52,7 @@ final class ScreenShare: NSObject, ObservableObject, SCContentSharingPickerObser
     func start(callId id: String) {
         pendingCall = id
         let menu = NSMenu()
-        for (title, mode) in [("Fenster …", SCShareableContentStyle.window), ("Bildschirm …", .display)] {
+        for (title, mode) in [(L("Fenster …"), SCShareableContentStyle.window), (L("Bildschirm …"), .display)] {
             let item = NSMenuItem(title: title, action: #selector(pick(_:)), keyEquivalent: "")
             item.target = self
             item.tag = mode.rawValue

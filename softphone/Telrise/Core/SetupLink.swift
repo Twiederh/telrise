@@ -23,7 +23,7 @@ struct SetupLink {
 
     /// Text für die Rückfrage
     var summary: String {
-        "Gerät \(device), Rufnummer \(ext)\nServer: \(url)\n\nDie bisherigen Einstellungen werden ersetzt."
+        L("Gerät \(device), Rufnummer \(ext)\nServer: \(url)\n\nDie bisherigen Einstellungen werden ersetzt.")
     }
 
     /// Übernehmen: Zugang zu telrise, Nummer und Gerätename; den Rest holt die App von telrise.

@@ -43,10 +43,10 @@ enum URLRouter {
                 // Einrichtung per Link aus telrise (Mail mit QR-Code): erst nachfragen
                 NSApp.activate(ignoringOtherApps: true)
                 let alert = NSAlert()
-                alert.messageText = "Telrise Softphone einrichten?"
+                alert.messageText = L("Telrise Softphone einrichten?")
                 alert.informativeText = link.summary
-                alert.addButton(withTitle: "Übernehmen")
-                alert.addButton(withTitle: "Abbrechen")
+                alert.addButton(withTitle: L("Einrichten"))
+                alert.addButton(withTitle: L("Abbrechen"))
                 if alert.runModal() == .alertFirstButtonReturn {
                     link.apply()
                     SettingsWindow.shared.show()
@@ -83,7 +83,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
         PhoneSettings.shared.kalenderZugangAblegen()
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
-            reason: "Telrise Softphone hält die Anmeldung an der Telefonanlage")
+            reason: L("Telrise Softphone hält die Anmeldung an der Telefonanlage"))
         signal(SIGTERM, SIG_IGN)
         let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         src.setEventHandler { NSApp.terminate(nil) }
@@ -165,7 +165,7 @@ final class SettingsWindow {
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 580),
                              styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-            w.title = "Telrise Softphone – Einstellungen"
+            w.title = L("Telrise Softphone – Einstellungen")
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: MacSettingsView()
                 .environmentObject(SIPManager.shared)

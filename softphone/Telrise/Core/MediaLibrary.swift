@@ -25,7 +25,7 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
         var incoming = true
         var transcript = ""
         var hasVideo = false               // Videonachricht (nur ohne CME)
-        var title: String { name.isEmpty ? (number.isEmpty ? "Unbekannt" : number) : name }
+        var title: String { name.isEmpty ? (number.isEmpty ? L("Unbekannt") : number) : name }
         var dialable: String { number.filter { $0.isNumber || $0 == "+" } }
     }
 
@@ -75,7 +75,7 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     recordings = (server + localRecordings()).sorted { $0.date > $1.date }
                 } catch {
                     recordings = localRecordings()
-                    if err.isEmpty { err = "Aufnahmen: \(error.localizedDescription)" }
+                    if err.isEmpty { err = L("Aufnahmen: \(error.localizedDescription)") }
                 }
             } else {
                 voicemails = []
@@ -136,7 +136,7 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 playing = item.id
                 if item.isNew { setHeard(item, heard: true) }
             } catch {
-                self.error = "Abspielen: \(error.localizedDescription)"
+                self.error = L("Abspielen: \(error.localizedDescription)")
             }
         }
     }
@@ -216,7 +216,7 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     try FileManager.default.removeItem(at: url)
                 }
             } catch {
-                self.error = "Löschen: \(error.localizedDescription)"
+                self.error = L("Löschen: \(error.localizedDescription)")
             }
             refresh(force: true)
         }
@@ -237,7 +237,7 @@ struct MediaListView: View {
         Group {
             if items.isEmpty {
                 VStack(spacing: 6) {
-                    Text(lib.loading ? "Lädt …" : (source == .voicemail ? "Keine Nachrichten" : "Keine Aufnahmen"))
+                    Text(lib.loading ? L("Lädt …") : (source == .voicemail ? L("Keine Nachrichten") : L("Keine Aufnahmen")))
                         .foregroundStyle(.secondary)
                     if !lib.error.isEmpty { Text(lib.error).font(.caption).foregroundStyle(.red) }
                 }
@@ -319,14 +319,14 @@ struct MediaListView: View {
         let when: String
         if Calendar.current.isDateInToday(item.date) { when = item.date.formatted(date: .omitted, time: .shortened) }
         else if Calendar.current.isDateInYesterday(item.date) {
-            when = "gestern " + item.date.formatted(date: .omitted, time: .shortened)
+            when = L("gestern") + " " + item.date.formatted(date: .omitted, time: .shortened)
         } else { when = item.date.formatted(.dateTime.day().month(.twoDigits).hour().minute()) }
         let dur = item.duration >= 60 ? "\(item.duration / 60):\(String(format: "%02d", item.duration % 60)) min"
             : "\(item.duration) s"
         var parts = [when, dur]
         if item.hasVideo { parts.append("Video") }
-        if case .local = item.kind { parts.append("auf diesem Gerät") }
-        else if case .server = item.kind { parts.append(item.incoming ? "eingehend" : "abgehend") }
+        if case .local = item.kind { parts.append(L("auf diesem Gerät")) }
+        else if case .server = item.kind { parts.append(item.incoming ? L("eingehend") : L("abgehend")) }
         if !item.name.isEmpty, !item.number.isEmpty { parts.insert(item.number, at: 0) }
         return parts.joined(separator: " · ")
     }

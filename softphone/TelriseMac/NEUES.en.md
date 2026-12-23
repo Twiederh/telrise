@@ -1,4 +1,5 @@
 **New since build 1100:**
+- The app is now also available in English; change it under Settings → Account → Language
 - Video messages: if someone leaves a voicemail with video, you can watch it in the list
 - Ringtone: the app rings with the tone chosen for the number in Telrise ("My phone" page)
 - Video: H.265 between Telrise apps, better picture quality with Webex and Cisco

@@ -4,6 +4,7 @@
 #   xcodegen generate --spec project-mac.yml
 name: TelriseMac
 options:
+  developmentLanguage: de
   bundleIdPrefix: org.telrise
   deploymentTarget:
     macOS: "14.0"
@@ -36,6 +37,7 @@ targets:
       - path: TelriseMac
         excludes:
           - NEUES.md                     # Text der Veröffentlichung
+          - NEUES.en.md
       - path: Shared
       - path: Telrise/Core
         excludes:
@@ -67,6 +69,8 @@ targets:
         TelriseBuildInfo: "$(TELRISE_BUILD_INFO)"
         TelriseBundleId: "$(TELRISE_MAC_BUNDLE_ID)"
         TelriseTeamId: "$(TELRISE_TEAM_ID)"
+        CFBundleLocalizations: [de, en]
+        CFBundleDevelopmentRegion: en      # Mac in einer anderen Sprache: Englisch
         LSApplicationCategoryType: public.app-category.business
         # Nur Menüleiste, kein Dock-Symbol
         LSUIElement: true
@@ -110,6 +114,8 @@ targets:
     sources:
       - path: TelriseMacJitsi
       - path: Shared/KalenderZugang.swift
+      - path: Shared/Sprache.swift
+      - path: Shared/Localizable.xcstrings
     dependencies:
       - sdk: EventKit.framework
     info:
@@ -119,6 +125,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         TelriseTeamId: "$(TELRISE_TEAM_ID)"
+        CFBundleLocalizations: [de, en]
+        CFBundleDevelopmentRegion: en      # Mac in einer anderen Sprache: Englisch
         NSLocalNetworkUsageDescription: Räume der Telefonanlage für Termine abrufen.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

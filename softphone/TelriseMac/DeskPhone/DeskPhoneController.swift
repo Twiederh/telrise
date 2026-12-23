@@ -43,7 +43,7 @@ final class CiscoXMLBackend: DeskPhoneBackend {
     private func send(_ commands: [CiscoXML.Command]) async -> CiscoXML.Result {
         let host = settings.deskPhoneHost.trimmingCharacters(in: .whitespaces)
         guard !host.isEmpty, let url = URL(string: "http://\(host)/CGI/Execute") else {
-            return .unexpected("Keine Telefon-Adresse eingestellt")
+            return .unexpected(L("Keine Telefon-Adresse eingestellt"))
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -92,7 +92,7 @@ final class DeskPhoneController: ObservableObject {
 
     func dial(_ number: String) {
         setPendingDial(number)
-        run("Wählen \(number)", onFail: { [weak self] in self?.setPendingDial(nil) }) { await $0.dial(number) }
+        run(L("Wählen \(number)"), onFail: { [weak self] in self?.setPendingDial(nil) }) { await $0.dial(number) }
     }
 
     func setPendingDial(_ number: String?) {
@@ -107,14 +107,14 @@ final class DeskPhoneController: ObservableObject {
             }
         }
     }
-    func answer() { run("Annehmen") { await $0.answer() } }
+    func answer() { run(L("Annehmen")) { await $0.answer() } }
     func hangup() {
         setPendingDial(nil)
-        run("Auflegen") { await $0.hangup() }
+        run(L("Auflegen")) { await $0.hangup() }
     }
-    func decline() { run("Ablehnen") { await $0.decline() } }
-    func hold() { run("Halten") { await $0.hold() } }
-    func sendDigits(_ d: String) { run("Ziffern \(d)") { await $0.sendDigits(d) } }
+    func decline() { run(L("Ablehnen")) { await $0.decline() } }
+    func hold() { run(L("Halten")) { await $0.hold() } }
+    func sendDigits(_ d: String) { run(L("Ziffern \(d)")) { await $0.sendDigits(d) } }
     func execute(_ uri: String) { run(uri) { await $0.execute(uri) } }
 
     private func run(_ label: String, onFail: (() -> Void)? = nil,
@@ -137,7 +137,7 @@ final class DeskPhoneController: ObservableObject {
         stopMonitoring()
         let sip = SIPManager.shared
         guard !settings.deskPhoneExtension.isEmpty else {
-            subscriptionState = "Keine Nebenstelle für das Tischtelefon eingestellt"
+            subscriptionState = L("Keine Nebenstelle für das Tischtelefon eingestellt")
             return
         }
         // CME liefert für SIP-Telefone nur presence (frei/belegt); "dialog" nimmt er an, schickt aber nie NOTIFYs.
@@ -152,13 +152,13 @@ final class DeskPhoneController: ObservableObject {
             onClosed: { [weak self] why in
                 guard let self else { return }
                 self.subId = nil
-                self.subscriptionState = "Beendet (\(why))"
+                self.subscriptionState = L("Beendet (\(why))")
                 sip.log("Statusabo: beendet (\(why)) – erneuere in 30 s")
                 let item = DispatchWorkItem { MainActor.assumeIsolated { self.startMonitoring() } }
                 self.retry = item
                 DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: item)
             })
-        subscriptionState = subId != nil ? "Abo gesendet (\(pkg))" : "Abo fehlgeschlagen"
+        subscriptionState = subId != nil ? L("Abo gesendet (\(pkg))") : L("Abo fehlgeschlagen")
     }
 
     func stopMonitoring() {

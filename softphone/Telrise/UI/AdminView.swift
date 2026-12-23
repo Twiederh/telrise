@@ -83,7 +83,7 @@ struct AdminView: View {
         ZStack {
             Color.black
             if !sip.calls.isEmpty {
-                hinweis("Während eines Gesprächs ist der Scanner aus.")
+                hinweis(L("Während eines Gesprächs ist der Scanner aus."))
             } else if let grund = scanner.grund {
                 hinweis(grund)
             } else {
@@ -124,7 +124,7 @@ struct AdminView: View {
                 let neu = a.geraet.isEmpty
                 UINotificationFeedbackGenerator().notificationOccurred(neu ? .success : .warning)
                 verlauf.removeAll { $0.mac == a.mac }
-                let e = Eintrag(mac: a.mac, typ: typ, text: neu ? "An die Webseite übergeben" : "Schon eingetragen: \(a.geraet) (\(a.nummer))", neu: neu)
+                let e = Eintrag(mac: a.mac, typ: typ, text: neu ? L("An die Webseite übergeben") : L("Schon eingetragen: \(a.geraet) (\(a.nummer))"), neu: neu)
                 verlauf.insert(e, at: 0)
                 vonHand = ""
                 // Ein schon eingetragenes Telefon ist nur ein Hinweis, er verschwindet von selbst
@@ -180,7 +180,7 @@ final class BarcodeScanner: NSObject, ObservableObject, AVCaptureMetadataOutputO
 
     func vergessen() { letzte = "" }
 
-    private func keinZugriff() { grund = "Kein Zugriff auf die Kamera. In den iOS-Einstellungen für Telrise Softphone erlauben oder die MAC-Adresse unten eintippen." }
+    private func keinZugriff() { grund = L("Kein Zugriff auf die Kamera. In den iOS-Einstellungen für Telrise Softphone erlauben oder die MAC-Adresse unten eintippen.") }
 
     private func los() {
         if !eingerichtet {
@@ -188,7 +188,7 @@ final class BarcodeScanner: NSObject, ObservableObject, AVCaptureMetadataOutputO
             let k = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInTripleCamera, .builtInDualWideCamera, .builtInWideAngleCamera],
                                                      mediaType: .video, position: .back).devices.first
             guard let k, let ein = try? AVCaptureDeviceInput(device: k) else {
-                grund = "Dieses Gerät hat keine passende Kamera. Bitte die MAC-Adresse unten eintippen."
+                grund = L("Dieses Gerät hat keine passende Kamera. Bitte die MAC-Adresse unten eintippen.")
                 return
             }
             let aus = AVCaptureMetadataOutput()
@@ -196,7 +196,7 @@ final class BarcodeScanner: NSObject, ObservableObject, AVCaptureMetadataOutputO
             session.sessionPreset = .hd1920x1080
             guard session.canAddInput(ein), session.canAddOutput(aus) else {
                 session.commitConfiguration()
-                grund = "Die Kamera lässt sich nicht öffnen."
+                grund = L("Die Kamera lässt sich nicht öffnen.")
                 return
             }
             session.addInput(ein)

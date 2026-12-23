@@ -1,5 +1,6 @@
 name: Telrise
 options:
+  developmentLanguage: de
   bundleIdPrefix: org.telrise
   deploymentTarget:
     iOS: "17.0"
@@ -62,6 +63,8 @@ targets:
         TelriseBuildInfo: "$(TELRISE_BUILD_INFO)"
         TelriseBundleId: "$(TELRISE_BUNDLE_ID)"
         TelriseTeamId: "$(TELRISE_TEAM_ID)"
+        CFBundleLocalizations: [de, en]
+        CFBundleDevelopmentRegion: en      # Gerät in einer anderen Sprache: Englisch
         UILaunchScreen: {}
         # Nur Standard-Verschlüsselung (TLS/SRTP) -> keine Exportdokumente für TestFlight/App Store nötig
         ITSAppUsesNonExemptEncryption: false

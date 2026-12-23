@@ -37,11 +37,11 @@ final class HeldCallNotifications: NSObject, ObservableObject {
     func setup(_ application: UIApplication) {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        let take = UNNotificationAction(identifier: Self.takeOverAction, title: "Übernehmen", options: [.foreground])
+        let take = UNNotificationAction(identifier: Self.takeOverAction, title: L("Übernehmen"), options: [.foreground])
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.category, actions: [take], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: Self.lobbyCategory,
-                                   actions: [UNNotificationAction(identifier: Self.openAction, title: "Raum öffnen", options: [.foreground])],
+                                   actions: [UNNotificationAction(identifier: Self.openAction, title: L("Raum öffnen"), options: [.foreground])],
                                    intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: Self.chatCategory, actions: [], intentIdentifiers: [], options: [])
         ])

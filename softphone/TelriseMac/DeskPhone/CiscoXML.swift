@@ -64,7 +64,7 @@ enum CiscoXML {
                 let bad = items.filter { $0.status != 0 }
                 return bad.isEmpty ? "OK" : bad.map { "\($0.url): Status \($0.status) \($0.data)" }.joined(separator: ", ")
             case .error(let n, let t): return "CiscoIPPhoneError \(n): \(t)"
-            case .unexpected(let s): return "Unerwartete Antwort: \(s.prefix(120))"
+            case .unexpected(let s): return L("Unerwartete Antwort: \(s.prefix(120))")
             }
         }
     }
@@ -78,11 +78,11 @@ enum CiscoXML {
     /// Fehlernummern laut Cisco IP Phone Services Development Notes.
     static func errorText(_ n: Int) -> String {
         switch n {
-        case 1: return "Fehler beim Parsen des CiscoIPPhoneExecute-Objekts"
-        case 2: return "Fehler beim Bilden des Antwortobjekts"
-        case 3: return "Interner Dateifehler"
-        case 4: return "Authentifizierung fehlgeschlagen (url authentication / Zugangsdaten prüfen)"
-        case 6: return "Telefon im falschen Zustand für diese Aktion"
+        case 1: return L("Fehler beim Parsen des CiscoIPPhoneExecute-Objekts")
+        case 2: return L("Fehler beim Bilden des Antwortobjekts")
+        case 3: return L("Interner Dateifehler")
+        case 4: return L("Authentifizierung fehlgeschlagen (url authentication / Zugangsdaten prüfen)")
+        case 6: return L("Telefon im falschen Zustand für diese Aktion")
         default: return "unbekannt"
         }
     }

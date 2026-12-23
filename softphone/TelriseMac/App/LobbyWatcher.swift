@@ -18,7 +18,7 @@ final class LobbyWatcher: NSObject {
         center.delegate = self
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.category,
-                                   actions: [UNNotificationAction(identifier: Self.openAction, title: "Raum öffnen", options: [.foreground])],
+                                   actions: [UNNotificationAction(identifier: Self.openAction, title: L("Raum öffnen"), options: [.foreground])],
                                    intentIdentifiers: [], options: [])
         ])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
@@ -134,8 +134,8 @@ final class LobbyWatcher: NSObject {
     private func show(_ e: ClientAPI.AppEvent) {
         let room = e.room ?? ""
         let c = UNMutableNotificationContent()
-        c.title = "Lobby \(room)"
-        c.body = "\(e.name ?? "Jemand") wartet – klicken zum Öffnen"
+        c.title = L("Lobby \(room)")
+        c.body = L("\(e.name ?? L("Jemand")) wartet – klicken zum Öffnen")
         c.sound = .default
         c.categoryIdentifier = Self.category
         c.threadIdentifier = "lobby"

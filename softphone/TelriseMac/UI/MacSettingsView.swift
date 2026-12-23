@@ -4,8 +4,18 @@ import AppKit
 struct MacSettingsView: View {
     /// Seiten als Seitenleiste im Fenster (TabView landete in der Titelleiste hinter »)
     private enum Page: String, CaseIterable, Identifiable {
-        case account = "Konto", calls = "Anrufe", chat = "Nachrichten", audio = "Audio", desk = "Tischtelefon", log = "Protokoll"
+        case account, calls, chat, audio, desk, log
         var id: String { rawValue }
+        var title: LocalizedStringKey {
+            switch self {
+            case .account: return "Konto"
+            case .calls: return "Anrufe"
+            case .chat: return "Nachrichten"
+            case .audio: return "Audio"
+            case .desk: return "Tischtelefon"
+            case .log: return "Protokoll"
+            }
+        }
         var symbol: String {
             switch self {
             case .account: return "person.crop.circle"
@@ -22,7 +32,7 @@ struct MacSettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             List(Page.allCases, selection: $page) { p in
-                Label(p.rawValue, systemImage: p.symbol).tag(p)
+                Label(p.title, systemImage: p.symbol).tag(p)
             }
             .listStyle(.sidebar)
             .frame(width: 170)
@@ -45,6 +55,40 @@ struct MacSettingsView: View {
     }
 }
 
+/// Sprache der App; wirkt nach dem Neustart, den der Knopf gleich erledigt
+private struct SpracheSection: View {
+    @AppStorage(Sprache.schluessel) private var wahl = ""
+    @EnvironmentObject private var sip: SIPManager
+
+    var body: some View {
+        Section {
+            Picker("Sprache", selection: $wahl) {
+                ForEach(Sprache.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            .onChange(of: wahl) { Sprache.anwenden() }
+            if wahl != Self.aktiv {
+                HStack {
+                    Text("Gilt nach dem Neustart der App.").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Jetzt neu starten", action: Self.neustart).disabled(!sip.calls.isEmpty)
+                }
+            }
+        }
+    }
+
+    /// Wahl, mit der diese App gestartet ist
+    private static let aktiv = Sprache.gewaehlt.rawValue
+
+    private static func neustart() {
+        let c = NSWorkspace.OpenConfiguration()
+        c.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c) { _, fehler in
+            guard fehler == nil else { return }
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
+    }
+}
+
 private struct AccountTab: View {
     @EnvironmentObject private var settings: PhoneSettings
     @EnvironmentObject private var sip: SIPManager
@@ -58,7 +102,7 @@ private struct AccountTab: View {
                 TextField("Gerätename", text: $settings.deviceLabel, prompt: Text("z. B. SIPMacMini"))
                 TextField("Anzeigename", text: $settings.displayName)
                 HStack {
-                    Text(settings.provisioningStatus.isEmpty ? "Noch nicht abgerufen" : settings.provisioningStatus)
+                    Text(settings.provisioningStatus.isEmpty ? L("Noch nicht abgerufen") : settings.provisioningStatus)
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("Von telrise holen und anmelden") {
@@ -66,7 +110,7 @@ private struct AccountTab: View {
                         settings.appToken = settings.appToken.trimmingCharacters(in: .whitespacesAndNewlines)
                         settings.extensionNumber = settings.extensionNumber.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard settings.hasTelrise, !settings.extensionNumber.isEmpty else {
-                            settings.provisioningStatus = "Bitte telrise-Adresse, App-Schlüssel und Nebenstelle eintragen"
+                            settings.provisioningStatus = L("Bitte telrise-Adresse, App-Schlüssel und Nebenstelle eintragen")
                             return
                         }
                         settings.deviceLabel = settings.deviceLabel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -74,9 +118,9 @@ private struct AccountTab: View {
                     }
                 }
             } header: { Text("telrise") } footer: {
-                Text("telrise → Tab Softphone: Adresse und App-Schlüssel. In telrise den Mac als Telefon vom Typ „Telrise Softphone“ anlegen (Gerätename frei, z. B. SIPMacMini) und den Namen hier eintragen. "
-                     + "Gateway, Anlage und Voicemail-Nummer kommen dann automatisch. Auch bei Telefonsteuerung braucht der Mac eine eigene Nebenstelle – darüber läuft das Statusabo.")
+                Text("telrise → Tab Softphone: Adresse und App-Schlüssel. In telrise den Mac als Telefon vom Typ „Telrise Softphone“ anlegen (Gerätename frei, z. B. SIPMacMini) und den Namen hier eintragen. Gateway, Anlage und Voicemail-Nummer kommen dann automatisch. Auch bei Telefonsteuerung braucht der Mac eine eigene Nebenstelle – darüber läuft das Statusabo.")
             }
+            SpracheSection()
             Section("Status") {
                 HStack {
                     MacRegistrationBadge(status: sip.registration)
@@ -125,8 +169,7 @@ private struct GeneralTab: View {
                     Button("Im Finder zeigen") { NSWorkspace.shared.open(SIPManager.recordingsFolder) }
                 }
             } header: { Text("Aufnahme") } footer: {
-                Text("Externe Gespräche nimmt der telrise-recorder auf (telrise → Aufzeichnung) – der Aufnahme-Knopf im Call-Toast schaltet ihn ein und aus, auch bei Telefonsteuerung. "
-                     + "Bitte vorher die Zustimmung aller Beteiligten einholen (§ 201 StGB).")
+                Text("Externe Gespräche nimmt der telrise-recorder auf (telrise → Aufzeichnung) – der Aufnahme-Knopf im Call-Toast schaltet ihn ein und aus, auch bei Telefonsteuerung. Bitte vorher die Zustimmung aller Beteiligten einholen (§ 201 StGB).")
             }
             Section("Wähltastatur") {
                 Picker("Tasten", selection: $settings.dialpadOutlined) {
@@ -177,9 +220,7 @@ private struct MediaTab: View {
                 }
                 .disabled(!settings.videoEnabled)
             } header: { Text("Video") } footer: {
-                Text("Das Bild erscheint in einem eigenen Fenster: verschieben am Bild, Größe an den Rändern ändern. "
-                     + "Position und Größe bleiben für das nächste Gespräch gespeichert. Beim Bildschirmteilen zeigt "
-                     + "die Leiste oben die Knöpfe und auf Wunsch das Videobild; umschaltbar auch in Leiste und Toast. Weitere Anrufe gehen solange direkt an die Voicemail.")
+                Text("Das Bild erscheint in einem eigenen Fenster: verschieben am Bild, Größe an den Rändern ändern. Position und Größe bleiben für das nächste Gespräch gespeichert. Beim Bildschirmteilen zeigt die Leiste oben die Knöpfe und auf Wunsch das Videobild; umschaltbar auch in Leiste und Toast. Weitere Anrufe gehen solange direkt an die Voicemail.")
             }
             Section("Audio-Codecs (ziehen = Priorität)") {
                 List {
@@ -187,7 +228,7 @@ private struct MediaTab: View {
                         .onMove { settings.audioCodecs.move(fromOffsets: $0, toOffset: $1) }
                 }
                 .frame(minHeight: CGFloat(settings.audioCodecs.count) * 28)
-                Button("Übernehmen") { sip.applyMediaSettings() }
+                Button("Anwenden") { sip.applyMediaSettings() }
             }
         }
         .formStyle(.grouped)
@@ -204,8 +245,8 @@ private struct MediaTab: View {
         var s = n
         if let r = s.range(of: " (", options: .backwards), s.hasSuffix(")") { s = String(s[..<r.lowerBound]) }
         switch s {
-        case "Default Capture": return "Standard-Mikrofon (System)"
-        case "Default Playback": return "Standard-Ausgabe (System)"
+        case "Default Capture": return L("Standard-Mikrofon (System)")
+        case "Default Playback": return L("Standard-Ausgabe (System)")
         default: return s
         }
     }
@@ -236,14 +277,14 @@ private struct DeskPhoneTab: View {
             let d = try await ClientAPI.telefone(ext: settings.extensionNumber)
             settings.applyDesk(d)
             desk.startMonitoring()
-        } catch { fehler = "Liste nicht geladen: \(error.localizedDescription)" }
+        } catch { fehler = L("Liste nicht geladen: \(error.localizedDescription)") }
     }
 
     var body: some View {
         Form {
             Section {
                 if settings.deskPhones.isEmpty {
-                    Text(laden ? "Lade Telefone …" : "Telrise meldet für \(settings.extensionNumber.isEmpty ? "diese Nummer" : settings.extensionNumber) kein steuerbares Tischtelefon.")
+                    Text(laden ? L("Lade Telefone …") : L("Telrise meldet für \(settings.extensionNumber.isEmpty ? L("diese Nummer") : settings.extensionNumber) kein steuerbares Tischtelefon."))
                         .foregroundStyle(.secondary)
                 } else {
                     Picker("Telefon", selection: Binding(
@@ -253,7 +294,7 @@ private struct DeskPhoneTab: View {
                     }
                     if let t = settings.deskPhones.first(where: { $0.name == settings.deskPhoneName }) {
                         LabeledContent("Modell", value: t.modell.isEmpty ? "–" : t.modell)
-                        LabeledContent("Adresse", value: t.adresse.isEmpty ? "nicht angemeldet" : t.adresse)
+                        LabeledContent(L("Adresse"), value: t.adresse.isEmpty ? L("nicht angemeldet") : t.adresse)
                         LabeledContent("Leitung", value: "\(max(1, t.leitung))")
                     }
                 }

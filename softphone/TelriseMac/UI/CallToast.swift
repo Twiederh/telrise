@@ -441,7 +441,7 @@ struct CallToastView: View {
     private func title(_ t: ToastController.Toast) -> String {
         if let n = model.contact?.name, !n.isEmpty { return n }
         if !t.name.isEmpty { return t.name }
-        return t.number.isEmpty ? "Unbekannt" : t.number
+        return t.number.isEmpty ? L("Unbekannt") : t.number
     }
 
     private func subtitle(_ t: ToastController.Toast, now: Date) -> String {
@@ -450,18 +450,18 @@ struct CallToastView: View {
         case .incoming:
             if let l = model.contact?.label, !l.isEmpty { parts.append(l) }
             else if model.contact != nil || !t.name.isEmpty { parts.append(t.number) }
-            else { parts.append("Anruf") }
+            else { parts.append(L("Anruf")) }
         case .outgoing:
-            parts.append("Wählt …")
+            parts.append(L("Wählt …"))
         case .active:
             let secs = Int(now.timeIntervalSince(t.since ?? now))
             parts.append(String(format: "%d:%02d", secs / 60, secs % 60))
-            if t.held { parts.append("Gehalten") }
-            if rec.isOn { parts.append("● Aufnahme") }
+            if t.held { parts.append(L("Gehalten")) }
+            if rec.isOn { parts.append(L("● Aufnahme")) }
         case .held:
-            parts.append("Gehalten auf der Leitung – übernehmen?")
+            parts.append(L("Gehalten auf der Leitung – übernehmen?"))
         }
-        if t.source == .deskPhone || t.viaDesk { parts.append("Tischtelefon") }
+        if t.source == .deskPhone || t.viaDesk { parts.append(L("Tischtelefon")) }
         return parts.joined(separator: " · ")
     }
 
@@ -469,25 +469,25 @@ struct CallToastView: View {
         HStack(spacing: t.phase == .active ? 8 : 12) {
             switch t.phase {
             case .incoming:
-                RoundKey(symbol: "recordingtape", color: Color(white: 0.5), help: "An die Voicemail") { model.voicemail() }
-                RoundKey(symbol: "phone.down.fill", color: .red, help: "Ablehnen") { model.decline() }
-                RoundKey(symbol: "phone.fill", color: .green, help: "Annehmen") { model.answer() }
+                RoundKey(symbol: "recordingtape", color: Color(white: 0.5), help: L("An die Voicemail")) { model.voicemail() }
+                RoundKey(symbol: "phone.down.fill", color: .red, help: L("Ablehnen")) { model.decline() }
+                RoundKey(symbol: "phone.fill", color: .green, help: L("Annehmen")) { model.answer() }
             case .outgoing:
-                RoundKey(symbol: "phone.down.fill", color: .red, help: "Auflegen") { model.hangup() }
+                RoundKey(symbol: "phone.down.fill", color: .red, help: L("Auflegen")) { model.hangup() }
             case .held:
-                RoundKey(symbol: "xmark", color: Color(white: 0.5), help: "Ausblenden") { model.close() }
+                RoundKey(symbol: "xmark", color: Color(white: 0.5), help: L("Ausblenden")) { model.close() }
                 RoundKey(symbol: "phone.arrow.down.left.fill", color: .green,
-                         help: "Übernehmen – das Gespräch wird auf diesem Mac fortgesetzt") { model.answer() }
+                         help: L("Übernehmen – das Gespräch wird auf diesem Mac fortgesetzt")) { model.answer() }
             case .active:
                 if case .softphone(let id) = t.source, screen.isSharing(id) {
                     // Teilen mit Fenster rechts unten: zurück zur Leiste oben
                     RoundKey(symbol: "menubar.rectangle", color: Color(white: 0.5),
-                             help: "Stattdessen Leiste oben (Videobild ausklappbar)") {
+                             help: L("Stattdessen Leiste oben (Videobild ausklappbar)")) {
                         ShareBarController.shared.layout = .bar
                     }
                 } else if settings.videoEnabled, case .softphone(let id) = t.source {
                     RoundKey(symbol: t.sendsVideo ? "video.slash.fill" : "video.fill", color: Color(white: 0.5),
-                             help: t.sendsVideo ? "Video aus" : "Video einschalten") {
+                             help: t.sendsVideo ? L("Video aus") : L("Video einschalten")) {
                         SIPManager.shared.setVideo(callId: id, enabled: !t.sendsVideo)
                     }
                 }
@@ -495,20 +495,20 @@ struct CallToastView: View {
                     let sharing = screen.isSharing(id)
                     RoundKey(symbol: sharing ? "rectangle.on.rectangle.slash" : "rectangle.on.rectangle",
                              color: sharing ? .blue : Color(white: 0.5),
-                             help: sharing ? "Bildschirmfreigabe beenden (wieder Kamera)"
-                                           : "Bildschirm, App oder Fenster statt Kamera senden") {
+                             help: sharing ? L("Bildschirmfreigabe beenden (wieder Kamera)")
+                                           : L("Bildschirm, App oder Fenster statt Kamera senden")) {
                         if sharing { screen.stop() } else { screen.start(callId: id) }
                     }
                 }
                 if case .softphone = t.source {
                     RoundKey(symbol: sip.micMuted ? "mic.slash.fill" : "mic.fill",
                              color: sip.micMuted ? .orange : Color(white: 0.5),
-                             help: sip.micMuted ? "Mikrofon wieder einschalten" : "Stummschalten (Mikrofon aus)") {
+                             help: sip.micMuted ? L("Mikrofon wieder einschalten") : L("Stummschalten (Mikrofon aus)")) {
                         sip.setMuted(!sip.micMuted)
                     }
                 }
                 if case .softphone = t.source, sip.konferenzMoeglich {
-                    RoundKey(symbol: "person.3.fill", color: .blue, help: "Konferenz: alle laufenden Gespräche zusammenschalten") { sip.konferenz() }
+                    RoundKey(symbol: "person.3.fill", color: .blue, help: L("Konferenz: alle laufenden Gespräche zusammenschalten")) { sip.konferenz() }
                 }
                 if settings.aufnahmeErlaubt {
                     RoundKey(symbol: rec.isOn ? "stop.fill" : "record.circle",
@@ -517,10 +517,10 @@ struct CallToastView: View {
                 }
                 RoundKey(symbol: t.held ? "play.fill" : "pause.fill",
                          color: t.held ? .orange : Color(white: 0.5),
-                         help: t.held ? "Fortsetzen" : "Halten – auf der Shared Line an einem anderen Gerät übernehmbar") {
+                         help: t.held ? L("Fortsetzen") : L("Halten – auf der Shared Line an einem anderen Gerät übernehmbar")) {
                     model.toggleHold()
                 }
-                RoundKey(symbol: "phone.down.fill", color: .red, help: "Auflegen") { model.hangup() }
+                RoundKey(symbol: "phone.down.fill", color: .red, help: L("Auflegen")) { model.hangup() }
             }
         }
     }
