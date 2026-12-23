@@ -69,7 +69,7 @@ for _v in ZIEL QUELLE LOG PRUEFUNG_ARCH OS_RELEASE CA_DATEI HANDSHAKE_WARTEN HAN
     eval "[ -n \"\${TELRISE_$_v+x}\" ] || [ -z \"\${CME_$_v+x}\" ] || TELRISE_$_v=\"\$CME_$_v\""
 done
 STANDORT_MODUS=0
-RAND_MODUS=0                  # Rand-Proxy (R1): wie ein Standort mit „Zentrale verbindet“, eigener Stack cme-rand
+RAND_MODUS=0                  # Rand-Proxy (R1): wie ein Standort mit „Zentrale verbindet“, eigener Stack telrise-rand
 for _arg in "$@"; do
     if [ "$_arg" = --standort ]; then STANDORT_MODUS=1; fi
     if [ "$_arg" = --rand ]; then STANDORT_MODUS=1; RAND_MODUS=1; fi

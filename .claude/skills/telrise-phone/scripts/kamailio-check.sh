@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Prüft kamailio/kamailio.cfg.template (Arbeitskopie) im laufenden Container telrise-kamailio auf cme-server,
+# Prüft kamailio/kamailio.cfg.template (Arbeitskopie) im laufenden Container telrise-kamailio auf telrise-server,
 # ohne ihn neu zu starten: Kopie von entrypoint.sh rendert nach /tmp/k.cfg (DB-Kopie in /tmp/kdb), dann kamailio -c.
 # Aufruf: zsh .claude/skills/telrise-phone/scripts/kamailio-check.sh   (aus ~/Projekte/telrise)
 set -eu

@@ -319,7 +319,7 @@ check(login(aussen(app), code=code).status_code == 401, "derselbe Code zweimal: 
 check(login(aussen(app), code=totp.code(geheim, time.time() + 60)).status_code == 401, "Code +2 Schritte: 401")
 # Sitzungs-Cookie: Secure über HTTPS (Traefik), ohne im LAN über HTTP
 r = login(client(app, LAN))
-check(r.status_code == 200 and "cme_session=" in r.headers["Set-Cookie"] and "Secure" not in r.headers["Set-Cookie"],
+check(r.status_code == 200 and "telrise_session=" in r.headers["Set-Cookie"] and "Secure" not in r.headers["Set-Cookie"],
       "LAN über HTTP: Cookie ohne Secure")
 r = client(app, TRAEFIK).post("/auth/local", json={"username": "admin", "password": PW},
                               headers={"X-Forwarded-For": LAN, "X-Forwarded-Proto": "https"})
@@ -329,14 +329,14 @@ r = client(app, TRAEFIK).post("/auth/local", json={"username": "admin", "passwor
 check(r.status_code == 200 and "Secure" not in r.headers["Set-Cookie"], "über Traefik mit HTTP (LAN): ohne Secure")
 # Sitzung von außen nur über Traefik mit HTTPS, auch mit gültigem Cookie
 for d_, text in ((client(app, AUSSEN), "direkt an WEB_PORT"), (aussen(app, "http"), "über Traefik mit HTTP")):
-    d_.set_cookie("cme_session", c.get_cookie("cme_session").value)
+    d_.set_cookie("telrise_session", c.get_cookie("telrise_session").value)
     r = d_.get("/api/daten")
     check(r.status_code == 403 and r.get_json()["error"] == zugriff.NUR_HTTPS, f"Sitzung von außen {text}: 403")
 
 # LAN-Sitzung darf nicht von außen benutzt werden
-cookie = lan.get_cookie("cme_session")
+cookie = lan.get_cookie("telrise_session")
 dieb = aussen(app)
-dieb.set_cookie("cme_session", cookie.value)
+dieb.set_cookie("telrise_session", cookie.value)
 check(dieb.get("/api/daten").status_code == 401, "LAN-Sitzung von außen: 401")
 check(dieb.get("/api/auth/info").get_json()["user"] is None, "LAN-Sitzung von außen: info ohne Benutzer")
 check(lan.get("/api/daten").status_code == 200, "LAN-Sitzung im LAN weiter frei")

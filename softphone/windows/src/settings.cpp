@@ -343,7 +343,7 @@ void RegisterUrlHandlers()
 	SetRegValue(HKEY_CURRENT_USER, prog + L"\\shell\\open\\command", nullptr, cmd);
 	std::wstring cap = L"Software\\Telrise Softphone\\Capabilities";
 	SetRegValue(HKEY_CURRENT_USER, cap, L"ApplicationName", L"Telrise Softphone");
-	SetRegValue(HKEY_CURRENT_USER, cap, L"ApplicationDescription", L"Softphone für Cisco CME");
+	SetRegValue(HKEY_CURRENT_USER, cap, L"ApplicationDescription", L"Softphone für die Telefonanlage Telrise");
 	for (const wchar_t *p : { L"tel", L"sip", L"callto" })
 		SetRegValue(HKEY_CURRENT_USER, cap + L"\\URLAssociations", p, L"Telrise.URL");
 	SetRegValue(HKEY_CURRENT_USER, L"Software\\RegisteredApplications", L"Telrise Softphone", cap);

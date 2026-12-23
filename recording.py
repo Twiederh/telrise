@@ -9,7 +9,7 @@ Router:  media profile recorder / media class ... siprec an den gewaehlten Trunk
          Ansage automatisch: fuer jeden aufgezeichneten eingehenden Dial-Peer eine Kopie seines
          translation-profile incoming (Name <profil>-rec, Regelsatz 8190-8299), deren called-Regeln die
          Vorwahl voranstellen; der Dial-Peer wird auf die Kopie umgestellt (Ausschalten stellt ihn zurueck).
-Asterisk: cme/extensions_rec.conf mit [telrise-recnotice]: Ansage als Early Media, dann zur Nummer
+Asterisk: telrise/extensions_rec.conf mit [telrise-recnotice]: Ansage als Early Media, dann zur Nummer
           (Fax-Nummern ohne Ansage, IVR/Konferenz/Warteschlange direkt in Asterisk).
 Recorder: liest telrise-recording.json (Kopie aus der Datenbank: Einstellungen, interne und eigene Rufnummern),
           schreibt Aufnahmen und .status.json nach VM_REC_DIR.

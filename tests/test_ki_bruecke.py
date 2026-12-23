@@ -370,7 +370,7 @@ def test_ari_rest():
     from ari import Ari, AriFehler
     srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeAri)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    ari = Ari(f"http://127.0.0.1:{srv.server_address[1]}", "cme", "pw", "ki-empfang")
+    ari = Ari(f"http://127.0.0.1:{srv.server_address[1]}", "telrise", "pw", "ki-empfang")
     FakeAri.anfragen.clear()
     ari.continue_("k1", "ki-empfang", "weiter", {"KI_NR": "21", "KI_NUR": "telefone"})
     a = FakeAri.anfragen
@@ -427,7 +427,7 @@ def test_ari_ereignisse_wiederverbinden():
     srv = sserve(handler, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     port = srv.socket.getsockname()[1]
-    ari = Ari(f"http://127.0.0.1:{port}", "cme", "pw", "ki-empfang")
+    ari = Ari(f"http://127.0.0.1:{port}", "telrise", "pw", "ki-empfang")
     ari.WIEDER_S = 0.2
     erhalten = []
     ari.ereignisse(erhalten.append)

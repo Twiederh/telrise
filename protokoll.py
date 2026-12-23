@@ -264,9 +264,9 @@ class Protokolle:
 
     # ---- Audio
     def raum_name(self, raum: str) -> str:
-        """Anzeigename: cme-<id> = Konferenzraum, adhoc-<nummer> = *3-Konferenz"""
-        if raum.startswith("cme-"):
-            return next((f"Konferenzraum {r['name']}" for r in self.an.daten().konferenzen if f"cme-{r['id']}" == raum), "Konferenzraum")
+        """Anzeigename: telrise-<id> = Konferenzraum, adhoc-<nummer> = *3-Konferenz"""
+        if raum.startswith("telrise-"):
+            return next((f"Konferenzraum {r['name']}" for r in self.an.daten().konferenzen if f"telrise-{r['id']}" == raum), "Konferenzraum")
         nr = raum.removeprefix("adhoc-")
         return f"Konferenz von {next((a['name'] for a in self.an.daten().anschluesse if a['nummer'] == nr), nr)}"
 
@@ -300,7 +300,7 @@ class Protokolle:
                 l["spricht"].setdefault(kanal, l["beginn"])
         # Der Bot betritt den Raum, spielt die Ansage und geht wieder; aufgenommen wird weiter
         self.an.ami.run({"Action": "Originate", "Channel": f"Local/{raum}@protokoll-ansage/n", "Application": "Playback",
-                         "Data": f"/etc/asterisk/cme/sounds/{ANSAGE}", "CallerID": '"KI-Protokoll" <protokoll>', "Async": "true"})
+                         "Data": f"/etc/asterisk/telrise/sounds/{ANSAGE}", "CallerID": '"KI-Protokoll" <protokoll>', "Async": "true"})
         log(f"{kid}: {raum} beginnt")
 
     def audio_aus(self, raum: str) -> None:
@@ -609,7 +609,7 @@ def register(app, an, cfgdir: Path, eingang: Path, demo: bool = False) -> Protok
 
     @app.post("/api/protokoll/bot")
     def protokoll_bot():
-        """{"kennung": "a:cme-1" | "v:700", "an": bool}"""
+        """{"kennung": "a:telrise-1" | "v:700", "an": bool}"""
         b = request.get_json(silent=True) or {}
         m = re.fullmatch(r"(?:(a):((?:cme|adhoc)-[0-9]+)|(v):([0-9]{2,8}))", str(b.get("kennung") or ""))
         if not m or not isinstance(b.get("an"), bool):

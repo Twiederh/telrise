@@ -726,7 +726,7 @@ def env_setzen(schluessel, wert):
 
 
 def compose(*args):
-    return befehl(["docker", "compose", "-p", "cme", "--project-directory", str(ZIEL), "-f",
+    return befehl(["docker", "compose", "-p", "telrise", "--project-directory", str(ZIEL), "-f",
                    str(ZIEL / "docker-compose.yml"), *args], frist=600)
 
 

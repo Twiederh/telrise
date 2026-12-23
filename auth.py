@@ -297,7 +297,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                   "neu anmelden.", flush=True)
     app.secret_key = secret_key
     app.config.update(
-        SESSION_COOKIE_NAME="cme_session",
+        SESSION_COOKIE_NAME="telrise_session",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         # Installation (einmal): Secure je Anfrage (_sitzung_https); eine https-TELRISE_PUBLIC_URL darf den LAN-Weg

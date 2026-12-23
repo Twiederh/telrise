@@ -42,7 +42,7 @@ Am Router muss außerdem `allow-connections sip to sip` unter `voice service voi
 ## Dateien
 
 - `etc/*.conf` – Vorlagen, das Startskript setzt IPs und Passwort ein
-- Volume `vm-config` (`/etc/asterisk/cme`) – Postfächer usw., schreibt telrise
+- Volume `vm-config` (`/etc/asterisk/telrise`) – Postfächer usw., schreibt telrise
 - Volume `vm-spool` (`/var/spool/asterisk/voicemail`) – die Nachrichten (WAV)
 
 Fehlersuche: `docker exec -it telrise-voicemail asterisk -rvvv`, dort z. B.

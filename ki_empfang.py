@@ -14,7 +14,7 @@ from ki_regeln import NICHT_VERFUEGBAR
 
 APP = "ki-empfang"
 KONTEXT = "ki-empfang"
-SOUNDS = "/etc/asterisk/cme/sounds"
+SOUNDS = "/etc/asterisk/telrise/sounds"
 ANSAGE_MAX = 200
 ANSAGE_TEXT = "Anruf von {ansage}. Annehmen mit der Taste 1."
 GRUENDE = {"BUSY": "abgelehnt"}             # sonst nicht_angenommen (NOANSWER, CHANUNAVAIL, CONGESTION, …)
@@ -482,7 +482,7 @@ def register(app, an) -> "KiEmpfang | None":
         buch = app.config.get("PHONEBOOK")
         return (buch["name"](nr) or "") if buch else ""
 
-    k = KiEmpfang(Ari(url, "cme", kennwort, APP), einst, app.config.get("PRAESENZ"), postfach,
+    k = KiEmpfang(Ari(url, "telrise", kennwort, APP), einst, app.config.get("PRAESENZ"), postfach,
                   lambda: Bruecke(rtp_host, ports, agent_url), lambda: datetime.now(ki_regeln.ZONE),
                   name=name, ha=ha, ansage=ansage, sounds=an.sounds)
     app.config["KI_EMPFANG"] = k

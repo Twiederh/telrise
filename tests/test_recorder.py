@@ -251,7 +251,7 @@ def test_eingang_ungueltige_id():
     check(len(list(recorder.EINGANG.iterdir())) == 4, "Dateien unberührt")
 
 
-def test_eingang_ohne_info_neustart_cme_web():
+def test_eingang_ohne_info_neustart_telrise():
     """telrise kennt die Aufnahme nicht (Neustart): .fertig allein genügt"""
     neu()
     eingang_legen(ID, {f"{ID}.sln16": stereo(sinus(2), sinus(2))}, FERTIG_OUT)

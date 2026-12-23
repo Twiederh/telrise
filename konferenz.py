@@ -47,17 +47,17 @@ def profile(r: dict, klasse: Callable[[str], str], aufnahme: tuple[str, str] | N
         else ["music_on_hold_when_empty=no"]
     ann = ["announce_user_count=yes", "announce_only_user=yes"] if r.get("announce", True) \
         else ["quiet=yes"]
-    out = [f"; {r['name']}", f"[cme-{i}-bridge]", "type=bridge"]
+    out = [f"; {r['name']}", f"[telrise-{i}-bridge]", "type=bridge"]
     if r.get("max"):
         out.append(f"max_members={int(r['max'])}")
     if aufnahme:
         ordner, skript = aufnahme
         out += ["record_conference=yes", f"record_file={ordner}/konf-{i}.wav",
                 f"record_command={skript} 'konf-{i}' 'conf' '' '{_ziffern(r.get('number'))}' '' '${{MIXMONITOR_FILENAME}}'"]
-    out += ["", f"[cme-{i}-user]", "type=user", "dsp_drop_silence=yes", *moh, *ann]
+    out += ["", f"[telrise-{i}-user]", "type=user", "dsp_drop_silence=yes", *moh, *ann]
     if r.get("mpin"):
         out += ["wait_marked=yes", "end_marked=yes"]
-    out += ["", f"[cme-{i}-admin]", "type=user", "admin=yes", "marked=yes", "dsp_drop_silence=yes", *moh, *ann, ""]
+    out += ["", f"[telrise-{i}-admin]", "type=user", "admin=yes", "marked=yes", "dsp_drop_silence=yes", *moh, *ann, ""]
     return "\n".join(out)
 
 
@@ -70,8 +70,8 @@ def kontext(r: dict, hinweis: str | None = None, vorher: list[str] | None = None
     vor dem Betreten läuft, wenn der Raum aufgezeichnet wird. vorher (nur ohne CME) = Anwendungen nach dem Annehmen, vor
     Ansage und PIN (Ende der Aufnahme einer Leitung)."""
     i = r["id"]
-    user = f"ConfBridge(cme-{i},cme-{i}-bridge,cme-{i}-user,telrise-user-menu)"
-    admin = f"ConfBridge(cme-{i},cme-{i}-bridge,cme-{i}-admin,telrise-admin-menu)"
+    user = f"ConfBridge(telrise-{i},telrise-{i}-bridge,telrise-{i}-user,telrise-user-menu)"
+    admin = f"ConfBridge(telrise-{i},telrise-{i}-bridge,telrise-{i}-admin,telrise-admin-menu)"
     out = ["", f"; {r['name']}", f"[conf-{i}]",
            "exten => s,1,Answer()",
            " same => n,Wait(0.5)"]
@@ -100,7 +100,7 @@ def teilnehmer(ausgabe: str) -> dict[str, int]:
     """Teilnehmer je Raum aus der Ausgabe von `confbridge list`."""
     res = {}
     for line in ausgabe.splitlines():
-        m = re.match(r"^(cme-\d+)\s+(\d+)", line.strip())
+        m = re.match(r"^(telrise-\d+)\s+(\d+)", line.strip())
         if m:
             res[m.group(1)] = int(m.group(2))
     return res

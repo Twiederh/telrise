@@ -78,7 +78,7 @@ check("Ich verbinde mit Kueche." in gelesen and F.format("Max") in gelesen and F
 k = kontext(mid)
 check("SPEECH_ENGINE(ziele)=" in k and "essen:1" in k and "max:n101" in k and "tschüss:2" in k and "SpeechBackground(beep,5)" in k,
       "Wählplan mit Wortliste (ohne Ansage: Piepton)")
-check(f"Playback(/etc/asterisk/cme/sounds/ivr-{mid}-v-1)" in k and f"Set(IVR_FRAGE=/etc/asterisk/cme/sounds/ivr-{mid}-f-n101)" in k,
+check(f"Playback(/etc/asterisk/telrise/sounds/ivr-{mid}-v-1)" in k and f"Set(IVR_FRAGE=/etc/asterisk/telrise/sounds/ivr-{mid}-f-n101)" in k,
       "Wählplan nennt die Sätze")
 check(not {"erzeugt_saetze"} & set(ivr(mid)) and ivr(mid)["keys"]["1"]["stichworte"] == ["Essen"] and ivr(mid)["sprache"],
       "GET: Stichworte und Schalter, ohne interne Felder")
@@ -93,9 +93,9 @@ j = r.get_json()
 check(r.status_code == 200 and j["ok"] and j["ansage_fehler"] == "" and len(gelesen) == n + 1 + len(soll) + 1,
       f"Ansage vorlesen: Ansage und Sätze mit der neuen Stimme {len(gelesen) - n}")
 check(f"ivr-{mid}-u.wav" in saetze_da(mid) and menue.UNGUELTIG in gelesen
-      and f"Playback(/etc/asterisk/cme/sounds/ivr-{mid}-u)" in kontext(mid) and "Playback(invalid)" not in kontext(mid),
+      and f"Playback(/etc/asterisk/telrise/sounds/ivr-{mid}-u)" in kontext(mid) and "Playback(invalid)" not in kontext(mid),
       "mit Ansagetext: eigener Satz „ungültig“ statt der Asterisk-Ansage")
-check(f"SpeechBackground(/etc/asterisk/cme/sounds/ivr-{mid},5)" in kontext(mid), "Wählplan nennt jetzt die Ansage")
+check(f"SpeechBackground(/etc/asterisk/telrise/sounds/ivr-{mid},5)" in kontext(mid), "Wählplan nennt jetzt die Ansage")
 # Sprachausgabe scheitert: gespeichert, Fehler, veraltet
 def kaputt(self, *a):
     raise menue.MenueFehler("Die Sprachausgabe (piper-tts) ist auf dem Server nicht installiert.")

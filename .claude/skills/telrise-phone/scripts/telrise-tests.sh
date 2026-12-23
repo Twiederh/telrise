@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Führt Python-Tests von telrise im Container telrise auf cme-server aus (dort gibt es flask, cryptography …).
+# Führt Python-Tests von telrise im Container telrise auf telrise-server aus (dort gibt es flask, cryptography …).
 # Aufruf: zsh .claude/skills/telrise-phone/scripts/telrise-tests.sh tests/test_phoneapp.py [weitere Tests]
 # test_phoneapp.py: Zeilen 54–65 (Relay-Teil, braucht aiohttp/httpx/jwt) werden vorher entfernt.
 set -eu

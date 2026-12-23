@@ -31,7 +31,7 @@ def dokument(db) -> dict:
 
 def klassen(musik) -> set[str]:
     """Musikklassen für Konferenzräume und den Jitsi-Warteraum: default und jede Wartemusik mit mindestens einer Datei"""
-    return {"default"} | {f"cme-{m['id']}" for m in musik if m.get("files")}
+    return {"default"} | {f"telrise-{m['id']}" for m in musik if m.get("files")}
 
 
 def zahl(b: dict, feld: str, was: str, lo: int, hi: int, vorgabe: int, null: bool = False) -> int:
@@ -179,8 +179,8 @@ def register(app, an, demo: bool) -> None:
     def musik_nutzer(d: dict, mid: str) -> list[str]:
         jitsi = db.get("telrise-jitsi", {})
         return (["Halten"] if d["halten"] == mid else []) + [q["name"] for q in d["queues"] if q["music"] == mid] + [
-            f"Konferenzraum {r['name']}" for r in an.daten().konferenzen if r.get("music") == f"cme-{mid}"] + (
-            ["Jitsi-Warteraum"] if isinstance(jitsi, dict) and f"cme-{mid}" in (jitsi.get("wait_music"), jitsi.get("moh")) else [])
+            f"Konferenzraum {r['name']}" for r in an.daten().konferenzen if r.get("music") == f"telrise-{mid}"] + (
+            ["Jitsi-Warteraum"] if isinstance(jitsi, dict) and f"telrise-{mid}" in (jitsi.get("wait_music"), jitsi.get("moh")) else [])
 
     @app.post("/api/queues/music")
     def m_neu():

@@ -1,7 +1,7 @@
 """
 waehlplan.py - Wählplan für Asterisk als eigene Anlage (ANLAGE=asterisk)
 
-Reine Funktionen: Daten aus der Datenbank -> Text der Dateien cme/extensions_anlage.conf, cme/pjsip_anlage.conf und cme/mailboxes.conf.
+Reine Funktionen: Daten aus der Datenbank -> Text der Dateien telrise/extensions_anlage.conf, telrise/pjsip_anlage.conf und telrise/mailboxes.conf.
 Die festen Kontexte (anrufer, zum-geraet, holen, raus, notruf, herein, aufsprechen, abfragen) stehen in asterisk/etc-anlage/extensions.conf.
 """
 
@@ -83,7 +83,7 @@ def namen(d: Daten) -> dict[str, str]:
 
 
 AUFLEGEN = ["Playback(vm-goodbye)", "Hangup()"]
-HINWEIS = "/etc/asterisk/cme/sounds/rec-notice"    # Ansage "Das Gespräch wird aufgezeichnet" (telrise schreibt rec-notice.wav)
+HINWEIS = "/etc/asterisk/telrise/sounds/rec-notice"    # Ansage "Das Gespräch wird aufgezeichnet" (telrise schreibt rec-notice.wav)
 AUFNAHME_DATEI = "/var/spool/asterisk/aufnahme"    # Eingang des Recorders, so sieht Asterisk ihn (aufnahme.EINGANG_ASTERISK)
 FERTIG = "/usr/local/bin/aufnahme-fertig"          # asterisk/aufnahme-fertig
 ECHOTEST = "*43"    # Testanruf: eigener Ton kommt zurück (fester Kontext echotest, Assistent und Statusseite hören mit)
@@ -254,26 +254,26 @@ def aktion_anlage(a: dict, d: Daten) -> list[str]:
 
 
 def musiconhold(d: Daten) -> str:
-    """cme/musiconhold.conf: Klasse default (Halten, Konferenzräume) und je Wartemusik cme-<id>. Die Dateien stehen als
+    """telrise/musiconhold.conf: Klasse default (Halten, Konferenzräume) und je Wartemusik telrise-<id>. Die Dateien stehen als
     Kommentar dabei, damit Asterisk nach einem Hochladen neu liest."""
     def klasse(name: str, m: dict) -> str:
         return (f"\n; {text(m['name'])}: {' '.join(f['id'] for f in m['files'])}\n[{name}]\nmode=files\n"
-                f"directory=/etc/asterisk/cme/moh/{m['id']}\nsort={'random' if m.get('shuffle') else 'alpha'}\n")
+                f"directory=/etc/asterisk/telrise/moh/{m['id']}\nsort={'random' if m.get('shuffle') else 'alpha'}\n")
     voll = [m for m in d.musik if m["files"]]
     halten = next((m for m in voll if m["id"] == d.musik_halten), None)
     return (KOPF + (klasse("default", halten) if halten else "\n[default]\nmode=files\ndirectory=/usr/share/asterisk/moh\n")
-            + "".join(klasse(f"cme-{m['id']}", m) for m in voll))
+            + "".join(klasse(f"telrise-{m['id']}", m) for m in voll))
 
 
 def queues(d: Daten) -> str:
-    """cme/queues.conf: Mitglieder über Local, damit alle Geräte eines Anschlusses klingeln wie sonst auch"""
+    """telrise/queues.conf: Mitglieder über Local, damit alle Geräte eines Anschlusses klingeln wie sonst auch"""
     da, musik = {a["nummer"] for a in d.anschluesse}, {m["id"] for m in d.musik if m["files"]}
     out = KOPF
     for q in d.warteschlangen:
         out += (f"\n; {text(q['name'])}\n[q-{q['id']}]\nstrategy={q['strategy']}\ntimeout={q['ring']}\nretry={q['retry']}\n"
                 "wrapuptime=0\njoinempty=yes\nleavewhenempty=no\nringinuse=yes\nautofill=yes\nreportholdtime=no\n"
                 f"announce-position={'yes' if q.get('announce') else 'no'}\nannounce-frequency={60 if q.get('announce') else 0}\n"
-                "announce-holdtime=no\n" + (f"musicclass=cme-{q['music']}\n" if q["music"] in musik else ""))
+                "announce-holdtime=no\n" + (f"musicclass=telrise-{q['music']}\n" if q["music"] in musik else ""))
         out += "".join(f"member => Local/{m}@warteschlange-mitglied,0,{m}\n" for m in q["members"] if m in da)
     return out
 
@@ -601,10 +601,10 @@ def extensions(d: Daten) -> str:
         out += warteschlangen(d)
     def satz(m: dict, art: str, ext: str) -> str | None:
         datei = menue.satz_datei("menue", m["id"], art, ext)
-        return f"/etc/asterisk/cme/sounds/{datei}" if datei in m.get("satz_dateien", ()) else None
+        return f"/etc/asterisk/telrise/sounds/{datei}" if datei in m.get("satz_dateien", ()) else None
     out += menue.kontexte(
         list(d.menues), [x["nummer"] for x in [*d.anschluesse, *d.gruppen]], lambda a: aktion_anlage(a, d),
-        lambda m: f"/etc/asterisk/cme/sounds/menue-{m['id']}" if m.get("ansage") else "beep",
+        lambda m: f"/etc/asterisk/telrise/sounds/menue-{m['id']}" if m.get("ansage") else "beep",
         vorspann=["Set(CHANNEL(language)=de)"], namen=namen(d), satz=satz)
     # Aufzeichnung an: Die Aufnahme einer Leitung (MixMonitor an ihrem Kanal) endet vor jedem Raum. Sonst zeichnete sie die
     # ganze Konferenz auf, ohne Häkchen und ohne Ansage für die anderen. Räume mit „Aufzeichnen“ zeichnet die Brücke auf.

@@ -29,25 +29,32 @@ fi
 LOCAL_NET="${LOCAL_NET:-$( (ip -o -4 route show scope link 2>/dev/null || true) | awk 'NR==1 {print $1}')}"
 LOCAL_NET="${LOCAL_NET:-172.16.0.0/12}"
 
-mkdir -p /etc/asterisk/cme
+# Übergang von cme-web: Der Ordner hieß /etc/asterisk/cme. Eine ältere Compose-Datei hängt das Volume noch dort ein, und
+# schon erzeugte Dateien darin nennen den alten Pfad, bis telrise sie neu schreibt. Ein Verweis macht beide Namen gültig.
+if grep -q ' /etc/asterisk/cme ' /proc/mounts; then
+  [ -e /etc/asterisk/telrise ] || ln -s cme /etc/asterisk/telrise
+else
+  mkdir -p /etc/asterisk/telrise
+  [ -e /etc/asterisk/cme ] || ln -s telrise /etc/asterisk/cme
+fi
 for f in pjsip_mwi.conf mailboxes.conf vm_general.conf globals.conf; do
-  [ -e "/etc/asterisk/cme/$f" ] || : > "/etc/asterisk/cme/$f"
+  [ -e "/etc/asterisk/telrise/$f" ] || : > "/etc/asterisk/telrise/$f"
 done
-[ -e /etc/asterisk/cme/extensions_cme.conf ] || echo "[telrise-numbers]" > /etc/asterisk/cme/extensions_cme.conf
-[ -e /etc/asterisk/cme/extensions_rec.conf ] || echo "[telrise-recnotice]" > /etc/asterisk/cme/extensions_rec.conf
-[ -e /etc/asterisk/cme/extensions_queue.conf ] || printf '[telrise-queues]\n[queue-run]\n' > /etc/asterisk/cme/extensions_queue.conf
-[ -e /etc/asterisk/cme/extensions_conf.conf ] || echo "[telrise-conf]" > /etc/asterisk/cme/extensions_conf.conf
-[ -e /etc/asterisk/cme/extensions_confwait.conf ] || printf '[telrise-confwait]\nexten => confwait,1,Hangup(34)\n' > /etc/asterisk/cme/extensions_confwait.conf
-[ -e /etc/asterisk/cme/confbridge_cme.conf ] || : > /etc/asterisk/cme/confbridge_cme.conf
+[ -e /etc/asterisk/telrise/extensions_cme.conf ] || echo "[telrise-numbers]" > /etc/asterisk/telrise/extensions_cme.conf
+[ -e /etc/asterisk/telrise/extensions_rec.conf ] || echo "[telrise-recnotice]" > /etc/asterisk/telrise/extensions_rec.conf
+[ -e /etc/asterisk/telrise/extensions_queue.conf ] || printf '[telrise-queues]\n[queue-run]\n' > /etc/asterisk/telrise/extensions_queue.conf
+[ -e /etc/asterisk/telrise/extensions_conf.conf ] || echo "[telrise-conf]" > /etc/asterisk/telrise/extensions_conf.conf
+[ -e /etc/asterisk/telrise/extensions_confwait.conf ] || printf '[telrise-confwait]\nexten => confwait,1,Hangup(34)\n' > /etc/asterisk/telrise/extensions_confwait.conf
+[ -e /etc/asterisk/telrise/confbridge_cme.conf ] || : > /etc/asterisk/telrise/confbridge_cme.conf
 for f in queues.conf musiconhold.conf; do
-  [ -e "/etc/asterisk/cme/$f" ] || : > "/etc/asterisk/cme/$f"
+  [ -e "/etc/asterisk/telrise/$f" ] || : > "/etc/asterisk/telrise/$f"
 done
-mkdir -p /etc/asterisk/cme/sounds /etc/asterisk/cme/moh /var/spool/asterisk/voicemail/fax/out
+mkdir -p /etc/asterisk/telrise/sounds /etc/asterisk/telrise/moh /var/spool/asterisk/voicemail/fax/out
 
 sources=(/opt/telrise-asterisk/*.conf)
 if [ "$ANLAGE" = asterisk ]; then
   # Wartemusik, bis telrise die Datei geschrieben hat
-  [ -s /etc/asterisk/cme/musiconhold.conf ] || printf '[default]\nmode=files\ndirectory=/usr/share/asterisk/moh\n' > /etc/asterisk/cme/musiconhold.conf
+  [ -s /etc/asterisk/telrise/musiconhold.conf ] || printf '[default]\nmode=files\ndirectory=/usr/share/asterisk/moh\n' > /etc/asterisk/telrise/musiconhold.conf
   # AstDB: gehaltene Gespraeche (held/...) zeigten nach einem Neustart auf fremde Kanaele. Von den verbrauchten Minuten
   # der Leitungen bleibt der heutige Tag, sonst hebt ein Neustart die Grenze auf.
   python3 - <<'PY' || rm -f /var/lib/asterisk/astdb.sqlite3*
@@ -59,10 +66,10 @@ if os.path.exists(p):
     c.commit()
 PY
   sources+=(/opt/telrise/*.conf)   # danach: ueberschreibt gleichnamige
-  [ -e /etc/asterisk/cme/confbridge_anlage.conf ] || : > /etc/asterisk/cme/confbridge_anlage.conf
-  [ -e /etc/asterisk/cme/pjsip_anlage.conf ] || : > /etc/asterisk/cme/pjsip_anlage.conf
-  [ -e /etc/asterisk/cme/extensions_confwait.conf ] || : > /etc/asterisk/cme/extensions_confwait.conf
-  [ -e /etc/asterisk/cme/extensions_anlage.conf ] || printf '[von-geraet]\n[anschluss]\n[abgehend]\n[leitung]\n[eigene]\n[postfach]\n' > /etc/asterisk/cme/extensions_anlage.conf
+  [ -e /etc/asterisk/telrise/confbridge_anlage.conf ] || : > /etc/asterisk/telrise/confbridge_anlage.conf
+  [ -e /etc/asterisk/telrise/pjsip_anlage.conf ] || : > /etc/asterisk/telrise/pjsip_anlage.conf
+  [ -e /etc/asterisk/telrise/extensions_confwait.conf ] || : > /etc/asterisk/telrise/extensions_confwait.conf
+  [ -e /etc/asterisk/telrise/extensions_anlage.conf ] || printf '[von-geraet]\n[anschluss]\n[abgehend]\n[leitung]\n[eigene]\n[postfach]\n' > /etc/asterisk/telrise/extensions_anlage.conf
 fi
 for src in "${sources[@]}"; do
   sed -e "s|@HOST_IP@|${HOST_IP}|g" -e "s|@CME_IP@|${CME_IP:-}|g" \
@@ -79,11 +86,11 @@ printf '[sprache]\ntype=client\nurl=%s\nprotocol=speech_to_text\ncodecs=slin16\n
   "${SPRACHE_URL:-ws://sprache:9091}" > /etc/asterisk/aeap.conf
 chmod 640 /etc/asterisk/aeap.conf
 
-# KI-Empfang (nur ohne CME): ARI-Benutzer cme fuer telrise. Ohne ARI_PASS kein Benutzer, Stasis(ki-empfang) kehrt dann
+# KI-Empfang (nur ohne CME): ARI-Benutzer telrise fuer telrise. Ohne ARI_PASS kein Benutzer, Stasis(ki-empfang) kehrt dann
 # sofort zurueck und der Wählplan nimmt den Rueckfall. Das Kennwort steht nur in dieser Datei (0640), nie in argv.
 if [ "$ANLAGE" = asterisk ]; then
   if [ -n "${ARI_PASS:-}" ]; then
-    printf '[general]\nenabled=yes\n\n[cme]\ntype=user\nread_only=no\npassword=%s\n' "$ARI_PASS" > /etc/asterisk/ari.conf
+    printf '[general]\nenabled=yes\n\n[telrise]\ntype=user\nread_only=no\npassword=%s\n' "$ARI_PASS" > /etc/asterisk/ari.conf
   else
     printf '[general]\nenabled=yes\n' > /etc/asterisk/ari.conf
   fi
@@ -96,7 +103,7 @@ mkdir -p /var/spool/asterisk/voicemail/default /run/asterisk
 # ein neues Volume gehoert aber root, wenn ein anderer Container es zuerst eingehaengt hat.
 if [ "$ANLAGE" = asterisk ]; then mkdir -p /var/spool/asterisk/aufnahme; fi
 chown -R asterisk:asterisk /etc/asterisk /var/spool/asterisk /var/lib/asterisk /var/log/asterisk /run/asterisk
-chmod -R g+rwX,u+rwX /etc/asterisk/cme /var/spool/asterisk/voicemail
+chmod -R g+rwX,u+rwX /etc/asterisk/telrise /var/spool/asterisk/voicemail
 if [ -d /var/spool/asterisk/aufnahme ]; then chmod 775 /var/spool/asterisk/aufnahme; fi
 
 echo "Asterisk (Betrieb ${ANLAGE}): HOST_IP=${HOST_IP} CME_IP=${CME_IP:-} LOCAL_NET=${LOCAL_NET} RTP ${RTP_START}-${RTP_END} Sprache ${SPRACHE_URL:-ws://sprache:9091}"

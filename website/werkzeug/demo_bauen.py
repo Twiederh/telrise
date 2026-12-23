@@ -206,7 +206,7 @@ def neue_funktionen(d: dict) -> None:
     p["einstellung"].update(mail="team@" + FIRMA, tage=90, schluessel={"claude": True, "openai": False, "gemini": False},
                             anweisung="Kurz und sachlich, Aufgaben mit Namen und Termin.")
     p["konferenzen"] = [{"kennung": "v:810", "name": "Videokonferenz Besprechung", "teilnehmer": 5, "protokoll": True},
-                        {"kennung": "a:cme-1", "name": "Team-Besprechung", "teilnehmer": 3, "protokoll": False}]
+                        {"kennung": "a:telrise-1", "name": "Team-Besprechung", "teilnehmer": 3, "protokoll": False}]
     p["protokolle"] = [
         {"id": "p1", "raum": "Videokonferenz Besprechung", "beginn": JETZT - 3 * TAG, "ende": JETZT - 3 * TAG + 2460, "zustand": "fertig",
          "teilnehmer": ["Anna Berger", "Lukas Hoffmann", "Nordlicht"], "fehler": "", "mail": "team@" + FIRMA},

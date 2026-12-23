@@ -137,7 +137,7 @@ def bauen(e=None, uhr=TAG, praesenz=None, ha=None, bruecken=None, **kw):
     def ansage(name, text):
         texte.append(text)
         (sounds / f"{name}.wav").write_bytes(b"RIFF")
-        return f"/etc/asterisk/cme/sounds/{name}"
+        return f"/etc/asterisk/telrise/sounds/{name}"
 
     k = KiEmpfang(ari, Einst(e), praesenz or Praesenz(), {"21": "21", "22": "22"}.get, bruecke, lambda: uhr,
                   name=lambda nr: "Frau Müller" if nr == "+4930271111" else "", ha=ha or (lambda ent: True),
@@ -173,7 +173,7 @@ def test_liste_ohne_agent():
     check(k.made == [], "kein Agent")
     check(ari.arten("answer") == [("answer", "k1")], "angenommen")
     pb = ari.letztes("play")
-    check(pb and pb[2] == "sound:/etc/asterisk/cme/sounds/ki-verbinde-21", f"Ansage verbinde {pb}")
+    check(pb and pb[2] == "sound:/etc/asterisk/telrise/sounds/ki-verbinde-21", f"Ansage verbinde {pb}")
     check(ari.arten("continue") == [], "erst nach der Ansage weiter")
     k.ereignis({"type": "PlaybackFinished", "playback": {"id": pb[3], "state": "done"}})
     c = ari.letztes("continue")
@@ -296,7 +296,7 @@ def test_handy_ankuendigung_variablen():
     wz(k, "handy", person="Thomas", ansage="Frau Müller wegen der Rechnung\x07" + "x" * 300)
     v = ari.letztes("continue")[4]
     check(v["KI_NUR"] == "apps" and v["KI_OPT"] == "mU(ki-ansage^s^1)", f"Ankündigung {v}")
-    check(v["_KI_ANSAGE"] == "/etc/asterisk/cme/sounds/ki-k1", f"Ansage-Datei {v['_KI_ANSAGE']}")
+    check(v["_KI_ANSAGE"] == "/etc/asterisk/telrise/sounds/ki-k1", f"Ansage-Datei {v['_KI_ANSAGE']}")
     t = k.texte[-1]
     check(t.startswith("Anruf von Frau Müller wegen der Rechnung") and t.endswith("Annehmen mit der Taste 1."), f"Text {t[:60]}")
     check("\x07" not in t and len(t) < 260, "Ansage gekürzt, ohne Steuerzeichen")

@@ -274,7 +274,7 @@ with redirect_stdout(protokoll):
         d["users"]["hand@example.com"]["ad"] = {"guid": "g2", "nummer": ""}
         db.put("telrise-users", d)
     check(anmelden(h, {**ANNA, "sub": "s-hand", "email": "hand@example.com"}) == "", "abgeglichen")
-    keks = h.get_cookie("session") or h.get_cookie("cme_session")
+    keks = h.get_cookie("session") or h.get_cookie("telrise_session")
     if keks:
         a.set_cookie(keks.key, keks.value)
     check(keks and a.get("/api/x").status_code != 200, "Sitzung von innen gilt außen nicht")

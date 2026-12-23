@@ -743,7 +743,7 @@ def mnein(key, teil, /, **w):
 s, j = mput("neu")
 check(s == 200 and j["ok"] and j["id"] == 1 and j["ansage_fehler"] == "", f"Menü angelegt {j}")
 check((wav / "menue-1.wav").read_bytes()[:4] == b"RIFF", "Ansage vorgelesen")
-check("[ivr-1]" in ext.read_text() and "Background(/etc/asterisk/cme/sounds/menue-1)" in ext.read_text()
+check("[ivr-1]" in ext.read_text() and "Background(/etc/asterisk/telrise/sounds/menue-1)" in ext.read_text()
       and "exten => 200,1,Goto(ivr-1,s,1)" in ext.read_text(), "Menü im Wählplan, mit Ansage")
 m1 = menues()[1]
 check({k: m1[k] for k in ("name", "number", "timeout", "repeats", "direct", "ansage", "tts")}
@@ -759,7 +759,7 @@ check(set(inhalt) == {"timeout", "repeats", "direct", "sprache", "namen", "keys"
 check(not m1["ansage_veraltet"] and "erzeugt" not in m1, "Ansage aktuell, erzeugt nur intern")
 check(not list(wav.glob("ivr-*")), "Datei heißt menue-<id>.wav, nicht wie mit CME")
 check(sorted(p.name for p in wav.iterdir()) == ["menue-1-u.wav", "menue-1.wav"], "ohne Spracherkennung nur der Satz ungültig")
-check("Playback(/etc/asterisk/cme/sounds/menue-1-u)" in ext.read_text() and "Playback(invalid)" not in ext.read_text(),
+check("Playback(/etc/asterisk/telrise/sounds/menue-1-u)" in ext.read_text() and "Playback(invalid)" not in ext.read_text(),
       "falsche Eingabe: eigener Satz statt Asterisk-Ansage invalid")
 check("Speech" not in ext.read_text() and m1["sprache"] is False and m1["unbekannt"] == [], "ohne Spracherkennung Wählplan wie bisher")
 
@@ -853,7 +853,7 @@ s, j = mput("1", tts={**TTS, "text": "Neuer Text"},
                   "3": {"action": "dial", "target": "30"}, "4": {"action": "ivr", "target": "2"}})
 check(s == 200 and j["ok"] and "piper" in j["ansage_fehler"], f"gespeichert trotz Fehler {j}")
 check(menues()[1]["tts"]["text"] == "Neuer Text" and (wav / "menue-1.wav").read_bytes() == vorher
-      and "Background(/etc/asterisk/cme/sounds/menue-1)" in ext.read_text(), "alte Ansage bleibt")
+      and "Background(/etc/asterisk/telrise/sounds/menue-1)" in ext.read_text(), "alte Ansage bleibt")
 check(j["ansage_veraltet"] and menues()[1]["ansage_veraltet"], "alte Ansage als veraltet gemeldet")
 s, j = mput("neu", name="Ohne Ansage", number="202", keys={})
 check(s == 200 and j["id"] == 3 and j["ansage_fehler"] and 3 in menues() and not menues()[3]["ansage"], f"neues Menü ohne Ansage {j}")
@@ -864,7 +864,7 @@ check(r.status_code == 400 and "piper" in r.get_json()["error"], "erneut erzeuge
 an.sprache.vorlesen = echt
 r = c.post("/api/anlage/menue/3/ansage")
 check(r.status_code == 200 and r.get_json()["ok"] and (wav / "menue-3.wav").exists()
-      and "Background(/etc/asterisk/cme/sounds/menue-3)" in ext.read_text(), "erneut erzeugt, Wählplan nennt die Datei")
+      and "Background(/etc/asterisk/telrise/sounds/menue-3)" in ext.read_text(), "erneut erzeugt, Wählplan nennt die Datei")
 check(c.post("/api/anlage/menue/9/ansage").status_code == 400, "erneut erzeugen: Menü gibt es nicht")
 # Nach gescheiterter Sprachausgabe: dasselbe noch einmal speichern erzeugt die Ansage
 TASTEN1 = {"1": {"action": "dial", "target": "22"}, "2": {"action": "voicemail", "target": "21"},
@@ -939,8 +939,8 @@ check(mm["sprache"] and mm["namen"] and not mm["ansage_veraltet"] and mm["unbeka
 check(j["sprache"]["erkennung"] is False and j["sprache"]["available"], "Dienst nicht erreichbar: erkennung falsch")
 k = ext.read_text().split(f"[ivr-{mid}]")[1].split("\n[")[0]
 check("Set(SPEECH_ENGINE(ziele)=alle:n30|anna:n24|keller:n22|kochen:1|küche:1|thomas:n21|tschüss:2)" in k
-      and f"SpeechBackground(/etc/asterisk/cme/sounds/menue-{mid},5)" in k and f"Playback(/etc/asterisk/cme/sounds/menue-{mid}-v-n24)" in k
-      and f"Set(IVR_FRAGE=/etc/asterisk/cme/sounds/menue-{mid}-f-2)" in k, "Wählplan mit Wortliste und Sätzen")
+      and f"SpeechBackground(/etc/asterisk/telrise/sounds/menue-{mid},5)" in k and f"Playback(/etc/asterisk/telrise/sounds/menue-{mid}-v-n24)" in k
+      and f"Set(IVR_FRAGE=/etc/asterisk/telrise/sounds/menue-{mid}-f-2)" in k, "Wählplan mit Wortliste und Sätzen")
 # gleich gespeichert: nichts neu
 n = len(gelesen)
 s, j = mput(str(mid), **SP)
@@ -1152,7 +1152,7 @@ befehle0 = len(ami.befehle)
 s, j = put("konferenz", "neu", name="Besprechung", number="300", pin="1234", mpin="0987", max=10, music="default", announce=True)
 check(s == 200 and j["ok"] and isinstance(j["id"], int), f"Raum angelegt {j}")
 rid = j["id"]
-check("exten => 300,1,Goto(conf-%d,s,1)" % rid in ext.read_text() and f"cme-{rid}-bridge" in cb.read_text(), "Wählplan und Profile geschrieben")
+check("exten => 300,1,Goto(conf-%d,s,1)" % rid in ext.read_text() and f"telrise-{rid}-bridge" in cb.read_text(), "Wählplan und Profile geschrieben")
 check(ami.befehle[befehle0:].index("module reload app_confbridge.so") < ami.befehle[befehle0:].index("dialplan reload"),
       "ConfBridge wird vor dem Wählplan geladen")
 r = raeume()[rid]
@@ -1174,11 +1174,11 @@ check("record_" not in cb.read_text(), "Aufzeichnung der Anlage aus: Raum zeichn
 an.db.put("telrise-recording", {"enabled": True, "mode": "always", "notice": True, "leitungen": []})
 an.schreiben()
 check("record_file=/var/spool/asterisk/aufnahme/konf-%d.wav" % rid in cb.read_text(), "Aufzeichnung an: Profil mit record_file")
-check("Playback(/etc/asterisk/cme/sounds/rec-notice)" not in ext.read_text(), "ohne Ansage-WAV keine Ansage im Raum")
+check("Playback(/etc/asterisk/telrise/sounds/rec-notice)" not in ext.read_text(), "ohne Ansage-WAV keine Ansage im Raum")
 # Befund 2: Raum mit Aufzeichnen, Ansage an, aber keine WAV -> Standardansage wird erzeugt
 wav = an.sounds / "rec-notice.wav"
 ok("konferenz", str(rid), name="Besprechung", number="300", pin="1234", mpin="0987", max=10, music="default", aufzeichnen=True)
-check(wav.exists() and "Playback(/etc/asterisk/cme/sounds/rec-notice)" in ext.read_text(), "Raum mit Aufzeichnen: Standardansage erzeugt und gespielt")
+check(wav.exists() and "Playback(/etc/asterisk/telrise/sounds/rec-notice)" in ext.read_text(), "Raum mit Aufzeichnen: Standardansage erzeugt und gespielt")
 wav.unlink()
 r = c.put("/api/recording/settings", json={"enabled": True, "mode": "always", "notice": True, "leitungen": [], "transcript": False,
                                            "mail": False, "retention_days": 90, "min_secs": 3, "emails": {}, "default_email": ""})
@@ -1206,12 +1206,12 @@ check("exten => 302,1,Goto(conf-%d,s,1)" % rid in ext.read_text() and "Goto(conf
       "Nummer ändern geht, wenn nur ein Menü per ID zeigt; das Menü springt weiter auf conf-<id>")
 ok("konferenz", str(rid), name="Besprechung", number="300", pin="1234", mpin="0987")
 check(c.delete("/api/anlage/menue/%d" % max(menues())).get_json()["ok"], "Menü weg")
-ami.ausgabe["confbridge list"] = f"Conference Bridge Name  Users  Marked  Locked?\n=====  =====\ncme-{rid}  2  0  unlocked\n"
+ami.ausgabe["confbridge list"] = f"Conference Bridge Name  Users  Marked  Locked?\n=====  =====\ntelrise-{rid}  2  0  unlocked\n"
 check(raeume()[rid]["aktiv"] == 2, "Teilnehmer aus confbridge list")
 ami.ausgabe.clear()
 ok("konferenz", str(rid), name="Besprechung", number="301", pin="1234", mpin="0987")
 check("exten => 301,1,Goto(conf-%d,s,1)" % rid in ext.read_text(), "Nummer geändert, wenn nichts darauf zeigt")
-check(c.delete(f"/api/anlage/konferenz/{rid}").get_json()["ok"] and raeume() == {} and f"cme-{rid}" not in cb.read_text()
+check(c.delete(f"/api/anlage/konferenz/{rid}").get_json()["ok"] and raeume() == {} and f"telrise-{rid}" not in cb.read_text()
       and "conf-" not in ext.read_text(), "Raum gelöscht")
 check(c.delete(f"/api/anlage/konferenz/{rid}").status_code == 400, "zweimal löschen geht nicht")
 

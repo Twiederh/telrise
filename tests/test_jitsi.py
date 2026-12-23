@@ -196,7 +196,7 @@ SEC = "A" * 24
 def lscr(url, cfg=lf):
     return J.prosody_lobby_script("jitsi.example.de", url, SEC).replace(
         "/etc/prosody/conf.d/jitsi.example.de.cfg.lua", str(cfg)).replace(
-        "/usr/share/jitsi-meet/prosody-plugins/mod_cme_lobby_notify.lua", str(mod))
+        "/usr/share/jitsi-meet/prosody-plugins/mod_telrise_lobby_notify.lua", str(mod))
 
 
 U = "https://telrise.example.de/hooks/jitsi/lobby"
@@ -204,21 +204,21 @@ r6 = subprocess.run(["sh", "-s"], input=lscr(U), text=True, capture_output=True,
 new = lf.read_text()
 lob = new[new.index('Component "lobby.'):new.index('Component "metadata')]
 check(r6.returncode == 0 and "LOBBY=neu" in r6.stdout, f"Lobby-Modul eingerichtet {r6.stdout}{r6.stderr}")
-check(f'cme_lobby_notify_url = "{U}"' in lob and f'cme_lobby_notify_secret = "{SEC}"' in lob
-      and lob.count('"cme_lobby_notify";') == 1 and '"muc_rate_limit";' in lob, "nur in der Lobby-Komponente")
+check(f'telrise_lobby_notify_url = "{U}"' in lob and f'telrise_lobby_notify_secret = "{SEC}"' in lob
+      and lob.count('"telrise_lobby_notify";') == 1 and '"muc_rate_limit";' in lob, "nur in der Lobby-Komponente")
 check("muc-occupant-joined" in mod.read_text(), "Lua-Modul abgelegt")
 r7 = subprocess.run(["sh", "-s"], input=lscr(U), text=True, capture_output=True, env=env)
 check("LOBBY=schon" in r7.stdout and lf.read_text() == new, "zweiter Lauf ändert nichts")
 r8 = subprocess.run(["sh", "-s"], input=lscr("https://neu.example.de/hooks/jitsi/lobby"), text=True, capture_output=True, env=env)
 lob = lf.read_text()
-check("LOBBY=neu" in r8.stdout and lob.count("cme_lobby_notify_url") == 1 and "neu.example.de" in lob
-      and lob.count('"cme_lobby_notify";') == 1, "neue Adresse ersetzt die alte")
+check("LOBBY=neu" in r8.stdout and lob.count("telrise_lobby_notify_url") == 1 and "neu.example.de" in lob
+      and lob.count('"telrise_lobby_notify";') == 1, "neue Adresse ersetzt die alte")
 lf2 = d2 / "ohne.cfg.lua"
 lf2.write_text(PCFG + 'Component "lobby.jitsi.example.de" "muc"\n    storage = "memory"\n')
 subprocess.run(["sh", "-s"], input=lscr(U, lf2), text=True, capture_output=True, env=env)
 subprocess.run(["sh", "-s"], input=lscr("https://x.example.de/h", lf2), text=True, capture_output=True, env=env)
 o = lf2.read_text()
-check(o.count("modules_enabled") == 2 and o.count('"cme_lobby_notify";') == 1 and "x.example.de" in o,
+check(o.count("modules_enabled") == 2 and o.count('"telrise_lobby_notify";') == 1 and "x.example.de" in o,
       "Lobby ohne modules_enabled")
 try:
     J.prosody_lobby_script("jitsi.example.de", "https://x/'; rm -rf /", SEC)
@@ -226,8 +226,8 @@ try:
 except J.JitsiError:
     check(True, "Adresse mit Sonderzeichen abgelehnt")
 # Warteraum (Asterisk)
-dp = J.confwait_dialplan("192.168.10.110", 5068, "cme-abc", "/etc/asterisk/cme/confwait.hdr", "http://telrise:8080/hooks/jitsi/confwait")
-check("[telrise-confwait]" in dp and "PJSIP/kamailio/sip:conf@192.168.10.110:5068" in dp and "MusicOnHold(cme-abc,15)" in dp
+dp = J.confwait_dialplan("192.168.10.110", 5068, "telrise-abc", "/etc/asterisk/telrise/confwait.hdr", "http://telrise:8080/hooks/jitsi/confwait")
+check("[telrise-confwait]" in dp and "PJSIP/kamailio/sip:conf@192.168.10.110:5068" in dp and "MusicOnHold(telrise-abc,15)" in dp
       and "PJSIP_HEADER(add,X-Telrise-Room)" in dp, "Dialplan Warteraum")
 check("Wait(15)" in J.confwait_dialplan("192.168.10.110", 5068, "", "/x", "http://h/x"), "ohne Wartemusik: Stille")
 for bad in (("1.2.3.4; rm", "m"), ("192.168.10.110", "a;b")):
@@ -236,17 +236,17 @@ for bad in (("1.2.3.4; rm", "m"), ("192.168.10.110", "a;b")):
         check(False, f"Warteraum abgelehnt {bad}")
     except J.JitsiError:
         check(True, f"Warteraum abgelehnt {bad}")
-check(J.moh_classes("; Telefonmann\n[cme-5c4f37]\nmode=files\n[cme-x]\n") == [{"id": "cme-5c4f37", "name": "Telefonmann"},
-      {"id": "cme-x", "name": "cme-x"}], "Wartemusik-Klassen")
+check(J.moh_classes("; Telefonmann\n[telrise-5c4f37]\nmode=files\n[telrise-x]\n") == [{"id": "telrise-5c4f37", "name": "Telefonmann"},
+      {"id": "telrise-x", "name": "telrise-x"}], "Wartemusik-Klassen")
 
 # --- Warteraum: mit CME unverändert, in der Anlage Raum aus der Variablen ---
 vorher = Path(ROOT, "tests/daten/confwait-cme-vorher.conf").read_text()
-check(J.confwait_dialplan("192.168.10.110", 5068, "cme-abc", "/etc/asterisk/cme/confwait.hdr",
+check(J.confwait_dialplan("192.168.10.110", 5068, "telrise-abc", "/etc/asterisk/telrise/confwait.hdr",
                           "http://telrise:8080/hooks/jitsi/confwait") == vorher, "Warteraum mit CME Zeichen für Zeichen gleich")
-da = J.confwait_dialplan("192.168.10.110", 5068, "default", "/etc/asterisk/cme/confwait.hdr", "http://telrise:8080/hooks/jitsi/confwait", anlage=True)
+da = J.confwait_dialplan("192.168.10.110", 5068, "default", "/etc/asterisk/telrise/confwait.hdr", "http://telrise:8080/hooks/jitsi/confwait", anlage=True)
 check("${JITSI_RAUM}" in da.splitlines()[3] and "PJSIP_HEADER(read,X-Telrise-Room)" not in da, "Anlage: Raum aus JITSI_RAUM, nie aus der Kopfzeile")
 check("FILTER(-a-z0-9._@," in da.splitlines()[3], "Anlage: Bindestrich im Raumnamen bleibt")
-check(da.splitlines()[4:] == vorher.replace("cme-abc", "default").splitlines()[4:], "Anlage: Rest wie mit CME")
+check(da.splitlines()[4:] == vorher.replace("telrise-abc", "default").splitlines()[4:], "Anlage: Rest wie mit CME")
 
 # --- Räume in der Anlage: Nummernraum, keine Dial-Peers ---
 from flask import Flask

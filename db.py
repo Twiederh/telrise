@@ -244,6 +244,7 @@ class Db:
         self.import_errors = []
         if version:
             self._dokumente_umbenennen(c)
+            self._musik_umbenennen(c)
         have = {r["name"] for r in c.execute("SELECT name FROM dokument")} if version else set()
         found = {}
         for name in NAMEN:
@@ -290,6 +291,23 @@ class Db:
                 c.execute("ROLLBACK")
             raise
         print(f"Übergang: Dokumente umbenannt ({len(alt)})", flush=True)
+
+    @staticmethod
+    def _musik_umbenennen(c: sqlite3.Connection) -> None:
+        """Übergang von cme-web: Wartemusik-Klassen cme-<id> heißen telrise-<id> (Konferenzräume, Jitsi-Warteraum)"""
+        neu = []
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'konferenz'").fetchone():
+            neu += [("konferenz", "inhalt", "id", r["id"], r["inhalt"], ("music",))
+                    for r in c.execute("SELECT id, inhalt FROM konferenz WHERE inhalt LIKE '%cme-%'")]
+        neu += [("dokument", "inhalt", "name", r["name"], r["inhalt"], ("moh", "wait_music"))
+                for r in c.execute("SELECT name, inhalt FROM dokument WHERE name = 'telrise-jitsi' AND inhalt LIKE '%cme-%'")]
+        for tabelle, spalte, schluessel, wert, text, felder in neu:
+            d = json.loads(text)
+            treffer = [f for f in felder if str(d.get(f) or "").startswith("cme-")]
+            for f in treffer:
+                d[f] = "telrise-" + d[f][4:]
+            if treffer:
+                c.execute(f"UPDATE {tabelle} SET {spalte} = ? WHERE {schluessel} = ?", (json.dumps(d), wert))
 
     def _insert(self, c: sqlite3.Connection, name: str, value) -> None:
         # OR IGNORE: ein zweiter Prozess kann schneller gewesen sein

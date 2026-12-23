@@ -400,7 +400,7 @@ def neustart(lab, d, c, wie: str = "NEUSTART") -> None:
 
 
 @scenario
-def s22_neustart_ohne_cme_web(lab):
+def s22_neustart_ohne_telrise(lab):
     """Asterisk stürzt ab, während telrise weg ist: *8 darf danach kein fremdes Gespräch holen. Die Kanalnamen beginnen
     nach dem Neustart wieder von vorn, ein alter Eintrag zeigte deshalb auf das nächste Gespräch."""
     a, b, c, d = (lab.phone(x) for x in ("LABa", "LABb", "LABc", "LABd"))
@@ -2402,7 +2402,7 @@ def raeume_weg() -> None:
 def im_raum(raum: int) -> int:
     """Teilnehmer im Raum laut `confbridge list`"""
     for z in anlage_befehl("confbridge list").splitlines():
-        m = re.match(rf"^(?:Output: )?cme-{raum}\s+(\d+)", z.strip())
+        m = re.match(rf"^(?:Output: )?telrise-{raum}\s+(\d+)", z.strip())
         if m:
             return int(m[1])
     return 0

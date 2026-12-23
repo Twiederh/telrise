@@ -251,14 +251,14 @@ def check_notify(v) -> list[str]:
     return out[:10]
 
 
-LOBBY_MODULE = "cme_lobby_notify"
+LOBBY_MODULE = "telrise_lobby_notify"
 LOBBY_LUA = """-- telrise (Tab Jitsi): meldet, wenn jemand die Lobby eines Raums betritt (Moderatoren benachrichtigen).
--- Auf der Lobby-Komponente geladen. Ziel und Schlüssel: cme_lobby_notify_url, cme_lobby_notify_secret.
+-- Auf der Lobby-Komponente geladen. Ziel und Schlüssel: telrise_lobby_notify_url, telrise_lobby_notify_secret.
 local http = require "net.http";
 local json = require "util.json";
 local jid = require "util.jid";
-local url = module:get_option_string("cme_lobby_notify_url");
-local secret = module:get_option_string("cme_lobby_notify_secret", "");
+local url = module:get_option_string("telrise_lobby_notify_url");
+local secret = module:get_option_string("telrise_lobby_notify_secret", "");
 
 module:hook("muc-occupant-joined", function(event)
     local room, occupant, stanza = event.room, event.occupant, event.stanza;
@@ -294,21 +294,22 @@ cat > "$M.new" <<'TELRISE_LUA'
 {LOBBY_LUA}TELRISE_LUA
 CH=0
 cmp -s "$M.new" "$M" 2>/dev/null && rm -f "$M.new" || {{ mv "$M.new" "$M"; chmod 644 "$M"; CH=1; }}
-HAVE=$(awk '/^Component /{{c=0}} /^Component "{comp}" "muc"/{{c=1}} c && /cme_lobby_notify_(url|secret)|"{LOBBY_MODULE}"/' "$F")
-if [ "$(printf '%s' "$HAVE" | grep -c .)" != 3 ] || ! printf '%s' "$HAVE" | grep -qF '{url}' || ! printf '%s' "$HAVE" | grep -qF '{secret}'; then
+HAVE=$(awk '/^Component /{{c=0}} /^Component "{comp}" "muc"/{{c=1}} c && /(cme|telrise)_lobby_notify_(url|secret)|"(cme|telrise)_lobby_notify"/' "$F")
+if [ "$(printf '%s' "$HAVE" | grep -c .)" != 3 ] || printf '%s' "$HAVE" | grep -q cme_lobby_notify || ! printf '%s' "$HAVE" | grep -qF '{url}' || ! printf '%s' "$HAVE" | grep -qF '{secret}'; then
   cp -p "$F" "$F.telrise-$(date +%Y%m%d-%H%M%S)"
   NM=$(awk '/^Component /{{c=0}} /^Component "{comp}" "muc"/{{c=1}} c && /modules_enabled *= *[{{]/{{print 1}}' "$F")
   awk -v u='{url}' -v s='{secret}' -v nm="$NM" '
     /^Component /{{c=0}}
-    /^Component "{comp}" "muc"/{{c=1; print; print "    cme_lobby_notify_url = \\"" u "\\""; print "    cme_lobby_notify_secret = \\"" s "\\"";
+    /^Component "{comp}" "muc"/{{c=1; print; print "    telrise_lobby_notify_url = \\"" u "\\""; print "    telrise_lobby_notify_secret = \\"" s "\\"";
       if (nm == "") {{ print "    modules_enabled = {{"; print "        \\"{LOBBY_MODULE}\\";"; print "    }}" }}; next}}
-    c && /cme_lobby_notify_(url|secret)|-- cme-web: Lobby/{{next}}
-    c && /^[ \t]*"{LOBBY_MODULE}";[ \t]*$/{{next}}
+    c && /(cme|telrise)_lobby_notify_(url|secret)|-- cme-web: Lobby/{{next}}
+    c && /^[ \t]*"(cme|telrise)_lobby_notify";[ \t]*$/{{next}}
     c && /modules_enabled *= *[{{]/{{print; print "        \\"{LOBBY_MODULE}\\";"; next}}
     {{print}}' "$F" > "$F.new"
   chmod --reference="$F" "$F.new"; chown --reference="$F" "$F.new"; mv "$F.new" "$F"
   CH=1
 fi
+rm -f "$(dirname "$M")/mod_cme_lobby_notify.lua"   # Name aus cme-web
 if [ $CH = 1 ]; then
   systemctl restart prosody; sleep 3; systemctl restart jicofo jitsi-videobridge2 jigasi 2>/dev/null || true
   echo LOBBY=neu
@@ -336,7 +337,7 @@ RE_MOH = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 
 def moh_classes(text: str) -> list[dict]:
-    """Wartemusik-Klassen aus cme/musiconhold.conf (telrise, Tab Voicemail): [{"id", "name"}]"""
+    """Wartemusik-Klassen aus telrise/musiconhold.conf (telrise, Tab Voicemail): [{"id", "name"}]"""
     out, name = [], ""
     for line in text.splitlines():
         line = line.strip()
@@ -770,7 +771,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
                 st = ssh("systemctl is-active jigasi prosody jicofo jitsi-videobridge2; "
                          f"sudo -n openssl x509 -in /etc/prosody/certs/{m['domain']}.crt -noout -issuer -enddate 2>&1; "
                          f"sudo -n test -f /etc/letsencrypt/live/{m['domain']}/fullchain.pem && echo LE=1 || echo LE=0; "
-                         "sudo -n test -f /etc/letsencrypt/renewal-hooks/deploy/prosody-cme-web.sh && echo HOOK=1 || echo HOOK=0; "
+                         "sudo -n sh -c 'cd /etc/letsencrypt/renewal-hooks/deploy && { test -f prosody-telrise.sh || test -f prosody-cme-web.sh; }' 2>/dev/null && echo HOOK=1 || echo HOOK=0; "
                          f"sudo -n grep -m1 -A3 '^VirtualHost \"{m['domain']}\"' /etc/prosody/conf.d/{m['domain']}.cfg.lua "
                          "| grep -o 'authentication = \"[a-z_]*\"' || true; "
                          f"sudo -n awk '/^Component /{{c=0}} /^Component \"conference.{m['domain']}\" \"muc\"/{{c=1}} "
@@ -778,7 +779,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
                          f"/etc/prosody/conf.d/{m['domain']}.cfg.lua 2>/dev/null || true; "
                          "sudo -n grep -h 'trusted-domains' /etc/jitsi/jicofo/jicofo.conf 2>/dev/null | sed 's/^/TD=/' || true; "
                          f"sudo -n awk '/^Component /{{c=0}} /^Component \"lobby.{m['domain']}\" \"muc\"/{{c=1}} "
-                         f"c && /\"{LOBBY_MODULE}\";/{{print \"LOBBY=1\"}}' /etc/prosody/conf.d/{m['domain']}.cfg.lua 2>/dev/null || true; "
+                         f"c && /\"(cme|telrise)_lobby_notify\";/{{print \"LOBBY=1\"}}' /etc/prosody/conf.d/{m['domain']}.cfg.lua 2>/dev/null || true; "
                          f"test -f {G722_LIB} && echo G722LIB=1 || echo G722LIB=0")
             lines = st.splitlines()
             m["services"] = dict(zip(["jigasi", "prosody", "jicofo", "videobridge"], lines[:4]))
@@ -956,7 +957,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
 
     @app.post("/hooks/jitsi/lobby")
     def jitsi_lobby_hook():
-        """Prosody (mod_cme_lobby_notify): jemand wartet in der Lobby -> Moderatoren des Raums benachrichtigen"""
+        """Prosody (mod_telrise_lobby_notify): jemand wartet in der Lobby -> Moderatoren des Raums benachrichtigen"""
         s = settings()
         got = request.headers.get("X-Telrise-Secret", "")
         if not s.get("lobby_secret") or not secrets.compare_digest(got.encode(), s["lobby_secret"].encode()):
@@ -1017,7 +1018,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
         return {}
 
     def write_confwait(s: dict | None = None) -> None:
-        """Dialplan für den Warteraum (Asterisk, cme/extensions_confwait.conf) und Header-Datei für curl"""
+        """Dialplan für den Warteraum (Asterisk, telrise/extensions_confwait.conf) und Header-Datei für curl"""
         s = s or settings()
         if not host_ip:
             return
@@ -1025,7 +1026,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
         classes = [c["id"] for c in klassen()]
         moh = s.get("moh") if s.get("moh") in classes else (classes[0] if classes else "")
         hdr = cfgdir / "confwait.hdr"
-        text = confwait_dialplan(host_ip, conf_port, moh, "/etc/asterisk/cme/confwait.hdr", url, anlage=anlage is not None)
+        text = confwait_dialplan(host_ip, conf_port, moh, "/etc/asterisk/telrise/confwait.hdr", url, anlage=anlage is not None)
         old = _read(cfgdir / "extensions_confwait.conf")
         hdr_text = f"X-Telrise-Secret: {lobby_secret()}\n"
         if _read(hdr) != hdr_text:
@@ -1063,7 +1064,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
             hook = prosody_hook(le, [dom, f"auth.{dom}"])
             # Hook ablegen und gleich einmal ausführen (Prosody, Jicofo, Videobridge und Jigasi starten neu)
             ssh(f"sudo -n test -f {le}/fullchain.pem || {{ echo 'Kein Zertifikat in {le}'; exit 1; }}; "
-                "sudo -n sh -c 'H=/etc/letsencrypt/renewal-hooks/deploy/prosody-cme-web.sh; mkdir -p \"$(dirname $H)\" && "
-                "cat > \"$H\" && chmod 755 \"$H\" && \"$H\"'", stdin=hook, timeout=90)
+                "sudo -n sh -c 'H=/etc/letsencrypt/renewal-hooks/deploy/prosody-telrise.sh; mkdir -p \"$(dirname $H)\" && "
+                "cat > \"$H\" && chmod 755 \"$H\" && rm -f \"$(dirname $H)/prosody-cme-web.sh\" && \"$H\"'", stdin=hook, timeout=90)
         return jsonify(ok=True)
 

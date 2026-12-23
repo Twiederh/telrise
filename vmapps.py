@@ -2,9 +2,9 @@
 vmapps.py - Fax-Empfang und Sprachmenues (IVR) mit Asterisk fuer telrise
 
 Asterisk-Seite (Container telrise-voicemail):
-  cme/extensions_cme.conf   von hier erzeugt: [telrise-numbers] mit den Fax- und IVR-Nummern,
+  telrise/extensions_cme.conf   von hier erzeugt: [telrise-numbers] mit den Fax- und IVR-Nummern,
                             je IVR ein Kontext [ivr-<id>]
-  cme/sounds/ivr-<id>.wav   Ansagen (hochgeladen, mit ffmpeg auf 8 kHz mono umgerechnet)
+  telrise/sounds/ivr-<id>.wav   Ansagen (hochgeladen, mit ffmpeg auf 8 kHz mono umgerechnet)
   voicemail/fax/            empfangene Faxe als PDF + JSON (fax-mail.py), per Mail verschickt
   voicemail/fax/out/        zu sendende Faxe (PDF, Fax-TIFF, Auftrag als JSON, Ergebnis vom Dialplan)
 
@@ -64,7 +64,7 @@ def wahlplan(d: dict, dn_numbers: list[str], sounds: Path, mbid, namen: dict[str
     namen: Nummer -> Name der DNs (Spracherkennung); Saetze ivr-<id>-<v|f>-<ext>.wav nur, wenn die Datei da ist."""
     def satz(i: dict, art: str, ext: str) -> str | None:
         datei = menue.satz_datei("ivr", i["id"], art, ext)
-        return f"/etc/asterisk/cme/sounds/{datei}" if (sounds / f"{datei}.wav").exists() else None
+        return f"/etc/asterisk/telrise/sounds/{datei}" if (sounds / f"{datei}.wav").exists() else None
 
     out = ["; Von telrise erzeugt - Aenderungen hier gehen verloren.", "", "[telrise-numbers]"]
     for f in d["fax"]:
@@ -77,7 +77,7 @@ def wahlplan(d: dict, dn_numbers: list[str], sounds: Path, mbid, namen: dict[str
             out.append(f"exten => {ivr['number']},1,Goto(ivr-{ivr['id']},s,1)")
     out += menue.kontexte(
         d["ivrs"], dn_numbers, lambda a: action_lines(a, mbid),
-        lambda i: (f"/etc/asterisk/cme/sounds/ivr-{i['id']}" if (sounds / f"ivr-{i['id']}.wav").exists() else "beep"),
+        lambda i: (f"/etc/asterisk/telrise/sounds/ivr-{i['id']}" if (sounds / f"ivr-{i['id']}.wav").exists() else "beep"),
         namen=namen or {}, satz=satz)
     return "\n".join(out) + "\n"
 

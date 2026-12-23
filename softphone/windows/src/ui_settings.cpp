@@ -260,7 +260,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 			BrowseContacts();
 			return 0;
 		case ID_DEFAULTAPP:
-			ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=CME%20Phone", nullptr, nullptr, SW_SHOWNORMAL);
+			ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=Telrise%20Softphone", nullptr, nullptr, SW_SHOWNORMAL);
 			return 0;
 		}
 		break;

@@ -3,7 +3,7 @@
 # lädt sie von hier hoch: als Telrise-Windows.zip nach TELRISE_APPS_URL und als Vorabversion windows-<Build> auf GitHub
 # (Text: NEUES.md, vorher anpassen). UPLOAD=0: nur bauen und signieren.
 #   Lokal.xcconfig: TELRISE_WIN_SSH  = benutzer@rechner     OpenSSH-Server, Anmeldung mit Schlüssel
-#                   TELRISE_WIN_REPO = Projekte\cme-web      Kopie des Repos, ab dem Benutzerordner
+#                   TELRISE_WIN_REPO = Projekte\telrise      Kopie des Repos, ab dem Benutzerordner
 #                   TELRISE_WIN_ZERT = <Fingerabdruck>       leer: das einzige gültige Code-Signing-Zertifikat
 # Der private Schlüssel bleibt auf dem Windows-Rechner. Ohne gültige Signatur wird nichts hochgeladen.
 set -e -o pipefail

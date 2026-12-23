@@ -51,7 +51,7 @@
     body.innerHTML = `
       <div class="hint">Die Anbieter melden sich an Kamailio an (Port ${esc(D.leitung_port)}); die CME bekommt alle Anrufe als
         +49… über einen SIP-Trunk. Abgehend wählt Kamailio die Leitung nach der Absendernummer. Kein Umrechnen von Codecs.</div>
-      <div class="hint">Am Router UDP/TCP ${esc(D.leitung_port)} auf cme-server weiterleiten.
+      <div class="hint">Am Router UDP/TCP ${esc(D.leitung_port)} auf den Telrise-Server weiterleiten.
         Öffentliche Adresse: ${D.pub_ip ? `<span class="mono">${esc(D.pub_ip)}</span>` : `<b>fehlt</b> (SIP_PUBLIC_IP setzen oder Zugang von außen einrichten)`}</div>
       <table><thead><tr><th>Name</th><th>Server</th><th>Rufnummern</th><th>Zustand</th><th></th></tr></thead><tbody>
         ${ls.map((l, i) => `<tr>

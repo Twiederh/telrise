@@ -48,20 +48,20 @@ BASE = Path(__file__).resolve().parent
 
 # "" = Fremdgeraet (z.B. Gigaset): kein "type" in der Konfiguration
 PHONE_TYPES = ["", "6901", "8811", "8841", "8845", "8851", "8861", "8865", "8945", "ATA190", "7821", "7841", "7861",
-               "Jabber-CSF-Client", "Jabber-iPhone", "Jabber-Android", "CME-Softphone"]
+               "Jabber-CSF-Client", "Jabber-iPhone", "Jabber-Android", "Telrise-Softphone"]
 # Softclients werden in CME ueber einen Geraetenamen (id device-id-name) erkannt, nicht ueber die MAC
 SOFT_CLIENT_PREFIX = "Jabber-"
 # Telrise Softphone (eigenes Softphone, Ordner softphone/ in diesem Repo): CME nimmt im CME-Modus nur
 # MAC-Adressen oder - fuer Softclients - einen Geraetenamen an. Das Softphone meldet sich deshalb wie Jabber an:
 # Pool mit "id device-id-name CSF..." und "type Jabber-CSF-Client"; die App schickt den Namen im Contact-Header
 # (+u.sip!devicename.ccm.cisco.com="CSF..."), wie Cisco Jabber. Am Praefix CSF erkennt telrise das Softphone wieder.
-SOFTPHONE_TYPE = "CME-Softphone"
+SOFTPHONE_TYPE = "Telrise-Softphone"
 SOFTPHONE_IOS_TYPE = "Jabber-CSF-Client"
 SOFTPHONE_PREFIX = "CSF"
 
 
 def ios_type(ptype: str) -> str:
-    """Typ fuer die Router-Konfiguration (CME-Softphone meldet sich wie Jabber fuer Windows/Mac an)."""
+    """Typ fuer die Router-Konfiguration (Telrise-Softphone meldet sich wie Jabber fuer Windows/Mac an)."""
     return SOFTPHONE_IOS_TYPE if ptype == SOFTPHONE_TYPE else ptype
 
 

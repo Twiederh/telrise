@@ -5,7 +5,7 @@
 (() => {
   const f = document.getElementById("f-phone");
   if (!f || document.getElementById("softphone-hint")) return;
-  const SOFT = "CME-Softphone";
+  const SOFT = "Telrise-Softphone";
   TYPE_LABEL[SOFT] = "Telrise Softphone (eigenes Softphone)";
   const opt = [...document.querySelectorAll("#sel-type option")].find(o => o.value === SOFT);
   if (opt) opt.textContent = TYPE_LABEL[SOFT];

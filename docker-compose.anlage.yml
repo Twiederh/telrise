@@ -87,13 +87,13 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       WHISPER_URL: ${WHISPER_URL:-}        # Abschrift in der E-Mail, z. B. http://whisper:9000; leer = ohne
       SPRACHE_URL: ws://${NETZ:-172.30.77}.12:9091   # Spracherkennung der Ansagemenüs (Dienst sprache)
-      ARI_PASS: ${ARI_PASS:-}               # ARI-Benutzer cme für den KI-Empfang (ari.conf), leer = keiner
+      ARI_PASS: ${ARI_PASS:-}               # ARI-Benutzer telrise für den KI-Empfang (ari.conf), leer = keiner
       TZ: Europe/Berlin
     ports:
       # mit Adresse davor: nur im LAN, nicht auf öffentlichen IPv6-Adressen des Hosts
       - "${HOST_IP}:40200-40399:40200-40399/udp"
     volumes:
-      - config:/etc/asterisk/cme
+      - config:/etc/asterisk/telrise
       - spool:/var/spool/asterisk/voicemail
       - asterisk:/var/lib/asterisk          # AstDB: heute verbrauchte Minuten der Leitungen
       - aufnahmen:/var/spool/asterisk/aufnahme   # MixMonitor und Konferenzen schreiben hier, der Recorder liest

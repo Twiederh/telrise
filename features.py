@@ -24,8 +24,8 @@ Autoregistrierung (SIP)
   service-enable / no service-enable (ein/aus).
 
 Konferenzraeume (Asterisk ConfBridge)
-  cme/extensions_conf.conf   [telrise-conf] mit den Nummern, je Raum [conf-<id>] (PIN-Abfrage)
-  cme/confbridge_cme.conf    je Raum Bridge-, Teilnehmer- und Moderatorprofil
+  telrise/extensions_conf.conf   [telrise-conf] mit den Nummern, je Raum [conf-<id>] (PIN-Abfrage)
+  telrise/confbridge_cme.conf    je Raum Bridge-, Teilnehmer- und Moderatorprofil
   Router: je Nummer ein Dial-Peer zu Asterisk ("Konferenz (Asterisk) ...").
 """
 
@@ -234,7 +234,7 @@ def cme_dateien(d: dict) -> dict[str, str]:
         out += konferenz.kontext(r)
     return {"extensions_conf.conf": "\n".join(out) + "\n",
             "confbridge_cme.conf": "; Von telrise erzeugt\n\n"
-            + "\n".join(konferenz.profile(r, lambda m: f"cme-{m}") for r in d["rooms"])}
+            + "\n".join(konferenz.profile(r, lambda m: f"telrise-{m}") for r in d["rooms"])}
 
 
 def register(app, router, apply, demo: bool, ctx: dict) -> None:
@@ -744,7 +744,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
             ps = {}
         act = live()
         rooms = [{**r, "dialpeer": ps.get(r["number"], ""), "dialpeer_ext": ps.get(r.get("external", ""), ""),
-                  "active": act.get(f"cme-{r['id']}", 0)} for r in d["rooms"]]
+                  "active": act.get(f"telrise-{r['id']}", 0)} for r in d["rooms"]]
         return jsonify(ok=True, enabled=True, rooms=rooms, music=music())
 
     @app.post("/api/conf")

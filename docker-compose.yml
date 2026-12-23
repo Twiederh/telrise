@@ -118,7 +118,7 @@ services:
       - "5060:5060/udp"
       - "10000-10049:10000-10049/udp"
     volumes:
-      - vm-config:/etc/asterisk/cme
+      - vm-config:/etc/asterisk/telrise
       - vm-spool:/var/spool/asterisk/voicemail
 
   # Gespraechsaufzeichnung: nimmt die vom Router (SIPREC) kopierten Gespraeche an.

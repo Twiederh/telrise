@@ -4,7 +4,7 @@ feste Ansagen, /api/ki
 
 Geheimnisse (API-Schlüssel, Home-Assistant-Token) stehen verschlüsselt im Dokument (geheim.Geheim, Schlüssel wie bei
 Leitungen und Kalendern); die API liefert nur, ob sie gesetzt sind. Ansagen „Einen Moment, ich verbinde mit …“ und die
-Rückfall-Ansage entstehen beim Speichern im Ordner sounds (für Asterisk /etc/asterisk/cme/sounds).
+Rückfall-Ansage entstehen beim Speichern im Ordner sounds (für Asterisk /etc/asterisk/telrise/sounds).
 """
 
 from __future__ import annotations

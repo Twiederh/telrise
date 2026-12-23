@@ -414,7 +414,7 @@ static LRESULT CALLBACK MainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		return TRUE;
 	case WM_COPYDATA: {
 		auto *cd = (COPYDATASTRUCT *)lp;
-		if (cd->dwData == 0x434D4550 && cd->lpData) {   // 'CMEP'
+		if (cd->dwData == 0x54454C52 && cd->lpData) {   // 'TELR'
 			std::wstring arg((const wchar_t *)cd->lpData, cd->cbData / sizeof(wchar_t));
 			while (!arg.empty() && arg.back() == L'\0')
 				arg.pop_back();

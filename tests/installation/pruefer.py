@@ -100,12 +100,12 @@ def i11():
                                           urllib.request.HTTPCookieProcessor(dose))
     s, d = ruf(url, "POST", {"username": "admin", "password": z["passwort"], "code": code}, oeffner=oeffner)
     pruefe(s == 200 and d.get("ok"), f"I11: mit Code {s} {d} statt 200")
-    keks = [c for c in dose if c.name == "cme_session"]
+    keks = [c for c in dose if c.name == "telrise_session"]
     pruefe(keks and keks[0].secure, f"I11: Sitzungs-Cookie über HTTPS ohne Secure ({keks})")
     s, d = ruf(f"https://{SERVER}/api/zugriff", oeffner=oeffner)
     pruefe(s == 200 and d.get("extern") is True, f"I11: API mit der Sitzung von außen {s} {d}")
     # dieselbe Sitzung direkt an :8080 (HTTP): abgelehnt
-    s, d = ruf(f"http://{SERVER}:8080/api/zugriff", kopf={"Cookie": f"cme_session={keks[0].value}"})
+    s, d = ruf(f"http://{SERVER}:8080/api/zugriff", kopf={"Cookie": f"telrise_session={keks[0].value}"})
     pruefe(s == 403 and "HTTPS" in d.get("error", ""), f"I11: Sitzung von außen direkt an :8080 {s} {d} statt 403")
     s, d = ruf(url, "POST", {"username": "admin", "password": z["passwort"], "code": code})
     pruefe(s == 401 and d.get("totp") is True, f"I11: derselbe Code nochmal {s} {d} statt 401")

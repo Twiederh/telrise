@@ -2,7 +2,7 @@
 voicemail.py - Voicemail mit Asterisk (Container telrise-voicemail) fuer telrise
 
 telrise schreibt die Asterisk-Konfiguration in ein gemeinsames Volume (VM_CONFIG_DIR,
-in Asterisk /etc/asterisk/cme), liest die Nachrichten aus dem Spool-Volume (VM_SPOOL_DIR)
+in Asterisk /etc/asterisk/telrise), liest die Nachrichten aus dem Spool-Volume (VM_SPOOL_DIR)
 und steuert Asterisk ueber AMI (Reload, MWI, Nachrichten verschieben/loeschen).
 
 Am Router richtet es ein:

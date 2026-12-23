@@ -37,7 +37,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
 		if (other) {
 			if (arg == L"--autostart")
 				return 0;
-			COPYDATASTRUCT cd{ 0x434D4550, (DWORD)((arg.size() + 1) * sizeof(wchar_t)), (PVOID)arg.c_str() };
+			COPYDATASTRUCT cd{ 0x54454C52, (DWORD)((arg.size() + 1) * sizeof(wchar_t)), (PVOID)arg.c_str() };
 			DWORD_PTR res;
 			AllowSetForegroundWindow(ASFW_ANY);
 			SendMessageTimeoutW(other, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 3000, &res);

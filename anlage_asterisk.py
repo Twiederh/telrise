@@ -377,7 +377,7 @@ class AsteriskAnlage:
         self.unaufloesbar: set[str] = set()                 # Namen, die sich zuletzt nicht auflösen ließen
         self.aufgeloest = 0.0                               # time.monotonic() der letzten Auflösung
         self.leitungen_lock = threading.Lock()
-        self.sounds = self.dir / "sounds"   # Ansagen der Menüs, für Asterisk /etc/asterisk/cme/sounds
+        self.sounds = self.dir / "sounds"   # Ansagen der Menüs, für Asterisk /etc/asterisk/telrise/sounds
         self.sprache = menue.Sprache(self.dir / "tts-voices")
         self.redundanz = None              # register(): redundanz.Redundanz
         self.ami = None if demo else ami_verbindung()
@@ -1230,10 +1230,10 @@ class AsteriskAnlage:
         """Räume für die Oberfläche, dazu aktiv = Teilnehmer jetzt"""
         aktiv = self.konferenz_aktiv()
         return [{k: r[k] for k in ("id", "name", "number", "pin", "mpin", "max", "music", "announce")}
-                | {"aufzeichnen": bool(r.get("aufzeichnen")), "aktiv": aktiv.get(f"cme-{r['id']}", 0)} for r in d.konferenzen]
+                | {"aufzeichnen": bool(r.get("aufzeichnen")), "aktiv": aktiv.get(f"telrise-{r['id']}", 0)} for r in d.konferenzen]
 
     def konferenz_aktiv(self) -> dict[str, int]:
-        """Teilnehmer je Raum (cme-<id>); ohne AMI oder bei Fehler leer"""
+        """Teilnehmer je Raum (telrise-<id>); ohne AMI oder bei Fehler leer"""
         if not self.ami:
             return {}
         try:
@@ -1925,7 +1925,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                        anschluesse=[{**a, "geraete": an.geraete(a["nummer"]),
                                      "leitungen": an.leitungen_am_telefon(a["nummer"]), **eigene(d, a)} for a in d.anschluesse], faxe=[{**f, **eigene(d, f)} for f in d.faxe],
                        warteschlangen=[{k: q[k] for k in ("id", "number", "name")} for q in d.warteschlangen],
-                       musik=[{"id": f"cme-{m['id']}", "name": m["name"]} for m in d.musik if m["files"]],
+                       musik=[{"id": f"telrise-{m['id']}", "name": m["name"]} for m in d.musik if m["files"]],
                        jitsi=[{k: j[k] for k in ("number", "room", "name")} for j in d.jitsi],
                        ki_personen=[{"name": p.get("name"), "anschluss": p.get("anschluss")}       # Zielauswahl „KI-Empfang (<Person>)“
                                     for p in an.db.get("ki-empfang", {}).get("personen") or [] if isinstance(p, dict)],

@@ -4,7 +4,7 @@ import NetworkExtension
 import os
 
 /// Local-Push-Extension: läuft, solange das Gerät in einem der konfigurierten Heim-WLANs ist.
-/// Hält eine TCP-Verbindung zum push-relay (neben Flexisip auf cme-server) und meldet
+/// Hält eine TCP-Verbindung zum push-relay (neben Flexisip auf dem Telrise-Server) und meldet
 /// eingehende Anrufe per `reportIncomingCall(userInfo:)` an die App – ganz ohne APNs/Internet.
 final class PushProvider: NEAppPushProvider {
     private let log = Logger(subsystem: "org.telrise.softphone.localpush", category: "provider")

@@ -192,9 +192,22 @@ class Wartung:
             pass
         return f"Freigabe erreichbar und beschreibbar{frei}."
 
-    def praefix(self):
+    def praefix(self, name="telrise"):
         env = self.ag.env_lesen_aktuell()
-        return "cme-" + re.sub(r"[^0-9A-Za-z]+", "-", env.get("HOST_IP") or "anlage") + "-"
+        return name + "-" + re.sub(r"[^0-9A-Za-z]+", "-", env.get("HOST_IP") or "anlage") + "-"
+
+    def _alte_umbenennen(self, aid, smb, pfad):
+        """Kopien dieses Servers aus cme-web (cme-<IP>-…) heißen telrise-<IP>-…, sonst zählt „behalten“ sie nicht mit"""
+        alt, neu = self.praefix("cme"), self.praefix()
+        namen = set(smb.listdir(pfad))
+        for n in sorted(namen):
+            ziel = neu + n[len(alt):]
+            if not n.startswith(alt) or not n.endswith(".tar.gz") or ziel in namen:
+                continue
+            try:
+                smb.rename(f"{pfad}\\{n}", f"{pfad}\\{ziel}")
+            except Exception as e:  # noqa: BLE001 – die neue Kopie liegt trotzdem
+                self.ag._schritt(aid, f"{n} nicht umbenannt: {e}")
 
     def hochladen(self, aid, name):
         s = self.einstellungen()["sicherung"]
@@ -210,6 +223,7 @@ class Wartung:
         except Exception:  # noqa: BLE001 – gibt es meist nicht
             pass
         smb.rename(ziel + TEIL, ziel)
+        self._alte_umbenennen(aid, smb, pfad)
         alte = sorted(n for n in smb.listdir(pfad) if n.startswith(self.praefix()) and n.endswith(".tar.gz"))
         for n in alte[:-s["behalten"]]:
             try:

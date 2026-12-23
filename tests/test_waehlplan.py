@@ -342,7 +342,7 @@ ivr = k["ivr-1"]
 check(ivr[:2] == ["exten => s,1,Answer()", " same => n,Set(CHANNEL(language)=de)"], "Sprache Deutsch direkt nach Answer()")
 check(" same => n,Set(TIMEOUT(digit)=2)" in ivr, "Durchwahl: 2 s zwischen den Ziffern")
 check(" same => n(menu),Background(beep)" in ivr, "ohne Ansage ein Piepton")
-check(" same => n(menu),Background(/etc/asterisk/cme/sounds/menue-1)" in kontexte(extensions(mit_menues(ansage=True)))["ivr-1"],
+check(" same => n(menu),Background(/etc/asterisk/telrise/sounds/menue-1)" in kontexte(extensions(mit_menues(ansage=True)))["ivr-1"],
       "mit Ansage die Datei des Menüs")
 check(taste(ivr, "1") == ["Playback(transfer)", "Goto(von-geraet,21,1)"], f"Taste 1 -> Anschluss 21: {taste(ivr, '1')}")
 check(taste(ivr, "2") == ["Set(DIALSTATUS=)", "Set(POSTFACH=21)", "Goto(aufsprechen,s,1)"], f"Taste 2 -> Postfach 21: {taste(ivr, '2')}")
@@ -379,8 +379,8 @@ sp = menue(3, "202", {"1": {"action": "dial", "target": "21", "stichworte": ["Ch
 ivr3 = kontexte(extensions(Daten(d.standorte, d.anschluesse, d.gruppen, d.rufnummern, [], d.postfaecher, menues=[*d.menues, sp])))["ivr-3"]
 t3 = "\n".join(ivr3)
 check("Set(SPEECH_ENGINE(ziele)=alle:n30|chef:1|küche:n22|thomas:n21)" in t3, f"Wortliste mit Namen der Anschlüsse und Gruppen")
-check("SpeechBackground(/etc/asterisk/cme/sounds/menue-3,5)" in t3, "Ansage mit SpeechBackground")
-check('Playback(/etc/asterisk/cme/sounds/menue-3-v-1)' in t3 and "Set(IVR_FRAGE=/etc/asterisk/cme/sounds/menue-3-f-n22)" in t3
+check("SpeechBackground(/etc/asterisk/telrise/sounds/menue-3,5)" in t3, "Ansage mit SpeechBackground")
+check('Playback(/etc/asterisk/telrise/sounds/menue-3-v-1)' in t3 and "Set(IVR_FRAGE=/etc/asterisk/telrise/sounds/menue-3-f-n22)" in t3
       and "-f-1)" not in t3 and "-v-n22" not in t3 and "-n21)" not in t3, "Sätze nur, wo die Datei da ist")
 check(taste(ivr3, "n21") == ["Playback(transfer)", "Goto(von-geraet,21,1)"] and taste(ivr3, "n30") == ["Playback(transfer)", "Goto(von-geraet,30,1)"],
       "Name führt über von-geraet zur Nummer")
@@ -408,7 +408,7 @@ check(' same => n,GotoIf($["${CPIN}" = "0123"]?user)' in kr["conf-4"], "PIN mit 
 text_r = extensions(dr)
 check("\nB" not in text_r and ";A" not in text_r and "Team A B C" in text_r, "Raumname im Wählplan bereinigt")
 cb = confbridge(dr)
-check("[cme-4-bridge]" in cb and "music_on_hold_class=default" in cb and "\nB" not in cb and "; Team A B C\n" in cb,
+check("[telrise-4-bridge]" in cb and "music_on_hold_class=default" in cb and "\nB" not in cb and "; Team A B C\n" in cb,
       "confbridge: Profile, Wartemusik, Name bereinigt")
 check(cb.startswith("; von telrise erzeugt"), "confbridge beginnt mit dem Kopf")
 check(confbridge(vorher_daten()) == "; von telrise erzeugt, Änderungen gehen verloren\n", "ohne Räume nur der Kopf")
@@ -443,13 +443,13 @@ cba = confbridge(dra)
 check("record_conference=yes" in cba and "record_file=/var/spool/asterisk/aufnahme/konf-4.wav" in cba
       and "record_command=/usr/local/bin/aufnahme-fertig 'konf-4' 'conf' '' '300' '' '${MIXMONITOR_FILENAME}'" in cba,
       "Profil mit aufzeichnen: Aufnahme in die Brücke")
-check(cba.index("record_conference") < cba.index("[cme-4-user]"), "Aufnahme steht im Bridge-Profil")
+check(cba.index("record_conference") < cba.index("[telrise-4-user]"), "Aufnahme steht im Bridge-Profil")
 check("record_" not in confbridge(replace(mit_raum(raum), aufnahme=einst)), "Raum ohne aufzeichnen: keine Aufnahme")
 check("record_" not in confbridge(replace(mit_raum(raum_a), aufnahme={**einst, "enabled": False})), "Aufzeichnung aus: keine Aufnahme")
 check("record_" not in confbridge(replace(mit_raum(raum_a), aufnahme={**einst, "mode": "demand"})), "Modus demand: Räume nicht")
 RAUM_STOPP = [" same => n,UserEvent(AufnahmeRaum,Kanal: ${CHANNEL(name)})", " same => n,StopMixMonitor()"]
 k4 = kontexte(extensions(dra))["conf-4"]
-check(k4[:5] == ["exten => s,1,Answer()", " same => n,Wait(0.5)", *RAUM_STOPP, " same => n,Playback(/etc/asterisk/cme/sounds/rec-notice)"],
+check(k4[:5] == ["exten => s,1,Answer()", " same => n,Wait(0.5)", *RAUM_STOPP, " same => n,Playback(/etc/asterisk/telrise/sounds/rec-notice)"],
       f"Aufnahme der Leitung endet, dann Ansage vor dem Betreten: {k4[:5]}")
 # Befund 1: Die Aufnahme der Leitung (MixMonitor am Kanal) endet vor jedem Raum, sonst zeichnete sie die Konferenz auf
 for name, dx in (("ohne Häkchen", replace(mit_raum(raum), aufnahme=einst)),
@@ -485,9 +485,9 @@ check("UserEvent(AufnahmeBeginn,ID: ${AUFNAHME_ID},Kanal: ${CHANNEL(name)},Richt
 check("DIALPLAN_EXISTS(aufnahme,${LEITUNG},1)" in az and "FILTER(0-9a-f-," in az and az.count("FILTER(0-9+,") == 2, "Prüfung und Filter")
 check(az.splitlines()[1] == " same => n,Set(LEITUNG=${FILTER(0-9,${LEITUNG})})", "LEITUNG wird gleich nach der Fax-Prüfung gefiltert")
 check('"${MODUS}" != "always"]?aufnehmen' not in az and '"${AUFNAHME_RICHTUNG}" != "in"]?aufnehmen' in az
-      and az.index("Playback(/etc/asterisk/cme/sounds/rec-notice") < az.index("MixMonitor("), "Ansage unabhängig vom Modus, vor MixMonitor")
+      and az.index("Playback(/etc/asterisk/telrise/sounds/rec-notice") < az.index("MixMonitor("), "Ansage unabhängig vom Modus, vor MixMonitor")
 check(az.index('"${MODUS}" != "always"]?melden') < az.index("MixMonitor(") < az.index("(melden)"), "demand springt vor MixMonitor zur Meldung")
-check("Progress()" in az and "Wait(0.3)" in az and "Playback(/etc/asterisk/cme/sounds/rec-notice,noanswer)" in az, "Ansage als Early Media")
+check("Progress()" in az and "Wait(0.3)" in az and "Playback(/etc/asterisk/telrise/sounds/rec-notice,noanswer)" in az, "Ansage als Early Media")
 check("set(__AUFNAHME_INTERN=${ANLAGE_NR})".lower() in fester("raus").lower(), "raus gibt den Anschluss an den Kanal der Leitung weiter")
 mods = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../asterisk/etc-anlage/modules.conf")).read()
 check("STRFTIME(${EPOCH},${ENV(TZ)},%Y%m%d-%H%M%S)" in az,
@@ -758,7 +758,7 @@ jb = extensions(ersetzen(mit_jitsi(), jitsi=[{"number": "8800", "jid": "a,b)\nex
 z = next(z for z in jb.splitlines() if "JITSI_RAUM=" in z)
 check(not re.search(r"[,()\s$]", z.split("JITSI_RAUM=", 1)[1][:-1]) and "System(" not in jb, f"Raum gefiltert: {z}")
 fe_ = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../asterisk/etc-anlage/extensions.conf")).read()
-check("#include cme/extensions_confwait.conf" in fe_, "Warteraum eingebunden")
+check("#include telrise/extensions_confwait.conf" in fe_, "Warteraum eingebunden")
 
 # --- Rückweg von Jigasi: nur Anschlüsse und Gruppen ---
 def test_amtsholung():

@@ -380,15 +380,15 @@ fi
 [ "$rc" = 0 ] && { rand entkoppelt </dev/null || rc=1; }
 
 if [ "$rc" != 0 ]; then
-    docker exec telriseinst-server sh -c 'docker compose -p cme --project-directory /opt/telrise logs --no-color --timestamps; cat /tmp/install-*.log' \
+    docker exec telriseinst-server sh -c 'docker compose -p telrise --project-directory /opt/telrise logs --no-color --timestamps; cat /tmp/install-*.log' \
         >"$LOGS/dienste.log" 2>&1
     docker logs telriseinst-pebble >"$LOGS/pebble.log" 2>&1
     docker logs telriseinst-zentrale >"$LOGS/zentrale.log" 2>&1
-    docker exec telriseinst-standort sh -c 'docker compose -p cme-standort --project-directory /opt/telrise-standort logs --no-color --timestamps; cat /var/log/telrise-standort-install.log' \
+    docker exec telriseinst-standort sh -c 'docker compose -p telrise-standort --project-directory /opt/telrise-standort logs --no-color --timestamps; cat /var/log/telrise-standort-install.log' \
         >"$LOGS/standort.log" 2>&1
-    docker exec telriseinst-standort2 sh -c 'docker compose -p cme-standort --project-directory /opt/telrise-standort logs --no-color --timestamps; cat /var/log/telrise-standort-install.log' \
+    docker exec telriseinst-standort2 sh -c 'docker compose -p telrise-standort --project-directory /opt/telrise-standort logs --no-color --timestamps; cat /var/log/telrise-standort-install.log' \
         >"$LOGS/standort2.log" 2>&1
-    docker exec telriseinst-rand sh -c 'docker compose -p cme-rand --project-directory /opt/telrise-rand logs --no-color --timestamps; cat /var/log/telrise-rand-install.log' \
+    docker exec telriseinst-rand sh -c 'docker compose -p telrise-rand --project-directory /opt/telrise-rand logs --no-color --timestamps; cat /var/log/telrise-rand-install.log' \
         >"$LOGS/rand.log" 2>&1
     docker logs telriseinst-amt >"$LOGS/amt.log" 2>&1
     echo "Protokoll der Dienste und von install.sh: $LOGS/dienste.log (Standort: $LOGS/standort.log, I16: $LOGS/standort2.log, I17: $LOGS/rand.log, $LOGS/amt.log)"

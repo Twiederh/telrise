@@ -9,7 +9,7 @@
 #   HOST_IP        LAN-Adresse des Docker-Hosts
 #   AMI_SECRET     Passwort für Asterisks AMI (telrise <-> Asterisk), lang und zufällig
 #   AGENT_TOKEN    Bearer-Token zwischen telrise und Agent
-#   ARI_PASS       Kennwort des ARI-Benutzers cme (telrise <-> Asterisk, KI-Empfang); fehlt es, kein KI-Empfang
+#   ARI_PASS       Kennwort des ARI-Benutzers telrise (telrise <-> Asterisk, KI-Empfang); fehlt es, kein KI-Empfang
 # Mit Standardwert (optional):
 #   IMAGE_PREFIX (ghcr.io/twiederh), TELRISE_ZIEL (/opt/telrise), COMPOSE_PROFILES (Module: sprache, aufzeichnung,
 #   abschrift), WEB_PORT (8080), SIP_DOMAIN (anlage.local), TELRISE_PUBLIC_URL, TELRISE_SECRET_KEY, SMTP_HOST, SMTP_PORT,
@@ -154,13 +154,13 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       WHISPER_URL: ${WHISPER_URL:-}        # Abschrift in der E-Mail, z. B. http://whisper:9000; leer = ohne
       SPRACHE_URL: ws://${NETZ}.12:9091    # Spracherkennung der Ansagemenüs (Dienst sprache)
-      ARI_PASS: ${ARI_PASS:-}               # ARI-Benutzer cme für den KI-Empfang (ari.conf), leer = keiner
+      ARI_PASS: ${ARI_PASS:-}               # ARI-Benutzer telrise für den KI-Empfang (ari.conf), leer = keiner
       TZ: Europe/Berlin
     ports:
       # mit Adresse davor: nur im LAN, nicht auf öffentlichen IPv6-Adressen des Hosts
       - "${HOST_IP}:40200-40399:40200-40399/udp"
     volumes:
-      - config:/etc/asterisk/cme
+      - config:/etc/asterisk/telrise
       - spool:/var/spool/asterisk/voicemail
       - asterisk:/var/lib/asterisk          # AstDB: heute verbrauchte Minuten der Leitungen
       - aufnahmen:/var/spool/asterisk/aufnahme   # MixMonitor und Konferenzen schreiben hier, der Recorder liest

@@ -57,7 +57,7 @@ check(k[:3] == ["", "; X", "[conf-7]"], "kontext beginnt mit Leerzeile, Name, Ko
 # --- Aufnahme (nur ohne CME): ohne Angabe bleibt alles gleich
 check(konferenz.profile(r, lambda m: m) == konferenz.profile(r, lambda m: m, aufnahme=None) and "record_" not in p, "ohne aufnahme kein record_")
 pa = konferenz.profile({**r, "number": "70"}, lambda m: m, aufnahme=("/eingang", "/bin/fertig"))
-check(pa.index("record_conference=yes") < pa.index("[cme-7-user]") and "record_file=/eingang/konf-7.wav" in pa
+check(pa.index("record_conference=yes") < pa.index("[telrise-7-user]") and "record_file=/eingang/konf-7.wav" in pa
       and "record_command=/bin/fertig 'konf-7' 'conf' '' '70' '' '${MIXMONITOR_FILENAME}'" in pa, "aufnahme: Einträge in der Brücke")
 raum_k = {"id": 7, "name": "X", "number": "70", "pin": "", "mpin": ""}
 check(konferenz.kontext(raum_k) == konferenz.kontext(raum_k, hinweis=None) and "Playback" not in "".join(konferenz.kontext(raum_k)),
@@ -65,7 +65,7 @@ check(konferenz.kontext(raum_k) == konferenz.kontext(raum_k, hinweis=None) and "
 check(konferenz.kontext(raum_k, hinweis="/a/b")[5] == " same => n,Playback(/a/b)", "hinweis nach dem Antworten")
 
 # --- teilnehmer
-check(teilnehmer("cme-3   2 …\ncme-10  1 …") == {"cme-3": 2, "cme-10": 1}, "teilnehmer")
+check(teilnehmer("telrise-3   2 …\ntelrise-10  1 …") == {"telrise-3": 2, "telrise-10": 1}, "teilnehmer")
 check(teilnehmer("Conference Bridge Name Users Marked Locked\n") == {}, "teilnehmer ohne Räume")
 # --- Menüs ohne CME gleich denen mit CME
 def abschnitt(pfad, name):
@@ -78,7 +78,7 @@ for name in ("telrise-user-menu", "telrise-admin-menu"):
     a = abschnitt("asterisk/etc/confbridge.conf", name)
     # nur ohne CME: Taste 8 = KI-Protokoll
     check(a and a == [z for z in abschnitt("asterisk/etc-anlage/confbridge.conf", name) if not z.startswith("8=")], f"{name} mit und ohne CME gleich")
-check("#include cme/confbridge_anlage.conf" in (DATEN.parent.parent / "asterisk/etc-anlage/confbridge.conf").read_text(),
+check("#include telrise/confbridge_anlage.conf" in (DATEN.parent.parent / "asterisk/etc-anlage/confbridge.conf").read_text(),
       "Anlage-confbridge.conf bindet confbridge_anlage.conf ein")
 for modul in ("bridge_softmix.so", "app_confbridge.so", "app_read.so"):
     check(f"load => {modul}" in (DATEN.parent.parent / "asterisk/etc-anlage/modules.conf").read_text(), f"{modul} wird geladen")

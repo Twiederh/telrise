@@ -58,13 +58,13 @@ Kamailio-Stolpersteine aus der Praxis:
 
 ## telrise ändern und testen
 
-- Lokal fehlt flask; Tests deshalb im Container `telrise` auf cme-server:
+- Lokal fehlt flask; Tests deshalb im Container `telrise` auf telrise-server:
   ```bash
   zsh .claude/skills/telrise-phone/scripts/telrise-tests.sh tests/test_phoneapp.py tests/test_sharedline.py
   ```
   (überträgt die Arbeitskopie per tar, entfernt bei `test_phoneapp.py` die Relay-Zeilen 54–65, räumt auf). `tests/test_callbacks.py` und `tests/test_relay.py` laufen auch lokal.
 - JS-Syntax schnell prüfen: `node -e "new Function(require('fs').readFileSync('static/x.js','utf8'))"`.
-- Weboberfläche ohne installationsspezifische Angaben (keine IPs, Hostnamen wie cme-server, Namen, Flexisip); Platzhalter wie `jitsi.example.de`.
+- Weboberfläche ohne installationsspezifische Angaben (keine IPs, Hostnamen wie telrise-server, Namen, Flexisip); Platzhalter wie `jitsi.example.de`.
 
 ## SIP mitschneiden
 

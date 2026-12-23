@@ -22,7 +22,7 @@
 		</dict>
 		<dict>
 			<key>FooterText</key>
-			<string>Nebenstelle = Rufnummer, die in telrise für dieses Gerät angelegt ist (Telefontyp „Telrise Softphone“, Gerätename CMEP + Nebenstelle).</string>
+			<string>Nebenstelle = Rufnummer, die in telrise für dieses Gerät angelegt ist (Telefontyp „Telrise Softphone“).</string>
 			<key>Title</key>
 			<string>Konto</string>
 			<key>Type</key>

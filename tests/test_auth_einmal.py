@@ -119,7 +119,7 @@ os.environ["TELRISE_PUBLIC_URL"] = "https://anlage.example.test"
 c = app_mit(cfg).test_client()
 r = login(c, "noch-ein-neues")
 kopf = r.headers.get("Set-Cookie", "")
-check(r.status_code == 200 and "cme_session=" in kopf and "Secure" not in kopf, f"Installation, https-URL, HTTP: ohne Secure ({kopf[:80]})")
+check(r.status_code == 200 and "telrise_session=" in kopf and "Secure" not in kopf, f"Installation, https-URL, HTTP: ohne Secure ({kopf[:80]})")
 check(c.get("/api/daten").status_code == 200, "Installation, https-URL: Sitzung über HTTP gültig")
 a2 = app_mit(cfg, web_pass="x", einmal=False)
 check(a2.config["SESSION_COOKIE_SECURE"] is True, "mit TELRISE_WEB_PASS: https-URL setzt Secure wie bisher")

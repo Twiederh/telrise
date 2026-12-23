@@ -1,11 +1,11 @@
 """
 queues.py - Warteschlangen (Asterisk app_queue) mit hochladbarer Wartemusik fuer telrise
 
-Asterisk-Seite (Container telrise-voicemail, Volume /etc/asterisk/cme):
-  cme/queues.conf               je Warteschlange [q-<id>] mit Strategie, Klingeldauer, Mitgliedern
-  cme/musiconhold.conf          je Musik-Klasse [cme-<id>] (mode=files)
-  cme/moh/<id>/<datei>.wav      Wartemusik, 8 kHz (G.711) und .sln16 (16 kHz, fuer G.722)
-  cme/extensions_queue.conf     [telrise-queues]: Nummer -> [queue-run] q<id> -> Queue(), danach Ausweichziel
+Asterisk-Seite (Container telrise-voicemail, Volume /etc/asterisk/telrise):
+  telrise/queues.conf               je Warteschlange [q-<id>] mit Strategie, Klingeldauer, Mitgliedern
+  telrise/musiconhold.conf          je Musik-Klasse [telrise-<id>] (mode=files)
+  telrise/moh/<id>/<datei>.wav      Wartemusik, 8 kHz (G.711) und .sln16 (16 kHz, fuer G.722)
+  telrise/extensions_queue.conf     [telrise-queues]: Nummer -> [queue-run] q<id> -> Queue(), danach Ausweichziel
 
 Mitglieder sind Rufnummern von CME-Telefonen (Anruf zurueck ueber den Endpunkt "cme").
 Router-Seite: je Warteschlange mit Nummer ein Dial-Peer zu Asterisk.
@@ -160,7 +160,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
                   f"announce-frequency={60 if qu.get('announce') else 0}",
                   "announce-holdtime=no"]
             if moh and moh in mohs:
-                q.append(f"musicclass=cme-{moh}")
+                q.append(f"musicclass=telrise-{moh}")
             for num in qu["members"]:
                 # bei "der Reihe nach" zaehlt die Reihenfolge der member-Zeilen
                 # Status vom Endpunkt "cme" nehmen: "PJSIP/<nr>@cme" selbst gilt als Invalid,
@@ -175,8 +175,8 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
             e += [f" same => n,{l}" for l in fallback_lines(qu.get("fallback") or {})]
         m = ["; Von telrise erzeugt - Aenderungen hier gehen verloren."]
         for mo in d["music"]:
-            m += ["", f"; {mo['name']}", f"[cme-{mo['id']}]", "mode=files",
-                  f"directory=/etc/asterisk/cme/moh/{mo['id']}",
+            m += ["", f"; {mo['name']}", f"[telrise-{mo['id']}]", "mode=files",
+                  f"directory=/etc/asterisk/telrise/moh/{mo['id']}",
                   f"sort={'random' if mo.get('shuffle') else 'alpha'}"]
         return {"queues.conf": "\n".join(q) + "\n", "extensions_queue.conf": "\n".join(e) + "\n",
                 "musiconhold.conf": "\n".join(m) + "\n"}
