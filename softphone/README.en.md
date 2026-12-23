@@ -54,7 +54,7 @@ WEITERGABE=1 zsh build.command   # Mac DMG with Developer ID for other Macs
 `build.command` fetches and builds baresip, libre, opus, libg722 and OpenSSL with `third_party/fetch.sh` and
 `third_party/build.sh` if the framework is missing. Build number = number of commits.
 
-Windows: see [`windows/README.en.md`](windows/README.en.md). Android: folder [`android/`](android/).
+Windows: see [`windows/README.en.md`](windows/README.en.md). Outlook add-in: `windows/outlook/`. Android: folder [`android/`](android/).
 
 ### Apple Developer Portal (once)
 
@@ -71,7 +71,7 @@ Telrise/Core/                   shared: SIPManager, ClientAPI, chat, colleagues,
 Telrise/UI/                     iOS interface
 TelriseMac/                     menu bar app, call toast, dial pad, screen sharing
 third_party/                    baresip, libre, patches, C layer telrisesip, tests
-windows/                        Win32 app (C++)
+windows/                        Win32 app (C++), Outlook add-in in windows/outlook/
 android/                        Android app
 tests/                          tests without Xcode
 ```

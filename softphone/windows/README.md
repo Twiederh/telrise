@@ -69,6 +69,19 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\build.ps1
   Dateien zusammen weitergeben bzw. in einen Ordner kopieren. Weitere DLLs braucht die App nicht.
 * Build-Nummer = Anzahl der Commits (wie bei iOS/Mac), `+` am Hash bei uncommitteten Änderungen.
 
+## Outlook: Konferenz im Termin
+
+`outlook/` ist ein Add-in für das klassische Outlook, das Gegenstück zum Plugin im Apple-Kalender (`../TelriseMacJitsi`): Im Termin
+fügt der Knopf **Konferenz** einen freigegebenen Raum der Audio- oder Videobrücke oder ein Jitsi-Meeting hinzu. Adresse und Schlüssel
+liest es aus den Einstellungen der App (`HKCU\Software\Telrise Softphone`). Das neue Outlook lädt keine COM-Add-ins.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File softphone\windows\outlook\build.ps1                    # MSI nach build\outlook
+powershell -ExecutionPolicy Bypass -File softphone\windows\outlook\build.ps1 -Veroeffentlichen  # dazu Vorabversion outlook-<Build>
+```
+
+Gebaut wird mit dem `csc.exe` aus Windows (C# 5), signiert wie die App. Lädt Outlook das Add-in nicht: Datei → Optionen → Add-Ins.
+
 ## Automatische Updates
 
 `updater\AppDropUpdater.ps1` hält die App im Hintergrund aktuell (Gegenstück zum AppDropUpdater am Mac). Installieren mit
