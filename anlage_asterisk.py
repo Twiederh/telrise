@@ -7,6 +7,7 @@ Leitungen (waehlplan.py) als Dateien im gemeinsamen Volume mit Asterisk. Geräte
 
 from __future__ import annotations
 
+import base64
 import dataclasses
 import json
 import os
@@ -34,6 +35,7 @@ import rand_paar
 import traefik_dyn
 import waehlplan
 import anrufsperre
+import vm_ansagen
 import mcp_web
 import tuer
 import umleitung
@@ -380,7 +382,7 @@ class AsteriskAnlage:
         self.aufgeloest = 0.0                               # time.monotonic() der letzten Auflösung
         self.leitungen_lock = threading.Lock()
         self.sounds = self.dir / "sounds"   # Ansagen der Menüs, für Asterisk /etc/asterisk/telrise/sounds
-        self.sprache = menue.Sprache(self.dir / "tts-voices")
+        self.sprache = menue.Sprache(self.dir / "tts-voices", self._gemini_schluessel)
         self.redundanz = None              # register(): redundanz.Redundanz
         self.ami = None if demo else ami_verbindung()
         self.demo = demo
@@ -398,6 +400,12 @@ class AsteriskAnlage:
         self._ersatz_datei = self.dir / ERSATZ_DATEI
         self._ersatz_gespeichert: dict | None = None
         self._ersatz_laden()
+
+    def _gemini_schluessel(self) -> str | None:
+        """Schlüssel für die Stimmen von Google, derselbe wie für KI-Empfang und Protokoll"""
+        import ki_einstellung
+        blob = ki_einstellung.gemeinsamer_schluessel(self.db, "schluessel_gemini")
+        return self.geheim.auf(base64.b64decode(blob)) if blob else None
 
     @property
     def passiv(self) -> bool:
@@ -452,7 +460,7 @@ class AsteriskAnlage:
                                    jitsi=self.jitsi_raeume(), video=self.video_raeume(), video_ziel=os.environ.get("KONFERENZ_SIP", "").strip(),
                                    warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
                                    umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),
-                                   tueren=tuer.mit_code(self.db),
+                                   tueren=tuer.mit_code(self.db), vm_stimme=vm_ansagen.stimme(self.db),
                                    sperre=anrufsperre.fuer_waehlplan(self.db, d.rufnummern),
                                    ki_vorher=anrufsperre.ki_vorher(self.db, d.rufnummern, next((s["vorwahl"] for s in d.standorte if s["vorwahl"]), ""),
                                                                    eigenbuch.buecher(self.db)),
@@ -1842,6 +1850,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     warteschlange.register(app, an, demo)      # Wartemusik und Warteschlangen (/api/queues wie mit CME)
     import ki_einstellung                # KI-Empfang: Einstellung, Home Assistant, /api/ki
     ki_einstellung.register(app, an)
+    an.vm_ansagen = vm_ansagen.register(app, an)         # Stimme der Voicemail, Begrüßung je Postfach
     mcp_web.register(app, an)            # MCP-Server für KI-Assistenten (Tab Einstellungen)
     tuer.register(app, an)               # Türöffner über Home Assistant (Tab Türöffner)
     import videokonferenz                # Videokonferenz-Brücke (Dienst konferenz): Räume, Status, Abschriften
@@ -1959,6 +1968,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
 
     def geaendert(**mehr):
         schreiben()
+        if vm_ansagen.stimme(an.db):
+            an.vm_ansagen.anstossen()          # Name oder Postfach geändert: Begrüßung neu
         return jsonify(ok=True, warnung=an.meldung, **mehr)
 
     ARTEN = ("standort", "anschluss", "gruppe", "leitung", "rufnummer", "menue", "konferenz", "fax")

@@ -66,6 +66,7 @@ class Daten:
     sperre: dict = field(default_factory=dict)          # Anrufsperre (anrufsperre.py): liste, frei, zeit {wert: bis}; leer = nichts gesperrt
     ki_vorher: dict = field(default_factory=dict)       # anrufsperre.py: anonym, fern, nah (Muster, die direkt klingeln); leer = aus
     tueren: list = field(default_factory=list)          # Anschlüsse der Türklingeln, bei denen *5 die Tür freigibt (tuer.py)
+    vm_stimme: str = ""             # Stimme der Voicemail (vm_ansagen.py), leer = Ansagen wie bisher
     passiv: bool = False            # Redundanz (redundanz.py): Der andere Server meldet die Leitungen an
 
 
@@ -515,6 +516,9 @@ def extensions(d: Daten) -> str:
     if d.tueren:
         out += ["", "; Türklingeln: im Gespräch mit ihnen gibt *5 die Tür frei, geprüft in [zum-geraet]", "[tuer]",
                 *(f"exten => x{n},1,Return()" for n in d.tueren)]
+    if d.vm_stimme:
+        out += ["", "; Stimme der Voicemail, angesprungen aus [aufsprechen], [abfragen] und [ki-empfang]", "[vm-stimme]",
+                f"exten => s,1,Set(CHANNEL(language)=de_{d.vm_stimme})", " same => n,Return()"]
     out += ["", "; eingeschaltete Postfächer", "[postfach]", *(f"exten => {n},1,Return()" for n in faecher)]
     out += ["", "; Nummer und Name am Kanal eines Anschlusses, für den Anrufer und den Angerufenen", "[anschluss]"]
     for a in d.anschluesse:

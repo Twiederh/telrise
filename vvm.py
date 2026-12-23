@@ -326,7 +326,7 @@ def register(app, router, demo: bool, ctx: dict) -> None:
         m = find(box, mid) if RE_ID.match(mid) else None
         if not m:
             return box_menu(box, "Nachricht nicht mehr vorhanden")
-        wav = ctx["msg_path"](box, m["folder"], m["file"]) if anlage \
+        wav = ctx["msg_path"](box, m["folder"], m["file"]).with_suffix(".wav") if anlage \
             else spool / "default" / mbid(box) / m["folder"] / (m["file"] + ".wav")
         if not wav.exists():
             return msg_page(box, m, "Keine Aufnahme gefunden")

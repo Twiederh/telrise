@@ -54,6 +54,7 @@
     ["Besetztanzeige: verborgen oder unsichtbar", "users-card", "präsenz kollegen status kalender blf", "Benutzer"],
     ["Anmeldung über Pocket ID", "oidc-card", "oidc sso single sign on login passkey"],
     ["Benutzer aus dem Active Directory", "ad-card", "ldap ad windows domäne abgleich gruppe"],
+    ["Stimme und Begrüßung der Voicemail", "vmansagen-card", "ansage anrufbeantworter sprecher ki-stimme hörprobe begrüßungstext gemini sulafat iapetus", "Voicemail-Ansagen"],
     ["Anrufer sperren (Sperrliste, Ausnahmen)", "anrufsperre-card", "blacklist whitelist blockieren belästigung spam werbung rufnummer anonym unterdrückt ausland vorwahl ki-empfang", "Anrufer sperren"],
     ["Gesperrte IP-Adressen", "sperren-card", "fail2ban ban angriff ip blockiert"],
     ["Redundanz (zweiter Server)", "redundanz-card", "ausfall failover zweitserver umschalten koppeln", "Server"],

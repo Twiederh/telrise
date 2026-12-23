@@ -37,6 +37,12 @@ STIMMEN = {
     "de_DE-ramona-low": "Ramona (weiblich)",
     "de_DE-eva_k-x_low": "Eva (weiblich, einfach)",
 }
+# Stimmen von Google (Gemini), nur mit dem Schlüssel aus KI-Empfang/Protokoll. Der Text der Ansage geht dabei an Google.
+GEMINI = "gemini-"
+GEMINI_STIMMEN = {f"{GEMINI}{n}": f"{n} (KI, {art})" for n, art in (("Sulafat", "warm"), ("Vindemiatrix", "sanft"), ("Kore", "bestimmt"), ("Iapetus", "klar"), ("Charon", "sachlich"))}
+GEMINI_MODELL = "gemini-3.8-flash-tts"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+GEMINI_STIL = "professionelle deutsche Telefonansage, ruhig, freundlich, klar artikuliert, Hochdeutsch"
 
 
 class MenueFehler(ValueError):
@@ -410,8 +416,10 @@ def _stille_wav(sekunden: float = 1.0) -> bytes:
 class Sprache:
     """Sprachausgabe mit Piper; Stimmen liegen im Ordner `stimmen`."""
 
-    def __init__(self, stimmen: Path):
+    def __init__(self, stimmen: Path, gemini=None):
+        """gemini: Funktion, die den Schlüssel für Gemini liefert (oder None)"""
         self.stimmen = stimmen
+        self._gemini = gemini or (lambda: None)
         self._lock = threading.Lock()
         self._cache: dict = {}
 
@@ -436,6 +444,8 @@ class Sprache:
     def info(self) -> dict:
         voices = [{"id": v, "label": label, "installed": (self.stimmen / f"{v}.onnx").exists()}
                   for v, label in STIMMEN.items()]
+        if self._gemini():
+            voices += [{"id": v, "label": label, "installed": True} for v, label in GEMINI_STIMMEN.items()]
         return {"available": self._verfuegbar(), "voices": voices}
 
     def eingabe(self, body: dict) -> tuple[str, str, float]:
@@ -445,7 +455,7 @@ class Sprache:
         if len(text) > 1500:
             raise MenueFehler("Höchstens 1500 Zeichen.")
         voice = str(body.get("voice") or "de_DE-thorsten-medium")
-        if voice not in STIMMEN:
+        if voice not in STIMMEN and voice not in GEMINI_STIMMEN:
             raise MenueFehler("Unbekannte Stimme.")
         try:
             speed = float(body.get("speed") or 1.0)
@@ -483,10 +493,47 @@ class Sprache:
                                   r.stderr.decode(errors="replace")[-300:])
             return dst.read_bytes()
 
-    def vorlesen(self, text: str, voice: str, speed: float) -> bytes:
+    def _vorlesen_gemini(self, text: str, stimme: str, speed: float, geduld: bool) -> bytes:
+        """WAV 24 kHz von Google. Fehler nennen nie den Schlüssel. Google erlaubt je nach Tarif nur wenige Anfragen je Minute
+        (Dezember 2026, Tier 1: 10, am Tag 100); geduld wartet das ab, für Abläufe im Hintergrund."""
+        import base64
+        import requests
+        key = self._gemini()
+        if not key:
+            raise MenueFehler("Für diese Stimme fehlt der Schlüssel für Gemini (Einstellungen des KI-Empfangs).")
+        stil = GEMINI_STIL + (", etwas schneller" if speed > 1.05 else ", etwas langsamer" if speed < 0.95 else "")
+        body = {"model": GEMINI_MODELL, "response_format": {"type": "audio"},
+                "input": [{"type": "user_input", "content": [{"type": "text", "text": text,
+                           "annotations": [{"type": "speech_metadata", "style": stil}]}]}],
+                "generation_config": {"speech_config": [{"voice": stimme}]}}
+        versuche = 8 if geduld else 3
+        for versuch in range(versuche):
+            try:
+                r = requests.post(GEMINI_URL, json=body, headers={"x-goog-api-key": key}, timeout=60)
+            except requests.RequestException as e:
+                raise MenueFehler(f"Google ist nicht erreichbar ({type(e).__name__}).") from None
+            if r.status_code not in (429, 500, 503) or versuch == versuche - 1:
+                break
+            warten = r.headers.get("Retry-After", "")
+            if warten.isdigit() and int(warten) > 90:        # Tagesgrenze: Warten hilft nicht
+                break
+            time.sleep(min(int(warten), 90) + 1 if geduld and warten.isdigit() else 3 * (versuch + 1))
+        if r.status_code == 429:
+            raise MenueFehler("Google nimmt gerade keine weiteren Ansagen an (Grenze je Minute oder Tag). Bitte später noch einmal versuchen.")
+        if r.status_code != 200:
+            raise MenueFehler(f"Google hat die Ansage abgelehnt (HTTP {r.status_code}).")
+        try:
+            ton = [c["data"] for s in r.json()["steps"] for c in s.get("content") or [] if c.get("type") == "audio"]
+            return base64.b64decode(ton[-1])
+        except (ValueError, KeyError, IndexError, TypeError):
+            raise MenueFehler("Google hat keine Ansage geliefert.") from None
+
+    def vorlesen(self, text: str, voice: str, speed: float, geduld: bool = False) -> bytes:
         """Text mit Piper vorlesen; die Stimme wird beim ersten Mal heruntergeladen (60-110 MB)."""
         if sekunden := self._ersatz():
             return _stille_wav(sekunden)
+        if voice in GEMINI_STIMMEN:
+            return self._vorlesen_gemini(text, voice.removeprefix(GEMINI), speed, geduld)
         try:
             import wave
             from piper import PiperVoice, SynthesisConfig

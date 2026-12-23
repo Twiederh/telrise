@@ -66,14 +66,14 @@ def zu_hause(url: str, token: str, entitaet: str, timeout: float = 2.0) -> bool 
     return state == "home"
 
 
-def wav_schreiben(sounds: Path, name: str, audio: bytes) -> None:
-    """<sounds>/<name>.wav atomar ablegen"""
+def wav_schreiben(sounds: Path, name: str, audio: bytes, endung: str = ".wav") -> None:
+    """<sounds>/<name>.wav atomar ablegen (endung .wav16: 16 kHz)"""
     sounds.mkdir(parents=True, exist_ok=True)
     tmp = sounds / f".{name}-{os.getpid()}-{threading.get_ident()}.tmp"
     tmp.unlink(missing_ok=True)
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644), "wb") as f:
         f.write(audio)
-    os.replace(tmp, sounds / f"{name}.wav")
+    os.replace(tmp, sounds / f"{name}{endung}")
 
 
 class KiEinstellung:
