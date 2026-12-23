@@ -1125,8 +1125,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
 
     @app.before_request
     def client_guard():
-        # /client/v1/standort/: eigener Token je Standort-Proxy (standort_proxy.py), redundanz/: versiegelt (redundanz.py); kein App-Schlüssel
-        if not request.path.startswith("/client/") or request.path.startswith(("/client/v1/standort/", "/client/v1/redundanz/")):
+        # /client/v1/standort/: eigener Token je Standort-Proxy (standort_proxy.py), redundanz/: versiegelt (redundanz.py),
+        # outlook/: Seite des Outlook-Add-ins, eigener Schlüssel je Benutzer (outlook_web.py); kein App-Schlüssel
+        if not request.path.startswith("/client/") or request.path.startswith(("/client/v1/standort/", "/client/v1/redundanz/", "/client/v1/outlook/")):
             return None
         try:
             client_auth()

@@ -219,6 +219,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         ("DELETE", r"/api/reservierung/[0-9a-f]{16}", always),
         ("GET", r"/api/reservierung/[0-9a-f]{16}\.ics", always),
         ("PUT", r"/api/reservierung/auto/([0-9]{1,20})", chk_nummer),
+        # Outlook-Add-in (outlook_web.py): Manifest und eigene Schlüssel
+        ("GET", r"/api/outlook(?:/manifest\.xml)?", always),
+        ("POST", r"/api/outlook", always),
+        ("DELETE", r"/api/outlook/[0-9a-f]{8}", always),
         ("GET", r"/api/umleitung/mein", always),
         ("PUT", r"/api/umleitung/mein/([0-9]{1,20})", chk_nummer),
         ("GET", r"/api/praesenz/mein", always),

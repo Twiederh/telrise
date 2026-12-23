@@ -3,7 +3,7 @@ Pre-release of the Outlook add-in "Telrise-Konferenz", build @BUILD@, commit @CO
 **What it does:** the ribbon of an appointment gets the button **Konferenz** with the released rooms of the audio and video bridge and **Jitsi-Meeting**. One click puts dial-in details and links into the description and location of the appointment, invitees receive them with the invitation. A new choice replaces the old one, "Konferenz entfernen" takes it out.
 
 **Requirements:**
-- classic Outlook for Windows. The new Outlook, Outlook on the web and Outlook for Mac do not load add-ins of this kind
+- classic Outlook for Windows. The new Outlook, Outlook on the web and Outlook for Mac do not load add-ins of this kind; for those, use the card "Conferences in Outlook" on the user page in Telrise
 - Telrise Softphone for Windows set up on the same PC: address and key come from there
 - Telrise without CME, with reservations
 

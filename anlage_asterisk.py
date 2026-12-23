@@ -1862,7 +1862,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     import protokoll
     protokoll.register(app, an, cfgdir, aufnahme_modul.eingang_pfad(), demo)
     import reservierung                  # Konferenzen reservieren, Einwahl zum Beginn
-    reservierung.register(app, an, demo)
+    reservierungen = reservierung.register(app, an, demo)
+    import outlook_web                   # Web-Add-in für Outlook: Räume und Jitsi im Termin
+    outlook_web.register(app, an, reservierungen, demo)
     import jitsi                         # Jitsi-Räume: Nummern im Nummernraum, Warteraum liest JITSI_RAUM, keine Dial-Peers
     jitsi.register(app, router, nicht, demo, cfgdir, ami=an.ami, anlage=JitsiAnlage(an))
     import setupstatus
