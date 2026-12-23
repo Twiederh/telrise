@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-<link rel="stylesheet" href="../demo.css">
-<script src="../daten-benutzer.js"></script>
-<script src="../demo-api.js"></script>
+<link rel="stylesheet" href="../demo.css?v=1798040702">
+<script src="../daten-benutzer.js?v=1798040702"></script>
+<script src="../daten-englisch.js?v=1798040702"></script>
+<script src="../demo-api.js?v=1798040702"></script>
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Telrise Demo – Mein Telefon</title>
+<script src="../static/i18n.js?v=1798040702"></script>
 <style>
   :root {
     --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #6b7385; --line: #e3e6ec;
@@ -108,6 +110,7 @@
   .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent);
           border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
   @keyframes s { to { transform: rotate(360deg); } }
+  #raw-out:empty::before { content: attr(data-label); }
 </style>
 </head>
 <body>
@@ -130,6 +133,7 @@
   <section class="card" id="u-bz" hidden><h2>Besetztanzeige</h2><div id="u-bz-body"></div></section>
   <section class="card" id="u-um" hidden><h2>Rufumleitung</h2><div id="u-um-body"></div></section>
   <section class="card" id="reservierung-card" hidden></section>
+  <section class="card" id="outlook-card" hidden></section>
   <section class="card" id="u-rec" hidden><h2>Gesprächsaufzeichnungen <span class="count" id="c-rec"></span></h2><div id="u-rec-body"></div></section>
   <section class="card" id="u-fax"><h2>Fax</h2><div id="u-fax-body"></div></section>
   <section class="card" id="u-sd"><h2>Kurzwahltasten</h2><div id="u-sd-body"></div></section>
@@ -142,8 +146,9 @@
     <div id="u-pb-body"></div></section>
 </main>
 <datalist id="u-dl"></datalist>
-<script src="../static/user.js"></script>
-<script src="../static/reservierung.js"></script>
-<script src="../static/kennwort.js"></script>
+<script src="../static/user.js?v=1798040702"></script>
+<script src="../static/reservierung.js?v=1798040702"></script>
+<script src="../static/outlook.js?v=1798040702"></script>
+<script src="../static/kennwort.js?v=1798040702"></script>
 </body>
 </html>

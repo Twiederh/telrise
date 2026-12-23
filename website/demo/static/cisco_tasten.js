@@ -2,7 +2,7 @@
 (() => {
   const karte = document.getElementById("cisco-btn-card"), tab = document.getElementById("tab-cisco");
   if (!karte || !tab) return;
-  const ART = { leitung: "Leitung", blf: "BLF-Kurzwahl", blf_holen: "BLF-Kurzwahl mit Heranholen", kurzwahl: "Kurzwahl", tuer: "Tür öffnen", leer: "frei" };
+  const ART = { leitung: "Leitungstaste", blf: "BLF-Kurzwahl", blf_holen: "BLF-Kurzwahl mit Heranholen", kurzwahl: "Kurzwahl", tuer: "Tür öffnen", leer: "frei" };
   let S = null, offen = null, belegt = "";
   const url = (id) => `/api/cisco/tasten/${encodeURIComponent(id)}`;
   const zahl = (t, f) => t.tasten.filter(x => f(x.art)).length;

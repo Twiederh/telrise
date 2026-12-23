@@ -17,7 +17,7 @@
         Die Abschrift entsteht auf diesem Server (whisper), <b>der Text der Abschrift geht an den gewählten Anbieter</b>. Die Tonaufnahme wird danach gelöscht.</div>
         ${P.fehlt ? `<p>${badge("bad", "nicht bereit")} ${esc(P.fehlt)}</p>` : ""}</div>
       <h2>Laufende Konferenzen</h2>
-      <table><thead><tr><th>Konferenz</th><th>Teilnehmer</th><th>Protokoll</th><th></th></tr></thead><tbody>
+      <table><thead><tr><th>Konferenz</th><th>Teilnehmer</th><th>KI-Protokoll</th><th></th></tr></thead><tbody>
       ${P.konferenzen.map(k => `<tr><td>${esc(k.name)}</td><td>${esc(k.teilnehmer)}</td><td>${k.protokoll ? badge("ok", "läuft") : badge("neutral", "aus")}</td>
         <td><button type="button" class="small ${k.protokoll ? "danger" : "primary"}" data-pk-bot="${esc(k.kennung)}" data-an="${k.protokoll ? "" : "1"}"
           ${P.fehlt && !k.protokoll ? "disabled" : ""}>${k.protokoll ? "Beenden" : "Bot dazuholen"}</button></td></tr>`).join("")

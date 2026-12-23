@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Telrise</title>
+<script src="../static/i18n.js"></script>
 <style>
   :root {
     --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #6b7385; --line: #e3e6ec;
@@ -104,6 +105,7 @@
   .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent);
           border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
   @keyframes s { to { transform: rotate(360deg); } }
+  #raw-out:empty::before { content: attr(data-label); }
 </style>
 </head>
 <body>
@@ -348,7 +350,7 @@
         <button id="raw-run" class="small">Anzeigen</button>
       </span>
     </h2>
-    <pre class="raw mono" id="raw-out">Befehl auswählen und „Anzeigen“ klicken.</pre>
+    <pre class="raw mono" id="raw-out" data-label="Befehl auswählen und „Anzeigen“ klicken."></pre>
   </section>
 </main>
 

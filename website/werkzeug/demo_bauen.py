@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Baut die statische Demo der Telrise-Oberfläche (website/demo/).
 
-Quelle: in website/werkzeug/quelle/ die gerenderten Seiten (verwaltung.html, benutzer.html) und die mitgeschnittenen
-Antworten (verwaltung.json, benutzer.json) einer lokalen Anlage mit Demo-Daten (demo_fuellen.py, mitschnitt.py).
-Dazu die Skripte aus static/. Die Demo braucht keinen Server: demo-api.js beantwortet alle Abfragen aus daten.js,
-Änderungen werden nicht gespeichert.
+Quelle: in website/werkzeug/quelle/ die mitgeschnittenen Antworten (verwaltung.json, benutzer.json) einer lokalen Anlage
+mit Demo-Daten (demo_fuellen.py, mitschnitt.py). Dazu Seiten und Skripte aus static/. Die Demo braucht keinen Server:
+demo-api.js beantwortet alle Abfragen aus daten-*.js, Änderungen werden nicht gespeichert.
+
+Englisch (?lang=en oder Auswahl in der Kopfzeile): die Oberfläche übersetzt static/i18n.js mit static/sprachen/en.json wie
+in der Anlage, die Beispieldaten demo_englisch.json ("daten" ganze Texte, "teile" Namen in Meldungen, "oberflaeche" Texte
+der Demo selbst).
 
     python3 website/werkzeug/demo_bauen.py
 """
@@ -227,6 +230,7 @@ def neue_funktionen(d: dict) -> None:
         {"id": "k1", "name": "Claude Code", "aendern": True, "angelegt": JETZT - 12 * TAG, "zuletzt": JETZT - 2 * 3600},
         {"id": "k2", "name": "Auswertung", "aendern": False, "angelegt": JETZT - 5 * TAG, "zuletzt": JETZT - 26 * 3600}]}}
 
+    kalender(d)
     d["/api/tuer"]["body"]["letzte"] = [
         {"zeit": JETZT - m * 60, "tuer": "Haustür", "wer": w, "ok": True, "text": ""} for m, w in ((35, "250 Empfang"), (190, "210 Anna Berger"))]
     d["/api/tuer/entitaeten"] = {"status": 200, "body": {"ok": True, "entitaeten": [
@@ -246,7 +250,14 @@ def neue_funktionen(d: dict) -> None:
     a["frei"] = [{**x, "seit": JETZT - 20 * TAG} for x in a["frei"]]
 
 
+def kalender(d: dict) -> None:
+    """Karte „Konferenzen im Kalender“ (static/outlook.js)"""
+    d["/api/outlook"] = {"status": 200, "body": {"ok": True, "name": SERVER, "verbindungen": [
+        {"id": "a1b2c3d4", "angelegt": JETZT - 9 * TAG, "zuletzt": JETZT - 20 * 3600}]}}
+
+
 def benutzer(d: dict) -> dict:
+    kalender(d)
     # Reservierungen wie für einen Benutzer: nur eigene Anschlüsse und freigegebene Räume, fremde Termine als „belegt“
     r = d["/api/reservierung"]["body"]
     raeume_mit_adresse(r)
@@ -265,8 +276,10 @@ def benutzer(d: dict) -> dict:
     for b in u["voicemail"]:
         liste = msgs if b["number"] == "210" else [(JETZT - 5 * 3600, "INBOX", "Bäckerei Sonnenschein", "+493023125905", 27)]
         b["messages"] = [{"time": t, "folder": f, "file": f"m{i}", "caller_name": n, "caller": c, "duration": s,
-                          "audio": True} for i, (t, f, n, c, s) in enumerate(liste)]
+                          "audio": True, "video": c == "+4915112345678"} for i, (t, f, n, c, s) in enumerate(liste)]
         b["new"] = sum(1 for m in b["messages"] if m["folder"] == "INBOX")
+    for p in u["postfaecher"]:
+        p["direkt"] = "voicemail.anna.berger@" + FIRMA if p["nummer"] == "210" else ""
     u["recordings"] = [
         {"id": "r1", "start": JETZT - 4 * 3600, "direction": "in", "internal": "210", "external": "+493023125904",
          "duration": 312, "transcript": "Nordlicht: Guten Tag, hier Nordlicht, es geht um die Wartung am Donnerstag.\n"
@@ -288,11 +301,13 @@ def benutzer(d: dict) -> dict:
 
 def pfade(text: str) -> str:
     """Absolute Pfade der Oberfläche auf die Demo umbiegen (Seiten liegen eine Ebene tief)."""
-    text = text.replace("/login/kennwort.js", "/static/kennwort.js")
+    text = text.replace("/login/kennwort.js", "/static/kennwort.js").replace("/login/i18n.js", "/static/i18n.js")
     text = text.replace("`/api/cisco/medien/bild/", "`../bilder/")
     text = text.replace("`/api/voicemail-ansagen/probe/${s.id}`", "`../static/hoerproben/${s.id}.mp3`")
     text = text.replace("`/api/tuer/${encodeURIComponent(b.dataset.bild)}/bild?${Date.now()}`", '"../bilder/tuer.svg"')
     text = text.replace("location.href = `/api/reservierung/", "void `/api/reservierung/")     # Kalendereintrag nach dem Anlegen
+    text = text.replace('esc(a.wert) : "unterdrückt"}', 'esc(a.wert) : window.T("unterdrückt")}')
+    text = text.replace("location.href = b.dataset.link;", 'demoHinweis("Den Assistenten gibt es in der Demo nicht.");')
     text = re.sub(r'(["\'`])/static/', r"\1../static/", text)
     text = re.sub(r'href="/logout"', 'href="../"', text)
     text = re.sub(r'(["\'`])/me(["\'`])', r"\1../benutzer/\2", text)
@@ -301,17 +316,45 @@ def pfade(text: str) -> str:
 
 KOPF = """<link rel="stylesheet" href="../demo.css">
 <script src="../daten-{seite}.js"></script>
+<script src="../daten-englisch.js"></script>
 <script src="../demo-api.js"></script>
 """
 
 
 def seite(name: str, ziel: str, titel: str) -> None:
-    html = pfade((QUELLE / f"{name}.html").read_text())
+    # wie anlage_asterisk.index() und portal.user_page(): Kopf aus index.html, Rumpf aus der eigenen Datei
+    rumpf = {"verwaltung": "anlage", "benutzer": "user"}[name]
+    html = pfade((REPO / "static" / "index.html").read_text().split("</head>", 1)[0] + "</head>\n"
+                 + (REPO / "static" / f"{rumpf}.html").read_text())
     html = re.sub(r"<title>[^<]*</title>", f"<title>{titel}</title>", html)
     html = html.replace('href="/"', 'href="../verwaltung/"')
     html = html.replace("<head>", "<head>\n" + KOPF.format(seite=name), 1)
+    html = re.sub(r'(<script src="\.\./[^"?]+\.js|<link rel="stylesheet" href="\.\./[^"?]+\.css)"', rf'\1?v={JETZT}"', html)     # nie Altes aus dem Cache
     (ZIEL / ziel).mkdir(parents=True, exist_ok=True)
     (ZIEL / ziel / "index.html").write_text(html)
+
+
+def sprache() -> None:
+    """i18n.js ohne Server: Sprache aus der Adresse (?lang=en) statt Cookie, Wörterbuch mit den Texten der Demo"""
+    js = (REPO / "static" / "i18n.js").read_text()
+    for alt, neu in (
+            ('(document.cookie.match(/(?:^|; )telrise_sprache=([a-z-]+)/i) || [])[1]', "window.DEMO_SPRACHE"),
+            ("document.cookie = `telrise_sprache=${s}; path=/; max-age=31536000; samesite=lax`;\n    location.reload();",
+             "window.demoSprache(s);"),
+            ("`/login/sprachen/${sprache}.json", "`../static/sprachen/${sprache}.json")):
+        if js.count(alt) != 1:
+            raise SystemExit(f"i18n.js hat sich geändert, nicht gefunden: {alt[:60]}")
+        js = js.replace(alt, neu)
+    woerter = json.loads((REPO / "static" / "sprachen" / "en.json").read_text())
+    demo = json.loads((Path(__file__).resolve().parent / "demo_englisch.json").read_text())
+    woerter.update(demo["oberflaeche"])
+    (ZIEL / "static" / "i18n.js").write_text(
+        'window.TELRISE_SPRACHEN = {"de": "Deutsch", "en": "English"}; window.TELRISE_SPRACHEN_STAND = ' + str(JETZT) + ";\n" + js)
+    (ZIEL / "static" / "sprachen").mkdir()
+    (ZIEL / "static" / "sprachen" / "en.json").write_text(json.dumps(woerter, ensure_ascii=False, separators=(",", ":")))
+    (ZIEL / "daten-englisch.js").write_text(
+        "// Englische Beispieldaten, aus website/werkzeug/demo_englisch.json\nwindow.DEMO_EN = "
+        + json.dumps({k: demo[k] for k in ("daten", "teile")}, ensure_ascii=False, separators=(",", ":")) + ";\n")
 
 
 def main() -> None:
@@ -328,11 +371,10 @@ def main() -> None:
 
     for name, aufbereiten in (("verwaltung", verwaltung), ("benutzer", benutzer)):
         daten = aufbereiten(json.loads((QUELLE / f"{name}.json").read_text()))
-        if name == "benutzer":   # die Benutzerseite fragt auch Verwaltungsdaten nicht ab, braucht aber das Telefonbuch
-            pass
         (ZIEL / f"daten-{name}.js").write_text(
             "// Demo-Daten (fiktiv), erzeugt von website/werkzeug/demo_bauen.py\nwindow.DEMO_STAND = " + str(JETZT) + ";\nwindow.DEMO_DATEN = "
             + json.dumps(daten, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    sprache()
     seite("verwaltung", "verwaltung", "Telrise Demo – Verwaltung")
     seite("benutzer", "benutzer", "Telrise Demo – Mein Telefon")
     for f in ("demo-api.js", "demo.css"):

@@ -71,7 +71,7 @@
     if (b.dataset.act === "reload") return load(false);
     if (b.dataset.act === "dns") return load(true);
     if (b.dataset.act === "close") { preview = null; return render(); }
-    if (b.dataset.link) { location.href = b.dataset.link; return; }
+    if (b.dataset.link) { demoHinweis("Den Assistenten gibt es in der Demo nicht."); return; }
     if (b.dataset.tabGo) { location.hash = b.dataset.tabGo; return; }
     if (b.dataset.fix) {
       const j = await api(`/api/setup/fix/${encodeURIComponent(b.dataset.fix)}`, { method: "POST", body: "{}" });

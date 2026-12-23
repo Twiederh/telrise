@@ -49,7 +49,7 @@
       <h2>Ausnahmen (nie gesperrt)</h2><div class="body"><div class="hint">Immer dabei, die eigenen Rufnummern:
         <span class="mono">${D.eigene.map(esc).join(", ") || "noch keine"}</span></div></div>${tabelle("frei", "Keine weiteren Ausnahmen.")}
       <h2>Letzte Anrufe von draußen</h2><table><thead><tr><th>Zeit</th><th>Anrufer</th><th></th></tr></thead><tbody>
-        ${D.letzte.map(a => `<tr><td>${esc(zeit(a.zeit))}</td><td class="mono">${a.wert ? esc(a.wert) : "unterdrückt"} ${a.gesperrt ? badge("bad", "abgewiesen") : ""}</td>
+        ${D.letzte.map(a => `<tr><td>${esc(zeit(a.zeit))}</td><td class="mono">${a.wert ? esc(a.wert) : window.T("unterdrückt")} ${a.gesperrt ? badge("bad", "abgewiesen") : ""}</td>
           <td><div class="actions">${a.wert && !zu.has(a.wert) && !frei.has(a.wert) ? knopf("liste", a.wert, "Sperren") : ""}</div></td></tr>`).join("")
           || `<tr><td class="empty" colspan="3">Keine Anrufe seit dem letzten Start.</td></tr>`}</tbody></table><div class="body"><div class="msg" data-asmsg></div></div>`;
   }

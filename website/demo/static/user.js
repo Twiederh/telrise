@@ -35,6 +35,7 @@
             <td>${m.caller_name ? `${esc(m.caller_name)} <span class="muted mono">${esc(m.caller)}</span>` : `<span class="mono">${esc(m.caller || "unbekannt")}</span>`}</td>
             <td class="mono">${fmtDur(m.duration)}</td>
             <td>${m.audio ? `<button class="small" data-play="${esc(ref)}">▶</button>
+              ${m.video ? `<button class="small" data-vmvideo="${esc(ref)}" title="Videonachricht ansehen">▶ Video</button>` : ""}
               ${link(`/api/voicemail/audio/${esc(ref)}?download=1`, "⤓", "Herunterladen")}` : '<span class="muted">–</span>'}</td>
             <td><div class="actions"><button class="small" data-move="${esc(ref)}">${m.folder === "INBOX" ? "als gehört" : "als neu"}</button>
               <button class="small danger" data-vmdel="${esc(ref)}">Löschen</button></div></td></tr>`;
@@ -176,7 +177,85 @@
           <div><label>Nachrichten zusätzlich per E-Mail an</label><input name="email" type="email" value="${esc(p.email)}" placeholder="leer = keine E-Mail"></div>
           <div><label>Neue PIN <span class="muted">(4 bis 10 Ziffern${p.pin ? ", leer = unverändert" : ""})</span></label>
             <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,10}" autocomplete="new-password"></div></div>
+        ${p.direkt && p.eingeschaltet ? `<div class="hint">Direkt ins Postfach, ohne Klingeln: <a class="mono" href="sip:${esc(p.direkt)}">${esc(p.direkt)}</a>.
+          Zum Testen in der Telrise-App oder von außen mit Bild anrufen und mindestens zwei Sekunden sprechen, die Nachricht enthält dann ein Video.</div>` : ""}
+        ${p.eingeschaltet ? `<div style="margin-top:10px"><label>Video-Ansage <span class="muted">(höchstens 60 Sekunden, nur für Videoanrufe)</span></label>
+          <div class="actions">${p.video_ansage ? `<button class="small" type="button" data-vaplay="${esc(p.nummer)}">▶ Ansehen</button>` : ""}
+            <button class="small" type="button" data-varec="${esc(p.nummer)}">● Aufnehmen</button>
+            <button class="small" type="button" data-vafile="${esc(p.nummer)}">Datei hochladen</button>
+            ${p.video_ansage ? `<button class="small danger" type="button" data-vadel="${esc(p.nummer)}">Löschen</button>` : ""}</div>
+          <div class="msg" data-vamsg="${esc(p.nummer)}"></div>
+          <div class="hint">Wer mit Bild anruft, sieht sie statt der gesprochenen Begrüßung. Alle anderen hören die übliche Begrüßung.</div></div>` : ""}
         <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
+  }
+
+  // ---------------- Video-Ansage (nur Anlage ohne CME, video_ansage.py) ----------------
+
+  function videoDialog(html) {
+    const dlg = document.createElement("dialog");
+    dlg.style.cssText = "padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card,#fff);color:inherit;max-width:min(94vw,900px)";
+    dlg.innerHTML = html;
+    dlg.addEventListener("close", () => dlg.remove());
+    document.body.append(dlg);
+    dlg.showModal();
+    return dlg;
+  }
+
+  async function ansageSenden(nr, datei) {
+    const m = document.querySelector(`[data-vamsg="${nr}"]`), text = (ok, t) => { m.className = "msg " + (ok ? "ok" : "bad"); m.textContent = t; };
+    text(true, "Wird hochgeladen und umgewandelt …");
+    const f = new FormData();
+    f.append("datei", datei, "ansage");
+    let j;
+    try {
+      const r = await fetch(`/api/voicemail/ansage/${nr}`, { method: "POST", headers: { "X-Telrise-Request": "1" }, body: f });
+      j = r.status === 413 ? { error: "Datei zu groß." } : await r.json();
+    } catch { j = { error: "Hochladen gescheitert." }; }
+    if (!j.ok) { text(false, j.error || "Fehler"); return; }
+    await load();
+  }
+
+  async function ansageAufnehmen(nr) {
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      alert("Aufnehmen geht nur, wenn diese Seite über https geöffnet ist. Eine fertige Datei lässt sich trotzdem hochladen."); return;
+    }
+    let strom;
+    try { strom = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width: { ideal: 1280 }, height: { ideal: 720 } } }); }
+    catch { alert("Der Browser gibt Kamera oder Mikrofon nicht frei."); return; }
+    const dlg = videoDialog(`<video autoplay muted playsinline style="display:block;max-width:100%;max-height:70vh;background:#000;transform:scaleX(-1)"></video>
+      <div class="actions" style="margin-top:10px"><button class="primary small" type="button" data-a="los">● Aufnahme starten</button>
+      <button class="primary small" type="button" data-a="nehmen" hidden>Übernehmen</button><button class="small" type="button" data-a="zu">Abbrechen</button> <span class="muted"></span></div>`);
+    const bild = dlg.querySelector("video"), zeit = dlg.querySelector("span"), los = dlg.querySelector("[data-a=los]"), nehmen = dlg.querySelector("[data-a=nehmen]");
+    let rec = null, uhr = null, fertig = null, url = "";
+    bild.srcObject = strom;
+    dlg.addEventListener("close", () => { clearInterval(uhr); if (rec?.state === "recording") rec.stop(); strom.getTracks().forEach(t => t.stop()); if (url) URL.revokeObjectURL(url); });
+    dlg.querySelector("[data-a=zu]").onclick = () => dlg.close();
+    nehmen.onclick = () => { dlg.close(); ansageSenden(nr, fertig); };
+    los.onclick = () => {
+      if (rec?.state === "recording") { rec.stop(); return; }
+      const teile = [], start = Date.now();
+      bild.pause(); bild.removeAttribute("src"); bild.srcObject = strom; bild.muted = true; bild.controls = false; bild.style.transform = "scaleX(-1)"; bild.play();
+      nehmen.hidden = true;
+      rec = new MediaRecorder(strom);
+      rec.ondataavailable = (e) => { if (e.data.size) teile.push(e.data); };
+      rec.onstop = () => {
+        clearInterval(uhr);
+        if (!dlg.open) return;
+        fertig = new Blob(teile, { type: rec.mimeType });
+        if (url) URL.revokeObjectURL(url);
+        url = URL.createObjectURL(fertig);
+        bild.srcObject = null; bild.src = url; bild.muted = false; bild.controls = true; bild.style.transform = "";
+        los.textContent = "Neu aufnehmen"; nehmen.hidden = false;
+      };
+      rec.start(1000);
+      los.textContent = "■ Aufnahme beenden";
+      zeit.textContent = "0:00";
+      uhr = setInterval(() => {
+        const s = Math.floor((Date.now() - start) / 1000);
+        zeit.textContent = fmtDur(s);
+        if (s >= 60) rec.stop();
+      }, 250);
+    };
   }
 
   // ---------------- Telefonbuch ----------------
@@ -419,6 +498,33 @@
       if (player) player.pause();
       player = new Audio(`/api/voicemail/audio/${d.play}`);
       player.play().catch(() => alert("Abspielen nicht möglich."));
+    } else if (d.vaplay) {
+      const dlg = videoDialog(`<video controls autoplay playsinline style="display:block;max-width:100%;max-height:75vh;background:#000" src="/api/voicemail/ansage/${esc(d.vaplay)}"></video>
+        <div class="actions" style="margin-top:10px"><button class="small" type="button">Schließen</button></div>`);
+      dlg.querySelector("button").onclick = () => dlg.close();
+    } else if (d.varec) {
+      ansageAufnehmen(d.varec);
+    } else if (d.vafile) {
+      const f = document.createElement("input");
+      f.type = "file"; f.accept = "video/*";
+      f.onchange = () => { if (f.files[0]) ansageSenden(d.vafile, f.files[0]); };
+      f.click();
+    } else if (d.vadel) {
+      if (!confirm("Video-Ansage löschen?")) return;
+      const j = await api(`/api/voicemail/ansage/${d.vadel}`, { method: "DELETE" });
+      if (!j.ok) { alert(j.error || "Fehler"); return; }
+      load();
+    } else if (d.vmvideo) {
+      if (player) player.pause();
+      const dlg = document.createElement("dialog");
+      dlg.style.cssText = "padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card,#fff);color:inherit;max-width:min(94vw,900px)";
+      dlg.innerHTML = `<video controls autoplay playsinline style="display:block;max-width:100%;max-height:75vh;background:#000" src="/api/voicemail/video/${esc(d.vmvideo)}"></video>
+        <div class="actions" style="margin-top:10px">${link(`/api/voicemail/video/${esc(d.vmvideo)}?download=1`, "⤓ Herunterladen")}<button class="small" type="button">Schließen</button></div>`;
+      dlg.querySelector("button").onclick = () => dlg.close();
+      dlg.querySelector("video").onerror = () => { dlg.close(); alert("Das Video lässt sich nicht abspielen."); };
+      dlg.onclose = () => dlg.remove();
+      document.body.append(dlg);
+      dlg.showModal();
     } else if (d.recplay) {
       if (player) player.pause();
       player = new Audio(`/api/recording/files/${encodeURIComponent(d.recplay)}`);

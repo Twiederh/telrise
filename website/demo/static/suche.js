@@ -46,6 +46,7 @@
     ["Rufumleitung", "umleitung-card", "weiterleitung umleiten besetzt nichtmelden sofort"],
     ["Wahlberechtigung", "umleitung-card", "rechte sperren ausland darf wählen anrufe verbieten"],
     ["Reservierungen für Konferenzen", "reservierung-card", "termin kalender einladung einwählen raum", "reservieren"],
+    ["Konferenzen im Kalender", "outlook-card", "outlook add-in plugin termin kalender jitsi microsoft apple mac", "Konferenzen im Kalender"],
     ["Gesprächsprotokolle mit KI", "protokoll-card", "zusammenfassung mitschrift transkript claude openai gemini api schlüssel", "KI-Protokoll"],
     ["Videokonferenz-Räume", "videokonferenz-card", "videobrücke mcu video raum warteraum h265", "Videokonferenz"],
     ["Jitsi-Konferenzen", "jitsi-card", "jigasi einwahl warteraum lobby", "Jitsi"],
@@ -118,7 +119,9 @@
   const knopfWeg = (karte) => document.querySelector(`nav.tabs button[data-tab="${tab(karte).id.slice(4)}"]`)?.hidden;
 
   function eintraege() {
-    const liste = VERZEICHNIS.map(([titel, karte, worte, ziel]) => ({ titel, karte, worte, ziel: ziel || titel }));
+    const T = window.T || (s => s);        // andere Sprache (i18n.js): Titel übersetzt, gefunden wird auch das deutsche Wort
+    const liste = VERZEICHNIS.map(([titel, karte, worte, ziel]) => ({ titel: T(titel), karte, ziel: T(ziel || titel),
+      worte: `${worte} ${titel} ${T(worte)}` }));
     const da = new Set(liste.flatMap(e => [e.karte + norm(e.titel), e.karte + norm(e.ziel)]));
     for (const el of document.querySelectorAll("section.tab-panel section.card :is(h2,h3,label,summary,legend)")) {
       const t = text(el), karte = el.closest("section.card").id, k = karte + norm(t);
@@ -127,7 +130,7 @@
       liste.push({ titel: t, karte, worte: "", ziel: t });
     }
     if (window.CISCO_FELDER?.katalog) for (const f of CISCO_FELDER.katalog())
-      liste.push({ titel: f.titel, karte: "cisco-tpl-card", worte: `cisco telefon ${f.gruppe} ${f.name}`, ziel: "Templates", feld: f.gruppe });
+      liste.push({ titel: T(f.titel), karte: "cisco-tpl-card", worte: `cisco telefon ${f.gruppe} ${f.name} ${f.titel}`, ziel: T("Templates"), feld: f.gruppe });
     // was es hier nicht gibt (z. B. ohne Dienste-Agent), nicht anbieten; ausgeschaltete Module schon
     return liste.filter(e => tab(e.karte) && (modulAus(e.karte) || !(document.getElementById(e.karte).hidden || knopfWeg(e.karte))));
   }
@@ -199,7 +202,7 @@
     ul.replaceChildren(...(funde.length ? funde.map((e, i) => {
       const li = document.createElement("li"), s = document.createElement("small");
       li.dataset.i = i; li.setAttribute("role", "option"); li.textContent = e.titel;
-      s.textContent = "Tab " + tab(e.karte).dataset.label + (e.feld ? ` › Template oder Telefon-Konfiguration › ${e.feld}` : "") + (modulAus(e.karte) ? " · Modul ausgeschaltet" : "");
+      s.textContent = "Tab " + tab(e.karte).dataset.label + (e.feld ? ` › ${"Template oder Telefon-Konfiguration"} › ${e.feld}` : "") + (modulAus(e.karte) ? " · Modul ausgeschaltet" : "");
       li.append(s);
       return li;
     }) : [Object.assign(document.createElement("li"), { className: "leer", textContent: "Nichts gefunden. Versuch es mit einem anderen Wort." })]));

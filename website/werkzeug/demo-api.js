@@ -16,7 +16,18 @@
     if (w && typeof w === "object") return Object.fromEntries(Object.entries(w).map(([k, v]) => [k, heute(v)]));
     return w;
   };
-  const D = heute(window.DEMO_DATEN || {});
+  // Sprache: ?lang=en, sonst deutsch; i18n.js übersetzt die Oberfläche, hier die Beispieldaten
+  const SPRACHE = window.DEMO_SPRACHE = new URLSearchParams(location.search).get("lang") === "en" ? "en" : "de";
+  const mitSprache = (u, s = SPRACHE) => { if (s === "de") u.searchParams.delete("lang"); else u.searchParams.set("lang", s); return u; };
+  window.demoSprache = (s) => { location.href = mitSprache(new URL(location.href), s); };
+  const EN = window.DEMO_EN || { daten: {}, teile: {} };
+  const englisch = (w) => {
+    if (typeof w === "string") return EN.daten[w] || Object.entries(EN.teile).reduce((t, [de, en]) => t.replaceAll(de, en), w);
+    if (Array.isArray(w)) return w.map(englisch);
+    if (w && typeof w === "object") return Object.fromEntries(Object.entries(w).map(([k, v]) => [k, englisch(v)]));
+    return w;
+  };
+  const daten = heute(window.DEMO_DATEN || {}), D = SPRACHE === "en" ? englisch(daten) : daten;
   const echt = window.fetch.bind(window);
   const API = /^\/(api|client|auth|hooks|login|logout)(\/|$|\?)/;
 
@@ -82,6 +93,13 @@
     }
     return play.call(this);
   };
+  document.addEventListener("error", (e) => {
+    const v = e.target;
+    if (v.localName !== "video" || !API.test(new URL(v.src || location.href, location.href).pathname)) return;
+    e.stopImmediatePropagation();
+    v.closest("dialog")?.close();
+    hinweis("Demo: Ansagen und Aufnahmen lassen sich hier nicht abspielen.");
+  }, true);
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("a[href]");
     if (!a) return;
@@ -89,7 +107,7 @@
     if (u.origin === location.origin && API.test(u.pathname)) {
       e.preventDefault();
       hinweis("Demo: Herunterladen ist nicht möglich.");
-    }
+    } else if (/\/demo\/(verwaltung|benutzer)\//.test(u.pathname)) a.href = mitSprache(u);      // Sprache behalten
   }, true);
   // Sicherheitsabfragen (Löschen, Neustart) beantworten wir mit Ja: es passiert ohnehin nichts
   window.confirm = () => true;
@@ -100,12 +118,11 @@
     const b = document.createElement("div");
     b.id = "demo-leiste";
     const hier = location.pathname.includes("/benutzer/") ? "benutzer" : "verwaltung";
-    // Aufruf von der englischen Seite (?lang=en): Leiste englisch, die Oberfläche selbst ist deutsch
-    const en = new URLSearchParams(location.search).get("lang") === "en", q = en ? "?lang=en" : "";
-    b.innerHTML = `<b>Telrise Demo</b><span>${en ? "Fictitious data · Changes are not saved · User interface in German" : "Fiktive Daten · Änderungen werden nicht gespeichert"}</span>
-      <nav><a href="../verwaltung/${q}" class="${hier === "verwaltung" ? "an" : ""}">${en ? "Administrator view" : "Ansicht Administrator"}</a>
-      <a href="../benutzer/${q}" class="${hier === "benutzer" ? "an" : ""}">${en ? "User view" : "Ansicht Benutzer"}</a>
-      <a href="${en ? "../../en/" : "../../"}">${en ? "Product page" : "Zur Produktseite"}</a></nav>`;
+    const q = SPRACHE === "en" ? "?lang=en" : "";
+    b.innerHTML = `<b>Telrise Demo</b><span>Fiktive Daten · Änderungen werden nicht gespeichert</span>
+      <nav><a href="../verwaltung/${q}" class="${hier === "verwaltung" ? "an" : ""}">Ansicht Administrator</a>
+      <a href="../benutzer/${q}" class="${hier === "benutzer" ? "an" : ""}">Ansicht Benutzer</a>
+      <a href="${q ? "../../en/" : "../../"}">Zur Produktseite</a></nav>`;
     document.body.prepend(b);
   });
 })();
