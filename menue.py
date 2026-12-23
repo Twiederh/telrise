@@ -519,7 +519,7 @@ class Sprache:
                 break
             time.sleep(min(int(warten), 90) + 1 if geduld and warten.isdigit() else 3 * (versuch + 1))
         if r.status_code == 429:
-            raise MenueFehler("Google nimmt gerade keine weiteren Ansagen an (Grenze je Minute oder Tag). Bitte später noch einmal versuchen.")
+            raise MenueFehler("Google nimmt gerade keine weiteren Ansagen an (Grenze je Minute oder Tag).")
         if r.status_code != 200:
             raise MenueFehler(f"Google hat die Ansage abgelehnt (HTTP {r.status_code}).")
         try:

@@ -30,7 +30,7 @@
           <td>${zustand(p)} ${p.fertig ? anhoeren(`/api/voicemail-ansagen/gruss/${p.nummer}?t=${Date.now()}`) : ""}</td></tr>`).join("")
           || `<tr><td class="empty" colspan="3">Noch kein Postfach eingeschaltet.</td></tr>`}</tbody></table>
       <div class="actions"><button class="primary" type="submit">Speichern</button></div>
-      <div class="msg ${D.fehler ? "bad" : ""}">${D.fehler ? esc(`Begrüßung nicht erzeugt: ${D.fehler}`) : ""}</div></form>`;
+      <div class="msg ${D.fehler ? "bad" : ""}">${D.fehler ? esc(`Begrüßung noch nicht erzeugt: ${D.fehler} Telrise versucht es stündlich selbst, bis dahin gilt die allgemeine Begrüßung.`) : ""}</div></form>`;
   }
 
   const geaendert = () => [...karte.querySelectorAll("textarea,input")].some(f => f.type === "radio" ? f.checked !== f.defaultChecked : f.value !== f.defaultValue);

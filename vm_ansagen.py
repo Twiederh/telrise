@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from flask import abort, jsonify, request, send_file
@@ -128,9 +129,21 @@ class Ansagen:
     def anstossen(self) -> None:
         threading.Thread(target=self.abgleichen, daemon=True, name="voicemail-ansagen").start()
 
+    def nachholen(self) -> None:
+        """Stündlich: Begrüßungen, die an der Grenze von Google oder am Netz gescheitert sind. Nicht am Server in Bereitschaft,
+        der bekommt sie vom aktiven."""
+        while True:
+            time.sleep(3600)
+            try:
+                if stimme(self.an.db) and not self.an.passiv and any(not p["fertig"] for p in self.lesen()["postfaecher"]):
+                    self.abgleichen()
+            except Exception as e:  # noqa: BLE001 – nächste Stunde wieder
+                print(f"Voicemail-Ansagen: Nachholen gescheitert ({type(e).__name__})", flush=True)
+
 
 def register(app, an) -> Ansagen:
     a = Ansagen(an)
+    threading.Thread(target=a.nachholen, daemon=True, name="voicemail-ansagen-nachholen").start()
 
     @app.errorhandler(AnsagenFehler)
     def ansagen_fehler(e):
