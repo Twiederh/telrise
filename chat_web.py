@@ -18,6 +18,7 @@ import chat
 import einrichtung
 import modul
 import praesenz
+import sprachen
 
 LIMIT_MINUTE = 30
 PUSH_KUERZEL = 100
@@ -145,7 +146,10 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
                     ohne.append(name)
                 continue
             gesendet += 1
-            aps = {"alert": {"title": title, "body": body}, "category": "CHAT", "thread-id": faden}
+            s = v["apns"].get("sprache", "")
+            alert = ({"title": title, "body": body} if eigener_schluessel
+                     else {"title": sprachen.text(s, title), "body": sprachen.text(s, body)})
+            aps = {"alert": alert, "category": "CHAT", "thread-id": faden}
             if leise:
                 aps["interruption-level"] = "passive"
             else:

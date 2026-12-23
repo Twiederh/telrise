@@ -282,7 +282,8 @@ enum ClientAPI {
     /// oder "sandbox" (aus Xcode installiert).
     static func registerPush(device: String, token: String, env: String) async throws {
         _ = try await load(try request("/client/v1/push", method: "POST",
-                                       body: ["device": device, "token": token, "env": env, "bundle": SharedConfig.bundleId]),
+                                       body: ["device": device, "token": token, "env": env, "bundle": SharedConfig.bundleId,
+                                              "sprache": Sprache.aktiv]),
                            as: ErrorResponse.self)
     }
 

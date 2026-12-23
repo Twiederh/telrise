@@ -33,22 +33,6 @@
         }
       }
     },
-    "%@ wartet – tippen zum Öffnen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ wartet – tippen zum Öffnen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is waiting – tap to open"
-          }
-        }
-      }
-    },
     "%@ – %@ teilen" : {
       "localizations" : {
         "de" : {
@@ -1777,22 +1761,6 @@
         }
       }
     },
-    "Gehalten – tippen zum Übernehmen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gehalten – tippen zum Übernehmen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On hold – tap to take over"
-          }
-        }
-      }
-    },
     "Gelesen" : {
       "localizations" : {
         "de" : {
@@ -3105,22 +3073,6 @@
         }
       }
     },
-    "Nicht mehr gehalten" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht mehr gehalten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No longer on hold"
-          }
-        }
-      }
-    },
     "Nicht stören" : {
       "localizations" : {
         "de" : {
@@ -4013,22 +3965,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text too long (no more than 2000 characters)."
-          }
-        }
-      }
-    },
-    "Tippen zum Lesen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tippen zum Lesen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap to read"
           }
         }
       }

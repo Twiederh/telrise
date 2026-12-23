@@ -37,6 +37,7 @@ from flask import Response, jsonify, request, send_file
 
 import auth
 import domains
+import sprachen
 import chat_web
 import praesenz_web
 from cisco_geraete import zusatzleitungen
@@ -1477,7 +1478,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
 
     @app.post("/client/v1/push")
     def client_push():
-        """{"device": "MOBIphone", "token": "<APNs-Token hex>", "env": "prod|sandbox"} – normaler Push-Token der App
+        """{"device": "MOBIphone", "token": "<APNs-Token hex>", "env": "prod|sandbox", "sprache": "en"} – normaler Push-Token der App
         (Mitteilungen; der VoIP-Token für Anrufe steckt in der Anmeldung bei Flexisip)."""
         d = request.get_json(force=True) or {}
         name = str(d.get("device", "")).strip()
@@ -1500,8 +1501,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 m[key]["fcm"] = {"token": fcm, "set": time.strftime("%Y-%m-%d %H:%M")}
             else:
                 bundle = str(d.get("bundle", "")).strip()       # Kennung der App: entscheidet, wohin Apple den Push stellt
+                sprache = str(d.get("sprache", ""))[:2].lower()         # Sprache der Mitteilungen; ältere Apps: deutsch
                 m[key]["apns"] = {"token": token.lower(), "env": env, "set": time.strftime("%Y-%m-%d %H:%M"),
-                                  **({"bundle": bundle} if RE_BUNDLE.fullmatch(bundle) else {})}
+                                  **({"bundle": bundle} if RE_BUNDLE.fullmatch(bundle) else {}),
+                                  **({"sprache": sprache} if re.fullmatch(r"[a-z]{2}", sprache) else {})}
             mobile_save(m)
         return jsonify(ok=True)
 
@@ -1578,25 +1581,29 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         collapse = "held-" + re.sub(r"[^\w-]", "", call_id)[:40]
         if kind == "held":
             other = d.get("remote_uri", "").removeprefix("sip:").split("@")[0]
-            title = d.get("remote_name") or other or "Gespräch"
+            title = d.get("remote_name") or other
             payload = {
-                "aps": {"alert": {"title": title, "body": "Gehalten – tippen zum Übernehmen"},
+                "aps": {"alert": {},
                         "sound": "default", "category": "HELD_CALL", "thread-id": "held"},
                 "held": {"callId": call_id, "localTag": d.get("local_tag", ""), "remoteTag": d.get("remote_tag", ""),
                          "remoteURI": d.get("remote_uri", ""), "remoteName": d.get("remote_name", ""),
                          "holder": holder},
             }
             for t in targets:
+                s = t.get("sprache", "")
+                payload["aps"]["alert"] = {"title": title or sprachen.text(s, "Gespräch"),
+                                           "body": sprachen.text(s, "Gehalten – tippen zum Übernehmen")}
                 queue_push(t["token"], t.get("env", "prod"), payload, collapse)
-            print(f"Softphone: gehalten {title} ({number}) -> Mitteilung an {len(targets)} Gerät(e)", flush=True)
+            print(f"Softphone: gehalten {title or 'Gespräch'} ({number}) -> Mitteilung an {len(targets)} Gerät(e)", flush=True)
         else:
             # Einen stillen Push stellt iOS verspaetet oder gar nicht zu, "Übernehmen" blieb dann stehen. Deshalb ersetzt
             # eine lautlose Mitteilung mit derselben Collapse-ID die alte; content-available weckt die App, die sie ganz
             # entfernt. "held" ohne remoteURI: Die App findet die Mitteilung ueber die Call-ID, bietet aber nichts an.
-            payload = {"aps": {"alert": {"title": "Nicht mehr gehalten"}, "interruption-level": "passive",
+            payload = {"aps": {"alert": {}, "interruption-level": "passive",
                                "thread-id": "held", "content-available": 1},
                        "held": {"callId": call_id}, "heldEnd": {"callId": call_id}}
             for t in targets:
+                payload["aps"]["alert"] = {"title": sprachen.text(t.get("sprache", ""), "Nicht mehr gehalten")}
                 queue_push(t["token"], t.get("env", "prod"), payload, collapse)
         return len(targets) + len(fcm_targets)
 
@@ -1615,11 +1622,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         if ev.get("type") == "lobby":
             targets = [v["apns"] for v in mobiles().values()
                        if tail(v.get("number", "")) == tail(ext) and v.get("apns", {}).get("token")]
-            payload = {"aps": {"alert": {"title": f"Lobby {ev.get('room', '')}",
-                                         "body": f"{ev.get('name', 'Jemand')} wartet – tippen zum Öffnen"},
+            payload = {"aps": {"alert": {},
                                "sound": "default", "category": "JITSI_LOBBY", "thread-id": "lobby"},
                        "lobby": {"room": ev.get("room", ""), "name": ev.get("name", ""), "url": ev.get("url", "")}}
             for t in targets:
+                s = t.get("sprache", "")
+                payload["aps"]["alert"] = {"title": f"Lobby {ev.get('room', '')}",
+                                           "body": sprachen.text(s, f"{'{0}'} wartet – tippen zum Öffnen",
+                                                                 ev.get("name") or sprachen.text(s, "Jemand"))}
                 queue_push(t["token"], t.get("env", "prod"), payload)
             android = [v["fcm"]["token"] for v in mobiles().values()
                        if tail(v.get("number", "")) == tail(ext) and v.get("fcm", {}).get("token")]

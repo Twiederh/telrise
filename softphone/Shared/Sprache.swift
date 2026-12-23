@@ -31,6 +31,9 @@ enum Sprache: String, CaseIterable, Identifiable {
         d.set(wahl, forKey: "spracheAngewendet")
     }
 
+    /// Sprache, in der diese App gerade läuft (für Mitteilungen des Servers)
+    static var aktiv: String { String((Bundle.main.preferredLocalizations.first ?? "de").prefix(2)) }
+
     /// Meldung des Servers (deutsch) in der Sprache der App, unbekannte bleiben, wie sie sind
     static func meldung(_ text: String) -> String { Bundle.main.localizedString(forKey: text, value: text, table: nil) }
 }

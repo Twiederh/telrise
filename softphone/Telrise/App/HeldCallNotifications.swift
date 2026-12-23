@@ -58,7 +58,7 @@ final class HeldCallNotifications: NSObject, ObservableObject {
     func sendToken() {
         let s = PhoneSettings.shared
         guard !token.isEmpty, !s.deviceLabel.isEmpty, s.hasTelrise else { return }
-        let key = "\(s.deviceLabel)|\(token)|\(env)|\(s.telriseURL)"
+        let key = "\(s.deviceLabel)|\(token)|\(env)|\(s.telriseURL)"      // Sprache ändert sich nur mit einem Neustart der App
         guard key != sentFor else { return }
         let device = s.deviceLabel, token = token, env = env
         Task { @MainActor in

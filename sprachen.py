@@ -28,6 +28,19 @@ def verfuegbar(ordner: Path = ORDNER) -> tuple:
     return namen, stand
 
 
+def text(sprache: str, deutsch: str, *werte) -> str:
+    """Text in der Sprache einer App (Mitteilungen); {0} … = Werte. Ohne Wörterbuch oder Eintrag deutsch."""
+    vorlage = deutsch
+    if sprache and sprache != "de" and re.fullmatch(r"[a-z]{2}", sprache):
+        try:
+            vorlage = json.loads((ORDNER / f"{sprache}.json").read_text(encoding="utf-8")).get(deutsch) or deutsch
+        except (OSError, ValueError, AttributeError):
+            pass
+    for i, w in enumerate(werte):
+        vorlage = vorlage.replace("{%d}" % i, str(w))
+    return vorlage
+
+
 def register(app):
     @app.get("/login/i18n.js")
     def i18n_js():

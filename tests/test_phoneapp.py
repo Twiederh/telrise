@@ -96,6 +96,14 @@ jobs = [json.load(open(f)) for p in (d + "/push", tempfile.gettempdir() + "/telr
         for f in glob.glob(p + "/outbox/*.json")]
 check(len(jobs) == 1 and jobs[0]["token"] == "ab" * 32 and jobs[0]["payload"]["aps"]["category"] == "HELD_CALL"
       and jobs[0]["payload"]["held"]["localTag"] == "5006ab", "Mitteilung „gehalten“ für den Relay")
+# Sprache der App: Mitteilung übersetzt, ohne Angabe deutsch
+import sprachen
+check(jobs[0]["payload"]["aps"]["alert"]["body"] == "Gehalten – tippen zum Übernehmen", "ohne Sprache deutsch")
+check(sprachen.text("en", "Gehalten – tippen zum Übernehmen") == "On hold – tap to take over"
+      and sprachen.text("en", "{0} wartet – tippen zum Öffnen", "Tom") == "Tom is waiting – tap to open"
+      and sprachen.text("xx", "Neue Nachricht") == "Neue Nachricht", "Mitteilungen auf Englisch")
+r = c.post("/client/v1/push", json={"device": "mobiphone", "token": "ab" * 32, "env": "prod", "sprache": "en"}, headers=H)
+check(DB.get("telrise-phoneapp-mobile", {})["MOBIphone"]["apns"].get("sprache") == "en", "Sprache der App gespeichert")
 # Eine App hält selbst (alle Apps einer Nummer sind für die CME EIN Pool): Mitteilung an die ANDEREN Apps
 mm = DB.get("telrise-phoneapp-mobile", {}); mm["MOBipad"] = {"number": "+4930274191283", "password": "y",
                                            "apns": {"token": "cd" * 32, "env": "sandbox"}}
