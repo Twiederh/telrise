@@ -32,7 +32,7 @@ def kontexte(text):
 
 k = kontexte(extensions(daten()))
 nummern = [m.group(1) for z in k["von-geraet"] if (m := re.match(r"exten => ([^,]+),1,", z))]
-check(sorted(nummern) == sorted(["21", "22", "30", "**21", "**22", "*8", "*3", "uebernehmen", "adresse", "110", "112", "*98", "_*98X!", "*43", "*21", "#21#", "*61", "#61#", "*67", "#67#", "service-uri-cfwdall", "service-uri-cfwdall-*98", "_service-uri-cfwdall-.", "_*21*!", "_*61*!", "_*67*!", "_+X.", "_0X.", "_[1-9]XXXX!", "_11X"]), f"je Nummer ein Eintrag: {nummern}")
+check(sorted(nummern) == sorted(["21", "22", "30", "000021", "000022", "000030", "**21", "**22", "*8", "*3", "uebernehmen", "adresse", "110", "112", "*98", "_*98X!", "*43", "*21", "#21#", "*61", "#61#", "*67", "#67#", "service-uri-cfwdall", "service-uri-cfwdall-*98", "_service-uri-cfwdall-.", "_*21*!", "_*61*!", "_*67*!", "_+X.", "_0X.", "_[1-9]XXXX!", "_11X"]), f"je Nummer ein Eintrag: {nummern}")
 t = "\n".join(k["von-geraet"])
 check("Dial(PJSIP/21@kamailio,60," in t, "Anschluss klingelt an allen Geräten über Kamailio")
 check("Dial(PJSIP/21@kamailio&PJSIP/22@kamailio,25," in t, "Gruppe klingelt gemeinsam, eigene Dauer")
@@ -528,7 +528,7 @@ da_ = Daten(daten().standorte, daten().anschluesse, daten().gruppen, [], [],
 ka_ = kontexte(extensions(da_))
 va = ka_["von-adresse"]
 ziele = [m.group(1) for z in va if (m := re.match(r"exten => ([^,]+),1,", z))]
-check(sorted(ziele) == sorted(["21", "22", "30", "40", "50", "adresse", "_X!", "s"]), f"genau die internen Ziele und die Auffänger: {ziele}")
+check(sorted(ziele) == sorted(["21", "22", "30", "40", "50", "000021", "000022", "000030", "adresse", "_X!", "s"]), f"genau die internen Ziele und die Auffänger: {ziele}")
 check(taste(va, "21")[-1] == "Goto(von-geraet,21,klingeln)" and taste(va, "22")[-1] == "Goto(von-geraet,22,klingeln)",
       "Anschluss klingelt, ohne den Anrufer als Gerät zu prüfen")
 check(taste(va, "30")[-1] == "Goto(von-geraet,30,klingeln)", "Gruppe klingelt")

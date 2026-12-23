@@ -349,6 +349,22 @@ ADRESSE_MERKEN = ["Set(__ADRESSE=${FILTER(-a-z0-9._+@,${PJSIP_HEADER(read,X-Telr
                   "Set(CALLERID(num)=${ADRESSE})"]
 
 
+# Direkt ins Postfach, ohne Klingeln: voicemail.<name>@<eigene Domain> (phoneapp.write_sip_aliases) auf 0000<Nummer>. Aliase
+# dürfen in Kamailio nur Ziffern sein; mit 0000 beginnt weder eine interne noch eine echte Rufnummer.
+DIREKT_PREFIX = "0000"
+
+
+def direkt_ins_postfach(d: Daten, von_draussen: bool) -> list[str]:
+    """Zeilen 0000<Nummer> für alle Anschlüsse und Gruppen; ohne Postfach auflegen, sonst griffe ein Muster nach draußen"""
+    out, faecher = [], _postfaecher(d)
+    for x in [*d.anschluesse, *d.gruppen]:
+        nr = x["nummer"]
+        schritte = [*([*ADRESSE_MERKEN, "Gosub(sperre-adresse,s,1)"] if von_draussen else ["Gosub(anrufer,s,1)"]),
+                    "Set(DIALSTATUS=)", f"Set(POSTFACH={nr})", "Goto(aufsprechen,s,1)"] if nr in faecher else ["Hangup(1)"]
+        out += [f"exten => {DIREKT_PREFIX}{nr},1,{schritte[0]}", *(f" same => n,{s}" for s in schritte[1:])]
+    return out
+
+
 def von_adresse(d: Daten) -> list[str]:
     """[von-adresse]: Anrufe von draußen über eine Adresse (name@<eigene Domain>, Ziel aus X-Telrise-Ziel). Nur ausdrücklich
     erzeugte interne Ziele, kein Muster: Nichts führt nach draußen, an 110/112, *98, *8 oder *43. Anschlüsse und Gruppen
@@ -365,6 +381,7 @@ def von_adresse(d: Daten) -> list[str]:
     for nummer, sprung in ziele:
         out += [f"exten => {nummer},1,{ADRESSE_MERKEN[0]}",
                 *(f" same => n,{z}" for z in [*ADRESSE_MERKEN[1:], "Gosub(sperre-adresse,s,1)", sprung])]
+    out += direkt_ins_postfach(d, True)
     return out + ["exten => adresse,1,Hangup(1)", "exten => _X!,1,Hangup(1)", "exten => s,1,Hangup(1)"]
 
 
@@ -438,6 +455,7 @@ def extensions(d: Daten) -> str:
            *([f"exten => {KONFERENZ},1,Goto(konferenz-adhoc,s,1)"] if d.adhoc else []),
            *(["exten => *98,1,Goto(abfragen,s,1)", "exten => _*98X!,1,Goto(abfragen,${EXTEN:3},1)"] if d.voicemail else []),
            f"exten => {ECHOTEST},1,Goto(echotest,s,1)",
+           *direkt_ins_postfach(d, False),
            # Anruf von draußen an name@<eigene Domain>: Kamailio nennt das Ziel (nur Ziffern) und die Adresse des Anrufers.
            # Ein Gerät, das selbst adresse wählt, kommt ohne X-Telrise-Ziel an und landet in [von-adresse] beim Auflegen.
            "exten => adresse,1,Goto(von-adresse,${FILTER(0-9,${PJSIP_HEADER(read,X-Telrise-Ziel)})},1)",

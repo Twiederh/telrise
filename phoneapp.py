@@ -431,6 +431,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             if a["domain"] != dom:
                 lines.append(f"@e {a['local']} {a['domain']}")
         if ohne_cme and doms:
+            # voicemail.<name>: ohne Klingeln ins Postfach (waehlplan.direkt_ins_postfach), auch zum Testen der Video-Voicemail
+            from waehlplan import DIREKT_PREFIX
+            alle = adressen()
+            vergeben = {a["local"] for a in alle}
+            for a in alle:
+                direkt = f"voicemail.{a['local']}"
+                if direkt not in vergeben and len(direkt) <= 64 and a["nummer"].isdigit():
+                    lines.append(f"{direkt} {DIREKT_PREFIX}{a['nummer']} {a['name']}".rstrip())
             # Videokonferenz-Räume mit Adresse (nach den Benutzern: eine Benutzeradresse geht vor)
             import modul
             import videokonferenz

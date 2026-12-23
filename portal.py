@@ -342,6 +342,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             out["telefone"] = my_phones(nums)
         if v and "einstellungen" in v:          # ohne CME: PIN, E-Mail und Klingelzeit des eigenen Postfachs
             out["postfaecher"] = v["einstellungen"](nums)
+            # voicemail.<name>@<Domain>: ohne Klingeln in dieses Postfach (phoneapp.write_sip_aliases)
+            dom, adr = (sip_domains() or [""])[0], app.config.get("SIP_ADRESSEN", list)()
+            for p in out["postfaecher"]:
+                p["direkt"] = next((f"voicemail.{a['local']}@{dom}" for a in adr if dom and a["nummer"] == p["nummer"]), "")
         r = rec()
         if r and r["enabled"]():
             try:

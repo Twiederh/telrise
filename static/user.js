@@ -177,6 +177,8 @@
           <div><label>Nachrichten zusätzlich per E-Mail an</label><input name="email" type="email" value="${esc(p.email)}" placeholder="leer = keine E-Mail"></div>
           <div><label>Neue PIN <span class="muted">(4 bis 10 Ziffern${p.pin ? ", leer = unverändert" : ""})</span></label>
             <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,10}" autocomplete="new-password"></div></div>
+        ${p.direkt && p.eingeschaltet ? `<div class="hint">Direkt ins Postfach, ohne Klingeln: <a class="mono" href="sip:${esc(p.direkt)}">${esc(p.direkt)}</a>.
+          Zum Testen in der Telrise-App oder von außen mit Bild anrufen und mindestens zwei Sekunden sprechen, die Nachricht enthält dann ein Video.</div>` : ""}
         <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
   }
 

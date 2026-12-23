@@ -45,7 +45,9 @@ def register(app, an) -> None:
         for m in nachrichten.list_messages(an.spool, box):
             if not RE_KENNUNG.fullmatch("m" + m["id"]):
                 continue                              # wird gerade aufgesprochen
-            if not re.fullmatch(r"\+?[0-9*#]+", m["caller"]):
+            if "@" in m["caller"]:                    # Adresse: als Name, die Apps machten aus der Nummer sonst nur ihre Ziffern
+                m["caller_name"], m["caller"] = m["caller"], ""
+            elif not re.fullmatch(r"\+?[0-9*#]+", m["caller"]):
                 m["caller"] = m["caller_name"] = ""   # unterdrückt: "anonymous", "Unknown"
             elif not m["caller_name"] and buch:
                 m["caller_name"] = buch["name"](m["caller"]) or ""
