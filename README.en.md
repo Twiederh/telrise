@@ -42,7 +42,8 @@ One command sets up the phone system on an empty server:
 curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash
 ```
 
-The script itself prints its messages in German.
+The script speaks English unless the server is set to German; choose the language with `… | sudo bash -s -- --sprache en`
+(or `de`).
 
 **Requirements:** Debian 12 or 13, Ubuntu 22.04 or 24.04, x86-64, at least 2 GB RAM, 10 GB free under `/opt`. The script
 rejects the distribution's Docker (`docker.io`) without Compose v2, Snap Docker and `podman-docker`, and tells you what to

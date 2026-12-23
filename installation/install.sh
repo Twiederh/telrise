@@ -60,6 +60,9 @@
 #                       TELRISE_HANDSHAKE_PAUSE (2)
 #   Nur --rand: TELRISE_ALT_ZIEL (/opt/telrise-standort), TELRISE_ANTWORT_VON (/dev/tty)
 #
+# Sprache der Meldungen: --sprache de|en (auch --lang) oder TELRISE_SPRACHE, sonst nach der Sprache des Systems (LANG usw.):
+# deutsch bei de_…, sonst englisch. Jede Meldung steht als Paar da: meldung "deutsch" "english".
+#
 # Einzelne Schritte für Tests: bash install.sh --nur <funktion> [argumente]
 set -euo pipefail
 
@@ -68,6 +71,23 @@ for _v in ZIEL QUELLE LOG PRUEFUNG_ARCH OS_RELEASE CA_DATEI HANDSHAKE_WARTEN HAN
           STANDORT_PAUSE KOPPELN_WARTEN KOPPELN_PAUSE ALT_ZIEL ANTWORT_VON WG_DA; do
     eval "[ -n \"\${TELRISE_$_v+x}\" ] || [ -z \"\${CME_$_v+x}\" ] || TELRISE_$_v=\"\$CME_$_v\""
 done
+
+# --sprache herausnehmen, der Rest der Argumente bleibt, wie er ist
+SPRACHE=${TELRISE_SPRACHE:-}
+_rest=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --sprache | --lang) SPRACHE=${2:-}; shift; [ $# = 0 ] || shift ;;
+        --sprache=* | --lang=*) SPRACHE=${1#*=}; shift ;;
+        *) _rest+=("$1"); shift ;;
+    esac
+done
+set -- ${_rest[@]+"${_rest[@]}"}
+case "${SPRACHE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
+    de | de[_.@-]* | DE) SPRACHE=de ;;
+    *) SPRACHE=en ;;
+esac
+
 STANDORT_MODUS=0
 RAND_MODUS=0                  # Rand-Proxy (R1): wie ein Standort mit „Zentrale verbindet“, eigener Stack telrise-rand
 for _arg in "$@"; do
@@ -145,30 +165,32 @@ HANDSHAKE_PAUSE=${TELRISE_HANDSHAKE_PAUSE:-2}
 TUNNEL_WEB_PORT=8091          # telrise der Zentrale durch den Tunnel (standort_proxy.TUNNEL_WEB_PORT)
 VORLAEUFIG_PRAEFIX='telrise-standort-vorlaeufig'   # + NUL + Code (standort_proxy.VORLAEUFIG_PRAEFIX)
 
-meldung() { printf '%s\n' "$*" >&2; }
-fehler() { printf 'FEHLER: %s\n' "$*" >&2; exit 1; }
-warnung() { printf 'WARNUNG: %s\n' "$*" >&2; }
+# Texte immer als Paar: <deutsch> <english>
+w() { if [ "$SPRACHE" = en ]; then printf '%s' "${2-$1}"; else printf '%s' "$1"; fi; }
+meldung() { printf '%s\n' "$(w "$@")" >&2; }
+fehler() { printf '%s: %s\n' "$(w FEHLER ERROR)" "$(w "$@")" >&2; exit 1; }
+warnung() { printf '%s: %s\n' "$(w WARNUNG WARNING)" "$(w "$@")" >&2; }
 
 # ---------------------------------------------------------------------------------------------------------------
 # 1. Prüfen
 
 pruefe_system() {
-    [ "$(id -u)" = 0 ] || fehler "Bitte als root starten (… | sudo bash)."
-    [ -r "$TELRISE_OS_RELEASE" ] || fehler "$TELRISE_OS_RELEASE fehlt: unbekanntes System. Unterstützt: Debian 12/13, Ubuntu 22.04/24.04."
+    [ "$(id -u)" = 0 ] || fehler "Bitte als root starten (… | sudo bash)." "Please start as root (… | sudo bash)."
+    [ -r "$TELRISE_OS_RELEASE" ] || fehler "$TELRISE_OS_RELEASE fehlt: unbekanntes System. Unterstützt: Debian 12/13, Ubuntu 22.04/24.04." "$TELRISE_OS_RELEASE is missing: unknown system. Supported: Debian 12/13, Ubuntu 22.04/24.04."
     local id ver name
     id=$(os_wert ID)
     ver=$(os_wert VERSION_ID)
     name=$(os_wert PRETTY_NAME)
     case "$id:$ver" in
         debian:12 | debian:13 | ubuntu:22.04 | ubuntu:24.04) ;;
-        *) fehler "${name:-$id $ver} wird nicht unterstützt. Unterstützt: Debian 12/13, Ubuntu 22.04/24.04." ;;
+        *) fehler "${name:-$id $ver} wird nicht unterstützt. Unterstützt: Debian 12/13, Ubuntu 22.04/24.04." "${name:-$id $ver} is not supported. Supported: Debian 12/13, Ubuntu 22.04/24.04." ;;
     esac
     if [ "$TELRISE_PRUEFUNG_ARCH" != 0 ]; then
         local arch
         arch=$(uname -m)
-        [ "$arch" = x86_64 ] || fehler "Prozessor $arch wird nicht unterstützt, die Images gibt es nur für x86-64."
+        [ "$arch" = x86_64 ] || fehler "Prozessor $arch wird nicht unterstützt, die Images gibt es nur für x86-64." "Processor $arch is not supported, the images exist for x86-64 only."
     fi
-    meldung "System: ${name:-$id $ver}"
+    meldung "System: ${name:-$id $ver}" "System: ${name:-$id $ver}"
 }
 
 os_wert() {
@@ -184,17 +206,17 @@ pruefe_ressourcen() {
     local ram platz ort mangel=fehler
     [ "${1:-}" = warnen ] && mangel=warnung
     ram=$(awk '/^MemTotal:/ {print $2}' "$TELRISE_MEMINFO")
-    [ "${ram:-0}" -ge "$RAM_MIN_KB" ] || $mangel "Zu wenig Arbeitsspeicher: $((${ram:-0} / 1024)) MB, nötig sind mindestens 2 GB."
+    [ "${ram:-0}" -ge "$RAM_MIN_KB" ] || $mangel "Zu wenig Arbeitsspeicher: $((${ram:-0} / 1024)) MB, nötig sind mindestens 2 GB." "Not enough memory: $((${ram:-0} / 1024)) MB, at least 2 GB are required."
     ort=$TELRISE_ZIEL
     while [ ! -d "$ort" ]; do ort=$(dirname "$ort"); done
     platz=$(df -Pk "$ort" | awk 'NR == 2 {print $4}')
-    [ "${platz:-0}" -ge "$PLATZ_MIN_KB" ] || $mangel "Zu wenig Platz unter $ort: $((${platz:-0} / 1024 / 1024)) GB frei, nötig sind mindestens 10 GB."
+    [ "${platz:-0}" -ge "$PLATZ_MIN_KB" ] || $mangel "Zu wenig Platz unter $ort: $((${platz:-0} / 1024 / 1024)) GB frei, nötig sind mindestens 10 GB." "Not enough space under $ort: $((${platz:-0} / 1024 / 1024)) GB free, at least 10 GB are required."
 }
 
 # ss und ip (Paket iproute2) braucht die Prüfung der Ports und Netze: iproute_noetig ss|ip
 iproute_noetig() {
     command -v "$1" >/dev/null 2>&1 \
-        || fehler "$1 fehlt. Bitte das Paket iproute2 installieren (apt-get install iproute2) und erneut starten."
+        || fehler "$1 fehlt. Bitte das Paket iproute2 installieren (apt-get install iproute2) und erneut starten." "$1 is missing. Please install the package iproute2 (apt-get install iproute2) and start again."
 }
 
 # Läuft die Anlage schon (zweiter Lauf)? Dann dürfen ihre eigenen Prozesse auf den Ports sitzen.
@@ -210,14 +232,14 @@ pruefe_ports() {
     else
         WEB_PORT_PRUEFEN=$(env_wert WEB_PORT)      # .env gilt (zweiter Lauf), sonst Umgebung wie in schreibe_env
         WEB_PORT_PRUEFEN=${WEB_PORT_PRUEFEN:-${WEB_PORT:-8080}}
-        [[ $WEB_PORT_PRUEFEN =~ ^[0-9]{1,5}$ ]] || fehler "Ungültiger WEB_PORT: $WEB_PORT_PRUEFEN"
+        [[ $WEB_PORT_PRUEFEN =~ ^[0-9]{1,5}$ ]] || fehler "Ungültiger WEB_PORT: $WEB_PORT_PRUEFEN" "Invalid WEB_PORT: $WEB_PORT_PRUEFEN"
     fi
     iproute_noetig ss
     anlage_laeuft && eigene=1
     [ "${#ALTER_PROXY[@]}" = 0 ] || eigene=1         # wird gleich entfernt, seine Ports zählen nicht als belegt
     for proto in tcp udp; do
         # -l zeigt bei UDP die gebundenen (UNCONN) Sockets. Scheitert ss (zu alt für -H), nicht „Ports frei“ melden.
-        liste=$(ss -Hln"${proto:0:1}"p 2>&1) || fehler "Portprüfung (${proto^^}) gescheitert: ss -Hln${proto:0:1}p meldet: ${liste:0:200}"
+        liste=$(ss -Hln"${proto:0:1}"p 2>&1) || fehler "Portprüfung (${proto^^}) gescheitert: ss -Hln${proto:0:1}p meldet: ${liste:0:200}" "Port check (${proto^^}) failed: ss -Hln${proto:0:1}p reports: ${liste:0:200}"
         while IFS= read -r zeile; do
             [ -n "$zeile" ] || continue
             port=$(awk '{print $4}' <<<"$zeile")
@@ -231,18 +253,18 @@ pruefe_ports() {
                 done
             fi
             if [ "$proto" = tcp ] && [ "$port" = 8091 ] && [ "$STANDORT_MODUS" != 1 ]; then
-                belegt+=("TCP 8091 (${prozess:-unbekannter Prozess}) – die Anlage braucht 127.0.0.1:8091 für Standort-Proxys (telrise durch den Tunnel), auch ohne Standorte")
+                belegt+=("TCP 8091 (${prozess:-$(w "unbekannter Prozess" "unknown process")}) – $(w "die Anlage braucht 127.0.0.1:8091 für Standort-Proxys (telrise durch den Tunnel), auch ohne Standorte" "the phone system needs 127.0.0.1:8091 for site proxies (telrise through the tunnel), even without sites")")
             else
-                belegt+=("${proto^^} $port (${prozess:-unbekannter Prozess})")
+                belegt+=("${proto^^} $port (${prozess:-$(w "unbekannter Prozess" "unknown process")})")
             fi
         done <<<"$liste"
     done
     if [ "${#belegt[@]}" -gt 0 ]; then
-        meldung "Diese Ports braucht die Anlage, sie sind belegt:"
-        for p in "${belegt[@]}"; do meldung "  $p"; done
-        fehler "Ports belegt. Bitte die genannten Programme beenden oder umziehen und die Installation erneut starten."
+        meldung "Diese Ports braucht die Anlage, sie sind belegt:" "These ports are needed but already in use:"
+        for p in "${belegt[@]}"; do meldung "  $p" "  $p"; done
+        fehler "Ports belegt. Bitte die genannten Programme beenden oder umziehen und die Installation erneut starten." "Ports in use. Please stop or move the programs listed and start the installation again."
     fi
-    meldung "Ports frei."
+    meldung "Ports frei." "Ports are free."
 }
 
 port_noetig() {
@@ -267,37 +289,37 @@ docker_bereit() {
 docker_installieren() {
     fremdes_docker
     if docker_bereit; then
-        meldung "Docker mit Compose ist vorhanden."
+        meldung "Docker mit Compose ist vorhanden." "Docker with Compose is present."
         return 0
     fi
-    meldung "Docker wird aus dem offiziellen Repository installiert …"
+    meldung "Docker wird aus dem offiziellen Repository installiert …" "Installing Docker from the official repository …"
     local id codename arch fpr gpgdir
     id=$(os_wert ID)
     codename=$(os_wert VERSION_CODENAME)
     export DEBIAN_FRONTEND=noninteractive
-    apt-get update -q </dev/null || fehler "apt-get update ist gescheitert."
-    apt-get install -y -q ca-certificates curl gnupg </dev/null || fehler "Hilfsprogramme lassen sich nicht installieren."
+    apt-get update -q </dev/null || fehler "apt-get update ist gescheitert." "apt-get update failed."
+    apt-get install -y -q ca-certificates curl gnupg </dev/null || fehler "Hilfsprogramme lassen sich nicht installieren." "The required tools cannot be installed."
     install -m 0755 -d /etc/apt/keyrings
     curl -fsSL "https://download.docker.com/linux/$id/gpg" -o /etc/apt/keyrings/docker.asc.neu \
-        || fehler "Der Schlüssel des Docker-Repositorys lässt sich nicht laden."
+        || fehler "Der Schlüssel des Docker-Repositorys lässt sich nicht laden." "The key of the Docker repository cannot be downloaded."
     gpgdir=$(mktemp -d)        # eigener Schlüsselbund, nichts im Schlüsselbund von root
     fpr=$(GNUPGHOME=$gpgdir gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc.neu 2>/dev/null \
         | awk -F: '/^fpr:/ {print $10; exit}') || true
     rm -rf "$gpgdir"
     if [ "$fpr" != "$DOCKER_SCHLUESSEL" ]; then
         rm -f /etc/apt/keyrings/docker.asc.neu
-        fehler "Der Schlüssel des Docker-Repositorys hat einen unerwarteten Fingerabdruck (${fpr:-keiner})."
+        fehler "Der Schlüssel des Docker-Repositorys hat einen unerwarteten Fingerabdruck (${fpr:-keiner})." "The key of the Docker repository has an unexpected fingerprint (${fpr:-none})."
     fi
     mv /etc/apt/keyrings/docker.asc.neu /etc/apt/keyrings/docker.asc
     chmod a+r /etc/apt/keyrings/docker.asc
     arch=$(dpkg --print-architecture)
     printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\n' \
         "$arch" "$id" "$codename" >/etc/apt/sources.list.d/docker.list
-    apt-get update -q </dev/null || fehler "apt-get update (Docker-Repository) ist gescheitert."
+    apt-get update -q </dev/null || fehler "apt-get update (Docker-Repository) ist gescheitert." "apt-get update (Docker repository) failed."
     apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin </dev/null \
-        || fehler "Docker lässt sich nicht installieren."
+        || fehler "Docker lässt sich nicht installieren." "Docker cannot be installed."
     systemctl enable --now docker >/dev/null 2>&1 || true
-    docker_bereit || fehler "Docker ist installiert, aber 'docker compose' funktioniert nicht."
+    docker_bereit || fehler "Docker ist installiert, aber 'docker compose' funktioniert nicht." "Docker is installed, but 'docker compose' does not work."
 }
 
 # Docker aus anderer Quelle: Snap und podman-docker nie (auch mit funktionierendem 'docker compose'),
@@ -305,23 +327,23 @@ docker_installieren() {
 fremdes_docker() {
     local gefunden=""
     if command -v snap >/dev/null 2>&1 && snap list docker >/dev/null 2>&1; then
-        gefunden="Docker aus Snap (snap list docker)"
+        gefunden=$(w "Docker aus Snap (snap list docker)" "Docker from Snap (snap list docker)")
     fi
     if paket_installiert podman-docker; then
-        gefunden="${gefunden:+$gefunden, }Paket podman-docker"
+        gefunden="${gefunden:+$gefunden, }$(w "Paket podman-docker" "package podman-docker")"
     fi
     if [ -n "$gefunden" ]; then
-        meldung "Gefunden: $gefunden. Damit läuft die Anlage nicht zuverlässig (Pfade, Rechte, Compose)."
-        meldung "Bitte entfernen (snap remove docker bzw. apt-get remove podman-docker) und install.sh erneut"
-        meldung "starten; es installiert Docker dann aus download.docker.com."
-        fehler "Fremde Docker-Installation: $gefunden. Bitte entfernen."
+        meldung "Gefunden: $gefunden. Damit läuft die Anlage nicht zuverlässig (Pfade, Rechte, Compose)." "Found: $gefunden. The phone system does not run reliably with it (paths, permissions, Compose)."
+        meldung "Bitte entfernen (snap remove docker bzw. apt-get remove podman-docker) und install.sh erneut" "Please remove it (snap remove docker or apt-get remove podman-docker) and start install.sh"
+        meldung "starten; es installiert Docker dann aus download.docker.com." "again; it will then install Docker from download.docker.com."
+        fehler "Fremde Docker-Installation: $gefunden. Bitte entfernen." "Unsupported Docker installation: $gefunden. Please remove it."
     fi
     if paket_installiert docker.io && ! docker_bereit; then
-        meldung "Gefunden: Paket docker.io ohne Compose v2 ('docker compose' fehlt). Bitte entweder"
-        meldung "  - docker.io entfernen (apt-get remove docker.io) und install.sh erneut starten (es installiert"
-        meldung "    Docker dann aus download.docker.com), oder"
-        meldung "  - docker-compose-plugin aus dem offiziellen Docker-Repository einrichten, so dass 'docker compose' geht."
-        fehler "Fremde Docker-Installation: Paket docker.io ohne Compose v2. Bitte entfernen oder docker-compose-plugin einrichten."
+        meldung "Gefunden: Paket docker.io ohne Compose v2 ('docker compose' fehlt). Bitte entweder" "Found: package docker.io without Compose v2 ('docker compose' is missing). Please either"
+        meldung "  - docker.io entfernen (apt-get remove docker.io) und install.sh erneut starten (es installiert" "  - remove docker.io (apt-get remove docker.io) and start install.sh again (it will then install"
+        meldung "    Docker dann aus download.docker.com), oder" "    Docker from download.docker.com), or"
+        meldung "  - docker-compose-plugin aus dem offiziellen Docker-Repository einrichten, so dass 'docker compose' geht." "  - set up docker-compose-plugin from the official Docker repository so that 'docker compose' works."
+        fehler "Fremde Docker-Installation: Paket docker.io ohne Compose v2. Bitte entfernen oder docker-compose-plugin einrichten." "Unsupported Docker installation: package docker.io without Compose v2. Please remove it or set up docker-compose-plugin."
     fi
     return 0
 }
@@ -339,10 +361,10 @@ hilfsprogramme() {
         command -v openssl >/dev/null 2>&1 || fehlt+=(openssl)       # WireGuard-Schlüssel (wg_schluessel)
     fi
     [ "${#fehlt[@]}" -eq 0 ] && return 0
-    meldung "Installiere ${fehlt[*]} …"
-    DEBIAN_FRONTEND=noninteractive apt-get update -q </dev/null || fehler "apt-get update ist gescheitert."
+    meldung "Installiere ${fehlt[*]} …" "Installing ${fehlt[*]} …"
+    DEBIAN_FRONTEND=noninteractive apt-get update -q </dev/null || fehler "apt-get update ist gescheitert." "apt-get update failed."
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q "${fehlt[@]}" </dev/null \
-        || fehler "${fehlt[*]} lässt sich nicht installieren."
+        || fehler "${fehlt[*]} lässt sich nicht installieren." "${fehlt[*]} cannot be installed."
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -398,9 +420,9 @@ bild_da() {
     if [ "$host" = ghcr.io ]; then
         if [ -z "${REGISTRY_TOKEN[$repo]:-}" ]; then
             antwort=$(curl -fsS -A "$UA" --max-time 20 "https://ghcr.io/token?scope=repository:$repo:pull") \
-                || { REGISTRY_FEHLER="kein Token von ghcr.io"; return 2; }
+                || { REGISTRY_FEHLER=$(w "kein Token von ghcr.io" "no token from ghcr.io"); return 2; }
             REGISTRY_TOKEN[$repo]=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])' <<<"$antwort") \
-                || { REGISTRY_FEHLER="unerwartete Token-Antwort von ghcr.io"; return 2; }
+                || { REGISTRY_FEHLER=$(w "unerwartete Token-Antwort von ghcr.io" "unexpected token reply from ghcr.io"); return 2; }
         fi
         kopf+=(-H "Authorization: Bearer ${REGISTRY_TOKEN[$repo]}")
     fi
@@ -409,7 +431,7 @@ bild_da() {
     case "$code" in
         2??) return 0 ;;
         404) return 1 ;;
-        000 | "") REGISTRY_FEHLER="keine Verbindung" ;;
+        000 | "") REGISTRY_FEHLER=$(w "keine Verbindung" "no connection") ;;
         *) REGISTRY_FEHLER="HTTP $code" ;;
     esac
     return 2
@@ -419,8 +441,8 @@ bild_da() {
 waehle_version() {
     local adresse liste sha name rc
     adresse=$(versionen_adresse)
-    meldung "Suche die neueste Version mit allen Images …"
-    liste=$(quelle_holen "$adresse") || fehler "Liste der Versionen nicht erreichbar ($adresse)."
+    meldung "Suche die neueste Version mit allen Images …" "Looking for the latest version with all images …"
+    liste=$(quelle_holen "$adresse") || fehler "Liste der Versionen nicht erreichbar ($adresse)." "List of versions not reachable ($adresse)."
     liste=$(python3 -c '
 import json, re, sys
 daten = json.load(sys.stdin)
@@ -428,29 +450,29 @@ if not isinstance(daten, list):
     sys.exit(1)
 shas = [c.get("sha", "") for c in daten if isinstance(c, dict)]
 print("\n".join([s for s in shas if re.fullmatch(r"[0-9a-f]{40}", s)][:int(sys.argv[1])]))
-' "$HOECHSTENS_COMMITS" <<<"$liste") || fehler "Unerwartete Antwort statt der Liste der Versionen ($adresse)."
+' "$HOECHSTENS_COMMITS" <<<"$liste") || fehler "Unerwartete Antwort statt der Liste der Versionen ($adresse)." "Unexpected reply instead of the list of versions ($adresse)."
     for sha in $liste; do
         for name in "${BILDER[@]}"; do
             rc=0
             bild_da "$name" "$sha" || rc=$?
-            [ "$rc" = 2 ] && fehler "Registry ${IMAGE_PREFIX:-$STANDARD_PREFIX} nicht erreichbar ($REGISTRY_FEHLER bei $name:${sha:0:7}). Später erneut versuchen."
+            [ "$rc" = 2 ] && fehler "Registry ${IMAGE_PREFIX:-$STANDARD_PREFIX} nicht erreichbar ($REGISTRY_FEHLER bei $name:${sha:0:7}). Später erneut versuchen." "Registry ${IMAGE_PREFIX:-$STANDARD_PREFIX} not reachable ($REGISTRY_FEHLER for $name:${sha:0:7}). Try again later."
             if [ "$rc" = 1 ]; then
-                meldung "  ${sha:0:7}: $name fehlt noch"
+                meldung "  ${sha:0:7}: $name fehlt noch" "  ${sha:0:7}: $name is not available yet"
                 continue 2
             fi
         done
         printf '%s\n' "$sha"
         return 0
     done
-    fehler "Keine der letzten $HOECHSTENS_COMMITS Versionen hat alle Images unter ${IMAGE_PREFIX:-$STANDARD_PREFIX}. Später erneut versuchen."
+    fehler "Keine der letzten $HOECHSTENS_COMMITS Versionen hat alle Images unter ${IMAGE_PREFIX:-$STANDARD_PREFIX}. Später erneut versuchen." "None of the last $HOECHSTENS_COMMITS versions has all images under ${IMAGE_PREFIX:-$STANDARD_PREFIX}. Try again later."
 }
 
 # compose_holen <sha> [<adresse>]: Compose-Datei der Version nach <TELRISE_ZIEL>/docker-compose.yml
 compose_holen() {
     local sha=$1 ziel="$TELRISE_ZIEL/docker-compose.yml" adresse=${2:-}
     [ -n "$adresse" ] || adresse=$(compose_adresse "$sha")
-    quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Compose-Datei der Version ${sha:0:7} nicht erreichbar ($adresse)."; }
-    grep -q '^services:' "$ziel.neu" || { rm -f "$ziel.neu"; fehler "Unerwarteter Inhalt statt der Compose-Datei ($adresse)."; }
+    quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Compose-Datei der Version ${sha:0:7} nicht erreichbar ($adresse)." "Compose file of version ${sha:0:7} not reachable ($adresse)."; }
+    grep -q '^services:' "$ziel.neu" || { rm -f "$ziel.neu"; fehler "Unerwarteter Inhalt statt der Compose-Datei ($adresse)." "Unexpected content instead of the Compose file ($adresse)."; }
     chmod 0644 "$ziel.neu"
     mv "$ziel.neu" "$ziel"
 }
@@ -460,8 +482,8 @@ traefik_holen() {
     local sha=$1 ziel="$TELRISE_ZIEL/traefik/traefik.yml" adresse
     adresse=$(traefik_adresse "$sha")
     mkdir -p "$TELRISE_ZIEL/traefik"
-    quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Traefik-Konfiguration der Version ${sha:0:7} nicht erreichbar ($adresse)."; }
-    grep -q '^entryPoints:' "$ziel.neu" || { rm -f "$ziel.neu"; fehler "Unerwarteter Inhalt statt der Traefik-Konfiguration ($adresse)."; }
+    quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Traefik-Konfiguration der Version ${sha:0:7} nicht erreichbar ($adresse)." "Traefik configuration of version ${sha:0:7} not reachable ($adresse)."; }
+    grep -q '^entryPoints:' "$ziel.neu" || { rm -f "$ziel.neu"; fehler "Unerwarteter Inhalt statt der Traefik-Konfiguration ($adresse)." "Unexpected content instead of the Traefik configuration ($adresse)."; }
     chmod 0644 "$ziel.neu"
     mv "$ziel.neu" "$ziel"
 }
@@ -473,7 +495,7 @@ host_ip() {
     local ip
     iproute_noetig ip
     ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)
-    [ -n "$ip" ] || fehler "Keine Standardroute gefunden: Die Adresse des Servers lässt sich nicht bestimmen."
+    [ -n "$ip" ] || fehler "Keine Standardroute gefunden: Die Adresse des Servers lässt sich nicht bestimmen." "No default route found: the address of the server cannot be determined."
     printf '%s\n' "$ip"
 }
 
@@ -516,7 +538,7 @@ freies_netz() {
             return 0
         fi
     done
-    fehler "Kein freies Netz 172.30.x.0/24 gefunden."
+    fehler "Kein freies Netz 172.30.x.0/24 gefunden." "No free network 172.30.x.0/24 found."
 }
 
 geheimnis() {
@@ -545,7 +567,7 @@ env_hat() {
 # Zeile wie agent._wert_schreiben: ohne Hochkommas, wenn nur unkritische Zeichen, sonst in einfachen Hochkommas
 env_zeile() {
     local k=$1 v=$2
-    case "$v" in *$'\n'* | *$'\r'* | *"'"* | *'\') fehler "Ungültiger Wert für $k" ;; esac
+    case "$v" in *$'\n'* | *$'\r'* | *"'"* | *'\') fehler "Ungültiger Wert für $k" "Invalid value for $k" ;; esac
     if [[ $v =~ ^[A-Za-z0-9_.,:/@+%=-]*$ ]]; then
         printf '%s=%s\n' "$k" "$v"
     else
@@ -578,7 +600,7 @@ schreibe_env() {
             # Testhilfe (Traefik aus einer lokalen Registry): nur wenn gesetzt, sonst gilt das feste Tag der Compose-Datei
             TRAEFIK_IMAGE) [ -z "${TRAEFIK_IMAGE:-}" ] || env_zeile "$k" "$TRAEFIK_IMAGE" >>"$neu" ;;
             IMAGE_TAG | HOST_IP | NETZ | SIP_DOMAIN)
-                [ -n "${wert[$k]}" ] || { rm -f "$neu"; fehler "Wert für $k fehlt."; }
+                [ -n "${wert[$k]}" ] || { rm -f "$neu"; fehler "Wert für $k fehlt." "Value for $k is missing."; }
                 env_zeile "$k" "${wert[$k]}" >>"$neu" ;;
             *) env_zeile "$k" "${wert[$k]}" >>"$neu" ;;
         esac
@@ -611,7 +633,7 @@ pruefe_agent_auftrag() {
     [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$PROJEKT" \
         --filter label=com.docker.compose.service=agent 2>/dev/null)" ] || return 0
     grep -Eq '"zustand": "(läuft|wartet)"' "$datei" || return 0
-    fehler "Der Dienste-Agent führt gerade einen Auftrag aus (Update, Zurück oder Sicherung). Bitte das Ende abwarten (Tab Anlage, Karte „Dienste und Updates“) und install.sh dann erneut starten."
+    fehler "Der Dienste-Agent führt gerade einen Auftrag aus (Update, Zurück oder Sicherung). Bitte das Ende abwarten (Tab Anlage, Karte „Dienste und Updates“) und install.sh dann erneut starten." "The service agent is currently running a job (update, rollback or backup). Please wait for it to finish (Phone system tab, “Services and updates” card) and then start install.sh again."
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -635,7 +657,7 @@ einmal_passwort_ablegen() {
     bild="$(env_wert IMAGE_PREFIX)/telrise:$(env_wert IMAGE_TAG)"
     if ! docker volume inspect "$volume" >/dev/null 2>&1; then
         docker volume create --label "com.docker.compose.project=$PROJEKT" --label com.docker.compose.volume=config \
-            "$volume" >/dev/null || fehler "Volume $volume lässt sich nicht anlegen."
+            "$volume" >/dev/null || fehler "Volume $volume lässt sich nicht anlegen." "Volume $volume cannot be created."
     fi
     docker run --rm -i --network none --user 0 -v "$volume:/data/asterisk" --entrypoint sh "$bild" -c '
         set -e
@@ -647,7 +669,7 @@ einmal_passwort_ablegen() {
         chown 10001:10001 "$d" "$d/.einmal-passwort.neu"
         chmod 0640 "$d/.einmal-passwort.neu"
         mv "$d/.einmal-passwort.neu" "$d/einmal-passwort"
-        cat "$d/einmal-passwort"' <<<"$neu" || fehler "Das Einmal-Passwort lässt sich nicht ablegen."
+        cat "$d/einmal-passwort"' <<<"$neu" || fehler "Das Einmal-Passwort lässt sich nicht ablegen." "The one-time password cannot be stored."
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -700,15 +722,21 @@ protokoll_starten() {
     trap protokoll_schliessen EXIT
 }
 
+# Erste Zeile: wie man die andere Sprache bekommt, in dieser Sprache
+sprache_hinweis() {
+    meldung "English: append --sprache en (curl … | sudo bash -s -- … --sprache en)" "Deutsch: --sprache de anhängen (curl … | sudo bash -s -- … --sprache de)"
+}
+
 main() {
     protokoll_starten
-    meldung "== Installation der Anlage, $(date -Iseconds) =="
+    sprache_hinweis
+    meldung "== Installation der Anlage, $(date -Iseconds) ==" "== Installing the phone system, $(date -Iseconds) =="
 
     pruefe_system
     mkdir -p "$TELRISE_ZIEL"
     chmod 0755 "$TELRISE_ZIEL"
     exec 9>"$TELRISE_ZIEL/.install.lock"
-    flock -n 9 || fehler "install.sh läuft bereits (Sperre $TELRISE_ZIEL/.install.lock). Bitte das Ende abwarten."
+    flock -n 9 || fehler "install.sh läuft bereits (Sperre $TELRISE_ZIEL/.install.lock). Bitte das Ende abwarten." "install.sh is already running (lock $TELRISE_ZIEL/.install.lock). Please wait for it to finish."
     pruefe_agent_auftrag
     if [ -f "$TELRISE_ZIEL/.env" ]; then
         pruefe_ressourcen warnen
@@ -724,10 +752,10 @@ main() {
     local tag host netz web_port passwort
     tag=$(env_wert IMAGE_TAG)
     if [ -n "$tag" ]; then
-        meldung "Vorhandene Version: ${tag:0:7} (Updates macht die Verwaltung)."
+        meldung "Vorhandene Version: ${tag:0:7} (Updates macht die Verwaltung)." "Existing version: ${tag:0:7} (updates are done in the web interface)."
     else
         tag=$(waehle_version)
-        meldung "Version: ${tag:0:7}"
+        meldung "Version: ${tag:0:7}" "Version: ${tag:0:7}"
     fi
     [ -f "$TELRISE_ZIEL/docker-compose.yml" ] || compose_holen "$tag"
     if [ -d "$TELRISE_ZIEL/traefik/traefik.yml" ] && [ ! -L "$TELRISE_ZIEL/traefik/traefik.yml" ]; then
@@ -746,43 +774,43 @@ main() {
     schreibe_env "$tag" "$host" "$netz"
     version_schreiben "$tag"
     agent_ordner
-    meldung "Anlage in $TELRISE_ZIEL, Netz $netz.0/24, Adresse $host"
+    meldung "Anlage in $TELRISE_ZIEL, Netz $netz.0/24, Adresse $host" "Phone system in $TELRISE_ZIEL, network $netz.0/24, address $host"
 
-    meldung "Lade die Images …"
-    compose pull || fehler "Die Images lassen sich nicht laden."
+    meldung "Lade die Images …" "Downloading the images …"
+    compose pull || fehler "Die Images lassen sich nicht laden." "The images cannot be downloaded."
     passwort=$(einmal_passwort_ablegen)
-    meldung "Starte die Anlage …"
-    compose up -d --remove-orphans || fehler "Die Anlage lässt sich nicht starten ('docker compose -p $PROJEKT ps' zeigt den Stand)."
+    meldung "Starte die Anlage …" "Starting the phone system …"
+    compose up -d --remove-orphans || fehler "Die Anlage lässt sich nicht starten ('docker compose -p $PROJEKT ps' zeigt den Stand)." "The phone system cannot be started ('docker compose -p $PROJEKT ps' shows the state)."
     if [ "${TRAEFIK_NEU_ERZEUGEN:-0}" = 1 ]; then
-        compose up -d --force-recreate --no-deps traefik || fehler "Traefik lässt sich nicht neu erzeugen ('docker compose -p $PROJEKT logs traefik')."
+        compose up -d --force-recreate --no-deps traefik || fehler "Traefik lässt sich nicht neu erzeugen ('docker compose -p $PROJEKT logs traefik')." "Traefik cannot be recreated ('docker compose -p $PROJEKT logs traefik')."
     fi
     web_port=$(env_wert WEB_PORT)
     web_port=${web_port:-8080}
-    meldung "Warte auf die Verwaltung (höchstens $((GESUND_WARTEN / 60)) min) …"
+    meldung "Warte auf die Verwaltung (höchstens $((GESUND_WARTEN / 60)) min) …" "Waiting for the web interface (at most $((GESUND_WARTEN / 60)) min) …"
     gesund_warten "http://$host:$web_port/healthz" \
-        || fehler "Die Verwaltung antwortet nicht. Protokoll: docker compose -p $PROJEKT logs web. Erneuter Aufruf von install.sh zeigt das Einmal-Passwort wieder."
+        || fehler "Die Verwaltung antwortet nicht. Protokoll: docker compose -p $PROJEKT logs web. Erneuter Aufruf von install.sh zeigt das Einmal-Passwort wieder." "The web interface does not respond. Log: docker compose -p $PROJEKT logs web. Running install.sh again shows the one-time password again."
 
     meldung ""
-    meldung "Die Anlage läuft."
+    meldung "Die Anlage läuft." "The phone system is running."
     if ist_privat "$host"; then
-        meldung "  Verwaltung:    http://$host:$web_port"
+        meldung "  Verwaltung:    http://$host:$web_port" "  Web interface: http://$host:$web_port"
     else
-        meldung "  Verwaltung:    öffentliche Adresse $host – Zugriff per SSH-Tunnel:"
-        meldung "                   ssh -L 8080:$host:$web_port <benutzer>@$host"
-        meldung "                 dann im Browser http://localhost:8080 (Port $web_port in der Firewall des Anbieters"
-        meldung "                 geschlossen lassen; von außen lehnt die Verwaltung ohne HTTPS ab)."
+        meldung "  Verwaltung:    öffentliche Adresse $host – Zugriff per SSH-Tunnel:" "  Web interface: public address $host – access through an SSH tunnel:"
+        meldung "                   ssh -L 8080:$host:$web_port <benutzer>@$host" "                   ssh -L 8080:$host:$web_port <user>@$host"
+        meldung "                 dann im Browser http://localhost:8080 (Port $web_port in der Firewall des Anbieters" "                 then http://localhost:8080 in the browser (keep port $web_port closed in the provider's"
+        meldung "                 geschlossen lassen; von außen lehnt die Verwaltung ohne HTTPS ab)." "                 firewall; from outside, the web interface refuses access without HTTPS)."
     fi
     if [ -n "$passwort" ]; then
-        meldung "  Benutzer:      admin"
-        meldung "  Einmal-Passwort: $passwort  (gilt bis zum Setzen eines eigenen Passworts)"
+        meldung "  Benutzer:      admin" "  User:          admin"
+        meldung "  Einmal-Passwort: $passwort  (gilt bis zum Setzen eines eigenen Passworts)" "  One-time password: $passwort  (valid until you set your own password)"
     else
-        meldung "  Anmeldung mit dem eigenen Passwort (unverändert)."
+        meldung "  Anmeldung mit dem eigenen Passwort (unverändert)." "  Sign in with your own password (unchanged)."
     fi
-    meldung "  Ports für Telefone und Apps (Firewall des Anbieters): TCP/UDP 5062, TCP/UDP 5080, UDP 40000-40399;"
-    meldung "  für Zertifikat und Zugang von außen: TCP 80 und 443 (Traefik); sobald ein Zertifikat da ist"
-    meldung "  TCP 5060 und 5061 (SIP über TCP und TLS) und UDP 5067 (SIP über UDP, am Router UDP 5060 → 5067)."
-    meldung "  Protokoll dieser Installation: $TELRISE_LOG (enthält das Einmal-Passwort)."
-    meldung "  Bitte nach dem ersten Anmelden löschen: rm $TELRISE_LOG"
+    meldung "  Ports für Telefone und Apps (Firewall des Anbieters): TCP/UDP 5062, TCP/UDP 5080, UDP 40000-40399;" "  Ports for phones and apps (provider's firewall): TCP/UDP 5062, TCP/UDP 5080, UDP 40000-40399;"
+    meldung "  für Zertifikat und Zugang von außen: TCP 80 und 443 (Traefik); sobald ein Zertifikat da ist" "  for the certificate and access from outside: TCP 80 and 443 (Traefik); once there is a certificate,"
+    meldung "  TCP 5060 und 5061 (SIP über TCP und TLS) und UDP 5067 (SIP über UDP, am Router UDP 5060 → 5067)." "  TCP 5060 and 5061 (SIP over TCP and TLS) and UDP 5067 (SIP over UDP, on the router UDP 5060 → 5067)."
+    meldung "  Protokoll dieser Installation: $TELRISE_LOG (enthält das Einmal-Passwort)." "  Log of this installation: $TELRISE_LOG (contains the one-time password)."
+    meldung "  Bitte nach dem ersten Anmelden löschen: rm $TELRISE_LOG" "  Please delete it after signing in for the first time: rm $TELRISE_LOG"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -800,7 +828,7 @@ wg_schluessel() {
         if ! openssl genpkey -algorithm X25519 -outform DER 2>/dev/null | tail -c 32 | base64 -w 0 >"$tmp" \
             || [ "$(wc -c <"$tmp")" != 44 ]; then
             rm -f "$tmp"
-            fehler "Der WireGuard-Schlüssel lässt sich nicht erzeugen (openssl)."
+            fehler "Der WireGuard-Schlüssel lässt sich nicht erzeugen (openssl)." "The WireGuard key cannot be created (openssl)."
         fi
         printf '\n' >>"$tmp"
         mv "$tmp" "$ordner/private.key"
@@ -814,7 +842,7 @@ wg_pub() {
     local pub
     pub=$({ printf '\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x6e\x04\x22\x04\x20'; base64 -d <"$1"; } \
         | openssl pkey -inform DER -pubout -outform DER 2>/dev/null | tail -c 32 | base64 -w 0) || true
-    [ "${#pub}" = 44 ] || fehler "Der öffentliche WireGuard-Schlüssel lässt sich nicht berechnen ($1 unbrauchbar?)."
+    [ "${#pub}" = 44 ] || fehler "Der öffentliche WireGuard-Schlüssel lässt sich nicht berechnen ($1 unbrauchbar?)." "The public WireGuard key cannot be calculated ($1 unusable?)."
     printf '%s\n' "$pub"
 }
 
@@ -823,14 +851,14 @@ wg_pub() {
 # öffentlichen Schlüssel aus. Code und Schlüssel stehen nie in argv (printf ist eingebaut, openssl liest stdin).
 vorlaeufiger_schluessel() {
     local ordner=$1 code="" tmp
-    IFS= read -r code || [ -n "$code" ] || fehler "vorlaeufiger_schluessel: kein Code."
+    IFS= read -r code || [ -n "$code" ] || fehler "vorlaeufiger_schluessel: kein Code." "vorlaeufiger_schluessel: no code."
     install -d -m 0700 "$ordner"
     chmod 0700 "$ordner"
     tmp=$(umask 077; mktemp "$ordner/.vorlaeufig.key.XXXXXX")
     if ! { printf '%s\0' "$VORLAEUFIG_PRAEFIX"; printf '%s' "$code"; } | openssl dgst -sha256 -binary 2>/dev/null \
             | base64 -w 0 >"$tmp" || [ "$(wc -c <"$tmp")" != 44 ]; then
         rm -f "$tmp"
-        fehler "Der vorläufige WireGuard-Schlüssel lässt sich nicht ableiten (openssl)."
+        fehler "Der vorläufige WireGuard-Schlüssel lässt sich nicht ableiten (openssl)." "The temporary WireGuard key cannot be derived (openssl)."
     fi
     code=""
     printf '\n' >>"$tmp"
@@ -843,7 +871,9 @@ vorlaeufiger_schluessel() {
 # Tunneladresse des Proxys (privates IPv4-Netz, .2–.254), die Zentrale ist .1 desselben /24 (wie WG_NETZ).
 zentrale_verbindet_pruefen() {
     local wert=$1 muster='^([A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=)@([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$'
-    local hilfe="--zentrale-verbindet erwartet <Schlüssel der Zentrale>@<Tunneladresse>; bitte den Befehl aus der Karte „Standorte“ der Zentrale vollständig kopieren."
+    local hilfe
+    hilfe=$(w "--zentrale-verbindet erwartet <Schlüssel der Zentrale>@<Tunneladresse>; bitte den Befehl aus der Karte „Standorte“ der Zentrale vollständig kopieren." \
+        "--zentrale-verbindet expects <key of the main site>@<tunnel address>; please copy the complete command from the “Sites” card of the main site.")
     local o pub a b c d
     [[ $wert =~ $muster ]] || fehler "$hilfe"
     pub=${BASH_REMATCH[1]} a=${BASH_REMATCH[2]} b=${BASH_REMATCH[3]} c=${BASH_REMATCH[4]} d=${BASH_REMATCH[5]}
@@ -851,16 +881,16 @@ zentrale_verbindet_pruefen() {
         [[ $o =~ ^(0|[1-9][0-9]{0,2})$ ]] && [ "$o" -le 255 ] || fehler "$hilfe"
     done
     if ! { [ "$a" = 10 ] || { [ "$a" = 172 ] && [ "$b" -ge 16 ] && [ "$b" -le 31 ]; } || { [ "$a" = 192 ] && [ "$b" = 168 ]; }; }; then
-        fehler "$hilfe (Die Tunneladresse liegt nicht in einem privaten Netz.)"
+        fehler "$hilfe (Die Tunneladresse liegt nicht in einem privaten Netz.)" "$hilfe (The tunnel address is not in a private network.)"
     fi
-    [ "$d" -ge 2 ] && [ "$d" -le 254 ] || fehler "$hilfe (Die Tunneladresse muss zwischen .2 und .254 liegen.)"
+    [ "$d" -ge 2 ] && [ "$d" -le 254 ] || fehler "$hilfe (Die Tunneladresse muss zwischen .2 und .254 liegen.)" "$hilfe (The tunnel address must be between .2 and .254.)"
     printf '%s %s %s\n' "$pub" "$a.$b.$c.$d" "$a.$b.$c.1"
 }
 
 # standort_vorlaeufig_json <wg_ip> <zentrale_pub> <zentrale_wg_ip>: vorläufige wg/standort.json (0600, ohne Token und
 # Endpunkt) – genug für wg.sh standort (Peer der Zentrale ohne Endpoint, ListenPort 51820)
 standort_vorlaeufig_json() {
-    python3 - "$TELRISE_ZIEL/wg" "$1" "$2" "$3" <<'PY' || fehler "Die vorläufige standort.json lässt sich nicht schreiben."
+    python3 - "$TELRISE_ZIEL/wg" "$1" "$2" "$3" <<'PY' || fehler "Die vorläufige standort.json lässt sich nicht schreiben." "The temporary standort.json cannot be written."
 import json, os, sys
 ordner, wg_ip, pub, zwip = sys.argv[1:5]
 tmp = os.path.join(ordner, ".standort.json.tmp")
@@ -931,9 +961,10 @@ standort_zuruecklegen() {
     for d in wg/standort.json .env docker-compose.yml; do
         [ ! -f "$TELRISE_ZIEL/$d.vorher" ] || mv -f "$TELRISE_ZIEL/$d.vorher" "$TELRISE_ZIEL/$d"
     done
-    local sch=--standort ort="die Karte Standorte"
-    [ "$RAND_MODUS" != 1 ] || { sch=--rand; ort="der Tab Proxy"; }
-    meldung "Die bisherige Kopplung ist wiederhergestellt. 'install.sh $sch' ohne Code startet den Proxy wieder in der bisherigen Version; zum Neukoppeln denselben Befehl erneut starten, solange $ort den Code zeigt."
+    local sch=--standort ort
+    ort=$(w "die Karte Standorte" "the Sites card")
+    [ "$RAND_MODUS" != 1 ] || { sch=--rand; ort=$(w "der Tab Proxy" "the Proxy tab"); }
+    meldung "Die bisherige Kopplung ist wiederhergestellt. 'install.sh $sch' ohne Code startet den Proxy wieder in der bisherigen Version; zum Neukoppeln denselben Befehl erneut starten, solange $ort den Code zeigt." "The previous pairing has been restored. 'install.sh $sch' without a code starts the proxy again in its previous version; to pair again, run the same command again as long as $ort shows the code."
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -979,23 +1010,23 @@ alter_proxy_entfernen() {
         done <<<"$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{println .Name}}{{end}}{{end}}' "$c" 2>/dev/null)"
     done
     meldung ""
-    meldung "Auf diesem Server ist schon ein alter Proxy installiert. Er muss weg, bevor der neue starten kann."
-    meldung "Entfernt werden, nicht rückgängig zu machen:"
-    meldung "  Container: ${ALTER_PROXY[*]}"
-    [ "${#volumes[@]}" = 0 ] || meldung "  Volumes: ${volumes[*]}"
-    [ "$ordner" = 0 ] || meldung "  Ordner: $ALTER_PROXY_ORDNER (Schlüssel und Kopplung)"
-    meldung "  Tunnel telrise-wg des alten Proxys"
-    meldung "Telefone und Leitungen, die über ihn laufen, sind danach getrennt."
-    meldung "Alten Proxy jetzt entfernen? [j/N]"
+    meldung "Auf diesem Server ist schon ein alter Proxy installiert. Er muss weg, bevor der neue starten kann." "An old proxy is already installed on this server. It has to go before the new one can start."
+    meldung "Entfernt werden, nicht rückgängig zu machen:" "The following will be removed and cannot be restored:"
+    meldung "  Container: ${ALTER_PROXY[*]}" "  Containers: ${ALTER_PROXY[*]}"
+    [ "${#volumes[@]}" = 0 ] || meldung "  Volumes: ${volumes[*]}" "  Volumes: ${volumes[*]}"
+    [ "$ordner" = 0 ] || meldung "  Ordner: $ALTER_PROXY_ORDNER (Schlüssel und Kopplung)" "  Folder: $ALTER_PROXY_ORDNER (keys and pairing)"
+    meldung "  Tunnel telrise-wg des alten Proxys" "  Tunnel telrise-wg of the old proxy"
+    meldung "Telefone und Leitungen, die über ihn laufen, sind danach getrennt." "Phones and trunks that use it will then be disconnected."
+    meldung "Alten Proxy jetzt entfernen? [j/N]" "Remove the old proxy now? [y/N]"
     if ! { IFS= read -r antwort <"$ANTWORT_VON"; } 2>/dev/null && [ -z "$antwort" ]; then
-        fehler "Keine Antwort (kein Terminal?). Nichts geändert; bitte den Befehl in einem Terminal auf dem Server starten."
+        fehler "Keine Antwort (kein Terminal?). Nichts geändert; bitte den Befehl in einem Terminal auf dem Server starten." "No answer (no terminal?). Nothing changed; please run the command in a terminal on the server."
     fi
     case "$antwort" in
-        j | J | ja | Ja | JA) ;;
-        *) fehler "Abgebrochen: Der alte Proxy bleibt, nichts geändert. Der Code gilt weiter, solange der Tab Proxy ihn anzeigt." ;;
+        j | J | ja | Ja | JA | y | Y | yes | Yes | YES) ;;
+        *) fehler "Abgebrochen: Der alte Proxy bleibt, nichts geändert. Der Code gilt weiter, solange der Tab Proxy ihn anzeigt." "Cancelled: the old proxy stays, nothing changed. The code remains valid as long as the Proxy tab shows it." ;;
     esac
-    meldung "Entferne den alten Proxy …"
-    docker stop "${ALTER_PROXY[@]}" >/dev/null || fehler "Der alte Proxy lässt sich nicht anhalten."
+    meldung "Entferne den alten Proxy …" "Removing the old proxy …"
+    docker stop "${ALTER_PROXY[@]}" >/dev/null || fehler "Der alte Proxy lässt sich nicht anhalten." "The old proxy cannot be stopped."
     # telrise-wg bleibt beim Anhalten stehen. Löschen nur, wenn es den Schlüssel des alten Proxys trägt (wie unser_if in
     # kamailio/wg.sh); wg und nft gibt es nur in seinem Image.
     for wif in telrise-wg cme-wg; do        # cme-wg: Proxy aus cme-web
@@ -1010,17 +1041,17 @@ alter_proxy_entfernen() {
                     fi
                 done
                 exit 1' sh "$wif" </dev/null >/dev/null 2>&1 \
-            || warnung "Die Schnittstelle $wif gehört nicht zum alten Proxy und bleibt."
+            || warnung "Die Schnittstelle $wif gehört nicht zum alten Proxy und bleibt." "The interface $wif does not belong to the old proxy and stays."
     fi
     done
-    docker rm "${ALTER_PROXY[@]}" >/dev/null || fehler "Die Container des alten Proxys lassen sich nicht entfernen."
+    docker rm "${ALTER_PROXY[@]}" >/dev/null || fehler "Die Container des alten Proxys lassen sich nicht entfernen." "The containers of the old proxy cannot be removed."
     for v in ${volumes[@]+"${volumes[@]}"}; do
-        docker volume rm "$v" >/dev/null || warnung "Das Volume $v lässt sich nicht entfernen."
+        docker volume rm "$v" >/dev/null || warnung "Das Volume $v lässt sich nicht entfernen." "The volume $v cannot be removed."
     done
     [ "$ordner" = 0 ] || rm -rf -- "$ALTER_PROXY_ORDNER"
     ALTER_PROXY=()
-    meldung "Alter Proxy entfernt."
-    [ "$portainer" = 0 ] || warnung "Der alte Proxy kam aus einem anderen Stack: ihn auch in Portainer löschen, sonst startet er dort wieder."
+    meldung "Alter Proxy entfernt." "Old proxy removed."
+    [ "$portainer" = 0 ] || warnung "Der alte Proxy kam aus einem anderen Stack: ihn auch in Portainer löschen, sonst startet er dort wieder." "The old proxy came from another stack: delete it in Portainer as well, otherwise it will start there again."
 }
 
 # Neuester Stand auf main mit telrise-kamailio: nur für den Start von wg vor der Kopplung („Zentrale verbindet“). Die
@@ -1054,8 +1085,8 @@ rand_traefik_holen() {
     local sha=$1 ziel="$TELRISE_ZIEL/traefik/rand.yml" adresse
     adresse=$(rand_traefik_adresse "$sha")
     mkdir -p "$TELRISE_ZIEL/traefik"
-    quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Traefik-Konfiguration des Proxys (Version ${sha:0:7}) nicht erreichbar ($adresse)."; }
-    grep -q '^entryPoints:' "$ziel.neu" || { rm -f "$ziel.neu"; fehler "Unerwarteter Inhalt statt der Traefik-Konfiguration ($adresse)."; }
+    quelle_holen "$adresse" >"$ziel.neu" || { rm -f "$ziel.neu"; fehler "Traefik-Konfiguration des Proxys (Version ${sha:0:7}) nicht erreichbar ($adresse)." "Traefik configuration of the proxy (version ${sha:0:7}) not reachable ($adresse)."; }
+    grep -q '^entryPoints:' "$ziel.neu" || { rm -f "$ziel.neu"; fehler "Unerwarteter Inhalt statt der Traefik-Konfiguration ($adresse)." "Unexpected content instead of the Traefik configuration ($adresse)."; }
     chmod 0644 "$ziel.neu"
     mv "$ziel.neu" "$ziel"
 }
@@ -1079,9 +1110,9 @@ standort_koppeln() {
         [ "$http" = 503 ] || break
         if [ "$SECONDS" -ge "$ende" ]; then
             rm -f "$antwort"
-            fehler "Der Tunnel der Zentrale startet noch, auch nach $KOPPELN_WARTEN s. Bitte install.sh später mit demselben Code erneut starten."
+            fehler "Der Tunnel der Zentrale startet noch, auch nach $KOPPELN_WARTEN s. Bitte install.sh später mit demselben Code erneut starten." "The tunnel of the main site is still starting, even after $KOPPELN_WARTEN s. Please run install.sh again later with the same code."
         fi
-        meldung "Tunnel der Zentrale startet noch, neuer Versuch in $KOPPELN_PAUSE s …"
+        meldung "Tunnel der Zentrale startet noch, neuer Versuch in $KOPPELN_PAUSE s …" "The tunnel of the main site is still starting, trying again in $KOPPELN_PAUSE s …"
         sleep "$KOPPELN_PAUSE"
     done
     if [ "$http" != 200 ]; then
@@ -1095,12 +1126,12 @@ except Exception:
 print(str(e)[:200] if e else "")' "$antwort" 2>/dev/null) || text=""
         rm -f "$antwort"
         case "$http" in
-            000) fehler "Die Zentrale $zentrale ist nicht erreichbar." ;;
-            429) fehler "Kopplung abgelehnt (HTTP 429): ${text:-zu viele Versuche}. Bitte später erneut versuchen." ;;
-            *) fehler "Kopplung abgelehnt (HTTP $http): ${text:-keine Begründung}" ;;
+            000) fehler "Die Zentrale $zentrale ist nicht erreichbar." "The main site $zentrale is not reachable." ;;
+            429) fehler "Kopplung abgelehnt (HTTP 429): ${text:-zu viele Versuche}. Bitte später erneut versuchen." "Pairing refused (HTTP 429): ${text:-too many attempts}. Please try again later." ;;
+            *) fehler "Kopplung abgelehnt (HTTP $http): ${text:-keine Begründung}" "Pairing refused (HTTP $http): ${text:-no reason given}" ;;
         esac
     fi
-    python3 - "$antwort" "$ordner" "$zentrale" "$WG_PORT" "$modus" "$TUNNEL_WEB_PORT" <<'PY' || { rm -f "$antwort" "$ordner/.standort.json.tmp"; : >"$ordner/.code-verbraucht"; fehler "Unerwartete Antwort der Zentrale bei der Kopplung. Der Code ist damit verbraucht: bitte in der Zentrale (Karte Standorte bzw. Tab Proxy) einen neuen Code erzeugen und den neuen Befehl ausführen."; }
+    python3 - "$antwort" "$ordner" "$zentrale" "$WG_PORT" "$modus" "$TUNNEL_WEB_PORT" <<'PY' || { rm -f "$antwort" "$ordner/.standort.json.tmp"; : >"$ordner/.code-verbraucht"; fehler "Unerwartete Antwort der Zentrale bei der Kopplung. Der Code ist damit verbraucht: bitte in der Zentrale (Karte Standorte bzw. Tab Proxy) einen neuen Code erzeugen und den neuen Befehl ausführen." "Unexpected reply from the main site while pairing. The code is now used up: please create a new code in the main site (Sites card or Proxy tab) and run the new command."; }
 import json, os, re, sys
 quelle, ordner, zentrale, wg_port, modus, web_port = sys.argv[1:7]
 try:
@@ -1145,7 +1176,7 @@ PY
 
 # Nicht geheimer Wert aus wg/standort.json (wg_ip, zentrale_wg_ip, sip_domain …), nie der Token
 standort_wert() {
-    [ "$1" != token ] || fehler "standort_wert: Der Token wird nicht ausgegeben."
+    [ "$1" != token ] || fehler "standort_wert: Der Token wird nicht ausgegeben." "standort_wert: the token is never printed."
     python3 -c '
 import json, sys
 try:
@@ -1194,11 +1225,14 @@ standort_main() {
     protokoll_starten
     # karte: wie die Meldungen vor dem Rand (Karte Standorte ohne Anführungszeichen, Tests prüfen den Wortlaut)
     # in_karte: mit Präposition („in der Karte Standorte“ / „im Tab Rand-Proxy“)
-    local was="des Standort-Proxys" art="Standort-Proxy" karte="Karte Standorte" in_karte="in der Karte Standorte" schalter=--standort
+    local was art karte in_karte schalter=--standort
+    was=$(w "des Standort-Proxys" "site proxy") art=$(w "Standort-Proxy" "site proxy")
+    karte=$(w "Karte Standorte" "Sites card") in_karte=$(w "in der Karte Standorte" "in the Sites card")
     if [ "$RAND_MODUS" = 1 ]; then
-        was="des Proxys"; art="Proxy"; karte="Tab Proxy"; in_karte="im Tab Proxy"; schalter=--rand
+        was=$(w "des Proxys" "proxy"); art=$(w "Proxy" "proxy"); karte=$(w "Tab Proxy" "Proxy tab"); in_karte=$(w "im Tab Proxy" "in the Proxy tab"); schalter=--rand
     fi
-    meldung "== Installation $was, $(date -Iseconds) =="
+    sprache_hinweis
+    meldung "== Installation $was, $(date -Iseconds) ==" "== Installing the $was, $(date -Iseconds) =="
     local code="" zentrale="" hat_code=0 tag="" name rc pub start ende lan domain zentrale_ip
     local verbindet="" v_pub="" v_ip="" v_zentrale="" v_eigen="" boot hinweis bilder
     local gesehen_st=0 gesehen_rand=0
@@ -1213,23 +1247,23 @@ standort_main() {
                     *) code=$1; hat_code=1; shift ;;
                 esac ;;
             --zentrale)
-                [ $# -ge 2 ] || fehler "--zentrale braucht die Adresse der Zentrale (https://…)."
+                [ $# -ge 2 ] || fehler "--zentrale braucht die Adresse der Zentrale (https://…)." "--zentrale needs the address of the main site (https://…)."
                 zentrale=$2; shift 2 ;;
             --zentrale-verbindet)
-                [ $# -ge 2 ] && [ -n "$2" ] || fehler "--zentrale-verbindet braucht <Schlüssel der Zentrale>@<Tunneladresse> (Befehl aus der Karte „Standorte“)."
+                [ $# -ge 2 ] && [ -n "$2" ] || fehler "--zentrale-verbindet braucht <Schlüssel der Zentrale>@<Tunneladresse> (Befehl aus der Karte „Standorte“)." "--zentrale-verbindet needs <key of the main site>@<tunnel address> (command from the “Sites” card)."
                 verbindet=$2; shift 2 ;;
-            *) fehler "Unbekanntes Argument. Aufruf: install.sh --standort <Code> --zentrale https://<Name der Zentrale> (oder --zentrale-verbindet <Schlüssel>@<Tunneladresse>)" ;;
+            *) fehler "Unbekanntes Argument. Aufruf: install.sh --standort <Code> --zentrale https://<Name der Zentrale> (oder --zentrale-verbindet <Schlüssel>@<Tunneladresse>)" "Unknown argument. Usage: install.sh --standort <code> --zentrale https://<name of the main site> (or --zentrale-verbindet <key>@<tunnel address>)" ;;
         esac
     done
     if [ "$gesehen_st" = 1 ] && [ "$gesehen_rand" = 1 ]; then
-        fehler "--standort und --rand schließen sich aus: bitte den Befehl aus der Zentrale unverändert nehmen."
+        fehler "--standort und --rand schließen sich aus: bitte den Befehl aus der Zentrale unverändert nehmen." "--standort and --rand exclude each other: please use the command from the main site unchanged."
     fi
     if [ -n "$zentrale" ] && [ -n "$verbindet" ]; then
-        fehler "--zentrale und --zentrale-verbindet schließen sich aus: bitte den Befehl aus der Zentrale ($karte) unverändert nehmen."
+        fehler "--zentrale und --zentrale-verbindet schließen sich aus: bitte den Befehl aus der Zentrale ($karte) unverändert nehmen." "--zentrale and --zentrale-verbindet exclude each other: please use the command from the main site ($karte) unchanged."
     fi
     # Der Rand ist öffentlich, die Zentrale nicht: nur „Zentrale verbindet“
     if [ "$RAND_MODUS" = 1 ] && { [ -n "$zentrale" ] || { [ "$hat_code" = 1 ] && [ -z "$verbindet" ]; }; }; then
-        fehler "Der Proxy braucht --zentrale-verbindet <Schlüssel der Zentrale>@<Tunneladresse> (Befehl aus dem Tab „Proxy“ der Zentrale)."
+        fehler "Der Proxy braucht --zentrale-verbindet <Schlüssel der Zentrale>@<Tunneladresse> (Befehl aus dem Tab „Proxy“ der Zentrale)." "The proxy needs --zentrale-verbindet <key of the main site>@<tunnel address> (command from the “Proxy” tab of the main site)."
     fi
     if [ -n "$verbindet" ]; then
         read -r v_pub v_ip v_zentrale <<<"$(zentrale_verbindet_pruefen "$verbindet")"
@@ -1237,25 +1271,25 @@ standort_main() {
     fi
     if [ -n "$zentrale" ]; then
         [[ $zentrale =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] \
-            || fehler "--zentrale muss die Adresse der Zentrale mit https:// sein (z. B. https://sip.example.de)."
+            || fehler "--zentrale muss die Adresse der Zentrale mit https:// sein (z. B. https://sip.example.de)." "--zentrale must be the address of the main site with https:// (e.g. https://sip.example.com)."
         zentrale=${zentrale%/}
     fi
     if [ "$hat_code" = 1 ]; then
         [[ $code =~ ^[A-Za-z0-9_-]{16,64}$ ]] \
-            || fehler "Ungültiger Code. Bitte den Befehl aus der Karte „Standorte“ der Zentrale vollständig kopieren."
-        [ -n "$zentrale" ] || [ -n "$verbindet" ] || fehler "--zentrale fehlt (https://<Name der Zentrale>)."
+            || fehler "Ungültiger Code. Bitte den Befehl aus der Karte „Standorte“ der Zentrale vollständig kopieren." "Invalid code. Please copy the complete command from the “Sites” card of the main site."
+        [ -n "$zentrale" ] || [ -n "$verbindet" ] || fehler "--zentrale fehlt (https://<Name der Zentrale>)." "--zentrale is missing (https://<name of the main site>)."
     fi
 
     pruefe_system
     mkdir -p "$TELRISE_ZIEL"
     chmod 0755 "$TELRISE_ZIEL"
     exec 9>"$TELRISE_ZIEL/.install.lock"
-    flock -n 9 || fehler "install.sh läuft bereits (Sperre $TELRISE_ZIEL/.install.lock). Bitte das Ende abwarten."
+    flock -n 9 || fehler "install.sh läuft bereits (Sperre $TELRISE_ZIEL/.install.lock). Bitte das Ende abwarten." "install.sh is already running (lock $TELRISE_ZIEL/.install.lock). Please wait for it to finish."
     if [ "$hat_code" = 0 ] && ! standort_gekoppelt; then
         if [ "$RAND_MODUS" = 1 ]; then
-            fehler "Dieser Proxy ist noch nicht gekoppelt: erst koppeln mit install.sh --rand <Code> --zentrale-verbindet <Schlüssel>@<Tunneladresse> (Befehl aus dem Tab „Proxy“ der Zentrale)."
+            fehler "Dieser Proxy ist noch nicht gekoppelt: erst koppeln mit install.sh --rand <Code> --zentrale-verbindet <Schlüssel>@<Tunneladresse> (Befehl aus dem Tab „Proxy“ der Zentrale)." "This proxy is not paired yet: pair it first with install.sh --rand <code> --zentrale-verbindet <key>@<tunnel address> (command from the “Proxy” tab of the main site)."
         fi
-        fehler "Dieser Standort ist noch nicht gekoppelt: erst koppeln mit install.sh --standort <Code> --zentrale https://<Name der Zentrale> (Code aus der Karte „Standorte“ der Zentrale)."
+        fehler "Dieser Standort ist noch nicht gekoppelt: erst koppeln mit install.sh --standort <Code> --zentrale https://<Name der Zentrale> (Code aus der Karte „Standorte“ der Zentrale)." "This site is not paired yet: pair it first with install.sh --standort <code> --zentrale https://<name of the main site> (code from the “Sites” card of the main site)."
     fi
     # Ein liegengebliebener vorläufiger Schlüssel (Abbruch nach der Kopplung) hielte wg auf ihm fest
     rm -f "$TELRISE_ZIEL/wg/vorlaeufig.key" "$TELRISE_ZIEL/wg/.code-verbraucht"
@@ -1307,39 +1341,39 @@ standort_main() {
         boot=$(standort_startversion)
         standort_env "$boot"
         compose_holen "$boot" "$(standort_compose_adresse "$boot")"
-        meldung "Starte den Tunnel (Version ${boot:0:7}), Tunneladresse $v_ip, UDP $WG_PORT …"
-        compose pull wg || fehler "Das Image für den Tunnel lässt sich nicht laden."
+        meldung "Starte den Tunnel (Version ${boot:0:7}), Tunneladresse $v_ip, UDP $WG_PORT …" "Starting the tunnel (version ${boot:0:7}), tunnel address $v_ip, UDP $WG_PORT …"
+        compose pull wg || fehler "Das Image für den Tunnel lässt sich nicht laden." "The image for the tunnel cannot be downloaded."
         start=$(date +%s)
         # immer frisch erzeugen: neue Version, neue standort.json, vorläufiger Schlüssel sofort aktiv
-        compose up -d --no-deps --force-recreate wg || fehler "Der Tunnel lässt sich nicht starten ('docker compose -p $PROJEKT logs wg' zeigt den Grund)."
-        meldung "Warte, bis die Zentrale den Tunnel aufbaut (höchstens $HANDSHAKE_WARTEN s) …"
+        compose up -d --no-deps --force-recreate wg || fehler "Der Tunnel lässt sich nicht starten ('docker compose -p $PROJEKT logs wg' zeigt den Grund)." "The tunnel cannot be started ('docker compose -p $PROJEKT logs wg' shows the reason)."
+        meldung "Warte, bis die Zentrale den Tunnel aufbaut (höchstens $HANDSHAKE_WARTEN s) …" "Waiting for the main site to establish the tunnel (at most $HANDSHAKE_WARTEN s) …"
         ende=$((SECONDS + HANDSHAKE_WARTEN))
         until handshake_da "$v_pub" "$start" "$v_eigen"; do
             if [ "$SECONDS" -ge "$ende" ]; then
-                fehler "Die Zentrale hat den Tunnel nicht aufgebaut: Adresse $in_karte und UDP 51820 zum Proxy prüfen. Der Code gilt weiter, solange die Karte ihn anzeigt; dann install.sh mit demselben Befehl erneut starten. Protokoll: docker compose -p $PROJEKT logs wg"
+                fehler "Die Zentrale hat den Tunnel nicht aufgebaut: Adresse $in_karte und UDP 51820 zum Proxy prüfen. Der Code gilt weiter, solange die Karte ihn anzeigt; dann install.sh mit demselben Befehl erneut starten. Protokoll: docker compose -p $PROJEKT logs wg" "The main site did not establish the tunnel: check the address $in_karte and UDP 51820 to the proxy. The code remains valid as long as it is shown there; then run install.sh again with the same command. Log: docker compose -p $PROJEKT logs wg"
             fi
             sleep "$HANDSHAKE_PAUSE"
         done
         zentrale="http://$v_zentrale:$TUNNEL_WEB_PORT"
-        meldung "Tunnel steht. Kopple durch den Tunnel ($zentrale) …"
+        meldung "Tunnel steht. Kopple durch den Tunnel ($zentrale) …" "Tunnel is up. Pairing through the tunnel ($zentrale) …"
         tag=$(standort_koppeln "$zentrale" "$code" "$pub" verbindet)
         code=""
         standort_sicherung_weg          # neue Kopplung gilt, der alte Token nicht mehr
         rm -f "$TELRISE_ZIEL/wg/vorlaeufig.key"    # wg wechselt im nächsten Takt (≤ 10 s) auf private.key
-        meldung "Gekoppelt: Tunneladresse $(standort_wert wg_ip), Zentrale $(standort_wert zentrale_wg_ip)."
-        [ -n "$tag" ] || fehler "Die Zentrale nennt keine Version (IMAGE_TAG). Bitte an der Zentrale prüfen."
+        meldung "Gekoppelt: Tunneladresse $(standort_wert wg_ip), Zentrale $(standort_wert zentrale_wg_ip)." "Paired: tunnel address $(standort_wert wg_ip), main site $(standort_wert zentrale_wg_ip)."
+        [ -n "$tag" ] || fehler "Die Zentrale nennt keine Version (IMAGE_TAG). Bitte an der Zentrale prüfen." "The main site does not state a version (IMAGE_TAG). Please check there."
     elif [ "$hat_code" = 1 ]; then
-        meldung "Kopple mit der Zentrale $zentrale …"
+        meldung "Kopple mit der Zentrale $zentrale …" "Pairing with the main site $zentrale …"
         tag=$(standort_koppeln "$zentrale" "$code" "$pub")
         code=""
-        meldung "Gekoppelt: Tunneladresse $(standort_wert wg_ip), Zentrale $(standort_wert zentrale_wg_ip)."
+        meldung "Gekoppelt: Tunneladresse $(standort_wert wg_ip), Zentrale $(standort_wert zentrale_wg_ip)." "Paired: tunnel address $(standort_wert wg_ip), main site $(standort_wert zentrale_wg_ip)."
         [ -n "$tag" ] || tag=$(env_wert IMAGE_TAG)
-        [ -n "$tag" ] || fehler "Die Zentrale nennt keine Version (IMAGE_TAG). Bitte an der Zentrale prüfen."
+        [ -n "$tag" ] || fehler "Die Zentrale nennt keine Version (IMAGE_TAG). Bitte an der Zentrale prüfen." "The main site does not state a version (IMAGE_TAG). Please check there."
     else
         tag=$(abruf_version)
         [ -n "$tag" ] || tag=$(env_wert IMAGE_TAG)
-        [ -n "$tag" ] || fehler "Keine Version bekannt: bitte neu koppeln (Code aus der Karte „Standorte“ der Zentrale)."
-        meldung "Vorhandene Kopplung, Version der Zentrale: ${tag:0:7}"
+        [ -n "$tag" ] || fehler "Keine Version bekannt: bitte neu koppeln (Code aus der Karte „Standorte“ der Zentrale)." "No version known: please pair again (code from the “Sites” card of the main site)."
+        meldung "Vorhandene Kopplung, Version der Zentrale: ${tag:0:7}" "Existing pairing, version of the main site: ${tag:0:7}"
     fi
     standort_env "$tag"         # gleich nach der Kopplung: ein erneuter Aufruf ohne Code kennt dann die Version
     bilder=(telrise-kamailio telrise-rtpengine)
@@ -1347,29 +1381,30 @@ standort_main() {
     for name in "${bilder[@]}"; do
         rc=0
         bild_da "$name" "$tag" || rc=$?
-        [ "$rc" != 2 ] || fehler "Registry $IMAGE_PREFIX nicht erreichbar ($REGISTRY_FEHLER bei $name:${tag:0:7}). Später erneut versuchen."
-        [ "$rc" != 1 ] || fehler "Das Image $name:${tag:0:7} gibt es nicht unter $IMAGE_PREFIX. Läuft an der Zentrale eine veröffentlichte Version?"
+        [ "$rc" != 2 ] || fehler "Registry $IMAGE_PREFIX nicht erreichbar ($REGISTRY_FEHLER bei $name:${tag:0:7}). Später erneut versuchen." "Registry $IMAGE_PREFIX not reachable ($REGISTRY_FEHLER for $name:${tag:0:7}). Try again later."
+        [ "$rc" != 1 ] || fehler "Das Image $name:${tag:0:7} gibt es nicht unter $IMAGE_PREFIX. Läuft an der Zentrale eine veröffentlichte Version?" "The image $name:${tag:0:7} does not exist under $IMAGE_PREFIX. Is the main site running a published version?"
     done
     compose_holen "$tag" "$(standort_compose_adresse "$tag")"
     [ "$RAND_MODUS" != 1 ] || rand_traefik_holen "$tag"
-    meldung "$art in $TELRISE_ZIEL, Version ${tag:0:7}"
+    meldung "$art in $TELRISE_ZIEL, Version ${tag:0:7}" "Installed the $art in $TELRISE_ZIEL, version ${tag:0:7}"
 
-    meldung "Lade die Images …"
-    compose pull || fehler "Die Images lassen sich nicht laden."
+    meldung "Lade die Images …" "Downloading the images …"
+    compose pull || fehler "Die Images lassen sich nicht laden." "The images cannot be downloaded."
     start=$(date +%s)
-    meldung "Starte den $art …"
-    compose up -d --remove-orphans || fehler "Der $art lässt sich nicht starten ('docker compose -p $PROJEKT ps' zeigt den Stand)."
+    meldung "Starte den $art …" "Starting the $art …"
+    compose up -d --remove-orphans || fehler "Der $art lässt sich nicht starten ('docker compose -p $PROJEKT ps' zeigt den Stand)." "The $art cannot be started ('docker compose -p $PROJEKT ps' shows the state)."
     zentrale_ip=$(standort_wert zentrale_wg_ip)
     if [ -z "$(standort_wert endpunkt)" ]; then
-        hinweis="Die Zentrale baut den Tunnel auf: Adresse $in_karte und UDP 51820 zum Proxy prüfen."
+        hinweis=$(w "Die Zentrale baut den Tunnel auf: Adresse $in_karte und UDP 51820 zum Proxy prüfen." \
+            "The main site establishes the tunnel: check the address $in_karte and UDP 51820 to the proxy.")
     else
-        hinweis="An der Zentrale muss UDP 51820 von außen erreichbar sein."
+        hinweis=$(w "An der Zentrale muss UDP 51820 von außen erreichbar sein." "UDP 51820 must be reachable from outside at the main site.")
     fi
-    meldung "Warte auf den Tunnel zur Zentrale ($zentrale_ip) und den ersten Abruf (höchstens $STANDORT_WARTEN s) …"
+    meldung "Warte auf den Tunnel zur Zentrale ($zentrale_ip) und den ersten Abruf (höchstens $STANDORT_WARTEN s) …" "Waiting for the tunnel to the main site ($zentrale_ip) and the first data download (at most $STANDORT_WARTEN s) …"
     ende=$((SECONDS + STANDORT_WARTEN))
     until standort_bereit "$zentrale_ip" "$start"; do
         if [ "$SECONDS" -ge "$ende" ]; then
-            fehler "Der Tunnel zur Zentrale steht nicht (kein Ping an $zentrale_ip oder kein Abruf der Standortdaten). $hinweis Protokoll: docker compose -p $PROJEKT logs wg. Ein erneuter Aufruf von install.sh $schalter repariert."
+            fehler "Der Tunnel zur Zentrale steht nicht (kein Ping an $zentrale_ip oder kein Abruf der Standortdaten). $hinweis Protokoll: docker compose -p $PROJEKT logs wg. Ein erneuter Aufruf von install.sh $schalter repariert." "The tunnel to the main site is not up (no ping to $zentrale_ip or no download of the site data). $hinweis Log: docker compose -p $PROJEKT logs wg. Running install.sh $schalter again repairs it."
         fi
         sleep "$STANDORT_PAUSE"
     done
@@ -1378,18 +1413,18 @@ standort_main() {
         lan=$(env_wert RAND_OEFFENTLICH)
         [ -n "$lan" ] || lan=$(host_ip)
         meldung ""
-        meldung "Der Proxy läuft, der Tunnel zur Zentrale steht."
-        meldung "Von außen erreichbar sein müssen: TCP 80, 443, 5060, 5061 und UDP 5060, 51820, 40000-40199 an $lan."
-        meldung "  Protokoll dieser Installation: $TELRISE_LOG"
+        meldung "Der Proxy läuft, der Tunnel zur Zentrale steht." "The proxy is running, the tunnel to the main site is up."
+        meldung "Von außen erreichbar sein müssen: TCP 80, 443, 5060, 5061 und UDP 5060, 51820, 40000-40199 an $lan." "Must be reachable from outside: TCP 80, 443, 5060, 5061 and UDP 5060, 51820, 40000-40199 at $lan."
+        meldung "  Protokoll dieser Installation: $TELRISE_LOG" "  Log of this installation: $TELRISE_LOG"
         return 0
     fi
     lan=$(env_wert LAN_IP)
     [ -n "$lan" ] || lan=$(host_ip)
     domain=$(standort_wert sip_domain)
     meldung ""
-    meldung "Der Standort-Proxy läuft, der Tunnel zur Zentrale steht."
-    meldung "Telefone am Standort: Server $lan:5060, Domain ${domain:-wie an der Zentrale}, Zugangsdaten wie an der Zentrale."
-    meldung "  Protokoll dieser Installation: $TELRISE_LOG"
+    meldung "Der Standort-Proxy läuft, der Tunnel zur Zentrale steht." "The site proxy is running, the tunnel to the main site is up."
+    meldung "Telefone am Standort: Server $lan:5060, Domain ${domain:-wie an der Zentrale}, Zugangsdaten wie an der Zentrale." "Phones at the site: server $lan:5060, domain ${domain:-as at the main site}, credentials as at the main site."
+    meldung "  Protokoll dieser Installation: $TELRISE_LOG" "  Log of this installation: $TELRISE_LOG"
 }
 
 NUR_ERLAUBT=(pruefe_system pruefe_ressourcen pruefe_ports waehle_version schreibe_env einmal_passwort freies_netz
@@ -1405,7 +1440,7 @@ if [ "${1:-}" = --nur ]; then
             exit 0
         fi
     done
-    fehler "Unbekannte Funktion: $f"
+    fehler "Unbekannte Funktion: $f" "Unknown function: $f"
 fi
 if [ "$STANDORT_MODUS" = 1 ]; then
     standort_main "$@"

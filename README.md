@@ -42,6 +42,9 @@ Ein Befehl richtet die Anlage auf einem leeren Server ein:
 curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash
 ```
 
+Das Skript spricht Deutsch, wenn der Server auf Deutsch eingestellt ist, sonst Englisch; wählen lässt sich die Sprache mit
+`… | sudo bash -s -- --sprache de` (oder `en`).
+
 **Voraussetzungen:** Debian 12 oder 13, Ubuntu 22.04 oder 24.04, x86-64, mindestens 2 GB RAM, 10 GB frei unter `/opt`.
 Docker aus der Distribution (`docker.io`) ohne Compose v2, Snap-Docker und `podman-docker` lehnt das Skript ab und nennt,
 was zu entfernen ist. Ohne Docker holt es Docker CE aus dem offiziellen Repository.

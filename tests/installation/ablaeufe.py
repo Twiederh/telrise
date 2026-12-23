@@ -42,6 +42,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+os.environ["TELRISE_SPRACHE"] = "de"       # die Prüfungen vergleichen die deutschen Meldungen von install.sh
 ZIEL = Path("/opt/telrise")
 QUELLE = ZIEL / "quelle"          # unter TELRISE_ZIEL: der Agent sieht den Ordner unter demselben Pfad
 ALT, NEU, KAPUTT = os.environ["ALT"], os.environ["NEU"], os.environ["KAPUTT"]

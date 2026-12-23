@@ -27,7 +27,7 @@ def attrappe(name, inhalt):
 
 
 def lauf(*args, **umgebung):
-    env = {"PATH": f"{ATTRAPPEN}:/usr/local/bin:/usr/bin:/bin", "HOME": str(TMP), "TELRISE_PRUEFUNG_ARCH": "0",
+    env = {"PATH": f"{ATTRAPPEN}:/usr/local/bin:/usr/bin:/bin", "HOME": str(TMP), "TELRISE_SPRACHE": "de", "TELRISE_PRUEFUNG_ARCH": "0",
            "TELRISE_ZIEL": str(TMP / "ziel")}
     env.update({k: str(v) for k, v in umgebung.items()})
     return subprocess.run(["bash", str(SKRIPT), "--nur", *args], capture_output=True, text=True, env=env, timeout=60)
@@ -396,7 +396,7 @@ haupt = dict(TELRISE_ZIEL=TMP / "anlage", TELRISE_QUELLE=quelle_v, FAKE_REG=reg,
 
 
 def haupt_lauf(**mehr):
-    env = {"PATH": f"{ATTRAPPEN}:/usr/local/bin:/usr/bin:/bin", "HOME": str(TMP)}
+    env = {"PATH": f"{ATTRAPPEN}:/usr/local/bin:/usr/bin:/bin", "HOME": str(TMP), "TELRISE_SPRACHE": "de"}
     env.update({k: str(v) for k, v in {**haupt, **mehr}.items()})
     return subprocess.run(["bash", str(SKRIPT)], capture_output=True, text=True, env=env, timeout=60)
 
@@ -762,7 +762,7 @@ st = dict(TELRISE_ZIEL=st_ziel, TELRISE_QUELLE=st_quelle, FAKE_REG=reg, CURL_LOG
 
 
 def st_lauf(*args, **mehr):
-    env = {"PATH": f"{ATTRAPPEN}:/usr/local/bin:/usr/bin:/bin", "HOME": str(TMP)}
+    env = {"PATH": f"{ATTRAPPEN}:/usr/local/bin:/usr/bin:/bin", "HOME": str(TMP), "TELRISE_SPRACHE": "de"}
     env.update({k: str(v) for k, v in {**st, **mehr}.items()})
     for k in ("CURL_LOG", "DOCKER_LOG", "KOPPELN_KOERPER"):
         Path(env[k]).write_text("")
@@ -879,7 +879,7 @@ import hashlib
 v_ordner = TMP / "st-vorlaeufig" / "wg"
 r = subprocess.run(["bash", str(SKRIPT), "--nur", "vorlaeufiger_schluessel", str(v_ordner)], input=VCODE + "\n",
                    capture_output=True, text=True, timeout=60,
-                   env={"PATH": f"{ATTRAPPEN}:/usr/local/bin:/usr/bin:/bin", "HOME": str(TMP), "TELRISE_ZIEL": str(TMP / "ziel")})
+                   env={"PATH": f"{ATTRAPPEN}:/usr/local/bin:/usr/bin:/bin", "HOME": str(TMP), "TELRISE_SPRACHE": "de", "TELRISE_ZIEL": str(TMP / "ziel")})
 vk = v_ordner / "vorlaeufig.key"
 check(r.returncode == 0 and r.stdout.strip() == VPUB, f"vorlaeufiger_schluessel: Testvektor ({r.stdout!r}, {r.stderr.strip()})")
 erwartet_vk = base64.b64encode(hashlib.sha256(b"telrise-standort-vorlaeufig\0" + VCODE.encode()).digest()).decode()
@@ -1196,5 +1196,30 @@ check(r.returncode == 0 and "in Portainer löschen" in aus and "rm telrise-rand-
       f"--rand, alter Proxy aus Portainer: entfernt mit Hinweis ({aus[-400:]})")
 r, aus, dlog, alt_ziel = alt_lauf("eigener", None, alte=f"telrise-rand-kamailio|{TMP / 'rand-alt-eigener'}")
 check(r.returncode == 0 and "Alten Proxy" not in aus, f"--rand: der eigene Stack gilt nicht als alter Proxy ({aus[-400:]})")
+
+# --- Sprache --------------------------------------------------------------------------------------------------
+quelltext = SKRIPT.read_text(encoding="utf-8")
+ohne = [z.strip()[:90] for z in quelltext.splitlines()
+        if re.search(r'(?<![\w-])(meldung|fehler|warnung|\$mangel) "', z) and not z.lstrip().startswith("#")
+        and not re.search(r'(meldung ""|fehler "\$hilfe"|" "[^"]*)', z)]
+check(not ohne, f"Sprache: jede Meldung hat einen englischen Text ({ohne})")
+
+
+def sprache(*args, **umgebung):
+    env = {"PATH": f"{ATTRAPPEN}:/usr/local/bin:/usr/bin:/bin", "HOME": str(TMP), "TELRISE_ZIEL": str(TMP / "ziel"),
+           "TELRISE_OS_RELEASE": str(TMP / "gibtsnicht"), **umgebung}
+    return subprocess.run(["bash", str(SKRIPT), *args], capture_output=True, text=True, env=env, timeout=60).stderr
+
+
+PS = ("--nur", "pruefe_system")
+for was, aus, englisch in (("ohne Angabe", sprache(*PS), True), ("LANG=C.UTF-8", sprache(*PS, LANG="C.UTF-8"), True),
+                           ("LANG=de_DE.UTF-8", sprache(*PS, LANG="de_DE.UTF-8"), False),
+                           ("LC_ALL vor LANG", sprache(*PS, LANG="de_DE.UTF-8", LC_ALL="en_US.UTF-8"), True),
+                           ("TELRISE_SPRACHE=de", sprache(*PS, TELRISE_SPRACHE="de"), False),
+                           ("--sprache de vorn", sprache("--sprache", "de", *PS), False),
+                           ("--sprache en hinten", sprache(*PS, "--sprache", "en", LANG="de_DE.UTF-8"), True),
+                           ("--lang=de", sprache("--lang=de", *PS), False)):
+    check(("ERROR: " in aus and "unknown system" in aus) if englisch else ("FEHLER: " in aus and "unbekanntes System" in aus),
+          f"Sprache: {was} → {'englisch' if englisch else 'deutsch'} ({aus.strip()})")
 
 print("alle Prüfungen bestanden")

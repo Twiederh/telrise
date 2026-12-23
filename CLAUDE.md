@@ -1,7 +1,7 @@
 # CLAUDE.md – telrise / Telrise Softphone
 
 Weboberfläche und Dienste rund um eine Cisco CME (Call Manager Express) plus das eigene Softphone „Telrise Softphone“ (iOS + macOS).
-Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages). Alles für Benutzer zweisprachig: Weboberfläche über `static/sprachen/en.json`, zu jeder `README.md`, `NEUES.md` und `VERSION-TEXT.md` gehört eine `….en.md`, beide zusammen ändern.
+Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages). Alles für Benutzer zweisprachig: Weboberfläche über `static/sprachen/en.json`, zu jeder `README.md`, `NEUES.md` und `VERSION-TEXT.md` gehört eine `….en.md`, beide zusammen ändern; in `install.sh` jede Meldung als Paar (`meldung "deutsch" "english"`, sonst `$(w "…" "…")`).
 
 ## Arbeitsregeln
 

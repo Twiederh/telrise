@@ -18,6 +18,7 @@ import sys
 import time
 from pathlib import Path
 
+os.environ["TELRISE_SPRACHE"] = "de"       # die Prüfungen vergleichen die deutschen Meldungen von install.sh
 ZIEL = Path("/opt/telrise-standort")
 QUELLE = Path("/srv/quelle-standort")
 LOG = Path("/var/log/telrise-standort-install.log")
