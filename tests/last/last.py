@@ -1,12 +1,17 @@
 """Lastgenerator für die Anlage ohne CME (tests/last/los.sh): viele Tischtelefone über UDP mit Digest, BLF-Abos und
-Gesprächen mit echtem RTP (G.711 A-law, 50 Pakete je s und Richtung). Nur Standardbibliothek.
+Gesprächen mit echtem RTP (G.711 A-law, 50 Pakete je s und Richtung). Nur Standardbibliothek, für Softphones (APPS)
+zusätzlich python3-cryptography: Sie melden sich über TCP an, sprechen SRTP und halten eine Ereignisverbindung offen.
+Läuft im Docker-Netz der Testanlage (los.sh) oder auf einem anderen Rechner (ICH_IP, server.sh auf dem Server).
 
 Jeder Prozess bedient seine Telefone in einer Schleife (selectors), der Hauptprozess verteilt Anrufe und wertet aus.
 Alle Prozesse laufen auf einem Rechner, ihre Uhren (time.time) sind deshalb vergleichbar.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import heapq
+import hmac
 import itertools
 import json
 import multiprocessing as mp
@@ -14,10 +19,12 @@ import multiprocessing.connection
 import os
 import random
 import re
+import resource
 import secrets
 import selectors
 import socket
 import struct
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -25,6 +32,8 @@ import urllib.request
 from sipclient import _addr, _tag, _uri, digest_response, parse_message
 
 HOST_IP, DOMAIN = os.environ["HOST_IP"], os.environ["SIP_DOMAIN"]
+ICH = os.environ.get("ICH_IP") or HOST_IP        # eigene Adresse des Generators
+APPS = int(os.environ.get("APPS", "0"))          # so viele der Telefone sind Softphones
 SERVER = (HOST_IP, 5062)
 WEB = f"http://{HOST_IP}:8080"
 TELEFONE, BLF = int(os.environ["TELEFONE"]), int(os.environ["BLF"])
@@ -33,10 +42,12 @@ RATE, HALTEN = float(os.environ["RATE"]), float(os.environ["HALTEN"])
 EXTERN, VIDEO, PROZESSE = int(os.environ["EXTERN"]), os.environ["VIDEO"] == "1", int(os.environ["PROZESSE"])
 RTPE_VON, RTPE_BIS = (int(x) for x in os.environ["RTPE_PORTS"].split("-"))
 ABO_RATE = float(os.environ["ABO_RATE"])
+START = int(os.environ.get("START", "1001"))   # erste Nummer (mehrere Läufe an derselben Anlage)
 KLINGELN = 2.0             # s bis zum Annehmen
 AMT_NR = "+49302799900"    # nimmt an und schickt den Ton zurück (tests/anlage/amt)
 EIGENE_NR = "+4961821111"
 TON = bytes([0x77]) * 160
+ERGEBNIS = os.environ.get("ERGEBNIS", "/ergebnis")
 
 
 # ---------------------------------------------------------------- Telefone (je Prozess)
@@ -49,12 +60,58 @@ def binden() -> socket.socket:
         p = PORTS[0]
         PORTS[0] = p + PORTS[2] if p + PORTS[2] < PORTS[1] else 10000 + p % PORTS[2]
         try:
-            s.bind((HOST_IP, p))
+            s.bind((ICH, p))
             s.setblocking(False)
             return s
         except OSError:
             pass
     raise RuntimeError("kein freier Port für den Lastgenerator")
+
+
+class Tcp:
+    """TCP-Verbindung eines Softphones zu Kamailio, benutzbar wie der UDP-Socket (sendto, recvfrom je Nachricht)"""
+    def __init__(self):
+        self.s = socket.create_connection(SERVER, 10, (ICH, 0))
+        self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.s.setblocking(False)
+        self.puffer = b""
+        self.fileno, self.getsockname = self.s.fileno, self.s.getsockname
+
+    def sendto(self, roh: bytes, addr) -> None:
+        self.s.send(roh)
+
+    def recvfrom(self, n: int):
+        while True:
+            self.puffer = self.puffer.lstrip(b"\r\n")
+            kopf, trenner, rest = self.puffer.partition(b"\r\n\r\n")
+            if trenner:
+                l = re.search(rb"(?im)^(?:content-length|l)\s*:\s*(\d+)", kopf)
+                laenge = int(l.group(1)) if l else 0
+                if len(rest) >= laenge:
+                    self.puffer = rest[laenge:]
+                    return kopf + trenner + rest[:laenge], SERVER
+            d = self.s.recv(65536)                         # BlockingIOError: nichts mehr da
+            if not d:
+                raise OSError("Verbindung beendet")
+            self.puffer += d
+
+
+class Srtp:
+    """AES_CM_128_HMAC_SHA1_80 für eine Richtung (RFC 3711), Folgenummern ab 0, kurze Gespräche (ROC 0)"""
+    def __init__(self, schluessel: bytes):
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        self.neu = lambda k, iv: Cipher(algorithms.AES(k), modes.CTR(iv)).encryptor()
+        k, salz = schluessel[:16], int.from_bytes(schluessel[16:30], "big")
+        ab = lambda label, n: self.neu(k, ((salz ^ label << 48) << 16).to_bytes(16, "big")).update(bytes(n))
+        self.k, self.a, self.salz = ab(0, 16), ab(1, 20), int.from_bytes(ab(2, 14), "big")
+
+    def packen(self, kopf: bytes, ton: bytes, ssrc: int, seq: int) -> bytes:
+        iv = (self.salz << 16) ^ (ssrc << 64) ^ (seq << 16)
+        p = kopf + self.neu(self.k, iv.to_bytes(16, "big")).update(ton)
+        return p + hmac.new(self.a, p + b"\0\0\0\0", hashlib.sha1).digest()[:10]
+
+    def echt(self, p: bytes) -> bool:
+        return hmac.compare_digest(hmac.new(self.a, p[:-10] + b"\0\0\0\0", hashlib.sha1).digest()[:10], p[-10:])
 
 
 class Ruf:
@@ -68,13 +125,18 @@ class Ruf:
         self.rtp = binden()
         self.seq, self.ssrc = 0, secrets.randbits(32)
         self.rein, self.letztes, self.luecke = 0, 0.0, 0.0
+        self.geheim, self.zeile, self.raus, self.herein, self.falsch = secrets.token_bytes(30), "1", None, None, 0
+        if tel.app:
+            self.raus = Srtp(self.geheim)
 
 
 class Tel:
-    def __init__(self, name: str, nr: str, pw: str):
-        self.name, self.nr, self.pw = name, nr, pw
-        self.sock = binden()
+    def __init__(self, name: str, nr: str, pw: str, app: bool = False):
+        self.name, self.nr, self.pw, self.app = name, nr, pw, app
+        self.sock = Tcp() if app else binden()
         self.port = self.sock.getsockname()[1]
+        self.via = "TCP" if app else "UDP"
+        self.kontakt = f"<sip:{nr}@{ICH}:{self.port}" + (";transport=tcp;telrise-srtp=1>" if app else ">")
         self.regcid, self.rufe = secrets.token_hex(8), {}
 
 
@@ -98,9 +160,9 @@ class Arbeiter:
 
     def anfrage(self, t: Tel, methode, uri, frm, to, cid, cseq, cb, extra=(), body="", addr=SERVER, auth=True, frist=32.0):
         br = "z9hG4bK" + secrets.token_hex(8)
-        kopf = [f"{methode} {uri} SIP/2.0", f"Via: SIP/2.0/UDP {HOST_IP}:{t.port};branch={br};rport", "Max-Forwards: 70",
+        kopf = [f"{methode} {uri} SIP/2.0", f"Via: SIP/2.0/{t.via} {ICH}:{t.port};branch={br};rport", "Max-Forwards: 70",
                 f"From: {frm}", f"To: {to}", f"Call-ID: {cid}", f"CSeq: {cseq} {methode}",
-                f"Contact: <sip:{t.nr}@{HOST_IP}:{t.port}>", "User-Agent: lasttest", *extra]
+                f"Contact: {t.kontakt}", "User-Agent: lasttest", *extra]
         if body:
             kopf.append("Content-Type: application/sdp")
         roh = ("\r\n".join(kopf + [f"Content-Length: {len(body)}", "", ""]) + body).encode()
@@ -124,7 +186,7 @@ class Arbeiter:
         if time.monotonic() > x["bis"]:
             del self.trans[br]
             return x["cb"](None)
-        if not x["ruhig"]:
+        if not x["ruhig"] and not x["t"].app:
             self.wiederholt += 1
             self.senden(x["t"].sock, x["roh"], x["addr"])
             x["warten"] = min(x["warten"] * 2, 4)
@@ -148,7 +210,7 @@ class Arbeiter:
         del self.trans[br.group(1)]
         methode, uri, frm, to, cid, cseq, extra, body, addr, auth, frist = x["neu"]
         if methode == "INVITE" and m.status >= 300:
-            ack = "\r\n".join([f"ACK {uri} SIP/2.0", f"Via: SIP/2.0/UDP {HOST_IP}:{t.port};branch={br.group(1)};rport",
+            ack = "\r\n".join([f"ACK {uri} SIP/2.0", f"Via: SIP/2.0/{t.via} {ICH}:{t.port};branch={br.group(1)};rport",
                                "Max-Forwards: 70", f"From: {frm}", f"To: {m.header('to')}", f"Call-ID: {cid}",
                                f"CSeq: {cseq} ACK", "Content-Length: 0", "", ""])
             self.senden(t.sock, ack.encode(), addr)
@@ -181,8 +243,10 @@ class Arbeiter:
     # ---- Gespräche
     def sdp(self, r: Ruf) -> str:
         p = r.rtp.getsockname()[1]
-        z = ["v=0", f"o=- {p} {p} IN IP4 {HOST_IP}", "s=-", f"c=IN IP4 {HOST_IP}", "t=0 0", f"m=audio {p} RTP/AVP 8 101",
+        z = ["v=0", f"o=- {p} {p} IN IP4 {ICH}", "s=-", f"c=IN IP4 {ICH}", "t=0 0", f"m=audio {p} RTP/{'S' * r.tel.app}AVP 8 101",
              "a=rtpmap:8 PCMA/8000", "a=rtpmap:101 telephone-event/8000", "a=ptime:20", "a=sendrecv"]
+        if r.tel.app:
+            z.append(f"a=crypto:{r.zeile} AES_CM_128_HMAC_SHA1_80 inline:{base64.b64encode(r.geheim).decode()}")
         if VIDEO:          # nur ausgehandelt, es fließt kein Bild (belegt aber die Ports)
             z += ["m=video 9 RTP/AVP 97", "a=rtpmap:97 H264/90000", "a=fmtp:97 profile-level-id=42801F;packetization-mode=1", "a=sendrecv"]
         return "\r\n".join(z + [""])
@@ -191,6 +255,9 @@ class Arbeiter:
         c, p = re.search(r"^c=IN IP4 (\S+)", body, re.M), re.search(r"^m=audio (\d+)", body, re.M)
         if c and p:
             r.rtp_ziel = (c.group(1), int(p.group(1)))
+        k = re.search(r"^a=crypto:(\d+) AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", body, re.M)
+        if r.tel.app and k:
+            r.zeile, r.herein = k.group(1), Srtp(base64.b64decode(k.group(2)))
 
     def steht(self, r: Ruf) -> None:
         if r.steht or r.ende:
@@ -226,7 +293,7 @@ class Arbeiter:
             r.routen = list(reversed([x.strip() for v in m.all("record-route") for x in re.split(r",\s*(?=<)", v)]))
             self.medien(r, m.body)
             hop = _addr(_uri(r.routen[0]) if r.routen else r.ziel)
-            ack = "\r\n".join([f"ACK {r.ziel} SIP/2.0", f"Via: SIP/2.0/UDP {HOST_IP}:{t.port};branch=z9hG4bK{secrets.token_hex(8)};rport",
+            ack = "\r\n".join([f"ACK {r.ziel} SIP/2.0", f"Via: SIP/2.0/{t.via} {ICH}:{t.port};branch=z9hG4bK{secrets.token_hex(8)};rport",
                                "Max-Forwards: 70", *[f"Route: {x}" for x in r.routen], f"From: {r.lokal};tag={r.ltag}",
                                f"To: {r.fern};tag={r.rtag}", f"Call-ID: {r.cid}", f"CSeq: {r.cseq} ACK", "Content-Length: 0", "", ""])
             r.ack = (ack.encode(), hop)
@@ -249,7 +316,7 @@ class Arbeiter:
             to += f";tag={tag}"
         z = [f"SIP/2.0 {code} {text}", *[f"Via: {v}" for v in m.all("via")], *[f"Record-Route: {v}" for v in m.all("record-route")],
              f"From: {m.header('from')}", f"To: {to}", f"Call-ID: {m.header('call-id')}", f"CSeq: {m.header('cseq')}",
-             f"Contact: <sip:{t.nr}@{HOST_IP}:{t.port}>"]
+             f"Contact: {t.kontakt}"]
         if body:
             z.append("Content-Type: application/sdp")
         roh = ("\r\n".join(z + [f"Content-Length: {len(body)}", "", ""]) + body).encode()
@@ -264,7 +331,7 @@ class Arbeiter:
         self.spaeter(0.5, self.ok_nochmal, r, 0.5)
 
     def ok_nochmal(self, r: Ruf, warten: float) -> None:
-        if r.ok and not r.ende and warten < 8:
+        if r.ok and not r.ende and warten < 8 and not r.tel.app:
             self.wiederholt += 1
             self.senden(r.tel.sock, r.ok, r.inv_addr)
             self.spaeter(warten * 2, self.ok_nochmal, r, warten * 2)
@@ -324,13 +391,13 @@ class Arbeiter:
         elif b[0] == "messen":                             # Fenster beginnt
             for e in self.eimer:
                 for r in e:
-                    r.rein, r.luecke, r.letztes = 0, 0.0, time.monotonic()
+                    r.rein, r.falsch, r.luecke, r.letztes = 0, 0, 0.0, time.monotonic()
             self.spaet = 0.0
         elif b[0] == "stand":
             jetzt = time.monotonic()
             # Ziel des Tons nicht HOST_IP: rtpengine fehlte (Ports aus), das Telefon bekam die Adresse von Asterisk im
             # Docker-Netz. Hier erreichbar, im echten LAN nicht: zählt als stumm
-            self.rohr.send(("stand", [(r.rein if r.rtp_ziel and r.rtp_ziel[0] == HOST_IP else -1, max(r.luecke, jetzt - r.letztes)) for e in self.eimer for r in e],
+            self.rohr.send(("stand", [(r.rein if r.rtp_ziel and r.rtp_ziel[0] == HOST_IP and r.falsch < 3 and (r.herein or not r.tel.app) else -1, max(r.luecke, jetzt - r.letztes)) for e in self.eimer for r in e],
                             self.wiederholt, self.spaet, self.blf))
             self.wiederholt, self.blf = 0, []
 
@@ -342,7 +409,8 @@ class Arbeiter:
                 self.spaet = max(self.spaet, jetzt - takt)
                 for r in self.eimer[i % 4]:
                     if r.rtp_ziel:
-                        self.senden(r.rtp, struct.pack("!BBHII", 0x80, 8, r.seq & 0xFFFF, r.seq * 160 & 0xFFFFFFFF, r.ssrc) + TON, r.rtp_ziel)
+                        kopf = struct.pack("!BBHII", 0x80, 8, r.seq & 0xFFFF, r.seq * 160 & 0xFFFFFFFF, r.ssrc)
+                        self.senden(r.rtp, r.raus.packen(kopf, TON, r.ssrc, r.seq) if r.raus else kopf + TON, r.rtp_ziel)
                         r.seq += 1
                 i, takt = i + 1, takt + 0.005
                 if jetzt - takt > 1:
@@ -362,10 +430,12 @@ class Arbeiter:
                         continue
                     for _ in range(10):
                         try:
-                            x.rtp.recv(2048)
+                            paket = x.rtp.recv(2048)
                         except OSError:
                             break
                         n = time.monotonic()
+                        if x.herein and x.rein < 3 and not x.herein.echt(paket):   # Stichprobe; einzelne dürfen noch den alten Schlüssel haben
+                            x.falsch += 1
                         x.rein += 1
                         x.luecke, x.letztes = max(x.luecke, n - x.letztes), n
                 else:
@@ -374,7 +444,7 @@ class Arbeiter:
                             roh, addr = x.sock.recvfrom(65535)
                         except OSError:
                             break
-                        if len(roh) > 10:
+                        if len(roh) > 10 and b"SIP/2.0" in roh:
                             m = parse_message(roh)
                             if m.status:
                                 self.antwort(x, m)
@@ -398,6 +468,61 @@ def ruf(methode: str, pfad: str, daten=None) -> dict:
         raise RuntimeError(f"{methode} {pfad}: {e.code} {e.read().decode()[:300]}") from None
 
 
+SCHLUESSEL = [""]
+
+
+def client(pfad: str, frist: float = 60) -> dict:
+    """Aufruf wie eine App, mit dem App-Schlüssel"""
+    r = urllib.request.Request(WEB + pfad, headers={"Authorization": "Bearer " + SCHLUESSEL[0]})
+    with urllib.request.urlopen(r, timeout=frist) as a:
+        return json.loads(a.read())
+
+
+def ereignisse(nummern: list[str], schluessel: str, rohr) -> None:
+    """Je Softphone eine dauernd offene Ereignisverbindung (Long-Poll mit Liste Kollegen), dazu je s ein /healthz"""
+    SCHLUESSEL[0] = schluessel
+    zahl, sperre = {"fehler": 0, "offen": 0, "runden": 0}, threading.Lock()
+
+    def app(nr: str) -> None:
+        seit, stand = 0, 0
+        while True:
+            los = time.time()
+            try:
+                with sperre:
+                    zahl["offen"] += 1
+                a = client(f"/client/v1/events?ext={nr}&device=LAST{nr}&since={seit}&praesenz={stand}&wait=25", 60)
+                seit, neu = a["last"], a["praesenz"]
+                if neu != stand:
+                    client(f"/client/v1/praesenz?ext={nr}", 60)       # wie die App bei offener Liste
+                stand = neu
+            except (OSError, ValueError, KeyError):
+                with sperre:
+                    zahl["fehler"] += 1
+                time.sleep(2)
+            finally:
+                with sperre:
+                    zahl["offen"] -= 1
+                    zahl["runden"] += 1
+            time.sleep(max(0.0, 0.2 - (time.time() - los)))
+    threading.stack_size(256 * 1024)
+    for nr in nummern:
+        threading.Thread(target=app, args=(nr,), daemon=True).start()
+        time.sleep(0.02)
+    zeiten = []
+    while True:
+        los = time.time()
+        try:
+            urllib.request.urlopen(WEB + "/healthz", timeout=30).read()
+        except OSError:
+            zahl["fehler"] += 1
+        zeiten.append(time.time() - los)
+        if rohr.poll(1):
+            rohr.recv()
+            rohr.send((dict(zahl), zeiten))
+            zeiten = []
+            zahl["fehler"] = zahl["runden"] = 0
+
+
 def einrichten() -> list[tuple[str, str, str]]:
     for _ in range(90):
         try:
@@ -411,15 +536,20 @@ def einrichten() -> list[tuple[str, str, str]]:
         ruf("PUT", "/api/anlage/leitung/neu", {"name": "Amt", "art": "provider", "standort": 1, "host": os.environ["AMT"],
                                                "ausland": 0, "minuten": 1440, "gleichzeitig": 50, "benutzer": "konto1",
                                                "kennwort": os.environ["AMT_KENNWORT"]})
-        ruf("PUT", "/api/anlage/anschluss/1001", {"neu": True, "name": "Last 1001", "standort": 1})
-        ruf("PUT", f"/api/anlage/rufnummer/{EIGENE_NR}", {"neu": True, "leitung": 1, "ziel": "1001"})
+        ruf("PUT", f"/api/anlage/anschluss/{START}", {"neu": True, "name": f"Last {START}", "standort": 1})
+        ruf("PUT", f"/api/anlage/rufnummer/{EIGENE_NR}", {"neu": True, "leitung": 1, "ziel": str(START)})
     aus, los, zuletzt = [], time.time(), time.time()
     for i in range(TELEFONE):
-        nr = str(1001 + i)
+        nr = str(START + i)
         ruf("PUT", f"/api/anlage/anschluss/{nr}", {"neu": not (EXTERN and i == 0), "name": f"Last {nr}", "standort": 1,
                                                    **({"abgehend": EIGENE_NR} if EXTERN else {})})
-        ruf("POST", "/api/phoneapp/mobiles", {"name": f"LAST{nr}", "dn": nr, "art": "telefon"})
-        aus.append((f"LAST{nr}", nr, ruf("GET", f"/api/phoneapp/mobiles/LAST{nr}/zugang")["password"]))
+        ruf("POST", "/api/phoneapp/mobiles", {"name": f"LAST{nr}", "dn": nr, "art": "app" if i < APPS else "telefon"})
+        if i < APPS:
+            SCHLUESSEL[0] = SCHLUESSEL[0] or ruf("GET", "/api/phoneapp")["token"]
+            pw = client(f"/client/v1/info?ext={nr}&device=LAST{nr}")["mobile_auth"]["password"]
+        else:
+            pw = ruf("GET", f"/api/phoneapp/mobiles/LAST{nr}/zugang")["password"]
+        aus.append((f"LAST{nr}", nr, pw, i < APPS))
         if (i + 1) % 50 == 0:
             print(f"  {i + 1} Telefone angelegt, die letzten 50 je {(time.time() - zuletzt) / 50 * 1000:.0f} ms", flush=True)
             zuletzt = time.time()
@@ -450,15 +580,15 @@ def kamailio_speicher() -> str:
         with urllib.request.urlopen(r, timeout=5) as a:
             e = json.loads(a.read())["result"]
         return f"{(e['total'] - e['free']) / 2**20:.0f}/{e['total'] / 2**20:.0f} MB"
-    except (OSError, KeyError, ValueError) as e:
-        return f"? ({e})"
+    except (OSError, KeyError, ValueError):
+        return "-"          # von außen gesperrt (403)
 
 
 def last_der_dienste(von: float, bis: float) -> dict[str, float]:
     """mittlere CPU je Dienst in Prozent eines Kerns (docker stats)"""
     werte: dict[str, list[float]] = {}
     try:
-        for z in open("/ergebnis/stats.log"):
+        for z in open(ERGEBNIS + "/stats.log"):
             t, name, cpu = z.split()[:3]
             if von <= int(t) <= bis + 1:
                 "last-run" not in name and werte.setdefault(re.sub(r"^.*?-(anlage-)?|-\d+$", "", name), []).append(float(cpu.rstrip("%")))
@@ -478,7 +608,11 @@ def sammeln(rohre, art: str, anzahl: int, frist: float) -> list:
 
 
 def main() -> int:
+    weich, hart = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (min(65536, hart), hart))
     telefone = einrichten()
+    print("Warte 70 s: Kamailio lädt Kennwörter alle 20 s, die Besetztanzeige neue Anschlüsse nach bis zu 60 s", flush=True)
+    time.sleep(70)
     nummern = [t[1] for t in telefone]
     rohre = []
     for p in range(PROZESSE):
@@ -486,10 +620,9 @@ def main() -> int:
         mp.Process(target=arbeiter, args=(sein, telefone[p::PROZESSE], p), daemon=True).start()
         rohre.append(ich)
     wo = {nr: rohre[i % PROZESSE] for i, nr in enumerate(nummern)}
+    app_nr = {t[1] for t in telefone if t[3]}
     alle = lambda *b: [r.send(b) for r in rohre]
-    print("Warte 70 s: Kamailio lädt Kennwörter alle 20 s, die Besetztanzeige neue Anschlüsse nach bis zu 60 s", flush=True)
-    time.sleep(70)
-    ergebnis: dict = {"telefone": TELEFONE, "blf": BLF, "extern": EXTERN, "video": VIDEO, "rtpe_ports": RTPE_BIS - RTPE_VON + 1, "stufen": []}
+    ergebnis: dict = {"telefone": TELEFONE, "blf": BLF, "extern": EXTERN, "apps": APPS, "video": VIDEO, "rtpe_ports": RTPE_BIS - RTPE_VON + 1, "stufen": []}
 
     def schub(befehl, art, anzahl, was, frist=60.0):
         los = time.time()
@@ -506,14 +639,31 @@ def main() -> int:
               f"{wdh} Wiederholungen, Fehler {sorted(set(fehler)) or '-'}, Kamailio-Speicher {ergebnis[was]['kamailio_shm']}, CPU {ergebnis[was]['cpu']}", flush=True)
 
     schub(lambda: alle("anmelden"), "angemeldet", TELEFONE, "Anmeldungen")
+    offen_rohr = None
+    if APPS:
+        offen_rohr, sein = mp.Pipe()
+        mp.Process(target=ereignisse, args=([t[1] for t in telefone if t[3]], SCHLUESSEL[0], sein), daemon=True).start()
+        time.sleep(10)
+
+    def web() -> str:
+        """Ereignisverbindungen und Antwortzeit der Weboberfläche seit dem letzten Aufruf"""
+        if not offen_rohr:
+            return ""
+        offen_rohr.send(1)
+        z, zeiten = offen_rohr.recv()
+        ergebnis.setdefault("web", []).append({**z, "healthz_p95": round(anteil(zeiten, .95), 3), "healthz_max": round(max(zeiten), 3)})
+        return f"  Apps: {z['offen']} offen, {z['fehler']} Fehler, Web 95 % {anteil(zeiten, .95) * 1000:.0f} ms, längste {max(zeiten) * 1000:.0f} ms"
+    if APPS:
+        print(web(), flush=True)
+
     abos: dict[str, list[str]] = {}
     if BLF:
         rnd = random.Random(1)
-        abos = {nr: rnd.sample([x for x in nummern if x != nr], min(BLF, TELEFONE - 1)) for nr in nummern}
+        abos = {nr: rnd.sample([x for x in nummern if x != nr], min(BLF, TELEFONE - 1)) for nr in nummern if nr not in app_nr}
 
         def abonnieren():
             for i, r in enumerate(rohre):
-                r.send(("abo", {nr: abos[nr] for nr in nummern[i::PROZESSE]}))
+                r.send(("abo", {nr: abos[nr] for nr in nummern[i::PROZESSE] if nr in abos}))
         schub(abonnieren, "abonniert", sum(map(len, abos.values())), "BLF-Abos",
               60 + (sum(map(len, abos.values())) / ABO_RATE if ABO_RATE else 0))
     beobachter: dict[str, set[str]] = {}
@@ -593,20 +743,22 @@ def main() -> int:
         ftext = " ".join(f"{k}x{v}" for k, v in fehler.items()) + (f" Abbr.x{abbruch}" if abbruch else "") + (f" stumm {stumm}" if stumm else "")
         print(f"{soll:>6} {len(laufend):>6} {ftext or '-':>12} {s['klingeln_p95']:>11.2f}s {s['ton_ok']:>7} {s['luecke_p95_ms']:>7}ms "
               f"{s['blf_p95']:>7.2f}s {s['blf_da']:>7} {s['wiederholt']:>5} {ports:>6} {s['generator_verzug_ms']:>4}ms {s['kamailio_shm']:>14}  "
-              + " ".join(f"{k}={v}" for k, v in sorted(s["cpu"].items())), flush=True)
-        with open("/ergebnis/ergebnis.json", "w") as f:
+              + " ".join(f"{k}={v}" for k, v in sorted(s["cpu"].items())) + web(), flush=True)
+        s["von"], s["bis"] = von, bis
+        with open(ERGEBNIS + "/ergebnis.json", "w") as f:
             json.dump(ergebnis, f, indent=1, ensure_ascii=False)
         if sum(fehler.values()) + abbruch > max(2, soll * 0.05) or gut < len(ton) * 0.9 or stumm:
             print(f"Grenze erreicht: bei {soll} Gesprächen scheitern Anrufe, bleiben Telefone stumm oder der Ton hat Lücken", flush=True)
             break
     for nr, wer in laufend.items():
         wo[wer[0]].send(("auflegen", nr))
+    sammeln(rohre, "-", 1, 6)                              # BYE samt Digest abwarten, sonst bleiben die Gespräche stehen
     los = time.time()                                      # alle zugleich aufgelegt; rtpengine gibt nach 5 s frei
     while (ports := rtpe_ports()) > 4 and time.time() - los < 90:
         sammeln(rohre, "-", 1, 1)
     ergebnis["ports_danach"], ergebnis["frei_nach"] = ports, round(time.time() - los)
     print(f"\n{ergebnis['frei_nach']} s nach dem Auflegen aller Gespräche belegt rtpengine noch {ports} Ports", flush=True)
-    with open("/ergebnis/ergebnis.json", "w") as f:
+    with open(ERGEBNIS + "/ergebnis.json", "w") as f:
         json.dump(ergebnis, f, indent=1, ensure_ascii=False)
     alle("ende")
     return 0

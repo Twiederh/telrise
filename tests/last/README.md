@@ -11,7 +11,29 @@ Tischtelefonen (UDP, Digest, BLF-Abos, echtes RTP mit G.711). Aufruf und Variabl
 „stumm“: rtpengine hatte keine Ports mehr. Kamailio stellt den Anruf dann trotzdem durch und nennt dem Telefon die
 Adresse von Asterisk im Docker-Netz; im LAN ist sie nicht erreichbar.
 
-## Stand nach der Änderung vom 23.12.2026
+## Auf einem echten Server (23.12.2026)
+
+`server.sh` ersetzt auf dem Server in Bereitschaft die Anlage vorübergehend durch eine leere mit denselben Images, `fern.sh`
+erzeugt die Last von einem anderen Rechner. Server: Intel Core i7-8700, WD-Red-SSDs, 96 GB, LXC-Container mit 2 Kernen und
+4 GB; Generator: LXC-Container mit 1 Kern auf einem anderen Host. Zwischen zwei Läufen `server.sh neu`. Stand f90442a.
+
+| Lauf (Standardinstallation) | Ergebnis |
+|---|---|
+| 100 Tischtelefone, intern oder nach draußen | 45 Gespräche, der 46. wird abgelehnt (488); Asterisk 25 %, rtpengine 40 % eines Kerns |
+| 60 Tischtelefone mit angebotenem Video | 22 Gespräche, der 23. wird abgelehnt (603) |
+| 100 Softphones (TCP, SRTP, Ereignisverbindung) | 45 Gespräche, Weboberfläche 95 % bis 0,6 s |
+| 300 Tischtelefone, je 5 BLF | 1500 Abos und 45 Gespräche ohne Fehler |
+| 200 Tischtelefone, je 10 BLF | 56 von 2000 Abos ohne Antwort |
+| 300 Tischtelefone, je 10 BLF | 781 von 3000 Abos ohne Antwort, 45 Gespräche fehlerfrei |
+| 150 Tischtelefone (5 BLF), 100 Softphones | 45 Gespräche fehlerfrei, BLF bis 3,2 s, „klingelt“ kam bei 33 von 75 nicht mehr an |
+| 150 Tischtelefone (5 BLF), 150 Softphones | 45 Gespräche fehlerfrei, `/healthz` braucht 22–24 s: alle 128 Fäden von waitress warten |
+| Asterisk mit RTP 40400–41199, 300 Tischtelefone | 150 Gespräche fehlerfrei, Grenze nicht erreicht |
+
+- BLF: telrise lastet beim Eintragen einen Kern aus, der Aufwand je Abo wächst mit der Zahl der Abos (50 neue Abos je s).
+- Verschwinden beide Telefone mitten im Gespräch, bleibt es in Asterisk stehen (kein `rtp_timeout` an den Endpunkten der
+  Geräte) und belegt seine Ports weiter; nach 45 solchen Gesprächen lehnt die Anlage jeden Anruf mit 488 ab.
+
+## Stand nach der Änderung vom 23.12.2026 (Mac mit Docker Desktop)
 
 rtpengine im LAN 42000–43999 (von außen weiter 40000–40199), Kamailio mit 512 MB gemeinsamem Speicher:
 

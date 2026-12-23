@@ -140,24 +140,29 @@
     <h2>Skalierung heute</h2>
     <p class="lead">Telrise ist für kleine und mittlere Büros gebaut: ein Server, alle Dienste als Docker-Container nebeneinander. Im Dezember 2026 haben wir mit einem Lasttest gemessen, wie weit das trägt.</p>
     <div class="grid">
-      <div class="card"><span class="stufe ist">gemessen</span><h3>300 Tischtelefone</h3><p>Jedes mit 10 Besetztanzeigen (BLF), zusammen 3000, dazu 40 Gespräche gleichzeitig: ohne Fehler.</p></div>
+      <div class="card"><span class="stufe ist">gemessen</span><h3>300 Tischtelefone</h3><p>Jedes mit 5 Besetztanzeigen (BLF), zusammen 1500, dazu 45 Gespräche gleichzeitig: ohne Fehler.</p></div>
       <div class="card"><span class="stufe ist">gemessen</span><h3>Begrenzung von Asterisk: 45 gleichzeitige Gespräche</h3><p>Interne und externe zusammen, mit Video 22. Die Grenze setzen die freigegebenen Sprachports, nicht die Rechenleistung. Bei üblichem Telefonverhalten reicht das für rund 170 bis 330 Telefone (siehe unten). Weitere Anrufe werden abgelehnt, laufende Gespräche bleiben ungestört.</p></div>
-      <div class="card"><span class="stufe ist">gerechnet</span><h3>Rund 100 Desktop-Apps</h3><p>So viele Mac- und Windows-Apps können gleichzeitig geöffnet sein. Jede hält eine Verbindung für Ereignisse offen.</p></div>
+      <div class="card"><span class="stufe ist">gemessen</span><h3>100 Softphones</h3><p>So viele Apps können gleichzeitig geöffnet sein, jede hält eine Verbindung für Ereignisse offen. Bei 150 reagiert die Weboberfläche erst nach über 20 Sekunden, Gespräche laufen weiter.</p></div>
       <div class="card"><span class="stufe ist">heute</span><h3>Ausfallsicherheit</h3><p>Zweiter Server in Bereitschaft: übernimmt Leitungen und Telefone in unter 40 Sekunden, Proxy als dritte Stelle gegen „beide aktiv“.</p></div>
     </div>
     <h3 style="margin:28px 0 8px">Ergebnisse des Lasttests</h3>
-    <p class="lead" style="margin-bottom:16px">Gemessen mit simulierten Tischtelefonen (SIP), nicht mit den Softphone-Apps. „Standardinstallation“ heißt: Einstellungen, wie die Installation sie mitbringt. In der Standardinstallation begrenzt Asterisk die Zahl auf 45 gleichzeitige Gespräche; das ist eine technische Obergrenze, keine Annahme darüber, wie viel telefoniert wird.</p>
+    <p class="hinweis" style="margin:0 0 16px"><b>Gemessen auf:</b> Intel Core i7-8700, WD-Red-SSDs, 96 GB Hauptspeicher, in einem LXC-Container. Der Container hatte davon 2 Kerne und 4 GB. Auf anderer Hardware können die Werte abweichen.</p>
+    <p class="lead" style="margin-bottom:16px">Telefone und Gespräche hat ein zweiter Server im Netz simuliert: Tischtelefone (SIP über UDP) und Softphones (SIP über TCP, verschlüsselter Ton), alle mit echten Sprachdaten (G.711). „Standardinstallation“ heißt: Einstellungen, wie die Installation sie mitbringt. Dort begrenzt Asterisk die Zahl auf 45 gleichzeitige Gespräche; das ist eine technische Obergrenze, keine Annahme darüber, wie viel telefoniert wird.</p>
     <div style="overflow-x:auto"><table>
-      <thead><tr><th>Aufbau</th><th>Telefone</th><th>Gespräche gleichzeitig</th><th>Ergebnis</th></tr></thead>
+      <thead><tr><th>Aufbau</th><th>Geräte</th><th>Gespräche gleichzeitig</th><th>Ergebnis</th></tr></thead>
       <tbody>
-        <tr><td><b>Standardinstallation</b>, nur Sprache</td><td>100</td><td>45</td><td>fehlerfrei bis zur Begrenzung von Asterisk, der 46. Anruf wird abgelehnt</td></tr>
-        <tr><td><b>Standardinstallation</b>, mit Video</td><td>60</td><td>22</td><td>fehlerfrei bis zur Begrenzung von Asterisk, der 23. Anruf wird abgelehnt</td></tr>
-        <tr><td><b>Standardinstallation</b>, je Telefon 10 Besetztanzeigen</td><td>300</td><td>40</td><td>fehlerfrei</td></tr>
-        <tr><td><b>Versuch</b> mit größeren Portbereichen, je 10 Besetztanzeigen</td><td>500</td><td>250</td><td>Gespräche fehlerfrei, 6 % der Besetztanzeigen ohne Antwort</td></tr>
-        <tr><td><b>Versuch</b> mit größeren Portbereichen, je 5 Besetztanzeigen</td><td>1000</td><td>400</td><td>Ton sauber, 13 % der Besetztanzeigen ohne Antwort, Klingeln bis 1 Sekunde verzögert</td></tr>
+        <tr><td><b>Tischtelefone</b>, intern</td><td>100</td><td>45</td><td>fehlerfrei bis zur Begrenzung von Asterisk, der 46. Anruf wird abgelehnt</td></tr>
+        <tr><td><b>Tischtelefone</b>, nur nach draußen</td><td>100</td><td>45</td><td>fehlerfrei bis zur Begrenzung von Asterisk, der 46. Anruf wird abgelehnt</td></tr>
+        <tr><td><b>Tischtelefone</b>, mit Video</td><td>60</td><td>22</td><td>fehlerfrei bis zur Begrenzung von Asterisk, der 23. Anruf wird abgelehnt</td></tr>
+        <tr><td><b>Softphones</b></td><td>100</td><td>45</td><td>fehlerfrei bis zur Begrenzung von Asterisk, der 46. Anruf wird abgelehnt</td></tr>
+        <tr><td><b>Tischtelefone</b>, je 5 Besetztanzeigen</td><td>300</td><td>45</td><td>fehlerfrei</td></tr>
+        <tr><td><b>Gemischt</b>: 150 Tischtelefone, 100 Softphones</td><td>250</td><td>45</td><td>Gespräche fehlerfrei, Besetztanzeigen bis gut 3 Sekunden verzögert</td></tr>
+        <tr><td><b>Gemischt</b>: 150 Tischtelefone, 150 Softphones</td><td>300</td><td>45</td><td>Gespräche fehlerfrei, Weboberfläche und Besetztanzeigen stark verzögert</td></tr>
+        <tr><td><b>Tischtelefone</b>, je 10 Besetztanzeigen</td><td>300</td><td>45</td><td>Gespräche fehlerfrei, ein Viertel der 3000 Besetztanzeigen ohne Antwort</td></tr>
+        <tr><td><b>Versuch</b> mit größerem Portbereich, Tischtelefone</td><td>300</td><td>150</td><td>fehlerfrei, Grenze nicht erreicht</td></tr>
       </tbody>
     </table></div>
-    <p class="hinweis">Gemessen mit echten Sprachdaten (G.711) auf einem Rechner mit 8 Kernen und 8 GB für Docker. Die beiden Versuche zeigen, was die Software hergibt; die Installation bringt diese Portbereiche nicht mit. Nicht geprüft sind Dauerbetrieb über Stunden, echte Telefone in dieser Zahl, Apps und Aufzeichnung unter Last; bei Video wurde nur die Zahl der Verbindungen geprüft, kein Bild. Der Lasttest liegt dem Projekt bei: <a href="https://github.com/Twiederh/telrise/tree/main/tests/last">tests/last</a>.</p>
+    <p class="hinweis">Alle Zeilen außer der letzten zeigen die Standardinstallation. Der Versuch zeigt, was die Software hergibt; diesen Portbereich bringt die Installation nicht mit. Nicht geprüft sind Dauerbetrieb über Stunden, echte Geräte in dieser Zahl, Apps von unterwegs, Proxys und Aufzeichnung unter Last; bei Video wurde nur die Zahl der Verbindungen geprüft, kein Bild. Der Lasttest liegt dem Projekt bei: <a href="https://github.com/Twiederh/telrise/tree/main/tests/last">tests/last</a>.</p>
     <h3 style="margin:28px 0 8px">Für wie viele Telefone reicht die Begrenzung von Asterisk mit 45 gleichzeitigen Gesprächen?</h3>
     <p class="lead" style="margin-bottom:16px">Gerechnet nach Erlang B für die Hauptverkehrsstunde: Höchstens jeder hundertste Anruf wird abgelehnt. 45 Gespräche tragen dann 33,4 Erlang, mit Video tragen 22 Gespräche 13,7 Erlang. Ein internes Gespräch belegt zwei Telefone, ein externes nur eins.</p>
     <div style="overflow-x:auto"><table>
@@ -172,6 +177,7 @@
     <h3 style="margin:28px 0 8px">Wo die Grenzen liegen</h3>
     <ul class="liste">
       <li>Asterisk ist auf 45 gleichzeitige Gespräche begrenzt: Freigegeben sind 180 Sprachports, jedes Gespräch braucht vier, mit Video acht.</li>
+      <li>Bis etwa 1500 Besetztanzeigen (BLF) an Tischtelefonen trägt die Weboberfläche zügig ein, darüber bleiben welche ohne Antwort.</li>
       <li>Alle Dienste laufen genau einmal: ein Kamailio, ein rtpengine, ein Asterisk, eine Weboberfläche.</li>
       <li>Anmeldungen und Gesprächsdaten in Kamailio liegen in Textdateien statt in einer Datenbank; Tabellen werden alle 20 Sekunden neu geladen.</li>
       <li>Die Weboberfläche bedient Ereignisse der Apps mit je einem Arbeitsfaden; Änderungen der Besetztanzeige wecken alle offenen Listen.</li>
