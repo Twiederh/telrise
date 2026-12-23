@@ -1,3 +1,5 @@
+**Deutsch** · [English](README.en.md)
+
 # Sprachen der Weboberfläche
 
 Der Quelltext ist und bleibt deutsch. `static/i18n.js` tauscht die Texte beim Anzeigen gegen die Übersetzung aus

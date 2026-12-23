@@ -4,6 +4,7 @@ __pycache__
 *.pyc
 .venv
 README.md
+README.en.md
 .env.example
 softphone
 push-relay

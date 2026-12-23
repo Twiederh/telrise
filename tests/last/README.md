@@ -1,3 +1,5 @@
+**Deutsch** · [English](README.en.md)
+
 # Lasttest der Anlage ohne CME
 
 `tests/last/los.sh` startet Kamailio, rtpengine, Asterisk und telrise wie die Testanlage und belastet sie mit simulierten

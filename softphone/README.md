@@ -1,3 +1,5 @@
+**Deutsch** · [English](README.en.md)
+
 # Telrise Softphone (iPhone, iPad, Mac, Windows, Android)
 
 Die Apps der Telefonanlage Telrise. SIP und RTP laufen über **baresip** (C-Schicht `telrisesip` in
@@ -10,10 +12,11 @@ Verwaltet werden die Geräte in der Weboberfläche der Anlage.
 | Eingehend | VoIP-Push (APNs), auch wenn die App schläft | Anmeldung mit Keepalive | Anmeldung mit Keepalive | Push (FCM) |
 | Verschlüsselung | TLS 5061 und SRTP | TLS, SRTP | TLS, SRTP | TLS, SRTP |
 | Audio | G.722, G.711, Opus | wie iOS | wie iOS | wie iOS |
-| Video | H.264 | H.264, Bildschirm teilen | H.264 (Media Foundation), Bildschirm teilen | – |
+| Video | H.264, zwischen Telrise-Apps H.265 | wie iOS, Bildschirm teilen | wie iOS (Media Foundation, H.265 mit den „HEVC-Videoerweiterungen“), Bildschirm teilen | H.264, zwischen Telrise-Apps H.265 |
 
 Gemeinsam: Halten und Übernehmen zwischen allen Geräten einer Nummer, Voicemail und Aufnahmen, Besetztanzeige
-(„Kollegen“), Chat, Anrufe an Adressen (`name@domain`), Anmeldung an einem Zweitserver (Redundanz).
+(„Kollegen“), Chat, Anrufe an Adressen (`name@domain`). iPhone, iPad, Mac und Android melden sich außerdem an einem
+Zweitserver an (Redundanz).
 
 ## Architektur
 

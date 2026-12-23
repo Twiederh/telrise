@@ -1,0 +1,181 @@
+[Deutsch](README.md) · **English**
+
+# Telrise – phone system
+
+Telrise is a self-contained SIP phone system for small and medium-sized businesses. It runs in Docker on a Linux server
+and is configured entirely through the web interface, in English or German.
+
+| Part | Purpose |
+|---|---|
+| **Server** | Phone system with web interface: Kamailio (registrar, proxy, TLS), Asterisk (dial plan, voicemail, menus, conferences, fax), rtpengine (media, SRTP), push relay, Traefik and a service agent for updates and backups |
+| **Proxy** | Kamailio proxy over WireGuard: as a **site proxy** for phones and a Fritz!Box at a second site, or as an **edge proxy** on a server with a static IP in front of the phone system (trunks, apps on the road, emergency operation) |
+| **Softphone** | Telrise Softphone for iPhone/iPad (CallKit, push), Mac (menu bar), Windows and Android, see [`softphone/`](softphone/README.en.md) |
+
+## Features
+
+- **Extensions, groups, devices:** internal numbers, a dedicated phone number (E.164) per extension, groups, several
+  devices per number, hold and take over between all devices of a number (`*8`), call pickup (`**<number>`), optional
+  outside-line prefix 0.
+- **Trunks:** SIP providers, SIP trunks (accounts with many phone numbers), Fritz!Box or other phone systems; limits per
+  trunk (minutes per day, simultaneous calls, international calls only if enabled), an emergency trunk per site. 110 and
+  112 are exempt from all limits.
+- **Voicemail** with email and transcript, **IVR menus** with keys and speech recognition, **conference rooms**,
+  **music on hold and queues**, **call forwarding**, **calling permissions**.
+- **Recording** of selected trunks and conference rooms (stereo MP3, transcript, email).
+- **Fax** (received as PDF by email, sent from the user page, T.38).
+- **AI receptionist:** an assistant answers calls, asks whom the caller wants to speak to and transfers the call.
+- **Busy status** and **chat** in the apps, calendars (ICS/CalDAV) shown as "in a meeting".
+- **Addresses** (`name@domain`): calls to and from other SIP domains, with rules for which domains are allowed; chat with
+  external XMPP addresses through the edge proxy.
+- **Cisco desk phones** (88xx, 69xx, ATA): provisioning over TFTP/HTTP, firmware, language, templates, softkeys, BLF keys,
+  line status, TLS and SRTP.
+- **Jitsi rooms** via Jigasi.
+- **Users from Active Directory**, sign-in with Pocket ID (OIDC), second factor for administration from outside.
+- **Redundancy** with a second server, **SIP trace** in the browser, **fail2ban** for SIP and web.
+- **MCP server:** AI assistants such as Claude can query or change the phone system with a key of their own (Settings tab).
+
+## Installation
+
+One command sets up the phone system on an empty server:
+
+```
+curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash
+```
+
+The script itself prints its messages in German.
+
+**Requirements:** Debian 12 or 13, Ubuntu 22.04 or 24.04, x86-64, at least 2 GB RAM, 10 GB free under `/opt`. The script
+rejects the distribution's Docker (`docker.io`) without Compose v2, Snap Docker and `podman-docker`, and tells you what to
+remove. If Docker is missing, it installs Docker CE from the official repository.
+
+**With AI assistance:** The skill `.claude/skills/telrise-anlage-installieren/` (in German) guides Claude Code through the
+preliminary check, `install.sh`, the setup wizard, proxies and troubleshooting. In a cloned repository Claude Code loads it
+by itself; otherwise run this on the computer with Claude Code:
+```
+mkdir -p ~/.claude/skills/telrise-anlage-installieren/scripts && cd ~/.claude/skills/telrise-anlage-installieren && curl -fsSLO https://raw.githubusercontent.com/Twiederh/telrise/main/.claude/skills/telrise-anlage-installieren/SKILL.md && curl -fsSL -o scripts/vorpruefung.sh https://raw.githubusercontent.com/Twiederh/telrise/main/.claude/skills/telrise-anlage-installieren/scripts/vorpruefung.sh
+```
+Then tell Claude Code: "Install the Telrise server on this server" (or on another one via SSH).
+
+**What the script does:**
+1. Checks system, disk space and ports. If a port is in use, it names the process and stops: TCP 80, 443, 5060, 5061,
+   5062, 8080 (or `WEB_PORT`), 8091, 8092; UDP 5060, 5062, 5064, 5066, 5067, 5068, 5074, 5080; 40000–40399. Within the LAN
+   the server also uses UDP 42000–43999 for voice and video (not checked, only relevant for firewalls between phones and
+   server).
+2. Picks the latest state of `main` for which all images exist (tag = commit SHA, never `latest`).
+3. Creates `/opt/telrise` (`TELRISE_ZIEL` changes the location): `docker-compose.yml`, `.env` (random secrets, mode 0600),
+   `version`.
+4. Pulls the images, stores the one-time password and starts the stack (project `telrise`, containers `telrise-*`).
+   It waits up to 5 minutes for `/healthz`.
+
+**First sign-in:** At the end the script prints the address (`http://<server IP>:8080`; for a public address the SSH tunnel
+instead) and the one-time password. The user is `admin`. After signing in, the page asks for a password of your own (at
+least 10 characters); the one-time password is then invalid. It is also in the log `/var/log/telrise-install.log`
+(mode 0600); delete the log after the first sign-in.
+
+**The administration does not belong on the open internet.** Keep port 8080 blocked in the firewall. On a server with a
+public address, use an SSH tunnel: `ssh -L 8080:<HOST_IP>:8080 <user>@<server>`, then `http://localhost:8080`.
+
+### Setup wizard
+
+Once you have set your own password, the phone system opens `/einrichtung`. Every step can be skipped and completed later in
+the **Setup** tab:
+1. **Name and certificate:** DNS name, certificate from Let's Encrypt (via port 80 or a DNS provider). Kamailio then also
+   listens on TCP 5060, TLS 5061 and UDP 5067.
+2. **Connection to the outside:** trunk to a provider, or internal calls only.
+3. **Numbers and users:** extensions, phone numbers, users.
+4. **Modules:** voicemail, IVR menu, conferences, phone book, fax, Jitsi, chat; speech recognition, recording, transcripts,
+   AI receptionist and Cisco phones run as separate containers.
+5. **Push:** your own APNs key or a key for a central push service (without push, iPhones do not ring in the background).
+6. **Test call:** create a device or app (QR code) and dial `*43`: you hear yourself. `*43` remains available as an echo
+   test on every device.
+
+Afterwards the **Setup** tab shows the state of every item (certificate, DNS, ports, trunk, emergency calls, push, email,
+agent, disk space).
+
+### Access, certificate and ports
+
+- `/client/v1/` (the apps) is reachable from anywhere through Traefik; the administration only from `VERWALTUNG_NETZE`
+  (default: private networks) and from the server's own address. Administration from outside requires a certificate, a second
+  factor (TOTP) and the password, and is enabled in the "Sign-in and access" card.
+- Behind a router, forward TCP 80, 443 (web, certificate, apps), TCP 5060, 5061 and UDP 5060 → 5067 (SIP from outside),
+  UDP 40000–40399 (media; not 42000–43999, which are for the LAN only). If the name does not resolve to the public address,
+  set the public IP in the "Server and network" card.
+- All installation settings (network, email, administration networks, push service, sites) are made in the web interface,
+  not in `.env`.
+
+### Updates and backups
+
+Phone system tab, "Services and updates" card: version, newer states of `main`, services (restart, log), backups.
+- "Update to this version" creates a backup first, then installs the new images and checks `/healthz`. If the phone system
+  is not healthy within 5 minutes, it returns to the old version by itself.
+- "Roll back to the previous version" restores the backup made before the update; anything changed since then is lost.
+- Backups are stored in `/opt/telrise/sicherungen/` (root only, they contain all secrets). You can also create, download and
+  upload them manually.
+- An update ends calls in progress.
+
+**Running it again:** `install.sh` can be started again at any time. It repairs and completes the installation but changes
+neither secrets nor data.
+
+## Proxies
+
+Both kinds are paired in the web interface: create the site, choose **Pair** and run the displayed command unchanged on the
+proxy server. The code is valid for 30 minutes and only once.
+
+- **Site proxy** (`install.sh --standort …`, folder `/opt/telrise-standort`): phones and a Fritz!Box at a second site connect
+  to the phone system over WireGuard. If the tunnel fails, internal calls and emergency calls keep working on site. Emergency
+  calls then need an emergency trunk at that site.
+- **Edge proxy** (`install.sh --rand …`, folder `/opt/telrise-rand`, or as the Portainer stack
+  `installation/docker-compose.rand.portainer.yml` behind an existing Traefik): a server with a static IP in front of the
+  phone system. Trunks, apps on the road and address calls go through it; the phone system establishes the tunnel. It updates
+  itself to the version of the phone system. Two edge proxies can take over for each other.
+
+## Push for iPhones
+
+iPhones ring in the background only through Apple's push service (APNs). Either upload your own APNs key in the Settings tab
+or enter a key for a central push service (`push-zentrale/`). The phone system encrypts the caller's name and number for each
+device (AES-256-GCM); the central service cannot see them.
+
+## Version
+
+The version is stored in the file `VERSION` (currently `1.0.0`) and applies to all parts:
+
+- **Server and proxy:** the workflow passes it to the images as `TELRISE_VERSION` (label
+  `org.opencontainers.image.version`). The web interface shows it in the header, `/api/meta` and `/client/v1/info` return it
+  in the field `version`. Images are still tagged with the commit SHA, and updates go by SHA.
+- **Softphone iOS/Mac:** `MARKETING_VERSION` from `softphone/Konfiguration.xcconfig` (`build.command` reads it from
+  `VERSION`), build number = number of commits.
+- **Android:** `versionName` = `VERSION` plus number of commits, `versionCode` = number of commits.
+- **Windows:** version info in `softphone/windows/res/app.rc` (adjust manually).
+
+For a new version, change `VERSION`, `TELRISE_VERSION` in `softphone/Konfiguration.xcconfig`, and `app.rc`.
+
+**Your own copy (fork):** enable Actions in the fork and push once; the images end up under `ghcr.io/<account>/telrise-…`.
+Set the packages to **Public** and put `TELRISE_REPO=<account>/<repo>` and `IMAGE_PREFIX=ghcr.io/<account>` into `.env`.
+
+## Development and tests
+
+```
+tests/run.sh                  # Python tests in a container
+tests/anlage/los.sh           # test system with test phones, a simulated provider and proxies (single ones: los.sh S4 A1)
+tests/installation/los.sh     # install.sh and agent on an "empty server" in Docker
+softphone/build.command       # apps for iOS and Mac
+```
+
+Source code, comments and commit messages are in German. How to add another language to the web interface:
+[`tools/sprachen/`](tools/sprachen/README.en.md).
+
+## Security
+
+- The administration cannot be reached without signing in; until you set your own password, all requests except the sign-in
+  are blocked.
+- Sign-in uses a session cookie (HttpOnly, SameSite=Lax, over HTTPS also Secure). API calls that change something are only
+  accepted as JSON (protection against CSRF).
+- Devices register with Kamailio using digest authentication, apps from outside only over TLS; fail2ban blocks failed
+  attempts from the internet.
+- Passwords of trunks and calendars and all keys are stored encrypted in the database and never appear in the log.
+
+## License
+
+Telrise is released under the [MIT license](LICENSE) and may be used, modified and redistributed free of charge. Third-party
+software that is included or downloaded during the build (e.g. Asterisk, Kamailio, rtpengine, baresip, libg722) keeps its own
+license.

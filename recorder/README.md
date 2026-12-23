@@ -1,3 +1,5 @@
+**Deutsch** · [English](README.en.md)
+
 # telrise-recorder – Gesprächsaufzeichnung für CUBE / Cisco CME
 
 Der Router kopiert die Sprache externer Gespräche (Media Forking, SIPREC) und schickt sie an diesen

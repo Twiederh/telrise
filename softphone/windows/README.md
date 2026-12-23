@@ -1,3 +1,5 @@
+**Deutsch** · [English](README.en.md)
+
 # Telrise Softphone für Windows
 
 Win32-App (C++20, MSVC) auf derselben SIP-Schicht wie iPhone und Mac: baresip/libre mit der C-Schicht

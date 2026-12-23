@@ -1,3 +1,5 @@
+**Deutsch** · [English](README.en.md)
+
 # telrise-voicemail – Asterisk als Voicemail für Cisco CME
 
 Der Container nimmt nur Anrufe vom CME-Router an: umgeleitete Anrufe landen im Postfach

@@ -1,7 +1,7 @@
 #!/bin/zsh
 # veroeffentlichen.sh – baut Telrise.exe auf dem Windows-Rechner (build.ps1, MSVC), signiert sie dort (signieren.ps1) und
 # lädt sie von hier hoch: als Telrise-Windows.zip nach TELRISE_APPS_URL und als Vorabversion windows-<Build> auf GitHub
-# (Text: NEUES.md, vorher anpassen). UPLOAD=0: nur bauen und signieren.
+# (Text: NEUES.md und NEUES.en.md, vorher anpassen). UPLOAD=0: nur bauen und signieren.
 #   Lokal.xcconfig: TELRISE_WIN_SSH  = benutzer@rechner     OpenSSH-Server, Anmeldung mit Schlüssel
 #                   TELRISE_WIN_REPO = Projekte\telrise      Kopie des Repos, ab dem Benutzerordner
 #                   TELRISE_WIN_ZERT = <Fingerabdruck>       leer: das einzige gültige Code-Signing-Zertifikat
@@ -57,7 +57,9 @@ if [ "${UPLOAD:-1}" = 1 ] && [ -n "$APPS" ]; then
 fi
 if [ "${UPLOAD:-1}" = 1 ]; then
   for e in zip msi; do cp $O/Telrise-Windows.$e $O/Telrise-Windows-$NR.$e; done
-  { sed "s/@BUILD@/$NR/g; s/@COMMIT@/${HASH[1,7]}/g" windows/VERSION-TEXT.md; echo; cat windows/NEUES.md; } > $O/text.md
+  { sed "s/@BUILD@/$NR/g; s/@COMMIT@/${HASH[1,7]}/g" windows/VERSION-TEXT.md; echo; cat windows/NEUES.md
+    echo; echo "---"; echo
+    sed "s/@BUILD@/$NR/g; s/@COMMIT@/${HASH[1,7]}/g" windows/VERSION-TEXT.en.md; echo; cat windows/NEUES.en.md; } > $O/text.md
   gh release create "windows-$NR" $O/Telrise-Windows-$NR.{zip,msi} --target "$HASH" --prerelease --notes-file $O/text.md \
     --title "Telrise Softphone für Windows – Build $NR (Vorabversion)" || fehler "GitHub: Vorabversion windows-$NR nicht angelegt"
 fi

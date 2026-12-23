@@ -1,0 +1,11 @@
+**New since build 1100:**
+- Video messages: if someone leaves a voicemail with video, you can watch it in the list
+- Ringtone: the app rings with the tone chosen for the number in Telrise ("My phone" page)
+- Video: H.265 between Telrise apps, better picture quality with Webex and Cisco
+- One call button for all calls; video can be added during a call
+- Join calls on hold into a conference
+- Plug-in for Apple Calendar: choose the phone system's conference rooms in an event
+- Passwords are stored in the keychain; the administrator can turn off recording
+- During a call the codecs are now called H.264, H.265 and G.722; the display follows the switch to H.265
+- The call window can no longer be hidden during a call (the × did not hang up, the call went on invisibly)
+- Fixed: crash when the connection to the phone system was lost while registering (e.g. VPN or network change)

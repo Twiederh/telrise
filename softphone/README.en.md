@@ -1,0 +1,77 @@
+[Deutsch](README.md) · **English**
+
+# Telrise Softphone (iPhone, iPad, Mac, Windows, Android)
+
+The apps of the Telrise phone system. SIP and RTP run on **baresip** (C layer `telrisesip` in
+[`third_party/`](third_party/)). The apps register with the phone system's Kamailio, media goes through rtpengine. Devices are
+managed in the phone system's web interface.
+
+| | iPhone / iPad | Mac | Windows | Android |
+|---|---|---|---|---|
+| Interface | iOS Phone app (CallKit) plus tabs for phone, colleagues and messages | Menu bar with tabs, call toast | Main window with tabs, notification area | Own app |
+| Incoming calls | VoIP push (APNs), even while the app is asleep | Registration with keepalive | Registration with keepalive | Push (FCM) |
+| Encryption | TLS 5061 and SRTP | TLS, SRTP | TLS, SRTP | TLS, SRTP |
+| Audio | G.722, G.711, Opus | same as iOS | same as iOS | same as iOS |
+| Video | H.264, H.265 between Telrise apps | same as iOS, screen sharing | same as iOS (Media Foundation, H.265 with the "HEVC Video Extensions"), screen sharing | H.264, H.265 between Telrise apps |
+
+All of them: hold and take over between all devices of a number, voicemail and recordings, busy status ("Kollegen"), chat,
+calls to addresses (`name@domain`). iPhone, iPad, Mac and Android can also register with a second server (redundancy).
+
+## Architecture
+
+```
+┌──────────────┐  SIP TLS 5061 / TCP 5062  ┌───────────┐       ┌──────────┐
+│ App          │──────────────────────────▶│ Kamailio  │──────▶│ Asterisk │──▶ trunks
+│ iOS/Mac/Win/ │◀──── RTP/SRTP ───────────▶│ rtpengine │       └──────────┘──▶ desk phones
+│ Android      │◀── push (APNs/FCM) ───────│ push-relay│ (own key or central push service)
+└──────┬───────┘                           └───────────┘
+       │ HTTPS /client/v1 (app key)
+       └──────────────────────────▶ Telrise (web interface)
+```
+
+* The app only stores the **extension**, the **address of the phone system** and the **app key**. It fetches everything else
+  (gateway, server, voicemail number, push key) from `/client/v1/info`.
+* On the road, the app registers using the name of the gateway, or through the edge proxy if there is one.
+* If the iOS app is asleep, Kamailio wakes it through the push relay and waits up to 30 s for it to register.
+
+## Setup
+
+1. In the phone system's web interface, create an app device for the extension (copy the QR code or app key).
+2. For iPhones: upload an APNs key in the Settings tab or enter the central push service.
+3. Enter extension, address and app key in the app (or scan the QR code). Dial `*43` to test.
+
+## Building
+
+```bash
+cd softphone
+zsh build.command                # generates the Xcode projects and builds iOS + macOS
+ONLY=mac zsh build.command       # one platform only
+SIGN=1 zsh build.command         # iOS, signed
+TESTFLIGHT=1 zsh build.command   # iOS to TestFlight
+WEITERGABE=1 zsh build.command   # Mac DMG with Developer ID for other Macs
+```
+
+`build.command` fetches and builds baresip, libre, opus, libg722 and OpenSSL with `third_party/fetch.sh` and
+`third_party/build.sh` if the framework is missing. Build number = number of commits.
+
+Windows: see [`windows/README.en.md`](windows/README.en.md). Android: folder [`android/`](android/).
+
+### Apple Developer Portal (once)
+
+* App ID `org.telrise.softphone` (Push Notifications, App Groups), app group `group.org.telrise.softphone`.
+* `org.telrise.softphone.mac` for the Mac (App Groups).
+* Your own bundle IDs and team in `Lokal.xcconfig` (template `Lokal.xcconfig.example`).
+
+## Folders
+
+```
+project.yml / project-mac.yml   XcodeGen (iOS / macOS)
+build.command                   generate + build (logs in build-logs/)
+Telrise/Core/                   shared: SIPManager, ClientAPI, chat, colleagues, push keys
+Telrise/UI/                     iOS interface
+TelriseMac/                     menu bar app, call toast, dial pad, screen sharing
+third_party/                    baresip, libre, patches, C layer telrisesip, tests
+windows/                        Win32 app (C++)
+android/                        Android app
+tests/                          tests without Xcode
+```

@@ -1,7 +1,9 @@
+**Deutsch** · [English](README.en.md)
+
 # Telrise – Telefonanlage
 
 Telrise ist eine eigenständige SIP-Telefonanlage für kleine und mittlere Betriebe. Sie läuft in Docker auf einem
-Linux-Server und wird vollständig über die Weboberfläche eingerichtet.
+Linux-Server und wird vollständig über die Weboberfläche eingerichtet, auf Deutsch oder Englisch.
 
 | Teil | Aufgabe |
 |---|---|
@@ -120,7 +122,7 @@ dem Proxy-Server ausführen. Der Code gilt 30 Minuten und nur einmal.
 
 - **Standort-Proxy** (`install.sh --standort …`, Ordner `/opt/telrise-standort`): Telefone und eine Fritz!Box an einem
   zweiten Standort telefonieren über WireGuard mit der Anlage. Fällt der Tunnel aus, gehen interne Anrufe und der Notruf
-  vor Ort weiter.
+  vor Ort weiter. Für den Notruf braucht der Standort dann eine eigene Notrufleitung.
 - **Proxy am Rand** (`install.sh --rand …`, Ordner `/opt/telrise-rand`, oder als Portainer-Stack
   `installation/docker-compose.rand.portainer.yml` hinter einem vorhandenen Traefik): Server mit fester IP vor der
   Anlage. Leitungen, Apps von unterwegs und Adressanrufe laufen über ihn, den Tunnel baut die Anlage auf. Er aktualisiert
