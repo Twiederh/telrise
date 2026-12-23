@@ -31,7 +31,7 @@ def sval(v):
 
 class FakeKas:
     def __init__(self, zones):
-        self.zones, self.calls, self.auths = zones, [], 0
+        self.zones, self.calls, self.auths, self.flut = zones, [], 0, 0
 
     def __call__(self, url, body):
         params = json.loads(unescape(re.search(rb"<Params[^>]*>(.*)</Params>", body, re.S).group(1).decode()))
@@ -44,6 +44,18 @@ class FakeKas:
         assert params["kas_auth_data"] == "TOKEN1" and params["kas_auth_type"] == "session"
         act, rp = params["kas_action"], params["KasRequestParams"]
         self.calls.append((act, rp))
+        def antwort(info):
+            ret = smap({"Request": {"KasFloodDelay": 0.5}, "Response": {"ReturnInfo": info}})
+            return ENV.format(f'<ns1:KasApiResponse><return xsi:type="ns2:Map">{ret}</return></ns1:KasApiResponse>').encode()
+        if self.flut:
+            self.flut -= 1
+            return ENV.format('<SOAP-ENV:Fault><faultstring>flood_protection</faultstring></SOAP-ENV:Fault>').encode()
+        if act == "get_domains":
+            return antwort([{"domain_name": z.rstrip(".")} for z in self.zones])
+        if act == "update_dns_settings":
+            r = next(x for z in self.zones.values() for x in z if x.get("record_id") == rp["record_id"])
+            r.update(record_name=rp["record_name"], record_data=rp["record_data"], record_aux=str(rp["record_aux"]))
+            return antwort("TRUE")
         zone = rp["zone_host"]
         if zone not in self.zones:
             return ENV.format('<SOAP-ENV:Fault><faultstring>zone_not_found</faultstring></SOAP-ENV:Fault>').encode()
@@ -117,4 +129,38 @@ check(not r.get("fix") and r.get("hint") == "Kein DNS-Anbieter eingetragen", "oh
 only_wrong = json.loads(json.dumps(CHECK))
 only_wrong["domains"][1]["entries"] = [only_wrong["domains"][1]["entries"][1]]
 check(not St.dns_row(E, only_wrong, "", (True, "x")).get("fix"), "nur falsche Einträge: kein Einrichten")
+# Weitere SIP-Domains: anlegen und korrigieren
+def srv(i, name, prio, data):
+    return {"record_id": i, "record_name": name, "record_type": "SRV", "record_aux": str(prio), "record_data": data}
+
+
+PORTS = {"tcp": 5060, "udp": 5060, "tls": 5061}
+w = P.soll(["a.de", "tel.b.de", "fremd.de"], ["a.de"], "gw.x.de", "edge.x.de", PORTS)
+check(len(w) == 10 and w[3] == {"domain": "a.de", "dienst": "_xmpp-server._tcp",
+                                "ziele": [(5, 0, 5269, "gw.x.de"), (10, 0, 5269, "edge.x.de")]}, "Soll mit Reserve, XMPP nur wo an")
+kas = FakeKas({"a.de.": [srv("1", "_sip._tcp", 10, "0 5060 alt.x.de."), srv("2", "_sip._udp", 10, "0 5060 GW.x.de."),
+                         srv("3", "_sips._tcp", 20, "0 5061 edge.x.de."), srv("4", "_sips._tcp", 10, "0 5062 gw.x.de."),
+                         srv("5", "_sips._tcp", 30, "0 5061 dritter.x.de."), srv("6", "_sipfederationtls._tcp", 1, "1 5061 teams.example."),
+                         {"record_id": "7", "record_name": "", "record_type": "A", "record_aux": "0", "record_data": "1.2.3.4"}],
+               "b.de.": []})
+kas.flut = 2
+p = P.plan(S, w, post=kas, sleep=lambda s: None)
+aend = {s["id"]: s["ziel"] for s in p["schritte"] if s["art"] == "aendern"}
+check(aend == {"1": [10, 0, 5060, "gw.x.de"], "4": [10, 0, 5061, "gw.x.de"]}, "falsches Ziel und falscher Port werden geändert")
+check(p["fremd"] == ["fremd.de"] and p["ueberzaehlig"] == ["_sips._tcp.a.de. SRV 30 0 5061 dritter.x.de."], "fremde Domain, überzähliger Eintrag")
+check(any(s["zone"] == "b.de" and s["name"] == "_sip._tcp.tel" for s in p["schritte"]), "Unterdomain in der Zone des Kontos")
+check(not any(c[0] in ("add_dns_settings", "update_dns_settings") for c in kas.calls), "Vorschau ändert nichts")
+try:
+    P.anwenden(S, w, "falsch", post=kas, sleep=lambda s: None)
+    check(False, "alte Vorschau")
+except P.DnsProviderError as e:
+    check("seit der Vorschau" in str(e), "andere Einträge als in der Vorschau: abgelehnt")
+r = P.anwenden(S, w, p["kennung"], post=kas, sleep=lambda s: None)
+check(r == {"fertig": len(p["schritte"]), "rest": 0}, "ausgeführt, danach stimmt alles")
+check({x["record_id"]: x["record_data"] for x in kas.zones["a.de."] if x.get("record_id") in ("5", "6", "7")}
+      == {"5": "0 5061 dritter.x.de.", "6": "1 5061 teams.example.", "7": "1.2.3.4"}, "andere Einträge unberührt")
+# vertauschte Prioritäten: beide an ihrem Platz ändern, nichts doppelt
+kas = FakeKas({"c.de.": [srv("1", "_sip._tcp", 20, "0 5060 gw.x.de."), srv("2", "_sip._tcp", 10, "0 5060 edge.x.de.")]})
+p = P.plan(S, P.soll(["c.de"], [], "gw.x.de", "edge.x.de", PORTS)[:1], post=kas, sleep=lambda s: None)
+check({s["id"]: s["ziel"][0] for s in p["schritte"]} == {"1": 10, "2": 20}, "vertauschte Prioritäten")
 print("alles ok")

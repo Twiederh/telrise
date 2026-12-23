@@ -69,6 +69,7 @@
     ["Gateway für die Apps", "phoneapp-card", "dns name server adresse sip port tls", "Gateway"],
     ["Push-Benachrichtigungen (Apple und Android)", "phoneapp-card", "apns fcm push zentraler dienst schlüssel p8", "Push"],
     ["Weitere SIP-Domains", "phoneapp-card", "alias domain adresse", "Weitere SIP-Domains"],
+    ["DNS-Einträge (SRV) anlegen und korrigieren", "phoneapp-card", "srv dns all-inkl kas xmpp domain nameserver", "Weitere SIP-Domains"],
     ["Zertifikat (Let's Encrypt)", "acme-card", "ssl tls https acme erneuern dns", "Zertifikat"],
     ["Server und Netz", "server-card", "ip adresse port web host realm protokollstufe"],
     ["E-Mail-Versand (SMTP)", "mail-card", "mailserver absender testmail postausgang", "E-Mail-Versand"],

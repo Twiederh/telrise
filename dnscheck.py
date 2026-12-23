@@ -94,8 +94,10 @@ def query(name: str, qtype: int, server: str = "1.1.1.1", port: int = 53, timeou
 
 
 def check(domains: list[str], gateway: str, ports: dict[str, int], server: str = "1.1.1.1",
-          resolve=query) -> dict:
-    """Ergebnis je Domain: Einträge mit Soll, Ist und Meldung; dazu der A-Eintrag des Gateways"""
+          resolve=query, reserve: str = "") -> dict:
+    """Ergebnis je Domain: Einträge mit Soll, Ist und Meldung; dazu der A-Eintrag des Gateways. reserve: Name des zweiten
+    Proxys, darf zusätzlich eingetragen sein"""
+    zweiter = reserve.lower().rstrip(".")
     gw = gateway.lower().rstrip(".")
     res = {"gateway": gw, "server": server, "domains": [], "all_ok": True}
     try:
@@ -119,8 +121,10 @@ def check(domains: list[str], gateway: str, ports: dict[str, int], server: str =
                 good = [r for r in recs if r[3] == gw and r[2] == want]
                 if good:
                     e["ok"] = True
-                    others = [r for r in recs if r not in good]
+                    others = [r for r in recs if r not in good and not (zweiter and r[3] == zweiter and r[2] == want)]
                     e["msg"] = f"zusätzlich {len(others)} weiterer Eintrag – Anrufer landen evtl. dort" if others else "passt"
+                    if not others and zweiter and not any(r[3] == zweiter for r in recs):
+                        e["msg"] = f"passt, aber der zweite Proxy {zweiter} fehlt als Reserve"
                 elif not recs:
                     e["msg"] = f"fehlt – anlegen: {name}. SRV 10 0 {want} {gw}."
                 elif any(r[3] == gw for r in recs):

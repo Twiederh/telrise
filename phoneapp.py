@@ -722,6 +722,12 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         apps_abgleichen()
         return jsonify(ok=True)
 
+    def srv_ports() -> dict[str, int]:
+        """Ports, unter denen Kamailio von draußen erreichbar ist"""
+        return {"tcp": int(os.environ.get("EXT_SIP_PUBLIC_PORT", "5060") or 5060),
+                "udp": int(os.environ.get("EXT_UDP_PUBLIC_PORT", "5060") or 5060),
+                "tls": int(os.environ.get("EXT_TLS_PUBLIC_PORT", "5061") or 5061)}
+
     @app.get("/api/phoneapp/dnscheck")
     def admin_dnscheck():
         """SRV-Einträge der SIP-Domains und A-Eintrag des Gateways im öffentlichen DNS prüfen"""
@@ -730,10 +736,46 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         doms = sip_domains()
         if not gw or not doms:
             raise AppError("Zugang von außen ist aus (SIP_GW_NAME bzw. SIP_PUBLIC_DOMAIN fehlt).")
-        ports = {"tcp": int(os.environ.get("EXT_SIP_PUBLIC_PORT", "5060") or 5060),
-                 "udp": int(os.environ.get("EXT_UDP_PUBLIC_PORT", "5060") or 5060),
-                 "tls": int(os.environ.get("EXT_TLS_PUBLIC_PORT", "5061") or 5061)}
-        return jsonify(ok=True, **dnscheck.check(doms, gw, ports, os.environ.get("DNS_CHECK_SERVER", "1.1.1.1").strip()))
+        ports = srv_ports()
+        import dnsprovider
+        kann, grund = dnsprovider.ready(db.get("telrise-acme", {}))
+        return jsonify(ok=True, **dnscheck.check(doms, gw, ports, os.environ.get("DNS_CHECK_SERVER", "1.1.1.1").strip(),
+                                                 reserve=srv_reserve()),
+                       anbieter={"kann": kann, "name": grund if kann else "", "grund": "" if kann else grund})
+
+    def srv_reserve() -> str:
+        """Name des zweiten Proxys für die SRV-Einträge, leer = keiner (eine IP-Adresse geht als Ziel eines SRV nicht)"""
+        namen = [n.lower().rstrip(".") for n in rand_namen()[1:]]
+        gw = os.environ.get("SIP_GW_NAME", "").strip().lower()
+        return next((n for n in namen if "." in n and not re.fullmatch(r"[\d.]+", n) and n != gw), "")
+
+    @app.post("/api/phoneapp/dns-abgleich")
+    def admin_dns_abgleich():
+        """SRV-Einträge der SIP-Domains (und XMPP) beim DNS-Anbieter anlegen und korrigieren. Ohne kennung nur die Vorschau,
+        mit der kennung aus der Vorschau wird genau sie ausgeführt. domains (Liste) schränkt ein, sonst alle."""
+        import dnsprovider
+        b = request.get_json(silent=True)
+        b = b if isinstance(b, dict) else {}
+        gw, eigene = os.environ.get("SIP_GW_NAME", "").strip().lower(), sip_domains()
+        if not gw or not eigene:
+            raise AppError("Zugang von außen ist aus (SIP_GW_NAME bzw. SIP_PUBLIC_DOMAIN fehlt).")
+        doms = eigene
+        if isinstance(b.get("domains"), list):
+            doms = [d for d in eigene if d in b["domains"]]
+            if not doms or len(doms) != len(set(map(str, b["domains"]))):
+                raise AppError("Nur eigene SIP-Domains.")
+        x = app.config.get("XMPP")
+        wunsch = dnsprovider.soll(doms, x.domains() if x is not None and x.an() else [], gw, srv_reserve(), srv_ports())
+        try:
+            if b.get("kennung"):
+                erg = dnsprovider.anwenden(db.get("telrise-acme", {}), wunsch, str(b["kennung"]))
+                print(f"DNS: {erg['fertig']} SRV-Einträge beim Anbieter angelegt oder geändert", flush=True)
+                return jsonify(ok=True, **erg)
+            return jsonify(ok=True, **dnsprovider.plan(db.get("telrise-acme", {}), wunsch))
+        except dnsprovider.DnsProviderError as e:
+            raise AppError(str(e)) from None
+        except (OSError, SyntaxError) as e:         # Netz bzw. unlesbare Antwort (ParseError)
+            raise AppError(f"DNS-Anbieter nicht erreichbar ({type(e).__name__}).") from None
 
     @app.get("/api/phoneapp/devices")
     def admin_devices():

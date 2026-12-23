@@ -2,19 +2,24 @@
 dnsprovider.py - SRV-Einträge der SIP-Domains beim DNS-Anbieter anlegen (Tab Einrichtung)
 
 Zugangsdaten und Anbieter kommen aus den Einstellungen für das Gateway-Zertifikat (acme.py, telrise-acme.json),
-also dieselben wie für lego. Angelegt werden nur Einträge, die ganz fehlen; falsche Einträge bleiben unangetastet
-(die Statusseite zeigt sie, ändern muss man sie selbst).
+also dieselben wie für lego. Zwei Wege:
+  - Tab Einrichtung mit CME (missing, create): legt nur an, was ganz fehlt.
+  - Weitere SIP-Domains (soll, plan, anwenden): vergleicht mit den Einträgen beim Anbieter, legt Fehlendes an und ändert
+    falsche SRV-Einträge an ihrem Platz. Gelöscht wird nie, überzählige Einträge werden nur genannt.
 
 Unterstützt: All-Inkl (KAS-API, SOAP). Andere Anbieter: Die Statusseite zeigt die anzulegenden Einträge.
 
-KAS: Anmeldung über KasAuth (Sitzung), dann KasApi mit kas_action get_dns_settings / add_dns_settings.
+KAS: Anmeldung über KasAuth (Sitzung), dann KasApi mit kas_action get_domains / get_dns_settings / add_dns_settings /
+update_dns_settings (record_id aus get_dns_settings).
 SRV im KAS: record_aux = Priorität, record_data = "<Gewicht> <Port> <Ziel>.", record_name relativ zur Zone.
-Zwischen zwei Aufrufen verlangt KAS eine Pause (KasFloodDelay, meist 0,5–2 s).
+Zwischen zwei Aufrufen verlangt KAS eine Pause (KasFloodDelay, meist 0,5–2 s), sonst „flood_protection“.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -100,11 +105,18 @@ class Kas:
     def call(self, action: str, params: dict):
         if not self.token:
             self.auth()
-        if self.delay:
-            self.sleep(self.delay)
-        r = parse_response(self.post(KAS_API, envelope("urn:xmethodsKasApi", "KasApi", {
-            "kas_login": self.login, "kas_auth_type": "session", "kas_auth_data": self.token,
-            "kas_action": action, "KasRequestParams": params})))
+        for versuch in range(4):
+            if self.delay:
+                self.sleep(self.delay)
+            try:
+                r = parse_response(self.post(KAS_API, envelope("urn:xmethodsKasApi", "KasApi", {
+                    "kas_login": self.login, "kas_auth_type": "session", "kas_auth_data": self.token,
+                    "kas_action": action, "KasRequestParams": params})))
+                break
+            except DnsProviderError as e:       # abgelehnt, nichts ausgeführt: nach einer Pause noch einmal
+                if "flood_protection" not in str(e) or versuch == 3:
+                    raise
+                self.delay = 3.0
         resp = r.get("Response", {}) if isinstance(r, dict) else {}
         try:
             self.delay = float(r.get("Request", {}).get("KasFloodDelay", 0) or 0) + 0.2
@@ -120,6 +132,16 @@ class Kas:
         return self.call("add_dns_settings", {"zone_host": zone.rstrip(".") + ".", "record_type": "SRV",
                                               "record_name": name, "record_aux": prio,
                                               "record_data": f"{weight} {port} {target.rstrip('.')}."})
+
+    def update_srv(self, record_id: str, name: str, prio: int, weight: int, port: int, target: str):
+        return self.call("update_dns_settings", {"record_id": record_id, "record_name": name, "record_aux": prio,
+                                                 "record_data": f"{weight} {port} {target.rstrip('.')}."})
+
+    def zonen(self) -> list[str]:
+        """Domains des Kontos"""
+        r = self.call("get_domains", {})
+        r = r if isinstance(r, list) else [r]
+        return [str(x["domain_name"]).lower().rstrip(".") for x in r if isinstance(x, dict) and x.get("domain_name")]
 
 
 def missing(check_result: dict) -> list[dict]:
@@ -171,3 +193,107 @@ def create(settings: dict, recs: list[dict], post=http_post, sleep=time.sleep) -
         have[r["zone"]].add((r["name"], "SRV"))
         log.append(f"{r['fqdn']}: angelegt")
     return log
+
+
+# ---- Weitere SIP-Domains: Einträge anlegen und korrigieren ----
+_abgleich = threading.Lock()
+
+
+def soll(domains: list[str], xmpp: list[str], gateway: str, reserve: str, ports: dict[str, int], xmpp_port: int = 5269) -> list[dict]:
+    """Gewünschte SRV-Einträge je Domain. reserve: Name des zweiten Proxys oder leer. xmpp: Domains mit eingeschaltetem XMPP"""
+    aus = []
+    for d in domains:
+        dienste = [("_sip._tcp", ports["tcp"], 10, 20), ("_sip._udp", ports["udp"], 10, 20), ("_sips._tcp", ports["tls"], 10, 20)]
+        if d in xmpp:
+            dienste.append(("_xmpp-server._tcp", xmpp_port, 5, 10))
+        for svc, port, p1, p2 in dienste:
+            ziele = [(p1, 0, port, gateway.lower().rstrip("."))]
+            if reserve:
+                ziele.append((p2, 0, port, reserve.lower().rstrip(".")))
+            aus.append({"domain": d, "dienst": svc, "ziele": ziele})
+    return aus
+
+
+def _srv(r: dict):
+    """Eintrag des Anbieters -> (Priorität, Gewicht, Port, Ziel), None = nicht lesbar"""
+    try:
+        gewicht, port, ziel = str(r.get("record_data", "")).split()
+        return int(r.get("record_aux") or 0), int(gewicht), int(port), ziel.lower().rstrip(".")
+    except ValueError:
+        return None
+
+
+def _text(name: str, s) -> str:
+    return f"{name}. SRV {s[0]} {s[1]} {s[2]} {s[3]}."
+
+
+def _planen(c: Kas, wunsch: list[dict]) -> dict:
+    zonen, eintraege = c.zonen(), {}
+    schritte, hinweise, fremd = [], [], []
+    for w in wunsch:
+        d = w["domain"]
+        zone = max((z for z in zonen if d == z or d.endswith("." + z)), key=len, default="")
+        if not zone:
+            if d not in fremd:
+                fremd.append(d)
+            continue
+        if zone not in eintraege:
+            eintraege[zone] = [x for x in c.records(zone) if isinstance(x, dict) and x.get("record_type") == "SRV"]
+        name = w["dienst"] + ("." + d[: -len(zone) - 1] if d != zone else "")
+        fqdn = f"{w['dienst']}.{d}"
+        da = [(x, _srv(x)) for x in eintraege[zone] if str(x.get("record_name", "")).lower() == name]
+        fehlt, falsch = list(w["ziele"]), []
+        for x, s in da:
+            if s in fehlt:
+                fehlt.remove(s)
+            else:
+                falsch.append((x, s))
+        # Am ehesten denselben Server ändern, dann erst andere Ziele
+        for z in list(fehlt):
+            if not falsch:
+                break
+            nr = next((i for i, (_, s) in enumerate(falsch) if s and s[3] == z[3]), None)
+            if nr is None:
+                # Einen Eintrag, der zu einem anderen gewünschten Server gehört, nicht wegnehmen
+                nr = next((i for i, (_, s) in enumerate(falsch) if not s or s[3] not in [f[3] for f in fehlt]), None)
+            if nr is None:
+                continue
+            x, s = falsch.pop(nr)
+            fehlt.remove(z)
+            schritte.append({"art": "aendern", "zone": zone, "name": name, "id": str(x.get("record_id", "")), "ziel": list(z),
+                             "alt": _text(fqdn, s) if s else f"{fqdn}. SRV {x.get('record_aux', '')} {x.get('record_data', '')}",
+                             "neu": _text(fqdn, z)})
+        schritte += [{"art": "anlegen", "zone": zone, "name": name, "id": "", "ziel": list(z), "alt": "", "neu": _text(fqdn, z)}
+                     for z in fehlt]
+        hinweise += [_text(fqdn, s) if s else f"{fqdn}. SRV {x.get('record_data', '')}" for x, s in falsch]
+    kennung = hashlib.sha256(json.dumps(schritte, sort_keys=True).encode()).hexdigest()[:16]
+    return {"schritte": schritte, "ueberzaehlig": hinweise, "fremd": fremd, "kennung": kennung}
+
+
+def plan(settings: dict, wunsch: list[dict], post=http_post, sleep=time.sleep) -> dict:
+    """Was beim Anbieter zu ändern wäre; ändert nichts"""
+    return _planen(client(settings, post, sleep), wunsch)
+
+
+def anwenden(settings: dict, wunsch: list[dict], kennung: str, post=http_post, sleep=time.sleep) -> dict:
+    """Genau den angezeigten Plan ausführen (kennung aus plan), danach noch einmal lesen: rest = was noch nicht stimmt"""
+    if not _abgleich.acquire(blocking=False):
+        raise DnsProviderError("Die DNS-Einträge werden gerade schon geändert.")
+    try:
+        c = client(settings, post, sleep)
+        p = _planen(c, wunsch)
+        if p["kennung"] != kennung:
+            raise DnsProviderError("Die Einträge beim Anbieter haben sich seit der Vorschau geändert. Bitte noch einmal prüfen.")
+        fertig = 0
+        try:
+            for s in p["schritte"]:
+                if s["art"] == "aendern":
+                    c.update_srv(s["id"], s["name"], *s["ziel"])
+                else:
+                    c.add_srv(s["zone"], s["name"], *s["ziel"])
+                fertig += 1
+        except (DnsProviderError, OSError) as e:
+            raise DnsProviderError(f"Nach {fertig} von {len(p['schritte'])} Einträgen abgebrochen: {e}") from None
+        return {"fertig": fertig, "rest": len(_planen(c, wunsch)["schritte"])}
+    finally:
+        _abgleich.release()

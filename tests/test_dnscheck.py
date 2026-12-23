@@ -35,4 +35,8 @@ check("ok" not in r, "kein Schlüssel ok (sonst Konflikt mit jsonify(ok=True, **
 msgs = {e["name"]: e["msg"] for e in b["entries"]}
 check("falscher Port" in msgs["_sip._tcp.b.de"] and "zeigt nicht" in msgs["_sip._udp.b.de"]
       and msgs["_sips._tcp.b.de"].startswith("fehlt – anlegen: _sips._tcp.b.de. SRV 10 0 5061 sip-gw.example.de."), "Meldungen für b.de")
+recs["_sip._tcp.a.de"].append((20, 0, 5060, "edge.example.de"))
+r = D.check(["a.de"], "sip-gw.example.de", {"tcp": 5060, "udp": 5060, "tls": 5061}, resolve=lambda n, t, s: recs.get(n, []), reserve="edge.example.de")
+m = [e["msg"] for e in r["domains"][0]["entries"]]
+check(m[0] == "passt" and "fehlt als Reserve" in m[1] and r["all_ok"], "zweiter Proxy als Reserve")
 print("alles ok")
