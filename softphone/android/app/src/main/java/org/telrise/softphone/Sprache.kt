@@ -46,8 +46,13 @@ object Sprache {
         listOf("de") + ctx.assets.list("sprachen").orEmpty().map { it.removeSuffix(".json") }.sorted()
 
     /** Für Datum und Uhrzeit: Region des Geräts, Sprache der App */
-    val locale: Locale
-        get() = Locale.getDefault().let { if (it.language == aktiv) it else Locale(aktiv, it.country) }
+    var locale: Locale = Locale.getDefault()
+        private set
+
+    /** Sprachen des Geräts, ohne die für diese App gewählte (sonst stünde das Datum mit „English“ amerikanisch da) */
+    private fun geraet(ctx: Context): LocaleList =
+        if (Build.VERSION.SDK_INT >= 33) ctx.getSystemService(LocaleManager::class.java).systemLocales
+        else Resources.getSystem().configuration.locales
 
     fun name(kuerzel: String): String =
         Locale(kuerzel).let { l -> l.getDisplayLanguage(l).replaceFirstChar { it.titlecase(l) } }
@@ -59,11 +64,12 @@ object Sprache {
             ctx.getSystemService(LocaleManager::class.java).applicationLocales.let { if (it.isEmpty) "" else it[0].language }
         else Settings(ctx).sprache
         wahl = if (w in da) w else ""
-        val system = Resources.getSystem().configuration.locales
+        val system = geraet(ctx)
         val neu = wahl.ifEmpty {
             // weder Deutsch noch eine der Übersetzungen eingestellt: Englisch
             (0 until system.size()).map { system[it].language }.firstOrNull { it in da } ?: "en"
         }
+        locale = system[0].let { if (it.language == neu) it else Locale(neu, it.country) }
         if (neu == aktiv && (neu == "de" || texte.isNotEmpty())) return
         texte = if (neu == "de") emptyMap() else {
             val j = JSONObject(ctx.assets.open("sprachen/$neu.json").bufferedReader().use { it.readText() })
