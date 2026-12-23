@@ -25,7 +25,7 @@
   const fmtSize = (b) => b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round((b || 0) / 1024)} KB`;
   const numName = (num) => { const n = (R.numbers || []).find(x => x.number === num); return n && n.name ? `${num} (${n.name})` : num; };
   const DIR = { in: "↘ eingehend", out: "↗ ausgehend", conf: "☎ Konferenz" };
-  const DEFAULT_NOTICE = "Dieses Gespräch wird aufgezeichnet. Wenn Sie damit nicht einverstanden sind, beenden Sie bitte jetzt den Anruf.";
+  const DEFAULT_NOTICE = window.demoText("Dieses Gespräch wird aufgezeichnet. Wenn Sie damit nicht einverstanden sind, beenden Sie bitte jetzt den Anruf.");
 
   function render() {
     const body = $("#rec-body");

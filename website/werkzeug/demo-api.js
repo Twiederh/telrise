@@ -27,6 +27,7 @@
     if (w && typeof w === "object") return Object.fromEntries(Object.entries(w).map(([k, v]) => [k, englisch(v)]));
     return w;
   };
+  window.demoText = (t) => SPRACHE === "en" ? englisch(t) : t;
   const daten = heute(window.DEMO_DATEN || {}), D = SPRACHE === "en" ? englisch(daten) : daten;
   const echt = window.fetch.bind(window);
   const API = /^\/(api|client|auth|hooks|login|logout)(\/|$|\?)/;

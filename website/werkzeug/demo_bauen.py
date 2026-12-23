@@ -307,6 +307,8 @@ def pfade(text: str) -> str:
     text = text.replace("`/api/tuer/${encodeURIComponent(b.dataset.bild)}/bild?${Date.now()}`", '"../bilder/tuer.svg"')
     text = text.replace("location.href = `/api/reservierung/", "void `/api/reservierung/")     # Kalendereintrag nach dem Anlegen
     text = text.replace('esc(a.wert) : "unterdrückt"}', 'esc(a.wert) : window.T("unterdrückt")}')
+    # vorgeschlagener Text der Aufzeichnungsansage: steht in einem Eingabefeld, das i18n.js nicht übersetzt
+    text = re.sub(r'const DEFAULT_NOTICE = ("[^"]+");', r'const DEFAULT_NOTICE = window.demoText(\1);', text)
     text = text.replace("location.href = b.dataset.link;", 'demoHinweis("Den Assistenten gibt es in der Demo nicht.");')
     text = re.sub(r'(["\'`])/static/', r"\1../static/", text)
     text = re.sub(r'href="/logout"', 'href="../"', text)
