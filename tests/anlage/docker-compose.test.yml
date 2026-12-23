@@ -37,6 +37,7 @@ services:
       SIP_PUBLIC_DOMAIN: anlage.test      # Adressen <name>@anlage.test (Abläufe D)
       SIP_GW_NAME: sip.anlage.test
       KALENDER_HTTP_ERLAUBT: "1"   # Kalender im Ablauf P6 per http (nur Testanlage)
+      STUMM_NACH: "90"            # Gespräche ohne Ton nach 90 statt 300 s beenden (Ablauf S32)
       MENUE_SPRACHE_ERSATZ: "6"   # kein Internet für die Stimmen: 6 s Stille statt Piper (Sätze 1 s), Sprechen
                                   # während der Ansage bricht sie hörbar früher ab (Ablauf M10)
       NOTRUF_TEST: "9110"         # Notrufziel für den Notbetrieb am Standort (Abläufe P7): nie echte 110/112 wählen

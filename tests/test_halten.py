@@ -270,4 +270,32 @@ t = neu()
 for c_ in (L1, L2):
     t.h.handle({"Event": "BridgeEnter", "Channel": c_, "BridgeUniqueid": "x"})
 check([n for n, _ in t.ami.gesendet] == ["Hangup"] * 2, "Halten reicht die Ereignisse weiter")
+# --- Stumm: Gespräche ohne Ton ---
+from halten import Stumm
+def stumm(kanaele, takte, gehalten=()):
+    """kanaele: Name -> (Zustand, App, Brücke, linkedid); takte: je Prüfung (Uhr, {Kanal: Pakete}); aufgelegte Kanäle"""
+    a, uhr = Ami(), [0]
+    zeilen = "\n".join(f"{k}!ctx!1!1!{z}!{app}!da!ten!21!!!3!9!{br}!{k}-u" for k, (z, app, br, _) in kanaele.items())
+    a.action = lambda name, **f: a.gesendet.append((name, f)) or ({"Output": zeilen} if name == "Command" else {})
+    st = Stumm(a, lambda: set(gehalten), lambda: uhr[0])
+    for t_, pakete in takte:
+        uhr[0] = t_
+        for k, (_, _, _, lid) in kanaele.items():
+            a.vars[k] = {"CHANNEL(linkedid)": lid, "CHANNEL(rtcp,rxcount)": pakete.get(k, "")}
+        st.pruefen()
+    return sorted(f["Channel"] for n, f in a.gesendet if n == "Hangup")
+G2 = K + "2"
+zwei = {G: ("Up", "Dial", "b", "1"), G2: ("Up", "AppDial", "b", "1")}
+tot = {G: "50", G2: "60"}
+check(stumm(zwei, [(0, tot), (299, tot)]) == [], "ohne Ton, vor der Frist: bleibt")
+check(stumm(zwei, [(0, tot), (300, tot)]) == [G, G2], "beide ohne Ton: aufgelegt")
+check(stumm(zwei, [(0, tot), (300, {**tot, G2: "61"})]) == [], "einer schickt noch Ton: bleibt")
+check(stumm(zwei, [(0, tot), (300, tot)], [G]) == [] and stumm(zwei, [(0, tot), (3600, tot)], [G]) == [G, G2], "gehalten: eine Stunde")
+check(stumm(zwei, [(0, {}), (900, {})]) == [], "Zähler unbekannt: bleibt")
+check(stumm({**zwei, G2: ("Ringing", "AppDial", "", "1")}, [(0, tot), (900, tot)]) == [], "klingelt noch: bleibt")
+check(stumm({L1: ("Up", "AppDial", "x", "1"), "Local/1@fax-raus;2": ("Up", "SendFAX", "", "1")}, [(0, {L1: "5"}), (900, {L1: "5"})]) == [], "Fax: bleibt")
+lokal = {G: ("Up", "Dial", "b", "1"), "Local/x;1": ("Up", "", "b", "1"), "Local/x;2": ("Up", "", "c", "1"), G2: ("Up", "", "c", "1")}
+check(stumm(lokal, [(0, tot), (300, {**tot, G2: "61"})]) == [], "über Local-Kanäle verbunden zählt als ein Gespräch")
+check(stumm({G: ("Up", "ConfBridge", "k", "1"), G2: ("Up", "ConfBridge", "k", "2")}, [(0, tot), (300, {**tot, G2: "61"})]) == [], "Konferenz: einer mit Ton reicht")
+check(stumm({G: ("Up", "VoiceMailMain", "", "1")}, [(0, tot), (300, tot)]) == [G], "allein in einer Ansage ohne Ton: aufgelegt")
 print("ok")

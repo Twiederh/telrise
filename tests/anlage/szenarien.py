@@ -2473,6 +2473,22 @@ def s31_anhalten_legt_auf(lab):
     bereit()
 
 
+@scenario
+def s32_ohne_ton(lab):
+    """Schickt niemand im Gespräch mehr Ton (beide Telefone weg), beendet telrise es nach STUMM_NACH (90 s in der
+    Testanlage). Schickt einer noch Ton (der andere ist stumm geschaltet), bleibt es bestehen"""
+    a, c = lab.phone("LABa"), lab.phone("LABc")
+    da, dc = connect(a, c)
+    dc.remote_dir = "inactive"                     # 22 schickt nichts mehr
+    time.sleep(130)
+    check(da.state == dc.state == "up", f"nur 22 ohne Ton, trotzdem beendet ({da.state}, {dc.state})")
+    da.remote_dir = "inactive"
+    time.sleep(60)
+    check(da.state == dc.state == "up", f"zu früh beendet ({da.state}, {dc.state})")
+    check(da.wait_state("ended", 70) and dc.wait_state("ended", 5), f"beide ohne Ton, nicht beendet ({da.state}, {dc.state})")
+    check("PJSIP/" not in anlage_befehl("core show channels concise"), "Asterisk hat das Gespräch noch")
+
+
 @amtslauf
 def vk1_warteraum(lab):
     """Videobrücke: 21 kommt gleich hinein, der Anrufer vom Amt wartet (21 hört ihn nicht), *2 lässt ihn herein. Aus

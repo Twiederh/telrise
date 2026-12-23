@@ -362,6 +362,7 @@ Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages).
   - rtpengine hat für das LAN (Schnittstelle `int`) eigene Ports 42000–43999 (`RTP_INT_PORTS`, nur Zentrale ohne CME); `ext` und `tunnel` bleiben in 40000–40199. Hat `HOST_IP` eine öffentliche Adresse, gilt überall 40000–40199. Bereiche je Schnittstelle kann rtpengine erst ab 13.5, deshalb Debian forky (rtpengine 26.0) als Basis, auch für CME-Betrieb und Proxys.
   - Grenze jetzt Asterisk (180 RTP-Ports): 45 Gespräche intern und nach draußen zusammen, 22 mit Video, danach wird abgelehnt (488/603). Mehr veröffentlichte Ports kosten je Port einen Prozess von Docker (800 Ports: rund 450 MB mehr, Stoppen 23 s).
   - Kamailio ohne CME mit 512 MB gemeinsamem Speicher (`KAMAILIO_SHM_MB`), belegt wird nur Benötigtes; mit 64 MB stürzte es bei 3000 BLF-Abos ab.
+- **Gespräche ohne Ton (23.12., `halten.Stumm`):** Schickt im ganzen Gespräch (alle Kanäle derselben Brücke oder `linkedid`) 300 s lang niemand Ton, legt telrise auf (`STUMM_NACH`, gehalten 1 h, Faxe nie). Vorher blieben Gespräche verschwundener Telefone stehen und belegten die Sprachports. Ein einzelner stummer Teilnehmer beendet nichts, deshalb nicht `rtp_timeout`. Ablauf S32.
 - **Python-Pakete:** feste Versionen mit Prüfsummen in `requirements.lock` und `push-relay/requirements.lock`, erneuern mit `tools/pakete_sperren.sh`.
 - Module lädt Asterisk einzeln (`modules.conf`, `autoload=no`). Fehlt eine Funktion, scheitert der Wählplan leise; `los.sh` sucht deshalb im Protokoll danach.
 

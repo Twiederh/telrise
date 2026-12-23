@@ -11,6 +11,7 @@ hat das Gespräch (Kontext hinweis-ruf). Ist das abgeschaltet, bekommen sie nur 
 
 from __future__ import annotations
 
+import os
 import re
 import secrets
 import threading
@@ -24,6 +25,9 @@ from waehlplan import text
 KANAL = "PJSIP/kamailio-"       # nur Geräte, nicht die Leitungen
 WARTEN = 3.0
 RUFDAUER = 10.0
+STUMM_NACH = float(os.environ.get("STUMM_NACH", "300"))     # s, in denen niemand im Gespräch Ton schickt: auflegen
+STUMM_GEHALTEN = max(3600.0, STUMM_NACH)                    # gehaltene Gespräche
+FAX = {"ReceiveFAX", "SendFAX"}                             # T.38 läuft ohne RTP
 
 
 @dataclass
@@ -83,6 +87,48 @@ class AmtSperre:
                     self.ami.action("Hangup", Channel=k, Cause="16")
 
 
+class Stumm:
+    """Gespräche, in denen kein Gerät und keine Leitung mehr Ton schickt: Beide Telefone sind weg (Strom, Netz), ohne
+    aufzulegen. Asterisk behielte sie für immer samt ihren Sprachports, nach 45 davon lehnt die Anlage jeden Anruf ab.
+    Solange einer Ton schickt, bleibt das Gespräch: Stumm geschaltete Telefone und Jigasi schicken womöglich nichts,
+    deshalb nicht rtp_timeout je Kanal."""
+
+    def __init__(self, ami, gehalten: Callable[[], set[str]] = lambda: set(), uhr: Callable = time.monotonic):
+        self.ami, self.gehalten, self.uhr = ami, gehalten, uhr
+        self.pakete: dict[str, tuple[str, float]] = {}      # Kanal -> empfangene Pakete, seit wann unverändert
+
+    def pruefen(self) -> None:
+        """regelmäßig aufrufen"""
+        ausgabe = self.ami.action("Command", Command="core show channels concise").get("Output")
+        if ausgabe is None:
+            return                                          # keine Verbindung: Stand behalten
+        gruppen: list[tuple[set[str], list[tuple[str, str, str]]]] = []     # gemeinsame Kennungen, Kanäle
+        for z in ausgabe.splitlines():
+            f = z.strip().split("!")                        # Kanal!Kontext!Ext!Prio!Zustand!App!Daten!…!Brücke!Uniqueid
+            if len(f) < 14:
+                continue
+            # verbunden über die Brücke (Konferenz) oder denselben Anruf (Local-Kanäle zwischen zwei Brücken)
+            kennung = {x for x in (f[-2], self.ami.getvar(f[0], "CHANNEL(linkedid)")) if x and x != "(None)"} or {f[0]}
+            dazu = [g for g in gruppen if g[0] & kennung]
+            gruppen = [g for g in gruppen if not g[0] & kennung]
+            gruppen.append((kennung.union(*(g[0] for g in dazu)), [k for g in dazu for k in g[1]] + [(f[0], f[4], f[5])]))
+        jetzt, neu, haelt = self.uhr(), {}, self.gehalten()
+        for _, kanaele in gruppen:
+            sip = [k for k in kanaele if k[0].startswith("PJSIP/")]
+            for name, _, _ in sip:
+                n = self.ami.getvar(name, "CHANNEL(rtcp,rxcount)")
+                alt = self.pakete.get(name)
+                neu[name] = alt if alt and n and alt[0] == n else (n, jetzt)
+            frist = STUMM_GEHALTEN if any(k[0] in haelt for k in sip) else STUMM_NACH
+            if (not sip or any(zustand != "Up" for _, zustand, _ in sip) or any(app in FAX for _, _, app in kanaele)
+                    or any(jetzt - neu[name][1] < frist for name, _, _ in sip)):
+                continue
+            print(f"Anlage: Gespräch ohne Ton seit {frist:.0f} s beendet ({', '.join(sorted(k[0] for k in sip))})", flush=True)
+            for name, _, _ in sip:
+                self.ami.action("Hangup", Channel=name, Cause="16")
+        self.pakete = neu
+
+
 class Halten:
     def __init__(self, ami, melden: Callable, domain: str, host: str, warten: float = WARTEN,
                  uhr: Callable = time.monotonic, klingeln: Callable[[], bool] = lambda: True, auch: Lampe | None = None,
@@ -93,6 +139,7 @@ class Halten:
         self.auch = auch                            # bekommt jedes Ereignis mit
         self.kamailio = f"{host}:5064"
         self.sperre = AmtSperre(ami)
+        self.stumm = Stumm(ami, lambda: {g.kanal for g in list(self.liste)}, uhr)
         self.rufe: dict[str, Ruf] = {}              # Uniqueid des Kanals -> laufender Hinweis-Anruf
         self.lock = threading.RLock()
         self.liste: list[Gehalten] = []             # das zuletzt gehaltene am Ende
@@ -277,5 +324,13 @@ class Halten:
                     self.faellig()
                 except Exception as e:  # noqa: BLE001
                     print(f"Halten: {type(e).__name__}: {e}", flush=True)
+        def stumm():
+            while True:
+                time.sleep(min(30, STUMM_NACH / 5))
+                try:
+                    self.stumm.pruefen()
+                except Exception as e:  # noqa: BLE001
+                    print(f"Gespräche ohne Ton: {type(e).__name__}: {e}", flush=True)
         threading.Thread(target=takt, daemon=True, name="halten").start()
+        threading.Thread(target=stumm, daemon=True, name="stumm").start()
         threading.Thread(target=self.ami.run, args=(self.handle, self.verbunden), daemon=True, name="ami-ereignisse").start()

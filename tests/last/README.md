@@ -30,8 +30,9 @@ erzeugt die Last von einem anderen Rechner. Server: Intel Core i7-8700, WD-Red-S
 | Asterisk mit RTP 40400–41199, 300 Tischtelefone | 150 Gespräche fehlerfrei, Grenze nicht erreicht |
 
 - BLF: telrise lastet beim Eintragen einen Kern aus, der Aufwand je Abo wächst mit der Zahl der Abos (50 neue Abos je s).
-- Verschwinden beide Telefone mitten im Gespräch, bleibt es in Asterisk stehen (kein `rtp_timeout` an den Endpunkten der
-  Geräte) und belegt seine Ports weiter; nach 45 solchen Gesprächen lehnt die Anlage jeden Anruf mit 488 ab.
+- Verschwanden beide Telefone mitten im Gespräch, blieb es in Asterisk stehen und belegte seine Ports; nach 45 solchen
+  Gesprächen lehnte die Anlage jeden Anruf mit 488 ab. Seitdem beendet telrise Gespräche, in denen niemand mehr Ton
+  schickt, nach 5 min (`halten.Stumm`, Ablauf S32).
 
 ## Stand nach der Änderung vom 23.12.2026 (Mac mit Docker Desktop)
 
