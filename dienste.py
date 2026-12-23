@@ -65,8 +65,9 @@ class Client:
             raise AgentFehler(503, NICHT_ERREICHBAR)
 
 
-def register(app, url: str, token: str, nach_module=None) -> None:
-    """nach_module: wird nach erfolgreichem PUT /api/dienste/module gerufen (modul.py gleicht seinen Stand ab)"""
+def register(app, url: str, token: str, nach_module=None, gemeinsam=None) -> None:
+    """nach_module: wird nach erfolgreichem PUT /api/dienste/module gerufen (modul.py gleicht seinen Stand ab);
+    gemeinsam: wartung_gemeinsam.Gemeinsam, Zeitplan in der Datenbank statt nur im Agenten"""
     ag = Client(url, token)
 
     def antwort(fn):
@@ -183,11 +184,15 @@ def register(app, url: str, token: str, nach_module=None) -> None:
 
     @app.get("/api/dienste/wartung")
     def dienste_wartung():
-        return antwort(lambda: ag.aufruf("GET", "/wartung"))
+        return antwort(gemeinsam.lesen if gemeinsam else lambda: ag.aufruf("GET", "/wartung"))
 
     @app.put("/api/dienste/wartung")
     def dienste_wartung_setzen():
-        return antwort(lambda: ag.aufruf("PUT", "/wartung", request.get_json(silent=True) or {}))
+        neu = request.get_json(silent=True) or {}
+        try:
+            return antwort(lambda: gemeinsam.setzen(neu) if gemeinsam else ag.aufruf("PUT", "/wartung", neu))
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e)), 400
 
     @app.post("/api/dienste/wartung/pruefen")
     def dienste_wartung_pruefen():
@@ -213,10 +218,10 @@ def register(app, url: str, token: str, nach_module=None) -> None:
         return antwort(arbeit)
 
 
-def aus_umgebung(app, nach_module=None) -> bool:
+def aus_umgebung(app, nach_module=None, gemeinsam=None) -> bool:
     """Registriert die Routen, wenn AGENT_URL gesetzt ist"""
     url = os.environ.get("AGENT_URL", "").strip()
     if not url:
         return False
-    register(app, url, os.environ.get("AGENT_TOKEN", ""), nach_module)
+    register(app, url, os.environ.get("AGENT_TOKEN", ""), nach_module, gemeinsam)
     return True

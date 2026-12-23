@@ -72,7 +72,7 @@ DB_FREI = (*LOKAL, "anmeldung", "telrise-users", "module")
 # Schreibende Anfragen, die nur diesen Server betreffen oder nichts ändern
 FREI = re.compile(r"/api/(redundanz|dienste|umgebung|acme|sip-trace|auth|voicemail/messages|recording/(files|active)"
                   r"|vmapps/fax/(files|sent)|cisco/neustart)(/.*)?|/api/.*/(pruefen|test)")
-FREI_NICHT = ("/api/auth/passwort",)
+FREI_NICHT = ("/api/auth/passwort", "/api/dienste/wartung")      # Zeitplan gilt für beide Server
 APPS_GESPERRT = re.compile(r"/client/v1/(praesenz/.*|standort/koppeln)")
 FLUECHTIG = {"standort": ("zuletzt",)}       # Spalten, die sich von selbst ändern (nicht im Fingerabdruck)
 CISCO_EIGEN = re.compile(r"(gesehen/.*|(.*/)?\..*|SEP[0-9A-F]+\.cnf\.xml|ATA[0-9A-F]+\.cnf\.xml|ITLSEP[0-9A-F]+\.tlv|dialplan\.xml|softkey_.*\.xml|SIP_Germany/g3-tones\.xml)")
@@ -283,6 +283,7 @@ class Redundanz:
         self.zeuge_zeit, self._zeuge_gefragt = 0.0, -1e9
         self.laeuft = ""                      # was gerade geschieht (Oberfläche)
         self.apps = lambda: []                # Anmeldungen der Geräte an diesem Server (register)
+        self.wartung_stand = lambda: {}       # letzte Sicherung und letztes Update hier (wartung_gemeinsam.py)
         self.neustart = lambda: os._exit(0)   # Container startet neu (restart: unless-stopped)
         if self.gekoppelt and not demo:
             self._start()
@@ -414,16 +415,20 @@ class Redundanz:
                 "stand": self.stand()[0] if self.z.get("aktiv") or not self.gekoppelt else self.z.get("stand", ""),
                 "geaendert": bool(self.z.get("aktiv")) and self.geaendert(), "info": self.eigen()}
 
+    def namen(self) -> list[str]:
+        """Kurze Namen für die Oberfläche: dieser Server, der andere"""
+        infos = (self.eigen(), self.z.get("partner_info") or {})
+        name = [str(i.get("gw") or "").split(".")[0] or str(i.get("host") or "") for i in infos]
+        return [str(i.get("host") or "") for i in infos] if name[0] == name[1] else name
+
     def apps_alle(self, hier: list[dict]) -> list[dict] | None:
         """Anmeldungen der Geräte an beiden Servern, je Gerät der beste Stand. „server“: wo es angemeldet ist,
         „unbekannt“: Server, der gerade nicht antwortet oder die Anmeldungen noch nicht liefert. None ohne Kopplung."""
         if not self.gekoppelt:
             return None
-        p, info = self.partner, self.z.get("partner_info") or {}
+        p = self.partner
         da = bool(p) and not self.partner_fehler and isinstance(p.get("apps"), list)
-        name = [str(i.get("gw") or "").split(".")[0] or str(i.get("host") or "") for i in (self.eigen(), info)]
-        if name[0] == name[1]:
-            name = [str(i.get("host") or "") for i in (self.eigen(), info)]
+        name = self.namen()
         seiten = [(name[0], bool(self.z.get("aktiv")), hier), (name[1], bool(p.get("aktiv")), p["apps"] if da else [])]
         if self.rolle != "haupt":
             seiten.reverse()                  # auf beiden Servern gleich: erst der Hauptserver
@@ -521,6 +526,11 @@ class Redundanz:
             return {**self.status()}
         if aktion == "status":
             return {**self.status(), "apps": self.apps()}
+        if aktion == "wartung":
+            try:
+                return {"stand": self.wartung_stand()}
+            except Exception:  # noqa: BLE001 – Agent nicht erreichbar
+                raise RedundanzFehler("Der Dienste-Agent antwortet nicht.")
         if aktion == "db":
             stand, liste = self.stand(frisch=True)
             auszug = db_auszug(self.an.db.anlage())

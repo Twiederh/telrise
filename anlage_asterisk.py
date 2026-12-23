@@ -1847,7 +1847,11 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     import einrichtung
     # Assistent: im Installationsstack leitet / dorthin um, bis er abgeschlossen ist (Testanlage: nie)
     assistent = einrichtung.register(app, an, cfgdir, installation=bool(agent_url))
-    dienste.aus_umgebung(app, abgleichen)   # Karte „Dienste und Updates“ nur mit AGENT_URL (installation/)
+    zeitplan = None
+    if agent_url:                           # Zeitplan für Sicherung und Updates: gilt für beide Server der Redundanz
+        import wartung_gemeinsam
+        zeitplan = wartung_gemeinsam.Gemeinsam(an, dienste.Client(agent_url, os.environ.get("AGENT_TOKEN", "")))
+    dienste.aus_umgebung(app, abgleichen, zeitplan)   # Karte „Dienste und Updates“ nur mit AGENT_URL (installation/)
     if agent_url:                           # Einstellungen der .env in der Oberfläche (umgebung.py)
         import umgebung
         umgebung.register(app, dienste.Client(agent_url, os.environ.get("AGENT_TOKEN", "")),
@@ -2121,3 +2125,5 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     if not demo:
         threading.Thread(target=an.nachholen, daemon=True, name="anlage").start()
         redundanz.starten(an.redundanz)
+        if zeitplan:
+            wartung_gemeinsam.starten(zeitplan)

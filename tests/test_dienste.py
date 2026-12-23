@@ -11,6 +11,7 @@ os.environ.update(SPRACHE_HOST="127.0.0.1", SPRACHE_PORT="9")
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 import anlage_asterisk
+import wartung_gemeinsam
 import telrise
 import dienste
 from flask import Flask
@@ -101,6 +102,7 @@ check(leer.test_client().get("/api/dienste").status_code == 404, "ohne AGENT_URL
 os.environ.update(AGENT_URL=URL, AGENT_TOKEN=TOKEN)
 anlage_asterisk.ami_verbindung = lambda: type("A", (), {"command": lambda s, c: ""})()
 anlage_asterisk.Halten.start = lambda self: None
+wartung_gemeinsam.starten = lambda g: None      # fragte sonst nebenher den Agenten
 app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 app.config["MODULE_ABGLEICH"].join(5)     # modul.py fragt beim Start einmal /status

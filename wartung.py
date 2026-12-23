@@ -1,6 +1,7 @@
 """Zeitgesteuerte Wartung im Dienste-Agent: Sicherung auf eine SMB-Freigabe und automatische Updates, jeweils in
 einem Zeitfenster an gewählten Wochentagen. Einstellungen und Stand in <ziel>/agent/wartung.json (0600, nur root;
 enthält das Kennwort der Freigabe, das nie in einer Antwort steht).
+Maßgeblich ist das Dokument „wartung“ in der Datenbank von telrise (wartung_gemeinsam.py), bei zwei Servern für beide.
 
 Ablauf je Minute (Thread im Agent):
 - Sicherung: im Fenster einmal je Fenster-Tag ein Auftrag „sicherung_smb“ (Sicherung wie „Jetzt sichern“, dann
@@ -146,9 +147,13 @@ class Wartung:
     def setzen(self, neu: dict) -> dict:
         with self._sperre:
             d = self.laden()
-            d.update(pruefen(neu, d))
-            self._schreiben(d)
-        self._versuch.clear()
+            geprueft = pruefen(neu, d)
+            anders = any(d.get(art) != geprueft[art] for art in geprueft)
+            if anders:                       # telrise schickt sie jede Minute (wartung_gemeinsam.py)
+                d.update(geprueft)
+                self._schreiben(d)
+        if anders:
+            self._versuch.clear()
         return self.fuer_oberflaeche()
 
     # -- SMB -------------------------------------------------------------------------------------------------
