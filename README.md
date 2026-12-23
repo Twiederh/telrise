@@ -168,3 +168,8 @@ softphone/build.command       # Apps für iOS und Mac
 - Geräte melden sich mit Digest an Kamailio an, Apps von draußen nur über TLS; Fehlversuche aus dem Internet sperrt
   fail2ban.
 - Kennwörter von Leitungen und Kalendern und alle Schlüssel stehen verschlüsselt in der Datenbank und nie im Protokoll.
+
+## Lizenz
+
+Telrise steht unter der [MIT-Lizenz](LICENSE) und darf kostenlos benutzt, verändert und weitergegeben werden. Mitgelieferte und
+beim Bauen geladene fremde Software (z. B. Asterisk, Kamailio, rtpengine, baresip, libg722) behält ihre eigene Lizenz.
