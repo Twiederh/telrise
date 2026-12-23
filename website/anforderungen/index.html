@@ -136,15 +136,28 @@
 <section class="weiss" id="skalierung">
   <div class="wrap">
     <h2>Skalierung heute</h2>
-    <p class="lead">Telrise ist für kleine und mittlere Büros gebaut: ein Server, alle Dienste als Docker-Container nebeneinander.</p>
+    <p class="lead">Telrise ist für kleine und mittlere Büros gebaut: ein Server, alle Dienste als Docker-Container nebeneinander. Im Dezember 2026 haben wir mit einem Lasttest gemessen, wie weit das trägt.</p>
     <div class="grid">
-      <div class="card"><span class="stufe ist">heute</span><h3>Geräte</h3><p>Rund 100–200 Telefone und Apps an einem Server.</p></div>
-      <div class="card"><span class="stufe ist">heute</span><h3>Gespräche gleichzeitig</h3><p>Rund 40–50 Gespräche gleichzeitig. Die Portbereiche für Sprache (je 200 Ports für Kamailio-Medien und Asterisk) setzen die feste Obergrenze.</p></div>
-      <div class="card"><span class="stufe ist">heute</span><h3>Desktop-Apps</h3><p>Rund 100 gleichzeitig geöffnete Mac- und Windows-Apps: Jede hält eine Verbindung für Ereignisse offen (128 Arbeitsfäden, 1000 Verbindungen).</p></div>
+      <div class="card"><span class="stufe ist">gemessen</span><h3>300 Tischtelefone</h3><p>Jedes mit 10 Besetztanzeigen (BLF), zusammen 3000, dazu 40 Gespräche gleichzeitig: ohne Fehler.</p></div>
+      <div class="card"><span class="stufe ist">gemessen</span><h3>45 Gespräche gleichzeitig</h3><p>Interne und externe zusammen, mit Video 22. Weitere Anrufe werden abgelehnt, laufende Gespräche bleiben ungestört.</p></div>
+      <div class="card"><span class="stufe ist">gerechnet</span><h3>Rund 100 Desktop-Apps</h3><p>So viele Mac- und Windows-Apps können gleichzeitig geöffnet sein. Jede hält eine Verbindung für Ereignisse offen.</p></div>
       <div class="card"><span class="stufe ist">heute</span><h3>Ausfallsicherheit</h3><p>Zweiter Server in Bereitschaft: übernimmt Leitungen und Telefone in unter 40 Sekunden, Proxy als dritte Stelle gegen „beide aktiv“.</p></div>
     </div>
+    <h3 style="margin:28px 0 8px">Ergebnisse des Lasttests</h3>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Aufbau</th><th>Telefone</th><th>Gespräche gleichzeitig</th><th>Ergebnis</th></tr></thead>
+      <tbody>
+        <tr><td><b>Wie ausgeliefert</b>, nur Sprache</td><td>100</td><td>45</td><td>fehlerfrei, der 46. Anruf wird abgelehnt</td></tr>
+        <tr><td><b>Wie ausgeliefert</b>, mit Video</td><td>60</td><td>22</td><td>fehlerfrei, der 23. Anruf wird abgelehnt</td></tr>
+        <tr><td><b>Wie ausgeliefert</b>, je Telefon 10 Besetztanzeigen</td><td>300</td><td>40</td><td>fehlerfrei</td></tr>
+        <tr><td><b>Versuch</b> mit größeren Portbereichen, je 10 Besetztanzeigen</td><td>500</td><td>250</td><td>Gespräche fehlerfrei, 6 % der Besetztanzeigen ohne Antwort</td></tr>
+        <tr><td><b>Versuch</b> mit größeren Portbereichen, je 5 Besetztanzeigen</td><td>1000</td><td>400</td><td>Ton sauber, 13 % der Besetztanzeigen ohne Antwort, Klingeln bis 1 Sekunde verzögert</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hinweis">Gemessen mit simulierten Tischtelefonen und echten Sprachdaten (G.711) auf einem Rechner mit 8 Kernen und 8 GB für Docker. Die beiden Versuche zeigen, was die Software hergibt; die Installation bringt diese Portbereiche nicht mit. Nicht geprüft sind Dauerbetrieb über Stunden, echte Telefone in dieser Zahl, Apps und Aufzeichnung unter Last; bei Video wurde nur die Zahl der Verbindungen geprüft, kein Bild. Der Lasttest liegt dem Projekt bei: <a href="https://github.com/Twiederh/telrise/tree/main/tests/last">tests/last</a>.</p>
     <h3 style="margin:28px 0 8px">Wo die Grenzen liegen</h3>
     <ul class="liste">
+      <li>Die Zahl der Gespräche begrenzen die Sprachports von Asterisk: 180 Ports, vier je Gespräch, mit Video acht.</li>
       <li>Alle Dienste laufen genau einmal: ein Kamailio, ein rtpengine, ein Asterisk, eine Weboberfläche.</li>
       <li>Anmeldungen und Gesprächsdaten in Kamailio liegen in Textdateien statt in einer Datenbank; Tabellen werden alle 20 Sekunden neu geladen.</li>
       <li>Die Weboberfläche bedient Ereignisse der Apps mit je einem Arbeitsfaden; Änderungen der Besetztanzeige wecken alle offenen Listen.</li>
