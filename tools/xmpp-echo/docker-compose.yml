@@ -9,6 +9,7 @@
 #        XMPP_DOMAIN   z. B. echo.example.org (Pflicht)
 #        ACME_ORDNER   Ordner auf dem Host mit Traefiks acme.json (Standard /volume1/docker/traefik/letsencrypt)
 #        ACME_RESOLVER Zertifikatsauflöser in Traefik (Standard letsencrypt)
+#        DNS_1, DNS_2  DNS-Server des Echos (Standard 1.1.1.1 und 9.9.9.9)
 #        LIMIT_MINUTE  Echos je Absender und Minute (Standard 30, bremst Schleifen mit anderen Automaten)
 #   4. Test: Nachricht an echo@<XMPP_DOMAIN>.
 #
@@ -24,6 +25,9 @@ services:
     restart: unless-stopped
     ports:
       - "5269:5269"
+    # Öffentlicher DNS wie bei fremden Servern: Ein interner DNS des Hosts nennt für eigene Domains evtl. interne
+    # Adressen, die Antwort käme dann nicht an.
+    dns: ["${DNS_1:-1.1.1.1}", "${DNS_2:-9.9.9.9}"]
     # Konfiguration und Modul stehen in der Umgebung, nicht unter configs: Die gehen verloren, sobald ein
     # Aktualisierer (Watchtower u. a.) den Container mit einem neuen Image ohne Compose neu erzeugt.
     entrypoint:
