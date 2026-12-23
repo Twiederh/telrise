@@ -444,7 +444,7 @@ def register(app, an) -> dict:
             return None
         ist = dict(cisco_geraete.tastenplan(tpl, 1, eintraege)[1])
         return [{"taste": i, "art": t["art"], "number": ist.get(i, {}).get("number", ""), "label": ist.get(i, {}).get("label", "")}
-                for i, t in enumerate(tpl, 1) if t["art"] not in ("leitung", "leer")]
+                for i, t in enumerate(tpl, 1) if t["art"] not in ("leitung", "tuer", "leer")]
 
     def modul_belegung(c: dict, eintraege: list[dict]) -> list[dict]:
         """Alle Tasten der Beistellmodule mit ihrer Belegung ("modul" = wievieltes Modul)"""

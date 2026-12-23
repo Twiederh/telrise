@@ -2,7 +2,7 @@
 (() => {
   const karte = document.getElementById("cisco-btn-card"), tab = document.getElementById("tab-cisco");
   if (!karte || !tab) return;
-  const ART = { leitung: "Leitung", blf: "BLF-Kurzwahl", blf_holen: "BLF-Kurzwahl mit Heranholen", kurzwahl: "Kurzwahl", leer: "frei" };
+  const ART = { leitung: "Leitung", blf: "BLF-Kurzwahl", blf_holen: "BLF-Kurzwahl mit Heranholen", kurzwahl: "Kurzwahl", tuer: "Tür öffnen", leer: "frei" };
   let S = null, offen = null, belegt = "";
   const url = (id) => `/api/cisco/tasten/${encodeURIComponent(id)}`;
   const zahl = (t, f) => t.tasten.filter(x => f(x.art)).length;
@@ -53,6 +53,7 @@
     const wahl = (wert, leer, liste) => `<option value="">${leer}</option>${wert && !liste.some(a => a.nummer === wert) ? `<option value="${esc(wert)}" selected>${esc(wert)} (gibt es nicht mehr)</option>` : ""}
       ${liste.map(a => `<option value="${esc(a.nummer)}" ${a.nummer === wert ? "selected" : ""}>${esc(a.nummer)} ${esc(a.name || "")}</option>`).join("")}`;
     if (t.art === "leer") return "";
+    if (t.art === "tuer") return `<tr>${kopf}<td class="muted">im Gespräch mit der Türklingel (Tab Türöffner)</td><td></td></tr>`;
     if (t.art === "leitung") return `<tr>${kopf}<td>${stelle === 0 ? `<span class="mono">${esc(g.nummer)}</span> <span class="muted">Nummer des Telefons</span>`
       : `<select data-bel-l aria-label="Taste ${i + 1}: Leitung">${wahl(g.leitungen[stelle] || "", "keine", S.anschluesse.filter(a => a.nummer !== g.nummer))}</select>`}</td><td></td></tr>`;
     const k = (g.belegung || []).find(x => x.taste === i + 1) || { number: "", label: "" };

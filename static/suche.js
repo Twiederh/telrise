@@ -42,6 +42,7 @@
     ["KI-Empfang", "ki-card", "assistent sprachassistent openai gemini empfang türklingel nacht begrüßung"],
     ["Wartemusik und Musik beim Halten", "queue-card", "moh halten musik hochladen", "Wartemusik"],
     ["Warteschlangen", "queue-card", "queue hotline agenten verteilung mitglieder"],
+    ["Türöffner (Home Assistant)", "tuer-card", "tür öffnen türklingel klingel haustür schloss bold grandstream kamera softkey besucher freigeben *5", "Türöffner"],
     ["Rufumleitung", "umleitung-card", "weiterleitung umleiten besetzt nichtmelden sofort"],
     ["Wahlberechtigung", "umleitung-card", "rechte sperren ausland darf wählen anrufe verbieten"],
     ["Reservierungen für Konferenzen", "reservierung-card", "termin kalender einladung einwählen raum", "reservieren"],

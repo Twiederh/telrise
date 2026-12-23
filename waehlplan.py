@@ -65,6 +65,7 @@ class Daten:
     adhoc: bool = True              # Modul Konferenzräume: *3 (Konferenz aus gehaltenen Gesprächen)
     sperre: dict = field(default_factory=dict)          # Anrufsperre (anrufsperre.py): liste, frei, zeit {wert: bis}; leer = nichts gesperrt
     ki_vorher: dict = field(default_factory=dict)       # anrufsperre.py: anonym, fern, nah (Muster, die direkt klingeln); leer = aus
+    tueren: list = field(default_factory=list)          # Anschlüsse der Türklingeln, bei denen *5 die Tür freigibt (tuer.py)
     passiv: bool = False            # Redundanz (redundanz.py): Der andere Server meldet die Leitungen an
 
 
@@ -460,7 +461,7 @@ def extensions(d: Daten) -> str:
                 *([" same => n,Set(AMT=1)"] if d.amt and muster == "_0X." else []),
                 " same => n,Goto(raus,s,1)"]
     for a in d.anschluesse:
-        out += [f"exten => {a['nummer']},1,Gosub(anrufer,s,1)",
+        out += [f"exten => {a['nummer']},1,Gosub(anrufer,s,1)", *([" same => n,Set(DYNAMIC_FEATURES=tuer)"] if a["nummer"] in d.tueren else []),
                 *anschluss_klingeln(d, a["nummer"], faecher[a["nummer"]]["sekunden"] if a["nummer"] in faecher else KLINGELN, danach(a["nummer"]))]
     for g in d.gruppen:
         out += [f"exten => {g['nummer']},1,Gosub(anrufer,s,1)", _klingeln(g["mitglieder"], g["sekunden"]), *danach(g["nummer"])]
@@ -511,6 +512,9 @@ def extensions(d: Daten) -> str:
         if eigen := buch_eintraege(d, d.buecher.get(a["nummer"], [])):
             out += ["", "; persönliches Telefonbuch, angesprungen aus [zum-geraet]", f"[buch-{a['nummer']}]",
                     *(f"exten => x{nr},1,Set(CONNECTEDLINE(name,i)=${{FUERNR}}{name})\n same => n,Return()" for nr, name in eigen.items())]
+    if d.tueren:
+        out += ["", "; Türklingeln: im Gespräch mit ihnen gibt *5 die Tür frei, geprüft in [zum-geraet]", "[tuer]",
+                *(f"exten => x{n},1,Return()" for n in d.tueren)]
     out += ["", "; eingeschaltete Postfächer", "[postfach]", *(f"exten => {n},1,Return()" for n in faecher)]
     out += ["", "; Nummer und Name am Kanal eines Anschlusses, für den Anrufer und den Angerufenen", "[anschluss]"]
     for a in d.anschluesse:

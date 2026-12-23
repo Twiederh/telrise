@@ -206,7 +206,8 @@ def telefondatei(modell, geraet, leitungen, umgebung):
     werte = {"HOST": umgebung["host"], "TRANSPORT": _TRANSPORT[modell], "CODEC": _CODEC[modell],
              "ZEITZONE": zeitzone(umgebung.get("tz")), "LOAD": umgebung.get("firmware") or "", "STAMP": _STAMP}
     # Kurzwahl- und BLF-Tasten stehen in der Datei nach allen Leitungen (line[n] der Anpassungen bleibt die n-te Leitung)
-    zeilen_kw = [_einsetzen(KURZWAHL if k["art"] == "kurzwahl" else BLF,
+    zeilen_kw = [_einsetzen(TUER, {"INDEX": str(i), "HOST": umgebung["host"]}) if k["art"] == "tuer" else
+                 _einsetzen(KURZWAHL if k["art"] == "kurzwahl" else BLF,
                             {"INDEX": str(i), "LABEL": k.get("label") or k["number"], "NUMMER": k["number"],
                              "MASKE": "1" if k["art"] == "blf_holen" else "0"}) for i, k in tasten]
     werte["LOCALE"], werte["LANGCODE"] = umgebung.get("sprache") or sprache(SPRACHE_STANDARD)
@@ -276,6 +277,9 @@ BLF = ("<line button=\"{{INDEX}}\">\n<featureID>21</featureID>\n<featureLabel>{{
        "<featureOptionMask>{{MASKE}}</featureOptionMask>\n<speedDialNumber>{{NUMMER}}</speedDialNumber>\n"
        "<contact>{{NUMMER}}</contact>\n</line>")
 
+TUER = ("<line button=\"{{INDEX}}\">\n<featureID>20</featureID>\n<featureLabel>Tür öffnen</featureLabel>\n"
+        "<serviceURI>http://{{HOST}}:6970/ipphone/tuer/oeffnen</serviceURI>\n</line>")      # Dienst-Taste (tuer.py)
+
 
 def tastenplan(tasten, anzahl, kurzwahl, am_modul=()):
     """Belegung der Leitungstasten -> ([Taste der 1., 2. … Leitung], [(Taste, Eintrag)]).
@@ -298,6 +302,9 @@ def tastenplan(tasten, anzahl, kurzwahl, am_modul=()):
     belegt = []
     for i, t in enumerate(tasten, 1):
         if t["art"] in ("leitung", "leer"):
+            continue
+        if t["art"] == "tuer":
+            belegt.append((i, {"art": "tuer"}))
             continue
         k = fest.get(i) or next((x for x in frei if (x.get("art") or "kurzwahl") == t["art"]), None)
         if k is None:

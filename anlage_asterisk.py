@@ -34,6 +34,7 @@ import rand_paar
 import traefik_dyn
 import waehlplan
 import anrufsperre
+import tuer
 import umleitung
 import warteschlange
 from cisco_geraete import zusatzleitungen
@@ -450,6 +451,7 @@ class AsteriskAnlage:
                                    jitsi=self.jitsi_raeume(), video=self.video_raeume(), video_ziel=os.environ.get("KONFERENZ_SIP", "").strip(),
                                    warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
                                    umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),
+                                   tueren=tuer.mit_code(self.db),
                                    sperre=anrufsperre.fuer_waehlplan(self.db, d.rufnummern),
                                    ki_vorher=anrufsperre.ki_vorher(self.db, d.rufnummern, next((s["vorwahl"] for s in d.standorte if s["vorwahl"]), ""),
                                                                    eigenbuch.buecher(self.db)),
@@ -1576,7 +1578,8 @@ class Mithoerer:
     """Gibt die Ereignisse des gemeinsamen AMI-Stroms (halten.py) an Nachrichtenanzeige, Aufnahmen und den Echotest
     des Einrichtungsassistenten weiter"""
 
-    def __init__(self, lampe: Lampe, aufnahmen, echo=None, praesenz=None, leitungsanzeige=None, umleitungen=None, anruf=None, protokoll=None, sperre=None):
+    def __init__(self, lampe: Lampe, aufnahmen, echo=None, praesenz=None, leitungsanzeige=None, umleitungen=None, anruf=None, protokoll=None, sperre=None, tuer=None):
+        self.tuer = tuer                            # tuer.Gespraeche
         self.sperre = sperre                        # anrufsperre.Sperre
         self.protokoll = protokoll                  # protokoll.Protokolle.ereignis
         self.anruf = anruf                          # phonebook: Anruf von draussen
@@ -1611,6 +1614,11 @@ class Mithoerer:
                 self.protokoll(event)
             except Exception as e:  # noqa: BLE001   wie oben
                 print(f"KI-Protokoll: {type(e).__name__}: {e}", flush=True)
+        if self.tuer:
+            try:
+                self.tuer.handle(event)
+            except Exception as e:  # noqa: BLE001   wie oben
+                print(f"Türöffner: {type(e).__name__}: {e}", flush=True)
         if self.anruf and event.get("Event") == "UserEvent" and event.get("UserEvent") == "AnrufVonDraussen":
             self.anruf(str(event.get("Nummer") or ""))
         if self.leitungsanzeige:
@@ -1833,6 +1841,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     warteschlange.register(app, an, demo)      # Wartemusik und Warteschlangen (/api/queues wie mit CME)
     import ki_einstellung                # KI-Empfang: Einstellung, Home Assistant, /api/ki
     ki_einstellung.register(app, an)
+    tuer.register(app, an)               # Türöffner über Home Assistant (Tab Türöffner)
     import videokonferenz                # Videokonferenz-Brücke (Dienst konferenz): Räume, Status, Abschriften
     videokonferenz.register(app, an, demo)
     import aufnahme as aufnahme_modul    # KI-Protokoll für Audio- und Videokonferenzen
@@ -2117,7 +2126,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                                           praesenz_ami.PraesenzAmi(app.config["PRAESENZ"], verbindung) if app.config.get("PRAESENZ") else None,
                                           leitungsanzeige(verbindung), umleitungen,
                                           anruf=lambda nr: app.config["PHONEBOOK"]["anruf"](nr), protokoll=app.config["PROTOKOLL"].ereignis,
-                                          sperre=sperre))
+                                          sperre=sperre, tuer=tuer.mithoeren(app.config["TUER"], verbindung)))
         an.halten.start()
         import ki_empfang                # KI-Empfang: ARI-App ki-empfang (nur mit ARI_URL und ARI_PASS)
         if not demo:
