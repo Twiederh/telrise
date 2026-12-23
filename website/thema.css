@@ -1,0 +1,25 @@
+/* Farben für Hell und Dunkel, gemeinsam für alle Seiten. Umschalter: thema.js */
+:root { color-scheme: light dark;
+  --knopf: #1f6feb; --feld: #fff; --rand: #c3c9d4; --kopfzeile: #eef1f6; --blau: #e3ecfb; --blau-rand: #9db8e8; --blau-text: #1f4fa3;
+  --gruen: #dcf3e2; --gruen-text: #1b6b34; --gelb: #fff8e6; --gelb-rand: #f0d58a; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-thema="hell"]) { --bg: #0e1116; --card: #1a1f27; --text: #e8ebf1; --muted: #a0a8b8; --line: #2b323d; --accent: #6cb0ff; --navy: #0b1c32;
+    --knopf: #2a74e6; --feld: #232a34; --rand: #3a4350; --kopfzeile: #232a34; --blau: #1a2c49; --blau-rand: #35548a; --blau-text: #a9ccff;
+    --gruen: #143321; --gruen-text: #7ddc97; --gelb: #2f2710; --gelb-rand: #5f4d1c; }
+}
+:root[data-thema="hell"] { color-scheme: light; }
+:root[data-thema="dunkel"] { color-scheme: dark;
+    --bg: #0e1116; --card: #1a1f27; --text: #e8ebf1; --muted: #a0a8b8; --line: #2b323d; --accent: #6cb0ff; --navy: #0b1c32;
+    --knopf: #2a74e6; --feld: #232a34; --rand: #3a4350; --kopfzeile: #232a34; --blau: #1a2c49; --blau-rand: #35548a; --blau-text: #a9ccff;
+    --gruen: #143321; --gruen-text: #7ddc97; --gelb: #2f2710; --gelb-rand: #5f4d1c; }
+
+nav { flex-wrap: wrap; }
+.thema { display: inline-flex; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.25); border-radius: 9px; padding: 2px; }
+.thema button { font: inherit; font-size: 13px; line-height: 1.4; padding: 4px 10px; border: 0; border-radius: 7px; background: transparent; color: #d6e2f2; cursor: pointer; }
+.thema button:hover { background: rgba(255,255,255,.12); }
+.thema button[aria-pressed="true"] { background: #fff; color: #0f2a4a; }
+
+/* Zeichnung auf der Seite Anforderungen */
+svg [fill="#eef1f6"] { fill: var(--kopfzeile); } svg [fill="#e3ecfb"] { fill: var(--blau); }
+svg [fill="#5d6578"] { fill: var(--muted); } svg g[fill="#1d2330"] { fill: var(--text); }
+svg [stroke="#c9cfdb"] { stroke: var(--rand); } svg [stroke="#9db8e8"] { stroke: var(--blau-rand); } svg [stroke="#5d6578"] { stroke: var(--muted); }

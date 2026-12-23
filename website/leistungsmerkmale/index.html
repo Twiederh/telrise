@@ -21,7 +21,7 @@
   .hero h1 { font-size: 40px; line-height: 1.15; margin: 0 0 16px; max-width: 760px; }
   .hero p { font-size: 19px; color: #c9d6e8; max-width: 680px; margin: 0 0 28px; }
   .btn { display: inline-block; padding: 12px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; margin: 0 10px 10px 0; }
-  .btn.primary { background: #fff; color: var(--navy); }
+  .btn.primary { background: #fff; color: #0f2a4a; }
   .btn.ghost { border: 1px solid rgba(255,255,255,.4); color: #fff; }
   section { padding: 56px 0; }
   h2 { font-size: 28px; margin: 0 0 8px; }
@@ -32,21 +32,21 @@
   .card p { margin: 0; color: var(--muted); font-size: 15px; }
   .demo { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .demo .grid .card { display: flex; flex-direction: column; gap: 12px; }
-  .demo .card a.btn { background: var(--accent); color: #fff; align-self: flex-start; margin: 0; }
+  .demo .card a.btn { background: var(--knopf); color: #fff; align-self: flex-start; margin: 0; }
   footer { padding: 32px 0; color: var(--muted); font-size: 14px; }
 
   .hero.klein { padding: 40px 0 48px; }
   .hero.klein h1 { font-size: 34px; }
   table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 15px; }
   th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { background: #eef1f6; font-weight: 600; }
+  th { background: var(--kopfzeile); font-weight: 600; }
   tr:last-child td { border-bottom: 0; }
   td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
-  .hinweis { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 10px; padding: 14px 18px; margin: 20px 0 0; font-size: 15px; }
+  .hinweis { background: var(--gelb); border: 1px solid var(--gelb-rand); border-radius: 10px; padding: 14px 18px; margin: 20px 0 0; font-size: 15px; }
   .weiss { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   ul.liste { margin: 0; padding-left: 20px; } ul.liste li { margin: 4px 0; }
   .stufe { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-bottom: 8px; }
-  .stufe.ist { background: #dcf3e2; color: #1b6b34; } .stufe.plan { background: #e3ecfb; color: #1f4fa3; }
+  .stufe.ist { background: var(--gruen); color: var(--gruen-text); } .stufe.plan { background: var(--blau); color: var(--blau-text); }
   pre.befehl { background: #0f2a4a; color: #e6eefa; padding: 14px 18px; border-radius: 10px; overflow-x: auto; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0 0 16px; }
   svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   .merkmale { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
@@ -57,6 +57,8 @@
   .sprung { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
   .sprung a { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 12px; font-size: 14px; text-decoration: none; }
 </style>
+<link rel="stylesheet" href="../thema.css">
+<script src="../thema.js"></script>
 </head>
 <body>
 <header>
