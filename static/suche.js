@@ -71,6 +71,7 @@
     ["Server und Netz", "server-card", "ip adresse port web host realm protokollstufe"],
     ["E-Mail-Versand (SMTP)", "mail-card", "mailserver absender testmail postausgang", "E-Mail-Versand"],
     ["Admin-Passwort und Zugriff von außen", "zugriff-card", "login kennwort ändern zweiter faktor totp verwaltung internet netze administrator weboberfläche", "Anmeldung und Zugriff"],
+    ["Zugriff für KI-Assistenten (MCP)", "mcp-card", "claude ki assistent schnittstelle api schlüssel token model context protocol", "Zugriff für KI-Assistenten"],
     ["Dienste und Updates", "dienste-card", "aktualisieren version neue container neustart zurück"],
     ["Sicherung anlegen und einspielen", "dienste-card", "backup restore wiederherstellen herunterladen", "Sicherungen"],
     ["Automatische Sicherung und Updates", "wartung-card", "backup smb freigabe nas zeitplan nachts"],

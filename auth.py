@@ -41,7 +41,7 @@ from flask import Flask, jsonify, redirect, request, send_from_directory, sessio
 
 # /ipphone/: XML-Dienste fuer die Telefone; nur ueber den eigenen Telefon-Port erreichbar (vvm.py prueft das)
 # /client/: Schnittstelle fuer Telrise Softphone (eigene Anmeldung mit App-Schluessel, phoneapp.py)
-OPEN_PATHS = ("/login", "/healthz", "/api/auth/info", "/auth/", "/ipphone/", "/client/", "/hooks/")   # /hooks/: eigener Schlüssel
+OPEN_PATHS = ("/login", "/healthz", "/api/auth/info", "/auth/", "/ipphone/", "/client/", "/hooks/", "/mcp")   # /hooks/, /mcp: eigener Schlüssel
 
 MAX_OFFEN = 1024 * 1024     # Bytes je Anfrage an OPEN_PATHS
 
@@ -116,6 +116,8 @@ UEBER_TRAEFIK = "cme.ueber_traefik"
 # Anfrage von draußen über Traefik am Rand-Proxy und den Tunnel: standort_proxy.TunnelWeg hat REMOTE_ADDR und Schema
 # schon aus X-Forwarded-* gesetzt und UEBER_TRAEFIK gesetzt (nur die Hülle setzt dieses Merkmal)
 UEBER_RAND = "cme.ueber_rand"
+# Aufruf der Schnittstelle durch ein Werkzeug des MCP-Servers (mcp_web.py setzt es nach Prüfung des Schlüssels)
+MCP = "telrise.mcp"
 
 
 def _sitzung_https():
@@ -349,6 +351,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             time.sleep(1.0)
 
     def current_user() -> dict | None:
+        if m := request.environ.get(MCP):
+            return {"name": f"MCP {m['name']}", "email": "", "provider": "mcp", "admin": True}
         u = session.get("user")
         if u and von_aussen():
             # von einer öffentlichen Adresse gilt nur eine Sitzung, die dort mit zweitem Faktor entstand
@@ -379,7 +383,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             u["admin"] = bool(u.get("admin")) or (u.get("provider") == "lokal" and "oidc" not in u)
             u.pop("oidc", None)
             u.pop("sub", None)
-            u["key"] = (u.get("email") or u.get("name") or "").lower()
+            u["key"] = "" if u.get("provider") == "mcp" else (u.get("email") or u.get("name") or "").lower()
             return u
         if basic_ok():
             return {"name": web_user, "email": "", "provider": "lokal", "admin": True, "key": web_user.lower()}

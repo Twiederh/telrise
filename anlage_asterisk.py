@@ -34,6 +34,7 @@ import rand_paar
 import traefik_dyn
 import waehlplan
 import anrufsperre
+import mcp_web
 import tuer
 import umleitung
 import warteschlange
@@ -1841,6 +1842,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     warteschlange.register(app, an, demo)      # Wartemusik und Warteschlangen (/api/queues wie mit CME)
     import ki_einstellung                # KI-Empfang: Einstellung, Home Assistant, /api/ki
     ki_einstellung.register(app, an)
+    mcp_web.register(app, an)            # MCP-Server für KI-Assistenten (Tab Einstellungen)
     tuer.register(app, an)               # Türöffner über Home Assistant (Tab Türöffner)
     import videokonferenz                # Videokonferenz-Brücke (Dienst konferenz): Räume, Status, Abschriften
     videokonferenz.register(app, an, demo)

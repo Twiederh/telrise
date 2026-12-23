@@ -30,6 +30,7 @@ Linux-Server und wird vollständig über die Weboberfläche eingerichtet.
 - **Jitsi-Räume** über Jigasi.
 - **Benutzer aus dem Active Directory**, Anmeldung über Pocket ID (OIDC), zweiter Faktor für die Verwaltung von außen.
 - **Redundanz** mit einem zweiten Server, **SIP-Trace** im Browser, **fail2ban** für SIP und Web.
+- **MCP-Server:** KI-Assistenten wie Claude fragen die Anlage ab oder ändern sie, mit eigenem Schlüssel (Tab Einstellungen).
 
 ## Installation
 

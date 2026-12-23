@@ -363,6 +363,10 @@ Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages).
   - Grenze jetzt Asterisk (180 RTP-Ports): 45 Gespräche intern und nach draußen zusammen, 22 mit Video, danach wird abgelehnt (488/603). Mehr veröffentlichte Ports kosten je Port einen Prozess von Docker (800 Ports: rund 450 MB mehr, Stoppen 23 s).
   - Kamailio ohne CME mit 512 MB gemeinsamem Speicher (`KAMAILIO_SHM_MB`), belegt wird nur Benötigtes; mit 64 MB stürzte es bei 3000 BLF-Abos ab.
 - **Gespräche ohne Ton (23.12., `halten.Stumm`):** Schickt im ganzen Gespräch (alle Kanäle derselben Brücke oder `linkedid`) 300 s lang niemand Ton, legt telrise auf (`STUMM_NACH`, gehalten 1 h, Faxe nie). Vorher blieben Gespräche verschwundener Telefone stehen und belegten die Sprachports. Ein einzelner stummer Teilnehmer beendet nichts, deshalb nicht `rtp_timeout`. Ablauf S32.
+- **MCP-Server (23.12., `mcp_web.py`, `static/mcp.js`, Karte „Zugriff für KI-Assistenten“ im Tab Einstellungen, nur ohne CME):** `POST /mcp` (Streamable HTTP ohne Sitzung, ohne zusätzliches Paket), Schlüssel aus der Karte, lesend oder auch ändernd, gespeichert nur sha256 (Dokument `mcp`). Nur aus dem eigenen Netz, nie über den Rand.
+  - Werkzeuge rufen `/api/…` in derselben Anwendung auf (`auth.MCP` im environ), also gelten Prüfungen und Bereitschaft der Redundanz. `api_liste`/`api_lesen`/`api_aendern` decken neue Routen von selbst ab; ihre Docstrings sind die Beschreibung.
+  - **Neue Routen, die Kennwörter, Schlüssel oder Anmeldung betreffen, in `GESPERRT` eintragen**, geheime Felder müssen zu `GEHEIM` passen (Antwort `***`, zurückschreiben abgelehnt).
+  - Geprüft: `tests/test_mcp.py` und der offizielle Python-Client gegen die Demo; echte Anlage ungeprüft.
 - **Python-Pakete:** feste Versionen mit Prüfsummen in `requirements.lock` und `push-relay/requirements.lock`, erneuern mit `tools/pakete_sperren.sh`.
 - Module lädt Asterisk einzeln (`modules.conf`, `autoload=no`). Fehlt eine Funktion, scheitert der Wählplan leise; `los.sh` sucht deshalb im Protokoll danach.
 
