@@ -35,9 +35,8 @@ object CallNotification {
 
     private fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) != null) return
-        val ch = NotificationChannel(CHANNEL, "Eingehende Anrufe", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Klingeln bei eingehenden Anrufen"
+        val ch = NotificationChannel(CHANNEL, L("Eingehende Anrufe"), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = L("Klingeln bei eingehenden Anrufen")
             setSound(
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
                 AudioAttributes.Builder()
@@ -55,10 +54,9 @@ object CallNotification {
 
     private fun ensureChannelEigen(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL_EIGEN) != null) return
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_EIGEN, "Eingehende Anrufe (Ton aus Telrise)",
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_EIGEN, L("Eingehende Anrufe (Ton aus Telrise)"),
             NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Anrufe mit dem in Telrise gewählten Klingelton"
+            description = L("Anrufe mit dem in Telrise gewählten Klingelton")
             setSound(null, null)
             enableVibration(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -106,7 +104,7 @@ object CallNotification {
         if (eigen) ensureChannelEigen(ctx)
         val n = NotificationCompat.Builder(ctx, if (eigen) CHANNEL_EIGEN else CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-            .setContentTitle("Eingehender Anruf")
+            .setContentTitle(L("Eingehender Anruf"))
             .setContentText(name)
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer))
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -133,7 +131,7 @@ object CallNotification {
     fun showLobby(ctx: Context, raum: String, gast: String, url: String) {
         if (!url.startsWith("https://")) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("lobby", "Lobby einer Konferenz", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel("lobby", L("Lobby einer Konferenz"), NotificationManager.IMPORTANCE_HIGH))
         val id = ("lobby:$raum:$gast").hashCode()
         // Long-Poll und Push melden dasselbe: nur einmal zeigen
         val jetzt = System.currentTimeMillis()
@@ -143,8 +141,8 @@ object CallNotification {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, "lobby")
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle("Lobby $raum")
-            .setContentText("${gast.ifEmpty { "Jemand" }} wartet – tippen zum Öffnen")
+            .setContentTitle(L("Lobby {0}", raum))
+            .setContentText(L("{0} wartet – tippen zum Öffnen", gast.ifEmpty { L("Jemand") }))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(open)
@@ -162,13 +160,12 @@ object CallNotification {
     /** Mitteilung „Gehalten – Übernehmen“: Gespräch, das ein anderes Gerät der Nummer hält. */
     fun showHeld(ctx: Context, h: SipCore.Held) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(HELD_CHANNEL) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(HELD_CHANNEL, "Gehaltene Gespräche", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Gespräch auf einem anderen Gerät gehalten – zum Übernehmen"
-                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                })
-        }
+        // ein vorhandener Kanal bekommt dabei nur Namen und Beschreibung in der jetzigen Sprache
+        nm.createNotificationChannel(
+            NotificationChannel(HELD_CHANNEL, L("Gehaltene Gespräche"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = L("Gespräch auf einem anderen Gerät gehalten – zum Übernehmen")
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            })
         // Alle Dialogdaten in den Intent: Übernehmen klappt auch, wenn die App inzwischen neu gestartet wurde
         val i = Intent(ctx, MainActivity::class.java)
             .setAction(ACTION_TAKEOVER)
@@ -184,14 +181,14 @@ object CallNotification {
         val n = NotificationCompat.Builder(ctx, HELD_CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_phone_call_on_hold)
             .setContentTitle(h.title)
-            .setContentText("Gehalten – tippen zum Übernehmen")
+            .setContentText(L("Gehalten – tippen zum Übernehmen"))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(take)
-            .addAction(android.R.drawable.sym_action_call, "Übernehmen", take)
-            .addAction(0, "Öffnen", open)
+            .addAction(android.R.drawable.sym_action_call, L("Übernehmen"), take)
+            .addAction(0, L("Öffnen"), open)
             .build()
         try {
             NotificationManagerCompat.from(ctx).notify(heldId(h.callId), n)

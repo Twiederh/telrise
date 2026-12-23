@@ -1,5 +1,7 @@
 package org.telrise.softphone.ui
 
+import org.telrise.softphone.L
+import org.telrise.softphone.Sprache
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -101,16 +103,16 @@ fun MainScreen() {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(when (tab) { 0 -> "Telrise Softphone"; 2 -> "Nachrichten"; 3 -> "Kollegen"; else -> "Anrufe" }) },
+                title = { Text(when (tab) { 0 -> "Telrise Softphone"; 2 -> L("Nachrichten"); 3 -> L("Kollegen"); else -> L("Anrufe") }) },
                 actions = {
                     IconToggleButton(checked = SipCore.doNotDisturb, onCheckedChange = { SipCore.switchDoNotDisturb(it) }) {
                         Icon(if (SipCore.doNotDisturb) Icons.Filled.DoNotDisturbOn else Icons.Outlined.DoNotDisturbOn,
-                            if (SipCore.doNotDisturb) "Nicht stören ausschalten" else "Nicht stören einschalten")
+                            if (SipCore.doNotDisturb) L("Nicht stören ausschalten") else L("Nicht stören einschalten"))
                     }
-                    IconButton(onClick = { SipCore.refresh() }) { Icon(Icons.Filled.Refresh, "Neu anmelden") }
-                    IconButton(onClick = { showLog = true }) { Icon(Icons.AutoMirrored.Filled.Notes, "Protokoll") }
+                    IconButton(onClick = { SipCore.refresh() }) { Icon(Icons.Filled.Refresh, L("Neu anmelden")) }
+                    IconButton(onClick = { showLog = true }) { Icon(Icons.AutoMirrored.Filled.Notes, L("Protokoll")) }
                     IconButton(onClick = { ctx.startActivity(Intent(ctx, SettingsActivity::class.java)) }) {
-                        Icon(Icons.Filled.Settings, "Einstellungen")
+                        Icon(Icons.Filled.Settings, L("Einstellungen"))
                     }
                 },
             )
@@ -118,21 +120,21 @@ fun MainScreen() {
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Icon(Icons.Filled.Dialpad, null) }, label = { Text("Telefon") })
+                    icon = { Icon(Icons.Filled.Dialpad, null) }, label = { Text(L("Telefon")) })
                 NavigationBarItem(selected = tab == 3, onClick = { tab = 3 },
-                    icon = { Icon(Icons.Filled.People, null) }, label = { Text("Kollegen") })
+                    icon = { Icon(Icons.Filled.People, null) }, label = { Text(L("Kollegen")) })
                 NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
                     icon = {
                         BadgedBox(badge = { if (org.telrise.softphone.Medien.neue > 0) Badge { Text("${org.telrise.softphone.Medien.neue}") } }) {
                             Icon(Icons.Filled.History, null)
                         }
-                    }, label = { Text("Anrufe") })
+                    }, label = { Text(L("Anrufe")) })
                 if (Chat.an || tab == 2) NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
                     icon = {
                         BadgedBox(badge = { if (Chat.ungelesen > 0) Badge { Text("${Chat.ungelesen}") } }) {
                             Icon(Icons.AutoMirrored.Filled.Chat, null)
                         }
-                    }, label = { Text("Nachrichten") })
+                    }, label = { Text(L("Nachrichten")) })
             }
         },
     ) { pad ->
@@ -153,7 +155,7 @@ private fun AnrufeScreen(modifier: Modifier, onPick: (String) -> Unit) {
     val neue = org.telrise.softphone.Medien.neue
     Column(modifier.fillMaxSize()) {
         androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            listOf("Anrufe", if (neue > 0) "Voicemail ($neue)" else "Voicemail", "Aufnahmen").forEachIndexed { i, t ->
+            listOf(L("Anrufe"), if (neue > 0) L("Voicemail ({0})", neue) else L("Voicemail"), L("Aufnahmen")).forEachIndexed { i, t ->
                 SegmentedButton(selected = teil == i, onClick = { teil = i }, icon = {},
                     shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 3)) { Text(t, maxLines = 1) }
             }
@@ -170,11 +172,11 @@ private fun HistoryScreen(modifier: Modifier, onPick: (String) -> Unit) {
     val entries = CallHistory.all(ctx)
     if (entries.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Noch keine Anrufe", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(L("Noch keine Anrufe"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
-    val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    val fmt = remember(Sprache.aktiv) { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Sprache.locale) }
     LazyColumn(modifier.fillMaxSize()) {
         items(entries) { e ->
             ListItem(
@@ -195,7 +197,7 @@ private fun HistoryScreen(modifier: Modifier, onPick: (String) -> Unit) {
                     Text((if (e.name.isEmpty()) "" else e.number + " · ") + fmt.format(Date(e.time)) + d)
                 },
                 trailingContent = {
-                    IconButton(onClick = { SipCore.dial(e.number) }) { Icon(Icons.Filled.Phone, "Anrufen", tint = CallColors.answer) }
+                    IconButton(onClick = { SipCore.dial(e.number) }) { Icon(Icons.Filled.Phone, L("Anrufen"), tint = CallColors.answer) }
                 },
             )
             HorizontalDivider()
@@ -205,7 +207,7 @@ private fun HistoryScreen(modifier: Modifier, onPick: (String) -> Unit) {
                 TextButton(onClick = { confirmClear = true }) {
                     Icon(Icons.Filled.DeleteSweep, null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Liste leeren")
+                    Text(L("Liste leeren"))
                 }
             }
         }
@@ -213,9 +215,9 @@ private fun HistoryScreen(modifier: Modifier, onPick: (String) -> Unit) {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Anrufliste leeren?") },
-            confirmButton = { TextButton(onClick = { CallHistory.clear(ctx); confirmClear = false; SipCore.post("Anrufliste geleert") }) { Text("Leeren") } },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Abbrechen") } },
+            title = { Text(L("Anrufliste leeren?")) },
+            confirmButton = { TextButton(onClick = { CallHistory.clear(ctx); confirmClear = false; SipCore.post("Anrufliste geleert") }) { Text(L("Leeren")) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(L("Abbrechen")) } },
         )
     }
 }
@@ -232,14 +234,14 @@ private fun LogScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Protokoll") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+                title = { Text(L("Protokoll")) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, L("Zurück")) } },
                 actions = {
                     IconButton(onClick = {
                         val text = "Telrise Softphone ${BuildConfig.VERSION_NAME}\n" + lines.joinToString("\n")
                         ctx.startActivity(Intent.createChooser(
-                            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Protokoll teilen"))
-                    }) { Icon(Icons.Filled.Share, "Teilen") }
+                            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), L("Protokoll teilen")))
+                    }) { Icon(Icons.Filled.Share, L("Teilen")) }
                 },
             )
         },

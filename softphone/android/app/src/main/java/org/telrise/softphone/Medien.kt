@@ -19,7 +19,7 @@ object Medien {
     /** pfad: voicemail/<box>/<ordner>/<datei>, recordings/<id> oder datei:<name> */
     data class Eintrag(val pfad: String, val nummer: String, val name: String, val zeit: Long, val sekunden: Int,
                        val neu: Boolean, val text: String = "", val lokal: Boolean = false, val video: Boolean = false) {
-        val titel: String get() = name.ifEmpty { nummer.ifEmpty { "Unbekannt" } }
+        val titel: String get() = name.ifEmpty { nummer.ifEmpty { L("Unbekannt") } }
     }
 
     var voicemail by mutableStateOf<List<Eintrag>>(emptyList()); private set
@@ -104,7 +104,7 @@ object Medien {
             return
         }
         stopp()
-        if (SipCore.calls.isNotEmpty()) { fehler = "Während eines Gesprächs nicht möglich"; return }
+        if (SipCore.calls.isNotEmpty()) { fehler = L("Während eines Gesprächs nicht möglich"); return }
         spielt = e.pfad; fehler = ""
         bg.execute {
             val datei = if (e.lokal) File(ordner(), e.pfad.removePrefix("datei:")) else {
@@ -134,7 +134,7 @@ object Medien {
             if (e.neu) gehoert(e, true)
         } catch (x: Exception) {
             stopp()
-            fehler = "Wiedergabe nicht möglich"
+            fehler = L("Wiedergabe nicht möglich")
         }
     }
 
@@ -166,7 +166,7 @@ object Medien {
     fun loeschen(e: Eintrag) {
         if (spielt == e.pfad) stopp()
         bg.execute {
-            val f = if (e.lokal) { if (File(ordner(), e.pfad.removePrefix("datei:")).delete()) "" else "Nicht gelöscht" }
+            val f = if (e.lokal) { if (File(ordner(), e.pfad.removePrefix("datei:")).delete()) "" else L("Nicht gelöscht") }
             else TelriseApi.loeschen(Settings(ctx), e.pfad).let { if (it.ok) "" else it.error }
             main.post { fehler = f; laden(); if (f.isNotEmpty()) fehler = f }
         }

@@ -136,12 +136,12 @@ object TelriseApi {
 
     private fun request(s: Settings, method: String, path: String, body: JSONObject?, readTimeout: Int,
                         ziel: File? = null): Result {
-        if (baseUrl(s).isEmpty()) return Result(false, null, "telrise-Adresse fehlt")
-        val wege = try { wege(s) } catch (e: Exception) { return Result(false, null, "telrise-Adresse ungültig") }
+        if (baseUrl(s).isEmpty()) return Result(false, null, L("telrise-Adresse fehlt"))
+        val wege = try { wege(s) } catch (e: Exception) { return Result(false, null, L("telrise-Adresse ungültig")) }
         var erster = ""
         for ((i, base) in wege.withIndex()) {
             if (!erlaubt(base)) {
-                if (erster.isEmpty()) erster = "Über http geht nur eine private IP-Adresse, z. B. http://192.168.10.10:8080"
+                if (erster.isEmpty()) erster = L("Über http geht nur eine private IP-Adresse, z. B. http://192.168.10.10:8080")
                 continue
             }
             var verbunden = false
@@ -168,21 +168,21 @@ object TelriseApi {
                     if (code == 200 && ziel != null) {
                         val teil = File(ziel.path + ".teil")
                         conn.inputStream.use { e -> teil.outputStream().use { e.copyTo(it) } }
-                        return if (teil.renameTo(ziel)) Result(true, null, "") else Result(false, null, "Datei nicht gespeichert")
+                        return if (teil.renameTo(ziel)) Result(true, null, "") else Result(false, null, L("Datei nicht gespeichert"))
                     }
                     val stream = if (code < 400) conn.inputStream else conn.errorStream
                     val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
                     val json = try { JSONObject(text) } catch (e: Exception) { null }
                     if (code == 200 && json != null && json.optBoolean("ok", false)) return Result(true, json, "")
-                    val msg = json?.optString("error")?.takeIf { it.isNotEmpty() }
-                        ?: if (code == 401) "App-Schlüssel falsch" else "HTTP $code"
-                    return Result(false, json, "telrise: $msg")
+                    val msg = json?.optString("error")?.takeIf { it.isNotEmpty() }   // Meldung des Servers, deutsch
+                        ?: if (code == 401) N("App-Schlüssel falsch") else "HTTP $code"
+                    return Result(false, json, "telrise: " + L(msg))
                 } finally {
                     conn.disconnect()
                 }
             } catch (e: Exception) {
                 // Nur wenn keine Verbindung zustande kam, den nächsten Weg nehmen (sonst ginge z. B. eine Nachricht doppelt)
-                if (erster.isEmpty()) erster = "telrise nicht erreichbar: ${e.javaClass.simpleName}"
+                if (erster.isEmpty()) erster = L("telrise nicht erreichbar: {0}", e.javaClass.simpleName)
                 if (verbunden) return Result(false, null, erster)
             }
         }

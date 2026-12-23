@@ -28,11 +28,27 @@ class TelriseSipService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val channel = NotificationChannel(CHANNEL, "Softphone", NotificationManager.IMPORTANCE_LOW)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        kanal()
         instanz = this
         vordergrund(SipCore.gespraechsStufe())
     }
+
+    private fun kanal() = getSystemService(NotificationManager::class.java)
+        .createNotificationChannel(NotificationChannel(CHANNEL, "Softphone", NotificationManager.IMPORTANCE_LOW))
+
+    /** Sprache gewechselt: Mitteilung neu schreiben, der Diensttyp bleibt */
+    fun neuBeschriften() {
+        kanal()
+        val s = stufe ?: return
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, mitteilung(s > 0))
+    }
+
+    private fun mitteilung(gespraech: Boolean): Notification = NotificationCompat.Builder(this, CHANNEL)
+        .setContentTitle("Telrise Softphone")
+        .setContentText(if (gespraech) L("Gespräch läuft") else L("Bereit für Anrufe"))
+        .setSmallIcon(android.R.drawable.stat_sys_phone_call)
+        .setOngoing(true)
+        .build()
 
     override fun onDestroy() {
         if (instanz === this) instanz = null
@@ -47,12 +63,7 @@ class TelriseSipService : Service() {
     fun vordergrund(neu: Int) {
         if (stufe == neu) return
         val gespraech = neu > 0
-        val n: Notification = NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("Telrise Softphone")
-            .setContentText(if (gespraech) "Gespräch läuft" else "Bereit für Anrufe")
-            .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-            .setOngoing(true)
-            .build()
+        val n = mitteilung(gespraech)
         if (Build.VERSION.SDK_INT < 29) {
             startForeground(NOTIFICATION_ID, n)
             stufe = neu

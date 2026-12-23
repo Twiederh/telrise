@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 object SipCore {
 
     class Call(val id: String, val peer: String, val incoming: Boolean) {
-        var state: String = if (incoming) "Eingehend" else "Wählt"
+        var state: String = if (incoming) N("Eingehend") else N("Wählt")
         var established = false
         var held = false
         var muted = false
@@ -51,7 +51,7 @@ object SipCore {
 
     /** Firebase-Projekt (keine Geheimnis-Angabe, steht in google-services.json). */
     const val FCM_PROJECT = "softphone-3f8d8"
-    private const val DND_TEXT = "Nicht stören – abgemeldet"
+    private val DND = N("Nicht stören – abgemeldet") to ""
 
     private val main = Handler(Looper.getMainLooper())
     private val bg: ExecutorService = Executors.newSingleThreadExecutor()
@@ -78,8 +78,10 @@ object SipCore {
     /** Gehaltene Gespräche anderer Geräte (Hauptthread). */
     val held = LinkedHashMap<String, Held>()
     val log = ArrayDeque<String>()
-    var regText = "Nicht angemeldet"
+    /** Zustand der Anmeldung: deutscher Text und Wert, übersetzt beim Anzeigen */
+    var regStand = N("Nicht angemeldet") to ""
         private set
+    val regText: String get() = L(regStand.first, regStand.second)
     var regOk = false
         private set
 
@@ -268,8 +270,8 @@ object SipCore {
             if (r.ok && r.json != null) {
                 applyInfo(s, r.json)
                 s.provisioningStatus = if (s.password.isEmpty())
-                    "Gerät in telrise nicht als Mobilgerät angelegt (Tab Softphone → Mobilgeräte)"
-                else "Von telrise übernommen"
+                    N("Gerät in telrise nicht als Mobilgerät angelegt (Tab Softphone → Mobilgeräte)")
+                else N("Von telrise übernommen")
                 post("telrise: Einstellungen übernommen, Gateway ${s.gatewayHost}:${s.gatewayPort} ${s.transport}")
             } else {
                 s.provisioningStatus = r.error
@@ -395,7 +397,7 @@ object SipCore {
                 if (id == null) {
                     post("Übernehmen fehlgeschlagen")
                 } else {
-                    calls[id] = Call(id, h.remoteUri, false).apply { state = "Übernehme"; name = h.remoteName }
+                    calls[id] = Call(id, h.remoteUri, false).apply { state = N("Übernehme"); name = h.remoteName }
                     verfolgen()
                     setAudioMode(true)
                     notifyChange()
@@ -505,7 +507,7 @@ object SipCore {
         main.post {
             regOk = false
             regFehler = false
-            regText = if (s.doNotDisturb) DND_TEXT else "Anmeldung läuft (${s.extension})"
+            regStand = if (s.doNotDisturb) DND else N("Anmeldung läuft ({0})") to s.extension
             Wege.kontoAktiv()
             notifyChange()
         }
@@ -570,7 +572,7 @@ object SipCore {
         andereHalten(id)
         val video = Settings(appContext).video
         bg.execute { TelriseSipNative.nativeAnswerVideo(id, video) }
-        calls[id]?.state = "Verbinde"
+        calls[id]?.state = N("Verbinde")
         setAudioMode(true)
         verfolgen()
         notifyChange()
@@ -825,13 +827,13 @@ object SipCore {
                     signOffPending = false
                     bg.execute { applyAccount() }
                 }
-                regText = if (doNotDisturb) DND_TEXT else "Angemeldet (${Settings(appContext).extension})"
+                regStand = if (doNotDisturb) DND else N("Angemeldet ({0})") to Settings(appContext).extension
                 post("Angemeldet: ${text.orEmpty()}")
             }
             TelriseSipNative.REGISTER_FAIL -> {
                 regOk = false
                 regFehler = true
-                regText = "Anmeldung fehlgeschlagen: ${text.orEmpty()}"
+                regStand = N("Anmeldung fehlgeschlagen: {0}") to text.orEmpty()
                 // Keine SIP-Antwort, sondern ein Verbindungsfehler: bald wieder versuchen (5, 10, 20 … 60 s). Ablehnungen
                 // des Servers (401/403) nicht – die zählt fail2ban als Fehlversuche.
                 if (text.orEmpty().take(3).count { it.isDigit() } < 3) {
@@ -845,7 +847,7 @@ object SipCore {
             TelriseSipNative.REGISTER2_FAIL -> Wege.zweit(false)
             TelriseSipNative.UNREGISTERED -> {
                 regOk = false
-                regText = if (doNotDisturb) DND_TEXT else "Nicht angemeldet"
+                regStand = if (doNotDisturb) DND else N("Nicht angemeldet") to ""
             }
             TelriseSipNative.CALL_INCOMING -> {
                 val id = callId ?: return
@@ -857,14 +859,14 @@ object SipCore {
                 CallNotification.showIncoming(appContext, id, titel(c))
                 post("Eingehender Anruf von ${peer.orEmpty()}")
             }
-            TelriseSipNative.CALL_OUTGOING -> calls[callId ?: return]?.state = "Wählt"
-            TelriseSipNative.CALL_RINGING -> calls[callId ?: return]?.state = "Klingelt"
-            TelriseSipNative.CALL_PROGRESS -> calls[callId ?: return]?.state = "Frühe Medien"
+            TelriseSipNative.CALL_OUTGOING -> calls[callId ?: return]?.state = N("Wählt")
+            TelriseSipNative.CALL_RINGING -> calls[callId ?: return]?.state = N("Klingelt")
+            TelriseSipNative.CALL_PROGRESS -> calls[callId ?: return]?.state = N("Frühe Medien")
             TelriseSipNative.CALL_ESTABLISHED -> {
                 val id = callId ?: return
                 CallNotification.cancel(appContext, id)
                 calls[id]?.apply {
-                    state = "Verbunden"
+                    state = N("Verbunden")
                     if (!established) startedAt = System.currentTimeMillis()
                     established = true
                     if (nachwahl.isNotEmpty()) { val z = nachwahl; nachwahl = ""; toeneSenden(id, z) }
@@ -890,8 +892,8 @@ object SipCore {
                     }
                 }
             }
-            TelriseSipNative.CALL_HOLD -> calls[callId ?: return]?.state = "Gehalten (Gegenstelle)"
-            TelriseSipNative.CALL_RESUME -> calls[callId ?: return]?.state = "Verbunden"
+            TelriseSipNative.CALL_HOLD -> calls[callId ?: return]?.state = N("Gehalten (Gegenstelle)")
+            TelriseSipNative.CALL_RESUME -> calls[callId ?: return]?.state = N("Verbunden")
             TelriseSipNative.LOG -> post(text.orEmpty().trimEnd())
             // SIP-Nachrichten (Trace) nur ins Logcat, nicht in den Bildschirm-Log
             TelriseSipNative.TRACE -> android.util.Log.i("TELRISESIP-TRACE", "${peer.orEmpty()}\n${text.orEmpty().take(3000)}")

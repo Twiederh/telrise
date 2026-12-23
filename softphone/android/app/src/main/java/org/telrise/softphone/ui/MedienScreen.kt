@@ -1,5 +1,7 @@
 package org.telrise.softphone.ui
 
+import org.telrise.softphone.L
+import org.telrise.softphone.Sprache
 import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
@@ -72,7 +74,7 @@ fun MedienListe(modifier: Modifier, voicemail: Boolean) {
     DisposableEffect(voicemail) { Medien.laden(); onDispose { Medien.stopp() } }
     var weg by remember { mutableStateOf<Medien.Eintrag?>(null) }
     val liste = if (voicemail) Medien.voicemail else Medien.aufnahmen
-    val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    val fmt = remember(Sprache.aktiv) { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Sprache.locale) }
     LazyColumn(modifier.fillMaxSize()) {
         if (Medien.fehler.isNotEmpty()) item {
             Text(Medien.fehler, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -84,24 +86,24 @@ fun MedienListe(modifier: Modifier, voicemail: Boolean) {
                     modifier = Modifier.clickable { Medien.abspielen(e) },
                     leadingContent = {
                         Icon(if (offen && !Medien.pause) Icons.Filled.PauseCircle else Icons.Filled.PlayCircle,
-                            if (offen && !Medien.pause) "Pause" else "Abspielen", tint = CallColors.active)
+                            if (offen && !Medien.pause) L("Pause") else L("Abspielen"), tint = CallColors.active)
                     },
                     headlineContent = { Text(e.titel, maxLines = 1, fontWeight = if (e.neu) FontWeight.Bold else FontWeight.Normal) },
                     supportingContent = {
                         Column {
-                            Text(fmt.format(Date(e.zeit)) + " · " + dauer(e.sekunden) + (if (e.video) " · Video" else "") + (if (e.lokal) " · auf diesem Gerät" else ""))
+                            Text(fmt.format(Date(e.zeit)) + " · " + dauer(e.sekunden) + (if (e.video) L(" · Video") else "") + (if (e.lokal) L(" · auf diesem Gerät") else ""))
                             if (offen && e.text.isNotEmpty()) Text(e.text, style = MaterialTheme.typography.bodySmall)
                         }
                     },
                     trailingContent = {
                         Row {
                             if (voicemail && !e.neu) IconButton(onClick = { Medien.gehoert(e, false) }) {
-                                Icon(Icons.Filled.MarkEmailUnread, "Als neu markieren")
+                                Icon(Icons.Filled.MarkEmailUnread, L("Als neu markieren"))
                             }
                             if (e.nummer.isNotEmpty()) IconButton(onClick = { SipCore.dial(e.nummer) }) {
-                                Icon(Icons.Filled.Phone, "Zurückrufen", tint = CallColors.answer)
+                                Icon(Icons.Filled.Phone, L("Zurückrufen"), tint = CallColors.answer)
                             }
-                            IconButton(onClick = { weg = e }) { Icon(Icons.Filled.Delete, "Löschen") }
+                            IconButton(onClick = { weg = e }) { Icon(Icons.Filled.Delete, L("Löschen")) }
                         }
                     },
                 )
@@ -115,15 +117,15 @@ fun MedienListe(modifier: Modifier, voicemail: Boolean) {
             }
         }
         if (liste.isEmpty() && !Medien.laedt) item {
-            Text(if (voicemail) "Keine Nachrichten" else "Keine Aufnahmen", Modifier.fillMaxWidth().padding(32.dp),
+            Text(if (voicemail) L("Keine Nachrichten") else L("Keine Aufnahmen"), Modifier.fillMaxWidth().padding(32.dp),
                 textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     weg?.let { e ->
         AlertDialog(onDismissRequest = { weg = null },
-            title = { Text(if (voicemail) "Nachricht löschen?" else "Aufnahme löschen?") },
+            title = { Text(if (voicemail) L("Nachricht löschen?") else L("Aufnahme löschen?")) },
             text = { Text("${e.titel}, ${fmt.format(Date(e.zeit))}") },
-            confirmButton = { TextButton(onClick = { Medien.loeschen(e); weg = null }) { Text("Löschen") } },
-            dismissButton = { TextButton(onClick = { weg = null }) { Text("Abbrechen") } })
+            confirmButton = { TextButton(onClick = { Medien.loeschen(e); weg = null }) { Text(L("Löschen")) } },
+            dismissButton = { TextButton(onClick = { weg = null }) { Text(L("Abbrechen")) } })
     }
 }

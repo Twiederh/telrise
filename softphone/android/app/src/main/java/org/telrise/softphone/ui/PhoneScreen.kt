@@ -1,5 +1,6 @@
 package org.telrise.softphone.ui
 
+import org.telrise.softphone.L
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -74,19 +75,19 @@ fun PhoneScreen(modifier: Modifier = Modifier, dialRequest: String?, onDialConsu
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (s.extension.isEmpty()) "Telrise Softphone" else "Nebenstelle ${s.extension}",
+            Text(if (s.extension.isEmpty()) "Telrise Softphone" else L("Nebenstelle {0}", s.extension),
                 style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             RegistrationBadge()
             if (s.provisioningStatus.isNotEmpty()) {
-                Text(s.provisioningStatus, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
+                Text(L(s.provisioningStatus), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         // Android 14+: Vollbild bei gesperrtem Gerät muss der Nutzer erlauben
         if (!CallNotification.canFullScreen(ctx)) {
-            Hint("Anrufe bei gesperrtem Gerät erscheinen nur klein. Vollbild-Benachrichtigungen erlauben?", "Erlauben") {
+            Hint(L("Anrufe bei gesperrtem Gerät erscheinen nur klein. Vollbild-Benachrichtigungen erlauben?"), L("Erlauben")) {
                 ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
                     .setData(android.net.Uri.parse("package:${ctx.packageName}")))
             }
@@ -105,7 +106,7 @@ fun PhoneScreen(modifier: Modifier = Modifier, dialRequest: String?, onDialConsu
                 androidx.compose.material3.Button(onClick = { SipCore.konferenz() }) {
                     Icon(Icons.Filled.Groups, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Konferenz (${alle.count { it.established }} Gespräche)")
+                    Text(L("Konferenz ({0} Gespräche)", alle.count { it.established }))
                 }
             }
         } else {
@@ -133,16 +134,16 @@ private fun HeldCard(h: SipCore.Held) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(h.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Gehalten – hier übernehmen", style = MaterialTheme.typography.labelMedium, color = CallColors.held)
+                Text(L("Gehalten – hier übernehmen"), style = MaterialTheme.typography.labelMedium, color = CallColors.held)
             }
             FilledIconButton(onClick = { SipCore.dismissHeld(h.callId) },
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = CallColors.neutral)) {
-                Icon(Icons.Filled.Close, "Ausblenden", tint = Color.White)
+                Icon(Icons.Filled.Close, L("Ausblenden"), tint = Color.White)
             }
             Spacer(Modifier.width(8.dp))
             FilledIconButton(onClick = { SipCore.takeOver(h) },
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = CallColors.answer)) {
-                Icon(Icons.Filled.CallReceived, "Übernehmen", tint = Color.White)
+                Icon(Icons.Filled.CallReceived, L("Übernehmen"), tint = Color.White)
             }
         }
     }
@@ -153,11 +154,11 @@ private fun OtherCallRow(c: SipCore.Call) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(SipCore.titel(c), modifier = Modifier.weight(1f), maxLines = 1)
-            Text(if (c.held) "Gehalten" else c.state, style = MaterialTheme.typography.labelMedium,
+            Text(if (c.held) L("Gehalten") else L(c.state), style = MaterialTheme.typography.labelMedium,
                 color = if (c.held) CallColors.held else MaterialTheme.colorScheme.onSurfaceVariant)
             if (c.held) {
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { SipCore.hold(c.id, false) }) { Text("Fortsetzen") }
+                OutlinedButton(onClick = { SipCore.hold(c.id, false) }) { Text(L("Fortsetzen")) }
             }
         }
     }
@@ -206,7 +207,7 @@ private fun Dialer(ctx: Context, dialRequest: String?, onDialConsumed: () -> Uni
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { addressMode = !addressMode; if (!addressMode) number = cleanDial(number, false) }) {
                 Icon(if (addressMode) Icons.Filled.Dialpad else Icons.Filled.Keyboard,
-                    if (addressMode) "Ziffernfeld" else "Adresse eingeben",
+                    if (addressMode) L("Ziffernfeld") else L("Adresse eingeben"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -226,7 +227,7 @@ private fun Dialer(ctx: Context, dialRequest: String?, onDialConsumed: () -> Uni
             }
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 if (number.isNotEmpty() && !addressMode) {
-                    Icon(Icons.AutoMirrored.Filled.Backspace, "Löschen",
+                    Icon(Icons.AutoMirrored.Filled.Backspace, L("Löschen"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(28.dp).combinedClickable(
                             onClick = { number = number.dropLast(1) },
@@ -240,16 +241,16 @@ private fun Dialer(ctx: Context, dialRequest: String?, onDialConsumed: () -> Uni
             Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
                 if (vm.isNotEmpty() && number.isEmpty()) {
                     IconButton(onClick = { SipCore.dial(vm) }) {
-                        Icon(Icons.Filled.Voicemail, "Voicemail anrufen", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Filled.Voicemail, L("Voicemail anrufen"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            RoundButton(Icons.Filled.Phone, if (number.isEmpty()) "Wahlwiederholung" else "Anrufen",
+            RoundButton(Icons.Filled.Phone, if (number.isEmpty()) L("Wahlwiederholung") else L("Anrufen"),
                 CallColors.answer, size = 76.dp, enabled = number.isNotEmpty() || lastDialed(ctx).isNotEmpty()) { dial() }
             Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
                 if (number.isNotEmpty() && Settings(ctx).video) {
                     IconButton(onClick = { dial(true) }) {
-                        Icon(Icons.Filled.Videocam, "Mit Video anrufen", tint = CallColors.answer)
+                        Icon(Icons.Filled.Videocam, L("Mit Video anrufen"), tint = CallColors.answer)
                     }
                 }
             }

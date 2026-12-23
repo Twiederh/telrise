@@ -1,5 +1,6 @@
 package org.telrise.softphone.ui
 
+import org.telrise.softphone.L
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,12 +63,12 @@ fun CallCard(call: SipCore.Call) {
                 Text(SipCore.titel(call), style = MaterialTheme.typography.headlineSmall, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
                 val status = when {
-                    incoming -> "Eingehender Anruf"
-                    !call.established -> if (call.state == "Klingelt") "Klingelt …" else "${call.state} …"
+                    incoming -> L("Eingehender Anruf")
+                    !call.established -> L(call.state) + " …"
                     else -> {
                         val secs = ((now - call.startedAt) / 1000).coerceAtLeast(0)
                         val d = "%d:%02d".format(secs / 60, secs % 60)
-                        if (call.held) "Gehalten · $d – an einem anderen Gerät übernehmbar" else d
+                        if (call.held) L("Gehalten · {0} – an einem anderen Gerät übernehmbar", d) else d
                     }
                 }
                 val nr = peerNumber(call.peer)
@@ -83,14 +84,14 @@ fun CallCard(call: SipCore.Call) {
 
             when {
                 incoming -> Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    RoundButton(Icons.Filled.Voicemail, "Voicemail", CallColors.neutral) { SipCore.declineToVoicemail(call.id) }
-                    RoundButton(Icons.Filled.CallEnd, "Ablehnen", CallColors.hangup) { SipCore.hangup(call.id, 603) }
-                    RoundButton(Icons.Filled.Phone, "Annehmen", CallColors.answer) { SipCore.answer(call.id) }
+                    RoundButton(Icons.Filled.Voicemail, L("Voicemail"), CallColors.neutral) { SipCore.declineToVoicemail(call.id) }
+                    RoundButton(Icons.Filled.CallEnd, L("Ablehnen"), CallColors.hangup) { SipCore.hangup(call.id, 603) }
+                    RoundButton(Icons.Filled.Phone, L("Annehmen"), CallColors.answer) { SipCore.answer(call.id) }
                 }
                 !call.established -> Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    RoundButton(Icons.AutoMirrored.Filled.VolumeUp, "Lautsprecher",
+                    RoundButton(Icons.AutoMirrored.Filled.VolumeUp, L("Lautsprecher"),
                         if (SipCore.speakerOn) CallColors.active else CallColors.neutral) { SipCore.toggleSpeaker() }
-                    RoundButton(Icons.Filled.CallEnd, "Auflegen", CallColors.hangup) { SipCore.hangup(call.id, 0) }
+                    RoundButton(Icons.Filled.CallEnd, L("Auflegen"), CallColors.hangup) { SipCore.hangup(call.id, 0) }
                 }
                 else -> {
                     if (showKeypad) {
@@ -102,23 +103,23 @@ fun CallCard(call: SipCore.Call) {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        RoundButton(Icons.Filled.MicOff, "Stumm",
+                        RoundButton(Icons.Filled.MicOff, L("Stumm"),
                             if (call.muted) CallColors.held else CallColors.neutral) { SipCore.mute(call.id, !call.muted) }
-                        RoundButton(Icons.Filled.Dialpad, if (showKeypad) "Ausblenden" else "Tastatur",
+                        RoundButton(Icons.Filled.Dialpad, if (showKeypad) L("Ausblenden") else L("Tastatur"),
                             if (showKeypad) CallColors.active else CallColors.neutral) { showKeypad = !showKeypad }
-                        RoundButton(Icons.AutoMirrored.Filled.VolumeUp, "Lautsprecher",
+                        RoundButton(Icons.AutoMirrored.Filled.VolumeUp, L("Lautsprecher"),
                             if (SipCore.speakerOn) CallColors.active else CallColors.neutral) { SipCore.toggleSpeaker() }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         RoundButton(if (call.held) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                            if (call.held) "Fortsetzen" else "Halten",
+                            if (call.held) L("Fortsetzen") else L("Halten"),
                             if (call.held) CallColors.held else CallColors.neutral) { SipCore.hold(call.id, !call.held) }
                         if (call.video and 1 != 0 && !call.held) VideoKnopf(call)
                         SipCore.aufnahme?.let { an ->
-                            if (!call.held) RoundButton(Icons.Filled.FiberManualRecord, if (an) "Aufnahme aus" else "Aufnehmen",
+                            if (!call.held) RoundButton(Icons.Filled.FiberManualRecord, if (an) L("Aufnahme aus") else L("Aufnehmen"),
                                 if (an) CallColors.hangup else CallColors.neutral) { SipCore.aufnahmeSchalten() }
                         }
-                        RoundButton(Icons.Filled.CallEnd, "Auflegen", CallColors.hangup) { SipCore.hangup(call.id, 0) }
+                        RoundButton(Icons.Filled.CallEnd, L("Auflegen"), CallColors.hangup) { SipCore.hangup(call.id, 0) }
                     }
                 }
             }

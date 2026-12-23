@@ -1,5 +1,7 @@
 package org.telrise.softphone.ui
 
+import org.telrise.softphone.L
+import org.telrise.softphone.Sprache
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -57,7 +59,7 @@ import java.text.DateFormat
 import java.util.Date
 
 private fun zeit(t: Double): String =
-    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date((t * 1000).toLong()))
+    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Sprache.locale).format(Date((t * 1000).toLong()))
 
 /** Tab „Nachrichten“: Unterhaltungen bzw. der Verlauf mit einem Kollegen. */
 @Composable
@@ -85,7 +87,7 @@ private fun Liste(modifier: Modifier) {
     val gruppen = Chat.nachrichten.groupBy { Chat.gegenueber(it) }.entries.sortedByDescending { it.value.last().id }
     Box(modifier.fillMaxSize()) {
         if (gruppen.isEmpty()) {
-            Text(Chat.fehler.ifEmpty { "Keine Nachrichten" }, Modifier.align(Alignment.Center).padding(24.dp),
+            Text(Chat.fehler.ifEmpty { L("Keine Nachrichten") }, Modifier.align(Alignment.Center).padding(24.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyColumn(Modifier.fillMaxSize()) {
@@ -108,7 +110,7 @@ private fun Liste(modifier: Modifier) {
                     },
                 )
                 DropdownMenu(menue == nr, { menue = null }) {
-                    DropdownMenuItem(text = { Text("In den Papierkorb") }, leadingIcon = { Icon(Icons.Filled.Delete, null) },
+                    DropdownMenuItem(text = { Text(L("In den Papierkorb")) }, leadingIcon = { Icon(Icons.Filled.Delete, null) },
                         onClick = { menue = null; Chat.loeschen(nr, "papierkorb") })
                 }
                 }
@@ -118,20 +120,20 @@ private fun Liste(modifier: Modifier) {
         if (Chat.papierkorb.isNotEmpty()) {
             TextButton(onClick = { korbOffen = true }, modifier = Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                 Icon(Icons.Filled.Delete, null)
-                Text("Papierkorb")
+                Text(L("Papierkorb"))
             }
         }
         FloatingActionButton(onClick = { Chat.zieleLaden(); auswahl = true },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Filled.Edit, "Neue Nachricht") }
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Filled.Edit, L("Neue Nachricht")) }
     }
     if (korbOffen) Papierkorb { korbOffen = false }
     if (auswahl) {
         AlertDialog(
             onDismissRequest = { auswahl = false },
-            title = { Text("Neue Nachricht an") },
+            title = { Text(L("Neue Nachricht an")) },
             text = {
                 val eigene = Chat.eigeneAdresse
-                if (Chat.ziele.isEmpty() && eigene == null) Text("Keine Kollegen mit App") else LazyColumn {
+                if (Chat.ziele.isEmpty() && eigene == null) Text(L("Keine Kollegen mit App")) else LazyColumn {
                     if (eigene != null) item { AdressEingabe(eigene) { auswahl = false; Chat.offen = it } }
                     items(Chat.ziele) { z ->
                         ListItem(modifier = Modifier.clickable { auswahl = false; Chat.offen = z.nummer },
@@ -139,7 +141,7 @@ private fun Liste(modifier: Modifier) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { auswahl = false }) { Text("Abbrechen") } },
+            confirmButton = { TextButton(onClick = { auswahl = false }) { Text(L("Abbrechen")) } },
         )
     }
 }
@@ -153,11 +155,11 @@ private fun AdressEingabe(eigene: String, gewaehlt: (String) -> Unit) {
             placeholder = { Text("name@domain") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             supportingText = {
-                Text(if (eigene.isEmpty()) "Für diese Nummer ist keine Adresse eingetragen." else "Absender: $eigene")
+                Text(if (eigene.isEmpty()) L("Für diese Nummer ist keine Adresse eingetragen.") else L("Absender: {0}", eigene))
             },
             trailingIcon = {
                 IconButton(enabled = Chat.gueltigeAdresse(adresse), onClick = { gewaehlt(Chat.normal(adresse)) }) {
-                    Icon(Icons.AutoMirrored.Filled.Send, "Weiter")
+                    Icon(Icons.AutoMirrored.Filled.Send, L("Weiter"))
                 }
             })
     }
@@ -169,11 +171,11 @@ private fun Papierkorb(zu: () -> Unit) {
     val gruppen = Chat.papierkorb.groupBy { Chat.gegenueber(it) }.entries.sortedByDescending { it.value.last().id }
     AlertDialog(
         onDismissRequest = zu,
-        title = { Text("Papierkorb") },
+        title = { Text(L("Papierkorb")) },
         text = {
             LazyColumn {
                 item {
-                    Text(Chat.fehler.ifEmpty { if (gruppen.isEmpty()) "Papierkorb ist leer" else "Wird nach 30 Tagen endgültig gelöscht." },
+                    Text(Chat.fehler.ifEmpty { if (gruppen.isEmpty()) L("Papierkorb ist leer") else L("Wird nach 30 Tagen endgültig gelöscht.") },
                         style = MaterialTheme.typography.bodySmall)
                 }
                 items(gruppen, key = { it.key }) { (nr, liste) ->
@@ -181,16 +183,16 @@ private fun Papierkorb(zu: () -> Unit) {
                         Text(Chat.name(nr), style = MaterialTheme.typography.titleSmall)
                         Text(liste.last().text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row {
-                            TextButton(onClick = { Chat.loeschen(nr, "zurueck") }) { Text("Wiederherstellen") }
+                            TextButton(onClick = { Chat.loeschen(nr, "zurueck") }) { Text(L("Wiederherstellen")) }
                             TextButton(onClick = {
                                 if (sicher == nr) { sicher = null; Chat.loeschen(nr, "endgueltig") } else sicher = nr
-                            }) { Text(if (sicher == nr) "Wirklich löschen?" else "Löschen", color = MaterialTheme.colorScheme.error) }
+                            }) { Text(if (sicher == nr) L("Wirklich löschen?") else L("Löschen"), color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = zu) { Text("Fertig") } },
+        confirmButton = { TextButton(onClick = zu) { Text(L("Fertig")) } },
     )
 }
 
@@ -206,7 +208,7 @@ private fun Verlauf(modifier: Modifier, nr: String) {
     }
     Column(modifier.fillMaxSize().imePadding()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { Chat.offen = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
+            IconButton(onClick = { Chat.offen = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, L("Zurück")) }
             Text(Chat.name(nr), style = MaterialTheme.typography.titleMedium)
         }
         HorizontalDivider()
@@ -219,7 +221,7 @@ private fun Verlauf(modifier: Modifier, nr: String) {
                         .background(if (eigene) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp))
-                    val status = if (!eigene) "" else if (m.fehler.isNotEmpty()) " · nicht zugestellt: ${m.fehler}" else if (m.gelesen) " · gelesen" else if (m.zugestellt) " · zugestellt" else " · gesendet"
+                    val status = if (!eigene) "" else if (m.fehler.isNotEmpty()) L(" · nicht zugestellt: {0}", m.fehler) else if (m.gelesen) L(" · gelesen") else if (m.zugestellt) L(" · zugestellt") else L(" · gesendet")
                     Text(zeit(m.zeit) + status, style = MaterialTheme.typography.labelSmall,
                         color = if (eigene && m.fehler.isNotEmpty()) MaterialTheme.colorScheme.error
                                 else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -231,11 +233,11 @@ private fun Verlauf(modifier: Modifier, nr: String) {
         }
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(text, { text = it; Chat.sendeFehler = "" }, Modifier.weight(1f),
-                placeholder = { Text("Nachricht") }, maxLines = 5)
+                placeholder = { Text(L("Nachricht")) }, maxLines = 5)
             IconButton(
                 enabled = text.isNotBlank() && text.codePointCount(0, text.length) <= Chat.MAX_ZEICHEN && !Chat.sendet,
                 onClick = { Chat.senden(nr, text) { text = "" } },
-            ) { Icon(Icons.AutoMirrored.Filled.Send, "Senden") }
+            ) { Icon(Icons.AutoMirrored.Filled.Send, L("Senden")) }
         }
     }
 }

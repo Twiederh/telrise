@@ -26,6 +26,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +81,7 @@ class SettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val s = Settings(this)
         url = s.telriseUrl; key = s.appToken; ext = s.extension; device = s.deviceLabel
-        status = s.provisioningStatus
+        status = s.provisioningStatus   // übersetzt beim Anzeigen
         chatTon = s.chatTon
         name = s.anzeigename; video = s.video; lokal = s.lokaleAufnahme; kontakte = s.kontakte && Kontakte.erlaubt(this)
         codecs = Settings.CODECS.map { it.first }.filter { s.codecAn(it) }.toSet()
@@ -111,7 +112,7 @@ class SettingsActivity : AppCompatActivity() {
         s.deviceLabel = device
         if (geheim.length >= 32) s.geraeteGeheimnis = geheim
         geheim = ""
-        s.provisioningStatus = "Wird von telrise geholt …"
+        s.provisioningStatus = N("Wird von telrise geholt …")
         SipCore.init(applicationContext)
         ContextCompat.startForegroundService(this, Intent(this, TelriseSipService::class.java))
         SipCore.startAsync()
@@ -124,8 +125,8 @@ class SettingsActivity : AppCompatActivity() {
         var showKey by remember { mutableStateOf(false) }
         Scaffold(topBar = {
             TopAppBar(
-                title = { Text("Einstellungen") },
-                navigationIcon = { IconButton(onClick = { finish() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+                title = { Text(L("Einstellungen")) },
+                navigationIcon = { IconButton(onClick = { finish() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, L("Zurück")) } },
             )
         }) { pad ->
             Column(
@@ -135,57 +136,62 @@ class SettingsActivity : AppCompatActivity() {
                 FilledTonalButton(onClick = { scanQr() }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.QrCodeScanner, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("QR-Code aus telrise scannen")
+                    Text(L("QR-Code aus telrise scannen"))
                 }
-                Text("Den Code gibt es in telrise unter Softphone → Mobilgeräte → QR-Code (auch per E-Mail). " +
-                    "Alles Weitere holt die App von telrise.",
+                Text(L("Den Code gibt es in telrise unter Softphone → Mobilgeräte → QR-Code (auch per E-Mail). Alles Weitere holt die App von telrise."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (fromLink) {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                         Text(status, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                OutlinedTextField(url, { url = it }, label = { Text("telrise-Adresse") },
+                OutlinedTextField(url, { url = it }, label = { Text(L("telrise-Adresse")) },
                     placeholder = { Text("https://telrise.example.de") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                OutlinedTextField(key, { key = it }, label = { Text("App-Schlüssel") }, singleLine = true,
+                OutlinedTextField(key, { key = it }, label = { Text(L("App-Schlüssel")) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { showKey = !showKey }) {
                             Icon(if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                if (showKey) "Verbergen" else "Anzeigen")
+                                if (showKey) L("Verbergen") else L("Anzeigen"))
                         }
                     })
-                OutlinedTextField(ext, { ext = it }, label = { Text("Rufnummer") }, singleLine = true,
+                OutlinedTextField(ext, { ext = it }, label = { Text(L("Rufnummer")) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-                OutlinedTextField(device, { device = it }, label = { Text("Gerätename in telrise") },
-                    placeholder = { Text("z. B. MOBpixel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(device, { device = it }, label = { Text(L("Gerätename in telrise")) },
+                    placeholder = { Text(L("z. B. MOBpixel")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Button(onClick = { save() }, modifier = Modifier.fillMaxWidth(),
                     enabled = url.isNotBlank() && ext.isNotBlank() && device.isNotBlank()) {
-                    Text("Speichern und anmelden")
+                    Text(L("Speichern und anmelden"))
                 }
                 if (!fromLink && status.isNotEmpty()) {
-                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(L(status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val s = Settings(this@SettingsActivity)
-                Text("Gespräche", style = MaterialTheme.typography.titleMedium)
-                Schalter("Lokal aufnehmen", if (s.aufnahmeErlaubt) "Interne Gespräche auf diesem Gerät aufnehmen (externe nimmt die Anlage auf)"
-                    else "Aufnahmen hat der Administrator ausgeschaltet", lokal && s.aufnahmeErlaubt, s.aufnahmeErlaubt) {
+                Text(L("Gespräche"), style = MaterialTheme.typography.titleMedium)
+                Schalter(L("Lokal aufnehmen"), if (s.aufnahmeErlaubt) L("Interne Gespräche auf diesem Gerät aufnehmen (externe nimmt die Anlage auf)")
+                    else L("Aufnahmen hat der Administrator ausgeschaltet"), lokal && s.aufnahmeErlaubt, s.aufnahmeErlaubt) {
                     lokal = it; s.lokaleAufnahme = it
                 }
-                Schalter("Namen aus den Kontakten", "Anrufer mit dem Namen aus den Kontakten dieses Geräts anzeigen", kontakte) {
+                Schalter(L("Namen aus den Kontakten"), L("Anrufer mit dem Namen aus den Kontakten dieses Geräts anzeigen"), kontakte) {
                     if (it && !Kontakte.erlaubt(this@SettingsActivity)) kontakteFrage.launch(android.Manifest.permission.READ_CONTACTS)
                     else kontakteSetzen(it)
                 }
-                Schalter("Ton bei offener Unterhaltung", "Kurzer Ton, wenn im gerade geöffneten Chat eine Nachricht ankommt", chatTon) {
+                Schalter(L("Ton bei offener Unterhaltung"), L("Kurzer Ton, wenn im gerade geöffneten Chat eine Nachricht ankommt"), chatTon) {
                     chatTon = it; s.chatTon = it
                 }
-                Text("Konto (gilt nach „Speichern und anmelden“)", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(name, { name = it }, label = { Text("Anzeigename") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Schalter("Video", "Videoanrufe annehmen und im Gespräch einschalten können", video) { video = it }
+                Text(L("Konto (gilt nach „Speichern und anmelden“)"), style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(name, { name = it }, label = { Text(L("Anzeigename")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Schalter(L("Video"), L("Videoanrufe annehmen und im Gespräch einschalten können"), video) { video = it }
                 for ((c, _) in Settings.CODECS) Schalter(Settings.CODEC_NAMEN[c] ?: c, "", c in codecs) {
                     codecs = if (it) codecs + c else codecs - c
+                }
+                Text(L("Sprache"), style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (k in listOf("") + Sprache.alle(this@SettingsActivity)) FilterChip(Sprache.wahl == k,
+                        { Sprache.waehlen(this@SettingsActivity, k) },
+                        { Text(if (k.isEmpty()) L("Wie das System") else Sprache.name(k)) })
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Build ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall,
@@ -211,14 +217,14 @@ class SettingsActivity : AppCompatActivity() {
         val opts = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
         GmsBarcodeScanning.getClient(this, opts).startScan()
             .addOnSuccessListener { code -> fillFromLink(code.rawValue.orEmpty()) }
-            .addOnFailureListener { e -> status = "Scannen nicht möglich: ${e.message}" }
+            .addOnFailureListener { e -> status = L("Scannen nicht möglich: {0}", e.message) }
     }
 
     /** telrise://setup?url=…&key=…&ext=…&device=… in die Felder übernehmen. */
     private fun fillFromLink(raw: String) {
         val uri = android.net.Uri.parse(raw)
         if (uri.scheme != "telrise" || uri.host != "setup") {
-            status = "Kein Einrichtungs-Code von telrise"
+            status = L("Kein Einrichtungs-Code von telrise")
             fromLink = true
             return
         }
@@ -227,7 +233,7 @@ class SettingsActivity : AppCompatActivity() {
         uri.getQueryParameter("ext")?.let { ext = it }
         uri.getQueryParameter("device")?.let { device = it }
         geheim = uri.getQueryParameter("geheim").orEmpty()
-        status = "Einrichtung für $device ($ext) von $url – mit „Speichern und anmelden“ übernehmen."
+        status = L("Einrichtung für {0} ({1}) von {2} – mit „Speichern und anmelden“ übernehmen.", device, ext, url)
         fromLink = true
     }
 }

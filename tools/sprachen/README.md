@@ -36,3 +36,9 @@ Texte deutsch im Quelltext, Übersetzungen in `softphone/Shared/Localizable.xcst
 
 Nicht übersetzt werden Eingaben, `<pre>`, `<textarea>`, `.mono` und Elemente mit `translate="no"`.
 Grenze: Heißt ein Gerät oder Benutzer genau wie ein Text der Oberfläche (zum Beispiel „Telefon“), steht auch dort die Übersetzung; gespeichert wird immer der eigene Name.
+
+## Android-App
+
+Texte im Quelltext deutsch als `L("… {0}", wert)`, Übersetzungen in `softphone/android/app/src/main/assets/sprachen/<kürzel>.json`.
+`python3 tools/sprachen/android.py` zeigt, was fehlt oder ohne `L(…)` angezeigt wird; `… android.py en --eintragen neu.json` trägt es ein.
+Weitere Sprache: eine weitere JSON-Datei und eine Zeile in `res/xml/sprachen.xml`, die Auswahl in der App kommt von selbst dazu.

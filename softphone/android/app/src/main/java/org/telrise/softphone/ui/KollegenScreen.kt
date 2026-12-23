@@ -1,5 +1,6 @@
 package org.telrise.softphone.ui
 
+import org.telrise.softphone.L
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -61,12 +62,12 @@ private fun farbe(zustand: String): Color = when (zustand) {
 }
 
 private fun wort(k: Kollegen.Kollege): String = when (k.zustand) {
-    "frei" -> "Frei"
-    "klingelt" -> "Klingelt"
-    "spricht" -> "Spricht"
-    "gehalten" -> "Hält ein Gespräch"
-    "termin" -> if (k.bis.isEmpty()) "Im Termin" else "Im Termin bis ${k.bis}"
-    else -> "Unbekannt"
+    "frei" -> L("Frei")
+    "klingelt" -> L("Klingelt")
+    "spricht" -> L("Spricht")
+    "gehalten" -> L("Hält ein Gespräch")
+    "termin" -> if (k.bis.isEmpty()) L("Im Termin") else L("Im Termin bis {0}", k.bis)
+    else -> L("Unbekannt")
 }
 
 /** Tab „Kollegen“: Zustand jedes Anschlusses, Anrufen, Nachricht, Heranholen; „Anpassen“ für Reihenfolge und Ausblenden */
@@ -88,19 +89,19 @@ fun KollegenScreen(modifier: Modifier, onNachricht: (String) -> Unit) {
     LazyColumn(modifier.fillMaxSize()) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (anpassen) "Reihenfolge und Auswahl" else "", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text(if (anpassen) L("Reihenfolge und Auswahl") else "", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                 TextButton(onClick = { anpassen = !anpassen }) {
                     if (!anpassen) Icon(Icons.Filled.Tune, null, Modifier.padding(end = 6.dp).size(18.dp))
-                    Text(if (anpassen) "Fertig" else "Anpassen")
+                    Text(if (anpassen) L("Fertig") else L("Anpassen"))
                 }
             }
             if (Kollegen.fehler.isNotEmpty()) Text(Kollegen.fehler, Modifier.padding(horizontal = 16.dp),
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         if (anpassen) item {
-            ListItem(headlineContent = { Text("Unsichtbar") },
+            ListItem(headlineContent = { Text(L("Unsichtbar")) },
                 supportingContent = {
-                    Text(if (Kollegen.unsichtbarFest) "Vom Administrator festgelegt" else "Andere sehen den Zustand Ihrer Nummer nicht")
+                    Text(if (Kollegen.unsichtbarFest) L("Vom Administrator festgelegt") else L("Andere sehen den Zustand Ihrer Nummer nicht"))
                 },
                 trailingContent = {
                     Switch(Kollegen.unsichtbar, { Kollegen.setzeUnsichtbar(it) }, enabled = !Kollegen.unsichtbarFest)
@@ -110,7 +111,7 @@ fun KollegenScreen(modifier: Modifier, onNachricht: (String) -> Unit) {
                 try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base/me"))) } catch (e: Exception) {
                     SipCore.post("Benutzerseite lässt sich nicht öffnen")
                 }
-            }) { Text("Kalender und mehr auf der Benutzerseite") }
+            }) { Text(L("Kalender und mehr auf der Benutzerseite")) }
             HorizontalDivider()
         }
         items(liste, key = { it.nummer }) { k ->
@@ -121,22 +122,22 @@ fun KollegenScreen(modifier: Modifier, onNachricht: (String) -> Unit) {
                 trailingContent = {
                     Row {
                         if (anpassen) {
-                            IconButton(onClick = { Kollegen.verschieben(k, -1) }) { Icon(Icons.Filled.ArrowUpward, "Nach oben") }
-                            IconButton(onClick = { Kollegen.verschieben(k, 1) }) { Icon(Icons.Filled.ArrowDownward, "Nach unten") }
+                            IconButton(onClick = { Kollegen.verschieben(k, -1) }) { Icon(Icons.Filled.ArrowUpward, L("Nach oben")) }
+                            IconButton(onClick = { Kollegen.verschieben(k, 1) }) { Icon(Icons.Filled.ArrowDownward, L("Nach unten")) }
                             IconButton(onClick = { Kollegen.ausblenden(k, !k.ausgeblendet) }) {
                                 Icon(if (k.ausgeblendet) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    if (k.ausgeblendet) "Einblenden" else "Ausblenden")
+                                    if (k.ausgeblendet) L("Einblenden") else L("Ausblenden"))
                             }
                         } else {
                             if (Kollegen.heranholen && k.zustand == "klingelt") {
                                 IconButton(onClick = { SipCore.dial("**${k.nummer}") }) {
-                                    Icon(Icons.Filled.PhoneForwarded, "Anruf heranholen", tint = CallColors.held)
+                                    Icon(Icons.Filled.PhoneForwarded, L("Anruf heranholen"), tint = CallColors.held)
                                 }
                             }
                             if (Chat.an && Chat.ziele.any { it.nummer == Chat.normal(k.nummer) }) {
-                                IconButton(onClick = { onNachricht(k.nummer) }) { Icon(Icons.AutoMirrored.Filled.Chat, "Nachricht") }
+                                IconButton(onClick = { onNachricht(k.nummer) }) { Icon(Icons.AutoMirrored.Filled.Chat, L("Nachricht")) }
                             }
-                            IconButton(onClick = { SipCore.dial(k.nummer) }) { Icon(Icons.Filled.Phone, "Anrufen", tint = CallColors.answer) }
+                            IconButton(onClick = { SipCore.dial(k.nummer) }) { Icon(Icons.Filled.Phone, L("Anrufen"), tint = CallColors.answer) }
                         }
                     }
                 },
@@ -144,7 +145,7 @@ fun KollegenScreen(modifier: Modifier, onNachricht: (String) -> Unit) {
             HorizontalDivider()
         }
         if (liste.isEmpty() && Kollegen.geladen && Kollegen.fehler.isEmpty()) item {
-            Text("Keine Kollegen", Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center,
+            Text(L("Keine Kollegen"), Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

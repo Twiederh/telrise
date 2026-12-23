@@ -65,6 +65,10 @@ class Settings(ctx: Context) {
         get() = str("fcmToken")
         set(v) = put("fcmToken", v)
 
+    /** Gewählte Sprache vor Android 13 (danach führt sie das System), leer = wie das System */
+    var sprache: String
+        get() = str("sprache")
+        set(v) = put("sprache", v)
     var provisioningStatus: String
         get() = str("provisioningStatus")
         set(v) = put("provisioningStatus", v)

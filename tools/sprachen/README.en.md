@@ -38,3 +38,9 @@ Texts are German in the source code, translations are in `softphone/Shared/Local
 Inputs, `<pre>`, `<textarea>`, `.mono` and elements with `translate="no"` are not translated.
 Limitation: if a device or user has exactly the same name as a text of the interface (for example "Telefon"), the translation
 appears there too; the stored value is always the original name.
+
+## Android app
+
+Texts in the source code are German, as `L("… {0}", value)`; translations are in `softphone/android/app/src/main/assets/sprachen/<code>.json`.
+`python3 tools/sprachen/android.py` shows what is missing or displayed without `L(…)`; `… android.py en --eintragen neu.json` adds it.
+Another language: one more JSON file and a line in `res/xml/sprachen.xml`; the choice in the app appears by itself.

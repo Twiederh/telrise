@@ -18,9 +18,10 @@ Gemeinsam: Halten und Übernehmen zwischen allen Geräten einer Nummer, Voicemai
 („Kollegen“), Chat, Anrufe an Adressen (`name@domain`). iPhone, iPad, Mac und Android melden sich außerdem an einem
 Zweitserver an (Redundanz).
 
-Sprachen: iPhone, iPad, Mac und Windows auf Deutsch und Englisch, ab Werk wie das Gerät, umstellbar in den Einstellungen
+Sprachen: iPhone, iPad, Mac, Windows und Android auf Deutsch und Englisch, ab Werk wie das Gerät, umstellbar in den Einstellungen
 der App (iPhone: Einstellungen → Apps → Telrise Softphone). Texte für iPhone und Mac: im Quelltext deutsch, Englisch in
 [`Shared/Localizable.xcstrings`](Shared/Localizable.xcstrings); was fehlt, zeigt nach dem Bauen `python3 ../tools/sprachen/apps.py`.
+Für Android: [`assets/sprachen/en.json`](android/app/src/main/assets/sprachen/en.json), geprüft mit `python3 ../tools/sprachen/android.py`.
 
 ## Architektur
 

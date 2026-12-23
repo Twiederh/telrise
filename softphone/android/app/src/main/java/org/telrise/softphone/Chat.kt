@@ -121,7 +121,7 @@ object Chat {
                 if (!r.ok || j == null) {
                     main.post {
                         fehler = r.error
-                        if (ohneAbsender > 0) melden("", ohneAbsender, "Neue Nachricht", "", leise = false, ausPush = true)
+                        if (ohneAbsender > 0) melden("", ohneAbsender, L("Neue Nachricht"), "", leise = false, ausPush = true)
                         ohneAbsender = 0
                     }
                     return@execute
@@ -263,7 +263,7 @@ object Chat {
         val von = normal(d["von"].orEmpty())
         val id = d["id"]?.toIntOrNull() ?: return
         if (von.isNotEmpty() && !(sichtbar && offen == von)) {
-            melden(von, id, d["title"].orEmpty().ifEmpty { "Neue Nachricht" }, d["body"].orEmpty(),
+            melden(von, id, L(d["title"].orEmpty().ifEmpty { N("Neue Nachricht") }), L(d["body"].orEmpty()),
                 leise = d["leise"] == "1", ausPush = true)
         }
         if (von.isEmpty()) ohneAbsender = id      // Absender und Text kommen mit dem Laden
@@ -283,12 +283,10 @@ object Chat {
         if (id < bisher || (id == bisher && (ausPush || !angezeigt(von)))) return
         p.edit().putInt(von, id).apply()
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(KANAL) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(KANAL, "Nachrichten", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Neue Nachrichten von Kollegen"
-                })
-        }
+        nm.createNotificationChannel(
+            NotificationChannel(KANAL, L("Nachrichten"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = L("Neue Nachrichten von Kollegen")
+            })
         val i = Intent(ctx, MainActivity::class.java).setAction(ACTION_CHAT).putExtra(EXTRA_VON, von)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val still = leise || id == bisher || SipCore.calls.isNotEmpty() || SipCore.doNotDisturb

@@ -1,5 +1,6 @@
 package org.telrise.softphone.ui
 
+import org.telrise.softphone.L
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -106,14 +107,14 @@ fun RegistrationBadge() {
     val color = when {
         SipCore.regOk -> CallColors.answer
         org.telrise.softphone.Wege.zweitAktiv -> CallColors.held
-        SipCore.regText.startsWith("Anmeldung läuft") -> CallColors.held
-        SipCore.regText.startsWith("Anmeldung fehlgeschlagen") -> CallColors.hangup
+        SipCore.regStand.first.startsWith("Anmeldung läuft") -> CallColors.held
+        SipCore.regStand.first.startsWith("Anmeldung fehlgeschlagen") -> CallColors.hangup
         else -> CallColors.neutral
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(6.dp))
-        Text(if (org.telrise.softphone.Wege.zweitAktiv) "Angemeldet am Zweitserver" else SipCore.regText, style = MaterialTheme.typography.labelMedium,
+        Text(if (org.telrise.softphone.Wege.zweitAktiv) L("Angemeldet am Zweitserver") else SipCore.regText, style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }

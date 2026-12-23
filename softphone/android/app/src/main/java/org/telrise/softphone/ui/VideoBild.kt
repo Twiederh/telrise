@@ -1,5 +1,6 @@
 package org.telrise.softphone.ui
 
+import org.telrise.softphone.L
 import android.Manifest
 import android.graphics.SurfaceTexture
 import android.view.Surface
@@ -107,13 +108,13 @@ private fun Vollbild(call: SipCore.Call, zu: () -> Unit) {
                 if (knoepfe) {
                     Text(SipCore.titel(call), Modifier.align(Alignment.TopStart), color = Color.White)
                     Row(Modifier.align(Alignment.BottomCenter), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        RoundButton(Icons.Filled.MicOff, "Stumm", if (call.muted) CallColors.held else CallColors.neutral, 56.dp) {
+                        RoundButton(Icons.Filled.MicOff, L("Stumm"), if (call.muted) CallColors.held else CallColors.neutral, 56.dp) {
                             SipCore.mute(call.id, !call.muted)
                         }
                         VideoKnopf(call, 56.dp)
-                        if (call.sendetVideo) RoundButton(Icons.Filled.Cameraswitch, "Kamera", CallColors.neutral, 56.dp) { SipCore.kameraWechseln() }
-                        RoundButton(Icons.Filled.FullscreenExit, "Verkleinern", CallColors.neutral, 56.dp, onClick = zu)
-                        RoundButton(Icons.Filled.CallEnd, "Auflegen", CallColors.hangup, 56.dp) { SipCore.hangup(call.id, 0) }
+                        if (call.sendetVideo) RoundButton(Icons.Filled.Cameraswitch, L("Kamera"), CallColors.neutral, 56.dp) { SipCore.kameraWechseln() }
+                        RoundButton(Icons.Filled.FullscreenExit, L("Verkleinern"), CallColors.neutral, 56.dp, onClick = zu)
+                        RoundButton(Icons.Filled.CallEnd, L("Auflegen"), CallColors.hangup, 56.dp) { SipCore.hangup(call.id, 0) }
                     }
                 }
             }
@@ -129,7 +130,7 @@ fun VideoKnopf(call: SipCore.Call, size: androidx.compose.ui.unit.Dp = 64.dp) {
         if (ja) SipCore.videoSchalten(call.id, true) else SipCore.post("Kamera: Berechtigung fehlt")
     }
     RoundButton(if (call.sendetVideo) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-        if (call.sendetVideo) "Video aus" else "Video ein",
+        if (call.sendetVideo) L("Video aus") else L("Video ein"),
         if (call.sendetVideo) CallColors.active else CallColors.neutral, size) {
         when {
             call.sendetVideo -> SipCore.videoSchalten(call.id, false)
