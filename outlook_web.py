@@ -189,7 +189,7 @@ def register(app, an, reservierungen, demo: bool = False) -> Schluessel:
         text, ort = reservierungen.einladung(r)
         return jsonify(ok=True, text=text, ort=ort)
 
-    # ---- Karte „Konferenzen in Outlook“ (Benutzerseite und Tab Reservierungen)
+    # ---- Karte „Konferenzen im Kalender“ (Benutzerseite und Tab Reservierungen)
     def stand(**mehr):
         ich = wer()[0]
         return jsonify(ok=True, name=acme.gateway_name(an.db), verbindungen=[

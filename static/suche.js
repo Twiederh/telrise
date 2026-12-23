@@ -46,7 +46,7 @@
     ["Rufumleitung", "umleitung-card", "weiterleitung umleiten besetzt nichtmelden sofort"],
     ["Wahlberechtigung", "umleitung-card", "rechte sperren ausland darf wählen anrufe verbieten"],
     ["Reservierungen für Konferenzen", "reservierung-card", "termin kalender einladung einwählen raum", "reservieren"],
-    ["Konferenzen in Outlook", "outlook-card", "outlook add-in plugin termin kalender jitsi microsoft", "Konferenzen in Outlook"],
+    ["Konferenzen im Kalender", "outlook-card", "outlook add-in plugin termin kalender jitsi microsoft apple mac", "Konferenzen im Kalender"],
     ["Gesprächsprotokolle mit KI", "protokoll-card", "zusammenfassung mitschrift transkript claude openai gemini api schlüssel", "KI-Protokoll"],
     ["Videokonferenz-Räume", "videokonferenz-card", "videobrücke mcu video raum warteraum h265", "Videokonferenz"],
     ["Jitsi-Konferenzen", "jitsi-card", "jigasi einwahl warteraum lobby", "Jitsi"],

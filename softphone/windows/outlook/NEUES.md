@@ -3,7 +3,7 @@ Vorabversion des Outlook-Add-ins „Telrise-Konferenz“, Build @BUILD@, Commit 
 **Was es macht:** Im Termin steht im Menüband der Knopf **Konferenz** mit den freigegebenen Räumen der Audio- und Videobrücke und **Jitsi-Meeting**. Ein Klick setzt Einwahl und Links in die Beschreibung und den Ort des Termins, Eingeladene bekommen sie mit der Einladung. Eine neue Wahl ersetzt die alte, „Konferenz entfernen“ nimmt sie heraus.
 
 **Voraussetzungen:**
-- klassisches Outlook für Windows. Das neue Outlook, Outlook im Web und Outlook für Mac laden solche Add-ins nicht; dafür gibt es in Telrise (Benutzerseite) die Karte „Konferenzen in Outlook“
+- klassisches Outlook für Windows. Das neue Outlook, Outlook im Web und Outlook für Mac laden solche Add-ins nicht; dafür gibt es in Telrise (Benutzerseite) die Karte „Konferenzen im Kalender“
 - Telrise Softphone für Windows auf demselben PC eingerichtet: Von dort kommen Adresse und Schlüssel
 - Telrise ohne CME mit den Reservierungen
 

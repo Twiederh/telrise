@@ -75,7 +75,7 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\build.ps1
 `outlook/` ist ein Add-in für das klassische Outlook, das Gegenstück zum Plugin im Apple-Kalender (`../TelriseMacJitsi`): Im Termin
 fügt der Knopf **Konferenz** einen freigegebenen Raum der Audio- oder Videobrücke oder ein Jitsi-Meeting hinzu. Adresse und Schlüssel
 liest es aus den Einstellungen der App (`HKCU\Software\Telrise Softphone`). Das neue Outlook lädt keine COM-Add-ins,
-dafür gibt es in Telrise auf der Benutzerseite die Karte „Konferenzen in Outlook“ (Web-Add-in, `outlook_web.py`).
+dafür gibt es in Telrise auf der Benutzerseite die Karte „Konferenzen im Kalender“ (Web-Add-in, `outlook_web.py`).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File softphone\windows\outlook\build.ps1                    # MSI nach build\outlook

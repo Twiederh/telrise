@@ -9,14 +9,14 @@
   const BLOCK = /—{8}\s+Konferenz\s+—{8}[\s\S]*?—{20}/;
 
   const TEXTE = {
-    de: { titel: "Konferenz hinzufügen", verbinden: "Einmal verbinden: In Telrise unter „Konferenzen in Outlook“ einen Schlüssel erzeugen und hier einfügen.",
+    de: { titel: "Konferenz hinzufügen", verbinden: "Einmal verbinden: In Telrise unter „Konferenzen im Kalender“ einen Schlüssel erzeugen und hier einfügen.",
       schluessel: "Schlüssel", los: "Verbinden", entfernen: "Konferenz entfernen", neu: "Neu laden", trennen: "Abmelden",
       einwahl: "Die Anlage ruft dich zum Beginn an, wenn dieser Kalender in Telrise verbunden und „Automatisch einwählen“ eingeschaltet ist.",
       laedt: "Räume werden geladen …", traegtEin: "Wird eingetragen …", drin: "Eingetragen.", raus: "Entfernt.", video: "Videokonferenz", audio: "Telefonkonferenz",
       jitsi: "Neues Meeting mit eigenem Link", nichts: "Es ist kein Raum für Benutzer freigegeben.", falsch: "Der Schlüssel gilt nicht. Bitte in Telrise einen neuen erzeugen.",
       weg: "Keine Verbindung zu Telrise.", raum: "Dieser Raum lässt sich nicht buchen. Bitte neu laden.", server: "Telrise meldet einen Fehler", termin: "Outlook konnte den Termin nicht ändern",
       nurOutlook: "Diese Seite gehört in einen Termin in Outlook.", ortBleibt: "Eingetragen. Der Ort war schon ausgefüllt und bleibt." },
-    en: { titel: "Add conference", verbinden: "Connect once: in Telrise, open “Conferences in Outlook”, create a key and paste it here.",
+    en: { titel: "Add conference", verbinden: "Connect once: in Telrise, open “Conferences in the calendar”, create a key and paste it here.",
       schluessel: "Key", los: "Connect", entfernen: "Remove conference", neu: "Reload", trennen: "Sign out",
       einwahl: "You are called automatically at the start if this calendar is connected in Telrise and “Dial in automatically” is switched on.",
       laedt: "Loading rooms …", traegtEin: "Adding …", drin: "Added.", raus: "Removed.", video: "Video conference", audio: "Phone conference",
