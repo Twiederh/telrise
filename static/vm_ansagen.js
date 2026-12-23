@@ -13,20 +13,23 @@
     : p.fertig ? badge("ok", "fertig") : D.laeuft ? badge("warn", "wird erzeugt …") : badge("warn", "allgemeine Begrüßung ohne Namen");
   const anhoeren = (url) => `<button class="small" type="button" data-ton="${esc(url)}">▶ Anhören</button>`;
 
+  const sprache = (id) => D.stimmen.find(s => s.id === id)?.sprache ?? "de";
+
   function zeigen() {
     stopp();
     karte.innerHTML = `<h2>Voicemail-Ansagen</h2><form class="body" autocomplete="off">
       <div class="hint">Stimme für Begrüßung und Menü der Voicemail. Die Hörprobe klingt wie am Telefon in HD.</div>
       <table><tbody>
         <tr><td><label class="check"><input type="radio" name="stimme" value="" ${D.stimme ? "" : "checked"}> Asterisk-Ansagen (wie bisher)</label></td><td></td></tr>
-        ${D.stimmen.map(s => `<tr><td><label class="check"><input type="radio" name="stimme" value="${esc(s.id)}" ${s.id === D.stimme ? "checked" : ""}> ${esc(s.name)}</label></td>
+        ${D.stimmen.map(s => `<tr><td><label class="check"><input type="radio" name="stimme" value="${esc(s.id)}" ${s.id === D.stimme ? "checked" : ""}> ${esc(s.name)} <span class="muted">${s.sprache === "en" ? "Englisch" : "Deutsch"}</span></label></td>
           <td>${anhoeren(`/api/voicemail-ansagen/probe/${s.id}`)}</td></tr>`).join("")}</tbody></table>
       <h3>Begrüßungen</h3>
       <div class="hint">${D.schluessel ? "Die Texte gehen zum Vorlesen an Google, auch die Namen darin. Leer lassen = Standardtext."
         : "Mit Namen nur, wenn im KI-Empfang ein Schlüssel für Gemini eingetragen ist. Ohne ihn hören Anrufer eine allgemeine Begrüßung in der gewählten Stimme."}</div>
+      <div class="hint">Eigene Texte bitte in der Sprache der gewählten Stimme schreiben, sie werden nicht übersetzt.</div>
       <table><thead><tr><th>Postfach</th><th>Begrüßung</th><th></th></tr></thead><tbody>
         ${D.postfaecher.map(p => `<tr><td><span class="mono">${esc(p.nummer)}</span> ${esc(p.name)}</td>
-          <td><textarea rows="3" maxlength="500" data-nr="${esc(p.nummer)}" placeholder="${esc(p.standard)}" style="width:100%">${esc(p.text)}</textarea></td>
+          <td><textarea rows="3" maxlength="500" data-nr="${esc(p.nummer)}" placeholder="${esc(p.standards[sprache(D.stimme)])}" style="width:100%">${esc(p.text)}</textarea></td>
           <td>${zustand(p)} ${p.fertig ? anhoeren(`/api/voicemail-ansagen/gruss/${p.nummer}?t=${Date.now()}`) : ""}</td></tr>`).join("")
           || `<tr><td class="empty" colspan="3">Noch kein Postfach eingeschaltet.</td></tr>`}</tbody></table>
       <div class="actions"><button class="primary" type="submit">Speichern</button></div>
@@ -49,6 +52,10 @@
     if (war) return;
     spielt = b; b.textContent = "■ Stopp"; ton.src = b.dataset.ton;
     ton.play().catch(f => { if (f.name !== "AbortError") { stopp(); showMsg(karte.querySelector(".msg"), false, "Die Ansage lässt sich nicht abspielen."); } });
+  });
+  karte.addEventListener("change", (e) => {       // Standardtext in der Sprache der Stimme
+    if (e.target.name === "stimme") for (const t of karte.querySelectorAll("[data-nr]"))
+      t.placeholder = D.postfaecher.find(p => p.nummer === t.dataset.nr).standards[sprache(e.target.value)];
   });
   karte.addEventListener("submit", async (e) => {
     e.preventDefault();

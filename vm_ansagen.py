@@ -1,7 +1,7 @@
 """Stimme der Voicemail (nur ohne CME): feste Ansagen und Begrüßung je Postfach. Karte „Voicemail-Ansagen“ (static/vm_ansagen.js).
 
-Die festen Ansagen liegen je Stimme fertig im Image von Asterisk (asterisk/ansagen/de_<stimme>, erzeugt mit
-tools/ansagen_erzeugen.py) und gelten über die Sprache des Kanals: Fehlt dort eine Datei, nimmt Asterisk die aus „de“.
+Die festen Ansagen liegen je Stimme fertig im Image von Asterisk (asterisk/ansagen/de_<stimme>, englisch en_<stimme>, erzeugt mit
+tools/ansagen_erzeugen.py) und gelten über die Sprache des Kanals: Fehlt dort eine Datei, nimmt Asterisk die aus „de“ bzw. „en“.
 Die Begrüßung mit dem Namen entsteht hier (sounds/vm-gruss-<nummer>.wav), dafür braucht es den Schlüssel für Gemini. Fehlt sie,
 spielt der Wählplan die allgemeine Begrüßung der Stimme. Eine am Telefon selbst aufgenommene Begrüßung geht immer vor.
 Dokument „voicemail-ansagen“: {"stimme", "texte": {nummer: text}, "erzeugt": {nummer: [stimme, text]}}, leer = Ansagen wie bisher.
@@ -24,15 +24,19 @@ import menue
 BASE = Path(__file__).resolve().parent
 DOK = "voicemail-ansagen"
 LOCK = threading.RLock()                    # Dokument lesen, ändern, schreiben
-FERTIG = ("sulafat",)                       # Stimmen mit vollständigem Satz in asterisk/ansagen/de_<stimme>
-STIMMEN = {k.removeprefix(menue.GEMINI).lower(): k for k in menue.GEMINI_STIMMEN if k.removeprefix(menue.GEMINI).lower() in FERTIG}
+# Stimmen mit vollständigem Satz: Kennung (steht im Dokument) -> Ordner in asterisk/ansagen, also Sprache des Kanals
+FERTIG = {"sulafat": "de_sulafat", "en_sulafat": "en_sulafat"}
+STIMMEN = {k: next(g for g in menue.GEMINI_STIMMEN if g.removeprefix(menue.GEMINI).lower() == o[3:]) for k, o in FERTIG.items()}
 
 
 class AnsagenFehler(ValueError):
     pass
 
 
-def standardtext(name: str, gruppe: bool) -> str:
+def standardtext(name: str, gruppe: bool, sprache: str = "de") -> str:
+    if sprache == "en":
+        wer = f"You have reached {name}." if gruppe else f"You have reached the extension of {name}."
+        return f"Hello. {wer} No one is available at the moment. Please leave your message after the tone."
     wer = f"Sie haben {name} erreicht." if gruppe else f"Sie haben den Anschluss von {name} erreicht."
     return f"Guten Tag. {wer} Im Moment ist niemand erreichbar. Bitte hinterlassen Sie Ihre Nachricht nach dem Signalton."
 
@@ -41,6 +45,15 @@ def stimme(db) -> str:
     """Gewählte Stimme (klein geschrieben), leer = Ansagen wie bisher"""
     s = db.get(DOK, {}).get("stimme") or ""
     return s if s in STIMMEN else ""
+
+
+def kanalsprache(db) -> str:
+    """Sprache des Kanals für die gewählte Stimme, z. B. de_sulafat; leer = Ansagen wie bisher"""
+    return FERTIG.get(stimme(db), "")
+
+
+def sprache(s: str) -> str:
+    return FERTIG.get(s, "de")[:2]
 
 
 def fuer_telefon(wav: bytes) -> bytes:
@@ -67,7 +80,7 @@ class Ansagen:
     def postfaecher(self) -> list[dict]:
         d = self.an.daten()
         an = {p["nummer"] for p in d.postfaecher if p["eingeschaltet"]}
-        return [{"nummer": x["nummer"], "name": x["name"], "standard": standardtext(x["name"] or x["nummer"], g)}
+        return [{"nummer": x["nummer"], "name": x["name"], "standards": {s: standardtext(x["name"] or x["nummer"], g, s) for s in ("de", "en")}}
                 for liste, g in ((d.anschluesse, False), (d.gruppen, True)) for x in liste if x["nummer"] in an]
 
     def lesen(self) -> dict:
@@ -75,10 +88,10 @@ class Ansagen:
         texte, erzeugt, s = dok.get("texte") or {}, dok.get("erzeugt") or {}, stimme(self.an.db)
         faecher = []
         for p in self.postfaecher():
-            nr, text = p["nummer"], texte.get(p["nummer"]) or p["standard"]
+            nr, text = p["nummer"], texte.get(p["nummer"]) or p["standards"][sprache(s)]
             faecher.append({**p, "text": texte.get(nr, ""), "fertig": erzeugt.get(nr) == [s, text] and self.datei(nr).exists(),
                             "eigene": (self.an.spool / "default" / nr / "unavail.wav").exists()})
-        return {"stimme": s, "stimmen": [{"id": k, "name": menue.GEMINI_STIMMEN[v]} for k, v in STIMMEN.items()], "postfaecher": faecher,
+        return {"stimme": s, "stimmen": [{"id": k, "name": menue.GEMINI_STIMMEN[v], "sprache": sprache(k)} for k, v in STIMMEN.items()], "postfaecher": faecher,
                 "schluessel": bool(self.an.sprache._gemini()), "laeuft": self.lauf.locked(), "fehler": self.fehler}
 
     def schreiben(self, b: dict) -> None:
@@ -87,12 +100,12 @@ class Ansagen:
             raise AnsagenFehler("Unbekannte Stimme.")
         if not isinstance(neu, dict):
             raise AnsagenFehler("Ungültige Anfrage.")
-        standard, texte = {p["nummer"]: p["standard"] for p in self.postfaecher()}, {}
+        standard, texte = {p["nummer"]: p["standards"].values() for p in self.postfaecher()}, {}
         for nr, t in neu.items():
             t = " ".join(t.split()) if isinstance(t, str) else ""
             if len(t) > 500:
                 raise AnsagenFehler(f"Begrüßung für {nr}: höchstens 500 Zeichen.")
-            if nr in standard and t and t != standard[nr]:
+            if nr in standard and t and t not in standard[nr]:
                 texte[nr] = t
         with LOCK:
             dok = self.an.db.get(DOK, {})
@@ -102,7 +115,7 @@ class Ansagen:
         """Fehlende und veraltete Begrüßungen vorlesen, die übrigen löschen. Ohne Schlüssel bleibt die allgemeine."""
         with self.lauf:
             dok, s = self.an.db.get(DOK, {}), stimme(self.an.db)
-            soll = {p["nummer"]: (dok.get("texte") or {}).get(p["nummer"]) or p["standard"] for p in self.postfaecher()} if s else {}
+            soll = {p["nummer"]: (dok.get("texte") or {}).get(p["nummer"]) or p["standards"][sprache(s)] for p in self.postfaecher()} if s else {}
             erzeugt = {nr: v for nr, v in (dok.get("erzeugt") or {}).items() if soll.get(nr) and v == [s, soll[nr]] and self.datei(nr).exists()}
             if self.an.sounds.exists():
                 for f in self.an.sounds.glob("vm-gruss-*.wav16"):
@@ -114,7 +127,8 @@ class Ansagen:
                     if nr in erzeugt:
                         continue
                     try:
-                        ton = fuer_telefon(self.an.sprache.vorlesen(text, STIMMEN[s], 1.0, geduld=True))
+                        stil = menue.GEMINI_STIL_EN if sprache(s) == "en" else menue.GEMINI_STIL
+                        ton = fuer_telefon(self.an.sprache.vorlesen(text, STIMMEN[s], 1.0, geduld=True, stil=stil))
                         ki_einstellung.wav_schreiben(self.an.sounds, f"vm-gruss-{nr}", ton, ".wav16")
                         erzeugt[nr] = [s, text]
                     except Exception as e:  # noqa: BLE001 – Google, ffmpeg, Platte: die allgemeine Begrüßung bleibt

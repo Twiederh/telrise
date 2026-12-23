@@ -43,6 +43,7 @@ GEMINI_STIMMEN = {f"{GEMINI}{n}": f"{n} (KI, {art})" for n, art in (("Sulafat", 
 GEMINI_MODELL = "gemini-3.8-flash-tts"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 GEMINI_STIL = "professionelle deutsche Telefonansage, ruhig, freundlich, klar artikuliert, Hochdeutsch"
+GEMINI_STIL_EN = "professional English telephone announcement, calm, friendly, clearly articulated, native British English"
 
 
 class MenueFehler(ValueError):
@@ -493,7 +494,7 @@ class Sprache:
                                   r.stderr.decode(errors="replace")[-300:])
             return dst.read_bytes()
 
-    def _vorlesen_gemini(self, text: str, stimme: str, speed: float, geduld: bool) -> bytes:
+    def _vorlesen_gemini(self, text: str, stimme: str, speed: float, geduld: bool, stil: str = GEMINI_STIL) -> bytes:
         """WAV 24 kHz von Google. Fehler nennen nie den Schlüssel. Google erlaubt je nach Tarif nur wenige Anfragen je Minute
         (Dezember 2026, Tier 1: 10, am Tag 100); geduld wartet das ab, für Abläufe im Hintergrund."""
         import base64
@@ -501,7 +502,7 @@ class Sprache:
         key = self._gemini()
         if not key:
             raise MenueFehler("Für diese Stimme fehlt der Schlüssel für Gemini (Einstellungen des KI-Empfangs).")
-        stil = GEMINI_STIL + (", etwas schneller" if speed > 1.05 else ", etwas langsamer" if speed < 0.95 else "")
+        stil += (", etwas schneller" if speed > 1.05 else ", etwas langsamer" if speed < 0.95 else "")
         body = {"model": GEMINI_MODELL, "response_format": {"type": "audio"},
                 "input": [{"type": "user_input", "content": [{"type": "text", "text": text,
                            "annotations": [{"type": "speech_metadata", "style": stil}]}]}],
@@ -528,12 +529,12 @@ class Sprache:
         except (ValueError, KeyError, IndexError, TypeError):
             raise MenueFehler("Google hat keine Ansage geliefert.") from None
 
-    def vorlesen(self, text: str, voice: str, speed: float, geduld: bool = False) -> bytes:
-        """Text mit Piper vorlesen; die Stimme wird beim ersten Mal heruntergeladen (60-110 MB)."""
+    def vorlesen(self, text: str, voice: str, speed: float, geduld: bool = False, stil: str = GEMINI_STIL) -> bytes:
+        """Text mit Piper vorlesen; die Stimme wird beim ersten Mal heruntergeladen (60-110 MB). stil: nur für Gemini."""
         if sekunden := self._ersatz():
             return _stille_wav(sekunden)
         if voice in GEMINI_STIMMEN:
-            return self._vorlesen_gemini(text, voice.removeprefix(GEMINI), speed, geduld)
+            return self._vorlesen_gemini(text, voice.removeprefix(GEMINI), speed, geduld, stil)
         try:
             import wave
             from piper import PiperVoice, SynthesisConfig

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Feste Voicemail-Ansagen (asterisk/ansagen/texte.json) mit einer Gemini-Stimme erzeugen.
+"""Feste Voicemail-Ansagen (asterisk/ansagen/texte.json, englisch texte_en.json) mit einer Gemini-Stimme erzeugen.
 
 Läuft in einem telrise-Container mit eingetragenem Gemini-Schlüssel (braucht menue.py und ffmpeg):
   ansagen_erzeugen.py <Stimme> <texte.json> <Zielordner> [Name …]
-Ergebnis: <Zielordner>/de_<stimme>/<Name>.g722 (16 kHz), Stille am Rand entfernt, gleiche Lautstärke. Die Dateien gehören nach
-asterisk/ansagen/. Vorhandene bleiben; für eine neue Stimme zusätzlich menue.GEMINI_STIMMEN ergänzen.
+Heißt die Textdatei texte_en.json, liest die Stimme englisch. Ergebnis: <Zielordner>/<de|en>_<stimme>/<Name>.g722
+(16 kHz), Stille am Rand entfernt, gleiche Lautstärke. Die Dateien gehören nach asterisk/ansagen/. Vorhandene bleiben; für eine neue Stimme zusätzlich menue.GEMINI_STIMMEN und vm_ansagen.FERTIG ergänzen.
 """
 import array
 import json
@@ -68,7 +68,9 @@ def main() -> int:
     ki = ki_einstellung.KiEinstellung(db.open_db(cfg), geheim.Geheim(cfg / "anlage.key"), cfg / "sounds")
     schluessel = ki.schluessel("gemini")
     sprache = menue.Sprache(cfg / "tts-voices", lambda: schluessel)
-    ordner = ziel / f"de_{stimme.lower()}"
+    en = Path(sys.argv[2]).stem.endswith("_en")
+    stil = menue.GEMINI_STIL_EN if en else menue.GEMINI_STIL
+    ordner = ziel / f"{'en' if en else 'de'}_{stimme.lower()}"
 
     def art(text):          # 0 Wort, 1 ein Satz, 2 mehrere Sätze
         return 0 if len(text.split()) < 4 and text[-1] not in ".?!" else 1 if sum(text.count(z) for z in ".?!") <= 1 else 2
@@ -82,11 +84,14 @@ def main() -> int:
         g = gruppen.pop(0)
         saetze = [t if (t := texte[k])[-1] in ".?!" else t + "." for k in g]
         try:
-            teile = teilen(pcm(sprache.vorlesen(" <long pause> ".join(saetze), menue.GEMINI + stimme, 1.0, geduld=True)), len(g))
+            teile = teilen(pcm(sprache.vorlesen(" <long pause> ".join(saetze), menue.GEMINI + stimme, 1.0, geduld=True, stil=stil)), len(g))
             for k, a in zip(g, teile):
                 datei = ordner / f"{k}.g722"
                 datei.parent.mkdir(parents=True, exist_ok=True)
                 datei.write_bytes(g722(a, art(texte[k]) == 0))
+        except menue.MenueFehler as e:          # Grenze von Google, Schlüssel: kleinere Anfragen helfen nicht
+            print(f"{e} Es fehlen noch {len(g) + sum(map(len, gruppen))} Ansagen, später noch einmal starten.", file=sys.stderr)
+            return 1
         except Exception as e:  # noqa: BLE001
             print(f"{', '.join(g)}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
             if len(g) > 1:                      # kleiner noch einmal

@@ -66,7 +66,7 @@ class Daten:
     sperre: dict = field(default_factory=dict)          # Anrufsperre (anrufsperre.py): liste, frei, zeit {wert: bis}; leer = nichts gesperrt
     ki_vorher: dict = field(default_factory=dict)       # anrufsperre.py: anonym, fern, nah (Muster, die direkt klingeln); leer = aus
     tueren: list = field(default_factory=list)          # Anschlüsse der Türklingeln, bei denen *5 die Tür freigibt (tuer.py)
-    vm_stimme: str = ""             # Stimme der Voicemail (vm_ansagen.py), leer = Ansagen wie bisher
+    vm_stimme: str = ""             # Sprache des Kanals für die Stimme der Voicemail (vm_ansagen.py, z. B. de_sulafat), leer = Ansagen wie bisher
     passiv: bool = False            # Redundanz (redundanz.py): Der andere Server meldet die Leitungen an
 
 
@@ -228,7 +228,9 @@ def mailboxes(d: Daten) -> str:
     namen = {x["nummer"]: text(x["name"]) for x in [*d.anschluesse, *d.gruppen]}
     out = KOPF
     for n, p in _postfaecher(d).items():
-        out += f"{n} => {p['pin']},{namen.get(n) or n},{p['email']}" + (",,attach=yes|delete=no" if p["email"] else "") + "\n"
+        # englische Ansagen: Uhrzeit mit a.m./p.m. (Zone „english“ in voicemail.conf)
+        optionen = ["attach=yes", "delete=no"] * bool(p["email"]) + ["tz=english"] * d.vm_stimme.startswith("en_")
+        out += f"{n} => {p['pin']},{namen.get(n) or n},{p['email']}" + (",," + "|".join(optionen) if optionen else "") + "\n"
     return out
 
 
@@ -536,7 +538,7 @@ def extensions(d: Daten) -> str:
                 *(f"exten => x{n},1,Return()" for n in d.tueren)]
     if d.vm_stimme:
         out += ["", "; Stimme der Voicemail, angesprungen aus [aufsprechen], [abfragen] und [ki-empfang]", "[vm-stimme]",
-                f"exten => s,1,Set(CHANNEL(language)=de_{d.vm_stimme})", " same => n,Return()"]
+                f"exten => s,1,Set(CHANNEL(language)={d.vm_stimme})", " same => n,Return()"]
     out += ["", "; eingeschaltete Postfächer", "[postfach]", *(f"exten => {n},1,Return()" for n in faecher)]
     out += ["", "; Nummer und Name am Kanal eines Anschlusses, für den Anrufer und den Angerufenen", "[anschluss]"]
     for a in d.anschluesse:

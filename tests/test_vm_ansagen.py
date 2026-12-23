@@ -1,4 +1,5 @@
 """Stimme der Voicemail: Text, Dokument, Begrüßungen mit nachgebautem Vorleser"""
+import dataclasses
 import json
 import os
 import sys
@@ -25,7 +26,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         [{"nummer": n, "eingeschaltet": 1} for n in ("21", "30")])
     gelesen, key = [], ["k"]
 
-    def vorlesen(text, voice, speed, geduld=False):
+    def vorlesen(text, voice, speed, geduld=False, stil=""):
         gelesen.append((voice, text))
         return b"RIFF"
     an = SimpleNamespace(db=DB(), sounds=Path(tmp) / "sounds", spool=Path(tmp), daten=lambda: d,
@@ -42,6 +43,13 @@ with tempfile.TemporaryDirectory() as tmp:
     key[0] = None
     a.abgleichen()
     check(not a.datei("30").exists() and a.datei("21").exists(), "neuer Name ohne Schlüssel: alte Begrüßung weg, allgemeine gilt")
+    key[0] = "k"
+    a.schreiben({"stimme": "en_sulafat", "texte": {"21": vm_ansagen.standardtext("Anna", False)}})
+    a.abgleichen()
+    check(gelesen[-2] == ("gemini-Sulafat", vm_ansagen.standardtext("Anna", False, "en")) and "You have reached Lager" in gelesen[-1][1]
+          and vm_ansagen.kanalsprache(an.db) == "en_sulafat", "englisch: Standardtext englisch, auch wenn der deutsche dastand")
+    e = dataclasses.replace(d, vm_stimme="en_sulafat", anschluesse=[], gruppen=[], postfaecher=[{**p, "pin": "1234", "email": "", "sekunden": 25} for p in d.postfaecher])
+    check("tz=english" in waehlplan.mailboxes(e) and "language)=en_sulafat)" in waehlplan.extensions(e), "englisch: Kanalsprache und Uhrzeit")
     a.schreiben({"stimme": "", "texte": {}})
     a.abgleichen()
     check(not a.datei("21").exists() and vm_ansagen.stimme(an.db) == "", "wie bisher: keine Begrüßungen")
@@ -51,8 +59,8 @@ with tempfile.TemporaryDirectory() as tmp:
             check(False, "abgelehnt")
         except vm_ansagen.AnsagenFehler:
             pass
-texte = json.loads((vm_ansagen.BASE / "asterisk/ansagen/texte.json").read_text())
-for s in vm_ansagen.STIMMEN:
-    fehlt = [k for k in texte if not (vm_ansagen.BASE / f"asterisk/ansagen/de_{s}/{k}.g722").exists()]
+for s, ordner in vm_ansagen.FERTIG.items():
+    texte = json.loads((vm_ansagen.BASE / f"asterisk/ansagen/texte{'_en' if ordner.startswith('en_') else ''}.json").read_text())
+    fehlt = [k for k in texte if not (vm_ansagen.BASE / f"asterisk/ansagen/{ordner}/{k}.g722").exists()]
     check(not fehlt and (vm_ansagen.BASE / f"static/hoerproben/{s}.mp3").exists(), f"Stimme {s} vollständig {fehlt}")
 print("ok")

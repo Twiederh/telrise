@@ -37,9 +37,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl unzip && r
  && chown -R root:root "$S" && chmod -R a+rX "$S" \
  && apt-get purge -y unzip && apt-get autoremove -y
 
-# Voicemail-Ansagen je waehlbarer Stimme (de_<stimme>, tools/ansagen_erzeugen.py); was fehlt, kommt aus de
+# Voicemail-Ansagen je waehlbarer Stimme (de_<stimme>, en_<stimme>, tools/ansagen_erzeugen.py); was fehlt, kommt aus de bzw. en
 COPY ansagen/ /usr/share/asterisk/sounds/
-RUN rm /usr/share/asterisk/sounds/texte.json
+RUN rm /usr/share/asterisk/sounds/texte.json /usr/share/asterisk/sounds/texte_en.json
 COPY etc/ /opt/telrise-asterisk/
 # Betrieb ohne CME (ANLAGE=asterisk): ersetzt gleichnamige Dateien aus etc/
 COPY etc-anlage/ /opt/telrise/

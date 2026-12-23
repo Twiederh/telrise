@@ -462,7 +462,7 @@ class AsteriskAnlage:
                                    jitsi=self.jitsi_raeume(), video=self.video_raeume(), video_ziel=os.environ.get("KONFERENZ_SIP", "").strip(),
                                    warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
                                    umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),
-                                   tueren=tuer.mit_code(self.db), vm_stimme=vm_ansagen.stimme(self.db),
+                                   tueren=tuer.mit_code(self.db), vm_stimme=vm_ansagen.kanalsprache(self.db),
                                    sperre=anrufsperre.fuer_waehlplan(self.db, d.rufnummern),
                                    ki_vorher=anrufsperre.ki_vorher(self.db, d.rufnummern, next((s["vorwahl"] for s in d.standorte if s["vorwahl"]), ""),
                                                                    eigenbuch.buecher(self.db)),
