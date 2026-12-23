@@ -75,6 +75,10 @@ object TelriseApi {
     fun audio(s: Settings, pfad: String, ziel: File): Result =
         request(s, "GET", "/client/v1/$pfad/audio?ext=" + enc(s.extension), null, 60_000, ziel)
 
+    /** MP4 einer Videonachricht */
+    fun video(s: Settings, pfad: String, ziel: File): Result =
+        request(s, "GET", "/client/v1/$pfad/video?ext=" + enc(s.extension), null, 60_000, ziel)
+
     fun klingelton(s: Settings, ziel: File): Result =
         request(s, "GET", "/client/v1/klingelton?ext=" + enc(s.extension), null, 60_000, ziel)
 

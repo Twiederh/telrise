@@ -301,8 +301,10 @@ enum ClientAPI {
     struct VoicemailMessage: Decodable {
         var box: String, folder: String, file: String, time: Int, duration: Int
         var caller: String, callerName: String, isNew: Bool
+        /// Nachricht mit Bild (fehlt bei älterem telrise und mit CME)
+        var video: Bool? = nil
         enum CodingKeys: String, CodingKey {
-            case box, folder, file, time, duration, caller, callerName = "caller_name", isNew = "new"
+            case box, folder, file, time, duration, caller, video, callerName = "caller_name", isNew = "new"
         }
     }
     private struct VoicemailResponse: Decodable { var messages: [VoicemailMessage] }
@@ -333,6 +335,11 @@ enum ClientAPI {
 
     static func voicemailAudio(ext: String, _ m: VoicemailMessage) async throws -> Data {
         try await raw(try request("/client/v1/voicemail/\(m.box)/\(m.folder)/\(m.file)/audio", query: ["ext": ext]))
+    }
+
+    /// MP4 einer Videonachricht
+    static func voicemailVideo(ext: String, _ m: VoicemailMessage) async throws -> Data {
+        try await raw(try request("/client/v1/voicemail/\(m.box)/\(m.folder)/\(m.file)/video", query: ["ext": ext]))
     }
 
     static func setVoicemailHeard(ext: String, _ m: VoicemailMessage, heard: Bool) async throws {

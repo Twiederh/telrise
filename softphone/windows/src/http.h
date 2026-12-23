@@ -27,6 +27,7 @@ HttpResult Calls(const std::string &ext);                // {"calls":[{"id","oth
 HttpResult SetRecording(const std::string &id, const std::string &ext, bool on);
 HttpResult Voicemail();                                  // {"messages":[{"box","folder","file","time",...}]}
 HttpResult VoicemailAudio(const std::string &box, const std::string &folder, const std::string &file);
+HttpResult VoicemailVideo(const std::string &box, const std::string &folder, const std::string &file);   // MP4
 HttpResult SetVoicemailHeard(const std::string &box, const std::string &folder, const std::string &file, bool heard);
 HttpResult DeleteVoicemail(const std::string &box, const std::string &folder, const std::string &file);
 HttpResult Recordings();                                 // {"recordings":[{"id","start","duration",...}]}

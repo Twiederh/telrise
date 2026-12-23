@@ -1405,6 +1405,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             return jsonify(ok=False, error="Aufnahme nicht gefunden"), 404
         return send_file(p, mimetype="audio/wav", max_age=0, conditional=True)
 
+    @app.get("/client/v1/voicemail/<box>/<folder>/<file>/video")
+    def client_voicemail_video(box, folder, file):
+        """MP4, nur bei Nachrichten mit "video": true (nur ohne CME)"""
+        v = vm_check(ext_arg(), box, folder, file)
+        if "video" not in v:
+            return jsonify(ok=False, error="Zu dieser Nachricht gibt es kein Video."), 404
+        return send_file(v["video"](box, folder, file), mimetype="video/mp4", max_age=0, conditional=True)
+
     @app.post("/client/v1/voicemail/<box>/<folder>/<file>")
     def client_voicemail_set(box, folder, file):
         """{"ext": …, "heard": true|false} – gehört (Old) bzw. neu (INBOX)"""

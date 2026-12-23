@@ -273,6 +273,11 @@ HttpResult VoicemailAudio(const std::string &box, const std::string &folder, con
 	return Download(VmPath(box, folder, file) + "/audio", { { "ext", Ext() } });
 }
 
+HttpResult VoicemailVideo(const std::string &box, const std::string &folder, const std::string &file)
+{
+	return Download(VmPath(box, folder, file) + "/video", { { "ext", Ext() } });
+}
+
 HttpResult SetVoicemailHeard(const std::string &box, const std::string &folder, const std::string &file, bool heard)
 {
 	return Post(VmPath(box, folder, file), JsonObject({ { "ext", Ext() } }, { { "heard", heard } }));

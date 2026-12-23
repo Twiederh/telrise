@@ -13,6 +13,7 @@ from pathlib import Path
 from flask import jsonify, request, send_file
 
 import nachrichten
+import video_nachricht
 from nachrichten import FOLDERS, NachrichtFehler
 
 RE_KENNUNG = re.compile(r"m(\d{1,20}-[0-9a-f]{8})")
@@ -50,7 +51,8 @@ def register(app, an) -> None:
                 m["caller_name"] = buch["name"](m["caller"]) or ""
             if m["caller"] and app.config.get("EIGENBUCH"):
                 m["caller_name"] = app.config["EIGENBUCH"]["name"](box, m["caller"]) or m["caller_name"]
-            out.append({**m, "file": "m" + m["id"]})
+            video = m["audio"] and video_nachricht.hat_bild(nachrichten.msg_path(an.spool, box, m["folder"], m["file"]).with_suffix(".wav"))
+            out.append({**m, "file": "m" + m["id"], "video": video})
         return out
 
     def finden(box: str, folder: str, kennung: str) -> dict:
@@ -66,6 +68,13 @@ def register(app, an) -> None:
     def msg_path(box: str, folder: str, file: str) -> Path:
         m = finden(box, folder, file)
         return nachrichten.msg_path(an.spool, box, m["folder"], m["file"])
+
+    def video(box: str, folder: str, file: str) -> Path:
+        """MP4 einer Nachricht mit Bild (video_nachricht.py)"""
+        try:
+            return video_nachricht.mp4(msg_path(box, folder, file).with_suffix(".wav"), f"{box}-{file}")
+        except video_nachricht.VideoFehler as e:
+            raise NachrichtFehler(str(e)) from None
 
     def wird_abgehoert(box: str) -> bool:
         """VoiceMailMain merkt sich Plätze, nicht Nachrichten, und löscht erst beim Auflegen. Rückt inzwischen eine andere
@@ -96,6 +105,11 @@ def register(app, an) -> None:
         return send_file(p, mimetype="audio/wav", max_age=0, as_attachment=request.args.get("download") == "1",
                          download_name=f"voicemail-{box}-{file}.wav")
 
+    @app.get("/api/voicemail/video/<box>/<folder>/<file>")
+    def vm_video(box, folder, file):
+        return send_file(video(box, folder, file), mimetype="video/mp4", max_age=0, conditional=True,
+                         as_attachment=request.args.get("download") == "1", download_name=f"voicemail-{box}-{file}.mp4")
+
     @app.delete("/api/voicemail/messages/<box>/<folder>/<file>")
     def vm_loeschen(box, folder, file):
         return jsonify(msg_action(box, folder, file, {"Action": "VoicemailRemove"}))
@@ -111,4 +125,4 @@ def register(app, an) -> None:
                                "enabled": lambda: True, "messages": messages,
                                "msg_path": msg_path, "msg_action": msg_action,
                                # nur ohne CME: mehrere Postfächer je Nummer, feste Kennungen
-                               "boxes": boxes, "name": name, "gruppe": gruppe, "kennung": RE_KENNUNG}
+                               "boxes": boxes, "video": video, "name": name, "gruppe": gruppe, "kennung": RE_KENNUNG}

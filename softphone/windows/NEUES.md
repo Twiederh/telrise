@@ -1,4 +1,5 @@
 **Neu seit Build 1111:**
+- Videonachrichten: Spricht jemand mit Bild auf die Voicemail, öffnet „Abspielen“ das Video
 - Klingelton: Die App klingelt mit dem Ton, der in Telrise für die Nummer gewählt ist (Seite „Mein Telefon“)
 - H.265 zwischen Telrise-Apps, wenn die „HEVC-Videoerweiterungen“ aus dem Microsoft Store installiert sind, sonst H.264
 - Der Administrator kann das Aufnehmen in den Softphones abschalten

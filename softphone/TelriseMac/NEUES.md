@@ -1,4 +1,5 @@
 **Neu seit Build 1100:**
+- Videonachrichten: Spricht jemand mit Bild auf die Voicemail, lässt sich das Video in der Liste ansehen
 - Klingelton: Die App klingelt mit dem Ton, der in Telrise für die Nummer gewählt ist (Seite „Mein Telefon“)
 - Video: H.265 zwischen Telrise-Apps, höhere Bildqualität zu Webex und Cisco
 - Ein Anruf-Knopf für alle Gespräche, Video lässt sich im Gespräch zuschalten

@@ -57,6 +57,17 @@ def transcribe(audio: bytes, filename: str) -> str:
     return " ".join(text.split())
 
 
+def video_hinweis(body: str) -> str:
+    """@@VIDEO:<Postfach>:<Nummer ab 1>@@ im Text ersetzen: Liegt neben der Aufnahme ein Video (msgNNNN.h264)?"""
+    def ersatz(m) -> str:
+        try:
+            da = os.path.getsize(f"/var/spool/asterisk/voicemail/default/{m[1]}/INBOX/msg{int(m[2]) - 1:04d}.h264") > 5000
+        except (ValueError, OSError):
+            da = False
+        return "Die Nachricht enthält ein Video, anzusehen in der Telrise-App oder auf der Benutzerseite.\n\n" if da else ""
+    return re.sub(r"@@VIDEO:(\d+):(\d+)@@\s*", ersatz, body)
+
+
 def main() -> int:
     msg = BytesParser(policy=policy.default).parsebytes(sys.stdin.buffer.read())
     audio, fname, textpart = None, "nachricht.wav", None
@@ -76,7 +87,7 @@ def main() -> int:
         except Exception as e:  # Mail trotzdem verschicken
             log(f"Abschrift fehlgeschlagen: {type(e).__name__}: {e}")
     if textpart is not None:
-        body = textpart.get_content()
+        body = video_hinweis(textpart.get_content())
         if MARKER in body and not os.environ.get("WHISPER_URL", "").strip():
             body = re.sub(rf"(?:Abschrift:\s*)?{MARKER}\s*", "", body)        # kein Whisper-Dienst: ohne den Abschnitt
         elif MARKER in body:

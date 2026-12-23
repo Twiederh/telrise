@@ -27,6 +27,7 @@ struct Item {
 	long long time = 0;
 	int duration = 0;
 	bool isNew = false, incoming = true;
+	bool video = false;              // Videonachricht (MP4, nur ohne CME)
 	std::string Title() const { return name.empty() ? (number.empty() ? "Unbekannt" : number) : name; }
 	std::string Dialable() const
 	{
@@ -170,6 +171,7 @@ void Fill()
 		if (it.kind == Kind::Local) info = L"auf diesem PC";
 		else if (it.kind == Kind::Server) info = it.incoming ? L"eingehend" : L"abgehend";
 		else info = it.isNew ? L"neu" : L"gehört";
+		if (it.video) info += L" · Video";
 		if (g_playing == it.key) info = L"▶ " + info;
 		std::wstring when = When(it.time), dur = Dur(it.duration);
 		LVITEMW li{};
@@ -196,6 +198,13 @@ void StopPlayback()
 void Play(const Item &it, const std::wstring &file)
 {
 	StopPlayback();
+	if (it.video) {                   // MP4 im Standardprogramm für Videos
+		if ((INT_PTR)ShellExecuteW(g_win, L"open", file.c_str(), nullptr, nullptr, SW_SHOWNORMAL) <= 32)
+			g_error = "Abspielen: kein Programm für MP4-Dateien";
+		else
+			g_error.clear();
+		return;
+	}
 	std::wstring cmd = L"open \"" + file + L"\" type mpegvideo alias telrisemedia";
 	MCIERROR e = mciSendStringW(cmd.c_str(), nullptr, 0, nullptr);
 	if (!e)
@@ -233,7 +242,7 @@ void TogglePlay()
 	GetTempPathW(MAX_PATH, tmp);
 	std::wstring dir = std::wstring(tmp) + L"telrise-media";
 	CreateDirectoryW(dir.c_str(), nullptr);
-	std::wstring file = dir + L"\\" + W(it.key) + (it.kind == Kind::Voicemail ? L".wav" : L".mp3");
+	std::wstring file = dir + L"\\" + W(it.key) + (it.video ? L".mp4" : it.kind == Kind::Voicemail ? L".wav" : L".mp3");
 	if (GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES) {
 		Play(it, file);
 		if (it.isNew)
@@ -244,7 +253,8 @@ void TogglePlay()
 	g_downloading = it.key;
 	UpdateButtons();
 	RunInBackground([it, file] {
-		HttpResult r = it.kind == Kind::Voicemail ? ClientAPI::VoicemailAudio(it.box, it.folder, it.file)
+		HttpResult r = it.video                     ? ClientAPI::VoicemailVideo(it.box, it.folder, it.file)
+		             : it.kind == Kind::Voicemail ? ClientAPI::VoicemailAudio(it.box, it.folder, it.file)
 		                                          : ClientAPI::RecordingAudio(it.recId);
 		bool ok = r.ok() && !r.body.empty();
 		if (ok) {
@@ -442,6 +452,7 @@ void MediaRefresh(bool force)
 					it.number = m["caller"].s();
 					it.name = m["caller_name"].s();
 					it.isNew = m["new"].truthy();
+					it.video = m["video"].truthy();
 					vms.push_back(it);
 				}
 			} else {

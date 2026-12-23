@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import AVKit
 import SwiftUI
 
 /// Voicemail und Gesprächsaufnahmen der Nebenstelle (aus telrise) plus lokale Aufnahmen dieses Geräts:
@@ -23,6 +24,7 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
         var isNew = false
         var incoming = true
         var transcript = ""
+        var hasVideo = false               // Videonachricht (nur ohne CME)
         var title: String { name.isEmpty ? (number.isEmpty ? "Unbekannt" : number) : name }
         var dialable: String { number.filter { $0.isNumber || $0 == "+" } }
     }
@@ -35,6 +37,10 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var downloading: String?
 
     var newVoicemails: Int { voicemails.filter(\.isNew).count }
+
+    /// Läuft gerade eine Videonachricht, zeigt die Liste sie in ihrer Zeile
+    @Published private(set) var videoPlayer: AVPlayer?
+    private var videoEnd: NSObjectProtocol?
 
     private var player: AVAudioPlayer?
     private var lastRefresh = Date.distantPast
@@ -52,10 +58,12 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
             if PhoneSettings.shared.hasTelrise, !ext.isEmpty {
                 do {
                     voicemails = try await ClientAPI.voicemail(ext: ext).map { m in
-                        Item(id: "vm-\(m.box)-\(m.folder)-\(m.file)",
+                        // Ohne CME ist die Kennung fest: Als gehört markiert liegt die Nachricht in einem anderen Ordner, bleibt
+                        // aber dieselbe (sonst verschwände das laufende Video aus der Zeile)
+                        Item(id: m.file.hasPrefix("msg") ? "vm-\(m.box)-\(m.folder)-\(m.file)" : "vm-\(m.box)-\(m.file)",
                              kind: .voicemail(box: m.box, folder: m.folder, file: m.file),
                              number: m.caller, name: m.callerName, date: Date(timeIntervalSince1970: TimeInterval(m.time)),
-                             duration: m.duration, isNew: m.isNew)
+                             duration: m.duration, isNew: m.isNew, hasVideo: m.video ?? false)
                     }
                 } catch { err = "Voicemail: \(error.localizedDescription)" }
                 do {
@@ -109,6 +117,18 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     try? AVAudioSession.sharedInstance().setActive(true)
                 }
                 #endif
+                if url.pathExtension == "mp4" {
+                    let v = AVPlayer(url: url)
+                    videoEnd = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification,
+                                                                      object: v.currentItem, queue: .main) { _ in
+                        Task { @MainActor in v.seek(to: .zero) }      // Bild stehen lassen, noch einmal ansehen möglich
+                    }
+                    videoPlayer = v
+                    playing = item.id
+                    v.play()
+                    if item.isNew { setHeard(item, heard: true) }
+                    return
+                }
                 let p = try AVAudioPlayer(contentsOf: url)
                 p.delegate = self
                 p.play()
@@ -122,6 +142,10 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func stop() {
+        videoPlayer?.pause()
+        videoPlayer = nil
+        if let videoEnd { NotificationCenter.default.removeObserver(videoEnd) }
+        videoEnd = nil
         player?.stop()
         player = nil
         playing = nil
@@ -139,13 +163,14 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
         case .local(let url):
             return url
         case .voicemail(let box, let folder, let file):
-            let url = cache.appendingPathComponent("\(item.id).wav")
+            let url = cache.appendingPathComponent("\(item.id).\(item.hasVideo ? "mp4" : "wav")")
             if !FileManager.default.fileExists(atPath: url.path) {
                 downloading = item.id
                 defer { downloading = nil }
                 let m = ClientAPI.VoicemailMessage(box: box, folder: folder, file: file, time: 0, duration: 0,
                                                    caller: "", callerName: "", isNew: false)
-                try await ClientAPI.voicemailAudio(ext: ext, m).write(to: url)
+                if item.hasVideo { try await ClientAPI.voicemailVideo(ext: ext, m).write(to: url, options: .atomic) }
+                else { try await ClientAPI.voicemailAudio(ext: ext, m).write(to: url) }
             }
             return url
         case .server(let id):
@@ -243,7 +268,7 @@ struct MediaListView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 Button { lib.togglePlay(item) } label: {
-                    Image(systemName: lib.playing == item.id ? "stop.circle.fill" : "play.circle.fill")
+                    Image(systemName: lib.playing == item.id ? "stop.circle.fill" : item.hasVideo ? "video.circle.fill" : "play.circle.fill")
                         .font(.title2)
                         .foregroundStyle(lib.playing == item.id ? Color.red : Color.accentColor)
                 }
@@ -262,6 +287,11 @@ struct MediaListView: View {
                 Button { lib.delete(item) } label: { Image(systemName: "trash") }
                     .buttonStyle(.borderless).help("Löschen")
                 #endif
+            }
+            if lib.playing == item.id, let v = lib.videoPlayer {
+                VideoPlayer(player: v)
+                    .frame(maxWidth: .infinity).frame(height: 240)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
             }
             if !item.transcript.isEmpty {
                 Text(item.transcript)
@@ -294,6 +324,7 @@ struct MediaListView: View {
         let dur = item.duration >= 60 ? "\(item.duration / 60):\(String(format: "%02d", item.duration % 60)) min"
             : "\(item.duration) s"
         var parts = [when, dur]
+        if item.hasVideo { parts.append("Video") }
         if case .local = item.kind { parts.append("auf diesem Gerät") }
         else if case .server = item.kind { parts.append(item.incoming ? "eingehend" : "abgehend") }
         if !item.name.isEmpty, !item.number.isEmpty { parts.insert(item.number, at: 0) }

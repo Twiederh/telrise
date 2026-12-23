@@ -1,10 +1,16 @@
 package org.telrise.softphone.ui
 
+import android.graphics.SurfaceTexture
+import android.view.Surface
+import android.view.TextureView
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,12 +40,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import org.telrise.softphone.Medien
 import org.telrise.softphone.SipCore
 import java.text.DateFormat
 import java.util.Date
 
 private fun dauer(s: Int) = "%d:%02d".format(s / 60, s % 60)
+
+/** Bild der laufenden Videonachricht */
+@Composable
+private fun VideoNachricht(format: Float) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        AndroidView(modifier = Modifier.heightIn(max = 360.dp).aspectRatio(format, matchHeightConstraintsFirst = format < 1f), factory = { c ->
+            TextureView(c).apply {
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    private var s: Surface? = null
+                    override fun onSurfaceTextureAvailable(t: SurfaceTexture, b: Int, h: Int) { s = Surface(t).also { Medien.zeigen(it) } }
+                    override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, b: Int, h: Int) {}
+                    override fun onSurfaceTextureUpdated(t: SurfaceTexture) {}
+                    override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { Medien.zeigen(null); s?.release(); s = null; return true }
+                }
+            }
+        })
+    }
+}
 
 /** Voicemail bzw. Aufnahmen: anhören, gehört/neu, löschen, zurückrufen */
 @Composable
@@ -64,7 +89,7 @@ fun MedienListe(modifier: Modifier, voicemail: Boolean) {
                     headlineContent = { Text(e.titel, maxLines = 1, fontWeight = if (e.neu) FontWeight.Bold else FontWeight.Normal) },
                     supportingContent = {
                         Column {
-                            Text(fmt.format(Date(e.zeit)) + " · " + dauer(e.sekunden) + (if (e.lokal) " · auf diesem Gerät" else ""))
+                            Text(fmt.format(Date(e.zeit)) + " · " + dauer(e.sekunden) + (if (e.video) " · Video" else "") + (if (e.lokal) " · auf diesem Gerät" else ""))
                             if (offen && e.text.isNotEmpty()) Text(e.text, style = MaterialTheme.typography.bodySmall)
                         }
                     },
@@ -80,6 +105,7 @@ fun MedienListe(modifier: Modifier, voicemail: Boolean) {
                         }
                     },
                 )
+                if (offen && Medien.bildformat > 0f) VideoNachricht(Medien.bildformat)
                 if (offen && Medien.dauer > 0) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Slider(Medien.position.toFloat(), { Medien.springen(it.toInt()) }, Modifier.weight(1f),
                         valueRange = 0f..Medien.dauer.toFloat())

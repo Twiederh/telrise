@@ -5,7 +5,9 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
+import android.view.Surface
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,7 +18,7 @@ import java.util.concurrent.Executors
 object Medien {
     /** pfad: voicemail/<box>/<ordner>/<datei>, recordings/<id> oder datei:<name> */
     data class Eintrag(val pfad: String, val nummer: String, val name: String, val zeit: Long, val sekunden: Int,
-                       val neu: Boolean, val text: String = "", val lokal: Boolean = false) {
+                       val neu: Boolean, val text: String = "", val lokal: Boolean = false, val video: Boolean = false) {
         val titel: String get() = name.ifEmpty { nummer.ifEmpty { "Unbekannt" } }
     }
 
@@ -32,6 +34,8 @@ object Medien {
     var pause by mutableStateOf(false); private set
     var position by mutableIntStateOf(0); private set
     var dauer by mutableIntStateOf(0); private set
+    /** Seitenverhältnis der laufenden Videonachricht, 0 = kein Bild */
+    var bildformat by mutableFloatStateOf(0f); private set
     private var player: MediaPlayer? = null
 
     private val main = Handler(Looper.getMainLooper())
@@ -55,7 +59,7 @@ object Medien {
                     vm = (0 until a.length()).map { a.getJSONObject(it) }.map {
                         Eintrag("voicemail/" + listOf("box", "folder", "file").joinToString("/") { k -> TelriseApi.enc(it.optString(k)) },
                             it.optString("caller"), txt(it, "caller_name"), it.optLong("time") * 1000, it.optInt("duration"),
-                            it.optBoolean("new"))
+                            it.optBoolean("new"), video = it.optBoolean("video"))
                     }.sortedByDescending { it.zeit }
                 } ?: run { f = v.error }
                 val r = TelriseApi.recordings(s)
@@ -105,7 +109,7 @@ object Medien {
         bg.execute {
             val datei = if (e.lokal) File(ordner(), e.pfad.removePrefix("datei:")) else {
                 val z = File(ctx.cacheDir, "wiedergabe")
-                val r = TelriseApi.audio(Settings(ctx), e.pfad, z)
+                val r = if (e.video) TelriseApi.video(Settings(ctx), e.pfad, z) else TelriseApi.audio(Settings(ctx), e.pfad, z)
                 if (!r.ok) { main.post { if (spielt == e.pfad) { spielt = null; fehler = r.error } }; return@execute }
                 z
             }
@@ -119,6 +123,7 @@ object Medien {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 setDataSource(datei.path)
+                setOnVideoSizeChangedListener { _, b, h -> if (b > 0 && h > 0) bildformat = b.toFloat() / h }
                 setOnCompletionListener { stopp(); laden() }
                 prepare()
                 start()
@@ -139,11 +144,14 @@ object Medien {
         if (!pause) main.postDelayed({ if (player === p) ticken() }, 300)
     }
 
+    /** Fläche für das Bild, null = weg (Zeile verschwindet); der Aufrufer gibt sie danach frei */
+    fun zeigen(s: Surface?) { player?.setSurface(s) }
+
     fun springen(ms: Int) { player?.seekTo(ms); position = ms }
 
     fun stopp() {
         player?.release(); player = null
-        spielt = null; pause = false; position = 0; dauer = 0
+        spielt = null; pause = false; position = 0; dauer = 0; bildformat = 0f
     }
 
     fun gehoert(e: Eintrag, ja: Boolean) {

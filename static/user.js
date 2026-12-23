@@ -35,6 +35,7 @@
             <td>${m.caller_name ? `${esc(m.caller_name)} <span class="muted mono">${esc(m.caller)}</span>` : `<span class="mono">${esc(m.caller || "unbekannt")}</span>`}</td>
             <td class="mono">${fmtDur(m.duration)}</td>
             <td>${m.audio ? `<button class="small" data-play="${esc(ref)}">▶</button>
+              ${m.video ? `<button class="small" data-vmvideo="${esc(ref)}" title="Videonachricht ansehen">▶ Video</button>` : ""}
               ${link(`/api/voicemail/audio/${esc(ref)}?download=1`, "⤓", "Herunterladen")}` : '<span class="muted">–</span>'}</td>
             <td><div class="actions"><button class="small" data-move="${esc(ref)}">${m.folder === "INBOX" ? "als gehört" : "als neu"}</button>
               <button class="small danger" data-vmdel="${esc(ref)}">Löschen</button></div></td></tr>`;
@@ -419,6 +420,17 @@
       if (player) player.pause();
       player = new Audio(`/api/voicemail/audio/${d.play}`);
       player.play().catch(() => alert("Abspielen nicht möglich."));
+    } else if (d.vmvideo) {
+      if (player) player.pause();
+      const dlg = document.createElement("dialog");
+      dlg.style.cssText = "padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card,#fff);color:inherit;max-width:min(94vw,900px)";
+      dlg.innerHTML = `<video controls autoplay playsinline style="display:block;max-width:100%;max-height:75vh;background:#000" src="/api/voicemail/video/${esc(d.vmvideo)}"></video>
+        <div class="actions" style="margin-top:10px">${link(`/api/voicemail/video/${esc(d.vmvideo)}?download=1`, "⤓ Herunterladen")}<button class="small" type="button">Schließen</button></div>`;
+      dlg.querySelector("button").onclick = () => dlg.close();
+      dlg.querySelector("video").onerror = () => { dlg.close(); alert("Das Video lässt sich nicht abspielen."); };
+      dlg.onclose = () => dlg.remove();
+      document.body.append(dlg);
+      dlg.showModal();
     } else if (d.recplay) {
       if (player) player.pause();
       player = new Audio(`/api/recording/files/${encodeURIComponent(d.recplay)}`);
