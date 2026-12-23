@@ -122,9 +122,12 @@ def behaelter(name: str) -> dict | None:
 
 
 def tag(c: dict | None) -> str | None:
-    """Commit-SHA aus dem Image-Namen eines Containers"""
-    t = ((c or {}).get("Config") or {}).get("Image", "").rpartition(":")[2]
-    return t if RE_SHA.fullmatch(t) else None
+    """Commit-SHA aus dem Image-Namen eines Containers; steht dort keiner (IMAGE_TAG=latest), aus dem Label des Images"""
+    k = (c or {}).get("Config") or {}
+    for t in (k.get("Image", "").rpartition(":")[2], (k.get("Labels") or {}).get("org.opencontainers.image.revision") or ""):
+        if RE_SHA.fullmatch(t):
+            return t
+    return None
 
 
 def projekt() -> tuple[str, str]:

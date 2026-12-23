@@ -5,7 +5,7 @@
 #   tests/rand/update.sh [installation] [portainer]     BLEIBT=1 lässt den Container stehen, --weg räumt auf
 set -u
 cd "$(dirname "$0")/../.." || exit 1
-D=telrise-rand-update-test; T=$(mktemp -d)
+D=${D:-telrise-rand-update-test}; T=$(mktemp -d)
 weg() { docker rm -fv $D >/dev/null 2>&1; rm -rf "$T"; }
 [ "${1:-}" != --weg ] || { weg; docker image rm $D-kamailio $D-attrappe >/dev/null 2>&1; exit 0; }
 [ -n "${BLEIBT:-}" ] || trap weg EXIT
@@ -101,6 +101,6 @@ lauf() {
     in_d "docker rm -f \$(docker ps -aq --filter name=telrise-rand-) >/dev/null; docker volume prune -af >/dev/null"
 }
 [ $# -gt 0 ] || set -- installation portainer
-for x in "$@"; do ANZAHL=7; [ "$x" = installation ] || ANZAHL=8; lauf "$x"; done
+for x in "$@"; do ANZAHL=8; [ "$x" = installation ] || ANZAHL=9; lauf "$x"; done
 [ $FEHLER = 0 ] && echo "alles ok" || echo "FEHLER"
 exit $FEHLER
