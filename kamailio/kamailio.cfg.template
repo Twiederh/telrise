@@ -1381,6 +1381,8 @@ route[FROM_APP] {
 	# erst hier: ein Anruf nach draußen (TO_EXT_OUT) nimmt den geprüften Anmeldenamen nicht mit
 	route(GERAET_HDR);
 	append_hf("X-Telrise-Geraet: $var(geraet)\r\n");
+	# Die Apps bieten Video auch bei Sprachanrufen an, dann ruhend. Voicemail: Video-Ansage nur für Anrufer mit Bild ([aufsprechen])
+	if (is_method("INVITE") && !has_totag() && $rb =~ "m=video [1-9].*a=inactive") append_hf("X-Telrise-Bild: 0\r\n");
 #!endif
 	if (is_method("INVITE") && has_body("application/sdp")) {
 		if (search_body("a=crypto:")) {
@@ -1435,6 +1437,7 @@ route[GERAET_HDR] {
 	remove_hf("X-Telrise-Nur");
 #!ifdef WITH_ASTERISK
 	remove_hf("X-Telrise-Intern");
+	remove_hf("X-Telrise-Bild");
 #!endif
 	remove_hf("X-Telrise-Partner");
 	remove_hf("X-Telrise-Hier");

@@ -179,13 +179,13 @@
             <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,10}" autocomplete="new-password"></div></div>
         ${p.direkt && p.eingeschaltet ? `<div class="hint">Direkt ins Postfach, ohne Klingeln: <a class="mono" href="sip:${esc(p.direkt)}">${esc(p.direkt)}</a>.
           Zum Testen in der Telrise-App oder von außen mit Bild anrufen und mindestens zwei Sekunden sprechen, die Nachricht enthält dann ein Video.</div>` : ""}
-        ${p.eingeschaltet ? `<div style="margin-top:10px"><label>Video-Ansage <span class="muted">(höchstens 60 Sekunden, gilt statt der gesprochenen Begrüßung)</span></label>
+        ${p.eingeschaltet ? `<div style="margin-top:10px"><label>Video-Ansage <span class="muted">(höchstens 60 Sekunden, nur für Videoanrufe)</span></label>
           <div class="actions">${p.video_ansage ? `<button class="small" type="button" data-vaplay="${esc(p.nummer)}">▶ Ansehen</button>` : ""}
             <button class="small" type="button" data-varec="${esc(p.nummer)}">● Aufnehmen</button>
             <button class="small" type="button" data-vafile="${esc(p.nummer)}">Datei hochladen</button>
             ${p.video_ansage ? `<button class="small danger" type="button" data-vadel="${esc(p.nummer)}">Löschen</button>` : ""}</div>
           <div class="msg" data-vamsg="${esc(p.nummer)}"></div>
-          <div class="hint">Wer mit Bild anruft, sieht und hört sie, alle anderen hören den Ton.</div></div>` : ""}
+          <div class="hint">Wer mit Bild anruft, sieht sie statt der gesprochenen Begrüßung. Alle anderen hören die übliche Begrüßung.</div></div>` : ""}
         <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
   }
 

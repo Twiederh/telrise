@@ -1,8 +1,8 @@
 """Video-Ansage des Postfachs (nur ohne CME): auf der Benutzerseite mit der Kamera aufgenommen oder hochgeladen.
 
 Im Ordner sounds liegen je Postfach vm-selbst-<nummer>.wav16 (Ton), .h264 (Bild als RTP-Nutzlasten, video_nachricht.py) und .mp4
-(nur zum Ansehen). Der Wählplan ([aufsprechen]) spielt sie vor jeder anderen Ansage, sobald die .h264 da ist; wer ohne Bild anruft,
-hört den Ton. Der Ordner sounds wird auf den zweiten Server gespiegelt.
+(nur zum Ansehen). Der Wählplan ([aufsprechen]) spielt sie Anrufern mit Bild vor jeder anderen Ansage, sobald die .h264 da ist; wer
+ohne Bild anruft, hört die übliche Begrüßung. Der Ordner sounds wird auf den zweiten Server gespiegelt.
 """
 from __future__ import annotations
 
