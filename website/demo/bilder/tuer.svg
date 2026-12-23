@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="559" height="314" viewBox="0 0 559 314">
+<defs><linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fc3e6"/><stop offset="1" stop-color="#dfeaf3"/></linearGradient></defs>
+<rect width="559" height="314" fill="url(#h)"/><rect y="120" width="150" height="110" fill="#b8a48c"/><rect x="25" y="145" width="34" height="38" fill="#6f8aa3"/><rect x="88" y="145" width="34" height="38" fill="#6f8aa3"/>
+<rect x="430" y="95" width="129" height="135" fill="#a7b0a0"/><rect x="455" y="125" width="34" height="38" fill="#5f7488"/><path d="M0 225h559v89H0z" fill="#8c9198"/><path d="M190 314 250 225h70l60 89z" fill="#a9adb3"/>
+<circle cx="285" cy="112" r="36" fill="#d9a986"/><path d="M247 108c0-46 76-46 76 0-14-16-60-18-76 0z" fill="#4a3527"/><path d="M205 314c0-100 30-150 80-150s80 50 80 150z" fill="#2f5d8a"/><rect x="330" y="232" width="86" height="62" rx="3" fill="#c79a62"/><path d="M330 258h86" stroke="#a57a45" stroke-width="5"/>
+<rect width="559" height="26" fill="#000" opacity=".45"/><text x="10" y="18" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#fff">Haustür · Beispielbild</text></svg>

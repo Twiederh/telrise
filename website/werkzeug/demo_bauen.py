@@ -223,6 +223,21 @@ def neue_funktionen(d: dict) -> None:
         "feld": "telephoneNumber", "ca": "", "stand": {"ts": JETZT - 1800, "ok": True, "hinweise": [],
                                                      "zahlen": {"gelesen": 6, "neu": 0, "gesperrt": 0, "ohne_anschluss": 0}}}}
 
+    d["/api/mcp"] = {"status": 200, "body": {"ok": True, "schluessel": [
+        {"id": "k1", "name": "Claude Code", "aendern": True, "angelegt": JETZT - 12 * TAG, "zuletzt": JETZT - 2 * 3600},
+        {"id": "k2", "name": "Auswertung", "aendern": False, "angelegt": JETZT - 5 * TAG, "zuletzt": JETZT - 26 * 3600}]}}
+
+    d["/api/tuer"]["body"]["letzte"] = [
+        {"zeit": JETZT - m * 60, "tuer": "Haustür", "wer": w, "ok": True, "text": ""} for m, w in ((35, "250 Empfang"), (190, "210 Anna Berger"))]
+    d["/api/tuer/entitaeten"] = {"status": 200, "body": {"ok": True, "entitaeten": [
+        {"id": "lock.haustuer", "name": "Haustür"}, {"id": "switch.gartentor", "name": "Gartentor"}]}}
+
+    # Begrüßungen wären mit Schlüssel vorgelesen; abspielbar ist in der Demo nur die Hörprobe der Stimme
+    v = d["/api/voicemail-ansagen"]["body"]
+    v.update(schluessel=True, laeuft=False, fehler="")
+    for x in v["postfaecher"]:
+        x["fertig"], x["eigene"] = x["nummer"] != "240", x["nummer"] == "240"
+
     a = d["/api/anrufsperre"]["body"]
     a["gesperrt"] = [{"wert": "+493023125988", "anzahl": 14, "seit": JETZT - 1500, "bis": JETZT + 2100}]
     a["letzte"] = [{"zeit": JETZT - m * 60, "wert": w, "gesperrt": g} for m, w, g in (
@@ -275,6 +290,8 @@ def pfade(text: str) -> str:
     """Absolute Pfade der Oberfläche auf die Demo umbiegen (Seiten liegen eine Ebene tief)."""
     text = text.replace("/login/kennwort.js", "/static/kennwort.js")
     text = text.replace("`/api/cisco/medien/bild/", "`../bilder/")
+    text = text.replace("`/api/voicemail-ansagen/probe/${s.id}`", "`../static/hoerproben/${s.id}.mp3`")
+    text = text.replace("`/api/tuer/${encodeURIComponent(b.dataset.bild)}/bild?${Date.now()}`", '"../bilder/tuer.svg"')
     text = text.replace("location.href = `/api/reservierung/", "void `/api/reservierung/")     # Kalendereintrag nach dem Anlegen
     text = re.sub(r'(["\'`])/static/', r"\1../static/", text)
     text = re.sub(r'href="/logout"', 'href="../"', text)
@@ -304,6 +321,8 @@ def main() -> None:
     for f in (REPO / "static").glob("*.js"):
         (ZIEL / "static" / f.name).write_text(pfade(f.read_text()))
     shutil.copytree(QUELLE / "bilder", ZIEL / "bilder")
+    shutil.copy(Path(__file__).resolve().parent / "tuer.svg", ZIEL / "bilder")
+    shutil.copytree(REPO / "static" / "hoerproben", ZIEL / "static" / "hoerproben")
     for f in (REPO / "static").glob("*.html"):
         (ZIEL / "static" / f.name).write_text(pfade(f.read_text()))
 

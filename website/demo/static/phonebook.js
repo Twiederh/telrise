@@ -146,7 +146,7 @@
         <form data-sd-form="${esc(p.tag)}" style="margin:8px 0 0 16px">
           <table style="width:auto"><thead><tr><th>#</th>${ohneCme ? "<th>Art</th>" : ""}<th>Nummer</th><th>Beschriftung</th><th></th></tr></thead>
             <tbody>${p.tasten ? p.tasten.map(s => sdRow(s.taste, s)).join("") || '<tr><td colspan="5" class="muted">Das Phone-Button-Template hat keine Kurzwahltasten.</td></tr>'
-              : [...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>
+              : [...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>${sdModul(p)}
           <div class="actions">${p.tasten ? "" : `<button type="button" class="small" data-sd-addrow>Zeile hinzufügen</button>`}
             <label class="check" style="margin:0 8px"><input type="checkbox" name="restart" checked> Telefon neu starten</label>
             <button class="primary" type="submit">Speichern</button></div>
@@ -161,6 +161,16 @@
     <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td>
     <td>${s.taste ? "" : `<button type="button" class="small" data-sd-del title="Zeile entfernen">✕</button>`}</td></tr>`;
 
+  // Tasten der Beistellmodule: Art, Nummer und Beschriftung frei wählbar, die Taste steht fest
+  const sdModul = (p) => [...new Set((p.modul || []).map(x => x.modul))].map(m => { const T = p.modul.filter(x => x.modul === m); return `
+    <details ${T.some(x => x.number) ? "open" : ""} style="margin:8px 0"><summary>Beistellmodul${m > 1 ? " " + m : ""} <span class="muted">Tasten ${T[0].taste} bis ${T.at(-1).taste}, ${T.filter(x => x.number).length} belegt</span></summary>
+    <table style="width:auto"><thead><tr><th>#</th><th>Art</th><th>Nummer</th><th>Beschriftung</th></tr></thead><tbody>
+    ${T.map(s => `<tr><td class="muted" data-mt="${s.taste}">${s.taste}</td>
+      <td><select name="sd-art" aria-label="Taste ${s.taste}: Art">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
+        .map(([k, v]) => `<option value="${k}" ${(s.art === "kurzwahl" ? "" : s.art) === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>
+      <td><input name="sd-number" list="pb-dl" value="${esc(s.number)}" placeholder="Nummer" class="mono" style="width:180px"></td>
+      <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td></tr>`).join("")}</tbody></table></details>`; }).join("");
+
   async function load() {
     const j = await api("/api/phonebook");
     if (!j.ok) { $("#t-pb").innerHTML = `<tr><td colspan="6" class="empty bad-text">${esc(j.error || "Fehler")}</td></tr>`; return; }
@@ -174,6 +184,9 @@
     if (j.ok) { SD = j; renderSD(); }
     else $("#pb-sd").innerHTML = `<div class="msg bad" style="display:block">${esc(j.error || "Fehler")}</div>`;
   }
+
+  // Tasten im Tab Cisco-Telefone geändert: neu laden, sonst löschte ein altes Formular hier die Belegung wieder
+  ["cisco-modul", "cisco-geaendert"].forEach(x => addEventListener(x, () => { if (SD) loadSD(); }));
 
   const routerNote = (r) => r && !(ohneCme && r.ok) ? (r.ok ? ` Router: ${r.rules} Name(n) im SIP-Profil.` : ` ${ohneCme ? "Anlage" : "Router"}: ${r.error || "Fehler"}`) : "";
 
@@ -229,10 +242,10 @@
       window.loadPhoneCfg?.();
     } else if (f.dataset.sdForm) {
       const pool = f.dataset.sdForm;
-      const speed = [...f.querySelectorAll("tbody tr")].map(tr => ({
+      const speed = [...f.querySelectorAll("tbody tr")].filter(tr => tr.querySelector("[name=sd-number]")).map(tr => ({
         number: tr.querySelector("input[name=sd-number]").value.trim(), label: tr.querySelector("input[name=sd-label]").value.trim(),
         art: tr.querySelector("[data-taste]")?.dataset.art || tr.querySelector("select[name=sd-art]")?.value || undefined,
-        taste: +tr.querySelector("[data-taste]")?.dataset.taste || undefined }))
+        taste: +tr.querySelector("[data-taste]")?.dataset.taste || +tr.querySelector("[data-mt]")?.dataset.mt || undefined }))
         .filter(s => s.number);
       const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
       const j = await api(`/api/phonebook/speeddials/${encodeURIComponent(pool)}`, { method: "PUT", body: JSON.stringify({ speed, restart: f.restart.checked }) });

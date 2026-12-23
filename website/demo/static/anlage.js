@@ -230,6 +230,10 @@ async function api(path, opts = {}) {
   // Wie REIHEN in cisco_geraete.py, auch für die Karte „Telefon-Firmware“
   const REIHEN = { 6901: ["6901", "6911", "6921", "6941", "6945", "6961"],
     8845: ["8811", "8841", "8845", "8851", "8861", "8865"], 8945: ["8945"], 9971: ["9951", "9971"] };
+  // Beistellmodule wie MODULE in cisco_geraete.py: Name, Tasten, Telefontyp -> höchstens so viele
+  const MODULE = { BEKEM: ["BEKEM", 36, { 8851: 2, 8861: 3, 8865: 3 }], "CP-8800-Audio": ["CP-8800-A-KEM (Audio)", 28, { 8851: 2, 8861: 3 }],
+    "CP-8800-Video": ["CP-8800-V-KEM (Video)", 28, { 8865: 3 }] };
+  const modulArten = (c) => Object.keys(MODULE).filter(m => c.modell === "8845" && MODULE[m][2][c.typ]);
   const reihe = (t) => Object.keys(REIHEN).find(m => REIHEN[m].includes(t)) || t;
   const ciscoAngaben = (m, mac, port) => ({ modell: reihe(m), ...(reihe(m) !== m ? { typ: m } : {}),
     mac, ...(m === "ata" ? { port } : {}) });
@@ -560,6 +564,13 @@ async function api(path, opts = {}) {
       <div class="hint">Zum Beispiel nach einem Tausch des Telefons. Nummern, Template, Tasten, Kurzwahlen und Abweichungen bleiben. Das bisherige Telefon kann sich
         danach nicht mehr anmelden; ein laufendes Gespräch bricht ab. Das neue Telefon anschließen oder neu starten.${g.cisco.modell === "ata" ? " Beim ATA wechseln beide Ports." : ""}</div>
       <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form>`;
+    const formModul = (g) => { const m = g.cisco.modul || {}; return `<form data-form="cisco-modul" data-key="${esc(g.name)}"><div class="row">
+        <div><label>Beistellmodul</label><select name="art">${wahl([["", "keins"], ...modulArten(g.cisco).map(a => [a, `${MODULE[a][0]}, ${MODULE[a][1]} Tasten`])], m.art || "")}</select></div>
+        <div><label>Anzahl</label><select name="anzahl">${wahl(["1", "2", "3"].slice(0, Math.max(...modulArten(g.cisco).map(a => MODULE[a][2][g.cisco.typ]))).map(n => [n, n]), String(m.anzahl || 1))}</select></div></div>
+      <div class="hint">Mehrere Module müssen vom gleichen Typ sein. Nach dem Speichern startet das Telefon neu. Bleibt das Modul dunkel, das Telefon kurz
+        vom Strom trennen; der Switch-Port braucht PoE+ (802.3at), sonst das Netzteil. Die Tasten belegst du unten unter
+        „Tasten je Telefon“, sie zählen ab 11.</div>
+      <div class="actions"><button class="primary" type="submit">Speichern und neu starten</button></div><div class="msg"></div></form>`; };
     const formLeitungen = (g) => `<form data-form="cisco-leitungen" data-key="${esc(g.name)}"><div class="row">${[0, 1, 2, 3].map(i =>
         `<div><label>Taste ${i + 2}</label><select name="l${i}">${wahl([["", "keine"], ...D.anschluesse.filter(a => a.nummer !== g.nummer)
           .map(a => [a.nummer, `${a.nummer} ${a.name}`])], (g.leitungen[i] || {}).nummer || "")}</select></div>`).join("")}</div>
@@ -567,7 +578,8 @@ async function api(path, opts = {}) {
       <div class="actions"><button class="primary" type="submit">Speichern und neu starten</button></div><div class="msg"></div></form>`;
     k.innerHTML = `<h2>Cisco-Telefone <span class="count">(${geraete.length})</span></h2>
       <table><thead><tr><th>Name</th><th>Modell</th><th>MAC</th><th>Nummer</th><th>Template</th><th>Weitere Leitungen</th><th>Verschlüsselung</th><th>Zustand</th><th></th></tr></thead><tbody>
-      ${geraete.map(g => `<tr><td class="mono">${esc(g.name)}</td><td>${esc(modellName(g.cisco))}${g.cisco.port ? ` Port ${esc(g.cisco.port)}` : ""}</td>
+      ${geraete.map(g => `<tr><td class="mono">${esc(g.name)}</td><td>${esc(modellName(g.cisco))}${g.cisco.port ? ` Port ${esc(g.cisco.port)}` : ""}${modulArten(g.cisco).length ? `<br>${g.cisco.modul ? `<span class="muted">+ ${esc(g.cisco.modul.anzahl)} × ${esc((MODULE[g.cisco.modul.art] || [g.cisco.modul.art])[0])}</span><br>` : ""}
+          <button class="small" data-act="auf" data-id="modul/${esc(g.name)}">${offen === `modul/${g.name}` ? "Schließen" : "Beistellmodul"}</button>` : ""}</td>
         <td><span class="mono">${esc(g.cisco.mac)}</span><br><button class="small" data-act="auf" data-id="mac/${esc(g.name)}">${offen === `mac/${g.name}` ? "Schließen" : REIHEN[g.cisco.modell] ? "Modell/MAC ändern" : "MAC ändern"}</button></td><td>${nummerWahl(g, g.nummer)}</td><td>${templateWahl(g)}</td>
         <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `${g.leitungen.map((l, i) =>
             `<div>Taste ${i + 2}: ${esc(l.nummer)} ${zustand(l.name)}</div>`).join("")}
@@ -576,7 +588,7 @@ async function api(path, opts = {}) {
           data-an="${g.cisco.sicher ? "" : "1"}" title="Signalisierung über TLS, Sprache über SRTP">${g.cisco.sicher ? "🔒 Ein – ausschalten" : "Einschalten"}</button>`}</td>
         <td>${zustand(g.name)}</td>
         <td><button class="small" data-act="cisco-neustart" data-name="${esc(g.name)}" title="Das Telefon lädt seine Einstellungen neu">Neu starten</button>
-          <button class="small danger" data-act="geraet-weg" data-name="${esc(g.name)}">Löschen</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="9">${formLeitungen(g)}</td></tr>` : ""}${offen === `mac/${g.name}` ? `<tr><td colspan="9">${formMac(g)}</td></tr>` : ""}`).join("")
+          <button class="small danger" data-act="geraet-weg" data-name="${esc(g.name)}">Löschen</button></td></tr>${offen === `leitungen/${g.name}` ? `<tr><td colspan="9">${formLeitungen(g)}</td></tr>` : ""}${offen === `modul/${g.name}` ? `<tr><td colspan="9">${formModul(g)}</td></tr>` : ""}${offen === `mac/${g.name}` ? `<tr><td colspan="9">${formMac(g)}</td></tr>` : ""}`).join("")
         || `<tr><td colspan="9" class="empty">Noch kein Cisco-Telefon.</td></tr>`}</tbody></table>
       <div class="body">${offen === "cisco-vorab" ? formVorab() : D.anschluesse.length ? `<button class="primary" data-act="auf" data-id="cisco-vorab">+ Telefon eintragen</button>`
         : '<span class="muted">Zuerst im Tab Anlage einen Anschluss anlegen.</span>'}</div>
@@ -1022,6 +1034,9 @@ async function api(path, opts = {}) {
     } else if (art === "cisco-leitungen") {
       r = await api(`/api/cisco/leitungen/${encodeURIComponent(key)}`, { method: "PUT",
         body: JSON.stringify({ nummern: [0, 1, 2, 3].map(i => v("l" + i)).filter(Boolean) }) });
+    } else if (art === "cisco-modul") {
+      r = await api(`/api/cisco/modul/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ art: v("art"), anzahl: +v("anzahl") }) });
+      if (r.ok) dispatchEvent(new Event("cisco-modul"));
     } else if (art === "geraet") {
       const cisco = v("art") === "cisco";
       r = await api("/api/phoneapp/mobiles", { method: "POST", body: JSON.stringify({ name: v("name"), dn: key, art: cisco ? "telefon" : v("art"),

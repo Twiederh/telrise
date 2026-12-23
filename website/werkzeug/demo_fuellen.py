@@ -40,7 +40,7 @@ rufe("PUT", "/api/anlage/standort/1", {"name": "Berlin-Mitte", "vorwahl": "030",
 anschluesse = [
     ("210", "Anna Berger", "210"), ("220", "Jonas Keller", "220"), ("230", "Mira Schneider", "230"),
     ("240", "Lukas Hoffmann", "240"), ("250", "Empfang", "250"), ("260", "Sophie Wagner", "260"),
-    ("270", "Besprechungsraum", None), ("280", "Lager", None),
+    ("270", "Besprechungsraum", None), ("280", "Haustür", None),
 ]
 for nr, name, rn in anschluesse:
     b = {"neu": True, "name": name, "standort": 1}
@@ -180,4 +180,32 @@ rufe("PUT", "/api/anrufsperre", {"auto": True, "anzahl": 10, "minuten": 10, "dau
 rufe("POST", "/api/anrufsperre/liste", {"wert": "0900*", "name": "Sondernummern"})
 rufe("POST", "/api/anrufsperre/liste", {"wert": "+493023125999", "name": "Werbeanrufe"})
 rufe("POST", "/api/anrufsperre/frei", {"wert": "+493023125902", "name": "Kanzlei Lindner"})
+
+# Türöffner: Türklingel 280 mit Schloss in Home Assistant
+rufe("PUT", "/api/tuer", {"ha_url": "http://homeassistant.local:8123", "ha_token": "demo", "tueren": [
+    {"name": "Haustür", "nummer": "280", "entitaet": "lock.haustuer", "bild_url": "https://192.168.10.90/snapshot/view0.jpg",
+     "bild_user": "telrise", "bild_kennwort_neu": "demo", "seite": "ohne_video", "code": True}]})
+
+# Beistellmodul am 8865
+rufe("PUT", "/api/cisco/modul/SEP00AABB01C2D3", {"art": "BEKEM", "anzahl": 1})
+rufe("PUT", "/api/cisco/belegung/SEP00AABB01C2D3", {"modul": [
+    {"taste": 11 + i, "art": "blf_holen", "number": n, "label": l} for i, (n, l) in enumerate(
+        (("210", "Anna Berger"), ("230", "Mira Schneider"), ("240", "Lukas Hoffmann"), ("260", "Sophie Wagner"), ("270", "Besprechung")))]})
+
+# Phone-Button-Template für den Empfang: Leitungen, Kollegen und Türöffner
+t = rufe("POST", "/api/cisco/tasten", {"name": "Empfang"})
+if t:
+    arten = ("leitung", "leitung", "kurzwahl", "leer", "tuer", "blf_holen", "blf_holen", "blf_holen", "blf_holen")
+    rufe("PUT", f"/api/cisco/tasten/{t['id']}", {"name": "Empfang", "standard": False, "tasten": [{"art": x} for x in arten],
+                                                 "telefone": ["SEP0C1D2E3F4A5B"]})
+    rufe("PUT", "/api/cisco/belegung/SEP0C1D2E3F4A5B", {"leitungen": [], "speed": [
+        {"taste": 3, "number": "+493023125904", "label": "Nordlicht"}, {"taste": 6, "number": "210", "label": "Anna Berger"},
+        {"taste": 7, "number": "220", "label": "Jonas Keller"}, {"taste": 8, "number": "230", "label": "Mira Schneider"},
+        {"taste": 9, "number": "260", "label": "Sophie Wagner"}]})
+
+# Voicemail-Ansagen: neue Stimme, eigener Text für die Zentrale
+stimmen = (rufe("GET", "/api/voicemail-ansagen") or {}).get("stimmen")
+if stimmen:
+    rufe("PUT", "/api/voicemail-ansagen", {"stimme": stimmen[0]["id"], "texte": {
+        "200": "Guten Tag, hier ist Muster und Partner. Wir sind montags bis freitags von 8 bis 17 Uhr für Sie da. Bitte hinterlassen Sie uns eine Nachricht."}})
 print("fertig")

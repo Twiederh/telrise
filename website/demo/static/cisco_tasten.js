@@ -2,7 +2,7 @@
 (() => {
   const karte = document.getElementById("cisco-btn-card"), tab = document.getElementById("tab-cisco");
   if (!karte || !tab) return;
-  const ART = { leitung: "Leitung", blf: "BLF-Kurzwahl", blf_holen: "BLF-Kurzwahl mit Heranholen", kurzwahl: "Kurzwahl", leer: "frei" };
+  const ART = { leitung: "Leitung", blf: "BLF-Kurzwahl", blf_holen: "BLF-Kurzwahl mit Heranholen", kurzwahl: "Kurzwahl", tuer: "Tür öffnen", leer: "frei" };
   let S = null, offen = null, belegt = "";
   const url = (id) => `/api/cisco/tasten/${encodeURIComponent(id)}`;
   const zahl = (t, f) => t.tasten.filter(x => f(x.art)).length;
@@ -32,8 +32,8 @@
       ${S.geraete.length ? `<h2>Tasten je Telefon</h2><table><thead><tr><th>Telefon</th><th>Template</th><th>Leitungen</th><th>Belegt</th><th></th></tr></thead><tbody>
       ${S.geraete.map(g => { const t = S.templates.find(x => x.id === (g.tasten || stdId())), b = g.belegung || [];
         return `<tr><td class="mono">${esc(g.name)}</td><td>${t ? esc(t.name) : '<span class="muted">keins</span>'}</td><td class="mono">${esc(g.leitungen.join(", "))}</td>
-          <td>${t ? `${b.filter(x => x.number).length} von ${b.length} BLF/Kurzwahl` : ""}</td>
-          <td>${t ? `<button class="small" data-bel="${esc(g.name)}">Tasten belegen</button>` : '<span class="muted">erst ein Template zuordnen</span>'}</td></tr>`; }).join("")}</tbody></table>` : ""}
+          <td>${t ? `${b.filter(x => x.number).length} von ${b.length} BLF/Kurzwahl` : ""}${g.modul.length ? `${t ? "<br>" : ""}Beistellmodul: ${g.modul.filter(x => x.number).length} von ${g.modul.length}` : ""}</td>
+          <td>${t || g.modul.length ? `<button class="small" data-bel="${esc(g.name)}">Tasten belegen</button>` : '<span class="muted">erst ein Template zuordnen</span>'}</td></tr>`; }).join("")}</tbody></table>` : ""}
       <div class="body" id="bt-belegen" hidden></div>`;
     if (offen) editor();
     if (belegt) belegen(belegt);
@@ -53,6 +53,7 @@
     const wahl = (wert, leer, liste) => `<option value="">${leer}</option>${wert && !liste.some(a => a.nummer === wert) ? `<option value="${esc(wert)}" selected>${esc(wert)} (gibt es nicht mehr)</option>` : ""}
       ${liste.map(a => `<option value="${esc(a.nummer)}" ${a.nummer === wert ? "selected" : ""}>${esc(a.nummer)} ${esc(a.name || "")}</option>`).join("")}`;
     if (t.art === "leer") return "";
+    if (t.art === "tuer") return `<tr>${kopf}<td class="muted">im Gespräch mit der Türklingel (Tab Türöffner)</td><td></td></tr>`;
     if (t.art === "leitung") return `<tr>${kopf}<td>${stelle === 0 ? `<span class="mono">${esc(g.nummer)}</span> <span class="muted">Nummer des Telefons</span>`
       : `<select data-bel-l aria-label="Taste ${i + 1}: Leitung">${wahl(g.leitungen[stelle] || "", "keine", S.anschluesse.filter(a => a.nummer !== g.nummer))}</select>`}</td><td></td></tr>`;
     const k = (g.belegung || []).find(x => x.taste === i + 1) || { number: "", label: "" };
@@ -65,14 +66,19 @@
   function belegen(name) {
     const ed = document.getElementById("bt-belegen"), g = S.geraete.find(x => x.name === name);
     const t = g && S.templates.find(x => x.id === (g.tasten || stdId()));
-    belegt = t ? name : "";
-    ed.hidden = !t;
-    if (!t) { ed.innerHTML = ""; return; }
+    const da = !!g && (!!t || g.modul.length > 0);
+    belegt = da ? name : "";
+    ed.hidden = !da;
+    if (!da) { ed.innerHTML = ""; return; }
     let n = -1;
     ed.innerHTML = `<form id="f-bel"><h3>Tasten von ${esc(name)} belegen</h3>
-      <div class="hint">Die Art jeder Taste kommt aus dem Template „${esc(t.name)}“. Nach dem Speichern startet das Telefon neu.</div>
+      <div class="hint">${t ? `Die Art der Tasten am Telefon kommt aus dem Template „${esc(t.name)}“.` : "Die Tasten am Telefon selbst belegst du mit einem Template oder im Tab Telefonbuch."} Nach dem Speichern startet das Telefon neu.</div>
       <table><thead><tr><th>Taste</th><th>Art</th><th>Belegung</th><th>Beschriftung</th></tr></thead><tbody>
-      ${t.tasten.map((x, i) => belegenZeile(g, x, i, x.art === "leitung" ? ++n : 0)).join("")}</tbody></table>
+      ${t ? t.tasten.map((x, i) => belegenZeile(g, x, i, x.art === "leitung" ? ++n : 0)).join("") : ""}
+      ${g.modul.map((x, i) => `${i === 0 || g.modul[i - 1].modul !== x.modul ? `<tr><td colspan="4"><b>Beistellmodul${g.modul.at(-1).modul > 1 ? " " + x.modul : ""}</b></td></tr>` : ""}
+        <tr data-bel-m="${x.taste}"><td>${x.taste}</td><td><select data-bel-a aria-label="Taste ${x.taste}: Art">${["kurzwahl", "blf", "blf_holen"].map(a => `<option value="${a}" ${a === x.art ? "selected" : ""}>${ART[a]}</option>`).join("")}</select></td>
+          <td><input data-bel-n list="bel-dl" value="${esc(x.number)}" maxlength="40" placeholder="Name suchen oder Nummer" aria-label="Taste ${x.taste}: Nummer"></td>
+          <td><input data-bel-b value="${esc(x.label)}" maxlength="30" placeholder="wie Nummer" aria-label="Taste ${x.taste}: Beschriftung"></td></tr>`).join("")}</tbody></table>
       <datalist id="bel-dl">${[...S.anschluesse, ...S.telefonbuch].map(a => `<option value="${esc(a.nummer)}">${esc(a.name || "intern")}</option>`).join("")}</datalist>
       <div class="actions"><button class="primary" type="submit">Speichern und neu starten</button><button type="button" data-bel-zu="1">Schließen</button></div><div class="msg"></div></form>`;
   }
@@ -132,7 +138,9 @@
         const r = await api(`/api/cisco/belegung/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({
           leitungen: [...f.querySelectorAll("[data-bel-l]")].map(x => x.value).filter(Boolean),
           speed: [...f.querySelectorAll("[data-bel-t]")].map(z => ({ taste: +z.dataset.belT, number: z.querySelector("[data-bel-n]").value.trim(),
-            label: z.querySelector("[data-bel-b]").value.trim() })).filter(x => x.number) }) });
+            label: z.querySelector("[data-bel-b]").value.trim() })).filter(x => x.number),
+          modul: [...f.querySelectorAll("[data-bel-m]")].map(z => ({ taste: +z.dataset.belM, art: z.querySelector("[data-bel-a]").value,
+            number: z.querySelector("[data-bel-n]").value.trim(), label: z.querySelector("[data-bel-b]").value.trim() })).filter(x => x.number) }) });
         if (!r.ok) { showMsg(msg, false, r.error || "Fehler"); return; }
         if (offen) merken();
         S = r; malen();
@@ -178,5 +186,6 @@
 
   const oeffnen = () => { if (location.hash === "#cisco") { if (!S) malen(); laden(); } };
   addEventListener("hashchange", oeffnen);
+  addEventListener("cisco-modul", laden);
   oeffnen();
 })();
