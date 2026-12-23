@@ -125,7 +125,7 @@ check(rt.namen(tmp / "fehlt") == {"gw": "", "realm": "telrise", "eigene": []}, "
 VORLAGE = (ROOT / "kamailio/rand.cfg.template").read_text()
 WERTE = {"LOKAL": "10.0.0.5", "OEFF": OEFF, "TLS_NAME": "sip.example.test", "WG_IP": "10.99.0.9",
          "ZENTRALE": "10.99.0.1", "DBDIR": "/data/kamailio/db", "LOG_LEVEL": "2", "SERVER_ID": "12345",
-         "RTPENGINE_NG_PORT": "2223", "REALM": REALM}
+         "RTPENGINE_NG_PORT": "2223", "REALM": REALM, "MERKMAL": ""}
 cfg_tls = rt.vorlage_fuellen(VORLAGE, WERTE, True)
 cfg = rt.vorlage_fuellen(VORLAGE, WERTE, False)
 check(cfg_tls.splitlines()[1] == "#!define WITH_TLS" and not re.search(r"^#!define WITH_TLS", cfg, re.M),
@@ -198,7 +198,7 @@ for gesetzt in ({"WITH_TLS"}, set()):
     # F2B: nie Tunnel, private Netze, Anbieter; Adresse am Zeilenende (fail2ban-Filter)
     f2b = "\n".join(r["route[F2B]"])
     check("$var(vonz) == 1" in f2b and "192\\.168\\." in f2b and "$sht(ln=>q:$si)" in f2b, "F2B: Tunnel, privat, Anbieter ausgenommen")
-    check(re.search(r'xlog\("L_WARN", "F2B: .* von \$si\\n"\)', f2b), "F2B: Zeile endet mit der Adresse")
+    check(re.search(r'xlog\("L_WARN", "(?:\$\{MERKMAL\})?F2B: .* von \$si\\n"\)', f2b), "F2B: Zeile endet mit der Adresse")
     # Leitung von fremder Adresse: 403 ohne F2B
     vl = r["route[VON_LEITUNG]"]
     i = next(i for i, z in enumerate(vl) if "$sht(ln=>q:$si:$var(id))" in z)

@@ -67,6 +67,8 @@ class AmtSperre:
         if art == "UserEvent" and event.get("UserEvent") == "UmleitungExtern":
             self.umgeleitet.add(kanal)
             return
+        if event.get("BridgeCreator") == "ConfBridge":      # Konferenz: Anrufer von draußen dürfen dort unter sich sein
+            return
         if art == "BridgeEnter":
             self.bruecken.setdefault(br, set()).add(kanal)
             betroffen = [br]

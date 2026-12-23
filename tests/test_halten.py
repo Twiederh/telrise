@@ -259,6 +259,10 @@ def sperre(*schritte):
         sp.handle({"Event": art, "Channel": kanal, "BridgeUniqueid": br[0] if br else ""})
     return sorted(f["Channel"] for n, f in a.gesendet if n == "Hangup")
 L1, L2, G = "PJSIP/leitung-1-a", "PJSIP/leitung-2-b", K + "1"
+a = Ami()
+for c_ in (L1, L2):
+    AmtSperre.handle(sp := globals().get("sp") or AmtSperre(a), {"Event": "BridgeEnter", "Channel": c_, "BridgeUniqueid": "k", "BridgeCreator": "ConfBridge"})
+check(a.gesendet == [], "zwei Anrufer von draußen in einer Konferenz bleiben")
 check(sperre(("BridgeEnter", L1, "x"), ("BridgeEnter", L2, "x")) == [L1, L2], "zwei Leitungen: beide aufgelegt")
 check(sperre(("BridgeEnter", L1, "x"), ("BridgeEnter", G, "x")) == [], "Leitung und Gerät: bleibt")
 check(sperre(("BridgeEnter", L1, "x"), ("BridgeEnter", G, "x"), ("BridgeEnter", L2, "x"), ("BridgeLeave", G, "x")) == [L1, L2], "das Gerät geht")

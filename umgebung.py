@@ -184,6 +184,9 @@ def register(app, client, data_dir: Path, gekoppelt=lambda: 0) -> None:
                if k == "SMTP_PASSWORD" and (v or jetzt.get("gesetzt", {}).get(k)) or k != "SMTP_PASSWORD" and stand.get(k, "") != v}
         if not neu:
             return jsonify(ok=True, geaendert=[])
+        if neu.get("SMTP_HOST") and stand.get("SMTP_HOST") and jetzt.get("gesetzt", {}).get("SMTP_PASSWORD") \
+                and "SMTP_PASSWORD" not in werte:      # das Kennwort nie an einen anderen Server schicken
+            return fehler("Neuer Mailserver: Bitte auch das Kennwort neu eingeben.", feld="SMTP_PASSWORD")
         anzahl = gekoppelt() if {"STANDORTE", "WG_NETZ"} & set(neu) else 0
         grund = standort_fehler(neu, stand, anzahl)
         if grund:

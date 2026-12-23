@@ -417,6 +417,8 @@ r = s1.post("/api/auth/passwort", json={"alt": PW, "neu": PW2})
 check(r.status_code == 200 and db.get("anmeldung", {}).get("totp_gen") == gen + 1, "Passwort geändert: totp_gen + 1")
 check(s1.get("/api/daten").status_code == 200, "eigene Sitzung von außen bleibt gültig")
 check(s2.get("/api/daten").status_code == 401, "andere Sitzung von außen endet")
+check(lan.get("/api/daten").status_code == 401, "Sitzung im LAN mit dem alten Passwort endet")
+check(login(lan, PW2).status_code == 200, "LAN neu angemeldet")
 check(lan.post("/api/auth/passwort", json={"alt": PW2, "neu": PW}).status_code == 200, "im LAN zurückgeändert")
 check(s1.get("/api/daten").status_code == 401 and lan.get("/api/daten").status_code == 200,
       "danach auch die erste Sitzung von außen beendet, LAN-Sitzung bleibt")

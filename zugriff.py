@@ -88,6 +88,14 @@ def geheimnis(cfgdir) -> str:
         return ""
 
 
+def pw_gen(cfgdir) -> int:
+    """Zählt die Passwortwechsel; eine Sitzung mit älterem Stand gilt nicht mehr"""
+    try:
+        return int(_db(cfgdir).get("anmeldung", {}).get("pw_gen", 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def totp_gen(cfgdir) -> int:
     """Zähler, der bei jedem Einrichten, Ersetzen und Entfernen des Faktors wächst; Sitzungen von außen merken ihn."""
     try:

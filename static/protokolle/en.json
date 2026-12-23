@@ -707,5 +707,9 @@
 "Notbetrieb: Digest für den Notruf nicht möglich": "Emergency mode: digest for the emergency call not possible",
 "Notbetrieb: Notruf {0} mit Digest wiederholt (Aufforderung {1})": "Emergency mode: emergency call {0} repeated with digest (challenge {1})",
 "AMI: keine Verbindung zu Asterisk ({0})": "AMI: no connection to Asterisk ({0})",
-"AMI: verbunden": "AMI: connected"
+"AMI: verbunden": "AMI: connected",
+"Folgeanfrage ohne bekanntes Gespräch abgelehnt: {0} von {1}": "In-dialog request without a known call rejected: {0} from {1}",
+"sharedline: Nachricht nicht verarbeitet: {0}": "sharedline: message not processed: {0}",
+"Auftrag {0} fehlgeschlagen: {1}": "Job {0} failed: {1}",
+"Agent: verworfen.json nicht geschrieben: {0}": "Agent: verworfen.json not written: {0}"
 }

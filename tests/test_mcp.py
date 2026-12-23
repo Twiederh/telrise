@@ -77,6 +77,10 @@ s = mcp_web.schwaerzen({"pin": "1234", "ohne": {"kennwort": True, "password": ""
                         "text": 'Digest response="ab12", nc=1'})
 check(s == {"pin": "***", "ohne": {"kennwort": True, "password": ""}, "liste": [{"api_key": "***"}], "name": "Pinneberg",
             "text": 'Digest response="***", nc=1'}, "Schwärzen")
+s = mcp_web.schwaerzen({"verwalter": "12345", "datei": "<a><phonePassword>1234</phonePassword></a>", "einladung": "Raum 700, PIN 4711, +4930123,,4711#"})
+check("1234<" not in str(s) and "4711" not in str(s) and s["verwalter"] == "***" and "Raum 700" in s["einladung"], f"Kennwörter in Texten: {s}")
+for p, m in (("/api/umgebung", "PUT"), ("/api/acme", "PUT"), ("/api/dienste/wartung", "PUT")):
+    check("esperrt" in werkzeug("api_aendern", voll, methode=m, pfad=p, daten={"VERWALTUNG_NETZE": "0.0.0.0/0"})[1], f"{p} ändern gesperrt")
 check("Vorhanden" in werkzeug("api_lesen", lesend, pfad="/api/anlage", feld="quatsch")[1], "falsches Feld nennt die vorhandenen")
 
 check(c.delete(f"/api/mcp/{lid}", json={}, environ_base=LAN).get_json()["ok"] and ruf("ping", key=lesend).status_code == 401

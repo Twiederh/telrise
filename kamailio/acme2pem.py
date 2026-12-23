@@ -37,7 +37,9 @@ def main() -> int:
         p = out / name
         if not p.exists() or p.read_bytes() != data:
             tmp = p.with_suffix(".tmp")
-            tmp.write_bytes(data)
+            tmp.unlink(missing_ok=True)
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "wb") as f:
+                f.write(data)
             os.chmod(tmp, mode)
             tmp.replace(p)
             changed = True

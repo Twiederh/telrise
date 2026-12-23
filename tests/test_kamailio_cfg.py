@@ -242,7 +242,10 @@ def erzeugen(**env) -> str:
            "WG_WARTEN": "1", **env}
     r = subprocess.run(["sh", str(ROOT / "kamailio/entrypoint.sh"), "erzeugen"], env=umg, capture_output=True, text=True)
     assert r.returncode == 0, (env, r.stdout, r.stderr)
-    return Path("/run/kamailio/kamailio.cfg").read_text()
+    cfg = Path("/run/kamailio/kamailio.cfg").read_text()
+    m = re.search(r'"(M[0-9a-f]{32}M)F2B: ', cfg)           # Merkmal je Start, sonst ließen sich Meldungen fälschen
+    assert m, "Merkmal vor F2B fehlt"
+    return cfg.replace(m[1], "#MERKMAL#")
 
 
 mit = erzeugen(ANLAGE="asterisk", STANDORTE="1", WG_NETZ="10.99.0", ADRESSE_DA="1")

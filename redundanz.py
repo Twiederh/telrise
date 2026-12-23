@@ -577,6 +577,8 @@ class Redundanz:
     def code_erzeugen(self) -> str:
         if self.gekoppelt:
             raise RedundanzFehler("Es ist schon ein Server gekoppelt.", 409)
+        if self.rolle == "getrennt":        # sonst meldete er die gespiegelten Leitungen neben dem alten Hauptserver an
+            raise RedundanzFehler("Dieser Server ist getrennt. Erst „Allein weiter“ wählen.", 409)
         key = secrets.token_bytes(32)
         self.merken(rolle="haupt", gekoppelt=False, schluessel=base64.b64encode(key).decode(), code_bis=time.time() + CODE_GILT)
         return base64.urlsafe_b64encode(key).decode().rstrip("=")

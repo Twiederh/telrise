@@ -256,11 +256,11 @@ check(r.stdout == "ge heim$#x", f"env_wert liest Werte des Agent ({r.stdout!r})"
 r = lauf("env_wert", "COMPOSE_PROFILES")
 check(r.stdout == "sprache", "env_wert: COMPOSE_PROFILES")
 r = lauf("schreibe_env", SHA1, "192.168.10.5", "172.30.3", TELRISE_ZIEL=TMP / "traefik-bild",
-         TRAEFIK_IMAGE="172.28.250.2:5000/traefik:v3.3.5")
+         TRAEFIK_IMAGE="172.28.250.2:5000/traefik:v3.7.23")
 check(r.returncode == 0 and agent.env_lesen(TMP / "traefik-bild" / ".env").get("TRAEFIK_IMAGE")
-      == "172.28.250.2:5000/traefik:v3.3.5", "schreibe_env: TRAEFIK_IMAGE (Testhilfe) landet in .env")
+      == "172.28.250.2:5000/traefik:v3.7.23", "schreibe_env: TRAEFIK_IMAGE (Testhilfe) landet in .env")
 r = lauf("schreibe_env", SHA1, "192.168.10.5", "172.30.3", TELRISE_ZIEL=TMP / "traefik-bild", TRAEFIK_IMAGE="anderes:1")
-check(agent.env_lesen(TMP / "traefik-bild" / ".env").get("TRAEFIK_IMAGE") == "172.28.250.2:5000/traefik:v3.3.5",
+check(agent.env_lesen(TMP / "traefik-bild" / ".env").get("TRAEFIK_IMAGE") == "172.28.250.2:5000/traefik:v3.7.23",
       "schreibe_env: vorhandenes TRAEFIK_IMAGE bleibt")
 r = lauf("schreibe_env", "", "", "", TELRISE_ZIEL=TMP / "leer")
 check(r.returncode != 0 and not (TMP / "leer" / ".env").exists(), "schreibe_env: ohne IMAGE_TAG keine halbe .env")

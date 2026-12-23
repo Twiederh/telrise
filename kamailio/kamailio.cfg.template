@@ -417,6 +417,17 @@ route[WITHINDLG] {
 	}
 #!endif
 	if ($var(toast) == 1 || loose_route()) {
+#!ifdef WITH_EXT
+#!ifdef WITH_ASTERISK
+		# Von draußen nur Folgeanfragen eines Gesprächs, das hier läuft. Sonst schickte loose_route() jede Anfrage mit
+		# erfundenem To-Tag und Route ohne Anmeldung weiter, auch an Telefone und telrise im LAN (am Rand ebenso).
+		if ($var(extsock) && $sht(own=>$ci) == $null && $sht(ext=>$ci) == $null) {
+			xlog("L_WARN", "Folgeanfrage ohne bekanntes Gespräch abgelehnt: $rm von $si\n");
+			if (!is_method("ACK")) sl_send_reply("481", "Call/Transaction Does Not Exist");
+			exit;
+		}
+#!endif
+#!endif
 		# Konferenz: CME und Jigasi sehen Kamailio immer auf ${CONF_PORT} (Dial-Peer der CME prüft den Port)
 		if ($Rp == ${CONF_PORT}) {
 			force_send_socket(udp:${HOST_IP}:${CONF_PORT});
@@ -1441,6 +1452,13 @@ route[GERAET_HDR] {
 #!endif
 	remove_hf("X-Telrise-Partner");
 	remove_hf("X-Telrise-Hier");
+	# Meldungen an telrise (sharedline.py) schreibt nur Kamailio selbst
+	remove_hf("X-Telrise-Device");
+	remove_hf("X-Telrise-Number");
+	remove_hf("X-Telrise-Expires");
+	remove_hf("X-Telrise-Source");
+	remove_hf("X-Telrise-Call");
+	remove_hf("X-Telrise-Zustand");
 }
 
 # KI-Empfang (Asterisk, [ki-geraet]): X-Telrise-Nur wählt die Geräte, an die durchgestellt wird. Andere Werte gelten nicht.
@@ -2540,7 +2558,7 @@ route[F2B] {
 #!endif
 #!ifdef WITH_EXT
 	if ($var(pubsrc)) {
-		xlog("L_WARN", "F2B: $var(f2b) ($rm über $pr) von $si\n");
+		xlog("L_WARN", "${MERKMAL}F2B: $var(f2b) ($rm über $pr) von $si\n");
 	}
 #!endif
 	return;   # ohne WITH_EXT wäre die Route sonst leer (Syntaxfehler, Kamailio startet nicht)
@@ -3404,7 +3422,7 @@ route[FROM_EXT] {
 		if ($sht(xn=>$var(xu)) != $var(xa) || $sht(xn=>$var(lk)) != $var(ln)) {
 			$sht(xn=>$var(xu)) = $var(xa);
 			$sht(xn=>$var(lk)) = $var(ln);
-			xlog("L_NOTICE", "XN: $var(xu) $var(xa) $var(ln) $Ts\n");
+			xlog("L_NOTICE", "${MERKMAL}XN: $var(xu) $var(xa) $var(ln) $Ts\n");
 		}
 		uac_replace_from("sip:" + $var(xu) + "@" + $fd);
 		xlog("L_INFO", "Absender für die CME: $var(xu) ($var(xa))\n");
@@ -3645,8 +3663,8 @@ route[PUSH] {
 			$sht(pushed=>$var(key)) = 1;
 			$var(inst) = $(ulc(c=>instance)[$var(i)]);
 			$var(url) = "http://127.0.0.1:${RELAY_PORT}/push?pn-prid=" + $(var(prid){s.escape.param})
-				+ "&app-id=" + $(var(addr){uri.param,pn-param})
-				+ "&pn-provider=" + $(var(addr){uri.param,pn-provider})
+				+ "&app-id=" + $(var(addr){uri.param,pn-param}{s.escape.param})
+				+ "&pn-provider=" + $(var(addr){uri.param,pn-provider}{s.escape.param})
 				+ "&call-id=" + $(ci{s.escape.param})
 				+ "&from-uri=" + $(fu{s.escape.param})
 				+ "&from-name-hex=" + $(fn{s.encode.hexa})      # s.escape.param liefert bei Umlauten nichts
@@ -3705,8 +3723,8 @@ route[PUSH_CANCEL] {
 		if ($var(go) == 1) {
 			$var(inst) = $(ulc(c=>instance)[$var(i)]);
 			$var(url) = "http://127.0.0.1:${RELAY_PORT}/push?cancel=1&pn-prid=" + $(var(prid){s.escape.param})
-				+ "&app-id=" + $(var(addr){uri.param,pn-param})
-				+ "&pn-provider=" + $(var(addr){uri.param,pn-provider})
+				+ "&app-id=" + $(var(addr){uri.param,pn-param}{s.escape.param})
+				+ "&pn-provider=" + $(var(addr){uri.param,pn-provider}{s.escape.param})
 				+ "&call-id=" + $(ci{s.escape.param})
 				+ "&uid=" + $(var(inst){s.escape.param});
 			$var(rc) = http_client_query("$var(url)", "$var(res)");

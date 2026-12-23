@@ -66,7 +66,8 @@ def http_moeglich() -> bool:
 # (Installation); ein Fehler in einem Haken wird protokolliert und stört weder die Ausstellung noch die anderen.
 nach_ausstellung: list[Callable[[list[str]], None]] = []
 
-RE_PROVIDER = re.compile(r"^[a-z0-9]{2,30}$")
+RE_PROVIDER = re.compile(r"^(?!exec$)[a-z0-9]{2,30}$")          # exec startete ein Programm im Container
+RE_KEY_GESPERRT = re.compile(r"PATH|HOME|SHELL|(LD|EXEC|LEGO|SSL|PYTHON|GO)_.*|GO[A-Z]+")
 RE_KEY = re.compile(r"^[A-Z][A-Z0-9_]{1,60}$")
 RE_DOMAIN = re.compile(r"^(\*\.)?(?=.{4,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 RE_EMAIL = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
@@ -101,7 +102,7 @@ def parse_env(text: str) -> dict[str, str]:
             continue
         k, sep, v = line.partition("=")
         k = k.strip()
-        if not sep or not RE_KEY.match(k):
+        if not sep or not RE_KEY.match(k) or RE_KEY_GESPERRT.fullmatch(k):
             raise AcmeError(f"Zugangsdaten: „{k[:40]}“ ist keine Zeile der Form NAME=Wert.")
         out[k] = v.strip()
     return out
@@ -317,7 +318,7 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
             env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TZ", "SSL_CERT_FILE")}
             if os.environ.get("LEGO_CA_CERTIFICATES"):       # Test-CA (Pebble) für lego, im Betrieb nicht gesetzt
                 env["LEGO_CA_CERTIFICATES"] = os.environ["LEGO_CA_CERTIFICATES"]
-            env.update(s.get("env", {}))
+            env.update({k: v for k, v in s.get("env", {}).items() if not RE_KEY_GESPERRT.fullmatch(k)})
             ausgestellt = 0
             for versuch in range(1, VERSUCHE + 1):
                 p = subprocess.run(args, capture_output=True, text=True, env=env,

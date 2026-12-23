@@ -387,66 +387,72 @@ class Agent:
                 time.sleep(1)
                 continue
             msg = data.decode(errors="replace")
-            if msg.startswith("SIP/2.0"):
-                m = re.match(r"(\d+)\s+(\w+)", _header(msg, "CSeq"))
-                if m:
-                    w = self.waiting.get((_header(msg, "Call-ID"), int(m.group(1))))
-                    code = msg.split()[1]
-                    if w and not code.startswith("1"):
-                        w[1].append(msg)
-                        w[0].set()
-                    elif self.cisco is not None and m.group(2).upper() == "NOTIFY" and not code.startswith("1") \
-                            and self._von_kamailio(addr):
-                        if code == "481":
-                            for abos in filter(None, (self.cisco, self.blf)):
-                                abos.weg(_header(msg, "Call-ID"))       # das Telefon kennt das Abo nicht mehr
-                        if self.blf is not None:
-                            self.blf.bestaetigt(_header(msg, "Call-ID"), int(m.group(1)), code)
-                        self._erst_antwort(_header(msg, "Call-ID"), int(m.group(1)), code)
-            elif msg.startswith("SUBSCRIBE") and self.cisco is not None \
-                    and _header(msg, "Event").split(";")[0].strip().lower() == "dialog":
-                self._dialog_abo(msg, addr, self.cisco)
-            elif msg.startswith("SUBSCRIBE") and self.blf is not None \
-                    and _header(msg, "Event").split(";")[0].strip().lower() == "presence":
-                self._dialog_abo(msg, addr, self.blf)
-            elif msg.startswith("REGISTER"):
+            try:
+                self._verarbeiten(msg, addr)
+            except Exception as e:  # noqa: BLE001 – eine kaputte Nachricht darf den Empfang nicht beenden
+                print(f"sharedline: Nachricht nicht verarbeitet: {type(e).__name__}", flush=True)
+
+    def _verarbeiten(self, msg: str, addr) -> None:
+        if msg.startswith("SIP/2.0"):
+            m = re.match(r"(\d{1,10})\s+(\w+)", _header(msg, "CSeq"))
+            if m:
+                w = self.waiting.get((_header(msg, "Call-ID"), int(m.group(1))))
+                code = msg.split()[1]
+                if w and not code.startswith("1"):
+                    w[1].append(msg)
+                    w[0].set()
+                elif self.cisco is not None and m.group(2).upper() == "NOTIFY" and not code.startswith("1") \
+                        and self._von_kamailio(addr):
+                    if code == "481":
+                        for abos in filter(None, (self.cisco, self.blf)):
+                            abos.weg(_header(msg, "Call-ID"))       # das Telefon kennt das Abo nicht mehr
+                    if self.blf is not None:
+                        self.blf.bestaetigt(_header(msg, "Call-ID"), int(m.group(1)), code)
+                    self._erst_antwort(_header(msg, "Call-ID"), int(m.group(1)), code)
+        elif msg.startswith("SUBSCRIBE") and self.cisco is not None \
+                and _header(msg, "Event").split(";")[0].strip().lower() == "dialog":
+            self._dialog_abo(msg, addr, self.cisco)
+        elif msg.startswith("SUBSCRIBE") and self.blf is not None \
+                and _header(msg, "Event").split(";")[0].strip().lower() == "presence":
+            self._dialog_abo(msg, addr, self.blf)
+        elif msg.startswith("REGISTER"):
+            try:
+                self._app_register(msg, addr)
+            except Exception:  # noqa: BLE001
+                self._reply(msg, addr, "500 Server Internal Error")
+        elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-telrise-app":
+            # Kamailio meldet eine erfolgreiche Anmeldung einer App (Digest prüft Kamailio selbst)
+            self._reply_ok(msg, addr)
+            if self._von_kamailio(addr):
+                self._app_registered(msg)
+        elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-telrise-angenommen":
+            self._angenommen(msg, addr)
+        elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-telrise-gespraech":
+            # Kamailio meldet Beginn/Ende eines Gesprächs einer App an eine Adresse (läuft an Asterisk/CME vorbei)
+            self._reply_ok(msg, addr)
+            if self._von_kamailio(addr):
                 try:
-                    self._app_register(msg, addr)
-                except Exception:  # noqa: BLE001
-                    self._reply(msg, addr, "500 Server Internal Error")
-            elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-telrise-app":
-                # Kamailio meldet eine erfolgreiche Anmeldung einer App (Digest prüft Kamailio selbst)
-                self._reply_ok(msg, addr)
-                if self._von_kamailio(addr):
-                    self._app_registered(msg)
-            elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-telrise-angenommen":
-                self._angenommen(msg, addr)
-            elif msg.startswith("NOTIFY") and _header(msg, "Event").lower() == "x-telrise-gespraech":
-                # Kamailio meldet Beginn/Ende eines Gesprächs einer App an eine Adresse (läuft an Asterisk/CME vorbei)
-                self._reply_ok(msg, addr)
-                if self._von_kamailio(addr):
-                    try:
-                        self._gespraech(msg)
-                    except Exception as e:  # noqa: BLE001
-                        print(f"sharedline: Gespräch melden: {type(e).__name__}", flush=True)
-            elif msg.startswith("NOTIFY") and _header(msg, "Event").lower().startswith("presence"):
-                # Antwort und NOTIFY kommen von einer anderen Adresse als der der CME (z. B. der des Routers):
-                # zugeordnet wird über Call-ID und Tags, nicht über die Absenderadresse
-                self._reply_ok(msg, addr)
-                try:
-                    self._presence_notify(msg)
+                    self._gespraech(msg)
                 except Exception as e:  # noqa: BLE001
-                    print(f"sharedline: presence auswerten: {type(e).__name__}", flush=True)
-            elif msg.strip():
-                # NOTIFY (Event: dialog, service-control), REFER, OPTIONS u. a. bestätigen – ohne die Bestätigung
-                # des ersten NOTIFY nimmt CME das Gerät nicht in die Shared Line auf
-                self._reply_ok(msg, addr)
-                if msg.startswith("NOTIFY") and _header(msg, "Event").lower().startswith("dialog"):
-                    self._log_dialog(msg)
-                    try:
-                        self._track_held(msg)
-                    except Exception as e:  # noqa: BLE001
-                        print(f"sharedline: Halten auswerten: {e}", flush=True)
+                    print(f"sharedline: Gespräch melden: {type(e).__name__}", flush=True)
+        elif msg.startswith("NOTIFY") and _header(msg, "Event").lower().startswith("presence"):
+            # Antwort und NOTIFY kommen von einer anderen Adresse als der der CME (z. B. der des Routers):
+            # zugeordnet wird über Call-ID und Tags, nicht über die Absenderadresse
+            self._reply_ok(msg, addr)
+            try:
+                self._presence_notify(msg)
+            except Exception as e:  # noqa: BLE001
+                print(f"sharedline: presence auswerten: {type(e).__name__}", flush=True)
+        elif msg.strip():
+            # NOTIFY (Event: dialog, service-control), REFER, OPTIONS u. a. bestätigen – ohne die Bestätigung
+            # des ersten NOTIFY nimmt CME das Gerät nicht in die Shared Line auf
+            self._reply_ok(msg, addr)
+            if msg.startswith("NOTIFY") and _header(msg, "Event").lower().startswith("dialog"):
+                self._log_dialog(msg)
+                try:
+                    self._track_held(msg)
+                except Exception as e:  # noqa: BLE001
+                    print(f"sharedline: Halten auswerten: {e}", flush=True)
 
     _last_dialog: dict = {}
 
@@ -456,6 +462,8 @@ class Agent:
         to = _header(msg, "To")
         if self._last_dialog.get(to) == body:
             return
+        if len(self._last_dialog) > 500:
+            self._last_dialog.clear()
         self._last_dialog[to] = body
         _, dialogs = parse_dialogs(body)
         parts = [f"{d['id'] or '?'} {d['state'] or '?'} call-id={d['call_id']} local-tag={d['local_tag']} "

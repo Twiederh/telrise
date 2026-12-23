@@ -76,6 +76,12 @@ def wav_schreiben(sounds: Path, name: str, audio: bytes, endung: str = ".wav") -
     os.replace(tmp, sounds / f"{name}{endung}")
 
 
+def gleicher_server(alt: str, neu: str) -> bool:
+    """Darf ein gespeicherter Token an die neue Adresse? Nur derselbe Host, nie von https auf http"""
+    a, n = urlparse(alt), urlparse(neu)
+    return (a.hostname or "") == (n.hostname or "") and not (a.scheme == "https" and n.scheme != "https")
+
+
 class KiEinstellung:
     def __init__(self, db, geheim, sounds: Path):
         self.db, self.geheim, self.sounds = db, geheim, Path(sounds)
@@ -127,6 +133,8 @@ class KiEinstellung:
                 if isinstance(b.get(g), str) and b[g].strip():
                     neu[g] = base64.b64encode(self.geheim.zu(b[g].strip())).decode()
                 elif alt.get(g):
+                    if g == "ha_token" and url and not gleicher_server(alt.get("ha_url", ""), url):
+                        raise ValueError("Neue Adresse von Home Assistant: Bitte auch den Token neu eingeben.")
                     neu[g] = alt[g]                             # leer oder fehlt = unverändert
             neu["erzeugt"] = alt.get("erzeugt", {})
             self.db.put(DOK, neu)

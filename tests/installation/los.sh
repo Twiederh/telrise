@@ -47,7 +47,7 @@ AMT_IP=$NETZ.15                # I17, ablaeufe.AMT_ADRESSE
 LAN=172.28.251                 # LAN des Standorts (I15): Gateway .1, Standort-Server .2, Telefon .20
 LAN2=172.28.252                # LAN des Standorts „Zentrale verbindet“ (I16), Aufbau wie LAN
 NAME=anlage.test
-TRAEFIK=traefik:v3.3.5                      # wie in installation/docker-compose.yml
+TRAEFIK=traefik:v3.7.23                      # wie in installation/docker-compose.yml
 PEBBLE_BILD=ghcr.io/letsencrypt/pebble:2.7.0
 DNS_BILD=ghcr.io/letsencrypt/pebble-challtestsrv:2.7.0
 sha() { printf 'telriseinst-%s' "$1" | git hash-object --stdin; }

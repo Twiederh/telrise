@@ -326,6 +326,9 @@ class Protokolle:
         if art == "UserEvent" and e.get("UserEvent") == "Protokoll":
             threading.Thread(target=self._umschalten, args=(self.wo.get(e.get("Channel", ""), ""),), daemon=True, name="protokoll").start()
             return
+        if art == "OriginateResponse" and e.get("Response") == "Failure" and (m := re.match(r"Local/([a-z]+-[0-9]+)@protokoll-ansage", e.get("Channel", ""))):
+            threading.Thread(target=self._ohne_ansage, args=(m[1],), daemon=True, name="protokoll").start()
+            return
         if not art.startswith("Confbridge"):
             return
         raum = e.get("Conference", "")
@@ -350,9 +353,24 @@ class Protokolle:
         if art == "ConfbridgeEnd":
             self._audio_ende(raum)
 
+    def _ohne_ansage(self, raum: str) -> None:
+        """Die Ansage kam nicht in den Raum: nicht heimlich aufnehmen"""
+        with self.lock:
+            l = self.laeuft.pop(f"a:{raum}", None)
+        if l is None:
+            return
+        log(f"{raum}: Ansage nicht möglich, Aufnahme verworfen")
+        try:
+            self.an.ami.run({"Action": "ConfbridgeStopRecord", "Conference": raum})
+            time.sleep(2)                                # Asterisk schließt die Datei
+            if wav := self.wav(l["id"]):
+                wav.unlink(missing_ok=True)
+        except Exception as x:  # noqa: BLE001
+            log(f"{raum}: Aufnahme nicht beendet ({type(x).__name__})")
+
     def _umschalten(self, raum: str) -> None:
         """Taste 8 in der Konferenz"""
-        if not re.fullmatch(r"(cme|adhoc)-[0-9]+", raum):
+        if not re.fullmatch(r"(telrise|adhoc)-[0-9]+", raum):
             return
         try:
             self.audio_aus(raum) if f"a:{raum}" in self.laeuft else self.audio_an(raum)
@@ -582,7 +600,7 @@ def register(app, an, cfgdir: Path, eingang: Path, demo: bool = False) -> Protok
         aus = []
         try:
             for z in an.ami.command("confbridge list").splitlines():
-                if m := re.match(r"((?:cme|adhoc)-[0-9]+)\s+(\d+)", z.strip()):
+                if m := re.match(r"((?:telrise|adhoc)-[0-9]+)\s+(\d+)", z.strip()):
                     aus.append({"kennung": f"a:{m[1]}", "name": p.raum_name(m[1]), "teilnehmer": int(m[2]), "protokoll": f"a:{m[1]}" in p.laeuft})
         except Exception:  # noqa: BLE001
             pass
@@ -613,7 +631,7 @@ def register(app, an, cfgdir: Path, eingang: Path, demo: bool = False) -> Protok
     def protokoll_bot():
         """{"kennung": "a:telrise-1" | "v:700", "an": bool}"""
         b = request.get_json(silent=True) or {}
-        m = re.fullmatch(r"(?:(a):((?:cme|adhoc)-[0-9]+)|(v):([0-9]{2,8}))", str(b.get("kennung") or ""))
+        m = re.fullmatch(r"(?:(a):((?:telrise|adhoc)-[0-9]+)|(v):([0-9]{2,8}))", str(b.get("kennung") or ""))
         if not m or not isinstance(b.get("an"), bool):
             abort(400)
         try:

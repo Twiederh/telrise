@@ -103,7 +103,7 @@ services:
   # Reverse-Proxy vor telrise: HTTPS mit dem Zertifikat aus dem Volume softphone (tls/), Verwaltung nur aus den
   # Netzen in VERWALTUNG_NETZE, /client/v1/ (Apps) von überall. Statische Datei: installation/traefik/traefik.yml.
   traefik:
-    image: ${TRAEFIK_IMAGE:-traefik:v3.3.5}
+    image: ${TRAEFIK_IMAGE:-traefik:v3.7.23}
     container_name: telrise-traefik
     restart: unless-stopped
     # Als uid 10001 (wie telrise): liest key.pem (0600, gehört telrise) ohne Root-Rechte; Ports 80/443 über die

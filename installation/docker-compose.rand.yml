@@ -70,7 +70,7 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
   traefik:
-    image: ${TRAEFIK_IMAGE:-traefik:v3.3.5}
+    image: ${TRAEFIK_IMAGE:-traefik:v3.7.23}
     container_name: telrise-rand-traefik
     network_mode: host
     restart: unless-stopped

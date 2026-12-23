@@ -113,7 +113,7 @@ def e164(gewaehlt: str, vorwahl: str) -> str:
         nr = "+49" + gewaehlt[1:]
     else:
         nr = f"+49{vorwahl}{gewaehlt}" if vorwahl and gewaehlt else ""
-    return nr if re.fullmatch(r"\+(?!490)[1-9][0-9]{4,16}", nr) else ""
+    return nr if re.fullmatch(r"\+(?!490|4911)[1-9][0-9]{4,16}", nr) else ""
 
 
 def ohne_amt(gewaehlt: str, vorwahl: str) -> str:
@@ -587,6 +587,11 @@ def extensions(d: Daten) -> str:
         if direkt_anmelden(d, l):        # Wert = Leitung: ein Rest aus einer anderen Leitung (Notruf-Schleife) gilt nicht
             out += [f" same => n,Set(L_DIREKT={l['id']})"]
         out += [" same => n,Return()"]
+    if d.gruppen:
+        out += ["", "; Gruppe in eine Konferenz einladen ([konferenz-wahl]): alle Mitglieder klingeln", "[konferenz-gruppe]"]
+        for g in d.gruppen:
+            out += [f"exten => {g['nummer']},1,Dial({'&'.join(f'PJSIP/{n}@kamailio' for n in g['mitglieder'])},40,b(zum-geraet^s^1()))",
+                    " same => n,Hangup(${HANGUPCAUSE})"]
     out += ["", "; eigene Rufnummern, von innen und von außen gewählt", "[eigene]"]
     menue_id = {m["number"]: m["id"] for m in d.menues}
     raum_id = {r["number"]: r["id"] for r in d.konferenzen}

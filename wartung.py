@@ -68,6 +68,9 @@ def pruefen(neu: dict, alt: dict) -> dict:
             s["benutzer"] = str(e.get("benutzer", a["benutzer"]) or "").strip()
             if e.get("kennwort"):
                 s["kennwort"] = str(e["kennwort"])
+            elif s["kennwort"] and a["ziel"] and s["ziel"] and \
+                    ziel_zerlegen(s["ziel"])[0].lower() != ziel_zerlegen(a["ziel"])[0].lower():
+                raise ValueError("Neuer Server für die Sicherung: Bitte auch das Kennwort neu eingeben.")
             if e.get("kennwort_loeschen"):
                 s["kennwort"] = ""
             try:
@@ -277,6 +280,10 @@ class Wartung:
         if not liste or liste[0]["sha"] == aktuell:
             self._stand("update", erledigt=tag.isoformat(), zeit=self.jetzt().isoformat("T", "seconds"), ok=True,
                         meldung="Kein neueres Update.")
+            return
+        if liste[0]["sha"] in self.ag.verworfen():
+            self._stand("update", erledigt=tag.isoformat(), zeit=self.jetzt().isoformat("T", "seconds"), ok=True,
+                        meldung=f"Version {liste[0]['sha'][:7]} übersprungen: Sie ist gescheitert oder wurde zurückgenommen.")
             return
         if self.ag.rolle() == "haupt":
             von = datetime.combine(tag, datetime.strptime(self.einstellungen()["update"]["von"], "%H:%M").time())

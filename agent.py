@@ -394,6 +394,10 @@ def umgebung_pruefen(k, v):
         if netze:
             import traefik_dyn              # gleiche Prüfung wie für Traefik und telrise
             traefik_dyn._pruefen(netze)
+            for n in netze:
+                x = ipaddress.ip_network(n, strict=False)
+                if x.prefixlen < (8 if x.version == 4 else 7):      # 0.0.0.0/0 hieße: Verwaltung ohne zweiten Faktor aus dem Internet
+                    raise ValueError(f"{n} ist zu groß, höchstens /8 (IPv6 /7)")
         return ",".join(netze)
     return w                               # SMTP_USER, SMTP_PASSWORD: frei (ohne Zeilenumbruch und Hochkomma)
 
@@ -604,6 +608,29 @@ class Agent:
         rc, out = self.docker(self.compose("exec", "-T", "web", "python3", "-c",
                                            "import json;print(json.load(open('/data/asterisk/redundanz.json')).get('rolle',''))"))
         return (out or "").strip() if rc == 0 else ""
+
+    # Versionen, die gescheitert sind oder zurückgenommen wurden: das automatische Update lässt sie aus (wartung.py),
+    # von Hand gehen sie weiter
+    def verworfen(self):
+        try:
+            d = json.loads((self.ordner / "verworfen.json").read_text())
+            return [x for x in d if isinstance(x, str)] if isinstance(d, list) else []
+        except (OSError, ValueError):
+            return []
+
+    def _verwerfen(self, sha, ja=True):
+        alt = self.verworfen()
+        neu = [x for x in alt if x != sha] + ([sha] if ja and sha else [])
+        if neu != alt:
+            try:
+                _atomar_schreiben(self.ordner / "verworfen.json", json.dumps(neu[-20:]).encode())
+            except OSError as e:
+                print(f"Agent: verworfen.json nicht geschrieben: {e}", flush=True)
+
+    def _bilder(self):
+        """Images, die eine Version haben muss; das der Videobrücke nur, wenn das Modul an ist"""
+        an = (env_lesen(self.env_datei).get("COMPOSE_PROFILES") or "").split(",")
+        return BILDER + (("telrise-konferenz",) if "videokonferenz" in an else ())
 
     def gespraeche(self):
         """Anzahl Gespräche in Asterisk (0, wenn nicht feststellbar: dann läuft Asterisk ohnehin nicht)"""
@@ -1097,7 +1124,7 @@ class Agent:
             raise Fehler(f"Unbekannte Version (nicht auf {self._branch()})")
         self._schritt(aid, "Images prüfen")
         try:
-            fehlt = [b for b in BILDER if not self.registry(b, sha)]
+            fehlt = [b for b in self._bilder() if not self.registry(b, sha)]
         except Fehler:
             raise
         except Exception as e:  # noqa: BLE001
@@ -1183,10 +1210,12 @@ class Agent:
             self._vorige_schreiben({"tag": alt_tag, "sicherung": name, "version": sha, "unterbrochen": False})
             # Neue Version läuft gesund: Ein Fehler in den letzten Schritten darf sie nicht mehr zurückspielen.
             self._eingegriffen = False
+            self._verwerfen(sha, False)
             self._version_merken(sha)
             self._schritt(aid, "Agent erneuern")
             self._nachfolger_starten(aid)
             return
+        self._verwerfen(sha)
         self._schritt(aid, f"Zurück auf {alt_tag[:7]}")
         try:
             self._einspielen(aid, name)
@@ -1202,6 +1231,7 @@ class Agent:
         if not vorige:
             raise Fehler("Keine vorige Version bekannt")
         self._vorige_schreiben(dict(vorige, unterbrochen=True))
+        jetzt = env_lesen(self.env_datei).get("IMAGE_TAG", "")
         try:
             self._einspielen(aid, vorige["sicherung"])
         except Fehler:
@@ -1209,6 +1239,8 @@ class Agent:
             raise
         self.vorige_datei.unlink(missing_ok=True)
         self._version_merken(vorige.get("tag", ""))
+        if jetzt != vorige.get("tag", ""):
+            self._verwerfen(jetzt)
         gesund = self._gesund_warten(aid)
         self._schritt(aid, "Agent erneuern")
         self._nachfolger_starten(aid)
@@ -1241,7 +1273,7 @@ class Agent:
         """Versionsliste; 10 min aus dem Zwischenspeicher, frisch nur auf ausdrücklichen Wunsch (Knopf)."""
         zeit, liste = self._versionen
         if frisch or liste is None or time.monotonic() - zeit > VERSIONEN_CACHE:
-            liste = versionen(self.github, self.registry, BILDER, branch=self._branch())
+            liste = versionen(self.github, self.registry, self._bilder(), branch=self._branch())
             self._nummern_ergaenzen(liste)
             self._versionen = (time.monotonic(), liste)
         return liste

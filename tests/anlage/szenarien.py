@@ -3317,6 +3317,37 @@ def d7_alias_auf_notruf(lab):
     return f"ok, Gegenstelle: {gegen_wert('ende')}"
 
 
+def von_draussen_roh(nachricht: str, sekunden: float = 5) -> str:
+    """Anfrage über TCP an den Zugang von außen (HOST_IP:5060), erste endgültige Antwort ("" = keine)"""
+    with socket.create_connection((HOST_IP, 5060), 5) as s:
+        s.settimeout(sekunden)
+        ip, port = s.getsockname()
+        s.sendall(nachricht.replace("{via}", f"SIP/2.0/TCP {ip}:{port};branch=z9hG4bK{time.time_ns()}").encode())
+        puffer = b""
+        try:
+            while teil := s.recv(65536):
+                puffer += teil
+                if m := re.search(rb"^SIP/2\.0 [2-6][^\r]*", puffer, re.M):
+                    return m[0].decode()
+        except (socket.timeout, ConnectionError):
+            pass
+    return ""
+
+
+@adresslauf()
+def d12_erfundener_dialog(lab):
+    """Von draußen mit erfundenem To-Tag und eigener Route: 481, nichts kommt bei telrise oder einem Telefon an"""
+    a = lab.phone("LABa")
+    for ziel, event in ((f"sip:telrise@{HOST_IP}:5074", "x-telrise-app"), (f"sip:21@{HOST_IP}:5062", "message-summary")):
+        for route in (f"Route: <sip:sip.anlage.test:5060;transport=tcp;lr>\r\n", ""):
+            r = von_draussen_roh(f"NOTIFY {ziel};transport=udp SIP/2.0\r\nVia: {{via}}\r\nMax-Forwards: 70\r\n{route}"
+                                 f"From: <sip:boese@fremd.test>;tag=x\r\nTo: <sip:21@anlage.test>;tag=erfunden\r\n"
+                                 f"Call-ID: erfunden-{time.time_ns()}\r\nCSeq: 1 NOTIFY\r\nEvent: {event}\r\n"
+                                 f"X-Telrise-Number: 21\r\nX-Telrise-Device: LABa\r\nX-Telrise-Expires: 0\r\nContent-Length: 0\r\n\r\n")
+            check(r.startswith("SIP/2.0 4") and (not route or r.startswith("SIP/2.0 481")), f"{event}, {'mit' if route else 'ohne'} Route: {r!r}")
+    niemand_klingelt(a, sekunden=0.5)
+
+
 @adresslauf(mit_amt=True)
 def d8_verbinden_nach_draussen(lab):
     """App 21 wählt refer@fremd.test, die Gegenstelle verbindet im Gespräch weiter (REFER, Refer-To 110 der
@@ -7133,6 +7164,31 @@ def pr1_protokoll(lab):
     s = ki("GET", "/protokoll")
     check(s["asr"] > 100000, f"Aufnahme an whisper nur {s['asr']} Byte")
     check(ruf("DELETE", f"/api/protokoll/{p['id']}")["ok"], "Löschen")
+
+
+@mit_raum()
+def pr2_protokoll_im_raum(lab, raum):
+    """KI-Protokoll in einem festen Konferenzraum: Taste 8 schaltet ein, der Bot kommt mit der Ansage in den Raum"""
+    a, c = lab.phone("LABa"), lab.phone("LABc")
+    ki("POST", "/reset")
+    ruf("PUT", "/api/protokoll", {"anbieter": "openai", "modell_id": "test", "schluessel": "sk-test"})
+    vorher = {x["id"] for x in ruf("GET", "/api/protokoll")["protokolle"]}
+    da, dc = waehlen(a, "300"), waehlen(c, "300")
+    warten(lambda: im_raum(raum) == 2, "nicht beide im Raum", 10)
+    check([k["kennung"] for k in ruf("GET", "/api/protokoll")["konferenzen"]] == [f"a:telrise-{raum}"], "Raum nicht gelistet")
+    da.dtmf("8")
+    warten(lambda: any(k["protokoll"] for k in ruf("GET", "/api/protokoll")["konferenzen"]), "Taste 8 schaltet das Protokoll nicht ein", 10)
+    warten(lambda: im_raum(raum) == 3, "der Bot kommt nicht mit der Ansage in den Raum", 8)
+    time.sleep(8)
+    hoeren_sich(da, dc, "mit Protokoll: ")
+    da.hangup()
+    dc.hangup()
+    neu = lambda: [x for x in ruf("GET", "/api/protokoll")["protokolle"] if x["id"] not in vorher]
+    warten(lambda: neu() and neu()[0]["zustand"] in ("fertig", "fehler"), "kein Protokoll", 30)
+    p = ruf("GET", f"/api/protokoll/{neu()[0]['id']}")
+    check(p["zustand"] == "fertig" and len(p["teilnehmer"]) == 2 and "Unbekannt" not in p["abschrift"],
+          f"Protokoll: {p['zustand']} {p['fehler']}, Teilnehmer {p['teilnehmer']}, Abschrift {p['abschrift']}")
+    ruf("DELETE", f"/api/protokoll/{p['id']}")
 
 
 @kilauf

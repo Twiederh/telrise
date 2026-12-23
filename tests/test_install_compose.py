@@ -146,7 +146,7 @@ check(neu["services"]["sprache"]["networks"]["anlage"]["ipv4_address"] == "${NET
 
 # Traefik (B2)
 t = neu["services"]["traefik"]
-check(t["image"] == "${TRAEFIK_IMAGE:-traefik:v3.3.5}", "traefik: Image fest, für den Test überschreibbar")
+check(t["image"] == "${TRAEFIK_IMAGE:-traefik:v3.7.23}", "traefik: Image fest, für den Test überschreibbar")
 check(t["container_name"] == "telrise-traefik", "traefik: Container")
 check(t["networks"]["anlage"]["ipv4_address"] == "${NETZ}.14", "traefik: feste IP .14")
 check(t["ports"] == ["0.0.0.0:80:80", "0.0.0.0:443:443"], "traefik: Ports 80 und 443 nur IPv4 (kein docker-proxy für IPv6)")
@@ -239,7 +239,7 @@ check(py == ["fehlversuche.py", "oberflaeche.py", "oberflaeche_seite.py", "pushe
 
 # Stack der Zentrale (nur vorbereitet, Ausrollen macht Thomas)
 zs = lesen(os.path.join(ROOT, "push-zentrale", "docker-compose.yml"))
-check(set(zs["services"]) == {"zentrale", "fail2ban"}, "push-zentrale: Dienste zentrale und fail2ban")
+check(set(zs["services"]) == {"zentrale", "fail2ban", "update"}, "push-zentrale: Dienste zentrale, fail2ban, update")
 zf = zs["services"]["fail2ban"]
 check(zf["entrypoint"] == ["/usr/local/bin/f2b.sh", "dienst"] and zf["cap_add"] == ["NET_ADMIN"] and zf["network_mode"] == "host"
       and zf["volumes"] == ["fehlversuche:/fehlversuche", "fail2ban:/data/fail2ban"],
@@ -247,7 +247,7 @@ check(zf["entrypoint"] == ["/usr/local/bin/f2b.sh", "dienst"] and zf["cap_add"] 
 check(open(os.path.join(ROOT, "fehlversuche.py")).read() == open(os.path.join(ROOT, "push-relay", "fehlversuche.py")).read(),
       "fehlversuche.py: in push-relay gleich")
 z = zs["services"]["zentrale"]
-check(re.fullmatch(r"ghcr\.io/twiederh/telrise-push-relay:\$\{IMAGE_TAG:\?[^}]+\}", z["image"]) is not None,
+check(re.fullmatch(r"\$\{IMAGE_PREFIX:-ghcr\.io/twiederh\}/telrise-push-relay:\$\{IMAGE_TAG:\?[^}]+\}", z["image"]) is not None,
       f"zentrale: Image telrise-push-relay mit Tag ${{IMAGE_TAG:?…}} ({z['image']})")
 check(z["container_name"] == "telrise-push-zentrale", "zentrale: Container telrise-push-zentrale")
 ze = z["environment"]
@@ -257,19 +257,26 @@ check(ze["RELAY_DATA_DIR"] == "/data", "zentrale: Daten unter /data")
 check({"PUBLIC_URL", "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_GRUPPE", "TZ"} <= set(ze), "zentrale: Anmeldung über Pocket ID")
 check("PUSH_ZENTRALE_URL" not in ze, "zentrale: leitet nicht weiter")
 check("ports" not in z and "network_mode" not in z, "zentrale: kein Port auf dem Host")
-check(z["volumes"] == ["daten:/data", "fehlversuche:/fehlversuche"] and {"daten", "fehlversuche"} <= set(zs["volumes"]),
+check(z["volumes"] == ["daten:/data", "fehlversuche:/fehlversuche", "wunsch:/wunsch", "stand:/stand:ro"] and {"daten", "fehlversuche"} <= set(zs["volumes"]),
       "zentrale: Volumes daten und fehlversuche")
 hc = z["healthcheck"]["test"]
 check(hc[:2] == ["CMD", "python3"] and "http://127.0.0.1:8093/health" in " ".join(hc), "zentrale: Healthcheck GET /health mit python3")
 check(z["networks"] == ["proxy"] and zs["networks"]["proxy"]["external"] == "true", "zentrale: nur Netz proxy (extern)")
 lab = set(z["labels"])
 for l in ("traefik.enable=true", "traefik.docker.network=proxy",
-          "traefik.http.routers.push-zentrale.rule=Host(`${PUSH_HOST:-push.example.com}`)",
+          "traefik.http.routers.push-zentrale.rule=Host(`${PUSH_HOST}`)",
           "traefik.http.routers.push-zentrale.entrypoints=https",
           "traefik.http.routers.push-zentrale.tls.certresolver=letsencrypt",
           "traefik.http.services.push-zentrale.loadbalancer.server.port=8093"):
     check(l in lab, f"zentrale: Label {l}")
-check("docker.sock" not in str(zs), "zentrale: kein Docker-Zugriff")
+check(all("docker.sock" not in str(s) for d, s in zs["services"].items() if d != "update"), "push-zentrale: Docker-Zugriff nur für update")
+zu = zs["services"]["update"]
+check("ports" not in zu and zu["cap_drop"] == ["ALL"] and "daten:/data" not in str(zu["volumes"]), "push-zentrale update: kein Port, keine Rechte, keine Push-Schlüssel")
+# jede Variable des Stacks muss der Dienst update kennen, sonst ginge sie beim ersten Update verloren
+sys.path.insert(0, os.path.join(ROOT, "kamailio"))
+import push_update
+gebraucht = set(re.findall(r"\$\{([A-Z0-9_]+)", str(zs["services"]))) - {"IMAGE_TAG"}
+check(gebraucht == set(push_update.ru.VARIABLEN) and gebraucht <= set(zu["environment"]), f"push-zentrale update: alle Variablen ({gebraucht ^ set(push_update.ru.VARIABLEN)})")
 
 # Container ohne Namen des CME-Stacks
 for d, s in neu["services"].items():
@@ -321,7 +328,7 @@ rl = rd["services"]["relay"]
 check(rl["environment"]["RELAY_RAND_DIR"] == "/data/wg/rand" and "./wg/rand:/data/wg/rand:ro" in rl["volumes"]
       and rl.get("cap_drop") == ["ALL"] and not rl.get("cap_add"), "Rand relay: rand/ nur lesend, ohne Capabilities")
 tr = rd["services"]["traefik"]
-check(tr["image"] == "${TRAEFIK_IMAGE:-traefik:v3.3.5}" and tr["cap_drop"] == ["ALL"] and tr["cap_add"] == ["NET_BIND_SERVICE"]
+check(tr["image"] == "${TRAEFIK_IMAGE:-traefik:v3.7.23}" and tr["cap_drop"] == ["ALL"] and tr["cap_add"] == ["NET_BIND_SERVICE"]
       and "no-new-privileges:true" in tr["security_opt"], "Rand traefik: Image, nur NET_BIND_SERVICE, no-new-privileges")
 check(tr["volumes"] == ["./traefik/rand.yml:/etc/traefik/traefik.yml:ro", "./wg/rand/traefik:/etc/traefik/dyn:ro"],
       "Rand traefik: statische Datei und dynamische aus dem Abruf, nur lesend")

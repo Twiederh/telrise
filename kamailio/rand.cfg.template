@@ -290,7 +290,7 @@ route[F2B] {
 	if ($var(vonz) == 1) return;
 	if ($si =~ "^(10\.|127\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)") return;
 	if ($sht(ln=>q:$si) != $null) return;
-	xlog("L_WARN", "F2B: $var(f2b) ($rm über $pr) von $si\n");
+	xlog("L_WARN", "${MERKMAL}F2B: $var(f2b) ($rm über $pr) von $si\n");
 }
 
 # Digest falsch: Rückgabe von pv_*_authenticate in $var(ar). Nicht gezählt werden abgelaufene/wiederverwendete Nonces
@@ -1833,8 +1833,8 @@ route[NB_PUSH] {
 	$var(inst) = $(var(v){s.select,3,|});
 	if ($var(inst) == $null) $var(inst) = "";
 	$var(url) = "http://127.0.0.1:8092/push?pn-prid=" + $(var(prid){s.escape.param})
-		+ "&app-id=" + $(var(cu){uri.param,pn-param})
-		+ "&pn-provider=" + $(var(cu){uri.param,pn-provider})
+		+ "&app-id=" + $(var(cu){uri.param,pn-param}{s.escape.param})
+		+ "&pn-provider=" + $(var(cu){uri.param,pn-provider}{s.escape.param})
 		+ "&call-id=" + $(ci{s.escape.param})
 		+ "&from-uri=" + $(fu{s.escape.param})
 		+ "&from-name-hex=" + $(var(fn){s.encode.hexa})
@@ -1875,8 +1875,8 @@ route[NB_PUSH_ABBRUCH] {
 			$var(inst) = $(var(v){s.select,3,|});
 			if ($var(inst) == $null) $var(inst) = "";
 			$var(url) = "http://127.0.0.1:8092/push?cancel=1&pn-prid=" + $(var(cu){uri.param,pn-prid}{s.escape.param})
-				+ "&app-id=" + $(var(cu){uri.param,pn-param})
-				+ "&pn-provider=" + $(var(cu){uri.param,pn-provider})
+				+ "&app-id=" + $(var(cu){uri.param,pn-param}{s.escape.param})
+				+ "&pn-provider=" + $(var(cu){uri.param,pn-provider}{s.escape.param})
 				+ "&call-id=" + $(ci{s.escape.param})
 				+ "&uid=" + $(var(inst){s.escape.param});
 			$var(rc) = http_client_query("$var(url)", "$var(res)");

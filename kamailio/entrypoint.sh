@@ -2,6 +2,10 @@
 # Kamailio für Telrise Softphone: Konfiguration aus der Vorlage, Passwörter der Apps aus telrise, dann starten.
 set -eu
 
+# Merkmal vor den Meldungen für fail2ban ("F2B:") und die Rückruf-Kürzel ("XN:"), bei jedem Start neu: Im Protokoll stehen
+# auch Texte von Fremden (SDP, User-Agent), über einen Zeilenumbruch ließe sich dort sonst jede Adresse sperren
+MERKMAL="M$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')M"
+
 # Standort-Proxy (KAMAILIO_ROLLE=standort, Stack installation/docker-compose.standort.yml): eigene Vorlage
 # standort.cfg.template. LAN: Adresse und Präfix der Schnittstelle der Standardroute (ip -4 route get), LAN_IP nur als
 # Überschreibung für Rechner mit mehreren Netzen. Tunneladressen aus standort.json (Kopplung, WG_DATA, schreibt T2 bzw.
@@ -113,7 +117,7 @@ TLSCFG
   SERVER_ID=$(( $(od -An -N4 -tu4 /dev/urandom) % 2000000000 + 1 ))
   python3 "$HILFE" vorlage "$VORLAGE" /run/kamailio/kamailio.cfg $TLS LOKAL="$LOKAL" OEFF="$OEFF" TLS_NAME="$TLS_NAME" \
     WG_IP="$WG_IP" ZENTRALE="$ZENTRALE" DBDIR="$DBDIR" LOG_LEVEL="$LOG_LEVEL" SERVER_ID="$SERVER_ID" \
-    RTPENGINE_NG_PORT="$RTPENGINE_NG_PORT" REALM="$REALM" || exit 1
+    RTPENGINE_NG_PORT="$RTPENGINE_NG_PORT" REALM="$REALM" MERKMAL="$MERKMAL" || exit 1
   # Nur Testanlage: ein privates Netz (a.b.c.0/24) gilt als draußen (Apps, Amt und Gegenstelle im Netz draussen)
   if [ -n "${RAND_TEST_DRAUSSEN:-}" ]; then
     printf '%s\n' "$RAND_TEST_DRAUSSEN" | grep -Eq '^([0-9]{1,3}\.){3}0/24$' || { echo "kamailio: RAND_TEST_DRAUSSEN=$RAND_TEST_DRAUSSEN ungültig" >&2; exit 1; }
@@ -177,7 +181,7 @@ F2BJ
   LOGPIPE=/run/kamailio/log.pipe
   rm -f "$LOGPIPE"
   mkfifo "$LOGPIPE"
-  awk -W interactive -v f="$F2BLOG" -v on="$F2B_ON" '{ print; fflush() } on == 1 && / F2B: / { print strftime("%Y-%m-%d %H:%M:%S") " " $0 >> f; fflush(f) }' < "$LOGPIPE" &
+  awk -W interactive -v f="$F2BLOG" -v on="$F2B_ON" -v m="$MERKMAL" '{ i = index($0, m); if (i) $0 = substr($0, 1, i - 1) substr($0, i + length(m)); print; fflush() } i && on == 1 && / F2B: / { print strftime("%Y-%m-%d %H:%M:%S") " " $0 >> f; fflush(f) }' < "$LOGPIPE" &
   kamailio -DD -E -f /run/kamailio/kamailio.cfg > "$LOGPIPE" 2>&1 &
   KPID=$!
   ablegen() {
@@ -591,7 +595,7 @@ cert_update() {
   if [ -n "${TLS_CERT_DIR:-}" ] && [ -f "$TLS_CERT_DIR/cert.pem" ] && [ -f "$TLS_CERT_DIR/key.pem" ]; then
     mkdir -p "$TLSDIR"
     if ! cmp -s "$TLS_CERT_DIR/cert.pem" "$TLSDIR/cert.pem" || ! cmp -s "$TLS_CERT_DIR/key.pem" "$TLSDIR/key.pem"; then
-      cp "$TLS_CERT_DIR/cert.pem" "$TLSDIR/cert.pem"; cp "$TLS_CERT_DIR/key.pem" "$TLSDIR/key.pem"
+      cp "$TLS_CERT_DIR/cert.pem" "$TLSDIR/cert.pem"; (umask 077; cp "$TLS_CERT_DIR/key.pem" "$TLSDIR/key.pem")
       chmod 600 "$TLSDIR/key.pem"; echo changed
     else
       echo unchanged
@@ -669,7 +673,7 @@ sed -e "s|\${HOST_IP}|${HOST_IP}|g" -e "s|\${HOST_IP_RE}|${HOST_IP_RE}|g" -e "s|
     -e "s|\${EXT_UDP_PORT}|${EXT_UDP_PORT}|g" -e "s|\${EXT_ADV_UDP}|${EXT_ADV_UDP}|g" -e "s|\${CONF_PORT}|${CONF_PORT}|g" -e "s|\${ASTERISK_SIP}|${ASTERISK_SIP}|g" \
     -e "s|\${WG_IP}|${WG_IP}|g" -e "s|\${WG_NETZ_RE}|${WG_NETZ_RE}|g" -e "s|\${LEITUNG_PORT}|${LEITUNG_PORT}|g" \
     -e "s|\${TEL_TLS_PORT}|${TEL_TLS_PORT}|g" -e "s|\${TRACE_ZIEL}|${TRACE_ZIEL}|g" -e "s|\${TRUNK_PORT}|${TRUNK_PORT}|g" -e "s|\${TRUNK_PUB}|${TRUNK_PUB:-invalid}|g" \
-    "$VORLAGE" > /run/kamailio/kamailio.cfg
+    -e "s|\${MERKMAL}|${MERKMAL}|g" "$VORLAGE" > /run/kamailio/kamailio.cfg
 # Zugang von außen einschalten (Präprozessor: #!ifdef WITH_EXT)
 [ "$EXT" = 1 ] && sed -i '1a #!define WITH_EXT' /run/kamailio/kamailio.cfg
 [ "$ANLAGE" = asterisk ] && sed -i '1a #!define WITH_ASTERISK' /run/kamailio/kamailio.cfg
@@ -822,12 +826,12 @@ F2BJ
 fi
 
 # Ausgabe von Kamailio: unverändert ins Log des Containers, Zeilen "F2B:" zusätzlich in $F2BLOG für fail2ban,
-# Zeilen "XN:" (neue Rückruf-Kürzel) in $CALLBACKS
+# Zeilen "XN:" (neue Rückruf-Kürzel) in $CALLBACKS. Beides nur mit $MERKMAL davor (siehe oben), das hier wegfällt
 LOGPIPE=/run/kamailio/log.pipe
 rm -f "$LOGPIPE"
 mkfifo "$LOGPIPE"
-awk -W interactive -v f="$F2BLOG" -v on="$F2B_ON" -v cb="$CALLBACKS" \
-  '{ print; fflush() } on == 1 && / F2B: / { print strftime("%Y-%m-%d %H:%M:%S") " " $0 >> f; fflush(f) } / XN: / { print >> cb; fflush(cb) }' < "$LOGPIPE" &
+awk -W interactive -v f="$F2BLOG" -v on="$F2B_ON" -v cb="$CALLBACKS" -v m="$MERKMAL" \
+  '{ i = index($0, m); if (i) $0 = substr($0, 1, i - 1) substr($0, i + length(m)); print; fflush() } i && on == 1 && / F2B: / { print strftime("%Y-%m-%d %H:%M:%S") " " $0 >> f; fflush(f) } i && / XN: / { print >> cb; fflush(cb) }' < "$LOGPIPE" &
 kamailio -DD -E $PKG_M -f /run/kamailio/kamailio.cfg > "$LOGPIPE" 2>&1 &
 KPID=$!
 # Anmeldungen (usrloc) und topos auf die Platte: db_text schreibt Änderungen sonst nicht von selbst zurück, nach

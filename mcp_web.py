@@ -33,13 +33,17 @@ FASSUNGEN = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_ZEICHEN = 60_000            # je Antwort, sonst füllt eine einzige den Kontext des Assistenten
 MAX_SCHLUESSEL = 10
 STERN = "***"
-GEHEIM = re.compile(r"kennwort|passwor[dt]|secret|geheim|token|schl(ue|ü)ssel|private|(^|_)(m?pin|key|p8|hash)$", re.I)
+GEHEIM = re.compile(r"^verwalter$|kennwort|passwor[dt]|secret|geheim|token|schl(ue|ü)ssel|private|(^|_)(m?pin|key|p8|hash)$", re.I)
 DIGEST = re.compile(r'(\bresponse=")[0-9a-f]+(")')
+# Kennwörter in Telefondateien und PINs in Einladungstexten (reservierung.py)
+IM_TEXT = re.compile(r"(<(?:phonePassword|authPassword|sshPassword|adminPassword)>)[^<]+|(\bPIN |,,)\d+")
 # Nie über MCP: Anmeldung und Zugriff, Schlüssel und Zugangsdaten, Telefondateien (enthalten das Kennwort im Text)
 GESPERRT = re.compile(r"/api/(auth|zugriff|anmeldung|mcp|outlook|cisco/konfig|cisco/verwalterkennwort|users/.*/bindung"
                       r"|phoneapp/(renew|apns|fcm|mobiles/.*/(zugang|password|onboarding|admin))|push-zentrale"
                       r"|redundanz/(code|koppeln|entkoppeln|allein)|dienste/(einspielen|zurueck|sicherungen)"
                       r"|anlage/standort/.*/(kopplung|proxy))(/.*)?", re.I)
+# Lesen ja, ändern nur in der Weboberfläche: Verwaltungsnetze, Mailserver, Zertifikat, Ziel der Sicherung
+NUR_LESEN = re.compile(r"/api/(umgebung|acme|dienste/wartung)(/.*)?", re.I)
 HINWEIS = ("Telefonanlage Telrise (Asterisk und Kamailio, ohne Cisco CME). Zum Einstieg uebersicht. Für alles ohne eigenes "
            "Werkzeug api_liste, dann api_lesen bzw. api_aendern. *** steht für ein geheimes Feld: nie zurückschreiben, "
            "Feld weglassen. Notrufnummern (110, 112) nie anrufen lassen. Änderungen wirken sofort an einer echten "
@@ -61,16 +65,16 @@ def schwaerzen(x, name: str = ""):
         return x
     if GEHEIM.search(name):
         return STERN
-    return DIGEST.sub(r"\1***\2", x) if isinstance(x, str) else x
+    return IM_TEXT.sub(lambda m: (m[1] or m[2]) + STERN, DIGEST.sub(r"\1***\2", x)) if isinstance(x, str) else x
 
 
-def pfad_pruefen(pfad) -> str:
+def pfad_pruefen(pfad, methode: str = "GET") -> str:
     """Pfad samt Abfrage, wie ihn die Weboberfläche benutzt; McpFehler, wenn er gesperrt ist oder nicht zu /api/ gehört"""
     teile = urlsplit(str(pfad or "").strip())
     p = unquote(teile.path)
     if teile.scheme or teile.netloc or not p.startswith("/api/") or re.search(r"[\\%\x00-\x1f]|//|/\.\.?(/|$)", p):
         raise McpFehler("Nur Pfade der Schnittstelle, z. B. /api/anlage.")
-    if GESPERRT.fullmatch(p.rstrip("/")):
+    if GESPERRT.fullmatch(p.rstrip("/")) or methode != "GET" and NUR_LESEN.fullmatch(p.rstrip("/")):
         raise McpFehler("Dieser Bereich ist über MCP gesperrt. Bitte in der Weboberfläche erledigen.")
     return quote(p, safe="/:@+,;=~*") + (f"?{teile.query}" if teile.query else "")
 
@@ -105,7 +109,7 @@ def register(app: Flask, an) -> None:
 
     def rufen(methode: str, pfad: str, daten=None):
         wer = request.environ[auth.MCP]
-        bau = EnvironBuilder(path=pfad_pruefen(pfad), method=methode, base_url=request.host_url,
+        bau = EnvironBuilder(path=pfad_pruefen(pfad, methode), method=methode, base_url=request.host_url,
                              **({} if methode == "GET" else {"json": daten if daten is not None else {}}))
         umgebung = bau.get_environ()
         umgebung["REMOTE_ADDR"] = request.remote_addr or ""

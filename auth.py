@@ -362,6 +362,10 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             if not zugriff.extern_an(einmal_dir) or not u.get("zwei") \
                     or u.get("totp_gen") != zugriff.totp_gen(einmal_dir):
                 return None
+        if u and einmal and u.get("provider") == "lokal" and "oidc" not in u and "pw_gen" in u:
+            import zugriff
+            if u["pw_gen"] != zugriff.pw_gen(einmal_dir):
+                return None             # das Passwort wurde seitdem geändert
         if u and "oidc" in u and (not pocketid or pocketid.grund(u)):
             return None
         return u
@@ -549,7 +553,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                 session.clear()
                 session.permanent = True
                 session["user"] = {"name": web_user, "email": "", "provider": "lokal", "ts": int(time.time()),
-                                   "admin": True, "einmal": not eigener_hash(), "zwei": aussen}
+                                   "admin": True, "einmal": not eigener_hash(), "zwei": aussen,
+                                   "pw_gen": zugriff.pw_gen(einmal_dir)}
                 if aussen:
                     session["user"]["totp_gen"] = gen
                 return jsonify(ok=True, next=safe_next(data.get("next")), passwort_setzen=not eigener_hash())
@@ -586,6 +591,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                 doc = db.get("anmeldung", {})
                 doc["hash"] = neuer_hash
                 doc["totp_gen"] = gen = int(doc.get("totp_gen", 0) or 0) + 1     # Sitzungen von außen enden
+                doc["pw_gen"] = pw_gen = int(doc.get("pw_gen", 0) or 0) + 1         # die übrigen auch
                 db.put("anmeldung", doc)
             try:
                 einmal_pfad().unlink()
@@ -593,6 +599,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                 pass
             u = dict(u)
             u["einmal"] = False
+            u["pw_gen"] = pw_gen
             if u.get("zwei"):
                 u["totp_gen"] = gen     # die eigene Sitzung bleibt gültig
             session["user"] = u

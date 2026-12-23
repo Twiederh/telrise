@@ -77,7 +77,9 @@ def write_tables(dbdir: Path, tables) -> bool:
         path = dbdir / table
         if not path.exists() or path.read_text() != body:
             tmp = path.with_suffix(".tmp")
-            tmp.write_text(body)
+            tmp.unlink(missing_ok=True)
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:      # HA1 der Geräte
+                f.write(body)
             tmp.replace(path)
             changed = True
     return changed

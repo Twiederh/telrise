@@ -581,9 +581,9 @@ schreibe_env() {
     local tag=$1 host=$2 netz=$3 datei="$TELRISE_ZIEL/.env" k neu
     mkdir -p "$TELRISE_ZIEL"
     local schluessel=(TELRISE_PROJEKT IMAGE_PREFIX IMAGE_TAG TELRISE_ZIEL HOST_IP NETZ SIP_DOMAIN WEB_PORT COMPOSE_PROFILES
-                      AMI_SECRET TELRISE_SECRET_KEY AGENT_TOKEN ARI_PASS TRAEFIK_IMAGE)
+                      AMI_SECRET TELRISE_SECRET_KEY AGENT_TOKEN ARI_PASS TRAEFIK_IMAGE TELRISE_REPO)
     declare -A wert=(
-        [TELRISE_PROJEKT]=$PROJEKT [IMAGE_PREFIX]=${IMAGE_PREFIX:-$STANDARD_PREFIX} [TELRISE_REPO]=$GITHUB_REPO [IMAGE_TAG]=$tag [TELRISE_ZIEL]=$TELRISE_ZIEL [HOST_IP]=$host
+        [TELRISE_PROJEKT]=$PROJEKT [IMAGE_PREFIX]=${IMAGE_PREFIX:-$STANDARD_PREFIX} [IMAGE_TAG]=$tag [TELRISE_ZIEL]=$TELRISE_ZIEL [HOST_IP]=$host
         [NETZ]=$netz [SIP_DOMAIN]=$host [WEB_PORT]=${WEB_PORT:-8080} [COMPOSE_PROFILES]=""
     )
     neu=$(umask 077; mktemp "$TELRISE_ZIEL/.env.XXXXXX")
@@ -599,6 +599,7 @@ schreibe_env() {
             AMI_SECRET | TELRISE_SECRET_KEY | AGENT_TOKEN | ARI_PASS) env_zeile "$k" "$(geheimnis)" >>"$neu" ;;
             # Testhilfe (Traefik aus einer lokalen Registry): nur wenn gesetzt, sonst gilt das feste Tag der Compose-Datei
             TRAEFIK_IMAGE) [ -z "${TRAEFIK_IMAGE:-}" ] || env_zeile "$k" "$TRAEFIK_IMAGE" >>"$neu" ;;
+            TELRISE_REPO) [ -z "${TELRISE_REPO:-}" ] || env_zeile "$k" "$TELRISE_REPO" >>"$neu" ;;
             IMAGE_TAG | HOST_IP | NETZ | SIP_DOMAIN)
                 [ -n "${wert[$k]}" ] || { rm -f "$neu"; fehler "Wert für $k fehlt." "Value for $k is missing."; }
                 env_zeile "$k" "${wert[$k]}" >>"$neu" ;;
@@ -1209,6 +1210,7 @@ standort_env() {
     env_hat TELRISE_PROJEKT || env_zeile TELRISE_PROJEKT "$PROJEKT" >>"$neu"
     env_zeile IMAGE_PREFIX "$IMAGE_PREFIX" >>"$neu"
     env_zeile IMAGE_TAG "$tag" >>"$neu"
+    env_hat TELRISE_REPO || [ -z "${TELRISE_REPO:-}" ] || env_zeile TELRISE_REPO "$TELRISE_REPO" >>"$neu"
     [ -z "${TELRISE_CA_DATEI:-}" ] || env_zeile CA_DATEI /data/wg/ca.pem >>"$neu"
     chmod 0600 "$neu"
     mv "$neu" "$datei"

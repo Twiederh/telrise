@@ -655,66 +655,74 @@ async def outbox_loop(cfg: Config, apns: APNs, every: float = 1.0, fcm: "FCMSend
             continue
         for f in files:
             try:
-                job = json.loads(f.read_text())
-            except (OSError, ValueError):
-                job = None
-            abmelden = isinstance(job, dict) and job.get("art") == "abmelden"
-            if abmelden and _zahl(job.get("ab")) > time.time():
-                continue                        # Wiederholung noch nicht fällig: liegen lassen
-            try:
-                f.unlink()
-            except OSError:
-                pass
-            if abmelden:
-                # Gerät in telrise gelöscht: Tokens bei der Zentrale freigeben (eilt nicht, gilt auch verspätet)
-                t = asyncio.create_task(abmelden_auftrag(weiter, job, box))
-                abmeldungen.add(t)
-                t.add_done_callback(abmeldungen.discard)
-                continue
-            if not job or time.time() - float(job.get("time", 0)) > 60:
-                continue
-            if job.get("provider") == "fcm":
-                # Android (gehaltene Gespraeche): Datennachricht per FCM
-                if (fcm is None or not fcm.configured) and weiter.aktiv:
-                    tok = str(job.get("token", ""))
-                    status, _ = await weiter.fcm(tok, job.get("data", {}))
-                    log.info("Mitteilung (FCM) über die Zentrale an %s… -> %s", tok[:10], status)
-                    continue
-                if fcm is None or not fcm.configured:
-                    log.warning("Mitteilung per FCM nicht moeglich: kein FCM-Schluessel")
-                    continue
-                tok = str(job.get("token", ""))
-                try:
-                    status, text = await fcm.send(tok, cfg.fcm_project, job.get("data", {}))
-                    log.info("Mitteilung (FCM, %s) an %s… -> %s %s", job.get("data", {}).get("type", ""),
-                             tok[:10], status, text[:120])
-                except Exception as e:  # noqa: BLE001
-                    log.warning("Mitteilung per FCM an %s… fehlgeschlagen: %s", tok[:10], e)
-                continue
-            token = str(job.get("token", ""))
-            alert = job.get("type") != "background"
-            sandbox = job.get("env") == "sandbox"
-            bundle = str(job.get("bundle") or "")
-            if not RE_BUNDLE.fullmatch(bundle):
-                bundle = ""
-            if not apns.configured:
-                if weiter.aktiv:
-                    status, _ = await weiter.app(token, job.get("payload", {}), "sandbox" if sandbox else "prod",
-                                                 alert, job.get("collapse", ""))
-                    log.info("Mitteilung (%s) über die Zentrale an %s… -> %s", "alert" if alert else "still",
-                             token[:10], status)
-                continue
-            try:
-                status, text = await apns.send_app(token, job.get("payload", {}), sandbox, alert, job.get("collapse", ""),
-                                                   bundle)
-                if status == 400 and "BadDeviceToken" in text:
-                    sandbox = not sandbox
-                    status, text = await apns.send_app(token, job.get("payload", {}), sandbox, alert,
-                                                       job.get("collapse", ""), bundle)
-                log.info("Mitteilung (%s, %s) an %s… -> %s %s", "alert" if alert else "still",
-                         "sandbox" if sandbox else "prod", token[:10], status, text[:120])
-            except Exception as e:  # noqa: BLE001
-                log.warning("Mitteilung an %s… fehlgeschlagen: %s", token[:10], e)
+                await _auftrag(f, cfg, apns, fcm, weiter, box, abmeldungen)
+            except Exception as e:  # noqa: BLE001 – ein kaputter Auftrag darf die übrigen nicht aufhalten
+                log.warning("Auftrag %s fehlgeschlagen: %s", f.name, type(e).__name__)
+
+
+async def _auftrag(f: Path, cfg: Config, apns: APNs, fcm: "FCMSender | None", weiter: "weiterleitung.Zentrale", box: Path,
+                   abmeldungen: set) -> None:
+    try:
+        job = json.loads(f.read_text())
+    except (OSError, ValueError):
+        job = None
+    abmelden = isinstance(job, dict) and job.get("art") == "abmelden"
+    if abmelden and _zahl(job.get("ab")) > time.time():
+        return                        # Wiederholung noch nicht fällig: liegen lassen
+    try:
+        f.unlink()
+    except OSError:
+        pass
+    if abmelden:
+        # Gerät in telrise gelöscht: Tokens bei der Zentrale freigeben (eilt nicht, gilt auch verspätet)
+        t = asyncio.create_task(abmelden_auftrag(weiter, job, box))
+        abmeldungen.add(t)
+        t.add_done_callback(abmeldungen.discard)
+        return
+    if not job or time.time() - float(job.get("time", 0)) > 60:
+        return
+    if job.get("provider") == "fcm":
+        # Android (gehaltene Gespraeche): Datennachricht per FCM
+        if (fcm is None or not fcm.configured) and weiter.aktiv:
+            tok = str(job.get("token", ""))
+            status, _ = await weiter.fcm(tok, job.get("data", {}))
+            log.info("Mitteilung (FCM) über die Zentrale an %s… -> %s", tok[:10], status)
+            return
+        if fcm is None or not fcm.configured:
+            log.warning("Mitteilung per FCM nicht moeglich: kein FCM-Schluessel")
+            return
+        tok = str(job.get("token", ""))
+        try:
+            status, text = await fcm.send(tok, cfg.fcm_project, job.get("data", {}))
+            log.info("Mitteilung (FCM, %s) an %s… -> %s %s", job.get("data", {}).get("type", ""),
+                     tok[:10], status, text[:120])
+        except Exception as e:  # noqa: BLE001
+            log.warning("Mitteilung per FCM an %s… fehlgeschlagen: %s", tok[:10], e)
+        return
+    token = str(job.get("token", ""))
+    alert = job.get("type") != "background"
+    sandbox = job.get("env") == "sandbox"
+    bundle = str(job.get("bundle") or "")
+    if not RE_BUNDLE.fullmatch(bundle):
+        bundle = ""
+    if not apns.configured:
+        if weiter.aktiv:
+            status, _ = await weiter.app(token, job.get("payload", {}), "sandbox" if sandbox else "prod",
+                                         alert, job.get("collapse", ""))
+            log.info("Mitteilung (%s) über die Zentrale an %s… -> %s", "alert" if alert else "still",
+                     token[:10], status)
+        return
+    try:
+        status, text = await apns.send_app(token, job.get("payload", {}), sandbox, alert, job.get("collapse", ""),
+                                           bundle)
+        if status == 400 and "BadDeviceToken" in text:
+            sandbox = not sandbox
+            status, text = await apns.send_app(token, job.get("payload", {}), sandbox, alert,
+                                               job.get("collapse", ""), bundle)
+        log.info("Mitteilung (%s, %s) an %s… -> %s %s", "alert" if alert else "still",
+                 "sandbox" if sandbox else "prod", token[:10], status, text[:120])
+    except Exception as e:  # noqa: BLE001
+        log.warning("Mitteilung an %s… fehlgeschlagen: %s", token[:10], e)
 
 
 ENC_HOECHSTENS = 1024        # Grenze der Zentrale für "enc"

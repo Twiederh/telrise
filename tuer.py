@@ -27,6 +27,8 @@ import requests
 from flask import Response, abort, jsonify, request, send_file
 
 import ki_einstellung
+import sprachen
+from sprachen import am_telefon as AT
 
 BASE = Path(__file__).resolve().parent
 DOK = "tuer"
@@ -280,6 +282,8 @@ class Tueroeffner:
         with ki_einstellung.DOK_LOCK:
             k = self.db.get(ki_einstellung.DOK, {})
             vorher = dict(k)
+            if ha_url and not token and k.get("ha_token") and not ki_einstellung.gleicher_server(k.get("ha_url", ""), ha_url):
+                raise TuerFehler("Neue Adresse von Home Assistant: Bitte auch den Token neu eingeben.")
             if ha_url:
                 k["ha_url"] = ha_url
             if token:

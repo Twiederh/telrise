@@ -1147,7 +1147,7 @@ w = Welt()                                      # alte Images
 P = "ghcr.io/twiederh/"
 jetzt, vor = w.env()["IMAGE_TAG"], "b" * 40
 w.agent._vorige_schreiben({"tag": vor, "sicherung": "x", "version": jetzt, "unterbrochen": False})
-bleibt = [f"{P}telrise:{jetzt}", f"{P}telrise-kamailio:{vor}", f"{P}telrise:latest", f"{P}andere:{'c' * 40}", "traefik:v3.3.5",
+bleibt = [f"{P}telrise:{jetzt}", f"{P}telrise-kamailio:{vor}", f"{P}telrise:latest", f"{P}andere:{'c' * 40}", "traefik:v3.7.23",
           f"fremd/telrise:{'c' * 40}", "<none>:<none>", f"{P}cme-web:{'d' * 40}"]
 w.benutzt = {bleibt[-1]}
 w.images = bleibt + [f"{P}{n}:{i:040x}" for i in range(12) for n in ("cme-web", "telrise-push-relay")]
