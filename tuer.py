@@ -449,19 +449,19 @@ def register(app, an) -> Tueroeffner:
         return request.host_url.rstrip("/") + PFAD + pfad
 
     def kein():
-        return vvm.xml_resp(vvm.xml_text("Tür öffnen", "", "Kein laufendes Gespräch mit der Türklingel.", [("Schließen", vvm.EXIT)]))
+        return vvm.xml_resp(vvm.xml_text(AT("Tür öffnen"), "", AT("Kein laufendes Gespräch mit der Türklingel."), [(AT("Schließen"), vvm.EXIT)]))
 
     def tasten(t: dict) -> list[tuple[str, str]]:
-        return [("Tür öffnen", adresse(f"/{t['id']}/oeffnen")), ("Schließen", vvm.EXIT)]
+        return [(AT("Tür öffnen"), adresse(f"/{t['id']}/oeffnen")), (AT("Schließen"), vvm.EXIT)]
 
     def ergebnis(t: dict, stand: dict):
         u = adresse(f"/{t['id']}")
         zurueck = f"4; url={u}" if t.get("bild_url") else None
         if stand.get("zustand") == "laeuft":
-            return vvm.xml_resp(vvm.xml_text(t["name"], "", "Die Tür wird freigegeben …", [("Schließen", vvm.EXIT)]), f"1; url={u}/stand")
+            return vvm.xml_resp(vvm.xml_text(t["name"], "", AT("Die Tür wird freigegeben …"), [(AT("Schließen"), vvm.EXIT)]), f"1; url={u}/stand")
         if stand.get("zustand") == "frei":
-            return vvm.xml_resp(vvm.xml_text(t["name"], "", "Die Tür ist freigegeben und lässt sich jetzt öffnen.", tasten(t)), zurueck)
-        return vvm.xml_resp(vvm.xml_text(t["name"], "Nicht freigegeben", stand.get("text") or "Noch nicht freigegeben.", tasten(t)))
+            return vvm.xml_resp(vvm.xml_text(t["name"], "", AT("Die Tür ist freigegeben und lässt sich jetzt öffnen."), tasten(t)), zurueck)
+        return vvm.xml_resp(vvm.xml_text(t["name"], AT("Nicht freigegeben"), sprachen.satz(sprachen.telefonsprache(), stand.get("text") or "Noch nicht freigegeben."), tasten(t)))
 
     def oeffnen(x):
         if x is None:
@@ -480,7 +480,7 @@ def register(app, an) -> Tueroeffner:
             return kein()
         t = x[0]
         if not t.get("bild_url"):
-            return vvm.xml_resp(vvm.xml_text(t["name"], "", "Der Besucher kann die Tür nach der Freigabe selbst öffnen.", tasten(t)))
+            return vvm.xml_resp(vvm.xml_text(t["name"], "", AT("Der Besucher kann die Tür nach der Freigabe selbst öffnen."), tasten(t)))
         # Zeit in der Adresse: das Telefon soll kein altes Bild aus seinem Speicher zeigen
         return vvm.xml_resp(f"<CiscoIPPhoneImageFile><Title>{vvm.escape(t['name'])}</Title><Prompt></Prompt><LocationX>-1</LocationX>"
                             f"<LocationY>-1</LocationY><URL>{vvm.escape(adresse(f'/{tid}/bild/{int(time.time() * 10)}.png'))}</URL>"
@@ -510,7 +510,7 @@ def register(app, an) -> Tueroeffner:
 
     def menue(_ip: str):
         x = next(iter(meine()), None)
-        return (f"Tür öffnen: {x[0]['name']}", adresse("/oeffnen"), True) if x else None
+        return (AT("Tür öffnen: {0}", x[0]["name"]), adresse("/oeffnen"), True) if x else None
 
     app.config.setdefault("PHONE_MENU", []).insert(0, menue)
     return o

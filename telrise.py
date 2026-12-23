@@ -41,6 +41,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 import db
 import media
+import sprachen
 import translation
 import voicemail
 
@@ -1066,6 +1067,8 @@ def create_app(router, web_user: str = "", web_pass: str = "") -> Flask:
     media.register(app, router, apply, isinstance(router, DemoRouter))
     translation.register(app, router, apply)
     voicemail.register(app, router, apply, isinstance(router, DemoRouter))
+    vmcfg = Path(tempfile.gettempdir()) / "telrise-demo-vm" / "config" if demo else Path(os.environ.get("VM_CONFIG_DIR", "/data/asterisk"))
+    sprachen.einhaengen(app, db.open_db(vmcfg), vmcfg, demo)          # Sprache der Mails und der Telefone
     # Leitungen vor der CME (Tab Leitungen): Anbieter enden an Kamailio, Trunk zur CME
     import standort_status
     import trunk_web

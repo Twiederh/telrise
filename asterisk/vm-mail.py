@@ -13,6 +13,7 @@ SMTP_FROM (Absender, Standard SMTP_USER), WHISPER_URL, WHISPER_LANGUAGE (Standar
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import smtplib
@@ -24,9 +25,28 @@ import uuid
 from email import policy
 from email.parser import BytesParser
 from email.utils import formataddr, getaddresses
+from pathlib import Path
 
 MARKER = "@@ABSCHRIFT@@"
 LOG = "/var/log/asterisk/vm-mail.log"
+
+SPRACHEN = Path("/usr/local/share/telrise-sprachen") if Path("/usr/local/share/telrise-sprachen").is_dir() \
+    else Path(__file__).resolve().parent / "sprachen"
+SPRACHDATEI = Path(os.environ.get("SPRACHDATEI", "/etc/asterisk/telrise/sprache"))
+
+
+def sprache() -> dict:
+    """Übersetzungen der Mail in der Sprache der Anlage (Datei im Ordner von telrise, schreibt telrise); leer = Deutsch"""
+    try:
+        s = SPRACHDATEI.read_text(encoding="utf-8").strip()
+        return json.loads((SPRACHEN / f"{s}.json").read_text(encoding="utf-8")) if re.fullmatch(r"[a-z]{2}", s) and s != "de" else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def L(deutsch: str, *werte) -> str:
+    t = sprache().get(deutsch) or deutsch
+    return re.sub(r"\{(\d)\}", lambda m: str(werte[int(m[1])]) if int(m[1]) < len(werte) else m[0], t)
 
 
 def log(text: str) -> None:
@@ -64,8 +84,24 @@ def video_hinweis(body: str) -> str:
             da = os.path.getsize(f"/var/spool/asterisk/voicemail/default/{m[1]}/INBOX/msg{int(m[2]) - 1:04d}.h264") > 5000
         except (ValueError, OSError):
             da = False
-        return "Die Nachricht enthält ein Video, anzusehen in der Telrise-App oder auf der Benutzerseite.\n\n" if da else ""
+        return L("Die Nachricht enthält ein Video, anzusehen in der Telrise-App oder auf der Benutzerseite.") + "\n\n" if da else ""
     return re.sub(r"@@VIDEO:(\d+):(\d+)@@\s*", ersatz, body)
+
+
+# Betreff und Text aus voicemail.conf (Vorlage deutsch), dieselben Sätze stehen in sprachen/<kürzel>.json
+VORLAGE = ("Neue Sprachnachricht von {0}", "Hallo {0},", "{0} hat am {1} um {2} eine Sprachnachricht hinterlassen (Dauer {3}).",
+           "Abschrift:", "Die Aufnahme ist angehängt.")
+
+
+def uebersetzen(text: str) -> str:
+    """Zeilen der Vorlage übersetzen, alles andere bleibt"""
+    def zeile(z: str) -> str:
+        for v in VORLAGE:
+            m = re.fullmatch(re.sub(r"\\\{\d\\\}", "(.*)", re.escape(v)), z.strip())
+            if m:
+                return L(v, *m.groups())
+        return z
+    return "\n".join(map(zeile, text.split("\n"))) if sprache() else text
 
 
 def main() -> int:
@@ -87,14 +123,24 @@ def main() -> int:
         except Exception as e:  # Mail trotzdem verschicken
             log(f"Abschrift fehlgeschlagen: {type(e).__name__}: {e}")
     if textpart is not None:
-        body = video_hinweis(textpart.get_content())
+        body = textpart.get_content()
         if MARKER in body and not os.environ.get("WHISPER_URL", "").strip():
             body = re.sub(rf"(?:Abschrift:\s*)?{MARKER}\s*", "", body)        # kein Whisper-Dienst: ohne den Abschnitt
         elif MARKER in body:
-            body = body.replace(MARKER, transcript or "(keine Abschrift verfuegbar)")
+            body = body.replace(MARKER, transcript or L("(keine Abschrift verfuegbar)"))
         elif transcript:
             body = f"{body.rstrip()}\n\nAbschrift:\n{transcript}\n"
+        body = video_hinweis(body)      # steht direkt vor dem letzten Satz, deshalb vor dem Übersetzen
+        abschrift = transcript and body.find(transcript)
+        if transcript and abschrift >= 0:
+            body = uebersetzen(body[:abschrift]) + transcript + uebersetzen(body[abschrift + len(transcript):])
+        else:
+            body = uebersetzen(body)
         textpart.set_content(body, charset="utf-8")
+        if sprache() and msg["Subject"]:
+            betreff = uebersetzen(str(msg["Subject"]))
+            del msg["Subject"]
+            msg["Subject"] = betreff
 
     user = os.environ.get("SMTP_USER", "")
     sender = os.environ.get("SMTP_FROM", "") or user

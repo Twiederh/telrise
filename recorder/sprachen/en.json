@@ -1,0 +1,16 @@
+{
+ "unbekannt": "unknown",
+ "eingehend": "incoming",
+ "ausgehend": "outgoing",
+ "Gesprächsaufzeichnung": "Call recording",
+ "Eingehendes Gespräch": "Incoming call",
+ "Ausgehendes Gespräch": "Outgoing call",
+ "Gespräch": "Call",
+ "Datum:   {0}": "Date:      {0}",
+ "Dauer:   {0} min": "Duration:  {0} min",
+ "Intern:  {0}": "Internal:  {0}",
+ "Extern:  {0}": "External:  {0}",
+ "Die Aufnahme ist zu groß für den Anhang, sie liegt in telrise unter Aufzeichnung.": "The recording is too large to attach; you can find it in Telrise under Recording.",
+ "Abschrift (automatisch erstellt, kann Fehler enthalten):": "Transcript (created automatically, may contain errors):",
+ "gespraech": "call"
+}

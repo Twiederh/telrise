@@ -38,6 +38,7 @@ import anrufsperre
 import video_ansage
 import vm_ansagen
 import mcp_web
+import sprachen
 import tuer
 import umleitung
 import warteschlange
@@ -1854,6 +1855,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     ki_einstellung.register(app, an)
     video_ansage.register(app, an)
     an.vm_ansagen = vm_ansagen.register(app, an)         # Stimme der Voicemail, Begrüßung je Postfach
+    sprachen.einhaengen(app, an.db, cfgdir, demo)      # Sprache der Mails und der Telefone
     mcp_web.register(app, an)            # MCP-Server für KI-Assistenten (Tab Einstellungen)
     tuer.register(app, an)               # Türöffner über Home Assistant (Tab Türöffner)
     import videokonferenz                # Videokonferenz-Brücke (Dienst konferenz): Räume, Status, Abschriften

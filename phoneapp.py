@@ -948,24 +948,24 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         if not host or not user:
             raise AppError("E-Mail-Versand ist nicht eingerichtet (VM_SMTP_HOST, VM_SMTP_USER).")
         msg = EmailMessage()
-        msg["From"], msg["To"], msg["Subject"] = sender, ", ".join(to), f"Telrise Softphone einrichten: {name}"
-        msg.set_content(
+        msg["From"], msg["To"], msg["Subject"] = sender, ", ".join(to), sprachen.mail(f"Telrise Softphone einrichten: {name}")
+        msg.set_content(sprachen.mail(
             f"Telrise Softphone für {name} ({number}) einrichten:\n\n"
             "- iPhone/iPad: Kamera-App auf den QR-Code in dieser Mail richten und „In Telrise Softphone öffnen“ tippen.\n"
             "- Android: in der App Einstellungen → „QR-Code scannen“, dann „Speichern und anmelden“.\n"
             "- Mac, Windows oder Mail auf dem Gerät selbst: diesen Link öffnen:\n"
             f"  {link}\n\n"
             "Die App fragt vor dem Übernehmen nach.\n"
-            "Der Code enthält den Zugang zur App. Mail bitte nicht weiterleiten und nach der Einrichtung löschen.\n")
-        msg.add_alternative(
-            f"<p>Telrise Softphone für <b>{escape(name)}</b> ({escape(number)}) einrichten:</p>"
+            "Der Code enthält den Zugang zur App. Mail bitte nicht weiterleiten und nach der Einrichtung löschen.\n"))
+        html = [
+            "<p>", f"Telrise Softphone für <b>{escape(name)}</b> ({escape(number)}) einrichten:", "</p>"
             '<p><img src="cid:qr" alt="QR-Code" width="240" height="240"></p>'
-            "<ul><li><b>iPhone/iPad:</b> Kamera-App auf den Code richten und „In Telrise Softphone öffnen“ tippen.</li>"
-            "<li><b>Android:</b> in der App <b>Einstellungen → QR-Code scannen</b>, dann <b>Speichern und anmelden</b>.</li>"
-            f'<li><b>Mac, Windows</b> oder Mail auf dem Gerät selbst: <a href="{escape(link)}">hier klicken</a>.</li></ul>'
-            "<p>Die App fragt vor dem Übernehmen nach. Der Code enthält den Zugang zur App. "
-            "Mail bitte nicht weiterleiten und nach der Einrichtung löschen.</p>",
-            subtype="html")
+            "<ul><li>", "<b>iPhone/iPad:</b> Kamera-App auf den Code richten und „In Telrise Softphone öffnen“ tippen.", "</li><li>",
+            "<b>Android:</b> in der App <b>Einstellungen → QR-Code scannen</b>, dann <b>Speichern und anmelden</b>.", "</li><li>",
+            f'<b>Mac, Windows</b> oder Mail auf dem Gerät selbst: <a href="{escape(link)}">hier klicken</a>.', "</li></ul><p>",
+            "Die App fragt vor dem Übernehmen nach. Der Code enthält den Zugang zur App. "
+            "Mail bitte nicht weiterleiten und nach der Einrichtung löschen.", "</p>"]
+        msg.add_alternative("".join(map(sprachen.mail, html)), subtype="html")
         msg.get_payload()[1].add_related(png, maintype="image", subtype="png", cid="<qr>", filename="telrise-qr.png")
         port = int(os.environ.get("VM_SMTP_PORT", "587") or 587)
         with (smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as smtp:
@@ -1670,7 +1670,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             for t in targets:
                 s = t.get("sprache", "")
                 payload["aps"]["alert"] = {"title": f"Lobby {ev.get('room', '')}",
-                                           "body": sprachen.text(s, f"{'{0}'} wartet – tippen zum Öffnen",
+                                           "body": sprachen.text(s, "{0} wartet – tippen zum Öffnen",
                                                                  ev.get("name") or sprachen.text(s, "Jemand"))}
                 queue_push(t["token"], t.get("env", "prod"), payload)
             android = [v["fcm"]["token"] for v in mobiles().values()

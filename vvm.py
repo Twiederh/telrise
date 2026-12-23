@@ -27,6 +27,8 @@ from xml.sax.saxutils import escape, quoteattr
 
 from flask import Response, jsonify, request, send_file
 
+from sprachen import am_telefon as AT
+
 BASE = Path(__file__).resolve().parent
 PHONE_PORT = int(os.environ.get("TELRISE_PHONE_PORT", "8081"))                 # Port im Container
 URL_PORT = int(os.environ.get("TELRISE_PHONE_URL_PORT") or PHONE_PORT)          # Port auf dem Docker-Host
@@ -93,9 +95,9 @@ def fmt_time(ts: int) -> str:
     d = datetime.fromtimestamp(ts)
     today = datetime.now().date()
     if d.date() == today:
-        return "heute " + d.strftime("%H:%M")
+        return AT("heute {0}", d.strftime("%H:%M"))
     if (today - d.date()).days == 1:
-        return "gestern " + d.strftime("%H:%M")
+        return AT("gestern {0}", d.strftime("%H:%M"))
     return d.strftime("%d.%m. %H:%M")
 
 
@@ -190,17 +192,17 @@ def register(app, router, demo: bool, ctx: dict) -> None:
         if request.environ.get("cme.phone") != "1":
             return Response("Nicht gefunden", status=404)
         if not ctx["enabled"]:
-            return xml_resp(xml_text("Voicemail", "", "Die Voicemail ist nicht eingerichtet.", [("Beenden", EXIT)]))
+            return xml_resp(xml_text("Voicemail", "", AT("Die Voicemail ist nicht eingerichtet."), [(AT("Beenden"), EXIT)]))
         if box is not None and (not RE_ID.match(box) or box not in my_boxes(phone_ip())):
-            return xml_resp(xml_text("Voicemail", "", "Diese Mailbox gehört nicht zu diesem Telefon.",
-                                     [("Zurück", "SoftKey:Exit")]))
+            return xml_resp(xml_text("Voicemail", "", AT("Diese Mailbox gehört nicht zu diesem Telefon."),
+                                     [(AT("Zurück"), "SoftKey:Exit")]))
         return None
 
     def find(box: str, mid: str) -> dict | None:
         return next((m for m in list_messages(spool, mbid(box)) if m["id"] == mid), None)
 
     def who(m: dict) -> str:
-        return m["caller_name"] or m["caller"] or "Unbekannt"
+        return m["caller_name"] or m["caller"] or AT("Unbekannt")
 
     # ------------- Abspielen (RTP an das Telefon) -------------
 
@@ -242,27 +244,27 @@ def register(app, router, demo: bool, ctx: dict) -> None:
         new = sum(m["folder"] == "INBOX" for m in msgs)
         items = [(f"{'● ' if m['folder'] == 'INBOX' else '   '}{fmt_time(m['time'])}  {who(m)}  ({fmt_dur(m['duration'])})",
                   f"{base()}/{box}/{m['id']}") for m in msgs if m["id"]]
-        prompt = note or (f"{new} neu, {len(msgs) - new} alt" if msgs else "Keine Nachrichten")
-        keys = [("Auswahl", "SoftKey:Select"), ("Mailbox", f"Dial:{settings().get('pilot', '')}"),
-                ("Aktual.", f"{base()}/{box}"), ("Beenden", EXIT)]
+        prompt = note or (AT("{0} neu, {1} alt", new, len(msgs) - new) if msgs else AT("Keine Nachrichten"))
+        keys = [(AT("Auswahl"), "SoftKey:Select"), (AT("Mailbox"), f"Dial:{settings().get('pilot', '')}"),
+                (AT("Aktual."), f"{base()}/{box}"), (AT("Beenden"), EXIT)]
         if not items:
-            return xml_resp(xml_text(f"Voicemail {box}", prompt, "Keine Nachrichten vorhanden.", keys[1:]))
+            return xml_resp(xml_text(f"Voicemail {box}", prompt, AT("Keine Nachrichten vorhanden."), keys[1:]))
         return xml_resp(xml_menu(f"Voicemail {box}", prompt, items, keys))
 
     def msg_page(box: str, m: dict, note: str = "") -> Response:
         u = f"{base()}/{box}/{m['id']}"
-        lines = [f"Von: {who(m)}"]
+        lines = [AT("Von: {0}", who(m))]
         if m["caller_name"] and m["caller"]:
-            lines.append(f"Nummer: {m['caller']}")
-        lines += [f"Zeit: {datetime.fromtimestamp(m['time']).strftime('%d.%m.%Y %H:%M') if m['time'] else '?'}",
-                  f"Dauer: {fmt_dur(m['duration'])}",
-                  "Status: " + ("neu" if m["folder"] == "INBOX" else "gehört")]
-        keys = [("Abspielen", f"{u}/play"), ("Stopp", f"{u}/stop")]
+            lines.append(AT("Nummer: {0}", m["caller"]))
+        lines += [AT("Zeit: {0}", datetime.fromtimestamp(m["time"]).strftime("%d.%m.%Y %H:%M") if m["time"] else "?"),
+                  AT("Dauer: {0}", fmt_dur(m["duration"])),
+                  AT("Status: neu") if m["folder"] == "INBOX" else AT("Status: gehört")]
+        keys = [(AT("Abspielen"), f"{u}/play"), (AT("Stopp"), f"{u}/stop")]
         if waehlbar(m["caller"]):
-            keys.append(("Rückruf", f"Dial:{waehlbar(m['caller'])}"))
-        keys += [("Löschen", f"{u}/delete"),
-                 ("Ungehört" if m["folder"] == "Old" else "Gehört", f"{u}/toggle"),
-                 ("Zurück", f"{base()}/{box}")]
+            keys.append((AT("Rückruf"), f"Dial:{waehlbar(m['caller'])}"))
+        keys += [(AT("Löschen"), f"{u}/delete"),
+                 (AT("Ungehört") if m["folder"] == "Old" else AT("Gehört"), f"{u}/toggle"),
+                 (AT("Zurück"), f"{base()}/{box}")]
         return xml_resp(xml_text(who(m)[:32], note or f"Voicemail {box}", "\n".join(lines), keys))
 
     @app.get(PREFIX)
@@ -285,26 +287,26 @@ def register(app, router, demo: bool, ctx: dict) -> None:
             for b in boxes:
                 msgs = list_messages(spool, mbid(b))
                 new = sum(m["folder"] == "INBOX" for m in msgs)
-                items.append((f"Voicemail {b}  –  {new} neu, {len(msgs) - new} alt", f"{base()}/{b}"))
+                items.append((f"Voicemail {b}  –  " + AT("{0} neu, {1} alt", new, len(msgs) - new), f"{base()}/{b}"))
             items += [(n, u) for n, u, first in extra if not first]
-            return xml_resp(xml_menu("Dienste", "Auswahl", items, [("Auswahl", "SoftKey:Select"), ("Beenden", EXIT)]))
+            return xml_resp(xml_menu(AT("Dienste"), AT("Auswahl"), items, [(AT("Auswahl"), "SoftKey:Select"), (AT("Beenden"), EXIT)]))
         if not boxes:
             if pool is None:
-                why = f"Kein {'angemeldetes' if anlage else 'registriertes'} Telefon mit der Adresse {phone_ip()} gefunden."
+                why = AT("Kein angemeldetes Telefon mit der Adresse {0} gefunden.", phone_ip())
             elif not numbers:
-                why = f"Telefon {phone_ip()} ({'' if anlage else 'Pool '}{pool}) hat keine Rufnummern."
+                why = AT("Telefon {0} ({1}) hat keine Rufnummern.", phone_ip(), f"{'' if anlage else 'Pool '}{pool}")
             else:
-                why = f"Telefon {phone_ip()} ({'' if anlage else 'Pool '}{pool}): für {', '.join(numbers)} ist keine Mailbox eingerichtet."
-            return xml_resp(xml_text("Voicemail", "", why, [("Beenden", EXIT)]))
+                why = AT("Telefon {0} ({1}): für {2} ist keine Mailbox eingerichtet.", phone_ip(), f"{'' if anlage else 'Pool '}{pool}", ", ".join(numbers))
+            return xml_resp(xml_text("Voicemail", "", why, [(AT("Beenden"), EXIT)]))
         if len(boxes) == 1:
             return box_menu(boxes[0])
         items = []
         for b in boxes:
             msgs = list_messages(spool, mbid(b))
             new = sum(m["folder"] == "INBOX" for m in msgs)
-            items.append((f"{b}  –  {new} neu, {len(msgs) - new} alt", f"{base()}/{b}"))
-        return xml_resp(xml_menu("Voicemail", "Mailbox wählen", items,
-                                 [("Auswahl", "SoftKey:Select"), ("Beenden", EXIT)]))
+            items.append((f"{b}  –  " + AT("{0} neu, {1} alt", new, len(msgs) - new), f"{base()}/{b}"))
+        return xml_resp(xml_menu("Voicemail", AT("Mailbox wählen"), items,
+                                 [(AT("Auswahl"), "SoftKey:Select"), (AT("Beenden"), EXIT)]))
 
     @app.get(f"{PREFIX}/<box>")
     def vvm_box(box):
@@ -316,7 +318,7 @@ def register(app, router, demo: bool, ctx: dict) -> None:
         if g:
             return g
         m = find(box, mid) if RE_ID.match(mid) else None
-        return msg_page(box, m) if m else box_menu(box, "Nachricht nicht mehr vorhanden")
+        return msg_page(box, m) if m else box_menu(box, AT("Nachricht nicht mehr vorhanden"))
 
     @app.get(f"{PREFIX}/<box>/<mid>/play")
     def vvm_play(box, mid):
@@ -325,11 +327,11 @@ def register(app, router, demo: bool, ctx: dict) -> None:
             return g
         m = find(box, mid) if RE_ID.match(mid) else None
         if not m:
-            return box_menu(box, "Nachricht nicht mehr vorhanden")
+            return box_menu(box, AT("Nachricht nicht mehr vorhanden"))
         wav = ctx["msg_path"](box, m["folder"], m["file"]).with_suffix(".wav") if anlage \
             else spool / "default" / mbid(box) / m["folder"] / (m["file"] + ".wav")
         if not wav.exists():
-            return msg_page(box, m, "Keine Aufnahme gefunden")
+            return msg_page(box, m, AT("Keine Aufnahme gefunden"))
         ip = phone_ip()
         mark = (lambda: msg_action(mbid(box), m["folder"], m["file"], {"Action": "VoicemailMove", "ToFolder": "Old"})) \
             if m["folder"] == "INBOX" else None
@@ -351,13 +353,13 @@ def register(app, router, demo: bool, ctx: dict) -> None:
             return g
         m = find(box, mid) if RE_ID.match(mid) else None
         if not m:
-            return box_menu(box, "Nachricht nicht mehr vorhanden")
+            return box_menu(box, AT("Nachricht nicht mehr vorhanden"))
         stop_player(phone_ip())
         try:
             msg_action(mbid(box), m["folder"], m["file"], {"Action": "VoicemailRemove"})
-            note = "Nachricht gelöscht"
+            note = AT("Nachricht gelöscht")
         except Exception as e:
-            note = f"Fehler: {e}"[:60]
+            note = AT("Fehler: {0}", e)[:60]
         return box_menu(box, note)
 
     @app.get(f"{PREFIX}/<box>/<mid>/toggle")
@@ -367,14 +369,14 @@ def register(app, router, demo: bool, ctx: dict) -> None:
             return g
         m = find(box, mid) if RE_ID.match(mid) else None
         if not m:
-            return box_menu(box, "Nachricht nicht mehr vorhanden")
+            return box_menu(box, AT("Nachricht nicht mehr vorhanden"))
         to = "Old" if m["folder"] == "INBOX" else "INBOX"
         try:
             msg_action(mbid(box), m["folder"], m["file"], {"Action": "VoicemailMove", "ToFolder": to})
         except Exception as e:
-            return msg_page(box, m, f"Fehler: {e}"[:60])
+            return msg_page(box, m, AT("Fehler: {0}", e)[:60])
         m2 = find(box, mid) or m
-        return msg_page(box, m2, "Als gehört markiert" if to == "Old" else "Als neu markiert")
+        return msg_page(box, m2, AT("Als gehört markiert") if to == "Old" else AT("Als neu markiert"))
 
     if anlage:
         return

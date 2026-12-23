@@ -803,6 +803,7 @@ def telefonseiten(app, phone_numbers, active_calls, set_control, an) -> None:
     Das Telefon wird an seiner IP erkannt (phone_numbers) und sieht nur Gespraeche, an denen eine seiner Rufnummern
     beteiligt ist. an(): Aufzeichnung eingeschaltet (Eintrag im Menue)."""
     import vvm as _vvm
+    from sprachen import am_telefon as AT
     PH = "/ipphone/rec"
 
     def calls_for(ip: str) -> list[dict]:
@@ -820,24 +821,24 @@ def telefonseiten(app, phone_numbers, active_calls, set_control, an) -> None:
         back = request.host_url.rstrip("/") + _vvm.PREFIX
         calls = calls_for(ip)
         if not calls:
-            return _vvm.xml_resp(_vvm.xml_text("Gesprächsaufnahme", note, "Kein Gespräch mit Aufzeichnung aktiv.",
-                                               [("Aktual.", base), ("Zurück", back), ("Beenden", _vvm.EXIT)]))
+            return _vvm.xml_resp(_vvm.xml_text(AT("Gesprächsaufnahme"), note, AT("Kein Gespräch mit Aufzeichnung aktiv."),
+                                               [(AT("Aktual."), base), (AT("Zurück"), back), (AT("Beenden"), _vvm.EXIT)]))
         if len(calls) > 1:
-            items = [(f"{'● läuft' if a['recording'] else '○ aus'}  {other_side(a, ip)}  ({_vvm.fmt_dur(int(time.time() - a['start']))})",
+            items = [(f"{AT('● läuft') if a['recording'] else AT('○ aus')}  {other_side(a, ip)}  ({_vvm.fmt_dur(int(time.time() - a['start']))})",
                       f"{base}/{a['id']}") for a in calls]
-            return _vvm.xml_resp(_vvm.xml_menu("Gesprächsaufnahme", note or "Gespräch wählen", items,
-                                               [("Auswahl", "SoftKey:Select"), ("Aktual.", base), ("Beenden", _vvm.EXIT)]))
+            return _vvm.xml_resp(_vvm.xml_menu(AT("Gesprächsaufnahme"), note or AT("Gespräch wählen"), items,
+                                               [(AT("Auswahl"), "SoftKey:Select"), (AT("Aktual."), base), (AT("Beenden"), _vvm.EXIT)]))
         return call_page(calls[0], note)
 
     def call_page(a: dict, note: str = ""):
         ip = request.remote_addr or ""
         base = request.host_url.rstrip("/") + PH
         u = f"{base}/{a['id']}"
-        text = (f"Gespräch mit {other_side(a, ip)}\nDauer: {_vvm.fmt_dur(int(time.time() - a['start']))}\n\n"
-                + ("Die Aufnahme läuft." if a["recording"] else "Die Aufnahme ist ausgeschaltet."))
-        keys = [("Stopp", f"{u}/off")] if a["recording"] else [("Start", f"{u}/on")]
-        keys += [("Aktual.", u), ("Beenden", _vvm.EXIT)]
-        return _vvm.xml_resp(_vvm.xml_text("Gesprächsaufnahme", note or ("● Aufnahme" if a["recording"] else "○ keine Aufnahme"),
+        text = (AT("Gespräch mit {0}", other_side(a, ip)) + "\n" + AT("Dauer: {0}", _vvm.fmt_dur(int(time.time() - a["start"]))) + "\n\n"
+                + (AT("Die Aufnahme läuft.") if a["recording"] else AT("Die Aufnahme ist ausgeschaltet.")))
+        keys = [(AT("Stopp"), f"{u}/off")] if a["recording"] else [(AT("Start"), f"{u}/on")]
+        keys += [(AT("Aktual."), u), (AT("Beenden"), _vvm.EXIT)]
+        return _vvm.xml_resp(_vvm.xml_text(AT("Gesprächsaufnahme"), note or (AT("● Aufnahme") if a["recording"] else AT("○ keine Aufnahme")),
                                            text, keys))
 
     def phone_guard():
@@ -855,7 +856,7 @@ def telefonseiten(app, phone_numbers, active_calls, set_control, an) -> None:
         if g:
             return g
         a = next((x for x in calls_for(request.remote_addr or "") if x["id"] == rid), None) if RE_ID.match(rid) else None
-        return call_page(a) if a else phone_page("Gespräch beendet")
+        return call_page(a) if a else phone_page(AT("Gespräch beendet"))
 
     @app.get(f"{PH}/<rid>/<act>")
     def rec_phone_set(rid, act):
@@ -864,13 +865,13 @@ def telefonseiten(app, phone_numbers, active_calls, set_control, an) -> None:
             return g
         a = next((x for x in calls_for(request.remote_addr or "") if x["id"] == rid), None) if RE_ID.match(rid) else None
         if not a or act not in ("on", "off"):
-            return phone_page("Gespräch beendet")
+            return phone_page(AT("Gespräch beendet"))
         try:
             set_control(rid, act == "on")
         except RecError as e:                # ohne CME: Konferenzraum, keine Verbindung zu Asterisk
-            return call_page(a, str(e)[:60])
+            return call_page(a, AT(str(e))[:60])
         a["recording"] = act == "on"
-        return call_page(a, "Aufnahme eingeschaltet" if act == "on" else "Aufnahme ausgeschaltet")
+        return call_page(a, AT("Aufnahme eingeschaltet") if act == "on" else AT("Aufnahme ausgeschaltet"))
 
     def phone_menu_item(ip: str):
         """Eintrag im Menue des Telefondienstes (vvm.py)."""
@@ -880,8 +881,8 @@ def telefonseiten(app, phone_numbers, active_calls, set_control, an) -> None:
         url = request.host_url.rstrip("/") + PH
         if calls:
             on = any(a["recording"] for a in calls)
-            return (f"{'● Aufnahme läuft' if on else '○ Aufnahme aus'} – ein/aus", url, True)
-        return ("Gesprächsaufnahme", url, False)
+            return (AT("● Aufnahme läuft – ein/aus") if on else AT("○ Aufnahme aus – ein/aus"), url, True)
+        return (AT("Gesprächsaufnahme"), url, False)
 
     app.config.setdefault("PHONE_MENU", []).append(phone_menu_item)
 

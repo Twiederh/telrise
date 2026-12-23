@@ -13,6 +13,7 @@ import urllib.request
 from flask import Response, jsonify, request
 
 import agent
+import sprachen
 
 ZEITLIMIT = 5            # Sekunden je Aufruf; lange Aufträge (auch Update) antworten sofort mit einer Kennung
 ZEITLIMIT_VERSIONEN = 60  # nur die Versionsliste: frisch fragt der Agent GitHub und die Registry
@@ -114,7 +115,13 @@ def register(app, url: str, token: str, nach_module=None, gemeinsam=None) -> Non
             zeilen = int(request.args.get("zeilen", agent.PROTOKOLL_STANDARD))
         except ValueError:
             return jsonify(ok=False, error="zeilen muss eine Zahl sein"), 400
-        return antwort(lambda: ag.aufruf("GET", f"/protokoll/{dienst}?" + urllib.parse.urlencode({"zeilen": zeilen})))
+
+        def holen():
+            j = ag.aufruf("GET", f"/protokoll/{dienst}?" + urllib.parse.urlencode({"zeilen": zeilen}))
+            if isinstance(j, dict) and isinstance(j.get("text"), str):       # die Container protokollieren deutsch
+                j["text"] = sprachen.protokoll(request.args.get("sprache", ""), j["text"])
+            return j
+        return antwort(holen)
 
     @app.get("/api/sperren")
     def sperren():                       # Tab „Sperren“ (static/sperren.js)

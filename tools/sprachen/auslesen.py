@@ -26,6 +26,7 @@ OHNE_RUF = {"print", "log", "debug", "info", "warning", "warn_log", "exception",
             "compile", "match", "search", "fullmatch", "sub", "findall", "finditer", "split", "startswith", "endswith", "replace", "strip",
             "get", "getenv", "pop", "setdefault", "add_argument", "ArgumentParser", "encode", "strftime", "command", "add_url_rule", "before_request", "route",
             "post", "put", "delete", "after_request", "open", "Path", "join_path", "run", "Popen", "add_header", "index", "count", "find"}
+SPRACH_RUF = {"AT", "am_telefon"}                              # Text mit {0} im Quelltext, auch in den Dateien ohne eigene Oberfläche
 RAUSCHEN = re.compile(r'^[/#.]\w|^https?://|="|^\s*[\w-]+:\s*[\w#(-]+;?$|var\(--|^\d+px|\{\s*[a-z-]+:|;\s*[a-z-]+:\S|^[a-z]+/[a-z0-9.+-]+$|^type=|^required |'
                       r'^\{0\}(px|%)$|^data-|^[a-z0-9_.-]+(/[a-z0-9_.{}-]+)+$')
 
@@ -91,6 +92,13 @@ def py_texte() -> dict:
         if isinstance(n, ast.Call):
             ruf = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
             geh(n.func, name)
+            if ruf in SPRACH_RUF or (ruf == "text" and getattr(getattr(n.func, "value", None), "id", "") == "sprachen"):
+                for a in n.args:
+                    if isinstance(a, ast.Constant) and isinstance(a.value, str) and re.search(r"[^\W\d_]{2}", a.value) and len(a.value) > 2:
+                        funde.setdefault(a.value, []).append(f"{name}:{n.lineno}")
+                    elif not isinstance(a, ast.Constant):
+                        geh(a, name)
+                return
             for a in [*n.args, *(k.value for k in n.keywords)]:
                 if not (ruf in OHNE_RUF and _ist_text(a)):
                     geh(a, name)
@@ -112,8 +120,13 @@ def py_texte() -> dict:
             geh(k, name)
 
     for p in sorted(WURZEL.glob("*.py")):
+        baum = ast.parse(p.read_text(encoding="utf-8"))
         if p.name not in OHNE_PY:
-            geh(ast.parse(p.read_text(encoding="utf-8")), p.name)
+            geh(baum, p.name)
+            continue
+        for n in ast.walk(baum):        # nur die Texte fürs Display
+            if isinstance(n, ast.Call) and (getattr(n.func, "id", getattr(n.func, "attr", "")) in SPRACH_RUF or ast.unparse(n.func) == "sprachen.text"):
+                geh(n, p.name)
     return funde
 
 

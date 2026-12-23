@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import smtplib
 import ssl
 import subprocess
@@ -24,6 +25,24 @@ from email.utils import formataddr, formatdate
 from pathlib import Path
 
 LOG = "/var/log/asterisk/vm-mail.log"
+
+SPRACHEN = Path("/usr/local/share/telrise-sprachen") if Path("/usr/local/share/telrise-sprachen").is_dir() \
+    else Path(__file__).resolve().parent / "sprachen"
+SPRACHDATEI = Path(os.environ.get("SPRACHDATEI", "/etc/asterisk/telrise/sprache"))
+
+
+def sprache() -> dict:
+    """Übersetzungen der Mail in der Sprache der Anlage (Datei im Ordner von telrise, schreibt telrise); leer = Deutsch"""
+    try:
+        s = SPRACHDATEI.read_text(encoding="utf-8").strip()
+        return json.loads((SPRACHEN / f"{s}.json").read_text(encoding="utf-8")) if re.fullmatch(r"[a-z]{2}", s) and s != "de" else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def L(deutsch: str, *werte) -> str:
+    t = sprache().get(deutsch) or deutsch
+    return re.sub(r"\{(\d)\}", lambda m: str(werte[int(m[1])]) if int(m[1]) < len(werte) else m[0], t)
 
 
 def log(text: str) -> None:
@@ -64,7 +83,7 @@ def main(argv: list[str]) -> int:
     tif, pdf, meta = Path(base + ".tif"), Path(base + ".pdf"), Path(base + ".json")
     ok = status == "SUCCESS" and tif.exists()
     if tif.exists():
-        r = subprocess.run(["tiff2pdf", "-o", str(pdf), "-t", f"Fax von {caller or station or 'unbekannt'}", str(tif)],
+        r = subprocess.run(["tiff2pdf", "-o", str(pdf), "-t", L("Fax von {0}", caller or station or L("unbekannt")), str(tif)],
                            capture_output=True)
         if r.returncode == 0 and pdf.exists():
             tif.unlink(missing_ok=True)
@@ -79,21 +98,21 @@ def main(argv: list[str]) -> int:
         msg = EmailMessage()
         msg["To"] = email
         msg["Date"] = formatdate(localtime=True)
-        who = caller or station or "unbekannt"
+        who = caller or station or L("unbekannt")
         if pdf.exists():
-            msg["Subject"] = f"Fax von {who} ({info['pages']} Seite{'n' if info['pages'] != 1 else ''})"
-            body = (f"Neues Fax an {name or faxnum}.\n\nAbsender: {who}\n"
-                    + (f"Kennung: {station}\n" if station and station != caller else "")
-                    + f"Seiten: {info['pages']}\nEmpfangen: {time.strftime('%d.%m.%Y um %H:%M')}\n"
-                    + ("" if ok else f"\nDer Empfang war unvollstaendig ({status} {error}).\n")
-                    + "\nDas Fax ist als PDF angehaengt.\n")
+            msg["Subject"] = L("Fax von {0} ({1} Seiten)" if info["pages"] != 1 else "Fax von {0} ({1} Seite)", who, info["pages"])
+            body = (L("Neues Fax an {0}.", name or faxnum) + "\n\n" + L("Absender: {0}", who) + "\n"
+                    + (L("Kennung: {0}", station) + "\n" if station and station != caller else "")
+                    + L("Seiten: {0}", info["pages"]) + "\n" + L("Empfangen: {0} um {1}", *time.strftime("%d.%m.%Y %H:%M").split()) + "\n"
+                    + ("" if ok else "\n" + L("Der Empfang war unvollstaendig ({0} {1}).", status, error) + "\n")
+                    + "\n" + L("Das Fax ist als PDF angehaengt.") + "\n")
             msg.set_content(body)
             msg.add_attachment(pdf.read_bytes(), maintype="application", subtype="pdf",
                                filename=f"Fax-{time.strftime('%Y-%m-%d-%H%M')}.pdf")
         else:
-            msg["Subject"] = f"Fax von {who} nicht empfangen"
-            msg.set_content(f"Ein Fax an {name or faxnum} von {who} konnte nicht empfangen werden.\n\n"
-                            f"Status: {status or 'unbekannt'} {error}\n")
+            msg["Subject"] = L("Fax von {0} nicht empfangen", who)
+            msg.set_content(L("Ein Fax an {0} von {1} konnte nicht empfangen werden.", name or faxnum, who) + "\n\n"
+                            + L("Status: {0} {1}", status or L("unbekannt"), error) + "\n")
         try:
             send(msg, email)
             info["mailed"] = True

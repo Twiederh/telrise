@@ -1,4 +1,7 @@
-"""HTML der Oberfläche (oberflaeche.py). Eine Datei, weil das Image nur *.py enthält; {{NONCE}} setzt der Server."""
+"""HTML der Oberfläche (oberflaeche.py). Eine Datei, weil das Image nur *.py enthält; {{NONCE}} setzt der Server.
+
+Deutsch und Englisch: neue Texte im JavaScript als T("… {0}", wert), Englisch unten in EN (auch die Meldungen aus oberflaeche.py)."""
+import json
 
 SEITE = r"""<!DOCTYPE html>
 <html lang="de">
@@ -16,6 +19,7 @@ SEITE = r"""<!DOCTYPE html>
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main,header{max-width:860px;margin:0 auto;padding:0 16px}
 header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding-top:24px;padding-bottom:8px}
+#sprache{width:auto;padding:6px}
 h1{font-size:1.4rem;margin:0;flex:1}
 h2{font-size:1.1rem;margin:0 0 4px}
 section{background:var(--karte);border:1px solid var(--rand);border-radius:10px;padding:18px;margin:16px 0}
@@ -46,6 +50,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}
 </head>
 <body>
 <header><h1>Push-Dienst</h1><span id="wer" class="leise"></span>
+<select id="sprache" aria-label="Sprache / Language" translate="no"><option value="de">Deutsch</option><option value="en">English</option></select>
 <button id="abmelden" hidden>Abmelden</button></header>
 <main>
 <section id="anmeldung" hidden>
@@ -106,10 +111,33 @@ Adresse <code id="adresse"></code>.</p>
 <script nonce="{{NONCE}}">
 "use strict";
 const $ = s => document.querySelector(s);
+// Sprache: gewählte, sonst die des Browsers. Wörterbuch EN unten, Schlüssel = deutscher Text, {0} … = Werte.
+const EN = {{EN}};
+let SPR; try { SPR = localStorage.getItem("sprache"); } catch {}
+if (SPR !== "de" && SPR !== "en") SPR = /^de\b/i.test(navigator.language || "de") ? "de" : "en";
+const T = (s, ...w) => {
+  let t = SPR === "en" ? EN[s] : s;
+  if (t === undefined) for (const [de, en] of Object.entries(EN)) {        // fertige Meldung des Servers mit Wert darin
+    if (!de.includes("{0}")) continue;
+    const m = new RegExp("^" + de.split(/\{\d\}/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.*)") + "$").exec(s);
+    if (m) { t = en; w = m.slice(1); break; }
+  }
+  return (t ?? s).replace(/\{(\d)\}/g, (g, n) => w[n] ?? g);
+};
+$("#sprache").value = SPR;
+$("#sprache").onchange = ev => { try { localStorage.setItem("sprache", ev.target.value); } catch {} location.reload(); };
+if (SPR === "en") {
+  document.documentElement.lang = "en"; document.title = T(document.title);
+  const lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let k; k = lauf.nextNode();) {
+    const kern = k.nodeValue.replace(/\s+/g, " ").trim();
+    if (EN[kern] && !["SCRIPT", "STYLE"].includes(k.parentNode.nodeName)) k.nodeValue = k.nodeValue.replace(/\S[^]*\S|\S/, () => EN[kern]);
+  }
+}
 const FEHLER = {gruppe: "Dieses Konto gehört nicht zur erlaubten Gruppe.", anbieter: "Pocket ID ist nicht erreichbar.",
   abgelaufen: "Die Anmeldung ist abgelaufen. Bitte noch einmal versuchen.",
   gescheitert: "Die Anmeldung ist gescheitert. Bitte noch einmal versuchen."};
-const zeit = t => t ? new Date(t * 1000).toLocaleString("de-DE", {dateStyle: "short", timeStyle: "short"}) : "–";
+const zeit = t => t ? new Date(t * 1000).toLocaleString(SPR === "de" ? "de-DE" : navigator.language.startsWith("en") ? navigator.language : "en-GB", {dateStyle: "short", timeStyle: "short"}) : "–";
 let stand = null;
 
 function anmelden(text) {
@@ -117,7 +145,7 @@ function anmelden(text) {
   $("#inhalt").hidden = $("#abmelden").hidden = true;
   $("#neu-schluessel").hidden = true; $("#neu-wert").textContent = ""; $("#wer").textContent = "";
   $("#anmeldung").hidden = false;
-  $("#anmeldefehler").hidden = !text; $("#anmeldefehler").textContent = text || "";
+  $("#anmeldefehler").hidden = !text; $("#anmeldefehler").textContent = T(text || "");
 }
 async function api(methode, pfad, inhalt) {
   let r;
@@ -127,11 +155,11 @@ async function api(methode, pfad, inhalt) {
   } catch { throw new Error("Der Dienst ist nicht erreichbar."); }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { anmelden(stand ? "Die Sitzung ist abgelaufen." : ""); throw new Error("Bitte anmelden."); }
-  if (!r.ok) throw new Error(j.fehler || `Fehler ${r.status}`);
+  if (!r.ok) throw new Error(j.fehler || T("Fehler {0}", r.status));
   return j;
 }
 function melde(wo, text, gut) {
-  const m = $("#m-" + wo); m.textContent = text; m.className = "meldung " + (gut ? "gut" : "schlecht");
+  const m = $("#m-" + wo); m.textContent = T(text); m.className = "meldung " + (gut ? "gut" : "schlecht");
 }
 function zelle(tr, text, code) {
   const td = tr.insertCell(); const z = code ? td.appendChild(document.createElement("code")) : td;
@@ -142,26 +170,26 @@ function zeige(s) {
   $("#anmeldung").hidden = true; $("#inhalt").hidden = $("#abmelden").hidden = false;
   $("#wer").textContent = s.name; $("#adresse").textContent = s.adresse;
   const a = s.apns, f = $("#f-apns");
-  $("#s-apns").textContent = !a ? "Kein Schlüssel hinterlegt, iPhones werden nicht geweckt."
-    : `Schlüssel ${a.key_id}, Team ${a.team_id}` + (a.quelle === "env" ? ", aus der Konfiguration des Stacks. Ein hochgeladener Schlüssel geht vor."
-    : `, hochgeladen am ${zeit(a.hochgeladen)}.`);
+  $("#s-apns").textContent = !a ? T("Kein Schlüssel hinterlegt, iPhones werden nicht geweckt.")
+    : a.quelle === "env" ? T("Schlüssel {0}, Team {1}, aus der Konfiguration des Stacks. Ein hochgeladener Schlüssel geht vor.", a.key_id, a.team_id)
+    : T("Schlüssel {0}, Team {1}, hochgeladen am {2}.", a.key_id, a.team_id, zeit(a.hochgeladen));
   $("#s-apns").className = a ? "gut" : "schlecht";
   if (a && !f.key_id.value) { f.key_id.value = a.key_id; f.team_id.value = a.team_id; }
   $("[data-pruefen=apns]").disabled = !a; $("[data-loeschen=apns]").disabled = !a || a.quelle !== "upload";
-  $("#s-fcm").textContent = s.fcm ? `Projekt ${s.fcm.projekt}, hochgeladen am ${zeit(s.fcm.hochgeladen)}.`
-    : "Kein Schlüssel hinterlegt, Android-Geräte werden nicht geweckt.";
+  $("#s-fcm").textContent = s.fcm ? T("Projekt {0}, hochgeladen am {1}.", s.fcm.projekt, zeit(s.fcm.hochgeladen))
+    : T("Kein Schlüssel hinterlegt, Android-Geräte werden nicht geweckt.");
   $("#s-fcm").className = s.fcm ? "gut" : "schlecht";
   $("[data-pruefen=fcm]").disabled = $("[data-loeschen=fcm]").disabled = !s.fcm;
   const l = $("#liste"); l.replaceChildren();
   for (const i of s.installationen) {
     const tr = l.insertRow(); if (i.gesperrt) tr.className = "aus";
     zelle(tr, i.name); zelle(tr, i.id, true); zelle(tr, i.geraete); zelle(tr, zeit(i.angelegt)); zelle(tr, zeit(i.zuletzt));
-    const td = zelle(tr, i.gesperrt ? "gesperrt" : "");
+    const td = zelle(tr, i.gesperrt ? T("gesperrt") : "");
     if (!i.gesperrt) {
-      const b = td.appendChild(document.createElement("button")); b.textContent = "Sperren";
+      const b = td.appendChild(document.createElement("button")); b.textContent = T("Sperren");
       b.onclick = async () => {
-        if (!confirm(`„${i.name}“ sperren? Die Anlage kann dann keine Geräte mehr wecken. Das lässt sich nicht zurücknehmen, sie braucht danach einen neuen Schlüssel.`)) return;
-        try { zeige(await api("POST", `/verwaltung/installationen/${i.id}/sperren`)); melde("neu", `„${i.name}“ ist gesperrt.`, true); }
+        if (!confirm(T("„{0}“ sperren? Die Anlage kann dann keine Geräte mehr wecken. Das lässt sich nicht zurücknehmen, sie braucht danach einen neuen Schlüssel.", i.name))) return;
+        try { zeige(await api("POST", `/verwaltung/installationen/${i.id}/sperren`)); melde("neu", T("„{0}“ ist gesperrt.", i.name), true); }
         catch (e) { melde("neu", e.message); }
       };
     }
@@ -171,16 +199,16 @@ function zeige(s) {
 }
 function zeigeSperren(f) {
   const z = $("#s-sperren"), n = f ? f.sperren.length : 0;
-  z.textContent = !f ? "Kein aktueller Stand von fail2ban. Läuft der Dienst fail2ban im Stack?"
-    : n ? (n === 1 ? "1 Adresse ist gesperrt." : `${n} Adressen sind gesperrt.`) : "Keine Adresse ist gesperrt.";
+  z.textContent = !f ? T("Kein aktueller Stand von fail2ban. Läuft der Dienst fail2ban im Stack?")
+    : n ? (n === 1 ? T("1 Adresse ist gesperrt.") : T("{0} Adressen sind gesperrt.", n)) : T("Keine Adresse ist gesperrt.");
   z.className = f ? "" : "schlecht";
   $("#t-sperren").hidden = !n; $("#b-versuche").hidden = !f || !f.versuche.length;
   const a = $("#sperren"), b = $("#versuche"); a.replaceChildren(); b.replaceChildren();
   for (const x of f ? f.sperren : []) {
-    const tr = a.insertRow(); zelle(tr, x.ip, true); zelle(tr, zeit(x.seit)); zelle(tr, x.bis ? zeit(x.bis) : "dauerhaft");
+    const tr = a.insertRow(); zelle(tr, x.ip, true); zelle(tr, zeit(x.seit)); zelle(tr, x.bis ? zeit(x.bis) : T("dauerhaft"));
   }
   for (const x of f ? f.versuche : []) {
-    const tr = b.insertRow(); zelle(tr, zeit(x.zeit)); zelle(tr, x.ip, true); zelle(tr, x.grund);
+    const tr = b.insertRow(); zelle(tr, zeit(x.zeit)); zelle(tr, x.ip, true); zelle(tr, T(x.grund));
   }
 }
 async function mitKnopf(knopf, wo, fn) {
@@ -195,12 +223,12 @@ $("#f-neu").onsubmit = ev => {
   ev.preventDefault(); const f = ev.target, name = f.name.value.trim();
   mitKnopf(f.querySelector("button"), "neu", async () => {
     const r = await api("POST", "/verwaltung/installationen", {name});
-    f.reset(); $("#neu-name").textContent = `Schlüssel für „${name}“`; $("#neu-wert").textContent = r.schluessel;
-    $("#kopieren").textContent = "Kopieren"; $("#neu-schluessel").hidden = false; zeige(r.stand);
+    f.reset(); $("#neu-name").textContent = T("Schlüssel für „{0}“", name); $("#neu-wert").textContent = r.schluessel;
+    $("#kopieren").textContent = T("Kopieren"); $("#neu-schluessel").hidden = false; zeige(r.stand);
   });
 };
 $("#kopieren").onclick = async () => {
-  try { await navigator.clipboard.writeText($("#neu-wert").textContent); $("#kopieren").textContent = "Kopiert"; }
+  try { await navigator.clipboard.writeText($("#neu-wert").textContent); $("#kopieren").textContent = T("Kopiert"); }
   catch { getSelection().selectAllChildren($("#neu-wert")); melde("neu", "Kopieren ist hier gesperrt. Der Schlüssel ist markiert, bitte mit ⌘C oder Strg+C kopieren."); }
 };
 $("#fertig").onclick = () => { $("#neu-schluessel").hidden = true; $("#neu-wert").textContent = ""; };
@@ -225,7 +253,7 @@ for (const b of document.querySelectorAll("[data-pruefen]"))
   b.onclick = () => mitKnopf(b, b.dataset.pruefen, () => pruefe(b.dataset.pruefen));
 for (const b of document.querySelectorAll("[data-loeschen]")) b.onclick = () => {
   const art = b.dataset.loeschen;
-  if (!confirm("Den hochgeladenen Schlüssel entfernen? Geräte an allen Anlagen werden dann womöglich nicht mehr geweckt.")) return;
+  if (!confirm(T("Den hochgeladenen Schlüssel entfernen? Geräte an allen Anlagen werden dann womöglich nicht mehr geweckt."))) return;
   mitKnopf(b, art, async () => { if (art === "apns") $("#f-apns").reset(); zeige(await api("DELETE", "/verwaltung/" + art)); melde(art, "Entfernt.", true); });
 };
 setInterval(async () => {       // nur die Sperren auffrischen, angefangene Eingaben bleiben
@@ -243,3 +271,67 @@ $("#abmelden").onclick = async () => { try { await api("POST", "/auth/abmelden")
 </body>
 </html>
 """
+
+EN = {
+    "Push-Dienst": "Push service", "Abmelden": "Sign out", "Anmeldung": "Sign in", "Mit Pocket ID anmelden": "Sign in with Pocket ID",
+    "Telefonanlagen": "Phone systems",
+    "Jede Anlage bekommt einen eigenen Schlüssel. In der Anlage kommt er in die Karte „Zentraler Push-Dienst“, Adresse":
+        "Each phone system gets its own key. Enter it there in the “Central push service” card, address",
+    "Name der Anlage": "Name of the phone system", "Schlüssel erzeugen": "Create key",
+    "Der Schlüssel wird nur jetzt angezeigt. Der Dienst speichert nur eine Prüfsumme davon.":
+        "The key is only shown now. The service stores only a checksum of it.",
+    "Kopieren": "Copy", "Kopiert": "Copied", "Ausblenden": "Hide", "Name": "Name", "Kennung": "ID", "Geräte": "Devices", "Angelegt": "Created",
+    "Zuletzt benutzt": "Last used", "Noch keine Anlage angelegt.": "No phone system created yet.",
+    "Schlüsseldatei (.p8)": "Key file (.p8)", "Key-ID": "Key ID", "Team-ID": "Team ID", "Speichern": "Save", "Bei Apple prüfen": "Check with Apple",
+    "Entfernen": "Remove", "Entfernt.": "Removed.", "Dienstkonto-Schlüssel (.json)": "Service account key (.json)",
+    "Firebase → Projekteinstellungen → Dienstkonten → Neuen privaten Schlüssel generieren.":
+        "Firebase → Project settings → Service accounts → Generate new private key.",
+    "Bei Google prüfen": "Check with Google", "Gesperrte Adressen": "Blocked addresses",
+    "Wer zu oft einen falschen Schlüssel oder eine falsche Anmeldung schickt, wird für die Ports 80 und 443 gesperrt.":
+        "Anyone who sends a wrong key or a wrong sign-in too often is blocked on ports 80 and 443.",
+    "Adresse": "Address", "Gesperrt seit": "Blocked since", "Bis": "Until", "Vorzeitig entsperren, auf dem Server:": "To unblock early, on the server:",
+    "sudo docker exec telrise-push-fail2ban fail2ban-client unban <Adresse>": "sudo docker exec telrise-push-fail2ban fail2ban-client unban <address>",
+    "Letzte Fehlversuche": "Recent failed attempts", "Zeit": "Time", "Grund": "Reason",
+    "Dieses Konto gehört nicht zur erlaubten Gruppe.": "This account does not belong to the permitted group.",
+    "Pocket ID ist nicht erreichbar.": "Pocket ID cannot be reached.",
+    "Die Anmeldung ist abgelaufen. Bitte noch einmal versuchen.": "The sign-in has expired. Please try again.",
+    "Die Anmeldung ist gescheitert. Bitte noch einmal versuchen.": "The sign-in failed. Please try again.",
+    "Der Dienst ist nicht erreichbar.": "The service cannot be reached.", "Die Sitzung ist abgelaufen.": "The session has expired.",
+    "Bitte anmelden.": "Please sign in.", "Fehler {0}": "Error {0}",
+    "Kein Schlüssel hinterlegt, iPhones werden nicht geweckt.": "No key stored, iPhones are not woken.",
+    "Schlüssel {0}, Team {1}, aus der Konfiguration des Stacks. Ein hochgeladener Schlüssel geht vor.":
+        "Key {0}, team {1}, from the stack configuration. An uploaded key takes precedence.",
+    "Schlüssel {0}, Team {1}, hochgeladen am {2}.": "Key {0}, team {1}, uploaded on {2}.",
+    "Projekt {0}, hochgeladen am {1}.": "Project {0}, uploaded on {1}.",
+    "Kein Schlüssel hinterlegt, Android-Geräte werden nicht geweckt.": "No key stored, Android devices are not woken.",
+    "gesperrt": "blocked", "Sperren": "Block",
+    "„{0}“ sperren? Die Anlage kann dann keine Geräte mehr wecken. Das lässt sich nicht zurücknehmen, sie braucht danach einen neuen Schlüssel.":
+        "Block “{0}”? The phone system can then no longer wake any devices. This cannot be undone; it will need a new key afterwards.",
+    "„{0}“ ist gesperrt.": "“{0}” is blocked.",
+    "Kein aktueller Stand von fail2ban. Läuft der Dienst fail2ban im Stack?": "No current data from fail2ban. Is the fail2ban service running in the stack?",
+    "1 Adresse ist gesperrt.": "1 address is blocked.", "{0} Adressen sind gesperrt.": "{0} addresses are blocked.",
+    "Keine Adresse ist gesperrt.": "No address is blocked.", "dauerhaft": "permanently", "Schlüssel für „{0}“": "Key for “{0}”",
+    "Kopieren ist hier gesperrt. Der Schlüssel ist markiert, bitte mit ⌘C oder Strg+C kopieren.":
+        "Copying is blocked here. The key is selected, please copy it with ⌘C or Ctrl+C.",
+    "Den hochgeladenen Schlüssel entfernen? Geräte an allen Anlagen werden dann womöglich nicht mehr geweckt.":
+        "Remove the uploaded key? Devices on all phone systems may then no longer be woken.",
+    # Meldungen aus oberflaeche.py
+    "Die Datei ist kein gültiges JSON.": "The file is not valid JSON.",
+    "Der private Schlüssel (private_key) in der Datei ist nicht lesbar.": "The private key (private_key) in the file cannot be read.",
+    "client_email fehlt oder ist kein Dienstkonto.": "client_email is missing or is not a service account.",
+    "project_id fehlt oder ist ungültig.": "project_id is missing or invalid.", "token_uri zeigt nicht auf Google.": "token_uri does not point to Google.",
+    "Anfrage abgelehnt.": "Request rejected.", "Die Datei ist zu groß.": "The file is too large.", "Anfrage nicht lesbar.": "Request cannot be read.",
+    "Speichern gescheitert, der Datenordner ist nicht beschreibbar.": "Saving failed, the data folder is not writable.",
+    "Bitte die .p8-Datei auswählen": "Please select the .p8 file", "Es ist kein APNs-Schlüssel hinterlegt.": "No APNs key is stored.",
+    "Es ist kein FCM-Schlüssel hinterlegt.": "No FCM key is stored.", "Apple nimmt den Schlüssel an.": "Apple accepts the key.",
+    "Google nimmt den Schlüssel an.": "Google accepts the key.", "Google lehnt den Schlüssel ab.": "Google rejects the key.",
+    "Apple antwortet {0}": "Apple responds {0}", "Diese Anlage gibt es nicht.": "This phone system does not exist.",
+    "Der Anbieter ist nicht erreichbar.": "The provider cannot be reached.",
+    "Das ist kein Dienstkonto-Schlüssel. Firebase → Projekteinstellungen → Dienstkonten → Neuen privaten Schlüssel generieren.":
+        "This is not a service account key. Firebase → Project settings → Service accounts → Generate new private key.",
+    "Name fehlt oder ist zu lang (höchstens 100 Zeichen).": "The name is missing or too long (100 characters at most).",
+    "Key-ID muss aus 10 Zeichen A–Z/0–9 bestehen": "The key ID must consist of 10 characters A–Z/0–9",
+    "Team-ID muss aus 10 Zeichen A–Z/0–9 bestehen": "The team ID must consist of 10 characters A–Z/0–9",
+    "falscher Schlüssel": "wrong key", "gescheiterte Anmeldung": "failed sign-in", "fremdes Konto": "account not permitted",
+}
+SEITE = SEITE.replace("{{EN}}", json.dumps(EN, ensure_ascii=False).replace("</", "<\\/"))

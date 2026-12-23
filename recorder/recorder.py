@@ -57,6 +57,23 @@ RTP_START = int(os.environ.get("RTP_START", "10100"))
 RTP_END = int(os.environ.get("RTP_END", "10139"))
 REC_DIR = Path(os.environ.get("REC_DIR", "/recordings"))
 REC_CONFIG = Path(os.environ.get("REC_CONFIG", "/config/telrise-recording.json"))
+SPRACHDATEI = REC_CONFIG.with_name("sprache")
+
+SPRACHEN = Path(__file__).resolve().parent / "sprachen"
+
+
+def sprache() -> dict:
+    """Übersetzungen der Mail in der Sprache der Anlage (Datei neben REC_CONFIG, schreibt telrise); leer = Deutsch"""
+    try:
+        s = SPRACHDATEI.read_text(encoding="utf-8").strip()
+        return json.loads((SPRACHEN / f"{s}.json").read_text(encoding="utf-8")) if re.fullmatch(r"[a-z]{2}", s) and s != "de" else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def L(deutsch: str, *werte) -> str:
+    t = sprache().get(deutsch) or deutsch
+    return re.sub(r"\{(\d)\}", lambda m: str(werte[int(m[1])]) if int(m[1]) < len(werte) else m[0], t)
 IDLE_SECS = int(os.environ.get("REC_IDLE_SECS", "1800"))      # ohne RTP: Gespraech beenden
 MAX_SECS = int(os.environ.get("REC_MAX_SECS", str(6 * 3600)))
 EINGANG = Path(os.environ.get("EINGANG", "/eingang"))              # fertige Dateien aus Asterisk
@@ -754,27 +771,26 @@ def send_mail(to: str, meta: dict, mp3: Path) -> None:
     if not user:
         raise RuntimeError("SMTP_USER fehlt")
     t = time.localtime(meta["start"])
-    dirtext = {"in": "Eingehend", "out": "Ausgehend"}.get(meta["direction"], "")
-    other = meta["external"] or "unbekannt"
+    richtung = {"in": "eingehend", "out": "ausgehend"}.get(meta["direction"], "")
+    other = meta["external"] or L("unbekannt")
     msg = EmailMessage()
-    msg["From"] = formataddr(("Gesprächsaufzeichnung", sender))
+    msg["From"] = formataddr((L("Gesprächsaufzeichnung"), sender))
     msg["To"] = to
     msg["Date"] = formatdate(localtime=True)
-    msg["Subject"] = (f"Gesprächsaufzeichnung {other} ("
-                      + (f"{dirtext.lower()}, " if dirtext else "") + f"{time.strftime('%d.%m.%Y %H:%M', t)})")
-    lines = [f"{dirtext}es Gespräch" if dirtext else "Gespräch", "",
-             f"Datum:   {time.strftime('%d.%m.%Y %H:%M:%S', t)}",
-             f"Dauer:   {fmt_pos(meta['duration'])} min",
-             f"Intern:  {meta['internal'] or '–'}", f"Extern:  {other}", ""]
+    msg["Subject"] = (f"{L('Gesprächsaufzeichnung')} {other} ("
+                      + (f"{L(richtung)}, " if richtung else "") + f"{time.strftime('%d.%m.%Y %H:%M', t)})")
+    lines = [L({"eingehend": "Eingehendes Gespräch", "ausgehend": "Ausgehendes Gespräch"}.get(richtung, "Gespräch")), "",
+             L("Datum:   {0}", time.strftime("%d.%m.%Y %H:%M:%S", t)), L("Dauer:   {0} min", fmt_pos(meta["duration"])),
+             L("Intern:  {0}", meta["internal"] or "–"), L("Extern:  {0}", other), ""]
     big = mp3.stat().st_size > MAIL_MAX
     if big:
-        lines += ["Die Aufnahme ist zu groß für den Anhang, sie liegt in telrise unter Aufzeichnung.", ""]
+        lines += [L("Die Aufnahme ist zu groß für den Anhang, sie liegt in telrise unter Aufzeichnung."), ""]
     if meta.get("transcript"):
-        lines += ["Abschrift (automatisch erstellt, kann Fehler enthalten):", "", meta["transcript"], ""]
+        lines += [L("Abschrift (automatisch erstellt, kann Fehler enthalten):"), "", meta["transcript"], ""]
     msg.set_content("\n".join(lines))
     if not big:
         msg.add_attachment(mp3.read_bytes(), maintype="audio", subtype="mpeg",
-                           filename=f"gespraech-{meta['id']}.mp3")
+                           filename=f"{L('gespraech')}-{meta['id']}.mp3")
     host = os.environ.get("SMTP_HOST", "smtp.mail.me.com")
     port = int(os.environ.get("SMTP_PORT", "587"))
     ctx = ssl.create_default_context()

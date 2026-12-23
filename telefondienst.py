@@ -123,6 +123,12 @@ def register(app, db, demo: bool) -> None:
         nr = "".join(c for c in nummer if c.isdigit() or c == "+")
         return waehlplan.format_nummer("national", nr) if nr.startswith("+") else nr
 
+    def telefonsprache(ip: str) -> str:
+        """Menüsprache aus der Telefondatei (de_DE → de), leer = unbekannt"""
+        name = telefon(ip)[0]
+        return app.config["CISCO_SPRACHE"](name) if name and "CISCO_SPRACHE" in app.config else ""
+
+    app.config["TELEFON_SPRACHE"] = telefonsprache
     app.config["TELEFON_NUMMERN"] = lambda ip: telefon(ip)[1]
     vvm.register(app, None, demo, {
         "spool": None, "list_messages": lambda _s, b: V["messages"](b), "msg_action": V["msg_action"],

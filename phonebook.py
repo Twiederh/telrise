@@ -28,6 +28,7 @@ from xml.sax.saxutils import escape
 from flask import Response, jsonify, request, send_file
 
 from db import open_db
+from sprachen import am_telefon as AT
 
 BASE = Path(__file__).resolve().parent
 RE_NUM = re.compile(r"^\+?[0-9*#]{2,32}$")
@@ -476,7 +477,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
         if not phone_only():
             return Response("Nicht gefunden", status=404)
         if "telefonbuch" in _aus():
-            return xml("<CiscoIPPhoneText><Title>Telefonbuch</Title><Text>Das Telefonbuch ist ausgeschaltet.</Text></CiscoIPPhoneText>")
+            return xml(f"<CiscoIPPhoneText><Title>{AT('Telefonbuch')}</Title><Text>{AT('Das Telefonbuch ist ausgeschaltet.')}</Text></CiscoIPPhoneText>")
         q = (request.args.get("q") or "").strip().lower()
         try:
             page = max(0, int(request.args.get("p") or 0))
@@ -487,19 +488,19 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
         part = ents[page * PAGE:(page + 1) * PAGE]
         base = request.host_url.rstrip("/") + "/ipphone/dir"
         qs = f"q={urllib.parse.quote(q)}&" if q else ""
-        prompt = (f"Suche: {q} – " if q else "") + (f"{page * PAGE + 1}–{page * PAGE + len(part)} von {total}"
-                                                    if total else "Keine Einträge")
-        keys = [("Wählen", "SoftKey:Dial"), ("Bearb.", "SoftKey:EditDial"), ("Suchen", f"{base}/search")]
+        prompt = (AT("Suche: {0}", q) + " – " if q else "") + (AT("{0} von {1}", f"{page * PAGE + 1}–{page * PAGE + len(part)}", total)
+                                                    if total else AT("Keine Einträge"))
+        keys = [(AT("Wählen"), "SoftKey:Dial"), (AT("Bearb."), "SoftKey:EditDial"), (AT("Suchen"), f"{base}/search")]
         if (page + 1) * PAGE < total:
-            keys.append(("Weiter", f"{base}?{qs}p={page + 1}"))
+            keys.append((AT("Weiter"), f"{base}?{qs}p={page + 1}"))
         if page > 0:
-            keys.append(("Zurück", f"{base}?{qs}p={page - 1}"))
-        keys.append(("Beenden", EXIT))
+            keys.append((AT("Zurück"), f"{base}?{qs}p={page - 1}"))
+        keys.append((AT("Beenden"), EXIT))
         body = "".join(f"<DirectoryEntry><Name>{escape(n[:32])}</Name><Telephone>{escape(t)}</Telephone></DirectoryEntry>"
                        for n, t in part)
         sk = "".join(f"<SoftKeyItem><Name>{escape(n)}</Name><URL>{escape(u)}</URL><Position>{i}</Position></SoftKeyItem>"
                      for i, (n, u) in enumerate(keys, 1))
-        return xml(f"<CiscoIPPhoneDirectory><Title>Telefonbuch</Title><Prompt>{escape(prompt)}</Prompt>"
+        return xml(f"<CiscoIPPhoneDirectory><Title>{AT('Telefonbuch')}</Title><Prompt>{escape(prompt)}</Prompt>"
                    f"{body}{sk}</CiscoIPPhoneDirectory>")
 
     @app.get("/ipphone/dir/search")
@@ -507,8 +508,8 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
         if not phone_only():
             return Response("Nicht gefunden", status=404)
         base = request.host_url.rstrip("/") + "/ipphone/dir"
-        return xml(f"<CiscoIPPhoneInput><Title>Telefonbuch</Title><Prompt>Name oder Nummer</Prompt>"
-                   f"<URL>{escape(base)}</URL><InputItem><DisplayName>Suche</DisplayName>"
+        return xml(f"<CiscoIPPhoneInput><Title>{AT('Telefonbuch')}</Title><Prompt>{AT('Name oder Nummer')}</Prompt>"
+                   f"<URL>{escape(base)}</URL><InputItem><DisplayName>{AT('Suche')}</DisplayName>"
                    f"<QueryStringParam>q</QueryStringParam><DefaultValue></DefaultValue><InputFlags>A</InputFlags></InputItem>"
                    f"</CiscoIPPhoneInput>")
 

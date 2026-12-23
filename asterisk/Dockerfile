@@ -45,6 +45,7 @@ COPY etc/ /opt/telrise-asterisk/
 COPY etc-anlage/ /opt/telrise/
 COPY entrypoint.sh /entrypoint.sh
 COPY vm-mail.py fax-mail.py aufnahme-fertig /usr/local/bin/
+COPY sprachen/ /usr/local/share/telrise-sprachen/
 RUN chmod 755 /usr/local/bin/vm-mail.py /usr/local/bin/fax-mail.py /usr/local/bin/aufnahme-fertig
 
 EXPOSE 5060/udp 10000-10049/udp

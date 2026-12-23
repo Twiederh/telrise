@@ -20,7 +20,8 @@ def check(cond, msg):
 def vorlage(ordner: str) -> str:
     """Mailtext aus der voicemail.conf, wie app_voicemail ihn einsetzt"""
     zeile = next(z for z in (ROOT / "asterisk" / ordner / "voicemail.conf").read_text().splitlines() if z.startswith("emailbody="))
-    return zeile.split("=", 1)[1].replace("\\n", "\n").replace("${VM_NAME}", "Empfang").replace("${VM_CALLERID}", "22")
+    return zeile.split("=", 1)[1].replace("\\n", "\n").replace("${VM_NAME}", "Empfang").replace("${VM_CALLERID}", "22") \
+        .replace("${VM_MAILBOX}", "22").replace("${VM_MSGNUM}", "1")
 
 
 gesendet, verbindungen = [], []

@@ -11,6 +11,7 @@ RUN apt-get update \
  && groupadd --system --gid 10001 rec && useradd --system --uid 10001 --gid 10001 --create-home rec \
  && mkdir -p /recordings
 COPY recorder.py /app/recorder.py
+COPY sprachen /app/sprachen
 EXPOSE 5070/udp 5070/tcp 10100-10139/udp
 HEALTHCHECK --interval=60s --timeout=5s --start-period=30s \
   CMD python -c "import json,time,sys; s=json.load(open('/recordings/.status.json')); sys.exit(time.time()-s['time']>90)"

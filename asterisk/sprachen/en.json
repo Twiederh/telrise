@@ -1,0 +1,23 @@
+{
+ "Neue Sprachnachricht von {0}": "New voicemail from {0}",
+ "Hallo {0},": "Hello {0},",
+ "{0} hat am {1} um {2} eine Sprachnachricht hinterlassen (Dauer {3}).": "{0} left a voicemail on {1} at {2} (duration {3}).",
+ "Abschrift:": "Transcript:",
+ "Die Aufnahme ist angehängt.": "The recording is attached.",
+ "(keine Abschrift verfuegbar)": "(no transcript available)",
+ "Die Nachricht enthält ein Video, anzusehen in der Telrise-App oder auf der Benutzerseite.": "The message contains a video, which you can watch in the Telrise app or on the user page.",
+ "unbekannt": "unknown",
+ "Fax von {0}": "Fax from {0}",
+ "Fax von {0} ({1} Seite)": "Fax from {0} ({1} page)",
+ "Fax von {0} ({1} Seiten)": "Fax from {0} ({1} pages)",
+ "Neues Fax an {0}.": "New fax for {0}.",
+ "Absender: {0}": "Sender: {0}",
+ "Kennung: {0}": "Station ID: {0}",
+ "Seiten: {0}": "Pages: {0}",
+ "Empfangen: {0} um {1}": "Received: {0} at {1}",
+ "Der Empfang war unvollstaendig ({0} {1}).": "Reception was incomplete ({0} {1}).",
+ "Das Fax ist als PDF angehaengt.": "The fax is attached as a PDF.",
+ "Fax von {0} nicht empfangen": "Fax from {0} not received",
+ "Ein Fax an {0} von {1} konnte nicht empfangen werden.": "A fax for {0} from {1} could not be received.",
+ "Status: {0} {1}": "Status: {0} {1}"
+}

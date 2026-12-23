@@ -23,6 +23,19 @@ Mehr ist nicht nötig, die Sprache erscheint von selbst in der Auswahl.
 Einfach deutsch schreiben. `python3 tools/sprachen/auslesen.py` zeigt, was in den Wörterbüchern fehlt; eintragen wie oben.
 `null` als Übersetzung heißt „kein Text der Oberfläche“ und landet für alle Sprachen in `ausnahmen.json`.
 
+## Mails, Telefone, Protokolle
+
+Die Sprache der Mails steht in der Karte „Sprache der Mails und Telefone“ (Tab Einstellungen, mit CME Tab Softphone).
+Seiten am Cisco-Telefon folgen der Menüsprache des Telefons. Eine weitere Sprache braucht dafür zusätzlich:
+
+| Datei | Wofür |
+|---|---|
+| `asterisk/sprachen/<kürzel>.json` | Mails zu Voicemail und Fax |
+| `recorder/sprachen/<kürzel>.json` | Mails zu Aufzeichnungen |
+| `static/protokolle/<kürzel>.json` | Protokolle unter „Dienste und Updates“ (die Container schreiben deutsch) |
+| `ANTWORT` in `protokoll.py` | Sprache des KI-Protokolls |
+| `EN` in `push-relay/oberflaeche_seite.py` | Seite des zentralen Push-Dienstes |
+
 ## iPhone- und Mac-App
 
 Texte deutsch im Quelltext, Übersetzungen in `softphone/Shared/Localizable.xcstrings`. Nach dem Bauen zeigt

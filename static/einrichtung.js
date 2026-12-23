@@ -604,6 +604,10 @@ async function api(path, opts = {}) {
     });
     api("/api/me").then(me => { if (me.user) { $("#user-name").textContent = me.user.name + (me.user.provider ? ` (${me.user.provider})` : ""); $("#user").hidden = false; } });
     if (!await neuLaden()) return;
+    if (!S.stand.abgeschlossen && window.SPRACHE && SPRACHE.kuerzel !== "de") {      // Mails und Telefone beim ersten Mal wie die Oberfläche
+      const s = await api("/api/sprache");
+      if (s.ok && !s.gewaehlt) await senden("/api/sprache", "PUT", { anlage: SPRACHE.kuerzel });
+    }
     const offen = S.schritte.find(s => s.zustand === "offen");
     await gehe(offen ? offen.id : S.schritte[0].id);
   })();

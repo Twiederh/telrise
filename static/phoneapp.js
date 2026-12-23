@@ -159,7 +159,7 @@ telephony-service
         <div class="actions"><button class="primary" type="submit">Speichern</button></div>
         <div class="msg" id="m-pa-set"></div>
       </form>
-      ${ohneCme ? "" : '<div id="pa-domains"></div><div id="pa-chat"></div>'}
+      ${ohneCme ? "" : '<div id="pa-domains"></div><div id="pa-chat"></div><div id="pa-sprache"></div>'}
 
       <h3>APNs (Push über Apple, unterwegs)</h3>
       <form id="f-pa-apns">
@@ -207,6 +207,11 @@ telephony-service
     if (ck) {
       if (window.chatKarte) window.chatKarte(ck, false);
       else { const sc = document.createElement("script"); sc.src = "/static/chat.js"; sc.onload = () => window.chatKarte(ck, false); document.body.appendChild(sc); }
+    }
+    const sk = $("#pa-sprache");
+    if (sk) {
+      if (window.spracheKarte) window.spracheKarte(sk);
+      else { const sc = document.createElement("script"); sc.src = "/static/sprache.js"; sc.onload = () => window.spracheKarte(sk); document.body.appendChild(sc); }
     }
     const f = $("#f-pa-apns");
     f.keyfile.addEventListener("change", () => {

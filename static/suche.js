@@ -72,6 +72,7 @@
     ["DNS-Einträge (SRV) anlegen und korrigieren", "phoneapp-card", "srv dns all-inkl kas xmpp domain nameserver", "Weitere SIP-Domains"],
     ["Zertifikat (Let's Encrypt)", "acme-card", "ssl tls https acme erneuern dns", "Zertifikat"],
     ["Server und Netz", "server-card", "ip adresse port web host realm protokollstufe"],
+    ["Sprache der Mails und Telefone", "sprache-card", "englisch deutsch language übersetzung mail benachrichtigung", "Sprache der Mails und Telefone"],
     ["E-Mail-Versand (SMTP)", "mail-card", "mailserver absender testmail postausgang", "E-Mail-Versand"],
     ["Admin-Passwort und Zugriff von außen", "zugriff-card", "login kennwort ändern zweiter faktor totp verwaltung internet netze administrator weboberfläche", "Anmeldung und Zugriff"],
     ["Zugriff für KI-Assistenten (MCP)", "mcp-card", "claude ki assistent schnittstelle api schlüssel token model context protocol", "Zugriff für KI-Assistenten"],

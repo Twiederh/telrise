@@ -18,6 +18,7 @@ from flask import jsonify, request
 
 import agent
 import auth
+import sprachen
 import traefik_dyn
 
 # Nur Anzeige: setzt der Haken nach dem Zertifikat (anlage_asterisk.gateway_namen_setzen); WHISPER_URL das Modul abschrift
@@ -120,8 +121,8 @@ def testmail_senden(an: str) -> None:
         raise ValueError("Kein Mailserver eingetragen.")
     msg = EmailMessage()
     msg["From"] = os.environ.get("VM_SMTP_FROM", "").strip() or user or f"anlage@{host}"
-    msg["To"], msg["Subject"] = an, "Testmail der Telefonanlage"
-    msg.set_content("Der E-Mail-Versand der Telefonanlage funktioniert.\n")
+    msg["To"], msg["Subject"] = an, sprachen.mail("Testmail der Telefonanlage")
+    msg.set_content(sprachen.mail("Der E-Mail-Versand der Telefonanlage funktioniert.\n"))
     port = int(os.environ.get("VM_SMTP_PORT", "587") or 587)
     with (smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as smtp:
         if port != 465:

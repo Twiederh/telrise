@@ -19,6 +19,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
+import sprachen
 from lampe import Lampe
 from waehlplan import text
 
@@ -269,7 +270,7 @@ class Halten:
         # Der Timeout ist nur die Absicherung, faellig() beendet den Anruf vorher
         self.ami.action("Originate", Channel=f"PJSIP/{g.nummer}@kamailio", ChannelId=kennung, Async="true",
                         Context="hinweis-ruf", Exten="s", Priority="1", Timeout=str(int(RUFDAUER * 1000) + 5000),
-                        CallerID=f'"Gehalten: {text(wer)}" <*8>',
+                        CallerID=f'"{sprachen.text(sprachen.anlage(), "Gehalten: {0}", text(wer))}" <*8>',
                         Variable=variablen)
 
     def _ruf_beenden(self, nummer: str) -> None:

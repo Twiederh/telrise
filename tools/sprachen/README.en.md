@@ -24,6 +24,19 @@ That is all; the language appears in the selection by itself.
 Write them in German. `python3 tools/sprachen/auslesen.py` shows what is missing in the dictionaries; add it as above.
 `null` as a translation means "not a text of the interface" and goes into `ausnahmen.json` for all languages.
 
+## E-mails, phones, logs
+
+The language of e-mails is set in the card "Language of e-mails and phones" (Settings tab, with CME the Softphone tab).
+Pages on Cisco phones follow the phone's own menu language. Another language additionally needs:
+
+| File | Used for |
+|---|---|
+| `asterisk/sprachen/<code>.json` | Voicemail and fax e-mails |
+| `recorder/sprachen/<code>.json` | Call recording e-mails |
+| `static/protokolle/<code>.json` | Logs under "Services and updates" (the containers write German) |
+| `ANTWORT` in `protokoll.py` | Language of the AI minutes |
+| `EN` in `push-relay/oberflaeche_seite.py` | Page of the central push service |
+
 ## iPhone and Mac app
 
 Texts are German in the source code, translations are in `softphone/Shared/Localizable.xcstrings`. After building,

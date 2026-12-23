@@ -32,6 +32,7 @@ from pathlib import Path
 
 from flask import jsonify, request, send_file
 
+import sprachen
 from db import open_db
 
 BASE = Path(__file__).resolve().parent
@@ -404,8 +405,8 @@ def send_mail(to: list[str], subject: str, text: str) -> None:
     if not host or not user or not to:
         raise JitsiError("E-Mail-Versand ist nicht eingerichtet (VM_SMTP_HOST, VM_SMTP_USER).")
     msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = sender, ", ".join(to), subject
-    msg.set_content(text)
+    msg["From"], msg["To"], msg["Subject"] = sender, ", ".join(to), sprachen.mail(subject)
+    msg.set_content(sprachen.mail(text))
     port = int(os.environ.get("VM_SMTP_PORT", "587") or 587)
     with (smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as s:
         if port != 465:

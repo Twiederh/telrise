@@ -343,6 +343,16 @@ def register(app, an) -> dict:
         zustand["tls_fehler"] = meldung
         return t
 
+    def telefonsprache(name: str) -> str:
+        """Menüsprache eines Telefons als Kürzel (Template, sonst die gemeinsame) für die Seiten am Display"""
+        doc = db.get("cisco", {})
+        c = (app.config["PHONEAPP_MOBILE"]["mobiles"]().get(name) or {}).get("cisco") or {}
+        t = next((t for t in doc.get("templates", []) if t["id"] == c.get("template")), {})
+        code = t.get("sprache") if t.get("sprache") in cisco_templates.sprachen(doc) else sprache()[1]
+        return str(code)[:2].lower()
+
+    app.config["CISCO_SPRACHE"] = telefonsprache
+
     def umgebung(regeln=True) -> dict:
         doc = db.get("cisco", {})
         server = [s["host"] for s in an.redundanz.server()] if an.redundanz else []

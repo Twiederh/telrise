@@ -1085,6 +1085,7 @@ async function api(path, opts = {}) {
   load();
   if (window.domainKarte) window.domainKarte(document.getElementById("domain-card"));
   if (window.chatKarte) window.chatKarte(document.getElementById("chat-card"), true);
+  if (window.spracheKarte) window.spracheKarte(document.getElementById("sprache-card"));
   // Anmeldungen auffrischen, solange niemand ein Formular offen hat. Meldet sich gerade eine Leitung an, öfter.
   let takt = 0;
   setInterval(() => {
