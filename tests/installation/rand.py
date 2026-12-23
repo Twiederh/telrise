@@ -154,7 +154,7 @@ def i17_installieren():
     dyn = ZIEL / "wg" / "rand" / "traefik" / "telrise.yml"
     pruefe(warten(lambda: dyn.exists() and "certificates" in dyn.read_text(), 120), f"{dyn} ohne Zertifikat")
     t = json.loads(dyn.read_text())
-    pruefe(set(t["http"]["routers"]) == {"rand-app", "rand-acme"}
+    pruefe(set(t["http"]["routers"]) == {"rand-app", "rand-acme", "rand-zeuge"}
            and t["http"]["services"]["rand-zentrale"]["loadBalancer"]["servers"] == [{"url": k["zentrale_url"]}],
            f"Router am Rand: {t['http']['routers']}")
     pruefe(oct(dyn.stat().st_mode & 0o777) == "0o600", f"{dyn}: Rechte {oct(dyn.stat().st_mode & 0o777)}")
