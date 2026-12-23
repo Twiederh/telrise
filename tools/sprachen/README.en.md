@@ -24,6 +24,11 @@ That is all; the language appears in the selection by itself.
 Write them in German. `python3 tools/sprachen/auslesen.py` shows what is missing in the dictionaries; add it as above.
 `null` as a translation means "not a text of the interface" and goes into `ausnahmen.json` for all languages.
 
+## iPhone and Mac app
+
+Texts are German in the source code, translations are in `softphone/Shared/Localizable.xcstrings`. After building,
+`python3 tools/sprachen/apps.py > neu.json` shows what is missing; `python3 tools/sprachen/apps.py en --eintragen neu.json` adds it.
+
 ## Notation
 
 - `{0}`, `{1}` … are inserted values; their order may change.
