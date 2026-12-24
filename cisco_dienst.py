@@ -157,15 +157,18 @@ class Dienst:
                 p = wurzel / f"{m.group(1)}{m.group(2).upper()}{m.group(3)}"
         return p if p.is_file() else None
 
-    def telefondienst(self, pfad: str, adresse: str, host: str, anmeldung: str = "") -> tuple[int, dict, bytes]:
+    def telefondienst(self, pfad: str, adresse: str, host: str, anmeldung: str = "",
+                      inhalt: bytes | None = None) -> tuple[int, dict, bytes]:
         """/ipphone/… (Voicemail, Aufnahme, Telefonbuch am Display) an telrise weiterreichen; Adresse des Telefons in
         X-Telrise-Telefon. Wo telrise lauscht, steht in .telefondienst."""
         try:
             ziel, port = (self.ordner / TELEFONDIENST).read_text().strip().rsplit(":", 1)
             c = http.client.HTTPConnection(ziel, int(port), timeout=8)
             try:
-                c.request("GET", pfad, headers={"Host": host or f"{self.host}:{self.http_port}", "X-Telrise-Telefon": adresse,
-                                                 **({"Authorization": anmeldung} if anmeldung else {})})
+                c.request("GET" if inhalt is None else "POST", pfad, body=inhalt,
+                          headers={"Host": host or f"{self.host}:{self.http_port}", "X-Telrise-Telefon": adresse,
+                                                 **({"Authorization": anmeldung} if anmeldung else {}),
+                                                 **({"Content-Type": "application/xml"} if inhalt is not None else {})})
                 r = c.getresponse()
                 body = r.read(1_000_000)
                 return r.status, {k: r.headers[k] for k in WEITER if r.headers.get(k)}, body
@@ -474,10 +477,14 @@ class Dienst:
                     dienst._protokoll("uds", self.client_address[0], type(e).__name__, 0)
 
             def do_GET(self):
-                pfad = self.path
+                pfad, inhalt = self.path, None
+                if self.command == "POST" and pfad == "/cucm-uds/private/users":     # Sammelabfrage im Verzeichnis
+                    laenge = self.headers.get("Content-Length", "")
+                    if laenge.isdigit() and len(laenge) < 6 and int(laenge) <= 65536:
+                        inhalt = self.rfile.read(int(laenge))
                 if pfad.startswith("/cucm-uds/"):
                     status, kopf, body = dienst.telefondienst("/ipphone/uds/" + pfad[len("/cucm-uds/"):], self.client_address[0],
-                                                              self.headers.get("Host", ""), self.headers.get("Authorization", ""))
+                                                              self.headers.get("Host", ""), self.headers.get("Authorization", ""), inhalt)
                 elif urlsplit(pfad).path.rstrip("/") == "/ssosp/ws/public/singleSignOn":
                     status, kopf, body = 200, {"Content-Type": "text/xml; charset=UTF-8"}, KEIN_SSO
                 else:                       # emservice, ccmcip: gibt es hier nicht
@@ -486,7 +493,7 @@ class Dienst:
                 for k, v in kopf.items():
                     self.send_header(k, v)
                 self.send_header("Content-Length", str(len(body)))
-                if self.command != "GET":   # den Inhalt der Anfrage liest niemand
+                if self.command != "GET" and inhalt is None:   # den Inhalt der Anfrage liest niemand
                     self.send_header("Connection", "close")
                     self.close_connection = True
                 self.end_headers()

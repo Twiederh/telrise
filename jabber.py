@@ -8,7 +8,7 @@ Benutzername ist die E-Mail-Adresse des Benutzers, dem die Nummer des Geräts ge
 Kennwort immer das des Geräts. Hat ein Benutzer mehrere Jabber, entscheidet das Kennwort, welches Gerät gemeint ist.
 Antworten wie die der CME (Version 10.5.1: ohne OAuth und SSO).
 
-Verzeichnis (/cucm-uds/users?name=…): die nicht gesperrten Benutzer mit Nummer aus dem Tab Benutzer, mit den Angaben, die der
+Verzeichnis (/cucm-uds/users?name=…, Sammelabfrage POST /cucm-uds/private/users): die nicht gesperrten Benutzer mit Nummer aus dem Tab Benutzer, mit den Angaben, die der
 Abgleich mit dem AD mitbringt (adsync.VERZEICHNIS). Nur mit den Zugangsdaten eines Jabber-Geräts.
 Noch nicht dabei: Voicemail, Chat und Präsenz.
 """
@@ -21,6 +21,7 @@ import re
 import threading
 import time
 from urllib.parse import quote
+from xml.etree import ElementTree
 from xml.sax.saxutils import escape, quoteattr
 
 from flask import Response, request
@@ -86,6 +87,28 @@ def suchen(eintraege: list[dict], args) -> list[dict]:
     fragen = [(k.lower(), v.strip().lower()) for k, v in args.items()
               if k.lower() in ("name", "first", "last", "username", "number", "phone", "phonenumber", "email", "directoryuri") and v.strip()]
     return [e for e in eintraege if all(passt(e, k, w) for k, w in fragen)] if fragen else []
+
+
+def sammelabfrage(eintraege: list[dict], roh: bytes) -> list[dict] | None:
+    """POST private/users: <users bulkSearch="userName|number|email|directoryUri|…">, je Wert ein Element. Leer = Jabber prüft
+    nur Anmeldung und ob es die Abfrage gibt. None: nicht lesbar. Der gesuchte Wert steht in der Antwort so, wie Jabber ihn
+    schrieb, sonst ordnet es sie nicht zu."""
+    if b"<!" in roh:                             # keine DTD, keine Entitäten
+        return None
+    try:
+        wurzel = ElementTree.fromstring(roh)
+    except ElementTree.ParseError:
+        return None
+    art = (wurzel.get("bulkSearch") or "").lower()
+    feld = {"username": "userName", "number": "phoneNumber", "email": "email", "directoryuri": "directoryUri", "msuri": "msUri"}.get(art)
+    if feld is None:
+        return None
+    aus = []
+    for el in list(wurzel)[:200]:
+        wert = "".join(el.itertext()).strip()
+        for e in suchen(eintraege, {"number" if art == "number" else "username" if art == "username" else "email": wert})[:1]:
+            aus.append({**e, feld: wert})
+    return aus
 
 
 def dateien() -> dict[str, str]:
@@ -188,6 +211,20 @@ def register(app, an) -> None:
 
     def basis() -> str:
         return f"https://{host()}:8443/cucm-uds"
+
+    @app.post("/ipphone/uds/private/users")
+    def jabber_uds_sammel():
+        if request.environ.get("cme.phone") != "1" or not getattr(an, "geheim", None):
+            return Response("Not found", 404, content_type="text/plain")
+        if pruefen(None) is None:
+            return nein()
+        if (request.content_length or 0) > 65536:
+            return Response("Too large", 413, content_type="text/plain")
+        teil = sammelabfrage(verzeichnis(an.db), request.get_data())
+        if teil is None:
+            return Response("Bad request", 400, content_type="text/plain")
+        return xml(f"<users uri={quoteattr(basis() + '/private/users')} version=\"{VERSION}\" start=\"0\" requestedCount=\"{len(teil)}\" "
+                   f"returnedCount=\"{len(teil)}\" totalCount=\"{len(teil)}\">" + "".join(map(eintrag, teil)) + "</users>")
 
     @app.get("/ipphone/uds/<path:weg>")
     def jabber_uds(weg):
