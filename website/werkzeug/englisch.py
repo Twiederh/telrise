@@ -16,6 +16,7 @@ SEITEN = {"": "en", "leistungsmerkmale": "en/features", "anforderungen": "en/req
           "datenschutz": "en/privacy", "impressum": "en/legal-notice", "kontakt": "en/contact"}
 BLOG = "https://thowiecon.de/projekt.php?slug=freeware-open-source-telefonanlage"
 BLOG_EN = "https://thowiecon.de/projekt.php?slug=free-open-source-phone-system"
+STORE, STORE_EN = "https://apps.apple.com/de/", "https://apps.apple.com/us/"
 
 # Diese Tags gehören zum Text, alle übrigen trennen ihn
 INNEN = r'<a [^>]*>|</a>|<span class="mono">|</span>|<b>|</b>|<br>'
@@ -91,6 +92,8 @@ def seite(de, en, texte):
             return f'{m[1]}="{posixpath.relpath(de or ".", en)}/"'
         if ziel == BLOG:
             return f'{m[1]}="{BLOG_EN}"'
+        if ziel.startswith(STORE):
+            return f'{m[1]}="{ziel.replace(STORE, STORE_EN)}"'
         if re.match(r"https?:|mailto:|#", ziel):
             return m[0]
         pfad, rest = re.match(r"([^?#]*)(.*)", ziel).groups()
