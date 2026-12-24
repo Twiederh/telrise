@@ -38,6 +38,8 @@ RE_LOCALE_COP = re.compile(r"^(?:cm|po)-locale-([a-z]{2})_([A-Z]{2})-[A-Za-z0-9_
 # Kennung in Ciscos Liste -> Headset (aus HeadsetConfigTemplate.json im Paket 4-0-0001-1)
 HEADSET_NAME = {"7up": "320", "7up-ms": "320 MS", "ddp": "520, 530", "md": "560 (561, 562)", "crush": "720 (721, 722)",
                 "crush-ms": "720 MS (721, 722)", "sk": "730", "dongle": "USB HD Adapter"}
+# Töne aller Länder (…/tftp/<land>/g3-tones.xml, g4-tones.xml), dazu Ansagetöne für den CUCM, die hier niemand braucht
+RE_TOENE_COP = re.compile(r"^cm-locale-combined_network-[A-Za-z0-9_.\-]+\.cop\.(?:sgn|sha512)$")
 RE_JAR = re.compile(r"^[A-Za-z0-9_.\-]{1,64}\.jar$")
 MAX_LOCALE = 150 * 1024 * 1024
 MAX_COP = 600 * 1024 * 1024             # das ganze Paket entpackt, benutzt werden nur die .jar der Telefone
@@ -488,7 +490,51 @@ def register(app, ctx: dict) -> None:
         for a in auswahl:
             if a["code"] in installiert:
                 a["paket"], a["dateien"] = installiert[a["code"]].get("paket", ""), installiert[a["code"]].get("dateien", 0)
-        return {"sprache": code, "ordner": ordnername, "auswahl": auswahl}
+        laender = sorted(p.name[6:] for p in ordner().glob("Toene_*") if (p / "g3-tones.xml").is_file())
+        land = x.get("toene") or ""
+        return {"sprache": code, "ordner": ordnername, "auswahl": auswahl,
+                "toene": {"land": land if land in laender else "", "laender": laender, "paket": x.get("toene_paket", "") if laender else ""}}
+
+    def toene_installieren(stream, name: str) -> int:
+        """Töne aller Länder aus dem Paket; ersetzt die vorigen. Gibt die Zahl der Länder zurück"""
+        o = ordner()
+        o.mkdir(parents=True, exist_ok=True)
+        stage = Path(tempfile.mkdtemp(prefix=".toene-", dir=str(o)))
+        try:
+            paket, neu = stage / "paket.tar", stage / "neu"
+            neu.mkdir()
+            with open(paket, "wb") as aus:
+                shutil.copyfileobj(stream, aus, 1 << 20)
+            try:
+                cop_auspacken(paket)
+                with tarfile.open(paket, "r:*") as tar:
+                    for t in tar:
+                        teile = t.name.split("/")
+                        if not t.isfile() or t.size > 100_000 or len(teile) < 3 or teile[-3] != "tftp" \
+                                or teile[-1] not in ("g3-tones.xml", "g4-tones.xml") or not re.fullmatch(r"[A-Za-z_]{2,40}", teile[-2]):
+                            continue
+                        ziel = neu / f"Toene_{teile[-2].lower()}"
+                        ziel.mkdir(mode=0o755, exist_ok=True)
+                        (ziel / teile[-1]).write_bytes(tar.extractfile(t).read())
+                        os.chmod(ziel / teile[-1], 0o644)
+            except (tarfile.TarError, OSError, EOFError, zlib.error):
+                raise AppError("Kein gültiges Sprachpaket.") from None
+            laender = [p for p in neu.iterdir() if (p / "g3-tones.xml").is_file()]
+            if not laender:
+                raise AppError("Im Paket sind keine Töne.")
+            with sperre:
+                for p in o.glob("Toene_*"):
+                    if p.is_dir() and not p.is_symlink():
+                        shutil.rmtree(p)
+                for p in laender:
+                    os.replace(p, o / p.name)
+                x = doc()
+                x["toene_paket"] = name
+                db.put("cisco", x)
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+        print(f"Cisco: Töne von {len(laender)} Ländern installiert", flush=True)
+        return len(laender)
 
     def alle_neu_starten() -> None:
         neustart(n for n, g in geraete().items() if g.get("cisco"))
@@ -503,9 +549,14 @@ def register(app, ctx: dict) -> None:
         code = str(d.get("sprache") or "")
         if code not in (a["code"] for a in sprache_stand()["auswahl"]):
             raise AppError("Diese Sprache ist nicht installiert.")
+        land = d.get("toene")
+        if land is not None and land != "" and land not in sprache_stand()["toene"]["laender"]:
+            raise AppError("Für dieses Land sind keine Töne installiert.")
         with sperre:
             x = doc()
             x["sprache"] = code
+            if land is not None:
+                x["toene"] = land
             db.put("cisco", x)
         dateien_neu()
         if d.get("neustart"):
@@ -518,6 +569,10 @@ def register(app, ctx: dict) -> None:
         if f is None or not f.filename:
             raise AppError("Keine Datei gewählt.")
         name = Path(f.filename).name
+        if RE_TOENE_COP.match(name):
+            n = toene_installieren(f.stream, name)
+            dateien_neu()
+            return jsonify(ok=True, laender=n, **sprache_stand())
         m = RE_LOCALE.match(name) or RE_LOCALE_COP.match(name)
         if not m:
             raise AppError("Ein Sprachpaket von Cisco, z. B. po-locale-de_DE-14.3.1.5000-1.cop.sha512 oder "

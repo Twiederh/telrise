@@ -124,6 +124,28 @@ s, j = hoch("/api/cisco/sprache", {"file": (io.BytesIO(locale_cop()), "po-locale
 check(s == 200 and j["dateien"] == 1 and [p.name for p in (CD / "SIP_Italian_Italy").iterdir()] == ["be-sip.jar"], f"COP-Sprachpaket {j}")
 s, j = hoch("/api/cisco/sprache", {"file": (io.BytesIO(b"nix" * 99), "po-locale-it_IT-14.3.1.5000-1.cop.sgn")})
 check(s == 400 and (CD / "SIP_Italian_Italy" / "be-sip.jar").exists(), f"kaputtes COP abgelehnt {j}")
+# Töne anderer Länder (combined_network)
+def toene_cop(laender):
+    b, aussen = io.BytesIO(), io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w") as t:
+        for l in laender:
+            for n in ("g3-tones.xml", "g4-tones.xml", "AnnRingBack.alaw.wav"):
+                i = tarfile.TarInfo(f"usr/local/cm/tftp/{l}/{n}"); i.size = 8; t.addfile(i, io.BytesIO(b"<tones/>"))
+    with tarfile.open(fileobj=aussen, mode="w:gz") as t:
+        i = tarfile.TarInfo("x.tar"); i.size = len(b.getvalue()); t.addfile(i, io.BytesIO(b.getvalue()))
+    return b"SIGNATUR" * 40 + aussen.getvalue()
+COMB = "cm-locale-combined_network-15.0.1.3000-1.cop.sha512"
+s, j = hoch("/api/cisco/sprache", {"file": (io.BytesIO(toene_cop(["austria", "italy"])), COMB)})
+check(s == 200 and j["laender"] == 2 and j["toene"] == {"land": "", "laender": ["austria", "italy"], "paket": COMB}, f"Töne installiert {j}")
+check(sorted(p.name for p in (CD / "Toene_austria").iterdir()) == ["g3-tones.xml", "g4-tones.xml"], "nur die Töne der Telefone")
+s, j = api("put", "/api/cisco/sprache", json={"sprache": "fr_FR", "toene": "austria"})
+check(s == 200 and re.search(r"<networkLocale>Toene_austria</networkLocale>\n<networkLocaleInfo>\n<name>Toene_austria</name>\n<version>1\.0\.\d+\.\d+-1</version>", d45.read_text()), "Telefondatei nennt Österreich")
+s, j = api("put", "/api/cisco/sprache", json={"sprache": "fr_FR"})
+check(j["toene"]["land"] == "austria", "Land bleibt beim Ändern der Sprache")
+s, j = api("put", "/api/cisco/sprache", json={"sprache": "fr_FR", "toene": "../x"})
+check(s == 400, "unbekanntes Land abgelehnt")
+s, j = hoch("/api/cisco/sprache", {"file": (io.BytesIO(toene_cop(["italy"])), COMB)})
+check(s == 200 and j["toene"]["land"] == "" and not (CD / "Toene_austria").exists() and "<networkLocale>SIP_Germany</networkLocale>" in d45.read_text(), "Land nicht mehr im Paket: deutsche Töne")
 s, j = api("delete", "/api/cisco/sprache/it_IT")
 check(s == 200, "COP-Sprachpaket gelöscht")
 s, j = api("delete", "/api/cisco/sprache/fr_FR")

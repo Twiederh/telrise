@@ -202,6 +202,20 @@
   }
 
   // ---------------- Sprache der Telefone ----------------
+  // Länder im Paket combined_network -> Kürzel; den Namen in der Sprache der Seite kennt der Browser
+  const LAND = Object.fromEntries(`algeria DZ argentina AR australia AU austria AT bahrain BH belgium BE brazil BR bulgaria BG canada CA chile CL
+    china CN colombia CO croatia HR cyprus CY czech_republic CZ denmark DK egypt EG estonia EE finland FI france FR germany DE ghana GH greece GR
+    hong_kong HK hungary HU iceland IS india IN indonesia ID iraq IQ ireland IE israel IL italy IT japan JP jordan JO kenya KE korea_republic KR
+    kuwait KW latvia LV lebanon LB lithuania LT luxembourg LU malaysia MY mauritania MR mexico MX morocco MA nepal NP netherlands NL new_zealand NZ
+    nigeria NG norway NO oman OM pakistan PK panama PA peru PE philippines PH poland PL portugal PT qatar QA republic_of_montenegro ME
+    republic_of_serbia RS romania RO russian_federation RU saudi_arabia SA singapore SG slovakia SK slovenia SI south_africa ZA spain ES sudan SD
+    sweden SE switzerland CH taiwan TW thailand TH tunisia TN turkey TR turkiye TR ukraine UA united_arab_emirates AE united_kingdom GB
+    venezuela VE vietnam VN yemen YE zimbabwe ZW`.trim().split(/\s+/).reduce((a, x, i, l) => (i % 2 ? a : [...a, [x, l[i + 1]]]), []));
+  function landName(l) {
+    try { if (LAND[l]) return new Intl.DisplayNames([document.documentElement.lang || "de"], { type: "region" }).of(LAND[l]); } catch (e) { /* älterer Browser */ }
+    return l.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+  }
+
   function renderSprache() {
     const k = $("#cisco-sprache-card");
     if (!S) { k.innerHTML = `<h2>Sprache der Telefone</h2><div class="body muted">Lädt …</div>`; return; }
@@ -210,10 +224,13 @@
     k.innerHTML = `<h2>Sprache der Telefone</h2>
       <div class="body"><div class="hint">Menüs und Texte der Telefone. Die Sprache kommt aus einem Sprachpaket von Cisco, am besten dem für den CUCM
         (<span class="mono">po-locale-de_DE-….cop.sha512</span> oder <span class="mono">cm-locale-…</span>). Das für CME (<span class="mono">CME-locale-de_DE-German_Germany-….tar</span>) geht auch, nur nehmen die 79xx neuere davon nicht an; telrise legt die Dateien im Ordner
-        <span class="mono">SIP_&lt;Sprache&gt;</span> ab und trägt die Sprache in alle Telefondateien ein. Töne (Freizeichen, Besetzt) bleiben deutsch.
-        Englisch ist in den Telefonen eingebaut.</div>
+        <span class="mono">SIP_&lt;Sprache&gt;</span> ab und trägt die Sprache in alle Telefondateien ein. Englisch ist in den Telefonen eingebaut.
+        Töne (Freizeichen, Besetzt) sind ab Werk deutsch; andere Länder bringt das Paket <span class="mono">cm-locale-combined_network-….cop.sha512</span> mit, hochladen im selben Feld.</div>
         <form id="f-csprache" class="geraet"><div class="row">
           <div><label>Sprache</label><select name="sprache">${S.auswahl.map(a => `<option value="${esc(a.code)}" ${a.code === S.sprache ? "selected" : ""}>${esc(a.code)} ${esc(a.name.replace(/_/g, " "))}${a.eingebaut ? " (eingebaut)" : a.installiert ? "" : " (Paket fehlt)"}</option>`).join("")}</select></div>
+          <div><label>Töne</label><select name="toene"><option value="">Deutschland (eingebaut)</option>${S.toene.laender.map(l => [l, landName(l)]).sort((a, b) => a[1].localeCompare(b[1]))
+            .map(([l, n]) => `<option value="${esc(l)}" ${l === S.toene.land ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+            ${S.toene.paket ? `<div class="hint mono" style="font-size:12px">${esc(S.toene.paket)}</div>` : ""}</div>
           <div><label>&nbsp;</label><label class="check"><input type="checkbox" name="neustart"> Alle Cisco-Telefone neu starten</label></div></div>
           <div class="actions"><button class="primary" type="submit">Übernehmen</button></div><div class="msg"></div></form></div>
       <table><thead><tr><th>Sprache</th><th>Ordner</th><th>Paket</th><th>Dateien</th><th></th></tr></thead><tbody>
@@ -356,7 +373,7 @@
           return;
         }
       } else if (f.id === "f-csprache") {
-        r = await api("/api/cisco/sprache", { method: "PUT", body: JSON.stringify({ sprache: f.sprache.value, neustart: f.neustart.checked }) });
+        r = await api("/api/cisco/sprache", { method: "PUT", body: JSON.stringify({ sprache: f.sprache.value, toene: f.toene.value, neustart: f.neustart.checked }) });
         if (r.ok) { S = r; renderSprache(); await laden(["konfig"]); showMsg($("#f-csprache .msg"), true, "Übernommen."); return; }
       } else if (f.id === "f-csprache-hoch") {
         const d = new FormData();
@@ -364,7 +381,7 @@
         if (f.setzen.checked) d.append("setzen", "1");
         if (f.neustart.checked) d.append("neustart", "1");
         r = await hochladen("/api/cisco/sprache", d, msg);
-        if (r.ok) { S = r; renderSprache(); await laden(["konfig"]); showMsg($("#f-csprache-hoch .msg"), true, `${r.dateien} Sprachdateien installiert.`); return; }
+        if (r.ok) { S = r; renderSprache(); await laden(["konfig"]); showMsg($("#f-csprache-hoch .msg"), true, r.laender ? `Töne von ${r.laender} Ländern installiert.` : `${r.dateien} Sprachdateien installiert.`); return; }
       } else if (f.id === "f-cfw-hoch") {
         let n = 0;
         for (const datei of f.datei.files) {

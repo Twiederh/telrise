@@ -229,11 +229,19 @@ def hochladen(ordner: Path, name: str, stream, sperre=None, fertig_fn=None) -> l
 _jar_crc: dict[tuple, int] = {}
 
 
-def sprachstand(ordner: Path, name: str) -> str:
+def toene(ordner: Path, land: str | None) -> tuple[str, str] | None:
+    """(Ordner, Stand) der Töne eines Landes aus dem Paket combined_network, None = die eingebauten deutschen"""
+    name = f"Toene_{land}"
+    if not land or not re.fullmatch(r"[a-z_]{2,40}", land) or not (ordner / name / "g3-tones.xml").is_file():
+        return None
+    return name, sprachstand(ordner, name, "*-tones.xml")
+
+
+def sprachstand(ordner: Path, name: str, muster: str = "*.jar") -> str:
     """Stand der Sprachdateien eines Ordners wie bei Cisco geschrieben (1.0.<n>.<n>-1), "" = keine. Aus dem Inhalt, damit
     beide Server der Redundanz denselben nennen."""
     crc = 0
-    for p in sorted((ordner / name).glob("*.jar")):
+    for p in sorted((ordner / name).glob(muster)):
         try:
             st = p.stat()
             k = (str(p), st.st_size, st.st_mtime_ns)
@@ -407,7 +415,7 @@ def register(app, an) -> dict:
         server = [s["host"] for s in an.redundanz.server()] if an.redundanz else []
         return {"host": server[0] if server else os.environ.get("VM_HOST_IP", "").strip(), "host2": server[1] if server else "", "tz": os.environ.get("TZ", ""),
                 "templates": cisco_templates.umgebung(doc, cisco_dir()),
-                "firmware": firmware(), "sprache": sprache(), "sprachstand": functools.partial(sprachstand, cisco_dir()), "verwalter": doc.get("verwalter", ""), "kurzwahl": doc.get("kurzwahl", {}),
+                "firmware": firmware(), "sprache": sprache(), "sprachstand": functools.partial(sprachstand, cisco_dir()), "toene": toene(cisco_dir(), doc.get("toene")), "verwalter": doc.get("verwalter", ""), "kurzwahl": doc.get("kurzwahl", {}),
                 "softkeys": cisco_softkeys.umgebung(doc), "tasten": cisco_tasten.umgebung(doc),
                 "itl": functools.partial(telefon_tls.itl, t) if (t := tls()) else None,
                 "regeln": doc.get("anpassungen", {}) if regeln else None}
