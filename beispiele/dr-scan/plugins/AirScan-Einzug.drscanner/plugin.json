@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "org.telrise.airscan-einzug",
+  "name": "AirScan (Einzug)",
+  "nameEn": "AirScan (feeder)",
+  "version": "1.0",
+  "type": "escl",
+  "feeder": true,
+  "duplex": true,
+  "discovery": { "service": "_uscans._tcp" }
+}

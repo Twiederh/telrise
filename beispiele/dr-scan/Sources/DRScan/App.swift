@@ -4,7 +4,7 @@ import SwiftUI
     // Bewusst nicht async: Sonst liefe die Oberfläche in einem Auftrag der Haupt-Warteschlange und alle weiteren kämen nie dran.
     static func main() {
         let a = Array(CommandLine.arguments.dropFirst())
-        if let b = a.first, ["--scan", "--epson", "--info", "--datei", "--suche", "--paperless", "--fax"].contains(b) {
+        if let b = a.first, ["--scan", "--epson", "--plugin", "--info", "--datei", "--suche", "--paperless", "--fax"].contains(b) {
             Task { await Befehlszeile.lauf(a); exit(0) }
             dispatchMain()
         }
@@ -21,6 +21,8 @@ import SwiftUI
         let anmeldung = e?.eventID == kAEOpenApplication && e?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         leiste.start(fensterZeigen: !anmeldung)
     }
+    /// Doppelklick auf ein Plugin im Finder
+    func application(_ a: NSApplication, open urls: [URL]) { DispatchQueue.main.async { for u in urls where u.pathExtension == "drscanner" { Plugins.aktuell.importieren(u) } } }
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { leiste.fensterOeffnen(); return false }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
@@ -64,6 +66,7 @@ struct Befehle: Commands {
 struct Hauptansicht: View {
     @EnvironmentObject var suche: Suche
     @EnvironmentObject var modell: Modell
+    @ObservedObject private var plugins = Plugins.aktuell
     @State private var adresseZeigen = false
     @State private var neueAdresse = ""
     @State private var leerenFragen = false
@@ -137,16 +140,14 @@ struct Hauptansicht: View {
                     Text(T("Graustufen", "Greyscale")).tag(ScanAuftrag.Farbe.grau)
                     Text(T("Schwarzweiß", "Black and white")).tag(ScanAuftrag.Farbe.sw)
                 }
-                Picker(T("Auflösung", "Resolution"), selection: $modell.dpi) { ForEach([200, 300, 600], id: \.self) { Text("\($0) dpi").tag($0) } }
+                Picker(T("Auflösung", "Resolution"), selection: $modell.dpi) { ForEach(suche.geraet.aufloesungen.contains(modell.dpi) ? suche.geraet.aufloesungen : (suche.geraet.aufloesungen + [modell.dpi]).sorted(), id: \.self) { Text("\($0) dpi").tag($0) } }
                 Picker(T("Papier", "Paper"), selection: $modell.format) { ForEach(Format.allCases) { Text($0.titel).tag($0) } }
                 Section {
-                    if !suche.geraet.glas {
-                        Toggle(T("Beidseitig", "Both sides"), isOn: $modell.beidseitig)
-                        Toggle(T("Leere Seiten entfernen", "Remove blank pages"), isOn: $modell.leereWeg)
-                    }
+                    if suche.geraet.beidseitig { Toggle(T("Beidseitig", "Both sides"), isOn: $modell.beidseitig) }
+                    if !suche.geraet.glas { Toggle(T("Leere Seiten entfernen", "Remove blank pages"), isOn: $modell.leereWeg) }
                     Toggle(T("Automatisch ausrichten", "Straighten automatically"), isOn: $modell.gerade)
                     Toggle(T("Text erkennen (durchsuchbares PDF)", "Recognise text (searchable PDF)"), isOn: $modell.text)
-                    if !suche.geraet.glas { Toggle(T("Doppeleinzug erkennen", "Detect double feeds"), isOn: $modell.doppel) }
+                    if suche.geraet.doppeleinzug { Toggle(T("Doppeleinzug erkennen", "Detect double feeds"), isOn: $modell.doppel) }
                 }
             }
             .formStyle(.grouped).disabled(modell.laeuft)
@@ -174,7 +175,9 @@ struct Hauptansicht: View {
             Circle().fill(farbe).frame(width: 10, height: 10)
             VStack(alignment: .leading) {
                 Menu {
-                    Picker(T("Scanner", "Scanner"), selection: Binding(get: { suche.geraet }, set: { suche.waehlen($0) })) { Text("Canon DR-C225W").tag(Geraet.canon); Text(T("Epson (Vorlagenglas)", "Epson (flatbed)")).tag(Geraet.epson) }.pickerStyle(.inline)
+                    Picker(T("Scanner", "Scanner"), selection: Binding(get: { suche.geraet }, set: { suche.waehlen($0) })) { ForEach(plugins.geraete) { Text($0.name).tag($0) } }.pickerStyle(.inline)
+                    Divider()
+                    Button(T("Plugin importieren …", "Import plugin …")) { plugins.waehlen() }
                 } label: { Text(suche.modell.isEmpty ? suche.geraet.titel : suche.modell).font(.headline).lineLimit(1) }
                     .menuStyle(.borderlessButton).fixedSize().disabled(modell.laeuft)
                 Text(lage).font(.caption).foregroundStyle(.secondary)

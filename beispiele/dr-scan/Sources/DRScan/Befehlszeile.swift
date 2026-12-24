@@ -14,6 +14,23 @@ enum Befehlszeile {
                     if case .bereit(let p) = await s.zustand { print("gefunden:", await s.modell, await s.adresse, "Papier:", p); return }
                 }
                 print("nicht gefunden")
+            case "--plugin" where a.count > 1:   // --plugin <Ordner.drscanner> [Adresse] [ziel.pdf]: Plugin prüfen, ohne es zu importieren
+                let p = try Plugin.lesen(URL(fileURLWithPath: a[1])), g = p.geraet
+                print("Plugin:", p.id, p.name, p.version, "Glas:", g.glas, "beidseitig:", g.beidseitig, g.aufloesungen, "Unterschrift:", p.programm.map { Plugin.unterschrift($0) ?? "keine" } ?? "ohne Programm")
+                var ort = a.count > 2 ? a[2] : ""
+                if ort.isEmpty, g.suchtSelbst, let u = p.programm { ort = await PluginScanner(programm: u, adresse: "").finden() ?? "" }
+                else if ort.isEmpty { ort = await Suche.finden(g) ?? "" }
+                print("Adresse:", ort); guard !ort.isEmpty else { return }
+                let q = g.quelle(ort)
+                print(try await q.modell(frist: 5, versuche: 1), "| Papier:", try await q.papierLiegt(versuche: 1))
+                guard a.count > 3 else { return }
+                var s = ScanAuftrag(); s.beidseitig = g.beidseitig; s.doppeleinzug = g.doppeleinzug
+                if a.contains("grau") { s.farbe = .grau }
+                var fertig: [Seite] = []
+                let auftrag = Task { [s] in try await q.scannen(s) { r in print("Seite", r.jpeg.count, "Byte", r.rueckseite ? "Rückseite" : "Vorderseite"); if let b = Bild.aufbereiten(r.jpeg, Aufbereitung(dpi: s.dpi, texterkennung: false, leereWeg: false)) { await MainActor.run { fertig.append(b) } } } }
+                if a.contains("abbruch") { try await Task.sleep(for: .seconds(1)); auftrag.cancel() }
+                try await auftrag.value
+                try Bild.pdf(fertig, titel: "Scan")!.write(to: URL(fileURLWithPath: a[3])); print("Seiten:", fertig.count)
             case "--epson" where a.count > 1:   // --epson <IP> [ziel.pdf] [farbe|grau|sw] [dpi]
                 let q = EsclScanner(adresse: a[1])
                 print(try await q.modell(frist: 5, versuche: 1), "| bereit:", try await q.papierLiegt(versuche: 1))

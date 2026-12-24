@@ -32,8 +32,9 @@ import UniformTypeIdentifiers
         guard !laeuft, !suche.adresse.isEmpty else { return }
         laeuft = true; suche.pause = true; meldung = T("Scanner wird vorbereitet …", "Preparing scanner …")
         var s = ScanAuftrag()
-        let glas = suche.geraet.glas
-        s.farbe = farbe; s.dpi = dpi; s.beidseitig = beidseitig && !glas; s.doppeleinzug = doppel; s.breite = format.zoll.width
+        let g = suche.geraet, glas = g.glas
+        if !g.aufloesungen.contains(dpi) { dpi = g.aufloesungen.min { abs($0 - dpi) < abs($1 - dpi) }! }
+        s.farbe = farbe; s.dpi = dpi; s.beidseitig = beidseitig && g.beidseitig; s.doppeleinzug = doppel && g.doppeleinzug; s.breite = format.zoll.width
         s.laenge = Int(min(14.1, format.zoll.height + 0.01) * 1200)
         let a = Aufbereitung(format: format, dpi: dpi, sw: farbe == .sw, gerade: gerade, texterkennung: text, leereWeg: leereWeg && !glas)
         let scanner = suche.geraet.quelle(suche.adresse)

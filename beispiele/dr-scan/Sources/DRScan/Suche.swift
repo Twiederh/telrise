@@ -10,7 +10,7 @@ import Network
     @Published private(set) var geraet: Geraet
     @Published private(set) var adresse: String
     init() {
-        let g = Geraet(rawValue: UserDefaults.standard.string(forKey: "geraet") ?? "") ?? .canon
+        let w = UserDefaults.standard.string(forKey: "geraet"), g = Plugins.aktuell.geraete.first { $0.id == w } ?? .canon
         geraet = g; adresse = UserDefaults.standard.string(forKey: g.speicher) ?? ""
     }
     /// Während eines Scans nicht dazwischenfragen.
@@ -55,18 +55,19 @@ import Network
             b.browseResultsChangedHandler = { treffer, _ in
                 for t in treffer {
                     guard case .bonjour(let txt) = t.metadata, g.passt(txt.dictionary) else { continue }
-                    Self.aufloesen(t.endpoint) { ip in Task { @MainActor in self.neu(ip, g) } }
+                    Self.aufloesen(t.endpoint, g) { ip in Task { @MainActor in self.neu(ip, g) } }
                 }
             }
             b.start(queue: .main)
             return b
         }
+        if g.suchtSelbst, case .programm(let u) = g.art { Task { if let a = await PluginScanner(programm: u, adresse: "").finden() { neu(a, g) } } }
     }
 
     /// Anderen Scanner wählen; jeder behält seine Adresse.
-    func waehlen(_ g: Geraet) {
-        guard g != geraet, !pause else { return }
-        UserDefaults.standard.set(g.rawValue, forKey: "geraet")
+    func waehlen(_ g: Geraet, neu: Bool = false) {
+        guard g != geraet || neu, !pause else { return }
+        UserDefaults.standard.set(g.id, forKey: "geraet")
         geraet = g; adresse = UserDefaults.standard.string(forKey: g.speicher) ?? ""
         modell = ""; fehlschlaege = 0; gefunden = []; aufgeraeumt = false; zustand = .sucht
         if takt != nil { browserStarten(); anstossen(60) }
@@ -78,7 +79,7 @@ import Network
         let b = g.dienste.map { NWBrowser(for: .bonjourWithTXTRecord(type: $0, domain: nil), using: .tcp) }
         for x in b {
             x.browseResultsChangedHandler = { treffer, _ in
-                for t in treffer { if case .bonjour(let txt) = t.metadata, g.passt(txt.dictionary) { aufloesen(t.endpoint) { zu.yield($0) } } }
+                for t in treffer { if case .bonjour(let txt) = t.metadata, g.passt(txt.dictionary) { aufloesen(t.endpoint, g) { zu.yield($0) } } }
             }
             x.start(queue: .main)
         }
@@ -88,15 +89,18 @@ import Network
         return nil
     }
 
-    nonisolated private static func aufloesen(_ e: NWEndpoint, fertig: @escaping (String) -> Void) {
+    nonisolated private static func aufloesen(_ e: NWEndpoint, _ g: Geraet, fertig: @escaping (String) -> Void) {
         let p = NWParameters.tcp
         (p.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
         let v = NWConnection(to: e, using: p)
         v.stateUpdateHandler = { z in
             switch z {
             case .ready:
-                if case .hostPort(let h, _)? = v.currentPath?.remoteEndpoint {
-                    fertig(String("\(h)".split(separator: "%")[0]))
+                if case .hostPort(let h, let p)? = v.currentPath?.remoteEndpoint {
+                    // Nur bei eSCL-Plugins ohne festen Port zählt der gemeldete
+                    var port = ""
+                    if case .escl(let w) = g.art, w.port == nil, p.rawValue != (w.https ? 443 : 80) { port = ":\(p.rawValue)" }
+                    fertig(String("\(h)".split(separator: "%")[0]) + port)
                 }
                 v.cancel()
             case .failed: v.cancel()

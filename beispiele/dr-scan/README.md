@@ -6,7 +6,8 @@ Native Mac-App (Apple-Chip) mit eigenem Treiber für den Canon DR-C225W im WLAN,
 
 - Wohnt in der Menüleiste: Symbol mit Zustand, „Scannen“ und „Ablegen …“; das Fenster öffnet sich bei Bedarf, im Dock steht die App nur solange. Startet bei der Anmeldung am Mac (im Menü abschaltbar). Ohne offenes Fenster fragt sie den Scanner nur beim Öffnen des Menüs ab.
 - Findet den Scanner per Bonjour (`_scanner._tcp`), merkt sich die Adresse und versucht es bei schlechtem WLAN weiter. Adresse auch von Hand eintragbar.
-- Scanner wählen: im Fenster auf den Namen des Geräts klicken. Der Epson wird über `_uscans._tcp`/`_uscan._tcp` gefunden und spricht eSCL (`Sources/DRScan/Escl.swift`); je Scan eine Seite, weitere mit „Weitere Seiten scannen“.
+- Scanner wählen: im Fenster auf den Namen des Geräts klicken. Der Epson wird über `_uscans._tcp` gefunden und spricht eSCL (`Sources/DRScan/Escl.swift`); je Scan eine Seite, weitere mit „Weitere Seiten scannen“.
+- Weitere Scanner als Plugin: `Name.drscanner` doppelklicken oder „Plugin importieren …“ wählen (Menü am Gerätenamen, Einstellungen). Netzwerkscanner mit AirScan/eSCL brauchen nur eine kleine JSON-Datei, andere ein eigenes Programm. Anleitung und Vorlagen: [`plugins`](plugins/README.md).
 - Drucker EPSON ET-2870 (Einstellungen, „Einrichten“, fragt nach einem Administrator): siehe unten.
 - Farbe, Graustufen, Schwarzweiß; 200, 300, 600 dpi; ein- und beidseitig; leere Seiten entfernen, ausrichten, durchsuchbares PDF.
 - „Ablegen …“: lokaler Ordner (Vorgabe `~/Documents/Rechnungen/{Jahr}`), Paperless-ngx (Token im Schlüsselbund).

@@ -18,7 +18,7 @@ if [[ "$FAX" == 1 ]]; then
   P="$APP/Contents/Info.plist"
   for k in CFBundleName CFBundleDisplayName; do plutil -replace $k -string "$NAME" "$P"; done
   plutil -replace CFBundleShortVersionString -string "$(<drucker/VERSION)" "$P"; plutil -replace NurFax -bool true "$P"
-  plutil -remove NSBonjourServices "$P"; plutil -remove NSAppTransportSecurity "$P"
+  for k in NSBonjourServices UTExportedTypeDeclarations CFBundleDocumentTypes; do plutil -remove $k "$P"; done; plutil -remove NSAppTransportSecurity "$P"
   plutil -replace NSLocalNetworkUsageDescription -string "Telrise Fax spricht mit Deiner Telefonanlage. / Telrise Fax talks to your phone system." "$P"
   [[ -f build/FAX.icns ]] || { swift icon.swift build/FAX.iconset fax && iconutil -c icns build/FAX.iconset -o build/FAX.icns }
 fi

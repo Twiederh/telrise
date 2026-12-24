@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "org.telrise.vorlage",
+  "name": "Vorlage (Probeseite)",
+  "nameEn": "Template (sample page)",
+  "version": "1.0",
+  "type": "program",
+  "program": "scan",
+  "feeder": true,
+  "duplex": true,
+  "resolutions": [200, 300],
+  "discovery": { "command": true }
+}

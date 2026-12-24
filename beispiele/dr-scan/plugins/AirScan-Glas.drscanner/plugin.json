@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "org.telrise.airscan-glas",
+  "name": "AirScan (Vorlagenglas)",
+  "nameEn": "AirScan (flatbed)",
+  "version": "1.0",
+  "type": "escl",
+  "discovery": { "service": "_uscans._tcp" }
+}

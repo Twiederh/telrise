@@ -149,6 +149,7 @@ struct Einstellungen: View {
                 }
             }
             FaxEinstellungen()
+            PluginEinstellungen()
             EpsondruckerEinstellung()
             ZusatzEinstellungen()
         }

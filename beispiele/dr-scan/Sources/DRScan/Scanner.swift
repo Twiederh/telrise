@@ -5,6 +5,7 @@ enum ScanFehler: LocalizedError, Equatable {
     case nichtErreichbar, keinPapier, stau, deckel, doppeleinzug, belegt, andererMac, abgebrochen
     case verbindungWeg(Int), nichtEingezogen(Int)
     case geraet(Int, Int)
+    case plugin(String)
 
     var errorDescription: String? {
         switch self {
@@ -18,6 +19,7 @@ enum ScanFehler: LocalizedError, Equatable {
         case .abgebrochen: return T("Abgebrochen.", "Cancelled.")
         case .verbindungWeg(let n): return T("Die Verbindung brach während des Scans ab. \(n) Seiten sind angekommen, bitte ab dem nächsten Blatt neu scannen.", "The connection dropped during the scan. \(n) pages arrived; please rescan from the next sheet.")
         case .nichtEingezogen(let n): return T("Der Scanner zieht das nächste Blatt nicht ein. \(n) Seiten sind angekommen.", "The scanner does not feed the next sheet. \(n) pages arrived.")
+        case .plugin(let t): return t
         case .geraet(let k, let a): return T("Der Scanner meldet einen Fehler", "The scanner reports an error") + String(format: " (%X/%04X).", k, a)
         }
     }

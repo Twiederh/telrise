@@ -1,0 +1,21 @@
+#!/bin/sh
+# Vorlage für ein Scanner-Plugin mit eigenem Programm: liefert statt eines Scans eine Probeseite.
+# Template for a scanner plugin with its own program: returns a sample page instead of a scan.
+# Aufrufe / calls: find | info <address> | status <address> | scan <address>
+case "$1" in
+  find)   echo '{"address": "demo"}' ;;
+  info)   echo '{"model": "Probescanner"}' ;;
+  status) echo '{"paper": true}' ;;
+  scan)
+    auftrag=$(cat)                                                   # JSON
+    ordner=$(printf '%s' "$auftrag" | plutil -extract folder raw -o - -)
+    beidseitig=$(printf '%s' "$auftrag" | plutil -extract duplex raw -o - -)
+    trap 'exit 0' TERM                                               # Abbruch: Gerät zurücksetzen, dann enden / cancelled
+    sleep 1 & wait $!
+    cp seite.jpg "$ordner/1.jpg" && echo '{"page": "1.jpg", "back": false}'
+    if [ "$beidseitig" = true ]; then
+      sleep 1 & wait $!
+      cp seite.jpg "$ordner/2.jpg" && echo '{"page": "2.jpg", "back": true}'
+    fi ;;
+  *) echo '{"error": "other", "text": "Unbekannter Befehl"}' ;;
+esac
