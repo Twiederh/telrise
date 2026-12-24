@@ -49,6 +49,9 @@ ERKENNEN = {"7942": 434, "7945": 435, "7962": 404, "7965": 436, "7975": 437, "89
 ERKANNT = re.compile(r"^TELRISE-(\d{4})(?:\.\w+)*$", re.I)
 WEITER = ("Content-Type", "Refresh", "Cache-Control", "Expires", "WWW-Authenticate")
 UDS_PORT = 8443          # fest: Jabber fragt UDS nur dort
+# Antwort der CME auf /ssosp/ws/public/singleSignOn. Mit 404 fragt Jabber nie nach dem Kennwort und sucht die Server endlos
+KEIN_SSO = (b'<?xml version="1.0" encoding="UTF-8"?><SSOResult><ErrorCode>0</ErrorCode><Response><SingleSignOn><Status enabled="false">'
+            b'</Status><Token reuse="false"></Token></SingleSignOn></Response></SSOResult>')
 TEXT = {".xml": "text/xml"}
 
 
@@ -475,7 +478,9 @@ class Dienst:
                 if pfad.startswith("/cucm-uds/"):
                     status, kopf, body = dienst.telefondienst("/ipphone/uds/" + pfad[len("/cucm-uds/"):], self.client_address[0],
                                                               self.headers.get("Host", ""), self.headers.get("Authorization", ""))
-                else:                       # emservice, ccmcip, ssosp: gibt es hier nicht
+                elif urlsplit(pfad).path.rstrip("/") == "/ssosp/ws/public/singleSignOn":
+                    status, kopf, body = 200, {"Content-Type": "text/xml; charset=UTF-8"}, KEIN_SSO
+                else:                       # emservice, ccmcip: gibt es hier nicht
                     status, kopf, body = 404, {"Content-Type": "text/plain"}, b"Not found\n"
                 self.send_response(status)
                 for k, v in kopf.items():
