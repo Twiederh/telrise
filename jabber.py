@@ -5,7 +5,9 @@ ob es den Benutzer gibt (clusterUser), prüft Benutzername und Kennwort und beko
 Cisco-Telefon <CSF…>.cnf.xml und jabber-config.xml über HTTP 6970 und meldet sich per SIP bei Kamailio an.
 
 Benutzername ist die E-Mail-Adresse des Benutzers, dem die Nummer des Geräts gehört (Tab Benutzer), oder der Name des Geräts,
-Kennwort immer das des Geräts. Hat ein Benutzer mehrere Jabber, entscheidet das Kennwort, welches Gerät gemeint ist.
+Kennwort das des Benutzers im AD (nur Benutzer aus dem Abgleich) oder das des Geräts. Hat ein Benutzer mehrere Jabber,
+entscheidet das Kennwort des Geräts, welches gemeint ist; mit dem AD-Kennwort bekommt Jabber alle zur Auswahl. Das
+SIP-Kennwort nimmt Jabber immer aus der Telefondatei.
 Antworten wie die der CME (Version 10.5.1: ohne OAuth und SSO).
 
 Verzeichnis (/cucm-uds/users?name=…, Sammelabfrage POST /cucm-uds/private/users): die nicht gesperrten Benutzer mit Nummer aus dem Tab Benutzer, mit den Angaben, die der
@@ -14,7 +16,6 @@ Noch nicht dabei: Voicemail, Chat und Präsenz.
 """
 from __future__ import annotations
 
-import hashlib
 import hmac
 import os
 import re
@@ -25,12 +26,15 @@ from xml.etree import ElementTree
 from xml.sax.saxutils import escape, quoteattr
 
 from flask import Response, request
+from flask import g as kontext
 
 from praesenz import normal
 
 VERSION = "10.5.1"
 MODELL = "Cisco Unified Client Services Framework"      # daran erkennt Jabber sein Gerät
 ORDNER = ".uds"               # im Volume „cisco“ (Namen mit Punkt liefert der Dienst nie aus): cert.pem, key.pem
+AD_FEHLER_MAX, AD_FEHLER_S = 3, 1800  # verschiedene falsche AD-Kennwörter je Benutzer, danach fragt telrise das AD nicht mehr
+AD_GUT_S, AD_NOTFALL_S = 600, 43200   # so lange gilt ein richtiges ohne neue Frage; so lange, wenn das AD nicht antwortet
 FEHLER_MAX, FEHLER_S = 20, 300        # verschiedene falsche Zugangsdaten je Adresse und Zeitraum
 _HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
 
@@ -153,6 +157,55 @@ def register(app, an) -> None:
     fehler: dict[str, dict[str, float]] = {}
     umgeleitet: dict[str, float] = {}            # Adresse -> seit wann zum aktiven Server geschickt
     sperre = threading.Lock()
+    ad_sperre = threading.Lock()                 # eine Frage an das AD zur Zeit: Jabber schickt mehrere Anfragen zugleich
+    ad_gut: dict[str, tuple[bytes, float]] = {}
+    ad_falsch: dict[str, dict[bytes, float]] = {}
+    geheim = os.urandom(32)                      # Kennwörter merkt sich telrise nur als Prüfwert mit diesem Schlüssel
+
+    def pruefwert(a: str, b: str) -> bytes:
+        return hmac.digest(geheim, f"{a}\0{b}".encode(), "sha256")
+
+    def ad_benutzer(wer: str) -> tuple[str, str] | None:
+        """(E-Mail-Adresse, objectGUID) des Benutzers aus dem AD, wenn der Name genau einen meint"""
+        wer = str(wer or "").strip().lower()
+        t = [(k, u["ad"]["guid"]) for k, u in an.db.get("telrise-users", {}).get("users", {}).items()
+             if wer in (k.lower(), k.lower().split("@")[0]) and not u.get("gesperrt") and (u.get("ad") or {}).get("guid")]
+        return t[0] if len(t) == 1 else None
+
+    def ad_stimmt(mail: str, guid: str, kennwort: str) -> bool:
+        einst = app.config.get("ANMELDUNG")
+        if einst is None or not einst.ad()["an"]:
+            return False
+        w = pruefwert(mail, kennwort)
+        if not ad_sperre.acquire(timeout=7):
+            return False
+        try:
+            jetzt = time.monotonic()
+            gut = ad_gut.get(mail)
+            bekannt = gut is not None and hmac.compare_digest(gut[0], w)
+            if bekannt and jetzt - gut[1] < AD_GUT_S:
+                return True
+            falsch = ad_falsch[mail] = {k: t for k, t in ad_falsch.get(mail, {}).items() if jetzt - t < AD_FEHLER_S}
+            if w in falsch or len(falsch) >= AD_FEHLER_MAX:
+                return False
+            import adsync
+            try:
+                ok = adsync.kennwort_pruefen(einst.ad_werte(), guid, kennwort)
+            except Exception as e:  # noqa: BLE001 – AD weg oder Einstellung unvollständig: das zuletzt richtige gilt weiter
+                print(f"Jabber: AD-Kennwort nicht prüfbar ({e if isinstance(e, adsync.AdFehler) else type(e).__name__})", flush=True)
+                return bekannt and jetzt - gut[1] < AD_NOTFALL_S
+            if ok:
+                ad_gut[mail] = (w, jetzt)
+                falsch.clear()
+            else:
+                falsch[w] = jetzt
+                if bekannt:
+                    ad_gut.pop(mail)
+                if len(falsch) >= AD_FEHLER_MAX:
+                    print("Jabber: zu viele falsche AD-Kennwörter, 30 min keine Prüfung für diesen Benutzer", flush=True)
+            return ok
+        finally:
+            ad_sperre.release()
 
     def finden(wer: str) -> list[tuple[str, dict]]:
         """Jabber-Geräte zu einem Benutzernamen: E-Mail-Adresse (auch nur der Teil vor dem @, Jabber lässt die Domain
@@ -174,7 +227,7 @@ def register(app, an) -> None:
         if a is None or a.type != "basic" or not a.password:
             return None
         # dasselbe falsche Kennwort zählt nur einmal: Jabber wiederholt es von selbst alle paar Minuten
-        merk = hashlib.sha256(f"{a.username}\0{a.password}".encode()).hexdigest()
+        merk = pruefwert(a.username or "", a.password).hex()
         with sperre:
             liste = {k: t for k, t in fehler.get(ip, {}).items() if jetzt - t < FEHLER_S}
             fehler[ip] = liste
@@ -186,6 +239,13 @@ def register(app, an) -> None:
         for name, g in finden(a.username):
             if (erlaubt is None or name in erlaubt) and hmac.compare_digest(a.password.encode(), g["password"].encode()):
                 return name, g
+        b = ad_benutzer(a.username)
+        if b:
+            # nur Geräte an einer Nummer dieses Benutzers
+            seine = [(n, g) for n, g in finden(a.username) if (erlaubt is None or n in erlaubt) and b[0] in benutzer(an.db, g["number"])]
+            if seine and ad_stimmt(*b, a.password):
+                kontext.jabber_alle = seine
+                return seine[0]
         with sperre:
             neu = merk not in fehler.setdefault(ip, {})
             fehler[ip][merk] = jetzt
@@ -296,11 +356,15 @@ def register(app, an) -> None:
                            f"<serviceProfile uri={quoteattr(profil)}><uri>{escape(profil)}</uri></serviceProfile>"
                            f"<devices uri={quoteattr(uri + '/devices')} /></user>")
             if teile[2] == "devices":
+                mehrere = kontext.get("jabber_alle") or [g]
+                alle = [(x["cisco"]["mac"], anzeige if len(mehrere) == 1 else f"{anzeige} ({n})") for n, x in mehrere]
                 return xml(f"<devices uri={quoteattr(uri + '/devices')} version=\"{VERSION}\" start=\"0\" requestedCount=\"100\" "
-                           f"returnedCount=\"1\" totalCount=\"1\"><device uri={quoteattr(uri + '/device/' + geraet)} version=\"{VERSION}\">"
-                           f"<id>{geraet}</id><name>{geraet}</name><type>Phone</type><model>{MODELL}</model>"
-                           f"<description>{escape(anzeige)}</description>"
-                           f"<provision><uri>{escape(f'http://{host()}:6970/{geraet}.cnf.xml')}</uri></provision></device></devices>")
+                           f"returnedCount=\"{len(alle)}\" totalCount=\"{len(alle)}\">" + "".join(
+                               f"<device uri={quoteattr(uri + '/device/' + m)} version=\"{VERSION}\">"
+                               f"<id>{m}</id><name>{m}</name><type>Phone</type><model>{MODELL}</model>"
+                               f"<description>{escape(text)}</description>"
+                               f"<provision><uri>{escape(f'http://{host()}:6970/{m}.cnf.xml')}</uri></provision></device>"
+                               for m, text in alle) + "</devices>")
             if teile[2] == "remoteDestinations":
                 return xml("<remoteDestinations></remoteDestinations>")
         return Response("Not found", 404, content_type="text/plain")

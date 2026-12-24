@@ -35,6 +35,10 @@ class AdFehler(AnmeldungFehler):
     pass
 
 
+class Abgelehnt(AdFehler):
+    """Das AD ist erreichbar, nimmt aber Konto oder Kennwort nicht an"""
+
+
 class Veraltet(AnmeldungFehler):
     status = 409
 
@@ -91,7 +95,7 @@ def verbinden(w: dict, ende: float):
             if not c.bind():
                 c.unbind()
                 # ein falsches Kennwort nicht auf jedem Server wiederholen, sonst sperrt das AD das Konto
-                raise AdFehler("Das AD lehnt das Lesekonto oder sein Kennwort ab.")
+                raise Abgelehnt("Das AD lehnt das Lesekonto oder sein Kennwort ab.")
             return c
         except (LDAPException, OSError) as e:
             fehler = fehler or _grund(e)
@@ -199,6 +203,35 @@ def lesen(w: dict, verbinden=verbinden) -> Gelesen:
         except Exception:  # noqa: BLE001 – Verbindung ist schon weg
             pass
     return auswerten(roh, w["feld"])
+
+
+def kennwort_pruefen(w: dict, guid: str, kennwort: str, frist: float = 6, verbinden=verbinden) -> bool:
+    """Stimmt das Kennwort des Benutzers mit dieser objectGUID? AdFehler, wenn das AD nicht antwortet. Fragt genau einmal:
+    Jeder Fehlversuch zählt im AD und sperrt dort irgendwann das Konto; darauf achtet der Aufrufer."""
+    from ldap3.core.exceptions import LDAPException
+    if not kennwort or not re.fullmatch(r"[0-9a-f]{32}", guid or ""):   # leeres Kennwort: LDAP meldet dann anonym an
+        return False
+    ad_vollstaendig(w)
+    ende = time.monotonic() + frist
+    try:
+        c = verbinden(w, ende)
+        try:
+            filter = "(objectGUID=" + "".join(f"\\{guid[i:i + 2]}" for i in range(0, 32, 2)) + ")"
+            treffer = _suchen(c, w["basis"], filter, ["userAccountControl"], ende)
+        finally:
+            c.unbind()
+        if len(treffer) != 1:
+            return False
+        uac = _str(treffer[0], "userAccountControl")
+        if uac.isdigit() and int(uac) & DEAKTIVIERT:
+            return False
+        try:
+            verbinden({**w, "konto": treffer[0]["dn"], "kennwort": kennwort}, ende).unbind()
+        except Abgelehnt:
+            return False
+        return True
+    except (LDAPException, OSError) as e:
+        raise AdFehler(f"Die Verbindung zum AD ist abgebrochen ({type(e).__name__}).") from None
 
 
 def auswerten(roh: list[dict], feld: str) -> Gelesen:
