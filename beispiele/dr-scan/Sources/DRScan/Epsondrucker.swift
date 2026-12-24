@@ -28,7 +28,8 @@ import SwiftUI
         let rechner = await Self.rechnername(e.uuid, ip)
         guard rechner.range(of: "^[A-Za-z0-9.-]+$", options: .regularExpression) != nil else { return }
         let ordner = (Self.filter as NSString).deletingLastPathComponent
-        await alsVerwalter("/bin/mkdir -p \(q(ordner)) && /usr/bin/install -o root -g wheel -m 755 \(q(f)) \(q(Self.filter)) && /usr/sbin/lpadmin -p \(Self.name) -E -v \(q("ipps://\(rechner)/ipp/print")) -P \(q(ppd)) -D 'EPSON ET-2870 (DR-Scan)' -o printer-is-shared=false -o printer-error-policy=retry-current-job")
+        // cat statt install: übernimmt die Download-Markierung nicht, mit der macOS den Filter sonst aufhalten könnte
+        await alsVerwalter("/bin/mkdir -p \(q(ordner)) && /bin/rm -f \(q(Self.filter)) && /bin/cat \(q(f)) > \(q(Self.filter)) && /usr/sbin/chown root:wheel \(q(Self.filter)) && /bin/chmod 755 \(q(Self.filter)) && /usr/sbin/lpadmin -p \(Self.name) -E -v \(q("ipps://\(rechner)/ipp/print")) -P \(q(ppd)) -D 'EPSON ET-2870 (DR-Scan)' -o printer-is-shared=false -o printer-error-policy=retry-current-job")
         if eingerichtet && !veraltet { stand = T("Eingerichtet. Wähle beim Drucken „EPSON ET-2870 (DR-Scan)“.", "Set up. Choose “EPSON ET-2870 (DR-Scan)” when printing.") }
     }
 
