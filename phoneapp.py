@@ -40,6 +40,7 @@ import domains
 import sprachen
 import chat_web
 import praesenz_web
+import jabber
 from cisco_geraete import zusatzleitungen
 import acme
 from db import open_db
@@ -1109,7 +1110,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 raise AppError("Das Kennwort wurde schon angezeigt. Bei Bedarf ein neues Kennwort erzeugen.")
             v["gezeigt"] = True
             db.put("telrise-phoneapp-mobile", m)
-        r = jsonify(ok=True, server=host_ip, uds=os.environ.get("SIP_GW_NAME", "").strip() or host_ip, port=settings()["gateway_port"], domain=os.environ.get("SIP_DOMAIN", "").strip(),
+        r = jsonify(ok=True, server=host_ip, uds=os.environ.get("SIP_GW_NAME", "").strip() or host_ip,
+                    benutzer=jabber.benutzer(db, v["number"]) if (v.get("cisco") or {}).get("modell") == "jabber" else [], port=settings()["gateway_port"], domain=os.environ.get("SIP_DOMAIN", "").strip(),
                     username=key, number=v["number"], password=v["password"])
         r.headers["Cache-Control"] = "no-store"
         return r

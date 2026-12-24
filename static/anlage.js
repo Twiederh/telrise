@@ -767,7 +767,7 @@ async function api(path, opts = {}) {
     const z = await api(geraetUrl(name, "/zugang"));
     if (!z.ok) { alert(z.error || "Fehler"); return; }
     const jabber = (alleGeraete().find(g => g.name === name) || {}).cisco?.modell === "jabber";
-    const zeilen = jabber ? [["Server", z.uds || z.server], ["Benutzername", z.username], ["Kennwort", z.password]] : [["Registrar / Server", z.server], ["Port", z.port], ["Transport", "UDP"], ["Domain", z.domain],
+    const zeilen = jabber ? [["Server", z.uds || z.server], ...(z.benutzer.length ? z.benutzer : [z.username]).map(b => ["Benutzername", b]), ["Kennwort", z.password]] : [["Registrar / Server", z.server], ["Port", z.port], ["Transport", "UDP"], ["Domain", z.domain],
                     ["Benutzername / Rufnummer", z.number], ["Anmeldename (Auth-Name)", z.username], ["Kennwort", z.password]];
     const box = document.createElement("div");
     box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:1000";
@@ -775,7 +775,7 @@ async function api(path, opts = {}) {
       <h3 style="margin-top:0">${esc(name)} einrichten</h3>
       ${app ? `<div class="hint"><b>App „Telrise Softphone“:</b> nichts zu tun, sie holt sich das Kennwort beim nächsten Abruf selbst.</div>
       <div class="hint"><b>Anderes Gerät</b> (z. B. Gigaset): diese Werte dort eintragen und das Gerät als Telefon führen.</div>` : ""}
-      <div class="hint">${jabber ? "In Jabber unter <b>Erweiterte Einstellungen</b> als Kontotyp <b>Cisco Unified Communications Manager 9 oder höher</b> wählen, den Server eintragen und dann mit Benutzername und Kennwort anmelden. " : app ? "" : "Diese Werte am Telefon eintragen. "}Nach bis zu 20 Sekunden gilt das neue Kennwort. Das Kennwort erscheint nur dieses eine Mal, danach hilft <b>Neues Kennwort</b>.</div>
+      <div class="hint">${jabber ? "In Jabber unter <b>Erweiterte Einstellungen</b> als Kontotyp <b>Cisco Unified Communications Manager 9 oder höher</b> wählen, den Server eintragen und dann mit Benutzername und Kennwort anmelden. Führt der DNS-Eintrag _cisco-uds._tcp zu diesem Server, reichen Benutzername und Kennwort. " + (z.benutzer.length ? "" : "Im Tab Benutzer gehört die Nummer noch niemandem. Trage sie dort ein, dann gilt die E-Mail-Adresse des Benutzers als Benutzername. ") : app ? "" : "Diese Werte am Telefon eintragen. "}Nach bis zu 20 Sekunden gilt das neue Kennwort. Das Kennwort erscheint nur dieses eine Mal, danach hilft <b>Neues Kennwort</b>.</div>
       <table class="zugang">${zeilen.map(([t, w]) => `<tr><td class="muted">${t}</td><td class="mono">${esc(w)}</td>
         <td><button class="small" data-kopie="${esc(w)}">Kopieren</button></td></tr>`).join("")}</table>
       <div class="actions" style="margin-top:12px"><button class="primary" data-zu>Fertig</button>

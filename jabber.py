@@ -4,7 +4,8 @@ Weg: Jabber -> Dienst „cisco“ (HTTPS 8443, cisco_dienst.py) -> telrise /ipph
 ob es den Benutzer gibt (clusterUser), prüft Benutzername und Kennwort und bekommt seine Geräteliste. Danach holt es wie ein
 Cisco-Telefon <CSF…>.cnf.xml und jabber-config.xml über HTTP 6970 und meldet sich per SIP bei Kamailio an.
 
-Benutzername ist der Name des Geräts in telrise (auch der Gerätename CSF… und beides mit @domain), Kennwort das des Geräts.
+Benutzername ist die E-Mail-Adresse des Benutzers, dem die Nummer des Geräts gehört (Tab Benutzer), oder der Name des Geräts,
+Kennwort immer das des Geräts. Hat ein Benutzer mehrere Jabber, entscheidet das Kennwort, welches Gerät gemeint ist.
 Antworten wie die der CME (Version 10.5.1: ohne OAuth und SSO). Noch nicht dabei: Verzeichnis, Voicemail, Chat und Präsenz.
 """
 from __future__ import annotations
@@ -15,9 +16,12 @@ import os
 import re
 import threading
 import time
+from urllib.parse import quote
 from xml.sax.saxutils import escape, quoteattr
 
 from flask import Response, request
+
+from praesenz import normal
 
 VERSION = "10.5.1"
 MODELL = "Cisco Unified Client Services Framework"      # daran erkennt Jabber sein Gerät
@@ -29,11 +33,18 @@ _HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
 def geraetename(name: str, belegt=()) -> str:
     """CSF und höchstens 12 Zeichen aus dem Namen des Geräts, eindeutig unter `belegt`"""
     kern = re.sub(r"[^A-Z0-9]", "", name.upper())
+    kern = kern.removeprefix("CSF") or kern
     aus, n = "CSF" + kern[:12], 2
     while aus in belegt:
         aus = "CSF" + kern[:12 - len(str(n))] + str(n)
         n += 1
     return aus
+
+
+def benutzer(db, nummer: str) -> list[str]:
+    """E-Mail-Adressen der Benutzer (nicht gesperrt), denen die Nummer gehört: Benutzername in Jabber"""
+    return sorted(k for k, u in db.get("telrise-users", {}).get("users", {}).items()
+                  if "@" in k and not u.get("gesperrt") and normal(nummer) in {normal(n) for n in u.get("numbers", [])})
 
 
 def dateien() -> dict[str, str]:
@@ -76,16 +87,19 @@ def register(app, an) -> None:
     fehler: dict[str, dict[str, float]] = {}
     sperre = threading.Lock()
 
-    def kennung(text: str) -> str:
-        return str(text or "").split("@")[0].strip().lower()
-
-    def finden(wer: str) -> tuple[str, dict] | None:
-        wer = kennung(wer)
+    def finden(wer: str) -> list[tuple[str, dict]]:
+        """Jabber-Geräte zu einem Benutzernamen: E-Mail-Adresse (auch nur der Teil vor dem @, Jabber lässt die Domain
+        manchmal weg) oder Name des Geräts"""
+        wer = str(wer or "").strip().lower()
+        kurz, aus = wer.split("@")[0], []
+        if not kurz:
+            return aus
         for name, g in app.config["PHONEAPP_MOBILE"]["mobiles"]().items():
             c = g.get("cisco") or {}
-            if c.get("modell") == "jabber" and wer and wer in (name.lower(), c["mac"].lower()):
-                return name, g
-        return None
+            if c.get("modell") == "jabber" and (kurz in (name.lower(), c["mac"].lower()) or any(
+                    wer in (a.lower(), a.lower().split("@")[0]) for a in benutzer(an.db, g["number"]))):
+                aus.append((name, g))
+        return aus
 
     def pruefen(wer: str) -> tuple[str, dict] | None:
         """Gerät aus dem Pfad, wenn die mitgeschickten Zugangsdaten dazu passen"""
@@ -101,9 +115,10 @@ def register(app, an) -> None:
                 fehler.pop(ip)
             if len(liste) >= FEHLER_MAX:
                 return None
-        g = finden(a.username)
-        if g and hmac.compare_digest(a.password.encode(), g[1]["password"].encode()) and finden(wer) == g:
-            return g
+        erlaubt = {n for n, _ in finden(wer)}
+        for name, g in finden(a.username):
+            if name in erlaubt and hmac.compare_digest(a.password.encode(), g["password"].encode()):
+                return name, g
         with sperre:
             neu = merk not in fehler.setdefault(ip, {})
             fehler[ip][merk] = jetzt
@@ -137,10 +152,10 @@ def register(app, an) -> None:
         if teile == ["servers"]:
             return xml(f"<servers><server>{escape(host())}</server></servers>")
         if teile == ["clusterUser"]:
-            g = finden(request.args.get("username") or request.args.get("email") or request.args.get("upn") or "")
-            if g is None:
+            wer = (request.args.get("username") or request.args.get("email") or request.args.get("upn") or "").strip()
+            if not finden(wer):
                 return xml('<clusterUser><result found="false" /></clusterUser>')
-            return xml(f"<clusterUser><result version=\"{VERSION}\" uri={quoteattr(basis() + '/user/' + g[0])} found=\"true\" />"
+            return xml(f"<clusterUser><result version=\"{VERSION}\" uri={quoteattr(basis() + '/user/' + quote(wer, safe='@'))} found=\"true\" />"
                        f"<homeCluster serversUri={quoteattr(basis() + '/servers')}>{escape(host())}</homeCluster></clusterUser>")
         if len(teile) in (2, 3) and teile[0] == "user":
             g = pruefen(teile[1])
@@ -149,10 +164,11 @@ def register(app, an) -> None:
             name, d = g
             nr, geraet = str(d["number"]), d["cisco"]["mac"]
             anzeige = next((str(n["name"]) for n in an.numbers() if str(n["number"]) == nr), "") or name
-            uri = f"{basis()}/user/{name}"
+            wer = teile[1]                 # wie angefragt: Jabber benutzt die Kennung aus der Antwort weiter
+            uri = f"{basis()}/user/{quote(wer, safe='@')}"
             if len(teile) == 2:
                 profil = f"http://{host()}:6970/SPDefault.cnf.xml"
-                return xml(f"<user uri={quoteattr(uri)} version=\"{VERSION}\"><id>{escape(name)}</id><userName>{escape(name)}</userName>"
+                return xml(f"<user uri={quoteattr(uri)} version=\"{VERSION}\"><id>{escape(wer)}</id><userName>{escape(wer)}</userName>"
                            f"<firstName></firstName><lastName>{escape(anzeige)}</lastName><displayName>{escape(anzeige)}</displayName>"
                            f"<phoneNumber>{escape(nr)}</phoneNumber>"
                            f"<serviceProfile uri={quoteattr(profil)}><uri>{escape(profil)}</uri></serviceProfile>"
