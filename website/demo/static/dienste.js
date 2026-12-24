@@ -151,7 +151,7 @@
       meldung = j.ok ? { ok: true, text: `${dienst} neu gestartet.` } : { ok: false, text: j.error || "Fehler" };
       await laden(); render();
     } else if (was === "protokoll") {
-      const j = await api(`/api/dienste/protokoll/${encodeURIComponent(dienst)}`);
+      const j = await api(`/api/dienste/protokoll/${encodeURIComponent(dienst)}?sprache=${window.SPRACHE?.kuerzel || "de"}`);
       if (j.ok) protokoll = { dienst, text: j.text || "(leer)" }; else meldung = { ok: false, text: j.error || "Fehler" };
       render();
     }

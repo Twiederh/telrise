@@ -29,6 +29,8 @@
   };
   window.demoText = (t) => SPRACHE === "en" ? englisch(t) : t;
   const daten = heute(window.DEMO_DATEN || {}), D = SPRACHE === "en" ? englisch(daten) : daten;
+  const ansagen = D["/api/voicemail-ansagen"];
+  if (SPRACHE === "en" && ansagen) ansagen.body.stimme = "en_sulafat";      // in der englischen Demo spricht die englische Stimme
   const echt = window.fetch.bind(window);
   const API = /^\/(api|client|auth|hooks|login|logout)(\/|$|\?)/;
 

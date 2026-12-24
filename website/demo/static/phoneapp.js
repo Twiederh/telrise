@@ -146,7 +146,8 @@ telephony-service
           <span class="mono">name@${esc(j.public_domain || "SIP_PUBLIC_DOMAIN")}</span> an (Aliasse aus dem Tab Benutzer, Jitsi-Räume).
           Im DNS der Domain müssen <span class="mono">_sips._tcp</span>/<span class="mono">_sip._tcp</span>/<span class="mono">_sip._udp</span>
           auf das Gateway zeigen. Kamailio übernimmt die Liste in spätestens 20 s.
-          <button class="small" type="button" data-act="dnscheck" ${j.public_domain ? "" : "disabled"}>DNS prüfen</button></div>
+          <button class="small" type="button" data-act="dnscheck" ${j.public_domain ? "" : "disabled"}>DNS prüfen</button>
+          <button class="small" type="button" data-act="dnsplan" ${j.public_domain ? "" : "disabled"}>DNS-Einträge anlegen und korrigieren</button></div>
         <div id="pa-dns"></div>
         <label><input type="checkbox" name="aufnahme" ${j.aufnahme ? "checked" : ""}> Benutzer dürfen in den Softphones aufnehmen</label>
         <div class="hint">Aus: Die Apps zeigen keinen Aufnahme-Knopf, eine laufende Aufnahme in der App endet. Die Aufzeichnung
@@ -158,7 +159,7 @@ telephony-service
         <div class="actions"><button class="primary" type="submit">Speichern</button></div>
         <div class="msg" id="m-pa-set"></div>
       </form>
-      ${ohneCme ? "" : '<div id="pa-domains"></div><div id="pa-chat"></div>'}
+      ${ohneCme ? "" : '<div id="pa-domains"></div><div id="pa-chat"></div><div id="pa-sprache"></div>'}
 
       <h3>APNs (Push über Apple, unterwegs)</h3>
       <form id="f-pa-apns">
@@ -207,6 +208,11 @@ telephony-service
       if (window.chatKarte) window.chatKarte(ck, false);
       else { const sc = document.createElement("script"); sc.src = "../static/chat.js"; sc.onload = () => window.chatKarte(ck, false); document.body.appendChild(sc); }
     }
+    const sk = $("#pa-sprache");
+    if (sk) {
+      if (window.spracheKarte) window.spracheKarte(sk);
+      else { const sc = document.createElement("script"); sc.src = "../static/sprache.js"; sc.onload = () => window.spracheKarte(sk); document.body.appendChild(sc); }
+    }
     const f = $("#f-pa-apns");
     f.keyfile.addEventListener("change", () => {
       const m = (f.keyfile.files[0]?.name || "").toUpperCase().match(/([A-Z0-9]{10})\.P8$/);
@@ -229,7 +235,36 @@ telephony-service
         ${row(r.gateway_ok, r.gateway, "A <öffentliche IP>", r.gateway_ips || [], r.gateway_msg || "passt")}
         ${r.domains.map(d => d.entries.map(e => row(e.ok, e.name, e.want, e.found, e.msg)).join("")).join("")}
         </tbody></table>
-        <div class="hint">${r.all_ok ? "Alle Einträge passen." : "Fehlende Einträge beim DNS-Anbieter der Domain anlegen (Priorität 10, Gewicht 0); Änderungen brauchen je nach TTL einige Minuten."}</div>`;
+        <div class="hint">${r.all_ok ? "Alle Einträge passen." : "Fehlende Einträge beim DNS-Anbieter der Domain anlegen (Priorität 10, Gewicht 0); Änderungen brauchen je nach TTL einige Minuten."}</div>
+        ${!r.all_ok && r.anbieter && r.anbieter.grund ? `<div class="hint">${esc(r.anbieter.grund)}</div>` : ""}`;
+      return;
+    }
+    if (b.dataset.act === "dnsplan") {
+      const box = $("#pa-dns"), fehler = (r) => { box.innerHTML = `<div class="msg bad" style="display:block">${esc(r.error || "Fehler")}</div>`; };
+      const feld = $("#f-pa-set").sip_domains;
+      if (feld.value !== feld.defaultValue) return fehler({ error: "Bitte erst die geänderten SIP-Domains speichern." });
+      box.innerHTML = '<div class="hint">Lese die Einträge beim DNS-Anbieter …</div>';
+      b.disabled = true;
+      const p = await api("/api/phoneapp/dns-abgleich", { method: "POST", body: "{}" }).finally(() => { b.disabled = false; });
+      if (!p.ok) return fehler(p);
+      const liste = (l) => l.map(x => `<div class="mono">${esc(x)}</div>`).join("");
+      box.innerHTML = `${p.schritte.length ? `<table style="margin-top:6px"><thead><tr><th></th><th>Bisher</th><th>Neu</th></tr></thead><tbody>
+        ${p.schritte.map(s => `<tr><td>${s.art === "aendern" ? badge("warn", "ändern") : badge("ok", "anlegen")}</td>
+          <td class="mono">${esc(s.alt || "–")}</td><td class="mono">${esc(s.neu)}</td></tr>`).join("")}</tbody></table>
+        <div class="actions"><button class="primary" type="button" data-act="dnsapply">Beim DNS-Anbieter eintragen</button></div>`
+        : p.fremd.length ? "" : '<div class="hint">Beim DNS-Anbieter stimmen alle Einträge.</div>'}
+        ${p.ueberzaehlig.length ? `<div class="hint">Zusätzliche Einträge, die Telrise nicht anfasst (Anrufer landen evtl. dort):${liste(p.ueberzaehlig)}</div>` : ""}
+        ${p.fremd.length ? `<div class="hint">Nicht in diesem Konto beim DNS-Anbieter, dort bitte selbst eintragen:${liste(p.fremd)}</div>` : ""}`;
+      const los = box.querySelector('[data-act="dnsapply"]');
+      if (los) los.onclick = async (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        los.disabled = true; los.textContent = "Trage ein …";
+        const r = await api("/api/phoneapp/dns-abgleich", { method: "POST", body: JSON.stringify({ kennung: p.kennung }) });
+        if (!r.ok) return fehler(r);
+        box.innerHTML = r.rest
+          ? `<div class="msg bad" style="display:block">${r.fertig} Einträge geschrieben, ${r.rest} stimmen noch nicht. Bitte noch einmal prüfen.</div>`
+          : `<div class="msg ok" style="display:block">${r.fertig} Einträge geschrieben. Der öffentliche DNS zeigt sie oft erst nach einigen Minuten.</div>`;
+      };
       return;
     }
     const act = b.dataset.act;

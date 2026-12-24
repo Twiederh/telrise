@@ -239,7 +239,11 @@ def neue_funktionen(d: dict) -> None:
     # Begrüßungen wären mit Schlüssel vorgelesen; abspielbar ist in der Demo nur die Hörprobe der Stimme
     v = d["/api/voicemail-ansagen"]["body"]
     v.update(schluessel=True, laeuft=False, fehler="")
+    v["stimmen"] = [{"id": i, "name": "Sulafat (KI, warm)", "sprache": s} for i, s in (("sulafat", "de"), ("en_sulafat", "en"))]
     for x in v["postfaecher"]:
+        if de := x.pop("standard", ""):         # aufgenommen, bevor es die englische Stimme gab
+            wer = de.split("Sie haben ")[1].split(" erreicht")[0].replace("den Anschluss von ", "the extension of ")
+            x["standards"] = {"de": de, "en": f"Hello. You have reached {wer}. No one is available at the moment. Please leave your message after the tone."}
         x["fertig"], x["eigene"] = x["nummer"] != "240", x["nummer"] == "240"
 
     a = d["/api/anrufsperre"]["body"]

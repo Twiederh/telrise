@@ -71,7 +71,7 @@
   "Cisco: Typ neu gesehener Geräte bestimmen": "Cisco: detect the model of newly seen devices",
   "Rand-Proxy: automatisches Update": "Edge proxy: automatic update",
   "Dieses Gespräch wird aufgezeichnet. Wenn Sie damit nicht einverstanden sind, beenden Sie bitte jetzt den Anruf.": "This call is being recorded. If you do not agree to this, please end the call now.",
-  "Sulafat (KI, warm)": "Sulafat (AI, warm; sample in German)"
+  "Sulafat (KI, warm)": "Sulafat (AI, warm)"
  },
  "teile": {
   "Hauptanschluss (SIP-Trunk)": "Main line (SIP trunk)",

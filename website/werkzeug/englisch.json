@@ -255,7 +255,7 @@
 "Gute Ansagen": "High-quality announcements",
 "Deutscher Ansagensatz in HD-Qualität.": "German announcement set in HD quality.",
 "Begrüßung mit KI-Stimme": "Greeting in an AI voice",
-"Auf Wunsch spricht eine natürliche Stimme Begrüßung und Menü, mit Hörprobe in der Oberfläche.": "If you like, a natural voice speaks the greeting and menu, with a sample in the web interface.",
+"Auf Wunsch spricht eine natürliche Stimme Begrüßung und Menü, auf Deutsch oder Englisch, mit Hörprobe in der Oberfläche.": "If you like, a natural voice speaks the greeting and menu in German or English, with a sample in the web interface.",
 "Eigener Text je Postfach": "Custom text for each mailbox",
 "Text eintippen, zum Beispiel mit Geschäftszeiten; ohne Text nennt die Begrüßung den Namen. Wer lieber selbst aufnimmt, macht das am Telefon. Vorgelesen wird über Google (eigener Gemini-Schlüssel nötig).": "Type in a text, for example with your business hours; without one, the greeting states the name. If you prefer to record it yourself, do so on the phone. The text is read out via Google (your own Gemini key is required).",
 "Fax": "Fax",
@@ -718,5 +718,9 @@
 "Nachricht *": "Message *",
 "Ich habe die <1>Datenschutzerklärung</> gelesen und willige ein, dass meine Angaben zur Bearbeitung meiner Anfrage gespeichert werden.</>": "I have read the <1>privacy policy</> and consent to my details being stored in order to process my inquiry.</>",
 "Nachricht senden": "Send message",
-"impressum|Anbieter": "Provider"
+"impressum|Anbieter": "Provider",
+"Telrise Fax: Drucker": "Telrise Fax: printer",
+"Faxen aus jedem Programm: beim Drucken „Telrise Fax“ wählen, Zielnummer eingeben, senden. Vorabversion, unter Windows mit Administratorrechten. <1>Für Windows laden (MSI)</> · <2>Für Mac laden (DMG)</>": "Fax from any program: choose “Telrise Fax” when printing, enter the number, send. Pre-release; needs administrator rights on Windows. <1>Download for Windows (MSI)</> · <2>Download for Mac (DMG)</>",
+"Drucken statt hochladen": "Print instead of upload",
+"Mit dem Drucker „Telrise Fax“ aus jedem Programm auf Mac und Windows faxen.": "Fax from any program on Mac and Windows with the printer “Telrise Fax”."
 }
