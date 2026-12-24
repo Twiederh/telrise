@@ -47,7 +47,7 @@ ATA_MUSTER = re.compile(r"ATA[- ]?19[12]", re.I)
 ERKENNEN = {"7942": 434, "7945": 435, "7962": 404, "7965": 436, "7975": 437, "8945": 585, "9951": 537, "9971": 493,
             "6901": 547, "6911": 548, "6921": 495, "6941": 496, "6945": 564, "6961": 497}
 ERKANNT = re.compile(r"^TELRISE-(\d{4})(?:\.\w+)*$", re.I)
-WEITER = ("Content-Type", "Location", "Referrer-Policy", "Content-Security-Policy", "Refresh", "Cache-Control", "Expires", "WWW-Authenticate")
+WEITER = ("Content-Type", "Location", "Set-Cookie", "Referrer-Policy", "Content-Security-Policy", "Refresh", "Cache-Control", "Expires", "WWW-Authenticate")
 UDS_PORT = 8443          # fest: Jabber fragt UDS nur dort
 # Antwort der CME auf /ssosp/ws/public/singleSignOn. Mit 404 fragt Jabber nie nach dem Kennwort und sucht die Server endlos
 KEIN_SSO = (b'<?xml version="1.0" encoding="UTF-8"?><SSOResult><ErrorCode>0</ErrorCode><Response><SingleSignOn><Status enabled="false">'
@@ -487,7 +487,7 @@ class Dienst:
                     status, kopf, body = dienst.telefondienst("/ipphone/uds/" + pfad[len("/cucm-uds/"):], self.client_address[0],
                                                               self.headers.get("Host", ""), self.headers.get("Authorization", ""), inhalt)
                 elif pfad.startswith("/ssosp/"):
-                    mit = {k: self.headers[k] for k in ("Accept-Language", "User-Agent") if self.headers.get(k)}
+                    mit = {k: self.headers[k] for k in ("Accept-Language", "User-Agent", "Cookie") if self.headers.get(k)}
                     if inhalt is not None:
                         mit["Content-Type"] = "application/x-www-form-urlencoded"
                     status, kopf, body = dienst.telefondienst("/ipphone/uds-sso/" + pfad[len("/ssosp/"):], self.client_address[0],

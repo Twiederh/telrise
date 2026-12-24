@@ -6,13 +6,19 @@ Fenster, auf dem Mac im Browser des Systems (nur dort gehen Passkeys). Nach der 
 /ssosp/public/oauthcb#access_token=… (Browser: ciscojabber://oauthcb#…); Token ist das Kennwort des Geräts. Jabber benutzt es als „Bearer“ bei UDS und als
 gewöhnliches Digest-Kennwort bei SIP.
 
+Jabber holt sich für jeden Dienst (Verzeichnis, Telefon …) ein eigenes Token und ruft die Seite dafür mehrmals auf. Ein Cookie
+merkt sich deshalb eine Stunde lang das Gerät, die weiteren Aufrufe beantwortet telrise ohne neue Eingabe.
+
 Pocket ID läuft über die Weboberfläche (/auth/login/oidc, dieselbe Callback-Adresse), die danach /me/jabber aufruft. Wohin das
 Token geht, steht dort in einem signierten Wert (v), nie in einer Adresse von außen.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
 import re
+import time
 from html import escape
 from urllib.parse import quote, urlencode
 
@@ -23,6 +29,8 @@ import sprachen
 DOK = "jabber"
 GILT_S = 7 * 86400            # danach verlangt Jabber eine neue Anmeldung
 SEITE_S = 900                 # so lange gilt eine geöffnete Anmeldeseite
+COOKIE, COOKIE_S = "telrise-jabber", 3600    # so lange bekommt Jabber weitere Token ohne neue Eingabe
+VON_SELBST = 8                # höchstens so viele je Minute und Gerät, dann wieder die Seite: Ein abgelehntes Token fragt sofort neu an
 _TOKEN = re.compile(r"^[A-Za-z0-9+/=_.-]{8,200}$")       # andere Zeichen lehnt Jabber ab
 _STATE = re.compile(r"^[A-Za-z0-9+/=_.%~-]{0,300}$")
 
@@ -46,6 +54,31 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
 
     def siegel() -> URLSafeTimedSerializer:
         return URLSafeTimedSerializer(app.secret_key or os.environ.get("TELRISE_SECRET_KEY", ""), salt="jabber-sso")
+
+    def merker() -> URLSafeTimedSerializer:
+        return URLSafeTimedSerializer(app.secret_key or os.environ.get("TELRISE_SECRET_KEY", ""), salt="jabber-cookie")
+
+    def fingerabdruck(kennwort: str) -> str:
+        return hashlib.sha256(b"telrise-jabber\0" + kennwort.encode()).hexdigest()[:32]
+
+    von_selbst: dict[str, list[float]] = {}
+
+    def gemerkt() -> tuple[str, dict] | None:
+        """Gerät aus dem Cookie; ein neues Kennwort des Geräts beendet es"""
+        try:
+            name, finger = merker().loads(request.cookies.get(COOKIE, ""), max_age=COOKIE_S)
+        except (BadSignature, TypeError, ValueError):
+            return None
+        g = app.config["PHONEAPP_MOBILE"]["mobiles"]().get(name)
+        if not g or (g.get("cisco") or {}).get("modell") != "jabber" or not hmac.compare_digest(fingerabdruck(g["password"]), finger):
+            return None
+        jetzt = time.monotonic()
+        liste = von_selbst[name] = [x for x in von_selbst.get(name, []) if jetzt - x < 60]
+        if len(liste) >= VON_SELBST:
+            print(f"Jabber: {name} fragt immer wieder nach einem Token, neue Anmeldung nötig", flush=True)
+            return None
+        liste.append(jetzt)
+        return name, g
 
     def oeffnen(wert: str) -> dict | None:
         try:
@@ -98,15 +131,22 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
                f"{escape(knopf)}</a>" if label else "")
             + (f"<p>{escape(t('Passkeys gehen in diesem Fenster nicht.'))}</p>" if label and fenster else ""), status)
 
-    def fertig(d: dict, geraet: tuple[str, dict]) -> Response:
+    def fertig(d: dict, geraet: tuple[str, dict], eingabe: bool = True) -> Response:
         """Zurück an Jabber, das Token steht nur hinter # und erreicht so keinen Server und kein Protokoll"""
         name, g = geraet
         if not _TOKEN.match(g["password"]):
             return meldung("Das Kennwort dieses Geräts enthält Zeichen, die Jabber nicht annimmt. Bitte in Telrise ein neues erzeugen.")
-        print(f"Jabber: {name} über die Anmeldeseite angemeldet", flush=True)
+        if eingabe:
+            print(f"Jabber: {name} über die Anmeldeseite angemeldet", flush=True)
+        else:
+            print(f"Jabber: weiteres Token für {name}", flush=True)
         teile = {"token_type": "Bearer", "access_token": g["password"], "expires_in": GILT_S, **({"state": d["s"]} if d.get("s") else {})}
         ziel = "ciscojabber://oauthcb" if d.get("b") else f"https://{d['h']}:8443/ssosp/public/oauthcb"
-        return sicher(redirect(f"{ziel}#{urlencode(teile)}", 302))
+        r = sicher(redirect(f"{ziel}#{urlencode(teile)}", 302))
+        if eingabe:
+            r.set_cookie(COOKIE, merker().dumps([name, fingerabdruck(g["password"])]), max_age=COOKIE_S, path="/ssosp/",
+                         secure=True, httponly=True, samesite="Lax")
+        return r
 
     def wahl(v: str, geraete: list, ziel: str) -> Response:
         """Mehrere Jabber eines Benutzers: Das Token gehört zu genau einem"""
@@ -150,7 +190,9 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             s, art = request.args.get("state", ""), request.args.get("response_type", "")
             if art != "token":
                 print(f"Jabber: Anmeldeseite mit response_type „{re.sub('[^a-z_]', '', art)[:20]}“ statt „token“", flush=True)
-            return formular(siegel().dumps({"h": basis_host(), "s": s if _STATE.match(s) else "", **({"b": 1} if im_browser() else {})}))
+            d = {"h": basis_host(), "s": s if _STATE.match(s) else "", **({"b": 1} if im_browser() else {})}
+            schon = gemerkt()
+            return fertig(d, schon, eingabe=False) if schon else formular(siegel().dumps(d))
         v = request.form.get("v", "")
         d = oeffnen(v)
         if d is None:
@@ -194,11 +236,12 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             session.clear()
         if not geraete:
             return meldung("Zu deinem Konto gibt es kein Jabber-Gerät.", 403)
-        if len(geraete) == 1:
-            return fertig(d, geraete[0])
-        # die Auswahl läuft wieder über den Dienst „cisco“: Diese Sitzung gibt es nicht mehr
+        # weiter über den Dienst „cisco“: Dort hinterlässt die Anmeldung ihr Cookie
         ziel = f"https://{d['h']}:8443/ssosp/oauth/geraet"
-        return wahl(siegel().dumps({**d, "g": [n for n, _ in geraete]}), geraete, ziel)
+        v = siegel().dumps({**d, "g": [n for n, _ in geraete]})
+        if len(geraete) == 1:
+            return sicher(redirect(f"{ziel}?" + urlencode({"v": v, "g": siegel().dumps(geraete[0][0])})))
+        return wahl(v, geraete, ziel)
 
     @app.get("/ipphone/uds-sso/public/oauthcb")
     def jabber_sso_ende():

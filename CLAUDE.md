@@ -416,6 +416,7 @@ Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages). Alles für Benutz
     - `Token` muss `reuse="false"` haben (24.12. am echten Jabber gesehen): Mit `true` nimmt Jabber das Verfahren mit Code und schickt bei SIP `Authorization: Bearer`, das kann Kamailio nicht.
     - Passkeys: Jabbers eigenem Fenster fehlt am Mac die Berechtigung dafür. Mit `UseExternalBrowserLogin` (`jabber-config.xml`) und `redirectUriSupported` öffnet Jabber die Seite im Browser des Systems (`ASWebAuthenticationSession`), Rückweg `ciscojabber://oauthcb#access_token=…`. Die Seite erkennt ihn am User-Agent (`Safari/`). Windows bleibt beim Fenster, ungeprüft.
     - `/ssosp/user/whoami` muss `USERID='<E-Mail-Adresse>'/>` mit einfachen Anführungszeichen enthalten, Jabber sucht genau diesen Text; sonst beginnt die Anmeldung von vorn.
+    - Jabber holt je Dienst ein eigenes Token und ruft die Seite dafür mehrmals auf. Cookie `telrise-jabber` (1 h, nur `/ssosp/`) beantwortet das ohne neue Eingabe, höchstens 8-mal je Minute.
     - Jabber fragt `singleSignOn` nur nach Abmelden, „Konfiguration aktualisieren“ oder rund 2 min nach dem Start; ein Neustart allein nimmt die gemerkten Daten.
     - Test `tests/test_jabber_sso.py` (Dienst über HTTPS, nachgebautes AD). Das Token gilt 7 Tage, danach neue Anmeldung.
   - Version 10.5.1 in den UDS-Antworten nicht erhöhen: Neuere fragt Jabber nach OAuth und SSO.

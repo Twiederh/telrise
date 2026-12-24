@@ -136,6 +136,18 @@ check(ruf("GET", "/cucm-uds/user/anna@example.net/devices", **B)[0] == 401, "Tok
 check(ruf("GET", "/ssosp/user/whoami", Authorization="Bearer GeraetTisch123")[0] == 401, "Kennwort eines Tischtelefons ist kein Token")
 check(ruf("GET", "/ssosp/user/whoami")[0] == 401, "whoami ohne Token 401")
 
+# weitere Dienste: Token ohne neue Eingabe
+r = senden("bea@example.net", "ad-bea")
+k = r[1]["Set-Cookie"]
+check("HttpOnly" in k and "Secure" in k and "Path=/ssosp/" in k and "GeraetBea" not in k, "Cookie geschützt und ohne Kennwort")
+KEKS = k.split(";")[0]
+check(token(ruf("GET", FRAGE, Cookie=KEKS))[1].get("access_token") == "GeraetBea12345", "zweites Token ohne Eingabe")
+check(ruf("GET", FRAGE, Cookie=KEKS[:-3] + "abc")[0] == 200, "gefälschtes Cookie: Seite")
+geraete["Bea"]["password"] = "GeraetNeu12345"
+check(ruf("GET", FRAGE, Cookie=KEKS)[0] == 200, "neues Kennwort des Geräts: Seite")
+geraete["Bea"]["password"] = "GeraetBea12345"
+check([ruf("GET", FRAGE, Cookie=KEKS)[0] for _ in range(9)][-1] == 200, "Endlosschleife: wieder die Seite")
+
 # Browser des Systems (Mac): zurück über ciscojabber://, die Sitzung der Weboberfläche bleibt
 MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
 SAFARI = MAC + " Version/18.0 Safari/605.1.15"
@@ -147,7 +159,8 @@ check(token(senden("anna@example.net", "GeraetWin12345", User_Agent=MAC))[0].sta
 c.get("/test/sitzung/bea@example.net")
 v = siegel(ruf("GET", FRAGE, User_Agent=SAFARI)[2])
 for _ in range(2):
-    check(c.get("/me/jabber?" + urlencode({"v": v})).headers.get("Location", "").startswith("ciscojabber://oauthcb#"), "Browser: Pocket ID, Sitzung bleibt")
+    u = urlsplit(c.get("/me/jabber?" + urlencode({"v": v})).headers.get("Location", ""))
+    check(token(ruf("GET", f"{u.path}?{u.query}"))[0] == "ciscojabber://oauthcb", "Browser: Pocket ID, Sitzung bleibt")
 c.delete_cookie("session")
 
 senden("CSFMAC", "GeraetMac12345")
@@ -181,8 +194,10 @@ check(r[0] == 302 and u.netloc == "telrise.example" and u.path == "/auth/login/o
 check(c.get(weiter).status_code == 403, "Pocket ID: ohne Sitzung nichts")
 c.get("/test/sitzung/bea@example.net")
 r = c.get(weiter)
-t = parse_qs(urlsplit(r.headers.get("Location", "")).fragment)
-check(r.status_code == 302 and t["access_token"] == ["GeraetBea12345"], "Pocket ID: Token zurück an Jabber")
+u = urlsplit(r.headers.get("Location", ""))
+r2 = ruf("GET", f"{u.path}?{u.query}")
+check(r.status_code == 302 and u.netloc == "telrise.example:8443" and token(r2)[1]["access_token"] == "GeraetBea12345"
+      and "Set-Cookie" in r2[1], "Pocket ID: Token zurück an Jabber")
 check(c.get(weiter).status_code == 403, "Pocket ID: Sitzung ist danach beendet")
 c.get("/test/sitzung/anna@example.net")
 links = [unquote(x) for x in re.findall(r'href="([^"]+)"', c.get(weiter).get_data(as_text=True))]
