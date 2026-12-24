@@ -88,7 +88,7 @@
       <div class="body"><div class="hint">Jabber öffnet zum Anmelden eine Seite von Telrise statt eigener Kennwortfelder. Dort gelten das Kennwort
         aus dem Active Directory und das des Jabber-Geräts, danach geht auch das Telefon. Ohne die Seite kann nur telefonieren, wer in Jabber das
         Kennwort des Geräts eingibt. Der Schalter gilt für alle Jabber und wirkt bei der nächsten Anmeldung.</div>
-      <div class="hint">${J.pocket_id ? "Die Seite bietet auch Pocket ID an. Passkeys gehen im Fenster von Jabber möglicherweise nicht."
+      <div class="hint">${J.pocket_id ? "Die Seite bietet auch Pocket ID an. Mit Passkeys geht das nur, wenn Jabber sie im Browser öffnet, nicht in seinem eigenen Fenster."
         : "Pocket ID bietet die Seite an, wenn die Anmeldung darüber eingeschaltet ist und Telrise eine öffentliche HTTPS-Adresse hat."}</div>
       <form><label class="check"><input type="checkbox" name="sso" ${J.sso ? "checked" : ""}> Anmeldeseite einschalten</label>
         <div class="msg"></div></form></div>`;

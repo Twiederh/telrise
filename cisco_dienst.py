@@ -487,7 +487,7 @@ class Dienst:
                     status, kopf, body = dienst.telefondienst("/ipphone/uds/" + pfad[len("/cucm-uds/"):], self.client_address[0],
                                                               self.headers.get("Host", ""), self.headers.get("Authorization", ""), inhalt)
                 elif pfad.startswith("/ssosp/"):
-                    mit = {k: self.headers[k] for k in ("Accept-Language",) if self.headers.get(k)}
+                    mit = {k: self.headers[k] for k in ("Accept-Language", "User-Agent") if self.headers.get(k)}
                     if inhalt is not None:
                         mit["Content-Type"] = "application/x-www-form-urlencoded"
                     status, kopf, body = dienst.telefondienst("/ipphone/uds-sso/" + pfad[len("/ssosp/"):], self.client_address[0],

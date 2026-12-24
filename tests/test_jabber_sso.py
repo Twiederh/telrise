@@ -111,7 +111,9 @@ check(j["sso"] and j["geraete"] == 3 and j["pocket_id"] == "Pocket ID", "Schalte
 
 r = ruf("GET", SSO)
 check('Status enabled="true"' in r[2] and "<Uri>https://telrise.example:8443/ssosp/oauth/authorize</Uri>" in r[2]
-      and 'RefreshToken enabled="false"' in r[2], "eingeschaltet: SSO an mit Adresse der Seite")
+      and 'RefreshToken enabled="false"' in r[2] and 'Token reuse="false"' in r[2]
+      and "<redirectUriSupported>true</redirectUriSupported>" in r[2], "eingeschaltet: SSO an mit Adresse der Seite")
+check("Supported>false<" in ruf("GET", SSO, User_Agent="Jabber/15.3 (Windows; Win64)")[2], "Windows: Fenster in Jabber")
 r = ruf("GET", FRAGE, Accept_Language="en-US,en;q=0.9")
 check(r[0] == 200 and "Sign in to Jabber" in r[2] and "Sign in with Pocket ID" in r[2] and "frame-ancestors" in r[1]["Content-Security-Policy"], "Seite englisch")
 check("Anmeldung für Jabber" in ruf("GET", FRAGE, Accept_Language="de-DE")[2], "Seite deutsch")
@@ -133,6 +135,20 @@ check(ruf("GET", "/cucm-uds/users?name=anna", **B)[0] == 200, "Verzeichnis mit T
 check(ruf("GET", "/cucm-uds/user/anna@example.net/devices", **B)[0] == 401, "Token gilt nicht für andere Benutzer")
 check(ruf("GET", "/ssosp/user/whoami", Authorization="Bearer GeraetTisch123")[0] == 401, "Kennwort eines Tischtelefons ist kein Token")
 check(ruf("GET", "/ssosp/user/whoami")[0] == 401, "whoami ohne Token 401")
+
+# Browser des Systems (Mac): zurück über ciscojabber://, die Sitzung der Weboberfläche bleibt
+MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
+SAFARI = MAC + " Version/18.0 Safari/605.1.15"
+check("Passkeys gehen in diesem Fenster nicht" in ruf("GET", FRAGE, User_Agent=MAC)[2], "Fenster von Jabber: Hinweis zu Passkeys")
+check("Passkeys" not in ruf("GET", FRAGE, User_Agent=SAFARI)[2], "Browser: kein Hinweis")
+wo, t = token(senden("anna@example.net", "GeraetWin12345", User_Agent=SAFARI))
+check(wo == "ciscojabber://oauthcb" and t["access_token"] == "GeraetWin12345", "Browser: zurück über ciscojabber://")
+check(token(senden("anna@example.net", "GeraetWin12345", User_Agent=MAC))[0].startswith("https://"), "Fenster von Jabber: zurück über https")
+c.get("/test/sitzung/bea@example.net")
+v = siegel(ruf("GET", FRAGE, User_Agent=SAFARI)[2])
+for _ in range(2):
+    check(c.get("/me/jabber?" + urlencode({"v": v})).headers.get("Location", "").startswith("ciscojabber://oauthcb#"), "Browser: Pocket ID, Sitzung bleibt")
+c.delete_cookie("session")
 
 # mehrere Geräte
 r = senden("anna@example.net", "ad-anna")

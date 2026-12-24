@@ -121,7 +121,9 @@ def dateien() -> dict[str, str]:
     kopf = '<?xml version="1.0" encoding="utf-8"?>\n'
     return {"jabber-config.xml": kopf + '<config version="1.0">\n<Policies>\n<Telephony_Enabled>true</Telephony_Enabled>\n'
             "<Video_Enabled>true</Video_Enabled>\n<Voicemail_Enabled>false</Voicemail_Enabled>\n"
-            "<Meetings_Enabled>false</Meetings_Enabled>\n<TelemetryEnabled>false</TelemetryEnabled>\n</Policies>\n"
+            "<Meetings_Enabled>false</Meetings_Enabled>\n<TelemetryEnabled>false</TelemetryEnabled>\n"
+            # Anmeldeseite (jabber_sso.py) im Browser des Systems: Im Fenster von Jabber gehen auf dem Mac keine Passkeys
+            "<UseExternalBrowserLogin>true</UseExternalBrowserLogin>\n</Policies>\n"
             # sonst sucht Jabber in einer Windows-Domäne selbst per LDAP
             "<Directory>\n<DirectoryServerType>UDS</DirectoryServerType>\n<MinimumCharacterQuery>2</MinimumCharacterQuery>\n</Directory>\n</config>\n",
             "SPDefault.cnf.xml": kopf + "<serviceProfile>\n<enterpriseConfig>\n</enterpriseConfig>\n</serviceProfile>\n"}

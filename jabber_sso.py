@@ -2,8 +2,8 @@
 
 Ohne sie fragt Jabber selbst nach dem Kennwort und schickt es auch an Kamailio, der nur das Kennwort des Geräts kennt: Mit dem
 AD-Kennwort geht dann kein Telefon. Mit ihr öffnet Jabber /ssosp/oauth/authorize (Dienst „cisco“, HTTPS 8443) in einem eigenen
-Fenster. Nach der Anmeldung (AD-Kennwort, Kennwort des Geräts oder Pocket ID) schickt telrise das Fenster nach
-/ssosp/public/oauthcb#access_token=…; Token ist das Kennwort des Geräts. Jabber benutzt es als „Bearer“ bei UDS und als
+Fenster, auf dem Mac im Browser des Systems (nur dort gehen Passkeys). Nach der Anmeldung (AD-Kennwort, Kennwort des Geräts oder Pocket ID) schickt telrise das Fenster nach
+/ssosp/public/oauthcb#access_token=… (Browser: ciscojabber://oauthcb#…); Token ist das Kennwort des Geräts. Jabber benutzt es als „Bearer“ bei UDS und als
 gewöhnliches Digest-Kennwort bei SIP.
 
 Pocket ID läuft über die Weboberfläche (/auth/login/oidc, dieselbe Callback-Adresse), die danach /me/jabber aufruft. Wohin das
@@ -83,6 +83,7 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
         e = app.config.get("ANMELDUNG")
         ad = e is not None and e.ad()["an"]
         label = pocket_id()
+        fenster = "Macintosh" in request.headers.get("User-Agent", "") and not im_browser()
         knopf = t("Anmelden mit {0}", label)
         return seite(
             f"<h1>{escape(t('Anmeldung für Jabber'))}</h1>" + (f'<p class="f">{escape(t(fehler))}</p>' if fehler else "")
@@ -94,7 +95,8 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             f"<p>{escape(t('Das Kennwort aus dem Active Directory oder das des Jabber-Geräts.' if ad else 'Kennwort des Jabber-Geräts.'))}</p>"
             f"<button>{escape(t('Anmelden'))}</button></form>"
             + (f'<p class="o">{escape(t("oder"))}</p><a class="k" href="/ssosp/oauth/pocketid?{urlencode({"v": v})}">'
-               f"{escape(knopf)}</a>" if label else ""), status)
+               f"{escape(knopf)}</a>" if label else "")
+            + (f"<p>{escape(t('Passkeys gehen in diesem Fenster nicht.'))}</p>" if label and fenster else ""), status)
 
     def fertig(d: dict, geraet: tuple[str, dict]) -> Response:
         """Zurück an Jabber, das Token steht nur hinter # und erreicht so keinen Server und kein Protokoll"""
@@ -103,12 +105,18 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             return meldung("Das Kennwort dieses Geräts enthält Zeichen, die Jabber nicht annimmt. Bitte in Telrise ein neues erzeugen.")
         print(f"Jabber: {name} über die Anmeldeseite angemeldet", flush=True)
         teile = {"token_type": "Bearer", "access_token": g["password"], "expires_in": GILT_S, **({"state": d["s"]} if d.get("s") else {})}
-        return sicher(redirect(f"https://{d['h']}:8443/ssosp/public/oauthcb#{urlencode(teile)}", 302))
+        ziel = "ciscojabber://oauthcb" if d.get("b") else f"https://{d['h']}:8443/ssosp/public/oauthcb"
+        return sicher(redirect(f"{ziel}#{urlencode(teile)}", 302))
 
     def wahl(v: str, geraete: list, ziel: str) -> Response:
         """Mehrere Jabber eines Benutzers: Das Token gehört zu genau einem"""
         return seite(f"<h1>{escape(t('Welches Gerät ist das hier?'))}</h1>" + "".join(
             f'<a class="k" href="{ziel}?{escape(urlencode({"v": v, "g": siegel().dumps(n)}))}">{escape(n)}</a>' for n, _ in geraete))
+
+    def im_browser() -> bool:
+        """Browser des Systems auf dem Mac statt des Fensters in Jabber (dem fehlt im User-Agent „Safari/“)"""
+        ua = request.headers.get("User-Agent", "")
+        return "Macintosh" in ua and "Safari/" in ua
 
     def telefonweg() -> bool:
         return request.environ.get("cme.phone") == "1" and bool(getattr(an, "geheim", None))
@@ -126,9 +134,12 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
         ein = "true" if an_sein(an.db) else "false"
         return sicher(Response(
             '<?xml version="1.0" encoding="UTF-8"?><SSOResult><ErrorCode>0</ErrorCode><Response><SingleSignOn>'
-            f'<Status enabled="{ein}"></Status><Token reuse="{ein}"></Token>'
-            # aus: sonst nimmt Jabber das Verfahren mit Code und schickt bei SIP „Bearer“, das kann Kamailio nicht
+            f'<Status enabled="{ein}"></Status><Token reuse="false"></Token>'
+            # beide aus: reuse="true" heißt für Jabber Verfahren mit Code und „Bearer“ bei SIP, das kann Kamailio nicht.
+            # redirectUriSupported: zusammen mit UseExternalBrowserLogin (jabber-config.xml) nimmt Jabber den Browser des Systems
             + (f'<RefreshToken enabled="false"></RefreshToken><Uri>https://{escape(basis_host())}:8443/ssosp/oauth/authorize</Uri>'
+               # Windows: ungeprüft, dort bleibt es beim Fenster in Jabber
+               f'<redirectUriSupported>{"false" if "windows" in request.headers.get("User-Agent", "").lower() else "true"}</redirectUriSupported>'
                if ein == "true" else "") + "</SingleSignOn></Response></SSOResult>", content_type="text/xml; charset=UTF-8"))
 
     @app.route("/ipphone/uds-sso/oauth/authorize", methods=["GET", "POST"])
@@ -139,7 +150,7 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             s, art = request.args.get("state", ""), request.args.get("response_type", "")
             if art != "token":
                 print(f"Jabber: Anmeldeseite mit response_type „{re.sub('[^a-z_]', '', art)[:20]}“ statt „token“", flush=True)
-            return formular(siegel().dumps({"h": basis_host(), "s": s if _STATE.match(s) else ""}))
+            return formular(siegel().dumps({"h": basis_host(), "s": s if _STATE.match(s) else "", **({"b": 1} if im_browser() else {})}))
         v = request.form.get("v", "")
         d = oeffnen(v)
         if d is None:
@@ -179,7 +190,8 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             return meldung("Die Anmeldeseite ist abgelaufen. Bitte in Jabber noch einmal beginnen.")
         mail = str((session.get("user") or {}).get("email") or "").lower()
         geraete = geraete_von(mail) if mail else []
-        session.clear()
+        if not d.get("b"):                # im Browser des Systems ist es vielleicht die Sitzung der Weboberfläche
+            session.clear()
         if not geraete:
             return meldung("Zu deinem Konto gibt es kein Jabber-Gerät.", 403)
         if len(geraete) == 1:
