@@ -1,5 +1,8 @@
 """Anmeldeseite für Cisco Jabber (jabber_sso.py): vom Dienst „cisco“ über HTTPS bis zum Token, Pocket ID über die Sitzung."""
+import base64
+import hashlib
 import http.client
+import json
 import os
 import pathlib
 import re
@@ -19,6 +22,7 @@ from werkzeug.serving import make_server  # noqa: E402
 import adsync  # noqa: E402
 import cisco_dienst  # noqa: E402
 import jabber  # noqa: E402
+import jabber_sso  # noqa: E402
 import telefondienst  # noqa: E402
 
 fehler = 0
@@ -83,7 +87,8 @@ def ruf(methode, pfad, inhalt=None, **kopf):
 
 SSO = "/ssosp/ws/public/singleSignOn"
 SEITE = "/ssosp/oauth/authorize"
-FRAGE = SEITE + "?" + urlencode({"scope": "UnifiedCommunications:readwrite", "response_type": "token", "client_id": "C1", "state": "0/x"})
+FRAGE = SEITE + "?" + urlencode({"scope": "UnifiedCommunications:readwrite", "response_type": "code", "client_id": "C1", "state": "0/x",
+                                 "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(b"pruefwort").digest()).decode().rstrip("="), "code_challenge_method": "S256"})
 
 
 def siegel(text):
@@ -95,9 +100,25 @@ def senden(benutzer, kennwort, **kopf):
     return ruf("POST", SEITE, urlencode({"v": v, "benutzer": benutzer, "kennwort": kennwort}), **kopf)
 
 
-def token(antwort):
+def tauschen(methode="GET", **werte):
+    w = urlencode({"client_id": "C1", "code_verifier": "pruefwort", **werte})
+    r = ruf("GET", "/ssosp/token/access_token?" + w) if methode == "GET" else ruf("POST", "/ssosp/token/access_token", w)
+    return r[0], json.loads(r[2])
+
+
+def code(antwort):
     u = urlsplit(antwort[1].get("Location", ""))
     return u._replace(fragment="").geturl(), {k: w[0] for k, w in parse_qs(u.fragment).items()}
+
+
+def token(antwort):
+    """Weg von Jabber: Code aus der Adresse, dann Token"""
+    wo, t = code(antwort)
+    return wo, {**t, **(tauschen(grant_type="authorization_code", code=t["code"])[1] if "code" in t else {})}
+
+
+def TK(name):
+    return jabber_sso.token(name, geraete[name]["password"])
 
 
 # aus: Jabber fragt selbst nach dem Kennwort
@@ -111,7 +132,7 @@ check(j["sso"] and j["geraete"] == 3 and j["pocket_id"] == "Pocket ID", "Schalte
 
 r = ruf("GET", SSO)
 check('Status enabled="true"' in r[2] and "<Uri>https://telrise.example:8443/ssosp/oauth/authorize</Uri>" in r[2]
-      and 'RefreshToken enabled="false"' in r[2] and 'Token reuse="false"' in r[2]
+      and 'RefreshToken enabled="false"' in r[2] and 'Token reuse="true"' in r[2]
       and "<redirectUriSupported>true</redirectUriSupported>" in r[2], "eingeschaltet: SSO an mit Adresse der Seite")
 check("Supported>false<" in ruf("GET", SSO, User_Agent="Jabber/15.3 (Windows; Win64)")[2], "Windows: Fenster in Jabber")
 r = ruf("GET", FRAGE, Accept_Language="en-US,en;q=0.9")
@@ -120,10 +141,10 @@ check("Anmeldung für Jabber" in ruf("GET", FRAGE, Accept_Language="de-DE")[2], 
 
 # Kennwort des Geräts, AD-Kennwort
 wo, t = token(senden("anna@example.net", "GeraetWin12345"))
-check(wo == "https://telrise.example:8443/ssosp/public/oauthcb" and t["access_token"] == "GeraetWin12345" and t["state"] == "0/x"
+check(wo == "https://telrise.example:8443/ssosp/public/oauthcb" and t["access_token"] == TK("Win") and t["state"] == "0/x"
       and t["token_type"] == "Bearer" and int(t["expires_in"]) > 3600, "Kennwort des Geräts: Token zurück an Jabber")
 wo, t = token(senden("Bea@example.net", "ad-bea"))
-check(t.get("access_token") == "GeraetBea12345", "AD-Kennwort: Token ist das Kennwort des Geräts")
+check(t.get("access_token") == TK("Bea"), "AD-Kennwort: Token des Geräts")
 check("ad-bea" not in str(t), "AD-Kennwort steht nicht in der Adresse")
 check(ruf("GET", urlsplit(wo).path)[0] == 200, "Schlussseite")
 B = {"Authorization": "Bearer " + t["access_token"]}
@@ -133,15 +154,34 @@ r = ruf("GET", "/cucm-uds/user/bea@example.net/devices", **B)
 check(r[0] == 200 and "CSFBEA<" in r[2] and "CSFMAC" not in r[2], "Geräteliste mit Token")
 check(ruf("GET", "/cucm-uds/users?name=anna", **B)[0] == 200, "Verzeichnis mit Token")
 check(ruf("GET", "/cucm-uds/user/anna@example.net/devices", **B)[0] == 401, "Token gilt nicht für andere Benutzer")
-check(ruf("GET", "/ssosp/user/whoami", Authorization="Bearer GeraetTisch123")[0] == 401, "Kennwort eines Tischtelefons ist kein Token")
+check(ruf("GET", "/ssosp/user/whoami", Authorization="Bearer " + jabber_sso.token("Tisch", "GeraetTisch123"))[0] == 401, "Kennwort eines Tischtelefons ist kein Token")
 check(ruf("GET", "/ssosp/user/whoami")[0] == 401, "whoami ohne Token 401")
+
+check("Geraet" not in str(t), "Kennwort des Geräts kommt nirgends vor")
+check(ruf("GET", "/ssosp/user/whoami", Authorization="Bearer GeraetBea12345")[0] == 401, "Kennwort des Geräts ist kein Token")
+
+# Code: einmal, nur mit dem Prüfwort; Erneuern
+C = {"grant_type": "authorization_code"}
+k = code(senden("bea@example.net", "ad-bea"))[1]["code"]
+check(tauschen(**C, code=k, code_verifier="falsch")[0] == 400 and tauschen(**C, code=k)[0] == 400, "falsches Prüfwort, Code danach verbraucht")
+k = code(senden("bea@example.net", "ad-bea"))[1]["code"]
+r = tauschen("POST", **C, code=k)
+check(r[0] == 200 and r[1]["access_token"] == TK("Bea") and tauschen(**C, code=k)[0] == 400, "Code gilt einmal (POST)")
+neu = r[1]["refresh_token"]
+check(tauschen(grant_type="refresh_token", refresh_token=neu)[1].get("access_token") == TK("Bea"), "Token erneuern")
+check(ruf("GET", "/ssosp/user/whoami", Authorization="Bearer " + neu)[0] == 401, "Token zum Erneuern gilt nicht als Token")
+check([tauschen(**w)[0] for w in ({**C, "code": "x"}, {"grant_type": "refresh_token", "refresh_token": TK("Bea")},
+                                  {"grant_type": "refresh_token", "refresh_token": ""}, {"grant_type": "password"})] == [400] * 4, "Unsinn abgelehnt")
+geraete["Bea"]["password"] = "GeraetNeu12345"
+check(tauschen(grant_type="refresh_token", refresh_token=neu)[0] == 400, "neues Kennwort des Geräts: Erneuern abgelehnt")
+geraete["Bea"]["password"] = "GeraetBea12345"
 
 # weitere Dienste: Token ohne neue Eingabe
 r = senden("bea@example.net", "ad-bea")
 k = r[1]["Set-Cookie"]
 check("HttpOnly" in k and "Secure" in k and "Path=/ssosp/" in k and "GeraetBea" not in k, "Cookie geschützt und ohne Kennwort")
 KEKS = k.split(";")[0]
-check(token(ruf("GET", FRAGE, Cookie=KEKS))[1].get("access_token") == "GeraetBea12345", "zweites Token ohne Eingabe")
+check(token(ruf("GET", FRAGE, Cookie=KEKS))[1].get("access_token") == TK("Bea"), "zweites Token ohne Eingabe")
 check(ruf("GET", FRAGE, Cookie=KEKS[:-3] + "abc")[0] == 200, "gefälschtes Cookie: Seite")
 geraete["Bea"]["password"] = "GeraetNeu12345"
 check(ruf("GET", FRAGE, Cookie=KEKS)[0] == 200, "neues Kennwort des Geräts: Seite")
@@ -154,7 +194,7 @@ SAFARI = MAC + " Version/18.0 Safari/605.1.15"
 check("Passkeys gehen in diesem Fenster nicht" in ruf("GET", FRAGE, User_Agent=MAC)[2], "Fenster von Jabber: Hinweis zu Passkeys")
 check("Passkeys" not in ruf("GET", FRAGE, User_Agent=SAFARI)[2], "Browser: kein Hinweis")
 wo, t = token(senden("anna@example.net", "GeraetWin12345", User_Agent=SAFARI))
-check(wo == "ciscojabber://oauthcb" and t["access_token"] == "GeraetWin12345", "Browser: zurück über ciscojabber://")
+check(wo == "ciscojabber://oauthcb" and t["access_token"] == TK("Win"), "Browser: zurück über ciscojabber://")
 check(token(senden("anna@example.net", "GeraetWin12345", User_Agent=MAC))[0].startswith("https://"), "Fenster von Jabber: zurück über https")
 c.get("/test/sitzung/bea@example.net")
 v = siegel(ruf("GET", FRAGE, User_Agent=SAFARI)[2])
@@ -164,14 +204,14 @@ for _ in range(2):
 c.delete_cookie("session")
 
 senden("CSFMAC", "GeraetMac12345")
-check("USERID='anna@example.net'/>" in ruf("GET", "/ssosp/user/whoami", Authorization="Bearer GeraetMac12345")[2],
+check("USERID='anna@example.net'/>" in ruf("GET", "/ssosp/user/whoami", Authorization="Bearer " + TK("Mac"))[2],
       "whoami nach Anmeldung mit Gerätename: E-Mail-Adresse")
 
 # mehrere Geräte
 r = senden("anna@example.net", "ad-anna")
 links = [x.replace("&amp;", "&") for x in re.findall(r'href="([^"]+)"', r[2])]
 check(r[0] == 200 and len(links) == 2 and "Tisch" not in r[2], "zwei Jabber: Auswahl")
-check(token(ruf("GET", links[0]))[1]["access_token"] == "GeraetMac12345", "ausgewähltes Gerät")
+check(token(ruf("GET", links[0]))[1]["access_token"] == TK("Mac"), "ausgewähltes Gerät")
 v_anna, g_mac = (parse_qs(urlsplit(links[0]).query)[k][0] for k in "vg")
 v_seite = siegel(ruf("GET", FRAGE)[2])
 check(ruf("GET", "/ssosp/oauth/geraet?" + urlencode({"v": v_seite, "g": g_mac}))[0] == 400, "Auswahl ohne Anmeldung abgelehnt")
@@ -196,7 +236,7 @@ c.get("/test/sitzung/bea@example.net")
 r = c.get(weiter)
 u = urlsplit(r.headers.get("Location", ""))
 r2 = ruf("GET", f"{u.path}?{u.query}")
-check(r.status_code == 302 and u.netloc == "telrise.example:8443" and token(r2)[1]["access_token"] == "GeraetBea12345"
+check(r.status_code == 302 and u.netloc == "telrise.example:8443" and token(r2)[1]["access_token"] == TK("Bea")
       and "Set-Cookie" in r2[1], "Pocket ID: Token zurück an Jabber")
 check(c.get(weiter).status_code == 403, "Pocket ID: Sitzung ist danach beendet")
 c.get("/test/sitzung/anna@example.net")

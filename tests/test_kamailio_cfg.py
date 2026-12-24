@@ -57,6 +57,11 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
     assert 'change_reply_status("100"' not in text, "180 wird unterdrückt (S14)"
     assert "Remote-Party-ID: <sip:$fU@" not in text and "Remote-Party-ID: <sip:$tU@" not in text
 
+    # Token von Cisco Jabber: geprüft vor Digest, nie weitergegeben, Vorprüfung lässt es durch
+    jt = r["route[JABBER_TOKEN]"]
+    assert "jabber-token." in str(jt) and "s.md5" in str(jt) and "route(JABBER_TOKEN)" in str(app) and "earer" in str(dlg)
+    assert "route(JABBER_TOKEN)" in str(r["route[REGISTER]"]) and 'sanity_check("999")' in text
+
     # Identität der Geräte: nie übernehmen, auch nicht in Folgeanfragen (S13)
     weg = r["route[GERAET_HDR]"]
     for h in ("P-Asserted-Identity", "P-Preferred-Identity", "Remote-Party-ID", "Diversion", "X-Telrise-Geraet"):

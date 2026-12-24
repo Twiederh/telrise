@@ -41,6 +41,7 @@ import sprachen
 import chat_web
 import praesenz_web
 import jabber
+from jabber_sso import token as jabber_token
 from cisco_geraete import zusatzleitungen
 import acme
 from db import open_db
@@ -378,6 +379,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         # weitere Leitungen eines Cisco-Telefons: Das 8845 benutzt für alle Leitungen dieselben Zugangsdaten (19.12.),
         # deshalb darf das Konto des Geräts auch diese Nummern anmelden
         lines += [f"@l {l['name']} {g} {l['nummer']}" for g, l in zusatzleitungen(m)]
+        # Token von Cisco Jabber (Anmeldeseite): statt des HA1 sein MD5, Kamailio prüft es in route JABBER_TOKEN. Als
+        # Anmeldename taugt der Eintrag nicht, seine Nummer „token“ hat niemand
+        lines += [f"token@jabber md5:{hashlib.md5(jabber_token(n, v['password']).encode()).hexdigest()} ; jabber-token.{n}"
+                  for n, v in sorted(m.items()) if (v.get("cisco") or {}).get("modell") == "jabber" and v.get("number") and v.get("password")]
         try:
             _write(flexisip_passwd, "\n".join(lines) + "\n", 0o600)
         except OSError as e:

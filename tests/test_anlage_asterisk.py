@@ -165,6 +165,19 @@ check(c.post(G + "/LABa/number", json={"dn": "22"}).get_json()["number"] == "22"
 c.post(G + "/LABa/number", json={"dn": "21"})
 pw = Path(d + "/push/flexisip-passwd").read_text()
 check("21@anlage.test md5:" in pw and "; LABa" in pw and "; LABgig" in pw, "Kamailio bekommt beide Geräte")
+check("jabber-token" not in pw, "Token-Eintrag nur für Jabber")
+from db import open_db as _odb  # noqa: E402
+import hashlib as _hl  # noqa: E402
+from jabber_sso import token as _jt  # noqa: E402
+_m = _odb(d + "/cfg").get("telrise-phoneapp-mobile", {})
+_alt = dict(_m["LABa"])
+_odb(d + "/cfg").put("telrise-phoneapp-mobile", {**_m, "LABa": {**_alt, "art": "telefon", "cisco": {"modell": "jabber", "mac": "CSFLABA", "port": 1, "leitungen": [{"nummer": "21"}]}}})
+c.post(G + "/LABa/number", json={"dn": "22"})
+pw = Path(d + "/push/flexisip-passwd").read_text()
+check(f"token@jabber md5:{_hl.md5(_jt('LABa', _alt['password']).encode()).hexdigest()} ; jabber-token.LABa" in pw, "Jabber: MD5 des Tokens für Kamailio")
+_odb(d + "/cfg").put("telrise-phoneapp-mobile", _m)
+c.post(G + "/LABa/number", json={"dn": "22"})
+c.post(G + "/LABa/number", json={"dn": "21"})
 ger = {a["nummer"]: [g["name"] for g in a["geraete"]] for a in c.get("/api/anlage").get_json()["anschluesse"]}
 check(ger == {"21": ["LABa", "LABgig"], "22": [], "23": []}, f"Geräte je Anschluss {ger}")
 

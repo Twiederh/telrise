@@ -479,7 +479,7 @@ class Dienst:
             def do_GET(self):
                 pfad, inhalt = self.path, None
                 # Sammelabfrage im Verzeichnis, Formular der Anmeldeseite (jabber_sso.py)
-                if self.command == "POST" and pfad in ("/cucm-uds/private/users", "/ssosp/oauth/authorize"):
+                if self.command == "POST" and urlsplit(pfad).path in ("/cucm-uds/private/users", "/ssosp/oauth/authorize", "/ssosp/token/access_token"):
                     laenge = self.headers.get("Content-Length", "")
                     if laenge.isdigit() and len(laenge) < 6 and int(laenge) <= 65536:
                         inhalt = self.rfile.read(int(laenge))

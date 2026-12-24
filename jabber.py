@@ -255,7 +255,8 @@ def register(app, an) -> None:
                 return []
         erlaubt = {n for n, _ in finden(wer)} if wer is not None else None
         for name, g in finden(benutzername) if benutzername is not None else alle():
-            if (erlaubt is None or name in erlaubt) and hmac.compare_digest(kennwort.encode(), g["password"].encode()):
+            soll = g["password"] if benutzername is not None else jabber_sso.token(name, g["password"])
+            if (erlaubt is None or name in erlaubt) and hmac.compare_digest(kennwort.encode(), soll.encode()):
                 return [(name, g)]
         b = ad_benutzer(benutzername) if benutzername is not None and kennwort else None
         if b:

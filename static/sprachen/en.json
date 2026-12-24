@@ -901,7 +901,6 @@
 "Das Kennwort aus dem Active Directory oder das des Jabber-Geräts.": "Your Active Directory password or the password of the Jabber device.",
 "Das Kennwort besteht aus 4 bis 15 Buchstaben (ohne Umlaute) oder Ziffern, damit es sich am Telefon eingeben lässt.": "The password consists of 4 to 15 letters (no umlauts) or digits so that it can be entered on the phone.",
 "Das Kennwort der Freigabe kennt bisher nur dieser Server. Bitte einmal neu eingeben und speichern.": "Only this server knows the password of the share so far. Enter it once more and save.",
-"Das Kennwort dieses Geräts enthält Zeichen, die Jabber nicht annimmt. Bitte in Telrise ein neues erzeugen.": "This device's password contains characters Jabber does not accept. Please create a new one in Telrise.",
 "Das Kennwort lässt sich nicht speichern: {0}": "The password cannot be saved: {0}",
 "Das Kennwort wurde schon angezeigt. Bei Bedarf ein neues Kennwort erzeugen.": "The password has already been shown. Generate a new password if needed.",
 "Das Menue wird noch verwendet von: {0}.": "The menu is still used by: {0}.",

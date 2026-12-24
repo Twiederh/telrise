@@ -2,22 +2,27 @@
 
 Ohne sie fragt Jabber selbst nach dem Kennwort und schickt es auch an Kamailio, der nur das Kennwort des Geräts kennt: Mit dem
 AD-Kennwort geht dann kein Telefon. Mit ihr öffnet Jabber /ssosp/oauth/authorize (Dienst „cisco“, HTTPS 8443) in einem eigenen
-Fenster, auf dem Mac im Browser des Systems (nur dort gehen Passkeys). Nach der Anmeldung (AD-Kennwort, Kennwort des Geräts oder Pocket ID) schickt telrise das Fenster nach
-/ssosp/public/oauthcb#access_token=… (Browser: ciscojabber://oauthcb#…); Token ist das Kennwort des Geräts. Jabber benutzt es als „Bearer“ bei UDS und als
-gewöhnliches Digest-Kennwort bei SIP.
+Fenster, auf dem Mac im Browser des Systems (nur dort gehen Passkeys). Nach der Anmeldung (AD-Kennwort, Kennwort des Geräts
+oder Pocket ID) schickt telrise das Fenster nach /ssosp/public/oauthcb#code=… (Browser: ciscojabber://oauthcb#…). Den Code
+tauscht Jabber unter /ssosp/token/access_token gegen das Token, das es bei UDS und bei SIP als „Bearer“ mitschickt.
 
-Jabber holt sich für jeden Dienst (Verzeichnis, Telefon …) ein eigenes Token und ruft die Seite dafür mehrmals auf. Ein Cookie
-merkt sich deshalb eine Stunde lang das Gerät, die weiteren Aufrufe beantwortet telrise ohne neue Eingabe.
+Das Token (token()) ist aus dem Kennwort des Geräts abgeleitet, gilt also an beiden Servern der Redundanz und so lange wie
+das Kennwort. Kamailio kennt nur dessen MD5 (phoneapp.write_flexisip_passwd, route JABBER_TOKEN).
+
+Jabber ruft die Seite womöglich je Dienst (Verzeichnis, Telefon …) auf. Ein Cookie merkt sich deshalb eine Stunde lang das
+Gerät, die weiteren Aufrufe beantwortet telrise ohne neue Eingabe.
 
 Pocket ID läuft über die Weboberfläche (/auth/login/oidc, dieselbe Callback-Adresse), die danach /me/jabber aufruft. Wohin das
 Token geht, steht dort in einem signierten Wert (v), nie in einer Adresse von außen.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import os
 import re
+import secrets
 import time
 from html import escape
 from urllib.parse import quote, urlencode
@@ -27,11 +32,12 @@ from flask import Response, jsonify, redirect, request, session
 import sprachen
 
 DOK = "jabber"
-GILT_S = 7 * 86400            # danach verlangt Jabber eine neue Anmeldung
+GILT_S = 86400                # danach holt Jabber von selbst ein neues Token
+NEU_S = 60 * 86400            # danach verlangt Jabber eine neue Anmeldung
+CODE_S = 60                   # so lange gilt der Code
 SEITE_S = 900                 # so lange gilt eine geöffnete Anmeldeseite
 COOKIE, COOKIE_S = "telrise-jabber", 3600    # so lange bekommt Jabber weitere Token ohne neue Eingabe
 VON_SELBST = 8                # höchstens so viele je Minute und Gerät, dann wieder die Seite: Ein abgelehntes Token fragt sofort neu an
-_TOKEN = re.compile(r"^[A-Za-z0-9+/=_.-]{8,200}$")       # andere Zeichen lehnt Jabber ab
 _STATE = re.compile(r"^[A-Za-z0-9+/=_.%~-]{0,300}$")
 
 CSS = """:root{color-scheme:light dark}body{font:15px system-ui,"Segoe UI",sans-serif;margin:0;display:flex;justify-content:center;
@@ -41,6 +47,11 @@ padding:9px;border:1px solid light-dark(#b9c1c9,#4a525a);border-radius:7px;backg
 button,.k{display:block;width:100%;box-sizing:border-box;font:inherit;text-align:center;text-decoration:none;padding:10px;margin-top:14px;
 border-radius:7px;border:1px solid #0b6bcb;background:#0b6bcb;color:#fff;cursor:pointer}.k{background:none;color:light-dark(#0b6bcb,#7db8f5)}
 p{font-size:13px;opacity:.8}.f{color:light-dark(#b3261e,#ff8a80);opacity:1}.o{text-align:center;margin:16px 0 0}"""
+
+
+def token(name: str, kennwort: str, zweck: str = "zugang") -> str:
+    """Token eines Geräts: „<name>.<40 hex>“, ohne Rückschluss auf das Kennwort. zweck „neu“: zum Erneuern"""
+    return f"{name}." + hmac.new(kennwort.encode(), f"telrise-jabber-{zweck}\0{name}".encode(), hashlib.sha256).hexdigest()[:40]
 
 
 def an_sein(db) -> bool:
@@ -61,7 +72,15 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
     def fingerabdruck(kennwort: str) -> str:
         return hashlib.sha256(b"telrise-jabber\0" + kennwort.encode()).hexdigest()[:32]
 
+    def codes() -> URLSafeTimedSerializer:
+        return URLSafeTimedSerializer(app.secret_key or os.environ.get("TELRISE_SECRET_KEY", ""), salt="jabber-code")
+
     von_selbst: dict[str, list[float]] = {}
+    benutzt: dict[str, float] = {}          # eingelöste Codes
+
+    def jabber_geraet(name) -> dict | None:
+        g = app.config["PHONEAPP_MOBILE"]["mobiles"]().get(name) if isinstance(name, str) else None
+        return g if g and (g.get("cisco") or {}).get("modell") == "jabber" else None
 
     def gemerkt() -> tuple[str, dict] | None:
         """Gerät aus dem Cookie; ein neues Kennwort des Geräts beendet es"""
@@ -69,8 +88,8 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             name, finger = merker().loads(request.cookies.get(COOKIE, ""), max_age=COOKIE_S)
         except (BadSignature, TypeError, ValueError):
             return None
-        g = app.config["PHONEAPP_MOBILE"]["mobiles"]().get(name)
-        if not g or (g.get("cisco") or {}).get("modell") != "jabber" or not hmac.compare_digest(fingerabdruck(g["password"]), finger):
+        g = jabber_geraet(name)
+        if g is None or not hmac.compare_digest(fingerabdruck(g["password"]), finger):
             return None
         jetzt = time.monotonic()
         liste = von_selbst[name] = [x for x in von_selbst.get(name, []) if jetzt - x < 60]
@@ -132,15 +151,14 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             + (f"<p>{escape(t('Passkeys gehen in diesem Fenster nicht.'))}</p>" if label and fenster else ""), status)
 
     def fertig(d: dict, geraet: tuple[str, dict], eingabe: bool = True) -> Response:
-        """Zurück an Jabber, das Token steht nur hinter # und erreicht so keinen Server und kein Protokoll"""
+        """Zurück an Jabber, der Code steht nur hinter # und erreicht so keinen Server und kein Protokoll"""
         name, g = geraet
-        if not _TOKEN.match(g["password"]):
-            return meldung("Das Kennwort dieses Geräts enthält Zeichen, die Jabber nicht annimmt. Bitte in Telrise ein neues erzeugen.")
         if eingabe:
             print(f"Jabber: {name} über die Anmeldeseite angemeldet", flush=True)
         else:
-            print(f"Jabber: weiteres Token für {name}", flush=True)
-        teile = {"token_type": "Bearer", "access_token": g["password"], "expires_in": GILT_S, **({"state": d["s"]} if d.get("s") else {})}
+            print(f"Jabber: weiterer Code für {name}", flush=True)
+        code = codes().dumps([name, fingerabdruck(g["password"]), d.get("p", ""), secrets.token_hex(8)])
+        teile = {"code": code, **({"state": d["s"]} if d.get("s") else {})}
         ziel = "ciscojabber://oauthcb" if d.get("b") else f"https://{d['h']}:8443/ssosp/public/oauthcb"
         r = sicher(redirect(f"{ziel}#{urlencode(teile)}", 302))
         if eingabe:
@@ -149,7 +167,7 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
         return r
 
     def wahl(v: str, geraete: list, ziel: str) -> Response:
-        """Mehrere Jabber eines Benutzers: Das Token gehört zu genau einem"""
+        """Mehrere Jabber eines Benutzers: Der Code gehört zu genau einem"""
         return seite(f"<h1>{escape(t('Welches Gerät ist das hier?'))}</h1>" + "".join(
             f'<a class="k" href="{ziel}?{escape(urlencode({"v": v, "g": siegel().dumps(n)}))}">{escape(n)}</a>' for n, _ in geraete))
 
@@ -174,8 +192,9 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
         ein = "true" if an_sein(an.db) else "false"
         return sicher(Response(
             '<?xml version="1.0" encoding="UTF-8"?><SSOResult><ErrorCode>0</ErrorCode><Response><SingleSignOn>'
-            f'<Status enabled="{ein}"></Status><Token reuse="false"></Token>'
-            # beide aus: reuse="true" heißt für Jabber Verfahren mit Code und „Bearer“ bei SIP, das kann Kamailio nicht.
+            f'<Status enabled="{ein}"></Status><Token reuse="true"></Token>'
+            # reuse="true" heißt für Jabber: Verfahren mit Code und „Bearer“ bei SIP. Mit "false" bekäme SIP gar kein Kennwort.
+            # RefreshToken ist nur die Verlängerung des Tokens zum Erneuern („auto_renew“), erneuert wird auch ohne.
             # redirectUriSupported: zusammen mit UseExternalBrowserLogin (jabber-config.xml) nimmt Jabber den Browser des Systems
             + (f'<RefreshToken enabled="false"></RefreshToken><Uri>https://{escape(basis_host())}:8443/ssosp/oauth/authorize</Uri>'
                # Windows: ungeprüft, dort bleibt es beim Fenster in Jabber
@@ -188,9 +207,11 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             return Response("Not found", 404, content_type="text/plain")
         if request.method == "GET":
             s, art = request.args.get("state", ""), request.args.get("response_type", "")
-            if art != "token":
-                print(f"Jabber: Anmeldeseite mit response_type „{re.sub('[^a-z_]', '', art)[:20]}“ statt „token“", flush=True)
-            d = {"h": basis_host(), "s": s if _STATE.match(s) else "", **({"b": 1} if im_browser() else {})}
+            if art != "code":
+                print(f"Jabber: Anmeldeseite mit response_type „{re.sub('[^a-z_]', '', art)[:20]}“ statt „code“", flush=True)
+            browser = im_browser() or request.args.get("redirect_uri", "").startswith("ciscojabber:")
+            d = {"h": basis_host(), "s": s if _STATE.match(s) else "", "p": request.args.get("code_challenge", "")[:128],
+                 **({"b": 1} if browser else {})}
             schon = gemerkt()
             return fertig(d, schon, eingabe=False) if schon else formular(siegel().dumps(d))
         v = request.form.get("v", "")
@@ -203,14 +224,58 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             return formular(v, wer, "Benutzername oder Kennwort stimmt nicht.", 403)
         return weiter(v, d, geraete)
 
+    @app.route("/ipphone/uds-sso/token/access_token", methods=["GET", "POST"])
+    def jabber_sso_token():
+        """Code oder Token zum Erneuern gegen das Token des Geräts; Jabber fragt mit GET und allem in der Adresse"""
+        if not telefonweg() or not an_sein(an.db):
+            return Response("Not found", 404, content_type="text/plain")
+        w = request.values
+
+        def nein(grund: str):
+            print(f"Jabber: Token abgelehnt ({grund})", flush=True)
+            return sicher(jsonify(error="invalid_grant")), 400
+
+        name, art = "", w.get("grant_type", "")
+        if art == "authorization_code":
+            code = w.get("code", "")
+            try:
+                name, finger, pruef, _ = codes().loads(code, max_age=CODE_S)
+            except (BadSignature, TypeError, ValueError):
+                return nein("Code ungültig oder abgelaufen")
+            jetzt = time.monotonic()
+            for k in [k for k, t in list(benutzt.items()) if jetzt - t > 2 * CODE_S]:
+                benutzt.pop(k, None)
+            if benutzt.setdefault(code, jetzt) != jetzt:
+                return nein("Code schon benutzt")
+            g = jabber_geraet(name)
+            if g is None or not hmac.compare_digest(fingerabdruck(g["password"]), finger):
+                return nein("Gerät geändert")
+            if pruef:
+                h = hashlib.sha256(w.get("code_verifier", "").encode())
+                # S256 nach RFC 7636; ob Jabber den Hash roh oder als Hex kodiert, ist ungeprüft
+                if pruef.rstrip("=") not in [base64.urlsafe_b64encode(x).decode().rstrip("=") for x in (h.digest(), h.hexdigest().encode())]:
+                    return nein("code_verifier passt nicht")
+        elif art == "refresh_token":
+            alt = w.get("refresh_token", "")
+            name = alt.split(".")[0]
+            g = jabber_geraet(name)
+            if g is None or not hmac.compare_digest(token(name, g["password"], "neu").encode(), alt.encode()):
+                return nein("Token zum Erneuern ungültig")
+        else:
+            return nein("unbekannte Art")
+        print(f"Jabber: Token für {name} {'ausgestellt' if art == 'authorization_code' else 'erneuert'}", flush=True)
+        return sicher(jsonify(access_token=token(name, g["password"]), token_type="Bearer", expires_in=GILT_S,
+                              refresh_token=token(name, g["password"], "neu"), refresh_token_expires_in=NEU_S,
+                              scope="UnifiedCommunications:readwrite"))
+
     @app.get("/ipphone/uds-sso/oauth/geraet")
     def jabber_sso_geraet():
         if not telefonweg() or not an_sein(an.db):
             return Response("Not found", 404, content_type="text/plain")
         d = oeffnen(request.args.get("v", ""))
         name = oeffnen(request.args.get("g", ""))
-        g = app.config["PHONEAPP_MOBILE"]["mobiles"]().get(name) if isinstance(name, str) else None
-        if not isinstance(d, dict) or not g or name not in d.get("g", []) or (g.get("cisco") or {}).get("modell") != "jabber":
+        g = jabber_geraet(name)
+        if not isinstance(d, dict) or g is None or name not in d.get("g", []):
             return meldung("Die Anmeldeseite ist abgelaufen. Bitte in Jabber noch einmal beginnen.")
         return fertig(d, (name, g))
 

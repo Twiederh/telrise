@@ -295,6 +295,15 @@ request_route {
 		sl_send_reply("483", "Too Many Hops");
 		exit;
 	}
+#!ifdef WITH_ASTERISK
+	# Token von Jabber (route JABBER_TOKEN): dieselbe Prüfung ohne 2048 (nur Digest erlaubt), sonst fiele es stumm weg
+	if ($hdr(Authorization) =~ "^[Bb]earer " || $hdr(Proxy-Authorization) =~ "^[Bb]earer ") {
+		if (!sanity_check("999")) {
+			xlog("L_WARN", "kaputte Anfrage von $si:$sp\n");
+			exit;
+		}
+	} else
+#!endif
 	if (!sanity_check()) {
 		xlog("L_WARN", "kaputte Anfrage von $si:$sp\n");
 		exit;
@@ -395,6 +404,11 @@ route[WITHINDLG] {
 	if ($var(rand) == 1) {
 		route(RAND_ROUTE);
 	}
+#!endif
+#!ifdef WITH_ASTERISK
+	# Token von Jabber geht nie weiter, auch nicht zu Gegenstellen draußen
+	if ($hdr(Authorization) =~ "^[Bb]earer ") remove_hf("Authorization");
+	if ($hdr(Proxy-Authorization) =~ "^[Bb]earer ") remove_hf("Proxy-Authorization");
 #!endif
 #!ifdef WITH_EXT
 	# SDP vom Anrufer draußen: vor loose_route (msg_apply_changes verträgt keine Route-Änderungen davor)
@@ -674,6 +688,10 @@ route[REGISTER] {
 		www_challenge("${SIP_DOMAIN}", "0");
 		exit;
 	}
+#!ifdef WITH_ASTERISK
+	route(JABBER_TOKEN);
+	if ($var(jt) != 1)
+#!endif
 	if (!pv_www_authenticate("${SIP_DOMAIN}", "$sht(ha1=>$(au{s.tolower}))", "1")) {
 		$var(ar) = $rc;
 		route(AUTH_FAILED);
@@ -695,6 +713,9 @@ route[REGISTER] {
 		sl_send_reply("403", "Forbidden");
 		exit;
 	}
+#!ifdef WITH_ASTERISK
+	if ($var(jt) != 1)
+#!endif
 	consume_credentials();
 #!ifdef WITH_STANDORTE
 	if ($var(tunnel) == 1) {
@@ -1295,10 +1316,17 @@ route[FROM_APP] {
 		}
 	} else {
 #!endif
+#!ifdef WITH_ASTERISK
+	route(JABBER_TOKEN);
+	if ($var(jt) != 1)
+#!endif
 	if (!is_present_hf("Proxy-Authorization")) {
 		proxy_challenge("${SIP_DOMAIN}", "0");
 		exit;
 	}
+#!ifdef WITH_ASTERISK
+	if ($var(jt) != 1)
+#!endif
 	if (!pv_proxy_authenticate("${SIP_DOMAIN}", "$sht(ha1=>$(au{s.tolower}))", "1")) {
 		$var(ar) = $rc;
 		route(AUTH_FAILED);
@@ -1326,6 +1354,9 @@ route[FROM_APP] {
 		$var(gl) = "@" + $var(gadr) + "/" + $fU;
 		$sht(adr=>$var(gl)) = $(var(geraet){s.tolower});
 	}
+#!endif
+#!ifdef WITH_ASTERISK
+	if ($var(jt) != 1)
 #!endif
 	consume_credentials();
 #!ifdef WITH_RAND
@@ -2597,6 +2628,42 @@ route[ANDERE] {
 		}
 		$var(i) = $var(i) + 1;
 	}
+}
+#!endif
+
+#!ifdef WITH_ASTERISK
+# Cisco Jabber nach der Anmeldeseite (jabber_sso.py): beantwortet 401/407 mit „Bearer token="<gerät>.<hex>"“ statt Digest.
+# Geprüft wird das MD5 des Tokens (htable ha1, "jabber-token.<gerät>"). Danach steht der Gerätename in einer Kopfzeile, aus
+# der $au ihn wie beim Digest liest; weiter geht sie nicht. $var(jt): 1 = gültig, 0 = kein Token
+route[JABBER_TOKEN] {
+	$var(jt) = 0;
+	$var(jh) = "";
+	if ($hdr(Proxy-Authorization) =~ "^[Bb]earer ") {
+		$var(jh) = $hdr(Proxy-Authorization);
+	} else if ($hdr(Authorization) =~ "^[Bb]earer ") {
+		$var(jh) = $hdr(Authorization);
+	}
+	if ($var(jh) == "") return;
+	$var(jn) = "";
+	if ($var(jh) =~ "^[Bb]earer +token=\"[A-Za-z0-9]+\.[0-9a-f]+\"") {
+		$var(jw) = $(var(jh){re.subst,/^[^"]*"([^"]*)".*$/\1/});
+		$var(jn) = $(var(jw){s.select,0,.});
+		$var(jk) = "jabber-token." + $(var(jn){s.tolower});
+	}
+	if ($var(jn) == "" || $sht(ha1=>$var(jk)) == $null || $sht(ha1=>$var(jk)) != $(var(jw){s.md5})) {
+		xlog("L_WARN", "Jabber-Token ungültig ('$var(jn)', $rm von $si:$sp)\n");
+		$var(f2b) = "Jabber-Token ungültig";
+		route(F2B);
+		append_to_reply("Warning: 399 telrise \"SIP OAuth token not valid\"\r\n");   # daran erkennt es Jabber
+		sl_send_reply("403", "Forbidden");
+		exit;
+	}
+	remove_hf("Authorization");
+	remove_hf("Proxy-Authorization");
+	append_hf("Authorization: Digest username=\"$var(jn)\", realm=\"jabber\", nonce=\"0\", uri=\"sip:jabber\", response=\"00000000000000000000000000000000\"\r\n");
+	msg_apply_changes();
+	remove_hf("Authorization");
+	$var(jt) = 1;
 }
 #!endif
 
