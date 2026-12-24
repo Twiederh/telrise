@@ -409,6 +409,7 @@ Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages). Alles für Benutz
   - `/ssosp/ws/public/singleSignOn` muss „SSO aus“ antworten (`KEIN_SSO`): Bei 404 fragt Jabber nie nach dem Kennwort und zeigt nur „Server werden gesucht“ (24.12.).
   - Telefondatei: Ist `loadInformation` leer oder fehlt „CME“ in `servicesURL`, verwirft Jabber sie ohne Meldung und schickt nie ein REGISTER (aus dem Programm gelesen, `SoftphoneConfig::parse`). Jabber für den Mac schreibt `jabber.log` erst beim Beenden.
   - Verzeichnis: `/cucm-uds/users?name=…` (`jabber.verzeichnis`), Benutzer mit Nummer aus dem Tab Benutzer; der AD-Abgleich liest dafür auch Vor- und Nachname, Abteilung, Position und Mobilnummer (`adsync.VERZEICHNIS`). Eingeschaltet über `DirectoryServerType` UDS in `jabber-config.xml`.
+  - Jabber und Telrise Softphone auf demselben Rechner mit derselben Nummer: Kamailio entfernt sonst Anmeldungen mit gleicher privater Adresse; zwischen `Cisco-CSF` und anderen Geräten nicht (`route[REGISTER]`).
   - Version 10.5.1 in den UDS-Antworten nicht erhöhen: Neuere fragt Jabber nach OAuth und SSO.
   - **Ältere Versionen von telrise kennen das Modell nicht** und schreiben mit einem Jabber-Gerät gar keine Cisco-Telefondateien mehr („MAC: 12 Hex-Ziffern“): beide Server der Redundanz brauchen die neue Version, vor einem Zurück das Gerät löschen.
   - Geprüft: Ablauf mit nachgebautem Client bis zur Telefondatei; dass Jabber sich mit Digest anmeldet, steht im Protokoll einer Anmeldung an der CME. **Nicht geprüft:** echtes Jabber an der Anlage, Gespräche, Video.

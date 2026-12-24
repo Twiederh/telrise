@@ -778,6 +778,11 @@ route[REGISTER] {
 				if ($(var(rcv){uri.host}) == $var(qip)) {
 					$var(same) = 1;
 				}
+				# Cisco Jabber und das Telrise Softphone auf demselben Rechner sind zwei Geräte
+				$var(csf) = 0;
+				if ($ua =~ "^Cisco-CSF") $var(csf) = 1;
+				if ($(ulc(r=>user_agent)[$var(i)]) =~ "^Cisco-CSF") $var(csf) = $var(csf) + 1;
+				if ($var(csf) == 1) $var(same) = 0;
 #!ifdef WITH_STANDORTE
 				# Tunneladressen sind nie ein Gerät; gleiche private Adresse zählt nur über denselben Weg (direkt bzw.
 				# derselbe Proxy), die LANs der Standorte haben womöglich dieselben Adressen
