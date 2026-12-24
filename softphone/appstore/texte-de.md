@@ -36,7 +36,10 @@ Die App braucht einen Zugang zu einer Telefonanlage Telrise. Ihr Administrator r
 
 Telrise ist ein privates Open-Source-Projekt. Mehr unter telrise.de.
 
-## Neuerungen (Version 1.1.0)
+## Neuerungen (Version 1.1.1)
+• Fehlerbehebungen und Verbesserungen im Detail.
+
+### Version 1.1.0
 • Die App gibt es jetzt auf Deutsch und Englisch, die Sprache wählen Sie in den Einstellungen.
 • Videonachrichten: Hat jemand mit Bild auf Ihre Voicemail gesprochen, sehen Sie das Video direkt in der App.
 • Mitteilungen erscheinen in der Sprache der App.

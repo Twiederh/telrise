@@ -8,8 +8,8 @@ IDI_APP ICON "telrise.ico"
 
 // Version wie in der Datei VERSION im Wurzelordner (bei einer neuen Version beide ändern)
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,1,0,0
- PRODUCTVERSION 1,1,0,0
+ FILEVERSION 1,1,1,0
+ PRODUCTVERSION 1,1,1,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -21,8 +21,8 @@ BEGIN
       VALUE "FileDescription", "Telrise Softphone – Softphone für die Telefonanlage Telrise"
       VALUE "ProductName", "Telrise Softphone"
       VALUE "OriginalFilename", "Telrise.exe"
-      VALUE "FileVersion", "1.1.0"
-      VALUE "ProductVersion", "1.1.0"
+      VALUE "FileVersion", "1.1.1"
+      VALUE "ProductVersion", "1.1.1"
     END
   END
   BLOCK "VarFileInfo"

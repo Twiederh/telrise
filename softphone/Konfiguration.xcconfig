@@ -6,6 +6,6 @@ TELRISE_MAC_BUNDLE_ID = $(TELRISE_BUNDLE_ID)
 TELRISE_TEAM_ID = ABCDE12345
 DEVELOPMENT_TEAM = $(TELRISE_TEAM_ID)
 // Versionsnummer: build.command setzt sie aus der Datei VERSION im Hauptordner
-TELRISE_VERSION = 1.1.0
+TELRISE_VERSION = 1.1.1
 MARKETING_VERSION = $(TELRISE_VERSION)
 #include? "Lokal.xcconfig"

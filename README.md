@@ -139,7 +139,7 @@ Nummer des Anrufers verschlüsselt die Anlage dabei je Gerät (AES-256-GCM); der
 
 ## Version
 
-Die Version steht in der Datei `VERSION` (jetzt `1.1.0`) und gilt für alle Teile:
+Die Version steht in der Datei `VERSION` (jetzt `1.1.1`) und gilt für alle Teile:
 
 - **Server und Proxy:** Der Workflow gibt sie den Images als `TELRISE_VERSION` mit (Label
   `org.opencontainers.image.version`). Die Weboberfläche zeigt sie im Kopf, `/api/meta` und `/client/v1/info` liefern sie

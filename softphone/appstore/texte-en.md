@@ -31,7 +31,10 @@ The app needs access to a Telrise phone system. Your administrator sets up the d
 
 Telrise is a private open source project. Learn more at telrise.de.
 
-## What's New (Version 1.1.0)
+## What's New (Version 1.1.1)
+• Bug fixes and small improvements.
+
+### Version 1.1.0
 • The app is now available in English and German; choose the language in Settings.
 • Video messages: if a caller left a voicemail with video, you can watch it right in the app.
 • Notifications appear in the language of the app.
