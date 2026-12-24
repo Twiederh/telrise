@@ -121,6 +121,7 @@ check("Anmeldung für Jabber" in ruf("GET", FRAGE, Accept_Language="de-DE")[2], 
 # Kennwort des Geräts, AD-Kennwort
 wo, t = token(senden("anna@example.net", "GeraetWin12345"))
 check(wo == "https://telrise.example:8443/ssosp/public/oauthcb" and t["access_token"] == "GeraetWin12345" and t["state"] == "0/x"
+      and t["sip_token"] == "GeraetWin12345" and int(t["sip_expires_in"]) > 3600
       and t["token_type"] == "Bearer" and int(t["expires_in"]) > 3600, "Kennwort des Geräts: Token zurück an Jabber")
 wo, t = token(senden("Bea@example.net", "ad-bea"))
 check(t.get("access_token") == "GeraetBea12345", "AD-Kennwort: Token ist das Kennwort des Geräts")
