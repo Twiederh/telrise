@@ -1,6 +1,6 @@
 """Tab „Cisco-Telefone“ ohne CME: Hintergründe, Klingeltöne, Firmware je Telefontyp, Sprache, Telefon-Konfiguration
 (cisco_medien.py). Start: tests/run.sh test_cisco_medien"""
-import contextlib, io, os, subprocess, sys, tarfile, tempfile
+import contextlib, io, os, re, subprocess, sys, tarfile, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
 os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
@@ -109,6 +109,7 @@ ordner = CD / "SIP_French_France"
 check(sorted(p.name for p in ordner.iterdir()) == ["boese.jar", "rtl-sccp.jar", "td-sip.jar"], "nur .jar, flach, ohne Link")
 check(not (CD.parent / "boese.jar").exists() and (ordner / "td-sip.jar").read_bytes() == b"J1", "kein Ausbruch aus dem Ordner")
 check("<name>SIP_French_France</name>" in d45.read_text() and "<langCode>fr_FR</langCode>" in d45.read_text(), "Telefondatei nennt Französisch")
+check(re.search(r"</langCode>\n<version>1\.0\.\d+\.\d+-1</version>\n</userLocale>", d45.read_text()), "Telefondatei nennt den Stand der Sprachdateien")
 check("<networkLocale>SIP_Germany</networkLocale>" in d45.read_text(), "Töne bleiben deutsch")
 check(set(att.neustarts) == {"LAB8845", "LAB8851"}, f"Neustart aller Cisco-Telefone {att.neustarts}")
 def locale_cop():

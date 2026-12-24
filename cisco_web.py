@@ -226,6 +226,25 @@ def hochladen(ordner: Path, name: str, stream, sperre=None, fertig_fn=None) -> l
         shutil.rmtree(stage, ignore_errors=True)
 
 
+_jar_crc: dict[tuple, int] = {}
+
+
+def sprachstand(ordner: Path, name: str) -> str:
+    """Stand der Sprachdateien eines Ordners wie bei Cisco geschrieben (1.0.<n>.<n>-1), "" = keine. Aus dem Inhalt, damit
+    beide Server der Redundanz denselben nennen."""
+    crc = 0
+    for p in sorted((ordner / name).glob("*.jar")):
+        try:
+            st = p.stat()
+            k = (str(p), st.st_size, st.st_mtime_ns)
+            if k not in _jar_crc:
+                _jar_crc[k] = zlib.crc32(p.read_bytes())
+        except OSError:
+            continue
+        crc = zlib.crc32(f"{p.name} {_jar_crc[k]}".encode(), crc)
+    return f"1.0.{crc >> 16}.{crc & 0xffff}-1" if crc else ""
+
+
 def headsets(ordner: Path) -> list[dict]:
     """Headset-Firmware laut Liste von Cisco: Modell (md, ddp …), Version, Datei, Größe (None = Datei fehlt)"""
     try:
@@ -388,7 +407,7 @@ def register(app, an) -> dict:
         server = [s["host"] for s in an.redundanz.server()] if an.redundanz else []
         return {"host": server[0] if server else os.environ.get("VM_HOST_IP", "").strip(), "host2": server[1] if server else "", "tz": os.environ.get("TZ", ""),
                 "templates": cisco_templates.umgebung(doc, cisco_dir()),
-                "firmware": firmware(), "sprache": sprache(), "verwalter": doc.get("verwalter", ""), "kurzwahl": doc.get("kurzwahl", {}),
+                "firmware": firmware(), "sprache": sprache(), "sprachstand": functools.partial(sprachstand, cisco_dir()), "verwalter": doc.get("verwalter", ""), "kurzwahl": doc.get("kurzwahl", {}),
                 "softkeys": cisco_softkeys.umgebung(doc), "tasten": cisco_tasten.umgebung(doc),
                 "itl": functools.partial(telefon_tls.itl, t) if (t := tls()) else None,
                 "regeln": doc.get("anpassungen", {}) if regeln else None}

@@ -213,6 +213,8 @@ def telefondatei(modell, geraet, leitungen, umgebung):
                             {"INDEX": str(i), "LABEL": k.get("label") or k["number"], "NUMMER": k["number"],
                              "MASKE": "1" if k["art"] == "blf_holen" else "0"}) for i, k in tasten]
     werte["LOCALE"], werte["LANGCODE"] = umgebung.get("sprache") or sprache(SPRACHE_STANDARD)
+    # Stand des Sprachpakets: ohne ihn behalten die 88xx ihre alten Texte, auch nach dem Ausstecken (24.12.)
+    stand = umgebung["sprachstand"](werte["LOCALE"]) if umgebung.get("sprachstand") and modell not in ("6901", "ata", "webexboard") else ""
     zeilen = []
     for i, (taste, ln) in enumerate(zip(plan, leitungen), 1):
         zeilen.append(_einsetzen(block, {"TASTE": str(taste), "INDEX": str(i), "NAME": ln["nummer"], "LABEL": ln["nummer"],
@@ -224,6 +226,8 @@ def telefondatei(modell, geraet, leitungen, umgebung):
         kopf = kopf[:m.end()] + m[0].replace('priority="0"', 'priority="1"').replace(
             f"<processNodeName>{umgebung['host']}<", f"<processNodeName>{umgebung['host2']}<") + kopf[m.end():]
     x = kopf + "\n" + "\n".join(zeilen + zeilen_kw) + "\n" + _einsetzen(x[b:], werte)
+    if stand:
+        x = x.replace("</langCode>\n</userLocale>", "</langCode>\n<version>%s</version>\n</userLocale>" % stand, 1)
     if umgebung.get("sicher"):           # TLS und SRTP (telefon_tls.py); das Telefon holt vorher seine ITL-Datei
         x = re.sub(r"(<sipPort>\d+</sipPort>)", r"\1\n<securedSipPort>%d</securedSipPort>" % TLS_PORT, x)
         x = x.replace("<transportLayerProtocol>1</transportLayerProtocol>",
@@ -390,7 +394,7 @@ def dateien(geraete, anzeige, umgebung):
                                      "port": c.get("port") or 1}, leit,
                             {"host": umgebung["host"], "host2": umgebung.get("host2"), "tz": umgebung.get("tz"),
                              "cisco": c, "firmware": eigene or firm.get(typ(c)),
-                             "sprache": t.get("sprache") or umgebung.get("sprache"),
+                             "sprache": t.get("sprache") or umgebung.get("sprache"), "sprachstand": umgebung.get("sprachstand"),
                              "kurzwahl": (umgebung.get("kurzwahl") or {}).get(c["mac"]) if modell == "8845" else None,
                              "softkeys": softkey_wahl(umgebung.get("softkeys"), c["mac"]) if modell == "8845" else "",
                              "tasten": tasten_wahl(umgebung.get("tasten"), c["mac"]) if modell == "8845" else None,
