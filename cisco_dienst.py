@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import http.client
 import http.server
+import io
 import ipaddress
 import json
 import os
@@ -36,6 +37,12 @@ MAC_KLEIN = re.compile(r"^(SEP|ATA|CTLSEP|ITLSEP)([0-9A-Fa-f]{12})(\.cnf\.xml|\.
 TELEFONDIENST = ".telefondienst"   # schreibt telrise (telefondienst.py): Adresse für /ipphone/…
 TYP_MUSTER = re.compile(r"(?:CP-?|Cisco[- ]?(?:IP[- ]?Phone[- ]?)?)(\d{4})", re.I)
 ATA_MUSTER = re.compile(r"ATA[- ]?19[12]", re.I)
+# Typ ohne Webseite des Telefons erkennen (ab Werk oft aus): Ein unbekanntes Telefon fragt nach seiner Datei die
+# XMLDefault.cnf.xml an und sucht sich darin über seine Gerätenummer (bei Cisco fest je Modell) die Firmware. Dort steht je
+# Modell ein erfundener Name; welchen das Telefon dann anfragt, verrät den Typ. Es bekommt 404 und behält seine Firmware.
+ERKENNEN = {"7942": 434, "7945": 435, "7962": 404, "7965": 436, "7975": 437, "8945": 585, "9951": 537, "9971": 493,
+            "6901": 547, "6911": 548, "6921": 495, "6941": 496, "6945": 564, "6961": 497}
+ERKANNT = re.compile(r"^TELRISE-(\d{4})(?:\.\w+)*$", re.I)
 WEITER = ("Content-Type", "Refresh", "Cache-Control", "Expires")
 TEXT = {".xml": "text/xml"}
 
@@ -202,6 +209,38 @@ class Dienst:
             self.log(f"cisco: Meldung für {mac} nicht geschrieben ({e.__class__.__name__})")
             return False
 
+    def standarddatei(self, name: str, adresse: str) -> bytes | None:
+        """XMLDefault.cnf.xml zum Erkennen, nur solange der Typ des Telefons an dieser Adresse unbekannt ist"""
+        if name.lstrip("/") != "XMLDefault.cnf.xml" or not self._ohne_typ(adresse):
+            return None
+        zeilen = "".join(f'<loadInformation{nr} model="Cisco {t}">TELRISE-{t}</loadInformation{nr}>\n' for t, nr in ERKENNEN.items())
+        return ("<Default>\n<callManagerGroup>\n<members>\n<member priority=\"0\">\n<callManager>\n<ports>\n"
+                "<ethernetPhonePort>2000</ethernetPhonePort>\n</ports>\n"
+                f"<processNodeName>{self.host}</processNodeName>\n</callManager>\n</member>\n</members>\n</callManagerGroup>\n"
+                f"{zeilen}</Default>\n").encode()
+
+    def _ohne_typ(self, adresse: str) -> list[tuple[str, dict]]:
+        """Meldungen dieser Adresse ohne Typ: [(MAC, Meldung)]"""
+        aus = []
+        for p in (self.ordner / "gesehen").glob("*.json"):
+            try:
+                m = json.loads(p.read_text(encoding="utf-8"))
+                if m.get("adresse") == adresse and not m.get("typ") and m.get("mac") == p.stem:
+                    aus.append((m.get("zeit", ""), p.stem, m))
+            except (OSError, ValueError, AttributeError):
+                pass
+        return [(mac, m) for _, mac, m in sorted(aus, key=lambda x: x[0], reverse=True)]
+
+    def erkennen(self, name: str, adresse: str) -> None:
+        """Fragt ein Telefon eine der erfundenen Firmwares an, steht sein Typ fest"""
+        m = ERKANNT.match(name.lstrip("/"))
+        if not m or m[1] not in ERKENNEN:
+            return
+        for mac, meldung in self._ohne_typ(adresse)[:1]:         # die neueste Meldung dieser Adresse
+            with self._sperre:
+                self._schreiben(self.ordner / "gesehen", mac, {**meldung, "typ": m[1], "modell_text": "CP-" + m[1]})
+            self.log(f"cisco: {mac} ist Typ {m[1]}")
+
     def _typ_ergaenzen(self, ziel: Path, mac: str, meldung: dict) -> None:
         try:
             typ, text = self.typ_fragen(meldung["adresse"], mac=mac)
@@ -283,19 +322,21 @@ class Dienst:
                 t.bind((self.host, 0))          # Antwort von neuem Port
                 t.settimeout(2)
                 p = self.datei(name)
-                if p is None:
+                daten = self.standarddatei(name, addr[0]) if p is None else None
+                if p is None and daten is None:
                     self._protokoll("tftp", addr[0], name, 404)
                     self.melden(name, addr[0], "tftp")
+                    self.erkennen(name, addr[0])
                     t.sendto(struct.pack("!HH", 5, 1) + b"File not found\0", addr)
                     return
                 try:
-                    f = p.open("rb")
+                    f = p.open("rb") if p else io.BytesIO(daten)
                 except OSError:
                     t.sendto(struct.pack("!HH", 5, 1) + b"File not found\0", addr)
                     self._protokoll("tftp", addr[0], name, 404)
                     return
                 with f:
-                    groesse = p.stat().st_size
+                    groesse = p.stat().st_size if p else len(daten)
                     blk = 512
                     oack = {}
                     if "blksize" in opts:
@@ -361,7 +402,8 @@ class Dienst:
                     dienst._protokoll("http", self.client_address[0], name.lstrip("/"), status)
                     return
                 p = dienst.datei(name)
-                if p is None:
+                daten = dienst.standarddatei(name, self.client_address[0]) if p is None else None
+                if p is None and daten is None:
                     body = b"Not found\n"
                     self.send_response(404)
                     self.send_header("Content-Type", "text/plain")
@@ -371,16 +413,17 @@ class Dienst:
                         self.wfile.write(body)
                     dienst._protokoll("http", self.client_address[0], name.lstrip("/"), 404)
                     dienst.melden(name.lstrip("/"), self.client_address[0], "http", self.headers.get("User-Agent", "")[:200])
+                    dienst.erkennen(name, self.client_address[0])
                     return
                 try:
-                    f = p.open("rb")
+                    f = p.open("rb") if p else io.BytesIO(daten)
                 except OSError:
                     self.send_error(404)
                     return
                 with f:
-                    groesse = p.stat().st_size
+                    groesse = p.stat().st_size if p else len(daten)
                     self.send_response(200)
-                    self.send_header("Content-Type", TEXT.get(p.suffix.lower(), "application/octet-stream"))
+                    self.send_header("Content-Type", TEXT.get(p.suffix.lower(), "application/octet-stream") if p else "text/xml")
                     self.send_header("Content-Length", str(groesse))
                     self.end_headers()
                     if not kopf:

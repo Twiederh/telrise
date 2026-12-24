@@ -1,4 +1,4 @@
-"""Erzeuger der Telefondateien für Cisco-Telefone (88xx, 69xx, 8945, 9951/9971, ATA19x) in der Anlage ohne CME.
+"""Erzeuger der Telefondateien für Cisco-Telefone (88xx, 69xx, 79x2/79x5, 8945, 9951/9971, ATA19x) in der Anlage ohne CME.
 
 Ohne Flask, ohne Netz. Die Vorlagen unter cisco/vorlagen/ enthalten nur Platzhalter; hier werden
 Werte eingesetzt (immer escaped). Geschrieben wird atomar in das Volume `cisco`."""
@@ -11,7 +11,7 @@ from xml.sax.saxutils import escape
 TYPEN_88XX = ("8811", "8841", "8845", "8851", "8861", "8865")
 # Modell (= Telefondatei, Templates) -> Telefontypen (= Firmware). Der Typ, der wie das Modell heißt, steht nicht am Gerät.
 REIHEN = {"8845": TYPEN_88XX, "6901": ("6901", "6911", "6921", "6941", "6945", "6961"), "8945": ("8945",),
-          "9971": ("9951", "9971"), "ata": ("ata",), "webexboard": ("webexboard",)}
+          "7965": ("7942", "7945", "7962", "7965", "7975"), "9971": ("9951", "9971"), "ata": ("ata",), "webexboard": ("webexboard",)}
 MODELLE = tuple(REIHEN)
 # Sprache der Menues: Code -> Name des Ordners (SIP_<Name>/); de_DE ist der Standard
 SPRACHE_STANDARD = "de_DE"
@@ -171,10 +171,12 @@ def sprache(code, sprachen=None):
 def _vorlage(modell):
     if modell not in MODELLE:
         raise ValueError("Modell unbekannt")
-    if modell in ("8945", "9971", "webexboard"):   # wie 88xx, ohne deren eigene Optionen (Webex Board: RoomOS im CUCM-Modus)
+    if modell in ("7965", "8945", "9971", "webexboard"):   # wie 88xx, ohne deren eigene Optionen (Webex Board: RoomOS im CUCM-Modus)
         t = re.sub(r"<(lineMode|simplifiedNewCall)>.*?</\1>\n", "", _vorlage("8845"))
         if modell == "8945":        # so am Gerät geprüft; Video geht nur ohne RTCP (kamailio/rtcp_sperre.sh)
             t = t.replace("<ciscoCamera>0</ciscoCamera>", "<ciscoCamera>1</ciscoCamera>")
+        if modell == "7965":        # ohne Video
+            t = t.replace("<videoCapability>1</videoCapability>", "<videoCapability>0</videoCapability>")
         return t
     return (VORLAGEN / (modell + ".xml")).read_text(encoding="utf-8")
 

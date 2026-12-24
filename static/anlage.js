@@ -228,7 +228,7 @@ async function api(path, opts = {}) {
 
   // Auswahl „Modell“ nennt den Telefontyp; eine Reihe teilt die Telefondatei (modell) und unterscheidet sich im Typ (Firmware).
   // Wie REIHEN in cisco_geraete.py, auch für die Karte „Telefon-Firmware“
-  const REIHEN = { 6901: ["6901", "6911", "6921", "6941", "6945", "6961"],
+  const REIHEN = { 6901: ["6901", "6911", "6921", "6941", "6945", "6961"], 7965: ["7942", "7945", "7962", "7965", "7975"],
     8845: ["8811", "8841", "8845", "8851", "8861", "8865"], 8945: ["8945"], 9971: ["9951", "9971"] };
   // Beistellmodule wie MODULE in cisco_geraete.py: Name, Tasten, Telefontyp -> höchstens so viele
   const MODULE = { BEKEM: ["BEKEM", 36, { 8851: 2, 8861: 3, 8865: 3 }], "CP-8800-Audio": ["CP-8800-A-KEM (Audio)", 28, { 8851: 2, 8861: 3 }],
@@ -264,7 +264,7 @@ async function api(path, opts = {}) {
 
   const formGeraet = (a) => `<form data-form="geraet" data-key="${esc(a.nummer)}">
       <div class="row"><div><label>Art</label><select name="art">${wahl([["app", "App (iPhone, iPad, Mac, Android, Windows)"],
-          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (69xx, 88xx, 8945, 99xx, ATA, WebexBoard)"]] : [])], "app")}</select></div>
+          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (69xx, 79xx, 88xx, 8945, 99xx, ATA, WebexBoard)"]] : [])], "app")}</select></div>
         <div><label>Gerätename (ohne Leerzeichen, eindeutig)</label><input name="name" required maxlength="20" pattern="[A-Za-z0-9]{3,20}"
           title="3 bis 20 Buchstaben und Ziffern" placeholder="iPhoneKueche"></div></div>
       ${D.module && D.module.cisco !== false ? ciscoFelder() : ""}

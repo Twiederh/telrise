@@ -1253,7 +1253,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             adr = {k.lower(): v for k, v in kamailio_adr().items()}
             for name, g in mobiles().items():
                 c = g.get("cisco") or {}
-                if not c or c.get("modell") not in ("8845", "8945", "9971"):
+                if not c or c.get("modell") not in ("7965", "8845", "8945", "9971"):
                     continue
                 nummern = [str(x.get("nummer") or "") for x in c.get("leitungen") or []] or [str(g.get("number") or "")]
                 idx = next((i for i, n in enumerate(nummern, 1) if n and tail(n) == tail(ext)), 0)

@@ -129,17 +129,17 @@ for n in ("kern8845_65.sbn", "rootfs8845_65.sbn", "gemeinsam.sbn"):
 s, j = api("get", "/api/cisco/firmware")
 check([cisco_web.firmware_typen(x + ".loads") for x in ("SIP69xx.9-4-1-3SR3", "SIP6945.9-4-1-3SR2", "SIP6901.9-3-1-SR3-1", "sip894x.9-4-2SR2-2",
        "sip9951.9-4-2SR2-2", "sip9971.9-4-2SR2-2")] == [("6921", "6941", "6961"), ("6945",), ("6901",), ("8945",), ("9951",), ("9971",)], "Firmware 69xx, 8945, 99xx")
-for n, (mo, ty) in enumerate((("6901", "6921"), ("6901", "6945"), ("8945", ""), ("9971", "9951"), ("9971", ""))):
+for n, (mo, ty) in enumerate((("6901", "6921"), ("6901", "6945"), ("8945", ""), ("9971", "9951"), ("9971", ""), ("7965", "7945"), ("7965", ""))):
     mac = f"AABBCC0000{n:02d}"
     st, jj = api("post", "/api/phoneapp/mobiles", json={"name": f"REIHE{n}", "dn": "21", "art": "telefon", "cisco": {"modell": mo, "mac": mac, "typ": ty}})
     ci = app.config["PHONEAPP_MOBILE"]["mobiles"]().get(f"REIHE{n}", {}).get("cisco", {})
     cnf = (CD / f"SEP{mac}.cnf.xml").read_text()
     check(st == 200 and ci.get("typ", "") == ty and "{{" not in cnf and "lineMode" not in cnf and "<name>21</name>" in cnf, f"{mo}/{ty} angelegt {jj}")
-    check("<videoCapability>1</videoCapability>" in cnf and f"<ciscoCamera>{int(mo == '8945')}</ciscoCamera>" in cnf, f"{mo}: Video an, Kamera nur beim 8945")
+    check(f"<videoCapability>{int(mo != '7965')}</videoCapability>" in cnf and f"<ciscoCamera>{int(mo == '8945')}</ciscoCamera>" in cnf, f"{mo}: Video an, Kamera nur beim 8945")
 mac4 = app.config["PHONEAPP_MOBILE"]["mobiles"]()["REIHE4"]["cisco"]["mac"]
 st, jj = api("put", "/api/cisco/mac/REIHE4", json={"mac": mac4, "typ": "9951"})
 check(st == 200, f"Typ 9971 -> 9951 {jj}")
-for n in range(5):
+for n in range(7):
     api("delete", f"/api/phoneapp/mobiles/REIHE{n}")
 check([cisco_medien.firmware_fuer(x) for x in ("ATA190.1-2-2-003_SR2-1", "CP3905.9-4-1SR4-2", "ata192.11-2-4", "kern")]
       == [["Cisco ATA 190"], ["Cisco 3905"], ["ATA 191/192"], []], "Firmware ohne eigenen Typ: Name aus der Datei")

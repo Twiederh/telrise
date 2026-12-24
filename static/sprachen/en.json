@@ -791,6 +791,7 @@
 "Cisco {0}{1}": "Cisco {0}{1}",
 "Cisco-Angaben fehlen.": "Cisco details missing.",
 "Cisco-Angaben gibt es nur bei Tischtelefonen.": "Cisco details are only available for desk phones.",
+"Cisco-Telefon (69xx, 79xx, 88xx, 8945, 99xx, ATA, WebexBoard)": "Cisco phone (69xx, 79xx, 88xx, 8945, 99xx, ATA, WebexBoard)",
 "Cisco-Telefon (69xx, 88xx, 8945, 99xx, ATA, WebexBoard)": "Cisco phone (69xx, 88xx, 8945, 99xx, ATA, WebexBoard)",
 "Cisco-Telefon vorab eintragen": "Add a Cisco phone in advance",
 "Cisco-Telefone": "Cisco phones",

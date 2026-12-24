@@ -22,7 +22,7 @@ import cisco_web
 import phonecfg
 from cisco_web import AppError
 
-MODELL_NAME = {"8845": "Cisco 88xx", "6901": "Cisco 69xx", "8945": "Cisco 8945", "9971": "Cisco 9951/9971", "ata": "ATA 19x", "webexboard": "WebexBoard"}
+MODELL_NAME = {"8845": "Cisco 88xx", "6901": "Cisco 69xx", "7965": "Cisco 79x2/79x5", "8945": "Cisco 8945", "9971": "Cisco 9951/9971", "ata": "ATA 19x", "webexboard": "WebexBoard"}
 _KENN = "cmeid"                   # Merkmal der Elemente in uebertragen(), nie in einer Datei
 
 # Was zum einzelnen Gerät gehört oder die Anlage selbst einsetzt

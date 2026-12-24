@@ -45,6 +45,7 @@ GESCHUETZT = ("dialplan.xml", "softkey_cme.xml", "sip_germany/g3-tones.xml")
 FIRMWARE_TYPEN = (("sip8845_65", ("8845", "8865")), ("sip88xx", ("8811", "8841", "8851", "8861")),
                   ("sip6901", ("6901",)), ("sip6911", ("6911",)), ("sip6945", ("6945",)), ("sip69xx", ("6921", "6941", "6961")),
                   ("sip894x", ("8945",)), ("sip8941_8945", ("8945",)), ("sip9951", ("9951",)), ("sip9971", ("9971",)),
+                  ("sip42.", ("7942", "7962")), ("sip45.", ("7945", "7965")), ("sip75.", ("7975",)),
                   ("ata192", ("ata",)), ("ata191", ("ata",)))
 TYPEN = tuple(t for r in cisco_geraete.REIHEN.values() for t in r)
 
