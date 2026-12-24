@@ -178,7 +178,12 @@ def _vorlage(modell):
         raise ValueError("Modell unbekannt")
     if modell == "jabber":     # wie 88xx, Dateien und Seiten der Tischtelefone entfallen (Vorbild: Datei der CME für CSF)
         t = re.sub(r"<(lineMode|simplifiedNewCall|softKeyFile)>.*?</\1>\n", "", _vorlage("8845"))
-        t = re.sub(r"<(dialTemplate|authenticationURL|directoryURL|servicesURL)>.*?</\1>", r"<\1></\1>", t)
+        t = re.sub(r"<(dialTemplate|authenticationURL|directoryURL)>.*?</\1>", r"<\1></\1>", t)
+        # Jabber verwirft die Datei, wenn loadInformation leer ist oder die CUCM-Felder für Zertifikate fehlen (capfAuthMode,
+        # certHash, encrConfig, srstInfo). Letztere verlangt es nicht, wenn in servicesURL „CME“ steht.
+        t = re.sub(r"<servicesURL>.*?</servicesURL>", "<servicesURL>http://{{HOST}}:6970/CMEserverForPhone/serviceurl</servicesURL>", t)
+        t = t.replace("<loadInformation>{{LOAD}}</loadInformation>", "<loadInformation>CSF</loadInformation>")
+        t = t.replace("<transportLayerProtocol>", "<deviceSecurityMode>1</deviceSecurityMode>\n<transportLayerProtocol>", 1)
         t = re.sub(r'<phoneService type="2" category="0">\n<name>Visual Voicemail</name>.*?</phoneService>\n', "", t, flags=re.S)
         return t.replace("</vendorConfig>", "<desktopClient>\n<ciscoSupportField>configurationfile=jabber-config.xml</ciscoSupportField>\n"
                                             "</desktopClient>\n</vendorConfig>", 1)

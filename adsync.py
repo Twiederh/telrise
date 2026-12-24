@@ -27,6 +27,8 @@ SEITE = 500
 DEAKTIVIERT = 0x2                       # userAccountControl ACCOUNTDISABLE
 MITGLIED = "1.2.840.113556.1.4.1941"    # memberOf über verschachtelte Gruppen
 MASSE_MIN = 5
+# Zusätzlich für das Verzeichnis in Cisco Jabber (jabber.py), gespeichert unter users[…]["ad"], wenn im AD gefüllt
+VERZEICHNIS = {"vorname": "givenName", "nachname": "sn", "abteilung": "department", "position": "title", "mobil": "mobile"}
 
 
 class AdFehler(AnmeldungFehler):
@@ -186,7 +188,7 @@ def lesen(w: dict, verbinden=verbinden) -> Gelesen:
                                "Bitte den vollständigen Namen (DN) eintragen.")
             dn = treffer[0]["dn"]
         roh = _suchen(c, w["basis"], person_filter(dn),
-                      ["objectGUID", "mail", "displayName", "cn", "userAccountControl", w["feld"]], ende)
+                      ["objectGUID", "mail", "displayName", "cn", "userAccountControl", *VERZEICHNIS.values(), w["feld"]], ende)
     except (LDAPException, OSError) as e:
         raise AdFehler("Das AD antwortet nicht rechtzeitig." if zu_spaet.is_set()
                        else f"Die Verbindung zum AD ist abgebrochen ({type(e).__name__}).") from None
@@ -207,7 +209,7 @@ def auswerten(roh: list[dict], feld: str) -> Gelesen:
         if not guid or (uac.isdigit() and int(uac) & DEAKTIVIERT):
             continue
         p = {"guid": guid, "mail": _str(x, "mail").lower(), "name": (_str(x, "displayName") or _str(x, "cn"))[:100],
-             "nummer": _str(x, feld)[:60]}
+             "nummer": _str(x, feld)[:60], **{k: v[:100] for k, a in VERZEICHNIS.items() if (v := _str(x, a))}}
         if not RE_MAIL.fullmatch(p["mail"]):
             ohne.append({"guid": guid, "name": p["name"], "grund": "keine E-Mail-Adresse"})
             continue
@@ -296,7 +298,7 @@ def planen(d: dict, g: Gelesen, daten, domains: list[str]) -> Plan:
         u.setdefault("zuordnung", "hand" if u.get("numbers") else "ad")
         if p["name"]:
             u["name"] = p["name"]
-        u["ad"] = {"guid": guid, "nummer": p["nummer"]}
+        u["ad"] = {"guid": guid, "nummer": p["nummer"], **{k: p[k] for k in VERZEICHNIS if p.get(k)}}
         if u["zuordnung"] == "ad":
             will[key] = nummer_finden(p["nummer"], daten)
             u["numbers"] = [will[key]] if will[key] else []

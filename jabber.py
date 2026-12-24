@@ -6,7 +6,11 @@ Cisco-Telefon <CSF…>.cnf.xml und jabber-config.xml über HTTP 6970 und meldet 
 
 Benutzername ist die E-Mail-Adresse des Benutzers, dem die Nummer des Geräts gehört (Tab Benutzer), oder der Name des Geräts,
 Kennwort immer das des Geräts. Hat ein Benutzer mehrere Jabber, entscheidet das Kennwort, welches Gerät gemeint ist.
-Antworten wie die der CME (Version 10.5.1: ohne OAuth und SSO). Noch nicht dabei: Verzeichnis, Voicemail, Chat und Präsenz.
+Antworten wie die der CME (Version 10.5.1: ohne OAuth und SSO).
+
+Verzeichnis (/cucm-uds/users?name=…): die nicht gesperrten Benutzer mit Nummer aus dem Tab Benutzer, mit den Angaben, die der
+Abgleich mit dem AD mitbringt (adsync.VERZEICHNIS). Nur mit den Zugangsdaten eines Jabber-Geräts.
+Noch nicht dabei: Voicemail, Chat und Präsenz.
 """
 from __future__ import annotations
 
@@ -47,12 +51,51 @@ def benutzer(db, nummer: str) -> list[str]:
                   if "@" in k and not u.get("gesperrt") and normal(nummer) in {normal(n) for n in u.get("numbers", [])})
 
 
+def verzeichnis(db) -> list[dict]:
+    """Einträge für die Suche in Jabber, nach Namen sortiert"""
+    aus = []
+    for mail, u in db.get("telrise-users", {}).get("users", {}).items():
+        ad, nums = u.get("ad") or {}, u.get("numbers", [])
+        name, nr = u.get("name") or "", (nums[0] if nums else ad.get("nummer", ""))
+        if u.get("gesperrt") or not name or not nr:
+            continue
+        vor, _, nach = name.rpartition(" ")
+        voll = ad.get("vorname") or ad.get("nachname")
+        aus.append({"id": mail, "userName": mail.split("@")[0], "firstName": ad.get("vorname", "") if voll else vor,
+                    "lastName": ad.get("nachname", "") if voll else nach, "displayName": name, "phoneNumber": nr,
+                    "mobileNumber": ad.get("mobil", ""), "department": ad.get("abteilung", ""), "title": ad.get("position", ""),
+                    "email": mail if "@" in mail else "", "directoryUri": mail if "@" in mail else "",
+                    "_nummern": {normal(n) for n in [*nums, ad.get("nummer"), ad.get("mobil")] if n}})
+    return sorted(aus, key=lambda e: e["displayName"].lower())
+
+
+def suchen(eintraege: list[dict], args) -> list[dict]:
+    """Treffer zu den Angaben von Jabber: name (jedes Wort am Anfang eines Namensteils), first, last, username, number, email …"""
+    def worte(e):
+        return re.split(r"[\s,.\-]+", f"{e['displayName']} {e['firstName']} {e['lastName']} {e['userName']}".lower())
+    def passt(e, k, w):
+        if k == "name":
+            return all(any(t.startswith(x) for t in worte(e)) for x in re.split(r"[\s,]+", w) if x)
+        if k in ("first", "last"):
+            return e[k + "Name"].lower().startswith(w)
+        if k == "username":
+            return w in (e["userName"].lower(), e["id"].lower())
+        if k in ("number", "phone", "phonenumber"):
+            return normal(w) in e["_nummern"]
+        return w == e["id"].lower()              # email, directoryUri
+    fragen = [(k.lower(), v.strip().lower()) for k, v in args.items()
+              if k.lower() in ("name", "first", "last", "username", "number", "phone", "phonenumber", "email", "directoryuri") and v.strip()]
+    return [e for e in eintraege if all(passt(e, k, w) for k, w in fragen)] if fragen else []
+
+
 def dateien() -> dict[str, str]:
     """Gemeinsame Dateien aller Jabber: Einstellungen und (leeres) Dienstprofil, ohne das Jabber die Anmeldung abbricht"""
     kopf = '<?xml version="1.0" encoding="utf-8"?>\n'
     return {"jabber-config.xml": kopf + '<config version="1.0">\n<Policies>\n<Telephony_Enabled>true</Telephony_Enabled>\n'
             "<Video_Enabled>true</Video_Enabled>\n<Voicemail_Enabled>false</Voicemail_Enabled>\n"
-            "<Meetings_Enabled>false</Meetings_Enabled>\n<TelemetryEnabled>false</TelemetryEnabled>\n</Policies>\n</config>\n",
+            "<Meetings_Enabled>false</Meetings_Enabled>\n<TelemetryEnabled>false</TelemetryEnabled>\n</Policies>\n"
+            # sonst sucht Jabber in einer Windows-Domäne selbst per LDAP
+            "<Directory>\n<DirectoryServerType>UDS</DirectoryServerType>\n</Directory>\n</config>\n",
             "SPDefault.cnf.xml": kopf + "<serviceProfile>\n<enterpriseConfig>\n</enterpriseConfig>\n</serviceProfile>\n"}
 
 
@@ -101,8 +144,8 @@ def register(app, an) -> None:
                 aus.append((name, g))
         return aus
 
-    def pruefen(wer: str) -> tuple[str, dict] | None:
-        """Gerät aus dem Pfad, wenn die mitgeschickten Zugangsdaten dazu passen"""
+    def pruefen(wer: str | None) -> tuple[str, dict] | None:
+        """Gerät, zu dem die mitgeschickten Zugangsdaten passen; mit `wer` nur, wenn es das aus dem Pfad ist"""
         a, ip, jetzt = request.authorization, request.remote_addr or "", time.monotonic()
         if a is None or a.type != "basic" or not a.password:
             return None
@@ -115,9 +158,9 @@ def register(app, an) -> None:
                 fehler.pop(ip)
             if len(liste) >= FEHLER_MAX:
                 return None
-        erlaubt = {n for n, _ in finden(wer)}
+        erlaubt = {n for n, _ in finden(wer)} if wer is not None else None
         for name, g in finden(a.username):
-            if name in erlaubt and hmac.compare_digest(a.password.encode(), g["password"].encode()):
+            if (erlaubt is None or name in erlaubt) and hmac.compare_digest(a.password.encode(), g["password"].encode()):
                 return name, g
         with sperre:
             neu = merk not in fehler.setdefault(ip, {})
@@ -130,6 +173,11 @@ def register(app, an) -> None:
         r = Response('<?xml version="1.0" encoding="UTF-8"?>' + text, content_type="text/xml; charset=UTF-8")
         r.headers["Cache-Control"] = "no-store"
         return r
+
+    def eintrag(e: dict) -> str:
+        uri = f"{basis()}/user/{quote(e['userName'], safe='@')}"
+        return f"<user uri={quoteattr(uri)}>" + "".join(
+            f"<{k}>{escape(v)}</{k}>" for k, v in e.items() if not k.startswith("_")) + "</user>"
 
     def nein() -> Response:
         return Response("Unauthorized", 401, {"WWW-Authenticate": 'Basic realm="Cisco Web Services Realm"'}, content_type="text/plain")
@@ -157,6 +205,22 @@ def register(app, an) -> None:
                 return xml('<clusterUser><result found="false" /></clusterUser>')
             return xml(f"<clusterUser><result version=\"{VERSION}\" uri={quoteattr(basis() + '/user/' + quote(wer, safe='@'))} found=\"true\" />"
                        f"<homeCluster serversUri={quoteattr(basis() + '/servers')}>{escape(host())}</homeCluster></clusterUser>")
+        if teile == ["users"]:
+            if pruefen(None) is None:
+                return nein()
+            ab, hoechstens = (max(0, int(w)) if (w := request.args.get(k, "")).isdigit() and len(w) < 7 else s
+                              for k, s in (("start", 0), ("max", 64)))
+            alle = suchen(verzeichnis(an.db), request.args)
+            teil = alle[ab:ab + min(hoechstens, 200)]
+            return xml(f"<users uri={quoteattr(basis() + '/users')} version=\"{VERSION}\" start=\"{ab}\" requestedCount=\"{hoechstens}\" "
+                       f"returnedCount=\"{len(teil)}\" totalCount=\"{len(alle)}\">" + "".join(map(eintrag, teil)) + "</users>")
+        if len(teile) == 2 and teile[0] == "user":
+            g = pruefen(None)
+            if g is None:
+                return nein()
+            if g[0] not in {n for n, _ in finden(teile[1])}:      # ein Kontakt, nicht der Benutzer selbst
+                e = suchen(verzeichnis(an.db), {"username": teile[1]})
+                return xml(eintrag(e[0])) if e else Response("Not found", 404, content_type="text/plain")
         if len(teile) in (2, 3) and teile[0] == "user":
             g = pruefen(teile[1])
             if g is None:
@@ -168,7 +232,7 @@ def register(app, an) -> None:
             uri = f"{basis()}/user/{quote(wer, safe='@')}"
             if len(teile) == 2:
                 profil = f"http://{host()}:6970/SPDefault.cnf.xml"
-                return xml(f"<user uri={quoteattr(uri)} version=\"{VERSION}\"><id>{escape(wer)}</id><userName>{escape(wer)}</userName>"
+                return xml(f"<user uri={quoteattr(uri)} version=\"{VERSION}\"><id>{escape(wer)}</id><userName>{escape(wer.split('@')[0])}</userName>"
                            f"<firstName></firstName><lastName>{escape(anzeige)}</lastName><displayName>{escape(anzeige)}</displayName>"
                            f"<phoneNumber>{escape(nr)}</phoneNumber>"
                            f"<serviceProfile uri={quoteattr(profil)}><uri>{escape(profil)}</uri></serviceProfile>"
