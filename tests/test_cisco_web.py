@@ -498,6 +498,16 @@ check("sip8845" not in d8845.read_text(), "loadInformation wieder leer")
 check((CD / "sip8845_65.14-4-1-0401-1.loads").exists(), "Firmware-Datei bleibt, solange 8865 sie nutzt")
 s, j = api("delete", "/api/cisco/firmware/8865")
 check(not (CD / "sip8845_65.14-4-1-0401-1.loads").exists(), "Firmware-Datei weg")
+LISTE = '\n<?xml version="1.0"?><ciscoheadsets><ciscoheadset model="md" version="{0}" filename="md-{0}.bin.ptc" /></ciscoheadsets>'
+for v in ("1", "2"):
+    s, j = hoch("cmterm-headset.k4.cop.sha512", KOPF + tarbytes([("ciscoheadsetfirmware.xml", LISTE.format(v).encode()), ("defaultheadsetconfig.json", b"{}"),
+                (f"md-{v}.bin.ptc", b"fw"), ("HeadsetConfigTemplate.json", b"{}"), ("copstart.sh", b"x")], "w:gz"))
+    check(s == 200 and j["dateien"] == 3, f"Headset-Paket {j}")
+s, j = api("get", "/api/cisco/firmware")
+check([(h["name"], h["version"], h["groesse"]) for h in j["headsets"]] == [("560 (561, 562)", "2", 2)], f"Headset-Liste {j['headsets']}")
+check([p.name for p in CD.glob("*.ptc")] == ["md-2.bin.ptc"] and not (CD / "HeadsetConfigTemplate.json").exists(), "alte Headset-Firmware weg")
+s, j = api("delete", "/api/cisco/headset-firmware")
+check(s == 200 and not j["headsets"] and not list(CD.glob("*.ptc")) and not (CD / "defaultheadsetconfig.json").exists(), "Headset-Firmware gelöscht")
 s, j = api("delete", "/api/cisco/firmware/9999")
 check(s == 400, "unbekanntes Modell beim Entfernen")
 

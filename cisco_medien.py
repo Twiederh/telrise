@@ -14,6 +14,7 @@ import shutil
 import tarfile
 import tempfile
 import threading
+import zlib
 from pathlib import Path
 
 from flask import Response, jsonify, request
@@ -31,8 +32,15 @@ MAX_JE_BENUTZER = 20
 WALL_KOPF = "<CiscoIPPhoneImageList>"
 RE_DATEI = re.compile(r"^[A-Za-z0-9_.\-]{1,80}$")
 RE_LOCALE = re.compile(r"^CME-locale-([a-z]{2})_([A-Z]{2})-([A-Za-z_]{2,40})-[A-Za-z0-9_.\-]+\.tar$")
+# Sprachpaket für den CUCM: alles (cm) oder nur die Telefone (po). Für 79xx nötig: Sie nehmen höchstens 850 Texte je
+# Wörterbuch, im CME-Paket 14.1 stehen 1355 („Error Updating Locale“, 7965 am 24.12.2026)
+RE_LOCALE_COP = re.compile(r"^(?:cm|po)-locale-([a-z]{2})_([A-Z]{2})-[A-Za-z0-9_.\-]+\.cop\.(?:sgn|sha512)$")
+# Kennung in Ciscos Liste -> Headset (aus HeadsetConfigTemplate.json im Paket 4-0-0001-1)
+HEADSET_NAME = {"7up": "320", "7up-ms": "320 MS", "ddp": "520, 530", "md": "560 (561, 562)", "crush": "720 (721, 722)",
+                "crush-ms": "720 MS (721, 722)", "sk": "730", "dongle": "USB HD Adapter"}
 RE_JAR = re.compile(r"^[A-Za-z0-9_.\-]{1,64}\.jar$")
-MAX_LOCALE = 100 * 1024 * 1024
+MAX_LOCALE = 150 * 1024 * 1024
+MAX_COP = 600 * 1024 * 1024             # das ganze Paket entpackt, benutzt werden nur die .jar der Telefone
 TYP_NAME = {t: "ATA 191/192" if t == "ata" else f"Cisco {t}" for t in cisco_web.TYPEN}
 
 
@@ -76,6 +84,28 @@ def load_dateien(ordner: Path, load: str) -> set[str]:
     except OSError:
         pass
     return {n for n in namen if RE_DATEI.match(n) and (ordner / n).is_file()}
+
+
+def cop_auspacken(paket: Path) -> None:
+    """COP-Sprachpaket durch das TAR darin ersetzen: kurze Signatur, tar.gz, darin <paket>.tar mit den Dateien"""
+    ohne = paket.with_suffix(".ohne")
+    with open(paket, "rb") as ein, open(ohne, "wb") as aus:
+        kopf = ein.read(65536)
+        anfang = kopf.find(b"\x1f\x8b\x08")
+        if anfang < 0:
+            raise AppError("Kein gültiges Sprachpaket.")
+        aus.write(kopf[anfang:])
+        shutil.copyfileobj(ein, aus, 1 << 20)
+    os.replace(ohne, paket)
+    with tarfile.open(paket, "r:gz") as tar:
+        innen = next((t for t in tar if t.isfile() and t.name.lower().endswith(".tar")), None)
+        if innen is None:
+            raise AppError("Kein gültiges Sprachpaket.")
+        if innen.size > MAX_COP:
+            raise AppError("Sprachpaket zu groß (höchstens 150 MB).")
+        with tar.extractfile(innen) as ein, open(ohne, "wb") as aus:
+            shutil.copyfileobj(ein, aus, 1 << 20)
+    os.replace(ohne, paket)
 
 
 def loads(ordner: Path) -> list[str]:
@@ -382,7 +412,8 @@ def register(app, ctx: dict) -> None:
             frei = shutil.disk_usage(o).free
         except OSError:
             frei = None
-        return {"typen": typen, "firmware": fw, "frei": frei, "namen": TYP_NAME}
+        return {"typen": typen, "firmware": fw, "frei": frei, "namen": TYP_NAME,
+                "headsets": [{**h, "name": HEADSET_NAME.get(h["modell"], h["modell"])} for h in cisco_web.headsets(o)]}
 
     @app.get("/api/cisco/firmware")
     def cisco_firmware():
@@ -429,6 +460,15 @@ def register(app, ctx: dict) -> None:
             for n in weg:
                 (o / n).unlink(missing_ok=True)
         print(f"Cisco: Firmware {load} gelöscht ({len(weg)} Dateien)", flush=True)
+        return jsonify(ok=True, **firmware_stand())
+
+    @app.delete("/api/cisco/headset-firmware")
+    def cisco_headset_loeschen():
+        with sperre:
+            for n in (cisco_web.HEADSET_LISTE, cisco_web.HEADSET_VORGABEN):
+                (ordner() / n).unlink(missing_ok=True)
+            cisco_web.headset_reste_weg(ordner())
+        print("Cisco: Headset-Firmware gelöscht", flush=True)
         return jsonify(ok=True, **firmware_stand())
 
     # ---------------- Sprache der Telefone ----------------
@@ -478,10 +518,12 @@ def register(app, ctx: dict) -> None:
         if f is None or not f.filename:
             raise AppError("Keine Datei gewählt.")
         name = Path(f.filename).name
-        m = RE_LOCALE.match(name)
+        m = RE_LOCALE.match(name) or RE_LOCALE_COP.match(name)
         if not m:
-            raise AppError("Ein Sprachpaket von Cisco für CME, z. B. CME-locale-de_DE-German_Germany-14.1.14.1.tar.")
-        code, ordnername = f"{m.group(1)}_{m.group(2)}", m.group(3)
+            raise AppError("Ein Sprachpaket von Cisco, z. B. po-locale-de_DE-14.3.1.5000-1.cop.sha512 oder "
+                           "CME-locale-de_DE-German_Germany-14.1.14.1.tar.")
+        cop = m.re is RE_LOCALE_COP
+        code, ordnername = f"{m.group(1)}_{m.group(2)}", "" if cop else m.group(3)
         o = ordner()
         o.mkdir(parents=True, exist_ok=True)
         stage = Path(tempfile.mkdtemp(prefix=".sprache-", dir=str(o)))
@@ -495,26 +537,38 @@ def register(app, ctx: dict) -> None:
                         break
                     kopiert += len(block)
                     if kopiert > MAX_LOCALE:
-                        raise AppError("Sprachpaket zu groß (höchstens 100 MB).")
+                        raise AppError("Sprachpaket zu groß (höchstens 150 MB).")
                     aus.write(block)
             ziel = stage / "neu"
             ziel.mkdir()
-            n = 0
+            n, platz = 0, MAX_LOCALE
             try:
-                with tarfile.open(paket, "r:") as tar:
-                    for t in tar.getmembers():
+                if cop:
+                    cop_auspacken(paket)
+                with tarfile.open(paket, "r:*" if cop else "r:") as tar:
+                    for t in tar:
                         base = t.name.rsplit("/", 1)[-1]
+                        if cop:                 # …/tftp/german_germany/*.jar
+                            teile = t.name.split("/")
+                            if not RE_JAR.match(base) or len(teile) < 3 or teile[-3] != "tftp" or not re.fullmatch(r"[A-Za-z_]{2,40}", teile[-2]):
+                                continue
+                            ordnername = ordnername or teile[-2].title()
+                            if teile[-2].lower() != ordnername.lower():
+                                continue
                         if not t.isfile() or not RE_JAR.match(base) or (ziel / base).exists():
                             continue
                         quelle = tar.extractfile(t)
                         if quelle is None:
                             continue
+                        platz -= t.size
+                        if platz < 0:
+                            raise AppError("Sprachpaket zu groß (höchstens 150 MB).")
                         with quelle, open(ziel / base, "wb") as aus:
                             shutil.copyfileobj(quelle, aus, 1 << 20)
                         os.chmod(ziel / base, 0o644)
                         n += 1
-            except (tarfile.TarError, OSError):
-                raise AppError("Kein gültiges TAR-Paket.") from None
+            except (tarfile.TarError, OSError, EOFError, zlib.error):
+                raise AppError("Kein gültiges Sprachpaket.") from None
             if not n:
                 raise AppError("Im Paket sind keine Sprachdateien (.jar).")
             os.chmod(ziel, 0o755)

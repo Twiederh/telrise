@@ -101,7 +101,7 @@ def locale_tar(name):
 s, j = hoch("/api/cisco/sprache", {"file": (io.BytesIO(locale_tar("x")), "falsch.tar")})
 check(s == 400, "falscher Paketname abgelehnt")
 s, j = hoch("/api/cisco/sprache", {"file": (io.BytesIO(b"kein tar"), "CME-locale-fr_FR-French_France-14.1.tar")})
-check(s == 400 and "TAR" in j["error"], f"kaputtes TAR {j}")
+check(s == 400 and "Sprachpaket" in j["error"], f"kaputtes TAR {j}")
 s, j = hoch("/api/cisco/sprache", {"file": (io.BytesIO(locale_tar("fr")), "CME-locale-fr_FR-French_France-14.1.14.1.tar"),
                                    "setzen": "1", "neustart": "1"})
 check(s == 200 and j["dateien"] == 3 and j["sprache"] == "fr_FR", f"Sprachpaket installiert {j}")
@@ -111,6 +111,20 @@ check(not (CD.parent / "boese.jar").exists() and (ordner / "td-sip.jar").read_by
 check("<name>SIP_French_France</name>" in d45.read_text() and "<langCode>fr_FR</langCode>" in d45.read_text(), "Telefondatei nennt Französisch")
 check("<networkLocale>SIP_Germany</networkLocale>" in d45.read_text(), "Töne bleiben deutsch")
 check(set(att.neustarts) == {"LAB8845", "LAB8851"}, f"Neustart aller Cisco-Telefone {att.neustarts}")
+def locale_cop():
+    b, aussen = io.BytesIO(), io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w") as t:
+        for n in ("usr/local/cm/tftp/italy/ton.wav", "usr/local/cm/tftp/italian_italy/be-sip.jar", "usr/local/cm/tftp/italian_italy/7960-font.xml", "usr/local/cm/x/fremd.jar", "copstart.sh"):
+            i = tarfile.TarInfo(n); i.size = 3; t.addfile(i, io.BytesIO(b"abc"))
+    with tarfile.open(fileobj=aussen, mode="w:gz") as t:
+        i = tarfile.TarInfo("po-locale-it_IT-14.3.1.5000-1.tar"); i.size = len(b.getvalue()); t.addfile(i, io.BytesIO(b.getvalue()))
+    return b"SIGNATUR" * 40 + aussen.getvalue()
+s, j = hoch("/api/cisco/sprache", {"file": (io.BytesIO(locale_cop()), "po-locale-it_IT-14.3.1.5000-1.cop.sha512")})
+check(s == 200 and j["dateien"] == 1 and [p.name for p in (CD / "SIP_Italian_Italy").iterdir()] == ["be-sip.jar"], f"COP-Sprachpaket {j}")
+s, j = hoch("/api/cisco/sprache", {"file": (io.BytesIO(b"nix" * 99), "po-locale-it_IT-14.3.1.5000-1.cop.sgn")})
+check(s == 400 and (CD / "SIP_Italian_Italy" / "be-sip.jar").exists(), f"kaputtes COP abgelehnt {j}")
+s, j = api("delete", "/api/cisco/sprache/it_IT")
+check(s == 200, "COP-Sprachpaket gelöscht")
 s, j = api("delete", "/api/cisco/sprache/fr_FR")
 check(s == 400, "eingestellte Sprache nicht löschbar")
 s, j = api("put", "/api/cisco/sprache", json={"sprache": "xx_XX"})

@@ -20,6 +20,7 @@ import tempfile
 import threading
 import time
 import zipfile
+import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
 
@@ -35,10 +36,13 @@ INTERVALL = 60          # Sekunden zwischen zwei Abgleichen der Dateien
 MAX_HOCHLADEN = 400 * 1024 * 1024     # Größe der Anfrage (ZIP oder Datei)
 MAX_ENTPACKT = 300 * 1024 * 1024      # entpackt, Summe aller Dateien
 MAX_EINTRAEGE = 5000
-ENDUNGEN = (".loads", ".sgn", ".sbn", ".sebn", ".zz", ".raw", ".xml", ".png", ".jpg")
+ENDUNGEN = (".loads", ".sgn", ".sbn", ".sebn", ".zz", ".raw", ".xml", ".png", ".jpg", ".ptc")
 TAR = (".tar", ".tar.gz", ".tgz")      # Cisco liefert manche Firmware so statt als ZIP, z. B. cmterm-894x-sip.9-2-2-0.tar
 COP = (".cop.sgn", ".cop.sha512")         # Paket für den CUCM: kurze Signatur, dahinter ein tar.gz
 COP_FIRMWARE = (".loads", ".sgn", ".sbn", ".sebn", ".zz")      # .sebn: 8961, 9951, 9971; nur das zählt darin, der Rest ist das Installationsskript
+# Firmware der Cisco-Headsets (24.12., cmterm-headset…): Liste je Modell, Einstellungen, dazu die .ptc aus der Liste. Die
+# 88xx fragen die Dateien ohne Eintrag in der Telefondatei im Hauptordner an und aktualisieren damit ihr Headset
+HEADSET_LISTE, HEADSET_VORGABEN = "ciscoheadsetfirmware.xml", "defaultheadsetconfig.json"
 # diese Dateien schreibt telrise selbst oder der Dienst: nie durch Hochladen ersetzen
 GESCHUETZT = ("dialplan.xml", "softkey_cme.xml", "sip_germany/g3-tones.xml")
 # Firmware (Anfang des Namens der .loads) -> Telefontypen, wie im alten Tab „Telefon-Firmware“ (firmware.py)
@@ -58,7 +62,7 @@ def pfad_pruefen(name: str) -> tuple[str, ...]:
     teile = tuple(name.split("/"))
     if len(teile) > 5 or any(t in ("", ".", "..") or t.startswith(".") for t in teile):
         raise ValueError(name)
-    if not teile[-1].lower().endswith(ENDUNGEN) or any(re.search(r"[*?\[\]]", t) for t in teile):
+    if not (teile[-1].lower().endswith(ENDUNGEN) or teile == (HEADSET_VORGABEN,)) or any(re.search(r"[*?\[\]]", t) for t in teile):
         raise ValueError(name)
     low = "/".join(teile).lower()
     if teile[0].lower() == "gesehen" or low in GESCHUETZT or re.fullmatch(r"softkey_[0-9a-f]{8}\.xml", low) \
@@ -91,7 +95,7 @@ def cop_auspacken(stream, stage: Path) -> list[tuple[tuple[str, ...], Path]]:
                     raise AppError("COP hat zu viele Dateien.")
                 name = t.name.rsplit("/", 1)[-1]
                 innen = quelle_tar == paket and name.lower().endswith(TAR)
-                if not t.isreg() or not (innen or name.lower().endswith(COP_FIRMWARE)):
+                if not t.isreg() or not (innen or name.lower().endswith((*COP_FIRMWARE, ".ptc")) or name in (HEADSET_LISTE, HEADSET_VORGABEN)):
                     continue
                 try:
                     innen or pfad_pruefen(name)
@@ -107,8 +111,8 @@ def cop_auspacken(stream, stage: Path) -> list[tuple[tuple[str, ...], Path]]:
                     offen.append(ziel)
                 else:
                     dateien[name] = ziel
-    if not any(d.lower().endswith(".loads") for d in dateien):
-        raise AppError("In dieser COP-Datei ist keine Telefon-Firmware.")
+    if HEADSET_LISTE not in dateien and not any(d.lower().endswith(".loads") for d in dateien):
+        raise AppError("In dieser COP-Datei ist keine Telefon-Firmware und keine Headset-Firmware.")
     return [((d,), z) for d, z in dateien.items()]
 
 
@@ -220,6 +224,31 @@ def hochladen(ordner: Path, name: str, stream, sperre=None, fertig_fn=None) -> l
         return fertig
     finally:
         shutil.rmtree(stage, ignore_errors=True)
+
+
+def headsets(ordner: Path) -> list[dict]:
+    """Headset-Firmware laut Liste von Cisco: Modell (md, ddp …), Version, Datei, Größe (None = Datei fehlt)"""
+    try:
+        wurzel = ET.fromstring((ordner / HEADSET_LISTE).read_bytes().strip())     # Cisco beginnt mit einer Leerzeile
+    except (OSError, ET.ParseError):
+        return []
+    aus = []
+    for e in wurzel.iter("ciscoheadset"):
+        datei = e.get("filename") or ""
+        if not re.fullmatch(r"[A-Za-z0-9_.\-]{1,80}\.ptc", datei):
+            continue
+        p = ordner / datei
+        aus.append({"modell": e.get("model") or "", "version": e.get("version") or "", "datei": datei,
+                    "groesse": p.stat().st_size if p.is_file() else None})
+    return aus
+
+
+def headset_reste_weg(ordner: Path) -> None:
+    """.ptc löschen, die keine Liste mehr nennt (nach einem neuen Paket oder dem Löschen)"""
+    bleibt = {h["datei"] for h in headsets(ordner)}
+    for p in ordner.glob("*.ptc"):
+        if p.name not in bleibt and p.is_file():
+            p.unlink()
 
 
 def firmware_typen(datei: str) -> tuple[str, ...]:
@@ -877,6 +906,8 @@ def register(app, an) -> dict:
         def firmware_merken(fertig: list[str]) -> None:      # unter der Sperre, gleich nach dem Ablegen
             jetzt = firmware()                                 # zugewiesen und noch da
             neu_fw = {}
+            if HEADSET_LISTE in fertig and headsets(cisco_dir()):      # unlesbare Liste: nichts löschen
+                headset_reste_weg(cisco_dir())
             for p in fertig:                                   # nur Typen ohne Firmware bekommen die neue
                 if p.lower().endswith(".loads") and "/" not in p:
                     for ty in firmware_typen(p):

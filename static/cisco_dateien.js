@@ -208,8 +208,8 @@
     if (S.ok === false) { k.innerHTML = `<h2>Sprache der Telefone</h2><div class="body bad-text">${esc(S.error || "Fehler")}</div>`; return; }
     const paket = S.auswahl.filter(a => a.installiert);
     k.innerHTML = `<h2>Sprache der Telefone</h2>
-      <div class="body"><div class="hint">Menüs und Texte der Telefone. Die Sprache kommt aus einem Sprachpaket von Cisco für CME
-        (<span class="mono">CME-locale-de_DE-German_Germany-….tar</span>); telrise legt die Dateien im Ordner
+      <div class="body"><div class="hint">Menüs und Texte der Telefone. Die Sprache kommt aus einem Sprachpaket von Cisco, am besten dem für den CUCM
+        (<span class="mono">po-locale-de_DE-….cop.sha512</span> oder <span class="mono">cm-locale-…</span>). Das für CME (<span class="mono">CME-locale-de_DE-German_Germany-….tar</span>) geht auch, nur nehmen die 79xx neuere davon nicht an; telrise legt die Dateien im Ordner
         <span class="mono">SIP_&lt;Sprache&gt;</span> ab und trägt die Sprache in alle Telefondateien ein. Töne (Freizeichen, Besetzt) bleiben deutsch.
         Englisch ist in den Telefonen eingebaut.</div>
         <form id="f-csprache" class="geraet"><div class="row">
@@ -253,6 +253,14 @@
         <td>${f.zugewiesen.length || f.templates.length ? [...f.zugewiesen.map(name), ...f.templates.map(t => `Template ${t}`)].map(esc).join(", ") : '<span class="muted">–</span>'}</td>
         <td>${f.zugewiesen.length || f.templates.length ? "" : `<button class="small danger" data-cf-weg="${esc(f.load)}">Löschen</button>`}</td></tr>`).join("")
         || `<tr><td colspan="5" class="empty">Noch keine Firmware hochgeladen.</td></tr>`}</tbody></table>
+      <div class="body" style="border-top:1px solid var(--line)"><h3>Headsets</h3><div class="hint">Für Cisco-Headsets an den 88xx.
+        Das Telefon holt die Dateien nach einem Neustart und bietet dann an, das Headset zu aktualisieren. Hochladen wie die Telefon-Firmware, z. B.
+        <span class="mono">cmterm-headset….cop.sha512</span> oder das ZIP; ein neues Paket ersetzt das alte.</div></div>
+      <table><thead><tr><th>Headset</th><th>Version</th><th>Datei</th><th></th></tr></thead><tbody>
+      ${F.headsets.map(h => `<tr><td>${esc(h.name)}</td><td class="mono" style="font-size:12px">${esc(h.version)}</td>
+        <td class="mono" style="font-size:12px">${esc(h.datei)}</td><td>${h.groesse == null ? badge("bad", "Datei fehlt") : esc(groesse(h.groesse))}</td></tr>`).join("")
+        || `<tr><td colspan="4" class="empty">Noch keine Headset-Firmware hochgeladen.</td></tr>`}</tbody></table>
+      ${F.headsets.length ? `<div class="body"><button class="small danger" data-chs-weg="1">Headset-Firmware löschen</button></div>` : ""}
       <div class="body" style="border-top:1px solid var(--line)">
         <form id="f-cfw-hoch" class="geraet"><input type="file" name="datei" required multiple>
           <button class="primary" type="submit">Hochladen</button>
@@ -407,6 +415,10 @@
     } else if (d.cfWeg) {
       if (!confirm(`Firmware ${d.cfWeg} mit allen nur von ihr benutzten Dateien löschen?`)) return;
       r = await api(`/api/cisco/firmware-datei/${encodeURIComponent(d.cfWeg)}`, { method: "DELETE" });
+      if (r.ok) { F = r; renderFirmware(); }
+    } else if (d.chsWeg) {
+      if (!confirm("Headset-Firmware löschen? Die Headsets behalten ihre Version.")) return;
+      r = await api("/api/cisco/headset-firmware", { method: "DELETE" });
       if (r.ok) { F = r; renderFirmware(); }
     } else if (d.chWeg) {
       if (!confirm(`Hintergrundbild ${d.chWeg} löschen?`)) return;
