@@ -1,8 +1,8 @@
 """
 firmware.py - Firmware fuer die Cisco-Telefone (Tab "Telefone & Rufnummern")
 
-Nimmt das ZIP-Paket von Cisco an (z. B. cmterm-8845_65-sip.14-3-1-0001-136.zip, die Variante
-fuer CME/Fremdsysteme, nicht die .cop-Datei fuer CUCM), laedt alle Dateien per SCP nach
+Nimmt das Paket von Cisco an (ZIP oder TAR fuer CME/Fremdsysteme, z. B. cmterm-8845_65-sip.14-3-1-0001-136.zip,
+oder die COP-Datei fuer CUCM, .cop.sgn bzw. .cop.sha512), laedt alle Dateien per SCP nach
 <CME_MEDIA_DIR>/firmware/<load>/, setzt fuer jede Datei einen tftp-server-Alias (Dateiname)
 und weist die Firmware einem Telefontyp zu:
 
@@ -19,16 +19,21 @@ from __future__ import annotations
 import os
 import posixpath
 import re
+import shutil
+import tarfile
 import tempfile
 import threading
 import time
 import uuid
 import zipfile
+import zlib
 from pathlib import Path
 
 from flask import jsonify, request, send_file
 
 import media
+from cisco_web import COP, TAR, cop_auspacken
+from phoneapp import AppError
 
 BASE = Path(__file__).resolve().parent
 FW_DIR = f"{media.DEFAULT_BASE}/firmware"
@@ -53,6 +58,54 @@ LOAD_TYPES = [
 
 class FWError(ValueError):
     pass
+
+
+def paket_dateien(pfad: str, name: str, stage: Path) -> dict[str, tuple[int, object]]:
+    """Inhalt eines Firmware-Pakets (ZIP, TAR oder COP): {Dateiname: (Groesse, Funktion, die den Inhalt liest)}.
+    TAR und COP werden nach `stage` entpackt, Unterordner fallen weg."""
+    low = name.lower()
+    liste = []
+    if low.endswith(".zip"):
+        def aus_zip(info):
+            with zipfile.ZipFile(pfad) as z:
+                return z.read(info)
+        with zipfile.ZipFile(pfad) as z:
+            liste = [(i.filename, i.file_size, lambda i=i: aus_zip(i)) for i in z.infolist() if not i.is_dir()]
+    else:
+        try:
+            if low.endswith(COP):
+                with open(pfad, "rb") as f:
+                    liste = [(teile[-1], ziel.stat().st_size, ziel.read_bytes) for teile, ziel in cop_auspacken(f, stage)]
+            else:
+                rest = MAX_FW_UPLOAD
+                with tarfile.open(pfad, mode="r:*") as tar:
+                    for n, t in enumerate(tar):
+                        if not t.isreg():               # Ordner, Links, Geraete
+                            continue
+                        rest -= t.size
+                        if rest < 0 or n > 5000:
+                            raise FWError("Das Paket ist entpackt zu groß.")
+                        ziel = stage / f"{n}.teil"
+                        with tar.extractfile(t) as quelle, open(ziel, "wb") as f:
+                            shutil.copyfileobj(quelle, f, 1 << 20)
+                        liste.append((t.name, t.size, ziel.read_bytes))
+        except AppError as e:
+            raise FWError(str(e)) from None
+        except (tarfile.TarError, EOFError, zlib.error, OSError) as e:
+            if isinstance(e, OSError) and e.errno:      # Platte voll o. ae., nicht das Paket
+                raise
+            raise FWError("Keine gültige COP-Datei." if low.endswith(COP) else "Kein gültiges TAR.") from None
+    names = {}
+    for voll, groesse, lesen in liste:
+        n = posixpath.basename(voll)
+        if voll.startswith("__MACOSX/") or n.startswith("."):
+            continue
+        if not RE_FILE.match(n):
+            raise FWError(f"Unerwarteter Dateiname im Paket: {n}")
+        if n in names:
+            raise FWError(f"Datei {n} kommt im Paket doppelt vor.")
+        names[n] = (groesse, lesen)
+    return names
 
 
 def types_for(load: str) -> list[str]:
@@ -194,49 +247,37 @@ def register(app, router, apply) -> None:
 
     # ---------------- Hochladen (Hintergrund) ----------------
 
-    def run_job(zpath: str, jid: str) -> None:
+    def run_job(zpath: str, name: str, jid: str) -> None:
         def upd(**kw):
             with job_lock:
                 if job.get("id") == jid:
                     job.update(kw)
+        stage = Path(tempfile.mkdtemp(prefix="firmware-"))
         try:
-            with zipfile.ZipFile(zpath) as z:
-                members = [i for i in z.infolist() if not i.is_dir()
-                           and not i.filename.startswith("__MACOSX/")
-                           and not posixpath.basename(i.filename).startswith(".")]
-                names = {}
-                for i in members:
-                    n = posixpath.basename(i.filename)
-                    if not RE_FILE.match(n):
-                        raise FWError(f"Unerwarteter Dateiname im Paket: {n}")
-                    if n in names:
-                        raise FWError(f"Datei {n} kommt im Paket doppelt vor.")
-                    names[n] = i
-                loads = sorted(n[:-6] for n in names if n.lower().endswith(".loads"))
-                if not loads:
-                    raise FWError("Im Paket ist keine .loads-Datei. Benötigt wird das ZIP für Fremdsysteme/CME "
-                                  "(cmterm-…zip), nicht die .cop-Datei für CUCM.")
-                total = sum(i.file_size for i in names.values())
-                free = flash_free()
-                if free is not None and free < total + 20 * 1024 * 1024:
-                    raise FWError(f"Zu wenig Platz im Flash: {free // 1048576} MB frei, "
-                                  f"{total // 1048576} MB benötigt. Alte Firmware zuerst löschen.")
-                # Ordner nach der ersten .loads-Datei benennen
-                d = f"{FW_DIR}/{loads[0]}"
-                upd(step="Ordner anlegen", total=total, done=0, loads=loads, dir=d)
-                files.mkdirs(d)
-                have = files.list_dir(d)
-                done = 0
-                for n, info in sorted(names.items()):
-                    if have.get(n) == info.file_size:
-                        done += info.file_size
-                        upd(step=f"{n} ist schon da", done=done)
-                        continue
-                    upd(step=f"Lade {n} ({info.file_size // 1024} KB) …")
-                    data = z.read(info)
-                    files.upload(data, f"{d}/{n}")
-                    done += info.file_size
-                    upd(done=done)
+            names = paket_dateien(zpath, name, stage)
+            loads = sorted(n[:-6] for n in names if n.lower().endswith(".loads"))
+            if not loads:
+                raise FWError("Im Paket ist keine .loads-Datei, also keine Telefon-Firmware.")
+            total = sum(g for g, _ in names.values())
+            free = flash_free()
+            if free is not None and free < total + 20 * 1024 * 1024:
+                raise FWError(f"Zu wenig Platz im Flash: {free // 1048576} MB frei, "
+                              f"{total // 1048576} MB benötigt. Alte Firmware zuerst löschen.")
+            # Ordner nach der ersten .loads-Datei benennen
+            d = f"{FW_DIR}/{loads[0]}"
+            upd(step="Ordner anlegen", total=total, done=0, loads=loads, dir=d)
+            files.mkdirs(d)
+            have = files.list_dir(d)
+            done = 0
+            for n, (groesse, lesen) in sorted(names.items()):
+                if have.get(n) == groesse:
+                    done += groesse
+                    upd(step=f"{n} ist schon da", done=done)
+                    continue
+                upd(step=f"Lade {n} ({groesse // 1024} KB) …")
+                files.upload(lesen(), f"{d}/{n}")
+                done += groesse
+                upd(done=done)
             upd(step="tftp-server-Einträge setzen")
             al = aliases()
             cfg = []
@@ -257,6 +298,7 @@ def register(app, router, apply) -> None:
                 else f"{type(e).__name__}: {e}"
             upd(state="error", step="Abgebrochen", error=msg, ts_end=time.time())
         finally:
+            shutil.rmtree(stage, ignore_errors=True)
             try:
                 os.unlink(zpath)
             except OSError:
@@ -289,15 +331,15 @@ def register(app, router, apply) -> None:
         f = request.files.get("file")
         if not f or not f.filename:
             raise FWError("Keine Datei.")
-        if not f.filename.lower().endswith(".zip"):
-            raise FWError("Bitte das ZIP-Paket der Firmware hochladen (cmterm-…zip).")
+        if not f.filename.lower().endswith((".zip", *TAR, *COP)):
+            raise FWError("Bitte das Firmware-Paket von Cisco hochladen: ZIP, TAR oder COP (.cop.sgn, .cop.sha512).")
         with job_lock:
             if job.get("state") == "running":
                 raise FWError("Es läuft schon ein Hochladen.")
-        fd, zpath = tempfile.mkstemp(suffix=".zip")
+        fd, zpath = tempfile.mkstemp(prefix="firmware-")
         os.close(fd)
         f.save(zpath)
-        if not zipfile.is_zipfile(zpath):
+        if f.filename.lower().endswith(".zip") and not zipfile.is_zipfile(zpath):
             os.unlink(zpath)
             raise FWError("Die Datei ist kein gültiges ZIP-Archiv.")
         jid = uuid.uuid4().hex[:8]
@@ -305,7 +347,7 @@ def register(app, router, apply) -> None:
             job.clear()
             job.update(id=jid, state="running", step="Paket prüfen", file=f.filename, total=0, done=0,
                        ts_start=time.time())
-        threading.Thread(target=run_job, args=(zpath, jid), daemon=True).start()
+        threading.Thread(target=run_job, args=(zpath, f.filename, jid), daemon=True).start()
         return jsonify(ok=True, job=dict(job))
 
     @app.post("/api/firmware/assign")

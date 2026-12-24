@@ -221,7 +221,7 @@
         <td>${esc(a.dateien ?? "")}</td><td>${a.code === S.sprache ? badge("ok", "eingestellt") : `<button class="small danger" data-cs-weg="${esc(a.code)}">Löschen</button>`}</td></tr>`).join("")
         || `<tr><td colspan="5" class="empty">Noch kein Sprachpaket hochgeladen.</td></tr>`}</tbody></table>
       <div class="body" style="border-top:1px solid var(--line)">
-        <form id="f-csprache-hoch" class="geraet"><input type="file" name="file" required accept=".tar">
+        <form id="f-csprache-hoch" class="geraet"><input type="file" name="file" required>
           <label class="check"><input type="checkbox" name="setzen" checked> gleich einstellen</label>
           <label class="check"><input type="checkbox" name="neustart"> Telefone neu starten</label>
           <button class="primary" type="submit">Sprachpaket hochladen</button><div class="msg"></div></form></div>`;
@@ -233,6 +233,7 @@
     if (!F) { k.innerHTML = `<h2>Telefon-Firmware</h2><div class="body muted">Lädt …</div>`; return; }
     if (F.ok === false) { k.innerHTML = `<h2>Telefon-Firmware</h2><div class="body bad-text">${esc(F.error || "Fehler")}</div>`; return; }
     const name = (t) => F.namen[t] || t;
+    // Dateiauswahl ohne accept: macOS graut sonst Pakete aus, geprüft wird auf dem Server
     k.innerHTML = `<h2>Telefon-Firmware <span class="count">(${F.firmware.length})</span></h2>
       <div class="body"><div class="hint">Je Telefontyp eine Firmware. Ein Telefon lädt sie beim nächsten Neustart; ohne zugewiesene Firmware
         behält es seine eigene. Hochladen als ZIP, TAR oder COP (<span class="mono">.cop.sgn</span>) von Cisco oder als einzelne Dateien (<span class="mono">.loads</span> und die darin genannten).
@@ -253,7 +254,7 @@
         <td>${f.zugewiesen.length || f.templates.length ? "" : `<button class="small danger" data-cf-weg="${esc(f.load)}">Löschen</button>`}</td></tr>`).join("")
         || `<tr><td colspan="5" class="empty">Noch keine Firmware hochgeladen.</td></tr>`}</tbody></table>
       <div class="body" style="border-top:1px solid var(--line)">
-        <form id="f-cfw-hoch" class="geraet"><input type="file" name="datei" required multiple accept=".zip,.tar,.tgz,.gz,.sha512,.loads,.sgn,.zz,.sbn,.sebn,.bin">
+        <form id="f-cfw-hoch" class="geraet"><input type="file" name="datei" required multiple>
           <button class="primary" type="submit">Hochladen</button>
           <span class="hint" style="margin:0">ZIP, TAR, COP oder einzelne Dateien, entpackt höchstens 300 MB. Ein Typ ohne Firmware bekommt die neue gleich zugewiesen.</span>
           <div class="msg"></div></form></div>`;
