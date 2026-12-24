@@ -135,7 +135,7 @@ for n, (mo, ty) in enumerate((("6901", "6921"), ("6901", "6945"), ("8945", ""), 
     ci = app.config["PHONEAPP_MOBILE"]["mobiles"]().get(f"REIHE{n}", {}).get("cisco", {})
     cnf = (CD / f"SEP{mac}.cnf.xml").read_text()
     check(st == 200 and ci.get("typ", "") == ty and "{{" not in cnf and "lineMode" not in cnf and "<name>21</name>" in cnf, f"{mo}/{ty} angelegt {jj}")
-    check(f"<videoCapability>{0 if mo == '8945' else 1}</videoCapability>" in cnf, f"{mo}: Video nur beim 8945 aus")
+    check("<videoCapability>1</videoCapability>" in cnf and f"<ciscoCamera>{int(mo == '8945')}</ciscoCamera>" in cnf, f"{mo}: Video an, Kamera nur beim 8945")
 mac4 = app.config["PHONEAPP_MOBILE"]["mobiles"]()["REIHE4"]["cisco"]["mac"]
 st, jj = api("put", "/api/cisco/mac/REIHE4", json={"mac": mac4, "typ": "9951"})
 check(st == 200, f"Typ 9971 -> 9951 {jj}")

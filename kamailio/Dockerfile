@@ -25,6 +25,8 @@ COPY entrypoint.sh /usr/local/bin/kamailio-entrypoint
 COPY wg.sh /usr/local/bin/wg.sh
 # fail2ban für die Web-Ports, auch als eigener Dienst (Stack push-zentrale): f2b.sh dienst
 COPY f2b.sh /usr/local/bin/f2b.sh
+# Cisco 8941/8945: kein RTCP zum Telefon, sonst stürzt es bei Video ab
+COPY rtcp_sperre.sh /usr/local/bin/rtcp_sperre.sh
 COPY f2b_stand.py /usr/local/bin/f2b_stand.py
 COPY standort_abruf.py /usr/local/bin/standort_abruf.py
 COPY wg_hilfe.py /usr/local/bin/wg_hilfe.py
@@ -42,6 +44,6 @@ COPY push_update.py /usr/local/bin/push_update.py
 COPY --from=docker:27.5.1-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:27.5.1-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 RUN docker --version && docker compose version
-RUN chmod +x /usr/local/bin/kamailio-entrypoint /usr/local/bin/wg.sh /usr/local/bin/f2b.sh
+RUN chmod +x /usr/local/bin/kamailio-entrypoint /usr/local/bin/wg.sh /usr/local/bin/f2b.sh /usr/local/bin/rtcp_sperre.sh
 
 ENTRYPOINT ["/usr/local/bin/kamailio-entrypoint"]

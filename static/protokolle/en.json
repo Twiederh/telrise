@@ -453,6 +453,8 @@
 "Abschrift: whisper {0}: {1}": "Transcript: whisper {0}: {1}",
 "Raum {0}: von {1} kommt seit 120 s kein Ton, beendet": "Room {0}: no audio from {1} for 120 s, ended",
 "Raum {0}: Warnung {1}: {2}": "Room {0}: warning {1}: {2}",
+"kamailio: kein RTCP an Cisco 894x ({0})": "kamailio: no RTCP to Cisco 894x ({0})",
+"kamailio: RTCP-Sperre für Cisco 894x gescheitert (Video lässt das Telefon abstürzen)": "kamailio: RTCP block for Cisco 894x failed (video makes the phone crash)",
 "kamailio: RAND_OEFFENTLICH={0} ungültig": "kamailio: RAND_OEFFENTLICH={0} invalid",
 "kamailio: standort.json in {0} fehlt, Tunneladresse oder Standardroute fehlt": "kamailio: standort.json is missing in {0}, tunnel address or default route is missing",
 "kamailio: Rand-Proxy wartet auf die Kopplung ({0}/standort.json), den Tunnel und die Standardroute": "kamailio: edge proxy waits for pairing ({0}/standort.json), the tunnel and the default route",

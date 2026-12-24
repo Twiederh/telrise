@@ -173,8 +173,8 @@ def _vorlage(modell):
         raise ValueError("Modell unbekannt")
     if modell in ("8945", "9971", "webexboard"):   # wie 88xx, ohne deren eigene Optionen (Webex Board: RoomOS im CUCM-Modus)
         t = re.sub(r"<(lineMode|simplifiedNewCall)>.*?</\1>\n", "", _vorlage("8845"))
-        if modell == "8945":        # stürzt mit SIP 9-4-2SR3-1 rund 5 s nach Beginn eines Videogesprächs ab (22.12.)
-            t = t.replace("<videoCapability>1</videoCapability>", "<videoCapability>0</videoCapability>")
+        if modell == "8945":        # so am Gerät geprüft; Video geht nur ohne RTCP (kamailio/rtcp_sperre.sh)
+            t = t.replace("<ciscoCamera>0</ciscoCamera>", "<ciscoCamera>1</ciscoCamera>")
         return t
     return (VORLAGEN / (modell + ".xml")).read_text(encoding="utf-8")
 

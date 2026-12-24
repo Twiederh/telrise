@@ -940,6 +940,8 @@ while kill -0 $KPID 2>/dev/null; do
   # Datei für fail2ban klein halten (fail2ban merkt das Kürzen und liest von vorn)
   if [ "$F2B_ON" = 1 ] && [ "$(wc -c < "$F2BLOG")" -gt 1048576 ]; then : > "$F2BLOG"; fi
   if [ "$F2B_ON" = 1 ] && [ "$ANLAGE" = asterisk ]; then f2b_web_kuerzen; fi
+  # Cisco 8941/8945: RTCP lässt sie bei Video abstürzen
+  if [ "$ANLAGE" = asterisk ]; then /usr/local/bin/rtcp_sperre.sh || true; fi
   # erneuertes Zertifikat (Traefik verlängert es selbst) ohne Neustart übernehmen
   if [ "$ANLAGE" = asterisk ] && [ "$(tel_cert_update 2>/dev/null)" = changed ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl tls.reload >/dev/null 2>&1 \
