@@ -655,7 +655,7 @@
 "Benutzer (Kennung des Kontos)": "User (account ID)",
 "Benutzer anlegen": "Create user",
 "Benutzer aus dem Active Directory": "Users from Active Directory",
-"Benutzer aus dem Active Directory melden sich einfacher mit ihrem Kennwort von dort an.": "Users from Active Directory can simply sign in with their password from there.",
+"Mit dem Kennwort aus dem Active Directory gehen bisher nur Anmeldung und Verzeichnis, telefonieren nur mit diesem Kennwort.": "With the password from Active Directory, only sign-in and directory work so far; calls need this password.",
 "Benutzer der Kamera": "Camera user",
 "Benutzer dürfen das zentrale Telefonbuch auf ihrer Seite ändern": "Users may edit the central phone book on their page",
 "Benutzer dürfen eigene Klingeltöne und Hintergrundbilder hochladen (höchstens 20 je Benutzer, für alle auswählbar)": "Users may upload their own ringtones and wallpapers (no more than 20 per user, selectable by everyone)",

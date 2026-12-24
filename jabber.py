@@ -122,7 +122,7 @@ def dateien() -> dict[str, str]:
             "<Video_Enabled>true</Video_Enabled>\n<Voicemail_Enabled>false</Voicemail_Enabled>\n"
             "<Meetings_Enabled>false</Meetings_Enabled>\n<TelemetryEnabled>false</TelemetryEnabled>\n</Policies>\n"
             # sonst sucht Jabber in einer Windows-Domäne selbst per LDAP
-            "<Directory>\n<DirectoryServerType>UDS</DirectoryServerType>\n</Directory>\n</config>\n",
+            "<Directory>\n<DirectoryServerType>UDS</DirectoryServerType>\n<MinimumCharacterQuery>2</MinimumCharacterQuery>\n</Directory>\n</config>\n",
             "SPDefault.cnf.xml": kopf + "<serviceProfile>\n<enterpriseConfig>\n</enterpriseConfig>\n</serviceProfile>\n"}
 
 
