@@ -94,7 +94,9 @@ def manifest(name: str) -> str:
 
 
 class Schluessel:
-    """Dokument outlook: {"schluessel": [{"id", "wer", "admin", "hash", "angelegt"}]}"""
+    """Dokument outlook: {"schluessel": [{"id", "wer", "admin", "hash", "angelegt"}]}; fax_api.py nutzt dasselbe mit eigenem Dokument"""
+    DOK = DOK
+    VORSILBE = "tout_"
 
     def __init__(self, db):
         self.db = db
@@ -102,8 +104,15 @@ class Schluessel:
         self.zuletzt: dict[str, float] = {}         # nur im Speicher
 
     def liste(self) -> list[dict]:
-        d = self.db.get(DOK, {})
+        d = self.db.get(self.DOK, {})
         return (d.get("schluessel") if isinstance(d, dict) else None) or []
+
+    @staticmethod
+    def wer(app) -> tuple[str, bool]:
+        """Angemeldeter Benutzer der Oberfläche und ob er Administrator ist"""
+        f = (app.config.get("AUTH") or {}).get("whoami")
+        u = (f() if f else None) or {"admin": True, "key": ""}
+        return str(u.get("key") or ""), bool(u.get("admin"))
 
     def _benutzer(self, wer: str) -> dict | None:
         return self.db.get("telrise-users", {}).get("users", {}).get(wer)
@@ -116,12 +125,12 @@ class Schluessel:
     def neu(self, wer: str, admin: bool) -> str:
         if not self.erlaubt(wer, admin):
             raise ValueError("Deinem Konto ist noch keine Rufnummer zugeordnet.")
-        klar = "tout_" + secrets.token_urlsafe(24)
+        klar = self.VORSILBE + secrets.token_urlsafe(24)
         with self.lock:
             alle = self.liste()
             if sum(s["wer"] == wer for s in alle) >= HOECHSTENS:
                 raise ValueError(f"Höchstens {HOECHSTENS} Verbindungen. Bitte zuerst eine alte trennen.")
-            self.db.put(DOK, {"schluessel": [*alle, {"id": secrets.token_hex(4), "wer": wer, "admin": bool(admin),
+            self.db.put(self.DOK, {"schluessel": [*alle, {"id": secrets.token_hex(4), "wer": wer, "admin": bool(admin),
                                                    "angelegt": int(time.time()), "hash": hashlib.sha256(klar.encode()).hexdigest()}]})
         return klar
 
@@ -131,7 +140,7 @@ class Schluessel:
             rest = [s for s in alle if s["id"] != kid or s["wer"] != wer]
             if len(rest) == len(alle):
                 return False
-            self.db.put(DOK, {"schluessel": rest})
+            self.db.put(self.DOK, {"schluessel": rest})
         return True
 
     def pruefen(self, kopf: str) -> str | None:
@@ -149,9 +158,7 @@ def register(app, an, reservierungen, demo: bool = False) -> Schluessel:
     k = Schluessel(an.db)
 
     def wer() -> tuple[str, bool]:
-        f = (app.config.get("AUTH") or {}).get("whoami")
-        u = (f() if f else None) or {"admin": True, "key": ""}
-        return str(u.get("key") or ""), bool(u.get("admin"))
+        return k.wer(app)
 
     # ---- Seite in Outlook: ohne Anmeldung ladbar, enthält nichts von der Anlage
     @app.get(PFAD)

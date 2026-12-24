@@ -38,6 +38,7 @@
     ["Ansagemenüs", "menue-card", "ivr sprachmenü taste drücken auswahl spracherkennung begrüßung"],
     ["Konferenzräume", "konferenz-card", "audiobrücke telefonkonferenz pin moderator"],
     ["Faxnummern", "fax-card", "fax empfangen mail t38"],
+    ["Fax-API", "faxapi-card", "fax api programm scanner dr-scan schlüssel schnittstelle", "Fax-API"],
     ["Empfangene und gesendete Faxe", "faxablage-card", "fax ablage pdf", "Faxe"],
     ["KI-Empfang", "ki-card", "assistent sprachassistent openai gemini empfang türklingel nacht begrüßung"],
     ["Wartemusik und Musik beim Halten", "queue-card", "moh halten musik hochladen", "Wartemusik"],

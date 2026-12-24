@@ -1,0 +1,9 @@
+# Kopie als Lokal.sh ablegen und eigene Werte eintragen (wird nicht eingecheckt).
+# Copy to Lokal.sh and enter your own values (not checked in).
+BUNDLE_ID=com.example.drscan
+# WEITERGABE=1: Zugang für notarytool (xcrun notarytool store-credentials <Name>) und Adresse zum Hochladen (leer = nicht hochladen)
+# WEITERGABE=1: notarytool credentials and upload address (empty = no upload)
+NOTAR_PROFIL=telrise
+APPS_URL=
+# Nur für Installationen bis 1.3.0: damals fest eingebaute Paperless-Adresse / only for installations up to 1.3.0
+PAPERLESS_BISHER=

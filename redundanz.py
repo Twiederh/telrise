@@ -73,7 +73,7 @@ DB_FREI = (*LOKAL, "anmeldung", "telrise-users", "module")
 FREI = re.compile(r"/api/(redundanz|dienste|umgebung|acme|sip-trace|auth|voicemail/messages|recording/(files|active)"
                   r"|vmapps/fax/(files|sent)|cisco/neustart)(/.*)?|/api/.*/(pruefen|test)")
 FREI_NICHT = ("/api/auth/passwort", "/api/dienste/wartung")      # Zeitplan gilt für beide Server
-APPS_GESPERRT = re.compile(r"/client/v1/(praesenz/.*|standort/koppeln)")
+APPS_GESPERRT = re.compile(r"/client/v1/(praesenz/.*|standort/koppeln|fax/send)")
 FLUECHTIG = {"standort": ("zuletzt",)}       # Spalten, die sich von selbst ändern (nicht im Fingerabdruck)
 CISCO_EIGEN = re.compile(r"(gesehen/.*|(.*/)?\..*|SEP[0-9A-F]+\.cnf\.xml|ATA[0-9A-F]+\.cnf\.xml|ITLSEP[0-9A-F]+\.tlv|dialplan\.xml|softkey_.*\.xml|SIP_Germany/g3-tones\.xml)")
 

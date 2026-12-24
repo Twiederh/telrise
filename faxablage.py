@@ -230,5 +230,6 @@ def register(app, *, faxdir: Path, outdir: Path, need: Callable[[], None], absen
 
     # für die Benutzerseite (portal.py)
     app.config["FAX"] = {"received": received, "sent": sent_list, "numbers": numbers,
-                         "faxdir": faxdir, "outdir": outdir, "enabled": enabled}
+                         "faxdir": faxdir, "outdir": outdir, "enabled": enabled,
+                         "senden": fax_send, "auftrag": lambda jid: job_state(out_job(jid))}      # fax_api.py
     return {"received": received, "sent": sent_list}

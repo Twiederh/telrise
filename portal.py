@@ -223,6 +223,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         ("GET", r"/api/outlook(?:/manifest\.xml)?", always),
         ("POST", r"/api/outlook", always),
         ("DELETE", r"/api/outlook/[0-9a-f]{8}", always),
+        # Fax-API (fax_api.py): eigene Schlüssel
+        ("GET", r"/api/fax-api", always),
+        ("POST", r"/api/fax-api", always),
+        ("DELETE", r"/api/fax-api/[0-9a-f]{8}", always),
         ("GET", r"/api/umleitung/mein", always),
         ("PUT", r"/api/umleitung/mein/([0-9]{1,20})", chk_nummer),
         ("GET", r"/api/praesenz/mein", always),

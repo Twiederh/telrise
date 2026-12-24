@@ -84,6 +84,20 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\outlook\build.ps1 -Ve
 
 Gebaut wird mit dem `csc.exe` aus Windows (C# 5), signiert wie die App. Lädt Outlook das Add-in nicht: Datei → Optionen → Add-Ins.
 
+## Telrise Fax: Drucker statt Papier
+
+`fax/` ist ein eigenes Programm mit dem Drucker „Telrise Fax“: Wer darauf druckt, gibt im Fenster die Zielnummer ein, wählt sein Fax
+und sendet über die [Fax-API](../../docs/fax-api.md). Der in Windows enthaltene Treiber „Microsoft Print To PDF“ schickt das PDF an
+`127.0.0.1:19104`, dort nimmt es das Programm an. Das MSI legt den Drucker an und entfernt ihn (Administratorrechte). Sind zwei
+Benutzer gleichzeitig angemeldet, bekommt der die Aufträge, dessen Programm zuerst lief. Die Mac-Fassung baut
+[`beispiele/dr-scan`](../../beispiele/dr-scan/README.md) mit `FAX=1`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File softphone\windows\fax\build.ps1      # MSI nach build\fax
+```
+
+Beide bauen, signieren und als Vorabversion `fax-<Build>` veröffentlichen (auf dem Mac): `softphone/windows/fax/veroeffentlichen.sh`
+
 ## Automatische Updates
 
 `updater\AppDropUpdater.ps1` hält die App im Hintergrund aktuell (Gegenstück zum AppDropUpdater am Mac). Installieren mit

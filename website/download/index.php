@@ -1,5 +1,5 @@
 <?php
-// Leitet auf die neueste Mac- bzw. Windows-App bei GitHub weiter: download/?app=mac, download/?app=windows
+// Leitet auf die neueste Datei bei GitHub weiter: download/?app=mac, windows, fax-mac, fax-windows
 // GitHub kennt für Vorabversionen keinen Link auf die neueste, deshalb wird sie hier gesucht (höchste Build-Nummer).
 // Das Ergebnis gilt 10 Minuten (stand.json); antwortet GitHub nicht, gilt das vorige weiter, sonst geht es zur Liste.
 declare(strict_types=1);
@@ -7,8 +7,9 @@ declare(strict_types=1);
 const REPO = 'Twiederh/telrise';
 const LISTE = 'https://github.com/' . REPO . '/releases';
 const STAND = __DIR__ . '/stand.json';
-const DATEIEN = ['mac' => '~^mac-(\d+)$~', 'windows' => '~^windows-(\d+)$~'];
-const ENDUNG = ['mac' => '.dmg', 'windows' => '.msi'];
+const DATEIEN = ['mac' => '~^mac-(\d+)$~', 'windows' => '~^windows-(\d+)$~',
+    'fax-mac' => '~^fax-(\d+)$~', 'fax-windows' => '~^fax-(\d+)$~'];
+const ENDUNG = ['mac' => '.dmg', 'windows' => '.msi', 'fax-mac' => '.dmg', 'fax-windows' => '.msi'];
 
 function weiter(string $url): never {
     header('Cache-Control: no-store');

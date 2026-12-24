@@ -22,7 +22,8 @@ and is configured entirely through the web interface, in English or German.
 - **Voicemail** with email and transcript, **IVR menus** with keys and speech recognition, **conference rooms**,
   **music on hold and queues**, **call forwarding**, **calling permissions**.
 - **Recording** of selected trunks and conference rooms (stereo MP3, transcript, email).
-- **Fax** (received as PDF by email, sent from the user page, T.38).
+- **Fax** (received as PDF by email, sent from the user page, T.38), and a [fax API](docs/fax-api.en.md)
+  for your own programs; example: the scanner app [DR-Scan](beispiele/dr-scan/README.en.md) for the Mac.
 - **AI receptionist:** an assistant answers calls, asks whom the caller wants to speak to and transfers the call.
 - **Busy status** and **chat** in the apps, calendars (ICS/CalDAV) shown as "in a meeting".
 - **Addresses** (`name@domain`): calls to and from other SIP domains, with rules for which domains are allowed; chat with

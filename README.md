@@ -22,7 +22,8 @@ Linux-Server und wird vollständig über die Weboberfläche eingerichtet, auf De
 - **Voicemail** mit Mail und Abschrift, **Ansagemenüs** mit Tasten und Spracherkennung, **Konferenzräume**,
   **Wartemusik und Warteschlangen**, **Rufumleitung**, **Wahlberechtigungen**.
 - **Aufzeichnung** gewählter Leitungen und Konferenzräume (Stereo-MP3, Abschrift, Mail).
-- **Fax** (Empfang als PDF per Mail, Senden über die Benutzerseite, T.38).
+- **Fax** (Empfang als PDF per Mail, Senden über die Benutzerseite, T.38) und [Fax-API](docs/fax-api.md) für eigene
+  Programme; Beispiel: die Scanner-App [DR-Scan](beispiele/dr-scan/README.md) für den Mac.
 - **KI-Empfang:** Ein Assistent nimmt Anrufe an, fragt nach dem gewünschten Gesprächspartner und stellt durch.
 - **Besetztanzeige** und **Chat** in den Apps, Kalender (ICS/CalDAV) als „im Termin“.
 - **Adressen** (`name@domain`): Anrufe zu und von anderen SIP-Domains mit Regeln, welche Domains erlaubt sind; Chat mit

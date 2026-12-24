@@ -38,7 +38,7 @@ DIGEST = re.compile(r'(\bresponse=")[0-9a-f]+(")')
 # Kennwörter in Telefondateien und PINs in Einladungstexten (reservierung.py)
 IM_TEXT = re.compile(r"(<(?:phonePassword|authPassword|sshPassword|adminPassword)>)[^<]+|(\bPIN |,,)\d+")
 # Nie über MCP: Anmeldung und Zugriff, Schlüssel und Zugangsdaten, Telefondateien (enthalten das Kennwort im Text)
-GESPERRT = re.compile(r"/api/(auth|zugriff|anmeldung|mcp|outlook|cisco/konfig|cisco/verwalterkennwort|users/.*/bindung"
+GESPERRT = re.compile(r"/api/(auth|zugriff|anmeldung|mcp|outlook|fax-api|cisco/konfig|cisco/verwalterkennwort|users/.*/bindung"
                       r"|phoneapp/(renew|apns|fcm|mobiles/.*/(zugang|password|onboarding|admin))|push-zentrale"
                       r"|redundanz/(code|koppeln|entkoppeln|allein)|dienste/(einspielen|zurueck|sicherungen)"
                       r"|anlage/standort/.*/(kopplung|proxy))(/.*)?", re.I)

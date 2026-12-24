@@ -1848,6 +1848,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     anmeldung.register(app, an, cfgdir, demo)
     import fax_anlage                    # Faxnummern: Ablage und Versand (Benutzerseite wie mit CME)
     fax_anlage.register(app, an, demo)
+    import fax_api                       # Fax-API mit Schlüssel je Benutzer
+    fax_api.register(app, an)
     umleitungen = umleitung.register(app, an)      # Rufumleitung und Wahlberechtigungen
     sperre = anrufsperre.register(app, an)      # Anrufer sperren (Tab Sperren)
     warteschlange.register(app, an, demo)      # Wartemusik und Warteschlangen (/api/queues wie mit CME)

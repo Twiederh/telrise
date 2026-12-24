@@ -1,0 +1,57 @@
+import Foundation
+
+/// Zum Prüfen ohne Oberfläche:
+///   DRScan --suche | --info <IP> | --scan <IP> <ziel.pdf> [farbe|grau|sw] [dpi] [einseitig] | --datei <bild.jpg> <ziel.pdf> <dpi> [sw]
+enum Befehlszeile {
+    static func lauf(_ a: [String]) async {
+        do {
+            switch a[0] {
+            case "--suche":
+                let s = await Suche()
+                await s.start()
+                for _ in 0..<20 {
+                    try await Task.sleep(for: .seconds(1))
+                    if case .bereit(let p) = await s.zustand { print("gefunden:", await s.modell, await s.adresse, "Papier:", p); return }
+                }
+                print("nicht gefunden")
+            case "--info" where a.count > 1:
+                let s = Scanner(adresse: a[1])
+                print(try await s.modell(), "| Papier:", try await s.papierLiegt())
+            case "--datei" where a.count > 3:
+                let d = try Data(contentsOf: URL(fileURLWithPath: a[1])), t = Date()
+                let seite = Bild.aufbereiten(d, Aufbereitung(dpi: Int(a[3])!, sw: a.contains("sw")))
+                print(seite.map { "Zeilen: \($0.zeilen.count), \($0.bild.width)x\($0.bild.height)" } ?? "leer", String(format: "%.1f s", -t.timeIntervalSinceNow))
+                if let s = seite { try Bild.pdf([s], titel: "Test")!.write(to: URL(fileURLWithPath: a[2])) }
+            case "--scan" where a.count > 2:
+                var s = ScanAuftrag()
+                for x in a.dropFirst(3) {
+                    if let f = ScanAuftrag.Farbe(rawValue: x) { s.farbe = f }
+                    if let n = Int(x) { s.dpi = n }
+                    if x == "einseitig" { s.beidseitig = false }
+                }
+                let t = Date(), auf = Aufbereitung(dpi: s.dpi, sw: s.farbe == .sw)
+                var roh: [Rohseite] = []
+                do { try await Scanner(adresse: a[1]).scannen(s) { r in
+                    print(String(format: "%.1f s", -t.timeIntervalSinceNow), r.rueckseite ? "Rückseite" : "Vorderseite", r.jpeg.count, "Byte"); roh.append(r) }
+                } catch { print("Fehler:", error.localizedDescription) }
+                let fertig = roh.compactMap { Bild.aufbereiten($0.jpeg, auf) }
+                print("Seiten:", roh.count, "davon behalten:", fertig.count, String(format: "%.1f s", -t.timeIntervalSinceNow))
+                if !fertig.isEmpty { try Bild.pdf(fertig, titel: "Scan")!.write(to: URL(fileURLWithPath: a[2])) }
+            case "--paperless" where a.count > 2:   // Token aus der Umgebung, nie als Argument
+                let p = try Paperless(adresse: a[1], token: ProcessInfo.processInfo.environment["DRSCAN_TOKEN"] ?? "")
+                print("Tags:", try await p.liste("tags").map(\.name))
+                print("Neu:", try await p.anlegen("correspondents", "Praxis Ä"), try await p.anlegen("document_types", "Arztrechnung"))
+                let n = try await p.hochladen(try Data(contentsOf: URL(fileURLWithPath: a[2])), titel: "Prüfung \"Ä\"", korrespondent: 3, typ: nil, tags: [7, 9])
+                print("Auftrag", n, try await p.warten(n, sekunden: 10))
+            case "--fax" where a.count > 1:   // Schlüssel aus der Umgebung; mit Zielnummer und PDF wird wirklich gefaxt
+                let f = try Fax(adresse: a[1], schluessel: ProcessInfo.processInfo.environment["DRSCAN_FAX"] ?? ""), l = try await f.absender()
+                print("Absender:", l.map(\.anzeige))
+                if a.count > 3, let z = Fax.ziel(a[2]), let von = l.first {
+                    let j = try await f.senden(try Data(contentsOf: URL(fileURLWithPath: a[3])), an: z, von: von.number, kopf: von.name, datei: "Prüfung \"Ä\".pdf")
+                    print("Auftrag:", j.status, j.pages, "Seiten"); let e = await f.warten(j.id, takt: 1); print("Ergebnis:", e?.status ?? "keins", e?.error ?? "")
+                }
+            default: print("Aufruf: --suche | --info <IP> | --scan <IP> <ziel.pdf> [farbe|grau|sw] [dpi] [einseitig]")
+            }
+        } catch { print("Fehler:", error.localizedDescription) }
+    }
+}
