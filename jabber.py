@@ -196,7 +196,9 @@ def register(app, an) -> None:
         teile = [t for t in weg.split("/") if t]
         if teile == ["version"]:
             return xml(f"<versionInformation uri={quoteattr(basis() + '/version')} version=\"{VERSION}\">"
-                       f"<version>{VERSION}</version></versionInformation>")
+                       f"<version>{VERSION}</version>"
+                       # ohne das sucht Jabber im Verzeichnis ohne Zugangsdaten und bekommt 401
+                       "<capabilities><usersResourceAuthEnabled>true</usersResourceAuthEnabled></capabilities></versionInformation>")
         if teile == ["servers"]:
             return xml(f"<servers><server>{escape(host())}</server></servers>")
         if teile == ["clusterUser"]:
