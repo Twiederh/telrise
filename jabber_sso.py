@@ -140,9 +140,7 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             print(f"Jabber: {name} über die Anmeldeseite angemeldet", flush=True)
         else:
             print(f"Jabber: weiteres Token für {name}", flush=True)
-        teile = {"token_type": "Bearer", "access_token": g["password"], "expires_in": GILT_S,
-                 # Eigenes Token für SIP: ohne sip_token hat Jabber kein Kennwort für den Digest und bricht nach der 401 ab
-                 "sip_token": g["password"], "sip_expires_in": GILT_S, **({"state": d["s"]} if d.get("s") else {})}
+        teile = {"token_type": "Bearer", "access_token": g["password"], "expires_in": GILT_S, **({"state": d["s"]} if d.get("s") else {})}
         ziel = "ciscojabber://oauthcb" if d.get("b") else f"https://{d['h']}:8443/ssosp/public/oauthcb"
         r = sicher(redirect(f"{ziel}#{urlencode(teile)}", 302))
         if eingabe:
