@@ -151,6 +151,7 @@ def ablegen(ordner, paar: tuple[str, str] | None) -> None:
 
 def register(app, an) -> None:
     fehler: dict[str, dict[str, float]] = {}
+    umgeleitet: dict[str, float] = {}            # Adresse -> seit wann zum aktiven Server geschickt
     sperre = threading.Lock()
 
     def finden(wer: str) -> list[tuple[str, dict]]:
@@ -209,6 +210,22 @@ def register(app, an) -> None:
         h = (request.host or "").split(":")[0]
         return h if _HOST.match(h) else os.environ.get("VM_HOST_IP", "").strip()
 
+    def zum_aktiven(ip: str) -> bool:
+        """Server in Bereitschaft: die Serversuche von Jabber mit 503 ablehnen, damit es den nächsten SRV-Eintrag nimmt. Nur
+        3 min je Adresse, dann einen Tag lang nicht (wie Kamailio route[ZURUECK]): Fehlt der andere im DNS, käme sonst
+        niemand herein. Verzeichnis und Geräteliste antworten weiter, ein 503 dort hält Jabber für „ausgelastet“ und wartet."""
+        red = app.config.get("REDUNDANZ")
+        jetzt = time.time()
+        with sperre:
+            if red is None or not red.anderer_dient:
+                umgeleitet.pop(ip, None)
+                return False
+            for k in [k for k, t in umgeleitet.items() if jetzt - t > 86400]:
+                del umgeleitet[k]
+            if ip not in umgeleitet:
+                print(f"Jabber: {ip} zum aktiven Server geschickt (503)", flush=True)
+            return jetzt - umgeleitet.setdefault(ip, jetzt) < 180
+
     def basis() -> str:
         return f"https://{host()}:8443/cucm-uds"
 
@@ -231,6 +248,8 @@ def register(app, an) -> None:
         if request.environ.get("cme.phone") != "1" or not getattr(an, "geheim", None):
             return Response("Not found", 404, content_type="text/plain")
         teile = [t for t in weg.split("/") if t]
+        if teile in (["version"], ["servers"], ["clusterUser"]) and zum_aktiven(request.remote_addr or ""):
+            return Response("Service Unavailable", 503, content_type="text/plain")
         if teile == ["version"]:
             return xml(f"<versionInformation uri={quoteattr(basis() + '/version')} version=\"{VERSION}\">"
                        f"<version>{VERSION}</version>"

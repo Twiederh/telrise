@@ -306,6 +306,12 @@ class Redundanz:
         return self.gekoppelt and not self.z.get("aktiv")
 
     @property
+    def anderer_dient(self) -> bool:
+        """In Bereitschaft, und der andere hat sich eben als aktiv und gesund gemeldet: Geräte dürfen dorthin geschickt werden"""
+        return self.passiv and time.time() - self.partner_zeit < 30 and not self.partner_fehler \
+            and bool(self.partner.get("aktiv") and self.partner.get("gesund"))
+
+    @property
     def gesperrt(self) -> bool:
         """Keine Änderungen an den Einstellungen annehmen"""
         return self.passiv or self._uebergabe or self.unbestaetigt
@@ -870,7 +876,7 @@ class Redundanz:
             ip = socket.gethostbyname(self.z["partner"].split(":")[0])
             key = hashlib.sha256(b"telrise-partner-sip\0" + base64.b64decode(self.z["schluessel"])).hexdigest()
             text = f"{ip} {key}\n"
-            if not self.z.get("aktiv") and not self.partner_fehler and self.partner.get("aktiv") and self.partner.get("gesund"):
+            if self.anderer_dient:
                 text += "".join(f"@z {n}\n" for n in sorted(self.nur_ein_server()))
         datei = self.partner_datei
         if (datei.read_text() if datei.exists() else "") == text:
