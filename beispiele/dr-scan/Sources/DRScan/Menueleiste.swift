@@ -50,7 +50,7 @@ import ServiceManagement
 
     private func auffrischen() {
         let n = modell.seiten.count, offen = n > 0 && !modell.gesichert
-        lage.title = (suche.modell.isEmpty ? "DR-C225W" : suche.modell) + ": " + lagetext(suche, modell)
+        lage.title = (suche.modell.isEmpty ? suche.geraet.titel : suche.modell) + ": " + lagetext(suche, modell)
         seiten.title = (n == 1 ? T("1 Seite", "1 page") : T("\(n) Seiten", "\(n) pages")) + (offen ? T(", noch nicht gesichert", ", not saved yet") : T(", gesichert", ", saved"))
         seiten.isHidden = n == 0
         scannen.title = n == 0 ? T("Scannen", "Scan") : T("Weitere Seiten scannen", "Scan more pages")
@@ -146,10 +146,11 @@ import ServiceManagement
 @MainActor func lagetext(_ suche: Suche, _ modell: Modell) -> String {
     if modell.laeuft { return T("Scannt …", "Scanning …") }
     switch suche.zustand {
+    case .bereit(true) where suche.geraet.glas: return T("Bereit, Vorlage auf das Glas legen", "Ready, place the original on the glass")
     case .bereit(true): return T("Bereit, Papier liegt ein", "Ready, paper loaded")
     case .bereit(false): return T("Bereit, kein Papier", "Ready, no paper")
     case .sucht: return T("Wird gesucht …", "Searching …")
-    case .andererMac: return T("Wird von einem anderen Mac benutzt", "In use by another Mac")
+    case .andererMac: return suche.geraet.glas ? T("Gerade beschäftigt", "Busy at the moment") : T("Wird von einem anderen Mac benutzt", "In use by another Mac")
     case .weg: return T("Nicht erreichbar, versuche es weiter", "Not reachable, still trying")
     }
 }

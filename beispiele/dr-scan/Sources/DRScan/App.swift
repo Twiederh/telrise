@@ -4,7 +4,7 @@ import SwiftUI
     // Bewusst nicht async: Sonst liefe die Oberfläche in einem Auftrag der Haupt-Warteschlange und alle weiteren kämen nie dran.
     static func main() {
         let a = Array(CommandLine.arguments.dropFirst())
-        if let b = a.first, ["--scan", "--info", "--datei", "--suche", "--paperless", "--fax"].contains(b) {
+        if let b = a.first, ["--scan", "--epson", "--info", "--datei", "--suche", "--paperless", "--fax"].contains(b) {
             Task { await Befehlszeile.lauf(a); exit(0) }
             dispatchMain()
         }
@@ -123,7 +123,7 @@ struct Hauptansicht: View {
             }.background(Color(nsColor: .underPageBackgroundColor))
         } else {
             ContentUnavailableView(T("Noch keine Seiten", "No pages yet"), systemImage: "scanner",
-                description: Text(T("Papier einlegen und „Scannen“ drücken.", "Insert paper and press “Scan”.")))
+                description: Text(suche.geraet.glas ? T("Vorlage auf das Glas legen und „Scannen“ drücken.", "Place the original on the glass and press “Scan”.") : T("Papier einlegen und „Scannen“ drücken.", "Insert paper and press “Scan”.")))
         }
     }
 
@@ -140,11 +140,13 @@ struct Hauptansicht: View {
                 Picker(T("Auflösung", "Resolution"), selection: $modell.dpi) { ForEach([200, 300, 600], id: \.self) { Text("\($0) dpi").tag($0) } }
                 Picker(T("Papier", "Paper"), selection: $modell.format) { ForEach(Format.allCases) { Text($0.titel).tag($0) } }
                 Section {
-                    Toggle(T("Beidseitig", "Both sides"), isOn: $modell.beidseitig)
-                    Toggle(T("Leere Seiten entfernen", "Remove blank pages"), isOn: $modell.leereWeg)
+                    if !suche.geraet.glas {
+                        Toggle(T("Beidseitig", "Both sides"), isOn: $modell.beidseitig)
+                        Toggle(T("Leere Seiten entfernen", "Remove blank pages"), isOn: $modell.leereWeg)
+                    }
                     Toggle(T("Automatisch ausrichten", "Straighten automatically"), isOn: $modell.gerade)
                     Toggle(T("Text erkennen (durchsuchbares PDF)", "Recognise text (searchable PDF)"), isOn: $modell.text)
-                    Toggle(T("Doppeleinzug erkennen", "Detect double feeds"), isOn: $modell.doppel)
+                    if !suche.geraet.glas { Toggle(T("Doppeleinzug erkennen", "Detect double feeds"), isOn: $modell.doppel) }
                 }
             }
             .formStyle(.grouped).disabled(modell.laeuft)
@@ -171,7 +173,10 @@ struct Hauptansicht: View {
         HStack(spacing: 10) {
             Circle().fill(farbe).frame(width: 10, height: 10)
             VStack(alignment: .leading) {
-                Text(suche.modell.isEmpty ? "DR-C225W" : suche.modell).font(.headline).lineLimit(1)
+                Menu {
+                    Picker(T("Scanner", "Scanner"), selection: Binding(get: { suche.geraet }, set: { suche.waehlen($0) })) { Text("Canon DR-C225W").tag(Geraet.canon); Text(T("Epson (Vorlagenglas)", "Epson (flatbed)")).tag(Geraet.epson) }.pickerStyle(.inline)
+                } label: { Text(suche.modell.isEmpty ? suche.geraet.titel : suche.modell).font(.headline).lineLimit(1) }
+                    .menuStyle(.borderlessButton).fixedSize().disabled(modell.laeuft)
                 Text(lage).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()

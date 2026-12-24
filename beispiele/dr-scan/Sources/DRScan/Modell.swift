@@ -32,10 +32,11 @@ import UniformTypeIdentifiers
         guard !laeuft, !suche.adresse.isEmpty else { return }
         laeuft = true; suche.pause = true; meldung = T("Scanner wird vorbereitet …", "Preparing scanner …")
         var s = ScanAuftrag()
-        s.farbe = farbe; s.dpi = dpi; s.beidseitig = beidseitig; s.doppeleinzug = doppel
+        let glas = suche.geraet.glas
+        s.farbe = farbe; s.dpi = dpi; s.beidseitig = beidseitig && !glas; s.doppeleinzug = doppel; s.breite = format.zoll.width
         s.laenge = Int(min(14.1, format.zoll.height + 0.01) * 1200)
-        let a = Aufbereitung(format: format, dpi: dpi, sw: farbe == .sw, gerade: gerade, texterkennung: text, leereWeg: leereWeg)
-        let scanner = Scanner(adresse: suche.adresse)
+        let a = Aufbereitung(format: format, dpi: dpi, sw: farbe == .sw, gerade: gerade, texterkennung: text, leereWeg: leereWeg && !glas)
+        let scanner = suche.geraet.quelle(suche.adresse)
         if seiten.isEmpty { name = Self.vorschlag() }
         aufgabe = Task {
             // Einlesen und Aufbereiten laufen nebeneinander, die Reihenfolge bleibt

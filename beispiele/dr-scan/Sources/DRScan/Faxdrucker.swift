@@ -87,7 +87,7 @@ import PDFKit
         if !eingerichtet { lauscher?.cancel(); lauscher = nil }
         stand = eingerichtet ? T("Nicht entfernt: ", "Not removed: ") + (code == 0 ? "" : text) : T("Entfernt.", "Removed.")
     }
-    nonisolated private static func lauf(_ programm: String, _ a: [String]) async -> (Int32, String) {
+    nonisolated static func lauf(_ programm: String, _ a: [String]) async -> (Int32, String) {
         await Task.detached {
             let p = Process(), r = Pipe()
             p.executableURL = URL(fileURLWithPath: programm); p.arguments = a; p.standardOutput = r; p.standardError = r; p.standardInput = FileHandle.nullDevice

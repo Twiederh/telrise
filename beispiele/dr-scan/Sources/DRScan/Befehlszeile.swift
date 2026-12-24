@@ -14,6 +14,17 @@ enum Befehlszeile {
                     if case .bereit(let p) = await s.zustand { print("gefunden:", await s.modell, await s.adresse, "Papier:", p); return }
                 }
                 print("nicht gefunden")
+            case "--epson" where a.count > 1:   // --epson <IP> [ziel.pdf] [farbe|grau|sw] [dpi]
+                let q = EsclScanner(adresse: a[1])
+                print(try await q.modell(frist: 5, versuche: 1), "| bereit:", try await q.papierLiegt(versuche: 1))
+                guard a.count > 2 else { return }
+                var s = ScanAuftrag()
+                for x in a.dropFirst(3) { if let f = ScanAuftrag.Farbe(rawValue: x) { s.farbe = f }; if let n = Int(x) { s.dpi = n } }
+                let t = Date(), auf = Aufbereitung(dpi: s.dpi, sw: s.farbe == .sw, leereWeg: false)
+                var fertig: [Seite] = []
+                try await q.scannen(s) { r in print(String(format: "%.1f s", -t.timeIntervalSinceNow), r.jpeg.count, "Byte"); if let b = Bild.aufbereiten(r.jpeg, auf) { fertig.append(b) } }
+                for b in fertig { print("\(b.bild.width)x\(b.bild.height)", "Zeilen:", b.zeilen.count, "Zustand danach frei:", (try? await q.papierLiegt(versuche: 1)) ?? false) }
+                try Bild.pdf(fertig, titel: "Scan")!.write(to: URL(fileURLWithPath: a[2]))
             case "--info" where a.count > 1:
                 let s = Scanner(adresse: a[1])
                 print(try await s.modell(), "| Papier:", try await s.papierLiegt())

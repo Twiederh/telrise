@@ -25,8 +25,14 @@ fi
 [[ -f build/DR.icns ]] || { swift icon.swift build/DR.iconset && iconutil -c icns build/DR.iconset -o build/DR.icns }
 if [[ "$FAX" == 1 ]]; then cp build/FAX.icns "$APP/Contents/Resources/DR.icns"; else cp build/DR.icns "$APP/Contents/Resources/DR.icns"; fi
 cp drucker/TelriseFax.ppd "$APP/Contents/Resources/"
-[[ "$FAX" == 1 ]] || for s in de en; do mkdir -p "$APP/Contents/Resources/$s.lproj"; cp "$s.strings" "$APP/Contents/Resources/$s.lproj/InfoPlist.strings"; done
 ID=$(security find-identity -v -p codesigning | awk '/Developer ID Application/{print $2; exit}')
+if [[ "$FAX" != 1 ]]; then     # Druckertreiber für den EPSON ET-2870 / printer driver
+  F="$APP/Contents/Resources/rastertoescpr"
+  clang -O2 -Wall -Wno-deprecated-declarations -arch arm64 -mmacosx-version-min=14.0 epson/rastertoescpr.c -lcups -o "$F"
+  Z=(); [[ "$WEITERGABE" == 1 ]] && Z=(--timestamp)
+  codesign --force --options runtime $Z --sign "${ID:--}" "$F"; cp epson/ET-2870.ppd "$APP/Contents/Resources/"
+fi
+[[ "$FAX" == 1 ]] || for s in de en; do mkdir -p "$APP/Contents/Resources/$s.lproj"; cp "$s.strings" "$APP/Contents/Resources/$s.lproj/InfoPlist.strings"; done
 codesign --force --options runtime --sign "${ID:--}" "$APP"
 codesign --verify --strict "$APP" && echo "Fertig: $PWD/$APP"
 if [[ "$INSTALL" == 1 ]]; then ditto "$APP" "/Applications/$NAME.app" && echo "Installiert: /Applications/$NAME.app"; fi

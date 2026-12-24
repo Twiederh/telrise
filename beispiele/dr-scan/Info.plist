@@ -7,7 +7,7 @@
 <key>CFBundleExecutable</key><string>DRScan</string>
 <key>CFBundleIconFile</key><string>DR</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.5.0</string>
+<key>CFBundleShortVersionString</key><string>1.6.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleDevelopmentRegion</key><string>de</string>
 <key>CFBundleLocalizations</key><array><string>de</string><string>en</string></array>
@@ -16,6 +16,6 @@
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSLocalNetworkUsageDescription</key><string>DR-Scan sucht den Scanner im lokalen Netz und spricht mit ihm.</string>
-<key>NSBonjourServices</key><array><string>_scanner._tcp</string></array>
+<key>NSBonjourServices</key><array><string>_scanner._tcp</string><string>_uscan._tcp</string><string>_uscans._tcp</string></array>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoads</key><true/></dict>
 </dict></plist>

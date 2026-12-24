@@ -149,6 +149,7 @@ struct Einstellungen: View {
                 }
             }
             FaxEinstellungen()
+            EpsondruckerEinstellung()
             ZusatzEinstellungen()
         }
         .formStyle(.grouped).frame(width: 560, height: 640)

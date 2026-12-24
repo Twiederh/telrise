@@ -32,6 +32,8 @@ struct ScanAuftrag: Equatable {
     var qualitaet = 85
     /// Länge des Scanbereichs in 1/1200 Zoll (höchstens 14,1 Zoll).
     var laenge = 14040
+    /// Breite in Zoll, nur für das Vorlagenglas (der Canon liest immer die volle Breite).
+    var breite = 8.27
 }
 
 struct Rohseite { let jpeg: Data; let rueckseite: Bool }

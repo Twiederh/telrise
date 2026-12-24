@@ -1,13 +1,18 @@
 import Foundation
 import Network
 
-/// Findet den Scanner per Bonjour und merkt sich die letzte Adresse.
+/// Findet den gewählten Scanner per Bonjour und merkt sich die letzte Adresse.
 /// Ein einmal gefundener Scanner verschwindet nie aus der App, er ist höchstens „nicht erreichbar“.
 @MainActor final class Suche: ObservableObject {
     enum Zustand: Equatable { case sucht, bereit(papier: Bool), andererMac, weg }
     @Published private(set) var zustand = Zustand.sucht
     @Published private(set) var modell = ""
-    @Published private(set) var adresse = UserDefaults.standard.string(forKey: "adresse") ?? ""
+    @Published private(set) var geraet: Geraet
+    @Published private(set) var adresse: String
+    init() {
+        let g = Geraet(rawValue: UserDefaults.standard.string(forKey: "geraet") ?? "") ?? .canon
+        geraet = g; adresse = UserDefaults.standard.string(forKey: g.speicher) ?? ""
+    }
     /// Während eines Scans nicht dazwischenfragen.
     var pause = false
     /// Nur bei offenem Fenster ständig fragen: Die App läuft den ganzen Tag, der Scanner soll trotzdem Ruhe haben.
@@ -15,7 +20,7 @@ import Network
     private var wachBis = Date.distantPast
     private var fragt = false
 
-    private var browser: NWBrowser?
+    private var browser: [NWBrowser] = []
     private var gefunden: [String] = []
     private var fehlschlaege = 0
     private var aufgeraeumt = false
@@ -43,17 +48,44 @@ import Network
     }
 
     private func browserStarten() {
-        let b = NWBrowser(for: .bonjourWithTXTRecord(type: "_scanner._tcp", domain: nil), using: .tcp)
-        b.browseResultsChangedHandler = { treffer, _ in
-            for t in treffer {
-                guard case .bonjour(let txt) = t.metadata else { continue }
-                let mdl = (txt["mdl"] ?? "").replacingOccurrences(of: "\\", with: "")
-                guard mdl.contains("DR-C225") else { continue }
-                Self.aufloesen(t.endpoint) { ip in Task { @MainActor in self.neu(ip) } }
+        browser.forEach { $0.cancel() }
+        let g = geraet
+        browser = g.dienste.map { dienst in
+            let b = NWBrowser(for: .bonjourWithTXTRecord(type: dienst, domain: nil), using: .tcp)
+            b.browseResultsChangedHandler = { treffer, _ in
+                for t in treffer {
+                    guard case .bonjour(let txt) = t.metadata, g.passt(txt.dictionary) else { continue }
+                    Self.aufloesen(t.endpoint) { ip in Task { @MainActor in self.neu(ip, g) } }
+                }
             }
+            b.start(queue: .main)
+            return b
         }
-        b.start(queue: .main)
-        browser = b
+    }
+
+    /// Anderen Scanner wählen; jeder behält seine Adresse.
+    func waehlen(_ g: Geraet) {
+        guard g != geraet, !pause else { return }
+        UserDefaults.standard.set(g.rawValue, forKey: "geraet")
+        geraet = g; adresse = UserDefaults.standard.string(forKey: g.speicher) ?? ""
+        modell = ""; fehlschlaege = 0; gefunden = []; aufgeraeumt = false; zustand = .sucht
+        if takt != nil { browserStarten(); anstossen(60) }
+    }
+
+    /// Einmal suchen, höchstens 8 s, ohne die Auswahl zu ändern.
+    static func finden(_ g: Geraet) async -> String? {
+        let (strom, zu) = AsyncStream<String>.makeStream()
+        let b = g.dienste.map { NWBrowser(for: .bonjourWithTXTRecord(type: $0, domain: nil), using: .tcp) }
+        for x in b {
+            x.browseResultsChangedHandler = { treffer, _ in
+                for t in treffer { if case .bonjour(let txt) = t.metadata, g.passt(txt.dictionary) { aufloesen(t.endpoint) { zu.yield($0) } } }
+            }
+            x.start(queue: .main)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { zu.finish() }
+        defer { b.forEach { $0.cancel() } }
+        for await ip in strom { return ip }
+        return nil
     }
 
     nonisolated private static func aufloesen(_ e: NWEndpoint, fertig: @escaping (String) -> Void) {
@@ -75,7 +107,8 @@ import Network
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { v.cancel() }
     }
 
-    private func neu(_ ip: String) {
+    private func neu(_ ip: String, _ g: Geraet) {
+        guard g == geraet else { return }
         if !gefunden.contains(ip) { gefunden.append(ip) }
         if adresse.isEmpty || zustand == .weg { setzen(ip) }
     }
@@ -84,18 +117,18 @@ import Network
         let sauber = a.trimmingCharacters(in: .whitespaces)
         guard sauber != adresse else { return }
         adresse = sauber; modell = ""; fehlschlaege = 0; zustand = .sucht
-        UserDefaults.standard.set(sauber, forKey: "adresse")
+        UserDefaults.standard.set(sauber, forKey: geraet.speicher)
     }
 
     private func pruefen() async {
         guard !pause, !fragt, !adresse.isEmpty else { return }
         fragt = true; defer { fragt = false }
-        let ziel = adresse, s = Scanner(adresse: ziel)
+        let ziel = adresse, s = geraet.quelle(ziel)
         do {
             // Eigene Reservierung eines abgebrochenen Laufs aufheben, sonst bliebe der Scanner für alle anderen gesperrt
-            if !aufgeraeumt { _ = try await s.modell(versuche: 1); await s.freigeben(versuche: 2); aufgeraeumt = true }
+            if !aufgeraeumt { _ = try await s.modell(frist: 5, versuche: 1); await s.freigeben(versuche: 2); aufgeraeumt = true }
             guard !pause else { return }
-            let m = modell.isEmpty ? try await s.modell(versuche: 1) : modell
+            let m = modell.isEmpty ? try await s.modell(frist: 5, versuche: 1) : modell
             let p = try await s.papierLiegt(versuche: 1)
             guard ziel == adresse, !pause else { return }
             modell = m; fehlschlaege = 0
@@ -110,7 +143,7 @@ import Network
             if fehlschlaege >= (dauerhaft ? 4 : 2) {
                 zustand = .weg
                 if let i = gefunden.firstIndex(where: { $0 != ziel }) { setzen(gefunden[i]) }
-                else if fehlschlaege % 4 == 0 { browser?.cancel(); browserStarten() }
+                else if fehlschlaege % 4 == 0 { browserStarten() }
             }
         }
     }
