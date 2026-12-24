@@ -776,7 +776,7 @@ async function api(path, opts = {}) {
       ${app ? `<div class="hint"><b>App „Telrise Softphone“:</b> nichts zu tun, sie holt sich das Kennwort beim nächsten Abruf selbst.</div>
       <div class="hint"><b>Anderes Gerät</b> (z. B. Gigaset): diese Werte dort eintragen und das Gerät als Telefon führen.</div>` : ""}
       <div class="hint">${jabber ? "In Jabber unter <b>Erweiterte Einstellungen</b> als Kontotyp <b>Cisco Unified Communications Manager 9 oder höher</b> wählen, den Server eintragen und dann mit Benutzername und Kennwort anmelden. Führt der DNS-Eintrag _cisco-uds._tcp zu diesem Server, reichen Benutzername und Kennwort. " + (z.benutzer.length ? "" : "Im Tab Benutzer gehört die Nummer noch niemandem. Trage sie dort ein, dann gilt die E-Mail-Adresse des Benutzers als Benutzername. ") : app ? "" : "Diese Werte am Telefon eintragen. "}Nach bis zu 20 Sekunden gilt das neue Kennwort. Das Kennwort erscheint nur dieses eine Mal, danach hilft <b>Neues Kennwort</b>.</div>
-      ${jabber ? `<div class="hint">Mit dem Kennwort aus dem Active Directory gehen bisher nur Anmeldung und Verzeichnis, telefonieren nur mit diesem Kennwort.</div>` : ""}
+      ${jabber ? `<div class="hint">Damit auch das Kennwort aus dem Active Directory zum Telefonieren reicht, im Tab Anmeldung die Anmeldeseite für Jabber einschalten.</div>` : ""}
       <table class="zugang">${zeilen.map(([t, w]) => `<tr><td class="muted">${t}</td><td class="mono">${esc(w)}</td>
         <td><button class="small" data-kopie="${esc(w)}">Kopieren</button></td></tr>`).join("")}</table>
       <div class="actions" style="margin-top:12px"><button class="primary" data-zu>Fertig</button>

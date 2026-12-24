@@ -47,7 +47,7 @@ ATA_MUSTER = re.compile(r"ATA[- ]?19[12]", re.I)
 ERKENNEN = {"7942": 434, "7945": 435, "7962": 404, "7965": 436, "7975": 437, "8945": 585, "9951": 537, "9971": 493,
             "6901": 547, "6911": 548, "6921": 495, "6941": 496, "6945": 564, "6961": 497}
 ERKANNT = re.compile(r"^TELRISE-(\d{4})(?:\.\w+)*$", re.I)
-WEITER = ("Content-Type", "Refresh", "Cache-Control", "Expires", "WWW-Authenticate")
+WEITER = ("Content-Type", "Location", "Referrer-Policy", "Content-Security-Policy", "Refresh", "Cache-Control", "Expires", "WWW-Authenticate")
 UDS_PORT = 8443          # fest: Jabber fragt UDS nur dort
 # Antwort der CME auf /ssosp/ws/public/singleSignOn. Mit 404 fragt Jabber nie nach dem Kennwort und sucht die Server endlos
 KEIN_SSO = (b'<?xml version="1.0" encoding="UTF-8"?><SSOResult><ErrorCode>0</ErrorCode><Response><SingleSignOn><Status enabled="false">'
@@ -158,7 +158,7 @@ class Dienst:
         return p if p.is_file() else None
 
     def telefondienst(self, pfad: str, adresse: str, host: str, anmeldung: str = "",
-                      inhalt: bytes | None = None) -> tuple[int, dict, bytes]:
+                      inhalt: bytes | None = None, kopf: dict | None = None) -> tuple[int, dict, bytes]:
         """/ipphone/… (Voicemail, Aufnahme, Telefonbuch am Display) an telrise weiterreichen; Adresse des Telefons in
         X-Telrise-Telefon. Wo telrise lauscht, steht in .telefondienst."""
         try:
@@ -168,7 +168,7 @@ class Dienst:
                 c.request("GET" if inhalt is None else "POST", pfad, body=inhalt,
                           headers={"Host": host or f"{self.host}:{self.http_port}", "X-Telrise-Telefon": adresse,
                                                  **({"Authorization": anmeldung} if anmeldung else {}),
-                                                 **({"Content-Type": "application/xml"} if inhalt is not None else {})})
+                                                 **({"Content-Type": "application/xml"} if inhalt is not None else {}), **(kopf or {})})
                 r = c.getresponse()
                 body = r.read(1_000_000)
                 return r.status, {k: r.headers[k] for k in WEITER if r.headers.get(k)}, body
@@ -478,15 +478,22 @@ class Dienst:
 
             def do_GET(self):
                 pfad, inhalt = self.path, None
-                if self.command == "POST" and pfad == "/cucm-uds/private/users":     # Sammelabfrage im Verzeichnis
+                # Sammelabfrage im Verzeichnis, Formular der Anmeldeseite (jabber_sso.py)
+                if self.command == "POST" and pfad in ("/cucm-uds/private/users", "/ssosp/oauth/authorize"):
                     laenge = self.headers.get("Content-Length", "")
                     if laenge.isdigit() and len(laenge) < 6 and int(laenge) <= 65536:
                         inhalt = self.rfile.read(int(laenge))
                 if pfad.startswith("/cucm-uds/"):
                     status, kopf, body = dienst.telefondienst("/ipphone/uds/" + pfad[len("/cucm-uds/"):], self.client_address[0],
                                                               self.headers.get("Host", ""), self.headers.get("Authorization", ""), inhalt)
-                elif urlsplit(pfad).path.rstrip("/") == "/ssosp/ws/public/singleSignOn":
-                    status, kopf, body = 200, {"Content-Type": "text/xml; charset=UTF-8"}, KEIN_SSO
+                elif pfad.startswith("/ssosp/"):
+                    mit = {k: self.headers[k] for k in ("Accept-Language",) if self.headers.get(k)}
+                    if inhalt is not None:
+                        mit["Content-Type"] = "application/x-www-form-urlencoded"
+                    status, kopf, body = dienst.telefondienst("/ipphone/uds-sso/" + pfad[len("/ssosp/"):], self.client_address[0],
+                                                              self.headers.get("Host", ""), self.headers.get("Authorization", ""), inhalt, mit)
+                    if status != 200 and urlsplit(pfad).path.rstrip("/") == "/ssosp/ws/public/singleSignOn":
+                        status, kopf, body = 200, {"Content-Type": "text/xml; charset=UTF-8"}, KEIN_SSO
                 else:                       # emservice, ccmcip: gibt es hier nicht
                     status, kopf, body = 404, {"Content-Type": "text/plain"}, b"Not found\n"
                 self.send_response(status)

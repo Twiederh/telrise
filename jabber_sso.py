@@ -1,0 +1,223 @@
+"""Anmeldeseite für Cisco Jabber (Betrieb ohne CME), eingeschaltet im Tab „Anmeldung“ (Dokument „jabber“, {"sso": bool}).
+
+Ohne sie fragt Jabber selbst nach dem Kennwort und schickt es auch an Kamailio, der nur das Kennwort des Geräts kennt: Mit dem
+AD-Kennwort geht dann kein Telefon. Mit ihr öffnet Jabber /ssosp/oauth/authorize (Dienst „cisco“, HTTPS 8443) in einem eigenen
+Fenster. Nach der Anmeldung (AD-Kennwort, Kennwort des Geräts oder Pocket ID) schickt telrise das Fenster nach
+/ssosp/public/oauthcb#access_token=…; Token ist das Kennwort des Geräts. Jabber benutzt es als „Bearer“ bei UDS und als
+gewöhnliches Digest-Kennwort bei SIP.
+
+Pocket ID läuft über die Weboberfläche (/auth/login/oidc, dieselbe Callback-Adresse), die danach /me/jabber aufruft. Wohin das
+Token geht, steht dort in einem signierten Wert (v), nie in einer Adresse von außen.
+"""
+from __future__ import annotations
+
+import os
+import re
+from html import escape
+from urllib.parse import quote, urlencode
+
+from flask import Response, jsonify, redirect, request, session
+
+import sprachen
+
+DOK = "jabber"
+GILT_S = 7 * 86400            # danach verlangt Jabber eine neue Anmeldung
+SEITE_S = 900                 # so lange gilt eine geöffnete Anmeldeseite
+_TOKEN = re.compile(r"^[A-Za-z0-9+/=_.-]{8,200}$")       # andere Zeichen lehnt Jabber ab
+_STATE = re.compile(r"^[A-Za-z0-9+/=_.%~-]{0,300}$")
+
+CSS = """:root{color-scheme:light dark}body{font:15px system-ui,"Segoe UI",sans-serif;margin:0;display:flex;justify-content:center;
+background:light-dark(#f4f6f8,#1b1e22);color:light-dark(#1d2329,#e6e9ec)}main{width:min(340px,calc(100vw - 32px));margin:32px 0}
+h1{font-size:20px;margin:0 0 18px}label{display:block;font-size:13px;margin:12px 0 4px}input{width:100%;box-sizing:border-box;font:inherit;
+padding:9px;border:1px solid light-dark(#b9c1c9,#4a525a);border-radius:7px;background:light-dark(#fff,#24282d);color:inherit}
+button,.k{display:block;width:100%;box-sizing:border-box;font:inherit;text-align:center;text-decoration:none;padding:10px;margin-top:14px;
+border-radius:7px;border:1px solid #0b6bcb;background:#0b6bcb;color:#fff;cursor:pointer}.k{background:none;color:light-dark(#0b6bcb,#7db8f5)}
+p{font-size:13px;opacity:.8}.f{color:light-dark(#b3261e,#ff8a80);opacity:1}.o{text-align:center;margin:16px 0 0}"""
+
+
+def an_sein(db) -> bool:
+    return bool(db.get(DOK, {}).get("sso"))
+
+
+def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
+    """anmelden(benutzer, kennwort) -> Geräte [(name, gerät)] oder None, geraete_von(mail) -> Geräte dieses Benutzers,
+    name_von(gerät) -> Benutzername in Jabber (alle aus jabber.py)"""
+    from itsdangerous import BadSignature, URLSafeTimedSerializer
+
+    def siegel() -> URLSafeTimedSerializer:
+        return URLSafeTimedSerializer(app.secret_key or os.environ.get("TELRISE_SECRET_KEY", ""), salt="jabber-sso")
+
+    def oeffnen(wert: str) -> dict | None:
+        try:
+            return siegel().loads(wert or "", max_age=SEITE_S)
+        except BadSignature:              # auch abgelaufen
+            return None
+
+    def t(text: str, *w) -> str:
+        return sprachen.text(request.accept_languages.best_match(["de", "en"], "de"), text, *w)
+
+    def seite(inhalt: str, status: int = 200) -> Response:
+        r = Response(f'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+                     f"<title>Telrise</title><style>{CSS}</style></head><body><main>{inhalt}</main></body></html>", status,
+                     content_type="text/html; charset=UTF-8")
+        return sicher(r)
+
+    def sicher(r: Response) -> Response:
+        r.headers["Cache-Control"] = "no-store"
+        r.headers["Referrer-Policy"] = "no-referrer"
+        r.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+        return r
+
+    def meldung(text: str, status: int = 400) -> Response:
+        return seite(f"<h1>{escape(t('Anmeldung für Jabber'))}</h1><p class=\"f\">{escape(t(text))}</p>", status)
+
+    def pocket_id() -> str:
+        """Beschriftung des Knopfs, leer ohne Pocket ID oder ohne https-Adresse (die verlangt der Rücksprung)"""
+        e = app.config.get("ANMELDUNG")
+        if e is None or not os.environ.get("TELRISE_PUBLIC_URL", "").strip().startswith("https://"):
+            return ""
+        o = e.oidc()
+        return o["label"] if o["an"] else ""
+
+    def formular(v: str, wer: str = "", fehler: str = "", status: int = 200) -> Response:
+        e = app.config.get("ANMELDUNG")
+        ad = e is not None and e.ad()["an"]
+        label = pocket_id()
+        knopf = t("Anmelden mit {0}", label)
+        return seite(
+            f"<h1>{escape(t('Anmeldung für Jabber'))}</h1>" + (f'<p class="f">{escape(t(fehler))}</p>' if fehler else "")
+            + f'<form method="post" action="/ssosp/oauth/authorize"><input type="hidden" name="v" value="{escape(v)}">'
+            f'<label for="b">{escape(t("E-Mail-Adresse"))}</label><input id="b" name="benutzer" value="{escape(wer)}" autocomplete="username" '
+            f'autocapitalize="none" required {"" if wer else "autofocus"}>'
+            f'<label for="k">{escape(t("Kennwort"))}</label><input id="k" name="kennwort" type="password" autocomplete="current-password" '
+            f'required {"autofocus" if wer else ""}>'
+            f"<p>{escape(t('Das Kennwort aus dem Active Directory oder das des Jabber-Geräts.' if ad else 'Kennwort des Jabber-Geräts.'))}</p>"
+            f"<button>{escape(t('Anmelden'))}</button></form>"
+            + (f'<p class="o">{escape(t("oder"))}</p><a class="k" href="/ssosp/oauth/pocketid?{urlencode({"v": v})}">'
+               f"{escape(knopf)}</a>" if label else ""), status)
+
+    def fertig(d: dict, geraet: tuple[str, dict]) -> Response:
+        """Zurück an Jabber, das Token steht nur hinter # und erreicht so keinen Server und kein Protokoll"""
+        name, g = geraet
+        if not _TOKEN.match(g["password"]):
+            return meldung("Das Kennwort dieses Geräts enthält Zeichen, die Jabber nicht annimmt. Bitte in Telrise ein neues erzeugen.")
+        print(f"Jabber: {name} über die Anmeldeseite angemeldet", flush=True)
+        teile = {"token_type": "Bearer", "access_token": g["password"], "expires_in": GILT_S, **({"state": d["s"]} if d.get("s") else {})}
+        return sicher(redirect(f"https://{d['h']}:8443/ssosp/public/oauthcb#{urlencode(teile)}", 302))
+
+    def wahl(v: str, geraete: list, ziel: str) -> Response:
+        """Mehrere Jabber eines Benutzers: Das Token gehört zu genau einem"""
+        return seite(f"<h1>{escape(t('Welches Gerät ist das hier?'))}</h1>" + "".join(
+            f'<a class="k" href="{ziel}?{escape(urlencode({"v": v, "g": siegel().dumps(n)}))}">{escape(n)}</a>' for n, _ in geraete))
+
+    def telefonweg() -> bool:
+        return request.environ.get("cme.phone") == "1" and bool(getattr(an, "geheim", None))
+
+    def weiter(v: str, d: dict, geraete: list) -> Response:
+        if len(geraete) == 1:
+            return fertig(d, geraete[0])
+        # die Auswahl ist selbst signiert und nennt die Geräte, die dieser Benutzer nehmen darf
+        return wahl(siegel().dumps({**d, "g": [n for n, _ in geraete]}), geraete, "/ssosp/oauth/geraet")
+
+    @app.get("/ipphone/uds-sso/ws/public/singleSignOn")
+    def jabber_sso_stand():
+        if not telefonweg():
+            return Response("Not found", 404, content_type="text/plain")
+        ein = "true" if an_sein(an.db) else "false"
+        return sicher(Response(
+            '<?xml version="1.0" encoding="UTF-8"?><SSOResult><ErrorCode>0</ErrorCode><Response><SingleSignOn>'
+            f'<Status enabled="{ein}"></Status><Token reuse="{ein}"></Token>'
+            # aus: sonst nimmt Jabber das Verfahren mit Code und schickt bei SIP „Bearer“, das kann Kamailio nicht
+            + (f'<RefreshToken enabled="false"></RefreshToken><Uri>https://{escape(basis_host())}:8443/ssosp/oauth/authorize</Uri>'
+               if ein == "true" else "") + "</SingleSignOn></Response></SSOResult>", content_type="text/xml; charset=UTF-8"))
+
+    @app.route("/ipphone/uds-sso/oauth/authorize", methods=["GET", "POST"])
+    def jabber_sso_seite():
+        if not telefonweg() or not an_sein(an.db):
+            return Response("Not found", 404, content_type="text/plain")
+        if request.method == "GET":
+            s, art = request.args.get("state", ""), request.args.get("response_type", "")
+            if art != "token":
+                print(f"Jabber: Anmeldeseite mit response_type „{re.sub('[^a-z_]', '', art)[:20]}“ statt „token“", flush=True)
+            return formular(siegel().dumps({"h": basis_host(), "s": s if _STATE.match(s) else ""}))
+        v = request.form.get("v", "")
+        d = oeffnen(v)
+        if d is None:
+            return meldung("Die Anmeldeseite ist abgelaufen. Bitte in Jabber noch einmal beginnen.")
+        wer = request.form.get("benutzer", "").strip()[:200]
+        geraete = anmelden(wer, request.form.get("kennwort", "")[:200])
+        if not geraete:
+            return formular(v, wer, "Benutzername oder Kennwort stimmt nicht.", 403)
+        return weiter(v, d, geraete)
+
+    @app.get("/ipphone/uds-sso/oauth/geraet")
+    def jabber_sso_geraet():
+        if not telefonweg() or not an_sein(an.db):
+            return Response("Not found", 404, content_type="text/plain")
+        d = oeffnen(request.args.get("v", ""))
+        name = oeffnen(request.args.get("g", ""))
+        g = app.config["PHONEAPP_MOBILE"]["mobiles"]().get(name) if isinstance(name, str) else None
+        if not isinstance(d, dict) or not g or name not in d.get("g", []) or (g.get("cisco") or {}).get("modell") != "jabber":
+            return meldung("Die Anmeldeseite ist abgelaufen. Bitte in Jabber noch einmal beginnen.")
+        return fertig(d, (name, g))
+
+    @app.get("/ipphone/uds-sso/oauth/pocketid")
+    def jabber_sso_pocketid():
+        v = request.args.get("v", "")
+        if not telefonweg() or not an_sein(an.db) or not pocket_id():
+            return Response("Not found", 404, content_type="text/plain")
+        if oeffnen(v) is None:
+            return meldung("Die Anmeldeseite ist abgelaufen. Bitte in Jabber noch einmal beginnen.")
+        web = os.environ["TELRISE_PUBLIC_URL"].strip().rstrip("/")
+        return sicher(redirect(f"{web}/auth/login/oidc?next=" + quote("/me/jabber?" + urlencode({"v": v}), safe="")))
+
+    @app.get("/me/jabber")
+    def jabber_sso_rueckweg():
+        """Nach Pocket ID, in der Weboberfläche: Die Sitzung sagt, wer es ist. Sie endet hier, Jabber braucht sie nicht"""
+        d = oeffnen(request.args.get("v", ""))
+        if d is None or not an_sein(an.db):
+            return meldung("Die Anmeldeseite ist abgelaufen. Bitte in Jabber noch einmal beginnen.")
+        mail = str((session.get("user") or {}).get("email") or "").lower()
+        geraete = geraete_von(mail) if mail else []
+        session.clear()
+        if not geraete:
+            return meldung("Zu deinem Konto gibt es kein Jabber-Gerät.", 403)
+        if len(geraete) == 1:
+            return fertig(d, geraete[0])
+        # die Auswahl läuft wieder über den Dienst „cisco“: Diese Sitzung gibt es nicht mehr
+        ziel = f"https://{d['h']}:8443/ssosp/oauth/geraet"
+        return wahl(siegel().dumps({**d, "g": [n for n, _ in geraete]}), geraete, ziel)
+
+    @app.get("/ipphone/uds-sso/public/oauthcb")
+    def jabber_sso_ende():
+        if not telefonweg():
+            return Response("Not found", 404, content_type="text/plain")
+        return seite(f"<h1>{escape(t('Angemeldet'))}</h1><p>{escape(t('Jabber macht jetzt von selbst weiter.'))}</p>")
+
+    @app.get("/ipphone/uds-sso/user/whoami")
+    def jabber_sso_wer():
+        if not telefonweg():
+            return Response("Not found", 404, content_type="text/plain")
+        wer = name_von()
+        if wer is None:
+            return Response("Unauthorized", 401, {"WWW-Authenticate": "Bearer"}, content_type="text/plain")
+        return sicher(Response(wer, content_type="text/plain; charset=UTF-8"))
+
+    # ---- Schalter (Tab Anmeldung) ----
+
+    def stand():
+        m = app.config["PHONEAPP_MOBILE"]["mobiles"]()
+        n = sum((g.get("cisco") or {}).get("modell") == "jabber" for g in m.values())
+        return jsonify(ok=True, sso=an_sein(an.db), geraete=n, pocket_id=pocket_id())
+
+    @app.get("/api/anmeldung/jabber")
+    def jabber_sso_lesen():
+        return stand()
+
+    @app.put("/api/anmeldung/jabber")
+    def jabber_sso_schreiben():
+        d = request.get_json(silent=True)
+        if not isinstance(d, dict) or not isinstance(d.get("sso"), bool):
+            return jsonify(ok=False, error="Ungültige Anfrage."), 400
+        an.db.put(DOK, {**an.db.get(DOK, {}), "sso": d["sso"]})
+        return stand()

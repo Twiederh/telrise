@@ -6,9 +6,10 @@ Cisco-Telefon <CSF…>.cnf.xml und jabber-config.xml über HTTP 6970 und meldet 
 
 Benutzername ist die E-Mail-Adresse des Benutzers, dem die Nummer des Geräts gehört (Tab Benutzer), oder der Name des Geräts,
 Kennwort das des Benutzers im AD (nur Benutzer aus dem Abgleich) oder das des Geräts. Hat ein Benutzer mehrere Jabber,
-entscheidet das Kennwort des Geräts, welches gemeint ist; mit dem AD-Kennwort bekommt Jabber alle zur Auswahl. Das
-SIP-Kennwort nimmt Jabber immer aus der Telefondatei.
-Antworten wie die der CME (Version 10.5.1: ohne OAuth und SSO).
+entscheidet das Kennwort des Geräts, welches gemeint ist; mit dem AD-Kennwort bekommt Jabber alle zur Auswahl. Was in Jabber
+eingetippt wird, schickt es auch an Kamailio: Telefonieren geht so nur mit dem Kennwort des Geräts. Die Anmeldeseite
+(jabber_sso.py) gibt Jabber stattdessen dieses Kennwort als Token, dann kommt es hier als „Bearer“ an.
+Antworten wie die der CME (Version 10.5.1).
 
 Verzeichnis (/cucm-uds/users?name=…, Sammelabfrage POST /cucm-uds/private/users): die nicht gesperrten Benutzer mit Nummer aus dem Tab Benutzer, mit den Angaben, die der
 Abgleich mit dem AD mitbringt (adsync.VERZEICHNIS). Nur mit den Zugangsdaten eines Jabber-Geräts.
@@ -160,6 +161,7 @@ def register(app, an) -> None:
     ad_sperre = threading.Lock()                 # eine Frage an das AD zur Zeit: Jabber schickt mehrere Anfragen zugleich
     ad_gut: dict[str, tuple[bytes, float]] = {}
     ad_falsch: dict[str, dict[bytes, float]] = {}
+    zuletzt: dict[str, str] = {}                 # Gerät -> Benutzername der letzten Anmeldung über die Anmeldeseite
     geheim = os.urandom(32)                      # Kennwörter merkt sich telrise nur als Prüfwert mit diesem Schlüssel
 
     def pruefwert(a: str, b: str) -> bytes:
@@ -207,6 +209,9 @@ def register(app, an) -> None:
         finally:
             ad_sperre.release()
 
+    def alle() -> list[tuple[str, dict]]:
+        return [(n, g) for n, g in app.config["PHONEAPP_MOBILE"]["mobiles"]().items() if (g.get("cisco") or {}).get("modell") == "jabber"]
+
     def finden(wer: str) -> list[tuple[str, dict]]:
         """Jabber-Geräte zu einem Benutzernamen: E-Mail-Adresse (auch nur der Teil vor dem @, Jabber lässt die Domain
         manchmal weg) oder Name des Geräts"""
@@ -223,35 +228,65 @@ def register(app, an) -> None:
 
     def pruefen(wer: str | None) -> tuple[str, dict] | None:
         """Gerät, zu dem die mitgeschickten Zugangsdaten passen; mit `wer` nur, wenn es das aus dem Pfad ist"""
-        a, ip, jetzt = request.authorization, request.remote_addr or "", time.monotonic()
-        if a is None or a.type != "basic" or not a.password:
+        a = request.authorization
+        if a is not None and a.type == "bearer" and a.token:
+            t = passend(None, a.token, wer)
+        elif a is not None and a.type == "basic" and a.password:
+            t = passend(a.username or "", a.password, wer)
+        else:
             return None
+        if t and len(t) > 1:
+            kontext.jabber_alle = t
+        return t[0] if t else None
+
+    def passend(benutzername: str | None, kennwort: str, wer: str | None = None) -> list[tuple[str, dict]]:
+        """Geräte, die zu diesen Zugangsdaten gehören; ohne Benutzername ist `kennwort` das Token der Anmeldeseite"""
+        ip, jetzt = request.remote_addr or "", time.monotonic()
         # dasselbe falsche Kennwort zählt nur einmal: Jabber wiederholt es von selbst alle paar Minuten
-        merk = pruefwert(a.username or "", a.password).hex()
+        merk = pruefwert(benutzername or "", kennwort).hex()
         with sperre:
             liste = {k: t for k, t in fehler.get(ip, {}).items() if jetzt - t < FEHLER_S}
             fehler[ip] = liste
             if not liste:
                 fehler.pop(ip)
             if len(liste) >= FEHLER_MAX:
-                return None
+                return []
         erlaubt = {n for n, _ in finden(wer)} if wer is not None else None
-        for name, g in finden(a.username):
-            if (erlaubt is None or name in erlaubt) and hmac.compare_digest(a.password.encode(), g["password"].encode()):
-                return name, g
-        b = ad_benutzer(a.username)
+        for name, g in finden(benutzername) if benutzername is not None else alle():
+            if (erlaubt is None or name in erlaubt) and hmac.compare_digest(kennwort.encode(), g["password"].encode()):
+                return [(name, g)]
+        b = ad_benutzer(benutzername) if benutzername is not None and kennwort else None
         if b:
             # nur Geräte an einer Nummer dieses Benutzers
-            seine = [(n, g) for n, g in finden(a.username) if (erlaubt is None or n in erlaubt) and b[0] in benutzer(an.db, g["number"])]
-            if seine and ad_stimmt(*b, a.password):
-                kontext.jabber_alle = seine
-                return seine[0]
+            seine = [(n, g) for n, g in finden(benutzername) if (erlaubt is None or n in erlaubt) and b[0] in benutzer(an.db, g["number"])]
+            if seine and ad_stimmt(*b, kennwort):
+                return seine
         with sperre:
             neu = merk not in fehler.setdefault(ip, {})
             fehler[ip][merk] = jetzt
         if neu:
             print(f"Jabber: Anmeldung von {ip} abgelehnt", flush=True)
-        return None
+        return []
+
+    def anmelden(benutzername: str, kennwort: str) -> list[tuple[str, dict]]:
+        t = passend(benutzername, kennwort) if benutzername and kennwort else []
+        for name, _ in t:
+            zuletzt[name] = benutzername.strip().lower()
+        return t
+
+    def geraete_von(mail: str) -> list[tuple[str, dict]]:
+        """Jabber-Geräte an einer Nummer dieses Benutzers (nach Pocket ID)"""
+        t = [(n, g) for n, g in alle() if mail in (b.lower() for b in benutzer(an.db, g["number"]))]
+        for name, _ in t:
+            zuletzt[name] = mail
+        return t
+
+    def name_von() -> str | None:
+        """Benutzername zum Token: wie bei der Anmeldung eingegeben, nach einem Neustart die E-Mail-Adresse zur Nummer"""
+        t = pruefen(None)
+        if t is None:
+            return None
+        return zuletzt.get(t[0]) or next(iter(benutzer(an.db, t[1]["number"])), t[0])
 
     def xml(text: str) -> Response:
         r = Response('<?xml version="1.0" encoding="UTF-8"?>' + text, content_type="text/xml; charset=UTF-8")
@@ -288,6 +323,9 @@ def register(app, an) -> None:
 
     def basis() -> str:
         return f"https://{host()}:8443/cucm-uds"
+
+    import jabber_sso
+    jabber_sso.register(app, an, host, anmelden, geraete_von, name_von)
 
     @app.post("/ipphone/uds/private/users")
     def jabber_uds_sammel():
@@ -328,10 +366,10 @@ def register(app, an) -> None:
                 return nein()
             ab, hoechstens = (max(0, int(w)) if (w := request.args.get(k, "")).isdigit() and len(w) < 7 else s
                               for k, s in (("start", 0), ("max", 64)))
-            alle = suchen(verzeichnis(an.db), request.args)
-            teil = alle[ab:ab + min(hoechstens, 200)]
+            treffer = suchen(verzeichnis(an.db), request.args)
+            teil = treffer[ab:ab + min(hoechstens, 200)]
             return xml(f"<users uri={quoteattr(basis() + '/users')} version=\"{VERSION}\" start=\"{ab}\" requestedCount=\"{hoechstens}\" "
-                       f"returnedCount=\"{len(teil)}\" totalCount=\"{len(alle)}\">" + "".join(map(eintrag, teil)) + "</users>")
+                       f"returnedCount=\"{len(teil)}\" totalCount=\"{len(treffer)}\">" + "".join(map(eintrag, teil)) + "</users>")
         if len(teile) == 2 and teile[0] == "user":
             g = pruefen(None)
             if g is None:
@@ -357,14 +395,14 @@ def register(app, an) -> None:
                            f"<devices uri={quoteattr(uri + '/devices')} /></user>")
             if teile[2] == "devices":
                 mehrere = kontext.get("jabber_alle") or [g]
-                alle = [(x["cisco"]["mac"], anzeige if len(mehrere) == 1 else f"{anzeige} ({n})") for n, x in mehrere]
+                liste = [(x["cisco"]["mac"], anzeige if len(mehrere) == 1 else f"{anzeige} ({n})") for n, x in mehrere]
                 return xml(f"<devices uri={quoteattr(uri + '/devices')} version=\"{VERSION}\" start=\"0\" requestedCount=\"100\" "
-                           f"returnedCount=\"{len(alle)}\" totalCount=\"{len(alle)}\">" + "".join(
+                           f"returnedCount=\"{len(liste)}\" totalCount=\"{len(liste)}\">" + "".join(
                                f"<device uri={quoteattr(uri + '/device/' + m)} version=\"{VERSION}\">"
                                f"<id>{m}</id><name>{m}</name><type>Phone</type><model>{MODELL}</model>"
                                f"<description>{escape(text)}</description>"
                                f"<provision><uri>{escape(f'http://{host()}:6970/{m}.cnf.xml')}</uri></provision></device>"
-                               for m, text in alle) + "</devices>")
+                               for m, text in liste) + "</devices>")
             if teile[2] == "remoteDestinations":
                 return xml("<remoteDestinations></remoteDestinations>")
         return Response("Not found", 404, content_type="text/plain")
