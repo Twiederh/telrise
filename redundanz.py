@@ -75,7 +75,7 @@ FREI = re.compile(r"/api/(redundanz|dienste|umgebung|acme|sip-trace|auth|voicema
 FREI_NICHT = ("/api/auth/passwort", "/api/dienste/wartung")      # Zeitplan gilt für beide Server
 APPS_GESPERRT = re.compile(r"/client/v1/(praesenz/.*|standort/koppeln|fax/send)")
 FLUECHTIG = {"standort": ("zuletzt",)}       # Spalten, die sich von selbst ändern (nicht im Fingerabdruck)
-CISCO_EIGEN = re.compile(r"(gesehen/.*|(.*/)?\..*|SEP[0-9A-F]+\.cnf\.xml|ATA[0-9A-F]+\.cnf\.xml|ITLSEP[0-9A-F]+\.tlv|dialplan\.xml|softkey_.*\.xml|SIP_Germany/g3-tones\.xml)")
+CISCO_EIGEN = re.compile(r"(gesehen/.*|(.*/)?\..*|SEP[0-9A-F]+\.cnf\.xml|ATA[0-9A-F]+\.cnf\.xml|CSF[0-9A-Z]+\.cnf\.xml|SPDefault\.cnf\.xml|jabber-config\.xml|ITLSEP[0-9A-F]+\.tlv|dialplan\.xml|softkey_.*\.xml|SIP_Germany/g3-tones\.xml)")
 
 
 class RedundanzFehler(Exception):

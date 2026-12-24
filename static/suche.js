@@ -25,6 +25,7 @@
     ["MAC-Adresse eines Telefons ändern", "cisco-card", "tauschen austausch ersetzen telefon wechseln", "Cisco-Telefone"],
     ["Telefon verschlüsseln (TLS und SRTP)", "cisco-card", "sicher verschlüsselung cisco", "Cisco-Telefone"],
     ["Mehrere Leitungen auf einem Telefon", "cisco-card", "zweite nummer leitungstaste cisco", "Cisco-Telefone"],
+    ["Cisco Jabber anbinden", "anschluss-card", "csf windows mac softphone cucm uds gerät anlegen", "Anschlüsse"],
     ["Beistellmodul am Telefon", "cisco-card", "bekem kem erweiterungsmodul tastenmodul key expansion module zusätzliche tasten 8851 8861 8865", "Cisco-Telefone"],
     ["Templates für Telefone", "cisco-tpl-card", "vorlage gemeinsame einstellungen cisco", "Templates"],
     ["Leitungstasten, BLF und Kurzwahl am Telefon", "cisco-btn-card", "phone button templates tasten besetztlampe zielwahl", "Phone-Button-Templates"],

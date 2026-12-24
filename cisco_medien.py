@@ -43,7 +43,7 @@ RE_TOENE_COP = re.compile(r"^cm-locale-combined_network-[A-Za-z0-9_.\-]+\.cop\.(
 RE_JAR = re.compile(r"^[A-Za-z0-9_.\-]{1,64}\.jar$")
 MAX_LOCALE = 150 * 1024 * 1024
 MAX_COP = 600 * 1024 * 1024             # das ganze Paket entpackt, benutzt werden nur die .jar der Telefone
-TYP_NAME = {t: "ATA 191/192" if t == "ata" else f"Cisco {t}" for t in cisco_web.TYPEN}
+TYP_NAME = {t: "ATA 191/192" if t == "ata" else "Cisco Jabber" if t == "jabber" else f"Cisco {t}" for t in cisco_web.TYPEN}
 
 
 def firmware_fuer(load):
@@ -393,7 +393,7 @@ def register(app, ctx: dict) -> None:
                 geraete_je.setdefault(cisco_geraete.typ(c), []).append(name)
         typen = []
         for ty in cisco_web.TYPEN:
-            if ty == "webexboard" or (not geraete_je.get(ty) and not roh.get(ty)):   # Board: Firmware nicht über telrise
+            if ty in ("webexboard", "jabber") or (not geraete_je.get(ty) and not roh.get(ty)):   # Board: Firmware nicht über telrise
                 continue
             auswahl = [l for l in vorhanden if ty in cisco_web.firmware_typen(l + ".loads")]
             typen.append({"typ": ty, "name": TYP_NAME.get(ty, ty), "geraete": geraete_je.get(ty, []),

@@ -1109,7 +1109,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 raise AppError("Das Kennwort wurde schon angezeigt. Bei Bedarf ein neues Kennwort erzeugen.")
             v["gezeigt"] = True
             db.put("telrise-phoneapp-mobile", m)
-        r = jsonify(ok=True, server=host_ip, port=settings()["gateway_port"], domain=os.environ.get("SIP_DOMAIN", "").strip(),
+        r = jsonify(ok=True, server=host_ip, uds=os.environ.get("SIP_GW_NAME", "").strip() or host_ip, port=settings()["gateway_port"], domain=os.environ.get("SIP_DOMAIN", "").strip(),
                     username=key, number=v["number"], password=v["password"])
         r.headers["Cache-Control"] = "no-store"
         return r

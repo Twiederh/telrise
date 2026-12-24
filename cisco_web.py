@@ -27,6 +27,7 @@ from pathlib import Path
 from flask import jsonify, request
 
 import cisco_geraete
+import jabber
 import modul
 import telefon_tls
 from phoneapp import AppError, new_pw
@@ -44,7 +45,7 @@ COP_FIRMWARE = (".loads", ".sgn", ".sbn", ".sebn", ".zz")      # .sebn: 8961, 99
 # 88xx fragen die Dateien ohne Eintrag in der Telefondatei im Hauptordner an und aktualisieren damit ihr Headset
 HEADSET_LISTE, HEADSET_VORGABEN = "ciscoheadsetfirmware.xml", "defaultheadsetconfig.json"
 # diese Dateien schreibt telrise selbst oder der Dienst: nie durch Hochladen ersetzen
-GESCHUETZT = ("dialplan.xml", "softkey_cme.xml", "sip_germany/g3-tones.xml")
+GESCHUETZT = ("jabber-config.xml", "spdefault.cnf.xml", "dialplan.xml", "softkey_cme.xml", "sip_germany/g3-tones.xml")
 # Firmware (Anfang des Namens der .loads) -> Telefontypen, wie im alten Tab „Telefon-Firmware“ (firmware.py)
 FIRMWARE_TYPEN = (("sip8845_65", ("8845", "8865")), ("sip88xx", ("8811", "8841", "8851", "8861")),
                   ("sip6901", ("6901",)), ("sip6911", ("6911",)), ("sip6945", ("6945",)), ("sip69xx", ("6921", "6941", "6961")),
@@ -329,6 +330,11 @@ def pruefen(m: dict, name: str, number: str, cisco) -> dict:
         raise AppError("Bitte das Modell wählen.")
     if modell not in cisco_geraete.MODELLE:
         raise AppError("Modell: " + ", ".join(cisco_geraete.MODELLE) + ".")
+    if modell == "jabber":         # Gerätename statt MAC, einmal vergeben bleibt er
+        alt = next((v.get("cisco") or {} for k, v in m.items() if k.lower() == name.lower()), {})
+        mac = alt["mac"] if alt.get("modell") == "jabber" else jabber.geraetename(
+            name, {(v.get("cisco") or {}).get("mac") for v in m.values()})
+        return {"modell": modell, "mac": mac, "leitungen": [{"nummer": str(number)}]}
     try:
         mac = cisco_geraete.normal_mac(cisco.get("mac"))
     except ValueError as e:
@@ -431,13 +437,16 @@ def register(app, an) -> dict:
         60 s überschreibt so nie eine frische Datei mit einem älteren Stand (Nummer, Kennwort)."""
         ordner = cisco_dir()
         with sperre:
-            tls()                        # auch ohne Cisco-Telefone: Kamailio braucht das Zertifikat für Port 5063
+            t = tls()                    # auch ohne Cisco-Telefone: Kamailio braucht das Zertifikat für Port 5063
             if m is None:
                 m = app.config["PHONEAPP_MOBILE"]["mobiles"]()
             if not any(v.get("cisco") for v in m.values()) and not ordner.exists():
                 return
             try:
                 cisco_geraete.schreiben(ordner, m, anzeige_fn(), {**umgebung(), "amt": an.einstellungen()["amt"]}, intern())
+                if getattr(an, "datadir", None):
+                    mit = any((v.get("cisco") or {}).get("modell") == "jabber" for v in m.values())
+                    jabber.ablegen(ordner, jabber.zertifikat(Path(an.datadir), t) if mit else None)
                 zustand["letzter_fehler"] = ""
             except (OSError, KeyError, ValueError) as e:
                 meldung = type(e).__name__
@@ -498,6 +507,7 @@ def register(app, an) -> dict:
 
     app.config["MAX_CONTENT_LENGTH"] = max(app.config.get("MAX_CONTENT_LENGTH") or 0, MAX_HOCHLADEN)
     app.config["CISCO_PRUEFEN"] = pruefen_mit_template
+    jabber.register(app, an)
     app.config["CISCO_NEU"] = neu
     def tasten_frei(c: dict) -> int:
         """Tasten, die nach Leitungen und Phone-Button-Template für die Kurzwahlen des Telefons bleiben"""
@@ -637,7 +647,7 @@ def register(app, an) -> dict:
             typ = str(d.get("typ") or c.get("typ") or c["modell"])
             modell = next((m for m, t in cisco_geraete.REIHEN.items() if typ in t), c["modell"])
             wechsel = modell != c["modell"]
-            if wechsel and {modell, c["modell"]} & {"ata", "webexboard"}:
+            if "jabber" in (modell, c["modell"]) or (wechsel and {modell, c["modell"]} & {"ata", "webexboard"}):
                 raise AppError("Dieses Modell lässt sich nicht umstellen. Bitte das Gerät löschen und neu eintragen.")
             neu = pruefen(alle, key, e["number"], {**c, "modell": modell, "mac": d.get("mac"), "typ": typ})
             mac = neu["mac"]

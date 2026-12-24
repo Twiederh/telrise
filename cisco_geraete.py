@@ -11,7 +11,8 @@ from xml.sax.saxutils import escape
 TYPEN_88XX = ("8811", "8841", "8845", "8851", "8861", "8865")
 # Modell (= Telefondatei, Templates) -> Telefontypen (= Firmware). Der Typ, der wie das Modell heißt, steht nicht am Gerät.
 REIHEN = {"8845": TYPEN_88XX, "6901": ("6901", "6911", "6921", "6941", "6945", "6961"), "8945": ("8945",),
-          "7965": ("7942", "7945", "7962", "7965", "7975"), "9971": ("9951", "9971"), "ata": ("ata",), "webexboard": ("webexboard",)}
+          "7965": ("7942", "7945", "7962", "7965", "7975"), "9971": ("9951", "9971"), "ata": ("ata",), "webexboard": ("webexboard",),
+          "jabber": ("jabber",)}         # Cisco Jabber für Windows und macOS (jabber.py), `mac` ist der Gerätename CSF…
 MODELLE = tuple(REIHEN)
 # Sprache der Menues: Code -> Name des Ordners (SIP_<Name>/); de_DE ist der Standard
 SPRACHE_STANDARD = "de_DE"
@@ -44,6 +45,10 @@ def normal_mac(text):
 
 def dateiname(modell, mac, port=1):
     """Name der Telefondatei: SEP<MAC>.cnf.xml; ATA Port 1 ATA<MAC>, Port 2 ATA<MAC[2:]>01."""
+    if modell == "jabber":
+        if not re.fullmatch(r"CSF[A-Z0-9]{1,12}", str(mac)):
+            raise ValueError("Gerätename: CSF und bis zu 12 Zeichen")
+        return "%s.cnf.xml" % mac
     mac = normal_mac(mac)
     if modell == "ata":
         return "ATA%s.cnf.xml" % (mac if int(port or 1) == 1 else mac[2:] + "01")
@@ -171,6 +176,12 @@ def sprache(code, sprachen=None):
 def _vorlage(modell):
     if modell not in MODELLE:
         raise ValueError("Modell unbekannt")
+    if modell == "jabber":     # wie 88xx, Dateien und Seiten der Tischtelefone entfallen (Vorbild: Datei der CME für CSF)
+        t = re.sub(r"<(lineMode|simplifiedNewCall|softKeyFile)>.*?</\1>\n", "", _vorlage("8845"))
+        t = re.sub(r"<(dialTemplate|authenticationURL|directoryURL|servicesURL)>.*?</\1>", r"<\1></\1>", t)
+        t = re.sub(r'<phoneService type="2" category="0">\n<name>Visual Voicemail</name>.*?</phoneService>\n', "", t, flags=re.S)
+        return t.replace("</vendorConfig>", "<desktopClient>\n<ciscoSupportField>configurationfile=jabber-config.xml</ciscoSupportField>\n"
+                                            "</desktopClient>\n</vendorConfig>", 1)
     if modell in ("7965", "8945", "9971", "webexboard"):   # wie 88xx, ohne deren eigene Optionen (Webex Board: RoomOS im CUCM-Modus)
         t = re.sub(r"<(lineMode|simplifiedNewCall)>.*?</\1>\n", "", _vorlage("8845"))
         if modell == "8945":        # so am Gerät geprüft; Video geht nur ohne RTCP (kamailio/rtcp_sperre.sh)
@@ -214,7 +225,7 @@ def telefondatei(modell, geraet, leitungen, umgebung):
                              "MASKE": "1" if k["art"] == "blf_holen" else "0"}) for i, k in tasten]
     werte["LOCALE"], werte["LANGCODE"] = umgebung.get("sprache") or sprache(SPRACHE_STANDARD)
     # Stand des Sprachpakets: ohne ihn behalten die 88xx ihre alten Texte, auch nach dem Ausstecken (24.12.)
-    stand = umgebung["sprachstand"](werte["LOCALE"]) if umgebung.get("sprachstand") and modell not in ("6901", "ata", "webexboard") else ""
+    stand = umgebung["sprachstand"](werte["LOCALE"]) if umgebung.get("sprachstand") and modell not in ("6901", "ata", "webexboard", "jabber") else ""
     zeilen = []
     for i, (taste, ln) in enumerate(zip(plan, leitungen), 1):
         zeilen.append(_einsetzen(block, {"TASTE": str(taste), "INDEX": str(i), "NAME": ln["nummer"], "LABEL": ln["nummer"],
@@ -237,7 +248,7 @@ def telefondatei(modell, geraet, leitungen, umgebung):
         x = re.sub(r"(<sipPort>\d+</sipPort>)", r"\1\n<securedSipPort>%d</securedSipPort>" % TLS_PORT, x)
         x = x.replace("<transportLayerProtocol>1</transportLayerProtocol>",
                       "<transportLayerProtocol>3</transportLayerProtocol>\n<deviceSecurityMode>3</deviceSecurityMode>", 1)
-    if umgebung.get("verwalter") and modell != "ata":      # Kennwort der Verwaltereinstellungen, zentral für alle Telefone
+    if umgebung.get("verwalter") and modell not in ("ata", "jabber"):      # Kennwort der Verwaltereinstellungen, zentral für alle Telefone
         x = x.replace("<phonePassword></phonePassword>", "<phonePassword>%s</phonePassword>" % escape(umgebung["verwalter"]), 1)
     art, zahl = modul(umgebung.get("cisco") or {})
     if zahl:
@@ -428,6 +439,10 @@ def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
             fertig.add(itl)
         _atomar(ordner / d["datei"], d["text"], 0o640)
         fertig.add(d["datei"])
+    if any((g.get("cisco") or {}).get("modell") == "jabber" for g in geraete.values()):
+        import jabber                    # erst hier: braucht Flask
+        for datei, text in jabber.dateien().items():
+            _atomar(ordner / datei, text, 0o644)
     _atomar(ordner / "dialplan.xml", dialplan(nummern + [str(n) for n in intern], umgebung.get("amt", False)), 0o644)
     _atomar(ordner / "softkey_cme.xml", softkeys(), 0o644)
     eigene = {"softkey_%s.xml" % i: s for i, s in ((umgebung.get("softkeys") or {}).get("sets") or {}).items()}
@@ -437,7 +452,7 @@ def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
     _atomar(ordner / "SIP_Germany" / "g3-tones.xml", TOENE.read_bytes(), 0o644)
     fertig |= {"dialplan.xml", "softkey_cme.xml", "SIP_Germany/g3-tones.xml"}
     for p in ordner.iterdir():
-        if p.is_file() and p.name.endswith(".cnf.xml") and p.name.startswith(("SEP", "ATA")) \
+        if p.is_file() and p.name.endswith(".cnf.xml") and p.name.startswith(("SEP", "ATA", "CSF")) \
                 and p.name not in fertig:
             p.unlink()
         elif re.fullmatch(r"softkey_[0-9a-f]{8}\.xml", p.name) and p.name not in fertig:

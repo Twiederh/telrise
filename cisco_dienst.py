@@ -7,6 +7,9 @@ gesehen/<MAC>.json ab (höchstens einmal je MAC und 60 s); telrise liest den Ord
 ergänzt der Dienst danach im Hintergrund: aus dem User-Agent der HTTP-Anfrage, sonst von der Weboberfläche des
 Telefons (/DeviceInformationX, sonst Startseite; nur private Adressen, 3 s, höchstens 64 KB).
 
+Gibt es ein Gerät „Cisco Jabber“ (telrise legt dann .uds/cert.pem und key.pem ab), nimmt der Dienst auf HTTPS 8443 auch
+dessen Anmeldung an (/cucm-uds/…) und reicht sie an telrise weiter (jabber.py).
+
 Lauscht nur auf HOST_IP und antwortet nur Absendern aus privaten Netzen (10/8, 172.16/12,
 192.168/16, 127/8), sonst gar nicht. Protokoll: Weg, Absender, Dateiname, Status, nie Inhalt.
 Aufruf: python3 cisco_dienst.py
@@ -21,6 +24,7 @@ import json
 import os
 import re
 import socket
+import ssl
 import struct
 import sys
 import threading
@@ -43,7 +47,8 @@ ATA_MUSTER = re.compile(r"ATA[- ]?19[12]", re.I)
 ERKENNEN = {"7942": 434, "7945": 435, "7962": 404, "7965": 436, "7975": 437, "8945": 585, "9951": 537, "9971": 493,
             "6901": 547, "6911": 548, "6921": 495, "6941": 496, "6945": 564, "6961": 497}
 ERKANNT = re.compile(r"^TELRISE-(\d{4})(?:\.\w+)*$", re.I)
-WEITER = ("Content-Type", "Refresh", "Cache-Control", "Expires")
+WEITER = ("Content-Type", "Refresh", "Cache-Control", "Expires", "WWW-Authenticate")
+UDS_PORT = 8443          # fest: Jabber fragt UDS nur dort
 TEXT = {".xml": "text/xml"}
 
 
@@ -125,6 +130,8 @@ class Dienst:
         self._laeufe = threading.BoundedSemaphore(32)
         self._tftp = None
         self._http = None
+        self._uds = self._uds_stand = None
+        self.uds_port = UDS_PORT
         self._weiter = False
 
     # ---------------- Dateien ----------------
@@ -147,14 +154,15 @@ class Dienst:
                 p = wurzel / f"{m.group(1)}{m.group(2).upper()}{m.group(3)}"
         return p if p.is_file() else None
 
-    def telefondienst(self, pfad: str, adresse: str, host: str) -> tuple[int, dict, bytes]:
+    def telefondienst(self, pfad: str, adresse: str, host: str, anmeldung: str = "") -> tuple[int, dict, bytes]:
         """/ipphone/… (Voicemail, Aufnahme, Telefonbuch am Display) an telrise weiterreichen; Adresse des Telefons in
         X-Telrise-Telefon. Wo telrise lauscht, steht in .telefondienst."""
         try:
             ziel, port = (self.ordner / TELEFONDIENST).read_text().strip().rsplit(":", 1)
             c = http.client.HTTPConnection(ziel, int(port), timeout=8)
             try:
-                c.request("GET", pfad, headers={"Host": host or f"{self.host}:{self.http_port}", "X-Telrise-Telefon": adresse})
+                c.request("GET", pfad, headers={"Host": host or f"{self.host}:{self.http_port}", "X-Telrise-Telefon": adresse,
+                                                 **({"Authorization": anmeldung} if anmeldung else {})})
                 r = c.getresponse()
                 body = r.read(1_000_000)
                 return r.status, {k: r.headers[k] for k in WEITER if r.headers.get(k)}, body
@@ -390,7 +398,7 @@ class Dienst:
             def _antwort(self, kopf: bool):
                 roh = urlsplit(self.path).path
                 name = unquote(roh)
-                if roh.startswith("/ipphone/"):
+                if roh.startswith("/ipphone/") and not name.startswith("/ipphone/uds"):      # uds nur verschlüsselt (8443)
                     status, kopfzeilen, body = dienst.telefondienst(self.path, self.client_address[0], self.headers.get("Host", ""))
                     self.send_response(status)
                     for k, v in kopfzeilen.items():
@@ -442,6 +450,95 @@ class Dienst:
 
         return H
 
+    # ---------------- Jabber: UDS über HTTPS ----------------
+
+    def _uds_handler(self):
+        dienst = self
+
+        class U(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            timeout = HTTP_TIMEOUT
+
+            def log_message(self, *a):
+                pass
+
+            def handle(self):
+                if not erlaubt(self.client_address[0]):
+                    return
+                try:
+                    super().handle()        # hier auch der TLS-Handshake: ein stummer Client hält nur seinen Faden
+                except OSError as e:
+                    dienst._protokoll("uds", self.client_address[0], type(e).__name__, 0)
+
+            def do_GET(self):
+                pfad = self.path
+                if pfad.startswith("/cucm-uds/"):
+                    status, kopf, body = dienst.telefondienst("/ipphone/uds/" + pfad[len("/cucm-uds/"):], self.client_address[0],
+                                                              self.headers.get("Host", ""), self.headers.get("Authorization", ""))
+                else:                       # emservice, ccmcip, ssosp: gibt es hier nicht
+                    status, kopf, body = 404, {"Content-Type": "text/plain"}, b"Not found\n"
+                self.send_response(status)
+                for k, v in kopf.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(body)))
+                if self.command != "GET":   # den Inhalt der Anfrage liest niemand
+                    self.send_header("Connection", "close")
+                    self.close_connection = True
+                self.end_headers()
+                self.wfile.write(body)
+                dienst._protokoll("uds", self.client_address[0], unquote(urlsplit(pfad).path).lstrip("/"), status)
+
+            do_POST = do_PUT = do_GET
+
+        return U
+
+    def uds_abgleich(self) -> None:
+        """HTTPS 8443 an, solange telrise ein Zertifikat ablegt; ein neues gilt ohne Neustart"""
+        cert, key = (self.ordner / ".uds" / n for n in ("cert.pem", "key.pem"))
+        try:
+            stand = (cert.stat().st_mtime_ns, key.stat().st_mtime_ns)
+        except OSError:
+            stand = None
+        if stand == self._uds_stand:
+            return
+        if stand is None:
+            self._uds.shutdown()
+            self._uds.server_close()
+            self._uds = self._uds_stand = None
+            self.log("cisco: Jabber-Anmeldung aus")
+            return
+        if self._uds is None:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(cert, key)
+
+            class S(http.server.ThreadingHTTPServer):
+                daemon_threads = True
+
+                def get_request(self):
+                    s, a = super().get_request()
+                    return ctx.wrap_socket(s, server_side=True, do_handshake_on_connect=False), a
+
+            self._uds = S((self.host, self.uds_port), self._uds_handler())
+            self._uds.ctx = ctx
+            self.uds_port = self._uds.server_address[1]
+            threading.Thread(target=self._uds.serve_forever, daemon=True).start()
+            self.log(f"cisco: Jabber-Anmeldung auf {self.host}, HTTPS {self.uds_port}")
+        else:
+            self._uds.ctx.load_cert_chain(cert, key)
+        self._uds_stand = stand
+
+    def _uds_schleife(self) -> None:
+        fehler = ""
+        while self._weiter:
+            try:
+                self.uds_abgleich()
+                fehler = ""
+            except (OSError, ValueError) as e:      # Port belegt, Zertifikat halb geschrieben: gleich noch einmal
+                if type(e).__name__ != fehler:
+                    fehler = type(e).__name__
+                    self.log(f"cisco: Jabber-Anmeldung nicht bereit ({e})")
+            time.sleep(5)
+
     # ---------------- Start und Stopp ----------------
 
     def start(self) -> None:
@@ -463,6 +560,7 @@ class Dienst:
             sys.exit(1)
         threading.Thread(target=self._tftp_schleife, daemon=True).start()
         threading.Thread(target=self._http.serve_forever, daemon=True).start()
+        threading.Thread(target=self._uds_schleife, daemon=True).start()
         self.log(f"cisco: gestartet auf {self.host}, TFTP {self.tftp_port}, HTTP {self.http_port}")
 
     def stop(self) -> None:
@@ -472,6 +570,9 @@ class Dienst:
             self._http.server_close()
         if self._tftp:
             self._tftp.close()
+        if self._uds:
+            self._uds.shutdown()
+            self._uds.server_close()
 
 
 def _senden_warten(t, pkt, addr, ack) -> bool:

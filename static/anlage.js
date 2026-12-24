@@ -190,7 +190,7 @@ async function api(path, opts = {}) {
     wahl(D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]), nummer)}</select>`;
 
   const geraet = (g) => `<div class="geraet"><span class="mono">${esc(g.name)}</span>
-      <span class="muted">${g.cisco ? (g.cisco.modell === "webexboard" ? "WebexBoard" : `Cisco ${g.cisco.modell === "ata" ? "ATA" : esc(g.cisco.typ || g.cisco.modell)}`) : g.art === "telefon" ? "Telefon" : "App"}</span> ${zustand(g.name)}
+      <span class="muted">${g.cisco ? (g.cisco.modell === "webexboard" ? "WebexBoard" : `Cisco ${g.cisco.modell === "jabber" ? "Jabber" : g.cisco.modell === "ata" ? "ATA" : esc(g.cisco.typ || g.cisco.modell)}`) : g.art === "telefon" ? "Telefon" : "App"}</span> ${zustand(g.name)}
       ${g.art === "telefon" ? "" : `<button class="small" data-act="qr" data-name="${esc(g.name)}">QR-Code</button>
         <button class="small" data-act="app-admin" data-name="${esc(g.name)}" data-an="${g.admin ? "" : "1"}"
           title="Tab „Admin“ in der iPhone-App: Barcodes von Telefonen scannen">Admin-Tab ${g.admin ? "ausschalten" : "einschalten"}</button>`}
@@ -264,7 +264,7 @@ async function api(path, opts = {}) {
 
   const formGeraet = (a) => `<form data-form="geraet" data-key="${esc(a.nummer)}">
       <div class="row"><div><label>Art</label><select name="art">${wahl([["app", "App (iPhone, iPad, Mac, Android, Windows)"],
-          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (69xx, 79xx, 88xx, 8945, 99xx, ATA, WebexBoard)"]] : [])], "app")}</select></div>
+          ["telefon", "Telefon (Tischtelefon, DECT-Basis)"], ...(D.module && D.module.cisco !== false ? [["cisco", "Cisco-Telefon (69xx, 79xx, 88xx, 8945, 99xx, ATA, WebexBoard)"], ["jabber", "Cisco Jabber (Windows, macOS)"]] : [])], "app")}</select></div>
         <div><label>Gerätename (ohne Leerzeichen, eindeutig)</label><input name="name" required maxlength="20" pattern="[A-Za-z0-9]{3,20}"
           title="3 bis 20 Buchstaben und Ziffern" placeholder="iPhoneKueche"></div></div>
       ${D.module && D.module.cisco !== false ? ciscoFelder() : ""}
@@ -518,7 +518,7 @@ async function api(path, opts = {}) {
     }
     const geraete = D.anschluesse.flatMap(a => a.geraete.filter(g => g.cisco).map(g => ({ ...g, nummer: a.nummer })));
     const telefone = D.anschluesse.flatMap(a => a.geraete.filter(g => g.art === "telefon" && !g.cisco).map(g => g.name));
-    const modellName = (c) => c.modell === "ata" ? "Cisco ATA" : c.modell === "webexboard" ? "WebexBoard" : `Cisco ${c.typ || c.modell}`;
+    const modellName = (c) => c.modell === "ata" ? "Cisco ATA" : c.modell === "webexboard" ? "WebexBoard" : c.modell === "jabber" ? "Cisco Jabber" : `Cisco ${c.typ || c.modell}`;
     const templateWahl = (g) => {
       const passend = (CISCO.templates || []).filter(t => t.modell === g.cisco.modell);
       return passend.length ? `<select data-ct-geraet="${esc(g.name)}" aria-label="Template von ${esc(g.name)}">${wahl([["", "keins"], ...passend.map(t => [t.id, t.name])], g.cisco.template || "")}</select>`
@@ -580,7 +580,7 @@ async function api(path, opts = {}) {
       <table><thead><tr><th>Name</th><th>Modell</th><th>MAC</th><th>Nummer</th><th>Template</th><th>Weitere Leitungen</th><th>Verschlüsselung</th><th>Zustand</th><th></th></tr></thead><tbody>
       ${geraete.map(g => `<tr><td class="mono">${esc(g.name)}</td><td>${esc(modellName(g.cisco))}${g.cisco.port ? ` Port ${esc(g.cisco.port)}` : ""}${modulArten(g.cisco).length ? `<br>${g.cisco.modul ? `<span class="muted">+ ${esc(g.cisco.modul.anzahl)} × ${esc((MODULE[g.cisco.modul.art] || [g.cisco.modul.art])[0])}</span><br>` : ""}
           <button class="small" data-act="auf" data-id="modul/${esc(g.name)}">${offen === `modul/${g.name}` ? "Schließen" : "Beistellmodul"}</button>` : ""}</td>
-        <td><span class="mono">${esc(g.cisco.mac)}</span><br><button class="small" data-act="auf" data-id="mac/${esc(g.name)}">${offen === `mac/${g.name}` ? "Schließen" : REIHEN[g.cisco.modell] ? "Modell/MAC ändern" : "MAC ändern"}</button></td><td>${nummerWahl(g, g.nummer)}</td><td>${templateWahl(g)}</td>
+        <td><span class="mono">${esc(g.cisco.mac)}</span>${g.cisco.modell === "jabber" ? "" : `<br><button class="small" data-act="auf" data-id="mac/${esc(g.name)}">${offen === `mac/${g.name}` ? "Schließen" : REIHEN[g.cisco.modell] ? "Modell/MAC ändern" : "MAC ändern"}</button>`}</td><td>${nummerWahl(g, g.nummer)}</td><td>${templateWahl(g)}</td>
         <td>${g.cisco.modell !== "8845" ? '<span class="muted">–</span>' : `${g.leitungen.map((l, i) =>
             `<div>Taste ${i + 2}: ${esc(l.nummer)} ${zustand(l.name)}</div>`).join("")}
           <button class="small" data-act="auf" data-id="leitungen/${esc(g.name)}">${offen === `leitungen/${g.name}` ? "Schließen" : "Leitungen ändern"}</button>`}</td>
@@ -766,7 +766,8 @@ async function api(path, opts = {}) {
   async function zugang(name, app = false) {
     const z = await api(geraetUrl(name, "/zugang"));
     if (!z.ok) { alert(z.error || "Fehler"); return; }
-    const zeilen = [["Registrar / Server", z.server], ["Port", z.port], ["Transport", "UDP"], ["Domain", z.domain],
+    const jabber = (alleGeraete().find(g => g.name === name) || {}).cisco?.modell === "jabber";
+    const zeilen = jabber ? [["Server", z.uds || z.server], ["Benutzername", z.username], ["Kennwort", z.password]] : [["Registrar / Server", z.server], ["Port", z.port], ["Transport", "UDP"], ["Domain", z.domain],
                     ["Benutzername / Rufnummer", z.number], ["Anmeldename (Auth-Name)", z.username], ["Kennwort", z.password]];
     const box = document.createElement("div");
     box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:1000";
@@ -774,7 +775,7 @@ async function api(path, opts = {}) {
       <h3 style="margin-top:0">${esc(name)} einrichten</h3>
       ${app ? `<div class="hint"><b>App „Telrise Softphone“:</b> nichts zu tun, sie holt sich das Kennwort beim nächsten Abruf selbst.</div>
       <div class="hint"><b>Anderes Gerät</b> (z. B. Gigaset): diese Werte dort eintragen und das Gerät als Telefon führen.</div>` : ""}
-      <div class="hint">${app ? "" : "Diese Werte am Telefon eintragen. "}Nach bis zu 20 Sekunden gilt das neue Kennwort. Das Kennwort erscheint nur dieses eine Mal, danach hilft <b>Neues Kennwort</b>.</div>
+      <div class="hint">${jabber ? "In Jabber unter <b>Erweiterte Einstellungen</b> als Kontotyp <b>Cisco Unified Communications Manager 9 oder höher</b> wählen, den Server eintragen und dann mit Benutzername und Kennwort anmelden. " : app ? "" : "Diese Werte am Telefon eintragen. "}Nach bis zu 20 Sekunden gilt das neue Kennwort. Das Kennwort erscheint nur dieses eine Mal, danach hilft <b>Neues Kennwort</b>.</div>
       <table class="zugang">${zeilen.map(([t, w]) => `<tr><td class="muted">${t}</td><td class="mono">${esc(w)}</td>
         <td><button class="small" data-kopie="${esc(w)}">Kopieren</button></td></tr>`).join("")}</table>
       <div class="actions" style="margin-top:12px"><button class="primary" data-zu>Fertig</button>
@@ -1038,9 +1039,9 @@ async function api(path, opts = {}) {
       r = await api(`/api/cisco/modul/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ art: v("art"), anzahl: +v("anzahl") }) });
       if (r.ok) dispatchEvent(new Event("cisco-modul"));
     } else if (art === "geraet") {
-      const cisco = v("art") === "cisco";
-      r = await api("/api/phoneapp/mobiles", { method: "POST", body: JSON.stringify({ name: v("name"), dn: key, art: cisco ? "telefon" : v("art"),
-        ...(cisco ? { cisco: ciscoAngaben(v("modell"), v("mac"), v("port")) } : {}) }) });
+      const cisco = v("art") === "cisco", jabber = v("art") === "jabber";
+      r = await api("/api/phoneapp/mobiles", { method: "POST", body: JSON.stringify({ name: v("name"), dn: key, art: cisco || jabber ? "telefon" : v("art"),
+        ...(jabber ? { cisco: { modell: "jabber" } } : cisco ? { cisco: ciscoAngaben(v("modell"), v("mac"), v("port")) } : {}) }) });
     } else {
       const b = art === "leitung" ? leitungWerte(f) : { neu: !f.dataset.key, name: f.elements.name ? f.elements.name.value : "" };
       if (art === "anschluss") Object.assign(b, { standort: v("standort"), abgehend: v("abgehend"),
@@ -1072,7 +1073,7 @@ async function api(path, opts = {}) {
     kopie = null;
     const gname = v("name"), gart = v("art");
     await load();
-    if (art === "geraet" && gart !== "cisco") await (gart === "telefon" ? zugang(gname) : qr(gname));
+    if (art === "geraet" && gart !== "cisco") await (["telefon", "jabber"].includes(gart) ? zugang(gname) : qr(gname));
     if (art === "fax" && window.faxAblageLaden) window.faxAblageLaden();      // Absender im Formular „Fax senden“
   });
 
