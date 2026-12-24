@@ -128,7 +128,7 @@ check("ad-bea" not in str(t), "AD-Kennwort steht nicht in der Adresse")
 check(ruf("GET", urlsplit(wo).path)[0] == 200, "Schlussseite")
 B = {"Authorization": "Bearer " + t["access_token"]}
 r = ruf("GET", "/ssosp/user/whoami", **B)
-check(r[0] == 200 and r[2] == "bea@example.net", "whoami nennt den Benutzer")
+check(r[0] == 200 and "USERID='bea@example.net'/>" in r[2], "whoami nennt den Benutzer")
 r = ruf("GET", "/cucm-uds/user/bea@example.net/devices", **B)
 check(r[0] == 200 and "CSFBEA<" in r[2] and "CSFMAC" not in r[2], "Geräteliste mit Token")
 check(ruf("GET", "/cucm-uds/users?name=anna", **B)[0] == 200, "Verzeichnis mit Token")
@@ -149,6 +149,10 @@ v = siegel(ruf("GET", FRAGE, User_Agent=SAFARI)[2])
 for _ in range(2):
     check(c.get("/me/jabber?" + urlencode({"v": v})).headers.get("Location", "").startswith("ciscojabber://oauthcb#"), "Browser: Pocket ID, Sitzung bleibt")
 c.delete_cookie("session")
+
+senden("CSFMAC", "GeraetMac12345")
+check("USERID='anna@example.net'/>" in ruf("GET", "/ssosp/user/whoami", Authorization="Bearer GeraetMac12345")[2],
+      "whoami nach Anmeldung mit Gerätename: E-Mail-Adresse")
 
 # mehrere Geräte
 r = senden("anna@example.net", "ad-anna")

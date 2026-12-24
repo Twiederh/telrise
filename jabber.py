@@ -284,11 +284,13 @@ def register(app, an) -> None:
         return t
 
     def name_von() -> str | None:
-        """Benutzername zum Token: wie bei der Anmeldung eingegeben, nach einem Neustart die E-Mail-Adresse zur Nummer"""
+        """Benutzername zum Token: die E-Mail-Adresse, mit der sich jemand angemeldet hat, sonst die zur Nummer. Jabber
+        vergleicht ihn mit seinem eigenen, deshalb nie den Gerätenamen, solange es eine Adresse gibt"""
         t = pruefen(None)
         if t is None:
             return None
-        return zuletzt.get(t[0]) or next(iter(benutzer(an.db, t[1]["number"])), t[0])
+        mails = [m.lower() for m in benutzer(an.db, t[1]["number"])]
+        return zuletzt[t[0]] if zuletzt.get(t[0]) in mails else next(iter(mails), t[0])
 
     def xml(text: str) -> Response:
         r = Response('<?xml version="1.0" encoding="UTF-8"?>' + text, content_type="text/xml; charset=UTF-8")

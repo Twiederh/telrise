@@ -213,7 +213,9 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
         wer = name_von()
         if wer is None:
             return Response("Unauthorized", 401, {"WWW-Authenticate": "Bearer"}, content_type="text/plain")
-        return sicher(Response(wer, content_type="text/plain; charset=UTF-8"))
+        # Jabber liest keinen XML-Baum, sondern den Text zwischen USERID=' und '/> (WhoAmI, getUserNameFromResponse)
+        return sicher(Response(f"<?xml version=\"1.0\" encoding=\"UTF-8\"?><SSOUser USERID='{escape(wer)}'/>",
+                               content_type="text/xml; charset=UTF-8"))
 
     # ---- Schalter (Tab Anmeldung) ----
 
