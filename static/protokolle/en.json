@@ -653,6 +653,8 @@
 "Zweig {0} zum anderen Server {1}": "Branch {0} to the other server {1}",
 "Anruf vom anderen Server {0} abgelehnt: Prüfwert falsch": "Call from the other server {0} rejected: wrong check value",
 "Anruf vom anderen Server für {0}": "Call from the other server for {0}",
+"Anmeldung von {0} abgelehnt: Server in Bereitschaft, der andere ist aktiv": "Registration of {0} rejected: server on standby, the other one is active",
+"{0} wechselt nicht zum aktiven Server und bleibt hier angemeldet (SRV-Einträge im DNS prüfen)": "{0} does not switch to the active server and stays registered here (check the SRV records in DNS)",
 "{0} von {1}:{2} an Port {3}: kein Anbieter, abgelehnt": "{0} from {1}:{2} to port {3}: not a provider, rejected",
 "Leitung {0}: Anruf an {1} - keine Nummer dieser Leitung": "Line {0}: call to {1} - not a number of this line",
 "Leitung {0}: Anruf von {1} an {2}": "Line {0}: call from {1} to {2}",

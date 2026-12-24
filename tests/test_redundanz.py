@@ -324,6 +324,38 @@ def test_von_hand():
 
 
 
+def test_zurueckschicken_und_domains():
+    h, z = paar()
+    r.socket.gethostbyname = lambda n: n
+    z.dir.joinpath("data").mkdir(exist_ok=True)
+    h.dir.joinpath("data").mkdir(exist_ok=True)
+    z.r.nur_ein_server = h.r.nur_ein_server = lambda: ["Gigaset283", "Basis"]
+
+    def geraete(s):
+        s.r.partner_melden()
+        return [x for x in s.r.partner_datei.read_text().splitlines() if x.startswith("@z ")]
+    assert geraete(z) == ["@z Basis", "@z Gigaset283"] and geraete(h) == []      # nur in Bereitschaft
+    h.an_ = False
+    laufen(120)
+    assert z.aktiv and z.r.partner_datei and geraete(z) == []                     # selbst aktiv
+    h.an_ = True
+    laufen(300)
+    assert h.aktiv and len(geraete(z)) == 2
+    z.r.partner_fehler = "weg"
+    assert geraete(z) == []                                                       # der andere antwortet nicht
+
+    z.r.z["partner_info"] = r._info({"host": "127.0.0.1", "gw": "sip1.example.com", "sip_domain": "Example.com"})
+    assert z.r.partner_domains() == ["example.com", "sip1.example.com"]
+    rufe = []
+    z.r.adressen_neu = lambda: None
+    z.r.domains_melden()
+    z.r.adressen_neu = lambda: lambda: rufe.append(1)
+    z.r.domains_melden(), z.r.domains_melden()
+    assert rufe == [1]                                                            # nur bei einer Änderung
+    z.r.z["partner_info"] = r._info({"gw": "192.168.1.2", "sip_domain": "a b\n@m nur"})
+    assert z.r.partner_domains() == []
+
+
 def test_https_namen():
     assert r.tls_namen({"gw": "sip.x.de", "public_url": "https://web.x.de"}) == ["sip.x.de", "web.x.de"]
     assert r.tls_namen({"gw": "", "public_url": "http://1.2.3.4:8080"}) == []

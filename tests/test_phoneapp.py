@@ -300,6 +300,16 @@ c.post("/api/phoneapp/settings", json={"sip_domains": ""}, headers=HX)
 c.delete("/api/users/anna.b@example.de", headers=HX)
 al = [open(p + "/sip-aliases").read() for p in (d + "/push", P) if os.path.exists(p + "/sip-aliases")]
 check(al[0] == "version:1\n", "Benutzer gelöscht -> Adresse weg")
+# Redundanz: Domain des anderen Servers nur in sip-aliases (samt seiner Benutzer), nicht in den eigenen Domains
+c.put("/api/users/otto@partner.test", json={"numbers": ["+4930274191283"]}, headers=HX)
+APP = c.application
+APP.config["REDUNDANZ"] = __import__("types").SimpleNamespace(partner_domains=lambda: ["partner.test"], server=lambda: [], passiv=False)
+APP.config["SIP_ALIASES"]()
+al = [open(p + "/sip-aliases").read() for p in (d + "/push", P) if os.path.exists(p + "/sip-aliases")]
+check(al[0] == "version:1\n@d partner.test\notto +4930274191283\n@e otto partner.test\n", f"Domain des anderen Servers {al}")
+check("partner.test" not in APP.config["SIP_DOMAINS"]() and APP.config["SIP_ADRESSEN"]() == [], "sonst keine eigene Domain")
+del APP.config["REDUNDANZ"]
+c.delete("/api/users/otto@partner.test", headers=HX)
 # Domain-Regel (Dokument domains) als @m/@x-Zeilen; ohne Dokument oder mit Modus alle keine
 DB.put("domains", {"modus": "nur", "liste": ["fremd.test"]})
 c.post("/api/phoneapp/settings", json={"sip_domains": ""}, headers=HX)

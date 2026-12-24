@@ -392,10 +392,22 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         dom = os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()
         return [dom] + [d for d in settings().get("sip_domains", []) if d != dom] if dom else []
 
-    def adressen() -> list[dict]:
+    def partner_domains() -> list[str]:
+        """Redundanz: Domains des anderen Servers, nur für die Anrufvermittlung (sip-aliases)"""
+        red = app.config.get("REDUNDANZ")
+        return red.partner_domains() if red else []
+
+    def nur_ein_server() -> list[str]:
+        """Tischtelefone ohne Cisco: Sie kennen nur einen Server (Apps und Cisco-Telefone melden sich an beiden an)"""
+        return [n for n, v in mobiles().items() if v.get("art") == "telefon" and not v.get("cisco")]
+
+    app.config["NUR_EIN_SERVER"] = nur_ein_server
+
+    def adressen(weitere: list[str] = []) -> list[dict]:
         """Adressen der Benutzer draußen: {local, nummer, name, domain} (domain = Absender nach draußen). Anrufe über
         Adressen (sip-aliases) und XMPP (xmpp.py) benutzen dieselbe Zuordnung."""
         doms = sip_domains()
+        doms += [d for d in weitere if doms and d not in doms]
         if not doms:
             return []
         ud = db.get("telrise-users", {})
@@ -424,17 +436,19 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def write_sip_aliases() -> None:
         doms = sip_domains()
         dom = doms[0] if doms else ""
+        fremd = [d for d in partner_domains() if doms and d not in doms]
+        doms += fremd
         lines = ["version:1"] + [f"@d {d}" for d in doms[1:]]
         # Domain-Regel (Tab Softphone): @m <modus>, @x <eintrag>; bei Modus "alle" oder ohne Dokument nichts
         lines += domains.zeilen(db.get("domains", {"modus": "alle", "liste": []}))
-        for a in adressen():
+        for a in adressen(fremd):
             lines.append(f"{a['local']} {a['nummer']} {a['name']}".rstrip())
             if a["domain"] != dom:
                 lines.append(f"@e {a['local']} {a['domain']}")
         if ohne_cme and doms:
             # voicemail.<name>: ohne Klingeln ins Postfach (waehlplan.direkt_ins_postfach), auch zum Testen der Video-Voicemail
             from waehlplan import DIREKT_PREFIX
-            alle = adressen()
+            alle = adressen(fremd)
             vergeben = {a["local"] for a in alle}
             for a in alle:
                 direkt = f"voicemail.{a['local']}"
@@ -444,7 +458,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             import modul
             import videokonferenz
             if "videokonferenz" not in modul.aus(db):
-                benutzt = {a["local"] for a in adressen()}
+                benutzt = {a["local"] for a in adressen(fremd)}
                 for r in videokonferenz.raeume(db):
                     if r["adresse"] and r["adresse"] not in benutzt:
                         benutzt.add(r["adresse"])

@@ -180,6 +180,11 @@ modparam("htable", "htable", "kinur=>size=6;autoexpire=300;")
 modparam("htable", "htable", "partner=>size=2;dbtable=partner;")
 modparam("htable", "htable", "pvon=>size=8;autoexpire=43200;")
 modparam("htable", "htable", "phier=>size=8;autoexpire=300;")
+# partner enthält außerdem z=<gerät>, solange dieser Server in Bereitschaft und der andere bereit ist: Tischtelefone, die
+# nur einen Server kennen (route ZURUECK). zr: Gerät -> Zeit der ersten Ablehnung oder 1 = bleibt hier.
+# zg: Gerät -> Call-ID seines laufenden Gesprächs, c<Call-ID> -> Gerät
+modparam("htable", "htable", "zr=>size=6;autoexpire=86400;")
+modparam("htable", "htable", "zg=>size=8;autoexpire=14400;")
 # Leitungen mit Anmeldung (route ZU_LEITUNG): k=<line-Kürzel> -> Leitung, q=<Leitung> -> Adresse, die die Anmeldung
 # bestätigt hat, a=<Adresse> -> Leitung, m=<Adresse>: dort sind mehrere Leitungen angemeldet. Gültig für die gewährte Anmeldedauer plus Reserve
 # ($shtex in LEITUNG_REG), auf der Platte (übersteht Neustarts, wie leitung_st am Proxy)
@@ -550,6 +555,13 @@ route[WITHINDLG] {
 #!ifdef WITH_ASTERISK
 			# legt die angerufene Seite auf, blieben sonst die Zweige der übrigen Geräte (via-branch=extra) für immer stehen
 			rtpengine_delete("from-tag=$tt");
+			if ($sht(zg=>c$ci) != $null) {
+				$var(zn) = $sht(zg=>c$ci);
+				if ($sht(zg=>$var(zn)) == $ci) {
+					sht_rm("zg", "$var(zn)");
+				}
+				sht_rm("zg", "c$ci");
+			}
 #!endif
 			sht_rm("srtp", "$ci");
 #!ifdef WITH_EXT
@@ -733,6 +745,9 @@ route[REGISTER] {
 		}
 		$var(keep) = "";
 	} else {
+#!ifdef WITH_ASTERISK
+		route(ZURUECK);
+#!endif
 		$var(keep) = $ci;
 		if ($var(inst) != "") {
 			$sht(reg=>$var(inst)) = $ci;
@@ -1211,6 +1226,12 @@ failure_route[TO_APP] {
 
 onreply_route[MANAGE] {
 	route(AST_CONTACT);
+#!ifdef WITH_ASTERISK
+	if ($rs == 200 && $rm == "INVITE" && $sht(zg=>c$ci) != $null) {
+		$var(zn) = $sht(zg=>c$ci);
+		$sht(zg=>$var(zn)) = $ci;
+	}
+#!endif
 #!ifdef WITH_EXT
 	# Anruf einer App an eine Adresse angenommen: Beginn melden (einmal je Call-ID, CANCEL/abgelehnt melden nichts)
 	if ($rs == 200 && $rm == "INVITE" && $sht(xnr=>$ci) != $null && $sht(xnr=>b$ci) == $null) {
@@ -1322,6 +1343,9 @@ route[FROM_APP] {
 	}
 	if (is_method("INVITE")) {
 		$sht(own=>$ci) = $fU;
+#!ifdef WITH_ASTERISK
+		$sht(zg=>c$ci) = $(var(geraet){s.tolower});
+#!endif
 		# BLF-Taste eines klingelnden Anschlusses (featureOptionMask 1): heranholen wie **<Nummer>
 		if ($rU =~ "^x-cisco-serviceuri-blfpickup-[0-9]+$") {
 			$rU = "**" + $(rU{s.substr,29,0});
@@ -2284,6 +2308,9 @@ route[ANGENOMMEN_MELDEN] {
 		$var(gk) = "@" + $var(gant);
 	}
 	if ($sht(adr=>$var(gk)) == $null) return;
+	$var(zn) = $sht(adr=>$var(gk));
+	$sht(zg=>$var(zn)) = $ci;
+	$sht(zg=>c$ci) = $var(zn);
 	$uac_req(method) = "NOTIFY";
 	$uac_req(ruri) = "sip:telrise@${HOST_IP}:${SHARED_LINE_PORT}";
 	$uac_req(furi) = "sip:kamailio@${HOST_IP}";
@@ -2506,6 +2533,35 @@ route[VON_PARTNER] {
 	remove_hf("X-Telrise-Partner");
 	remove_hf("X-Telrise-Hier");
 	route(FROM_CME);
+}
+
+# Server in Bereitschaft: Tischtelefone, die nur einen Server kennen (Gigaset), schickt 503 zum nächsten Server aus dem DNS
+# (RFC 3263), damit sie nach einem Ausfall zurückkehren. Höchstens 3 min lang, danach bleibt das Gerät für einen Tag hier:
+# Findet es den anderen Server nicht (DNS), wäre es sonst gar nicht angemeldet. Nie während eines Gesprächs. Die bisherige
+# Anmeldung bleibt bis zu ihrem Ablauf, so lange klingelt es hier noch.
+route[ZURUECK] {
+	$var(zn) = $(var(gn){s.tolower});
+	if ($sht(partner=>z=$var(zn)) == $null) {
+		sht_rm("zr", "$var(zn)");
+		return;
+	}
+	if ($sht(zr=>$var(zn)) == 1 || $sht(zg=>$var(zn)) != $null) return;
+	if ($sht(zr=>$var(zn)) != $null) {
+		$var(zt) = $TS - $sht(zr=>$var(zn));
+	} else {
+		$var(zt) = -1;
+	}
+	if ($var(zt) >= 180 && $var(zt) < 900) {
+		$sht(zr=>$var(zn)) = 1;
+		xlog("L_WARN", "$var(gn) wechselt nicht zum aktiven Server und bleibt hier angemeldet (SRV-Einträge im DNS prüfen)\n");
+		return;
+	}
+	if ($var(zt) < 0 || $var(zt) >= 900) {
+		$sht(zr=>$var(zn)) = $TS;
+	}
+	xlog("L_INFO", "Anmeldung von $var(gn) abgelehnt: Server in Bereitschaft, der andere ist aktiv\n");
+	sl_send_reply("503", "Service Unavailable");
+	exit;
 }
 
 # Kein Gerät für diesen Anruf. Dem anderen Server 503: Es darf "besetzt" seiner eigenen Geräte nicht verdrängen

@@ -268,6 +268,9 @@ class Redundanz:
         self.partner_zeit = 0.0
         self.partner_fehler = ""
         self._partner_stand = ""
+        self.nur_ein_server = list            # Geräte, die nur einen Server kennen (phoneapp)
+        self.adressen_neu = lambda: None      # liefert, was sip-aliases neu schreibt (phoneapp, erst nach dem Start da)
+        self._domains: list[str] | None = None
         self._nonces: dict[bytes, float] = {}
         self._stand, self._stand_zeit, self._manifest = "", 0.0, None
         self._neu: tuple[str, float] = ("", 0.0)
@@ -363,7 +366,15 @@ class Redundanz:
                                     "gw": acme.gateway_name(self.an.db)}, self.z.get("eigene", "")),
                 "public_url": os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/"),
                 "port": int(os.environ.get("SIP_GW_PORT", "5062") or 5062),
-                "mail": bool(os.environ.get("VM_SMTP_HOST", "").strip()), "gw": acme.gateway_name(self.an.db)}
+                "mail": bool(os.environ.get("VM_SMTP_HOST", "").strip()), "gw": acme.gateway_name(self.an.db),
+                "sip_domain": os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()}
+
+    def partner_domains(self) -> list[str]:
+        """Domains des anderen Servers: Geräte, die nach einem Ausfall hierher wechseln, wählen <nummer>@<seine Domain>"""
+        p = self.z.get("partner_info") or {}
+        namen = [str(p.get(k) or "").strip().lower() for k in ("sip_domain", "gw")] if self.gekoppelt else []
+        return [n for n in dict.fromkeys(namen) if re.fullmatch(r"(?=.{4,200}$)[a-z0-9-]+(\.[a-z0-9-]+)+", n)
+                and not re.fullmatch(r"[0-9.]+", n)]
 
     def server(self) -> list[dict]:
         """[Hauptserver, Zweitserver], auf beiden Servern gleich; leer ohne Kopplung"""
@@ -852,12 +863,15 @@ class Redundanz:
 
     def partner_melden(self) -> None:
         """Adresse und Schlüssel des anderen Servers für Kamailio: Anrufe klingeln auch an Geräten, die nur dort
-        angemeldet sind. Leer ohne Kopplung und wenn er 30 s nicht antwortet (sonst wartete jeder Anruf auf ihn)."""
+        angemeldet sind. Leer ohne Kopplung und wenn er 30 s nicht antwortet (sonst wartete jeder Anruf auf ihn).
+        "@z <gerät>" (in Bereitschaft, solange der andere aktiv und gesund ist): dorthin zurückschicken."""
         text = ""
         if self.gekoppelt and self.z.get("schluessel") and time.time() - self.partner_zeit < 30:
             ip = socket.gethostbyname(self.z["partner"].split(":")[0])
             key = hashlib.sha256(b"telrise-partner-sip\0" + base64.b64decode(self.z["schluessel"])).hexdigest()
             text = f"{ip} {key}\n"
+            if not self.z.get("aktiv") and not self.partner_fehler and self.partner.get("aktiv") and self.partner.get("gesund"):
+                text += "".join(f"@z {n}\n" for n in sorted(self.nur_ein_server()))
         datei = self.partner_datei
         if (datei.read_text() if datei.exists() else "") == text:
             return
@@ -867,9 +881,17 @@ class Redundanz:
             f.write(text)
         tmp.replace(datei)
 
+    def domains_melden(self) -> None:
+        """Andere Domains beim Partner: Kamailio kennt sie über sip-aliases"""
+        neu = self.partner_domains()
+        f = self.adressen_neu()
+        if f and neu != self._domains:
+            f()
+            self._domains = neu
+
     def schleife(self) -> None:
         while True:
-            for schritt in (self.takt, self.partner_melden):
+            for schritt in (self.takt, self.partner_melden, self.domains_melden):
                 try:
                     schritt()
                 except Exception as e:  # noqa: BLE001
@@ -996,7 +1018,7 @@ class Redundanz:
 def _info(d) -> dict:
     d = d if isinstance(d, dict) else {}
     return {k: (d.get(k) if isinstance(d.get(k), (int, bool)) else str(d.get(k) or "")[:200])
-            for k in ("host", "domain", "web", "public_url", "port", "mail", "gw")}
+            for k in ("host", "domain", "web", "public_url", "port", "mail", "gw", "sip_domain")}
 
 
 _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -1138,6 +1160,8 @@ def register(app, an, red: Redundanz) -> None:
         return agent.app_status() if agent else []
 
     red.apps = apps
+    red.nur_ein_server = lambda: app.config.get("NUR_EIN_SERVER", list)()
+    red.adressen_neu = lambda: app.config.get("SIP_ALIASES")
 
     @app.errorhandler(RedundanzFehler)
     def fehler(e):
