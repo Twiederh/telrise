@@ -667,15 +667,21 @@ class Sitzung:
         self.jc.praesenz_neu()
 
     def anwesenheit(self) -> None:
+        z = self.jc.zustand(self.jid, self.sprache)
+        if z[2] in {sprachen.text(self.sprache, t) for t in BESETZT.values()} and z[1] == "away" or "" in self.gemeldet:
+            # der eigene Status aus Gespräch und Termin; vorher nichts, dann gilt, was Jabber selbst eingestellt hat
+            self.zeigen("", self.jid + "/composed", self.gezeigt if z[0] else z)
         for jid in list(self.jc.ablage(self.nr)["kontakte"]):
-            z = self.jc.zustand(jid, self.sprache)
-            if self.gemeldet.get(jid) == z:
-                continue
-            self.gemeldet[jid] = z
-            typ, show, text = z
-            self.raus(f"<presence from={quoteattr(jid + '/telrise')} to={quoteattr(self.jid + '/' + self.ressource)}"
-                      + (' type="unavailable"/>' if typ else ">" + (f"<show>{show}</show>" if show else "")
-                         + (f"<status>{escape(rein(text))}</status>" if text else "") + "<priority>1</priority></presence>"))
+            self.zeigen(jid, jid + "/telrise", self.jc.zustand(jid, self.sprache))
+
+    def zeigen(self, wer: str, von: str, z: tuple[str, str, str]) -> None:
+        if self.gemeldet.get(wer) == z:
+            return
+        self.gemeldet[wer] = z
+        typ, show, text = z
+        self.raus(f"<presence from={quoteattr(von)} to={quoteattr(self.jid + '/' + self.ressource)}"
+                  + (' type="unavailable"/>' if typ else ">" + (f"<show>{show}</show>" if show else "")
+                     + (f"<status>{escape(rein(text))}</status>" if text else "") + "<priority>1</priority></presence>"))
 
     def melder(self) -> None:
         letzter = time.monotonic()

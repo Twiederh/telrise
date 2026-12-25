@@ -273,6 +273,15 @@ pz.setze_unsichtbar("22", True)
 check(zeigt(A.zustand("bea@example.net")) == ("unavailable", "", ""), "unsichtbar")
 pz.setze_unsichtbar("22", False)
 
+jetzt = time.time()
+pz.kalender_intervalle("21", "t", [(jetzt - 60, jetzt + 600)])
+JC.praesenz_neu()
+eigen = lambda: A.suche(lambda e: e.tag.endswith("}presence") and e.get("from") == "anna@example.net/composed")  # noqa: E731
+check(zeigt(eigen()) == ("", "away", "In einem Termin"), "eigener Termin im eigenen Jabber")
+pz.kalender_weg("21", "t")
+JC.praesenz_neu()
+check(zeigt(eigen()) == ("", "", ""), "danach wieder der eigene Status")
+
 # Nachrichten
 A.raus("<message to='bea@example.net/telrise' type='chat' id='m1'><body>Grüße &lt;b&gt; &amp; 😀</body><html xmlns='http://jabber.org/protocol/xhtml-im'><body xmlns='http://www.w3.org/1999/xhtml'>x</body></html></message>")
 m = B.nachricht()
