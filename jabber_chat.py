@@ -350,7 +350,7 @@ class Sitzung:
 
     # ---- lesen ----
     def lauf(self) -> None:
-        strom, beginn, menge = Strom(), time.monotonic(), 0
+        strom, beginn, menge, schritt, grund = Strom(), time.monotonic(), 0, "nichts empfangen", "aufgelegt"
         try:
             while not self.zu:
                 self.s.settimeout(None if self.name else max(0.1, VOR_ANMELDUNG_S - (time.monotonic() - beginn)))
@@ -364,7 +364,11 @@ class Sitzung:
                 self.bestaetigen()
                 for el in strom.lesen(daten):
                     if el is None:
+                        grund = "abgemeldet"
                         return
+                    schritt = re.sub(r"[^a-z:/-]", "", el.tag.rpartition("}")[2])[:20] + "".join(
+                        "/" + re.sub(r"[^a-z]", "", k.tag.rpartition("}")[2])[:20] for k in list(el)[:1]) + (
+                        " " + re.sub(r"[^A-Z0-9-]", "", el.get("mechanism", ""))[:20] if el.get("mechanism") else "")
                     if el.tag == "{" + NS_ST + "}stream":
                         self.kopf(el)
                     elif not self.name:
@@ -374,9 +378,10 @@ class Sitzung:
                     else:
                         self.stanza(el)
         except Kaputt as e:
-            self.beenden(str(e))
-        except OSError:
-            pass
+            grund = str(e)
+            self.beenden(grund)
+        except OSError as e:
+            grund = type(e).__name__
         except Exception as e:  # noqa: BLE001 - nur diese Verbindung endet, ohne Inhalt im Protokoll
             print(f"Jabber: Chat-Verbindung beendet ({type(e).__name__})", flush=True)
             self.beenden("internal-server-error")
@@ -387,6 +392,8 @@ class Sitzung:
             if self.da:
                 print(f"Jabber: {self.name} vom Chat abgemeldet", flush=True)
                 self.jc.praesenz_neu()
+            else:
+                print(f"Jabber: Chat-Verbindung von {self.ip} ohne Anmeldung zu Ende ({grund}, zuletzt {schritt})", flush=True)
 
     def kopf(self, el) -> None:
         self.sprache = "en" if el.get(XML_LANG, "").lower().startswith("en") else "de"

@@ -102,6 +102,7 @@
 "Jabber: Chat, Anfrage nicht verstanden ({0}, {1} Bytes): {2}": "Jabber: chat, request not understood ({0}, {1} bytes): {2}",
 "Jabber: Chat, unbekannte Abfrage {0}": "Jabber: chat, unknown request {0}",
 "Jabber: Chat von {0}: {1}": "Jabber: chat of {0}: {1}",
+"Jabber: Chat-Verbindung von {0} ohne Anmeldung zu Ende ({1}, zuletzt {2})": "Jabber: chat connection from {0} ended without sign-in ({1}, last {2})",
 "Jabber: Chat-Verbindung beendet ({0})": "Jabber: chat connection closed ({0})",
 "Jabber: Port {0} für den Chat nicht verfügbar ({1})": "Jabber: port {0} for chat not available ({1})",
 "cisco: Jabber-Anmeldung aus": "cisco: Jabber sign-in off",
