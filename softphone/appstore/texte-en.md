@@ -3,7 +3,7 @@
 Categories, price, age rating, URLs, copyright and review notes: see `texte-de.md`.
 
 **Name:** Telrise Softphone
-**Subtitle (≤30):** Your office phone on iPhone
+**Subtitle (≤30):** Softphone for the Telrise PBX
 
 ## Promotional text (≤170)
 Your office extension on iPhone and iPad: rings together with your desk phone, lets you hold calls and pick them up on another device.
@@ -31,7 +31,12 @@ The app needs access to a Telrise phone system. Your administrator sets up the d
 
 Telrise is a private open source project. Learn more at telrise.de.
 
-## What's New (Version 1.1.1)
+## What's New (Version 1.2.0)
+• Call forwarding right in the app: at the top of your calls, always or after a set time, to voicemail, your assistants or a phone number.
+• Assistants: switch the AI assistant and each of your assistants on and off individually, if your phone system offers this.
+• Bug fixes and small improvements.
+
+### Version 1.1.1
 • Bug fixes and small improvements.
 
 ### Version 1.1.0

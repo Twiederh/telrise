@@ -1,7 +1,7 @@
 # App Store – Telrise Softphone (iOS/iPadOS), Deutsch
 
 **Name:** Telrise Softphone
-**Untertitel (≤30):** Telefonanlage auf dem iPhone
+**Untertitel (≤30):** Softphone für Telrise-Anlagen
 **Kategorie:** Business (zweite: Produktivität)
 **Preis:** kostenlos
 **Altersfreigabe:** 4+ (alle Fragen „Nein“; uneingeschränkter Webzugang: Nein)
@@ -36,7 +36,12 @@ Die App braucht einen Zugang zu einer Telefonanlage Telrise. Ihr Administrator r
 
 Telrise ist ein privates Open-Source-Projekt. Mehr unter telrise.de.
 
-## Neuerungen (Version 1.1.1)
+## Neuerungen (Version 1.2.0)
+• Rufumleitung direkt in der App: oben bei den Anrufen, immer oder nach einer Zeit, auf Voicemail, Assistenz oder eine Rufnummer.
+• Assistenz: Schalten Sie den KI-Assistenten und Ihre Assistentinnen und Assistenten einzeln ein und aus, wenn Ihre Anlage das anbietet.
+• Fehlerbehebungen und Verbesserungen im Detail.
+
+### Version 1.1.1
 • Fehlerbehebungen und Verbesserungen im Detail.
 
 ### Version 1.1.0
