@@ -526,7 +526,7 @@ async function api(path, opts = {}) {
     const modellName = (c) => c.modell === "ata" ? "Cisco ATA" : c.modell === "webexboard" ? "WebexBoard" : `Cisco ${c.typ || c.modell}`;
     const templateWahl = (g) => {
       const passend = (CISCO.templates || []).filter(t => t.modell === g.cisco.modell);
-      return passend.length ? `<select data-ct-geraet="${esc(g.name)}" aria-label="Template von ${esc(g.name)}">${wahl([["", "keins"], ...passend.map(t => [t.id, t.name])], g.cisco.template || "")}</select>`
+      return passend.length ? `<select data-ct-geraet="${esc(g.name)}" aria-label="Telefonvorlage von ${esc(g.name)}">${wahl([["", "keine"], ...passend.map(t => [t.id, t.name])], g.cisco.template || "")}</select>`
         : '<span class="muted">–</span>';
     };
     const gesehen = (g) => {
@@ -566,7 +566,7 @@ async function api(path, opts = {}) {
     const formMac = (g) => `<form data-form="cisco-mac" data-key="${esc(g.name)}"><div class="row">
         <div><label>MAC-Adresse (12 Hexziffern)</label><input name="mac" required maxlength="17" value="${esc(g.cisco.mac)}"></div>
         ${REIHEN[g.cisco.modell] ? `${modellFeld("typ", g.cisco.mac, Object.values(REIHEN).flat().map(t => [t, "Cisco " + t]), g.cisco.typ || g.cisco.modell)}` : ""}</div>
-      <div class="hint">Zum Beispiel nach einem Tausch des Telefons. Nummern, Template, Tasten, Kurzwahlen und Abweichungen bleiben. Das bisherige Telefon kann sich
+      <div class="hint">Zum Beispiel nach einem Tausch des Telefons. Nummern, Telefonvorlage, Tasten, Kurzwahlen und Abweichungen bleiben. Das bisherige Telefon kann sich
         danach nicht mehr anmelden; ein laufendes Gespräch bricht ab. Das neue Telefon anschließen oder neu starten.${g.cisco.modell === "ata" ? " Beim ATA wechseln beide Ports." : ""}</div>
       <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form>`;
     const formModul = (g) => { const m = g.cisco.modul || {}; return `<form data-form="cisco-modul" data-key="${esc(g.name)}"><div class="row">
@@ -582,7 +582,7 @@ async function api(path, opts = {}) {
       <div class="hint">Taste 1 ist die Nummer des Telefons (${esc(g.nummer)}). Nach dem Speichern startet das Telefon neu.</div>
       <div class="actions"><button class="primary" type="submit">Speichern und neu starten</button></div><div class="msg"></div></form>`;
     k.innerHTML = `<h2>Cisco-Telefone <span class="count">(${geraete.length})</span></h2>
-      <table><thead><tr><th>Name</th><th>Modell</th><th>MAC</th><th>Nummer</th><th>Template</th><th>Weitere Leitungen</th><th>Verschlüsselung</th><th>Zustand</th><th></th></tr></thead><tbody>
+      <table><thead><tr><th>Name</th><th>Modell</th><th>MAC</th><th>Nummer</th><th>Telefonvorlage</th><th>Weitere Leitungen</th><th>Verschlüsselung</th><th>Zustand</th><th></th></tr></thead><tbody>
       ${geraete.map(g => `<tr><td class="mono">${esc(g.name)}</td><td>${esc(modellName(g.cisco))}${g.cisco.port ? ` Port ${esc(g.cisco.port)}` : ""}${modulArten(g.cisco).length ? `<br>${g.cisco.modul ? `<span class="muted">+ ${esc(g.cisco.modul.anzahl)} × ${esc((MODULE[g.cisco.modul.art] || [g.cisco.modul.art])[0])}</span><br>` : ""}
           <button class="small" data-act="auf" data-id="modul/${esc(g.name)}">${offen === `modul/${g.name}` ? "Schließen" : "Beistellmodul"}</button>` : ""}</td>
         <td><span class="mono">${esc(g.cisco.mac)}</span><br><button class="small" data-act="auf" data-id="mac/${esc(g.name)}">${offen === `mac/${g.name}` ? "Schließen" : REIHEN[g.cisco.modell] ? "Modell/MAC ändern" : "MAC ändern"}</button></td><td>${nummerWahl(g, g.nummer)}</td><td>${templateWahl(g)}</td>
@@ -1030,7 +1030,7 @@ async function api(path, opts = {}) {
     } else if (art === "cisco-mac") {
       const g = alleGeraete().find(x => x.name === key), typ = f.elements.typ ? v("typ") : "";
       if (g && typ && reihe(typ) !== g.cisco.modell && !confirm(`${key} auf Cisco ${typ} umstellen?\n\nDie Nummer ${g.nummer} bleibt. `
-          + "Weitere Leitungen, Template, Tasten, Kurzwahlen, Verschlüsselung und eigene Anpassungen gehören zum bisherigen Modell und werden entfernt.")) { btn.disabled = false; return; }
+          + "Weitere Leitungen, Telefonvorlage, Tasten, Kurzwahlen, Verschlüsselung und eigene Anpassungen gehören zum bisherigen Modell und werden entfernt.")) { btn.disabled = false; return; }
       r = await api(`/api/cisco/mac/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ mac: v("mac"), typ: f.elements.typ ? v("typ") : "" }) });
     } else if (art === "cisco-leitungen") {
       r = await api(`/api/cisco/leitungen/${encodeURIComponent(key)}`, { method: "PUT",

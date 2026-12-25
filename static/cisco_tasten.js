@@ -1,4 +1,4 @@
-// Tab „Cisco-Telefone“ ohne CME: Karte „Phone-Button-Templates“ – Leitungen, BLF und Kurzwahl. Server: cisco_tasten.py.
+// Tab „Cisco-Telefone“ ohne CME: Karte „Leitungsvorlagen“ – Leitungen, BLF und Kurzwahl. Server: cisco_tasten.py.
 (() => {
   const karte = document.getElementById("cisco-btn-card"), tab = document.getElementById("tab-cisco");
   if (!karte || !tab) return;
@@ -9,45 +9,42 @@
 
   function malen() {
     if (!S || S.ok === false) {
-      karte.innerHTML = `<h2>Phone-Button-Templates</h2><div class="body">${S ? `<span class="bad-text">${esc(S.error || "Fehler beim Laden")}</span>` : "Lädt …"}</div>`;
+      karte.innerHTML = `<h2>Leitungsvorlagen</h2><div class="body">${S ? `<span class="bad-text">${esc(S.error || "Fehler beim Laden")}</span>` : "Lädt …"}</div>`;
       return;
     }
-    const std = S.templates.find(t => t.standard);
-    karte.innerHTML = `<h2>Phone-Button-Templates <span class="count">${S.templates.length ? `(${S.templates.length})` : ""}</span></h2>
+    karte.innerHTML = `<h2>Leitungsvorlagen <span class="count">${S.templates.length ? `(${S.templates.length})` : ""}</span></h2>
       <div class="body"><div class="hint">Art der zehn Tasten neben dem Display der Cisco 88xx: Leitung, BLF-Kurzwahl (zeigt, ob ein Anschluss
-        spricht) oder Kurzwahl. Welche Nummer darauf liegt, legst du darunter je Telefon fest. Ohne Template kommen erst die Leitungen des Telefons, dann seine Kurzwahlen aus dem Tab Telefonbuch.</div></div>
+        spricht) oder Kurzwahl. Welche Nummer darauf liegt, legst du darunter je Telefon fest. Ohne Leitungsvorlage kommen erst die Leitungen des Telefons, dann seine Kurzwahlen aus dem Tab Telefonbuch.</div></div>
       <table><thead><tr><th>Name</th><th>Telefone</th><th>Leitungen</th><th>BLF</th><th>Kurzwahl</th><th></th></tr></thead><tbody>
       ${S.templates.map(t => `<tr><td>${esc(t.name)} ${t.standard ? badge(true, "Standard") : ""}</td>
-        <td class="mono">${S.geraete.filter(g => (g.tasten || (std && std.id)) === t.id).map(g => esc(g.name)).join("<br>") || '<span class="muted">keine</span>'}</td>
+        <td class="mono">${S.geraete.filter(g => g.wirksam === t.id).map(g => esc(g.name)).join("<br>") || '<span class="muted">keine</span>'}</td>
         <td>${zahl(t, a => a === "leitung")}</td><td>${zahl(t, a => a.startsWith("blf"))}</td><td>${zahl(t, a => a === "kurzwahl")}</td>
         <td><div class="actions"><button class="small" data-bt-edit="${esc(t.id)}">Bearbeiten</button>
-          <button class="small danger" data-bt-weg="${esc(t.id)}">Löschen</button></div></td></tr>`).join("") || `<tr><td colspan="6" class="empty">Noch kein Phone-Button-Template.</td></tr>`}
+          <button class="small danger" data-bt-weg="${esc(t.id)}">Löschen</button></div></td></tr>`).join("") || `<tr><td colspan="6" class="empty">Noch keine Leitungsvorlage.</td></tr>`}
       </tbody></table>
       <div class="body" style="border-top:1px solid var(--line)"><form id="f-bt-neu"><div class="row">
         <div><label>Name</label><input name="name" required maxlength="40" placeholder="z. B. Büro"></div>
         <div><label>Ausgangspunkt</label><select name="vorlage"><option value="">Eine Leitung</option>
           ${S.templates.map(t => `<option value="${esc(t.id)}">Kopie von ${esc(t.name)}</option>`).join("")}</select></div></div>
-        <div class="actions"><button class="primary" type="submit">Template anlegen</button></div><div class="msg"></div></form></div>
+        <div class="actions"><button class="primary" type="submit">Leitungsvorlage anlegen</button></div><div class="msg"></div></form></div>
       <div class="body" id="bt-editor" style="border-top:1px solid var(--line)" hidden></div>
-      ${S.geraete.length ? `<h2>Tasten je Telefon</h2><table><thead><tr><th>Telefon</th><th>Template</th><th>Leitungen</th><th>Belegt</th><th></th></tr></thead><tbody>
-      ${S.geraete.map(g => { const t = S.templates.find(x => x.id === (g.tasten || stdId())), b = g.belegung || [];
+      ${S.geraete.length ? `<h2>Tasten je Telefon</h2><table><thead><tr><th>Telefon</th><th>Leitungsvorlage</th><th>Leitungen</th><th>Belegt</th><th></th></tr></thead><tbody>
+      ${S.geraete.map(g => { const t = S.templates.find(x => x.id === g.wirksam), b = g.belegung || [];
         return `<tr><td class="mono">${esc(g.name)}</td><td>${t ? esc(t.name) : '<span class="muted">keins</span>'}</td><td class="mono">${esc(g.leitungen.join(", "))}</td>
           <td>${t ? `${b.filter(x => x.number).length} von ${b.length} BLF/Kurzwahl` : ""}${g.modul.length ? `${t ? "<br>" : ""}Beistellmodul: ${g.modul.filter(x => x.number).length} von ${g.modul.length}` : ""}</td>
-          <td>${t || g.modul.length ? `<button class="small" data-bel="${esc(g.name)}">Tasten belegen</button>` : '<span class="muted">erst ein Template zuordnen</span>'}</td></tr>`; }).join("")}</tbody></table>` : ""}
+          <td>${t || g.modul.length ? `<button class="small" data-bel="${esc(g.name)}">Tasten belegen</button>` : '<span class="muted">erst eine Leitungsvorlage zuordnen</span>'}</td></tr>`; }).join("")}</tbody></table>` : ""}
       <div class="body" id="bt-belegen" hidden></div>`;
     if (offen) editor();
     if (belegt) belegen(belegt);
   }
 
-  const stdId = () => (S.templates.find(t => t.standard) || {}).id || "";
-
   function hinweise() {
     const n = offen.tasten.filter(t => t.art === "leitung").length;
     return S.geraete.filter(g => offen.telefone.includes(g.name) && g.leitungen.length > n)
-      .map(g => `<div class="hint">${esc(g.name)} hat ${g.leitungen.length} Nummern, das Template ${n}: Die übrigen fehlen am Telefon.</div>`).join("");
+      .map(g => `<div class="hint">${esc(g.name)} hat ${g.leitungen.length} Nummern, die Leitungsvorlage ${n}: Die übrigen fehlen am Telefon.</div>`).join("");
   }
 
-  // Tasten eines Telefons belegen: Die Art kommt aus dem Template, hier nur Nummer und Beschriftung
+  // Tasten eines Telefons belegen: Die Art kommt aus der Leitungsvorlage, hier nur Nummer und Beschriftung
   function belegenZeile(g, t, i, stelle) {
     const kopf = `<td>${i + 1} <span class="muted">${i < 5 ? "links" : "rechts"}</span></td><td>${ART[t.art]}</td>`;
     const wahl = (wert, leer, liste) => `<option value="">${leer}</option>${wert && !liste.some(a => a.nummer === wert) ? `<option value="${esc(wert)}" selected>${esc(wert)} (gibt es nicht mehr)</option>` : ""}
@@ -65,14 +62,14 @@
 
   function belegen(name) {
     const ed = document.getElementById("bt-belegen"), g = S.geraete.find(x => x.name === name);
-    const t = g && S.templates.find(x => x.id === (g.tasten || stdId()));
+    const t = g && S.templates.find(x => x.id === g.wirksam);
     const da = !!g && (!!t || g.modul.length > 0);
     belegt = da ? name : "";
     ed.hidden = !da;
     if (!da) { ed.innerHTML = ""; return; }
     let n = -1;
     ed.innerHTML = `<form id="f-bel"><h3>Tasten von ${esc(name)} belegen</h3>
-      <div class="hint">${t ? `Die Art der Tasten am Telefon kommt aus dem Template „${esc(t.name)}“.` : "Die Tasten am Telefon selbst belegst du mit einem Template oder im Tab Telefonbuch."} Nach dem Speichern startet das Telefon neu.</div>
+      <div class="hint">${t ? `Die Art der Tasten am Telefon kommt aus der Leitungsvorlage „${esc(t.name)}“.` : "Die Tasten am Telefon selbst belegst du mit einer Leitungsvorlage oder im Tab Telefonbuch."} Nach dem Speichern startet das Telefon neu.</div>
       <table><thead><tr><th>Taste</th><th>Art</th><th>Belegung</th><th>Beschriftung</th></tr></thead><tbody>
       ${t ? t.tasten.map((x, i) => belegenZeile(g, x, i, x.art === "leitung" ? ++n : 0)).join("") : ""}
       ${g.modul.map((x, i) => `${i === 0 || g.modul[i - 1].modul !== x.modul ? `<tr><td colspan="4"><b>Beistellmodul${g.modul.at(-1).modul > 1 ? " " + x.modul : ""}</b></td></tr>` : ""}
@@ -86,12 +83,12 @@
   function editor() {
     const ed = document.getElementById("bt-editor");
     ed.hidden = false;
-    ed.innerHTML = `<form id="f-bt"><h3>Phone-Button-Template „${esc(offen.name)}“</h3>
+    ed.innerHTML = `<form id="f-bt"><h3>Leitungsvorlage „${esc(offen.name)}“</h3>
       <div class="row"><div><label>Name</label><input name="name" required maxlength="40" value="${esc(offen.name)}"></div></div>
       <label class="check"><input type="checkbox" name="standard" ${offen.standard ? "checked" : ""}> Standard: gilt für alle Cisco 88xx ohne eigene Auswahl</label>
       <h3>Telefone</h3>
       ${S.geraete.map(g => `<label class="check"><input type="checkbox" name="telefon" value="${esc(g.name)}" ${offen.telefone.includes(g.name) ? "checked" : ""}>
-        <span class="mono">${esc(g.name)}</span>&nbsp;(${esc(g.nummer)})</label>`).join("") || '<div class="muted">Noch kein Cisco 88xx angelegt.</div>'}
+        <span class="mono">${esc(g.name)}</span>&nbsp;(${esc(g.nummer)})${!g.tasten && g.template ? `<span class="muted">&nbsp;– aus Telefonvorlage ${esc(g.template)}</span>` : ""}</label>`).join("") || '<div class="muted">Noch kein Cisco 88xx angelegt.</div>'}
       <div id="bt-hinweise">${hinweise()}</div>
       <h3>Tasten</h3>
       <div class="hint">Taste 1–5 links, 6–10 rechts neben dem Display, jeweils von oben. Die Nummern dazu stehen unten unter „Tasten je Telefon“.
@@ -130,7 +127,7 @@
       if (f.id === "f-bt-neu") {
         const r = await api("/api/cisco/tasten", { method: "POST", body: JSON.stringify({ name: f.name.value, vorlage: f.vorlage.value }) });
         if (!r.ok) { showMsg(msg, false, r.error || "Fehler"); return; }
-        S = r; offen = null; malen(); bearbeiten(r.id);
+        S = r; offen = null; malen(); bearbeiten(r.id); dispatchEvent(new Event("cisco-sets"));
         return;
       }
       if (f.id === "f-bel") {
@@ -154,7 +151,7 @@
       if (!r.ok) { showMsg(msg, false, r.error || "Fehler"); return; }
       S = r; malen();
       showMsg(document.querySelector("#f-bt .msg"), true, r.neu_gestartet.length ? `Gespeichert, Neustart: ${r.neu_gestartet.join(", ")}.` : "Gespeichert.");
-      dispatchEvent(new Event("cisco-geaendert"));
+      dispatchEvent(new Event("cisco-geaendert")); dispatchEvent(new Event("cisco-sets"));
     } finally { btn.disabled = false; }
   });
 
@@ -176,16 +173,22 @@
     else if (d.belZu) { belegt = ""; document.getElementById("bt-belegen").hidden = true; }
     else if (d.btZu) { offen = null; document.getElementById("bt-editor").hidden = true; }
     else if (d.btWeg) {
-      if (!confirm("Phone-Button-Template löschen?")) return;
+      if (!confirm("Leitungsvorlage löschen?")) return;
       const r = await api(url(d.btWeg), { method: "DELETE" });
       if (!r.ok) { alert(r.error || "Fehler"); return; }
       if (offen && offen.id === d.btWeg) offen = null;
-      S = r; malen();
+      S = r; malen(); dispatchEvent(new Event("cisco-sets"));
     }
   });
 
   const oeffnen = () => { if (location.hash === "#cisco") { if (!S) malen(); laden(); } };
   addEventListener("hashchange", oeffnen);
+  addEventListener("cisco-templates", laden);
+  addEventListener("cisco-set", async (e) => {              // „Bearbeiten“ in der Telefonvorlage (cisco_templates.js)
+    if (e.detail.feld !== "tasten") return;
+    await laden();
+    if (S.ok !== false && S.templates.some(t => t.id === e.detail.id)) bearbeiten(e.detail.id);
+  });
   addEventListener("cisco-modul", laden);
   oeffnen();
 })();

@@ -7,7 +7,7 @@ Drei Wege, alle nur im laufenden Gespräch mit der Tür (`Gespraeche`, aus dem A
 der Person gehört zu einem Gerät der Anlage, nie zu einer Leitung oder einem Anrufer über eine Adresse):
 - Seite am Display der Cisco 88xx mit Softkey „Tür öffnen“ und Standbild der Kamera. telrise schickt sie beim Annehmen
   (CGI/Execute), am Telefon steht sie auch unter „Dienste“. Eigene Softkeys mit Adresse kennen die Telefone nicht.
-- Taste „Tür öffnen“ (Phone-Button-Template, cisco_tasten.py): ruft /ipphone/tuer/oeffnen auf.
+- Taste „Tür öffnen“ (Leitungsvorlage, cisco_tasten.py): ruft /ipphone/tuer/oeffnen auf.
 - *5 während des Gesprächs an jedem Gerät ([applicationmap] in features.conf, Kontext tuer-code -> UserEvent TuerCode).
 """
 from __future__ import annotations
@@ -474,7 +474,7 @@ def register(app, an) -> Tueroeffner:
         return ergebnis(x[0], o.warten(x[0]["id"], 3))
 
     @app.get(f"{PFAD}/oeffnen")
-    def tuer_taste():                    # Taste am Telefon (Phone-Button-Template), Eintrag unter „Dienste“
+    def tuer_taste():                    # Taste am Telefon (Leitungsvorlage), Eintrag unter „Dienste“
         return oeffnen(eine())
 
     @app.get(f"{PFAD}/<tid>")

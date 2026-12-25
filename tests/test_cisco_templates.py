@@ -170,5 +170,40 @@ s, j = api("put", f"/api/cisco/templates/{tid6}", json={"telefone": []})
 check(s == 200 and api("delete", f"/api/cisco/templates/{tid6}")[0] == 200, "frei gemacht und gelöscht")
 check(api("put", "/api/cisco/template/LABa", json={"template": ""})[0] == 200 and xml(A).count("</phoneService>") == len(dienste) and "Chef" in xml(A), "ohne Template: Vorlage plus eigene Abweichung")
 check(api("get", "/api/cisco")[1]["templates"][0]["name"] == "Büro", "Übersicht nennt Templates")
+
+# Phone-Button- und Softkey-Template im Template
+bt1 = api("post", "/api/cisco/tasten", json={"name": "BT1"})[1]["id"]
+bt2 = api("post", "/api/cisco/tasten", json={"name": "BT2"})[1]["id"]
+sk1 = api("post", "/api/cisco/softkeys", json={"name": "SK1", "vorlage": "klassisch"})[1]["id"]
+sets = {"tasten": [{"art": "leitung"}] + [{"art": "leer"}] * 3 + [{"art": "tuer"}]}
+api("put", f"/api/cisco/tasten/{bt1}", json={"name": "BT1", **sets, "telefone": []})
+api("put", f"/api/cisco/tasten/{bt2}", json={"name": "BT2", "tasten": [{"art": "leitung"}], "telefone": ["LABa"]})
+def wirksam(feld, n):
+    return next(g for g in api("get", f"/api/cisco/{feld}")[1]["geraete"] if g["name"] == n)
+s, j = api("put", f"/api/cisco/templates/{tid}", json={"tasten": bt1, "softkeys": sk1, "telefone": ["LABa", "LABb"]})
+check(s == 200 and next(t for t in j["templates"] if t["id"] == tid)["tasten"] == bt1, f"Tasten und Softkeys im Template {j.get('error')}")
+check([y["name"] for y in j["tasten"]] == ["BT1", "BT2"] and j["softkeys"][0]["name"] == "SK1", "Auswahl")
+for n, f in (("LABa", A), ("LABb", B)):
+    check("ipphone/tuer/oeffnen" in xml(f) and f"softkey_{sk1}.xml" in xml(f), f"{n}: Tasten und Softkeys aus dem Template")
+    check(wirksam("tasten", n)["wirksam"] == bt1 and wirksam("tasten", n)["tasten"] == "" and wirksam("tasten", n)["template"], f"{n}: einzelne Zuordnung ersetzt")
+check("Chef" in xml(A), "Abweichung bleibt")
+api("put", f"/api/cisco/tasten/{bt2}", json={"name": "BT2", "tasten": [{"art": "leitung"}], "telefone": ["LABb"]})
+check("tuer/oeffnen" not in xml(B) and "tuer/oeffnen" in xml(A), "am Telefon zugeordnet geht vor")
+s, j = api("put", f"/api/cisco/templates/{tid}", json={"name": "Büro", "tasten": bt1})
+check(s == 200 and "tuer/oeffnen" not in xml(B), "gleiche Auswahl speichern lässt die Ausnahme am Telefon")
+api("put", "/api/cisco/template/LABb", json={"template": ""})
+api("put", "/api/cisco/template/LABb", json={"template": tid})
+check("tuer/oeffnen" in xml(B), "neu zugeordnet: Tasten des Templates")
+api("put", f"/api/cisco/templates/{tid}", json={"telefone": []})
+s, j = api("delete", f"/api/cisco/tasten/{bt1}")
+check(s == 400 and "Telefonvorlage Büro" in j["error"], f"Löschen abgelehnt: {j.get('error')}")
+s, j = api("post", "/api/cisco/templates", json={"name": "Flur", "modell": "6901"})
+check(api("put", f"/api/cisco/templates/{j['id']}", json={"softkeys": sk1})[0] == 400, "nur Cisco 88xx")
+api("put", f"/api/cisco/softkeys/{sk1}", json={"name": "SK1", "sets": {}, "telefone": ["LABa"]})
+vorher = xml(A)
+s, j = api("post", "/api/cisco/templates", json={"name": "Kopie", "aus": "LABa"})
+check(next(t for t in j["templates"] if t["id"] == j["id"])["softkeys"] == sk1 and ohne_stand(xml(A)) == ohne_stand(vorher), "aus Telefon: Zuordnung wandert ins Template, Datei gleich")
+s, j = api("put", f"/api/cisco/templates/{j['id']}", json={"tasten": "", "softkeys": ""})
+check(s == 200 and f"softkey_{sk1}" not in xml(A) and api("delete", f"/api/cisco/softkeys/{sk1}")[0] == 400, "leer: Standard; noch im Template Büro")
 check("Kennwort" not in log.getvalue(), "nichts Geheimes im Protokoll")
 print("alles ok")

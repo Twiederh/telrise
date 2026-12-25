@@ -1,12 +1,13 @@
-"""Templates für Cisco-Telefone (nur ANLAGE=asterisk): gemeinsame Einstellungen mehrerer Telefone.
+"""Telefonvorlagen (Templates) für Cisco-Telefone (nur ANLAGE=asterisk): gemeinsame Einstellungen mehrerer Telefone.
 
-Ein Template hält alles, was mehrere Telefone eines Modells gemeinsam haben: Werte der Telefondatei (als
+Eine Telefonvorlage hält alles, was mehrere Telefone eines Modells gemeinsam haben: Werte der Telefondatei (als
 phonecfg-Regeln gegenüber der mitgelieferten Vorlage), Sprache und Firmware. Am Gerät bleiben MAC, Nummern, Name,
-Kennwort und einzelne Abweichungen. Reihenfolge: Vorlage -> Template -> Abweichungen des Geräts
+Kennwort und einzelne Abweichungen. Reihenfolge: Vorlage -> Telefonvorlage -> Abweichungen des Geräts
 (cisco_geraete.telefondatei).
 
-Dokument `cisco`: templates = [{id, name, modell, sprache, firmware, standard, regeln}]; sprache/firmware leer = wie
-für alle Telefone eingestellt. Zuordnung am Gerät: cisco["template"] = id.
+Dokument `cisco`: templates = [{id, name, modell, sprache, firmware, tasten, softkeys, standard, regeln}]; sprache/firmware
+leer = wie für alle Telefone eingestellt. tasten/softkeys (nur 88xx) = id der Leitungs- bzw. Bedienungsvorlage, leer =
+dessen Standard; eine Zuordnung am einzelnen Telefon (cisco_tasten.py, cisco_softkeys.py) geht vor. Zuordnung am Gerät: cisco["template"] = id.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ import phonecfg
 from cisco_web import AppError
 
 MODELL_NAME = {"8845": "Cisco 88xx", "6901": "Cisco 69xx", "7965": "Cisco 79x2/79x5", "8945": "Cisco 8945", "9971": "Cisco 9951/9971", "ata": "ATA 19x", "webexboard": "WebexBoard"}
+SETS = {"tasten": "Leitungsvorlage", "softkeys": "Bedienungsvorlage"}
 _KENN = "cmeid"                   # Merkmal der Elemente in uebertragen(), nie in einer Datei
 
 # Was zum einzelnen Gerät gehört oder die Anlage selbst einsetzt
@@ -77,7 +79,7 @@ def sprachen(doc: dict) -> dict[str, str]:
 
 
 def umgebung(doc: dict, ordner) -> dict[str, dict]:
-    """Templates für cisco_geraete.dateien(); Firmware und Sprache nur, wenn sie noch da sind"""
+    """Telefonvorlagen für cisco_geraete.dateien(); Firmware und Sprache nur, wenn sie noch da sind"""
     da = sprachen(doc)
     aus = {}
     for t in doc.get("templates", []):
@@ -91,12 +93,12 @@ def umgebung(doc: dict, ordner) -> dict[str, dict]:
 
 
 def waehlen(doc: dict, cisco: dict, modell: str, alt: dict | None) -> str:
-    """Template eines Geräts: das angegebene ("" = keins), sonst das bisherige, sonst der Standard des Modells"""
+    """Telefonvorlage eines Geräts: die angegebene ("" = keine), sonst die bisherige, sonst der Standard des Modells"""
     passend = {t["id"]: t for t in doc.get("templates", []) if t["modell"] == modell}
     if cisco.get("template") is not None:
         tid = str(cisco["template"])
         if tid and tid not in passend:
-            raise AppError("Dieses Template gibt es für das Modell nicht.")
+            raise AppError("Diese Telefonvorlage gibt es für das Modell nicht.")
         return tid
     if alt and alt.get("modell") == modell:
         return alt.get("template") if alt.get("template") in passend else ""
@@ -109,10 +111,10 @@ def _relativ(el, schritte, anlegen: bool):
 
 
 def uebertragen(rein: str, alt: list, neu: list, eigene: list) -> list:
-    """Abweichungen eines Geräts auf ein anderes (oder geändertes) Template übertragen.
+    """Abweichungen eines Geräts auf eine andere (oder geänderte) Telefonvorlage übertragen.
 
-    Die Pfade zählen Geschwister. Entfernt das Template selbst ein Element, rücken die folgenden nach; deshalb werden
-    die Elemente der Vorlage `rein` gekennzeichnet und über die Kennung wiedergefunden. Was das Template jetzt schon
+    Die Pfade zählen Geschwister. Entfernt die Telefonvorlage selbst ein Element, rücken die folgenden nach; deshalb werden
+    die Elemente der Vorlage `rein` gekennzeichnet und über die Kennung wiedergefunden. Was die Telefonvorlage jetzt schon
     ergibt, fällt weg."""
     a = phonecfg.parse(rein)
     for i, el in enumerate(a.iter()):
@@ -140,7 +142,7 @@ def uebertragen(rein: str, alt: list, neu: list, eigene: list) -> list:
             if eltern is not None:
                 eltern.remove(el)
             continue
-        if ziel is None and not rest and r["op"] == "set":     # nur das Blatt hat das Template entfernt
+        if ziel is None and not rest and r["op"] == "set":     # nur das Blatt hat die Telefonvorlage entfernt
             el = _relativ(a, schritte[:-1], False)
             ziel = in_b(el.get(_KENN)) if el is not None and el.get(_KENN) else None
             rest = [(schritte[-1][0], 1)]
@@ -164,7 +166,7 @@ def uebertragen(rein: str, alt: list, neu: list, eigene: list) -> list:
 
 def register(app, ctx) -> None:
     db, sperre, dateien_neu = ctx["db"], ctx["sperre"], ctx["dateien_neu"]
-    vorgang = threading.Lock()              # eine Template-Änderung zur Zeit (nie innerhalb von `sperre`)
+    vorgang = threading.Lock()              # eine Änderung der Telefonvorlagen zur Zeit (nie innerhalb von `sperre`)
 
     def doc() -> dict:
         return db.get("cisco", {})
@@ -175,7 +177,7 @@ def register(app, ctx) -> None:
     def eins(tid: str) -> dict:
         t = next((t for t in alle() if t["id"] == tid), None)
         if t is None:
-            raise AppError("Dieses Template gibt es nicht mehr.")
+            raise AppError("Diese Telefonvorlage gibt es nicht mehr.")
         return t
 
     def geraete() -> dict:
@@ -192,14 +194,14 @@ def register(app, ctx) -> None:
             ctx["neustarten"](namen)
 
     def fassungen(m: dict, template=True, regeln=False) -> dict[str, dict]:
-        """{gerätename: Telefondatei}; template=False: ohne die Werte des Templates (Sprache und Firmware bleiben)"""
+        """{gerätename: Telefondatei}; template=False: ohne die Werte der Telefonvorlage (Sprache und Firmware bleiben)"""
         u = ctx["umgebung"](regeln=regeln)
         if not template:
             u["templates"] = {i: {**t, "regeln": []} for i, t in u["templates"].items()}
         return {d["geraet"]: d for d in cisco_geraete.dateien(m, ctx["anzeige_fn"](), u)}
 
     def stand(m: dict) -> dict[str, list]:
-        """{gerätename: Regeln des Templates für dieses Gerät}"""
+        """{gerätename: Regeln der Telefonvorlage für dieses Gerät}"""
         t = {x["id"]: x for x in alle()}
         aus = {}
         for n, g in m.items():
@@ -222,7 +224,7 @@ def register(app, ctx) -> None:
             db.put("cisco", x)
 
     def angleichen(vorher: dict[str, list]) -> None:
-        """Abweichungen der Geräte, deren Template sich geändert hat, auf das jetzige Template beziehen"""
+        """Abweichungen der Geräte, deren Telefonvorlage sich geändert hat, auf die jetzige Telefonvorlage beziehen"""
         m = geraete()
         jetzt, anp, rein, neu = stand(m), doc().get("anpassungen", {}), None, {}
         for n in m:
@@ -242,12 +244,21 @@ def register(app, ctx) -> None:
                 if not c:
                     raise AppError(f"{n} ist kein Cisco-Telefon.")
                 if tid and eins(tid)["modell"] != c["modell"]:
-                    raise AppError(f"{n}: Das Template passt nicht zum Modell.")
+                    raise AppError(f"{n}: Die Telefonvorlage passt nicht zum Modell.")
                 if tid:
                     c["template"] = tid
                 else:
                     c.pop("template", None)
             ctx["mobil"]()["aendern"](n, aendern)
+
+    def eigene_sets_weg(namen, felder) -> None:
+        """Zuordnungen an den Telefonen selbst entfernen, damit die aus der Telefonvorlage gelten"""
+        m = geraete()
+        with sperre:
+            x = doc()
+            weg = [x.get(f"{f}_geraete", {}).pop(m[n]["cisco"]["mac"], None) for f in felder for n in namen]
+            if any(weg):
+                db.put("cisco", x)
 
     def attrappe(modell: str, tid: str = "") -> dict:
         return {"Template": {"number": "100", "password": "-", "cisco": {
@@ -258,7 +269,7 @@ def register(app, ctx) -> None:
         if not 1 <= len(name) <= 40:
             raise AppError("Name: 1 bis 40 Zeichen.")
         if any(t["name"].lower() == name.lower() and t["id"] != tid for t in alle()):
-            raise AppError("Ein Template mit diesem Namen gibt es schon.")
+            raise AppError("Eine Telefonvorlage mit diesem Namen gibt es schon.")
         return name
 
     def speichern(t: dict) -> None:
@@ -285,6 +296,7 @@ def register(app, ctx) -> None:
     def kurz(t: dict, m: dict) -> dict:
         return {"id": t["id"], "name": t["name"], "modell": t["modell"], "modell_name": MODELL_NAME[t["modell"]],
                 "sprache": t.get("sprache", ""), "firmware": t.get("firmware", ""), "standard": bool(t.get("standard")),
+                **{f: t.get(f, "") for f in SETS},
                 "telefone": sorted(n for n, g in m.items() if g["cisco"].get("template") == t["id"]),
                 "regeln": [phonecfg.describe(r) for r in t.get("regeln") or []]}
 
@@ -292,6 +304,7 @@ def register(app, ctx) -> None:
         m, x = geraete(), doc()
         return {"templates": [kurz(t, m) for t in x.get("templates", [])],
                 "modelle": MODELL_NAME,
+                **{f: [{"id": y["id"], "name": y["name"], "standard": bool(y.get("standard"))} for y in x.get(f, [])] for f in SETS},
                 "geraete": [{"name": n, "nummer": str(g["number"]), "modell": g["cisco"]["modell"],
                              "template": g["cisco"].get("template", "")} for n, g in sorted(m.items())],
                 "firmwaren": {k: firmwaren(k) for k in MODELL_NAME},
@@ -303,7 +316,7 @@ def register(app, ctx) -> None:
 
     @app.post("/api/cisco/templates")
     def cisco_template_neu():
-        """{name, modell | aus: Gerätename, standard}: leeres Template oder eins aus der Konfiguration eines Telefons"""
+        """{name, modell | aus: Gerätename, standard}: leere Telefonvorlage oder eine aus der Konfiguration eines Telefons"""
         d = request.get_json(force=True) or {}
         with vorgang:
             m, aus = geraete(), str(d.get("aus") or "")
@@ -321,6 +334,10 @@ def register(app, ctx) -> None:
                 bisher = next((y for y in alle() if y["id"] == m[aus]["cisco"].get("template")), None)
                 if bisher:
                     t["sprache"], t["firmware"] = bisher.get("sprache", ""), bisher.get("firmware", "")
+                    t.update({f: bisher[f] for f in SETS if bisher.get(f)})
+                t.update(eigen := {f: i for f in SETS if t["modell"] == "8845"
+                                   and (i := doc().get(f"{f}_geraete", {}).get(m[aus]["cisco"]["mac"]))
+                                   and any(y["id"] == i for y in doc().get(f, []))})
             else:
                 t["modell"] = str(d.get("modell") or "")
                 if t["modell"] not in MODELL_NAME:
@@ -329,11 +346,12 @@ def register(app, ctx) -> None:
             speichern(t)
             if aus:
                 zuordnen([aus], t["id"])
+                eigene_sets_weg([aus], eigen)               # stehen jetzt in der Telefonvorlage
                 basis = fassungen({aus: geraete()[aus]})[aus]["text"]       # das Telefon behält genau seine Datei
                 rest = phonecfg.diff(phonecfg.parse(basis), phonecfg.parse(fertig["text"]))
                 anpassungen_setzen({fertig["datei"]: [r for r in rest if not cisco_geraete.ohne_stand(r)]})
                 dateien_neu()
-        print(f"Cisco: Template „{t['name']}“ angelegt ({len(t['regeln'])} Werte)", flush=True)
+        print(f"Cisco: Telefonvorlage „{t['name']}“ angelegt ({len(t['regeln'])} Werte)", flush=True)
         return jsonify(ok=True, id=t["id"], **uebersicht())
 
     @app.get("/api/cisco/templates/<tid>")
@@ -345,7 +363,8 @@ def register(app, ctx) -> None:
 
     @app.put("/api/cisco/templates/<tid>")
     def cisco_template_speichern(tid):
-        """Nur mitgegebene Felder ändern sich: name, sprache, firmware, standard, telefone, text; neustart: ja/nein"""
+        """Nur mitgegebene Felder ändern sich: name, sprache, firmware, standard, tasten, softkeys, telefone, text;
+        neustart: ja/nein"""
         d = request.get_json(force=True) or {}
         with vorgang:
             t = dict(eins(tid))
@@ -363,6 +382,18 @@ def register(app, ctx) -> None:
                 t["firmware"] = str(d["firmware"] or "")
                 if t["firmware"] and t["firmware"] not in firmwaren(t["modell"]):
                     raise AppError("Diese Firmware gibt es für das Modell nicht.")
+            anders = []
+            for f, was in SETS.items():
+                if f not in d:
+                    continue
+                wahl = str(d[f] or "")
+                if wahl and t["modell"] != "8845":
+                    raise AppError(f"{was}: nur für Cisco 88xx.")
+                if wahl and not any(y["id"] == wahl for y in doc().get(f, [])):
+                    raise AppError(f"{was}: gibt es nicht mehr.")
+                if wahl and wahl != t.get(f, ""):
+                    anders.append(f)
+                t[f] = wahl
             if d.get("text") is not None:
                 orig = ohne_feste(fassungen(attrappe(t["modell"], tid), template=False)["Template"]["text"])
                 try:
@@ -370,7 +401,7 @@ def register(app, ctx) -> None:
                               if not cisco_geraete.ohne_stand(r)]
                     fest = next((r for r in regeln if gesperrt(r)), None)
                     if fest:
-                        raise AppError("Gehört zum einzelnen Gerät, nicht ins Template: "
+                        raise AppError("Gehört zum einzelnen Gerät, nicht in die Telefonvorlage: "
                                        + re.sub(r"\[\d+\]", "", fest["path"]).removeprefix("device/"))
                     phonecfg.patch(orig, regeln)
                 except phonecfg.CfgError as e:
@@ -383,17 +414,20 @@ def register(app, ctx) -> None:
                 soll = {str(n) for n in d["telefone"]}
                 for n in soll:
                     if n not in m or m[n]["cisco"]["modell"] != t["modell"]:
-                        raise AppError(f"{n}: Das Template passt nicht zu diesem Gerät.")
+                        raise AppError(f"{n}: Die Telefonvorlage passt nicht zu diesem Gerät.")
             speichern(t)
             if soll is not None:
                 zuordnen(sorted(soll - betroffen), tid)
                 zuordnen(sorted(betroffen - soll), "")
+                eigene_sets_weg(soll - betroffen, [f for f in SETS if t.get(f)])
                 betroffen |= soll
+            if anders:                                      # neu gewählt: gilt an allen Telefonen der Telefonvorlage
+                eigene_sets_weg(telefone(tid), anders)
             angleichen(vorher)
             dateien_neu()
         if d.get("neustart"):
             neustart(betroffen)
-        print(f"Cisco: Template „{t['name']}“ gespeichert ({len(t['regeln'])} Werte, "
+        print(f"Cisco: Telefonvorlage „{t['name']}“ gespeichert ({len(t['regeln'])} Werte, "
               f"{len(telefone(tid))} Telefone)", flush=True)
         return jsonify(ok=True, **uebersicht())
 
@@ -407,12 +441,12 @@ def register(app, ctx) -> None:
                 x = doc()
                 x["templates"] = [y for y in x.get("templates", []) if y["id"] != tid]
                 db.put("cisco", x)
-        print(f"Cisco: Template „{t['name']}“ gelöscht", flush=True)
+        print(f"Cisco: Telefonvorlage „{t['name']}“ gelöscht", flush=True)
         return jsonify(ok=True, **uebersicht())
 
     @app.put("/api/cisco/template/<name>")
     def cisco_template_zuordnen(name):
-        """{template: id oder "", neustart}: Template eines Telefons"""
+        """{template: id oder "", neustart}: Telefonvorlage eines Telefons"""
         d = request.get_json(force=True) or {}
         tid = str(d.get("template") or "")
         with vorgang:
@@ -423,6 +457,8 @@ def register(app, ctx) -> None:
                 raise AppError("Dieses Cisco-Telefon gibt es nicht.")
             vorher = stand(m)
             zuordnen([name], tid)
+            if tid:
+                eigene_sets_weg([name], [f for f in SETS if eins(tid).get(f)])
             angleichen(vorher)
             dateien_neu()
         if d.get("neustart"):

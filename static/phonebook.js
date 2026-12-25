@@ -145,7 +145,7 @@
           – ${p.speed.length ? `${p.speed.length} Kurzwahl${p.speed.length > 1 ? "en" : ""}` : '<span class="muted">keine Kurzwahlen</span>'}</summary>
         <form data-sd-form="${esc(p.tag)}" style="margin:8px 0 0 16px">
           <table style="width:auto"><thead><tr><th>#</th>${ohneCme ? "<th>Art</th>" : ""}<th>Nummer</th><th>Beschriftung</th><th></th></tr></thead>
-            <tbody>${p.tasten ? p.tasten.map(s => sdRow(s.taste, s)).join("") || '<tr><td colspan="5" class="muted">Das Phone-Button-Template hat keine Kurzwahltasten.</td></tr>'
+            <tbody>${p.tasten ? p.tasten.map(s => sdRow(s.taste, s)).join("") || '<tr><td colspan="5" class="muted">Die Leitungsvorlage hat keine Kurzwahltasten.</td></tr>'
               : [...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>${sdModul(p)}
           <div class="actions">${p.tasten ? "" : `<button type="button" class="small" data-sd-addrow>Zeile hinzufügen</button>`}
             <label class="check" style="margin:0 8px"><input type="checkbox" name="restart" checked> Telefon neu starten</label>

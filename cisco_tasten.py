@@ -1,7 +1,7 @@
-"""Phone-Button-Templates für Cisco 8845/88xx (nur ANLAGE=asterisk): Belegung der zehn Tasten neben dem Display mit
+"""Leitungsvorlagen (Phone-Button-Templates) für Cisco 8845/88xx (nur ANLAGE=asterisk): Belegung der zehn Tasten neben dem Display mit
 Leitungen, BLF-Tasten (Kurzwahl mit Besetztanzeige) und Kurzwahlen.
 
-Dokument `cisco`: tasten = [{id, name, standard, tasten: [{art}, …]}], tasten_geraete = {MAC: id}. Das Template
+Dokument `cisco`: tasten = [{id, name, standard, tasten: [{art}, …]}], tasten_geraete = {MAC: id}. Die Leitungsvorlage
 legt nur die Art jeder Taste fest; welche Nummer darauf liegt, steht beim Telefon: Leitungen in `cisco.leitungen` des Geräts,
 BLF und Kurzwahlen in kurzwahl = {MAC: [{taste, art, number, label}]}. Die Belegung rechnet cisco_geraete.tastenplan aus, den Zustand der BLF-Tasten liefert cisco_blf. Telefone übernehmen
 Änderungen beim Neustart.
@@ -35,14 +35,15 @@ def pruefen(tasten) -> list[dict]:
         aus.pop()
     zahl = sum(t["art"] == "leitung" for t in aus)
     if not 1 <= zahl <= MAX_LEITUNGEN:
-        raise AppError(f"Ein Template braucht 1 bis {MAX_LEITUNGEN} Leitungen.")
+        raise AppError(f"Eine Leitungsvorlage braucht 1 bis {MAX_LEITUNGEN} Leitungen.")
     return aus
 
 
 def umgebung(doc: dict) -> dict:
-    """Für cisco_geraete: Templates, Zuordnung und Standard"""
+    """Für cisco_geraete: Leitungsvorlagen, Zuordnung und Standard"""
     liste = doc.get("tasten", [])
     return {"sets": {t["id"]: t["tasten"] for t in liste}, "geraete": doc.get("tasten_geraete", {}),
+            "templates": {t["id"]: t["tasten"] for t in doc.get("templates", []) if t.get("tasten")},
             "standard": next((t["id"] for t in liste if t.get("standard")), "")}
 
 
@@ -55,19 +56,21 @@ def register(app, ctx) -> None:
 
     def uebersicht() -> dict:
         doc = db.get("cisco", {})
-        wahl = doc.get("tasten_geraete", {})
+        wahl, wirksam = doc.get("tasten_geraete", {}), benutzt(doc)
+        namen = {t["id"]: t["name"] for t in doc.get("templates", []) if t.get("tasten")}
         pools = {p["tag"]: p for p in app.config["CISCO"]["kurzwahl_telefone"]()}
         f = (app.config.get("PHONEBOOK") or {}).get("entries")
         return {"templates": [{**t, "standard": bool(t.get("standard"))} for t in doc.get("tasten", [])],
                 "geraete": [{"name": n, "nummer": str(g["number"]), "leitungen": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []] or [str(g["number"])],
-                             "belegung": (pools.get(n) or {}).get("tasten"), "modul": (pools.get(n) or {}).get("modul") or [], "tasten": wahl.get(g["cisco"]["mac"], "")} for n, g in telefone().items()],
+                             "belegung": (pools.get(n) or {}).get("tasten"), "modul": (pools.get(n) or {}).get("modul") or [], "tasten": wahl.get(g["cisco"]["mac"], ""),
+                             "wirksam": wirksam[n], "template": namen.get(g["cisco"].get("template"), "")} for n, g in telefone().items()],
                 "anschluesse": ctx["anschluesse"](), "max": cisco_geraete.TASTEN,
                 "telefonbuch": [{"nummer": e["number"], "name": e["name"]} for e in f() if e.get("name")] if f else []}
 
     def eins(doc: dict, tid: str) -> dict:
         t = next((t for t in doc.get("tasten", []) if t["id"] == tid), None)
         if t is None:
-            raise AppError("Dieses Template gibt es nicht mehr.")
+            raise AppError("Diese Leitungsvorlage gibt es nicht mehr.")
         return t
 
     def name_pruefen(wert, doc: dict, tid: str = "") -> str:
@@ -75,7 +78,7 @@ def register(app, ctx) -> None:
         if not 1 <= len(name) <= 40:
             raise AppError("Name: 1 bis 40 Zeichen.")
         if any(t["name"].lower() == name.lower() and t["id"] != tid for t in doc.get("tasten", [])):
-            raise AppError("Ein Template mit diesem Namen gibt es schon.")
+            raise AppError("Eine Leitungsvorlage mit diesem Namen gibt es schon.")
         return name
 
     def neustart(namen) -> None:
@@ -85,8 +88,8 @@ def register(app, ctx) -> None:
             ctx["neustarten"](sorted(namen))
 
     def benutzt(doc: dict) -> dict[str, str]:
-        """{Gerätename: id des wirksamen Templates}"""
-        return {n: cisco_geraete.softkey_wahl(umgebung(doc), g["cisco"]["mac"]) for n, g in telefone().items()}
+        """{Gerätename: id der wirksamen Leitungsvorlage}"""
+        return {n: cisco_geraete.softkey_wahl(umgebung(doc), g["cisco"]) for n, g in telefone().items()}
 
     @app.get("/api/cisco/tasten")
     def cisco_tasten():
@@ -112,7 +115,7 @@ def register(app, ctx) -> None:
         m = telefone()
         soll = [str(n) for n in d.get("telefone") or []]
         if any(n not in m for n in soll):
-            raise AppError("Phone-Button-Templates gibt es nur für Cisco 88xx.")
+            raise AppError("Leitungsvorlagen gibt es nur für Cisco 88xx.")
         tasten = pruefen(d.get("tasten"))
         with sperre:
             doc = db.get("cisco", {})
@@ -137,7 +140,7 @@ def register(app, ctx) -> None:
     @app.put("/api/cisco/belegung/<name>")
     def cisco_belegung(name):
         """{leitungen: [Nummern ab der zweiten Leitungstaste], speed: [{taste, number, label}], modul: [{taste, art, number, label}]}:
-        Das Telefon startet danach neu. Ohne Phone-Button-Template nur `modul` (Tasten der Beistellmodule), alles andere bleibt."""
+        Das Telefon startet danach neu. Ohne Leitungsvorlage nur `modul` (Tasten der Beistellmodule), alles andere bleibt."""
         d = request.get_json(force=True) or {}
         if name not in telefone():
             raise AppError("Dieses Telefon gibt es nicht.")
@@ -160,7 +163,8 @@ def register(app, ctx) -> None:
         with sperre:
             doc = db.get("cisco", {})
             eins(doc, tid)
-            namen = [n for n, i in benutzt(doc).items() if i == tid]
+            namen = [n for n, i in benutzt(doc).items() if i == tid] + [
+                f"Telefonvorlage {t['name']}" for t in doc.get("templates", []) if t.get("tasten") == tid]
             if namen:
                 raise AppError("Wird noch benutzt: " + ", ".join(namen) + ".")
             doc["tasten"] = [t for t in doc["tasten"] if t["id"] != tid]

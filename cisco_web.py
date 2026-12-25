@@ -401,7 +401,7 @@ def register(app, an) -> dict:
         return t
 
     def telefonsprache(name: str) -> str:
-        """Menüsprache eines Telefons als Kürzel (Template, sonst die gemeinsame) für die Seiten am Display"""
+        """Menüsprache eines Telefons als Kürzel (Telefonvorlage, sonst die gemeinsame) für die Seiten am Display"""
         doc = db.get("cisco", {})
         c = (app.config["PHONEAPP_MOBILE"]["mobiles"]().get(name) or {}).get("cisco") or {}
         t = next((t for t in doc.get("templates", []) if t["id"] == c.get("template")), {})
@@ -486,7 +486,7 @@ def register(app, an) -> dict:
         return danach
 
     def pruefen_mit_template(m: dict, name: str, number: str, cisco) -> dict:
-        """pruefen() plus Template: angegebenes, sonst das bisherige des Geräts, sonst der Standard des Modells"""
+        """pruefen() plus Telefonvorlage: angegebene, sonst die bisherige des Geräts, sonst der Standard des Modells"""
         neu = pruefen(m, name, number, cisco)
         alt = next((v.get("cisco") for k, v in m.items() if k.lower() == name.lower()), None)
         tid = cisco_templates.waehlen(db.get("cisco", {}), cisco, neu["modell"], alt)
@@ -500,13 +500,13 @@ def register(app, an) -> dict:
     app.config["CISCO_PRUEFEN"] = pruefen_mit_template
     app.config["CISCO_NEU"] = neu
     def tasten_frei(c: dict) -> int:
-        """Tasten, die nach Leitungen und Phone-Button-Template für die Kurzwahlen des Telefons bleiben"""
-        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c["mac"])
+        """Tasten, die nach Leitungen und Leitungsvorlage für die Kurzwahlen des Telefons bleiben"""
+        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c)
         return 0 if tpl else cisco_geraete.TASTEN - max(1, len(c.get("leitungen") or []))
 
     def tasten_belegung(c: dict, eintraege: list[dict]) -> list[dict] | None:
-        """BLF- und Kurzwahltasten des Phone-Button-Templates mit ihrer Belegung am Telefon; None ohne Template"""
-        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c["mac"])
+        """BLF- und Kurzwahltasten der Leitungsvorlage mit ihrer Belegung am Telefon; None ohne Leitungsvorlage"""
+        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c)
         if not tpl:
             return None
         ist = dict(cisco_geraete.tastenplan(tpl, 1, eintraege)[1])
@@ -547,10 +547,10 @@ def register(app, an) -> dict:
             raise ValueError("Jede Taste geht nur einmal.")
         if any((k.get("taste") or 0) > cisco_geraete.TASTEN for k in eintraege):
             raise ValueError("Das Beistellmodul dieses Telefons hat sich geändert. Bitte die Seite neu laden.")
-        if t["tasten"] is not None:          # mit Template bestimmt es die Art, das Telefon nur Nummer und Beschriftung
+        if t["tasten"] is not None:          # mit Leitungsvorlage bestimmt sie die Art, das Telefon nur Nummer und Beschriftung
             arten = {x["taste"]: x["art"] for x in t["tasten"]}
             if any(k.get("taste") not in arten for k in eintraege):
-                raise ValueError("Das Phone-Button-Template dieses Telefons hat sich geändert. Bitte die Seite neu laden.")
+                raise ValueError("Die Leitungsvorlage dieses Telefons hat sich geändert. Bitte die Seite neu laden.")
             eintraege = [{**{x: k[x] for x in ("taste", "number", "label")},
                           **({} if arten[k["taste"]] == "kurzwahl" else {"art": arten[k["taste"]]})} for k in eintraege]
         elif len(eintraege) > t["frei"]:
@@ -621,9 +621,9 @@ def register(app, an) -> dict:
 
     @app.put("/api/cisco/mac/<name>")
     def cisco_mac(name):
-        """{"mac": "…", "typ": "8865" (freiwillig)}: anderes Telefon oder Tippfehler. Nummern, Template, Tasten,
+        """{"mac": "…", "typ": "8865" (freiwillig)}: anderes Telefon oder Tippfehler. Nummern, Telefonvorlage, Tasten,
         Kurzwahlen und Abweichungen ziehen mit um; wechselt die Baureihe (8845 → 6901), passen sie nicht mehr: Dann gilt das
-        Standard-Template der neuen, nur die Hauptnummer bleibt. ATA und WebexBoard wechseln die Reihe nicht. Das Gerät bekommt ein neues Kennwort: Das bisherige Telefon behält seine
+        Standard-Telefonvorlage der neuen, nur die Hauptnummer bleibt. ATA und WebexBoard wechseln die Reihe nicht. Das Gerät bekommt ein neues Kennwort: Das bisherige Telefon behält seine
         letzte Datei und meldete sich sonst weiter unter dem gleichen Namen an. Ein ATA wechselt mit beiden Ports."""
         d = request.get_json(force=True) or {}
         mit = []

@@ -55,14 +55,14 @@
     const ed = $("#ckonfig-editor");
     const edOffen = ed && !ed.hidden ? ed : null;
     k.innerHTML = `<h2>Telefon-Konfiguration <span class="count">${liste.length ? `(${liste.length})` : ""}</span></h2>
-      <div class="body"><div class="hint">Die Telefondateien (SEP&lt;MAC&gt;.cnf.xml, ATA…) erzeugt telrise aus den Geräten und ihren Templates. Was mehrere Telefone betrifft, gehört ins Template. Was du hier änderst,
+      <div class="body"><div class="hint">Die Telefondateien (SEP&lt;MAC&gt;.cnf.xml, ATA…) erzeugt telrise aus den Geräten und ihren Telefonvorlagen. Was mehrere Telefone betrifft, gehört in die Telefonvorlage. Was du hier änderst,
         gilt nur für dieses eine Telefon:
         Die Seite merkt es sich als Abweichung (Wert setzen, Element entfernen, Attribut ändern) und schreibt es bei jedem Erzeugen
         wieder hinein. „Felder“ zeigt die Optionen als Text- und Auswahlfelder, „XML“ die ganze Datei. Das Telefon übernimmt eine geänderte Datei erst nach einem Neustart.</div></div>
       <table><thead><tr><th>Datei</th><th>Telefon</th><th>Abweichungen</th><th></th></tr></thead><tbody>
       ${!K ? `<tr><td colspan="4" class="empty">Lädt …</td></tr>` : K.ok === false ? fehlerZeile(4, K.error) :
         liste.map(f => `<tr><td class="mono" style="font-size:12px">${esc(f.datei)}</td>
-          <td>${esc(f.geraet)} <span class="muted mono">${esc(f.nummern.join(", "))} · ${esc(f.typ === "ata" ? "ATA" : f.typ)}</span>${f.template ? `<br><span class="muted">Template ${esc(f.template)}</span>` : ""}</td>
+          <td>${esc(f.geraet)} <span class="muted mono">${esc(f.nummern.join(", "))} · ${esc(f.typ === "ata" ? "ATA" : f.typ)}</span>${f.template ? `<br><span class="muted">Telefonvorlage ${esc(f.template)}</span>` : ""}</td>
           <td class="mono" style="font-size:12px">${f.regeln.length ? f.regeln.slice(0, 6).map(esc).join("<br>") + (f.regeln.length > 6 ? `<br><span class="muted">… und ${f.regeln.length - 6} weitere</span>` : "")
             : '<span class="muted">keine</span>'}</td>
           <td><div class="actions"><button class="small" data-ck-edit="${esc(f.datei)}">Bearbeiten</button>
@@ -267,7 +267,7 @@
       ${F.firmware.map(f => `<tr><td class="mono" style="font-size:12px">${esc(f.load)}</td>
         <td>${f.fuer.length ? f.fuer.map(esc).join(", ") : '<span class="muted">unbekannt</span>'}</td>
         <td>${esc(f.dateien)} Dateien, ${esc(groesse(f.groesse))}</td>
-        <td>${f.zugewiesen.length || f.templates.length ? [...f.zugewiesen.map(name), ...f.templates.map(t => `Template ${t}`)].map(esc).join(", ") : '<span class="muted">–</span>'}</td>
+        <td>${f.zugewiesen.length || f.templates.length ? [...f.zugewiesen.map(name), ...f.templates.map(t => `Telefonvorlage ${t}`)].map(esc).join(", ") : '<span class="muted">–</span>'}</td>
         <td>${f.zugewiesen.length || f.templates.length ? "" : `<button class="small danger" data-cf-weg="${esc(f.load)}">Löschen</button>`}</td></tr>`).join("")
         || `<tr><td colspan="5" class="empty">Noch keine Firmware hochgeladen.</td></tr>`}</tbody></table>
       <div class="body" style="border-top:1px solid var(--line)"><h3>Headsets</h3><div class="hint">Für Cisco-Headsets an den 88xx.
@@ -348,7 +348,7 @@
       api("/api/cisco").then(j => { if (j.ok) renderVerwalter(j.verwalter || ""); }); }
     laden();
   };
-  addEventListener("cisco-geaendert", () => laden(["konfig", "fw"]));      // Template geändert (cisco_templates.js)
+  addEventListener("cisco-geaendert", () => laden(["konfig", "fw"]));      // Telefonvorlage geändert (cisco_templates.js)
   addEventListener("hashchange", oeffnen);
   oeffnen();
 

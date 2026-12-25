@@ -27,9 +27,9 @@
     ["Telefon verschlüsseln (TLS und SRTP)", "cisco-card", "sicher verschlüsselung cisco", "Cisco-Telefone"],
     ["Mehrere Leitungen auf einem Telefon", "cisco-card", "zweite nummer leitungstaste cisco", "Cisco-Telefone"],
     ["Beistellmodul am Telefon", "cisco-card", "bekem kem erweiterungsmodul tastenmodul key expansion module zusätzliche tasten 8851 8861 8865", "Cisco-Telefone"],
-    ["Templates für Telefone", "cisco-tpl-card", "vorlage gemeinsame einstellungen cisco", "Templates"],
-    ["Leitungstasten, BLF und Kurzwahl am Telefon", "cisco-btn-card", "phone button templates tasten besetztlampe zielwahl", "Phone-Button-Templates"],
-    ["Softkeys (Tasten im Display)", "cisco-sk-card", "softkey template tastenbelegung", "Softkey-Templates"],
+    ["Telefonvorlagen (gemeinsame Einstellungen)", "cisco-tpl-card", "templates vorlage gemeinsame einstellungen cisco tasten softkeys", "Telefonvorlagen"],
+    ["Leitungstasten, BLF und Kurzwahl am Telefon", "cisco-btn-card", "phone button templates tasten besetztlampe zielwahl", "Leitungsvorlagen"],
+    ["Softkeys (Tasten im Display)", "cisco-sk-card", "softkey templates bedienung tastenbelegung", "Bedienungsvorlagen"],
     ["Telefon-Konfiguration eines Telefons", "cisco-konfig-card", "cnf xml abweichung einzelnes telefon felder", "Telefon-Konfiguration"],
     ["Sprache der Telefone", "cisco-sprache-card", "deutsch englisch locale sprachpaket"],
     ["Telefon-Firmware", "cisco-fw-card", "aktualisieren software version loads hochladen update"],
@@ -134,7 +134,7 @@
       liste.push({ titel: t, karte, worte: "", ziel: t });
     }
     if (window.CISCO_FELDER?.katalog) for (const f of CISCO_FELDER.katalog())
-      liste.push({ titel: T(f.titel), karte: "cisco-tpl-card", worte: `cisco telefon ${f.gruppe} ${f.name} ${f.titel}`, ziel: T("Templates"), feld: f.gruppe });
+      liste.push({ titel: T(f.titel), karte: "cisco-tpl-card", worte: `cisco telefon ${f.gruppe} ${f.name} ${f.titel}`, ziel: T("Telefonvorlagen"), feld: f.gruppe });
     // was es hier nicht gibt (z. B. ohne Dienste-Agent), nicht anbieten; ausgeschaltete Module schon
     return liste.filter(e => tab(e.karte) && (modulAus(e.karte) || !(document.getElementById(e.karte).hidden || knopfWeg(e.karte))));
   }
@@ -206,7 +206,7 @@
     ul.replaceChildren(...(funde.length ? funde.map((e, i) => {
       const li = document.createElement("li"), s = document.createElement("small");
       li.dataset.i = i; li.setAttribute("role", "option"); li.textContent = e.titel;
-      s.textContent = "Tab " + tab(e.karte).dataset.label + (e.feld ? ` › ${"Template oder Telefon-Konfiguration"} › ${e.feld}` : "") + (modulAus(e.karte) ? " · Modul ausgeschaltet" : "");
+      s.textContent = "Tab " + tab(e.karte).dataset.label + (e.feld ? ` › ${"Telefonvorlage oder Telefon-Konfiguration"} › ${e.feld}` : "") + (modulAus(e.karte) ? " · Modul ausgeschaltet" : "");
       li.append(s);
       return li;
     }) : [Object.assign(document.createElement("li"), { className: "leer", textContent: "Nichts gefunden. Versuch es mit einem anderen Wort." })]));

@@ -9,7 +9,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 TYPEN_88XX = ("8811", "8841", "8845", "8851", "8861", "8865")
-# Modell (= Telefondatei, Templates) -> Telefontypen (= Firmware). Der Typ, der wie das Modell heißt, steht nicht am Gerät.
+# Modell (= Telefondatei, Telefonvorlagen) -> Telefontypen (= Firmware). Der Typ, der wie das Modell heißt, steht nicht am Gerät.
 REIHEN = {"8845": TYPEN_88XX, "6901": ("6901", "6911", "6921", "6941", "6945", "6961"), "8945": ("8945",),
           "7965": ("7942", "7945", "7962", "7965", "7975"), "9971": ("9951", "9971"), "ata": ("ata",), "webexboard": ("webexboard",)}
 MODELLE = tuple(REIHEN)
@@ -110,30 +110,32 @@ _SETS = [
 ]
 
 
-# Nur in eigenen Softkey-Templates wählbar (Kennungen aus der Datei der CME, softkey1_kpml.xml)
+# Nur in eigenen Bedienungsvorlagen wählbar (Kennungen aus der Datei der CME, softkey1_kpml.xml)
 _SOFTKEYS_MEHR = [("Confrn", 13, 104, 313), ("Park", 14, 14, 314), ("iDivert", 80, 31, 331)]
 
 
 def softkey_namen():
-    """Alle Tasten, die ein Softkey-Template benutzen darf"""
+    """Alle Tasten, die eine Bedienungsvorlage benutzen darf"""
     return [k.replace("&lt;", "<") for k, *_ in _SOFTKEYS + _SOFTKEYS_MEHR]
 
 
-def softkey_wahl(sk, mac):
-    """id des Softkey-Templates eines Telefons (zugeordnet, sonst Standard) oder "" (softkey_cme.xml)"""
+def softkey_wahl(sk, cisco):
+    """id der Bedienungsvorlage eines Telefons (cisco = sein Eintrag) oder "" (softkey_cme.xml): dem Telefon selbst
+    zugeordnet, sonst aus seiner Telefonvorlage (cisco_templates.py), sonst der Standard. Ebenso für Leitungsvorlagen."""
     sk = sk or {}
-    tid = (sk.get("geraete") or {}).get(mac) or sk.get("standard") or ""
-    return tid if tid in (sk.get("sets") or {}) else ""
+    sets = sk.get("sets") or {}
+    return next((t for t in ((sk.get("geraete") or {}).get(cisco["mac"]),
+                             (sk.get("templates") or {}).get(cisco.get("template")), sk.get("standard")) if t in sets), "")
 
 
-def tasten_wahl(umg, mac):
-    """Tasten des Phone-Button-Templates eines Telefons (zugeordnet, sonst Standard) oder None"""
-    return ((umg or {}).get("sets") or {}).get(softkey_wahl(umg, mac))
+def tasten_wahl(umg, cisco):
+    """Tasten der Leitungsvorlage eines Telefons (zugeordnet, sonst Standard) oder None"""
+    return ((umg or {}).get("sets") or {}).get(softkey_wahl(umg, cisco))
 
 
 def softkeys(sets=None):
     """softkey_cme.xml: Standardtasten ohne Aufschalten, Umleiten, Konferenz und Parken; mit `sets`
-    ({Zustand: [keyID]}) die Datei eines Softkey-Templates (cisco_softkeys.py)."""
+    ({Zustand: [keyID]}) die Datei einer Bedienungsvorlage (cisco_softkeys.py)."""
     if sets is None:
         return _softkeys(_SOFTKEYS, _SETS, 1)
     wahl = [(z, [escape(t) for t in sets.get(z, [])]) for z, _ in _SETS]
@@ -197,7 +199,7 @@ def telefondatei(modell, geraet, leitungen, umgebung):
     des Geräts (das 8845 benutzt für alle Leitungen die Zugangsdaten der letzten);
     umgebung = {"host", "tz", "firmware", "sprache", "regeln"}: `firmware` ist hier der Name (str) der Firmware
     dieses Geräts oder None (dann bleibt loadInformation leer); `sprache` = (Ordnername, langCode) oder None
-    (Deutsch); `template` = Regeln des Templates, `regeln` = Anpassungen des Geräts (phonecfg-Regeln), in dieser
+    (Deutsch); `template` = Regeln der Telefonvorlage, `regeln` = Anpassungen des Geräts (phonecfg-Regeln), in dieser
     Reihenfolge vor der Prüfsumme angewandt."""
     x = _vorlage(modell)
     a, b = x.index("<sipLines>") + len("<sipLines>"), x.index("</sipLines>")
@@ -246,14 +248,14 @@ def telefondatei(modell, geraet, leitungen, umgebung):
         x = x.replace("</vendorConfig>\n", "<powerNegotiation>0</powerNegotiation>\n</vendorConfig>\n<addOnModules>\n" + "".join(
             "<addOnModule idx=\"%d\">\n<deviceType>%s</deviceType>\n<deviceLine>%d</deviceLine>\n<loadInformation></loadInformation>\n</addOnModule>\n"
             % (i, art, MODULE[art][0]) for i in range(1, zahl + 1)) + "</addOnModules>\n", 1)
-    if umgebung.get("softkeys"):         # eigenes Softkey-Template statt der Standardtasten
+    if umgebung.get("softkeys"):         # eigene Bedienungsvorlage statt der Standardtasten
         x = x.replace("<softKeyFile>softkey_cme.xml<", "<softKeyFile>softkey_%s.xml<" % umgebung["softkeys"])
     teile = [t for t in (auf_leitungen(umgebung.get("template") or [], len(leitungen)),
                          umgebung.get("regeln")) if t]
     if teile:
         import phonecfg                  # erst hier: Flask und db nur, wenn es Anpassungen gibt
         x = x.replace(_STAMP, "0")
-        for teil in teile:               # erst das Template, dann die Abweichungen des Geräts
+        for teil in teile:               # erst die Telefonvorlage, dann die Abweichungen des Geräts
             x, _ = phonecfg.patch(x, [r for r in teil if not ohne_stand(r)])
         x = x.replace("<versionStamp>0</versionStamp>", "<versionStamp>" + _STAMP + "</versionStamp>", 1)
     # Stand der Datei: ändert sich mit dem Inhalt
@@ -295,11 +297,11 @@ TUER = ("<line button=\"{{INDEX}}\">\n<featureID>20</featureID>\n<featureLabel>T
 def tastenplan(tasten, anzahl, kurzwahl, am_modul=()):
     """Belegung der Leitungstasten -> ([Taste der 1., 2. … Leitung], [(Taste, Eintrag)]).
 
-    tasten = Phone-Button-Template (cisco_tasten.py) oder None: dann erst die Leitungen, danach die Kurzwahlen. Die n-te
+    tasten = Leitungsvorlage (cisco_tasten.py) oder None: dann erst die Leitungen, danach die Kurzwahlen. Die n-te
     Leitungstaste bekommt die n-te Leitung des Telefons; hat es weniger, bleibt sie leer, hat es mehr, fehlen die
     übrigen am Gerät. BLF- und Kurzwahltasten bekommen den Eintrag mit ihrer Tastennummer (`taste`), sonst der Reihe nach
     einen ohne Tastennummer; ohne Eintrag bleiben sie leer. Tasten der Beistellmodule (am_modul = ihre Nummern) stehen nicht
-    im Template, ihre Einträge tragen immer Tastennummer und Art; ohne Modul bleiben sie weg."""
+    in der Leitungsvorlage, ihre Einträge tragen immer Tastennummer und Art; ohne Modul bleiben sie weg."""
     auf = sorted(((k["taste"], {**k, "art": k.get("art") or "kurzwahl"}) for k in kurzwahl or []
                   if (k.get("taste") or 0) in am_modul), key=lambda x: x[0])
     kurzwahl = [k for k in kurzwahl or [] if (k.get("taste") or 0) <= TASTEN]
@@ -330,7 +332,7 @@ LEITUNG_1 = "device/sipProfile[1]/sipLines[1]/line[1]"
 
 
 def auf_leitungen(regeln, anzahl):
-    """Regeln eines Templates beschreiben die erste Leitung und gelten für alle Leitungen des Telefons"""
+    """Regeln einer Telefonvorlage beschreiben die erste Leitung und gelten für alle Leitungen des Telefons"""
     aus = []
     for r in regeln:
         aus.append(r)
@@ -401,8 +403,8 @@ def dateien(geraete, anzeige, umgebung):
                              "cisco": c, "firmware": eigene or firm.get(typ(c)),
                              "sprache": t.get("sprache") or umgebung.get("sprache"), "sprachstand": umgebung.get("sprachstand"), "toene": umgebung.get("toene"),
                              "kurzwahl": (umgebung.get("kurzwahl") or {}).get(c["mac"]) if modell == "8845" else None,
-                             "softkeys": softkey_wahl(umgebung.get("softkeys"), c["mac"]) if modell == "8845" else "",
-                             "tasten": tasten_wahl(umgebung.get("tasten"), c["mac"]) if modell == "8845" else None,
+                             "softkeys": softkey_wahl(umgebung.get("softkeys"), c) if modell == "8845" else "",
+                             "tasten": tasten_wahl(umgebung.get("tasten"), c) if modell == "8845" else None,
                              "verwalter": umgebung.get("verwalter"), "sicher": sicher, "template": t.get("regeln"), "regeln": regeln.get(datei)})
         aus.append({"datei": datei, "geraet": name, "modell": modell, "typ": typ(c),
                     "mac": c["mac"], "sicher": sicher, "template": t.get("name", ""), "nummern": [l["nummer"] for l in leit], "text": text})
@@ -441,7 +443,7 @@ def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
                 and p.name not in fertig:
             p.unlink()
         elif re.fullmatch(r"softkey_[0-9a-f]{8}\.xml", p.name) and p.name not in fertig:
-            p.unlink()                   # gelöschtes Softkey-Template
+            p.unlink()                   # gelöschte Bedienungsvorlage
         elif re.fullmatch(r"ITLSEP[0-9A-F]{12}\.tlv", p.name) and p.name not in fertig:
             p.unlink()                   # Verschlüsselung ausgeschaltet oder Telefon gelöscht
     return fertig

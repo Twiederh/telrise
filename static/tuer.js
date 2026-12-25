@@ -26,7 +26,7 @@
     karte.innerHTML = `<h2>Türöffner</h2><form class="body" autocomplete="off">
       <div class="hint">Wer mit der Türklingel spricht, gibt am Telefon die Tür frei. Cisco 88xx zeigen dafür nach dem Annehmen eine Seite mit dem Softkey
         „Tür öffnen“ und, wenn eingetragen, dem Bild der Kamera; sie steht im Gespräch auch unter „Dienste“. Eine feste Taste legst du im Tab
-        Cisco-Telefone als Art „Tür öffnen“ in ein Phone-Button-Template. Ohne Gespräch mit der Türklingel öffnet nichts davon.</div>
+        Cisco-Telefone als Art „Tür öffnen“ in eine Leitungsvorlage. Ohne Gespräch mit der Türklingel öffnet nichts davon.</div>
       ${T.map(tuer).join("") || '<div class="muted">Noch keine Tür.</div>'}
       <datalist id="tuer-ha">${E.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("")}</datalist>
       <div class="actions"><button class="small" type="button" data-neu="1">Tür hinzufügen</button></div>

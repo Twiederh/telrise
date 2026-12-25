@@ -219,7 +219,7 @@ window.CISCO_FELDER = (() => {
 
   // ---------------- Ansicht ----------------
   // box: Element für die Felder; ta: Textfeld mit dem XML; original: erzeugte Fassung; typ: Telefontyp; geaendert(): nach jeder Änderung
-  function anzeigen({ box, ta, original, typ, geaendert, gesperrt = [] }) {      // gesperrt: Orte ohne [n], die nicht angeboten werden (Template)
+  function anzeigen({ box, ta, original, typ, geaendert, gesperrt = [] }) {      // gesperrt: Orte ohne [n], die nicht angeboten werden (Telefonvorlage)
     const auf = new Set([LEITUNG]);
     let suche = "", nurNeu = false, orig = {};
     try { for (const e of zerlegen(original)) if (!e.kinder) orig[e.pfad] = e.wert; } catch { orig = {}; }
