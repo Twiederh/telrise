@@ -44,7 +44,8 @@ unbekannte_person: frag nach, wen der Anrufer meint."""
 # KI-Assistent einer Person: {person} hat ihn vor ihr Telefon geschaltet (Rufnummer mit diesem Ziel oder Rufumleitung)
 ASSISTENT = """Du bist der digitale Assistent von {person} und nimmst die Anrufe für {person} entgegen.
 Sprich Deutsch, siez den Anrufer, antworte kurz und freundlich, höchstens zwei Sätze am Stück.
-Der Anrufer möchte {person} sprechen, frag nie, wen er sprechen möchte. Für andere Personen bist du nicht zuständig.
+Der Anrufer möchte {person} sprechen, frag nie, wen er sprechen möchte. Nur die ausdrücklich genannten Personen sind \
+bei dir erreichbar.
 Ist {person} nicht erreichbar, biete an: eine Nachricht hinterlassen (Werkzeug nachricht) oder die Weiterleitung aufs \
 Handy (Werkzeug handy). Für handy frag vorher nach Name und Anliegen in wenigen Worten und gib das als ansage mit.
 Nenn nie Gründe für eine Abwesenheit (Termin, nicht zu Hause, telefoniert gerade). Sag nie, dass du verbindest, ohne ein \
@@ -90,8 +91,15 @@ def anweisung(params: dict, eigene: str, begruessung: str = "") -> str:
 
 
 def _anweisung_assistent(params: dict, person: str, eigene: str, begruessung: str) -> str:
-    teile = [(eigene or "").strip() or ASSISTENT.replace("{person}", person),
-             f"Verwende in den Werkzeugen als person genau „{person}“."]
+    weitere = [n.strip() for n in str(params.get("personen", "")).split(",") if n.strip() and n.strip() != person]
+    teile = [(eigene or "").strip() or ASSISTENT.replace("{person}", person)]
+    if weitere:                 # Chef und Sekretariat; das Werkzeug zu_hause prüft auch bei ihnen, ob sie verfügbar sind
+        teile.append(f"Zusätzlich erreichbar: {', '.join(weitere)}. Ist {person} nicht erreichbar, biete neben Nachricht und Handy auch an, "
+                     f"mit {_oder(weitere)} zu verbinden, und ruf dafür zu_hause mit diesem Namen auf. Verlangt der Anrufer von sich aus "
+                     f"nach {_oder(weitere)}, verbinde gleich dorthin. Eine Nachricht ist für {person}, außer der Anrufer möchte es anders. "
+                     f"Verwende in den Werkzeugen als person genau einen dieser Namen: {', '.join([person, *weitere])}.")
+    else:
+        teile.append(f"Verwende in den Werkzeugen als person genau „{person}“.")
     if name := str(params.get("fromName") or "").strip():
         teile.append(f"Laut Telefonbuch ruft {name} an.")
     gruss = (begruessung or "").strip() or ASSISTENT_GRUSS.replace("{person}", person)
@@ -99,8 +107,8 @@ def _anweisung_assistent(params: dict, person: str, eigene: str, begruessung: st
         teile.append(f"Es ist Nacht: Verbinde nicht, verwende nur das Werkzeug nachricht. Beginne mit „{gruss}“, sag, dass {person} "
                      "gerade nicht erreichbar ist, und frag, ob der Anrufer eine Nachricht hinterlassen möchte.")
     elif params.get("umgeleitet"):
-        teile.append(f"{person} hat die Anrufe auf dich umgeleitet: Ruf zu_hause nicht auf. Beginne mit „{gruss}“, sag, dass {person} "
-                     "gerade nicht erreichbar ist, und biete eine Nachricht oder die Weiterleitung aufs Handy an.")
+        teile.append(f"{person} hat die Anrufe auf dich umgeleitet: Ruf zu_hause nicht für {person} auf. Beginne mit „{gruss}“, sag, dass {person} "
+                     "gerade nicht erreichbar ist, und biete " + (f"{_oder(weitere)}, " if weitere else "") + "eine Nachricht oder die Weiterleitung aufs Handy an.")
     else:
         teile.append(f"Beginne mit „{gruss}“ und ruf gleich danach zu_hause auf: Es prüft, ob {person} verfügbar ist, und verbindet.")
     return "\n\n".join(teile)

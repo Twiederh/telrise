@@ -1401,7 +1401,7 @@ nein("anschluss", "21", "Notrufnummer", nummer="112", **_felder)
 check(any(a["nummer"] == "21" for a in an.daten().anschluesse), "nach Ablehnung unverändert")
 an.db.put("telrise-users", {"users": {"a@example.com": {"numbers": ["22", "21"]}}})
 an.db.put("rufumleitung", {"21": {"immer": "", "besetzt": "", "keine": "", "sekunden": 20}, "22": {"immer": "21", "besetzt": "", "keine": "", "sekunden": 20}})
-an.db.put("ki-empfang", {"personen": [{"name": "T", "anschluss": "21"}], "erzeugt": {"ki-verbinde-21": "x"}})
+an.db.put("ki-empfang", {"personen": [{"name": "T", "anschluss": "21", "weitere": ["21"]}], "erzeugt": {"ki-verbinde-21": "x"}})
 an.db.put("warteschlangen", {"queues": [{"id": "q1", "name": "Q", "number": "88", "strategy": "ringall", "members": ["21", "22"], "music": "", "ring": 15,
                                          "retry": 3, "maxwait": 60, "announce": False, "frei": True, "fallback": {"action": "ivr", "target": "21"}}], "music": []})
 _c = an.db.anlage()
@@ -1433,7 +1433,7 @@ check(an.db.get("telrise-users", {})["users"]["a@example.com"]["numbers"] == ["2
 _u = an.db.get("rufumleitung", {})
 check("71" in _u and "21" not in _u and _u["22"]["immer"] == "71", "Umleitungen")
 _k = an.db.get("ki-empfang", {})
-check(_k["personen"][0]["anschluss"] == "71" and _k["erzeugt"] == {"ki-verbinde-71": "x"}, "KI-Empfang")
+check(_k["personen"][0]["anschluss"] == "71" and _k["personen"][0]["weitere"] == ["71"] and _k["erzeugt"] == {"ki-verbinde-71": "x"}, "KI-Empfang")
 _q = an.db.get("warteschlangen", {})["queues"][0]
 check(_q["members"] == ["71", "22"] and _q["fallback"] == {"action": "ivr", "target": "21"}, "Warteschlange; ID eines Menüs bleibt")
 check(Path(d + "/spool/default/71/INBOX/msg0000.wav").exists() and not Path(d + "/spool/default/21").exists(), "Voicemails")

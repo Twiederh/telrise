@@ -82,7 +82,7 @@
 "KI-Empfang": "AI receptionist",
 "KI-Empfang und KI-Assistent": "AI receptionist and AI assistant",
 "Assistent je Person": "Assistant per person",
-"Nimmt die Anrufe einer Person mit eigener Begrüßung an, verbindet, leitet ans Handy weiter oder nimmt eine Nachricht an.": "Answers one person’s calls with their own greeting, connects the caller, forwards to the mobile or takes a message.",
+"Nimmt die Anrufe einer Person mit eigener Begrüßung an, verbindet, leitet ans Handy weiter oder nimmt eine Nachricht an. Weitere Personen, etwa das Sekretariat, sind auf Wunsch zusätzlich erreichbar.": "Answers one person’s calls with their own greeting, connects the caller, forwards to the mobile or takes a message. Additional people, such as the secretary, can be made reachable too.",
 "Installation und Verwaltung": "Installation and administration",
 "Sicherheit": "Security",
 "Die Grundfunktionen einer Telefonanlage – aufgebaut auf Asterisk und Kamailio.": "The basic functions of a phone system – built on Asterisk and Kamailio.",

@@ -396,13 +396,15 @@
         <div class="hint">Er nimmt Anrufe für dich an, wenn du deine Nummer auf ihn umleitest oder eine Rufnummer direkt zu ihm führt. Er verbindet, leitet ans Handy weiter oder nimmt eine Nachricht an.</div>
         <div class="field"><label>Begrüßung</label><input name="begruessung" maxlength="4000" value="${esc(a.begruessung)}" placeholder="Leer = „Guten Tag, hier ist der digitale Assistent von …“"></div>
         <div class="field"><label>Anweisung</label><textarea name="anweisung" rows="4" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="Leer = eingebauter Text: Sie-Form, kurz, bietet Nachricht oder Handy an, nennt nie Gründe.">${esc(a.anweisung)}</textarea></div>
+        ${a.personen.length ? `<div class="field"><label>Zusätzlich erreichbar <span class="muted">(zu diesen Personen verbindet er auch, wenn du nicht erreichbar bist oder der Anrufer nach ihnen fragt)</span></label>
+          ${a.personen.map(p => `<label style="font-weight:normal;display:block"><input type="checkbox" name="weitere" style="width:auto" value="${esc(p.nummer)}" ${a.weitere.includes(p.nummer) ? "checked" : ""}> ${esc(p.name)}</label>`).join("")}</div>` : ""}
         <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
   }
   $("#u-ki").addEventListener("submit", async (e) => {
     e.preventDefault(); e.stopPropagation();
     const f = e.target, btn = f.querySelector("button");
     btn.disabled = true;
-    const j = await api(`/api/ki/mein/${f.dataset.ki}`, { method: "PUT", body: JSON.stringify(Object.fromEntries(new FormData(f))) });
+    const j = await api(`/api/ki/mein/${f.dataset.ki}`, { method: "PUT", body: JSON.stringify({ ...Object.fromEntries(new FormData(f)), weitere: new FormData(f).getAll("weitere") }) });
     btn.disabled = false;
     showMsg(f.querySelector(".msg"), j.ok, j.ok ? "Gespeichert." : j.error || "Fehler");
   });

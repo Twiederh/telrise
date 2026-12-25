@@ -38,7 +38,8 @@
   const assistentZeile = (p, i) => `<tr data-ki-assistent="${i}">
       <td>${esc(p.name || "–")}<div class="muted">${esc(p.anschluss)}</div></td>
       <td><input name="p_begruessung" maxlength="4000" value="${esc(p.begruessung || "")}" placeholder="${esc(ASSISTENT_BEGRUESSUNG)}">
-        <textarea name="p_anweisung" rows="2" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="${esc(ASSISTENT_ANWEISUNG)}">${esc(p.anweisung || "")}</textarea></td></tr>`;
+        <textarea name="p_anweisung" rows="2" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="${esc(ASSISTENT_ANWEISUNG)}">${esc(p.anweisung || "")}</textarea></td>
+      <td>${K.personen.filter(x => x !== p && x.name).map(x => `<label style="font-weight:normal;display:block"><input type="checkbox" name="p_weitere" style="width:auto" value="${esc(x.anschluss)}" ${(p.weitere || []).includes(x.anschluss) ? "checked" : ""}> ${esc(x.name)}</label>`).join("") || "–"}</td></tr>`;
 
   const listeZeile = (x, i, namen) => `<tr data-ki-liste="${i}">
       <td><input name="l_nummer" inputmode="tel" value="${esc(x.nummer || "")}" placeholder="+491701234567"></td>
@@ -92,10 +93,11 @@
           <select name="rueckfall_person">${opt([["", namen.length ? "erste Person" : "–"], ...namen.map(x => [x, x])], K.rueckfall_person)}</select></div><div></div></div>
         <h3>KI-Assistent <span class="muted">(je Person)</span></h3>
         <div class="muted">Er meldet sich bei Rufnummern mit dem Ziel „KI-Assistent (Name)“ (Tab Anlage, Knopf „Rufnummern“ an der Leitung) und wenn die Person ihre Anrufe
-          auf ihn umleitet. Bei einer Rufnummer prüft er, ob die Person verfügbar ist, und verbindet. Bei einer Umleitung bietet er gleich Nachricht oder Handy an.</div>
+          auf ihn umleitet. Bei einer Rufnummer prüft er, ob die Person verfügbar ist, und verbindet. Bei einer Umleitung bietet er gleich Nachricht oder Handy an.
+          „Zusätzlich erreichbar“: Zu diesen Personen verbindet er auch, zum Beispiel zum Sekretariat, wenn der Chef nicht erreichbar ist.</div>
         <div><label style="font-weight:normal"><input type="checkbox" name="benutzer" style="width:auto" ${K.benutzer !== false ? "checked" : ""}> Benutzer dürfen ihren KI-Assistenten auf ihrer Seite selbst einstellen</label></div>
-        <table><thead><tr><th>Person</th><th>Begrüßung und Anweisung</th></tr></thead>
-          <tbody>${K.personen.map(assistentZeile).join("") || '<tr><td colspan="2" class="empty">Noch keine Person.</td></tr>'}</tbody></table>
+        <table><thead><tr><th>Person</th><th>Begrüßung und Anweisung</th><th>Zusätzlich erreichbar</th></tr></thead>
+          <tbody>${K.personen.map(assistentZeile).join("") || '<tr><td colspan="3" class="empty">Noch keine Person.</td></tr>'}</tbody></table>
         <h3>KI-Empfang <span class="muted">(für alle Personen)</span></h3>
         <div class="muted">Er meldet sich bei Rufnummern mit dem Ziel „KI-Empfang“ (Tab Anlage, Knopf „Rufnummern“ an der Leitung) und unter seiner internen Nummer.</div>
         <div><label>Begrüßung</label><input name="begruessung" maxlength="4000" value="${esc(K.begruessung)}" placeholder="${esc(STANDARD_BEGRUESSUNG)}"></div>
@@ -132,7 +134,8 @@
     const personen = [...f.querySelectorAll("tr[data-ki-person]")].map(tr => ({
       name: tr.querySelector("[name=p_name]").value.trim(), anschluss: tr.querySelector("[name=p_anschluss]").value,
       entitaet: tr.querySelector("[name=p_entitaet]").value.trim(), ankuendigen: tr.querySelector("[name=p_ankuendigen]").checked,
-      ...(a => ({ begruessung: a.querySelector("[name=p_begruessung]").value.trim(), anweisung: a.querySelector("[name=p_anweisung]").value.trim() }))(
+      ...(a => ({ begruessung: a.querySelector("[name=p_begruessung]").value.trim(), anweisung: a.querySelector("[name=p_anweisung]").value.trim(),
+        weitere: [...a.querySelectorAll("[name=p_weitere]:checked")].map(c => c.value) }))(
         f.querySelector(`tr[data-ki-assistent="${tr.dataset.kiPerson}"]`)) }));
     const liste = [...f.querySelectorAll("tr[data-ki-liste]")].map(tr => ({
       nummer: tr.querySelector("[name=l_nummer]").value.trim(), name: tr.querySelector("[name=l_name]").value.trim(),

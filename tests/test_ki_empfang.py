@@ -496,6 +496,12 @@ def test_assistent():
     check(par["art"] == "assistent" and par["personen"] == "Thomas" and par["umgeleitet"] == "", f"Assistent {par}")
     check(konf["begruessung"] == "Büro Thomas." and konf["anweisung"] == "Kurz.", f"eigene Texte {konf}")
     check(wz(k, "nachricht", person="Petra")["grund"] == "unbekannte_person", "nur die eigene Person")
+    k, ari = bauen({**E, "personen": [{**pers[0], "weitere": ["22"]}, pers[1]]})
+    ari.vars[("k1", "KI_PERSON")] = ari.vars[("k1", "KI_UMGELEITET")] = "21"
+    anruf(k)
+    check(k.made[0].start[0]["personen"] == "Thomas,Petra" and k.made[0].start[0]["person"] == "Thomas", "zusätzlich erreichbar")
+    check(wz(k, "zu_hause", person="Thomas")["grund"] == "nicht_verfuegbar", "umgeleitet: Thomas nicht")
+    check(wz(k, "zu_hause", person="Petra") is None and ari.letztes("continue")[4]["KI_NR"] == "22", "Petra klingelt")
     k, ari = bauen()
     ari.vars[("k1", "KI_PERSON")] = "22"
     anruf(k, von="+491701234567")                  # steht in der Liste, aber für Thomas
