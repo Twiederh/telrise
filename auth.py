@@ -43,7 +43,8 @@ import sprachen
 
 # /ipphone/: XML-Dienste fuer die Telefone; nur ueber den eigenen Telefon-Port erreichbar (vvm.py prueft das)
 # /client/: Schnittstelle fuer Telrise Softphone (eigene Anmeldung mit App-Schluessel, phoneapp.py)
-OPEN_PATHS = ("/login", "/healthz", "/api/auth/info", "/auth/", "/ipphone/", "/client/", "/hooks/", "/mcp")   # /hooks/, /mcp: eigener Schlüssel
+OPEN_PATHS = ("/login", "/healthz", "/api/auth/info", "/auth/", "/ipphone/", "/client/", "/hooks/", "/mcp",
+              "/vmrest/")   # /hooks/, /mcp: eigener Schlüssel; /vmrest/: Zugangsdaten von Jabber (jabber_voicemail.py)
 
 MAX_OFFEN = 1024 * 1024     # Bytes je Anfrage an OPEN_PATHS
 

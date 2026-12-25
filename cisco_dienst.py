@@ -8,7 +8,8 @@ ergänzt der Dienst danach im Hintergrund: aus dem User-Agent der HTTP-Anfrage, 
 Telefons (/DeviceInformationX, sonst Startseite; nur private Adressen, 3 s, höchstens 64 KB).
 
 Gibt es ein Gerät „Cisco Jabber“ (telrise legt dann .uds/cert.pem und key.pem ab), nimmt der Dienst auf HTTPS 8443 auch
-dessen Anmeldung an (/cucm-uds/…) und reicht sie an telrise weiter (jabber.py).
+dessen Anmeldung an (/cucm-uds/…) und reicht sie an telrise weiter (jabber.py). Auf HTTPS 7443 meldet er Jabber neue
+Nachrichten auf der Voicemail (Bayeux mit Long-Poll, jabber_voicemail.py).
 
 Lauscht nur auf HOST_IP und antwortet nur Absendern aus privaten Netzen (10/8, 172.16/12,
 192.168/16, 127/8), sonst gar nicht. Protokoll: Weg, Absender, Dateiname, Status, nie Inhalt.
@@ -23,6 +24,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import socket
 import ssl
 import struct
@@ -49,6 +51,9 @@ ERKENNEN = {"7942": 434, "7945": 435, "7962": 404, "7965": 436, "7975": 437, "89
 ERKANNT = re.compile(r"^TELRISE-(\d{4})(?:\.\w+)*$", re.I)
 WEITER = ("Content-Type", "Location", "Set-Cookie", "Referrer-Policy", "Content-Security-Policy", "Refresh", "Cache-Control", "Expires", "WWW-Authenticate")
 UDS_PORT = 8443          # fest: Jabber fragt UDS nur dort
+VM_PORT = 7443           # fest: Meldungen der Voicemail (/vmevents/cometd)
+VM_WARTEN, VM_TAKT = 25, 4   # Sekunden: so lange hält der Dienst eine Anfrage, so oft fragt er telrise nach dem Stand
+VM_CLIENTS = 200
 # Antwort der CME auf /ssosp/ws/public/singleSignOn. Mit 404 fragt Jabber nie nach dem Kennwort und sucht die Server endlos
 KEIN_SSO = (b'<?xml version="1.0" encoding="UTF-8"?><SSOResult><ErrorCode>0</ErrorCode><Response><SingleSignOn><Status enabled="false">'
             b'</Status><Token reuse="false"></Token></SingleSignOn></Response></SSOResult>')
@@ -135,6 +140,9 @@ class Dienst:
         self._http = None
         self._uds = self._uds_stand = None
         self.uds_port = UDS_PORT
+        self._vm = None
+        self.vm_port = VM_PORT
+        self._vm_clients: dict[str, dict] = {}
         self._weiter = False
 
     # ---------------- Dateien ----------------
@@ -511,6 +519,117 @@ class Dienst:
 
         return U
 
+    # ---------------- Jabber: Meldungen der Voicemail (Bayeux) ----------------
+
+    def vm_stand(self, abo: str, adresse: str) -> tuple[int, dict]:
+        """(Status, {Kennung: gelesen}) von telrise"""
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,120}", abo):
+            return 401, {}
+        status, _, body = self.telefondienst("/ipphone/uds-vm/stand/" + abo, adresse, "")
+        try:
+            return status, json.loads(body) if status == 200 else {}
+        except ValueError:
+            return 502, {}
+
+    def vm_nachricht(self, n: dict, adresse: str) -> list[dict]:
+        """Antwort auf eine Bayeux-Nachricht von Jabber"""
+        kanal, jetzt = str(n.get("channel", "")), time.monotonic()
+        rat = {"reconnect": "retry", "interval": 2000, "timeout": (VM_WARTEN + 15) * 1000}
+        aus = {"channel": kanal, "id": n.get("id"), "successful": True, "advice": rat}
+        with self._sperre:
+            for k in [k for k, c in self._vm_clients.items() if jetzt - c["zeit"] > 600]:
+                del self._vm_clients[k]
+            if kanal == "/meta/handshake":
+                if len(self._vm_clients) >= VM_CLIENTS:
+                    return [{**aus, "successful": False, "error": "503::Too many clients"}]
+                cid = secrets.token_hex(16)
+                self._vm_clients[cid] = {"zeit": jetzt, "abo": "", "kanal": "", "stand": {}}
+                return [{**aus, "clientId": cid, "version": "1.0", "minimumVersion": "0.9", "supportedConnectionTypes": ["long-polling"]}]
+            cid = str(n.get("clientId", ""))
+            c = self._vm_clients.get(cid)
+            if c is None:
+                return [{**aus, "successful": False, "error": "402::Unknown client", "advice": {**rat, "reconnect": "handshake"}}]
+            c["zeit"] = jetzt
+            if kanal == "/meta/disconnect":
+                del self._vm_clients[cid]
+        aus["clientId"] = cid
+        if kanal == "/meta/subscribe":
+            aus["subscription"] = ziel = str(n.get("subscription", ""))
+            if ziel != c["kanal"]:          # dasselbe Abo erneuert Jabber laufend, dabei darf nichts verloren gehen
+                status, stand = self.vm_stand(ziel.rpartition("/")[2], adresse)
+                if status != 200:
+                    return [{**aus, "successful": False, "error": "403::Forbidden"}]
+                c.update(abo=ziel.rpartition("/")[2], kanal=ziel, stand=stand)
+        elif kanal == "/meta/unsubscribe":
+            aus["subscription"] = n.get("subscription")
+            c.update(abo="", kanal="")
+        elif kanal == "/meta/connect":
+            return self._vm_warten(c, adresse) + [aus]
+        return [aus]
+
+    def _vm_warten(self, c: dict, adresse: str) -> list[dict]:
+        """Hält die Anfrage, bis sich am Postfach etwas ändert, höchstens VM_WARTEN Sekunden"""
+        ende = time.monotonic() + VM_WARTEN
+        while c["abo"] and self._weiter:
+            status, neu = self.vm_stand(c["abo"], adresse)
+            alt, kanal = c["stand"], c["kanal"]
+            if status == 200 and neu != alt:
+                c["stand"] = neu
+                arten = [(k, "SAVED_MESSAGE" if g else "UNREAD_MESSAGE") for k, g in neu.items() if k in alt and alt[k] != g]
+                arten += [(k, "NEW_MESSAGE") for k in neu if k not in alt]
+                arten += [(k, a) for k in alt if k not in neu for a in ("DELETED_MESSAGE", "DELETED_MESSAGE_DELETE")]
+                return [{"channel": kanal, "id": secrets.token_hex(4), "data": {"EventType": a, "MessageInfo": [{"MsgId": k}]}} for k, a in arten]
+            rest = ende - time.monotonic()
+            if rest <= 0:
+                break
+            time.sleep(min(VM_TAKT, rest))
+        c["zeit"] = time.monotonic()
+        return []
+
+    def _vm_handler(self):
+        dienst = self
+
+        class V(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            timeout = 60
+
+            def log_message(self, *a):
+                pass
+
+            def handle(self):
+                if not erlaubt(self.client_address[0]):
+                    return
+                try:
+                    super().handle()
+                except OSError:             # Jabber beendet, Netz gewechselt
+                    pass
+
+            def do_POST(self):
+                laenge, status, aus = self.headers.get("Content-Length", ""), 200, []
+                try:
+                    if not (laenge.isdigit() and len(laenge) < 6 and int(laenge) <= 65536):
+                        raise ValueError
+                    d = json.loads(self.rfile.read(int(laenge)))
+                    if not urlsplit(self.path).path.startswith("/vmevents/cometd"):
+                        status = 404
+                    else:
+                        for n in (d if isinstance(d, list) else [d])[:10]:
+                            aus += dienst.vm_nachricht(n, self.client_address[0])
+                except (ValueError, AttributeError):
+                    status = 400
+                    self.close_connection = True
+                body = json.dumps(aus, separators=(",", ":")).encode()      # eine Zeile: Jabber trennt an Zeilenumbrüchen
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json;charset=UTF-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                was = [str(n.get("data", {}).get("EventType") or n.get("channel")) + ("" if n.get("successful", True) else " abgelehnt") for n in aus]
+                if was != ["/meta/connect"]:
+                    dienst._protokoll("voicemail", self.client_address[0], ", ".join(was)[:200], status)
+
+        return V
+
     def uds_abgleich(self) -> None:
         """HTTPS 8443 an, solange telrise ein Zertifikat ablegt; ein neues gilt ohne Neustart"""
         cert, key = (self.ordner / ".uds" / n for n in ("cert.pem", "key.pem"))
@@ -524,6 +643,10 @@ class Dienst:
             self._uds.shutdown()
             self._uds.server_close()
             self._uds = self._uds_stand = None
+            if self._vm:
+                self._vm.shutdown()
+                self._vm.server_close()
+                self._vm = None
             self.log("cisco: Jabber-Anmeldung aus")
             return
         if self._uds is None:
@@ -542,6 +665,13 @@ class Dienst:
             self.uds_port = self._uds.server_address[1]
             threading.Thread(target=self._uds.serve_forever, daemon=True).start()
             self.log(f"cisco: Jabber-Anmeldung auf {self.host}, HTTPS {self.uds_port}")
+            try:                        # ist der Port belegt, geht nur die Meldung neuer Nachrichten nicht
+                self._vm = S((self.host, self.vm_port), self._vm_handler())
+                self.vm_port = self._vm.server_address[1]
+                threading.Thread(target=self._vm.serve_forever, daemon=True).start()
+                self.log(f"cisco: Voicemail-Meldungen für Jabber auf {self.host}, HTTPS {self.vm_port}")
+            except OSError as e:
+                self.log(f"cisco: Voicemail-Meldungen für Jabber nicht möglich, HTTPS {self.vm_port}: {e.__class__.__name__}")
         else:
             self._uds.ctx.load_cert_chain(cert, key)
         self._uds_stand = stand
@@ -592,6 +722,9 @@ class Dienst:
         if self._uds:
             self._uds.shutdown()
             self._uds.server_close()
+        if self._vm:
+            self._vm.shutdown()
+            self._vm.server_close()
 
 
 def _senden_warten(t, pkt, addr, ack) -> bool:

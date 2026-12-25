@@ -13,7 +13,7 @@ Antworten wie die der CME (Version 10.5.1).
 
 Verzeichnis (/cucm-uds/users?name=…, Sammelabfrage POST /cucm-uds/private/users): die nicht gesperrten Benutzer mit Nummer aus dem Tab Benutzer, mit den Angaben, die der
 Abgleich mit dem AD mitbringt (adsync.VERZEICHNIS). Nur mit den Zugangsdaten eines Jabber-Geräts.
-Noch nicht dabei: Voicemail, Chat und Präsenz.
+Voicemail: jabber_voicemail.py. Noch nicht dabei: Chat und Präsenz.
 """
 from __future__ import annotations
 
@@ -116,14 +116,18 @@ def sammelabfrage(eintraege: list[dict], roh: bytes) -> list[dict] | None:
     return aus
 
 
-def dateien() -> dict[str, str]:
-    """Gemeinsame Dateien aller Jabber: Einstellungen und (leeres) Dienstprofil, ohne das Jabber die Anmeldung abbricht"""
+def dateien(voicemail: str = "") -> dict[str, str]:
+    """Gemeinsame Dateien aller Jabber: Einstellungen und (leeres) Dienstprofil, ohne das Jabber die Anmeldung abbricht;
+    voicemail = Name dieses Servers, leer = keine Voicemail in Jabber"""
     kopf = '<?xml version="1.0" encoding="utf-8"?>\n'
     return {"jabber-config.xml": kopf + '<config version="1.0">\n<Policies>\n<Telephony_Enabled>true</Telephony_Enabled>\n'
-            "<Video_Enabled>true</Video_Enabled>\n<Voicemail_Enabled>false</Voicemail_Enabled>\n"
+            f"<Video_Enabled>true</Video_Enabled>\n<Voicemail_Enabled>{'true' if voicemail else 'false'}</Voicemail_Enabled>\n"
             "<Meetings_Enabled>false</Meetings_Enabled>\n<TelemetryEnabled>false</TelemetryEnabled>\n"
             # Anmeldeseite (jabber_sso.py) im Browser des Systems: Im Fenster von Jabber gehen auf dem Mac keine Passkeys
             "<UseExternalBrowserLogin>true</UseExternalBrowserLogin>\n</Policies>\n"
+            # beide Namen: Jabber liest je nach Teil den einen oder den anderen. Zugangsdaten wie beim Telefon
+            + (f"<Voicemail>\n<VVM_Mailstore_Server_0>{escape(voicemail)}</VVM_Mailstore_Server_0>\n<VoicemailPrimaryServer>{escape(voicemail)}"
+               "</VoicemailPrimaryServer>\n<VoiceMailService_UseCredentialsFrom>phone</VoiceMailService_UseCredentialsFrom>\n</Voicemail>\n" if voicemail else "") +
             # sonst sucht Jabber in einer Windows-Domäne selbst per LDAP
             "<Directory>\n<DirectoryServerType>UDS</DirectoryServerType>\n<MinimumCharacterQuery>2</MinimumCharacterQuery>\n</Directory>\n</config>\n",
             "SPDefault.cnf.xml": kopf + "<serviceProfile>\n<enterpriseConfig>\n</enterpriseConfig>\n</serviceProfile>\n"}
@@ -135,6 +139,17 @@ def zertifikat(datadir, tls: dict | None) -> tuple[str, str] | None:
         return (datadir / "tls" / "cert.pem").read_text(), (datadir / "tls" / "key.pem").read_text()
     except OSError:
         return (tls["cert"], tls["key"]) if tls else None
+
+
+def servername(zert: str, wunsch: str) -> str:
+    """Name, unter dem Jabber diesen Server über HTTPS erreicht: der gewünschte, wenn das Zertifikat ihn enthält, sonst dessen erster"""
+    from cryptography import x509
+    try:
+        namen = [n.lower() for n in x509.load_pem_x509_certificate(zert.encode()).extensions.get_extension_for_class(
+            x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName) if not n.startswith("*")]
+    except (ValueError, x509.ExtensionNotFound):
+        namen = []
+    return wunsch if wunsch.lower() in namen or not namen else namen[0]
 
 
 def ablegen(ordner, paar: tuple[str, str] | None) -> None:
@@ -331,6 +346,8 @@ def register(app, an) -> None:
 
     import jabber_sso
     jabber_sso.register(app, an, host, anmelden, geraete_von, name_von)
+    import jabber_voicemail
+    jabber_voicemail.register(app, an, alle, pruefen, nein)
 
     @app.post("/ipphone/uds/private/users")
     def jabber_uds_sammel():

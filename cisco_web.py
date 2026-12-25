@@ -26,6 +26,7 @@ from pathlib import Path
 
 from flask import jsonify, request
 
+import acme
 import cisco_geraete
 import jabber
 import modul
@@ -432,6 +433,17 @@ def register(app, an) -> dict:
         return [str(x) for x in ([a["nummer"] for a in d.anschluesse] + [g["nummer"] for g in d.gruppen]
                                  + [m["number"] for m in d.menues] + [r["number"] for r in [*d.konferenzen, *d.warteschlangen, *d.video]] + ([d.ki_nummer] if d.ki_nummer else []))]
 
+    def jabber_voicemail(m: dict, tls_) -> str:
+        """Server für die Voicemail in Jabber; leer, solange keine Nummer eines Jabber ein Postfach hat"""
+        vm = app.config.get("VOICEMAIL") or {}
+        if "boxes" not in vm or not getattr(an, "datadir", None) or "voicemail" in modul.aus(db):
+            return ""
+        if not any((v.get("cisco") or {}).get("modell") == "jabber" and vm["boxes"](str(v["number"])) for v in m.values()):
+            return ""
+        paar = jabber.zertifikat(Path(an.datadir), tls_)
+        name = acme.gateway_name(db) or os.environ.get("VM_HOST_IP", "").strip()
+        return jabber.servername(paar[0], name) if paar else ""
+
     def dateien_neu(m: dict | None = None) -> None:
         """Schreibt die Telefondateien neu. Ohne `m` liest es die Geräte erst unter der Sperre: Der Abgleich alle
         60 s überschreibt so nie eine frische Datei mit einem älteren Stand (Nummer, Kennwort)."""
@@ -443,7 +455,8 @@ def register(app, an) -> dict:
             if not any(v.get("cisco") for v in m.values()) and not ordner.exists():
                 return
             try:
-                cisco_geraete.schreiben(ordner, m, anzeige_fn(), {**umgebung(), "amt": an.einstellungen()["amt"]}, intern())
+                cisco_geraete.schreiben(ordner, m, anzeige_fn(), {**umgebung(), "amt": an.einstellungen()["amt"],
+                                                                    "jabber_voicemail": jabber_voicemail(m, t)}, intern())
                 if getattr(an, "datadir", None):
                     mit = any((v.get("cisco") or {}).get("modell") == "jabber" for v in m.values())
                     jabber.ablegen(ordner, jabber.zertifikat(Path(an.datadir), t) if mit else None)

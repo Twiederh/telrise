@@ -421,6 +421,10 @@ Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages). Alles für Benutz
     - Jabber ruft die Seite womöglich je Dienst auf. Cookie `telrise-jabber` (1 h, nur `/ssosp/`) beantwortet das ohne neue Eingabe, höchstens 8-mal je Minute.
     - Jabber fragt `singleSignOn` nur nach Abmelden, „Konfiguration aktualisieren“ oder rund 2 min nach dem Start; ein Neustart allein nimmt die gemerkten Daten.
     - Test `tests/test_jabber_sso.py` (Dienst über HTTPS, nachgebautes AD). Das Token gilt 7 Tage, danach neue Anmeldung.
+  - Voicemail (25.12., `jabber_voicemail.py`): telrise antwortet wie Unity Connection. Liste, Ton, gelesen und Löschen unter `/vmrest/…`, immer Port 443, also über Traefik zu web (nur private Adressen, Zugang wie beim Verzeichnis); neue Nachrichten meldet der Dienst `cisco` auf HTTPS 7443 (`/vmevents/cometd`, Bayeux mit Long-Poll) und fragt dafür telrise alle 4 s.
+    - `jabber-config.xml` nennt den Server (`VVM_Mailstore_Server_0`) nur, solange die Nummer eines Jabber ein Postfach hat und das Modul Voicemail an ist; Name aus dem Zertifikat (`jabber.servername`). Jabber liest die Datei beim Anmelden.
+    - Löschen ist endgültig, der Ordner „Gelöscht“ in Jabber ist immer leer. Nicht dabei: Nachrichten aus Jabber verschicken, Begrüßungen, PIN. Jeder Server der Redundanz kennt nur seine eigenen Nachrichten.
+    - Pfade und Felder stammen aus `libVoicemailService.dylib` (Mac); mit echtem Jabber noch ungeprüft.
   - Version 10.5.1 in den UDS-Antworten nicht erhöhen: Neuere fragt Jabber nach OAuth und SSO.
   - **Ältere Versionen von telrise kennen das Modell nicht** und schreiben mit einem Jabber-Gerät gar keine Cisco-Telefondateien mehr („MAC: 12 Hex-Ziffern“): beide Server der Redundanz brauchen die neue Version, vor einem Zurück das Gerät löschen.
   - Geprüft: Ablauf mit nachgebautem Client bis zur Telefondatei; dass Jabber sich mit Digest anmeldet, steht im Protokoll einer Anmeldung an der CME. **Nicht geprüft:** echtes Jabber an der Anlage, Gespräche, Video.
