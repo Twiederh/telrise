@@ -1,0 +1,76 @@
+--- a/res/res_aeap/aeap.c
++++ b/res/res_aeap/aeap.c
+@@ -389,8 +389,10 @@
+ 		 * The read thread calls disconnect if an error occurs, so
+ 		 * unlock the aeap before "joining" to avoid a deadlock.
+ 		 */
++		pthread_t read_thread_id = aeap->read_thread_id;
++
+ 		ao2_unlock(aeap);
+-		pthread_join(aeap->read_thread_id, NULL);
++		pthread_join(read_thread_id, NULL);
+ 		ao2_lock(aeap);
+ 
+ 		aeap->read_thread_id = AST_PTHREADT_NULL;
+--- a/res/res_aeap/transport_websocket.c
++++ b/res/res_aeap/transport_websocket.c
+@@ -46,6 +46,11 @@
+ 		.tls_cfg = NULL,
+ 	};
+ 
++	if (transport->ws) {
++		/* Left over from an earlier connection, see websocket_disconnect */
++		ast_websocket_unref(transport->ws);
++	}
++
+ 	transport->ws = ast_websocket_client_create_with_options(&ws_options, &ws_result);
+ 	if (ws_result != WS_OK) {
+ 		log_error(self, "connect failure (%d)", (int)ws_result);
+@@ -60,8 +65,18 @@
+ 	struct aeap_transport_websocket *transport = (struct aeap_transport_websocket *)self;
+ 
+ 	if (transport->ws) {
+-		ast_websocket_unref(transport->ws);
+-		transport->ws = NULL;
++		int fd;
++
++		/*
++		 * The read thread may be polling this websocket. Closing the descriptor
++		 * does not wake up poll(), a shutdown does. The websocket itself stays
++		 * valid until the transport is destroyed.
++		 */
++		ast_websocket_close(transport->ws, 1000);
++		fd = ast_websocket_fd(transport->ws);
++		if (fd >= 0) {
++			shutdown(fd, SHUT_RDWR);
++		}
+ 	}
+ 
+ 	return 0;
+@@ -69,11 +84,12 @@
+ 
+ static void websocket_destroy(struct aeap_transport *self)
+ {
+-	/*
+-	 * Disconnect takes care of cleaning up the websocket. Note, disconnect
+-	 * was called by the base/dispatch interface prior to calling this
+-	 * function so nothing to do here.
+-	 */
++	struct aeap_transport_websocket *transport = (struct aeap_transport_websocket *)self;
++
++	if (transport->ws) {
++		ast_websocket_unref(transport->ws);
++		transport->ws = NULL;
++	}
+ }
+ 
+ static intmax_t websocket_read(struct aeap_transport *self, void *buf, intmax_t size,
+@@ -117,7 +133,7 @@
+ 	}
+ 	ast_mutex_lock(&transport->base.read_lock);
+ 
+-	if (!transport->ws) {
++	if (!transport->ws || !aeap_transport_is_connected(self)) {
+ 		/*
+ 		 * It's possible the transport was told to disconnect while waiting for input.
+ 		 * If so then the websocket will be NULL, so we don't want to continue.

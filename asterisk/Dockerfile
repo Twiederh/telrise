@@ -1,4 +1,22 @@
 # Asterisk als Voicemail-Server fuer Cisco CME (Ansagen deutsch) oder als eigene Anlage (ANLAGE=asterisk)
+
+# res_aeap (Anbindung der Spracherkennung) aus Asterisk 20.6 haengt beim Abbau der Verbindung manchmal endlos in
+# pthread_join: der Anrufer bleibt in SpeechDestroy stehen. Hier nur dieses Modul neu, gleiche Quellen mit Korrektur.
+# Andere Asterisk-Version im Paket: Bau scheitert, dann Quellen und Patch pruefen (ab 20.x im Original behoben).
+FROM ubuntu:24.04 AS aeap
+ENV DEBIAN_FRONTEND=noninteractive
+COPY aeap/ /aeap/
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends asterisk-dev gcc libc6-dev libjansson-dev libssl-dev curl ca-certificates patch \
+ && dpkg-query -W -f '${Version}' asterisk-dev | grep -q '^1:20\.6\.0~' \
+ && mkdir -p /src/res/res_aeap && cd /src/res \
+ && while read -r _ f; do curl -fsSL --retry 5 --retry-delay 5 -o "$f" \
+      "https://raw.githubusercontent.com/asterisk/asterisk/20.6.0/res/$f" || exit 1; done < /aeap/quellen.sha256 \
+ && sha256sum -c /aeap/quellen.sha256 && patch -d /src -p1 < /aeap/res_aeap.patch \
+ && sed 's/LINKER_SYMBOL_PREFIX//' res_aeap.exports.in > exports \
+ && gcc -shared -fPIC -O2 -g -Wall -D_GNU_SOURCE -DAST_MODULE='"res_aeap"' -DAST_MODULE_SELF_SYM=__internal_res_aeap_self \
+      -I. -Wl,--version-script=exports -o /res_aeap.so res_aeap.c res_aeap/*.c -ljansson
+
 FROM ubuntu:24.04
 ARG TELRISE_VERSION=1.0.0
 LABEL org.opencontainers.image.version=$TELRISE_VERSION
@@ -47,6 +65,10 @@ COPY entrypoint.sh /entrypoint.sh
 COPY vm-mail.py fax-mail.py aufnahme-fertig /usr/local/bin/
 COPY sprachen/ /usr/local/share/telrise-sprachen/
 RUN chmod 755 /usr/local/bin/vm-mail.py /usr/local/bin/fax-mail.py /usr/local/bin/aufnahme-fertig
+
+COPY --from=aeap /res_aeap.so /tmp/res_aeap.so
+RUN dpkg-query -W -f '${Version}' asterisk-modules | grep -q '^1:20\.6\.0~' \
+ && mv /tmp/res_aeap.so "$(dpkg -L asterisk-modules | grep '/res_aeap\.so$')"
 
 EXPOSE 5060/udp 10000-10049/udp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD asterisk -rx "core show uptime" >/dev/null || exit 1
