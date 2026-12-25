@@ -453,7 +453,7 @@ def register(app, ctx: dict) -> None:
             if load in doc().get("firmware", {}).values():
                 raise AppError("Die Firmware ist noch zugewiesen.")
             if t := next((t for t in doc().get("templates", []) if t.get("firmware") == load), None):
-                raise AppError(f"Wird noch benutzt: Template „{t['name']}“.")
+                raise AppError(f"Wird noch benutzt: Telefonvorlage „{t['name']}“.")
             andere = set()
             for l in loads(o):
                 if l != load:
@@ -660,7 +660,7 @@ def register(app, ctx: dict) -> None:
             if x.get("sprache", cisco_geraete.SPRACHE_STANDARD) == code:
                 raise AppError("Die Sprache ist eingestellt. Erst eine andere wählen.")
             if t := next((t for t in x.get("templates", []) if t.get("sprache") == code), None):
-                raise AppError(f"Wird noch benutzt: Template „{t['name']}“.")
+                raise AppError(f"Wird noch benutzt: Telefonvorlage „{t['name']}“.")
             x["sprachen"] = [y for y in x["sprachen"] if y["code"] != code]
             db.put("cisco", x)
             p = ordner() / ("SIP_" + s["name"])

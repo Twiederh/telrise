@@ -202,7 +202,7 @@ class Sperre:
         if neu["fern"] == "fern" and not neu["nah"]:
             raise SperreFehler("Bitte mindestens eine nahe Vorwahl angeben, zum Beispiel 069.")
         if not self.an.daten().ki and (neu["fern"] and not alt["fern"] or neu["anonym"] == "ki" != alt["anonym"]):
-            raise SperreFehler("Der KI-Empfang ist ausgeschaltet (Tab Zusätzliche Leistungsmerkmale).")
+            raise SperreFehler("Der KI-Assistent ist ausgeschaltet (Tab Zusätzliche Leistungsmerkmale).")
         self.aendern(b)
 
     def eintragen(self, liste: str, eingabe: str, name: str) -> str:

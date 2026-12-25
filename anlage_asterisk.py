@@ -41,6 +41,7 @@ import mcp_web
 import sprachen
 import tuer
 import umleitung
+import umnummerieren
 import warteschlange
 from cisco_geraete import zusatzleitungen
 from db import open_db
@@ -107,6 +108,7 @@ LEITUNG_ZAHL = {       # Feld -> (kleinster, größter Wert, Name)
 }
 
 
+ANSCHLUSS_MAIL = "anschluss-mail"    # Dokument {"<nummer>": "name@…"}: E-Mail am Anschluss, daraus auch seine Adresse (phoneapp.adressen)
 LEITUNG_NUMMERN = "leitung-nummern"  # Dokument {"<id>": ["+49…", …]}: Rufnummern des Anbieters je Leitung (Auswahl bei den Anschlüssen)
 LEITUNG_PROXY = "leitung-proxy"      # Dokument {"<id>": Host}: Outbound Proxy je Leitung, wenn er vom Server abweicht
 
@@ -946,6 +948,31 @@ class AsteriskAnlage:
             if any(x["nummer"] == nummer for x in liste):
                 raise AnlageError(f"Die Nummer {nummer} gibt es schon ({art}).")
 
+    def _anschluss_mail(self, c, d: waehlplan.Daten, nummer: str, email) -> None:
+        """E-Mail des Anschlusses in der Transaktion von c speichern. Das Postfach zieht mit, wenn es dieselbe benutzt."""
+        email = str(email or "").strip()
+        if email and (len(email) > 200 or not RE_EMAIL.fullmatch(email)):
+            raise AnlageError("E-Mail: eine einzelne Adresse.")
+        local = email.lower().rpartition("@")[0]
+        if raum := next((v for v in d.video if local and v.get("adresse") == local), None):
+            raise AnlageError(f"Die Adresse {local}@… gehört schon zur Videokonferenz {raum['name'] or raum['number']}.")
+        alle = self.db.get(ANSCHLUSS_MAIL, {})
+        pf = next((p["email"] for p in d.postfaecher if p["nummer"] == nummer), "")
+        if pf and pf == alle.get(nummer, pf):
+            c.execute("UPDATE postfach SET email = ? WHERE nummer = ?", (email, nummer))
+        if alle.get(nummer, "") != email:
+            self.db.put(ANSCHLUSS_MAIL, {**{k: v for k, v in alle.items() if k != nummer}, **({nummer: email} if email else {})})
+
+    def _umnummerieren_pruefen(self, d: waehlplan.Daten, alt: str, neu: str) -> None:
+        self._frei(d, neu)
+        if any(m["folder"] for m in list_messages(self.spool, neu)):
+            raise AnlageError(f"Unter {neu} liegen noch Voicemails eines früheren Anschlusses.")
+        if self.ami:
+            for zeile in self.ami.command("core show channels concise").splitlines():
+                feld = zeile.split("!")
+                if len(feld) > 6 and feld[5].startswith("VoiceMail") and alt in re.split(r"[^0-9]+", feld[6]):
+                    raise AnlageError(f"Das Postfach {alt} wird gerade benutzt. Bitte danach noch einmal versuchen.")
+
     def _vorhanden(self, liste: list, feld: str, wert, was: str) -> dict:
         x = next((x for x in liste if x[feld] == wert), None)
         if x is None:
@@ -1056,6 +1083,17 @@ class AsteriskAnlage:
             alle.pop(str(lid), None)
             self.db.put(LEITUNG_PROXY, {**alle, **({str(lid): proxy} if proxy else {})})
 
+    def leitung_nummern(self, d: waehlplan.Daten, lid: int) -> list[str]:
+        """Rufnummern einer Leitung: die eingetragenen und die, die schon jemandem zugeordnet sind"""
+        da = self.db.get(LEITUNG_NUMMERN, {}).get(str(lid), [])
+        return da + [r["e164"] for r in d.rufnummern if r["leitung"] == lid and r["e164"] not in da]
+
+    def _nummer_merken(self, r: dict | None) -> None:
+        """Rufnummer, die ein Anschluss oder Fax abgibt: bleibt bei ihrer Leitung und steht wieder zur Auswahl"""
+        alle = self.db.get(LEITUNG_NUMMERN, {})
+        if r and r["e164"] not in alle.get(str(r["leitung"]), []):
+            self.db.put(LEITUNG_NUMMERN, {**alle, str(r["leitung"]): alle.get(str(r["leitung"]), []) + [r["e164"]]})
+
     def _leitung_fuer(self, d: waehlplan.Daten, e164: str, b: dict, ausser: str | None = None) -> dict:
         """Leitung einer Rufnummer (Rufnummer- und Anschluss-Formular); ausser: Rufnummer, die dabei wegfällt"""
         l = self._vorhanden(d.leitungen, "id", self._id(b.get("leitung")), "Die Leitung")
@@ -1089,6 +1127,11 @@ class AsteriskAnlage:
             r = next((r for r in d.rufnummern if r["e164"] == e164), None)
             if r and r["ziel"] != key and b.get("umziehen") is not True:
                 raise AnlageError(f"Die Rufnummer {e164} gehört schon zu {r['ziel']}.")
+            if not b.get("leitung"):         # die Oberfläche nennt sie, sonst gilt die, bei der die Nummer eingetragen ist
+                lid = r["leitung"] if r else next((x["id"] for x in d.leitungen if e164 in self.leitung_nummern(d, x["id"])), None)
+                if lid is None:
+                    raise AnlageError(f"Die Rufnummer {e164} ist bei keiner Leitung eingetragen.")
+                b = {**b, "leitung": lid}
             l = self._leitung_fuer(d, e164, b, alt and alt["e164"])
         if alt and alt["e164"] != e164:
             if stoert := self._abgehend_nutzer(d, alt["e164"], key):
@@ -1158,6 +1201,10 @@ class AsteriskAnlage:
         if not re.fullmatch(r"[0-9]{1,3}", sek) or not 5 <= int(sek) <= 120:
             raise AnlageError("Klingelzeit: 5 bis 120 Sekunden.")
         email = b.get("email", alt.get("email", "")) or ""
+        if "mail" in b:           # Tab Anlage: Schalter; die Adresse steht am Anschluss, eine eigene von der Benutzerseite bleibt
+            email = (alt.get("email") or self.db.get(ANSCHLUSS_MAIL, {}).get(key) or "") if b["mail"] is True else ""
+            if b["mail"] is True and not email:
+                raise AnlageError("Erst am Anschluss eine E-Mail-Adresse eintragen.")
         if email and (not isinstance(email, str) or len(email) > 200 or not RE_EMAIL.fullmatch(email)):
             raise AnlageError("E-Mail: eine einzelne Adresse.")
         if neue_pin:
@@ -1342,6 +1389,8 @@ class AsteriskAnlage:
                 if "rufnummern" in b:       # vorher prüfen, damit nichts halb gespeichert wird
                     st = next((x for x in d.standorte if str(x["id"]) == str(b.get("standort"))), {})
                     nummern = self.nummern_liste(b.get("rufnummern"), st.get("vorwahl") or "")
+                    if not neu and (fest := [f"{r['e164']} ({r['ziel']})" for r in d.rufnummern if str(r["leitung"]) == key and r["e164"] not in nummern]):
+                        raise AnlageError("Noch zugeordnet: " + ", ".join(fest) + ". Erst an der Leitung unter „Rufnummern“ auf „frei“ stellen.")
                 mehr = self._leitung(c, d, key, b)
                 if nummern is not None:
                     lid = str(mehr.get("id") or self._id(key))
@@ -1421,11 +1470,17 @@ class AsteriskAnlage:
                     if c.in_transaction:
                         c.execute("ROLLBACK")
                     raise
+                alt = next((self.eigene_rufnummer(d, x) for x in d.faxe if x["nummer"] == key), None)
+                if alt and alt["e164"] != abgehend:
+                    self._nummer_merken(alt)
             elif art == "anschluss":
                 if neu:
                     self._frei(d, key)
                 else:
                     self._vorhanden(d.anschluesse, "nummer", key, "Den Anschluss")
+                nummer = key if neu else str(b.get("nummer") or "").strip() or key      # andere: interne Nummer ändern
+                if nummer != key:
+                    self._umnummerieren_pruefen(d, key, nummer)
                 abgehend = str(b.get("abgehend") or "").strip() or None
                 if abgehend and not str(b.get("rufnummer") or "").strip() and not any(r["e164"] == abgehend for r in d.rufnummern):
                     raise AnlageError(f"Die Rufnummer {abgehend} gibt es nicht.")
@@ -1440,11 +1495,20 @@ class AsteriskAnlage:
                     c.execute("INSERT INTO anschluss (nummer, name, standort, abgehend) VALUES (?, ?, ?, ?) "
                               "ON CONFLICT (nummer) DO UPDATE SET name = excluded.name, standort = excluded.standort, "
                               "abgehend = excluded.abgehend", (key, name, standort, abgehend))
+                    if "email" in b:
+                        self._anschluss_mail(c, d, key, b["email"])
+                    if nummer != key:
+                        umnummerieren.in_db(self.db, c, key, nummer)
                     c.execute("COMMIT")
                 except BaseException:
                     if c.in_transaction:
                         c.execute("ROLLBACK")
                     raise
+                alt = next((self.eigene_rufnummer(d, x) for x in d.anschluesse if x["nummer"] == key), None)
+                if alt and alt["e164"] != abgehend:
+                    self._nummer_merken(alt)
+                if nummer != key:
+                    return {"umnummeriert": (key, nummer, umnummerieren.dateien(self.spool, self.sounds, key, nummer))}
             else:
                 if neu:
                     self._frei(d, key)
@@ -1528,7 +1592,7 @@ class AsteriskAnlage:
                               + [f"Gruppe {g['nummer']}" for g in d.gruppen if key in g["mitglieder"]] + stoert
                               + [f"Warteschlange {q['name']}" for q in d.warteschlangen if key in q["members"]]
                               + [f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] == f"ki:{key}"]
-                              + [f"KI-Empfang ({p.get('name')})" for p in ki.get("personen") or []
+                              + [f"KI-Assistent ({p.get('name')})" for p in ki.get("personen") or []
                                  if isinstance(p, dict) and p.get("anschluss") == key])
                 sql, wert = f"DELETE FROM {art} WHERE nummer = ?", key
             if stoert:
@@ -1537,6 +1601,9 @@ class AsteriskAnlage:
                 c.execute(sql, (wert,))
                 if art == "fax" and eigene:
                     c.execute("DELETE FROM rufnummer WHERE e164 = ? AND ziel = ?", (eigene["e164"], key))
+                    self._nummer_merken(eigene)
+                if art == "rufnummer":
+                    self._nummer_merken(next(r for r in d.rufnummern if r["e164"] == key))
                 if art == "leitung":
                     self._aus_aufzeichnung(wert)
                     self._leitung_proxy(wert, "")
@@ -1565,6 +1632,9 @@ class AsteriskAnlage:
                 if c.in_transaction:
                     c.execute("ROLLBACK")
                 raise
+            for r in d.rufnummern:
+                if r["e164"] in zeigen or r is eigene:
+                    self._nummer_merken(r)
 
     def _aus_aufzeichnung(self, leitung: int) -> None:
         """Eine gelöschte Leitung verschwindet aus den aufgezeichneten, sonst wäre eine spätere mit derselben ID gleich dabei"""
@@ -1943,21 +2013,28 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         mit_sprache = any(m.get("sprache") for m in d.menues)      # sonst den Dienst gar nicht fragen
         erkennung = menue.erkennung() if mit_sprache else None
         unbekannt = menue.unbekannte(d.menues, waehlplan.namen(d)) if erkennung else {}
+        mails, adr, doms = an.db.get(ANSCHLUSS_MAIL, {}), app.config["SIP_ADRESSEN"](), app.config["SIP_DOMAINS"]()
+
+        def mail_aussen(nr: str) -> dict:
+            """E-Mail, Adressen, unter denen der Anschluss erreichbar ist, und wem der Name sonst gehört"""
+            local = str(mails.get(nr) or "").lower().rpartition("@")[0]
+            return {"email": mails.get(nr, ""), "adressen": [f"{a['local']}@{x}" for a in adr if a["nummer"] == nr for x in doms],
+                    "adresse_bei": next((a["nummer"] for a in adr if local and a["local"] == local and a["nummer"] != nr), "")}
         import standort_proxy
         orte = [{**s, "oeffentlich": standort_proxy.rand_oeffentlich(an.db, s["id"])} if s["art"] == "rand" else s for s in d.standorte]
         return jsonify(ok=True, standorte=orte, gruppen=d.gruppen, rufnummern=d.rufnummern,
-                       leitungen=[{**l, "zustand": zustand.get(l["id"], ""), "nummern": an.db.get(LEITUNG_NUMMERN, {}).get(str(l["id"]), []),
+                       leitungen=[{**l, "zustand": zustand.get(l["id"], ""), "nummern": an.leitung_nummern(d, l["id"]),
                                    "verbraucht": verbraucht.get(l["id"], 0)} for l in d.leitungen],
                        hinweise=hinweise(d, zustand, verbraucht, an.unaufloesbar), vorgaben=LEITUNG_ARTEN, host_ip=an.host_ip,
                        einstellungen=an.einstellungen(), module={k: k not in weg for k in modul.MODULE}, aufzeichnung={"immer": waehlplan.aufnahme_modus(d) == "always"}, meldung=" ".join([an.meldung, *db.problems()]).strip(),
                        postfaecher=an.postfaecher(d), konferenzen=an.konferenzen_aussen(d), menues=[menue_aussen(m, unbekannt.get(m["id"], [])) for m in d.menues],
                        sprache={**an.sprache.info(), "erkennung": erkennung}, mail=all(os.environ.get(f"VM_SMTP_{x}", "").strip() for x in ("HOST", "USER")),
-                       anschluesse=[{**a, "geraete": an.geraete(a["nummer"]), "kollegen": a["nummer"] not in verborgen,
+                       anschluesse=[{**a, **mail_aussen(a["nummer"]), "geraete": an.geraete(a["nummer"]), "kollegen": a["nummer"] not in verborgen,
                                      "leitungen": an.leitungen_am_telefon(a["nummer"]), **eigene(d, a)} for a in d.anschluesse], faxe=[{**f, **eigene(d, f)} for f in d.faxe],
                        warteschlangen=[{k: q[k] for k in ("id", "number", "name")} for q in d.warteschlangen],
                        musik=[{"id": f"telrise-{m['id']}", "name": m["name"]} for m in d.musik if m["files"]],
                        jitsi=[{k: j[k] for k in ("number", "room", "name")} for j in d.jitsi],
-                       ki_personen=[{"name": p.get("name"), "anschluss": p.get("anschluss")}       # Zielauswahl „KI-Empfang (<Person>)“
+                       ki_personen=[{"name": p.get("name"), "anschluss": p.get("anschluss")}       # Zielauswahl „KI-Assistent (<Person>)“
                                     for p in an.db.get("ki-empfang", {}).get("personen") or [] if isinstance(p, dict)],
                        kurz_muster=kurznummer.standard(an.db))
 
@@ -2039,7 +2116,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                 raise AnlageError("Ungültige Anfrage.")
             mehr = an.speichern(art, key, b)
             if kollegen is not None and app.config.get("PRAESENZ"):
-                app.config["PRAESENZ"].setze_verborgen(key, not kollegen)
+                app.config["PRAESENZ"].setze_verborgen(mehr["umnummeriert"][1] if mehr.get("umnummeriert") else key, not kollegen)
             if art == "menue":
                 # Erst Menü und Wählplan, dann die Ansage. Scheitert sie, bleibt das Menü mit der alten Ansage oder dem Piepton.
                 vorlesen = mehr.pop("vorlesen")
@@ -2052,6 +2129,21 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                 unbekannt = menue.unbekannte([m], waehlplan.namen(d)).get(m["id"], []) if m else []
                 return jsonify(ok=True, warnung=an.meldung, ansage_fehler=fehler, ansage_veraltet=m.get("ansage_veraltet", False),
                                unbekannt=unbekannt, unbekannt_namen=menue.unbekannte_namen(m, unbekannt), **mehr)
+            if um := mehr.pop("umnummeriert", None):
+                alt, nummer, warnung = um
+                hinweise = [warnung] if warnung else []
+                schreiben()                              # erst der Wählplan, dann starten die Telefone neu
+                try:
+                    app.config["PHONEAPP_MOBILE"]["umnummerieren"](alt, nummer)
+                    app.config["CHAT"].umnummerieren(alt, nummer)
+                except Exception as e:  # noqa: BLE001 – die Nummer ist schon geändert, der Rest lässt sich nachholen
+                    print(f"Anlage: {alt} -> {nummer}: Geräte oder Chat nicht umgestellt ({type(e).__name__}: {e})", flush=True)
+                    hinweise.append("Geräte oder Chat nicht vollständig umgestellt, bitte die Geräte prüfen.")
+                print(f"Anlage: Anschluss {alt} heißt jetzt {nummer}", flush=True)
+                if hinweise:
+                    mehr["hinweis"] = "\n".join(hinweise)
+            if art == "anschluss":
+                app.config["SIP_ALIASES"]()              # Adresse aus der E-Mail oder Name geändert
             zugang = mehr.pop("zugang", False)           # neue Leitungen melden sich von selbst an
             antwort = geaendert(**mehr)
             if zugang:
@@ -2093,6 +2185,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
             return jsonify(ok=False, error=str(e), bestaetigen=[str(e)]), 409
         if art in ("anschluss", "gruppe"):
             umleitungen.entfernen(key)
+        if art == "anschluss":
+            if key in (mails := an.db.get(ANSCHLUSS_MAIL, {})):
+                an.db.put(ANSCHLUSS_MAIL, {k: v for k, v in mails.items() if k != key})
+            app.config["SIP_ALIASES"]()
         schreiben()
         warnung = an.postfach_leeren(key) if art in ("anschluss", "gruppe") else ""
         return jsonify(ok=True, warnung=" ".join(w for w in (an.meldung, warnung) if w))

@@ -2,7 +2,7 @@
 umleitung.py - Rufumleitung und Wahlberechtigungen je Anschluss (nur Anlage ohne CME)
 
 Dokument rufumleitung: {"<anschluss>": {"immer", "besetzt", "keine": Ziel oder "", "sekunden": Klingeldauer vor „keine“}}.
-Ziel: interne Nummer, "voicemail" (eigenes Postfach), "ki" (KI-Empfang, stellt an der Umleitung vorbei durch) oder Rufnummer mit Landesvorwahl (+49…). Nach draußen geht es mit den
+Ziel: interne Nummer, "voicemail" (eigenes Postfach), "ki" (KI-Assistent des Anschlusses, stellt an der Umleitung vorbei durch) oder Rufnummer mit Landesvorwahl (+49…). Nach draußen geht es mit den
 Rechten, der Leitung und der Absendernummer des umleitenden Anschlusses.
 Dokument wahlrechte: {"<anschluss>": "intern" | "national" | "mobil" | "intl"}, fehlt = unbeschränkt. 110/112 gehen immer.
 Beides steht in eigenen Dokumenten statt in Tabellen: Eine ältere Version startet damit weiter. Den Wählplan erzeugt
@@ -55,7 +55,7 @@ def ziel_pruefen(d: waehlplan.Daten, anschluss: dict, eingabe: str) -> str:
     nr = re.sub(r"[\s/().-]", "", z)
     if z.lower() == "ki" or nr and nr == d.ki_nummer:
         if not d.ki:
-            raise UmleitungFehler("Der KI-Empfang ist ausgeschaltet.")
+            raise UmleitungFehler("Der KI-Assistent ist ausgeschaltet.")
         return "ki"
     if not re.fullmatch(r"\+?[0-9]{2,20}", nr):
         raise UmleitungFehler(f"„{z}“ ist keine Rufnummer.")

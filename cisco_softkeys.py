@@ -1,7 +1,7 @@
-"""Softkey-Templates für Cisco 8845/88xx (nur ANLAGE=asterisk): Tasten am Display je Zustand des Telefons.
+"""Bedienungsvorlagen (Softkey-Templates) für Cisco 8845/88xx (nur ANLAGE=asterisk): Tasten am Display je Zustand des Telefons.
 
 Dokument `cisco`: softkeys = [{id, name, standard, sets: {Zustand: [keyID, …]}}], softkeys_geraete = {MAC: id}. Ein
-Telefon ohne Zuordnung nimmt das Standard-Template, ohne Standard die Datei softkey_cme.xml. Die Dateien
+Telefon ohne Zuordnung nimmt die Standard-Bedienungsvorlage, ohne Standard die Datei softkey_cme.xml. Die Dateien
 softkey_<id>.xml schreibt cisco_geraete.schreiben; das Telefon liest sie beim Neustart.
 """
 from __future__ import annotations
@@ -49,9 +49,10 @@ def pruefen(sets) -> dict[str, list[str]]:
 
 
 def umgebung(doc: dict) -> dict:
-    """Für cisco_geraete: Templates, Zuordnung und Standard"""
+    """Für cisco_geraete: Bedienungsvorlagen, Zuordnung und Standard"""
     liste = doc.get("softkeys", [])
     return {"sets": {t["id"]: t["sets"] for t in liste}, "geraete": doc.get("softkeys_geraete", {}),
+            "templates": {t["id"]: t["softkeys"] for t in doc.get("templates", []) if t.get("softkeys")},
             "standard": next((t["id"] for t in liste if t.get("standard")), "")}
 
 
@@ -64,16 +65,18 @@ def register(app, ctx) -> None:
 
     def uebersicht() -> dict:
         doc = db.get("cisco", {})
-        wahl = doc.get("softkeys_geraete", {})
+        wahl, wirksam = doc.get("softkeys_geraete", {}), benutzt(doc)
+        namen = {t["id"]: t["name"] for t in doc.get("templates", []) if t.get("softkeys")}
         return {"templates": [{**t, "standard": bool(t.get("standard"))} for t in doc.get("softkeys", [])],
-                "geraete": [{"name": n, "nummer": str(g["number"]), "softkeys": wahl.get(g["cisco"]["mac"], "")}
+                "geraete": [{"name": n, "nummer": str(g["number"]), "softkeys": wahl.get(g["cisco"]["mac"], ""),
+                             "wirksam": wirksam[n], "template": namen.get(g["cisco"].get("template"), "")}
                             for n, g in telefone().items()],
                 "tasten": cisco_geraete.softkey_namen(), "standard": standard_sets()}
 
     def eins(doc: dict, tid: str) -> dict:
         t = next((t for t in doc.get("softkeys", []) if t["id"] == tid), None)
         if t is None:
-            raise AppError("Dieses Template gibt es nicht mehr.")
+            raise AppError("Diese Bedienungsvorlage gibt es nicht mehr.")
         return t
 
     def name_pruefen(wert, doc: dict, tid: str = "") -> str:
@@ -81,7 +84,7 @@ def register(app, ctx) -> None:
         if not 1 <= len(name) <= 40:
             raise AppError("Name: 1 bis 40 Zeichen.")
         if any(t["name"].lower() == name.lower() and t["id"] != tid for t in doc.get("softkeys", [])):
-            raise AppError("Ein Template mit diesem Namen gibt es schon.")
+            raise AppError("Eine Bedienungsvorlage mit diesem Namen gibt es schon.")
         return name
 
     def neustart(namen) -> None:
@@ -91,8 +94,8 @@ def register(app, ctx) -> None:
             ctx["neustarten"](sorted(namen))
 
     def benutzt(doc: dict) -> dict[str, str]:
-        """{Gerätename: id des wirksamen Templates}"""
-        return {n: cisco_geraete.softkey_wahl(umgebung(doc), g["cisco"]["mac"]) for n, g in telefone().items()}
+        """{Gerätename: id der wirksamen Bedienungsvorlage}"""
+        return {n: cisco_geraete.softkey_wahl(umgebung(doc), g["cisco"]) for n, g in telefone().items()}
 
     @app.get("/api/cisco/softkeys")
     def cisco_softkeys():
@@ -120,7 +123,7 @@ def register(app, ctx) -> None:
         m = telefone()
         soll = [str(n) for n in d.get("telefone") or []]
         if any(n not in m for n in soll):
-            raise AppError("Softkey-Templates gibt es nur für Cisco 88xx.")
+            raise AppError("Bedienungsvorlagen gibt es nur für Cisco 88xx.")
         with sperre:
             doc = db.get("cisco", {})
             t, vorher = eins(doc, tid), benutzt(doc)
@@ -146,7 +149,8 @@ def register(app, ctx) -> None:
         with sperre:
             doc = db.get("cisco", {})
             eins(doc, tid)
-            namen = [n for n, i in benutzt(doc).items() if i == tid]
+            namen = [n for n, i in benutzt(doc).items() if i == tid] + [
+                f"Telefonvorlage {t['name']}" for t in doc.get("templates", []) if t.get("softkeys") == tid]
             if namen:
                 raise AppError("Wird noch benutzt: " + ", ".join(namen) + ".")
             doc["softkeys"] = [t for t in doc["softkeys"] if t["id"] != tid]

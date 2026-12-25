@@ -431,7 +431,49 @@ def daten(standort_id: int, d, db=None, datadir=None, ersatz_aktiv=frozenset()) 
            "image_tag": os.environ.get("IMAGE_TAG", "").strip()}
     if ort.get("art") == "rand":
         aus["rand"] = rand_block(ort, d, db, datadir, ersatz_aktiv)
+    else:
+        aus["notbetrieb"] = standort_notbetrieb(ort, d)
     return aus
+
+
+def standort_notbetrieb(ort: dict, d) -> dict:
+    """Was der Standort-Proxy ohne Zentrale für Anrufe hinaus und herein über die Leitungen vor Ort braucht (UDP/TCP mit
+    Anmeldung). Alle Anschlüsse, nicht nur die des Standorts: Auch das Gerät eines anderen kann dort stehen."""
+    vor_ort = [l for l in d.leitungen if l["standort"] == ort["id"] and l["transport"] != "tls" and l["anmelden"]
+               and l["benutzer"]]
+    # Ersatzleitung für Anschlüsse, deren eigene Rufnummer an einer Leitung anderswo hängt: die Notrufleitung, sonst die erste
+    vor_ort.sort(key=lambda l: (l["id"] != ort.get("notruf_leitung"), l["id"]))
+    nummern = {l["id"]: [r["e164"] for r in d.rufnummern if r["leitung"] == l["id"]] for l in vor_ort}
+    ln_von = {r["e164"]: r["leitung"] for r in d.rufnummern}
+    ersatz = next((l for l in vor_ort if nummern[l["id"]]), None)
+    leitungen = [{"id": l["id"], "host": l["host"], "port": l["port"], "transport": l["transport"], "benutzer": l["benutzer"],
+                  "kennwort": l.get("kennwort") or "", "format": l["format"], "absender": l["absender"],
+                  "gerufen": l["gerufen"], "nummern": nummern[l["id"]]} for l in vor_ort]
+    anschluesse = []
+    for a in d.anschluesse:
+        l, nr = None, a["abgehend"]              # ohne Nummer nach draußen nur Notruf, wie im Kontext raus
+        if nr:
+            l = next((x for x in vor_ort if x["id"] == ln_von.get(nr)), None)
+            if l is None and ersatz:             # nie eine Nummer, die der Leitung nicht gehört
+                l, nr = ersatz, nummern[ersatz["id"]][0]
+        anschluesse.append({"nummer": a["nummer"], "leitung": l["id"] if l else None, "absender": nr if l else "",
+                            "ausland": int(l["ausland"]) if l else 0, "recht": str(d.wahlrechte.get(a["nummer"]) or ""),
+                            "vorwahl": next((str(o.get("vorwahl") or "") for o in d.standorte if o["id"] == a["standort"]), "")})
+    da, gruppen = {a["nummer"] for a in d.anschluesse}, {g["nummer"]: list(g["mitglieder"]) for g in d.gruppen}
+
+    def ziele(r) -> list[str]:
+        ki, person = waehlplan.ki_ziel(r["ziel"])
+        if r["ziel"] in da:
+            return [r["ziel"]]
+        if r.get("notbetrieb_an") in da:
+            return [r["notbetrieb_an"]]
+        return gruppen.get(r["ziel"]) or ([person] if ki and person in da else [])
+
+    intern = da | set(gruppen) | {f["nummer"] for f in d.faxe} | {str(x["number"]) for x in [
+        *d.menues, *d.konferenzen, *d.jitsi, *d.video, *d.warteschlangen]}
+    return {"leitungen": leitungen, "anschluesse": anschluesse, "intern": sorted(intern), "amt": d.amt is True,
+            "gruppen": [{"nummer": n, "ziele": m} for n, m in gruppen.items()],
+            "rufnummern": [{"nummer": r["e164"], "ziele": z} for r in d.rufnummern if (z := ziele(r))]}
 
 
 RAND_MELDUNG: dict[int, dict] = {}     # Standort -> {"zeit", "leitungen": {id: bool}, "notbetrieb": bool | None}
@@ -705,6 +747,7 @@ def dateien_schreiben(conn, datadir: Path) -> None:
 
 TUNNEL_PFADE = ("/client/v1/standort/koppeln", "/client/v1/standort/daten",
                 "/client/v1/standort/xmpp/ein", "/client/v1/standort/xmpp/aus", "/client/v1/standort/xmpp/status")
+CISCO_PRAEFIX = "/client/v1/standort/cisco/"          # Cisco-Telefone am Standort (cisco_standort.py)
 # environ-Merkmal: Anfrage kam am Tunnelport an (nur die Hülle setzt es; Kopfzeilen landen als HTTP_* im environ)
 TUNNEL_MERKMAL = "telrise.tunnel"
 # Rand-Proxy (R1): Von der Tunneladresse des Rands kommen zusätzlich die Anfragen von draußen, die Traefik am Rand
@@ -722,9 +765,9 @@ def _nicht_gefunden(start_response):
     return [koerper]
 
 
-def _rand_pfad(pfad: str) -> bool:
+def _rand_pfad(pfad: str, praefixe=RAND_PRAEFIXE) -> bool:
     """/client/v1/… oder /.well-known/acme-challenge/…, ohne Umwege (//, /./, /../ – kein Weg aus dem Präfix heraus)"""
-    if not isinstance(pfad, str) or not pfad.startswith(RAND_PRAEFIXE):
+    if not isinstance(pfad, str) or not pfad.startswith(praefixe):
         return False
     teile = pfad.split("/")[1:]
     return all(t not in ("", ".", "..") for t in teile[:-1]) and teile[-1] not in (".", "..")
@@ -805,7 +848,8 @@ class TunnelWeg:
             environ[auth.UEBER_TRAEFIK] = True
             environ[RAND_MERKMAL] = True
             return self.app(environ, start_response)
-        if environ.get("SCRIPT_NAME") or environ.get("PATH_INFO") not in TUNNEL_PFADE:
+        if environ.get("SCRIPT_NAME") or not (environ.get("PATH_INFO") in TUNNEL_PFADE
+                                              or _rand_pfad(environ.get("PATH_INFO"), CISCO_PRAEFIX)):
             return _nicht_gefunden(start_response)
         environ[TUNNEL_MERKMAL] = True
         return self.app(environ, start_response)

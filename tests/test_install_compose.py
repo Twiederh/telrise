@@ -285,7 +285,7 @@ for d, s in neu["services"].items():
 # Stack des Standort-Proxys (installation/docker-compose.standort.yml)
 st = lesen(os.path.join(ROOT, "installation", "docker-compose.standort.yml"))
 check(st["name"] == "telrise-standort", "Standort: Projekt telrise-standort")
-check(set(st["services"]) == {"wg", "kamailio", "rtpengine"}, "Standort: nur wg, kamailio, rtpengine")
+check(set(st["services"]) == {"wg", "kamailio", "rtpengine", "cisco"}, "Standort: wg, kamailio, rtpengine, cisco")
 for d, s in st["services"].items():
     check(s["container_name"] == f"telrise-standort-{d}", f"Standort {d}: Containername")
     check(s["network_mode"] == "host" and "ports" not in s, f"Standort {d}: Host-Netz")

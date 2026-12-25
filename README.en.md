@@ -24,7 +24,8 @@ and is configured entirely through the web interface, in English or German.
 - **Recording** of selected trunks and conference rooms (stereo MP3, transcript, email).
 - **Fax** (received as PDF by email, sent from the user page, T.38), and a [fax API](docs/fax-api.en.md)
   for your own programs; example: the scanner app [DR-Scan](beispiele/dr-scan/README.en.md) for the Mac.
-- **AI receptionist:** an assistant answers calls, asks whom the caller wants to speak to and transfers the call.
+- **AI receptionist:** answers calls, asks whom the caller wants to speak to and transfers the call.
+- **AI assistant:** answers one person's calls with their own greeting, connects the caller, forwards to the mobile or takes a message. It can also connect to additional people, e.g. from the manager to their secretary.
 - **Busy status** and **chat** in the apps, calendars (ICS/CalDAV) shown as "in a meeting".
 - **Addresses** (`name@domain`): calls to and from other SIP domains, with rules for which domains are allowed; chat with
   external XMPP addresses through the edge proxy.
@@ -124,8 +125,9 @@ Both kinds are paired in the web interface: create the site, choose **Pair** and
 proxy server. The code is valid for 30 minutes and only once.
 
 - **Site proxy** (`install.sh --standort …`, folder `/opt/telrise-standort`): phones and a Fritz!Box at a second site connect
-  to the phone system over WireGuard. If the tunnel fails, internal calls and emergency calls keep working on site. Emergency
-  calls then need an emergency trunk at that site.
+  to the phone system over WireGuard. If the tunnel fails, internal calls, emergency calls and calls through the local
+  Fritz!Box keep working. Emergency calls then need an emergency trunk at that site. Phones use the LAN address of the proxy as
+  SIP server (port 5060). Cisco phones fetch their settings themselves if DHCP option 150 at the site points to the proxy.
 - **Edge proxy** (`install.sh --rand …`, folder `/opt/telrise-rand`, or as the Portainer stack
   `installation/docker-compose.rand.portainer.yml` behind an existing Traefik): a server with a static IP in front of the
   phone system. Trunks, apps on the road and address calls go through it; the phone system establishes the tunnel. It updates

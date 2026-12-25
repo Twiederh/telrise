@@ -127,6 +127,11 @@ check(r["notruf"] == {"host": "192.168.178.1", "port": 5060, "transport": "udp",
       f"Notruf-Zugang {r['notruf']}")
 check(r["absender"]["21"] == "030274191283", f"Absender mit eigener Nummer {r['absender']}")
 check(r["absender"]["22"] == "030274191283", "ohne eigene Nummer: erste Nummer der Notrufleitung (wie L_NR)")
+nb = r["notbetrieb"]
+check([(l["id"], l["benutzer"], l["nummern"]) for l in nb["leitungen"]] == [(l1, "620", ["+4930274191283"])], f"Notbetrieb: nur die Leitung vor Ort {nb}")
+check(next(a for a in nb["anschluesse"] if a["nummer"] == "21")["leitung"] == l1
+      and next(a for a in nb["anschluesse"] if a["nummer"] == "22")["leitung"] is None, "Notbetrieb: hinaus nur mit eigener Nummer")
+check(nb["rufnummern"] == [{"nummer": "+4930274191283", "ziele": ["21"]}] and {"21", "22", "30"} <= set(nb["intern"]), "Notbetrieb: Rufnummer und interne Nummern")
 check("30" not in r["absender"] and r["image_tag"] == "abc123" and r["sip_domain"] == "anlage.test", "nur Anschlüsse des Standorts")
 put("leitung", str(l1), format="ohneplus")
 check(heute(s2)["absender"]["21"] == "4930274191283", "Format ohneplus")
@@ -605,7 +610,9 @@ uhr[0] = T1 + 1000
 t3 = standort_proxy.einrichten(conn, s3, schluessel(60))["token"]
 def abruf(tok):
     return c.get("/client/v1/standort/daten", headers={"Authorization": f"Bearer {tok}"})
-vorher_s3, vorher_s2 = abruf(t3).get_data(), heute(s2)
+def ohne_nb(x):          # „notbetrieb“ nennt alle Anschlüsse und Rufnummern der Anlage, ändert sich also mit ihnen
+    return {k: v for k, v in x.items() if k != "notbetrieb"}
+vorher_s3, vorher_s2 = ohne_nb(abruf(t3).get_json()), ohne_nb(heute(s2))
 check(standort_proxy.rand_id(conn) is None, "ohne Rand: rand_id None")
 check(all(s["art"] == "standort" for s in c.get("/api/anlage").get_json()["standorte"]), "Standorte: art = standort")
 
@@ -773,7 +780,7 @@ seite = c.get("/?anlage=1").get_data(as_text=True)
 check('id="tab-rand"' in seite and "/static/rand.js" in seite and c.get("/static/rand.js").status_code == 200, "Tab Rand-Proxy mit rand.js")
 check('s.art !== "rand"' in c.get("/static/anlage.js").get_data(as_text=True), "anlage.js: Karte Standorte ohne den Rand")
 # test_ohne_rand_unveraendert: Abruf eines normalen Standorts byteweise wie vorher, ohne Rand-Block
-check(abruf(t3).get_data() == vorher_s3 and heute(s2) == vorher_s2 and "rand" not in heute(s3), "normaler Standort unverändert")
+check(ohne_nb(abruf(t3).get_json()) == vorher_s3 and ohne_nb(heute(s2)) == vorher_s2 and "rand" not in heute(s3), "normaler Standort unverändert")
 # hinweise: Leitung am Rand, Rand nicht gekoppelt
 standort_proxy.entkoppeln(conn, rid)
 check(any(h["stufe"] == "bad" and "Easybell" in h["text"] and "liegt am Proxy" in h["text"] for h in c.get("/api/anlage").get_json()["hinweise"]),

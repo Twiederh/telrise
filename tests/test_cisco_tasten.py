@@ -29,11 +29,23 @@ x = ET.fromstring(cisco_geraete.telefondatei("8845", geraet, [{"nummer": "21", "
 zeilen = [(z.get("button"), z.get("lineIndex"), z.findtext("featureID"), z.findtext("featureLabel"), z.findtext("featureOptionMask"))
           for z in x.iter("line")]
 assert zeilen == [("1", "1", "9", "21", None), ("4", "2", "9", "24", None), ("2", None, "21", "Anna & Co", "0"), ("5", None, "2", "030123", None),
-                  ("6", None, "21", "Bernd", "1"), ("7", None, "2", "Eigene", None)], zeilen
+                  ("6", None, "21", "Bernd", "1"), ("7", None, "2", "Eigene", None), ("9", None, "2", "auf freier Taste", None)], zeilen
 assert x.findtext("vendorConfig/lineMode") == "1"
 assert cisco_geraete.tastenplan(None, 2, [{"number": "99"}, {"number": "22", "art": "blf"}]) == \
     ([1, 2], [(3, {"number": "99", "art": "kurzwahl"}), (4, {"number": "22", "art": "blf"})])
-assert cisco_geraete.tastenplan([L, L], 1, belegung) == ([1], [])
+# Kurzwahlen rücken mit den Leitungen, Lücken bleiben, und zurück ist alles wie vorher
+kw = [{"number": "22", "label": "A", "art": "blf_holen"}, {"number": "+4917", "label": "H"}, {"number": "+4918", "label": "P"}]
+def plan(tpl, k): return [(i, e["number"], e["art"]) for i, e in cisco_geraete.tastenplan(tpl, 1, k)[1]]
+soll = [("22", "blf_holen"), ("+4917", "kurzwahl"), ("+4918", "kurzwahl")]
+for tpl, ab in ((None, 2), ([L], 2), ([L, L], 3), ([L, {"art": "leer"}], 3)):
+    assert plan(tpl, kw) == [(ab + i, *x) for i, x in enumerate(soll)], (tpl, plan(tpl, kw))
+mit = [{**kw[0], "platz": 1}, {**kw[1], "platz": 3}]
+B, K = {"art": "blf"}, {"art": "kurzwahl"}
+assert plan([L], mit) == [(2, "22", "blf_holen"), (4, "+4917", "kurzwahl")] and plan([L, L], mit) == [(3, "22", "blf_holen"), (5, "+4917", "kurzwahl")]
+assert plan([L, B, K, K], mit) == [(2, "22", "blf"), (4, "+4917", "kurzwahl")]
+assert plan([L, B, B, B], mit) == [(2, "22", "blf"), (4, "+4917", "kurzwahl")]       # Rufnummer von draußen wird nie BLF
+voll = [{"number": str(100 + i), "label": "", "platz": i} for i in range(1, 10)]
+assert len(plan([L], voll)) == 9 and [k["number"] for k in cisco_geraete.kurzwahl_verteilen([L, L], voll)[1]] == ["109"]
 ohne = cisco_geraete.telefondatei("8845", geraet, [{"nummer": "21", "anzeige": "21"}], {"host": "192.0.2.1"})
 assert "<lineMode>1</lineMode>" in ohne and "<simplifiedNewCall>0<" in ohne and "<dateTemplate>D.M.Y<" in ohne and 'button="1" lineIndex="1"' in ohne
 
@@ -77,7 +89,7 @@ c = {"modell": "8845", "typ": "8865", "modul": {"art": "BEKEM", "anzahl": 1}}
 assert cisco_geraete.modultasten(c) == range(11, 47) and not cisco_geraete.modultasten({**c, "typ": "8841"})
 kw = [{"number": "22", "label": "A", "art": "blf"}, {"taste": 11, "number": "23", "label": "B", "art": "blf_holen"}, {"taste": 46, "number": "030", "label": "C"},
       {"taste": 47, "number": "031", "label": "D"}]
-for tpl, soll in ((None, ["1", "2", "11", "46"]), ([L, {"art": "leer"}], ["1", "11", "46"])):
+for tpl, soll in ((None, ["1", "2", "11", "46"]), ([L, {"art": "leer"}], ["1", "3", "11", "46"])):
     x = ET.fromstring(cisco_geraete.telefondatei("8845", geraet, [{"nummer": "21", "anzeige": "21"}],
                                                  {"host": "192.0.2.1", "kurzwahl": kw, "tasten": tpl, "cisco": c}))
     assert [z.get("button") for z in x.iter("line")] == soll

@@ -24,7 +24,8 @@ Linux-Server und wird vollständig über die Weboberfläche eingerichtet, auf De
 - **Aufzeichnung** gewählter Leitungen und Konferenzräume (Stereo-MP3, Abschrift, Mail).
 - **Fax** (Empfang als PDF per Mail, Senden über die Benutzerseite, T.38) und [Fax-API](docs/fax-api.md) für eigene
   Programme; Beispiel: die Scanner-App [DR-Scan](beispiele/dr-scan/README.md) für den Mac.
-- **KI-Empfang:** Ein Assistent nimmt Anrufe an, fragt nach dem gewünschten Gesprächspartner und stellt durch.
+- **KI-Empfang:** nimmt Anrufe an, fragt nach dem gewünschten Gesprächspartner und stellt durch.
+- **KI-Assistent:** nimmt die Anrufe einer Person mit eigener Begrüßung an, verbindet, leitet ans Handy weiter oder nimmt eine Nachricht an. Auf Wunsch verbindet er auch zu weiteren Personen, z. B. vom Chef zum Sekretariat.
 - **Besetztanzeige** und **Chat** in den Apps, Kalender (ICS/CalDAV) als „im Termin“.
 - **Adressen** (`name@domain`): Anrufe zu und von anderen SIP-Domains mit Regeln, welche Domains erlaubt sind; Chat mit
   fremden XMPP-Adressen über den Proxy am Rand.
@@ -125,8 +126,10 @@ Beide Arten werden in der Weboberfläche gekoppelt: Standort anlegen, **Koppeln*
 dem Proxy-Server ausführen. Der Code gilt 30 Minuten und nur einmal.
 
 - **Standort-Proxy** (`install.sh --standort …`, Ordner `/opt/telrise-standort`): Telefone und eine Fritz!Box an einem
-  zweiten Standort telefonieren über WireGuard mit der Anlage. Fällt der Tunnel aus, gehen interne Anrufe und der Notruf
-  vor Ort weiter. Für den Notruf braucht der Standort dann eine eigene Notrufleitung.
+  zweiten Standort telefonieren über WireGuard mit der Anlage. Fällt der Tunnel aus, gehen interne Anrufe, der Notruf
+  und Anrufe über die Fritz!Box vor Ort weiter. Für den Notruf braucht der Standort dann eine eigene Notrufleitung.
+  Telefone tragen als SIP-Server die LAN-Adresse des Proxys ein (Port 5060). Cisco-Telefone holen sich ihre Einstellungen
+  selbst, wenn die DHCP-Option 150 am Standort auf den Proxy zeigt.
 - **Proxy am Rand** (`install.sh --rand …`, Ordner `/opt/telrise-rand`, oder als Portainer-Stack
   `installation/docker-compose.rand.portainer.yml` hinter einem vorhandenen Traefik): Server mit fester IP vor der
   Anlage. Leitungen, Apps von unterwegs und Adressanrufe laufen über ihn, den Tunnel baut die Anlage auf. Er aktualisiert

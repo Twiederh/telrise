@@ -123,8 +123,8 @@
   // ---------------- Kurzwahlen ----------------
 
   const sdRow = (i, s) => `<tr><td class="muted">${i}</td>
-    ${s.taste ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : U.intern ? `<td><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
-      .map(([k, v]) => `<option value="${k}" ${(s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
+    ${s.taste && !s.frei ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : U.intern ? `<td${s.taste ? ` data-taste="${s.taste}"` : ""}><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
+      .map(([k, v]) => `<option value="${k}" ${(s.art === "kurzwahl" ? "" : s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
     <td><input name="sd-number" list="u-dl" value="${esc(s.number)}" placeholder="Nummer" class="mono" style="width:180px"></td>
     <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td>
     <td>${s.taste ? "" : `<button type="button" class="small" data-sdrm title="Zeile entfernen">✕</button>`}</td></tr>`;
@@ -350,7 +350,7 @@
   const umFeld = (a, art, text) => {
     const w = !a[art] ? "" : ["voicemail", "ki"].includes(a[art]) ? a[art] : "nummer";
     return `<div class="field"><label>${text}</label><select data-um-wahl aria-label="${text}: Ziel">
-      ${[["", "aus"], ["voicemail", "Voicemail"], ...(UM.ki || w === "ki" ? [["ki", "KI-Empfang"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
+      ${[["", "aus"], ["voicemail", "Voicemail"], ...(UM.ki || w === "ki" ? [["ki", "KI-Assistent"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
       <input name="${art}" list="u-um-ziele" value="${esc(a[art])}" placeholder="Name suchen oder Nummer" aria-label="${text}: Nummer" style="margin-top:4px" ${w === "nummer" ? "required" : "hidden"}></div>`;
   };
   async function ladeUm() {
@@ -363,11 +363,11 @@
       ${sub(`${esc(a.nummer)} ${esc(a.name)}`)}<form class="body" data-um="${esc(a.nummer)}" autocomplete="off"><div class="row">
         ${umFeld(a, "immer", "Immer")}${umFeld(a, "besetzt", "Wenn besetzt")}${umFeld(a, "keine", "Wenn niemand abnimmt")}
         <div class="field"><label>… nach Sekunden</label><input name="sekunden" type="number" min="5" max="120" value="${a.sekunden}"></div></div>
-        <div class="hint">„Voicemail“ ist das eigene Postfach. ${UM.ki ? "Der KI-Empfang stellt an der Umleitung vorbei durch, gleich ans Handy (Telrise-App). " : ""}Am Telefon: *21*Ziel (immer), *67*Ziel (besetzt),
+        <div class="hint">„Voicemail“ ist das eigene Postfach. ${UM.ki ? "Der KI-Assistent stellt an der Umleitung vorbei durch, gleich ans Handy (Telrise-App). " : ""}Am Telefon: *21*Ziel (immer), *67*Ziel (besetzt),
           *61*Ziel (niemand nimmt ab), ohne Ziel aus.</div>
         <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
   }
-  $("#u-um").addEventListener("change", (e) => {          // „aus“, „Voicemail“ und „KI-Empfang“ brauchen kein Nummernfeld
+  $("#u-um").addEventListener("change", (e) => {          // „aus“, „Voicemail“ und „KI-Assistent“ brauchen kein Nummernfeld
     const w = e.target;
     if (w.dataset.umWahl === undefined) return;
     const z = w.parentElement.querySelector("input");
@@ -383,6 +383,30 @@
     btn.disabled = false;
     if (j.ok) await ladeUm();
     showMsg(document.querySelector(`form[data-um="${nr}"] .msg`), j.ok, j.ok ? "Gespeichert." : j.error || "Fehler");
+  });
+
+  // ---------------- KI-Assistent der eigenen Anschlüsse (nur Anlage ohne CME, der Administrator kann ihn hier ausblenden) ----------------
+
+  async function ladeKi() {
+    if (!U.umleitung) return;
+    const j = await api("/api/ki/mein"), liste = (j.ok && j.assistenten) || [];
+    $("#u-ki").hidden = !liste.length;
+    $("#u-ki-body").innerHTML = liste.map(a => `
+      ${sub(`${esc(a.nummer)} ${esc(a.name)}`)}<form class="body" data-ki="${esc(a.nummer)}" autocomplete="off">
+        <div class="hint">Er nimmt Anrufe für dich an, wenn du deine Nummer auf ihn umleitest oder eine Rufnummer direkt zu ihm führt. Er verbindet, leitet ans Handy weiter oder nimmt eine Nachricht an.</div>
+        <div class="field"><label>Begrüßung</label><input name="begruessung" maxlength="4000" value="${esc(a.begruessung)}" placeholder="Leer = „Guten Tag, hier ist der digitale Assistent von …“"></div>
+        <div class="field"><label>Anweisung</label><textarea name="anweisung" rows="4" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="Leer = eingebauter Text: Sie-Form, kurz, bietet Nachricht oder Handy an, nennt nie Gründe.">${esc(a.anweisung)}</textarea></div>
+        ${a.personen.length ? `<div class="field"><label>Zusätzlich erreichbar <span class="muted">(zu diesen Personen verbindet er auch, wenn du nicht erreichbar bist oder der Anrufer nach ihnen fragt)</span></label>
+          ${a.personen.map(p => `<label style="font-weight:normal;display:block"><input type="checkbox" name="weitere" style="width:auto" value="${esc(p.nummer)}" ${a.weitere.includes(p.nummer) ? "checked" : ""}> ${esc(p.name)}</label>`).join("")}</div>` : ""}
+        <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
+  }
+  $("#u-ki").addEventListener("submit", async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const f = e.target, btn = f.querySelector("button");
+    btn.disabled = true;
+    const j = await api(`/api/ki/mein/${f.dataset.ki}`, { method: "PUT", body: JSON.stringify({ ...Object.fromEntries(new FormData(f)), weitere: new FormData(f).getAll("weitere") }) });
+    btn.disabled = false;
+    showMsg(f.querySelector(".msg"), j.ok, j.ok ? "Gespeichert." : j.error || "Fehler");
   });
 
   async function ladeBz() {
@@ -477,7 +501,7 @@
     const err = $("#errors");
     err.style.display = j.error ? "block" : "none";
     err.textContent = j.error || "";
-    renderVm(); renderRec(); renderFax(); renderSd(); renderTel(); renderVe(); renderPb(); ladeBz(); ladeUm();
+    renderVm(); renderRec(); renderFax(); renderSd(); renderTel(); renderVe(); renderPb(); ladeBz(); ladeUm(); ladeKi();
     if (U.eigenbuch) {                        // ohne CME: persönliches Telefonbuch, Klingeltöne (static/eigenes.js)
       if (!window.EIGENES) await new Promise((fertig) => {
         const s = document.createElement("script");

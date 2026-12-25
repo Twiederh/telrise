@@ -37,6 +37,18 @@ def test_anweisung_modi():
     check("Frau Müller" in f, "Name aus dem Telefonbuch")
 
 
+def test_anweisung_assistent():
+    p = {**P, "art": "assistent", "person": "Petra", "personen": "Petra"}
+    a = ki_agent.anweisung(p, "", "")
+    check("Assistent von Petra" in a and "{person}" not in a and "Muster" not in a and "ruf gleich danach zu_hause auf" in a, a)
+    u = ki_agent.anweisung({**p, "umgeleitet": "1"}, "", "Büro Petra.")
+    check("Ruf zu_hause nicht für Petra auf" in u and "„Büro Petra.“" in u, u)
+    w = ki_agent.anweisung({**p, "personen": "Petra,Thomas,Eva", "umgeleitet": "1"}, "", "")
+    check("Zusätzlich erreichbar: Thomas, Eva." in w and "biete Thomas oder Eva, eine Nachricht" in w and "Zusätzlich" not in a, w)
+    n = ki_agent.anweisung({**p, "modus": "nacht", "umgeleitet": "1"}, "Kurz.", "")
+    check(n.startswith("Kurz.") and "nur das Werkzeug nachricht" in n and "Für wen" not in n, n)
+
+
 def test_werkzeug_schema():
     w = {s.name: s for s in ki_agent.werkzeuge(["Thomas", "Petra"])}
     check(set(w) == {"zu_hause", "handy", "nachricht"}, "drei Werkzeuge")

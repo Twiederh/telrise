@@ -6,14 +6,15 @@
   const VERZEICHNIS = [
     ["Kennwort für die Verwaltereinstellungen der Telefone", "cisco-verwalter-card", "admin zugang telefon sperren passwort pin geschützt einstellungen am telefon schutz cisco", "Kennwort für die Verwaltereinstellungen"],
     ["Anschlüsse", "anschluss-card", "nebenstelle teilnehmer nummer anlegen gerät telefon hinzufügen klingeldauer zugangsdaten sip kennwort"],
-    ["Rufnummer eines Anschlusses", "anschluss-card", "e164 durchwahl interne nummer schattennummer muster absender", "Anschlüsse"],
+    ["Rufnummer eines Anschlusses", "anschluss-card", "e164 durchwahl interne nummer ändern umbenennen schattennummer muster absender", "Anschlüsse"],
     ["Amtsholung (0 vorwählen)", "anschluss-card", "amt null vorwahl externe leitung holen", "Amtsholung"],
+    ["E-Mail und Adresse eines Anschlusses", "anschluss-card", "email uri sip adresse domain name@domain", "Anschlüsse"],
     ["Voicemail eines Anschlusses", "anschluss-card", "anrufbeantworter mailbox postfach pin mail nachrichten", "Anschlüsse"],
     ["Hinweis-Anruf bei gehaltenen Gesprächen", "anschluss-card", "halten übernehmen gehalten klingeln tischtelefon", "Tischtelefone klingeln kurz"],
     ["Gruppen (mehrere Telefone klingeln)", "gruppe-card", "sammelruf rufgruppe hunt klingeln gemeinsam", "Gruppen"],
     ["Leitungen zum Anbieter", "leitung-card", "provider trunk sip amt easybell sipgate giganetz fritzbox anmeldung registrar outbound proxy", "Leitungen"],
     ["Grenzen einer Leitung (Minuten, Ausland, 0900)", "leitung-card", "kosten limit sperre ausland sonderrufnummern gleichzeitig missbrauch", "Leitungen"],
-    ["Rufnummern und ihre Ziele", "rufnummer-card", "eingehend ziel zuordnung did block msn", "Rufnummern"],
+    ["Rufnummern und ihre Ziele", "leitung-card", "eingehend ziel zuordnung did block msn", "Leitungen"],
     ["Notruf 110 und 112", "standort-card", "notrufleitung polizei feuerwehr standort", "Notrufleitung"],
     ["Standorte und Standort-Proxys", "standort-card", "wireguard tunnel zweigstelle außenstelle vpn koppeln", "Standorte"],
     ["Proxy (Server im Internet)", "rand-card", "rand vps wireguard tunnel unterwegs koppeln portainer reserve öffentliche ip adresse", "Proxy"],
@@ -27,9 +28,9 @@
     ["Mehrere Leitungen auf einem Telefon", "cisco-card", "zweite nummer leitungstaste cisco", "Cisco-Telefone"],
     ["Cisco Jabber anbinden", "anschluss-card", "csf windows mac softphone cucm uds gerät anlegen", "Anschlüsse"],
     ["Beistellmodul am Telefon", "cisco-card", "bekem kem erweiterungsmodul tastenmodul key expansion module zusätzliche tasten 8851 8861 8865", "Cisco-Telefone"],
-    ["Templates für Telefone", "cisco-tpl-card", "vorlage gemeinsame einstellungen cisco", "Templates"],
-    ["Leitungstasten, BLF und Kurzwahl am Telefon", "cisco-btn-card", "phone button templates tasten besetztlampe zielwahl", "Phone-Button-Templates"],
-    ["Softkeys (Tasten im Display)", "cisco-sk-card", "softkey template tastenbelegung", "Softkey-Templates"],
+    ["Telefonvorlagen (gemeinsame Einstellungen)", "cisco-tpl-card", "templates vorlage gemeinsame einstellungen cisco tasten softkeys", "Telefonvorlagen"],
+    ["Leitungstasten, BLF und Kurzwahl am Telefon", "cisco-btn-card", "phone button templates tasten besetztlampe zielwahl", "Leitungsvorlagen"],
+    ["Softkeys (Tasten im Display)", "cisco-sk-card", "softkey templates bedienung tastenbelegung", "Bedienungsvorlagen"],
     ["Telefon-Konfiguration eines Telefons", "cisco-konfig-card", "cnf xml abweichung einzelnes telefon felder", "Telefon-Konfiguration"],
     ["Sprache der Telefone", "cisco-sprache-card", "deutsch englisch locale sprachpaket"],
     ["Telefon-Firmware", "cisco-fw-card", "aktualisieren software version loads hochladen update"],
@@ -41,7 +42,7 @@
     ["Faxnummern", "fax-card", "fax empfangen mail t38"],
     ["Fax-API", "faxapi-card", "fax api programm scanner dr-scan schlüssel schnittstelle", "Fax-API"],
     ["Empfangene und gesendete Faxe", "faxablage-card", "fax ablage pdf", "Faxe"],
-    ["KI-Empfang", "ki-card", "assistent sprachassistent openai gemini empfang türklingel nacht begrüßung"],
+    ["KI-Empfang und KI-Assistent", "ki-card", "assistent sprachassistent openai gemini empfang türklingel nacht begrüßung"],
     ["Wartemusik und Musik beim Halten", "queue-card", "moh halten musik hochladen", "Wartemusik"],
     ["Warteschlangen", "queue-card", "queue hotline agenten verteilung mitglieder"],
     ["Türöffner (Home Assistant)", "tuer-card", "tür öffnen türklingel klingel haustür schloss bold grandstream kamera softkey besucher freigeben *5", "Türöffner"],
@@ -136,7 +137,7 @@
       liste.push({ titel: t, karte, worte: "", ziel: t });
     }
     if (window.CISCO_FELDER?.katalog) for (const f of CISCO_FELDER.katalog())
-      liste.push({ titel: T(f.titel), karte: "cisco-tpl-card", worte: `cisco telefon ${f.gruppe} ${f.name} ${f.titel}`, ziel: T("Templates"), feld: f.gruppe });
+      liste.push({ titel: T(f.titel), karte: "cisco-tpl-card", worte: `cisco telefon ${f.gruppe} ${f.name} ${f.titel}`, ziel: T("Telefonvorlagen"), feld: f.gruppe });
     // was es hier nicht gibt (z. B. ohne Dienste-Agent), nicht anbieten; ausgeschaltete Module schon
     return liste.filter(e => tab(e.karte) && (modulAus(e.karte) || !(document.getElementById(e.karte).hidden || knopfWeg(e.karte))));
   }
@@ -208,7 +209,7 @@
     ul.replaceChildren(...(funde.length ? funde.map((e, i) => {
       const li = document.createElement("li"), s = document.createElement("small");
       li.dataset.i = i; li.setAttribute("role", "option"); li.textContent = e.titel;
-      s.textContent = "Tab " + tab(e.karte).dataset.label + (e.feld ? ` › ${"Template oder Telefon-Konfiguration"} › ${e.feld}` : "") + (modulAus(e.karte) ? " · Modul ausgeschaltet" : "");
+      s.textContent = "Tab " + tab(e.karte).dataset.label + (e.feld ? ` › ${"Telefonvorlage oder Telefon-Konfiguration"} › ${e.feld}` : "") + (modulAus(e.karte) ? " · Modul ausgeschaltet" : "");
       li.append(s);
       return li;
     }) : [Object.assign(document.createElement("li"), { className: "leer", textContent: "Nichts gefunden. Versuch es mit einem anderen Wort." })]));

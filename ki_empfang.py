@@ -1,4 +1,4 @@
-"""KI-Empfang: Ablauf je Anruf (nur ohne CME). Läuft wie halten.py in telrise, hört über ARI (App ki-empfang) mit.
+"""KI-Empfang und KI-Assistent (eine Person): Ablauf je Anruf (nur ohne CME). Läuft wie halten.py in telrise, hört über ARI (App ki-empfang) mit.
 
 Die Regeln stehen im Code, nicht im Modell: Liste und Nacht entscheidet telrise vor dem Agenten (ki_regeln), die
 Werkzeuge des Agenten (verfuegbar, zu_hause, handy, nachricht) prüft telrise und führt sie über den Wählplan aus
@@ -29,6 +29,7 @@ class Sitzung:
     def __init__(self, kanal: str, modus: str):
         self.kanal, self.modus = kanal, modus
         self.umgeleitet = ""                    # Anschluss, der hierher umgeleitet hat (KI_UMGELEITET)
+        self.assistent = ""                     # Anschluss der Person, deren KI-Assistent spricht; leer = KI-Empfang
         self.regel: dict | None = None          # eigene Regel dieses Anrufers (ki_regeln.anrufer_regel)
         self.lock = threading.RLock()
         self.bruecke = None
@@ -133,12 +134,13 @@ class KiEmpfang:
             log(f"{kid}: rueckfall aus")
             self.ari.continue_(kid, KONTEXT, "rueckfall")
             return
-        regel = ki_regeln.anrufer_regel(e, von)
+        regel, nr, um = ki_regeln.anrufer_regel(e, von), self._variable(kid, "KI_PERSON"), self._variable(kid, "KI_UMGELEITET")
+        eigen = None if regel else ki_regeln.mit_person(e, nr)       # KI-Assistent dieser Person, sonst KI-Empfang
+        e = eigen or e
         d = ki_regeln.entscheiden(e, von, self.uhr())
         if regel and d.art == "nacht" and regel["nachts"]:
             d = ki_regeln.Entscheidung("normal", None, None)
         e = ki_regeln.mit_regel(e, regel)
-        um = self._umgeleitet(kid)
         if d.art == "liste" and not regel:
             self._liste(kid, e, d, um)
             return
@@ -146,23 +148,26 @@ class KiEmpfang:
             voll = sum(1 for s in self._sitzungen.values() if s.zaehlt) >= int(e.get("gleichzeitig", 2))
             if not voll:
                 s = self._sitzungen[kid] = Sitzung(kid, "normal" if d.art == "liste" else d.art)
-                s.regel, s.umgeleitet = regel, um
+                s.regel, s.umgeleitet, s.assistent = regel, um, nr if eigen else ""
+                if eigen and um == nr:          # umgeleitet: gleich Nachricht oder Handy, ohne zu_hause zu versuchen
+                    s.nicht_verfuegbar.add(e["personen"][0]["name"])
         if voll:
             log(f"{kid}: rueckfall voll")
             self.ari.continue_(kid, KONTEXT, "rueckfall")
             return
-        log(f"{kid}: {d.art}{' mit eigener Regel' if regel else ''}")
+        log(f"{kid}: {d.art}{' mit eigener Regel' if regel else ' als KI-Assistent' if eigen else ''}")
         try:
-            self._agent(s, e, von)
+            self._agent(s, e, von, nr)
         except Exception as x:  # noqa: BLE001
             log(f"{kid}: rueckfall agent ({type(x).__name__})")
             self._aufraeumen(s, None)
             self.ari.continue_(kid, KONTEXT, "rueckfall")
 
-    def _umgeleitet(self, kid: str) -> str:
-        """Anschluss, der seine Anrufe hierher umgeleitet hat: Dort ist niemand am Tischtelefon, es geht gleich ans Handy"""
+    def _variable(self, kid: str, name: str) -> str:
+        """Aus dem Wählplan: KI_PERSON = Anschluss, dessen KI-Assistent gemeint ist; KI_UMGELEITET = Anschluss, der seine Anrufe
+        hierher umgeleitet hat (dort ist niemand am Tischtelefon, es geht gleich ans Handy)"""
         try:
-            return self.ari.lesen(kid, "KI_UMGELEITET") or ""
+            return self.ari.lesen(kid, name) or ""
         except Exception:  # noqa: BLE001 – ARI: 404, wenn nicht gesetzt
             return ""
 
@@ -197,23 +202,19 @@ class KiEmpfang:
         if w:
             self.ari.continue_(w[0], KONTEXT, "weiter", w[1])
 
-    def _agent(self, s: Sitzung, e: dict, von: str) -> None:
+    def _agent(self, s: Sitzung, e: dict, von: str, nr: str) -> None:
         b = self.bruecke()
         s.bruecke = b
         b.werkzeug = lambda d: self._werkzeug_faden(s, d)
         b.beendet = lambda grund: self._agent_weg(s, grund)
         personen = [p["name"] for p in e.get("personen", ())]
-        vorwahl = ""
-        try:
-            nr = self.ari.lesen(s.kanal, "KI_PERSON") or ""      # ki:<nr> im Wählplan: Anschluss der Person
-            vorwahl = next((p["name"] for p in e.get("personen", ()) if nr and p.get("anschluss") == nr), "")
-        except Exception:  # noqa: BLE001
-            pass
+        vorwahl = next((p["name"] for p in e.get("personen", ()) if nr and p.get("anschluss") == nr), "")
         try:
             from_name = self.name(von) or ""
         except Exception:  # noqa: BLE001
             from_name = ""
-        b.starten({"modus": s.modus, "from": von, "fromName": from_name, "person": vorwahl, "personen": ",".join(personen)},
+        b.starten({"modus": s.modus, "from": von, "fromName": from_name, "person": vorwahl, "personen": ",".join(personen),
+                   "art": "assistent" if s.assistent else "empfang", "umgeleitet": "1" if s.assistent and s.assistent == s.umgeleitet else ""},
                   {"modell": e.get("modell", "openai"), "modell_id": e.get("modell_id", ""), "stimme": e.get("stimme", ""),
                    "schluessel": self.einstellung.schluessel(e.get("modell", "openai")) or "",
                    "anweisung": e.get("anweisung", ""), "begruessung": e.get("begruessung", "")})
@@ -274,6 +275,7 @@ class KiEmpfang:
             if s.offen or s.draussen:
                 return antwort(False, grund="beschaeftigt")
             e = ki_regeln.mit_regel(self.einstellung.einstellung(), s.regel)
+            e = ki_regeln.mit_person(e, s.assistent) or e
             p = ki_regeln.person(e, args.get("person"))
             if not p:
                 return antwort(False, grund="unbekannte_person")

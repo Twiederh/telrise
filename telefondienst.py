@@ -16,6 +16,8 @@ import threading
 import time
 from pathlib import Path
 
+from flask import has_request_context, request
+
 import traefik_dyn
 
 PORT = int(os.environ.get("TELRISE_PHONE_PORT") or "8081")
@@ -66,12 +68,13 @@ class NurTelefone:
         return [b"Nicht gefunden"]
 
 
-def geraet_zu(ip: str, adr: dict[str, str], cisco: set[str]) -> str | None:
-    """Name des Cisco-Geräts, das Kamailio unter dieser Adresse kennt. Schlüssel mit @ und Geräte an einem Standort
-    (st<id>/…) zählen nicht: Dieselbe LAN-Adresse kann es dort noch einmal geben."""
+def geraet_zu(ip: str, adr: dict[str, str], cisco: set[str], standort: int | None = None) -> str | None:
+    """Name des Cisco-Geräts, das Kamailio unter dieser Adresse kennt. Schlüssel mit @ zählen nicht, Geräte an einem Standort
+    (st<id>/…) nur für Anfragen von dort (cisco_standort.py): Dieselbe LAN-Adresse kann es mehrmals geben."""
+    vor = f"st{standort}/" if standort is not None else ""
     klein = {n.lower(): n for n in cisco}                   # Kamailio führt die Namen in adr klein geschrieben
     for name, wert in adr.items():
-        if name.lower() in klein and "/" not in wert and wert.rpartition(":")[0] == ip:
+        if name.lower() in klein and wert.rpartition(":")[0] == vor + ip:
             return klein[name.lower()]
     return None
 
@@ -102,7 +105,7 @@ def register(app, db, demo: bool) -> None:
             name = next(iter(geraete), None)
         else:
             try:
-                name = geraet_zu(ip, adressen(), set(geraete))
+                name = geraet_zu(ip, adressen(), set(geraete), request.environ.get("telrise.standort") if has_request_context() else None)
             except OSError:
                 return None, []
         if name is None:

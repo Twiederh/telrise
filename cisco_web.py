@@ -408,7 +408,7 @@ def register(app, an) -> dict:
         return t
 
     def telefonsprache(name: str) -> str:
-        """Menüsprache eines Telefons als Kürzel (Template, sonst die gemeinsame) für die Seiten am Display"""
+        """Menüsprache eines Telefons als Kürzel (Telefonvorlage, sonst die gemeinsame) für die Seiten am Display"""
         doc = db.get("cisco", {})
         c = (app.config["PHONEAPP_MOBILE"]["mobiles"]().get(name) or {}).get("cisco") or {}
         t = next((t for t in doc.get("templates", []) if t["id"] == c.get("template")), {})
@@ -516,7 +516,7 @@ def register(app, an) -> dict:
         return danach
 
     def pruefen_mit_template(m: dict, name: str, number: str, cisco) -> dict:
-        """pruefen() plus Template: angegebenes, sonst das bisherige des Geräts, sonst der Standard des Modells"""
+        """pruefen() plus Telefonvorlage: angegebene, sonst die bisherige des Geräts, sonst der Standard des Modells"""
         neu = pruefen(m, name, number, cisco)
         alt = next((v.get("cisco") for k, v in m.items() if k.lower() == name.lower()), None)
         tid = cisco_templates.waehlen(db.get("cisco", {}), cisco, neu["modell"], alt)
@@ -532,18 +532,23 @@ def register(app, an) -> dict:
     app.config["CISCO_NEU"] = neu
     app.config["CISCO_DATEIEN_NEU"] = dateien_neu
     def tasten_frei(c: dict) -> int:
-        """Tasten, die nach Leitungen und Phone-Button-Template für die Kurzwahlen des Telefons bleiben"""
-        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c["mac"])
+        """Tasten, die nach Leitungen und Leitungsvorlage für die Kurzwahlen des Telefons bleiben"""
+        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c)
         return 0 if tpl else cisco_geraete.TASTEN - max(1, len(c.get("leitungen") or []))
 
     def tasten_belegung(c: dict, eintraege: list[dict]) -> list[dict] | None:
-        """BLF- und Kurzwahltasten des Phone-Button-Templates mit ihrer Belegung am Telefon; None ohne Template"""
-        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c["mac"])
+        """BLF- und Kurzwahltasten der Leitungsvorlage mit ihrer Belegung am Telefon; None ohne Leitungsvorlage"""
+        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c)
         if not tpl:
             return None
-        ist = dict(cisco_geraete.tastenplan(tpl, 1, eintraege)[1])
-        return [{"taste": i, "art": t["art"], "number": ist.get(i, {}).get("number", ""), "label": ist.get(i, {}).get("label", "")}
-                for i, t in enumerate(tpl, 1) if t["art"] not in ("leitung", "tuer", "leer")]
+        ist = cisco_geraete.kurzwahl_verteilen(tpl, cisco_geraete.am_telefon(eintraege))[0]
+        return [{"taste": i, "art": ist.get(i, {}).get("art") or art or "kurzwahl", "number": ist.get(i, {}).get("number", ""),
+                 "label": ist.get(i, {}).get("label", ""), "frei": not art} for i, art in cisco_geraete.freie_tasten(tpl).items()]
+
+    def ohne_platz(c: dict, eintraege: list[dict]) -> list[dict]:
+        """Einträge, für die mit der jetzigen Leitungsvorlage keine Taste bleibt: Sie bleiben gespeichert"""
+        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c)
+        return cisco_geraete.kurzwahl_verteilen(tpl, cisco_geraete.am_telefon(eintraege))[1] if tpl else []
 
     def modul_belegung(c: dict, eintraege: list[dict]) -> list[dict]:
         """Alle Tasten der Beistellmodule mit ihrer Belegung ("modul" = wievieltes Modul)"""
@@ -561,7 +566,8 @@ def register(app, an) -> dict:
         """8845/88xx mit ihren Kurzwahltasten, im Format der Pools der CME (Tab Telefonbuch)"""
         kw = db.get("cisco", {}).get("kurzwahl", {})
         return [{"tag": n, "desc": n, "type": cisco_geraete.typ(g["cisco"]),
-                 "lines": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []], "speed": [k for k in kw.get(g["cisco"]["mac"], []) if (k.get("taste") or 0) <= cisco_geraete.TASTEN],
+                 "lines": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []], "speed": [{f: k[f] for f in ("number", "label", "art") if f in k} for k in cisco_geraete.am_telefon(kw.get(g["cisco"]["mac"]))],
+                 "ohne_platz": [k.get("label") or k["number"] for k in ohne_platz(g["cisco"], kw.get(g["cisco"]["mac"]))],
                  "modul": modul_belegung(g["cisco"], kw.get(g["cisco"]["mac"], [])),
                  "frei": tasten_frei(g["cisco"]), "tasten": tasten_belegung(g["cisco"], kw.get(g["cisco"]["mac"], []))}
                 for n, g in sorted(app.config["PHONEAPP_MOBILE"]["mobiles"]().items())
@@ -579,12 +585,16 @@ def register(app, an) -> dict:
             raise ValueError("Jede Taste geht nur einmal.")
         if any((k.get("taste") or 0) > cisco_geraete.TASTEN for k in eintraege):
             raise ValueError("Das Beistellmodul dieses Telefons hat sich geändert. Bitte die Seite neu laden.")
-        if t["tasten"] is not None:          # mit Template bestimmt es die Art, das Telefon nur Nummer und Beschriftung
-            arten = {x["taste"]: x["art"] for x in t["tasten"]}
+        if t["tasten"] is not None:          # die Art bestimmt die Leitungsvorlage, dahinter der Eintrag
+            arten = {x["taste"]: "" if x["frei"] else x["art"] for x in t["tasten"]}
             if any(k.get("taste") not in arten for k in eintraege):
-                raise ValueError("Das Phone-Button-Template dieses Telefons hat sich geändert. Bitte die Seite neu laden.")
-            eintraege = [{**{x: k[x] for x in ("taste", "number", "label")},
-                          **({} if arten[k["taste"]] == "kurzwahl" else {"art": arten[k["taste"]]})} for k in eintraege]
+                raise ValueError("Die Leitungsvorlage dieses Telefons hat sich geändert. Bitte die Seite neu laden.")
+            if len({k["taste"] for k in eintraege}) != len(eintraege):
+                raise ValueError("Jede Taste geht nur einmal.")
+            platz = {taste: i for i, taste in enumerate(arten, 1)}
+            eintraege = [{"platz": platz[k["taste"]], "number": k["number"], "label": k["label"],
+                          **({} if art == "kurzwahl" else {"art": art})}
+                         for k in eintraege for art in [arten[k["taste"]] or k.get("art") or "kurzwahl"]]
         elif len(eintraege) > t["frei"]:
             raise ValueError(f"An {name} sind nur {t['frei']} Tasten frei.")
         eintraege = eintraege + auf
@@ -595,6 +605,8 @@ def register(app, an) -> dict:
         with sperre:
             doc = db.get("cisco", {})
             kw = doc.setdefault("kurzwahl", {})
+            if t["tasten"] is not None:      # was gerade keine Taste hat, ist im Formular nicht zu sehen und bleibt
+                eintraege = eintraege + ohne_platz(app.config["PHONEAPP_MOBILE"]["mobiles"]()[name]["cisco"], kw.get(mac, []))
             kw[mac] = eintraege
             if not eintraege:
                 del kw[mac]
@@ -653,9 +665,9 @@ def register(app, an) -> dict:
 
     @app.put("/api/cisco/mac/<name>")
     def cisco_mac(name):
-        """{"mac": "…", "typ": "8865" (freiwillig)}: anderes Telefon oder Tippfehler. Nummern, Template, Tasten,
+        """{"mac": "…", "typ": "8865" (freiwillig)}: anderes Telefon oder Tippfehler. Nummern, Telefonvorlage, Tasten,
         Kurzwahlen und Abweichungen ziehen mit um; wechselt die Baureihe (8845 → 6901), passen sie nicht mehr: Dann gilt das
-        Standard-Template der neuen, nur die Hauptnummer bleibt. ATA und WebexBoard wechseln die Reihe nicht. Das Gerät bekommt ein neues Kennwort: Das bisherige Telefon behält seine
+        Standard-Telefonvorlage der neuen, nur die Hauptnummer bleibt. ATA und WebexBoard wechseln die Reihe nicht. Das Gerät bekommt ein neues Kennwort: Das bisherige Telefon behält seine
         letzte Datei und meldete sich sonst weiter unter dem gleichen Namen an. Ein ATA wechselt mit beiden Ports."""
         d = request.get_json(force=True) or {}
         mit = []
@@ -831,6 +843,7 @@ def register(app, an) -> dict:
     def cisco_gesehen():
         ordner = cisco_dir() / "gesehen"
         weg = angelegt() | ausgeblendet()
+        orte = {s["id"]: s["name"] for s in an.daten().standorte}
         aus = []
         try:
             dateien = sorted(ordner.glob("*.json"))
@@ -852,7 +865,9 @@ def register(app, an) -> dict:
                 continue
             typ = str(j.get("typ", ""))
             unterstuetzt = any(typ in t for t in cisco_geraete.REIHEN.values())
-            aus.append({"mac": mac, "datei": str(j.get("datei", ""))[:80], "adresse": str(j.get("adresse", ""))[:64],
+            sid, adresse = cisco_standort.standort_von(j.get("adresse")), str(j.get("adresse", ""))[:64]
+            aus.append({"mac": mac, "datei": str(j.get("datei", ""))[:80], "adresse": adresse if sid is None else adresse.partition("/")[2],
+                        "standort": "" if sid is None else orte.get(sid, ""),
                         "weg": str(j.get("weg", ""))[:16], "zeit": zeit, "typ": typ if unterstuetzt else "",
                         "modell_text": str(j.get("modell_text", ""))[:60] if typ else ""})
         return jsonify(aus)
@@ -934,7 +949,7 @@ def register(app, an) -> dict:
 
     @app.get("/api/cisco")
     def cisco_uebersicht():
-        return jsonify(ok=True, erkannt=erkannt(), **uebersicht())
+        return jsonify(ok=True, erkannt=erkannt(), standorte=app.config["CISCO_STANDORTE"](), **uebersicht())
 
     @app.put("/api/cisco/verwalterkennwort")
     def cisco_verwalterkennwort():
@@ -1014,6 +1029,9 @@ def register(app, an) -> dict:
     cisco_medien.register(app, {"db": db, "sperre": sperre, "dateien_neu": dateien_neu, "firmware": firmware,
                                 "umgebung": umgebung, "anzeige_fn": anzeige_fn, "neustarten": neustarten,
                                 "uebersicht": uebersicht, "mobil": mobil})
+
+    import cisco_standort           # Cisco-Telefone an Standorten mit Standort-Proxy
+    cisco_standort.register(app, an, {"umgebung": umgebung, "anzeige_fn": anzeige_fn, "cisco_dir": cisco_dir})
 
     def schleife() -> None:
         while True:

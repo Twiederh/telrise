@@ -1,6 +1,6 @@
 """Cisco-Telefone ohne CME: Geräte anlegen, übernehmen, Neustart, gesehene Geräte (cisco_web.py).
 Start: tests/run.sh test_cisco_web"""
-import contextlib, io, json, os, socket, sys, tempfile, threading
+import contextlib, io, json, os, socket, sys, tempfile, threading, time
 from pathlib import Path
 d = tempfile.mkdtemp()
 os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
@@ -172,7 +172,7 @@ s, j = api("post", "/api/phoneapp/mobiles", json={"name": "LABohne", "dn": "21",
 check(s == 400 and j["error"] == "Bitte das Modell wählen.", f"ohne Modell {j}")
 s, j = api("get", "/api/cisco/gesehen")
 check([x["mac"] for x in j] == ["112233445566"], f"gesehen ohne angelegte: {j}")
-check(set(j[0]) == {"mac", "datei", "adresse", "weg", "zeit", "typ", "modell_text"}, "Felder")
+check(set(j[0]) == {"mac", "datei", "adresse", "weg", "zeit", "typ", "modell_text", "standort"}, "Felder")
 s, _ = api("post", "/api/cisco/gesehen/11:22:33:44:55:66/ausblenden", json={})
 check(s == 200, "ausgeblendet")
 s, j = api("get", "/api/cisco/gesehen")
@@ -342,6 +342,11 @@ check(m.startswith("NOTIFY sip:21@anlage.test SIP/2.0") and "Event: service-cont
 check(ag.neustart("TEL") is False, "Agent.neustart: 480 -> False")
 check(ag.neustart("unbekannt") is False, "Agent.neustart: unbekanntes Gerät -> False")
 t.join(2)
+# Nummer geändert, Gerät noch unter der alten angemeldet: dorthin; abgelaufene Anmeldung: neue Nummer
+ag.app_devices["tel"] = {"name": "TEL", "number": "20", "time": time.time(), "expires": 3600}
+check(ag._angemeldete_nummer("TEL") == "20", "Neustart geht an die angemeldete Nummer")
+ag.app_devices["tel"]["time"] -= 4000
+check(ag._angemeldete_nummer("TEL") == "21" and ag._angemeldete_nummer("unbekannt") == "", "sonst an die eingetragene")
 
 # --- Hochladen (Task 6) ---
 import struct

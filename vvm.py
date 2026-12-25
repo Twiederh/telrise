@@ -328,6 +328,8 @@ def register(app, router, demo: bool, ctx: dict) -> None:
         m = find(box, mid) if RE_ID.match(mid) else None
         if not m:
             return box_menu(box, AT("Nachricht nicht mehr vorhanden"))
+        if request.environ.get("telrise.standort") is not None:     # der Ton käme von hier direkt ans Telefon, nicht durch den Tunnel
+            return msg_page(box, m, AT("Zum Abhören *98 wählen"))
         wav = ctx["msg_path"](box, m["folder"], m["file"]).with_suffix(".wav") if anlage \
             else spool / "default" / mbid(box) / m["folder"] / (m["file"] + ".wav")
         if not wav.exists():

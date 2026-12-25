@@ -576,6 +576,15 @@ class Agent:
         return self._an_geraet(geraet, "NOTIFY", ["Event: service-control", "Subscription-State: active",
                                                   "Content-Type: text/plain"], body)
 
+    def _angemeldete_nummer(self, geraet: str) -> str:
+        """Nummer, unter der Kamailio das Gerät kennt. Nach einer Nummernänderung ist das bis zum Neustart die alte,
+        unter der neuen fände Kamailio es nicht und der Neustart käme nie an (25.12.)."""
+        if not (konto := self.credentials(geraet)):
+            return ""
+        da = self.app_devices.get(geraet.lower()) or {}
+        gilt = da.get("expires") and da.get("time", 0) + da["expires"] > time.time()
+        return str((gilt and da.get("number")) or konto.get("number", "")).strip()
+
     def _anmelde_call_id(self, geraet: str) -> str:
         """Call-ID der laufenden Anmeldung eines Tischtelefons aus Kamailio (RPC), "" wenn nicht zu ermitteln"""
         import sip_trace_web
@@ -583,7 +592,7 @@ class Agent:
         try:
             rpc = sip_trace_web.kamailio_rpc(standort_status.rpc_url())
             adr = str(rpc("htable.get", "adr", geraet.lower())["item"]["value"]).rpartition("/")[2]
-            nummer = str((self.credentials(geraet) or {}).get("number", "")).strip()
+            nummer = self._angemeldete_nummer(geraet)
             kontakte = [c["Contact"] for c in rpc("ul.lookup", "location", nummer)["Contacts"]]
             passend = [c for c in kontakte if re.search(rf"[:@]{re.escape(adr)}(;|$)", str(c["Address"]))
                        or re.search(rf"[:@]{re.escape(adr)}(;|$)", str(c.get("Received", "")))]
@@ -606,7 +615,7 @@ class Agent:
 
     def _an_geraet(self, geraet: str, methode: str, kopf: list[str], inhalt: str) -> bool:
         """Anfrage ohne Dialog an genau ein Tischtelefon (Kamailio, route NEUSTART). True bei 2xx."""
-        nummer = str((self.credentials(geraet) or {}).get("number", "")).strip()
+        nummer = self._angemeldete_nummer(geraet)
         if not nummer or ":" not in self.flexisip:
             return False
         ziel, _, zport = self.flexisip.rpartition(":")

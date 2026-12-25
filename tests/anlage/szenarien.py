@@ -3880,7 +3880,7 @@ def p7_notruf_vor_ort(lab):
 
 @scenario
 def p8_notbetrieb_grenzen(lab):
-    """Notbetrieb: nach draußen 503, an 22 (nur an der Zentrale) 503, unbekannte Quelle 503 (Anruf und Anmeldung),
+    """Notbetrieb: ins Ausland 403, an 22 (nur an der Zentrale) 503, unbekannte Quelle 503 (Anruf und Anmeldung),
     From einer fremden Nummer 403; Standardroute kurz weg: Proxy und rtpengine starten nicht neu"""
     s3, s1 = lab.phone("LABs3"), lab.phone("LABs1")
     unbekannt = Phone("LABs3", "21", "x", PROXY, DOMAIN, f"{STANDORT_NETZ}.20", 0, TONES["LABs3"], nur_von=PROXY[0])
@@ -3892,7 +3892,8 @@ def p8_notbetrieb_grenzen(lab):
 
     with notbetrieb():
         vorher = len(fritz_gesehen())
-        abgelehnt_proxy(s3.call("06111234567"), 503, "nach draußen")
+        abgelehnt_proxy(s1.call("0043123456789"), 403, "ins Ausland ohne Freigabe")
+        abgelehnt_proxy(s3.call("*98"), 503, "*98 (nur an der Zentrale)")
         abgelehnt_proxy(s3.call("22"), 503, "an 22 (nur an der Zentrale)")
         abgelehnt_proxy(unbekannt.call("41"), 503, "unbekannte Quelle")
         abgelehnt_proxy(s3.call("41", von="41"), 403, "From einer fremden Nummer")
@@ -3909,6 +3910,55 @@ def p8_notbetrieb_grenzen(lab):
     check(len(proxy_log("Neustart")) == neustarts, f"Neustart ohne Standardroute: {proxy_log('Neustart')[-2:]}")
     check(proxy_log("Standardroute fehlt"), "keine Meldung über die fehlende Standardroute")
     check(s1.register() == 200 and s1.letzte.header("server") == "Telrise-Server", "LABs1 nach der Routenpause nicht angemeldet")
+
+
+@scenario
+def p20_notbetrieb_leitung_vor_ort(lab):
+    """Notbetrieb: LABs1 (41) wählt hinaus und LABs3 (21, eigene Nummer an der Zentrale) über die Fritz!Box-Leitung,
+    die Fritz!Box ruft herein und 41 klingelt, auch nachdem die Anmeldung von Asterisk (120 s) abgelaufen ist; danach
+    klingelt ein Anruf wieder über die Zentrale, genau einmal"""
+    leitungen_anlegen()
+    lid = fritz_leitung()
+    warten(lambda: zustand(lid) == "angemeldet", f"Fritz!Box-Leitung: {zustand(lid)}", 130)
+    warten(lambda: (z := proxy_log("Leitung(en) vor Ort")) and "1 Leitung" in z[-1], "Proxy kennt die Leitung nicht", 100)
+    s1, s3 = lab.phone("LABs1"), lab.phone("LABs3")
+    # wie an der Zentrale: Bei „konto“ (Fritz!Box ab Werk) steht das Konto im From, die Box setzt ihre Nummer ein
+    ln = next(x for x in ruf("GET", "/api/anlage")["leitungen"] if x["id"] == lid)
+    absender = fritz_format(lid, einr.FRITZ_NR) if ln["absender"] == "from" else ln["benutzer"]
+
+    def herein(text):
+        fritz("Action: Originate\r\nChannel: PJSIP/fritz1@fritz1\r\nApplication: Echo\r\nAsync: true\r\n"
+              "Timeout: 20000\r\nCallerID: <01701234567>")
+        r = s1.wait_incoming(10)
+        check(r, f"{text}: 41 klingelt nicht")
+        check("01701234567" in r.invite.header("from") or "1701234567" in r.invite.header("from"),
+              f"{text}: Anrufer {r.invite.header('from')}")
+        check(not s1.wait_incoming(1), f"{text}: 41 klingelt zweimal")
+        r.answer()
+        echo(r, f"{text}: ")
+        return r
+
+    with notbetrieb():
+        for p, was in ((s1, "0301234567"), (s3, "06111234567")):
+            d = waehlen(p, was)
+            g = fritz_gesehen()[-1]
+            check(g[0] == was and g[1] == absender and g[3] == "fritz1", f"{p.device}: die Fritz!Box sieht {g}")
+            echo(d, f"{p.device} hinaus: ")
+            d.hangup()
+        r = herein("herein")
+        r.hangup()
+        time.sleep(135)                 # länger als die Anmeldung von Asterisk
+        for p in (s1, s3):
+            check(p.register() == 200, f"{p.device} im Notbetrieb nicht angemeldet")
+        r = herein("herein nach Ablauf der Anmeldung von Asterisk")
+        fritz("Action: Command\r\nCommand: channel request hangup all")
+        check(r.wait_state("ended", 5), "Auflegen der Fritz!Box kommt nicht an")
+        check(proxy_log(f"Leitung {lid} vor Ort angemeldet"), "Proxy hat die Leitung nicht angemeldet")
+    warten(lambda: s1.register() == 200 and s1.letzte.header("server") == "Telrise-Server", "LABs1 nicht zurück", 70)
+    warten(lambda: zustand(lid) == "angemeldet", f"Leitung danach: {zustand(lid)}", 130)
+    r = herein("wieder über die Zentrale")
+    proxy_von(r, "wieder über die Zentrale")
+    r.hangup()
 
 
 @scenario
@@ -4900,12 +4950,12 @@ def cisco_telefon(lab) -> Phone:
             time.sleep(1)
 
 
-def tftp_holen(name: str) -> bytes:
+def tftp_holen(name: str, host: str = "") -> bytes:
     """Datei per TFTP (Port 69 an HOST_IP, octet, Blöcke zu 512) holen; die Antwort muss von einem neuen Port kommen"""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.settimeout(3)
     try:
-        s.sendto(b"\0\1" + name.encode() + b"\0octet\0", (HOST_IP, 69))
+        s.sendto(b"\0\1" + name.encode() + b"\0octet\0", (host or HOST_IP, 69))
         daten, block = b"", 1
         while True:
             try:
@@ -4927,10 +4977,10 @@ def tftp_holen(name: str) -> bytes:
         s.close()
 
 
-def http_holen(name: str):
+def http_holen(name: str, host: str = ""):
     """(Status, Content-Type, HTTP-Version, Inhalt) von HTTP 6970"""
     try:
-        with urllib.request.urlopen(f"http://{HOST_IP}:6970/{name}", timeout=5) as a:
+        with urllib.request.urlopen(f"http://{host or HOST_IP}:6970/{name}", timeout=5) as a:
             return a.status, a.headers.get("Content-Type", ""), a.version, a.read()
     except urllib.error.HTTPError as e:
         return e.code, "", 0, b""
@@ -4974,6 +5024,63 @@ def z1_dateien(lab):
     warten(lambda: CISCO_UNBEKANNT in {x["mac"] for x in ruf("GET", "/api/cisco/gesehen")},
            "unbekannte MAC nicht unter gesehen", 15)
     check(CISCO[2] not in {x["mac"] for x in ruf("GET", "/api/cisco/gesehen")}, "angelegtes Gerät unter gesehen")
+
+
+@scenario
+def p21_cisco_am_standort(lab):
+    """Cisco-Telefon am Standort: Der Proxy liefert seine Datei per TFTP und HTTP mit sich selbst als Server, nur für
+    Anschlüsse des Standorts, meldet unbekannte Telefone, reicht Telefonbuch und Neustart durch und liefert ohne Tunnel weiter"""
+    proxy, name, mac, fremd = PROXY[0], "LABsc", "02CE00008841", "02CE00009941"
+    cisco_telefon(lab)                           # 21, gehört zur Zentrale
+    if name not in {g["name"] for g in ruf("GET", "/api/phoneapp/mobiles")["devices"]}:
+        ruf("POST", "/api/phoneapp/mobiles", {"name": name, "dn": "41", "art": "telefon", "cisco": {"modell": "8845", "mac": mac}})
+    DEVICES[name] = ("41", ruf("GET", f"/api/phoneapp/mobiles/{name}/zugang")["password"])
+    datei = f"SEP{mac}.cnf.xml"
+    warten(lambda: http_holen(datei, proxy)[0] == 200, f"{datei} nicht am Proxy", 100)
+    inhalt = http_holen(datei, proxy)[3]
+    check(tftp_holen(datei, proxy) == inhalt, "TFTP liefert einen anderen Inhalt als HTTP")
+    text = inhalt.decode("utf-8")
+    check(f"<processNodeName>{proxy}</processNodeName>" in text and "<sipPort>5060<" in text and "<port>5060<" in text
+          and HOST_IP not in text, "Server am Standort ist nicht der Proxy")
+    check(f"<authPassword>{DEVICES[name][1]}</authPassword>" in text, "Kennwort fehlt")
+    check(b"DIALTEMPLATE" in http_holen("dialplan.xml", proxy)[3], "dialplan.xml fehlt am Proxy")
+    check(http_holen("SIP_Germany/g3-tones.xml", proxy)[0] == 200, "Töne fehlen am Proxy")
+    check(http_holen(f"SEP{CISCO[2]}.cnf.xml", proxy)[0] == 404, "Telefondatei eines Anschlusses der Zentrale am Standort")
+    check(http_holen(".zugang", proxy)[0] == 404, "Token geliefert")
+    # unbekanntes Telefon: mit Standort in der Liste
+    http_holen(f"SEP{fremd}.cnf.xml", proxy)
+    warten(lambda: any(x["mac"] == fremd and x["standort"] == einr.STANDORT_NAME and "/" not in x["adresse"]
+                       for x in ruf("GET", "/api/cisco/gesehen")), "unbekanntes Telefon nicht gemeldet", 60)
+    st = [s for s in ruf("GET", "/api/cisco")["standorte"] if s["adresse"] == proxy]
+    check(st and st[0]["aktuell"] and CISCO[0] in {f["geraet"] for f in st[0]["fremd"]}, f"Standort in der Übersicht: {st}")
+    # Anmeldung über den Proxy, Neustart und eine Seite am Display
+    ende = time.time() + 45
+    while True:
+        try:
+            p = Phone(name, *DEVICES[name], PROXY, DOMAIN, f"{STANDORT_NETZ}.20", 0, 0x4A, nur_von=proxy)
+            p.app, p.kontakt_extra = "", ""
+            lab.phones.append(p)
+            check(p.register() == 200, f"{name} nicht angemeldet")
+            break
+        except Fehler:
+            if time.time() > ende:
+                raise
+            time.sleep(2)
+    r = ruf("POST", f"/api/cisco/neustart/{name}", {})
+    check(r.get("gesendet") is True, f"Neustart nicht zugestellt: {r}")
+    m = p.wait_notify(5, "service-control")
+    check(m and m.body.startswith("action=restart"), "kein Neustart am Telefon")
+
+    def seite():
+        s = socket.create_connection((proxy, 6970), 5, (f"{STANDORT_NETZ}.20", 0))
+        with s:
+            s.sendall(f"GET /ipphone/vvm HTTP/1.1\r\nHost: {proxy}:6970\r\nConnection: close\r\n\r\n".encode())
+            return b"".join(iter(lambda: s.recv(65536), b"")).decode("utf-8", "replace")
+    warten(lambda: "200" in seite()[:15] and "Kein angemeldetes Telefon" not in seite(), "Seite am Display erkennt das Telefon nicht", 40)
+    check(HOST_IP not in seite(), f"Seite zeigt auf die Zentrale: {seite()[:600]}")
+    with notbetrieb():
+        check(http_holen(datei, proxy)[3] == inhalt, "ohne Tunnel keine Telefondatei")
+        check(http_holen("ipphone/vvm", proxy)[0] == 502, "Seite am Display ohne Zentrale")
 
 
 @scenario

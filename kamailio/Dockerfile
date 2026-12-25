@@ -17,7 +17,7 @@ RUN apt-get update \
 COPY kamailio.cfg.template /usr/local/share/kamailio/kamailio.cfg.template
 COPY standort.cfg.template /usr/local/share/kamailio/standort.cfg.template
 COPY rand.cfg.template /usr/local/share/kamailio/rand.cfg.template
-COPY rand_tabellen.py /usr/local/bin/rand_tabellen.py
+COPY rand_tabellen.py standort_tabellen.py /usr/local/bin/
 COPY passwd2htable.py /usr/local/bin/passwd2htable.py
 COPY acme2pem.py /usr/local/bin/acme2pem.py
 COPY entrypoint.sh /usr/local/bin/kamailio-entrypoint

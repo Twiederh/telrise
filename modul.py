@@ -45,7 +45,7 @@ MODULE: dict[str, dict] = {
     "aufzeichnung": _modul("Aufzeichnung", True, 100, 0, "etwa 0,5 MB je Gesprächsminute"),
     "abschrift": _modul("Abschrift", True, 1500, 3000, "2 Prozessorkerne"),
     "cisco": _modul("Cisco-Telefone", True, 50, 50, "TFTP/HTTP für Cisco-Telefone im LAN (Ports 69, 6970)"),
-    "ki": _modul("KI-Empfang", True, 300, 400, "Ton der Gespräche mit dem Assistenten geht an OpenAI bzw. Google"),
+    "ki": _modul("KI-Empfang und KI-Assistent", True, 300, 400, "Ton der Gespräche mit dem Assistenten geht an OpenAI bzw. Google"),
     "videokonferenz": _modul("Videokonferenz", True, 800, 400, "Bild für alle Teilnehmer, 2 bis 4 Kerne je Raum (Quick Sync entlastet)"),
 }
 INTERN = tuple(k for k, m in MODULE.items() if not m["container"])

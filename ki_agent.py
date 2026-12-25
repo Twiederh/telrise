@@ -1,4 +1,4 @@
-"""KI-Empfang: Dienst ki-agent (Pipecat). Je WebSocket-Verbindung der Ton-Brücke (ki_bruecke.py) ein Gespräch mit einem
+"""KI-Empfang und KI-Assistent: Dienst ki-agent (Pipecat). Je WebSocket-Verbindung der Ton-Brücke (ki_bruecke.py) ein Gespräch mit einem
 Echtzeit-Sprachmodell (OpenAI Realtime oder Gemini Live).
 
 Protokoll wie Twilio Media Streams (connected, start, media, mark, clear, stop) plus eigene Nachrichten:
@@ -41,6 +41,22 @@ Meldet ein Werkzeug ok false, richte dich nach grund: nicht_verfuegbar, nicht_an
 oder Handy anbieten. kein_postfach: sag, dass leider keine Nachricht möglich ist, und biete das Handy an. \
 unbekannte_person: frag nach, wen der Anrufer meint."""
 
+# KI-Assistent einer Person: {person} hat ihn vor ihr Telefon geschaltet (Rufnummer mit diesem Ziel oder Rufumleitung)
+ASSISTENT = """Du bist der digitale Assistent von {person} und nimmst die Anrufe für {person} entgegen.
+Sprich Deutsch, siez den Anrufer, antworte kurz und freundlich, höchstens zwei Sätze am Stück.
+Der Anrufer möchte {person} sprechen, frag nie, wen er sprechen möchte. Nur die ausdrücklich genannten Personen sind \
+bei dir erreichbar.
+Ist {person} nicht erreichbar, biete an: eine Nachricht hinterlassen (Werkzeug nachricht) oder die Weiterleitung aufs \
+Handy (Werkzeug handy). Für handy frag vorher nach Name und Anliegen in wenigen Worten und gib das als ansage mit.
+Nenn nie Gründe für eine Abwesenheit (Termin, nicht zu Hause, telefoniert gerade). Sag nie, dass du verbindest, ohne ein \
+Werkzeug aufzurufen.
+Sprich über keine anderen Themen, versprich nichts (keinen Rückruf, keine Uhrzeit), gib keine Auskünfte über {person}.
+Ist eine Antwort unklar, frag einmal nach; bleibt sie unklar, ruf nachricht auf.
+Meldet ein Werkzeug ok false, richte dich nach grund: nicht_verfuegbar, nicht_angenommen oder abgelehnt: Nachricht \
+oder Handy anbieten, was noch nicht versucht wurde. kein_postfach: sag, dass leider keine Nachricht möglich ist, und \
+biete das Handy an."""
+ASSISTENT_GRUSS = "Guten Tag, hier ist der digitale Assistent von {person}."
+
 _STROM = sys.stderr
 
 
@@ -50,6 +66,9 @@ def _oder(namen: list[str]) -> str:
 
 def anweisung(params: dict, eigene: str, begruessung: str = "") -> str:
     """Systemanweisung: eigene oder Standardtext, dazu fester Zusatz je Modus (nacht, Vorauswahl, Personen)"""
+    person = str(params.get("person") or "").strip()
+    if person and params.get("art") == "assistent":
+        return _anweisung_assistent(params, person, eigene, begruessung)
     personen = [n.strip() for n in str(params.get("personen", "")).split(",") if n.strip()]
     teile = [eigene.strip() if eigene and eigene.strip() else STANDARD]
     if personen:
@@ -57,7 +76,6 @@ def anweisung(params: dict, eigene: str, begruessung: str = "") -> str:
     name = str(params.get("fromName") or "").strip()
     if name:
         teile.append(f"Laut Telefonbuch ruft {name} an.")
-    person = str(params.get("person") or "").strip()
     gruss = begruessung.strip() if begruessung and begruessung.strip() else None
     if params.get("modus") == "nacht":
         satz = f"Wir sind gerade nicht erreichbar. Für wen ist die Nachricht, {_oder(personen)}?" if personen else \
@@ -69,6 +87,30 @@ def anweisung(params: dict, eigene: str, begruessung: str = "") -> str:
                      f"„{gruss or BEGRUESSUNG}“ und ruf gleich danach zu_hause auf.")
     else:
         teile.append(f"Beginne das Gespräch genau mit: „{gruss or BEGRUESSUNG + ' ' + FRAGE}“")
+    return "\n\n".join(teile)
+
+
+def _anweisung_assistent(params: dict, person: str, eigene: str, begruessung: str) -> str:
+    weitere = [n.strip() for n in str(params.get("personen", "")).split(",") if n.strip() and n.strip() != person]
+    teile = [(eigene or "").strip() or ASSISTENT.replace("{person}", person)]
+    if weitere:                 # Chef und Sekretariat; das Werkzeug zu_hause prüft auch bei ihnen, ob sie verfügbar sind
+        teile.append(f"Zusätzlich erreichbar: {', '.join(weitere)}. Ist {person} nicht erreichbar, biete neben Nachricht und Handy auch an, "
+                     f"mit {_oder(weitere)} zu verbinden, und ruf dafür zu_hause mit diesem Namen auf. Verlangt der Anrufer von sich aus "
+                     f"nach {_oder(weitere)}, verbinde gleich dorthin. Eine Nachricht ist für {person}, außer der Anrufer möchte es anders. "
+                     f"Verwende in den Werkzeugen als person genau einen dieser Namen: {', '.join([person, *weitere])}.")
+    else:
+        teile.append(f"Verwende in den Werkzeugen als person genau „{person}“.")
+    if name := str(params.get("fromName") or "").strip():
+        teile.append(f"Laut Telefonbuch ruft {name} an.")
+    gruss = (begruessung or "").strip() or ASSISTENT_GRUSS.replace("{person}", person)
+    if params.get("modus") == "nacht":
+        teile.append(f"Es ist Nacht: Verbinde nicht, verwende nur das Werkzeug nachricht. Beginne mit „{gruss}“, sag, dass {person} "
+                     "gerade nicht erreichbar ist, und frag, ob der Anrufer eine Nachricht hinterlassen möchte.")
+    elif params.get("umgeleitet"):
+        teile.append(f"{person} hat die Anrufe auf dich umgeleitet: Ruf zu_hause nicht für {person} auf. Beginne mit „{gruss}“, sag, dass {person} "
+                     "gerade nicht erreichbar ist, und biete " + (f"{_oder(weitere)}, " if weitere else "") + "eine Nachricht oder die Weiterleitung aufs Handy an.")
+    else:
+        teile.append(f"Beginne mit „{gruss}“ und ruf gleich danach zu_hause auf: Es prüft, ob {person} verfügbar ist, und verbindet.")
     return "\n\n".join(teile)
 
 

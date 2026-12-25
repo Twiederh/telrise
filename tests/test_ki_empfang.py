@@ -486,6 +486,36 @@ def test_register_nur_mit_ari():
     k.ari.schliessen()
 
 
+def test_assistent():
+    """KI_PERSON: Assistent dieser Person mit eigenem Text und nur ihr; Nummern der Liste für andere gelten dort nicht"""
+    pers = [{**E["personen"][0], "begruessung": "Büro Thomas.", "anweisung": "Kurz."}, E["personen"][1]]
+    k, ari = bauen({**E, "personen": pers})
+    ari.vars[("k1", "KI_PERSON")] = "21"
+    anruf(k)
+    par, konf = k.made[0].start
+    check(par["art"] == "assistent" and par["personen"] == "Thomas" and par["umgeleitet"] == "", f"Assistent {par}")
+    check(konf["begruessung"] == "Büro Thomas." and konf["anweisung"] == "Kurz.", f"eigene Texte {konf}")
+    check(wz(k, "nachricht", person="Petra")["grund"] == "unbekannte_person", "nur die eigene Person")
+    k, ari = bauen({**E, "personen": [{**pers[0], "weitere": ["22"]}, pers[1]]})
+    ari.vars[("k1", "KI_PERSON")] = ari.vars[("k1", "KI_UMGELEITET")] = "21"
+    anruf(k)
+    check(k.made[0].start[0]["personen"] == "Thomas,Petra" and k.made[0].start[0]["person"] == "Thomas", "zusätzlich erreichbar")
+    check(wz(k, "zu_hause", person="Thomas")["grund"] == "nicht_verfuegbar", "umgeleitet: Thomas nicht")
+    check(wz(k, "zu_hause", person="Petra") is None and ari.letztes("continue")[4]["KI_NR"] == "22", "Petra klingelt")
+    k, ari = bauen()
+    ari.vars[("k1", "KI_PERSON")] = "22"
+    anruf(k, von="+491701234567")                  # steht in der Liste, aber für Thomas
+    check(len(k.made) == 1 and k.made[0].start[1]["begruessung"] == "", "Liste einer anderen Person gilt nicht, Text des Empfangs auch nicht")
+    k, ari = bauen()
+    ari.vars[("k1", "KI_PERSON")] = ari.vars[("k1", "KI_UMGELEITET")] = "21"
+    anruf(k)
+    check(k.made[0].start[0]["umgeleitet"] == "1", "umgeleitet gemeldet")
+    check(wz(k, "handy", person="Thomas", ansage="Frau Müller") is None, "umgeleitet: gleich ans Handy")
+    k, ari = bauen()
+    anruf(k)
+    check(k.made[0].start[0]["art"] == "empfang" and k.made[0].start[0]["personen"] == "Thomas,Petra", "ohne Person: Empfang")
+
+
 def test_vorwahl_als_name():
     """ki:<nr> setzt KI_PERSON auf den Anschluss: der Agent bekommt den Namen der Person, unbekannt leer"""
     k, ari = bauen()

@@ -164,6 +164,24 @@ class Chat:
             return {"stand": stand, "nachrichten": [_dict(r) for r in zeilen],
                     "mehr": mehr, "zugestellt_an": absender}
 
+    def umnummerieren(self, alt: str, neu: str) -> None:
+        """Interne Nummer geändert: Verlauf mitnehmen. Jede Zeile bekommt einen neuen Stand, damit die Apps sie neu holen."""
+        a, n = praesenz.normal(alt), praesenz.normal(neu)
+        with self._lock:
+            self._c.execute("BEGIN IMMEDIATE")
+            try:
+                for r in self._c.execute("SELECT id FROM nachricht WHERE (von_art='nr' AND von=?) OR (an_art='nr' AND an=?) "
+                                         "ORDER BY id", (a, a)).fetchall():
+                    self._c.execute("UPDATE nachricht SET von=CASE WHEN von_art='nr' AND von=? THEN ? ELSE von END, "
+                                    "an=CASE WHEN an_art='nr' AND an=? THEN ? ELSE an END, stand=? WHERE id=?",
+                                    (a, n, a, n, self._neuer_stand(), r["id"]))
+                for spalte in ("nr", "mit"):
+                    self._c.execute(f"UPDATE OR REPLACE loeschung SET {spalte}=? WHERE {spalte}=?", (n, a))
+                self._c.execute("COMMIT")
+            except BaseException:
+                self._c.execute("ROLLBACK")
+                raise
+
     def gelesen(self, nr: str, mit: str, bis_id: int) -> list:
         n, m = praesenz.normal(nr), kennung(mit)
         with self._lock:

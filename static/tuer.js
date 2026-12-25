@@ -26,11 +26,11 @@
     karte.innerHTML = `<h2>Türöffner</h2><form class="body" autocomplete="off">
       <div class="hint">Wer mit der Türklingel spricht, gibt am Telefon die Tür frei. Cisco 88xx zeigen dafür nach dem Annehmen eine Seite mit dem Softkey
         „Tür öffnen“ und, wenn eingetragen, dem Bild der Kamera; sie steht im Gespräch auch unter „Dienste“. Eine feste Taste legst du im Tab
-        Cisco-Telefone als Art „Tür öffnen“ in ein Phone-Button-Template. Ohne Gespräch mit der Türklingel öffnet nichts davon.</div>
+        Cisco-Telefone als Art „Tür öffnen“ in eine Leitungsvorlage. Ohne Gespräch mit der Türklingel öffnet nichts davon.</div>
       ${T.map(tuer).join("") || '<div class="muted">Noch keine Tür.</div>'}
       <datalist id="tuer-ha">${E.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("")}</datalist>
       <div class="actions"><button class="small" type="button" data-neu="1">Tür hinzufügen</button></div>
-      <h3>Home Assistant</h3><div class="hint">Gilt auch für den KI-Empfang.</div>
+      <h3>Home Assistant</h3><div class="hint">Gilt auch für KI-Empfang und KI-Assistent.</div>
       <div class="row">${feld("ha_url", D.ha_url, "Adresse", 'placeholder="http://homeassistant.local:8123"')}
         ${feld("ha_token", "", "Langlebiger Zugangstoken", `type="password" autocomplete="new-password" placeholder="${D.ha_token ? "gesetzt, leer = unverändert" : ""}"`)}</div>
       <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form>
