@@ -126,7 +126,7 @@ def login(wer, wort, art="USERNAME_PASSWORD", **kw):
 class Jabber:
     """So wenig Client wie nötig, liest wie gloox Element für Element"""
 
-    def __init__(self, token, mech="CISCO-VTG-TOKEN", res="jabber_1", kontakte=True, zeigen=True, roh=False):
+    def __init__(self, token, mech="CISCO-VTG-TOKEN", res="jabber_1", kontakte=True, zeigen=True, roh=False, mdm=""):
         s = socket.create_connection(("127.0.0.1", d.chat_port), timeout=8)
         self.s, self.puffer, self.id = s, "", 0
         self.raus(self.KOPF)
@@ -141,12 +141,15 @@ class Jabber:
         if not self.ok:
             return
         self.raus(self.KOPF)
-        self.bis("</stream:features>")
+        self.merkmale = self.bis("</stream:features>")
+        if mdm:                                      # wie Jabber: gleich nach den Merkmalen, vor bind
+            self.raus("<enable xmlns='http://protocols.cisco.com/mdm:1'/>")
+            assert "<enabled" in self.bis("<enabled[^>]*/>")
         self.jid = self.iq("set", f"<bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><resource>{res}</resource></bind>").findtext(".//{*}jid")
         self.iq("set", "<session xmlns='urn:ietf:params:xml:ns:xmpp-session'/>")
         self.kontakte = {i.get("jid"): i for i in self.iq("get", "<query xmlns='jabber:iq:roster'/>").iter("{jabber:iq:roster}item")} if kontakte else {}
         if zeigen:
-            self.raus("<presence><priority>5</priority><c xmlns='http://jabber.org/protocol/caps' node='x' ver='y'/></presence>")
+            self.raus(f"<presence><priority>5</priority><c xmlns='http://jabber.org/protocol/caps' node='http://protocols.cisco.com/jabber?v=15.3.1&amp;p={mdm or chr(120)}' ver='y'/></presence>")
 
     KOPF = "<?xml version='1.0' ?><stream:stream to='example.net' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' xml:lang='en' version='1.0'>"
 
@@ -324,9 +327,67 @@ A2 = Jabber(vtg("x", token_fuer("Anna", "GeraetAnna12345")))
 check(A.suche(lambda e: e.tag.endswith("}error")) is not None and A2.nachricht(1) is None, "gleiche Ressource ersetzt die alte Verbindung")
 A = A2
 
+# Zweiter Rechner mit demselben Gerät: Verlauf, Kopien, gelesen (MDM)
+def mdm(j, art, s=4):
+    e = j.suche(lambda e: e.get("subtype") == "mdm:" + art, s)
+    return None if e is None else (e, e.find("{jabber:client}message"))
+c.post("/client/v1/chat/gelesen", json={"ext": "21", "mit": "23", "bis": C.stand})
+W = Jabber(vtg("x", token_fuer("Anna", "GeraetAnna12345")), res="jabber_77", mdm="win")
+check("<mdm xmlns=" in W.merkmale, "Abgleich angeboten")
+alles = []
+while (x := W.suche(lambda e: e.tag.endswith("}message"), 1.5)) is not None:
+    alles.append(x)
+texte = [x.findtext(".//{jabber:client}body") for x in alles if x.get("subtype") != "mdm:read"]
+check(texte == ["Grüße <b> & 😀", "an die App", "aus der App\nzweite Zeile", "verpasst"], "neues Jabber bekommt den Verlauf in der richtigen Reihenfolge")
+x = alles[0]; i = x.find("{jabber:client}message")
+check(x.get("subtype") == "mdm:sent" and x.get("from") == "anna@example.net" and x.get("to") == W.jid and i.get("from") == "anna@example.net/telrise"
+      and i.get("to") == "bea@example.net" and i.find("{urn:xmpp:delay}delay") is not None, "selbst Geschriebenes als Kopie")
+check([x.find("{jabber:client}message").get("to") for x in alles if x.get("subtype") == "mdm:read"] == ["carl@example.net"], "schon Gelesenes gilt als gelesen")
+A.raus("<message to='bea@example.net' type='chat'><body>vom Mac</body></message>")
+e, i = mdm(W, "sent")
+check(i.findtext("{jabber:client}body") == "vom Mac" and A.nachricht(1) is None, "am einen geschrieben, am anderen zu sehen")
+W.raus("<message to='bea@example.net' type='chat'><body>von Windows</body></message>")
+check(B.suche(lambda e: e.findtext("{jabber:client}body") == "von Windows") is not None and mdm(W, "sent", 1.5) is None, "nicht zurück an den, der schrieb")
+c.post("/client/v1/chat", json={"ext": "21", "an": "22", "text": "aus Annas App", "device": "AnnaApp"})
+check(mdm(W, "sent")[1].findtext("{jabber:client}body") == "aus Annas App", "in der App geschrieben, in Jabber zu sehen")
+c.post("/client/v1/chat", json={"ext": "23", "an": "21", "text": "neu", "device": "iPhone"})
+check(W.nachricht() is not None and A.nachricht() is not None, "beide bekommen Neues")
+c.post("/client/v1/chat/gelesen", json={"ext": "21", "mit": "23", "bis": C.stand})
+check(mdm(W, "read")[1].get("to") == "carl@example.net", "in der App gelesen")
+c.post("/client/v1/chat", json={"ext": "23", "an": "21", "text": "neu 2", "device": "iPhone"})
+W.nachricht()
+W.raus("<message to='carl@example.net' from='x' type='chat' subtype='mdm:read' uuid='u'><delay xmlns='urn:xmpp:delay' stamp='2026-12-25T10:00:00.000Z'/></message>")
+check(warten(lambda: C.abholen("21", 0)["nachrichten"][-1]["gelesen"]), "in Jabber gelesen")
+W.holen(0.5)
+W.s.close()
+check(warten(lambda: all(s.ressource != "jabber_77" for s in JC.sitzungen)), "Windows weg")
+W = Jabber(vtg("x", token_fuer("Anna", "GeraetAnna12345")), res="jabber_78", mdm="win")
+check(W.suche(lambda e: e.tag.endswith("}message"), 1.5) is None, "nach dem Neustart nichts doppelt")
+
+# Adressen draußen
+class Xmpp:
+    def an(self): return True
+    def wecken(self): pass
+    def ausgehend(self, nr, an_):
+        if an_.endswith("gesperrt.example"):
+            raise chat.ChatFehler("Diese Domain ist nicht erlaubt.")
+        return an_, "anna@telrise.example"
+app.config["XMPP"] = Xmpp()
+W.raus("<message to='echo\\40fremd.example@example.net' type='chat'><body>hallo draußen</body></message>")
+check(warten(lambda: C.abholen("21", 0)["nachrichten"][-1]["an"] == "echo@fremd.example"), "Adresse aus der Suche, eigene Domain angehängt")
+check(mdm(A, "sent", 1) is None and W.suche(lambda e: e.get("type") == "set" and e.find(".//{jabber:iq:roster}item").get("jid") == "echo@fremd.example") is not None, "Partner draußen steht in der Kontaktliste")
+C.senden("echo@fremd.example", "21", "zurück", "anna@telrise.example")
+app.config["CHAT_EREIGNIS"](["21"])
+check(W.nachricht().get("from") == "echo\\40fremd.example@example.net/telrise" and A.nachricht().get("from") == "echo@fremd.example/telrise", "Antwort in derselben Unterhaltung")
+f = lambda w: [e["id"] for e in jabber.fremder(app, "21", {"name": w})]  # noqa: E731
+check(f("Echo@Fremd.example") == ["echo@fremd.example"] and f("echo@fremd") == f("a@gesperrt.example") == f("echo") == f('"x"@a.example') == [], "Suche nach einer Adresse draußen")
+A.iq("set", "<query xmlns='jabber:iq:roster'><item jid='echo@fremd.example' subscription='remove'/></query>")
+W.s.close()
+del app.config["XMPP"]
+
 # Kontakte
 A.raus("<iq type='set' id='k1'><query xmlns='jabber:iq:roster'><item jid='Neu@Fremd.example' name='Neu &amp; fremd'><group>A&lt;B</group></item></query></iq>")
-p = A.suche(lambda e: e.get("type") == "set")
+p = A.suche(lambda e: e.get("type") == "set" and e.find(".//{jabber:iq:roster}item").get("jid") == "neu@fremd.example")
 check(p is not None and p.find(".//{jabber:iq:roster}item").get("subscription") == "none", "fremder Kontakt ohne Anwesenheit")
 A.iq("set", "<query xmlns='jabber:iq:roster'><item jid='24@example.net' subscription='remove'/></query>")
 liste = {i.get("jid"): i for i in A.iq("get", "<query xmlns='jabber:iq:roster'/>").iter("{jabber:iq:roster}item")}

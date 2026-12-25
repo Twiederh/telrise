@@ -19,6 +19,7 @@ MAX_TEXT = 2000
 VERSION = 1
 AUSGANG_STUNDEN = 24     # so lange wartet eine Nachricht nach draußen auf den Rand-Proxy
 PAPIERKORB_TAGE = 30
+VERLAUF_TAGE, VERLAUF_MAX = 30, 200     # so viel bekommt ein neues Jabber nachgeliefert
 
 
 class ChatFehler(ValueError):
@@ -202,15 +203,25 @@ class Chat:
             return [m] if rows else []
 
     # ---- Cisco Jabber (jabber_chat.py): jedes Gerät merkt sich die letzte Nachricht, die es bekommen hat ----
-    def merker(self, name: str, nr: str) -> int:
-        """id der letzten Nachricht an dieses Gerät; beim ersten Mal bekommt es nur, was noch kein Gerät hat"""
+    def merker(self, name: str, nr: str, alt: str = "", verlauf: bool = False) -> int:
+        """id der letzten Nachricht an dieses Gerät; beim ersten Mal bekommt es nur, was noch kein Gerät hat, mit verlauf
+        auch die letzten Nachrichten davor. alt: früherer Name des Geräts, dessen Stand weiter gilt"""
+        n = praesenz.normal(nr)
         with self._lock:
-            r = self._c.execute("SELECT wert FROM meta WHERE schluessel=?", ("jabber:" + name,)).fetchone()
-            if r:
-                return r["wert"]
+            for k in filter(None, (name, alt)):
+                r = self._c.execute("SELECT wert FROM meta WHERE schluessel=?", ("jabber:" + k,)).fetchone()
+                if r and k == name:
+                    return r["wert"]
+                if r:
+                    self._c.execute("INSERT INTO meta VALUES(?,?)", ("jabber:" + name, r["wert"]))
+                    return r["wert"]
             wert = self._c.execute(
                 "SELECT COALESCE((SELECT MIN(id)-1 FROM nachricht WHERE an=? AND zugestellt IS NULL), "
-                "(SELECT MAX(id) FROM nachricht), 0)", (praesenz.normal(nr),)).fetchone()[0]
+                "(SELECT MAX(id) FROM nachricht), 0)", (n,)).fetchone()[0]
+            if verlauf:
+                r = self._c.execute("SELECT MIN(id)-1 FROM (SELECT id FROM nachricht WHERE (von=? OR an=?) AND zeit>? ORDER BY id DESC LIMIT ?)",
+                                    (n, n, self.uhr() - VERLAUF_TAGE * 86400, VERLAUF_MAX)).fetchone()[0]
+                wert = wert if r is None else min(wert, r)
             self._c.execute("INSERT INTO meta VALUES(?,?)", ("jabber:" + name, wert))
             return wert
 
@@ -222,6 +233,30 @@ class Chat:
                 "SELECT * FROM nachricht WHERE an=? AND id>? AND gelesen IS NULL AND NOT EXISTS("
                 "SELECT 1 FROM loeschung l WHERE l.nr=? AND l.mit=nachricht.von AND nachricht.id<=MAX(l.weg_bis,l.korb_bis)) "
                 "ORDER BY id LIMIT ?", (n, int(ab), n, int(grenze)))]
+
+    def verlauf(self, nr: str, ab: int, grenze: int = 200) -> list:
+        """Wie offen(), dazu schon Gelesenes und was diese Nummer selbst geschrieben hat (Abgleich mehrerer Jabber)"""
+        n = praesenz.normal(nr)
+        with self._lock:
+            return [_dict(r) for r in self._c.execute(
+                "SELECT * FROM nachricht WHERE (an=? OR von=?) AND id>? AND NOT EXISTS("
+                "SELECT 1 FROM loeschung l WHERE l.nr=? AND l.mit=CASE WHEN nachricht.von=? THEN nachricht.an ELSE nachricht.von END "
+                "AND nachricht.id<=MAX(l.weg_bis,l.korb_bis)) ORDER BY id LIMIT ?", (n, n, int(ab), n, n, int(grenze)))]
+
+    def gelesen_seit(self, nr: str, seit: float) -> list:
+        """[(Absender, id, wann)]: bis wohin seit diesem Zeitpunkt gelesen wurde"""
+        with self._lock:
+            return [tuple(r) for r in self._c.execute("SELECT von, MAX(id), MAX(gelesen) FROM nachricht WHERE an=? AND gelesen>? GROUP BY von",
+                                                      (praesenz.normal(nr), seit))]
+
+    def draussen(self, nr: str) -> list:
+        """Adressen draußen, mit denen diese Nummer zuletzt geschrieben hat (nicht gelöschte Unterhaltungen)"""
+        n = praesenz.normal(nr)
+        with self._lock:
+            return [r[0] for r in self._c.execute(
+                "SELECT mit FROM (SELECT CASE WHEN von=? THEN an ELSE von END AS mit, MAX(id) AS id FROM nachricht "
+                "WHERE (von=? AND an_art='adr') OR (an=? AND von_art='adr') GROUP BY 1) u WHERE NOT EXISTS("
+                "SELECT 1 FROM loeschung l WHERE l.nr=? AND l.mit=u.mit AND u.id<=MAX(l.weg_bis,l.korb_bis)) ORDER BY id DESC LIMIT 50", (n, n, n, n))]
 
     def bekommen(self, name: str, nr: str, ids: list) -> list:
         """Das Gerät hat diese Nachrichten; liefert die Absender, für die das neu ist"""

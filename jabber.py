@@ -94,6 +94,20 @@ def suchen(eintraege: list[dict], args) -> list[dict]:
     return [e for e in eintraege if all(passt(e, k, w) for k, w in fragen)] if fragen else []
 
 
+def fremder(app, nr: str, args) -> list[dict]:
+    """Suche nach einer vollständigen Adresse draußen: ein Treffer, wenn die Nummer dorthin schreiben darf (Tab XMPP,
+    Domain-Regel). Ohne Treffer bietet Jabber für Windows zu einer eingetippten Adresse keinen Chat an."""
+    import chat
+    wert, x = (args.get("name") or "").strip().lower(), app.config.get("XMPP")
+    if not re.fullmatch(r"[^@\s<>\"/]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]+", wert) or not x or not x.an():
+        return []
+    try:
+        adr = x.ausgehend(normal(nr), wert)[0]
+    except chat.ChatFehler:
+        return []
+    return [{"id": adr, "userName": adr, "firstName": "", "lastName": adr, "displayName": adr, "phoneNumber": "", "email": adr, "directoryUri": adr}]
+
+
 def sammelabfrage(eintraege: list[dict], roh: bytes) -> list[dict] | None:
     """POST private/users: <users bulkSearch="userName|number|email|directoryUri|…">, je Wert ein Element. Leer = Jabber prüft
     nur Anmeldung und ob es die Abfrage gibt. None: nicht lesbar. Der gesuchte Wert steht in der Antwort so, wie Jabber ihn
@@ -397,11 +411,11 @@ def register(app, an) -> None:
             return xml(f"<clusterUser><result version=\"{VERSION}\" uri={quoteattr(basis() + '/user/' + quote(wer, safe='@'))} found=\"true\" />"
                        f"<homeCluster serversUri={quoteattr(basis() + '/servers')}>{escape(host())}</homeCluster></clusterUser>")
         if teile == ["users"]:
-            if pruefen(None) is None:
+            if (g := pruefen(None)) is None:
                 return nein()
             ab, hoechstens = (max(0, int(w)) if (w := request.args.get(k, "")).isdigit() and len(w) < 7 else s
                               for k, s in (("start", 0), ("max", 64)))
-            treffer = suchen(verzeichnis(an.db), request.args)
+            treffer = suchen(verzeichnis(an.db), request.args) or fremder(app, g[1]["number"], request.args)
             teil = treffer[ab:ab + min(hoechstens, 200)]
             return xml(f"<users uri={quoteattr(basis() + '/users')} version=\"{VERSION}\" start=\"{ab}\" requestedCount=\"{hoechstens}\" "
                        f"returnedCount=\"{len(teil)}\" totalCount=\"{len(treffer)}\">" + "".join(map(eintrag, teil)) + "</users>")

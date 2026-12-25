@@ -13,6 +13,8 @@ Es ist kein allgemeiner XMPP-Server: Nachrichten gehen in den Chat von Telrise (
 draußen wie bei den Apps), die Anwesenheit kommt aus der Besetztanzeige (praesenz.py), ergänzt um das, was jemand in seinem
 Jabber einstellt. Adresse eines Anschlusses ist die E-Mail-Adresse seines Benutzers, sonst <Nummer>@<Domain>.
 Kontaktliste und Ablage (jabber:iq:private) liegen je Nummer im Dokument „jabber-kontakte“.
+Mehrere Jabber einer Nummer (Mac und Windows) gleichen sich über „MDM“ von Cisco ab: Kopien selbst geschriebener Nachrichten
+(subtype „mdm:sent“, auch aus der App) und „gelesen“ (mdm:read). Empfangenes kommt wie ohne MDM, ein neues Jabber bekommt den Verlauf.
 Text und Adressen stehen nie im Protokoll.
 """
 from __future__ import annotations
@@ -51,7 +53,7 @@ VOR_ANMELDUNG_S, VOR_ANMELDUNG_MAX = 20, 32768
 ZEICHEN_MAX, TIEFE_MAX = 262144, 40        # eine Nachricht (stanza)
 PING_S, TOT_S = 120, 400
 KONTAKTE_MAX, ABLAGE_MAX = 500, 65536
-GRUPPE = "Kollegen"
+GRUPPE, GRUPPE_FREMD = "Kollegen", "Extern"
 
 NS_SOAP, NS_EPAS = "http://schemas.xmlsoap.org/soap/envelope/", "urn:cisco:epas:soap"
 NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
@@ -61,6 +63,7 @@ NS_ROSTER, NS_PRIVAT, NS_SPERRE = "jabber:iq:roster", "jabber:iq:private", "jabb
 NS_INFO, NS_ITEMS = "http://jabber.org/protocol/disco#info", "http://jabber.org/protocol/disco#items"
 NS_PING, NS_VCARD, NS_VERSION, NS_ZEIT = "urn:xmpp:ping", "vcard-temp", "jabber:iq:version", "urn:xmpp:time"
 NS_TIPPT, NS_FEHLER = "http://jabber.org/protocol/chatstates", "urn:ietf:params:xml:ns:xmpp-stanzas"
+NS_MDM = "http://protocols.cisco.com/mdm:1"
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
 _TOKEN = re.compile(rb"[A-Za-z0-9_.-]{1,64}\.[0-9a-f]{40}")
@@ -209,6 +212,8 @@ class JabberChat:
             if re.fullmatch(r"\+?[0-9]{1,16}", local):
                 return normal(local)
             nummern = next((x for m, x in b.items() if m.split("@")[0] == local), None)
+            if not nummern and re.fullmatch(r"[^@\s]+@[^@\s]+", local):
+                return local                             # Adresse draußen aus der Suche: Jabber hängt die eigene Domain an
         if nummern:
             g = self.app.config["CHAT_GERAETE"]
             return next((n for n in nummern if g(n)), nummern[0])
@@ -258,6 +263,9 @@ class JabberChat:
             if (not k["ausgeblendet"] and jid not in aus and jid not in a.get("weg", []) and self.teilnehmer(jid) not in da
                     and jid != self.adresse(n) and len(aus) < KONTAKTE_MAX):
                 aus[jid] = {"name": self.name(k["nummer"]), "gruppen": [GRUPPE]}
+        for jid in self.app.config["CHAT"].draussen(n):          # mit wem draußen schon geschrieben wurde
+            if jid not in aus and jid not in a.get("weg", []) and len(aus) < KONTAKTE_MAX:
+                aus[jid] = {"name": jid, "gruppen": [GRUPPE_FREMD]}
         return aus
 
     # ---- Anwesenheit ----
@@ -288,6 +296,7 @@ class JabberChat:
         with self.sperre:
             liste = [s for s in self.sitzungen if s.nr in n]
         for s in liste:
+            s.wecken("praesenz")                     # zuerst die Kontaktliste: vielleicht jemand Neues von draußen
             s.wecken("chat")
 
     # ---- Zugang ----
@@ -333,6 +342,11 @@ class Sitzung:
         self.gemeldet: dict[str, tuple] = {}                   # Kontakt -> zuletzt geschickter Zustand
         self.offen: list[tuple[int, float]] = []               # geschickte, noch nicht bestätigte Nachrichten (id, wann)
         self.pings: dict[str, int] = {}                        # Ping -> letzte Nachricht davor
+        self.mdm, self.marke, self.ab = False, "", -1          # Abgleich an; Name des Merkers; letzte geschickte Nachricht
+        self.eigene: set[int] = set()                          # hier geschrieben: nicht noch einmal schicken
+        self.sendet = threading.Lock()
+        self.lesestand = jc.app.config["CHAT"].uhr()
+        self.alias: dict[str, str] = {}                        # Adresse draußen -> wie dieses Jabber sie nennt
         self.empfangen = time.monotonic()
 
     # ---- senden ----
@@ -426,7 +440,7 @@ class Sitzung:
         self.sprache = sprachen.anlage()            # nicht xml:lang: Dort nennt Jabber auch mit deutscher Oberfläche Englisch
         dom = self.jid.rpartition("@")[2] if self.jid else re.sub(r"[^a-z0-9.-]", "", el.get("to", "").lower())[:200]
         if self.name:
-            f = f'<bind xmlns="{NS_BIND}"/><session xmlns="{NS_SESSION}"/>'
+            f = f'<bind xmlns="{NS_BIND}"/><session xmlns="{NS_SESSION}"/><mdm xmlns="{NS_MDM}"/>'
         else:
             f = f'<mechanisms xmlns="{NS_SASL}"><mechanism>CISCO-VTG-TOKEN</mechanism><mechanism>OAUTHBEARER</mechanism></mechanisms>'
         self.raus(f'<?xml version="1.0" encoding="UTF-8"?><stream:stream xmlns="{NS_C}" xmlns:stream="{NS_ST}" id="{secrets.token_hex(8)}" '
@@ -456,6 +470,9 @@ class Sitzung:
         art = el.tag.rpartition("}")[2]
         if art == "iq":
             self.iq(el)
+        elif el.tag == "{" + NS_MDM + "}enable":
+            self.mdm = True
+            self.raus(f'<enabled xmlns="{NS_MDM}"/>')
         elif not self.ressource:
             raise Kaputt("not-authorized")
         elif art == "message":
@@ -613,7 +630,13 @@ class Sitzung:
     def message(self, el) -> None:
         if el.get("type") in ("error", "headline"):
             return
-        mit = self.jc.teilnehmer(el.get("to", ""))
+        mit, art = self.jc.teilnehmer(el.get("to", "")), el.get("subtype", "")
+        if art.startswith("mdm:"):                               # Meldung an die anderen Jabber, keine Nachricht
+            if art == "mdm:read" and mit != self.nr and (wer := self.jc.app.config["CHAT"].gelesen(self.nr, mit, 2 ** 62)):
+                self.jc.app.config["CHAT_EREIGNIS"]([n for n in wer if not chat.ist_adresse(n)] + [self.nr])
+            return
+        if chat.ist_adresse(mit):
+            self.alias[mit] = bare(el.get("to", ""))
         text = el.findtext("{" + NS_C + "}body")
         tippt = next((k.tag.rpartition("}")[2] for k in el if k.tag.startswith("{" + NS_TIPPT + "}")), "")
 
@@ -630,7 +653,8 @@ class Sitzung:
                 self.jc.app.config["CHAT_EREIGNIS"]([n for n in wer if not chat.ist_adresse(n)] + [self.nr])
         if text:
             try:
-                self.jc.app.config["CHAT_SENDEN"](self.nr, mit, text, "jabber:" + self.name)
+                with self.sendet:                                # der andere Faden wartet, bis die id bekannt ist
+                    self.eigene.add(self.jc.app.config["CHAT_SENDEN"](self.nr, mit, text, "jabber:" + self.name)["id"])
             except chat.ChatFehler as e:
                 return nein("not-acceptable", str(e))
         elif tippt:
@@ -643,20 +667,46 @@ class Sitzung:
     def nachrichten(self) -> None:
         """Neue Nachrichten an diese Nummer. Als bekommen gelten sie erst, wenn Jabber danach wieder etwas geschickt hat"""
         c = self.jc.app.config["CHAT"]
+        ich, voll, gelesen = self.jid + "/telrise", self.jid + "/" + self.ressource, {}
+        if self.ab < 0:                                          # bis zur Version mit Abgleich gab es einen Merker je Gerät
+            self.ab = c.merker(self.marke, self.nr, self.name if self.marke.endswith("/mac") else "", self.mdm)
+
+        def zeit(t: float) -> str:
+            return f'<delay xmlns="urn:xmpp:delay" stamp="{datetime.fromtimestamp(t, timezone.utc):%Y-%m-%dT%H:%M:%S.000Z}"/>'
+
         while not self.zu:
-            ab = max([c.merker(self.name, self.nr)] + [i for i, _ in self.offen])
-            liste = c.offen(self.nr, ab)
+            with self.sendet:
+                liste = (c.verlauf if self.mdm else c.offen)(self.nr, self.ab)
+                eigene = {m["id"] for m in liste} & self.eigene
+                self.eigene -= eigene
             if not liste:
-                return
+                break
             for m in liste:
-                spaet = time.time() - m["zeit"] > 30
-                zeit = datetime.fromtimestamp(m["zeit"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-                self.raus(f"<message type=\"chat\" id=\"t{m['id']}\" from={quoteattr(self.jc.adresse(m['von']) + '/telrise')} to={quoteattr(self.jid + '/' + self.ressource)}>"
-                          f"<body>{escape(rein(m['text']))}</body><active xmlns=\"{NS_TIPPT}\"/>"
-                          + (f'<delay xmlns="urn:xmpp:delay" stamp="{zeit}"/>' if spaet else "") + "</message>")
+                self.ab = m["id"]
+                if m["von"] == self.nr:
+                    if m["id"] not in eigene:
+                        an = self.alias.get(m["an"]) or self.jc.adresse(m["an"])
+                        self.raus(f'<message type="chat" subtype="mdm:sent" uuid="t{m["id"]}" from={quoteattr(self.jid)} to={quoteattr(voll)}>'
+                                  f'<message type="chat" id="t{m["id"]}" from={quoteattr(ich)} to={quoteattr(an)}>'
+                                  f"<body>{escape(rein(m['text']))}</body>{zeit(m['zeit'])}</message></message>")
+                else:
+                    if m["gelesen"]:
+                        gelesen[m["von"]] = (m["id"], m["gelesen"])
+                    von = self.alias.get(m["von"]) or self.jc.adresse(m["von"])
+                    self.raus(f'<message type="chat" id="t{m["id"]}" from={quoteattr(von + "/telrise")} to={quoteattr(voll)}>'
+                              f"<body>{escape(rein(m['text']))}</body><active xmlns=\"{NS_TIPPT}\"/>"
+                              + (zeit(m["zeit"]) if time.time() - m["zeit"] > 30 else "") + "</message>")
                 with self.bed:
                     self.offen.append((m["id"], time.monotonic()))
             self.ping(liste[-1]["id"])
+        if self.mdm:                                             # in der App oder an einem anderen Jabber gelesen
+            for von, i, t in c.gelesen_seit(self.nr, self.lesestand):
+                gelesen[von] = (i, t)
+                self.lesestand = max(self.lesestand, t)
+            for von, (i, t) in gelesen.items():
+                von = self.alias.get(von) or self.jc.adresse(von)
+                self.raus(f'<message type="chat" subtype="mdm:read" uuid="t{i}" from={quoteattr(self.jid)} to={quoteattr(voll)}>'
+                          f'<message type="chat" id="r{i}" from={quoteattr(ich)} to={quoteattr(von)}>{zeit(t)}</message></message>')
 
     def bestaetigen(self, bis: int = 0) -> None:
         """Nachrichten bis zu dieser id sind angekommen, ebenso alle, nach denen Jabber 2 s später noch etwas schickt"""
@@ -665,7 +715,7 @@ class Sitzung:
             ids = [i for i, t in self.offen if i <= bis or jetzt - t > 2]
             self.offen = [x for x in self.offen if x[0] not in ids]
         if ids and self.ressource:
-            wer = self.jc.app.config["CHAT"].bekommen(self.name, self.nr, ids)
+            wer = self.jc.app.config["CHAT"].bekommen(self.marke, self.nr, ids)
             if wer:
                 self.jc.app.config["CHAT_EREIGNIS"]([n for n in wer if not chat.ist_adresse(n)] + [self.nr])
 
@@ -687,6 +737,9 @@ class Sitzung:
             return
         show = el.findtext("{" + NS_C + "}show") or ""
         neu = (typ, show if show in ("chat", "away", "xa", "dnd") else "", (el.findtext("{" + NS_C + "}status") or "")[:200])
+        if not self.marke:                           # Jabber nennt die Plattform (…/jabber?v=15.3.1&p=win), die Ressource wechselt
+            m = next((m for k in el if (m := re.search(r"[?&]p=([a-z]{2,10})\b", k.get("node", "")))), None)
+            self.marke = self.name + ("/" + m.group(1) if m else "")
         erste, self.gezeigt = self.gezeigt is None, neu
         ich = self.jid + "/" + self.ressource
         with self.jc.sperre:
