@@ -217,6 +217,22 @@ window.CISCO_FELDER = (() => {
     return !i.fest && /^(true|false)$/.test(wert) ? JN : null;
   }
 
+  // Abweichung, wie phonecfg.describe() sie nennt („vendorConfig/pcPort = '1'“), als [Name, Wert] in Klartext. Nicht jede 1
+  // heißt „ein“ (pcPort: 1 = aus), deshalb immer über den Katalog.
+  function klartext(regel, typ) {
+    const m = regel.match(/^(\S+)(?: @(\S+))? (?:(entfernen)|= (['"])([\s\S]*)\4)$/);
+    if (!m) return ["", regel, ""];
+    const [, pfad, attr, weg, , roh] = m, i = info(pfad), wert = (roh || "").replace(/\\(['"\\])/g, "$1");
+    const nr = pfad.match(/(?:^|\/)(phoneService|line)(?:\[(\d+)\])?(?=\/|$)/), selbst = nr && pfad.endsWith(nr[0]);
+    const vor = !nr ? "" : nr[1] === "phoneService" ? `Dienst ${nr[2] || 1}` : nr[2] ? `Taste ${nr[2]}` : "";
+    const name = selbst && vor ? "" : (i.ohne ? pfad : i.l) + (attr ? ` @${attr}` : "");
+    const w = (auswahl(i, typ, wert) || []).find(([v]) => v === wert);
+    return [vor, name, weg ? "entfernt" : i.geheim ? "••••••••" : attr || !w ? wert || "(leer)" : w[1]];
+  }
+  // eigene <span>, damit i18n.js Name und Wert einzeln übersetzt; die Rohfassung steht im Tooltip
+  const regelHtml = (typ) => (regel) => `<span title="${esc(regel)}">${klartext(regel, typ).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(": ")}</span>`;
+  const regelText = (typ) => (regel) => klartext(regel, typ).filter(Boolean).map(x => window.T ? window.T(x) : x).join(": ");
+
   // ---------------- Ansicht ----------------
   // box: Element für die Felder; ta: Textfeld mit dem XML; original: erzeugte Fassung; typ: Telefontyp; geaendert(): nach jeder Änderung
   function anzeigen({ box, ta, original, typ, geaendert, gesperrt = [] }) {      // gesperrt: Orte ohne [n], die nicht angeboten werden (Telefonvorlage)
@@ -360,5 +376,5 @@ window.CISCO_FELDER = (() => {
   document.head.appendChild(stil);
   // für die Suche in der Kopfzeile (suche.js)
   const katalog = () => Object.entries(K).map(([name, f]) => ({ name, titel: f.l, gruppe: GRUPPEN[f.g] ?? f.g ?? "" }));
-  return { anzeigen, zerlegen, setzen, entfernen, einfuegen, katalog };
+  return { anzeigen, regelHtml, regelText, zerlegen, setzen, entfernen, einfuegen, katalog };
 })();

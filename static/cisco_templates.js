@@ -26,9 +26,9 @@
       ${!T ? `<tr><td colspan="5" class="empty">Lädt …</td></tr>` : T.ok === false ? `<tr><td colspan="5" class="empty bad-text">${esc(T.error || "Fehler beim Laden")}</td></tr>` :
         liste.map(t => `<tr><td>${esc(t.name)} ${t.standard ? badge(true, "Standard") : ""}</td><td>${esc(t.modell_name)}</td>
           <td class="mono">${t.telefone.length ? t.telefone.map(esc).join("<br>") : '<span class="muted">keine</span>'}</td>
-          <td class="mono" style="font-size:12px">${[...(t.sprache ? [`Sprache ${t.sprache}`] : []), ...(t.firmware ? [`Firmware ${t.firmware}`] : []),
+          <td style="font-size:13px">${[...[...(t.sprache ? [`Sprache ${t.sprache}`] : []), ...(t.firmware ? [`Firmware ${t.firmware}`] : []),
               ...(setName("tasten", t.tasten) ? [`Tasten ${setName("tasten", t.tasten)}`] : []), ...(setName("softkeys", t.softkeys) ? [`Softkeys ${setName("softkeys", t.softkeys)}`] : []),
-              ...t.regeln.slice(0, 6)].map(esc).join("<br>") || '<span class="muted">wie erzeugt</span>'}${
+              ].map(esc), ...t.regeln.slice(0, 6).map(CISCO_FELDER.regelHtml(t.modell))].join("<br>") || '<span class="muted">wie erzeugt</span>'}${
               t.regeln.length > 6 ? `<br><span class="muted">… und ${t.regeln.length - 6} weitere</span>` : ""}</td>
           <td><div class="actions"><button class="small" data-ct-edit="${esc(t.id)}">Bearbeiten</button>
             ${t.telefone.length ? "" : `<button class="small danger" data-ct-weg="${esc(t.id)}">Löschen</button>`}</div></td></tr>`).join("")

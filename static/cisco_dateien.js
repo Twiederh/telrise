@@ -63,7 +63,7 @@
       ${!K ? `<tr><td colspan="4" class="empty">Lädt …</td></tr>` : K.ok === false ? fehlerZeile(4, K.error) :
         liste.map(f => `<tr><td class="mono" style="font-size:12px">${esc(f.datei)}</td>
           <td>${esc(f.geraet)} <span class="muted mono">${esc(f.nummern.join(", "))} · ${esc(f.typ === "ata" ? "ATA" : f.typ)}</span>${f.template ? `<br><span class="muted">Telefonvorlage ${esc(f.template)}</span>` : ""}</td>
-          <td class="mono" style="font-size:12px">${f.regeln.length ? f.regeln.slice(0, 6).map(esc).join("<br>") + (f.regeln.length > 6 ? `<br><span class="muted">… und ${f.regeln.length - 6} weitere</span>` : "")
+          <td style="font-size:13px">${f.regeln.length ? f.regeln.slice(0, 6).map(CISCO_FELDER.regelHtml(f.typ)).join("<br>") + (f.regeln.length > 6 ? `<br><span class="muted">… und ${f.regeln.length - 6} weitere</span>` : "")
             : '<span class="muted">keine</span>'}</td>
           <td><div class="actions"><button class="small" data-ck-edit="${esc(f.datei)}">Bearbeiten</button>
             ${f.regeln.length ? `<button class="small danger" data-ck-reset="${esc(f.datei)}">Abweichungen entfernen</button>` : ""}</div></td></tr>`).join("")
@@ -368,7 +368,7 @@
           offen = r;
           f.text.value = r.text; felder.original(r.original); felder.malen(); suchen(false);
           await laden(["konfig"]);
-          showMsg($("#m-ckonfig"), true, r.regeln.length ? `Gespeichert. ${r.regeln.length} Anpassung(en):\n${r.regeln.join("\n")}`
+          showMsg($("#m-ckonfig"), true, r.regeln.length ? `Gespeichert. ${r.regeln.length} Anpassung(en):\n${r.regeln.map(CISCO_FELDER.regelText(r.typ || "")).join("\n")}`
                                                            : "Gespeichert – keine Abweichung von der erzeugten Fassung.");
           return;
         }
