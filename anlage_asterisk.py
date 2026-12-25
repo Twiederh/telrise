@@ -108,6 +108,7 @@ LEITUNG_ZAHL = {       # Feld -> (kleinster, größter Wert, Name)
 }
 
 
+ANSCHLUSS_MAIL = "anschluss-mail"    # Dokument {"<nummer>": "name@…"}: E-Mail am Anschluss, daraus auch seine Adresse (phoneapp.adressen)
 LEITUNG_NUMMERN = "leitung-nummern"  # Dokument {"<id>": ["+49…", …]}: Rufnummern des Anbieters je Leitung (Auswahl bei den Anschlüssen)
 LEITUNG_PROXY = "leitung-proxy"      # Dokument {"<id>": Host}: Outbound Proxy je Leitung, wenn er vom Server abweicht
 
@@ -947,6 +948,21 @@ class AsteriskAnlage:
             if any(x["nummer"] == nummer for x in liste):
                 raise AnlageError(f"Die Nummer {nummer} gibt es schon ({art}).")
 
+    def _anschluss_mail(self, c, d: waehlplan.Daten, nummer: str, email) -> None:
+        """E-Mail des Anschlusses in der Transaktion von c speichern. Das Postfach zieht mit, wenn es dieselbe benutzt."""
+        email = str(email or "").strip()
+        if email and (len(email) > 200 or not RE_EMAIL.fullmatch(email)):
+            raise AnlageError("E-Mail: eine einzelne Adresse.")
+        local = email.lower().rpartition("@")[0]
+        if raum := next((v for v in d.video if local and v.get("adresse") == local), None):
+            raise AnlageError(f"Die Adresse {local}@… gehört schon zur Videokonferenz {raum['name'] or raum['number']}.")
+        alle = self.db.get(ANSCHLUSS_MAIL, {})
+        pf = next((p["email"] for p in d.postfaecher if p["nummer"] == nummer), "")
+        if pf and pf == alle.get(nummer, pf):
+            c.execute("UPDATE postfach SET email = ? WHERE nummer = ?", (email, nummer))
+        if alle.get(nummer, "") != email:
+            self.db.put(ANSCHLUSS_MAIL, {**{k: v for k, v in alle.items() if k != nummer}, **({nummer: email} if email else {})})
+
     def _umnummerieren_pruefen(self, d: waehlplan.Daten, alt: str, neu: str) -> None:
         self._frei(d, neu)
         if any(m["folder"] for m in list_messages(self.spool, neu)):
@@ -1185,6 +1201,10 @@ class AsteriskAnlage:
         if not re.fullmatch(r"[0-9]{1,3}", sek) or not 5 <= int(sek) <= 120:
             raise AnlageError("Klingelzeit: 5 bis 120 Sekunden.")
         email = b.get("email", alt.get("email", "")) or ""
+        if "mail" in b:           # Tab Anlage: Schalter; die Adresse steht am Anschluss, eine eigene von der Benutzerseite bleibt
+            email = (alt.get("email") or self.db.get(ANSCHLUSS_MAIL, {}).get(key) or "") if b["mail"] is True else ""
+            if b["mail"] is True and not email:
+                raise AnlageError("Erst am Anschluss eine E-Mail-Adresse eintragen.")
         if email and (not isinstance(email, str) or len(email) > 200 or not RE_EMAIL.fullmatch(email)):
             raise AnlageError("E-Mail: eine einzelne Adresse.")
         if neue_pin:
@@ -1475,6 +1495,8 @@ class AsteriskAnlage:
                     c.execute("INSERT INTO anschluss (nummer, name, standort, abgehend) VALUES (?, ?, ?, ?) "
                               "ON CONFLICT (nummer) DO UPDATE SET name = excluded.name, standort = excluded.standort, "
                               "abgehend = excluded.abgehend", (key, name, standort, abgehend))
+                    if "email" in b:
+                        self._anschluss_mail(c, d, key, b["email"])
                     if nummer != key:
                         umnummerieren.in_db(self.db, c, key, nummer)
                     c.execute("COMMIT")
@@ -1990,6 +2012,13 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         mit_sprache = any(m.get("sprache") for m in d.menues)      # sonst den Dienst gar nicht fragen
         erkennung = menue.erkennung() if mit_sprache else None
         unbekannt = menue.unbekannte(d.menues, waehlplan.namen(d)) if erkennung else {}
+        mails, adr, doms = an.db.get(ANSCHLUSS_MAIL, {}), app.config["SIP_ADRESSEN"](), app.config["SIP_DOMAINS"]()
+
+        def mail_aussen(nr: str) -> dict:
+            """E-Mail, Adressen, unter denen der Anschluss erreichbar ist, und wem der Name sonst gehört"""
+            local = str(mails.get(nr) or "").lower().rpartition("@")[0]
+            return {"email": mails.get(nr, ""), "adressen": [f"{a['local']}@{x}" for a in adr if a["nummer"] == nr for x in doms],
+                    "adresse_bei": next((a["nummer"] for a in adr if local and a["local"] == local and a["nummer"] != nr), "")}
         import standort_proxy
         orte = [{**s, "oeffentlich": standort_proxy.rand_oeffentlich(an.db, s["id"])} if s["art"] == "rand" else s for s in d.standorte]
         return jsonify(ok=True, standorte=orte, gruppen=d.gruppen, rufnummern=d.rufnummern,
@@ -1999,7 +2028,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                        einstellungen=an.einstellungen(), module={k: k not in weg for k in modul.MODULE}, aufzeichnung={"immer": waehlplan.aufnahme_modus(d) == "always"}, meldung=" ".join([an.meldung, *db.problems()]).strip(),
                        postfaecher=an.postfaecher(d), konferenzen=an.konferenzen_aussen(d), menues=[menue_aussen(m, unbekannt.get(m["id"], [])) for m in d.menues],
                        sprache={**an.sprache.info(), "erkennung": erkennung}, mail=all(os.environ.get(f"VM_SMTP_{x}", "").strip() for x in ("HOST", "USER")),
-                       anschluesse=[{**a, "geraete": an.geraete(a["nummer"]),
+                       anschluesse=[{**a, **mail_aussen(a["nummer"]), "geraete": an.geraete(a["nummer"]),
                                      "leitungen": an.leitungen_am_telefon(a["nummer"]), **eigene(d, a)} for a in d.anschluesse], faxe=[{**f, **eigene(d, f)} for f in d.faxe],
                        warteschlangen=[{k: q[k] for k in ("id", "number", "name")} for q in d.warteschlangen],
                        musik=[{"id": f"telrise-{m['id']}", "name": m["name"]} for m in d.musik if m["files"]],
@@ -2107,6 +2136,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                 print(f"Anlage: Anschluss {alt} heißt jetzt {nummer}", flush=True)
                 if hinweise:
                     mehr["hinweis"] = "\n".join(hinweise)
+            if art == "anschluss":
+                app.config["SIP_ALIASES"]()              # Adresse aus der E-Mail oder Name geändert
             zugang = mehr.pop("zugang", False)           # neue Leitungen melden sich von selbst an
             antwort = geaendert(**mehr)
             if zugang:
@@ -2148,6 +2179,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
             return jsonify(ok=False, error=str(e), bestaetigen=[str(e)]), 409
         if art in ("anschluss", "gruppe"):
             umleitungen.entfernen(key)
+        if art == "anschluss":
+            if key in (mails := an.db.get(ANSCHLUSS_MAIL, {})):
+                an.db.put(ANSCHLUSS_MAIL, {k: v for k, v in mails.items() if k != key})
+            app.config["SIP_ALIASES"]()
         schreiben()
         warnung = an.postfach_leeren(key) if art in ("anschluss", "gruppe") else ""
         return jsonify(ok=True, warnung=" ".join(w for w in (an.meldung, warnung) if w))

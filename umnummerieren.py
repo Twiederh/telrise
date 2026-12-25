@@ -24,6 +24,7 @@ DOKUMENTE = {
     "praesenz": ("anschluesse.#", "admin.#", "anschluesse.*.aus.*", "anschluesse.*.reihenfolge.*"),
     "rufumleitung": ("#", "*.immer", "*.besetzt", "*.keine"),
     "wahlrechte": ("#",),
+    "anschluss-mail": ("#",),
     "voicemail-ansagen": ("texte.#", "erzeugt.#"),
     "medien-eigen": ("ton.#",),
     "ki-empfang": ("personen.*.anschluss", "anrufer.*.nummer", "liste.*.nummer"),

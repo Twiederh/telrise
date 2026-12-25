@@ -6,8 +6,9 @@
   const VERZEICHNIS = [
     ["Kennwort für die Verwaltereinstellungen der Telefone", "cisco-verwalter-card", "admin zugang telefon sperren passwort pin geschützt einstellungen am telefon schutz cisco", "Kennwort für die Verwaltereinstellungen"],
     ["Anschlüsse", "anschluss-card", "nebenstelle teilnehmer nummer anlegen gerät telefon hinzufügen klingeldauer zugangsdaten sip kennwort"],
-    ["Rufnummer eines Anschlusses", "anschluss-card", "e164 durchwahl interne nummer schattennummer muster absender", "Anschlüsse"],
+    ["Rufnummer eines Anschlusses", "anschluss-card", "e164 durchwahl interne nummer ändern umbenennen schattennummer muster absender", "Anschlüsse"],
     ["Amtsholung (0 vorwählen)", "anschluss-card", "amt null vorwahl externe leitung holen", "Amtsholung"],
+    ["E-Mail und Adresse eines Anschlusses", "anschluss-card", "email uri sip adresse domain name@domain", "Anschlüsse"],
     ["Voicemail eines Anschlusses", "anschluss-card", "anrufbeantworter mailbox postfach pin mail nachrichten", "Anschlüsse"],
     ["Hinweis-Anruf bei gehaltenen Gesprächen", "anschluss-card", "halten übernehmen gehalten klingeln tischtelefon", "Tischtelefone klingeln kurz"],
     ["Gruppen (mehrere Telefone klingeln)", "gruppe-card", "sammelruf rufgruppe hunt klingeln gemeinsam", "Gruppen"],

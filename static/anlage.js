@@ -222,6 +222,10 @@ async function api(path, opts = {}) {
           title="2 bis 5 Ziffern" placeholder="${esc(D.kurz_muster || "24")}" value="${esc(a ? a.nummer : "")}">
           ${a ? `<div class="hint">Voicemail, Gruppen, Umleitungen und Geräte ziehen bei einer Änderung mit um.</div>` : `<div class="hint">${D.kurz_muster ? `Aus der Rufnummer nach dem Muster ${esc(D.kurz_muster)}.` : "2 bis 5 Ziffern."}</div>`}</div>
         <div><label>Name (zeigen die anderen Geräte an)</label><input name="name" required maxlength="60" value="${esc(a ? a.name : "")}"></div></div>
+      <div class="row"><div><label>E-Mail (freiwillig)</label><input name="email" type="email" maxlength="200" value="${esc(a ? a.email || (postfach(a.nummer) || {}).email || "" : "")}">
+          <div class="hint">Der Teil vor dem @ ist zugleich die Adresse des Anschlusses an allen eigenen SIP-Domains.</div></div>
+        <div ${a && ((a.adressen || []).length || a.adresse_bei) ? 'class="hint"' : ""}>${a && (a.adressen || []).length ? `Erreichbar unter<br><b class="mono">${a.adressen.map(esc).join("<br>")}</b>` : ""}
+          ${a && a.adresse_bei ? `<div>Diese Adresse klingelt bei ${esc(a.adresse_bei)}, dort ist der Name schon vergeben (Anschluss oder Tab Benutzer).</div>` : ""}</div></div>
       <div class="row"><div><label>Standort</label><select name="standort">${wahl(orte().map(s => [s.id, s.name]), a && a.standort)}</select></div>
         <div class="abgehend-wahl" ${a && a.rufnummer ? "hidden" : ""}>${andere.length ? `<label>Nummer nach draußen (ohne eigene Rufnummer)</label><select name="abgehend">${wahl([["", "keine, nur intern und Notruf"],
           ...andere.map(r => [r.e164, `${r.e164} (${leitungName(r.leitung)})`])], a && !a.rufnummer && a.abgehend)}</select>` : ""}</div></div>
@@ -291,8 +295,12 @@ async function api(path, opts = {}) {
   const formPostfach = (nr, gruppe) => {
     if (D.module && D.module.voicemail === false) return "";       // Modul Voicemail aus
     const p = postfach(nr) || { eingeschaltet: false, sekunden: 25, email: "", neu: 0, alt: 0 }, neu = !postfach(nr);
-    const mail = `<div><label>E-Mail (freiwillig)</label><input name="email" type="email" maxlength="200" value="${esc(p.email)}">
-        ${D.mail ? "" : '<div class="hint">E-Mail-Versand ist nicht eingerichtet.</div>'}</div>`;
+    const a = D.anschluesse.find(x => x.nummer === nr) || {}, an = p.email || a.email;
+    const hinweisMail = D.mail ? "" : '<div class="hint">E-Mail-Versand ist nicht eingerichtet.</div>';
+    const mail = !gruppe ? `<div><label class="check"><input type="checkbox" name="mail" ${p.email ? "checked" : ""} ${an ? "" : "disabled"}> Neue Nachrichten per E-Mail schicken</label>
+        <div class="hint">${an ? `An ${esc(an)}.` : "Dafür oben am Anschluss eine E-Mail eintragen und speichern."}</div>${hinweisMail}</div>`
+      : `<div><label>E-Mail (freiwillig)</label><input name="email" type="email" maxlength="200" value="${esc(p.email)}">
+        ${hinweisMail}</div>`;
     return `<form data-form="postfach" data-key="${esc(nr)}" autocomplete="off" style="margin-top:18px">
       <div class="row"><div><label class="check"><input type="checkbox" name="eingeschaltet" ${p.eingeschaltet ? "checked" : ""}> Postfach</label>
           ${neu ? "" : `<span class="muted">${esc(p.neu)} neue, ${esc(p.alt)} alte Nachrichten</span>`}</div>
@@ -1036,7 +1044,7 @@ async function api(path, opts = {}) {
       const b = art === "leitung" ? leitungWerte(f) : { neu: !f.dataset.key, name: f.elements.name ? f.elements.name.value : "" };
       const rn = f.elements.rufnummer;       // Auswahl am Anschluss und am Fax, die Leitung steht an der Nummer
       const ruf = rn ? { rufnummer: rn.value, leitung: rn.selectedOptions[0].dataset.leitung || "" } : {};
-      if (art === "anschluss") Object.assign(b, { standort: v("standort"), abgehend: v("abgehend"),
+      if (art === "anschluss") Object.assign(b, { standort: v("standort"), abgehend: v("abgehend"), email: v("email"),
         ...ruf });
       if (art === "anschluss" && key !== v("nummer")) {       // interne Nummer geändert
         const ger = ((D.anschluesse.find(x => x.nummer === key) || {}).geraete || []);
@@ -1052,7 +1060,7 @@ async function api(path, opts = {}) {
         mitglieder: [...f.querySelectorAll("input[name=m]:checked")].map(i => i.value) });
       if (art === "standort") Object.assign(b, { vorwahl: v("vorwahl"), notruf_leitung: v("notruf_leitung") || null,
         ...(f.elements.proxy_adresse ? { proxy_adresse: v("proxy_adresse") } : {}) });
-      if (art === "postfach") Object.assign(b, { eingeschaltet: f.elements.eingeschaltet.checked, pin: v("pin"), email: v("email"),
+      if (art === "postfach") Object.assign(b, { eingeschaltet: f.elements.eingeschaltet.checked, pin: v("pin"), ...(f.elements.mail ? { mail: f.elements.mail.checked } : { email: v("email") }),
         ...(f.elements.sekunden ? { sekunden: v("sekunden") } : {}) });
       if (art === "konferenz") Object.assign(b, { number: v("nummer"), pin: v("pin"), mpin: v("mpin"), max: v("max"),
         music: f.elements.music.value, announce: f.elements.announce.checked, aufzeichnen: f.elements.aufzeichnen.checked });

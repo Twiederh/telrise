@@ -431,6 +431,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 aus.append({"local": local, "nummer": nums[0],
                             "name": alias_name(u.get("name") or (seen_users.get(key) or {}).get("name")),
                             "domain": u.get("sip_domain") if u.get("sip_domain") in doms else d})
+        # E-Mail am Anschluss (nur ohne CME): <Teil vor dem @> an allen SIP-Domains, gleich bei welchem Anbieter die Adresse
+        # liegt. Die Zuordnung im Tab Benutzer geht vor; steht der Name an mehreren Anschlüssen, gilt einer mit App
+        if ohne_cme and (mails := db.get("anschluss-mail", {})):
+            for a in sorted(app.config["ANLAGE"].numbers(), key=lambda a: (a["number"] not in apps, a["number"])):
+                local, _, d = str(mails.get(a["number"]) or "").lower().rpartition("@")
+                if RE_ALIAS.match(local) and local not in seen:
+                    seen.add(local)
+                    aus.append({"local": local, "nummer": a["number"], "name": alias_name(a["name"]), "domain": d if d in doms else doms[0]})
         return aus
 
     def write_sip_aliases() -> None:
