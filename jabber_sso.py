@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -321,9 +322,10 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
         wer = name_von()
         if wer is None:
             return Response("Unauthorized", 401, {"WWW-Authenticate": "Bearer"}, content_type="text/plain")
-        # Jabber liest keinen XML-Baum, sondern den Text zwischen USERID=' und '/> (WhoAmI, getUserNameFromResponse)
-        return sicher(Response(f"<?xml version=\"1.0\" encoding=\"UTF-8\"?><SSOUser USERID='{escape(wer)}'/>",
-                               content_type="text/xml; charset=UTF-8"))
+        # Im Verfahren mit Code liest Jabber hier JSON mit user_id (getUCWhoAmIDoneWithCode), sonst den Text zwischen
+        # USERID=' und '/> (getUserNameFromResponse, kein XML-Baum). Die Antwort enthält beides.
+        return sicher(Response(json.dumps({"user_id": wer, "xml": f"<SSOUser USERID='{escape(wer)}'/>"}),
+                               content_type="application/json; charset=UTF-8"))
 
     # ---- Schalter (Tab Anmeldung) ----
 

@@ -150,6 +150,7 @@ check(ruf("GET", urlsplit(wo).path)[0] == 200, "Schlussseite")
 B = {"Authorization": "Bearer " + t["access_token"]}
 r = ruf("GET", "/ssosp/user/whoami", **B)
 check(r[0] == 200 and "USERID='bea@example.net'/>" in r[2], "whoami nennt den Benutzer")
+check(__import__("json").loads(r[2])["user_id"] == "bea@example.net", "whoami als JSON (Verfahren mit Code)")
 r = ruf("GET", "/cucm-uds/user/bea@example.net/devices", **B)
 check(r[0] == 200 and "CSFBEA<" in r[2] and "CSFMAC" not in r[2], "Geräteliste mit Token")
 check(ruf("GET", "/cucm-uds/users?name=anna", **B)[0] == 200, "Verzeichnis mit Token")
