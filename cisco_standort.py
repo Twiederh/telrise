@@ -31,7 +31,7 @@ PROXY_PORT = 5060
 GESEHEN_MAX = 200
 MERKMAL = "telrise.standort"            # environ: Seite am Display für ein Telefon dieses Standorts (telefondienst.py)
 RE_GESEHEN = re.compile(r"^(SEP|ATA)([0-9A-Fa-f]{12})\.cnf\.xml$")
-RE_GERAETEDATEI = re.compile(r"^(SEP|ATA).*\.cnf\.xml$|\.(tlv|tmp|neu)$", re.I)     # nie aus dem gemeinsamen Ordner
+RE_GERAETEDATEI = re.compile(r"^(SEP|ATA|CSF).*\.cnf\.xml$|\.(tlv|tmp|neu)$", re.I)     # nie aus dem gemeinsamen Ordner
 RE_LOAD = re.compile(r"<loadInformation[^>]*>([^<]+)</loadInformation")
 
 

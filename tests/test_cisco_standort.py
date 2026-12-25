@@ -77,6 +77,10 @@ check("<processNodeName>192.168.50.2<" in text and "192.168.10.110" not in text,
 check("<sipPort>5060<" in text and "<port>5060<" in text and ">5062<" not in text, "Port des Proxys")
 check("priority=\"1\"" not in text, "kein Zweitserver")
 check(not (O / "SEP02CE00000021.cnf.xml").exists(), "Telefon der Zentrale nicht am Standort")
+(CD / "CSFINNEN.cnf.xml").write_text("Kennwort")
+import cisco_standort  # noqa: E402
+check("CSFINNEN.cnf.xml" not in {d["name"] for d in cisco_standort.verzeichnis(CD, [text], cisco_standort.Summen())}, "Datei eines Jabber der Zentrale nicht am Standort")
+(CD / "CSFINNEN.cnf.xml").unlink()
 check("sip8845_65.neu" in text and (O / "rom.neu.sbn").read_bytes() == b"neu" * 9, "Firmware des Telefons da")
 check(not (O / "sip8845_65.alt.sbn").exists() and not (O / "sip8845_65.alt.loads").exists(), "unbenutzte Firmware nicht")
 check((O / "Ton.raw").exists() and (O / "dialplan.xml").exists() and (O / "SIP_Germany/g3-tones.xml").exists(), "übrige Dateien da")
