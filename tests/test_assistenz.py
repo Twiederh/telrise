@@ -107,6 +107,32 @@ check("um-besetzt),Set(ASSISTENZ=21)" in ext("21") and "um-keine),Set(ASSISTENZ=
 db.put("ki-empfang", {**db.get("ki-empfang", {}), "an": False}); app.config["ANLAGE"].schreiben()
 check("ki-empfang" not in ext("21") and "AS_PERSONEN=22)" in wp("assistenz-reihum"), "KI-Empfang ganz aus: die Personen")
 
+# --- wann: Rufumleitung gleich mit umstellen ---
+um = lambda: {k: v for k, v in next(a for a in api("get", "/api/umleitung")["anschluesse"] if a["nummer"] == "21").items() if k in ("immer", "besetzt", "keine")}
+api("put", "/api/assistenz/21", json={"wann": ["keine"]})
+check(um() == {"immer": "", "besetzt": "", "keine": "assistenz"}, um())
+api("put", "/api/umleitung/21", json={"besetzt": "22"})
+api("put", "/api/assistenz/21", json={"wann": ["immer", "keine"]})
+check(um() == {"immer": "assistenz", "besetzt": "22", "keine": "assistenz"}, "andere Ziele bleiben")
+api("put", "/api/assistenz/21", 400, json={"ki": False, "personen": [], "wann": ["immer"]})
+api("put", "/api/assistenz/21", 400, json={"wann": ["nie"]})
+api("put", "/api/assistenz/21", json={"ki": False, "aus": ["22", "23"], "wann": []})
+check(um() == {"immer": "", "besetzt": "22", "keine": ""}, "alles auf einmal aus")
+api("put", "/api/umleitung/21", json={"besetzt": ""})
+api("put", "/api/assistenz/21", json={"aus": ["23"], "wann": ["immer"]})
+
+# --- Telefonbuch kommt durch ---
+api("post", "/api/phonebook/entries", json={"number": "0171 5550001", "name": "Tante"})
+pb = db.get("phonebook", {}); pb["entries"].append({"id": "x1", "number": "+491715550009", "name": "Nachgeschlagen", "source": "lookup"}); db.put("phonebook", pb)
+check("5550001" not in wp("assistenz-21"), "ohne Haken nicht")
+api("put", "/api/assistenz/21", json={"buch": True, "durch": [{"nummer": "0170 1234567", "name": "Oma"}]})
+k = wp("assistenz-21")
+check("x+491715550001,1" in k and "5550009" not in k and "x+491701234567,1" in k, "Telefonbuch und eigene Nummern, nichts Nachgeschlagenes")
+api("post", "/api/phonebook/entries", json={"number": "0171 5550002", "name": "Onkel"})
+check("x+491715550002,1" in wp("assistenz-21"), "neuer Eintrag wirkt sofort")
+check({"nummer": "+491715550001", "name": "Tante"} in api("get", "/api/assistenz/buch")["buch"], "Vorschläge")
+api("put", "/api/assistenz/21", json={"buch": False})
+
 # --- Benutzer ---
 api("put", "/api/assistenz", json={"benutzer": False})
 check(api("get", "/api/assistenz/mein")["anschluesse"] == [], "ausgeblendet")

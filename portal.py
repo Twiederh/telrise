@@ -229,7 +229,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         ("DELETE", r"/api/fax-api/[0-9a-f]{8}", always),
         ("GET", r"/api/umleitung/mein", always),
         ("PUT", r"/api/umleitung/mein/([0-9]{1,20})", chk_nummer),
-        ("GET", r"/api/assistenz/mein", always),
+        ("GET", r"/api/assistenz/(?:mein|buch)", always),
         ("PUT", r"/api/assistenz/mein/([0-9]{1,20})", chk_nummer),
         ("PUT", r"/api/assistenz/chef/[0-9]{1,20}", always),       # prüft assistenz.py: nur, wem der Chef es erlaubt
         ("GET", r"/api/ki/mein", always),

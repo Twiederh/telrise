@@ -27,6 +27,7 @@ from xml.sax.saxutils import escape
 
 from flask import Response, jsonify, request, send_file
 
+import assistenz
 from db import open_db
 from sprachen import am_telefon as AT
 
@@ -594,7 +595,8 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
     def maybe_sync():
         s = load()["settings"]
         fern = ohne_cme and db.get("anrufsperre", {}).get("fern")      # wer einen Namen hat, geht nicht zum KI-Empfang
-        if not fern and (not s["ring_names"] or (not s["peers"] and not ohne_cme)):
+        durch = ohne_cme and any(a.get("buch") for a in assistenz.eintraege(db).values())     # kommt an der Assistenz vorbei durch
+        if not fern and not durch and (not s["ring_names"] or (not s["peers"] and not ohne_cme)):
             return None
         try:
             r = sync_router()

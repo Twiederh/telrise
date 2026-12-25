@@ -2,7 +2,8 @@
 assistenz.py - Assistenz eines Anschlusses, „Chef und Sekretariat“ (nur Anlage ohne CME)
 
 Dokument assistenz: {"benutzer": bool, "anschluesse": {"<anschluss>": {"ki": bool, "personen": [Anschlüsse], "aus": [davon gerade
-ausgeschaltet], "darf": [davon dürfen die Assistenz ändern], "sekunden": Klingeldauer je Person, "durch": [{"nummer", "name"}]}}}.
+ausgeschaltet], "darf": [davon dürfen die Assistenz ändern], "sekunden": Klingeldauer je Person, "durch": [{"nummer", "name"}],
+"buch": auch alle aus dem Telefonbuch kommen direkt durch}}}.
 Eingeschaltet wird sie über die Rufumleitung mit dem Ziel „assistenz“ (umleitung.py). KI-Assistent an: Er geht dran und bietet die
 eingeschalteten Personen mit an (ki_regeln.mit_person). Aus: Die Personen klingeln reihum, wer binnen einer Stunde wieder anruft,
 kommt zur gleichen; danach das Postfach. Direkt zum Anschluss kommen die Nummern in „durch“, die Personen der Assistenz selbst und
@@ -16,6 +17,7 @@ import re
 from flask import jsonify, request, send_file
 
 import ki_regeln
+import modul
 import waehlplan
 from praesenz import normal
 from queues import BASE
@@ -23,7 +25,7 @@ from queues import BASE
 DOK = "assistenz"
 SEKUNDEN = 20
 MAX_PERSONEN, MAX_DURCH = 20, 200
-LEER = {"ki": False, "personen": [], "aus": [], "darf": [], "sekunden": SEKUNDEN, "durch": []}
+LEER = {"ki": False, "personen": [], "aus": [], "darf": [], "sekunden": SEKUNDEN, "durch": [], "buch": False}
 
 
 class AssistenzFehler(ValueError):
@@ -119,7 +121,7 @@ def pruefen(d: waehlplan.Daten, nr: str, b: dict) -> dict:
         if any(y["nummer"] == n for y in durch):
             raise AssistenzFehler(f"Kommt direkt durch: Nummer {n} doppelt.")
         durch.append({"nummer": n, "name": str(x.get("name") or "").strip()[:60]})
-    return {"ki": bool(b.get("ki")), "personen": personen, **teile, "sekunden": sek, "durch": durch}
+    return {"ki": bool(b.get("ki")), "personen": personen, **teile, "sekunden": sek, "durch": durch, "buch": bool(b.get("buch"))}
 
 
 class Assistenz:
@@ -134,7 +136,10 @@ class Assistenz:
         self.db.put(DOK, {**(d if isinstance(d, dict) else {}), **felder})
 
     def setzen(self, nr: str, b: dict) -> dict:
-        """b: nur die Felder, die sich ändern"""
+        # b: nur die Felder, die sich ändern; wann: bei welchen Umleitungen (immer, besetzt, keine) die Assistenz gilt
+        wann = b.get("wann")
+        if wann is not None and (not isinstance(wann, list) or not set(map(str, wann)) <= {"immer", "besetzt", "keine"}):
+            raise AssistenzFehler("Ungültige Anfrage.")
         with self.an.lock:
             d, alt = self.an.daten(), self.stand(nr)
             neu = {**alt, **{k: b[k] for k in alt if k in b}}
@@ -143,15 +148,29 @@ class Assistenz:
             if "personen" not in b:
                 neu["personen"] = [n for n in alt["personen"] if any(a["nummer"] == n for a in d.anschluesse)]
             neu = pruefen(d, nr, neu)
-            if set(neu["personen"]) == set(neu["aus"]) and not neu["ki"] and "assistenz" in (d.umleitungen.get(nr) or {}).values():
-                raise AssistenzFehler("Die Rufumleitung zeigt noch auf die Assistenz. Erst die Umleitung ändern, sonst nimmt niemand an.")
+            if set(neu["personen"]) == set(neu["aus"]) and not neu["ki"]:
+                if wann:
+                    raise AssistenzFehler("Erst den KI-Assistenten oder eine Person einschalten, sonst nimmt niemand an.")
+                if wann is None and "assistenz" in (d.umleitungen.get(nr) or {}).values():
+                    raise AssistenzFehler("Die Rufumleitung zeigt noch auf die Assistenz. Erst die Umleitung ändern, sonst nimmt niemand an.")
             alle = eintraege(self.db)
             alle.pop(nr, None)
-            if neu["personen"] or neu["ki"] or neu["durch"]:
+            if neu["personen"] or neu["ki"] or neu["durch"] or neu["buch"]:
                 alle[nr] = neu
             self._speichern(anschluesse=alle)
-            self.an.schreiben()
+            if wann is None or not self._wann(d, nr, wann):
+                self.an.schreiben()
         return self.stand(nr)
+
+    def _wann(self, d: waehlplan.Daten, nr: str, wann: list) -> bool:
+        """Rufumleitung mit ändern. Aus: „immer“ klingelt wieder am Anschluss, sonst übernimmt das Postfach, wenn es eins gibt"""
+        alt = self.umleitungen.stand(nr)
+        fach = "voicemail" if any(p["nummer"] == nr and p["eingeschaltet"] for p in d.postfaecher) else ""
+        neu = {**{art: "assistenz" for art in wann if alt[art] != "assistenz"},
+               **{art: "" if art == "immer" else fach for art in ("immer", "besetzt", "keine") if art not in wann and alt[art] == "assistenz"}}
+        if neu:
+            self.umleitungen.setzen(nr, neu)
+        return bool(neu)
 
     def liste(self, d: waehlplan.Daten, nr: str) -> list[dict]:
         """Für die Apps: wer annehmen kann, je mit Schalter; nummer „ki“ = KI-Assistent"""
@@ -185,6 +204,7 @@ class Assistenz:
 
 def register(app, an) -> Assistenz:
     s = an.assistenz = Assistenz(an)
+    s.umleitungen = app.config["UMLEITUNG"]
     if not an.passiv:         # in Bereitschaft kommt der Stand vom anderen Server; der Wählplan kennt „ki“ noch
         uebernehmen(an.db)
 
@@ -243,6 +263,14 @@ def register(app, an) -> Assistenz:
         return jsonify(ok=True, alle=alle(d), anschluesse=[
             *liste(d, mein), *({**{k: v for k, v in a.items() if k != "darf"}, "chef": True} for a in liste(d, chefs))] if benutzer_duerfen(an.db) else [])
 
+    @app.get("/api/assistenz/buch")
+    def a_buch():
+        """Vorschläge für „Kommt direkt durch“: zentrales und eigenes Telefonbuch"""
+        d = an.daten()
+        eigen = [(e["number"], e["name"]) for e in app.config["EIGENBUCH"]["eintraege"]()] if "EIGENBUCH" in app.config else []
+        buch = {} if "telefonbuch" in modul.aus(an.db) else waehlplan.buch_eintraege(d, [*eigen, *d.bekannte])
+        return jsonify(ok=True, buch=[{"nummer": n, "name": x} for n, x in sorted(buch.items(), key=lambda e: e[1].lower())])
+
     @app.put("/api/assistenz/mein/<nr>")
     def a_mein_setzen(nr):
         if not benutzer_duerfen(an.db):
@@ -256,7 +284,7 @@ def register(app, an) -> Assistenz:
             raise AssistenzFehler("Die Assistenz stellt der Administrator ein.")
         if not darf(nr, ich()[1]):
             return jsonify(ok=False, error="Diese Assistenz darfst du nicht ändern."), 403
-        b = {k: v for k, v in koerper().items() if k != "darf"}
+        b = {k: v for k, v in koerper().items() if k not in ("darf", "wann")}
         return jsonify(ok=True, **{k: v for k, v in s.setzen(nr, b).items() if k != "darf"})
 
     return s

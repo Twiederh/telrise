@@ -57,6 +57,7 @@ class Daten:
     umleitungen: dict = field(default_factory=dict)     # Rufumleitung je Anschluss (umleitung.py)
     wahlrechte: dict = field(default_factory=dict)      # Wahlberechtigung je Anschluss, fehlt = unbeschränkt
     telefonbuch: list | tuple = ()  # (Rufnummer, Name) aus dem Telefonbuch für „Namen beim Klingeln“
+    bekannte: list | tuple = ()     # (Rufnummer, Name): zentrales Telefonbuch ohne nachgeschlagene Namen, für assistenz.durch „buch“
     buecher: dict = field(default_factory=dict)         # persönliche Telefonbücher (eigenbuch.py): Anschluss -> [(Rufnummer, Name)]
     assistenz: dict = field(default_factory=dict)       # Assistenz je Anschluss (assistenz.py): personen, aus, ki, sekunden, durch, darf
     ki_nummer: str = ""             # interne Nummer des KI-Empfangs (z. B. für eine Türklingel), leer = keine
@@ -186,7 +187,10 @@ def assistenz_durch(d: Daten, nr: str) -> list[str]:
     ziel = str((d.umleitungen.get(nr) or {}).get("immer") or "")
     if ziel not in ("assistenz", "ki"):
         return []
-    durch = [re.sub(r"[^0-9+]", "", str(x.get("nummer") or "")) for x in (d.assistenz.get(nr) or {}).get("durch") or []]
+    a = d.assistenz.get(nr) or {}
+    durch = [re.sub(r"[^0-9+]", "", str(x.get("nummer") or "")) for x in a.get("durch") or []]
+    if a.get("buch"):       # alle aus dem zentralen und dem persönlichen Telefonbuch
+        durch += [buch_nummer(d, n) for n, _ in [*d.bekannte, *d.buecher.get(nr, [])]]
     return [n for n in dict.fromkeys([*durch, *(assistenz_personen(d, nr, alle=True) if ziel == "assistenz" else [])]) if n]
 
 
