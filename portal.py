@@ -13,6 +13,9 @@ Zwei Rollen:
 Welche Rufnummern (Durchwahlen, Faxnummern) zu welchem Benutzer gehoeren, legt der Administrator fest
 (Tab Benutzer). Ablage: Datenbank (db.py, telrise-users).
 
+Benutzervorlagen legen fest, welche Leistungsmerkmale die Benutzerseite zeigt (MERKMALE); Voicemail und Rufumleitung
+gibt es immer. Ohne Vorlage gilt die Standardvorlage, gibt es keine, sieht der Benutzer alles.
+
 Die Benutzerseite nutzt fuer Aktionen die vorhandenen API-Aufrufe; guard() laesst fuer Benutzer nur diese
 zu und prueft, dass Postfach, Fax oder Telefon zu den eigenen Rufnummern gehoert.
 """
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 import threading
 import time
 from pathlib import Path
@@ -35,6 +39,25 @@ BASE = Path(__file__).resolve().parent
 RE_NUM = re.compile(r"^\+?[0-9*#]{1,32}$")
 
 
+# Waehlbare Leistungsmerkmale der Benutzerseite: Name, Karte in user.html, Aufrufe (nur dafuer), nur ohne CME.
+# Eine neue Karte in user.html hier eintragen, sonst sehen sie alle.
+MERKMALE = {
+    "besetztanzeige": ("Besetztanzeige und Kalender", "u-bz", r"/api/praesenz/.*", False),
+    "assistenz": ("Assistenz mit KI-Assistent", "u-assistenz", r"/api/(?:assistenz|ki)/.*", True),
+    "reservierung": ("Konferenz reservieren", "reservierung-card", r"/api/reservierung(?:/.*)?", True),
+    "outlook": ("Konferenzen im Kalender", "outlook-card", r"/api/outlook(?:/.*)?", True),
+    "aufzeichnungen": ("Gesprächsaufzeichnungen", "u-rec", r"/api/recording/.*", False),
+    "fax": ("Fax", "u-fax", r"/api/vmapps/fax/.*", False),
+    "faxapi": ("Fax-API", "faxapi-card", r"/api/fax-api(?:/.*)?", True),
+    "kurzwahl": ("Kurzwahltasten", "u-sd", r"/api/phonebook/speeddials/.*", False),
+    "telefone": ("Meine Telefone", "u-tel", r"/api/cisco/neustart/.*", True),
+    "medien": ("Klingeltöne und Hintergründe", "u-med",
+               r"/api/(?:cisco/(?:medien|hintergrund|klingelton)|eigen/klingelton)(?:/.*)?", True),
+    "eigenbuch": ("Mein Telefonbuch", "u-eb", r"/api/eigen/telefonbuch(?:/.*)?", True),
+    "telefonbuch": ("Zentrales Telefonbuch", "u-pb", r"/api/phonebook/entries(?:/.*)?", False),
+}
+
+
 # Wer telrise-users ändert (diese Datei, adsync.py, auth.py), liest, ändert und schreibt unter dieser Sperre
 LOCK = threading.RLock()
 
@@ -47,7 +70,17 @@ def laden(db) -> dict:
     d = db.get("telrise-users", {})
     d.setdefault("users", {})
     d.setdefault("seen", {})
+    d.setdefault("vorlagen", {})            # id -> {"name", "merkmale": [...], "standard": bool}
     return d
+
+
+def ausgeblendet(d: dict, u: dict) -> set[str]:
+    """Merkmale, die der Benutzer nicht sieht. Die Standardvorlage gilt nicht für Administratoren."""
+    vid = d["users"].get(u.get("key", ""), {}).get("vorlage")
+    v = d["vorlagen"].get(vid) if vid else None
+    if v is None and not u.get("admin"):
+        v = next((x for x in d["vorlagen"].values() if x.get("standard")), None)
+    return set() if v is None else set(MERKMALE) - set(v["merkmale"])
 
 
 def speichern(app, db, d: dict) -> None:
@@ -281,6 +314,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             return redirect("/me")
         if path.startswith(OPEN_PREFIX) or path in OPEN_EXACT:
             return None
+        if any(re.fullmatch(MERKMALE[k][2], path) for k in ausgeblendet(load(), u)):
+            return jsonify(ok=False, error="Dieses Leistungsmerkmal ist für dich nicht freigeschaltet."), 403
         nums = my_numbers(u)
         for method, rx, check in RULES:
             m = re.fullmatch(rx, path)
@@ -312,6 +347,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         html = (BASE / "static" / "index.html").read_text(encoding="utf-8")
         head = html.split("</head>", 1)[0].replace("<title>Telrise</title>", "<title>Telefon</title>")
         body = (BASE / "static" / "user.html").read_text(encoding="utf-8")
+        aus = ausgeblendet(load(), me() or {})      # per Stil: die Skripte der Karten blenden sich selbst ein und aus
+        if aus:
+            head += "<style>" + ",".join("#" + MERKMALE[k][1] for k in sorted(aus)) + "{display:none!important}</style>\n"
         return head + "</head>\n" + body, 200, {"Content-Type": "text/html; charset=utf-8",
                                                 "Cache-Control": "no-cache"}
 
@@ -319,8 +357,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def user_data():
         u = me() or {}
         nums = my_numbers(u)
+        aus = ausgeblendet(load(), u)
         out = {"ok": True, "user": {k: u.get(k) for k in ("name", "email", "provider", "admin")}, "numbers": [],
-               "voicemail": [], "fax": {"enabled": False}, "pools": [], "phonebook": [], "recordings": None, "umleitung": "UMLEITUNG" in app.config}
+               "voicemail": [], "fax": {"enabled": False}, "pools": [], "phonebook": [], "recordings": None, "umleitung": "UMLEITUNG" in app.config,
+               "ausgeblendet": sorted(aus)}
         v = vm()
         dns = {}
         try:
@@ -342,7 +382,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                                          "email": boxes[n].get("email", ""), "messages": msgs,
                                          "new": sum(m["folder"] == "INBOX" for m in msgs)})
         an = f.get("enabled") if f else None
-        if an() if callable(an) else an:       # ohne CME: Funktion (Modul Fax)
+        if "fax" not in aus and (an() if callable(an) else an):       # ohne CME: Funktion (Modul Fax)
             mine = set(nums)
             out["fax"] = {"enabled": True,
                           "numbers": [x for x in faxnums.values() if x["number"] in mine],
@@ -352,10 +392,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                                        **({"gesperrt": not f["abgehend"](n["number"])} if "abgehend" in f else {})}
                                       for n in out["numbers"] if n["kind"] in ("fax", "phone")]}
         out["pools"] = [{"tag": p["tag"], "desc": p["desc"], "type": p["type"], "lines": p["lines"], "speed": p["speed"],
-                         **{k: p[k] for k in ("frei", "tasten", "modul") if k in p}} for p in my_pools(nums)]
+                         **{k: p[k] for k in ("frei", "tasten", "modul") if k in p}} for p in (my_pools(nums) if "kurzwahl" not in aus else [])]
         if app.config.get("CISCO"):             # ohne CME: BLF-Tasten, eigene Telefone neu starten
             out["intern"] = [{"number": n, "name": d.get("name", "")} for n, d in sorted(dns.items())]
-            out["telefone"] = my_phones(nums)
+            out["telefone"] = my_phones(nums) if not {"telefone", "medien"} <= aus else []
         if v and "einstellungen" in v:          # ohne CME: PIN, E-Mail und Klingelzeit des eigenen Postfachs
             out["postfaecher"] = v["einstellungen"](nums)
             # voicemail.<name>@<Domain>: ohne Klingeln in dieses Postfach (phoneapp.write_sip_aliases)
@@ -363,18 +403,18 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             for p in out["postfaecher"]:
                 p["direkt"] = next((f"voicemail.{a['local']}@{dom}" for a in adr if dom and a["nummer"] == p["nummer"]), "")
         r = rec()
-        if r and r["enabled"]():
+        if "aufzeichnungen" not in aus and r and r["enabled"]():
             try:
                 out["recordings"] = r["list"](nums)
             except Exception as e:
                 out["recordings"] = []
                 out["error"] = f"Aufzeichnungen: {type(e).__name__}: {e}"
-        if pb().get("entries"):
+        if "telefonbuch" not in aus and pb().get("entries"):
             out["phonebook"] = sorted(pb()["entries"](), key=lambda e: (bool(e.get("name")), -e.get("last", 0)))
         out["zentral_aendern"] = bool(u.get("admin")) or zentral_erlaubt()
-        if app.config.get("EIGENBUCH"):         # ohne CME
+        if "eigenbuch" not in aus and app.config.get("EIGENBUCH"):         # ohne CME
             out["eigenbuch"] = app.config["EIGENBUCH"]["eintraege"]()
-        if medien():
+        if "medien" not in aus and medien():
             mit_app = {str(v.get("number") or "") for v in (app.config.get("PHONEAPP_MOBILE") or {"mobiles": dict})["mobiles"]().values()
                        if v.get("art") != "telefon"}
             out["medien"] = {**medien()["liste"](), "hochladen": bool(u.get("admin")) or medien()["erlaubt"](),
@@ -394,8 +434,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         faxes = [{"number": x["number"], "name": x.get("name", ""), "kind": "fax"} for x in (f["numbers"]() if f else [])]
         keys = sorted(set(d["users"]) | set(d["seen"]))
         users = [{"key": k, "numbers": d["users"].get(k, {}).get("numbers", []),
-                  "sip_domain": d["users"].get(k, {}).get("sip_domain", ""), **d["seen"].get(k, {})} for k in keys]
-        zusatz = {}
+                  "sip_domain": d["users"].get(k, {}).get("sip_domain", ""),
+                  "vorlage": d["users"].get(k, {}).get("vorlage", ""), **d["seen"].get(k, {})} for k in keys]
+        zusatz, ohne_cme = {}, "UMLEITUNG" in app.config
         if app.config.get("ANMELDUNG"):         # nur ohne CME: Abgleich mit dem AD und Anmeldung über Pocket ID
             for u in users:
                 v = d["users"].get(u["key"], {})
@@ -406,7 +447,67 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                          kein_anschluss=bool(ad and not v.get("gesperrt") and not nums and v.get("zuordnung") == "ad"))
             zusatz = {"anmeldung": True, "ad_an": app.config["ANMELDUNG"].ad()["an"]}
         return jsonify(ok=True, users=users, numbers=dns + faxes, me=(me() or {}).get("key", ""), domains=sip_domains(),
-                       **zusatz)
+                       vorlagen=[{"id": i, **v} for i, v in sorted(d["vorlagen"].items(), key=lambda x: x[1]["name"].lower())],
+                       merkmale=[{"id": k, "name": m[0]} for k, m in MERKMALE.items() if ohne_cme or not m[3]], **zusatz)
+
+    # ---------------- Benutzervorlagen: welche Leistungsmerkmale die Benutzerseite zeigt ----------------
+
+    @app.post("/api/benutzervorlagen")
+    @app.put("/api/benutzervorlagen/<vid>")
+    def vorlage_speichern(vid=None):
+        b = request.get_json(force=True) or {}
+        name = " ".join(str(b.get("name") or "").split())
+        merkmale = b.get("merkmale")
+        if not name or len(name) > 60:
+            raise PortalError("Name der Vorlage: 1 bis 60 Zeichen.")
+        if not isinstance(merkmale, list) or any(m not in MERKMALE for m in merkmale):
+            raise PortalError("Unbekanntes Leistungsmerkmal.")
+        with lock:
+            d = load()
+            if vid is not None and vid not in d["vorlagen"]:
+                raise PortalError("Diese Vorlage gibt es nicht.")
+            if any(v["name"].lower() == name.lower() for i, v in d["vorlagen"].items() if i != vid):
+                raise PortalError(f"Eine Vorlage „{name}“ gibt es schon.")
+            if b.get("standard"):               # höchstens eine
+                for v in d["vorlagen"].values():
+                    v["standard"] = False
+            vid = vid or secrets.token_hex(4)
+            d["vorlagen"][vid] = {"name": name, "merkmale": [m for m in MERKMALE if m in merkmale],
+                                  "standard": bool(b.get("standard"))}
+            save(d)
+        return jsonify(ok=True, id=vid)
+
+    @app.delete("/api/benutzervorlagen/<vid>")
+    def vorlage_loeschen(vid):
+        with lock:
+            d = load()
+            if vid not in d["vorlagen"]:
+                raise PortalError("Diese Vorlage gibt es nicht.")
+            wer = sorted(u.get("name") or k for k, u in d["users"].items() if u.get("vorlage") == vid)
+            if wer:                             # sonst sähen diese Benutzer plötzlich mehr
+                raise PortalError(f"Wird noch benutzt: {', '.join(wer[:5])}{' …' if len(wer) > 5 else ''}")
+            del d["vorlagen"][vid]
+            save(d)
+        return jsonify(ok=True)
+
+    @app.put("/api/users/<path:key>/vorlage")
+    def users_vorlage(key):
+        key = key.strip().lower()
+        vid = str((request.get_json(force=True) or {}).get("vorlage") or "")
+        with lock:
+            d = load()
+            if vid and vid not in d["vorlagen"]:
+                raise PortalError("Diese Vorlage gibt es nicht.")
+            if key not in d["users"] and key not in d["seen"]:
+                raise PortalError("Diesen Benutzer gibt es nicht.")
+            u = d["users"].setdefault(key, {"numbers": []})
+            u.pop("vorlage", None)
+            if vid:
+                u["vorlage"] = vid
+            elif not any(u.values()):           # sonst nichts gespeichert
+                del d["users"][key]
+            save(d)
+        return jsonify(ok=True)
 
     @app.put("/api/users/<path:key>")
     def users_put(key):
@@ -430,7 +531,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             old = d["users"].get(key, {})
             if old.get("gesperrt"):
                 raise PortalError("Dieser Benutzer ist gesperrt: Er fehlt im AD oder ist dort deaktiviert.")
-            if nums or sd or old.get("ad") or old.get("sub"):
+            if nums or sd or old.get("ad") or old.get("sub") or old.get("vorlage"):
                 d["users"][key] = {**old, "numbers": nums, "sip_domain": sd}
                 if old.get("ad") and nums != old.get("numbers", []):
                     d["users"][key]["zuordnung"] = "hand"       # ab jetzt ändert der Abgleich die Nummern nicht mehr

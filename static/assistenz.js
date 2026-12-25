@@ -8,7 +8,7 @@
   const ARTEN = { immer: "Immer", besetzt: "Wenn besetzt", keine: "Wenn niemand abnimmt" };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const msg = (el, ok, text) => { if (el) { el.className = "msg " + (ok ? "ok" : "bad"); el.textContent = text; } };
-  let D = null, edit = "", stand_ = "", offen = false;     // offen: jemand ändert gerade etwas
+  let KI = {}, D = null, edit = "", stand_ = "", offen = false;     // offen: jemand ändert gerade etwas
   async function api(pfad, daten) {
     try {
       const r = await fetch(pfad, { method: daten ? "PUT" : "GET", headers: { "Content-Type": "application/json", "X-Telrise-Request": "1" }, body: daten && JSON.stringify(daten) });
@@ -30,9 +30,23 @@
     .map(x => `<option value="${esc(x.nummer)}">${esc(name(x.nummer))}</option>`).join("");
   const stand = (a) => a.umleitung.length ? a.umleitung.map(x => `<span>${ARTEN[x]}</span>`).join(", ") : "";
 
+  // Texte des KI-Assistenten, nur auf der Benutzerseite; der Administrator kann sie dort ausblenden (Karte KI-Empfang und KI-Assistent)
+  const kiFelder = (nr) => KI[nr] ? `<div data-ki-texte>
+      <div class="field"><label>Begrüßung</label><input name="begruessung" maxlength="4000" value="${esc(KI[nr].begruessung)}" placeholder="Leer = „Guten Tag, hier ist der digitale Assistent von …“"></div>
+      <div class="field"><label>Anweisung</label><textarea name="anweisung" rows="4" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="Leer = eingebauter Text: Sie-Form, kurz, bietet Nachricht oder Handy an, nennt nie Gründe.">${esc(KI[nr].anweisung)}</textarea></div></div>` : "";
+  const nurKi = (a) => `<h3>${esc(a.nummer)} ${esc(a.name)}</h3><form data-ass="${esc(a.nummer)}" data-nur-ki autocomplete="off">${kiFelder(a.nummer)}
+      <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`;
+  async function kiSpeichern(f) {
+    const nr = f.dataset.ass, neu = {}, t = f.querySelector("[data-ki-texte]");
+    if (!t) return { ok: true };
+    for (const { name: k } of t.querySelectorAll("[name]")) if (f.elements[k].value.trim() !== KI[nr][k]) neu[k] = f.elements[k].value.trim();
+    return Object.keys(neu).length ? api(`/api/ki/mein/${nr}`, neu) : { ok: true };
+  }
+
   const form = (a) => `<form data-ass="${esc(a.nummer)}" ${a.chef ? "data-chef" : ""} autocomplete="off">
       ${a.ki_da || a.ki ? `<div class="field"><label style="font-weight:normal"><input type="checkbox" name="ki" style="width:auto" ${a.ki ? "checked" : ""}> <b>KI-Assistent</b></label>
         <div class="muted">An: Er geht dran und bietet die eingeschalteten Personen mit an. Aus: Die Personen klingeln direkt.</div></div>` : ""}
+      ${a.chef ? "" : kiFelder(a.nummer)}
       <div class="field"><label>Personen</label><div data-personen>${a.personen.map(n => person(n, a)).join("")}</div>
         <select data-neu aria-label="Person hinzufügen" style="max-width:320px">${wahl(a, a.personen)}</select>
         <div class="muted">Ohne KI-Assistent gehen die Anrufe reihum an sie. Wer innerhalb einer Stunde wieder anruft, kommt zur gleichen Person. Nimmt sie nicht ab, klingelt die nächste.</div></div>
@@ -52,9 +66,10 @@
 
   function zeigen() {
     if (!admin) {
-      karte.hidden = !D.anschluesse.length;
+      const rest = Object.values(KI).filter(k => !D.anschluesse.some(a => a.nummer === k.nummer && !a.chef));     // Assistenz stellt der Administrator ein
+      karte.hidden = !D.anschluesse.length && !rest.length;
       karte.innerHTML = `<h2>Assistenz</h2><div class="body"><div class="hint">${ERKLAERUNG}</div>
-        ${D.anschluesse.map(a => `${D.anschluesse.length > 1 || a.chef ? `<h3>${a.chef ? "<span>Assistenz von</span> " : ""}<span>${esc(a.nummer)} ${esc(a.name)}</span></h3>` : ""}${form(a)}`).join("")}</div>`;
+        ${D.anschluesse.map(a => `${D.anschluesse.length > 1 || a.chef ? `<h3>${a.chef ? "<span>Assistenz von</span> " : ""}<span>${esc(a.nummer)} ${esc(a.name)}</span></h3>` : ""}${form(a)}`).join("")}${rest.length ? `<h2>KI-Assistent</h2>${rest.map(nurKi).join("")}` : ""}</div>`;
       return;
     }
     karte.innerHTML = `<h2>Assistenz (Chef und Sekretariat)</h2><div class="body"><div class="hint">${ERKLAERUNG}</div>
@@ -73,6 +88,10 @@
     if (admin && location.hash !== "#assistenz") return;
     const j = await api(PFAD);
     if (!j.ok) { if (admin) karte.innerHTML = `<h2>Assistenz</h2><div class="body"><div class="msg bad">${esc(j.error)}</div></div>`; return; }
+    if (!admin) {
+      const k = await api("/api/ki/mein");
+      KI = Object.fromEntries(((k.ok && k.assistenten) || []).map(x => [x.nummer, x]));
+    }
     D = j; stand_ = JSON.stringify(j); offen = false; zeigen();
   }
   const personen = (f) => [...f.querySelectorAll("[data-person]")].map(x => x.dataset.person);
@@ -123,7 +142,8 @@
     e.preventDefault(); e.stopPropagation();
     const f = e.target, nr = f.dataset.ass, b = f.querySelector("[type=submit]");
     b.disabled = true;
-    const j = await api(`${f.dataset.chef === undefined ? PFAD : "/api/assistenz/chef"}/${nr}`, { personen: personen(f), aus: haken(f, "an", false), ...(f.dataset.chef === undefined ? { darf: haken(f, "darf", true), wann: [...f.querySelectorAll("[name=wann]:checked")].map(x => x.value) } : {}), ...(f.elements.ki ? { ki: f.elements.ki.checked } : {}), sekunden: f.elements.sekunden.value, buch: f.elements.buch.checked,
+    const k = await kiSpeichern(f);
+    const j = !k.ok || f.dataset.nurKi !== undefined ? k : await api(`${f.dataset.chef === undefined ? PFAD : "/api/assistenz/chef"}/${nr}`, { personen: personen(f), aus: haken(f, "an", false), ...(f.dataset.chef === undefined ? { darf: haken(f, "darf", true), wann: [...f.querySelectorAll("[name=wann]:checked")].map(x => x.value) } : {}), ...(f.elements.ki ? { ki: f.elements.ki.checked } : {}), sekunden: f.elements.sekunden.value, buch: f.elements.buch.checked,
       durch: [...f.querySelectorAll("[data-durch]")].map(z => ({ nummer: z.querySelector("[name=d_nummer]").value.trim(), name: z.querySelector("[name=d_name]").value.trim() })).filter(x => x.nummer || x.name) });
     b.disabled = false;
     if (!j.ok) { msg(f.querySelector(".msg"), false, j.error); return; }
