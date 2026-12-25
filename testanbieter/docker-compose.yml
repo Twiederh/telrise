@@ -1,0 +1,35 @@
+# Testanbieter für Telrise: ein kleiner SIP-Anbieter mit erfundenen Rufnummern, Anmeldung, Echo mit Bild und Anrufen über
+# Adressen. Nichts geht ins echte Telefonnetz. Installieren und löschen: install.sh, Beschreibung: README.md
+name: ${PROJEKT:-telrise-testanbieter}
+x-allgemein: &allgemein
+  restart: unless-stopped
+  network_mode: ${NETZWERK:-host}
+  logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+services:
+  konfig:                       # schreibt vor jedem Start die Konfiguration der drei Dienste aus .env und daten/konten.json
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio${IMAGE_ENDE:-:latest}
+    network_mode: ${NETZWERK:-host}
+    entrypoint: ["python3", "/opt/konfig.py"]
+    env_file: [.env]
+    volumes:
+      - ./konfig.py:/opt/konfig.py:ro
+      - ./daten:/daten
+  kamailio:                     # Anmeldung, Rufnummern, Verteilung an alle Anmeldungen eines Kontos
+    <<: *allgemein
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio${IMAGE_ENDE:-:latest}
+    depends_on: {konfig: {condition: service_completed_successfully}}
+    entrypoint: ["kamailio", "-DD", "-E", "-m", "64", "-M", "16", "-f", "/daten/kamailio.cfg"]
+    volumes: ["./daten:/daten:ro"]
+  rtpengine:                    # Ton und Bild, auch hinter NAT und mit SRTP
+    <<: *allgemein
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-rtpengine${IMAGE_ENDE:-:latest}
+    depends_on: {konfig: {condition: service_completed_successfully}}
+    entrypoint: ["sh", "/daten/rtpengine.sh"]
+    volumes: ["./daten:/daten:ro"]
+  asterisk:                     # Echo, Ansage der eigenen Nummer, Rückruf, besetzt
+    <<: *allgemein
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-voicemail${IMAGE_ENDE:-:latest}
+    depends_on: {konfig: {condition: service_completed_successfully}}
+    entrypoint: ["sh", "-c", "cp /daten/asterisk/*.conf /etc/asterisk/ && exec asterisk -f -vv"]
+    ulimits: {nofile: {soft: 65536, hard: 65536}}
+    volumes: ["./daten:/daten:ro"]
