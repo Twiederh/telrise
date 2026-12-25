@@ -54,6 +54,7 @@ KONTAKTE_MAX, ABLAGE_MAX = 500, 65536
 GRUPPE = "Kollegen"
 
 NS_SOAP, NS_EPAS = "http://schemas.xmlsoap.org/soap/envelope/", "urn:cisco:epas:soap"
+NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
 NS_C, NS_ST, NS_SASL = "jabber:client", "http://etherx.jabber.org/streams", "urn:ietf:params:xml:ns:xmpp-sasl"
 NS_BIND, NS_SESSION = "urn:ietf:params:xml:ns:xmpp-bind", "urn:ietf:params:xml:ns:xmpp-session"
 NS_ROSTER, NS_PRIVAT, NS_SPERRE = "jabber:iq:roster", "jabber:iq:private", "jabber:iq:privacy"
@@ -724,10 +725,18 @@ def register(app, an, alle, passend) -> JabberChat:
     app.config["JABBER_CHAT"] = jc
 
     def antwort(inhalt: str, status: int = 200) -> Response:
-        r = Response(f'<?xml version="1.0" encoding="UTF-8"?><SOAP-ENV:Envelope xmlns:SOAP-ENV="{NS_SOAP}" xmlns:ns1="{NS_EPAS}"><SOAP-ENV:Body>'
-                     f"{inhalt}</SOAP-ENV:Body></SOAP-ENV:Envelope>", status, content_type="text/xml; charset=utf-8")
+        r = Response(f'<?xml version="1.0" encoding="UTF-8"?><SOAP-ENV:Envelope xmlns:SOAP-ENV="{request.environ.get("telrise.soap", NS_SOAP)}" xmlns:ns1="{NS_EPAS}"><SOAP-ENV:Body>'
+                     f"{inhalt}</SOAP-ENV:Body></SOAP-ENV:Envelope>", status, content_type=("application/soap+xml" if "telrise.soap" in request.environ else "text/xml") + "; charset=utf-8")
         r.headers["Cache-Control"] = "no-store"
         return r
+
+    def unlesbar(grund: str, roh: bytes, wurzel=None) -> Response:
+        """nur der Aufbau ins Protokoll (Namen der Elemente), nie Werte: Darin stehen Kennwörter"""
+        def bau(el, tiefe: int = 0) -> str:
+            innen = ",".join(bau(k, tiefe + 1) for k in list(el)[:12]) if tiefe < 5 else ""
+            return re.sub(r"[^A-Za-z0-9:/._{}-]", "", el.tag)[:80] + (f"({innen})" if innen else "")
+        print(f"Jabber: Chat, Anfrage nicht verstanden ({grund}, {len(roh)} Bytes): {bau(wurzel)[:600] if wurzel is not None else '-'}", flush=True)
+        return fehler("Invalid session-key element in SOAP request header." if grund == "Sitzung" else "Bad request")
 
     def fehler(text: str) -> Response:
         return antwort(f"<SOAP-ENV:Fault><faultcode>SOAP-ENV:Client</faultcode><faultstring>{escape(text)}</faultstring></SOAP-ENV:Fault>", 500)
@@ -764,16 +773,19 @@ def register(app, an, alle, passend) -> JabberChat:
             return Response("Service Unavailable", 503, content_type="text/plain")
         roh = request.get_data()
         if len(roh) > 65536 or b"<!" in roh:
-            return fehler("Bad request")
+            return unlesbar("Inhalt", roh)
         try:
             wurzel = ElementTree.fromstring(roh)
         except ElementTree.ParseError:
-            return fehler("Bad request")
+            return unlesbar("XML", roh)
+        env = NS_SOAP
+        if wurzel.tag == "{" + NS_SOAP12 + "}Envelope":                 # SOAP 1.2: Antwort ebenso
+            env = request.environ["telrise.soap"] = NS_SOAP12
         def q(n: str) -> str:
             return "{" + NS_EPAS + "}" + n
-        was = next(iter(wurzel.find("{" + NS_SOAP + "}Body") if wurzel.find("{" + NS_SOAP + "}Body") is not None else ()), None)
+        was = next(iter(wurzel.find("{" + env + "}Body") if wurzel.find("{" + env + "}Body") is not None else ()), None)
         if was is None or not was.tag.startswith("{" + NS_EPAS + "}"):
-            return fehler("Bad request")
+            return unlesbar("Aufbau", roh, wurzel)
         art = was.tag.partition("}")[2]
         if art == "login":
             wer, wort = (was.findtext(q("username")) or "").strip(), was.findtext(q("password")) or ""
@@ -789,10 +801,10 @@ def register(app, an, alle, passend) -> JabberChat:
             name, d = g[0]
             return antwort(f'<ns1:login-resp><ns1:success cup-version="{CUP_VERSION}"><ns1:session-key>{escape(jabber_sso.token(name, d["password"], "sitzung"))}</ns1:session-key>'
                            "<ns1:service-versions>" + "".join(f"<ns1:version>{v}</ns1:version>" for v in VERSIONEN) + "</ns1:service-versions></ns1:success></ns1:login-resp>")
-        el = wurzel.find("{" + NS_SOAP + "}Header/" + q("session-key"))
+        el = wurzel.find("{" + env + "}Header/" + q("session-key"))
         g = jc.aus_schluessel((el.text or "").strip()) if el is not None else None
         if g is None:
-            return fehler("Invalid session-key element in SOAP request header.")
+            return unlesbar("Sitzung", roh, wurzel)
         name, d = g
         host = (request.host or "").split(":")[0]
         if art == "logout":

@@ -243,6 +243,9 @@ for schl in ("", "Anna." + "0" * 40, jabber_sso.token("Anna", "GeraetAnna12345")
     st, b = soap("<ns1:get-onetime-password/>", schl)
     check(st == 500 and "Invalid session-key" in b.findtext(f"{S}Fault/faultstring"), "ohne gültige Sitzung kein Einmal-Kennwort")
 check(soap("<!DOCTYPE a>")[0] == 500, "DTD abgelehnt")
+S1, S = S, "{http://www.w3.org/2003/05/soap-envelope}"
+check(login("anna@example.net", "GeraetAnna12345") == k and soap("<ns1:get-system-config/>", k)[1] is not None, "SOAP 1.2")
+S = S1
 
 # ---- XMPP ----
 A = Jabber(vtg("anna@example.net", token_fuer("anna@example.net", "GeraetAnna12345")))

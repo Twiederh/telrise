@@ -99,6 +99,7 @@
 "Jabber: Chat-Anmeldung von {0} abgelehnt ({1})": "Jabber: chat sign-in from {0} rejected ({1})",
 "Jabber: Chat, Anmeldung {0} für {1}": "Jabber: chat, sign-in {0} for {1}",
 "Jabber: Chat, Anmeldung {0} abgelehnt": "Jabber: chat, sign-in {0} rejected",
+"Jabber: Chat, Anfrage nicht verstanden ({0}, {1} Bytes): {2}": "Jabber: chat, request not understood ({0}, {1} bytes): {2}",
 "Jabber: Chat, unbekannte Abfrage {0}": "Jabber: chat, unknown request {0}",
 "Jabber: Chat von {0}: {1}": "Jabber: chat of {0}: {1}",
 "Jabber: Chat-Verbindung beendet ({0})": "Jabber: chat connection closed ({0})",
