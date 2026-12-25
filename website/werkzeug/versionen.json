@@ -1,5 +1,5 @@
 {
- "stand": "6194b60",
+ "stand": "661fb9d",
  "einreichungen": [
   {
    "app": {
@@ -522,6 +522,14 @@
   }
  ],
  "seither": [
+  {
+   "de": "Leitungen mit Mehrfachanmeldung sind an beiden Proxys gleichzeitig angemeldet, auf Wunsch springt auch der Standort-Proxy ein, wenn die Zentrale fehlt",
+   "en": "Lines that allow multiple registrations are registered on both proxies at once, and the site proxy can step in when the main site is unavailable"
+  },
+  {
+   "de": "Standort-Proxy: Zugangsdaten von Cisco Jabber gehen nur noch an den eigenen Standort",
+   "en": "Site proxy: Cisco Jabber credentials are only sent to their own site"
+  },
   {
    "de": "Jabber: Chats sind an allen Rechnern gleich, auch Adressen außerhalb der Anlage sind erreichbar",
    "en": "Jabber: chats are the same on every computer, and addresses outside the system can be reached"
