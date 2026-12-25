@@ -20,7 +20,7 @@
 namespace {
 
 constexpr int BREITE = 396, HOEHE = 81, TEIL = 7128;
-// 0x08 = Hörer/Headset/Lautsprecher und 0x04 (Bedeutung unbekannt) sind noch ohne Funktion
+// Hörer mit Schallwellen = 0x01, einfacher Hörer = 0x10. 0x08 und 0x04 sind noch ohne Funktion
 constexpr BYTE T_ANNEHMEN = 0x01, T_AUFLEGEN = 0x10, T_HALTEN = 0x02, T_STUMM = 0x40, T_VIDEO = 0x80, T_VOICEMAIL = 0x20;
 
 std::mutex g_sperre;
@@ -50,7 +50,7 @@ void Taste(BYTE t)
 	case T_AUFLEGEN:
 		if (raus) g_sip.Hangup(raus->id);
 		else if (aktiv) g_sip.Hangup(aktiv->id);
-		else if (ruft) g_sip.Decline(ruft->id, false);
+		else if (ruft) g_sip.Decline(ruft->id, true);   // an die Voicemail
 		else if (gehalten) g_sip.Hangup(gehalten->id);
 		else if (DeskActive() && DeskGetStatus().state != DeskState::Idle && DeskGetStatus().state != DeskState::Unknown) DeskHangup();
 		break;
