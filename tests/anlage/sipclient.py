@@ -622,7 +622,8 @@ class Phone:
                 raw, addr = self.sock.recvfrom(65535)
             except OSError:
                 return
-            if len(raw) < 10:
+            # auch RTP, das noch an einen wiederverwendeten Port geht (beginnt nie mit einem Buchstaben)
+            if len(raw) < 10 or not raw[:1].isalpha():
                 continue
             if self.nur_von and addr[0] != self.nur_von:
                 self.fremd.append(addr)

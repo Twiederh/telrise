@@ -31,7 +31,8 @@
 #   Standorten, P13 Tunnel ohne Quelle, P14 rtpengine des Proxys gibt nicht angenommene Anrufe frei, P15 Kürzel der
 #   Fritz!Box im To eines Geräts (403), P16 Fritz!Box legt vor dem Annehmen auf (CANCEL über den Proxy), P17 Leitung
 #   eines anderen Standorts aus dem Tunnel (403), P18 wg der Zentrale neu erzeugt und Rest ohne Schlüssel, P19 nur SIP
-#   und RTP im Tunnel, P20 Notbetrieb: hinaus und herein über die Fritz!Box-Leitung vor Ort
+#   und RTP im Tunnel, P20 Notbetrieb: hinaus und herein über die Fritz!Box-Leitung vor Ort,
+#   P22 Rückkehr nach 70 s Ausfall binnen 25 s
 # Abläufe F (Fax ohne CME, Faxgerät des Amts +493027995): F1 Empfang über eine aufgezeichnete Leitung ohne Ansage
 #   und Aufnahme, F2 Senden über [raus] mit Minuten, F3 Ausland/110/ohne abgehende Rufnummer
 # Abläufe J (Jitsi-Räume, Jigasi-Attrappe jigasi/ .33): J1 Raum vom Amt, J2 Warteraum, J3 Jigasi ruft 21, J4 Jigasi
@@ -527,6 +528,8 @@ done 3>&1
 rc=$(cat "$rcdatei"); rm -f "$rcdatei"
 # Fehler im Wählplan (fehlende Funktion, fehlendes Ziel) fallen in den Abläufen nicht immer auf.
 # "Request to hangup": AmtSperre legt beide Leitungen auf, die zweite ist manchmal schon mit der ersten weg.
+# Speicherfehler in Kamailio (Zentrale, Standort, Rand): doppelt freigegeben o. ä., läuft sonst still weiter
+if dc logs --no-color 2>&1 | grep -aE "qm_|fm_|tlsf_" | grep -aE "BUG|CRITICAL" | head -5 | grep .; then echo "Kamailio: Speicherfehler"; rc=1; fi
 if dc logs --no-color --no-log-prefix anlage-asterisk 2>&1 | grep -v "Request to hangup non-existent" | grep -E "not registered|non-existent|No such function|No application|Unable to load module|Error loading module|could not be loaded|Unable to open|does not exist in any format|Unable to find"; then rc=1; fi
 # Aufzeichnung: MixMonitor kann den Eingang nicht schreiben, der Recorder scheitert an einer Datei
 if dc logs --no-color --no-log-prefix anlage-asterisk 2>&1 | grep -E "MixMonitor.*(Cannot|Unable|failed)"; then rc=1; fi

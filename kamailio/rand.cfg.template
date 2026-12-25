@@ -96,6 +96,7 @@ loadmodule "registrar.so"
 loadmodule "tsilo.so"
 loadmodule "http_client.so"
 loadmodule "rtimer.so"
+loadmodule "tcpops.so"
 loadmodule "jsonrpcs.so"
 #!ifdef WITH_TLS
 loadmodule "tls.so"
@@ -2038,6 +2039,14 @@ route[NB_DIALOG] {
 		sl_reply_error();
 	}
 	exit;
+}
+
+event_route[dispatcher:dst-down] {
+	# Die alte TCP-Verbindung schließen: Linux wartet dort zwischen zwei Versuchen immer länger (bis 2 min), auch die
+	# Prüfungen des dispatchers hingen darin fest, wenn der Tunnel längst wieder stand
+	if (tcp_get_conid("${ZENTRALE}:5060", "$var(cid)")) {
+		tcp_close_connection("$var(cid)");
+	}
 }
 
 # Takt (rtimer, alle 5 s): Beginn und Ende des Notbetriebs; Leitungen „Ersatz Zentrale“ ohne „mehrfach“ (nb ers:) nach

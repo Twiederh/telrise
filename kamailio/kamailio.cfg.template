@@ -194,6 +194,9 @@ modparam("htable", "htable", "lrr=>size=4;autoexpire=120;")
 # Leitungen ohne Anmeldung (telrise: leitungen): ip=<Adresse> -> Leitung
 modparam("htable", "htable", "lip=>size=6;dbtable=leitung_ip;")
 #!ifdef WITH_STANDORTE
+loadmodule "tcpops.so"
+# Verbindung (conid), über die ein Proxy zuletzt geprüft hat: <Tunneladresse> -> conid
+modparam("htable", "htable", "proxyverb=>size=4;")
 # Standorte mit Proxy (telrise: standorte): <id> -> Tunneladresse, ip=<Tunneladresse> -> id
 modparam("htable", "htable", "standort=>size=4;dbtable=standort_wg;")
 # Anmeldename klein -> Standort, über den das Gerät zuletzt angemeldet ist
@@ -361,6 +364,15 @@ request_route {
 	# Prüfung durch den Standort-Proxy (dispatcher, alle 5 s): Antwort ohne Anmeldung, sonst gälte die Zentrale als tot
 	if ($var(tunnel) == 1 && is_method("OPTIONS") && ($rU == $null || $rU == "") && !has_totag()) {
 		sl_send_reply("200", "OK");
+		# Neue Verbindung des Proxys: Der Tunnel war weg oder der Proxy neu gestartet. Unsere eigene Verbindung zu ihm
+		# ist dann tot, Anrufe an den Standort hingen darin bis zu 2 min fest. Schließen, die nächste Anfrage baut sie neu auf.
+		if ($sht(proxyverb=>$si) == $null || $sht(proxyverb=>$si) != $conid) {
+			if ($sht(proxyverb=>$si) != $null && tcp_get_conid("$si:5060", "$var(cid)")) {
+				xlog("L_INFO", "Proxy $si mit neuer Verbindung: alte Verbindung zu ihm geschlossen\n");
+				tcp_close_connection("$var(cid)");
+			}
+			$sht(proxyverb=>$si) = $conid;
+		}
 		exit;
 	}
 #!endif

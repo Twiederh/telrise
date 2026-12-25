@@ -11,6 +11,7 @@ from typing import Callable
 
 import ki_regeln
 import waehlplan
+from ari import AriFehler
 from ki_regeln import NICHT_VERFUEGBAR
 
 APP = "ki-empfang"
@@ -163,7 +164,7 @@ class KiEmpfang:
         try:
             self._agent(s, e, von, nr)
         except Exception as x:  # noqa: BLE001
-            log(f"{kid}: rueckfall agent ({type(x).__name__})")
+            log(f"{kid}: rueckfall agent ({x if isinstance(x, AriFehler) else type(x).__name__})")
             self._aufraeumen(s, None)
             self.ari.continue_(kid, KONTEXT, "rueckfall")
 

@@ -3998,6 +3998,28 @@ def p9_zurueck_aus_dem_notbetrieb(lab):
 
 
 @scenario
+def p22_rueckkehr_nach_langem_ausfall(lab):
+    """Tunnel 70 s weg: Der Proxy erkennt die Zentrale binnen 25 s wieder (vorher hing die Prüfung bis zu 2 min in der
+    alten TCP-Verbindung), und ein Anruf der Zentrale erreicht LABs1 gleich danach"""
+    s1, c = lab.phone("LABs1"), lab.phone("LABc")
+    print("TUNNELAUS", flush=True)
+    try:
+        warten(lambda: proxy_zustand() == "notbetrieb", "kein Notbetrieb 15 s nach dem Abschalten des Tunnels", 15)
+        time.sleep(60)
+    finally:
+        print("TUNNELAN", flush=True)
+    start = time.time()
+    warten(lambda: proxy_zustand() == "normal", "Zentrale 25 s nach dem Einschalten des Tunnels nicht erreichbar", 25)
+    dauer = time.time() - start
+    check(s1.register() == 200 and s1.letzte.header("server") == "Telrise-Server", "LABs1 nicht an der Zentrale")
+    d1, d2 = connect(c, s1)
+    hoeren_sich(d1, d2, "nach langem Ausfall: ")
+    d1.hangup()
+    check(d2.wait_state("ended"), "LABs1 spricht nach dem Auflegen weiter")
+    return f"ok, nach {dauer:.0f} s"
+
+
+@scenario
 def p10_faelschungen(lab):
     """Gerät an der Zentrale (LABc) fälscht Hinweise des Proxys: Path (403), X-Telrise-Quelle (wirkt nicht), line-Kürzel der
     Fritz!Box-Leitung mit Route-Parameter telrise-st/telrise-ln (nicht von-leitung, nicht zur Attrappe); line einer Leitung an

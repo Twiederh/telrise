@@ -22,6 +22,7 @@ class AriFehler(Exception):
 class Ari:
     WIEDER_S = 5.0
     ZEIT_S = 5.0
+    STASIS_S = 1.0
 
     def __init__(self, url: str, benutzer: str, kennwort: str, app: str):
         self.basis = url.rstrip("/") + "/ari"
@@ -73,7 +74,16 @@ class Ari:
         return self.post("/bridges", type="mixing")["id"]
 
     def bridge_add(self, bridge: str, kanal: str) -> None:
-        self.post(f"/bridges/{bridge}/addChannel", channel=kanal)
+        """Ein eben angelegter Kanal ist unter Last noch nicht in Stasis (422): bis STASIS_S erneut versuchen"""
+        ende = time.monotonic() + self.STASIS_S
+        while True:
+            try:
+                self.post(f"/bridges/{bridge}/addChannel", channel=kanal)
+                return
+            except AriFehler as x:
+                if x.status != 422 or time.monotonic() >= ende:
+                    raise
+            time.sleep(0.02)
 
     def external_media(self, host_port: str) -> dict:
         return self.post("/channels/externalMedia", app=self.app, external_host=host_port, format="ulaw",
