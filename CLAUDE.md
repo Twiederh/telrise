@@ -423,6 +423,7 @@ Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages). Alles für Benutz
     - Test `tests/test_jabber_sso.py` (Dienst über HTTPS, nachgebautes AD). Das Token gilt 7 Tage, danach neue Anmeldung.
   - Voicemail (25.12., `jabber_voicemail.py`): telrise antwortet wie Unity Connection. Liste, Ton, gelesen und Löschen unter `/vmrest/…`, immer Port 443, also über Traefik zu web (nur private Adressen, Zugang wie beim Verzeichnis); neue Nachrichten meldet der Dienst `cisco` auf HTTPS 7443 (`/vmevents/cometd`, Bayeux mit Long-Poll) und fragt dafür telrise alle 4 s.
     - `jabber-config.xml` nennt den Server (`VVM_Mailstore_Server_0`) nur, solange die Nummer eines Jabber ein Postfach hat und das Modul Voicemail an ist; Name aus dem Zertifikat (`jabber.servername`). Jabber liest die Datei beim Anmelden.
+    - Jabber verbindet sich dafür ohne Servernamen (SNI): Traefik braucht das Zertifikat auch als `defaultCertificate` (`traefik_dyn.py`), sonst meldet Jabber „TRAEFIK DEFAULT CERT“ und „Nicht verbunden“.
     - Löschen ist endgültig, der Ordner „Gelöscht“ in Jabber ist immer leer. Nicht dabei: Nachrichten aus Jabber verschicken, Begrüßungen, PIN. Jeder Server der Redundanz kennt nur seine eigenen Nachrichten.
     - Pfade und Felder stammen aus `libVoicemailService.dylib` (Mac); mit echtem Jabber noch ungeprüft.
   - Version 10.5.1 in den UDS-Antworten nicht erhöhen: Neuere fragt Jabber nach OAuth und SSO.

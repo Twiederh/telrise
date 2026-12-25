@@ -46,6 +46,7 @@ PEM = ("-----BEGIN CERTIFICATE-----\nAAA\n-----END CERTIFICATE-----\n", "-----BE
 d = doc(zertifikat=PEM)
 h = d["http"]
 check(d["tls"]["certificates"] == [{"certFile": PEM[0], "keyFile": PEM[1]}], "Zertifikat als Inhalt, nicht als Pfad")
+check(d["tls"]["stores"]["default"]["defaultCertificate"] == {"certFile": PEM[0], "keyFile": PEM[1]}, "Zertifikat auch ohne Servernamen (SNI)")
 check("telrise" not in h["routers"] and "telrise-app" not in h["routers"], "web bedient nichts außer ACME und Umleitung")
 u = h["routers"]["telrise-umleitung"]
 check(u["entryPoints"] == ["web"] and u["priority"] < h["routers"]["telrise-acme"]["priority"], "Umleitung hinter ACME")

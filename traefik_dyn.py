@@ -142,7 +142,9 @@ def erzeugen(netz, verwaltung_netze, extern, zertifikat):
     }
     doc = {"http": http}
     if zertifikat:
-        doc["tls"] = {"certificates": [{"certFile": zertifikat[0], "keyFile": zertifikat[1]}]}
+        paar = {"certFile": zertifikat[0], "keyFile": zertifikat[1]}
+        # auch als Standard: Cisco Jabber verbindet sich zur Voicemail ohne Servernamen (SNI), sonst bekäme es Traefiks eigenes
+        doc["tls"] = {"certificates": [paar], "stores": {"default": {"defaultCertificate": paar}}}
     return json.dumps(doc, sort_keys=True, indent=2) + "\n"
 
 
