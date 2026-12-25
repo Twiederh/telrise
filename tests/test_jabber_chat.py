@@ -283,7 +283,8 @@ eigen = lambda: A.suche(lambda e: e.tag.endswith("}presence") and e.get("from") 
 R = "{urn:cisco:params:xml:ns:pidf:rpid}"
 taten = lambda e: [x.tag.replace(R, "") for x in e.find("{urn:ietf:params:xml:ns:pidf}presence/" + R + "person/" + R + "activities")]  # noqa: E731
 e = eigen()
-check(zeigt(e) == ("", "away", "In einem Termin") and taten(e) == ["away", "meeting"], "eigener Termin im eigenen Jabber")
+check(zeigt(e) == ("", "away", "In einem Termin") and taten(e) == ["away"]
+      and e.findtext("{urn:ietf:params:xml:ns:pidf}presence/" + R + "person/" + R + "note") == "In einem Termin", "eigener Termin im eigenen Jabber")
 pz.kalender_weg("21", "t")
 JC.praesenz_neu()
 e = eigen()

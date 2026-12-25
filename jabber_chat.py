@@ -672,12 +672,12 @@ class Sitzung:
         if z[2] in {sprachen.text(self.sprache, t) for t in BESETZT.values()} and z[1] == "away" or "" in self.gemeldet:
             # der eigene Status aus Gespräch und Termin; vorher nichts, dann gilt, was Jabber selbst eingestellt hat
             z = self.gezeigt if z[0] else z
-            was = {sprachen.text(self.sprache, t): e for t, e in (("Am Telefon", "on-the-phone"), ("In einem Termin", "meeting"))}.get(z[2], "")
-            # den eigenen Status liest Jabber nur aus diesem Zusatz, <show> und <status> übergeht es
+            # den eigenen Status liest Jabber nur aus diesem Zusatz, <show> und <status> übergeht es. Kein <meeting/> oder
+            # <on-the-phone/>: Damit zeigte es nur „Abwesend“, den Text aus <note> nimmt es nur ohne diese Merkmale
             self.zeigen("", self.jid + "/composed", z, f'<presence xmlns="{NS_PIDF}" entity={quoteattr("sip:" + self.jid)}>'
                         f'<person xmlns="{NS_RPID}" id={quoteattr(self.jid)}><activities>'
-                        f'<{ {"dnd": "dnd", "away": "away", "xa": "away"}.get(z[1], "available") }/>' + (f"<{was}/>" if was else "") + "</activities>"
-                        + (f"<note>{escape(rein(z[2]))}</note>" if z[2] and not was else "") + "</person></presence>")
+                        f'<{ {"dnd": "dnd", "away": "away", "xa": "away"}.get(z[1], "available") }/></activities>'
+                        + (f"<note>{escape(rein(z[2]))}</note>" if z[2] else "") + "</person></presence>")
         for jid in list(self.jc.ablage(self.nr)["kontakte"]):
             self.zeigen(jid, jid + "/telrise", self.jc.zustand(jid, self.sprache))
 
