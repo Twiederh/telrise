@@ -1,5 +1,5 @@
 **New since build 1100:**
-- Call forwarding: at the top of the calls, forward to voicemail, the AI assistant (if the phone system has one) or a phone number, always or after a set time, kept in sync with the user page (Telrise server without Cisco CME)
+- Call forwarding: at the top of the calls, forward to voicemail, assistants (AI assistant and people, each with its own switch) or a phone number, always or after a set time, kept in sync with the user page (Telrise server without Cisco CME)
 - The app is now also available in English; change it under Settings → Account → Language; the log follows the language
 - Video messages: if someone leaves a voicemail with video, you can watch it in the list
 - Ringtone: the app rings with the tone chosen for the number in Telrise ("My phone" page)

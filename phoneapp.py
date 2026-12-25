@@ -1370,7 +1370,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
 
     # Rufumleitung der eigenen Nummer (Felder oben bei „Anrufe“ in den Apps), umleitung.py: immer, keine (niemand nimmt ab) und
     # sekunden, geschickt wird nur das Geänderte. Der App-Schlüssel ist für alle gleich: Umleiten darf deshalb nur ein Gerät
-    # dieser Nummer. Ziele: "" (aus), "voicemail", "ki", "assistenz" oder Rufnummer.
+    # dieser Nummer. Ziele: "" (aus), "voicemail", "assistenz" oder Rufnummer; "ki" schicken Apps bis Build 1366. assistent_an und
+    # assistent_aus: „ki“ oder Nummer einer Person der eigenen Assistenz (assistenten im Stand).
 
     def umleitung_stand(ext: str) -> dict:
         um = app.config["UMLEITUNG"]
@@ -1388,11 +1389,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     @app.put("/client/v1/umleitung")
     def client_umleitung_setzen():
         import sprachen
-        from umleitung import UmleitungFehler
         if not umleitung_da():
             return jsonify(ok=False, error="Rufumleitung gibt es hier nicht."), 404
         d = request.get_json(silent=True)
-        neu = {k: d[k] for k in ("immer", "keine", "sekunden") if k in d} if isinstance(d, dict) else {}
+        neu = {k: d[k] for k in ("immer", "keine", "sekunden", "assistent_an", "assistent_aus") if k in d} if isinstance(d, dict) else {}
         if not neu or not all(isinstance(v, int if k == "sekunden" else str) for k, v in neu.items()):
             raise AppError("Ungültige Anfrage.")
         ext, name = ext_arg(d), str(d.get("device") or "").strip()[:40]
@@ -1402,7 +1402,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         geraet_pruefen(name)
         try:
             app.config["UMLEITUNG"].app_setzen(ext, neu)
-        except UmleitungFehler as e:     # die Meldung nennt oft Nummern, übersetzen kann sie deshalb nur der Server
+        except ValueError as e:     # die Meldung nennt oft Nummern, übersetzen kann sie deshalb nur der Server
             return jsonify(ok=False, error=sprachen.satz(str(d.get("sprache") or "de")[:5], str(e))), 400
         return jsonify(umleitung_stand(ext))
 

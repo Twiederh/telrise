@@ -231,6 +231,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         ("PUT", r"/api/umleitung/mein/([0-9]{1,20})", chk_nummer),
         ("GET", r"/api/assistenz/mein", always),
         ("PUT", r"/api/assistenz/mein/([0-9]{1,20})", chk_nummer),
+        ("PUT", r"/api/assistenz/chef/[0-9]{1,20}", always),       # prüft assistenz.py: nur, wem der Chef es erlaubt
         ("GET", r"/api/ki/mein", always),
         ("PUT", r"/api/ki/mein/([0-9]{1,20})", chk_nummer),
         ("GET", r"/api/praesenz/mein", always),

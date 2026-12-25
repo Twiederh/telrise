@@ -255,11 +255,7 @@ def test_assistent_je_person():
     r = c.put("/api/ki/mein/22", json={"begruessung": "Hier ist Petras Assistent.", "name": "X"})
     p = k.einstellung()["personen"][1]
     check(r.status_code == 200 and p["begruessung"] == "Hier ist Petras Assistent." and p["name"] == "Petra", f"Benutzer ändert nur die Texte {p}")
-    check(c.put("/api/ki/mein/22", json={"weitere": ["21"]}).status_code == 200 and k.einstellung()["personen"][1]["weitere"] == ["21"], "zusätzlich erreichbar")
     check(k.einstellung()["personen"][1]["begruessung"] == "Hier ist Petras Assistent.", "Begrüßung bleibt")
-    check(c.put("/api/ki/mein/22", json={"weitere": ["99"]}).status_code == 400 and c.put("/api/ki/mein/22", json={"weitere": "21"}).status_code == 400, "unbekannt und falsche Form")
-    s, j = put(personen=[{**E["personen"][0], "weitere": ["21", "22", "99"]}, E["personen"][1]])
-    check(j["personen"][0]["weitere"] == ["22"] and j["personen"][1]["weitere"] == ["21"], f"ohne sich selbst und Unbekannte {j}")
     check(c.put("/api/ki/mein/99", json={"begruessung": "x"}).status_code == 400, "kein Assistent an 99")
     check(c.put("/api/ki/mein/22", json={"begruessung": "x" * 4001}).status_code == 400, "zu lang")
     k.db.put("ki-empfang", {**k.db.get("ki-empfang", {}), "benutzer": False})

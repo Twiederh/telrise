@@ -58,7 +58,7 @@ class Daten:
     wahlrechte: dict = field(default_factory=dict)      # Wahlberechtigung je Anschluss, fehlt = unbeschränkt
     telefonbuch: list | tuple = ()  # (Rufnummer, Name) aus dem Telefonbuch für „Namen beim Klingeln“
     buecher: dict = field(default_factory=dict)         # persönliche Telefonbücher (eigenbuch.py): Anschluss -> [(Rufnummer, Name)]
-    assistenz: dict = field(default_factory=dict)       # Assistenz je Anschluss (assistenz.py): personen, ki, sekunden, durch
+    assistenz: dict = field(default_factory=dict)       # Assistenz je Anschluss (assistenz.py): personen, aus, ki, sekunden, durch, darf
     ki_nummer: str = ""             # interne Nummer des KI-Empfangs (z. B. für eine Türklingel), leer = keine
     ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn telrise nicht antwortet)
     fuer_nummer: str = "durchwahl"  # Anruf auf fremde Rufnummer: durchwahl (700) | ganz (+496109508700) | aus
@@ -163,26 +163,22 @@ def umleiten(d: Daten, nr: str, ziel: str) -> list[str] | None:
     return None
 
 
-def assistenz_personen(d: Daten, nr: str) -> list[str]:
-    da = {a["nummer"] for a in d.anschluesse} - {nr}
-    return [n for n in (d.assistenz.get(nr) or {}).get("personen") or [] if n in da]
+def assistenz_personen(d: Daten, nr: str, alle: bool = False) -> list[str]:
+    """Eingeschaltete Personen der Assistenz; alle: auch die ausgeschalteten"""
+    da, a = {x["nummer"] for x in d.anschluesse} - {nr}, d.assistenz.get(nr) or {}
+    aus = () if alle else a.get("aus") or ()
+    return [n for n in a.get("personen") or [] if n in da and n not in aus]
 
 
 def assistenz_schritte(d: Daten, nr: str) -> list[str] | None:
-    """Erst die Personen (an ihren Umleitungen vorbei, wie eine Gruppe), dann der KI-Assistent, sonst das Postfach (Marke
-    um-aus). ASSISTENZ am Kanal des Anrufers: Gibt eine von ihnen den Anruf weiter, klingelt der Anschluss selbst."""
-    a, personen = d.assistenz.get(nr) or {}, assistenz_personen(d, nr)
-    ki = ki_schritte(d, nr, umgeleitet=True) if a.get("ki") and d.ki else []
-    if not personen and not ki:
-        return None
-    out = [f"Set(ASSISTENZ={nr})"]
-    if personen:
-        ziele = "&".join(f"PJSIP/{n}@kamailio" for n in personen)
-        out += [f"Dial({ziele},{int(a.get('sekunden') or 20)},${{WAHLOPTION}}rb(assistenz-geraet^{nr}^1(${{GERAET}})))",
-                'GotoIf($["${DIALSTATUS}" = "ANSWER"]?um-aus)']
-        if nr in _postfaecher(d):
-            out += ['GotoIf($["${HANGUPCAUSE}" = "21"]?um-aus)']        # Knopf „Voicemail“ in der App der Assistenz
-    return out + (ki or ["Goto(um-aus)"])
+    """KI-Assistent an: Er geht dran und bietet die Personen mit an (ki_regeln.mit_person). Sonst klingeln die Personen reihum
+    (assistenz-reihum, an ihren Umleitungen vorbei), danach das Postfach (Marke um-aus). ASSISTENZ am Kanal des Anrufers: Gibt
+    eine von ihnen den Anruf weiter, klingelt der Anschluss selbst."""
+    if (d.assistenz.get(nr) or {}).get("ki") and d.ki:
+        return [f"Set(ASSISTENZ={nr})", *ki_schritte(d, nr, umgeleitet=True)]
+    if assistenz_personen(d, nr):
+        return [f"Set(ASSISTENZ={nr})", f"Gosub(assistenz-reihum,{nr},1)", "Goto(um-aus)"]
+    return None
 
 
 def assistenz_durch(d: Daten, nr: str) -> list[str]:
@@ -191,7 +187,7 @@ def assistenz_durch(d: Daten, nr: str) -> list[str]:
     if ziel not in ("assistenz", "ki"):
         return []
     durch = [re.sub(r"[^0-9+]", "", str(x.get("nummer") or "")) for x in (d.assistenz.get(nr) or {}).get("durch") or []]
-    return [n for n in dict.fromkeys([*durch, *(assistenz_personen(d, nr) if ziel == "assistenz" else [])]) if n]
+    return [n for n in dict.fromkeys([*durch, *(assistenz_personen(d, nr, alle=True) if ziel == "assistenz" else [])]) if n]
 
 
 def assistenz_kontexte(d: Daten) -> list[str]:
@@ -200,14 +196,59 @@ def assistenz_kontexte(d: Daten) -> list[str]:
         if durch := assistenz_durch(d, a["nummer"]):
             out += ["", "; kommt an der Assistenz vorbei direkt durch, x: leere Nummer ist kein Eintrag", f"[assistenz-{a['nummer']}]",
                     *(f"exten => x{n},1,Return()" for n in durch)]
-    chefs = [a for a in d.anschluesse if "assistenz" in (d.umleitungen.get(a["nummer"]) or {}).values() and assistenz_personen(d, a["nummer"])]
-    if chefs:
-        out += ["", "; Kanal zum Gerät einer Assistenz: Vor dem Anrufer steht, für wen der Anruf ist", "[assistenz-geraet]"]
+    chefs = [a for a in d.anschluesse if "assistenz" in (d.umleitungen.get(a["nummer"]) or {}).values()
+             and (assistenz_schritte(d, a["nummer"]) or [""])[1:2] == [f"Gosub(assistenz-reihum,{a['nummer']},1)"]]
+    if not chefs:
+        return out
+    out += ["", "; Kanal zum Gerät einer Assistenz: Vor dem Anrufer steht, für wen der Anruf ist. GROUP: hat gerade einen Anruf der Assistenz",
+            "[assistenz-geraet]"]
     for a in chefs:
-        out += [f"exten => {a['nummer']},1,Gosub(zum-geraet,s,1(${{ARG1}}))",
+        out += [f"exten => {a['nummer']},1,Set(GROUP(assistenz)=${{ARG2}})", " same => n,Gosub(zum-geraet,s,1(${ARG1}))",
                 f" same => n,Set(CONNECTEDLINE(name,i)={text(a['name']) or a['nummer']}: "
                 '${IF($["${CONNECTEDLINE(name)}" = ""]?${CONNECTEDLINE(num)}:${CONNECTEDLINE(name)})})', " same => n,Return()"]
-    return out
+    out += ["", "; Assistenz ohne KI: Die Personen klingeln reihum einzeln, der nächste Anruf beginnt bei der nächsten. Wer mit einer Person",
+            f"; gesprochen hat und binnen {ASSISTENZ_MERKEN} s wieder anruft, kommt zuerst zu ihr. Wer gerade einen Anruf der Assistenz hat, wird",
+            "; übersprungen, außer alle haben einen (zweite Runde).", "[assistenz-reihum]"]
+    for a in chefs:
+        out += [f"exten => {a['nummer']},1,Set(AS_PERSONEN={'&'.join(assistenz_personen(d, a['nummer']))})",
+                f" same => n,Set(AS_SEK={int((d.assistenz.get(a['nummer']) or {}).get('sekunden') or 20)})",
+                f" same => n,Set(AS_POSTFACH={int(a['nummer'] in _postfaecher(d))})", " same => n,Goto(s,1)"]
+    return out + REIHUM.replace("MERKEN_S", str(ASSISTENZ_MERKEN)).splitlines()
+
+
+ASSISTENZ_MERKEN = 3600
+REIHUM = r"""exten => s,1,Set(AS_WER=${FILTER(0-9+,${CALLERID(num)})})
+ same => n,Set(AS_N=${FIELDQTY(AS_PERSONEN,&)})
+ same => n,Set(AS_FEST=0)
+ same => n,Set(AS_RUNDE=1)
+ same => n,Set(AS_RIEF=0)
+ same => n,Set(AS_START=$[0${DB(assistenz/${ASSISTENZ}/zuletzt)} % ${AS_N} + 1])
+ same => n,GotoIf($["${AS_WER}" = ""]?runde)
+ same => n,Set(AS_M=${DB(assistenz/${ASSISTENZ}/anrufer/${AS_WER})})
+ same => n,GotoIf($["${AS_M}" = ""]?runde)
+ same => n,GotoIf($[${EPOCH} - ${CUT(AS_M,-,2)} > MERKEN_S]?runde)
+ same => n,Set(AS_FEST=0${FIELDNUM(AS_PERSONEN,&,${CUT(AS_M,-,1)})})
+ same => n,ExecIf($[${AS_FEST} > 0]?Set(AS_START=$[${AS_FEST} + 0]))
+ same => n(runde),Set(AS_I=0)
+ same => n(naechste),GotoIf($[${AS_I} >= ${AS_N}]?rum)
+ same => n,Set(AS_POS=$[(${AS_START} - 1 + ${AS_I}) % ${AS_N} + 1])
+ same => n,Set(AS_I=$[${AS_I} + 1])
+ same => n,Set(AS_P=${CUT(AS_PERSONEN,&,${AS_POS})})
+ same => n,GotoIf($[${AS_RUNDE} = 1 & 0${GROUP_COUNT(${AS_P}@assistenz)} > 0]?naechste)
+ same => n,Set(AS_RIEF=1)
+ same => n,ExecIf($[${AS_FEST} = 0]?Set(DB(assistenz/${ASSISTENZ}/zuletzt)=${AS_POS}))
+ same => n,Dial(PJSIP/${AS_P}@kamailio,${AS_SEK},${WAHLOPTION}rb(assistenz-geraet^${ASSISTENZ}^1(${GERAET}^${AS_P}))U(assistenz-merken^${AS_P}^${ASSISTENZ}^${AS_WER}))
+ same => n,GotoIf($["${DIALSTATUS}" = "ANSWER"]?fertig)
+ same => n,GotoIf($[${AS_POSTFACH} = 1 & "${HANGUPCAUSE}" = "21"]?fertig)
+ same => n,Goto(naechste)
+ same => n(rum),GotoIf($[${AS_RIEF} = 1 | ${AS_RUNDE} = 2]?fertig)
+ same => n,Set(AS_RUNDE=2)
+ same => n,Goto(runde)
+ same => n(fertig),Return()
+
+[assistenz-merken]
+exten => s,1,ExecIf($["${ARG3}" != ""]?Set(DB(assistenz/${ARG2}/anrufer/${ARG3})=${ARG1}-${EPOCH}))
+ same => n,Return()"""
 
 
 def ki_schritte(d: Daten, nr: str, umgeleitet: bool = False) -> list[str]:

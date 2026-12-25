@@ -10,7 +10,7 @@
   const feld = (a, art, text) => {
     const w = !a[art] ? "" : ["voicemail", "ki", "assistenz"].includes(a[art]) ? a[art] : "nummer";
     return `<div class="field"><label>${text}</label><select data-um-wahl aria-label="${text}: Ziel">
-      ${[["", "aus"], ["voicemail", "Voicemail"], ...(D.ki || w === "ki" ? [["ki", "KI-Assistent"]] : []), ...(D.assistenz.includes(a.nummer) || w === "assistenz" ? [["assistenz", "Assistenz"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
+      ${[["", "aus"], ["voicemail", "Voicemail"], ...(w === "ki" ? [["ki", "KI-Assistent"]] : []), ...(D.assistenz.includes(a.nummer) || w === "assistenz" ? [["assistenz", "Assistenz"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
       <input name="${art}" list="um-ziele" value="${esc(a[art])}" placeholder="Name suchen oder Nummer" aria-label="${text}: Nummer" style="margin-top:4px" ${w === "nummer" ? "required" : "hidden"}></div>`;
   };
 
@@ -20,8 +20,8 @@
       <div class="field"><label>… nach Sekunden</label><input name="sekunden" type="number" min="5" max="120" value="${a.sekunden}"></div>
       <div class="field"><label>Darf wählen</label><select name="recht">${["", "intl", "mobil", "national", "intern"].map(k =>
         `<option value="${k}" ${k === a.recht ? "selected" : ""}>${esc(D.stufen[k])}</option>`).join("")}</select></div></div>
-      <div class="hint">„Voicemail“ ist das eigene Postfach. Der KI-Assistent stellt an der Umleitung vorbei
-        durch, gleich ans Handy (Telrise-App). „Assistenz“ steht zur Wahl, sobald im Tab Assistenz jemand ausgewählt ist. Nummer: interne Nummer oder Rufnummer.
+      <div class="hint">„Voicemail“ ist das eigene Postfach. „Assistenz“: KI-Assistent und Personen, einzeln
+        einzuschalten im Tab Assistenz. Nummer: interne Nummer oder Rufnummer.
         ${a.abgehend ? `Nach draußen geht die Umleitung über die Leitung des Anschlusses mit ${esc(a.abgehend)} als Absender.`
           : "Der Anschluss hat keine Rufnummer nach draußen, er kann nur intern umleiten."}</div>
       <div class="actions"><button class="primary small" type="submit">Speichern</button>

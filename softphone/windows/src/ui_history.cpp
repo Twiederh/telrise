@@ -27,6 +27,7 @@ bool g_loaded = false;
 HWND g_win = nullptr, g_list = nullptr;
 enum { ID_LIST = 10, ID_CALL = 11, ID_CLEAR = 12, ID_VIDEO = 13, ID_UM_SEK = 14, ID_UM_INFO = 15,
        ID_UM_TEXT = 20, ID_UM_WAHL, ID_UM_NUMMER, ID_UM_SETZEN,   // Zeile „nach Zeit“: + 10
+       ID_UM_ASS = 100,   // Schalter der Assistenz: + Stelle in assistenten
        TIMER_UM = 1 };
 
 std::wstring FilePath() { return g_app.dataDir + L"\\history.json"; }
@@ -155,10 +156,18 @@ struct UmStand {
 	std::string ziel[2], name[2];
 	int sekunden = 20;
 	bool ki = false, voicemail = false, assistenz = false;
+	struct Assistent {       // nummer „ki“ = KI-Assistent
+		std::string nummer, name;
+		bool an;
+		bool operator==(const Assistent &o) const { return nummer == o.nummer && name == o.name && an == o.an; }
+	};
+	bool schalter = false;   // telrise nennt assistenten (ab 25.12.2026)
+	std::vector<Assistent> assistenten;
 	bool operator==(const UmStand &o) const
 	{
 		return ziel[0] == o.ziel[0] && ziel[1] == o.ziel[1] && name[0] == o.name[0] && name[1] == o.name[1] &&
-		       sekunden == o.sekunden && ki == o.ki && voicemail == o.voicemail && assistenz == o.assistenz;
+		       sekunden == o.sekunden && ki == o.ki && voicemail == o.voicemail && assistenz == o.assistenz &&
+		       schalter == o.schalter && assistenten == o.assistenten;
 	}
 };
 const char *kUmFeld[2] = { "immer", "keine" };
@@ -172,6 +181,10 @@ std::vector<std::string> g_umWahl[2];      // Eintrag der Auswahl -> Ziel, "numm
 std::vector<int> g_umSek;
 
 void LayoutWin();
+
+const size_t kUmAssMax = 21;               // KI-Assistent und höchstens 20 Personen (assistenz.py)
+
+bool UmAssistenz() { return g_umDa && (g_um.ziel[0] == "assistenz" || g_um.ziel[1] == "assistenz"); }
 
 HWND UmCtl(int id, int zeile) { return GetDlgItem(g_win, id + 10 * zeile); }
 
@@ -198,7 +211,7 @@ void UmZeigen(bool nummern)
 		dazu("", T(L"Aus"));
 		if (g_um.voicemail || jetzt == "voicemail")
 			dazu("voicemail", T(L"Sprachbox"));
-		if (g_um.ki || jetzt == "ki")
+		if ((g_um.ki && !g_um.schalter) || jetzt == "ki")
 			dazu("ki", T(L"KI-Assistent"));
 		if (g_um.assistenz || jetzt == "assistenz")
 			dazu("assistenz", T(L"Assistenz"));
@@ -207,6 +220,12 @@ void UmZeigen(bool nummern)
 			SetWindowTextW(UmCtl(ID_UM_NUMMER, z), UmNummer(g_um.ziel[z]) ? W(g_um.ziel[z]).c_str() : L"");
 		for (int id : { ID_UM_WAHL, ID_UM_NUMMER, ID_UM_SETZEN })
 			EnableWindow(UmCtl(id, z), !g_umLaeuft);
+	}
+	for (size_t i = 0; i < g_um.assistenten.size(); i++) {
+		HWND a = GetDlgItem(g_win, ID_UM_ASS + (int)i);
+		SetWindowTextW(a, g_um.assistenten[i].nummer == "ki" ? T(L"KI-Assistent") : W(g_um.assistenten[i].name).c_str());
+		SendMessageW(a, BM_SETCHECK, g_um.assistenten[i].an ? BST_CHECKED : BST_UNCHECKED, 0);
+		EnableWindow(a, !g_umLaeuft);
 	}
 	HWND sek = GetDlgItem(g_win, ID_UM_SEK);
 	SendMessageW(sek, CB_RESETCONTENT, 0, 0);
@@ -236,6 +255,10 @@ bool UmLesen(const HttpResult &r, UmStand &u)
 	u.ki = j["ki"].truthy();
 	u.voicemail = j["voicemail"].truthy();
 	u.assistenz = j["assistenz"].truthy();
+	u.schalter = j.has("assistenten");
+	for (const Json &a : j["assistenten"].arr)
+		if (u.assistenten.size() < kUmAssMax)
+			u.assistenten.push_back({ a["nummer"].s(), a["name"].s(), a["an"].truthy() });
 	return true;
 }
 
@@ -271,8 +294,8 @@ void UmLaden()
 	});
 }
 
-// zeile -1: Sekunden
-void UmSetzen(int zeile, const std::string &wert)
+// zeile -1: feld (sekunden, assistent_an, assistent_aus)
+void UmSetzen(int zeile, const std::string &wert, std::string feld = "sekunden")
 {
 	if (g_umLaeuft)
 		return;
@@ -280,7 +303,8 @@ void UmSetzen(int zeile, const std::string &wert)
 	g_umLauf++;
 	g_umFehler.clear();
 	UmZeigen(false);
-	std::string feld = zeile < 0 ? "sekunden" : kUmFeld[zeile];
+	if (zeile >= 0)
+		feld = kUmFeld[zeile];
 	RunInBackground([zeile, feld, wert] {
 		HttpResult r = ClientAPI::SetUmleitung(feld, wert);
 		UmStand u;
@@ -366,6 +390,22 @@ void LayoutWin()
 		MoveWindow(UmCtl(ID_UM_SETZEN, z), x + nw + S(4), top - S(1), kw, S(26), TRUE);
 		top += S(32);
 	}
+	int ax = pad + S(86);
+	for (size_t i = 0; i < kUmAssMax; i++) {
+		HWND a = GetDlgItem(g_win, ID_UM_ASS + (int)i);
+		bool da = UmAssistenz() && i < g_um.assistenten.size();
+		zeigen(a, da);
+		if (!da)
+			continue;
+		if (i && ax + S(170) > rc.right - pad) {
+			ax = pad + S(86);
+			top += S(24);
+		}
+		MoveWindow(a, ax, top, S(166), S(20), TRUE);
+		ax += S(170);
+	}
+	if (UmAssistenz() && !g_um.assistenten.empty())
+		top += S(28);
 	if (g_umDa && !g_umFehler.empty()) {
 		MoveWindow(GetDlgItem(g_win, ID_UM_INFO), pad, top, rc.right - 2 * pad, S(34), TRUE);
 		top += S(38);
@@ -397,6 +437,10 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		}
 		break;
 	case WM_COMMAND:
+		if (int i = LOWORD(wp) - ID_UM_ASS; i >= 0 && i < (int)g_um.assistenten.size() && HIWORD(wp) == BN_CLICKED) {
+			UmSetzen(-1, g_um.assistenten[(size_t)i].nummer, g_um.assistenten[(size_t)i].an ? "assistent_aus" : "assistent_an");
+			return 0;
+		}
 		for (int z = 0; z < 2; z++) {
 			if (LOWORD(wp) == ID_UM_WAHL + 10 * z) {
 				if (HIWORD(wp) == CBN_SELENDOK)
@@ -520,6 +564,9 @@ void ShowHistory()
 			CreateWindowExW(0, L"BUTTON", T(L"Umleiten"), WS_CHILD | WS_TABSTOP, 0, 0, 10, 10, g_win, id(ID_UM_SETZEN),
 			                g_app.inst, nullptr);
 		}
+		for (int i = 0; i < (int)kUmAssMax; i++)
+			CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_TABSTOP | BS_CHECKBOX, 0, 0, 10, 10, g_win,
+			                (HMENU)(INT_PTR)(ID_UM_ASS + i), g_app.inst, nullptr);
 		CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_NOPREFIX, 0, 0, 10, 10, g_win, (HMENU)ID_UM_INFO, g_app.inst, nullptr);
 		SetDialogFont(g_win);
 		UmZeigen(true);

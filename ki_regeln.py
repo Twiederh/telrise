@@ -87,15 +87,16 @@ def mit_regel(e: dict, regel: dict | None) -> dict:
 
 
 def mit_person(e: dict, anschluss: str) -> dict | None:
-    """KI-Assistent einer Person: ihre Begrüßung und Anweisung (leer = eingebauter Text, nicht der des Empfangs), nur sie,
-    die Personen, die bei ihm zusätzlich erreichbar sind (weitere, Anschlüsse; Chef und Sekretariat), und nur ihre direkt durchgestellten Nummern,
-    davor die, die am Assistenten vorbei an allen ihren Geräten klingeln (durch, aus assistenz.py). None: Der Anschluss ist keine Person, dann
-    meldet sich der KI-Empfang."""
-    p = next((p for p in e.get("personen", ()) if anschluss and p["anschluss"] == anschluss), None)
-    return p and {**e, "begruessung": p.get("begruessung", ""), "anweisung": p.get("anweisung", ""),
-                  "personen": [p, *(x for x in e["personen"] if x is not p and x["anschluss"] in p.get("weitere", ()))],
-                  "liste": [*({**x, "person": p["name"], "ziel": "alle", "nachts": True} for x in p.get("durch", ())),
-                            *(x for x in e.get("liste", ()) if x["person"] == p["name"])]}
+    """KI-Assistent eines Anschlusses: Begrüßung und Anweisung der Person (leer = eingebauter Text, nicht der des Empfangs), nur sie
+    und die eingeschalteten Personen ihrer Assistenz (e["assistenz"], ki_einstellung.py; sie klingeln an allen Geräten), und nur ihre
+    direkt durchgestellten Nummern, davor die, die am Assistenten vorbei klingeln (durch). None: Der Anschluss ist weder Person
+    noch hat er in der Assistenz den KI-Assistenten an, dann meldet sich der KI-Empfang."""
+    a = e.get("assistenz", {}).get(anschluss) or {}
+    p = next((p for p in e.get("personen", ()) if anschluss and p["anschluss"] == anschluss), None) or a.get("ki") and a["person"]
+    return {**e, "begruessung": p.get("begruessung", ""), "anweisung": p.get("anweisung", ""),
+            "personen": [p, *a.get("personen", ())],
+            "liste": [*({**x, "person": p["name"], "ziel": "alle", "nachts": True} for x in p.get("durch", ())),
+                      *(x for x in e.get("liste", ()) if x["person"] == p["name"])]} if p else None
 
 
 def verfuegbar(zustand: str, zu_hause: bool | None) -> bool:
@@ -108,13 +109,6 @@ def _text(b: dict, feld: str, was: str, laenge: int) -> str:
     if not isinstance(v, str) or len(v) > laenge:
         raise ValueError(f"{was}: Text, höchstens {laenge} Zeichen.")
     return v.strip()
-
-
-def weitere_pruefen(v, name: str = "") -> list[str]:
-    """Anschlüsse der Personen, die beim KI-Assistenten zusätzlich erreichbar sind"""
-    if v is not None and not (isinstance(v, list) and all(isinstance(n, str) for n in v)):
-        raise ValueError(f"Zusätzlich erreichbar{f' bei {name}' if name else ''}: Liste von Anschlüssen erwartet.")
-    return list(dict.fromkeys(v or []))
 
 
 def pruefen(b: dict, anschluesse: set[str]) -> dict:
@@ -145,11 +139,7 @@ def pruefen(b: dict, anschluesse: set[str]) -> dict:
         personen.append({"name": name, "anschluss": nr, "entitaet": _text(p, "entitaet", "Entität", 100),
                          "ankuendigen": bool(p.get("ankuendigen", True)),
                          "begruessung": _text(p, "begruessung", f"Begrüßung für {name}", MAX_TEXT),
-                         "anweisung": _text(p, "anweisung", f"Anweisung für {name}", MAX_TEXT),
-                         "weitere": weitere_pruefen(p.get("weitere"), name)})
-    da = {p["anschluss"] for p in personen}
-    for p in personen:                          # entfernte Personen fallen still heraus
-        p["weitere"] = [n for n in p["weitere"] if n in da and n != p["anschluss"]]
+                         "anweisung": _text(p, "anweisung", f"Anweisung für {name}", MAX_TEXT)})
     r["personen"] = personen
 
     liste = b.get("liste") or []

@@ -496,12 +496,12 @@ def test_assistent():
     check(par["art"] == "assistent" and par["personen"] == "Thomas" and par["umgeleitet"] == "", f"Assistent {par}")
     check(konf["begruessung"] == "Büro Thomas." and konf["anweisung"] == "Kurz.", f"eigene Texte {konf}")
     check(wz(k, "nachricht", person="Petra")["grund"] == "unbekannte_person", "nur die eigene Person")
-    k, ari = bauen({**E, "personen": [{**pers[0], "weitere": ["22"]}, pers[1]]})
+    k, ari = bauen({**E, "personen": pers, "assistenz": {"21": {"ki": True, "personen": [{**pers[1], "alle": True}]}}})
     ari.vars[("k1", "KI_PERSON")] = ari.vars[("k1", "KI_UMGELEITET")] = "21"
     anruf(k)
     check(k.made[0].start[0]["personen"] == "Thomas,Petra" and k.made[0].start[0]["person"] == "Thomas", "zusätzlich erreichbar")
     check(wz(k, "zu_hause", person="Thomas")["grund"] == "nicht_verfuegbar", "umgeleitet: Thomas nicht")
-    check(wz(k, "zu_hause", person="Petra") is None and ari.letztes("continue")[4]["KI_NR"] == "22", "Petra klingelt")
+    check(wz(k, "zu_hause", person="Petra") is None and (v := ari.letztes("continue")[4])["KI_NR"] == "22" and v["KI_NUR"] == "" and v["_KI_FUER"] == "Thomas", "Petra klingelt an allen Geräten")
     durch = {**E, "personen": [{**pers[0], "durch": [{"nummer": "+4969111222", "name": "", "nachts": True}, {"nummer": "22", "name": "", "nachts": True}]}, pers[1]]}
     for von in ("+4969111222", "22"):
         k, ari = bauen(durch)

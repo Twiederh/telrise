@@ -1,5 +1,5 @@
 **New since build 1249:**
-- Call forwarding: at the top of the calls, forward to voicemail, the AI assistant (if the phone system has one) or a phone number, always or after a set time, kept in sync with the user page (Telrise server without Cisco CME)
+- Call forwarding: at the top of the calls, forward to voicemail, assistants (AI assistant and people, each with its own switch) or a phone number, always or after a set time, kept in sync with the user page (Telrise server without Cisco CME)
 - The app is now available in English and German. By default it follows Windows; the language can be chosen at the top of the settings (applies after restarting the app)
 - The log is now also in the chosen language
 - Fixed: possible crash in a video call when the other side changes the picture size

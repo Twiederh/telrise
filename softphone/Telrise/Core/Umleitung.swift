@@ -15,9 +15,19 @@ struct UmleitungStand: Decodable, Equatable {
     var ki: Bool
     var voicemail: Bool
     var assistenz: Bool
+    /// Assistenz: wer annehmen kann, je mit Schalter (fehlt bei telrise vor dem 25.12.2026)
+    var assistenten: [Assistent]?
+
+    struct Assistent: Decodable, Equatable, Identifiable {
+        /// "ki" = KI-Assistent, sonst Nummer der Person
+        var nummer: String
+        var name: String
+        var an: Bool
+        var id: String { nummer }
+    }
 
     enum CodingKeys: String, CodingKey {
-        case immer, keine, sekunden, ki, voicemail, assistenz
+        case immer, keine, sekunden, ki, voicemail, assistenz, assistenten
         case immerName = "immer_name", keineName = "keine_name"
     }
 }
@@ -94,6 +104,8 @@ final class UmleitungModell: ObservableObject {
         if !n.isEmpty { setzen([a.rawValue: n], a) }
     }
 
+    func schalten(_ a: UmleitungStand.Assistent, _ an: Bool) { setzen([an ? "assistent_an" : "assistent_aus": a.nummer], nil) }
+
     func sekundenSetzen(_ s: Int) { setzen(["sekunden": s], nil) }
 
     private func setzen(_ werte: [String: Any], _ a: Art?) {
@@ -116,7 +128,8 @@ final class UmleitungModell: ObservableObject {
     }
 }
 
-/// Je Art eine Auswahl: aus, Sprachbox, KI-Assistent (nur wenn vorhanden), Rufnummer; bei „Nach Zeit“ dazu die Sekunden
+/// Je Art eine Auswahl: aus, Sprachbox, Assistenz (nur wenn vorhanden), Rufnummer; bei „Nach Zeit“ dazu die Sekunden. Bei
+/// Assistenz darunter Schalter für den KI-Assistenten und jede Person
 struct UmleitungFeld: View {
     @ObservedObject private var modell = UmleitungModell.shared
     @FocusState private var fokus: UmleitungModell.Art?
@@ -126,6 +139,18 @@ struct UmleitungFeld: View {
             if let s = modell.stand {
                 zeile(.immer, s)
                 zeile(.keine, s)
+                if let alle = s.assistenten, s.immer == "assistenz" || s.keine == "assistenz" {
+                    ForEach(alle) { a in
+                        Toggle(isOn: Binding(get: { a.an }, set: { modell.schalten(a, $0) })) {
+                            if a.nummer == "ki" { Text("KI-Assistent") } else { Text(verbatim: a.name) }
+                        }
+                        #if os(macOS)
+                        .toggleStyle(.checkbox)
+                        #endif
+                        .padding(.leading, 24)
+                    }
+                    .disabled(modell.laeuft)
+                }
                 if let f = modell.fehler {
                     Text(f).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }
@@ -157,7 +182,7 @@ struct UmleitungFeld: View {
             })) {
                 Text("Aus").tag("")
                 if s.voicemail || ziel == "voicemail" { Text("Sprachbox").tag("voicemail") }
-                if s.ki || ziel == "ki" { Text("KI-Assistent").tag("ki") }
+                if s.ki && s.assistenten == nil || ziel == "ki" { Text("KI-Assistent").tag("ki") }
                 if s.assistenz || ziel == "assistenz" { Text("Assistenz").tag("assistenz") }
                 Text("Rufnummer").tag("nummer")
             }

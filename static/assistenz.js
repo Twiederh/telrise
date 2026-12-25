@@ -8,7 +8,7 @@
   const ARTEN = { immer: "Immer", besetzt: "Wenn besetzt", keine: "Wenn niemand abnimmt" };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const msg = (el, ok, text) => { if (el) { el.className = "msg " + (ok ? "ok" : "bad"); el.textContent = text; } };
-  let D = null, edit = "";
+  let D = null, edit = "", stand_ = "", offen = false;     // offen: jemand ändert gerade etwas
   async function api(pfad, daten) {
     try {
       const r = await fetch(pfad, { method: daten ? "PUT" : "GET", headers: { "Content-Type": "application/json", "X-Telrise-Request": "1" }, body: daten && JSON.stringify(daten) });
@@ -18,7 +18,9 @@
   }
   const name = (n) => { const a = D.alle.find(x => x.nummer === n); return a && a.name ? `${a.name} (${n})` : n; };
 
-  const person = (n) => `<div data-person="${esc(n)}" style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span>${esc(name(n))}</span>
+  const person = (n, a) => `<div data-person="${esc(n)}" style="display:flex;gap:12px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
+    <label style="font-weight:normal;margin:0"><input type="checkbox" data-an style="width:auto" ${a.aus.includes(n) ? "" : "checked"}> <span>${esc(name(n))}</span></label>
+    ${a.chef ? "" : `<label class="muted" style="font-weight:normal;margin:0"><input type="checkbox" data-darf style="width:auto" ${a.darf.includes(n) ? "checked" : ""}> darf diese Assistenz ändern</label>`}
     <button type="button" class="small danger" data-weg>Entfernen</button></div>`;
   const nummer = (x) => `<div data-durch style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
     <input name="d_nummer" inputmode="tel" style="flex:1 1 150px" value="${esc(x.nummer)}" placeholder="+491701234567" aria-label="Nummer">
@@ -28,26 +30,27 @@
     .map(x => `<option value="${esc(x.nummer)}">${esc(name(x.nummer))}</option>`).join("");
   const stand = (a) => a.umleitung.length ? a.umleitung.map(x => `<span>${ARTEN[x]}</span>`).join(", ") : "";
 
-  const form = (a) => `<form data-ass="${esc(a.nummer)}" autocomplete="off">
-      <div class="field"><label>Anrufe nehmen an</label><div data-personen>${a.personen.map(person).join("")}</div>
-        <select data-neu aria-label="Person hinzufügen" style="max-width:320px">${wahl(a, a.personen)}</select></div>
-      ${a.ki_da || a.ki ? `<div class="field"><label style="font-weight:normal"><input type="checkbox" name="ki" style="width:auto" ${a.ki ? "checked" : ""}> KI-Assistent</label>
-        <div class="muted">Mit Personen: Er geht dran, wenn von ihnen niemand abnimmt. Ohne Personen: sofort.</div></div>` : ""}
-      <div class="field"><label>Klingeln bei den Personen <span class="muted">(Sekunden)</span></label><input name="sekunden" type="number" min="5" max="120" style="max-width:120px" value="${esc(a.sekunden)}"></div>
+  const form = (a) => `<form data-ass="${esc(a.nummer)}" ${a.chef ? "data-chef" : ""} autocomplete="off">
+      ${a.ki_da || a.ki ? `<div class="field"><label style="font-weight:normal"><input type="checkbox" name="ki" style="width:auto" ${a.ki ? "checked" : ""}> <b>KI-Assistent</b></label>
+        <div class="muted">An: Er geht dran und bietet die eingeschalteten Personen mit an. Aus: Die Personen klingeln direkt.</div></div>` : ""}
+      <div class="field"><label>Personen</label><div data-personen>${a.personen.map(n => person(n, a)).join("")}</div>
+        <select data-neu aria-label="Person hinzufügen" style="max-width:320px">${wahl(a, a.personen)}</select>
+        <div class="muted">Ohne KI-Assistent gehen die Anrufe reihum an sie. Wer innerhalb einer Stunde wieder anruft, kommt zur gleichen Person. Nimmt sie nicht ab, klingelt die nächste.</div></div>
+      <div class="field"><label>Klingeln je Person <span class="muted">(Sekunden, ohne KI-Assistent)</span></label><input name="sekunden" type="number" min="5" max="120" style="max-width:120px" value="${esc(a.sekunden)}"></div>
       <div class="field"><label>Kommt direkt durch</label>
-        <div class="muted">Anrufe von diesen Nummern klingeln trotz Umleitung „Immer“ auf Assistenz oder KI-Assistent am Anschluss selbst. Interne Nummern gehen auch, unterdrückte nie.
+        <div class="muted">Anrufe von diesen Nummern klingeln trotz Umleitung „Immer“ auf die Assistenz am Anschluss selbst. Interne Nummern gehen auch, unterdrückte nie.
           Die Personen der Assistenz und Anrufe, die sie weitergeben, kommen immer durch.</div>
         <div data-durch-liste>${a.durch.map(nummer).join("")}</div><button type="button" class="small" data-durch-neu>+ Nummer</button></div>
       <div class="hint">${stand(a) ? `<b>Eingeschaltet:</b> ${stand(a)}` : "Noch nicht eingeschaltet. Nach dem Speichern bei der Rufumleitung „Assistenz“ wählen."}</div>
       <div class="actions"><button class="primary small" type="submit">Speichern</button>${admin ? '<button class="small" type="button" data-zu>Abbrechen</button>' : ""}</div><div class="msg"></div></form>`;
 
-  const ERKLAERUNG = "Personen, der KI-Assistent oder beide nehmen Anrufe entgegen. Am Telefon der Assistenz steht vor dem Anrufer, für wen der Anruf ist. Nimmt niemand ab, geht er ins Postfach.";
+  const ERKLAERUNG = "Der KI-Assistent, Personen oder beide nehmen Anrufe entgegen, jeder lässt sich einzeln ein- und ausschalten. Am Telefon der Assistenz steht vor dem Anrufer, für wen der Anruf ist. Nimmt niemand ab, geht er ins Postfach.";
 
   function zeigen() {
     if (!admin) {
       karte.hidden = !D.anschluesse.length;
       karte.innerHTML = `<h2>Assistenz</h2><div class="body"><div class="hint">${ERKLAERUNG}</div>
-        ${D.anschluesse.map(a => `${D.anschluesse.length > 1 ? `<h3>${esc(a.nummer)} ${esc(a.name)}</h3>` : ""}${form(a)}`).join("")}</div>`;
+        ${D.anschluesse.map(a => `${D.anschluesse.length > 1 || a.chef ? `<h3>${a.chef ? "<span>Assistenz von</span> " : ""}<span>${esc(a.nummer)} ${esc(a.name)}</span></h3>` : ""}${form(a)}`).join("")}</div>`;
       return;
     }
     karte.innerHTML = `<h2>Assistenz (Chef und Sekretariat)</h2><div class="body"><div class="hint">${ERKLAERUNG}</div>
@@ -56,7 +59,7 @@
       <div class="msg" data-m-benutzer></div></div>
       <table><thead><tr><th>Anschluss</th><th>Assistenz</th><th>Kommt direkt durch</th><th>Eingeschaltet</th><th></th></tr></thead><tbody>
       ${D.anschluesse.map(a => `<tr><td><span class="mono">${esc(a.nummer)}</span> ${esc(a.name)}</td>
-        <td>${[...a.personen.map(n => `<span>${esc(name(n))}</span>`), ...(a.ki ? ["<span>KI-Assistent</span>"] : [])].join(", ") || '<span class="muted">–</span>'}</td>
+        <td>${[...(a.ki ? ["<span>KI-Assistent</span>"] : []), ...a.personen.filter(n => !a.aus.includes(n)).map(n => `<span>${esc(name(n))}</span>`)].join(", ") || '<span class="muted">–</span>'}</td>
         <td>${a.durch.map(x => esc(x.name || x.nummer)).join(", ") || '<span class="muted">–</span>'}</td>
         <td>${stand(a) || '<span class="muted">nein</span>'}</td>
         <td><div class="actions"><button class="small" data-auf="${esc(a.nummer)}">Bearbeiten</button></div></td></tr>
@@ -67,14 +70,16 @@
     if (admin && location.hash !== "#assistenz") return;
     const j = await api(PFAD);
     if (!j.ok) { if (admin) karte.innerHTML = `<h2>Assistenz</h2><div class="body"><div class="msg bad">${esc(j.error)}</div></div>`; return; }
-    D = j; zeigen();
+    D = j; stand_ = JSON.stringify(j); offen = false; zeigen();
   }
   const personen = (f) => [...f.querySelectorAll("[data-person]")].map(x => x.dataset.person);
+  const haken = (f, art, an) => [...f.querySelectorAll("[data-person]")].filter(x => x.querySelector(`[data-${art}]`).checked === an).map(x => x.dataset.person);
   const wahlNeu = (f) => { f.querySelector("[data-neu]").innerHTML = wahl({ nummer: f.dataset.ass }, personen(f)); };
 
   karte.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.type !== "submit") offen = true;
     if (b.dataset.auf) { edit = edit === b.dataset.auf ? "" : b.dataset.auf; zeigen(); }
     else if (b.dataset.zu !== undefined) { edit = ""; zeigen(); }
     else if (b.dataset.durchNeu !== undefined) b.previousElementSibling.insertAdjacentHTML("beforeend", nummer({ nummer: "", name: "" }));
@@ -82,9 +87,10 @@
   });
   karte.addEventListener("change", async (e) => {
     const t = e.target;
+    offen = true;
     if (t.dataset.neu !== undefined && t.value) {
       const f = t.closest("form");
-      f.querySelector("[data-personen]").insertAdjacentHTML("beforeend", person(t.value));
+      f.querySelector("[data-personen]").insertAdjacentHTML("beforeend", person(t.value, { aus: [], darf: [], chef: f.dataset.chef !== undefined }));
       wahlNeu(f);
     } else if (t.dataset.benutzer !== undefined) {
       const j = await api(PFAD, { benutzer: t.checked });
@@ -96,7 +102,7 @@
     e.preventDefault(); e.stopPropagation();
     const f = e.target, nr = f.dataset.ass, b = f.querySelector("[type=submit]");
     b.disabled = true;
-    const j = await api(`${PFAD}/${nr}`, { personen: personen(f), ...(f.elements.ki ? { ki: f.elements.ki.checked } : {}), sekunden: f.elements.sekunden.value,
+    const j = await api(`${f.dataset.chef === undefined ? PFAD : "/api/assistenz/chef"}/${nr}`, { personen: personen(f), aus: haken(f, "an", false), ...(f.dataset.chef === undefined ? { darf: haken(f, "darf", true) } : {}), ...(f.elements.ki ? { ki: f.elements.ki.checked } : {}), sekunden: f.elements.sekunden.value,
       durch: [...f.querySelectorAll("[data-durch]")].map(z => ({ nummer: z.querySelector("[name=d_nummer]").value.trim(), name: z.querySelector("[name=d_name]").value.trim() })).filter(x => x.nummer || x.name) });
     b.disabled = false;
     if (!j.ok) { msg(f.querySelector(".msg"), false, j.error); return; }
@@ -105,5 +111,13 @@
     dispatchEvent(new Event("assistenz-geaendert"));
   });
   if (admin) addEventListener("hashchange", laden);
+  else {                    // Schalter lassen sich auch in den Softphones ändern
+    karte.addEventListener("input", () => { offen = true; });
+    setInterval(async () => {
+      if (!D || document.hidden || offen) return;
+      const j = await api(PFAD);
+      if (j.ok && !offen && JSON.stringify(j) !== stand_) { D = j; stand_ = JSON.stringify(j); zeigen(); }
+    }, 5000);
+  }
   laden();
 })();
