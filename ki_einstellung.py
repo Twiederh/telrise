@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 import requests
 from flask import abort, jsonify, request, send_file
 
+import assistenz
 import ki_regeln
 import modul
 import praesenz
@@ -29,8 +30,7 @@ GEHEIM = ("schluessel_openai", "schluessel_gemini", "ha_token")
 GEMEINSAM = ("schluessel_openai", "schluessel_gemini")      # gelten auch für das KI-Protokoll, nur einmal einzutragen
 DOK_PROTOKOLL = "protokoll"                                 # dort lagen sie bis 22.12.2026 getrennt, wird noch gelesen
 DOK_LOCK = threading.RLock()                                # KI-Empfang und Protokoll schreiben dasselbe Dokument
-TEXTE = ("begruessung", "anweisung")                        # KI-Assistent je Person, dazu PERSON_LISTEN
-PERSON_LISTEN = ("weitere", "durch")                       # zusätzlich erreichbar, kommt am Assistenten vorbei direkt durch
+TEXTE = ("begruessung", "anweisung")                        # KI-Assistent je Person, dazu „weitere“ (zusätzlich erreichbar)
 RE_ENTITAET = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 RUECKFALL_TEXT = "Leider ist gerade niemand erreichbar. Bitte hinterlassen Sie eine Nachricht nach dem Signalton."
 VERBINDE_TEXT = "Einen Moment, ich verbinde mit {name}."
@@ -99,11 +99,14 @@ class KiEinstellung:
     def einstellung(self) -> dict:
         """Gespeicherte Einstellung ohne Geheimnisse (Standardwerte für Fehlendes)"""
         roh = self._roh()
-        return {**ki_regeln.STANDARD, **{k: v for k, v in roh.items() if k in ki_regeln.STANDARD}}
+        e = {**ki_regeln.STANDARD, **{k: v for k, v in roh.items() if k in ki_regeln.STANDARD}}
+        ass = assistenz.eintraege(self.db)      # Nummern, die am KI-Assistenten vorbei durchkommen, stehen bei der Assistenz
+        return {**e, "personen": [{**p, "durch": ass.get(p["anschluss"], {}).get("durch") or []} for p in e["personen"]]}
 
     def lesen(self) -> dict:
         roh = self._roh()
-        return {**self.einstellung(), "ha_url": roh.get("ha_url", ""),
+        e = self.einstellung()
+        return {**e, "personen": [{k: v for k, v in p.items() if k != "durch"} for p in e["personen"]], "ha_url": roh.get("ha_url", ""),
                 **{g: {"gesetzt": bool(self._blob(g))} for g in GEHEIM}}
 
     def _klartext(self, feld: str) -> str | None:
@@ -120,7 +123,7 @@ class KiEinstellung:
     def schreiben(self, b: dict, anschluesse: set[str]) -> dict:
         if isinstance(b, dict):         # Texte des KI-Assistenten, die der Aufrufer nicht mitschickt, bleiben (stellt auch der Benutzer ein)
             alte = {p["anschluss"]: p for p in self.einstellung()["personen"]}
-            b = {**b, "personen": [{**{k: v for k, v in alte.get(str(p.get("anschluss")), {}).items() if k in (*TEXTE, *PERSON_LISTEN)}, **p} for p in b.get("personen") or []]}
+            b = {**b, "personen": [{**{k: v for k, v in alte.get(str(p.get("anschluss")), {}).items() if k in (*TEXTE, "weitere")}, **p} for p in b.get("personen") or []]}
             b.setdefault("benutzer", self.einstellung()["benutzer"])
         neu = ki_regeln.pruefen(b, anschluesse)
         url = str(b.get("ha_url") or "").strip()
@@ -156,17 +159,15 @@ class KiEinstellung:
         e = self.einstellung()
         if not (e["an"] and e["benutzer"]):
             return []
-        return [{"nummer": p["anschluss"], "name": p["name"], **{t: p.get(t, "") for t in TEXTE}, **{t: p.get(t, []) for t in PERSON_LISTEN},
+        return [{"nummer": p["anschluss"], "name": p["name"], **{t: p.get(t, "") for t in TEXTE}, "weitere": p.get("weitere", []),
                  "personen": [{"nummer": x["anschluss"], "name": x["name"]} for x in e["personen"] if x is not p]}
                 for p in e["personen"] if praesenz.normal(p["anschluss"]) in nummern]
 
     def assistent_setzen(self, nr: str, b: dict) -> None:
-        """Begrüßung, Anweisung, zusätzlich erreichbare Personen und durchkommende Nummern vom Benutzer selbst; das Recht an der Nummer prüft portal.guard"""
+        """Begrüßung, Anweisung und zusätzlich erreichbare Personen vom Benutzer selbst; das Recht an der Nummer prüft portal.guard"""
         neu = {t: ki_regeln._text(b, t, was, ki_regeln.MAX_TEXT) for t, was in zip(TEXTE, ("Begrüßung", "Anweisung")) if t in b}
         if "weitere" in b:
             neu["weitere"] = ki_regeln.weitere_pruefen(b["weitere"])
-        if "durch" in b:
-            neu["durch"] = ki_regeln.durch_pruefen(b["durch"])
         with self.lock:
             if not self.assistenten({praesenz.normal(nr)}):
                 raise ValueError("Der KI-Assistent lässt sich hier nicht einstellen.")

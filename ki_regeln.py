@@ -89,12 +89,12 @@ def mit_regel(e: dict, regel: dict | None) -> dict:
 def mit_person(e: dict, anschluss: str) -> dict | None:
     """KI-Assistent einer Person: ihre Begrüßung und Anweisung (leer = eingebauter Text, nicht der des Empfangs), nur sie,
     die Personen, die bei ihm zusätzlich erreichbar sind (weitere, Anschlüsse; Chef und Sekretariat), und nur ihre direkt durchgestellten Nummern,
-    davor die, die am Assistenten vorbei an allen ihren Geräten klingeln (durch). None: Der Anschluss ist keine Person, dann
+    davor die, die am Assistenten vorbei an allen ihren Geräten klingeln (durch, aus assistenz.py). None: Der Anschluss ist keine Person, dann
     meldet sich der KI-Empfang."""
     p = next((p for p in e.get("personen", ()) if anschluss and p["anschluss"] == anschluss), None)
     return p and {**e, "begruessung": p.get("begruessung", ""), "anweisung": p.get("anweisung", ""),
                   "personen": [p, *(x for x in e["personen"] if x is not p and x["anschluss"] in p.get("weitere", ()))],
-                  "liste": [*({**x, "person": p["name"], "ziel": "alle"} for x in p.get("durch", ())),
+                  "liste": [*({**x, "person": p["name"], "ziel": "alle", "nachts": True} for x in p.get("durch", ())),
                             *(x for x in e.get("liste", ()) if x["person"] == p["name"])]}
 
 
@@ -115,23 +115,6 @@ def weitere_pruefen(v, name: str = "") -> list[str]:
     if v is not None and not (isinstance(v, list) and all(isinstance(n, str) for n in v)):
         raise ValueError(f"Zusätzlich erreichbar{f' bei {name}' if name else ''}: Liste von Anschlüssen erwartet.")
     return list(dict.fromkeys(v or []))
-
-
-def durch_pruefen(v, name: str = "") -> list[dict]:
-    """Nummern, die am KI-Assistenten vorbei durchkommen: [{"nummer", "name", "nachts"}]"""
-    if v is not None and not (isinstance(v, list) and all(isinstance(x, dict) for x in v)):
-        raise ValueError(f"Kommt direkt durch{f' bei {name}' if name else ''}: Liste von Nummern erwartet.")
-    if len(v or []) > MAX_LISTE:
-        raise ValueError(f"Liste: höchstens {MAX_LISTE} Nummern.")
-    r = []
-    for x in v or []:
-        nummer = re.sub(r"[\s/-]", "", str(x.get("nummer") or ""))
-        if not (RE_NUMMER.fullmatch(nummer) or re.fullmatch(r"[1-9][0-9]{1,4}", nummer)):
-            raise ValueError(f"Kommt direkt durch: Nummer {x.get('nummer')!r} – interne Nummer oder mit Vorwahl, zum Beispiel +491701234567.")
-        if any(y["nummer"] == nummer for y in r):
-            raise ValueError(f"Kommt direkt durch: Nummer {nummer} doppelt.")
-        r.append({"nummer": nummer, "name": _text(x, "name", "Name", 60), "nachts": bool(x.get("nachts", True))})
-    return r
 
 
 def pruefen(b: dict, anschluesse: set[str]) -> dict:
@@ -163,7 +146,7 @@ def pruefen(b: dict, anschluesse: set[str]) -> dict:
                          "ankuendigen": bool(p.get("ankuendigen", True)),
                          "begruessung": _text(p, "begruessung", f"Begrüßung für {name}", MAX_TEXT),
                          "anweisung": _text(p, "anweisung", f"Anweisung für {name}", MAX_TEXT),
-                         "weitere": weitere_pruefen(p.get("weitere"), name), "durch": durch_pruefen(p.get("durch"), name)})
+                         "weitere": weitere_pruefen(p.get("weitere"), name)})
     da = {p["anschluss"] for p in personen}
     for p in personen:                          # entfernte Personen fallen still heraus
         p["weitere"] = [n for n in p["weitere"] if n in da and n != p["anschluss"]]

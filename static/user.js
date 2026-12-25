@@ -348,9 +348,9 @@
 
   let UM = null;
   const umFeld = (a, art, text) => {
-    const w = !a[art] ? "" : ["voicemail", "ki"].includes(a[art]) ? a[art] : "nummer";
+    const w = !a[art] ? "" : ["voicemail", "ki", "assistenz"].includes(a[art]) ? a[art] : "nummer";
     return `<div class="field"><label>${text}</label><select data-um-wahl aria-label="${text}: Ziel">
-      ${[["", "aus"], ["voicemail", "Voicemail"], ...(UM.ki || w === "ki" ? [["ki", "KI-Assistent"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
+      ${[["", "aus"], ["voicemail", "Voicemail"], ...(UM.ki || w === "ki" ? [["ki", "KI-Assistent"]] : []), ...(UM.assistenz.includes(a.nummer) || w === "assistenz" ? [["assistenz", "Assistenz"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
       <input name="${art}" list="u-um-ziele" value="${esc(a[art])}" placeholder="Name suchen oder Nummer" aria-label="${text}: Nummer" style="margin-top:4px" ${w === "nummer" ? "required" : "hidden"}></div>`;
   };
   async function ladeUm() {
@@ -372,7 +372,7 @@
     if (w.dataset.umWahl === undefined) return;
     const z = w.parentElement.querySelector("input");
     z.hidden = !(z.required = w.value === "nummer");
-    z.value = ["voicemail", "ki"].includes(w.value) ? w.value : "";
+    z.value = ["voicemail", "ki", "assistenz"].includes(w.value) ? w.value : "";
     if (z.required) z.focus();
   });
   $("#u-um").addEventListener("submit", async (e) => {
@@ -387,11 +387,7 @@
 
   // ---------------- KI-Assistent der eigenen Anschlüsse (nur Anlage ohne CME, der Administrator kann ihn hier ausblenden) ----------------
 
-  const kiDurch = (x) => `<div data-ki-durch style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
-      <input name="d_nummer" inputmode="tel" style="flex:1 1 150px" value="${esc(x.nummer)}" placeholder="+491701234567" aria-label="Nummer">
-      <input name="d_name" maxlength="60" style="flex:1 1 150px" value="${esc(x.name)}" placeholder="Name" aria-label="Name">
-      <label style="font-weight:normal;margin:0"><input type="checkbox" name="d_nachts" style="width:auto" ${x.nachts ? "checked" : ""}> auch nachts</label>
-      <button type="button" class="small danger" data-ki-durch-weg>Entfernen</button></div>`;
+  addEventListener("assistenz-geaendert", () => ladeUm());
   async function ladeKi() {
     if (!U.umleitung) return;
     const j = await api("/api/ki/mein"), liste = (j.ok && j.assistenten) || [];
@@ -403,22 +399,13 @@
         <div class="field"><label>Anweisung</label><textarea name="anweisung" rows="4" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="Leer = eingebauter Text: Sie-Form, kurz, bietet Nachricht oder Handy an, nennt nie Gründe.">${esc(a.anweisung)}</textarea></div>
         ${a.personen.length ? `<div class="field"><label>Zusätzlich erreichbar <span class="muted">(zu diesen Personen verbindet er auch, wenn du nicht erreichbar bist oder der Anrufer nach ihnen fragt)</span></label>
           ${a.personen.map(p => `<label style="font-weight:normal;display:block"><input type="checkbox" name="weitere" style="width:auto" value="${esc(p.nummer)}" ${a.weitere.includes(p.nummer) ? "checked" : ""}> ${esc(p.name)}</label>`).join("")}</div>` : ""}
-        <div class="field"><label>Kommt direkt durch <span class="muted">(Anrufe von diesen Nummern klingeln am Assistenten vorbei an allen deinen Geräten, interne Nummern gehen auch)</span></label>
-          <div data-ki-durch-liste>${a.durch.map(kiDurch).join("")}</div><button type="button" class="small" data-ki-durch-neu>+ Nummer</button></div>
         <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
   }
-  $("#u-ki").addEventListener("click", (e) => {
-    if (e.target.hasAttribute("data-ki-durch-weg")) e.target.closest("[data-ki-durch]").remove();
-    if (e.target.hasAttribute("data-ki-durch-neu")) e.target.previousElementSibling.insertAdjacentHTML("beforeend", kiDurch({ nummer: "", name: "", nachts: true }));
-  });
   $("#u-ki").addEventListener("submit", async (e) => {
     e.preventDefault(); e.stopPropagation();
-    const f = e.target, btn = f.querySelector("button[type=submit]");
-    const durch = [...f.querySelectorAll("[data-ki-durch]")].map(z => ({ nummer: z.querySelector("[name=d_nummer]").value.trim(),
-      name: z.querySelector("[name=d_name]").value.trim(), nachts: z.querySelector("[name=d_nachts]").checked }));
+    const f = e.target, btn = f.querySelector("button");
     btn.disabled = true;
-    const j = await api(`/api/ki/mein/${f.dataset.ki}`, { method: "PUT", body: JSON.stringify({ begruessung: f.elements.begruessung.value,
-      anweisung: f.elements.anweisung.value, weitere: new FormData(f).getAll("weitere"), durch }) });
+    const j = await api(`/api/ki/mein/${f.dataset.ki}`, { method: "PUT", body: JSON.stringify({ ...Object.fromEntries(new FormData(f)), weitere: new FormData(f).getAll("weitere") }) });
     btn.disabled = false;
     showMsg(f.querySelector(".msg"), j.ok, j.ok ? "Gespeichert." : j.error || "Fehler");
   });

@@ -257,13 +257,6 @@ def test_assistent_je_person():
     check(r.status_code == 200 and p["begruessung"] == "Hier ist Petras Assistent." and p["name"] == "Petra", f"Benutzer ändert nur die Texte {p}")
     check(c.put("/api/ki/mein/22", json={"weitere": ["21"]}).status_code == 200 and k.einstellung()["personen"][1]["weitere"] == ["21"], "zusätzlich erreichbar")
     check(k.einstellung()["personen"][1]["begruessung"] == "Hier ist Petras Assistent.", "Begrüßung bleibt")
-    durch = [{"nummer": "+49 17", "name": "Oma", "nachts": False}, {"nummer": "21"}]
-    check(c.put("/api/ki/mein/22", json={"durch": durch}).status_code == 400, "zu kurz")
-    durch[0]["nummer"] = "+49 170 5551234"
-    check(c.put("/api/ki/mein/22", json={"durch": durch}).status_code == 200, "durch")
-    check(k.einstellung()["personen"][1]["durch"] == [{"nummer": "+491705551234", "name": "Oma", "nachts": False}, {"nummer": "21", "name": "", "nachts": True}], "durch gespeichert")
-    check(k.einstellung()["personen"][1]["weitere"] == ["21"], "weitere bleibt")
-    check(c.put("/api/ki/mein/22", json={"durch": [{"nummer": "21"}, {"nummer": "21"}]}).status_code == 400 and c.put("/api/ki/mein/22", json={"durch": ["21"]}).status_code == 400, "doppelt und falsche Form")
     check(c.put("/api/ki/mein/22", json={"weitere": ["99"]}).status_code == 400 and c.put("/api/ki/mein/22", json={"weitere": "21"}).status_code == 400, "unbekannt und falsche Form")
     s, j = put(personen=[{**E["personen"][0], "weitere": ["21", "22", "99"]}, E["personen"][1]])
     check(j["personen"][0]["weitere"] == ["22"] and j["personen"][1]["weitere"] == ["21"], f"ohne sich selbst und Unbekannte {j}")

@@ -58,6 +58,7 @@ class Daten:
     wahlrechte: dict = field(default_factory=dict)      # Wahlberechtigung je Anschluss, fehlt = unbeschränkt
     telefonbuch: list | tuple = ()  # (Rufnummer, Name) aus dem Telefonbuch für „Namen beim Klingeln“
     buecher: dict = field(default_factory=dict)         # persönliche Telefonbücher (eigenbuch.py): Anschluss -> [(Rufnummer, Name)]
+    assistenz: dict = field(default_factory=dict)       # Assistenz je Anschluss (assistenz.py): personen, ki, sekunden, durch
     ki_nummer: str = ""             # interne Nummer des KI-Empfangs (z. B. für eine Türklingel), leer = keine
     ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn telrise nicht antwortet)
     fuer_nummer: str = "durchwahl"  # Anruf auf fremde Rufnummer: durchwahl (700) | ganz (+496109508700) | aus
@@ -151,6 +152,8 @@ def umleiten(d: Daten, nr: str, ziel: str) -> list[str] | None:
         return ["Set(DIALSTATUS=)", f"Set(POSTFACH={nr})", "Goto(aufsprechen,s,1)"] if nr in _postfaecher(d) else None
     if ziel == "ki":        # Der Assistent stellt direkt an die Geräte durch, an der Umleitung vorbei (KI_UMGELEITET: ki_empfang.py)
         return ki_schritte(d, nr, umgeleitet=True) if d.ki else None
+    if ziel == "assistenz":
+        return assistenz_schritte(d, nr)
     if ziel in {x["nummer"] for x in [*d.anschluesse, *d.gruppen]} - {nr}:
         return [f"Goto(von-geraet,{ziel},klingeln)"]
     if ziel in {x["number"] for x in [*d.menues, *d.konferenzen, *d.jitsi, *d.video, *d.warteschlangen]}:
@@ -158,6 +161,53 @@ def umleiten(d: Daten, nr: str, ziel: str) -> list[str] | None:
     if re.fullmatch(r"\+[1-9][0-9]{4,16}", ziel) and any(a["nummer"] == nr and a["abgehend"] for a in d.anschluesse):
         return ["UserEvent(UmleitungExtern)", f"Set(ANLAGE_NR={nr})", f"Set(GEWAEHLT={ziel})", "Set(FREMD=0)", "Goto(raus,s,recht)"]
     return None
+
+
+def assistenz_personen(d: Daten, nr: str) -> list[str]:
+    da = {a["nummer"] for a in d.anschluesse} - {nr}
+    return [n for n in (d.assistenz.get(nr) or {}).get("personen") or [] if n in da]
+
+
+def assistenz_schritte(d: Daten, nr: str) -> list[str] | None:
+    """Erst die Personen (an ihren Umleitungen vorbei, wie eine Gruppe), dann der KI-Assistent, sonst das Postfach (Marke
+    um-aus). ASSISTENZ am Kanal des Anrufers: Gibt eine von ihnen den Anruf weiter, klingelt der Anschluss selbst."""
+    a, personen = d.assistenz.get(nr) or {}, assistenz_personen(d, nr)
+    ki = ki_schritte(d, nr, umgeleitet=True) if a.get("ki") and d.ki else []
+    if not personen and not ki:
+        return None
+    out = [f"Set(ASSISTENZ={nr})"]
+    if personen:
+        ziele = "&".join(f"PJSIP/{n}@kamailio" for n in personen)
+        out += [f"Dial({ziele},{int(a.get('sekunden') or 20)},${{WAHLOPTION}}rb(assistenz-geraet^{nr}^1(${{GERAET}})))",
+                'GotoIf($["${DIALSTATUS}" = "ANSWER"]?um-aus)']
+        if nr in _postfaecher(d):
+            out += ['GotoIf($["${HANGUPCAUSE}" = "21"]?um-aus)']        # Knopf „Voicemail“ in der App der Assistenz
+    return out + (ki or ["Goto(um-aus)"])
+
+
+def assistenz_durch(d: Daten, nr: str) -> list[str]:
+    """Anrufer, die trotz Umleitung „immer“ auf die Assistenz oder den KI-Assistenten direkt klingeln"""
+    ziel = str((d.umleitungen.get(nr) or {}).get("immer") or "")
+    if ziel not in ("assistenz", "ki"):
+        return []
+    durch = [re.sub(r"[^0-9+]", "", str(x.get("nummer") or "")) for x in (d.assistenz.get(nr) or {}).get("durch") or []]
+    return [n for n in dict.fromkeys([*durch, *(assistenz_personen(d, nr) if ziel == "assistenz" else [])]) if n]
+
+
+def assistenz_kontexte(d: Daten) -> list[str]:
+    out = []
+    for a in d.anschluesse:
+        if durch := assistenz_durch(d, a["nummer"]):
+            out += ["", "; kommt an der Assistenz vorbei direkt durch, x: leere Nummer ist kein Eintrag", f"[assistenz-{a['nummer']}]",
+                    *(f"exten => x{n},1,Return()" for n in durch)]
+    chefs = [a for a in d.anschluesse if "assistenz" in (d.umleitungen.get(a["nummer"]) or {}).values() and assistenz_personen(d, a["nummer"])]
+    if chefs:
+        out += ["", "; Kanal zum Gerät einer Assistenz: Vor dem Anrufer steht, für wen der Anruf ist", "[assistenz-geraet]"]
+    for a in chefs:
+        out += [f"exten => {a['nummer']},1,Gosub(zum-geraet,s,1(${{ARG1}}))",
+                f" same => n,Set(CONNECTEDLINE(name,i)={text(a['name']) or a['nummer']}: "
+                '${IF($["${CONNECTEDLINE(name)}" = ""]?${CONNECTEDLINE(num)}:${CONNECTEDLINE(name)})})', " same => n,Return()"]
+    return out
 
 
 def ki_schritte(d: Daten, nr: str, umgeleitet: bool = False) -> list[str]:
@@ -203,6 +253,10 @@ def anschluss_klingeln(d: Daten, nr: str, sekunden: int, danach: list[str]) -> l
         wege = {"immer": wege["immer"]}
     out = [" same => n(klingeln),Set(__UMZAHL=$[0${UMZAHL} + 1])"]
     if "immer" in wege:
+        if assistenz_durch(d, nr):
+            out += [f" same => n,GotoIf(${{DIALPLAN_EXISTS(assistenz-{nr},x${{FILTER(0-9+,${{CALLERID(num)}})}},1)}}?ruf)"]
+        if u.get("immer") == "assistenz":
+            out += [f' same => n,GotoIf($["${{ASSISTENZ}}" = "{nr}"]?ruf)']
         out += [" same => n,GotoIf($[${UMZAHL} <= 3]?um-immer)", _klingeln([nr], sekunden, "ruf")]
     else:
         out += [_klingeln([nr], int(u.get("sekunden") or sekunden) if "keine" in wege else sekunden, "ruf"),
@@ -524,6 +578,7 @@ def extensions(d: Daten) -> str:
         out += von_jitsi(d)
     out += anrufsperre(d.sperre)
     out += ki_vorher(d)
+    out += assistenz_kontexte(d)
     buch = telefonbuch(d)
     if buch:
         out += ["", "; Namen beim Klingeln (Telefonbuch), angesprungen aus [herein]", "[telefonbuch]",

@@ -635,7 +635,7 @@ def register(app, an) -> dict:
                 ziel = um.stand(l["nummer"])["immer"]
                 if geraet and not ziel and gezeigt.get((name, i)) == "":
                     continue
-                if a.umleitung_zeigen(name, i, {"voicemail": "*98", "ki": an.daten().ki_nummer or "*"}.get(ziel, ziel), ziel == "voicemail"):
+                if a.umleitung_zeigen(name, i, {"voicemail": "*98", "ki": an.daten().ki_nummer or "*", "assistenz": "*"}.get(ziel, ziel), ziel == "voicemail"):
                     gezeigt[(name, i)] = ziel
                 else:
                     print(f"Cisco: {name} hat die Anzeige der Rufumleitung nicht bestätigt", flush=True)

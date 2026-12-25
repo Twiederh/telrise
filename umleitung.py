@@ -2,7 +2,8 @@
 umleitung.py - Rufumleitung und Wahlberechtigungen je Anschluss (nur Anlage ohne CME)
 
 Dokument rufumleitung: {"<anschluss>": {"immer", "besetzt", "keine": Ziel oder "", "sekunden": Klingeldauer vor „keine“}}.
-Ziel: interne Nummer, "voicemail" (eigenes Postfach), "ki" (KI-Assistent des Anschlusses, stellt an der Umleitung vorbei durch) oder Rufnummer mit Landesvorwahl (+49…). Nach draußen geht es mit den
+Ziel: interne Nummer, "voicemail" (eigenes Postfach), "ki" (KI-Assistent des Anschlusses, stellt an der Umleitung vorbei durch), "assistenz" (assistenz.py: Personen, KI-Assistent oder beides)
+oder Rufnummer mit Landesvorwahl (+49…). Nach draußen geht es mit den
 Rechten, der Leitung und der Absendernummer des umleitenden Anschlusses.
 Dokument wahlrechte: {"<anschluss>": "intern" | "national" | "mobil" | "intl"}, fehlt = unbeschränkt. 110/112 gehen immer.
 Beides steht in eigenen Dokumenten statt in Tabellen: Eine ältere Version startet damit weiter. Den Wählplan erzeugt
@@ -52,6 +53,10 @@ def ziel_pruefen(d: waehlplan.Daten, anschluss: dict, eingabe: str) -> str:
         if not any(p["nummer"] == anschluss["nummer"] and p["eingeschaltet"] for p in d.postfaecher):
             raise UmleitungFehler(f"Anschluss {anschluss['nummer']} hat kein eingeschaltetes Postfach.")
         return "voicemail"
+    if z.lower() == "assistenz":
+        if not waehlplan.assistenz_schritte(d, anschluss["nummer"]):
+            raise UmleitungFehler(f"Für Anschluss {anschluss['nummer']} ist noch keine Assistenz ausgewählt.")
+        return "assistenz"
     nr = re.sub(r"[\s/().-]", "", z)
     if z.lower() == "ki" or nr and nr == d.ki_nummer:
         if not d.ki:
@@ -182,6 +187,9 @@ def register(app, an) -> Umleitungen:
     def ziele(d) -> list[dict]:
         return [{"nummer": n, "name": x} for n, x in interne_ziele(d).items()]
 
+    def assistenzen(d) -> list[str]:
+        return [a["nummer"] for a in d.anschluesse if waehlplan.assistenz_schritte(d, a["nummer"])]
+
     def faecher(d) -> list[str]:
         return [p["nummer"] for p in d.postfaecher if p["eingeschaltet"]]
 
@@ -203,7 +211,7 @@ def register(app, an) -> Umleitungen:
     def u_liste():
         d, rechte = an.daten(), dokument(an.db, RECHTE)
         return jsonify(ok=True, anschluesse=[{**eintrag(a), "recht": rechte.get(a["nummer"], "")} for a in d.anschluesse],
-                       stufen=STUFEN, ziele=ziele(d), postfaecher=faecher(d), ki=d.ki)
+                       stufen=STUFEN, ziele=ziele(d), postfaecher=faecher(d), ki=d.ki, assistenz=assistenzen(d))
 
     @app.put("/api/umleitung/<nr>")
     def u_setzen(nr):
@@ -223,7 +231,7 @@ def register(app, an) -> Umleitungen:
         mein = {normal(n) for n in (users.get(u.get("key", ""), {}) or {}).get("numbers", [])} - {""}
         d = an.daten()
         return jsonify(ok=True, anschluesse=[eintrag(a) for a in d.anschluesse if normal(a["nummer"]) in mein],
-                       ziele=ziele(d), postfaecher=faecher(d), ki=d.ki)
+                       ziele=ziele(d), postfaecher=faecher(d), ki=d.ki, assistenz=assistenzen(d))
 
     @app.put("/api/umleitung/mein/<nr>")
     def u_mein_setzen(nr):

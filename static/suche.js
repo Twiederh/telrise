@@ -47,6 +47,7 @@
     ["Warteschlangen", "queue-card", "queue hotline agenten verteilung mitglieder"],
     ["Türöffner (Home Assistant)", "tuer-card", "tür öffnen türklingel klingel haustür schloss bold grandstream kamera softkey besucher freigeben *5", "Türöffner"],
     ["Rufumleitung", "umleitung-card", "weiterleitung umleiten besetzt nichtmelden sofort"],
+    ["Assistenz (Chef und Sekretariat)", "assistenz-card", "sekretärin sekretariat vorzimmer chef vertretung durchstellen durchbrechen ki-assistent"],
     ["Wahlberechtigung", "umleitung-card", "rechte sperren ausland darf wählen anrufe verbieten"],
     ["Reservierungen für Konferenzen", "reservierung-card", "termin kalender einladung einwählen raum", "reservieren"],
     ["Konferenzen im Kalender", "outlook-card", "outlook add-in plugin termin kalender jitsi microsoft apple mac", "Konferenzen im Kalender"],

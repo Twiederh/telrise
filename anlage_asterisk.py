@@ -40,6 +40,7 @@ import vm_ansagen
 import mcp_web
 import sprachen
 import tuer
+import assistenz
 import umleitung
 import umnummerieren
 import warteschlange
@@ -463,7 +464,7 @@ class AsteriskAnlage:
         return dataclasses.replace(d, passiv=self.passiv, amt=self.einstellungen()["amt"], fuer_nummer=self.einstellungen()["fuer_nummer"], konferenzen=raeume, telefonbuch=buch, buecher=eigenbuch.buecher(self.db), aufnahme=self.aufnahme_daten(), ersatz=self.ersatz.angemeldet() | self._direkt,
                                    jitsi=self.jitsi_raeume(), video=self.video_raeume(), video_ziel=os.environ.get("KONFERENZ_SIP", "").strip(),
                                    warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
-                                   umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),
+                                   assistenz=assistenz.eintraege(self.db), umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),
                                    tueren=tuer.mit_code(self.db), vm_stimme=vm_ansagen.kanalsprache(self.db),
                                    sperre=anrufsperre.fuer_waehlplan(self.db, d.rufnummern),
                                    ki_vorher=anrufsperre.ki_vorher(self.db, d.rufnummern, next((s["vorwahl"] for s in d.standorte if s["vorwahl"]), ""),
@@ -1921,6 +1922,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     import fax_api                       # Fax-API mit Schlüssel je Benutzer
     fax_api.register(app, an)
     umleitungen = umleitung.register(app, an)      # Rufumleitung und Wahlberechtigungen
+    assistenzen = assistenz.register(app, an)      # Chef und Sekretariat, mit oder ohne KI
     sperre = anrufsperre.register(app, an)      # Anrufer sperren (Tab Sperren)
     warteschlange.register(app, an, demo)      # Wartemusik und Warteschlangen (/api/queues wie mit CME)
     import ki_einstellung                # KI-Empfang: Einstellung, Home Assistant, /api/ki
@@ -2185,6 +2187,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
             return jsonify(ok=False, error=str(e), bestaetigen=[str(e)]), 409
         if art in ("anschluss", "gruppe"):
             umleitungen.entfernen(key)
+            assistenzen.entfernen(key)
         if art == "anschluss":
             if key in (mails := an.db.get(ANSCHLUSS_MAIL, {})):
                 an.db.put(ANSCHLUSS_MAIL, {k: v for k, v in mails.items() if k != key})
