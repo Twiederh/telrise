@@ -123,8 +123,8 @@
   // ---------------- Kurzwahlen ----------------
 
   const sdRow = (i, s) => `<tr><td class="muted">${i}</td>
-    ${s.taste ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : U.intern ? `<td><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
-      .map(([k, v]) => `<option value="${k}" ${(s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
+    ${s.taste && !s.frei ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : U.intern ? `<td${s.taste ? ` data-taste="${s.taste}"` : ""}><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
+      .map(([k, v]) => `<option value="${k}" ${(s.art === "kurzwahl" ? "" : s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
     <td><input name="sd-number" list="u-dl" value="${esc(s.number)}" placeholder="Nummer" class="mono" style="width:180px"></td>
     <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td>
     <td>${s.taste ? "" : `<button type="button" class="small" data-sdrm title="Zeile entfernen">✕</button>`}</td></tr>`;

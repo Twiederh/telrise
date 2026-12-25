@@ -62,7 +62,7 @@ def register(app, ctx) -> None:
         f = (app.config.get("PHONEBOOK") or {}).get("entries")
         return {"templates": [{**t, "standard": bool(t.get("standard"))} for t in doc.get("tasten", [])],
                 "geraete": [{"name": n, "nummer": str(g["number"]), "leitungen": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []] or [str(g["number"])],
-                             "belegung": (pools.get(n) or {}).get("tasten"), "modul": (pools.get(n) or {}).get("modul") or [], "tasten": wahl.get(g["cisco"]["mac"], ""),
+                             "belegung": (pools.get(n) or {}).get("tasten"), "modul": (pools.get(n) or {}).get("modul") or [], "ohne_platz": (pools.get(n) or {}).get("ohne_platz") or [], "tasten": wahl.get(g["cisco"]["mac"], ""),
                              "wirksam": wirksam[n], "template": namen.get(g["cisco"].get("template"), "")} for n, g in telefone().items()],
                 "anschluesse": ctx["anschluesse"](), "max": cisco_geraete.TASTEN,
                 "telefonbuch": [{"nummer": e["number"], "name": e["name"]} for e in f() if e.get("name")] if f else []}

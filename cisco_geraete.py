@@ -294,38 +294,75 @@ TUER = ("<line button=\"{{INDEX}}\">\n<featureID>20</featureID>\n<featureLabel>T
         "<serviceURI>http://{{HOST}}:6970/ipphone/tuer/oeffnen</serviceURI>\n</line>")      # Dienst-Taste (tuer.py)
 
 
+def freie_tasten(tasten):
+    """{Taste: Art} der Tasten am Telefon, die BLF und Kurzwahlen aufnehmen: die in der Leitungsvorlage dafür vorgesehenen
+    und alle hinter ihrer letzten Taste (Art "": bestimmt der Eintrag). „frei“ mitten in der Vorlage bleibt leer."""
+    aus = {i: t["art"] for i, t in enumerate(tasten, 1) if t["art"] not in ("leitung", "leer", "tuer")}
+    return {**aus, **dict.fromkeys(range(len(tasten) + 1, TASTEN + 1), "")}
+
+
+def kurzwahl_verteilen(tasten, kurzwahl):
+    """BLF und Kurzwahlen eines Telefons auf seine Tasten -> ({Taste: Eintrag}, [Einträge ohne Platz]).
+
+    `platz` = die wievielte aufnehmende Taste (freie_tasten); so wandern die Einträge mit, wenn eine andere Leitungsvorlage
+    mehr oder weniger Leitungen hat. `taste` ohne `platz` = feste Tastennummer (bis 25.12.). Einträge ohne beides füllen
+    zuerst die Tasten ihrer Art, dann die hinter der Vorlage."""
+    ziel = freie_tasten(tasten)
+    folge, aus, offen = list(ziel), {}, []
+
+    def setzen(i, k):
+        art = k.get("art") or "kurzwahl"
+        if ziel[i] and not (ziel[i] != "kurzwahl" and not re.fullmatch(r"[0-9]{1,5}", k["number"])):   # BLF nur auf interne Nummern
+            art = ziel[i]
+        aus[i] = {**k, "art": art}
+
+    fest = [k for k in kurzwahl if k.get("platz") or k.get("taste")]
+    for k in sorted(fest, key=lambda k: k.get("platz") or k["taste"]):
+        p = k.get("platz")
+        i = (folge[p - 1] if p <= len(folge) else None) if p else k["taste"]
+        if i in ziel and i not in aus:
+            setzen(i, k)
+        else:
+            offen.append(k)
+    for k in (k for k in kurzwahl if not (k.get("platz") or k.get("taste"))):
+        i = next((i for i in folge if i not in aus and ziel[i] == (k.get("art") or "kurzwahl")), None)
+        if i is None:
+            offen.append(k)
+        else:
+            setzen(i, k)
+    rest = []
+    for k in offen:
+        i = next((i for i in folge if i not in aus and not ziel[i]), None)
+        if i is None:
+            rest.append(k)
+        else:
+            setzen(i, k)
+    return aus, rest
+
+
 def tastenplan(tasten, anzahl, kurzwahl, am_modul=()):
     """Belegung der Leitungstasten -> ([Taste der 1., 2. … Leitung], [(Taste, Eintrag)]).
 
     tasten = Leitungsvorlage (cisco_tasten.py) oder None: dann erst die Leitungen, danach die Kurzwahlen. Die n-te
     Leitungstaste bekommt die n-te Leitung des Telefons; hat es weniger, bleibt sie leer, hat es mehr, fehlen die
-    übrigen am Gerät. BLF- und Kurzwahltasten bekommen den Eintrag mit ihrer Tastennummer (`taste`), sonst der Reihe nach
-    einen ohne Tastennummer; ohne Eintrag bleiben sie leer. Tasten der Beistellmodule (am_modul = ihre Nummern) stehen nicht
-    in der Leitungsvorlage, ihre Einträge tragen immer Tastennummer und Art; ohne Modul bleiben sie weg."""
+    übrigen am Gerät. BLF und Kurzwahlen verteilt kurzwahl_verteilen(). Tasten der Beistellmodule (am_modul = ihre Nummern)
+    stehen nicht in der Leitungsvorlage, ihre Einträge tragen immer Tastennummer und Art; ohne Modul bleiben sie weg."""
     auf = sorted(((k["taste"], {**k, "art": k.get("art") or "kurzwahl"}) for k in kurzwahl or []
                   if (k.get("taste") or 0) in am_modul), key=lambda x: x[0])
-    kurzwahl = [k for k in kurzwahl or [] if (k.get("taste") or 0) <= TASTEN]
+    kurzwahl = am_telefon(kurzwahl)
     if not tasten:
         n = min(anzahl, TASTEN)
         return list(range(1, n + 1)), [(i, {**k, "art": k.get("art") or "kurzwahl"})
                                        for i, k in enumerate(kurzwahl[:TASTEN - n], n + 1)] + auf
     plan = [i for i, t in enumerate(tasten, 1) if t["art"] == "leitung"][:anzahl]
-    fest = {k["taste"]: k for k in kurzwahl if k.get("taste")}
-    frei = [k for k in kurzwahl if not k.get("taste")]
-    belegt = []
-    for i, t in enumerate(tasten, 1):
-        if t["art"] in ("leitung", "leer"):
-            continue
-        if t["art"] == "tuer":
-            belegt.append((i, {"art": "tuer"}))
-            continue
-        k = fest.get(i) or next((x for x in frei if (x.get("art") or "kurzwahl") == t["art"]), None)
-        if k is None:
-            continue
-        if not k.get("taste"):
-            frei.remove(k)
-        belegt.append((i, {**k, "art": t["art"]}))
-    return plan, belegt + auf
+    tuer = [(i, {"art": "tuer"}) for i, t in enumerate(tasten, 1) if t["art"] == "tuer"]
+    return plan, sorted([*kurzwahl_verteilen(tasten, kurzwahl)[0].items(), *tuer], key=lambda x: x[0]) + auf
+
+
+def am_telefon(kurzwahl):
+    """Einträge für die Tasten am Telefon selbst (nicht am Beistellmodul), in ihrer Reihenfolge"""
+    return sorted((k for k in kurzwahl or [] if (k.get("taste") or 0) <= TASTEN),
+                  key=lambda k: k.get("platz") or k.get("taste") or 0)
 
 
 LEITUNG_1 = "device/sipProfile[1]/sipLines[1]/line[1]"

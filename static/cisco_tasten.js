@@ -31,7 +31,7 @@
       ${S.geraete.length ? `<h2>Tasten je Telefon</h2><table><thead><tr><th>Telefon</th><th>Leitungsvorlage</th><th>Leitungen</th><th>Belegt</th><th></th></tr></thead><tbody>
       ${S.geraete.map(g => { const t = S.templates.find(x => x.id === g.wirksam), b = g.belegung || [];
         return `<tr><td class="mono">${esc(g.name)}</td><td>${t ? esc(t.name) : '<span class="muted">keins</span>'}</td><td class="mono">${esc(g.leitungen.join(", "))}</td>
-          <td>${t ? `${b.filter(x => x.number).length} von ${b.length} BLF/Kurzwahl` : ""}${g.modul.length ? `${t ? "<br>" : ""}Beistellmodul: ${g.modul.filter(x => x.number).length} von ${g.modul.length}` : ""}</td>
+          <td>${t ? `${b.filter(x => x.number).length} von ${b.length} BLF/Kurzwahl` : ""}${(g.ohne_platz || []).length ? `<br><span class="bad-text">Kein Platz für: ${esc(g.ohne_platz.join(", "))}</span>` : ""}${g.modul.length ? `${t ? "<br>" : ""}Beistellmodul: ${g.modul.filter(x => x.number).length} von ${g.modul.length}` : ""}</td>
           <td>${t || g.modul.length ? `<button class="small" data-bel="${esc(g.name)}">Tasten belegen</button>` : '<span class="muted">erst eine Leitungsvorlage zuordnen</span>'}</td></tr>`; }).join("")}</tbody></table>` : ""}
       <div class="body" id="bt-belegen" hidden></div>`;
     if (offen) editor();
@@ -60,6 +60,11 @@
       <td><input data-bel-b value="${esc(k.label)}" maxlength="30" placeholder="wie Nummer" aria-label="Taste ${i + 1}: Beschriftung"></td></tr>`;
   }
 
+  // Tasten hinter der Leitungsvorlage und am Beistellmodul: auch die Art ist wählbar
+  const freieZeile = (x, m) => `<tr ${m ? "data-bel-m" : "data-bel-t"}="${x.taste}"><td>${x.taste}${m ? "" : ` <span class="muted">${x.taste <= 5 ? "links" : "rechts"}</span>`}</td><td><select data-bel-a aria-label="Taste ${x.taste}: Art">${["kurzwahl", "blf", "blf_holen"].map(a => `<option value="${a}" ${a === x.art ? "selected" : ""}>${ART[a]}</option>`).join("")}</select></td>
+          <td><input data-bel-n list="bel-dl" value="${esc(x.number)}" maxlength="40" placeholder="Name suchen oder Nummer" aria-label="Taste ${x.taste}: Nummer"></td>
+          <td><input data-bel-b value="${esc(x.label)}" maxlength="30" placeholder="wie Nummer" aria-label="Taste ${x.taste}: Beschriftung"></td></tr>`;
+
   function belegen(name) {
     const ed = document.getElementById("bt-belegen"), g = S.geraete.find(x => x.name === name);
     const t = g && S.templates.find(x => x.id === g.wirksam);
@@ -69,13 +74,11 @@
     if (!da) { ed.innerHTML = ""; return; }
     let n = -1;
     ed.innerHTML = `<form id="f-bel"><h3>Tasten von ${esc(name)} belegen</h3>
-      <div class="hint">${t ? `Die Art der Tasten am Telefon kommt aus der Leitungsvorlage „${esc(t.name)}“.` : "Die Tasten am Telefon selbst belegst du mit einer Leitungsvorlage oder im Tab Telefonbuch."} Nach dem Speichern startet das Telefon neu.</div>
+      <div class="hint">${t ? `Die Art der Tasten am Telefon kommt aus der Leitungsvorlage „${esc(t.name)}“, dahinter ist sie frei wählbar.` : "Die Tasten am Telefon selbst belegst du mit einer Leitungsvorlage oder im Tab Telefonbuch."} Nach dem Speichern startet das Telefon neu.</div>
       <table><thead><tr><th>Taste</th><th>Art</th><th>Belegung</th><th>Beschriftung</th></tr></thead><tbody>
-      ${t ? t.tasten.map((x, i) => belegenZeile(g, x, i, x.art === "leitung" ? ++n : 0)).join("") : ""}
+      ${t ? t.tasten.map((x, i) => belegenZeile(g, x, i, x.art === "leitung" ? ++n : 0)).join("") + (g.belegung || []).filter(x => x.frei).map(x => freieZeile(x)).join("") : ""}
       ${g.modul.map((x, i) => `${i === 0 || g.modul[i - 1].modul !== x.modul ? `<tr><td colspan="4"><b>Beistellmodul${g.modul.at(-1).modul > 1 ? " " + x.modul : ""}</b></td></tr>` : ""}
-        <tr data-bel-m="${x.taste}"><td>${x.taste}</td><td><select data-bel-a aria-label="Taste ${x.taste}: Art">${["kurzwahl", "blf", "blf_holen"].map(a => `<option value="${a}" ${a === x.art ? "selected" : ""}>${ART[a]}</option>`).join("")}</select></td>
-          <td><input data-bel-n list="bel-dl" value="${esc(x.number)}" maxlength="40" placeholder="Name suchen oder Nummer" aria-label="Taste ${x.taste}: Nummer"></td>
-          <td><input data-bel-b value="${esc(x.label)}" maxlength="30" placeholder="wie Nummer" aria-label="Taste ${x.taste}: Beschriftung"></td></tr>`).join("")}</tbody></table>
+        ${freieZeile(x, true)}`).join("")}</tbody></table>
       <datalist id="bel-dl">${[...S.anschluesse, ...S.telefonbuch].map(a => `<option value="${esc(a.nummer)}">${esc(a.name || "intern")}</option>`).join("")}</datalist>
       <div class="actions"><button class="primary" type="submit">Speichern und neu starten</button><button type="button" data-bel-zu="1">Schließen</button></div><div class="msg"></div></form>`;
   }
@@ -92,6 +95,7 @@
       <div id="bt-hinweise">${hinweise()}</div>
       <h3>Tasten</h3>
       <div class="hint">Taste 1–5 links, 6–10 rechts neben dem Display, jeweils von oben. Die Nummern dazu stehen unten unter „Tasten je Telefon“.
+        Auf die Tasten hinter der letzten hier belegten kommen die übrigen BLF- und Kurzwahltasten des Telefons, sie rücken also mit. „frei“ dazwischen bleibt leer.
         „Mit Heranholen“: Klingelt der Anschluss, nimmt ein Druck auf die Taste den Anruf an.</div>
       <table><thead><tr><th>Taste</th><th>Art</th></tr></thead><tbody>
       ${offen.tasten.map((t, i) => `<tr data-bt-i="${i}"><td>${i + 1} <span class="muted">${i < 5 ? "links" : "rechts"}</span></td>
@@ -134,7 +138,7 @@
         const name = belegt;
         const r = await api(`/api/cisco/belegung/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({
           leitungen: [...f.querySelectorAll("[data-bel-l]")].map(x => x.value).filter(Boolean),
-          speed: [...f.querySelectorAll("[data-bel-t]")].map(z => ({ taste: +z.dataset.belT, number: z.querySelector("[data-bel-n]").value.trim(),
+          speed: [...f.querySelectorAll("[data-bel-t]")].map(z => ({ taste: +z.dataset.belT, art: z.querySelector("[data-bel-a]")?.value, number: z.querySelector("[data-bel-n]").value.trim(),
             label: z.querySelector("[data-bel-b]").value.trim() })).filter(x => x.number),
           modul: [...f.querySelectorAll("[data-bel-m]")].map(z => ({ taste: +z.dataset.belM, art: z.querySelector("[data-bel-a]").value,
             number: z.querySelector("[data-bel-n]").value.trim(), label: z.querySelector("[data-bel-b]").value.trim() })).filter(x => x.number) }) });

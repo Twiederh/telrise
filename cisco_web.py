@@ -509,9 +509,14 @@ def register(app, an) -> dict:
         tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c)
         if not tpl:
             return None
-        ist = dict(cisco_geraete.tastenplan(tpl, 1, eintraege)[1])
-        return [{"taste": i, "art": t["art"], "number": ist.get(i, {}).get("number", ""), "label": ist.get(i, {}).get("label", "")}
-                for i, t in enumerate(tpl, 1) if t["art"] not in ("leitung", "tuer", "leer")]
+        ist = cisco_geraete.kurzwahl_verteilen(tpl, cisco_geraete.am_telefon(eintraege))[0]
+        return [{"taste": i, "art": ist.get(i, {}).get("art") or art or "kurzwahl", "number": ist.get(i, {}).get("number", ""),
+                 "label": ist.get(i, {}).get("label", ""), "frei": not art} for i, art in cisco_geraete.freie_tasten(tpl).items()]
+
+    def ohne_platz(c: dict, eintraege: list[dict]) -> list[dict]:
+        """Einträge, für die mit der jetzigen Leitungsvorlage keine Taste bleibt: Sie bleiben gespeichert"""
+        tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c)
+        return cisco_geraete.kurzwahl_verteilen(tpl, cisco_geraete.am_telefon(eintraege))[1] if tpl else []
 
     def modul_belegung(c: dict, eintraege: list[dict]) -> list[dict]:
         """Alle Tasten der Beistellmodule mit ihrer Belegung ("modul" = wievieltes Modul)"""
@@ -529,7 +534,8 @@ def register(app, an) -> dict:
         """8845/88xx mit ihren Kurzwahltasten, im Format der Pools der CME (Tab Telefonbuch)"""
         kw = db.get("cisco", {}).get("kurzwahl", {})
         return [{"tag": n, "desc": n, "type": cisco_geraete.typ(g["cisco"]),
-                 "lines": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []], "speed": [k for k in kw.get(g["cisco"]["mac"], []) if (k.get("taste") or 0) <= cisco_geraete.TASTEN],
+                 "lines": [str(l["nummer"]) for l in g["cisco"].get("leitungen") or []], "speed": [{f: k[f] for f in ("number", "label", "art") if f in k} for k in cisco_geraete.am_telefon(kw.get(g["cisco"]["mac"]))],
+                 "ohne_platz": [k.get("label") or k["number"] for k in ohne_platz(g["cisco"], kw.get(g["cisco"]["mac"]))],
                  "modul": modul_belegung(g["cisco"], kw.get(g["cisco"]["mac"], [])),
                  "frei": tasten_frei(g["cisco"]), "tasten": tasten_belegung(g["cisco"], kw.get(g["cisco"]["mac"], []))}
                 for n, g in sorted(app.config["PHONEAPP_MOBILE"]["mobiles"]().items())
@@ -547,12 +553,16 @@ def register(app, an) -> dict:
             raise ValueError("Jede Taste geht nur einmal.")
         if any((k.get("taste") or 0) > cisco_geraete.TASTEN for k in eintraege):
             raise ValueError("Das Beistellmodul dieses Telefons hat sich geändert. Bitte die Seite neu laden.")
-        if t["tasten"] is not None:          # mit Leitungsvorlage bestimmt sie die Art, das Telefon nur Nummer und Beschriftung
-            arten = {x["taste"]: x["art"] for x in t["tasten"]}
+        if t["tasten"] is not None:          # die Art bestimmt die Leitungsvorlage, dahinter der Eintrag
+            arten = {x["taste"]: "" if x["frei"] else x["art"] for x in t["tasten"]}
             if any(k.get("taste") not in arten for k in eintraege):
                 raise ValueError("Die Leitungsvorlage dieses Telefons hat sich geändert. Bitte die Seite neu laden.")
-            eintraege = [{**{x: k[x] for x in ("taste", "number", "label")},
-                          **({} if arten[k["taste"]] == "kurzwahl" else {"art": arten[k["taste"]]})} for k in eintraege]
+            if len({k["taste"] for k in eintraege}) != len(eintraege):
+                raise ValueError("Jede Taste geht nur einmal.")
+            platz = {taste: i for i, taste in enumerate(arten, 1)}
+            eintraege = [{"platz": platz[k["taste"]], "number": k["number"], "label": k["label"],
+                          **({} if art == "kurzwahl" else {"art": art})}
+                         for k in eintraege for art in [arten[k["taste"]] or k.get("art") or "kurzwahl"]]
         elif len(eintraege) > t["frei"]:
             raise ValueError(f"An {name} sind nur {t['frei']} Tasten frei.")
         eintraege = eintraege + auf
@@ -563,6 +573,8 @@ def register(app, an) -> dict:
         with sperre:
             doc = db.get("cisco", {})
             kw = doc.setdefault("kurzwahl", {})
+            if t["tasten"] is not None:      # was gerade keine Taste hat, ist im Formular nicht zu sehen und bleibt
+                eintraege = eintraege + ohne_platz(app.config["PHONEAPP_MOBILE"]["mobiles"]()[name]["cisco"], kw.get(mac, []))
             kw[mac] = eintraege
             if not eintraege:
                 del kw[mac]
