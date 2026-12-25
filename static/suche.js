@@ -13,7 +13,7 @@
     ["Gruppen (mehrere Telefone klingeln)", "gruppe-card", "sammelruf rufgruppe hunt klingeln gemeinsam", "Gruppen"],
     ["Leitungen zum Anbieter", "leitung-card", "provider trunk sip amt easybell sipgate giganetz fritzbox anmeldung registrar outbound proxy", "Leitungen"],
     ["Grenzen einer Leitung (Minuten, Ausland, 0900)", "leitung-card", "kosten limit sperre ausland sonderrufnummern gleichzeitig missbrauch", "Leitungen"],
-    ["Rufnummern und ihre Ziele", "rufnummer-card", "eingehend ziel zuordnung did block msn", "Rufnummern"],
+    ["Rufnummern und ihre Ziele", "leitung-card", "eingehend ziel zuordnung did block msn", "Leitungen"],
     ["Notruf 110 und 112", "standort-card", "notrufleitung polizei feuerwehr standort", "Notrufleitung"],
     ["Standorte und Standort-Proxys", "standort-card", "wireguard tunnel zweigstelle außenstelle vpn koppeln", "Standorte"],
     ["Proxy (Server im Internet)", "rand-card", "rand vps wireguard tunnel unterwegs koppeln portainer reserve öffentliche ip adresse", "Proxy"],

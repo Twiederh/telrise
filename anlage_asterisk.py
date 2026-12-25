@@ -1358,6 +1358,8 @@ class AsteriskAnlage:
                 if "rufnummern" in b:       # vorher prüfen, damit nichts halb gespeichert wird
                     st = next((x for x in d.standorte if str(x["id"]) == str(b.get("standort"))), {})
                     nummern = self.nummern_liste(b.get("rufnummern"), st.get("vorwahl") or "")
+                    if not neu and (fest := [f"{r['e164']} ({r['ziel']})" for r in d.rufnummern if str(r["leitung"]) == key and r["e164"] not in nummern]):
+                        raise AnlageError("Noch zugeordnet: " + ", ".join(fest) + ". Erst an der Leitung unter „Rufnummern“ auf „frei“ stellen.")
                 mehr = self._leitung(c, d, key, b)
                 if nummern is not None:
                     lid = str(mehr.get("id") or self._id(key))
@@ -1560,6 +1562,8 @@ class AsteriskAnlage:
                 if art == "fax" and eigene:
                     c.execute("DELETE FROM rufnummer WHERE e164 = ? AND ziel = ?", (eigene["e164"], key))
                     self._nummer_merken(eigene)
+                if art == "rufnummer":
+                    self._nummer_merken(next(r for r in d.rufnummern if r["e164"] == key))
                 if art == "leitung":
                     self._aus_aufzeichnung(wert)
                     self._leitung_proxy(wert, "")

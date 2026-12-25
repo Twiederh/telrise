@@ -186,7 +186,7 @@
     loeschen = new Set();
     render();
     showMsg($("#m-ki"), !j.ansage_fehler, j.ansage_fehler ? `Gespeichert. ${j.ansage_fehler}` : "Gespeichert.");
-    if (window.anlageLaden) window.anlageLaden();      // Zielauswahl „KI-Empfang (<Person>)“ bei den Rufnummern
+    if (window.anlageLaden) window.anlageLaden();      // Zielauswahl „KI-Empfang (<Person>)“ bei den Rufnummern der Leitungen
   });
 
   load();

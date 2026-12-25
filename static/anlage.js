@@ -1,5 +1,5 @@
 // Startseite im Betrieb ohne CME (ANLAGE=asterisk, static/anlage.html): Helfer für die übrigen Karten, Reiter und
-// der Tab „Anlage“ mit Anschlüssen, Geräten, Gruppen, Leitungen, Rufnummern, im Tab „Einstellungen“ die Standorte. Server: anlage_asterisk.py, Geräte phoneapp.py
+// der Tab „Anlage“ mit Anschlüssen, Geräten, Gruppen, Leitungen samt Rufnummern, im Tab „Einstellungen“ die Standorte. Server: anlage_asterisk.py, Geräte phoneapp.py
 const META = { anlage: "asterisk" };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -200,8 +200,8 @@ async function api(path, opts = {}) {
 
   // Anschluss: eigene Rufnummer (E.164, Ziel = dieser Anschluss) und interne Nummer (Schattennummer, beim Anlegen aus dem Muster)
   // Rufnummern der Anbieter (Feld „Rufnummern“ der Leitung), die noch nicht vergeben sind
-  const freieNummern = (ausser) => D.leitungen.flatMap(l => (l.nummern || []).map(n => ({ n, l })))
-    .filter(({ n }) => n === ausser || !D.rufnummern.some(r => r.e164 === n));
+  const freieNummern = () => D.leitungen.flatMap(l => (l.nummern || []).map(n => ({ n, l })))
+    .filter(({ n }) => !D.rufnummern.some(r => r.e164 === n));
   // Auswahl am Anschluss und am Fax: seine eigene Rufnummer, solche, die schon bei ihm klingeln, und die freien, nach Leitungen
   const rufnummerWahl = (a) => {
     const eigen = a && a.rufnummer, bei = a ? D.rufnummern.filter(r => r.ziel === a.nummer) : [];
@@ -350,7 +350,7 @@ async function api(path, opts = {}) {
       <div class="row"><div><label>Rufnummern des Anbieters (durch Komma getrennt)</label>
           <textarea name="rufnummern" rows="2" class="mono" spellcheck="false" placeholder="+4930271111, +4930271112">${esc((w.nummern || []).join(", "))}</textarea>
           ${/sipgate/i.test(w.host || "") || w.art === "siptrunk" ? '<button type="button" class="small" data-act="sipgate-nummern" style="margin-top:4px">Von sipgate holen</button>' : ""}</div>
-        <div class="hint">Diese Nummern stehen bei den Anschlüssen im Feld „Rufnummer“ zur Auswahl. Erst dort zugeordnet klingeln sie.
+        <div class="hint">Diese Nummern stehen bei den Anschlüssen im Feld „Rufnummer“ zur Auswahl. Gruppen, Ansagemenüs und anderen Zielen ordnet man sie in der Liste der Leitungen unter „Rufnummern“ zu. Erst zugeordnet klingeln sie.
           sipgate: Personal Access Token mit Scope „numbers:read“ (sipgate-App → Einstellungen → Personal Access Tokens), er wird nicht gespeichert.</div></div>
       <div class="row">${liste("gerufen", "Gerufene Nummer bei Anrufen von draußen", [["to", "Rufnummer steht im To"],
           ["ruri", "Rufnummer steht in der Zieladresse"], ["fest", "Nur der Kontoname, immer die eine Rufnummer der Leitung"]])}
@@ -382,31 +382,30 @@ async function api(path, opts = {}) {
     kennwort: f.elements.kennwort.value, rufnummern: f.elements.rufnummern.value, nummern: f.elements.rufnummern.value.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean),
     ...Object.fromEntries(["mehrfach", "ersatz", "reserve"].map(n => [n, f.elements[n].checked ? 1 : 0])) });
 
-  // freie Nummern der gewählten Leitung (Feld „Rufnummern des Anbieters“) zum Anklicken
-  const nummernWahl = (lid, ausser) => {
-    const frei = freieNummern(ausser).filter(({ l }) => String(l.id) === String(lid));
-    const l = D.leitungen.find(x => String(x.id) === String(lid));
-    return frei.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${frei.map(({ n }) =>
-        `<button type="button" class="small mono" data-act="nummer-setzen" data-nummer="${esc(n)}">${esc(n)}</button>`).join("")}</div>`
-      : `<div class="hint">${l && (l.nummern || []).length ? "Alle Rufnummern dieser Leitung sind vergeben."
-        : "Für diese Leitung sind keine Rufnummern des Anbieters eingetragen (Leitung bearbeiten, Feld „Rufnummern“)."}</div>`;
+  // Rufnummern einer Leitung mit ihrem Ziel (Knopf „Rufnummern“ der Leitung): jede Änderung gilt sofort
+  const ziele = () => [["Anschlüsse", D.anschluesse], ["Gruppen", D.gruppen],
+    ["Ansagemenüs", D.menues.map(m => ({ nummer: m.number, name: m.name }))],
+    ["Konferenzräume", D.konferenzen.map(k => ({ nummer: k.number, name: k.name }))], ["Faxnummern", D.faxe],
+    ["Jitsi-Räume", D.jitsi.map(j => ({ nummer: j.number, name: j.name || j.room }))],
+    ["Warteschlangen", D.module.warteschlangen === false ? [] : D.warteschlangen.map(q => ({ nummer: q.number, name: q.name }))],
+    ["KI-Empfang", D.module.ki === false ? [] : [{ nummer: "ki", name: "" }, ...D.ki_personen.map(p => ({ nummer: "ki:" + p.anschluss, name: p.name }))]]]
+    .filter(([, l]) => l.length);
+  const nummernTabelle = (l) => {
+    const rand = D.standorte.some(s => s.art === "rand"), gruppen = ziele(), da = new Set(gruppen.flatMap(([, x]) => x.map(z => z.nummer)));
+    return `<div class="hint">Eine Nummer klingelt dort, wo sie zugeordnet ist, auch mehrere Nummern an einem Ziel. Änderungen gelten sofort.
+        Die eigene Rufnummer eines Anschlusses oder Faxes, unter der es auch nach draußen anruft, wählt man dort.</div>
+      ${rand ? '<div class="hint">Im Notbetrieb an: Ist der Proxy von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Apps dieses Anschlusses.</div>' : ""}
+      ${l.nummern.length ? `<table><thead><tr><th>Rufnummer</th><th>Klingelt bei</th>${rand ? "<th>Im Notbetrieb an</th>" : ""}</tr></thead><tbody>
+      ${[...l.nummern].sort().map(n => {
+        const r = D.rufnummern.find(x => x.e164 === n);
+        if (r && r.leitung !== l.id) return `<tr><td class="mono">${esc(n)}</td><td colspan="2" class="muted">gehört zur Leitung ${esc(leitungName(r.leitung))}</td></tr>`;
+        return `<tr><td class="mono">${esc(n)}</td><td><select class="ruf-ziel" data-nummer="${esc(n)}" data-leitung="${esc(l.id)}"><option value="">frei</option>
+            ${r && !da.has(r.ziel) ? `<option value="${esc(r.ziel)}" selected>${esc(kiName(r.ziel) || r.ziel)}</option>` : ""}
+            ${gruppen.map(([t, x]) => `<optgroup label="${t}">${wahl(x.map(z => [z.nummer, kiName(z.nummer) || `${z.nummer} ${z.name}`]), r && r.ziel)}</optgroup>`).join("")}</select></td>
+          ${rand ? `<td>${r ? `<select class="ruf-notbetrieb" data-nummer="${esc(n)}" data-leitung="${esc(l.id)}">${wahl([["", "niemand (nur bei Anschlüssen: dessen Apps)"],
+            ...D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`])], r.notbetrieb_an)}</select>` : ""}</td>` : ""}</tr>`;
+      }).join("")}</tbody></table>` : '<div class="empty">Noch keine Rufnummer. Man trägt sie unter „Bearbeiten“ im Feld „Rufnummern des Anbieters“ ein.</div>'}`;
   };
-  const formRufnummer = (r) => `<form data-form="rufnummer" data-key="${esc(r ? r.e164 : "")}">
-      <div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="nummer" required inputmode="tel" placeholder="03027 1111"
-          value="${esc(r ? r.e164 : "")}"><div class="nummern-wahl">${nummernWahl(r ? r.leitung : (D.leitungen[0] || {}).id, r && r.e164)}</div>${r ? '<div class="hint">Anschlüsse und Faxnummern, die unter dieser Nummer nach draußen anrufen, übernehmen die Änderung.</div>' : ""}</div>
-        <div><label>Leitung</label><select name="leitung">${wahl(D.leitungen.map(l => [l.id, l.name]), r && r.leitung)}</select></div></div>
-      <div class="row"><div><label>Klingelt bei</label><select name="ziel">${[["Anschlüsse", D.anschluesse], ["Gruppen", D.gruppen],
-          ["Ansagemenüs", D.menues.map(m => ({ nummer: m.number, name: m.name }))],
-          ["Konferenzräume", D.konferenzen.map(k => ({ nummer: k.number, name: k.name }))], ["Faxnummern", D.faxe],
-          ["Jitsi-Räume", D.jitsi.map(j => ({ nummer: j.number, name: j.name || j.room }))],
-          ["Warteschlangen", D.module.warteschlangen === false ? [] : D.warteschlangen.map(q => ({ nummer: q.number, name: q.name }))],
-          ["KI-Empfang", D.module.ki === false ? [] : [{ nummer: "ki", name: "" }, ...D.ki_personen.map(p => ({ nummer: "ki:" + p.anschluss, name: p.name }))]]].filter(([, l]) => l.length).map(([t, l]) =>
-          `<optgroup label="${t}">${wahl(l.map(z => [z.nummer, kiName(z.nummer) || `${z.nummer} ${z.name}`]), r && r.ziel)}</optgroup>`).join("")}</select>
-          ${r || D.module.fax === false ? "" : '<div class="hint">Für ein neues Fax: Tab „Zusätzliche Leistungsmerkmale“, „Faxnummer anlegen“. Dort wird die Rufnummer gleich mit angelegt.</div>'}</div>
-        ${D.standorte.some(s => s.art === "rand") ? `<div><label>Im Notbetrieb an</label><select name="notbetrieb_an">${wahl([["", "niemand (nur bei Anschlüssen: dessen Apps)"],
-          ...D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`])], r && r.notbetrieb_an)}</select>
-          <div class="hint">Ist der Proxy von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Apps dieses Anschlusses.</div></div>` : "<div></div>"}</div>
-      <div class="actions"><button class="primary" type="submit">${r ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
   // Ziel „ki“ (Assistent fragt nach der Person) oder „ki:<Anschluss>“ (Person vorgewählt)
   const kiName = (z) => z === "ki" ? "KI-Empfang" : z && z.startsWith("ki:")
     ? `KI-Empfang (${(D.ki_personen.find(p => "ki:" + p.anschluss === z) || { name: "Anschluss " + z.slice(3) }).name})` : "";
@@ -417,7 +416,9 @@ async function api(path, opts = {}) {
 
   const knoepfe = (art, key) => `<div class="actions">
       <button class="small" data-act="auf" data-id="${art}/${esc(key)}">${offen === `${art}/${key}` ? "Schließen" : "Bearbeiten"}</button>
-      ${art === "leitung" ? `<button class="small" data-act="kopie" data-key="${esc(key)}" title="Neue Leitung mit denselben Einstellungen, ohne Benutzername und Kennwort">Kopieren</button>` : ""}
+      ${art === "leitung" ? `<button class="small" data-act="auf" data-id="nummern/${esc(key)}">${offen === `nummern/${key}` ? "Schließen"
+        : `Rufnummern (${esc(D.leitungen.find(l => l.id === key).nummern.length)})`}</button>
+        <button class="small" data-act="kopie" data-key="${esc(key)}" title="Neue Leitung mit denselben Einstellungen, ohne Benutzername und Kennwort">Kopieren</button>` : ""}
       <button class="small danger" data-act="weg" data-art="${art}" data-key="${esc(key)}">Löschen</button></div>`;
   const neu = (art, text, form) => `<div class="body" style="border-top:1px solid var(--line)">${offen === `${art}/neu`
       ? form() + `<button class="small" data-act="auf" data-id="${art}/neu" style="margin-top:8px">Abbrechen</button>`
@@ -446,7 +447,8 @@ async function api(path, opts = {}) {
         <div class="hint">Ortsnummer 0 2345, mit Vorwahl 0 069 …, Ausland 0 00 43 …. Interne Nummern ohne 0. Der Notruf geht mit und ohne 0.
           Nummern ab 5 Stellen ohne 0 am Anfang gelten weiter als Ortsnummer. Nummern mit + und Mobilnummern gehen auch ohne Amts-0.</div></div>
       <table><thead><tr><th>Rufnummer</th><th>Intern</th><th>Name</th>${mehrere ? "<th>Standort</th>" : ""}<th>Geräte</th><th></th></tr></thead><tbody>
-      ${D.anschluesse.map(a => `<tr><td class="mono">${esc(a.rufnummer || "")}</td><td class="mono">${esc(a.nummer)}</td><td>${esc(a.name)}</td>
+      ${D.anschluesse.map(a => `<tr><td class="mono">${[a.rufnummer, ...D.rufnummern.filter(r => r.ziel === a.nummer && r.e164 !== a.rufnummer).map(r => r.e164)]
+        .filter(Boolean).map(n => n === a.rufnummer ? esc(n) : `<span class="muted" title="weitere Rufnummer, klingelt hier">${esc(n)}</span>`).join("<br>")}</td><td class="mono">${esc(a.nummer)}</td><td>${esc(a.name)}</td>
         ${mehrere ? `<td>${esc(ort[a.standort])}</td>` : ""}
         <td>${a.geraete.map(g => geraet({ ...g, nummer: a.nummer })).join("") || (a.leitungen.length ? "" : '<span class="muted">noch keins</span>')}
           ${a.leitungen.map(l => `<div class="geraet"><span class="mono">${esc(l.geraet)}</span> <span class="muted">weitere Leitung</span> ${zustand(l.name)}</div>`).join("")}
@@ -475,28 +477,14 @@ async function api(path, opts = {}) {
       ${D.leitungen.map(l => `<tr><td>${esc(l.name)}<br><span class="muted mono">${esc(l.host)}</span></td>
         <td>${esc((ARTEN.find(a => a[0] === l.art) || ["", l.art])[1])}</td>${mehrere ? `<td>${esc(ort[l.standort])}</td>` : ""}
         <td>${zustandLeitung(l)}</td><td>${Math.ceil(l.verbraucht / 60)} von ${esc(l.minuten)} min</td><td>${knoepfe("leitung", l.id)}</td></tr>
-        ${offen === `leitung/${l.id}` ? `<tr><td colspan="6">${formLeitung(l)}</td></tr>` : ""}`).join("")
+        ${offen === `leitung/${l.id}` ? `<tr><td colspan="6">${formLeitung(l)}</td></tr>` : ""}
+        ${offen === `nummern/${l.id}` ? `<tr><td colspan="6">${nummernTabelle(l)}</td></tr>` : ""}`).join("")
         || `<tr><td colspan="6" class="empty">Noch keine Leitung.</td></tr>`}</tbody></table>
       ${neu("leitung", "Leitung anlegen", () => kopie ? formLeitung(null, kopie) : formLeitung())}`;
     renderCisco();
     renderMenues();
     renderKonferenzen();
     renderFaxe();
-    $("#rufnummer-card").innerHTML = `<h2>Rufnummern <span class="count">(${D.rufnummern.length})</span></h2>
-      <div class="body"><div class="hint">Die eigenen Nummern, unter denen man von draußen anruft. Welche Nummer ein Anschluss beim Anrufen zeigt, steht beim Anschluss.</div></div>
-      <table><thead><tr><th>Rufnummer</th><th>Leitung</th><th>Klingelt bei</th><th></th></tr></thead><tbody>
-      ${D.rufnummern.map(r => `<tr><td class="mono">${esc(r.e164)}</td><td>${esc(leitungName(r.leitung))}</td>
-        <td>${kiName(r.ziel) ? esc(kiName(r.ziel)) : `<span class="mono">${esc(r.ziel)}</span> ${esc(name[r.ziel] || (D.gruppen.find(g => g.nummer === r.ziel) || {}).name
-          || ((D.menues.find(m => m.number === r.ziel) || {}).name || "") && `Menü ${D.menues.find(m => m.number === r.ziel).name}`
-          || ((D.konferenzen.find(k => k.number === r.ziel) || {}).name || "") && `Konferenz ${D.konferenzen.find(k => k.number === r.ziel).name}`
-          || (D.faxe.some(x => x.nummer === r.ziel) && `Fax ${D.faxe.find(x => x.nummer === r.ziel).name}`)
-          || (D.warteschlangen.some(q => q.number === r.ziel) && `Warteschlange ${D.warteschlangen.find(q => q.number === r.ziel).name}`)
-          || (D.jitsi.some(j => j.number === r.ziel) && `Jitsi ${D.jitsi.find(j => j.number === r.ziel).room}`))}`}</td>
-        <td>${knoepfe("rufnummer", r.e164)}</td></tr>
-        ${offen === `rufnummer/${r.e164}` ? `<tr><td colspan="5">${formRufnummer(r)}</td></tr>` : ""}`).join("")
-        || `<tr><td colspan="5" class="empty">Noch keine Rufnummer.</td></tr>`}</tbody></table>
-      ${D.leitungen.length && D.anschluesse.length ? neu("rufnummer", "Rufnummer anlegen", formRufnummer)
-        : '<div class="body muted">Zuerst eine Leitung und einen Anschluss anlegen.</div>'}`;
     // Standort-Proxy (standort_proxy.py, standort_status.py): Kopplung, Tunnel, Abruf, Geräte, Notrufweg
     const mitProxy = orte().some(s => s.proxy) || AGENT;
     $("#standort-card").innerHTML = `<h2>Standorte <span class="count">(${orte().length})</span></h2>
@@ -614,7 +602,7 @@ async function api(path, opts = {}) {
       || '<span class="muted">keine</span>';
     $("#menue-card").innerHTML = `<h2>Ansagemenüs <span class="count">(${D.menues.length})</span></h2>
       <div class="body"><div class="hint">Ein Anrufer hört eine vorgelesene Ansage und kommt mit einer Taste zu einem Anschluss, einer Gruppe, einem Postfach, einem Konferenzraum oder einem
-        weiteren Menü. Eine Rufnummer führt zu einem Menü, indem man sie dort als Ziel wählt. Ein Menü hat eine eigene interne Nummer.</div></div>
+        weiteren Menü. Eine Rufnummer führt zu einem Menü, indem man sie im Tab Anlage an der Leitung unter „Rufnummern“ dem Menü zuordnet. Ein Menü hat eine eigene interne Nummer.</div></div>
       <table><thead><tr><th>Name</th><th>Nummer</th><th>Ansage</th><th>Rufnummern</th><th></th></tr></thead><tbody>
       ${D.menues.map(m => `<tr><td>${esc(m.name)}</td><td class="mono">${esc(m.number)}</td>
         <td>${m.ansage ? `<button class="small" data-act="menue-hoeren" data-id="${m.id}">▶ Anhören</button>` : '<span class="muted">keine Ansage</span>'}
@@ -808,7 +796,7 @@ async function api(path, opts = {}) {
   // Karten von anlage.js stehen in den Tabs Anlage, Einstellungen (Standorte), Cisco-Telefone und Fax (Faxnummern)
   const beide = (typ, f) => ["#tab-anlage", "#tab-einstellungen", "#tab-dienste", "#tab-cisco", "#tab-merkmale"].forEach(t => $(t).addEventListener(typ, f));
   const EIGENE_AKTE = new Set(["auf", "kopie", "menue-hoeren", "weg", "geraet-weg", "kennwort", "menue-ansage",
-    "sipgate-nummern", "nummer-setzen", "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "app-admin", "scan-weg", "scan-nehmen", "cisco-fw-weg", "qr", "hinweis"]);
+    "sipgate-nummern", "cisco-neustart", "cisco-sicher", "cisco-ausblenden", "app-admin", "scan-weg", "scan-nehmen", "cisco-fw-weg", "qr", "hinweis"]);
   beide("click", async (e) => {
     const b = e.target.closest("button[data-act]");
     // nur eigene Knöpfe: im Tab Einstellungen liegen auch Karten anderer Skripte (Softphone, Zertifikat) mit data-act
@@ -823,12 +811,6 @@ async function api(path, opts = {}) {
       render();
       const f = $(`form[data-form="${ziel.split("/")[0]}"][data-key="${ziel.split("/")[1]}"]`);
       setTimeout(() => { if (f) f.scrollIntoView({ block: "center" }); }, 50);   // erst, wenn der Tab sichtbar ist
-      return;
-    }
-    if (act === "nummer-setzen") {        // Rufnummer des Anbieters ins Feld übernehmen
-      const f = b.closest("form");
-      f.elements.nummer.value = b.dataset.nummer;
-      f.querySelectorAll('[data-act="nummer-setzen"]').forEach(x => x.classList.toggle("primary", x === b));
       return;
     }
     if (act === "sipgate-nummern") {        // Rufnummern des Kontos über die REST-API von sipgate, Zugang nur für diesen Abruf
@@ -848,7 +830,7 @@ async function api(path, opts = {}) {
     }
     if (act === "kopie") {       // neue Leitung mit den Einstellungen dieser, z. B. weiteres Konto beim selben Provider
       const l = D.leitungen.find(x => String(x.id) === b.dataset.key);
-      kopie = { ...l, name: `${l.name} (Kopie)`, benutzer: "", offen: true };
+      kopie = { ...l, name: `${l.name} (Kopie)`, benutzer: "", nummern: [], offen: true };
       offen = "leitung/neu";
       render();
       const f = $('#leitung-card form[data-key="neu"]');
@@ -868,7 +850,7 @@ async function api(path, opts = {}) {
     b.disabled = true;
     if (act === "weg") {
       const p = art === "anschluss" || art === "gruppe" ? postfach(key) : null, n = p ? p.neu + p.alt : 0;
-      if (confirm(`${{ anschluss: "Anschluss", gruppe: "Gruppe", standort: "Standort", leitung: "Leitung", rufnummer: "Rufnummer", menue: "Ansagemenü", konferenz: "Konferenzraum", fax: "Faxnummer" }[art]} wirklich löschen?`
+      if (confirm(`${{ anschluss: "Anschluss", gruppe: "Gruppe", standort: "Standort", leitung: "Leitung", menue: "Ansagemenü", konferenz: "Konferenzraum", fax: "Faxnummer" }[art]} wirklich löschen?`
                   + (n ? ` Auch ${n} Nachricht${n === 1 ? " wird" : "en werden"} gelöscht.` : "")))
       {
         const weg = (extra) => api(url(art, key) + `?nachrichten=${n ? 1 : 0}${extra}`, { method: "DELETE" });
@@ -919,9 +901,14 @@ async function api(path, opts = {}) {
 
   beide("change", async (e) => {
     const f = e.target.form;
-    if (f && f.dataset.form === "rufnummer" && e.target.name === "leitung") {      // Auswahl der Nummern dieser Leitung
-      f.querySelector(".nummern-wahl").innerHTML = nummernWahl(e.target.value, f.dataset.key);
-      return;
+    if (e.target.matches(".ruf-ziel, .ruf-notbetrieb")) {        // Rufnummer an der Leitung zuordnen
+      const { nummer, leitung } = e.target.dataset, r = D.rufnummern.find(x => x.e164 === nummer), zeile = e.target.closest("tr");
+      const ziel = zeile.querySelector(".ruf-ziel").value, nb = zeile.querySelector(".ruf-notbetrieb");
+      e.target.disabled = true;
+      const x = ziel ? await api(url("rufnummer", nummer), { method: "PUT", body: JSON.stringify({ neu: !r, leitung, ziel, ...(nb ? { notbetrieb_an: nb.value } : {}) }) })
+        : await api(url("rufnummer", nummer), { method: "DELETE" });
+      if (!x.ok) alert(x.error || "Fehler");
+      return load();
     }
     if (e.target.classList.contains("geraet-nummer")) {        // Nummer eines Geräts ändern
       const s = e.target, name = s.dataset.name, neu = s.value;
@@ -992,7 +979,7 @@ async function api(path, opts = {}) {
     // Formulare des Menü-Editors (static/menue.js) und der Einstellungen der Installation (static/umgebung.js) behandeln diese selbst
     if (!e.target.dataset.form || e.target.classList.contains("umgebung-form")) return;
     const f = e.target, art = f.dataset.form, btn = f.querySelector("button[type=submit]"), v = (n) => f[n] ? f[n].value.trim() : "";
-    const key = f.dataset.key || (art === "rufnummer" ? e164(v("nummer")) : v("nummer"));
+    const key = f.dataset.key || v("nummer");
     let r;
     btn.disabled = true;
     if (art === "cisco-hochladen") {          // Datei oder ZIP: multipart, kein JSON
@@ -1059,8 +1046,6 @@ async function api(path, opts = {}) {
         ...(f.elements.sekunden ? { sekunden: v("sekunden") } : {}) });
       if (art === "konferenz") Object.assign(b, { number: v("nummer"), pin: v("pin"), mpin: v("mpin"), max: v("max"),
         music: f.elements.music.value, announce: f.elements.announce.checked, aufzeichnen: f.elements.aufzeichnen.checked });
-      if (art === "rufnummer") Object.assign(b, { nummer: e164(v("nummer")), leitung: v("leitung"), ziel: v("ziel"),
-        ...(f.elements.notbetrieb_an ? { notbetrieb_an: v("notbetrieb_an") } : {}) });
       if (art === "fax") Object.assign(b, { mail: v("mail"), abgehend: v("abgehend") || null, ...ruf });
       r = await api(url(art, key), { method: "PUT", body: JSON.stringify(b) });
     }
