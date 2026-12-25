@@ -6,3 +6,4 @@
 - Fixed: possible crash in a video call when the other side changes the picture size
 - Fixed: changed credentials no longer end a running call
 - Fixed (phone system with Cisco CME): sometimes an earlier voicemail was played instead of the new one
+- Fixed: on calls from Cisco 8845 and 8865 the phone's picture was missing

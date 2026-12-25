@@ -12,3 +12,4 @@
 - Das Anruf-Fenster lässt sich im laufenden Gespräch nicht mehr ausblenden (das × legte nicht auf, das Gespräch lief unsichtbar weiter)
 - Behoben: Absturz, wenn die Verbindung zur Anlage beim Anmelden wegbrach (z. B. VPN- oder Netzwechsel)
 - Behoben (Anlage mit Cisco CME): Statt einer neuen Voicemail lief manchmal eine frühere
+- Behoben: Bei Anrufen von Cisco 8845 und 8865 fehlte das Bild vom Telefon

@@ -1349,20 +1349,22 @@ static uint32_t packetization_mode(const char *fmtp)
 }
 
 
+/* Cisco 8845/8865 bieten H.264 nur mit packetization-mode=0 an. Lehnt die App das ab, bleibt von „H264, H265“ nur H.265
+ * übrig, das Telefon schickt aber H.264: kein Bild (25.12.). Die Antwort muss dieselbe Variante nennen (RFC 6184), sonst
+ * verwirft Asterisk sie. Constrained Baseline, Level 3.1 (720p30) verstehen auch die Cisco-Telefone. */
 static int h264_fmtp_enc(struct mbuf *mb, const struct sdp_format *fmt, bool offer, void *arg)
 {
-	(void)offer; (void)arg;
+	(void)arg;
 	if (!mb || !fmt)
 		return 0;
-	/* Constrained Baseline, Level 3.1 (720p30) – das verstehen auch die Cisco-Telefone */
-	return mbuf_printf(mb, "a=fmtp:%s packetization-mode=1;profile-level-id=42e01f\r\n", fmt->id);
+	const uint32_t mode = (fmt->rparams || !offer) ? packetization_mode(fmt->rparams) : 1;
+	return mbuf_printf(mb, "a=fmtp:%s packetization-mode=%u;profile-level-id=42e01f\r\n", fmt->id, mode);
 }
-
 
 static bool h264_fmtp_cmp(const char *lfmtp, const char *rfmtp, void *arg)
 {
 	(void)lfmtp; (void)arg;
-	return packetization_mode(rfmtp) == 1;
+	return packetization_mode(rfmtp) <= 1;   /* 2 (interleaved) kann die App nicht */
 }
 
 

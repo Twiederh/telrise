@@ -6,3 +6,4 @@
 - Behoben: möglicher Absturz im Videogespräch, wenn die Gegenseite die Bildgröße ändert
 - Behoben: Geänderte Zugangsdaten beenden kein laufendes Gespräch mehr
 - Behoben (Anlage mit Cisco CME): Statt einer neuen Voicemail lief manchmal eine frühere
+- Behoben: Bei Anrufen von Cisco 8845 und 8865 fehlte das Bild vom Telefon

@@ -50,6 +50,12 @@ for vc in H264 H265; do
   grep -q "screen on (ohne Auswahl) 19" $T/av.txt && grep -q "screen off 0" $T/av.txt || exit 1
 done
 
+# Anruf eines Cisco 8845: H.264 nur mit packetization-mode=0, die Antwort muss es annehmen (nicht nur H.265)
+(LOGALL=1 VCODEC=H264,H265 $T/test_call B 15170 > $T/bz.txt 2>&1 &)
+sleep 1
+python3 cisco_angebot.py $IP 15170 || exit 1
+pkill -f "$T/test_call" || true
+
 # Umschalten (telrisecodec.h): beginnt mit H.264, zwischen zwei Telrise-Apps geht es mit H.265 weiter …
 for paar in "H264,H265 H264,H265 ja" "H264,H265 H264 nein"; do
   p=(${=paar})
