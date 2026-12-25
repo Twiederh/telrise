@@ -1,5 +1,6 @@
 **Neu seit Build 1249:**
 - Rufumleitung: oben bei den Anrufen auf Sprachbox, Assistenz (KI-Assistent und Personen, einzeln ein- und ausschaltbar) oder eine Rufnummer umleiten, immer oder nach einer Zeit, abgeglichen mit der Benutzerseite (Telrise-Server ohne Cisco CME)
+- Logitech-Tastatur für Cisco (UC Keyboard K725-C): Die Anruftasten steuern Telrise, das Display zeigt Anrufer, Zustand und Gesprächsdauer. Einfach anstecken, kein Treiber nötig
 - Die App gibt es jetzt auf Deutsch und Englisch. Ab Werk richtet sie sich nach Windows, wählen lässt sich die Sprache oben in den Einstellungen (gilt nach einem Neustart der App)
 - Auch das Protokoll steht in der gewählten Sprache da
 - Behoben: möglicher Absturz im Videogespräch, wenn die Gegenseite die Bildgröße ändert

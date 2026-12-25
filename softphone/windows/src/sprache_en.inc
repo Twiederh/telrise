@@ -371,3 +371,7 @@
 { "Rufnummer", "Phone number" },
 { "Umleiten", "Forward" },
 { "Nach Zeit", "After time" },
+{ "Neue Voicemails: {0}", "New voicemails: {0}" },
+{ "Logitech-Tastatur gefunden, Anruftasten und Display bereit", "Logitech keyboard found, call keys and display ready" },
+{ "Logitech-Tastatur nicht mehr da", "Logitech keyboard no longer connected" },
+{ "Tastatur: Taste {0} ohne Funktion", "Keyboard: key {0} has no function" },

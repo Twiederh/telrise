@@ -50,6 +50,10 @@ void DeskDecline();
 void DeskHold();
 void DeskDigits(const std::string &digits);
 
+// --- Logitech-Tastatur für Cisco mit Anruftasten und Display (tastatur.cpp) ---
+void TastaturStart();              // sucht das Gerät im Hintergrund, auch nach dem Anstecken
+void TastaturAktualisieren();      // Display neu zeichnen (Anruf, Halten, Stumm)
+
 // --- Kontakte (contacts.cpp), wie ContactLookup.swift: Name und Nummernart aus einer vCard-Datei ---
 struct ContactMatch {
 	std::string name, label;   // label z.B. "mobil", "Arbeit"

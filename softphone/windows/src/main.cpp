@@ -8,6 +8,7 @@
 #include "sprache.h"
 #include "settings.h"
 #include "sip.h"
+#include "features.h"
 #include <commctrl.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -98,6 +99,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
 		return 1;
 	}
 	g_sip.Start();
+	TastaturStart();
 	// Hauptfenster „Anrufe“ mit Knopf in der Taskleiste (anheften: Rechtsklick → An Taskleiste anheften)
 	ShowDialpadAtStart(!arg.empty());
 	// Einrichtungs-Link (telrise://setup) auch bei noch leerer Einrichtung annehmen: das ist das Onboarding

@@ -143,6 +143,7 @@ void Sip::Changed()
 	ToastUpdate();
 	DialpadOnCallsChanged();
 	VideoOnCallsChanged();
+	TastaturAktualisieren();
 }
 
 // Läuft das Gespräch (noch) mit Video? Fragt baresip im Hintergrund und aktualisiert die Fenster.

@@ -61,6 +61,7 @@ add_executable(Telrise WIN32
   src/ui_media.cpp
   src/recording.cpp
   src/deskphone.cpp
+  src/tastatur.cpp
   src/contacts.cpp
   res/app.rc
   ${TP}/telrisesip/telrisesip.c
@@ -93,7 +94,7 @@ target_link_libraries(Telrise PRIVATE
   ${BARESIP_LIB} ${RE_LIB} ${OPUS_LIB} ${G722_LIB}
   OpenSSL::SSL OpenSSL::Crypto
   qwave iphlpapi wsock32 ws2_32 dbghelp winmm gdi32 crypt32 strmiids ole32 oleaut32
-  winhttp comctl32 comdlg32 gdiplus shell32 shlwapi uxtheme dwmapi advapi32 user32 rpcrt4 avrt ksuser ${TELRISE_VIDEO_LIBS})
+  winhttp comctl32 comdlg32 gdiplus shell32 shlwapi uxtheme dwmapi advapi32 user32 hid setupapi rpcrt4 avrt ksuser ${TELRISE_VIDEO_LIBS})
 
 # Wurzelzertifikate für TLS zum SIP-Gateway (dieselbe Liste wie iOS/Mac)
 add_custom_command(TARGET Telrise POST_BUILD
