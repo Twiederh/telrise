@@ -3355,6 +3355,7 @@
 "Server (mehrere mit Komma)": "Server (several separated by commas)",
 "Server der Leitung": "Line server",
 "Server des Anbieters": "Provider's server",
+"Server in Bereitschaft": "Server on standby",
 "Server und Netz": "Server and network",
 "Server, Benutzername und Kennwort stehen in den Zugangsdaten Ihres Providers.": "The server, username and password are in the credentials from your provider.",
 "Server-Gruppe": "Server group",
