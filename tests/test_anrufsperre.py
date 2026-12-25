@@ -134,7 +134,7 @@ check("exten => _+49.,1" in wp("ki-nah"), "Ausland")
 
 # --- Rufumleitung auf den KI-Empfang ---
 api("put", "/api/umleitung/21", json={"immer": "280"})
-check(api("get", "/api/umleitung")["anschluesse"][0]["immer"] == "ki", "interne Nummer 280 = KI-Empfang")
+check(api("get", "/api/umleitung")["anschluesse"][0]["immer"] == "assistenz" and app.config["ANLAGE"].assistenz.stand("21")["ki"], "interne Nummer 280 = KI-Assistent der Assistenz")
 g = wp("von-geraet")
 check("Set(KI_UMGELEITET=21)" in g and "exten => 280,1" in g, "Umleitung im Wählplan, interne Nummer")
 db.put("ki-empfang", {**db.get("ki-empfang", {}), "an": False}); app.config["ANLAGE"].schreiben()

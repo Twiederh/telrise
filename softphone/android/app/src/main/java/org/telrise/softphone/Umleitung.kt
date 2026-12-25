@@ -16,7 +16,12 @@ import java.util.concurrent.Executors
 object Umleitung {
     /** Ziele: leer = aus, voicemail, ki, assistenz oder eine Rufnummer; …Name: Name eines internen Ziels */
     data class Stand(val immer: String, val immerName: String, val keine: String, val keineName: String, val sekunden: Int,
-                     val ki: Boolean, val voicemail: Boolean, val assistenz: Boolean)
+                     val ki: Boolean, val voicemail: Boolean, val assistenz: Boolean,
+                     /** wer in der Assistenz annehmen kann, je mit Schalter; null: ältere telrise */
+                     val assistenten: List<Assistent>?)
+
+    /** nummer „ki“ = KI-Assistent */
+    data class Assistent(val nummer: String, val name: String, val an: Boolean)
 
     val FEST = listOf("", "voicemail", "ki", "assistenz")
 
@@ -41,7 +46,7 @@ object Umleitung {
         }
     }
 
-    /** feld: immer, keine oder sekunden */
+    /** feld: immer, keine, sekunden, assistent_an oder assistent_aus */
     fun setzen(c: Context, feld: String, wert: Any, fertig: () -> Unit = {}) {
         if (laeuft) return
         val s = Settings(c.applicationContext)
@@ -59,5 +64,7 @@ object Umleitung {
     }
 
     private fun lesen(j: JSONObject) = Stand(j.optString("immer"), j.optString("immer_name"), j.optString("keine"),
-        j.optString("keine_name"), j.optInt("sekunden", 20), j.optBoolean("ki"), j.optBoolean("voicemail"), j.optBoolean("assistenz"))
+        j.optString("keine_name"), j.optInt("sekunden", 20), j.optBoolean("ki"), j.optBoolean("voicemail"), j.optBoolean("assistenz"),
+        j.optJSONArray("assistenten")?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i) }.map {
+            Assistent(it.optString("nummer"), it.optString("name"), it.optBoolean("an")) } })
 }

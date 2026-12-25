@@ -28,7 +28,7 @@ DOKUMENTE = {
     "voicemail-ansagen": ("texte.#", "erzeugt.#"),
     "medien-eigen": ("ton.#",),
     "ki-empfang": ("personen.*.anschluss", "personen.*.weitere.*", "anrufer.*.nummer", "liste.*.nummer"),
-    "assistenz": ("anschluesse.#", "anschluesse.*.personen.*", "anschluesse.*.durch.*.nummer"),
+    "assistenz": ("anschluesse.#", "anschluesse.*.personen.*", "anschluesse.*.aus.*", "anschluesse.*.darf.*", "anschluesse.*.durch.*.nummer"),
     "warteschlangen": ("queues.*.members.*",),
     "reservierungen": ("auto.*", "liste.*.absender", "liste.*.anwahl.*"),
     "tuer": ("tueren.*.nummer",),

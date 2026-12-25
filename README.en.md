@@ -142,7 +142,7 @@ device (AES-256-GCM); the central service cannot see them.
 
 ## Version
 
-The version is stored in the file `VERSION` (currently `1.1.1`) and applies to all parts:
+The version is stored in the file `VERSION` (currently `1.2.0`) and applies to all parts:
 
 - **Server and proxy:** the workflow passes it to the images as `TELRISE_VERSION` (label
   `org.opencontainers.image.version`). The web interface shows it in the header, `/api/meta` and `/client/v1/info` return it

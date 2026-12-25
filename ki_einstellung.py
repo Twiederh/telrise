@@ -30,7 +30,7 @@ GEHEIM = ("schluessel_openai", "schluessel_gemini", "ha_token")
 GEMEINSAM = ("schluessel_openai", "schluessel_gemini")      # gelten auch für das KI-Protokoll, nur einmal einzutragen
 DOK_PROTOKOLL = "protokoll"                                 # dort lagen sie bis 22.12.2026 getrennt, wird noch gelesen
 DOK_LOCK = threading.RLock()                                # KI-Empfang und Protokoll schreiben dasselbe Dokument
-TEXTE = ("begruessung", "anweisung")                        # KI-Assistent je Person, dazu „weitere“ (zusätzlich erreichbar)
+TEXTE = ("begruessung", "anweisung")                        # KI-Assistent je Person
 RE_ENTITAET = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 RUECKFALL_TEXT = "Leider ist gerade niemand erreichbar. Bitte hinterlassen Sie eine Nachricht nach dem Signalton."
 VERBINDE_TEXT = "Einen Moment, ich verbinde mit {name}."
@@ -86,7 +86,8 @@ def gleicher_server(alt: str, neu: str) -> bool:
 
 
 class KiEinstellung:
-    def __init__(self, db, geheim, sounds: Path):
+    def __init__(self, db, geheim, sounds: Path, anschluesse=lambda: {}):
+        self.anschluesse = anschluesse          # () -> {Nummer: Name}
         self.db, self.geheim, self.sounds = db, geheim, Path(sounds)
         self.lock = DOK_LOCK
 
@@ -101,12 +102,29 @@ class KiEinstellung:
         roh = self._roh()
         e = {**ki_regeln.STANDARD, **{k: v for k, v in roh.items() if k in ki_regeln.STANDARD}}
         ass = assistenz.eintraege(self.db)      # Nummern, die am KI-Assistenten vorbei durchkommen, stehen bei der Assistenz
-        return {**e, "personen": [{**p, "durch": ass.get(p["anschluss"], {}).get("durch") or []} for p in e["personen"]]}
+        return {**e, "personen": [{**p, "durch": ass.get(p["anschluss"], {}).get("durch") or []} for p in e["personen"]],
+                "assistenz": self._assistenz(e["personen"], ass) if ass else {}}
+
+    def _assistenz(self, personen: list[dict], ass: dict) -> dict:
+        """Je Anschluss mit Assistenz: ki (eingeschaltet), person (er selbst) und personen (eingeschaltete Personen) wie in „personen“.
+        Name: der beim KI-Empfang, sonst der des Anschlusses; das Modell nennt Personen mit dem Namen, er muss eindeutig sein."""
+        namen, bekannt = self.anschluesse(), {p["anschluss"]: p for p in personen}
+        aus = {}
+        for nr, a in ass.items():
+            liste = []
+            for n in (nr, *(n for n in a.get("personen") or [] if n not in (a.get("aus") or ()) and (n in namen or n in bekannt))):
+                name = (bekannt.get(n) or {}).get("name") or " ".join(str(namen.get(n) or n).replace(",", " ").split())[:30]
+                if any(name.casefold() == x["name"].casefold() for x in liste):
+                    name = f"{name} {n}"
+                liste.append({"entitaet": "", "ankuendigen": True, **bekannt.get(n, {}), "name": name, "anschluss": n, "alle": True})
+            aus[nr] = {"ki": bool(a.get("ki")), "person": {**liste[0], "alle": False, "durch": a.get("durch") or []}, "personen": liste[1:]}
+        return aus
 
     def lesen(self) -> dict:
         roh = self._roh()
         e = self.einstellung()
-        return {**e, "personen": [{k: v for k, v in p.items() if k != "durch"} for p in e["personen"]], "ha_url": roh.get("ha_url", ""),
+        return {**{k: v for k, v in e.items() if k != "assistenz"},
+                "personen": [{k: v for k, v in p.items() if k not in ("durch", "weitere")} for p in e["personen"]], "ha_url": roh.get("ha_url", ""),
                 **{g: {"gesetzt": bool(self._blob(g))} for g in GEHEIM}}
 
     def _klartext(self, feld: str) -> str | None:
@@ -123,7 +141,7 @@ class KiEinstellung:
     def schreiben(self, b: dict, anschluesse: set[str]) -> dict:
         if isinstance(b, dict):         # Texte des KI-Assistenten, die der Aufrufer nicht mitschickt, bleiben (stellt auch der Benutzer ein)
             alte = {p["anschluss"]: p for p in self.einstellung()["personen"]}
-            b = {**b, "personen": [{**{k: v for k, v in alte.get(str(p.get("anschluss")), {}).items() if k in (*TEXTE, "weitere")}, **p} for p in b.get("personen") or []]}
+            b = {**b, "personen": [{**{k: v for k, v in alte.get(str(p.get("anschluss")), {}).items() if k in TEXTE}, **p} for p in b.get("personen") or []]}
             b.setdefault("benutzer", self.einstellung()["benutzer"])
         neu = ki_regeln.pruefen(b, anschluesse)
         url = str(b.get("ha_url") or "").strip()
@@ -159,21 +177,16 @@ class KiEinstellung:
         e = self.einstellung()
         if not (e["an"] and e["benutzer"]):
             return []
-        return [{"nummer": p["anschluss"], "name": p["name"], **{t: p.get(t, "") for t in TEXTE}, "weitere": p.get("weitere", []),
-                 "personen": [{"nummer": x["anschluss"], "name": x["name"]} for x in e["personen"] if x is not p]}
+        return [{"nummer": p["anschluss"], "name": p["name"], **{t: p.get(t, "") for t in TEXTE}}
                 for p in e["personen"] if praesenz.normal(p["anschluss"]) in nummern]
 
     def assistent_setzen(self, nr: str, b: dict) -> None:
-        """Begrüßung, Anweisung und zusätzlich erreichbare Personen vom Benutzer selbst; das Recht an der Nummer prüft portal.guard"""
+        """Begrüßung und Anweisung vom Benutzer selbst; das Recht an der Nummer prüft portal.guard"""
         neu = {t: ki_regeln._text(b, t, was, ki_regeln.MAX_TEXT) for t, was in zip(TEXTE, ("Begrüßung", "Anweisung")) if t in b}
-        if "weitere" in b:
-            neu["weitere"] = ki_regeln.weitere_pruefen(b["weitere"])
         with self.lock:
             if not self.assistenten({praesenz.normal(nr)}):
                 raise ValueError("Der KI-Assistent lässt sich hier nicht einstellen.")
             roh = self._roh()
-            if set(neu.get("weitere", ())) - {p["anschluss"] for p in roh["personen"]}:
-                raise ValueError("Diese Person gibt es nicht.")
             for p in roh["personen"]:
                 if praesenz.normal(p["anschluss"]) == praesenz.normal(nr):
                     p.update(neu)
@@ -225,7 +238,7 @@ def _agent_erreichbar(url: str) -> bool | None:
 
 
 def register(app, an) -> KiEinstellung:
-    k = KiEinstellung(an.db, an.geheim, an.sounds)
+    k = KiEinstellung(an.db, an.geheim, an.sounds, lambda: {a["nummer"]: a["name"] for a in an.daten().anschluesse})
     app.config["KI"] = k
 
     def need() -> None:

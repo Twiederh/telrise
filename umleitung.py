@@ -2,7 +2,7 @@
 umleitung.py - Rufumleitung und Wahlberechtigungen je Anschluss (nur Anlage ohne CME)
 
 Dokument rufumleitung: {"<anschluss>": {"immer", "besetzt", "keine": Ziel oder "", "sekunden": Klingeldauer vor „keine“}}.
-Ziel: interne Nummer, "voicemail" (eigenes Postfach), "ki" (KI-Assistent des Anschlusses, stellt an der Umleitung vorbei durch), "assistenz" (assistenz.py: Personen, KI-Assistent oder beides)
+Ziel: interne Nummer, "voicemail" (eigenes Postfach), "assistenz" (assistenz.py: KI-Assistent und Personen; die Eingabe "ki" schaltet dort den KI-Assistenten ein)
 oder Rufnummer mit Landesvorwahl (+49…). Nach draußen geht es mit den
 Rechten, der Leitung und der Absendernummer des umleitenden Anschlusses.
 Dokument wahlrechte: {"<anschluss>": "intern" | "national" | "mobil" | "intl"}, fehlt = unbeschränkt. 110/112 gehen immer.
@@ -12,11 +12,13 @@ waehlplan.py. Am Telefon: *21*<Ziel> (immer), *61*<Ziel> (keine Antwort), *67*<Z
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import threading
 
 from flask import jsonify, request, send_file
 
+import assistenz
 import waehlplan
 from praesenz import normal
 from queues import BASE
@@ -58,10 +60,6 @@ def ziel_pruefen(d: waehlplan.Daten, anschluss: dict, eingabe: str) -> str:
             raise UmleitungFehler(f"Für Anschluss {anschluss['nummer']} ist noch keine Assistenz ausgewählt.")
         return "assistenz"
     nr = re.sub(r"[\s/().-]", "", z)
-    if z.lower() == "ki" or nr and nr == d.ki_nummer:
-        if not d.ki:
-            raise UmleitungFehler("Der KI-Assistent ist ausgeschaltet.")
-        return "ki"
     if not re.fullmatch(r"\+?[0-9]{2,20}", nr):
         raise UmleitungFehler(f"„{z}“ ist keine Rufnummer.")
     if nr in ("110", "112"):
@@ -116,6 +114,16 @@ class Umleitungen:
             d = self.an.daten()
             a = self.anschluss(d, nr)
             alle, alt = dokument(self.db, DOK), self.stand(nr)
+            neu, eintrag = dict(neu), None
+            for art in ARTEN:
+                z = str(neu.get(art) or "").strip()
+                ki = z.lower() == "ki" or bool(d.ki_nummer) and re.sub(r"[\s/().-]", "", z) == d.ki_nummer
+                if ki and alt[art] != "ki":
+                    if not d.ki:
+                        raise UmleitungFehler("Der KI-Assistent ist ausgeschaltet.")
+                    neu[art] = "assistenz"
+                if (ki or z.lower() == "assistenz") and neu[art] != alt[art] and (e := assistenz.einschalten(d, nr, ki)):
+                    eintrag, d = e, dataclasses.replace(d, assistenz={**d.assistenz, nr: e})
             # Unveränderte Ziele nicht erneut prüfen: Ein inzwischen ungültiges (wirkungslos) sperrte sonst die übrigen
             geprueft = pruefen(d, a, {k: v for k, v in {**alt, **neu}.items() if k == "sekunden" or v != alt[k]})
             u = {k: geprueft[k] if k == "sekunden" or str(neu.get(k, alt[k]) or "") != alt[k] else alt[k] for k in (*ARTEN, "sekunden")}
@@ -124,6 +132,8 @@ class Umleitungen:
             else:
                 alle.pop(nr, None)
             self.db.put(DOK, alle)
+            if eintrag:
+                self.an.assistenz.eintrag_setzen(nr, eintrag)
             self.an.schreiben()
         if self.geaendert and alt["immer"] != u["immer"]:
             threading.Thread(target=self.geaendert, args=(nr,), daemon=True, name="umleitung-anzeige").start()
@@ -145,11 +155,15 @@ class Umleitungen:
         return {"immer": u["immer"], "immer_name": namen.get(u["immer"], ""), "keine": u["keine"],
                 "keine_name": namen.get(u["keine"], ""), "sekunden": u["sekunden"], "ki": bool(d.ki),
                 "voicemail": any(p["nummer"] == nr and p["eingeschaltet"] for p in d.postfaecher),
-                "assistenz": bool(waehlplan.assistenz_schritte(d, nr))}
+                "assistenz": assistenz.moeglich(d, nr), "assistenten": self.an.assistenz.liste(d, nr)}
 
     def app_setzen(self, ext: str, neu: dict) -> None:
-        self.setzen(self._app_anschluss(self.an.daten(), ext)["nummer"],
-                    {k: v if k == "sekunden" else v.strip()[:40] for k, v in neu.items()})
+        nr = self._app_anschluss(self.an.daten(), ext)["nummer"]
+        for feld, an in (("assistent_an", True), ("assistent_aus", False)):
+            if feld in neu:
+                self.an.assistenz.schalten(nr, neu[feld].strip(), an)
+        if rest := {k: v if k == "sekunden" else v.strip()[:40] for k, v in neu.items() if not k.startswith("assistent_")}:
+            self.setzen(nr, rest)
 
     def recht_setzen(self, nr: str, stufe: str) -> None:
         if stufe not in STUFEN:
@@ -210,7 +224,7 @@ def register(app, an) -> Umleitungen:
         return [{"nummer": n, "name": x} for n, x in interne_ziele(d).items()]
 
     def assistenzen(d) -> list[str]:
-        return [a["nummer"] for a in d.anschluesse if waehlplan.assistenz_schritte(d, a["nummer"])]
+        return [a["nummer"] for a in d.anschluesse if assistenz.moeglich(d, a["nummer"])]
 
     def faecher(d) -> list[str]:
         return [p["nummer"] for p in d.postfaecher if p["eingeschaltet"]]

@@ -51,6 +51,22 @@ api("put", "/api/umleitung/21", json={"besetzt": "22"})
 assert setzen("")["immer"] == "" and db.get("rufumleitung", {})["21"]["besetzt"] == "22", "nur das Geschickte ändert sich"
 assert "Notruf" in setzen("112", 400)["error"]
 assert setzen("ki", 400, sprache="en")["error"] == "The AI assistant is switched off."
+assert j["assistenten"] == [], j
+api("put", "/api/assistenz/21", json={"personen": ["22"], "aus": ["22"]})
+j = setzen("assistenz")
+assert (j["immer"], j["assistenten"]) == ("assistenz", [{"nummer": "22", "name": "Name 22", "an": True}]), ("ohne KI gehen die Personen an", j)
+setzen("22", 400, art="assistent_aus")          # sonst nähme niemand an
+setzen("99", 400, art="assistent_an")
+db.put("ki-empfang", {"an": True, "personen": []})
+j = setzen("ki", art="assistent_an")
+assert [a["an"] for a in j["assistenten"]] == [True, True], j
+assert [a["an"] for a in setzen("22", art="assistent_aus")["assistenten"]] == [True, False]
+api("put", "/api/assistenz/21", json={"ki": False, "aus": []})
+setzen("")
+j = setzen("ki")                                 # Apps bis Build 1366
+assert j["immer"] == "assistenz" and j["assistenten"][0]["an"], j
+setzen("")
+db.put("ki-empfang", {})
 assert "56" in setzen("56", 400, sprache="en")["error"]
 print(setzen("56", 400, sprache="en")["error"])
 setzen("22", 400, device="")

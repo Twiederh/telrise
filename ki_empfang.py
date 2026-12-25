@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Callable
 
 import ki_regeln
+import waehlplan
 from ki_regeln import NICHT_VERFUEGBAR
 
 APP = "ki-empfang"
@@ -30,6 +31,7 @@ class Sitzung:
         self.kanal, self.modus = kanal, modus
         self.umgeleitet = ""                    # Anschluss, der hierher umgeleitet hat (KI_UMGELEITET)
         self.assistent = ""                     # Anschluss der Person, deren KI-Assistent spricht; leer = KI-Empfang
+        self.chef = ""                          # dessen Name
         self.regel: dict | None = None          # eigene Regel dieses Anrufers (ki_regeln.anrufer_regel)
         self.lock = threading.RLock()
         self.bruecke = None
@@ -149,6 +151,8 @@ class KiEmpfang:
             if not voll:
                 s = self._sitzungen[kid] = Sitzung(kid, "normal" if d.art == "liste" else d.art)
                 s.regel, s.umgeleitet, s.assistent = regel, um, nr if eigen else ""
+                if eigen:
+                    s.chef = e["personen"][0]["name"]
                 if eigen and um == nr:          # umgeleitet: gleich Nachricht oder Handy, ohne zu_hause zu versuchen
                     s.nicht_verfuegbar.add(e["personen"][0]["name"])
         if voll:
@@ -299,7 +303,7 @@ class KiEmpfang:
                     s.nicht_verfuegbar.add(p["name"])
                     log(f"{s.kanal}: zu_hause {p['name']} nicht_verfuegbar")
                     return antwort(False, grund="nicht_verfuegbar")
-                return self._waehlen(s, wid, "zu_hause", p, {"KI_NR": p["anschluss"], "KI_NUR": "" if self._alle(s) else "telefone",
+                return self._waehlen(s, wid, "zu_hause", p, {"KI_NR": p["anschluss"], "KI_NUR": "" if self._alle(s) or p.get("alle") else "telefone",
                                                       "KI_OPT": "", "_KI_ANSAGE": ""})
             if p["name"] not in s.nicht_verfuegbar:
                 return antwort(False, grund="erst_verfuegbar")
@@ -337,6 +341,8 @@ class KiEmpfang:
 
     def _waehlen(self, s: Sitzung, wid: str, name: str, p: dict, v: dict) -> dict | None:
         v["POSTFACH"] = self.postfach(p["anschluss"]) or ""
+        # klingelt es bei der Assistenz, steht vor dem Anrufer, für wen der Anruf ist ([ki-geraet])
+        v["_KI_FUER"] = waehlplan.text(s.chef) if s.assistent and p["anschluss"] != s.assistent else ""
         s.offen = {"id": wid, "name": name, "person": p}
         s.draussen = True
         log(f"{s.kanal}: {name} {p['name']} klingelt")

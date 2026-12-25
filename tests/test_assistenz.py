@@ -63,36 +63,75 @@ for b in ({"personen": ["21"]}, {"personen": ["99"]}, {"ki": True}, {"personen":
           {"durch": [{"nummer": "110"}]}, {"durch": [{"nummer": "99"}]}, {"durch": [{"nummer": "0170 1234567"}, {"nummer": "+491701234567"}]}):
     api("put", "/api/assistenz/21", 400, json=b)
 
-# --- nur Personen ---
+# --- nur Personen: reihum ---
 j = api("put", "/api/assistenz/21", json={"personen": ["22", "23"], "sekunden": 15, "durch": [{"nummer": "0170 1234567", "name": "Oma"}]})
 check(j["durch"] == [{"nummer": "+491701234567", "name": "Oma"}], "Nummer mit Landesvorwahl gespeichert")
 check(wp() == vorher and api("get", "/api/umleitung")["assistenz"] == ["21"], "erst mit der Umleitung wirksam")
 api("put", "/api/umleitung/21", json={"immer": "assistenz"})
 e = ext("21")
-check("Dial(PJSIP/22@kamailio&PJSIP/23@kamailio,15,${WAHLOPTION}rb(assistenz-geraet^21^1(${GERAET})))" in e, "Personen klingeln")
-check("Goto(um-aus)" in e and "ki-empfang" not in e, "danach Postfach, keine KI")
+check("Set(ASSISTENZ=21)" in e and "Gosub(assistenz-reihum,21,1)" in e and "Goto(um-aus)" in e and "ki-empfang" not in e, "reihum, danach Postfach, keine KI")
+check("AS_PERSONEN=22&23)" in wp("assistenz-reihum") and "AS_SEK=15)" in wp("assistenz-reihum") and "> 3600]" in wp("assistenz-reihum"), "Personen, Klingeldauer, Merker")
 check(e.index("DIALPLAN_EXISTS(assistenz-21,") < e.index("?um-immer)") and '"${ASSISTENZ}" = "21"]?ruf' in e, "Durchbruch und Weitergeben vor der Umleitung")
 check(all(f"exten => x{n},1" in wp("assistenz-21") for n in ("+491701234567", "22", "23")) and "Chef: " in wp("assistenz-geraet"), "Liste und Anzeige")
 check(api("get", "/api/assistenz")["anschluesse"][0]["umleitung"] == ["immer"], "Stand")
 api("put", "/api/assistenz/21", 400, json={"personen": []})
+api("put", "/api/assistenz/21", 400, json={"aus": ["22", "23"]})
+api("put", "/api/assistenz/21", 400, json={"ki": True})
+api("put", "/api/assistenz/21", json={"aus": ["22"]})
+check("AS_PERSONEN=23)" in wp("assistenz-reihum") and "exten => x22,1" in wp("assistenz-21"), "ausgeschaltet: klingelt nicht, kommt aber durch")
 
-# --- Personen und KI, nur KI ---
-db.put("ki-empfang", {"an": True, "personen": [{"name": "Chef", "anschluss": "21"}], "rueckfall_person": "Chef"})
+# --- mit KI: Sie geht dran und bietet die eingeschalteten Personen an ---
+ki = lambda: __import__("ki_regeln").mit_person(app.config["KI"].einstellung(), "21")
+db.put("ki-empfang", {"an": True, "personen": [{"name": "C. Hef", "anschluss": "21", "begruessung": "Hallo"}], "rueckfall_person": "C. Hef"})
 api("put", "/api/assistenz/21", json={"ki": True})
 e = ext("21")
-check(e.index("PJSIP/22@") < e.index("KI_UMGELEITET=21") and "Goto(um-aus)" not in e, "erst Personen, dann KI")
-check(app.config["KI"].einstellung()["personen"][0]["durch"][0]["nummer"] == "+491701234567" and "durch" not in api("get", "/api/ki")["personen"][0], "KI kennt die Durchbruch-Liste")
-api("put", "/api/assistenz/21", json={"personen": []})
-check("KI_UMGELEITET=21" in ext("21") and "assistenz-geraet" not in wp(), "nur KI")
-api("put", "/api/umleitung/21", json={"immer": "ki"})
-check("exten => x+491701234567,1" in wp("assistenz-21") and '"${ASSISTENZ}"' not in ext("21"), "Durchbruch auch bei Umleitung auf den KI-Assistenten")
+check("KI_UMGELEITET=21" in e and "Set(ASSISTENZ=21)" in e and "assistenz-reihum" not in wp() and "assistenz-geraet" not in wp(), "gleich KI")
+check([(p["anschluss"], p.get("alle", False)) for p in ki()["personen"]] == [("21", False), ("23", True)] and ki()["begruessung"] == "Hallo", ki())
+check(ki()["liste"][0]["nummer"] == "+491701234567" and "durch" not in api("get", "/api/ki")["personen"][0] and "assistenz" not in api("get", "/api/ki"), "KI kennt die Durchbruch-Liste")
+db.put("ki-empfang", {"an": True, "personen": []})
+check([p["name"] for p in ki()["personen"]][0] == "Chef" and ki()["liste"][0]["ziel"] == "alle", "auch ohne Eintrag als Person beim KI-Empfang")
+api("put", "/api/assistenz/21", json={"ki": False})
+check(ki() is None and "assistenz-reihum,21" in ext("21"), "KI aus: reihum")
+
+# --- alte Einstellungen: Ziel ki, zusätzlich erreichbar ---
+db.put("assistenz", {}); db.put("rufumleitung", {"21": {"immer": "", "besetzt": "voicemail", "keine": "ki", "sekunden": 25}})
+db.put("ki-empfang", {"an": True, "personen": [{"name": "Chef", "anschluss": "21", "weitere": ["22"]}]})
+__import__("assistenz").uebernehmen(db)
+check(db.get("rufumleitung", {})["21"] == {"immer": "", "besetzt": "voicemail", "keine": "assistenz", "sekunden": 25}, "Ziel übernommen")
+check(app.config["ANLAGE"].assistenz.stand("21")["ki"] and app.config["ANLAGE"].assistenz.stand("21")["personen"] == ["22"] and "weitere" not in db.get("ki-empfang", {})["personen"][0], "Personen übernommen")
 
 # --- besetzt und keine, KI aus ---
 api("put", "/api/assistenz/21", json={"personen": ["22"]})
 api("put", "/api/umleitung/21", json={"immer": "", "besetzt": "assistenz", "keine": "assistenz"})
 check("um-besetzt),Set(ASSISTENZ=21)" in ext("21") and "um-keine),Set(ASSISTENZ=21)" in ext("21") and not wp("assistenz-21"), "besetzt und keine Antwort")
 db.put("ki-empfang", {**db.get("ki-empfang", {}), "an": False}); app.config["ANLAGE"].schreiben()
-check("ki-empfang" not in ext("21") and "PJSIP/22@" in ext("21"), "KI aus: nur Personen")
+check("ki-empfang" not in ext("21") and "AS_PERSONEN=22)" in wp("assistenz-reihum"), "KI-Empfang ganz aus: die Personen")
+
+# --- wann: Rufumleitung gleich mit umstellen ---
+um = lambda: {k: v for k, v in next(a for a in api("get", "/api/umleitung")["anschluesse"] if a["nummer"] == "21").items() if k in ("immer", "besetzt", "keine")}
+api("put", "/api/assistenz/21", json={"wann": ["keine"]})
+check(um() == {"immer": "", "besetzt": "", "keine": "assistenz"}, um())
+api("put", "/api/umleitung/21", json={"besetzt": "22"})
+api("put", "/api/assistenz/21", json={"wann": ["immer", "keine"]})
+check(um() == {"immer": "assistenz", "besetzt": "22", "keine": "assistenz"}, "andere Ziele bleiben")
+api("put", "/api/assistenz/21", 400, json={"ki": False, "personen": [], "wann": ["immer"]})
+api("put", "/api/assistenz/21", 400, json={"wann": ["nie"]})
+api("put", "/api/assistenz/21", json={"ki": False, "aus": ["22", "23"], "wann": []})
+check(um() == {"immer": "", "besetzt": "22", "keine": ""}, "alles auf einmal aus")
+api("put", "/api/umleitung/21", json={"besetzt": ""})
+api("put", "/api/assistenz/21", json={"aus": ["23"], "wann": ["immer"]})
+
+# --- Telefonbuch kommt durch ---
+api("post", "/api/phonebook/entries", json={"number": "0171 5550001", "name": "Tante"})
+pb = db.get("phonebook", {}); pb["entries"].append({"id": "x1", "number": "+491715550009", "name": "Nachgeschlagen", "source": "lookup"}); db.put("phonebook", pb)
+check("5550001" not in wp("assistenz-21"), "ohne Haken nicht")
+api("put", "/api/assistenz/21", json={"buch": True, "durch": [{"nummer": "0170 1234567", "name": "Oma"}]})
+k = wp("assistenz-21")
+check("x+491715550001,1" in k and "5550009" not in k and "x+491701234567,1" in k, "Telefonbuch und eigene Nummern, nichts Nachgeschlagenes")
+api("post", "/api/phonebook/entries", json={"number": "0171 5550002", "name": "Onkel"})
+check("x+491715550002,1" in wp("assistenz-21"), "neuer Eintrag wirkt sofort")
+check({"nummer": "+491715550001", "name": "Tante"} in api("get", "/api/assistenz/buch")["buch"], "Vorschläge")
+api("put", "/api/assistenz/21", json={"buch": False})
 
 # --- Benutzer ---
 api("put", "/api/assistenz", json={"benutzer": False})
@@ -102,9 +141,30 @@ api("put", "/api/assistenz", json={"benutzer": True})
 api("put", "/api/assistenz/mein/21", json={"sekunden": 30})
 check(api("get", "/api/assistenz")["anschluesse"][0]["sekunden"] == 30, "Benutzer ändert")
 
+# --- ein Assistent ändert die Assistenz des Chefs ---
+db.put("telrise-users", {"users": {"petra": {"numbers": ["22"]}}})
+petra, chef = {"key": "petra"}, {"key": "chef", "admin": True}
+wer = petra
+app.config["AUTH"] = {**(app.config.get("AUTH") or {}), "whoami": lambda: wer}
+check([a["nummer"] for a in api("get", "/api/assistenz/mein")["anschluesse"]] == ["22"], "ohne Erlaubnis nur die eigene")
+api("put", "/api/assistenz/chef/21", 403, json={"sekunden": 40})
+api("put", "/api/assistenz/21", 403, json={"darf": ["22"]})
+wer = chef
+api("put", "/api/assistenz/21", json={"darf": ["22", "23"]})
+wer = petra
+check(app.config["ANLAGE"].assistenz.stand("21")["darf"] == ["22"], "nur Personen der Assistenz")
+a = next(a for a in api("get", "/api/assistenz/mein")["anschluesse"] if a["nummer"] == "21")
+check(a["chef"] and "darf" not in a, a)
+api("put", "/api/assistenz/chef/21", json={"sekunden": 40, "personen": ["22", "23"], "darf": ["22", "23"]})
+s = app.config["ANLAGE"].assistenz.stand("21")
+check((s["sekunden"], s["personen"], s["darf"]) == (40, ["22", "23"], ["22"]), ("nicht, wer es darf", s))
+api("put", "/api/assistenz/chef/23", 403, json={"sekunden": 40})
+wer = chef
+api("put", "/api/assistenz/21", json={"personen": ["22"]})
+
 # --- umnummerieren und löschen ---
 api("put", "/api/anlage/anschluss/22", json={"name": "Petra", "standort": sid, "nummer": "72"})
-check(api("get", "/api/assistenz")["anschluesse"][0]["personen"] == ["72"] and "PJSIP/72@" in ext("21"), "neue Nummer der Assistenz")
+check(api("get", "/api/assistenz")["anschluesse"][0]["personen"] == ["72"] and "AS_PERSONEN=72)" in wp("assistenz-reihum"), "neue Nummer der Assistenz")
 api("delete", "/api/anlage/anschluss/72")
-check(api("get", "/api/assistenz")["anschluesse"][0]["personen"] == [] and "PJSIP/72@" not in wp(), "gelöscht: Anschluss klingelt normal")
+check(api("get", "/api/assistenz")["anschluesse"][0]["personen"] == [] and "assistenz-reihum" not in wp(), "gelöscht: Anschluss klingelt normal")
 print("ok")

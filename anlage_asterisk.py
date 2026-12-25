@@ -461,7 +461,7 @@ class AsteriskAnlage:
         pb = self.db.get("phonebook", {})
         buch = [(e.get("number"), e.get("name")) for e in pb.get("entries") or [] if e.get("name")] \
             if (pb.get("settings") or {}).get("ring_names") else []
-        return dataclasses.replace(d, passiv=self.passiv, amt=self.einstellungen()["amt"], fuer_nummer=self.einstellungen()["fuer_nummer"], konferenzen=raeume, telefonbuch=buch, buecher=eigenbuch.buecher(self.db), aufnahme=self.aufnahme_daten(), ersatz=self.ersatz.angemeldet() | self._direkt,
+        return dataclasses.replace(d, passiv=self.passiv, amt=self.einstellungen()["amt"], fuer_nummer=self.einstellungen()["fuer_nummer"], konferenzen=raeume, telefonbuch=buch, bekannte=[(e.get("number"), e["name"]) for e in pb.get("entries") or [] if e.get("name") and e.get("source") != "lookup"], buecher=eigenbuch.buecher(self.db), aufnahme=self.aufnahme_daten(), ersatz=self.ersatz.angemeldet() | self._direkt,
                                    jitsi=self.jitsi_raeume(), video=self.video_raeume(), video_ziel=os.environ.get("KONFERENZ_SIP", "").strip(),
                                    warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
                                    assistenz=assistenz.eintraege(self.db), umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),

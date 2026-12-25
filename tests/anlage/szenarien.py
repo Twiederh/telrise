@@ -7396,7 +7396,7 @@ def ke12_ferne_und_umleitung(lab):
 @kilauf
 def ke13_assistenz(lab):
     """21 leitet auf die Assistenz um: 22 klingelt mit „Name von 21: …“ und gibt den Anruf an 21 weiter; eine Nummer aus der
-    Liste und 22 selbst klingeln direkt an 21; nimmt 22 nicht ab, geht der KI-Assistent von 21 dran"""
+    Liste und 22 selbst klingeln direkt an 21. Mit KI-Assistent geht der gleich dran und verbindet auf Wunsch mit 22"""
     a, c, g = lab.phone("LABa", app=APP), lab.phone("LABc"), lab.phone("LABgig")
     ruf("PUT", f"/api/anlage/rufnummer/{NR1}", {"leitung": 1, "ziel": "21"})
     chef = next(x["name"] for x in ruf("GET", "/api/anlage")["anschluesse"] if x["nummer"] == "21")
@@ -7408,7 +7408,7 @@ def ke13_assistenz(lab):
             check(d.wait_state("ended", 5), "klingelt nach dem Auflegen weiter")
 
     try:
-        ruf("PUT", "/api/assistenz/21", {"personen": ["22"], "ki": True, "sekunden": 8, "durch": [{"nummer": "0175 1111111", "name": "Wichtig"}]})
+        ruf("PUT", "/api/assistenz/21", {"personen": ["22"], "aus": [], "ki": False, "sekunden": 8, "durch": [{"nummer": "0175 1111111", "name": "Wichtig"}]})
         ruf("PUT", "/api/umleitung/21", {"immer": "assistenz"})
         amt_ruft(von="+49301111111")
         dc = c.wait_incoming(10)
@@ -7434,14 +7434,20 @@ def ke13_assistenz(lab):
         check(dg and da, "die Assistenz erreicht 21 nicht")
         c.cancel(d)
         check(dg.wait_state("ended", 5) and da.wait_state("ended", 5), "klingelt nach dem Abbruch weiter")
-        check(not ki_stand()["sitzungen"], "der KI-Assistent war zu früh dran")
+        check(not ki_stand()["sitzungen"], "der KI-Assistent war dran, obwohl er aus ist")
+        petra = next((p["name"] for p in ruf("GET", "/api/ki")["personen"] if p["anschluss"] == "22"), "") or next(
+            x["name"] for x in ruf("GET", "/api/anlage")["anschluesse"] if x["nummer"] == "22")
+        ruf("PUT", "/api/assistenz/21", {"ki": True})
+        ki("POST", "/skript", [{"name": "zu_hause", "args": {"person": petra}, "warten": 1}])
         amt_ruft(von="+49301111111")
+        s = ki_sitzung(10)
+        check(s["parameter"]["person"] == "Thomas" and s["parameter"]["personen"].split(",")[1:] == [petra], f"Person {s['parameter']}")
         dc = c.wait_incoming(10)
-        check(dc, "die Assistenz klingelt beim zweiten Mal nicht")
-        s = ki_sitzung(20)
-        check(s["parameter"]["person"] == "Thomas", f"Person {s['parameter']}")
-        check(dc.wait_state("ended", 3), "die Assistenz klingelt neben dem KI-Assistenten weiter")
+        check(dc, "der KI-Assistent verbindet nicht mit 22")
+        check("Thomas: " in dc.invite.header("from"), f"Anzeige: {dc.invite.header('from')}")
         niemand_klingelt(a, g, sekunden=1)
+        dc.answer()
+        echo(dc, "über den KI-Assistenten: ")
         ende()
         return "ok"
     finally:

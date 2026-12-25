@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,13 +55,20 @@ fun UmleitungFeld() {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Zeile("immer", L("Rufumleitung"), s.immer, s.immerName, s)
         Zeile("keine", L("Nach Zeit"), s.keine, s.keineName, s)
+        if (s.immer == "assistenz" || s.keine == "assistenz") for (a in s.assistenten.orEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (a.nummer == "ki") L("KI-Assistent") else a.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = a.an, enabled = !Umleitung.laeuft,
+                    onCheckedChange = { Umleitung.setzen(ctx, if (it) "assistent_an" else "assistent_aus", a.nummer) })
+            }
+        }
         if (Umleitung.fehler.isNotEmpty()) {
             Text(Umleitung.fehler, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
 
-/** Aus, Sprachbox, KI-Assistent (nur wenn vorhanden), Rufnummer; bei „Nach Zeit“ davor die Sekunden */
+/** Aus, Sprachbox, Assistenz (nur wenn vorhanden), Rufnummer; bei „Nach Zeit“ davor die Sekunden */
 @Composable
 private fun Zeile(feld: String, titel: String, ziel: String, name: String, s: Umleitung.Stand) {
     val ctx = LocalContext.current
@@ -72,7 +80,7 @@ private fun Zeile(feld: String, titel: String, ziel: String, name: String, s: Um
     val auswahl = buildList {
         add("" to L("Aus"))
         if (s.voicemail || ziel == "voicemail") add("voicemail" to L("Sprachbox"))
-        if (s.ki || ziel == "ki") add("ki" to L("KI-Assistent"))
+        if (s.ki && s.assistenten == null || ziel == "ki") add("ki" to L("KI-Assistent"))
         if (s.assistenz || ziel == "assistenz") add("assistenz" to L("Assistenz"))
         add("nummer" to L("Rufnummer"))
     }
