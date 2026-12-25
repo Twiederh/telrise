@@ -1,4 +1,4 @@
-// Tab „Cisco-Telefone“ ohne CME: Karte „Softkey-Templates“ – Tasten am Display je Zustand. Server: cisco_softkeys.py.
+// Tab „Cisco-Telefone“ ohne CME: Karte „Bedienungsvorlagen“ – Tasten am Display je Zustand. Server: cisco_softkeys.py.
 (() => {
   const karte = document.getElementById("cisco-sk-card"), tab = document.getElementById("tab-cisco");
   if (!karte || !tab) return;
@@ -18,25 +18,24 @@
 
   function malen() {
     if (!S || S.ok === false) {
-      karte.innerHTML = `<h2>Softkey-Templates</h2><div class="body">${S ? `<span class="bad-text">${esc(S.error || "Fehler beim Laden")}</span>` : "Lädt …"}</div>`;
+      karte.innerHTML = `<h2>Bedienungsvorlagen</h2><div class="body">${S ? `<span class="bad-text">${esc(S.error || "Fehler beim Laden")}</span>` : "Lädt …"}</div>`;
       return;
     }
-    const std = S.templates.find(t => t.standard);
-    karte.innerHTML = `<h2>Softkey-Templates <span class="count">${S.templates.length ? `(${S.templates.length})` : ""}</span></h2>
-      <div class="body"><div class="hint">Welche Tasten unten am Display der Cisco 88xx stehen, je nach Zustand des Telefons. Ohne Template gelten die Standardtasten.
+    karte.innerHTML = `<h2>Bedienungsvorlagen <span class="count">${S.templates.length ? `(${S.templates.length})` : ""}</span></h2>
+      <div class="body"><div class="hint">Welche Tasten unten am Display der Cisco 88xx stehen, je nach Zustand des Telefons. Ohne Bedienungsvorlage gelten die Standardtasten.
         Telefone übernehmen Änderungen beim Neustart.</div></div>
       <table><thead><tr><th>Name</th><th>Telefone</th><th>Ruhe</th><th>Im Gespräch</th><th>Eingehend</th><th></th></tr></thead><tbody>
       ${S.templates.map(t => `<tr><td>${esc(t.name)} ${t.standard ? badge(true, "Standard") : ""}</td>
-        <td class="mono">${S.geraete.filter(g => (g.softkeys || (std && std.id)) === t.id).map(g => esc(g.name)).join("<br>") || '<span class="muted">keine</span>'}</td>
+        <td class="mono">${S.geraete.filter(g => g.wirksam === t.id).map(g => esc(g.name)).join("<br>") || '<span class="muted">keine</span>'}</td>
         ${["On Hook", "Connected", "Ring In"].map(z => `<td>${t.sets[z].map(k => esc(NAMEN[k] || k)).join(", ")}</td>`).join("")}
         <td><div class="actions"><button class="small" data-sk-edit="${esc(t.id)}">Bearbeiten</button>
-          <button class="small danger" data-sk-weg="${esc(t.id)}">Löschen</button></div></td></tr>`).join("") || `<tr><td colspan="6" class="empty">Noch kein Softkey-Template.</td></tr>`}
+          <button class="small danger" data-sk-weg="${esc(t.id)}">Löschen</button></div></td></tr>`).join("") || `<tr><td colspan="6" class="empty">Noch keine Bedienungsvorlage.</td></tr>`}
       </tbody></table>
       <div class="body" style="border-top:1px solid var(--line)"><form id="f-sk-neu"><div class="row">
         <div><label>Name</label><input name="name" required maxlength="40" placeholder="z. B. Büro"></div>
         <div><label>Ausgangspunkt</label><select name="vorlage"><option value="klassisch">Klassisch (mit Konferenz, Parken, Umleiten)</option><option value="standard">Standardtasten</option>
           ${S.templates.map(t => `<option value="${esc(t.id)}">Kopie von ${esc(t.name)}</option>`).join("")}</select></div></div>
-        <div class="actions"><button class="primary" type="submit">Template anlegen</button></div><div class="msg"></div></form></div>
+        <div class="actions"><button class="primary" type="submit">Bedienungsvorlage anlegen</button></div><div class="msg"></div></form></div>
       <div class="body" id="sk-editor" style="border-top:1px solid var(--line)" hidden></div>`;
     if (offen) editor();
   }
@@ -55,12 +54,12 @@
   function editor() {
     const ed = document.getElementById("sk-editor"), arten = Object.keys(ZUSTAND).filter(z => offen.sets[z]);
     ed.hidden = false;
-    ed.innerHTML = `<form id="f-sk"><h3>Softkey-Template „${esc(offen.name)}“</h3>
+    ed.innerHTML = `<form id="f-sk"><h3>Bedienungsvorlage „${esc(offen.name)}“</h3>
       <div class="row"><div><label>Name</label><input name="name" required maxlength="40" value="${esc(offen.name)}"></div></div>
       <label class="check"><input type="checkbox" name="standard" ${offen.standard ? "checked" : ""}> Standard: gilt für alle Cisco 88xx ohne eigene Auswahl</label>
       <h3>Telefone</h3>
       ${S.geraete.map(g => `<label class="check"><input type="checkbox" name="telefon" value="${esc(g.name)}" ${offen.telefone.includes(g.name) ? "checked" : ""}>
-        <span class="mono">${esc(g.name)}</span>&nbsp;(${esc(g.nummer)})</label>`).join("") || '<div class="muted">Noch kein Cisco 88xx angelegt.</div>'}
+        <span class="mono">${esc(g.name)}</span>&nbsp;(${esc(g.nummer)})${!g.softkeys && g.template ? `<span class="muted">&nbsp;– aus Telefonvorlage ${esc(g.template)}</span>` : ""}</label>`).join("") || '<div class="muted">Noch kein Cisco 88xx angelegt.</div>'}
       <h3>Tasten</h3>
       <div class="hint">Das Telefon zeigt die ersten Tasten direkt, weitere hinter der Taste „Mehr“. Mit * markierte Tasten sind Funktionen des Cisco-Servers; an dieser Anlage
         bewirken sie voraussichtlich nichts. Die Rufumleitung des Telefons ist nicht die aus der Oberfläche.</div>
@@ -94,7 +93,7 @@
       if (f.id === "f-sk-neu") {
         const r = await api("/api/cisco/softkeys", { method: "POST", body: JSON.stringify({ name: f.name.value, vorlage: f.vorlage.value }) });
         if (!r.ok) { showMsg(msg, false, r.error || "Fehler"); return; }
-        S = r; offen = null; malen(); bearbeiten(r.id);
+        S = r; offen = null; malen(); bearbeiten(r.id); dispatchEvent(new Event("cisco-sets"));
         return;
       }
       merken();
@@ -103,7 +102,7 @@
       if (!r.ok) { showMsg(msg, false, r.error || "Fehler"); return; }
       S = r; malen();
       showMsg(document.querySelector("#f-sk .msg"), true, r.neu_gestartet.length ? `Gespeichert, Neustart: ${r.neu_gestartet.join(", ")}.` : "Gespeichert.");
-      dispatchEvent(new Event("cisco-geaendert"));
+      dispatchEvent(new Event("cisco-geaendert")); dispatchEvent(new Event("cisco-sets"));
     } finally { btn.disabled = false; }
   });
 
@@ -126,15 +125,21 @@
       else { const j = i + (d.skTu === "vor" ? -1 : 1); [t[i], t[j]] = [t[j], t[i]]; }
       editor();
     } else if (d.skWeg) {
-      if (!confirm("Softkey-Template löschen?")) return;
+      if (!confirm("Bedienungsvorlage löschen?")) return;
       const r = await api(url(d.skWeg), { method: "DELETE" });
       if (!r.ok) { alert(r.error || "Fehler"); return; }
       if (offen && offen.id === d.skWeg) offen = null;
-      S = r; malen();
+      S = r; malen(); dispatchEvent(new Event("cisco-sets"));
     }
   });
 
   const oeffnen = () => { if (location.hash === "#cisco") { if (!S) malen(); laden(); } };
   addEventListener("hashchange", oeffnen);
+  addEventListener("cisco-templates", laden);
+  addEventListener("cisco-set", async (e) => {              // „Bearbeiten“ in der Telefonvorlage (cisco_templates.js)
+    if (e.detail.feld !== "softkeys") return;
+    await laden();
+    if (S.ok !== false && S.templates.some(t => t.id === e.detail.id)) bearbeiten(e.detail.id);
+  });
   oeffnen();
 })();

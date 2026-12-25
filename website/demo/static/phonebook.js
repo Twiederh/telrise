@@ -145,7 +145,7 @@
           – ${p.speed.length ? `${p.speed.length} Kurzwahl${p.speed.length > 1 ? "en" : ""}` : '<span class="muted">keine Kurzwahlen</span>'}</summary>
         <form data-sd-form="${esc(p.tag)}" style="margin:8px 0 0 16px">
           <table style="width:auto"><thead><tr><th>#</th>${ohneCme ? "<th>Art</th>" : ""}<th>Nummer</th><th>Beschriftung</th><th></th></tr></thead>
-            <tbody>${p.tasten ? p.tasten.map(s => sdRow(s.taste, s)).join("") || '<tr><td colspan="5" class="muted">Das Phone-Button-Template hat keine Kurzwahltasten.</td></tr>'
+            <tbody>${p.tasten ? p.tasten.map(s => sdRow(s.taste, s)).join("") || '<tr><td colspan="5" class="muted">Die Leitungsvorlage hat keine Kurzwahltasten.</td></tr>'
               : [...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>${sdModul(p)}
           <div class="actions">${p.tasten ? "" : `<button type="button" class="small" data-sd-addrow>Zeile hinzufügen</button>`}
             <label class="check" style="margin:0 8px"><input type="checkbox" name="restart" checked> Telefon neu starten</label>
@@ -155,8 +155,8 @@
   }
 
   const sdRow = (i, s) => `<tr><td class="muted">${i}</td>
-    ${s.taste ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : ohneCme ? `<td><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
-      .map(([k, v]) => `<option value="${k}" ${(s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
+    ${s.taste && !s.frei ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : ohneCme ? `<td${s.taste ? ` data-taste="${s.taste}"` : ""}><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
+      .map(([k, v]) => `<option value="${k}" ${(s.art === "kurzwahl" ? "" : s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
     <td><input name="sd-number" list="pb-dl" value="${esc(s.number)}" placeholder="Nummer" class="mono" style="width:180px"></td>
     <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td>
     <td>${s.taste ? "" : `<button type="button" class="small" data-sd-del title="Zeile entfernen">✕</button>`}</td></tr>`;

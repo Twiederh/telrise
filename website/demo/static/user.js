@@ -123,8 +123,8 @@
   // ---------------- Kurzwahlen ----------------
 
   const sdRow = (i, s) => `<tr><td class="muted">${i}</td>
-    ${s.taste ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : U.intern ? `<td><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
-      .map(([k, v]) => `<option value="${k}" ${(s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
+    ${s.taste && !s.frei ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : U.intern ? `<td${s.taste ? ` data-taste="${s.taste}"` : ""}><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
+      .map(([k, v]) => `<option value="${k}" ${(s.art === "kurzwahl" ? "" : s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
     <td><input name="sd-number" list="u-dl" value="${esc(s.number)}" placeholder="Nummer" class="mono" style="width:180px"></td>
     <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td>
     <td>${s.taste ? "" : `<button type="button" class="small" data-sdrm title="Zeile entfernen">✕</button>`}</td></tr>`;
@@ -348,42 +348,57 @@
 
   let UM = null;
   const umFeld = (a, art, text) => {
-    const w = !a[art] ? "" : ["voicemail", "ki"].includes(a[art]) ? a[art] : "nummer";
+    const w = !a[art] ? "" : ["voicemail", "ki", "assistenz"].includes(a[art]) ? a[art] : "nummer";
     return `<div class="field"><label>${text}</label><select data-um-wahl aria-label="${text}: Ziel">
-      ${[["", "aus"], ["voicemail", "Voicemail"], ...(UM.ki || w === "ki" ? [["ki", "KI-Empfang"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
+      ${[["", "aus"], ["voicemail", "Voicemail"], ...(w === "ki" ? [["ki", "KI-Assistent"]] : []), ...(UM.assistenz.includes(a.nummer) || w === "assistenz" ? [["assistenz", "Assistenz"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
       <input name="${art}" list="u-um-ziele" value="${esc(a[art])}" placeholder="Name suchen oder Nummer" aria-label="${text}: Nummer" style="margin-top:4px" ${w === "nummer" ? "required" : "hidden"}></div>`;
   };
+  // Derselbe Stand wie in den Softphones und am Telefon: alle 5 s nachsehen, außer jemand füllt hier gerade etwas aus
+  let umStand = "", umOffen = false;
+  setInterval(async () => {
+    if (!UM || document.hidden || umOffen) return;
+    const j = await api("/api/umleitung/mein").catch(() => ({}));
+    if (j.ok && !umOffen && JSON.stringify(j) !== umStand) await ladeUm();
+  }, 5000);
+  $("#u-um").addEventListener("input", () => { umOffen = true; });
   async function ladeUm() {
+    umOffen = false;
     if (!U.umleitung) return;
     const j = await api("/api/umleitung/mein");
     UM = j.ok ? j : null;
+    umStand = JSON.stringify(j);
     $("#u-um").hidden = !UM || !UM.anschluesse.length;
     if ($("#u-um").hidden) return;
     $("#u-um-body").innerHTML = `<datalist id="u-um-ziele">      ${UM.ziele.map(z => `<option value="${esc(z.nummer)}">${esc(z.name)}</option>`).join("")}</datalist>` + UM.anschluesse.map(a => `
       ${sub(`${esc(a.nummer)} ${esc(a.name)}`)}<form class="body" data-um="${esc(a.nummer)}" autocomplete="off"><div class="row">
         ${umFeld(a, "immer", "Immer")}${umFeld(a, "besetzt", "Wenn besetzt")}${umFeld(a, "keine", "Wenn niemand abnimmt")}
         <div class="field"><label>… nach Sekunden</label><input name="sekunden" type="number" min="5" max="120" value="${a.sekunden}"></div></div>
-        <div class="hint">„Voicemail“ ist das eigene Postfach. ${UM.ki ? "Der KI-Empfang stellt an der Umleitung vorbei durch, gleich ans Handy (Telrise-App). " : ""}Am Telefon: *21*Ziel (immer), *67*Ziel (besetzt),
+        <div class="hint">„Voicemail“ ist das eigene Postfach. „Assistenz“: KI-Assistent und Personen, einzeln einzuschalten in der Karte Assistenz. Am Telefon: *21*Ziel (immer), *67*Ziel (besetzt),
           *61*Ziel (niemand nimmt ab), ohne Ziel aus.</div>
         <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
   }
-  $("#u-um").addEventListener("change", (e) => {          // „aus“, „Voicemail“ und „KI-Empfang“ brauchen kein Nummernfeld
+  $("#u-um").addEventListener("change", (e) => {          // „aus“, „Voicemail“ und „KI-Assistent“ brauchen kein Nummernfeld
     const w = e.target;
     if (w.dataset.umWahl === undefined) return;
     const z = w.parentElement.querySelector("input");
     z.hidden = !(z.required = w.value === "nummer");
-    z.value = ["voicemail", "ki"].includes(w.value) ? w.value : "";
+    z.value = ["voicemail", "ki", "assistenz"].includes(w.value) ? w.value : "";
     if (z.required) z.focus();
   });
   $("#u-um").addEventListener("submit", async (e) => {
     e.preventDefault(); e.stopPropagation();
     const f = e.target, btn = f.querySelector("button"), nr = f.dataset.um;
     btn.disabled = true;
-    const j = await api(`/api/umleitung/mein/${nr}`, { method: "PUT", body: JSON.stringify(Object.fromEntries(new FormData(f))) });
+    // nur das Geänderte: sonst nähme ein alter Stand dieser Seite Änderungen aus dem Softphone zurück
+    const alt = UM.anschluesse.find(a => a.nummer === nr) || {};
+    const neu = Object.fromEntries([...new FormData(f)].filter(([k, v]) => v !== String(alt[k] ?? "")));
+    const j = await api(`/api/umleitung/mein/${nr}`, { method: "PUT", body: JSON.stringify(neu) });
     btn.disabled = false;
     if (j.ok) await ladeUm();
     showMsg(document.querySelector(`form[data-um="${nr}"] .msg`), j.ok, j.ok ? "Gespeichert." : j.error || "Fehler");
   });
+
+  addEventListener("assistenz-geaendert", () => ladeUm());
 
   async function ladeBz() {
     const j = await api("/api/praesenz/mein");
@@ -478,7 +493,7 @@
     err.style.display = j.error ? "block" : "none";
     err.textContent = j.error || "";
     renderVm(); renderRec(); renderFax(); renderSd(); renderTel(); renderVe(); renderPb(); ladeBz(); ladeUm();
-    if (U.eigenbuch) {                        // ohne CME: persönliches Telefonbuch, Klingeltöne (static/eigenes.js)
+    if (U.eigenbuch || U.medien) {                        // ohne CME: persönliches Telefonbuch, Klingeltöne (static/eigenes.js)
       if (!window.EIGENES) await new Promise((fertig) => {
         const s = document.createElement("script");
         s.src = "../static/eigenes.js"; s.onload = s.onerror = fertig;

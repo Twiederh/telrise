@@ -118,9 +118,9 @@ def verwaltung(d: dict) -> dict:
 
     # Antworten, die lokal ohne Dienste-Agent fehlen
     versionen = [
-        {"sha": "7c41d2e9a0b3", "nr": 1412, "datum": iso(JETZT - 2 * TAG), "titel": "Cisco: Typ neu gesehener Geräte bestimmen"},
-        {"sha": "5be0c87f12aa", "nr": 1398, "datum": iso(JETZT - 6 * TAG), "titel": "Rand-Proxy: automatisches Update"},
-        {"sha": "a90f3d4411c2", "nr": 1371, "datum": iso(JETZT - 12 * TAG), "titel": "Chat mit fremden XMPP-Adressen"},
+        {"sha": "7c41d2e9a0b3", "nr": 1412, "datum": iso(JETZT - 2 * TAG), "titel": "Assistenz: Personen und KI-Assistent einzeln schaltbar"},
+        {"sha": "5be0c87f12aa", "nr": 1398, "datum": iso(JETZT - 6 * TAG), "titel": "Cisco Jabber: Chat und Anwesenheit"},
+        {"sha": "a90f3d4411c2", "nr": 1371, "datum": iso(JETZT - 12 * TAG), "titel": "Cisco 7965: Bereitstellung"},
     ]
     dienste = [{"dienst": n, "zustand": "running", "gesundheit": "healthy" if n in ("web", "asterisk", "kamailio") else "",
                 "status": "Up", "neustarts": 0, "start": iso(JETZT - 2 * TAG)}
@@ -230,6 +230,9 @@ def neue_funktionen(d: dict) -> None:
         {"id": "k1", "name": "Claude Code", "aendern": True, "angelegt": JETZT - 12 * TAG, "zuletzt": JETZT - 2 * 3600},
         {"id": "k2", "name": "Auswertung", "aendern": False, "angelegt": JETZT - 5 * TAG, "zuletzt": JETZT - 26 * 3600}]}}
 
+    d["/api/anmeldung/jabber"] = {"status": 200, "body": {"ok": True, "sso": True, "chat": True, "kalender": False, "geraete": 1,
+                                                          "pocket_id": True, "chat_modul": True}}
+
     kalender(d)
     d["/api/tuer"]["body"]["letzte"] = [
         {"zeit": JETZT - m * 60, "tuer": "Haustür", "wer": w, "ok": True, "text": ""} for m, w in ((35, "250 Empfang"), (190, "210 Anna Berger"))]
@@ -258,6 +261,9 @@ def kalender(d: dict) -> None:
     """Karte „Konferenzen im Kalender“ (static/outlook.js)"""
     d["/api/outlook"] = {"status": 200, "body": {"ok": True, "name": SERVER, "verbindungen": [
         {"id": "a1b2c3d4", "angelegt": JETZT - 9 * TAG, "zuletzt": JETZT - 20 * 3600}]}}
+    # Karte „Fax-API“ (static/fax_api.js)
+    d["/api/fax-api"] = {"status": 200, "body": {"ok": True, "name": SERVER, "absender": 1, "verbindungen": [
+        {"id": "e5f6a7b8", "angelegt": JETZT - 4 * TAG, "zuletzt": JETZT - 3 * 3600}]}}
 
 
 def benutzer(d: dict) -> dict:

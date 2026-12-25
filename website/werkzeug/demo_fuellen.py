@@ -44,6 +44,8 @@ anschluesse = [
 ]
 for nr, name, rn in anschluesse:
     b = {"neu": True, "name": name, "standort": 1}
+    if rn and nr != "250":
+        b["email"] = name.lower().replace(" ", ".") + "@muster-partner.example"
     if rn:
         b |= {"rufnummer": f"{VW}{rn}", "leitung": 1}
     rufe("PUT", f"/api/anlage/anschluss/{nr}", b)
@@ -83,6 +85,11 @@ geraete = [("SEPA0B1C2D3E4F5", "telefon", "210", {"modell": "8845", "typ": "8845
                                                   "leitungen": [{"nummer": "220"}]}),
            ("SEP0C1D2E3F4A5B", "telefon", "250", {"modell": "8845", "typ": "8851", "mac": "0C1D2E3F4A5B", "port": 1,
                                                   "leitungen": [{"nummer": "250"}]}),
+           ("SEP00112233A945", "telefon", "260", {"modell": "8945", "mac": "00112233A945"}),
+           ("SEP00112233A965", "telefon", "240", {"modell": "7965", "typ": "7965", "mac": "00112233A965"}),
+           ("SEP00112233A901", "telefon", "230", {"modell": "6901", "typ": "6901", "mac": "00112233A901"}),
+           ("WebexBoard", "telefon", "270", {"modell": "webexboard", "mac": "00112233AB55"}),
+           ("JabberAnna", "telefon", "210", {"modell": "jabber"}),
            ("Gigaset230", "telefon", "230", None), ("Konferenz270", "telefon", "270", None),
            ("MOBanna", "app", "210", None), ("MOBjonas", "app", "220", None), ("MOBmira", "app", "230", None),
            ("MOBlukas", "app", "240", None), ("MOBsophie", "app", "260", None), ("MACanna", "app", "210", None)]
@@ -172,9 +179,22 @@ rufe("PUT", "/api/ki", {
                  "anweisung": "Du sprichst über die Türklingel. Frag nur, zu wem der Besucher möchte."}],
     "nacht": {"an": True, "werktag": ["18:00", "08:00"], "wochenende": ["00:00", "23:59"]}, "rueckfall_person": "Anna"})
 
+# Assistenz: Anna (Chefin) mit KI-Assistent und Empfang, Jonas mit Personen reihum
+rufe("PUT", "/api/assistenz/210", {"ki": True, "personen": ["250", "260"], "aus": ["260"], "darf": ["250"], "sekunden": 20, "buch": False,
+     "durch": [{"nummer": "+493023125902", "name": "Kanzlei Lindner"}, {"nummer": "240", "name": "Lukas Hoffmann"}]})
+rufe("PUT", "/api/assistenz/220", {"ki": False, "personen": ["250", "230"], "sekunden": 15, "buch": True, "wann": ["besetzt"]})
+rufe("PUT", "/api/ki/mein/210", {"begruessung": "Guten Tag, hier ist der digitale Assistent von Anna Berger."}, still=True)
+
+# Benutzervorlagen
+v = rufe("POST", "/api/benutzervorlagen", {"name": "Büro", "standard": True, "merkmale": [
+    "besetztanzeige", "assistenz", "reservierung", "outlook", "aufzeichnungen", "fax", "faxapi", "kurzwahl", "telefone", "medien", "eigenbuch", "telefonbuch"]})
+v = rufe("POST", "/api/benutzervorlagen", {"name": "Empfang", "merkmale": ["besetztanzeige", "kurzwahl", "telefone", "telefonbuch"]})
+if v:
+    rufe("PUT", "/api/users/empfang@muster-partner.example/vorlage", {"vorlage": v["id"]})
+
 # Rufumleitungen, Anrufer sperren
-rufe("PUT", "/api/umleitung/220", {"besetzt": "voicemail", "keine": "ki", "sekunden": 20})
-rufe("PUT", "/api/umleitung/210", {"keine": "voicemail", "sekunden": 25})
+rufe("PUT", "/api/umleitung/220", {"keine": "voicemail", "sekunden": 20})
+rufe("PUT", "/api/umleitung/210", {"besetzt": "assistenz", "keine": "assistenz", "sekunden": 25})
 rufe("PUT", "/api/umleitung/280", {"recht": "intern"})
 rufe("PUT", "/api/anrufsperre", {"auto": True, "anzahl": 10, "minuten": 10, "dauer": 60, "anonym": "ki", "fern": "ausland"})
 rufe("POST", "/api/anrufsperre/liste", {"wert": "0900*", "name": "Sondernummern"})
