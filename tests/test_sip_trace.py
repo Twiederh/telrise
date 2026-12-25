@@ -475,6 +475,15 @@ def test_pcap():
     check(saetze[2][20 + 13] == 0x18, "PSH|ACK")
 
 
+def test_jabber_token_geschwaerzt():
+    t = ("INVITE sip:21@a SIP/2.0\r\nCall-ID: x\r\nAuthorization: Bearer token=\"Geraet.geheim\"\r\n"
+         "CSeq: 1 INVITE\r\n\r\n")
+    n = T.hep_lesen(hep(payload=t, proto=6))
+    check("geheim" not in n.text and "Authorization: Bearer ***\r\nCSeq: 1 INVITE" in n.text, n.text)
+    d = 'REGISTER sip:a SIP/2.0\r\nAuthorization: Digest username="tom", nonce="1"\r\n\r\n'
+    check(T.hep_lesen(hep(payload=d)).text == d, "Digest bleibt")
+
+
 T0 = 1_800_000_000.0
 
 

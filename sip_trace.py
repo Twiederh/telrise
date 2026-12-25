@@ -98,6 +98,9 @@ def hep_lesen(daten: bytes) -> Nachricht | None:
         return None
 
 
+_TOKEN = re.compile(r"(?im)^((?:Proxy-)?Authorization[ \t]*:[ \t]*Bearer\b[ \t]*)[^\r\n]*")
+
+
 def _hep(daten: bytes) -> Nachricht | None:
     if len(daten) < 6 or daten[:4] != b"HEP3":
         return None
@@ -139,6 +142,8 @@ def _hep(daten: bytes) -> Nachricht | None:
         transport = "tls"           # Kamailio meldet TLS als TCP
     else:
         transport = "tcp"
+    # Jabber meldet sich mit einem Token an, das gilt wie ein Kennwort
+    text = _TOKEN.sub(r"\1***", text)
     return Nachricht(sek + usek / 1e6, _adresse(src, sport), _adresse(dst, dport), transport, text)
 
 
