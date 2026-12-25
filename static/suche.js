@@ -60,7 +60,7 @@
     ["Besetztanzeige: verborgen oder unsichtbar", "users-card", "präsenz kollegen status kalender blf", "Benutzer"],
     ["Verfügbarkeit in der Liste „Kollegen“ anzeigen", "anschluss-card", "präsenz kollegen ausblenden verborgen haustür besetztanzeige", "Anschlüsse"],
     ["Anmeldung über Pocket ID", "oidc-card", "oidc sso single sign on login passkey"],
-    ["Cisco Jabber: Anmeldeseite und Chat", "jabber-card", "jabber sso kennwort anmeldung softphone chat xmpp anwesenheit präsenz"],
+    ["Cisco Jabber: Anmeldeseite, Chat und Kalender", "jabber-card", "jabber kalender outlook besprechungen termine sso kennwort anmeldung softphone chat xmpp anwesenheit präsenz"],
     ["Benutzer aus dem Active Directory", "ad-card", "ldap ad windows domäne abgleich gruppe"],
     ["Stimme und Begrüßung der Voicemail", "vmansagen-card", "ansage anrufbeantworter sprecher ki-stimme hörprobe begrüßungstext gemini sulafat iapetus", "Voicemail-Ansagen"],
     ["Anrufer sperren (Sperrliste, Ausnahmen)", "anrufsperre-card", "blacklist whitelist blockieren belästigung spam werbung rufnummer anonym unterdrückt ausland vorwahl ki-empfang", "Anrufer sperren"],

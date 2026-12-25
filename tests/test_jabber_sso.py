@@ -129,6 +129,7 @@ c = app.test_client()
 check(c.put("/api/anmeldung/jabber", json={"sso": "ja"}).status_code == 400, "Schalter nur true/false")
 j = c.put("/api/anmeldung/jabber", json={"sso": True}).get_json()
 check(j["sso"] and j["geraete"] == 3 and j["pocket_id"] == "Pocket ID", "Schalter an")
+check(j["kalender"] is False and c.put("/api/anmeldung/jabber", json={"kalender": True}).get_json()["kalender"] is True and daten["jabber"]["sso"] is True, "Schalter Kalender")
 
 r = ruf("GET", SSO)
 check('Status enabled="true"' in r[2] and "<Uri>https://telrise.example:8443/ssosp/oauth/authorize</Uri>" in r[2]

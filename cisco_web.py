@@ -464,7 +464,8 @@ def register(app, an) -> dict:
                 return
             try:
                 cisco_geraete.schreiben(ordner, m, anzeige_fn(), {**umgebung(), "amt": an.einstellungen()["amt"],
-                                                                    "jabber_voicemail": jabber_voicemail(m, t), "jabber_chat": jabber_chat(t)}, intern())
+                                                                    "jabber_voicemail": jabber_voicemail(m, t), "jabber_chat": jabber_chat(t),
+                                                                    "jabber_kalender": db.get("jabber", {}).get("kalender") is True}, intern())
                 if getattr(an, "datadir", None):
                     mit = any((v.get("cisco") or {}).get("modell") == "jabber" for v in m.values())
                     jabber.ablegen(ordner, jabber.zertifikat(Path(an.datadir), t) if mit else None)

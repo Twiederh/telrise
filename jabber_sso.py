@@ -333,6 +333,7 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
         m = app.config["PHONEAPP_MOBILE"]["mobiles"]()
         n = sum((g.get("cisco") or {}).get("modell") == "jabber" for g in m.values())
         return jsonify(ok=True, sso=an_sein(an.db), geraete=n, pocket_id=pocket_id(), chat=an.db.get(DOK, {}).get("chat") is True,
+                       kalender=an.db.get(DOK, {}).get("kalender") is True,
                        chat_modul=bool(app.config.get("CHAT_AN", bool)()))
 
     @app.get("/api/anmeldung/jabber")
@@ -342,10 +343,10 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
     @app.put("/api/anmeldung/jabber")
     def jabber_sso_schreiben():
         d = request.get_json(silent=True)
-        neu = {k: d[k] for k in ("sso", "chat") if k in d} if isinstance(d, dict) else {}
+        neu = {k: d[k] for k in ("sso", "chat", "kalender") if k in d} if isinstance(d, dict) else {}
         if not neu or not all(isinstance(v, bool) for v in neu.values()):
             return jsonify(ok=False, error="Ungültige Anfrage."), 400
         an.db.put(DOK, {**an.db.get(DOK, {}), **neu})
-        if "chat" in neu and (f := app.config.get("CISCO_DATEIEN_NEU")):       # jabber-config.xml nennt den Server
+        if ("chat" in neu or "kalender" in neu) and (f := app.config.get("CISCO_DATEIEN_NEU")):       # beides steht in jabber-config.xml
             f()
         return stand()

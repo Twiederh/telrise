@@ -84,7 +84,7 @@
   function jabberZeigen() {
     kJabber.hidden = !J.ok || !J.geraete;
     if (kJabber.hidden) return;
-    kJabber.innerHTML = `<h2>Cisco Jabber: Anmeldeseite und Chat <span class="right">${J.sso ? badge("ok", "an") : badge("neutral", "aus")}</span></h2>
+    kJabber.innerHTML = `<h2>Cisco Jabber: Anmeldeseite, Chat und Kalender <span class="right">${J.sso ? badge("ok", "an") : badge("neutral", "aus")}</span></h2>
       <div class="body"><div class="hint">Jabber öffnet zum Anmelden eine Seite von Telrise statt eigener Kennwortfelder. Dort gelten das Kennwort
         aus dem Active Directory und das des Jabber-Geräts, danach geht auch das Telefon. Ohne die Seite kann nur telefonieren, wer in Jabber das
         Kennwort des Geräts eingibt. Der Schalter gilt für alle Jabber und wirkt bei der nächsten Anmeldung.</div>
@@ -94,6 +94,8 @@
         <label class="check"><input type="checkbox" name="chat" ${J.chat ? "checked" : ""}> Chat und Anwesenheit in Jabber einschalten</label>
         <div class="hint">Nachrichten gehen in denselben Chat wie bei den Telrise-Apps, die Anwesenheit kommt aus der Besetztanzeige. Gruppen und
           Dateien gibt es nicht.${J.chat_modul ? "" : " Dafür muss im Tab Module der Chat eingeschaltet sein."}</div>
+        <label class="check"><input type="checkbox" name="kalender" ${J.kalender ? "checked" : ""}> Kalender in Jabber für Windows anzeigen</label>
+        <div class="hint">Jabber liest die Termine selbst aus dem klassischen Outlook auf dem Rechner. Ausgeschaltet fehlt der Bereich in Jabber.</div>
         <div class="msg"></div></form></div>`;
   }
 

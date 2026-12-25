@@ -130,22 +130,23 @@ def sammelabfrage(eintraege: list[dict], roh: bytes) -> list[dict] | None:
     return aus
 
 
-def dateien(voicemail: str = "", chat: str = "") -> dict[str, str]:
+def dateien(voicemail: str = "", chat: str = "", kalender: bool = False) -> dict[str, str]:
     """Gemeinsame Dateien aller Jabber: Einstellungen und (leeres) Dienstprofil, ohne das Jabber die Anmeldung abbricht;
     voicemail = Name dieses Servers, leer = keine Voicemail in Jabber;
-    chat = Name dieses Servers für Chat und Anwesenheit (jabber_chat.py), leer = Jabber nur als Telefon"""
+    chat = Name dieses Servers für Chat und Anwesenheit (jabber_chat.py), leer = Jabber nur als Telefon;
+    kalender = Reiter Besprechungen mit den Terminen aus Outlook"""
     im = (f"<PresenceServerType>CUP</PresenceServerType>\n<PresenceServerAddress>{escape(chat)}</PresenceServerAddress>\n") if chat else ""
     kopf = '<?xml version="1.0" encoding="utf-8"?>\n'
     return {"jabber-config.xml": kopf + '<config version="1.0">\n<Policies>\n<Telephony_Enabled>true</Telephony_Enabled>\n'
             f"<Video_Enabled>true</Video_Enabled>\n<Voicemail_Enabled>{'true' if voicemail else 'false'}</Voicemail_Enabled>\n"
-            "<Meetings_Enabled>false</Meetings_Enabled>\n<TelemetryEnabled>false</TelemetryEnabled>\n"
+            f"<Meetings_Enabled>{'true' if kalender else 'false'}</Meetings_Enabled>\n<TelemetryEnabled>false</TelemetryEnabled>\n"
             # gibt es im Chat von Telrise nicht
             + ("<IM_Enabled>true</IM_Enabled>\n<File_Transfer_Enabled>false</File_Transfer_Enabled>\n<Screen_Capture_Enabled>false</Screen_Capture_Enabled>\n"
                "<Persistent_Chat_Enabled>false</Persistent_Chat_Enabled>\n" if chat else "") +
             # Anmeldeseite (jabber_sso.py) im Browser des Systems: Im Fenster von Jabber gehen auf dem Mac keine Passkeys
             "<UseExternalBrowserLogin>true</UseExternalBrowserLogin>\n</Policies>\n"
-            # ohne Kalender: Erst damit und mit Meetings_Enabled=false lässt Jabber für Windows den Reiter Besprechungen weg
-            "<Options>\n<CalendarIntegrationType>0</CalendarIntegrationType>\n</Options>\n"
+            # erst mit 0 (kein Kalender) und Meetings_Enabled=false lässt Jabber für Windows den Reiter Besprechungen weg; 1 = Outlook
+            f"<Options>\n<CalendarIntegrationType>{int(kalender)}</CalendarIntegrationType>\n</Options>\n"
             # beide Namen: Jabber liest je nach Teil den einen oder den anderen. Zugangsdaten wie beim Telefon
             + (f"<Voicemail>\n<VVM_Mailstore_Server_0>{escape(voicemail)}</VVM_Mailstore_Server_0>\n<VoicemailPrimaryServer>{escape(voicemail)}"
                "</VoicemailPrimaryServer>\n<VoiceMailService_UseCredentialsFrom>phone</VoiceMailService_UseCredentialsFrom>\n</Voicemail>\n" if voicemail else "") +
