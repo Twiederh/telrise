@@ -25,7 +25,7 @@ Linux-Server und wird vollständig über die Weboberfläche eingerichtet, auf De
 - **Fax** (Empfang als PDF per Mail, Senden über die Benutzerseite, T.38) und [Fax-API](docs/fax-api.md) für eigene
   Programme; Beispiel: die Scanner-App [DR-Scan](beispiele/dr-scan/README.md) für den Mac.
 - **KI-Empfang:** nimmt Anrufe an, fragt nach dem gewünschten Gesprächspartner und stellt durch.
-- **KI-Assistent:** nimmt die Anrufe einer Person mit eigener Begrüßung an, verbindet, leitet ans Handy weiter oder nimmt eine Nachricht an. Auf Wunsch verbindet er auch zu weiteren Personen, z. B. vom Chef zum Sekretariat.
+- **KI-Assistent:** nimmt die Anrufe einer Person mit eigener Begrüßung an, verbindet, leitet ans Handy weiter oder nimmt eine Nachricht an. Auf Wunsch verbindet er auch zu weiteren Personen, z. B. vom Chef zum Sekretariat. Ausgewählte Nummern kommen an ihm vorbei direkt durch.
 - **Besetztanzeige** und **Chat** in den Apps, Kalender (ICS/CalDAV) als „im Termin“.
 - **Adressen** (`name@domain`): Anrufe zu und von anderen SIP-Domains mit Regeln, welche Domains erlaubt sind; Chat mit
   fremden XMPP-Adressen über den Proxy am Rand.

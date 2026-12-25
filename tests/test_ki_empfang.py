@@ -502,6 +502,17 @@ def test_assistent():
     check(k.made[0].start[0]["personen"] == "Thomas,Petra" and k.made[0].start[0]["person"] == "Thomas", "zusätzlich erreichbar")
     check(wz(k, "zu_hause", person="Thomas")["grund"] == "nicht_verfuegbar", "umgeleitet: Thomas nicht")
     check(wz(k, "zu_hause", person="Petra") is None and ari.letztes("continue")[4]["KI_NR"] == "22", "Petra klingelt")
+    durch = {**E, "personen": [{**pers[0], "durch": [{"nummer": "+4969111222", "name": "", "nachts": True}, {"nummer": "22", "name": "", "nachts": True}]}, pers[1]]}
+    for von in ("+4969111222", "22"):
+        k, ari = bauen(durch)
+        ari.vars[("k1", "KI_PERSON")] = ari.vars[("k1", "KI_UMGELEITET")] = "21"
+        anruf(k, von=von)
+        c = ari.letztes("continue")
+        check(not k.made and c[3] == "weiter" and c[4]["KI_NR"] == "21" and c[4]["KI_NUR"] == "" and c[4]["KI_OPT"] == "", f"kommt direkt durch {von} {c}")
+        check(not ari.letztes("answer") and not ari.letztes("play"), "ohne Annehmen und Ansage")
+    k, ari = bauen(durch)
+    anruf(k, von="+4969111222")
+    check(len(k.made) == 1, "beim Empfang gilt die Liste nicht")
     k, ari = bauen()
     ari.vars[("k1", "KI_PERSON")] = "22"
     anruf(k, von="+491701234567")                  # steht in der Liste, aber für Thomas

@@ -176,6 +176,11 @@ class KiEmpfang:
         if not p:
             self.ari.continue_(kid, KONTEXT, "rueckfall")
             return
+        if d.ziel == "alle":                    # am Assistenten vorbei: wie ein gewöhnlicher Anruf, ohne Annehmen und Ansage
+            log(f"{kid}: liste {p['name']} alle")
+            self.ari.continue_(kid, KONTEXT, "weiter", {"KI_NR": p["anschluss"], "KI_NUR": "", "KI_OPT": "", "_KI_ANSAGE": "",
+                                                       "POSTFACH": self.postfach(p["anschluss"]) or ""})
+            return
         log(f"{kid}: liste {p['name']} {'handy' if p['anschluss'] == umgeleitet else d.ziel}")
         handy = d.ziel == "handy" or p["anschluss"] == umgeleitet
         v = {"KI_NR": p["anschluss"], "KI_NUR": "apps" if handy else "telefone", "KI_OPT": "m" if handy else "",

@@ -26,7 +26,7 @@ STANDARD = {"an": False, "modell": "openai", "modell_id": "", "stimme": "", "per
 class Entscheidung:
     art: str                # "liste" | "nacht" | "normal"
     person: str | None      # Name aus der Liste
-    ziel: str | None        # "zu_hause" | "handy"
+    ziel: str | None        # "zu_hause" | "handy" | "alle" (Durchbruch: alle Geräte, nur beim KI-Assistenten)
 
 
 def _minuten(hhmm: str) -> int:
@@ -57,24 +57,24 @@ def person(e: dict, name) -> dict | None:
     return next((p for p in e.get("personen", ()) if p["name"].casefold() == name), None) if name else None
 
 
+def _gleich(nummer: str, von) -> bool:
+    """Interne Nummern exakt: Anrufer von draußen kommen immer mit Landesvorwahl an, eine kurze Nummer ist also ein Gerät der
+    Anlage. Unterdrückte Nummern (ohne Ziffern) treffen nie."""
+    nr, ziffern = re.sub(r"\D", "", nummer), re.sub(r"\D", "", str(von or ""))
+    return bool(nr and ziffern) and (nr == ziffern if len(nr) < 6 or len(ziffern) < 6 else _nummer(nr) == _nummer(ziffern))
+
+
 def entscheiden(e: dict, von, jetzt: datetime) -> Entscheidung:
     nacht = ist_nacht(e.get("nacht", {}), jetzt)
-    if nr := _nummer(von):
-        for x in e.get("liste", ()):
-            if _nummer(x["nummer"]) == nr and (x["nachts"] or not nacht):
-                return Entscheidung("liste", x["person"], x["ziel"])
+    for x in e.get("liste", ()):
+        if _gleich(x["nummer"], von) and (x["nachts"] or not nacht):
+            return Entscheidung("liste", x["person"], x["ziel"])
     return Entscheidung("nacht" if nacht else "normal", None, None)
 
 
 def anrufer_regel(e: dict, von) -> dict | None:
-    """Eigene Regel für diesen Anrufer (z. B. Türklingel). Interne Nummern exakt: Anrufer von draußen kommen immer mit
-    Landesvorwahl an, eine kurze Nummer ist also ein Gerät der Anlage."""
-    ziffern = re.sub(r"\D", "", str(von or ""))
-    for x in e.get("anrufer", ()):
-        nr = re.sub(r"\D", "", x["nummer"])
-        if ziffern and (nr == ziffern if len(nr) < 6 or len(ziffern) < 6 else _nummer(nr) == _nummer(ziffern)):
-            return x
-    return None
+    """Eigene Regel für diesen Anrufer (z. B. Türklingel)"""
+    return next((x for x in e.get("anrufer", ()) if _gleich(x["nummer"], von)), None)
 
 
 def mit_regel(e: dict, regel: dict | None) -> dict:
@@ -88,10 +88,14 @@ def mit_regel(e: dict, regel: dict | None) -> dict:
 
 def mit_person(e: dict, anschluss: str) -> dict | None:
     """KI-Assistent einer Person: ihre Begrüßung und Anweisung (leer = eingebauter Text, nicht der des Empfangs), nur sie,
-    die Personen, die bei ihm zusätzlich erreichbar sind (weitere, Anschlüsse; Chef und Sekretariat), und nur ihre direkt durchgestellten Nummern. None: Der Anschluss ist keine Person, dann meldet sich der KI-Empfang."""
+    die Personen, die bei ihm zusätzlich erreichbar sind (weitere, Anschlüsse; Chef und Sekretariat), und nur ihre direkt durchgestellten Nummern,
+    davor die, die am Assistenten vorbei an allen ihren Geräten klingeln (durch). None: Der Anschluss ist keine Person, dann
+    meldet sich der KI-Empfang."""
     p = next((p for p in e.get("personen", ()) if anschluss and p["anschluss"] == anschluss), None)
-    return p and {**e, "begruessung": p.get("begruessung", ""), "anweisung": p.get("anweisung", ""), "personen": [p, *(x for x in e["personen"] if x is not p and x["anschluss"] in p.get("weitere", ()))],
-                  "liste": [x for x in e.get("liste", ()) if x["person"] == p["name"]]}
+    return p and {**e, "begruessung": p.get("begruessung", ""), "anweisung": p.get("anweisung", ""),
+                  "personen": [p, *(x for x in e["personen"] if x is not p and x["anschluss"] in p.get("weitere", ()))],
+                  "liste": [*({**x, "person": p["name"], "ziel": "alle"} for x in p.get("durch", ())),
+                            *(x for x in e.get("liste", ()) if x["person"] == p["name"])]}
 
 
 def verfuegbar(zustand: str, zu_hause: bool | None) -> bool:
@@ -111,6 +115,23 @@ def weitere_pruefen(v, name: str = "") -> list[str]:
     if v is not None and not (isinstance(v, list) and all(isinstance(n, str) for n in v)):
         raise ValueError(f"Zusätzlich erreichbar{f' bei {name}' if name else ''}: Liste von Anschlüssen erwartet.")
     return list(dict.fromkeys(v or []))
+
+
+def durch_pruefen(v, name: str = "") -> list[dict]:
+    """Nummern, die am KI-Assistenten vorbei durchkommen: [{"nummer", "name", "nachts"}]"""
+    if v is not None and not (isinstance(v, list) and all(isinstance(x, dict) for x in v)):
+        raise ValueError(f"Kommt direkt durch{f' bei {name}' if name else ''}: Liste von Nummern erwartet.")
+    if len(v or []) > MAX_LISTE:
+        raise ValueError(f"Liste: höchstens {MAX_LISTE} Nummern.")
+    r = []
+    for x in v or []:
+        nummer = re.sub(r"[\s/-]", "", str(x.get("nummer") or ""))
+        if not (RE_NUMMER.fullmatch(nummer) or re.fullmatch(r"[1-9][0-9]{1,4}", nummer)):
+            raise ValueError(f"Kommt direkt durch: Nummer {x.get('nummer')!r} – interne Nummer oder mit Vorwahl, zum Beispiel +491701234567.")
+        if any(y["nummer"] == nummer for y in r):
+            raise ValueError(f"Kommt direkt durch: Nummer {nummer} doppelt.")
+        r.append({"nummer": nummer, "name": _text(x, "name", "Name", 60), "nachts": bool(x.get("nachts", True))})
+    return r
 
 
 def pruefen(b: dict, anschluesse: set[str]) -> dict:
@@ -142,7 +163,7 @@ def pruefen(b: dict, anschluesse: set[str]) -> dict:
                          "ankuendigen": bool(p.get("ankuendigen", True)),
                          "begruessung": _text(p, "begruessung", f"Begrüßung für {name}", MAX_TEXT),
                          "anweisung": _text(p, "anweisung", f"Anweisung für {name}", MAX_TEXT),
-                         "weitere": weitere_pruefen(p.get("weitere"), name)})
+                         "weitere": weitere_pruefen(p.get("weitere"), name), "durch": durch_pruefen(p.get("durch"), name)})
     da = {p["anschluss"] for p in personen}
     for p in personen:                          # entfernte Personen fallen still heraus
         p["weitere"] = [n for n in p["weitere"] if n in da and n != p["anschluss"]]

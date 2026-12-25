@@ -41,6 +41,14 @@
         <textarea name="p_anweisung" rows="2" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="${esc(ASSISTENT_ANWEISUNG)}">${esc(p.anweisung || "")}</textarea></td>
       <td>${K.personen.filter(x => x !== p && x.name).map(x => `<label style="font-weight:normal;display:block"><input type="checkbox" name="p_weitere" style="width:auto" value="${esc(x.anschluss)}" ${(p.weitere || []).includes(x.anschluss) ? "checked" : ""}> ${esc(x.name)}</label>`).join("") || "–"}</td></tr>`;
 
+  const durchZeile = (x, i, k) => `<tr data-ki-durch="${i}">
+      <td><select name="d_person">${opt(K.personen.map((p, j) => [String(j), p.name || p.anschluss]), String(k))}</select></td>
+      <td><input name="d_nummer" inputmode="tel" value="${esc(x.nummer || "")}" placeholder="+491701234567"></td>
+      <td><input name="d_name" maxlength="60" value="${esc(x.name || "")}"></td>
+      <td><label style="font-weight:normal"><input type="checkbox" name="d_nachts" style="width:auto" ${x.nachts !== false ? "checked" : ""}> auch nachts</label></td>
+      <td><button type="button" class="small danger" data-ki-weg="durch" data-i="${i}">Entfernen</button></td></tr>`;
+  const durchAlle = () => K.personen.flatMap((p, k) => (p.durch || []).map(x => [x, k]));
+
   const listeZeile = (x, i, namen) => `<tr data-ki-liste="${i}">
       <td><input name="l_nummer" inputmode="tel" value="${esc(x.nummer || "")}" placeholder="+491701234567"></td>
       <td><input name="l_name" maxlength="60" value="${esc(x.name || "")}"></td>
@@ -98,6 +106,12 @@
         <div><label style="font-weight:normal"><input type="checkbox" name="benutzer" style="width:auto" ${K.benutzer !== false ? "checked" : ""}> Benutzer dürfen ihren KI-Assistenten auf ihrer Seite selbst einstellen</label></div>
         <table><thead><tr><th>Person</th><th>Begrüßung und Anweisung</th><th>Zusätzlich erreichbar</th></tr></thead>
           <tbody>${K.personen.map(assistentZeile).join("") || '<tr><td colspan="3" class="empty">Noch keine Person.</td></tr>'}</tbody></table>
+        <h4>Kommt direkt durch</h4>
+        <div class="muted">Anrufe von diesen Nummern klingeln am KI-Assistenten vorbei an allen Geräten der Person, auch bei einer Umleitung auf ihn.
+          Interne Nummern gehen auch, unterdrückte nie. Beim KI-Empfang gilt die Liste nicht.</div>
+        <table><thead><tr><th>Person</th><th>Nummer</th><th>Name</th><th>Nachts</th><th></th></tr></thead>
+          <tbody>${durchAlle().map(([x, k], i) => durchZeile(x, i, k)).join("") || '<tr><td colspan="5" class="empty">Keine Nummern.</td></tr>'}</tbody></table>
+        <div class="actions"><button type="button" class="small" data-ki-neu="durch" ${K.personen.length ? "" : "disabled"}>+ Nummer</button></div>
         <h3>KI-Empfang <span class="muted">(für alle Personen)</span></h3>
         <div class="muted">Er meldet sich bei Rufnummern mit dem Ziel „KI-Empfang“ (Tab Anlage, Knopf „Rufnummern“ an der Leitung) und unter seiner internen Nummer.</div>
         <div><label>Begrüßung</label><input name="begruessung" maxlength="4000" value="${esc(K.begruessung)}" placeholder="${esc(STANDARD_BEGRUESSUNG)}"></div>
@@ -135,7 +149,9 @@
       name: tr.querySelector("[name=p_name]").value.trim(), anschluss: tr.querySelector("[name=p_anschluss]").value,
       entitaet: tr.querySelector("[name=p_entitaet]").value.trim(), ankuendigen: tr.querySelector("[name=p_ankuendigen]").checked,
       ...(a => ({ begruessung: a.querySelector("[name=p_begruessung]").value.trim(), anweisung: a.querySelector("[name=p_anweisung]").value.trim(),
-        weitere: [...a.querySelectorAll("[name=p_weitere]:checked")].map(c => c.value) }))(
+        weitere: [...a.querySelectorAll("[name=p_weitere]:checked")].map(c => c.value),
+        durch: [...f.querySelectorAll("tr[data-ki-durch]")].filter(d => d.querySelector("[name=d_person]").value === tr.dataset.kiPerson).map(d => ({
+          nummer: d.querySelector("[name=d_nummer]").value.trim(), name: d.querySelector("[name=d_name]").value.trim(), nachts: d.querySelector("[name=d_nachts]").checked })) }))(
         f.querySelector(`tr[data-ki-assistent="${tr.dataset.kiPerson}"]`)) }));
     const liste = [...f.querySelectorAll("tr[data-ki-liste]")].map(tr => ({
       nummer: tr.querySelector("[name=l_nummer]").value.trim(), name: tr.querySelector("[name=l_name]").value.trim(),
@@ -163,6 +179,8 @@
       if (t.dataset.kiNeu === "person") {
         const frei = anschluesse.find(a => !K.personen.some(p => p.anschluss === a.nummer));
         K.personen.push({ name: "", anschluss: (frei || anschluesse[0]).nummer, entitaet: "", ankuendigen: true });
+      } else if (t.dataset.kiNeu === "durch") {
+        (K.personen[0].durch = K.personen[0].durch || []).push({ nummer: "", name: "", nachts: true });
       } else if (t.dataset.kiNeu === "anrufer") {
         (K.anrufer = K.anrufer || []).push({ nummer: "", name: "", begruessung: "", anweisung: "", personen: [], alle: true, nachts: true });
       } else {
@@ -173,7 +191,10 @@
       render();
     } else if (t.dataset.kiWeg) {
       merken();
-      ({ person: K.personen, liste: K.liste, anrufer: K.anrufer }[t.dataset.kiWeg]).splice(parseInt(t.dataset.i, 10), 1);
+      if (t.dataset.kiWeg === "durch") {
+        const [x, k] = durchAlle()[parseInt(t.dataset.i, 10)];
+        K.personen[k].durch = K.personen[k].durch.filter(y => y !== x);
+      } else ({ person: K.personen, liste: K.liste, anrufer: K.anrufer }[t.dataset.kiWeg]).splice(parseInt(t.dataset.i, 10), 1);
       render();
     } else if (t.dataset.kiLoeschen) {
       merken();
