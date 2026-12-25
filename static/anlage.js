@@ -337,6 +337,16 @@ async function api(path, opts = {}) {
     : badge({ angemeldet: "ok", "ohne Anmeldung": "ok", "meldet sich an": "warn", "": "neutral" }[l.zustand] || "bad", l.zustand || "unbekannt")
       + (D.standorte.some(s => s.art === "rand" && s.id === l.standort) ? ' <span class="muted">über den Proxy</span>' : "");
 
+  // Standort-Proxys, die eine Leitung mit Mehrfachanmeldung ohne Zentrale selbst beim Anbieter anmelden
+  const orteFeld = (w) => {
+    const orte = (w.orte || []).map(Number), da = D.standorte.filter(s => s.art !== "rand" && (s.proxy || orte.includes(s.id)));
+    return !da.length ? "" : `<div class="row"><div><label>Auch an diesen Standort-Proxys</label>${da.map(s => `<label class="check">
+        <input type="checkbox" name="ort" value="${s.id}" ${orte.includes(s.id) ? "checked" : ""}> <span translate="no">${esc(s.name)}</span></label>`).join("")}</div>
+      <div class="hint">Nur mit Mehrfachanmeldung. Erreicht der Standort die Zentrale nicht, meldet sein Proxy die Leitung selbst beim Anbieter an und telefoniert
+        darüber hinaus und herein. Ohne Notrufleitung am Standort geht auch der Notruf darüber: Der Anbieter ordnet ihn dann nach der Rufnummer zu, nicht nach dem Standort.
+        Geht mit UDP und TCP, nicht mit TLS.</div></div>`;
+  };
+
   // w: Werte der Felder. Bei einer neuen Leitung die Vorgaben der gewählten Art, dazu was schon eingetippt ist.
   const formLeitung = (l, w = l || { ...D.vorgaben.provider, art: "provider" }) => {
     const feld = (n, t, extra = "") => `<div><label>${t}</label><input name="${n}" value="${esc(w[n] ?? "")}" ${extra}></div>`;
@@ -347,7 +357,7 @@ async function api(path, opts = {}) {
       <div class="row">${liste("art", "Art", ARTEN)}${feld("name", "Name", 'required maxlength="60" placeholder="Festnetz"')}</div>
       <div class="row">${feld("host", w.art === "fritzbox" ? "Adresse der Fritz!Box" : "Server", 'required autocapitalize="none" spellcheck="false"')}
         ${liste("standort", D.standorte.some(s => s.art === "rand") ? "Ort" : "Standort", D.standorte.filter((s, i, a) => s.art !== "rand" || !a.some(x => x.art === "rand" && x.id < s.id))
-          .map(s => [s.id, s.art !== "rand" ? s.name : D.standorte.filter(x => x.art === "rand").length > 1 ? "Proxy (beide, immer einer aktiv)" : `Proxy (${s.name})`]))}</div>
+          .map(s => [s.id, s.art !== "rand" ? s.name : D.standorte.filter(x => x.art === "rand").length > 1 ? "Proxy (beide)" : `Proxy (${s.name})`]))}</div>
       <div class="row">${feld("benutzer", w.art === "siptrunk" ? "Benutzername (SIP-ID)" : "Benutzername", 'autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"')}
         <div><label>Kennwort</label><input name="kennwort" type="password" autocomplete="new-password" maxlength="128"
           placeholder="${l && l.kennwort_gesetzt ? (l.kennwort_lesbar ? "gespeichert, leer lassen zum Behalten" : "bitte neu eingeben") : ""}"></div></div>
@@ -381,8 +391,9 @@ async function api(path, opts = {}) {
         <div class="row"><div><label>Proxy</label><label class="check"><input type="checkbox" name="mehrfach" ${w.mehrfach ? "checked" : ""}>
             Mehrfachanmeldung erlaubt</label><label class="check"><input type="checkbox" name="ersatz" ${w.ersatz ? "checked" : ""}>
             Ersatz Zentrale (nur ohne Mehrfachanmeldung)</label></div>
-          <div class="hint">Mehrfachanmeldung: Der Anbieter erlaubt mehrere Anmeldungen desselben Kontos (z. B. Client-Konten), Proxy und Zentrale
-            können beide angemeldet sein. Ersatz Zentrale: Ist der Proxy länger weg, meldet die Zentrale die Leitung selbst an.</div></div>
+          <div class="hint">Mehrfachanmeldung: Der Anbieter erlaubt mehrere Anmeldungen desselben Kontos (z. B. Easybell). Liegt die Leitung am Proxy, sind
+            alle Proxys und die Zentrale gleichzeitig angemeldet. Ersatz Zentrale: Ist der Proxy länger weg, meldet die Zentrale die Leitung selbst an.</div></div>
+        ${orteFeld(w)}
         <div class="row"><div><label>Reserve</label><label class="check"><input type="checkbox" name="reserve" ${w.reserve ? "checked" : ""}>
             Reserveleitung</label></div><div class="hint">Anrufe über eine Reserveleitung klingeln bei allen Telefonen.</div></div></details>
       <div class="actions"><button class="primary" type="submit">${l ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
@@ -391,6 +402,7 @@ async function api(path, opts = {}) {
       "format", "absender", "gerufen"].map(n => [n, f.elements[n].value.trim()])),
     ausland: f.elements.ausland.checked ? 1 : 0, anmelden: f.elements.anmelden.checked ? 1 : 0, t38: f.elements.t38.checked ? 1 : 0,
     kennwort: f.elements.kennwort.value, rufnummern: f.elements.rufnummern.value, nummern: f.elements.rufnummern.value.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean),
+    orte: [...f.querySelectorAll('[name="ort"]:checked')].map(x => +x.value),
     ...Object.fromEntries(["mehrfach", "ersatz", "reserve"].map(n => [n, f.elements[n].checked ? 1 : 0])) });
 
   // Rufnummern einer Leitung mit ihrem Ziel (Knopf „Rufnummern“ der Leitung): jede Änderung gilt sofort

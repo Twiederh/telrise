@@ -335,8 +335,11 @@ try:
         werte = {"host": str(n["host"]), "port": str(int(n["port"])), "transport": str(n["transport"]),
                  "benutzer": str(n["benutzer"]), "kennwort": str(n.get("kennwort") or ""),
                  "standard": str(n.get("standard") or "")}
+        if n.get("fern") is True:       # direkt beim Anbieter im Internet (Mehrfachanmeldung), nicht im LAN
+            werte["fern"], werte["ziel"] = "1", str(n.get("ziel") or "")
         ok = (re.fullmatch(r"[A-Za-z0-9.-]{1,253}", werte["host"]) and werte["transport"] in ("udp", "tcp")
               and 0 < int(werte["port"]) < 65536 and werte["benutzer"]
+              and re.fullmatch(r"[A-Za-z0-9.-]{0,253}", werte.get("ziel", ""))
               and not any(c in werte["kennwort"] + werte["benutzer"] for c in "\r\n\0")
               and all(re.fullmatch(r"[0-9*#+]{1,32}", x) for x in [*ziele, *ziele.values()])
               and all(re.fullmatch(r"[0-9]{1,32}", k) and re.fullmatch(r"\+?[0-9]{0,32}", v) for k, v in absender.items())
@@ -355,7 +358,8 @@ except Exception as e:      # der Notrufweg darf daran nie scheitern
 def esc(t):        # Maskierung von db_text
     return t.replace("\\", "\\\\").replace(":", "\\:").replace("\t", "\\t")
 zeilen = ["key_name(str) key_type(int) value_type(int) key_value(str) expires(int,null)"]
-zeilen += [f"{esc(k)}:0:0:{esc(v)}:" for k, v in {**nb, **werte}.items()]
+# Leeres weglassen: Ein einziger leerer Wert, und db_text lädt die ganze Tabelle nicht („null value not allowed“)
+zeilen += [f"{esc(k)}:0:0:{esc(v)}:" for k, v in {**nb, **werte}.items() if v != ""]
 neu = tabelle.with_suffix(".neu")
 fd = os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(fd, "w") as f:

@@ -189,14 +189,14 @@
     }
     const leitungsteil = () => `<h3>Leitungen am Proxy</h3>
       ${leitungen.length ? `<ul>${leitungen.map(l => `<li>${esc(l.name)} <span class="muted mono">${esc(l.host)}</span>
-          ${r.proxy && lz[l.id] && (!rzz.paar || rzz.halter) ? anbieter(lz[l.id]) : ""}
+          ${r.proxy && lz[l.id] && (!rzz.paar || rzz.halter || l.mehrfach) ? anbieter(lz[l.id]) : ""}
           ${l.mehrfach ? badge("neutral", "Mehrfachanmeldung") : ""}${l.ersatz ? badge("neutral", "Ersatz Zentrale") : ""}${l.reserve ? badge("neutral", "Reserve") : ""}</li>`).join("")}</ul>`
         : '<div class="muted">Noch keine. Im Tab Anlage bei einer Leitung als Ort den Proxy wählen.</div>'}
       <div class="hint">Leitungen am Proxy meldet der Proxy beim Anbieter an. Mit „Ersatz Zentrale“ meldet der Proxy
         die Leitung 5 Minuten nach dem Ausfall des Tunnels ab, die Zentrale meldet sie erst danach selbst an (etwa 6½ bis 8½ Minuten nach
         dem Ausfall; sie bemerkt ihn erst, wenn der letzte Handshake 3 Minuten zurückliegt). Dazwischen ist die Leitung etwa 1½ bis
         3½ Minuten bei niemandem angemeldet – mit Absicht, damit sie nie doppelt angemeldet ist. Nach 5 Minuten stabilem Tunnel gibt die
-        Zentrale sie zurück. Mit Mehrfachanmeldung ist die Zentrale dauernd mit angemeldet, ohne Lücke. Eine Reserveleitung lässt bei Anrufen alle Geräte aller Anschlüsse klingeln.</div>`;
+        Zentrale sie zurück. Mit Mehrfachanmeldung sind alle Proxys und die Zentrale dauernd angemeldet, ohne Lücke. Eine Reserveleitung lässt bei Anrufen alle Geräte aller Anschlüsse klingeln.</div>`;
     karte.innerHTML = `<h2>${titel}</h2><div class="body">${hinweis}
       <form data-rand="speichern" autocomplete="off"><div class="row"><div><label>Name</label><input name="name" required maxlength="60" value="${esc(r.name)}"></div>
         <div><label>Adresse des Proxys</label><input name="proxy_adresse" class="mono" required maxlength="259" value="${esc(r.proxy_adresse || "")}"></div>

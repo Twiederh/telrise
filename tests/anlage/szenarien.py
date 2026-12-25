@@ -4019,6 +4019,89 @@ def p22_rueckkehr_nach_langem_ausfall(lab):
     return f"ok, nach {dauer:.0f} s"
 
 
+NR_MEHR = "+4930275555"
+
+
+@scenario
+def p23_mehrfach_am_standort(lab):
+    """Leitung der Zentrale mit Mehrfachanmeldung und Haken am Standort: Mit Zentrale ist nur sie angemeldet. Im Notbetrieb
+    meldet der Proxy sie hinter NAT selbst beim Amt an (423 -> längere Dauer); 41 wählt hinaus, das Amt ruft herein,
+    Halten und Auflegen von beiden Seiten, Notruf ohne Notrufleitung vor Ort. Danach meldet er sie wieder ab."""
+    leitungen_anlegen()
+    s1 = lab.phone("LABs1")
+    da = ruf("GET", "/api/anlage")
+    s41 = next(a for a in da["anschluesse"] if a["nummer"] == "41")
+    ort = next(s for s in da["standorte"] if s["id"] == einr.STANDORT_ID)
+    ruf("PUT", "/api/anlage/leitung/neu", {"name": "Mehrfach", "art": "provider", "standort": 1, "host": AMT, "benutzer": "konto5",
+                                           "kennwort": os.environ["AMT_KENNWORT"], "mehrfach": 1, "orte": [einr.STANDORT_ID]})
+    ln = next(x for x in ruf("GET", "/api/anlage")["leitungen"] if x["name"] == "Mehrfach")
+    lid = ln["id"]
+    a41 = {"name": s41["name"], "standort": s41["standort"]}
+    check(ln["orte"] == [einr.STANDORT_ID], f"Orte der Leitung {ln['orte']}")
+
+    def kontakte() -> list[str]:
+        """Contacts von konto5 beim Amt, die der Standort (NAT, NETZ.40) angemeldet hat"""
+        return re.findall(r"Contact:\s+konto5/(sip:\S+@" + re.escape(HOST_IP.rsplit(".", 1)[0]) + r"\.40:\S+)",
+                          amt_befehl("pjsip show aor konto5"))
+
+    def ort_setzen(notruf):
+        ruf("PUT", f"/api/anlage/standort/{ort['id']}", {"name": ort["name"], "vorwahl": ort["vorwahl"], "notruf_leitung": notruf})
+    try:
+        ruf("PUT", "/api/anlage/anschluss/41", {**a41, "rufnummer": NR_MEHR, "leitung": lid})      # statt der eigenen, die P20 stehen lässt
+        ort_setzen(None)
+        warten(lambda: zustand(lid) == "angemeldet", f"Leitung: {zustand(lid)}", 60)
+        warten(lambda: (z := proxy_log("Notrufweg")) and AMT in z[-1], "Proxy kennt die Leitung nicht", 100)
+        check(not kontakte(), f"Standort schon mit Zentrale angemeldet: {kontakte()}")
+        with notbetrieb():
+            warten(kontakte, "Standort meldet die Leitung nicht beim Amt an", 45)
+            k = kontakte()
+            check(len(k) == 1 and ":5060" not in k[0], f"Anmeldung des Standorts (hinter NAT): {k}")
+            check(s1.register() == 200, "LABs1 im Notbetrieb nicht angemeldet")
+            vorher = len(gesehen())
+            d = waehlen(s1, ECHO)
+            g = gesehen()[vorher:]
+            check(len(g) == 1 and g[0][0] == "+49" + ECHO[1:] and NR_MEHR in g[0][2] and g[0][3] == "konto5", f"hinaus: Amt sieht {g}")
+            echo(d, "hinaus: ")
+            st = (d.hold(), d.resume())
+            check(st == (200, 200), f"Halten und Fortsetzen: {st} {d.routes} {d.target}")
+            echo(d, "nach dem Halten: ")
+            d.hangup()
+            warten(lambda: amt_gespraeche() == 0, "Amt hat das Gespräch noch", 5)
+            for wer in ("Amt", "Gerät"):
+                ziel = re.sub(r"^sip:[^@]*@", f"sip:{NR_MEHR}@", kontakte()[0])
+                amt(f"Action: Originate\r\nChannel: PJSIP/konto5/{ziel}\r\nApplication: Echo\r\nAsync: true\r\nTimeout: 20000\r\n"
+                    "CallerID: <+491701234567>")
+                r = s1.wait_incoming(10)
+                check(r, "Anruf vom Amt klingelt nicht an 41")
+                check("1701234567" in r.invite.header("from"), f"Anrufer {r.invite.header('from')}")
+                r.answer()
+                echo(r, "herein: ")
+                if wer == "Amt":
+                    amt_befehl("channel request hangup all")
+                    check(r.wait_state("ended", 5), "Auflegen des Amts kommt nicht an")
+                else:
+                    r.hangup()
+                warten(lambda: amt_gespraeche() == 0, "Amt hat das Gespräch noch", 5)
+            vorher = len(gesehen())
+            d = s1.call(NOTRUF_TEST)
+            check(d.wait_state("up", 10), f"Notruf: {d.state} {d.status}")
+            g = gesehen()[vorher:]
+            check(len(g) == 1 and g[0][0] == NOTRUF_TEST and g[0][3] == "konto5", f"Notruf: Amt sieht {g}")
+            d.hangup()
+            warten(lambda: amt_gespraeche() == 0, "Amt hat den Notruf noch", 5)
+        warten(lambda: not kontakte(), f"Standort bleibt angemeldet: {kontakte()}", 25)
+        check(zustand(lid) == "angemeldet", f"Zentrale danach {zustand(lid)}")
+    finally:
+        ruf("PUT", "/api/anlage/anschluss/41", {**a41, "rufnummer": ""})       # samt NR_MEHR
+        if s41["rufnummer"]:
+            ruf("PUT", "/api/anlage/anschluss/41", {**a41, "rufnummer": s41["rufnummer"], "leitung": s41["leitung"]})
+        elif s41["abgehend"]:
+            ruf("PUT", "/api/anlage/anschluss/41", {**a41, "abgehend": s41["abgehend"]})
+        ruf("DELETE", f"/api/anlage/leitung/{lid}")
+        ort_setzen(ort["notruf_leitung"])
+        warten(lambda: s1.register() == 200 and s1.letzte.header("server") == "Telrise-Server", "LABs1 nicht zurück", 70)
+
+
 @scenario
 def p10_faelschungen(lab):
     """Gerät an der Zentrale (LABc) fälscht Hinweise des Proxys: Path (403), X-Telrise-Quelle (wirkt nicht), line-Kürzel der

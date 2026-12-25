@@ -89,7 +89,7 @@ NEULADEN = {"musiconhold.conf": "moh reload", "queues.conf": "module reload app_
 
 _PROVIDER = {"port": 5060, "transport": "udp", "anmelden": 1, "format": "e164", "gerufen": "to", "absender": "pai",
              "ausland": 0, "minuten": 120, "gleichzeitig": 2, "benutzer": "", "mehrfach": 0, "ersatz": 0, "reserve": 0,
-             "t38": 1, "proxy": ""}
+             "t38": 1, "proxy": "", "orte": []}
 LEITUNG_ARTEN = {      # Vorgaben je Art, alles änderbar
     "provider": _PROVIDER,
     # Ein Konto mit vielen Rufnummern (z. B. sipgate): Kennung des Kontos im From, eigene Nummer in PPI, gerufene im To
@@ -111,6 +111,7 @@ LEITUNG_ZAHL = {       # Feld -> (kleinster, größter Wert, Name)
 
 ANSCHLUSS_MAIL = "anschluss-mail"    # Dokument {"<nummer>": "name@…"}: E-Mail am Anschluss, daraus auch seine Adresse (phoneapp.adressen)
 LEITUNG_NUMMERN = "leitung-nummern"  # Dokument {"<id>": ["+49…", …]}: Rufnummern des Anbieters je Leitung (Auswahl bei den Anschlüssen)
+LEITUNG_ORTE = "leitung-orte"        # Dokument {"<id>": [Standort, …]}: Standort-Proxys, die die Leitung ohne Zentrale selbst anmelden
 LEITUNG_PROXY = "leitung-proxy"      # Dokument {"<id>": Host}: Outbound Proxy je Leitung, wenn er vom Server abweicht
 
 
@@ -430,9 +431,9 @@ class AsteriskAnlage:
         c = self.db.anlage()
         def alle(sql):
             return [dict(r) for r in c.execute(sql)]
-        leitungen, proxys = [], self.db.get(LEITUNG_PROXY, {})
+        leitungen, proxys, orte = [], self.db.get(LEITUNG_PROXY, {}), self.db.get(LEITUNG_ORTE, {})
         for l in alle("SELECT * FROM leitung ORDER BY id"):
-            l["proxy"] = proxys.get(str(l["id"]), "")
+            l["proxy"], l["orte"] = proxys.get(str(l["id"]), ""), orte.get(str(l["id"]), [])
             blob = l.pop("kennwort")
             pw = self.geheim.auf(blob) if blob else None
             lesbar = not blob or pw is not None
@@ -1042,6 +1043,7 @@ class AsteriskAnlage:
         # Am Rand meldet der Rand-Proxy die Leitung an; TLS und Leitungen ohne Anmeldung kann er nicht (Entscheidung R5)
         if any(x["id"] == w["standort"] and x.get("art") == "rand" for x in d.standorte) and (w["transport"] == "tls" or not w["anmelden"]):
             raise AnlageError(RAND_NUR_UDP_TCP)
+        orte = self._leitung_orte_pruefen(d, w, roh.get("orte"), "orte" in b)
         if w["gerufen"] == "fest" and len([r for r in d.rufnummern if r["leitung"] == alt.get("id")]) > 1:
             raise AnlageError("„fest“ geht nur, wenn die Leitung höchstens eine Rufnummer hat.")
         if pw != "":
@@ -1052,9 +1054,11 @@ class AsteriskAnlage:
         if alt:
             c.execute(f"UPDATE leitung SET {', '.join(f'{k} = :{k}' for k in w)} WHERE id = :id", {**w, "id": alt["id"]})
             self._leitung_proxy(alt["id"], proxy)
+            self._leitung_orte(alt["id"], orte)
             return {"zugang": pw != "" or proxy != alt["proxy"] or any(w[k] != alt[k] for k in ("host", "port", "transport", "benutzer", "anmelden"))}
         lid = c.execute(f"INSERT INTO leitung ({', '.join(w)}) VALUES ({', '.join(':' + k for k in w)})", w).lastrowid
         self._leitung_proxy(lid, proxy)
+        self._leitung_orte(lid, orte)
         return {"id": lid}
 
     @staticmethod
@@ -1083,6 +1087,40 @@ class AsteriskAnlage:
         if alle.get(str(lid), "") != proxy:
             alle.pop(str(lid), None)
             self.db.put(LEITUNG_PROXY, {**alle, **({str(lid): proxy} if proxy else {})})
+
+    @staticmethod
+    def _leitung_orte_pruefen(d: waehlplan.Daten, w: dict, roh, neu: bool) -> list[int]:
+        """Standorte, deren Proxy die Leitung ohne Zentrale selbst beim Anbieter anmeldet (standort_notbetrieb). Ohne
+        Mehrfachanmeldung keine; gespeicherte, die nicht mehr passen, fallen weg, neu gewählte werden abgelehnt."""
+        try:
+            ids = sorted({int(i) for i in roh or []})
+        except (TypeError, ValueError):
+            raise AnlageError("Standorte der Leitung: Liste der Standorte.") from None
+        gibt = {s["id"] for s in d.standorte if s.get("art") != "rand"}
+        if neu and set(ids) - gibt:
+            raise AnlageError("Den Standort gibt es nicht.")
+        ids = [i for i in ids if i in gibt and i != w["standort"]]
+        if not ids:
+            return []
+        if not w["mehrfach"]:
+            if neu:
+                raise AnlageError("Eine Leitung an weiteren Standorten braucht „Mehrfachanmeldung erlaubt“.")
+            return []
+        if w["transport"] == "tls" or not w["anmelden"]:
+            if neu:
+                raise AnlageError("Standort-Proxys können nur Leitungen mit Anmeldung über UDP oder TCP anmelden.")
+            return []
+        if any(s["id"] == w["standort"] and s.get("art") != "rand" and s.get("proxy") for s in d.standorte):
+            if neu:
+                raise AnlageError("Eine Leitung an einem Standort mit Proxy (z. B. die Fritz!Box dort) gibt es nur an diesem Standort.")
+            return []
+        return ids
+
+    def _leitung_orte(self, lid: int, orte: list[int]) -> None:
+        alle = self.db.get(LEITUNG_ORTE, {})
+        if alle.get(str(lid), []) != orte:
+            alle.pop(str(lid), None)
+            self.db.put(LEITUNG_ORTE, {**alle, **({str(lid): orte} if orte else {})})
 
     def leitung_nummern(self, d: waehlplan.Daten, lid: int) -> list[str]:
         """Rufnummern einer Leitung: die eingetragenen und die, die schon jemandem zugeordnet sind"""
@@ -1600,6 +1638,9 @@ class AsteriskAnlage:
                 raise AnlageError("Wird noch benutzt: " + ", ".join(stoert) + ".")
             if art not in ("anschluss", "gruppe"):
                 c.execute(sql, (wert,))
+                if art == "standort":
+                    for l in d.leitungen:
+                        self._leitung_orte(l["id"], [i for i in l["orte"] if i != wert])
                 if art == "fax" and eigene:
                     c.execute("DELETE FROM rufnummer WHERE e164 = ? AND ziel = ?", (eigene["e164"], key))
                     self._nummer_merken(eigene)
@@ -1608,6 +1649,7 @@ class AsteriskAnlage:
                 if art == "leitung":
                     self._aus_aufzeichnung(wert)
                     self._leitung_proxy(wert, "")
+                    self._leitung_orte(wert, [])
                 if art == "menue":
                     self.ansage_datei(wert).unlink(missing_ok=True)
                     for name in self.satz_dateien(wert):

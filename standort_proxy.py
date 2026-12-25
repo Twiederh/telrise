@@ -409,13 +409,19 @@ def daten(standort_id: int, d, db=None, datadir=None, ersatz_aktiv=frozenset()) 
         raise KeyError(standort_id)
     ziele = [*NOTRUFE, *([t] if (t := os.environ.get("NOTRUF_TEST", "").strip()) and t not in NOTRUFE else [])]
     leitung = next((l for l in d.leitungen if l["id"] == ort["notruf_leitung"]), None)
+    fern = [] if ort.get("art") == "rand" else leitungen_fern(standort_id, d)
+    if leitung is None or (leitung["standort"] != standort_id and leitung not in fern):
+        # keine Notrufleitung vor Ort: über eine Leitung, die der Proxy selbst anmelden darf, besser als gar nicht
+        leitung = next((l for l in fern if any(r["leitung"] == l["id"] for r in d.rufnummern)), leitung)
     notruf, absender = None, {}
     # Nur eine Leitung vor Ort, die der Proxy über TCP/UDP ins LAN erreicht (kein TLS), und nur mit lesbarem Kennwort
     vor_ort = rand_paar.verteilung(d.standorte)["primaer"] if ort.get("art") == "rand" else standort_id
-    if leitung and leitung["standort"] == vor_ort and leitung["transport"] != "tls":
+    if leitung and (leitung["standort"] == vor_ort or leitung in fern) and leitung["transport"] != "tls":
         notruf = {"host": leitung["host"], "port": leitung["port"], "transport": leitung["transport"],
                   "benutzer": leitung["benutzer"], "kennwort": leitung.get("kennwort") or "",
                   "ziele": {z: z for z in ziele}}                      # wie im Kontext notruf: EXTEN unverändert
+        if leitung in fern:
+            notruf |= {"fern": True, "ziel": leitung.get("proxy") or ""}
         nummern = {r["e164"]: r["leitung"] for r in d.rufnummern}
         erste = next((r["e164"] for r in d.rufnummern if r["leitung"] == leitung["id"]), "")
         # Absender für Geräte eines Anschlusses eines anderen Standorts, die hier stehen (wie der Kontext notruf
@@ -432,23 +438,40 @@ def daten(standort_id: int, d, db=None, datadir=None, ersatz_aktiv=frozenset()) 
     if ort.get("art") == "rand":
         aus["rand"] = rand_block(ort, d, db, datadir, ersatz_aktiv)
     else:
-        aus["notbetrieb"] = standort_notbetrieb(ort, d)
+        aus["notbetrieb"] = standort_notbetrieb(ort, d, _token_hash(db, standort_id))
     return aus
 
 
-def standort_notbetrieb(ort: dict, d) -> dict:
-    """Was der Standort-Proxy ohne Zentrale für Anrufe hinaus und herein über die Leitungen vor Ort braucht (UDP/TCP mit
-    Anmeldung). Alle Anschlüsse, nicht nur die des Standorts: Auch das Gerät eines anderen kann dort stehen."""
+def leitungen_fern(standort_id: int, d) -> list[dict]:
+    """Leitungen mit Mehrfachanmeldung, die der Proxy dieses Standorts ohne Zentrale selbst beim Anbieter anmeldet"""
+    return [l for l in d.leitungen if standort_id in (l.get("orte") or []) and l.get("mehrfach") and l["anmelden"]
+            and l["benutzer"] and l["transport"] in ("udp", "tcp") and l["standort"] != standort_id]
+
+
+def _token_hash(db, standort_id: int) -> str | None:
+    if db is None:
+        return None
+    zeile = db.anlage().execute("SELECT token_hash FROM standort WHERE id = ?", (standort_id,)).fetchone()
+    return zeile[0] if zeile else None
+
+
+def standort_notbetrieb(ort: dict, d, token_hash: str | None = None) -> dict:
+    """Was der Standort-Proxy ohne Zentrale für Anrufe hinaus und herein über die Leitungen vor Ort und über Leitungen mit
+    Mehrfachanmeldung (fern: der Proxy meldet sie dann selbst beim Anbieter an) braucht (UDP/TCP mit Anmeldung). Alle Anschlüsse, nicht nur die des Standorts: Auch das Gerät eines anderen kann dort stehen."""
     vor_ort = [l for l in d.leitungen if l["standort"] == ort["id"] and l["transport"] != "tls" and l["anmelden"]
                and l["benutzer"]]
     # Ersatzleitung für Anschlüsse, deren eigene Rufnummer an einer Leitung anderswo hängt: die Notrufleitung, sonst die erste
     vor_ort.sort(key=lambda l: (l["id"] != ort.get("notruf_leitung"), l["id"]))
+    fern = leitungen_fern(ort["id"], d)
+    vor_ort += fern
     nummern = {l["id"]: [r["e164"] for r in d.rufnummern if r["leitung"] == l["id"]] for l in vor_ort}
     ln_von = {r["e164"]: r["leitung"] for r in d.rufnummern}
     ersatz = next((l for l in vor_ort if nummern[l["id"]]), None)
     leitungen = [{"id": l["id"], "host": l["host"], "port": l["port"], "transport": l["transport"], "benutzer": l["benutzer"],
                   "kennwort": l.get("kennwort") or "", "format": l["format"], "absender": l["absender"],
-                  "gerufen": l["gerufen"], "nummern": nummern[l["id"]]} for l in vor_ort]
+                  "gerufen": l["gerufen"], "nummern": nummern[l["id"]],
+                  **({"fern": True, "ziel": l.get("proxy") or "", "kuerzel": rand_kuerzel(token_hash, l["id"])} if l in fern else {})}
+                 for l in vor_ort]
     anschluesse = []
     for a in d.anschluesse:
         l, nr = None, a["abgehend"]              # ohne Nummer nach draußen nur Notruf, wie im Kontext raus
@@ -591,14 +614,15 @@ def rand_block(ort: dict, d, db, datadir, ersatz_aktiv=frozenset()) -> dict:
     v = rand_paar.verteilung(d.standorte)
     erster = v["primaer"] if v["primaer"] is not None else rid
     am_rand = [l for l in d.leitungen if l["standort"] == erster]
-    paar = {"paar": True} if v["paar"] else {}
+    # Mehrfachanmeldung: beide melden sie dauernd an, die Zentrale nimmt die erste Kopie eines Anrufs (route MEHRFACH)
+    paar = lambda l: {"paar": True} if v["paar"] and not l.get("mehrfach") else {}
     ruht = v["paar"] and rid not in v["halter"]
     notruf_leitung = next((s.get("notruf_leitung") for s in d.standorte if s["id"] == erster), None) if rid != erster else ort.get("notruf_leitung")
     ids = {l["id"] for l in am_rand}
     leitungen = [{"id": l["id"], "kuerzel": rand_kuerzel(th, l["id"]), "server": l["host"], "port": l["port"],
                   "transport": l["transport"], "benutzer": l["benutzer"], "kennwort": l.get("kennwort") or "",
                   "format": l["format"], "gerufen": l["gerufen"], "mehrfach": l.get("mehrfach", 0),
-                  "ersatz": l.get("ersatz", 0), "ersatz_aktiv": ruht or l["id"] in ersatz_aktiv, **paar,
+                  "ersatz": l.get("ersatz", 0), "ersatz_aktiv": (ruht and not l.get("mehrfach")) or l["id"] in ersatz_aktiv, **paar(l),
                   "nummern": [r["e164"] for r in d.rufnummern if r["leitung"] == l["id"]]} for l in am_rand]
     ln_von = {r["e164"]: r["leitung"] for r in d.rufnummern}
     anschluesse = []

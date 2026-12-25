@@ -733,7 +733,8 @@ def rand_zeile(zeile, st: dict, jetzt: float) -> None:
     # Zwei Proxys: je eine Zeile; Leitungen zählen nur bei dem, der sie anmeldet
     reserve = bool(r.get("paar")) and not r.get("halter")
     kopf = (f"rand_{st['id']}" if r.get("paar") and not r.get("erster") else "rand", "Proxy", f"Proxy {st['name']}")
-    ln = [] if reserve else r.get("leitungen") or []
+    alle = r.get("leitungen") or []
+    ln = [l for l in alle if l.get("mehrfach")] if reserve else alle      # die melden immer beide an
     ersatz = [l for l in ln if l.get("ersatz_aktiv")]
     ersatz_text = f" Die Zentrale hält {len(ersatz)} Leitung(en) selbst (Ersatz Zentrale)." if ersatz else ""
     if st["tunnel"] == "fehler":
@@ -758,7 +759,8 @@ def rand_zeile(zeile, st: dict, jetzt: float) -> None:
         unbekannt = [l for l in ln if l.get("anbieter") is None and not l.get("ersatz_aktiv")]
         teile = [f"Tunnel steht, Abruf vor {int(a)} s."]
         if r.get("paar"):
-            teile.append("In Reserve: Der andere Proxy hält die Leitungen." if reserve else "Hält die Leitungen.")
+            if not reserve or len(ln) < len(alle) or not alle:
+                teile.append("In Reserve: Der andere Proxy hält die Leitungen." if reserve else "Hält die Leitungen.")
         if r.get("krank"):
             teile.append("Kamailio auf dem Proxy antwortet nicht.")
         if r.get("notbetrieb"):

@@ -143,6 +143,25 @@ put("standort", str(s2), name="Lager", vorwahl="03027", notruf_leitung=l2)      
 check(heute(s2)["notruf"] is None, "Notrufleitung an anderem Standort: None")
 put("standort", str(s2), name="Lager", vorwahl="03027", notruf_leitung=None)
 check(heute(s2)["notruf"] is None, "ohne Notrufleitung: None")
+# Mehrfachanmeldung: Leitung der Zentrale, die der Proxy des Standorts ohne Zentrale selbst anmeldet
+for falsch, text in (({"orte": [s2]}, "Mehrfachanmeldung"), ({"mehrfach": 1, "orte": [999]}, "gibt es nicht"),
+                     ({"mehrfach": 1, "orte": [s2], "transport": "tls"}, "UDP oder TCP")):
+    r = c.put(f"/api/anlage/leitung/{l2}", json=falsch)
+    check(r.status_code == 400 and text in r.get_json()["error"], f"{falsch}: 400 {r.get_json()}")
+put("rufnummer", "+4930275550", neu=True, leitung=l2, ziel="22")
+put("leitung", str(l2), mehrfach=1, orte=[s2])
+nb = heute(s2)["notbetrieb"]
+fern = next(x for x in nb["leitungen"] if x["id"] == l2)
+check([x["id"] for x in nb["leitungen"]] == [l1, l2] and fern["fern"] is True and len(fern["kuerzel"]) == 16 and "fern" not in nb["leitungen"][0],
+      f"Notbetrieb: Leitung vor Ort zuerst, dann die mit Mehrfachanmeldung {nb['leitungen']}")
+n = heute(s2)["notruf"]
+check(n["host"] == "sip.example.net" and n["fern"] is True and n["standard"] == "+4930275550", f"ohne Notrufleitung vor Ort: über sie {n}")
+put("leitung", str(l2), name="Amt")
+check(next(x for x in c.get("/api/anlage").get_json()["leitungen"] if x["id"] == l2)["orte"] == [s2], "ohne Feld bleiben die Standorte")
+put("leitung", str(l2), mehrfach=0)
+check(heute(s2)["notruf"] is None and [x["id"] for x in heute(s2)["notbetrieb"]["leitungen"]] == [l1], "ohne Mehrfachanmeldung weg")
+r = c.delete("/api/anlage/rufnummer/+4930275550")
+check(r.status_code == 200, "Rufnummer gelöscht")
 put("leitung", str(l1), transport="tls", port=5061)
 put("standort", str(s2), name="Lager", vorwahl="03027", notruf_leitung=l1)
 check(heute(s2)["notruf"] is None, "TLS-Leitung: None")
@@ -736,6 +755,14 @@ ru = {x["nummer"]: x for x in rb["rufnummern"]}
 check(set(ru) == {"+4930275555", "+4930276666", "+4930277777"}
       and ru["+4930277777"] == {"nummer": "+4930277777", "anschluss": None, "notbetrieb_an": "35"}
       and ru["+4930275555"] == {"nummer": "+4930275555", "anschluss": "21", "notbetrieb_an": None}, f"Rufnummern nur am Rand {ru}")
+# Zwei gekoppelte Rands: Der zweite meldet nur Leitungen mit Mehrfachanmeldung an, die übrigen hält der erste
+import rand_paar
+_v = rand_paar.verteilung
+rand_paar.verteilung = lambda _s: {"primaer": rid, "ids": [rid, 98], "paar": True, "aktiv": rid, "halter": {rid}, "krank": set()}
+zwei = {l["id"]: l for l in standort_proxy.rand_block({"id": 98}, an.daten(klartext=True), an.db, dat)["leitungen"]}
+rand_paar.verteilung = _v
+check(zwei[lr]["ersatz_aktiv"] is False and "paar" not in zwei[lr], f"Mehrfachanmeldung: auch der zweite Proxy meldet an {zwei[lr]['ersatz_aktiv']}")
+check(zwei[lt]["ersatz_aktiv"] is True and zwei[lt]["paar"] is True, "ohne Mehrfachanmeldung ruht sie am zweiten Proxy")
 # Notbetrieb am Rand: Notrufleitung nur, wenn sie am Rand liegt; Frist für „Ersatz Zentrale“; Vorwahl je Anschluss
 nb = rb["notbetrieb"]
 check(set(nb) == {"notruf_leitung", "ersatz_nach", "notrufe"} and nb["ersatz_nach"] == 300 and nb["notrufe"][:2] == ["110", "112"]

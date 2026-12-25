@@ -32,7 +32,8 @@
 #   Fritz!Box im To eines Geräts (403), P16 Fritz!Box legt vor dem Annehmen auf (CANCEL über den Proxy), P17 Leitung
 #   eines anderen Standorts aus dem Tunnel (403), P18 wg der Zentrale neu erzeugt und Rest ohne Schlüssel, P19 nur SIP
 #   und RTP im Tunnel, P20 Notbetrieb: hinaus und herein über die Fritz!Box-Leitung vor Ort,
-#   P22 Rückkehr nach 70 s Ausfall binnen 25 s
+#   P22 Rückkehr nach 70 s Ausfall binnen 25 s, P23 Leitung mit Mehrfachanmeldung: im Notbetrieb meldet sie der Proxy
+#   hinter NAT selbst beim Amt an (hinaus, herein, Halten, Notruf), danach wieder ab
 # Abläufe F (Fax ohne CME, Faxgerät des Amts +493027995): F1 Empfang über eine aufgezeichnete Leitung ohne Ansage
 #   und Aufnahme, F2 Senden über [raus] mit Minuten, F3 Ausland/110/ohne abgehende Rufnummer
 # Abläufe J (Jitsi-Räume, Jigasi-Attrappe jigasi/ .33): J1 Raum vom Amt, J2 Warteraum, J3 Jigasi ruft 21, J4 Jigasi
@@ -155,6 +156,10 @@ kamailio_pruefen || exit 1
 # Standardroute des Standorts ins LAN des Standorts (wie an einem echten Standort): Kamailio und rtpengine des Proxys
 # ermitteln ihr LAN daraus (kein LAN_IP in der Testanlage). Docker legt sie sonst über das erste Netz (anlage).
 dc exec -T standort-wg ip route replace default via "$STANDORT_NETZ.1" || { echo "Standardroute des Standorts nicht gesetzt"; exit 1; }
+# Router des Standorts (Ablauf P23): ins „Internet“ (Netz anlage) nur mit NAT und wechselndem Port, wie an einem echten
+# Anschluss ohne Portweiterleitung
+printf 'table ip telrise-nat {\n chain post { type nat hook postrouting priority 100; ip saddr %s ip daddr != %s masquerade random; }\n}\n' \
+  "$STANDORT_NETZ.2" "$STANDORT_NETZ.0/24" | dc exec -T standort-wg nft -f - || { echo "NAT des Standorts nicht gesetzt"; exit 1; }
 # Kopplung des zweiten Standorts (bis T2 das über die Oberfläche macht): öffentlicher Schlüssel des Proxys an einrichten.py
 for _ in $(seq 30); do
   STANDORT_PUB=$(dc exec -T standort-wg cat /data/wg/public.key 2>/dev/null) && [ -n "$STANDORT_PUB" ] && break
@@ -281,10 +286,11 @@ route_pause() {
 }
 # Der Netzwerkraum des Standorts erreicht die Zentrale nur durch den Tunnel (UDP 51820) und den Abruf über HTTP
 # (zentrale_url, Port 8080). Sonst fiele eine falsche Richtung in rtpengine nicht auf: Medien gingen am Tunnel vorbei.
+# Dazu das Amt (.30): im Notbetrieb meldet der Proxy dort eine Leitung an (Ablauf P23).
 # $1: zusätzliche Regel vorn (Ablauf P19: Weg durch den Tunnel ins Docker-Netz der Zentrale versuchen)
 trennung() {
-  printf 'table inet telrise-trennung\ndelete table inet telrise-trennung\ntable inet telrise-trennung {\n chain aus { type filter hook output priority 0; %s ip daddr %s.0/24 udp dport 51820 accept; ip daddr %s tcp dport 8080 accept; ip daddr %s.0/24 drop; }\n}\n' \
-    "${1:-}" "$NETZ" "$HOST_IP" "$NETZ" | dc exec -T standort-wg nft -f -
+  printf 'table inet telrise-trennung\ndelete table inet telrise-trennung\ntable inet telrise-trennung {\n chain aus { type filter hook output priority 0; %s ip daddr %s.0/24 udp dport 51820 accept; ip daddr %s tcp dport 8080 accept; ip daddr %s.30 udp dport != 51820 accept; ip daddr %s.0/24 drop; }\n}\n' \
+    "${1:-}" "$NETZ" "$HOST_IP" "$NETZ" "$NETZ" | dc exec -T standort-wg nft -f -
 }
 if [ -z "${OHNE_STANDORTE:-}" ]; then
   trennung || { echo "Netzwerkraum des Standorts nicht abgetrennt"; exit 1; }

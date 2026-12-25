@@ -31,6 +31,11 @@ w = st.werte({**NB, "leitungen": [{**L, "nummern": ["+49618122"]}]})
 check(w["rf:3"] == "21,22", "einzige Nummer der Leitung gilt immer")
 check(st.werte(None) == {} and st.werte({}) == {}, "ältere Zentrale: nichts")
 check("ll" not in st.werte({**NB, "leitungen": [{**L, "transport": "tls"}, {"id": "x"}]}), "TLS und Unbrauchbares fallen heraus")
+F = {**L, "id": 5, "host": "sip.anbieter.test", "benutzer": "k5", "fern": True, "ziel": "px.anbieter.test", "kuerzel": "0123456789abcdef"}
+w = st.werte({**NB, "leitungen": [L, F]})
+check(w["lz:5"] == "sip.anbieter.test|5060|udp|national|from|1|px.anbieter.test" and w["fk:0123456789abcdef"] == "5"
+      and w["fi:5"] == "0123456789abcdef" and "fi:3" not in w, f"Leitung mit Mehrfachanmeldung {w}")
+check("lz:5" not in st.werte({**NB, "leitungen": [L, {**F, "kuerzel": "x"}]}), "ohne gültiges Kürzel fällt sie heraus")
 if fehler:
     sys.exit(f"{fehler} Prüfung(en) gescheitert")
 print("alle Prüfungen ok")

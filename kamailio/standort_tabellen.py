@@ -3,7 +3,9 @@ Leitungen vor Ort, solange die Zentrale nicht erreichbar ist). entrypoint.sh sch
 
 Schlüssel (lid = ID der Leitung, nr = Anschluss):
   ll               IDs der Leitungen, mit Komma getrennt
-  lz:<lid>         host|port|transport|format|absender (from, pai, ppi, konto)
+  lz:<lid>         host|port|transport|format|absender (from, pai, ppi, konto)|fern (1 oder leer)|Outbound Proxy
+                   fern: Leitung mit Mehrfachanmeldung direkt beim Anbieter im Internet, der Proxy meldet sie selbst an
+  fk:<Kürzel> fi:<lid>  Kürzel im Contact dieser Anmeldung -> Leitung und umgekehrt
   lb:<lid> lk:<lid>  Benutzer und Kennwort des Kontos
   in:<nr>          interne Nummer der Anlage (geht nie nach draußen)
   gz:<nr>          Gruppe -> Mitglieder, mit Komma getrennt
@@ -32,7 +34,10 @@ def _leitungen(liste) -> list[dict]:
             continue
         if (HOST_RE.fullmatch(host) and tp in ("udp", "tcp") and 0 < port < 65536 and 0 < lid < 10 ** 9 and ben
                 and not any(c in ben + kw for c in "\r\n\0")):
-            out.append({"id": lid, "host": host, "port": port, "transport": tp, "benutzer": ben, "kennwort": kw,
+            fern, ziel, kuerzel = l.get("fern") is True, str(l.get("ziel") or ""), str(l.get("kuerzel") or "")
+            if fern and (not re.fullmatch(r"[0-9a-f]{16}", kuerzel) or (ziel and not HOST_RE.fullmatch(ziel))):
+                continue
+            out.append({"fern": fern, "ziel": ziel, "kuerzel": kuerzel, "id": lid, "host": host, "port": port, "transport": tp, "benutzer": ben, "kennwort": kw,
                         "format": l.get("format") if l.get("format") in FORMATE else "e164",
                         "absender": l.get("absender") if l.get("absender") in ABSENDER else "from",
                         "gerufen": str(l.get("gerufen") or ""),
@@ -63,7 +68,9 @@ def werte(nb) -> dict[str, str]:
     nach_id = {l["id"]: l for l in ls}
     out["ll"] = ",".join(str(i) for i in nach_id)
     for l in ls:
-        out[f"lz:{l['id']}"] = f"{l['host']}|{l['port']}|{l['transport']}|{l['format']}|{l['absender']}"
+        out[f"lz:{l['id']}"] = f"{l['host']}|{l['port']}|{l['transport']}|{l['format']}|{l['absender']}" + (f"|1|{l['ziel']}" if l["fern"] else "")
+        if l["fern"]:
+            out[f"fk:{l['kuerzel']}"], out[f"fi:{l['id']}"] = str(l["id"]), l["kuerzel"]
         out[f"lb:{l['id']}"], out[f"lk:{l['id']}"] = l["benutzer"], l["kennwort"]
     for a in nb.get("anschluesse") or []:
         if not isinstance(a, dict) or not ANSCHLUSS_RE.fullmatch(str(a.get("nummer") or "")):
