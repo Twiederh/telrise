@@ -241,6 +241,25 @@ class JabberChat:
         with self.sperre:
             self.db.put(KONTAKTE, {**self.db.get(KONTAKTE, {}), normal(nr): wert})
 
+    def kontakte(self, nr: str) -> dict:
+        """Kontaktliste, wie Jabber sie sehen soll: die gespeicherte, ohne ausgeblendete und nicht mehr vorhandene Anschlüsse
+        (gespeichert bleiben sie), dazu Kollegen, die seitdem neu sind. „weg“: hat der Benutzer in Jabber entfernt"""
+        n, a, p = normal(nr), self.ablage(nr), self.app.config.get("PRAESENZ")
+        if p is None or not p.anschluss_nummern():
+            return a["kontakte"]
+        b, aus = self.benutzer(), {}
+        for jid, k in a["kontakte"].items():
+            t = self.teilnehmer(jid)
+            if chat.ist_adresse(t) or any(p.abonnierbar(x) for x in b.get(jid) or [t]):
+                aus[jid] = k
+        da = {self.teilnehmer(j) for j in a["kontakte"]} | {n}
+        for k in p.liste(n)["kollegen"]:
+            jid = self.adresse(k["nummer"])
+            if (not k["ausgeblendet"] and jid not in aus and jid not in a.get("weg", []) and self.teilnehmer(jid) not in da
+                    and jid != self.adresse(n) and len(aus) < KONTAKTE_MAX):
+                aus[jid] = {"name": self.name(k["nummer"]), "gruppen": [GRUPPE]}
+        return aus
+
     # ---- Anwesenheit ----
     def zustand(self, jid: str, sprache: str) -> tuple[str, str, str]:
         """(type, show, Text) eines Kontakts: „unavailable“ oder leer = da"""
@@ -310,6 +329,7 @@ class Sitzung:
         self.schreibt = threading.Lock()
         self.bed = threading.Condition()
         self.anlass: set[str] = set()
+        self.liste: dict | None = None               # Kontakte, die dieses Jabber kennt (jid -> Eintrag)
         self.gemeldet: dict[str, tuple] = {}                   # Kontakt -> zuletzt geschickter Zustand
         self.offen: list[tuple[int, float]] = []               # geschickte, noch nicht bestätigte Nachrichten (id, wann)
         self.pings: dict[str, int] = {}                        # Ping -> letzte Nachricht davor
@@ -518,15 +538,17 @@ class Sitzung:
     def kontaktliste(self, typ, frage, gut, nein) -> None:
         a = self.jc.ablage(self.nr)
         if typ == "get":
-            gut(f'<query xmlns="{NS_ROSTER}">' + "".join(self.eintrag(j, k) for j, k in a["kontakte"].items()) + "</query>")
+            self.liste = {j: self.eintrag(j, k) for j, k in self.jc.kontakte(self.nr).items()}
+            gut(f'<query xmlns="{NS_ROSTER}">' + "".join(self.liste.values()) + "</query>")
             return
         posten = frage.findall("{" + NS_ROSTER + "}item")
         jid = bare(posten[0].get("jid", "")) if len(posten) == 1 else ""
         if "@" not in jid or len(jid) > 300:
             return nein("bad-request", "modify")
-        kontakte = dict(a["kontakte"])
+        kontakte, weg = dict(a["kontakte"]), [j for j in a.get("weg", []) if j != jid]
         if posten[0].get("subscription") == "remove":
             kontakte.pop(jid, None)
+            weg = [*weg, jid][-KONTAKTE_MAX:]
             stueck = f"<item jid={quoteattr(jid)} subscription=\"remove\"/>"
         else:
             if jid not in kontakte and len(kontakte) >= KONTAKTE_MAX:
@@ -535,7 +557,7 @@ class Sitzung:
             kontakte[jid] = {"name": (posten[0].get("name") or kontakte.get(jid, {}).get("name") or self.jc.name(self.jc.teilnehmer(jid)))[:200],
                              "gruppen": [g for g in gruppen if g]}
             stueck = self.eintrag(jid, kontakte[jid])
-        self.jc.ablegen(self.nr, {**a, "kontakte": kontakte})
+        self.jc.ablegen(self.nr, {**a, "kontakte": kontakte, "weg": weg})
         gut()
         self.verteilen(stueck, jid)
 
@@ -544,9 +566,14 @@ class Sitzung:
         with self.jc.sperre:
             liste = [s for s in self.jc.sitzungen if s.nr == self.nr]
         for s in liste:
-            s.gemeldet.pop(jid, None)
-            s.raus(f'<iq type="set" id="k{secrets.token_hex(4)}" to={quoteattr(s.jid + "/" + s.ressource)}><query xmlns="{NS_ROSTER}">{stueck}</query></iq>')
+            s.kontakt_melden(jid, stueck)
             s.wecken("praesenz")
+
+    def kontakt_melden(self, jid: str, stueck: str) -> None:
+        if self.liste is not None:
+            self.liste = {**{j: x for j, x in self.liste.items() if j != jid}, **({} if ' subscription="remove"/>' in stueck else {jid: stueck})}
+        self.gemeldet.pop(jid, None)
+        self.raus(f'<iq type="set" id="k{secrets.token_hex(4)}" to={quoteattr(self.jid + "/" + self.ressource)}><query xmlns="{NS_ROSTER}">{stueck}</query></iq>')
 
     def privat(self, typ, frage, gut, nein) -> None:
         """Ablage für Jabber selbst (Reihenfolge der Gruppen und Ähnliches): so zurück, wie es kam"""
@@ -678,7 +705,14 @@ class Sitzung:
                         f'<person xmlns="{NS_RPID}" id={quoteattr(self.jid)}><activities>'
                         f'<{ {"dnd": "dnd", "away": "away", "xa": "away"}.get(z[1], "available") }/></activities>'
                         + (f"<note>{escape(rein(z[2]))}</note>" if z[2] else "") + "</person></presence>")
-        for jid in list(self.jc.ablage(self.nr)["kontakte"]):
+        kontakte = self.jc.kontakte(self.nr)
+        if self.liste is not None:                   # Haken am Anschluss, neuer oder gelöschter Anschluss
+            soll = {j: self.eintrag(j, k) for j, k in kontakte.items()}
+            for jid in [j for j in self.liste if j not in soll]:
+                self.kontakt_melden(jid, f"<item jid={quoteattr(jid)} subscription=\"remove\"/>")
+            for jid in [j for j, x in soll.items() if self.liste.get(j) != x]:
+                self.kontakt_melden(jid, soll[jid])
+        for jid in kontakte:
             self.zeigen(jid, jid + "/telrise", self.jc.zustand(jid, self.sprache))
 
     def zeigen(self, wer: str, von: str, z: tuple[str, str, str], dazu: str = "") -> None:

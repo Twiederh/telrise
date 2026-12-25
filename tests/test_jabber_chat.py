@@ -331,6 +331,20 @@ check(p is not None and p.find(".//{jabber:iq:roster}item").get("subscription") 
 A.iq("set", "<query xmlns='jabber:iq:roster'><item jid='24@example.net' subscription='remove'/></query>")
 liste = {i.get("jid"): i for i in A.iq("get", "<query xmlns='jabber:iq:roster'/>").iter("{jabber:iq:roster}item")}
 check(set(liste) == {"bea@example.net", "carl@example.net", "neu@fremd.example"} and liste["neu@fremd.example"].findtext("{jabber:iq:roster}group") == "A<B", "Kontakte gespeichert")
+# Haken „Verfügbarkeit anzeigen“ und neue Anschlüsse: ohne neue Anmeldung
+def geaendert(jid, abo):
+    return A.suche(lambda e: e.get("type") == "set" and any(i.get("jid") == jid and i.get("subscription") == abo for i in e.iter("{jabber:iq:roster}item"))) is not None
+def namen(): return {i.get("jid") for i in A.iq("get", "<query xmlns='jabber:iq:roster'/>").iter("{jabber:iq:roster}item")}
+pz.setze_verborgen("23", True)
+check(geaendert("carl@example.net", "remove") and "carl@example.net" not in namen(), "ausgeblendet: aus der Kontaktliste")
+pz.setze_verborgen("23", False)
+check(geaendert("carl@example.net", "both") and "carl@example.net" in namen(), "eingeblendet: wieder da")
+nummern.append({"number": "25", "name": "Neu"})
+pz._nr_lesen(); pz.tick()
+check(geaendert("25@example.net", "both"), "neuer Anschluss kommt dazu")
+nummern.pop()
+pz._nr_lesen(); pz.tick()
+check(geaendert("25@example.net", "remove") and "24@example.net" not in namen(), "gelöschter Anschluss weg, selbst entfernter bleibt weg")
 A.iq("set", "<query xmlns='jabber:iq:private'><x xmlns='a:b' n='1'><y>ä&lt;</y></x></query>")
 x = A.iq("get", "<query xmlns='jabber:iq:private'><x xmlns='a:b'/></query>").find(".//{a:b}x")
 check(x.get("n") == "1" and x.findtext("{a:b}y") == "ä<", "Ablage kommt zurück")
