@@ -335,7 +335,7 @@
           <div class="actions"><button class="small" type="submit">Hinzufügen</button></div>
           <div class="msg"></div></form>
         <form data-bzschlag style="margin-top:12px">
-          <label>Schlagworte <span class="muted">(durch Komma getrennt; leer = jeder Termin mit Uhrzeit zählt; ganztägige nur mit passendem Schlagwort)</span></label>
+          <label>Schlagworte <span class="muted">(durch Komma getrennt; leer = jeder als „Beschäftigt“ eingetragene Termin zählt, auch ganztägige; ganztägige als „Frei“ nur mit passendem Schlagwort)</span></label>
           <input name="schlagworte" value="${esc((n.schlagworte || []).join(", "))}" placeholder="Besprechung, Kunde">
           <div class="actions"><button class="small" type="submit">Speichern</button></div>
           <div class="msg"></div></form>
