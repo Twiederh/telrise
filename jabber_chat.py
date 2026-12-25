@@ -67,6 +67,7 @@ _TOKEN = re.compile(rb"[A-Za-z0-9_.-]{1,64}\.[0-9a-f]{40}")
 _EINMAL = re.compile(rb"token=([A-Za-z0-9_-]{43})")
 _UNGUELTIG = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 BESETZT = {"klingelt": "Klingelt", "spricht": "Am Telefon", "gehalten": "Am Telefon", "termin": "In einem Termin"}
+NS_PIDF, NS_RPID = "urn:ietf:params:xml:ns:pidf", "urn:cisco:params:xml:ns:pidf:rpid"
 
 
 def rein(text: str) -> str:
@@ -670,18 +671,24 @@ class Sitzung:
         z = self.jc.zustand(self.jid, self.sprache)
         if z[2] in {sprachen.text(self.sprache, t) for t in BESETZT.values()} and z[1] == "away" or "" in self.gemeldet:
             # der eigene Status aus Gespräch und Termin; vorher nichts, dann gilt, was Jabber selbst eingestellt hat
-            self.zeigen("", self.jid + "/composed", self.gezeigt if z[0] else z)
+            z = self.gezeigt if z[0] else z
+            was = {sprachen.text(self.sprache, t): e for t, e in (("Am Telefon", "on-the-phone"), ("In einem Termin", "meeting"))}.get(z[2], "")
+            # den eigenen Status liest Jabber nur aus diesem Zusatz, <show> und <status> übergeht es
+            self.zeigen("", self.jid + "/composed", z, f'<presence xmlns="{NS_PIDF}" entity={quoteattr("sip:" + self.jid)}>'
+                        f'<person xmlns="{NS_RPID}" id={quoteattr(self.jid)}><activities>'
+                        f'<{ {"dnd": "dnd", "away": "away", "xa": "away"}.get(z[1], "available") }/>' + (f"<{was}/>" if was else "") + "</activities>"
+                        + (f"<note>{escape(rein(z[2]))}</note>" if z[2] and not was else "") + "</person></presence>")
         for jid in list(self.jc.ablage(self.nr)["kontakte"]):
             self.zeigen(jid, jid + "/telrise", self.jc.zustand(jid, self.sprache))
 
-    def zeigen(self, wer: str, von: str, z: tuple[str, str, str]) -> None:
+    def zeigen(self, wer: str, von: str, z: tuple[str, str, str], dazu: str = "") -> None:
         if self.gemeldet.get(wer) == z:
             return
         self.gemeldet[wer] = z
         typ, show, text = z
         self.raus(f"<presence from={quoteattr(von)} to={quoteattr(self.jid + '/' + self.ressource)}"
                   + (' type="unavailable"/>' if typ else ">" + (f"<show>{show}</show>" if show else "")
-                     + (f"<status>{escape(rein(text))}</status>" if text else "") + "<priority>1</priority></presence>"))
+                     + (f"<status>{escape(rein(text))}</status>" if text else "") + f"<priority>1</priority>{dazu}</presence>"))
 
     def melder(self) -> None:
         letzter = time.monotonic()

@@ -170,6 +170,9 @@ class Jabber:
             p = self.puffer.lstrip()
             m = re.match(r"<([a-z:]+)[^>]*?(/)?>", p)
             z = m and (m.end() if m.group(2) else (p.find(f"</{m.group(1)}>") + len(m.group(1)) + 3 if f"</{m.group(1)}>" in p else 0))
+            if z and not m.group(2):                 # <presence> im <presence>: bis zum passenden Ende
+                while z and len(re.findall(f"<{m.group(1)}[ >]", p[:z])) > p[:z].count(f"</{m.group(1)}>"):
+                    z = p.find(f"</{m.group(1)}>", z) + len(m.group(1)) + 3 if f"</{m.group(1)}>" in p[z:] else 0
             if z:
                 self.puffer = p[z:]
                 el = ET.fromstring(f"<r xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>{p[:z]}</r>")[0]
@@ -277,10 +280,14 @@ jetzt = time.time()
 pz.kalender_intervalle("21", "t", [(jetzt - 60, jetzt + 600)])
 JC.praesenz_neu()
 eigen = lambda: A.suche(lambda e: e.tag.endswith("}presence") and e.get("from") == "anna@example.net/composed")  # noqa: E731
-check(zeigt(eigen()) == ("", "away", "In einem Termin"), "eigener Termin im eigenen Jabber")
+R = "{urn:cisco:params:xml:ns:pidf:rpid}"
+taten = lambda e: [x.tag.replace(R, "") for x in e.find("{urn:ietf:params:xml:ns:pidf}presence/" + R + "person/" + R + "activities")]  # noqa: E731
+e = eigen()
+check(zeigt(e) == ("", "away", "In einem Termin") and taten(e) == ["away", "meeting"], "eigener Termin im eigenen Jabber")
 pz.kalender_weg("21", "t")
 JC.praesenz_neu()
-check(zeigt(eigen()) == ("", "", ""), "danach wieder der eigene Status")
+e = eigen()
+check(zeigt(e) == ("", "", "") and taten(e) == ["available"], "danach wieder der eigene Status")
 
 # Nachrichten
 A.raus("<message to='bea@example.net/telrise' type='chat' id='m1'><body>Grüße &lt;b&gt; &amp; 😀</body><html xmlns='http://jabber.org/protocol/xhtml-im'><body xmlns='http://www.w3.org/1999/xhtml'>x</body></html></message>")
