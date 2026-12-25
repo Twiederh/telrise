@@ -5101,6 +5101,30 @@ def z2_alarm(lab):
 
 
 @scenario
+def z11_rueckwechsel(lab):
+    """Cisco-Telefon bittet um den Rückwechsel zum Hauptserver (REFER token-registration): 202, in Bereitschaft 503,
+    anderes REFER weiter 403, danach ist es erreichbar"""
+    b, c = cisco_telefon(lab), lab.phone("LABc")
+    vorher = len(zentrale_log("F2B"))
+    bitte = ("Refer-To: <urn:X-cisco-remotecc:token-registration>", f"Referred-By: <sip:{b.number}@anlage.test>",
+             "Require: norefersub")
+    r = b.anfrage("REFER", b.number, extra=bitte)
+    check(r and r.status == 202, f"Rückwechsel: {r.start if r else 'keine Antwort'}")
+    kamailio_rpc("htable.sets", "partner", "b", "1")
+    try:
+        r = b.anfrage("REFER", b.number, extra=bitte)
+        check(r and r.status == 503, f"in Bereitschaft: {r.start if r else 'keine Antwort'}")
+    finally:
+        kamailio_rpc("htable.delete", "partner", "b")
+    r = b.anfrage("REFER", b.number, extra=bitte)
+    check(r and r.status == 202, f"wieder aktiv: {r.start if r else 'keine Antwort'}")
+    r = b.anfrage("REFER", b.number, extra=("Refer-To: <sip:22@anlage.test>",))
+    check(r and r.status == 403, f"anderes REFER ohne Gespräch: {r.start if r else 'keine Antwort'}")
+    check(len(zentrale_log("F2B")) == vorher, "F2B im Protokoll von Kamailio")
+    connect(c, b)
+
+
+@scenario
 def z3_leitungsanzeige(lab):
     """B (Cisco, 21) abonniert dialog; A (21) ruft 22 an: B sieht confirmed, gehalten (pval="no"), terminated"""
     b = cisco_telefon(lab)

@@ -223,7 +223,7 @@ def leitungen(src: Path, dbdir: Path) -> int:
 
 
 def partner(src: Path, dbdir: Path) -> int:
-    """telrise: partner ("<ip> <schlüssel>", der andere Server bei Redundanz; "@z <gerät>": in Bereitschaft zu ihm
+    """telrise: partner ("<ip> <schlüssel>", der andere Server bei Redundanz; "@b": in Bereitschaft, "@z <gerät>": zu ihm
     zurückschicken) -> Tabelle partner (htable partner)"""
     try:
         zeilen = src.read_text().splitlines()
@@ -233,6 +233,7 @@ def partner(src: Path, dbdir: Path) -> int:
     data = {"ip": m[1], "key": m[2]} if m else {}
     if m:
         data |= {f"z={z[1].lower()}": "1" for x in zeilen[1:] if (z := re.fullmatch(r"@z ([A-Za-z0-9]+)", x.strip()))}
+        data |= {"b": "1"} if "@b" in zeilen else {}
     dbdir.mkdir(parents=True, exist_ok=True)
     body = HEADER + "".join(f"{k}:0:0:{v}:0\n" for k, v in data.items())
     print("changed" if _schreiben(dbdir / "partner", body, 0o600) else "unchanged")

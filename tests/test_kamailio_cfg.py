@@ -457,6 +457,9 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
     block = app[i[0]:app.index("}", i[0])]
     assert 'sl_send_reply("202", "Accepted");' in block and "exit;" in block and "route(F2B);" not in block
     assert 'sl_send_reply("403", "Nur im Gespraech");' in r["route[NUR_EIGENE]"]   # andere REFER unverändert
+    # Rückwechsel der Cisco-Telefone zum Hauptserver: nach dem Digest, vor NUR_EIGENE, in Bereitschaft 503
+    i = [j for j, z in enumerate(app) if "token-registration" in z]
+    assert len(i) == 1 and app.index("consume_credentials();") < i[0] < app.index("route(NUR_EIGENE);"), i
     # dialog-Abo: Weiche nach NUR_EIGENE, vor dem Weg zu Asterisk
     w = [j for j, z in enumerate(app) if z.startswith('if (is_method("SUBSCRIBE")') and "dialog" in z]
     assert len(w) == 1 and app[w[0] + 1] == "route(DIALOG_ABO);", w
@@ -525,7 +528,7 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
 # mit CME nichts davon
 for gesetzt in (set(), {"WITH_EXT"}):
     text = "\n".join(auswerten(NEU, gesetzt))
-    for s in ("x-cisco-alarm", "service-control", "DIALOG_ABO", "NEUSTART", "ANGENOMMEN_MELDEN", "x-telrise-angenommen", "adr=>@", "SHARED_LINE_PORT};transport", "X-Telrise-Ohne"):
+    for s in ("x-cisco-alarm", "token-registration", "service-control", "DIALOG_ABO", "NEUSTART", "ANGENOMMEN_MELDEN", "x-telrise-angenommen", "adr=>@", "SHARED_LINE_PORT};transport", "X-Telrise-Ohne"):
         assert s not in text, s
 # --- Rand-Proxy (R1): Zweig WITH_RAND, nur mit Standorten und einer R-Zeile in der Datei standorte ---
 VOR_RAND = (ROOT / "tests/daten/kamailio-vor-rand.cfg").read_text()

@@ -625,6 +625,8 @@
 "klingelt erst nach dem Annehmen: {0}:{1}": "rings only after answering: {0}:{1}",
 "{0} über den Rand: {1} gehört nicht zu {2}": "{0} via the edge: {1} does not belong to {2}",
 "Cisco-Alarm von {0} bestätigt": "Cisco alarm from {0} confirmed",
+"Rückwechsel von {0} erlaubt": "Return of {0} to this server allowed",
+"Rückwechsel von {0} aufgeschoben: Server in Bereitschaft": "Return of {0} to this server postponed: server on standby",
 "Cisco-Heranholen von {0}: {1}": "Cisco pickup by {0}: {1}",
 "Cisco-Kurzwahl von {0}: {1}": "Cisco speed dial by {0}: {1}",
 "Adresse von {0}: {1}@{2} -> {3}": "Address from {0}: {1}@{2} -> {3}",

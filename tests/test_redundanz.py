@@ -335,6 +335,7 @@ def test_zurueckschicken_und_domains():
         s.r.partner_melden()
         return [x for x in s.r.partner_datei.read_text().splitlines() if x.startswith("@z ")]
     assert geraete(z) == ["@z Basis", "@z Gigaset283"] and geraete(h) == []      # nur in Bereitschaft
+    assert "@b" in z.r.partner_datei.read_text().splitlines() and "@b" not in h.r.partner_datei.read_text().splitlines()
     h.an_ = False
     laufen(120)
     assert z.aktiv and z.r.partner_datei and geraete(z) == []                     # selbst aktiv

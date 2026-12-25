@@ -870,14 +870,15 @@ class Redundanz:
     def partner_melden(self) -> None:
         """Adresse und Schlüssel des anderen Servers für Kamailio: Anrufe klingeln auch an Geräten, die nur dort
         angemeldet sind. Leer ohne Kopplung und wenn er 30 s nicht antwortet (sonst wartete jeder Anruf auf ihn).
-        "@z <gerät>" (in Bereitschaft, solange der andere aktiv und gesund ist): dorthin zurückschicken."""
+        In Bereitschaft, solange der andere aktiv und gesund ist: "@b" (Cisco-Telefone noch nicht zurückwechseln lassen)
+        und "@z <gerät>" (dorthin zurückschicken)."""
         text = ""
         if self.gekoppelt and self.z.get("schluessel") and time.time() - self.partner_zeit < 30:
             ip = socket.gethostbyname(self.z["partner"].split(":")[0])
             key = hashlib.sha256(b"telrise-partner-sip\0" + base64.b64decode(self.z["schluessel"])).hexdigest()
             text = f"{ip} {key}\n"
             if self.anderer_dient:
-                text += "".join(f"@z {n}\n" for n in sorted(self.nur_ein_server()))
+                text += "@b\n" + "".join(f"@z {n}\n" for n in sorted(self.nur_ein_server()))
         datei = self.partner_datei
         if (datei.read_text() if datei.exists() else "") == text:
             return
