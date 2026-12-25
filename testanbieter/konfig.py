@@ -83,7 +83,7 @@ def zeigen() -> None:
     print()
     for d, nr in DIENSTE.items():
         print(f"+{KREIS}{nr}  sip:{d + '@' + (name or ip):<34}{WAS[d][0]} / {WAS[d][1]}")
-    print("110, 112       nur mit Konto: sagt die Nummer des Anrufers an, dann Echo / account only: reads out the number, then echo\n")
+    print("110, 112, 115  nur mit Konto: sagt die Nummer des Anrufers an, dann Echo / account only: reads out the number, then echo\n")
 
 
 def zertifikat(ip: str, name: str) -> tuple[Path, Path]:
@@ -284,7 +284,7 @@ route[ANRUF] {
 			} else {
 				uac_replace_from("", "sip:@PLUS@" + $var(abs) + "@@NAME@");
 			}
-			if ($rU == "110" || $rU == "112") $var(wohin) = "@notruf";
+			if ($rU =~ "^11[025]$") $var(wohin) = "@notruf";
 			remove_hf("P-Asserted-Identity");
 			remove_hf("P-Preferred-Identity");
 			remove_hf("Remote-Party-ID");

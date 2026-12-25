@@ -75,9 +75,10 @@ pruefe(d.wait_state("up", 6), f"Nummernansage nimmt an ({d.status})")
 time.sleep(3)
 pruefe(d.packets_recent(), "Nummernansage spricht")
 d.hangup()
-d = a.call("110")
-pruefe(d.wait_state("up", 6), "110 landet beim Testanbieter")
-d.hangup()
+for nr in ("110", "115"):
+    d = a.call(nr)
+    pruefe(d.wait_state("up", 6), f"{nr} landet beim Testanbieter")
+    d.hangup()
 
 d = b.call(f"{KREIS}002", von=f"{KREIS}207")
 d.wait_state("up", 6)

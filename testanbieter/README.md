@@ -50,6 +50,10 @@ Art „Provider“, Server = Name oder Adresse des Testanbieters, Benutzer `kont
 > **Notruf:** 110 und 112 landen hier bei einer Ansage der eigenen Nummer mit Echo. Das gilt nur, wenn der Anruf wirklich über den
 > Testanbieter geht. Ist er nicht erreichbar, weicht Telrise auf die anderen Leitungen aus und **ruft die echte Leitstelle**. Deshalb nur
 > an einer Anlage probieren, die keine einzige echte Leitung hat.
+>
+> An einer Anlage mit echten Leitungen stattdessen die Behördennummer **115** wählen. Sie landet hier bei derselben Ansage und ist auch
+> über eine echte Leitung harmlos. Sie prüft den Weg einer Sondernummer ohne Vorwahl, aber nicht die Notrufleitung und das Ausweichen:
+> 115 geht über die Leitung des Anschlusses.
 
 ## Einstellungen
 

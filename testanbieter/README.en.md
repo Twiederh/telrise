@@ -50,6 +50,10 @@ Type "Provider", server = name or address of the test provider, user `konto1`, p
 > **Emergency calls:** 110 and 112 end up at an announcement of your own number with echo. This only holds if the call really goes through
 > the test provider. If it cannot be reached, Telrise falls back to the other lines and **calls the real emergency services**. Only try this
 > on a system without a single real line.
+>
+> On a system with real lines, dial the German public service number **115** instead. Here it reaches the same announcement, and it is
+> harmless on a real line too. It tests the path of a short number without an area code, but not the emergency line and its fallback:
+> 115 uses the line of the extension.
 
 ## Settings
 
