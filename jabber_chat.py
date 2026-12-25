@@ -396,7 +396,7 @@ class Sitzung:
                 print(f"Jabber: Chat-Verbindung von {self.ip} ohne Anmeldung zu Ende ({grund}, zuletzt {schritt})", flush=True)
 
     def kopf(self, el) -> None:
-        self.sprache = "en" if el.get(XML_LANG, "").lower().startswith("en") else "de"
+        self.sprache = sprachen.anlage()            # nicht xml:lang: Dort nennt Jabber auch mit deutscher Oberfläche Englisch
         dom = self.jid.rpartition("@")[2] if self.jid else re.sub(r"[^a-z0-9.-]", "", el.get("to", "").lower())[:200]
         if self.name:
             f = f'<bind xmlns="{NS_BIND}"/><session xmlns="{NS_SESSION}"/>'

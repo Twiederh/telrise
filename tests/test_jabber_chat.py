@@ -148,7 +148,7 @@ class Jabber:
         if zeigen:
             self.raus("<presence><priority>5</priority><c xmlns='http://jabber.org/protocol/caps' node='x' ver='y'/></presence>")
 
-    KOPF = "<?xml version='1.0' ?><stream:stream to='example.net' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' xml:lang='de' version='1.0'>"
+    KOPF = "<?xml version='1.0' ?><stream:stream to='example.net' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' xml:lang='en' version='1.0'>"
 
     def raus(self, t):
         self.s.sendall(t.encode())
