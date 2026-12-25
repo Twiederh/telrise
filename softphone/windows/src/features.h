@@ -50,6 +50,10 @@ void DeskDecline();
 void DeskHold();
 void DeskDigits(const std::string &digits);
 
+// --- Audiogerät nach Art (audio_devices.cpp) ---
+enum class TonArt { Hoerer, Headset, Lautsprecher };
+bool TonGeraet(TonArt art, std::string &mikrofon, std::string &ausgabe);   // false = nicht angeschlossen
+
 // --- Logitech-Tastatur für Cisco mit Anruftasten und Display (tastatur.cpp) ---
 void TastaturStart();              // sucht das Gerät im Hintergrund, auch nach dem Anstecken
 void TastaturAktualisieren();      // Display neu zeichnen (Anruf, Halten, Stumm)

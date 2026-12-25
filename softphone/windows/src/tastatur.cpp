@@ -20,8 +20,10 @@
 namespace {
 
 constexpr int BREITE = 396, HOEHE = 81, TEIL = 7128;
-// Hörer mit Schallwellen = 0x01, einfacher Hörer = 0x10. 0x08 und 0x04 sind noch ohne Funktion
-constexpr BYTE T_ANNEHMEN = 0x01, T_AUFLEGEN = 0x10, T_HALTEN = 0x02, T_STUMM = 0x40, T_VIDEO = 0x80, T_VOICEMAIL = 0x20;
+// von links nach rechts: Voicemail, Hörer, Headset, Lautsprecher, [Display], Halten (liegender Hörer), Abheben (Hörer mit
+// Schallwellen); darunter Kamera und Mikrofon
+constexpr BYTE T_VOICEMAIL = 0x20, T_HOERER = 0x10, T_HEADSET = 0x08, T_LAUTSPRECHER = 0x04, T_HALTEN = 0x02, T_ABHEBEN = 0x01,
+               T_VIDEO = 0x80, T_STUMM = 0x40;
 
 std::mutex g_sperre;
 std::vector<BYTE> g_bild;             // fertig gepackt, 3 × 7128 Byte
@@ -33,6 +35,29 @@ void Zeichnen();
 
 // --- Tasten (Hauptthread) ---
 
+const char *g_ton = nullptr;          // gewähltes Gerät dieses Gesprächs (nullptr = wie eingestellt)
+
+// Ton auf Hörer, Headset oder Lautsprecher legen und einen klingelnden Anruf damit annehmen. Gilt bis zum Ende des
+// Gesprächs, danach wieder die Geräte aus den Einstellungen.
+void Ton(TonArt art, const Call *ruft)
+{
+	const char *name = art == TonArt::Hoerer ? "Hörer" : art == TonArt::Headset ? "Headset" : "Lautsprecher";
+	if (g_sip.calls().empty()) {
+		ShowDialpad();
+		return;
+	}
+	std::string ein, aus;
+	if (TonGeraet(art, ein, aus)) {
+		g_sip.SetAudioDevices(ein.empty() ? "default" : ein, aus);
+		g_ton = name;
+		Log(TF("Tastatur: Ton auf {0}", { T(name) }));
+	} else {
+		Log(TF("Tastatur: {0} nicht angeschlossen", { T(name) }));
+	}
+	if (ruft) g_sip.Accept(ruft->id);
+	Zeichnen();
+}
+
 void Taste(BYTE t)
 {
 	const Call *ruft = nullptr, *aktiv = nullptr, *gehalten = nullptr, *raus = nullptr;
@@ -41,19 +66,18 @@ void Taste(BYTE t)
 		else (c.heldLocal ? gehalten : aktiv) = &c;
 	}
 	switch (t) {
-	case T_ANNEHMEN:
+	case T_ABHEBEN:   // annehmen, sonst auflegen, sonst fortsetzen
 		if (ruft) g_sip.Accept(ruft->id);
-		else if (!aktiv && !raus && gehalten) g_sip.SetHeld(gehalten->id, false);
-		else if (g_sip.calls().empty() && DeskActive() && DeskGetStatus().state == DeskState::Ringing) DeskAnswer();
-		else if (g_sip.calls().empty()) ShowDialpad();
-		break;
-	case T_AUFLEGEN:
-		if (raus) g_sip.Hangup(raus->id);
+		else if (raus) g_sip.Hangup(raus->id);
 		else if (aktiv) g_sip.Hangup(aktiv->id);
-		else if (ruft) g_sip.Decline(ruft->id, true);   // an die Voicemail
-		else if (gehalten) g_sip.Hangup(gehalten->id);
+		else if (gehalten) g_sip.SetHeld(gehalten->id, false);
+		else if (DeskActive() && DeskGetStatus().state == DeskState::Ringing) DeskAnswer();
 		else if (DeskActive() && DeskGetStatus().state != DeskState::Idle && DeskGetStatus().state != DeskState::Unknown) DeskHangup();
+		else ShowDialpad();
 		break;
+	case T_HOERER: Ton(TonArt::Hoerer, ruft); break;
+	case T_HEADSET: Ton(TonArt::Headset, ruft); break;
+	case T_LAUTSPRECHER: Ton(TonArt::Lautsprecher, ruft); break;
 	case T_HALTEN:
 		if (aktiv) g_sip.SetHeld(aktiv->id, true);
 		else if (gehalten) g_sip.SetHeld(gehalten->id, false);
@@ -65,11 +89,10 @@ void Taste(BYTE t)
 	case T_VIDEO:
 		if (aktiv && g_settings.videoEnabled) g_sip.SetVideo(aktiv->id, !aktiv->video);
 		break;
-	case T_VOICEMAIL:
-		ShowMedia();
+	case T_VOICEMAIL:   // klingelt es, geht der Anruf an die Voicemail
+		if (ruft) g_sip.Decline(ruft->id, true);
+		else ShowMedia();
 		break;
-	default:
-		Log(TF("Tastatur: Taste {0} ohne Funktion", { std::to_string(t) }));
 	}
 }
 
@@ -139,7 +162,7 @@ void Zeichnen()
 			unten = c->incoming ? T(L"Eingehender Anruf") : c->state == CallState::Ringing ? T(L"Klingelt …") : T(L"Wählt …");
 		} else {
 			symbol = c->heldLocal ? 0xE769 : g_sip.muted() ? 0xE74F : 0xE717;
-			unten = c->heldLocal ? T(L"Gehalten") : c->heldRemote ? T(L"Gegenstelle hält") : g_sip.muted() ? T(L"Stummgeschaltet") : L"";
+			unten = c->heldLocal ? T(L"Gehalten") : c->heldRemote ? T(L"Gegenstelle hält") : g_sip.muted() ? T(L"Stummgeschaltet") : g_ton ? W(T(g_ton)) : L"";
 			rechts = Zeit(c->established ? c->established : c->created);
 		}
 		if (!c->name.empty() && c->name != nr)
@@ -314,4 +337,12 @@ void TastaturStart()
 	RunInBackground(Schleife);
 }
 
-void TastaturAktualisieren() { Zeichnen(); }
+void TastaturAktualisieren()
+{
+	if (g_ton && g_sip.calls().empty()) {   // Gespräch zu Ende: wieder die eingestellten Geräte
+		g_ton = nullptr;
+		g_sip.SetAudioDevices(g_settings.audioInputId.empty() ? "default" : g_settings.audioInputId,
+		                      g_settings.audioOutputId.empty() ? "default" : g_settings.audioOutputId);
+	}
+	Zeichnen();
+}
