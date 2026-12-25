@@ -67,7 +67,7 @@ x = a.wait_incoming(5); a2.wait_incoming(3)
 pruefe(x and "anonymous@" in x.invite.header("from") and "id" in x.invite.header("privacy"), "unterdrückte Nummer")
 d.hangup()
 
-for nr, code in (("+4915112345678", 404), (f"{KREIS}003", 486), (f"{KREIS}300", 480)):
+for nr, code in (("+4915112345678", 404), ("110", 503), ("112", 503), (f"{KREIS}003", 486), (f"{KREIS}300", 480)):
     d = a.call(nr)
     pruefe(d.wait_state("ended", 6) and d.status == code, f"{nr}: {code} ({d.status})")
 d = a.call(f"{KREIS}001")
@@ -75,10 +75,9 @@ pruefe(d.wait_state("up", 6), f"Nummernansage nimmt an ({d.status})")
 time.sleep(3)
 pruefe(d.packets_recent(), "Nummernansage spricht")
 d.hangup()
-for nr in ("110", "115"):
-    d = a.call(nr)
-    pruefe(d.wait_state("up", 6), f"{nr} landet beim Testanbieter")
-    d.hangup()
+d = a.call("115")
+pruefe(d.wait_state("up", 6), "115 landet beim Testanbieter")
+d.hangup()
 
 d = b.call(f"{KREIS}002", von=f"{KREIS}207")
 d.wait_state("up", 6)

@@ -7,7 +7,7 @@
 set -euo pipefail
 ZIEL="${ZIEL:-/opt/telrise-testanbieter}"
 QUELLE="${QUELLE:-https://raw.githubusercontent.com/${TELRISE_REPO:-Twiederh/telrise}/${ZWEIG:-main}/testanbieter}"
-WERTE="HOST_IP OEFFENTLICHE_IP DOMAIN KREIS VORWAHL KONTEN EINFACH FORMAT SIP_PORT TLS_PORT INTERN_PORT NG_PORT RTP_PORTS INTERN_RTP IMAGE_PREFIX IMAGE_ENDE"
+WERTE="HOST_IP OEFFENTLICHE_IP DOMAIN KREIS VORWAHL KONTEN EINFACH NOTRUF FORMAT SIP_PORT TLS_PORT INTERN_PORT NG_PORT RTP_PORTS INTERN_RTP IMAGE_PREFIX IMAGE_ENDE"
 
 deutsch() { case "${SPRACHE:-${LC_ALL:-${LANG:-}}}" in de*) return 0;; esac; return 1; }
 w() { if deutsch; then printf '%s' "$1"; else printf '%s' "$2"; fi; }

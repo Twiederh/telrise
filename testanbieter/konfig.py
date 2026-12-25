@@ -83,7 +83,8 @@ def zeigen() -> None:
     print()
     for d, nr in DIENSTE.items():
         print(f"+{KREIS}{nr}  sip:{d + '@' + (name or ip):<34}{WAS[d][0]} / {WAS[d][1]}")
-    print("110, 112, 115  nur mit Konto: sagt die Nummer des Anrufers an, dann Echo / account only: reads out the number, then echo\n")
+    print("110, 112       " + ("wie 115 / like 115" if E("NOTRUF") == "1" else "abgelehnt, Telrise nimmt die nächste Leitung / rejected, Telrise tries the next line"))
+    print("115            nur mit Konto: sagt die Nummer des Anrufers an, dann Echo / account only: reads out the number, then echo\n")
 
 
 def zertifikat(ip: str, name: str) -> tuple[Path, Path]:
@@ -287,6 +288,12 @@ route[ANRUF] {
 			} else {
 				uac_replace_from("", "sip:@PLUS@" + $var(abs) + "@@NAME@");
 			}
+			# 110/112 ablehnen: Telrise nimmt dann die naechste Leitung, ein echter Notruf landet nie beim Echo
+			if ($rU =~ "^11[02]$" && "@NOTRUF@" != "1") {
+				xlog("L_NOTICE", "Notruf $rU von $var(konto) abgelehnt (NOTRUF=1 nimmt ihn an)\n");
+				sl_send_reply("503", "Kein Notruf am Testanbieter");
+				exit;
+			}
 			if ($rU =~ "^11[025]$") $var(wohin) = "@notruf";
 			remove_hf("P-Asserted-Identity");
 			remove_hf("P-Preferred-Identity");
@@ -472,7 +479,7 @@ def main() -> None:
         tab += [f"\t$sht(dienst=>{d}) = 1;", f'\t$sht(nr=>{KREIS}{nr}) = "@{d}";']
     zert, key = zertifikat(ip, name)
     werte = {"IP": ip, "SIP": SIP, "TLS": TLS, "INTERN": INTERN, "NAME": name or aussen or ip, "REALM": name or "testanbieter", "PLUS": plus,
-             "VORWAHL": VORWAHL, "KREIS": KREIS, "ZERT": zert, "KEY": key, "NG": zahl("NG_PORT", 2233, 1, 65535), "TABELLEN": "\n".join(tab),
+             "NOTRUF": E("NOTRUF", "0"), "VORWAHL": VORWAHL, "KREIS": KREIS, "ZERT": zert, "KEY": key, "NG": zahl("NG_PORT", 2233, 1, 65535), "TABELLEN": "\n".join(tab),
              "NACHAUSSEN": f" advertise {aussen}:{SIP}" if aussen else "", "NACHAUSSENTLS": f" advertise {aussen}:{TLS}" if aussen else "",
              "ALIAS": "\n".join(f"alias={x}" for x in dict.fromkeys(filter(None, (ip, aussen, name))))}
 

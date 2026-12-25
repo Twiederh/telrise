@@ -47,13 +47,13 @@ Type "Provider", server = name or address of the test provider, user `konto1`, p
 - **Addresses without an account:** `echo@…` and the other services always. Over TLS, `konto1@…` and the accounts' numbers ring as well.
 - It works behind NAT without port forwarding, the provider answers to where the packets come from.
 
-> **Emergency calls:** 110 and 112 end up at an announcement of your own number with echo. This only holds if the call really goes through
-> the test provider. If it cannot be reached, Telrise falls back to the other lines and **calls the real emergency services**. Only try this
-> on a system without a single real line.
+> **Emergency calls:** The test provider rejects 110 and 112 (503). Telrise then takes the next line, so a real emergency call does not get
+> stuck at the echo. Never dial 110 or 112 for testing: **the real emergency services will answer.**
 >
-> On a system with real lines, dial the German public service number **115** instead. Here it reaches the same announcement, and it is
-> harmless on a real line too. It tests the path of a short number without an area code, but not the emergency line and its fallback:
-> 115 uses the line of the extension.
+> For short numbers without an area code, use the German public service number **115**. Here it reaches an announcement of your own number
+> with echo, and it is harmless on a real line too. It does not test the emergency line and its fallback: 115 uses the line of the extension.
+>
+> `NOTRUF=1` accepts 110 and 112 like 115. Only for a system without a single real line that nobody really uses for calls.
 
 ## Settings
 
@@ -66,6 +66,7 @@ As a variable before `bash`, they are kept in `/opt/telrise-testanbieter/.env`; 
 | `OEFFENTLICHE_IP` | – | public address, behind a router with port forwarding |
 | `KONTEN` | 4 | accounts, 1 to 9 |
 | `EINFACH` | 4 | accounts with a single registration, e.g. `3,4` |
+| `NOTRUF` | 0 | 1 = accept 110 and 112, see above |
 | `FORMAT` | `plus` | numbers sent to the system: `plus`, `00` or `ohneplus` (no plus) |
 | `KREIS`, `VORWAHL` | `+496990009`, `69` | other number range and area code |
 | `SIP_PORT`, `TLS_PORT` | 5060, 5061 | choose others on a server that runs Telrise |

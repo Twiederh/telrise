@@ -47,13 +47,13 @@ Art „Provider“, Server = Name oder Adresse des Testanbieters, Benutzer `kont
 - **Adressen ohne Konto:** `echo@…` und die anderen Dienste immer. Über TLS klingeln auch `konto1@…` und die Nummern der Konten.
 - Hinter NAT geht es ohne Portweiterleitung, der Anbieter antwortet dorthin, woher die Pakete kommen.
 
-> **Notruf:** 110 und 112 landen hier bei einer Ansage der eigenen Nummer mit Echo. Das gilt nur, wenn der Anruf wirklich über den
-> Testanbieter geht. Ist er nicht erreichbar, weicht Telrise auf die anderen Leitungen aus und **ruft die echte Leitstelle**. Deshalb nur
-> an einer Anlage probieren, die keine einzige echte Leitung hat.
+> **Notruf:** Der Testanbieter lehnt 110 und 112 ab (503). Telrise nimmt dann die nächste Leitung, ein echter Notruf bleibt also nicht
+> beim Echo hängen. Deshalb nie zum Testen 110 oder 112 wählen: **Es meldet sich die echte Leitstelle.**
 >
-> An einer Anlage mit echten Leitungen stattdessen die Behördennummer **115** wählen. Sie landet hier bei derselben Ansage und ist auch
-> über eine echte Leitung harmlos. Sie prüft den Weg einer Sondernummer ohne Vorwahl, aber nicht die Notrufleitung und das Ausweichen:
-> 115 geht über die Leitung des Anschlusses.
+> Für Sondernummern ohne Vorwahl die Behördennummer **115** nehmen. Sie landet hier bei einer Ansage der eigenen Nummer mit Echo und ist
+> auch über eine echte Leitung harmlos. Die Notrufleitung und das Ausweichen prüft sie nicht: 115 geht über die Leitung des Anschlusses.
+>
+> `NOTRUF=1` nimmt 110 und 112 an wie 115. Nur für eine Anlage, die keine einzige echte Leitung hat und an der niemand wirklich telefoniert.
 
 ## Einstellungen
 
@@ -66,6 +66,7 @@ Als Variable vor `bash`, sie bleiben in `/opt/telrise-testanbieter/.env`; leer s
 | `OEFFENTLICHE_IP` | – | hinter einem Router mit Portweiterleitung |
 | `KONTEN` | 4 | 1 bis 9 |
 | `EINFACH` | 4 | Konten ohne Mehrfachanmeldung, z. B. `3,4` |
+| `NOTRUF` | 0 | 1 = 110 und 112 annehmen, siehe oben |
 | `FORMAT` | `plus` | Nummern an die Anlage: `plus`, `00` oder `ohneplus` |
 | `KREIS`, `VORWAHL` | `+496990009`, `69` | anderer Nummernbereich |
 | `SIP_PORT`, `TLS_PORT` | 5060, 5061 | auf einem Server mit Telrise andere nehmen |
