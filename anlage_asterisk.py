@@ -1056,6 +1056,17 @@ class AsteriskAnlage:
             alle.pop(str(lid), None)
             self.db.put(LEITUNG_PROXY, {**alle, **({str(lid): proxy} if proxy else {})})
 
+    def leitung_nummern(self, d: waehlplan.Daten, lid: int) -> list[str]:
+        """Rufnummern einer Leitung: die eingetragenen und die, die schon jemandem zugeordnet sind"""
+        da = self.db.get(LEITUNG_NUMMERN, {}).get(str(lid), [])
+        return da + [r["e164"] for r in d.rufnummern if r["leitung"] == lid and r["e164"] not in da]
+
+    def _nummer_merken(self, r: dict | None) -> None:
+        """Rufnummer, die ein Anschluss oder Fax abgibt: bleibt bei ihrer Leitung und steht wieder zur Auswahl"""
+        alle = self.db.get(LEITUNG_NUMMERN, {})
+        if r and r["e164"] not in alle.get(str(r["leitung"]), []):
+            self.db.put(LEITUNG_NUMMERN, {**alle, str(r["leitung"]): alle.get(str(r["leitung"]), []) + [r["e164"]]})
+
     def _leitung_fuer(self, d: waehlplan.Daten, e164: str, b: dict, ausser: str | None = None) -> dict:
         """Leitung einer Rufnummer (Rufnummer- und Anschluss-Formular); ausser: Rufnummer, die dabei wegfällt"""
         l = self._vorhanden(d.leitungen, "id", self._id(b.get("leitung")), "Die Leitung")
@@ -1089,6 +1100,11 @@ class AsteriskAnlage:
             r = next((r for r in d.rufnummern if r["e164"] == e164), None)
             if r and r["ziel"] != key and b.get("umziehen") is not True:
                 raise AnlageError(f"Die Rufnummer {e164} gehört schon zu {r['ziel']}.")
+            if not b.get("leitung"):         # die Oberfläche nennt sie, sonst gilt die, bei der die Nummer eingetragen ist
+                lid = r["leitung"] if r else next((x["id"] for x in d.leitungen if e164 in self.leitung_nummern(d, x["id"])), None)
+                if lid is None:
+                    raise AnlageError(f"Die Rufnummer {e164} ist bei keiner Leitung eingetragen.")
+                b = {**b, "leitung": lid}
             l = self._leitung_fuer(d, e164, b, alt and alt["e164"])
         if alt and alt["e164"] != e164:
             if stoert := self._abgehend_nutzer(d, alt["e164"], key):
@@ -1421,6 +1437,9 @@ class AsteriskAnlage:
                     if c.in_transaction:
                         c.execute("ROLLBACK")
                     raise
+                alt = next((self.eigene_rufnummer(d, x) for x in d.faxe if x["nummer"] == key), None)
+                if alt and alt["e164"] != abgehend:
+                    self._nummer_merken(alt)
             elif art == "anschluss":
                 if neu:
                     self._frei(d, key)
@@ -1445,6 +1464,9 @@ class AsteriskAnlage:
                     if c.in_transaction:
                         c.execute("ROLLBACK")
                     raise
+                alt = next((self.eigene_rufnummer(d, x) for x in d.anschluesse if x["nummer"] == key), None)
+                if alt and alt["e164"] != abgehend:
+                    self._nummer_merken(alt)
             else:
                 if neu:
                     self._frei(d, key)
@@ -1537,6 +1559,7 @@ class AsteriskAnlage:
                 c.execute(sql, (wert,))
                 if art == "fax" and eigene:
                     c.execute("DELETE FROM rufnummer WHERE e164 = ? AND ziel = ?", (eigene["e164"], key))
+                    self._nummer_merken(eigene)
                 if art == "leitung":
                     self._aus_aufzeichnung(wert)
                     self._leitung_proxy(wert, "")
@@ -1565,6 +1588,9 @@ class AsteriskAnlage:
                 if c.in_transaction:
                     c.execute("ROLLBACK")
                 raise
+            for r in d.rufnummern:
+                if r["e164"] in zeigen or r is eigene:
+                    self._nummer_merken(r)
 
     def _aus_aufzeichnung(self, leitung: int) -> None:
         """Eine gelöschte Leitung verschwindet aus den aufgezeichneten, sonst wäre eine spätere mit derselben ID gleich dabei"""
@@ -1945,7 +1971,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         import standort_proxy
         orte = [{**s, "oeffentlich": standort_proxy.rand_oeffentlich(an.db, s["id"])} if s["art"] == "rand" else s for s in d.standorte]
         return jsonify(ok=True, standorte=orte, gruppen=d.gruppen, rufnummern=d.rufnummern,
-                       leitungen=[{**l, "zustand": zustand.get(l["id"], ""), "nummern": an.db.get(LEITUNG_NUMMERN, {}).get(str(l["id"]), []),
+                       leitungen=[{**l, "zustand": zustand.get(l["id"], ""), "nummern": an.leitung_nummern(d, l["id"]),
                                    "verbraucht": verbraucht.get(l["id"], 0)} for l in d.leitungen],
                        hinweise=hinweise(d, zustand, verbraucht, an.unaufloesbar), vorgaben=LEITUNG_ARTEN, host_ip=an.host_ip,
                        einstellungen=an.einstellungen(), module={k: k not in weg for k in modul.MODULE}, aufzeichnung={"immer": waehlplan.aufnahme_modus(d) == "always"}, meldung=" ".join([an.meldung, *db.problems()]).strip(),

@@ -202,15 +202,22 @@ async function api(path, opts = {}) {
   // Rufnummern der Anbieter (Feld „Rufnummern“ der Leitung), die noch nicht vergeben sind
   const freieNummern = (ausser) => D.leitungen.flatMap(l => (l.nummern || []).map(n => ({ n, l })))
     .filter(({ n }) => n === ausser || !D.rufnummern.some(r => r.e164 === n));
-  const nummernFrei = (id, ausser) => `<datalist id="${esc(id)}">${freieNummern(ausser).map(({ n, l }) =>
-    `<option value="${esc(n)}">${esc(l.name)}</option>`).join("")}</datalist>`;
+  // Auswahl am Anschluss: seine eigene Rufnummer, solche, die schon bei ihm klingeln, und die freien, nach Leitungen
+  const rufnummerWahl = (a) => {
+    const eigen = a && a.rufnummer, bei = a ? D.rufnummern.filter(r => r.ziel === a.nummer) : [];
+    // „Nur der Kontoname“: Diese Leitung kann nur eine Rufnummer haben
+    const voll = (l) => l.gerufen === "fest" && D.rufnummern.some(r => r.leitung === l.id && r.e164 !== eigen);
+    const gruppen = D.leitungen.map(l => [l, [...new Set([...bei.filter(r => r.leitung === l.id).map(r => r.e164),
+      ...(voll(l) ? [] : freieNummern().filter(x => x.l === l).map(x => x.n))])].sort()]).filter(([, n]) => n.length);
+    return `<select name="rufnummer"><option value="">intern (keine Rufnummer)</option>${gruppen.map(([l, n]) =>
+        `<optgroup label="${esc(l.name)}">${n.map(x => `<option value="${esc(x)}" data-leitung="${esc(l.id)}" ${x === eigen ? "selected" : ""}>${esc(x)}</option>`).join("")}</optgroup>`).join("")}</select>
+      <div class="hint">${gruppen.length ? "Freie Rufnummern der Leitungen. Weitere trägt man an der Leitung ein (Feld „Rufnummern des Anbieters“)."
+        : "Keine Rufnummer frei. Rufnummern trägt man an der Leitung ein (Feld „Rufnummern des Anbieters“)."}</div>`;
+  };
   const formAnschluss = (a) => {
     const andere = D.rufnummern.filter(r => !a || r.e164 !== a.rufnummer);
     return `<form data-form="anschluss" data-key="${esc(a ? a.nummer : "")}">
-      ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="rufnummer" inputmode="tel" placeholder="03027 4191286"
-          list="nummern-frei-${esc(a ? a.nummer : "neu")}" value="${esc(a ? a.rufnummer || "" : "")}">${nummernFrei(`nummern-frei-${a ? a.nummer : "neu"}`, a && a.rufnummer)}
-          <div class="hint">Leer = nur intern. Zur Auswahl stehen die freien Rufnummern der Leitungen (Feld „Rufnummern“ der Leitung).</div></div>
-        <div><label>Leitung</label><select name="leitung">${wahl(D.leitungen.map(l => [l.id, l.name]), a && a.leitung)}</select></div></div>` : ""}
+      ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer</label>${rufnummerWahl(a)}</div></div>` : ""}
       <div class="row"><div><label>Interne Nummer</label><input name="nummer" required inputmode="numeric" pattern="[1-9][0-9]{1,4}"
           title="2 bis 5 Ziffern" placeholder="${esc(D.kurz_muster || "24")}" value="${esc(a ? a.nummer : "")}" ${a ? "disabled" : ""}>
           ${a ? "" : `<div class="hint">${D.kurz_muster ? `Aus der Rufnummer nach dem Muster ${esc(D.kurz_muster)}.` : "2 bis 5 Ziffern."}</div>`}</div>
@@ -1044,7 +1051,7 @@ async function api(path, opts = {}) {
     } else {
       const b = art === "leitung" ? leitungWerte(f) : { neu: !f.dataset.key, name: f.elements.name ? f.elements.name.value : "" };
       if (art === "anschluss") Object.assign(b, { standort: v("standort"), abgehend: v("abgehend"),
-        ...(f.elements.rufnummer ? { rufnummer: v("rufnummer") && e164(v("rufnummer")), leitung: v("leitung") } : {}) });
+        ...(f.elements.rufnummer ? { rufnummer: v("rufnummer"), leitung: f.elements.rufnummer.selectedOptions[0].dataset.leitung || "" } : {}) });
       if (art === "gruppe") Object.assign(b, { sekunden: v("sekunden"),
         mitglieder: [...f.querySelectorAll("input[name=m]:checked")].map(i => i.value) });
       if (art === "standort") Object.assign(b, { vorwahl: v("vorwahl"), notruf_leitung: v("notruf_leitung") || null,
