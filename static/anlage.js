@@ -229,7 +229,7 @@ async function api(path, opts = {}) {
       <div class="row"><div><label>Standort</label><select name="standort">${wahl(orte().map(s => [s.id, s.name]), a && a.standort)}</select></div>
         <div class="abgehend-wahl" ${a && a.rufnummer ? "hidden" : ""}>${andere.length ? `<label>Nummer nach draußen (ohne eigene Rufnummer)</label><select name="abgehend">${wahl([["", "keine, nur intern und Notruf"],
           ...andere.map(r => [r.e164, `${r.e164} (${leitungName(r.leitung)})`])], a && !a.rufnummer && a.abgehend)}</select>` : ""}</div></div>
-      <label class="check"><input type="checkbox" name="kollegen" ${!a || a.kollegen ? "checked" : ""}> Verfügbarkeit anzeigen</label>
+      <label class="check"><input type="checkbox" name="kollegen" ${!a || a.kollegen !== false ? "checked" : ""}> Verfügbarkeit anzeigen</label>
       <div class="hint">Der Anschluss steht mit seinem Zustand in der Liste „Kollegen“ der Apps und in Jabber. Für Anschlüsse wie eine Haustür ausschalten;
         BLF-Tasten zeigen ihn dann auch nicht mehr an. Anrufe gehen weiter.</div>
       <div class="actions"><button class="primary" type="submit">${a ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
@@ -461,7 +461,7 @@ async function api(path, opts = {}) {
           Nummern ab 5 Stellen ohne 0 am Anfang gelten weiter als Ortsnummer. Nummern mit + und Mobilnummern gehen auch ohne Amts-0.</div></div>
       <table><thead><tr><th>Rufnummer</th><th>Intern</th><th>Name</th>${mehrere ? "<th>Standort</th>" : ""}<th>Geräte</th><th></th></tr></thead><tbody>
       ${D.anschluesse.map(a => `<tr><td class="mono">${[a.rufnummer, ...D.rufnummern.filter(r => r.ziel === a.nummer && r.e164 !== a.rufnummer).map(r => r.e164)]
-        .filter(Boolean).map(n => n === a.rufnummer ? esc(n) : `<span class="muted" title="weitere Rufnummer, klingelt hier">${esc(n)}</span>`).join("<br>")}</td><td class="mono">${esc(a.nummer)}</td><td>${esc(a.name)}${a.kollegen ? "" : '<div class="muted">nicht in „Kollegen“</div>'}</td>
+        .filter(Boolean).map(n => n === a.rufnummer ? esc(n) : `<span class="muted" title="weitere Rufnummer, klingelt hier">${esc(n)}</span>`).join("<br>")}</td><td class="mono">${esc(a.nummer)}</td><td>${esc(a.name)}${a.kollegen !== false ? "" : '<div class="muted">nicht in „Kollegen“</div>'}</td>
         ${mehrere ? `<td>${esc(ort[a.standort])}</td>` : ""}
         <td>${a.geraete.map(g => geraet({ ...g, nummer: a.nummer })).join("") || (a.leitungen.length ? "" : '<span class="muted">noch keins</span>')}
           ${a.leitungen.map(l => `<div class="geraet"><span class="mono">${esc(l.geraet)}</span> <span class="muted">weitere Leitung</span> ${zustand(l.name)}</div>`).join("")}
