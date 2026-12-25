@@ -2,10 +2,11 @@
 // Abgleich der Benutzer mit dem Active Directory. Gibt es nur mit eigenem Passwort (Installation), sonst fehlen
 // Datei und Tab (tabZeigen in anlage.js). Benutzt api, esc, badge, showMsg aus anlage.js und kopieren aus phoneapp.js. Lädt erst beim Öffnen.
 (() => {
-  const kOidc = document.getElementById("oidc-card"), kAd = document.getElementById("ad-card");
+  const kOidc = document.getElementById("oidc-card"), kAd = document.getElementById("ad-card"),
+    kJabber = document.getElementById("jabber-card");
   if (!kOidc || !kAd) return;
   window.tabZeigen("tab-anmeldung");
-  let O = null, A = null, V = null, geladen = false;       // V: angezeigte Vorschau
+  let O = null, A = null, J = null, V = null, geladen = false;       // V: angezeigte Vorschau
   const ART = { neu: ["ok", "neu"], zurueck: ["ok", "wieder da"], umgezogen: ["warn", "neue E-Mail-Adresse"],
                 geaendert: ["neutral", "geändert"], gesperrt: ["bad", "wird gesperrt"] };
   const zeit = (t) => new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
@@ -79,6 +80,25 @@
     vorschauZeigen();
   }
 
+  // Nur mit mindestens einem Jabber-Gerät (Server: jabber_sso.py)
+  function jabberZeigen() {
+    kJabber.hidden = !J.ok || !J.geraete;
+    if (kJabber.hidden) return;
+    kJabber.innerHTML = `<h2>Cisco Jabber: Anmeldeseite, Chat und Kalender <span class="right">${J.sso ? badge("ok", "an") : badge("neutral", "aus")}</span></h2>
+      <div class="body"><div class="hint">Jabber öffnet zum Anmelden eine Seite von Telrise statt eigener Kennwortfelder. Dort gelten das Kennwort
+        aus dem Active Directory und das des Jabber-Geräts, danach geht auch das Telefon. Ohne die Seite kann nur telefonieren, wer in Jabber das
+        Kennwort des Geräts eingibt. Der Schalter gilt für alle Jabber und wirkt bei der nächsten Anmeldung.</div>
+      <div class="hint">${J.pocket_id ? "Die Seite bietet auch Pocket ID an. Mit Passkeys geht das nur, wenn Jabber sie im Browser öffnet, nicht in seinem eigenen Fenster."
+        : "Pocket ID bietet die Seite an, wenn die Anmeldung darüber eingeschaltet ist und Telrise eine öffentliche HTTPS-Adresse hat."}</div>
+      <form><label class="check"><input type="checkbox" name="sso" ${J.sso ? "checked" : ""}> Anmeldeseite einschalten</label>
+        <label class="check"><input type="checkbox" name="chat" ${J.chat ? "checked" : ""}> Chat und Anwesenheit in Jabber einschalten</label>
+        <div class="hint">Nachrichten gehen in denselben Chat wie bei den Telrise-Apps, die Anwesenheit kommt aus der Besetztanzeige. Gruppen und
+          Dateien gibt es nicht.${J.chat_modul ? "" : " Dafür muss im Tab Module der Chat eingeschaltet sein."}</div>
+        <label class="check"><input type="checkbox" name="kalender" ${J.kalender ? "checked" : ""}> Kalender in Jabber für Windows anzeigen</label>
+        <div class="hint">Jabber liest die Termine selbst aus dem klassischen Outlook auf dem Rechner. Ausgeschaltet fehlt der Bereich in Jabber.</div>
+        <div class="msg"></div></form></div>`;
+  }
+
   function vorschauZeigen() {
     const el = document.getElementById("ad-vorschau");
     if (!V) { el.innerHTML = ""; return; }
@@ -100,16 +120,16 @@
   }
 
   async function laden() {
-    const [o, a] = await Promise.all([api("/api/anmeldung/oidc"), api("/api/anmeldung/ad")]);
+    const [o, a, jb] = await Promise.all([api("/api/anmeldung/oidc"), api("/api/anmeldung/ad"), api("/api/anmeldung/jabber")]);
     if (!o.ok || !a.ok) {
       kOidc.innerHTML = `<h2>Anmeldung</h2><div class="empty">${esc(o.error || a.error || "Fehler beim Laden")}</div>`;
       kAd.hidden = true;
       geladen = false;                                     // beim nächsten Öffnen noch einmal versuchen
       return;
     }
-    O = o; A = a;
+    O = o; A = a; J = jb;
     kAd.hidden = false;
-    oidcZeigen(); adZeigen();
+    oidcZeigen(); adZeigen(); jabberZeigen();
   }
 
   function werte(f) {
@@ -156,6 +176,12 @@
     await mit(e.submitter || kAd.querySelector("[type=submit]"), async () => {
       if (await adSpeichern()) meldung(kAd, true, A.an && !A.frei ? "Gespeichert. Der Abgleich beginnt, wenn die Vorschau übernommen ist." : "Gespeichert.");
     });
+  });
+  kJabber.addEventListener("change", async (e) => {
+    const j = await senden("jabber", "PUT", { [e.target.name]: e.target.checked });
+    if (!j.ok) { e.target.checked = J[e.target.name]; meldung(kJabber, false, j.error || "Fehler"); return; }
+    J = j; jabberZeigen();
+    meldung(kJabber, true, "Gespeichert. In Jabber abmelden und neu anmelden.");
   });
   kOidc.addEventListener("click", async (e) => {
     const b = e.target.closest("button[type=button]");

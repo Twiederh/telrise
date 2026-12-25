@@ -12,6 +12,7 @@
     card.id = "firmware-card";
     document.querySelector("main").appendChild(card);
   }
+  // Dateiauswahl ohne accept: macOS graut sonst Pakete aus, geprüft wird auf dem Server
   card.innerHTML = `
     <h2>Telefon-Firmware <span class="count" id="c-fw"></span>
       <span class="right muted" id="fw-free" style="font-weight:400;font-size:12px"></span></h2>
@@ -23,11 +24,10 @@
     <div class="body" style="border-top:1px solid var(--line)">
       <form id="f-fwup">
         <label style="font-weight:600;color:var(--text);font-size:13px;margin-bottom:8px">Firmware hochladen</label>
-        <div class="hint">Das ZIP-Paket von Cisco für Fremdsysteme/CME, z. B. <span class="mono">cmterm-8845_65-sip.14-3-1-0001-136.zip</span>
-          (nicht die <span class="mono">.cop.sha512</span>-Datei für CUCM). Alle Dateien kommen per SCP in den Flash des Routers
+        <div class="hint">Das Paket von Cisco als ZIP, TAR oder COP (<span class="mono">.cop.sgn</span>, <span class="mono">.cop.sha512</span>), z. B. <span class="mono">cmterm-8845_65-sip.14-3-1-0001-136.zip</span>. Alle Dateien kommen per SCP in den Flash des Routers
           und bekommen einen tftp-server-Eintrag. Das dauert einige Minuten; die Seite kann solange offen bleiben oder neu geladen werden.</div>
         <div class="row">
-          <div><input type="file" name="file" accept=".zip" required></div>
+          <div><input type="file" name="file" required></div>
           <div class="actions" style="margin:0"><button type="submit" class="primary small">Hochladen</button></div>
         </div>
         <div id="fw-job" style="margin-top:8px"></div>

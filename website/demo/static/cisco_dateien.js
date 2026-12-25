@@ -55,15 +55,15 @@
     const ed = $("#ckonfig-editor");
     const edOffen = ed && !ed.hidden ? ed : null;
     k.innerHTML = `<h2>Telefon-Konfiguration <span class="count">${liste.length ? `(${liste.length})` : ""}</span></h2>
-      <div class="body"><div class="hint">Die Telefondateien (SEP&lt;MAC&gt;.cnf.xml, ATA…) erzeugt telrise aus den Geräten und ihren Templates. Was mehrere Telefone betrifft, gehört ins Template. Was du hier änderst,
+      <div class="body"><div class="hint">Die Telefondateien (SEP&lt;MAC&gt;.cnf.xml, ATA…) erzeugt telrise aus den Geräten und ihren Telefonvorlagen. Was mehrere Telefone betrifft, gehört in die Telefonvorlage. Was du hier änderst,
         gilt nur für dieses eine Telefon:
         Die Seite merkt es sich als Abweichung (Wert setzen, Element entfernen, Attribut ändern) und schreibt es bei jedem Erzeugen
         wieder hinein. „Felder“ zeigt die Optionen als Text- und Auswahlfelder, „XML“ die ganze Datei. Das Telefon übernimmt eine geänderte Datei erst nach einem Neustart.</div></div>
       <table><thead><tr><th>Datei</th><th>Telefon</th><th>Abweichungen</th><th></th></tr></thead><tbody>
       ${!K ? `<tr><td colspan="4" class="empty">Lädt …</td></tr>` : K.ok === false ? fehlerZeile(4, K.error) :
         liste.map(f => `<tr><td class="mono" style="font-size:12px">${esc(f.datei)}</td>
-          <td>${esc(f.geraet)} <span class="muted mono">${esc(f.nummern.join(", "))} · ${esc(f.typ === "ata" ? "ATA" : f.typ)}</span>${f.template ? `<br><span class="muted">Template ${esc(f.template)}</span>` : ""}</td>
-          <td class="mono" style="font-size:12px">${f.regeln.length ? f.regeln.slice(0, 6).map(esc).join("<br>") + (f.regeln.length > 6 ? `<br><span class="muted">… und ${f.regeln.length - 6} weitere</span>` : "")
+          <td>${esc(f.geraet)} <span class="muted mono">${esc(f.nummern.join(", "))} · ${esc(f.typ === "ata" ? "ATA" : f.typ)}</span>${f.template ? `<br><span class="muted">Telefonvorlage ${esc(f.template)}</span>` : ""}</td>
+          <td style="font-size:13px">${f.regeln.length ? f.regeln.slice(0, 6).map(CISCO_FELDER.regelHtml(f.typ)).join("<br>") + (f.regeln.length > 6 ? `<br><span class="muted">… und ${f.regeln.length - 6} weitere</span>` : "")
             : '<span class="muted">keine</span>'}</td>
           <td><div class="actions"><button class="small" data-ck-edit="${esc(f.datei)}">Bearbeiten</button>
             ${f.regeln.length ? `<button class="small danger" data-ck-reset="${esc(f.datei)}">Abweichungen entfernen</button>` : ""}</div></td></tr>`).join("")
@@ -202,18 +202,35 @@
   }
 
   // ---------------- Sprache der Telefone ----------------
+  // Länder im Paket combined_network -> Kürzel; den Namen in der Sprache der Seite kennt der Browser
+  const LAND = Object.fromEntries(`algeria DZ argentina AR australia AU austria AT bahrain BH belgium BE brazil BR bulgaria BG canada CA chile CL
+    china CN colombia CO croatia HR cyprus CY czech_republic CZ denmark DK egypt EG estonia EE finland FI france FR germany DE ghana GH greece GR
+    hong_kong HK hungary HU iceland IS india IN indonesia ID iraq IQ ireland IE israel IL italy IT japan JP jordan JO kenya KE korea_republic KR
+    kuwait KW latvia LV lebanon LB lithuania LT luxembourg LU malaysia MY mauritania MR mexico MX morocco MA nepal NP netherlands NL new_zealand NZ
+    nigeria NG norway NO oman OM pakistan PK panama PA peru PE philippines PH poland PL portugal PT qatar QA republic_of_montenegro ME
+    republic_of_serbia RS romania RO russian_federation RU saudi_arabia SA singapore SG slovakia SK slovenia SI south_africa ZA spain ES sudan SD
+    sweden SE switzerland CH taiwan TW thailand TH tunisia TN turkey TR turkiye TR ukraine UA united_arab_emirates AE united_kingdom GB
+    venezuela VE vietnam VN yemen YE zimbabwe ZW`.trim().split(/\s+/).reduce((a, x, i, l) => (i % 2 ? a : [...a, [x, l[i + 1]]]), []));
+  function landName(l) {
+    try { if (LAND[l]) return new Intl.DisplayNames([document.documentElement.lang || "de"], { type: "region" }).of(LAND[l]); } catch (e) { /* älterer Browser */ }
+    return l.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+  }
+
   function renderSprache() {
     const k = $("#cisco-sprache-card");
     if (!S) { k.innerHTML = `<h2>Sprache der Telefone</h2><div class="body muted">Lädt …</div>`; return; }
     if (S.ok === false) { k.innerHTML = `<h2>Sprache der Telefone</h2><div class="body bad-text">${esc(S.error || "Fehler")}</div>`; return; }
     const paket = S.auswahl.filter(a => a.installiert);
     k.innerHTML = `<h2>Sprache der Telefone</h2>
-      <div class="body"><div class="hint">Menüs und Texte der Telefone. Die Sprache kommt aus einem Sprachpaket von Cisco für CME
-        (<span class="mono">CME-locale-de_DE-German_Germany-….tar</span>); telrise legt die Dateien im Ordner
-        <span class="mono">SIP_&lt;Sprache&gt;</span> ab und trägt die Sprache in alle Telefondateien ein. Töne (Freizeichen, Besetzt) bleiben deutsch.
-        Englisch ist in den Telefonen eingebaut.</div>
+      <div class="body"><div class="hint">Menüs und Texte der Telefone. Die Sprache kommt aus einem Sprachpaket von Cisco, am besten dem für den CUCM
+        (<span class="mono">po-locale-de_DE-….cop.sha512</span> oder <span class="mono">cm-locale-…</span>). Das für CME (<span class="mono">CME-locale-de_DE-German_Germany-….tar</span>) geht auch, nur nehmen die 79xx neuere davon nicht an; telrise legt die Dateien im Ordner
+        <span class="mono">SIP_&lt;Sprache&gt;</span> ab und trägt die Sprache in alle Telefondateien ein. Englisch ist in den Telefonen eingebaut.
+        Töne (Freizeichen, Besetzt) sind ab Werk deutsch; andere Länder bringt das Paket <span class="mono">cm-locale-combined_network-….cop.sha512</span> mit, hochladen im selben Feld.</div>
         <form id="f-csprache" class="geraet"><div class="row">
           <div><label>Sprache</label><select name="sprache">${S.auswahl.map(a => `<option value="${esc(a.code)}" ${a.code === S.sprache ? "selected" : ""}>${esc(a.code)} ${esc(a.name.replace(/_/g, " "))}${a.eingebaut ? " (eingebaut)" : a.installiert ? "" : " (Paket fehlt)"}</option>`).join("")}</select></div>
+          <div><label>Töne</label><select name="toene"><option value="">Deutschland (eingebaut)</option>${S.toene.laender.map(l => [l, landName(l)]).sort((a, b) => a[1].localeCompare(b[1]))
+            .map(([l, n]) => `<option value="${esc(l)}" ${l === S.toene.land ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+            ${S.toene.paket ? `<div class="hint mono" style="font-size:12px">${esc(S.toene.paket)}</div>` : ""}</div>
           <div><label>&nbsp;</label><label class="check"><input type="checkbox" name="neustart"> Alle Cisco-Telefone neu starten</label></div></div>
           <div class="actions"><button class="primary" type="submit">Übernehmen</button></div><div class="msg"></div></form></div>
       <table><thead><tr><th>Sprache</th><th>Ordner</th><th>Paket</th><th>Dateien</th><th></th></tr></thead><tbody>
@@ -221,7 +238,7 @@
         <td>${esc(a.dateien ?? "")}</td><td>${a.code === S.sprache ? badge("ok", "eingestellt") : `<button class="small danger" data-cs-weg="${esc(a.code)}">Löschen</button>`}</td></tr>`).join("")
         || `<tr><td colspan="5" class="empty">Noch kein Sprachpaket hochgeladen.</td></tr>`}</tbody></table>
       <div class="body" style="border-top:1px solid var(--line)">
-        <form id="f-csprache-hoch" class="geraet"><input type="file" name="file" required accept=".tar">
+        <form id="f-csprache-hoch" class="geraet"><input type="file" name="file" required>
           <label class="check"><input type="checkbox" name="setzen" checked> gleich einstellen</label>
           <label class="check"><input type="checkbox" name="neustart"> Telefone neu starten</label>
           <button class="primary" type="submit">Sprachpaket hochladen</button><div class="msg"></div></form></div>`;
@@ -233,6 +250,7 @@
     if (!F) { k.innerHTML = `<h2>Telefon-Firmware</h2><div class="body muted">Lädt …</div>`; return; }
     if (F.ok === false) { k.innerHTML = `<h2>Telefon-Firmware</h2><div class="body bad-text">${esc(F.error || "Fehler")}</div>`; return; }
     const name = (t) => F.namen[t] || t;
+    // Dateiauswahl ohne accept: macOS graut sonst Pakete aus, geprüft wird auf dem Server
     k.innerHTML = `<h2>Telefon-Firmware <span class="count">(${F.firmware.length})</span></h2>
       <div class="body"><div class="hint">Je Telefontyp eine Firmware. Ein Telefon lädt sie beim nächsten Neustart; ohne zugewiesene Firmware
         behält es seine eigene. Hochladen als ZIP, TAR oder COP (<span class="mono">.cop.sgn</span>) von Cisco oder als einzelne Dateien (<span class="mono">.loads</span> und die darin genannten).
@@ -249,11 +267,19 @@
       ${F.firmware.map(f => `<tr><td class="mono" style="font-size:12px">${esc(f.load)}</td>
         <td>${f.fuer.length ? f.fuer.map(esc).join(", ") : '<span class="muted">unbekannt</span>'}</td>
         <td>${esc(f.dateien)} Dateien, ${esc(groesse(f.groesse))}</td>
-        <td>${f.zugewiesen.length || f.templates.length ? [...f.zugewiesen.map(name), ...f.templates.map(t => `Template ${t}`)].map(esc).join(", ") : '<span class="muted">–</span>'}</td>
+        <td>${f.zugewiesen.length || f.templates.length ? [...f.zugewiesen.map(name), ...f.templates.map(t => `Telefonvorlage ${t}`)].map(esc).join(", ") : '<span class="muted">–</span>'}</td>
         <td>${f.zugewiesen.length || f.templates.length ? "" : `<button class="small danger" data-cf-weg="${esc(f.load)}">Löschen</button>`}</td></tr>`).join("")
         || `<tr><td colspan="5" class="empty">Noch keine Firmware hochgeladen.</td></tr>`}</tbody></table>
+      <div class="body" style="border-top:1px solid var(--line)"><h3>Headsets</h3><div class="hint">Für Cisco-Headsets an den 88xx.
+        Das Telefon holt die Dateien nach einem Neustart und bietet dann an, das Headset zu aktualisieren. Hochladen wie die Telefon-Firmware, z. B.
+        <span class="mono">cmterm-headset….cop.sha512</span> oder das ZIP; ein neues Paket ersetzt das alte.</div></div>
+      <table><thead><tr><th>Headset</th><th>Version</th><th>Datei</th><th></th></tr></thead><tbody>
+      ${F.headsets.map(h => `<tr><td>${esc(h.name)}</td><td class="mono" style="font-size:12px">${esc(h.version)}</td>
+        <td class="mono" style="font-size:12px">${esc(h.datei)}</td><td>${h.groesse == null ? badge("bad", "Datei fehlt") : esc(groesse(h.groesse))}</td></tr>`).join("")
+        || `<tr><td colspan="4" class="empty">Noch keine Headset-Firmware hochgeladen.</td></tr>`}</tbody></table>
+      ${F.headsets.length ? `<div class="body"><button class="small danger" data-chs-weg="1">Headset-Firmware löschen</button></div>` : ""}
       <div class="body" style="border-top:1px solid var(--line)">
-        <form id="f-cfw-hoch" class="geraet"><input type="file" name="datei" required multiple accept=".zip,.tar,.tgz,.gz,.sha512,.loads,.sgn,.zz,.sbn,.sebn,.bin">
+        <form id="f-cfw-hoch" class="geraet"><input type="file" name="datei" required multiple>
           <button class="primary" type="submit">Hochladen</button>
           <span class="hint" style="margin:0">ZIP, TAR, COP oder einzelne Dateien, entpackt höchstens 300 MB. Ein Typ ohne Firmware bekommt die neue gleich zugewiesen.</span>
           <div class="msg"></div></form></div>`;
@@ -322,7 +348,7 @@
       api("/api/cisco").then(j => { if (j.ok) renderVerwalter(j.verwalter || ""); }); }
     laden();
   };
-  addEventListener("cisco-geaendert", () => laden(["konfig", "fw"]));      // Template geändert (cisco_templates.js)
+  addEventListener("cisco-geaendert", () => laden(["konfig", "fw"]));      // Telefonvorlage geändert (cisco_templates.js)
   addEventListener("hashchange", oeffnen);
   oeffnen();
 
@@ -342,12 +368,12 @@
           offen = r;
           f.text.value = r.text; felder.original(r.original); felder.malen(); suchen(false);
           await laden(["konfig"]);
-          showMsg($("#m-ckonfig"), true, r.regeln.length ? `Gespeichert. ${r.regeln.length} Anpassung(en):\n${r.regeln.join("\n")}`
+          showMsg($("#m-ckonfig"), true, r.regeln.length ? `Gespeichert. ${r.regeln.length} Anpassung(en):\n${r.regeln.map(CISCO_FELDER.regelText(r.typ || "")).join("\n")}`
                                                            : "Gespeichert – keine Abweichung von der erzeugten Fassung.");
           return;
         }
       } else if (f.id === "f-csprache") {
-        r = await api("/api/cisco/sprache", { method: "PUT", body: JSON.stringify({ sprache: f.sprache.value, neustart: f.neustart.checked }) });
+        r = await api("/api/cisco/sprache", { method: "PUT", body: JSON.stringify({ sprache: f.sprache.value, toene: f.toene.value, neustart: f.neustart.checked }) });
         if (r.ok) { S = r; renderSprache(); await laden(["konfig"]); showMsg($("#f-csprache .msg"), true, "Übernommen."); return; }
       } else if (f.id === "f-csprache-hoch") {
         const d = new FormData();
@@ -355,7 +381,7 @@
         if (f.setzen.checked) d.append("setzen", "1");
         if (f.neustart.checked) d.append("neustart", "1");
         r = await hochladen("/api/cisco/sprache", d, msg);
-        if (r.ok) { S = r; renderSprache(); await laden(["konfig"]); showMsg($("#f-csprache-hoch .msg"), true, `${r.dateien} Sprachdateien installiert.`); return; }
+        if (r.ok) { S = r; renderSprache(); await laden(["konfig"]); showMsg($("#f-csprache-hoch .msg"), true, r.laender ? `Töne von ${r.laender} Ländern installiert.` : `${r.dateien} Sprachdateien installiert.`); return; }
       } else if (f.id === "f-cfw-hoch") {
         let n = 0;
         for (const datei of f.datei.files) {
@@ -406,6 +432,10 @@
     } else if (d.cfWeg) {
       if (!confirm(`Firmware ${d.cfWeg} mit allen nur von ihr benutzten Dateien löschen?`)) return;
       r = await api(`/api/cisco/firmware-datei/${encodeURIComponent(d.cfWeg)}`, { method: "DELETE" });
+      if (r.ok) { F = r; renderFirmware(); }
+    } else if (d.chsWeg) {
+      if (!confirm("Headset-Firmware löschen? Die Headsets behalten ihre Version.")) return;
+      r = await api("/api/cisco/headset-firmware", { method: "DELETE" });
       if (r.ok) { F = r; renderFirmware(); }
     } else if (d.chWeg) {
       if (!confirm(`Hintergrundbild ${d.chWeg} löschen?`)) return;

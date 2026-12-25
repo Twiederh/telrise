@@ -79,7 +79,7 @@
 <section>
   <div class="wrap">
     <div class="sprung">
-      <a href="#telefonie">Office telephony</a><a href="#apps">Telrise Softphone</a><a href="#tischtelefone">Desk phones</a><a href="#leitungen">Outside lines</a><a href="#dienste">Voicemail, fax, menus, conferences</a><a href="#zusammenarbeit">Collaboration</a><a href="#benutzer">User page</a><a href="#ki">AI receptionist</a><a href="#standorte">Sites and high availability</a><a href="#verwaltung">Installation and administration</a><a href="#sicherheit">Security</a>
+      <a href="#telefonie">Office telephony</a><a href="#apps">Telrise Softphone</a><a href="#tischtelefone">Desk phones</a><a href="#getestet">Tested devices</a><a href="#leitungen">Outside lines</a><a href="#dienste">Voicemail, fax, menus, conferences</a><a href="#zusammenarbeit">Collaboration</a><a href="#benutzer">User page</a><a href="#ki">AI receptionist</a><a href="#standorte">Sites and high availability</a><a href="#verwaltung">Installation and administration</a><a href="#sicherheit">Security</a>
     </div>
 
     <h2 id="telefonie">Office telephony</h2>
@@ -89,6 +89,7 @@
         <li><b>Several devices per extension</b><span>Desk phone, app and laptop ring together; answer wherever you happen to be.</span></li>
         <li><b>A phone number for each extension</b><span>Each extension can have its own external number; the internal number remains as a short number.</span></li>
         <li><b>Pattern for internal numbers</b><span>If you like, the internal number is derived from the last digits of the phone number.</span></li>
+        <li><b>Change the internal number</b><span>Even later: devices, voicemail, groups, keys and forwarding all move along.</span></li>
         <li><b>Ring groups</b><span>One number for the team; all members' phones ring.</span></li>
         <li><b>Dial 0 for an outside line</b><span>If you are used to it from your old phone system, dial 0 first; can be switched off.</span></li>
       </ul></div>
@@ -100,9 +101,16 @@
         <li><b>Conference from a call</b><span>Put calls on hold and dial <span class="mono">*3</span> or tap Conference in the app: everyone on hold is brought together, and key 0 calls in more people.</span></li>
       </ul></div>
       <div class="card"><h3>Call forwarding and permissions</h3><ul>
-        <li><b>Call forwarding</b><span>Immediately, when busy or after a delay – in the web interface, under “My phone” or with a key on the Cisco phone. The destination can be a number, voicemail or the AI assistant.</span></li>
+        <li><b>Call forwarding</b><span>Immediately, when busy or after a delay – in the web interface, on “My phone”, in the apps or with a key on the Cisco phone. The destination can be a number, voicemail or the assistants.</span></li>
         <li><b>Dialing permissions</b><span>Define for each extension whether internal, national or international calls are allowed.</span></li>
         <li><b>Emergency calls always work</b><span>110 and 112 bypass all blocks and limits, using another line if necessary.</span></li>
+      </ul></div>
+      <div class="card"><h3>Assistants (boss and office)</h3><ul>
+        <li><b>People, AI assistant or both</b><span>They take calls for an extension. Each can be switched on and off individually, also in the app.</span></li>
+        <li><b>In turn, with a memory</b><span>Without AI, the people ring one after the other. Anyone who calls again within an hour reaches the same person.</span></li>
+        <li><b>See who the call is for</b><span>The assistant’s phone shows who the caller wanted in front of the caller’s name.</span></li>
+        <li><b>Important callers get straight through</b><span>Selected numbers or, if you like, everyone in the phone book.</span></li>
+        <li><b>The office can adjust it too</b><span>If allowed, assistants change their boss’s settings on their own user page.</span></li>
       </ul></div>
       <div class="card"><h3>Call blocking</h3><ul>
         <li><b>Block list</b><span>Individual numbers, whole ranges such as <span class="mono">0900*</span> or addresses; blocked callers hear a busy tone.</span></li>
@@ -148,6 +156,7 @@
       </ul></div>
       <div class="card"><h3>Everyday use</h3><ul>
         <li><b>Call history, voicemail, recordings</b><span>Listen to everything and call back directly in the app.</span></li>
+        <li><b>Call forwarding in the app</b><span>At the top of the call list: always or after a delay, to voicemail, the assistants or a number. Always in step with the user page.</span></li>
         <li><b>Colleagues</b><span>See who is on the phone, whose phone is ringing or who is in a meeting.</span></li>
         <li><b>Chat</b><span>Short messages to colleagues, without a third-party messenger.</span></li>
         <li><b>Call addresses</b><span>Dial destinations such as <span class="mono">name@company.com</span> directly, for example Webex rooms.</span></li>
@@ -175,18 +184,19 @@
     <h2 id="tischtelefone">Desk phones</h2>
     <p class="lead">Cisco phones are provisioned automatically; other SIP phones and DECT base stations register in the usual way.</p>
     <div class="merkmale">
-      <div class="card"><h3>Cisco 88xx, 69xx, 8945, 99xx, ATA 191/192</h3><ul>
+      <div class="card"><h3>Cisco 88xx, 79xx, 69xx, 8945, 99xx, ATA 191/192</h3><ul>
         <li><b>Detected automatically</b><span>A new phone on the network appears in the web interface and is added with one click.</span></li>
         <li><b>Add in advance</b><span>Create phones by MAC address before they are connected; when replacing a phone, the new MAC address is all you need.</span></li>
         <li><b>Scan the barcode</b><span>The administrator's iPhone reads the MAC address from the label and sends it straight to the form.</span></li>
-        <li><b>Provisioning</b><span>Phone configuration, firmware, language pack and German tones are delivered by the phone system over TFTP/HTTP.</span></li>
+        <li><b>Provisioning</b><span>The configuration file, firmware, language pack and tones come from the phone system via TFTP/HTTP. German tones are included, other countries can be uploaded.</span></li>
         <li><b>Multiple lines</b><span>Up to five numbers on an 88xx.</span></li>
         <li><b>Restart from the web interface</b><span>Changes take effect without a walk to the phone.</span></li>
         <li><b>Key expansion modules</b><span>Additional keys for colleagues and speed dials on Cisco 8851, 8861 and 8865.</span></li>
+        <li><b>Headset firmware</b><span>Updates Cisco headsets through the phone.</span></li>
         <li><b>Protected administrator settings</b><span>One shared password for the settings on all Cisco phones.</span></li>
       </ul></div>
       <div class="card"><h3>Keys and display</h3><ul>
-        <li><b>Templates</b><span>Define settings, softkeys and key assignments once and apply them to many phones.</span></li>
+        <li><b>Templates</b><span>Define settings, softkeys and key layout once and assign them to many phones. Speed dials are kept when the template changes.</span></li>
         <li><b>BLF keys</b><span>Light up when a colleague is on the phone; pressing the key while it rings picks up the call.</span></li>
         <li><b>Line status</b><span>Shows calls on other devices with the same number; “Resume” takes them over.</span></li>
         <li><b>Backgrounds and ringtones</b><span>Upload your own images and sounds; the phone system converts them to the right format.</span></li>
@@ -197,12 +207,37 @@
         <li><b>Message lamp</b><span>Lights up when there is new voicemail.</span></li>
         <li><b>Encryption</b><span>TLS and SRTP per phone (88xx) with one click, using the phone system's own certificate.</span></li>
       </ul></div>
+      <div class="card"><h3>Cisco Jabber (Mac and Windows)</h3><ul>
+        <li><b>Phone and video</b><span>Jabber signs in as another device on the extension, without a Cisco server.</span></li>
+        <li><b>Directory and voicemail</b><span>Search for colleagues, listen to and delete messages in Jabber.</span></li>
+        <li><b>Chat and presence</b><span>The same chat as in the Telrise apps; the status comes from calls and the calendar.</span></li>
+        <li><b>Sign-in</b><span>With the Active Directory password or, on the Mac, with a passkey via Pocket ID.</span></li>
+      </ul></div>
       <div class="card"><h3>Other devices</h3><ul>
         <li><b>Any SIP phone</b><span>For example Gigaset DECT base stations with handsets.</span></li>
         <li><b>Fritz!Box</b><span>As a phone or as a line at a site.</span></li>
         <li><b>Dial plan</b><span>Cisco phones dial internal numbers and emergency numbers immediately, with no waiting time.</span></li>
       </ul></div>
     </div>
+    <h3 id="getestet" style="margin:32px 0 6px;font-size:20px">Tested on real devices</h3>
+    <p class="lead" style="margin-bottom:16px">These devices have been registered on a Telrise system and tried out.</p>
+    <table>
+      <thead><tr><th>Device</th><th>Firmware</th><th>Tested with</th></tr></thead>
+      <tbody>
+        <tr><td><b>Cisco 8845</b></td><td class="mono">14.4.1</td><td>Audio and video, several lines</td></tr>
+        <tr><td><b>Cisco 8851</b></td><td class="mono">14.4.1</td><td>Audio</td></tr>
+        <tr><td><b>Cisco 8865</b></td><td class="mono">14.4.1</td><td>Audio and video, also with the BEKEM key expansion module</td></tr>
+        <tr><td><b>Cisco 8945</b></td><td class="mono">9.4.2</td><td>Audio and video</td></tr>
+        <tr><td><b>Cisco 7965G</b></td><td class="mono">9.4.2</td><td>One line, language pack</td></tr>
+        <tr><td><b>Cisco 6901</b></td><td class="mono">9.3.1</td><td>Audio</td></tr>
+        <tr><td><b>Cisco ATA 192</b></td><td class="mono">–</td><td>Analogue phones on both ports</td></tr>
+        <tr><td><b>Cisco Webex Board 55</b></td><td class="mono">CE 11.23</td><td>Audio and video, registered as a phone</td></tr>
+        <tr><td><b>Cisco Jabber</b></td><td class="mono">–</td><td>Tested on the Mac; on Windows, directory and chat</td></tr>
+        <tr><td><b>Gigaset N610 IP PRO</b></td><td class="mono">2.71</td><td>DECT base with handsets</td></tr>
+        <tr><td><b>Grandstream GDS3727</b></td><td class="mono">1.0.3</td><td>Door station, registered as a phone</td></tr>
+      </tbody>
+    </table>
+    <p class="hinweis">Cisco 8811, 8841, 8861, 7942, 7945, 7962, 7975, 6911, 6921, 6941, 6945, 6961, 9951, 9971 and ATA 191 can be set up as well, but have not yet been tested on real devices.</p>
   </div>
 </section>
 
@@ -238,6 +273,7 @@
       <div class="card"><h3>Voicemail</h3><ul>
         <li><b>A mailbox for each extension</b><span>Check it with <span class="mono">*98</span> from any phone, with an adjustable PIN.</span></li>
         <li><b>Listen anywhere</b><span>As an email attachment, in the app and on the phone.</span></li>
+        <li><b>Video voicemail</b><span>Anyone calling with video leaves a video message. If you like, they first see your own video greeting.</span></li>
         <li><b>High-quality announcements</b><span>German announcement set in HD quality.</span></li>
         <li><b>Greeting in an AI voice</b><span>If you like, a natural voice speaks the greeting and menu in German or English, with a sample in the web interface.</span></li>
         <li><b>Custom text for each mailbox</b><span>Type in a text, for example with your business hours; without one, the greeting states the name. If you prefer to record it yourself, do so on the phone. The text is read out via Google (your own Gemini key is required).</span></li>
@@ -246,6 +282,7 @@
         <li><b>Fax numbers</b><span>Incoming faxes arrive as PDF by email.</span></li>
         <li><b>Send faxes</b><span>Upload a PDF, enter the number, done.</span></li>
         <li><b>Print instead of upload</b><span>Fax from any program on Mac and Windows with the printer “Telrise Fax”.</span></li>
+        <li><b>Fax API for programs</b><span>Your own programs or the DR-Scan scanner app for the Mac fax PDF files with a key per user.</span></li>
         <li><b>T.38</b><span>With fallback to G.711 if the provider does not support T.38.</span></li>
       </ul></div>
       <div class="card"><h3>Voice menus</h3><ul>
@@ -274,6 +311,7 @@
         <li><b>Choose room and time</b><span>Enter a meeting in a room for audio or video conferences, in the Reservations tab or on the user page.</span></li>
         <li><b>Invitation as a calendar entry</b><span>Meeting with dial-in links to send out (ICS), suitable for any calendar.</span></li>
         <li><b>Directly in Apple Calendar</b><span>With the Mac app, the rooms can be selected in Calendar under “Video Call”.</span></li>
+        <li><b>Directly in Outlook</b><span>The add-in puts the room or Jitsi meeting into the appointment, in the new and the classic Outlook.</span></li>
         <li><b>The conference calls you</b><span>At the start, the registered numbers ring, including mobile phones; press 1 to join.</span></li>
         <li><b>Follows your calendar</b><span>If the meeting is in the connected calendar of an extension, the phone system can call it automatically, even if the meeting has been moved.</span></li>
       </ul></div>
@@ -301,6 +339,7 @@
         <li><b>Five states</b><span>Available, ringing, on a call, on hold, in a meeting.</span></li>
         <li><b>Calendar</b><span>Appointments from ICS, CalDAV or iCloud; the contents of appointments are not stored.</span></li>
         <li><b>You decide</b><span>Make yourself invisible, hide entries and sort the list.</span></li>
+        <li><b>Can be switched off per extension</b><span>The administrator hides extensions such as the door station from the list of colleagues.</span></li>
       </ul></div>
       <div class="card"><h3>Chat</h3><ul>
         <li><b>Messages between extensions</b><span>In all apps; read on one device means read on all of them.</span></li>
@@ -312,6 +351,7 @@
         <li><b>My phone</b><span>Each user sets up their own forwarding, voicemail, speed dials and fax (<a href="#benutzer">see below</a>).</span></li>
         <li><b>Active Directory</b><span>Users and phone numbers come in via LDAP; people who have left are locked out.</span></li>
         <li><b>Pocket ID</b><span>Sign in with a passkey via OpenID Connect.</span></li>
+        <li><b>User templates</b><span>Define which features the user page shows, for everyone or per user.</span></li>
       </ul></div>
     </div>
   </div>
@@ -323,9 +363,10 @@
     <p class="lead">Each user signs in to the web interface and sets up their own extensions – without the administrator.</p>
     <div class="merkmale">
       <div class="card"><h3>Availability</h3><ul>
-        <li><b>Call forwarding</b><span>Immediately, when busy or when nobody answers – to a number, a colleague from the phone book or voicemail.</span></li>
+        <li><b>Call forwarding</b><span>Immediately, when busy or when nobody answers – to a number, a colleague from the phone book, the assistants or voicemail.</span></li>
         <li><b>Presence</b><span>Make yourself invisible; others then see “unknown”, and calling you still works.</span></li>
         <li><b>Connect calendars</b><span>Add your own calendars (ICS, CalDAV, iCloud, Microsoft 365) so that colleagues can see “in a meeting”.</span></li>
+        <li><b>Set up your assistants</b><span>Decide who takes your calls and who always gets straight through, with your own greeting for the AI assistant.</span></li>
       </ul></div>
       <div class="card"><h3>Voicemail</h3><ul>
         <li><b>Listen to and delete messages</b><span>Directly in the browser, including all mailboxes of your own numbers.</span></li>
@@ -379,7 +420,8 @@
       <div class="card"><h3>Site proxy</h3><ul>
         <li><b>Branch offices</b><span>Phones and the Fritz!Box at a second site connect to the main office over WireGuard.</span></li>
         <li><b>Easy to pair</b><span>Generate a code in the web interface, run one command on site.</span></li>
-        <li><b>Emergency operation</b><span>Without the tunnel, internal calls keep working and emergency calls use the local line.</span></li>
+        <li><b>Emergency operation</b><span>Without the tunnel, internal calls keep working. Calls go out and come in over the local line, including emergency calls.</span></li>
+        <li><b>Cisco phones on site</b><span>The proxy provisions them itself, even while the main site is unreachable.</span></li>
       </ul></div>
       <div class="card"><h3>Proxy with a static IP</h3><ul>
         <li><b>On a virtual server or in the DMZ</b><span>The proxy accepts lines and apps on the go, while the phone system itself stays protected on the internal network.</span></li>
@@ -393,6 +435,7 @@
         <li><b>Takeover</b><span>In under a minute in case of failure or during an update.</span></li>
         <li><b>No split brain</b><span>The proxy acts as a third party and decides which server is active.</span></li>
         <li><b>Devices know both</b><span>Apps and Cisco phones register with both servers.</span></li>
+        <li><b>Back by themselves</b><span>Once the main server is back, the phones return to it.</span></li>
       </ul></div>
     </div>
   </div>
@@ -415,6 +458,7 @@
         <li><b>Low disk space warning</b><span>Email to the administrator before storage runs out.</span></li>
         <li><b>Modules</b><span>Whatever you do not need can be switched off.</span></li>
         <li><b>No configuration files</b><span>All settings are in the web interface.</span></li>
+        <li><b>German and English</b><span>Web interface, e-mails, apps and pages on the phone in both languages.</span></li>
         <li><b>Search in the web interface</b><span>Enter a keyword, such as “international” or “ringtone”, and jump straight to the setting.</span></li>
       </ul></div>
       <div class="card"><h3>Built-in MCP server</h3><ul>

@@ -80,7 +80,7 @@
 <section>
   <div class="wrap">
     <div class="sprung">
-      <a href="#telefonie">Telefonie im Büro</a><a href="#apps">Telrise Softphone</a><a href="#tischtelefone">Tischtelefone</a><a href="#leitungen">Leitungen nach draußen</a><a href="#dienste">Voicemail, Fax, Menüs, Konferenzen</a><a href="#zusammenarbeit">Zusammenarbeit</a><a href="#benutzer">Benutzerseite</a><a href="#ki">KI-Empfang</a><a href="#standorte">Standorte und Ausfallsicherheit</a><a href="#verwaltung">Installation und Verwaltung</a><a href="#sicherheit">Sicherheit</a>
+      <a href="#telefonie">Telefonie im Büro</a><a href="#apps">Telrise Softphone</a><a href="#tischtelefone">Tischtelefone</a><a href="#getestet">Getestete Geräte</a><a href="#leitungen">Leitungen nach draußen</a><a href="#dienste">Voicemail, Fax, Menüs, Konferenzen</a><a href="#zusammenarbeit">Zusammenarbeit</a><a href="#benutzer">Benutzerseite</a><a href="#ki">KI-Empfang</a><a href="#standorte">Standorte und Ausfallsicherheit</a><a href="#verwaltung">Installation und Verwaltung</a><a href="#sicherheit">Sicherheit</a>
     </div>
 
     <h2 id="telefonie">Telefonie im Büro</h2>
@@ -90,6 +90,7 @@
         <li><b>Mehrere Geräte je Anschluss</b><span>Tischtelefon, App und Laptop klingeln gemeinsam; abgenommen wird, wo man gerade ist.</span></li>
         <li><b>Eigene Rufnummer je Anschluss</b><span>Jeder Anschluss kann eine Durchwahl nach außen haben, die interne Nummer bleibt als Kurzwahl.</span></li>
         <li><b>Muster für interne Nummern</b><span>Die interne Nummer ergibt sich auf Wunsch aus den letzten Ziffern der Rufnummer.</span></li>
+        <li><b>Interne Nummer ändern</b><span>Auch nachträglich: Geräte, Voicemail, Gruppen, Tasten und Umleitungen ziehen mit um.</span></li>
         <li><b>Rufgruppen</b><span>Eine Nummer für das Team, es klingelt bei allen Mitgliedern.</span></li>
         <li><b>Amtsholung mit 0</b><span>Wer es von der alten Anlage gewohnt ist, wählt mit 0 vorweg; abschaltbar.</span></li>
       </ul></div>
@@ -101,9 +102,16 @@
         <li><b>Konferenz aus dem Gespräch</b><span>Gespräche halten und <span class="mono">*3</span> wählen oder in der App auf Konferenz tippen: Alle Gehaltenen kommen zusammen, mit der Taste 0 ruft man weitere dazu.</span></li>
       </ul></div>
       <div class="card"><h3>Rufumleitung und Rechte</h3><ul>
-        <li><b>Rufumleitung</b><span>Sofort, bei besetzt oder nach Zeit – in der Oberfläche, auf „Mein Telefon“ oder per Taste am Cisco-Telefon. Ziel kann eine Nummer, die Voicemail oder der KI-Assistent sein.</span></li>
+        <li><b>Rufumleitung</b><span>Sofort, bei besetzt oder nach Zeit – in der Oberfläche, auf „Mein Telefon“, in den Apps oder per Taste am Cisco-Telefon. Ziel kann eine Nummer, die Voicemail oder die Assistenz sein.</span></li>
         <li><b>Wahlberechtigungen</b><span>Je Anschluss festlegen, ob intern, national oder auch ins Ausland gewählt werden darf.</span></li>
         <li><b>Notruf immer</b><span>110 und 112 gehen an allen Sperren und Grenzen vorbei, notfalls über eine andere Leitung.</span></li>
+      </ul></div>
+      <div class="card"><h3>Assistenz (Chef und Sekretariat)</h3><ul>
+        <li><b>Personen, KI-Assistent oder beide</b><span>Sie nehmen Anrufe für einen Anschluss an. Jeder lässt sich einzeln ein- und ausschalten, auch in der App.</span></li>
+        <li><b>Reihum mit Gedächtnis</b><span>Ohne KI klingeln die Personen nacheinander. Wer innerhalb einer Stunde wieder anruft, kommt zur gleichen Person.</span></li>
+        <li><b>Sehen, für wen der Anruf ist</b><span>Am Telefon der Assistenz steht vor dem Anrufer, wen er sprechen wollte.</span></li>
+        <li><b>Wichtige Anrufer kommen direkt durch</b><span>Ausgewählte Nummern oder auf Wunsch alle aus dem Telefonbuch.</span></li>
+        <li><b>Das Sekretariat darf mit einstellen</b><span>Auf Wunsch ändern Assistenten die Assistenz ihres Chefs auf der eigenen Benutzerseite.</span></li>
       </ul></div>
       <div class="card"><h3>Anrufer sperren</h3><ul>
         <li><b>Sperrliste</b><span>Einzelne Rufnummern, ganze Bereiche wie <span class="mono">0900*</span> oder Adressen; Gesperrte hören „besetzt“.</span></li>
@@ -149,6 +157,7 @@
       </ul></div>
       <div class="card"><h3>Im Alltag</h3><ul>
         <li><b>Anrufliste, Voicemail, Aufnahmen</b><span>Alles direkt in der App anhören und zurückrufen.</span></li>
+        <li><b>Rufumleitung in der App</b><span>Oben bei den Anrufen: immer oder nach Zeit, an Sprachbox, Assistenz oder eine Rufnummer. Immer derselbe Stand wie auf der Benutzerseite.</span></li>
         <li><b>Kollegen</b><span>Sehen, wer gerade telefoniert, klingelt oder im Termin ist.</span></li>
         <li><b>Chat</b><span>Kurze Nachrichten an Kollegen, ohne Messenger eines Dritten.</span></li>
         <li><b>Adressen anrufen</b><span>Ziele wie <span class="mono">name@firma.de</span> direkt wählen, zum Beispiel Webex-Räume.</span></li>
@@ -176,18 +185,19 @@
     <h2 id="tischtelefone">Tischtelefone</h2>
     <p class="lead">Cisco-Telefone werden automatisch bereitgestellt, andere SIP-Telefone und DECT-Basen melden sich normal an.</p>
     <div class="merkmale">
-      <div class="card"><h3>Cisco 88xx, 69xx, 8945, 99xx, ATA 191/192</h3><ul>
+      <div class="card"><h3>Cisco 88xx, 79xx, 69xx, 8945, 99xx, ATA 191/192</h3><ul>
         <li><b>Automatisch erkannt</b><span>Ein neues Telefon im Netz erscheint in der Oberfläche und wird mit einem Klick angelegt.</span></li>
         <li><b>Vorab eintragen</b><span>Telefone mit MAC-Adresse schon anlegen, bevor sie angeschlossen sind; beim Austausch genügt die neue MAC-Adresse.</span></li>
         <li><b>Barcode scannen</b><span>Die MAC-Adresse vom Etikett liest das iPhone des Administrators ein und schickt sie direkt ins Formular.</span></li>
-        <li><b>Bereitstellung</b><span>Telefondatei, Firmware, Sprachpaket und deutsche Töne kommen per TFTP/HTTP von der Anlage.</span></li>
+        <li><b>Bereitstellung</b><span>Telefondatei, Firmware, Sprachpaket und Töne kommen per TFTP/HTTP von der Anlage. Deutsche Töne sind dabei, andere Länder lassen sich hochladen.</span></li>
         <li><b>Mehrere Leitungen</b><span>Bis zu fünf Nummern auf einem 88xx.</span></li>
         <li><b>Neustart aus der Oberfläche</b><span>Änderungen wirken, ohne zum Telefon zu gehen.</span></li>
         <li><b>Beistellmodule</b><span>Zusätzliche Tasten für Kollegen und Kurzwahlen an Cisco 8851, 8861 und 8865.</span></li>
+        <li><b>Headset-Firmware</b><span>Aktualisiert Cisco-Headsets über das Telefon.</span></li>
         <li><b>Verwaltereinstellungen geschützt</b><span>Ein gemeinsames Kennwort für die Einstellungen an allen Cisco-Telefonen.</span></li>
       </ul></div>
       <div class="card"><h3>Tasten und Anzeige</h3><ul>
-        <li><b>Templates</b><span>Einstellungen, Softkeys und Tastenbelegung einmal festlegen und vielen Telefonen zuweisen.</span></li>
+        <li><b>Vorlagen</b><span>Einstellungen, Softkeys und Tastenbelegung einmal festlegen und vielen Telefonen zuweisen. Kurzwahlen bleiben beim Wechsel der Vorlage erhalten.</span></li>
         <li><b>BLF-Tasten</b><span>Leuchten, wenn der Kollege telefoniert; Drücken beim Klingeln holt den Anruf heran.</span></li>
         <li><b>Leitungsanzeige</b><span>Zeigt Gespräche der anderen Geräte derselben Nummer; „Forts.“ übernimmt sie.</span></li>
         <li><b>Hintergründe und Klingeltöne</b><span>Eigene Bilder und Töne hochladen, die Anlage rechnet sie passend um.</span></li>
@@ -198,12 +208,37 @@
         <li><b>Nachrichtenlampe</b><span>Leuchtet bei neuer Voicemail.</span></li>
         <li><b>Verschlüsselung</b><span>TLS und SRTP je Telefon (88xx) mit einem Klick, mit eigenem Zertifikat der Anlage.</span></li>
       </ul></div>
+      <div class="card"><h3>Cisco Jabber (Mac und Windows)</h3><ul>
+        <li><b>Telefon und Video</b><span>Jabber meldet sich als weiteres Gerät am Anschluss an, ohne Cisco-Server.</span></li>
+        <li><b>Verzeichnis und Voicemail</b><span>Kollegen suchen, Nachrichten in Jabber anhören und löschen.</span></li>
+        <li><b>Chat und Anwesenheit</b><span>Derselbe Chat wie in den Telrise-Apps; der Status kommt aus Gesprächen und Kalender.</span></li>
+        <li><b>Anmeldung</b><span>Mit dem Kennwort aus dem Active Directory oder, auf dem Mac, per Passkey über Pocket ID.</span></li>
+      </ul></div>
       <div class="card"><h3>Andere Geräte</h3><ul>
         <li><b>Beliebige SIP-Telefone</b><span>Zum Beispiel Gigaset-DECT-Basen mit Mobilteilen.</span></li>
         <li><b>Fritz!Box</b><span>Als Telefon oder als Leitung an einem Standort.</span></li>
         <li><b>Wählplan</b><span>Cisco-Telefone wählen interne Nummern und den Notruf sofort, ohne Wartezeit.</span></li>
       </ul></div>
     </div>
+    <h3 id="getestet" style="margin:32px 0 6px;font-size:20px">Am echten Gerät getestet</h3>
+    <p class="lead" style="margin-bottom:16px">Diese Geräte sind an einer Telrise-Anlage angemeldet und ausprobiert.</p>
+    <table>
+      <thead><tr><th>Gerät</th><th>Firmware</th><th>Getestet mit</th></tr></thead>
+      <tbody>
+        <tr><td><b>Cisco 8845</b></td><td class="mono">14.4.1</td><td>Ton und Video, mehrere Leitungen</td></tr>
+        <tr><td><b>Cisco 8851</b></td><td class="mono">14.4.1</td><td>Ton</td></tr>
+        <tr><td><b>Cisco 8865</b></td><td class="mono">14.4.1</td><td>Ton und Video, auch mit Beistellmodul BEKEM</td></tr>
+        <tr><td><b>Cisco 8945</b></td><td class="mono">9.4.2</td><td>Ton und Video</td></tr>
+        <tr><td><b>Cisco 7965G</b></td><td class="mono">9.4.2</td><td>Eine Leitung, Sprachpaket</td></tr>
+        <tr><td><b>Cisco 6901</b></td><td class="mono">9.3.1</td><td>Ton</td></tr>
+        <tr><td><b>Cisco ATA 192</b></td><td class="mono">–</td><td>Analoge Telefone an beiden Ports</td></tr>
+        <tr><td><b>Cisco Webex Board 55</b></td><td class="mono">CE 11.23</td><td>Ton und Video, als Telefon angemeldet</td></tr>
+        <tr><td><b>Cisco Jabber</b></td><td class="mono">–</td><td>Auf dem Mac geprüft, unter Windows Verzeichnis und Chat</td></tr>
+        <tr><td><b>Gigaset N610 IP PRO</b></td><td class="mono">2.71</td><td>DECT-Basis mit Mobilteilen</td></tr>
+        <tr><td><b>Grandstream GDS3727</b></td><td class="mono">1.0.3</td><td>Türklingel, als Telefon angemeldet</td></tr>
+      </tbody>
+    </table>
+    <p class="hinweis">Einrichten lassen sich auch Cisco 8811, 8841, 8861, 7942, 7945, 7962, 7975, 6911, 6921, 6941, 6945, 6961, 9951, 9971 und ATA 191; am echten Gerät sind diese noch nicht geprüft.</p>
   </div>
 </section>
 
@@ -239,6 +274,7 @@
       <div class="card"><h3>Voicemail</h3><ul>
         <li><b>Postfach je Anschluss</b><span>Abfrage mit <span class="mono">*98</span> von jedem Telefon, PIN einstellbar.</span></li>
         <li><b>Überall abhören</b><span>Als Mail mit Anhang, in der App und am Telefon.</span></li>
+        <li><b>Video-Voicemail</b><span>Wer mit Bild anruft, hinterlässt eine Videonachricht. Auf Wunsch sieht er vorher eine eigene Video-Begrüßung.</span></li>
         <li><b>Gute Ansagen</b><span>Deutscher Ansagensatz in HD-Qualität.</span></li>
         <li><b>Begrüßung mit KI-Stimme</b><span>Auf Wunsch spricht eine natürliche Stimme Begrüßung und Menü, auf Deutsch oder Englisch, mit Hörprobe in der Oberfläche.</span></li>
         <li><b>Eigener Text je Postfach</b><span>Text eintippen, zum Beispiel mit Geschäftszeiten; ohne Text nennt die Begrüßung den Namen. Wer lieber selbst aufnimmt, macht das am Telefon. Vorgelesen wird über Google (eigener Gemini-Schlüssel nötig).</span></li>
@@ -247,6 +283,7 @@
         <li><b>Faxnummern</b><span>Eingehende Faxe kommen als PDF per Mail.</span></li>
         <li><b>Fax senden</b><span>PDF hochladen, Nummer eingeben, fertig.</span></li>
         <li><b>Drucken statt hochladen</b><span>Mit dem Drucker „Telrise Fax“ aus jedem Programm auf Mac und Windows faxen.</span></li>
+        <li><b>Fax-API für Programme</b><span>Eigene Programme oder die Scanner-App DR-Scan für den Mac faxen PDF-Dateien mit einem Schlüssel je Benutzer.</span></li>
         <li><b>T.38</b><span>Mit Rückfall auf G.711, wenn der Anbieter T.38 nicht kann.</span></li>
       </ul></div>
       <div class="card"><h3>Ansagemenüs</h3><ul>
@@ -275,6 +312,7 @@
         <li><b>Raum und Zeit festlegen</b><span>Termin in einem Raum für Audio- oder Videokonferenzen eintragen, im Tab Reservierungen oder auf der Benutzerseite.</span></li>
         <li><b>Einladung als Kalendereintrag</b><span>Termin mit Einwahl-Links zum Verschicken (ICS), passend für jeden Kalender.</span></li>
         <li><b>Direkt im Apple-Kalender</b><span>Mit der Mac-App stehen die Räume im Kalender unter „Videoanruf“ zur Auswahl.</span></li>
+        <li><b>Direkt in Outlook</b><span>Das Add-in trägt Raum oder Jitsi-Meeting in den Termin ein, im neuen und im klassischen Outlook.</span></li>
         <li><b>Die Konferenz ruft an</b><span>Zum Beginn klingelt es bei den eingetragenen Nummern, auch auf dem Handy; mit der Taste 1 ist man dabei.</span></li>
         <li><b>Folgt dem Kalender</b><span>Steht der Termin im verbundenen Kalender eines Anschlusses, ruft die Anlage ihn auf Wunsch von selbst an, auch wenn der Termin verschoben wurde.</span></li>
       </ul></div>
@@ -302,6 +340,7 @@
         <li><b>Fünf Zustände</b><span>Frei, klingelt, spricht, gehalten, im Termin.</span></li>
         <li><b>Kalender</b><span>Termine aus ICS, CalDAV oder iCloud; Inhalte der Termine werden nicht gespeichert.</span></li>
         <li><b>Selbst bestimmen</b><span>Unsichtbar schalten, Liste ausblenden und ordnen.</span></li>
+        <li><b>Je Anschluss abschaltbar</b><span>Der Administrator blendet Anschlüsse wie die Türklingel in der Liste der Kollegen aus.</span></li>
       </ul></div>
       <div class="card"><h3>Chat</h3><ul>
         <li><b>Nachrichten zwischen Anschlüssen</b><span>In allen Apps, gelesen auf einem Gerät heißt gelesen auf allen.</span></li>
@@ -313,6 +352,7 @@
         <li><b>Mein Telefon</b><span>Jeder Benutzer richtet Umleitung, Voicemail, Kurzwahlen und Fax selbst ein (<a href="#benutzer">siehe unten</a>).</span></li>
         <li><b>Active Directory</b><span>Benutzer und Telefonnummern kommen per LDAP, ausgeschiedene werden gesperrt.</span></li>
         <li><b>Pocket ID</b><span>Anmeldung mit Passkey über OpenID Connect.</span></li>
+        <li><b>Benutzervorlagen</b><span>Legen fest, welche Funktionen die Benutzerseite zeigt, für alle oder je Benutzer.</span></li>
       </ul></div>
     </div>
   </div>
@@ -324,9 +364,10 @@
     <p class="lead">Jeder Benutzer meldet sich an der Weboberfläche an und richtet seine Anschlüsse selbst ein – ohne den Administrator.</p>
     <div class="merkmale">
       <div class="card"><h3>Erreichbarkeit</h3><ul>
-        <li><b>Rufumleitung</b><span>Sofort, wenn besetzt oder wenn niemand abnimmt – an eine Nummer, einen Kollegen aus dem Telefonbuch oder die Voicemail.</span></li>
+        <li><b>Rufumleitung</b><span>Sofort, wenn besetzt oder wenn niemand abnimmt – an eine Nummer, einen Kollegen aus dem Telefonbuch, die Assistenz oder die Voicemail.</span></li>
         <li><b>Besetztanzeige</b><span>Selbst unsichtbar schalten; andere sehen dann „unbekannt“, anrufen geht weiter.</span></li>
         <li><b>Kalender verbinden</b><span>Eigene Kalender (ICS, CalDAV, iCloud, Microsoft 365) eintragen, damit Kollegen „im Termin“ sehen.</span></li>
+        <li><b>Assistenz einstellen</b><span>Festlegen, wer die eigenen Anrufe annimmt und wer immer direkt durchkommt, mit eigener Begrüßung für den KI-Assistenten.</span></li>
       </ul></div>
       <div class="card"><h3>Voicemail</h3><ul>
         <li><b>Nachrichten anhören und löschen</b><span>Direkt im Browser, auch alle Postfächer der eigenen Nummern.</span></li>
@@ -380,7 +421,8 @@
       <div class="card"><h3>Standort-Proxy</h3><ul>
         <li><b>Zweigstellen</b><span>Telefone und Fritz!Box eines zweiten Standorts über WireGuard an der Zentrale.</span></li>
         <li><b>Einfach gekoppelt</b><span>Code in der Oberfläche erzeugen, ein Befehl vor Ort.</span></li>
-        <li><b>Notbetrieb</b><span>Ohne Tunnel wird intern weiter telefoniert, der Notruf geht über die Leitung vor Ort.</span></li>
+        <li><b>Notbetrieb</b><span>Ohne Tunnel wird intern weiter telefoniert. Über die Leitung vor Ort gehen Anrufe hinaus und herein, auch der Notruf.</span></li>
+        <li><b>Cisco-Telefone vor Ort</b><span>Der Proxy stellt sie selbst bereit, auch wenn die Zentrale gerade nicht erreichbar ist.</span></li>
       </ul></div>
       <div class="card"><h3>Proxy mit fester IP</h3><ul>
         <li><b>Auf einem virtuellen Server oder in der DMZ</b><span>Der Proxy nimmt Leitungen und Apps von unterwegs an, die Anlage selbst steht geschützt im internen Netz.</span></li>
@@ -394,6 +436,7 @@
         <li><b>Übernahme</b><span>Bei Ausfall oder Update in unter einer Minute.</span></li>
         <li><b>Kein doppelter Betrieb</b><span>Der Proxy entscheidet als dritte Stelle, welcher Server aktiv ist.</span></li>
         <li><b>Geräte kennen beide</b><span>Apps und Cisco-Telefone melden sich an beiden Servern an.</span></li>
+        <li><b>Von selbst zurück</b><span>Ist der Hauptserver wieder da, wechseln die Telefone zu ihm zurück.</span></li>
       </ul></div>
     </div>
   </div>
@@ -416,6 +459,7 @@
         <li><b>Warnung vor voller Platte</b><span>Mail an den Administrator, bevor der Speicherplatz knapp wird.</span></li>
         <li><b>Module</b><span>Was nicht gebraucht wird, wird ausgeschaltet.</span></li>
         <li><b>Keine Konfigurationsdateien</b><span>Alle Einstellungen in der Oberfläche.</span></li>
+        <li><b>Deutsch und Englisch</b><span>Oberfläche, Mails, Apps und Seiten am Telefon in beiden Sprachen.</span></li>
         <li><b>Suche in der Oberfläche</b><span>Stichwort eingeben, zum Beispiel „Ausland“ oder „Klingelton“, und direkt zur Einstellung springen.</span></li>
       </ul></div>
       <div class="card"><h3>Eingebauter MCP-Server</h3><ul>
