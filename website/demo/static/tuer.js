@@ -30,7 +30,7 @@
       ${T.map(tuer).join("") || '<div class="muted">Noch keine Tür.</div>'}
       <datalist id="tuer-ha">${E.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("")}</datalist>
       <div class="actions"><button class="small" type="button" data-neu="1">Tür hinzufügen</button></div>
-      <h3>Home Assistant</h3><div class="hint">Gilt auch für den KI-Assistenten.</div>
+      <h3>Home Assistant</h3><div class="hint">Gilt auch für den KI-Empfang.</div>
       <div class="row">${feld("ha_url", D.ha_url, "Adresse", 'placeholder="http://homeassistant.local:8123"')}
         ${feld("ha_token", "", "Langlebiger Zugangstoken", `type="password" autocomplete="new-password" placeholder="${D.ha_token ? "gesetzt, leer = unverändert" : ""}"`)}</div>
       <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form>

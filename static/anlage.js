@@ -42,7 +42,7 @@ async function api(path, opts = {}) {
   weg.forEach(id => { knopf(id).hidden = true; });
   window.tabZeigen = (id) => { weg.delete(id); knopf(id).hidden = false; show(); };
   const frei = (x) => !weg.has(x.id);
-  // alte Tabs: Fax und KI-Assistent stehen jetzt unter „Zusätzliche Leistungsmerkmale“, Softphone unter Einstellungen
+  // alte Tabs: Fax und KI-Empfang stehen jetzt unter „Zusätzliche Leistungsmerkmale“, Softphone unter Einstellungen
   const ALT = { "#fax": "#merkmale", "#ki": "#merkmale", "#softphone": "#einstellungen" };
   const umleiten = () => { if (ALT[location.hash]) history.replaceState(null, "", ALT[location.hash]); };
   umleiten();
@@ -396,7 +396,7 @@ async function api(path, opts = {}) {
     ["Konferenzräume", D.konferenzen.map(k => ({ nummer: k.number, name: k.name }))], ["Faxnummern", D.faxe],
     ["Jitsi-Räume", D.jitsi.map(j => ({ nummer: j.number, name: j.name || j.room }))],
     ["Warteschlangen", D.module.warteschlangen === false ? [] : D.warteschlangen.map(q => ({ nummer: q.number, name: q.name }))],
-    ["KI-Assistent", D.module.ki === false ? [] : [{ nummer: "ki", name: "" }, ...D.ki_personen.map(p => ({ nummer: "ki:" + p.anschluss, name: p.name }))]]]
+    ["KI-Empfang und KI-Assistent", D.module.ki === false ? [] : [{ nummer: "ki", name: "" }, ...D.ki_personen.map(p => ({ nummer: "ki:" + p.anschluss, name: p.name }))]]]
     .filter(([, l]) => l.length);
   const nummernTabelle = (l) => {
     // Ersatzziel im Notbetrieb: bei einem Rand-Proxy (Apps) und bei Leitungen an einem Standort mit Proxy (Telefone dort)
@@ -417,7 +417,7 @@ async function api(path, opts = {}) {
       }).join("")}</tbody></table>` : '<div class="empty">Noch keine Rufnummer. Man trägt sie unter „Bearbeiten“ im Feld „Rufnummern des Anbieters“ ein.</div>'}`;
   };
   // Ziel „ki“ (Assistent fragt nach der Person) oder „ki:<Anschluss>“ (Person vorgewählt)
-  const kiName = (z) => z === "ki" ? "KI-Assistent" : z && z.startsWith("ki:")
+  const kiName = (z) => z === "ki" ? "KI-Empfang" : z && z.startsWith("ki:")
     ? `KI-Assistent (${(D.ki_personen.find(p => "ki:" + p.anschluss === z) || { name: "Anschluss " + z.slice(3) }).name})` : "";
   const e164 = (t) => {
     const n = t.replace(/[\s/().-]/g, "");

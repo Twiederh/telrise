@@ -42,7 +42,7 @@ async function api(path, opts = {}) {
   weg.forEach(id => { knopf(id).hidden = true; });
   window.tabZeigen = (id) => { weg.delete(id); knopf(id).hidden = false; show(); };
   const frei = (x) => !weg.has(x.id);
-  // alte Tabs: Fax und KI-Assistent stehen jetzt unter „Zusätzliche Leistungsmerkmale“, Softphone unter Einstellungen
+  // alte Tabs: Fax und KI-Empfang stehen jetzt unter „Zusätzliche Leistungsmerkmale“, Softphone unter Einstellungen
   const ALT = { "#fax": "#merkmale", "#ki": "#merkmale", "#softphone": "#einstellungen" };
   const umleiten = () => { if (ALT[location.hash]) history.replaceState(null, "", ALT[location.hash]); };
   umleiten();
@@ -393,7 +393,7 @@ async function api(path, opts = {}) {
           ["Konferenzräume", D.konferenzen.map(k => ({ nummer: k.number, name: k.name }))], ["Faxnummern", D.faxe],
           ["Jitsi-Räume", D.jitsi.map(j => ({ nummer: j.number, name: j.name || j.room }))],
           ["Warteschlangen", D.module.warteschlangen === false ? [] : D.warteschlangen.map(q => ({ nummer: q.number, name: q.name }))],
-          ["KI-Assistent", D.module.ki === false ? [] : [{ nummer: "ki", name: "" }, ...D.ki_personen.map(p => ({ nummer: "ki:" + p.anschluss, name: p.name }))]]].filter(([, l]) => l.length).map(([t, l]) =>
+          ["KI-Empfang", D.module.ki === false ? [] : [{ nummer: "ki", name: "" }, ...D.ki_personen.map(p => ({ nummer: "ki:" + p.anschluss, name: p.name }))]]].filter(([, l]) => l.length).map(([t, l]) =>
           `<optgroup label="${t}">${wahl(l.map(z => [z.nummer, kiName(z.nummer) || `${z.nummer} ${z.name}`]), r && r.ziel)}</optgroup>`).join("")}</select>
           ${r || D.module.fax === false ? "" : '<div class="hint">Für ein neues Fax: Tab „Zusätzliche Leistungsmerkmale“, „Faxnummer anlegen“. Dort wird die Rufnummer gleich mit angelegt.</div>'}</div>
         ${D.standorte.some(s => s.art === "rand") ? `<div><label>Im Notbetrieb an</label><select name="notbetrieb_an">${wahl([["", "niemand (nur bei Anschlüssen: dessen Apps)"],
@@ -401,8 +401,8 @@ async function api(path, opts = {}) {
           <div class="hint">Ist der Proxy von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Apps dieses Anschlusses.</div></div>` : "<div></div>"}</div>
       <div class="actions"><button class="primary" type="submit">${r ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
   // Ziel „ki“ (Assistent fragt nach der Person) oder „ki:<Anschluss>“ (Person vorgewählt)
-  const kiName = (z) => z === "ki" ? "KI-Assistent" : z && z.startsWith("ki:")
-    ? `KI-Assistent (${(D.ki_personen.find(p => "ki:" + p.anschluss === z) || { name: "Anschluss " + z.slice(3) }).name})` : "";
+  const kiName = (z) => z === "ki" ? "KI-Empfang" : z && z.startsWith("ki:")
+    ? `KI-Empfang (${(D.ki_personen.find(p => "ki:" + p.anschluss === z) || { name: "Anschluss " + z.slice(3) }).name})` : "";
   const e164 = (t) => {
     const n = t.replace(/[\s/().-]/g, "");
     return n.startsWith("+") ? n : n.startsWith("00") ? "+" + n.slice(2) : n.startsWith("0") ? "+49" + n.slice(1) : n;

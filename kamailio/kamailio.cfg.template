@@ -173,7 +173,7 @@ modparam("htable", "htable", "fertig=>size=8;autoexpire=120;")
 modparam("htable", "htable", "halt=>size=8;autoexpire=120;")
 # Hinweis-Anruf „Gehalten: …“ nur an Tischtelefone: Call-ID -> Adresse des haltenden Geräts oder "-"
 modparam("htable", "htable", "hinweis=>size=8;autoexpire=120;")
-# KI-Assistent stellt durch: X-Telrise-Nur von Asterisk, Call-ID -> "telefone" (nur Tischtelefone) oder "apps" (nur Apps)
+# KI-Empfang stellt durch: X-Telrise-Nur von Asterisk, Call-ID -> "telefone" (nur Tischtelefone) oder "apps" (nur Apps)
 modparam("htable", "htable", "kinur=>size=6;autoexpire=300;")
 # Redundanz (telrise: partner): ip und key des anderen Servers; Call-ID -> seine Adresse (Anruf kommt von ihm, route
 # VON_PARTNER), Call-ID -> Geräte, die schon bei ihm angemeldet sind (X-Telrise-Hier, sie klingeln hier nicht mit)
@@ -1024,7 +1024,7 @@ branch_route[TO_APP] {
 			}
 		}
 	}
-	# KI-Assistent: nur Tischtelefone bzw. nur Apps (route KI_NUR); bleibt kein Zweig, bekommt Asterisk 480
+	# KI-Empfang: nur Tischtelefone bzw. nur Apps (route KI_NUR); bleibt kein Zweig, bekommt Asterisk 480
 	if ($sht(kinur=>$ci) == "telefone" && $ru =~ "pn-provider=|telrise-srtp=1") {
 		drop;
 	}
@@ -1485,12 +1485,12 @@ route[GERAET_HDR] {
 	remove_hf("X-Telrise-Zustand");
 }
 
-# KI-Assistent (Asterisk, [ki-geraet]): X-Telrise-Nur wählt die Geräte, an die durchgestellt wird. Andere Werte gelten nicht.
+# KI-Empfang (Asterisk, [ki-geraet]): X-Telrise-Nur wählt die Geräte, an die durchgestellt wird. Andere Werte gelten nicht.
 route[KI_NUR] {
 	$var(kn) = $(hdr(X-Telrise-Nur){s.trim}{s.tolower});
 	if ($var(kn) == "telefone" || $var(kn) == "apps") {
 		$sht(kinur=>$ci) = $var(kn);
-		xlog("L_INFO", "KI-Assistent: nur $var(kn)\n");
+		xlog("L_INFO", "KI-Empfang: nur $var(kn)\n");
 	}
 	remove_hf("X-Telrise-Nur");
 }

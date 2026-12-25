@@ -350,7 +350,7 @@
   const umFeld = (a, art, text) => {
     const w = !a[art] ? "" : ["voicemail", "ki"].includes(a[art]) ? a[art] : "nummer";
     return `<div class="field"><label>${text}</label><select data-um-wahl aria-label="${text}: Ziel">
-      ${[["", "aus"], ["voicemail", "Voicemail"], ...(UM.ki || w === "ki" ? [["ki", "KI-Assistent"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
+      ${[["", "aus"], ["voicemail", "Voicemail"], ...(UM.ki || w === "ki" ? [["ki", "KI-Empfang"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
       <input name="${art}" list="u-um-ziele" value="${esc(a[art])}" placeholder="Name suchen oder Nummer" aria-label="${text}: Nummer" style="margin-top:4px" ${w === "nummer" ? "required" : "hidden"}></div>`;
   };
   async function ladeUm() {
@@ -363,11 +363,11 @@
       ${sub(`${esc(a.nummer)} ${esc(a.name)}`)}<form class="body" data-um="${esc(a.nummer)}" autocomplete="off"><div class="row">
         ${umFeld(a, "immer", "Immer")}${umFeld(a, "besetzt", "Wenn besetzt")}${umFeld(a, "keine", "Wenn niemand abnimmt")}
         <div class="field"><label>… nach Sekunden</label><input name="sekunden" type="number" min="5" max="120" value="${a.sekunden}"></div></div>
-        <div class="hint">„Voicemail“ ist das eigene Postfach. ${UM.ki ? "Der KI-Assistent stellt an der Umleitung vorbei durch, gleich ans Handy (Telrise-App). " : ""}Am Telefon: *21*Ziel (immer), *67*Ziel (besetzt),
+        <div class="hint">„Voicemail“ ist das eigene Postfach. ${UM.ki ? "Der KI-Empfang stellt an der Umleitung vorbei durch, gleich ans Handy (Telrise-App). " : ""}Am Telefon: *21*Ziel (immer), *67*Ziel (besetzt),
           *61*Ziel (niemand nimmt ab), ohne Ziel aus.</div>
         <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
   }
-  $("#u-um").addEventListener("change", (e) => {          // „aus“, „Voicemail“ und „KI-Assistent“ brauchen kein Nummernfeld
+  $("#u-um").addEventListener("change", (e) => {          // „aus“, „Voicemail“ und „KI-Empfang“ brauchen kein Nummernfeld
     const w = e.target;
     if (w.dataset.umWahl === undefined) return;
     const z = w.parentElement.querySelector("input");

@@ -1,4 +1,4 @@
-"""KI-Assistent, Dienst ki-agent (ki_agent.py): Anweisung, Werkzeuge, Serializer, Protokoll. Ohne Netz, ohne echtes Modell.
+"""KI-Empfang, Dienst ki-agent (ki_agent.py): Anweisung, Werkzeuge, Serializer, Protokoll. Ohne Netz, ohne echtes Modell.
 Start: tests/run.sh test_ki_agent"""
 import asyncio, base64, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -35,6 +35,16 @@ def test_anweisung_modi():
     check(ki_agent.STANDARD in ki_agent.anweisung(P, "   ", ""), "nur Leerzeichen = Standard")
     f = ki_agent.anweisung({**P, "fromName": "Frau Müller"}, "", "")
     check("Frau Müller" in f, "Name aus dem Telefonbuch")
+
+
+def test_anweisung_assistent():
+    p = {**P, "art": "assistent", "person": "Petra", "personen": "Petra"}
+    a = ki_agent.anweisung(p, "", "")
+    check("Assistent von Petra" in a and "{person}" not in a and "Muster" not in a and "ruf gleich danach zu_hause auf" in a, a)
+    u = ki_agent.anweisung({**p, "umgeleitet": "1"}, "", "Büro Petra.")
+    check("Ruf zu_hause nicht auf" in u and "„Büro Petra.“" in u, u)
+    n = ki_agent.anweisung({**p, "modus": "nacht", "umgeleitet": "1"}, "Kurz.", "")
+    check(n.startswith("Kurz.") and "nur das Werkzeug nachricht" in n and "Für wen" not in n, n)
 
 
 def test_werkzeug_schema():

@@ -1,4 +1,4 @@
-// Tab „KI-Assistent“ der Anlage ohne CME: Assistent, der Anrufe annimmt und an Max oder Petra weitergibt.
+// Karte „KI-Empfang und KI-Assistent“ der Anlage ohne CME. Empfang: fragt, wen man sprechen will. Assistent: gehört zu einer Person.
 // Server: ki_einstellung.py (GET/PUT /api/ki, POST /api/ki/pruefen). Nutzt die Helfer aus anlage.js ($, esc, api, badge, showMsg).
 // Schlüssel und Token liefert der Server nie aus, nur {"gesetzt": true|false}; leeres Feld = unverändert, „Löschen“ schickt null.
 (() => {
@@ -8,6 +8,8 @@
   const STANDARD_ANWEISUNG = "Leer = eingebauter Text: Sie-Form, kurz, fragt nach der Person, verbindet mit „zu_hause“ (prüft auch, ob jemand da ist), "
     + "leitet ans Handy weiter oder nimmt eine Nachricht auf; nennt nie Gründe.";
   const STANDARD_BEGRUESSUNG = "Hallo, willkommen bei den Musters. Hier spricht der digitale Assistent.";
+  const ASSISTENT_BEGRUESSUNG = "Leer = „Guten Tag, hier ist der digitale Assistent von …“";
+  const ASSISTENT_ANWEISUNG = "Anweisung, leer = eingebauter Text: verbindet, wenn die Person verfügbar ist, sonst Nachricht oder Handy; nennt nie Gründe.";
   const ZIELE = [["zu_hause", "Tischtelefone"], ["handy", "Handy (App)"]];
   const opt = (liste, wert) => liste.map(([k, t]) => `<option value="${esc(k)}" ${k === wert ? "selected" : ""}>${esc(t)}</option>`).join("");
 
@@ -33,6 +35,11 @@
       <td><label style="font-weight:normal"><input type="checkbox" name="p_ankuendigen" ${p.ankuendigen !== false ? "checked" : ""}> ankündigen</label></td>
       <td><button type="button" class="small danger" data-ki-weg="person" data-i="${i}">Entfernen</button></td></tr>`;
 
+  const assistentZeile = (p, i) => `<tr data-ki-assistent="${i}">
+      <td>${esc(p.name || "–")}<div class="muted">${esc(p.anschluss)}</div></td>
+      <td><input name="p_begruessung" maxlength="4000" value="${esc(p.begruessung || "")}" placeholder="${esc(ASSISTENT_BEGRUESSUNG)}">
+        <textarea name="p_anweisung" rows="2" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="${esc(ASSISTENT_ANWEISUNG)}">${esc(p.anweisung || "")}</textarea></td></tr>`;
+
   const listeZeile = (x, i, namen) => `<tr data-ki-liste="${i}">
       <td><input name="l_nummer" inputmode="tel" value="${esc(x.nummer || "")}" placeholder="+491701234567"></td>
       <td><input name="l_name" maxlength="60" value="${esc(x.name || "")}"></td>
@@ -52,17 +59,18 @@
 
   function render() {
     if (!K || K.ok === false) {
-      box.innerHTML = `<h2>KI-Assistent</h2><div class="body"><div class="msg bad" style="display:block">${esc((K && K.error) || "Fehler")}</div></div>`;
+      box.innerHTML = `<h2>KI-Empfang und KI-Assistent</h2><div class="body"><div class="msg bad" style="display:block">${esc((K && K.error) || "Fehler")}</div></div>`;
       return;
     }
     const namen = K.personen.map(p => p.name).filter(Boolean);
     const n = K.nacht;
     const p = pruefung;
-    box.innerHTML = `<h2>KI-Assistent ${K.an ? badge("ok", "an") : badge("neutral", "aus")}</h2>
+    box.innerHTML = `<h2>KI-Empfang und KI-Assistent ${K.an ? badge("ok", "an") : badge("neutral", "aus")}</h2>
       <form id="f-ki" autocomplete="off"><div class="body">
-        <div class="hint">Der Ton der Gespräche mit dem Assistenten geht an OpenAI bzw. Google. Anrufe auf diese Rufnummern werden nicht aufgezeichnet.
-          Welche Rufnummer beim Assistenten landet, steht im Tab Anlage bei der Rufnummer („Klingelt bei: KI-Assistent“).</div>
-        <div class="row"><div><label><input type="checkbox" name="an" ${K.an ? "checked" : ""}> Assistent nimmt Anrufe an</label>
+        <div class="hint"><b>KI-Empfang</b>: nimmt Anrufe an, fragt, wen der Anrufer sprechen möchte, und stellt durch.
+          <b>KI-Assistent</b>: gehört zu einer Person, nimmt ihre Anrufe entgegen und verbindet, leitet ans Handy weiter oder nimmt eine Nachricht an.</div>
+        <div class="hint">Der Ton der Gespräche geht an OpenAI bzw. Google. Die Gespräche werden nicht aufgezeichnet.</div>
+        <div class="row"><div><label><input type="checkbox" name="an" ${K.an ? "checked" : ""}> Eingeschaltet</label>
             <div class="muted">Aus: Anrufe auf diese Rufnummern klingeln bei der Rückfall-Person.</div></div>
           <div><label>Gleichzeitig</label><input name="gleichzeitig" type="number" min="1" max="5" value="${esc(K.gleichzeitig)}">
             <div class="muted">Weitere Anrufer gehen an die Rückfall-Person.</div></div></div>
@@ -82,15 +90,25 @@
           ${anschluesse.length ? "" : '<span class="muted">Zuerst einen Anschluss anlegen.</span>'}</div>
         <div class="row"><div><label>Rückfall-Person <span class="muted">(Assistent nicht erreichbar, besetzt, Fehler)</span></label>
           <select name="rueckfall_person">${opt([["", namen.length ? "erste Person" : "–"], ...namen.map(x => [x, x])], K.rueckfall_person)}</select></div><div></div></div>
+        <h3>KI-Assistent <span class="muted">(je Person)</span></h3>
+        <div class="muted">Er meldet sich bei Rufnummern mit dem Ziel „KI-Assistent (Name)“ (Tab Anlage, Knopf „Rufnummern“ an der Leitung) und wenn die Person ihre Anrufe
+          auf ihn umleitet. Bei einer Rufnummer prüft er, ob die Person verfügbar ist, und verbindet. Bei einer Umleitung bietet er gleich Nachricht oder Handy an.</div>
+        <div><label style="font-weight:normal"><input type="checkbox" name="benutzer" style="width:auto" ${K.benutzer !== false ? "checked" : ""}> Benutzer dürfen ihren KI-Assistenten auf ihrer Seite selbst einstellen</label></div>
+        <table><thead><tr><th>Person</th><th>Begrüßung und Anweisung</th></tr></thead>
+          <tbody>${K.personen.map(assistentZeile).join("") || '<tr><td colspan="2" class="empty">Noch keine Person.</td></tr>'}</tbody></table>
+        <h3>KI-Empfang <span class="muted">(für alle Personen)</span></h3>
+        <div class="muted">Er meldet sich bei Rufnummern mit dem Ziel „KI-Empfang“ (Tab Anlage, Knopf „Rufnummern“ an der Leitung) und unter seiner internen Nummer.</div>
+        <div><label>Begrüßung</label><input name="begruessung" maxlength="4000" value="${esc(K.begruessung)}" placeholder="${esc(STANDARD_BEGRUESSUNG)}"></div>
+        <div><label>Anweisung</label><textarea name="anweisung" rows="6" maxlength="4000" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--bg2, transparent);color:inherit" placeholder="${esc(STANDARD_ANWEISUNG)}">${esc(K.anweisung)}</textarea></div>
         <h3>Nummern, die direkt durchgestellt werden</h3>
-        <div class="muted">Ohne Assistent: Tischtelefone oder Handy der Person. Nachts nur mit „auch nachts“, sonst Voicemail. Unterdrückte Nummern treffen nie.</div>
+        <div class="muted">Ohne Assistent: Tischtelefone oder Handy der Person. Nachts nur mit „auch nachts“, sonst Voicemail. Unterdrückte Nummern treffen nie. Beim KI-Assistenten gelten nur die Nummern seiner Person.</div>
         <table><thead><tr><th>Nummer</th><th>Name</th><th>Person</th><th>Ziel</th><th>Nachts</th><th></th></tr></thead>
           <tbody>${K.liste.map((x, i) => listeZeile(x, i, namen)).join("") || '<tr><td colspan="6" class="empty">Keine Nummern.</td></tr>'}</tbody></table>
         <div class="actions"><button type="button" class="small" data-ki-neu="liste" ${K.personen.length ? "" : "disabled"}>+ Nummer</button></div>
         <h3>Anrufer mit eigener Begrüßung <span class="muted">(z. B. SIP-Türklingel)</span></h3>
         <div class="muted">Der Assistent begrüßt diese Anrufer anders und folgt einer eigenen Anweisung. Ohne Auswahl gelten alle Personen. „An allen Geräten“: Tischtelefone und
           Apps klingeln zugleich, ohne Rückfrage bei Home Assistant. Diese Regel geht der Liste oben vor.</div>
-        <div class="row"><div><label>Interne Nummer des Assistenten <span class="muted">(die ruft die Türklingel an, leer = keine)</span></label>
+        <div class="row"><div><label>Interne Nummer des KI-Empfangs <span class="muted">(die ruft die Türklingel an, leer = keine)</span></label>
           <input name="nummer" inputmode="numeric" maxlength="5" value="${esc(K.nummer || "")}" placeholder="280"></div><div></div></div>
         <table><thead><tr><th>Anrufer</th><th>Begrüßung und Anweisung</th><th>Personen</th><th>Klingeln</th><th></th></tr></thead>
           <tbody>${(K.anrufer || []).map((x, i) => anruferZeile(x, i, namen)).join("") || '<tr><td colspan="5" class="empty">Keine.</td></tr>'}</tbody></table>
@@ -99,9 +117,6 @@
         <div class="row"><div><label><input type="checkbox" name="n_an" ${n.an ? "checked" : ""}> Nachtregel an</label></div><div></div></div>
         <div class="row"><div><label>Mo–Fr von – bis</label><div style="display:flex;gap:6px"><input name="n_wt_von" type="time" value="${esc(n.werktag[0])}"><input name="n_wt_bis" type="time" value="${esc(n.werktag[1])}"></div></div>
           <div><label>Sa–So von – bis</label><div style="display:flex;gap:6px"><input name="n_we_von" type="time" value="${esc(n.wochenende[0])}"><input name="n_we_bis" type="time" value="${esc(n.wochenende[1])}"></div></div></div>
-        <h3>Begrüßung und Anweisung</h3>
-        <div><label>Begrüßung</label><input name="begruessung" maxlength="4000" value="${esc(K.begruessung)}" placeholder="${esc(STANDARD_BEGRUESSUNG)}"></div>
-        <div><label>Anweisung an den Assistenten</label><textarea name="anweisung" rows="6" maxlength="4000" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--bg2, transparent);color:inherit" placeholder="${esc(STANDARD_ANWEISUNG)}">${esc(K.anweisung)}</textarea></div>
         <div class="actions"><button class="primary" type="submit">Speichern</button>
           <button type="button" data-ki-pruefen>Verbindung prüfen</button></div>
         <div class="msg" id="m-ki"></div>
@@ -116,7 +131,9 @@
     const v = (n) => f.elements[n].value.trim();
     const personen = [...f.querySelectorAll("tr[data-ki-person]")].map(tr => ({
       name: tr.querySelector("[name=p_name]").value.trim(), anschluss: tr.querySelector("[name=p_anschluss]").value,
-      entitaet: tr.querySelector("[name=p_entitaet]").value.trim(), ankuendigen: tr.querySelector("[name=p_ankuendigen]").checked }));
+      entitaet: tr.querySelector("[name=p_entitaet]").value.trim(), ankuendigen: tr.querySelector("[name=p_ankuendigen]").checked,
+      ...(a => ({ begruessung: a.querySelector("[name=p_begruessung]").value.trim(), anweisung: a.querySelector("[name=p_anweisung]").value.trim() }))(
+        f.querySelector(`tr[data-ki-assistent="${tr.dataset.kiPerson}"]`)) }));
     const liste = [...f.querySelectorAll("tr[data-ki-liste]")].map(tr => ({
       nummer: tr.querySelector("[name=l_nummer]").value.trim(), name: tr.querySelector("[name=l_name]").value.trim(),
       person: tr.querySelector("[name=l_person]").value, ziel: tr.querySelector("[name=l_ziel]").value,
@@ -124,7 +141,7 @@
     const anrufer = [...f.querySelectorAll("tr[data-ki-anrufer]")].map(tr => { const w = (n) => tr.querySelector(`[name=${n}]`); return {
       nummer: w("a_nummer").value.trim(), name: w("a_name").value.trim(), begruessung: w("a_begruessung").value.trim(), anweisung: w("a_anweisung").value.trim(),
       personen: [...tr.querySelectorAll("[name=a_person]:checked")].map(c => c.value), alle: w("a_alle").checked, nachts: w("a_nachts").checked }; });
-    return { an: f.elements.an.checked, nummer: v("nummer"), anrufer, gleichzeitig: parseInt(v("gleichzeitig"), 10), modell: v("modell"), modell_id: v("modell_id"),
+    return { an: f.elements.an.checked, benutzer: f.elements.benutzer.checked, nummer: v("nummer"), anrufer, gleichzeitig: parseInt(v("gleichzeitig"), 10), modell: v("modell"), modell_id: v("modell_id"),
       stimme: v("stimme"), ha_url: v("ha_url"), personen, liste, rueckfall_person: v("rueckfall_person"),
       nacht: { an: f.elements.n_an.checked, werktag: [v("n_wt_von"), v("n_wt_bis")], wochenende: [v("n_we_von"), v("n_we_bis")] },
       begruessung: v("begruessung"), anweisung: f.elements.anweisung.value.trim() };

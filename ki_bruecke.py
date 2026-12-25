@@ -1,4 +1,4 @@
-"""KI-Assistent: Ton-Brücke zwischen Asterisks External Media (RTP μ-law über UDP) und dem Agenten (WebSocket im
+"""KI-Empfang: Ton-Brücke zwischen Asterisks External Media (RTP μ-law über UDP) und dem Agenten (WebSocket im
 Twilio-Format: connected, start, media, mark, clear, stop; dazu telrise.konfig, telrise.bereit, telrise.werkzeug, telrise.ergebnis).
 
 Je Sitzung ein UDP-Socket aus KI_RTP_PORTS und eine asyncio-Schleife in einem eigenen Faden. Nichts wird gespeichert
@@ -130,7 +130,7 @@ class Bruecke:
                     grund = "agent"
         except Exception as e:
             if not self._halt.is_set():
-                log.warning("KI-Assistent: Agent nicht erreichbar (%s)", type(e).__name__)
+                log.warning("KI-Empfang: Agent nicht erreichbar (%s)", type(e).__name__)
                 grund = "agent"
         finally:
             self._ws = None

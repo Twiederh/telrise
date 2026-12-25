@@ -27,7 +27,7 @@ from queues import BASE
 DOK, AUTO = "anrufsperre", "anrufsperre-auto"
 STANDARD = {"auto": True, "anzahl": 10, "minuten": 10, "dauer": 60, "anonym": "", "fern": "", "nah": []}
 MOBIL = ("+4915*", "+4916*", "+4917*")
-FERN = ("", "ausland", "fern")          # an den KI-Assistenten: nichts | Ausland | alles außer Mobilfunk und den Vorwahlen in „nah“
+FERN = ("", "ausland", "fern")          # an den KI-Empfang: nichts | Ausland | alles außer Mobilfunk und den Vorwahlen in „nah“
 GRENZEN = {"anzahl": (3, 100), "minuten": (1, 1440), "dauer": (1, 43200)}
 MAX_DAUER, GEDAECHTNIS = 30 * 86400, 7 * 86400      # längste Sperre; so lange zählt die vorige Sperre für die nächste
 RE_ADRESSE = re.compile(r"(?:[a-z0-9+][a-z0-9._+-]{0,63})?@(?=.{3,200}$)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+")

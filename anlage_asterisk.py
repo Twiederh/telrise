@@ -406,7 +406,7 @@ class AsteriskAnlage:
         self._ersatz_laden()
 
     def _gemini_schluessel(self) -> str | None:
-        """Schlüssel für die Stimmen von Google, derselbe wie für KI-Assistent und Protokoll"""
+        """Schlüssel für die Stimmen von Google, derselbe wie für KI-Empfang und Protokoll"""
         import ki_einstellung
         blob = ki_einstellung.gemeinsamer_schluessel(self.db, "schluessel_gemini")
         return self.geheim.auf(base64.b64decode(blob)) if blob else None
@@ -944,7 +944,7 @@ class AsteriskAnlage:
                            ("Jitsi-Raum", [{"nummer": j["number"]} for j in d.jitsi]),
                            ("Videokonferenz", [{"nummer": v["number"]} for v in d.video]),
                            ("Warteschlange", [{"nummer": q["number"]} for q in d.warteschlangen]),
-                           ("KI-Assistent", [{"nummer": d.ki_nummer}] if d.ki_nummer else [])):
+                           ("KI-Empfang", [{"nummer": d.ki_nummer}] if d.ki_nummer else [])):
             if any(x["nummer"] == nummer for x in liste):
                 raise AnlageError(f"Die Nummer {nummer} gibt es schon ({art}).")
 
@@ -1165,7 +1165,7 @@ class AsteriskAnlage:
             raise AnlageError(f"Im Notbetrieb an: nur ein Anschluss, {nb} ist keiner.")
         ziel = str(b.get("ziel") or "")
         ki, person = waehlplan.ki_ziel(ziel)
-        if ki:                      # KI-Assistent, ki:<anschluss> mit Vorauswahl der Person (kein Platz im Nummernraum)
+        if ki:                      # KI-Empfang, ki:<anschluss> mit Vorauswahl der Person (kein Platz im Nummernraum)
             if person or ziel != "ki":
                 self._vorhanden(d.anschluesse, "nummer", person, "Das Ziel")
         else:
@@ -1923,7 +1923,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     umleitungen = umleitung.register(app, an)      # Rufumleitung und Wahlberechtigungen
     sperre = anrufsperre.register(app, an)      # Anrufer sperren (Tab Sperren)
     warteschlange.register(app, an, demo)      # Wartemusik und Warteschlangen (/api/queues wie mit CME)
-    import ki_einstellung                # KI-Assistent: Einstellung, Home Assistant, /api/ki
+    import ki_einstellung                # KI-Empfang: Einstellung, Home Assistant, /api/ki
     ki_einstellung.register(app, an)
     video_ansage.register(app, an)
     an.vm_ansagen = vm_ansagen.register(app, an)         # Stimme der Voicemail, Begrüßung je Postfach
@@ -2247,7 +2247,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                                           anruf=lambda nr: app.config["PHONEBOOK"]["anruf"](nr), protokoll=app.config["PROTOKOLL"].ereignis,
                                           sperre=sperre, tuer=tuer.mithoeren(app.config["TUER"], verbindung)))
         an.halten.start()
-        import ki_empfang                # KI-Assistent: ARI-App ki-empfang (nur mit ARI_URL und ARI_PASS)
+        import ki_empfang                # KI-Empfang: ARI-App ki-empfang (nur mit ARI_URL und ARI_PASS)
         if not demo:
             ki_empfang.register(app, an)
     if not demo:

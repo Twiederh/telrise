@@ -1,7 +1,7 @@
 """Türöffner über Home Assistant (nur ANLAGE=asterisk): Wer gerade mit einer Türklingel spricht, gibt am Telefon die Tür frei.
 
 Dokument `tuer`: tueren = [{id, nummer, name, entitaet, code, seite, bild_url, bild_user, bild_kennwort}], `nummer` = Anschluss der
-Türklingel. Adresse und Token von Home Assistant stehen im Dokument des KI-Assistenten und gelten für beides.
+Türklingel. Adresse und Token von Home Assistant stehen im Dokument des KI-Empfangs und gelten für beides.
 
 Drei Wege, alle nur im laufenden Gespräch mit der Tür (`Gespraeche`, aus dem AMI-Strom: beide Kanäle in einer Bridge, der Kanal
 der Person gehört zu einem Gerät der Anlage, nie zu einer Leitung oder einem Anrufer über eine Adresse):

@@ -1,4 +1,4 @@
-"""KI-Assistent: Entscheidungen, die der Code trifft und nie das Sprachmodell (Liste, Nacht, verfügbar).
+"""KI-Empfang und KI-Assistent: Entscheidungen, die der Code trifft und nie das Sprachmodell (Liste, Nacht, verfügbar).
 Ohne Netz und ohne Flask; Einstellung = DB-Dokument „ki-empfang“ (ki_einstellung.py)."""
 import re
 from dataclasses import dataclass
@@ -19,7 +19,7 @@ MAX_LISTE = 200
 STANDARD = {"an": False, "modell": "openai", "modell_id": "", "stimme": "", "personen": [], "liste": [],
             "nacht": {"an": False, "werktag": ["22:00", "07:00"], "wochenende": ["23:00", "08:00"]},
             "anweisung": "", "begruessung": "", "rueckfall_person": "", "gleichzeitig": 2,
-            "nummer": "", "anrufer": []}
+            "nummer": "", "anrufer": [], "benutzer": True}
 
 
 @dataclass(frozen=True)
@@ -86,6 +86,14 @@ def mit_regel(e: dict, regel: dict | None) -> dict:
             "personen": [p for p in e["personen"] if not erlaubt or p["name"].casefold() in erlaubt]}
 
 
+def mit_person(e: dict, anschluss: str) -> dict | None:
+    """KI-Assistent einer Person: ihre Begrüßung und Anweisung (leer = eingebauter Text, nicht der des Empfangs), nur sie
+    und nur ihre direkt durchgestellten Nummern. None: Der Anschluss ist keine Person, dann meldet sich der KI-Empfang."""
+    p = next((p for p in e.get("personen", ()) if anschluss and p["anschluss"] == anschluss), None)
+    return p and {**e, "begruessung": p.get("begruessung", ""), "anweisung": p.get("anweisung", ""), "personen": [p],
+                  "liste": [x for x in e.get("liste", ()) if x["person"] == p["name"]]}
+
+
 def verfuegbar(zustand: str, zu_hause: bool | None) -> bool:
     """zu_hause None = Home Assistant nicht erreichbar: gilt als zu Hause"""
     return zustand not in NICHT_VERFUEGBAR and zu_hause is not False
@@ -102,7 +110,7 @@ def pruefen(b: dict, anschluesse: set[str]) -> dict:
     """Normalisierte Einstellung; ValueError mit deutschem Text"""
     if not isinstance(b, dict):
         raise ValueError("Einstellung: JSON-Objekt erwartet.")
-    r = {"an": bool(b.get("an", False))}
+    r = {"an": bool(b.get("an", False)), "benutzer": bool(b.get("benutzer", True))}    # benutzer: Karte KI-Assistent auf der Benutzerseite
     r["modell"] = b.get("modell") or "openai"
     if r["modell"] not in MODELLE:
         raise ValueError("Modell: openai oder gemini.")
@@ -124,7 +132,9 @@ def pruefen(b: dict, anschluesse: set[str]) -> dict:
         if any(x["anschluss"] == nr for x in personen):
             raise ValueError(f"Anschluss {nr} doppelt.")
         personen.append({"name": name, "anschluss": nr, "entitaet": _text(p, "entitaet", "Entität", 100),
-                         "ankuendigen": bool(p.get("ankuendigen", True))})
+                         "ankuendigen": bool(p.get("ankuendigen", True)),
+                         "begruessung": _text(p, "begruessung", f"Begrüßung für {name}", MAX_TEXT),
+                         "anweisung": _text(p, "anweisung", f"Anweisung für {name}", MAX_TEXT)})
     r["personen"] = personen
 
     liste = b.get("liste") or []

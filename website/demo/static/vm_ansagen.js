@@ -25,7 +25,7 @@
           <td>${anhoeren(`../static/hoerproben/${s.id}.mp3`)}</td></tr>`).join("")}</tbody></table>
       <h3>Begrüßungen</h3>
       <div class="hint">${D.schluessel ? "Die Texte gehen zum Vorlesen an Google, auch die Namen darin. Leer lassen = Standardtext."
-        : "Mit Namen nur, wenn beim KI-Assistenten ein Schlüssel für Gemini eingetragen ist. Ohne ihn hören Anrufer eine allgemeine Begrüßung in der gewählten Stimme."}</div>
+        : "Mit Namen nur, wenn im KI-Empfang ein Schlüssel für Gemini eingetragen ist. Ohne ihn hören Anrufer eine allgemeine Begrüßung in der gewählten Stimme."}</div>
       <div class="hint">Eigene Texte bitte in der Sprache der gewählten Stimme schreiben, sie werden nicht übersetzt.</div>
       <table><thead><tr><th>Postfach</th><th>Begrüßung</th><th></th></tr></thead><tbody>
         ${D.postfaecher.map(p => `<tr><td><span class="mono">${esc(p.nummer)}</span> ${esc(p.name)}</td>

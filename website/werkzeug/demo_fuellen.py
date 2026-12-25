@@ -159,7 +159,7 @@ for tage, stunde, dauer, raum, titel, anwahl, von in (
 for nr in ("210", "240"):
     rufe("PUT", f"/api/reservierung/auto/{nr}", {"an": True})
 
-# KI-Assistent mit eigener Begrüßung für die Türklingel
+# KI-Empfang mit eigener Begrüßung für die Türklingel
 rufe("PUT", "/api/ki", {
     "an": True, "nummer": "890", "modell": "openai", "gleichzeitig": 2, "schluessel_openai": "demo",
     "begruessung": "Guten Tag, Muster und Partner, mit wem darf ich Sie verbinden?",

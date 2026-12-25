@@ -1,5 +1,5 @@
 """
-ki_einstellung.py - Einstellung des KI-Assistenten (nur ohne CME): DB-Dokument „ki-empfang“, Geheimnisse, Home Assistant,
+ki_einstellung.py - Einstellung des KI-Empfangs (nur ohne CME): DB-Dokument „ki-empfang“, Geheimnisse, Home Assistant,
 feste Ansagen, /api/ki
 
 Geheimnisse (API-Schlüssel, Home-Assistant-Token) stehen verschlüsselt im Dokument (geheim.Geheim, Schlüssel wie bei
@@ -22,19 +22,21 @@ from flask import abort, jsonify, request, send_file
 
 import ki_regeln
 import modul
+import praesenz
 
 DOK = "ki-empfang"
 GEHEIM = ("schluessel_openai", "schluessel_gemini", "ha_token")
 GEMEINSAM = ("schluessel_openai", "schluessel_gemini")      # gelten auch für das KI-Protokoll, nur einmal einzutragen
 DOK_PROTOKOLL = "protokoll"                                 # dort lagen sie bis 22.12.2026 getrennt, wird noch gelesen
-DOK_LOCK = threading.RLock()                                # KI-Assistent und Protokoll schreiben dasselbe Dokument
+DOK_LOCK = threading.RLock()                                # KI-Empfang und Protokoll schreiben dasselbe Dokument
+TEXTE = ("begruessung", "anweisung")                        # KI-Assistent je Person
 RE_ENTITAET = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 RUECKFALL_TEXT = "Leider ist gerade niemand erreichbar. Bitte hinterlassen Sie eine Nachricht nach dem Signalton."
 VERBINDE_TEXT = "Einen Moment, ich verbinde mit {name}."
 
 
 def gemeinsamer_schluessel(db, feld: str) -> str | None:
-    """Verschlüsselter API-Schlüssel (GEMEINSAM) für KI-Assistent und KI-Protokoll"""
+    """Verschlüsselter API-Schlüssel (GEMEINSAM) für KI-Empfang und KI-Protokoll"""
     for dok in (DOK, DOK_PROTOKOLL):
         d = db.get(dok, {})
         if isinstance(d, dict) and d.get(feld):
@@ -115,6 +117,10 @@ class KiEinstellung:
         return (url, token) if url and token else None
 
     def schreiben(self, b: dict, anschluesse: set[str]) -> dict:
+        if isinstance(b, dict):         # Texte des KI-Assistenten, die der Aufrufer nicht mitschickt, bleiben (stellt auch der Benutzer ein)
+            alte = {p["anschluss"]: p for p in self.einstellung()["personen"]}
+            b = {**b, "personen": [{**{k: v for k, v in alte.get(str(p.get("anschluss")), {}).items() if k in TEXTE}, **p} for p in b.get("personen") or []]}
+            b.setdefault("benutzer", self.einstellung()["benutzer"])
         neu = ki_regeln.pruefen(b, anschluesse)
         url = str(b.get("ha_url") or "").strip()
         if url and (len(url) > 200 or urlparse(url).scheme not in ("http", "https") or not urlparse(url).hostname):
@@ -144,6 +150,26 @@ class KiEinstellung:
                 self.db.put(DOK_PROTOKOLL, {k: v for k, v in alt.items() if k not in weg})
         return neu
 
+    def assistenten(self, nummern: set[str]) -> list[dict]:
+        """KI-Assistenten dieser Anschlüsse für die Benutzerseite; leer, wenn aus oder vom Administrator ausgeblendet"""
+        e = self.einstellung()
+        if not (e["an"] and e["benutzer"]):
+            return []
+        return [{"nummer": p["anschluss"], "name": p["name"], **{t: p.get(t, "") for t in TEXTE}}
+                for p in e["personen"] if praesenz.normal(p["anschluss"]) in nummern]
+
+    def assistent_setzen(self, nr: str, b: dict) -> None:
+        """Begrüßung und Anweisung vom Benutzer selbst; das Recht an der Nummer prüft portal.guard"""
+        neu = {t: ki_regeln._text(b, t, was, ki_regeln.MAX_TEXT) for t, was in zip(TEXTE, ("Begrüßung", "Anweisung")) if t in b}
+        with self.lock:
+            if not self.assistenten({praesenz.normal(nr)}):
+                raise ValueError("Der KI-Assistent lässt sich hier nicht einstellen.")
+            roh = self._roh()
+            for p in roh["personen"]:
+                if praesenz.normal(p["anschluss"]) == praesenz.normal(nr):
+                    p.update(neu)
+            self.db.put(DOK, roh)
+
     def ansagen_soll(self) -> dict[str, str]:
         e = self.einstellung()
         soll = {"ki-rueckfall": RUECKFALL_TEXT}
@@ -164,7 +190,7 @@ class KiEinstellung:
                 wav_schreiben(self.sounds, name, sprache.fuer_telefon(sprache.vorlesen(t, voice, speed)))
                 erzeugt[name] = text
             except Exception as e:  # noqa: BLE001 – Piper und ffmpeg: die Einstellung bleibt trotzdem gespeichert
-                print(f"KI-Assistent: Ansage {name} nicht erzeugt ({type(e).__name__})", flush=True)
+                print(f"KI-Empfang: Ansage {name} nicht erzeugt ({type(e).__name__})", flush=True)
                 fehler.append(f"{name}: {type(e).__name__}: {e}")
         if self.sounds.exists():
             for f in self.sounds.glob("ki-verbinde-*.wav"):
@@ -201,7 +227,7 @@ def register(app, an) -> KiEinstellung:
         return {a["nummer"] for a in an.daten().anschluesse}
 
     @app.get("/static/ki.js")
-    def ki_js():                         # Tab KI-Assistent
+    def ki_js():                         # Tab KI-Empfang
         return send_file(Path(__file__).resolve().parent / "static" / "ki.js", mimetype="text/javascript", max_age=0)
 
     @app.get("/api/ki")
@@ -225,6 +251,27 @@ def register(app, an) -> KiEinstellung:
         if fehler := k.ansagen_schreiben(an.sprache):
             antwort["ansage_fehler"] = fehler
         return jsonify(antwort)
+
+    # Benutzerseite: nur eigene Nummern, das Recht im Pfad prüft portal.guard
+
+    @app.get("/api/ki/mein")
+    def ki_mein():
+        f = (app.config.get("AUTH") or {}).get("whoami")
+        u = (f() if f else None) or {}
+        users = (an.db.get("telrise-users", {}) or {}).get("users", {})
+        mein = {praesenz.normal(n) for n in (users.get(u.get("key", ""), {}) or {}).get("numbers", [])} - {""}
+        return jsonify(ok=True, assistenten=[] if "ki" in modul.aus(an.db) else k.assistenten(mein))
+
+    @app.put("/api/ki/mein/<nr>")
+    def ki_mein_setzen(nr):
+        b = request.get_json(silent=True)
+        try:
+            if "ki" in modul.aus(an.db):
+                raise ValueError("Der KI-Assistent ist ausgeschaltet.")
+            k.assistent_setzen(nr, b if isinstance(b, dict) else {})
+        except ValueError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        return jsonify(ok=True)
 
     @app.post("/api/ki/pruefen")
     def ki_pruefen():

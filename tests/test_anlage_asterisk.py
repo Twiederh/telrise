@@ -1433,7 +1433,7 @@ check(an.db.get("telrise-users", {})["users"]["a@example.com"]["numbers"] == ["2
 _u = an.db.get("rufumleitung", {})
 check("71" in _u and "21" not in _u and _u["22"]["immer"] == "71", "Umleitungen")
 _k = an.db.get("ki-empfang", {})
-check(_k["personen"][0]["anschluss"] == "71" and _k["erzeugt"] == {"ki-verbinde-71": "x"}, "KI-Assistent")
+check(_k["personen"][0]["anschluss"] == "71" and _k["erzeugt"] == {"ki-verbinde-71": "x"}, "KI-Empfang")
 _q = an.db.get("warteschlangen", {})["queues"][0]
 check(_q["members"] == ["71", "22"] and _q["fallback"] == {"action": "ivr", "target": "21"}, "Warteschlange; ID eines Menüs bleibt")
 check(Path(d + "/spool/default/71/INBOX/msg0000.wav").exists() and not Path(d + "/spool/default/21").exists(), "Voicemails")

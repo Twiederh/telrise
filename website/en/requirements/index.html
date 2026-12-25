@@ -84,12 +84,12 @@
 <section class="weiss">
   <div class="wrap">
     <h2>Server size</h2>
-    <p class="lead">The basic configuration is enough for the phone system itself. Speech recognition, recording with transcripts and the AI assistant are modules that are enabled individually – they need additional computing power.</p>
+    <p class="lead">The basic configuration is enough for the phone system itself. Speech recognition, recording with transcripts and the AI receptionist are modules that are enabled individually – they need additional computing power.</p>
     <table>
       <thead><tr><th>Configuration</th><th>Processor</th><th>Memory</th><th>Storage (SSD)</th></tr></thead>
       <tbody>
         <tr><td><b>Minimum</b> – phone system, voicemail, menus, conferences, fax, chat</td><td>2 cores</td><td>2 GB</td><td>10 GB</td></tr>
-        <tr><td><b>Recommended</b> – plus speech recognition in voice menus, recording without transcripts, AI assistant</td><td>2–4 cores</td><td>4 GB</td><td>40 GB</td></tr>
+        <tr><td><b>Recommended</b> – plus speech recognition in voice menus, recording without transcripts, AI receptionist</td><td>2–4 cores</td><td>4 GB</td><td>40 GB</td></tr>
         <tr><td><b>With transcripts</b> – recordings and voicemails are converted to text locally (Whisper)</td><td>4 cores or more</td><td>8 GB</td><td>60 GB or more</td></tr>
         <tr><td><b>With video conferences</b> – one shared picture for all participants, optionally offloaded to Intel Quick Sync</td><td>an additional 2–4 cores per active conference</td><td>8 GB</td><td>60 GB or more</td></tr>
       </tbody>
@@ -97,7 +97,7 @@
     <div class="grid" style="margin-top:16px">
       <div class="card"><h3>Telephony comes first</h3><p>Compute-intensive services are throttled: transcription uses at most 2 cores, speech recognition 1 core. Calls and announcements therefore do not stutter.</p></div>
       <div class="card"><h3>Storage for recordings</h3><p>A call recording (stereo MP3) takes about 0.5 MB per minute. The retention period is adjustable; older recordings are deleted.</p></div>
-      <div class="card"><h3>AI assistant</h3><p>The language model runs at the provider (OpenAI or Google). Only a lightweight relay runs on your server.</p></div>
+      <div class="card"><h3>AI receptionist</h3><p>The language model runs at the provider (OpenAI or Google). Only a lightweight relay runs on your server.</p></div>
       <div class="card"><h3>Backups</h3><p>Before every update, Telrise creates a backup and restores it by itself if something goes wrong. Allow space for a few backups.</p></div>
     </div>
   </div>

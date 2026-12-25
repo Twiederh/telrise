@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Attrappen der Testanlage für den KI-Assistenten (Abläufe KE), laufen im telrise-Image (websockets).
+"""Attrappen der Testanlage für den KI-Empfang (Abläufe KE), laufen im telrise-Image (websockets).
 
 Agent (WebSocket 9092, Twilio-Format wie ki_bruecke): schickt nach "start" telrise.bereit, dann alle 20 ms einen festen
 Ton (TON, μ-law), hört mit und führt das zuletzt gesetzte Skript aus (Werkzeugaufrufe telrise.werkzeug).

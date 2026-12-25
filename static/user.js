@@ -385,6 +385,28 @@
     showMsg(document.querySelector(`form[data-um="${nr}"] .msg`), j.ok, j.ok ? "Gespeichert." : j.error || "Fehler");
   });
 
+  // ---------------- KI-Assistent der eigenen Anschlüsse (nur Anlage ohne CME, der Administrator kann ihn hier ausblenden) ----------------
+
+  async function ladeKi() {
+    if (!U.umleitung) return;
+    const j = await api("/api/ki/mein"), liste = (j.ok && j.assistenten) || [];
+    $("#u-ki").hidden = !liste.length;
+    $("#u-ki-body").innerHTML = liste.map(a => `
+      ${sub(`${esc(a.nummer)} ${esc(a.name)}`)}<form class="body" data-ki="${esc(a.nummer)}" autocomplete="off">
+        <div class="hint">Er nimmt Anrufe für dich an, wenn du deine Nummer auf ihn umleitest oder eine Rufnummer direkt zu ihm führt. Er verbindet, leitet ans Handy weiter oder nimmt eine Nachricht an.</div>
+        <div class="field"><label>Begrüßung</label><input name="begruessung" maxlength="4000" value="${esc(a.begruessung)}" placeholder="Leer = „Guten Tag, hier ist der digitale Assistent von …“"></div>
+        <div class="field"><label>Anweisung</label><textarea name="anweisung" rows="4" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="Leer = eingebauter Text: Sie-Form, kurz, bietet Nachricht oder Handy an, nennt nie Gründe.">${esc(a.anweisung)}</textarea></div>
+        <div class="actions"><button class="primary small" type="submit">Speichern</button></div><div class="msg"></div></form>`).join("");
+  }
+  $("#u-ki").addEventListener("submit", async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const f = e.target, btn = f.querySelector("button");
+    btn.disabled = true;
+    const j = await api(`/api/ki/mein/${f.dataset.ki}`, { method: "PUT", body: JSON.stringify(Object.fromEntries(new FormData(f))) });
+    btn.disabled = false;
+    showMsg(f.querySelector(".msg"), j.ok, j.ok ? "Gespeichert." : j.error || "Fehler");
+  });
+
   async function ladeBz() {
     const j = await api("/api/praesenz/mein");
     BZ = j.ok && Array.isArray(j.nummern) ? j.nummern : [];
@@ -477,7 +499,7 @@
     const err = $("#errors");
     err.style.display = j.error ? "block" : "none";
     err.textContent = j.error || "";
-    renderVm(); renderRec(); renderFax(); renderSd(); renderTel(); renderVe(); renderPb(); ladeBz(); ladeUm();
+    renderVm(); renderRec(); renderFax(); renderSd(); renderTel(); renderVe(); renderPb(); ladeBz(); ladeUm(); ladeKi();
     if (U.eigenbuch) {                        // ohne CME: persönliches Telefonbuch, Klingeltöne (static/eigenes.js)
       if (!window.EIGENES) await new Promise((fertig) => {
         const s = document.createElement("script");

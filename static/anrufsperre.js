@@ -1,4 +1,4 @@
-// Karte „Anrufer sperren“ im Tab Sperren (nur ohne CME): Sperrliste, Sperre von selbst, Ausnahmen, KI-Assistent für unterdrückte
+// Karte „Anrufer sperren“ im Tab Sperren (nur ohne CME): Sperrliste, Sperre von selbst, Ausnahmen, KI-Empfang für unterdrückte
 // und entfernte Nummern. Server: anrufsperre.py. Helfer aus anlage.js ($, esc, api, badge, showMsg). Lädt erst beim Öffnen.
 // Anrufernummern und Adressen kommen von draußen: nur über esc().
 (() => {

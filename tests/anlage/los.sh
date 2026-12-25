@@ -36,7 +36,7 @@
 #   und Aufnahme, F2 Senden über [raus] mit Minuten, F3 Ausland/110/ohne abgehende Rufnummer
 # Abläufe J (Jitsi-Räume, Jigasi-Attrappe jigasi/ .33): J1 Raum vom Amt, J2 Warteraum, J3 Jigasi ruft 21, J4 Jigasi
 #   nur an Anschlüsse und Gruppen, REFER 403, J5 gefälschte Kopfzeilen, J6 Raum über aufgezeichnete Leitung, J7 Adressen
-# Abläufe KE (KI-Assistent, Attrappen ki/attrappe.py .34: Agent WS 9092, Home Assistant 8123): KE1 Liste nur
+# Abläufe KE (KI-Empfang, Attrappen ki/attrappe.py .34: Agent WS 9092, Home Assistant 8123): KE1 Liste nur
 #   Tischtelefon, KE2 Nacht → Postfach, KE3 zu_hause, KE4 Handy mit Ankündigung und Taste 1, KE5 ohne Taste →
 #   abgelehnt → Postfach, KE6 Agent tot → Rückfall, KE7 keine Aufnahme, KE8 Termin und unbekannte Person, KE9
 #   gefälschtes X-Telrise-Nur, KE10 durchgestelltes Gespräch halten und mit *8 holen

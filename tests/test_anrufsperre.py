@@ -1,4 +1,4 @@
-"""Anrufsperre (anrufsperre.py), KI-Assistent für unterdrückte und entfernte Nummern, Rufumleitung auf den KI-Assistenten.
+"""Anrufsperre (anrufsperre.py), KI-Empfang für unterdrückte und entfernte Nummern, Rufumleitung auf den KI-Empfang.
 Start: tests/run.sh test_anrufsperre; Seite ansehen: python tests/test_anrufsperre.py --zeigen (Port 8080)"""
 import contextlib, hashlib, io, os, re, sys, tempfile, time
 from pathlib import Path
@@ -114,7 +114,7 @@ check(anrufen("+49307654321", 3), "nur nachgeschlagener Name schützt nicht")
 check(anrufen("+491711111111", 4) is None and anrufen("+4969123400", 4) is None, "Ausnahme und eigene Rufnummer bleiben frei")
 check(anrufen("", 5) is None and "" not in anrufsperre.auto_sperren(db), "ohne Nummer keine Sperre")
 
-# --- unterdrückt, KI-Assistent ---
+# --- unterdrückt, KI-Empfang ---
 api("put", "/api/anrufsperre", json={"anonym": "sperren"})
 check("exten => anonymous,1" in wp("gesperrt"), "unterdrückte abweisen")
 api("put", "/api/anrufsperre", 400, json={"anonym": "ki"})
@@ -122,7 +122,7 @@ api("put", "/api/umleitung/21", 400, json={"immer": "ki"})
 db.put("ki-empfang", {"an": True, "nummer": "280", "personen": [{"name": "Thomas", "anschluss": "21"}], "rueckfall_person": "Thomas"})
 api("put", "/api/anrufsperre", json={"anonym": "ki"})
 v = wp("ki-vorher")
-check('"anonymous"]?ja' in v and "ki-nah" not in v and "anonymous" not in wp("gesperrt"), "unterdrückte zum KI-Assistenten")
+check('"anonymous"]?ja' in v and "ki-nah" not in v and "anonymous" not in wp("gesperrt"), "unterdrückte zum KI-Empfang")
 check("Set(__KI_PERSON=21)" in wp("ki-statt") and "KI_UMGELEITET" not in wp("ki-statt"), "Person vorausgewählt")
 api("put", "/api/anrufsperre", 400, json={"fern": "fern"})
 api("put", "/api/anrufsperre", json={"fern": "fern", "nah": "069, 06109"})
@@ -132,13 +132,13 @@ check("+49307654321" not in n and "_+49.," not in n, "nachgeschlagene sind nicht
 api("put", "/api/anrufsperre", json={"fern": "ausland"})
 check("exten => _+49.,1" in wp("ki-nah"), "Ausland")
 
-# --- Rufumleitung auf den KI-Assistenten ---
+# --- Rufumleitung auf den KI-Empfang ---
 api("put", "/api/umleitung/21", json={"immer": "280"})
-check(api("get", "/api/umleitung")["anschluesse"][0]["immer"] == "ki", "interne Nummer 280 = KI-Assistent")
+check(api("get", "/api/umleitung")["anschluesse"][0]["immer"] == "ki", "interne Nummer 280 = KI-Empfang")
 g = wp("von-geraet")
 check("Set(KI_UMGELEITET=21)" in g and "exten => 280,1" in g, "Umleitung im Wählplan, interne Nummer")
 db.put("ki-empfang", {**db.get("ki-empfang", {}), "an": False}); app.config["ANLAGE"].schreiben()
-check("KI_UMGELEITET" not in wp() and "ki-vorher" not in wp(), "KI-Assistent aus: Anrufe klingeln direkt")
+check("KI_UMGELEITET" not in wp() and "ki-vorher" not in wp(), "KI-Empfang aus: Anrufe klingeln direkt")
 db.put("ki-empfang", {**db.get("ki-empfang", {}), "an": True}); app.config["ANLAGE"].schreiben()
 
 if "--zeigen" in sys.argv:

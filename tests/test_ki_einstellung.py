@@ -1,4 +1,4 @@
-"""KI-Assistent: Einstellung, Geheimnisse, Home Assistant, Ansagen, /api/ki (ki_einstellung.py)
+"""KI-Empfang: Einstellung, Geheimnisse, Home Assistant, Ansagen, /api/ki (ki_einstellung.py)
 Start: tests/run.sh test_ki_einstellung"""
 import json, os, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -202,14 +202,14 @@ def test_ki_ziel_pruefen():
     modul.aus = lambda db, agent=None: {"ki"}
     try:
         s, j = rput("+4930274191282", neu=True, leitung=l, ziel="ki")
-        check(s == 400 and "KI-Assistent" in j["error"] and "ausgeschaltet" in j["error"], f"Modul aus: {j}")
+        check(s == 400 and "KI-Empfang" in j["error"] and "ausgeschaltet" in j["error"], f"Modul aus: {j}")
     finally:
         modul.aus = alt
 
 
 def test_wählplan_daten_ki():
     put(an=True)
-    check(an.daten().ki is True, "Daten.ki: KI-Assistent an")
+    check(an.daten().ki is True, "Daten.ki: KI-Empfang an")
     put(an=False)
     check(an.daten().ki is False, "Daten.ki: aus")
     put(an=True)
@@ -243,18 +243,39 @@ def test_anschluss_loeschen_ki():
     check(r.status_code == 400 and "KI-Assistent (Thomas)" in e and "Rufnummer +4930274191281" in e, f"Person und Vorauswahl: {e}")
 
 
+def test_assistent_je_person():
+    k = app.config["KI"]
+    put()
+    s, j = put(personen=[{**E["personen"][0], "begruessung": " Büro Thomas ", "anweisung": "Kurz."}, E["personen"][1]])
+    check(s == 200 and j["personen"][0]["begruessung"] == "Büro Thomas" and j["personen"][1]["begruessung"] == "", f"Texte je Person {j}")
+    s, j = put()
+    check(j["personen"][0]["anweisung"] == "Kurz.", "nicht mitgeschickte Texte bleiben")
+    k.db.put("ki-empfang", {**k.db.get("ki-empfang", {}), "an": True})
+    check([a["nummer"] for a in k.assistenten({"22"})] == ["22"], "nur eigene Anschlüsse")
+    r = c.put("/api/ki/mein/22", json={"begruessung": "Hier ist Petras Assistent.", "name": "X"})
+    p = k.einstellung()["personen"][1]
+    check(r.status_code == 200 and p["begruessung"] == "Hier ist Petras Assistent." and p["name"] == "Petra", f"Benutzer ändert nur die Texte {p}")
+    check(c.put("/api/ki/mein/99", json={"begruessung": "x"}).status_code == 400, "kein Assistent an 99")
+    check(c.put("/api/ki/mein/22", json={"begruessung": "x" * 4001}).status_code == 400, "zu lang")
+    k.db.put("ki-empfang", {**k.db.get("ki-empfang", {}), "benutzer": False})
+    check(k.assistenten({"22"}) == [] and c.put("/api/ki/mein/22", json={"begruessung": "x"}).status_code == 400, "ausgeblendet: auch der Server lehnt ab")
+    s, j = put()
+    check(j["benutzer"] is False, "Schalter bleibt, wenn er nicht mitkommt")
+    put(benutzer=True, an=False)
+
+
 def test_tab_skript():
     r = c.get("/static/ki.js")
     check(r.status_code == 200 and "javascript" in r.mimetype, f"ki.js ausgeliefert {r.status_code}")
     t = r.get_data(as_text=True)
-    check("Der Ton der Gespräche mit dem Assistenten geht an OpenAI bzw. Google." in t, "fester Hinweistext")
+    check("Der Ton der Gespräche geht an OpenAI bzw. Google." in t, "fester Hinweistext")
     check("/api/ki/pruefen" in t and "gesetzt" in t, "Prüfknopf und „gesetzt“")
     html = Path(__file__).resolve().parent.parent.joinpath("static", "anlage.html").read_text()
     put()
     a = c.get("/api/anlage").get_json()
     check(a["ki_personen"] == [{"name": "Thomas", "anschluss": "21"}, {"name": "Petra", "anschluss": "22"}],
           f"Personen für die Zielauswahl {a.get('ki_personen')}")
-    check('id="ki-card" data-modul="ki"' in html and 'id="tab-merkmale"' in html and "/static/ki.js" in html, "KI-Assistent im Tab Zusätzliche Leistungsmerkmale")
+    check('id="ki-card" data-modul="ki"' in html and 'id="tab-merkmale"' in html and "/static/ki.js" in html, "KI-Empfang im Tab Zusätzliche Leistungsmerkmale")
 
 
 if __name__ == "__main__":

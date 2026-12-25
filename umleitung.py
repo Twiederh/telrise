@@ -2,7 +2,7 @@
 umleitung.py - Rufumleitung und Wahlberechtigungen je Anschluss (nur Anlage ohne CME)
 
 Dokument rufumleitung: {"<anschluss>": {"immer", "besetzt", "keine": Ziel oder "", "sekunden": Klingeldauer vor „keine“}}.
-Ziel: interne Nummer, "voicemail" (eigenes Postfach), "ki" (KI-Assistent, stellt an der Umleitung vorbei durch) oder Rufnummer mit Landesvorwahl (+49…). Nach draußen geht es mit den
+Ziel: interne Nummer, "voicemail" (eigenes Postfach), "ki" (KI-Assistent des Anschlusses, stellt an der Umleitung vorbei durch) oder Rufnummer mit Landesvorwahl (+49…). Nach draußen geht es mit den
 Rechten, der Leitung und der Absendernummer des umleitenden Anschlusses.
 Dokument wahlrechte: {"<anschluss>": "intern" | "national" | "mobil" | "intl"}, fehlt = unbeschränkt. 110/112 gehen immer.
 Beides steht in eigenen Dokumenten statt in Tabellen: Eine ältere Version startet damit weiter. Den Wählplan erzeugt

@@ -8,7 +8,7 @@ zusammen; das Protokoll geht per Mail hinaus und steht im Tab Protokolle.
 Einschalten: Tab Protokolle oder am Telefon (Audio Taste 8, Video *3). Alle Teilnehmer hören eine Ansage, vorher beginnt
 nichts. Die Tonaufnahme wird nach der Abschrift gelöscht. Texte stehen nie im Protokoll des Containers.
 Dokument protokoll: {"anbieter", "modell_id", "schluessel_claude" (verschlüsselt), "mail", "anweisung", "tage"}.
-Die Schlüssel für OpenAI und Gemini sind dieselben wie beim KI-Assistenten (ki_einstellung.gemeinsamer_schluessel)."""
+Die Schlüssel für OpenAI und Gemini sind dieselben wie beim KI-Empfang (ki_einstellung.gemeinsamer_schluessel)."""
 from __future__ import annotations
 
 import base64

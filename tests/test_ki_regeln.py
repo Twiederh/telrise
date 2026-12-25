@@ -1,4 +1,4 @@
-"""KI-Assistent, Entscheidungslogik (ki_regeln.py): Liste, Nacht, verfügbar, Prüfung der Einstellung.
+"""KI-Empfang, Entscheidungslogik (ki_regeln.py): Liste, Nacht, verfügbar, Prüfung der Einstellung.
 Start: tests/run.sh test_ki_regeln"""
 import copy, os, sys
 from datetime import datetime

@@ -126,7 +126,7 @@ Löst der Name über 1.1.1.1 nicht auf die öffentliche Adresse auf: in der Kart
 ## 5. Reparieren, Updates, Sicherung
 
 - **Reparaturlauf:** derselbe Befehl noch einmal (ohne Code beim Proxy). Ändert keine Geheimnisse/Daten,
-  ergänzt Fehlendes (z. B. `ARI_PASS` für den KI-Assistenten). Bricht ab, solange der Agent einen Auftrag hat.
+  ergänzt Fehlendes (z. B. `ARI_PASS` für den KI-Empfang). Bricht ab, solange der Agent einen Auftrag hat.
 - **Updates:** nur über die Karte „Dienste und Updates“ (sichert, spielt ein, geht bei Fehler selbst zurück).
   Laufende Gespräche brechen ab. „Zurück“ verwirft alle Änderungen seit dem Update.
 - **Sicherungen:** `/opt/telrise/sicherungen/` (nur root, enthalten Geheimnisse).

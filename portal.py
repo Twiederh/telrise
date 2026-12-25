@@ -229,6 +229,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         ("DELETE", r"/api/fax-api/[0-9a-f]{8}", always),
         ("GET", r"/api/umleitung/mein", always),
         ("PUT", r"/api/umleitung/mein/([0-9]{1,20})", chk_nummer),
+        ("GET", r"/api/ki/mein", always),
+        ("PUT", r"/api/ki/mein/([0-9]{1,20})", chk_nummer),
         ("GET", r"/api/praesenz/mein", always),
         ("PUT", r"/api/praesenz/mein/(\+?[0-9]{1,20})", chk_nummer),
         ("POST", r"/api/praesenz/mein/(\+?[0-9]{1,20})/quellen", chk_nummer),

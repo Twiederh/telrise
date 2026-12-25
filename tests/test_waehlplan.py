@@ -725,7 +725,7 @@ he = festz("herein")
 i = next(i for i, z in enumerate(he) if "Gosub(aufzeichnen" in z)
 check("faxziel" in he[i - 2] and "__KEINE_AUFNAHME=1" in he[i - 2], "herein: an eine Faxnummer keine Ansage und keine Aufnahme")
 check(he[i - 1] == " same => n,ExecIf(${DIALPLAN_EXISTS(kiziel,${NUMMER},1)}?Set(__KEINE_AUFNAHME=1))",
-      "herein: KI-Assistent ohne Ansage und Aufnahme")
+      "herein: KI-Empfang ohne Ansage und Aufnahme")
 fs = festz("fax-senden")
 check(any("Wait(1)" in a and "SendFAX" in b for a, b in zip(fs, fs[1:])), "fax-senden wartet auf die Leitung, sonst nie T.38")
 check(any("PJSIP_SEND_SESSION_REFRESH" in z for z in fe) and any("FAXRAUS" in z and "!all,alaw,ulaw" in z for z in festz("amt-kanal"))
@@ -795,7 +795,7 @@ def test_von_jitsi_nur_anschluesse():
     an_ = festz("anrufer")
     check(an_[1] == ' same => n,GotoIf($["${JITSI}" != ""]?extern)', f"anrufer: Jigasi ohne Rechte eines Anschlusses: {an_}")
 test_von_jitsi_nur_anschluesse()
-# --- KI-Assistent (Ziel „ki“) ---
+# --- KI-Empfang (Ziel „ki“) ---
 def ki_daten(ziel="ki", ki=True):
     d = Daten(standorte=[{"id": 1, "name": "Zentrale", "vorwahl": "3027", "notruf_leitung": None}],
               anschluesse=[{"nummer": "21", "name": "Thomas", "standort": 1, "abgehend": "+4930271111"},

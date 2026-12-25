@@ -6918,7 +6918,7 @@ def t5_trace_gleiche_ip(lab):
         trace_aus()
 
 
-# ---------- KI-Assistent (Abläufe KE): Agent und Home Assistant sind Attrappen (ki/attrappe.py) ----------
+# ---------- KI-Empfang (Abläufe KE): Agent und Home Assistant sind Attrappen (ki/attrappe.py) ----------
 
 KI = os.environ.get("KI", "")             # Attrappe: Agent WS 9092, Home Assistant 8123, Steuerung 8097
 KI_TON = 0x5B                             # μ-law, den die Attrappe als Agent schickt
@@ -6996,11 +6996,11 @@ def ki_einrichten(**w) -> None:
          "liste": [{"nummer": "+491701234567", "name": "Mutti", "person": "Thomas", "ziel": "zu_hause", "nachts": False}],
          "nacht": {"an": False, "werktag": ["22:00", "07:00"], "wochenende": ["23:00", "08:00"]}, **w}
     r = ruf("PUT", "/api/ki", e)
-    check(r.get("ok"), f"KI-Assistent nicht gespeichert: {r}")
+    check(r.get("ok"), f"KI-Empfang nicht gespeichert: {r}")
 
 
 def kilauf(f):
-    """Abläufe KE: Leitungen wie in A, NR1 → KI-Assistent, Postfach 21 leer, Attrappe frisch; danach NR1 wieder auf 21"""
+    """Abläufe KE: Leitungen wie in A, NR1 → KI-Empfang, Postfach 21 leer, Attrappe frisch; danach NR1 wieder auf 21"""
     def lauf(lab):
         leitungen_anlegen()
         leeren("21")
@@ -7023,14 +7023,14 @@ def kilauf(f):
 
 
 def ki_anrufen(p: Phone, text: str = ""):
-    """p wählt NR1 (eigene Rufnummer von innen → KI-Assistent): angenommen, sobald der Agent bereit ist"""
+    """p wählt NR1 (eigene Rufnummer von innen → KI-Empfang): angenommen, sobald der Agent bereit ist"""
     d = p.call(NR1)
-    check(d.wait_state("up", 10), f"{text}KI-Assistent nimmt nicht an ({d.state}, Status {d.status})")
+    check(d.wait_state("up", 10), f"{text}KI-Empfang nimmt nicht an ({d.state}, Status {d.status})")
     return d
 
 
 def zu_hause_verbinden(lab):
-    """LABc ruft den KI-Assistenten, Agent: verfuegbar und zu_hause Thomas → nur das Tischtelefon klingelt, nimmt an"""
+    """LABc ruft den KI-Empfang, Agent: verfuegbar und zu_hause Thomas → nur das Tischtelefon klingelt, nimmt an"""
     a, b, c, g = lab.phone("LABa", app=APP), lab.phone("LABb", app=APP), lab.phone("LABc"), lab.phone("LABgig")
     ki("POST", "/skript", [{"name": "verfuegbar", "args": {"person": "thomas"}, "warten": 3},
                            {"name": "zu_hause", "args": {"person": "Thomas"}, "warten": 0.5}])
@@ -7163,7 +7163,7 @@ def ke6_agent_tot(lab):
 
 @kilauf
 def ke7_keine_aufnahme(lab):
-    """Aufgezeichnete Leitung mit Ansage: zum KI-Assistenten und durchgestellt weder Ansage noch Aufnahme"""
+    """Aufgezeichnete Leitung mit Ansage: zum KI-Empfang und durchgestellt weder Ansage noch Aufnahme"""
     g = lab.phone("LABgig")
     ruf("POST", "/api/recording/notice/tts", {"text": "Dieses Gespräch wird aufgezeichnet.", "voice": "de_DE-thorsten-medium"})
     aufzeichnung(notice=True)
@@ -7310,7 +7310,7 @@ def ke10_halten_holen(lab):
 
 @kilauf
 def ke11_eigene_regel(lab):
-    """Türklingel (22) ruft die interne Nummer 280 des KI-Assistenten: eigene Begrüßung und Personen, zu_hause lässt
+    """Türklingel (22) ruft die interne Nummer 280 des KI-Empfangs: eigene Begrüßung und Personen, zu_hause lässt
     Tischtelefon und Apps von 21 zugleich klingeln, ohne vorher verfuegbar zu fragen"""
     a, c, g = lab.phone("LABa", app=APP), lab.phone("LABc"), lab.phone("LABgig")
     e = ruf("GET", "/api/ki")
@@ -7334,7 +7334,7 @@ def ke11_eigene_regel(lab):
 
 @kilauf
 def ke12_ferne_und_umleitung(lab):
-    """Unterdrückt und Ausland gehen statt an 21 zum Assistenten, Inland klingelt. 21 leitet auf den KI-Assistenten um: Thomas gilt
+    """Unterdrückt und Ausland gehen statt an 21 zum Assistenten, Inland klingelt. 21 leitet auf den KI-Empfang um: Thomas gilt
     als nicht verfügbar, handy erreicht seine Apps an der Umleitung vorbei, das Tischtelefon klingelt nicht"""
     a, c, g = lab.phone("LABa", app=APP), lab.phone("LABc"), lab.phone("LABgig")
     ruf("PUT", f"/api/anlage/rufnummer/{NR1}", {"leitung": 1, "ziel": "21"})

@@ -1,4 +1,4 @@
-"""KI-Assistent, Ablauf je Anruf und Werkzeuge (ki_empfang.py) mit Fake-ARI, Fake-Brücke, fester Uhr und Präsenz-Attrappe.
+"""KI-Empfang, Ablauf je Anruf und Werkzeuge (ki_empfang.py) mit Fake-ARI, Fake-Brücke, fester Uhr und Präsenz-Attrappe.
 Start: tests/run.sh test_ki_empfang"""
 import contextlib, io, os, sys, tempfile, threading, time
 from datetime import datetime
@@ -460,8 +460,8 @@ def test_protokoll_ohne_inhalt():
     log = out.getvalue()
     for s in ("Geheimnis", "Erbschaft", "Frau Müller", SCHLUESSEL, "+4930271111", "+491701234567"):
         check(s not in log, f"{s!r} nicht im Protokoll")
-    for s in ("KI-Assistent k1: normal", "verfuegbar Thomas nein", "handy Thomas nicht_angenommen", "nachricht Thomas",
-              "KI-Assistent k1: liste Thomas handy"):
+    for s in ("KI-Empfang k1: normal", "verfuegbar Thomas nein", "handy Thomas nicht_angenommen", "nachricht Thomas",
+              "KI-Empfang k1: liste Thomas handy"):
         check(s in log, f"Protokoll enthält {s!r}")
 
 
@@ -484,6 +484,30 @@ def test_register_nur_mit_ari():
     check(k is not None and App.config["KI_EMPFANG"] is k, "mit ARI gestartet")
     check(k.postfach("22") == "22" and k.postfach("21") is None, "Postfach der Person")
     k.ari.schliessen()
+
+
+def test_assistent():
+    """KI_PERSON: Assistent dieser Person mit eigenem Text und nur ihr; Nummern der Liste für andere gelten dort nicht"""
+    pers = [{**E["personen"][0], "begruessung": "Büro Thomas.", "anweisung": "Kurz."}, E["personen"][1]]
+    k, ari = bauen({**E, "personen": pers})
+    ari.vars[("k1", "KI_PERSON")] = "21"
+    anruf(k)
+    par, konf = k.made[0].start
+    check(par["art"] == "assistent" and par["personen"] == "Thomas" and par["umgeleitet"] == "", f"Assistent {par}")
+    check(konf["begruessung"] == "Büro Thomas." and konf["anweisung"] == "Kurz.", f"eigene Texte {konf}")
+    check(wz(k, "nachricht", person="Petra")["grund"] == "unbekannte_person", "nur die eigene Person")
+    k, ari = bauen()
+    ari.vars[("k1", "KI_PERSON")] = "22"
+    anruf(k, von="+491701234567")                  # steht in der Liste, aber für Thomas
+    check(len(k.made) == 1 and k.made[0].start[1]["begruessung"] == "", "Liste einer anderen Person gilt nicht, Text des Empfangs auch nicht")
+    k, ari = bauen()
+    ari.vars[("k1", "KI_PERSON")] = ari.vars[("k1", "KI_UMGELEITET")] = "21"
+    anruf(k)
+    check(k.made[0].start[0]["umgeleitet"] == "1", "umgeleitet gemeldet")
+    check(wz(k, "handy", person="Thomas", ansage="Frau Müller") is None, "umgeleitet: gleich ans Handy")
+    k, ari = bauen()
+    anruf(k)
+    check(k.made[0].start[0]["art"] == "empfang" and k.made[0].start[0]["personen"] == "Thomas,Petra", "ohne Person: Empfang")
 
 
 def test_vorwahl_als_name():

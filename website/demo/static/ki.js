@@ -1,4 +1,4 @@
-// Tab „KI-Assistent“ der Anlage ohne CME: Assistent, der Anrufe annimmt und an Max oder Petra weitergibt.
+// Tab „KI-Empfang“ der Anlage ohne CME: Assistent, der Anrufe annimmt und an Max oder Petra weitergibt.
 // Server: ki_einstellung.py (GET/PUT /api/ki, POST /api/ki/pruefen). Nutzt die Helfer aus anlage.js ($, esc, api, badge, showMsg).
 // Schlüssel und Token liefert der Server nie aus, nur {"gesetzt": true|false}; leeres Feld = unverändert, „Löschen“ schickt null.
 (() => {
@@ -52,16 +52,16 @@
 
   function render() {
     if (!K || K.ok === false) {
-      box.innerHTML = `<h2>KI-Assistent</h2><div class="body"><div class="msg bad" style="display:block">${esc((K && K.error) || "Fehler")}</div></div>`;
+      box.innerHTML = `<h2>KI-Empfang</h2><div class="body"><div class="msg bad" style="display:block">${esc((K && K.error) || "Fehler")}</div></div>`;
       return;
     }
     const namen = K.personen.map(p => p.name).filter(Boolean);
     const n = K.nacht;
     const p = pruefung;
-    box.innerHTML = `<h2>KI-Assistent ${K.an ? badge("ok", "an") : badge("neutral", "aus")}</h2>
+    box.innerHTML = `<h2>KI-Empfang ${K.an ? badge("ok", "an") : badge("neutral", "aus")}</h2>
       <form id="f-ki" autocomplete="off"><div class="body">
         <div class="hint">Der Ton der Gespräche mit dem Assistenten geht an OpenAI bzw. Google. Anrufe auf diese Rufnummern werden nicht aufgezeichnet.
-          Welche Rufnummer beim Assistenten landet, steht im Tab Anlage bei der Rufnummer („Klingelt bei: KI-Assistent“).</div>
+          Welche Rufnummer beim Assistenten landet, steht im Tab Anlage bei der Rufnummer („Klingelt bei: KI-Empfang“).</div>
         <div class="row"><div><label><input type="checkbox" name="an" ${K.an ? "checked" : ""}> Assistent nimmt Anrufe an</label>
             <div class="muted">Aus: Anrufe auf diese Rufnummern klingeln bei der Rückfall-Person.</div></div>
           <div><label>Gleichzeitig</label><input name="gleichzeitig" type="number" min="1" max="5" value="${esc(K.gleichzeitig)}">
@@ -186,7 +186,7 @@
     loeschen = new Set();
     render();
     showMsg($("#m-ki"), !j.ansage_fehler, j.ansage_fehler ? `Gespeichert. ${j.ansage_fehler}` : "Gespeichert.");
-    if (window.anlageLaden) window.anlageLaden();      // Zielauswahl „KI-Assistent (<Person>)“ bei den Rufnummern
+    if (window.anlageLaden) window.anlageLaden();      // Zielauswahl „KI-Empfang (<Person>)“ bei den Rufnummern
   });
 
   load();
