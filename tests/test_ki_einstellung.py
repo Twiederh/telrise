@@ -1,4 +1,4 @@
-"""KI-Empfang: Einstellung, Geheimnisse, Home Assistant, Ansagen, /api/ki (ki_einstellung.py)
+"""KI-Assistent: Einstellung, Geheimnisse, Home Assistant, Ansagen, /api/ki (ki_einstellung.py)
 Start: tests/run.sh test_ki_einstellung"""
 import json, os, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -202,14 +202,14 @@ def test_ki_ziel_pruefen():
     modul.aus = lambda db, agent=None: {"ki"}
     try:
         s, j = rput("+4930274191282", neu=True, leitung=l, ziel="ki")
-        check(s == 400 and "KI-Empfang" in j["error"] and "ausgeschaltet" in j["error"], f"Modul aus: {j}")
+        check(s == 400 and "KI-Assistent" in j["error"] and "ausgeschaltet" in j["error"], f"Modul aus: {j}")
     finally:
         modul.aus = alt
 
 
 def test_wählplan_daten_ki():
     put(an=True)
-    check(an.daten().ki is True, "Daten.ki: KI-Empfang an")
+    check(an.daten().ki is True, "Daten.ki: KI-Assistent an")
     put(an=False)
     check(an.daten().ki is False, "Daten.ki: aus")
     put(an=True)
@@ -237,10 +237,10 @@ def test_speichern_schreibt_waehlplan():
 
 def test_anschluss_loeschen_ki():
     r = c.delete("/api/anlage/anschluss/22")
-    check(r.status_code == 400 and "KI-Empfang (Petra)" in r.get_json()["error"], f"Person: {r.get_json()}")
+    check(r.status_code == 400 and "KI-Assistent (Petra)" in r.get_json()["error"], f"Person: {r.get_json()}")
     r = c.delete("/api/anlage/anschluss/21")
     e = r.get_json()["error"]
-    check(r.status_code == 400 and "KI-Empfang (Thomas)" in e and "Rufnummer +4930274191281" in e, f"Person und Vorauswahl: {e}")
+    check(r.status_code == 400 and "KI-Assistent (Thomas)" in e and "Rufnummer +4930274191281" in e, f"Person und Vorauswahl: {e}")
 
 
 def test_tab_skript():
@@ -254,7 +254,7 @@ def test_tab_skript():
     a = c.get("/api/anlage").get_json()
     check(a["ki_personen"] == [{"name": "Thomas", "anschluss": "21"}, {"name": "Petra", "anschluss": "22"}],
           f"Personen für die Zielauswahl {a.get('ki_personen')}")
-    check('id="ki-card" data-modul="ki"' in html and 'id="tab-merkmale"' in html and "/static/ki.js" in html, "KI-Empfang im Tab Zusätzliche Leistungsmerkmale")
+    check('id="ki-card" data-modul="ki"' in html and 'id="tab-merkmale"' in html and "/static/ki.js" in html, "KI-Assistent im Tab Zusätzliche Leistungsmerkmale")
 
 
 if __name__ == "__main__":

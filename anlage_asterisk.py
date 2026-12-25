@@ -406,7 +406,7 @@ class AsteriskAnlage:
         self._ersatz_laden()
 
     def _gemini_schluessel(self) -> str | None:
-        """Schlüssel für die Stimmen von Google, derselbe wie für KI-Empfang und Protokoll"""
+        """Schlüssel für die Stimmen von Google, derselbe wie für KI-Assistent und Protokoll"""
         import ki_einstellung
         blob = ki_einstellung.gemeinsamer_schluessel(self.db, "schluessel_gemini")
         return self.geheim.auf(base64.b64decode(blob)) if blob else None
@@ -944,7 +944,7 @@ class AsteriskAnlage:
                            ("Jitsi-Raum", [{"nummer": j["number"]} for j in d.jitsi]),
                            ("Videokonferenz", [{"nummer": v["number"]} for v in d.video]),
                            ("Warteschlange", [{"nummer": q["number"]} for q in d.warteschlangen]),
-                           ("KI-Empfang", [{"nummer": d.ki_nummer}] if d.ki_nummer else [])):
+                           ("KI-Assistent", [{"nummer": d.ki_nummer}] if d.ki_nummer else [])):
             if any(x["nummer"] == nummer for x in liste):
                 raise AnlageError(f"Die Nummer {nummer} gibt es schon ({art}).")
 
@@ -1165,7 +1165,7 @@ class AsteriskAnlage:
             raise AnlageError(f"Im Notbetrieb an: nur ein Anschluss, {nb} ist keiner.")
         ziel = str(b.get("ziel") or "")
         ki, person = waehlplan.ki_ziel(ziel)
-        if ki:                      # KI-Empfang, ki:<anschluss> mit Vorauswahl der Person (kein Platz im Nummernraum)
+        if ki:                      # KI-Assistent, ki:<anschluss> mit Vorauswahl der Person (kein Platz im Nummernraum)
             if person or ziel != "ki":
                 self._vorhanden(d.anschluesse, "nummer", person, "Das Ziel")
         else:
@@ -1592,7 +1592,7 @@ class AsteriskAnlage:
                               + [f"Gruppe {g['nummer']}" for g in d.gruppen if key in g["mitglieder"]] + stoert
                               + [f"Warteschlange {q['name']}" for q in d.warteschlangen if key in q["members"]]
                               + [f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] == f"ki:{key}"]
-                              + [f"KI-Empfang ({p.get('name')})" for p in ki.get("personen") or []
+                              + [f"KI-Assistent ({p.get('name')})" for p in ki.get("personen") or []
                                  if isinstance(p, dict) and p.get("anschluss") == key])
                 sql, wert = f"DELETE FROM {art} WHERE nummer = ?", key
             if stoert:
@@ -1923,7 +1923,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     umleitungen = umleitung.register(app, an)      # Rufumleitung und Wahlberechtigungen
     sperre = anrufsperre.register(app, an)      # Anrufer sperren (Tab Sperren)
     warteschlange.register(app, an, demo)      # Wartemusik und Warteschlangen (/api/queues wie mit CME)
-    import ki_einstellung                # KI-Empfang: Einstellung, Home Assistant, /api/ki
+    import ki_einstellung                # KI-Assistent: Einstellung, Home Assistant, /api/ki
     ki_einstellung.register(app, an)
     video_ansage.register(app, an)
     an.vm_ansagen = vm_ansagen.register(app, an)         # Stimme der Voicemail, Begrüßung je Postfach
@@ -2033,7 +2033,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                        warteschlangen=[{k: q[k] for k in ("id", "number", "name")} for q in d.warteschlangen],
                        musik=[{"id": f"telrise-{m['id']}", "name": m["name"]} for m in d.musik if m["files"]],
                        jitsi=[{k: j[k] for k in ("number", "room", "name")} for j in d.jitsi],
-                       ki_personen=[{"name": p.get("name"), "anschluss": p.get("anschluss")}       # Zielauswahl „KI-Empfang (<Person>)“
+                       ki_personen=[{"name": p.get("name"), "anschluss": p.get("anschluss")}       # Zielauswahl „KI-Assistent (<Person>)“
                                     for p in an.db.get("ki-empfang", {}).get("personen") or [] if isinstance(p, dict)],
                        kurz_muster=kurznummer.standard(an.db))
 
@@ -2247,7 +2247,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                                           anruf=lambda nr: app.config["PHONEBOOK"]["anruf"](nr), protokoll=app.config["PROTOKOLL"].ereignis,
                                           sperre=sperre, tuer=tuer.mithoeren(app.config["TUER"], verbindung)))
         an.halten.start()
-        import ki_empfang                # KI-Empfang: ARI-App ki-empfang (nur mit ARI_URL und ARI_PASS)
+        import ki_empfang                # KI-Assistent: ARI-App ki-empfang (nur mit ARI_URL und ARI_PASS)
         if not demo:
             ki_empfang.register(app, an)
     if not demo:

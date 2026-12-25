@@ -37,7 +37,7 @@ STIMMEN = {
     "de_DE-ramona-low": "Ramona (weiblich)",
     "de_DE-eva_k-x_low": "Eva (weiblich, einfach)",
 }
-# Stimmen von Google (Gemini), nur mit dem Schlüssel aus KI-Empfang/Protokoll. Der Text der Ansage geht dabei an Google.
+# Stimmen von Google (Gemini), nur mit dem Schlüssel aus KI-Assistent/Protokoll. Der Text der Ansage geht dabei an Google.
 GEMINI = "gemini-"
 GEMINI_STIMMEN = {f"{GEMINI}{n}": f"{n} (KI, {art})" for n, art in (("Sulafat", "warm"), ("Vindemiatrix", "sanft"), ("Kore", "bestimmt"), ("Iapetus", "klar"), ("Charon", "sachlich"))}
 GEMINI_MODELL = "gemini-3.8-flash-tts"
@@ -501,7 +501,7 @@ class Sprache:
         import requests
         key = self._gemini()
         if not key:
-            raise MenueFehler("Für diese Stimme fehlt der Schlüssel für Gemini (Einstellungen des KI-Empfangs).")
+            raise MenueFehler("Für diese Stimme fehlt der Schlüssel für Gemini (Einstellungen des KI-Assistenten).")
         stil += (", etwas schneller" if speed > 1.05 else ", etwas langsamer" if speed < 0.95 else "")
         body = {"model": GEMINI_MODELL, "response_format": {"type": "audio"},
                 "input": [{"type": "user_input", "content": [{"type": "text", "text": text,

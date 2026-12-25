@@ -69,7 +69,7 @@ def in_db(db, c, alt: str, neu: str) -> None:
     c.execute("UPDATE anschluss SET nummer = ? WHERE nummer = ?", (neu, alt))
     c.execute("DELETE FROM postfach WHERE nummer = ?", (neu,))       # Rest ohne Anschluss
     c.execute("UPDATE postfach SET nummer = ? WHERE nummer = ?", (neu, alt))
-    for vor in ("", "ki:"):                 # ki:<Anschluss> = KI-Empfang mit Vorauswahl der Person
+    for vor in ("", "ki:"):                 # ki:<Anschluss> = KI-Assistent mit Vorauswahl der Person
         c.execute("UPDATE rufnummer SET ziel = ? WHERE ziel = ?", (vor + neu, vor + alt))
     c.execute("UPDATE rufnummer SET notbetrieb_an = ? WHERE notbetrieb_an = ?", (neu, alt))
     for g in c.execute("SELECT nummer, mitglieder FROM gruppe").fetchall():

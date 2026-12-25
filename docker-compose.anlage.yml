@@ -44,7 +44,7 @@ services:
       # Spracherkennung der Ansagemenüs: feste Adresse, kein Warten auf DNS. Ist der Dienst aus, antwortet unter
       # der Adresse niemand: Verbindungen warten bis zu ihrem Zeitlimit (telrise 1 s, Asterisk 2 s, danach Tasten)
       SPRACHE_HOST: ${NETZ:-172.30.77}.12
-      # KI-Empfang: ARI von Asterisk (nur Docker-Netz), Agent (Pipecat) und Adresse, an die Asterisk den Ton schickt
+      # KI-Assistent: ARI von Asterisk (nur Docker-Netz), Agent (Pipecat) und Adresse, an die Asterisk den Ton schickt
       ARI_URL: http://${NETZ:-172.30.77}.10:8088
       ARI_PASS: ${ARI_PASS:-}               # leer = kein ARI-Benutzer, Rufnummern mit KI-Ziel nehmen den Rückfall
       KI_AGENT_URL: ws://${NETZ:-172.30.77}.15:9092
@@ -87,7 +87,7 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       WHISPER_URL: ${WHISPER_URL:-}        # Abschrift in der E-Mail, z. B. http://whisper:9000; leer = ohne
       SPRACHE_URL: ws://${NETZ:-172.30.77}.12:9091   # Spracherkennung der Ansagemenüs (Dienst sprache)
-      ARI_PASS: ${ARI_PASS:-}               # ARI-Benutzer telrise für den KI-Empfang (ari.conf), leer = keiner
+      ARI_PASS: ${ARI_PASS:-}               # ARI-Benutzer telrise für den KI-Assistenten (ari.conf), leer = keiner
       TZ: Europe/Berlin
     ports:
       # mit Adresse davor: nur im LAN, nicht auf öffentlichen IPv6-Adressen des Hosts
@@ -141,7 +141,7 @@ services:
       anlage:
         ipv4_address: ${NETZ:-172.30.77}.16
 
-  # KI-Empfang: Agent (ki_agent.py, Pipecat) spricht mit OpenAI bzw. Google, telrise reicht den Ton per WebSocket.
+  # KI-Assistent: Agent (ki_agent.py, Pipecat) spricht mit OpenAI bzw. Google, telrise reicht den Ton per WebSocket.
   # Nur im internen Netz, kein Port. Keine Aufnahme; Schlüssel kommt je Anruf von telrise, nie aus der Umgebung.
   ki-agent:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}

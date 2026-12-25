@@ -5,12 +5,12 @@
   if (!karte) return;
   const offen = () => location.hash === "#umleitung";
   let D = null, edit = "";
-  const name = (z) => z === "voicemail" ? "Voicemail" : z === "ki" ? "KI-Empfang" : (D.ziele.find(x => x.nummer === z) || {}).name ? `${z} (${D.ziele.find(x => x.nummer === z).name})` : z;
+  const name = (z) => z === "voicemail" ? "Voicemail" : z === "ki" ? "KI-Assistent" : (D.ziele.find(x => x.nummer === z) || {}).name ? `${z} (${D.ziele.find(x => x.nummer === z).name})` : z;
   const zelle = (z, mehr = "") => z ? `→ ${esc(name(z))}${mehr}` : '<span class="muted">–</span>';
   const feld = (a, art, text) => {
     const w = !a[art] ? "" : ["voicemail", "ki"].includes(a[art]) ? a[art] : "nummer";
     return `<div class="field"><label>${text}</label><select data-um-wahl aria-label="${text}: Ziel">
-      ${[["", "aus"], ["voicemail", "Voicemail"], ...(D.ki || w === "ki" ? [["ki", "KI-Empfang"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
+      ${[["", "aus"], ["voicemail", "Voicemail"], ...(D.ki || w === "ki" ? [["ki", "KI-Assistent"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
       <input name="${art}" list="um-ziele" value="${esc(a[art])}" placeholder="Name suchen oder Nummer" aria-label="${text}: Nummer" style="margin-top:4px" ${w === "nummer" ? "required" : "hidden"}></div>`;
   };
 
@@ -20,7 +20,7 @@
       <div class="field"><label>… nach Sekunden</label><input name="sekunden" type="number" min="5" max="120" value="${a.sekunden}"></div>
       <div class="field"><label>Darf wählen</label><select name="recht">${["", "intl", "mobil", "national", "intern"].map(k =>
         `<option value="${k}" ${k === a.recht ? "selected" : ""}>${esc(D.stufen[k])}</option>`).join("")}</select></div></div>
-      <div class="hint">„Voicemail“ ist das eigene Postfach. Der KI-Empfang stellt an der Umleitung vorbei
+      <div class="hint">„Voicemail“ ist das eigene Postfach. Der KI-Assistent stellt an der Umleitung vorbei
         durch, gleich ans Handy (Telrise-App). Nummer: interne Nummer oder Rufnummer.
         ${a.abgehend ? `Nach draußen geht die Umleitung über die Leitung des Anschlusses mit ${esc(a.abgehend)} als Absender.`
           : "Der Anschluss hat keine Rufnummer nach draußen, er kann nur intern umleiten."}</div>
@@ -57,7 +57,7 @@
     else return;
     zeigen();
   });
-  karte.addEventListener("change", (e) => {          // „aus“, „Voicemail“ und „KI-Empfang“ brauchen kein Nummernfeld
+  karte.addEventListener("change", (e) => {          // „aus“, „Voicemail“ und „KI-Assistent“ brauchen kein Nummernfeld
     const w = e.target;
     if (w.dataset.umWahl === undefined) return;
     const z = w.parentElement.querySelector("input");

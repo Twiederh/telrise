@@ -1,4 +1,4 @@
-"""KI-Empfang, Ablauf je Anruf und Werkzeuge (ki_empfang.py) mit Fake-ARI, Fake-Brücke, fester Uhr und Präsenz-Attrappe.
+"""KI-Assistent, Ablauf je Anruf und Werkzeuge (ki_empfang.py) mit Fake-ARI, Fake-Brücke, fester Uhr und Präsenz-Attrappe.
 Start: tests/run.sh test_ki_empfang"""
 import contextlib, io, os, sys, tempfile, threading, time
 from datetime import datetime
@@ -460,8 +460,8 @@ def test_protokoll_ohne_inhalt():
     log = out.getvalue()
     for s in ("Geheimnis", "Erbschaft", "Frau Müller", SCHLUESSEL, "+4930271111", "+491701234567"):
         check(s not in log, f"{s!r} nicht im Protokoll")
-    for s in ("KI-Empfang k1: normal", "verfuegbar Thomas nein", "handy Thomas nicht_angenommen", "nachricht Thomas",
-              "KI-Empfang k1: liste Thomas handy"):
+    for s in ("KI-Assistent k1: normal", "verfuegbar Thomas nein", "handy Thomas nicht_angenommen", "nachricht Thomas",
+              "KI-Assistent k1: liste Thomas handy"):
         check(s in log, f"Protokoll enthält {s!r}")
 
 

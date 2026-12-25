@@ -1,4 +1,4 @@
-"""KI-Empfang, Dienst ki-agent (ki_agent.py): Anweisung, Werkzeuge, Serializer, Protokoll. Ohne Netz, ohne echtes Modell.
+"""KI-Assistent, Dienst ki-agent (ki_agent.py): Anweisung, Werkzeuge, Serializer, Protokoll. Ohne Netz, ohne echtes Modell.
 Start: tests/run.sh test_ki_agent"""
 import asyncio, base64, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

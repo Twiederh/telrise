@@ -593,7 +593,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     def maybe_sync():
         s = load()["settings"]
-        fern = ohne_cme and db.get("anrufsperre", {}).get("fern")      # wer einen Namen hat, geht nicht zum KI-Empfang
+        fern = ohne_cme and db.get("anrufsperre", {}).get("fern")      # wer einen Namen hat, geht nicht zum KI-Assistenten
         if not fern and (not s["ring_names"] or (not s["peers"] and not ohne_cme)):
             return None
         try:

@@ -1,4 +1,4 @@
-"""KI-Empfang, Ton-Brücke (ki_bruecke.py) und ARI-Client (ari.py): Fake-Agent per websockets.serve, Fake-Asterisk
+"""KI-Assistent, Ton-Brücke (ki_bruecke.py) und ARI-Client (ari.py): Fake-Agent per websockets.serve, Fake-Asterisk
 als UDP-Socket, Fake-ARI als HTTP-Server. Start: tests/run.sh test_ki_bruecke"""
 import asyncio, base64, json, os, socket, struct, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

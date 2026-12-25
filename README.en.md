@@ -24,7 +24,7 @@ and is configured entirely through the web interface, in English or German.
 - **Recording** of selected trunks and conference rooms (stereo MP3, transcript, email).
 - **Fax** (received as PDF by email, sent from the user page, T.38), and a [fax API](docs/fax-api.en.md)
   for your own programs; example: the scanner app [DR-Scan](beispiele/dr-scan/README.en.md) for the Mac.
-- **AI receptionist:** an assistant answers calls, asks whom the caller wants to speak to and transfers the call.
+- **AI assistant:** an assistant answers calls, asks whom the caller wants to speak to and transfers the call.
 - **Busy status** and **chat** in the apps, calendars (ICS/CalDAV) shown as "in a meeting".
 - **Addresses** (`name@domain`): calls to and from other SIP domains, with rules for which domains are allowed; chat with
   external XMPP addresses through the edge proxy.
@@ -86,7 +86,7 @@ the **Setup** tab:
 2. **Connection to the outside:** trunk to a provider, or internal calls only.
 3. **Numbers and users:** extensions, phone numbers, users.
 4. **Modules:** voicemail, IVR menu, conferences, phone book, fax, Jitsi, chat; speech recognition, recording, transcripts,
-   AI receptionist and Cisco phones run as separate containers.
+   AI assistant and Cisco phones run as separate containers.
 5. **Push:** your own APNs key or a key for a central push service (without push, iPhones do not ring in the background).
 6. **Test call:** create a device or app (QR code) and dial `*43`: you hear yourself. `*43` remains available as an echo
    test on every device.

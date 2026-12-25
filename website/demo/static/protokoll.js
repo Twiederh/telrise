@@ -40,7 +40,7 @@
             `<option value="${a}" ${a === e.anbieter ? "selected" : ""}>${NAME[a]}</option>`).join("")}</select></div>
           <div><label>Modell-ID</label><input name="modell_id" class="mono" maxlength="100" value="${esc(e.modell_id)}" placeholder="${esc(e.standard_modell[e.anbieter] || "Textmodell des Anbieters")}"></div>
           <div><label>API-Schlüssel</label><input name="schluessel" type="password" autocomplete="off" placeholder="${schluesselText(e, e.anbieter)}">
-            <div class="muted">OpenAI und Gemini: derselbe Schlüssel wie beim KI-Empfang, einmal eintragen genügt.</div></div></div>
+            <div class="muted">OpenAI und Gemini: derselbe Schlüssel wie beim KI-Assistenten, einmal eintragen genügt.</div></div></div>
         <div class="row"><div><label>Protokoll per Mail an (mit Komma getrennt)</label><input name="mail" value="${esc(e.mail)}"></div>
           <div><label>Protokolle löschen nach Tagen (0 = nie)</label><input name="tage" type="number" min="0" max="3650" value="${esc(e.tage)}"></div></div>
         <label>Eigene Vorgaben (Aufbau, Stil)</label><textarea name="anweisung" rows="3" maxlength="4000">${esc(e.anweisung)}</textarea>

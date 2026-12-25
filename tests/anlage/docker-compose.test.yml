@@ -44,7 +44,7 @@ services:
       LEITUNG_MEDIEN_IP: ${NETZ:-172.30.77}.10   # keine veröffentlichten Ports: Medien der Leitungen direkt an Asterisk
       RAND_ERSATZ_NACH: "20"      # Ersatz Zentrale nach 20 s (+ 30 s Puffer) ohne Tunnel zum Rand (Ablauf RP10)
       PUSH_ZENTRALE_URL: http://push.test:8093   # Push-Attrappe (Abläufe RP: Push im Notbetrieb des Rands)
-      KI_RTP_HOST: ${NETZ:-172.30.77}.20  # web läuft im Netzwerkraum von netz: Ton des KI-Empfangs dorthin
+      KI_RTP_HOST: ${NETZ:-172.30.77}.20  # web läuft im Netzwerkraum von netz: Ton des KI-Assistenten dorthin
       WHISPER_URL: http://${NETZ:-172.30.77}.34:8097      # whisper und Sprachmodell des KI-Protokolls (Ablauf PR1)
       OPENAI_BASE_URL: http://${NETZ:-172.30.77}.34:8097/v1
       KI_AGENT_URL: ws://${NETZ:-172.30.77}.34:9092   # Agent-Attrappe (Abläufe KE) statt des echten Agenten
@@ -292,7 +292,7 @@ services:
     image: ${PROJEKT:-anlagetest}-web
     container_name: !reset null
     depends_on: [anlage-web]
-  ki-agent:                     # KI-Empfang (Abläufe KE): Agent aus dem telrise-Image, Adresse wie im Stack (.15)
+  ki-agent:                     # KI-Assistent (Abläufe KE): Agent aus dem telrise-Image, Adresse wie im Stack (.15)
     image: ${PROJEKT:-anlagetest}-web
     container_name: !reset null
     depends_on: [anlage-web]
@@ -314,7 +314,7 @@ services:
     networks:
       anlage:
         ipv4_address: ${NETZ:-172.30.77}.33
-  ki:                           # Attrappen für den KI-Empfang (Abläufe KE): Agent (WS 9092), Home Assistant (8123),
+  ki:                           # Attrappen für den KI-Assistenten (Abläufe KE): Agent (WS 9092), Home Assistant (8123),
     image: ${PROJEKT:-anlagetest}-web     # Steuerung (8097); telrise-Image wegen websockets
     container_name: !reset null
     init: true

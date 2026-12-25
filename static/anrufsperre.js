@@ -1,4 +1,4 @@
-// Karte „Anrufer sperren“ im Tab Sperren (nur ohne CME): Sperrliste, Sperre von selbst, Ausnahmen, KI-Empfang für unterdrückte
+// Karte „Anrufer sperren“ im Tab Sperren (nur ohne CME): Sperrliste, Sperre von selbst, Ausnahmen, KI-Assistent für unterdrückte
 // und entfernte Nummern. Server: anrufsperre.py. Helfer aus anlage.js ($, esc, api, badge, showMsg). Lädt erst beim Öffnen.
 // Anrufernummern und Adressen kommen von draußen: nur über esc().
 (() => {
@@ -20,7 +20,7 @@
       <div class="actions"><button class="primary small" type="submit">Hinzufügen</button></div><div class="msg"></div></form>`;
 
   function zeigen() {
-    const ohneKi = D.ki ? "" : `<div class="hint">Der KI-Empfang ist ausgeschaltet (Tab Zusätzliche Leistungsmerkmale), Anrufe klingeln deshalb direkt.</div>`;
+    const ohneKi = D.ki ? "" : `<div class="hint">Der KI-Assistent ist ausgeschaltet (Tab Zusätzliche Leistungsmerkmale), Anrufe klingeln deshalb direkt.</div>`;
     const ki = (w) => D.ki || w;
     const zu = new Set([...D.liste, ...D.gesperrt].map(e => e.wert)), frei = new Set([...D.frei.map(e => e.wert), ...D.eigene]);
     karte.innerHTML = `<h2>Anrufer sperren</h2>
@@ -33,9 +33,9 @@
           <div class="field"><label>Sperre in Minuten</label><input name="dauer" type="number" min="1" max="43200" value="${D.dauer}" required></div></div>
         <div class="hint">Ruft jemand nach der Sperre so weiter, dauert die nächste doppelt so lange, höchstens 30 Tage.</div>
         <div class="row"><div class="field"><label>Unterdrückte Rufnummer</label>${wahl("anonym", D.anonym, [["", "klingelt normal"],
-            ...(ki(D.anonym === "ki") ? [["ki", "geht an den KI-Empfang"]] : []), ["sperren", "wird abgewiesen"]])}</div>
+            ...(ki(D.anonym === "ki") ? [["ki", "geht an den KI-Assistenten"]] : []), ["sperren", "wird abgewiesen"]])}</div>
           <div class="field"><label>Anrufe aus der Ferne</label>${wahl("fern", D.fern, [["", "klingeln normal"],
-            ...(ki(D.fern) ? [["ausland", "Ausland: an den KI-Empfang"], ["fern", "Alles außer nahen Vorwahlen: an den KI-Empfang"]] : [])])}</div>
+            ...(ki(D.fern) ? [["ausland", "Ausland: an den KI-Assistenten"], ["fern", "Alles außer nahen Vorwahlen: an den KI-Assistenten"]] : [])])}</div>
           <div class="field" data-nah ${D.fern === "fern" ? "" : "hidden"}><label>Nahe Vorwahlen</label><input name="nah" placeholder="069, 06109"
             value="${esc(D.nah.map(n => n.replace(/\*$/, "").replace(/^\+49/, "0")).join(", "))}"></div></div>
         <div class="hint">Gilt für Rufnummern, die an einen Anschluss oder eine Gruppe gehen. Deutsche Handynummern, Ausnahmen und Anrufer mit Namen

@@ -1,4 +1,4 @@
-"""KI-Empfang: Dienst ki-agent (Pipecat). Je WebSocket-Verbindung der Ton-Brücke (ki_bruecke.py) ein Gespräch mit einem
+"""KI-Assistent: Dienst ki-agent (Pipecat). Je WebSocket-Verbindung der Ton-Brücke (ki_bruecke.py) ein Gespräch mit einem
 Echtzeit-Sprachmodell (OpenAI Realtime oder Gemini Live).
 
 Protokoll wie Twilio Media Streams (connected, start, media, mark, clear, stop) plus eigene Nachrichten:

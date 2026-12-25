@@ -1,5 +1,5 @@
 """
-ki_einstellung.py - Einstellung des KI-Empfangs (nur ohne CME): DB-Dokument „ki-empfang“, Geheimnisse, Home Assistant,
+ki_einstellung.py - Einstellung des KI-Assistenten (nur ohne CME): DB-Dokument „ki-empfang“, Geheimnisse, Home Assistant,
 feste Ansagen, /api/ki
 
 Geheimnisse (API-Schlüssel, Home-Assistant-Token) stehen verschlüsselt im Dokument (geheim.Geheim, Schlüssel wie bei
@@ -27,14 +27,14 @@ DOK = "ki-empfang"
 GEHEIM = ("schluessel_openai", "schluessel_gemini", "ha_token")
 GEMEINSAM = ("schluessel_openai", "schluessel_gemini")      # gelten auch für das KI-Protokoll, nur einmal einzutragen
 DOK_PROTOKOLL = "protokoll"                                 # dort lagen sie bis 22.12.2026 getrennt, wird noch gelesen
-DOK_LOCK = threading.RLock()                                # KI-Empfang und Protokoll schreiben dasselbe Dokument
+DOK_LOCK = threading.RLock()                                # KI-Assistent und Protokoll schreiben dasselbe Dokument
 RE_ENTITAET = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 RUECKFALL_TEXT = "Leider ist gerade niemand erreichbar. Bitte hinterlassen Sie eine Nachricht nach dem Signalton."
 VERBINDE_TEXT = "Einen Moment, ich verbinde mit {name}."
 
 
 def gemeinsamer_schluessel(db, feld: str) -> str | None:
-    """Verschlüsselter API-Schlüssel (GEMEINSAM) für KI-Empfang und KI-Protokoll"""
+    """Verschlüsselter API-Schlüssel (GEMEINSAM) für KI-Assistent und KI-Protokoll"""
     for dok in (DOK, DOK_PROTOKOLL):
         d = db.get(dok, {})
         if isinstance(d, dict) and d.get(feld):
@@ -164,7 +164,7 @@ class KiEinstellung:
                 wav_schreiben(self.sounds, name, sprache.fuer_telefon(sprache.vorlesen(t, voice, speed)))
                 erzeugt[name] = text
             except Exception as e:  # noqa: BLE001 – Piper und ffmpeg: die Einstellung bleibt trotzdem gespeichert
-                print(f"KI-Empfang: Ansage {name} nicht erzeugt ({type(e).__name__})", flush=True)
+                print(f"KI-Assistent: Ansage {name} nicht erzeugt ({type(e).__name__})", flush=True)
                 fehler.append(f"{name}: {type(e).__name__}: {e}")
         if self.sounds.exists():
             for f in self.sounds.glob("ki-verbinde-*.wav"):
@@ -201,7 +201,7 @@ def register(app, an) -> KiEinstellung:
         return {a["nummer"] for a in an.daten().anschluesse}
 
     @app.get("/static/ki.js")
-    def ki_js():                         # Tab KI-Empfang
+    def ki_js():                         # Tab KI-Assistent
         return send_file(Path(__file__).resolve().parent / "static" / "ki.js", mimetype="text/javascript", max_age=0)
 
     @app.get("/api/ki")

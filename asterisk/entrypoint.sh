@@ -86,7 +86,7 @@ printf '[sprache]\ntype=client\nurl=%s\nprotocol=speech_to_text\ncodecs=slin16\n
   "${SPRACHE_URL:-ws://sprache:9091}" > /etc/asterisk/aeap.conf
 chmod 640 /etc/asterisk/aeap.conf
 
-# KI-Empfang (nur ohne CME): ARI-Benutzer telrise fuer telrise. Ohne ARI_PASS kein Benutzer, Stasis(ki-empfang) kehrt dann
+# KI-Assistent (nur ohne CME): ARI-Benutzer telrise fuer telrise. Ohne ARI_PASS kein Benutzer, Stasis(ki-empfang) kehrt dann
 # sofort zurueck und der Wählplan nimmt den Rueckfall. Das Kennwort steht nur in dieser Datei (0640), nie in argv.
 if [ "$ANLAGE" = asterisk ]; then
   if [ -n "${ARI_PASS:-}" ]; then

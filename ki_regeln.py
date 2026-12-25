@@ -1,4 +1,4 @@
-"""KI-Empfang: Entscheidungen, die der Code trifft und nie das Sprachmodell (Liste, Nacht, verfügbar).
+"""KI-Assistent: Entscheidungen, die der Code trifft und nie das Sprachmodell (Liste, Nacht, verfügbar).
 Ohne Netz und ohne Flask; Einstellung = DB-Dokument „ki-empfang“ (ki_einstellung.py)."""
 import re
 from dataclasses import dataclass

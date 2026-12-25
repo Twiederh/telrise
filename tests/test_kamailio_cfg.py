@@ -781,7 +781,7 @@ test_trunk_entrypoint()
 
 
 def test_ki_nur():
-    """KI-Empfang: X-Telrise-Nur von Asterisk wählt nur Tischtelefone oder nur Apps (htable kinur)"""
+    """KI-Assistent: X-Telrise-Nur von Asterisk wählt nur Tischtelefone oder nur Apps (htable kinur)"""
     for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"}):
         z = auswerten(NEU, gesetzt)
         r = routen(z)

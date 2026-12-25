@@ -1,4 +1,4 @@
-"""Schlanker Client für Asterisks ARI (REST + Ereignis-WebSocket), nur ohne CME (KI-Empfang).
+"""Schlanker Client für Asterisks ARI (REST + Ereignis-WebSocket), nur ohne CME (KI-Assistent).
 
 REST über requests mit Basic-Anmeldung; Ereignisse in einem Faden über websockets (sync), Wiederverbinden alle
 WIEDER_S Sekunden. Ein Verbindungsverlust kommt als Pseudo-Ereignis {"type": "TelriseVerbindungVerloren"} (wie ami.py),

@@ -50,7 +50,7 @@ class Daten:
     jitsi: list | tuple = ()        # Jitsi-Räume (Dokument telrise-jitsi): number, jid (Raum@MUC), name, room
     video_ziel: str = ""            # Adresse der Brücke (KONFERENZ_SIP, ip:port), leer = nur Ton geht nicht
     video: list | tuple = ()        # Videokonferenz-Räume (Dokument videokonferenz, Dienst konferenz): number, name
-    ki: bool = False                # KI-Empfang an (Dokument ki-empfang „an“ und Modul ki); aus: Ziel ki → Rückfall
+    ki: bool = False                # KI-Assistent an (Dokument ki-empfang „an“ und Modul ki); aus: Ziel ki → Rückfall
     warteschlangen: list | tuple = ()   # warteschlange.py (Dokument warteschlangen)
     musik: list | tuple = ()        # Wartemusik: id, name, shuffle, files
     musik_halten: str = ""          # Wartemusik beim Halten (id), leer = mitgelieferte
@@ -58,7 +58,7 @@ class Daten:
     wahlrechte: dict = field(default_factory=dict)      # Wahlberechtigung je Anschluss, fehlt = unbeschränkt
     telefonbuch: list | tuple = ()  # (Rufnummer, Name) aus dem Telefonbuch für „Namen beim Klingeln“
     buecher: dict = field(default_factory=dict)         # persönliche Telefonbücher (eigenbuch.py): Anschluss -> [(Rufnummer, Name)]
-    ki_nummer: str = ""             # interne Nummer des KI-Empfangs (z. B. für eine Türklingel), leer = keine
+    ki_nummer: str = ""             # interne Nummer des KI-Assistenten (z. B. für eine Türklingel), leer = keine
     ki_rueckfall: str = ""          # Anschluss der Rückfall-Person (Postfach, auch wenn telrise nicht antwortet)
     fuer_nummer: str = "durchwahl"  # Anruf auf fremde Rufnummer: durchwahl (700) | ganz (+496109508700) | aus
     amt: bool = False               # Amtsholung: 0 vor Nummern nach draußen (Einstellung in telrise-anlage)
@@ -161,7 +161,7 @@ def umleiten(d: Daten, nr: str, ziel: str) -> list[str] | None:
 
 
 def ki_schritte(d: Daten, nr: str, umgeleitet: bool = False) -> list[str]:
-    """Ein Anruf an diesen Anschluss geht an den KI-Empfang (Rufumleitung, unterdrückte oder entfernte Nummer). Gespräche mit
+    """Ein Anruf an diesen Anschluss geht an den KI-Assistenten (Rufumleitung, unterdrückte oder entfernte Nummer). Gespräche mit
     dem Assistenten werden nie aufgezeichnet, eine schon laufende Aufnahme der Leitung endet hier."""
     rueckfall = nr if nr in _postfaecher(d) else d.ki_rueckfall
     return [*([RAUM_EVENT, "StopMixMonitor()"] if umgeleitet and aufnahme_modus(d) else []), "Set(__KEINE_AUFNAHME=1)",
@@ -170,14 +170,14 @@ def ki_schritte(d: Daten, nr: str, umgeleitet: bool = False) -> list[str]:
 
 
 def ki_vorher(d: Daten) -> list[str]:
-    """[ki-vorher] entscheidet in [herein], ob ein Anruf an einen Anschluss oder eine Gruppe erst zum KI-Empfang geht, und setzt
+    """[ki-vorher] entscheidet in [herein], ob ein Anruf an einen Anschluss oder eine Gruppe erst zum KI-Assistenten geht, und setzt
     VOR_KI. [ki-nah]: Nummern, die direkt klingeln. [ki-statt]: der Weg zum Assistenten je gerufener Rufnummer."""
     v = d.ki_vorher
     nummern = {x["nummer"] for x in [*d.anschluesse, *d.gruppen]}
     ziele = [r for r in d.rufnummern if r["ziel"] in nummern]
     if not d.ki or not v or not ziele:
         return []
-    out = ["", "; KI-Empfang vor dem Klingeln: unterdrückte und entfernte Rufnummern", "[ki-vorher]",
+    out = ["", "; KI-Assistent vor dem Klingeln: unterdrückte und entfernte Rufnummern", "[ki-vorher]",
            "exten => s,1,GotoIf(${DIALPLAN_EXISTS(ki-statt,${NUMMER},1)}?:nein)",
            f' same => n,GotoIf($["${{CALLERID(num)}}" = "anonymous"]?{"ja" if v["anonym"] else "nein"})']
     if v["fern"]:
@@ -488,7 +488,7 @@ def extensions(d: Daten) -> str:
         out += [f"exten => {g['nummer']},1,Gosub(anrufer,s,1)", _klingeln(g["mitglieder"], g["sekunden"]), *danach(g["nummer"])]
     out += [f"exten => {m['number']},1,Goto(ivr-{m['id']},s,1)" for m in d.menues]
     out += [f"exten => {r['number']},1,Goto(conf-{r['id']},s,1)" for r in d.konferenzen]
-    if d.ki_nummer:             # KI-Empfang von innen (Türklingel, eigene Geräte): wie über eine Rufnummer, nie aufgezeichnet
+    if d.ki_nummer:             # KI-Assistent von innen (Türklingel, eigene Geräte): wie über eine Rufnummer, nie aufgezeichnet
         schritte_ = ["Set(__KEINE_AUFNAHME=1)", *([f"Set(KI_RUECKFALL={d.ki_rueckfall})"] if d.ki_rueckfall else []),
                      "Goto(ki-empfang,s,1)" if d.ki else "Goto(ki-empfang,s,rueckfall)"]
         out += [f"exten => {d.ki_nummer},1,{schritte_[0]}", *(f" same => n,{z}" for z in schritte_[1:])]
@@ -602,7 +602,7 @@ def extensions(d: Daten) -> str:
     for r in d.rufnummern:
         ki, person = ki_ziel(r["ziel"])
         if ki:
-            # KI-Empfang oder Modul aus: Rückfall (Ansage, Postfach der Rückfall-Person)
+            # KI-Assistent oder Modul aus: Rückfall (Ansage, Postfach der Rückfall-Person)
             zeilen = ([f"Set(KI_RUECKFALL={d.ki_rueckfall})"] if d.ki_rueckfall else []) + (
                 ["Goto(ki-empfang,s,rueckfall)"] if not d.ki
                 else ([f"Set(__KI_PERSON={person})"] if person else []) + ["Goto(ki-empfang,s,1)"])
@@ -616,7 +616,7 @@ def extensions(d: Daten) -> str:
         out += ["", "; Rufnummern mit einer Faxnummer als Ziel", "[faxziel]",
                 *(f"exten => {r['e164']},1,Return()" for r in d.rufnummern if r["ziel"] in fax)]
     # herein: Anrufe auf eine fremde Rufnummer zeigen vor dem Namen, für welche Nummer sie waren (z. B. „700: Name“).
-    # Nicht bei der eigenen Rufnummer des Anschlusses, der einzigen Nummer eines Ziels, Fax und KI-Empfang.
+    # Nicht bei der eigenen Rufnummer des Anschlusses, der einzigen Nummer eines Ziels, Fax und KI-Assistent.
     eigen = {a["abgehend"] for a in d.anschluesse if a["abgehend"]} | {
         r["e164"] for r in d.rufnummern if sum(x["ziel"] == r["ziel"] for x in d.rufnummern) == 1}
     fuer = [r["e164"] for r in d.rufnummern if r["e164"] not in eigen and r["ziel"] not in fax and not ki_ziel(r["ziel"])[0]]
@@ -629,7 +629,7 @@ def extensions(d: Daten) -> str:
                     *([f" same => n,Set(__FUERNR={davor}: )"] if d.buecher else []), " same => n,Return()"]
     if kinr := [r["e164"] for r in d.rufnummern if ki_ziel(r["ziel"])[0]]:
         # herein: Gespräche mit dem Assistenten werden nie aufgezeichnet, auch nicht das Durchstellen danach
-        out += ["", "; Rufnummern mit dem KI-Empfang als Ziel", "[kiziel]", *(f"exten => {e},1,Return()" for e in kinr)]
+        out += ["", "; Rufnummern mit dem KI-Assistenten als Ziel", "[kiziel]", *(f"exten => {e},1,Return()" for e in kinr)]
     if d.warteschlangen:
         out += warteschlangen(d)
     def satz(m: dict, art: str, ext: str) -> str | None:

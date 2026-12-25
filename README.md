@@ -24,7 +24,7 @@ Linux-Server und wird vollständig über die Weboberfläche eingerichtet, auf De
 - **Aufzeichnung** gewählter Leitungen und Konferenzräume (Stereo-MP3, Abschrift, Mail).
 - **Fax** (Empfang als PDF per Mail, Senden über die Benutzerseite, T.38) und [Fax-API](docs/fax-api.md) für eigene
   Programme; Beispiel: die Scanner-App [DR-Scan](beispiele/dr-scan/README.md) für den Mac.
-- **KI-Empfang:** Ein Assistent nimmt Anrufe an, fragt nach dem gewünschten Gesprächspartner und stellt durch.
+- **KI-Assistent:** Ein Assistent nimmt Anrufe an, fragt nach dem gewünschten Gesprächspartner und stellt durch.
 - **Besetztanzeige** und **Chat** in den Apps, Kalender (ICS/CalDAV) als „im Termin“.
 - **Adressen** (`name@domain`): Anrufe zu und von anderen SIP-Domains mit Regeln, welche Domains erlaubt sind; Chat mit
   fremden XMPP-Adressen über den Proxy am Rand.
@@ -86,7 +86,7 @@ Nach dem eigenen Passwort öffnet die Anlage `/einrichtung`. Jeder Schritt läss
 2. **Anbindung:** Leitung zu einem Anbieter oder nur intern.
 3. **Nummern und Benutzer:** Anschlüsse, Rufnummern, Benutzer.
 4. **Module:** Voicemail, Ansagemenü, Konferenzen, Telefonbuch, Fax, Jitsi, Chat; Spracherkennung, Aufzeichnung,
-   Abschrift, KI-Empfang und Cisco-Telefone als eigene Container.
+   Abschrift, KI-Assistent und Cisco-Telefone als eigene Container.
 5. **Push:** eigener APNs-Schlüssel oder Schlüssel für einen zentralen Push-Dienst (ohne Push klingeln iPhones nicht im
    Hintergrund).
 6. **Testanruf:** Gerät oder App anlegen (QR-Code), `*43` wählen: Man hört sich selbst. `*43` bleibt als Echotest an

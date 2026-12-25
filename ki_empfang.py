@@ -1,4 +1,4 @@
-"""KI-Empfang: Ablauf je Anruf (nur ohne CME). Läuft wie halten.py in telrise, hört über ARI (App ki-empfang) mit.
+"""KI-Assistent: Ablauf je Anruf (nur ohne CME). Läuft wie halten.py in telrise, hört über ARI (App ki-empfang) mit.
 
 Die Regeln stehen im Code, nicht im Modell: Liste und Nacht entscheidet telrise vor dem Agenten (ki_regeln), die
 Werkzeuge des Agenten (verfuegbar, zu_hause, handy, nachricht) prüft telrise und führt sie über den Wählplan aus
@@ -22,7 +22,7 @@ RE_STEUER = re.compile(r"[\x00-\x1f\x7f]+")
 
 
 def log(text: str) -> None:
-    print(f"KI-Empfang {text}", flush=True)
+    print(f"KI-Assistent {text}", flush=True)
 
 
 class Sitzung:
