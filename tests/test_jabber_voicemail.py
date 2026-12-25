@@ -80,7 +80,8 @@ hole("/vmrest/version", status=401, kopf={})
 hole("/vmrest/version", status=401, kopf={"Authorization": "Bearer Anna." + "0" * 40})
 check(c.get("/vmrest/version", auth=("anna@example.net", "GeraetAnna12345")).status_code == 200, "Benutzername und Kennwort des Geräts")
 check(c.get("/vmrest/version", headers=B, environ_overrides={"REMOTE_ADDR": "8.8.8.8"}).status_code == 404, "von draußen nichts")
-check(baum("/vmrest/version").findtext("version") == "10.5.1", "Version")
+v = baum("/vmrest/version")
+check(v.findtext("name") == "vmrest" and v.findtext("version") == "10.5.1", "Version, mit dem Namen, den Jabber verlangt")
 check(baum("/vmrest/sslconnectioncheck").findtext("Response") == "true", "Meldungen über HTTPS")
 
 # Liste

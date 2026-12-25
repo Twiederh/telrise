@@ -89,7 +89,8 @@ def register(app, an, alle, pruefen, nein) -> None:
     def jabber_vm_version():
         if wer() is None:
             return nein()
-        return xml(f"<VersionInformation><name>product</name><version>{VERSION}</version></VersionInformation>")
+        # ohne genau diesen Namen meldet Jabber „VMREST protocol not found“
+        return xml(f"<VersionInformation><name>vmrest</name><version>{VERSION}</version></VersionInformation>")
 
     @app.get("/vmrest/sslconnectioncheck")
     def jabber_vm_ssl():
