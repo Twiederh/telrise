@@ -97,7 +97,7 @@ w.pruefen(T + 599)
 check(not gesendet, "599 s: keine Mail")
 w.pruefen(T + 600)
 check(len(gesendet) == 1 and gesendet[0][1] == "Standort Lager: Tunnel unterbrochen" and gesendet[0][0] == ["a@example.de"], "600 s: genau eine Mail")
-check("Notruf über die Leitung vor Ort" in gesendet[0][2] and time.strftime("%d.%m.%Y %H:%M", time.localtime(T)) in gesendet[0][2], "Text: Folge und Beginn")
+check("Notruf und Anrufe über die Leitungen vor Ort" in gesendet[0][2] and time.strftime("%d.%m.%Y %H:%M", time.localtime(T)) in gesendet[0][2], "Text: Folge und Beginn")
 w.pruefen(T + 1200)
 check(len(gesendet) == 1, "1200 s: keine zweite")
 zeilen[:] = [z("ok")]

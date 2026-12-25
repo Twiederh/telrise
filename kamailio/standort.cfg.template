@@ -25,7 +25,11 @@
 #   höchstens 60 s, Anrufe an Nummern mit Geräten am Standort (alle zugleich, Medien direkt im LAN, ohne rtpengine) und
 #   Notrufe über die Notrufleitung vor Ort (htable notruf aus notruf.json, entrypoint.sh lädt sie über RPC, Kennwort nur im
 #   Speicher). Notrufe gehen auch von Geräten im LAN ohne gemerkte Anmeldung (neuer Port, Neustart), dann mit der
-#   Nummer der Notrufleitung als Absender. Alles andere: 503. Gespräche des Notbetriebs tragen telrise-nb im Record-Route
+#   Nummer der Notrufleitung als Absender. Dazu Anrufe hinaus und herein über die Leitungen vor Ort (Fritz!Box; Daten in
+#   htable notruf, standort_tabellen.py): hinaus mit Leitung, Absender, Wahlberechtigung und Auslandsfreigabe des
+#   Anschlusses (NB_RAUS), herein an die Geräte des Ziels (NB_REIN). Asterisk meldet sich dort alle 2 min an, solange
+#   die Zentrale weg ist, übernimmt das der Proxy mit demselben Contact (NB_ANMELDEN). Keine Minutengrenze, keine
+#   Umleitung, keine Aufzeichnung. Alles andere: 503. Gespräche des Notbetriebs tragen telrise-nb im Record-Route
 #   und bleiben im LAN; der Wert ist ein Prüfwert aus Call-ID und Geheimnis des Proxys (nicht fälschbar).
 
 ####### Global ##########
@@ -77,6 +81,7 @@ loadmodule "rtpengine.so"
 loadmodule "ipops.so"
 loadmodule "dispatcher.so"
 loadmodule "uac.so"
+loadmodule "rtimer.so"
 
 modparam("ctl", "binrpc", "unix:/run/kamailio/kamailio_ctl")
 
@@ -106,6 +111,10 @@ modparam("uac", "auth_username_avp", "$avp(nb_u)")
 modparam("uac", "auth_password_avp", "$avp(nb_p)")
 modparam("uac", "auth_realm_avp", "$avp(nb_r)")
 
+# Leitungen vor Ort im Notbetrieb anmelden (route NB_ANMELDEN)
+modparam("rtimer", "timer", "name=nb;interval=10;mode=1;")
+modparam("rtimer", "exec", "timer=nb;route=NB_ANMELDEN")
+
 modparam("db_text", "db_mode", 1)
 modparam("htable", "db_url", "text://${DBDIR}")
 # Gültigkeit mitschreiben: nach einem Neustart laufen die Einträge weiter ab statt neu
@@ -123,7 +132,9 @@ modparam("htable", "htable", "ruf=>size=8;autoexpire=14400;initval=0;")   # init
 # z:<gewählt> -> Ziel, a:<Anschluss> -> Absender im Format der Leitung. entrypoint.sh schreibt sie aus notruf.json nach
 # /run/kamailio/notruf_st (0600, nicht im Volume; notruf_st im Datenordner ist nur ein Verweis) und lädt per
 # htable.reload; das Kennwort steht so nie in einer Befehlszeile
-modparam("htable", "htable", "notruf=>size=4;dbtable=notruf_st;")
+modparam("htable", "htable", "notruf=>size=10;dbtable=notruf_st;")
+# Leitungen vor Ort im Notbetrieb: r:<lid> = Zeit der letzten Anmeldung durch den Proxy
+modparam("htable", "htable", "nbz=>size=4;")
 # Geheimnis für den Prüfwert telrise-nb (Schlüssel nb): entrypoint.sh schreibt es aus db/nb_geheim nach
 # /run/kamailio/geheim_st (0600), nie in eine Befehlszeile oder in diese Datei
 modparam("htable", "htable", "geheim=>size=1;dbtable=geheim_st;")
@@ -465,6 +476,7 @@ route[LEITUNG_REGISTER] {
 		$var(fb) = $(var(alt){s.select,1,|});   # Adresse aus der letzten Antwort der Fritz!Box
 	}
 	$sht(leitung=>$var(tok)) = $var(ln) + "|" + $var(fb) + "|" + $var(c);
+	$sht(leitung=>id:$var(ln)) = $var(tok);      # für die Anmeldung im Notbetrieb (NB_ANMELDEN)
 	route(CONTACT_PARAMS);
 	remove_hf("Contact");
 	append_hf("Contact: <sip:$(var(c){uri.user})@${LAN_IP}:5060;line=$var(tok)>$var(cp)\r\n");
@@ -603,9 +615,24 @@ route[NOTBETRIEB] {
 	if (is_method("REGISTER")) {
 		route(NB_REGISTER);
 	}
+	# Fritz!Box prüft den angemeldeten Contact
+	if (is_method("OPTIONS") && $rd == "${LAN_IP}" && $(ru{uri.param,line}) != "") {
+		sl_send_reply("200", "OK");
+		exit;
+	}
 	if (!is_method("INVITE")) {
 		sl_send_reply("503", "Zentrale nicht erreichbar");
 		exit;
+	}
+	if ($rd == "${LAN_IP}" && $(ru{uri.param,line}) != "") {
+		route(NB_REIN);
+	}
+	# Amtsholung: 0110 und 0112 wie 110 und 112
+	if ($sht(notruf=>amt) != $null && $rU =~ "^0[0-9]+$") {
+		$var(oa) = $(rU{s.substr,1,0});
+		if ($sht(notruf=>z:$var(oa)) != $null) {
+			$rU = $var(oa);
+		}
 	}
 	$var(qa) = $si + ":" + $sp;
 	$var(qk) = $fU + "|" + $var(qa);
@@ -641,6 +668,13 @@ route[NOTBETRIEB] {
 		route(NB_NOTRUF);
 	}
 	route(NB_INTERN);
+	# kein Gerät am Standort: interne Nummern (auch die an der Zentrale) nie nach draußen
+	if ($rU == $null || $sht(notruf=>in:$rU) != $null) {
+		xlog("L_INFO", "Notbetrieb: $rU hat kein Gerät am Standort (von $fU)\n");
+		sl_send_reply("503", "Zentrale nicht erreichbar");
+		exit;
+	}
+	route(NB_RAUS);
 }
 
 # Anmeldung im Notbetrieb: nur bekannte Geräte, gemerkt mit höchstens 60 s (Telefone kommen bald wieder, dann über
@@ -682,13 +716,27 @@ route[NB_REGISTER] {
 	exit;
 }
 
-# Anruf an eine Nummer mit Geräten am Standort: an alle zugleich (außer dem Anrufer selbst), Ziel = gemerkte Quelle
+# Anruf an eine Nummer (oder Gruppe) mit Geräten am Standort; ohne Gerät kehrt die Route zurück
 route[NB_INTERN] {
+	$var(zl) = $rU;
+	if ($sht(notruf=>gz:$rU) != $null) $var(zl) = $sht(notruf=>gz:$rU);
+	$var(ohne) = $var(qk);
+	$var(wen) = $rU;
+	route(NB_GERAETE);
+	if ($var(erste) == "") return;
+	xlog("L_NOTICE", "Notbetrieb: $fU ruft $var(wen) am Standort\n");
+	route(NB_KLINGELN);
+}
+
+# Geräte der Nummern $var(zl) (mit Komma getrennt) am Standort, außer dem Schlüssel $var(ohne): alle zugleich, Ziel =
+# gemerkte Quelle. $var(erste) leer: keins (dann bleiben R-URI und Zweige unverändert)
+route[NB_GERAETE] {
 	# Schlüssel sammeln, Gültigkeit erst nach dem Iterator prüfen ($sht beachtet sie, der Iterator nicht)
-	$var(an) = $rU + "|";
+	$(avp(nb_k)[*]) = $null;
 	sht_iterator_start("nb", "lokal");
 	while (sht_iterator_next("nb")) {
-		if ($(shtitkey(nb){s.select,0,|}) == $rU && $shtitkey(nb) != $var(qk)) {
+		$var(nk) = $(shtitkey(nb){s.select,0,|});
+		if ($shtitkey(nb) != $var(ohne) && in_list("$var(nk)", "$var(zl)", ",")) {
 			$avp(nb_k) = $shtitkey(nb);
 		}
 	}
@@ -713,21 +761,283 @@ route[NB_INTERN] {
 		}
 		$var(i) = $var(i) + 1;
 	}
-	if ($var(erste) == "") {
-		xlog("L_INFO", "Notbetrieb: $rU hat kein Gerät am Standort (von $fU)\n");
-		sl_send_reply("503", "Zentrale nicht erreichbar");
-		exit;
-	}
+}
+
+route[NB_KLINGELN] {
 	$ru = $var(erste);
 	$du = $var(edu);
 	route(NB_PRUEFWERT);
 	add_rr_param(";telrise-nb=$var(nbw)");
 	record_route();
-	xlog("L_NOTICE", "Notbetrieb: $fU ruft $rU am Standort\n");
 	if (!t_relay()) {
 		sl_reply_error();
 	}
 	exit;
+}
+
+# Anruf hinaus über die Leitung des Anschlusses (al:/as:), Regeln wie [raus], [amt], [e164], [recht] und [format] an der
+# Zentrale. $fU ist geprüft (Gerät in htable lokal). 110 und 112 kommen hier nie durch.
+route[NB_RAUS] {
+	$var(w) = $rU;
+	if ($sht(notruf=>ll) == $null) {
+		xlog("L_INFO", "Notbetrieb: $var(w) von $fU, keine Leitung am Standort\n");
+		sl_send_reply("503", "Zentrale nicht erreichbar");
+		exit;
+	}
+	# ab fünf Ziffern, mit 0, + oder 11 vorn (Muster in [von-geraet]); *98 und Ähnliches gibt es nur an der Zentrale
+	if (!($var(w) =~ "^(\+[0-9]+|0[0-9]+|11[0-9]+|[1-9][0-9]{4,})$")) {
+		sl_send_reply("503", "Zentrale nicht erreichbar");
+		exit;
+	}
+	if ($sht(notruf=>al:$fU) == $null || $sht(notruf=>as:$fU) == $null) {
+		xlog("L_INFO", "Notbetrieb: $fU hat keine Nummer nach draußen\n");
+		sl_send_reply("403", "Keine Rufnummer nach draußen");
+		exit;
+	}
+	$var(lid) = $sht(notruf=>al:$fU);
+	$var(abs) = $sht(notruf=>as:$fU);
+	$var(vw) = "";
+	if ($sht(notruf=>av:$fU) != $null) $var(vw) = $sht(notruf=>av:$fU);
+	# Amtsholung: erste 0 weg, außer die Nummer ist offenbar schon mit Vorwahl gewählt (waehlplan.ohne_amt)
+	if ($sht(notruf=>amt) != $null && $var(w) =~ "^0") {
+		$var(r) = $(var(w){s.substr,1,0});
+		$var(rl) = $(var(r){s.len});
+		$var(gl) = $var(rl) + $(var(vw){s.len});
+		if ($var(r) =~ "^11") {
+			$var(w) = $var(r);
+		} else if ($var(r) =~ "^0") {
+			if (!($var(r) =~ "^049" && $var(rl) > 12)) $var(w) = $var(r);
+		} else if ($var(vw) != "" && !($var(r) =~ "^1") && $var(gl) <= 11) {
+			$var(w) = $var(r);
+		}
+	}
+	$var(lz) = $sht(notruf=>lz:$var(lid));
+	$var(teuer) = 0;
+	$var(e) = $var(w);
+	$var(wahl) = $var(w);
+	if ($var(w) =~ "^11") {
+		if (!($var(w) =~ "^11(5|6[0-9]{3}|8[0-9]{2,3})$")) {
+			sl_send_reply("404", "Nummer ungültig");
+			exit;
+		}
+		if ($var(w) =~ "^118") $var(teuer) = 1;
+	} else {
+		if ($var(w) =~ "^\+") {
+			$var(e) = $var(w);
+		} else if ($var(w) =~ "^00") {
+			$var(e) = "+" + $(var(w){s.substr,2,0});
+		} else if ($var(w) =~ "^0") {
+			$var(e) = "+49" + $(var(w){s.substr,1,0});
+		} else if ($var(vw) != "") {
+			$var(e) = "+49" + $var(vw) + $var(w);
+		} else {
+			sl_send_reply("404", "Ortsvorwahl fehlt");
+			exit;
+		}
+		if (!($var(e) =~ "^\+[1-9][0-9]{4,16}$") || $var(e) =~ "^\+49(0|11)") {
+			sl_send_reply("404", "Nummer ungültig");
+			exit;
+		}
+		# eigene Rufnummer: bleibt im Haus, wenn dort ein Gerät angemeldet ist, sonst über das Amt
+		if ($sht(notruf=>ez:$var(e)) != $null) {
+			$var(zl) = $sht(notruf=>ez:$var(e));
+			$var(ohne) = $var(qk);
+			route(NB_GERAETE);
+			if ($var(erste) != "") {
+				xlog("L_NOTICE", "Notbetrieb: $fU ruft die eigene Nummer $var(e) am Standort\n");
+				route(NB_KLINGELN);
+			}
+		}
+		if (!($var(e) =~ "^\+49") || $var(e) =~ "^\+49900") $var(teuer) = 1;
+		$var(f) = $(var(lz){s.select,3,|});
+		if ($var(f) == "ohneplus") {
+			$var(wahl) = $(var(e){s.substr,1,0});
+		} else if ($var(f) == "national") {
+			if ($var(e) =~ "^\+49") {
+				$var(wahl) = "0" + $(var(e){s.substr,3,0});
+			} else {
+				$var(wahl) = "00" + $(var(e){s.substr,1,0});
+			}
+		} else {
+			$var(wahl) = $var(e);
+		}
+	}
+	# Wahlberechtigung, Stufen wie [recht]; 115 und 116xxx immer
+	$var(re) = "";
+	if ($sht(notruf=>ar:$fU) != $null) $var(re) = $sht(notruf=>ar:$fU);
+	if ($var(re) != "" && !($var(e) =~ "^11[56]")) {
+		$var(ok) = 0;
+		if ($var(re) != "intern") {
+			if ($var(e) =~ "^\+49([2-6]|7[1-9]|8[1-9]|800|9[1-9])") $var(ok) = 1;
+			if ($var(re) != "national") {
+				if ($var(e) =~ "^\+491[5-7]") $var(ok) = 1;
+				if ($var(re) == "intl" && !($var(e) =~ "^(\+49|11)")) $var(ok) = 1;
+			}
+		}
+		if ($var(ok) == 0) {
+			xlog("L_INFO", "Notbetrieb: $fU darf $var(e) nicht wählen (Wahlberechtigung)\n");
+			sl_send_reply("403", "Nicht erlaubt");
+			exit;
+		}
+	}
+	if ($var(teuer) == 1 && $sht(notruf=>au:$fU) == $null) {
+		xlog("L_INFO", "Notbetrieb: $fU darf nicht ins Ausland/0900/118xx\n");
+		sl_send_reply("403", "Ausland nicht freigegeben");
+		exit;
+	}
+	$var(h) = $(var(lz){s.select,0,|});
+	$var(tp) = $(var(lz){s.select,2,|});
+	$var(ab) = $(var(lz){s.select,4,|});
+	# Leitung im LAN, nie in den Tunnel; ein Name wird aufgelöst
+	if (is_ipv4("$var(h)") && (!is_in_subnet("$var(h)", "${LAN_NETZ}") || $var(h) == "${LAN_IP}")) {
+		xlog("L_WARN", "Notbetrieb: Leitung $var(lid) ($var(h)) nicht im LAN\n");
+		sl_send_reply("503", "Leitung nicht erreichbar");
+		exit;
+	}
+	$ru = "sip:" + $var(wahl) + "@" + $var(h) + ":" + $(var(lz){s.select,1,|});
+	if ($var(tp) == "tcp") {
+		$ru = $ru + ";transport=tcp";
+		force_send_socket(tcp:${LAN_IP}:5060);
+	} else {
+		force_send_socket(udp:${LAN_IP}:5060);
+	}
+	remove_hf("P-Asserted-Identity");
+	remove_hf("P-Preferred-Identity");
+	remove_hf("Remote-Party-ID");
+	remove_hf("Replaces");
+	if ($var(ab) == "from") {
+		uac_replace_from("", "sip:$var(abs)@$var(h)");
+	} else {
+		# Kennung des Kontos im From, die Nummer je nach Leitung
+		$var(ko) = $sht(notruf=>lb:$var(lid));
+		uac_replace_from("", "sip:$var(ko)@$var(h)");
+		if ($var(ab) == "pai") {
+			append_hf("P-Asserted-Identity: <sip:$var(abs)@$var(h)>\r\n");
+		} else if ($var(ab) == "ppi") {
+			append_hf("P-Preferred-Identity: <sip:$var(abs)@$var(h)>\r\n");
+		}
+	}
+	route(NB_PRUEFWERT);
+	add_rr_param(";telrise-nb=$var(nbw)");
+	record_route();
+	$avp(nb_ln) = $var(lid);
+	xlog("L_NOTICE", "Notbetrieb: Anruf von $fU über Leitung $var(lid) vor Ort\n");
+	t_on_failure("NB_LEITUNG_AUTH");
+	if (!t_relay()) {
+		sl_reply_error();
+	}
+	exit;
+}
+
+# Anruf der Fritz!Box im Notbetrieb: gerufene Nummer -> Geräte am Standort (Anschluss, Mitglieder der Gruppe oder
+# „Im Notbetrieb an“)
+route[NB_REIN] {
+	$var(tok) = $(ru{uri.param,line});
+	if ($sht(leitung=>$var(tok)) == $null) {
+		xlog("L_WARN", "Notbetrieb: Anruf an unbekanntes Leitungskürzel von $si:$sp\n");
+		sl_send_reply("404", "Leitung unbekannt");
+		exit;
+	}
+	$var(lw) = $sht(leitung=>$var(tok));
+	$var(lid) = $(var(lw){s.select,0,|});
+	if ($si != $(var(lw){s.select,1,|})) {
+		xlog("L_WARN", "Notbetrieb: Anruf an Leitung $var(lid) nicht von ihrer Fritz!Box: $si\n");
+		sl_send_reply("403", "Nicht von der Leitung");
+		exit;
+	}
+	remove_hf("Route");
+	$var(zl) = "";
+	if ($sht(notruf=>rf:$var(lid)) != $null) {
+		$var(zl) = $sht(notruf=>rf:$var(lid));
+	} else if ($rU != $null && $sht(notruf=>rz:$var(lid):$rU) != $null) {
+		$var(zl) = $sht(notruf=>rz:$var(lid):$rU);
+	} else if ($tU != $null && $sht(notruf=>rz:$var(lid):$tU) != $null) {
+		$var(zl) = $sht(notruf=>rz:$var(lid):$tU);
+	}
+	$var(erste) = "";
+	if ($var(zl) != "") {
+		$var(ohne) = "";
+		route(NB_GERAETE);
+	}
+	if ($var(erste) == "") {
+		xlog("L_NOTICE", "Notbetrieb: Anruf über Leitung $var(lid), kein Gerät am Standort dafür (Ziel '$var(zl)')\n");
+		sl_send_reply("480", "Temporarily Unavailable");
+		exit;
+	}
+	xlog("L_NOTICE", "Notbetrieb: Anruf über Leitung $var(lid) an $var(zl)\n");
+	route(NB_KLINGELN);
+}
+
+# Takt (rtimer): Ohne Zentrale läuft die Anmeldung von Asterisk an der Fritz!Box nach höchstens 2 min ab. Der Proxy
+# erneuert sie jede Minute mit demselben Contact, den er für Asterisk einsetzt (LEITUNG_REGISTER): Kommt die Zentrale
+# zurück, frischt Asterisk genau diese Anmeldung wieder auf, es klingelt nie doppelt.
+route[NB_ANMELDEN] {
+	if (ds_is_active("1") || $sht(notruf=>ll) == $null) return;
+	$var(ll) = $sht(notruf=>ll);
+	$var(n) = $(var(ll){s.count,,});
+	$var(j) = 0;
+	while ($var(j) <= $var(n)) {
+		$var(lid) = $(var(ll){s.select,$var(j),,});
+		$var(j) = $var(j) + 1;
+		$var(faellig) = 1;
+		if ($sht(nbz=>r:$var(lid)) != $null && $Ts - $sht(nbz=>r:$var(lid)) < 60) $var(faellig) = 0;
+		if ($var(faellig) == 1 && $sht(leitung=>id:$var(lid)) != $null && $sht(notruf=>lz:$var(lid)) != $null) {
+			$sht(nbz=>r:$var(lid)) = $Ts;
+			$var(tok) = $sht(leitung=>id:$var(lid));
+			$var(lw) = $sht(leitung=>$var(tok));
+			$var(ac) = $(var(lw){s.select,2,|});
+			$var(lz) = $sht(notruf=>lz:$var(lid));
+			$var(h) = $(var(lz){s.select,0,|});
+			$var(ko) = $sht(notruf=>lb:$var(lid));
+			$var(zu) = "sip:" + $var(h) + ":" + $(var(lz){s.select,1,|});
+			$var(so) = "udp:${LAN_IP}:5060";
+			if ($(var(lz){s.select,2,|}) == "tcp") {
+				$var(zu) = $var(zu) + ";transport=tcp";
+				$var(so) = "tcp:${LAN_IP}:5060";
+			}
+			if ($(var(ac){uri.user}) != "" && (!is_ipv4("$var(h)") || is_in_subnet("$var(h)", "${LAN_NETZ}"))) {
+				$uac_req(all) = $null;
+				$uac_req(method) = "REGISTER";
+				$uac_req(ruri) = $var(zu);
+				$uac_req(furi) = "sip:" + $var(ko) + "@" + $var(h);
+				$uac_req(turi) = "sip:" + $var(ko) + "@" + $var(h);
+				$uac_req(hdrs) = "Contact: <sip:" + $(var(ac){uri.user}) + "@${LAN_IP}:5060;line=" + $var(tok) + ">\r\nExpires: 180\r\n";
+				$uac_req(sock) = $var(so);
+				$uac_req(auser) = $var(ko);
+				$uac_req(apasswd) = $sht(notruf=>lk:$var(lid));
+				$uac_req(evroute) = 1;
+				$uac_req(evparam) = $var(lid);
+				uac_req_send();
+			}
+		}
+	}
+}
+
+event_route[uac:reply] {
+	if ($uac_req(evcode) == 200) {
+		xlog("L_INFO", "Notbetrieb: Leitung $uac_req(evparam) vor Ort angemeldet\n");
+	} else {
+		xlog("L_WARN", "Notbetrieb: Leitung $uac_req(evparam) vor Ort nicht angemeldet ($uac_req(evcode))\n");
+	}
+}
+
+# Digest für Anrufe hinaus: einmal mit dem Konto der Leitung wiederholen (wie NOTRUF_AUTH)
+failure_route[NB_LEITUNG_AUTH] {
+	if (t_is_canceled()) exit;
+	if (!t_check_status("401|407")) exit;
+	if (t_check_status("407")) {
+		$var(ch) = $T_rpl($hdr(Proxy-Authenticate));
+	} else {
+		$var(ch) = $T_rpl($hdr(WWW-Authenticate));
+	}
+	$avp(nb_r) = $(var(ch){re.subst,/^.*realm="([^"]*)".*$/\1/});
+	$avp(nb_u) = $sht(notruf=>lb:$avp(nb_ln));
+	$avp(nb_p) = $sht(notruf=>lk:$avp(nb_ln));
+	if (!uac_auth()) {
+		xlog("L_WARN", "Notbetrieb: Digest für Leitung $avp(nb_ln) nicht möglich\n");
+		exit;
+	}
+	t_relay();
 }
 
 # Notruf über die Notrufleitung vor Ort: R-URI = Ziel an der Fritz!Box, From = Absender des Anschlusses im Format der

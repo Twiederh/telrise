@@ -315,6 +315,8 @@ PY
 import hashlib, json, os, re, subprocess, sys, time
 from pathlib import Path
 datei, ctl = Path(sys.argv[1]), sys.argv[2]
+sys.path.insert(0, "/usr/local/bin")
+import standort_tabellen
 stand, tabelle = Path("/run/kamailio/notruf.stand"), Path("/run/kamailio/notruf_st")
 try:
     roh = datei.read_bytes()
@@ -323,7 +325,7 @@ except OSError:
 pruefsumme = hashlib.sha256(roh).hexdigest()
 if stand.exists() and stand.read_text() == pruefsumme:
     sys.exit(0)
-werte, grund = {}, "notruf.json ohne Notrufleitung"
+d, werte, grund, nb = {}, {}, "notruf.json ohne Notrufleitung", {}
 try:
     d = json.loads(roh) if roh else {}
     n = d.get("notruf")
@@ -346,10 +348,14 @@ try:
             werte.update({f"a:{k}": v for k, v in absender.items()})
 except (ValueError, AttributeError, TypeError, KeyError):
     werte, grund = {}, "notruf.json ungültig"
+try:
+    nb = standort_tabellen.werte(d.get("notbetrieb"))
+except Exception as e:      # der Notrufweg darf daran nie scheitern
+    print(f"kamailio: Leitungen für den Notbetrieb unbrauchbar ({type(e).__name__})", flush=True)
 def esc(t):        # Maskierung von db_text
     return t.replace("\\", "\\\\").replace(":", "\\:").replace("\t", "\\t")
 zeilen = ["key_name(str) key_type(int) value_type(int) key_value(str) expires(int,null)"]
-zeilen += [f"{esc(k)}:0:0:{esc(v)}:" for k, v in werte.items()]
+zeilen += [f"{esc(k)}:0:0:{esc(v)}:" for k, v in {**nb, **werte}.items()]
 neu = tabelle.with_suffix(".neu")
 fd = os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(fd, "w") as f:
@@ -372,6 +378,8 @@ if werte:
     print(f"kamailio: Notrufweg über {werte['host']}:{werte['port']} ({werte['transport']}) geladen, Ziele {ziele}", flush=True)
 else:
     print(f"kamailio: kein Notrufweg ({grund})", flush=True)
+leitungen = nb.get("ll", "").split(",") if nb.get("ll") else []
+print(f"kamailio: Notbetrieb: {len(leitungen)} Leitung(en) vor Ort für Anrufe hinaus und herein", flush=True)
 PY
   }
   stop() {

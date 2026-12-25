@@ -3880,7 +3880,7 @@ def p7_notruf_vor_ort(lab):
 
 @scenario
 def p8_notbetrieb_grenzen(lab):
-    """Notbetrieb: nach draußen 503, an 22 (nur an der Zentrale) 503, unbekannte Quelle 503 (Anruf und Anmeldung),
+    """Notbetrieb: ins Ausland 403, an 22 (nur an der Zentrale) 503, unbekannte Quelle 503 (Anruf und Anmeldung),
     From einer fremden Nummer 403; Standardroute kurz weg: Proxy und rtpengine starten nicht neu"""
     s3, s1 = lab.phone("LABs3"), lab.phone("LABs1")
     unbekannt = Phone("LABs3", "21", "x", PROXY, DOMAIN, f"{STANDORT_NETZ}.20", 0, TONES["LABs3"], nur_von=PROXY[0])
@@ -3892,7 +3892,8 @@ def p8_notbetrieb_grenzen(lab):
 
     with notbetrieb():
         vorher = len(fritz_gesehen())
-        abgelehnt_proxy(s3.call("06111234567"), 503, "nach draußen")
+        abgelehnt_proxy(s1.call("0043123456789"), 403, "ins Ausland ohne Freigabe")
+        abgelehnt_proxy(s3.call("*98"), 503, "*98 (nur an der Zentrale)")
         abgelehnt_proxy(s3.call("22"), 503, "an 22 (nur an der Zentrale)")
         abgelehnt_proxy(unbekannt.call("41"), 503, "unbekannte Quelle")
         abgelehnt_proxy(s3.call("41", von="41"), 403, "From einer fremden Nummer")
@@ -3909,6 +3910,55 @@ def p8_notbetrieb_grenzen(lab):
     check(len(proxy_log("Neustart")) == neustarts, f"Neustart ohne Standardroute: {proxy_log('Neustart')[-2:]}")
     check(proxy_log("Standardroute fehlt"), "keine Meldung über die fehlende Standardroute")
     check(s1.register() == 200 and s1.letzte.header("server") == "Telrise-Server", "LABs1 nach der Routenpause nicht angemeldet")
+
+
+@scenario
+def p20_notbetrieb_leitung_vor_ort(lab):
+    """Notbetrieb: LABs1 (41) wählt hinaus und LABs3 (21, eigene Nummer an der Zentrale) über die Fritz!Box-Leitung,
+    die Fritz!Box ruft herein und 41 klingelt, auch nachdem die Anmeldung von Asterisk (120 s) abgelaufen ist; danach
+    klingelt ein Anruf wieder über die Zentrale, genau einmal"""
+    leitungen_anlegen()
+    lid = fritz_leitung()
+    warten(lambda: zustand(lid) == "angemeldet", f"Fritz!Box-Leitung: {zustand(lid)}", 130)
+    warten(lambda: (z := proxy_log("Leitung(en) vor Ort")) and "1 Leitung" in z[-1], "Proxy kennt die Leitung nicht", 100)
+    s1, s3 = lab.phone("LABs1"), lab.phone("LABs3")
+    # wie an der Zentrale: Bei „konto“ (Fritz!Box ab Werk) steht das Konto im From, die Box setzt ihre Nummer ein
+    ln = next(x for x in ruf("GET", "/api/anlage")["leitungen"] if x["id"] == lid)
+    absender = fritz_format(lid, einr.FRITZ_NR) if ln["absender"] == "from" else ln["benutzer"]
+
+    def herein(text):
+        fritz("Action: Originate\r\nChannel: PJSIP/fritz1@fritz1\r\nApplication: Echo\r\nAsync: true\r\n"
+              "Timeout: 20000\r\nCallerID: <01701234567>")
+        r = s1.wait_incoming(10)
+        check(r, f"{text}: 41 klingelt nicht")
+        check("01701234567" in r.invite.header("from") or "1701234567" in r.invite.header("from"),
+              f"{text}: Anrufer {r.invite.header('from')}")
+        check(not s1.wait_incoming(1), f"{text}: 41 klingelt zweimal")
+        r.answer()
+        echo(r, f"{text}: ")
+        return r
+
+    with notbetrieb():
+        for p, was in ((s1, "0301234567"), (s3, "06111234567")):
+            d = waehlen(p, was)
+            g = fritz_gesehen()[-1]
+            check(g[0] == was and g[1] == absender and g[3] == "fritz1", f"{p.device}: die Fritz!Box sieht {g}")
+            echo(d, f"{p.device} hinaus: ")
+            d.hangup()
+        r = herein("herein")
+        r.hangup()
+        time.sleep(135)                 # länger als die Anmeldung von Asterisk
+        for p in (s1, s3):
+            check(p.register() == 200, f"{p.device} im Notbetrieb nicht angemeldet")
+        r = herein("herein nach Ablauf der Anmeldung von Asterisk")
+        fritz("Action: Command\r\nCommand: channel request hangup all")
+        check(r.wait_state("ended", 5), "Auflegen der Fritz!Box kommt nicht an")
+        check(proxy_log(f"Leitung {lid} vor Ort angemeldet"), "Proxy hat die Leitung nicht angemeldet")
+    warten(lambda: s1.register() == 200 and s1.letzte.header("server") == "Telrise-Server", "LABs1 nicht zurück", 70)
+    warten(lambda: zustand(lid) == "angemeldet", f"Leitung danach: {zustand(lid)}", 130)
+    r = herein("wieder über die Zentrale")
+    proxy_von(r, "wieder über die Zentrale")
+    r.hangup()
 
 
 @scenario

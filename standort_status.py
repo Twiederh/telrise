@@ -288,8 +288,8 @@ class Wache:
             text = f"Der Tunnel zum Proxy {z['name']} ist seit {seit_text} unterbrochen.\n\n{folge}\n"
             betreff = f"Proxy {z['name']}: Tunnel unterbrochen"
         else:
-            folge = ("Telefone dort im Notbetrieb: nur interne Anrufe und Notruf über die Leitung vor Ort."
-                     if z["notruf"] else "Telefone dort im Notbetrieb: nur interne Anrufe, kein Notruf.")
+            folge = ("Telefone dort im Notbetrieb: interne Anrufe, Notruf und Anrufe über die Leitungen vor Ort; Voicemail und andere Leistungsmerkmale nicht."
+                     if z["notruf"] else "Telefone dort im Notbetrieb: interne Anrufe und Anrufe über die Leitungen vor Ort, kein Notruf.")
             text = f"Der Tunnel zum Standort {z['name']} ist seit {seit_text} unterbrochen.\n\n{folge}\n"
             betreff = f"Standort {z['name']}: Tunnel unterbrochen"
         try:

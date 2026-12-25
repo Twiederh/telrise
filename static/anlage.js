@@ -399,10 +399,12 @@ async function api(path, opts = {}) {
     ["KI-Empfang", D.module.ki === false ? [] : [{ nummer: "ki", name: "" }, ...D.ki_personen.map(p => ({ nummer: "ki:" + p.anschluss, name: p.name }))]]]
     .filter(([, l]) => l.length);
   const nummernTabelle = (l) => {
-    const rand = D.standorte.some(s => s.art === "rand"), gruppen = ziele(), da = new Set(gruppen.flatMap(([, x]) => x.map(z => z.nummer)));
+    // Ersatzziel im Notbetrieb: bei einem Rand-Proxy (Apps) und bei Leitungen an einem Standort mit Proxy (Telefone dort)
+    const amProxy = D.standorte.some(s => s.id === l.standort && s.proxy && s.art !== "rand"), rand = amProxy || D.standorte.some(s => s.art === "rand"), gruppen = ziele(), da = new Set(gruppen.flatMap(([, x]) => x.map(z => z.nummer)));
     return `<div class="hint">Eine Nummer klingelt dort, wo sie zugeordnet ist, auch mehrere Nummern an einem Ziel. Änderungen gelten sofort.
         Die eigene Rufnummer eines Anschlusses oder Faxes, unter der es auch nach draußen anruft, wählt man dort.</div>
-      ${rand ? '<div class="hint">Im Notbetrieb an: Ist der Proxy von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Apps dieses Anschlusses.</div>' : ""}
+      ${amProxy ? '<div class="hint">Im Notbetrieb an: Ist der Standort von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Telefonen dieses Anschlusses am Standort. Anschlüsse und Gruppen klingeln dort auch ohne Auswahl.</div>'
+        : rand ? '<div class="hint">Im Notbetrieb an: Ist der Proxy von der Zentrale getrennt, klingeln Anrufe auf dieser Nummer bei den Apps dieses Anschlusses.</div>' : ""}
       ${l.nummern.length ? `<table><thead><tr><th>Rufnummer</th><th>Klingelt bei</th>${rand ? "<th>Im Notbetrieb an</th>" : ""}</tr></thead><tbody>
       ${[...l.nummern].sort().map(n => {
         const r = D.rufnummern.find(x => x.e164 === n);
@@ -410,7 +412,7 @@ async function api(path, opts = {}) {
         return `<tr><td class="mono">${esc(n)}</td><td><select class="ruf-ziel" data-nummer="${esc(n)}" data-leitung="${esc(l.id)}"><option value="">frei</option>
             ${r && !da.has(r.ziel) ? `<option value="${esc(r.ziel)}" selected>${esc(kiName(r.ziel) || r.ziel)}</option>` : ""}
             ${gruppen.map(([t, x]) => `<optgroup label="${t}">${wahl(x.map(z => [z.nummer, kiName(z.nummer) || `${z.nummer} ${z.name}`]), r && r.ziel)}</optgroup>`).join("")}</select></td>
-          ${rand ? `<td>${r ? `<select class="ruf-notbetrieb" data-nummer="${esc(n)}" data-leitung="${esc(l.id)}">${wahl([["", "niemand (nur bei Anschlüssen: dessen Apps)"],
+          ${rand ? `<td>${r ? `<select class="ruf-notbetrieb" data-nummer="${esc(n)}" data-leitung="${esc(l.id)}">${wahl([["", amProxy ? "wie sonst (Anschluss oder Gruppe)" : "niemand (nur bei Anschlüssen: dessen Apps)"],
             ...D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`])], r.notbetrieb_an)}</select>` : ""}</td>` : ""}</tr>`;
       }).join("")}</tbody></table>` : '<div class="empty">Noch keine Rufnummer. Man trägt sie unter „Bearbeiten“ im Feld „Rufnummern des Anbieters“ ein.</div>'}`;
   };

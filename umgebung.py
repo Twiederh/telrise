@@ -82,7 +82,7 @@ def warnungen(neu: dict, jetzt: dict, absender: str, gateways: set[str], push_sc
     aus = []
     if neu.get("STANDORTE") == "" and gekoppelt:
         aus.append(f"Der Tunnel zu {gekoppelt} Standort-Proxy(s) wird abgebaut. Die Telefone dort erreichen die Zentrale "
-                   "nicht mehr (Notbetrieb vor Ort: interne Anrufe und Notruf).")
+                   "nicht mehr (Notbetrieb vor Ort: interne Anrufe, Notruf und Anrufe über die Leitungen dort).")
     ip, port = neu.get("HOST_IP", jetzt.get("HOST_IP", "")), neu.get("WEB_PORT", jetzt.get("WEB_PORT", ""))
     if "HOST_IP" in neu:
         aus.append(f"Die Anlage hört danach auf {ip} statt {jetzt.get('HOST_IP')}. Tischtelefone und Leitungen, die die "
