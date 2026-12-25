@@ -9,7 +9,9 @@ struct CallHistoryView: View {
     @State private var confirmClear = false
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            UmleitungFeld()
+                .padding(.horizontal, 20).padding(.vertical, 8)
             if history.entries.isEmpty {
                 Text("Keine Anrufe").foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

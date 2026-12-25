@@ -98,11 +98,14 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         KollegenModell.shared.aktiv = true
         ChatModell.shared.aktiv = true
         let liste = UserDefaults.standard.string(forKey: "menuPanelList")
+        UmleitungModell.shared.offen = true
+        if liste == nil || liste == "history" { UmleitungModell.shared.laden() }
         if liste == "kollegen" { KollegenModell.shared.laden() }
         if liste == "chat", let nr = ChatModell.shared.offen { ChatModell.shared.gelesen(mit: nr) }
         if liste == "chat" { Task { await ChatModell.shared.aktualisieren(); await ChatModell.shared.zieleLaden() } }
     }
     func popoverDidClose(_ notification: Notification) {
+        UmleitungModell.shared.offen = false
         KollegenModell.shared.aktiv = false
         ChatModell.shared.aktiv = false
     }
@@ -171,6 +174,12 @@ struct MenuPanel: View {
             .labelsHidden()
             .padding(.horizontal, 14)
             .onAppear { media.refresh() }
+
+            if liste == "history" {
+                UmleitungFeld()
+                    .controlSize(.small).font(.callout)
+                    .padding(.horizontal, 14)
+            }
 
             if liste == "kollegen" {
                 KollegenListe()

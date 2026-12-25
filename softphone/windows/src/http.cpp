@@ -348,6 +348,16 @@ HttpResult SetAuswahl(const std::string &jsonBody)
 	return Put("/client/v1/praesenz/auswahl", jsonBody);
 }
 
+HttpResult Umleitung() { return Get("/client/v1/umleitung", { { "ext", SettingsCopy().extensionNumber } }); }
+
+HttpResult SetUmleitung(const std::string &feld, const std::string &wert)
+{
+	Settings s = SettingsCopy();
+	return Put("/client/v1/umleitung", "{\"ext\":" + JsonEscape(s.extensionNumber) + ",\"device\":" + JsonEscape(s.deviceLabel) +
+	                                       ",\"sprache\":" + JsonEscape(SpracheAktuell()) + "," + JsonEscape(feld) + ":" +
+	                                       (feld == "sekunden" ? wert : JsonEscape(wert)) + "}");
+}
+
 HttpResult Chat(long long seit)
 {
 	return Get("/client/v1/chat", { { "ext", SettingsCopy().extensionNumber }, { "seit", std::to_string(seit) },
