@@ -446,7 +446,7 @@ def schreiben(ordner, geraete, anzeige, umgebung, intern=()):
         fertig.add(d["datei"])
     if any((g.get("cisco") or {}).get("modell") == "jabber" for g in geraete.values()):
         import jabber                    # erst hier: braucht Flask
-        for datei, text in jabber.dateien(umgebung.get("jabber_voicemail", "")).items():
+        for datei, text in jabber.dateien(umgebung.get("jabber_voicemail", ""), umgebung.get("jabber_chat", "")).items():
             _atomar(ordner / datei, text, 0o644)
     _atomar(ordner / "dialplan.xml", dialplan(nummern + [str(n) for n in intern], umgebung.get("amt", False)), 0o644)
     _atomar(ordner / "softkey_cme.xml", softkeys(), 0o644)

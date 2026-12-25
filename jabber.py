@@ -13,7 +13,7 @@ Antworten wie die der CME (Version 10.5.1).
 
 Verzeichnis (/cucm-uds/users?name=…, Sammelabfrage POST /cucm-uds/private/users): die nicht gesperrten Benutzer mit Nummer aus dem Tab Benutzer, mit den Angaben, die der
 Abgleich mit dem AD mitbringt (adsync.VERZEICHNIS). Nur mit den Zugangsdaten eines Jabber-Geräts.
-Voicemail: jabber_voicemail.py. Noch nicht dabei: Chat und Präsenz.
+Voicemail: jabber_voicemail.py. Chat und Anwesenheit: jabber_chat.py.
 """
 from __future__ import annotations
 
@@ -116,21 +116,28 @@ def sammelabfrage(eintraege: list[dict], roh: bytes) -> list[dict] | None:
     return aus
 
 
-def dateien(voicemail: str = "") -> dict[str, str]:
+def dateien(voicemail: str = "", chat: str = "") -> dict[str, str]:
     """Gemeinsame Dateien aller Jabber: Einstellungen und (leeres) Dienstprofil, ohne das Jabber die Anmeldung abbricht;
-    voicemail = Name dieses Servers, leer = keine Voicemail in Jabber"""
+    voicemail = Name dieses Servers, leer = keine Voicemail in Jabber;
+    chat = Name dieses Servers für Chat und Anwesenheit (jabber_chat.py), leer = Jabber nur als Telefon"""
+    im = (f"<PresenceServerType>CUP</PresenceServerType>\n<PresenceServerAddress>{escape(chat)}</PresenceServerAddress>\n") if chat else ""
     kopf = '<?xml version="1.0" encoding="utf-8"?>\n'
     return {"jabber-config.xml": kopf + '<config version="1.0">\n<Policies>\n<Telephony_Enabled>true</Telephony_Enabled>\n'
             f"<Video_Enabled>true</Video_Enabled>\n<Voicemail_Enabled>{'true' if voicemail else 'false'}</Voicemail_Enabled>\n"
             "<Meetings_Enabled>false</Meetings_Enabled>\n<TelemetryEnabled>false</TelemetryEnabled>\n"
+            # gibt es im Chat von Telrise nicht
+            + ("<IM_Enabled>true</IM_Enabled>\n<File_Transfer_Enabled>false</File_Transfer_Enabled>\n<Screen_Capture_Enabled>false</Screen_Capture_Enabled>\n"
+               "<Persistent_Chat_Enabled>false</Persistent_Chat_Enabled>\n" if chat else "") +
             # Anmeldeseite (jabber_sso.py) im Browser des Systems: Im Fenster von Jabber gehen auf dem Mac keine Passkeys
             "<UseExternalBrowserLogin>true</UseExternalBrowserLogin>\n</Policies>\n"
             # beide Namen: Jabber liest je nach Teil den einen oder den anderen. Zugangsdaten wie beim Telefon
             + (f"<Voicemail>\n<VVM_Mailstore_Server_0>{escape(voicemail)}</VVM_Mailstore_Server_0>\n<VoicemailPrimaryServer>{escape(voicemail)}"
                "</VoicemailPrimaryServer>\n<VoiceMailService_UseCredentialsFrom>phone</VoiceMailService_UseCredentialsFrom>\n</Voicemail>\n" if voicemail else "") +
+            (f"<Presence>\n{im}</Presence>\n" if im else "") +
             # sonst sucht Jabber in einer Windows-Domäne selbst per LDAP
             "<Directory>\n<DirectoryServerType>UDS</DirectoryServerType>\n<MinimumCharacterQuery>2</MinimumCharacterQuery>\n</Directory>\n</config>\n",
-            "SPDefault.cnf.xml": kopf + "<serviceProfile>\n<enterpriseConfig>\n</enterpriseConfig>\n</serviceProfile>\n"}
+            "SPDefault.cnf.xml": kopf + "<serviceProfile>\n<enterpriseConfig>\n" + (f"<IMandPresence>\n{im}</IMandPresence>\n" if im else "")
+            + "</enterpriseConfig>\n</serviceProfile>\n"}
 
 
 def zertifikat(datadir, tls: dict | None) -> tuple[str, str] | None:
@@ -256,9 +263,10 @@ def register(app, an) -> None:
             kontext.jabber_alle = t
         return t[0] if t else None
 
-    def passend(benutzername: str | None, kennwort: str, wer: str | None = None) -> list[tuple[str, dict]]:
-        """Geräte, die zu diesen Zugangsdaten gehören; ohne Benutzername ist `kennwort` das Token der Anmeldeseite"""
-        ip, jetzt = request.remote_addr or "", time.monotonic()
+    def passend(benutzername: str | None, kennwort: str, wer: str | None = None, ip: str = "") -> list[tuple[str, dict]]:
+        """Geräte, die zu diesen Zugangsdaten gehören; ohne Benutzername ist `kennwort` das Token der Anmeldeseite.
+        ip nur außerhalb einer Webanfrage (Chat)"""
+        ip, jetzt = ip or request.remote_addr or "", time.monotonic()
         # dasselbe falsche Kennwort zählt nur einmal: Jabber wiederholt es von selbst alle paar Minuten
         merk = pruefwert(benutzername or "", kennwort).hex()
         with sperre:
@@ -348,6 +356,8 @@ def register(app, an) -> None:
     jabber_sso.register(app, an, host, anmelden, geraete_von, name_von)
     import jabber_voicemail
     jabber_voicemail.register(app, an, alle, pruefen, nein)
+    import jabber_chat
+    jabber_chat.register(app, an, alle, passend)
 
     @app.post("/ipphone/uds/private/users")
     def jabber_uds_sammel():

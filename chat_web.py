@@ -29,6 +29,14 @@ AUS_TEXT = "Das Modul Chat ist ausgeschaltet."
 SQL_MAX = 2 ** 63 - 1   # größere Werte für seit/bis lehnt SQLite mit OverflowError ab
 
 
+class ZuViele(chat.ChatFehler):
+    """Ratenbegrenzung; `warten` = Sekunden bis zum nächsten Versuch"""
+
+    def __init__(self, warten: int):
+        super().__init__("Zu viele Nachrichten, bitte kurz warten.")
+        self.warten = warten
+
+
 def _fehler(text: str, status: int = 400):
     return jsonify(ok=False, error=text), status
 
@@ -87,10 +95,20 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
         return [(k, v) for k, v in mobiles().items()
                 if praesenz.normal(v.get("number", "")) == n and v.get("art") != "telefon"]
 
+    def jabber(nr: str) -> list[str]:
+        """Jabber-Geräte dieser Nummer, die am Chat teilnehmen (jabber_chat.py)"""
+        j = app.config.get("JABBER_CHAT")
+        return j.geraete(nr) if j else []
+
+    def chat_geraete(nr: str) -> list:
+        return app_geraete(nr) or jabber(nr)
+
     def ereignis(nummern) -> None:
         stand = c.stand
         for n in dict.fromkeys(nummern):
             notify_event(n, {"type": "chat", "stand": stand})
+        if (j := app.config.get("JABBER_CHAT")):
+            j.neue_nachricht(set(nummern))
 
     def ext_arg(d: dict | None = None) -> str:
         e = str((d or {}).get("ext") or request.args.get("ext") or "").strip()
@@ -161,7 +179,7 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
 
     app.config["CHAT_PUSH"] = push
     app.config["CHAT_EREIGNIS"] = ereignis
-    app.config["CHAT_GERAETE"] = app_geraete
+    app.config["CHAT_GERAETE"] = chat_geraete
 
     def xmpp_web_wecken() -> None:
         x = app.config.get("XMPP")
@@ -172,6 +190,48 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
         """Nachrichten nach draußen (xmpp.py); None ohne Rand-Proxy, ausgeschaltet oder mit CME"""
         x = app.config.get("XMPP")
         return x if x and x.an() else None
+
+    def senden(ext: str, an, text, schluessel: str) -> dict:
+        """Prüfen, speichern, melden: für die Apps und für Jabber. ext = normalisierte Nummer des Absenders,
+        schluessel = Gerät für die Ratenbegrenzung. ChatFehler nennt den Grund."""
+        jetzt = time.monotonic()
+        with fenster_lock:
+            q = fenster.setdefault(schluessel, deque())
+            while q and jetzt - q[0] >= 60:
+                q.popleft()
+            if len(q) >= LIMIT_MINUTE:
+                raise ZuViele(max(1, int(60 - (jetzt - q[0])) + 1))
+            q.append(jetzt)
+        an, absender = chat.kennung(an), ""
+        if chat.ist_adresse(an):
+            x = xmpp_web()
+            if not x:
+                raise chat.ChatFehler("Nur interne Empfänger.")
+            an, absender = x.ausgehend(ext, an)
+        elif an == ext:
+            raise chat.ChatFehler("Nachricht an sich selbst geht nicht.")
+        elif an not in anschluesse():
+            raise chat.ChatFehler("Nur interne Empfänger.")
+        elif not chat_geraete(an):
+            raise chat.ChatFehler("Dieser Anschluss hat keine App.")
+        if not isinstance(text, str):
+            raise chat.ChatFehler("Text fehlt.")
+        m = c.senden(ext, an, text, absender)
+        if absender:
+            print(f"Chat: {ext} -> Adresse ({len(m['text'])} Zeichen)", flush=True)
+            ereignis([ext])
+            xmpp_web_wecken()
+            return m
+        print(f"Chat: {ext} -> {an} ({len(m['text'])} Zeichen)", flush=True)
+        ereignis([an, ext])
+        try:
+            push(ext, m)
+        except Exception as e:  # noqa: BLE001 - die Nachricht ist gespeichert, ein erneutes Senden gäbe ein Duplikat
+            print(f"Chat: Push an {an} gescheitert: {type(e).__name__}", flush=True)
+        return m
+
+    app.config["CHAT_SENDEN"] = senden
+    app.config["CHAT_NAMEN"] = anschluesse
 
     # ---- App-Schnittstelle ----
     @app.get("/client/v1/chat")
@@ -205,44 +265,12 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
         if not isinstance(d, dict):
             raise chat.ChatFehler("Ungültige Anfrage.")
         ext = ext_arg(d)
-        schluessel = str(d.get("device") or "").strip()[:40].lower() or "nr:" + ext
-        jetzt = time.monotonic()
-        with fenster_lock:
-            q = fenster.setdefault(schluessel, deque())
-            while q and jetzt - q[0] >= 60:
-                q.popleft()
-            if len(q) >= LIMIT_MINUTE:
-                antwort = _fehler("Zu viele Nachrichten, bitte kurz warten.", 429)
-                antwort[0].headers["Retry-After"] = str(max(1, int(60 - (jetzt - q[0])) + 1))
-                return antwort
-            q.append(jetzt)
-        an, absender = chat.kennung(d.get("an")), ""
-        if chat.ist_adresse(an):
-            x = xmpp_web()
-            if not x:
-                raise chat.ChatFehler("Nur interne Empfänger.")
-            an, absender = x.ausgehend(ext, an)
-        elif an == ext:
-            raise chat.ChatFehler("Nachricht an sich selbst geht nicht.")
-        elif an not in anschluesse():
-            raise chat.ChatFehler("Nur interne Empfänger.")
-        elif not app_geraete(an):
-            raise chat.ChatFehler("Dieser Anschluss hat keine App.")
-        text = d.get("text")
-        if not isinstance(text, str):
-            raise chat.ChatFehler("Text fehlt.")
-        m = c.senden(ext, an, text, absender)
-        if absender:
-            print(f"Chat: {ext} -> Adresse ({len(m['text'])} Zeichen)", flush=True)
-            ereignis([ext])
-            xmpp_web_wecken()
-            return jsonify(ok=True, ich=ext, nachricht=m)
-        print(f"Chat: {ext} -> {an} ({len(m['text'])} Zeichen)", flush=True)
-        ereignis([an, ext])
         try:
-            push(ext, m)
-        except Exception as e:  # noqa: BLE001 - die Nachricht ist gespeichert, ein erneutes Senden gäbe ein Duplikat
-            print(f"Chat: Push an {an} gescheitert: {type(e).__name__}", flush=True)
+            m = senden(ext, d.get("an"), d.get("text"), str(d.get("device") or "").strip()[:40].lower() or "nr:" + ext)
+        except ZuViele as e:
+            antwort = _fehler(str(e), 429)
+            antwort[0].headers["Retry-After"] = str(e.warten)
+            return antwort
         return jsonify(ok=True, ich=ext, nachricht=m)
 
     @app.post("/client/v1/chat/gelesen")
@@ -290,7 +318,7 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
         ziele = [{"nummer": praesenz.normal(n.get("number")), "anzeige": str(n.get("number")),
                   "name": str(n.get("name") or "")}
                  for n in app.config["ANLAGE"].numbers()
-                 if praesenz.normal(n.get("number")) not in ("", ext) and app_geraete(n.get("number"))]
+                 if praesenz.normal(n.get("number")) not in ("", ext) and chat_geraete(n.get("number"))]
         antwort = {"ok": True, "ziele": sorted(ziele, key=lambda z: z["nummer"])}
         if (x := xmpp_web()):
             antwort["adressen"] = x.eigene_adresse(ext)     # leer: für diese Nummer ist keine eingetragen

@@ -183,6 +183,50 @@ class Chat:
                 raise
             return [m] if rows else []
 
+    # ---- Cisco Jabber (jabber_chat.py): jedes Gerät merkt sich die letzte Nachricht, die es bekommen hat ----
+    def merker(self, name: str, nr: str) -> int:
+        """id der letzten Nachricht an dieses Gerät; beim ersten Mal bekommt es nur, was noch kein Gerät hat"""
+        with self._lock:
+            r = self._c.execute("SELECT wert FROM meta WHERE schluessel=?", ("jabber:" + name,)).fetchone()
+            if r:
+                return r["wert"]
+            wert = self._c.execute(
+                "SELECT COALESCE((SELECT MIN(id)-1 FROM nachricht WHERE an=? AND zugestellt IS NULL), "
+                "(SELECT MAX(id) FROM nachricht), 0)", (praesenz.normal(nr),)).fetchone()[0]
+            self._c.execute("INSERT INTO meta VALUES(?,?)", ("jabber:" + name, wert))
+            return wert
+
+    def offen(self, nr: str, ab: int, grenze: int = 200) -> list:
+        """Nachrichten an diese Nummer mit id > ab, die noch auf keinem Gerät gelesen oder gelöscht sind"""
+        n = praesenz.normal(nr)
+        with self._lock:
+            return [_dict(r) for r in self._c.execute(
+                "SELECT * FROM nachricht WHERE an=? AND id>? AND gelesen IS NULL AND NOT EXISTS("
+                "SELECT 1 FROM loeschung l WHERE l.nr=? AND l.mit=nachricht.von AND nachricht.id<=MAX(l.weg_bis,l.korb_bis)) "
+                "ORDER BY id LIMIT ?", (n, int(ab), n, int(grenze)))]
+
+    def bekommen(self, name: str, nr: str, ids: list) -> list:
+        """Das Gerät hat diese Nachrichten; liefert die Absender, für die das neu ist"""
+        n = praesenz.normal(nr)
+        with self._lock:
+            self._c.execute("BEGIN IMMEDIATE")
+            try:
+                absender = []
+                for i in ids:
+                    r = self._c.execute("SELECT von FROM nachricht WHERE id=? AND an=? AND zugestellt IS NULL", (int(i), n)).fetchone()
+                    if r:
+                        self._c.execute("UPDATE nachricht SET zugestellt=?, stand=? WHERE id=?",
+                                        (self.uhr(), self._neuer_stand(), int(i)))
+                        if r["von"] not in absender:
+                            absender.append(r["von"])
+                if ids:
+                    self._c.execute("UPDATE meta SET wert=MAX(wert,?) WHERE schluessel=?", (max(map(int, ids)), "jabber:" + name))
+                self._c.execute("COMMIT")
+            except BaseException:
+                self._c.execute("ROLLBACK")
+                raise
+            return absender
+
     # ---- Ausgang zum Rand-Proxy ----
     def eigene_adresse(self, nr: str, mit: str) -> str:
         """Unsere Adresse, die in dieser Unterhaltung zuletzt galt (die Antwort kommt dann von derselben)"""

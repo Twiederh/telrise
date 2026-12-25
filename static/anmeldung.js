@@ -84,13 +84,16 @@
   function jabberZeigen() {
     kJabber.hidden = !J.ok || !J.geraete;
     if (kJabber.hidden) return;
-    kJabber.innerHTML = `<h2>Anmeldeseite für Cisco Jabber <span class="right">${J.sso ? badge("ok", "an") : badge("neutral", "aus")}</span></h2>
+    kJabber.innerHTML = `<h2>Cisco Jabber: Anmeldeseite und Chat <span class="right">${J.sso ? badge("ok", "an") : badge("neutral", "aus")}</span></h2>
       <div class="body"><div class="hint">Jabber öffnet zum Anmelden eine Seite von Telrise statt eigener Kennwortfelder. Dort gelten das Kennwort
         aus dem Active Directory und das des Jabber-Geräts, danach geht auch das Telefon. Ohne die Seite kann nur telefonieren, wer in Jabber das
         Kennwort des Geräts eingibt. Der Schalter gilt für alle Jabber und wirkt bei der nächsten Anmeldung.</div>
       <div class="hint">${J.pocket_id ? "Die Seite bietet auch Pocket ID an. Mit Passkeys geht das nur, wenn Jabber sie im Browser öffnet, nicht in seinem eigenen Fenster."
         : "Pocket ID bietet die Seite an, wenn die Anmeldung darüber eingeschaltet ist und Telrise eine öffentliche HTTPS-Adresse hat."}</div>
       <form><label class="check"><input type="checkbox" name="sso" ${J.sso ? "checked" : ""}> Anmeldeseite einschalten</label>
+        <label class="check"><input type="checkbox" name="chat" ${J.chat ? "checked" : ""}> Chat und Anwesenheit in Jabber einschalten</label>
+        <div class="hint">Nachrichten gehen in denselben Chat wie bei den Telrise-Apps, die Anwesenheit kommt aus der Besetztanzeige. Gruppen und
+          Dateien gibt es nicht.${J.chat_modul ? "" : " Dafür muss im Tab Module der Chat eingeschaltet sein."}</div>
         <div class="msg"></div></form></div>`;
   }
 
@@ -173,8 +176,8 @@
     });
   });
   kJabber.addEventListener("change", async (e) => {
-    const j = await senden("jabber", "PUT", { sso: e.target.checked });
-    if (!j.ok) { e.target.checked = J.sso; meldung(kJabber, false, j.error || "Fehler"); return; }
+    const j = await senden("jabber", "PUT", { [e.target.name]: e.target.checked });
+    if (!j.ok) { e.target.checked = J[e.target.name]; meldung(kJabber, false, j.error || "Fehler"); return; }
     J = j; jabberZeigen();
     meldung(kJabber, true, "Gespeichert. In Jabber abmelden und neu anmelden.");
   });

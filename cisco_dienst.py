@@ -9,7 +9,9 @@ Telefons (/DeviceInformationX, sonst Startseite; nur private Adressen, 3 s, höc
 
 Gibt es ein Gerät „Cisco Jabber“ (telrise legt dann .uds/cert.pem und key.pem ab), nimmt der Dienst auf HTTPS 8443 auch
 dessen Anmeldung an (/cucm-uds/…) und reicht sie an telrise weiter (jabber.py). Auf HTTPS 7443 meldet er Jabber neue
-Nachrichten auf der Voicemail (Bayeux mit Long-Poll, jabber_voicemail.py).
+Nachrichten auf der Voicemail (Bayeux mit Long-Poll, jabber_voicemail.py). Für den Chat in Jabber (jabber_chat.py) nimmt er
+/EPASSoap/… an und lauscht auf TCP 5222 (XMPP), solange telrise .jabberchat ablegt: Er macht nur STARTTLS und reicht den
+Inhalt an telrise weiter.
 
 Lauscht nur auf HOST_IP und antwortet nur Absendern aus privaten Netzen (10/8, 172.16/12,
 192.168/16, 127/8), sonst gar nicht. Protokoll: Weg, Absender, Dateiname, Status, nie Inhalt.
@@ -25,6 +27,7 @@ import json
 import os
 import re
 import secrets
+import select
 import socket
 import ssl
 import struct
@@ -40,6 +43,11 @@ GESEHEN_MAX = 200        # höchstens so viele Meldungen in gesehen/ (die ältes
 HTTP_TIMEOUT = 10        # Sekunden je HTTP-Verbindung ohne Daten (sonst hält ein stummer Client einen Faden)
 GERAET = re.compile(r"^(?:SEP|ATA)([0-9A-Fa-f]{12})\.cnf\.xml$")
 MAC_KLEIN = re.compile(r"^(SEP|ATA|CTLSEP|ITLSEP)([0-9A-Fa-f]{12})(\.cnf\.xml|\.tlv)$")
+CHAT_ZIEL = ".jabberchat"          # schreibt telrise (jabber_chat.py): Adresse für den Chat in Jabber
+CHAT_PORT = 5222
+CHAT_MAX = 300                     # Verbindungen zugleich
+XMPP_KOPF = ('<?xml version="1.0"?><stream:stream xmlns="jabber:client" xmlns:stream="http://etherx.jabber.org/streams" id="{}" from="{}" version="1.0">'
+             '<stream:features><starttls xmlns="urn:ietf:params:xml:ns:xmpp-tls"><required/></starttls></stream:features>')
 TELEFONDIENST = ".telefondienst"   # schreibt telrise (telefondienst.py): Adresse für /ipphone/…
 TYP_MUSTER = re.compile(r"(?:CP-?|Cisco[- ]?(?:IP[- ]?Phone[- ]?)?)(\d{4})", re.I)
 ATA_MUSTER = re.compile(r"ATA[- ]?19[12]", re.I)
@@ -58,6 +66,25 @@ VM_CLIENTS = 200
 KEIN_SSO = (b'<?xml version="1.0" encoding="UTF-8"?><SSOResult><ErrorCode>0</ErrorCode><Response><SingleSignOn><Status enabled="false">'
             b'</Status><Token reuse="false"></Token></SingleSignOn></Response></SSOResult>')
 TEXT = {".xml": "text/xml"}
+
+
+EPAS = re.compile(r"^/EPASSoap/service/(v[0-9]{2,3})/?$")
+
+
+def stuecke(f, grenze: int = 65536) -> bytes | None:
+    """Inhalt einer Anfrage in Stücken (Transfer-Encoding: chunked); None = kaputt oder zu groß"""
+    aus = b""
+    while True:
+        try:
+            n = int(f.readline(32).split(b";")[0].strip(), 16)
+        except ValueError:
+            return None
+        if n < 0 or len(aus) + n > grenze:
+            return None
+        aus += f.read(n)
+        f.readline(32)
+        if n == 0:
+            return aus
 
 
 def erlaubt(adresse: str) -> bool:
@@ -143,6 +170,8 @@ class Dienst:
         self._vm = None
         self.vm_port = VM_PORT
         self._vm_clients: dict[str, dict] = {}
+        self._chat = None
+        self.chat_port = CHAT_PORT
         self._weiter = False
 
     # ---------------- Dateien ----------------
@@ -487,13 +516,23 @@ class Dienst:
             def do_GET(self):
                 pfad, inhalt = self.path, None
                 # Sammelabfrage im Verzeichnis, Formular der Anmeldeseite (jabber_sso.py)
-                if self.command == "POST" and urlsplit(pfad).path in ("/cucm-uds/private/users", "/ssosp/oauth/authorize", "/ssosp/token/access_token"):
+                if self.command == "POST" and urlsplit(pfad).path in ("/cucm-uds/private/users", "/ssosp/oauth/authorize", "/ssosp/token/access_token") \
+                        or self.command == "POST" and EPAS.match(pfad):
                     laenge = self.headers.get("Content-Length", "")
                     if laenge.isdigit() and len(laenge) < 6 and int(laenge) <= 65536:
                         inhalt = self.rfile.read(int(laenge))
+                    elif self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                        inhalt = stuecke(self.rfile)
+                        if inhalt is None:
+                            self.close_connection = True
+                            return
                 if pfad.startswith("/cucm-uds/"):
                     status, kopf, body = dienst.telefondienst("/ipphone/uds/" + pfad[len("/cucm-uds/"):], self.client_address[0],
                                                               self.headers.get("Host", ""), self.headers.get("Authorization", ""), inhalt)
+                elif inhalt is not None and (m := EPAS.match(pfad)):       # Chat: Anmeldung und Einstellungen
+                    status, kopf, body = dienst.telefondienst("/ipphone/epas/" + m.group(1), self.client_address[0],
+                                                              self.headers.get("Host", ""), self.headers.get("Authorization", ""), inhalt,
+                                                              {"Content-Type": "text/xml; charset=utf-8"})
                 elif pfad.startswith("/ssosp/"):
                     mit = {k: self.headers[k] for k in ("Accept-Language", "User-Agent", "Cookie") if self.headers.get(k)}
                     if inhalt is not None:
@@ -518,6 +557,86 @@ class Dienst:
             do_POST = do_PUT = do_GET
 
         return U
+
+    # ---------------- Jabber: Chat (XMPP) ----------------
+
+    def chat_abgleich(self) -> None:
+        """TCP 5222 an, solange telrise ein Ziel nennt und es ein Zertifikat gibt"""
+        soll = self._uds is not None and (self.ordner / CHAT_ZIEL).is_file()
+        if soll and self._chat is None:
+            self._chat = s = socket.create_server((self.host, self.chat_port), backlog=50)
+            self.chat_port = s.getsockname()[1]
+            threading.Thread(target=self._chat_schleife, args=(s,), daemon=True).start()
+            self.log(f"cisco: Chat für Jabber auf {self.host}, TCP {self.chat_port}")
+        elif not soll and self._chat is not None:
+            s, self._chat = self._chat, None
+            try:
+                s.shutdown(socket.SHUT_RDWR)      # weckt accept()
+            except OSError:
+                pass
+            s.close()
+            self.log("cisco: Chat für Jabber aus")
+
+    def _chat_schleife(self, server) -> None:
+        platz = threading.BoundedSemaphore(CHAT_MAX)
+
+        def einer(s, adresse):
+            try:
+                self._chat_verbindung(s, adresse)
+            except (OSError, ValueError) as e:
+                self._protokoll("chat", adresse, type(e).__name__, 0)
+            finally:
+                s.close()
+                platz.release()
+
+        while self._chat is server:
+            try:
+                s, adr = server.accept()
+            except OSError:
+                if self._chat is server:
+                    time.sleep(1)
+                continue
+            if not erlaubt(adr[0]) or not platz.acquire(blocking=False):
+                s.close()
+                continue
+            threading.Thread(target=einer, args=(s, adr[0]), daemon=True).start()
+
+    def _chat_verbindung(self, s, adresse: str) -> None:
+        def bis(muster, rest: bytes = b"") -> tuple:
+            while not (m := muster.search(rest)):
+                daten = s.recv(4096)
+                if not daten or len(rest) > 8192:
+                    raise ValueError("Strom")
+                rest += daten
+            return m, rest[m.end():]
+        s.settimeout(15)
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        kopf, rest = bis(re.compile(rb"<stream:stream\b[^>]*>"))
+        an = re.search(rb"\bto=[\"']([A-Za-z0-9.-]{1,253})[\"']", kopf.group(0))
+        s.sendall(XMPP_KOPF.format(secrets.token_hex(8), an.group(1).decode() if an else self.host).encode())
+        bis(re.compile(rb"<starttls\b[^>]*/>|<starttls\b[^>]*>\s*</starttls\s*>"), rest)
+        s.sendall(b'<proceed xmlns="urn:ietf:params:xml:ns:xmpp-tls"/>')
+        ziel, port = (self.ordner / CHAT_ZIEL).read_text().strip().rsplit(":", 1)
+        with self._uds.ctx.wrap_socket(s, server_side=True) as tls, socket.create_connection((ziel, int(port)), timeout=5) as web:
+            self._protokoll("chat", adresse, "verbunden", 200)
+            tls.settimeout(30)
+            web.settimeout(30)
+            web.sendall(f"TELRISE {adresse}\n".encode())
+            while True:                 # ein Faden für beide Richtungen: Eine TLS-Verbindung darf nur einer benutzen
+                if not tls.pending():
+                    bereit = select.select([tls, web], [], [], 60)[0]
+                    if web in bereit:
+                        daten = web.recv(16384)
+                        if not daten:
+                            return
+                        tls.sendall(daten)
+                    if tls not in bereit:
+                        continue
+                daten = tls.recv(16384)
+                if not daten:
+                    return
+                web.sendall(daten)
 
     # ---------------- Jabber: Meldungen der Voicemail (Bayeux) ----------------
 
@@ -681,6 +800,7 @@ class Dienst:
         while self._weiter:
             try:
                 self.uds_abgleich()
+                self.chat_abgleich()
                 fehler = ""
             except (OSError, ValueError) as e:      # Port belegt, Zertifikat halb geschrieben: gleich noch einmal
                 if type(e).__name__ != fehler:
@@ -719,6 +839,9 @@ class Dienst:
             self._http.server_close()
         if self._tftp:
             self._tftp.close()
+        if self._chat:
+            s, self._chat = self._chat, None
+            s.close()
         if self._uds:
             self._uds.shutdown()
             self._uds.server_close()

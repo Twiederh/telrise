@@ -440,9 +440,17 @@ def register(app, an) -> dict:
             return ""
         if not any((v.get("cisco") or {}).get("modell") == "jabber" and vm["boxes"](str(v["number"])) for v in m.values()):
             return ""
-        paar = jabber.zertifikat(Path(an.datadir), tls_)
+        return jabber_server(tls_)
+
+    def jabber_server(tls_) -> str:
+        paar = jabber.zertifikat(Path(an.datadir), tls_) if getattr(an, "datadir", None) else None
         name = acme.gateway_name(db) or os.environ.get("VM_HOST_IP", "").strip()
         return jabber.servername(paar[0], name) if paar else ""
+
+    def jabber_chat(tls_) -> str:
+        """Server für den Chat in Jabber; leer, solange er ausgeschaltet ist"""
+        j = app.config.get("JABBER_CHAT")
+        return jabber_server(tls_) if j is not None and j.an_sein() else ""
 
     def dateien_neu(m: dict | None = None) -> None:
         """Schreibt die Telefondateien neu. Ohne `m` liest es die Geräte erst unter der Sperre: Der Abgleich alle
@@ -456,7 +464,7 @@ def register(app, an) -> dict:
                 return
             try:
                 cisco_geraete.schreiben(ordner, m, anzeige_fn(), {**umgebung(), "amt": an.einstellungen()["amt"],
-                                                                    "jabber_voicemail": jabber_voicemail(m, t)}, intern())
+                                                                    "jabber_voicemail": jabber_voicemail(m, t), "jabber_chat": jabber_chat(t)}, intern())
                 if getattr(an, "datadir", None):
                     mit = any((v.get("cisco") or {}).get("modell") == "jabber" for v in m.values())
                     jabber.ablegen(ordner, jabber.zertifikat(Path(an.datadir), t) if mit else None)
@@ -522,6 +530,7 @@ def register(app, an) -> dict:
     app.config["CISCO_PRUEFEN"] = pruefen_mit_template
     jabber.register(app, an)
     app.config["CISCO_NEU"] = neu
+    app.config["CISCO_DATEIEN_NEU"] = dateien_neu
     def tasten_frei(c: dict) -> int:
         """Tasten, die nach Leitungen und Phone-Button-Template für die Kurzwahlen des Telefons bleiben"""
         tpl = cisco_geraete.tasten_wahl(cisco_tasten.umgebung(db.get("cisco", {})), c["mac"])
