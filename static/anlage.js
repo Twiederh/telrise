@@ -202,7 +202,7 @@ async function api(path, opts = {}) {
   // Rufnummern der Anbieter (Feld „Rufnummern“ der Leitung), die noch nicht vergeben sind
   const freieNummern = (ausser) => D.leitungen.flatMap(l => (l.nummern || []).map(n => ({ n, l })))
     .filter(({ n }) => n === ausser || !D.rufnummern.some(r => r.e164 === n));
-  // Auswahl am Anschluss: seine eigene Rufnummer, solche, die schon bei ihm klingeln, und die freien, nach Leitungen
+  // Auswahl am Anschluss und am Fax: seine eigene Rufnummer, solche, die schon bei ihm klingeln, und die freien, nach Leitungen
   const rufnummerWahl = (a) => {
     const eigen = a && a.rufnummer, bei = a ? D.rufnummern.filter(r => r.ziel === a.nummer) : [];
     // „Nur der Kontoname“: Diese Leitung kann nur eine Rufnummer haben
@@ -678,9 +678,8 @@ async function api(path, opts = {}) {
   }
 
   const formFax = (x) => `<form data-form="fax" data-key="${esc(x ? x.nummer : "")}" autocomplete="off">
-      ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer mit Vorwahl</label><input name="rufnummer" inputmode="tel" placeholder="03027 4191286"
-          value="${esc(x ? x.rufnummer || "" : "")}"><div class="hint">Neu oder schon vorhanden. Hier kommen Faxe an, und unter ihr wird gesendet. Leer = nur intern.</div></div>
-        <div><label>Leitung</label><select name="leitung">${wahl(D.leitungen.map(l => [l.id, l.name]), x && x.leitung)}</select></div></div>` : ""}
+      ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer</label>${rufnummerWahl(x)}
+          <div class="hint">Unter dieser Nummer kommen Faxe an, und unter ihr wird gesendet.</div></div></div>` : ""}
       <div class="row"><div><label>Interne Nummer</label><input name="nummer" required inputmode="numeric" pattern="[1-9][0-9]{1,4}" title="2 bis 5 Ziffern"
           placeholder="810" value="${esc(x ? x.nummer : "")}" ${x ? "disabled" : ""}>${x ? "" : '<div class="hint">Muss frei sein, sie darf kein Anschluss sein.</div>'}</div>
         <div><label>Name</label><input name="name" required maxlength="60" value="${esc(x ? x.name : "")}" placeholder="Fax Büro"></div></div>
@@ -981,8 +980,6 @@ async function api(path, opts = {}) {
     if (e.target.name !== "rufnummer") return;
     const r = e.target.value.trim(), w = f.querySelector(".abgehend-wahl");
     if (w) w.hidden = !!r;
-    const da = D.rufnummern.find(x => x.e164 === e164(r)) || freieNummern().map(({ n, l }) => ({ e164: n, leitung: l.id })).find(x => x.e164 === e164(r));
-    if (da && f.elements.leitung) f.elements.leitung.value = da.leitung;
     if (!f.dataset.key && !f.dataset.selbst && D.kurz_muster) {
       const n = e164(r).replace(/[^0-9]/g, "").length >= D.kurz_muster.length ? ausMuster(D.kurz_muster, e164(r)) : "";
       // beim Fax nur eine freie Nummer vorschlagen, die aus dem Muster gehört oft schon einem Anschluss
@@ -1050,8 +1047,10 @@ async function api(path, opts = {}) {
         ...(cisco ? { cisco: ciscoAngaben(v("modell"), v("mac"), v("port")) } : {}) }) });
     } else {
       const b = art === "leitung" ? leitungWerte(f) : { neu: !f.dataset.key, name: f.elements.name ? f.elements.name.value : "" };
+      const rn = f.elements.rufnummer;       // Auswahl am Anschluss und am Fax, die Leitung steht an der Nummer
+      const ruf = rn ? { rufnummer: rn.value, leitung: rn.selectedOptions[0].dataset.leitung || "" } : {};
       if (art === "anschluss") Object.assign(b, { standort: v("standort"), abgehend: v("abgehend"),
-        ...(f.elements.rufnummer ? { rufnummer: v("rufnummer"), leitung: f.elements.rufnummer.selectedOptions[0].dataset.leitung || "" } : {}) });
+        ...ruf });
       if (art === "gruppe") Object.assign(b, { sekunden: v("sekunden"),
         mitglieder: [...f.querySelectorAll("input[name=m]:checked")].map(i => i.value) });
       if (art === "standort") Object.assign(b, { vorwahl: v("vorwahl"), notruf_leitung: v("notruf_leitung") || null,
@@ -1062,15 +1061,7 @@ async function api(path, opts = {}) {
         music: f.elements.music.value, announce: f.elements.announce.checked, aufzeichnen: f.elements.aufzeichnen.checked });
       if (art === "rufnummer") Object.assign(b, { nummer: e164(v("nummer")), leitung: v("leitung"), ziel: v("ziel"),
         ...(f.elements.notbetrieb_an ? { notbetrieb_an: v("notbetrieb_an") } : {}) });
-      if (art === "fax") {
-        Object.assign(b, { mail: v("mail"), abgehend: v("abgehend") || null,
-          ...(f.elements.rufnummer ? { rufnummer: v("rufnummer") && e164(v("rufnummer")), leitung: v("leitung") } : {}) });
-        const da = b.rufnummer && D.rufnummern.find(x => x.e164 === b.rufnummer && x.ziel !== key);
-        if (da) {                                // gehört bisher einem anderen Ziel: auf das Fax umstellen
-          if (!confirm(`Die Rufnummer ${da.e164} klingelt bisher bei ${kiName(da.ziel) || da.ziel}. Künftig als Faxnummer verwenden?`)) { btn.disabled = false; return; }
-          b.umziehen = true;
-        }
-      }
+      if (art === "fax") Object.assign(b, { mail: v("mail"), abgehend: v("abgehend") || null, ...ruf });
       r = await api(url(art, key), { method: "PUT", body: JSON.stringify(b) });
     }
     btn.disabled = false;

@@ -3740,6 +3740,7 @@
 "Unsichtbar ist vom Administrator festgelegt.": "Invisible is set by the administrator.",
 "Unter dieser Adresse antwortet kein OpenID-Anbieter (Status {0}).": "No OpenID provider responds at this address (status {0}).",
 "Unter dieser Nummer erreichen Anrufer von draußen die Anlage.": "Outside callers reach the phone system at this number.",
+"Unter dieser Nummer kommen Faxe an, und unter ihr wird gesendet.": "Faxes arrive on this number, and it is used for sending.",
 "Unterbrochener Wählton bei Nachricht": "Stutter dial tone for messages",
 "Unterdrückte Rufnummer": "Withheld phone number",
 "Untermenü": "Submenu",
