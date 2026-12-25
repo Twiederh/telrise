@@ -799,6 +799,7 @@ def register(app, an) -> dict:
     def cisco_gesehen():
         ordner = cisco_dir() / "gesehen"
         weg = angelegt() | ausgeblendet()
+        orte = {s["id"]: s["name"] for s in an.daten().standorte}
         aus = []
         try:
             dateien = sorted(ordner.glob("*.json"))
@@ -820,7 +821,9 @@ def register(app, an) -> dict:
                 continue
             typ = str(j.get("typ", ""))
             unterstuetzt = any(typ in t for t in cisco_geraete.REIHEN.values())
-            aus.append({"mac": mac, "datei": str(j.get("datei", ""))[:80], "adresse": str(j.get("adresse", ""))[:64],
+            sid, adresse = cisco_standort.standort_von(j.get("adresse")), str(j.get("adresse", ""))[:64]
+            aus.append({"mac": mac, "datei": str(j.get("datei", ""))[:80], "adresse": adresse if sid is None else adresse.partition("/")[2],
+                        "standort": "" if sid is None else orte.get(sid, ""),
                         "weg": str(j.get("weg", ""))[:16], "zeit": zeit, "typ": typ if unterstuetzt else "",
                         "modell_text": str(j.get("modell_text", ""))[:60] if typ else ""})
         return jsonify(aus)
@@ -902,7 +905,7 @@ def register(app, an) -> dict:
 
     @app.get("/api/cisco")
     def cisco_uebersicht():
-        return jsonify(ok=True, erkannt=erkannt(), **uebersicht())
+        return jsonify(ok=True, erkannt=erkannt(), standorte=app.config["CISCO_STANDORTE"](), **uebersicht())
 
     @app.put("/api/cisco/verwalterkennwort")
     def cisco_verwalterkennwort():
@@ -982,6 +985,9 @@ def register(app, an) -> dict:
     cisco_medien.register(app, {"db": db, "sperre": sperre, "dateien_neu": dateien_neu, "firmware": firmware,
                                 "umgebung": umgebung, "anzeige_fn": anzeige_fn, "neustarten": neustarten,
                                 "uebersicht": uebersicht, "mobil": mobil})
+
+    import cisco_standort           # Cisco-Telefone an Standorten mit Standort-Proxy
+    cisco_standort.register(app, an, {"umgebung": umgebung, "anzeige_fn": anzeige_fn, "cisco_dir": cisco_dir})
 
     def schleife() -> None:
         while True:

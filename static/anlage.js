@@ -550,7 +550,7 @@ async function api(path, opts = {}) {
       const typText = g.typ ? (g.typ === "ata" ? "Cisco ATA" : `Cisco ${g.typ}`)
         : g.modell_text ? `${g.modell_text} (nicht unterstützt)` : "Typ unbekannt";
       return `<div class="geraet">Neues Gerät gesehen: <b title="${esc(g.modell_text || "")}">${esc(typText)}</b> <span class="mono">${esc(g.mac)}</span>
-        <span class="muted">${esc(g.datei)}${g.adresse ? `, ${esc(g.adresse)}` : ""}, ${esc(zeit(g.zeit))}</span>
+        <span class="muted">${esc(g.datei)}${g.adresse ? `, ${esc(g.adresse)}` : ""}${g.standort ? `, Standort ${esc(g.standort)}` : ""}, ${esc(zeit(g.zeit))}</span>
         <button class="small primary" data-act="auf" data-id="cisco/${id}">Anlegen</button>
         <button class="small" data-act="cisco-ausblenden" data-key="${id}">Ausblenden</button></div>`;
     };
@@ -603,7 +603,10 @@ async function api(path, opts = {}) {
         <button class="small" data-act="scan-weg" data-key="${esc(s.mac)}">Verwerfen</button></div>`).join("")}</div>` : ""}
       ${GESEHEN.length ? `<div class="body">${GESEHEN.map(gesehen).join("")}</div>` : ""}
       <div class="body hint" style="border-top:1px solid var(--line)">DHCP-Option 150 = Adresse dieses Servers setzen. Firmware, Sprache, Klingeltöne,
-        Hintergründe und Anpassungen der Telefondateien stehen in den Karten darunter.</div>`;
+        Hintergründe und Anpassungen der Telefondateien stehen in den Karten darunter.</div>
+      ${(CISCO.standorte || []).map(s => `<div class="body hint"><div>Am Standort ${esc(s.name)} auf den Proxy dort: DHCP-Option 150 = <span class="mono">${esc(s.adresse)}</span></div>
+        ${s.aktuell ? "" : `<div>Keine Verbindung zum Proxy, er liefert den letzten Stand aus.</div>`}
+        ${s.fremd.map(f => `<div class="msg bad">${esc(f.geraet)} (${esc(f.nummer)}) fragt an diesem Standort an, der Anschluss gehört aber zum Standort ${esc(f.standort)}. Bitte im Tab Anlage den Standort des Anschlusses ändern.</div>`).join("")}</div>`).join("")}`;
   }
 
   // Karte „Ansagemenüs“; der Editor (static/menue.js) lebt in #menue-editor und wird mit jedem Zeichnen wieder geöffnet, solange offen = "menue/…"

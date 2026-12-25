@@ -1379,7 +1379,7 @@ standort_main() {
     fi
     standort_env "$tag"         # gleich nach der Kopplung: ein erneuter Aufruf ohne Code kennt dann die Version
     bilder=(telrise-kamailio telrise-rtpengine)
-    [ "$RAND_MODUS" != 1 ] || bilder+=(telrise-push-relay)
+    if [ "$RAND_MODUS" = 1 ]; then bilder+=(telrise-push-relay); else bilder+=(telrise); fi   # telrise: Dienst cisco
     for name in "${bilder[@]}"; do
         rc=0
         bild_da "$name" "$tag" || rc=$?
@@ -1426,6 +1426,7 @@ standort_main() {
     meldung ""
     meldung "Der Standort-Proxy läuft, der Tunnel zur Zentrale steht." "The site proxy is running, the tunnel to the main site is up."
     meldung "Telefone am Standort: Server $lan:5060, Domain ${domain:-wie an der Zentrale}, Zugangsdaten wie an der Zentrale." "Phones at the site: server $lan:5060, domain ${domain:-as at the main site}, credentials as at the main site."
+    meldung "Cisco-Telefone am Standort: DHCP-Option 150 = $lan (dafür TCP 6970 und UDP 69 frei lassen)." "Cisco phones at the site: DHCP option 150 = $lan (keep TCP 6970 and UDP 69 free for this)."
     meldung "  Protokoll dieser Installation: $TELRISE_LOG" "  Log of this installation: $TELRISE_LOG"
 }
 

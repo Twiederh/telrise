@@ -4950,12 +4950,12 @@ def cisco_telefon(lab) -> Phone:
             time.sleep(1)
 
 
-def tftp_holen(name: str) -> bytes:
+def tftp_holen(name: str, host: str = "") -> bytes:
     """Datei per TFTP (Port 69 an HOST_IP, octet, Blöcke zu 512) holen; die Antwort muss von einem neuen Port kommen"""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.settimeout(3)
     try:
-        s.sendto(b"\0\1" + name.encode() + b"\0octet\0", (HOST_IP, 69))
+        s.sendto(b"\0\1" + name.encode() + b"\0octet\0", (host or HOST_IP, 69))
         daten, block = b"", 1
         while True:
             try:
@@ -4977,10 +4977,10 @@ def tftp_holen(name: str) -> bytes:
         s.close()
 
 
-def http_holen(name: str):
+def http_holen(name: str, host: str = ""):
     """(Status, Content-Type, HTTP-Version, Inhalt) von HTTP 6970"""
     try:
-        with urllib.request.urlopen(f"http://{HOST_IP}:6970/{name}", timeout=5) as a:
+        with urllib.request.urlopen(f"http://{host or HOST_IP}:6970/{name}", timeout=5) as a:
             return a.status, a.headers.get("Content-Type", ""), a.version, a.read()
     except urllib.error.HTTPError as e:
         return e.code, "", 0, b""
@@ -5024,6 +5024,63 @@ def z1_dateien(lab):
     warten(lambda: CISCO_UNBEKANNT in {x["mac"] for x in ruf("GET", "/api/cisco/gesehen")},
            "unbekannte MAC nicht unter gesehen", 15)
     check(CISCO[2] not in {x["mac"] for x in ruf("GET", "/api/cisco/gesehen")}, "angelegtes Gerät unter gesehen")
+
+
+@scenario
+def p21_cisco_am_standort(lab):
+    """Cisco-Telefon am Standort: Der Proxy liefert seine Datei per TFTP und HTTP mit sich selbst als Server, nur für
+    Anschlüsse des Standorts, meldet unbekannte Telefone, reicht Telefonbuch und Neustart durch und liefert ohne Tunnel weiter"""
+    proxy, name, mac, fremd = PROXY[0], "LABsc", "02CE00008841", "02CE00009941"
+    cisco_telefon(lab)                           # 21, gehört zur Zentrale
+    if name not in {g["name"] for g in ruf("GET", "/api/phoneapp/mobiles")["devices"]}:
+        ruf("POST", "/api/phoneapp/mobiles", {"name": name, "dn": "41", "art": "telefon", "cisco": {"modell": "8845", "mac": mac}})
+    DEVICES[name] = ("41", ruf("GET", f"/api/phoneapp/mobiles/{name}/zugang")["password"])
+    datei = f"SEP{mac}.cnf.xml"
+    warten(lambda: http_holen(datei, proxy)[0] == 200, f"{datei} nicht am Proxy", 100)
+    inhalt = http_holen(datei, proxy)[3]
+    check(tftp_holen(datei, proxy) == inhalt, "TFTP liefert einen anderen Inhalt als HTTP")
+    text = inhalt.decode("utf-8")
+    check(f"<processNodeName>{proxy}</processNodeName>" in text and "<sipPort>5060<" in text and "<port>5060<" in text
+          and HOST_IP not in text, "Server am Standort ist nicht der Proxy")
+    check(f"<authPassword>{DEVICES[name][1]}</authPassword>" in text, "Kennwort fehlt")
+    check(b"DIALTEMPLATE" in http_holen("dialplan.xml", proxy)[3], "dialplan.xml fehlt am Proxy")
+    check(http_holen("SIP_Germany/g3-tones.xml", proxy)[0] == 200, "Töne fehlen am Proxy")
+    check(http_holen(f"SEP{CISCO[2]}.cnf.xml", proxy)[0] == 404, "Telefondatei eines Anschlusses der Zentrale am Standort")
+    check(http_holen(".zugang", proxy)[0] == 404, "Token geliefert")
+    # unbekanntes Telefon: mit Standort in der Liste
+    http_holen(f"SEP{fremd}.cnf.xml", proxy)
+    warten(lambda: any(x["mac"] == fremd and x["standort"] == einr.STANDORT_NAME and "/" not in x["adresse"]
+                       for x in ruf("GET", "/api/cisco/gesehen")), "unbekanntes Telefon nicht gemeldet", 60)
+    st = [s for s in ruf("GET", "/api/cisco")["standorte"] if s["adresse"] == proxy]
+    check(st and st[0]["aktuell"] and CISCO[0] in {f["geraet"] for f in st[0]["fremd"]}, f"Standort in der Übersicht: {st}")
+    # Anmeldung über den Proxy, Neustart und eine Seite am Display
+    ende = time.time() + 45
+    while True:
+        try:
+            p = Phone(name, *DEVICES[name], PROXY, DOMAIN, f"{STANDORT_NETZ}.20", 0, 0x4A, nur_von=proxy)
+            p.app, p.kontakt_extra = "", ""
+            lab.phones.append(p)
+            check(p.register() == 200, f"{name} nicht angemeldet")
+            break
+        except Fehler:
+            if time.time() > ende:
+                raise
+            time.sleep(2)
+    r = ruf("POST", f"/api/cisco/neustart/{name}", {})
+    check(r.get("gesendet") is True, f"Neustart nicht zugestellt: {r}")
+    m = p.wait_notify(5, "service-control")
+    check(m and m.body.startswith("action=restart"), "kein Neustart am Telefon")
+
+    def seite():
+        s = socket.create_connection((proxy, 6970), 5, (f"{STANDORT_NETZ}.20", 0))
+        with s:
+            s.sendall(f"GET /ipphone/vvm HTTP/1.1\r\nHost: {proxy}:6970\r\nConnection: close\r\n\r\n".encode())
+            return b"".join(iter(lambda: s.recv(65536), b"")).decode("utf-8", "replace")
+    warten(lambda: "200" in seite()[:15] and "Kein angemeldetes Telefon" not in seite(), "Seite am Display erkennt das Telefon nicht", 40)
+    check(HOST_IP not in seite(), f"Seite zeigt auf die Zentrale: {seite()[:600]}")
+    with notbetrieb():
+        check(http_holen(datei, proxy)[3] == inhalt, "ohne Tunnel keine Telefondatei")
+        check(http_holen("ipphone/vvm", proxy)[0] == 502, "Seite am Display ohne Zentrale")
 
 
 @scenario

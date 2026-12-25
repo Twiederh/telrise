@@ -276,6 +276,24 @@ services:
     volumes:
       - standort-wg:/data/wg:ro
     depends_on: [standort-wg]
+  standort-cisco:               # Cisco-Telefone am Standort (cisco_spiegel.py)
+    image: ${PROJEKT:-anlagetest}-web
+    command: ["python3", "cisco_spiegel.py"]
+    user: "0"
+    network_mode: service:standort-netz
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, SETUID, SETGID, KILL]
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    environment:
+      LAN_IP: ${STANDORT_NETZ:-172.30.81}.2
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - standort-wg:/data/wg:ro
+      - standort-cisco:/spiegel
+    depends_on: [standort-wg, anlage-web]
   fritz:                        # Fritz!Box-Attrappe im LAN des Standorts (Konto fritz1, Digest für REGISTER und INVITE)
     image: ${PROJEKT:-anlagetest}-asterisk
     entrypoint: ["sh", "/fritz/start.sh"]
@@ -386,6 +404,7 @@ networks:
 volumes:
   standort-wg:
   standort-kamailio:
+  standort-cisco:
   rand-wg:
   rand-zustand:
   rand-kamailio:

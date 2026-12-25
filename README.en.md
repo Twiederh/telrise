@@ -124,8 +124,9 @@ Both kinds are paired in the web interface: create the site, choose **Pair** and
 proxy server. The code is valid for 30 minutes and only once.
 
 - **Site proxy** (`install.sh --standort …`, folder `/opt/telrise-standort`): phones and a Fritz!Box at a second site connect
-  to the phone system over WireGuard. If the tunnel fails, internal calls and emergency calls keep working on site. Emergency
-  calls then need an emergency trunk at that site.
+  to the phone system over WireGuard. If the tunnel fails, internal calls, emergency calls and calls through the local
+  Fritz!Box keep working. Emergency calls then need an emergency trunk at that site. Phones use the LAN address of the proxy as
+  SIP server (port 5060). Cisco phones fetch their settings themselves if DHCP option 150 at the site points to the proxy.
 - **Edge proxy** (`install.sh --rand …`, folder `/opt/telrise-rand`, or as the Portainer stack
   `installation/docker-compose.rand.portainer.yml` behind an existing Traefik): a server with a static IP in front of the
   phone system. Trunks, apps on the road and address calls go through it; the phone system establishes the tunnel. It updates

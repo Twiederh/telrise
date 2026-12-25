@@ -125,8 +125,10 @@ Beide Arten werden in der Weboberfläche gekoppelt: Standort anlegen, **Koppeln*
 dem Proxy-Server ausführen. Der Code gilt 30 Minuten und nur einmal.
 
 - **Standort-Proxy** (`install.sh --standort …`, Ordner `/opt/telrise-standort`): Telefone und eine Fritz!Box an einem
-  zweiten Standort telefonieren über WireGuard mit der Anlage. Fällt der Tunnel aus, gehen interne Anrufe und der Notruf
-  vor Ort weiter. Für den Notruf braucht der Standort dann eine eigene Notrufleitung.
+  zweiten Standort telefonieren über WireGuard mit der Anlage. Fällt der Tunnel aus, gehen interne Anrufe, der Notruf
+  und Anrufe über die Fritz!Box vor Ort weiter. Für den Notruf braucht der Standort dann eine eigene Notrufleitung.
+  Telefone tragen als SIP-Server die LAN-Adresse des Proxys ein (Port 5060). Cisco-Telefone holen sich ihre Einstellungen
+  selbst, wenn die DHCP-Option 150 am Standort auf den Proxy zeigt.
 - **Proxy am Rand** (`install.sh --rand …`, Ordner `/opt/telrise-rand`, oder als Portainer-Stack
   `installation/docker-compose.rand.portainer.yml` hinter einem vorhandenen Traefik): Server mit fester IP vor der
   Anlage. Leitungen, Apps von unterwegs und Adressanrufe laufen über ihn, den Tunnel baut die Anlage auf. Er aktualisiert

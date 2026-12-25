@@ -172,7 +172,7 @@ s, j = api("post", "/api/phoneapp/mobiles", json={"name": "LABohne", "dn": "21",
 check(s == 400 and j["error"] == "Bitte das Modell wählen.", f"ohne Modell {j}")
 s, j = api("get", "/api/cisco/gesehen")
 check([x["mac"] for x in j] == ["112233445566"], f"gesehen ohne angelegte: {j}")
-check(set(j[0]) == {"mac", "datei", "adresse", "weg", "zeit", "typ", "modell_text"}, "Felder")
+check(set(j[0]) == {"mac", "datei", "adresse", "weg", "zeit", "typ", "modell_text", "standort"}, "Felder")
 s, _ = api("post", "/api/cisco/gesehen/11:22:33:44:55:66/ausblenden", json={})
 check(s == 200, "ausgeblendet")
 s, j = api("get", "/api/cisco/gesehen")

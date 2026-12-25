@@ -748,7 +748,7 @@ st_quelle = TMP / "st-quelle"
 for t in (ST_TAG, "e" * 40):
     (st_quelle / t).mkdir(parents=True)
     (st_quelle / t / "docker-compose.standort.yml").write_text(f"name: telrise-standort\nservices:\n  wg: {{}} # {t[:4]}\n")
-    for name in ("telrise-kamailio", "telrise-rtpengine"):
+    for name in ("telrise-kamailio", "telrise-rtpengine", "telrise"):
         (reg / "example" / name).mkdir(parents=True, exist_ok=True)
         (reg / "example" / name / t).touch()
 ca = TMP / "ca.pem"
@@ -811,7 +811,7 @@ check((st_ziel / "wg" / "ca.pem").read_text() == ca.read_text(), "--standort: Ve
 check((st_ziel / "docker-compose.yml").read_text().startswith("name: telrise-standort"), "--standort: Compose-Datei des Standorts")
 clog = (TMP / "st-curl.log").read_text()
 check(f"--cacert {ca}" in clog and f"{ZENTRALE}/client/v1/standort/koppeln" in clog, "--standort: Kopplung mit --cacert an die Zentrale")
-check(f"/telrise-kamailio/manifests/{ST_TAG}" in clog and f"/telrise-rtpengine/manifests/{ST_TAG}" in clog, "--standort: Images geprüft")
+check(f"/telrise-kamailio/manifests/{ST_TAG}" in clog and f"/telrise-rtpengine/manifests/{ST_TAG}" in clog and f"/telrise/manifests/{ST_TAG}" in clog, "--standort: Images geprüft")
 dlog = (TMP / "st-docker.log").read_text().splitlines()
 kopf = f"compose -p telrise-standort --project-directory {st_ziel} -f {st_ziel}/docker-compose.yml"
 check(f"{kopf} pull" in dlog and f"{kopf} up -d --remove-orphans" in dlog and f"{kopf} exec -T wg ping -c 1 -W 2 10.99.0.1" in dlog

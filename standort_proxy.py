@@ -747,6 +747,7 @@ def dateien_schreiben(conn, datadir: Path) -> None:
 
 TUNNEL_PFADE = ("/client/v1/standort/koppeln", "/client/v1/standort/daten",
                 "/client/v1/standort/xmpp/ein", "/client/v1/standort/xmpp/aus", "/client/v1/standort/xmpp/status")
+CISCO_PRAEFIX = "/client/v1/standort/cisco/"          # Cisco-Telefone am Standort (cisco_standort.py)
 # environ-Merkmal: Anfrage kam am Tunnelport an (nur die Hülle setzt es; Kopfzeilen landen als HTTP_* im environ)
 TUNNEL_MERKMAL = "telrise.tunnel"
 # Rand-Proxy (R1): Von der Tunneladresse des Rands kommen zusätzlich die Anfragen von draußen, die Traefik am Rand
@@ -764,9 +765,9 @@ def _nicht_gefunden(start_response):
     return [koerper]
 
 
-def _rand_pfad(pfad: str) -> bool:
+def _rand_pfad(pfad: str, praefixe=RAND_PRAEFIXE) -> bool:
     """/client/v1/… oder /.well-known/acme-challenge/…, ohne Umwege (//, /./, /../ – kein Weg aus dem Präfix heraus)"""
-    if not isinstance(pfad, str) or not pfad.startswith(RAND_PRAEFIXE):
+    if not isinstance(pfad, str) or not pfad.startswith(praefixe):
         return False
     teile = pfad.split("/")[1:]
     return all(t not in ("", ".", "..") for t in teile[:-1]) and teile[-1] not in (".", "..")
@@ -847,7 +848,8 @@ class TunnelWeg:
             environ[auth.UEBER_TRAEFIK] = True
             environ[RAND_MERKMAL] = True
             return self.app(environ, start_response)
-        if environ.get("SCRIPT_NAME") or environ.get("PATH_INFO") not in TUNNEL_PFADE:
+        if environ.get("SCRIPT_NAME") or not (environ.get("PATH_INFO") in TUNNEL_PFADE
+                                              or _rand_pfad(environ.get("PATH_INFO"), CISCO_PRAEFIX)):
             return _nicht_gefunden(start_response)
         environ[TUNNEL_MERKMAL] = True
         return self.app(environ, start_response)
