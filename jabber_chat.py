@@ -343,12 +343,12 @@ class Sitzung:
         except OSError:
             self.beenden()
 
-    def beenden(self, grund: str = "") -> None:
+    def beenden(self, grund: str = "", still: bool = False) -> None:
         if self.zu:
             return
         self.zu = True
         try:
-            if self.schreibt.acquire(timeout=2):
+            if not still and self.schreibt.acquire(timeout=2):
                 try:
                     self.s.settimeout(3)
                     self.s.sendall(((f'<stream:error><{grund} xmlns="urn:ietf:params:xml:ns:xmpp-streams"/></stream:error>' if grund else "")
@@ -380,6 +380,12 @@ class Sitzung:
                     return
                 self.empfangen = time.monotonic()
                 menge += len(daten)
+                if not self.name and not self.jc.bereit():
+                    # In Bereitschaft (auch kurz nach einem Update) nur trennen: Jede <failure/> hält Jabber für ein
+                    # ungültiges Token und versucht es nie wieder; nach einer abgebrochenen Verbindung schon
+                    grund = "Server in Bereitschaft"
+                    self.beenden(still=True)
+                    return
                 if not self.name and menge > VOR_ANMELDUNG_MAX:
                     raise Kaputt("policy-violation")
                 self.bestaetigen()
@@ -437,8 +443,6 @@ class Sitzung:
             roh = text.encode() if _TOKEN.fullmatch(text.encode()) else base64.b64decode(text, validate=True)
         except (binascii.Error, ValueError):
             return nein("incorrect-encoding")
-        if not self.jc.bereit():
-            return nein("temporary-auth-failure")
         g = self.jc.aus_sasl(roh, self.ip)
         if g is None:
             print(f"Jabber: Chat-Anmeldung von {self.ip} abgelehnt ({re.sub('[^A-Z0-9-]', '', el.get('mechanism', ''))[:30]})", flush=True)

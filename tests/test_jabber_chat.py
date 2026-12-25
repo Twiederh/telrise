@@ -372,6 +372,20 @@ try:
 except OSError:
     check(True, "kein XMPP: Verbindung zu")
 
+# Server geht während der Anmeldung in Bereitschaft: ohne <failure/> trennen, sonst gibt Jabber auf
+class Halb(Jabber):
+    def bis(self, muster, s=8):
+        aus = super().bis(muster, s)
+        if "<mechanism>" in aus:
+            red.anderer_dient = True
+        return aus
+try:
+    h = Halb(vtg("x", token_fuer("Anna", "GeraetAnna12345")), res="jabber_halb")
+    check(False, "in Bereitschaft: keine Antwort auf die Anmeldung")
+except (EOFError, OSError) as e:
+    check("failure" not in str(e), "in Bereitschaft: getrennt ohne Ablehnung")
+red.anderer_dient = False
+
 # Server in Bereitschaft, ausgeschaltet
 red.anderer_dient = True
 JC.praesenz_neu()
