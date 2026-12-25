@@ -34,6 +34,7 @@ Telrise is a private open source project. Learn more at telrise.de.
 ## What's New (Version 1.2.0)
 • Call forwarding right in the app: at the top of your calls, always or after a set time, to voicemail, your assistants or a phone number.
 • Assistants: switch the AI assistant and each of your assistants on and off individually, if your phone system offers this.
+• Fixed: in video calls with Cisco 8845 and 8865, the picture from the phone was missing.
 • Bug fixes and small improvements.
 
 ### Version 1.1.1

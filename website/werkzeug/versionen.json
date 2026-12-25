@@ -7,7 +7,7 @@
     "en": "iPhone and iPad"
    },
    "version": "1.2.0",
-   "build": 1373,
+   "build": 1390,
    "datum": "2026-12-25",
    "art": "plan",
    "status": {
@@ -90,8 +90,8 @@
     "en": "No picture from Cisco phones"
    },
    "text": {
-    "de": "Bei Videoanrufen zwischen Cisco 8845 oder 8865 und Telrise Softphone war das Bild des Telefons nicht zu sehen. Das Telefon schickt H.264 in einer Variante, die die App ablehnte. Behoben ab Build 1390 für Mac, Windows, Android und in TestFlight; am echten 8845 bestätigt ist es bisher unter Windows. Im App Store fehlt die Korrektur noch, auch in der eingereichten Version 1.2.0 (Build 1373). Sie kommt mit der nächsten Einreichung.",
-    "en": "In video calls between a Cisco 8845 or 8865 and Telrise Softphone, the phone's picture was not visible. The phone sends H.264 in a variant that the app rejected. Fixed from build 1390 for Mac, Windows, Android and in TestFlight; so far confirmed on a real 8845 with Windows. The App Store does not have the fix yet, and neither does the submitted version 1.2.0 (build 1373). It will come with the next submission."
+    "de": "Bei Videoanrufen zwischen Cisco 8845 oder 8865 und Telrise Softphone war das Bild des Telefons nicht zu sehen. Das Telefon schickt H.264 in einer Variante, die die App ablehnte. Behoben ab Build 1390 für Mac, Windows, Android und in TestFlight; am echten 8845 bestätigt ist es bisher unter Windows. Im App Store kommt die Korrektur mit Version 1.2.0 (Build 1390), sobald Apple sie freigibt.",
+    "en": "In video calls between a Cisco 8845 or 8865 and Telrise Softphone, the phone's picture was not visible. The phone sends H.264 in a variant that the app rejected. Fixed from build 1390 for Mac, Windows, Android and in TestFlight; so far confirmed on a real 8845 with Windows. The App Store gets the fix with version 1.2.0 (build 1390) once Apple approves it."
    }
   },
   {
@@ -237,8 +237,8 @@
     "en": "Assistants for executives, call forwarding in the apps, Cisco Jabber and more emergency operation at branch sites."
    },
    "builds": {
-    "de": "App Store: Build 1373 (in Prüfung) · TestFlight: Build 1390 · Mac: Builds 1375 und 1390 · Windows: Builds 1375, 1386, 1389 und 1390 · Android: Build 1390 (Test)",
-    "en": "App Store: build 1373 (in review) · TestFlight: build 1390 · Mac: builds 1375 and 1390 · Windows: builds 1375, 1386, 1389 and 1390 · Android: build 1390 (test)"
+    "de": "App Store: Build 1390 (in Prüfung) · TestFlight: Builds 1373 und 1390 · Mac: Builds 1375 und 1390 · Windows: Builds 1375, 1386, 1389 und 1390 · Android: Build 1390 (Test)",
+    "en": "App Store: build 1390 (in review) · TestFlight: builds 1373 and 1390 · Mac: builds 1375 and 1390 · Windows: builds 1375, 1386, 1389 and 1390 · Android: build 1390 (test)"
    },
    "teile": [
     {

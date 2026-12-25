@@ -39,6 +39,7 @@ Telrise ist ein privates Open-Source-Projekt. Mehr unter telrise.de.
 ## Neuerungen (Version 1.2.0)
 • Rufumleitung direkt in der App: oben bei den Anrufen, immer oder nach einer Zeit, auf Voicemail, Assistenz oder eine Rufnummer.
 • Assistenz: Schalten Sie den KI-Assistenten und Ihre Assistentinnen und Assistenten einzeln ein und aus, wenn Ihre Anlage das anbietet.
+• Behoben: Bei Videoanrufen mit Cisco 8845 und 8865 fehlte das Bild vom Telefon.
 • Fehlerbehebungen und Verbesserungen im Detail.
 
 ### Version 1.1.1
