@@ -10,10 +10,13 @@ Schl√ºssel ist der deutsche Text; Links und Auszeichnungen darin stehen als <1>‚
 import json, posixpath, re, sys
 from pathlib import Path
 
+import versionen
+
 WEB = Path(__file__).resolve().parent.parent
 TEXTE = Path(__file__).with_name("englisch.json")
 SEITEN = {"": "en", "leistungsmerkmale": "en/features", "anforderungen": "en/requirements", "support": "en/support",
-          "datenschutz": "en/privacy", "impressum": "en/legal-notice", "kontakt": "en/contact"}
+          "datenschutz": "en/privacy", "impressum": "en/legal-notice", "kontakt": "en/contact",
+          "versionen": "en/release-notes"}
 BLOG = "https://thowiecon.de/projekt.php?slug=freeware-open-source-telefonanlage"
 BLOG_EN = "https://thowiecon.de/projekt.php?slug=free-open-source-phone-system"
 STORE, STORE_EN = "https://apps.apple.com/de/", "https://apps.apple.com/us/"
@@ -114,6 +117,7 @@ def seite(de, en, texte):
 
 if __name__ == "__main__":
     texte = json.loads(TEXTE.read_text()) if TEXTE.exists() else {}
+    texte.update(versionen.bauen())     # Release Notes, Texte in versionen.json
     fertig = {en: seite(de, en, texte) for de, en in SEITEN.items()}
     if fehlt:
         print("\n".join(fehlt))

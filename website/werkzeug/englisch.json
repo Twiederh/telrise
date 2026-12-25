@@ -824,5 +824,21 @@
 "Was Mitarbeiter sehen: eigene Voicemail, Aufnahmen, Faxe, Rufumleitung, Assistenz, Kurzwahl, Konferenz-Reservierung, eigenes Telefonbuch und Klingeltöne.": "What employees see: their own voicemail, recordings, faxes, call forwarding, assistants, speed dials, conference reservations, personal phone book and ringtones.",
 "Cisco Jabber: Anmeldung, Voicemail, Chat (nur mit Jabber)": "Cisco Jabber: sign-in, voicemail, chat (only with Jabber)",
 "TCP 8443, 7443, 5222": "TCP 8443, 7443, 5222",
-"Türklingel, als Telefon angemeldet": "Door station, registered as a phone"
+"Türklingel, als Telefon angemeldet": "Door station, registered as a phone",
+"Release Notes": "Release notes",
+"Telrise – Release Notes": "Telrise – Release notes",
+"Was sich in Telrise geändert hat, was gerade bei Apple und Google liegt und was noch offen ist.": "What has changed in Telrise, what is currently with Apple and Google, and what is still open.",
+"App Store und Google Play": "App Store and Google Play",
+"Der Stand der Einreichungen von Telrise Softphone. Mac und Windows gibt es direkt als Download, ohne Store.": "The status of Telrise Softphone submissions. The Mac and Windows apps are available as direct downloads, without a store.",
+"App": "App",
+"Version": "Version",
+"Build": "Build",
+"versionen|Stand": "Status",
+"Verlauf": "History",
+"<1>Im App Store laden</> · <2>Downloads für Mac und Windows</> · <3>Als Android-Tester melden</>": "<1>Download on the App Store</> · <2>Downloads for Mac and Windows</> · <3>Sign up as an Android tester</>",
+"Offene Punkte": "Open issues",
+"Was noch nicht geht, noch nicht ausgeliefert oder noch nicht am echten Gerät geprüft ist.": "What does not work yet, has not shipped yet or has not been tested on real devices yet.",
+"Versionen": "Versions",
+"Server und Apps tragen dieselbe Versionsnummer. Der Build nennt den genauen Stand, eine höhere Nummer ist neuer.": "The server and the apps share the same version numbers. The build identifies the exact state; a higher number is newer.",
+"Was sich in Telrise geändert hat: Versionen von Server und Apps, Einreichungen im App Store und bei Google Play, offene Punkte.": "What has changed in Telrise: server and app versions, App Store and Google Play submissions, open issues."
 }

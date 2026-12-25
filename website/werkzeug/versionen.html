@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<link rel="icon" type="image/png" href="../favicon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telrise – Release Notes</title>
+<meta name="description" content="Was sich in Telrise geändert hat: Versionen von Server und Apps, Einreichungen im App Store und bei Google Play, offene Punkte.">
+<link rel="alternate" hreflang="de" href="https://telrise.de/versionen/">
+<link rel="alternate" hreflang="en" href="https://telrise.de/en/release-notes/">
+<link rel="alternate" hreflang="x-default" href="https://telrise.de/versionen/">
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6578; --line: #e3e6ec; --accent: #1f6feb; --navy: #0f2a4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); }
+  header { background: var(--navy); color: #fff; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; }
+  nav .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: .3px; }
+  nav .spacer { flex: 1; }
+  nav a { color: #d6e2f2; text-decoration: none; font-size: 15px; }
+  .hero { padding: 56px 0 72px; }
+  .hero h1 { font-size: 40px; line-height: 1.15; margin: 0 0 16px; max-width: 760px; }
+  .hero p { font-size: 19px; color: #c9d6e8; max-width: 680px; margin: 0 0 28px; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; margin: 0 10px 10px 0; }
+  .btn.primary { background: #fff; color: #0f2a4a; }
+  .btn.ghost { border: 1px solid rgba(255,255,255,.4); color: #fff; }
+  section { padding: 56px 0; }
+  h2 { font-size: 28px; margin: 0 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 28px; max-width: 720px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .demo { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .demo .grid .card { display: flex; flex-direction: column; gap: 12px; }
+  .demo .card a.btn { background: var(--knopf); color: #fff; align-self: flex-start; margin: 0; }
+  footer { padding: 32px 0; color: var(--muted); font-size: 14px; }
+
+  .hero.klein { padding: 40px 0 48px; }
+  .hero.klein h1 { font-size: 34px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--kopfzeile); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+  .hinweis { background: var(--gelb); border: 1px solid var(--gelb-rand); border-radius: 10px; padding: 14px 18px; margin: 20px 0 0; font-size: 15px; }
+  .weiss { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  ul.liste { margin: 0; padding-left: 20px; } ul.liste li { margin: 4px 0; }
+  .stufe { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-bottom: 8px; }
+  .stufe.ist { background: var(--gruen); color: var(--gruen-text); } .stufe.plan { background: var(--blau); color: var(--blau-text); }
+  pre.befehl { background: #0f2a4a; color: #e6eefa; padding: 14px 18px; border-radius: 10px; overflow-x: auto; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0 0 16px; }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .version { margin-bottom: 16px; } .version h3 { font-size: 20px; } .version h4 { margin: 16px 0 4px; font-size: 15px; }
+  .version ul { margin: 0; padding-left: 20px; } .version p + ul { margin-top: 10px; } .version li { margin: 3px 0; font-size: 15px; }
+  .version .builds { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+  .wo { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  .stufe.warn { background: var(--gelb); color: var(--text); } .stufe.alt { background: var(--kopfzeile); color: var(--muted); }
+  td .stufe { margin: 0; white-space: nowrap; } .breit { overflow-x: auto; }
+</style>
+<link rel="stylesheet" href="../thema.css?v=2">
+<script src="../thema.js?v=2"></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><a class="logo" href="../" style="color:#fff;text-decoration:none"><img src="../logo.png" alt="" width="32" height="32">Telrise</a><span class="spacer"></span>
+      <a href="../#funktionen">Funktionen</a><a href="../leistungsmerkmale/">Leistungsmerkmale</a><a href="../#demo">Demo</a><a href="../anforderungen/">Anforderungen</a><a href="./">Release Notes</a><a href="https://github.com/Twiederh/telrise">GitHub</a><span class="sprache" role="group" aria-label="Sprache"><b aria-current="true" title="Deutsch">DE</b><a href="../en/release-notes/" hreflang="en" lang="en" title="English">EN</a></span></nav>
+    <div class="hero klein">
+      <h1>Release Notes</h1>
+      <p>Was sich in Telrise geändert hat, was gerade bei Apple und Google liegt und was noch offen ist.</p>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>App Store und Google Play</h2>
+    <p class="lead">Der Stand der Einreichungen von Telrise Softphone. Mac und Windows gibt es direkt als Download, ohne Store.</p>
+    <div class="breit"><table>
+      <thead><tr><th>App</th><th>Version</th><th>Build</th><th>Stand</th><th>Verlauf</th></tr></thead>
+      <tbody>
+@@EINREICHUNGEN@@
+      </tbody>
+    </table></div>
+    <p class="hinweis"><a href="https://apps.apple.com/de/app/telrise-softphone/id6850708503">Im App Store laden</a> · <a href="https://github.com/Twiederh/telrise/releases">Downloads für Mac und Windows</a> · <a href="../kontakt/?anliegen=tester">Als Android-Tester melden</a></p>
+  </div>
+</section>
+
+<section id="offen" class="weiss">
+  <div class="wrap">
+    <h2>Offene Punkte</h2>
+    <p class="lead">Was noch nicht geht, noch nicht ausgeliefert oder noch nicht am echten Gerät geprüft ist.</p>
+    <div class="grid">
+@@OFFEN@@
+    </div>
+  </div>
+</section>
+
+<section id="versionen">
+  <div class="wrap">
+    <h2>Versionen</h2>
+    <p class="lead">Server und Apps tragen dieselbe Versionsnummer. Der Build nennt den genauen Stand, eine höhere Nummer ist neuer.</p>
+@@VERSIONEN@@
+  </div>
+</section>
+
+<footer>
+  <div class="wrap"><a href="https://github.com/Twiederh/telrise">GitHub</a> · <a href="./">Release Notes</a> · <a href="../">Zur Produktseite</a> · <a href="../leistungsmerkmale/">Leistungsmerkmale</a> · <a href="../demo/verwaltung/">Demo</a> · <a href="../kontakt/">Kontakt</a> · © Telrise</div>
+</footer>
+</body>
+</html>
