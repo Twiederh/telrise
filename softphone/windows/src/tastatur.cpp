@@ -118,7 +118,9 @@ void Zeichnen()
 	}
 	HGDIOBJ alt = SelectObject(dc, bmp);
 	SetBkMode(dc, TRANSPARENT);
-	const COLORREF hell = RGB(255, 255, 255), matt = RGB(180, 180, 180);
+	const COLORREF dunkel = RGB(0, 0, 0), matt = RGB(70, 70, 70);
+	RECT alles{ 0, 0, BREITE, HOEHE };
+	FillRect(dc, &alles, (HBRUSH)GetStockObject(WHITE_BRUSH));   // der Rand des Displays ist auch weiß
 
 	// das Gespräch, um das es gerade geht: klingelnd vor laufend vor gehalten
 	const Call *c = nullptr;
@@ -157,13 +159,13 @@ void Zeichnen()
 	}
 	int links = symbol ? 58 : 10;
 	if (symbol)
-		Schreiben(dc, L"Segoe MDL2 Assets", 34, FW_NORMAL, hell, { 10, 0, 54, HOEHE }, std::wstring(1, symbol));
+		Schreiben(dc, L"Segoe MDL2 Assets", 34, FW_NORMAL, dunkel, { 10, 0, 54, HOEHE }, std::wstring(1, symbol));
 	int ende = BREITE - 10;
 	if (!rechts.empty()) {
-		Schreiben(dc, L"Segoe UI", 30, FW_SEMIBOLD, hell, { 250, 4, ende, 44 }, rechts, DT_RIGHT);
+		Schreiben(dc, L"Segoe UI", 30, FW_SEMIBOLD, dunkel, { 250, 4, ende, 44 }, rechts, DT_RIGHT);
 		ende -= rechts.size() > 5 ? 116 : 88;
 	}
-	Schreiben(dc, L"Segoe UI", 28, FW_SEMIBOLD, hell, { links, 4, ende, 44 }, oben);
+	Schreiben(dc, L"Segoe UI", 28, FW_SEMIBOLD, dunkel, { links, 4, ende, 44 }, oben);
 	Schreiben(dc, L"Segoe UI", 20, FW_NORMAL, matt, { links, 44, BREITE - 10, 76 }, unten);
 	GdiFlush();
 
