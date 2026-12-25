@@ -112,6 +112,16 @@ check(c.put("/api/anlage/einstellungen", json={"hinweis_ruf": False}).get_json()
       and c.get("/api/anlage").get_json()["einstellungen"] == {"hinweis_ruf": False, "amt": False, "fuer_nummer": "durchwahl"}, "Hinweis-Anruf abgeschaltet")
 check(c.put("/api/anlage/anschluss/21", json=[1]).status_code == 400, "kein Objekt im Aufruf")
 
+# Haken „Verfügbarkeit anzeigen“: Liste „Kollegen“
+def kollegen(nr): return next(a["kollegen"] for a in c.get("/api/anlage").get_json()["anschluesse"] if a["nummer"] == nr)
+_a21 = next(a for a in c.get("/api/anlage").get_json()["anschluesse"] if a["nummer"] == "21")
+_b21 = {k: _a21[k] for k in ("name", "standort", "abgehend")}
+check(kollegen("21") is True, "ab Werk in der Liste Kollegen")
+check(c.put("/api/anlage/anschluss/21", json={**_b21, "kollegen": False}).get_json()["ok"] and kollegen("21") is False, "Haken aus")
+check(c.put("/api/anlage/anschluss/21", json=_b21).get_json()["ok"] and kollegen("21") is False, "ohne das Feld bleibt es")
+check(c.put("/api/anlage/anschluss/21", json={**_b21, "kollegen": "x"}).status_code == 400, "Haken nur wahr oder falsch")
+check(c.put("/api/anlage/anschluss/21", json={**_b21, "kollegen": True}).get_json()["ok"] and kollegen("21") is True, "Haken an")
+
 # --- Geräte ---
 G = "/api/phoneapp/mobiles"
 check(c.post(G, json={"name": "LABa", "dn": "21"}).get_json()["ok"], "App angelegt")

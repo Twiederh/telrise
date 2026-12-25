@@ -316,6 +316,17 @@ class Praesenz:
             g = self._pruefen()
         self._melden(g)
 
+    def verborgene(self) -> set[str]:
+        """Nummern, die in keiner Liste „Kollegen“ stehen"""
+        with self._lock:
+            return {n for n, ad in self._doc()["admin"].items() if ad.get("verborgen")}
+
+    def setze_verborgen(self, nummer: str, verborgen: bool) -> None:
+        """Haken „Verfügbarkeit anzeigen“ am Anschluss; „fest unsichtbar“ bleibt"""
+        with self._lock:
+            fest = bool(self._admin(self._doc(), nummer).get("unsichtbar_fest"))
+            self.setze_admin(nummer, verborgen, fest)
+
     # ---- Kalender: Quellen, Abruf -------------------------------------
     def _eigene_mails(self, nummer: str) -> set[str]:
         n = normal(nummer)

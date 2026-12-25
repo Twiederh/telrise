@@ -218,6 +218,9 @@ async function api(path, opts = {}) {
       <div class="row"><div><label>Standort</label><select name="standort">${wahl(orte().map(s => [s.id, s.name]), a && a.standort)}</select></div>
         <div class="abgehend-wahl" ${a && a.rufnummer ? "hidden" : ""}>${andere.length ? `<label>Nummer nach draußen (ohne eigene Rufnummer)</label><select name="abgehend">${wahl([["", "keine, nur intern und Notruf"],
           ...andere.map(r => [r.e164, `${r.e164} (${leitungName(r.leitung)})`])], a && !a.rufnummer && a.abgehend)}</select>` : ""}</div></div>
+      <label class="check"><input type="checkbox" name="kollegen" ${!a || a.kollegen ? "checked" : ""}> Verfügbarkeit anzeigen</label>
+      <div class="hint">Der Anschluss steht mit seinem Zustand in der Liste „Kollegen“ der Apps und in Jabber. Für Anschlüsse wie eine Haustür ausschalten;
+        BLF-Tasten zeigen ihn dann auch nicht mehr an. Anrufe gehen weiter.</div>
       <div class="actions"><button class="primary" type="submit">${a ? "Speichern" : "Anlegen"}</button></div><div class="msg"></div></form>`;
   };
   // Muster wie kurznummer.aus_muster: jedes X ist die Ziffer an derselben Stelle vom Ende der Rufnummer
@@ -439,7 +442,7 @@ async function api(path, opts = {}) {
         <div class="hint">Ortsnummer 0 2345, mit Vorwahl 0 069 …, Ausland 0 00 43 …. Interne Nummern ohne 0. Der Notruf geht mit und ohne 0.
           Nummern ab 5 Stellen ohne 0 am Anfang gelten weiter als Ortsnummer. Nummern mit + und Mobilnummern gehen auch ohne Amts-0.</div></div>
       <table><thead><tr><th>Rufnummer</th><th>Intern</th><th>Name</th>${mehrere ? "<th>Standort</th>" : ""}<th>Geräte</th><th></th></tr></thead><tbody>
-      ${D.anschluesse.map(a => `<tr><td class="mono">${esc(a.rufnummer || "")}</td><td class="mono">${esc(a.nummer)}</td><td>${esc(a.name)}</td>
+      ${D.anschluesse.map(a => `<tr><td class="mono">${esc(a.rufnummer || "")}</td><td class="mono">${esc(a.nummer)}</td><td>${esc(a.name)}${a.kollegen ? "" : '<div class="muted">nicht in „Kollegen“</div>'}</td>
         ${mehrere ? `<td>${esc(ort[a.standort])}</td>` : ""}
         <td>${a.geraete.map(g => geraet({ ...g, nummer: a.nummer })).join("") || (a.leitungen.length ? "" : '<span class="muted">noch keins</span>')}
           ${a.leitungen.map(l => `<div class="geraet"><span class="mono">${esc(l.geraet)}</span> <span class="muted">weitere Leitung</span> ${zustand(l.name)}</div>`).join("")}
@@ -1045,7 +1048,7 @@ async function api(path, opts = {}) {
         ...(jabber ? { cisco: { modell: "jabber" } } : cisco ? { cisco: ciscoAngaben(v("modell"), v("mac"), v("port")) } : {}) }) });
     } else {
       const b = art === "leitung" ? leitungWerte(f) : { neu: !f.dataset.key, name: f.elements.name ? f.elements.name.value : "" };
-      if (art === "anschluss") Object.assign(b, { standort: v("standort"), abgehend: v("abgehend"),
+      if (art === "anschluss") Object.assign(b, { standort: v("standort"), abgehend: v("abgehend"), kollegen: f.elements.kollegen.checked,
         ...(f.elements.rufnummer ? { rufnummer: v("rufnummer") && e164(v("rufnummer")), leitung: v("leitung") } : {}) });
       if (art === "gruppe") Object.assign(b, { sekunden: v("sekunden"),
         mitglieder: [...f.querySelectorAll("input[name=m]:checked")].map(i => i.value) });

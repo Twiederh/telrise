@@ -1938,6 +1938,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     @app.get("/api/anlage")
     def anlage_get():
         d, weg = an.daten(), modul.aus(an.db)
+        verborgen = app.config["PRAESENZ"].verborgene() if app.config.get("PRAESENZ") else set()
         zustand, verbraucht = an.zustand(d.leitungen), an.verbraucht() if d.leitungen else {}
         mit_sprache = any(m.get("sprache") for m in d.menues)      # sonst den Dienst gar nicht fragen
         erkennung = menue.erkennung() if mit_sprache else None
@@ -1951,7 +1952,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                        einstellungen=an.einstellungen(), module={k: k not in weg for k in modul.MODULE}, aufzeichnung={"immer": waehlplan.aufnahme_modus(d) == "always"}, meldung=" ".join([an.meldung, *db.problems()]).strip(),
                        postfaecher=an.postfaecher(d), konferenzen=an.konferenzen_aussen(d), menues=[menue_aussen(m, unbekannt.get(m["id"], [])) for m in d.menues],
                        sprache={**an.sprache.info(), "erkennung": erkennung}, mail=all(os.environ.get(f"VM_SMTP_{x}", "").strip() for x in ("HOST", "USER")),
-                       anschluesse=[{**a, "geraete": an.geraete(a["nummer"]),
+                       anschluesse=[{**a, "geraete": an.geraete(a["nummer"]), "kollegen": a["nummer"] not in verborgen,
                                      "leitungen": an.leitungen_am_telefon(a["nummer"]), **eigene(d, a)} for a in d.anschluesse], faxe=[{**f, **eigene(d, f)} for f in d.faxe],
                        warteschlangen=[{k: q[k] for k in ("id", "number", "name")} for q in d.warteschlangen],
                        musik=[{"id": f"telrise-{m['id']}", "name": m["name"]} for m in d.musik if m["files"]],
@@ -2033,7 +2034,12 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         try:
             if art == "konferenz" and b.get("aufzeichnen") is True:
                 an.ansage_fuer_raum()
+            kollegen = b.pop("kollegen", None) if art == "anschluss" else None      # Haken „Verfügbarkeit anzeigen“
+            if kollegen is not None and not isinstance(kollegen, bool):
+                raise AnlageError("Ungültige Anfrage.")
             mehr = an.speichern(art, key, b)
+            if kollegen is not None and app.config.get("PRAESENZ"):
+                app.config["PRAESENZ"].setze_verborgen(key, not kollegen)
             if art == "menue":
                 # Erst Menü und Wählplan, dann die Ansage. Scheitert sie, bleibt das Menü mit der alten Ansage oder dem Piepton.
                 vorlesen = mehr.pop("vorlesen")

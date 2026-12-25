@@ -55,6 +55,7 @@
     ["Gesprächsaufzeichnung", "recording-card", "aufnahme mitschneiden aufnehmen ansage aufbewahren abschrift"],
     ["Benutzer", "users-card", "konto rechte administrator sip adresse e-mail uri zuordnen"],
     ["Besetztanzeige: verborgen oder unsichtbar", "users-card", "präsenz kollegen status kalender blf", "Benutzer"],
+    ["Verfügbarkeit in der Liste „Kollegen“ anzeigen", "anschluss-card", "präsenz kollegen ausblenden verborgen haustür besetztanzeige", "Anschlüsse"],
     ["Anmeldung über Pocket ID", "oidc-card", "oidc sso single sign on login passkey"],
     ["Cisco Jabber: Anmeldeseite und Chat", "jabber-card", "jabber sso kennwort anmeldung softphone chat xmpp anwesenheit präsenz"],
     ["Benutzer aus dem Active Directory", "ad-card", "ldap ad windows domäne abgleich gruppe"],

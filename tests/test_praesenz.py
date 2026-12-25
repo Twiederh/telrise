@@ -167,6 +167,11 @@ def test_verborgen():
     p.setze_admin("23", True, False)
     check([e["nummer"] for e in p.liste("21")["kollegen"]] == ["22"], "23 fehlt")
     check(any(a["nummer"] == "23" and a["verborgen"] for a in p.admin()), "admin() zeigt es")
+    p.setze_admin("23", True, True)
+    p.setze_verborgen("23", False)
+    check(not p.verborgene() and p.admin()[-1]["unsichtbar_fest"], "Haken am Anschluss lässt „fest unsichtbar“ stehen")
+    p.setze_verborgen("23", True)
+    check(p.verborgene() == {"23"} and not p.abonnierbar("23"), "Haken aus: nicht in der Liste, keine BLF")
 
 
 def test_auswahl():
