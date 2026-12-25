@@ -462,6 +462,7 @@ for n in datei:
     ET.fromstring(datei[n])
 check("<PresenceServerAddress>cup.example<" in datei["jabber-config.xml"] and ET.fromstring(datei["SPDefault.cnf.xml"]).findtext("IMandPresence/Primary/Address") == "cup.example"
       and ET.fromstring(datei["SPDefault.cnf.xml"]).findtext("IMandPresence/Primary/ProductType") == "Unified CM (IM and Presence)", "Server in den Dateien")
+check(ET.fromstring(datei["jabber-config.xml"]).findtext("Options/CalendarIntegrationType") == "0" and ET.fromstring(datei["jabber-config.xml"]).findtext("Policies/Meetings_Enabled") == "false", "kein Reiter Besprechungen")
 check("Presence" not in "".join(jabber.dateien("vm.example").values()), "ohne Chat bleiben sie wie bisher")
 log = ausgabe.getvalue()
 check(not any(t in log for t in ("Grüße", "aus der App", "verpasst", "@example.net", "GeraetAnna", k)), "keine Texte, Adressen und Kennwörter im Protokoll")
