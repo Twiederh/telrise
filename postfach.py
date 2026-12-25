@@ -78,20 +78,11 @@ def register(app, an) -> None:
         except video_nachricht.VideoFehler as e:
             raise NachrichtFehler(str(e)) from None
 
-    def wird_abgehoert(box: str) -> bool:
-        """VoiceMailMain merkt sich Plätze, nicht Nachrichten, und löscht erst beim Auflegen. Rückt inzwischen eine andere
-        Nachricht auf den Platz, träfe es die."""
-        for zeile in an.ami.command("core show channels concise").splitlines():
-            feld = zeile.split("!")
-            if len(feld) > 6 and feld[5] == "VoiceMailMain" and feld[6].partition("@")[0] == box:
-                return True
-        return False
-
     def msg_action(box: str, folder: str, file: str, action: dict) -> dict:
         m = finden(box, folder, file)
         if action.get("ToFolder") == m["folder"]:
             return {"ok": True}
-        if wird_abgehoert(box):
+        if box in nachrichten.abgehoert(an.ami):
             raise NachrichtFehler("Das Postfach wird gerade am Telefon abgehört. Bitte danach noch einmal versuchen.")
         return nachrichten.aktion(an.ami, box, m["folder"], m["id"], action)
 

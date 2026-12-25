@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import configparser
 import re
+import threading
 from pathlib import Path
 
 FOLDERS = {"INBOX": "Neu", "Old": "Gehört"}
+SPERRE = threading.RLock()        # Löschen und Verschieben über Asterisk und im Spool (voicemail_abgleich.py) nie zugleich
 
 
 class NachrichtFehler(ValueError):
@@ -73,8 +75,16 @@ def msg_action(ami, spool: Path, box: str, folder: str, file: str, action: dict)
     return aktion(ami, box, folder, info["msg_id"], action)
 
 
+def abgehoert(ami) -> set[str]:
+    """Postfächer, die gerade jemand abhört. VoiceMailMain merkt sich Plätze, nicht Nachrichten, und löscht erst beim
+    Auflegen. Rückt inzwischen eine andere Nachricht auf den Platz, träfe es die."""
+    feld = [z.split("!") for z in ami.command("core show channels concise").splitlines()]
+    return {f[6].partition("@")[0] for f in feld if len(f) > 6 and f[5] == "VoiceMailMain"}
+
+
 def aktion(ami, box: str, folder: str, msg_id: str, action: dict) -> dict:
-    r = ami.run({**action, "Context": "default", "Mailbox": box, "Folder": folder, "ID": msg_id})[0]
+    with SPERRE:
+        r = ami.run({**action, "Context": "default", "Mailbox": box, "Folder": folder, "ID": msg_id})[0]
     if r.get("Response") != "Success":
         raise NachrichtFehler(f"Asterisk: {r.get('Message', 'Fehler')}")
     try:

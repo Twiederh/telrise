@@ -286,6 +286,8 @@ class Redundanz:
         self.zeuge_zeit, self._zeuge_gefragt = 0.0, -1e9
         self.laeuft = ""                      # was gerade geschieht (Oberfläche)
         self.apps = lambda: []                # Anmeldungen der Geräte an diesem Server (register)
+        self.aktionen = {}                    # weitere Anfragen des Partners: Name -> Funktion (voicemail_abgleich.py)
+        self.voicemail = None                 # voicemail_abgleich.Abgleich
         self.wartung_stand = lambda: {}       # letzte Sicherung und letztes Update hier (wartung_gemeinsam.py)
         self.neustart = lambda: os._exit(0)   # Container startet neu (restart: unless-stopped)
         if self.gekoppelt and not demo:
@@ -587,6 +589,8 @@ class Redundanz:
         if aktion == "entkoppeln":
             self._entkoppelt()
             return {}
+        if aktion in self.aktionen:
+            return self.aktionen[aktion](d)
         raise RedundanzFehler("Unbekannt.")
 
     # ---------- Kopplung ----------
@@ -1213,7 +1217,7 @@ def register(app, an, red: Redundanz) -> None:
                        grund=red.z.get("grund", ""), fehler=red.z.get("fehler", ""), abgleich=red.z.get("abgleich", 0),
                        zeuge=red.zeuge_adresse if red.zeuge_da else "", zeuge_da=time.time() - red.zeuge_zeit < 130,
                        zeuge_halter=red.zeuge_stand.get("halter", ""), unbestaetigt=red.unbestaetigt, proxy=red.zeuge_adresse,
-                       laeuft=red.laeuft, server=[s["host"] for s in red.server()],
+                       laeuft=red.laeuft, voicemail=red.voicemail.anzeige() if red.voicemail else None, server=[s["host"] for s in red.server()],
                        abgeglichen=bool(p) and (not red.geaendert() if red.z.get("aktiv") else
                                                 red.z.get("stand") == p.get("stand") or red.rolle == "haupt" and not p.get("geaendert")))
 

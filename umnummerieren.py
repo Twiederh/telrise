@@ -14,6 +14,7 @@ import re
 import shutil
 from pathlib import Path
 
+import nachrichten
 import video_ansage
 
 # Dokument -> Wege zur Nummer. "*" = jeder Wert (Liste oder Objekt), am Ende: "#" = Schlüssel des Objekts, sonst der Wert selbst
@@ -112,9 +113,10 @@ def dateien(spool: Path, sounds: Path, alt: str, neu: str) -> str:
         try:
             if not von.exists():
                 continue
-            if nach.is_dir():               # leer, sonst hätte telrise vorher abgelehnt
-                shutil.rmtree(nach)
-            von.rename(nach)
+            with nachrichten.SPERRE:
+                if nach.is_dir():           # leer, sonst hätte telrise vorher abgelehnt
+                    shutil.rmtree(nach)
+                von.rename(nach)
         except OSError as e:
             fehler.append(f"{von.name} ({type(e).__name__})")
     return "Nicht umbenannt: " + ", ".join(fehler) + "." if fehler else ""

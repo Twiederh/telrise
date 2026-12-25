@@ -200,12 +200,12 @@
     "en": "Open"
    },
    "titel": {
-    "de": "Zwei Server: Voicemails bleiben, wo sie ankamen",
-    "en": "Two servers: voicemails stay where they arrived"
+    "de": "Zwei Server: Chats und Aufnahmen bleiben, wo sie ankamen",
+    "en": "Two servers: chats and recordings stay where they arrived"
    },
    "text": {
-    "de": "Was während eines Ausfalls am Zweitserver ankommt (Voicemails, Chat, Aufnahmen), wandert danach nicht zurück zum Hauptserver.",
-    "en": "Whatever arrives on the second server during an outage (voicemails, chat, recordings) is not moved back to the main server afterwards."
+    "de": "Was während eines Ausfalls am Zweitserver ankommt (Chat, Fax, Aufnahmen), wandert danach nicht zurück zum Hauptserver.",
+    "en": "Whatever arrives on the second server during an outage (chat, fax, recordings) is not moved back to the main server afterwards."
    }
   },
   {
@@ -522,6 +522,10 @@
   }
  ],
  "seither": [
+  {
+   "de": "Zwei Server: Voicemails, Begrüßungen und PINs sind auf beiden Servern gleich, auch was während eines Ausfalls ankam",
+   "en": "Two servers: voicemails, greetings and PINs are the same on both servers, including anything that arrived during an outage"
+  },
   {
    "de": "Leitungen mit Mehrfachanmeldung sind an beiden Proxys gleichzeitig angemeldet, auf Wunsch springt auch der Standort-Proxy ein, wenn die Zentrale fehlt",
    "en": "Lines that allow multiple registrations are registered on both proxies at once, and the site proxy can step in when the main site is unavailable"

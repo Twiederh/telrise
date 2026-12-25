@@ -49,6 +49,7 @@ from db import open_db
 from geheim import Geheim
 from halten import Halten
 from lampe import Lampe
+from nachrichten import SPERRE as VM_SPERRE
 from nachrichten import list_messages
 from phoneapp import AppError
 
@@ -1691,7 +1692,8 @@ class AsteriskAnlage:
         Erst, wenn Asterisk das Postfach nicht mehr kennt. Ergebnis: Warnung"""
         try:
             video_ansage.loeschen(self.sounds, nummer)
-            shutil.rmtree(self.spool / "default" / nummer)
+            with VM_SPERRE:
+                shutil.rmtree(self.spool / "default" / nummer)
         except FileNotFoundError:
             pass
         except OSError as e:
@@ -2304,5 +2306,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     if not demo:
         threading.Thread(target=an.nachholen, daemon=True, name="anlage").start()
         redundanz.starten(an.redundanz)
+        import voicemail_abgleich
+        voicemail_abgleich.starten(an, an.redundanz)
         if zeitplan:
             wartung_gemeinsam.starten(zeitplan)
