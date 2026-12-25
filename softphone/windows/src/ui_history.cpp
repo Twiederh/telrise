@@ -1,12 +1,15 @@
 // ui_history.cpp – Anrufliste (%APPDATA%\Telrise Softphone\history.json, die letzten 300 Gespräche).
+// Oben die Rufumleitung der eigenen Nummer, immer und nach Zeit (telrise /client/v1/umleitung), wenn die Anlage sie anbietet.
 // Doppelklick bzw. „Anrufen“ wählt die Nummer unverändert zurück, „Videoanruf“ (auch im Kontextmenü) mit Video.
 #include "app.h"
+#include "http.h"
 #include "json.h"
 #include "settings.h"
 #include "sip.h"
 #include "sprache.h"
 #include <commctrl.h>
 #include <windowsx.h>
+#include <algorithm>
 #include <cstdio>
 #include <deque>
 
@@ -22,7 +25,9 @@ struct Entry {
 std::deque<Entry> g_entries;   // neueste zuerst
 bool g_loaded = false;
 HWND g_win = nullptr, g_list = nullptr;
-enum { ID_LIST = 10, ID_CALL = 11, ID_CLEAR = 12, ID_VIDEO = 13 };
+enum { ID_LIST = 10, ID_CALL = 11, ID_CLEAR = 12, ID_VIDEO = 13, ID_UM_SEK = 14, ID_UM_INFO = 15,
+       ID_UM_TEXT = 20, ID_UM_WAHL, ID_UM_NUMMER, ID_UM_SETZEN,   // Zeile „nach Zeit“: + 10
+       TIMER_UM = 1 };
 
 std::wstring FilePath() { return g_app.dataDir + L"\\history.json"; }
 
@@ -144,12 +149,228 @@ void ContextMenu(POINT pt)
 
 int S(int v) { return MulDiv(v, (int)GetDpiForSystem(), 96); }
 
+// --- Rufumleitung: Zeile 0 = immer, Zeile 1 = nach Zeit (niemand nimmt ab). Gespeichert nur in Telrise, derselbe Stand wie
+// auf der Benutzerseite; solange der Reiter offen ist, alle 5 s abgeglichen. Nur Hauptthread, HTTP im Hintergrund. ---
+struct UmStand {
+	std::string ziel[2], name[2];
+	int sekunden = 20;
+	bool ki = false, voicemail = false, assistenz = false;
+	bool operator==(const UmStand &o) const
+	{
+		return ziel[0] == o.ziel[0] && ziel[1] == o.ziel[1] && name[0] == o.name[0] && name[1] == o.name[1] &&
+		       sekunden == o.sekunden && ki == o.ki && voicemail == o.voicemail && assistenz == o.assistenz;
+	}
+};
+const char *kUmFeld[2] = { "immer", "keine" };
+UmStand g_um;
+bool g_umDa = false, g_umLaeuft = false;
+bool g_umEingabe[2] = {};                  // „Rufnummer“ gewählt, noch nicht gespeichert
+int g_umLauf = 0;                          // Antworten auf Abfragen von vor einer Änderung gelten nicht mehr
+std::string g_umFuer;                      // Nebenstelle, für die g_um gilt
+std::wstring g_umFehler;
+std::vector<std::string> g_umWahl[2];      // Eintrag der Auswahl -> Ziel, "nummer" = Rufnummer
+std::vector<int> g_umSek;
+
+void LayoutWin();
+
+HWND UmCtl(int id, int zeile) { return GetDlgItem(g_win, id + 10 * zeile); }
+
+bool UmNummer(const std::string &z) { return !z.empty() && z != "voicemail" && z != "ki" && z != "assistenz"; }
+
+bool UmMitNummer(int z) { return g_umEingabe[z] || UmNummer(g_um.ziel[z]); }
+
+// Auswahl an den Stand anpassen; nummern: auch die Nummernfelder (sonst bleibt eine angefangene Eingabe stehen)
+void UmZeigen(bool nummern)
+{
+	if (!g_win)
+		return;
+	for (int z = 0; z < 2; z++) {
+		HWND wahl = UmCtl(ID_UM_WAHL, z);
+		SendMessageW(wahl, CB_RESETCONTENT, 0, 0);
+		g_umWahl[z].clear();
+		std::string jetzt = UmMitNummer(z) ? "nummer" : g_um.ziel[z];
+		auto dazu = [&](const char *ziel, const wchar_t *text) {
+			SendMessageW(wahl, CB_ADDSTRING, 0, (LPARAM)text);
+			g_umWahl[z].push_back(ziel);
+			if (jetzt == ziel)
+				SendMessageW(wahl, CB_SETCURSEL, g_umWahl[z].size() - 1, 0);
+		};
+		dazu("", T(L"Aus"));
+		if (g_um.voicemail || jetzt == "voicemail")
+			dazu("voicemail", T(L"Sprachbox"));
+		if (g_um.ki || jetzt == "ki")
+			dazu("ki", T(L"KI-Assistent"));
+		if (g_um.assistenz || jetzt == "assistenz")
+			dazu("assistenz", T(L"Assistenz"));
+		dazu("nummer", T(L"Rufnummer"));
+		if (nummern && !g_umEingabe[z])
+			SetWindowTextW(UmCtl(ID_UM_NUMMER, z), UmNummer(g_um.ziel[z]) ? W(g_um.ziel[z]).c_str() : L"");
+		for (int id : { ID_UM_WAHL, ID_UM_NUMMER, ID_UM_SETZEN })
+			EnableWindow(UmCtl(id, z), !g_umLaeuft);
+	}
+	HWND sek = GetDlgItem(g_win, ID_UM_SEK);
+	SendMessageW(sek, CB_RESETCONTENT, 0, 0);
+	g_umSek = { 5, 10, 15, 20, 25, 30, 45, 60, 90, 120 };
+	if (std::find(g_umSek.begin(), g_umSek.end(), g_um.sekunden) == g_umSek.end())
+		g_umSek.insert(std::lower_bound(g_umSek.begin(), g_umSek.end(), g_um.sekunden), g_um.sekunden);
+	for (size_t i = 0; i < g_umSek.size(); i++) {
+		SendMessageW(sek, CB_ADDSTRING, 0, (LPARAM)(std::to_wstring(g_umSek[i]) + L" s").c_str());
+		if (g_umSek[i] == g_um.sekunden)
+			SendMessageW(sek, CB_SETCURSEL, i, 0);
+	}
+	EnableWindow(sek, !g_umLaeuft);
+	SetWindowTextW(GetDlgItem(g_win, ID_UM_INFO), g_umFehler.c_str());
+	LayoutWin();
+}
+
+bool UmLesen(const HttpResult &r, UmStand &u)
+{
+	Json j;
+	if (!r.ok() || !Json::parse(r.body, j) || !j.has("immer"))
+		return false;
+	for (int z = 0; z < 2; z++) {
+		u.ziel[z] = j[kUmFeld[z]].s();
+		u.name[z] = j[std::string(kUmFeld[z]) + "_name"].s();
+	}
+	u.sekunden = (int)j["sekunden"].i(20);
+	u.ki = j["ki"].truthy();
+	u.voicemail = j["voicemail"].truthy();
+	u.assistenz = j["assistenz"].truthy();
+	return true;
+}
+
+// Kein Erfolg (Anlage mit CME, ältere telrise): Felder bleiben weg bzw. beim letzten Stand
+void UmLaden()
+{
+	std::string ext = SettingsCopy().extensionNumber;
+	if (ext != g_umFuer) {
+		g_umFuer = ext;
+		g_um = {};
+		g_umDa = g_umEingabe[0] = g_umEingabe[1] = false;
+		g_umFehler.clear();
+		UmZeigen(true);
+	}
+	if (ext.empty() || g_umLaeuft)
+		return;
+	RunInBackground([ext, lauf = g_umLauf] {
+		UmStand u;
+		if (!UmLesen(ClientAPI::Umleitung(), u))
+			return;
+		RunOnMain([u, ext, lauf] {
+			// offene Auswahl nicht unter der Maus neu füllen: beim nächsten Mal
+			bool offen = SendMessageW(UmCtl(ID_UM_WAHL, 0), CB_GETDROPPEDSTATE, 0, 0) ||
+			             SendMessageW(UmCtl(ID_UM_WAHL, 1), CB_GETDROPPEDSTATE, 0, 0) ||
+			             SendMessageW(GetDlgItem(g_win, ID_UM_SEK), CB_GETDROPPEDSTATE, 0, 0);
+			if (ext != g_umFuer || lauf != g_umLauf || offen || (g_umDa && g_um == u))
+				return;
+			bool nummern = !g_umDa || g_um.ziel[0] != u.ziel[0] || g_um.ziel[1] != u.ziel[1];
+			g_um = u;
+			g_umDa = true;
+			UmZeigen(nummern);
+		});
+	});
+}
+
+// zeile -1: Sekunden
+void UmSetzen(int zeile, const std::string &wert)
+{
+	if (g_umLaeuft)
+		return;
+	g_umLaeuft = true;
+	g_umLauf++;
+	g_umFehler.clear();
+	UmZeigen(false);
+	std::string feld = zeile < 0 ? "sekunden" : kUmFeld[zeile];
+	RunInBackground([zeile, feld, wert] {
+		HttpResult r = ClientAPI::SetUmleitung(feld, wert);
+		UmStand u;
+		bool ok = UmLesen(r, u);
+		std::string err = ok ? "" : r.error.empty() ? T("Antwort von telrise nicht lesbar") : r.error;
+		RunOnMain([u, ok, err, zeile] {
+			g_umLaeuft = false;
+			if (ok) {
+				g_um = u;
+				if (zeile >= 0)
+					g_umEingabe[zeile] = false;
+			} else {
+				g_umFehler = W(err);
+			}
+			UmZeigen(ok && zeile >= 0);
+		});
+	});
+}
+
+void UmNummerSetzen(int z)
+{
+	wchar_t buf[64] = L"";
+	GetWindowTextW(UmCtl(ID_UM_NUMMER, z), buf, 64);
+	std::string n = U(buf);
+	if (n.find_first_not_of(' ') != std::string::npos)
+		UmSetzen(z, n);
+}
+
+void UmGewaehlt(int z)
+{
+	int i = (int)SendMessageW(UmCtl(ID_UM_WAHL, z), CB_GETCURSEL, 0, 0);
+	if (i < 0 || (size_t)i >= g_umWahl[z].size())
+		return;
+	std::string ziel = g_umWahl[z][(size_t)i];
+	if (ziel == "nummer") {
+		g_umEingabe[z] = true;
+		g_umFehler.clear();
+		UmZeigen(false);
+		SetFocus(UmCtl(ID_UM_NUMMER, z));
+	} else if (ziel != g_um.ziel[z]) {
+		UmSetzen(z, ziel);
+	} else if (g_umEingabe[z]) {   // zurück zum gespeicherten Stand
+		g_umEingabe[z] = false;
+		UmZeigen(true);
+	}
+}
+
+void UmSekundenGewaehlt()
+{
+	int i = (int)SendMessageW(GetDlgItem(g_win, ID_UM_SEK), CB_GETCURSEL, 0, 0);
+	if (i >= 0 && (size_t)i < g_umSek.size() && g_umSek[(size_t)i] != g_um.sekunden)
+		UmSetzen(-1, std::to_string(g_umSek[(size_t)i]));
+}
+
 void LayoutWin()
 {
+	if (!g_win || !g_list)
+		return;
 	RECT rc;
 	GetClientRect(g_win, &rc);
-	int pad = S(10), bh = S(30);
-	MoveWindow(g_list, pad, pad, rc.right - 2 * pad, rc.bottom - 3 * pad - bh, TRUE);
+	int pad = S(10), bh = S(30), top = pad;
+	auto zeigen = [](HWND w, bool an) { ShowWindow(w, an ? SW_SHOWNA : SW_HIDE); };
+	zeigen(GetDlgItem(g_win, ID_UM_SEK), g_umDa);
+	zeigen(GetDlgItem(g_win, ID_UM_INFO), g_umDa && !g_umFehler.empty());
+	for (int z = 0; z < 2; z++) {
+		bool nummer = g_umDa && UmMitNummer(z);
+		zeigen(UmCtl(ID_UM_TEXT, z), g_umDa);
+		zeigen(UmCtl(ID_UM_WAHL, z), g_umDa);
+		zeigen(UmCtl(ID_UM_NUMMER, z), nummer);
+		zeigen(UmCtl(ID_UM_SETZEN, z), nummer);
+		if (!g_umDa)
+			continue;
+		int x = pad;
+		MoveWindow(UmCtl(ID_UM_TEXT, z), x, top + S(4), S(84), S(20), TRUE);
+		x += S(86);
+		if (z == 1)
+			MoveWindow(GetDlgItem(g_win, ID_UM_SEK), x, top, S(58), S(240), TRUE);
+		x += S(62);
+		MoveWindow(UmCtl(ID_UM_WAHL, z), x, top, S(104), S(200), TRUE);
+		x += S(108);
+		int kw = S(66), nw = std::min<int>(S(200), rc.right - pad - kw - S(4) - x);
+		MoveWindow(UmCtl(ID_UM_NUMMER, z), x, top, nw, S(24), TRUE);
+		MoveWindow(UmCtl(ID_UM_SETZEN, z), x + nw + S(4), top - S(1), kw, S(26), TRUE);
+		top += S(32);
+	}
+	if (g_umDa && !g_umFehler.empty()) {
+		MoveWindow(GetDlgItem(g_win, ID_UM_INFO), pad, top, rc.right - 2 * pad, S(34), TRUE);
+		top += S(38);
+	}
+	MoveWindow(g_list, pad, top, rc.right - 2 * pad, std::max<int>(rc.bottom - top - 2 * pad - bh, 0), TRUE);
 	MoveWindow(GetDlgItem(g_win, ID_CALL), rc.right - pad - S(120), rc.bottom - pad - bh, S(120), bh, TRUE);
 	MoveWindow(GetDlgItem(g_win, ID_VIDEO), rc.right - pad - S(120) - S(6) - S(120), rc.bottom - pad - bh, S(120), bh, TRUE);
 	MoveWindow(GetDlgItem(g_win, ID_CLEAR), pad, rc.bottom - pad - bh, S(120), bh, TRUE);
@@ -161,7 +382,37 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 	case WM_SIZE:
 		LayoutWin();
 		return 0;
+	case WM_SHOWWINDOW:   // nur bei sichtbarem Reiter abgleichen
+		if (wp) {
+			UmLaden();
+			SetTimer(h, TIMER_UM, 5000, nullptr);
+		} else {
+			KillTimer(h, TIMER_UM);
+		}
+		break;
+	case WM_TIMER:
+		if (wp == TIMER_UM) {
+			UmLaden();
+			return 0;
+		}
+		break;
 	case WM_COMMAND:
+		for (int z = 0; z < 2; z++) {
+			if (LOWORD(wp) == ID_UM_WAHL + 10 * z) {
+				if (HIWORD(wp) == CBN_SELENDOK)
+					UmGewaehlt(z);
+				return 0;
+			}
+			if (LOWORD(wp) == ID_UM_SETZEN + 10 * z || (LOWORD(wp) == IDOK && GetFocus() == UmCtl(ID_UM_NUMMER, z))) {
+				UmNummerSetzen(z);
+				return 0;
+			}
+		}
+		if (LOWORD(wp) == ID_UM_SEK) {
+			if (HIWORD(wp) == CBN_SELENDOK)
+				UmSekundenGewaehlt();
+			return 0;
+		}
 		if (LOWORD(wp) == ID_CALL || LOWORD(wp) == IDOK) { CallSelected(); return 0; }
 		if (LOWORD(wp) == ID_VIDEO) { CallSelected(true); return 0; }
 		if (LOWORD(wp) == IDCANCEL) { ReiterZurueck(); return 0; }
@@ -255,10 +506,26 @@ void ShowHistory()
 		EnableWindow(vb, g_settings.videoEnabled);
 		CreateWindowExW(0, L"BUTTON", T(L"Liste leeren"), WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0, 10, 10, g_win,
 		                (HMENU)ID_CLEAR, g_app.inst, nullptr);
+		for (int z = 0; z < 2; z++) {
+			auto id = [z](int i) { return (HMENU)(INT_PTR)(i + 10 * z); };
+			CreateWindowExW(0, L"STATIC", z ? T(L"Nach Zeit") : T(L"Rufumleitung"), WS_CHILD, 0, 0, 10, 10, g_win, id(ID_UM_TEXT),
+			                g_app.inst, nullptr);
+			if (z)
+				CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 0, 10, 10, g_win,
+				                (HMENU)(INT_PTR)ID_UM_SEK, g_app.inst, nullptr);
+			CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 0, 0, 10, 10, g_win,
+			                id(ID_UM_WAHL), g_app.inst, nullptr);
+			CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 10, 10, g_win,
+			                id(ID_UM_NUMMER), g_app.inst, nullptr);
+			CreateWindowExW(0, L"BUTTON", T(L"Umleiten"), WS_CHILD | WS_TABSTOP, 0, 0, 10, 10, g_win, id(ID_UM_SETZEN),
+			                g_app.inst, nullptr);
+		}
+		CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_NOPREFIX, 0, 0, 10, 10, g_win, (HMENU)ID_UM_INFO, g_app.inst, nullptr);
 		SetDialogFont(g_win);
+		UmZeigen(true);
 		LayoutWin();
 		Fill();
 	}
 	EnableWindow(GetDlgItem(g_win, ID_VIDEO), g_settings.videoEnabled);
-	ReiterZeigen(Reiter::Anrufliste, g_win);
+	ReiterZeigen(Reiter::Anrufliste, g_win);   // WM_SHOWWINDOW lädt die Rufumleitung
 }

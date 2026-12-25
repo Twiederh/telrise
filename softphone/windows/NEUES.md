@@ -1,4 +1,5 @@
 **Neu seit Build 1249:**
+- Rufumleitung: oben bei den Anrufen auf Sprachbox, KI-Assistent (wenn die Anlage einen hat) oder eine Rufnummer umleiten, immer oder nach einer Zeit, abgeglichen mit der Benutzerseite (Telrise-Server ohne Cisco CME)
 - Die App gibt es jetzt auf Deutsch und Englisch. Ab Werk richtet sie sich nach Windows, wählen lässt sich die Sprache oben in den Einstellungen (gilt nach einem Neustart der App)
 - Auch das Protokoll steht in der gewählten Sprache da
 - Behoben: möglicher Absturz im Videogespräch, wenn die Gegenseite die Bildgröße ändert

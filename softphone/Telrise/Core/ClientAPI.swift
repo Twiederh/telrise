@@ -274,6 +274,20 @@ enum ClientAPI {
                            as: ErrorResponse.self)
     }
 
+    // MARK: Rufumleitung (Umleitung.swift)
+
+    static func umleitung(ext: String) async throws -> UmleitungStand {
+        try await load(try request("/client/v1/umleitung", query: ["ext": ext]), as: UmleitungStand.self)
+    }
+
+    /// werte: nur das Geänderte aus immer, keine, sekunden
+    static func setUmleitung(ext: String, werte: [String: Any]) async throws -> UmleitungStand {
+        let geraet = PhoneSettings.shared.deviceLabel.trimmingCharacters(in: .whitespaces)
+        return try await load(try request("/client/v1/umleitung", method: "PUT",
+                                          body: werte.merging(["ext": ext, "device": geraet, "sprache": Sprache.aktiv]) { $1 }),
+                              as: UmleitungStand.self)
+    }
+
     static func calls(ext: String) async throws -> [RecCall] {
         try await load(try request("/client/v1/calls", query: ["ext": ext]), as: CallsResponse.self).calls
     }

@@ -160,6 +160,7 @@ private fun AnrufeScreen(modifier: Modifier, onPick: (String) -> Unit) {
                     shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 3)) { Text(t, maxLines = 1) }
             }
         }
+        if (teil == 0) UmleitungFeld()
         if (teil == 0) HistoryScreen(Modifier, onPick) else MedienListe(Modifier, teil == 1)
     }
 }

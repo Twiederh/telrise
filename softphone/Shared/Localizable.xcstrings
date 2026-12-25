@@ -113,6 +113,22 @@
         }
       }
     },
+    "%lld s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld s"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld s"
+          }
+        }
+      }
+    },
     "Abbrechen" : {
       "localizations" : {
         "de" : {
@@ -769,6 +785,22 @@
         }
       }
     },
+    "Assistenz" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistenz"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assistants"
+          }
+        }
+      }
+    },
     "Audio" : {
       "localizations" : {
         "de" : {
@@ -1069,6 +1101,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record"
+          }
+        }
+      }
+    },
+    "Aus" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
           }
         }
       }
@@ -2865,6 +2913,22 @@
         }
       }
     },
+    "KI-Assistent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Assistent"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI assistant"
+          }
+        }
+      }
+    },
     "Kalender auf der Benutzerseite einrichten" : {
       "localizations" : {
         "de" : {
@@ -3889,6 +3953,22 @@
         }
       }
     },
+    "Nach Zeit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Zeit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After time"
+          }
+        }
+      }
+    },
     "Nachr. (%lld)" : {
       "localizations" : {
         "de" : {
@@ -4577,6 +4657,38 @@
         }
       }
     },
+    "Rufnummer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rufnummer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone number"
+          }
+        }
+      }
+    },
+    "Rufumleitung" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rufumleitung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call forwarding"
+          }
+        }
+      }
+    },
     "Rückruf" : {
       "localizations" : {
         "de" : {
@@ -4605,6 +4717,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Already added: %@ (%@)"
+          }
+        }
+      }
+    },
+    "Sekunden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sekunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seconds"
           }
         }
       }
@@ -4653,6 +4781,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Softphone (the Mac makes the calls)"
+          }
+        }
+      }
+    },
+    "Sprachbox" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachbox"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voicemail"
           }
         }
       }
@@ -5421,6 +5565,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sound even when the conversation is open"
+          }
+        }
+      }
+    },
+    "Umleiten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umleiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward"
           }
         }
       }

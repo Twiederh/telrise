@@ -1,4 +1,5 @@
 **Neu seit Build 1100:**
+- Rufumleitung: oben bei den Anrufen auf Sprachbox, KI-Assistent (wenn die Anlage einen hat) oder eine Rufnummer umleiten, immer oder nach einer Zeit, abgeglichen mit der Benutzerseite (Telrise-Server ohne Cisco CME)
 - Die App gibt es jetzt auch auf Englisch, umstellbar unter Einstellungen → Konto → Sprache; das Protokoll folgt der Sprache
 - Videonachrichten: Spricht jemand mit Bild auf die Voicemail, lässt sich das Video in der Liste ansehen
 - Klingelton: Die App klingelt mit dem Ton, der in Telrise für die Nummer gewählt ist (Seite „Mein Telefon“)

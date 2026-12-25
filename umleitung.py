@@ -119,7 +119,7 @@ class Umleitungen:
             # Unveränderte Ziele nicht erneut prüfen: Ein inzwischen ungültiges (wirkungslos) sperrte sonst die übrigen
             geprueft = pruefen(d, a, {k: v for k, v in {**alt, **neu}.items() if k == "sekunden" or v != alt[k]})
             u = {k: geprueft[k] if k == "sekunden" or str(neu.get(k, alt[k]) or "") != alt[k] else alt[k] for k in (*ARTEN, "sekunden")}
-            if any(u[art] for art in ARTEN):
+            if any(u[art] for art in ARTEN) or u["sekunden"] != SEKUNDEN:     # die Zeit bleibt, auch wenn alles aus ist
                 alle[nr] = u
             else:
                 alle.pop(nr, None)
@@ -128,6 +128,28 @@ class Umleitungen:
         if self.geaendert and alt["immer"] != u["immer"]:
             threading.Thread(target=self.geaendert, args=(nr,), daemon=True, name="umleitung-anzeige").start()
         return self.stand(nr)
+
+    # ---------- Apps (/client/v1/umleitung, phoneapp.py): immer und nach Zeit ----------
+
+    def _app_anschluss(self, d: waehlplan.Daten, ext: str) -> dict:
+        a = next((a for a in d.anschluesse if normal(a["nummer"]) == normal(ext)), None)
+        if a is None:
+            raise UmleitungFehler("Anschluss unbekannt.")
+        return a
+
+    def app_stand(self, ext: str) -> dict:
+        """Ziele, Namen interner Ziele, Sekunden und was sich auswählen lässt"""
+        d = self.an.daten()
+        nr = self._app_anschluss(d, ext)["nummer"]
+        u, namen = self.stand(nr), interne_ziele(d)
+        return {"immer": u["immer"], "immer_name": namen.get(u["immer"], ""), "keine": u["keine"],
+                "keine_name": namen.get(u["keine"], ""), "sekunden": u["sekunden"], "ki": bool(d.ki),
+                "voicemail": any(p["nummer"] == nr and p["eingeschaltet"] for p in d.postfaecher),
+                "assistenz": bool(waehlplan.assistenz_schritte(d, nr))}
+
+    def app_setzen(self, ext: str, neu: dict) -> None:
+        self.setzen(self._app_anschluss(self.an.daten(), ext)["nummer"],
+                    {k: v if k == "sekunden" else v.strip()[:40] for k, v in neu.items()})
 
     def recht_setzen(self, nr: str, stufe: str) -> None:
         if stufe not in STUFEN:
@@ -145,7 +167,7 @@ class Umleitungen:
         """Der Anschluss oder die Gruppe ist gelöscht: eigene Einträge und Umleitungen dorthin"""
         alle = {n: {k: "" if k in ARTEN and z == nr else z for k, z in u.items()}
                 for n, u in dokument(self.db, DOK).items() if n != nr and isinstance(u, dict)}
-        self.db.put(DOK, {n: u for n, u in alle.items() if any(u.get(art) for art in ARTEN)})
+        self.db.put(DOK, {n: u for n, u in alle.items() if any(u.get(art) for art in ARTEN) or (u.get("sekunden") or SEKUNDEN) != SEKUNDEN})
         self.db.put(RECHTE, {n: s for n, s in dokument(self.db, RECHTE).items() if n != nr})
 
     # ---------- Stern-Codes ----------

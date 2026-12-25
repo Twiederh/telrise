@@ -353,10 +353,20 @@
       ${[["", "aus"], ["voicemail", "Voicemail"], ...(UM.ki || w === "ki" ? [["ki", "KI-Assistent"]] : []), ...(UM.assistenz.includes(a.nummer) || w === "assistenz" ? [["assistenz", "Assistenz"]] : []), ["nummer", "Nummer …"]].map(([k, v]) => `<option value="${k}" ${k === w ? "selected" : ""}>${v}</option>`).join("")}</select>
       <input name="${art}" list="u-um-ziele" value="${esc(a[art])}" placeholder="Name suchen oder Nummer" aria-label="${text}: Nummer" style="margin-top:4px" ${w === "nummer" ? "required" : "hidden"}></div>`;
   };
+  // Derselbe Stand wie in den Softphones und am Telefon: alle 5 s nachsehen, außer jemand füllt hier gerade etwas aus
+  let umStand = "", umOffen = false;
+  setInterval(async () => {
+    if (!UM || document.hidden || umOffen) return;
+    const j = await api("/api/umleitung/mein").catch(() => ({}));
+    if (j.ok && !umOffen && JSON.stringify(j) !== umStand) await ladeUm();
+  }, 5000);
+  $("#u-um").addEventListener("input", () => { umOffen = true; });
   async function ladeUm() {
+    umOffen = false;
     if (!U.umleitung) return;
     const j = await api("/api/umleitung/mein");
     UM = j.ok ? j : null;
+    umStand = JSON.stringify(j);
     $("#u-um").hidden = !UM || !UM.anschluesse.length;
     if ($("#u-um").hidden) return;
     $("#u-um-body").innerHTML = `<datalist id="u-um-ziele">      ${UM.ziele.map(z => `<option value="${esc(z.nummer)}">${esc(z.name)}</option>`).join("")}</datalist>` + UM.anschluesse.map(a => `
@@ -379,7 +389,10 @@
     e.preventDefault(); e.stopPropagation();
     const f = e.target, btn = f.querySelector("button"), nr = f.dataset.um;
     btn.disabled = true;
-    const j = await api(`/api/umleitung/mein/${nr}`, { method: "PUT", body: JSON.stringify(Object.fromEntries(new FormData(f))) });
+    // nur das Geänderte: sonst nähme ein alter Stand dieser Seite Änderungen aus dem Softphone zurück
+    const alt = UM.anschluesse.find(a => a.nummer === nr) || {};
+    const neu = Object.fromEntries([...new FormData(f)].filter(([k, v]) => v !== String(alt[k] ?? "")));
+    const j = await api(`/api/umleitung/mein/${nr}`, { method: "PUT", body: JSON.stringify(neu) });
     btn.disabled = false;
     if (j.ok) await ladeUm();
     showMsg(document.querySelector(`form[data-um="${nr}"] .msg`), j.ok, j.ok ? "Gespeichert." : j.error || "Fehler");

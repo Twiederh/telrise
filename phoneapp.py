@@ -1368,6 +1368,44 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                        **({"admin": True} if ohne_cme and mob.get("admin") is True else {}),
                        **(push_key_info(name) if ohne_cme and mob else {}))
 
+    # Rufumleitung der eigenen Nummer (Felder oben bei „Anrufe“ in den Apps), umleitung.py: immer, keine (niemand nimmt ab) und
+    # sekunden, geschickt wird nur das Geänderte. Der App-Schlüssel ist für alle gleich: Umleiten darf deshalb nur ein Gerät
+    # dieser Nummer. Ziele: "" (aus), "voicemail", "ki", "assistenz" oder Rufnummer.
+
+    def umleitung_stand(ext: str) -> dict:
+        um = app.config["UMLEITUNG"]
+        return {"ok": True, **um.app_stand(ext)}
+
+    def umleitung_da() -> bool:
+        return ohne_cme and "UMLEITUNG" in app.config
+
+    @app.get("/client/v1/umleitung")
+    def client_umleitung():
+        if not umleitung_da():
+            return jsonify(ok=False, error="Rufumleitung gibt es hier nicht."), 404
+        return jsonify(umleitung_stand(ext_arg()))
+
+    @app.put("/client/v1/umleitung")
+    def client_umleitung_setzen():
+        import sprachen
+        from umleitung import UmleitungFehler
+        if not umleitung_da():
+            return jsonify(ok=False, error="Rufumleitung gibt es hier nicht."), 404
+        d = request.get_json(silent=True)
+        neu = {k: d[k] for k in ("immer", "keine", "sekunden") if k in d} if isinstance(d, dict) else {}
+        if not neu or not all(isinstance(v, int if k == "sekunden" else str) for k, v in neu.items()):
+            raise AppError("Ungültige Anfrage.")
+        ext, name = ext_arg(d), str(d.get("device") or "").strip()[:40]
+        mob = mobile_account(name) if name else {}
+        if not mob or mob.get("art") == "telefon" or tail(mob.get("number", "")) != tail(ext):
+            raise AppError(f"Das Gerät {name} gehört nicht zu {ext}.")
+        geraet_pruefen(name)
+        try:
+            app.config["UMLEITUNG"].app_setzen(ext, neu)
+        except UmleitungFehler as e:     # die Meldung nennt oft Nummern, übersetzen kann sie deshalb nur der Server
+            return jsonify(ok=False, error=sprachen.satz(str(d.get("sprache") or "de")[:5], str(e))), 400
+        return jsonify(umleitung_stand(ext))
+
     @app.get("/client/v1/calls")
     def client_calls():
         return jsonify(ok=True, calls=my_calls(ext_arg()))

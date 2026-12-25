@@ -64,6 +64,11 @@ object TelriseApi {
         request(s, "PUT", "/client/v1/praesenz/auswahl", JSONObject().put("ext", s.extension)
             .put("aus", JSONArray(aus)).put("reihenfolge", JSONArray(reihenfolge)), 10_000)
 
+    // ---- Rufumleitung (Umleitung.kt) ----
+    fun umleitung(s: Settings): Result = get(s, "/client/v1/umleitung?ext=" + enc(s.extension))
+    fun umleiten(s: Settings, feld: String, wert: Any): Result = request(s, "PUT", "/client/v1/umleitung", JSONObject()
+        .put("ext", s.extension).put("device", s.deviceLabel).put(feld, wert).put("sprache", Sprache.aktiv), 10_000)
+
     // ---- Voicemail und Aufnahmen ----
     fun voicemail(s: Settings): Result = get(s, "/client/v1/voicemail?ext=" + enc(s.extension))
     fun voicemailGehoert(s: Settings, pfad: String, gehoert: Boolean): Result =

@@ -43,6 +43,9 @@ HttpResult Events(long long since, int wait, bool withPraesenz = false, long lon
 HttpResult Praesenz();                              // Besetztanzeige „Kollegen“
 HttpResult SetUnsichtbar(bool an);                  // 409 = vom Administrator festgelegt
 HttpResult SetAuswahl(const std::string &jsonBody); // ausgeblendet/Reihenfolge (Körper: kollegen::AuswahlJson)
+HttpResult Umleitung();                             // Rufumleitung: {"immer","immer_name","keine","keine_name","sekunden","ki","voicemail","assistenz"}
+// feld: immer, keine (niemand nimmt ab): leer = aus, voicemail, ki, assistenz oder Rufnummer; sekunden: Zahl. Antwort wie Umleitung()
+HttpResult SetUmleitung(const std::string &feld, const std::string &wert);
 // Chat „Nachrichten“ (chat_logik.h): nach Änderungen seit <stand> fragen, senden, als gelesen melden, Empfängerliste
 HttpResult Chat(long long seit);
 HttpResult ChatSenden(const std::string &an, const std::string &text);

@@ -362,3 +362,12 @@
 { "Windows wird beendet", "Windows is shutting down" },
 { "Hauptfenster wird geschlossen", "Main window is closing" },
 { "Symbol entfernt", "Icon removed" },
+// Anrufliste: Rufumleitung
+{ "Rufumleitung", "Call forwarding" },
+{ "Aus", "Off" },
+{ "Sprachbox", "Voicemail" },
+{ "KI-Assistent", "AI assistant" },
+{ "Assistenz", "Assistants" },
+{ "Rufnummer", "Phone number" },
+{ "Umleiten", "Forward" },
+{ "Nach Zeit", "After time" },
