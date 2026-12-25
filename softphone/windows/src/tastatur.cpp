@@ -118,7 +118,7 @@ void Zeichnen()
 	}
 	HGDIOBJ alt = SelectObject(dc, bmp);
 	SetBkMode(dc, TRANSPARENT);
-	const COLORREF dunkel = RGB(0, 0, 0), matt = RGB(70, 70, 70);
+	const COLORREF dunkel = RGB(0, 0, 0);
 	RECT alles{ 0, 0, BREITE, HOEHE };
 	FillRect(dc, &alles, (HBRUSH)GetStockObject(WHITE_BRUSH));   // der Rand des Displays ist auch weiß
 
@@ -166,7 +166,8 @@ void Zeichnen()
 		ende -= rechts.size() > 5 ? 116 : 88;
 	}
 	Schreiben(dc, L"Segoe UI", 28, FW_SEMIBOLD, dunkel, { links, 4, ende, 44 }, oben);
-	Schreiben(dc, L"Segoe UI", 20, FW_NORMAL, matt, { links, 44, BREITE - 10, 76 }, unten);
+	// Grau und dünne Striche verschwimmen auf diesem Display, Tahoma sitzt genau auf den Bildpunkten
+	Schreiben(dc, L"Tahoma", 22, FW_NORMAL, dunkel, { links, 44, BREITE - 6, 78 }, unten);
 	GdiFlush();
 
 	std::vector<BYTE> b(3 * TEIL);
