@@ -136,8 +136,11 @@ def dateien(voicemail: str = "", chat: str = "") -> dict[str, str]:
             (f"<Presence>\n{im}</Presence>\n" if im else "") +
             # sonst sucht Jabber in einer Windows-Domäne selbst per LDAP
             "<Directory>\n<DirectoryServerType>UDS</DirectoryServerType>\n<MinimumCharacterQuery>2</MinimumCharacterQuery>\n</Directory>\n</config>\n",
-            "SPDefault.cnf.xml": kopf + "<serviceProfile>\n<enterpriseConfig>\n" + (f"<IMandPresence>\n{im}</IMandPresence>\n" if im else "")
-            + "</enterpriseConfig>\n</serviceProfile>\n"}
+            # nur daraus erfährt Jabber vor der Anmeldung, dass es einen Chat gibt (sonst reines Telefon). Unter
+            # enterpriseConfig überliest es alles
+            "SPDefault.cnf.xml": kopf + "<serviceProfile>\n<enterpriseConfig>\n</enterpriseConfig>\n"
+            + (f"<IMandPresence>\n<Primary>\n<ProductType>Unified CM (IM and Presence)</ProductType>\n<Address>{escape(chat)}</Address>\n"
+               "</Primary>\n</IMandPresence>\n" if chat else "") + "</serviceProfile>\n"}
 
 
 def zertifikat(datadir, tls: dict | None) -> tuple[str, str] | None:
