@@ -356,7 +356,7 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
             if not u:
                 raise AnmeldungFehler("Diesen Benutzer gibt es nicht.")
             aendern(u)
-            if not (u.get("numbers") or u.get("sip_domain") or u.get("ad") or u.get("sub")):
+            if not (u.get("numbers") or u.get("sip_domain") or u.get("ad") or u.get("sub") or u.get("vorlage")):
                 d["users"].pop(key.strip().lower())
             portal.speichern(app, e.db, d)
 

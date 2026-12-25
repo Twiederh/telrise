@@ -79,7 +79,7 @@
 
   window.EIGENES = (daten, laden) => {
     U = daten; neu = laden;
-    buch();
+    if (U.eigenbuch) buch();            // sonst blendet es die Benutzervorlage aus
     // eine angefangene Eingabe nicht wegwerfen (user.js lädt bei laufendem Fax alle 5 s neu)
     if (![...document.querySelectorAll("#u-med input[type=file]")].some(i => i.files.length)) medien();
   };

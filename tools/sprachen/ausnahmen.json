@@ -737,6 +737,7 @@
 "voip",
 "voip destination-pattern",
 "vorlage",
+"vorlagen-card",
 "vorne",
 "vorwahl",
 "vorwahl TEXT NOT NULL DEFAULT '', -- ohne führende 0, z. B. 3027",

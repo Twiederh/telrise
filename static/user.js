@@ -514,7 +514,7 @@
     err.style.display = j.error ? "block" : "none";
     err.textContent = j.error || "";
     renderVm(); renderRec(); renderFax(); renderSd(); renderTel(); renderVe(); renderPb(); ladeBz(); ladeUm(); ladeKi();
-    if (U.eigenbuch) {                        // ohne CME: persönliches Telefonbuch, Klingeltöne (static/eigenes.js)
+    if (U.eigenbuch || U.medien) {                        // ohne CME: persönliches Telefonbuch, Klingeltöne (static/eigenes.js)
       if (!window.EIGENES) await new Promise((fertig) => {
         const s = document.createElement("script");
         s.src = "/static/eigenes.js"; s.onload = s.onerror = fertig;
