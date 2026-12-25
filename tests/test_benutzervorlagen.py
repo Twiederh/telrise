@@ -74,7 +74,7 @@ assert "besetztanzeige" not in j["ausgeblendet"] and len(j["ausgeblendet"]) == l
 assert j["phonebook"] == [] and "eigenbuch" not in j and "medien" not in j and not j["fax"]["enabled"]
 seite = c.get("/me").get_data(as_text=True)
 stil = re.search(r"<style>([^<]*)\{display:none!important\}</style>", seite).group(1)
-assert "#u-ki" in stil and "#u-bz" not in stil and "#u-vm" not in stil and "#u-um" not in stil
+assert "#u-assistenz" in stil and "#u-bz" not in stil and "#u-vm" not in stil and "#u-um" not in stil
 for k, url in FREI.items():
     api("get", url, 200 if k == "praesenz" else 403)
 api("get", "/api/umleitung/mein")       # immer dabei
@@ -89,10 +89,14 @@ api("get", FREI["praesenz"], 403)
 als(B, True)
 assert api("get", "/api/user")["ausgeblendet"] == []
 als()
-api("put", f"{V}/{eng}", json={"name": "Präsenz und KI", "merkmale": ["ki", "besetztanzeige"], "standard": True})
+api("put", f"{V}/{eng}", json={"name": "Präsenz und KI", "merkmale": ["assistenz", "besetztanzeige"], "standard": True})
 assert [v["name"] for v in api("get", "/api/users")["vorlagen"] if v["standard"]] == ["Präsenz und KI"]
 als(B)
 api("get", FREI["ki"])
+db.put("phonebook", {**db.get("phonebook", {}), "entries": [{"id": "a", "number": "+491701234567", "name": "Kunde"}]})
+assert api("get", "/api/assistenz/buch")["buch"] == []          # Telefonbuch ausgeblendet: auch keine Vorschläge
+als()
+assert api("get", "/api/assistenz/buch")["buch"]
 
 als()
 api("delete", f"{V}/{eng}", 400)        # A benutzt sie

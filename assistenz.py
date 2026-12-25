@@ -267,8 +267,10 @@ def register(app, an) -> Assistenz:
     def a_buch():
         """Vorschläge für „Kommt direkt durch“: zentrales und eigenes Telefonbuch"""
         d = an.daten()
-        eigen = [(e["number"], e["name"]) for e in app.config["EIGENBUCH"]["eintraege"]()] if "EIGENBUCH" in app.config else []
-        buch = {} if "telefonbuch" in modul.aus(an.db) else waehlplan.buch_eintraege(d, [*eigen, *d.bekannte])
+        import portal
+        weg = portal.ausgeblendet(portal.laden(an.db), ich()[0])        # Benutzervorlage: ausgeblendete Telefonbücher auch hier nicht
+        eigen = [(e["number"], e["name"]) for e in app.config["EIGENBUCH"]["eintraege"]()] if "EIGENBUCH" in app.config and "eigenbuch" not in weg else []
+        buch = {} if "telefonbuch" in modul.aus(an.db) else waehlplan.buch_eintraege(d, [*eigen, *(d.bekannte if "telefonbuch" not in weg else [])])
         return jsonify(ok=True, buch=[{"nummer": n, "name": x} for n, x in sorted(buch.items(), key=lambda e: e[1].lower())])
 
     @app.put("/api/assistenz/mein/<nr>")

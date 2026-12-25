@@ -43,8 +43,7 @@ RE_NUM = re.compile(r"^\+?[0-9*#]{1,32}$")
 # Eine neue Karte in user.html hier eintragen, sonst sehen sie alle.
 MERKMALE = {
     "besetztanzeige": ("Besetztanzeige und Kalender", "u-bz", r"/api/praesenz/.*", False),
-    "assistenz": ("Assistenz", "u-assistenz", r"/api/assistenz/.*", True),
-    "ki": ("KI-Assistent", "u-ki", r"/api/ki/.*", True),
+    "assistenz": ("Assistenz mit KI-Assistent", "u-assistenz", r"/api/(?:assistenz|ki)/.*", True),
     "reservierung": ("Konferenz reservieren", "reservierung-card", r"/api/reservierung(?:/.*)?", True),
     "outlook": ("Konferenzen im Kalender", "outlook-card", r"/api/outlook(?:/.*)?", True),
     "aufzeichnungen": ("Gesprächsaufzeichnungen", "u-rec", r"/api/recording/.*", False),
