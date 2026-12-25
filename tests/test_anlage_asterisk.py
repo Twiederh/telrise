@@ -1389,4 +1389,59 @@ _k = anlage_asterisk.leitungen_kaputt(_d, {1: "nicht erreichbar", 2: "nicht erre
 check("Anmeldung aus dem Internet erlauben" in _k[1] and "Gegenstelle" not in _k[1], "Fritz!Box nicht erreichbar: Hinweis auf die Anmeldung von außerhalb")
 check("Gegenstelle" in _k[2] and "Fritz!Box" not in _k[2], "TK-Anlage nicht erreichbar: Hinweis auf die Gegenstelle")
 check(_k[3] == "nicht erreichbar. Bitte Server, Port und Transport prüfen.", "Provider nicht erreichbar: kein Zusatz")
+
+# --- Interne Nummer ändern: 21 -> 71, alles zieht mit um ---
+import shutil as _sh
+import umnummerieren
+_d, _cfg = an.daten(), Path(d + "/cfg")
+_a21 = next(a for a in _d.anschluesse if a["nummer"] == "21")
+_felder = dict(name=_a21["name"], standort=_a21["standort"], abgehend=_a21["abgehend"] or "")
+nein("anschluss", "21", "gibt es schon", nummer="22", **_felder)
+nein("anschluss", "21", "Notrufnummer", nummer="112", **_felder)
+check(any(a["nummer"] == "21" for a in an.daten().anschluesse), "nach Ablehnung unverändert")
+an.db.put("telrise-users", {"users": {"a@example.com": {"numbers": ["22", "21"]}}})
+an.db.put("rufumleitung", {"21": {"immer": "", "besetzt": "", "keine": "", "sekunden": 20}, "22": {"immer": "21", "besetzt": "", "keine": "", "sekunden": 20}})
+an.db.put("ki-empfang", {"personen": [{"name": "T", "anschluss": "21"}], "erzeugt": {"ki-verbinde-21": "x"}})
+an.db.put("warteschlangen", {"queues": [{"id": "q1", "name": "Q", "number": "88", "strategy": "ringall", "members": ["21", "22"], "music": "", "ring": 15,
+                                         "retry": 3, "maxwait": 60, "announce": False, "frei": True, "fallback": {"action": "ivr", "target": "21"}}], "music": []})
+_c = an.db.anlage()
+_c.execute("INSERT OR REPLACE INTO gruppe (nummer, name, mitglieder, sekunden) VALUES ('87', 'G', '[\"21\", \"22\"]', 30)")
+_c.execute("INSERT OR REPLACE INTO postfach (nummer, pin) VALUES ('21', '1234')")
+_c.execute("INSERT OR REPLACE INTO rufnummer (e164, leitung, ziel, notbetrieb_an) VALUES ('+4930999001', 1, '21', '21'), ('+4930999002', 1, 'ki:21', NULL)")
+_sh.rmtree(d + "/spool/default/21", ignore_errors=True)
+Path(d + "/spool/default/21/INBOX").mkdir(parents=True)
+Path(d + "/spool/default/21/INBOX/msg0000.wav").write_bytes(b"x")
+an.sounds.mkdir(parents=True, exist_ok=True)
+(an.sounds / "menue-9-v-n21.wav").write_bytes(b"x")
+(an.sounds / "ki-verbinde-21.wav").write_bytes(b"x")
+_chat = app.config["CHAT"]
+_chat.senden("21", "22", "Hallo")
+_stand = _chat.stand
+_mob = an.db.get("telrise-phoneapp-mobile", {})
+_vorher = {k: v for k, v in _mob.items() if v.get("number") == "21"}
+check(bool(_vorher), "21 hat Geräte")
+_s, _j = put("anschluss", "21", nummer="71", **_felder)
+check(_s == 200 and _j["ok"] and "hinweis" not in _j, f"umnummeriert {_j}")
+_d = an.daten()
+check({"71"} == {a["nummer"] for a in _d.anschluesse} & {"21", "71"}, "Anschluss heißt 71")
+check(next(g for g in _d.gruppen if g["nummer"] == "87")["mitglieder"] == ["71", "22"], "Gruppe")
+check([p["pin"] for p in _d.postfaecher if p["nummer"] == "71"] == ["1234"] and not any(p["nummer"] == "21" for p in _d.postfaecher), "Postfach samt PIN")
+_r = {r["e164"]: r for r in _d.rufnummern}
+check(_r["+4930999001"]["ziel"] == _r["+4930999001"]["notbetrieb_an"] == "71" and _r["+4930999002"]["ziel"] == "ki:71", "Rufnummern")
+check(not any(r["ziel"] in ("21", "ki:21") for r in _d.rufnummern), "keine Rufnummer zeigt mehr auf 21")
+check(an.db.get("telrise-users", {})["users"]["a@example.com"]["numbers"] == ["22", "71"], "Benutzer")
+_u = an.db.get("rufumleitung", {})
+check("71" in _u and "21" not in _u and _u["22"]["immer"] == "71", "Umleitungen")
+_k = an.db.get("ki-empfang", {})
+check(_k["personen"][0]["anschluss"] == "71" and _k["erzeugt"] == {"ki-verbinde-71": "x"}, "KI-Empfang")
+_q = an.db.get("warteschlangen", {})["queues"][0]
+check(_q["members"] == ["71", "22"] and _q["fallback"] == {"action": "ivr", "target": "21"}, "Warteschlange; ID eines Menüs bleibt")
+check(Path(d + "/spool/default/71/INBOX/msg0000.wav").exists() and not Path(d + "/spool/default/21").exists(), "Voicemails")
+check((an.sounds / "menue-9-v-n71.wav").exists() and (an.sounds / "ki-verbinde-71.wav").exists(), "Ansagen")
+_m = [x for x in _chat.abholen("71", _stand)["nachrichten"] if x["text"] == "Hallo"]
+check(_m and _m[0]["von"] == "71" and not _chat.abholen("21", 0)["nachrichten"], "Chat zieht mit um und kommt neu")
+_nachher = an.db.get("telrise-phoneapp-mobile", {})
+check(all(_nachher[k]["number"] == "71" and _nachher[k].get("password") == v.get("password") for k, v in _vorher.items()), "Geräte: neue Nummer, Kennwort bleibt")
+check("exten => 71," in ext.read_text() and "exten => 21," not in ext.read_text(), "Wählplan")
+check(umnummerieren._satz("menue-2-f-21", "21", "71") == "menue-2-f-71" and umnummerieren._satz("menue-21-v-1", "21", "71") == "menue-21-v-1", "Sätze: nicht die ID des Menüs")
 os._exit(0)

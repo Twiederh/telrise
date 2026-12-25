@@ -41,6 +41,7 @@ import mcp_web
 import sprachen
 import tuer
 import umleitung
+import umnummerieren
 import warteschlange
 from cisco_geraete import zusatzleitungen
 from db import open_db
@@ -946,6 +947,16 @@ class AsteriskAnlage:
             if any(x["nummer"] == nummer for x in liste):
                 raise AnlageError(f"Die Nummer {nummer} gibt es schon ({art}).")
 
+    def _umnummerieren_pruefen(self, d: waehlplan.Daten, alt: str, neu: str) -> None:
+        self._frei(d, neu)
+        if any(m["folder"] for m in list_messages(self.spool, neu)):
+            raise AnlageError(f"Unter {neu} liegen noch Voicemails eines früheren Anschlusses.")
+        if self.ami:
+            for zeile in self.ami.command("core show channels concise").splitlines():
+                feld = zeile.split("!")
+                if len(feld) > 6 and feld[5].startswith("VoiceMail") and alt in re.split(r"[^0-9]+", feld[6]):
+                    raise AnlageError(f"Das Postfach {alt} wird gerade benutzt. Bitte danach noch einmal versuchen.")
+
     def _vorhanden(self, liste: list, feld: str, wert, was: str) -> dict:
         x = next((x for x in liste if x[feld] == wert), None)
         if x is None:
@@ -1447,6 +1458,9 @@ class AsteriskAnlage:
                     self._frei(d, key)
                 else:
                     self._vorhanden(d.anschluesse, "nummer", key, "Den Anschluss")
+                nummer = key if neu else str(b.get("nummer") or "").strip() or key      # andere: interne Nummer ändern
+                if nummer != key:
+                    self._umnummerieren_pruefen(d, key, nummer)
                 abgehend = str(b.get("abgehend") or "").strip() or None
                 if abgehend and not str(b.get("rufnummer") or "").strip() and not any(r["e164"] == abgehend for r in d.rufnummern):
                     raise AnlageError(f"Die Rufnummer {abgehend} gibt es nicht.")
@@ -1461,6 +1475,8 @@ class AsteriskAnlage:
                     c.execute("INSERT INTO anschluss (nummer, name, standort, abgehend) VALUES (?, ?, ?, ?) "
                               "ON CONFLICT (nummer) DO UPDATE SET name = excluded.name, standort = excluded.standort, "
                               "abgehend = excluded.abgehend", (key, name, standort, abgehend))
+                    if nummer != key:
+                        umnummerieren.in_db(self.db, c, key, nummer)
                     c.execute("COMMIT")
                 except BaseException:
                     if c.in_transaction:
@@ -1469,6 +1485,8 @@ class AsteriskAnlage:
                 alt = next((self.eigene_rufnummer(d, x) for x in d.anschluesse if x["nummer"] == key), None)
                 if alt and alt["e164"] != abgehend:
                     self._nummer_merken(alt)
+                if nummer != key:
+                    return {"umnummeriert": (key, nummer, umnummerieren.dateien(self.spool, self.sounds, key, nummer))}
             else:
                 if neu:
                     self._frei(d, key)
@@ -2076,6 +2094,19 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                 unbekannt = menue.unbekannte([m], waehlplan.namen(d)).get(m["id"], []) if m else []
                 return jsonify(ok=True, warnung=an.meldung, ansage_fehler=fehler, ansage_veraltet=m.get("ansage_veraltet", False),
                                unbekannt=unbekannt, unbekannt_namen=menue.unbekannte_namen(m, unbekannt), **mehr)
+            if um := mehr.pop("umnummeriert", None):
+                alt, nummer, warnung = um
+                hinweise = [warnung] if warnung else []
+                schreiben()                              # erst der Wählplan, dann starten die Telefone neu
+                try:
+                    app.config["PHONEAPP_MOBILE"]["umnummerieren"](alt, nummer)
+                    app.config["CHAT"].umnummerieren(alt, nummer)
+                except Exception as e:  # noqa: BLE001 – die Nummer ist schon geändert, der Rest lässt sich nachholen
+                    print(f"Anlage: {alt} -> {nummer}: Geräte oder Chat nicht umgestellt ({type(e).__name__}: {e})", flush=True)
+                    hinweise.append("Geräte oder Chat nicht vollständig umgestellt, bitte die Geräte prüfen.")
+                print(f"Anlage: Anschluss {alt} heißt jetzt {nummer}", flush=True)
+                if hinweise:
+                    mehr["hinweis"] = "\n".join(hinweise)
             zugang = mehr.pop("zugang", False)           # neue Leitungen melden sich von selbst an
             antwort = geaendert(**mehr)
             if zugang:

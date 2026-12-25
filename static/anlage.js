@@ -219,8 +219,8 @@ async function api(path, opts = {}) {
     return `<form data-form="anschluss" data-key="${esc(a ? a.nummer : "")}">
       ${D.leitungen.length ? `<div class="row"><div><label>Rufnummer</label>${rufnummerWahl(a)}</div></div>` : ""}
       <div class="row"><div><label>Interne Nummer</label><input name="nummer" required inputmode="numeric" pattern="[1-9][0-9]{1,4}"
-          title="2 bis 5 Ziffern" placeholder="${esc(D.kurz_muster || "24")}" value="${esc(a ? a.nummer : "")}" ${a ? "disabled" : ""}>
-          ${a ? "" : `<div class="hint">${D.kurz_muster ? `Aus der Rufnummer nach dem Muster ${esc(D.kurz_muster)}.` : "2 bis 5 Ziffern."}</div>`}</div>
+          title="2 bis 5 Ziffern" placeholder="${esc(D.kurz_muster || "24")}" value="${esc(a ? a.nummer : "")}">
+          ${a ? `<div class="hint">Voicemail, Gruppen, Umleitungen und Geräte ziehen bei einer Änderung mit um.</div>` : `<div class="hint">${D.kurz_muster ? `Aus der Rufnummer nach dem Muster ${esc(D.kurz_muster)}.` : "2 bis 5 Ziffern."}</div>`}</div>
         <div><label>Name (zeigen die anderen Geräte an)</label><input name="name" required maxlength="60" value="${esc(a ? a.name : "")}"></div></div>
       <div class="row"><div><label>Standort</label><select name="standort">${wahl(orte().map(s => [s.id, s.name]), a && a.standort)}</select></div>
         <div class="abgehend-wahl" ${a && a.rufnummer ? "hidden" : ""}>${andere.length ? `<label>Nummer nach draußen (ohne eigene Rufnummer)</label><select name="abgehend">${wahl([["", "keine, nur intern und Notruf"],
@@ -1038,6 +1038,16 @@ async function api(path, opts = {}) {
       const ruf = rn ? { rufnummer: rn.value, leitung: rn.selectedOptions[0].dataset.leitung || "" } : {};
       if (art === "anschluss") Object.assign(b, { standort: v("standort"), abgehend: v("abgehend"),
         ...ruf });
+      if (art === "anschluss" && key !== v("nummer")) {       // interne Nummer geändert
+        const ger = ((D.anschluesse.find(x => x.nummer === key) || {}).geraete || []);
+        const hand = ger.filter(g => g.art === "telefon" && !g.cisco).map(g => g.name);
+        const frage = [`Interne Nummer ${key} in ${v("nummer")} ändern?`];
+        if (ger.some(g => g.cisco)) frage.push("Cisco-Telefone starten neu.");
+        if (ger.some(g => g.art !== "telefon")) frage.push("Apps übernehmen die neue Nummer von selbst.");
+        if (hand.length) frage.push(`Am Gerät selbst eintragen, das Kennwort bleibt: ${hand.join(", ")}`);
+        if (!confirm(frage.join("\n\n"))) { btn.disabled = false; return; }
+        b.nummer = v("nummer");
+      }
       if (art === "gruppe") Object.assign(b, { sekunden: v("sekunden"),
         mitglieder: [...f.querySelectorAll("input[name=m]:checked")].map(i => i.value) });
       if (art === "standort") Object.assign(b, { vorwahl: v("vorwahl"), notruf_leitung: v("notruf_leitung") || null,
@@ -1055,6 +1065,7 @@ async function api(path, opts = {}) {
     kopie = null;
     const gname = v("name"), gart = v("art");
     await load();
+    if (r.hinweis) alert(r.hinweis);
     if (art === "geraet" && gart !== "cisco") await (gart === "telefon" ? zugang(gname) : qr(gname));
     if (art === "fax" && window.faxAblageLaden) window.faxAblageLaden();      // Absender im Formular „Fax senden“
   });

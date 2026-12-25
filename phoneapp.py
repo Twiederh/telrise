@@ -1804,7 +1804,26 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             mobile_save(m, (key,) if neustart else ())
             return key
 
-    app.config["PHONEAPP_MOBILE"] = {"mobiles": mobiles, "aendern": aendern, "prefix": MOBILE_PREFIX, "pools": app_pools, "credentials": device_credentials,
+    def umnummerieren(alt: str, neu: str) -> None:
+        """Interne Nummer eines Anschlusses geändert (umnummerieren.py): seine Geräte und weitere Leitungen an Cisco-Telefonen.
+        Kennwörter bleiben. Cisco-Telefone, die ihn als Leitung, Kurzwahl oder BLF haben, starten neu."""
+        with lock:
+            m, namen = mobiles(), []
+            kurz = {mac for mac, e in (db.get("cisco", {}).get("kurzwahl") or {}).items() if any(k.get("number") == neu for k in e)}
+            for k, v in m.items():
+                c = v.get("cisco") or {}
+                weitere = [l for l in c.get("leitungen") or [] if l.get("nummer") == alt]
+                if v.get("number") == alt or weitere:
+                    if v.get("number") == alt:
+                        v["number"], v["set"] = neu, time.strftime("%Y-%m-%d %H:%M")
+                    for l in weitere:
+                        l["nummer"] = neu
+                    namen.append(k)
+                elif c.get("mac") in kurz:
+                    namen.append(k)
+            mobile_save(m, tuple(namen))
+
+    app.config["PHONEAPP_MOBILE"] = {"mobiles": mobiles, "aendern": aendern, "umnummerieren": umnummerieren, "prefix": MOBILE_PREFIX, "pools": app_pools, "credentials": device_credentials,
                                      "account": mobile_account, "pruefen": geraet_pruefen, "admin_pruefen": admin_pruefen, "notify_held": notify_held, "app_registered": app_registered,
                                      "notify_event": notify_event, "tischtelefone": tischtelefon_info}
 
