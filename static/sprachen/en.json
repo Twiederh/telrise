@@ -25,7 +25,7 @@
 "(ausgeschaltet)": "(switched off)",
 "(beliebiges Passwort) setzen und neu deployen. Der Container <b>telrise-voicemail</b> braucht auf dem Host UDP 5060 und 10000–10049.": "(any password), then redeploy. The <b>telrise-voicemail</b> container needs UDP 5060 and 10000–10049 on the host.",
 "(die ruft die Türklingel an, leer = keine)": "(called by the doorbell, empty = none)",
-"(durch Komma getrennt; leer = jeder als „Beschäftigt“ eingetragene Termin zählt, auch ganztägige; ganztägige als „Frei“ nur mit passendem Schlagwort)": "(separated by commas; empty = every appointment marked 'Busy' counts, including all-day ones; all-day ones marked 'Free' only with a matching keyword)",
+"(durch Komma getrennt; leer = jeder Termin mit Uhrzeit zählt; ganztägige nur mit passendem Schlagwort)": "(separated by commas; empty = every appointment with a time counts; all-day ones only with a matching keyword)",
 "(eigener Wert)": "(custom value)",
 "(eingebaut)": "(built in)",
 "(gesetzt – leer lassen, um es zu behalten)": "(set – leave empty to keep it)",

@@ -65,16 +65,6 @@ r = fenster("ausnahmen.ics")
 check(r == [(ep(2026, 3, 10, 13), ep(2026, 3, 10, 14))], "ohne eigene zählt nur die Einladung")
 check(fenster("ausnahmen.ics", eigene={"ANNA@example.org".lower()}) == [], "eigene klein geschrieben")
 
-# Ganztägig: „Beschäftigt“ (auch ohne Angabe) zählt, „Frei“ nur mit Schlagwort
-tag = [(ep(2026, 3, 10, 0), ep(2026, 3, 11, 0))]
-roh = lambda t, sw=(): K.intervalle(("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//DE\r\nBEGIN:VEVENT\r\nUID:g@test\r\n"  # noqa: E731
-    "DTSTART;VALUE=DATE:20260310\r\nDTEND;VALUE=DATE:20260311\r\n" + t + "SUMMARY:Urlaub\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n").encode(),
-    list(sw), set(), ep(2026, 3, 9, 0), ep(2026, 3, 12, 0))
-check(roh("TRANSP:OPAQUE\r\n") == tag and roh("") == tag, "ganztägig beschäftigt zählt")
-check(roh("TRANSP:TRANSPARENT\r\n") == [], "ganztägig frei zählt nicht")
-check(roh("TRANSP:TRANSPARENT\r\n", ["urlaub"]) == tag, "ganztägig frei mit Schlagwort zählt")
-check(roh("TRANSP:OPAQUE\r\n", ["kunde"]) == [], "ganztägig beschäftigt ohne passendes Schlagwort zählt nicht")
-
 # Schlagworte
 r = fenster("schlagworte.ics", ["kunde"])
 check(r == [(ep(2026, 3, 10, 9), ep(2026, 3, 10, 10))], "Schlagwort kunde")

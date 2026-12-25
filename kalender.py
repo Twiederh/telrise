@@ -62,11 +62,13 @@ def _tag(d, zone):
 
 
 def _zaehlt(ev, schlagworte, eigene, ganztags=False):
-    """„Frei“ eingetragene Termine zählen nicht, ganztägige aber doch, wenn ein Schlagwort passt: Kalender legen
-    ganztägige Termine (auch Geburtstage und Feiertage) meist von selbst als „Frei“ an."""
+    """Ganztägige Termine (Geburtstage, Feiertage) zählen nur mit passendem Schlagwort, dann auch als „Frei“
+    eingetragen: So legen Kalender ganztägige Termine meist von selbst an."""
+    if ganztags and not any(schlagworte or ()):
+        return False
     if str(ev.get("STATUS", "")).upper() == "CANCELLED":
         return False
-    if str(ev.get("TRANSP", "")).upper() == "TRANSPARENT" and not (ganztags and any(schlagworte or ())):
+    if not ganztags and str(ev.get("TRANSP", "")).upper() == "TRANSPARENT":
         return False
     if _abgelehnt(ev, eigene):
         return False
