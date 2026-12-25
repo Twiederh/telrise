@@ -135,6 +135,7 @@ loadmodule "htable.so"
 loadmodule "nathelper.so"
 loadmodule "rtpengine.so"
 loadmodule "uac.so"
+loadmodule "cfgutils.so"
 loadmodule "tls.so"
 
 modparam("ctl", "binrpc", "unix:/run/kamailio_ctl")
@@ -149,6 +150,7 @@ modparam("tm", "fr_timer", 5000)
 modparam("tm", "fr_inv_timer", 120000)
 modparam("rr", "append_fromtag", 1)
 modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:@NG@")
+modparam("rtpengine", "rtpengine_disable_tout", 3)       # startet rtpengine später, sonst 60 s ohne Ton
 modparam("tls", "tls_method", "TLSv1.2+")
 modparam("tls", "certificate", "@ZERT@")
 modparam("tls", "private_key", "@KEY@")
@@ -159,6 +161,7 @@ modparam("htable", "htable", "haupt=>size=6;")          # Konto -> Hauptnummer
 modparam("htable", "htable", "einfach=>size=4;")        # Konten ohne Mehrfachanmeldung
 modparam("htable", "htable", "nr=>size=8;")             # 49… -> Konto oder @Dienst
 modparam("htable", "htable", "dienst=>size=4;")         # echo … -> 1
+modparam("htable", "htable", "fertig=>size=8;autoexpire=60;")
 modparam("htable", "htable", "weg=>size=10;autoexpire=43200;")      # Call-ID/Tag -> Adresse, von der die Pakete kommen
 modparam("htable", "htable", "srtp=>size=10;autoexpire=43200;")     # Call-ID/Tag -> 1: diese Seite spricht SRTP
 
@@ -352,6 +355,11 @@ route[DIALOG] {
 }
 
 onreply_route[ANTWORT] {
+	# tm schickt einem Geraet kein CANCEL, wenn dessen 180 im selben Augenblick wie das 200 eines anderen eintrifft
+	if (is_method("INVITE")) {
+		if ($rs =~ "^2") $sht(fertig=>$ci) = 1;
+		else if ($rs =~ "^1" && $sht(fertig=>$ci) != $null) usleep("20000");
+	}
 	if (is_method("INVITE") && $tt != $null && !($rs =~ "^[3-6]")) {
 		$sht(weg=>$ci/$tt) = "sip:" + $si + ":" + $sp + ";transport=" + $proto;
 		if (has_body("application/sdp")) {
