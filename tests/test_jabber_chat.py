@@ -126,7 +126,7 @@ def login(wer, wort, art="USERNAME_PASSWORD", **kw):
 class Jabber:
     """So wenig Client wie nötig, liest wie gloox Element für Element"""
 
-    def __init__(self, token, mech="CISCO-VTG-TOKEN", res="jabber_1", kontakte=True, zeigen=True):
+    def __init__(self, token, mech="CISCO-VTG-TOKEN", res="jabber_1", kontakte=True, zeigen=True, roh=False):
         s = socket.create_connection(("127.0.0.1", d.chat_port), timeout=8)
         self.s, self.puffer, self.id = s, "", 0
         self.raus(self.KOPF)
@@ -136,7 +136,7 @@ class Jabber:
         self.s = ctx.wrap_socket(s, server_hostname="localhost")
         self.raus(self.KOPF)
         self.angebot = self.bis("</stream:features>")
-        self.raus(f"<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='{mech}'>{base64.b64encode(token).decode()}</auth>")
+        self.raus(f"<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='{mech}'{" jid='x' primarynode='' secondarynode=''" if roh else ''}>{token.decode() if roh else base64.b64encode(token).decode()}</auth>")
         self.ok = "<success" in self.bis("(?:<success[^>]*/>|</failure>)")
         if not self.ok:
             return
@@ -255,6 +255,10 @@ check(A.kontakte["bea@example.net"].get("name") == "Bea B" and A.kontakte["24@ex
 B = Jabber(b"n,a=bea@example.net,\x01auth=Bearer " + jabber_sso.token("Bea", "GeraetBea12345").encode() + b"\x01\x01", "OAUTHBEARER")
 check(B.ok and B.jid.startswith("bea@example.net/"), "Anmeldung mit Token (OAUTHBEARER)")
 check(B.kontakte["anna@example.net"].get("name") == "Anna <A> & Söhne", "Sonderzeichen im Namen")
+b3 = Jabber(jabber_sso.token("Bea", "GeraetBea12345").encode(), "OAUTHBEARER", res="roh", zeigen=False, roh=True)
+check(b3.ok, "Anmeldung mit unverpacktem Token, wie Jabber für den Mac es schickt")
+b3.s.close()
+check(not Jabber(b"Bea." + b"0" * 40, "OAUTHBEARER", roh=True).ok, "falsches unverpacktes Token abgelehnt")
 for t in (vtg("anna@example.net", "x" * 43), b"Anna." + b"0" * 40, b"", b"\xff\x00"):
     check(not Jabber(t).ok, "falsches Token abgelehnt")
 

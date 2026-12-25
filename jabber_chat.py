@@ -411,8 +411,9 @@ class Sitzung:
             return False
         if el.tag != "{" + NS_SASL + "}auth":
             return nein("malformed-request")
-        try:
-            roh = base64.b64decode("".join((el.text or "").split()), validate=True)
+        text = "".join((el.text or "").split())
+        try:                                    # OAUTHBEARER: Jabber schickt das Token selbst, ohne Base64
+            roh = text.encode() if _TOKEN.fullmatch(text.encode()) else base64.b64decode(text, validate=True)
         except (binascii.Error, ValueError):
             return nein("incorrect-encoding")
         if not self.jc.bereit():
