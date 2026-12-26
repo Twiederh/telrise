@@ -1,5 +1,5 @@
 {
- "stand": "1314cdf",
+ "stand": "76b15bd",
  "einreichungen": [
   {
    "app": {
@@ -503,6 +503,10 @@
   }
  ],
  "seither": [
+  {
+   "de": "Android: Oberfläche für Tablets mit Tabs am linken Rand, Liste und Unterhaltung nebeneinander und größerem Videobild (ab Build 1439, auf einem echten Tablet noch nicht geprüft)",
+   "en": "Android: tablet layout with tabs on the left, list and conversation side by side and a larger video picture (from build 1439, not yet tested on a real tablet)"
+  },
   {
    "de": "Windows: Beim Bildschirmteilen kommt das ausgewählte Fenster in den Vordergrund, auch wenn es minimiert war (ab Build 1434)",
    "en": "Windows: when sharing the screen, the selected window comes to the front, even if it was minimized (from build 1434)"
