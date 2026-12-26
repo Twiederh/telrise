@@ -54,6 +54,8 @@ HttpResult ChatGelesen(const std::string &mit, long long bis);
 // aktion: papierkorb, zurueck, endgueltig (nur für die eigene Nummer)
 HttpResult ChatLoeschen(const std::string &mit, const std::string &aktion, long long bis);
 HttpResult ChatZiele();
+HttpResult ChatGruppe(const std::string &id, const std::string &name, const std::vector<std::string> &mitglieder);   // id leer = neu
+HttpResult ChatGruppeVerlassen(const std::string &id);
 HttpResult ReportHeld(bool held, const std::string &callId, const std::string &localTag,
                       const std::string &remoteTag, const std::string &remoteURI, const std::string &remoteName);
 }

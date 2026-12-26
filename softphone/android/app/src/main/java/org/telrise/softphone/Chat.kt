@@ -28,7 +28,11 @@ object Chat {
     data class Nachricht(val id: Int, val von: String, val an: String, val text: String, val zeit: Double,
                          val zugestellt: Boolean, val gelesen: Boolean,
                          /** Grund, warum die Nachricht nicht ankam (nur bei Adressen draußen) */
-                         val fehler: String = "")
+                         val fehler: String = "",
+                         /** Wer in einer Gruppe geschrieben hat (`von` ist dann die Gruppe) */
+                         val autor: String = "")
+    /** Gruppe aus internen Anschlüssen; `id` steht in den Nachrichten an der Stelle der Nummer */
+    data class Gruppe(val id: String, val name: String, val mitglieder: List<String>)
     data class Ziel(val nummer: String, val anzeige: String, val name: String) {
         val titel get() = name.ifEmpty { anzeige }
     }
@@ -58,6 +62,9 @@ object Chat {
     var ziele by mutableStateOf(listOf<Ziel>()); private set
     /** Eigene Adresse für Nachrichten nach draußen: null = gibt es nicht, leer = für diese Nummer keine eingetragen */
     var eigeneAdresse by mutableStateOf<String?>(null); private set
+    /** Gruppen dieser Nummer; null = telrise kennt keine Gruppen */
+    var gruppen by mutableStateOf<List<Gruppe>?>(null); private set
+    var gruppenFehler by mutableStateOf("")
     var fehler by mutableStateOf(""); private set
     var sendeFehler by mutableStateOf("")
     var sendet by mutableStateOf(false); private set
@@ -83,13 +90,26 @@ object Chat {
         return ohne.takeWhile { it != '/' && it != ';' && it != '?' }
     }
 
+    /** Adresse draußen oder Gruppe (beides keine Nummer) */
     fun istAdresse(nr: String) = '@' in nr
+    fun istGruppe(nr: String) = nr.endsWith("@gruppe.telrise")
+    fun gruppe(nr: String) = gruppen?.firstOrNull { it.id == nr }
+
+    /** Text in Listen und Mitteilungen: in Gruppen mit dem Namen davor */
+    fun vorschau(m: Nachricht) = if (m.autor.isEmpty()) m.text else name(m.autor) + ": " + m.text
+
+    /** Mitglieder zur Auswahl (Nummer, Name): Kollegen mit App, dazu wer schon in der Gruppe ist */
+    fun auswahl(g: Gruppe?): List<Pair<String, String>> {
+        val da = ziele.map { it.nummer to it.titel }
+        val mehr = g?.mitglieder.orEmpty().filter { n -> n != ich && da.none { it.first == n } }
+        return da + mehr.map { it to name(it) }
+    }
 
     /** name@domain mit Punkt in der Domain, ohne Leerzeichen; genauer prüft der Server */
     fun gueltigeAdresse(nr: String) = Regex("[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+").matches(normal(nr))
 
     fun name(nr: String): String = namen[nr]?.takeIf { it.isNotEmpty() }
-        ?: ziele.firstOrNull { it.nummer == nr }?.titel ?: nr
+        ?: ziele.firstOrNull { it.nummer == nr }?.titel ?: if (istGruppe(nr)) L("Gruppe") else nr
 
     fun gegenueber(m: Nachricht) = if (m.von == ich) m.an else m.von
     val ungelesen get() = nachrichten.count { it.an == ich && !it.gelesen }
@@ -135,11 +155,12 @@ object Chat {
                 korb?.let { o -> for (k in o.keys()) kb[k] = o.getJSONObject(k).optInt("bis") }
                 val wb = mutableMapOf<String, Int>()
                 j.optJSONObject("weg")?.let { o -> for (k in o.keys()) wb[k] = o.optInt(k) }
+                val gr = j.optJSONArray("gruppen")?.let { a -> (0 until a.length()).map { gruppeLesen(a.getJSONObject(it)) } }
                 val selbst = j.optString("ich").ifEmpty { normal(e) }
                 stand = j.optInt("stand", stand)
                 main.post {
                     if (normal(Settings(ctx).extension) == normal(e)) {
-                        kannLoeschen = korb != null; korbBis = kb; wegBis = wb
+                        kannLoeschen = korb != null; korbBis = kb; wegBis = wb; gruppen = gr
                         uebernehmen(liste, n, selbst, erstes)
                     }
                 }
@@ -150,7 +171,36 @@ object Chat {
 
     private fun lesen(o: JSONObject) = Nachricht(o.getInt("id"), normal(o.optString("von")), normal(o.optString("an")),
         o.optString("text"), o.optDouble("zeit", 0.0), !o.isNull("zugestellt"), !o.isNull("gelesen"),
-        if (o.isNull("fehler")) "" else o.optString("fehler"))
+        if (o.isNull("fehler")) "" else o.optString("fehler"), if (o.isNull("autor")) "" else normal(o.optString("autor")))
+
+    private fun gruppeLesen(o: JSONObject): Gruppe {
+        val m = o.optJSONArray("mitglieder")
+        return Gruppe(o.optString("id"), o.optString("name"), (0 until (m?.length() ?: 0)).map { m!!.optString(it) })
+    }
+
+    /** Anlegen (id null) oder ändern; `fertig` bekommt die Kennung */
+    fun gruppeSpeichern(id: String?, name: String, mitglieder: Set<String>, fertig: (String) -> Unit) {
+        gruppenFehler = ""
+        bg.execute {
+            val r = TelriseApi.chatGruppe(Settings(ctx), id, name, mitglieder.sorted())
+            val g = r.json?.optJSONObject("gruppe")?.let { gruppeLesen(it) }
+            main.post {
+                if (!r.ok || g == null) { gruppenFehler = r.error; return@post }
+                namen = namen + (g.id to g.name)
+                gruppen = gruppen.orEmpty().filter { it.id != g.id } + g
+                fertig(g.id)
+                laden()
+            }
+        }
+    }
+
+    fun gruppeVerlassen(id: String, fertig: () -> Unit) {
+        gruppenFehler = ""
+        bg.execute {
+            val r = TelriseApi.chatGruppeVerlassen(Settings(ctx), id)
+            main.post { if (r.ok) { fertig(); laden() } else gruppenFehler = r.error }
+        }
+    }
 
     private fun uebernehmen(liste: List<Nachricht>, n: Map<String, String>, selbst: String, erstes: Boolean) {
         fehler = ""
@@ -168,7 +218,7 @@ object Chat {
                     gelesen(von)
                     if (!erstes && fremd.any { it.von == von && it.id !in bekannt }) ton()
                 }
-                else -> offene.last().let { melden(von, it.id, name(von), it.text, leise = false, ausPush = false) }
+                else -> offene.last().let { melden(von, it.id, name(von), vorschau(it), leise = false, ausPush = false) }
             }
         }
     }
@@ -305,7 +355,7 @@ object Chat {
             .build()
         try {
             NotificationManagerCompat.from(ctx).notify(nid(von), n)
-            if (id != bisher) SipCore.post(L("Chat: neue Nachricht von {0}", if (istAdresse(von)) L("einer Adresse") else von.ifEmpty { L("draußen") }))
+            if (id != bisher) SipCore.post(L("Chat: neue Nachricht von {0}", if (istGruppe(von)) L("einer Gruppe") else if (istAdresse(von)) L("einer Adresse") else von.ifEmpty { L("draußen") }))
         } catch (e: SecurityException) {
             SipCore.post(L("Benachrichtigung nicht erlaubt: {0}", e.message))
         }

@@ -27,7 +27,7 @@ and is configured entirely through the web interface, in English or German.
 - **AI receptionist:** answers calls, asks whom the caller wants to speak to and transfers the call.
 - **AI assistant:** answers one person's calls with their own greeting, connects the caller, forwards to the mobile or takes a message. It can also connect to additional people, e.g. from the manager to their secretary.
 - **Assistants (manager and secretary):** people, the AI assistant or both answer calls for an extension, selected numbers ring straight through.
-- **Busy status** and **chat** in the apps, calendars (ICS/CalDAV) shown as "in a meeting".
+- **Busy status** and **chat** (including groups) in the apps, calendars (ICS/CalDAV) shown as "in a meeting".
 - **Addresses** (`name@domain`): calls to and from other SIP domains, with rules for which domains are allowed; chat with
   external XMPP addresses through the edge proxy.
 - **Cisco desk phones** (88xx, 69xx, ATA): provisioning over TFTP/HTTP, firmware, language, templates, softkeys, BLF keys,

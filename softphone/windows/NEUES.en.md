@@ -1,4 +1,5 @@
 **New since build 1249:**
+- Groups in messages: write with several colleagues, created via "New message" (the phone system needs the version of 26 December)
 - Screen sharing: draw on the shared picture with pen, highlighter, arrow and frame, permanently or for a few seconds; the mouse pointer can be highlighted for the other side. When sharing a window, the mouse pointer is now visible too
 - Screen sharing: while drawing, the mouse pointer stays as usual (arrow, with the yellow circle for the other side) instead of crosshair and dot
 - Screen sharing: the selected window now comes to the front, even if it was minimized

@@ -28,8 +28,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -98,6 +100,7 @@ fun ChatScreen(modifier: Modifier) {
 private fun Liste(modifier: Modifier, gewaehlt: String?) {
     var auswahl by remember { mutableStateOf(false) }
     var korbOffen by remember { mutableStateOf(false) }
+    var gruppeNeu by remember { mutableStateOf(false) }
     var menue by remember { mutableStateOf<String?>(null) }
     val gruppen = Chat.nachrichten.groupBy { Chat.gegenueber(it) }.entries.sortedByDescending { it.value.last().id }
     Box(modifier.fillMaxSize()) {
@@ -118,7 +121,7 @@ private fun Liste(modifier: Modifier, gewaehlt: String?) {
                     modifier = Modifier.combinedClickable(
                         onLongClick = { if (Chat.kannLoeschen) menue = nr }, onClick = { Chat.offen = nr }),
                     headlineContent = { Text(Chat.name(nr)) },
-                    supportingContent = { Text(liste.last().text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text(Chat.vorschau(liste.last()), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = {
                         Column(horizontalAlignment = Alignment.End) {
                             Text(zeit(liste.last().zeit), style = MaterialTheme.typography.labelSmall)
@@ -143,6 +146,7 @@ private fun Liste(modifier: Modifier, gewaehlt: String?) {
         FloatingActionButton(onClick = { Chat.zieleLaden(); auswahl = true },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Filled.Edit, L("Neue Nachricht")) }
     }
+    if (gruppeNeu) GruppeDialog(null, { gruppeNeu = false }) { gruppeNeu = false; Chat.offen = it }
     if (korbOffen) Papierkorb { korbOffen = false }
     if (auswahl) {
         AlertDialog(
@@ -151,6 +155,17 @@ private fun Liste(modifier: Modifier, gewaehlt: String?) {
             text = {
                 val eigene = Chat.eigeneAdresse
                 if (Chat.ziele.isEmpty() && eigene == null) Text(L("Keine Kollegen mit App")) else LazyColumn {
+                    if (Chat.gruppen != null && Chat.ziele.isNotEmpty()) item {
+                        TextButton(onClick = { auswahl = false; gruppeNeu = true }) {
+                            Icon(Icons.Filled.Group, null)
+                            Text(L("Neue Gruppe"), Modifier.padding(start = 8.dp))
+                        }
+                    }
+                    items(Chat.gruppen.orEmpty()) { g ->
+                        ListItem(modifier = Modifier.clickable { auswahl = false; Chat.offen = g.id },
+                            headlineContent = { Text(g.name) }, leadingContent = { Icon(Icons.Filled.Group, null) },
+                            supportingContent = { Text(L("{0} Mitglieder", g.mitglieder.size)) })
+                    }
                     if (eigene != null) item { AdressEingabe(eigene) { auswahl = false; Chat.offen = it } }
                     items(Chat.ziele) { z ->
                         ListItem(modifier = Modifier.clickable { auswahl = false; Chat.offen = z.nummer },
@@ -182,6 +197,47 @@ private fun AdressEingabe(eigene: String, gewaehlt: (String) -> Unit) {
     }
 }
 
+/** Gruppe anlegen (g null) oder ändern: Name, Mitglieder, verlassen */
+@Composable
+private fun GruppeDialog(g: Chat.Gruppe?, zu: () -> Unit, gespeichert: (String) -> Unit) {
+    var name by remember { mutableStateOf(g?.name.orEmpty()) }
+    var dabei by remember { mutableStateOf(g?.mitglieder.orEmpty().toSet()) }
+    var sicher by remember { mutableStateOf(false) }   // zweites Tippen bestätigt
+    val wahl = Chat.auswahl(g)
+    val mitglieder = dabei intersect wahl.map { it.first }.toSet()
+    LaunchedEffect(Unit) { Chat.gruppenFehler = "" }
+    AlertDialog(
+        onDismissRequest = zu,
+        title = { Text(if (g == null) L("Neue Gruppe") else L("Gruppe")) },
+        text = {
+            LazyColumn {
+                item {
+                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(L("Name der Gruppe")) }, singleLine = true)
+                    if (Chat.gruppenFehler.isNotEmpty()) Text(Chat.gruppenFehler, color = MaterialTheme.colorScheme.error)
+                }
+                items(wahl, key = { it.first }) { (nr, titel) ->
+                    val an = nr in dabei
+                    Row(Modifier.fillMaxWidth().clickable { dabei = if (an) dabei - nr else dabei + nr },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(an, { dabei = if (an) dabei - nr else dabei + nr })
+                        Text(titel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (g != null) item {
+                    TextButton(onClick = { if (sicher) Chat.gruppeVerlassen(g.id) { zu(); Chat.offen = null } else sicher = true }) {
+                        Text(if (sicher) L("Wirklich verlassen?") else L("Gruppe verlassen"), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank() && mitglieder.isNotEmpty(),
+                onClick = { Chat.gruppeSpeichern(g?.id, name, mitglieder, gespeichert) }) { Text(L("Speichern")) }
+        },
+        dismissButton = { TextButton(onClick = zu) { Text(L("Abbrechen")) } },
+    )
+}
+
 @Composable
 private fun Papierkorb(zu: () -> Unit) {
     var sicher by remember { mutableStateOf<String?>(null) }   // zweites Tippen bestätigt
@@ -198,7 +254,7 @@ private fun Papierkorb(zu: () -> Unit) {
                 items(gruppen, key = { it.key }) { (nr, liste) ->
                     Column(Modifier.padding(top = 12.dp)) {
                         Text(Chat.name(nr), style = MaterialTheme.typography.titleSmall)
-                        Text(liste.last().text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(Chat.vorschau(liste.last()), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row {
                             TextButton(onClick = { Chat.loeschen(nr, "zurueck") }) { Text(L("Wiederherstellen")) }
                             TextButton(onClick = {
@@ -218,6 +274,9 @@ private fun Verlauf(modifier: Modifier, nr: String, neben: Boolean) {
     var text by rememberSaveable(nr) { mutableStateOf("") }
     val liste = Chat.nachrichten.filter { Chat.gegenueber(it) == nr }
     val state = rememberLazyListState()
+    var bearbeiten by remember(nr) { mutableStateOf(false) }
+    val gruppe = Chat.gruppe(nr)
+    if (bearbeiten && gruppe != null) GruppeDialog(gruppe, { bearbeiten = false }) { bearbeiten = false }
     BackHandler(enabled = !neben) { Chat.offen = null }
     LaunchedEffect(nr, liste.size) {
         if (liste.isNotEmpty()) state.scrollToItem(liste.size - 1)
@@ -226,7 +285,8 @@ private fun Verlauf(modifier: Modifier, nr: String, neben: Boolean) {
     Column(modifier.fillMaxSize().imePadding()) {
         Row(Modifier.heightIn(min = 56.dp).padding(start = if (neben) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!neben) IconButton(onClick = { Chat.offen = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, L("Zurück")) }
-            Text(Chat.name(nr), style = MaterialTheme.typography.titleMedium)
+            Text(Chat.name(nr), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (gruppe != null) IconButton(onClick = { bearbeiten = true }) { Icon(Icons.Filled.Group, L("Gruppe bearbeiten")) }
         }
         HorizontalDivider()
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), state = state) {
@@ -234,6 +294,8 @@ private fun Verlauf(modifier: Modifier, nr: String, neben: Boolean) {
                 val eigene = m.von == Chat.ich
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     horizontalAlignment = if (eigene) Alignment.End else Alignment.Start) {
+                    if (m.autor.isNotEmpty()) Text(Chat.name(m.autor), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(m.text, Modifier.widthIn(max = if (neben) 480.dp else 300.dp)
                         .background(if (eigene) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))

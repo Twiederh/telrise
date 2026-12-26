@@ -9,7 +9,12 @@ der nie kleiner wird, auch wenn alle Nachrichten gelöscht sind.
 Mit zweitem Server (chat_abgleich.py) hat eine Nachricht auf beiden dieselbe id: Der Hauptserver vergibt gerade, der
 Zweitserver ungerade (`paritaet`). Der Zähler übernimmt beim Zusammenführen den höheren Wert, damit der Stand, den eine App
 vom einen Server kennt, am anderen nichts verdeckt.
+Gruppen (nur interne Anschlüsse) heißen `<12 hex>@gruppe.telrise`, Art `grp`. Der Absender hat eine Zeile an die Gruppe, jedes
+andere Mitglied eine eigene von der Gruppe (`autor` = wer schrieb, `ref` = Zeile des Absenders): So gelten zugestellt,
+gelesen, Papierkorb und Abgleich je Mitglied wie bei jeder anderen Unterhaltung. Zugestellt und gelesen ist die Zeile des
+Absenders, sobald es alle sind. Wer dazukommt, sieht nur, was danach geschrieben wird.
 Der Text taucht in keinem Protokoll und keiner Fehlermeldung auf."""
+import json
 import secrets
 import sqlite3
 import threading
@@ -24,6 +29,10 @@ VERSION = 1
 AUSGANG_STUNDEN = 24     # so lange wartet eine Nachricht nach draußen auf den Rand-Proxy
 PAPIERKORB_TAGE = 30
 VERLAUF_TAGE, VERLAUF_MAX = 30, 200     # so viel bekommt ein neues Jabber nachgeliefert
+
+
+GRUPPE = "@gruppe.telrise"             # keine echte Domain; die Apps behandeln die Kennung wie eine Adresse
+GRUPPE_NAME_MAX, MITGLIEDER_MAX, GRUPPEN_MAX = 60, 50, 100
 
 
 class ChatFehler(ValueError):
@@ -45,18 +54,27 @@ def pruefe_text(text: str) -> str:
 
 
 def ist_adresse(k) -> bool:
-    return "@" in str(k or "")
+    """Adresse draußen (keine Nummer, keine Gruppe)"""
+    return "@" in str(k or "") and not ist_gruppe(k)
+
+
+def ist_gruppe(k) -> bool:
+    return str(k or "").strip().split("/", 1)[0].lower().endswith(GRUPPE)
+
+
+def ist_nummer(k) -> bool:
+    return "@" not in str(k or "")
 
 
 def kennung(k) -> str:
-    """Nummer normalisiert (letzte 8 Ziffern), Adresse ohne Ressource klein geschrieben"""
-    if ist_adresse(k):
+    """Nummer normalisiert (letzte 8 Ziffern), Adresse und Gruppe ohne Ressource klein geschrieben"""
+    if not ist_nummer(k):
         return str(k).strip().split("/", 1)[0].lower()
     return praesenz.normal(k)
 
 
 def _art(k: str) -> str:
-    return "adr" if ist_adresse(k) else "nr"
+    return "grp" if ist_gruppe(k) else "adr" if ist_adresse(k) else "nr"
 
 
 def _dict(r) -> dict:
@@ -64,6 +82,8 @@ def _dict(r) -> dict:
          "zeit": r["zeit"], "zugestellt": r["zugestellt"], "gelesen": r["gelesen"]}
     if r["fehler"]:
         d["fehler"] = r["fehler"]
+    if r["autor"]:
+        d["autor"] = r["autor"]
     return d
 
 
@@ -94,11 +114,17 @@ class Chat:
                     schluessel TEXT PRIMARY KEY, wert INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS ausgang(
                     id INTEGER PRIMARY KEY,
-                    geholt INTEGER NOT NULL DEFAULT 0);""")
+                    geholt INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS gruppe(
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                    mitglieder TEXT NOT NULL, geaendert REAL NOT NULL);""")
             spalten = [x["name"] for x in self._c.execute("PRAGMA table_info(nachricht)")]
-            for sp in ("fehler", "eigene"):      # nur bei Nachrichten nach/von draußen gesetzt
+            for sp in ("fehler", "eigene", "autor"):      # die ersten nur bei Nachrichten nach/von draußen, autor nur in Gruppen
                 if sp not in spalten:
                     self._c.execute(f"ALTER TABLE nachricht ADD COLUMN {sp} TEXT")
+            if "ref" not in spalten:             # Gruppe: Zeile des Absenders
+                self._c.execute("ALTER TABLE nachricht ADD COLUMN ref INTEGER")
+            self._c.execute("CREATE INDEX IF NOT EXISTS nachricht_ref ON nachricht(ref) WHERE ref IS NOT NULL")
             if "umn" not in spalten:             # wie oft umnummeriert: am anderen Server gilt die spätere Nummer
                 self._c.execute("ALTER TABLE nachricht ADD COLUMN umn INTEGER NOT NULL DEFAULT 0")
             if "geaendert" not in [x["name"] for x in self._c.execute("PRAGMA table_info(loeschung)")]:
@@ -155,6 +181,69 @@ class Chat:
                 raise
             return _dict(r)
 
+    # ---- Gruppen ----
+    @staticmethod
+    def _gruppe_dict(r) -> dict:
+        return {"id": r["id"], "name": r["name"], "mitglieder": json.loads(r["mitglieder"])}
+
+    def gruppe(self, id_: str) -> dict | None:
+        with self._lock:
+            r = self._c.execute("SELECT * FROM gruppe WHERE id=?", (kennung(id_),)).fetchone()
+        return self._gruppe_dict(r) if r else None
+
+    def gruppen(self, nr: str = "") -> list:
+        """Alle Gruppen bzw. nur die, in denen diese Nummer Mitglied ist"""
+        n = praesenz.normal(nr)
+        with self._lock:
+            alle = [self._gruppe_dict(r) for r in self._c.execute("SELECT * FROM gruppe ORDER BY name COLLATE NOCASE, id")]
+        return [g for g in alle if not n or n in g["mitglieder"]]
+
+    def gruppe_speichern(self, id_: str, name: str, mitglieder: list) -> dict:
+        """id_ leer = neue Gruppe"""
+        t = " ".join(pruefe_text(name).split())
+        if len(t) > GRUPPE_NAME_MAX:
+            raise ChatFehler("Name der Gruppe zu lang (höchstens 60 Zeichen).")
+        m = [x for x in dict.fromkeys(praesenz.normal(x) for x in mitglieder) if x]
+        if len(m) > MITGLIEDER_MAX:
+            raise ChatFehler("Höchstens 50 Mitglieder je Gruppe.")
+        k = kennung(id_) if id_ else secrets.token_hex(6) + GRUPPE
+        with self._lock:
+            self._c.execute("INSERT OR REPLACE INTO gruppe(id,name,mitglieder,geaendert) VALUES(?,?,?,?)", (k, t, json.dumps(m), self.uhr()))
+            self._neuer_stand()
+        return {"id": k, "name": t, "mitglieder": m}
+
+    def senden_gruppe(self, von: str, gruppe: str, text: str, an: list) -> tuple[dict, list]:
+        """(Zeile des Absenders, je Empfänger seine Zeile)"""
+        t, v, g = pruefe_text(text), praesenz.normal(von), kennung(gruppe)
+        with self._lock:
+            self._c.execute("BEGIN IMMEDIATE")
+            try:
+                jetzt, aus, ref = self.uhr(), [], None
+                for vo, a, autor in [(v, g, None)] + [(g, praesenz.normal(x), v) for x in an]:
+                    cur = self._c.execute(
+                        "INSERT INTO nachricht(id,von_art,von,an_art,an,text,zeit,stand,autor,ref) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        (self._neue_id(), _art(vo), vo, _art(a), a, t, jetzt, self._neuer_stand(), autor, ref))
+                    ref = ref or cur.lastrowid
+                    aus.append(_dict(self._c.execute("SELECT * FROM nachricht WHERE id=?", (cur.lastrowid,)).fetchone()))
+                self._c.execute("COMMIT")
+            except BaseException:
+                self._c.execute("ROLLBACK")
+                raise
+        return aus[0], aus[1:]
+
+    def _nachziehen(self, refs) -> None:
+        """Zeile des Absenders: zugestellt bzw. gelesen, sobald es alle Mitglieder sind (in der Transaktion des Aufrufers)"""
+        for ref in {x for x in refs if x}:
+            r = self._c.execute("SELECT * FROM nachricht WHERE id=? AND an_art='grp'", (ref,)).fetchone()
+            s = self._c.execute("SELECT COUNT(*) AS n, COUNT(zugestellt) AS z, COUNT(gelesen) AS g, MAX(zugestellt) AS zt, "
+                                "MAX(gelesen) AS gt FROM nachricht WHERE ref=?", (ref,)).fetchone()
+            if not r or not s["n"]:
+                continue
+            z = r["zugestellt"] or (s["zt"] if s["z"] == s["n"] else None)
+            g = r["gelesen"] or (s["gt"] if s["g"] == s["n"] else None)
+            if (z, g) != (r["zugestellt"], r["gelesen"]):
+                self._c.execute("UPDATE nachricht SET zugestellt=?, gelesen=?, stand=? WHERE id=?", (z, g, self._neuer_stand(), ref))
+
     def abholen(self, nr: str, seit: int, grenze: int = 500, adressen: bool = True) -> dict:
         """adressen=False (ältere Apps): Unterhaltungen mit Adressen fehlen und gelten nicht als zugestellt"""
         nur_nr = "" if adressen else " AND von_art='nr' AND an_art='nr'"
@@ -165,7 +254,7 @@ class Chat:
             try:
                 jetzt = self.uhr()
                 offen = self._c.execute(
-                    "SELECT id, von FROM nachricht WHERE an=? AND zugestellt IS NULL" + nur_nr + " ORDER BY id",
+                    "SELECT id, COALESCE(autor,von) AS von, ref FROM nachricht WHERE an=? AND zugestellt IS NULL" + nur_nr + " ORDER BY id",
                     (n,)).fetchall()
                 absender = []
                 for r in offen:  # je Zeile eigener Stand, sonst zerreißen Seiten
@@ -173,6 +262,7 @@ class Chat:
                                     (jetzt, self._neuer_stand(), r["id"]))
                     if r["von"] not in absender:
                         absender.append(r["von"])
+                self._nachziehen(r["ref"] for r in offen)
                 zeilen = self._c.execute(
                     "SELECT * FROM nachricht WHERE (von=? OR an=?) AND stand>?" + nur_nr +
                     " AND NOT EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=? AND nachricht.id<=l.weg_bis "
@@ -194,11 +284,16 @@ class Chat:
         with self._lock:
             self._c.execute("BEGIN IMMEDIATE")
             try:
-                for r in self._c.execute("SELECT id FROM nachricht WHERE (von_art='nr' AND von=?) OR (an_art='nr' AND an=?) "
-                                         "ORDER BY id", (a, a)).fetchall():
+                for r in self._c.execute("SELECT id FROM nachricht WHERE (von_art='nr' AND von=?) OR (an_art='nr' AND an=?) OR autor=? "
+                                         "ORDER BY id", (a, a, a)).fetchall():
                     self._c.execute("UPDATE nachricht SET von=CASE WHEN von_art='nr' AND von=? THEN ? ELSE von END, "
-                                    "an=CASE WHEN an_art='nr' AND an=? THEN ? ELSE an END, umn=umn+1, stand=? WHERE id=?",
-                                    (a, n, a, n, self._neuer_stand(), r["id"]))
+                                    "an=CASE WHEN an_art='nr' AND an=? THEN ? ELSE an END, "
+                                    "autor=CASE WHEN autor=? THEN ? ELSE autor END, umn=umn+1, stand=? WHERE id=?",
+                                    (a, n, a, n, a, n, self._neuer_stand(), r["id"]))
+                for r in self._c.execute("SELECT * FROM gruppe").fetchall():
+                    if a in (m := json.loads(r["mitglieder"])):
+                        self._c.execute("UPDATE gruppe SET mitglieder=?, geaendert=? WHERE id=?",
+                                        (json.dumps(list(dict.fromkeys(n if x == a else x for x in m))), self.uhr(), r["id"]))
                 for spalte in ("nr", "mit"):
                     self._c.execute(f"UPDATE OR REPLACE loeschung SET {spalte}=? WHERE {spalte}=?", (n, a))
                 self._c.execute("COMMIT")
@@ -213,17 +308,18 @@ class Chat:
             try:
                 jetzt = self.uhr()
                 rows = self._c.execute(
-                    "SELECT id FROM nachricht WHERE an=? AND von=? AND id<=? AND gelesen IS NULL "
+                    "SELECT id, COALESCE(autor,von) AS von, ref FROM nachricht WHERE an=? AND von=? AND id<=? AND gelesen IS NULL "
                     "ORDER BY id", (n, m, int(bis_id))).fetchall()
                 for r in rows:
                     self._c.execute(
                         "UPDATE nachricht SET gelesen=?, zugestellt=COALESCE(zugestellt,?), stand=? "
                         "WHERE id=?", (jetzt, jetzt, self._neuer_stand(), r["id"]))
+                self._nachziehen(r["ref"] for r in rows)
                 self._c.execute("COMMIT")
             except BaseException:
                 self._c.execute("ROLLBACK")
                 raise
-            return [m] if rows else []
+            return list(dict.fromkeys(r["von"] for r in rows))
 
     # ---- Cisco Jabber (jabber_chat.py): jedes Gerät merkt sich die letzte Nachricht, die es bekommen hat ----
     def merker(self, name: str, nr: str, alt: str = "", verlauf: bool = False) -> int:
@@ -287,14 +383,16 @@ class Chat:
         with self._lock:
             self._c.execute("BEGIN IMMEDIATE")
             try:
-                absender = []
+                absender, refs = [], []
                 for i in ids:
-                    r = self._c.execute("SELECT von FROM nachricht WHERE id=? AND an=? AND zugestellt IS NULL", (int(i), n)).fetchone()
+                    r = self._c.execute("SELECT COALESCE(autor,von) AS von, ref FROM nachricht WHERE id=? AND an=? AND zugestellt IS NULL", (int(i), n)).fetchone()
                     if r:
                         self._c.execute("UPDATE nachricht SET zugestellt=?, stand=? WHERE id=?",
                                         (self.uhr(), self._neuer_stand(), int(i)))
+                        refs.append(r["ref"])
                         if r["von"] not in absender:
                             absender.append(r["von"])
+                self._nachziehen(refs)
                 if ids:
                     self._c.execute("UPDATE meta SET wert=MAX(wert,?) WHERE schluessel=?", (max(map(int, ids)), "jabber:" + name))
                 self._c.execute("COMMIT")
@@ -404,12 +502,12 @@ class Chat:
                 {r["mit"]: r["weg_bis"] for r in rows if r["weg_bis"]})
 
     def _weg_entfernen(self) -> None:
-        """Was beide Seiten endgültig gelöscht haben, braucht niemand mehr. Eine Adresse draußen löscht hier nie:
+        """Was beide Seiten endgültig gelöscht haben, braucht niemand mehr. Eine Adresse draußen und eine Gruppe löschen hier nie:
         dort genügt die eigene Nummer, außer die Nachricht wartet noch auf den Rand-Proxy."""
         self._c.execute(
             "DELETE FROM nachricht WHERE id NOT IN (SELECT id FROM ausgang) "
-            "AND (von_art='adr' OR EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=nachricht.von AND l.mit=nachricht.an AND nachricht.id<=l.weg_bis)) "
-            "AND (an_art='adr' OR EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=nachricht.an AND l.mit=nachricht.von AND nachricht.id<=l.weg_bis))")
+            "AND (von_art<>'nr' OR EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=nachricht.von AND l.mit=nachricht.an AND nachricht.id<=l.weg_bis)) "
+            "AND (an_art<>'nr' OR EXISTS(SELECT 1 FROM loeschung l WHERE l.nr=nachricht.an AND l.mit=nachricht.von AND nachricht.id<=l.weg_bis))")
 
     def aufraeumen(self, tage: int) -> int:
         with self._lock:
@@ -440,6 +538,7 @@ class Chat:
             return {"kennung": self.datei_kennung(), "stand": rows[-1]["stand"] if mehr else self._stand(), "mehr": mehr, "hoechste": r[0] if r else 0,
                     "nachrichten": [{k: x[k] for k in x.keys() if k != "stand"} for x in rows],
                     "loeschungen": [list(x) for x in self._c.execute("SELECT nr,mit,korb_bis,korb_zeit,weg_bis,geaendert FROM loeschung")],
+                    "gruppen": [list(x) for x in self._c.execute("SELECT id,name,mitglieder,geaendert FROM gruppe")],
                     "merker": {x[0]: x[1] for x in self._c.execute("SELECT schluessel,wert FROM meta WHERE schluessel LIKE 'jabber:%'")}}
 
     def datei_kennung(self) -> int:
@@ -454,7 +553,7 @@ class Chat:
 
     def uebernehmen(self, a: dict, haupt: bool, tage: int) -> tuple[set, bool]:
         """Auszug des anderen Servers einarbeiten: ganz oder gar nicht. Ergebnis: (betroffene Nummern, neue Nachricht nach draußen)"""
-        wer, hinaus = set(), False
+        wer, hinaus, refs = set(), False, []
         frueher = lambda x, y: min((z for z in (x, y) if z is not None), default=None)  # noqa: E731
         with self._lock:
             self._c.execute("BEGIN IMMEDIATE")
@@ -472,16 +571,18 @@ class Chat:
                         self._c.execute("UPDATE nachricht SET id=?, stand=? WHERE id=?", (nr, self._neuer_stand(), ich["id"]))
                         self._hoechste_id(nr)
                         self._c.execute("UPDATE ausgang SET id=? WHERE id=?", (nr, ich["id"]))
+                        for x in self._c.execute("SELECT id FROM nachricht WHERE ref=?", (ich["id"],)).fetchall() if ich["an_art"] == "grp" else ():
+                            self._c.execute("UPDATE nachricht SET ref=?, stand=? WHERE id=?", (nr, self._neuer_stand(), x["id"]))
                         wer |= {ich["von"], ich["an"]}
                         ich = None
                     if not ich:
                         if n["zeit"] < self.uhr() - tage * 86400:
                             continue
                         self._c.execute(
-                            "INSERT INTO nachricht(id,von_art,von,an_art,an,text,zeit,zugestellt,gelesen,fehler,eigene,umn,stand) "
-                            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            "INSERT INTO nachricht(id,von_art,von,an_art,an,text,zeit,zugestellt,gelesen,fehler,eigene,umn,stand,autor,ref) "
+                            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (int(n["id"]), _art(n["von"]), n["von"], _art(n["an"]), n["an"], n["text"], n["zeit"], n["zugestellt"],
-                             n["gelesen"], n["fehler"], n["eigene"], int(n["umn"]), self._neuer_stand()))
+                             n["gelesen"], n["fehler"], n["eigene"], int(n["umn"]), self._neuer_stand(), n.get("autor"), n.get("ref")))
                         neu += 1
                         if haupt and n["wartet"]:
                             self._c.execute("INSERT OR IGNORE INTO ausgang(id) VALUES(?)", (int(n["id"]),))
@@ -491,11 +592,22 @@ class Chat:
                     z = frueher(ich["zugestellt"], n["zugestellt"])
                     g = frueher(ich["gelesen"], n["gelesen"])
                     x = n if int(n["umn"]) > ich["umn"] else ich
-                    werte = (z, g, None if z else ich["fehler"] or n["fehler"], ich["eigene"] or n["eigene"], x["von"], x["an"], x["umn"])
-                    if werte != tuple(ich[k] for k in ("zugestellt", "gelesen", "fehler", "eigene", "von", "an", "umn")):
-                        self._c.execute("UPDATE nachricht SET zugestellt=?,gelesen=?,fehler=?,eigene=?,von=?,an=?,umn=?,stand=? WHERE id=?",
+                    autor = (n.get("autor") if x is n else ich["autor"]) or ich["autor"] or n.get("autor")
+                    ref = ich["ref"] if haupt or not n.get("ref") else n["ref"]
+                    werte = (z, g, None if z else ich["fehler"] or n["fehler"], ich["eigene"] or n["eigene"], x["von"], x["an"], x["umn"], autor, ref)
+                    if werte != tuple(ich[k] for k in ("zugestellt", "gelesen", "fehler", "eigene", "von", "an", "umn", "autor", "ref")):
+                        self._c.execute("UPDATE nachricht SET zugestellt=?,gelesen=?,fehler=?,eigene=?,von=?,an=?,umn=?,autor=?,ref=?,stand=? WHERE id=?",
                                         (*werte, self._neuer_stand(), ich["id"]))
-                        wer |= {x["von"], x["an"]}
+                        wer |= {x["von"], x["an"]} | ({autor} if autor else set())
+                        refs.append(ref)
+                self._nachziehen(refs)
+                for id_, name, mitglieder, wann in a.get("gruppen", []):
+                    ich = self._c.execute("SELECT * FROM gruppe WHERE id=?", (id_,)).fetchone()
+                    if ich and (wann < ich["geaendert"] or wann == ich["geaendert"] and (haupt or (name, mitglieder) == (ich["name"], ich["mitglieder"]))):
+                        continue
+                    self._c.execute("INSERT OR REPLACE INTO gruppe(id,name,mitglieder,geaendert) VALUES(?,?,?,?)", (id_, name, mitglieder, wann))
+                    self._neuer_stand()
+                    wer |= set(json.loads(mitglieder)) | set(json.loads(ich["mitglieder"]) if ich else ())
                 for nr, mit, korb, korb_zeit, weg, wann in a["loeschungen"]:
                     ich = self._c.execute("SELECT * FROM loeschung WHERE nr=? AND mit=?", (nr, mit)).fetchone()
                     alt = (ich["korb_bis"], ich["korb_zeit"], ich["weg_bis"], ich["geaendert"]) if ich else None
@@ -519,4 +631,4 @@ class Chat:
             except BaseException:
                 self._c.execute("ROLLBACK")
                 raise
-        return {x for x in wer if not ist_adresse(x)}, hinaus
+        return {x for x in wer if ist_nummer(x)}, hinaus

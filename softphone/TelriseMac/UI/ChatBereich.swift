@@ -5,6 +5,7 @@ struct ChatBereich: View {
     @ObservedObject private var chat = ChatModell.shared
     @State private var neu = false
     @State private var papierkorb = false
+    @State private var gruppeNeu = false
 
     /// Aus Kollegenliste oder Anrufliste direkt in die Unterhaltung springen
     @MainActor static func oeffnen(_ nummer: String) {
@@ -17,7 +18,9 @@ struct ChatBereich: View {
             if let nr = chat.offen {
                 UnterhaltungAnsicht(nummer: nr)
             } else if neu {
-                ZielAuswahl(zurueck: { neu = false })
+                ZielAuswahl(zurueck: { neu = false }, gruppe: { neu = false; gruppeNeu = true })
+            } else if gruppeNeu {
+                GruppeAnsicht(gruppe: nil) { id in gruppeNeu = false; if let id { chat.offen = id } }
             } else if papierkorb {
                 PapierkorbAnsicht(zurueck: { papierkorb = false })
             } else {
@@ -68,7 +71,7 @@ private struct UnterhaltungZeile: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(u.anzeigename).lineLimit(1).fontWeight(u.ungelesen > 0 ? .semibold : .regular)
-                    Text(u.letzte.text).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(ChatModell.shared.vorschau(u.letzte)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Text(zeit(u.letzte.datum)).font(.caption).foregroundStyle(.secondary)
@@ -118,7 +121,7 @@ private struct PapierkorbAnsicht: View {
                             HStack(spacing: 8) {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(u.anzeigename).lineLimit(1)
-                                    Text(u.letzte.text).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(ChatModell.shared.vorschau(u.letzte)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 4)
                                 Button("Wiederherstellen") { chat.loeschen(u.nummer, .zurueck) }
@@ -142,12 +145,17 @@ private struct PapierkorbAnsicht: View {
 private struct ZielAuswahl: View {
     @ObservedObject private var chat = ChatModell.shared
     let zurueck: () -> Void
+    let gruppe: () -> Void
 
     var body: some View {
         VStack(spacing: 4) {
             HStack {
                 Button { zurueck() } label: { Label("Zurück", systemImage: "chevron.left") }
                     .buttonStyle(.borderless).font(.caption)
+                if chat.gruppen != nil, !chat.ziele.isEmpty {
+                    Button { gruppe() } label: { Label("Neue Gruppe", systemImage: "person.2") }
+                        .buttonStyle(.borderless).font(.caption)
+                }
                 Spacer()
                 Text("Neue Nachricht an …").font(.caption).foregroundStyle(.secondary)
             }
@@ -158,6 +166,17 @@ private struct ZielAuswahl: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
+                        ForEach(chat.gruppen ?? []) { g in
+                            Button { zurueck(); chat.offen = g.id } label: {
+                                HStack {
+                                    Label(g.name, systemImage: "person.2").lineLimit(1)
+                                    Spacer()
+                                    Text(chat.anzeige(von: g.id)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 14).frame(height: 32).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
                         ForEach(chat.ziele) { z in
                             Button { zurueck(); chat.offen = z.nummer } label: {
                                 HStack {
@@ -208,6 +227,7 @@ private struct UnterhaltungAnsicht: View {
     let nummer: String
     @ObservedObject private var chat = ChatModell.shared
     @State private var text = ""
+    @State private var bearbeiten = false
     @FocusState private var fokus: Bool
 
     private var verlauf: [ChatNachricht] { chat.nachrichten(mit: nummer) }
@@ -216,7 +236,16 @@ private struct UnterhaltungAnsicht: View {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && laenge <= ChatModell.maxZeichen && !chat.sendet
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if bearbeiten, let g = chat.gruppe(nummer) {
+            GruppeAnsicht(gruppe: g) { id in
+                bearbeiten = false
+                if id == nil, chat.gruppe(nummer) == nil { chat.offen = nil }
+            }
+        } else { verlaufAnsicht }
+    }
+
+    private var verlaufAnsicht: some View {
         VStack(spacing: 6) {
             HStack {
                 Button { chat.offen = nil } label: { Label("Zurück", systemImage: "chevron.left") }
@@ -225,6 +254,10 @@ private struct UnterhaltungAnsicht: View {
                 let n = chat.name(von: nummer)
                 let r = chat.anzeige(von: nummer)
                 Text(n.isEmpty ? r : "\(n) · \(r)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if chat.gruppe(nummer) != nil {
+                    Button { bearbeiten = true } label: { Image(systemName: "person.2") }
+                        .buttonStyle(.borderless).font(.caption).help("Gruppe bearbeiten").accessibilityLabel("Gruppe bearbeiten")
+                }
             }
             .padding(.horizontal, 14)
             ScrollViewReader { proxy in
@@ -259,7 +292,7 @@ private struct UnterhaltungAnsicht: View {
             if chat.aktiv { chat.gelesen(mit: nummer) }
             fokus = true
         }
-        .onDisappear { if chat.offen == nummer { chat.offen = nil } }
+        .onDisappear { if !bearbeiten, chat.offen == nummer { chat.offen = nil } }
         // Neue Nachrichten der offenen Unterhaltung sofort als gelesen melden
         .onChange(of: verlauf.filter { $0.von == nummer && $0.gelesen == nil }.count) { _, n in
             if n > 0, chat.aktiv { chat.gelesen(mit: nummer) }
@@ -275,6 +308,72 @@ private struct UnterhaltungAnsicht: View {
     }
 }
 
+/// Gruppe anlegen (`gruppe` nil) oder ändern: Name, Mitglieder, verlassen. `fertig` bekommt die Kennung der gespeicherten
+/// Gruppe, nil bei Zurück und nach dem Verlassen.
+private struct GruppeAnsicht: View {
+    @ObservedObject private var chat = ChatModell.shared
+    let gruppe: ChatGruppe?
+    let fertig: (String?) -> Void
+    @State private var name: String
+    @State private var dabei: Set<String>
+    /// Zweiter Klick bestätigt das Verlassen
+    @State private var sicher = false
+    @State private var laeuft = false
+
+    init(gruppe: ChatGruppe?, fertig: @escaping (String?) -> Void) {
+        self.gruppe = gruppe
+        self.fertig = fertig
+        _name = State(initialValue: gruppe?.name ?? "")
+        _dabei = State(initialValue: Set(gruppe?.mitglieder ?? []))
+    }
+
+    private var wahl: [(nummer: String, name: String)] { chat.auswahl(fuer: gruppe) }
+    private var mitglieder: Set<String> { dabei.intersection(wahl.map(\.nummer)) }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Button { fertig(nil) } label: { Label("Zurück", systemImage: "chevron.left") }
+                    .buttonStyle(.borderless).font(.caption)
+                Spacer()
+                if let g = gruppe {
+                    Button(sicher ? "Wirklich verlassen?" : "Gruppe verlassen") {
+                        guard sicher else { sicher = true; return }
+                        Task { @MainActor in if await chat.gruppeVerlassen(g.id) { fertig(nil) } }
+                    }
+                    .buttonStyle(.borderless).font(.caption).foregroundStyle(.red)
+                }
+            }
+            .padding(.horizontal, 14)
+            HStack(spacing: 6) {
+                TextField("Name der Gruppe", text: $name).textFieldStyle(.roundedBorder)
+                Button("Speichern") {
+                    laeuft = true
+                    Task { @MainActor in
+                        if let id = await chat.gruppeSpeichern(id: gruppe?.id, name: name, mitglieder: mitglieder) { fertig(id) }
+                        laeuft = false
+                    }
+                }
+                .disabled(laeuft || mitglieder.isEmpty || name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .padding(.horizontal, 14)
+            if let f = chat.gruppenFehler { Text(f).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 14) }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(wahl, id: \.nummer) { z in
+                        Toggle(z.name, isOn: Binding(get: { dabei.contains(z.nummer) },
+                                                     set: { if $0 { dabei.insert(z.nummer) } else { dabei.remove(z.nummer) } }))
+                            .toggleStyle(.checkbox).lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 14)
+            }
+            .frame(height: 180)
+        }
+        .onAppear { chat.gruppenFehler = nil }
+    }
+}
+
 private struct Blase: View {
     let m: ChatNachricht
     let eigene: Bool
@@ -283,6 +382,7 @@ private struct Blase: View {
         HStack {
             if eigene { Spacer(minLength: 40) }
             VStack(alignment: eigene ? .trailing : .leading, spacing: 1) {
+                if let a = m.autor { Text(ChatModell.shared.titel(von: a)).font(.caption2).foregroundStyle(.secondary) }
                 Text(m.text).textSelection(.enabled)
                     .padding(.horizontal, 8).padding(.vertical, 5)
                     .background(RoundedRectangle(cornerRadius: 10).fill(eigene ? Color.blue.opacity(0.25) : Color.primary.opacity(0.1)))

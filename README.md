@@ -27,7 +27,7 @@ Linux-Server und wird vollständig über die Weboberfläche eingerichtet, auf De
 - **KI-Empfang:** nimmt Anrufe an, fragt nach dem gewünschten Gesprächspartner und stellt durch.
 - **KI-Assistent:** nimmt die Anrufe einer Person mit eigener Begrüßung an, verbindet, leitet ans Handy weiter oder nimmt eine Nachricht an. Auf Wunsch verbindet er auch zu weiteren Personen, z. B. vom Chef zum Sekretariat.
 - **Assistenz (Chef und Sekretariat):** Personen, der KI-Assistent oder beide nehmen Anrufe für einen Anschluss an, ausgewählte Nummern kommen direkt durch.
-- **Besetztanzeige** und **Chat** in den Apps, Kalender (ICS/CalDAV) als „im Termin“.
+- **Besetztanzeige** und **Chat** (auch in Gruppen) in den Apps, Kalender (ICS/CalDAV) als „im Termin“.
 - **Adressen** (`name@domain`): Anrufe zu und von anderen SIP-Domains mit Regeln, welche Domains erlaubt sind; Chat mit
   fremden XMPP-Adressen über den Proxy am Rand.
 - **Cisco-Tischtelefone** (88xx, 69xx, ATA): Bereitstellung per TFTP/HTTP, Firmware, Sprache, Templates, Softkeys,

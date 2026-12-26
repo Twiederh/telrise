@@ -1,4 +1,5 @@
 **Neu seit Build 1249:**
+- Gruppen in den Nachrichten: mit mehreren Kollegen schreiben, anlegen über „Neue Nachricht“ (die Anlage braucht den Stand vom 26. Dezember)
 - Bildschirm teilen: Auf dem geteilten Bild markieren mit Stift, Textmarker, Pfeil und Rahmen, dauerhaft oder für einige Sekunden; der Mauszeiger lässt sich für die Gegenseite hervorheben. Beim Teilen eines Fensters ist der Mauszeiger jetzt auch zu sehen
 - Bildschirm teilen: Beim Markieren bleibt der Mauszeiger wie sonst (Pfeil, für die Gegenseite der gelbe Kreis) statt Fadenkreuz und Punkt
 - Bildschirm teilen: Das ausgewählte Fenster kommt jetzt in den Vordergrund, auch wenn es minimiert war

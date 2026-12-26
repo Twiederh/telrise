@@ -52,7 +52,7 @@ def adresse(roh) -> str:
         if not at or not RE_LOCAL.match(local):
             raise ValueError
         dom = domainregel.normalisieren(dom)
-        if dom.startswith("*."):
+        if dom.startswith("*.") or chat.ist_gruppe(f"{local}@{dom}"):
             raise ValueError
     except ValueError:
         raise chat.ChatFehler("Keine gültige Adresse (name@domain).") from None

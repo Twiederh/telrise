@@ -179,7 +179,7 @@ private struct UnterhaltungZeile: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(u.anzeigename).lineLimit(1).fontWeight(u.ungelesen > 0 ? .semibold : .regular)
-                Text(u.letzte.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(ChatModell.shared.vorschau(u.letzte)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             Text(kurzeZeit(u.letzte.datum)).font(.caption).foregroundStyle(.secondary)
@@ -246,6 +246,21 @@ private struct ZielAuswahl: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
+                        if chat.gruppen != nil, !chat.ziele.isEmpty {
+                            NavigationLink { GruppeAnsicht(gruppe: nil) { if let id = $0 { gewaehlt(id) } } } label: {
+                                Label("Neue Gruppe", systemImage: "person.2")
+                            }
+                        }
+                        ForEach(chat.gruppen ?? []) { g in
+                            Button { gewaehlt(g.id) } label: {
+                                HStack {
+                                    Label(g.name, systemImage: "person.2").lineLimit(1)
+                                    Spacer()
+                                    Text(chat.anzeige(von: g.id)).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .foregroundStyle(.primary)
+                        }
                         AdressEingabe(gewaehlt: gewaehlt)
                         ForEach(chat.ziele) { z in
                             Button { gewaehlt(z.nummer) } label: {
@@ -303,6 +318,7 @@ private struct UnterhaltungAnsicht: View {
     let aktiv: Bool
     @ObservedObject private var chat = ChatModell.shared
     @State private var text = ""
+    @State private var bearbeiten = false
 
     private var verlauf: [ChatNachricht] { chat.nachrichten(mit: nummer) }
     private var ungelesen: Int { verlauf.filter { $0.von == nummer && $0.gelesen == nil }.count }
@@ -350,7 +366,22 @@ private struct UnterhaltungAnsicht: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { anrufen() } label: { Image(systemName: "phone.fill") }.accessibilityLabel("Anrufen")
+                if ChatModell.istGruppe(nummer) {
+                    if chat.gruppe(nummer) != nil {
+                        Button { bearbeiten = true } label: { Image(systemName: "person.2") }.accessibilityLabel("Gruppe bearbeiten")
+                    }
+                } else {
+                    Button { anrufen() } label: { Image(systemName: "phone.fill") }.accessibilityLabel("Anrufen")
+                }
+            }
+        }
+        .sheet(isPresented: $bearbeiten) {
+            NavigationStack {
+                GruppeAnsicht(gruppe: chat.gruppe(nummer)) { id in
+                    bearbeiten = false
+                    if id == nil { chat.offen = nil }
+                }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { bearbeiten = false } } }
             }
         }
         .onAppear { if aktiv { chat.gelesen(mit: nummer) } }
@@ -379,6 +410,78 @@ private struct UnterhaltungAnsicht: View {
     }
 }
 
+/// Gruppe anlegen (`gruppe` nil) oder ändern: Name, Mitglieder, verlassen. `fertig` bekommt die Kennung der gespeicherten
+/// Gruppe, nil nach dem Verlassen.
+private struct GruppeAnsicht: View {
+    @ObservedObject private var chat = ChatModell.shared
+    let gruppe: ChatGruppe?
+    let fertig: (String?) -> Void
+    @State private var name: String
+    @State private var dabei: Set<String>
+    @State private var verlassen = false
+    @State private var laeuft = false
+
+    init(gruppe: ChatGruppe?, fertig: @escaping (String?) -> Void) {
+        self.gruppe = gruppe
+        self.fertig = fertig
+        _name = State(initialValue: gruppe?.name ?? "")
+        _dabei = State(initialValue: Set(gruppe?.mitglieder ?? []))
+    }
+
+    private var wahl: [(nummer: String, name: String)] { chat.auswahl(fuer: gruppe) }
+    private var mitglieder: Set<String> { dabei.intersection(wahl.map(\.nummer)) }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Name der Gruppe", text: $name)
+            } footer: {
+                if let f = chat.gruppenFehler { Text(f).foregroundStyle(.red) }
+            }
+            Section("Mitglieder") {
+                ForEach(wahl, id: \.nummer) { z in
+                    Button {
+                        if dabei.contains(z.nummer) { dabei.remove(z.nummer) } else { dabei.insert(z.nummer) }
+                    } label: {
+                        HStack {
+                            Text(z.name).lineLimit(1)
+                            Spacer()
+                            if dabei.contains(z.nummer) { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                    .accessibilityAddTraits(dabei.contains(z.nummer) ? .isSelected : [])
+                }
+            }
+            if gruppe != nil {
+                Section { Button("Gruppe verlassen", role: .destructive) { verlassen = true } }
+            }
+        }
+        .navigationTitle(gruppe == nil ? "Neue Gruppe" : "Gruppe")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Speichern") {
+                    laeuft = true
+                    Task { @MainActor in
+                        if let id = await chat.gruppeSpeichern(id: gruppe?.id, name: name, mitglieder: mitglieder) { fertig(id) }
+                        laeuft = false
+                    }
+                }
+                .disabled(laeuft || mitglieder.isEmpty || name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .alert("Gruppe verlassen?", isPresented: $verlassen) {
+            Button("Verlassen", role: .destructive) {
+                guard let g = gruppe else { return }
+                Task { @MainActor in if await chat.gruppeVerlassen(g.id) { fertig(nil) } }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { Text("Du bekommst danach keine Nachrichten dieser Gruppe mehr.") }
+        .onAppear { chat.gruppenFehler = nil }
+    }
+}
+
 private struct Blase: View {
     let m: ChatNachricht
     let eigene: Bool
@@ -387,6 +490,7 @@ private struct Blase: View {
         HStack {
             if eigene { Spacer(minLength: 50) }
             VStack(alignment: eigene ? .trailing : .leading, spacing: 1) {
+                if let a = m.autor { Text(ChatModell.shared.titel(von: a)).font(.caption2).foregroundStyle(.secondary) }
                 Text(m.text).textSelection(.enabled)
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(RoundedRectangle(cornerRadius: 12).fill(eigene ? Color.blue.opacity(0.25) : Color.primary.opacity(0.1)))

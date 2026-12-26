@@ -361,7 +361,7 @@ HttpResult SetUmleitung(const std::string &feld, const std::string &wert)
 HttpResult Chat(long long seit)
 {
 	return Get("/client/v1/chat", { { "ext", SettingsCopy().extensionNumber }, { "seit", std::to_string(seit) },
-	                                 { "adressen", "1" } });
+	                                 { "adressen", "1" }, { "gruppen", "1" } });
 }
 
 HttpResult ChatSenden(const std::string &an, const std::string &text)
@@ -378,6 +378,16 @@ HttpResult ChatGelesen(const std::string &mit, long long bis)
 HttpResult ChatLoeschen(const std::string &mit, const std::string &aktion, long long bis)
 {
 	return Post("/client/v1/chat/loeschen", chat::LoeschenJson(SettingsCopy().extensionNumber, mit, aktion, bis));
+}
+
+HttpResult ChatGruppe(const std::string &id, const std::string &name, const std::vector<std::string> &mitglieder)
+{
+	return Post("/client/v1/chat/gruppe", chat::GruppeJson(SettingsCopy().extensionNumber, id, name, mitglieder));
+}
+
+HttpResult ChatGruppeVerlassen(const std::string &id)
+{
+	return Post("/client/v1/chat/gruppe", chat::VerlassenJson(SettingsCopy().extensionNumber, id));
 }
 
 HttpResult ChatZiele()

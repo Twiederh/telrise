@@ -5,7 +5,9 @@ Long-Polls und nie in eine Fehlermeldung. Protokoll nur: `Chat: <von> -> <an> (<
 
 Nummern gelten überall normalisiert (`praesenz.normal`, letzte 8 Ziffern): in den Nachrichten, in `namen`, in
 `ziele[].nummer` und im Feld `ich` (eigene Nummer); die Apps vergleichen nur diese Form. Teilnehmer draußen
-(XMPP über den Rand-Proxy, xmpp.py) heißen `name@domain`; nur Apps, die `adressen=1` mitschicken, sehen sie."""
+(XMPP über den Rand-Proxy, xmpp.py) heißen `name@domain`; nur Apps, die `adressen=1` mitschicken, sehen sie.
+Gruppen (chat.py) sehen für solche Apps aus wie eine Adresse. Kennt die App Gruppen (`gruppen=1`), nennt `autor`, wer
+geschrieben hat, sonst steht der Name vor dem Text."""
 import hashlib
 import threading
 import time
@@ -125,9 +127,10 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
         return _fehler(str(e))
 
     # ---- Push ----
-    def push(von: str, nachricht: dict) -> None:
+    def push(von: str, nachricht: dict, gruppe: str = "") -> None:
         """Alert-Push an die App-Geräte der Empfängernummer (nur neue Nachricht).
-        Eine Adresse als Absender verlässt die Installation nur mit eigenem Schlüssel."""
+        Eine Adresse als Absender verlässt die Installation nur mit eigenem Schlüssel.
+        gruppe: Name der Gruppe, `von` ist dann deren Kennung (eine Zufallszahl)"""
         faden = "chat-" + (hashlib.sha256(von.encode()).hexdigest()[:12] if chat.ist_adresse(von) else von)
 
         def absender(eigen: bool) -> str:
@@ -135,11 +138,15 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
 
         an = nachricht["an"]
         namen = anschluesse()
+        inhalt = nachricht["text"]
+        if gruppe:
+            inhalt = f"{namen.get(nachricht['autor']) or nachricht['autor']}: {inhalt}"
+            namen[von] = gruppe
         eigener_schluessel = einrichtung.apns_da(data)
         passiv_zustand = app.config["PRAESENZ"].zustand(an)[0] in BESETZT
         aus = signed_off()
         if eigener_schluessel:
-            t = nachricht["text"]
+            t = inhalt
             title = namen.get(von) or von
             body = t if len(t) <= PUSH_KUERZEL else t[:PUSH_KUERZEL] + "…"
         else:
@@ -152,7 +159,7 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
             leise = passiv_zustand or name.lower() in aus
             fcm = (v.get("fcm") or {}).get("token")
             if fcm and queue_fcm:
-                t = nachricht["text"]
+                t = inhalt
                 queue_fcm(fcm, {"type": "chat", "von": absender(fcm_eigen), "id": nachricht["id"],
                                 "title": (namen.get(von) or von) if fcm_eigen else "Neue Nachricht",
                                 "body": (t if len(t) <= PUSH_KUERZEL else t[:PUSH_KUERZEL] + "…")
@@ -192,6 +199,32 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
         x = app.config.get("XMPP")
         return x if x and x.an() else None
 
+    def meine_gruppe(ext: str, id_) -> dict:
+        g = c.gruppe(id_)
+        if not g:
+            raise chat.ChatFehler("Diese Gruppe gibt es nicht.")
+        if ext not in g["mitglieder"]:
+            raise chat.ChatFehler("Du bist nicht Mitglied dieser Gruppe.")
+        return g
+
+    def senden_gruppe(ext: str, an: str, text) -> dict:
+        g = meine_gruppe(ext, an)
+        if not isinstance(text, str):
+            raise chat.ChatFehler("Text fehlt.")
+        da = anschluesse()
+        wer = [n for n in g["mitglieder"] if n != ext and n in da and chat_geraete(n)]
+        if not wer:
+            raise chat.ChatFehler("Kein anderes Mitglied dieser Gruppe hat eine App.")
+        m, zeilen = c.senden_gruppe(ext, an, text, wer)
+        print(f"Chat: {ext} -> Gruppe mit {len(wer)} Empfängern ({len(m['text'])} Zeichen)", flush=True)
+        ereignis([*wer, ext])
+        for z in zeilen:
+            try:
+                push(an, z, g["name"])
+            except Exception as e:  # noqa: BLE001 - die Nachricht ist gespeichert
+                print(f"Chat: Push an {z['an']} gescheitert: {type(e).__name__}", flush=True)
+        return m
+
     def senden(ext: str, an, text, schluessel: str) -> dict:
         """Prüfen, speichern, melden: für die Apps und für Jabber. ext = normalisierte Nummer des Absenders,
         schluessel = Gerät für die Ratenbegrenzung. ChatFehler nennt den Grund."""
@@ -204,6 +237,8 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
                 raise ZuViele(max(1, int(60 - (jetzt - q[0])) + 1))
             q.append(jetzt)
         an, absender = chat.kennung(an), ""
+        if chat.ist_gruppe(an):
+            return senden_gruppe(ext, an, text)
         if chat.ist_adresse(an):
             x = xmpp_web()
             if not x:
@@ -250,15 +285,24 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
             seit = 0
         a = c.abholen(ext, max(seit, 0), adressen=request.args.get("adressen") == "1")
         if a["zugestellt_an"]:
-            ereignis([n for n in a["zugestellt_an"] if not chat.ist_adresse(n)])
+            ereignis([n for n in a["zugestellt_an"] if chat.ist_nummer(n)])
         namen = anschluesse()
-        vor = {n for m in a["nachrichten"] for n in (m["von"], m["an"])}
+        meine = c.gruppen(ext) if request.args.get("adressen") == "1" else []
+        vor = {n for m in a["nachrichten"] for n in (m["von"], m["an"], m.get("autor"))} | {n for g in meine for n in g["mitglieder"]}
+        if request.args.get("gruppen") != "1":
+            for m in a["nachrichten"]:
+                if "autor" in m:
+                    m["text"] = f"{namen.get(m['autor']) or m['autor']}: {m['text']}"
+        if any(chat.ist_gruppe(n) for n in vor) or meine:        # auch verlassene Gruppen, deren Verlauf noch da ist
+            for g in c.gruppen():
+                namen[g["id"]] = g["name"]
+            vor |= {g["id"] for g in meine}
         korb, weg = c.loeschungen(ext)
         if request.args.get("adressen") != "1":      # ältere Apps kennen keine Adressen
-            korb, weg = ({k: v for k, v in x.items() if not chat.ist_adresse(k)} for x in (korb, weg))
+            korb, weg = ({k: v for k, v in x.items() if chat.ist_nummer(k)} for x in (korb, weg))
         return jsonify(ok=True, ich=ext, stand=a["stand"], nachrichten=a["nachrichten"], mehr=a["mehr"],
-                       papierkorb=korb, weg=weg,
-                       namen={n: namen[n] for n in sorted(vor) if n in namen})
+                       papierkorb=korb, weg=weg, gruppen=meine,
+                       namen={n: namen[n] for n in sorted(vor - {None}) if n in namen})
 
     @app.post("/client/v1/chat")
     def chat_senden():
@@ -292,7 +336,7 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
             raise chat.ChatFehler("bis ungültig.")
         geaendert = c.gelesen(ext, mit, bis)
         if geaendert:
-            ereignis([n for n in geaendert if not chat.ist_adresse(n)] + [ext])
+            ereignis([n for n in geaendert if chat.ist_nummer(n)] + [ext])
         return jsonify(ok=True, stand=c.stand)
 
     @app.post("/client/v1/chat/loeschen")
@@ -311,6 +355,39 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
         stand = c.loeschen(ext, mit, str(d.get("aktion") or ""), bis)
         ereignis([ext])
         return jsonify(ok=True, stand=stand)
+
+    @app.post("/client/v1/chat/gruppe")
+    def chat_gruppe():
+        """Gruppe anlegen (ohne id), ändern oder verlassen. Jedes Mitglied darf ändern."""
+        if (r := aus_antwort()):
+            return r
+        d = request.get_json(force=True, silent=True)
+        if not isinstance(d, dict):
+            raise chat.ChatFehler("Ungültige Anfrage.")
+        ext = ext_arg(d)
+        alt = meine_gruppe(ext, d["id"]) if d.get("id") else None
+        if d.get("verlassen") is True:
+            if not alt:
+                raise chat.ChatFehler("Diese Gruppe gibt es nicht.")
+            name, mitglieder = alt["name"], [n for n in alt["mitglieder"] if n != ext]
+        else:
+            name, roh = d.get("name", alt["name"] if alt else ""), d.get("mitglieder", alt["mitglieder"] if alt else [])
+            if not isinstance(name, str) or not name.strip():
+                raise chat.ChatFehler("Name der Gruppe fehlt.")
+            if not isinstance(roh, list):
+                raise chat.ChatFehler("Ungültige Anfrage.")
+            mitglieder = list(dict.fromkeys([ext, *(praesenz.normal(str(n)) for n in roh)]))
+            da = anschluesse()
+            if any(n not in da or not chat_geraete(n) for n in mitglieder if n != ext and n not in (alt["mitglieder"] if alt else ())):
+                raise chat.ChatFehler("Mitglieder können nur interne Anschlüsse mit App sein.")
+            if len(mitglieder) < 2:
+                raise chat.ChatFehler("Mindestens ein weiteres Mitglied auswählen.")
+            if not alt and len(c.gruppen(ext)) >= chat.GRUPPEN_MAX:
+                raise chat.ChatFehler("Höchstens 100 Gruppen je Anschluss.")
+        g = c.gruppe_speichern(alt["id"] if alt else "", name, mitglieder)
+        print(f"Chat: {ext} hat eine Gruppe {'geändert' if alt else 'angelegt'} ({len(g['mitglieder'])} Mitglieder)", flush=True)
+        ereignis([*g["mitglieder"], *(alt["mitglieder"] if alt else ()), ext])
+        return jsonify(ok=True, gruppe=g)
 
     @app.get("/client/v1/chat/ziele")
     def chat_ziele():

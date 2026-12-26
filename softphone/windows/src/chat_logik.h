@@ -21,6 +21,13 @@ constexpr int kMaxZeichen = 2000;
 // Adressen draußen (name@domain) bleiben ganz, klein geschrieben und ohne Schema und Ressource.
 inline bool IstAdresse(const std::string &nr) { return nr.find('@') != std::string::npos; }
 
+// Gruppe aus internen Anschlüssen: Kennung wie eine Adresse, steht in den Nachrichten an der Stelle der Nummer
+inline bool IstGruppe(const std::string &nr)
+{
+	const std::string e = "@gruppe.telrise";
+	return nr.size() > e.size() && nr.compare(nr.size() - e.size(), e.size(), e) == 0;
+}
+
 inline std::string Normal(const std::string &nr)
 {
 	if (IstAdresse(nr)) {
@@ -59,6 +66,7 @@ struct Nachricht {
 	double zeit = 0;
 	bool zugestellt = false, gelesen = false;   // Zeitstempel vorhanden
 	std::string fehler;   // Grund, warum die Nachricht nicht ankam (nur bei Adressen draußen)
+	std::string autor;    // wer in einer Gruppe geschrieben hat (von ist dann die Gruppe)
 };
 
 enum class Status { Gesendet, Zugestellt, Gelesen, Fehler };
@@ -79,7 +87,14 @@ inline std::string StatusMarke(Status s)   // UTF-8
 	}
 }
 
+struct Gruppe {
+	std::string id, name;
+	std::vector<std::string> mitglieder;   // normalisierte Nummern, auch die eigene
+};
+
 struct Seite {
+	bool kannGruppen = false;              // Feld „gruppen“ da (telrise ab 26.12.2026)
+	std::vector<Gruppe> gruppen;           // die eigenen, immer vollständig
 	std::string ich;   // eigene Nummer laut Server (normalisiert), leer bei älterem telrise
 	long long stand = 0;
 	bool mehr = false;
@@ -152,7 +167,19 @@ inline Nachricht ParseNachricht(const Json &e)
 	m.zugestellt = e["zugestellt"].type == Json::Number;
 	m.gelesen = e["gelesen"].type == Json::Number;
 	m.fehler = e["fehler"].type == Json::String ? e["fehler"].s() : "";
+	m.autor = e["autor"].type == Json::String ? Normal(e["autor"].s()) : "";
 	return m;
+}
+
+inline Gruppe ParseGruppe(const Json &e)
+{
+	Gruppe g;
+	g.id = Normal(e["id"].s());
+	g.name = e["name"].s();
+	if (e["mitglieder"].type == Json::Array)
+		for (const Json &m : e["mitglieder"].arr)
+			g.mitglieder.push_back(Normal(m.s()));
+	return g;
 }
 
 // false, wenn die Antwort keine Chat-Antwort ist (kein Objekt, ohne stand oder nachrichten)
@@ -173,6 +200,10 @@ inline bool ParseSeite(const std::string &text, Seite &out)
 	if (j["namen"].type == Json::Object)
 		for (const auto &kv : j["namen"].obj)
 			s.namen[Normal(kv.first)] = kv.second.s();
+	s.kannGruppen = j["gruppen"].type == Json::Array;
+	if (s.kannGruppen)
+		for (const Json &e : j["gruppen"].arr)
+			s.gruppen.push_back(ParseGruppe(e));
 	s.kannLoeschen = j["papierkorb"].type == Json::Object;
 	if (s.kannLoeschen)
 		for (const auto &kv : j["papierkorb"].obj)
@@ -242,6 +273,30 @@ inline std::string LoeschenJson(const std::string &ext, const std::string &mit, 
 	       ",\"bis\":" + std::to_string(bis) + "}";
 }
 
+inline bool ParseGespeicherteGruppe(const std::string &text, Gruppe &out)
+{
+	Json j;
+	if (!Json::parse(text, j) || j["gruppe"].type != Json::Object)
+		return false;
+	out = ParseGruppe(j["gruppe"]);
+	return !out.id.empty();
+}
+
+// id leer = neue Gruppe
+inline std::string GruppeJson(const std::string &ext, const std::string &id, const std::string &name, const std::vector<std::string> &mitglieder)
+{
+	std::string m;
+	for (const std::string &n : mitglieder)
+		m += (m.empty() ? "" : ",") + JsonEscape(n);
+	return "{\"ext\":" + JsonEscape(ext) + (id.empty() ? "" : ",\"id\":" + JsonEscape(id)) + ",\"name\":" + JsonEscape(name) +
+	       ",\"mitglieder\":[" + m + "]}";
+}
+
+inline std::string VerlassenJson(const std::string &ext, const std::string &id)
+{
+	return "{\"ext\":" + JsonEscape(ext) + ",\"id\":" + JsonEscape(id) + ",\"verlassen\":true}";
+}
+
 struct Unterhaltung {
 	std::string nummer, name;
 	std::string rufnummer;   // zum Anzeigen, leer = nummer
@@ -302,7 +357,8 @@ public:
 		namen_.clear();
 		korb_.clear();
 		weg_.clear();
-		kannLoeschen_ = false;
+		kannLoeschen_ = kannGruppen_ = false;
+		gruppen_.clear();
 		ziele_.clear();
 		eigene_ = {};
 		stand_ = -1;
@@ -323,6 +379,8 @@ public:
 	void Uebernehmen(const Seite &s, bool erstes, std::vector<Nachricht> &neu)
 	{
 		kannLoeschen_ = s.kannLoeschen;
+		kannGruppen_ = s.kannGruppen;
+		gruppen_ = s.gruppen;
 		korb_ = s.korb;
 		weg_ = s.weg;
 		for (const Nachricht &m : s.nachrichten) {
@@ -358,6 +416,34 @@ public:
 	const std::vector<Ziel> &ziele() const { return ziele_; }
 	void SetzeEigeneAdresse(const EigeneAdresse &a) { eigene_ = a; }
 	const EigeneAdresse &eigeneAdresse() const { return eigene_; }
+
+	bool KannGruppen() const { return kannGruppen_; }
+	const std::vector<Gruppe> &gruppen() const { return gruppen_; }
+	const Gruppe *GruppeZu(const std::string &id) const
+	{
+		for (const Gruppe &g : gruppen_)
+			if (g.id == id)
+				return &g;
+		return nullptr;
+	}
+	void GruppeGespeichert(const Gruppe &g)
+	{
+		namen_[g.id] = g.name;
+		for (Gruppe &x : gruppen_)
+			if (x.id == g.id) {
+				x = g;
+				return;
+			}
+		gruppen_.push_back(g);
+	}
+	// Text in Listen und Meldungen: in Gruppen mit dem Namen davor
+	std::string Vorschau(const Nachricht &m) const
+	{
+		if (m.autor.empty())
+			return m.text;
+		std::string n = Name(m.autor);
+		return (n.empty() ? Rufnummer(m.autor) : n) + ": " + m.text;
+	}
 
 	std::string Name(const std::string &roh) const
 	{
@@ -424,6 +510,10 @@ public:
 	// Rufnummer zum Anzeigen (aus den Zielen, sonst die Kennung)
 	std::string Rufnummer(const std::string &roh) const
 	{
+		if (IstGruppe(roh)) {
+			const Gruppe *g = GruppeZu(roh);
+			return g ? TF("{0} Mitglieder", { std::to_string(g->mitglieder.size()) }) : T("Gruppe");
+		}
 		std::string nr = Normal(roh);
 		for (const Ziel &z : ziele_)
 			if (z.nummer == nr)
@@ -473,7 +563,8 @@ private:
 		return it == m.end() ? 0 : it->second;
 	}
 	std::map<std::string, long long> korb_, weg_;
-	bool kannLoeschen_ = false;
+	bool kannLoeschen_ = false, kannGruppen_ = false;
+	std::vector<Gruppe> gruppen_;
 	std::string meine_;
 	std::map<long long, Nachricht> nach_;
 	std::map<std::string, std::string> namen_;

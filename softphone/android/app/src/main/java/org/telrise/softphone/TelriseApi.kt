@@ -37,7 +37,7 @@ object TelriseApi {
         get(s, "/client/v1/events?ext=" + enc(s.extension) + "&since=$since&wait=$wait", (wait + 15) * 1000)
 
     /** Chat: Nachrichten seit einem Stand (seitenweise), senden, gelesen melden, mögliche Empfänger */
-    fun chat(s: Settings, seit: Int): Result = get(s, "/client/v1/chat?ext=" + enc(s.extension) + "&seit=$seit&adressen=1")
+    fun chat(s: Settings, seit: Int): Result = get(s, "/client/v1/chat?ext=" + enc(s.extension) + "&seit=$seit&adressen=1&gruppen=1")
 
     fun chatSenden(s: Settings, an: String, text: String): Result =
         post(s, "/client/v1/chat", JSONObject().put("ext", s.extension).put("an", an).put("text", text)
@@ -50,6 +50,14 @@ object TelriseApi {
     fun chatLoeschen(s: Settings, mit: String, aktion: String, bis: Int): Result =
         post(s, "/client/v1/chat/loeschen",
             JSONObject().put("ext", s.extension).put("mit", mit).put("aktion", aktion).put("bis", bis))
+
+    /** Gruppe anlegen (id null), ändern oder verlassen */
+    fun chatGruppe(s: Settings, id: String?, name: String, mitglieder: List<String>): Result =
+        post(s, "/client/v1/chat/gruppe", JSONObject().put("ext", s.extension).put("name", name)
+            .put("mitglieder", org.json.JSONArray(mitglieder)).apply { if (id != null) put("id", id) })
+
+    fun chatGruppeVerlassen(s: Settings, id: String): Result =
+        post(s, "/client/v1/chat/gruppe", JSONObject().put("ext", s.extension).put("id", id).put("verlassen", true))
 
     fun chatZiele(s: Settings): Result = get(s, "/client/v1/chat/ziele?ext=" + enc(s.extension))
 

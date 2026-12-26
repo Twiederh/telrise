@@ -13,8 +13,10 @@ struct ChatNachricht: Decodable, Identifiable, Equatable {
     var gelesen: Double?
     /// Grund, warum die Nachricht nicht ankam (nur bei Adressen draußen)
     var fehler: String?
+    /// Wer in einer Gruppe geschrieben hat (`von` ist dann die Gruppe)
+    var autor: String?
 
-    enum CodingKeys: String, CodingKey { case id, von, an, text, zeit, zugestellt, gelesen, fehler }
+    enum CodingKeys: String, CodingKey { case id, von, an, text, zeit, zugestellt, gelesen, fehler, autor }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -26,6 +28,7 @@ struct ChatNachricht: Decodable, Identifiable, Equatable {
         zugestellt = try? c.decode(Double.self, forKey: .zugestellt)
         gelesen = try? c.decode(Double.self, forKey: .gelesen)
         fehler = (try? c.decode(String.self, forKey: .fehler)).flatMap { $0.isEmpty ? nil : $0 }
+        autor = (try? c.decode(String.self, forKey: .autor)).map(ChatModell.normal)
     }
 
     private static func nummer(_ c: KeyedDecodingContainer<CodingKeys>, _ k: CodingKeys) -> String {
@@ -42,7 +45,17 @@ struct ChatKorb: Decodable, Equatable {
     var zeit: Double?
 }
 
+/// Gruppe aus internen Anschlüssen; `id` steht in den Nachrichten an der Stelle der Nummer
+struct ChatGruppe: Decodable, Identifiable, Equatable {
+    var id: String
+    var name: String
+    /// Nummern wie in den Nachrichten (letzte 8 Ziffern), auch die eigene
+    var mitglieder: [String]
+}
+
 struct ChatAntwort: Decodable {
+    /// Gruppen, in denen diese Nummer Mitglied ist, immer vollständig; fehlt bei älterem telrise
+    var gruppen: [ChatGruppe]?
     /// Papierkorb und endgültig Gelöschtes je Gegenüber, immer vollständig; fehlt bei älterem telrise
     var papierkorb: [String: ChatKorb]?
     var weg: [String: Int]
@@ -53,7 +66,7 @@ struct ChatAntwort: Decodable {
     var mehr: Bool
     var namen: [String: String]
 
-    enum CodingKeys: String, CodingKey { case ich, stand, nachrichten, mehr, namen, papierkorb, weg }
+    enum CodingKeys: String, CodingKey { case ich, stand, nachrichten, mehr, namen, papierkorb, weg, gruppen }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         ich = try? c.decode(String.self, forKey: .ich)
@@ -62,6 +75,7 @@ struct ChatAntwort: Decodable {
         mehr = (try? c.decode(Bool.self, forKey: .mehr)) ?? false
         namen = (try? c.decode([String: String].self, forKey: .namen)) ?? [:]
         papierkorb = try? c.decode([String: ChatKorb].self, forKey: .papierkorb)
+        gruppen = try? c.decode([ChatGruppe].self, forKey: .gruppen)
         weg = (try? c.decode([String: Int].self, forKey: .weg)) ?? [:]
     }
 }
@@ -112,7 +126,7 @@ extension ClientAPI {
     private struct ChatOk: Decodable { var ok: Bool? }
 
     static func chat(ext: String, seit: Int) async throws -> ChatAntwort {
-        try await load(try request("/client/v1/chat", query: ["ext": ext, "seit": String(seit), "adressen": "1"]), as: ChatAntwort.self)
+        try await load(try request("/client/v1/chat", query: ["ext": ext, "seit": String(seit), "adressen": "1", "gruppen": "1"]), as: ChatAntwort.self)
     }
 
     static func chatSenden(ext: String, an: String, text: String, device: String) async throws -> ChatNachricht {
@@ -129,6 +143,20 @@ extension ClientAPI {
     static func chatLoeschen(ext: String, mit: String, aktion: ChatModell.LoeschAktion, bis: Int) async throws {
         _ = try await load(try request("/client/v1/chat/loeschen", method: "POST",
                                        body: ["ext": ext, "mit": mit, "aktion": aktion.rawValue, "bis": bis]), as: ChatOk.self)
+    }
+
+    private struct ChatGruppeAntwort: Decodable { var gruppe: ChatGruppe }
+
+    /// id nil = neue Gruppe
+    static func chatGruppe(ext: String, id: String?, name: String, mitglieder: [String]) async throws -> ChatGruppe {
+        var b: [String: Any] = ["ext": ext, "name": name, "mitglieder": mitglieder]
+        if let id { b["id"] = id }
+        return try await load(try request("/client/v1/chat/gruppe", method: "POST", body: b), as: ChatGruppeAntwort.self).gruppe
+    }
+
+    static func chatGruppeVerlassen(ext: String, id: String) async throws {
+        _ = try await load(try request("/client/v1/chat/gruppe", method: "POST",
+                                       body: ["ext": ext, "id": id, "verlassen": true]), as: ChatOk.self)
     }
 
     static func chatZiele(ext: String) async throws -> ChatZieleAntwort {
@@ -154,7 +182,9 @@ final class ChatModell: ObservableObject {
         return String(String(nr.unicodeScalars.filter { ("0"..."9").contains($0) }).suffix(8))
     }
 
+    /// Adresse draußen oder Gruppe (beides keine Nummer)
     nonisolated static func istAdresse(_ nr: String) -> Bool { nr.contains("@") }
+    nonisolated static func istGruppe(_ nr: String) -> Bool { nr.hasSuffix("@gruppe.telrise") }
 
     /// `name@domain` mit Punkt in der Domain, ohne Leerzeichen; genauer prüft der Server
     nonisolated static func gueltigeAdresse(_ nr: String) -> Bool {
@@ -191,6 +221,11 @@ final class ChatModell: ObservableObject {
     /// ungelesenen, je Absender nur die letzte.
     var beiNeuen: (([ChatNachricht]) -> Void)?
 
+    /// Gruppen dieser Nummer; nil = telrise kennt keine Gruppen
+    @Published private(set) var gruppen: [ChatGruppe]?
+    /// Fehler beim Speichern oder Verlassen einer Gruppe
+    @Published var gruppenFehler: String?
+
     enum LoeschAktion: String { case papierkorb, zurueck, endgueltig }
     /// telrise kann Unterhaltungen löschen (ab 20.12.2026)
     @Published private(set) var kannLoeschen = false
@@ -218,7 +253,7 @@ final class ChatModell: ObservableObject {
     }
 
     private func zuruecksetzen() {
-        korb = [:]; weg = [:]; korbListe = []; kannLoeschen = false
+        korb = [:]; weg = [:]; korbListe = []; kannLoeschen = false; gruppen = nil; gruppenFehler = nil
         nachrichtenNachId = [:]; nachrichtenListe = []; namen = [:]; stand = nil; ziele = []; eigeneAdresse = nil; fehler = nil; sendeFehler = nil; zieleFehler = nil
     }
 
@@ -260,8 +295,48 @@ final class ChatModell: ObservableObject {
         return ""
     }
 
+    /// Name eines Teilnehmers, sonst seine Nummer
+    func titel(von nr: String) -> String {
+        let n = name(von: nr)
+        return n.isEmpty ? anzeige(von: nr) : n
+    }
+
+    func gruppe(_ nr: String) -> ChatGruppe? { gruppen?.first { $0.id == nr } }
+
+    /// Text einer Zeile in Listen und Mitteilungen: in Gruppen mit dem Namen davor
+    func vorschau(_ m: ChatNachricht) -> String { m.autor.map { "\(titel(von: $0)): \(m.text)" } ?? m.text }
+
+    /// Mitglieder zur Auswahl: Anschlüsse mit App, dazu wer schon in der Gruppe ist
+    func auswahl(fuer g: ChatGruppe?) -> [(nummer: String, name: String)] {
+        let da = ziele.map { (nummer: $0.nummer, name: $0.anzeigename) }
+        let mehr = (g?.mitglieder ?? []).filter { n in n != meineNummer && !da.contains { $0.nummer == n } }
+        return da + mehr.map { (nummer: $0, name: titel(von: $0)) }
+    }
+
+    /// Gruppe anlegen (id nil) oder ändern; liefert ihre Kennung, nil bei einem Fehler
+    func gruppeSpeichern(id: String?, name: String, mitglieder: Set<String>) async -> String? {
+        gruppenFehler = nil
+        do {
+            let g = try await ClientAPI.chatGruppe(ext: ext, id: id, name: name, mitglieder: [meineNummer] + mitglieder.sorted())
+            namen[g.id] = g.name
+            gruppen = (gruppen ?? []).filter { $0.id != g.id } + [g]
+            await aktualisieren()
+            return g.id
+        } catch { gruppenFehler = error.localizedDescription; return nil }
+    }
+
+    func gruppeVerlassen(_ id: String) async -> Bool {
+        gruppenFehler = nil
+        do {
+            try await ClientAPI.chatGruppeVerlassen(ext: ext, id: id)
+            await aktualisieren()
+            return true
+        } catch { gruppenFehler = error.localizedDescription; return false }
+    }
+
     /// Rufnummer zum Anzeigen (aus `ziele`, sonst die Kennung)
     func anzeige(von nr: String) -> String {
+        if Self.istGruppe(nr) { return gruppe(nr).map { L("\($0.mitglieder.count) Mitglieder") } ?? L("Gruppe") }
         let k = Self.normal(nr)
         return ziele.first(where: { $0.nummer == k })?.anzeige ?? nr
     }
@@ -317,6 +392,7 @@ final class ChatModell: ObservableObject {
                     kannLoeschen = a.papierkorb != nil
                     korb = a.papierkorb ?? [:]
                     weg = a.weg
+                    if gruppen != a.gruppen { gruppen = a.gruppen }
                     for m in a.nachrichten {
                         if nachrichtenNachId[m.id] == nil, m.von != meineNummer {
                             if !erstes { neu.append(m) }

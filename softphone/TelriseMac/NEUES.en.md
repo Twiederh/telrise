@@ -1,4 +1,5 @@
 **New since build 1100:**
+- Groups in messages: write with several colleagues, created via "New message" (the phone system needs the version of 26 December)
 - Screen sharing: draw on the shared picture with pen, highlighter, arrow and frame, permanently or for a few seconds; the mouse pointer can be highlighted for the other side
 - Call forwarding: at the top of the calls, forward to voicemail, assistants (AI assistant and people, each with its own switch) or a phone number, always or after a set time, kept in sync with the user page (Telrise server without Cisco CME)
 - The app is now also available in English; change it under Settings → Account → Language; the log follows the language

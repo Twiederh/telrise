@@ -98,8 +98,9 @@ final class LobbyWatcher: NSObject {
                 continue
             }
             let name = chat.name(von: m.von).isEmpty ? chat.anzeige(von: m.von) : chat.name(von: m.von)
-            let text = m.text.count <= 100 ? m.text : String(m.text.prefix(100)) + "…"
-            SIPManager.shared.log(L("Chat: neue Nachricht von \(ChatModell.istAdresse(m.von) ? L("einer Adresse") : m.von)"))
+            let ganz = chat.vorschau(m)
+            let text = ganz.count <= 100 ? ganz : String(ganz.prefix(100)) + "…"
+            SIPManager.shared.log(L("Chat: neue Nachricht von \(ChatModell.istGruppe(m.von) ? L("einer Gruppe") : ChatModell.istAdresse(m.von) ? L("einer Adresse") : m.von)"))
             if ToastController.shared.imGespraech {
                 ToastController.shared.chatBanner(nummer: m.von, name: name, text: text, ton: false)
             } else {

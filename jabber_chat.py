@@ -15,6 +15,8 @@ Jabber einstellt. Adresse eines Anschlusses ist die E-Mail-Adresse seines Benutz
 Kontaktliste und Ablage (jabber:iq:private) liegen je Nummer im Dokument „jabber-kontakte“.
 Mehrere Jabber einer Nummer (Mac und Windows) gleichen sich über „MDM“ von Cisco ab: Kopien selbst geschriebener Nachrichten
 (subtype „mdm:sent“, auch aus der App) und „gelesen“ (mdm:read). Empfangenes kommt wie ohne MDM, ein neues Jabber bekommt den Verlauf.
+Gruppen aus den Apps (chat.py) stehen als Kontakt in der Liste „Gruppen“; Nachrichten daraus beginnen mit dem Namen des
+Absenders. Anlegen und Ändern geht nur in den Apps, Jabbers eigene Gruppenchats (MUC) gibt es hier nicht.
 Text und Adressen stehen nie im Protokoll.
 """
 from __future__ import annotations
@@ -53,7 +55,7 @@ VOR_ANMELDUNG_S, VOR_ANMELDUNG_MAX = 20, 32768
 ZEICHEN_MAX, TIEFE_MAX = 262144, 40        # eine Nachricht (stanza)
 PING_S, TOT_S = 120, 400
 KONTAKTE_MAX, ABLAGE_MAX = 500, 65536
-GRUPPE, GRUPPE_FREMD = "Kollegen", "Extern"
+GRUPPE, GRUPPE_FREMD, GRUPPE_CHAT = "Kollegen", "Extern", "Gruppen"
 
 NS_SOAP, NS_EPAS = "http://schemas.xmlsoap.org/soap/envelope/", "urn:cisco:epas:soap"
 NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
@@ -195,7 +197,7 @@ class JabberChat:
 
     def adresse(self, kennung: str) -> str:
         """Jabber-Adresse zu einem Teilnehmer des Chats (Nummer oder schon eine Adresse draußen)"""
-        if chat.ist_adresse(kennung):
+        if not chat.ist_nummer(kennung):
             return kennung
         b, n = self.benutzer(), normal(kennung)
         # zuerst, wessen Hauptnummer es ist
@@ -219,7 +221,16 @@ class JabberChat:
             return next((n for n in nummern if g(n)), nummern[0])
         return j
 
+    def gruppen(self, nr: str) -> dict[str, str]:
+        return {g["id"]: g["name"] for g in self.app.config["CHAT"].gruppen(nr)}
+
+    def text(self, m: dict) -> str:
+        """Text einer Nachricht, in Gruppen mit dem Namen davor"""
+        return f"{self.name(m['autor'])}: {m['text']}" if m.get("autor") else m["text"]
+
     def name(self, kennung: str) -> str:
+        if chat.ist_gruppe(kennung):
+            return (self.app.config["CHAT"].gruppe(kennung) or {}).get("name") or GRUPPE_CHAT
         j = self.adresse(kennung)
         u = next((u for k, u in self.db.get("telrise-users", {}).get("users", {}).items() if k.lower() == j), {})
         return u.get("name") or self.app.config["CHAT_NAMEN"]().get(normal(kennung), "") or j.split("@")[0]
@@ -252,9 +263,13 @@ class JabberChat:
         n, a, p = normal(nr), self.ablage(nr), self.app.config.get("PRAESENZ")
         if p is None or not p.anschluss_nummern():
             return a["kontakte"]
-        b, aus = self.benutzer(), {}
+        b, aus, gruppen = self.benutzer(), {}, self.gruppen(n)
         for jid, k in a["kontakte"].items():
             t = self.teilnehmer(jid)
+            if chat.ist_gruppe(t):                               # Name und Mitgliedschaft gelten aus dem Chat
+                if t in gruppen:
+                    aus[jid] = {**k, "name": gruppen[t]}
+                continue
             if chat.ist_adresse(t) or any(p.abonnierbar(x) for x in b.get(jid) or [t]):
                 aus[jid] = k
         da = {self.teilnehmer(j) for j in a["kontakte"]} | {n}
@@ -263,6 +278,9 @@ class JabberChat:
             if (not k["ausgeblendet"] and jid not in aus and jid not in a.get("weg", []) and self.teilnehmer(jid) not in da
                     and jid != self.adresse(n) and len(aus) < KONTAKTE_MAX):
                 aus[jid] = {"name": self.name(k["nummer"]), "gruppen": [GRUPPE]}
+        for jid, name in gruppen.items():
+            if jid not in da and jid not in a.get("weg", []) and len(aus) < KONTAKTE_MAX:
+                aus[jid] = {"name": name, "gruppen": [GRUPPE_CHAT]}
         for jid in self.app.config["CHAT"].draussen(n):          # mit wem draußen schon geschrieben wurde
             if jid not in aus and jid not in a.get("weg", []) and len(aus) < KONTAKTE_MAX:
                 aus[jid] = {"name": jid, "gruppen": [GRUPPE_FREMD]}
@@ -274,6 +292,8 @@ class JabberChat:
         t = self.teilnehmer(jid)
         if chat.ist_adresse(t):
             return "unavailable", "", ""             # Anwesenheit von draußen gibt es nicht
+        if chat.ist_gruppe(t):
+            return "", "", ""
         p = self.app.config.get("PRAESENZ")
         z = p.zustand(t)[0] if p is not None and p.abonnierbar(t) else "unbekannt"
         if z == "unbekannt":                         # auch: unsichtbar
@@ -615,6 +635,8 @@ class Sitzung:
         t = self.jc.teilnehmer(jid)
         if chat.ist_adresse(t):
             return f'<vCard xmlns="{NS_VCARD}"/>'
+        if chat.ist_gruppe(t):
+            return f'<vCard xmlns="{NS_VCARD}"><FN>{escape(rein(self.jc.name(t)))}</FN></vCard>'
         mail = self.jc.adresse(t)
         e = next((e for e in jabber.verzeichnis(self.jc.db) if e["id"].lower() == mail), {})
         def feld(name: str, wert: str) -> str:
@@ -635,7 +657,7 @@ class Sitzung:
             if art == "mdm:read" and mit != self.nr and (wer := self.jc.app.config["CHAT"].gelesen(self.nr, mit, 2 ** 62)):
                 self.jc.app.config["CHAT_EREIGNIS"]([n for n in wer if not chat.ist_adresse(n)] + [self.nr])
             return
-        if chat.ist_adresse(mit):
+        if not chat.ist_nummer(mit):
             self.alias[mit] = bare(el.get("to", ""))
         text = el.findtext("{" + NS_C + "}body")
         tippt = next((k.tag.rpartition("}")[2] for k in el if k.tag.startswith("{" + NS_TIPPT + "}")), "")
@@ -644,7 +666,7 @@ class Sitzung:
             self.raus(f"<message type=\"error\" id={quoteattr(el.get('id', ''))} from={quoteattr(el.get('to', ''))} to={quoteattr(self.jid + '/' + self.ressource)}>"
                       f'<error type="cancel"><{grund} xmlns="{NS_FEHLER}"/><text xmlns="{NS_FEHLER}">{escape(sprachen.text(self.sprache, hinweis))}</text></error></message>')
         if el.get("type") == "groupchat":
-            return nein("feature-not-implemented", "Gruppen gibt es nicht.")
+            return nein("feature-not-implemented", "Gruppen legst du in der Telrise-App an, danach stehen sie hier in der Kontaktliste.")
         if not self.jc.bereit():
             return nein("service-unavailable", "Das Modul Chat ist ausgeschaltet.")
         if text or tippt in ("active", "composing"):             # wer antwortet oder das Fenster öffnet, hat gelesen
@@ -694,7 +716,7 @@ class Sitzung:
                         gelesen[m["von"]] = (m["id"], m["gelesen"])
                     von = self.alias.get(m["von"]) or self.jc.adresse(m["von"])
                     self.raus(f'<message type="chat" id="t{m["id"]}" from={quoteattr(von + "/telrise")} to={quoteattr(voll)}>'
-                              f"<body>{escape(rein(m['text']))}</body><active xmlns=\"{NS_TIPPT}\"/>"
+                              f"<body>{escape(rein(self.jc.text(m)))}</body><active xmlns=\"{NS_TIPPT}\"/>"
                               + (zeit(m["zeit"]) if time.time() - m["zeit"] > 30 else "") + "</message>")
                 with self.bed:
                     self.offen.append((m["id"], time.monotonic()))

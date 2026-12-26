@@ -113,6 +113,22 @@
         }
       }
     },
+    "%lld Mitglieder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Mitglieder"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld members"
+          }
+        }
+      }
+    },
     "%lld Sekunden" : {
       "localizations" : {
         "de" : {
@@ -1985,6 +2001,22 @@
         }
       }
     },
+    "Du bekommst danach keine Nachrichten dieser Gruppe mehr." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du bekommst danach keine Nachrichten dieser Gruppe mehr."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You will no longer receive messages from this group."
+          }
+        }
+      }
+    },
     "Einblenden" : {
       "localizations" : {
         "de" : {
@@ -2685,6 +2717,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Takes effect after restarting the app."
+          }
+        }
+      }
+    },
+    "Gruppe" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gruppe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group"
+          }
+        }
+      }
+    },
+    "Gruppe bearbeiten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gruppe bearbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit group"
+          }
+        }
+      }
+    },
+    "Gruppe verlassen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gruppe verlassen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave group"
+          }
+        }
+      }
+    },
+    "Gruppe verlassen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gruppe verlassen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave group?"
           }
         }
       }
@@ -4001,6 +4097,22 @@
         }
       }
     },
+    "Mitglieder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitglieder"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Members"
+          }
+        }
+      }
+    },
     "Mitteilungen sind ausgeschaltet. Neue Nachrichten siehst du nur hier." : {
       "localizations" : {
         "de" : {
@@ -4193,6 +4305,22 @@
         }
       }
     },
+    "Name der Gruppe" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name der Gruppe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group name"
+          }
+        }
+      }
+    },
     "Nebenstelle %@" : {
       "localizations" : {
         "de" : {
@@ -4301,6 +4429,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Registering again skipped: no active account"
+          }
+        }
+      }
+    },
+    "Neue Gruppe" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Gruppe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New group"
           }
         }
       }
@@ -4941,6 +5085,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Softphone (the Mac makes the calls)"
+          }
+        }
+      }
+    },
+    "Speichern" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speichern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
           }
         }
       }
@@ -5969,6 +6129,22 @@
         }
       }
     },
+    "Verlassen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlassen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave"
+          }
+        }
+      }
+    },
     "Verschlüsselung: SRTP" : {
       "localizations" : {
         "de" : {
@@ -6413,6 +6589,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Really delete?"
+          }
+        }
+      }
+    },
+    "Wirklich verlassen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wirklich verlassen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Really leave?"
           }
         }
       }
@@ -6909,6 +7101,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "an address"
+          }
+        }
+      }
+    },
+    "einer Gruppe" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "einer Gruppe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a group"
           }
         }
       }

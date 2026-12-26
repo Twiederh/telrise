@@ -27,7 +27,7 @@ namespace {
 HWND g_win = nullptr, g_list = nullptr, g_kopf = nullptr, g_verlauf = nullptr, g_eingabe = nullptr;
 HWND g_senden = nullptr, g_zaehler = nullptr, g_sendefehler = nullptr, g_status = nullptr, g_neu = nullptr;
 enum { ID_LIST = 20, ID_VERLAUF, ID_EINGABE, ID_SENDEN, ID_NEU, ID_ZAEHLER, ID_SENDEFEHLER };
-enum { CMD_ADRESSE = 999, CMD_ZIEL_BASE = 1000, CMD_LOESCHEN = 900, CMD_KORB_BASE = 2000 };
+enum { CMD_GRUPPE_NEU = 997, CMD_GRUPPE = 998, CMD_GRUPPE_BASE = 3000, CMD_ADRESSE = 999, CMD_ZIEL_BASE = 1000, CMD_LOESCHEN = 900, CMD_KORB_BASE = 2000 };
 
 // --- Zustand (nur Hauptthread) ---
 Modell g_m;
@@ -130,7 +130,7 @@ void FuelleListe()
 	std::vector<Zeile> z;
 	bool dabei = false;
 	for (const Unterhaltung &u : g_m.Unterhaltungen()) {
-		z.push_back({ u.nummer, u.anzeige(), Kuerzen(u.letzte.text, 60, true), u.ungelesen });
+		z.push_back({ u.nummer, u.anzeige(), Kuerzen(g_m.Vorschau(u.letzte), 60, true), u.ungelesen });
 		if (u.nummer == g_offen)
 			dabei = true;
 	}
@@ -183,7 +183,7 @@ void FuelleVerlauf()
 	std::string t;
 	for (const Nachricht &m : v) {
 		bool eigene = m.von == g_m.nummer();
-		t += (eigene ? T("Ich") : AnzeigeName(m.von)) + "  " + ZeitText(m.zeit);
+		t += (eigene ? T("Ich") : AnzeigeName(m.autor.empty() ? m.von : m.autor)) + "  " + ZeitText(m.zeit);
 		if (eigene)
 			t += std::string("  ") + StatusMarke(StatusVon(m)) + (m.fehler.empty() ? "" : ": " + T(m.fehler));
 		t += "\r\n";
@@ -311,7 +311,7 @@ void Benachrichtigen(const std::vector<Nachricht> &neu)
 	std::wstring titel, text;
 	if (offen.size() == 1) {
 		titel = W(Kuerzen(AnzeigeName(offen[0]->von), 30, true));
-		text = W(Kuerzen(offen[0]->text, 100, true));
+		text = W(Kuerzen(g_m.Vorschau(*offen[0]), 100, true));
 	} else {
 		titel = W(TF("{0} neue Nachrichten", { std::to_string(offen.size()) }));
 		std::string von;
@@ -431,7 +431,7 @@ void SendenAnfordern()
 		bool ok = r.ok() && ParseGesendet(r.body, m);
 		std::string err = ok ? "" : (r.error.empty() ? T("Antwort von telrise nicht lesbar") : r.error);
 		if (ok)
-			Log(TF("Chat: gesendet an {0} ({1} Zeichen)", { (IstAdresse(an) ? std::string(T("eine Adresse")) : an), std::to_string(zeichen) }));   // nie der Text
+			Log(TF("Chat: gesendet an {0} ({1} Zeichen)", { (IstGruppe(an) ? std::string(T("eine Gruppe")) : IstAdresse(an) ? std::string(T("eine Adresse")) : an), std::to_string(zeichen) }));   // nie der Text
 		RunOnMain([an, t, gen, ok, m, err] {
 			if (gen != g_gen)
 				return;
@@ -515,6 +515,154 @@ void AdresseEingeben()
 		Oeffnen(d.adresse);
 }
 
+// Gruppe anlegen (id leer) oder ändern: Name, Liste der Kollegen mit Häkchen, verlassen
+struct GruppeDialog {
+	Gruppe g;
+	std::vector<std::pair<std::string, std::string>> wahl;   // Nummer, Name
+	bool verlassen = false;
+};
+
+INT_PTR CALLBACK GruppeProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+	enum { ID_NAME = 100, ID_WAHL, ID_VERLASSEN };
+	auto *d = (GruppeDialog *)GetWindowLongPtrW(h, GWLP_USERDATA);
+	auto pruefen = [h] {
+		int an = 0;
+		HWND l = GetDlgItem(h, ID_WAHL);
+		for (int i = 0; i < ListView_GetItemCount(l); i++)
+			an += ListView_GetCheckState(l, i) ? 1 : 0;
+		EnableWindow(GetDlgItem(h, IDOK), an > 0 && GetWindowTextLengthW(GetDlgItem(h, ID_NAME)) > 0);
+	};
+	switch (msg) {
+	case WM_INITDIALOG: {
+		d = (GruppeDialog *)lp;
+		SetWindowTextW(h, d->g.id.empty() ? T(L"Neue Gruppe") : T(L"Gruppe"));
+		RECT r{ 0, 0, S(360), S(400) };
+		AdjustWindowRectEx(&r, (DWORD)GetWindowLongPtrW(h, GWL_STYLE), FALSE, (DWORD)GetWindowLongPtrW(h, GWL_EXSTYLE));
+		RECT p{};
+		GetWindowRect(GetParent(h), &p);
+		int w = r.right - r.left, hoch = r.bottom - r.top;
+		SetWindowPos(h, nullptr, (p.left + p.right - w) / 2, (p.top + p.bottom - hoch) / 2, w, hoch, SWP_NOZORDER);
+		HWND e = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", W(d->g.name).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+		                         S(12), S(12), S(336), S(26), h, (HMENU)(INT_PTR)ID_NAME, g_app.inst, nullptr);
+		SendMessageW(e, EM_SETCUEBANNER, TRUE, (LPARAM)(LPCWSTR)std::wstring(T(L"Name der Gruppe")).c_str());
+		SendMessageW(e, EM_SETLIMITTEXT, 60, 0);
+		HWND l = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT |
+		                         LVS_SINGLESEL | LVS_NOCOLUMNHEADER, S(12), S(48), S(336), S(300), h, (HMENU)(INT_PTR)ID_WAHL,
+		                         g_app.inst, nullptr);
+		ListView_SetExtendedListViewStyle(l, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+		LVCOLUMNW col{};
+		col.mask = LVCF_WIDTH;
+		col.cx = S(336) - GetSystemMetrics(SM_CXVSCROLL) - S(6);
+		ListView_InsertColumn(l, 0, &col);
+		for (size_t i = 0; i < d->wahl.size(); i++) {
+			std::wstring t = W(d->wahl[i].second);
+			LVITEMW it{};
+			it.mask = LVIF_TEXT;
+			it.iItem = (int)i;
+			it.pszText = (LPWSTR)t.c_str();
+			ListView_InsertItem(l, &it);
+			const auto &m = d->g.mitglieder;
+			ListView_SetCheckState(l, (int)i, std::find(m.begin(), m.end(), d->wahl[i].first) != m.end());
+		}
+		if (!d->g.id.empty())
+			CreateWindowExW(0, L"BUTTON", T(L"Verlassen …"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, S(12), S(360),
+			                S(110), S(28), h, (HMENU)(INT_PTR)ID_VERLASSEN, g_app.inst, nullptr);
+		CreateWindowExW(0, L"BUTTON", T(L"Speichern"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+		                S(148), S(360), S(96), S(28), h, (HMENU)(INT_PTR)IDOK, g_app.inst, nullptr);
+		CreateWindowExW(0, L"BUTTON", T(L"Abbrechen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, S(252), S(360),
+		                S(96), S(28), h, (HMENU)(INT_PTR)IDCANCEL, g_app.inst, nullptr);
+		SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)d);   // erst jetzt: vorher melden sich die Felder schon
+		SetDialogFont(h);
+		pruefen();
+		SetFocus(e);
+		return FALSE;
+	}
+	case WM_NOTIFY:
+		if (d && ((NMHDR *)lp)->idFrom == ID_WAHL && ((NMHDR *)lp)->code == LVN_ITEMCHANGED)
+			pruefen();
+		break;
+	case WM_COMMAND:
+		if (!d)
+			break;
+		if (LOWORD(wp) == ID_NAME && HIWORD(wp) == EN_CHANGE) {
+			pruefen();
+			return TRUE;
+		}
+		if (LOWORD(wp) == ID_VERLASSEN) {
+			if (MessageBoxW(h, T(L"Gruppe verlassen? Du bekommst danach keine Nachrichten dieser Gruppe mehr."), L"Telrise Softphone",
+			                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) {
+				d->verlassen = true;
+				EndDialog(h, IDOK);
+			}
+			return TRUE;
+		}
+		if (LOWORD(wp) == IDOK && IsWindowEnabled(GetDlgItem(h, IDOK))) {
+			wchar_t b[200]{};
+			GetDlgItemTextW(h, ID_NAME, b, 200);
+			d->g.name = U(b);
+			d->g.mitglieder.clear();
+			for (size_t i = 0; i < d->wahl.size(); i++)
+				if (ListView_GetCheckState(GetDlgItem(h, ID_WAHL), (int)i))
+					d->g.mitglieder.push_back(d->wahl[i].first);
+			EndDialog(h, IDOK);
+			return TRUE;
+		}
+		if (LOWORD(wp) == IDCANCEL) {
+			EndDialog(h, IDCANCEL);
+			return TRUE;
+		}
+		break;
+	}
+	return FALSE;
+}
+
+void GruppeBearbeiten(const std::string &id)
+{
+	GruppeDialog d;
+	if (const Gruppe *g = g_m.GruppeZu(id))
+		d.g = *g;
+	else if (!id.empty())
+		return;
+	for (const Ziel &z : g_m.ziele())
+		d.wahl.push_back({ z.nummer, z.anzeige() });
+	for (const std::string &n : d.g.mitglieder)   // wer schon dabei ist, aber keine App mehr hat
+		if (n != g_m.nummer() && std::none_of(d.wahl.begin(), d.wahl.end(), [&](const auto &x) { return x.first == n; }))
+			d.wahl.push_back({ n, AnzeigeName(n) });
+	alignas(DWORD) struct { DLGTEMPLATE t; WORD leer[3]; } v{};
+	v.t.style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME;
+	v.t.cx = 200;
+	v.t.cy = 200;
+	if (DialogBoxIndirectParamW(g_app.inst, &v.t, GetAncestor(g_win, GA_ROOT), GruppeProc, (LPARAM)&d) != IDOK)
+		return;
+	int gen = g_gen;
+	RunInBackground([d, gen] {
+		HttpResult r = d.verlassen ? ClientAPI::ChatGruppeVerlassen(d.g.id) : ClientAPI::ChatGruppe(d.g.id, d.g.name, d.g.mitglieder);
+		Gruppe g;
+		bool ok = r.ok() && ParseGespeicherteGruppe(r.body, g);
+		std::string err = ok ? "" : (r.error.empty() ? T("Antwort von telrise nicht lesbar") : r.error);
+		RunOnMain([d, gen, ok, g, err] {
+			if (gen != g_gen)
+				return;
+			if (!ok) {
+				MessageBoxW(GetAncestor(g_win, GA_ROOT), W(err).c_str(), L"Telrise Softphone", MB_OK | MB_ICONWARNING);
+				return;
+			}
+			if (d.verlassen) {
+				if (g_offen == g.id) {
+					g_offen.clear();
+					SetWindowTextW(g_eingabe, L"");
+				}
+			} else {
+				g_m.GruppeGespeichert(g);
+				Oeffnen(g.id);
+			}
+			Anzeigen();
+			ChatLaden();
+		});
+	});
+}
+
 void NeueNachricht()
 {
 	if (g_m.ziele().empty() && !g_m.eigeneAdresse().moeglich) {
@@ -529,7 +677,14 @@ void NeueNachricht()
 		return;
 	struct Guard { Guard() { offen = true; } ~Guard() { offen = false; } } guard;
 	std::vector<Ziel> z = g_m.ziele();   // Kopie: das Menü lässt Nachrichten durch
+	std::vector<Gruppe> gr = g_m.gruppen();
 	HMENU m = CreatePopupMenu();
+	if (g_m.KannGruppen() && !z.empty()) {
+		AppendMenuW(m, MF_STRING, CMD_GRUPPE_NEU, T(L"Neue Gruppe …"));
+		for (size_t i = 0; i < gr.size(); i++)
+			AppendMenuW(m, MF_STRING, CMD_GRUPPE_BASE + (UINT)i, W(gr[i].name + "  (" + g_m.Rufnummer(gr[i].id) + ")").c_str());
+		AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+	}
 	if (g_m.eigeneAdresse().moeglich) {
 		bool da = !g_m.eigeneAdresse().adresse.empty();
 		AppendMenuW(m, MF_STRING | (da ? 0 : MF_GRAYED), CMD_ADRESSE,
@@ -546,7 +701,11 @@ void NeueNachricht()
 	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, rc.left, rc.bottom, 0, g_win, nullptr);
 	DestroyMenu(m);
 	PostMessageW(g_win, WM_NULL, 0, 0);
-	if (cmd == CMD_ADRESSE)
+	if (cmd == CMD_GRUPPE_NEU)
+		GruppeBearbeiten("");
+	else if (cmd >= CMD_GRUPPE_BASE && cmd < CMD_GRUPPE_BASE + gr.size())
+		Oeffnen(gr[cmd - CMD_GRUPPE_BASE].id);
+	else if (cmd == CMD_ADRESSE)
 		AdresseEingeben();
 	else if (cmd >= CMD_ZIEL_BASE && cmd < CMD_ZIEL_BASE + z.size())
 		Oeffnen(z[cmd - CMD_ZIEL_BASE].nummer);
@@ -589,6 +748,8 @@ void ListenMenue(int zeile)
 	if (korb.size() > 200)
 		korb.resize(200);
 	HMENU m = CreatePopupMenu();
+	if (g_m.GruppeZu(nr))
+		AppendMenuW(m, MF_STRING, CMD_GRUPPE, T(L"Gruppe bearbeiten …"));
 	if (!nr.empty() && g_m.Hoechste(nr) > 0)
 		AppendMenuW(m, MF_STRING, CMD_LOESCHEN, T(L"In den Papierkorb"));
 	HMENU k = CreatePopupMenu();
@@ -603,7 +764,9 @@ void ListenMenue(int zeile)
 	GetCursorPos(&p);
 	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, p.x, p.y, 0, g_win, nullptr);
 	DestroyMenu(m);   // samt Untermenüs
-	if (cmd == CMD_LOESCHEN) {
+	if (cmd == CMD_GRUPPE) {
+		GruppeBearbeiten(nr);
+	} else if (cmd == CMD_LOESCHEN) {
 		Loeschen(nr, "papierkorb");
 	} else if (cmd >= CMD_KORB_BASE && cmd < CMD_KORB_BASE + 2 * korb.size()) {
 		const Unterhaltung &u = korb[(cmd - CMD_KORB_BASE) / 2];
