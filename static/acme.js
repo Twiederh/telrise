@@ -38,16 +38,18 @@
     const http = A.http_moeglich && s.methode === "http";
     const haken = st.haken ? `<div class="msg bad" style="display:block">Warnung: Das Zertifikat ist da, aber die Nachbearbeitung
       (Traefik, SIP-Gateway) meldete: ${esc(st.haken)}. Sie wird beim nächsten Start von telrise und alle 6 Stunden wiederholt.</div>` : "";
+    const fehlt = c && (A.fehlt || []).length ? `<div class="msg warn" style="display:block">Das Zertifikat ist nicht vollständig, es fehlt: ${esc(A.fehlt.join(", "))}. Bitte unten „Speichern und Zertifikat ausstellen“ wählen.</div>` : "";
     const run = st.running ? badge("warn", `${esc(st.action)} läuft …`)
-      : st.ok === true ? badge("ok", "zuletzt erfolgreich") : st.ok === false ? badge("bad", "zuletzt fehlgeschlagen") : "";
+      : st.ok === true ? badge("ok", "zuletzt erfolgreich") : st.ok === false ? badge("bad", "zuletzt fehlgeschlagen") + (st.time ? ` <span class="muted">${esc(new Date(st.time * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }))}</span>` : "") : "";
     b.innerHTML = `
       <div>Zertifikat: ${certTxt}</div>
+      ${fehlt}
       ${haken}
       <div class="hint">Kamailio nimmt es für TLS (Port 5061) unter dem Gateway-Namen und den SIP-Domains${A.http_moeglich ? ", Traefik für die Verwaltung über HTTPS (Port 443)" : ""}.
         <span id="ac-weg"></span> Kamailio übernimmt ein neues Zertifikat binnen 20 s, verlängert wird
         automatisch 30 Tage vor Ablauf.</div>
       <form id="f-ac">
-        <div><label>Namen im Zertifikat (kommagetrennt, Platzhalter wie *.example.de erlaubt). Der erste Name wird der Name des SIP-Gateways.</label>
+        <div><label>Namen im Zertifikat (kommagetrennt, Platzhalter wie *.example.de erlaubt). Der erste ist die Domain der Adressen, Name des SIP-Gateways wird der, der auf diesen Server zeigt.</label>
           <input name="domains" class="mono" value="${esc(s.domains.join(", "))}" placeholder="${esc(A.suggest.join(", "))}"></div>
         ${A.http_moeglich ? `<div><label>Prüfung</label><select name="methode">
           <option value="http" ${http ? "selected" : ""}>HTTP (Port 80)</option>

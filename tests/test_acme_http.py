@@ -229,6 +229,18 @@ check(A.eigener_name(_n, "telefon2.example.de") == "telefon2.example.de", "DNS a
 _dns["example.de"] = ["192.0.2.9"]
 check(A.eigener_name(_n, "telefon2.example.de") == "example.de", "kein Name zeigt hierher: der erste")
 A.aufloesen = _alt
+_info, _tls = A.cert_info, d / "push3" / "tls"
+_tls.mkdir(parents=True)
+os.environ["PHONEAPP_DATA_DIR"] = str(d / "push3")
+_db.open_db(cfg3).put("telrise-acme", {"domains": ["example.de", "telefon2.example.de", "a.example.org"]})
+check(A.fehlende_namen(_db.open_db(cfg3)) == [], "ohne Zertifikat fehlt kein Name")
+(_tls / "cert.pem").write_bytes(b"x")
+A.cert_info = lambda pem: {"names": ["Telefon2.example.de", "*.example.org"]}
+check(A.fehlende_namen(_db.open_db(cfg3)) == ["example.de"], "nur der Name, den das Zertifikat nicht hat, auch mit Platzhalter")
+A.cert_info = _info
+check(A.parse_env("LEGO_DISABLE_CNAME_SUPPORT=true") == {"LEGO_DISABLE_CNAME_SUPPORT": "true"}, "CNAME-Schalter erlaubt")
+for k in ("LEGO_PATH", "LEGO_DISABLE_CNAME_SUPPORTX", "PATH", "GOPROXY", "LD_PRELOAD"):
+    check(bool(A.RE_KEY_GESPERRT.fullmatch(k)), f"{k} bleibt gesperrt")
 os.environ.clear(); os.environ.update(_vor)
 check(AA.gateway_namen_setzen(cfg3, ["*.example.de"], ag) is False, "Platzhalter nie als Gateway-Name")
 os.environ.pop("AGENT_URL", None)

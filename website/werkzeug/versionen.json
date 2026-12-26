@@ -503,10 +503,12 @@
   }
  ],
  "seither": [
+  {"de": "Telrise warnt, wenn das Zertifikat nicht für alle eingetragenen Namen gilt, auch beim zweiten Server, und merkt sich eine gescheiterte Ausstellung",
+   "en": "Telrise warns if the certificate does not cover all the names entered, including on the second server, and remembers a failed request"},
   {"de": "Behoben: Mit mehreren Namen im Zertifikat nannte der Zweitserver manchmal eine falsche Adresse, auch im Hinweis „Bitte am aktiven Server ändern“",
    "en": "Fixed: with several names in the certificate, the second server sometimes reported a wrong address, also in the notice “Please make changes on the active server”"},
-  {"de": "Zertifikat über All-Inkl: Lehnt der Anbieter wegen zu vieler Anfragen ab, versucht es Telrise von selbst noch einmal",
-   "en": "Certificate via All-Inkl: if the provider refuses because of too many requests, Telrise tries again by itself"},
+  {"de": "Zertifikat über All-Inkl: Lehnt der Anbieter wegen zu vieler Anfragen ab, versucht es Telrise von selbst noch einmal; Domains mit Platzhalter-Eintrag („zone_not_found“) gehen jetzt auch",
+   "en": "Certificate via All-Inkl: if the provider refuses because of too many requests, Telrise tries again by itself; domains with a wildcard entry (“zone_not_found”) now work too"},
   {
    "de": "Zwei Server: Voicemails, Begrüßungen, PINs, Chats, Faxe und Aufnahmen sind auf beiden Servern gleich, auch was während eines Ausfalls ankam",
    "en": "Two servers: voicemails, greetings, PINs, chats, faxes and recordings are the same on both servers, including anything that arrived during an outage"

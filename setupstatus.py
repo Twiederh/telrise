@@ -837,6 +837,8 @@ def evaluate_anlage(env: dict, cert: dict | None, name: str, dns: tuple[str, str
     elif cert["days"] < 21:
         zeile("cert", "Netz", "Zertifikat", WARN, f"Läuft in {cert['days']} Tagen ab, die Verlängerung hat offenbar "
               "nicht geklappt.", tab="softphone")
+    elif cert.get("fehlt"):
+        zeile("cert", "Netz", "Zertifikat", WARN, f"Nicht vollständig, es fehlt: {', '.join(cert['fehlt'])}. Bitte neu ausstellen.", tab="softphone")
     else:
         zeile("cert", "Netz", "Zertifikat", OK, f"{cert.get('issuer', '')}, gültig noch {cert['days']} Tage.", tab="softphone")
 
@@ -979,7 +981,7 @@ def register_anlage(app, an, cfgdir: Path) -> None:
     def cert() -> dict | None:
         import acme
         try:
-            return acme.cert_info((data / "tls" / "cert.pem").read_bytes())
+            return {**acme.cert_info((data / "tls" / "cert.pem").read_bytes()), "fehlt": acme.fehlende_namen(open_db(cfgdir))}
         except Exception:  # noqa: BLE001
             return None
 

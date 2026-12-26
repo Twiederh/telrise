@@ -10,6 +10,7 @@ Einstellungen (mit den Zugangsdaten) in der Datenbank (db.py, telrise-acme). Ver
 """
 from __future__ import annotations
 
+import json
 import os
 import ipaddress
 import re
@@ -67,7 +68,8 @@ def http_moeglich() -> bool:
 nach_ausstellung: list[Callable[[list[str]], None]] = []
 
 RE_PROVIDER = re.compile(r"^(?!exec$)[a-z0-9]{2,30}$")          # exec startete ein Programm im Container
-RE_KEY_GESPERRT = re.compile(r"PATH|HOME|SHELL|(LD|EXEC|LEGO|SSL|PYTHON|GO)_.*|GO[A-Z]+")
+OHNE_CNAME = "LEGO_DISABLE_CNAME_SUPPORT"
+RE_KEY_GESPERRT = re.compile(rf"(?!{OHNE_CNAME}$)(PATH|HOME|SHELL|(LD|EXEC|LEGO|SSL|PYTHON|GO)_.*|GO[A-Z]+)")
 RE_KEY = re.compile(r"^[A-Z][A-Z0-9_]{1,60}$")
 RE_DOMAIN = re.compile(r"^(\*\.)?(?=.{4,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 RE_EMAIL = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
@@ -255,6 +257,15 @@ def cert_info(pem: bytes) -> dict:
             "issuer": " ".join(x.value for x in org + cn)}
 
 
+def fehlende_namen(db) -> list[str]:
+    """Eingetragene Namen, für die das vorhandene Zertifikat nicht gilt (leer ohne Zertifikat)"""
+    try:
+        da = {n.lower() for n in cert_info((Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")) / "tls" / "cert.pem").read_bytes())["names"]}
+    except (OSError, ValueError):
+        return []
+    return [d for d in (db.get("telrise-acme", {}) or {}).get("domains") or [] if d not in da and "*." + d.partition(".")[2] not in da]
+
+
 def lego_file(domain: str) -> str:
     """lego legt certificates/<erste Domain>.crt/.key ab ("*" wird zu "_")"""
     return domain.replace("*", "_")
@@ -266,6 +277,12 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
     tls_dir = data / "tls"
     lock = threading.Lock()
     state = {"running": False, "log": "", "time": 0, "ok": None, "action": "", "haken": ""}
+    letzter = acme_dir / "letzter.json"
+    try:
+        alt = json.loads(letzter.read_text())
+        state.update({k: alt[k] for k in ("ok", "log", "time", "action")})
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
 
     def default_domains() -> list[str]:
         names = [os.environ.get("SIP_GW_NAME", "").strip().lower()]
@@ -337,6 +354,10 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
             if os.environ.get("LEGO_CA_CERTIFICATES"):       # Test-CA (Pebble) für lego, im Betrieb nicht gesetzt
                 env["LEGO_CA_CERTIFICATES"] = os.environ["LEGO_CA_CERTIFICATES"]
             env.update({k: v for k, v in s.get("env", {}).items() if not RE_KEY_GESPERRT.fullmatch(k)})
+            if methode == "dns" and s["provider"] == "allinkl":
+                # All-Inkl legt für neue Domains „*“ als CNAME auf den Webserver an. lego folgt ihm und sucht die Zone dann beim
+                # falschen Namen (zone_not_found, 26.12. telrise.de). „=false“ in den Zugangsdaten schaltet es wieder ein.
+                env.setdefault(OHNE_CNAME, "true")
             ausgestellt = 0
             for versuch in range(1, VERSUCHE + 1):
                 p = subprocess.run(args, capture_output=True, text=True, env=env,
@@ -367,6 +388,11 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
             print(f"Zertifikat: {e}", flush=True)
         finally:
             state.update(running=False, time=time.time())
+            try:                              # ein Fehlschlag soll auch nach einem Neustart zu sehen sein
+                acme_dir.mkdir(parents=True, exist_ok=True)
+                letzter.write_text(json.dumps({k: state[k] for k in ("ok", "log", "time", "action")}, ensure_ascii=False))
+            except OSError:
+                pass
 
     def start(renew: bool, action: str) -> bool:
         with lock:
@@ -394,7 +420,7 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
                                  "methode": s.get("methode", "dns"),
                                  "env": "\n".join(f"{k}={MASK if v else ''}" for k, v in s.get("env", {}).items())},
                        suggest=sorted({*default_domains(), os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()} - {""}),
-                       cert=current(), state=state, lego=bool(shutil.which(LEGO) or Path(LEGO).exists()),
+                       cert=current(), fehlt=fehlende_namen(db), state=state, lego=bool(shutil.which(LEGO) or Path(LEGO).exists()),
                        kamailio_dir=str(tls_dir), http_moeglich=http_moeglich())
 
     @app.post("/api/acme")
@@ -431,6 +457,8 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
         warnung, hinweis = a_pruefung(domains, os.environ.get("HOST_IP") or os.environ.get("VM_HOST_IP", "")) \
             if methode == "http" and (os.environ.get("HOST_IP") or os.environ.get("VM_HOST_IP")) else ("", "")
         extra = {k: v for k, v in (("warnung", warnung), ("hinweis", hinweis)) if v}
+        if fehlt := fehlende_namen(db):
+            extra["hinweis"] = " ".join(filter(None, (hinweis, f"Das Zertifikat gilt noch nicht für {', '.join(fehlt)}: bitte neu ausstellen.")))
         return jsonify(ok=True, **extra)
 
     @app.post("/api/acme/issue")

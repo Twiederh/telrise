@@ -377,7 +377,8 @@ class Redundanz:
                 "public_url": os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/"),
                 "port": int(os.environ.get("SIP_GW_PORT", "5062") or 5062),
                 "mail": bool(os.environ.get("VM_SMTP_HOST", "").strip()), "gw": acme.gateway_name(self.an.db),
-                "sip_domain": os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()}
+                "sip_domain": os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(),
+                "zert_fehlt": ", ".join(acme.fehlende_namen(self.an.db))[:200]}
 
     def partner_domains(self) -> list[str]:
         """Domains des anderen Servers: Geräte, die nach einem Ausfall hierher wechseln, wählen <nummer>@<seine Domain>"""
@@ -1032,7 +1033,7 @@ class Redundanz:
 def _info(d) -> dict:
     d = d if isinstance(d, dict) else {}
     return {k: (d.get(k) if isinstance(d.get(k), (int, bool)) else str(d.get(k) or "")[:200])
-            for k in ("host", "domain", "web", "public_url", "port", "mail", "gw", "sip_domain")}
+            for k in ("host", "domain", "web", "public_url", "port", "mail", "gw", "sip_domain", "zert_fehlt")}
 
 
 _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -1215,6 +1216,7 @@ def register(app, an, red: Redundanz) -> None:
                        partner_da=bool(p) and not red.partner_fehler, partner_fehler=red.partner_fehler,
                        partner_gesund=bool(p.get("gesund")), partner_aktiv=bool(p.get("aktiv")),
                        partner_zeit=red.partner_zeit, partner_mail=bool((p.get("info") or {}).get("mail")),
+                       partner_zert_fehlt=str((p.get("info") or {}).get("zert_fehlt") or ""),
                        mail=red.eigen()["mail"], gleiche_version=not p or p.get("version") == os.environ.get("IMAGE_TAG", "").strip(),
                        code_bis=red.z.get("code_bis", 0) if not red.gekoppelt else 0, seit=red.z.get("seit", 0),
                        grund=red.z.get("grund", ""), fehler=red.z.get("fehler", ""), abgleich=red.z.get("abgleich", 0),

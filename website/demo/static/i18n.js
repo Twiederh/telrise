@@ -1,4 +1,4 @@
-window.TELRISE_SPRACHEN = {"de": "Deutsch", "en": "English"}; window.TELRISE_SPRACHEN_STAND = 1798249371;
+window.TELRISE_SPRACHEN = {"de": "Deutsch", "en": "English"}; window.TELRISE_SPRACHEN_STAND = 1798250452;
 /* Sprache der Oberfläche. Der Quelltext bleibt deutsch; dieses Skript tauscht die Texte beim Anzeigen gegen die
    Übersetzung aus static/sprachen/<kürzel>.json (deutscher Text → Übersetzung). Neue Sprache: neue Datei dort, mehr nicht
    (tools/sprachen/README.md). Fehlt eine Übersetzung, bleibt der deutsche Text stehen.

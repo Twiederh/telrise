@@ -235,6 +235,12 @@ def aufloesen(host: str) -> list[str]:
     return adressen
 
 
+def zertifikat_hinweis(db) -> list[dict]:
+    import acme
+    fehlt = acme.fehlende_namen(db)
+    return [{"stufe": "warn", "text": f"Das Zertifikat ist nicht vollständig, es fehlt: {', '.join(fehlt)}. Bitte im Tab Einstellungen neu ausstellen."}] if fehlt else []
+
+
 def hinweise(d: waehlplan.Daten, zustand: dict, verbraucht: dict, unaufloesbar=frozenset()) -> list[dict]:
     """Was an Leitungen und Notruf nicht stimmt (bad, warn) oder zu wissen ist (info), Wichtiges zuerst.
     unaufloesbar: Namen von Leitungen ohne Anmeldung, die sich zuletzt nicht auflösen ließen."""
@@ -2071,7 +2077,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         return jsonify(ok=True, standorte=orte, gruppen=d.gruppen, rufnummern=d.rufnummern,
                        leitungen=[{**l, "zustand": zustand.get(l["id"], ""), "nummern": an.leitung_nummern(d, l["id"]),
                                    "verbraucht": verbraucht.get(l["id"], 0)} for l in d.leitungen],
-                       hinweise=hinweise(d, zustand, verbraucht, an.unaufloesbar), vorgaben=LEITUNG_ARTEN, host_ip=an.host_ip,
+                       hinweise=hinweise(d, zustand, verbraucht, an.unaufloesbar) + zertifikat_hinweis(an.db), vorgaben=LEITUNG_ARTEN, host_ip=an.host_ip,
                        einstellungen=an.einstellungen(), module={k: k not in weg for k in modul.MODULE}, aufzeichnung={"immer": waehlplan.aufnahme_modus(d) == "always"}, meldung=" ".join([an.meldung, *db.problems()]).strip(),
                        postfaecher=an.postfaecher(d), konferenzen=an.konferenzen_aussen(d), menues=[menue_aussen(m, unbekannt.get(m["id"], [])) for m in d.menues],
                        sprache={**an.sprache.info(), "erkennung": erkennung}, mail=all(os.environ.get(f"VM_SMTP_{x}", "").strip() for x in ("HOST", "USER")),
