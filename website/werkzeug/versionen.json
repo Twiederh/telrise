@@ -1,5 +1,5 @@
 {
- "stand": "7399970",
+ "stand": "5fbfdb5",
  "einreichungen": [
   {
    "app": {
@@ -8,15 +8,15 @@
    },
    "version": "1.2.0",
    "build": 1390,
-   "datum": "2026-12-25",
-   "art": "plan",
+   "datum": "2026-12-26",
+   "art": "ist",
    "status": {
-    "de": "In Prüfung bei Apple",
-    "en": "In review at Apple"
+    "de": "Im App Store",
+    "en": "In the App Store"
    },
    "text": {
-    "de": "Eingereicht am 25. Dezember. Erscheint nach der Freigabe von selbst im App Store.",
-    "en": "Submitted on 25 December. Goes live in the App Store automatically once approved."
+    "de": "Eingereicht am 25. Dezember, seit dem 26. Dezember im App Store.",
+    "en": "Submitted on 25 December, in the App Store since 26 December."
    }
   },
   {
@@ -27,14 +27,14 @@
    "version": "1.1.0",
    "build": 1273,
    "datum": "2026-12-24",
-   "art": "ist",
+   "art": "alt",
    "status": {
-    "de": "Im App Store",
-    "en": "In the App Store"
+    "de": "Abgelöst",
+    "en": "Superseded"
    },
    "text": {
-    "de": "Eingereicht am 23. Dezember, seit dem 24. Dezember im App Store.",
-    "en": "Submitted on 23 December, in the App Store since 24 December."
+    "de": "Eingereicht am 23. Dezember, vom 24. bis 26. Dezember im App Store.",
+    "en": "Submitted on 23 December, in the App Store from 24 to 26 December."
    }
   },
   {
@@ -75,25 +75,6 @@
   }
  ],
  "offen": [
-  {
-   "bereich": {
-    "de": "Telrise Softphone",
-    "en": "Telrise Softphone"
-   },
-   "art": "plan",
-   "status": {
-    "de": "Behoben, im App Store noch offen",
-    "en": "Fixed, App Store pending"
-   },
-   "titel": {
-    "de": "Bild vom Cisco-Telefon fehlt",
-    "en": "No picture from Cisco phones"
-   },
-   "text": {
-    "de": "Bei Videoanrufen zwischen Cisco 8845 oder 8865 und Telrise Softphone war das Bild des Telefons nicht zu sehen. Das Telefon schickt H.264 in einer Variante, die die App ablehnte. Behoben ab Build 1390 für Mac, Windows, Android und in TestFlight; am echten 8845 bestätigt ist es bisher unter Windows. Im App Store kommt die Korrektur mit Version 1.2.0 (Build 1390), sobald Apple sie freigibt.",
-    "en": "In video calls between a Cisco 8845 or 8865 and Telrise Softphone, the phone's picture was not visible. The phone sends H.264 in a variant that the app rejected. Fixed from build 1390 for Mac, Windows, Android and in TestFlight; so far confirmed on a real 8845 with Windows. The App Store gets the fix with version 1.2.0 (build 1390) once Apple approves it."
-   }
-  },
   {
    "bereich": {
     "de": "Telrise Softphone",
@@ -199,8 +180,8 @@
     "en": "Assistants for executives, call forwarding in the apps, Cisco Jabber and more emergency operation at branch sites."
    },
    "builds": {
-    "de": "App Store: Build 1390 (in Prüfung) · TestFlight: Builds 1373, 1390, 1421 und 1431 · Mac: Builds 1375, 1390, 1416, 1426, 1431 und 1433 · Windows: Builds 1375, 1386, 1389, 1390, 1416, 1429 und 1434 · Android: Build 1390 (Test)",
-    "en": "App Store: build 1390 (in review) · TestFlight: builds 1373, 1390, 1421 and 1431 · Mac: builds 1375, 1390, 1416, 1426, 1431 and 1433 · Windows: builds 1375, 1386, 1389, 1390, 1416, 1429 and 1434 · Android: build 1390 (test)"
+    "de": "App Store: Build 1390 · TestFlight: Builds 1373, 1390, 1421 und 1431 · Mac: Builds 1375, 1390, 1416, 1426, 1431, 1433 und 1441 · Windows: Builds 1375, 1386, 1389, 1390, 1416, 1429, 1434 und 1441 · Android: Build 1390 (Test)",
+    "en": "App Store: build 1390 · TestFlight: builds 1373, 1390, 1421 and 1431 · Mac: builds 1375, 1390, 1416, 1426, 1431, 1433 and 1441 · Windows: builds 1375, 1386, 1389, 1390, 1416, 1429, 1434 and 1441 · Android: build 1390 (test)"
    },
    "teile": [
     {
