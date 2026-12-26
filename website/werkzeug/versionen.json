@@ -1,5 +1,5 @@
 {
- "stand": "f9b7de8",
+ "stand": "a76825a",
  "einreichungen": [
   {
    "app": {
@@ -504,8 +504,8 @@
  ],
  "seither": [
   {
-   "de": "Behoben: Auf dem Mac verlangte das Bildschirmteilen nach einem Wechsel des Builds die Freigabe erneut, obwohl sie eingeschaltet war; die Meldung nennt jetzt auch die Abhilfe",
-   "en": "Fixed: on the Mac, screen sharing asked for the permission again after switching builds although it was turned on; the message now also explains what to do"
+   "de": "Behoben: Auf dem Mac verlangte das Bildschirmteilen nach einem Wechsel des Builds die Freigabe erneut, obwohl sie eingeschaltet war; die Meldung nennt jetzt auch die Abhilfe (ab Build 1426)",
+   "en": "Fixed: on the Mac, screen sharing asked for the permission again after switching builds although it was turned on; the message now also explains what to do (from build 1426)"
   },
   {
    "de": "iPhone: Behoben: Nach dem Auflegen erschien kurz noch einmal „Eingehender Anruf“ (ab Build 1421, in TestFlight)",
