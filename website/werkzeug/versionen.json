@@ -1,5 +1,5 @@
 {
- "stand": "603620b",
+ "stand": "bcff7d2",
  "einreichungen": [
   {
    "app": {
@@ -218,8 +218,8 @@
     "en": "Assistants for executives, call forwarding in the apps, Cisco Jabber and more emergency operation at branch sites."
    },
    "builds": {
-    "de": "App Store: Build 1390 (in Prüfung) · TestFlight: Builds 1373, 1390 und 1421 · Mac: Builds 1375, 1390, 1416 und 1426 · Windows: Builds 1375, 1386, 1389, 1390, 1416 und 1429 · Android: Build 1390 (Test)",
-    "en": "App Store: build 1390 (in review) · TestFlight: builds 1373, 1390 and 1421 · Mac: builds 1375, 1390, 1416 and 1426 · Windows: builds 1375, 1386, 1389, 1390, 1416 and 1429 · Android: build 1390 (test)"
+    "de": "App Store: Build 1390 (in Prüfung) · TestFlight: Builds 1373, 1390, 1421 und 1431 · Mac: Builds 1375, 1390, 1416, 1426 und 1431 · Windows: Builds 1375, 1386, 1389, 1390, 1416 und 1429 · Android: Build 1390 (Test)",
+    "en": "App Store: build 1390 (in review) · TestFlight: builds 1373, 1390, 1421 and 1431 · Mac: builds 1375, 1390, 1416, 1426 and 1431 · Windows: builds 1375, 1386, 1389, 1390, 1416 and 1429 · Android: build 1390 (test)"
    },
    "teile": [
     {
@@ -503,6 +503,10 @@
   }
  ],
  "seither": [
+  {
+   "de": "Behoben: Auf Mac, iPhone und iPad war zu Beginn eines Videogesprächs kurz das letzte Bild des vorigen Gesprächs zu sehen, zum Beispiel ein geteiltes Fenster (ab Build 1431)",
+   "en": "Fixed: on Mac, iPhone and iPad, the last picture of the previous call was briefly visible at the start of a video call, for example a shared window (from build 1431)"
+  },
   {
    "de": "Mac und Windows: Beim Markieren auf dem geteilten Bild bleibt der Mauszeiger wie sonst, statt zum Fadenkreuz zu wechseln (Mac ab Build 1426, Windows ab Build 1429)",
    "en": "Mac and Windows: while drawing on the shared picture, the mouse pointer stays as usual instead of turning into a crosshair (Mac from build 1426, Windows from build 1429)"
