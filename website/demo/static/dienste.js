@@ -29,7 +29,7 @@
       <p>Version <span class="mono">${esc(build({ sha: st.version, nr: st.nr || (aktuell && aktuell.nr) }))}</span>${aktuell ? ` vom ${esc(datum(aktuell.datum))}` : ""}
         ${aktuell && aktuell.titel ? `<span class="muted">– ${esc(aktuell.titel)}</span>` : ""}</p>
       ${neuer}
-      ${vFehler ? `<div class="hint">Versionen nicht abrufbar: ${esc(vFehler)}</div>` : ""}
+      ${vFehler ? `<div class="hint">Versionen nicht abrufbar: ${esc(vFehler.replace(/^Versionen nicht abrufbar: /, ""))}</div>` : ""}
       <div class="geraet"><select id="dienste-version" ${dis}>${frei.map(v => `<option value="${esc(v.sha)}">${esc(build(v))} · ${esc(datum(v.datum))} · ${esc(v.titel || "")}</option>`).join("") || "<option value=''>keine andere Version</option>"}</select>
         <button type="button" class="primary" data-d="update" ${dis} ${frei.length ? "" : "disabled"}>Update auf diese Version</button>
         <button type="button" data-d="zurueck" ${dis} ${st.zurueck_moeglich ? "" : "disabled"}>Zurück zur vorigen Version</button>
