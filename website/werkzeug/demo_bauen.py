@@ -120,7 +120,7 @@ def verwaltung(d: dict) -> dict:
         gekoppelt=True, rolle="haupt", aktiv=True, gesund=True, eigene="192.168.10.20", partner="192.168.10.21",
         partner_web="https://telefon2." + FIRMA, partner_da=True, partner_gesund=True, partner_aktiv=False, partner_zeit=JETZT,
         gleiche_version=True, abgeglichen=True, abgleich=JETZT - 40 * 60, seit=JETZT - 9 * TAG, mail=True, partner_mail=True,
-        server=["192.168.10.20", "192.168.10.21"], voicemail={"zustand": "gleich", "offen": 0, "voll": False, "zeit": JETZT})
+        server=["192.168.10.20", "192.168.10.21"], **{k: {"zustand": "gleich", "offen": 0, "voll": False, "zeit": JETZT} for k in ("voicemail", "chat", "ablage")})
 
     # Module: wie in der Installation (Container-Module schaltbar)
     body("/api/module")["agent"] = True

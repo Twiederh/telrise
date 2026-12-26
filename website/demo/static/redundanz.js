@@ -43,6 +43,21 @@
           Vorher wird gesichert (Tab Einstellungen, Dienste und Updates).</div></div>`;
   }
 
+  // Chats sowie Faxe und Aufnahmen: je eine Zeile wie bei den Voicemails
+  const ABLAGE = {
+    chat: { gleich: "Die Chats sind auf beiden Servern gleich.", offen: "Chats werden abgeglichen.", start: "Der Abgleich der Chats beginnt gleich.",
+      alt: "Chats: Der andere Server kennt den Abgleich noch nicht. Bitte ihn aktualisieren.",
+      fehler: "Die Chats lassen sich gerade nicht abgleichen, Grund im Protokoll von telrise." },
+    ablage: { gleich: "Faxe und Aufnahmen sind auf beiden Servern gleich.", offen: "Faxe und Aufnahmen werden abgeglichen.",
+      start: "Der Abgleich der Faxe und Aufnahmen beginnt gleich.",
+      alt: "Faxe und Aufnahmen: Der andere Server kennt den Abgleich noch nicht. Bitte ihn aktualisieren.",
+      fehler: "Faxe und Aufnahmen lassen sich gerade nicht abgleichen, Grund im Protokoll von telrise." } };
+  function ablage(art, v) {
+    if (!v || v.zustand === "weg") return "";
+    return `<p>${esc(ABLAGE[art][v.zustand])}${v.zustand === "offen" && v.offen ? ` <span class="muted">Noch offen: ${v.offen}.</span>` : ""}</p>
+      ${v.voll ? `<div class="msg warn">Auf diesem Server ist zu wenig Platz auf der Platte: Faxe und Aufnahmen des anderen fehlen hier noch.</div>` : ""}`;
+  }
+
   function voicemail(v) {
     if (!v || v.zustand === "weg") return "";
     const text = { gleich: "Die Voicemails sind auf beiden Servern gleich.", offen: "Voicemails werden abgeglichen.", start: "Der Abgleich der Voicemails beginnt gleich.",
@@ -73,14 +88,14 @@
         ${hinweise.map(h => `<div class="msg bad">${esc(h)}</div>`).join("")}
         <p>${D.laeuft ? esc(D.laeuft) + " …" : D.partner_da ? (D.abgeglichen ? "Die Einstellungen sind auf beiden Servern gleich." : "Änderungen werden gleich übertragen.") : ""}
           ${D.abgleich ? `<span class="muted">Zuletzt übernommen ${esc(zeit(D.abgleich))}.</span>` : ""}</p>
-        ${D.partner_da ? voicemail(D.voicemail) : ""}
+        ${D.partner_da ? voicemail(D.voicemail) + ablage("chat", D.chat) + ablage("ablage", D.ablage) : ""}
         ${D.seit ? `<p class="muted">Letzter Wechsel ${esc(zeit(D.seit))}: dieser Server ${D.aktiv ? "aktiv" : "in Bereitschaft"}${D.grund ? ` (${esc(D.grund)})` : ""}</p>` : ""}
         ${D.gehalten ? `<div class="hint">Von Hand umgeschaltet: Der Hauptserver übernimmt erst wieder, wenn Sie zurückschalten.</div>` : ""}
         <button type="button" data-r="umschalten" ${beschaeftigt || !D.partner_da ? "disabled" : ""}>${D.aktiv === haupt ? "Auf den Zweitserver umschalten" : "Auf den Hauptserver zurückschalten"}</button>
         ${D.aktiv ? "" : `<button type="button" data-r="abgleichen" ${beschaeftigt || !D.partner_da ? "disabled" : ""}>Jetzt abgleichen</button>`}
         <button type="button" data-r="entkoppeln" ${beschaeftigt ? "disabled" : ""}>Entkoppeln</button>
         <div class="hint">Laufende Gespräche bleiben beim Umschalten bestehen. Fällt ein Server aus, brechen sie ab; der andere übernimmt nach etwa 30 Sekunden.
-          Voicemails, Begrüßungen und PINs gleichen beide Server laufend ab, auch was während eines Ausfalls dazukam.
+          Voicemails, Begrüßungen, PINs, Chats, Faxe und Aufnahmen gleichen beide Server laufend ab, auch was während eines Ausfalls dazukam.
           Änderungen nimmt immer nur der aktive Server an. Was am Zweitserver geändert wurde, holt der Hauptserver, bevor er wieder übernimmt.
           ${D.zeuge ? `Sehen sich beide Server nicht, entscheidet der Proxy, welcher aktiv ist. Erreicht ein Server weder den anderen noch den Proxy,
           telefoniert er weiter, nimmt aber keine Änderungen an.` : `Sehen sich beide Server nicht, sind beide aktiv: Wurde dann an beiden geändert,
@@ -89,8 +104,7 @@
       <h3>Telefone</h3><div class="body">
         <p>DHCP-Option 150: <span class="mono">${esc(D.server.join(", "))}</span>. Die Cisco-Telefone danach einmal neu starten, dann kennen sie beide Server.</p>
         <div class="hint">Andere Tischtelefone (Gigaset u. a.) brauchen den zweiten Server als Ersatz-Server in ihren eigenen Einstellungen.
-          Module mit eigenem Dienst (Cisco-Telefone, Aufzeichnung …) auf beiden Servern einschalten.
-          Chats, Faxe und Aufnahmen bleiben auf dem Server, auf dem sie entstanden sind.</div></div>`;
+          Module mit eigenem Dienst (Cisco-Telefone, Aufzeichnung …) auf beiden Servern einschalten.</div></div>`;
   }
 
   function zeigen() {
