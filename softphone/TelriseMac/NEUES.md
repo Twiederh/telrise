@@ -15,3 +15,4 @@
 - Behoben (Anlage mit Cisco CME): Statt einer neuen Voicemail lief manchmal eine frühere
 - Behoben: Bei Anrufen von Cisco 8845 und 8865 fehlte das Bild vom Telefon
 - Behoben: Bildschirm teilen verlangte nach einem Wechsel des Builds die Freigabe erneut, obwohl sie eingeschaltet war; falls die Meldung noch einmal kommt, nennt sie die Abhilfe
+- Behoben: Zu Beginn eines Videogesprächs war kurz das letzte Bild des vorigen Gesprächs zu sehen, zum Beispiel ein geteiltes Fenster

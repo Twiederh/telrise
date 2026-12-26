@@ -1397,7 +1397,20 @@ final class SIPManager: ObservableObject {
         }
     }
 
+    /// Gespräch, dessen Video gerade zu sehen ist
+    private var bildRuf: String?
+
+    /// Letztes Bild wegnehmen, sobald sein Gespräch kein Video mehr hat, und noch einmal vor dem nächsten Gespräch
+    /// (dazwischen kann ein verspätetes Bild ankommen). Sonst war das im letzten Gespräch geteilte Fenster zu
+    /// sehen, bis das erste neue Bild kam (26.12.).
+    private func altesBildWeg(vorherOhne: Bool) {
+        let neu = calls.first(where: \.hasVideo)?.id
+        if (vorherOhne && !calls.isEmpty) || (bildRuf != nil && neu != bildRuf) { VideoRenderer.shared.clear() }
+        bildRuf = neu
+    }
+
     func refreshCalls() {
+        let vorherOhne = calls.isEmpty
         calls = order.compactMap { id in
             guard let c = entries[id], !callKitOffen.contains(id) else { return nil }
             let (codec, menc) = Self.parseInfo(c.info)
@@ -1417,6 +1430,7 @@ final class SIPManager: ObservableObject {
                             audioCodec: codec, videoCodec: "–", duration: duration, isRecording: recordingCalls.contains(id),
                             mediaDetails: details)
         }
+        altesBildWeg(vorherOhne: vorherOhne)
         recordingCalls.formIntersection(Set(calls.map(\.id)))
         updateRinger()
         // ohne Gespräch: Stummschaltung zurücksetzen, sonst begänne der nächste Anruf stumm
