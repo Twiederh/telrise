@@ -83,13 +83,18 @@ struct TelefonView: View {
         showDTMF && sip.calls.first?.isEstablished == true && visibleHeight < 850
     }
 
+    /// Ein beendetes Gespräch bleibt noch eine halbe Sekunde in der Liste und sähe sonst wieder wie ein klingelndes aus
+    private var gespraech: SIPManager.CallInfo? {
+        sip.calls.first { ![.End, .Error, .Released].contains($0.state) }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
                     if !compactDTMF { header }
 
-                    if let call = sip.calls.first {
+                    if let call = gespraech {
                         callCard(call)
                     } else {
                         ForEach(heldCalls.held) { h in heldCard(h) }
