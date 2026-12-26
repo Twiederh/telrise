@@ -136,7 +136,9 @@ final class ShareBarController: ObservableObject {
             panel = p
         }
         guard let panel else { return }
-        if panel.contentView == nil {
+        // Ein neues Fenster hat schon eine leere Ansicht: Nur auf nil geprüft blieb die Leiste beim ersten Teilen nach
+        // dem Start unsichtbar (26.12.)
+        if !panel.isVisible || panel.contentView == nil {
             let host = NSHostingView(rootView: ShareBarView().environmentObject(self)
                 .environmentObject(ToastController.shared))
             panel.contentView = host

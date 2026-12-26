@@ -16,3 +16,4 @@
 - Fixed: on calls from Cisco 8845 and 8865 the phone's picture was missing
 - Fixed: after switching builds, screen sharing asked for the permission again although it was turned on; if the message appears once more, it explains what to do
 - Fixed: at the start of a video call, the last picture of the previous call was briefly visible, for example a shared window
+- Fixed: the bar with the buttons was missing the first time the screen was shared after starting the app
