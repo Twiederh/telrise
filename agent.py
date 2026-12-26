@@ -213,7 +213,7 @@ def env_text(text):
 
 def _atomar_schreiben(p, daten, modus=0o644):
     p = Path(p)
-    tmp = p.with_name("." + p.name + ".neu")
+    tmp = p.with_name(f".{p.name}.{threading.get_ident()}.neu")      # je Thread eine, sonst nimmt einer sie dem anderen weg
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, modus)
     with os.fdopen(fd, "wb") as f:
         f.write(daten)
@@ -579,9 +579,10 @@ class Agent:
         self._sperre = threading.Lock()        # alles, was Dienste oder Dateien der Anlage ändert
         self._daten = threading.Lock()         # Auftragsliste
         self._schlange = queue.Queue()
-        self._versionen = (0.0, None)
+        self._versionen, self._versionen_branch = (0.0, None), None
         self._auffrischen = None               # Thread, der die Versionsliste für /status holt
         self._auffrischen_sperre = threading.Lock()
+        self._versionen_sperre = threading.Lock()     # nur eine Abfrage bei GitHub und Registry zugleich
         self._auffrischen_fehler = -1e9          # Zeitpunkt des letzten Fehlschlags (monotonic)
         self._anlegen = threading.Lock()       # Prüfen und Anlegen von Update/Zurück in einem Schritt
         self._eingegriffen = False             # Update hat Compose-Datei oder .env schon geändert
@@ -1271,12 +1272,17 @@ class Agent:
 
     def versionen_holen(self, frisch=False):
         """Versionsliste; 10 min aus dem Zwischenspeicher, frisch nur auf ausdrücklichen Wunsch (Knopf)."""
-        zeit, liste = self._versionen
-        if frisch or liste is None or time.monotonic() - zeit > VERSIONEN_CACHE:
-            liste = versionen(self.github, self.registry, self._bilder(), branch=self._branch())
-            self._nummern_ergaenzen(liste)
-            self._versionen = (time.monotonic(), liste)
-        return liste
+        beginn = time.monotonic()
+        with self._versionen_sperre:
+            zeit, liste = self._versionen
+            if zeit > beginn and self._versionen_branch == self._branch():       # kam gerade, während wir warteten
+                return liste
+            if frisch or liste is None or time.monotonic() - zeit > VERSIONEN_CACHE:
+                b = self._branch()
+                liste = versionen(self.github, self.registry, self._bilder(), branch=b)
+                self._nummern_ergaenzen(liste)
+                self._versionen, self._versionen_branch = (time.monotonic(), liste), b
+            return liste
 
     def _nummern(self):
         try:

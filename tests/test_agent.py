@@ -1143,6 +1143,30 @@ a = w.warten(w.anfrage("POST", "/einspielen", {"name": alt})[1]["auftrag"])
 check(a["zustand"] == "fehler" and w.env()["SIP_DOMAIN"] == "danach.test" and w.agent._vorige() is None,
       f"Start scheitert: Stand von vorher ({a['meldung']})")
 
+import threading, time as _time                 # noqa: E401,E402
+w = Welt()                                      # Karte und Hintergrund fragen zugleich
+fehler, zahl, echt = [], [], agent.versionen
+def _langsam(*a, **k):
+    zahl.append(1); _time.sleep(0.2)
+    return []
+agent.versionen = _langsam
+def _frage():
+    try:
+        w.agent.versionen_holen(frisch=True)
+    except Exception as e:  # noqa: BLE001
+        fehler.append(e)
+def _schreibe():
+    try:
+        for _ in range(200):
+            agent._atomar_schreiben(w.ziel / "agent" / "probe.json", b"{}")
+    except Exception as e:  # noqa: BLE001
+        fehler.append(e)
+fs = [threading.Thread(target=f) for f in [_frage] * 4 + [_schreibe] * 4]
+[f.start() for f in fs]; [f.join() for f in fs]
+agent.versionen = echt
+check(not fehler and len(zahl) == 1, f"gleichzeitige Abfragen: eine Anfrage, kein Fehler ({fehler[:1]}, {len(zahl)})")
+check(not list((w.ziel / "agent").glob(".probe*")), "keine Zwischendateien übrig")
+
 w = Welt()                                      # alte Images
 P = "ghcr.io/twiederh/"
 jetzt, vor = w.env()["IMAGE_TAG"], "b" * 40
