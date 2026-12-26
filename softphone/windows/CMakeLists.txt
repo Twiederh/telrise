@@ -58,6 +58,7 @@ add_executable(Telrise WIN32
   src/ui_log.cpp
   src/audio_devices.cpp
   src/ui_video.cpp
+  src/ui_markieren.cpp
   src/ui_media.cpp
   src/recording.cpp
   src/deskphone.cpp

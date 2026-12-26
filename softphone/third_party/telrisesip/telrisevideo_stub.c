@@ -26,3 +26,4 @@ int telrisesip_video_devices(char *buf, size_t size)
 
 void telrisesip_screen_filter(void *filter) { (void)filter; }
 int telrisesip_screen_update(void *filter) { (void)filter; return ENOTSUP; }
+void telrisesip_screen_marks(const float *data, size_t n) { (void)data; (void)n; }

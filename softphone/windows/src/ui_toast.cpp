@@ -6,6 +6,7 @@
 //   Tischtelefon (Modus in den Einstellungen): klingelt → Ablehnen · Annehmen, Gespräch → (Aufnahme) · Halten · Auflegen
 #include "app.h"
 #include "features.h"
+#include "markieren.h"
 #include "http.h"
 #include "settings.h"
 #include "sip.h"
@@ -320,7 +321,7 @@ void MenuAt(const std::string &callId, POINT pt, bool shareOnly, UINT align)
 	const Call *c = g_sip.find(callId);
 	if (!c)
 		return;
-	enum { M_KEYS = 1, M_VIDEO, M_STOPSHARE, M_VIDEO_ON, M_VIDEO_OFF, M_MON = 100, M_WIN = 200 };
+	enum { M_KEYS = 1, M_VIDEO, M_STOPSHARE, M_VIDEO_ON, M_VIDEO_OFF, M_MARK, M_MON = 100, M_WIN = 200 };
 	HMENU m = CreatePopupMenu();
 	if (!shareOnly) {
 		AppendMenuW(m, MF_STRING, M_KEYS, T(L"Wähltastatur"));
@@ -359,6 +360,8 @@ void MenuAt(const std::string &callId, POINT pt, bool shareOnly, UINT align)
 		} else {
 			AppendMenuW(m, MF_POPUP, (UINT_PTR)share, sharing ? T(L"Anderen Bildschirm / anderes Fenster teilen") : T(L"Bildschirm teilen"));
 			if (sharing)
+				AppendMenuW(m, MF_STRING, M_MARK, T(L"Auf dem geteilten Bild markieren"));
+			if (sharing)
 				AppendMenuW(m, MF_STRING, M_STOPSHARE, T(L"Teilen beenden (zurück zur Kamera)"));
 		}
 	} else {
@@ -375,7 +378,10 @@ void MenuAt(const std::string &callId, POINT pt, bool shareOnly, UINT align)
 		g_sip.SetVideo(id, cmd == M_VIDEO_ON);
 	else if (cmd == M_VIDEO)
 		ShowVideo();
-	else if (cmd == M_STOPSHARE)
+	else if (cmd == M_MARK) {
+		ShowVideo();   // die Leiste mit den Werkzeugen
+		MarkierenSetzen(true);
+	} else if (cmd == M_STOPSHARE)
 		g_sip.SetScreen(id, "");
 	else if (cmd >= M_MON && cmd < M_MON + mons.size())
 		g_sip.SetScreen(id, "monitor:" + std::to_string(cmd - M_MON));

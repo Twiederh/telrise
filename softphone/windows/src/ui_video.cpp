@@ -11,6 +11,7 @@
 // einer Sperre ablegen; gezeichnet wird im Hauptthread (höchstens eine Nachricht unterwegs).
 #include "app.h"
 #include "features.h"
+#include "markieren.h"
 #include "settings.h"
 #include "sip.h"
 #include "telrisesip.h"
@@ -51,7 +52,8 @@ bool g_expanded = false;        // in der schmalen Leiste: Bild aufgeklappt
 WINDOWPLACEMENT g_place{ sizeof(g_place) };
 LONG_PTR g_style = 0;
 
-enum { B_MUTE = 1, B_HOLD, B_REC, B_VIDEO, B_SHARE, B_KEYS, B_EXPAND, B_FULL, B_HANGUP };
+enum { B_MUTE = 1, B_HOLD, B_REC, B_VIDEO, B_SHARE, B_KEYS, B_EXPAND, B_FULL, B_HANGUP,
+       B_POINTER, B_MARK, B_TIME, B_UNDO, B_CLEAR, B_MARKEND, B_TOOL = 40, B_COLOR = 50 };
 struct Button {
 	int id;
 	const wchar_t *glyph;   // Segoe MDL2 Assets
@@ -59,6 +61,7 @@ struct Button {
 	COLORREF color;
 	bool enabled;
 	RECT rc;
+	std::wstring text;      // breiter Knopf mit Text neben dem Zeichen
 };
 std::vector<Button> g_buttons;
 int g_hover = 0;
@@ -102,7 +105,9 @@ const Call *VideoCall()
 
 int Scale(int v) { return MulDiv(v, g_win ? (int)GetDpiForWindow(g_win) : (int)GetDpiForSystem(), 96); }
 int BarH() { return Scale(58); }
-int CompactW() { return Scale(620); }
+// Zweite Zeile mit den Werkzeugen, solange markiert wird
+int TopH() { return BarH() + (g_compact && MarkierenAktiv() ? Scale(44) : 0); }
+int CompactW() { return Scale(710); }
 int CompactVideoH() { return CompactW() * 9 / 16; }
 
 std::string NumberOf(const std::string &uri)
@@ -117,6 +122,39 @@ std::string NumberOf(const std::string &uri)
 		return u;
 	std::string user = u.substr(0, at);
 	return !user.empty() && user.find_first_not_of("+0123456789*#") == std::string::npos ? user : u;
+}
+
+std::wstring TimeText(int s) { return s ? TF(L"{0} Sekunden", { std::to_wstring(s) }) : std::wstring(T(L"Dauerhaft")); }
+
+// Werkzeuge zum Markieren: Art, Farbe, Dauer, zurück, alles weg, beenden
+void LayoutTools(int width)
+{
+	const MarkierEinstellungen &e = MarkierenEinstellungen();
+	const struct { const wchar_t *glyph, *help; } tools[] = { { L"\xE76D", T(L"Stift") }, { L"\xE7E6", T(L"Textmarker") },
+	                                                          { L"\xE8AD", T(L"Pfeil") }, { L"\xE739", T(L"Rahmen") } };
+	std::vector<Button> row;
+	for (int i = 0; i < 4; i++)
+		row.push_back({ B_TOOL + i, tools[i].glyph, tools[i].help, (int)e.werkzeug == i ? kBlue : kGray, true, {} });
+	for (int i = 0; i < kMarkierFarben; i++)
+		row.push_back({ B_COLOR + i, e.farbe == i ? L"\xE73E" : L"", T(L"Farbe"), MarkierFarben()[i], true, {} });
+	row.push_back({ B_TIME, e.sekunden ? L"\xE916" : L"\xE718", T(L"Wie lange neue Markierungen stehen bleiben"), kGray, true, {},
+	                TimeText(e.sekunden) });
+	bool any = MarkierenVorhanden();
+	row.push_back({ B_UNDO, L"\xE7A7", T(L"Letzte Markierung entfernen"), kGray, any, {} });
+	row.push_back({ B_CLEAR, L"\xE74D", T(L"Alle Markierungen entfernen"), kGray, any, {} });
+	row.push_back({ B_MARKEND, L"\xE711", T(L"Markieren beenden (Esc)"), kGray, true, {} });
+	int d = Scale(32), gap = Scale(6), group = Scale(14), wide = Scale(140);
+	auto space = [&](int id) { return id == B_TOOL + 3 || id == B_COLOR + kMarkierFarben - 1 || id == B_TIME ? group : gap; };
+	int total = 0;
+	for (auto &b : row)
+		total += (b.text.empty() ? d : wide) + (b.id == B_MARKEND ? 0 : space(b.id));
+	int x = (width - total) / 2, y = BarH() + Scale(2);
+	for (auto &b : row) {
+		int w = b.text.empty() ? d : wide;
+		b.rc = { x, y, x + w, y + d };
+		x += w + space(b.id);
+		g_buttons.push_back(b);
+	}
 }
 
 void Layout()
@@ -139,6 +177,13 @@ void Layout()
 	                                                  : video ? T(L"Bildschirm oder Fenster teilen")
 	                                                          : T(L"Bildschirm teilen (nur mit eingeschaltetem Video)"),
 	                      sharing ? kBlue : kGray, video, {} });
+	if (sharing && g_compact) {
+		bool z = MarkierenEinstellungen().zeiger, m = MarkierenAktiv();
+		g_buttons.push_back({ B_POINTER, L"\xE7C9", z ? T(L"Mauszeiger nicht mehr hervorheben") : T(L"Mauszeiger für die Gegenseite hervorheben"),
+		                      z ? kBlue : kGray, true, {} });
+		g_buttons.push_back({ B_MARK, L"\xE70F", m ? T(L"Markieren beenden (Esc)") : T(L"Auf dem geteilten Bild markieren"),
+		                      m ? kBlue : kGray, true, {} });
+	}
 	g_buttons.push_back({ B_KEYS, L"\xE75F", T(L"Wähltastatur (Tonwahl)"), kGray, true, {} });
 	if (g_compact)
 		g_buttons.push_back({ B_EXPAND, g_expanded ? L"\xE70E" : L"\xE70D", g_expanded ? T(L"Bild einklappen") : T(L"Bild ausklappen"),
@@ -156,6 +201,8 @@ void Layout()
 		b.rc = { x, y, x + d, y + d };
 		x += d + gap;
 	}
+	if (TopH() > BarH())
+		LayoutTools(rc.right);
 }
 
 void DrawImage(HDC dc, const Image &img, RECT dst, bool mirror)
@@ -277,7 +324,7 @@ void Paint(HWND h)
 	HGDIOBJ oldFont = SelectObject(dc, fSub);
 
 	// Bildbereich unter der Leiste
-	RECT area = { 0, BarH(), rc.right, rc.bottom };
+	RECT area = { 0, TopH(), rc.right, rc.bottom };
 	DWORD now = GetTickCount();
 	if (area.bottom - area.top > Scale(40)) {
 		std::lock_guard<std::mutex> l(g_mx);
@@ -305,7 +352,7 @@ void Paint(HWND h)
 	}
 
 	// Leiste
-	RECT bar = { 0, 0, rc.right, BarH() };
+	RECT bar = { 0, 0, rc.right, TopH() };
 	if (g_compact)
 		FillRound(dc, bar, kBar, Scale(14));
 	else
@@ -338,9 +385,16 @@ void Paint(HWND h)
 		COLORREF col = b.enabled ? b.color : kDisabled;
 		if (b.enabled && b.id == g_hover)
 			col = RGB(std::min(255, GetRValue(col) + 28), std::min(255, GetGValue(col) + 28), std::min(255, GetBValue(col) + 28));
-		FillRound(dc, b.rc, col, 0, true);
+		FillRound(dc, b.rc, col, b.rc.bottom - b.rc.top, b.text.empty());
 		SetTextColor(dc, b.enabled ? RGB(255, 255, 255) : RGB(120, 122, 128));
 		RECT ir = b.rc;
+		if (!b.text.empty()) {
+			ir.right = ir.left + (b.rc.bottom - b.rc.top);
+			RECT txt = { ir.right, b.rc.top, b.rc.right - Scale(8), b.rc.bottom };
+			SelectObject(dc, fSub);
+			DrawTextW(dc, b.text.c_str(), -1, &txt, DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+			SelectObject(dc, fIcon);
+		}
 		DrawTextW(dc, b.glyph, -1, &ir, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX);
 	}
 
@@ -382,7 +436,7 @@ void PlaceCompact()
 {
 	MONITORINFO mi{ sizeof(mi) };
 	GetMonitorInfoW(MonitorFromWindow(g_win, MONITOR_DEFAULTTONEAREST), &mi);
-	int w = CompactW(), h = BarH() + (g_expanded ? CompactVideoH() : 0);
+	int w = CompactW(), h = TopH() + (g_expanded ? CompactVideoH() : 0);
 	RECT wr;
 	GetWindowRect(g_win, &wr);
 	// Nach dem Verschieben durch den Benutzer die Lage behalten, sonst oben mittig
@@ -429,8 +483,40 @@ void UpdateMode()
 	SetCompact(c && g_sip.screenCall() == c->id);
 }
 
+void TimeMenu()
+{
+	static const int secs[] = { 0, 2, 3, 5, 10, 15, 30, 60 };
+	MarkierEinstellungen e = MarkierenEinstellungen();
+	POINT pt{};
+	for (auto &b : g_buttons)
+		if (b.id == B_TIME)
+			pt = { b.rc.left, b.rc.bottom + Scale(4) };
+	ClientToScreen(g_win, &pt);
+	HMENU m = CreatePopupMenu();
+	for (int i = 0; i < (int)(sizeof(secs) / sizeof(secs[0])); i++)
+		AppendMenuW(m, MF_STRING | (secs[i] == e.sekunden ? MF_CHECKED : 0), (UINT_PTR)i + 1, TimeText(secs[i]).c_str());
+	SetForegroundWindow(g_win);
+	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTBUTTON, pt.x, pt.y, 0, g_win, nullptr);
+	DestroyMenu(m);
+	if (cmd) {
+		e = MarkierenEinstellungen();
+		e.sekunden = secs[cmd - 1];
+		MarkierenEinstellen(e);
+	}
+}
+
 void Click(int id)
 {
+	if (id >= B_TOOL) {
+		MarkierEinstellungen e = MarkierenEinstellungen();
+		if (id >= B_COLOR)
+			e.farbe = id - B_COLOR;
+		else
+			e.werkzeug = (Werkzeug)(id - B_TOOL);
+		MarkierenEinstellen(e);
+		VideoLeisteNeu();
+		return;
+	}
 	const Call *c = g_sip.find(g_callId);
 	if (!c)
 		return;
@@ -448,6 +534,17 @@ void Click(int id)
 				CallShareMenu(cid, pt);
 			}
 		break;
+	case B_POINTER: {
+		MarkierEinstellungen e = MarkierenEinstellungen();
+		e.zeiger = !e.zeiger;
+		MarkierenEinstellen(e);
+		break;
+	}
+	case B_MARK: MarkierenSetzen(!MarkierenAktiv()); break;
+	case B_MARKEND: MarkierenSetzen(false); break;
+	case B_TIME: TimeMenu(); break;
+	case B_UNDO: MarkierenZurueck(); break;
+	case B_CLEAR: MarkierenLeeren(); break;
 	case B_KEYS: ShowDialpad(); break;
 	case B_EXPAND:
 		g_expanded = !g_expanded;
@@ -464,6 +561,7 @@ void Hide()
 {
 	if (!g_win)
 		return;
+	MarkierenSetzen(false);   // ohne Leiste ließe es sich nur mit Esc beenden
 	SetCompact(false);
 	SetFull(false);
 	bool was = IsWindowVisible(g_win);
@@ -501,7 +599,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 			return r;
 		POINT p = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
 		ScreenToClient(h, &p);
-		if (p.y < BarH() && !HitButton(p))
+		if (p.y < TopH() && !HitButton(p))
 			return HTCAPTION;
 		return r;
 	}
@@ -672,6 +770,16 @@ void VideoOnCallsChanged()
 	}
 	if (g_win && IsWindowVisible(g_win))
 		Show(*c);
+}
+
+void VideoLeisteNeu()
+{
+	if (!g_win || !IsWindowVisible(g_win))
+		return;
+	if (g_compact)
+		PlaceCompact();
+	Layout();
+	InvalidateRect(g_win, nullptr, FALSE);
 }
 
 bool VideoWindowActive(const std::string &callId)

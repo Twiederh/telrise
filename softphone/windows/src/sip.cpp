@@ -1,5 +1,6 @@
 // sip.cpp – siehe sip.h
 #include "sip.h"
+#include "markieren.h"
 #include "app.h"
 #include "http.h"
 #include "json.h"
@@ -463,6 +464,7 @@ void Sip::OnEvent(const SipEvent &e)
 			if (c->id == screenCall_) {
 				screenCall_.clear();
 				screenSpec_.clear();
+				MarkierenTeilenGeaendert();
 			}
 			HistoryAdd(*c, c->incoming && !c->answered());
 			bool skipped = !screenCall_.empty();   // beim Teilen an die Voicemail gegeben
@@ -774,6 +776,7 @@ bool Sip::SetScreen(const std::string &id, const std::string &spec)
 	}
 	screenCall_ = on ? id : "";
 	screenSpec_ = spec;
+	MarkierenTeilenGeaendert();
 	Log(on ? TF("Bildschirm teilen: {0}", { spec }) : T("Bildschirm teilen beendet – zurück zur Kamera"));
 	Changed();
 	return true;

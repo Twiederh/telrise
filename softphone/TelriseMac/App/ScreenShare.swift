@@ -78,7 +78,8 @@ final class ScreenShare: NSObject, ObservableObject, SCContentSharingPickerObser
                 }
                 let own = content.applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
                 self.pendingCall = id
-                self.apply(SCContentFilter(display: display, excludingApplications: own, exceptingWindows: []))
+                self.apply(SCContentFilter(display: display, excludingApplications: own, exceptingWindows: []),
+                           target: .display(display.displayID))
             } catch {
                 SIPManager.shared.log(L("Bildschirmfreigabe: \(error.localizedDescription)"))
                 WindowPicker.shared.permissionAlert()
@@ -97,7 +98,7 @@ final class ScreenShare: NSObject, ObservableObject, SCContentSharingPickerObser
             WindowPicker.shared.present(onPick: { [weak self] w in
                 guard let self else { return }
                 self.pendingCall = id
-                self.apply(SCContentFilter(desktopIndependentWindow: w))
+                self.apply(SCContentFilter(desktopIndependentWindow: w), target: .window(w.windowID))
                 // geteiltes Fenster nach vorn: seine App aktivieren (ein bestimmtes Fenster einer fremden App
                 // heben ginge nur mit der Freigabe „Bedienungshilfen“)
                 if let pid = w.owningApplication?.processID {
@@ -137,7 +138,7 @@ final class ScreenShare: NSObject, ObservableObject, SCContentSharingPickerObser
         telrisesip_screen_filter(nil)
     }
 
-    private func apply(_ filter: SCContentFilter) {
+    private func apply(_ filter: SCContentFilter, target: ScreenMarker.Target?) {
         guard let id = pendingCall ?? callId else {
             SIPManager.shared.log(L("Bildschirmfreigabe: Auswahl ohne Gespräch verworfen"))
             return
@@ -145,12 +146,14 @@ final class ScreenShare: NSObject, ObservableObject, SCContentSharingPickerObser
         // Läuft schon: nur die Auswahl der laufenden Aufnahme ändern (z. B. Fenster statt Bildschirm)
         if callId == id, telrisesip_screen_update(Unmanaged.passUnretained(filter).toOpaque()) == 0 {
             SIPManager.shared.log(L("Bildschirmfreigabe geändert: \(Self.describe(filter))"))
+            ScreenMarker.shared.setTarget(target)
             pendingCall = nil
             return
         }
         telrisesip_screen_filter(Unmanaged.passUnretained(filter).toOpaque())
         let err = telrisesip_set_screen(id, true)
         if err == 0 {
+            ScreenMarker.shared.setTarget(target)
             callId = id
             SIPManager.shared.log(L("Bildschirmfreigabe: \(Self.describe(filter))") + " \(Int(filter.contentRect.width))x\(Int(filter.contentRect.height))")
         } else {
@@ -178,7 +181,7 @@ final class ScreenShare: NSObject, ObservableObject, SCContentSharingPickerObser
         let hasStream = stream != nil
         Task { @MainActor in
             SIPManager.shared.log(L("Bildschirmfreigabe: Auswahl \(Self.describe(box.filter))\(hasStream ? L(" (laufende Aufnahme)") : "")"))
-            self.apply(box.filter)
+            self.apply(box.filter, target: nil)
         }
     }
 

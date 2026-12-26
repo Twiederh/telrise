@@ -29,6 +29,7 @@
 #include <codecapi.h>
 #include <wmcodecdsp.h>
 #include <dwmapi.h>
+#include <objidl.h>
 #include <algorithm>
 #include <atomic>
 #include <memory>
@@ -36,6 +37,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+// gdiplus.h braucht min/max, die NOMINMAX abschaltet
+namespace Gdiplus { using std::min; using std::max; }
+#include <gdiplus.h>
 
 extern "C" {
 #include <re.h>
@@ -434,6 +438,48 @@ int cam_alloc(struct vidsrc_st **stp, const struct vidsrc *vs, struct vidsrc_prm
 std::mutex g_screen_mx;
 std::string g_screen_spec;
 std::atomic<int> g_screen_running{ 0 };
+std::vector<float> g_marks;   /* unter g_screen_mx, siehe telrisesip_screen_marks */
+
+/* Markierungen ins verkleinerte Bild zeichnen; mouse = Mauszeiger darin (NULL = nicht im geteilten Bereich) */
+void draw_marks(HDC dc, unsigned w, unsigned h, const std::vector<float> &m, const POINT *mouse)
+{
+	using namespace Gdiplus;
+	static ULONG_PTR token = 0;
+	if (!token) {
+		GdiplusStartupInput in;
+		if (GdiplusStartup(&token, &in, nullptr) != Ok)
+			return;
+	}
+	Graphics g(dc);
+	g.SetSmoothingMode(SmoothingModeAntiAlias);
+	std::vector<PointF> pts;
+	for (size_t i = 0; i + 7 <= m.size();) {
+		const float *p = &m[i];
+		size_t n = p[6] > 0 ? (size_t)p[6] : 0;
+		if (!n || i + 7 + 2 * n > m.size())
+			break;
+		Color col((BYTE)(p[4] * 255), (BYTE)(p[1] * 255), (BYTE)(p[2] * 255), (BYTE)(p[3] * 255));
+		REAL width = p[5] * w;
+		if (p[0] > 0) {
+			if (mouse) {
+				SolidBrush br(col);
+				g.FillEllipse(&br, (REAL)mouse->x - width, (REAL)mouse->y - width, 2 * width, 2 * width);
+			}
+		} else {
+			pts.clear();
+			for (size_t k = 0; k < n; k++)
+				pts.push_back(PointF(p[7 + 2 * k] * w, p[8 + 2 * k] * h));
+			if (n == 1)
+				pts.push_back(PointF(pts[0].X + 0.1f, pts[0].Y));
+			Pen pen(col, std::max(1.5f, width));
+			pen.SetStartCap(LineCapRound);
+			pen.SetEndCap(LineCapRound);
+			pen.SetLineJoin(LineJoinRound);
+			g.DrawLines(&pen, pts.data(), (INT)pts.size());
+		}
+		i += 7 + 2 * n;
+	}
+}
 
 struct MonitorList {
 	std::vector<RECT> rects;
@@ -495,6 +541,7 @@ void screen_loop(std::shared_ptr<CamShared> sh)
 	int srcw = 0, srch = 0;
 	std::vector<uint8_t> nv12;
 	std::string spec;
+	std::vector<float> marks;
 	uint64_t t0 = GetTickCount64();
 	SetStretchBltMode(mem, HALFTONE);
 	SetBrushOrgEx(mem, 0, 0, nullptr);
@@ -505,6 +552,7 @@ void screen_loop(std::shared_ptr<CamShared> sh)
 		{
 			std::lock_guard<std::mutex> l(g_screen_mx);
 			spec = g_screen_spec;
+			marks = g_marks;
 		}
 		/* Quelle bestimmen */
 		HWND wnd = nullptr;
@@ -565,17 +613,33 @@ void screen_loop(std::shared_ptr<CamShared> sh)
 			StretchBlt(mem, 0, 0, (int)w, (int)h, src, area.left - wr.left, area.top - wr.top, aw, ah, SRCCOPY);
 		} else {
 			StretchBlt(mem, 0, 0, (int)w, (int)h, screen, area.left, area.top, aw, ah, SRCCOPY | CAPTUREBLT);
-			/* Mauszeiger einzeichnen */
-			CURSORINFO ci = { sizeof(ci) };
-			if (GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) && PtInRect(&area, ci.ptScreenPos)) {
-				ICONINFO ii;
-				if (GetIconInfo(ci.hCursor, &ii)) {
-					int cx = (int)((ci.ptScreenPos.x - area.left - (int)ii.xHotspot) * (double)w / aw);
-					int cy = (int)((ci.ptScreenPos.y - area.top - (int)ii.yHotspot) * (double)h / ah);
-					DrawIconEx(mem, cx, cy, ci.hCursor, 0, 0, 0, nullptr, DI_NORMAL);
-					if (ii.hbmMask) DeleteObject(ii.hbmMask);
-					if (ii.hbmColor) DeleteObject(ii.hbmColor);
-				}
+		}
+		/* Mauszeiger, bei einem Fenster nur, wenn er wirklich darauf steht (beim Markieren liegt die eigene Zeichenfläche
+		 * darüber) */
+		CURSORINFO ci = { sizeof(ci) };
+		bool cursor = GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) && PtInRect(&area, ci.ptScreenPos);
+		if (cursor && wnd) {
+			HWND hit = WindowFromPoint(ci.ptScreenPos);
+			DWORD pid = 0;
+			if (hit)
+				GetWindowThreadProcessId(hit, &pid);
+			cursor = hit && (GetAncestor(hit, GA_ROOTOWNER) == GetAncestor(wnd, GA_ROOTOWNER) || pid == GetCurrentProcessId());
+		}
+		POINT mp = { 0, 0 };
+		if (cursor) {
+			mp.x = (LONG)((ci.ptScreenPos.x - area.left) * (double)w / aw);
+			mp.y = (LONG)((ci.ptScreenPos.y - area.top) * (double)h / ah);
+		}
+		if (!marks.empty())
+			draw_marks(mem, w, h, marks, cursor ? &mp : nullptr);
+		if (cursor) {
+			ICONINFO ii;
+			if (GetIconInfo(ci.hCursor, &ii)) {
+				int cx = (int)((ci.ptScreenPos.x - area.left - (int)ii.xHotspot) * (double)w / aw);
+				int cy = (int)((ci.ptScreenPos.y - area.top - (int)ii.yHotspot) * (double)h / ah);
+				DrawIconEx(mem, cx, cy, ci.hCursor, 0, 0, 0, nullptr, DI_NORMAL);
+				if (ii.hbmMask) DeleteObject(ii.hbmMask);
+				if (ii.hbmColor) DeleteObject(ii.hbmColor);
 			}
 		}
 		GdiFlush();
@@ -1430,6 +1494,15 @@ void telrisesip_screen_filter(void *filter)
 {
 	std::lock_guard<std::mutex> l(g_screen_mx);
 	g_screen_spec = filter ? (const char *)filter : "";
+}
+
+void telrisesip_screen_marks(const float *data, size_t n)
+{
+	std::lock_guard<std::mutex> l(g_screen_mx);
+	if (data && n)
+		g_marks.assign(data, data + n);
+	else
+		g_marks.clear();
 }
 
 int telrisesip_screen_update(void *filter)

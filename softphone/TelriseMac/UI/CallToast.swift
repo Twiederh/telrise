@@ -68,6 +68,7 @@ final class ToastController: ObservableObject {
 
     func setup() {
         _ = ShareBarController.shared
+        _ = ScreenMarker.shared
         Publishers.CombineLatest4(sip.$calls, desk.$status, settings.$macMode, desk.$pendingDial)
             .combineLatest(sip.$heldOnLine)
             .receive(on: RunLoop.main)
@@ -485,6 +486,7 @@ struct CallToastView: View {
                              help: L("Stattdessen Leiste oben (Videobild ausklappbar)")) {
                         ShareBarController.shared.layout = .bar
                     }
+                    MarkKeys(size: 32)
                 } else if settings.videoEnabled, case .softphone(let id) = t.source {
                     RoundKey(symbol: t.sendsVideo ? "video.slash.fill" : "video.fill", color: Color(white: 0.5),
                              help: t.sendsVideo ? L("Video aus") : L("Video einschalten")) {

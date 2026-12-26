@@ -27,7 +27,7 @@ final class ShareBarController: ObservableObject {
     private var callsSub: AnyCancellable?
     private var diverted = Set<String>()
 
-    static let width: CGFloat = 480
+    static let width: CGFloat = 560
     static let barHeight: CGFloat = 52
     static var videoHeight: CGFloat { width * 9 / 16 }
 
@@ -117,6 +117,9 @@ final class ShareBarController: ObservableObject {
         if bar { present() } else { panel?.orderOut(nil); panel?.contentView = nil }
     }
 
+    /// Lage der Leiste, wenn sie zu sehen ist (die Werkzeuge zum Markieren stehen darunter)
+    var barFrame: NSRect? { panel?.isVisible == true ? panel?.frame : nil }
+
     private var height: CGFloat { Self.barHeight + (expanded ? Self.videoHeight + 6 : 0) }
 
     private func present() {
@@ -181,6 +184,7 @@ private struct ShareBarView: View {
                              help: bar.expanded ? L("Videobild einklappen") : L("Videobild ausklappen"), size: 32) {
                         bar.expanded.toggle()
                     }
+                    MarkKeys()
                     RoundKey(symbol: "macwindow.on.rectangle", color: Color(white: 0.5),
                              help: L("Anderes Fenster, App oder Bildschirm teilen"), size: 32) {
                         if let id = screen.callId { screen.start(callId: id) }

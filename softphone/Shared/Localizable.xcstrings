@@ -113,6 +113,22 @@
         }
       }
     },
+    "%lld Sekunden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Sekunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld seconds"
+          }
+        }
+      }
+    },
     "%lld s" : {
       "localizations" : {
         "de" : {
@@ -333,6 +349,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter address"
+          }
+        }
+      }
+    },
+    "Alle Markierungen entfernen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Markierungen entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove all marks"
           }
         }
       }
@@ -909,6 +941,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Audio devices"
+          }
+        }
+      }
+    },
+    "Auf dem geteilten Bild markieren" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem geteilten Bild markieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draw on the shared picture"
           }
         }
       }
@@ -1757,6 +1805,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The mailbox is currently being listened to on the phone. Try again afterwards."
+          }
+        }
+      }
+    },
+    "Dauerhaft" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dauerhaft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permanent"
           }
         }
       }
@@ -3553,6 +3617,22 @@
         }
       }
     },
+    "Letzte Markierung entfernen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Markierung entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the last mark"
+          }
+        }
+      }
+    },
     "Licht" : {
       "localizations" : {
         "de" : {
@@ -3837,6 +3917,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "MAC address"
+          }
+        }
+      }
+    },
+    "Markieren beenden (Esc)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markieren beenden (Esc)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop drawing (Esc)"
+          }
+        }
+      }
+    },
+    "Mauszeiger für die Gegenseite hervorheben" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mauszeiger für die Gegenseite hervorheben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlight the mouse pointer for the other side"
+          }
+        }
+      }
+    },
+    "Mauszeiger nicht mehr hervorheben" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mauszeiger nicht mehr hervorheben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop highlighting the mouse pointer"
           }
         }
       }
@@ -4513,6 +4641,22 @@
         }
       }
     },
+    "Pfeil" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pfeil"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrow"
+          }
+        }
+      }
+    },
     "Protokoll" : {
       "localizations" : {
         "de" : {
@@ -4605,6 +4749,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Push key not saved"
+          }
+        }
+      }
+    },
+    "Rahmen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rahmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame"
           }
         }
       }
@@ -5005,6 +5165,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Status subscription: ended (%@) – renewing in 30 s"
+          }
+        }
+      }
+    },
+    "Stift" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stift"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pen"
           }
         }
       }
@@ -5469,6 +5645,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text too long (no more than 2000 characters)."
+          }
+        }
+      }
+    },
+    "Textmarker" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textmarker"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlighter"
           }
         }
       }
@@ -6157,6 +6349,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Same as system"
+          }
+        }
+      }
+    },
+    "Wie lange neue Markierungen stehen bleiben" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie lange neue Markierungen stehen bleiben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How long new marks stay visible"
           }
         }
       }

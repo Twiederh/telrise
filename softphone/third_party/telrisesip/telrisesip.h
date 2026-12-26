@@ -161,6 +161,13 @@ int  telrisesip_screen_update(void *filter);
 /* Im Gespräch Bildschirm (on, Auswahl vorher mit telrisesip_screen_filter) statt Kamera senden bzw. zurück zur
  * Kamera. Braucht ein Gespräch mit Video (ENOTSUP sonst). */
 int  telrisesip_set_screen(const char *call_id, bool on);
+/* Markierungen und Mauszeiger-Hervorhebung, die beim Teilen ins gesendete Bild gezeichnet werden (macOS, Windows).
+ * n Zahlen, je Markierung: Art, Rot, Grün, Blau, Deckkraft, Breite, Anzahl Punkte, dann x, y je Punkt.
+ *   Art 0 = Linienzug, 1 = Scheibe (ein Punkt, Breite = Radius; unter Windows immer am Mauszeiger)
+ * Farben und Punkte 0…1, bezogen auf den geteilten Bereich (oben links = 0,0), Breite in Teilen seiner Breite.
+ * n = 0 nimmt alles weg. Beim Teilen regelmäßig aufrufen, auch unverändert: Am Mac kommt von einem ruhigen
+ * Bildschirm kein neues Bild, der Aufruf schickt dann das letzte mit den neuen Markierungen. */
+void telrisesip_screen_marks(const float *data, size_t n);
 
 #ifdef __cplusplus
 }

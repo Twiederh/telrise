@@ -1,4 +1,5 @@
 **Neu seit Build 1100:**
+- Bildschirm teilen: Auf dem geteilten Bild markieren mit Stift, Textmarker, Pfeil und Rahmen, dauerhaft oder für einige Sekunden; der Mauszeiger lässt sich für die Gegenseite hervorheben
 - Rufumleitung: oben bei den Anrufen auf Sprachbox, Assistenz (KI-Assistent und Personen, einzeln ein- und ausschaltbar) oder eine Rufnummer umleiten, immer oder nach einer Zeit, abgeglichen mit der Benutzerseite (Telrise-Server ohne Cisco CME)
 - Die App gibt es jetzt auch auf Englisch, umstellbar unter Einstellungen → Konto → Sprache; das Protokoll folgt der Sprache
 - Videonachrichten: Spricht jemand mit Bild auf die Voicemail, lässt sich das Video in der Liste ansehen

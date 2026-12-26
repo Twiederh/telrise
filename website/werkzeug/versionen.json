@@ -503,6 +503,8 @@
   }
  ],
  "seither": [
+  {"de": "Mac und Windows: Beim Bildschirmteilen lässt sich auf dem Bild markieren (Stift, Textmarker, Pfeil, Rahmen), dauerhaft oder für einige Sekunden, und der Mauszeiger für die Gegenseite hervorheben",
+   "en": "Mac and Windows: while sharing the screen you can draw on the picture (pen, highlighter, arrow, frame), permanently or for a few seconds, and highlight the mouse pointer for the other side"},
   {"de": "Zwei Server: Der Server in Bereitschaft zeigt den Zustand der Leitungen und Proxys vom anderen Server, statt den Tunnel als unterbrochen zu melden",
    "en": "Two servers: the standby server shows the status of trunks and proxies from the other server instead of reporting the tunnel as interrupted"},
   {"de": "Behoben: „Versionen nicht abrufbar“ in „Dienste und Updates“, wenn zwei Abfragen zusammenfielen",

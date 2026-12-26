@@ -446,7 +446,15 @@ struct scr_st {
 	void *output;     /* TelriseScreenOutput */
 	void *queue;
 	volatile bool stop;
+	/* Markierungen (nur in queue benutzt) */
+	CVPixelBufferRef last;     /* letztes Bild der Aufnahme, ohne Markierungen */
+	CGRect content;            /* Lage des geteilten Bereichs darin, in Pixeln von oben links */
+	unsigned drawn;            /* gesendeter Stand der Markierungen */
+	uint64_t sent;             /* Zeitpunkt des letzten Bildes (ms) */
 };
+
+static NSData *marks;              /* float, siehe telrisesip_screen_marks */
+static unsigned marks_version;
 
 static struct scr_st *active_scr;   /* laufende Aufnahme (für neue Auswahl im Systemdialog) */
 
@@ -471,6 +479,170 @@ int telrisesip_screen_update(void *filter)
 	return 0;
 }
 
+/* Lage des Inhalts im Bild: Nach einem Wechsel der Auswahl passt das Seitenverhältnis nicht mehr, dann bleibt ein Rand.
+ * contentRect steht in Punkten, scaleFactor sind Pixel je Punkt. */
+static CGRect content_rect(CMSampleBufferRef sb, size_t w, size_t h)
+{
+	CGRect full = CGRectMake(0, 0, w, h), r;
+	CFArrayRef att = CMSampleBufferGetSampleAttachmentsArray(sb, false);
+	if (!att || CFArrayGetCount(att) < 1)
+		return full;
+	NSDictionary *d = (__bridge NSDictionary *)CFArrayGetValueAtIndex(att, 0);
+	CFDictionaryRef rd = (__bridge CFDictionaryRef)d[SCStreamFrameInfoContentRect];
+	double k = [d[SCStreamFrameInfoScaleFactor] doubleValue];
+	if (!rd || !CGRectMakeWithDictionaryRepresentation(rd, &r) || r.size.width < 1 || r.size.height < 1)
+		return full;
+	CGRect px = CGRectMake(r.origin.x * k, r.origin.y * k, r.size.width * k, r.size.height * k);
+	if (k > 0 && CGRectContainsRect(CGRectInset(full, -2, -2), px))
+		return px;
+	return CGRectContainsRect(CGRectInset(full, -2, -2), r) ? r : full;
+}
+
+/* Markierungen in ein BGRA-Bild (vormultipliziert, oben nach unten) zeichnen */
+static void draw_marks(uint8_t *bgra, size_t w, size_t h, CGRect area, NSData *data)
+{
+	CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+	CGContextRef c = CGBitmapContextCreate(bgra, w, h, 8, w * 4, cs,
+					       kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+	CGColorSpaceRelease(cs);
+	if (!c)
+		return;
+	CGContextTranslateCTM(c, 0, h);
+	CGContextScaleCTM(c, 1, -1);
+	CGContextClipToRect(c, area);
+	CGContextSetLineCap(c, kCGLineCapRound);
+	CGContextSetLineJoin(c, kCGLineJoinRound);
+	const float *p = data.bytes, *end = p + data.length / sizeof(float);
+	while (end - p >= 7) {
+		size_t n = p[6] > 0 ? (size_t)p[6] : 0;
+		const float *q = p + 7;
+		if (!n || (size_t)(end - q) < 2 * n)
+			break;
+		double width = p[5] * area.size.width;
+#define PX(i) (area.origin.x + q[2 * (i)] * area.size.width)
+#define PY(i) (area.origin.y + q[2 * (i) + 1] * area.size.height)
+		if (p[0] > 0) {
+			CGContextSetRGBFillColor(c, p[1], p[2], p[3], p[4]);
+			CGContextFillEllipseInRect(c, CGRectMake(PX(0) - width, PY(0) - width, 2 * width, 2 * width));
+		} else {
+			CGContextSetRGBStrokeColor(c, p[1], p[2], p[3], p[4]);
+			CGContextSetLineWidth(c, fmax(1.5, width));
+			CGContextMoveToPoint(c, PX(0), PY(0));
+			for (size_t i = 1; i < n; i++)
+				CGContextAddLineToPoint(c, PX(i), PY(i));
+			if (n == 1)
+				CGContextAddLineToPoint(c, PX(0), PY(0));
+			CGContextStrokePath(c);
+		}
+#undef PX
+#undef PY
+		p = q + 2 * n;
+	}
+	CGContextRelease(c);
+}
+
+/* Kopie des Bildes (NV12) mit Markierungen; NULL = nicht möglich */
+static CVPixelBufferRef marked_copy(CVPixelBufferRef src, CGRect area, NSData *data)
+{
+	size_t w = CVPixelBufferGetWidth(src), h = CVPixelBufferGetHeight(src);
+	CVPixelBufferRef dst = NULL;
+	NSDictionary *attr = @{ (id)kCVPixelBufferIOSurfacePropertiesKey: @{}, (id)kCVPixelBufferMetalCompatibilityKey: @YES };
+	uint8_t *bgra = calloc(w * h, 4);
+	if (!bgra)
+		return NULL;
+	if (CVPixelBufferCreate(NULL, w, h, CVPixelBufferGetPixelFormatType(src), (__bridge CFDictionaryRef)attr, &dst)) {
+		free(bgra);
+		return NULL;
+	}
+	draw_marks(bgra, w, h, area, data);
+	CVBufferPropagateAttachments(src, dst);
+	CVPixelBufferLockBaseAddress(src, kCVPixelBufferLock_ReadOnly);
+	CVPixelBufferLockBaseAddress(dst, 0);
+	for (size_t i = 0; i < 2; i++) {
+		const uint8_t *s = CVPixelBufferGetBaseAddressOfPlane(src, i);
+		uint8_t *d = CVPixelBufferGetBaseAddressOfPlane(dst, i);
+		size_t ss = CVPixelBufferGetBytesPerRowOfPlane(src, i), ds = CVPixelBufferGetBytesPerRowOfPlane(dst, i);
+		size_t rows = CVPixelBufferGetHeightOfPlane(src, i), len = ss < ds ? ss : ds;
+		for (size_t r = 0; r < rows; r++) {
+			uint8_t *o = d + r * ds;
+			memcpy(o, s + r * ss, len);
+			/* BT.709, begrenzter Bereich; Farben sind schon mit der Deckkraft malgenommen */
+			if (i == 0) {
+				const uint8_t *m = bgra + r * w * 4;
+				for (size_t x = 0; x < w; x++, m += 4)
+					if (m[3])
+						o[x] = (uint8_t)((o[x] * (255 - m[3]) + 16 * m[3]) / 255
+								 + (47 * m[2] + 157 * m[1] + 16 * m[0]) / 256);
+			} else if (2 * r + 1 < h) {
+				const uint8_t *m0 = bgra + 2 * r * w * 4, *m1 = m0 + w * 4;
+				for (size_t x = 0; 2 * x + 1 < w; x++, m0 += 8, m1 += 8) {
+					int A = (m0[3] + m0[7] + m1[3] + m1[7]) / 4;
+					if (!A)
+						continue;
+					int B = (m0[0] + m0[4] + m1[0] + m1[4]) / 4, G = (m0[1] + m0[5] + m1[1] + m1[5]) / 4,
+					    R = (m0[2] + m0[6] + m1[2] + m1[6]) / 4;
+					int cb = (o[2 * x] * (255 - A) + 128 * A) / 255 + (-26 * R - 87 * G + 112 * B) / 256;
+					int cr = (o[2 * x + 1] * (255 - A) + 128 * A) / 255 + (112 * R - 102 * G - 10 * B) / 256;
+					o[2 * x] = (uint8_t)(cb < 0 ? 0 : cb > 255 ? 255 : cb);
+					o[2 * x + 1] = (uint8_t)(cr < 0 ? 0 : cr > 255 ? 255 : cr);
+				}
+			}
+		}
+	}
+	CVPixelBufferUnlockBaseAddress(dst, 0);
+	CVPixelBufferUnlockBaseAddress(src, kCVPixelBufferLock_ReadOnly);
+	free(bgra);
+	return dst;
+}
+
+/* Letztes Bild samt Markierungen an Vorschau und Kodierer geben (nur in st->queue) */
+static void scr_send(struct scr_st *st)
+{
+	NSData *m;
+	@synchronized ([NSObject class]) {
+		m = marks;
+		st->drawn = marks_version;
+	}
+	CVPixelBufferRef copy = m.length ? marked_copy(st->last, st->content, m) : NULL;
+	CVPixelBufferRef pb = copy ? copy : st->last;
+	emit(false, pb);
+	CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+	struct vidframe f;
+	memset(&f, 0, sizeof(f));
+	f.fmt = VID_FMT_NV12;
+	f.size.w = (unsigned)CVPixelBufferGetWidth(pb) & ~1u;
+	f.size.h = (unsigned)CVPixelBufferGetHeight(pb) & ~1u;
+	for (int i = 0; i < 2; i++) {
+		f.data[i] = CVPixelBufferGetBaseAddressOfPlane(pb, i);
+		f.linesize[i] = (uint16_t)CVPixelBufferGetBytesPerRowOfPlane(pb, i);
+	}
+	st->frameh(&f, tmr_jiffies_usec() * VIDEO_TIMEBASE / 1000000, st->arg);
+	CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+	st->sent = tmr_jiffies();
+	if (copy) CVPixelBufferRelease(copy);
+}
+
+void telrisesip_screen_marks(const float *data, size_t n)
+{
+	NSData *d = data && n ? [NSData dataWithBytes:data length:n * sizeof(float)] : nil;
+	@synchronized ([NSObject class]) {
+		if (d != marks && ![d isEqualToData:marks]) {
+			marks = d;
+			marks_version++;
+		}
+		/* Ruhiger Bildschirm: letztes Bild mit dem neuen Stand schicken. Unter der Sperre einreihen, der Abbau
+		 * wartet danach auf die Queue. */
+		struct scr_st *st = active_scr;
+		if (!st || st->stop || !st->queue)
+			return;
+		unsigned v = marks_version;
+		dispatch_async((__bridge dispatch_queue_t)st->queue, ^{
+			if (!st->stop && st->last && st->drawn != v && tmr_jiffies() - st->sent >= 50)
+				scr_send(st);
+		});
+	}
+}
+
 @interface TelriseScreenOutput : NSObject <SCStreamOutput, SCStreamDelegate>
 @property (nonatomic, assign) struct scr_st *st;
 @end
@@ -493,19 +665,16 @@ int telrisesip_screen_update(void *filter)
 	CVImageBufferRef pb = CMSampleBufferGetImageBuffer(sb);
 	if (!pb || CVPixelBufferGetPlaneCount(pb) < 2)
 		return;
-	emit(false, pb);
-	CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
-	struct vidframe f;
-	memset(&f, 0, sizeof(f));
-	f.fmt = VID_FMT_NV12;
-	f.size.w = (unsigned)CVPixelBufferGetWidth(pb) & ~1u;
-	f.size.h = (unsigned)CVPixelBufferGetHeight(pb) & ~1u;
-	for (int i = 0; i < 2; i++) {
-		f.data[i] = CVPixelBufferGetBaseAddressOfPlane(pb, i);
-		f.linesize[i] = (uint16_t)CVPixelBufferGetBytesPerRowOfPlane(pb, i);
+	CGRect content = content_rect(sb, CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb));
+	if (!CGRectEqualToRect(content, st->content)) {
+		st->content = content;
+		info("telrisevideo: geteilter Bereich %.0f,%.0f %.0fx%.0f in %zux%zu\n", content.origin.x, content.origin.y,
+		     content.size.width, content.size.height, CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb));
 	}
-	st->frameh(&f, tmr_jiffies_usec() * VIDEO_TIMEBASE / 1000000, st->arg);
-	CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+	CVPixelBufferRetain(pb);
+	if (st->last) CVPixelBufferRelease(st->last);
+	st->last = pb;
+	scr_send(st);
 }
 
 - (void)stream:(SCStream *)stream didStopWithError:(NSError *)error
@@ -541,6 +710,7 @@ static void scr_destructor(void *arg)
 		TelriseScreenOutput *o = CFBridgingRelease(st->output);
 		o.st = NULL;
 	}
+	if (st->last) CVPixelBufferRelease(st->last);
 }
 
 
@@ -607,6 +777,7 @@ static int scr_alloc(struct vidsrc_st **stp, const struct vidsrc *vs, struct vid
 #else
 void telrisesip_screen_filter(void *filter) { (void)filter; }
 int telrisesip_screen_update(void *filter) { (void)filter; return ENOTSUP; }
+void telrisesip_screen_marks(const float *data, size_t n) { (void)data; (void)n; }
 #endif
 
 
