@@ -55,6 +55,7 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
         return "chat" not in modul.aus(db, False)
 
     app.config["CHAT_AN"] = chat_an
+    app.config["CHAT_TAGE"] = lambda: tage()
 
     def tage() -> int:
         d = db.get("chat", {})
@@ -245,6 +246,8 @@ def register(app, db, cfgdir: Path, data: Path, notify_event, queue_push, mobile
             raise chat.ChatFehler("seit ungültig.")
         if seit > SQL_MAX:
             raise chat.ChatFehler("seit ungültig.")
+        if seit > c.stand:            # Stand vom anderen Server oder von vor einer Sicherung: alles noch einmal, die Apps ordnen nach id
+            seit = 0
         a = c.abholen(ext, max(seit, 0), adressen=request.args.get("adressen") == "1")
         if a["zugestellt_an"]:
             ereignis([n for n in a["zugestellt_an"] if not chat.ist_adresse(n)])

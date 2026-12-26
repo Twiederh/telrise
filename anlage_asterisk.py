@@ -2308,5 +2308,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         redundanz.starten(an.redundanz)
         import voicemail_abgleich
         voicemail_abgleich.starten(an, an.redundanz)
+        import ablage_abgleich
+        import chat_abgleich
+        chat_abgleich.starten(app, an.redundanz)
+        ablage_abgleich.starten(app, an.redundanz)
         if zeitplan:
             wartung_gemeinsam.starten(zeitplan)

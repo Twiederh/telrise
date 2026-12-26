@@ -6,7 +6,11 @@ Anschlussnummer (praesenz.normal). Teilnehmer draußen (Art `adr`) sind XMPP-Adr
 entscheidet das `@`. Nachrichten nach draußen warten in `ausgang`, bis der Rand-Proxy sie
 abgeholt hat (xmpp.py). Änderungen laufen über den Zähler `stand`,
 der nie kleiner wird, auch wenn alle Nachrichten gelöscht sind.
+Mit zweitem Server (chat_abgleich.py) hat eine Nachricht auf beiden dieselbe id: Der Hauptserver vergibt gerade, der
+Zweitserver ungerade (`paritaet`). Der Zähler übernimmt beim Zusammenführen den höheren Wert, damit der Stand, den eine App
+vom einen Server kennt, am anderen nichts verdeckt.
 Der Text taucht in keinem Protokoll und keiner Fehlermeldung auf."""
+import secrets
 import sqlite3
 import threading
 import time
@@ -66,6 +70,7 @@ def _dict(r) -> dict:
 class Chat:
     def __init__(self, pfad, uhr=time.time):
         self.uhr = uhr
+        self.paritaet: int | None = None     # 0 oder 1 mit gekoppeltem zweiten Server
         self._lock = threading.RLock()
         self._c = sqlite3.connect(str(Path(pfad)), check_same_thread=False,
                                   isolation_level=None)
@@ -94,6 +99,11 @@ class Chat:
             for sp in ("fehler", "eigene"):      # nur bei Nachrichten nach/von draußen gesetzt
                 if sp not in spalten:
                     self._c.execute(f"ALTER TABLE nachricht ADD COLUMN {sp} TEXT")
+            if "umn" not in spalten:             # wie oft umnummeriert: am anderen Server gilt die spätere Nummer
+                self._c.execute("ALTER TABLE nachricht ADD COLUMN umn INTEGER NOT NULL DEFAULT 0")
+            if "geaendert" not in [x["name"] for x in self._c.execute("PRAGMA table_info(loeschung)")]:
+                self._c.execute("ALTER TABLE loeschung ADD COLUMN geaendert REAL NOT NULL DEFAULT 0")
+            self._c.execute("INSERT OR IGNORE INTO meta VALUES('kennung',?)", (secrets.randbits(62),))
             hoechster = self._c.execute("SELECT COALESCE(MAX(stand),0) FROM nachricht").fetchone()[0]
             self._c.execute("INSERT OR IGNORE INTO meta VALUES('stand',0)")
             self._c.execute("UPDATE meta SET wert=? WHERE schluessel='stand' AND wert<?",
@@ -112,6 +122,19 @@ class Chat:
         self._c.execute("UPDATE meta SET wert=wert+1 WHERE schluessel='stand'")
         return self._stand()
 
+    def _neue_id(self) -> int | None:
+        """None: SQLite zählt selbst (nur ein Server)"""
+        if self.paritaet is None:
+            return None
+        r = self._c.execute("SELECT seq FROM sqlite_sequence WHERE name='nachricht'").fetchone()
+        i = (r[0] if r else 0) + 1
+        return i + (i % 2 != self.paritaet)
+
+    def _hoechste_id(self, i: int) -> None:
+        self._c.execute("INSERT INTO sqlite_sequence(name,seq) SELECT 'nachricht',0 WHERE NOT EXISTS("
+                        "SELECT 1 FROM sqlite_sequence WHERE name='nachricht')")
+        self._c.execute("UPDATE sqlite_sequence SET seq=MAX(seq,?) WHERE name='nachricht'", (i,))
+
     def senden(self, von: str, an: str, text: str, eigene: str = "") -> dict:
         """eigene: unsere Adresse in einer Unterhaltung mit einer Adresse draußen (Absender bzw. Ziel)"""
         t = pruefe_text(text)
@@ -121,8 +144,8 @@ class Chat:
             try:
                 s = self._neuer_stand()
                 cur = self._c.execute(
-                    "INSERT INTO nachricht(von_art,von,an_art,an,text,zeit,stand,eigene) "
-                    "VALUES(?,?,?,?,?,?,?,?)", (_art(v), v, _art(a), a, t, self.uhr(), s, eigene or None))
+                    "INSERT INTO nachricht(id,von_art,von,an_art,an,text,zeit,stand,eigene) "
+                    "VALUES(?,?,?,?,?,?,?,?,?)", (self._neue_id(), _art(v), v, _art(a), a, t, self.uhr(), s, eigene or None))
                 if ist_adresse(a):
                     self._c.execute("INSERT INTO ausgang(id) VALUES(?)", (cur.lastrowid,))
                 r = self._c.execute("SELECT * FROM nachricht WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -174,7 +197,7 @@ class Chat:
                 for r in self._c.execute("SELECT id FROM nachricht WHERE (von_art='nr' AND von=?) OR (an_art='nr' AND an=?) "
                                          "ORDER BY id", (a, a)).fetchall():
                     self._c.execute("UPDATE nachricht SET von=CASE WHEN von_art='nr' AND von=? THEN ? ELSE von END, "
-                                    "an=CASE WHEN an_art='nr' AND an=? THEN ? ELSE an END, stand=? WHERE id=?",
+                                    "an=CASE WHEN an_art='nr' AND an=? THEN ? ELSE an END, umn=umn+1, stand=? WHERE id=?",
                                     (a, n, a, n, self._neuer_stand(), r["id"]))
                 for spalte in ("nr", "mit"):
                     self._c.execute(f"UPDATE OR REPLACE loeschung SET {spalte}=? WHERE {spalte}=?", (n, a))
@@ -355,14 +378,14 @@ class Chat:
                         "SELECT COALESCE(MAX(id),0) FROM nachricht WHERE ((von=? AND an=?) OR (von=? AND an=?)) "
                         "AND id<=?", (n, m, m, n, int(bis))).fetchone()[0]
                     self._c.execute(
-                        "INSERT INTO loeschung(nr,mit,korb_bis,korb_zeit) VALUES(?,?,?,?) "
+                        "INSERT INTO loeschung(nr,mit,korb_bis,korb_zeit,geaendert) VALUES(?,?,?,?,?) "
                         "ON CONFLICT(nr,mit) DO UPDATE SET korb_bis=MAX(korb_bis,excluded.korb_bis), "
-                        "korb_zeit=excluded.korb_zeit", (n, m, hoechste, self.uhr()))
+                        "korb_zeit=excluded.korb_zeit, geaendert=excluded.geaendert", (n, m, hoechste, self.uhr(), self.uhr()))
                 elif aktion == "zurueck":
-                    self._c.execute("UPDATE loeschung SET korb_bis=weg_bis, korb_zeit=NULL WHERE nr=? AND mit=?", (n, m))
+                    self._c.execute("UPDATE loeschung SET korb_bis=weg_bis, korb_zeit=NULL, geaendert=? WHERE nr=? AND mit=?", (self.uhr(), n, m))
                 elif aktion == "endgueltig":
-                    self._c.execute("UPDATE loeschung SET weg_bis=MAX(weg_bis,korb_bis), korb_zeit=NULL "
-                                    "WHERE nr=? AND mit=?", (n, m))
+                    self._c.execute("UPDATE loeschung SET weg_bis=MAX(weg_bis,korb_bis), korb_zeit=NULL, geaendert=? "
+                                    "WHERE nr=? AND mit=?", (self.uhr(), n, m))
                     self._weg_entfernen()
                 else:
                     raise ChatFehler("Unbekannte Aktion.")
@@ -397,3 +420,103 @@ class Chat:
             self._weg_entfernen()
             return self._c.execute("DELETE FROM nachricht WHERE zeit<?",
                                    (self.uhr() - int(tage) * 86400,)).rowcount
+
+    # ---- Zweiter Server (chat_abgleich.py) ----
+    def sprung(self) -> None:
+        """Dieser Server wird aktiv: Der Stand liegt danach sicher über dem, was die Apps vom anderen kennen"""
+        with self._lock:
+            self._c.execute("UPDATE meta SET wert=wert+1000 WHERE schluessel='stand'")
+
+    def auszug(self, seit: int, grenze: int = 500, bestaetigt: bool = False) -> dict:
+        """Alles mit höherem Stand für den anderen Server. bestaetigt: Er hat alles bis `seit` und stellt Nachrichten
+        nach draußen zu (nur der Hauptserver hat den Rand-Proxy)."""
+        with self._lock:
+            if bestaetigt:
+                self._c.execute("DELETE FROM ausgang WHERE id IN (SELECT id FROM nachricht WHERE stand<=?)", (int(seit),))
+            rows = self._c.execute("SELECT *, id IN (SELECT id FROM ausgang) AS wartet FROM nachricht WHERE stand>? ORDER BY stand LIMIT ?",
+                                   (int(seit), grenze + 1)).fetchall()
+            mehr, rows = len(rows) > grenze, rows[:grenze]
+            r = self._c.execute("SELECT seq FROM sqlite_sequence WHERE name='nachricht'").fetchone()
+            return {"kennung": self.datei_kennung(), "stand": rows[-1]["stand"] if mehr else self._stand(), "mehr": mehr, "hoechste": r[0] if r else 0,
+                    "nachrichten": [{k: x[k] for k in x.keys() if k != "stand"} for x in rows],
+                    "loeschungen": [list(x) for x in self._c.execute("SELECT nr,mit,korb_bis,korb_zeit,weg_bis,geaendert FROM loeschung")],
+                    "merker": {x[0]: x[1] for x in self._c.execute("SELECT schluessel,wert FROM meta WHERE schluessel LIKE 'jabber:%'")}}
+
+    def datei_kennung(self) -> int:
+        """Zufallszahl dieser Datei: Hat der andere Server eine neue, holt man dort wieder alles"""
+        return self._c.execute("SELECT wert FROM meta WHERE schluessel='kennung'").fetchone()[0]
+
+    def partner_stand(self) -> tuple[int, int]:
+        """(Kennung der Datei am anderen Server, bis zu welchem Stand sie hier übernommen ist)"""
+        with self._lock:
+            d = dict(self._c.execute("SELECT schluessel,wert FROM meta WHERE schluessel IN ('partner','partner_stand')").fetchall())
+        return d.get("partner", 0), d.get("partner_stand", 0)
+
+    def uebernehmen(self, a: dict, haupt: bool, tage: int) -> tuple[set, bool]:
+        """Auszug des anderen Servers einarbeiten: ganz oder gar nicht. Ergebnis: (betroffene Nummern, neue Nachricht nach draußen)"""
+        wer, hinaus = set(), False
+        frueher = lambda x, y: min((z for z in (x, y) if z is not None), default=None)  # noqa: E731
+        with self._lock:
+            self._c.execute("BEGIN IMMEDIATE")
+            try:
+                self._c.execute("UPDATE meta SET wert=MAX(wert,?) WHERE schluessel='stand'", (int(a["stand"]),))
+                self._hoechste_id(int(a["hoechste"]))
+                neu = 0
+                for n in a["nachrichten"]:
+                    ich = self._c.execute("SELECT * FROM nachricht WHERE id=?", (int(n["id"]),)).fetchone()
+                    if ich and (ich["zeit"], ich["text"]) != (n["zeit"], n["text"]):
+                        # zwei verschiedene Nachrichten, zum Beispiel aus der Zeit vor dem Koppeln: Die des Hauptservers behält die id
+                        if haupt:
+                            continue          # der andere gibt seiner eine neue und schickt sie noch einmal
+                        nr = self._neue_id()
+                        self._c.execute("UPDATE nachricht SET id=?, stand=? WHERE id=?", (nr, self._neuer_stand(), ich["id"]))
+                        self._hoechste_id(nr)
+                        self._c.execute("UPDATE ausgang SET id=? WHERE id=?", (nr, ich["id"]))
+                        wer |= {ich["von"], ich["an"]}
+                        ich = None
+                    if not ich:
+                        if n["zeit"] < self.uhr() - tage * 86400:
+                            continue
+                        self._c.execute(
+                            "INSERT INTO nachricht(id,von_art,von,an_art,an,text,zeit,zugestellt,gelesen,fehler,eigene,umn,stand) "
+                            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (int(n["id"]), _art(n["von"]), n["von"], _art(n["an"]), n["an"], n["text"], n["zeit"], n["zugestellt"],
+                             n["gelesen"], n["fehler"], n["eigene"], int(n["umn"]), self._neuer_stand()))
+                        neu += 1
+                        if haupt and n["wartet"]:
+                            self._c.execute("INSERT OR IGNORE INTO ausgang(id) VALUES(?)", (int(n["id"]),))
+                            hinaus = True
+                        wer |= {n["von"], n["an"]}
+                        continue
+                    z = frueher(ich["zugestellt"], n["zugestellt"])
+                    g = frueher(ich["gelesen"], n["gelesen"])
+                    x = n if int(n["umn"]) > ich["umn"] else ich
+                    werte = (z, g, None if z else ich["fehler"] or n["fehler"], ich["eigene"] or n["eigene"], x["von"], x["an"], x["umn"])
+                    if werte != tuple(ich[k] for k in ("zugestellt", "gelesen", "fehler", "eigene", "von", "an", "umn")):
+                        self._c.execute("UPDATE nachricht SET zugestellt=?,gelesen=?,fehler=?,eigene=?,von=?,an=?,umn=?,stand=? WHERE id=?",
+                                        (*werte, self._neuer_stand(), ich["id"]))
+                        wer |= {x["von"], x["an"]}
+                for nr, mit, korb, korb_zeit, weg, wann in a["loeschungen"]:
+                    ich = self._c.execute("SELECT * FROM loeschung WHERE nr=? AND mit=?", (nr, mit)).fetchone()
+                    alt = (ich["korb_bis"], ich["korb_zeit"], ich["weg_bis"], ich["geaendert"]) if ich else None
+                    seins = not ich or wann > ich["geaendert"] or wann == ich["geaendert"] and not haupt
+                    w = max(weg, ich["weg_bis"] if ich else 0)
+                    jetzt = (korb, korb_zeit, w, wann) if seins else (alt[0], alt[1], w, alt[3])
+                    if jetzt != alt:
+                        self._c.execute("INSERT OR REPLACE INTO loeschung(nr,mit,korb_bis,korb_zeit,weg_bis,geaendert) VALUES(?,?,?,?,?,?)",
+                                        (nr, mit, *jetzt))
+                        self._neuer_stand()
+                        wer.add(nr)
+                        neu += 1
+                for k, v in a["merker"].items():
+                    if k.startswith("jabber:"):
+                        self._c.execute("INSERT INTO meta VALUES(?,?) ON CONFLICT(schluessel) DO UPDATE SET wert=MAX(wert,excluded.wert)", (k, int(v)))
+                if neu:
+                    self._weg_entfernen()
+                for k, v in (("partner", a["kennung"]), ("partner_stand", a["stand"])):
+                    self._c.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (k, int(v)))
+                self._c.execute("COMMIT")
+            except BaseException:
+                self._c.execute("ROLLBACK")
+                raise
+        return {x for x in wer if not ist_adresse(x)}, hinaus

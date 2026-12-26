@@ -200,25 +200,6 @@
     "en": "Open"
    },
    "titel": {
-    "de": "Zwei Server: Chats und Aufnahmen bleiben, wo sie ankamen",
-    "en": "Two servers: chats and recordings stay where they arrived"
-   },
-   "text": {
-    "de": "Was während eines Ausfalls am Zweitserver ankommt (Chat, Fax, Aufnahmen), wandert danach nicht zurück zum Hauptserver.",
-    "en": "Whatever arrives on the second server during an outage (chat, fax, recordings) is not moved back to the main server afterwards."
-   }
-  },
-  {
-   "bereich": {
-    "de": "Telrise-Server",
-    "en": "Telrise server"
-   },
-   "art": "warn",
-   "status": {
-    "de": "Offen",
-    "en": "Open"
-   },
-   "titel": {
     "de": "Fax an echten Leitungen",
     "en": "Fax over real lines"
    },
@@ -525,8 +506,8 @@
   {"de": "Zertifikat über All-Inkl: Lehnt der Anbieter wegen zu vieler Anfragen ab, versucht es Telrise von selbst noch einmal",
    "en": "Certificate via All-Inkl: if the provider refuses because of too many requests, Telrise tries again by itself"},
   {
-   "de": "Zwei Server: Voicemails, Begrüßungen und PINs sind auf beiden Servern gleich, auch was während eines Ausfalls ankam",
-   "en": "Two servers: voicemails, greetings and PINs are the same on both servers, including anything that arrived during an outage"
+   "de": "Zwei Server: Voicemails, Begrüßungen, PINs, Chats, Faxe und Aufnahmen sind auf beiden Servern gleich, auch was während eines Ausfalls ankam",
+   "en": "Two servers: voicemails, greetings, PINs, chats, faxes and recordings are the same on both servers, including anything that arrived during an outage"
   },
   {
    "de": "Leitungen mit Mehrfachanmeldung sind an beiden Proxys gleichzeitig angemeldet, auf Wunsch springt auch der Standort-Proxy ein, wenn die Zentrale fehlt",
