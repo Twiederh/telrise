@@ -1,5 +1,5 @@
 {
- "stand": "76b15bd",
+ "stand": "7399970",
  "einreichungen": [
   {
    "app": {
@@ -181,31 +181,12 @@
     "en": "Open"
    },
    "titel": {
-    "de": "Jabber: keine Gruppen und Dateien",
-    "en": "Jabber: no groups or files"
+    "de": "Jabber: Gruppen nur als Kontakt, keine Dateien",
+    "en": "Jabber: groups only as contacts, no files"
    },
    "text": {
-    "de": "Der Chat in Cisco Jabber überträgt nur Text zwischen zwei Teilnehmern.",
-    "en": "Chat in Cisco Jabber carries only text between two people."
-   }
-  },
-  {
-   "bereich": {
-    "de": "Telrise-Server",
-    "en": "Telrise server"
-   },
-   "art": "warn",
-   "status": {
-    "de": "Offen",
-    "en": "Open"
-   },
-   "titel": {
-    "de": "Fax an echten Leitungen",
-    "en": "Fax over real lines"
-   },
-   "text": {
-    "de": "Senden und Empfangen sind an einer nachgestellten Leitung geprüft, mit echten Faxgeräten noch nicht.",
-    "en": "Sending and receiving have been tested on a simulated line, but not with real fax machines yet."
+    "de": "Gruppen legt man in Telrise Softphone an und ändert sie dort, in Cisco Jabber stehen sie als Kontakt. Dateien überträgt der Chat nicht.",
+    "en": "Groups are created and edited in Telrise Softphone; in Cisco Jabber they appear as a contact. The chat does not transfer files."
    }
   }
  ],
@@ -504,10 +485,10 @@
  ],
  "seither": [
   {
-   "de": "Gruppen im Chat: Mit mehreren Kollegen schreiben, in den Apps für iPhone, iPad, Mac, Windows und Android anlegen und ändern; in Cisco Jabber stehen sie als Kontakt",
-   "en": "Groups in chat: write with several colleagues; create and edit them in the apps for iPhone, iPad, Mac, Windows and Android; in Cisco Jabber they appear as a contact"
-   },
-   {
+   "de": "Gruppen im Chat: Mit mehreren Kollegen schreiben, in den Apps für iPhone, iPad, Mac, Windows und Android anlegen und ändern; in Cisco Jabber stehen sie als Kontakt (ab Build 1441, braucht den Telrise-Server in derselben Version)",
+   "en": "Groups in chat: write with several colleagues; create and edit them in the apps for iPhone, iPad, Mac, Windows and Android; in Cisco Jabber they appear as a contact (from build 1441, requires the Telrise server in the same version)"
+  },
+  {
    "de": "Android: Oberfläche für Tablets mit Tabs am linken Rand, Liste und Unterhaltung nebeneinander und größerem Videobild (ab Build 1439, auf einem echten Tablet noch nicht geprüft)",
    "en": "Android: tablet layout with tabs on the left, list and conversation side by side and a larger video picture (from build 1439, not yet tested on a real tablet)"
   },
