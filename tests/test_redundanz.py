@@ -357,6 +357,37 @@ def test_zurueckschicken_und_domains():
     assert z.r.partner_domains() == []
 
 
+def test_zustand_vom_anderen():
+    """Bereitschaft zeigt Leitungen des aktiven, der Zweitserver die Tunnel des Hauptservers"""
+    import standort_status as st
+    echt, st.zustand = st.zustand, lambda *a: [{"id": 7, "tunnel": "weg"}]
+    h, z = paar()
+    try:
+        def zeigen(s):
+            for t in threading.enumerate():
+                if t.name == "zustand":
+                    t.join()
+            s.r.an.redundanz = s.r
+            return st.anzeige(s.r.an, s.dir, Uhr.time())[0]["tunnel"]
+        assert zeigen(z) == "unbekannt"                       # Hauptserver da, meldet noch nichts
+        for s, anmeldung in ((h, "angemeldet"), (z, "am anderen Server")):
+            s.r.zustand = lambda s=s, a=anmeldung: {"leitungen": {3: a}, "verbraucht": {3: 60},
+                                                   "standorte": [{"id": 7, "tunnel": "ok" if s is h else "weg"}]}
+        for _ in range(4):
+            laufen(10), zeigen(z)
+        assert zeigen(z) == "ok" and zeigen(h) == "weg"        # der Hauptserver glaubt nur sich selbst
+        assert z.r.fremd("leitungen") == {"3": "angemeldet"} and z.r.fremd("verbraucht") == {"3": 60}
+        assert h.r.fremd("leitungen") is None
+        h.r.zustand = lambda: 1 / 0                            # Sammeln scheitert: veraltet, nie ein Fehler beim Status
+        laufen(100), zeigen(z)
+        assert zeigen(z) == "unbekannt" and h.aktiv and not z.aktiv
+        h.an_ = False
+        laufen(120)
+        assert z.aktiv and zeigen(z) == "weg" and z.r.fremd("leitungen") is None
+    finally:
+        st.zustand = echt
+
+
 def test_https_namen():
     assert r.tls_namen({"gw": "sip.x.de", "public_url": "https://web.x.de"}) == ["sip.x.de", "web.x.de"]
     assert r.tls_namen({"gw": "", "public_url": "http://1.2.3.4:8080"}) == []

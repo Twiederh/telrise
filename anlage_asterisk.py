@@ -580,6 +580,13 @@ class AsteriskAnlage:
             return {}
         return {int(m[1]): int(m[3]) for m in RE_MINUTEN.finditer(text) if m[2] == time.strftime("%Y%m%d")}
 
+    def anzeige(self, leitungen: list) -> tuple[dict[int, str], dict[int, int]]:
+        """(Zustand, heute verbrauchte Sekunden) je Leitung für die Oberfläche: in Bereitschaft die des aktiven Servers"""
+        fremd = [self.redundanz.fremd(k) if self.redundanz else None for k in ("leitungen", "verbraucht")]
+        if all(isinstance(f, dict) for f in fremd):
+            return {int(k): str(v) for k, v in fremd[0].items()}, {int(k): int(v) for k, v in fremd[1].items()}
+        return self.zustand(leitungen), self.verbraucht() if leitungen else {}
+
     def stand_melden(self) -> None:
         """Asterisk sagen, welche Leitungen nicht gehen: Der Notruf versucht sie zuletzt (Kontext notruf)"""
         if not self.halten or not (leitungen := self.daten().leitungen):
@@ -1913,7 +1920,13 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     import xmpp                          # Chat mit Adressen draußen über den Rand-Proxy (s2s)
     xmpp.register(app, an, open_db(cfgdir), demo)
     import standort_status               # T2: Zustand je Standort, Mail bei Tunnelausfall
-    standort_status.register(app, an, open_db(cfgdir), Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")), demo)
+    wache = standort_status.register(app, an, open_db(cfgdir), Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")), demo)
+
+    def zustand_melden() -> dict:            # für die Anzeige am anderen Server der Redundanz
+        leitungen = an.daten().leitungen
+        return {"leitungen": an.zustand(leitungen), "verbraucht": an.verbraucht() if leitungen else {},
+                "standorte": standort_status.anzeige(an, wache.datadir, time.time(), wache)}
+    an.redundanz.zustand = zustand_melden
     if not demo:                         # Rand-Proxy: Ersatz Zentrale (Leitungen selbst anmelden, wenn der Tunnel weg ist)
         threading.Thread(target=an.ersatz_schleife, args=(Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")),),
                          name="ersatz-zentrale", daemon=True).start()
@@ -2061,7 +2074,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     def anlage_get():
         d, weg = an.daten(), modul.aus(an.db)
         verborgen = app.config["PRAESENZ"].verborgene() if app.config.get("PRAESENZ") else set()
-        zustand, verbraucht = an.zustand(d.leitungen), an.verbraucht() if d.leitungen else {}
+        zustand, verbraucht = an.anzeige(d.leitungen)
         mit_sprache = any(m.get("sprache") for m in d.menues)      # sonst den Dienst gar nicht fragen
         erkennung = menue.erkennung() if mit_sprache else None
         unbekannt = menue.unbekannte(d.menues, waehlplan.namen(d)) if erkennung else {}

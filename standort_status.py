@@ -173,6 +173,21 @@ def zustand(an, datadir: Path, jetzt: float) -> list[dict]:
     return bewerten(d.standorte, wg_status(datadir, jetzt), geraete, notruf, jetzt, zusaetze)
 
 
+def anzeige(an, datadir: Path, jetzt: float, wache=None) -> list[dict]:
+    """zustand() samt Beginn eines Ausfalls („seit“) für Oberfläche und Statusseite. Am Zweitserver der Stand des
+    Hauptservers, an ihm hängen alle Tunnel. Antwortet der nicht mehr, sind sie auch wirklich weg."""
+    red = getattr(an, "redundanz", None)
+    fremd = red.fremd("standorte") if red is not None else None
+    if isinstance(fremd, list):
+        return [z for z in fremd if isinstance(z, dict) and "id" in z and "tunnel" in z]
+    zeilen = zustand(an, datadir, jetzt)
+    for z in zeilen:
+        z["seit"] = wache.ausfall_seit(z["id"]) if wache else None
+        if red is not None and red.gekoppelt and red.rolle == "zweit" and red.zustand_offen():
+            z["tunnel"] = "unbekannt"           # Der Hauptserver ist da, hat den Zustand aber noch nicht gemeldet
+    return zeilen
+
+
 def ausgefallen(z: dict) -> bool:
     """Ausfall nur, wenn kein Weg zum Proxy geht: kein frischer Handshake UND kein frischer Abruf (der läuft durch
     den Tunnel). Ein knapp altes Handshake-Alter oder eine fehlende status.json (Dienst wg neu erzeugt) allein
@@ -320,10 +335,7 @@ def register(app, an, db, datadir: Path, demo: bool) -> Wache:
 
     @app.get("/api/anlage/standorte/status")
     def standorte_status():
-        zeilen = zustand(an, datadir, time.time())
-        for z in zeilen:
-            z["seit"] = wache.ausfall_seit(z["id"])
-        return jsonify(ok=True, standorte=zeilen)
+        return jsonify(ok=True, standorte=anzeige(an, datadir, time.time(), wache))
 
     if not demo:
         wache.starten()

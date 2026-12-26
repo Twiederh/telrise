@@ -1006,7 +1006,7 @@ def register_anlage(app, an, cfgdir: Path) -> None:
         """Zustand der Standort-Proxys. Scheitert das Sammeln, zeigt jeder Proxy eine BAD-Zeile (nie stilles Fehlen)."""
         import standort_status
         try:
-            zeilen = standort_status.zustand(an, data, time.time())
+            return standort_status.anzeige(an, data, time.time(), app.config.get("STANDORT_WACHE"))
         except Exception:  # noqa: BLE001
             logging.getLogger("setupstatus").exception("Zustand der Standort-Proxys nicht lesbar")
             try:
@@ -1015,10 +1015,6 @@ def register_anlage(app, an, cfgdir: Path) -> None:
                 return [{"id": 0, "name": "", "tunnel": "fehler", "notruf": True}]
             return [{"id": s["id"], "name": s.get("name", ""), "tunnel": "fehler", "notruf": True,
                      **({"art": "rand"} if s.get("art") == "rand" else {})} for s in orte]
-        wache = app.config.get("STANDORT_WACHE")
-        for z in zeilen:
-            z["seit"] = wache.ausfall_seit(z["id"]) if wache else None
-        return zeilen
 
     @app.get("/static/setup.js")
     def setup_js():
@@ -1038,7 +1034,7 @@ def register_anlage(app, an, cfgdir: Path) -> None:
             except OSError:
                 frei = None
         rows = evaluate_anlage(dict(os.environ), cert(), n, dns(n, request.args.get("dns") == "1"), d.leitungen,
-                               an.zustand(d.leitungen), d.standorte, doc.get("anbindung") == "intern",
+                               an.anzeige(d.leitungen)[0], d.standorte, doc.get("anbindung") == "intern",
                                einrichtung.apns_da(data), ag, fehler, frei, bool(doc.get("abgeschlossen")),
                                zentrale(), time.time(), standorte_status())
         return jsonify(ok=True, rows=rows, ts=time.time())

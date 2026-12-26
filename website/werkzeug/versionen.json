@@ -503,6 +503,8 @@
   }
  ],
  "seither": [
+  {"de": "Zwei Server: Der Server in Bereitschaft zeigt den Zustand der Leitungen und Proxys vom anderen Server, statt den Tunnel als unterbrochen zu melden",
+   "en": "Two servers: the standby server shows the status of trunks and proxies from the other server instead of reporting the tunnel as interrupted"},
   {"de": "Behoben: „Versionen nicht abrufbar“ in „Dienste und Updates“, wenn zwei Abfragen zusammenfielen",
    "en": "Fixed: “Versions not available” in “Services and updates” when two requests coincided"},
   {"de": "Telrise warnt, wenn das Zertifikat nicht für alle eingetragenen Namen gilt, auch beim zweiten Server, und merkt sich eine gescheiterte Ausstellung",

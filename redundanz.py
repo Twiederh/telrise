@@ -286,6 +286,8 @@ class Redundanz:
         self.zeuge_zeit, self._zeuge_gefragt = 0.0, -1e9
         self.laeuft = ""                      # was gerade geschieht (Oberfläche)
         self.apps = lambda: []                # Anmeldungen der Geräte an diesem Server (register)
+        self.zustand = None                   # Leitungen, Minuten, Proxys für die Anzeige am anderen Server (anlage_asterisk)
+        self._zustand, self._zustand_zeit, self._zustand_faden = {}, -1e9, None
         self.aktionen = {}                    # weitere Anfragen des Partners: Name -> Funktion (voicemail_abgleich.py)
         self.voicemail = None                 # voicemail_abgleich.Abgleich
         self.chat = self.ablage = None        # chat_abgleich.Abgleich, ablage_abgleich.Abgleich
@@ -465,6 +467,35 @@ class Redundanz:
                 out[k] = {**alt, "server": orte, "unbekannt": "" if da else name[1]}
         return sorted(out.values(), key=lambda a: a["name"].lower())
 
+    def zustand_hier(self) -> dict:
+        """Zustand dieses Servers für die Anzeige am anderen. Gesammelt wird nebenher: Asterisk und Kamailio können
+        hängen, die Antwort auf „status“ (alle 5 s, entscheidet über das Umschalten) wartet nie darauf."""
+        def sammeln():
+            try:
+                self._zustand, self._zustand_zeit = self.zustand(), time.monotonic()
+            except Exception as e:  # noqa: BLE001
+                print(f"Redundanz: Zustand für den anderen Server nicht lesbar ({type(e).__name__})", flush=True)
+        jetzt = time.monotonic()
+        with self.lock:
+            if self.zustand and jetzt - self._zustand_zeit > 8 and not (self._zustand_faden and self._zustand_faden.is_alive()):
+                self._zustand_faden = threading.Thread(target=sammeln, name="zustand", daemon=True)
+                self._zustand_faden.start()
+        return self._zustand if jetzt - self._zustand_zeit < ZUSTAND_GILT else {}
+
+    def fremd(self, was: str):
+        """Was der andere Server zuletzt gemeldet hat, sonst None. „standorte“: Die Tunnel der Proxys hängen immer am
+        Hauptserver. „leitungen“, „verbraucht“: Es zählt der aktive Server. Nur für die Anzeige, nie für Anrufwege."""
+        if not self.gekoppelt or time.time() - self.partner_zeit > ZUSTAND_GILT:
+            return None
+        if not (self.rolle == "zweit" if was == "standorte" else self.passiv and self.partner.get("aktiv")):
+            return None
+        z = self.partner.get("zustand")
+        return z.get(was) if isinstance(z, dict) else None
+
+    def zustand_offen(self) -> bool:
+        """Noch keine Antwort seit dem Start, oder der andere Server antwortet, aber (noch) ohne Zustand"""
+        return not self.partner_zeit or time.time() - self.partner_zeit < ZUSTAND_GILT
+
     # ---------- Verbindung ----------
 
     def rufen(self, aktion: str, daten: dict | None = None, zeitlimit: float = 4) -> tuple[dict, bytes]:
@@ -547,7 +578,7 @@ class Redundanz:
             print(f"Redundanz: Zweitserver {self.z['partner']} gekoppelt", flush=True)
             return {**self.status()}
         if aktion == "status":
-            return {**self.status(), "apps": self.apps()}
+            return {**self.status(), "apps": self.apps(), "zustand": self.zustand_hier()}
         if aktion == "wartung":
             try:
                 return {"stand": self.wartung_stand()}
@@ -1037,6 +1068,7 @@ def _info(d) -> dict:
 
 
 _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+ZUSTAND_GILT = 90                  # s, so lange zählt der gemeldete Zustand (überbrückt einen Neustart von telrise)
 HTTPS_PAUSE = 600                  # nach gescheitertem HTTPS so lange nur HTTP (sonst kostet jede Abfrage ein Zeitlimit)
 _https_aus: dict[str, float] = {}
 

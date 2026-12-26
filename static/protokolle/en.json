@@ -231,6 +231,7 @@
 "Redundanz: Kopplung gelöst": "Redundancy: pairing removed",
 "Redundanz: Proxy {0} ist dritte Stelle": "Redundancy: proxy {0} is the third party",
 "Redundanz: Zweitserver {0} gekoppelt": "Redundancy: second server {0} paired",
+"Redundanz: Zustand für den anderen Server nicht lesbar ({0})": "Redundancy: status for the other server cannot be read ({0})",
 "Redundanz: Einstellungen übernommen ({0} Dateien), telrise startet neu": "Redundancy: settings received ({0} files), telrise restarts",
 "Redundanz: {0} ({1})": "Redundancy: {0} ({1})",
 "Redundanz: Änderungen dieses Servers fehlen dem anderen, sie werden vor dem Abgleich gesichert": "Redundancy: the other server lacks changes made here, they are backed up before the sync",
