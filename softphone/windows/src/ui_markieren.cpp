@@ -194,13 +194,14 @@ void Senden()
 			}
 		}
 	}
-	if (g_sichtbar && (g_aktiv || g_e.zeiger)) {
-		// Die Lage bestimmt telrisesip beim Aufnehmen selbst; beim Klicken kleiner und kräftiger
+	if (g_sichtbar && g_e.zeiger) {
+		// Die Lage bestimmt telrisesip beim Aufnehmen selbst; beim Klicken kleiner und kräftiger, beim
+		// Zeichnen nicht, das verdeckte den Strich
 		bool unten = !g_aktiv && ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000);
-		COLORREF c = MarkierFarben()[g_aktiv ? g_e.farbe : 1];
-		float r = (g_aktiv ? 6 : unten ? 18 : 24) * GetDpiForWindow(g_flaeche) / 96.0f / (g_bereich.right - g_bereich.left);
+		COLORREF c = MarkierFarben()[1];
+		float r = (unten ? 18 : 24) * GetDpiForWindow(g_flaeche) / 96.0f / (g_bereich.right - g_bereich.left);
 		d.insert(d.end(), { 1, GetRValue(c) / 255.0f, GetGValue(c) / 255.0f, GetBValue(c) / 255.0f,
-		                    g_aktiv ? 0.9f : unten ? 0.6f : 0.35f, r, 1, 0, 0 });
+		                    unten ? 0.6f : 0.35f, r, 1, 0, 0 });
 	}
 	telrisesip_screen_marks(d.data(), d.size());
 }
@@ -271,7 +272,8 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 	case WM_MOUSEACTIVATE:
 		return MA_NOACTIVATE;
 	case WM_SETCURSOR:
-		SetCursor(LoadCursorW(nullptr, IDC_CROSS));
+		// normaler Pfeil wie ohne Markieren (und wie am Mac)
+		SetCursor(LoadCursorW(nullptr, IDC_ARROW));
 		return TRUE;
 	case WM_LBUTTONDOWN:
 		if (!g_aktiv)
