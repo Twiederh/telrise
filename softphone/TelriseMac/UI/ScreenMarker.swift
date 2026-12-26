@@ -200,15 +200,11 @@ final class ScreenMarker: ObservableObject {
             }
         }
         let mouse = NSEvent.mouseLocation
-        if let area, pointer || drawing, NSMouseInRect(mouse, area, false) {
+        if let area, pointer, NSMouseInRect(mouse, area, false) {
             let pos = CGPoint(x: (mouse.x - area.minX) / area.width, y: (area.maxY - mouse.y) / area.height)
-            if drawing {
-                add(1, Self.colors[color], 0.9, 6 / area.width, [pos])
-            } else {
-                // beim Klicken kleiner und kräftiger
-                let down = NSEvent.pressedMouseButtons != 0
-                add(1, Self.colors[1], down ? 0.6 : 0.35, (down ? 18 : 24) / area.width, [pos])
-            }
+            // beim Klicken kleiner und kräftiger; beim Zeichnen nicht, das verdeckte den Strich
+            let down = !drawing && NSEvent.pressedMouseButtons != 0
+            add(1, Self.colors[1], down ? 0.6 : 0.35, (down ? 18 : 24) / area.width, [pos])
         }
         telrisesip_screen_marks(d, d.count)
     }
@@ -322,8 +318,9 @@ private final class MarkView: NSView {
                                        owner: self))
     }
 
-    override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
-    override func mouseMoved(with event: NSEvent) { if ScreenMarker.shared.drawing { NSCursor.crosshair.set() } }
+    // normaler Pfeil wie ohne Markieren, nicht der Zeiger des Programms darunter
+    override func cursorUpdate(with event: NSEvent) { NSCursor.arrow.set() }
+    override func mouseMoved(with event: NSEvent) { if ScreenMarker.shared.drawing { NSCursor.arrow.set() } }
 
     private func point(_ e: NSEvent) -> CGPoint {
         let p = convert(e.locationInWindow, from: nil)
