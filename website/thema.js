@@ -30,5 +30,8 @@
       a.addEventListener("click", function () { a.setAttribute("href", ziel + location.search + location.hash); });
     });
   });
+  // Seitenaufruf zählen: nur der Pfad, ohne Cookie und ohne Kennung (zaehler/index.php)
+  if (/^(www\.)?telrise\.de$/.test(location.hostname) && !navigator.webdriver && navigator.sendBeacon)
+    navigator.sendBeacon("/zaehler/", location.pathname.replace(/index\.html$/, ""));
   window.addEventListener("storage", function (e) { if (e.key === "thema") setzen(wahl()); });
 })();

@@ -117,6 +117,10 @@
   window.alert = (t) => hinweis(String(t));
 
   // Leiste oben
+  // Seitenaufruf zählen: nur der Pfad, ohne Cookie und ohne Kennung (zaehler/index.php)
+  if (/^(www\.)?telrise\.de$/.test(location.hostname) && !navigator.webdriver && navigator.sendBeacon)
+    navigator.sendBeacon("/zaehler/", location.pathname.replace(/index\.html$/, ""));
+
   document.addEventListener("DOMContentLoaded", () => {
     const b = document.createElement("div");
     b.id = "demo-leiste";
