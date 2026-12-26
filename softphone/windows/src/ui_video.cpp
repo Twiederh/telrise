@@ -703,8 +703,11 @@ void Show(const Call &c)
 	bool wasVisible = IsWindowVisible(g_win);
 	if (!wasVisible) {
 		Log(TF("Videofenster auf: {0}", { c.remoteURI }));
-		ShowWindow(g_win, SW_SHOWNORMAL);
-		SetForegroundWindow(g_win);
+		// beim Teilen bleibt das geteilte Fenster vorn
+		bool teilt = g_sip.screenCall() == c.id;
+		ShowWindow(g_win, teilt ? SW_SHOWNOACTIVATE : SW_SHOWNORMAL);
+		if (!teilt)
+			SetForegroundWindow(g_win);
 	}
 	UpdateMode();
 	InvalidateRect(g_win, nullptr, FALSE);

@@ -315,6 +315,17 @@ BOOL CALLBACK AddMonitor(HMONITOR m, HDC, LPRECT, LPARAM p)
 	return TRUE;
 }
 
+// Fenster teilen und nach vorn holen (wie am Mac). Minimiert: vorher wiederherstellen, sonst gäbe es nichts aufzunehmen.
+// Nach vorn erst danach, weil das Teilen das Videofenster zur Leiste umbaut. Hängende Programme nicht anfassen.
+void ShareWindowAndRaise(const std::string &callId, HWND w)
+{
+	bool ok = IsWindow(w) && !IsHungAppWindow(w);
+	if (ok && IsIconic(w))
+		ShowWindow(w, SW_RESTORE);
+	if (g_sip.SetScreen(callId, "window:" + std::to_string((uintptr_t)w)) && ok)
+		SetForegroundWindow(w);
+}
+
 // Menü „Mehr“ (Anruf-Fenster) bzw. nur die Auswahl zum Teilen (Leiste im Videofenster)
 void MenuAt(const std::string &callId, POINT pt, bool shareOnly, UINT align)
 {
@@ -386,7 +397,7 @@ void MenuAt(const std::string &callId, POINT pt, bool shareOnly, UINT align)
 	else if (cmd >= M_MON && cmd < M_MON + mons.size())
 		g_sip.SetScreen(id, "monitor:" + std::to_string(cmd - M_MON));
 	else if (cmd >= M_WIN && cmd < M_WIN + wins.size())
-		g_sip.SetScreen(id, "window:" + std::to_string((uintptr_t)wins[cmd - M_WIN].hwnd));
+		ShareWindowAndRaise(id, wins[cmd - M_WIN].hwnd);
 }
 
 void MoreMenu()
