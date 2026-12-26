@@ -1,5 +1,5 @@
 {
- "stand": "07f6eb3",
+ "stand": "e021758",
  "einreichungen": [
   {
    "app": {
@@ -218,8 +218,8 @@
     "en": "Assistants for executives, call forwarding in the apps, Cisco Jabber and more emergency operation at branch sites."
    },
    "builds": {
-    "de": "App Store: Build 1390 (in Prüfung) · TestFlight: Builds 1373 und 1390 · Mac: Builds 1375 und 1390 · Windows: Builds 1375, 1386, 1389 und 1390 · Android: Build 1390 (Test)",
-    "en": "App Store: build 1390 (in review) · TestFlight: builds 1373 and 1390 · Mac: builds 1375 and 1390 · Windows: builds 1375, 1386, 1389 and 1390 · Android: build 1390 (test)"
+    "de": "App Store: Build 1390 (in Prüfung) · TestFlight: Builds 1373 und 1390 · Mac: Builds 1375, 1390 und 1416 · Windows: Builds 1375, 1386, 1389, 1390 und 1416 · Android: Build 1390 (Test)",
+    "en": "App Store: build 1390 (in review) · TestFlight: builds 1373 and 1390 · Mac: builds 1375, 1390 and 1416 · Windows: builds 1375, 1386, 1389, 1390 and 1416 · Android: build 1390 (test)"
    },
    "teile": [
     {
@@ -503,8 +503,8 @@
   }
  ],
  "seither": [
-  {"de": "Mac und Windows: Beim Bildschirmteilen lässt sich auf dem Bild markieren (Stift, Textmarker, Pfeil, Rahmen), dauerhaft oder für einige Sekunden, und der Mauszeiger für die Gegenseite hervorheben",
-   "en": "Mac and Windows: while sharing the screen you can draw on the picture (pen, highlighter, arrow, frame), permanently or for a few seconds, and highlight the mouse pointer for the other side"},
+  {"de": "Mac und Windows: Beim Bildschirmteilen lässt sich auf dem Bild markieren (Stift, Textmarker, Pfeil, Rahmen), dauerhaft oder für einige Sekunden, und der Mauszeiger für die Gegenseite hervorheben (ab Build 1416)",
+   "en": "Mac and Windows: while sharing the screen you can draw on the picture (pen, highlighter, arrow, frame), permanently or for a few seconds, and highlight the mouse pointer for the other side (from build 1416)"},
   {"de": "Zwei Server: Der Server in Bereitschaft zeigt den Zustand der Leitungen und Proxys vom anderen Server, statt den Tunnel als unterbrochen zu melden",
    "en": "Two servers: the standby server shows the status of trunks and proxies from the other server instead of reporting the tunnel as interrupted"},
   {"de": "Behoben: „Versionen nicht abrufbar“ in „Dienste und Updates“, wenn zwei Abfragen zusammenfielen",
