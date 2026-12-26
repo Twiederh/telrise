@@ -14,3 +14,4 @@
 - Fixed: crash when the connection to the phone system was lost while registering (e.g. VPN or network change)
 - Fixed (phone system with Cisco CME): sometimes an earlier voicemail was played instead of the new one
 - Fixed: on calls from Cisco 8845 and 8865 the phone's picture was missing
+- Fixed: after switching builds, screen sharing asked for the permission again although it was turned on; if the message appears once more, it explains what to do

@@ -109,7 +109,7 @@ final class WindowPicker: NSObject, NSWindowDelegate {
     func permissionAlert() {
         let a = NSAlert()
         a.messageText = L("Bildschirmaufnahme nicht freigegeben")
-        a.informativeText = L("Zum Teilen einzelner Fenster braucht Telrise Softphone die Freigabe „Bildschirm- und Systemaudioaufnahme“ in den Systemeinstellungen (Datenschutz & Sicherheit). Danach Telrise Softphone neu starten.")
+        a.informativeText = L("Zum Teilen braucht Telrise Softphone die Freigabe „Bildschirm- und Systemaudioaufnahme“ in den Systemeinstellungen (Datenschutz & Sicherheit). Danach Telrise Softphone neu starten. Ist sie dort schon eingeschaltet, gilt sie für eine frühere Fassung der App: Telrise Softphone mit „–“ aus der Liste entfernen, noch einmal teilen und neu freigeben.")
         a.addButton(withTitle: L("Systemeinstellungen öffnen"))
         a.addButton(withTitle: L("Abbrechen"))
         NSApp.activate(ignoringOtherApps: true)

@@ -14,3 +14,4 @@
 - Behoben: Absturz, wenn die Verbindung zur Anlage beim Anmelden wegbrach (z. B. VPN- oder Netzwechsel)
 - Behoben (Anlage mit Cisco CME): Statt einer neuen Voicemail lief manchmal eine frühere
 - Behoben: Bei Anrufen von Cisco 8845 und 8865 fehlte das Bild vom Telefon
+- Behoben: Bildschirm teilen verlangte nach einem Wechsel des Builds die Freigabe erneut, obwohl sie eingeschaltet war; falls die Meldung noch einmal kommt, nennt sie die Abhilfe

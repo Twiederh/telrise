@@ -6593,18 +6593,18 @@
         }
       }
     },
-    "Zum Teilen einzelner Fenster braucht Telrise Softphone die Freigabe „Bildschirm- und Systemaudioaufnahme“ in den Systemeinstellungen (Datenschutz & Sicherheit). Danach Telrise Softphone neu starten." : {
+    "Zum Teilen braucht Telrise Softphone die Freigabe „Bildschirm- und Systemaudioaufnahme“ in den Systemeinstellungen (Datenschutz & Sicherheit). Danach Telrise Softphone neu starten. Ist sie dort schon eingeschaltet, gilt sie für eine frühere Fassung der App: Telrise Softphone mit „–“ aus der Liste entfernen, noch einmal teilen und neu freigeben." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zum Teilen einzelner Fenster braucht Telrise Softphone die Freigabe „Bildschirm- und Systemaudioaufnahme“ in den Systemeinstellungen (Datenschutz & Sicherheit). Danach Telrise Softphone neu starten."
+            "value" : "Zum Teilen braucht Telrise Softphone die Freigabe „Bildschirm- und Systemaudioaufnahme“ in den Systemeinstellungen (Datenschutz & Sicherheit). Danach Telrise Softphone neu starten. Ist sie dort schon eingeschaltet, gilt sie für eine frühere Fassung der App: Telrise Softphone mit „–“ aus der Liste entfernen, noch einmal teilen und neu freigeben."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To share individual windows, Telrise Softphone needs the “Screen & System Audio Recording” permission in System Settings (Privacy & Security). Restart Telrise Softphone afterwards."
+            "value" : "To share your screen, Telrise Softphone needs the “Screen & System Audio Recording” permission in System Settings (Privacy & Security). Restart Telrise Softphone afterwards. If it is already turned on there, it applies to an earlier copy of the app: remove Telrise Softphone from the list with “–”, share again and grant the permission again."
           }
         }
       }

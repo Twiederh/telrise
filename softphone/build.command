@@ -135,6 +135,20 @@ schritt() {   # Name, Protokoll, Befehl …
   local log="build-logs/$2"; shift 2
   "$@" > "$log" 2>&1 || { say "FEHLER (siehe $log)"; grep -E "error:|status:" "$log" | sort -u | head -20 | tee -a "$LOG"; exit 1; }
 }
+# macOS merkt sich Freigaben wie „Bildschirmaufnahme“ mit der Signaturregel der App. Ab Werk nennt sie das einzelne
+# Zertifikat: Nach dem Wechsel zwischen Entwickler-Build und DMG galt die Freigabe nicht mehr, obwohl sie in den
+# Systemeinstellungen an war. Deshalb bekommen beide dieselbe Regel: diese App, irgendein Zertifikat des Teams.
+gleiche_regel() {   # App, Zeitstempel (--timestamp oder --timestamp=none)
+  local tmp id regel
+  tmp=$(mktemp -d) || return 1
+  codesign -d --extract-certificates="$tmp/z" "$1" || return 1
+  id=$(shasum "$tmp/z0" | cut -c1-40 | tr a-f A-F)
+  rm -rf "$tmp"
+  regel="identifier \"$MACBUNDLE.mac\" and anchor apple generic and certificate leaf[subject.OU] = \"$TEAM\""
+  codesign --force "$2" --sign "$id" --preserve-metadata=entitlements,flags,runtime \
+    --requirements "=designated => $regel" "$1" || return 1
+  codesign --verify --deep --strict -R="$regel" "$1"
+}
 # TestFlight: Release-Archiv, signieren und hochladen macht xcodebuild mit dem in Xcode angemeldeten Konto (Team $TEAM)
 if [ "${TESTFLIGHT:-0}" = "1" ]; then
   ZIEL="$PWD/build/TestFlight"
@@ -167,6 +181,7 @@ if [ "${WEITERGABE:-0}" = "1" ]; then
   schritt "mit Developer ID signieren" weitergabe-export.log xcodebuild -exportArchive \
     -archivePath "$ZIEL/Telrise.xcarchive" -exportPath "$ZIEL" -exportOptionsPlist "$OPT" -allowProvisioningUpdates
   APP="$ZIEL/Telrise.app"
+  schritt "Signaturregel wie beim Entwickler-Build" weitergabe-regel.log gleiche_regel "$APP" --timestamp
   ditto -c -k --keepParent "$APP" "$ZIP"
   beglaubigen() {   # Name, Protokoll, Datei – endet auch bei Ablehnung mit 0, deshalb entscheidet der Status
     schritt "$1 von Apple beglaubigen lassen (dauert einige Minuten)" "$2" \
@@ -217,6 +232,10 @@ if [ "${ONLY:-}" != "ios" ]; then
     -derivedDataPath "$DD" "${MACSIGNARGS[@]}" \
     CURRENT_PROJECT_VERSION="$BUILD_NO" TELRISE_BUILD_INFO="$BUILD_INFO" TELRISE_VERSION="$VERSION" build > build-logs/build-mac.log 2>&1
   MAC=$?
+  if [ $MAC -eq 0 ] && [ "${MACSIGN:-1}" = "1" ]; then
+    gleiche_regel "$DD/Build/Products/Debug/Telrise.app" --timestamp=none > build-logs/regel-mac.log 2>&1 \
+      || { MAC=1; say "FEHLER: Signaturregel (siehe build-logs/regel-mac.log)"; }
+  fi
   say "macOS: $([ $MAC -eq 0 ] && echo ERFOLG || echo "FEHLER ($MAC)")"
   [ $MAC -ne 0 ] && [ "${MACSIGN:-1}" = "1" ] && grep -q -i -E "error:.*(sign|provision|certificate|team)" build-logs/build-mac.log && \
     say "Hinweis: Signieren fehlgeschlagen – in Xcode unter Settings → Accounts anmelden (Team $TEAM)"
