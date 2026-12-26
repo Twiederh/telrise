@@ -1,5 +1,5 @@
 {
- "stand": "bcff7d2",
+ "stand": "1314cdf",
  "einreichungen": [
   {
    "app": {
@@ -218,8 +218,8 @@
     "en": "Assistants for executives, call forwarding in the apps, Cisco Jabber and more emergency operation at branch sites."
    },
    "builds": {
-    "de": "App Store: Build 1390 (in Prüfung) · TestFlight: Builds 1373, 1390, 1421 und 1431 · Mac: Builds 1375, 1390, 1416, 1426 und 1431 · Windows: Builds 1375, 1386, 1389, 1390, 1416 und 1429 · Android: Build 1390 (Test)",
-    "en": "App Store: build 1390 (in review) · TestFlight: builds 1373, 1390, 1421 and 1431 · Mac: builds 1375, 1390, 1416, 1426 and 1431 · Windows: builds 1375, 1386, 1389, 1390, 1416 and 1429 · Android: build 1390 (test)"
+    "de": "App Store: Build 1390 (in Prüfung) · TestFlight: Builds 1373, 1390, 1421 und 1431 · Mac: Builds 1375, 1390, 1416, 1426, 1431 und 1433 · Windows: Builds 1375, 1386, 1389, 1390, 1416, 1429 und 1434 · Android: Build 1390 (Test)",
+    "en": "App Store: build 1390 (in review) · TestFlight: builds 1373, 1390, 1421 and 1431 · Mac: builds 1375, 1390, 1416, 1426, 1431 and 1433 · Windows: builds 1375, 1386, 1389, 1390, 1416, 1429 and 1434 · Android: build 1390 (test)"
    },
    "teile": [
     {
@@ -503,6 +503,14 @@
   }
  ],
  "seither": [
+  {
+   "de": "Windows: Beim Bildschirmteilen kommt das ausgewählte Fenster in den Vordergrund, auch wenn es minimiert war (ab Build 1434)",
+   "en": "Windows: when sharing the screen, the selected window comes to the front, even if it was minimized (from build 1434)"
+  },
+  {
+   "de": "Behoben: Auf dem Mac fehlte beim ersten Bildschirmteilen nach dem Start der App die Leiste mit den Knöpfen (ab Build 1433)",
+   "en": "Fixed: on the Mac, the bar with the buttons was missing the first time the screen was shared after starting the app (from build 1433)"
+  },
   {
    "de": "Behoben: Auf Mac, iPhone und iPad war zu Beginn eines Videogesprächs kurz das letzte Bild des vorigen Gesprächs zu sehen, zum Beispiel ein geteiltes Fenster (ab Build 1431)",
    "en": "Fixed: on Mac, iPhone and iPad, the last picture of the previous call was briefly visible at the start of a video call, for example a shared window (from build 1431)"
