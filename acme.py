@@ -123,6 +123,20 @@ def app_name(db, domains: list[str]) -> str:
     return host if host and host in {str(x).lower() for x in domains} else ""
 
 
+def eigener_name(domains: list[str], bisher: str = "") -> str:
+    """Name im Zertifikat, der laut DNS auf diesen Server zeigt, sonst der erste. Der erste ist oft die Domain der Adressen
+    (example.de), dahinter steht ein anderer Server. Am Zweitserver nennt das eingestellte Gateway den Hauptserver, also hilft
+    app_name dort nicht. Antwortet der DNS nicht, bleibt es beim bisherigen Namen: Ein Wechsel startet Kamailio neu."""
+    if len(domains) < 2:
+        return domains[0]
+    ich = {os.environ.get(k, "").strip() for k in ("VM_HOST_IP", "HOST_IP", "SIP_PUBLIC_IP")} - {""}
+    adressen = {d: aufloesen(d)[0] for d in domains if not d.startswith("*.")}
+    meine = [d for d, a in adressen.items() if ich & set(a)]
+    if bisher in (meine or ([] if any(adressen.values()) else domains)):
+        return bisher
+    return meine[0] if meine else domains[0]
+
+
 def gateway_name(db) -> str:
     """Name des Gateways für die Apps: Ein Zertifikat mit mehreren Namen gilt für jeden davon, SIP_GW_NAME nennt nur einen.
     Weicht er vom eingestellten Namen ab, meldeten sich die Apps sonst ohne TLS am Port für das eigene Netz an."""

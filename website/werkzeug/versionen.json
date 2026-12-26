@@ -503,6 +503,8 @@
   }
  ],
  "seither": [
+  {"de": "Behoben: Mit mehreren Namen im Zertifikat nannte der Zweitserver manchmal eine falsche Adresse, auch im Hinweis „Bitte am aktiven Server ändern“",
+   "en": "Fixed: with several names in the certificate, the second server sometimes reported a wrong address, also in the notice “Please make changes on the active server”"},
   {"de": "Zertifikat über All-Inkl: Lehnt der Anbieter wegen zu vieler Anfragen ab, versucht es Telrise von selbst noch einmal",
    "en": "Certificate via All-Inkl: if the provider refuses because of too many requests, Telrise tries again by itself"},
   {

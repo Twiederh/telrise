@@ -1793,14 +1793,14 @@ def aufnahme_registrieren(app, an: AsteriskAnlage, demo: bool, cfgdir: Path, ver
 
 def gateway_namen_setzen(cfgdir: Path, domains: list[str], client=None) -> bool:
     """Nach einem Zertifikat: SIP_PUBLIC_DOMAIN = erster Name, SIP_GW_NAME = Name, den die Apps benutzen (steht er
-    nicht im Zertifikat: erster Name), über den Agent (er legt Kamailio neu an,
+    nicht im Zertifikat: acme.eigener_name), über den Agent (er legt Kamailio neu an,
     dann startet es mit WITH_EXT). Nur bei Abweichung von der Umgebung von telrise (kommt aus .env), sonst würde jede Verlängerung Gespräche abbrechen
     (ein erneuertes Zertifikat übernimmt Kamailio selbst). True, wenn der Agent gerufen wurde."""
     if not domains:
         return False
     import acme
     domain = domains[0]
-    name = acme.app_name(open_db(cfgdir), domains) or domain
+    name = acme.app_name(open_db(cfgdir), domains) or acme.eigener_name(domains, os.environ.get("SIP_GW_NAME", "").strip())
     if name.startswith("*.") or domain.startswith("*."):               # Platzhalter taugt nicht als Name des Gateways
         return False
     if client is None:

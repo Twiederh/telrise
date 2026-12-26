@@ -219,6 +219,17 @@ check(A.gateway_name(_db.open_db(cfg3)) == "telefon.example.de", "Apps bekommen 
 _db.open_db(cfg3).put("telrise-phoneapp", {"gateway_host": "192.0.2.1"})
 check(A.gateway_name(_db.open_db(cfg3)) == "example.de", "Name nicht im Zertifikat: SIP_GW_NAME")
 os.environ.clear(); os.environ.update(_vor)
+_alt, _dns = A.aufloesen, {"example.de": ["192.0.2.9"], "telefon2.example.de": ["192.168.10.12"]}
+A.aufloesen = lambda n, z=4.0: (_dns.get(n, []), [])
+os.environ["VM_HOST_IP"] = "192.168.10.12"
+_n = ["example.de", "telefon2.example.de"]
+check(A.eigener_name(_n, "example.de") == "telefon2.example.de", "Name, der auf den Server zeigt, nicht die Domain vorn")
+_dns.clear()
+check(A.eigener_name(_n, "telefon2.example.de") == "telefon2.example.de", "DNS antwortet nicht: Name bleibt")
+_dns["example.de"] = ["192.0.2.9"]
+check(A.eigener_name(_n, "telefon2.example.de") == "example.de", "kein Name zeigt hierher: der erste")
+A.aufloesen = _alt
+os.environ.clear(); os.environ.update(_vor)
 check(AA.gateway_namen_setzen(cfg3, ["*.example.de"], ag) is False, "Platzhalter nie als Gateway-Name")
 os.environ.pop("AGENT_URL", None)
 check(AA.gateway_namen_setzen(cfg3, ["a.example.de"], None) is False, "ohne AGENT_URL nichts")
