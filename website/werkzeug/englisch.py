@@ -106,10 +106,12 @@ def seite(de, en, texte):
             neu = posixpath.relpath(SEITEN[absolut], en) + "/"
         else:
             neu = posixpath.relpath(absolut, en) + ("/" if pfad.endswith("/") else "")
+            if absolut.startswith("video/"):
+                neu = neu.replace("-de.", "-en.")
             if absolut.startswith("demo/"):
                 rest = "?lang=en" + rest
         return f'{m[1]}="{neu}{rest}"'
-    html = re.sub(r'\b(href|src|action)="([^"]+)"', verweis, html)
+    html = re.sub(r'\b(href|src|action|poster)="([^"]+)"', verweis, html)
     if de == "kontakt":
         html = html.replace('  <!-- Falle', '  <input type="hidden" name="sprache" value="en">\n  <!-- Falle')
     return html

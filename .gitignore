@@ -13,3 +13,6 @@ softphone/third_party/build/
 softphone/Lokal.xcconfig
 softphone/android/lokal.properties
 CLAUDE.local.md
+
+# Videos der Website: nur auf dem Server und in ~/Projekte/telrise-videos, hochladen.py nimmt sie von hier
+/website/video/*.mp4

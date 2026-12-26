@@ -37,6 +37,7 @@ if git("status", "--porcelain", ".").stdout or git("merge-base", "--is-ancestor"
 namen = [n for n in git("ls-files", ".").stdout.split("\n")
          if n and not n.startswith(("werkzeug/", "kontakt/", "download/")) and not n.endswith((".php", ".gitignore"))]
 namen += ["kontakt/index.html"]
+namen += [f"video/{p.name}" for p in sorted((WEB / "video").glob("*.mp4"))]      # nicht im Repo (.gitignore), zu groß
 neu = sorted(unterschiede(namen), key=lambda n: n.endswith("index.html"))
 print("\n".join(neu) or "nichts zu tun")
 if neu and "--zeigen" not in sys.argv:

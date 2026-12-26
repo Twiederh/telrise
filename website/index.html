@@ -37,6 +37,7 @@
   .demo .grid .card { display: flex; flex-direction: column; gap: 12px; }
   .demo .card a.btn { background: var(--knopf); color: #fff; align-self: flex-start; margin: 0; }
   .weiss { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  video { display: block; width: 100%; height: auto; border-radius: 12px; background: #14213d; }
   footer { padding: 32px 0; color: var(--muted); font-size: 14px; }
 </style>
 <link rel="stylesheet" href="thema.css?v=2">
@@ -57,6 +58,14 @@
     </div>
   </div>
 </header>
+
+<section id="video" class="weiss">
+  <div class="wrap">
+    <h2>Telrise in drei Minuten</h2>
+    <p class="lead">Der KI-Assistent nimmt einen Anruf an, danach zeigen wir das Softphone auf iPhone und Mac und die Benutzerseite. Nur der Anfang hat Ton, der Rest läuft mit Texteinblendungen.</p>
+    <video controls playsinline preload="none" width="1920" height="1080" poster="video/telrise-de.jpg" src="video/telrise-de.mp4" aria-label="Video: Telrise in drei Minuten"></video>
+  </div>
+</section>
 
 <section id="funktionen">
   <div class="wrap">
