@@ -82,11 +82,15 @@ VERSUCHE, VERSUCHE_AUSGESTELLT, VERSUCH_PAUSE = 6, 3, 30
 RE_AUSGESTELLT = re.compile(r"acme: error: 404 :: .*Certificate not found", re.I)
 RE_VORUEBERGEHEND = re.compile(r"acme: error: 40[34] :: .*(Certificate not found|No such authorization|No such order"
                                r"|No order for ID|authorizations for these identifiers not found)", re.I)
+# All-Inkl lehnt Anfragen ab, die zu dicht aufeinander folgen. Die Pause zwischen den eigenen hält lego ein, von anderen
+# Programmen am selben Konto (zweiter Server, weitere Zertifikate) weiß es nichts. Nur beim Eintragen, dort bricht lego ab.
+RE_ZU_SCHNELL = re.compile(r"error presenting token: .*flood_protection", re.I)
+ZU_SCHNELL_PAUSE = 60
 
 
 def nochmal(ausgabe: str, versuch: int, ausgestellt: int) -> bool:
     """Nach dem gescheiterten Versuch Nr. versuch noch einmal? ausgestellt = so oft kam schon „Certificate not found“"""
-    return versuch < VERSUCHE and ausgestellt < VERSUCHE_AUSGESTELLT and bool(RE_VORUEBERGEHEND.search(ausgabe))
+    return versuch < VERSUCHE and ausgestellt < VERSUCHE_AUSGESTELLT and bool(RE_VORUEBERGEHEND.search(ausgabe) or RE_ZU_SCHNELL.search(ausgabe))
 
 
 class AcmeError(Exception):
@@ -326,6 +330,11 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
                 ausgestellt += bool(RE_AUSGESTELLT.search(p.stdout + p.stderr))
                 if p.returncode == 0 or not nochmal(p.stdout + p.stderr, versuch, ausgestellt):
                     break
+                if RE_ZU_SCHNELL.search(p.stdout + p.stderr):
+                    print(f"Zertifikat: Der DNS-Anbieter nimmt gerade keine weiteren Anfragen an (Versuch {versuch}), "
+                          f"neuer Versuch in {ZU_SCHNELL_PAUSE} s", flush=True)
+                    time.sleep(ZU_SCHNELL_PAUSE)
+                    continue
                 print(f"Zertifikat: Let's Encrypt fand den eigenen Vorgang nicht (Versuch {versuch}), "
                       f"neuer Versuch in {VERSUCH_PAUSE} s", flush=True)
                 time.sleep(VERSUCH_PAUSE)

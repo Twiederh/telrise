@@ -522,6 +522,8 @@
   }
  ],
  "seither": [
+  {"de": "Zertifikat über All-Inkl: Lehnt der Anbieter wegen zu vieler Anfragen ab, versucht es Telrise von selbst noch einmal",
+   "en": "Certificate via All-Inkl: if the provider refuses because of too many requests, Telrise tries again by itself"},
   {
    "de": "Zwei Server: Voicemails, Begrüßungen und PINs sind auf beiden Servern gleich, auch was während eines Ausfalls ankam",
    "en": "Two servers: voicemails, greetings and PINs are the same on both servers, including anything that arrived during an outage"
