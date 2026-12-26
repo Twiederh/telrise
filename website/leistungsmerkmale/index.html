@@ -422,17 +422,19 @@
         <li><b>Zweigstellen</b><span>Telefone und Fritz!Box eines zweiten Standorts über WireGuard an der Zentrale.</span></li>
         <li><b>Einfach gekoppelt</b><span>Code in der Oberfläche erzeugen, ein Befehl vor Ort.</span></li>
         <li><b>Notbetrieb</b><span>Ohne Tunnel wird intern weiter telefoniert. Über die Leitung vor Ort gehen Anrufe hinaus und herein, auch der Notruf.</span></li>
+        <li><b>Leitung der Zentrale als Reserve</b><span>Erlaubt der Anbieter mehrere Anmeldungen, telefoniert der Standort darüber weiter, wenn die Zentrale fehlt.</span></li>
         <li><b>Cisco-Telefone vor Ort</b><span>Der Proxy stellt sie selbst bereit, auch wenn die Zentrale gerade nicht erreichbar ist.</span></li>
       </ul></div>
       <div class="card"><h3>Proxy mit fester IP</h3><ul>
         <li><b>Auf einem virtuellen Server oder in der DMZ</b><span>Der Proxy nimmt Leitungen und Apps von unterwegs an, die Anlage selbst steht geschützt im internen Netz.</span></li>
         <li><b>Verbindung nur von innen nach außen</b><span>Die Anlage baut den Tunnel zum Proxy selbst auf. Vom Proxy nach innen muss in der Firewall keine Verbindung freigegeben werden.</span></li>
         <li><b>Notbetrieb</b><span>Apps telefonieren über den Proxy weiter, wenn die Zentrale nicht erreichbar ist.</span></li>
-        <li><b>Zweiter Proxy</b><span>Übernimmt die Leitungen, wenn der erste ausfällt.</span></li>
+        <li><b>Zweiter Proxy</b><span>Übernimmt die Leitungen, wenn der erste ausfällt. Erlaubt der Anbieter mehrere Anmeldungen, sind beide dauernd angemeldet.</span></li>
         <li><b>Aktualisiert sich selbst</b><span>Per Script oder als Portainer-Stack installierbar.</span></li>
       </ul></div>
       <div class="card"><h3>Zweiter Server</h3><ul>
         <li><b>Spiegelung</b><span>Alle Einstellungen, Ansagen und Telefondateien laufend auf dem Zweitserver.</span></li>
+        <li><b>Voicemails auf beiden Servern</b><span>Nachrichten, Begrüßungen und PINs gleichen sich laufend ab, auch was während eines Ausfalls ankam.</span></li>
         <li><b>Übernahme</b><span>Bei Ausfall oder Update in unter einer Minute.</span></li>
         <li><b>Kein doppelter Betrieb</b><span>Der Proxy entscheidet als dritte Stelle, welcher Server aktiv ist.</span></li>
         <li><b>Geräte kennen beide</b><span>Apps und Cisco-Telefone melden sich an beiden Servern an.</span></li>

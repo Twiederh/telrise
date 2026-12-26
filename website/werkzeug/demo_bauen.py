@@ -37,6 +37,8 @@ def verwaltung(d: dict) -> dict:
     def body(p):
         return d[p]["body"]
 
+    body("/api/meta")["version"] = (REPO / "VERSION").read_text().strip()
+
     # Anlage: Leitungen angemeldet, keine Warnungen aus der lokalen Testumgebung
     a = body("/api/anlage")
     a["meldung"] = ""
@@ -113,11 +115,19 @@ def verwaltung(d: dict) -> dict:
             r["state"], r["detail"] = "ok", gut[r["id"]]
     st["ts"] = JETZT
 
+    # Zweiter Server: gekoppelt, dieser hier ist der aktive Hauptserver
+    body("/api/redundanz").update(
+        gekoppelt=True, rolle="haupt", aktiv=True, gesund=True, eigene="192.168.10.20", partner="192.168.10.21",
+        partner_web="https://telefon2." + FIRMA, partner_da=True, partner_gesund=True, partner_aktiv=False, partner_zeit=JETZT,
+        gleiche_version=True, abgeglichen=True, abgleich=JETZT - 40 * 60, seit=JETZT - 9 * TAG, mail=True, partner_mail=True,
+        server=["192.168.10.20", "192.168.10.21"], voicemail={"zustand": "gleich", "offen": 0, "voll": False, "zeit": JETZT})
+
     # Module: wie in der Installation (Container-Module schaltbar)
     body("/api/module")["agent"] = True
 
     # Antworten, die lokal ohne Dienste-Agent fehlen
     versionen = [
+        {"sha": "e2b96a50c7f1", "nr": 1431, "datum": iso(JETZT - TAG), "titel": "Zwei Server: Voicemails auf beiden gleich"},
         {"sha": "7c41d2e9a0b3", "nr": 1412, "datum": iso(JETZT - 2 * TAG), "titel": "Assistenz: Personen und KI-Assistent einzeln schaltbar"},
         {"sha": "5be0c87f12aa", "nr": 1398, "datum": iso(JETZT - 6 * TAG), "titel": "Cisco Jabber: Chat und Anwesenheit"},
         {"sha": "a90f3d4411c2", "nr": 1371, "datum": iso(JETZT - 12 * TAG), "titel": "Cisco 7965: Bereitstellung"},
@@ -137,7 +147,7 @@ def verwaltung(d: dict) -> dict:
                       "von": "02:00", "bis": "04:00", "behalten": 14, "tage": [0, 1, 2, 3, 4, 5, 6]},
         "update": {"an": True, "von": "03:00", "bis": "05:00", "tage": [5]},
         "stand": {"sicherung": {"zeit": iso(JETZT - 18 * 3600), "ok": True, "meldung": "Sicherung kopiert (18,4 MB)."},
-                  "update": {"zeit": iso(JETZT - 2 * TAG), "ok": True, "meldung": "Update auf Build 1412 eingespielt."}}}}
+                  "update": {"zeit": iso(JETZT - 2 * TAG), "ok": True, "meldung": "Update auf Build 1431 eingespielt."}}}}
     d["/api/sperren"] = {"status": 200, "body": {"ok": True, "an": True,
         "sperren": [{"ip": "203.0.113.47", "jail": "telrise-sip", "seit": JETZT - 5 * 3600, "bis": JETZT + 19 * 3600},
                     {"ip": "198.51.100.12", "jail": "telrise", "seit": JETZT - 40 * 60, "bis": JETZT + 20 * 60}],

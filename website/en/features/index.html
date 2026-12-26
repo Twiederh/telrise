@@ -421,17 +421,19 @@
         <li><b>Branch offices</b><span>Phones and the Fritz!Box at a second site connect to the main office over WireGuard.</span></li>
         <li><b>Easy to pair</b><span>Generate a code in the web interface, run one command on site.</span></li>
         <li><b>Emergency operation</b><span>Without the tunnel, internal calls keep working. Calls go out and come in over the local line, including emergency calls.</span></li>
+        <li><b>Main site line as a backup</b><span>If the provider allows multiple registrations, the site keeps making and taking calls over it when the main site is unavailable.</span></li>
         <li><b>Cisco phones on site</b><span>The proxy provisions them itself, even while the main site is unreachable.</span></li>
       </ul></div>
       <div class="card"><h3>Proxy with a static IP</h3><ul>
         <li><b>On a virtual server or in the DMZ</b><span>The proxy accepts lines and apps on the go, while the phone system itself stays protected on the internal network.</span></li>
         <li><b>Connections only from the inside out</b><span>The phone system opens the tunnel to the proxy itself. No connection from the proxy to the inside needs to be allowed in the firewall.</span></li>
         <li><b>Emergency operation</b><span>Apps keep making calls via the proxy when the main system cannot be reached.</span></li>
-        <li><b>Second proxy</b><span>Takes over the lines if the first one fails.</span></li>
+        <li><b>Second proxy</b><span>Takes over the lines if the first one fails. If the provider allows multiple registrations, both stay registered all the time.</span></li>
         <li><b>Updates itself</b><span>Can be installed by script or as a Portainer stack.</span></li>
       </ul></div>
       <div class="card"><h3>Second server</h3><ul>
         <li><b>Mirroring</b><span>All settings, announcements and phone configurations are continuously copied to the second server.</span></li>
+        <li><b>Voicemails on both servers</b><span>Messages, greetings and PINs are kept in sync, including anything that arrived during an outage.</span></li>
         <li><b>Takeover</b><span>In under a minute in case of failure or during an update.</span></li>
         <li><b>No split brain</b><span>The proxy acts as a third party and decides which server is active.</span></li>
         <li><b>Devices know both</b><span>Apps and Cisco phones register with both servers.</span></li>
