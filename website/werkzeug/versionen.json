@@ -1,5 +1,5 @@
 {
- "stand": "e021758",
+ "stand": "eeac047",
  "einreichungen": [
   {
    "app": {
@@ -218,8 +218,8 @@
     "en": "Assistants for executives, call forwarding in the apps, Cisco Jabber and more emergency operation at branch sites."
    },
    "builds": {
-    "de": "App Store: Build 1390 (in Prüfung) · TestFlight: Builds 1373 und 1390 · Mac: Builds 1375, 1390 und 1416 · Windows: Builds 1375, 1386, 1389, 1390 und 1416 · Android: Build 1390 (Test)",
-    "en": "App Store: build 1390 (in review) · TestFlight: builds 1373 and 1390 · Mac: builds 1375, 1390 and 1416 · Windows: builds 1375, 1386, 1389, 1390 and 1416 · Android: build 1390 (test)"
+    "de": "App Store: Build 1390 (in Prüfung) · TestFlight: Builds 1373, 1390 und 1421 · Mac: Builds 1375, 1390 und 1416 · Windows: Builds 1375, 1386, 1389, 1390 und 1416 · Android: Build 1390 (Test)",
+    "en": "App Store: build 1390 (in review) · TestFlight: builds 1373, 1390 and 1421 · Mac: builds 1375, 1390 and 1416 · Windows: builds 1375, 1386, 1389, 1390 and 1416 · Android: build 1390 (test)"
    },
    "teile": [
     {
@@ -503,18 +503,34 @@
   }
  ],
  "seither": [
-  {"de": "Mac und Windows: Beim Bildschirmteilen lässt sich auf dem Bild markieren (Stift, Textmarker, Pfeil, Rahmen), dauerhaft oder für einige Sekunden, und der Mauszeiger für die Gegenseite hervorheben (ab Build 1416)",
-   "en": "Mac and Windows: while sharing the screen you can draw on the picture (pen, highlighter, arrow, frame), permanently or for a few seconds, and highlight the mouse pointer for the other side (from build 1416)"},
-  {"de": "Zwei Server: Der Server in Bereitschaft zeigt den Zustand der Leitungen und Proxys vom anderen Server, statt den Tunnel als unterbrochen zu melden",
-   "en": "Two servers: the standby server shows the status of trunks and proxies from the other server instead of reporting the tunnel as interrupted"},
-  {"de": "Behoben: „Versionen nicht abrufbar“ in „Dienste und Updates“, wenn zwei Abfragen zusammenfielen",
-   "en": "Fixed: “Versions not available” in “Services and updates” when two requests coincided"},
-  {"de": "Telrise warnt, wenn das Zertifikat nicht für alle eingetragenen Namen gilt, auch beim zweiten Server, und merkt sich eine gescheiterte Ausstellung",
-   "en": "Telrise warns if the certificate does not cover all the names entered, including on the second server, and remembers a failed request"},
-  {"de": "Behoben: Mit mehreren Namen im Zertifikat nannte der Zweitserver manchmal eine falsche Adresse, auch im Hinweis „Bitte am aktiven Server ändern“",
-   "en": "Fixed: with several names in the certificate, the second server sometimes reported a wrong address, also in the notice “Please make changes on the active server”"},
-  {"de": "Zertifikat über All-Inkl: Lehnt der Anbieter wegen zu vieler Anfragen ab, versucht es Telrise von selbst noch einmal; Domains mit Platzhalter-Eintrag („zone_not_found“) gehen jetzt auch",
-   "en": "Certificate via All-Inkl: if the provider refuses because of too many requests, Telrise tries again by itself; domains with a wildcard entry (“zone_not_found”) now work too"},
+  {
+   "de": "iPhone: Behoben: Nach dem Auflegen erschien kurz noch einmal „Eingehender Anruf“ (ab Build 1421, in TestFlight)",
+   "en": "iPhone: fixed: after hanging up, “Incoming call” briefly appeared again (from build 1421, in TestFlight)"
+  },
+  {
+   "de": "Mac und Windows: Beim Bildschirmteilen lässt sich auf dem Bild markieren (Stift, Textmarker, Pfeil, Rahmen), dauerhaft oder für einige Sekunden, und der Mauszeiger für die Gegenseite hervorheben (ab Build 1416)",
+   "en": "Mac and Windows: while sharing the screen you can draw on the picture (pen, highlighter, arrow, frame), permanently or for a few seconds, and highlight the mouse pointer for the other side (from build 1416)"
+  },
+  {
+   "de": "Zwei Server: Der Server in Bereitschaft zeigt den Zustand der Leitungen und Proxys vom anderen Server, statt den Tunnel als unterbrochen zu melden",
+   "en": "Two servers: the standby server shows the status of trunks and proxies from the other server instead of reporting the tunnel as interrupted"
+  },
+  {
+   "de": "Behoben: „Versionen nicht abrufbar“ in „Dienste und Updates“, wenn zwei Abfragen zusammenfielen",
+   "en": "Fixed: “Versions not available” in “Services and updates” when two requests coincided"
+  },
+  {
+   "de": "Telrise warnt, wenn das Zertifikat nicht für alle eingetragenen Namen gilt, auch beim zweiten Server, und merkt sich eine gescheiterte Ausstellung",
+   "en": "Telrise warns if the certificate does not cover all the names entered, including on the second server, and remembers a failed request"
+  },
+  {
+   "de": "Behoben: Mit mehreren Namen im Zertifikat nannte der Zweitserver manchmal eine falsche Adresse, auch im Hinweis „Bitte am aktiven Server ändern“",
+   "en": "Fixed: with several names in the certificate, the second server sometimes reported a wrong address, also in the notice “Please make changes on the active server”"
+  },
+  {
+   "de": "Zertifikat über All-Inkl: Lehnt der Anbieter wegen zu vieler Anfragen ab, versucht es Telrise von selbst noch einmal; Domains mit Platzhalter-Eintrag („zone_not_found“) gehen jetzt auch",
+   "en": "Certificate via All-Inkl: if the provider refuses because of too many requests, Telrise tries again by itself; domains with a wildcard entry (“zone_not_found”) now work too"
+  },
   {
    "de": "Zwei Server: Voicemails, Begrüßungen, PINs, Chats, Faxe und Aufnahmen sind auf beiden Servern gleich, auch was während eines Ausfalls ankam",
    "en": "Two servers: voicemails, greetings, PINs, chats, faxes and recordings are the same on both servers, including anything that arrived during an outage"
