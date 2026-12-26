@@ -54,7 +54,7 @@ private fun dauer(s: Int) = "%d:%02d".format(s / 60, s % 60)
 @Composable
 private fun VideoNachricht(format: Float) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        AndroidView(modifier = Modifier.heightIn(max = 360.dp).aspectRatio(format, matchHeightConstraintsFirst = format < 1f), factory = { c ->
+        AndroidView(modifier = Modifier.heightIn(max = bildHoehe()).aspectRatio(format, matchHeightConstraintsFirst = format < 1f), factory = { c ->
             TextureView(c).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     private var s: Surface? = null

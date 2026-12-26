@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -130,7 +132,8 @@ class SettingsActivity : AppCompatActivity() {
             )
         }) { pad ->
             Column(
-                Modifier.padding(pad).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                Modifier.padding(pad).fillMaxWidth().verticalScroll(rememberScrollState()).wrapContentWidth()
+                    .widthIn(max = 640.dp).fillMaxWidth().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 FilledTonalButton(onClick = { scanQr() }, modifier = Modifier.fillMaxWidth()) {

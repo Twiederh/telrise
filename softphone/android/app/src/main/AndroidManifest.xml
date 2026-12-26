@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- sonst blendet der Play Store Tablets ohne Kamera hinten oder ohne Autofokus aus -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <!-- nur mit eingeschalteter Einstellung „Namen aus den Kontakten“ abgefragt -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -58,7 +61,7 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
-            android:configChanges="locale|layoutDirection"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection"
             android:launchMode="singleTop">
             <!-- Einrichtungs-Link aus dem QR-Code von telrise -->
             <intent-filter>

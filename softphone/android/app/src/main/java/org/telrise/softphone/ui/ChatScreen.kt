@@ -10,10 +10,13 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,14 +37,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,12 +81,21 @@ fun ChatScreen(modifier: Modifier) {
         onDispose { owner.lifecycle.removeObserver(o); Chat.sichtbar = false }
     }
     val nr = Chat.offen
-    if (nr != null) Verlauf(modifier, nr) else Liste(modifier)
+    val zwei = zweispaltig()
+    LaunchedEffect(nr) { Chat.sendeFehler = "" }
+    Row(modifier.fillMaxSize()) {
+        if (zwei || nr == null) Liste(if (zwei) Modifier.width(320.dp) else Modifier, if (zwei) nr else null)
+        if (zwei) VerticalDivider()
+        if (nr != null) key(nr) { Verlauf(Modifier.weight(1f), nr, zwei) }
+        else if (zwei) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Text(L("Unterhaltung auswählen"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Liste(modifier: Modifier) {
+private fun Liste(modifier: Modifier, gewaehlt: String?) {
     var auswahl by remember { mutableStateOf(false) }
     var korbOffen by remember { mutableStateOf(false) }
     var menue by remember { mutableStateOf<String?>(null) }
@@ -98,6 +113,8 @@ private fun Liste(modifier: Modifier) {
                 val offen = liste.count { it.an == Chat.ich && !it.gelesen }
                 Box {
                 ListItem(
+                    colors = if (nr == gewaehlt) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                             else ListItemDefaults.colors(),
                     modifier = Modifier.combinedClickable(
                         onLongClick = { if (Chat.kannLoeschen) menue = nr }, onClick = { Chat.offen = nr }),
                     headlineContent = { Text(Chat.name(nr)) },
@@ -197,18 +214,18 @@ private fun Papierkorb(zu: () -> Unit) {
 }
 
 @Composable
-private fun Verlauf(modifier: Modifier, nr: String) {
+private fun Verlauf(modifier: Modifier, nr: String, neben: Boolean) {
     var text by rememberSaveable(nr) { mutableStateOf("") }
     val liste = Chat.nachrichten.filter { Chat.gegenueber(it) == nr }
     val state = rememberLazyListState()
-    BackHandler { Chat.offen = null }
+    BackHandler(enabled = !neben) { Chat.offen = null }
     LaunchedEffect(nr, liste.size) {
         if (liste.isNotEmpty()) state.scrollToItem(liste.size - 1)
         if (Chat.sichtbar) Chat.gelesen(nr)
     }
     Column(modifier.fillMaxSize().imePadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { Chat.offen = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, L("Zurück")) }
+        Row(Modifier.heightIn(min = 56.dp).padding(start = if (neben) 16.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!neben) IconButton(onClick = { Chat.offen = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, L("Zurück")) }
             Text(Chat.name(nr), style = MaterialTheme.typography.titleMedium)
         }
         HorizontalDivider()
@@ -217,7 +234,7 @@ private fun Verlauf(modifier: Modifier, nr: String) {
                 val eigene = m.von == Chat.ich
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     horizontalAlignment = if (eigene) Alignment.End else Alignment.Start) {
-                    Text(m.text, Modifier.widthIn(max = 300.dp)
+                    Text(m.text, Modifier.widthIn(max = if (neben) 480.dp else 300.dp)
                         .background(if (eigene) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp))

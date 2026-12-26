@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -69,8 +71,11 @@ fun PhoneScreen(modifier: Modifier = Modifier, dialRequest: String?, onDialConsu
     SipCore.version.intValue
     val ctx = LocalContext.current
     val s = remember { Settings(ctx) }
+    // Mit Bild so breit wie möglich, sonst bleiben Wählfeld und Karten in der Mitte beieinander
+    val bild = SipCore.calls.values.any { it.established && !it.held && it.videoLaeuft }
     Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).wrapContentWidth()
+            .widthIn(max = if (bild) 1100.dp else 520.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

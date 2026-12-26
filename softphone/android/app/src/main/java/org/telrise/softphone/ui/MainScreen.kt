@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,6 +49,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
@@ -61,6 +66,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -73,7 +79,7 @@ import org.telrise.softphone.SipCore
 import java.text.DateFormat
 import java.util.Date
 
-/** Hauptgerüst: Tabs Telefon / Anrufe, oben Neu anmelden, Protokoll, Einstellungen. */
+/** Hauptgerüst: Tabs unten, bei viel Breite links; oben Neu anmelden, Protokoll, Einstellungen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen() {
@@ -100,6 +106,13 @@ fun MainScreen() {
         LogScreen(onBack = { showLog = false })
         return
     }
+    val breit = breit()
+    val reiter = listOfNotNull(
+        Reiter(0, L("Telefon"), Icons.Filled.Dialpad),
+        Reiter(3, L("Kollegen"), Icons.Filled.People),
+        Reiter(1, L("Anrufe"), Icons.Filled.History, org.telrise.softphone.Medien.neue),
+        if (Chat.an || tab == 2) Reiter(2, L("Nachrichten"), Icons.AutoMirrored.Filled.Chat, Chat.ungelesen) else null,
+    )
     Scaffold(
         topBar = {
             TopAppBar(
@@ -118,33 +131,35 @@ fun MainScreen() {
             )
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Icon(Icons.Filled.Dialpad, null) }, label = { Text(L("Telefon")) })
-                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 },
-                    icon = { Icon(Icons.Filled.People, null) }, label = { Text(L("Kollegen")) })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
-                    icon = {
-                        BadgedBox(badge = { if (org.telrise.softphone.Medien.neue > 0) Badge { Text("${org.telrise.softphone.Medien.neue}") } }) {
-                            Icon(Icons.Filled.History, null)
-                        }
-                    }, label = { Text(L("Anrufe")) })
-                if (Chat.an || tab == 2) NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
-                    icon = {
-                        BadgedBox(badge = { if (Chat.ungelesen > 0) Badge { Text("${Chat.ungelesen}") } }) {
-                            Icon(Icons.AutoMirrored.Filled.Chat, null)
-                        }
-                    }, label = { Text(L("Nachrichten")) })
+            if (!breit) NavigationBar {
+                for (r in reiter) NavigationBarItem(selected = tab == r.nr, onClick = { tab = r.nr },
+                    icon = { ReiterBild(r) }, label = { Text(r.titel) })
             }
         },
     ) { pad ->
-        when (tab) {
-            0 -> PhoneScreen(Modifier.padding(pad), dialRequest) { dialRequest = null }
-            2 -> ChatScreen(Modifier.padding(pad))
-            3 -> KollegenScreen(Modifier.padding(pad)) { n -> Chat.oeffnen(n) }
-            else -> AnrufeScreen(Modifier.padding(pad)) { n -> dialRequest = n; tab = 0 }
+        Row(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad)) {
+            if (breit) NavigationRail {
+                for (r in reiter) NavigationRailItem(selected = tab == r.nr, onClick = { tab = r.nr },
+                    icon = { ReiterBild(r) }, label = { Text(r.titel) })
+            }
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                when (tab) {
+                    0 -> PhoneScreen(Modifier, dialRequest) { dialRequest = null }
+                    2 -> ChatScreen(Modifier)
+                    3 -> KollegenScreen(Modifier.widthIn(max = LISTE_BREITE)) { n -> Chat.oeffnen(n) }
+                    else -> AnrufeScreen(Modifier.widthIn(max = LISTE_BREITE)) { n -> dialRequest = n; tab = 0 }
+                }
+            }
         }
     }
+}
+
+/** Ein Tab der Leiste unten bzw. links; zahl = Neues */
+private class Reiter(val nr: Int, val titel: String, val bild: ImageVector, val zahl: Int = 0)
+
+@Composable
+private fun ReiterBild(r: Reiter) {
+    BadgedBox(badge = { if (r.zahl > 0) Badge { Text("${r.zahl}") } }) { Icon(r.bild, null) }
 }
 
 /** Anrufliste, Voicemail und Aufnahmen wie in der iOS-App */

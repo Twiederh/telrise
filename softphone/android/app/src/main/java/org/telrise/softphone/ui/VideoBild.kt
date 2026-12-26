@@ -76,7 +76,7 @@ private fun Bild(fern: Boolean, modifier: Modifier) = AndroidView(factory = { Bi
 
 @Composable
 private fun Vorschau(call: SipCore.Call, modifier: Modifier) {
-    if (call.sendetVideo) Bild(false, modifier.height(112.dp).aspectRatio(SipCore.vorschauVerhaeltnis, matchHeightConstraintsFirst = true)
+    if (call.sendetVideo) Bild(false, modifier.height(if (tablet()) 160.dp else 112.dp).aspectRatio(SipCore.vorschauVerhaeltnis, matchHeightConstraintsFirst = true)
         .clip(RoundedCornerShape(10.dp)))
 }
 
@@ -90,7 +90,7 @@ fun VideoBild(call: SipCore.Call) {
     }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.Black).clickable { voll = true },
         contentAlignment = Alignment.Center) {
-        Bild(true, Modifier.heightIn(max = 360.dp).aspectRatio(SipCore.bildVerhaeltnis))
+        Bild(true, Modifier.heightIn(max = bildHoehe()).aspectRatio(SipCore.bildVerhaeltnis))
         Vorschau(call, Modifier.align(Alignment.BottomEnd).padding(8.dp))
     }
 }
