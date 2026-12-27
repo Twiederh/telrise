@@ -1,6 +1,6 @@
 **Neu seit Build 1249:**
 - Neues Signaturzertifikat: Wer das bisherige importiert hat, importiert einmal die neue `Telrise-Softphone-Signatur.cer` aus dem ZIP (siehe oben). Automatische Updates (App Drop Updater) nehmen diese Version nicht von selbst an: einmal von Hand installieren und den Updater danach neu einrichten
-- Kollegen: Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen (Rechtsklick auf einen Kontakt), auf allen Geräten der Nummer und in Cisco Jabber gleich; der Name der Liste lässt sich in Telrise ändern, z. B. in „Familie“ (die Anlage braucht den Stand vom 27. Dezember)
+- Kollegen: Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen (Kontakt auswählen und Knopf „Gruppe“ oder Rechtsklick), auf allen Geräten der Nummer und in Cisco Jabber gleich; der Name der Liste lässt sich in Telrise ändern, z. B. in „Familie“ (die Anlage braucht den Stand vom 27. Dezember)
 - Gruppen in den Nachrichten: mit mehreren Kollegen schreiben, anlegen über „Neue Nachricht“ (die Anlage braucht den Stand vom 26. Dezember)
 - Bildschirm teilen: Auf dem geteilten Bild markieren mit Stift, Textmarker, Pfeil und Rahmen, dauerhaft oder für einige Sekunden; der Mauszeiger lässt sich für die Gegenseite hervorheben. Beim Teilen eines Fensters ist der Mauszeiger jetzt auch zu sehen
 - Bildschirm teilen: Beim Markieren bleibt der Mauszeiger wie sonst (Pfeil, für die Gegenseite der gelbe Kreis) statt Fadenkreuz und Punkt

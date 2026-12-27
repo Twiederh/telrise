@@ -378,12 +378,7 @@ private struct KollegeZeile: View {
             }
             Spacer(minLength: 4)
             if bearbeiten {
-                if modell.kannGruppen {
-                    Menu { GruppenWahl(kollege: kollege, eingabe: $eingabe) } label: {
-                        Image(systemName: kollege.gruppe.isEmpty ? "folder" : "folder.fill")
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Gruppe")
-                }
+                ordner
                 Button { KollegenModell.shared.verschiebe(kollege, -1) } label: { Image(systemName: "chevron.up") }
                     .buttonStyle(.borderless)
                 Button { KollegenModell.shared.verschiebe(kollege, 1) } label: { Image(systemName: "chevron.down") }
@@ -393,6 +388,7 @@ private struct KollegeZeile: View {
                 }
                 .buttonStyle(.borderless).help(kollege.ausgeblendet ? "Einblenden" : "Ausblenden")
             } else {
+                ordner.opacity(hover ? 1 : 0)        // nur unsichtbar: verschwände es, schlösse sich sein offenes Menü
                 if heranholen && kollege.zustand == .klingelt {
                     Button("Heranholen") { wählen("**" + kollege.nummer) }
                         .buttonStyle(.borderless).font(.caption)
@@ -410,6 +406,15 @@ private struct KollegeZeile: View {
         .background(hover ? Color.primary.opacity(0.06) : .clear)
         .onHover { hover = $0 }
         .contextMenu { if modell.kannGruppen { Menu("Gruppe") { GruppenWahl(kollege: kollege, eingabe: $eingabe) } } }
+    }
+
+    @ViewBuilder private var ordner: some View {
+        if modell.kannGruppen {
+            Menu { GruppenWahl(kollege: kollege, eingabe: $eingabe) } label: {
+                Image(systemName: kollege.gruppe.isEmpty ? "folder" : "folder.fill")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Gruppe")
+        }
     }
 
     private func wählen(_ nummer: String) {

@@ -1,6 +1,6 @@
 **New since build 1249:**
 - New signing certificate: if you imported the previous one, import the new `Telrise-Softphone-Signatur.cer` from the ZIP once (see above). Automatic updates (App Drop Updater) do not accept this version on their own: install it once by hand and then set up the updater again
-- Colleagues: put contacts into groups that you can expand and collapse (right-click a contact), the same on all devices of the number and in Cisco Jabber; the name of the list can be changed in Telrise, e.g. to “Family” (requires the server version of 27 December)
+- Colleagues: put contacts into groups that you can expand and collapse (select a contact and use the “Group” button, or right-click), the same on all devices of the number and in Cisco Jabber; the name of the list can be changed in Telrise, e.g. to “Family” (requires the server version of 27 December)
 - Groups in messages: write with several colleagues, created via "New message" (the phone system needs the version of 26 December)
 - Screen sharing: draw on the shared picture with pen, highlighter, arrow and frame, permanently or for a few seconds; the mouse pointer can be highlighted for the other side. When sharing a window, the mouse pointer is now visible too
 - Screen sharing: while drawing, the mouse pointer stays as usual (arrow, with the yellow circle for the other side) instead of crosshair and dot

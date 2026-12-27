@@ -19,7 +19,7 @@ using namespace kollegen;
 namespace {
 
 HWND g_win = nullptr, g_list = nullptr, g_status = nullptr;
-enum { ID_LIST = 10, ID_CALL = 11, ID_UNSICHTBAR = 12, ID_AUSGEBL = 13 };
+enum { ID_LIST = 10, ID_CALL = 11, ID_UNSICHTBAR = 12, ID_AUSGEBL = 13, ID_GRUPPE = 14 };
 enum { CMD_ANRUFEN = 1, CMD_HERANHOLEN, CMD_AUSBLENDEN, CMD_G_KEINE, CMD_G_NEU, CMD_G_NAME, CMD_G_HOCH, CMD_G_RUNTER, CMD_G_WEG, CMD_G_BASE = 100 };
 
 // Hauptthread
@@ -45,6 +45,11 @@ int SelectedIndex()   // Index in g_antwort.kollegen, -1 ohne Auswahl
 {
 	int row = ListView_GetNextItem(g_list, -1, LVNI_SELECTED);
 	return row >= 0 && (size_t)row < g_rows.size() ? (int)g_rows[(size_t)row] : -1;
+}
+
+void KnopfGruppe()   // nur mit ausgewähltem Kontakt und wenn telrise Gruppen kennt
+{
+	EnableWindow(GetDlgItem(g_win, ID_GRUPPE), g_antwort.kannGruppen && SelectedIndex() >= 0);
 }
 
 void UpdateStatus()
@@ -167,6 +172,7 @@ void Fill()
 	InvalidateRect(g_list, nullptr, TRUE);
 	CheckDlgButton(g_win, ID_UNSICHTBAR, g_antwort.unsichtbar ? BST_CHECKED : BST_UNCHECKED);
 	EnableWindow(GetDlgItem(g_win, ID_UNSICHTBAR), g_geladen && !g_antwort.unsichtbarFest);
+	KnopfGruppe();
 	UpdateStatus();
 }
 
@@ -420,6 +426,24 @@ void GruppenBefehl(UINT cmd, const Kollege &k, std::vector<std::string> gruppen)
 			}
 }
 
+// Knopf „Gruppe“: dasselbe Menü wie im Rechtsklick, über dem Knopf
+void GruppenKnopf()
+{
+	int idx = SelectedIndex();
+	if (idx < 0 || !g_antwort.kannGruppen)
+		return;
+	const Kollege k = g_antwort.kollegen[(size_t)idx];   // Kopien: das Menü lässt Nachrichten durch, die die Liste ersetzen
+	const std::vector<std::string> gruppen = g_antwort.gruppen;
+	RECT rc{};
+	GetWindowRect(GetDlgItem(g_win, ID_GRUPPE), &rc);
+	HMENU m = GruppenMenue(k, gruppen);
+	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_NONOTIFY, rc.left, rc.top, 0, g_win, nullptr);
+	DestroyMenu(m);
+	PostMessageW(g_win, WM_NULL, 0, 0);
+	if (cmd >= CMD_G_KEINE)
+		GruppenBefehl(cmd, k, gruppen);
+}
+
 void ContextMenu(LPARAM lp)
 {
 	static bool open = false;   // nicht verschachtelt öffnen
@@ -496,9 +520,11 @@ void LayoutWin()
 		listH = S(60);
 	MoveWindow(g_list, pad, pad, rc.right - 2 * pad, listH, TRUE);
 	int y = pad + listH + pad;
-	MoveWindow(GetDlgItem(g_win, ID_UNSICHTBAR), pad, y, S(110), bh, TRUE);
-	MoveWindow(GetDlgItem(g_win, ID_AUSGEBL), pad + S(120), y, S(190), bh, TRUE);
-	MoveWindow(GetDlgItem(g_win, ID_CALL), rc.right - pad - S(110), y, S(110), bh, TRUE);
+	// passt genau in die Mindestbreite des Reiters (460, ui_dialpad.cpp)
+	MoveWindow(GetDlgItem(g_win, ID_UNSICHTBAR), pad, y, S(88), bh, TRUE);
+	MoveWindow(GetDlgItem(g_win, ID_AUSGEBL), pad + S(92), y, S(166), bh, TRUE);
+	MoveWindow(GetDlgItem(g_win, ID_GRUPPE), rc.right - pad - S(176), y, S(80), bh, TRUE);
+	MoveWindow(GetDlgItem(g_win, ID_CALL), rc.right - pad - S(90), y, S(90), bh, TRUE);
 	MoveWindow(g_status, pad, y + bh + pad, rc.right - 2 * pad, sh, TRUE);
 }
 
@@ -526,6 +552,10 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		case ID_CALL:
 		case IDOK: Anrufen(SelectedIndex()); return 0;
 		case IDCANCEL: ReiterZurueck(); return 0;
+		case ID_GRUPPE:
+			if (HIWORD(wp) == BN_CLICKED)
+				GruppenKnopf();
+			return 0;
 		case ID_UNSICHTBAR:
 			if (HIWORD(wp) == BN_CLICKED)
 				SetUnsichtbarAnfordern(IsDlgButtonChecked(h, ID_UNSICHTBAR) == BST_CHECKED);
@@ -548,6 +578,10 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 			break;
 		if (nm->code == NM_DBLCLK) {
 			Anrufen(SelectedIndex());
+			return 0;
+		}
+		if (nm->code == LVN_ITEMCHANGED) {
+			KnopfGruppe();
 			return 0;
 		}
 		if (nm->code == NM_CUSTOMDRAW) {
@@ -617,6 +651,8 @@ void ShowKollegen()
 		                g_win, (HMENU)(INT_PTR)ID_UNSICHTBAR, g_app.inst, nullptr);
 		CreateWindowExW(0, L"BUTTON", T(L"Ausgeblendete anzeigen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
 		                0, 0, 10, 10, g_win, (HMENU)(INT_PTR)ID_AUSGEBL, g_app.inst, nullptr);
+		CreateWindowExW(0, L"BUTTON", T(L"Gruppe"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10, 10,
+		                g_win, (HMENU)(INT_PTR)ID_GRUPPE, g_app.inst, nullptr);
 		CreateWindowExW(0, L"BUTTON", T(L"Anrufen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 10, 10,
 		                g_win, (HMENU)(INT_PTR)ID_CALL, g_app.inst, nullptr);
 		g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 0, 0, 10, 10, g_win,
