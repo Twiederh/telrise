@@ -4,12 +4,13 @@ import AppKit
 struct MacSettingsView: View {
     /// Seiten als Seitenleiste im Fenster (TabView landete in der Titelleiste hinter »)
     private enum Page: String, CaseIterable, Identifiable {
-        case account, calls, chat, audio, desk, log
+        case account, calls, standard, chat, audio, desk, log
         var id: String { rawValue }
         var title: LocalizedStringKey {
             switch self {
             case .account: return "Konto"
             case .calls: return "Anrufe"
+            case .standard: return "Standard-App"
             case .chat: return "Nachrichten"
             case .audio: return "Audio"
             case .desk: return "Tischtelefon"
@@ -20,6 +21,7 @@ struct MacSettingsView: View {
             switch self {
             case .account: return "person.crop.circle"
             case .calls: return "phone.bubble"
+            case .standard: return "link"
             case .chat: return "message"
             case .audio: return "waveform"
             case .desk: return "phone"
@@ -41,6 +43,7 @@ struct MacSettingsView: View {
                 switch page {
                 case .account: AccountTab()
                 case .calls: GeneralTab()
+                case .standard: StandardAppTab()
                 case .chat: ChatTab()
                 case .audio: MediaTab()
                 case .desk: DeskPhoneTab()

@@ -670,6 +670,10 @@
   {
    "de": "Mac-App: Links der Form xmpp:name@domain öffnen die Unterhaltung mit dieser Adresse, wenn Telrise dafür als Standard-App eingestellt ist (ab Build 1473)",
    "en": "Mac app: links such as xmpp:name@domain open the conversation with that address if Telrise is set as the default app for them (from build 1473)"
+  },
+  {
+   "de": "Mac-App: Unter Einstellungen → Standard-App steht, welche App Telefon-, SIP- und Chat-Links öffnet. Ein Knopf stellt sie auf Telrise um.",
+   "en": "Mac app: Settings → Default app shows which app opens phone, SIP and chat links. One button switches them to Telrise."
   }
  ]
 }

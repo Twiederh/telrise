@@ -40,12 +40,14 @@ targets:
           - NEUES.md                     # Text der Veröffentlichung
           - NEUES.en.md
       - path: Shared
+      - path: TelriseMacStandard/StandardAppDienst.swift
       - path: Telrise/Core
         excludes:
           - CallKitProvider.swift        # iOS: CallKit
           - LocalPushController.swift    # iOS: Local Push
     dependencies:
       - target: TelriseMacJitsi      # Kalender: „Jitsi-Meeting“ als Videoanruf
+      - target: TelriseMacStandard   # Standard-App für Links umstellen
       - framework: third_party/build/TELRISESIP.xcframework
         embed: false
       - sdk: CoreAudio.framework
@@ -110,6 +112,26 @@ targets:
         PRODUCT_NAME: Telrise              # Telrise.app
         PRODUCT_MODULE_NAME: TelriseMac
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  # Hilfsdienst ohne Sandbox: setzt nur die Standard-App für tel, sip, sips, callto und xmpp (StandardAppDienst.swift)
+  TelriseMacStandard:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: TelriseMacStandard
+    info:
+      path: TelriseMacStandard/Info.plist
+      properties:
+        CFBundleDisplayName: Telrise Standard-App
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        XPCService:
+          ServiceType: Application
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(TELRISE_MAC_BUNDLE_ID).mac.standard
+        PRODUCT_NAME: TelriseStandard
+        SKIP_INSTALL: YES
 
   # Kalender-Erweiterung (virtuelle Konferenz): „Jitsi-Meeting“ im Videoanruf-Menü eines Termins
   TelriseMacJitsi:

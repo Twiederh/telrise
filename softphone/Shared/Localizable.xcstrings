@@ -689,6 +689,22 @@
         }
       }
     },
+    "Anruf-Links (callto:)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anruf-Links (callto:)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call links (callto:)"
+          }
+        }
+      }
+    },
     "Anrufe" : {
       "localizations" : {
         "de" : {
@@ -1745,6 +1761,22 @@
         }
       }
     },
+    "Chat-Adressen (xmpp:)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat-Adressen (xmpp:)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat addresses (xmpp:)"
+          }
+        }
+      }
+    },
     "Chat: Mitteilungen in macOS ausgeschaltet, eigenes Banner" : {
       "localizations" : {
         "de" : {
@@ -1857,6 +1889,22 @@
         }
       }
     },
+    "Der Hilfsdienst antwortet nicht." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Hilfsdienst antwortet nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The helper service is not responding."
+          }
+        }
+      }
+    },
     "Der Raum hat keine Einwahl." : {
       "localizations" : {
         "de" : {
@@ -1933,6 +1981,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The conversation with %@ cannot be restored afterwards."
+          }
+        }
+      }
+    },
+    "Diese App kann solche Links nicht öffnen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese App kann solche Links nicht öffnen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app cannot open such links."
+          }
+        }
+      }
+    },
+    "Diese App öffnet macOS, wenn du im Kalender, in Mail, Kontakten oder im Browser auf eine Nummer oder Adresse klickst. Die Einstellung gilt für deinen Benutzer auf diesem Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese App öffnet macOS, wenn du im Kalender, in Mail, Kontakten oder im Browser auf eine Nummer oder Adresse klickst. Die Einstellung gilt für deinen Benutzer auf diesem Mac."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS opens this app when you click a number or address in Calendar, Mail, Contacts or the browser. The setting applies to your user on this Mac."
           }
         }
       }
@@ -3245,6 +3325,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No call in progress on this extension."
+          }
+        }
+      }
+    },
+    "Keine" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
           }
         }
       }
@@ -5137,6 +5233,22 @@
         }
       }
     },
+    "SIP-Adressen (sip:)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SIP-Adressen (sip:)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SIP addresses (sip:)"
+          }
+        }
+      }
+    },
     "Schon eingetragen: %@ (%@)" : {
       "localizations" : {
         "de" : {
@@ -5277,6 +5389,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Default"
+          }
+        }
+      }
+    },
+    "Standard-App" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard-App"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default app"
+          }
+        }
+      }
+    },
+    "Standard-App für Links" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard-App für Links"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default app for links"
           }
         }
       }
@@ -5681,6 +5825,22 @@
         }
       }
     },
+    "Telefonnummern (tel:)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonnummern (tel:)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone numbers (tel:)"
+          }
+        }
+      }
+    },
     "Telefonsteuerung" : {
       "localizations" : {
         "de" : {
@@ -5857,6 +6017,22 @@
         }
       }
     },
+    "Telrise für alle verwenden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise für alle verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Telrise for all"
+          }
+        }
+      }
+    },
     "Telrise meldet für %@ kein steuerbares Tischtelefon." : {
       "localizations" : {
         "de" : {
@@ -5869,6 +6045,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Telrise reports no controllable desk phone for %@."
+          }
+        }
+      }
+    },
+    "Telrise öffnet alle diese Links." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise öffnet alle diese Links."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise opens all of these links."
           }
         }
       }
