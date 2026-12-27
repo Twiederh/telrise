@@ -537,6 +537,7 @@ class Teilnehmer:
     rolle = "praesentator"                      # im Webinar auch "zuhoerer"; "saal" = gemeinsames Bild der Browser
     redet = True                                # Stimme geht an die anderen
     kamera = True
+    schirm = 0.0                                # seit wann der Bildschirm geteilt wird (nur Browser), 0 = nicht
 
     def __init__(self, invite: Nachricht, wahl: dict, medien: list[dict], raum: "Raum"):
         Teilnehmer.zaehler += 1
@@ -1344,6 +1345,10 @@ class Raum:
         vorne = self.teilnehmer.get(self.vorne) if self.vorne else None
         if vorne is not None and vorne not in alle:
             vorne = None
+        geteilt = [t for t in alle if t.schirm]
+        if geteilt:                              # geteilter Bildschirm geht vor, der zuletzt begonnene; daneben nur, wer Bild schickt
+            vorne = max(geteilt, key=lambda t: t.schirm)
+            alle = [t for t in alle if t is vorne or t.bild_da]
         if vorne:
             andere = sorted((t for t in alle if t is not vorne), key=lambda t: -t.zuletzt_gesprochen)[:5]
             gross_h = HOEHE * 4 // 5 if andere else HOEHE
@@ -1379,7 +1384,7 @@ class Raum:
                 continue
             r = rechtecke.get(tid)
             for art, (_tp, _q, pad) in zweig.items():
-                zeigen = r is not None and (art == "bild" or not quelle.bild_da)
+                zeigen = r is not None and (art == "bild") == quelle.bild_da       # sonst bliebe nach dem Abschalten das letzte Bild stehen
                 x, y, w, h = r if r else (0, 0, 2, 2)
                 pad.set_property("xpos", x + 2)
                 pad.set_property("ypos", y + 2)
@@ -1521,13 +1526,20 @@ class Bruecke:
         if t is not None:
             t.raum.entfernen(t)
 
-    def web_kamera(self, v: "webinar.Verbindung", an: bool) -> None:
+    def web_kamera(self, v: "webinar.Verbindung", an: bool, schirm: bool = False) -> None:
         t = v.t
-        if t is not None and t.kamera != an:
+        schirm = an and schirm
+        if t is None or (t.kamera, bool(t.schirm)) == (an, schirm):
+            return
+        if t.kamera != an:
             t.kamera, t.pfu = an, 0
             if not an:
                 t.bild_da = False
-            t.raum.anordnen(True)
+        if bool(t.schirm) != schirm:
+            t.schirm = time.time() if schirm else 0.0
+            if t.ovl is not None:
+                t.ovl.set_property("text", "" if schirm else t.name)      # der Name verdeckte sonst eine Ecke des Bildschirms
+        t.raum.anordnen(True)
 
     def web_rede(self, nummer: str, wer: str, an: bool) -> None:
         """wer = Kennung eines Browsers (w…) oder eines Teilnehmers am Telefon"""

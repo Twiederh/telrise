@@ -395,6 +395,45 @@ def test_https_namen():
     assert r.web_adresse({"public_url": "", "gw": "sip.x.de"}, "192.168.10.5:8080") == "https://sip.x.de"
     assert r.web_adresse({"public_url": ""}, "192.168.10.5:8080") == "http://192.168.10.5:8080"
 
+
+def test_reservierung_weiter():
+    """Kalender und Outlook fragen den Hauptserver; ist der in Bereitschaft, legt der aktive Server an"""
+    from flask import Flask, jsonify, request
+    h, z = paar()
+    rufe = []
+
+    def app_fuer(s, name):
+        app = Flask(name)
+        r.register(app, s.r.an, s.r)
+
+        @app.route("/client/v1/reservierung", methods=["GET", "POST"])
+        @app.route("/client/v1/outlook/reservierung/<rid>/moderatoren", methods=["GET", "PUT"])
+        def res(rid=""):
+            rufe.append((name, request.method))
+            if request.headers.get("Authorization") != "Bearer x":
+                return jsonify(ok=False, error="Schlüssel"), 401
+            return jsonify(ok=True, wo=name, rid=rid, geraet=request.args.get("device"), geheim=request.headers.get("X-Telrise-Geheim"),
+                           daten=request.get_json(silent=True))
+        return app.test_client()
+    ch, cz = app_fuer(h, "haupt"), app_fuer(z, "zweit")
+    k, p = {"Authorization": "Bearer x", "X-Telrise-Geheim": "g"}, "/client/v1/reservierung?device=Mac%20mini"
+    assert ch.post(p, json={"raum": "808"}, headers=k).json["wo"] == "haupt"
+    assert cz.post(p, json={"raum": "808"}, headers=k).json == {"ok": True, "wo": "haupt", "rid": "", "geraet": "Mac mini", "geheim": "g",
+                                                                "daten": {"raum": "808"}}
+    assert cz.get(p, headers=k).json["wo"] == "zweit"                       # Räume kennt jeder selbst
+    m = "/client/v1/outlook/reservierung/0123456789abcdef/moderatoren"
+    assert cz.get(m, headers=k).json["wo"] == "haupt" and cz.put(m, json={}, headers=k).json["rid"] == "0123456789abcdef"
+    a = cz.post(p, json={}, headers={"Authorization": "Bearer falsch"})
+    assert a.status_code == 401 and rufe[-1] == ("haupt", "POST")
+    assert cz.post(p, data=b"x" * 70000, headers=k).status_code == 413
+    n = len(rufe)
+    h.r.merken(aktiv=False)                                                 # keiner aktiv: kein Hin und Her
+    assert cz.post(p, json={}, headers=k).status_code == 409 and len(rufe) == n
+    h.r.merken(aktiv=True)
+    z.r.merken(partner_info={**(z.r.z.get("partner_info") or {}), "gw": "sip.haupt.example"})
+    assert z.r.link_name() == "sip.haupt.example" and h.r.link_name() != "sip.haupt.example"
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

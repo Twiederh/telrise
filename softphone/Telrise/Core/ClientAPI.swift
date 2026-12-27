@@ -166,8 +166,14 @@ enum ClientAPI {
     /// Vom SIPManager: am Zweitserver angemeldet, Hauptserver ausgefallen (dann zuerst den Zweitserver fragen)
     private static let zweit = OSAllocatedUnfairLock(initialState: (angemeldet: false, zuerst: false))
     static func zweitserver(angemeldet: Bool, zuerst: Bool) {
-        zweit.withLock { $0 = (angemeldet, zuerst) }
+        let neu = zweit.withLock { z in defer { z = (angemeldet, zuerst) }; return z.angemeldet != angemeldet }
+        #if os(macOS)
+        if neu { Task { @MainActor in PhoneSettings.shared.kalenderZugangAblegen() } }
+        #else
+        _ = neu
+        #endif
     }
+    static var zweitAngemeldet: Bool { zweit.withLock { $0.angemeldet } }
 
     private static func send(_ req: URLRequest, on s: URLSession = session) async throws -> (Data, URLResponse) {
         let alt = gatewayURL(req.url), z = zweitURL(req.url)

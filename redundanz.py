@@ -47,6 +47,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from flask import Response, jsonify, request
+from werkzeug.test import EnvironBuilder
 
 import acme
 TAKT = 5                 # s zwischen zwei Nachfragen beim Partner
@@ -74,6 +75,11 @@ FREI = re.compile(r"/api/(redundanz|dienste|umgebung|acme|sip-trace|auth|voicema
                   r"|vmapps/fax/(files|sent)|cisco/neustart)(/.*)?|/api/.*/(pruefen|test)")
 FREI_NICHT = ("/api/auth/passwort", "/api/dienste/wartung")      # Zeitplan gilt für beide Server
 APPS_GESPERRT = re.compile(r"/client/v1/(praesenz/.*|umleitung|standort/koppeln|fax/send)")
+# Reservieren aus Apple-Kalender und Outlook: Beide kennen nur eine Adresse, meist die des Hauptservers. In Bereitschaft geht die Anfrage
+# deshalb an den aktiven Server. Dort gelten dieselben Schlüssel, er prüft sie selbst.
+WEITER = re.compile(r"/client/v1/(outlook/)?reservierung(/[0-9a-f]{16}/moderatoren)?")
+WEITER_KOPF = ("Authorization", "X-Telrise-Geheim")
+WEITER_MAX = 64 * 1024
 FLUECHTIG = {"standort": ("zuletzt",)}       # Spalten, die sich von selbst ändern (nicht im Fingerabdruck)
 CISCO_EIGEN = re.compile(r"(gesehen/.*|(.*/)?\..*|SEP[0-9A-F]+\.cnf\.xml|ATA[0-9A-F]+\.cnf\.xml|CSF[0-9A-Z]+\.cnf\.xml|SPDefault\.cnf\.xml|jabber-config\.xml|ITLSEP[0-9A-F]+\.tlv|dialplan\.xml|softkey_.*\.xml|SIP_Germany/g3-tones\.xml)")
 
@@ -395,6 +401,14 @@ class Redundanz:
         if not self.gekoppelt or not p.get("host") or not self.an.host_ip:
             return []
         return [self.eigen(), p] if self.rolle == "haupt" else [p, self.eigen()]
+
+    def link_name(self) -> str:
+        """Name in den Links der Webinare: immer der des Hauptservers, egal welcher Server sie anlegt. Beide Server kennen die Codes, aber
+        jeder hat eine eigene Konferenzbrücke: Mit zwei Namen säßen die Teilnehmer in zwei Räumen. Von außen geht oft nur der Hauptserver."""
+        eigener = acme.gateway_name(self.an.db)
+        if not self.gekoppelt or self.rolle != "zweit":
+            return eigener
+        return str((self.z.get("partner_info") or {}).get("gw") or "").strip() or eigener
 
     def gesund(self) -> bool:
         """Antwortet das eigene Asterisk?"""
@@ -1227,6 +1241,39 @@ def register(app, an, red: Redundanz) -> None:
         if request.method == "POST" and request.path in EINGRIFFE and red.gekoppelt \
                 and (request.get_json(silent=True) or request.path.endswith("zurueck")):
             red.vor_eingriff()
+
+    def reservierung_annehmen(d: dict) -> dict:
+        """Vom Server in Bereitschaft weitergereicht: wie eine eigene Anfrage behandeln"""
+        methode, pfad = str(d.get("methode")), str(d.get("pfad"))
+        if red.gesperrt:                      # auch gegen Hin und Her, wenn gerade keiner aktiv ist
+            raise RedundanzFehler("Gerade wechselt der aktive Server. Bitte gleich noch einmal versuchen.")
+        if methode not in ("GET", "POST", "PUT") or not WEITER.fullmatch(pfad):
+            raise RedundanzFehler("Unbekannt.")
+        kopf = d.get("kopf") if isinstance(d.get("kopf"), dict) else {}
+        umgebung = EnvironBuilder(path=pfad, method=methode, query_string=str(d.get("frage") or ""), data=str(d.get("daten") or "").encode(),
+                                  content_type="application/json", headers={k: str(kopf[k]) for k in WEITER_KOPF if kopf.get(k)}).get_environ()
+        umgebung["REMOTE_ADDR"] = request.remote_addr or ""
+        with app.request_context(umgebung):
+            a = app.full_dispatch_request()
+            return {"status": a.status_code, "_roh": a.get_data()}
+
+    red.aktionen["reservierung"] = reservierung_annehmen
+
+    @app.before_request
+    def redundanz_reservierung():
+        if not red.passiv or not WEITER.fullmatch(request.path) or request.method not in ("GET", "POST", "PUT") \
+                or request.method == "GET" and not request.path.endswith("/moderatoren"):      # Räume kennt jeder Server selbst
+            return None
+        if (request.content_length or 0) > WEITER_MAX:
+            return jsonify(ok=False, error="Die Anfrage ist zu groß."), 413
+        try:
+            kopf, roh = red.rufen("reservierung", {
+                "methode": request.method, "pfad": request.path, "frage": request.query_string.decode("latin-1"),
+                "daten": request.get_data(as_text=True), "kopf": {k: request.headers.get(k, "") for k in WEITER_KOPF}}, zeitlimit=9)
+        except RedundanzFehler as e:
+            text = "Der aktive Server braucht dieselbe Version wie dieser." if str(e) == "Unbekannt." else str(e)
+            return jsonify(ok=False, error=text), 409
+        return Response(roh, status=int(kopf.get("status") or 502), mimetype="application/json")
 
     @app.before_request
     def redundanz_sperre():

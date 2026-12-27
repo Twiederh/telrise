@@ -73,6 +73,43 @@ def raeume(db) -> list[dict]:
             for x in s.get("raeume") or [] if isinstance(x, dict) and x.get("number")]
 
 
+def eigener_link_name(db) -> str:
+    s = db.get("videokonferenz", {})
+    return str((s.get("link_name") if isinstance(s, dict) else "") or "")
+
+
+def link_name_pruefen(wert) -> str:
+    """Eigener Name für die Links, leer = Name der Anlage. Auch eingefügte Adressen (https://…/) werden angenommen."""
+    name = re.sub(r"^https?://", "", str(wert or "").strip().lower()).split("/")[0].rstrip(".")
+    if name and not (len(name) <= 253 and re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]", name)):
+        raise ValueError("Name in den Links: bitte einen Namen wie meeting.example.com eingeben.")
+    return name
+
+
+def link_name_warnung(name: str) -> str:
+    """Was am eigenen Namen noch fehlt, so weit es von hier zu sehen ist (ein Proxy davor hat eigene Zertifikate)"""
+    if not name:
+        return ""
+    fehlt = []
+    if not any(acme.aufloesen(name)):
+        fehlt.append("Im Netz der Anlage ist er nicht im DNS eingetragen.")
+    try:
+        da = {n.lower() for n in acme.cert_info((Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")) / "tls" / "cert.pem").read_bytes())["names"]}
+    except (OSError, ValueError):
+        da = set()
+    if name not in da and "*." + name.partition(".")[2] not in da:
+        fehlt.append("Das Zertifikat der Anlage gilt nicht für ihn (Tab Einstellungen, Zertifikat).")
+    return " ".join(["Der Name in den Links ist gespeichert.", *fehlt]) if fehlt else ""
+
+
+def link_name(an) -> str:
+    """Name in den Links für den Browser: der eingestellte, sonst der der Anlage, mit zweitem Server der des Hauptservers (redundanz.link_name)"""
+    if eigen := eigener_link_name(an.db):
+        return eigen
+    red = getattr(an, "redundanz", None)
+    return red.link_name() if red else acme.gateway_name(an.db)
+
+
 def webinare(db) -> dict[str, dict]:
     """Nummer → webinar samt Codes; nur für die Verwaltung und die Brücke"""
     s = db.get("videokonferenz", {})
@@ -185,7 +222,7 @@ def register(app, an, demo: bool = False) -> None:
         threading.Thread(target=wache, daemon=True, name="videokonferenz").start()
 
     def link() -> str:
-        name = acme.gateway_name(an.db)
+        name = link_name(an)
         return f"https://{name}{WEBINAR}#" if name else ""
 
     def weiter(methode: str, pfad: str, daten: dict | None = None):
@@ -220,7 +257,7 @@ def register(app, an, demo: bool = False) -> None:
                 bruecke = json.loads(body)
             except ValueError:
                 bruecke = None
-        return jsonify({"ok": True, "raeume": mit_webinar(), "bruecke": bruecke, "webinar_link": link(),
+        return jsonify({"ok": True, "raeume": mit_webinar(), "bruecke": bruecke, "webinar_link": link(), "link_name": eigener_link_name(an.db),
                         "fehler": "" if bruecke else (body.decode(errors="replace") if not status else f"Brücke antwortet {status}"),
                         "mit_bild": bool(os.environ.get("KONFERENZ_SIP")),
                         "absender": [{"nummer": a["nummer"], "name": a["name"]} for a in an.daten().anschluesse if a["abgehend"]],
@@ -234,15 +271,17 @@ def register(app, an, demo: bool = False) -> None:
             benutzer = {a["local"] for a in (app.config.get("SIP_ADRESSEN") or list)()}
             neu = pruefen(an, (b or {}).get("raeume") if isinstance(b, dict) else None, benutzer,
                           list((app.config.get("SIP_DOMAINS") or list)()))
+            bisher = eigener_link_name(an.db)
+            name = link_name_pruefen(b["link_name"]) if "link_name" in b else bisher
         except ValueError as e:
             return jsonify({"ok": False, "error": str(e)}), 400
         with an.lock:
-            an.db.put("videokonferenz", {"raeume": neu})
+            an.db.put("videokonferenz", {"raeume": neu, **({"link_name": name} if name else {})})
         einstellungen_schicken()
         an.schreiben()                   # Wählplan, pjsip (Endpunkt videokonferenz), Datei videoraeume für Kamailio
         if app.config.get("SIP_ALIASES"):
             app.config["SIP_ALIASES"]()  # Adressen der Räume (sip-aliases)
-        return jsonify({"ok": True, "raeume": mit_webinar(), "warnung": an.meldung})
+        return jsonify({"ok": True, "raeume": mit_webinar(), "warnung": " ".join(filter(None, [an.meldung, link_name_warnung(name) if name != bisher else ""]))})
 
     @app.post("/api/videokonferenz/raum/<nr>/<aktion>")
     def vk_raum(nr: str, aktion: str):

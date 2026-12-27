@@ -411,7 +411,8 @@ final class PhoneSettings: ObservableObject {
     /// Für die Kalender-Erweiterung (Räume der Konferenzbrücken im Apple-Kalender)
     func kalenderZugangAblegen() {
         guard hasTelrise, !deviceLabel.isEmpty, let g = Geheimnis.geraet() else { return }
-        KalenderZugang(url: telriseURL, schluessel: appToken, geraet: deviceLabel, geheim: g).ablegen()
+        KalenderZugang(url: telriseURL, schluessel: appToken, geraet: deviceLabel, geheim: g,
+                       zweit: ClientAPI.zweitAngemeldet ? zweitserver?.web : nil).ablegen()
     }
     #endif
 

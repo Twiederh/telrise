@@ -674,6 +674,22 @@
   {
    "de": "Mac-App: Unter Einstellungen → Standard-App steht, welche App Telefon-, SIP- und Chat-Links öffnet. Ein Knopf stellt sie auf Telrise um (ab Build 1475).",
    "en": "Mac app: Settings → Default app shows which app opens phone, SIP and chat links. One button switches them to Telrise (from build 1475)."
+  },
+  {
+   "de": "Redundanz: Konferenzen und Webinare lassen sich aus Apple-Kalender und Outlook auch eintragen, wenn der Zweitserver aktiv ist.",
+   "en": "Redundancy: conferences and webinars can also be added from Apple Calendar and Outlook while the second server is active."
+  },
+  {
+   "de": "Webinar: Präsentatoren können im Browser am Rechner ihren Bildschirm, ein Fenster oder einen Tab teilen. Er erscheint groß bei allen Teilnehmern und in der Aufnahme.",
+   "en": "Webinars: presenters can share their screen, a window or a tab from the browser on a computer. It appears large for all participants and in the recording."
+  },
+  {
+   "de": "Webinar: Schaltet ein Präsentator die Kamera aus, bleibt sein letztes Bild nicht mehr stehen.",
+   "en": "Webinars: when a presenter turns the camera off, the last picture no longer stays on screen."
+  },
+  {
+   "de": "Webinar: Für die Links lässt sich ein eigener Name einstellen, zum Beispiel meeting.example.com (Tab Videokonferenz).",
+   "en": "Webinars: you can set a separate name for the links, for example meeting.example.com (Video conference tab)."
   }
  ]
 }

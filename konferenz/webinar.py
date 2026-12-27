@@ -5,7 +5,8 @@ dem Link; Raum, Rolle und Name des Präsentators ergeben sich daraus (Einstellun
 das Netz (asyncio, eigener Faden), Bild und Ton macht mcu.py im GLib-Hauptfaden.
 
 Binär, erstes Byte = Art: 1 Ton (PCM 16 kHz mono, 16 bit), 2 Bild, 3 Bild mit Schlüsselbild (H.264, Annex B, ein ganzes Bild).
-Text = JSON mit "typ". Vom Browser: start, chat, hand, kamera, rede (Präsentator gibt frei oder entzieht).
+Text = JSON mit "typ". Vom Browser: start, chat, hand, kamera (an = es kommt Bild, schirm = es ist der geteilte Bildschirm), rede (Präsentator
+gibt frei oder entzieht).
 Ein Raum kann mehrere Webinare haben: "" = die Links des Raums, sonst ein Termin aus dem Kalender (webinar["termine"]). Es läuft
 immer nur eines (Raum.termin), wer zu einem anderen gehört, wartet und sieht davon nichts.
 Zum Browser: hallo, fehler, stand, chat, langsam, rede, schluesselbild.
@@ -206,8 +207,8 @@ class Dienst:
             elif v.rolle != "praesentator":
                 continue                               # alles Weitere nur Präsentatoren
             elif typ == "kamera":
-                an = bool(d.get("an"))
-                self.faden(lambda an=an: self.bruecke.web_kamera(v, an))
+                an, schirm = bool(d.get("an")), bool(d.get("schirm"))
+                self.faden(lambda an=an, schirm=schirm: self.bruecke.web_kamera(v, an, schirm))
             elif typ == "rede":
                 wer, an = str(d.get("id")), bool(d.get("an"))
                 self.faden(lambda wer=wer, an=an: self.bruecke.web_rede(v.nummer, wer, an))

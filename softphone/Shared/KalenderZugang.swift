@@ -8,6 +8,8 @@ struct KalenderZugang: Codable, Equatable {
     var schluessel: String
     var geraet: String
     var geheim: String
+    /// Telrise auf dem Zweitserver, nur solange die App dort angemeldet ist (private Adresse, in einem fremden Netz nicht fragen)
+    var zweit: String?
 
     private static var datei: URL? {
         let team = Bundle.main.object(forInfoDictionaryKey: "TelriseTeamId") as? String ?? ""

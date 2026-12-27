@@ -125,7 +125,7 @@ class Reservierungen:
 
     # ---- Webinar
     def _link(self, code: str) -> str:
-        name = acme.gateway_name(self.an.db)
+        name = videokonferenz.link_name(self.an)
         return f"https://{name}{videokonferenz.WEBINAR}#{code}" if name else ""
 
     def _webinar_text(self, r: dict, raum: dict) -> tuple[str, str]:

@@ -51,18 +51,35 @@ final class JitsiKonferenz: EKVirtualConferenceProvider {
         NSError(domain: "Telrise", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
     }
 
-    /// GET Räume, mit raum: POST Reservierung
+    /// Hauptserver, sonst der Zweitserver (Redundanz). Welcher beim Abrufen der Räume geantwortet hat, kommt beim Reservieren zuerst dran.
+    private static let zweitKey = "zweitZuerst"
     private static func abrufen<T: Decodable>(_ typ: T.Type, raum: String? = nil) async throws -> T {
+        guard let z = KalenderZugang.lesen() else { throw fehler(L("Bitte zuerst Telrise Softphone auf diesem Mac einrichten.")) }
+        guard let zweit = z.zweit, !zweit.isEmpty else { return try await abrufen(typ, basis: z.url, raum: raum, frist: 10) }
+        let zuerst = raum != nil && UserDefaults.standard.bool(forKey: zweitKey)
+        do {
+            let r = try await abrufen(typ, basis: zuerst ? zweit : z.url, raum: raum, frist: raum == nil ? 4 : 10)
+            if raum == nil { UserDefaults.standard.set(false, forKey: zweitKey) }
+            return r
+        } catch is URLError {
+            let r = try await abrufen(typ, basis: zuerst ? z.url : zweit, raum: raum, frist: 10)
+            if raum == nil { UserDefaults.standard.set(true, forKey: zweitKey) }
+            return r
+        }
+    }
+
+    /// GET Räume, mit raum: POST Reservierung
+    private static func abrufen<T: Decodable>(_ typ: T.Type, basis adresse: String, raum: String?, frist: TimeInterval) async throws -> T {
         guard let z = KalenderZugang.lesen(), !z.url.isEmpty, !z.schluessel.isEmpty else {
             throw fehler(L("Bitte zuerst Telrise Softphone auf diesem Mac einrichten."))
         }
-        var basis = z.url
+        var basis = adresse
         if !basis.lowercased().hasPrefix("http") { basis = "https://" + basis }
         while basis.hasSuffix("/") { basis.removeLast() }
         guard var c = URLComponents(string: basis + "/client/v1/reservierung") else { throw fehler(L("Die Adresse von Telrise ist ungültig.")) }
         c.queryItems = [URLQueryItem(name: "device", value: z.geraet)]
         guard let url = c.url else { throw fehler(L("Die Adresse von Telrise ist ungültig.")) }
-        var q = URLRequest(url: url, timeoutInterval: 10)
+        var q = URLRequest(url: url, timeoutInterval: frist)
         q.setValue("Bearer \(z.schluessel)", forHTTPHeaderField: "Authorization")
         q.setValue(z.geheim, forHTTPHeaderField: "X-Telrise-Geheim")
         if let raum {

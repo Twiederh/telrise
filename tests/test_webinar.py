@@ -103,6 +103,21 @@ check(j["webinar_link"] == "https://sip.example.net/client/v1/webinar/#" and j["
 c.post("/api/videokonferenz/raum/800/rede", json={"teilnehmer": "3", "an": True})
 check(rufe[-1] == ("POST", "/raum/800/rede", {"teilnehmer": "3", "an": True}), "Wort geben geht an die Brücke")
 
+# ---- eigener Name in den Links
+def name_setzen(n):
+    r = c.put("/api/videokonferenz", json={"raeume": V.raeume(an.db), "link_name": n})
+    return r.status_code, r.get_json(), c.get("/api/videokonferenz").get_json()
+
+
+V.acme.aufloesen = lambda n, *_: ([], [])
+s, j, k = name_setzen(" https://Meeting.Example.net/ ")
+check(s == 200 and k["webinar_link"] == "https://meeting.example.net/client/v1/webinar/#" and k["link_name"] == "meeting.example.net", "eigener Name in den Links")
+check("DNS" in j["warnung"] and "Zertifikat" in j["warnung"], "Warnung: DNS und Zertifikat fehlen")
+c.put("/api/videokonferenz", json={"raeume": V.raeume(an.db)})
+check(V.link_name(an) == "meeting.example.net", "ohne das Feld (ältere Seite) bleibt er")
+check(all(name_setzen(n)[0] == 400 for n in ("meeting", "a b.de", "x.de:8443", "-a.de", "1.2.3.4")) and V.link_name(an) == "meeting.example.net", "Unsinn abgelehnt")
+check(name_setzen("")[2]["webinar_link"].startswith("https://sip.example.net/"), "leer: wieder der Name der Anlage")
+
 # ---- Seite
 r = c.get("/client/v1/webinar/")
 check(r.status_code == 200 and "frame-ancestors 'none'" in r.headers["Content-Security-Policy"] and r.headers["Referrer-Policy"] == "no-referrer", "Seite mit CSP")

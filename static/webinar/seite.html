@@ -18,7 +18,9 @@
   #buehne { position: relative; background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 16/9; width: 100% }
   #bild { width: 100%; height: 100%; object-fit: contain; display: block }
   #hinweis { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: #fff; padding: 20px; font-size: 1.1rem }
-  #selbst { position: absolute; right: 10px; bottom: 10px; width: 20%; border-radius: 6px; transform: scaleX(-1) }
+  #selbst { position: absolute; right: 10px; bottom: 10px; width: 20%; border-radius: 6px; transform: scaleX(-1) } #selbst.nur { opacity: 0 }
+  #schirmbild { position: absolute; right: 0; bottom: 0; width: 2px; height: 2px; opacity: 0 }
+  #vorschau { position: absolute; right: 10px; bottom: 10px; width: 20%; border-radius: 6px; border: 1px solid #fff6 }
   #knoepfe { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 12px }
   aside { display: flex; flex-direction: column; gap: 12px; min-height: 0 } section { background: var(--f); border: 1px solid var(--l); border-radius: 10px; padding: 12px }
   h2 { font-size: .95rem; margin: 0 0 8px } #chatkarte { flex: 1; display: flex; flex-direction: column; min-height: 220px }
@@ -42,8 +44,8 @@
 </form>
 <main id="raum" hidden>
   <div>
-    <div id="buehne"><canvas id="bild" width="1280" height="720"></canvas><div id="hinweis"></div><video id="selbst" muted playsinline hidden></video></div>
-    <div id="knoepfe"><button id="mikro" hidden></button><button id="kamera" hidden></button><button id="hand" hidden></button><button id="ende" class="weg"></button></div>
+    <div id="buehne"><canvas id="bild" width="1280" height="720"></canvas><div id="hinweis"></div><video id="selbst" muted playsinline hidden></video><video id="schirmbild" muted playsinline hidden></video><canvas id="vorschau" width="1280" height="720" hidden></canvas></div>
+    <div id="knoepfe"><button id="mikro" hidden></button><button id="kamera" hidden></button><button id="schirm" hidden></button><button id="hand" hidden></button><button id="ende" class="weg"></button></div>
   </div>
   <aside>
     <section id="leutekarte" hidden><h2 id="t-leute"></h2><ul id="leute"></ul></section>

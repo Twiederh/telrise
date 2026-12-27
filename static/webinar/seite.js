@@ -9,7 +9,7 @@
       vorab: "Das Webinar kann mit Bild und Ton aufgenommen und mitgeschrieben werden. Wer spricht, ist in der Aufnahme zu hören.",
       aufnahme: "● Aufnahme läuft", beides: "● Aufnahme und Mitschrift laufen", mitschrift: "● Mitschrift läuft", keineAufnahme: "Die Aufnahme ist gescheitert.",
       praesentator: "Präsentator", langsam: "Bitte warte kurz, bevor du die nächste Frage stellst.",
-      mikroAn: "Mikrofon ein", mikroAus: "Mikrofon aus", kameraAn: "Kamera ein", kameraAus: "Kamera aus", hand: "Ich möchte sprechen", handWeg: "Meldung zurückziehen",
+      mikroAn: "Mikrofon ein", mikroAus: "Mikrofon aus", kameraAn: "Kamera ein", kameraAus: "Kamera aus", schirmAn: "Bildschirm teilen", schirmAus: "Teilen beenden", keinSchirm: "Der Bildschirm wird nicht geteilt.", hand: "Ich möchte sprechen", handWeg: "Meldung zurückziehen",
       wort: "Wort geben", stumm: "Stumm schalten", dran: "Du hast das Wort.", wartet: "Das Webinar hat noch nicht begonnen.", verbindet: "Wird verbunden …",
       praesentieren: "Es präsentieren", zuhoerer: "Zuhörer", allein: "Du bist der einzige Präsentator.", keinMikro: "Kein Zugriff auf das Mikrofon.", keineKamera: "Kein Zugriff auf die Kamera.",
       keinBild: "Dieser Browser kann das Bild nicht zeigen, der Ton geht. Bitte eine aktuelle Fassung von Chrome, Edge, Firefox oder Safari benutzen.",
@@ -20,7 +20,7 @@
       vorab: "The webinar may be recorded with video and audio and transcribed. Anyone who speaks can be heard in the recording.",
       aufnahme: "● Recording", beides: "● Recording and transcribing", mitschrift: "● Transcribing", keineAufnahme: "Recording failed.",
       praesentator: "Presenter", langsam: "Please wait a moment before asking the next question.",
-      mikroAn: "Turn on microphone", mikroAus: "Turn off microphone", kameraAn: "Turn on camera", kameraAus: "Turn off camera", hand: "I would like to speak", handWeg: "Lower hand",
+      mikroAn: "Turn on microphone", mikroAus: "Turn off microphone", kameraAn: "Turn on camera", kameraAus: "Turn off camera", schirmAn: "Share screen", schirmAus: "Stop sharing", keinSchirm: "The screen is not being shared.", hand: "I would like to speak", handWeg: "Lower hand",
       wort: "Allow to speak", stumm: "Mute", dran: "You can speak now.", wartet: "The webinar has not started yet.", verbindet: "Connecting …",
       praesentieren: "Presenting", zuhoerer: "listeners", allein: "You are the only presenter.", keinMikro: "No access to the microphone.", keineKamera: "No access to the camera.",
       keinBild: "This browser cannot show the video, audio works. Please use a current version of Chrome, Edge, Firefox or Safari.",
@@ -35,7 +35,7 @@
 
   const TON = 1, BILD = 2, SCHLUESSEL = 3, code = decodeURIComponent(location.hash.slice(1));
   let ws = null, ich = null, ctx = null, spieler = null, drin = false, neuTimer = 0;
-  let mikro = null, mikroAn = false, wort = false, hand = false, kamera = null, coder = null, schluesselNoetig = true, bilder = 0;
+  let mikro = null, mikroAn = false, wort = false, hand = false, kamera = null, schirm = null, coder = null, schluesselNoetig = true, bilder = 0;
   let decoder = null, warteSchluessel = true, stand = null, zu = null;
   const fragen = new Map();                  // id → Knopf „Antworten“ (nur Präsentatoren)
   window.addEventListener("hashchange", () => location.reload());
@@ -72,40 +72,75 @@
     decoder.decode(new EncodedVideoChunk({ type: schluessel ? "key" : "delta", timestamp: performance.now() * 1000, data: d }));
   }
 
-  // ---- Bild senden: Takt kommt aus der Wiedergabe (15/s)
-  function kameraBild() {
+  // ---- Bild senden: Takt kommt aus der Wiedergabe (15/s), läuft also auch, wenn ein anderes Fenster vorn ist.
+  // Es gibt nur einen Bildstrom: Kamera, oder der geteilte Bildschirm mit der Kamera klein in der Ecke.
+  const flaeche = $("vorschau"), pinsel = flaeche.getContext("2d", { alpha: false });
+  function schirmMalen() {
+    const v = $("schirmbild"), k = $("selbst"), B = flaeche.width, H = flaeche.height;
+    if (!v.videoWidth) return false;
+    const m = Math.min(B / v.videoWidth, H / v.videoHeight), b = v.videoWidth * m, h = v.videoHeight * m;
+    pinsel.fillStyle = "#000"; pinsel.fillRect(0, 0, B, H);
+    pinsel.imageSmoothingQuality = "high";
+    pinsel.drawImage(v, (B - b) / 2, (H - h) / 2, b, h);
+    if (kamera && k.videoWidth) { const kb = 200, kh = kb * k.videoHeight / k.videoWidth; pinsel.drawImage(k, B - kb - 10, H - kh - 10, kb, kh); }
+    return true;
+  }
+  function bildSenden() {
     const v = $("selbst");
-    if (!kamera || !coder || !ws || ws.readyState !== 1 || !v.videoWidth) return;
+    if (!coder || !ws || ws.readyState !== 1 || !(schirm ? schirmMalen() : v.videoWidth)) return;
     if (coder.state === "closed" || coder.encodeQueueSize > 2 || ws.bufferedAmount > 400000) { schluesselNoetig = true; return; }
-    const b = v.videoWidth & ~1, h = v.videoHeight & ~1;
-    if (coder.b !== b || coder.h !== h) {
-      coder.configure({ codec: "avc1.42E01F", width: b, height: h, bitrate: 1200000, framerate: 15, latencyMode: "realtime", avc: { format: "annexb" } });
-      coder.b = b; coder.h = h; schluesselNoetig = true;
+    const b = schirm ? flaeche.width : v.videoWidth & ~1, h = schirm ? flaeche.height : v.videoHeight & ~1, art = `${b}x${h} ${!!schirm}`;
+    if (coder.art !== art) {
+      coder.configure({ codec: "avc1.42E01F", width: b, height: h, bitrate: schirm ? 2500000 : 1200000, framerate: 15, latencyMode: "realtime", avc: { format: "annexb" } });
+      coder.art = art; schluesselNoetig = true;
     }
-    const f = new VideoFrame(v, { timestamp: performance.now() * 1000, visibleRect: { x: 0, y: 0, width: b, height: h } });
+    const timestamp = performance.now() * 1000;
+    const f = schirm ? new VideoFrame(flaeche, { timestamp }) : new VideoFrame(v, { timestamp, visibleRect: { x: 0, y: 0, width: b, height: h } });
     coder.encode(f, { keyFrame: schluesselNoetig || bilder % 150 === 0 });
     f.close(); schluesselNoetig = false; bilder++;
   }
+  const bildMelden = () => schicken({ typ: "kamera", an: !!(kamera || schirm), schirm: !!schirm });
+  function bildAbgleichen() {                // nach jedem Ein- und Ausschalten von Kamera oder Bildschirm
+    if ((kamera || schirm) && !coder) {
+      coder = new VideoEncoder({ output: (c) => {
+        if (!ws || ws.readyState !== 1) return;
+        const d = new Uint8Array(c.byteLength); c.copyTo(d);
+        binaer(c.type === "key" ? SCHLUESSEL : BILD, d);
+      }, error: () => { const s = schirm; bildAus(); melden(s ? T.keinSchirm : T.keineKamera); } });
+      schluesselNoetig = true;
+    } else if (!kamera && !schirm && coder) {
+      if (coder.state !== "closed") coder.close();
+      coder = null;
+    }
+    bildMelden(); knoepfe();
+  }
+  const anhalten = (s, id) => { if (s) s.getTracks().forEach(t => t.stop()); $(id).srcObject = null; };
+  function bildAus() { anhalten(kamera, "selbst"); anhalten(schirm, "schirmbild"); kamera = schirm = null; bildAbgleichen(); }
   async function kameraSchalten(an) {
     if (an) {
       try {
         if (!("VideoEncoder" in window)) throw new Error();
         kamera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 15, max: 30 } } });
       } catch { melden(T.keineKamera); return; }
-      coder = new VideoEncoder({ output: (c) => {
-        if (!ws || ws.readyState !== 1) return;
-        const d = new Uint8Array(c.byteLength); c.copyTo(d);
-        binaer(c.type === "key" ? SCHLUESSEL : BILD, d);
-      }, error: () => { kameraSchalten(false); melden(T.keineKamera); } });
       kamera.getVideoTracks()[0].onended = () => kameraSchalten(false);
       $("selbst").srcObject = kamera; $("selbst").play().catch(() => {});
-    } else {
-      if (kamera) kamera.getTracks().forEach(t => t.stop());
-      if (coder && coder.state !== "closed") coder.close();
-      kamera = coder = null; $("selbst").srcObject = null;
-    }
-    schicken({ typ: "kamera", an: !!kamera });
-    knoepfe();
+    } else { anhalten(kamera, "selbst"); kamera = null; }
+    bildAbgleichen();
+  }
+  const schirmGeht = () => "VideoEncoder" in window && !!navigator.mediaDevices?.getDisplayMedia;     // Handys können es nicht
+  async function schirmSchalten(an) {
+    if (an) {
+      let s;
+      try { s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false }); }
+      catch { melden(T.keinSchirm); return; }
+      if (!drin || ich?.rolle !== "praesentator") { s.getTracks().forEach(t => t.stop()); return; }    // inzwischen verlassen
+      schirm = s;
+      const spur = s.getVideoTracks()[0];
+      spur.contentHint = "detail";
+      spur.onended = () => { if (schirm === s) schirmSchalten(false); };        // „Freigabe beenden“ des Browsers
+      $("schirmbild").srcObject = s; $("schirmbild").play().catch(() => {});
+    } else { anhalten(schirm, "schirmbild"); schirm = null; }
+    bildAbgleichen(); standZeigen();
   }
 
   // ---- Ton
@@ -127,7 +162,9 @@
     $("mikro").hidden = !(p || wort); $("mikro").textContent = mikroAn ? T.mikroAus : T.mikroAn; $("mikro").className = mikroAn ? "an" : "";
     $("kamera").hidden = !p; $("kamera").textContent = kamera ? T.kameraAus : T.kameraAn; $("kamera").className = kamera ? "an" : "";
     $("hand").hidden = p || wort; $("hand").textContent = hand ? T.handWeg : T.hand; $("hand").className = hand ? "an" : "";
-    $("leutekarte").hidden = !p; $("selbst").hidden = !kamera;
+    $("leutekarte").hidden = !p; $("selbst").hidden = !kamera; $("selbst").className = schirm ? "nur" : "";
+    $("schirm").hidden = !(p && schirmGeht()); $("schirm").textContent = schirm ? T.schirmAus : T.schirmAn; $("schirm").className = schirm ? "an" : "";
+    $("schirmbild").hidden = $("vorschau").hidden = !schirm;
   }
   function standZeigen() {
     if (!stand) return;
@@ -192,7 +229,7 @@
       if (d.typ === "hallo") {
         ich = d; $("titel").textContent = document.title = d.raum || "Webinar"; $("chat").replaceChildren(); fragen.clear(); antwortAuf(null); $("chatmeldung").textContent = "";
         $("start").hidden = true; $("raum").hidden = false; $("hinweis").textContent = "";
-        if (kamera) { schluesselNoetig = true; schicken({ typ: "kamera", an: true }); }
+        if (kamera || schirm) { schluesselNoetig = true; bildMelden(); }
         if (hand) schicken({ typ: "hand", an: true });
         knoepfe();
       } else if (d.typ === "stand") { stand = d; standZeigen(); }
@@ -213,7 +250,7 @@
   }
   function verlassen(text = "") {
     drin = false; clearTimeout(neuTimer);
-    if (kamera) kameraSchalten(false);
+    if (kamera || schirm) bildAus();
     mikroAb(); hand = wort = false;
     if (ws) { const s = ws; ws = null; s.close(); }
     if (ctx) ctx.close();
@@ -231,12 +268,13 @@
       await ctx.audioWorklet.addModule("ton.js");
     } catch { verlassen(T.fehler); return; }
     spieler = new AudioWorkletNode(ctx, "wiedergabe", { numberOfInputs: 0, outputChannelCount: [1] });
-    spieler.port.onmessage = kameraBild;
+    spieler.port.onmessage = bildSenden;
     spieler.connect(ctx.destination);
     drin = true; verbinden();
   });
   $("mikro").onclick = async () => { mikroAn = !mikroAn && await mikroHolen(); knoepfe(); };
   $("kamera").onclick = () => kameraSchalten(!kamera);
+  $("schirm").onclick = () => schirmSchalten(!schirm);
   $("hand").onclick = async () => { hand = !hand && await mikroHolen(); if (!hand) mikroAb(); schicken({ typ: "hand", an: hand }); knoepfe(); };
   $("antwort-weg").onclick = () => antwortAuf(null);
   $("ende").onclick = () => verlassen();

@@ -7,7 +7,7 @@
   const offen = () => location.hash === "#videokonferenz";
   const zeit = (t) => t ? new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–";
   const dauer = (t) => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  let V = null, liste = [], aenderung = false, abschriften = null, aufnahmen = null, laeuft = false, laufend = "", nachladen = 0;
+  let V = null, liste = [], linkname = "", aenderung = false, abschriften = null, aufnahmen = null, laeuft = false, laufend = "", nachladen = 0;
 
   // Ohne Auswahl die erste weitere SIP-Domain (die Hauptdomain wie bei den Benutzern), sonst SIP_PUBLIC_DOMAIN
   const standardDomain = () => (V.domains || [])[1] || (V.domains || [])[0] || "";
@@ -80,7 +80,9 @@
       <h2>Räume</h2>
       <table><thead><tr><th>Nummer</th><th>Name</th><th>Adresse</th><th>Warteraum</th><th>Webinar</th><th></th></tr></thead><tbody>
         ${liste.map(raumZeile).join("") || `<tr><td class="empty" colspan="6">Noch kein Raum.</td></tr>`}</tbody></table>
-      <div class="body"><button type="button" class="small" data-vk-neu>+ Raum</button>
+      <div class="body"><p><label>Name in den Links der Webinare <input name="linkname" maxlength="253" value="${esc(linkname)}" placeholder="meeting.example.com" style="width:18em" autocapitalize="off" spellcheck="false"></label><br>
+          <span class="hint">Leer: Name der Anlage. Der Name muss im DNS auf dieselbe Adresse zeigen wie die Anlage und im Zertifikat stehen, auch an einem Proxy davor. Bereits verschickte Links behalten ihren Namen.</span></p>
+        <button type="button" class="small" data-vk-neu>+ Raum</button>
         <button type="button" data-vk-speichern ${aenderung ? "" : "disabled"}>Speichern</button>
         <div class="msg" id="vk-msg"></div></div>
       <h2>Laufende Konferenzen</h2><div class="body">
@@ -105,6 +107,8 @@
   }
 
   function einlesen() {
+    const l = karte.querySelector("[name=linkname]");
+    if (l) linkname = l.value.trim();
     karte.querySelectorAll("tr[data-vk]").forEach(tr => {
       const i = +tr.dataset.vk;
       liste[i] = { number: tr.querySelector("[name=nr]").value.trim(), name: tr.querySelector("[name=name]").value.trim(),
@@ -132,7 +136,7 @@
       if (!j.ok && aenderung) return;
       if (!j.ok) { karte.innerHTML = `<h2>Videokonferenz</h2><div class="body"><div class="msg bad">${esc(j.error || "Fehler")}</div></div>`; return; }
       V = j;
-      if (alles || !aenderung) { liste = structuredClone(j.raeume); aenderung = false; }
+      if (alles || !aenderung) { liste = structuredClone(j.raeume); linkname = j.link_name || ""; aenderung = false; }
       const vorher = laufend;
       laufend = j.bruecke ? j.bruecke.raeume.map(k => k.nummer + (k.aufnahme ? "r" : "")).join() : "";
       if (alles || abschriften === null || vorher !== laufend || nachladen > 0) {     // Raum eben zu Ende: Datei kommt ein paar Sekunden später
@@ -175,7 +179,7 @@
     }
     if (el.hasAttribute("data-vk-speichern") || el.dataset.vkNeulinks !== undefined) {
       einlesen();
-      const j = await api("/api/videokonferenz", { method: "PUT", body: JSON.stringify({ raeume: liste }) });
+      const j = await api("/api/videokonferenz", { method: "PUT", body: JSON.stringify({ raeume: liste, link_name: linkname }) });
       if (!j.ok) { showMsg($("#vk-msg"), false, j.error || "Fehler"); return; }
       aenderung = false;
       await laden(true);
