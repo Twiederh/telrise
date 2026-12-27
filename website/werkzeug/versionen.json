@@ -1,5 +1,5 @@
 {
- "stand": "5060cf8",
+ "stand": "73e0dde",
  "einreichungen": [
   {
    "app": {
@@ -180,8 +180,8 @@
     "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
    },
    "builds": {
-    "de": "TestFlight: Builds 1445 und 1457 · Mac: Builds 1444, 1445, 1454 und 1457 · Windows: Builds 1448, 1450, 1454 und 1457",
-    "en": "TestFlight: builds 1445 and 1457 · Mac: builds 1444, 1445, 1454 and 1457 · Windows: builds 1448, 1450, 1454 and 1457"
+    "de": "TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459 und 1460 · Windows: Builds 1448, 1450, 1454, 1457, 1459 und 1460",
+    "en": "TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459 and 1460 · Windows: builds 1448, 1450, 1454, 1457, 1459 and 1460"
    },
    "teile": [
     {
@@ -213,6 +213,14 @@
       {
        "de": "Aus einem Chat mit einem Kollegen lässt sich direkt eine Gruppe machen: Das Gegenüber ist schon angehakt, der bisherige Chat bleibt bestehen (ab Build 1457)",
        "en": "Turn a chat with a colleague straight into a group: the other person is already ticked, and the existing chat stays as it is (from build 1457)"
+      },
+      {
+       "de": "Nachrichten: Vor jedem Kollegen zeigt ein farbiger Punkt, ob er frei ist, telefoniert oder im Termin ist, vor Gruppen steht ein Gruppensymbol (ab Build 1460)",
+       "en": "Messages: a coloured dot in front of each colleague shows whether they are free, on a call or in a meeting, and groups have a group icon (from build 1460)"
+      },
+      {
+       "de": "Behoben: Eine neue Gruppe im Chat erschien erst nach der ersten Nachricht in der Liste (ab Build 1459)",
+       "en": "Fixed: a new chat group only appeared in the list after the first message (from build 1459)"
       },
       {
        "de": "Android: Oberfläche für Tablets mit Tabs am linken Rand, Liste und Unterhaltung nebeneinander und größerem Videobild (ab Build 1439, auf einem echten Tablet noch nicht geprüft)",

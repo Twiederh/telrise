@@ -33,7 +33,8 @@ Telrise is a private open source project. Learn more at telrise.de.
 
 ## What's New (Version 1.2.1)
 • Put contacts into groups that you can expand and collapse, the same on all devices of your number.
-• Group chats: write to several colleagues at once.
+• Group chats: write to several colleagues at once, or start a group right from a chat.
+• Messages: a dot in front of each colleague shows whether they are free, on a call or in a meeting.
 • Fixed: after hanging up, “Incoming call” briefly appeared again, and a video call briefly started with the last picture of the previous one.
 • Bug fixes and small improvements.
 
