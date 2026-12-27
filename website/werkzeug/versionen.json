@@ -1,5 +1,5 @@
 {
- "stand": "c00da4b",
+ "stand": "6fb5aff",
  "einreichungen": [
   {
    "app": {
@@ -83,12 +83,12 @@
    "datum": "2026-12-27",
    "art": "plan",
    "status": {
-    "de": "In Prüfung bei Google",
-    "en": "In review at Google"
+    "de": "Geschlossener Test",
+    "en": "Closed test"
    },
    "text": {
-    "de": "Am 27. Dezember für den geschlossenen Test eingereicht. Vor der Veröffentlichung im Play Store verlangt Google zwölf Tester über 14 Tage.",
-    "en": "Submitted for the closed test on 27 December. Before publication in the Play Store, Google requires twelve testers over 14 days."
+    "de": "Seit dem 27. Dezember für Tester bei Google Play verfügbar. Vor der Veröffentlichung im Play Store verlangt Google zwölf Tester über 14 Tage.",
+    "en": "Available to testers on Google Play since 27 December. Before publication in the Play Store, Google requires twelve testers over 14 days."
    }
   },
   {
@@ -99,14 +99,14 @@
    "version": "1.0.0",
    "build": 1129,
    "datum": "2026-12-21",
-   "art": "plan",
+   "art": "alt",
    "status": {
-    "de": "Geschlossener Test",
-    "en": "Closed test"
+    "de": "Abgelöst",
+    "en": "Superseded"
    },
    "text": {
-    "de": "Am 21. Dezember bei Google Play eingereicht. Vor der Veröffentlichung verlangt Google zwölf Tester über 14 Tage.",
-    "en": "Submitted to Google Play on 21 December. Before publication, Google requires twelve testers over 14 days."
+    "de": "Erste Version für Tester, vom 21. bis 27. Dezember im geschlossenen Test.",
+    "en": "First version for testers, in the closed test from 21 to 27 December."
    }
   }
  ],
@@ -216,8 +216,8 @@
     "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
    },
    "builds": {
-    "de": "App Store: Build 1460 (in Prüfung) · TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459 und 1460 · Windows: Builds 1448, 1450, 1454, 1457, 1459 und 1460 · Android: Build 1463 (Test, in Prüfung)",
-    "en": "App Store: build 1460 (in review) · TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459 and 1460 · Windows: builds 1448, 1450, 1454, 1457, 1459 and 1460 · Android: build 1463 (test, in review)"
+    "de": "App Store: Build 1460 (in Prüfung) · TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459 und 1460 · Windows: Builds 1448, 1450, 1454, 1457, 1459 und 1460 · Android: Build 1463 (Test)",
+    "en": "App Store: build 1460 (in review) · TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459 and 1460 · Windows: builds 1448, 1450, 1454, 1457, 1459 and 1460 · Android: build 1463 (test)"
    },
    "teile": [
     {
