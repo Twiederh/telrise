@@ -1,5 +1,5 @@
 {
- "stand": "e6d164b",
+ "stand": "9c8b740",
  "einreichungen": [
   {
    "app": {
@@ -216,8 +216,8 @@
     "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
    },
    "builds": {
-    "de": "App Store: Build 1460 (in Prüfung) · TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459, 1460, 1470 und 1473 · Windows: Builds 1448, 1450, 1454, 1457, 1459, 1460, 1470 und 1473 · Outlook: Build 1470 · Android: Build 1463 (Test)",
-    "en": "App Store: build 1460 (in review) · TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459, 1460, 1470 and 1473 · Windows: builds 1448, 1450, 1454, 1457, 1459, 1460, 1470 and 1473 · Outlook: build 1470 · Android: build 1463 (test)"
+    "de": "App Store: Build 1460 (in Prüfung) · TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459, 1460, 1470, 1473 und 1475 · Windows: Builds 1448, 1450, 1454, 1457, 1459, 1460, 1470 und 1473 · Outlook: Build 1470 · Android: Build 1463 (Test)",
+    "en": "App Store: build 1460 (in review) · TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459, 1460, 1470, 1473 and 1475 · Windows: builds 1448, 1450, 1454, 1457, 1459, 1460, 1470 and 1473 · Outlook: build 1470 · Android: build 1463 (test)"
    },
    "teile": [
     {
@@ -672,8 +672,8 @@
    "en": "Mac app: links such as xmpp:name@domain open the conversation with that address if Telrise is set as the default app for them (from build 1473)"
   },
   {
-   "de": "Mac-App: Unter Einstellungen → Standard-App steht, welche App Telefon-, SIP- und Chat-Links öffnet. Ein Knopf stellt sie auf Telrise um.",
-   "en": "Mac app: Settings → Default app shows which app opens phone, SIP and chat links. One button switches them to Telrise."
+   "de": "Mac-App: Unter Einstellungen → Standard-App steht, welche App Telefon-, SIP- und Chat-Links öffnet. Ein Knopf stellt sie auf Telrise um (ab Build 1475).",
+   "en": "Mac app: Settings → Default app shows which app opens phone, SIP and chat links. One button switches them to Telrise (from build 1475)."
   }
  ]
 }
