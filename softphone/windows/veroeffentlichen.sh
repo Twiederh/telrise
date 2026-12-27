@@ -2,7 +2,7 @@
 # veroeffentlichen.sh – baut Telrise.exe auf dem Windows-Rechner (build.ps1, MSVC), signiert sie dort (signieren.ps1) und
 # lädt sie von hier hoch: als Telrise-Windows.zip nach TELRISE_APPS_URL und als Vorabversion windows-<Build> auf GitHub
 # (Text: NEUES.md und NEUES.en.md, vorher anpassen). UPLOAD=0: nur bauen und signieren.
-#   Lokal.xcconfig: TELRISE_WIN_SSH  = benutzer@rechner     OpenSSH-Server, Anmeldung mit Schlüssel
+#   Lokal.xcconfig: TELRISE_WIN_SSH  = benutzer@rechner     OpenSSH-Server, Anmeldung mit Schlüssel; Domänenkonto: domäne\benutzer@rechner
 #                   TELRISE_WIN_REPO = Projekte\telrise      Kopie des Repos, ab dem Benutzerordner
 #                   TELRISE_WIN_ZERT = <Fingerabdruck>       leer: das einzige gültige Code-Signing-Zertifikat
 # Der private Schlüssel bleibt auf dem Windows-Rechner. Ohne gültige Signatur wird nichts hochgeladen.
@@ -21,6 +21,8 @@ HASH=$(git rev-parse HEAD) NR=$(git rev-list --count HEAD) O=windows/build/signi
 # eine Verbindung für alle Schritte
 OPT=(-o BatchMode=yes -o ConnectTimeout=15 -o LogLevel=ERROR -o ServerAliveInterval=15
      -o ControlMaster=auto -o ControlPath=/tmp/telrise-win-%C -o ControlPersist=60)
+# Einen Backslash im Benutzernamen (Domänenkonto) nimmt ssh nur als Option an
+if [[ "$WIN" == *@* ]]; then OPT+=(-o "User=${WIN%@*}"); WIN=${WIN##*@}; fi
 ps1() {   # PowerShell auf dem Windows-Rechner, im Ordner des Repos
   local b
   b=$({ print -r -- "\$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location (Join-Path \$HOME '$REPO')"; print -r -- "$1"; } \
