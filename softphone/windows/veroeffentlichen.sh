@@ -2,56 +2,39 @@
 # veroeffentlichen.sh – baut Telrise.exe auf dem Windows-Rechner (build.ps1, MSVC), signiert sie dort (signieren.ps1) und
 # lädt sie von hier hoch: als Telrise-Windows.zip nach TELRISE_APPS_URL und als Vorabversion windows-<Build> auf GitHub
 # (Text: NEUES.md und NEUES.en.md, vorher anpassen). UPLOAD=0: nur bauen und signieren.
-#   Lokal.xcconfig: TELRISE_WIN_SSH  = benutzer@rechner     OpenSSH-Server, Anmeldung mit Schlüssel; Domänenkonto: domäne\benutzer@rechner
+#   Lokal.xcconfig: Zugang siehe rechner.zsh
 #                   TELRISE_WIN_REPO = Projekte\telrise      Kopie des Repos, ab dem Benutzerordner
-#                   TELRISE_WIN_ZERT = <Fingerabdruck>       leer: das einzige gültige Code-Signing-Zertifikat
 # Der private Schlüssel bleibt auf dem Windows-Rechner. Ohne gültige Signatur wird nichts hochgeladen.
 set -e -o pipefail
 cd "${0:A:h}/.."
 wert() { sed -n "s/^$1 *= *//p" Lokal.xcconfig 2>/dev/null | tail -1; }
 fehler() { echo "FEHLER: $*"; exit 1; }
-WIN=$(wert TELRISE_WIN_SSH) REPO=$(wert TELRISE_WIN_REPO) ZERT=$(wert TELRISE_WIN_ZERT | tr -d ' ' | tr a-f A-F) APPS=$(wert TELRISE_APPS_URL)
-[ -n "$WIN" ] && [ -n "$REPO" ] || fehler "TELRISE_WIN_SSH oder TELRISE_WIN_REPO fehlt in Lokal.xcconfig"
-[[ "$ZERT" =~ '^([0-9A-F]{40})?$' ]] || fehler "TELRISE_WIN_ZERT ist kein Fingerabdruck (40 Hex-Ziffern)"
+REPO=$(wert TELRISE_WIN_REPO) APPS=$(wert TELRISE_APPS_URL)
+source windows/rechner.zsh
+[ -n "$REPO" ] || fehler "TELRISE_WIN_REPO fehlt in Lokal.xcconfig"
 case "$REPO" in *[\'\"]*) fehler "TELRISE_WIN_REPO darf keine Anführungszeichen enthalten";; esac
 [ -z "$(git status --porcelain -- .)" ] || fehler "erst committen, sonst passt die Build-Nummer nicht zum Stand"
 git fetch -q origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || fehler "HEAD ist nicht origin/main (erst pushen bzw. pull)"
 HASH=$(git rev-parse HEAD) NR=$(git rev-list --count HEAD) O=windows/build/signiert
-# eine Verbindung für alle Schritte
-OPT=(-o BatchMode=yes -o ConnectTimeout=15 -o LogLevel=ERROR -o ServerAliveInterval=15
-     -o ControlMaster=auto -o ControlPath=/tmp/telrise-win-%C -o ControlPersist=60)
-# Einen Backslash im Benutzernamen (Domänenkonto) nimmt ssh nur aus einer Konfigurationsdatei an
-if [[ "$WIN" == *\\*@* ]]; then
-  SSHCONF=$(mktemp); trap 'rm -f "$SSHCONF"' EXIT
-  print -r -- "User ${WIN%@*}"$'\n'"Include ~/.ssh/config" > "$SSHCONF"
-  OPT+=(-F "$SSHCONF"); WIN=${WIN##*@}
-fi
-ps1() {   # PowerShell auf dem Windows-Rechner, im Ordner des Repos
-  local b
-  b=$({ print -r -- "\$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location (Join-Path \$HOME '$REPO')"; print -r -- "$1"; } \
-    | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
-  ssh $OPT "$WIN" powershell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand "$b"
-}
-# Nach einer Pause antwortet der Rechner manchmal erst nach einigen Versuchen
-for i in {1..9}; do ssh $OPT "$WIN" exit 2>/dev/null && break; [ $i -lt 9 ] || fehler "keine Verbindung zu $WIN"; sleep 5; done
+verbinden
 echo "=== $WIN: Stand holen"
 ps1 "\$g='C:\\Program Files\\Git\\cmd\\git.exe'
 if (& \$g status --porcelain -- softphone) { 'uncommittete Änderungen unter softphone'; exit 1 }
 & \$g pull -q --ff-only origin main; if (\$LASTEXITCODE) { exit 1 }
-if ((& \$g rev-parse HEAD) -ne '$HASH') { 'Stand ist nicht $HASH'; exit 1 }" || fehler "Repo auf $WIN lässt sich nicht aktualisieren"
+if ((& \$g rev-parse HEAD) -ne '$HASH') { 'Stand ist nicht $HASH'; exit 1 }" "$REPO" || fehler "Repo auf $WIN lässt sich nicht aktualisieren"
 echo "=== $WIN: bauen (Build $NR)"
-ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\build.ps1; exit \$LASTEXITCODE" || fehler "Bau gescheitert"
+ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\build.ps1; exit \$LASTEXITCODE" "$REPO" || fehler "Bau gescheitert"
 echo "=== $WIN: signieren"
-ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\signieren.ps1 -Exe softphone\\windows\\build\\app\\Telrise.exe ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" || fehler "Signieren gescheitert"
+ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\signieren.ps1 -Exe softphone\\windows\\build\\app\\Telrise.exe ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" "$REPO" || fehler "Signieren gescheitert"
 mkdir -p $O; rm -f $O/*(N)
-R="${REPO//\\//}/softphone/windows/build/app"
+R="$HEIMP/${REPO//\\//}/softphone/windows/build/app"
 scp -q $OPT "$WIN:$R/Telrise.exe" "$WIN:$R/cacert.pem" "$WIN:$R/Telrise-Softphone-Signatur.cer" $O/
 (cd $O && zip -q Telrise-Windows.zip Telrise.exe cacert.pem Telrise-Softphone-Signatur.cer)
 echo "=== MSI bauen und signieren"
 sh windows/build-msi.sh $O "$NR" || fehler "MSI nicht gebaut"
 scp -q $OPT $O/Telrise-Windows.msi "$WIN:$R/"
-ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\signieren.ps1 -Exe softphone\\windows\\build\\app\\Telrise-Windows.msi ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" || fehler "MSI nicht signiert"
+ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\signieren.ps1 -Exe softphone\\windows\\build\\app\\Telrise-Windows.msi ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" "$REPO" || fehler "MSI nicht signiert"
 scp -q $OPT "$WIN:$R/Telrise-Windows.msi" $O/
 if [ "${UPLOAD:-1}" = 1 ] && [ -n "$APPS" ]; then
   for f in Telrise-Windows.zip Telrise-Windows.msi; do
