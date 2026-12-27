@@ -21,8 +21,12 @@ HASH=$(git rev-parse HEAD) NR=$(git rev-list --count HEAD) O=windows/build/signi
 # eine Verbindung für alle Schritte
 OPT=(-o BatchMode=yes -o ConnectTimeout=15 -o LogLevel=ERROR -o ServerAliveInterval=15
      -o ControlMaster=auto -o ControlPath=/tmp/telrise-win-%C -o ControlPersist=60)
-# Einen Backslash im Benutzernamen (Domänenkonto) nimmt ssh nur als Option an
-if [[ "$WIN" == *@* ]]; then OPT+=(-o "User=${WIN%@*}"); WIN=${WIN##*@}; fi
+# Einen Backslash im Benutzernamen (Domänenkonto) nimmt ssh nur aus einer Konfigurationsdatei an
+if [[ "$WIN" == *\\*@* ]]; then
+  SSHCONF=$(mktemp); trap 'rm -f "$SSHCONF"' EXIT
+  print -r -- "User ${WIN%@*}"$'\n'"Include ~/.ssh/config" > "$SSHCONF"
+  OPT+=(-F "$SSHCONF"); WIN=${WIN##*@}
+fi
 ps1() {   # PowerShell auf dem Windows-Rechner, im Ordner des Repos
   local b
   b=$({ print -r -- "\$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location (Join-Path \$HOME '$REPO')"; print -r -- "$1"; } \
