@@ -1,5 +1,5 @@
 {
- "stand": "5a0b2e2",
+ "stand": "fdc0763",
  "einreichungen": [
   {
    "app": {
@@ -180,8 +180,8 @@
     "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
    },
    "builds": {
-    "de": "TestFlight: Build 1445 · Mac: Builds 1444 und 1445 · Windows: Build 1448",
-    "en": "TestFlight: build 1445 · Mac: builds 1444 and 1445 · Windows: build 1448"
+    "de": "TestFlight: Build 1445 · Mac: Builds 1444 und 1445 · Windows: Builds 1448 und 1450",
+    "en": "TestFlight: build 1445 · Mac: builds 1444 and 1445 · Windows: builds 1448 and 1450"
    },
    "teile": [
     {
@@ -190,6 +190,10 @@
       "en": "Telrise Softphone"
      },
      "punkte": [
+      {
+       "de": "Windows: neues Signaturzertifikat. Wer das bisherige importiert hat, importiert einmal das neue; automatische Updates nach einer Installation von Hand neu einrichten (ab Build 1450)",
+       "en": "Windows: new signing certificate. If you imported the previous one, import the new one once; set up automatic updates again after installing by hand (from build 1450)"
+      },
       {
        "de": "Kollegen: Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen, in allen Apps und in Cisco Jabber mit demselben Stand (ab Build 1444, braucht den Telrise-Server in derselben Version)",
        "en": "Colleagues: put contacts into groups that you can expand and collapse, kept in sync between all apps and Cisco Jabber (from build 1444, requires the same version of the Telrise server)"
