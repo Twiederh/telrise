@@ -1,5 +1,5 @@
 {
- "stand": "a8b8766",
+ "stand": "5060cf8",
  "einreichungen": [
   {
    "app": {
@@ -180,8 +180,8 @@
     "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
    },
    "builds": {
-    "de": "TestFlight: Build 1445 · Mac: Builds 1444, 1445 und 1454 · Windows: Builds 1448, 1450 und 1454",
-    "en": "TestFlight: build 1445 · Mac: builds 1444, 1445 and 1454 · Windows: builds 1448, 1450 and 1454"
+    "de": "TestFlight: Builds 1445 und 1457 · Mac: Builds 1444, 1445, 1454 und 1457 · Windows: Builds 1448, 1450, 1454 und 1457",
+    "en": "TestFlight: builds 1445 and 1457 · Mac: builds 1444, 1445, 1454 and 1457 · Windows: builds 1448, 1450, 1454 and 1457"
    },
    "teile": [
     {
@@ -209,6 +209,10 @@
       {
        "de": "Gruppen im Chat: Mit mehreren Kollegen schreiben, in den Apps für iPhone, iPad, Mac, Windows und Android anlegen und ändern; in Cisco Jabber stehen sie als Kontakt (ab Build 1441, braucht den Telrise-Server in derselben Version)",
        "en": "Groups in chat: write with several colleagues; create and edit them in the apps for iPhone, iPad, Mac, Windows and Android; in Cisco Jabber they appear as a contact (from build 1441, requires the Telrise server in the same version)"
+      },
+      {
+       "de": "Aus einem Chat mit einem Kollegen lässt sich direkt eine Gruppe machen: Das Gegenüber ist schon angehakt, der bisherige Chat bleibt bestehen (ab Build 1457)",
+       "en": "Turn a chat with a colleague straight into a group: the other person is already ticked, and the existing chat stays as it is (from build 1457)"
       },
       {
        "de": "Android: Oberfläche für Tablets mit Tabs am linken Rand, Liste und Unterhaltung nebeneinander und größerem Videobild (ab Build 1439, auf einem echten Tablet noch nicht geprüft)",
