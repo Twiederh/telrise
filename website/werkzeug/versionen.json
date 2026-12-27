@@ -198,12 +198,12 @@
     "en": "Open"
    },
    "titel": {
-    "de": "Jabber: Chat-Gruppen nur als Kontakt, keine Dateien",
-    "en": "Jabber: chat groups only as contacts, no files"
+    "de": "Jabber: Chat-Gruppen nur als Kontakt",
+    "en": "Jabber: chat groups only as contacts"
    },
    "text": {
-    "de": "Chat-Gruppen legt man in Telrise Softphone an und ändert sie dort, in Cisco Jabber stehen sie als Kontakt. Dateien überträgt der Chat nicht.",
-    "en": "Chat groups are created and edited in Telrise Softphone; in Cisco Jabber they appear as a contact. The chat does not transfer files."
+    "de": "Chat-Gruppen legt man in Telrise Softphone an und ändert sie dort, in Cisco Jabber stehen sie als Kontakt.",
+    "en": "Chat groups are created and edited in Telrise Softphone; in Cisco Jabber they appear as a contact."
    }
   }
  ],
