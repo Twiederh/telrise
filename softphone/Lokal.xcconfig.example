@@ -10,5 +10,7 @@ TELRISE_NOTAR_PROFIL = telrise
 // Fingerabdruck des Zertifikats (leer = das einzige)
 TELRISE_WIN_SSH =
 TELRISE_WIN_SITZUNG =
+// MAC-Adresse des Windows-Rechners, um ihn per Wake-on-LAN zu wecken (leer = nicht wecken)
+TELRISE_WIN_MAC =
 TELRISE_WIN_REPO = Projekte\telrise
 TELRISE_WIN_ZERT =
