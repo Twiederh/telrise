@@ -1,5 +1,5 @@
 {
- "stand": "6fb5aff",
+ "stand": "b4d5c6b",
  "einreichungen": [
   {
    "app": {
@@ -216,8 +216,8 @@
     "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
    },
    "builds": {
-    "de": "App Store: Build 1460 (in Prüfung) · TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459 und 1460 · Windows: Builds 1448, 1450, 1454, 1457, 1459 und 1460 · Android: Build 1463 (Test)",
-    "en": "App Store: build 1460 (in review) · TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459 and 1460 · Windows: builds 1448, 1450, 1454, 1457, 1459 and 1460 · Android: build 1463 (test)"
+    "de": "App Store: Build 1460 (in Prüfung) · TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459, 1460 und 1470 · Windows: Builds 1448, 1450, 1454, 1457, 1459, 1460 und 1470 · Outlook: Build 1470 · Android: Build 1463 (Test)",
+    "en": "App Store: build 1460 (in review) · TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459, 1460 and 1470 · Windows: builds 1448, 1450, 1454, 1457, 1459, 1460 and 1470 · Outlook: build 1470 · Android: build 1463 (test)"
    },
    "teile": [
     {
@@ -652,7 +652,7 @@
  ],
  "seither": [
   {"de": "Webinar im Videoraum: Mehrere Präsentatoren mit Bild und Ton, alle anderen hören zu, bis ihnen ein Präsentator das Wort gibt. Im Chat können Teilnehmer Fragen stellen, die Präsentatoren antworten. Teilnehmen kann man per Link im Browser, auch als Gast ohne Telrise und von unterwegs über den Proxy. Das Webinar wird auf Wunsch mit Bild und Ton aufgenommen, mit dem Modul Abschrift gibt es dazu ein Transkript mit Namen.", "en": "Webinars in video rooms: several presenters with video and audio, while everyone else listens until a presenter allows them to speak. Participants can ask questions in the chat, and the presenters answer them. People join with a link in the browser, also as guests without Telrise and from anywhere through the proxy. Webinars can be recorded with video and audio, and with the Transcription module you also get a transcript with names."},
-  {"de": "Webinar aus dem Kalender einladen: Im Apple-Kalender und in Outlook gibt es den Typ „Webinar“. Wer einlädt, ist Moderator, die Eingeladenen sind Teilnehmer. Jeder Termin hat eigene Links; Moderatoren bekommen ihren persönlichen Link per E-Mail. Co-Moderatoren wählt man in Outlook aus den Eingeladenen oder in Telrise unter „Konferenz reservieren“.", "en": "Invite to webinars from the calendar: Apple Calendar and Outlook offer the type “Webinar”. The person inviting is the moderator, invitees are attendees. Every appointment has its own links; moderators receive their personal link by email. Choose co-moderators from the invitees in Outlook or in Telrise under “Reserve conference”."},
+  {"de": "Webinar aus dem Kalender einladen: Im Apple-Kalender und in Outlook gibt es den Typ „Webinar“. Wer einlädt, ist Moderator, die Eingeladenen sind Teilnehmer. Jeder Termin hat eigene Links; Moderatoren bekommen ihren persönlichen Link per E-Mail. Co-Moderatoren wählt man in Outlook aus den Eingeladenen oder in Telrise unter „Konferenz reservieren“. Dafür braucht es die Mac-App bzw. das Outlook-Add-in ab Build 1470.", "en": "Invite to webinars from the calendar: Apple Calendar and Outlook offer the type “Webinar”. The person inviting is the moderator, invitees are attendees. Every appointment has its own links; moderators receive their personal link by email. Choose co-moderators from the invitees in Outlook or in Telrise under “Reserve conference”. This requires the Mac app or the classic Outlook add-in from build 1470."},
   {"de": "Videokonferenz: Eingaben in den Räumen und bei „Teilnehmer anrufen“ verschwinden nicht mehr, wenn man das Feld verlässt.", "en": "Video conferences: entries in the rooms and under “Call participant” no longer disappear when you leave the field."},
   {"de": "Anmeldung an der Weboberfläche mit Benutzername und Kennwort aus dem Active Directory. Gruppen im Active Directory bestimmen, wer Telrise verwalten darf.", "en": "Sign in to the web interface with your Active Directory user name and password. Groups in Active Directory decide who may manage Telrise."}
  ]
