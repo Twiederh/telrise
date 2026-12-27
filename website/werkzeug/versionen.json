@@ -1,5 +1,5 @@
 {
- "stand": "fdc0763",
+ "stand": "a8b8766",
  "einreichungen": [
   {
    "app": {
@@ -180,8 +180,8 @@
     "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
    },
    "builds": {
-    "de": "TestFlight: Build 1445 · Mac: Builds 1444 und 1445 · Windows: Builds 1448 und 1450",
-    "en": "TestFlight: build 1445 · Mac: builds 1444 and 1445 · Windows: builds 1448 and 1450"
+    "de": "TestFlight: Build 1445 · Mac: Builds 1444, 1445 und 1454 · Windows: Builds 1448, 1450 und 1454",
+    "en": "TestFlight: build 1445 · Mac: builds 1444, 1445 and 1454 · Windows: builds 1448, 1450 and 1454"
    },
    "teile": [
     {
@@ -197,6 +197,10 @@
       {
        "de": "Kollegen: Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen, in allen Apps und in Cisco Jabber mit demselben Stand (ab Build 1444, braucht den Telrise-Server in derselben Version)",
        "en": "Colleagues: put contacts into groups that you can expand and collapse, kept in sync between all apps and Cisco Jabber (from build 1444, requires the same version of the Telrise server)"
+      },
+      {
+       "de": "Kontaktgruppen leichter zu finden: Auf dem Mac erscheint das Ordnersymbol, sobald die Maus über einem Kontakt steht, unter Windows gibt es den Knopf „Gruppe“ (ab Build 1454)",
+       "en": "Contact groups are easier to find: on the Mac the folder icon appears when the mouse is over a contact, on Windows there is a “Group” button (from build 1454)"
       },
       {
        "de": "Der Name der Liste „Kollegen“ ist frei wählbar, zum Beispiel „Familie“ (Tab Benutzer, Karte Besetztanzeige)",
