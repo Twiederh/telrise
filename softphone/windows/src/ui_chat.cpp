@@ -130,7 +130,7 @@ void FuelleListe()
 	std::vector<Zeile> z;
 	bool dabei = false;
 	for (const Unterhaltung &u : g_m.Unterhaltungen()) {
-		z.push_back({ u.nummer, u.anzeige(), Kuerzen(g_m.Vorschau(u.letzte), 60, true), u.ungelesen });
+		z.push_back({ u.nummer, u.anzeige(), u.letzte.id ? Kuerzen(g_m.Vorschau(u.letzte), 60, true) : u.rufnummer, u.ungelesen });
 		if (u.nummer == g_offen)
 			dabei = true;
 	}

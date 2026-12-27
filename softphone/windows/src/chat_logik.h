@@ -300,7 +300,7 @@ inline std::string VerlassenJson(const std::string &ext, const std::string &id)
 struct Unterhaltung {
 	std::string nummer, name;
 	std::string rufnummer;   // zum Anzeigen, leer = nummer
-	Nachricht letzte;
+	Nachricht letzte;        // id 0: Gruppe, in der noch nichts geschrieben wurde
 	int ungelesen = 0;
 	std::string anzeige() const { return !name.empty() ? name : (rufnummer.empty() ? nummer : rufnummer); }
 };
@@ -504,6 +504,23 @@ public:
 		for (auto &kv : je)
 			v.push_back(kv.second);
 		std::sort(v.begin(), v.end(), [](const Unterhaltung &a, const Unterhaltung &b) { return a.letzte.id > b.letzte.id; });
+		if (korb)
+			return v;
+		// Neue Gruppen ohne Nachrichten oben; was im Papierkorb liegt oder gelöscht ist, zählt nicht als neu
+		std::vector<Unterhaltung> leer;
+		for (const Gruppe &g : gruppen_) {
+			bool benutzt = korb_.count(g.id) || weg_.count(g.id);
+			for (const auto &kv : nach_)
+				benutzt = benutzt || Gegenueber(kv.second) == g.id;
+			if (benutzt)
+				continue;
+			Unterhaltung u;
+			u.nummer = g.id;
+			u.name = g.name;
+			u.rufnummer = Rufnummer(g.id);
+			leer.push_back(u);
+		}
+		v.insert(v.begin(), leer.begin(), leer.end());
 		return v;
 	}
 

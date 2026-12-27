@@ -104,14 +104,25 @@ private fun Liste(modifier: Modifier, gewaehlt: String?) {
     var gruppeNeu by remember { mutableStateOf(false) }
     var menue by remember { mutableStateOf<String?>(null) }
     val gruppen = Chat.nachrichten.groupBy { Chat.gegenueber(it) }.entries.sortedByDescending { it.value.last().id }
+    val leere = Chat.leereGruppen
     Box(modifier.fillMaxSize()) {
-        if (gruppen.isEmpty()) {
+        if (gruppen.isEmpty() && leere.isEmpty()) {
             Text(Chat.fehler.ifEmpty { L("Keine Nachrichten") }, Modifier.align(Alignment.Center).padding(24.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            if (gruppen.isNotEmpty() && Chat.fehler.isNotEmpty()) item {
+            if ((gruppen.isNotEmpty() || leere.isNotEmpty()) && Chat.fehler.isNotEmpty()) item {
                 Text(Chat.fehler, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
+            }
+            items(leere, key = { it.id }) { g ->
+                ListItem(
+                    colors = if (g.id == gewaehlt) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                             else ListItemDefaults.colors(),
+                    modifier = Modifier.clickable { Chat.offen = g.id },
+                    headlineContent = { Text(g.name) },
+                    supportingContent = { Text(L("{0} Mitglieder", g.mitglieder.size)) },
+                )
+                HorizontalDivider()
             }
             items(gruppen, key = { it.key }) { (nr, liste) ->
                 val offen = liste.count { it.an == Chat.ich && !it.gelesen }

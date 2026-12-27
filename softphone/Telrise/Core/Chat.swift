@@ -104,7 +104,8 @@ struct Unterhaltung: Identifiable, Equatable {
     var name: String
     /// Rufnummer zum Anzeigen (aus `ziele`, sonst die Kennung)
     var anzeige: String
-    var letzte: ChatNachricht
+    /// nil: Gruppe, in der noch nichts geschrieben wurde
+    var letzte: ChatNachricht?
     var ungelesen: Int
     var id: String { nummer }
     var anzeigename: String { name.isEmpty ? anzeige : name }
@@ -268,7 +269,15 @@ final class ChatModell: ObservableObject {
         korbListe = alle.filter { $0.id <= korb[gegenueber($0)]?.bis ?? 0 }
     }
 
-    var unterhaltungen: [Unterhaltung] { gruppiert(nachrichtenListe) }
+    var unterhaltungen: [Unterhaltung] { leereGruppen + gruppiert(nachrichtenListe) }
+
+    /// Neue Gruppen ohne Nachrichten stehen oben; was im Papierkorb liegt oder gelöscht ist, zählt nicht als neu
+    private var leereGruppen: [Unterhaltung] {
+        guard let gruppen, !gruppen.isEmpty else { return [] }
+        let benutzt = Set(nachrichtenNachId.values.map(gegenueber)).union(korb.keys).union(weg.keys)
+        return gruppen.filter { !benutzt.contains($0.id) }
+            .map { Unterhaltung(nummer: $0.id, name: $0.name, anzeige: anzeige(von: $0.id), letzte: nil, ungelesen: 0) }
+    }
     var papierkorb: [Unterhaltung] { gruppiert(korbListe) }
 
     private func gruppiert(_ quelle: [ChatNachricht]) -> [Unterhaltung] {
@@ -278,7 +287,7 @@ final class ChatModell: ObservableObject {
             guard let letzte = liste.max(by: { $0.id < $1.id }) else { return nil }
             let ungelesen = liste.filter { $0.an == meineNummer && $0.gelesen == nil }.count
             return Unterhaltung(nummer: nr, name: name(von: nr), anzeige: anzeige(von: nr), letzte: letzte, ungelesen: ungelesen)
-        }.sorted { $0.letzte.id > $1.letzte.id }
+        }.sorted { ($0.letzte?.id ?? 0) > ($1.letzte?.id ?? 0) }
     }
 
     var ungelesenGesamt: Int { nachrichtenListe.filter { $0.an == meineNummer && $0.gelesen == nil }.count }
@@ -308,6 +317,8 @@ final class ChatModell: ObservableObject {
 
     /// Text einer Zeile in Listen und Mitteilungen: in Gruppen mit dem Namen davor
     func vorschau(_ m: ChatNachricht) -> String { m.autor.map { "\(titel(von: $0)): \(m.text)" } ?? m.text }
+
+    func vorschau(_ u: Unterhaltung) -> String { u.letzte.map(vorschau) ?? u.anzeige }
 
     /// Mitglieder zur Auswahl: Anschlüsse mit App, dazu wer schon in der Gruppe ist
     func auswahl(fuer g: ChatGruppe?) -> [(nummer: String, name: String)] {

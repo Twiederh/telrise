@@ -95,6 +95,12 @@ object Chat {
     fun istGruppe(nr: String) = nr.endsWith("@gruppe.telrise")
     fun gruppe(nr: String) = gruppen?.firstOrNull { it.id == nr }
 
+    /** Neue Gruppen ohne Nachrichten; was im Papierkorb liegt oder gelöscht ist, zählt nicht als neu */
+    val leereGruppen: List<Gruppe> get() {
+        val benutzt = (nachrichten + papierkorb).map { gegenueber(it) }.toSet() + korbBis.keys + wegBis.keys
+        return gruppen.orEmpty().filter { it.id !in benutzt }
+    }
+
     /** Chat mit einem Kollegen, aus dem sich eine Gruppe machen lässt (keine Adresse draußen, telrise kennt Gruppen) */
     fun kannErweitern(nr: String) = gruppen != null && !istAdresse(nr) && ziele.any { it.nummer == nr }
 

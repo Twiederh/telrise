@@ -42,7 +42,7 @@ struct ChatBereich: View {
                             ForEach(chat.unterhaltungen) { u in
                                 UnterhaltungZeile(u: u)
                                     .contextMenu {
-                                        if chat.kannLoeschen {
+                                        if chat.kannLoeschen, u.letzte != nil {
                                             Button("In den Papierkorb", systemImage: "trash", role: .destructive) {
                                                 chat.loeschen(u.nummer, .papierkorb)
                                             }
@@ -71,10 +71,10 @@ private struct UnterhaltungZeile: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(u.anzeigename).lineLimit(1).fontWeight(u.ungelesen > 0 ? .semibold : .regular)
-                    Text(ChatModell.shared.vorschau(u.letzte)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(ChatModell.shared.vorschau(u)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                Text(zeit(u.letzte.datum)).font(.caption).foregroundStyle(.secondary)
+                if let l = u.letzte { Text(zeit(l.datum)).font(.caption).foregroundStyle(.secondary) }
                 if u.ungelesen > 0 {
                     Text("\(u.ungelesen)").font(.caption2.bold()).foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 1).background(Capsule().fill(Color.blue))
@@ -121,7 +121,7 @@ private struct PapierkorbAnsicht: View {
                             HStack(spacing: 8) {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(u.anzeigename).lineLimit(1)
-                                    Text(ChatModell.shared.vorschau(u.letzte)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(ChatModell.shared.vorschau(u)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 4)
                                 Button("Wiederherstellen") { chat.loeschen(u.nummer, .zurueck) }

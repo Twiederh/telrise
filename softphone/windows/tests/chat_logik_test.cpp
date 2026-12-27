@@ -244,6 +244,26 @@ int main()
 		CHECK(leer.moeglich && leer.adresse.empty());
 	}
 
+	// Neue Gruppe ohne Nachrichten steht oben in der Liste, nach dem Löschen nicht mehr
+	{
+		const std::string g = "35c7b58c7782@gruppe.telrise", a = "{\"ich\":\"286\",\"stand\":2,\"gruppen\":[{\"id\":\"" + g +
+			"\",\"name\":\"Projekt\",\"mitglieder\":[\"283\",\"192\",\"286\"]}],\"papierkorb\":{},";
+		const std::string eine = "{\"id\":1,\"von\":\"283\",\"an\":\"286\",\"text\":\"x\",\"zeit\":1}";
+		auto liste = [&](const std::string &rest) {
+			Modell m; m.SetzeNummer("286");
+			auto holen = [&](long long) { Ergebnis r; r.ok = ParseSeite(a + rest, r.seite); return r; };
+			std::vector<Nachricht> neu; std::string f;
+			CHECK(m.Abholen(holen, neu, f));
+			return m.Unterhaltungen();
+		};
+		auto u = liste("\"nachrichten\":[" + eine + "]}");
+		CHECK(u.size() == 2 && u[0].nummer == g && u[0].anzeige() == "Projekt" && u[0].letzte.id == 0 && u[1].nummer == "283");
+		u = liste("\"nachrichten\":[" + eine + ",{\"id\":2,\"von\":\"" + g + "\",\"autor\":\"283\",\"an\":\"286\",\"text\":\"y\",\"zeit\":2}]}");
+		CHECK(u.size() == 2 && u[0].nummer == g && u[0].letzte.id == 2);
+		u = liste("\"weg\":{\"" + g + "\":5},\"nachrichten\":[" + eine + "]}");
+		CHECK(u.size() == 1 && u[0].nummer == "283");
+	}
+
 	printf("%d/%d Prüfungen ok\n", gesamt - fehler, gesamt);
 	return fehler ? 1 : 0;
 }
