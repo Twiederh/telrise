@@ -8,6 +8,9 @@ das Bild an alle mit Video. Ton: je Teilnehmer eine eigene Mischung ohne die eig
 eigene Tonspur, Sprachabschnitte gehen an whisper, im Text steht der Name.
 
 Steuerung: DTMF *1 = ich vorn, *0 = alle im Raster; HTTP auf API_PORT für telrise (Tab Videokonferenz).
+Webinar (webinar.py): Browser kommen als WebTeilnehmer dazu, statt über SIP und RTP über appsrc/appsink. In einem Webinar
+sieht und hört man nur Präsentatoren; Zuhörer sind stumm, bis ihnen ein Präsentator das Wort gibt. Alle Zuhörer im Browser
+teilen sich ein Bild und eine Mischung (Saal), ein Kodierer reicht deshalb für beliebig viele.
 Ein Prozess, ein GLib-Hauptfaden: SIP, Pipelines und Zeitgeber laufen dort; HTTP und whisper in eigenen Fäden.
 """
 import base64
@@ -36,12 +39,16 @@ from gi.repository import GLib, Gio, GObject, Gst, GstVideo  # noqa: E402
 
 import numpy as np  # noqa: E402
 
+import webinar  # noqa: E402
+
 faulthandler.register(signal.SIGUSR1, all_threads=True)
 
 Gst.init(None)
 
 SIP_PORT = int(os.environ.get("SIP_PORT", "5060"))
 API_PORT = int(os.environ.get("API_PORT", "8097"))
+WEB_PORT = int(os.environ.get("WEB_PORT", "8098"))
+WEB_HOECHSTENS = int(os.environ.get("WEB_HOECHSTENS", "150"))    # Browser gleichzeitig, je rund 2 Mbit/s
 RTP_VON, RTP_BIS = (int(x) for x in os.environ.get("RTP_PORTS", "30000-30999").split("-"))
 BREITE, HOEHE, BILDER = int(os.environ.get("BREITE", "1280")), int(os.environ.get("HOEHE", "720")), int(os.environ.get("BILDER", "15"))
 BITRATE = int(os.environ.get("BITRATE", "1800"))            # kbit/s des gemeinsamen Bildes
@@ -468,7 +475,7 @@ class Sprache:
 
     def daten(self, pcm: bytes) -> None:
         s = np.frombuffer(pcm, dtype=np.int16)
-        if not len(s) or self.t.wartet:
+        if not len(s) or self.t.wartet or not self.t.redet:
             return
         dauer = len(s) / self.RATE
         db = 20 * np.log10(max(1e-9, float(np.sqrt(np.mean(s.astype(np.float32) ** 2))) / 32768))
@@ -522,6 +529,10 @@ def udp_socket(port: int) -> Gio.Socket:
 
 class Teilnehmer:
     zaehler = 0
+    web = None                                  # Verbindung des Browsers (webinar.Verbindung)
+    rolle = "praesentator"                      # im Webinar auch "zuhoerer"; "saal" = gemeinsames Bild der Browser
+    redet = True                                # Stimme geht an die anderen
+    kamera = True
 
     def __init__(self, invite: Nachricht, wahl: dict, medien: list[dict], raum: "Raum"):
         Teilnehmer.zaehler += 1
@@ -535,7 +546,9 @@ class Teilnehmer:
         # nehmen sie sie weg. Alle anderen warten, bis jemand sie hereinlässt.
         self.intern = invite.h("x-telrise-intern") == "1"
         self.wartet = not self.intern and raum.warteraum
-        self.hinweis = None                         # Textzeile oben im eigenen Bild
+        if raum.webinar and not (self.intern and self.nummer and self.nummer in {
+                str(p.get("nummer") or "") for p in raum.webinar.get("praesentatoren") or []}):
+            self.rolle, self.redet = "zuhoerer", False
         to = invite.h("to")
         self.lokal = to if ";tag=" in to else f"{to};tag={self.tag}"
         self.kontakt = uri_aus(invite.h("contact")) or uri_aus(invite.h("from"))
@@ -548,6 +561,10 @@ class Teilnehmer:
         self.basis = PORTS.nehmen()
         self.aport, self.vport = self.basis, self.basis + 2
         self.asock, self.vsock = udp_socket(self.aport), udp_socket(self.vport)
+        self._grund()
+
+    def _grund(self) -> None:
+        self.hinweis = None                         # Textzeile oben im eigenen Bild
         self.seit = time.time()
         self.zuletzt_gesprochen = 0.0
         self.zuletzt_ton = time.time()
@@ -577,6 +594,11 @@ class Teilnehmer:
     def video(self) -> bool:
         return self.wahl["video"] is not None
 
+    @property
+    def sieht(self) -> bool:
+        """bekommt ein eigenes Bild"""
+        return self.video
+
     def schliessen(self) -> None:
         for s in (self.asock, self.vsock):
             try:
@@ -586,10 +608,99 @@ class Teilnehmer:
         PORTS.zurueck(self.basis)
 
 
+class WebTeilnehmer(Teilnehmer):
+    """Browser: Präsentator mit Bild und Ton oder Zuhörer mit Rederecht (nur Ton)"""
+
+    def __init__(self, raum: "Raum", v: "webinar.Verbindung"):
+        Teilnehmer.zaehler += 1
+        self.id = str(Teilnehmer.zaehler)
+        self.raum, self.web, self.name, self.nummer, self.callid = raum, v, v.name, "", ""
+        self.rolle, self.redet = v.rolle, True
+        self.intern, self.wartet = v.rolle == "praesentator", False
+        self.wahl = {"audio": {"codec": "Browser", "richtung": "sendrecv", "dtmf": None},
+                     "video": {"codec": "H264"} if v.rolle == "praesentator" else None}
+        self.kamera = False
+        self.asrc = self.vsrc = None
+        self.pts = 0
+        self._grund()
+
+    def _jetzt(self) -> int:
+        return self.raum.pipe.get_clock().get_time() - self.raum.pipe.get_base_time()
+
+    def ton(self, pcm: bytes) -> None:
+        """Über TCP kommt der Ton stoßweise: lückenlos stempeln, 80 ms Vorrat, was mehr als 200 ms voraus ist, verwerfen"""
+        if self.asrc is None or len(pcm) % 2:
+            return
+        jetzt = self._jetzt()
+        if self.pts < jetzt:
+            self.pts = jetzt + 80 * Gst.MSECOND
+        if self.pts > jetzt + 200 * Gst.MSECOND:
+            return
+        b = Gst.Buffer.new_wrapped(pcm)
+        b.pts, b.duration = self.pts, len(pcm) // 2 * Gst.SECOND // 16000
+        self.pts += b.duration
+        self.asrc.emit("push-buffer", b)
+
+    def bild(self, daten: bytes, schluessel: bool) -> None:
+        if self.vsrc is None or not self.kamera:
+            return
+        b = Gst.Buffer.new_wrapped(daten)
+        if not schluessel:
+            b.set_flags(Gst.BufferFlags.DELTA_UNIT)
+        self.vsrc.emit("push-buffer", b)
+
+    def ton_hinaus(self, daten: bytes) -> None:
+        self.web.medien(webinar.TON, daten)
+
+    def bild_hinaus(self, daten: bytes, schluessel: bool) -> None:
+        self.web.medien(webinar.SCHLUESSEL if schluessel else webinar.BILD, daten)
+
+    def schliessen(self) -> None:
+        pass
+
+
+class Saal(WebTeilnehmer):
+    """Gemeinsames Bild und gemeinsamer Ton aller Zuhörer im Browser; bringt selbst nichts ein"""
+
+    def __init__(self, raum: "Raum"):
+        Teilnehmer.zaehler += 1
+        self.id = str(Teilnehmer.zaehler)
+        self.raum, self.web, self.name, self.nummer, self.callid = raum, None, "Saal", "", ""
+        self.rolle, self.redet, self.intern, self.wartet, self.kamera = "saal", False, False, False, False
+        self.wahl = {"audio": {"codec": "Browser", "richtung": "recvonly", "dtmf": None}, "video": None}
+        self.asrc = self.vsrc = None
+        self._grund()
+
+    @property
+    def sieht(self) -> bool:
+        return True
+
+    def ton_hinaus(self, daten: bytes) -> None:
+        self.raum.bruecke.web.an_zuhoerer(self.raum.nummer, webinar.TON, daten)
+
+    def bild_hinaus(self, daten: bytes, schluessel: bool) -> None:
+        self.raum.bruecke.web.an_zuhoerer(self.raum.nummer, webinar.SCHLUESSEL if schluessel else webinar.BILD, daten)
+
+
+def senke_web(fn) -> Gst.Element:
+    """appsink, der jeden Puffer als (Bytes, Schlüsselbild) an fn gibt"""
+    s = mk("appsink", emit_signals=True, sync=False, async_=False, drop=True, max_buffers=50)
+
+    def neu(e):
+        b = e.emit("pull-sample").get_buffer()
+        fn(b.extract_dup(0, b.get_size()), not b.has_flags(Gst.BufferFlags.DELTA_UNIT))
+        return Gst.FlowReturn.OK
+    s.connect("new-sample", neu)
+    return s
+
+
 class Raum:
     def __init__(self, nummer: str, brueecke: "Bruecke"):
         self.nummer, self.bruecke = nummer, brueecke
         self.warteraum = brueecke.einstellung(nummer).get("warteraum", True)
+        w = brueecke.einstellung(nummer).get("webinar")
+        self.webinar: dict | None = w if isinstance(w, dict) else None      # gilt, bis der Raum leer ist
+        self.saal: Saal | None = None
         self.teilnehmer: dict[str, Teilnehmer] = {}
         self.vorne: str | None = None
         self.beginn = time.time()
@@ -625,9 +736,10 @@ class Raum:
                 f.write(json.dumps(z, ensure_ascii=False) + "\n")
 
     # ---- Teilnehmer
-    def aufnehmen(self, t: Teilnehmer) -> None:
+    def _ton_sip(self, t: Teilnehmer) -> list:
+        """RTP herein bis zum tee; Liste, in der neue_pad weitere Elemente ablegt"""
         a = t.wahl["audio"]
-        depay, dec, enc, pay, rate = AUDIO[a["codec"]]
+        depay, dec, _enc, _pay, _rate = AUDIO[a["codec"]]
         # Ton herein: udpsrc -> Puffer -> nach Payload-Typ getrennt (Ton, DTMF, Rest verworfen) -> 16 kHz -> tee
         src = mk("udpsrc", f"asrc_{t.id}", caps=Gst.Caps.from_string("application/x-rtp,media=audio,clock-rate=8000"))
         src.set_property("socket", t.asock)
@@ -667,8 +779,25 @@ class Raum:
         demux.connect("pad-added", neues_pad)
         t.atee = ton[-1]
         t.ain = [src, jb, demux, *ton, *dtmf]
+        return rest
+
+    def aufnehmen(self, t: Teilnehmer) -> None:
+        if self.webinar and self.saal is None and t.rolle != "saal":
+            self.saal = Saal(self)
+            self.aufnehmen(self.saal)
+        a = t.wahl["audio"]
+        rest: list = []
+        if t.rolle == "saal":
+            pass
+        elif t.web:
+            t.asrc = mk("appsrc", caps=Gst.Caps.from_string(ROH16), is_live=True, format="time")
+            t.ain = kette(self.pipe, [t.asrc, mk("audioconvert"), mk("level", f"lvl_{t.id}", interval=100 * Gst.MSECOND, post_messages=True),
+                                      mk("tee", f"atee_{t.id}", allow_not_linked=True)])
+            t.atee = t.ain[-1]
+        else:
+            rest = self._ton_sip(t)
         t._rest = rest
-        if ABSCHRIFT_DIENST:
+        if ABSCHRIFT_DIENST and t.atee is not None:
             senke = mk("appsink", emit_signals=True, sync=False, async_=False, drop=True, max_buffers=50)
             t.sprache = Sprache(self, t)
 
@@ -685,57 +814,73 @@ class Raum:
         t.mix = mk("audiomixer", f"mix_{t.id}", ignore_inactive_pads=True, latency=40 * Gst.MSECOND,
                    output_buffer_duration=20 * Gst.MSECOND, start_time_selection="first")
         stille = kette(self.pipe, [mk("audiotestsrc", is_live=True, wave="silence", samplesperbuffer=320), caps(ROH16)])
-        hinaus = kette(self.pipe, [t.mix, caps(ROH16), mk("audioconvert"), mk("audioresample"),
-                                   caps(f"audio/x-raw,format=S16LE,rate={rate},channels=1"), mk(enc),
-                                   mk(pay, pt=a["pt"], min_ptime=20 * Gst.MSECOND, max_ptime=20 * Gst.MSECOND),
-                                   mk("udpsink", f"asink_{t.id}", host=a["ip"], port=a["port"], sync=False, async_=False)])
-        hinaus[-1].set_property("socket", t.asock)
-        hinaus[-1].set_property("close-socket", False)
+        if a["codec"] == "Browser":
+            hinaus = kette(self.pipe, [t.mix, caps(ROH16), senke_web(lambda d, _s: t.ton_hinaus(d))])
+        else:
+            _depay, _dec, enc, pay, rate = AUDIO[a["codec"]]
+            hinaus = kette(self.pipe, [t.mix, caps(ROH16), mk("audioconvert"), mk("audioresample"),
+                                       caps(f"audio/x-raw,format=S16LE,rate={rate},channels=1"), mk(enc),
+                                       mk(pay, pt=a["pt"], min_ptime=20 * Gst.MSECOND, max_ptime=20 * Gst.MSECOND),
+                                       mk("udpsink", f"asink_{t.id}", host=a["ip"], port=a["port"], sync=False, async_=False)])
+            hinaus[-1].set_property("socket", t.asock)
+            hinaus[-1].set_property("close-socket", False)
         stille[-1].link(t.mix)
         t.aout = [*stille, *hinaus]
         # Bild herein und Platzhalter mit Namen
         if t.video:
             v = t.wahl["video"]
             hevc = v.get("codec") == "H265"
-            vsrc = mk("udpsrc", f"vsrc_{t.id}", caps=Gst.Caps.from_string(
-                f"application/x-rtp,media=video,clock-rate=90000,encoding-name={'H265' if hevc else 'H264'},payload={v['pt']}"))
-            vsrc.set_property("socket", t.vsock)
-            vsrc.set_property("close-socket", False)
+            if t.web:
+                t.vsrc = mk("appsrc", caps=Gst.Caps.from_string("video/x-h264,stream-format=byte-stream,alignment=au"),
+                            is_live=True, do_timestamp=True, format="time", max_bytes=4_000_000)
+                herein = [t.vsrc, mk("queue", leaky="downstream", max_size_buffers=30, max_size_time=0, max_size_bytes=0)]
+            else:
+                vsrc = mk("udpsrc", f"vsrc_{t.id}", caps=Gst.Caps.from_string(
+                    f"application/x-rtp,media=video,clock-rate=90000,encoding-name={'H265' if hevc else 'H264'},payload={v['pt']}"))
+                vsrc.set_property("socket", t.vsock)
+                vsrc.set_property("close-socket", False)
+                herein = [vsrc, mk("rtpjitterbuffer", latency=120, drop_on_latency=True), mk("rtph265depay" if hevc else "rtph264depay")]
             t.ovl = mk("textoverlay", text=t.name, valignment="bottom", halignment="left", font_desc="Sans Bold 20",
                        shaded_background=True)
-            t.vin = kette(self.pipe, [vsrc, mk("rtpjitterbuffer", latency=120, drop_on_latency=True), mk("rtph265depay" if hevc else "rtph264depay"),
-                                      mk("h265parse" if hevc else "h264parse"),
-                                      mk("avdec_h265" if hevc else "avdec_h264", max_threads=2), mk("videoconvert"), t.ovl,
+            dekoder = mk("avdec_h265" if hevc else "avdec_h264", max_threads=2)
+            t.vin = kette(self.pipe, [*herein, mk("h265parse" if hevc else "h264parse"), dekoder, mk("videoconvert"), t.ovl,
                                       mk("tee", f"btee_{t.id}", allow_not_linked=True)])
-            dec_src = t.vin[4].get_static_pad("src")
+            dec_src = dekoder.get_static_pad("src")
 
             def erstes(_p, _i):
-                if not t.bild_da:
+                if not t.bild_da and t.kamera:
                     t.bild_da = True
                     GLib.idle_add(self.anordnen, True)
                 return Gst.PadProbeReturn.OK
             dec_src.add_probe(Gst.PadProbeType.BUFFER, erstes)
             t.btee = t.vin[-1]
-        t.platz = kette(self.pipe, [mk("videotestsrc", is_live=True, pattern="solid-color", foreground_color=0xff2b2f36),
-                                    caps("video/x-raw,width=640,height=360,framerate=5/1"),
-                                    mk("textoverlay", text=t.name, valignment="center", halignment="center", font_desc="Sans 30"),
-                                    mk("tee", f"ptee_{t.id}", allow_not_linked=True)])
-        t.ptee = t.platz[-1]
+        if t.rolle != "saal":
+            t.platz = kette(self.pipe, [mk("videotestsrc", is_live=True, pattern="solid-color", foreground_color=0xff2b2f36),
+                                        caps("video/x-raw,width=640,height=360,framerate=5/1"),
+                                        mk("textoverlay", text=t.name, valignment="center", halignment="center", font_desc="Sans 30"),
+                                        mk("tee", f"ptee_{t.id}", allow_not_linked=True)])
+            t.ptee = t.platz[-1]
         # Bild hinaus: eigene Sicht (schwarzer Hintergrund treibt den Takt, Kacheln der anderen darüber), eigener Kodierer
-        if t.video:
-            v = t.wahl["video"]
+        if t.sieht:
+            v = t.wahl["video"] or {}
             t.comp = mk("compositor", f"comp_{t.id}", background="black", ignore_inactive_pads=True, latency=50 * Gst.MSECOND,
                         start_time_selection="first")
             hinten = kette(self.pipe, [mk("videotestsrc", is_live=True, pattern="black"),
                                        caps(f"video/x-raw,width={BREITE},height={HOEHE},framerate={BILDER}/1")])
-            vsink = mk("udpsink", f"vsink_{t.id}", host=v["ip"], port=v["port"], sync=False, async_=False)
-            vsink.set_property("socket", t.vsock)
-            vsink.set_property("close-socket", False)
             hevc = v.get("codec") == "H265"
+            browser = a["codec"] == "Browser"
+            if browser:
+                vsink = senke_web(lambda d, s: t.bild_hinaus(d, s))
+            else:
+                vsink = mk("udpsink", f"vsink_{t.id}", host=v["ip"], port=v["port"], sync=False, async_=False)
+                vsink.set_property("socket", t.vsock)
+                vsink.set_property("close-socket", False)
             kodierer = encoder(f"enc_{t.id}", v.get("codec", "H264"))
             t.hinweis = mk("textoverlay", text="", silent=True, valignment="top", halignment="center", font_desc="Sans Bold 22",
                            shaded_background=True)
-            if hevc:
+            if browser:
+                packer = [mk("h264parse", config_interval=-1), caps(H264_CAPS)]
+            elif hevc:
                 packer = [mk("h265parse", config_interval=-1), caps(H265_CAPS),
                           mk("queue", leaky="downstream", max_size_buffers=60, max_size_time=0, max_size_bytes=0),
                           mk("rtph265pay", pt=v["pt"], config_interval=-1, mtu=1200, aggregate_mode="zero-latency")]
@@ -887,8 +1032,27 @@ class Raum:
             return False
         GLib.timeout_add(350, aus)
 
+    def rede(self, t: Teilnehmer, an: bool) -> None:
+        """Zuhörer am Telefon oder in der App das Wort geben oder entziehen (Browser: Bruecke.web_rede)"""
+        if t.redet == an or t.wartet:
+            return
+        t.redet = an
+        for o in self.teilnehmer.values():
+            if o is t or o.wartet:
+                continue
+            if an:
+                self._mischen(t, o)
+            elif t.id in o.mischungen:
+                tp, q, mp = o.mischungen.pop(t.id)
+                o.mix.release_request_pad(mp)
+                tee_trennen(self.pipe, t.atee, tp, [q])
+        self._zweige_starten()
+        log(f"Raum {self.nummer}: {t.name} {'hat das Wort' if an else 'ist wieder stumm'}")
+
     def _mischen(self, von: Teilnehmer, zu: Teilnehmer) -> None:
         """Stimme von 'von' in die Mischung von 'zu'"""
+        if not von.redet or von.atee is None or von.id in zu.mischungen:
+            return
         q = mk("queue", leaky="downstream", max_size_time=200 * Gst.MSECOND, max_size_buffers=0, max_size_bytes=0)
         self.pipe.add(q)
         tp = von.atee.request_pad_simple("src_%u")
@@ -899,7 +1063,7 @@ class Raum:
 
     def _zeigen(self, von: Teilnehmer, zu: Teilnehmer) -> None:
         """Bild und Platzhalter von 'von' in die Sicht von 'zu'"""
-        if zu.comp is None:
+        if zu.comp is None or (von is not zu and von.rolle != "praesentator"):
             return
         zweig = {}
         for art, tee, z in (("bild", von.btee, 2), ("platz", von.ptee, 1)):
@@ -963,9 +1127,15 @@ class Raum:
         GLib.timeout_add(2000, lambda: (t.schliessen(), False)[1])
         log(f"Raum {self.nummer}: {t.name} gegangen, {len(self.teilnehmer)} bleiben")
         self._hinweise()
-        if self.teilnehmer:
+        if t is self.saal:
+            self.saal = None
+        if self.webinar and t.rolle == "praesentator" and not any(o.rolle == "praesentator" for o in self.teilnehmer.values()):
+            self.bruecke.wort_entziehen(self)          # ohne Präsentator spricht niemand
+        if any(o is not self.saal for o in self.teilnehmer.values()):
             self.anordnen(True)
-        else:
+        elif self.saal is not None:
+            self.entfernen(self.saal)
+        elif not self.teilnehmer and self.bruecke.raeume.get(self.nummer) is self:
             self.schliessen()
 
     def schliessen(self) -> None:
@@ -991,7 +1161,7 @@ class Raum:
         alle = list(self.teilnehmer.values())             # Reihenfolge des Eintritts
         for sicht in alle:
             if sicht.comp is not None:
-                self._anordnen(sicht, [t for t in alle if t is not sicht and not t.wartet and not sicht.wartet] or [sicht], immer)
+                self._anordnen(sicht, [t for t in alle if t is not sicht and t.rolle == "praesentator" and not t.wartet and not sicht.wartet] or [sicht], immer)
         return False
 
     def _anordnen(self, sicht: Teilnehmer, alle: list[Teilnehmer], immer: bool) -> None:
@@ -1056,7 +1226,7 @@ class Raum:
             if t.wartet and jetzt - t.seit > WARTEN_HOECHSTENS:
                 log(f"Raum {self.nummer}: {t.name} wartete {WARTEN_HOECHSTENS // 60} min, beendet")
                 self.bruecke.beenden(t)
-            elif not ruhig and jetzt - t.zuletzt_ton > 120:
+            elif not ruhig and not t.web and jetzt - t.zuletzt_ton > 120:
                 log(f"Raum {self.nummer}: von {t.name} kommt seit 120 s kein Ton, beendet")
                 self.bruecke.beenden(t)
         self.anordnen()
@@ -1092,7 +1262,7 @@ class Raum:
         t.dtmf.append((nummer, jetzt))
         del t.dtmf[:-2]
         if len(t.dtmf) == 2 and t.dtmf[0][0] == 10 and jetzt - t.dtmf[0][1] < 3:
-            if t.wartet:
+            if t.wartet or t.rolle != "praesentator":
                 return
             if nummer == 2 and t.intern:
                 self.hereinlassen()
@@ -1113,9 +1283,10 @@ class Raum:
         jetzt = time.time()
         return {"nummer": self.nummer, "protokoll": self.protokoll, "protokoll_wunsch": self.protokoll_wunsch, "seit": self.beginn, "vorne": self.vorne, "datei": self.datei.name,
                 "teilnehmer": [{"id": t.id, "name": t.name, "nummer": t.nummer, "video": t.video, "bild": t.bild_da, "wartet": t.wartet, "intern": t.intern,
-                                "codec": t.wahl["audio"]["codec"], "spricht": jetzt - t.zuletzt_gesprochen < 1.0,
+                                "rolle": t.rolle, "redet": t.redet, "browser": t.web is not None, "codec": t.wahl["audio"]["codec"], "spricht": jetzt - t.zuletzt_gesprochen < 1.0,
                                 "sichtbar": any(k == t.id for o in self.teilnehmer.values() for k, _r, _b in o.sichtbar), "seit": t.seit}
-                               for t in self.teilnehmer.values()],
+                               for t in self.teilnehmer.values() if t is not self.saal],
+                "webinar": self.webinar is not None, "zuhoerer_browser": sum(v.rolle == "zuhoerer" for v in self.bruecke.web.alle(self.nummer)),
                 "abschrift": self.zeilen[-30:]}
 
 
@@ -1131,11 +1302,113 @@ class Bruecke:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("0.0.0.0", SIP_PORT))
         GLib.io_add_watch(self.sock.fileno(), GLib.IO_IN, self._lesen)
+        self.web_stand: dict[str, str] = {}
+        self.web = webinar.Dienst(self, lambda fn: GLib.idle_add(lambda: (fn(), False)[1]), WEB_PORT, WEB_HOECHSTENS, log)
+        GLib.timeout_add(1000, self._web_takt)
         log(f"SIP auf {MEINE_IP}:{SIP_PORT}, Kodierer {KODIERER}{' mit H.265' if H265_HW else ''}, {kerne()} Kerne, höchstens {MAX_KACHELN} Kacheln, "
             f"Abschrift {'an' if ABSCHRIFT_DIENST else 'aus'}")
 
     def einstellung(self, nummer: str) -> dict:
         return self.einstellungen.get(nummer) or {}
+
+    # ---- Webinar im Browser (Aufrufe aus webinar.Dienst, immer im Hauptfaden)
+    def web_kommt(self, v: "webinar.Verbindung") -> None:
+        if v.zu:
+            return
+        self.web_stand.pop(v.nummer, None)
+        if v.rolle == "praesentator":
+            self._web_teilnehmer(v)
+        else:
+            raum = self.raeume.get(v.nummer)
+            if raum is not None and raum.saal is not None:
+                raum.schluesselbild(raum.saal)
+
+    def _web_teilnehmer(self, v: "webinar.Verbindung") -> None:
+        raum = self.raeume.get(v.nummer)
+        if raum is not None and len(raum.teilnehmer) >= MAX_TEILNEHMER:
+            v.schliessen("voll")
+            return
+        try:
+            if raum is None:
+                raum = self.raeume[v.nummer] = Raum(v.nummer, self)
+            t = WebTeilnehmer(raum, v)
+            raum.aufnehmen(t)
+            v.t = t
+        except Exception as e:  # noqa: BLE001
+            log(f"Raum {v.nummer}: Browser nicht aufgenommen: {type(e).__name__}: {e}")
+            v.schliessen("fehler")
+
+    def web_geht(self, v: "webinar.Verbindung") -> None:
+        t, v.t = v.t, None
+        if t is not None:
+            t.raum.entfernen(t)
+
+    def web_kamera(self, v: "webinar.Verbindung", an: bool) -> None:
+        t = v.t
+        if t is not None and t.kamera != an:
+            t.kamera, t.pfu = an, 0
+            if not an:
+                t.bild_da = False
+            t.raum.anordnen(True)
+
+    def web_rede(self, nummer: str, wer: str, an: bool) -> None:
+        """wer = Kennung eines Browsers (w…) oder eines Teilnehmers am Telefon"""
+        raum = self.raeume.get(nummer)
+        if raum is None or not raum.webinar:
+            return
+        v = next((x for x in self.web.alle(nummer) if x.id == wer and x.rolle == "zuhoerer" and not x.zu), None)
+        if v is not None:
+            v.hand = False
+            if an and v.t is None:
+                self._web_teilnehmer(v)
+            elif not an:
+                self.web_geht(v)
+            v.json(typ="rede", an=v.t is not None)
+            return
+        t = raum.teilnehmer.get(wer)
+        if t is not None and t.rolle == "zuhoerer" and not t.web:
+            raum.rede(t, an)
+
+    def wort_entziehen(self, raum: Raum) -> None:
+        for t in list(raum.teilnehmer.values()):
+            if t.rolle == "zuhoerer" and t.redet:
+                self.web_rede(raum.nummer, t.web.id if t.web else t.id, False)
+
+    def web_pruefen(self) -> None:
+        """Nach neuen Einstellungen: Browser, deren Link nicht mehr gilt, hinaus"""
+        for nr in list(self.web.verbindungen):
+            for v in self.web.alle(nr):
+                w = self.web.finden(v.code)
+                if w is None or w[:2] != (v.nummer, v.rolle):
+                    v.schliessen("code")
+
+    def _web_takt(self) -> bool:
+        """Jede Sekunde: Stand an die Browser, wenn er sich geändert hat; Schlüsselbild für alle, die darauf warten"""
+        for nr in list(self.web.verbindungen):
+            vs = self.web.alle(nr)
+            raum = self.raeume.get(nr)
+            if not vs:
+                self.web_stand.pop(nr, None)
+                if raum is None:
+                    self.web.chat_leeren(nr)
+                continue
+            laeuft = raum is not None and raum.saal is not None and any(t.rolle == "praesentator" for t in raum.teilnehmer.values())
+            tel = [t for t in raum.teilnehmer.values() if t.web is None and t is not raum.saal and not t.wartet] if raum else []
+            zuhoerer = [{"id": v.id, "name": v.name, "hand": v.hand, "redet": v.t is not None} for v in vs if v.rolle == "zuhoerer"]
+            zuhoerer += [{"id": t.id, "name": t.name, "hand": False, "redet": t.redet} for t in tel if t.rolle == "zuhoerer"]
+            stand = {"typ": "stand", "laeuft": laeuft, "anzahl": len(zuhoerer),
+                     "praesentatoren": [v.name for v in vs if v.rolle == "praesentator"] + [t.name for t in tel if t.rolle == "praesentator"]}
+            alles = json.dumps([stand, zuhoerer])
+            if alles != self.web_stand.get(nr):
+                self.web_stand[nr] = alles
+                for v in vs:
+                    v.json(**stand, **({"zuhoerer": zuhoerer} if v.rolle == "praesentator" else {}))
+            if laeuft and any(v.rolle == "zuhoerer" and v.warte_schluessel for v in vs):
+                raum.schluesselbild(raum.saal)
+            for v in vs:
+                if v.rolle == "praesentator" and v.t is not None and v.warte_schluessel:
+                    v.t.raum.schluesselbild(v.t)
+        return True
 
     def senden(self, text: str, ziel: tuple[str, int]) -> None:
         try:
@@ -1336,12 +1609,17 @@ class Bruecke:
 
     def bild_anfordern(self, t: Teilnehmer) -> None:
         """Schlüsselbild beim Teilnehmer anfordern (Cisco/Webex/Apps verstehen SIP-INFO, RTCP-PLI reicht dort nicht)"""
-        if t.bestaetigt:
+        if t.web:
+            t.web.json(typ="schluesselbild")
+        elif t.bestaetigt:
             self.anfrage(t, "INFO", '<?xml version="1.0" encoding="utf-8" ?><media_control><vc_primitive><to_encoder>'
                                     "<picture_fast_update/></to_encoder></vc_primitive></media_control>",
                          "application/media_control+xml")
 
     def beenden(self, t: Teilnehmer) -> None:
+        if t.web:
+            t.web.schliessen("beendet")
+            return
         if t.callid in self.dialoge:
             self.anfrage(t, "BYE")
             self._weg(t)
@@ -1439,7 +1717,7 @@ class Api(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._erlaubt():
             return
-        m = re.fullmatch(r"/raum/([0-9]{2,8})/(vorne|auflegen|hereinlassen|protokoll)", self.path)
+        m = re.fullmatch(r"/raum/([0-9]{2,8})/(vorne|auflegen|hereinlassen|protokoll|rede)", self.path)
         try:
             laenge = int(self.headers.get("Content-Length") or 0)
             b = json.loads(self.rfile.read(min(laenge, 4000000 if self.path.endswith("/protokoll") else 100000)) or b"{}")
@@ -1450,6 +1728,7 @@ class Api(BaseHTTPRequestHandler):
                 self.bruecke.einstellungen = {str(k): v for k, v in b.items() if isinstance(v, dict)}
                 for r in self.bruecke.raeume.values():
                     r.warteraum = self.bruecke.einstellung(r.nummer).get("warteraum", True)
+                self.bruecke.web_pruefen()
             im_hauptfaden(setzen)
             self._json(200, {"ok": True})
             return
@@ -1468,6 +1747,12 @@ class Api(BaseHTTPRequestHandler):
                 return raum.protokoll_setzen(bool(b.get("an")), base64.b64decode(b.get("ansage") or ""))
             if was == "hereinlassen":
                 return "" if raum.hereinlassen(tid) else "Niemand wartet."
+            if was == "rede":
+                t = raum.teilnehmer.get(tid or "")
+                if t is None or t.rolle != "zuhoerer":
+                    return "Teilnehmer nicht gefunden."
+                self.bruecke.web_rede(nr, t.web.id if t.web else t.id, bool(b.get("an")))
+                return ""
             if was == "vorne":
                 if tid is not None and tid not in raum.teilnehmer:
                     return "Teilnehmer nicht gefunden."

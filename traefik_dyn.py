@@ -117,13 +117,15 @@ def erzeugen(netz, verwaltung_netze, extern, zertifikat):
     # nur ACME und die Umleitung). /auth/ (Anmeldung) mit der strengen Ratenbegrenzung.
     basis = {
         "telrise-app": ("PathPrefix(`/client/v1/`)", 100, ["telrise-rate", "telrise-kopf"], ["telrise-rate", "telrise-kopf"]),
+        # Webinar im Browser: WebSocket gleich zur Videobrücke (konferenz/webinar.py), telrise (waitress) kann keine
+        "telrise-webinar": ("Path(`/client/v1/webinar/ws`)", 150, ["telrise-rate"], ["telrise-rate"]),
         "telrise-anmeldung": ("PathPrefix(`/auth/`)", 50, kette("telrise-rate", extern), kette("telrise-rate", False)),
         "telrise": ("PathPrefix(`/`)", 1, kette("telrise-rate-web", extern), kette("telrise-rate-web", False)),
     }
     routers = {"telrise-acme": {"rule": "PathPrefix(`/.well-known/acme-challenge/`)", "priority": 200,
                             "entryPoints": ["web"], "service": "telrise-acme"}}
     for name, (regel, prio, mw_tls, mw_web) in basis.items():
-        r = {"rule": regel, "priority": prio, "service": "telrise"}
+        r = {"rule": regel, "priority": prio, "service": "telrise-webinar" if name == "telrise-webinar" else "telrise"}
         # HTTPS immer (Traefiks eigenes Zertifikat, solange keins da ist)
         routers[name + "-tls"] = dict(r, middlewares=mw_tls, entryPoints=["websecure"], tls={})
         if not zertifikat:
@@ -137,6 +139,7 @@ def erzeugen(netz, verwaltung_netze, extern, zertifikat):
         "middlewares": mw,
         "services": {
             "telrise": {"loadBalancer": {"servers": [{"url": web}]}},
+            "telrise-webinar": {"loadBalancer": {"servers": [{"url": f"http://{netz}.16:8098"}]}},
             "telrise-acme": {"loadBalancer": {"servers": [{"url": acme}]}},
         },
     }

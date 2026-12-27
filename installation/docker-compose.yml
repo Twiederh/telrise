@@ -203,6 +203,10 @@ services:
       API_ERLAUBT: ${NETZ}.11                # nur telrise
       WHISPER_URL: ${WHISPER_URL:-}
       KODIERER: ${KONFERENZ_KODIERER:-auto}
+    ports:
+      # Webinar über den Proxy: wg leitet ${WG_NETZ}.1:8098 hierher. Nur auf 127.0.0.1, wie 8091 bei web: Ohne Veröffentlichung
+      # verwirft Docker die umgeleiteten Pakete.
+      - "127.0.0.1:8098:8098"
     volumes:
       - konferenz:/data
     networks:
@@ -341,6 +345,7 @@ services:
       STANDORTE: ${STANDORTE:-}
       WG_NETZ: ${WG_NETZ:-10.99.0}
       WG_WEB_ZIEL: ${NETZ}.11:8091          # telrise für Standort-Proxys durch den Tunnel (DNAT von ${WG_NETZ}.1:8091)
+      WG_KONFERENZ_ZIEL: ${NETZ}.16:8098    # Videobrücke: Webinar im Browser über den Proxy (${WG_NETZ}.1:8098)
       TZ: Europe/Berlin
     volumes:
       - softphone:/data/push

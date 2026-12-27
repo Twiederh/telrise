@@ -67,6 +67,17 @@
         <div class="row">${feld("basis", "Suchbasis", A.basis, 'class="mono" placeholder="OU=Benutzer,DC=example,DC=com"')}
           ${feld("gruppe", "Nur Mitglieder der Gruppe", A.gruppe, 'placeholder="alle Benutzer unter der Suchbasis"')}</div>
         <div class="row">${wahl("feld", "Telefonnummer steht im Feld", [["telephoneNumber", "telephoneNumber (Rufnummer)"], ["ipPhone", "ipPhone (IP-Telefon)"]], A.feld)}<div></div></div>
+        <label class="check"><input type="checkbox" name="anmelden" ${A.anmelden ? "checked" : ""}> Anmeldung mit dem AD-Kennwort einschalten</label>
+        <div class="hint">Benutzer melden sich mit ihrem Windows-Benutzernamen und Kennwort an. Das geht nur aus dem eigenen Netz und nur über
+          HTTPS. Nach drei falschen Kennwörtern fragt Telrise das AD 30 Minuten lang nicht mehr, damit es das Konto nicht sperrt.</div>
+        <label>Administratoren sind in diesen AD-Gruppen (eine je Zeile, auch verschachtelt)</label>
+        <textarea name="admin_gruppen" rows="3" style="width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
+          placeholder="Telrise-Admins">${esc(A.admin_gruppen.join("\n"))}</textarea>
+        <div class="hint">Name der Gruppe oder vollständiger DN. Mitglieder verwalten Telrise, auch ohne E-Mail-Adresse und Telefonnummer; alle
+          anderen sehen nur „Mein Telefon“. Sind Gruppen eingetragen, gelten sie auch bei Pocket ID, die Gruppe dort zählt dann nicht.
+          Änderungen im AD wirken spätestens nach einer Stunde.</div>
+        ${A.admin_gruppen.length ? `<div>Administratoren im AD: <b>${A.admins.anzahl}</b></div>` : ""}
+        ${A.admins.fehler ? `<div class="msg bad">${esc(A.admins.fehler)}</div>` : ""}
         <details ${A.ca ? "open" : ""}><summary>Eigene Zertifizierungsstelle</summary>
           <label>Zertifikat der Stelle (PEM), wenn das AD kein öffentlich gültiges Zertifikat hat</label>
           <textarea name="ca" rows="5" class="mono" style="width:100%;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
@@ -200,7 +211,7 @@
     await mit(b, async () => {
       if (a === "ad-testen") {
         const j = await senden("ad/pruefen", "POST", werte(kAd.querySelector("form")));
-        meldung(kAd, !!j.ok, j.ok ? j.text : j.error || "Fehler");
+        meldung(kAd, !!j.ok, j.ok ? j.text + (j.admins == null ? "" : ` Administratoren: ${j.admins}.`) : j.error || "Fehler");
       } else if (a === "ad-vorschau") {
         if (!await adSpeichern()) return;
         meldung(kAd, true, "Gespeichert. Die Vorschau wird gelesen …");

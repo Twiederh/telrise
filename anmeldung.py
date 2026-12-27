@@ -3,7 +3,7 @@ anmeldung.py - Benutzer aus dem AD und Anmeldung über Pocket ID (nur ohne CME):
 
 DB-Dokumente „anmeldung-oidc“ und „anmeldung-ad“; Client-Secret und Kennwort des Lesekontos stehen dort verschlüsselt
 (geheim.Geheim, Schlüssel wie bei den Leitungen), die API liefert nur „gesetzt“. Ein leeres Feld lässt sie unverändert.
-Den Abgleich macht adsync.py, die Anmeldung auth.py (zulassung() sagt, wer hinein darf).
+Den Abgleich macht adsync.py, die Anmeldung mit dem AD-Kennwort ad_anmeldung.py, die Anmeldung auth.py (zulassung() sagt, wer hinein darf).
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ BASE = Path(__file__).resolve().parent
 DOK_OIDC, DOK_AD, DOK_STAND = "anmeldung-oidc", "anmeldung-ad", "anmeldung-ad-stand"
 OIDC_STANDARD = {"an": False, "issuer": "", "client_id": "", "label": "Pocket ID", "admin_gruppe": "telrise-admins", "gruppe": ""}
 AD_STANDARD = {"an": False, "server": [], "tls": "ldaps", "ca": "", "konto": "", "basis": "", "gruppe": "",
-               "feld": "telephoneNumber"}
+               "feld": "telephoneNumber", "anmelden": False, "admin_gruppen": []}
 FELDER = ("telephoneNumber", "ipPhone")
 PORTS = {"ldaps": 636, "starttls": 389}
 TAKT = 3600                             # Abstand der selbsttätigen Abgleiche in Sekunden
@@ -145,6 +145,8 @@ class Einstellungen:
         neu = {"an": b.get("an") is True, "server": _server(b.get("server")), "tls": b.get("tls") or "ldaps",
                "ca": _ca(b.get("ca")), "konto": _text(b, "konto", "Lesekonto"), "basis": _text(b, "basis", "Suchbasis"),
                "gruppe": _text(b, "gruppe", "Gruppe"), "feld": b.get("feld") or FELDER[0], "frei": alt["frei"]}
+        import ad_anmeldung
+        neu["anmelden"], neu["admin_gruppen"] = b.get("anmelden") is True, ad_anmeldung.gruppen(b.get("admin_gruppen"))
         if neu["tls"] not in PORTS:
             raise AnmeldungFehler("Verschlüsselung: LDAPS oder StartTLS.")
         if neu["feld"] not in FELDER:
@@ -161,6 +163,8 @@ class Einstellungen:
         w = self.ad_werte(b)
         if w["an"]:
             ad_vollstaendig(w)
+        elif w["anmelden"]:
+            raise AnmeldungFehler("Für die Anmeldung mit dem AD-Kennwort bitte auch den Abgleich einschalten.")
         with _SCHREIBEN:
             alt = self.db.get(DOK_AD, {})
             neu = {k: w[k] for k in AD_STANDARD}
@@ -273,9 +277,11 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
     """Routen, Seite und Stundentakt. Nur im Einmal-/Eigen-Modus (Installation), sonst gibt es nichts davon."""
     if not (app.config.get("AUTH") or {}).get("einmal"):
         return
+    import ad_anmeldung
     import adsync
     import portal
     e = Einstellungen(cfgdir)
+    ad = ad_anmeldung.AdAnmeldung(e)
     abgleich = adsync.Abgleich(app, e, an.daten)
     app.config["ANMELDUNG"] = e
 
@@ -321,7 +327,9 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
         return jsonify(ok=True, text="Pocket ID antwortet, die Adresse stimmt. Client-ID und Secret prüft erst eine Anmeldung.")
 
     def ad_antwort():
-        return jsonify(ok=True, **e.ad(), stand=e.db.get(DOK_STAND, {}))
+        a = e.db.get(ad_anmeldung.DOK_ADMINS, {})
+        return jsonify(ok=True, **e.ad(), stand=e.db.get(DOK_STAND, {}),
+                       admins={"anzahl": len(a.get("guids") or []), "ts": a.get("ts", 0), "fehler": a.get("fehler", "")})
 
     @app.get("/api/anmeldung/ad")
     def anmeldung_ad_lesen():
@@ -329,7 +337,10 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
 
     @app.put("/api/anmeldung/ad")
     def anmeldung_ad_schreiben():
+        vorher = ad.entscheidet()
         e.ad_schreiben(b())
+        if ad.entscheidet() or vorher:
+            ad.admins_holen()                   # ein Fehler steht in der Antwort, gespeichert ist trotzdem
         return ad_antwort()
 
     @app.post("/api/anmeldung/ad/pruefen")
@@ -337,7 +348,8 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
         w = e.ad_werte(b())
         ad_vollstaendig(w)
         g = adsync.lesen(w)
-        return jsonify(ok=True, text=f"Verbindung steht: {len(g.personen)} Benutzer mit E-Mail-Adresse, "
+        n = len(ad_anmeldung.admins_lesen(w))
+        return jsonify(ok=True, admins=n if w["admin_gruppen"] else None, text=f"Verbindung steht: {len(g.personen)} Benutzer mit E-Mail-Adresse, "
                                      f"{sum(1 for p in g.personen if p['nummer'])} davon mit Telefonnummer, "
                                      f"{len(g.uebersprungen)} übersprungen.")
 
@@ -347,7 +359,10 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
 
     @app.post("/api/anmeldung/ad/abgleich")
     def anmeldung_ad_abgleich():
-        return jsonify(ok=True, **abgleich.ausfuehren(str(b().get("kennung") or "")))
+        r = abgleich.ausfuehren(str(b().get("kennung") or ""))
+        if ad.entscheidet():
+            ad.admins_holen()
+        return jsonify(ok=True, **r)
 
     def eintrag(key: str, aendern) -> None:
         with portal.LOCK:
@@ -391,5 +406,12 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
                     pass                        # steht im Stand, die Karte zeigt ihn
                 except Exception as f:  # noqa: BLE001 – der Takt läuft weiter
                     print(f"AD-Abgleich: {type(f).__name__}", flush=True)
+                try:
+                    if not e.db_gesperrt():
+                        ad.takt(TAKT)
+                except AnmeldungFehler:
+                    pass                        # steht im Stand, die Karte zeigt ihn
+                except Exception as f:  # noqa: BLE001 – der Takt läuft weiter
+                    print(f"AD-Administratoren: {type(f).__name__}", flush=True)
                 time.sleep(60)
         threading.Thread(target=takt, name="ad-abgleich", daemon=True).start()

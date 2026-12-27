@@ -135,6 +135,14 @@ services:
       traefik.http.routers.telrise-rand-zeuge.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
       traefik.http.routers.telrise-rand-zeuge.middlewares: telrise-rand-rate
       traefik.http.routers.telrise-rand-zeuge.service: telrise-rand-zeuge
+      # Webinar im Browser: WebSocket durch den Tunnel gleich zur Videobrücke
+      traefik.http.services.telrise-rand-webinar.loadbalancer.server.port: "8082"
+      traefik.http.routers.telrise-rand-webinar.rule: Host(`${RAND_HOST}`) && Path(`/client/v1/webinar/ws`)
+      traefik.http.routers.telrise-rand-webinar.priority: "1000"
+      traefik.http.routers.telrise-rand-webinar.entrypoints: ${TRAEFIK_HTTPS:-https}
+      traefik.http.routers.telrise-rand-webinar.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.telrise-rand-webinar.middlewares: telrise-rand-rate
+      traefik.http.routers.telrise-rand-webinar.service: telrise-rand-webinar
       # Zertifikat der Zentrale per HTTP-01. Auch auf 443: Leitet Traefik :80 fest auf https um, folgt Let's Encrypt dorthin.
       traefik.http.routers.telrise-rand-acme.rule: Host(`${RAND_HOST}`) && PathPrefix(`/.well-known/acme-challenge/`)
       traefik.http.routers.telrise-rand-acme.entrypoints: ${TRAEFIK_HTTP:-http}

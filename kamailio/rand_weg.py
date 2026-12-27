@@ -6,7 +6,8 @@ Der Tunnel liegt im Host-Netz, und wg.sh leitet von Docker-Netzen nichts hinein 
 Prozesse mit einem Unix-Socket in einem gemeinsamen Volume:
   rand_weg.py aussen   im Netz von Traefik: TCP 8080 → Socket
                        und TCP 8081 → Socket des Dienstes zeuge (rand_zeuge.py)
-  rand_weg.py innen    im Host-Netz: Socket → <zentrale_wg_ip>:8091 (aus standort.json, Ziel sonst nirgends einstellbar)
+                       und TCP 8082 → Socket zur Videobrücke (Webinar im Browser)
+  rand_weg.py innen    im Host-Netz: Sockets → <zentrale_wg_ip>:8091 und :8098 (aus standort.json, Ziel sonst nirgends einstellbar)
 Reicht nur Bytes durch. X-Forwarded-For/-Proto setzt Traefik, was erlaubt ist, entscheidet telrise (TunnelWeg).
 """
 import asyncio
@@ -18,10 +19,13 @@ import sys
 
 SOCKET = os.environ.get("WEG_SOCKET", "/weg/rand.sock")
 ZEUGE = os.path.join(os.path.dirname(SOCKET), "zeuge.sock")
+WEBINAR = os.path.join(os.path.dirname(SOCKET), "webinar.sock")
 STANDORT = os.path.join(os.environ.get("WG_DATA", "/data/wg"), "standort.json")
 PORT = 8091                                  # standort_proxy.TUNNEL_WEB_PORT
+KONFERENZ_PORT = 8098                        # wie wg.sh
 AUSSEN_PORT = 8080
 ZEUGE_PORT = 8081
+WEBINAR_PORT = 8082
 
 
 def zentrale() -> str:
@@ -58,23 +62,27 @@ def weiter(verbinden):
 
 
 async def main(rolle: str) -> None:
-    zeuge = None
+    weitere = []
     if rolle == "innen":
-        if os.path.exists(SOCKET):
-            os.unlink(SOCKET)
+        for s in (SOCKET, WEBINAR):
+            if os.path.exists(s):
+                os.unlink(s)
         server = await asyncio.start_unix_server(weiter(lambda: asyncio.open_connection(zentrale(), PORT)), SOCKET)
         os.chmod(SOCKET, 0o600)
+        weitere.append(await asyncio.start_unix_server(weiter(lambda: asyncio.open_connection(zentrale(), KONFERENZ_PORT)), WEBINAR))
+        os.chmod(WEBINAR, 0o600)
     else:
         server = await asyncio.start_server(weiter(lambda: asyncio.open_unix_connection(SOCKET)), "0.0.0.0", AUSSEN_PORT)
-        zeuge = await asyncio.start_server(weiter(lambda: asyncio.open_unix_connection(ZEUGE)), "0.0.0.0", ZEUGE_PORT)
+        weitere.append(await asyncio.start_server(weiter(lambda: asyncio.open_unix_connection(ZEUGE)), "0.0.0.0", ZEUGE_PORT))
+        weitere.append(await asyncio.start_server(weiter(lambda: asyncio.open_unix_connection(WEBINAR)), "0.0.0.0", WEBINAR_PORT))
     print(f"rand_weg: {rolle} bereit", flush=True)
     ende = asyncio.Event()
     for s in (signal.SIGTERM, signal.SIGINT):     # als PID 1 sonst ohne Wirkung
         asyncio.get_running_loop().add_signal_handler(s, ende.set)
     await ende.wait()
     server.close()
-    if zeuge:
-        zeuge.close()
+    for s in weitere:
+        s.close()
 
 
 if __name__ == "__main__":

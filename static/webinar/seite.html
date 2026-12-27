@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Webinar</title>
+<style>
+  :root { color-scheme: light dark; --g: light-dark(#f4f5f7, #15171b); --f: light-dark(#fff, #20242a); --t: light-dark(#1b1f24, #e8eaed);
+    --l: light-dark(#d5d9df, #3a4048); --h: light-dark(#5b6470, #a0a8b3); --a: #1f6feb; }
+  * { box-sizing: border-box } [hidden] { display: none !important }
+  body { margin: 0; min-height: 100dvh; background: var(--g); color: var(--t); font: 16px/1.4 system-ui, sans-serif; display: flex; flex-direction: column }
+  header { padding: 10px 16px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap } h1 { font-size: 1.1rem; margin: 0 } .hint { color: var(--h); font-size: .9rem }
+  button { font: inherit; min-height: 42px; padding: 0 16px; border: 1px solid var(--l); border-radius: 8px; background: var(--f); color: var(--t); cursor: pointer }
+  button.an { background: var(--a); border-color: var(--a); color: #fff } button.klein { min-height: 32px; padding: 0 10px; font-size: .9rem } button.weg { color: #d1242f }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--a); outline-offset: 1px }
+  input { font: inherit; min-height: 42px; padding: 0 12px; border: 1px solid var(--l); border-radius: 8px; background: var(--f); color: var(--t); width: 100% }
+  #start { margin: auto; width: min(380px, 92vw); background: var(--f); border: 1px solid var(--l); border-radius: 12px; padding: 22px; display: grid; gap: 14px }
+  #raum { flex: 1; display: grid; grid-template-columns: 1fr 320px; gap: 12px; padding: 0 16px 16px; min-height: 0 }
+  #buehne { position: relative; background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 16/9; width: 100% }
+  #bild { width: 100%; height: 100%; object-fit: contain; display: block }
+  #hinweis { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: #fff; padding: 20px; font-size: 1.1rem }
+  #selbst { position: absolute; right: 10px; bottom: 10px; width: 20%; border-radius: 6px; transform: scaleX(-1) }
+  #knoepfe { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 12px }
+  aside { display: flex; flex-direction: column; gap: 12px; min-height: 0 } section { background: var(--f); border: 1px solid var(--l); border-radius: 10px; padding: 12px }
+  h2 { font-size: .95rem; margin: 0 0 8px } #chatkarte { flex: 1; display: flex; flex-direction: column; min-height: 220px }
+  #chat { flex: 1 1 0; overflow: auto; overflow-wrap: anywhere; min-height: 120px } #chat p { margin: 0 0 8px; white-space: pre-wrap }
+  #senden { display: flex; gap: 8px; margin-top: 8px } #leute { list-style: none; margin: 0; padding: 0; max-height: 30vh; overflow: auto }
+  #leute li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; overflow-wrap: anywhere }
+  @media (max-width: 860px) { #raum { grid-template-columns: 1fr } }
+</style>
+</head>
+<body>
+<header><h1 id="titel">Webinar</h1><span class="hint" id="info" role="status"></span></header>
+<form id="start">
+  <label><span id="t-name"></span><input id="name" maxlength="40" autocomplete="name"></label>
+  <button class="an" id="los"></button>
+  <div class="hint" id="meldung" role="alert"></div>
+</form>
+<main id="raum" hidden>
+  <div>
+    <div id="buehne"><canvas id="bild" width="1280" height="720"></canvas><div id="hinweis"></div><video id="selbst" muted playsinline hidden></video></div>
+    <div id="knoepfe"><button id="mikro" hidden></button><button id="kamera" hidden></button><button id="hand" hidden></button><button id="ende" class="weg"></button></div>
+  </div>
+  <aside>
+    <section id="leutekarte" hidden><h2 id="t-leute"></h2><ul id="leute"></ul></section>
+    <section id="chatkarte"><h2 id="t-chat"></h2><div id="chat" aria-live="polite"></div>
+      <form id="senden" hidden><input id="text" maxlength="1000" autocomplete="off"><button id="ab"></button></form></section>
+  </aside>
+</main>
+<script src="seite.js"></script>
+</body>
+</html>

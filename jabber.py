@@ -34,7 +34,7 @@ from praesenz import normal
 VERSION = "10.5.1"
 MODELL = "Cisco Unified Client Services Framework"      # daran erkennt Jabber sein Gerät
 ORDNER = ".uds"               # im Volume „cisco“ (Namen mit Punkt liefert der Dienst nie aus): cert.pem, key.pem
-AD_FEHLER_MAX, AD_FEHLER_S = 3, 1800  # verschiedene falsche AD-Kennwörter je Benutzer, danach fragt telrise das AD nicht mehr
+AD_FEHLER_MAX = 3  # wie ad_anmeldung.FEHLER_MAX: verschiedene falsche AD-Kennwörter je Benutzer, danach fragt telrise das AD nicht mehr
 AD_GUT_S, AD_NOTFALL_S = 600, 43200   # so lange gilt ein richtiges ohne neue Frage; so lange, wenn das AD nicht antwortet
 FEHLER_MAX, FEHLER_S = 20, 300        # verschiedene falsche Zugangsdaten je Adresse und Zeitraum
 _HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
@@ -202,9 +202,9 @@ def register(app, an) -> None:
     fehler: dict[str, dict[str, float]] = {}
     umgeleitet: dict[str, float] = {}            # Adresse -> seit wann zum aktiven Server geschickt
     sperre = threading.Lock()
-    ad_sperre = threading.Lock()                 # eine Frage an das AD zur Zeit: Jabber schickt mehrere Anfragen zugleich
+    import ad_anmeldung                          # Fehlversuche zählen gemeinsam mit der Weboberfläche
+    ad_sperre = ad_anmeldung.SPERRE              # eine Frage an das AD zur Zeit: Jabber schickt mehrere Anfragen zugleich
     ad_gut: dict[str, tuple[bytes, float]] = {}
-    ad_falsch: dict[str, dict[bytes, float]] = {}
     zuletzt: dict[str, str] = {}                 # Gerät -> Benutzername der letzten Anmeldung über die Anmeldeseite
     geheim = os.urandom(32)                      # Kennwörter merkt sich telrise nur als Prüfwert mit diesem Schlüssel
 
@@ -222,7 +222,7 @@ def register(app, an) -> None:
         einst = app.config.get("ANMELDUNG")
         if einst is None or not einst.ad()["an"]:
             return False
-        w = pruefwert(mail, kennwort)
+        w = ad_anmeldung.pruefwert(guid, kennwort)
         if not ad_sperre.acquire(timeout=7):
             return False
         try:
@@ -231,7 +231,7 @@ def register(app, an) -> None:
             bekannt = gut is not None and hmac.compare_digest(gut[0], w)
             if bekannt and jetzt - gut[1] < AD_GUT_S:
                 return True
-            falsch = ad_falsch[mail] = {k: t for k, t in ad_falsch.get(mail, {}).items() if jetzt - t < AD_FEHLER_S}
+            falsch = ad_anmeldung.falsche(guid)
             if w in falsch or len(falsch) >= AD_FEHLER_MAX:
                 return False
             import adsync

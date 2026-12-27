@@ -61,6 +61,7 @@ services:
     image: ${PROJEKT:-anlagetest}-konferenz
     container_name: !reset null
     profiles: !reset []
+    ports: !reset []
     environment:
       API_ERLAUBT: ${NETZ:-172.30.77}.20   # telrise läuft im Netzwerkraum von netz
   anlage-kamailio:

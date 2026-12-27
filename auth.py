@@ -337,6 +337,15 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
 
     # Installation ohne CME: Pocket ID nach den Einstellungen im Tab Anmeldung (anmeldung.py)
     pocketid = _PocketId(app, einmal_dir) if einmal else None
+    _ad: list = []
+
+    def ad():
+        """Anmeldung mit dem AD-Kennwort (ad_anmeldung.py), None ohne die Anmeldung der Installation"""
+        if einmal and not _ad:
+            import ad_anmeldung
+            import anmeldung
+            _ad.append(ad_anmeldung.AdAnmeldung(anmeldung.Einstellungen(einmal_dir)))
+        return _ad[0] if _ad else None
 
     def von_aussen() -> bool:
         import zugriff
@@ -369,6 +378,10 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                 return None             # das Passwort wurde seitdem geändert
         if u and "oidc" in u and (not pocketid or pocketid.grund(u)):
             return None
+        if u and "ad" in u:
+            return ad().aufloesen(u) if ad() else None
+        if u and "oidc" in u and ad().entscheidet():
+            return {**u, "admin": ad().rolle(u.get("email", ""))}   # AD-Gruppen gehen vor der Gruppe in Pocket ID
         return u
 
     def groups_of(info: dict) -> list[str]:
@@ -390,6 +403,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             u["admin"] = bool(u.get("admin")) or (u.get("provider") == "lokal" and "oidc" not in u)
             u.pop("oidc", None)
             u.pop("sub", None)
+            u.pop("ad", None)
             u["key"] = "" if u.get("provider") == "mcp" else (u.get("email") or u.get("name") or "").lower()
             return u
         if basic_ok():
@@ -518,7 +532,10 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
 
     @app.get("/api/auth/info")
     def auth_info():
-        return jsonify(enabled=enabled, local=bool(web_user),
+        ad_an = bool(einmal and not von_aussen() and ad().an())
+        fest = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
+        return jsonify(enabled=enabled, local=bool(web_user), ad=ad_an and ueber_https(),
+                       ad_url=f"{fest}/login" if ad_an and not ueber_https() and fest.startswith("https://") else "",
                        providers=[{"name": p["name"], "label": p["label"]} for p in providers]
                        + (pocketid.anbieter() if pocketid and not von_aussen() else []),
                        user=whoami(), passwort_setzen=bool(einmal and (current_user() or {}).get("einmal")))
@@ -527,12 +544,34 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
     def me():
         return jsonify(enabled=enabled, user=whoami())
 
+    def ad_login(name: str, kennwort: str, weiter):
+        from anmeldung import AnmeldungFehler
+        if not ueber_https():       # das Kennwort der Domäne nie unverschlüsselt
+            pause()
+            return jsonify(ok=False, error="Mit dem AD-Kennwort geht die Anmeldung nur über HTTPS."), 403
+        try:
+            u = ad().anmelden(name, kennwort)
+        except AnmeldungFehler as f:
+            print(f"Anmeldung über das AD nicht möglich: {f}", flush=True)
+            pause()
+            return jsonify(ok=False, error=str(f)), getattr(f, "status", 503)
+        if not u:
+            pause()
+            return jsonify(ok=False, error="Benutzername oder Passwort falsch"), 401
+        session.clear()
+        session.permanent = True
+        session["user"] = u
+        return jsonify(ok=True, next=safe_next(weiter), passwort_setzen=False)
+
     @app.post("/auth/local")
     def local_login():
         data = request.get_json(silent=True) or {}
         if einmal:
             import zugriff
             aussen = von_aussen()
+            name = str(data.get("username") or "").strip()
+            if not aussen and name.lower() != web_user.lower() and ad().an():
+                return ad_login(name, str(data.get("password") or ""), data.get("next"))
             if aussen and not ueber_https():
                 # Passwort nie unverschlüsselt oder an Traefik vorbei aus dem Internet; vor der Prüfung ablehnen
                 pause()

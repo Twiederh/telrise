@@ -133,4 +133,14 @@ check(regeln == ["ct state established,related accept", "icmp type echo-request 
                  "udp dport 40000-40199 accept", "drop"], f"rand: aus dem Tunnel nur SIP, RTP, Ping, Antworten ({regeln})")
 check("dnat" not in NFT and "8091" not in NFT, "rand: kein DNAT zu telrise")
 check('iifname "telrise-wg" drop' in NFT and 'oifname "telrise-wg" drop' in NFT, "rand: nichts weiterleiten")
+
+# --- Rolle zentrale: durch den Tunnel nur telrise (8091) und die Videobrücke (8098, Webinar) ---
+for ziele, konf in (({"WG_WEB_ZIEL": "172.31.0.11:8091"}, False), ({"WG_WEB_ZIEL": "172.31.0.11:8091", "WG_KONFERENZ_ZIEL": "172.31.0.16:8098"}, True)):
+    os.environ.update(STANDORTE="1", **ziele)
+    lauf(basis, vorlaeufig=False, rolle="zentrale")
+    check("tcp dport 8091 dnat ip to 172.31.0.11:8091" in NFT and ("tcp dport 8098 dnat ip to 172.31.0.16:8098" in NFT) == konf
+          and NFT.count("proto-dst 8091 accept") == 2 and NFT.count("proto-dst 8098 accept") == (2 if konf else 0),
+          f"zentrale: DNAT zu telrise{' und zur Videobrücke' if konf else ''} ({NFT!r})")
+    if os.environ.get("NFT_ABLAGE"):
+        Path(os.environ["NFT_ABLAGE"]).write_text(NFT)
 print("alle Prüfungen bestanden")

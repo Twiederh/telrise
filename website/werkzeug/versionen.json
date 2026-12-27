@@ -650,5 +650,8 @@
    "teile": []
   }
  ],
- "seither": []
+ "seither": [
+  {"de": "Webinar im Videoraum: Mehrere Präsentatoren mit Bild, Ton und Chat, alle anderen hören zu, bis ihnen ein Präsentator das Wort gibt. Teilnehmen kann man per Link im Browser, auch als Gast ohne Telrise und von unterwegs über den Proxy.", "en": "Webinars in video rooms: several presenters with video, audio and chat, while everyone else listens until a presenter allows them to speak. People join with a link in the browser, also as guests without Telrise and from anywhere through the proxy."},
+  {"de": "Anmeldung an der Weboberfläche mit Benutzername und Kennwort aus dem Active Directory. Gruppen im Active Directory bestimmen, wer Telrise verwalten darf.", "en": "Sign in to the web interface with your Active Directory user name and password. Groups in Active Directory decide who may manage Telrise."}
+ ]
 }

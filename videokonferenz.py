@@ -1,6 +1,10 @@
 """Videokonferenz (nur ohne CME): Räume im gemeinsamen Nummernraum, Tab „Videokonferenz“, Weg zur Brücke (Dienst konferenz).
 
-Räume stehen im DB-Dokument videokonferenz = {"raeume": [{"number", "name", "adresse", "domain", "warteraum"}]}. Mit
+Räume stehen im DB-Dokument videokonferenz = {"raeume": [{"number", "name", "adresse", "domain", "warteraum", "webinar"}]}.
+webinar = {"an", "gast": Code, "praesentatoren": [{"name", "nummer", "code"}]}: Nur Präsentatoren sind zu sehen und zu hören und
+schreiben im Chat, alle anderen hören zu, bis ihnen einer das Wort gibt. Teilnahme im Browser über
+https://<Gateway>/client/v1/webinar/#<Code> (static/webinar/, von überall über Traefik oder den Proxy); der Code steht hinter #,
+damit er in keinem Protokoll landet. Die WebSocket-Verbindung geht an telrise vorbei gleich zur Brücke (konferenz/webinar.py). Mit
 Warteraum (Standard) sehen und hören Anrufer von draußen nichts, bis sie jemand hereinlässt (hier oder *2 am Telefon). Die Adresse (Teil vor dem @,
 gilt für alle eigenen SIP-Domains) schreibt phoneapp.write_sip_aliases nach den Benutzern in sip-aliases; Kamailio schickt
 Anrufe von draußen an die Adresse eines Raums mit Bild direkt an die Brücke (FROM_EXT, htable vk). Geräte wählen die Nummer, Kamailio schickt
@@ -14,6 +18,7 @@ import dataclasses
 import json
 import os
 import re
+import secrets
 import threading
 import time
 import urllib.error
@@ -22,12 +27,18 @@ from pathlib import Path
 
 from flask import Response, abort, jsonify, request, send_file
 
+import acme
 import modul
 
 BASE = Path(__file__).resolve().parent
 RE_ADRESSE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 RE_DATEI = re.compile(r"[0-9A-Za-z._-]{1,120}\.(txt|jsonl)")
 HOECHSTENS = 50
+PRAESENTATOREN = 12
+WEBINAR = "/client/v1/webinar/"
+SEITE = {"": "seite.html", "seite.js": "seite.js", "ton.js": "ton.js"}
+SEITE_CSP = ("default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; "
+             "media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
 def _url() -> str:
@@ -58,6 +69,42 @@ def raeume(db) -> list[dict]:
             for x in s.get("raeume") or [] if isinstance(x, dict) and x.get("number")]
 
 
+def webinare(db) -> dict[str, dict]:
+    """Nummer → webinar samt Codes; nur für die Verwaltung und die Brücke"""
+    s = db.get("videokonferenz", {})
+    return {str(x["number"]): x["webinar"] for x in (s.get("raeume") if isinstance(s, dict) else None) or []
+            if isinstance(x, dict) and x.get("number") and isinstance(x.get("webinar"), dict)}
+
+
+def _webinar(nr: str, w, alt: dict) -> dict:
+    """Eingabe prüfen; Codes kommen nie vom Browser, sondern bleiben (gleicher Präsentator) oder entstehen neu"""
+    w = w if isinstance(w, dict) else {}
+    liste, namen = w.get("praesentatoren") or [], set()
+    if not isinstance(liste, list) or len(liste) > PRAESENTATOREN:
+        raise ValueError(f"Raum {nr}: Höchstens {PRAESENTATOREN} Präsentatoren.")
+    if w.get("neu"):
+        alt = {}
+    codes = {p["name"]: p["code"] for p in alt.get("praesentatoren") or []}
+    neu = []
+    for p in liste:
+        p = p if isinstance(p, dict) else {}
+        name = re.sub(r"\s+", " ", str(p.get("name") or "")).strip()
+        if not name and not w.get("an"):               # wieder ausgeschaltet: angefangene Zeile fällt weg
+            continue
+        nummer = str(p.get("nummer") or "").strip()
+        if not name or len(name) > 40 or re.search(r"[\x00-\x1f]", name):
+            raise ValueError(f"Raum {nr}: Name des Präsentators 1 bis 40 Zeichen.")
+        if name in namen:
+            raise ValueError(f"Raum {nr}: Der Präsentator {name} steht doppelt in der Liste.")
+        if nummer and not re.fullmatch(r"[0-9]{2,5}", nummer):
+            raise ValueError(f"Raum {nr}: Nummer des Präsentators nur als interne Nummer, zum Beispiel 21.")
+        namen.add(name)
+        neu.append({"name": name, "nummer": nummer, "code": codes.get(name) or secrets.token_urlsafe(16)})
+    if w.get("an") and not neu:
+        raise ValueError(f"Raum {nr}: Ein Webinar braucht mindestens einen Präsentator.")
+    return {"an": bool(w.get("an")), "gast": alt.get("gast") or secrets.token_urlsafe(16), "praesentatoren": neu}
+
+
 def pruefen(an, eingabe, benutzer: set | frozenset = frozenset(), domains: list | tuple = ()) -> list[dict]:
     """Neue Raumliste prüfen (ganz ersetzt). `benutzer` = Adressen der Benutzer (Teil vor dem @),
     `domains` = eigene SIP-Domains (Auswahl der Domain, unter der die Adresse angezeigt wird; erreichbar ist sie unter allen). ValueError mit Text
@@ -66,7 +113,7 @@ def pruefen(an, eingabe, benutzer: set | frozenset = frozenset(), domains: list 
     if not isinstance(eingabe, list) or len(eingabe) > HOECHSTENS:
         raise ValueError(f"Höchstens {HOECHSTENS} Räume.")
     d = dataclasses.replace(an.daten(), video=())
-    neu, gesehen, adressen = [], set(), set()
+    neu, gesehen, adressen, bisher = [], set(), set(), webinare(an.db)
     for x in eingabe:
         if not isinstance(x, dict):
             raise ValueError("Ungültiger Raum.")
@@ -94,6 +141,9 @@ def pruefen(an, eingabe, benutzer: set | frozenset = frozenset(), domains: list 
             raise ValueError(f"Raum {nr}: Die Domain {domain} ist keine eigene SIP-Domain.")
         gesehen.add(nr)
         neu.append({"number": nr, "name": name, "adresse": adresse, "domain": domain, "warteraum": x.get("warteraum") is not False})
+        w = x.get("webinar")
+        if isinstance(w, dict) and (w.get("an") or w.get("praesentatoren")):
+            neu[-1]["webinar"] = _webinar(nr, w, bisher.get(nr) or {})
     weg = {r["number"] for r in raeume(an.db)} - gesehen
     stoert = [f"Rufnummer {r['e164']}" for r in d.rufnummern if r["ziel"] in weg]
     for nr in sorted(weg):
@@ -110,7 +160,13 @@ def register(app, an, demo: bool = False) -> None:
 
     def einstellungen_schicken() -> None:
         """Einstellungen der Räume an die Brücke (sie merkt sich nichts über einen Neustart)"""
-        _bruecke("POST", "/einstellungen", {r["number"]: {"warteraum": r["warteraum"]} for r in raeume(an.db)}, zeit=3)
+        w = webinare(an.db)
+        _bruecke("POST", "/einstellungen", {r["number"]: {"warteraum": r["warteraum"], **(
+            {"webinar": {"name": r["name"], **w[r["number"]]}} if w.get(r["number"], {}).get("an") else {})} for r in raeume(an.db)}, zeit=3)
+
+    def mit_webinar() -> list[dict]:
+        w = webinare(an.db)
+        return [{**r, **({"webinar": w[r["number"]]} if r["number"] in w else {})} for r in raeume(an.db)]
 
     def wache() -> None:
         while True:
@@ -123,6 +179,10 @@ def register(app, an, demo: bool = False) -> None:
     if not demo and _url():
         threading.Thread(target=wache, daemon=True, name="videokonferenz").start()
 
+    def link() -> str:
+        name = acme.gateway_name(an.db)
+        return f"https://{name}{WEBINAR}#" if name else ""
+
     def weiter(methode: str, pfad: str, daten: dict | None = None):
         status, body, typ = _bruecke(methode, pfad, daten)
         if not status:
@@ -132,6 +192,18 @@ def register(app, an, demo: bool = False) -> None:
     @app.get("/static/videokonferenz.js")
     def videokonferenz_js():
         return send_file(BASE / "static" / "videokonferenz.js", mimetype="text/javascript", max_age=0)
+
+    # Seite für Präsentatoren und Gäste: ohne Anmeldung ladbar, enthält nichts von der Anlage
+    @app.get(WEBINAR)
+    @app.get(WEBINAR + "<name>")
+    def webinar_seite(name=""):
+        need()
+        if name not in SEITE:
+            abort(404)
+        a = send_file(BASE / "static" / "webinar" / SEITE[name], max_age=0)
+        a.headers["Content-Security-Policy"] = SEITE_CSP
+        a.headers["Referrer-Policy"] = "no-referrer"
+        return a
 
     @app.get("/api/videokonferenz")
     def vk_lesen():
@@ -143,7 +215,7 @@ def register(app, an, demo: bool = False) -> None:
                 bruecke = json.loads(body)
             except ValueError:
                 bruecke = None
-        return jsonify({"ok": True, "raeume": raeume(an.db), "bruecke": bruecke,
+        return jsonify({"ok": True, "raeume": mit_webinar(), "bruecke": bruecke, "webinar_link": link(),
                         "fehler": "" if bruecke else (body.decode(errors="replace") if not status else f"Brücke antwortet {status}"),
                         "mit_bild": bool(os.environ.get("KONFERENZ_SIP")),
                         "absender": [{"nummer": a["nummer"], "name": a["name"]} for a in an.daten().anschluesse if a["abgehend"]],
@@ -165,16 +237,17 @@ def register(app, an, demo: bool = False) -> None:
         an.schreiben()                   # Wählplan, pjsip (Endpunkt videokonferenz), Datei videoraeume für Kamailio
         if app.config.get("SIP_ALIASES"):
             app.config["SIP_ALIASES"]()  # Adressen der Räume (sip-aliases)
-        return jsonify({"ok": True, "raeume": neu, "warnung": an.meldung})
+        return jsonify({"ok": True, "raeume": mit_webinar(), "warnung": an.meldung})
 
     @app.post("/api/videokonferenz/raum/<nr>/<aktion>")
     def vk_raum(nr: str, aktion: str):
         need()
-        if not re.fullmatch(r"[0-9]{2,5}", nr) or aktion not in ("vorne", "auflegen", "hereinlassen"):
+        if not re.fullmatch(r"[0-9]{2,5}", nr) or aktion not in ("vorne", "auflegen", "hereinlassen", "rede"):
             abort(404)
         b = request.get_json(silent=True)
         t = b.get("teilnehmer") if isinstance(b, dict) else None
-        return weiter("POST", f"/raum/{nr}/{aktion}", {"teilnehmer": None if t is None else str(t)})
+        return weiter("POST", f"/raum/{nr}/{aktion}", {"teilnehmer": None if t is None else str(t),
+                                                              **({"an": bool(b.get("an"))} if aktion == "rede" else {})})
 
     @app.post("/api/videokonferenz/raum/<nr>/anrufen")
     def vk_anrufen(nr: str):

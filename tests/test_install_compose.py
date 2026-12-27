@@ -185,11 +185,14 @@ for datei, dienste_ in (("neu", neu), ("alt", alt)):
           f"wg ({datei}): Host-Netz, NET_ADMIN, restart on-failure")
     netz = "${NETZ}" if datei == "neu" else "${NETZ:-172.30.77}"
     check(g["environment"] == {"STANDORTE": "${STANDORTE:-}", "WG_NETZ": "${WG_NETZ:-10.99.0}",
-                               "WG_WEB_ZIEL": f"{netz}.11:8091", "TZ": "Europe/Berlin"},
+                               "WG_WEB_ZIEL": f"{netz}.11:8091", "WG_KONFERENZ_ZIEL": f"{netz}.16:8098", "TZ": "Europe/Berlin"},
           f"wg ({datei}): STANDORTE leer, WG_NETZ mit Standard, DNAT an telrise (.11:8091)")
     w_ = dienste_["services"][ALT["web"] if datei == "alt" else "web"]
     check(w_["networks"]["anlage"]["ipv4_address"] == f"{netz}.11" and "127.0.0.1:8091:8091" in w_["ports"],
           f"web ({datei}): feste Adresse .11, Tunnelport 8091 nur auf 127.0.0.1 veröffentlicht")
+    k_ = dienste_["services"]["konferenz"]
+    check(k_["networks"]["anlage"]["ipv4_address"] == f"{netz}.16" and k_["ports"] == ["127.0.0.1:8098:8098"],
+          f"konferenz ({datei}): feste Adresse .16, Webinar 8098 nur auf 127.0.0.1 veröffentlicht")
     check(g["volumes"] == ["softphone:/data/push"] and "ports" not in g and "profiles" not in g, f"wg ({datei}): Volume softphone, keine Ports, kein Profil")
     check(dienste_["services"][ALT["web"] if datei == "alt" else "web"]["environment"]["WG_NETZ"] == "${WG_NETZ:-10.99.0}",
           f"web ({datei}): WG_NETZ wie wg")

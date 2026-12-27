@@ -12,7 +12,8 @@
 # Tunnel im Kernel weiter, und der nächste Start übernimmt das eigene telrise-wg. Entfernt werden beide nur an der Zentrale
 # ohne Standorte. Im Tunnel kommt nur SIP (TCP 5060) und RTP (UDP RTP_PORTS) an, weitergeleitet wird nichts außer
 # (nur Zentrale) TCP ${WG_NETZ}.1:8091 per DNAT an telrise (WG_WEB_ZIEL = <IPv4>:<Port>, dort nur koppeln und daten der
-# Standort-Proxys, standort_proxy.TunnelWeg).
+# Standort-Proxys, standort_proxy.TunnelWeg) und TCP ${WG_NETZ}.1:8098 an die Videobrücke (WG_KONFERENZ_ZIEL, Webinar im
+# Browser über den Proxy, dort gilt nur der Code aus dem Link, konferenz/webinar.py).
 # „Zentrale verbindet“ (Standort): standort.json ohne endpunkt = Peer der Zentrale ohne Endpoint, fester ListenPort 51820
 # (die Zentrale verbindet sich dorthin). Liegt vorlaeufig.key im Ordner (install.sh, aus dem Kopplungscode abgeleitet),
 # trägt telrise-wg diesen Schlüssel statt private.key, bis install.sh die Datei nach der Kopplung löscht (Wechsel im
@@ -29,6 +30,8 @@ CONF="${WG_CONF:-/run/telrise-wg.conf}"     # überschreibbar nur für tests/tes
 RTP_PORTS="${RTP_PORTS:-40000-40199}"   # Bereich der rtpengine dieser Rolle (wie rtpengine/entrypoint.sh)
 TUNNEL_WEB_PORT=8091                     # telrise durch den Tunnel (standort_proxy.TUNNEL_WEB_PORT)
 WG_WEB_ZIEL="${WG_WEB_ZIEL:-}"           # Zentrale: Ziel des DNAT (telrise im Docker-Netz bzw. HOST_IP), leer = kein Weg
+KONFERENZ_PORT=8098                      # Webinar durch den Tunnel (standort_abruf.KONFERENZ_PORT, konferenz/webinar.py)
+WG_KONFERENZ_ZIEL="${WG_KONFERENZ_ZIEL:-}"   # Zentrale: Videobrücke im Docker-Netz, leer = kein Weg
 HILFE="${WG_HILFE:-/usr/local/bin/wg_hilfe.py}"
 ABRUF_SKRIPT="${WG_ABRUF:-/usr/local/bin/standort_abruf.py}"
 
@@ -41,10 +44,10 @@ netz_ok() {
 }
 netz_ok "$WG_NETZ" || { log "WG_NETZ=$WG_NETZ ungültig: genau drei Stellen 0–255, z. B. 10.99.0"; exit 2; }
 printf '%s\n' "$RTP_PORTS" | grep -Eq '^[0-9]{1,5}-[0-9]{1,5}$' || { log "RTP_PORTS=$RTP_PORTS ungültig, z. B. 40000-40199"; exit 2; }
-if [ -n "$WG_WEB_ZIEL" ]; then
-  printf '%s\n' "$WG_WEB_ZIEL" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$' \
-    || { log "WG_WEB_ZIEL=$WG_WEB_ZIEL ungültig, z. B. 172.31.0.11:8091"; exit 2; }
-fi
+for ziel in "$WG_WEB_ZIEL" "$WG_KONFERENZ_ZIEL"; do
+  [ -z "$ziel" ] || printf '%s\n' "$ziel" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$' \
+    || { log "WG_WEB_ZIEL bzw. WG_KONFERENZ_ZIEL=$ziel ungültig, z. B. 172.31.0.11:8091"; exit 2; }
+done
 
 # Gehört telrise-wg uns? Nur dann wird es gelöscht oder neu angelegt: Im Host-Netz könnte ein fremdes liegen.
 # (Nicht wg0: so heißt oft ein eigenes VPN des Betreibers.)
@@ -153,7 +156,14 @@ filter() {
     web_ct="ct status dnat ct original ip daddr $WG_NETZ.1 meta l4proto tcp ct original proto-dst $TUNNEL_WEB_PORT accept"
     web_vor="chain vorher {
     type nat hook prerouting priority dstnat; policy accept;
-    iifname \"$WG_IF\" ip daddr $WG_NETZ.1 tcp dport $TUNNEL_WEB_PORT dnat ip to $WG_WEB_ZIEL
+    iifname \"$WG_IF\" ip daddr $WG_NETZ.1 tcp dport $TUNNEL_WEB_PORT dnat ip to $WG_WEB_ZIEL"
+    if [ -n "$WG_KONFERENZ_ZIEL" ]; then
+      web_vor="$web_vor
+    iifname \"$WG_IF\" ip daddr $WG_NETZ.1 tcp dport $KONFERENZ_PORT dnat ip to $WG_KONFERENZ_ZIEL"
+      web_ct="$web_ct
+    ct status dnat ct original ip daddr $WG_NETZ.1 meta l4proto tcp ct original proto-dst $KONFERENZ_PORT accept"
+    fi
+    web_vor="$web_vor
   }"
     web_fw=$web_ct
     web_ein=$web_ct

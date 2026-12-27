@@ -101,9 +101,19 @@ function zeigeNeu() {
     a.textContent = `Anmelden mit ${p.label}`;
     box.appendChild(a);
   });
+  if (info.ad) {
+    document.querySelector("#local-details summary").textContent = "Mit Benutzername und Passwort anmelden";
+    document.querySelector("#local label[for=u]").textContent = "Benutzername (Active Directory oder admin)";
+    document.getElementById("local-details").open = true;
+  } else if (info.ad_url) {
+    const a = document.createElement("a");
+    a.className = "btn"; a.textContent = "Mit dem AD-Kennwort anmelden (HTTPS)";
+    a.href = `${info.ad_url}?next=${encodeURIComponent(next)}`;
+    box.appendChild(a);
+  }
   if (info.local) {
     document.getElementById("local-wrap").hidden = false;
-    if (!info.providers.length) {
+    if (!box.children.length) {
       document.getElementById("sep").hidden = true;
       document.getElementById("local-details").open = true;
     }

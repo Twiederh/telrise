@@ -104,9 +104,13 @@ def _json(wert) -> bytes:
     return (json.dumps(wert, ensure_ascii=False, sort_keys=True, indent=1) + "\n").encode()
 
 
+KONFERENZ_PORT = 8098                       # wie wg.sh
+WEBINAR_WS = "/client/v1/webinar/ws"
+
+
 def traefik_dyn(zentrale_wg_ip: str, tls) -> bytes:
     """Dynamische Konfiguration von Traefik am Rand (JSON in einer .yml-Datei: der File-Provider übergeht .json).
-    Nur drei Router, alles andere beantwortet Traefik mit 404."""
+    Nur vier Router, alles andere beantwortet Traefik mit 404."""
     ziel = f"http://{zentrale_wg_ip}:{TUNNEL_WEB_PORT}"
     http = {
         "routers": {
@@ -115,11 +119,15 @@ def traefik_dyn(zentrale_wg_ip: str, tls) -> bytes:
             # Dritte Stelle für die Redundanz (rand_zeuge.py hier am Rand), längere Regel = Vorrang vor rand-app
             "rand-zeuge": {"rule": "Path(`/client/v1/zeuge`)", "entryPoints": ["websecure"], "service": "rand-zeuge",
                            "priority": 100, "middlewares": ["rand-rate"], "tls": {}},
+            # Webinar im Browser: WebSocket gleich zur Videobrücke der Zentrale (konferenz/webinar.py), telrise reicht keine weiter
+            "rand-webinar": {"rule": f"Path(`{WEBINAR_WS}`)", "entryPoints": ["websecure"], "service": "rand-webinar",
+                             "priority": 100, "middlewares": ["rand-rate"], "tls": {}},
             "rand-acme": {"rule": "PathPrefix(`/.well-known/acme-challenge/`)", "entryPoints": ["web"],
                           "service": "rand-zentrale"},
         },
         "middlewares": {"rand-rate": {"rateLimit": {"average": 10, "burst": 40}}},     # wie telrise-rate (traefik_dyn.py)
         "services": {"rand-zentrale": {"loadBalancer": {"servers": [{"url": ziel}]}},
+                     "rand-webinar": {"loadBalancer": {"servers": [{"url": f"http://{zentrale_wg_ip}:{KONFERENZ_PORT}"}]}},
                      "rand-zeuge": {"loadBalancer": {"servers": [{"url": "http://127.0.0.1:8094"}]}}},
     }
     doc = {"http": http}
