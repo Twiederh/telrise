@@ -46,6 +46,8 @@ def verwaltung(d: dict) -> dict:
     for l in a["leitungen"]:
         l["zustand"] = "angemeldet"
         l["verbraucht"] = {1: 137, 2: 12}.get(l["id"], 0)
+    body("/api/praesenz/admin").update(titel="", anschluesse=[
+        {"nummer": x["nummer"], "name": x["name"], "verborgen": x["name"] == "Haustür", "unsichtbar_fest": False} for x in a["anschluesse"]])
     a["hinweise"] = [h for h in a["hinweise"] if "unbekannt" not in h["text"] and "noch keine Rufnummer" not in h["text"]]
     for p in a["postfaecher"]:
         p["neu"], p["alt"] = {"210": (2, 3), "200": (1, 4), "230": (0, 2)}.get(p["nummer"], (0, 0))
@@ -379,6 +381,31 @@ def sprache() -> None:
         + json.dumps({k: demo[k] for k in ("daten", "teile")}, ensure_ascii=False, separators=(",", ":")) + ";\n")
 
 
+def app() -> None:
+    """Ansicht Softphone (demo-app.*): Texte englisch aus der App, der Rest aus demo_englisch.json ("app")"""
+    hier = Path(__file__).resolve().parent
+    js = (hier / "demo-app.js").read_text()
+    demo = json.loads((hier / "demo_englisch.json").read_text())
+    app_texte = json.loads((REPO / "softphone" / "Shared" / "Localizable.xcstrings").read_text())["strings"]
+    en, fehlt = {}, []
+    leiste = ["Telrise Demo", "Fiktive Daten · Änderungen werden nicht gespeichert", "Ansicht Administrator", "Ansicht Benutzer", "Softphone", "Zur Produktseite"]
+    for t in dict.fromkeys(re.findall(r'\bT\("([^"]+)"', js.split("(() => {", 1)[1]) + leiste):
+        e = app_texte.get(t, {}).get("localizations", {}).get("en", {}).get("stringUnit", {}).get("value")
+        e = demo["app"].get(t) or e or demo["oberflaeche"].get(t) or demo["daten"].get(t)
+        if e:
+            en[t] = e
+        else:
+            fehlt.append(t)
+    if fehlt:
+        raise SystemExit("Ohne Übersetzung (demo_englisch.json, app):\n" + json.dumps(fehlt, ensure_ascii=False, indent=1))
+    (ZIEL / "daten-app.js").write_text("// Texte der Ansicht Softphone, erzeugt von website/werkzeug/demo_bauen.py\nwindow.DEMO_APP_EN = "
+                                       + json.dumps(en, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    (ZIEL / "app.js").write_text(js)
+    shutil.copy(hier / "demo-app.css", ZIEL / "app.css")
+    (ZIEL / "app").mkdir()
+    (ZIEL / "app" / "index.html").write_text(re.sub(r'((?:src|href)="\.\./[^"?/]+\.(?:js|css))"', rf'\1?v={JETZT}"', (hier / "demo-app.html").read_text()))
+
+
 def main() -> None:
     if ZIEL.exists():
         shutil.rmtree(ZIEL)
@@ -399,6 +426,7 @@ def main() -> None:
     sprache()
     seite("verwaltung", "verwaltung", "Telrise Demo – Verwaltung")
     seite("benutzer", "benutzer", "Telrise Demo – Mein Telefon")
+    app()
     for f in ("demo-api.js", "demo.css"):
         shutil.copy(Path(__file__).resolve().parent / f, ZIEL / f)
     print("Demo gebaut:", ZIEL)

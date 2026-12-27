@@ -57,6 +57,7 @@
     ["Gesprächsaufzeichnung", "recording-card", "aufnahme mitschneiden aufnehmen ansage aufbewahren abschrift"],
     ["Benutzer", "users-card", "konto rechte administrator sip adresse e-mail uri zuordnen"],
     ["Benutzervorlagen: was die Benutzerseite zeigt", "vorlagen-card", "template vorlage leistungsmerkmale benutzerseite freischalten ausblenden rechte features", "Benutzervorlagen"],
+    ["Liste „Kollegen“ umbenennen", "users-card", "kollegen name familie team liste umbenennen kontakte", "Benutzer"],
     ["Besetztanzeige: verborgen oder unsichtbar", "users-card", "präsenz kollegen status kalender blf", "Benutzer"],
     ["Verfügbarkeit in der Liste „Kollegen“ anzeigen", "anschluss-card", "präsenz kollegen ausblenden verborgen haustür besetztanzeige", "Anschlüsse"],
     ["Anmeldung über Pocket ID", "oidc-card", "oidc sso single sign on login passkey"],

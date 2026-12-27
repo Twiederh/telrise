@@ -110,7 +110,7 @@
     if (u.origin === location.origin && API.test(u.pathname)) {
       e.preventDefault();
       hinweis("Demo: Herunterladen ist nicht möglich.");
-    } else if (/\/demo\/(verwaltung|benutzer)\//.test(u.pathname)) a.href = mitSprache(u);      // Sprache behalten
+    } else if (/\/demo\/(verwaltung|benutzer|app)\//.test(u.pathname)) a.href = mitSprache(u);      // Sprache behalten
   }, true);
   // Sicherheitsabfragen (Löschen, Neustart) beantworten wir mit Ja: es passiert ohnehin nichts
   window.confirm = () => true;
@@ -124,11 +124,12 @@
   document.addEventListener("DOMContentLoaded", () => {
     const b = document.createElement("div");
     b.id = "demo-leiste";
-    const hier = location.pathname.includes("/benutzer/") ? "benutzer" : "verwaltung";
+    const hier = (location.pathname.match(/\/(benutzer|app)\//) || [])[1] || "verwaltung";
     const q = SPRACHE === "en" ? "?lang=en" : "";
     b.innerHTML = `<b>Telrise Demo</b><span>Fiktive Daten · Änderungen werden nicht gespeichert</span>
       <nav><a href="../verwaltung/${q}" class="${hier === "verwaltung" ? "an" : ""}">Ansicht Administrator</a>
       <a href="../benutzer/${q}" class="${hier === "benutzer" ? "an" : ""}">Ansicht Benutzer</a>
+      <a href="../app/${q}" class="${hier === "app" ? "an" : ""}">Softphone</a>
       <a href="${q ? "../../en/" : "../../"}">Zur Produktseite</a></nav>`;
     document.body.prepend(b);
   });
