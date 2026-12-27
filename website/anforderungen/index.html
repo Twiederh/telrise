@@ -147,6 +147,7 @@
       <div class="card"><span class="stufe ist">gemessen</span><h3>300 Tischtelefone</h3><p>Jedes mit 5 Besetztanzeigen (BLF), zusammen 1500, dazu 45 Gespräche gleichzeitig: ohne Fehler.</p></div>
       <div class="card"><span class="stufe ist">gemessen</span><h3>Begrenzung von Asterisk: 45 gleichzeitige Gespräche</h3><p>Interne und externe zusammen, mit Video 22. Die Grenze setzen die freigegebenen Sprachports, nicht die Rechenleistung. Bei üblichem Telefonverhalten reicht das für rund 170 bis 330 Telefone (siehe unten). Weitere Anrufe werden abgelehnt, laufende Gespräche bleiben ungestört.</p></div>
       <div class="card"><span class="stufe ist">gemessen</span><h3>100 Softphones</h3><p>So viele Apps können gleichzeitig geöffnet sein, jede hält eine Verbindung für Ereignisse offen. Bei 150 reagiert die Weboberfläche erst nach über 20 Sekunden, Gespräche laufen weiter.</p></div>
+      <div class="card"><span class="stufe ist">gemessen</span><h3>150 Teilnehmer im Webinar</h3><p>Im Browser, mit zwei Präsentatoren: Bild und Ton ohne Aussetzer. Das ist die Grenze der Standardinstallation; im Versuch liefen auch 250 sauber.</p></div>
       <div class="card"><span class="stufe ist">heute</span><h3>Ausfallsicherheit</h3><p>Zweiter Server in Bereitschaft: übernimmt Leitungen und Telefone in unter 40 Sekunden, Proxy als dritte Stelle gegen „beide aktiv“.</p></div>
     </div>
     <h3 style="margin:28px 0 8px">Ergebnisse des Lasttests</h3>
@@ -167,6 +168,20 @@
       </tbody>
     </table></div>
     <p class="hinweis">Alle Zeilen außer der letzten zeigen die Standardinstallation. Der Versuch zeigt, was die Software hergibt; diesen Portbereich bringt die Installation nicht mit. Nicht geprüft sind Dauerbetrieb über Stunden, echte Geräte in dieser Zahl, Apps von unterwegs, Proxys und Aufzeichnung unter Last; bei Video wurde nur die Zahl der Verbindungen geprüft, kein Bild. Der Lasttest liegt dem Projekt bei: <a href="https://github.com/Twiederh/telrise/tree/main/tests/last">tests/last</a>.</p>
+    <h3 style="margin:28px 0 8px" id="webinar">Webinare im Lasttest</h3>
+    <p class="hinweis" style="margin:0 0 16px"><b>Gemessen auf:</b> Intel Core i7-8700, in einem LXC-Container mit 4 Kernen und 8 GB, ohne Grafikbeschleunigung. Auf anderer Hardware können die Werte abweichen.</p>
+    <p class="lead" style="margin-bottom:16px">Zwei Präsentatoren mit Bild in 1280 × 720 und Ton, dazu Zuhörer im Browser. Beide hat ein zweiter Server im Netz simuliert, alles über HTTPS.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Zuhörer</th><th>Datenmenge aus der Anlage</th><th>Prozessor (Videobrücke)</th><th>Verzögerung beim Ton</th><th>Ergebnis</th></tr></thead>
+      <tbody>
+        <tr><td>50</td><td>98 Mbit/s</td><td>2,1 Kerne</td><td>0,1 s</td><td>fehlerfrei</td></tr>
+        <tr><td>100</td><td>196 Mbit/s</td><td>2,3 Kerne</td><td>0,1 s</td><td>fehlerfrei</td></tr>
+        <tr><td>150</td><td>290 Mbit/s</td><td>2,4 Kerne</td><td>0,2 s</td><td>fehlerfrei</td></tr>
+        <tr><td><b>Versuch</b>: 250</td><td>490 Mbit/s</td><td>2,6 Kerne</td><td>0,2 bis 0,3 s</td><td>fehlerfrei</td></tr>
+        <tr><td><b>Versuch</b>: 350</td><td>740 Mbit/s</td><td>2,7 Kerne</td><td>0,3 bis 1 s</td><td>Aussetzer bis 1,8 Sekunden</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hinweis">Der Prozessor hat vor allem mit den Präsentatoren zu tun, kaum mit den Zuhörern: Bei vier Präsentatoren waren es gut 3 Kerne. Sitzen die Zuhörer außerhalb, begrenzt meist der Internetanschluss, jeder braucht rund 2 Mbit/s. Nicht geprüft sind echte Browser in dieser Zahl, der Weg über einen Proxy, gleichzeitige Gespräche und Dauerbetrieb über Stunden.</p>
     <h3 style="margin:28px 0 8px">Für wie viele Telefone reicht die Begrenzung von Asterisk mit 45 gleichzeitigen Gesprächen?</h3>
     <p class="lead" style="margin-bottom:16px">Gerechnet nach Erlang B für die Hauptverkehrsstunde: Höchstens jeder hundertste Anruf wird abgelehnt. 45 Gespräche tragen dann 33,4 Erlang, mit Video tragen 22 Gespräche 13,7 Erlang. Ein internes Gespräch belegt zwei Telefone, ein externes nur eins.</p>
     <div style="overflow-x:auto"><table>

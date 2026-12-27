@@ -146,6 +146,7 @@
       <div class="card"><span class="stufe ist">measured</span><h3>300 desk phones</h3><p>Each with 5 busy lamp fields (BLF), 1500 in total, plus 45 concurrent calls: no errors.</p></div>
       <div class="card"><span class="stufe ist">measured</span><h3>Asterisk limit: 45 concurrent calls</h3><p>Internal and external combined; 22 with video. The limit is set by the number of open voice ports, not by computing power. With typical calling patterns, this is enough for around 170 to 330 phones (see below). Further calls are rejected; ongoing calls are not affected.</p></div>
       <div class="card"><span class="stufe ist">measured</span><h3>100 softphones</h3><p>This many apps can be open at the same time, each keeping a connection open for events. With 150, the web interface takes more than 20 seconds to respond, while calls continue.</p></div>
+      <div class="card"><span class="stufe ist">measured</span><h3>150 participants in a webinar</h3><p>In the browser, with two presenters: picture and sound without dropouts. This is the limit of the standard installation; in a trial, 250 also ran cleanly.</p></div>
       <div class="card"><span class="stufe ist">today</span><h3>High availability</h3><p>Second server on standby: takes over lines and phones in under 40 seconds, with the proxy as a third party to prevent both from being active.</p></div>
     </div>
     <h3 style="margin:28px 0 8px">Load test results</h3>
@@ -166,6 +167,20 @@
       </tbody>
     </table></div>
     <p class="hinweis">All rows except the last show the standard installation. The experiment shows what the software is capable of; the installation does not come with this port range. Not tested: continuous operation over several hours, real devices in these numbers, apps on the go, proxies and recording under load; for video, only the number of connections was tested, not the picture. The load test is included in the project: <a href="https://github.com/Twiederh/telrise/tree/main/tests/last">tests/last</a>.</p>
+    <h3 style="margin:28px 0 8px" id="webinar">Webinars in the load test</h3>
+    <p class="hinweis" style="margin:0 0 16px"><b>Measured on:</b> Intel Core i7-8700, in an LXC container with 4 cores and 8 GB, without graphics acceleration. Values may differ on other hardware.</p>
+    <p class="lead" style="margin-bottom:16px">Two presenters with 1280 × 720 video and sound, plus listeners in the browser. A second server on the network simulated both, all over HTTPS.</p>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Listeners</th><th>Data sent by the system</th><th>Processor (video bridge)</th><th>Audio delay</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>50</td><td>98 Mbit/s</td><td>2.1 cores</td><td>0.1 s</td><td>no errors</td></tr>
+        <tr><td>100</td><td>196 Mbit/s</td><td>2.3 cores</td><td>0.1 s</td><td>no errors</td></tr>
+        <tr><td>150</td><td>290 Mbit/s</td><td>2.4 cores</td><td>0.2 s</td><td>no errors</td></tr>
+        <tr><td><b>Trial</b>: 250</td><td>490 Mbit/s</td><td>2.6 cores</td><td>0.2 to 0.3 s</td><td>no errors</td></tr>
+        <tr><td><b>Trial</b>: 350</td><td>740 Mbit/s</td><td>2.7 cores</td><td>0.3 to 1 s</td><td>dropouts of up to 1.8 seconds</td></tr>
+      </tbody>
+    </table></div>
+    <p class="hinweis">The processor is mainly kept busy by the presenters, hardly by the listeners: with four presenters it was a good 3 cores. If the listeners are outside your network, the internet connection is usually the limit, as each one needs about 2 Mbit/s. Not tested: real browsers in this number, the route through a proxy, simultaneous calls and continuous operation over hours.</p>
     <h3 style="margin:28px 0 8px">How many phones does the Asterisk limit of 45 concurrent calls support?</h3>
     <p class="lead" style="margin-bottom:16px">Calculated with Erlang B for the busy hour: at most one in a hundred calls is rejected. 45 calls then carry 33.4 erlangs; with video, 22 calls carry 13.7 erlangs. An internal call occupies two phones, an external call only one.</p>
     <div style="overflow-x:auto"><table>

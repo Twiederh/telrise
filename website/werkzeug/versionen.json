@@ -1,5 +1,5 @@
 {
- "stand": "7ed52b6",
+ "stand": "418fb2f",
  "einreichungen": [
   {
    "app": {
@@ -694,6 +694,14 @@
   {
    "de": "Zwei Server: Ist der Backupserver aktiv, kommen Teilnehmer im Browser in denselben Webinar-Raum wie Telefone und Apps.",
    "en": "Two servers: when the backup server is active, participants in the browser join the same webinar room as phones and apps."
+  },
+  {
+   "de": "Webinar: Der Ton bleibt nicht mehr weg, wenn ein weiterer Präsentator dazukommt, während schon jemand spricht.",
+   "en": "Webinar: sound no longer drops out when another presenter joins while someone is already speaking."
+  },
+  {
+   "de": "Webinar: Kommen zum Beginn viele Teilnehmer auf einmal, lädt die Seite auch bei allen, die sich eine Internetadresse teilen, etwa in einer Firma.",
+   "en": "Webinar: when many participants arrive at once, the page now also loads for people sharing one internet address, for example within a company."
   }
  ]
 }
