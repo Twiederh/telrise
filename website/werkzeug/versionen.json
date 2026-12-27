@@ -1,5 +1,5 @@
 {
- "stand": "5fbfdb5",
+ "stand": "04a1d7b",
  "einreichungen": [
   {
    "app": {
@@ -162,16 +162,146 @@
     "en": "Open"
    },
    "titel": {
-    "de": "Jabber: Gruppen nur als Kontakt, keine Dateien",
-    "en": "Jabber: groups only as contacts, no files"
+    "de": "Jabber: Chat-Gruppen nur als Kontakt, keine Dateien",
+    "en": "Jabber: chat groups only as contacts, no files"
    },
    "text": {
-    "de": "Gruppen legt man in Telrise Softphone an und ändert sie dort, in Cisco Jabber stehen sie als Kontakt. Dateien überträgt der Chat nicht.",
-    "en": "Groups are created and edited in Telrise Softphone; in Cisco Jabber they appear as a contact. The chat does not transfer files."
+    "de": "Chat-Gruppen legt man in Telrise Softphone an und ändert sie dort, in Cisco Jabber stehen sie als Kontakt. Dateien überträgt der Chat nicht.",
+    "en": "Chat groups are created and edited in Telrise Softphone; in Cisco Jabber they appear as a contact. The chat does not transfer files."
    }
   }
  ],
  "versionen": [
+  {
+   "version": "1.2.1",
+   "datum": "2026-12-27",
+   "kurz": {
+    "de": "Kontakte in Gruppen, Gruppen im Chat, Markieren beim Bildschirmteilen und derselbe Stand auf beiden Servern.",
+    "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
+   },
+   "builds": {
+    "de": "TestFlight: Build 1445 · Mac: Builds 1444 und 1445",
+    "en": "TestFlight: build 1445 · Mac: builds 1444 and 1445"
+   },
+   "teile": [
+    {
+     "titel": {
+      "de": "Telrise Softphone",
+      "en": "Telrise Softphone"
+     },
+     "punkte": [
+      {
+       "de": "Kollegen: Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen, in allen Apps und in Cisco Jabber mit demselben Stand (ab Build 1444, braucht den Telrise-Server in derselben Version)",
+       "en": "Colleagues: put contacts into groups that you can expand and collapse, kept in sync between all apps and Cisco Jabber (from build 1444, requires the same version of the Telrise server)"
+      },
+      {
+       "de": "Der Name der Liste „Kollegen“ ist frei wählbar, zum Beispiel „Familie“ (Tab Benutzer, Karte Besetztanzeige)",
+       "en": "The name of the “Colleagues” list can be chosen freely, for example “Family” (Users tab, Presence card)"
+      },
+      {
+       "de": "Gruppen im Chat: Mit mehreren Kollegen schreiben, in den Apps für iPhone, iPad, Mac, Windows und Android anlegen und ändern; in Cisco Jabber stehen sie als Kontakt (ab Build 1441, braucht den Telrise-Server in derselben Version)",
+       "en": "Groups in chat: write with several colleagues; create and edit them in the apps for iPhone, iPad, Mac, Windows and Android; in Cisco Jabber they appear as a contact (from build 1441, requires the Telrise server in the same version)"
+      },
+      {
+       "de": "Android: Oberfläche für Tablets mit Tabs am linken Rand, Liste und Unterhaltung nebeneinander und größerem Videobild (ab Build 1439, auf einem echten Tablet noch nicht geprüft)",
+       "en": "Android: tablet layout with tabs on the left, list and conversation side by side and a larger video picture (from build 1439, not yet tested on a real tablet)"
+      },
+      {
+       "de": "Windows: Beim Bildschirmteilen kommt das ausgewählte Fenster in den Vordergrund, auch wenn es minimiert war (ab Build 1434)",
+       "en": "Windows: when sharing the screen, the selected window comes to the front, even if it was minimized (from build 1434)"
+      },
+      {
+       "de": "Behoben: Auf dem Mac fehlte beim ersten Bildschirmteilen nach dem Start der App die Leiste mit den Knöpfen (ab Build 1433)",
+       "en": "Fixed: on the Mac, the bar with the buttons was missing the first time the screen was shared after starting the app (from build 1433)"
+      },
+      {
+       "de": "Behoben: Auf Mac, iPhone und iPad war zu Beginn eines Videogesprächs kurz das letzte Bild des vorigen Gesprächs zu sehen, zum Beispiel ein geteiltes Fenster (ab Build 1431)",
+       "en": "Fixed: on Mac, iPhone and iPad, the last picture of the previous call was briefly visible at the start of a video call, for example a shared window (from build 1431)"
+      },
+      {
+       "de": "Mac und Windows: Beim Markieren auf dem geteilten Bild bleibt der Mauszeiger wie sonst, statt zum Fadenkreuz zu wechseln (Mac ab Build 1426, Windows ab Build 1429)",
+       "en": "Mac and Windows: while drawing on the shared picture, the mouse pointer stays as usual instead of turning into a crosshair (Mac from build 1426, Windows from build 1429)"
+      },
+      {
+       "de": "Behoben: Auf dem Mac verlangte das Bildschirmteilen nach einem Wechsel des Builds die Freigabe erneut, obwohl sie eingeschaltet war; die Meldung nennt jetzt auch die Abhilfe (ab Build 1426)",
+       "en": "Fixed: on the Mac, screen sharing asked for the permission again after switching builds although it was turned on; the message now also explains what to do (from build 1426)"
+      },
+      {
+       "de": "iPhone: Behoben: Nach dem Auflegen erschien kurz noch einmal „Eingehender Anruf“ (ab Build 1421, in TestFlight)",
+       "en": "iPhone: fixed: after hanging up, “Incoming call” briefly appeared again (from build 1421, in TestFlight)"
+      },
+      {
+       "de": "Mac und Windows: Beim Bildschirmteilen lässt sich auf dem Bild markieren (Stift, Textmarker, Pfeil, Rahmen), dauerhaft oder für einige Sekunden, und der Mauszeiger für die Gegenseite hervorheben (ab Build 1416)",
+       "en": "Mac and Windows: while sharing the screen you can draw on the picture (pen, highlighter, arrow, frame), permanently or for a few seconds, and highlight the mouse pointer for the other side (from build 1416)"
+      }
+     ]
+    },
+    {
+     "titel": {
+      "de": "Telrise-Server",
+      "en": "Telrise server"
+     },
+     "punkte": [
+      {
+       "de": "Zwei Server: Der Server in Bereitschaft zeigt den Zustand der Leitungen und Proxys vom anderen Server, statt den Tunnel als unterbrochen zu melden",
+       "en": "Two servers: the standby server shows the status of trunks and proxies from the other server instead of reporting the tunnel as interrupted"
+      },
+      {
+       "de": "Behoben: „Versionen nicht abrufbar“ in „Dienste und Updates“, wenn zwei Abfragen zusammenfielen",
+       "en": "Fixed: “Versions not available” in “Services and updates” when two requests coincided"
+      },
+      {
+       "de": "Telrise warnt, wenn das Zertifikat nicht für alle eingetragenen Namen gilt, auch beim zweiten Server, und merkt sich eine gescheiterte Ausstellung",
+       "en": "Telrise warns if the certificate does not cover all the names entered, including on the second server, and remembers a failed request"
+      },
+      {
+       "de": "Behoben: Mit mehreren Namen im Zertifikat nannte der Zweitserver manchmal eine falsche Adresse, auch im Hinweis „Bitte am aktiven Server ändern“",
+       "en": "Fixed: with several names in the certificate, the second server sometimes reported a wrong address, also in the notice “Please make changes on the active server”"
+      },
+      {
+       "de": "Zertifikat über All-Inkl: Lehnt der Anbieter wegen zu vieler Anfragen ab, versucht es Telrise von selbst noch einmal; Domains mit Platzhalter-Eintrag („zone_not_found“) gehen jetzt auch",
+       "en": "Certificate via All-Inkl: if the provider refuses because of too many requests, Telrise tries again by itself; domains with a wildcard entry (“zone_not_found”) now work too"
+      },
+      {
+       "de": "Zwei Server: Voicemails, Begrüßungen, PINs, Chats, Faxe und Aufnahmen sind auf beiden Servern gleich, auch was während eines Ausfalls ankam",
+       "en": "Two servers: voicemails, greetings, PINs, chats, faxes and recordings are the same on both servers, including anything that arrived during an outage"
+      },
+      {
+       "de": "Leitungen mit Mehrfachanmeldung sind an beiden Proxys gleichzeitig angemeldet, auf Wunsch springt auch der Standort-Proxy ein, wenn die Zentrale fehlt",
+       "en": "Lines that allow multiple registrations are registered on both proxies at once, and the site proxy can step in when the main site is unavailable"
+      },
+      {
+       "de": "Standort-Proxy: Zugangsdaten von Cisco Jabber gehen nur noch an den eigenen Standort",
+       "en": "Site proxy: Cisco Jabber credentials are only sent to their own site"
+      },
+      {
+       "de": "Standorte kehren nach einem Ausfall sofort zur Zentrale zurück",
+       "en": "Branch sites return to the main site immediately after an outage"
+      },
+      {
+       "de": "Der KI-Empfang nimmt auch bei hoher Last zuverlässig an",
+       "en": "The AI receptionist answers reliably even under heavy load"
+      },
+      {
+       "de": "Ansagemenü mit Spracherkennung: Anrufer bleiben nicht mehr hängen",
+       "en": "Voice menu with speech recognition: callers no longer get stuck"
+      }
+     ]
+    },
+    {
+     "titel": {
+      "de": "Cisco-Telefone und Jabber",
+      "en": "Cisco phones and Jabber"
+     },
+     "punkte": [
+      {
+       "de": "Jabber: Chats sind an allen Rechnern gleich, auch Adressen außerhalb der Anlage sind erreichbar",
+       "en": "Jabber: chats are the same on every computer, and addresses outside the system can be reached"
+      }
+     ]
+    }
+   ]
+  },
   {
    "version": "1.2.0",
    "datum": "2026-12-25",
@@ -464,98 +594,5 @@
    "teile": []
   }
  ],
- "seither": [
-  {
-   "de": "Kollegen: Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen, in allen Apps und in Cisco Jabber mit demselben Stand",
-   "en": "Colleagues: put contacts into groups that you can expand and collapse, kept in sync between all apps and Cisco Jabber"
-  },
-  {
-   "de": "Der Name der Liste „Kollegen“ ist frei wählbar, zum Beispiel „Familie“ (Tab Benutzer, Karte Besetztanzeige)",
-   "en": "The name of the “Colleagues” list can be chosen freely, for example “Family” (Users tab, Presence card)"
-  },
-  {
-   "de": "Gruppen im Chat: Mit mehreren Kollegen schreiben, in den Apps für iPhone, iPad, Mac, Windows und Android anlegen und ändern; in Cisco Jabber stehen sie als Kontakt (ab Build 1441, braucht den Telrise-Server in derselben Version)",
-   "en": "Groups in chat: write with several colleagues; create and edit them in the apps for iPhone, iPad, Mac, Windows and Android; in Cisco Jabber they appear as a contact (from build 1441, requires the Telrise server in the same version)"
-  },
-  {
-   "de": "Android: Oberfläche für Tablets mit Tabs am linken Rand, Liste und Unterhaltung nebeneinander und größerem Videobild (ab Build 1439, auf einem echten Tablet noch nicht geprüft)",
-   "en": "Android: tablet layout with tabs on the left, list and conversation side by side and a larger video picture (from build 1439, not yet tested on a real tablet)"
-  },
-  {
-   "de": "Windows: Beim Bildschirmteilen kommt das ausgewählte Fenster in den Vordergrund, auch wenn es minimiert war (ab Build 1434)",
-   "en": "Windows: when sharing the screen, the selected window comes to the front, even if it was minimized (from build 1434)"
-  },
-  {
-   "de": "Behoben: Auf dem Mac fehlte beim ersten Bildschirmteilen nach dem Start der App die Leiste mit den Knöpfen (ab Build 1433)",
-   "en": "Fixed: on the Mac, the bar with the buttons was missing the first time the screen was shared after starting the app (from build 1433)"
-  },
-  {
-   "de": "Behoben: Auf Mac, iPhone und iPad war zu Beginn eines Videogesprächs kurz das letzte Bild des vorigen Gesprächs zu sehen, zum Beispiel ein geteiltes Fenster (ab Build 1431)",
-   "en": "Fixed: on Mac, iPhone and iPad, the last picture of the previous call was briefly visible at the start of a video call, for example a shared window (from build 1431)"
-  },
-  {
-   "de": "Mac und Windows: Beim Markieren auf dem geteilten Bild bleibt der Mauszeiger wie sonst, statt zum Fadenkreuz zu wechseln (Mac ab Build 1426, Windows ab Build 1429)",
-   "en": "Mac and Windows: while drawing on the shared picture, the mouse pointer stays as usual instead of turning into a crosshair (Mac from build 1426, Windows from build 1429)"
-  },
-  {
-   "de": "Behoben: Auf dem Mac verlangte das Bildschirmteilen nach einem Wechsel des Builds die Freigabe erneut, obwohl sie eingeschaltet war; die Meldung nennt jetzt auch die Abhilfe (ab Build 1426)",
-   "en": "Fixed: on the Mac, screen sharing asked for the permission again after switching builds although it was turned on; the message now also explains what to do (from build 1426)"
-  },
-  {
-   "de": "iPhone: Behoben: Nach dem Auflegen erschien kurz noch einmal „Eingehender Anruf“ (ab Build 1421, in TestFlight)",
-   "en": "iPhone: fixed: after hanging up, “Incoming call” briefly appeared again (from build 1421, in TestFlight)"
-  },
-  {
-   "de": "Mac und Windows: Beim Bildschirmteilen lässt sich auf dem Bild markieren (Stift, Textmarker, Pfeil, Rahmen), dauerhaft oder für einige Sekunden, und der Mauszeiger für die Gegenseite hervorheben (ab Build 1416)",
-   "en": "Mac and Windows: while sharing the screen you can draw on the picture (pen, highlighter, arrow, frame), permanently or for a few seconds, and highlight the mouse pointer for the other side (from build 1416)"
-  },
-  {
-   "de": "Zwei Server: Der Server in Bereitschaft zeigt den Zustand der Leitungen und Proxys vom anderen Server, statt den Tunnel als unterbrochen zu melden",
-   "en": "Two servers: the standby server shows the status of trunks and proxies from the other server instead of reporting the tunnel as interrupted"
-  },
-  {
-   "de": "Behoben: „Versionen nicht abrufbar“ in „Dienste und Updates“, wenn zwei Abfragen zusammenfielen",
-   "en": "Fixed: “Versions not available” in “Services and updates” when two requests coincided"
-  },
-  {
-   "de": "Telrise warnt, wenn das Zertifikat nicht für alle eingetragenen Namen gilt, auch beim zweiten Server, und merkt sich eine gescheiterte Ausstellung",
-   "en": "Telrise warns if the certificate does not cover all the names entered, including on the second server, and remembers a failed request"
-  },
-  {
-   "de": "Behoben: Mit mehreren Namen im Zertifikat nannte der Zweitserver manchmal eine falsche Adresse, auch im Hinweis „Bitte am aktiven Server ändern“",
-   "en": "Fixed: with several names in the certificate, the second server sometimes reported a wrong address, also in the notice “Please make changes on the active server”"
-  },
-  {
-   "de": "Zertifikat über All-Inkl: Lehnt der Anbieter wegen zu vieler Anfragen ab, versucht es Telrise von selbst noch einmal; Domains mit Platzhalter-Eintrag („zone_not_found“) gehen jetzt auch",
-   "en": "Certificate via All-Inkl: if the provider refuses because of too many requests, Telrise tries again by itself; domains with a wildcard entry (“zone_not_found”) now work too"
-  },
-  {
-   "de": "Zwei Server: Voicemails, Begrüßungen, PINs, Chats, Faxe und Aufnahmen sind auf beiden Servern gleich, auch was während eines Ausfalls ankam",
-   "en": "Two servers: voicemails, greetings, PINs, chats, faxes and recordings are the same on both servers, including anything that arrived during an outage"
-  },
-  {
-   "de": "Leitungen mit Mehrfachanmeldung sind an beiden Proxys gleichzeitig angemeldet, auf Wunsch springt auch der Standort-Proxy ein, wenn die Zentrale fehlt",
-   "en": "Lines that allow multiple registrations are registered on both proxies at once, and the site proxy can step in when the main site is unavailable"
-  },
-  {
-   "de": "Standort-Proxy: Zugangsdaten von Cisco Jabber gehen nur noch an den eigenen Standort",
-   "en": "Site proxy: Cisco Jabber credentials are only sent to their own site"
-  },
-  {
-   "de": "Jabber: Chats sind an allen Rechnern gleich, auch Adressen außerhalb der Anlage sind erreichbar",
-   "en": "Jabber: chats are the same on every computer, and addresses outside the system can be reached"
-  },
-  {
-   "de": "Standorte kehren nach einem Ausfall sofort zur Zentrale zurück",
-   "en": "Branch sites return to the main site immediately after an outage"
-  },
-  {
-   "de": "Der KI-Empfang nimmt auch bei hoher Last zuverlässig an",
-   "en": "The AI receptionist answers reliably even under heavy load"
-  },
-  {
-   "de": "Ansagemenü mit Spracherkennung: Anrufer bleiben nicht mehr hängen",
-   "en": "Voice menu with speech recognition: callers no longer get stuck"
-  }
- ]
+ "seither": []
 }
