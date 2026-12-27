@@ -110,7 +110,7 @@ WEBINAR_WS = "/client/v1/webinar/ws"
 
 def traefik_dyn(zentrale_wg_ip: str, tls) -> bytes:
     """Dynamische Konfiguration von Traefik am Rand (JSON in einer .yml-Datei: der File-Provider übergeht .json).
-    Nur vier Router, alles andere beantwortet Traefik mit 404."""
+    Nur fünf Router, alles andere beantwortet Traefik mit 404."""
     ziel = f"http://{zentrale_wg_ip}:{TUNNEL_WEB_PORT}"
     http = {
         "routers": {
@@ -121,11 +121,14 @@ def traefik_dyn(zentrale_wg_ip: str, tls) -> bytes:
                            "priority": 100, "middlewares": ["rand-rate"], "tls": {}},
             # Webinar im Browser: WebSocket gleich zur Videobrücke der Zentrale (konferenz/webinar.py), telrise reicht keine weiter
             "rand-webinar": {"rule": f"Path(`{WEBINAR_WS}`)", "entryPoints": ["websecure"], "service": "rand-webinar",
-                             "priority": 100, "middlewares": ["rand-rate"], "tls": {}},
+                             "priority": 100, "middlewares": ["rand-rate-webinar"], "tls": {}},
+            "rand-webinar-seite": {"rule": "PathPrefix(`/client/v1/webinar/`)", "entryPoints": ["websecure"], "service": "rand-zentrale",
+                                   "priority": 90, "middlewares": ["rand-rate-webinar"], "tls": {}},
             "rand-acme": {"rule": "PathPrefix(`/.well-known/acme-challenge/`)", "entryPoints": ["web"],
                           "service": "rand-zentrale"},
         },
-        "middlewares": {"rand-rate": {"rateLimit": {"average": 10, "burst": 40}}},     # wie telrise-rate (traefik_dyn.py)
+        "middlewares": {"rand-rate": {"rateLimit": {"average": 10, "burst": 40}},      # wie telrise-rate (traefik_dyn.py)
+                        "rand-rate-webinar": {"rateLimit": {"average": 50, "burst": 200}}},    # wie telrise-rate-web
         "services": {"rand-zentrale": {"loadBalancer": {"servers": [{"url": ziel}]}},
                      "rand-webinar": {"loadBalancer": {"servers": [{"url": f"http://{zentrale_wg_ip}:{KONFERENZ_PORT}"}]}},
                      "rand-zeuge": {"loadBalancer": {"servers": [{"url": "http://127.0.0.1:8094"}]}}},

@@ -41,7 +41,10 @@ check(h["routers"]["telrise"]["middlewares"] == ["telrise-lan", "telrise-rate-we
 check(h["routers"]["telrise-tls"]["middlewares"] == ["telrise-lan", "telrise-rate-web", "telrise-kopf"], "HTTPS ebenso")
 check("telrise-lan" not in h["routers"]["telrise-app"]["middlewares"], "telrise-app von überall")
 wr = h["routers"]["telrise-webinar-tls"]
-check(wr["priority"] > h["routers"]["telrise-app-tls"]["priority"] and wr["rule"] == "Path(`/client/v1/webinar/ws`)" and wr["middlewares"] == ["telrise-rate"]
+ws = h["routers"]["telrise-webinar-seite-tls"]
+check(ws["middlewares"] == ["telrise-rate-web", "telrise-kopf"] and ws["service"] == "telrise"
+      and h["routers"]["telrise-app-tls"]["priority"] < ws["priority"] < wr["priority"], "Webinar-Seite: großzügigere Ratenbegrenzung")
+check(wr["priority"] > h["routers"]["telrise-app-tls"]["priority"] and wr["rule"] == "Path(`/client/v1/webinar/ws`)" and wr["middlewares"] == ["telrise-rate-web"]
       and h["services"][wr["service"]]["loadBalancer"]["servers"] == [{"url": "http://172.31.0.16:8098"}], "Webinar-WebSocket von überall zur Videobrücke")
 
 # mit Zertifikat

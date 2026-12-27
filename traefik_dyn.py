@@ -118,7 +118,9 @@ def erzeugen(netz, verwaltung_netze, extern, zertifikat):
     basis = {
         "telrise-app": ("PathPrefix(`/client/v1/`)", 100, ["telrise-rate", "telrise-kopf"], ["telrise-rate", "telrise-kopf"]),
         # Webinar im Browser: WebSocket gleich zur Videobrücke (konferenz/webinar.py), telrise (waitress) kann keine
-        "telrise-webinar": ("Path(`/client/v1/webinar/ws`)", 150, ["telrise-rate"], ["telrise-rate"]),
+        "telrise-webinar": ("Path(`/client/v1/webinar/ws`)", 150, ["telrise-rate-web"], ["telrise-rate-web"]),
+        # Seite dazu: Zum Beginn kommen viele auf einmal, hinter einem Proxy oder in einer Firma alle mit derselben Adresse
+        "telrise-webinar-seite": ("PathPrefix(`/client/v1/webinar/`)", 120, ["telrise-rate-web", "telrise-kopf"], ["telrise-rate-web", "telrise-kopf"]),
         "telrise-anmeldung": ("PathPrefix(`/auth/`)", 50, kette("telrise-rate", extern), kette("telrise-rate", False)),
         "telrise": ("PathPrefix(`/`)", 1, kette("telrise-rate-web", extern), kette("telrise-rate-web", False)),
     }

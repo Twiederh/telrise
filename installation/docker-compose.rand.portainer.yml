@@ -121,6 +121,9 @@ services:
       traefik.http.services.telrise-rand.loadbalancer.server.port: "8080"
       traefik.http.middlewares.telrise-rand-rate.ratelimit.average: "10"
       traefik.http.middlewares.telrise-rand-rate.ratelimit.burst: "40"
+      # Webinar: Zum Beginn kommen viele auf einmal, in einer Firma alle mit derselben Adresse
+      traefik.http.middlewares.telrise-rand-rate-webinar.ratelimit.average: "50"
+      traefik.http.middlewares.telrise-rand-rate-webinar.ratelimit.burst: "200"
       # Apps von unterwegs, nur /client/v1/
       traefik.http.routers.telrise-rand.rule: Host(`${RAND_HOST:?RAND_HOST = öffentlicher Name des SIP-Gateways}`) && PathPrefix(`/client/v1/`)
       traefik.http.routers.telrise-rand.entrypoints: ${TRAEFIK_HTTPS:-https}
@@ -141,8 +144,14 @@ services:
       traefik.http.routers.telrise-rand-webinar.priority: "1000"
       traefik.http.routers.telrise-rand-webinar.entrypoints: ${TRAEFIK_HTTPS:-https}
       traefik.http.routers.telrise-rand-webinar.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
-      traefik.http.routers.telrise-rand-webinar.middlewares: telrise-rand-rate
+      traefik.http.routers.telrise-rand-webinar.middlewares: telrise-rand-rate-webinar
       traefik.http.routers.telrise-rand-webinar.service: telrise-rand-webinar
+      traefik.http.routers.telrise-rand-webinar-seite.rule: Host(`${RAND_HOST}`) && PathPrefix(`/client/v1/webinar/`)
+      traefik.http.routers.telrise-rand-webinar-seite.priority: "900"
+      traefik.http.routers.telrise-rand-webinar-seite.entrypoints: ${TRAEFIK_HTTPS:-https}
+      traefik.http.routers.telrise-rand-webinar-seite.tls.certresolver: ${TRAEFIK_RESOLVER:-letsencrypt}
+      traefik.http.routers.telrise-rand-webinar-seite.middlewares: telrise-rand-rate-webinar
+      traefik.http.routers.telrise-rand-webinar-seite.service: telrise-rand
       # Zertifikat der Zentrale per HTTP-01. Auch auf 443: Leitet Traefik :80 fest auf https um, folgt Let's Encrypt dorthin.
       traefik.http.routers.telrise-rand-acme.rule: Host(`${RAND_HOST}`) && PathPrefix(`/.well-known/acme-challenge/`)
       traefik.http.routers.telrise-rand-acme.entrypoints: ${TRAEFIK_HTTP:-http}

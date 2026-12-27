@@ -1055,12 +1055,13 @@ class Raum:
                 self._zeigen(o, t)
 
     def _zweige_starten(self) -> None:
+        """Neue Zweige starten und erst dann an den laufenden tee hängen: Trifft ein Puffer auf eine queue, die noch nicht läuft, gibt
+        sie FLUSHING zurück, und die Quelle dahinter (appsrc) hört für immer auf. Ton und Bild des Sprechenden wären dann weg."""
         for o in self.teilnehmer.values():
-            for _tp, q, _mp in o.mischungen.values():
+            for tp, q, _p in [*o.mischungen.values(), *(x for z in o.zweige.values() for x in z.values())]:
                 q.sync_state_with_parent()
-            for z in o.zweige.values():
-                for _tp, q, _cp in z.values():
-                    q.sync_state_with_parent()
+                if not tp.is_linked():
+                    tp.link(q.get_static_pad("sink"))
 
     # ---- Warteraum
     def hereinlassen(self, tid: str | None = None) -> int:
@@ -1194,8 +1195,7 @@ class Raum:
         self.pipe.add(q)
         tp = von.atee.request_pad_simple("src_%u")
         mp = zu.mix.request_pad_simple("sink_%u")
-        tp.link(q.get_static_pad("sink"))
-        q.get_static_pad("src").link(mp)
+        q.get_static_pad("src").link(mp)          # an den tee erst in _zweige_starten
         zu.mischungen[von.id] = (tp, q, mp)
 
     def _zeigen(self, von: Teilnehmer, zu: Teilnehmer) -> None:
@@ -1212,8 +1212,7 @@ class Raum:
             cp = zu.comp.request_pad_simple("sink_%u")
             cp.set_property("zorder", z)
             cp.set_property("alpha", 0.0)
-            tp.link(q.get_static_pad("sink"))
-            q.get_static_pad("src").link(cp)
+            q.get_static_pad("src").link(cp)      # an den tee erst in _zweige_starten
             zweig[art] = (tp, q, cp)
         zu.zweige[von.id] = zweig
         zu.sichtbar = ()

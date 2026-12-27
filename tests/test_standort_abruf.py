@@ -323,7 +323,9 @@ check(ro["rand-zeuge"]["rule"] == "Path(`/client/v1/zeuge`)" and ro["rand-zeuge"
 check(ro["rand-webinar"]["rule"] == "Path(`/client/v1/webinar/ws`)" and ro["rand-webinar"]["priority"] > len(ro["rand-app"]["rule"])
       and tj["http"]["services"]["rand-webinar"]["loadBalancer"]["servers"] == [{"url": "http://10.99.0.1:8098"}],
       "Traefik: Webinar-WebSocket geht vor /client/v1/ zur Videobrücke der Zentrale")
-check(set(ro) == {"rand-app", "rand-zeuge", "rand-webinar", "rand-acme"}, "Traefik: sonst keine Router (alles andere 404)")
+check(all(ro[r]["middlewares"] == ["rand-rate-webinar"] for r in ("rand-webinar", "rand-webinar-seite")) and ro["rand-webinar-seite"]["service"] == "rand-zentrale"
+      and len(ro["rand-app"]["rule"]) < ro["rand-webinar-seite"]["priority"] < ro["rand-webinar"]["priority"], "Webinar: eigene, großzügigere Ratenbegrenzung")
+check(set(ro) == {"rand-app", "rand-zeuge", "rand-webinar", "rand-webinar-seite", "rand-acme"}, "Traefik: sonst keine Router (alles andere 404)")
 check(tj["tls"]["certificates"] == [{"certFile": ZERT, "keyFile": SCHL}], "Traefik: Zertifikat als PEM-Inhalt")
 alles = aus_r.getvalue()
 for g, name in ((PROVIDER, "Provider-Kennwort"), (APNS, "APNs"), (SCHL, "TLS-Schlüssel"), ("0123456789abcdef0123456789abcdef", "HA1")):
