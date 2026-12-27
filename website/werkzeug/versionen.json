@@ -1,5 +1,5 @@
 {
- "stand": "04a1d7b",
+ "stand": "5a0b2e2",
  "einreichungen": [
   {
    "app": {
@@ -180,8 +180,8 @@
     "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
    },
    "builds": {
-    "de": "TestFlight: Build 1445 · Mac: Builds 1444 und 1445",
-    "en": "TestFlight: build 1445 · Mac: builds 1444 and 1445"
+    "de": "TestFlight: Build 1445 · Mac: Builds 1444 und 1445 · Windows: Build 1448",
+    "en": "TestFlight: build 1445 · Mac: builds 1444 and 1445 · Windows: build 1448"
    },
    "teile": [
     {
