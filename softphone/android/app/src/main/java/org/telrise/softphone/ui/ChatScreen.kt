@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
@@ -146,7 +147,7 @@ private fun Liste(modifier: Modifier, gewaehlt: String?) {
         FloatingActionButton(onClick = { Chat.zieleLaden(); auswahl = true },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) { Icon(Icons.Filled.Edit, L("Neue Nachricht")) }
     }
-    if (gruppeNeu) GruppeDialog(null, { gruppeNeu = false }) { gruppeNeu = false; Chat.offen = it }
+    if (gruppeNeu) GruppeDialog(null, zu = { gruppeNeu = false }) { gruppeNeu = false; Chat.offen = it }
     if (korbOffen) Papierkorb { korbOffen = false }
     if (auswahl) {
         AlertDialog(
@@ -197,11 +198,11 @@ private fun AdressEingabe(eigene: String, gewaehlt: (String) -> Unit) {
     }
 }
 
-/** Gruppe anlegen (g null) oder ändern: Name, Mitglieder, verlassen */
+/** Gruppe anlegen (g null, `mit` ist dann schon angehakt) oder ändern: Name, Mitglieder, verlassen */
 @Composable
-private fun GruppeDialog(g: Chat.Gruppe?, zu: () -> Unit, gespeichert: (String) -> Unit) {
+private fun GruppeDialog(g: Chat.Gruppe?, mit: String? = null, zu: () -> Unit, gespeichert: (String) -> Unit) {
     var name by remember { mutableStateOf(g?.name.orEmpty()) }
-    var dabei by remember { mutableStateOf(g?.mitglieder.orEmpty().toSet()) }
+    var dabei by remember { mutableStateOf((g?.mitglieder ?: listOfNotNull(mit)).toSet()) }
     var sicher by remember { mutableStateOf(false) }   // zweites Tippen bestätigt
     val wahl = Chat.auswahl(g)
     val mitglieder = dabei intersect wahl.map { it.first }.toSet()
@@ -276,7 +277,8 @@ private fun Verlauf(modifier: Modifier, nr: String, neben: Boolean) {
     val state = rememberLazyListState()
     var bearbeiten by remember(nr) { mutableStateOf(false) }
     val gruppe = Chat.gruppe(nr)
-    if (bearbeiten && gruppe != null) GruppeDialog(gruppe, { bearbeiten = false }) { bearbeiten = false }
+    if (bearbeiten && gruppe != null) GruppeDialog(gruppe, zu = { bearbeiten = false }) { bearbeiten = false }
+    else if (bearbeiten && Chat.kannErweitern(nr)) GruppeDialog(null, nr, { bearbeiten = false }) { bearbeiten = false; Chat.offen = it }
     BackHandler(enabled = !neben) { Chat.offen = null }
     LaunchedEffect(nr, liste.size) {
         if (liste.isNotEmpty()) state.scrollToItem(liste.size - 1)
@@ -287,6 +289,7 @@ private fun Verlauf(modifier: Modifier, nr: String, neben: Boolean) {
             if (!neben) IconButton(onClick = { Chat.offen = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, L("Zurück")) }
             Text(Chat.name(nr), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (gruppe != null) IconButton(onClick = { bearbeiten = true }) { Icon(Icons.Filled.Group, L("Gruppe bearbeiten")) }
+            else if (Chat.kannErweitern(nr)) IconButton(onClick = { bearbeiten = true }) { Icon(Icons.Filled.GroupAdd, L("Neue Gruppe")) }
         }
         HorizontalDivider()
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), state = state) {

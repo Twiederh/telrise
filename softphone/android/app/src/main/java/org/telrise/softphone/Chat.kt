@@ -95,6 +95,9 @@ object Chat {
     fun istGruppe(nr: String) = nr.endsWith("@gruppe.telrise")
     fun gruppe(nr: String) = gruppen?.firstOrNull { it.id == nr }
 
+    /** Chat mit einem Kollegen, aus dem sich eine Gruppe machen lässt (keine Adresse draußen, telrise kennt Gruppen) */
+    fun kannErweitern(nr: String) = gruppen != null && !istAdresse(nr) && ziele.any { it.nummer == nr }
+
     /** Text in Listen und Mitteilungen: in Gruppen mit dem Namen davor */
     fun vorschau(m: Nachricht) = if (m.autor.isEmpty()) m.text else name(m.autor) + ": " + m.text
 

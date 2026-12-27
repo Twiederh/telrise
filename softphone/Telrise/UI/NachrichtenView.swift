@@ -80,7 +80,7 @@ struct NachrichtenView: View {
             }
             .safeAreaInset(edge: .top) { if gesperrt { mitteilungenAus } }
             .navigationTitle("Nachrichten")
-            .navigationDestination(for: String.self) { UnterhaltungAnsicht(nummer: $0, aktiv: aktiv) }
+            .navigationDestination(for: String.self) { UnterhaltungAnsicht(nummer: $0, aktiv: aktiv).id($0) }
             .toolbar {
                 if !chat.papierkorb.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
@@ -365,21 +365,24 @@ private struct UnterhaltungAnsicht: View {
         .navigationTitle(titel)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 if ChatModell.istGruppe(nummer) {
                     if chat.gruppe(nummer) != nil {
                         Button { bearbeiten = true } label: { Image(systemName: "person.2") }.accessibilityLabel("Gruppe bearbeiten")
                     }
                 } else {
+                    if chat.kannErweitern(nummer) {
+                        Button { bearbeiten = true } label: { Image(systemName: "person.badge.plus") }.accessibilityLabel("Neue Gruppe")
+                    }
                     Button { anrufen() } label: { Image(systemName: "phone.fill") }.accessibilityLabel("Anrufen")
                 }
             }
         }
         .sheet(isPresented: $bearbeiten) {
             NavigationStack {
-                GruppeAnsicht(gruppe: chat.gruppe(nummer)) { id in
+                GruppeAnsicht(gruppe: chat.gruppe(nummer), mit: ChatModell.istGruppe(nummer) ? nil : nummer) { id in
                     bearbeiten = false
-                    if id == nil { chat.offen = nil }
+                    chat.offen = id          // nil nach dem Verlassen, sonst die gespeicherte bzw. neue Gruppe
                 }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { bearbeiten = false } } }
             }
@@ -421,11 +424,12 @@ private struct GruppeAnsicht: View {
     @State private var verlassen = false
     @State private var laeuft = false
 
-    init(gruppe: ChatGruppe?, fertig: @escaping (String?) -> Void) {
+    /// `mit`: in einer neuen Gruppe schon angehakt (aus dem Chat mit einem Kollegen)
+    init(gruppe: ChatGruppe?, mit: String? = nil, fertig: @escaping (String?) -> Void) {
         self.gruppe = gruppe
         self.fertig = fertig
         _name = State(initialValue: gruppe?.name ?? "")
-        _dabei = State(initialValue: Set(gruppe?.mitglieder ?? []))
+        _dabei = State(initialValue: Set(gruppe?.mitglieder ?? [mit].compactMap { $0 }))
     }
 
     private var wahl: [(nummer: String, name: String)] { chat.auswahl(fuer: gruppe) }

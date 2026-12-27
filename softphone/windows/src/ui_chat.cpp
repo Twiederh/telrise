@@ -25,8 +25,8 @@ using namespace chat;
 namespace {
 
 HWND g_win = nullptr, g_list = nullptr, g_kopf = nullptr, g_verlauf = nullptr, g_eingabe = nullptr;
-HWND g_senden = nullptr, g_zaehler = nullptr, g_sendefehler = nullptr, g_status = nullptr, g_neu = nullptr;
-enum { ID_LIST = 20, ID_VERLAUF, ID_EINGABE, ID_SENDEN, ID_NEU, ID_ZAEHLER, ID_SENDEFEHLER };
+HWND g_senden = nullptr, g_zaehler = nullptr, g_sendefehler = nullptr, g_status = nullptr, g_neu = nullptr, g_gruppe = nullptr;
+enum { ID_LIST = 20, ID_VERLAUF, ID_EINGABE, ID_SENDEN, ID_NEU, ID_ZAEHLER, ID_SENDEFEHLER, ID_GRUPPE };
 enum { CMD_GRUPPE_NEU = 997, CMD_GRUPPE = 998, CMD_GRUPPE_BASE = 3000, CMD_ADRESSE = 999, CMD_ZIEL_BASE = 1000, CMD_LOESCHEN = 900, CMD_KORB_BASE = 2000 };
 
 // --- Zustand (nur Hauptthread) ---
@@ -214,6 +214,13 @@ void FuelleVerlauf()
 	g_verlaufAnzahl = v.size();
 }
 
+// Chat mit einem Kollegen, aus dem sich eine Gruppe machen lässt
+bool KannErweitern(const std::string &nr)
+{
+	const auto &z = g_m.ziele();
+	return g_m.KannGruppen() && !IstAdresse(nr) && std::any_of(z.begin(), z.end(), [&](const Ziel &x) { return x.nummer == nr; });
+}
+
 void Anzeigen()
 {
 	DialpadOnCallsChanged();   // Reiter „Nachrichten“ im Hauptfenster (Zahl ungelesen)
@@ -223,6 +230,7 @@ void Anzeigen()
 	FuelleVerlauf();
 	UpdateStatus();
 	UpdateEingabe();
+	ShowWindow(g_gruppe, g_m.GruppeZu(g_offen) || KannErweitern(g_offen) ? SW_SHOWNA : SW_HIDE);
 }
 
 // --- Zurücksetzen, Laden ---
@@ -248,6 +256,7 @@ void Zuruecksetzen()
 		g_fuellt = false;
 		SetWindowTextW(g_verlauf, L"");
 		SetWindowTextW(g_kopf, T(L"Keine Unterhaltung ausgewählt"));
+		ShowWindow(g_gruppe, SW_HIDE);
 		SetWindowTextW(g_eingabe, L"");
 	}
 	Anzeigen();
@@ -617,13 +626,16 @@ INT_PTR CALLBACK GruppeProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 	return FALSE;
 }
 
-void GruppeBearbeiten(const std::string &id)
+// id leer = neue Gruppe, `mit` ist darin schon angehakt
+void GruppeBearbeiten(const std::string &id, const std::string &mit = "")
 {
 	GruppeDialog d;
 	if (const Gruppe *g = g_m.GruppeZu(id))
 		d.g = *g;
 	else if (!id.empty())
 		return;
+	else if (!mit.empty())
+		d.g.mitglieder.push_back(mit);
 	for (const Ziel &z : g_m.ziele())
 		d.wahl.push_back({ z.nummer, z.anzeige() });
 	for (const std::string &n : d.g.mitglieder)   // wer schon dabei ist, aber keine App mehr hat
@@ -828,7 +840,8 @@ void LayoutWin()
 	int inH = S(52), btnW = S(90);
 	int inTop = statusY - pad - inH;
 	int fehlerY = inTop - S(18) - S(2);
-	MoveWindow(g_kopf, rx, pad, rw, S(20), TRUE);
+	MoveWindow(g_kopf, rx, pad, rw - S(88), S(20), TRUE);
+	MoveWindow(g_gruppe, rx + rw - S(80), pad - S(5), S(80), S(25), TRUE);
 	int vTop = pad + S(24), vH = fehlerY - S(4) - vTop;
 	MoveWindow(g_verlauf, rx, vTop, rw, vH < S(40) ? S(40) : vH, TRUE);
 	MoveWindow(g_sendefehler, rx, fehlerY, rw, S(18), TRUE);
@@ -862,6 +875,12 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		case IDOK: SendenAnfordern(); return 0;
 		case IDCANCEL: ReiterZurueck(); return 0;
 		case ID_NEU: NeueNachricht(); return 0;
+		case ID_GRUPPE:
+			if (g_m.GruppeZu(g_offen))
+				GruppeBearbeiten(std::string(g_offen));
+			else if (KannErweitern(g_offen))
+				GruppeBearbeiten("", std::string(g_offen));
+			return 0;
 		case ID_EINGABE:
 			if (HIWORD(wp) == EN_CHANGE) {
 				g_sendeFehler.clear();   // neuer Text: alter Sendefehler gilt nicht mehr
@@ -970,6 +989,8 @@ void ShowChat()
 		                        10, 10, g_win, (HMENU)(INT_PTR)ID_NEU, g_app.inst, nullptr);
 		g_kopf = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 0, 0, 10, 10, g_win, nullptr,
 		                         g_app.inst, nullptr);
+		g_gruppe = CreateWindowExW(0, L"BUTTON", T(L"Gruppe"), WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 10, 10, g_win,
+		                           (HMENU)(INT_PTR)ID_GRUPPE, g_app.inst, nullptr);
 		g_verlauf = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL |
 		                            ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 0, 0, 10, 10, g_win,
 		                            (HMENU)(INT_PTR)ID_VERLAUF, g_app.inst, nullptr);

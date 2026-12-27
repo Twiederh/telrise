@@ -16,7 +16,7 @@ struct ChatBereich: View {
     var body: some View {
         VStack(spacing: 6) {
             if let nr = chat.offen {
-                UnterhaltungAnsicht(nummer: nr)
+                UnterhaltungAnsicht(nummer: nr).id(nr)       // angefangener Text bleibt nie für jemand anderen stehen
             } else if neu {
                 ZielAuswahl(zurueck: { neu = false }, gruppe: { neu = false; gruppeNeu = true })
             } else if gruppeNeu {
@@ -242,6 +242,11 @@ private struct UnterhaltungAnsicht: View {
                 bearbeiten = false
                 if id == nil, chat.gruppe(nummer) == nil { chat.offen = nil }
             }
+        } else if bearbeiten, chat.kannErweitern(nummer) {
+            GruppeAnsicht(gruppe: nil, mit: nummer) { id in
+                bearbeiten = false
+                if let id { chat.offen = id }
+            }
         } else { verlaufAnsicht }
     }
 
@@ -257,6 +262,9 @@ private struct UnterhaltungAnsicht: View {
                 if chat.gruppe(nummer) != nil {
                     Button { bearbeiten = true } label: { Image(systemName: "person.2") }
                         .buttonStyle(.borderless).font(.caption).help("Gruppe bearbeiten").accessibilityLabel("Gruppe bearbeiten")
+                } else if chat.kannErweitern(nummer) {
+                    Button { bearbeiten = true } label: { Image(systemName: "person.badge.plus") }
+                        .buttonStyle(.borderless).font(.caption).help("Neue Gruppe").accessibilityLabel("Neue Gruppe")
                 }
             }
             .padding(.horizontal, 14)
@@ -320,11 +328,12 @@ private struct GruppeAnsicht: View {
     @State private var sicher = false
     @State private var laeuft = false
 
-    init(gruppe: ChatGruppe?, fertig: @escaping (String?) -> Void) {
+    /// `mit`: in einer neuen Gruppe schon angehakt (aus dem Chat mit einem Kollegen)
+    init(gruppe: ChatGruppe?, mit: String? = nil, fertig: @escaping (String?) -> Void) {
         self.gruppe = gruppe
         self.fertig = fertig
         _name = State(initialValue: gruppe?.name ?? "")
-        _dabei = State(initialValue: Set(gruppe?.mitglieder ?? []))
+        _dabei = State(initialValue: Set(gruppe?.mitglieder ?? [mit].compactMap { $0 }))
     }
 
     private var wahl: [(nummer: String, name: String)] { chat.auswahl(fuer: gruppe) }

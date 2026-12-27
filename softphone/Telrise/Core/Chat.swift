@@ -303,6 +303,9 @@ final class ChatModell: ObservableObject {
 
     func gruppe(_ nr: String) -> ChatGruppe? { gruppen?.first { $0.id == nr } }
 
+    /// Chat mit einem Kollegen, aus dem sich eine Gruppe machen lässt (keine Adresse draußen, telrise kennt Gruppen)
+    func kannErweitern(_ nr: String) -> Bool { gruppen != nil && !Self.istAdresse(nr) && hatZiel(nr) }
+
     /// Text einer Zeile in Listen und Mitteilungen: in Gruppen mit dem Namen davor
     func vorschau(_ m: ChatNachricht) -> String { m.autor.map { "\(titel(von: $0)): \(m.text)" } ?? m.text }
 

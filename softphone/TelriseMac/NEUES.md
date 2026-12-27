@@ -1,6 +1,6 @@
 **Neu seit Build 1100:**
 - Kollegen: Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen (Ordnersymbol am Kontakt, sobald die Maus darüber steht, oder Rechtsklick), auf allen Geräten der Nummer und in Cisco Jabber gleich; der Name der Liste lässt sich in Telrise ändern, z. B. in „Familie“ (die Anlage braucht den Stand vom 27. Dezember)
-- Gruppen in den Nachrichten: mit mehreren Kollegen schreiben, anlegen über „Neue Nachricht“ (die Anlage braucht den Stand vom 26. Dezember)
+- Gruppen in den Nachrichten: mit mehreren Kollegen schreiben, anlegen über „Neue Nachricht“ oder aus einem Chat heraus über das Personensymbol (die Anlage braucht den Stand vom 26. Dezember)
 - Bildschirm teilen: Auf dem geteilten Bild markieren mit Stift, Textmarker, Pfeil und Rahmen, dauerhaft oder für einige Sekunden; der Mauszeiger lässt sich für die Gegenseite hervorheben
 - Rufumleitung: oben bei den Anrufen auf Sprachbox, Assistenz (KI-Assistent und Personen, einzeln ein- und ausschaltbar) oder eine Rufnummer umleiten, immer oder nach einer Zeit, abgeglichen mit der Benutzerseite (Telrise-Server ohne Cisco CME)
 - Die App gibt es jetzt auch auf Englisch, umstellbar unter Einstellungen → Konto → Sprache; das Protokoll folgt der Sprache
