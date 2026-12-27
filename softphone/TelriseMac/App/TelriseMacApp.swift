@@ -16,7 +16,7 @@ struct TelriseMacApp: App {
     }
 }
 
-/// tel:/sip:/callto:-Links (z.B. aus Kontakte, Safari, Mail) und telrise://dial/<nummer>.
+/// tel:/sip:/callto:-Links (z.B. aus Kontakte, Safari, Mail), xmpp:name@domain und telrise://dial/<nummer>.
 enum URLRouter {
     @MainActor
     static func handle(_ url: URL) {
@@ -38,6 +38,9 @@ enum URLRouter {
             }
             SIPManager.shared.nachwahl = nachwahl.isEmpty ? nil : (number, nachwahl)
             dial(number)
+        case "xmpp":
+            guard let adresse = xmppAdresse(url) else { return }
+            StatusBarController.shared.chatZeigen(adresse)
         case "telrise":
             if let link = SetupLink(url) {
                 // Einrichtung per Link aus telrise (Mail mit QR-Code): erst nachfragen
@@ -54,6 +57,17 @@ enum URLRouter {
             } else if url.host == "dial" { StatusBarController.shared.show(number: url.lastPathComponent) }
         default: break
         }
+    }
+
+    /// Adresse aus `xmpp:name@domain/ressource?message;body=…` bzw. `xmpp://konto@server/name@domain`; der Text wird nicht übernommen.
+    static func xmppAdresse(_ url: URL) -> String? {
+        var s = String(url.absoluteString.dropFirst("xmpp:".count).prefix { $0 != "?" && $0 != "#" })
+        if s.hasPrefix("//") {
+            s = String(s.dropFirst(2))
+            if let i = s.firstIndex(of: "/"), s[i...].contains("@") { s = String(s[s.index(after: i)...]) }
+        }
+        s = s.removingPercentEncoding ?? s
+        return ChatModell.gueltigeAdresse(s) ? ChatModell.normal(s) : nil
     }
 
     /// Wählt je nach Modus über den Mac oder am Tischtelefon.

@@ -90,6 +90,9 @@ targets:
           - CFBundleURLName: $(TELRISE_MAC_BUNDLE_ID).app
             CFBundleURLSchemes: [telrise]
             CFBundleTypeRole: Viewer
+          - CFBundleURLName: $(TELRISE_MAC_BUNDLE_ID).chat
+            CFBundleURLSchemes: [xmpp]
+            CFBundleTypeRole: Viewer
     entitlements:
       path: TelriseMac/Resources/TelriseMac.entitlements
       properties:
