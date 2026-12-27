@@ -1,5 +1,5 @@
 // Tab „Videokonferenz“ (nur ohne CME): Räume (Nummer, Name, Adresse), laufende Konferenzen mit Teilnehmern, „nach vorn“, Auflegen,
-// Abschriften. Server: videokonferenz.py (/api/videokonferenz…), der Rest kommt von der Brücke (Dienst konferenz).
+// Abschriften, Aufnahmen der Webinare. Server: videokonferenz.py (/api/videokonferenz…), der Rest kommt von der Brücke (Dienst konferenz).
 // Namen der Teilnehmer und Abschriften stammen von Anrufern: nur über esc().
 (() => {
   const karte = document.getElementById("videokonferenz-card");
@@ -7,7 +7,7 @@
   const offen = () => location.hash === "#videokonferenz";
   const zeit = (t) => t ? new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–";
   const dauer = (t) => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  let V = null, liste = [], aenderung = false, abschriften = null, laeuft = false;
+  let V = null, liste = [], aenderung = false, abschriften = null, aufnahmen = null, laeuft = false, laufend = "", nachladen = 0;
 
   // Ohne Auswahl die erste weitere SIP-Domain (die Hauptdomain wie bei den Benutzern), sonst SIP_PUBLIC_DOMAIN
   const standardDomain = () => (V.domains || [])[1] || (V.domains || [])[0] || "";
@@ -30,19 +30,22 @@
   function webinarZeile(r, i) {
     const w = r.webinar;
     return `<tr data-vk-webinar="${i}"><td></td><td colspan="5">
-      <div class="hint">Zu sehen und zu hören sind nur die Präsentatoren, sie schreiben auch im Chat. Alle anderen hören zu, bis ihnen ein
+      <div class="hint">Zu sehen und zu hören sind nur die Präsentatoren. Alle anderen hören zu und können im Chat Fragen stellen, antworten können nur Präsentatoren. Sprechen können sie, wenn ihnen ein
         Präsentator das Wort gibt. Mit den Links nimmt man im Browser teil, auch ohne Telrise. ${V.webinar_link ? ""
         : "<b>Für die Links braucht Telrise ein Zertifikat (Tab Einstellungen).</b>"}</div>
       ${(w.praesentatoren || []).map((p, n) => `<p data-vk-p="${n}"><input name="pname" maxlength="40" value="${esc(p.name)}" placeholder="Name des Präsentators">
         <input name="pnummer" inputmode="numeric" maxlength="5" value="${esc(p.nummer || "")}" placeholder="Nummer" style="width:6em" title="Interne Nummer, falls auch die App oder das Telefon präsentieren darf">
         ${linkKnopf(p.code)} <button type="button" class="small danger" data-vk-pweg="${i}" data-n="${n}">Entfernen</button></p>`).join("")}
+      <p><label><input type="checkbox" name="aufnahme" ${w.aufnahme === false ? "" : "checked"}> Mit Bild und Ton aufnehmen</label>
+        <span class="hint">Rund 0,9 GB je Stunde, von selbst wird nichts gelöscht. Die Teilnehmer sehen einen Hinweis. ${V.bruecke && !V.bruecke.abschrift
+          ? "Für das Transkript das Modul Abschrift einschalten (Tab Module)." : "Das Transkript steht danach unter Abschriften."}</span></p>
       <p><button type="button" class="small" data-vk-pneu="${i}">+ Präsentator</button>
         ${w.gast ? `<b>Teilnehmer:</b> ${linkKnopf(w.gast)} <button type="button" class="small" data-vk-neulinks="${i}">Alle Links erneuern</button>` : ""}</p></td></tr>`;
   }
 
   function konferenz(k) {
     const name = (liste.find(r => r.number === k.nummer) || {}).name || "";
-    return `<h3>${esc(k.nummer)} ${esc(name)} <span class="hint">seit ${esc(dauer(k.seit))}</span> ${k.webinar ? badge("neutral", `Webinar, Zuhörer im Browser: ${k.zuhoerer_browser}`) : ""}</h3>
+    return `<h3>${esc(k.nummer)} ${esc(name)} <span class="hint">seit ${esc(dauer(k.seit))}</span> ${k.webinar ? badge("neutral", `Webinar, Zuhörer im Browser: ${k.zuhoerer_browser}`) : ""} ${k.aufnahme ? badge("ok", "Aufnahme läuft") : ""} ${k.aufnahme_fehler ? badge("bad", "Aufnahme gescheitert") + " " + esc(k.aufnahme_fehler) : ""}</h3>
       <table><thead><tr><th>Name</th><th>Nummer</th><th>Bild</th><th>Ton</th><th></th></tr></thead><tbody>
       ${k.teilnehmer.map(t => `<tr><td>${t.spricht ? "🔊 " : ""}${esc(t.name)} ${k.vorne === t.id ? badge("ok", "vorn") : ""} ${k.webinar ? (t.rolle === "praesentator" ? badge("ok", "Präsentator") : t.redet ? badge("warn", "hat das Wort") : badge("neutral", "hört zu")) : ""} ${t.wartet ? badge("warn", "wartet auf Einlass") : t.intern === false ? badge("neutral", "extern") : ""}</td>
         <td class="mono">${esc(t.nummer)}</td>
@@ -63,6 +66,7 @@
 
   function zeigen() {
     const b = V.bruecke;
+    const wahl = [...karte.querySelectorAll("[data-vk-nr], [data-vk-absender]")].map(f => [f.dataset.vkNr, f.dataset.vkAbsender, f.value]);
     const zustand = b ? `${badge("ok", "läuft")} Kodierer ${esc(b.kodierer)}, ${esc(b.kerne)} Kerne, höchstens ${esc(b.max_kacheln)} Bilder,
         ${esc(b.max_teilnehmer)} Teilnehmer je Raum, Abschrift ${b.abschrift ? "an" : "aus (Modul Abschrift)"}`
       : `${badge("bad", "nicht erreichbar")} ${esc(V.fehler)}`;
@@ -81,12 +85,23 @@
         <div class="msg" id="vk-msg"></div></div>
       <h2>Laufende Konferenzen</h2><div class="body">
         ${b && b.raeume.length ? b.raeume.map(konferenz).join("") : `<div class="hint">Zurzeit keine.</div>`}</div>
+      <h2>Aufnahmen</h2>
+      <table><thead><tr><th>Raum</th><th>Ende</th><th>Größe</th><th></th></tr></thead><tbody>
+        ${(aufnahmen || []).map(a => `<tr><td>${esc(a.raum)} ${esc((liste.find(r => r.number === a.raum) || {}).name || "")}</td><td>${esc(zeit(a.zeit))}</td><td>${esc(Math.ceil(a.groesse / 1048576))} MB</td>
+          <td><a class="small" href="/api/videokonferenz/aufnahmen/${encodeURIComponent(a.datei)}" target="_blank">Ansehen</a>
+          <a class="small" href="/api/videokonferenz/aufnahmen/${encodeURIComponent(a.datei)}?laden=1">Herunterladen</a>
+          <button type="button" class="small danger" data-vk-aufweg="${esc(a.datei)}">Löschen</button></td></tr>`).join("")
+        || `<tr><td class="empty" colspan="4">${aufnahmen ? "Keine Aufnahmen." : "–"}</td></tr>`}</tbody></table>
       <h2>Abschriften</h2>
       <table><thead><tr><th>Raum</th><th>Beginn</th><th>Größe</th><th></th></tr></thead><tbody>
         ${(abschriften || []).map(a => `<tr><td>${esc(a.raum)}</td><td>${esc(zeit(a.zeit))}</td><td>${esc(Math.ceil(a.groesse / 1024))} KB</td>
           <td><a class="small" href="/api/videokonferenz/abschriften/${encodeURIComponent(a.datei)}" target="_blank">Ansehen</a>
           <button type="button" class="small danger" data-vk-loeschen="${esc(a.datei)}">Löschen</button></td></tr>`).join("")
         || `<tr><td class="empty" colspan="4">${abschriften ? "Keine Abschriften." : "–"}</td></tr>`}</tbody></table>`;
+    karte.querySelectorAll("[data-vk-nr], [data-vk-absender]").forEach(f => {
+      const w = wahl.find(x => x[0] === f.dataset.vkNr && x[1] === f.dataset.vkAbsender);
+      if (w && (f.matches("input") || [...f.options].some(o => o.value === w[2]))) f.value = w[2];
+    });
   }
 
   function einlesen() {
@@ -99,6 +114,7 @@
     });
     karte.querySelectorAll("tr[data-vk-webinar]").forEach(tr => {
       const w = liste[+tr.dataset.vkWebinar].webinar;
+      w.aufnahme = tr.querySelector("[name=aufnahme]").checked;
       tr.querySelectorAll("[data-vk-p]").forEach(z => {
         const p = w.praesentatoren[+z.dataset.vkP], name = z.querySelector("[name=pname]").value.trim();
         if (name !== p.name) p.code = "";                  // neuer Name = neuer Link
@@ -112,12 +128,19 @@
     laeuft = true;
     try {
       const j = await api("/api/videokonferenz");
+      if (!alles && aenderung) einlesen();                 // Eingetipptes steht nur in den Feldern, zeigen() baut sie neu
+      if (!j.ok && aenderung) return;
       if (!j.ok) { karte.innerHTML = `<h2>Videokonferenz</h2><div class="body"><div class="msg bad">${esc(j.error || "Fehler")}</div></div>`; return; }
       V = j;
       if (alles || !aenderung) { liste = structuredClone(j.raeume); aenderung = false; }
-      if (alles || abschriften === null) {
+      const vorher = laufend;
+      laufend = j.bruecke ? j.bruecke.raeume.map(k => k.nummer + (k.aufnahme ? "r" : "")).join() : "";
+      if (alles || abschriften === null || vorher !== laufend || nachladen > 0) {     // Raum eben zu Ende: Datei kommt ein paar Sekunden später
+        nachladen = vorher !== laufend ? 5 : nachladen - 1;
         const a = await api("/api/videokonferenz/abschriften");
         abschriften = a.ok ? a.dateien : [];
+        const f = await api("/api/videokonferenz/aufnahmen");
+        aufnahmen = f.ok ? f.dateien : [];
       }
       if (!karte.contains(document.activeElement) || !document.activeElement.matches("input, select")) zeigen();
     } finally { laeuft = false; }
@@ -174,6 +197,14 @@
         { method: "POST", body: JSON.stringify({ teilnehmer: el.dataset.t || null, ...(el.dataset.vkRede ? { an: !!el.dataset.an } : {}) }) });
       if (!j.ok) alert(j.error || "Fehler");
       await laden(false);
+      return;
+    }
+    if (el.dataset.vkAufweg) {
+      if (!confirm("Aufnahme löschen?")) return;
+      const j = await api(`/api/videokonferenz/aufnahmen/${encodeURIComponent(el.dataset.vkAufweg)}`, { method: "DELETE" });
+      if (!j.ok) alert(j.error || "Fehler");
+      einlesen(); await laden(!aenderung);
+      if (aenderung) { aufnahmen = aufnahmen.filter(a => a.datei !== el.dataset.vkAufweg || !j.ok); zeigen(); }
       return;
     }
     if (el.dataset.vkLoeschen) {

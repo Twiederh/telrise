@@ -84,4 +84,49 @@ an.db.put(R.DOK, {**v.dok(), "auto": ["21", "22"]})
 v.gerufen.clear()
 v.takt()
 check(len(rufe) == 4, "nach der Karenz kein Anruf mehr")
+
+# ---- Webinar: eigene Links je Termin, Moderatoren per Mail
+import os  # noqa: E402
+import sys  # noqa: E402
+import jitsi  # noqa: E402
+os.environ.update(SIP_GW_NAME="sip.example.net", VM_SMTP_HOST="mail.example.net", VM_SMTP_USER="x")
+post = []
+jitsi.send_mail = lambda an_, betreff, text: post.append((an_[0], betreff, text))
+an.db.put("videokonferenz", {"raeume": [{"number": "700", "name": "Bild", "adresse": "", "domain": "",
+                                         "webinar": {"an": True, "aufnahme": True, "gast": "raumgast", "praesentatoren": []}}]})
+an.db.put("telrise-users", {"users": {"anna": {"numbers": ["21"], "name": "Anna"}, "bernd": {"numbers": ["22"]}},
+                            "seen": {"anna": {"email": "anna@example.net"}, "bernd": {"email": "Bernd@example.net"}}})
+check([r["nummer"] for r in v.raeume() if r["webinar"]] == ["700"], "Webinar-Raum erkannt")
+geschickt = []
+v.bruecke = lambda: geschickt.append(1)
+w = v.anlegen_offen("700", "anna", "21", {"titel": "Neues\nProdukt", "ich": {"name": "Falsch", "mail": "falsch@example.net"}})
+text, ort = v.einladung(w)
+ich = v.moderatoren(w)
+check(len(ich) == 1 and ich[0]["name"] == "Anna" and ich[0]["mail"] == "anna@example.net" and ich[0]["ich"] and ich[0]["stand"] == "gesendet", f"wer einlädt, ist Moderator {ich}")
+gast = w["webinar"]["gast"]
+check(ort == f"https://sip.example.net/client/v1/webinar/#{gast}" and ort in text and f"telrise-konferenz:{w['id']}" in text, "Einladung mit Link für Teilnehmer")
+check(ich[0]["link"].split("#")[1] not in text + ort, "Einladung ohne Moderator-Link")
+check(len(post) == 1 and post[0][0] == "anna@example.net" and ich[0]["link"] in post[0][2] and gast not in post[0][2] and w["titel"] == "Neues Produkt", "Moderator bekommt seinen Link per Mail")
+w = v.moderatoren_setzen(w["id"], [{"name": "Bernd", "mail": "bernd@example.net"}, {"mail": "extern@example.org"}, {"mail": "ANNA@example.net"}], "anna")
+m = v.moderatoren(w)
+check([x["name"] for x in m] == ["Anna", "Bernd", "extern"] and len({x["link"] for x in m}) == 3 and [p[0] for p in post[1:]] in (
+    ["bernd@example.net", "extern@example.org"], ["extern@example.org", "bernd@example.net"]), "Co-Moderatoren: eigene Links, je eine Mail, der Einladende nicht doppelt")
+check(all(next(x["link"] for x in m if x["mail"] == p[0]) in p[2] and sum(x["link"] in p[2] for x in m) == 1 for p in post), "jeder nur seinen Link")
+check(v.einladung(w) == (text, ort), "Einladung für alle bleibt gleich")
+w = v.moderatoren_setzen(w["id"], [{"mail": "bernd@example.net"}], "anna")
+check(len(post) == 3 and v.moderatoren(w)[1]["link"] == m[1]["link"] and len(w["webinar"]["moderatoren"]) == 2, "wer bleibt, behält den Link ohne neue Mail; entfernt ist weg")
+fehler(lambda: v.moderatoren_setzen(w["id"], [{"mail": "a@b.de\nBcc: x@y.de"}], "anna"), "keine gültige")
+fehler(lambda: v.moderatoren_setzen(w["id"], [{"mail": f"a{i}@b.de"} for i in range(12)], "anna"), "Höchstens")
+check(v.finden(w["id"], "bernd") is None and v.finden(w["id"], "") is None and v.finden(w["id"], "", nummer="21") and v.finden(w["id"], "x", admin=True), "nur der Einladende ändert")
+w2 = v.anlegen_offen("700", "anna", "21")
+t = v.webinar_termine()["700"]
+check([x["id"] for x in t["termine"]][:1] == [w2["id"]] and t["telefon"]["22"] == w["id"], "Brücke: alle Termine, Telefon zum neuesten")
+termine["21"] = [(jetzt[0] + 60, w["id"])]
+check(v.webinar_termine()["700"]["telefon"]["21"] == w["id"], "Telefon: das nächste laut Kalender")
+check(geschickt, "Brücke erfährt neue Links gleich")
+jitsi.send_mail = lambda *a: 1 / 0
+w3 = v.anlegen_offen("700", "anna", "21")
+check(v.moderatoren(w3)[0]["stand"] == "fehler" and v.moderatoren(w3)[0]["link"], "Mail gescheitert: Link bleibt sichtbar")
+del os.environ["VM_SMTP_HOST"]
+check(v.moderatoren(v.anlegen_offen("700", "", "21"))[0]["name"] == "Anna", "App ohne Benutzer: Name des Anschlusses, keine Mail")
 print("alle ok")

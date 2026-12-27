@@ -13,7 +13,14 @@
   [hidden] { display: none !important; }
   body { margin: 0; padding: 16px; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--grund); }
   h1 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
+  h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
   p { margin: 0 0 12px; }
+  #webinar { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rand); }
+  fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+  legend { padding: 0; margin: 0 0 4px; }
+  #leute label { display: flex; gap: 8px; align-items: center; min-height: 40px; margin: 0; font-weight: 400; overflow-wrap: anywhere; }
+  #leute input { width: 18px; min-height: 18px; margin: 0; flex: none; }
+  #leute small { display: block; color: var(--leise); }
   .leise { color: var(--leise); font-size: 13px; }
   button { font: inherit; color: inherit; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
@@ -43,6 +50,14 @@
   <section id="wahl" hidden>
     <div id="raeume"></div>
     <button class="text" id="entfernen" type="button" data-t="entfernen" hidden></button>
+  </section>
+  <section id="webinar" hidden>
+    <h2 data-t="moderatoren"></h2>
+    <p class="leise" id="ich"></p>
+    <button class="text" id="meinlink" type="button" data-t="meinLink"></button>
+    <fieldset><legend data-t="co"></legend><div id="leute"></div></fieldset>
+    <button class="haupt" id="sichern" type="button" data-t="sichern"></button>
+    <button class="text" id="auffrischen" type="button" data-t="auffrischen"></button>
   </section>
   <p id="meldung" role="status" aria-live="polite"></p>
   <footer id="fuss" hidden>

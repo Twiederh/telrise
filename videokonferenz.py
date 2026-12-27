@@ -1,8 +1,8 @@
 """Videokonferenz (nur ohne CME): Räume im gemeinsamen Nummernraum, Tab „Videokonferenz“, Weg zur Brücke (Dienst konferenz).
 
 Räume stehen im DB-Dokument videokonferenz = {"raeume": [{"number", "name", "adresse", "domain", "warteraum", "webinar"}]}.
-webinar = {"an", "gast": Code, "praesentatoren": [{"name", "nummer", "code"}]}: Nur Präsentatoren sind zu sehen und zu hören und
-schreiben im Chat, alle anderen hören zu, bis ihnen einer das Wort gibt. Teilnahme im Browser über
+webinar = {"an", "gast": Code, "praesentatoren": [{"name", "nummer", "code"}], "aufnahme"}: Nur Präsentatoren sind zu sehen und zu hören,
+alle anderen hören zu, bis ihnen einer das Wort gibt; im Chat stellen sie Fragen, nur Präsentatoren antworten. Teilnahme im Browser über
 https://<Gateway>/client/v1/webinar/#<Code> (static/webinar/, von überall über Traefik oder den Proxy); der Code steht hinter #,
 damit er in keinem Protokoll landet. Die WebSocket-Verbindung geht an telrise vorbei gleich zur Brücke (konferenz/webinar.py). Mit
 Warteraum (Standard) sehen und hören Anrufer von draußen nichts, bis sie jemand hereinlässt (hier oder *2 am Telefon). Die Adresse (Teil vor dem @,
@@ -10,7 +10,10 @@ gilt für alle eigenen SIP-Domains) schreibt phoneapp.write_sip_aliases nach den
 Anrufe von draußen an die Adresse eines Raums mit Bild direkt an die Brücke (FROM_EXT, htable vk). Geräte wählen die Nummer, Kamailio schickt
 sie mit Bild direkt an die Brücke (Datei videoraeume → htable vk, AsteriskAnlage.videoraeume_schreiben); Anrufer von draußen,
 aus Menüs und über Rufnummern kommen über Asterisk (Endpunkt videokonferenz, nur Ton).
-Status, „nach vorn“, Auflegen und Abschriften reicht telrise an die API der Brücke (KONFERENZ_URL, Port 8097) weiter;
+Dazu kommen die Webinare aus dem Kalender mit eigenen Links je Termin (reservierung.webinar_termine); Präsentatoren am Raum sind deshalb
+nicht Pflicht. In einem Raum läuft immer nur ein Webinar, die anderen warten.
+Webinare nimmt die Brücke mit Bild und Ton als MP4 auf, solange ein Präsentator da ist (aufnahme, Standard an).
+Status, „nach vorn“, Auflegen, Abschriften und Aufnahmen reicht telrise an die API der Brücke (KONFERENZ_URL, Port 8097) weiter;
 die Brücke nimmt Aufrufe nur von telrise an (API_ERLAUBT)."""
 from __future__ import annotations
 
@@ -33,6 +36,7 @@ import modul
 BASE = Path(__file__).resolve().parent
 RE_ADRESSE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 RE_DATEI = re.compile(r"[0-9A-Za-z._-]{1,120}\.(txt|jsonl)")
+RE_AUFNAHME = re.compile(r"[0-9]{2,8}-[0-9_-]{19}\.mp4")
 HOECHSTENS = 50
 PRAESENTATOREN = 12
 WEBINAR = "/client/v1/webinar/"
@@ -89,9 +93,9 @@ def _webinar(nr: str, w, alt: dict) -> dict:
     for p in liste:
         p = p if isinstance(p, dict) else {}
         name = re.sub(r"\s+", " ", str(p.get("name") or "")).strip()
-        if not name and not w.get("an"):               # wieder ausgeschaltet: angefangene Zeile fällt weg
-            continue
         nummer = str(p.get("nummer") or "").strip()
+        if not name and (not nummer or not w.get("an")):               # leere Zeile
+            continue
         if not name or len(name) > 40 or re.search(r"[\x00-\x1f]", name):
             raise ValueError(f"Raum {nr}: Name des Präsentators 1 bis 40 Zeichen.")
         if name in namen:
@@ -100,9 +104,7 @@ def _webinar(nr: str, w, alt: dict) -> dict:
             raise ValueError(f"Raum {nr}: Nummer des Präsentators nur als interne Nummer, zum Beispiel 21.")
         namen.add(name)
         neu.append({"name": name, "nummer": nummer, "code": codes.get(name) or secrets.token_urlsafe(16)})
-    if w.get("an") and not neu:
-        raise ValueError(f"Raum {nr}: Ein Webinar braucht mindestens einen Präsentator.")
-    return {"an": bool(w.get("an")), "gast": alt.get("gast") or secrets.token_urlsafe(16), "praesentatoren": neu}
+    return {"an": bool(w.get("an")), "aufnahme": w.get("aufnahme") is not False, "gast": alt.get("gast") or secrets.token_urlsafe(16), "praesentatoren": neu}
 
 
 def pruefen(an, eingabe, benutzer: set | frozenset = frozenset(), domains: list | tuple = ()) -> list[dict]:
@@ -160,9 +162,12 @@ def register(app, an, demo: bool = False) -> None:
 
     def einstellungen_schicken() -> None:
         """Einstellungen der Räume an die Brücke (sie merkt sich nichts über einen Neustart)"""
-        w = webinare(an.db)
+        w, res = webinare(an.db), app.config.get("RESERVIERUNG")
+        termine = res.webinar_termine() if res else {}         # eigene Links je Termin aus dem Kalender
         _bruecke("POST", "/einstellungen", {r["number"]: {"warteraum": r["warteraum"], **(
-            {"webinar": {"name": r["name"], **w[r["number"]]}} if w.get(r["number"], {}).get("an") else {})} for r in raeume(an.db)}, zeit=3)
+            {"webinar": {"name": r["name"], **w[r["number"]], **termine.get(r["number"], {})}} if w.get(r["number"], {}).get("an") else {})} for r in raeume(an.db)}, zeit=3)
+
+    app.config["VK_EINSTELLUNGEN"] = einstellungen_schicken
 
     def mit_webinar() -> list[dict]:
         w = webinare(an.db)
@@ -281,3 +286,35 @@ def register(app, an, demo: bool = False) -> None:
         if not RE_DATEI.fullmatch(datei) or ".." in datei:
             abort(404)
         return weiter(request.method, f"/abschriften/{datei}")
+
+    @app.get("/api/videokonferenz/aufnahmen")
+    def vk_aufnahmen():
+        need()
+        return weiter("GET", "/aufnahmen")
+
+    @app.route("/api/videokonferenz/aufnahmen/<datei>", methods=["GET", "DELETE"])
+    def vk_aufnahme(datei: str):
+        """MP4 stückweise durchreichen (oft über 1 GB), mit Range zum Springen; ?laden=1 = speichern statt abspielen"""
+        need()
+        if not RE_AUFNAHME.fullmatch(datei):
+            abort(404)
+        if request.method == "DELETE":
+            return weiter("DELETE", f"/aufnahmen/{datei}")
+        kopf = {"Range": request.headers["Range"]} if request.headers.get("Range") else {}
+        try:
+            a = urllib.request.urlopen(urllib.request.Request(f"{_url()}/aufnahmen/{datei}", headers=kopf), timeout=30)
+        except urllib.error.HTTPError as e:
+            return Response(status=e.code, headers={k: v for k, v in e.headers.items() if k == "Content-Range"})
+        except (OSError, ValueError):
+            return jsonify({"ok": False, "error": "Brücke nicht erreichbar"}), 502
+
+        def stuecke():
+            with a:
+                while d := a.read(262144):
+                    yield d
+        antwort = Response(stuecke(), status=a.status, content_type="video/mp4",
+                           headers={k: a.headers[k] for k in ("Content-Length", "Content-Range", "Accept-Ranges") if a.headers.get(k)})
+        antwort.call_on_close(a.close)
+        if request.args.get("laden"):
+            antwort.headers["Content-Disposition"] = f'attachment; filename="Webinar-{datei}"'
+        return antwort

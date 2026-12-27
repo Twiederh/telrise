@@ -5,8 +5,10 @@ import Foundation
 /// „Jitsi-Meeting“. Räume und Jitsi-Adresse kommen von telrise (/client/v1/reservierung), der Zugang von der App (KalenderZugang).
 /// Der Kalender nennt der Erweiterung die Zeit des Termins nicht: Die Reservierung ist offen, telrise liest die Zeit aus dem dort
 /// verbundenen Kalender und ruft zum Beginn an (reservierung.py).
+/// Webinar: Was hier zurückgeht, lesen alle Eingeladenen, deshalb nur der Link für Teilnehmer. Wer einlädt, bekommt seinen Moderator-Link
+/// von telrise per Mail; Co-Moderatoren wählt er in Telrise, weil der Kalender der Erweiterung die Eingeladenen nicht nennt.
 final class JitsiKonferenz: EKVirtualConferenceProvider {
-    private struct Raum: Decodable { var art: String; var nummer: String; var name: String }
+    private struct Raum: Decodable { var art: String; var nummer: String; var name: String; var webinar: Bool? }
     private struct Raeume: Decodable { var jitsi: String; var raeume: [Raum] }
     private struct Weg: Decodable { var titel: String; var url: String }
     private struct Reservierung: Decodable { var titel: String; var wege: [Weg]; var text: String }
@@ -17,7 +19,7 @@ final class JitsiKonferenz: EKVirtualConferenceProvider {
         let r = try await Self.abrufen(Raeume.self)
         UserDefaults.standard.set(r.jitsi, forKey: Self.jitsiKey)
         var typen = r.raeume.map {
-            EKVirtualConferenceRoomTypeDescriptor(title: "\($0.name) (\($0.art == "video" ? L("Videokonferenz") : L("Telefonkonferenz")))",
+            EKVirtualConferenceRoomTypeDescriptor(title: "\($0.name) (\($0.webinar == true ? L("Webinar") : $0.art == "video" ? L("Videokonferenz") : L("Telefonkonferenz")))",
                                                   identifier: "raum:" + $0.nummer)
         }
         if !r.jitsi.isEmpty { typen.append(EKVirtualConferenceRoomTypeDescriptor(title: "Jitsi-Meeting", identifier: Self.jitsiKey)) }

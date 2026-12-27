@@ -23,15 +23,20 @@
   aside { display: flex; flex-direction: column; gap: 12px; min-height: 0 } section { background: var(--f); border: 1px solid var(--l); border-radius: 10px; padding: 12px }
   h2 { font-size: .95rem; margin: 0 0 8px } #chatkarte { flex: 1; display: flex; flex-direction: column; min-height: 220px }
   #chat { flex: 1 1 0; overflow: auto; overflow-wrap: anywhere; min-height: 120px } #chat p { margin: 0 0 8px; white-space: pre-wrap }
+  #chat .zitat { display: block; border-left: 3px solid var(--l); padding-left: 8px; color: var(--h); font-size: .9rem } #chat button { margin-left: 8px }
+  .marke { font-size: .75rem; border: 1px solid var(--a); border-radius: 6px; padding: 0 5px; margin-right: 6px }
+  #aufnahme { color: #d1242f; font-size: .9rem; font-weight: 600 }
+  #antwort { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; font-size: .9rem; overflow-wrap: anywhere }
   #senden { display: flex; gap: 8px; margin-top: 8px } #leute { list-style: none; margin: 0; padding: 0; max-height: 30vh; overflow: auto }
   #leute li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; overflow-wrap: anywhere }
   @media (max-width: 860px) { #raum { grid-template-columns: 1fr } }
 </style>
 </head>
 <body>
-<header><h1 id="titel">Webinar</h1><span class="hint" id="info" role="status"></span></header>
+<header><h1 id="titel">Webinar</h1><span class="hint" id="info" role="status"></span><span id="aufnahme" role="status" hidden></span></header>
 <form id="start">
   <label><span id="t-name"></span><input id="name" maxlength="40" autocomplete="name"></label>
+  <div class="hint" id="t-aufnahme"></div>
   <button class="an" id="los"></button>
   <div class="hint" id="meldung" role="alert"></div>
 </form>
@@ -43,7 +48,9 @@
   <aside>
     <section id="leutekarte" hidden><h2 id="t-leute"></h2><ul id="leute"></ul></section>
     <section id="chatkarte"><h2 id="t-chat"></h2><div id="chat" aria-live="polite"></div>
-      <form id="senden" hidden><input id="text" maxlength="1000" autocomplete="off"><button id="ab"></button></form></section>
+      <div id="antwort" hidden><span id="antwort-auf"></span><button type="button" class="klein" id="antwort-weg"></button></div>
+      <div class="hint" id="chatmeldung" role="status"></div>
+      <form id="senden"><input id="text" maxlength="1000" autocomplete="off"><button id="ab"></button></form></section>
   </aside>
 </main>
 <script src="seite.js"></script>

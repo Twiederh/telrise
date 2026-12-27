@@ -14,10 +14,12 @@ using Microsoft.Win32;
 
 namespace Telrise.Outlook
 {
-    class Raum { public string Art, Nummer, Name; }
+    class Raum { public string Art, Nummer, Name; public bool Webinar; }
     class Raeume { public string Jitsi = ""; public List<Raum> Liste = new List<Raum>(); }
     /// <summary>Ort und Text für den Termin; der Ort kommt im Text vor, daran erkennt ihn Termin.Entfernen</summary>
-    class Einladung { public string Ort, Text; }
+    class Einladung { public string Ort, Text, Id = ""; public List<Moderator> Moderatoren = new List<Moderator>(); }
+    /// <summary>Moderator eines Webinars; Ich = wer einlädt, Stand = Mail mit seinem Link (gesendet, unterwegs, fehler)</summary>
+    class Moderator { public string Name = "", Mail = "", Link = "", Stand = ""; public bool Ich; }
 
     static class Anlage
     {
@@ -66,18 +68,44 @@ namespace Telrise.Outlook
 
         static Raeume RaeumeHolen()
         {
-            var j = Abrufen(null);
+            var j = Abrufen("", "GET", null);
             var r = new Raeume { Jitsi = Wert(j, "jitsi").TrimEnd('/') };
             foreach (var x in Zeilen(j, "raeume"))
-                r.Liste.Add(new Raum { Art = Wert(x, "art"), Nummer = Wert(x, "nummer"), Name = Wert(x, "name") });
+                r.Liste.Add(new Raum { Art = Wert(x, "art"), Nummer = Wert(x, "nummer"), Name = Wert(x, "name"), Webinar = Wert(x, "webinar") == "True" });
             letzte = r;
             stand = DateTime.UtcNow;
             return r;
         }
 
-        public static Einladung Reservieren(string raum)
+        public static Einladung Reservieren(string raum, string titel)
         {
-            return AusAntwort(Abrufen(raum));
+            var j = Abrufen("", "POST", new Dictionary<string, object> { { "raum", raum }, { "titel", titel } });
+            var e = AusAntwort(j);
+            e.Moderatoren = ModeratorenAus(j);
+            if (e.Moderatoren.Count > 0) e.Id = Wert(j, "id");
+            return e;
+        }
+
+        // ---- Webinar: Der Termin nennt allen den Link für Teilnehmer, Moderatoren bekommen ihren eigenen von telrise per Mail
+        public static List<Moderator> ModeratorenLesen(string id)
+        {
+            return ModeratorenAus(Abrufen("/" + id + "/moderatoren", "GET", null));
+        }
+
+        /// <summary>Co-Moderatoren ersetzen (ohne den, der einlädt)</summary>
+        public static List<Moderator> ModeratorenSetzen(string id, IEnumerable<Moderator> co)
+        {
+            var liste = new List<object>();
+            foreach (var m in co) liste.Add(new Dictionary<string, object> { { "name", m.Name }, { "mail", m.Mail } });
+            return ModeratorenAus(Abrufen("/" + id + "/moderatoren", "PUT", new Dictionary<string, object> { { "moderatoren", liste } }));
+        }
+
+        static List<Moderator> ModeratorenAus(IDictionary<string, object> j)
+        {
+            var aus = new List<Moderator>();
+            foreach (var x in Zeilen(j, "moderatoren"))
+                aus.Add(new Moderator { Name = Wert(x, "name"), Mail = Wert(x, "mail"), Link = Wert(x, "link"), Stand = Wert(x, "stand"), Ich = Wert(x, "ich") == "True" });
+            return aus;
         }
 
         static Einladung AusAntwort(IDictionary<string, object> j)
@@ -86,7 +114,7 @@ namespace Telrise.Outlook
             foreach (var w in Zeilen(j, "wege"))     // der erste Weg ist der beste (Bild, Telefon, im Haus)
             {
                 var url = Wert(w, "url");
-                ort = url.StartsWith("sip:") ? url : url.Substring(url.IndexOf(':') + 1).Split(',')[0];
+                ort = url.StartsWith("sip:") || url.StartsWith("https:") ? url : url.Substring(url.IndexOf(':') + 1).Split(',')[0];
                 if (Wert(w, "titel") == "Im Haus") ort = "Im Haus: " + ort;
                 break;
             }
@@ -118,34 +146,34 @@ namespace Telrise.Outlook
             return s.ToString();
         }
 
-        // ---- HTTP: GET Räume, mit raum POST Reservierung. Unterwegs über den Namen des Gateways, wie die App (../src/http.cpp)
-        static IDictionary<string, object> Abrufen(string raum)
+        // ---- HTTP: GET Räume, POST Reservierung, GET/PUT Moderatoren. Unterwegs über den Namen des Gateways, wie die App (../src/http.cpp)
+        static IDictionary<string, object> Abrufen(string mehr, string methode, object daten)
         {
             var z = Lesen();
-            var pfad = "/client/v1/reservierung?device=" + Uri.EscapeDataString(z.Geraet);
+            var pfad = "/client/v1/reservierung" + mehr + "?device=" + Uri.EscapeDataString(z.Geraet);
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            try { return Anfrage(z.Url + pfad, z.Schluessel, raum); }
+            try { return Anfrage(z.Url + pfad, z.Schluessel, methode, daten); }
             catch (WebException e)
             {
                 if (e.Response != null || z.Gateway == "") throw;
                 // POST nur wiederholen, wenn der erste sicher nicht ankam
-                if (raum != null && (e.Status == WebExceptionStatus.Timeout || e.Status == WebExceptionStatus.ReceiveFailure)) throw;
+                if (methode == "POST" && (e.Status == WebExceptionStatus.Timeout || e.Status == WebExceptionStatus.ReceiveFailure)) throw;
             }
-            return Anfrage("https://" + z.Gateway + pfad, z.Schluessel, raum);
+            return Anfrage("https://" + z.Gateway + pfad, z.Schluessel, methode, daten);
         }
 
-        static IDictionary<string, object> Anfrage(string url, string schluessel, string raum)
+        static IDictionary<string, object> Anfrage(string url, string schluessel, string methode, object daten)
         {
             var q = (HttpWebRequest)WebRequest.Create(url);
-            q.Timeout = q.ReadWriteTimeout = raum == null ? Frist : 2 * Frist;
+            q.Timeout = q.ReadWriteTimeout = daten == null ? Frist : 3 * Frist;     // der Server wartet bis 5 s auf seinen Mailserver
             q.AllowAutoRedirect = false;             // der Schlüssel geht nur an diese Adresse
             q.UserAgent = "Telrise Outlook";
             q.Headers["Authorization"] = "Bearer " + schluessel;
-            if (raum != null)
+            q.Method = methode;
+            if (daten != null)
             {
-                q.Method = "POST";
                 q.ContentType = "application/json";
-                var b = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "raum", raum } }));
+                var b = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(daten));
                 using (var s = q.GetRequestStream()) s.Write(b, 0, b.Length);
             }
             HttpWebResponse a;

@@ -2,6 +2,8 @@ Vorabversion des Outlook-Add-ins „Telrise-Konferenz“, Build @BUILD@, Commit 
 
 **Was es macht:** Im Termin steht im Menüband der Knopf **Konferenz** mit den freigegebenen Räumen der Audio- und Videobrücke und **Jitsi-Meeting**. Ein Klick setzt Einwahl und Links in die Beschreibung und den Ort des Termins, Eingeladene bekommen sie mit der Einladung. Eine neue Wahl ersetzt die alte, „Konferenz entfernen“ nimmt sie heraus.
 
+**Webinar:** Räume mit dem Zusatz „(Webinar)“ machen dich zum Moderator, alle Eingeladenen sind Teilnehmer. Unter „Moderatoren des Webinars“ wählst du aus den Eingeladenen, wer mitmoderiert. In der Einladung steht nur der Link für Teilnehmer; jeder Moderator bekommt seinen eigenen Link per E-Mail von Telrise. Die Anlage braucht den Stand vom 27. Dezember.
+
 **Voraussetzungen:**
 - klassisches Outlook für Windows. Das neue Outlook, Outlook im Web und Outlook für Mac laden solche Add-ins nicht; dafür gibt es in Telrise (Benutzerseite) die Karte „Konferenzen im Kalender“
 - Telrise Softphone für Windows auf demselben PC eingerichtet: Von dort kommen Adresse und Schlüssel
@@ -13,4 +15,4 @@ Vorabversion des Outlook-Add-ins „Telrise-Konferenz“, Build @BUILD@, Commit 
 
 **Signatur:** selbstsigniert wie die Windows-App, deshalb warnt SmartScreen („Weitere Informationen“ → „Trotzdem ausführen“). `Telrise-Softphone-Signatur.cer` ist dasselbe Zertifikat wie bei der App.
 
-**Noch ungeprüft:** Knopf, Menü und Einsetzen sind in Word als Ersatz geprüft, in Outlook selbst noch nicht, ebenso wenig in 32-Bit-Office.
+**Noch ungeprüft:** das Webinar samt Auswahl der Moderatoren; Knopf, Menü und Einsetzen sind in Word als Ersatz geprüft, in Outlook selbst noch nicht, ebenso wenig in 32-Bit-Office.

@@ -78,6 +78,16 @@ for falsch in ({"raum": "300"}, {}, [1]):
     check(c.post(P + "reservierung", headers=s, json=falsch).status_code == 400, f"abgelehnt: {falsch}")
 check(c.get(P + "raeume", headers={"Authorization": f"Basic {j['neu']}"}).status_code == 401, "nur Bearer")
 
+db.d["videokonferenz"] = {"raeume": [{"number": "700", "name": "Bild", "adresse": "", "domain": "", "webinar": {"an": True, "gast": "g", "praesentatoren": []}}]}
+check({"art": "video", "nummer": "700", "name": "Bild", "webinar": True} in c.get(P + "raeume", headers=s).get_json()["raeume"], "Webinar als eigener Typ")
+r = c.post(P + "reservierung", headers=s, json={"raum": "700", "titel": "T", "ich": {"name": "Anna A.", "mail": "anna@example.net"}}).get_json()
+check(r["moderatoren"][0]["mail"] == "anna@example.net" and r["moderatoren"][0]["link"] not in r["text"], "Webinar: Einladender ist Moderator")
+q = f"{P}reservierung/{r['id']}/moderatoren"
+check(c.get(q).status_code == 401 and c.get(q, headers=s).get_json()["moderatoren"] == r["moderatoren"], "Moderatoren nur mit Schlüssel")
+check(len(c.put(q, headers=s, json={"moderatoren": [{"name": "B", "mail": "b@example.net"}]}).get_json()["moderatoren"]) == 2
+      and c.put(q, headers=s, json={"moderatoren": [{"mail": "x"}]}).status_code == 400
+      and c.put(f"{P}reservierung/{'0' * 16}/moderatoren", headers=s, json={"moderatoren": []}).status_code == 400, "Co-Moderator setzen")
+
 kid = j["verbindungen"][0]["id"]
 ich = {"key": "bernd", "admin": False}
 check(c.post("/api/outlook", json={}).status_code == 400, "Benutzer ohne Nummer bekommt keinen Schlüssel")

@@ -92,7 +92,7 @@ check(not {w3["gast"], *(p["code"] for p in w3["praesentatoren"])} & {w2["gast"]
       "Links erneuern: alle Codes neu")
 s, j = put(webinar={"an": False, "praesentatoren": w3["praesentatoren"] + [{"name": ""}]})
 check(s == 200 and "webinar" not in rufe[-1][2]["800"] and j["raeume"][0]["webinar"]["gast"] == w3["gast"], "ausgeschaltet: Brücke ohne Webinar, Links bleiben")
-for w_, was in (({"an": True, "praesentatoren": []}, "ohne Präsentator"), ({"an": True, "praesentatoren": [{"name": ""}]}, "ohne Namen"),
+for w_, was in (({"an": True, "praesentatoren": [{"name": "", "nummer": "21"}]}, "ohne Namen"),
                 ({"an": True, "praesentatoren": [{"name": "A"}, {"name": "A"}]}, "doppelter Name"),
                 ({"an": True, "praesentatoren": [{"name": "A", "nummer": "+4930"}]}, "Rufnummer von draußen"),
                 ({"an": True, "praesentatoren": [{"name": str(i)} for i in range(13)]}, "zu viele")):
@@ -108,5 +108,93 @@ r = c.get("/client/v1/webinar/")
 check(r.status_code == 200 and "frame-ancestors 'none'" in r.headers["Content-Security-Policy"] and r.headers["Referrer-Policy"] == "no-referrer", "Seite mit CSP")
 check(all(c.get(f"/client/v1/webinar/{n}").status_code == 200 for n in ("seite.js", "ton.js"))
       and all(c.get(f"/client/v1/webinar/{n}").status_code == 404 for n in ("ws", "seite.html", "../seite.js", "x")), "nur die Dateien der Seite")
+# ---- Aufnahme: Schalter und Abruf (stückweise, mit Range)
+check(w["aufnahme"] is True, "Aufnahme ab Werk an")
+check(put(webinar={"an": True, "aufnahme": False, "praesentatoren": [{"name": "A"}]})[1]["raeume"][0]["webinar"]["aufnahme"] is False
+      and rufe[-1][2]["800"]["webinar"]["aufnahme"] is False, "Aufnahme aus: Brücke erfährt es")
+import http.server  # noqa: E402
+import threading  # noqa: E402
+FILM, DATEI = bytes(range(256)) * 4000, "800-2026-12-27_10-00-00.mp4"
+
+
+class Bruecke(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        if self.headers.get("Range") == "bytes=9999999-":
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{len(FILM)}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        teil = self.headers.get("Range") == "bytes=10-19"
+        d = FILM[10:20] if teil else FILM
+        self.send_response(206 if teil else 200)
+        if teil:
+            self.send_header("Content-Range", f"bytes 10-19/{len(FILM)}")
+        self.send_header("Content-Length", str(len(d)))
+        self.end_headers()
+        self.wfile.write(d)
+
+
+dienst = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Bruecke)
+threading.Thread(target=dienst.serve_forever, daemon=True).start()
+os.environ["KONFERENZ_URL"] = f"http://127.0.0.1:{dienst.server_port}"
+r = c.get(f"/api/videokonferenz/aufnahmen/{DATEI}?laden=1")
+check(r.status_code == 200 and r.data == FILM and "attachment" in r.headers["Content-Disposition"], "Aufnahme herunterladen")
+r = c.get(f"/api/videokonferenz/aufnahmen/{DATEI}", headers={"Range": "bytes=10-19"})
+check(r.status_code == 206 and r.data == FILM[10:20] and r.headers["Content-Range"].startswith("bytes 10-19/") and "Content-Disposition" not in r.headers,
+      "Springen im Video (Range)")
+check(c.get(f"/api/videokonferenz/aufnahmen/{DATEI}", headers={"Range": "bytes=9999999-"}).status_code == 416, "Range hinter dem Ende")
+check(all(c.get(f"/api/videokonferenz/aufnahmen/{n}").status_code == 404 for n in ("x.mp4", DATEI + ".teil", "800-2026-12-27_10-00-00.txt")), "nur Aufnahmen")
+c.delete(f"/api/videokonferenz/aufnahmen/{DATEI}")
+check(rufe[-1][:2] == ("DELETE", f"/aufnahmen/{DATEI}"), "Löschen geht an die Brücke")
+os.environ.pop("KONFERENZ_URL")
+
+# ---- Chat: Zuhörer fragen, nur Präsentatoren antworten (ohne Netz, websockets fehlt in der Testumgebung)
+import types  # noqa: E402
+for n in ("websockets", "websockets.asyncio", "websockets.asyncio.server", "websockets.exceptions"):
+    sys.modules.setdefault(n, types.ModuleType(n))
+sys.modules["websockets.asyncio.server"].serve = None
+sys.modules["websockets.exceptions"].ConnectionClosed = type("ConnectionClosed", (Exception,), {})
+sys.path.insert(0, str(ROOT / "konferenz"))
+import webinar as W  # noqa: E402
+
+
+class Zu:
+    def __init__(self, rolle, name):
+        self.rolle, self.name, self.nummer, self.post, self.termin = rolle, name, "800", [], ""
+        self.fragen = W.collections.deque(maxlen=W.FRAGEN)
+
+    def _ablegen(self, d):
+        self.post.append(json.loads(d))
+
+
+dienst = W.Dienst.__new__(W.Dienst)
+p, z, z2 = Zu("praesentator", "Anna"), Zu("zuhoerer", "Gast"), Zu("zuhoerer", "Gast 2")
+dienst.chat, dienst.chat_nr, dienst.verbindungen = {}, 0, {"800": {p, z, z2}}
+dienst._chat(z, "Wann?", None)
+f = p.post[-1]
+check(f["frage"] and f["name"] == "Gast" and z2.post[-1] == f, "Frage eines Zuhörers sehen alle")
+dienst._chat(p, "Morgen", f["id"])
+check(z.post[-1]["zu"] == {"id": f["id"], "name": "Gast", "text": "Wann?"} and not z.post[-1]["frage"], "Präsentator antwortet auf die Frage")
+dienst._chat(z2, "Ich weiß es", f["id"])
+check("zu" not in p.post[-1] and p.post[-1]["frage"], "Zuhörer kann nicht antworten, es bleibt eine Frage")
+dienst._chat(p, "Hinweis", 999)
+check("zu" not in z.post[-1], "Antwort auf Unbekanntes: Nachricht an alle")
+for i in range(3):
+    dienst._chat(z, f"Frage {i}", None)
+check(z.post[-1] == {"typ": "langsam", "text": "Frage 2"} and p.post[-1]["text"] == "Frage 1", "höchstens 3 Fragen in 30 s, der Text kommt zurück")
+
+# ---- mehrere Webinare im selben Raum (Termine aus dem Kalender)
+w = {"name": "Raum", "gast": "g0", "praesentatoren": [{"name": "A", "code": "p0"}], "termine": [
+    {"id": "t1", "titel": "Eins", "gast": "g1", "praesentatoren": [{"name": "B", "nummern": ["22"], "code": "p1"}]}]}
+dienst.bruecke = types.SimpleNamespace(einstellungen={"800": {"webinar": w}})
+check(dienst.finden("g0") == ("800", "zuhoerer", "", "", "Raum") and dienst.finden("p1") == ("800", "praesentator", "B", "t1", "Eins")
+      and dienst.finden("g1")[3] == "t1" and dienst.finden("x") is None, "Code führt zum richtigen Webinar")
+z2.termin, n = "t1", len(z2.post)
+dienst._chat(p, "nur für uns", None)
+check(len(z2.post) == n and z.post[-1]["text"] == "nur für uns", "Chat bleibt im eigenen Webinar")
 an.db.put("module", {"aus": [], "container_an": []})
 print("ALLE WEBINAR-TESTS OK")

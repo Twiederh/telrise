@@ -52,12 +52,12 @@ namespace Telrise.Outlook
                 var r = Anlage.RaeumeFuerMenue();
                 foreach (var raum in r.Liste)
                     s.Append(Knopf("raum" + raum.Nummer, "raum:" + raum.Nummer,
-                        raum.Name + (raum.Art == "video" ? " (Videokonferenz)" : " (Telefonkonferenz)"), true));
+                        raum.Name + (raum.Webinar ? " (Webinar)" : raum.Art == "video" ? " (Videokonferenz)" : " (Telefonkonferenz)"), true));
                 if (r.Jitsi != "") s.Append(Knopf("jitsi", "jitsi", "Jitsi-Meeting", true));
                 if (r.Liste.Count == 0 && r.Jitsi == "") s.Append(Knopf("leer", "", "In Telrise ist kein Raum freigegeben.", false));
             }
             catch (Exception e) { s.Append(Knopf("fehler", "", Anlage.Text(e), false)); }
-            s.Append("<menuSeparator id='strich'/>").Append(Knopf("weg", "weg", "Konferenz entfernen", true)).Append("</menu>");
+            s.Append("<menuSeparator id='strich'/>").Append(Knopf("moderatoren", "moderatoren", "Moderatoren des Webinars …", true)).Append(Knopf("weg", "weg", "Konferenz entfernen", true)).Append("</menu>");
             return s.ToString();
         }
 
@@ -81,7 +81,18 @@ namespace Telrise.Outlook
                 {
                     if (!Termin.Entfernen(fenster)) throw new Hinweis("In diesem Termin steht keine Konferenz von Telrise.");
                 }
-                else Termin.Einsetzen(fenster, tag == "jitsi" ? Anlage.Jitsi() : Anlage.Reservieren(tag.Substring("raum:".Length)));
+                else if (tag == "moderatoren")
+                {
+                    var id = Termin.Kennung(fenster);
+                    if (id == "") throw new Hinweis("In diesem Termin steht kein Webinar von Telrise.");
+                    Moderatoren.Zeigen(id, Anlage.ModeratorenLesen(id), Termin.Eingeladene(fenster));
+                }
+                else
+                {
+                    var e = tag == "jitsi" ? Anlage.Jitsi() : Anlage.Reservieren(tag.Substring("raum:".Length), Termin.Betreff(fenster));
+                    Termin.Einsetzen(fenster, e);
+                    if (e.Id != "") Moderatoren.Zeigen(e.Id, e.Moderatoren, Termin.Eingeladene(fenster));
+                }
             }
             catch (Exception e)
             {

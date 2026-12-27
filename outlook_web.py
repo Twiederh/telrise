@@ -20,6 +20,7 @@ from xml.sax.saxutils import escape
 from flask import Response, abort, jsonify, request, send_file
 
 import acme
+import reservierung
 
 DOK = "outlook"
 PFAD = "/client/v1/outlook/"
@@ -182,19 +183,34 @@ def register(app, an, reservierungen, demo: bool = False) -> Schluessel:
         benutzer()
         dom = str(an.db.get("telrise-jitsi", {}).get("domain") or "")
         return jsonify(ok=True, jitsi=f"https://{dom}" if dom else "",
-                       raeume=[{f: r[f] for f in ("art", "nummer", "name")} for r in reservierungen.raeume() if r["frei"]])
+                       raeume=[reservierung.raum_aussen(r) for r in reservierungen.raeume() if r["frei"]])
 
     @app.post(PFAD + "reservierung")
     def outlook_reservieren():
         b, von = request.get_json(silent=True), benutzer()
         try:
-            r = reservierungen.anlegen_offen(str((b if isinstance(b, dict) else {}).get("raum") or ""), von)
+            r = reservierungen.anlegen_offen(str((b if isinstance(b, dict) else {}).get("raum") or ""), von, b=b)
         except ValueError as e:
             return jsonify(ok=False, error=str(e)), 400
         if not demo:
             threading.Thread(target=reservierungen.ansage_sicher, daemon=True, name="ansage").start()
         text, ort = reservierungen.einladung(r)
-        return jsonify(ok=True, text=text, ort=ort)
+        mehr = {"id": r["id"], "moderatoren": reservierungen.moderatoren(r), "mail": reservierung.mail_moeglich()} if r.get("webinar") else {}
+        return jsonify(ok=True, text=text, ort=ort, **mehr)
+
+    @app.route(PFAD + "reservierung/<rid>/moderatoren", methods=["GET", "PUT"])
+    def outlook_moderatoren(rid):
+        """Co-Moderatoren eines Webinars, das dieser Benutzer angelegt hat"""
+        von = benutzer()
+        r = reservierungen.finden(rid, von)
+        try:
+            if r is None:
+                raise ValueError("Dieses Webinar gibt es in Telrise nicht mehr oder es gehört jemand anderem.")
+            if request.method == "PUT":
+                r = reservierungen.moderatoren_setzen(rid, (request.get_json(silent=True) or {}).get("moderatoren"), von)
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True, moderatoren=reservierungen.moderatoren(r), mail=reservierung.mail_moeglich())
 
     # ---- Karte „Konferenzen im Kalender“ (Benutzerseite und Tab Reservierungen)
     def stand(**mehr):

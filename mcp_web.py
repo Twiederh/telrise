@@ -35,8 +35,8 @@ MAX_SCHLUESSEL = 10
 STERN = "***"
 GEHEIM = re.compile(r"^verwalter$|kennwort|passwor[dt]|secret|geheim|token|schl(ue|ü)ssel|private|(^|_)(m?pin|key|p8|hash)$", re.I)
 DIGEST = re.compile(r'(\bresponse=")[0-9a-f]+(")')
-# Kennwörter in Telefondateien und PINs in Einladungstexten (reservierung.py)
-IM_TEXT = re.compile(r"(<(?:phonePassword|authPassword|sshPassword|adminPassword)>)[^<]+|(\bPIN |,,)\d+")
+# Kennwörter in Telefondateien PINs in Einladungstexten und Webinar-Links (reservierung.py)
+IM_TEXT = re.compile(r"(<(?:phonePassword|authPassword|sshPassword|adminPassword)>)[^<]+|(\bPIN |,,)\d+|(/webinar/#)[\w-]+")
 # Nie über MCP: Anmeldung und Zugriff, Schlüssel und Zugangsdaten, Telefondateien (enthalten das Kennwort im Text)
 GESPERRT = re.compile(r"/api/(auth|zugriff|anmeldung|mcp|outlook|fax-api|cisco/konfig|cisco/verwalterkennwort|users/.*/bindung"
                       r"|phoneapp/(renew|apns|fcm|mobiles/.*/(zugang|password|onboarding|admin))|push-zentrale"
@@ -65,7 +65,7 @@ def schwaerzen(x, name: str = ""):
         return x
     if GEHEIM.search(name):
         return STERN
-    return IM_TEXT.sub(lambda m: (m[1] or m[2]) + STERN, DIGEST.sub(r"\1***\2", x)) if isinstance(x, str) else x
+    return IM_TEXT.sub(lambda m: (m[1] or m[2] or m[3]) + STERN, DIGEST.sub(r"\1***\2", x)) if isinstance(x, str) else x
 
 
 def pfad_pruefen(pfad, methode: str = "GET") -> str:

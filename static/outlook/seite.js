@@ -12,14 +12,24 @@
     de: { titel: "Konferenz hinzufügen", verbinden: "Einmal verbinden: In Telrise unter „Konferenzen im Kalender“ einen Schlüssel erzeugen und hier einfügen.",
       schluessel: "Schlüssel", los: "Verbinden", entfernen: "Konferenz entfernen", neu: "Neu laden", trennen: "Abmelden",
       einwahl: "Die Anlage ruft dich zum Beginn an, wenn dieser Kalender in Telrise verbunden und „Automatisch einwählen“ eingeschaltet ist.",
-      laedt: "Räume werden geladen …", traegtEin: "Wird eingetragen …", drin: "Eingetragen.", raus: "Entfernt.", video: "Videokonferenz", audio: "Telefonkonferenz",
+      laedt: "Räume werden geladen …", traegtEin: "Wird eingetragen …", drin: "Eingetragen.", raus: "Entfernt.", video: "Videokonferenz", audio: "Telefonkonferenz", webinar: "Webinar: du moderierst, Eingeladene sind Teilnehmer",
+      moderatoren: "Moderatoren des Webinars", meinLink: "Meinen Moderator-Link kopieren", kopiert: "Kopiert. Diesen Link nicht weitergeben.", co: "Wer moderiert mit?",
+      sichern: "Übernehmen", auffrischen: "Eingeladene neu einlesen", keineLeute: "Noch niemand eingeladen. Lade erst Personen zum Termin ein und lies sie dann neu ein.",
+      ichMail: "Dein eigener Link kommt per E-Mail an", ichOhne: "Dein eigener Link ließ sich nicht per E-Mail schicken. Kopiere ihn hier.",
+      coDrin: "Übernommen. Co-Moderatoren bekommen ihren Link per E-Mail, der Termin bleibt für alle gleich.", coOhne: "Übernommen, aber nicht jede E-Mail ging hinaus. Die Links stehen in Telrise unter „Konferenz reservieren“.",
+      gesendet: "Link per E-Mail geschickt", unterwegs: "E-Mail ist unterwegs", fehler: "E-Mail nicht verschickt",
       jitsi: "Neues Meeting mit eigenem Link", nichts: "Es ist kein Raum für Benutzer freigegeben.", falsch: "Der Schlüssel gilt nicht. Bitte in Telrise einen neuen erzeugen.",
       weg: "Keine Verbindung zu Telrise.", raum: "Dieser Raum lässt sich nicht buchen. Bitte neu laden.", server: "Telrise meldet einen Fehler", termin: "Outlook konnte den Termin nicht ändern",
       nurOutlook: "Diese Seite gehört in einen Termin in Outlook.", ortBleibt: "Eingetragen. Der Ort war schon ausgefüllt und bleibt." },
     en: { titel: "Add conference", verbinden: "Connect once: in Telrise, open “Conferences in the calendar”, create a key and paste it here.",
       schluessel: "Key", los: "Connect", entfernen: "Remove conference", neu: "Reload", trennen: "Sign out",
       einwahl: "You are called automatically at the start if this calendar is connected in Telrise and “Dial in automatically” is switched on.",
-      laedt: "Loading rooms …", traegtEin: "Adding …", drin: "Added.", raus: "Removed.", video: "Video conference", audio: "Phone conference",
+      laedt: "Loading rooms …", traegtEin: "Adding …", drin: "Added.", raus: "Removed.", video: "Video conference", audio: "Phone conference", webinar: "Webinar: you present, invitees are attendees",
+      moderatoren: "Webinar moderators", meinLink: "Copy my moderator link", kopiert: "Copied. Do not pass this link on.", co: "Who else moderates?",
+      sichern: "Apply", auffrischen: "Reload invitees", keineLeute: "Nobody has been invited yet. Invite people to the appointment first, then reload them.",
+      ichMail: "Your own link is sent by email to", ichOhne: "Your own link could not be sent by email. Copy it here.",
+      coDrin: "Applied. Co-moderators receive their link by email, the appointment stays the same for everyone.", coOhne: "Applied, but not every email was sent. The links are in Telrise under “Reserve conference”.",
+      gesendet: "Link sent by email", unterwegs: "Email is on its way", fehler: "Email not sent",
       jitsi: "New meeting with its own link", nichts: "No room has been made available to users.", falsch: "This key is not valid. Please create a new one in Telrise.",
       weg: "No connection to Telrise.", raum: "This room cannot be booked. Please reload.", server: "Telrise reports an error", termin: "Outlook could not change the appointment",
       nurOutlook: "This page belongs in an appointment in Outlook.", ortBleibt: "Added. The location was already filled in and stays as it is." },
@@ -36,16 +46,16 @@
   function merken(s) { try { if (s) localStorage.setItem(ort(), s); else localStorage.removeItem(ort()); } catch { /* gilt dann nur bis zum Schließen */ } }
   let schluessel = "";
 
-  async function ruf(pfad, daten) {
+  async function ruf(pfad, daten, methode = daten ? "POST" : "GET") {
     let a;
     try {
-      a = await fetch(pfad, { method: daten ? "POST" : "GET", cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15000),
+      a = await fetch(pfad, { method: methode, cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15000),
         headers: { Authorization: `Bearer ${schluessel}`, ...(daten ? { "Content-Type": "application/json" } : {}) }, body: daten && JSON.stringify(daten) });
     } catch { throw new Hinweis(T.weg); }
     if (a.status === 401) { schluessel = ""; merken(""); zeigen(false); throw new Hinweis(T.falsch); }
     const j = await a.json().catch(() => null);
     if (a.ok && j) return j;
-    throw new Hinweis(a.status === 400 ? T.raum : `${T.server} (HTTP ${a.status}).`);
+    throw new Hinweis(a.status === 400 ? (methode === "PUT" && j?.error || T.raum) : `${T.server} (HTTP ${a.status}).`);
   }
 
   // ---- Outlook
@@ -123,6 +133,40 @@
     return { ort: url, text: `Jitsi-Meeting\n\nTeilnehmen: ${url}\nGäste warten, bis der Gastgeber den Raum betritt.` };
   }
 
+  // ---- Webinar: In der Einladung steht für alle der Link für Teilnehmer; Moderatoren bekommen ihren vom Server per Mail
+  let webinar = null;                        // {id, moderatoren}
+  async function eingeladene() {
+    const alle = [];
+    for (const feld of ["requiredAttendees", "optionalAttendees"])
+      if (termin[feld]?.getAsync) alle.push(...await outlook(termin[feld], "getAsync"));
+    return alle.filter((x) => x.emailAddress?.includes("@")).map((x) => ({ name: x.displayName || "", mail: x.emailAddress }));
+  }
+  async function webinarZeigen(w, gewaehlt) {
+    webinar = w;
+    $("webinar").hidden = !w;
+    if (!w) return;
+    const ich = w.moderatoren.find((m) => m.ich), co = w.moderatoren.filter((m) => !m.ich), leute = new Map();
+    $("ich").textContent = ich?.mail && ich.stand !== "fehler" ? `${T.ichMail} ${ich.mail}.` : T.ichOhne;
+    for (const p of [...co, ...await eingeladene()])
+      if (p.mail.toLowerCase() !== ich?.mail.toLowerCase() && !leute.has(p.mail.toLowerCase())) leute.set(p.mail.toLowerCase(), p);
+    $("leute").replaceChildren(...[...leute].map(([k, p]) => {
+      const l = document.createElement("label"), c = document.createElement("input"), s = document.createElement("span"), u = document.createElement("small");
+      const m = co.find((x) => x.mail.toLowerCase() === k);
+      c.type = "checkbox"; c.checked = gewaehlt ? gewaehlt.has(k) : !!m; c.dataset.name = p.name; c.dataset.mail = p.mail;
+      s.textContent = p.name || p.mail; u.textContent = m && T[m.stand] || (p.name ? p.mail : ""); s.append(u); l.append(c, s);
+      return l;
+    }));
+    if (!leute.size) $("leute").textContent = T.keineLeute;
+  }
+  const haken = () => [...$("leute").querySelectorAll("input:checked")].map((c) => ({ name: c.dataset.name, mail: c.dataset.mail }));
+  /** Steht im Termin schon ein Webinar dieses Benutzers? Fremde und gelöschte zeigt die Seite nicht. */
+  async function webinarSuchen(alt) {
+    const id = /telrise-konferenz:([0-9a-f]{16})/.exec(alt || "")?.[1];
+    let j = null;
+    if (id) try { j = await ruf(`reservierung/${id}/moderatoren`); } catch { /* kein eigenes Webinar */ }
+    await webinarZeigen(j && { id, moderatoren: j.moderatoren });
+  }
+
   // ---- Bedienung
   async function tun(start, f) {
     sperren(true); melden(start);
@@ -135,17 +179,24 @@
   function knopf(name, art, einladung) {
     const b = document.createElement("button"), s = document.createElement("small");
     b.type = "button"; b.className = "raum"; b.textContent = name; s.textContent = art; b.append(s);
-    b.addEventListener("click", () => tun(T.traegtEin, async () => await eintragen(await einladung()) ? T.drin : T.ortBleibt));
+    b.addEventListener("click", () => tun(T.traegtEin, async () => {
+      const e = await einladung(), ortFrei = await eintragen(e);
+      await webinarZeigen(e.moderatoren ? e : null);
+      return ortFrei ? T.drin : T.ortBleibt;
+    }));
     return b;
   }
   const laden = () => tun(T.laedt, async () => {
     const j = await ruf("raeume");
     merken(schluessel);
     jitsi = j.jitsi;
-    $("raeume").replaceChildren(...j.raeume.map((r) => knopf(`${r.name} (${r.nummer})`, r.art === "video" ? T.video : T.audio, () => ruf("reservierung", { raum: r.nummer }))),
+    $("raeume").replaceChildren(...j.raeume.map((r) => knopf(`${r.name} (${r.nummer})`, r.webinar ? T.webinar : r.art === "video" ? T.video : T.audio, async () =>
+        ruf("reservierung", { raum: r.nummer, ...(r.webinar ? { titel: await outlook(termin.subject, "getAsync"), ich: { name: Office.context.mailbox.userProfile?.displayName, mail: Office.context.mailbox.userProfile?.emailAddress } } : {}) }))),
       ...(jitsi ? [knopf("Jitsi-Meeting", T.jitsi, jitsiEinladung)] : []));
     zeigen(true);
-    $("entfernen").hidden = !(await beschreibung()).fund;
+    const fund = (await beschreibung()).fund;
+    $("entfernen").hidden = !fund;
+    await webinarSuchen(fund?.alt);
     return $("raeume").childElementCount ? "" : T.nichts;
   });
 
@@ -158,8 +209,18 @@
     if (!termin?.body?.setAsync || !termin.location?.setAsync) { melden(T.nurOutlook, true); return; }
     $("verbinden").addEventListener("submit", (e) => { e.preventDefault(); schluessel = $("schluessel").value.trim(); $("schluessel").value = ""; laden(); });
     $("neu").addEventListener("click", laden);
-    $("trennen").addEventListener("click", () => { schluessel = ""; merken(""); melden(""); zeigen(false); });
-    $("entfernen").addEventListener("click", () => tun(T.traegtEin, async () => { await eintragen(null); return T.raus; }));
+    $("trennen").addEventListener("click", () => { schluessel = ""; merken(""); melden(""); zeigen(false); $("webinar").hidden = true; });
+    $("entfernen").addEventListener("click", () => tun(T.traegtEin, async () => { await eintragen(null); await webinarZeigen(null); return T.raus; }));
+    $("sichern").addEventListener("click", () => tun(T.traegtEin, async () => {
+      const j = await ruf(`reservierung/${webinar.id}/moderatoren`, { moderatoren: haken() }, "PUT");
+      await webinarZeigen({ id: webinar.id, moderatoren: j.moderatoren });
+      return j.moderatoren.some((m) => !m.ich && m.stand === "fehler") ? T.coOhne : T.coDrin;
+    }));
+    $("auffrischen").addEventListener("click", () => tun("", () => webinarZeigen(webinar, new Set(haken().map((h) => h.mail.toLowerCase())))));
+    $("meinlink").addEventListener("click", () => tun("", async () => {
+      const l = webinar.moderatoren.find((m) => m.ich)?.link || "";
+      try { await navigator.clipboard.writeText(l); return T.kopiert; } catch { return l; }      // Outlook sperrt die Zwischenablage teils
+    }));
     schluessel = lesen();
     if (schluessel) laden(); else zeigen(false);
   }

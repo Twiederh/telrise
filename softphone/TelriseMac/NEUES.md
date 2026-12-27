@@ -10,7 +10,7 @@
 - Video: H.265 zwischen Telrise-Apps, höhere Bildqualität zu Webex und Cisco
 - Ein Anruf-Knopf für alle Gespräche, Video lässt sich im Gespräch zuschalten
 - Gehaltene Gespräche zu einer Konferenz zusammenschalten
-- Plugin für den Apple-Kalender: Konferenzräume der Anlage im Termin auswählen
+- Plugin für den Apple-Kalender: Konferenzräume der Anlage im Termin auswählen, auch als Webinar: Eingeladene bekommen den Link für Teilnehmer, du bekommst deinen Moderator-Link per E-Mail (die Anlage braucht den Stand vom 27. Dezember)
 - Kennwörter liegen im Schlüsselbund, der Administrator kann das Aufnehmen abschalten
 - Im Gespräch heißen die Codecs jetzt H.264, H.265 und G.722; die Anzeige folgt dem Wechsel zu H.265
 - Das Anruf-Fenster lässt sich im laufenden Gespräch nicht mehr ausblenden (das × legte nicht auf, das Gespräch lief unsichtbar weiter)

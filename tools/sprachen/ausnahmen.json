@@ -779,5 +779,7 @@
 "{0}/sipCallFeatures[1]",
 "{0}/sipLines[1]/line[1]",
 "{number}",
-"{}, richtig? Sagen Sie Ja oder drücken Sie die 1."
+"{}, richtig? Sagen Sie Ja oder drücken Sie die 1.",
+"Content-Range",
+"Accept-Ranges"
 ]

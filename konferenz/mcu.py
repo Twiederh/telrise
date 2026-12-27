@@ -10,7 +10,8 @@ eigene Tonspur, Sprachabschnitte gehen an whisper, im Text steht der Name.
 Steuerung: DTMF *1 = ich vorn, *0 = alle im Raster; HTTP auf API_PORT für telrise (Tab Videokonferenz).
 Webinar (webinar.py): Browser kommen als WebTeilnehmer dazu, statt über SIP und RTP über appsrc/appsink. In einem Webinar
 sieht und hört man nur Präsentatoren; Zuhörer sind stumm, bis ihnen ein Präsentator das Wort gibt. Alle Zuhörer im Browser
-teilen sich ein Bild und eine Mischung (Saal), ein Kodierer reicht deshalb für beliebig viele.
+teilen sich ein Bild und eine Mischung (Saal), ein Kodierer reicht deshalb für beliebig viele. Dasselbe Bild und derselbe Ton
+gehen, wenn eingeschaltet, ohne neues Kodieren in die Aufnahme (Klasse Aufnahme, MP4 unter /data/aufnahmen).
 Ein Prozess, ein GLib-Hauptfaden: SIP, Pipelines und Zeitgeber laufen dort; HTTP und whisper in eigenen Fäden.
 """
 import base64
@@ -19,6 +20,7 @@ import os
 import queue
 import re
 import secrets
+import shutil
 import socket
 import threading
 import time
@@ -57,6 +59,8 @@ WHISPER_URL = os.environ.get("WHISPER_URL", "").rstrip("/")
 ABSCHRIFT = os.environ.get("ABSCHRIFT", "1") != "0" and bool(WHISPER_URL)
 DATEN = Path(os.environ.get("DATEN", "/data"))
 ABLAGE = DATEN / "abschriften"
+AUFNAHMEN = DATEN / "aufnahmen"
+PLATZ_START, PLATZ_ENDE = 3 * 1024 ** 3, 1024 ** 3          # so viel muss frei sein, um eine Aufnahme zu beginnen bzw. fortzusetzen
 SPRICHT_DB = float(os.environ.get("SPRICHT_DB", "-42"))     # Pegel (RMS, dBFS), ab dem ein Teilnehmer als sprechend gilt
 
 
@@ -546,8 +550,7 @@ class Teilnehmer:
         # nehmen sie sie weg. Alle anderen warten, bis jemand sie hereinlässt.
         self.intern = invite.h("x-telrise-intern") == "1"
         self.wartet = not self.intern and raum.warteraum
-        if raum.webinar and not (self.intern and self.nummer and self.nummer in {
-                str(p.get("nummer") or "") for p in raum.webinar.get("praesentatoren") or []}):
+        if raum.webinar and not (self.intern and self.nummer and raum.telefon_praesentator(self.nummer)):
             self.rolle, self.redet = "zuhoerer", False
         to = invite.h("to")
         self.lokal = to if ";tag=" in to else f"{to};tag={self.tag}"
@@ -649,10 +652,10 @@ class WebTeilnehmer(Teilnehmer):
             b.set_flags(Gst.BufferFlags.DELTA_UNIT)
         self.vsrc.emit("push-buffer", b)
 
-    def ton_hinaus(self, daten: bytes) -> None:
+    def ton_hinaus(self, daten: bytes, _zeit: int) -> None:
         self.web.medien(webinar.TON, daten)
 
-    def bild_hinaus(self, daten: bytes, schluessel: bool) -> None:
+    def bild_hinaus(self, daten: bytes, schluessel: bool, _zeit: int) -> None:
         self.web.medien(webinar.SCHLUESSEL if schluessel else webinar.BILD, daten)
 
     def schliessen(self) -> None:
@@ -675,23 +678,113 @@ class Saal(WebTeilnehmer):
     def sieht(self) -> bool:
         return True
 
-    def ton_hinaus(self, daten: bytes) -> None:
-        self.raum.bruecke.web.an_zuhoerer(self.raum.nummer, webinar.TON, daten)
+    def ton_hinaus(self, daten: bytes, zeit: int) -> None:
+        a = self.raum.aufnahme
+        if a is not None:
+            a.ton(daten, zeit)
+        self.raum.bruecke.web.an_zuhoerer(self.raum.nummer, self.raum.termin, webinar.TON, daten)
 
-    def bild_hinaus(self, daten: bytes, schluessel: bool) -> None:
-        self.raum.bruecke.web.an_zuhoerer(self.raum.nummer, webinar.SCHLUESSEL if schluessel else webinar.BILD, daten)
+    def bild_hinaus(self, daten: bytes, schluessel: bool, zeit: int) -> None:
+        a = self.raum.aufnahme
+        if a is not None:
+            a.bild(daten, schluessel, zeit)
+        self.raum.bruecke.web.an_zuhoerer(self.raum.nummer, self.raum.termin, webinar.SCHLUESSEL if schluessel else webinar.BILD, daten)
 
 
 def senke_web(fn) -> Gst.Element:
-    """appsink, der jeden Puffer als (Bytes, Schlüsselbild) an fn gibt"""
+    """appsink, der jeden Puffer als (Bytes, Schlüsselbild, Laufzeit der Pipeline in ns) an fn gibt"""
     s = mk("appsink", emit_signals=True, sync=False, async_=False, drop=True, max_buffers=50)
 
     def neu(e):
-        b = e.emit("pull-sample").get_buffer()
-        fn(b.extract_dup(0, b.get_size()), not b.has_flags(Gst.BufferFlags.DELTA_UNIT))
+        p = e.emit("pull-sample")
+        b = p.get_buffer()
+        fn(b.extract_dup(0, b.get_size()), not b.has_flags(Gst.BufferFlags.DELTA_UNIT), p.get_segment().to_running_time(Gst.Format.TIME, b.pts))
         return Gst.FlowReturn.OK
     s.connect("new-sample", neu)
     return s
+
+
+class Aufnahme:
+    """Bild und Ton des Saals als MP4. Eigene Pipeline, damit sie sauber abschließen kann, während der Raum abgebaut wird.
+    Geschrieben wird in Stücken (<name>.mp4.teil, auch nach einem Absturz abspielbar), am Ende wird daraus eine normale MP4"""
+    offen: list[threading.Thread] = []
+
+    def __init__(self, nummer: str):
+        AUFNAHMEN.mkdir(parents=True, exist_ok=True)
+        self.ziel = AUFNAHMEN / f"{nummer}-{time.strftime('%Y-%m-%d_%H-%M-%S')}.mp4"
+        self.teil = self.ziel.with_name(self.ziel.name + ".teil")
+        self.start: int | None = None               # Laufzeit des ersten Schlüsselbilds = Anfang der Aufnahme
+        self.lock = threading.Lock()
+        self.zu = False
+        self.pipe = Gst.Pipeline.new(f"aufnahme-{nummer}")
+        self.vsrc = mk("appsrc", caps=Gst.Caps.from_string("video/x-h264,stream-format=byte-stream,alignment=au"), format="time")
+        self.asrc = mk("appsrc", caps=Gst.Caps.from_string(ROH16), format="time")
+        mux = mk("mp4mux", fragment_duration=2000, fragment_mode="first-moov-then-finalise")
+        bild = kette(self.pipe, [self.vsrc, mk("h264parse")])
+        ton = kette(self.pipe, [self.asrc, mk("audioconvert"), mk("audioresample"), caps("audio/x-raw,rate=48000,channels=1"),
+                                mk("avenc_aac", bitrate=96000), mk("aacparse")])
+        kette(self.pipe, [mux, mk("filesink", location=str(self.teil))])
+        for e in (bild[-1], ton[-1]):
+            if not e.link(mux):
+                raise RuntimeError("Aufnahme: MP4 nicht verbunden")
+        self.pipe.set_state(Gst.State.PLAYING)
+
+    def _hinein(self, src: Gst.Element, daten: bytes, zeit: int, schluessel: bool = True) -> None:
+        b = Gst.Buffer.new_wrapped(daten)
+        b.pts = b.dts = zeit - self.start
+        if not schluessel:
+            b.set_flags(Gst.BufferFlags.DELTA_UNIT)
+        src.emit("push-buffer", b)
+
+    def bild(self, daten: bytes, schluessel: bool, zeit: int) -> None:
+        with self.lock:
+            if self.zu or (self.start is None and not schluessel):
+                return
+            if self.start is None:
+                self.start = zeit
+            self._hinein(self.vsrc, daten, zeit, schluessel)
+
+    def ton(self, daten: bytes, zeit: int) -> None:
+        with self.lock:
+            if not self.zu and self.start is not None and zeit >= self.start:
+                self._hinein(self.asrc, daten, zeit)
+
+    def fehler(self) -> str:
+        m = self.pipe.get_bus().pop_filtered(Gst.MessageType.ERROR)
+        return m.parse_error()[0].message if m else ""
+
+    def beenden(self) -> None:
+        """Abschließen im eigenen Faden, die Hauptschleife wartet nicht"""
+        with self.lock:
+            if self.zu:
+                return
+            self.zu = True
+
+        def lauf():
+            if self.start is not None:
+                self.vsrc.emit("end-of-stream")
+                self.asrc.emit("end-of-stream")
+                m = self.pipe.get_bus().timed_pop_filtered(15 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+                if m is None or m.type == Gst.MessageType.ERROR:
+                    log(f"Aufnahme {self.ziel.name}: nicht sauber abgeschlossen ({m.parse_error()[0].message if m else 'Zeitablauf'})")
+            self.pipe.set_state(Gst.State.NULL)
+            if self.start is None:
+                self.teil.unlink(missing_ok=True)
+            elif self.teil.exists():
+                self.teil.rename(self.ziel)
+                log(f"Aufnahme {self.ziel.name}: fertig, {self.ziel.stat().st_size // 1024 ** 2} MB")
+        f = threading.Thread(target=lauf, name="aufnahme")
+        Aufnahme.offen = [x for x in Aufnahme.offen if x.is_alive()] + [f]
+        f.start()
+
+    @staticmethod
+    def aufraeumen() -> None:
+        """Beim Start: Was ein Absturz übrig ließ, ist abspielbar und bekommt seinen Namen"""
+        for p in AUFNAHMEN.glob("*.mp4.teil"):
+            if p.stat().st_size > 10000:
+                p.rename(p.with_suffix(""))
+            else:
+                p.unlink()
 
 
 class Raum:
@@ -700,11 +793,17 @@ class Raum:
         self.warteraum = brueecke.einstellung(nummer).get("warteraum", True)
         w = brueecke.einstellung(nummer).get("webinar")
         self.webinar: dict | None = w if isinstance(w, dict) else None      # gilt, bis der Raum leer ist
+        self.termin = ""                            # welches Webinar läuft (webinar.py), bestimmt der erste Präsentator
         self.saal: Saal | None = None
+        self.aufnahme: Aufnahme | None = None
+        self.aufnahme_soll = bool(self.webinar) and self.webinar.get("aufnahme") is not False
+        self.aufnahme_fehler = ""
+        self.ohne_praesentator = 0.0
         self.teilnehmer: dict[str, Teilnehmer] = {}
         self.vorne: str | None = None
         self.beginn = time.time()
         self.zeilen: list[dict] = []
+        self.letzte = 0.0                           # Beginn der spätesten Zeile der Abschrift
         self.datei = ABLAGE / f"{nummer}-{time.strftime('%Y-%m-%d_%H-%M-%S', time.localtime(self.beginn))}.txt"
         self.lock = threading.Lock()
         self.sichtbar: tuple = ()
@@ -719,6 +818,35 @@ class Raum:
         self.takt = GLib.timeout_add(500, self._takt)
         log(f"Raum {nummer} eröffnet ({KODIERER}, höchstens {MAX_KACHELN} Kacheln)")
 
+    # ---- mehrere Webinare im selben Raum
+    def praesentiert(self) -> bool:
+        return any(t.rolle == "praesentator" for t in self.teilnehmer.values())
+
+    def termin_nehmen(self, termin: str) -> bool:
+        """Webinar für diesen Präsentator; False, solange ein anderes läuft"""
+        if termin == self.termin:
+            return True
+        if self.praesentiert():
+            return False
+        if self.saal is not None:                   # vom vorigen ist noch jemand am Telefon: Aufnahme und Abschrift trennen
+            self.aufnahme_ende()
+            with self.lock:
+                self.beginn, self.letzte, self.aufnahme_fehler, self.ohne_praesentator = time.time(), 0.0, "", 0.0
+                self.zeilen.clear()
+                self.datei = ABLAGE / f"{self.nummer}-{time.strftime('%Y-%m-%d_%H-%M-%S', time.localtime(self.beginn))}.txt"
+        self.termin = termin
+        return True
+
+    def telefon_praesentator(self, nummer: str) -> bool:
+        """Anrufer aus dem Haus: Ist er in dem Webinar, das läuft oder das er meint, Präsentator?"""
+        w = self.bruecke.einstellung(self.nummer).get("webinar") or self.webinar
+        liste = {"": [str(p.get("nummer") or "") for p in w.get("praesentatoren") or []],
+                 **{t["id"]: [n for p in t["praesentatoren"] for n in p["nummern"]] for t in w.get("termine") or []}}
+        if self.praesentiert():
+            return nummer in liste.get(self.termin, [])
+        termin = (w.get("telefon") or {}).get(nummer, "")
+        return nummer in liste.get(termin, []) and self.termin_nehmen(termin)
+
     # ---- Abschrift
     def zeile(self, name: str, beginn: float, text: str) -> None:
         z = {"zeit": beginn, "name": name, "text": text}
@@ -727,13 +855,19 @@ class Raum:
             self.zeilen.sort(key=lambda x: x["zeit"])
             del self.zeilen[:-200]
             ABLAGE.mkdir(parents=True, exist_ok=True)
-            neu = not self.datei.exists()
-            with self.datei.open("a", encoding="utf-8") as f:
-                if neu:
-                    f.write(f"Videokonferenz {self.nummer}, Beginn {time.strftime('%d.%m.%Y %H:%M', time.localtime(self.beginn))}\n\n")
-                f.write(f"[{time.strftime('%H:%M:%S', time.localtime(beginn))}] {name}: {text}\n")
             with self.datei.with_suffix(".jsonl").open("a", encoding="utf-8") as f:
                 f.write(json.dumps(z, ensure_ascii=False) + "\n")
+            # whisper wird nicht in der Reihenfolge des Sprechens fertig: kommt etwas Früheres nach, den Text neu ordnen
+            alt = beginn < self.letzte
+            self.letzte = max(self.letzte, beginn)
+            zeilen = sorted((json.loads(x) for x in self.datei.with_suffix(".jsonl").read_text("utf-8").splitlines()),
+                            key=lambda x: x["zeit"]) if alt else [z]
+            neu = alt or not self.datei.exists()
+            with self.datei.open("w" if alt else "a", encoding="utf-8") as f:
+                if neu:
+                    f.write(f"{('Webinar ' + str(self.webinar.get('name') or '')).strip() if self.webinar else 'Videokonferenz'} {self.nummer}, Beginn {time.strftime('%d.%m.%Y %H:%M', time.localtime(self.beginn))}\n\n")
+                for x in zeilen:
+                    f.write(f"[{time.strftime('%H:%M:%S', time.localtime(x['zeit']))}] {x['name']}: {x['text']}\n")
 
     # ---- Teilnehmer
     def _ton_sip(self, t: Teilnehmer) -> list:
@@ -815,7 +949,7 @@ class Raum:
                    output_buffer_duration=20 * Gst.MSECOND, start_time_selection="first")
         stille = kette(self.pipe, [mk("audiotestsrc", is_live=True, wave="silence", samplesperbuffer=320), caps(ROH16)])
         if a["codec"] == "Browser":
-            hinaus = kette(self.pipe, [t.mix, caps(ROH16), senke_web(lambda d, _s: t.ton_hinaus(d))])
+            hinaus = kette(self.pipe, [t.mix, caps(ROH16), senke_web(lambda d, _s, z: t.ton_hinaus(d, z))])
         else:
             _depay, _dec, enc, pay, rate = AUDIO[a["codec"]]
             hinaus = kette(self.pipe, [t.mix, caps(ROH16), mk("audioconvert"), mk("audioresample"),
@@ -870,7 +1004,7 @@ class Raum:
             hevc = v.get("codec") == "H265"
             browser = a["codec"] == "Browser"
             if browser:
-                vsink = senke_web(lambda d, s: t.bild_hinaus(d, s))
+                vsink = senke_web(lambda d, s, z: t.bild_hinaus(d, s, z))
             else:
                 vsink = mk("udpsink", f"vsink_{t.id}", host=v["ip"], port=v["port"], sync=False, async_=False)
                 vsink.set_property("socket", t.vsock)
@@ -958,6 +1092,8 @@ class Raum:
                     teile.append(f"Wartet: {', '.join(warten)[:80]}   *2 = hereinlassen")
                 if self.protokoll:
                     teile.append("KI-Protokoll läuft")
+                if self.aufnahme and t is not self.saal and not t.web:   # Browser zeigen es neben dem Bild; der Saal ist die Aufnahme
+                    teile.append("Aufnahme läuft")
             t.hinweis.set_property("text", "   |   ".join(teile))
             t.hinweis.set_property("silent", not teile)
 
@@ -1138,7 +1274,45 @@ class Raum:
         elif not self.teilnehmer and self.bruecke.raeume.get(self.nummer) is self:
             self.schliessen()
 
+    def _aufnahme_takt(self, jetzt: float) -> None:
+        """Aufnahme, solange ein Präsentator da ist; 60 s Geduld, falls seine Verbindung nur kurz weg ist"""
+        a = self.aufnahme
+        if a is None:
+            if not self.aufnahme_soll or self.aufnahme_fehler or self.saal is None \
+                    or not any(t.rolle == "praesentator" and not t.wartet for t in self.teilnehmer.values()):
+                return
+            try:
+                AUFNAHMEN.mkdir(parents=True, exist_ok=True)
+                if shutil.disk_usage(AUFNAHMEN).free < PLATZ_START:
+                    raise OSError("zu wenig Platz auf der Platte")
+                self.aufnahme = Aufnahme(self.nummer)
+                self.ohne_praesentator = 0.0
+                log(f"Raum {self.nummer}: Aufnahme {self.aufnahme.ziel.name} läuft")
+            except Exception as e:  # noqa: BLE001 - das Webinar geht auch ohne Aufnahme weiter
+                self.aufnahme_fehler = str(e)
+                log(f"Raum {self.nummer}: keine Aufnahme: {e}")
+            self._hinweise()
+            self.schluesselbild(self.saal)
+            return
+        fehler = a.fehler() or ("zu wenig Platz auf der Platte" if shutil.disk_usage(AUFNAHMEN).free < PLATZ_ENDE else "")
+        if fehler:
+            self.aufnahme_fehler = fehler
+            log(f"Raum {self.nummer}: Aufnahme abgebrochen: {fehler}")
+        if any(t.rolle == "praesentator" for t in self.teilnehmer.values()):
+            self.ohne_praesentator = 0.0
+        else:
+            self.ohne_praesentator = self.ohne_praesentator or jetzt
+        if fehler or (self.ohne_praesentator and jetzt - self.ohne_praesentator > 60):
+            self.aufnahme_ende()
+            self._hinweise()
+
+    def aufnahme_ende(self) -> None:
+        a, self.aufnahme = self.aufnahme, None
+        if a is not None:
+            a.beenden()
+
     def schliessen(self) -> None:
+        self.aufnahme_ende()
         GLib.source_remove(self.takt)
         self.pipe.get_bus().remove_signal_watch()
         pipe = self.pipe                        # Anhalten im eigenen Faden, die Hauptschleife bleibt frei (siehe weg)
@@ -1229,6 +1403,7 @@ class Raum:
             elif not ruhig and not t.web and jetzt - t.zuletzt_ton > 120:
                 log(f"Raum {self.nummer}: von {t.name} kommt seit 120 s kein Ton, beendet")
                 self.bruecke.beenden(t)
+        self._aufnahme_takt(jetzt)
         self.anordnen()
         return True
 
@@ -1286,7 +1461,7 @@ class Raum:
                                 "rolle": t.rolle, "redet": t.redet, "browser": t.web is not None, "codec": t.wahl["audio"]["codec"], "spricht": jetzt - t.zuletzt_gesprochen < 1.0,
                                 "sichtbar": any(k == t.id for o in self.teilnehmer.values() for k, _r, _b in o.sichtbar), "seit": t.seit}
                                for t in self.teilnehmer.values() if t is not self.saal],
-                "webinar": self.webinar is not None, "zuhoerer_browser": sum(v.rolle == "zuhoerer" for v in self.bruecke.web.alle(self.nummer)),
+                "webinar": self.webinar is not None, "aufnahme": self.aufnahme is not None, "aufnahme_fehler": self.aufnahme_fehler, "zuhoerer_browser": sum(v.rolle == "zuhoerer" and v.termin == self.termin for v in self.bruecke.web.alle(self.nummer)),
                 "abschrift": self.zeilen[-30:]}
 
 
@@ -1302,7 +1477,7 @@ class Bruecke:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("0.0.0.0", SIP_PORT))
         GLib.io_add_watch(self.sock.fileno(), GLib.IO_IN, self._lesen)
-        self.web_stand: dict[str, str] = {}
+        self.web_stand: dict[tuple, str] = {}         # (Raum, Termin)
         self.web = webinar.Dienst(self, lambda fn: GLib.idle_add(lambda: (fn(), False)[1]), WEB_PORT, WEB_HOECHSTENS, log)
         GLib.timeout_add(1000, self._web_takt)
         log(f"SIP auf {MEINE_IP}:{SIP_PORT}, Kodierer {KODIERER}{' mit H.265' if H265_HW else ''}, {kerne()} Kerne, höchstens {MAX_KACHELN} Kacheln, "
@@ -1315,12 +1490,12 @@ class Bruecke:
     def web_kommt(self, v: "webinar.Verbindung") -> None:
         if v.zu:
             return
-        self.web_stand.pop(v.nummer, None)
+        self.web_stand.pop((v.nummer, v.termin), None)
         if v.rolle == "praesentator":
             self._web_teilnehmer(v)
         else:
             raum = self.raeume.get(v.nummer)
-            if raum is not None and raum.saal is not None:
+            if raum is not None and raum.saal is not None and raum.termin == v.termin:
                 raum.schluesselbild(raum.saal)
 
     def _web_teilnehmer(self, v: "webinar.Verbindung") -> None:
@@ -1331,6 +1506,9 @@ class Bruecke:
         try:
             if raum is None:
                 raum = self.raeume[v.nummer] = Raum(v.nummer, self)
+            if v.rolle == "praesentator" and not raum.termin_nehmen(v.termin):
+                v.schliessen("belegt")
+                return
             t = WebTeilnehmer(raum, v)
             raum.aufnehmen(t)
             v.t = t
@@ -1356,7 +1534,7 @@ class Bruecke:
         raum = self.raeume.get(nummer)
         if raum is None or not raum.webinar:
             return
-        v = next((x for x in self.web.alle(nummer) if x.id == wer and x.rolle == "zuhoerer" and not x.zu), None)
+        v = next((x for x in self.web.alle(nummer) if x.id == wer and x.rolle == "zuhoerer" and x.termin == raum.termin and not x.zu), None)
         if v is not None:
             v.hand = False
             if an and v.t is None:
@@ -1379,30 +1557,35 @@ class Bruecke:
         for nr in list(self.web.verbindungen):
             for v in self.web.alle(nr):
                 w = self.web.finden(v.code)
-                if w is None or w[:2] != (v.nummer, v.rolle):
+                if w is None or w[:2] != (v.nummer, v.rolle) or w[3] != v.termin:
                     v.schliessen("code")
 
     def _web_takt(self) -> bool:
         """Jede Sekunde: Stand an die Browser, wenn er sich geändert hat; Schlüsselbild für alle, die darauf warten"""
+        gruppen: dict[tuple, list] = {}
         for nr in list(self.web.verbindungen):
-            vs = self.web.alle(nr)
+            for v in self.web.alle(nr):
+                gruppen.setdefault((nr, v.termin), []).append(v)
+        for k in {*self.web_stand, *list(self.web.chat)} - set(gruppen):
+            self.web_stand.pop(k, None)
+            if k[0] not in self.raeume or self.raeume[k[0]].termin != k[1]:
+                self.web.chat_leeren(*k)
+        for (nr, termin), vs in gruppen.items():
             raum = self.raeume.get(nr)
-            if not vs:
-                self.web_stand.pop(nr, None)
-                if raum is None:
-                    self.web.chat_leeren(nr)
-                continue
+            if raum is not None and raum.termin != termin:
+                raum = None                              # dort läuft ein anderes Webinar
             laeuft = raum is not None and raum.saal is not None and any(t.rolle == "praesentator" for t in raum.teilnehmer.values())
             tel = [t for t in raum.teilnehmer.values() if t.web is None and t is not raum.saal and not t.wartet] if raum else []
             zuhoerer = [{"id": v.id, "name": v.name, "hand": v.hand, "redet": v.t is not None} for v in vs if v.rolle == "zuhoerer"]
             zuhoerer += [{"id": t.id, "name": t.name, "hand": False, "redet": t.redet} for t in tel if t.rolle == "zuhoerer"]
-            stand = {"typ": "stand", "laeuft": laeuft, "anzahl": len(zuhoerer),
+            stand = {"typ": "stand", "laeuft": laeuft, "anzahl": len(zuhoerer), "aufnahme": bool(raum and raum.aufnahme),
+                     "mitschrift": laeuft and ABSCHRIFT_DIENST is not None,
                      "praesentatoren": [v.name for v in vs if v.rolle == "praesentator"] + [t.name for t in tel if t.rolle == "praesentator"]}
-            alles = json.dumps([stand, zuhoerer])
-            if alles != self.web_stand.get(nr):
-                self.web_stand[nr] = alles
+            alles = json.dumps([stand, zuhoerer, bool(raum and raum.aufnahme_fehler)])
+            if alles != self.web_stand.get((nr, termin)):
+                self.web_stand[(nr, termin)] = alles
                 for v in vs:
-                    v.json(**stand, **({"zuhoerer": zuhoerer} if v.rolle == "praesentator" else {}))
+                    v.json(**stand, **({"zuhoerer": zuhoerer, "aufnahme_fehler": bool(raum and raum.aufnahme_fehler)} if v.rolle == "praesentator" else {}))
             if laeuft and any(v.rolle == "zuhoerer" and v.warte_schluessel for v in vs):
                 raum.schluesselbild(raum.saal)
             for v in vs:
@@ -1656,6 +1839,12 @@ def im_hauptfaden(fn):
 
 
 DATEINAME = re.compile(r"^[0-9]{2,8}-[0-9_-]{19}\.(txt|jsonl)$")
+AUFNAHMENAME = re.compile(r"^[0-9]{2,8}-[0-9_-]{19}\.mp4$")
+
+
+def dateiliste(ordner: Path, endung: str) -> list[dict]:
+    dateien = sorted(ordner.glob("*" + endung), key=lambda p: p.stat().st_mtime, reverse=True) if ordner.exists() else []
+    return [{"datei": p.name, "raum": p.name.split("-")[0], "zeit": p.stat().st_mtime, "groesse": p.stat().st_size} for p in dateien[:200]]
 
 
 class Api(BaseHTTPRequestHandler):
@@ -1686,9 +1875,11 @@ class Api(BaseHTTPRequestHandler):
         elif self.path == "/status":
             self._json(200, {"ok": True, **im_hauptfaden(self.bruecke.status)})
         elif self.path == "/abschriften":
-            dateien = sorted(ABLAGE.glob("*.txt"), key=lambda p: p.stat().st_mtime, reverse=True) if ABLAGE.exists() else []
-            self._json(200, {"ok": True, "dateien": [{"datei": p.name, "raum": p.name.split("-")[0], "zeit": p.stat().st_mtime,
-                                                       "groesse": p.stat().st_size} for p in dateien[:200]]})
+            self._json(200, {"ok": True, "dateien": dateiliste(ABLAGE, ".txt")})
+        elif self.path == "/aufnahmen":
+            self._json(200, {"ok": True, "dateien": dateiliste(AUFNAHMEN, ".mp4")})
+        elif self.path.startswith("/aufnahmen/") and AUFNAHMENAME.match(self.path[11:]):
+            self._aufnahme(AUFNAHMEN / self.path[11:])
         elif self.path.startswith("/abschriften/") and DATEINAME.match(self.path[13:]):
             p = ABLAGE / self.path[13:]
             if not p.exists():
@@ -1703,8 +1894,48 @@ class Api(BaseHTTPRequestHandler):
         else:
             self._json(404, {"ok": False, "error": "nicht gefunden"})
 
+    def _aufnahme(self, p: Path) -> None:
+        """Datei stückweise, mit Range (Springen im Video)"""
+        try:
+            f = p.open("rb")
+        except OSError:
+            self._json(404, {"ok": False, "error": "nicht gefunden"})
+            return
+        with f:
+            ganz = os.fstat(f.fileno()).st_size
+            von, bis = 0, ganz - 1
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+            teil = bool(m and (m[1] or m[2]))
+            if teil:
+                von, bis = (int(m[1]), min(int(m[2] or bis), bis)) if m[1] else (max(0, ganz - int(m[2])), bis)
+                if von > bis:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{ganz}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+            self.send_response(206 if teil else 200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Accept-Ranges", "bytes")
+            if teil:
+                self.send_header("Content-Range", f"bytes {von}-{bis}/{ganz}")
+            self.send_header("Content-Length", str(bis - von + 1))
+            self.end_headers()
+            f.seek(von)
+            rest = bis - von + 1
+            try:
+                while rest > 0 and (d := f.read(min(rest, 262144))):
+                    self.wfile.write(d)
+                    rest -= len(d)
+            except OSError:
+                pass                                   # Browser hat abgebrochen
+
     def do_DELETE(self):
         if not self._erlaubt():
+            return
+        if self.path.startswith("/aufnahmen/") and AUFNAHMENAME.match(self.path[11:]):
+            (AUFNAHMEN / self.path[11:]).unlink(missing_ok=True)
+            self._json(200, {"ok": True})
             return
         name = self.path[13:] if self.path.startswith("/abschriften/") else ""
         if not DATEINAME.match(name) or not name.endswith(".txt"):
@@ -1769,6 +2000,7 @@ class Api(BaseHTTPRequestHandler):
 
 def main() -> None:
     ABLAGE.mkdir(parents=True, exist_ok=True)
+    Aufnahme.aufraeumen()
     bruecke = Bruecke()
     Api.bruecke = bruecke
     server = ThreadingHTTPServer(("0.0.0.0", API_PORT), Api)
@@ -1784,6 +2016,10 @@ def main() -> None:
         return False
     GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, ende)
     schleife.run()
+    for r in list(bruecke.raeume.values()):
+        r.aufnahme_ende()
+    for f in Aufnahme.offen:                    # laufende Aufnahmen noch abschließen
+        f.join(12)
 
 
 if __name__ == "__main__":
