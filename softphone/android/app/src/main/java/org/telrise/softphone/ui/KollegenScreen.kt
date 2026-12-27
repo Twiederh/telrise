@@ -66,7 +66,7 @@ import org.telrise.softphone.Settings
 import org.telrise.softphone.SipCore
 import org.telrise.softphone.TelriseApi
 
-private fun farbe(zustand: String): Color = when (zustand) {
+internal fun farbe(zustand: String): Color = when (zustand) {
     "frei" -> CallColors.answer
     "klingelt" -> Color(0xFFFFCC00)
     "spricht" -> CallColors.hangup
@@ -75,7 +75,7 @@ private fun farbe(zustand: String): Color = when (zustand) {
     else -> CallColors.neutral
 }
 
-private fun wort(k: Kollegen.Kollege): String = when (k.zustand) {
+internal fun wort(k: Kollegen.Kollege): String = when (k.zustand) {
     "frei" -> L("Frei")
     "klingelt" -> L("Klingelt")
     "spricht" -> L("Spricht")

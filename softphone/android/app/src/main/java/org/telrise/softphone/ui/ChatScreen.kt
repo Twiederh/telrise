@@ -16,16 +16,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
@@ -57,6 +60,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,11 +69,25 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.telrise.softphone.Chat
+import org.telrise.softphone.Kollegen
 import java.text.DateFormat
 import java.util.Date
 
 private fun zeit(t: Double): String =
     DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Sprache.locale).format(Date((t * 1000).toLong()))
+
+/** Symbol vor einer Unterhaltung: Zustand des Kollegen, Gruppe oder Adresse draußen */
+@Composable
+private fun Symbol(nr: String) = Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+    val grau = MaterialTheme.colorScheme.onSurfaceVariant
+    if (Chat.istGruppe(nr)) Icon(Icons.Filled.Group, L("Gruppe"), tint = grau)
+    else if (Chat.istAdresse(nr)) Icon(Icons.Filled.AlternateEmail, null, Modifier.size(18.dp), tint = grau)
+    else {
+        val k = Kollegen.kollege(nr)
+        val text = k?.let { wort(it) } ?: L("Unbekannt")
+        Box(Modifier.size(12.dp).background(farbe(k?.zustand ?: ""), CircleShape).semantics { contentDescription = text })
+    }
+}
 
 /** Tab „Nachrichten“: Unterhaltungen bzw. der Verlauf mit einem Kollegen. */
 @Composable
@@ -77,11 +96,11 @@ fun ChatScreen(modifier: Modifier) {
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val o = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME) { Chat.sichtbar = true; Chat.laden(); Chat.zieleLaden() }
-            if (e == Lifecycle.Event.ON_PAUSE) Chat.sichtbar = false
+            if (e == Lifecycle.Event.ON_RESUME) { Chat.sichtbar = true; Chat.laden(); Chat.zieleLaden(); Kollegen.sichtbar(true) }
+            if (e == Lifecycle.Event.ON_PAUSE) { Chat.sichtbar = false; Kollegen.sichtbar(false) }
         }
         owner.lifecycle.addObserver(o)
-        onDispose { owner.lifecycle.removeObserver(o); Chat.sichtbar = false }
+        onDispose { owner.lifecycle.removeObserver(o); Chat.sichtbar = false; Kollegen.sichtbar(false) }
     }
     val nr = Chat.offen
     val zwei = zweispaltig()
@@ -119,6 +138,7 @@ private fun Liste(modifier: Modifier, gewaehlt: String?) {
                     colors = if (g.id == gewaehlt) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                              else ListItemDefaults.colors(),
                     modifier = Modifier.clickable { Chat.offen = g.id },
+                    leadingContent = { Symbol(g.id) },
                     headlineContent = { Text(g.name) },
                     supportingContent = { Text(L("{0} Mitglieder", g.mitglieder.size)) },
                 )
@@ -132,6 +152,7 @@ private fun Liste(modifier: Modifier, gewaehlt: String?) {
                              else ListItemDefaults.colors(),
                     modifier = Modifier.combinedClickable(
                         onLongClick = { if (Chat.kannLoeschen) menue = nr }, onClick = { Chat.offen = nr }),
+                    leadingContent = { Symbol(nr) },
                     headlineContent = { Text(Chat.name(nr)) },
                     supportingContent = { Text(Chat.vorschau(liste.last()), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = {
@@ -175,13 +196,13 @@ private fun Liste(modifier: Modifier, gewaehlt: String?) {
                     }
                     items(Chat.gruppen.orEmpty()) { g ->
                         ListItem(modifier = Modifier.clickable { auswahl = false; Chat.offen = g.id },
-                            headlineContent = { Text(g.name) }, leadingContent = { Icon(Icons.Filled.Group, null) },
+                            headlineContent = { Text(g.name) }, leadingContent = { Symbol(g.id) },
                             supportingContent = { Text(L("{0} Mitglieder", g.mitglieder.size)) })
                     }
                     if (eigene != null) item { AdressEingabe(eigene) { auswahl = false; Chat.offen = it } }
                     items(Chat.ziele) { z ->
                         ListItem(modifier = Modifier.clickable { auswahl = false; Chat.offen = z.nummer },
-                            headlineContent = { Text(z.titel) }, supportingContent = { Text(z.anzeige) })
+                            leadingContent = { Symbol(z.nummer) }, headlineContent = { Text(z.titel) }, supportingContent = { Text(z.anzeige) })
                     }
                 }
             },

@@ -69,6 +69,7 @@ private struct UnterhaltungZeile: View {
     var body: some View {
         Button { ChatModell.shared.offen = u.nummer } label: {
             HStack(spacing: 8) {
+                ChatSymbol(nummer: u.nummer)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(u.anzeigename).lineLimit(1).fontWeight(u.ungelesen > 0 ? .semibold : .regular)
                     Text(ChatModell.shared.vorschau(u)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -168,8 +169,9 @@ private struct ZielAuswahl: View {
                     LazyVStack(spacing: 0) {
                         ForEach(chat.gruppen ?? []) { g in
                             Button { zurueck(); chat.offen = g.id } label: {
-                                HStack {
-                                    Label(g.name, systemImage: "person.2").lineLimit(1)
+                                HStack(spacing: 8) {
+                                    ChatSymbol(nummer: g.id)
+                                    Text(verbatim: g.name).lineLimit(1)
                                     Spacer()
                                     Text(chat.anzeige(von: g.id)).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -179,7 +181,8 @@ private struct ZielAuswahl: View {
                         }
                         ForEach(chat.ziele) { z in
                             Button { zurueck(); chat.offen = z.nummer } label: {
-                                HStack {
+                                HStack(spacing: 8) {
+                                    ChatSymbol(nummer: z.nummer)
                                     Text(z.anzeigename).lineLimit(1)
                                     Spacer()
                                     Text(z.anzeige).font(.caption).foregroundStyle(.secondary)

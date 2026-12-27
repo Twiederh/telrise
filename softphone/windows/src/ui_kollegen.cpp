@@ -6,6 +6,8 @@
 // Fenster: sip.cpp schickt `praesenz` im Long-Poll nur dann mit (KollegenAktiv) und lädt bei neuem Stand neu.
 #include "kollegen.h"
 #include "app.h"
+#include "chat.h"
+#include "chat_logik.h"
 #include "http.h"
 #include "kollegen_logik.h"
 #include "settings.h"
@@ -31,7 +33,7 @@ std::vector<std::string> g_gezeigt;   // Gruppen in der ListView, Kennung = Inde
 const wchar_t *kSchluessel = L"Software\\Telrise Softphone\\Kollegen";   // eigener Name und zugeklappte Gruppen
 
 // aus jedem Thread
-std::atomic<bool> g_aktiv{ false };
+std::atomic<bool> g_aktiv{ false }, g_chat{ false };   // Reiter „Kollegen“ bzw. „Nachrichten“ sichtbar
 std::atomic<long long> g_stand{ -1 };
 std::atomic<bool> g_laedt{ false }, g_nochmal{ false };
 
@@ -184,16 +186,16 @@ void Uebernehmen(const Antwort &a, bool ok, const std::string &fehler)
 		g_titel = W(a.titel);
 		ReiterNeuZeichnen();
 	}
-	if (!g_win)
-		return;
 	if (ok) {
 		g_antwort = a;
 		g_geladen = true;
 		g_fehler.clear();
+		ChatZustaendeNeu();
 	} else {
 		g_fehler = W(fehler);
 	}
-	Fill();
+	if (g_win)
+		Fill();
 }
 
 void LadenThread()
@@ -618,7 +620,21 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 
 std::wstring KollegenTitel() { return g_titel.empty() ? std::wstring(T(L"Kollegen")) : g_titel; }
 
-bool KollegenAktiv() { return g_aktiv; }
+bool KollegenAktiv() { return g_aktiv || g_chat; }
+
+void KollegenBeobachten(bool an)
+{
+	if (!g_chat.exchange(an) && an)
+		KollegenLaden();
+}
+
+unsigned KollegenFarbe(const std::string &nummer)
+{
+	for (const Kollege &k : g_antwort.kollegen)
+		if (chat::Normal(k.nummer) == nummer)
+			return ZustandFarbe(ZustandVon(k.zustand));
+	return ZustandFarbe(Zustand::Unbekannt);
+}
 
 long long KollegenStand() { return g_stand; }
 

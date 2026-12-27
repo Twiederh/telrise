@@ -139,6 +139,9 @@ final class KollegenModell: ObservableObject {
         }
     }
 
+    /// Eintrag zu einer Nummer, wie der Chat sie schreibt (letzte 8 Ziffern); nil auch bei verborgenen Anschlüssen
+    func kollege(_ nr: String) -> Kollege? { kollegen.first { ChatModell.normal($0.nummer) == nr } }
+
     // MARK: Gruppen
 
     func abschnitte(_ liste: [Kollege]) -> [KollegenGruppe] {
@@ -246,6 +249,28 @@ final class KollegenModell: ObservableObject {
             }
             laden()
         }
+    }
+}
+
+/// Symbol vor einer Unterhaltung (iOS und Mac): Zustand des Kollegen, Gruppe oder Adresse draußen
+struct ChatSymbol: View {
+    let nummer: String
+    @ObservedObject private var modell = KollegenModell.shared
+
+    var body: some View {
+        Group {
+            if ChatModell.istGruppe(nummer) {
+                Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Gruppe")
+            } else if ChatModell.istAdresse(nummer) {
+                Image(systemName: "at").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            } else {
+                let k = modell.kollege(nummer)
+                let text = (k?.zustand ?? .unbekannt).text(bis: k?.bis)
+                Circle().fill((k?.zustand ?? .unbekannt).farbe).frame(width: 10, height: 10)
+                    .help(Text(verbatim: text)).accessibilityElement().accessibilityLabel(Text(verbatim: text))
+            }
+        }
+        .frame(width: 22)
     }
 }
 

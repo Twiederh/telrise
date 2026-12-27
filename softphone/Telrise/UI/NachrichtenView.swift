@@ -134,21 +134,31 @@ struct NachrichtenView: View {
     }
 
     /// Long-Poll: fragt nur `events` ab (lesend). Ein Ereignis `chat` (ohne Text) löst das Holen der Nachrichten
-    /// aus. Sofortige leere Antworten warten 2 s, damit nie eine Dauerabfrage entsteht.
+    /// aus, ein neuer Stand der Besetztanzeige das der Kollegen (Punkt vor dem Namen). Sofortige leere Antworten
+    /// warten 2 s, damit nie eine Dauerabfrage entsteht.
     private func schleife() async {
         var since = 0
         var ext = ""
         var fehler = 0
+        /// zuletzt gemeldeter Stand, unabhängig davon, ob das Laden klappte (sonst Dauerabfrage)
+        var pStand: Int?
+        let kollegen = KollegenModell.shared
+        kollegen.laden()
         while !Task.isCancelled {
             let s = PhoneSettings.shared
             let jetzt = s.extensionNumber.trimmingCharacters(in: .whitespaces)
-            if jetzt != ext { ext = jetzt; since = 0 }
+            if jetzt != ext { ext = jetzt; since = 0; pStand = nil }
             guard s.hasTelrise, !ext.isEmpty, chat.an else {
                 try? await Task.sleep(for: .seconds(30)); continue
             }
             do {
                 let beginn = Date()
-                let r = try await ClientAPI.events(ext: ext, since: since, wait: since == 0 ? 0 : 25)
+                let r = try await ClientAPI.events(ext: ext, since: since, wait: since == 0 ? 0 : 25,
+                                                   praesenz: pStand ?? -1)
+                if let p = r.praesenz {
+                    if p != kollegen.stand { kollegen.laden() }
+                    pStand = p
+                }
                 since = max(r.last, 1)
                 fehler = 0
                 if r.events.contains(where: { $0.type == "chat" }) || chat.fehler != nil {
@@ -177,6 +187,7 @@ private struct UnterhaltungZeile: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            ChatSymbol(nummer: u.nummer)
             VStack(alignment: .leading, spacing: 2) {
                 Text(u.anzeigename).lineLimit(1).fontWeight(u.ungelesen > 0 ? .semibold : .regular)
                 Text(ChatModell.shared.vorschau(u)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -253,8 +264,9 @@ private struct ZielAuswahl: View {
                         }
                         ForEach(chat.gruppen ?? []) { g in
                             Button { gewaehlt(g.id) } label: {
-                                HStack {
-                                    Label(g.name, systemImage: "person.2").lineLimit(1)
+                                HStack(spacing: 8) {
+                                    ChatSymbol(nummer: g.id)
+                                    Text(verbatim: g.name).lineLimit(1)
                                     Spacer()
                                     Text(chat.anzeige(von: g.id)).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -264,7 +276,8 @@ private struct ZielAuswahl: View {
                         AdressEingabe(gewaehlt: gewaehlt)
                         ForEach(chat.ziele) { z in
                             Button { gewaehlt(z.nummer) } label: {
-                                HStack {
+                                HStack(spacing: 8) {
+                                    ChatSymbol(nummer: z.nummer)
                                     Text(z.anzeigename).lineLimit(1)
                                     Spacer()
                                     Text(z.anzeige).font(.caption).foregroundStyle(.secondary)

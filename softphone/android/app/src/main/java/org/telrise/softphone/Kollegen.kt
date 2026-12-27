@@ -10,7 +10,7 @@ import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Liste „Kollegen“ mit der Besetztanzeige. Der Stand wird nur bei geöffneter Liste verfolgt. */
+/** Liste „Kollegen“ mit der Besetztanzeige. Der Stand wird nur bei geöffneter Liste und im Tab „Nachrichten“ verfolgt. */
 object Kollegen {
     data class Kollege(val nummer: String, val name: String, val zustand: String, val ausgeblendet: Boolean, val bis: String,
                        val gruppe: String = "") {
@@ -31,6 +31,9 @@ object Kollegen {
     val titel: String get() = eigenerTitel.ifEmpty { L("Kollegen") }
     /** zugeklappte Gruppen, nur auf diesem Gerät */
     var zu by mutableStateOf<Set<String>>(emptySet()); private set
+
+    /** Eintrag zu einer Nummer, wie der Chat sie schreibt (letzte 8 Ziffern); null auch bei verborgenen Anschlüssen */
+    fun kollege(nr: String) = liste.firstOrNull { Chat.normal(it.nummer) == nr }
 
     private val main = Handler(Looper.getMainLooper())
     private val bg = Executors.newSingleThreadExecutor()

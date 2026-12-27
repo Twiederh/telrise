@@ -7,6 +7,7 @@
 // Senden: Zeile über der Eingabe, gelöscht beim nächsten Senden oder bei Texteingabe. Gelesen wird lokal erst
 // nach der Bestätigung von telrise vermerkt. Der Text einer Nachricht kommt nie ins Protokoll.
 #include "chat.h"
+#include "kollegen.h"
 #include "app.h"
 #include "chat_logik.h"
 #include "http.h"
@@ -157,9 +158,10 @@ void FuelleListe()
 			LVITEMW it{};
 			it.mask = LVIF_TEXT;
 			it.iItem = (int)i;
-			it.pszText = (LPWSTR)name.c_str();
+			it.pszText = (LPWSTR)(IstGruppe(z[i].nummer) ? L"\xE716" : IstAdresse(z[i].nummer) ? L"@" : L"●");   // E716 = Personen
 			ListView_InsertItem(g_list, &it);
-			ListView_SetItemText(g_list, (int)i, 1, (LPWSTR)vor.c_str());
+			ListView_SetItemText(g_list, (int)i, 1, (LPWSTR)name.c_str());
+			ListView_SetItemText(g_list, (int)i, 2, (LPWSTR)vor.c_str());
 			g_zeilen.push_back(z[i].nummer);
 		}
 		SendMessageW(g_list, WM_SETREDRAW, TRUE, 0);
@@ -818,6 +820,37 @@ LRESULT CALLBACK EingabeProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, D
 	return DefSubclassProc(h, msg, wp, lp);
 }
 
+// Symbol vor dem Namen: Punkt in der Farbe des Zustands, Gruppen in der Symbolschrift
+LRESULT ListeZeichnen(NMLVCUSTOMDRAW *cd)
+{
+	static HFONT symbole = [] {
+		LOGFONTW f{};
+		GetObjectW((HFONT)SendMessageW(g_list, WM_GETFONT, 0, 0), sizeof(f), &f);
+		wcscpy_s(f.lfFaceName, L"Segoe MDL2 Assets");
+		f.lfCharSet = DEFAULT_CHARSET;
+		return CreateFontIndirectW(&f);
+	}();
+	switch (cd->nmcd.dwDrawStage) {
+	case CDDS_PREPAINT: return CDRF_NOTIFYITEMDRAW;
+	case CDDS_ITEMPREPAINT: return CDRF_NOTIFYSUBITEMDRAW;
+	case CDDS_ITEMPREPAINT | CDDS_SUBITEM: {
+		size_t i = (size_t)cd->nmcd.dwItemSpec;
+		if (i >= g_zeilen.size())
+			break;
+		bool gruppe = IstGruppe(g_zeilen[i]), symbol = cd->iSubItem == 0;
+		SelectObject(cd->nmcd.hdc, symbol && gruppe ? symbole : (HFONT)SendMessageW(g_list, WM_GETFONT, 0, 0));
+		if (symbol && !IstAdresse(g_zeilen[i])) {
+			unsigned c = KollegenFarbe(g_zeilen[i]);
+			cd->clrText = RGB((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+		} else {
+			cd->clrText = GetSysColor(symbol ? COLOR_GRAYTEXT : COLOR_WINDOWTEXT);
+		}
+		return CDRF_NEWFONT;
+	}
+	}
+	return CDRF_DODEFAULT;
+}
+
 void LayoutWin()
 {
 	if (!g_win || !g_status)   // WM_SIZE kommt schon während CreateWindowEx
@@ -850,8 +883,9 @@ void LayoutWin()
 	MoveWindow(g_zaehler, rx + rw - btnW, inTop + bh + S(2), btnW, S(18), TRUE);
 	MoveWindow(g_status, pad, statusY, rc.right - 2 * pad, sh, TRUE);
 	int w0 = lw * 2 / 5;   // Spalten der Liste
-	ListView_SetColumnWidth(g_list, 0, w0);
-	ListView_SetColumnWidth(g_list, 1, lw - w0 - GetSystemMetrics(SM_CXVSCROLL) - S(4));
+	ListView_SetColumnWidth(g_list, 0, S(26));
+	ListView_SetColumnWidth(g_list, 1, w0);
+	ListView_SetColumnWidth(g_list, 2, lw - S(26) - w0 - GetSystemMetrics(SM_CXVSCROLL) - S(4));
 }
 
 LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
@@ -861,6 +895,7 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		LayoutWin();
 		return 0;
 	case WM_SHOWWINDOW:
+		KollegenBeobachten(wp != FALSE);
 		if (wp) {
 			ChatLaden();
 			ZieleLaden();
@@ -898,6 +933,8 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		break;
 	case WM_NOTIFY: {
 		auto *nm = (NMHDR *)lp;
+		if (nm->idFrom == ID_LIST && nm->code == NM_CUSTOMDRAW)
+			return ListeZeichnen((NMLVCUSTOMDRAW *)lp);
 		if (nm->idFrom == ID_LIST && nm->code == NM_RCLICK) {
 			ListenMenue(((NMITEMACTIVATE *)lp)->iItem);
 			return 0;
@@ -920,6 +957,12 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 } // namespace
 
 bool ChatAn() { return g_an; }
+
+void ChatZustaendeNeu()
+{
+	if (g_list)
+		InvalidateRect(g_list, nullptr, FALSE);
+}
 
 int ChatUngelesen() { return g_an ? g_m.UngelesenGesamt() : 0; }
 
@@ -979,7 +1022,7 @@ void ShowChat()
 		                         LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER, 0, 0, 10, 10, g_win, (HMENU)(INT_PTR)ID_LIST,
 		                         g_app.inst, nullptr);
 		ListView_SetExtendedListViewStyle(g_list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-		for (int i = 0; i < 2; i++) {
+		for (int i = 0; i < 3; i++) {   // Symbol, Name, Vorschau
 			LVCOLUMNW col{};
 			col.mask = LVCF_WIDTH;
 			col.cx = S(100);

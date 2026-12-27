@@ -1,5 +1,6 @@
 **New since build 1100:**
 - Colleagues: put contacts into groups that you can expand and collapse (folder icon that appears when the mouse is over a contact, or right-click), the same on all devices of the number and in Cisco Jabber; the name of the list can be changed in Telrise, e.g. to “Family” (requires the server version of 27 December)
+- Messages: a dot in front of each colleague shows their availability, groups have a group icon
 - Groups in messages: write with several colleagues, created via "New message" or from within a chat with the person icon (the phone system needs the version of 26 December)
 - Screen sharing: draw on the shared picture with pen, highlighter, arrow and frame, permanently or for a few seconds; the mouse pointer can be highlighted for the other side
 - Call forwarding: at the top of the calls, forward to voicemail, assistants (AI assistant and people, each with its own switch) or a phone number, always or after a set time, kept in sync with the user page (Telrise server without Cisco CME)
