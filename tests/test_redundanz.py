@@ -431,6 +431,12 @@ def test_reservierung_weiter():
     assert cz.post(p, json={}, headers=k).status_code == 409 and len(rufe) == n
     h.r.merken(aktiv=True)
     z.r.merken(partner_info={**(z.r.z.get("partner_info") or {}), "gw": "sip.haupt.example"})
+    alt = z.r.partner, z.r.partner_zeit, z.r.partner_fehler
+    z.r.partner, z.r.partner_zeit, z.r.partner_fehler = {"aktiv": True, "gesund": True}, Uhr.time(), ""
+    assert z.r.webinar_ziel() == ({"host": z.r.z["partner_info"]["host"], "name": "sip.haupt.example"} if z.r.passiv else None)
+    z.r.partner_fehler = "weg"
+    assert z.r.webinar_ziel() is None
+    z.r.partner, z.r.partner_zeit, z.r.partner_fehler = alt
     assert z.r.link_name() == "sip.haupt.example" and h.r.link_name() != "sip.haupt.example"
 
 

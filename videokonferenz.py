@@ -201,8 +201,10 @@ def register(app, an, demo: bool = False) -> None:
         """Einstellungen der Räume an die Brücke (sie merkt sich nichts über einen Neustart)"""
         w, res = webinare(an.db), app.config.get("RESERVIERUNG")
         termine = res.webinar_termine() if res else {}         # eigene Links je Termin aus dem Kalender
-        _bruecke("POST", "/einstellungen", {r["number"]: {"warteraum": r["warteraum"], **(
-            {"webinar": {"name": r["name"], **w[r["number"]], **termine.get(r["number"], {})}} if w.get(r["number"], {}).get("an") else {})} for r in raeume(an.db)}, zeit=3)
+        red = getattr(an, "redundanz", None)
+        ziel = red.webinar_ziel() if red else None             # anderer Server aktiv: Browser dorthin
+        _bruecke("POST", "/einstellungen", {**({"weiter": ziel} if ziel else {}), **{r["number"]: {"warteraum": r["warteraum"], **(
+            {"webinar": {"name": r["name"], **w[r["number"]], **termine.get(r["number"], {})}} if w.get(r["number"], {}).get("an") else {})} for r in raeume(an.db)}}, zeit=3)
 
     app.config["VK_EINSTELLUNGEN"] = einstellungen_schicken
 

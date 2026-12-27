@@ -1565,12 +1565,15 @@ class Bruecke:
                 self.web_rede(raum.nummer, t.web.id if t.web else t.id, False)
 
     def web_pruefen(self) -> None:
-        """Nach neuen Einstellungen: Browser, deren Link nicht mehr gilt, hinaus"""
+        """Nach neuen Einstellungen: Browser, deren Link nicht mehr gilt, hinaus. Ist der andere Server aktiv, ziehen Wartende dorthin
+        um: Ohne Grund geschlossen, verbindet sich die Seite nach 3 s neu."""
         for nr in list(self.web.verbindungen):
             for v in self.web.alle(nr):
                 w = self.web.finden(v.code)
                 if w is None or w[:2] != (v.nummer, v.rolle) or w[3] != v.termin:
                     v.schliessen("code")
+                elif self.web.weiter and nr not in self.raeume:
+                    v.schliessen()
 
     def _web_takt(self) -> bool:
         """Jede Sekunde: Stand an die Browser, wenn er sich geändert hat; Schlüsselbild für alle, die darauf warten"""
@@ -1967,7 +1970,10 @@ class Api(BaseHTTPRequestHandler):
         except ValueError:
             b = None
         if self.path == "/einstellungen" and isinstance(b, dict):
+            weiter = b.pop("weiter", None)
+
             def setzen():
+                self.bruecke.web.weiter = weiter if isinstance(weiter, dict) and weiter.get("host") and weiter.get("name") else None
                 self.bruecke.einstellungen = {str(k): v for k, v in b.items() if isinstance(v, dict)}
                 for r in self.bruecke.raeume.values():
                     r.warteraum = self.bruecke.einstellung(r.nummer).get("warteraum", True)

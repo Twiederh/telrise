@@ -10,21 +10,27 @@ gibt frei oder entzieht).
 Ein Raum kann mehrere Webinare haben: "" = die Links des Raums, sonst ein Termin aus dem Kalender (webinar["termine"]). Es läuft
 immer nur eines (Raum.termin), wer zu einem anderen gehört, wartet und sieht davon nichts.
 Zum Browser: hallo, fehler, stand, chat, langsam, rede, schluesselbild.
+Zwei Server: In Bereitschaft reicht dieser Server neue Browser an die Brücke des aktiven weiter (weiter = {"host", "name"} von telrise),
+damit sie mit Telefonen und Apps in einem Raum sind. Ein laufendes Webinar bleibt, wo es ist, wer noch wartet, zieht um.
 Chat: Zuhörer stellen Fragen (frage), nur Präsentatoren antworten darauf (zu = id der Frage) oder schreiben an alle."""
 import asyncio
 import collections
 import hmac
 import json
 import re
+import ssl
 import threading
 import time
 
+from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
-from websockets.exceptions import ConnectionClosed
+from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
 
 TON, BILD, SCHLUESSEL = 1, 2, 3
 STAU = 1_500_000            # Bytes, die eine langsame Verbindung höchstens warten lässt, dann Bild bis zum nächsten Schlüsselbild weg
 CHAT_MERKEN = 200
+PFAD_WS = "/client/v1/webinar/ws"
+WEITER_KOPF = "X-Telrise-Weiter"          # kam schon vom anderen Server: nicht noch einmal weiterreichen
 FRAGEN, FRAGEN_ZEIT = 3, 30  # so viele Fragen je Zuhörer in so vielen Sekunden
 
 
@@ -105,6 +111,8 @@ class Dienst:
         self.chat: dict[tuple[str, str], collections.deque] = {}       # (Raum, Termin)
         self.chat_nr = 0
         self.offen = 0
+        self.weiter: dict | None = None      # Ziel, solange der andere Server aktiv ist
+        self.gereicht: dict[str, list] = {}  # Raum -> [Ziel, Zahl der weitergereichten Browser]
         self.schleife = asyncio.new_event_loop()
         threading.Thread(target=self._lauf, daemon=True, name="webinar").start()
 
@@ -133,6 +141,51 @@ class Dienst:
                         treffer = (nr, rolle, str(name or ""), str(s.get("id") or ""), str(s.get("titel") or ""))
         return treffer
 
+    def ziel_fuer(self, nr: str) -> dict | None:
+        """Wohin ein neuer Browser gehört: None = hierher. Ein Webinar bleibt auf dem Server, auf dem es läuft."""
+        if nr in self.bruecke.raeume:
+            return None
+        g = self.gereicht.get(nr) if nr else None
+        return g[0] if g else self.weiter
+
+    async def _weiterreichen(self, ws, ziel: dict, nr: str, erste) -> bool:
+        """Verbindung zur Brücke des anderen Servers durchreichen; False = er ist nicht zu erreichen"""
+        try:
+            fern = await connect(f"wss://{ziel['name']}{PFAD_WS}", host=ziel["host"], port=int(ziel.get("port") or 443), proxy=None,
+                                 ssl=ssl.create_default_context(), server_hostname=ziel["name"], compression=None,
+                                 additional_headers={WEITER_KOPF: "1"}, open_timeout=5, max_size=8_000_000, ping_interval=15, ping_timeout=20)
+        except InvalidStatus as e:
+            if e.response.status_code == 429:          # zu viele auf einmal: der Browser versucht es gleich noch einmal
+                return True
+            self.log(f"Webinar: der aktive Server nimmt Browser nicht an ({e.response.status_code})")
+            return False
+        except (OSError, ValueError, TimeoutError, WebSocketException) as e:
+            self.log(f"Webinar: aktiver Server nicht erreichbar ({type(e).__name__})")
+            return False
+        g = self.gereicht.setdefault(nr, [ziel, 0])
+        g[1] += 1
+
+        async def pumpen(von, zu) -> None:
+            try:
+                async for m in von:
+                    await zu.send(m)
+            except ConnectionClosed:
+                pass
+        try:
+            await fern.send(erste)
+            _, rest = await asyncio.wait([asyncio.create_task(pumpen(ws, fern)), asyncio.create_task(pumpen(fern, ws))],
+                                         return_when=asyncio.FIRST_COMPLETED)
+            for a in rest:
+                a.cancel()
+        except ConnectionClosed:
+            pass
+        finally:
+            g[1] -= 1
+            if g[1] <= 0 and self.gereicht.get(nr) is g:
+                del self.gereicht[nr]
+            await fern.close()
+        return True
+
     async def _bedienen(self, ws) -> None:
         if self.offen >= self.hoechstens:
             await ws.send(json.dumps({"typ": "fehler", "grund": "voll"}))
@@ -141,10 +194,16 @@ class Dienst:
         v = sender = None
         try:
             try:
-                d = json.loads(await asyncio.wait_for(ws.recv(), 10))
+                erste = await asyncio.wait_for(ws.recv(), 10)
+                d = json.loads(erste)
                 code, name = str(d["code"]), sauber(d.get("name"), 40)
             except (ValueError, KeyError, TypeError, TimeoutError):
                 return
+            if not ws.request.headers.get(WEITER_KOPF):
+                nr = (self.finden(code) or [""])[0]
+                ziel = self.ziel_fuer(nr)
+                if ziel and await self._weiterreichen(ws, ziel, nr, erste):
+                    return
             if not self.bruecke.einstellungen:         # Brücke eben gestartet, telrise meldet sich alle 15 s
                 await ws.send(json.dumps({"typ": "fehler", "grund": "start"}))
                 return

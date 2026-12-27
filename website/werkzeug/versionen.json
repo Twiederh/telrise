@@ -690,6 +690,10 @@
   {
    "de": "Webinar: Für die Links lässt sich ein eigener Name einstellen, zum Beispiel meeting.example.com (Tab Videokonferenz).",
    "en": "Webinars: you can set a separate name for the links, for example meeting.example.com (Video conference tab)."
+  },
+  {
+   "de": "Zwei Server: Ist der Backupserver aktiv, kommen Teilnehmer im Browser in denselben Webinar-Raum wie Telefone und Apps.",
+   "en": "Two servers: when the backup server is active, participants in the browser join the same webinar room as phones and apps."
   }
  ]
 }

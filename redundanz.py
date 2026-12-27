@@ -404,11 +404,17 @@ class Redundanz:
 
     def link_name(self) -> str:
         """Name in den Links der Webinare: immer der des Hauptservers, egal welcher Server sie anlegt. Beide Server kennen die Codes, aber
-        jeder hat eine eigene Konferenzbrücke: Mit zwei Namen säßen die Teilnehmer in zwei Räumen. Von außen geht oft nur der Hauptserver."""
+        jeder hat eine eigene Konferenzbrücke: Der in Bereitschaft reicht an den aktiven weiter (webinar_ziel). Von außen geht oft nur der Hauptserver."""
         eigener = acme.gateway_name(self.an.db)
         if not self.gekoppelt or self.rolle != "zweit":
             return eigener
         return str((self.z.get("partner_info") or {}).get("gw") or "").strip() or eigener
+
+    def webinar_ziel(self) -> dict | None:
+        """In Bereitschaft: Brücke des aktiven Servers, an die die eigene neue Browser weiterreicht (konferenz/webinar.py)"""
+        p = self.z.get("partner_info") or {}
+        host, name = str(p.get("host") or ""), str(p.get("gw") or "").strip()
+        return {"host": host, "name": name} if self.anderer_dient and host and name else None
 
     def gesund(self) -> bool:
         """Antwortet das eigene Asterisk?"""

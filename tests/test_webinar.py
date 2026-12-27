@@ -3,6 +3,7 @@ import dataclasses
 import json
 import os
 import sys
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -167,12 +168,13 @@ c.delete(f"/api/videokonferenz/aufnahmen/{DATEI}")
 check(rufe[-1][:2] == ("DELETE", f"/aufnahmen/{DATEI}"), "Löschen geht an die Brücke")
 os.environ.pop("KONFERENZ_URL")
 
-# ---- Chat: Zuhörer fragen, nur Präsentatoren antworten (ohne Netz, websockets fehlt in der Testumgebung)
-import types  # noqa: E402
-for n in ("websockets", "websockets.asyncio", "websockets.asyncio.server", "websockets.exceptions"):
-    sys.modules.setdefault(n, types.ModuleType(n))
-sys.modules["websockets.asyncio.server"].serve = None
-sys.modules["websockets.exceptions"].ConnectionClosed = type("ConnectionClosed", (Exception,), {})
+# ---- Zwei Server: Ziel für die Brücke
+an.redundanz = type("R", (), {"webinar_ziel": lambda s: {"host": "192.0.2.2", "name": "sip2.example.net"}, "link_name": lambda s: "sip.example.net"})()
+app.config["VK_EINSTELLUNGEN"]()
+check(rufe[-1][1] == "/einstellungen" and rufe[-1][2]["weiter"]["host"] == "192.0.2.2" and "800" in rufe[-1][2], "anderer Server aktiv: Brücke bekommt das Ziel")
+del an.redundanz
+
+# ---- Chat: Zuhörer fragen, nur Präsentatoren antworten (ohne Netz)
 sys.path.insert(0, str(ROOT / "konferenz"))
 import webinar as W  # noqa: E402
 
