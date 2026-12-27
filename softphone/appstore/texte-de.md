@@ -36,7 +36,13 @@ Die App braucht einen Zugang zu einer Telefonanlage Telrise. Ihr Administrator r
 
 Telrise ist ein privates Open-Source-Projekt. Mehr unter telrise.de.
 
-## Neuerungen (Version 1.2.0)
+## Neuerungen (Version 1.2.1)
+• Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen, auf allen Geräten Ihrer Nummer gleich.
+• Gruppen im Chat: Schreiben Sie mit mehreren Kollegen zugleich.
+• Behoben: Nach dem Auflegen erschien kurz noch einmal „Eingehender Anruf“, und zu Beginn eines Videogesprächs das letzte Bild des vorigen.
+• Fehlerbehebungen und Verbesserungen im Detail.
+
+### Version 1.2.0
 • Rufumleitung direkt in der App: oben bei den Anrufen, immer oder nach einer Zeit, auf Voicemail, Assistenz oder eine Rufnummer.
 • Assistenz: Schalten Sie den KI-Assistenten und Ihre Assistentinnen und Assistenten einzeln ein und aus, wenn Ihre Anlage das anbietet.
 • Behoben: Bei Videoanrufen mit Cisco 8845 und 8865 fehlte das Bild vom Telefon.

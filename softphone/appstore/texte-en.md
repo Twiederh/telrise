@@ -31,7 +31,13 @@ The app needs access to a Telrise phone system. Your administrator sets up the d
 
 Telrise is a private open source project. Learn more at telrise.de.
 
-## What's New (Version 1.2.0)
+## What's New (Version 1.2.1)
+• Put contacts into groups that you can expand and collapse, the same on all devices of your number.
+• Group chats: write to several colleagues at once.
+• Fixed: after hanging up, “Incoming call” briefly appeared again, and a video call briefly started with the last picture of the previous one.
+• Bug fixes and small improvements.
+
+### Version 1.2.0
 • Call forwarding right in the app: at the top of your calls, always or after a set time, to voicemail, your assistants or a phone number.
 • Assistants: switch the AI assistant and each of your assistants on and off individually, if your phone system offers this.
 • Fixed: in video calls with Cisco 8845 and 8865, the picture from the phone was missing.
