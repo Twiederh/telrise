@@ -1,5 +1,5 @@
 {
- "stand": "7aaeb3c",
+ "stand": "7ed52b6",
  "einreichungen": [
   {
    "app": {
@@ -9,14 +9,14 @@
    "version": "1.2.1",
    "build": 1460,
    "datum": "2026-12-27",
-   "art": "plan",
+   "art": "ist",
    "status": {
-    "de": "In Prüfung bei Apple",
-    "en": "In review at Apple"
+    "de": "Im App Store",
+    "en": "In the App Store"
    },
    "text": {
-    "de": "Eingereicht am 27. Dezember. Erscheint nach der Freigabe von selbst im App Store.",
-    "en": "Submitted on 27 December. It will appear in the App Store automatically once approved."
+    "de": "Eingereicht und freigegeben am 27. Dezember, seitdem im App Store.",
+    "en": "Submitted and approved on 27 December, in the App Store since then."
    }
   },
   {
@@ -27,14 +27,14 @@
    "version": "1.2.0",
    "build": 1390,
    "datum": "2026-12-26",
-   "art": "ist",
+   "art": "alt",
    "status": {
-    "de": "Im App Store",
-    "en": "In the App Store"
+    "de": "Abgelöst",
+    "en": "Superseded"
    },
    "text": {
-    "de": "Eingereicht am 25. Dezember, seit dem 26. Dezember im App Store.",
-    "en": "Submitted on 25 December, in the App Store since 26 December."
+    "de": "Eingereicht am 25. Dezember, vom 26. bis 27. Dezember im App Store.",
+    "en": "Submitted on 25 December, in the App Store from 26 to 27 December."
    }
   },
   {
@@ -216,8 +216,8 @@
     "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
    },
    "builds": {
-    "de": "App Store: Build 1460 (in Prüfung) · TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459, 1460, 1470, 1473, 1475 und 1477 · Windows: Builds 1448, 1450, 1454, 1457, 1459, 1460, 1470 und 1473 · Outlook: Build 1470 · Android: Build 1463 (Test)",
-    "en": "App Store: build 1460 (in review) · TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459, 1460, 1470, 1473, 1475 and 1477 · Windows: builds 1448, 1450, 1454, 1457, 1459, 1460, 1470 and 1473 · Outlook: build 1470 · Android: build 1463 (test)"
+    "de": "App Store: Build 1460 · TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459, 1460, 1470, 1473, 1475 und 1477 · Windows: Builds 1448, 1450, 1454, 1457, 1459, 1460, 1470 und 1473 · Outlook: Build 1470 · Android: Build 1463 (Test)",
+    "en": "App Store: build 1460 · TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459, 1460, 1470, 1473, 1475 and 1477 · Windows: builds 1448, 1450, 1454, 1457, 1459, 1460, 1470 and 1473 · Outlook: build 1470 · Android: build 1463 (test)"
    },
    "teile": [
     {
