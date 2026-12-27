@@ -1,6 +1,24 @@
 {
- "stand": "73e0dde",
+ "stand": "b8c9138",
  "einreichungen": [
+  {
+   "app": {
+    "de": "iPhone und iPad",
+    "en": "iPhone and iPad"
+   },
+   "version": "1.2.1",
+   "build": 1460,
+   "datum": "2026-12-27",
+   "art": "plan",
+   "status": {
+    "de": "In Prüfung bei Apple",
+    "en": "In review at Apple"
+   },
+   "text": {
+    "de": "Eingereicht am 27. Dezember. Erscheint nach der Freigabe von selbst im App Store.",
+    "en": "Submitted on 27 December. It will appear in the App Store automatically once approved."
+   }
+  },
   {
    "app": {
     "de": "iPhone und iPad",
@@ -180,8 +198,8 @@
     "en": "Contacts in groups, group chats, drawing while sharing the screen, and the same data on both servers."
    },
    "builds": {
-    "de": "TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459 und 1460 · Windows: Builds 1448, 1450, 1454, 1457, 1459 und 1460",
-    "en": "TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459 and 1460 · Windows: builds 1448, 1450, 1454, 1457, 1459 and 1460"
+    "de": "App Store: Build 1460 (in Prüfung) · TestFlight: Builds 1445, 1457, 1459 und 1460 · Mac: Builds 1444, 1445, 1454, 1457, 1459 und 1460 · Windows: Builds 1448, 1450, 1454, 1457, 1459 und 1460",
+    "en": "App Store: build 1460 (in review) · TestFlight: builds 1445, 1457, 1459 and 1460 · Mac: builds 1444, 1445, 1454, 1457, 1459 and 1460 · Windows: builds 1448, 1450, 1454, 1457, 1459 and 1460"
    },
    "teile": [
     {
