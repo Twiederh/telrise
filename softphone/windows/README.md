@@ -83,6 +83,8 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\outlook\build.ps1    
 powershell -ExecutionPolicy Bypass -File softphone\windows\outlook\build.ps1 -Veroeffentlichen  # dazu Vorabversion outlook-<Build>
 ```
 
+Oder vom Mac aus, ohne GitHub-Anmeldung unter Windows: `softphone/windows/outlook/veroeffentlichen.sh` (`UPLOAD=0`: nur bauen).
+
 Gebaut wird mit dem `csc.exe` aus Windows (C# 5), signiert wie die App. Lädt Outlook das Add-in nicht: Datei → Optionen → Add-Ins.
 
 ## Telrise Fax: Drucker statt Papier

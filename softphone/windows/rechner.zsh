@@ -1,4 +1,4 @@
-# rechner.zsh – Zugang zum Windows-Rechner für veroeffentlichen.sh und fax/veroeffentlichen.sh (mit source einbinden, vorher wert() und fehler())
+# rechner.zsh – Zugang zum Windows-Rechner für veroeffentlichen.sh, fax/ und outlook/veroeffentlichen.sh (mit source einbinden, vorher wert() und fehler())
 #   Lokal.xcconfig: TELRISE_WIN_SSH     = konto@rechner      OpenSSH-Server, Anmeldung mit Schlüssel
 #                   TELRISE_WIN_SITZUNG = domäne\benutzer    nur wenn Repo und Zertifikat einem anderen Konto gehören: Befehle laufen dann in
 #                                                            dessen angemeldeter Sitzung (gesperrt genügt), konto braucht Administratorrechte
