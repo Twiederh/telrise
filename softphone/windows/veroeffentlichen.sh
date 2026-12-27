@@ -2,6 +2,7 @@
 # veroeffentlichen.sh – baut Telrise.exe auf dem Windows-Rechner (build.ps1, MSVC), signiert sie dort (signieren.ps1) und
 # lädt sie von hier hoch: als Telrise-Windows.zip nach TELRISE_APPS_URL und als Vorabversion windows-<Build> auf GitHub
 # (Text: NEUES.md und NEUES.en.md, vorher anpassen). UPLOAD=0: nur bauen und signieren.
+# Danach installiert es das MSI auch auf dem Windows-Rechner beim angemeldeten Benutzer (installieren.ps1; INSTALL=0: nicht).
 #   Lokal.xcconfig: Zugang siehe rechner.zsh
 #                   TELRISE_WIN_REPO = Projekte\telrise      Kopie des Repos, ab dem Benutzerordner
 # Der private Schlüssel bleibt auf dem Windows-Rechner. Ohne gültige Signatur wird nichts hochgeladen.
@@ -51,5 +52,11 @@ if [ "${UPLOAD:-1}" = 1 ]; then
     sed "s/@BUILD@/$NR/g; s/@COMMIT@/${HASH[1,7]}/g" windows/VERSION-TEXT.en.md; echo; cat windows/NEUES.en.md; } > $O/text.md
   gh release create "windows-$NR" $O/Telrise-Windows-$NR.{zip,msi} --target "$HASH" --prerelease --notes-file $O/text.md \
     --title "Telrise Softphone für Windows – Build $NR (Vorabversion)" || fehler "GitHub: Vorabversion windows-$NR nicht angelegt"
+fi
+if [ "${UPLOAD:-1}" = 1 ] && [ "${INSTALL:-1}" = 1 ]; then
+  echo "=== $WIN: installieren"
+  # veröffentlicht ist schon alles, deshalb hier nur ein Hinweis
+  ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\installieren.ps1 -Msi softphone\\windows\\build\\app\\Telrise-Windows.msi -Build $NR ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" "$REPO" \
+    || echo "ACHTUNG: auf $WIN nicht installiert"
 fi
 echo "=== fertig: $O/Telrise-Windows.zip und .msi (Build $NR)"
