@@ -100,7 +100,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         let liste = UserDefaults.standard.string(forKey: "menuPanelList")
         UmleitungModell.shared.offen = true
         if liste == nil || liste == "history" { UmleitungModell.shared.laden() }
-        if liste == "kollegen" { KollegenModell.shared.laden() }
+        KollegenModell.shared.laden()                // auch für den Namen des Reiters
         if liste == "chat", let nr = ChatModell.shared.offen { ChatModell.shared.gelesen(mit: nr) }
         if liste == "chat" { Task { await ChatModell.shared.aktualisieren(); await ChatModell.shared.zieleLaden() } }
     }
@@ -118,6 +118,7 @@ struct MenuPanel: View {
     @EnvironmentObject private var history: CallHistory
     @ObservedObject private var media = MediaLibrary.shared
     @ObservedObject private var chat = ChatModell.shared
+    @ObservedObject private var kollegen = KollegenModell.shared
     @State private var showLog = false
     /// unterer Bereich: Anrufliste, Voicemail oder Aufnahmen (telrise)
     @AppStorage("menuPanelList") private var list = "history"
@@ -164,7 +165,7 @@ struct MenuPanel: View {
                 Text("Anrufe").tag("history")
                 Text(media.newVoicemails > 0 ? "Voicemail (\(media.newVoicemails))" : "Voicemail").tag("voicemail")
                 Text("Aufnahmen").tag("recordings")
-                Text("Kollegen").tag("kollegen")
+                Text(verbatim: kollegen.titel).tag("kollegen")
                 if chat.an {
                     Text(chat.ungelesenGesamt > 0 ? "Nachr. (\(chat.ungelesenGesamt))" : "Nachrichten").tag("chat")
                 }
@@ -291,6 +292,9 @@ private struct HistoryRow: View {
 private struct KollegenListe: View {
     @ObservedObject private var modell = KollegenModell.shared
     @State private var bearbeiten = false
+    @State private var eingabe: GruppenEingabe?
+    @State private var name = ""
+    @FocusState private var tippt: Bool
 
     private var sichtbar: [Kollege] { bearbeiten ? modell.kollegen : modell.kollegen.filter { !$0.ausgeblendet } }
 
@@ -309,14 +313,31 @@ private struct KollegenListe: View {
             if let f = modell.fehler {
                 Text(f).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 14)
             }
+            if let e = eingabe {                     // im Menüfenster kein eigener Dialog, er schlösse es
+                HStack {
+                    TextField("Name der Gruppe", text: $name).textFieldStyle(.roundedBorder).focused($tippt)
+                        .onSubmit { fertig(e) }
+                    Button("Speichern") { fertig(e) }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Abbrechen") { eingabe = nil }
+                }
+                .controlSize(.small).padding(.horizontal, 14)
+            }
             if sichtbar.isEmpty {
-                Text(modell.fehler == nil ? L("Keine Kollegen") : "").font(.callout).foregroundStyle(.secondary)
+                Text(modell.fehler == nil ? L("Keine Einträge") : "").font(.callout).foregroundStyle(.secondary)
                     .frame(height: 60)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(sichtbar) { k in
-                            KollegeZeile(kollege: k, bearbeiten: bearbeiten, heranholen: modell.heranholen)
+                        ForEach(modell.abschnitte(sichtbar)) { g in
+                            if g.name != nil {
+                                GruppenKopf(gruppe: g, bearbeiten: bearbeiten, eingabe: $eingabe)
+                                    .font(.caption).menuStyle(.borderlessButton).padding(.horizontal, 14).frame(height: 24)
+                            }
+                            if modell.offen(g) {
+                                ForEach(g.leute) { k in
+                                    KollegeZeile(kollege: k, bearbeiten: bearbeiten, heranholen: modell.heranholen, eingabe: $eingabe)
+                                }
+                            }
                         }
                     }
                 }
@@ -325,6 +346,15 @@ private struct KollegenListe: View {
         }
         .padding(.bottom, 8)
         .onAppear { modell.laden() }
+        .onChange(of: eingabe) { _, e in
+            if case .umbenennen(let n)? = e { name = n } else { name = "" }
+            tippt = e != nil
+        }
+    }
+
+    private func fertig(_ e: GruppenEingabe) {
+        modell.uebernehmen(e, name)
+        eingabe = nil
     }
 }
 
@@ -332,6 +362,8 @@ private struct KollegeZeile: View {
     let kollege: Kollege
     let bearbeiten: Bool
     let heranholen: Bool
+    @Binding var eingabe: GruppenEingabe?
+    @ObservedObject private var modell = KollegenModell.shared
     @State private var hover = false
     @ObservedObject private var chat = ChatModell.shared
 
@@ -346,6 +378,12 @@ private struct KollegeZeile: View {
             }
             Spacer(minLength: 4)
             if bearbeiten {
+                if modell.kannGruppen {
+                    Menu { GruppenWahl(kollege: kollege, eingabe: $eingabe) } label: {
+                        Image(systemName: kollege.gruppe.isEmpty ? "folder" : "folder.fill")
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Gruppe")
+                }
                 Button { KollegenModell.shared.verschiebe(kollege, -1) } label: { Image(systemName: "chevron.up") }
                     .buttonStyle(.borderless)
                 Button { KollegenModell.shared.verschiebe(kollege, 1) } label: { Image(systemName: "chevron.down") }
@@ -371,6 +409,7 @@ private struct KollegeZeile: View {
         .frame(height: 40)
         .background(hover ? Color.primary.opacity(0.06) : .clear)
         .onHover { hover = $0 }
+        .contextMenu { if modell.kannGruppen { Menu("Gruppe") { GruppenWahl(kollege: kollege, eingabe: $eingabe) } } }
     }
 
     private func wählen(_ nummer: String) {

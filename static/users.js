@@ -200,7 +200,10 @@
     bzKarte.className = "card";
     bzKarte.innerHTML = `<h2>Besetztanzeige</h2>
       <div class="body"><div class="hint"><b>Verfügbarkeit anzeigen</b>: Der Anschluss steht in der Liste „Kollegen“. <b>Fest unsichtbar</b>: Andere sehen immer
-        „unbekannt“, der Benutzer kann es nicht ändern.</div></div>
+        „unbekannt“, der Benutzer kann es nicht ändern.</div>
+        <div class="row"><div><label>Name der Liste</label><input id="bz-titel" maxlength="20" placeholder="Kollegen" value="${esc(j.titel || "")}"></div><div></div></div>
+        <div><button class="small" data-bztitel>Speichern</button> <span class="msg" style="display:inline"></span></div>
+        <div class="hint">So heißt „Kollegen“ in den Apps und in Jabber, zum Beispiel „Familie“ oder „Team“. Leer: „Kollegen“ in der Sprache der App.</div></div>
       <table><thead><tr><th>Anschluss</th><th>Verfügbarkeit anzeigen</th><th>Fest unsichtbar</th><th></th></tr></thead><tbody>
       ${j.anschluesse.map(a => `<tr data-bznr="${esc(a.nummer)}"><td>${esc(a.nummer)}${a.name ? " – " + esc(a.name) : ""}</td>
         <td><input type="checkbox" name="kollegen" ${a.verborgen ? "" : "checked"}></td>
@@ -209,6 +212,15 @@
         || `<tr><td colspan="4" class="empty">Keine Anschlüsse.</td></tr>`}</tbody></table>`;
   }
   bzKarte.addEventListener("click", async (e) => {
+    if (e.target.dataset.bztitel !== undefined) {
+      const m = e.target.parentElement.querySelector(".msg");
+      e.target.disabled = true;
+      const j = await api("/api/praesenz/titel", { method: "PUT", body: JSON.stringify({ titel: document.getElementById("bz-titel").value }) });
+      e.target.disabled = false;
+      if (j.ok) document.getElementById("bz-titel").value = j.titel;
+      showMsg(m, !!j.ok, j.ok ? "Gespeichert." : (j.error || "Fehler"));
+      return;
+    }
     if (e.target.dataset.bzsave === undefined) return;
     const tr = e.target.closest("tr"), m = tr.querySelector(".msg");
     e.target.disabled = true;

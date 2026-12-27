@@ -348,6 +348,8 @@ HttpResult SetAuswahl(const std::string &jsonBody)
 	return Put("/client/v1/praesenz/auswahl", jsonBody);
 }
 
+HttpResult SetKontaktgruppe(const std::string &jsonBody) { return Put("/client/v1/praesenz/gruppe", jsonBody); }
+
 HttpResult Umleitung() { return Get("/client/v1/umleitung", { { "ext", SettingsCopy().extensionNumber } }); }
 
 HttpResult SetUmleitung(const std::string &feld, const std::string &wert)

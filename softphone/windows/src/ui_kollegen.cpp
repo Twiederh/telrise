@@ -20,13 +20,15 @@ namespace {
 
 HWND g_win = nullptr, g_list = nullptr, g_status = nullptr;
 enum { ID_LIST = 10, ID_CALL = 11, ID_UNSICHTBAR = 12, ID_AUSGEBL = 13 };
-enum { CMD_ANRUFEN = 1, CMD_HERANHOLEN, CMD_AUSBLENDEN };
+enum { CMD_ANRUFEN = 1, CMD_HERANHOLEN, CMD_AUSBLENDEN, CMD_G_KEINE, CMD_G_NEU, CMD_G_NAME, CMD_G_HOCH, CMD_G_RUNTER, CMD_G_WEG, CMD_G_BASE = 100 };
 
 // Hauptthread
 Antwort g_antwort;                // letzte erfolgreich geladene Antwort (kollegen = volle Liste)
 std::vector<size_t> g_rows;       // Zeile in der ListView -> Index in g_antwort.kollegen
 std::wstring g_fehler;
 bool g_geladen = false;
+std::vector<std::string> g_gezeigt;   // Gruppen in der ListView, Kennung = Index + 1; leerer Name = ohne Gruppe
+const wchar_t *kSchluessel = L"Software\\Telrise Softphone\\Kollegen";   // eigener Name und zugeklappte Gruppen
 
 // aus jedem Thread
 std::atomic<bool> g_aktiv{ false };
@@ -52,11 +54,73 @@ void UpdateStatus()
 		if (!g_geladen)
 			t = T(L"Wird geladen …");
 		else if (g_rows.empty())
-			t = T(L"Keine Kollegen");
+			t = T(L"Keine Einträge");
 		else if (g_antwort.unsichtbarFest)
 			t = T(L"„Unsichtbar“ ist vom Administrator festgelegt.");
 	}
 	SetWindowTextW(g_status, t.c_str());
+}
+
+std::wstring RegText(const wchar_t *name)
+{
+	wchar_t b[4096]{};
+	DWORD n = sizeof(b);
+	return RegGetValueW(HKEY_CURRENT_USER, kSchluessel, name, RRF_RT_REG_SZ, nullptr, b, &n) == ERROR_SUCCESS ? b : L"";
+}
+void RegText(const wchar_t *name, const std::wstring &w)
+{
+	RegSetKeyValueW(HKEY_CURRENT_USER, kSchluessel, name, REG_SZ, w.c_str(), (DWORD)((w.size() + 1) * sizeof(wchar_t)));
+}
+
+// Zugeklappte Gruppen, je Zeile ein Name (in Namen gibt es keine Zeilenumbrüche), nur auf diesem Rechner
+std::wstring g_zu = RegText(L"Zu"), g_titel = RegText(L"Titel");
+bool IstZu(const std::string &g) { return (L"\n" + g_zu).find(L"\n" + W(g) + L"\n") != std::wstring::npos; }
+void SetzeZu(const std::string &g, bool zu)
+{
+	if (IstZu(g) == zu)
+		return;
+	std::wstring zeile = W(g) + L"\n";
+	if (zu)
+		g_zu += zeile;
+	else
+		g_zu.erase((L"\n" + g_zu).find(L"\n" + zeile), zeile.size());
+	RegText(L"Zu", g_zu);
+}
+
+// Der Benutzer klappt in der ListView selbst; vor dem Neufüllen und beim Schließen merken
+void ZustandMerken()
+{
+	for (size_t i = 0; i < g_gezeigt.size(); i++)
+		SetzeZu(g_gezeigt[i], (ListView_GetGroupState(g_list, (int)i + 1, LVGS_COLLAPSED) & LVGS_COLLAPSED) != 0);
+}
+
+void GruppenAnlegen(bool alle)
+{
+	ZustandMerken();
+	ListView_RemoveAllGroups(g_list);
+	g_gezeigt.clear();
+	if (!g_antwort.gruppen.empty()) {
+		std::vector<std::string> namen = g_antwort.gruppen;
+		namen.push_back("");
+		for (const std::string &g : namen)
+			for (const Kollege &k : g_antwort.kollegen)
+				if (k.gruppe == g && (alle || !k.ausgeblendet)) {
+					g_gezeigt.push_back(g);
+					break;
+				}
+	}
+	ListView_EnableGroupView(g_list, !g_gezeigt.empty());
+	for (size_t i = 0; i < g_gezeigt.size(); i++) {
+		std::wstring t = g_gezeigt[i].empty() ? std::wstring(T(L"Ohne Gruppe")) : W(g_gezeigt[i]);
+		LVGROUP g{};
+		g.cbSize = sizeof(g);
+		g.mask = LVGF_HEADER | LVGF_GROUPID | LVGF_STATE;
+		g.pszHeader = (LPWSTR)t.c_str();
+		g.iGroupId = (int)i + 1;
+		g.stateMask = LVGS_COLLAPSIBLE | LVGS_COLLAPSED;
+		g.state = LVGS_COLLAPSIBLE | (IstZu(g_gezeigt[i]) ? LVGS_COLLAPSED : 0);
+		ListView_InsertGroup(g_list, -1, &g);
+	}
 }
 
 // Liste neu füllen; die Auswahl bleibt über die Nummer erhalten
@@ -72,6 +136,7 @@ void Fill()
 	ListView_DeleteAllItems(g_list);
 	g_rows.clear();
 	bool alle = ZeigeAusgeblendete();
+	GruppenAnlegen(alle);
 	int selRow = -1;
 	for (size_t i = 0; i < g_antwort.kollegen.size(); i++) {
 		const Kollege &k = g_antwort.kollegen[i];
@@ -84,6 +149,11 @@ void Fill()
 		it.mask = LVIF_TEXT;
 		it.iItem = row;
 		it.pszText = (LPWSTR)L"●";
+		for (size_t g = 0; g < g_gezeigt.size(); g++)
+			if (g_gezeigt[g] == k.gruppe) {
+				it.mask |= LVIF_GROUPID;
+				it.iGroupId = (int)g + 1;
+			}
 		ListView_InsertItem(g_list, &it);
 		ListView_SetItemText(g_list, row, 1, (LPWSTR)name.c_str());
 		ListView_SetItemText(g_list, row, 2, (LPWSTR)nr.c_str());
@@ -103,6 +173,11 @@ void Fill()
 // Hauptthread: Ergebnis eines Ladevorgangs. Bei Fehler bleibt die alte Liste stehen.
 void Uebernehmen(const Antwort &a, bool ok, const std::string &fehler)
 {
+	if (ok && W(a.titel) != RegText(L"Titel")) {
+		RegText(L"Titel", W(a.titel));
+		g_titel = W(a.titel);
+		ReiterNeuZeichnen();
+	}
 	if (!g_win)
 		return;
 	if (ok) {
@@ -208,6 +283,143 @@ void AusblendenAnfordern(int idx, bool aus)
 	});
 }
 
+// Änderung an den Gruppen: telrise macht sie, danach kommt die Liste neu
+void GruppeAnfordern(const std::string &body)
+{
+	RunInBackground([body] {
+		HttpResult r = ClientAPI::SetKontaktgruppe(body);
+		std::string err = r.ok() ? "" : (r.error.empty() ? T("Gruppe nicht gespeichert") : r.error);
+		if (!r.ok())
+			Log(TF("Kollegen: {0}", { err }));
+		RunOnMain([ok = r.ok(), err] {
+			if (ok)
+				KollegenLaden();
+			else
+				SchreibenFehlgeschlagen(err);
+		});
+	});
+}
+
+struct NameEingabe {
+	const wchar_t *titel;
+	std::string name;
+};
+
+INT_PTR CALLBACK NameProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+	enum { ID_NAME = 100 };
+	auto *d = (NameEingabe *)GetWindowLongPtrW(h, GWLP_USERDATA);
+	switch (msg) {
+	case WM_INITDIALOG: {
+		d = (NameEingabe *)lp;
+		SetWindowTextW(h, d->titel);
+		RECT r{ 0, 0, S(320), S(92) };
+		AdjustWindowRectEx(&r, (DWORD)GetWindowLongPtrW(h, GWL_STYLE), FALSE, (DWORD)GetWindowLongPtrW(h, GWL_EXSTYLE));
+		RECT p{};
+		GetWindowRect(GetParent(h), &p);
+		int w = r.right - r.left, hoch = r.bottom - r.top;
+		SetWindowPos(h, nullptr, (p.left + p.right - w) / 2, (p.top + p.bottom - hoch) / 2, w, hoch, SWP_NOZORDER);
+		HWND e = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", W(d->name).c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+		                         S(12), S(12), S(296), S(26), h, (HMENU)(INT_PTR)ID_NAME, g_app.inst, nullptr);
+		SendMessageW(e, EM_SETCUEBANNER, TRUE, (LPARAM)(LPCWSTR)std::wstring(T(L"Name der Gruppe")).c_str());
+		SendMessageW(e, EM_SETLIMITTEXT, 60, 0);
+		CreateWindowExW(0, L"BUTTON", T(L"Speichern"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+		                S(108), S(52), S(96), S(28), h, (HMENU)(INT_PTR)IDOK, g_app.inst, nullptr);
+		CreateWindowExW(0, L"BUTTON", T(L"Abbrechen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+		                S(212), S(52), S(96), S(28), h, (HMENU)(INT_PTR)IDCANCEL, g_app.inst, nullptr);
+		SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)d);
+		SetDialogFont(h);
+		SendMessageW(e, EM_SETSEL, 0, -1);
+		SetFocus(e);
+		return FALSE;
+	}
+	case WM_COMMAND:
+		if (d && LOWORD(wp) == IDOK) {
+			wchar_t b[200]{};
+			GetDlgItemTextW(h, ID_NAME, b, 200);
+			std::wstring w = b;
+			if (w.find_first_not_of(L" \t") == std::wstring::npos)
+				return TRUE;
+			d->name = U(w);
+			EndDialog(h, IDOK);
+			return TRUE;
+		}
+		if (LOWORD(wp) == IDCANCEL) {
+			EndDialog(h, IDCANCEL);
+			return TRUE;
+		}
+		break;
+	}
+	return FALSE;
+}
+
+bool NameFragen(const wchar_t *titel, std::string &name)
+{
+	NameEingabe d{ titel, name };
+	alignas(DWORD) struct { DLGTEMPLATE t; WORD leer[3]; } v{};
+	v.t.style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME;
+	v.t.cx = 160;
+	v.t.cy = 50;
+	if (DialogBoxIndirectParamW(g_app.inst, &v.t, GetAncestor(g_win, GA_ROOT), NameProc, (LPARAM)&d) != IDOK)
+		return false;
+	name = d.name;
+	return true;
+}
+
+// Untermenü „Gruppe“ zu einem Kollegen
+HMENU GruppenMenue(const Kollege &k, const std::vector<std::string> &gruppen)
+{
+	HMENU g = CreatePopupMenu();
+	for (size_t i = 0; i < gruppen.size(); i++) {
+		std::wstring t = W(gruppen[i]);
+		for (size_t p = 0; (p = t.find(L'&', p)) != std::wstring::npos; p += 2)
+			t.insert(p, 1, L'&');
+		AppendMenuW(g, MF_STRING | (gruppen[i] == k.gruppe ? MF_CHECKED : 0), CMD_G_BASE + (UINT)i, t.c_str());
+	}
+	if (!k.gruppe.empty())
+		AppendMenuW(g, MF_STRING, CMD_G_KEINE, T(L"Aus der Gruppe nehmen"));
+	AppendMenuW(g, MF_STRING, CMD_G_NEU, T(L"Neue Gruppe …"));
+	if (!k.gruppe.empty()) {
+		AppendMenuW(g, MF_SEPARATOR, 0, nullptr);
+		AppendMenuW(g, MF_STRING, CMD_G_NAME, T(L"Gruppe umbenennen …"));
+		if (gruppen.front() != k.gruppe)
+			AppendMenuW(g, MF_STRING, CMD_G_HOCH, T(L"Gruppe nach oben"));
+		if (gruppen.back() != k.gruppe)
+			AppendMenuW(g, MF_STRING, CMD_G_RUNTER, T(L"Gruppe nach unten"));
+		AppendMenuW(g, MF_STRING, CMD_G_WEG, T(L"Gruppe auflösen"));
+	}
+	return g;
+}
+
+void GruppenBefehl(UINT cmd, const Kollege &k, std::vector<std::string> gruppen)
+{
+	std::string ext = SettingsCopy().extensionNumber, name;
+	if (cmd >= CMD_G_BASE && cmd < CMD_G_BASE + gruppen.size())
+		GruppeAnfordern(EinordnenJson(ext, k.nummer, gruppen[cmd - CMD_G_BASE]));
+	else if (cmd == CMD_G_KEINE)
+		GruppeAnfordern(EinordnenJson(ext, k.nummer, ""));
+	else if (cmd == CMD_G_NEU && NameFragen(T(L"Neue Gruppe"), name))
+		GruppeAnfordern(EinordnenJson(ext, k.nummer, name));
+	else if (cmd == CMD_G_NAME) {
+		name = k.gruppe;
+		if (NameFragen(T(L"Gruppe umbenennen"), name) && name != k.gruppe) {
+			SetzeZu(name, IstZu(k.gruppe));
+			GruppeAnfordern(UmbenennenJson(ext, k.gruppe, name));
+		}
+	} else if (cmd == CMD_G_WEG)
+		GruppeAnfordern(UmbenennenJson(ext, k.gruppe, ""));
+	else if (cmd == CMD_G_HOCH || cmd == CMD_G_RUNTER)
+		for (size_t i = 0; i < gruppen.size(); i++)
+			if (gruppen[i] == k.gruppe) {
+				size_t j = cmd == CMD_G_HOCH ? i - 1 : i + 1;
+				if (j < gruppen.size()) {
+					std::swap(gruppen[i], gruppen[j]);
+					GruppeAnfordern(GruppenJson(ext, gruppen));
+				}
+				break;
+			}
+}
+
 void ContextMenu(LPARAM lp)
 {
 	static bool open = false;   // nicht verschachtelt öffnen
@@ -248,9 +460,16 @@ void ContextMenu(LPARAM lp)
 		AppendMenuW(m, MF_STRING, CMD_HERANHOLEN, T(L"Heranholen"));
 	AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
 	AppendMenuW(m, MF_STRING, CMD_AUSBLENDEN, k.ausgeblendet ? T(L"Einblenden") : T(L"Ausblenden"));
+	const std::vector<std::string> gruppen = g_antwort.gruppen;
+	if (g_antwort.kannGruppen)
+		AppendMenuW(m, MF_POPUP, (UINT_PTR)GruppenMenue(k, gruppen), T(L"Gruppe"));
 	UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, x, y, 0, g_win, nullptr);
 	DestroyMenu(m);
 	PostMessageW(g_win, WM_NULL, 0, 0);
+	if (cmd >= CMD_G_KEINE) {
+		GruppenBefehl(cmd, k, gruppen);
+		return;
+	}
 	// Die Liste kann sich während des Menüs geändert haben: Nummer wieder suchen
 	int now = -1;
 	for (size_t i = 0; i < g_antwort.kollegen.size(); i++)
@@ -298,6 +517,8 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 		SetAktiv(wp != SIZE_MINIMIZED && IsWindowVisible(h));
 		return 0;
 	case WM_SHOWWINDOW:
+		if (!wp)
+			ZustandMerken();
 		SetAktiv(wp != FALSE);
 		break;
 	case WM_COMMAND:
@@ -360,6 +581,8 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 }
 
 } // namespace
+
+std::wstring KollegenTitel() { return g_titel.empty() ? std::wstring(T(L"Kollegen")) : g_titel; }
 
 bool KollegenAktiv() { return g_aktiv; }
 

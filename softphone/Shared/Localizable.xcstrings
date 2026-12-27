@@ -1185,6 +1185,22 @@
         }
       }
     },
+    "Aus der Gruppe nehmen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus der Gruppe nehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from group"
+          }
+        }
+      }
+    },
     "Aus der Liste entfernen" : {
       "localizations" : {
         "de" : {
@@ -2737,6 +2753,22 @@
         }
       }
     },
+    "Gruppe auflösen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gruppe auflösen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dissolve group"
+          }
+        }
+      }
+    },
     "Gruppe bearbeiten" : {
       "localizations" : {
         "de" : {
@@ -2749,6 +2781,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit group"
+          }
+        }
+      }
+    },
+    "Gruppe umbenennen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gruppe umbenennen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename group"
           }
         }
       }
@@ -3277,6 +3325,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No recordings"
+          }
+        }
+      }
+    },
+    "Keine Einträge" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Einträge"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No entries"
           }
         }
       }
@@ -4209,6 +4273,38 @@
         }
       }
     },
+    "Nach oben" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach oben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move up"
+          }
+        }
+      }
+    },
+    "Nach unten" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach unten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move down"
+          }
+        }
+      }
+    },
     "Nachr. (%lld)" : {
       "localizations" : {
         "de" : {
@@ -4445,6 +4541,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New group"
+          }
+        }
+      }
+    },
+    "Neue Gruppe …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Gruppe …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New group …"
           }
         }
       }
@@ -4701,6 +4813,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Internal recipients only."
+          }
+        }
+      }
+    },
+    "Ohne Gruppe" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Gruppe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No group"
           }
         }
       }
@@ -5921,6 +6049,22 @@
         }
       }
     },
+    "Umbenennen …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umbenennen …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename …"
+          }
+        }
+      }
+    },
     "Umleiten" : {
       "localizations" : {
         "de" : {
@@ -7009,6 +7153,22 @@
         }
       }
     },
+    "aufgeklappt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aufgeklappt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "expanded"
+          }
+        }
+      }
+    },
     "aus" : {
       "localizations" : {
         "de" : {
@@ -7453,6 +7613,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "e.g. SIPMacMini"
+          }
+        }
+      }
+    },
+    "zugeklappt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zugeklappt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "collapsed"
           }
         }
       }

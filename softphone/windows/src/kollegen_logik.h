@@ -14,12 +14,16 @@ enum class Zustand { Frei, Klingelt, Spricht, Gehalten, Termin, Unbekannt };
 struct Kollege {
 	std::string nummer, name, zustand, bis;   // zustand = API-Wert
 	bool ausgeblendet = false;
+	std::string gruppe;                       // eigene Gruppe in der Liste, leer = keine
 };
 
 struct Antwort {
 	long long stand = -1;
 	bool heranholen = false, unsichtbar = false, unsichtbarFest = false;
 	std::vector<Kollege> kollegen;
+	bool kannGruppen = false;                 // älteres telrise: nein
+	std::vector<std::string> gruppen;         // in ihrer Reihenfolge
+	std::string titel;                        // eigener Name der Liste, leer = „Kollegen“
 };
 
 // Unbekannte Werte (z. B. von einem neueren Server) gelten wie „unbekannt“
@@ -78,6 +82,10 @@ inline bool ParseAntwort(const std::string &text, Antwort &out)
 	a.heranholen = j["heranholen"].truthy();
 	a.unsichtbar = j["unsichtbar"].truthy();
 	a.unsichtbarFest = j["unsichtbar_fest"].truthy();
+	a.titel = j["titel"].s();
+	a.kannGruppen = j["gruppen"].type == Json::Array;
+	for (const Json &g : j["gruppen"].arr)
+		a.gruppen.push_back(g.s());
 	for (const Json &e : j["kollegen"].arr) {
 		Kollege k;
 		k.nummer = e["nummer"].s();
@@ -87,6 +95,7 @@ inline bool ParseAntwort(const std::string &text, Antwort &out)
 		k.zustand = e["zustand"].s("unbekannt");
 		k.ausgeblendet = e["ausgeblendet"].truthy();
 		k.bis = e["bis"].s();
+		k.gruppe = e["gruppe"].s();
 		a.kollegen.push_back(k);
 	}
 	out = a;
@@ -103,6 +112,23 @@ inline std::string AuswahlJson(const std::string &ext, const std::vector<Kollege
 		alle += (alle.empty() ? "" : ",") + JsonEscape(k.nummer);
 	}
 	return "{\"ext\":" + JsonEscape(ext) + ",\"aus\":[" + aus + "],\"reihenfolge\":[" + alle + "]}";
+}
+
+// Körper für PUT /client/v1/praesenz/gruppe
+inline std::string EinordnenJson(const std::string &ext, const std::string &nummer, const std::string &gruppe)
+{
+	return "{\"ext\":" + JsonEscape(ext) + ",\"nummer\":" + JsonEscape(nummer) + ",\"gruppe\":" + JsonEscape(gruppe) + "}";
+}
+inline std::string UmbenennenJson(const std::string &ext, const std::string &gruppe, const std::string &name)   // leer = auflösen
+{
+	return "{\"ext\":" + JsonEscape(ext) + ",\"gruppe\":" + JsonEscape(gruppe) + ",\"name\":" + JsonEscape(name) + "}";
+}
+inline std::string GruppenJson(const std::string &ext, const std::vector<std::string> &gruppen)
+{
+	std::string alle;
+	for (const std::string &g : gruppen)
+		alle += (alle.empty() ? "" : ",") + JsonEscape(g);
+	return "{\"ext\":" + JsonEscape(ext) + ",\"gruppen\":[" + alle + "]}";
 }
 
 inline std::string UnsichtbarJson(const std::string &ext, bool an)

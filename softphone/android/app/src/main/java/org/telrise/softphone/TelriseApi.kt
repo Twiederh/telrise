@@ -71,6 +71,9 @@ object TelriseApi {
     fun auswahl(s: Settings, aus: List<String>, reihenfolge: List<String>): Result =
         request(s, "PUT", "/client/v1/praesenz/auswahl", JSONObject().put("ext", s.extension)
             .put("aus", JSONArray(aus)).put("reihenfolge", JSONArray(reihenfolge)), 10_000)
+    /** werte: nummer + gruppe (leer = keine), gruppe + name (leer = auflösen) oder gruppen (Reihenfolge) */
+    fun kontaktgruppe(s: Settings, werte: JSONObject): Result =
+        request(s, "PUT", "/client/v1/praesenz/gruppe", werte.put("ext", s.extension), 10_000)
 
     // ---- Rufumleitung (Umleitung.kt) ----
     fun umleitung(s: Settings): Result = get(s, "/client/v1/umleitung?ext=" + enc(s.extension))

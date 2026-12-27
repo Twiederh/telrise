@@ -10,6 +10,8 @@ struct KollegenView: View {
     @EnvironmentObject private var settings: PhoneSettings
     @State private var bearbeiten = false
     @State private var einstellungen = false
+    @State private var eingabe: GruppenEingabe?
+    @State private var name = ""
 
     private var sichtbar: [Kollege] { bearbeiten ? modell.kollegen : modell.kollegen.filter { !$0.ausgeblendet } }
 
@@ -19,22 +21,32 @@ struct KollegenView: View {
                 if !settings.hasTelrise {
                     placeholder(L("Keine Verbindung zu telrise eingerichtet."))
                 } else if sichtbar.isEmpty {
-                    placeholder(modell.fehler ?? L("Keine Kollegen"))
+                    placeholder(modell.fehler ?? L("Keine Einträge"))
                 } else {
                     List {
                         if let f = modell.fehler { Text(f).font(.caption).foregroundStyle(.red) }
-                        ForEach(sichtbar) { k in zeile(k) }
-                            .onMove { modell.verschiebe(von: $0, nach: $1) }
+                        ForEach(modell.abschnitte(sichtbar)) { g in
+                            Section {
+                                if modell.offen(g) {
+                                    ForEach(g.leute) { k in zeile(k) }
+                                        .onMove { modell.verschiebe(in: g, von: $0, nach: $1) }
+                                }
+                            } header: {
+                                if g.name != nil {
+                                    GruppenKopf(gruppe: g, bearbeiten: bearbeiten, eingabe: $eingabe).font(.subheadline).textCase(nil)
+                                }
+                            }
+                        }
                     }
                     .listStyle(.plain)
                     .environment(\.editMode, .constant(bearbeiten ? .active : .inactive))
                 }
             }
-            .navigationTitle("Kollegen")
+            .navigationTitle(Text(verbatim: modell.titel))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { einstellungen = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Einstellungen Kollegen")
+                        .accessibilityLabel("Einstellungen")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(bearbeiten ? "Fertig" : "Bearbeiten") { bearbeiten.toggle() }
@@ -42,8 +54,19 @@ struct KollegenView: View {
             }
             .refreshable { modell.laden() }
             .sheet(isPresented: $einstellungen) { KollegenEinstellungen() }
+            .onChange(of: eingabe) { _, e in if case .umbenennen(let n)? = e { name = n } else { name = "" } }
+            .alert(eingabeTitel, isPresented: Binding(get: { eingabe != nil }, set: { if !$0 { eingabe = nil } }), presenting: eingabe) { e in
+                TextField("Name der Gruppe", text: $name)
+                Button("Speichern") { modell.uebernehmen(e, name) }
+                Button("Abbrechen", role: .cancel) {}
+            }
         }
         .task(id: aktiv) { if aktiv { await schleife() } }
+    }
+
+    private var eingabeTitel: String {
+        if case .umbenennen? = eingabe { return L("Gruppe umbenennen") }
+        return L("Neue Gruppe")
     }
 
     private func placeholder(_ text: String) -> some View {
@@ -60,6 +83,10 @@ struct KollegenView: View {
             }
             Spacer(minLength: 4)
             if bearbeiten {
+                if modell.kannGruppen {
+                    Menu { GruppenWahl(kollege: k, eingabe: $eingabe) } label: { Image(systemName: k.gruppe.isEmpty ? "folder" : "folder.fill") }
+                        .accessibilityLabel("Gruppe")
+                }
                 Button { modell.setAusgeblendet(k, !k.ausgeblendet) } label: {
                     Image(systemName: k.ausgeblendet ? "eye.slash" : "eye")
                 }
@@ -78,6 +105,7 @@ struct KollegenView: View {
             }
         }
         .font(.body)
+        .contextMenu { if modell.kannGruppen { Menu("Gruppe") { GruppenWahl(kollege: k, eingabe: $eingabe) } } }
     }
 
     /// Wie das Wahlfeld: über CallKit und SIPManager
@@ -148,7 +176,7 @@ private struct KollegenEinstellungen: View {
                     Text("Im Termin zeigt anderen nur „bis HH:MM“, keine Einzelheiten. Nur im Heimnetz oder über VPN erreichbar.")
                 }
             }
-            .navigationTitle("Kollegen")
+            .navigationTitle(Text(verbatim: modell.titel))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
         }

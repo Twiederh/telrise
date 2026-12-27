@@ -66,6 +66,7 @@ enum class Reiter { Telefon, Anrufliste, Voicemail, Kollegen, Nachrichten, Einst
 HWND ReiterHost();                          // Elternfenster der Bereiche (Hauptfenster, wird bei Bedarf erzeugt)
 HWND ReiterBereichErzeugen(const wchar_t *klasse, WNDPROC proc);   // unsichtbares Kindfenster im Hauptfenster
 void ReiterZeigen(Reiter r, HWND bereich);  // Reiter wählen, Bereich zeigen, Hauptfenster nach vorn
+void ReiterNeuZeichnen();                   // Namen in der Reiterleiste haben sich geändert
 void ReiterZurueck();                       // zurück zum Reiter „Telefon“ (Esc, Abbrechen, Speichern)
 bool ReiterVorn(Reiter r);                  // Reiter gewählt, Hauptfenster nicht minimiert und im Vordergrund
 // An den gezeigten Bereich, wenn das Hauptfenster aktiviert oder der Reiter gewählt wird (statt WM_ACTIVATE)

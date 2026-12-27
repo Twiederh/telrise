@@ -264,7 +264,7 @@ std::wstring TabLabel(int id)
 	case H_TAB_PHONE: return T(L"Telefon");
 	case H_TAB_HISTORY: return g_tabShort ? T(L"Anrufe") : T(L"Anrufliste");
 	case H_TAB_MEDIA: return L"Voicemail";
-	case H_TAB_KOLLEGEN: return T(L"Kollegen");
+	case H_TAB_KOLLEGEN: return KollegenTitel();
 	case H_TAB_CHAT: return g_tabShort ? T(L"Nachr.") : T(L"Nachrichten");
 	}
 	return L"";
@@ -878,6 +878,8 @@ void ReiterZeigen(Reiter r, HWND bereich)
 		SetFocus(g_edit);
 	}
 }
+
+void ReiterNeuZeichnen() { Refresh(); }
 
 void ReiterZurueck() { ReiterZeigen(Reiter::Telefon, nullptr); }
 

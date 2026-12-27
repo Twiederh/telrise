@@ -10,6 +10,7 @@ struct ContentView: View {
     @EnvironmentObject private var settings: PhoneSettings
     @ObservedObject private var chat = ChatModell.shared
     @ObservedObject private var chatNav = ChatNavigation.shared
+    @ObservedObject private var kollegen = KollegenModell.shared
 
     var body: some View {
         TabView(selection: $reiter) {
@@ -18,7 +19,7 @@ struct ContentView: View {
                 .tag(Reiter.telefon)
             // Abfragen nur bei sichtbarem Tab und aktiver App
             KollegenView(aktiv: reiter == .kollegen && scenePhase == .active)
-                .tabItem { Label("Kollegen", systemImage: "person.2") }
+                .tabItem { Label { Text(verbatim: kollegen.titel) } icon: { Image(systemName: "person.2") } }
                 .tag(Reiter.kollegen)
             if chat.an {
                 NachrichtenView(aktiv: reiter == .nachrichten && scenePhase == .active)
@@ -41,6 +42,7 @@ struct ContentView: View {
         // auch wenn die App schon mit laufendem Gespräch startet (CallKit-Annehmen)
         .onChange(of: sip.calls.first?.id) { _, id in if id != nil { reiter = .telefon } }
         .onAppear {
+            kollegen.laden()                  // Name des Tabs
             wechselZuNachrichten()
             if sip.calls.first != nil { reiter = .telefon }
         }

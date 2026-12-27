@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import org.telrise.softphone.BuildConfig
 import org.telrise.softphone.CallHistory
 import org.telrise.softphone.Chat
+import org.telrise.softphone.Kollegen
 import org.telrise.softphone.SettingsActivity
 import org.telrise.softphone.SipCore
 import java.text.DateFormat
@@ -100,7 +101,7 @@ fun MainScreen() {
     LaunchedEffect(wunsch) {
         if (wunsch != null) { dialRequest = wunsch; tab = 0; showLog = false; org.telrise.softphone.MainActivity.wahlwunsch.value = null }
     }
-    LaunchedEffect(Unit) { org.telrise.softphone.Medien.laden(); if (Chat.an) Chat.zieleLaden() }
+    LaunchedEffect(Unit) { org.telrise.softphone.Medien.laden(); Kollegen.laden(); if (Chat.an) Chat.zieleLaden() }
 
     if (showLog) {
         LogScreen(onBack = { showLog = false })
@@ -109,14 +110,14 @@ fun MainScreen() {
     val breit = breit()
     val reiter = listOfNotNull(
         Reiter(0, L("Telefon"), Icons.Filled.Dialpad),
-        Reiter(3, L("Kollegen"), Icons.Filled.People),
+        Reiter(3, Kollegen.titel, Icons.Filled.People),
         Reiter(1, L("Anrufe"), Icons.Filled.History, org.telrise.softphone.Medien.neue),
         if (Chat.an || tab == 2) Reiter(2, L("Nachrichten"), Icons.AutoMirrored.Filled.Chat, Chat.ungelesen) else null,
     )
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(when (tab) { 0 -> "Telrise Softphone"; 2 -> L("Nachrichten"); 3 -> L("Kollegen"); else -> L("Anrufe") }) },
+                title = { Text(when (tab) { 0 -> "Telrise Softphone"; 2 -> L("Nachrichten"); 3 -> Kollegen.titel; else -> L("Anrufe") }) },
                 actions = {
                     IconToggleButton(checked = SipCore.doNotDisturb, onCheckedChange = { SipCore.switchDoNotDisturb(it) }) {
                         Icon(if (SipCore.doNotDisturb) Icons.Filled.DoNotDisturbOn else Icons.Outlined.DoNotDisturbOn,

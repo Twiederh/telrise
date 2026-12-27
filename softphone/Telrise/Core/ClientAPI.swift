@@ -274,6 +274,12 @@ enum ClientAPI {
                            as: ErrorResponse.self)
     }
 
+    /// werte: nummer + gruppe (leer = keine), gruppe + name (leer = auflösen) oder gruppen (Reihenfolge)
+    static func setGruppe(ext: String, werte: [String: Any]) async throws {
+        _ = try await load(try request("/client/v1/praesenz/gruppe", method: "PUT",
+                                       body: werte.merging(["ext": ext]) { $1 }), as: ErrorResponse.self)
+    }
+
     // MARK: Rufumleitung (Umleitung.swift)
 
     static func umleitung(ext: String) async throws -> UmleitungStand {

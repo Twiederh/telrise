@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <thread>
+#include <utility>
 
 Sip g_sip;
 
@@ -844,6 +845,7 @@ void Sip::StartEventPoll()
 		// Zuletzt gemeldeter Stand der Besetztanzeige, unabhängig davon, ob das Laden der Liste klappte
 		// (sonst Dauerabfrage). Nur relevant, solange das Fenster „Kollegen“ sichtbar ist.
 		long long pStand = -1;
+		bool einmal = true;   // einmal beim Start: der eigene Name der Liste „Kollegen“ steht am Reiter
 		while (g_pollRunning && g_pollGeneration == gen) {
 			Settings s = SettingsCopy();
 			if (!s.hasTelrise() || s.extensionNumber.empty()) {
@@ -859,6 +861,8 @@ void Sip::StartEventPoll()
 				continue;
 			}
 			failures = 0;
+			if (std::exchange(einmal, false))
+				KollegenLaden();
 			long long last = r.json["last"].i(since);
 			if (praesenz && r.json.has("praesenz")) {
 				long long p = r.json["praesenz"].i(-1);

@@ -392,6 +392,24 @@ check(p is not None and p.find(".//{jabber:iq:roster}item").get("subscription") 
 A.iq("set", "<query xmlns='jabber:iq:roster'><item jid='24@example.net' subscription='remove'/></query>")
 liste = {i.get("jid"): i for i in A.iq("get", "<query xmlns='jabber:iq:roster'/>").iter("{jabber:iq:roster}item")}
 check(set(liste) == {"bea@example.net", "carl@example.net", "neu@fremd.example"} and liste["neu@fremd.example"].findtext("{jabber:iq:roster}group") == "A<B", "Kontakte gespeichert")
+# Gruppen der Kontaktliste: derselbe Stand in Jabber und in den Apps
+def gruppe(jid): return next(i for i in A.iq("get", "<query xmlns='jabber:iq:roster'/>").iter("{jabber:iq:roster}item") if i.get("jid") == jid).findtext("{jabber:iq:roster}group")
+A.iq("set", "<query xmlns='jabber:iq:roster'><item jid='bea@example.net' name='Bea'><group>Kollegen</group><group>Vertrieb</group></item></query>")
+check(pz.gruppen("21") == {"22": "Vertrieb"} and gruppe("bea@example.net") == "Vertrieb", "Gruppe aus Jabber gilt in den Apps")
+pz.setze_gruppe("21", ["23"], "Lager")
+check(A.suche(lambda e: e.get("type") == "set" and any(i.get("jid") == "carl@example.net" and i.findtext("{jabber:iq:roster}group") == "Lager" for i in e.iter("{jabber:iq:roster}item"))) is not None, "Gruppe aus der App kommt in Jabber an")
+pz.gruppe_umbenennen("21", "Vertrieb", "")
+A.iq("set", "<query xmlns='jabber:iq:roster'><item jid='carl@example.net' name='Carl'><group>Kollegen</group></item></query>")
+check(pz.gruppen("21") == {} and gruppe("bea@example.net") == gruppe("carl@example.net") == "Kollegen", "Gruppen wieder weg")
+dok["jabber-kontakte"]["21"].pop("gruppen_da"); dok["jabber-kontakte"]["21"]["kontakte"]["bea@example.net"]["gruppen"] = ["Alt"]
+check(gruppe("bea@example.net") == "Alt" and pz.gruppen("21") == {"22": "Alt"}, "früher in Jabber angelegte Gruppen werden übernommen")
+pz.gruppe_umbenennen("21", "Alt", "")
+check(gruppe("bea@example.net") == "Kollegen", "aufgelöste kommt nicht wieder")
+pz.setze_titel("Familie")
+check(gruppe("bea@example.net") == "Familie", "eigener Name der Liste")
+A.iq("set", "<query xmlns='jabber:iq:roster'><item jid='bea@example.net' name='Bea'><group>Familie</group></item></query>")
+check(pz.gruppen("21") == {}, "er ist keine eigene Gruppe")
+pz.setze_titel("")
 # Haken „Verfügbarkeit anzeigen“ und neue Anschlüsse: ohne neue Anmeldung
 def geaendert(jid, abo):
     return A.suche(lambda e: e.get("type") == "set" and any(i.get("jid") == jid and i.get("subscription") == abo for i in e.iter("{jabber:iq:roster}item"))) is not None

@@ -41,6 +41,23 @@ check([(k["nummer"], k["ausgeblendet"]) for k in j["kollegen"]] == [("24", False
       f"Reihenfolge und Ausblenden {j['kollegen']}")
 check(c.put("/client/v1/praesenz/auswahl", json={"ext": "21", "aus": "x", "reihenfolge": []}, headers=H).status_code == 400,
       "Auswahl ungültig 400")
+# Gruppen
+def G(**w): return c.put("/client/v1/praesenz/gruppe", json={"ext": "21", **w}, headers=H).status_code
+def stand():
+    j = c.get("/client/v1/praesenz?ext=21", headers=H).get_json()
+    return j["gruppen"], {k["nummer"]: k["gruppe"] for k in j["kollegen"]}
+check(stand() == ([], {"22": "", "23": "", "24": ""}), "ohne Gruppen")
+s0 = p.stand
+check(G(nummer="22", gruppe=" Ver\ntrieb ") == G(nummer="23", gruppe="Lager") == G(nummer="24", gruppe="lager") == 200 and p.stand == s0 + 3, "einordnen meldet den Stand")
+check(stand() == (["Ver trieb", "Lager"], {"22": "Ver trieb", "23": "Lager", "24": "Lager"}), f"zwei Gruppen {stand()}")
+check(G(gruppen=["Lager", "Gibt es nicht"]) == 200 and stand()[0] == ["Lager", "Ver trieb"], "Reihenfolge")
+c.put("/client/v1/praesenz/auswahl", json={"ext": "21", "aus": ["23"], "reihenfolge": ["24", "22"]}, headers=H)
+check(stand()[0] == ["Lager", "Ver trieb"], "ältere App löscht die Gruppen nicht")
+check(G(gruppe="Lager", name="Halle") == 200 and stand() == (["Halle", "Ver trieb"], {"22": "Ver trieb", "23": "Halle", "24": "Halle"}), "umbenennen behält den Platz")
+check(G(gruppe="Ver trieb", name="halle") == 200 and stand()[0] == ["Halle"] and stand()[1]["22"] == "Halle", "gleicher Name legt zusammen")
+check(G(nummer="22", gruppe="") == 200 and stand()[1]["22"] == "" and G(gruppe="Halle", name="") == 200 and stand()[0] == [], "herausnehmen und auflösen")
+check(G() == G(gruppe="x") == G(nummer=["22"], gruppe="x") == G(gruppen="x") == 400, "ungültig 400")
+check(c.get("/client/v1/praesenz?ext=22", headers=H).get_json()["gruppen"] == [], "Gruppen gelten nur für die eigene Nummer")
 r = c.put("/client/v1/praesenz/unsichtbar", json={"ext": "21", "an": True}, headers=H)
 check(r.status_code == 200, "unsichtbar an")
 j = c.get("/client/v1/praesenz?ext=21", headers=H).get_json()
@@ -137,4 +154,7 @@ j = c.get("/client/v1/praesenz?ext=21", headers=H).get_json()
 check("24" not in [k["nummer"] for k in j["kollegen"]], "verborgen fehlt in der Liste")
 check(c.put("/api/praesenz/admin/24", json={"verborgen": "x"}).status_code == 400, "admin PUT ungültig")
 check(c.put("/api/praesenz/admin/99", json={"verborgen": True, "unsichtbar_fest": False}).status_code == 404, "unbekannte Nummer 404")
+check(c.put("/api/praesenz/titel", json={"titel": " Familie "}).get_json()["titel"] == "Familie", "Name der Liste")
+check(c.get("/client/v1/praesenz?ext=21", headers=H).get_json()["titel"] == "Familie" == c.get("/api/praesenz/admin").get_json()["titel"], "Apps bekommen ihn")
+check(c.put("/api/praesenz/titel", json={}).status_code == 400 and c.put("/api/praesenz/titel", json={"titel": ""}).get_json()["titel"] == "", "leer = Kollegen")
 print("alle ok")

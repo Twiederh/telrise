@@ -43,6 +43,7 @@ HttpResult Events(long long since, int wait, bool withPraesenz = false, long lon
 HttpResult Praesenz();                              // Besetztanzeige „Kollegen“
 HttpResult SetUnsichtbar(bool an);                  // 409 = vom Administrator festgelegt
 HttpResult SetAuswahl(const std::string &jsonBody); // ausgeblendet/Reihenfolge (Körper: kollegen::AuswahlJson)
+HttpResult SetKontaktgruppe(const std::string &jsonBody);   // Gruppen der Liste „Kollegen“
 HttpResult Umleitung();                             // Rufumleitung: {"immer","immer_name","keine","keine_name","sekunden","ki","voicemail","assistenz","assistenten"}
 // feld: immer, keine (niemand nimmt ab): leer = aus, voicemail, ki, assistenz oder Rufnummer; sekunden: Zahl;
 // assistent_an, assistent_aus: ki oder Nummer der Person. Antwort wie Umleitung()

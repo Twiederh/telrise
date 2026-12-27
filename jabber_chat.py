@@ -236,6 +236,11 @@ class JabberChat:
         return u.get("name") or self.app.config["CHAT_NAMEN"]().get(normal(kennung), "") or j.split("@")[0]
 
     # ---- Kontakte ----
+    def kollegen(self) -> str:
+        """Name der Gruppe für Kollegen ohne eigene, wählbar im Tab Benutzer"""
+        p = self.app.config.get("PRAESENZ")
+        return (p.titel() if p is not None else "") or GRUPPE
+
     def ablage(self, nr: str) -> dict:
         """{"kontakte": {jid: {"name", "gruppen"}}, "privat": {…}}. Beim ersten Mal die Kollegen der Besetztanzeige"""
         n = normal(nr)
@@ -257,6 +262,32 @@ class JabberChat:
         with self.sperre:
             self.db.put(KONTAKTE, {**self.db.get(KONTAKTE, {}), normal(nr): wert})
 
+    def eingeordnet(self, nr: str) -> dict[str, str]:
+        """{jid: Gruppe} der Kollegen, derselbe Stand wie in den Apps (praesenz.py). Beim ersten Mal kommen die Gruppen
+        dazu, die der Benutzer bisher nur in Jabber angelegt hat"""
+        n, p = normal(nr), self.app.config["PRAESENZ"]
+        a, z, nummern = self.ablage(nr), p.gruppen(nr), {}
+        for k in p.liste(n)["kollegen"]:
+            nummern.setdefault(self.adresse(k["nummer"]), []).append(normal(k["nummer"]))
+        if not a.get("gruppen_da"):
+            for jid, k in a["kontakte"].items():
+                g = next((g for g in k["gruppen"] if g not in (GRUPPE, self.kollegen())), "")
+                if g and jid in nummern and not any(x in z for x in nummern[jid]):
+                    p.setze_gruppe(n, nummern[jid], g)
+            self.ablegen(n, {**self.ablage(n), "gruppen_da": True})
+            z = p.gruppen(nr)
+        return {jid: next((z[x] for x in liste if x in z), "") for jid, liste in nummern.items()}
+
+    def einordnen(self, nr: str, jid: str, gruppen: list[str]) -> bool:
+        """Gruppe eines Kollegen aus Jabber übernehmen; bei mehreren die, die neu dazukam. False: kein Kollege"""
+        p, jetzt = self.app.config.get("PRAESENZ"), {}
+        if p is None or jid not in (jetzt := self.eingeordnet(nr)):
+            return False
+        eigene = [g for g in map(p.gruppenname, gruppen) if g and g not in (GRUPPE, self.kollegen())]
+        neu = next((g for g in eigene if g != jetzt[jid]), eigene[0] if eigene else "")
+        p.setze_gruppe(nr, [k["nummer"] for k in p.liste(normal(nr))["kollegen"] if self.adresse(k["nummer"]) == jid], neu)
+        return True
+
     def kontakte(self, nr: str) -> dict:
         """Kontaktliste, wie Jabber sie sehen soll: die gespeicherte, ohne ausgeblendete und nicht mehr vorhandene Anschlüsse
         (gespeichert bleiben sie), dazu Kollegen, die seitdem neu sind. „weg“: hat der Benutzer in Jabber entfernt"""
@@ -277,10 +308,13 @@ class JabberChat:
             jid = self.adresse(k["nummer"])
             if (not k["ausgeblendet"] and jid not in aus and jid not in a.get("weg", []) and self.teilnehmer(jid) not in da
                     and jid != self.adresse(n) and len(aus) < KONTAKTE_MAX):
-                aus[jid] = {"name": self.name(k["nummer"]), "gruppen": [GRUPPE]}
+                aus[jid] = {"name": self.name(k["nummer"]), "gruppen": [self.kollegen()]}
         for jid, name in gruppen.items():
             if jid not in da and jid not in a.get("weg", []) and len(aus) < KONTAKTE_MAX:
                 aus[jid] = {"name": name, "gruppen": [GRUPPE_CHAT]}
+        for jid, g in self.eingeordnet(n).items():
+            if jid in aus:
+                aus[jid] = {**aus[jid], "gruppen": [g or self.kollegen()]}
         for jid in self.app.config["CHAT"].draussen(n):          # mit wem draußen schon geschrieben wurde
             if jid not in aus and jid not in a.get("weg", []) and len(aus) < KONTAKTE_MAX:
                 aus[jid] = {"name": jid, "gruppen": [GRUPPE_FREMD]}
@@ -597,6 +631,13 @@ class Sitzung:
             gruppen = [(g.text or "").strip()[:200] for g in posten[0].findall("{" + NS_ROSTER + "}group")][:20]
             kontakte[jid] = {"name": (posten[0].get("name") or kontakte.get(jid, {}).get("name") or self.jc.name(self.jc.teilnehmer(jid)))[:200],
                              "gruppen": [g for g in gruppen if g]}
+            try:
+                kollege = self.jc.einordnen(self.nr, jid, kontakte[jid]["gruppen"])
+                a = self.jc.ablage(self.nr)
+                if kollege:
+                    kontakte[jid]["gruppen"] = [self.jc.eingeordnet(self.nr).get(jid) or self.jc.kollegen()]
+            except ValueError:                       # zu viele Gruppen
+                return nein("resource-constraint", "wait")
             stueck = self.eintrag(jid, kontakte[jid])
         self.jc.ablegen(self.nr, {**a, "kontakte": kontakte, "weg": weg})
         gut()

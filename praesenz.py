@@ -34,6 +34,10 @@ KALENDER_PARALLEL = 4
 log = logging.getLogger("praesenz")
 
 
+GRUPPE_LANG, GRUPPEN_MAX = 60, 50
+TITEL_LANG = 20              # steht in den Apps unter einem Symbol
+
+
 class Gesperrt(Exception):
     """Der Administrator hat „unsichtbar“ für diese Nummer festgelegt."""
 
@@ -292,6 +296,73 @@ class Praesenz:
             g = self._pruefen()
         self._melden(g)
 
+    # Gruppen der Kontaktliste: nur für die eigene Nummer sichtbar, jeder Kollege in höchstens einer. Leere gibt es nicht
+    def _gruppen(self, a: dict) -> dict[str, str]:
+        """Räumt a["gruppen"] (Namen in ihrer Reihenfolge) nach a["zuordnung"] (Nummer -> Name) auf"""
+        z = a.setdefault("zuordnung", {})
+        namen = list(dict.fromkeys(z.values()))
+        a["gruppen"] = [g for g in a.get("gruppen", []) if g in namen]
+        a["gruppen"] += [g for g in namen if g not in a["gruppen"]]
+        return z
+
+    def _gruppen_aendern(self, nummer: str, tun) -> None:
+        with self._lock:
+            d = self._doc()
+            a = self._anschluss(d, nummer)
+            self._gruppen(a)
+            vorher = copy.deepcopy((a["zuordnung"], a["gruppen"]))
+            tun(a)
+            self._gruppen(a)
+            if (a["zuordnung"], a["gruppen"]) == vorher:
+                return
+            if len(a["gruppen"]) > GRUPPEN_MAX:
+                raise ValueError("Höchstens 50 Gruppen.")
+            self.db.put("praesenz", d)
+            self.stand += 1                  # die anderen Geräte der Nummer laden die Liste neu
+        self._melden(True)
+
+    @staticmethod
+    def gruppenname(name) -> str:
+        return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(name or "")).split())[:GRUPPE_LANG].strip()
+
+    def _vorhanden(self, a: dict, name: str) -> str:
+        """„team“ meint die Gruppe „Team“, wenn es sie gibt"""
+        return next((g for g in a["gruppen"] if g.lower() == name.lower()), name)
+
+    def gruppen(self, nummer: str) -> dict[str, str]:
+        """{Nummer (normal): Gruppe}"""
+        with self._lock:
+            return dict((self._doc()["anschluesse"].get(normal(nummer)) or {}).get("zuordnung") or {})
+
+    def setze_gruppe(self, nummer: str, kollegen: list[str], gruppe: str) -> None:
+        """Kollegen in eine Gruppe legen (neu, wenn es sie nicht gibt), leer = in keine"""
+        g = self.gruppenname(gruppe)
+
+        def tun(a):
+            for n in _strlist(kollegen):
+                if g:
+                    a["zuordnung"][n] = self._vorhanden(a, g)
+                else:
+                    a["zuordnung"].pop(n, None)
+        self._gruppen_aendern(nummer, tun)
+
+    def gruppe_umbenennen(self, nummer: str, alt: str, neu: str) -> None:
+        """Leerer Name löst die Gruppe auf, ein vorhandener legt beide zusammen"""
+        g = self.gruppenname(neu)
+
+        def tun(a):
+            if alt not in a["gruppen"]:
+                return
+            ziel = next((x for x in a["gruppen"] if x != alt and x.lower() == g.lower()), g)
+            a["zuordnung"] = {n: ziel if x == alt else x for n, x in a["zuordnung"].items() if ziel or x != alt}
+            a["gruppen"] = [ziel if x == alt else x for x in a["gruppen"]] if ziel not in a["gruppen"] else a["gruppen"]
+        self._gruppen_aendern(nummer, tun)
+
+    def gruppen_ordnen(self, nummer: str, namen: list[str]) -> None:
+        def tun(a):
+            a["gruppen"] = list(dict.fromkeys([g for g in namen if g in a["gruppen"]] + a["gruppen"]))
+        self._gruppen_aendern(nummer, tun)
+
     def admin(self) -> list[dict]:
         with self._lock:
             d = self._doc()
@@ -315,6 +386,19 @@ class Praesenz:
             self.db.put("praesenz", d)
             g = self._pruefen()
         self._melden(g)
+
+    def titel(self) -> str:
+        """Eigener Name der Liste „Kollegen“ (z. B. „Familie“), leer = der übliche"""
+        with self._lock:
+            return str(self._doc().get("titel") or "")
+
+    def setze_titel(self, titel: str) -> None:
+        with self._lock:
+            d = self._doc()
+            d["titel"] = self.gruppenname(titel)[:TITEL_LANG].strip()
+            self.db.put("praesenz", d)
+            self.stand += 1
+        self._melden(True)
 
     def verborgene(self) -> set[str]:
         """Nummern, die in keiner Liste „Kollegen“ stehen"""
@@ -542,17 +626,18 @@ class Praesenz:
             rest = sorted((n for n in eintraege if n not in ordnung),
                           key=lambda n: (len(str(eintraege[n].get("number"))),
                                          str(eintraege[n].get("number"))))
+            zuordnung = a.get("zuordnung") or {}
             kollegen = []
             for n in ordnung + rest:
                 e = eintraege[n]
                 z, bis = self._zustand(n, d)
                 k = {"nummer": e.get("number"), "name": e.get("name"), "zustand": z,
-                     "ausgeblendet": n in aus}
+                     "ausgeblendet": n in aus, "gruppe": zuordnung.get(n, "")}
                 if z == "termin" and bis is not None:
                     k["bis"] = datetime.fromtimestamp(bis, _tz()).strftime("%H:%M")
                 kollegen.append(k)
-            r = {"ok": True, "stand": self.stand, "heranholen": self.heranholen,
+            r = {"ok": True, "stand": self.stand, "titel": str(d.get("titel") or ""), "heranholen": self.heranholen,
                  "unsichtbar": bool(a.get("unsichtbar")) or fest, "unsichtbar_fest": fest,
-                 "kollegen": kollegen}
+                 "gruppen": [g for g in a.get("gruppen") or [] if any(k["gruppe"] == g for k in kollegen)], "kollegen": kollegen}
         self._melden(g)
         return r

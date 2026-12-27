@@ -466,6 +466,14 @@
  ],
  "seither": [
   {
+   "de": "Kollegen: Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen, in allen Apps und in Cisco Jabber mit demselben Stand",
+   "en": "Colleagues: put contacts into groups that you can expand and collapse, kept in sync between all apps and Cisco Jabber"
+  },
+  {
+   "de": "Der Name der Liste „Kollegen“ ist frei wählbar, zum Beispiel „Familie“ (Tab Benutzer, Karte Besetztanzeige)",
+   "en": "The name of the “Colleagues” list can be chosen freely, for example “Family” (Users tab, Presence card)"
+  },
+  {
    "de": "Gruppen im Chat: Mit mehreren Kollegen schreiben, in den Apps für iPhone, iPad, Mac, Windows und Android anlegen und ändern; in Cisco Jabber stehen sie als Kontakt (ab Build 1441, braucht den Telrise-Server in derselben Version)",
    "en": "Groups in chat: write with several colleagues; create and edit them in the apps for iPhone, iPad, Mac, Windows and Android; in Cisco Jabber they appear as a contact (from build 1441, requires the Telrise server in the same version)"
   },

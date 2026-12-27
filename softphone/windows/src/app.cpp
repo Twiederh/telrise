@@ -211,7 +211,7 @@ static void TrayMenu()
 	int vmNew = MediaNewVoicemails();
 	// „Nachrichten“ ist der Chat (wie am Mac); Voicemail und Aufnahmen heißen deshalb nach ihrem Inhalt
 	AppendMenuW(m, MF_STRING, ID_MEDIA, vmNew ? TF(L"Voicemail ({0} neu) und Aufnahmen", { std::to_wstring(vmNew) }).c_str() : T(L"Voicemail und Aufnahmen"));
-	AppendMenuW(m, MF_STRING, ID_KOLLEGEN, T(L"Kollegen"));
+	AppendMenuW(m, MF_STRING, ID_KOLLEGEN, KollegenTitel().c_str());
 	if (ChatAn()) {   // Modul bei telrise eingeschaltet (info.chat), sonst kein Eintrag
 		int offen = ChatUngelesen();
 		AppendMenuW(m, MF_STRING, ID_CHAT, offen > 0 ? TF(L"Nachrichten ({0})", { std::to_wstring(offen) }).c_str() : T(L"Nachrichten"));

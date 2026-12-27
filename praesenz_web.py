@@ -65,6 +65,30 @@ def register(app, db, cfgdir, demo: bool = False) -> Praesenz:
         p.setze_auswahl(ext, strliste(b, "aus"), strliste(b, "reihenfolge"))
         return jsonify(ok=True)
 
+    @app.put("/client/v1/praesenz/gruppe")
+    def client_gruppe():
+        """nummer + gruppe: Kollegen einordnen (leer = keine Gruppe); gruppe + name: umbenennen (leer = auflösen);
+        gruppen: Reihenfolge der Gruppen"""
+        from phoneapp import RE_EXT
+        b = json_body()
+        ext = str(b.get("ext") or "").strip()
+        if not RE_EXT.match(ext):
+            raise AppError("Nebenstelle fehlt oder ist ungültig.")
+        if not all(isinstance(b.get(k, ""), (str, int)) for k in ("nummer", "gruppe", "name")):
+            raise AppError("Gruppe ist ungültig.")
+        try:
+            if "gruppen" in b:
+                p.gruppen_ordnen(ext, [str(g) for g in strliste(b, "gruppen")])
+            elif b.get("nummer"):
+                p.setze_gruppe(ext, [b["nummer"]], b.get("gruppe"))
+            elif "name" in b and b.get("gruppe"):
+                p.gruppe_umbenennen(ext, str(b["gruppe"]), b["name"])
+            else:
+                raise AppError("Gruppe fehlt.")
+        except ValueError as ex:
+            raise AppError(str(ex))
+        return jsonify(ok=True)
+
     @app.put("/client/v1/praesenz/unsichtbar")
     def client_unsichtbar():
         from phoneapp import RE_EXT
@@ -179,7 +203,16 @@ def register(app, db, cfgdir, demo: bool = False) -> Praesenz:
 
     @app.get("/api/praesenz/admin")
     def praesenz_admin():
-        return jsonify(ok=True, anschluesse=p.admin())
+        return jsonify(ok=True, anschluesse=p.admin(), titel=p.titel())
+
+    @app.put("/api/praesenz/titel")
+    def praesenz_titel():
+        """Eigener Name der Liste „Kollegen“ in Apps und Jabber, leer = „Kollegen“"""
+        t = json_body().get("titel")
+        if not isinstance(t, str):
+            raise AppError("titel muss ein Text sein.")
+        p.setze_titel(t)
+        return jsonify(ok=True, titel=p.titel())
 
     @app.put("/api/praesenz/admin/<nr>")
     def praesenz_admin_put(nr):
