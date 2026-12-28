@@ -1,5 +1,5 @@
 {
- "stand": "773c1c2",
+ "stand": "5656c62",
  "einreichungen": [
   {
    "app": {
@@ -722,6 +722,10 @@
   {
    "de": "Zwei Server: Der Hauptserver zeigt einen fertigen Befehl für den zweiten Server. Er installiert Telrise dort bei Bedarf und koppelt beide, ohne dass man sich am zweiten Server anmelden muss.",
    "en": "Two servers: the main server shows a ready-made command for the second server. It installs Telrise there if needed and pairs the two without signing in on the second server."
+  },
+  {
+   "de": "Installation: Am Ende gibt es einen Einrichtungslink. Er öffnet die Oberfläche, dort setzt man gleich das eigene Passwort, ohne das Einmal-Passwort abzutippen. Ein Befehl auf dem Server erzeugt bei Bedarf einen neuen.",
+   "en": "Installation: at the end you get a setup link. It opens the web interface, where you set your own password right away without typing the one-time password. A command on the server creates a new link if needed."
   }
  ]
 }
