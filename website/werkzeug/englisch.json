@@ -944,7 +944,7 @@
 "Eigene Plugins schreiben": "Write your own plugins",
 "In Python, mit eigenem Tab, Seiten am Cisco-Telefon und Zugriff auf die Ereignisse der Anlage. Eine lauffähige Vorlage und eine <1>Anleitung</> liegen bei.": "In Python, with their own tab, pages on the Cisco phone and access to the events of the phone system. A working template and a <1>guide</> are included.",
 "Weitere Sprachen": "Further languages",
-"Ein Sprachpaket übersetzt Oberfläche, Mails, Cisco-Telefone und Protokolle. Ansagen und Apps gehören nicht dazu.": "A language pack translates the web interface, e-mails, Cisco phones and logs. Voice prompts and apps are not part of it.",
+"Ein Sprachpaket übersetzt Oberfläche, Mails, Cisco-Telefone und Protokolle und kann Ansagen für die Voicemail mitbringen. Die Apps gehören nicht dazu.": "A language pack translates the web interface, e-mails, Cisco phones and logs, and can bring voicemail prompts. The apps are not part of it.",
 "Erst nach Bestätigung": "Only after confirmation",
 "Ein Plugin ist ein Programm mit allen Rechten der Anlage. Deshalb ist es nach dem Hochladen aus, jede neue Fassung muss neu bestätigt werden, und das geht nur aus dem eigenen Netz.": "A plugin is a program with all rights of the phone system. That is why it is off after uploading, every new version has to be confirmed again, and this only works from your own network."
 }
