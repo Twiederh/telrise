@@ -143,7 +143,12 @@ s = ab.ausfuehren()["stand"]
 r = {x["e164"]: x for x in ruf("GET", "/api/anlage")["rufnummern"]}
 amt = r["+4930271345"]["leitung"]
 check(r.get("+4930271346", {}).get("ziel") == "346" and r["+4930271346"]["leitung"] == amt, f"Block: Nummer bei der Leitung eingetragen {s['hinweise']}")
-check("+4989123456" not in r and any(h.startswith("Ivo: nicht eingerichtet") for h in s["hinweise"]), "Leitung für nur eine Nummer: nicht eingetragen")
+check("+4989123456" not in r and db.get("telrise-users", {})["users"]["ivo@example.com"]["numbers"] == ["456"]
+      and any(h.startswith("Ivo: Anschluss 456 ohne Rufnummer") for h in s["hinweise"]), "ohne passende Leitung: interne Nummer nach dem Muster")
+LEUTE["jana"] = ("+49 40 777456", {TEST})
+s = ab.ausfuehren()["stand"]
+check(any(h.startswith("Jana: nicht eingerichtet. Die interne Nummer 456") for h in s["hinweise"]), f"Überschneidung: ausgelassen und genannt {s['hinweise']}")
+del LEUTE["jana"]
 mails.clear()
 
 # größere Gruppe: wartet auf die Vorschau, dann sind auch bekannte Benutzer dabei

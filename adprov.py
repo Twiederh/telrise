@@ -59,10 +59,12 @@ class Provisionierung:
                 zeilen.append({**z, "art": "da" if nr in mit_app else "app", "nummer": nr})
                 continue
             try:
-                z["nummer"], z["rufnummer"], z["leitung"] = self._nummer(d, u["ad"].get("nummer", ""), w, belegt)
+                z["nummer"], z["rufnummer"], z["leitung"], hinweis = self._nummer(d, u["ad"].get("nummer", ""), w, belegt)
             except ValueError as f:
                 hinweise.append(f"{z['name']}: nicht eingerichtet. {f}")
                 continue
+            if hinweis:
+                hinweise.append(f"{z['name']}: {hinweis}")
             belegt |= {z["nummer"], z["rufnummer"]}
             zeilen.append({**z, "art": "neu"})
         return zeilen, hinweise
@@ -86,8 +88,8 @@ class Provisionierung:
                  and any(len(n) == len(e164) and n[:-3] == e164[:-3] for n in nummern[l["id"]])]
         return block[0] if len(block) == 1 else None
 
-    def _nummer(self, d, roh: str, w: dict, belegt: set) -> tuple[str, str, int | None]:
-        """(interne Nummer, Rufnummer oder "", Leitung) zur Telefonnummer aus dem AD, sonst aus dem Nummernbereich"""
+    def _nummer(self, d, roh: str, w: dict, belegt: set) -> tuple[str, str, int | None, str]:
+        """(interne Nummer, Rufnummer oder "", Leitung, Hinweis oder "") zur Telefonnummer aus dem AD, sonst aus dem Nummernbereich"""
         von, bis = w.get("prov_von") or "", w.get("prov_bis") or ""
 
         def aus_bereich() -> str:
@@ -101,22 +103,23 @@ class Provisionierung:
             if e164 in belegt:
                 raise ValueError(f"Die Rufnummer {e164} steht im AD bei mehreren Benutzern.")
             leitung = self._leitung(d, e164)
+            muster = kurznummer.aus_muster(kurznummer.standard(self.an.db) or "XXX", e164)
+            n = muster if self._frei(d, muster, belegt) else aus_bereich()
+            if not n:
+                raise ValueError(f"Die interne Nummer {muster} zur Rufnummer {e164} ist schon vergeben.")
             if leitung is not None:
-                n = kurznummer.aus_muster(kurznummer.standard(self.an.db) or "XXX", e164)
-                n = n if self._frei(d, n, belegt) else aus_bereich()
-                if not n:
-                    raise ValueError(f"Zur Rufnummer {e164} gibt es keine freie interne Nummer.")
-                return n, e164, leitung
+                return n, e164, leitung, ""
+            # die Rufnummer trägt der Administrator nach, sobald es die Leitung gibt
+            return n, "", None, f"Anschluss {n} ohne Rufnummer, zu {e164} passt keine Leitung."
         elif re.fullmatch(r"[1-9][0-9]{1,4}", nr):       # im AD steht eine interne Nummer
             if self._frei(d, nr, belegt):
-                return nr, "", None
+                return nr, "", None, ""
             raise ValueError(f"Die interne Nummer {nr} ist schon vergeben.")
         if n := aus_bereich():
-            return n, "", None
+            return n, "", None, ""
         if von:
             raise ValueError("Im Nummernbereich ist keine interne Nummer mehr frei.")
-        raise ValueError(f"Zur Rufnummer {e164} passt keine Leitung. Bitte bei der Leitung eine Rufnummer aus demselben Block eintragen." if e164
-                         else "Im AD steht keine passende Telefonnummer, und es ist kein Nummernbereich eingestellt.")
+        raise ValueError("Im AD steht keine passende Telefonnummer, und es ist kein Nummernbereich eingestellt.")
 
     def _merken(self, key: str, guid: str, **werte) -> None:
         """users[key]["prov"] ergänzen; nummer kommt zu den Nummern des Benutzers"""

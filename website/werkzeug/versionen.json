@@ -778,6 +778,10 @@
   {
    "de": "Automatisch einrichten aus dem AD: Die Rufnummer muss nicht mehr einzeln bei der Leitung stehen, eine Nummer aus demselben Block genügt.",
    "en": "Automatic setup from the AD: the phone number no longer has to be entered on the trunk individually, one number from the same block is enough."
+  },
+  {
+   "de": "Automatisch einrichten aus dem AD: Passt eine Rufnummer zu keiner Leitung, entsteht der Anschluss trotzdem mit der internen Nummer nach dem Muster, solange sie frei ist.",
+   "en": "Automatic setup from the AD: if a phone number fits no trunk, the extension is still created with the internal number from the pattern, as long as it is free."
   }
  ]
 }
