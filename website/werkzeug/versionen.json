@@ -1,5 +1,5 @@
 {
- "stand": "d907a31",
+ "stand": "fc33dfb",
  "einreichungen": [
   {
    "app": {
@@ -758,6 +758,14 @@
   {
    "de": "Einrichtungsassistent: Unter „Benutzer“ steht, wem welcher Anschluss gehört. Zuordnen lassen sich nur noch Anschlüsse ohne Benutzer.",
    "en": "Setup wizard: “Users” shows who each extension belongs to. Only extensions without a user can still be assigned."
+  },
+  {
+   "de": "Wird ein Anschluss gelöscht, verliert ihn auch der Benutzer. Bisher blieb die Nummer bei ihm eingetragen, und er hätte die Voicemail des nächsten Besitzers gesehen.",
+   "en": "When an extension is deleted, its user loses it as well. Previously the number stayed with them, and they would have seen the voicemail of its next owner."
+  },
+  {
+   "de": "Einrichtungsassistent: Schritte werden grün, sobald sie ausgefüllt sind.",
+   "en": "Setup wizard: steps turn green as soon as they are filled in."
   }
  ]
 }
