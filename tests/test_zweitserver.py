@@ -1,0 +1,116 @@
+"""Gemeinsame Einstellungen der Redundanz (zweitserver.py): Umgebung, Module und Zertifikat vom Hauptserver, Agent nachgebaut."""
+import os
+import sys
+import threading
+from types import SimpleNamespace
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import modul
+import zweitserver as zs
+
+
+def check(cond, msg):
+    print("✓" if cond else "✗", msg)
+    assert cond, msg
+
+
+class Agent:
+    def __init__(self, werte, module):
+        self.werte, self.module, self.puts, self.kaputt = dict(werte), list(module), [], False
+
+    def aufruf(self, methode, pfad, daten=None, zeitlimit=0):
+        if methode == "PUT":
+            self.puts.append(dict(daten))
+            if not self.kaputt:
+                self.werte.update(daten)
+            return {"auftrag": "a"}
+        return {"werte": {k: v for k, v in self.werte.items() if k != "SMTP_PASSWORD"}} if pfad == "/umgebung" else \
+            {"module": list(self.module), "frei": 50 << 30}
+
+
+def server(rolle, werte, module):
+    ag = Agent(werte, module)
+    red = SimpleNamespace(rolle=rolle, gekoppelt=True, partner={"aktiv": True}, anderer_dient=rolle == "zweit", laeuft="", aktionen={},
+                          z={"schluessel": "k"}, _agent_frei=lambda: True)
+    red.merken = lambda **n: red.z.update(n)
+    app = SimpleNamespace(config={"MODUL_SCHALTEN": lambda k, ein: (ag.module.append(k) if ein else ag.module.remove(k))})
+    dok, starts = {"domains": [], "env": {}, "email": "", "methode": "dns"}, []
+    app.config["ACME"] = {"settings": lambda: dict(dok), "save": lambda s: (dok.clear(), dok.update(s)), "state": {"running": False},
+                          "current": lambda: {"names": list(red.zert)} if red.zert else None, "start": lambda *a: starts.append(a)}
+    red.zert, red.dok, red.starts = [], dok, starts
+    return zs.Zweitserver(app, SimpleNamespace(redundanz=red, lock=threading.RLock()), ag)
+
+
+modul._speicher_frei = lambda: 8000
+MAIL = {"SMTP_HOST": "mail.example.com", "SMTP_PORT": "587", "SMTP_USER": "u", "SMTP_FROM": ""}
+h = server("haupt", {**MAIL, "PUSH_ZENTRALE_URL": "https://push.example.com", "HOST_IP": "192.168.10.1", "SIP_DOMAIN": "anlage.example.com"}, ["cisco", "sprache"])
+z = server("zweit", {"HOST_IP": "192.168.10.2", "SMTP_FROM": "alt", "VERWALTUNG_NETZE": "10.0.0.0/8"}, [])
+
+
+def liefern(_aktion, zeitlimit=0):
+    os.environ.update(VM_SMTP_HOST=h.agent.werte["SMTP_HOST"], VM_SMTP_PASSWORD="geheim")
+    a = h.liefern({})
+    os.environ["VM_SMTP_PASSWORD"] = z.agent.werte.get("SMTP_PASSWORD", "")
+    return a, b""
+
+
+z.red.rufen = liefern
+z.takt()
+check(z.agent.puts == [{**MAIL, "SMTP_PASSWORD": "geheim", "SIP_DOMAIN": "anlage.example.com",
+                          "PUSH_ZENTRALE_URL": "https://push.example.com"}], f"Umgebung übernommen {z.agent.puts}")
+check(z.agent.werte["HOST_IP"] == "192.168.10.2" and z.agent.werte["VERWALTUNG_NETZE"] == "10.0.0.0/8", "Eigenes bleibt")
+for _ in range(4):
+    z.takt()
+check(len(z.agent.puts) == 1 and sorted(z.agent.module) == ["cisco", "sprache"], "danach die Module, eines je Takt")
+h.agent.werte["PUSH_ZENTRALE_URL"] = ""
+z.takt()
+check(z.agent.puts[-1] == {"PUSH_ZENTRALE_URL": ""}, "am Hauptserver geleert: auch hier")
+
+# hier von Hand geschaltet
+z.agent.module.remove("cisco")
+z.eigenes_modul("cisco", False)
+z.takt()
+check("cisco" not in z.agent.module, "von Hand ausgeschaltet bleibt aus")
+z.eigenes_modul("cisco", True)
+check(z.red.z["module_eigen"] == {}, "wieder wie am Hauptserver")
+z.takt()
+modul._speicher_frei = lambda: 100
+h.agent.module.append("abschrift")
+z.takt()
+check("abschrift" not in z.agent.module and "Abschrift" in z.anzeige()["fehler"][0], f"zu wenig Speicher {z.anzeige()}")
+h.agent.module.remove("abschrift")
+
+# ein Fehlschlag wird nicht jede Minute wiederholt
+z.agent.kaputt, n = True, len(z.agent.puts)
+h.agent.werte["VM_WHISPER_MODEL"] = "tiny"
+for _ in range(3):
+    z.takt()
+check(len(z.agent.puts) == n + 1 and any("Hauptservers" in f for f in z.anzeige()["fehler"]), "Fehlschlag: nur ein Versuch, Meldung")
+z.agent.kaputt = False
+z.agent.werte["VM_WHISPER_MODEL"] = "tiny"
+
+# Zertifikat: erst mit eingetragenem Namen, dann einmal ausstellen
+z.red.dok.update(domains=["eigener.example.com"])
+z.takt()
+check(z.red.dok["domains"] == ["eigener.example.com"] and not z.red.starts and not z.zertifikat_fest(), "ohne Namen bleibt das Zertifikat")
+h.red.dok.update(zweit=["telefon2.example.com"], domains=["telefon1.example.com"], email="a@example.com", env={"T": "x"})
+z.takt()
+z.takt()
+check(z.red.dok["domains"] == ["telefon2.example.com"] and z.red.dok["env"] == {"T": "x"} and "zweit" not in z.red.dok, "Angaben übernommen")
+check(len(z.red.starts) == 1 and z.zertifikat_fest(), "einmal ausgestellt")
+z.red.zert = ["telefon2.example.com"]
+z.takt()
+check(len(z.red.starts) == 1 and not z.anzeige()["fehler"], "Zertifikat da")
+
+# aktiv: nichts übernehmen; Hauptserver weg: hier selbst einstellbar
+z.red.anderer_dient, n = False, len(z.agent.puts)
+h.agent.werte["SMTP_PORT"] = "465"
+z.takt()
+check(len(z.agent.puts) == n and z.folgt(), "nur in Bereitschaft")
+z.red.partner = {}
+check(not z.folgt(), "ohne Hauptserver nicht gesperrt")
+try:
+    z.liefern({})
+    check(False, "Zweitserver liefert nichts")
+except Exception as e:  # noqa: BLE001
+    check("Hauptserver" in str(e), "Zweitserver liefert nichts")

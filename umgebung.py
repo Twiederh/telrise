@@ -173,6 +173,12 @@ def register(app, client, data_dir: Path, gekoppelt=lambda: 0) -> None:
     def push_schluessel() -> bool:
         return push_zentrale._datei(data_dir).is_file()
 
+    def vom_haupt() -> list[str]:
+        """Am Zweitserver der Redundanz: Einstellungen, die vom Hauptserver kommen"""
+        import zweitserver
+        z = app.config.get("ZWEITSERVER")
+        return list(zweitserver.UMGEBUNG) if z and z.folgt() else []
+
     @app.get("/api/umgebung")
     def umgebung_get():
         try:
@@ -181,7 +187,7 @@ def register(app, client, data_dir: Path, gekoppelt=lambda: 0) -> None:
             return fehler(e.text, e.status)
         return jsonify(ok=True, werte=r.get("werte", {}), gesetzt=r.get("gesetzt", {}), aenderbar=list(AENDERBAR),
                        nur_anzeige=list(NUR_ANZEIGE), dienste={k: list(v) for k, v in agent.UMGEBUNG_DIENSTE.items()},
-                       modelle=list(agent.WHISPER_MODELLE), absender=auth.client_ip(request))
+                       modelle=list(agent.WHISPER_MODELLE), vom_haupt=vom_haupt(), absender=auth.client_ip(request))
 
     @app.put("/api/umgebung")
     def umgebung_put():
@@ -191,10 +197,14 @@ def register(app, client, data_dir: Path, gekoppelt=lambda: 0) -> None:
             return fehler("Keine Werte")
         roh = dict(roh)
         loeschen = roh.pop("SMTP_PASSWORD_LOESCHEN", False) is True
-        werte = {}
+        werte, fest = {}, vom_haupt()
+        if loeschen and "SMTP_PASSWORD" in fest:
+            return fehler("Das wird am Hauptserver eingestellt und gilt für beide Server.", 409, feld="SMTP_PASSWORD")
         for k, v in roh.items():
             if k not in AENDERBAR:
                 return fehler(f"Nicht änderbar: {k}")
+            if k in fest:
+                return fehler("Das wird am Hauptserver eingestellt und gilt für beide Server.", 409, feld=k)
             if k == "SMTP_PASSWORD" and v in ("", None):
                 continue                         # leer = unverändert
             try:

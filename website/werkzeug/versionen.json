@@ -786,6 +786,10 @@
   {
    "de": "Anmeldung über Pocket ID: Als Callback-Adresse steht jetzt der Name aus dem Zertifikat da statt der IP-Adresse, bei zwei Servern für beide.",
    "en": "Sign-in with Pocket ID: the callback address now shows the name from the certificate instead of the IP address, for both servers if there are two."
+  },
+  {
+   "de": "Zwei Server: SIP-Domain, Mailserver, Push-Dienst, Verwaltungsnetze, Module und die Angaben für das Zertifikat stellt man nur noch am Hauptserver ein, der Zweitserver übernimmt sie. Module, die nur am Hauptserver an sind, startet der Zweitserver nach dem Update ebenfalls.",
+   "en": "Two servers: SIP domain, mail server, push service, admin networks, modules and certificate details are now set on the main server only, the second server picks them up. Modules that are only on at the main server are also started on the second server after the update."
   }
  ]
 }

@@ -51,6 +51,9 @@
       <form id="f-ac">
         <div><label>Namen im Zertifikat (kommagetrennt, Platzhalter wie *.example.de erlaubt). Der erste ist die Domain der Adressen, Name des SIP-Gateways wird der, der auf diesen Server zeigt.</label>
           <input name="domains" class="mono" value="${esc(s.domains.join(", "))}" placeholder="${esc(A.suggest.join(", "))}"></div>
+        ${A.zweiter_da ? `<div><label>Name des Zweitservers</label>
+          <input name="zweit" class="mono" value="${esc((s.zweit || []).join(", ") || A.zweiter_name)}">
+          <div class="hint">Der Zweitserver stellt sich damit sein eigenes Zertifikat aus, mit denselben Zugangsdaten und derselben E-Mail-Adresse. Der Name muss auf ihn zeigen.</div></div>` : ""}
         ${A.http_moeglich ? `<div><label>Prüfung</label><select name="methode">
           <option value="http" ${http ? "selected" : ""}>HTTP (Port 80)</option>
           <option value="dns" ${http ? "" : "selected"}>DNS-Anbieter</option></select>
@@ -89,6 +92,11 @@
         ${A.lego ? "" : `<div class="msg bad" style="display:block">lego fehlt im Image von telrise.</div>`}
       </form>`;
     const f = $("#f-ac");
+    if (A.vom_haupt) {       // Zweitserver der Redundanz: nur ansehen und neu ausstellen
+      f.querySelectorAll("input,select,textarea,button[type=submit]").forEach(x => { x.disabled = true; });
+      f.insertAdjacentHTML("afterbegin", `<div class="hint">Das wird am Hauptserver eingestellt und gilt für beide Server.</div>`);
+      $("#ac-issue").textContent = "Zertifikat ausstellen";
+    }
     f.provider.onchange = () => {
       $("#ac-other").style.display = f.provider.value ? "none" : "";
       if (f.provider.value && !/=\S/.test(f.env.value)) f.env.value = template(f.provider.value);
@@ -103,7 +111,7 @@
     f.methode.onchange = dnsFelder;
     dnsFelder();
     const body = () => ({ methode: f.methode.value, domains: f.domains.value, provider: f.provider.value || f.other.value.trim().toLowerCase(),
-      env: f.env.value, email: f.email.value.trim(), resolver: f.resolver.value.trim(), wait: f.wait.value, staging: f.staging.checked, auto: f.auto.checked });
+      env: f.env.value, email: f.email.value.trim(), ...(f.zweit ? { zweit: f.zweit.value } : {}), resolver: f.resolver.value.trim(), wait: f.wait.value, staging: f.staging.checked, auto: f.auto.checked });
     f.onsubmit = async (e) => {
       e.preventDefault();
       const r = await post("/api/acme", body());
@@ -111,7 +119,7 @@
       if (r.ok) setTimeout(load, 800);
     };
     $("#ac-issue").onclick = async () => {
-      let r = await post("/api/acme", body());
+      let r = A.vom_haupt ? { ok: true } : await post("/api/acme", body());
       const warn = (r.ok && r.warnung ? ` Achtung: ${r.warnung}` : "") + (r.ok && r.hinweis ? ` Hinweis: ${r.hinweis}` : "");
       if (r.ok) r = await post("/api/acme/issue", {});
       const dauer = f.methode.value === "http" ? "etwa eine Minute"

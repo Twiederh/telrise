@@ -340,6 +340,8 @@ class Redundanz:
         self.aktionen = {}                    # weitere Anfragen des Partners: Name -> Funktion (voicemail_abgleich.py)
         self.voicemail = None                 # voicemail_abgleich.Abgleich
         self.chat = self.ablage = None        # chat_abgleich.Abgleich, ablage_abgleich.Abgleich
+        self.gemeinsam = None                 # zweitserver.Zweitserver (nur Installation)
+        self.beschaeftigt = lambda: False     # läuft etwas, das ein Neustart von telrise abbräche (Zertifikat)?
         self.beim_aktivieren = lambda: None   # bevor dieser Server aktiv wird
         self.wartung_stand = lambda: {}       # letzte Sicherung und letztes Update hier (wartung_gemeinsam.py)
         self.neustart = lambda: os._exit(0)   # Container startet neu (restart: unless-stopped)
@@ -500,7 +502,8 @@ class Redundanz:
                 "gesund": self.gesund(), "version": os.environ.get("IMAGE_TAG", "").strip(),
                 "db": self.an.db.anlage().execute("PRAGMA user_version").fetchone()[0],
                 "stand": self.stand()[0] if self.z.get("aktiv") or not self.gekoppelt else self.z.get("stand", ""),
-                "geaendert": bool(self.z.get("aktiv")) and self.geaendert(), "info": self.eigen()}
+                "geaendert": bool(self.z.get("aktiv")) and self.geaendert(), "info": self.eigen(),
+                "gemeinsam": self.gemeinsam.anzeige() if self.gemeinsam and self.rolle == "zweit" else None}
 
     def namen(self) -> list[str]:
         """Kurze Namen für die Oberfläche: dieser Server, der andere"""
@@ -716,7 +719,7 @@ class Redundanz:
         antwort, _ = _rufen(partner, key, "koppeln", {"adresse": eigene, "ziel": partner, "db": self.status()["db"], "info": {
             **self.eigen(), "web": f"http://{eigene}"}}, 15)
         self.merken(rolle="zweit", gekoppelt=True, partner=partner, schluessel=base64.b64encode(key).decode(), eigene=eigene,
-                    partner_info=_info(antwort.get("info")), aktiv=False, gehalten=False, stand="", abgleich=0, sicherung=sicherung,
+                    partner_info=_info(antwort.get("info")), module_eigen={}, versuche={}, umgebung_da=[], aktiv=False, gehalten=False, stand="", abgleich=0, sicherung=sicherung,
                     basis="", unverteilt=False, zeuge="")
         self.start = self.gut = time.monotonic()
         self.partner, self.partner_zeit = antwort, time.time()
@@ -1091,7 +1094,7 @@ class Redundanz:
             return
         if not sofort and not self.z.get("stand") and jetzt - self._abgleich_versuch < 20:
             return
-        if jetzt - self._eingriff < 60 or not self._gesichert() or not self._agent_frei():
+        if jetzt - self._eingriff < 60 or self.beschaeftigt() or not self._gesichert() or not self._agent_frei():
             return
         self._sofort = False
         self._abgleich_versuch = jetzt
@@ -1414,6 +1417,9 @@ def register(app, an, red: Redundanz) -> None:
                        grund=red.z.get("grund", ""), fehler=red.z.get("fehler", ""), abgleich=red.z.get("abgleich", 0),
                        zeuge=red.zeuge_adresse if red.zeuge_da else "", zeuge_da=time.time() - red.zeuge_zeit < 130,
                        zeuge_halter=red.zeuge_stand.get("halter", ""), unbestaetigt=red.unbestaetigt, proxy=red.zeuge_adresse,
+                       gemeinsam=(p.get("gemeinsam") if red.rolle == "haupt" else red.gemeinsam and red.gemeinsam.anzeige()) or None,
+                       zert_name_fehlt=red.rolle == "haupt" and bool(red.gemeinsam) and bool(p) and not (p.get("info") or {}).get("gw")
+                       and bool(red.eigen()["gw"]) and not (an.db.get("telrise-acme", {}) or {}).get("zweit"),
                        laeuft=red.laeuft, **{k: x.anzeige() if (x := getattr(red, k)) else None for k in ("voicemail", "chat", "ablage")}, server=[s["host"] for s in red.server()],
                        abgeglichen=bool(p) and (not red.geaendert() if red.z.get("aktiv") else
                                                 red.z.get("stand") == p.get("stand") or red.rolle == "haupt" and not p.get("geaendert")))

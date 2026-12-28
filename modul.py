@@ -288,24 +288,32 @@ def register(app, an, client):
             return jsonify(ok=True, warnung=an.meldung)
         if client is None:
             return nein("Nur in der Installation mit Dienste-Agent.")
+        try:
+            schalten(kennung, ein)
+        except AgentFehler as e:
+            if e.zeitablauf:        # Auftrag kam an, dauert aber länger als das Zeitlimit (Image-Pull)
+                return jsonify(ok=False, error=ARBEITET_NOCH), 504
+            return jsonify(ok=False, error=e.text), e.status
+        if z := app.config.get("ZWEITSERVER"):
+            z.eigenes_modul(kennung, ein)
+        return jsonify(ok=True, warnung=an.meldung)
+
+    def schalten(kennung: str, ein: bool) -> None:
+        """Modul mit eigenem Dienst über den Agenten schalten und den Wählplan schreiben"""
         if not schalten_lock.acquire(blocking=False):
-            return jsonify(ok=False, error=SCHALTET_SCHON), 409
+            raise AgentFehler(409, SCHALTET_SCHON)
         try:
             vorher = nur_container(client.aufruf("GET", "/status").get("module") or [])
             liste = [m for m in vorher if m != kennung] + ([kennung] if ein else [])
             client.aufruf("PUT", "/module", {"an": liste}, zeitlimit=ZEITLIMIT_AGENT)
             container_merken(nur_container(liste))
-        except AgentFehler as e:
-            if e.zeitablauf:        # Auftrag kam an, dauert aber länger als das Zeitlimit (Image-Pull)
-                return jsonify(ok=False, error=ARBEITET_NOCH), 504
-            return jsonify(ok=False, error=e.text), e.status
         finally:
             schalten_lock.release()
         an.schreiben()
-        return jsonify(ok=True, warnung=an.meldung)
 
     if client is None:
         return None
+    app.config["MODUL_SCHALTEN"] = schalten      # zweitserver.py
     t = threading.Thread(target=beim_start, daemon=True, name="module")
     app.config["MODULE_ABGLEICH"] = t
     t.start()

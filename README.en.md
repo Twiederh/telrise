@@ -115,6 +115,9 @@ either run the command shown there on the second server (`install.sh --hauptserv
 needed), or choose “No, there already is one” in the second server's wizard and enter the key. Both need the same version. The
 second server's settings are replaced; afterwards the first server's password applies there as well.
 
+SIP domain, mail server, push service, modules and certificate details are set on the first server only, the second one picks
+them up. For its own certificate, enter the “Name of the second server” in the Settings tab of the first server.
+
 ### Access, certificate and ports
 
 - `/client/v1/` (the apps) is reachable from anywhere through Traefik; the administration only from `VERWALTUNG_NETZE`

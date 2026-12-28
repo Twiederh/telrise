@@ -402,6 +402,11 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
         threading.Thread(target=run, args=(renew,), daemon=True).start()
         return True
 
+    app.config["ACME"] = {"settings": settings, "save": save, "start": start, "current": current, "state": state}    # zweitserver.py
+
+    def zweit() -> object | None:
+        return app.config.get("ZWEITSERVER")
+
     @app.errorhandler(AcmeError)
     def on_err(e):
         return jsonify(ok=False, error=str(e)), 400
@@ -417,15 +422,19 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
                        settings={"domains": s["domains"], "provider": s["provider"], "email": s["email"],
                                  "resolver": s.get("resolver", ""), "staging": bool(s.get("staging")),
                                  "auto": bool(s.get("auto", True)), "wait": s["wait"],
-                                 "methode": s.get("methode", "dns"),
+                                 "methode": s.get("methode", "dns"), "zweit": s.get("zweit") or [],
                                  "env": "\n".join(f"{k}={MASK if v else ''}" for k, v in s.get("env", {}).items())},
                        suggest=sorted({*default_domains(), os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()} - {""}),
                        cert=current(), fehlt=fehlende_namen(db), state=state, lego=bool(shutil.which(LEGO) or Path(LEGO).exists()),
-                       kamailio_dir=str(tls_dir), http_moeglich=http_moeglich())
+                       kamailio_dir=str(tls_dir), http_moeglich=http_moeglich(),
+                       vom_haupt=bool(zweit() and zweit().zertifikat_fest()), zweiter_da=bool(zweit() and zweit().red.gekoppelt and zweit().red.rolle == "haupt"),
+                       zweiter_name=", ".join((zweit().red.partner.get("gemeinsam") or {}).get("namen") or []) if zweit() else "")
 
     @app.post("/api/acme")
     def acme_save():
         d = request.get_json(force=True) or {}
+        if zweit() and zweit().zertifikat_fest():
+            raise AcmeError("Das wird am Hauptserver eingestellt und gilt für beide Server.")
         methode = str(d.get("methode", "dns")).strip().lower()
         if methode not in METHODEN:
             raise AcmeError("Prüfung: HTTP (Port 80) oder DNS-Anbieter.")
@@ -445,11 +454,15 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
             neu = dict(domains=check_domains(d.get("domains", "")), email=email, resolver=resolver,
                        staging=bool(d.get("staging")), auto=bool(d.get("auto", True)),
                        wait=check_wait(d.get("wait", s["wait"])))
+            if "zweit" in d:
+                neu["zweit"] = check_domains(d["zweit"]) if str(d["zweit"] or "").strip() else []
+                if neu["zweit"] and set(neu["zweit"]) <= set(neu["domains"]):      # eine gemeinsame Domain daneben ist erlaubt
+                    raise AcmeError("Der Zweitserver braucht einen eigenen Namen, der beim Hauptserver nicht steht.")
             if methode == "dns":
                 s.update(neu, methode=methode, provider=provider,
                          env=merge_env(parse_env(d.get("env", "")), s.get("env", {})))
             else:       # HTTP: Anbieter und Zugangsdaten bleiben für einen späteren Wechsel zurück
-                if any(x.startswith("*.") for x in neu["domains"]):
+                if any(x.startswith("*.") for x in neu["domains"] + neu.get("zweit", [])):
                     raise AcmeError("Platzhalter-Namen (*.) gehen nur mit der Prüfung über einen DNS-Anbieter.")
                 s.update(neu, methode=methode)
             save(s)

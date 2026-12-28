@@ -2018,6 +2018,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     if agent_url:                           # Zeitplan für Sicherung und Updates: gilt für beide Server der Redundanz
         import wartung_gemeinsam
         zeitplan = wartung_gemeinsam.Gemeinsam(an, dienste.Client(agent_url, os.environ.get("AGENT_TOKEN", "")))
+        import zweitserver                  # Mailserver, Push-Dienst, Module und Zertifikat vom Hauptserver
+        app.config["ZWEITSERVER"] = zweitserver.Zweitserver(app, an, dienste.Client(agent_url, os.environ.get("AGENT_TOKEN", "")))
     dienste.aus_umgebung(app, abgleichen, zeitplan)   # Karte „Dienste und Updates“ nur mit AGENT_URL (installation/)
     if agent_url:                           # Einstellungen der .env in der Oberfläche (umgebung.py)
         import umgebung
@@ -2341,3 +2343,4 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         ablage_abgleich.starten(app, an.redundanz)
         if zeitplan:
             wartung_gemeinsam.starten(zeitplan)
+            app.config["ZWEITSERVER"].starten()

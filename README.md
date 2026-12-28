@@ -115,6 +115,9 @@ angezeigten Befehl am zweiten Server ausführen (`install.sh --hauptserver … -
 oder im Assistenten des zweiten Servers „Nein, es gibt schon einen“ wählen und den Schlüssel eintragen. Beide brauchen
 dieselbe Version. Die Einstellungen des zweiten Servers werden ersetzt, danach gilt dort auch das Passwort des ersten.
 
+SIP-Domain, Mailserver, Push-Dienst, Module und die Angaben für das Zertifikat stellt man nur am ersten Server ein, der zweite
+übernimmt sie. Für sein eigenes Zertifikat trägt man am ersten im Tab Einstellungen den „Namen des Zweitservers“ ein.
+
 ### Zugriff, Zertifikat und Ports
 
 - `/client/v1/` (die Apps) ist über Traefik von überall erreichbar, die Verwaltung nur aus `VERWALTUNG_NETZE` (Standard:

@@ -39,7 +39,7 @@
   function feld(k, id) {
     const f = FELDER[k] || { name: k }, offen = entwurf[id] || {};
     const w = (k in offen ? offen[k] : auftrag && auftrag.werte && k in auftrag.werte ? auftrag.werte[k] : (U.werte || {})[k]) ?? "";   // während des Auftrags: das Gespeicherte
-    const nur = (U.nur_anzeige || []).includes(k), dis = auftrag || nur ? "disabled" : "";
+    const nur = (U.nur_anzeige || []).includes(k) || (U.vom_haupt || []).includes(k), dis = auftrag || nur ? "disabled" : "";
     let eingabe;
     if (k === "VM_WHISPER_MODEL") {
       eingabe = `<select name="${k}" ${dis}>${(U.modelle || []).map(m => `<option ${m === w ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>`;
@@ -58,9 +58,11 @@
 
   function formular(id, schluessel) {
     const m = meldungen[id];
-    const aenderbar = schluessel.filter(k => (U.aenderbar || []).includes(k));
+    const fest = schluessel.some(k => (U.vom_haupt || []).includes(k));
+    const aenderbar = schluessel.filter(k => (U.aenderbar || []).includes(k) && !(U.vom_haupt || []).includes(k));
     return `<form class="umgebung-form" data-form="${esc(id)}" data-schluessel="${esc(aenderbar.join(","))}" autocomplete="off">
       <div class="row">${schluessel.map(k => feld(k, id)).join("")}</div>
+      ${fest ? `<div class="hint">Das wird am Hauptserver eingestellt und gilt für beide Server.</div>` : ""}
       ${aenderbar.length ? `<div class="actions"><button class="primary" type="submit" ${auftrag ? "disabled" : ""}>Speichern</button></div>` : ""}
       ${auftrag && auftrag.form === id ? `<div class="msg ok">${esc(auftrag.text)}<ul style="margin:4px 0 0">${(auftrag.schritte || []).map(s => `<li>${esc(s)}</li>`).join("")}</ul></div>` : ""}
       ${m ? `<div class="msg ${m.ok ? "ok" : "bad"}">${esc(m.text)}${m.link ? ` <a href="${esc(m.link)}">${esc(m.link)}</a>` : ""}</div>` : ""}
