@@ -144,6 +144,12 @@ def verwaltung(d: dict) -> dict:
             {"name": f"sicherung-{time.strftime('%Y%m%d', time.localtime(JETZT - i * TAG))}-0300.tar.gz",
              "zeit": iso(JETZT - i * TAG - 3600 * 5), "groesse": 18_400_000 + i * 120_000} for i in range(4)]}}}
     d["/api/dienste/versionen"] = {"status": 200, "body": {"ok": True, "versionen": versionen}}
+    # Auswahl des Servers: der andere ist der Zweitserver
+    red = body("/api/redundanz")
+    hier, dort_web = d["/api/dienste"]["body"], red["partner_web"]
+    hier["server"] = {"hier": "telefon", "dort": dort_web.split("//")[-1].split(".")[0], "dort_web": dort_web}
+    d["/api/dienste/partner"] = {"status": 200, "body": {**hier, "status": {**hier["status"], "frei": 38_600_000_000}, "sicherungen": {"sicherungen": hier["sicherungen"]["sicherungen"][:3]}}}
+    d["/api/dienste/partner/versionen"] = d["/api/dienste/versionen"]
     d["/api/dienste/wartung"] = {"status": 200, "body": {"ok": True,
         "sicherung": {"an": True, "ziel": "\\\\nas\\backup\\telefon", "benutzer": "MUSTER\\sicherung", "kennwort_gesetzt": True,
                       "von": "02:00", "bis": "04:00", "behalten": 14, "tage": [0, 1, 2, 3, 4, 5, 6]},

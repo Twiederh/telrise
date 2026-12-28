@@ -73,7 +73,7 @@
     await new Promise(r => setTimeout(r, 60));
     if (methode !== "GET") {
       hinweis("Demo: Änderungen werden nicht gespeichert.");
-      if (pfad.startsWith("/api/plugins")) return antwort(200, { ok: false, error: "Demo: Änderungen werden nicht gespeichert." });
+      if (pfad.startsWith("/api/plugins") || methode === "POST" && pfad.startsWith("/api/dienste")) return antwort(200, { ok: false, error: "Demo: Änderungen werden nicht gespeichert." });
       // manche Karten zeichnen sich aus der Antwort neu: denselben Stand wie beim Lesen zurückgeben
       const alt = D[pfad.startsWith("/api/anrufsperre") ? "/api/anrufsperre" : pfad];
       return antwort(200, { ...(alt && !Array.isArray(alt.body) ? alt.body : {}), ok: true, demo: true, gesendet: true });
