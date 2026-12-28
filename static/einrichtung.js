@@ -458,11 +458,12 @@ async function api(path, opts = {}) {
 
   // Werte der .env (Push-Dienst, Mailversand) ändert der Dienste-Agent (umgebung.py). telrise startet dabei neu, Fehler beim
   // Nachfragen sind so lange erwartet. Gibt den Fehlertext zurück, "" = übernommen, null = abgebrochen.
-  async function umgebungSetzen(werte, m, g) {
+  // ohneFrage: Der Neustart steht schon als Hinweis im Schritt. Ein vom Browser unterdrücktes confirm() gälte sonst als Abbruch
+  async function umgebungSetzen(werte, m, g, ohneFrage) {
     const put = (mehr) => senden("/api/umgebung", "PUT", { werte, ...mehr });
-    let r = await put();
+    let r = await put(ohneFrage ? { bestaetigt: true } : {});
     if (!r.ok && r.bestaetigen) {
-      if (!confirm(r.bestaetigen.join("\n\n") + "\n\nTrotzdem speichern?")) return null;
+      if (!confirm(r.bestaetigen.join("\n\n") + "\n\nTrotzdem speichern?")) return "Nicht gespeichert: Die Rückfrage wurde abgebrochen.";
       r = await put({ bestaetigt: true });
     }
     if (!r.ok) return r.error || "Fehler";
@@ -575,9 +576,9 @@ async function api(path, opts = {}) {
       if (!kennwort && !werte.SMTP_PASSWORD) { meldung(m, false, "Bitte das Kennwort eingeben."); return; }
       knopf.disabled = true;
       meldung(m, true, "Wird übernommen …");
-      const grund = await umgebungSetzen(werte, m, g);
+      const grund = await umgebungSetzen(werte, m, g, true);
       if (!aktuell(g)) return;
-      if (grund !== "") { knopf.disabled = false; meldung(m, grund === null, grund || ""); return; }
+      if (grund !== "") { knopf.disabled = false; meldung(m, false, grund || "Fehler"); return; }
       await stand();
       if (aktuell(g)) await schrittMail(el, g, true);
     });
