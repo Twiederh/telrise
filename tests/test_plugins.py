@@ -194,6 +194,28 @@ for name, (datei, b) in {"Platzhalter": ("oberflaeche", {"{0} neu": "nouveaux"})
     check(hoch(ordner_zip(o2)).status_code == 400, f"Sprachpaket abgelehnt: {name}")
     shutil.rmtree(o2)
 check(hoch(zip_aus({"plugin.json": json.dumps({"id": "x-en", "art": "sprache", "api": 1, "kuerzel": "en", "name": "x", "version": "1"}), "oberflaeche.json": "{}"})).status_code == 400, "Englisch gehört zu Telrise")
+STIMMEN = lambda: [s["id"] for s in c.get("/api/voicemail-ansagen").json["stimmen"]]  # noqa: E731
+check("paket-fr" not in STIMMEN(), "Paket ohne Ansagen: keine Stimme")
+def mit_ansagen(ansagen=None, dateien=("vm-gruss.g722", "digits/1.g722"), art=None):  # noqa: E302
+    m = json.loads((fr / "plugin.json").read_text()) | {"ansagen": ansagen or {"stimme": "June", "gruss": "Bonjour, ici {0}."}} | (art or {})
+    return zip_aus({"plugin.json": json.dumps(m), "oberflaeche.json": "{}", **{f"ansagen/{d}": "\0" * 800 for d in dateien}})
+for name, roh in {"ohne Begrüßung": mit_ansagen(dateien=("vm-no.g722",)), "Format": mit_ansagen(dateien=("vm-gruss.g722", "x.mp3")), "ohne Dateien": mit_ansagen(dateien=()),
+                  "ohne Namen": mit_ansagen({"stimme": "June", "gruss": "Bonjour."}), "Gemini": mit_ansagen({"stimme": "June", "gruss": "{0}", "gemini": "x"})}.items():
+    check(hoch(roh).status_code == 400, f"Ansagen abgelehnt: {name}")
+check(hoch(mit_ansagen()).json["ok"] and "paket-fr" in STIMMEN() and stand("sprache-fr")["ansagen"], "Paket mit Ansagen: neue Stimme")
+weg = CFG / "sprachen/ansagen/fr"
+check((weg / "digits/1.g722").exists() and not weg.readlink().is_absolute(), "Asterisk findet die Dateien über einen relativen Verweis")
+c.put("/api/voicemail-ansagen", json={"stimme": "paket-fr", "texte": {}})
+check("CHANNEL(language)=fr)" in waehlplan(), "gewählt: Kanalsprache fr im Wählplan")
+import vm_ansagen  # noqa: E402
+check(vm_ansagen.standardtext("Anna", False, "fr") == "Bonjour, ici Anna." and vm_ansagen.sprache("paket-fr") == "fr", "Standardtext aus dem Paket")
+r = c.get("/api/voicemail-ansagen/probe/paket-fr")
+check(r.status_code == 200 and r.data[:4] == b"RIFF", "Hörprobe als WAV")
+check(hoch(zip_aus({"plugin.json": (fr / "plugin.json").read_text(), "oberflaeche.json": "{}"})).json["ok"]
+      and "CHANNEL(language)=fr)" not in waehlplan() and not weg.is_symlink(), "neue Fassung ohne Ansagen: Voicemail wieder wie vorher")
+hoch(mit_ansagen())
+check("CHANNEL(language)=fr)" in waehlplan(), "und wieder da")
 schalten("sprache-fr", False)
+check("CHANNEL(language)=fr)" not in waehlplan() and "paket-fr" not in STIMMEN() and not weg.is_symlink(), "ausgeschaltet: Stimme weg, Wählplan ohne fr")
 check(sprachen.anlage() == "de" and "fr" not in sprachen.verfuegbar()[0] and not list((CFG / "sprachen/asterisk").glob("*")), "ausgeschaltet: zurück zu Deutsch, nichts bleibt liegen")
 print("ALLE PLUGIN-TESTS OK")

@@ -58,6 +58,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl unzip && r
 # Voicemail-Ansagen je waehlbarer Stimme (de_<stimme>, en_<stimme>, tools/ansagen_erzeugen.py); was fehlt, kommt aus de bzw. en
 COPY ansagen/ /usr/share/asterisk/sounds/
 RUN rm /usr/share/asterisk/sounds/texte.json /usr/share/asterisk/sounds/texte_en.json
+# Ansagen aus Sprachpaketen (plugins.py): Asterisk sucht sie unter sounds/<kuerzel> und waehlt danach auch Zahlen und Datum. telrise
+# legt sie im gemeinsamen Ordner ab. Ein Verweis je Kuerzel, damit ein neues Paket ohne Neustart gilt; ohne Paket zeigt er ins Leere.
+RUN bash -c 'cd /usr/share/asterisk/sounds && for k in {a..z}{a..z}; do [ -e "$k" ] || [ -L "$k" ] || ln -s "/etc/asterisk/telrise/sprachen/ansagen/$k" "$k"; done'
 COPY etc/ /opt/telrise-asterisk/
 # Betrieb ohne CME (ANLAGE=asterisk): ersetzt gleichnamige Dateien aus etc/
 COPY etc-anlage/ /opt/telrise/

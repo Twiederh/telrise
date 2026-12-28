@@ -5,7 +5,7 @@ Ein Plugin ist ein Ordner mit plugin.json. Mitgelieferte liegen in plugins/<id>/
 <Konfigurationsordner>/plugins/<id>/ und damit in der Sicherung. Zwei Arten:
 - "plugin": Python-Paket mit start(p). p (Klasse Plugin) hängt es ein: Schnittstelle, Seiten am Telefon, Ereignisse der Anlage,
   Einstellungen; Oberfläche in static/, Übersetzungen in sprachen/<kürzel>.json.
-- "sprache": nur Wörterbücher (oberflaeche.json, protokolle.json, asterisk.json, recorder.json), kein Programm.
+- "sprache": Wörterbücher (oberflaeche.json, protokolle.json, asterisk.json, recorder.json) und Ansagen der Voicemail (ansagen/), kein Programm.
 
 Ein- und Ausschalten wirkt ohne Neustart. Dazu nimmt die Weiche /api/plugin/<id>/… und /ipphone/<id>/… die Anfragen an, Flask
 lässt nach dem Start keine neuen Routen mehr zu. Was an ist, steht im Dokument plugins ({"an": {id: true/false}}, bei
@@ -38,8 +38,10 @@ from flask import abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import Map, Rule
 
+import menue
 import sprachen
 import umnummerieren
+import vm_ansagen
 
 BASE = Path(__file__).resolve().parent
 MITGELIEFERT = BASE / "plugins"
@@ -51,6 +53,8 @@ RE_ID = re.compile(r"[a-z][a-z0-9-]{1,30}")
 RE_DATEI = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 RE_WEG = re.compile(r"[\w#*-]+(\.[\w#*-]+)*")
 WOERTER = ("oberflaeche", "protokolle", "asterisk", "recorder")
+TON = (".g722", ".wav16", ".sln16", ".wav")     # was Asterisk hier laden kann (modules.conf); .g722 klingt mit und ohne HD am besten
+RE_TON = re.compile(r"([A-Za-z0-9-]+/)?[A-Za-z0-9_-]+")
 MARKE = ".laedt"                         # Datei im Ordner plugins: Plugin, das gerade startet
 TAKT = 60
 
@@ -94,6 +98,28 @@ def woerterbuch_pruefen(p: Path) -> int:
     return n
 
 
+def ansagen_pruefen(ordner: Path, d: dict) -> dict:
+    """Abschnitt ansagen der plugin.json und Ordner ansagen/. Ergebnis {} = Paket ohne Ansagen"""
+    a, wurzel = d.get("ansagen"), ordner / "ansagen"
+    if a is None and not wurzel.is_dir():
+        return {}
+    if not isinstance(a, dict) or not wurzel.is_dir():
+        raise PluginFehler("Ansagen brauchen den Ordner ansagen/ und den Abschnitt ansagen in plugin.json.")
+    dateien = [p.relative_to(wurzel) for p in wurzel.rglob("*") if p.is_file()]
+    for p in dateien:
+        if p.suffix not in TON or not RE_TON.fullmatch(p.with_suffix("").as_posix()):
+            raise PluginFehler(f"Ansage mit unzulässigem Namen oder Format: {str(p)[:80]} (erlaubt: {', '.join(TON)}).")
+    if not any(p.with_suffix("").as_posix() == "vm-gruss" for p in dateien):
+        raise PluginFehler("In ansagen/ fehlt vm-gruss, die allgemeine Begrüßung.")
+    m = {"stimme": _text(a, "stimme", 60), "gruss": " ".join(_text(a, "gruss", 300).split()), "gemini": _text(a, "gemini", 20, False) or "Sulafat",
+         "stil": _text(a, "stil", 200, False), "dateien": len(dateien)}
+    if "{0}" not in m["gruss"]:
+        raise PluginFehler("plugin.json: In gruss fehlt der Platzhalter für den Namen.")
+    if menue.GEMINI + m["gemini"] not in menue.GEMINI_STIMMEN:
+        raise PluginFehler("plugin.json: gemini nennt keine bekannte Stimme.")
+    return m
+
+
 def lesen(ordner: Path, eigen: bool = False) -> dict:
     """plugin.json geprüft. eigen: mitgeliefert, darf ein Dokument mit altem Namen behalten"""
     d = _json(ordner / "plugin.json")
@@ -112,7 +138,7 @@ def lesen(ordner: Path, eigen: bool = False) -> dict:
             raise PluginFehler("plugin.json: kuerzel ist die Sprache mit zwei Buchstaben, zum Beispiel fr.")
         if k == "de" or (sprachen.ORDNER / f"{k}.json").exists():
             raise PluginFehler(f"Die Sprache {k} gehört schon zu Telrise.")
-        m |= {"kuerzel": k, "texte": woerterbuch_pruefen(ordner / "oberflaeche.json")}
+        m |= {"kuerzel": k, "texte": woerterbuch_pruefen(ordner / "oberflaeche.json"), "ansagen": ansagen_pruefen(ordner, d)}
         for w in WOERTER[1:]:
             if (ordner / f"{w}.json").exists():
                 woerterbuch_pruefen(ordner / f"{w}.json")
@@ -409,11 +435,11 @@ class Plugins:
                     self.fehler.pop(k, None)
                 elif m["art"] == "plugin" and k not in self.laeuft and k not in self.fehler:
                     self._starten(k)
-            self._sprachen()
-            return set(self.laeuft) != vorher
+            return self._sprachen() or set(self.laeuft) != vorher
 
-    def _sprachen(self) -> None:
-        """Wörterbücher der eingeschalteten Pakete und Plugins anmelden, die für Asterisk und Recorder in den gemeinsamen Ordner legen"""
+    def _sprachen(self) -> bool:
+        """Wörterbücher und Stimmen der eingeschalteten Pakete und Plugins anmelden, was Asterisk und Recorder brauchen, in den gemeinsamen
+        Ordner legen. True, wenn sich die Stimmen geändert haben: Sie stehen im Wählplan."""
         pakete = {m["kuerzel"]: m["ordner"] for k, m in self.da.items() if m["art"] == "sprache" and self.gewollt(k)}
         sprachen.zusatz_setzen(pakete, [p.ordner / "sprachen" for p in self.laeuft.values()])
         for dienst in ("asterisk", "recorder"):
@@ -429,6 +455,24 @@ class Plugins:
                     neu.write_bytes(roh)
                     neu.chmod(0o644)
                     neu.replace(ziel / name)
+        return self._ansagen()
+
+    def _ansagen(self) -> bool:
+        """Asterisk sucht Ansagen unter sounds/<kürzel>, im Image ein Verweis auf sprachen/ansagen/<kürzel> (asterisk/Dockerfile)"""
+        pakete = {m["kuerzel"]: m for k, m in self.da.items() if m.get("ansagen") and self.gewollt(k)}
+        ziel = self.cfgdir / "sprachen" / "ansagen"
+        for p in ziel.iterdir() if ziel.is_dir() else ():
+            if p.name not in pakete:
+                p.unlink()
+        for k, m in pakete.items():                  # relativ: Der Ordner heißt bei Asterisk anders als hier
+            weg = Path("../../plugins") / m["id"] / "ansagen"
+            if not (ziel / k).is_symlink() or (ziel / k).readlink() != weg:
+                ziel.mkdir(parents=True, exist_ok=True)
+                (ziel / k).unlink(missing_ok=True)
+                (ziel / k).symlink_to(weg)
+        vorher = set(vm_ansagen.PAKETE)
+        vm_ansagen.pakete_setzen(pakete)
+        return set(vm_ansagen.PAKETE) != vorher
 
     def schalten(self, kennung: str, ein: bool) -> None:
         with self.lock:
@@ -548,7 +592,8 @@ class Plugins:
                 return self.fehler.get(k, "") if an else ""
             aus = [{**{f: m[f] for f in ("id", "art", "name", "version", "beschreibung", "autor", "eigen")}, "an": (an := self.gewollt(k)),
                     "laeuft": k in self.laeuft or (an and m["art"] == "sprache"), "fehler": grund(k, m, an),
-                    "tab": f"plugin-{k}" if m.get("tab") and k in self.laeuft else "", "kuerzel": m.get("kuerzel", ""), "texte": m.get("texte", 0)}
+                    "tab": f"plugin-{k}" if m.get("tab") and k in self.laeuft else "", "kuerzel": m.get("kuerzel", ""), "texte": m.get("texte", 0),
+                    "ansagen": bool(m.get("ansagen"))}
                    for k, m in self.da.items()]
             aus += [{"id": k, "art": "", "name": k, "version": "", "beschreibung": "", "autor": "", "eigen": (self.mitgeliefert / k).is_dir(), "an": False,
                      "laeuft": False, "fehler": f, "tab": "", "kuerzel": "", "texte": 0} for k, f in self.kaputt.items()]

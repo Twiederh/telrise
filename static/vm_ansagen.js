@@ -21,7 +21,7 @@
       <div class="hint">Stimme für Begrüßung und Menü der Voicemail. Die Hörprobe klingt wie am Telefon in HD.</div>
       <table><tbody>
         <tr><td><label class="check"><input type="radio" name="stimme" value="" ${D.stimme ? "" : "checked"}> Asterisk-Ansagen (wie bisher)</label></td><td></td></tr>
-        ${D.stimmen.map(s => `<tr><td><label class="check"><input type="radio" name="stimme" value="${esc(s.id)}" ${s.id === D.stimme ? "checked" : ""}> ${esc(s.name)} <span class="muted">${s.sprache === "en" ? "Englisch" : "Deutsch"}</span></label></td>
+        ${D.stimmen.map(s => `<tr><td><label class="check"><input type="radio" name="stimme" value="${esc(s.id)}" ${s.id === D.stimme ? "checked" : ""}> ${esc(s.name)} <span class="muted">${esc(s.sprachname || (s.sprache === "en" ? "Englisch" : "Deutsch"))}</span></label></td>
           <td>${anhoeren(`/api/voicemail-ansagen/probe/${s.id}`)}</td></tr>`).join("")}</tbody></table>
       <h3>Begrüßungen</h3>
       <div class="hint">${D.schluessel ? "Die Texte gehen zum Vorlesen an Google, auch die Namen darin. Leer lassen = Standardtext."

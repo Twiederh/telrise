@@ -801,8 +801,8 @@
    "en": "Plugins: features for special cases can be uploaded as a ZIP in the Modules tab and turned on and off without a restart. A template and a guide for your own plugins are included. The door opener is the first plugin; if a door is already set up, it keeps running after the update."
   },
   {
-   "de": "Sprachpakete: Weitere Sprachen für Oberfläche, Mails, Cisco-Telefone und Protokolle lassen sich im Tab Module hochladen.",
-   "en": "Language packs: further languages for the interface, e-mails, Cisco phones and logs can be uploaded in the Modules tab."
+   "de": "Sprachpakete: Weitere Sprachen für Oberfläche, Mails, Cisco-Telefone und Protokolle lassen sich im Tab Module hochladen. Ein Paket kann auch Ansagen für die Voicemail mitbringen, wählbar im Tab Voicemail-Ansagen.",
+   "en": "Language packs: further languages for the interface, e-mails, Cisco phones and logs can be uploaded in the Modules tab. A pack can also bring voicemail prompts, selectable in the Voicemail prompts tab."
   }
  ]
 }

@@ -3,11 +3,12 @@
 Die festen Ansagen liegen je Stimme fertig im Image von Asterisk (asterisk/ansagen/de_<stimme>, englisch en_<stimme>, erzeugt mit
 tools/ansagen_erzeugen.py) und gelten über die Sprache des Kanals: Fehlt dort eine Datei, nimmt Asterisk die aus „de“ bzw. „en“.
 Die Begrüßung mit dem Namen entsteht hier (sounds/vm-gruss-<nummer>.wav), dafür braucht es den Schlüssel für Gemini. Fehlt sie,
-spielt der Wählplan die allgemeine Begrüßung der Stimme. Eine am Telefon selbst aufgenommene Begrüßung geht immer vor.
+spielt der Wählplan die allgemeine Begrüßung der Stimme (vm-gruss). Weitere Stimmen kommen aus Sprachpaketen (plugins.py). Eine am Telefon selbst aufgenommene Begrüßung geht immer vor.
 Dokument „voicemail-ansagen“: {"stimme", "texte": {nummer: text}, "erzeugt": {nummer: [stimme, text]}}, leer = Ansagen wie bisher.
 """
 from __future__ import annotations
 
+import io
 import re
 import shutil
 import subprocess
@@ -27,6 +28,28 @@ LOCK = threading.RLock()                    # Dokument lesen, ändern, schreiben
 # Stimmen mit vollständigem Satz: Kennung (steht im Dokument) -> Ordner in asterisk/ansagen, also Sprache des Kanals
 FERTIG = {"sulafat": "de_sulafat", "en_sulafat": "en_sulafat"}
 STIMMEN = {k: next(g for g in menue.GEMINI_STIMMEN if g.removeprefix(menue.GEMINI).lower() == o[3:]) for k, o in FERTIG.items()}
+PAKETE: dict[str, dict] = {}                # Stimmen aus Sprachpaketen, Kennung paket-<kürzel>: siehe paket_stimme()
+
+
+def paket_stimme(m: dict) -> dict:
+    """Stimme aus der geprüften plugin.json eines Sprachpakets"""
+    a = m["ansagen"]
+    return {"sprache": m["kuerzel"], "sprachname": m["name"], "name": a["stimme"], "gruss": a["gruss"], "gemini": menue.GEMINI + a["gemini"],
+            "stil": a["stil"] or f"professional telephone announcement, calm, friendly, clearly articulated, native speaker, language: {m['name']}",
+            "probe": m["ordner"] / "ansagen"}
+
+
+def pakete_setzen(pakete: dict[str, dict]) -> None:
+    """Aus plugins.py: {kürzel: plugin.json} der eingeschalteten Sprachpakete mit Ansagen"""
+    neu = {f"paket-{k}": paket_stimme(m) for k, m in pakete.items()}
+    PAKETE.clear()
+    PAKETE.update(neu)
+
+
+def stil(s: str) -> str:
+    if s in PAKETE:
+        return PAKETE[s]["stil"]
+    return menue.GEMINI_STIL_EN if sprache(s) == "en" else menue.GEMINI_STIL
 
 
 class AnsagenFehler(ValueError):
@@ -34,6 +57,8 @@ class AnsagenFehler(ValueError):
 
 
 def standardtext(name: str, gruppe: bool, sprache: str = "de") -> str:
+    if p := next((p for p in list(PAKETE.values()) if p["sprache"] == sprache), None):
+        return p["gruss"].replace("{0}", name)
     if sprache == "en":
         wer = f"You have reached {name}." if gruppe else f"You have reached the extension of {name}."
         return f"Hello. {wer} No one is available at the moment. Please leave your message after the tone."
@@ -44,16 +69,17 @@ def standardtext(name: str, gruppe: bool, sprache: str = "de") -> str:
 def stimme(db) -> str:
     """Gewählte Stimme (klein geschrieben), leer = Ansagen wie bisher"""
     s = db.get(DOK, {}).get("stimme") or ""
-    return s if s in STIMMEN else ""
+    return s if s in STIMMEN or s in PAKETE else ""
 
 
 def kanalsprache(db) -> str:
     """Sprache des Kanals für die gewählte Stimme, z. B. de_sulafat; leer = Ansagen wie bisher"""
-    return FERTIG.get(stimme(db), "")
+    s = stimme(db)
+    return PAKETE[s]["sprache"] if s in PAKETE else FERTIG.get(s, "")
 
 
 def sprache(s: str) -> str:
-    return FERTIG.get(s, "de")[:2]
+    return PAKETE[s]["sprache"] if s in PAKETE else FERTIG.get(s, "de")[:2]
 
 
 def fuer_telefon(wav: bytes) -> bytes:
@@ -68,6 +94,15 @@ def fuer_telefon(wav: bytes) -> bytes:
         return aus.read_bytes()
 
 
+def probe(ordner: Path) -> bytes:
+    p = next(p for p in sorted(ordner.glob("vm-gruss.*")))
+    vorn = {".g722": ["-f", "g722"], ".sln16": ["-f", "s16le", "-ar", "16000", "-ac", "1"]}.get(p.suffix, ["-f", "wav"])
+    r = subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-v", "error", *vorn, "-i", str(p), "-f", "wav", "-"], capture_output=True, timeout=30)
+    if r.returncode or not r.stdout:
+        raise AnsagenFehler("Die Ansage ließ sich nicht umwandeln.")
+    return r.stdout
+
+
 class Ansagen:
     def __init__(self, an):
         self.an = an
@@ -80,7 +115,7 @@ class Ansagen:
     def postfaecher(self) -> list[dict]:
         d = self.an.daten()
         an = {p["nummer"] for p in d.postfaecher if p["eingeschaltet"]}
-        return [{"nummer": x["nummer"], "name": x["name"], "standards": {s: standardtext(x["name"] or x["nummer"], g, s) for s in ("de", "en")}}
+        return [{"nummer": x["nummer"], "name": x["name"], "standards": {s: standardtext(x["name"] or x["nummer"], g, s) for s in ("de", "en", *(p["sprache"] for p in list(PAKETE.values())))}}
                 for liste, g in ((d.anschluesse, False), (d.gruppen, True)) for x in liste if x["nummer"] in an]
 
     def lesen(self) -> dict:
@@ -91,12 +126,13 @@ class Ansagen:
             nr, text = p["nummer"], texte.get(p["nummer"]) or p["standards"][sprache(s)]
             faecher.append({**p, "text": texte.get(nr, ""), "fertig": erzeugt.get(nr) == [s, text] and self.datei(nr).exists(),
                             "eigene": (self.an.spool / "default" / nr / "unavail.wav").exists()})
-        return {"stimme": s, "stimmen": [{"id": k, "name": menue.GEMINI_STIMMEN[v], "sprache": sprache(k)} for k, v in STIMMEN.items()], "postfaecher": faecher,
+        return {"stimme": s, "stimmen": [{"id": k, "name": menue.GEMINI_STIMMEN[v], "sprache": sprache(k), "sprachname": ""} for k, v in STIMMEN.items()]
+                + [{"id": k, "name": p["name"], "sprache": p["sprache"], "sprachname": p["sprachname"]} for k, p in list(PAKETE.items())], "postfaecher": faecher,
                 "schluessel": bool(self.an.sprache._gemini()), "laeuft": self.lauf.locked(), "fehler": self.fehler}
 
     def schreiben(self, b: dict) -> None:
         s, neu = b.get("stimme"), b.get("texte")
-        if s not in ("", *STIMMEN):
+        if s not in ("", *STIMMEN, *PAKETE):
             raise AnsagenFehler("Unbekannte Stimme.")
         if not isinstance(neu, dict):
             raise AnsagenFehler("Ungültige Anfrage.")
@@ -127,8 +163,8 @@ class Ansagen:
                     if nr in erzeugt:
                         continue
                     try:
-                        stil = menue.GEMINI_STIL_EN if sprache(s) == "en" else menue.GEMINI_STIL
-                        ton = fuer_telefon(self.an.sprache.vorlesen(text, STIMMEN[s], 1.0, geduld=True, stil=stil))
+                        sprecher = PAKETE[s]["gemini"] if s in PAKETE else STIMMEN[s]
+                        ton = fuer_telefon(self.an.sprache.vorlesen(text, sprecher, 1.0, geduld=True, stil=stil(s)))
                         ki_einstellung.wav_schreiben(self.an.sounds, f"vm-gruss-{nr}", ton, ".wav16")
                         erzeugt[nr] = [s, text]
                     except Exception as e:  # noqa: BLE001 – Google, ffmpeg, Platte: die allgemeine Begrüßung bleibt
@@ -183,6 +219,8 @@ def register(app, an) -> Ansagen:
 
     @app.get("/api/voicemail-ansagen/probe/<s>")
     def vm_ansagen_probe(s):
+        if s in PAKETE:                      # allgemeine Begrüßung, den Browsern fehlt G.722
+            return send_file(io.BytesIO(probe(PAKETE[s]["probe"])), mimetype="audio/wav", max_age=0)
         if s not in STIMMEN:
             abort(404)
         return send_file(BASE / "static" / "hoerproben" / f"{s}.mp3", mimetype="audio/mpeg", max_age=86400)

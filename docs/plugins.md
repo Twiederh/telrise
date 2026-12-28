@@ -87,7 +87,21 @@ Texte bleiben deutsch, ein Paket ist also schon halb fertig brauchbar. Vorgaben 
 | `protokolle.json` | Protokolle unter „Dienste und Updates“ |
 | `asterisk.json`, `recorder.json` | Mails zu Voicemail, Fax und Aufzeichnungen |
 
-Nicht enthalten: Ansagen, Spracherkennung und die Texte der Apps. Neue Texte einer späteren Version bleiben deutsch, bis das Paket sie kennt.
+### Ansagen der Voicemail
+
+Freiwillig. Das Paket bringt dann eine weitere Stimme mit, wählbar unter „Voicemail-Ansagen“. Die Aufnahmen liegen in `ansagen/`
+unter den Namen von Asterisk (`vm-youhave.g722`, `digits/7.g722` …), am besten als `.g722` (16 kHz), auch `.wav16`, `.sln16` und
+`.wav` (8 kHz) gehen. Welche Telrise braucht und was sie sagen, steht in `asterisk/ansagen/texte.json`. Pflicht ist nur `vm-gruss`, die
+allgemeine Begrüßung; was fehlt, kommt auf Englisch. `packen` nennt die fehlenden. Dazu in `plugin.json`:
+
+```json
+"ansagen": {"stimme": "June", "gruss": "Bonjour, vous êtes bien chez {0}. …", "gemini": "Sulafat", "stil": "annonce téléphonique …"}
+```
+
+`gruss` ist der Standardtext der Begrüßung, `{0}` der Name. Mit einem Schlüssel für Gemini liest die Stimme `gemini` ihn in der Art
+`stil` vor (beides freiwillig). Freie Aufnahmen in mehreren Sprachen gibt es als Pakete `asterisk-core-sounds-…` bei Debian und Ubuntu; Lizenz beachten.
+
+Nicht enthalten: Ansagen außerhalb der Voicemail (Konferenzen, Warteschlangen, Rufumleitung), Spracherkennung und die Texte der Apps. Neue Texte einer späteren Version bleiben deutsch, bis das Paket sie kennt.
 
 ## Zwei Server
 

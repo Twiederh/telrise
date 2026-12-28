@@ -88,7 +88,21 @@ German, so a half-finished pack is already usable. Rules for the texts: `tools/s
 | `protokolle.json` | Logs under “Services and updates” |
 | `asterisk.json`, `recorder.json` | E-mails about voicemail, fax and recordings |
 
-Not included: voice prompts, speech recognition and the texts of the apps. New texts of a later version stay German until the pack knows them.
+### Voicemail prompts
+
+Optional. The pack then adds another voice, selectable under “Voicemail prompts”. The recordings go into `ansagen/` under Asterisk's
+names (`vm-youhave.g722`, `digits/7.g722` …), preferably as `.g722` (16 kHz); `.wav16`, `.sln16` and `.wav` (8 kHz) work too. Which ones
+Telrise needs and what they say is listed in `asterisk/ansagen/texte_en.json`. Only `vm-gruss`, the general greeting, is required;
+anything missing is played in English. `packen` lists what is missing. In `plugin.json`:
+
+```json
+"ansagen": {"stimme": "June", "gruss": "Bonjour, vous êtes bien chez {0}. …", "gemini": "Sulafat", "stil": "annonce téléphonique …"}
+```
+
+`gruss` is the default text of the greeting, `{0}` the name. With a Gemini key, the voice `gemini` reads it in the style `stil` (both
+optional). Free recordings in several languages are available as `asterisk-core-sounds-…` packages in Debian and Ubuntu; mind the licence.
+
+Not included: prompts outside voicemail (conferences, queues, call forwarding), speech recognition and the texts of the apps. New texts of a later version stay German until the pack knows them.
 
 ## Two servers
 

@@ -79,6 +79,10 @@ def packen(arg: list) -> None:
     except plugins.PluginFehler as e:
         sys.exit(str(e))
     print(f"{datei}" + (f": {m['texte']} Texte übersetzt" if m["art"] == "sprache" else ""))
+    if m.get("ansagen"):
+        da = {p.relative_to(ordner / "ansagen").with_suffix("").as_posix() for p in (ordner / "ansagen").rglob("*") if p.is_file()}
+        fehlt = sorted(set(json.loads((WURZEL / "asterisk" / "ansagen" / "texte_en.json").read_text(encoding="utf-8"))) - da)
+        print(f"{len(da)} Ansagen" + (f", es fehlen (Asterisk nimmt dann die englischen): {', '.join(fehlt)}" if fehlt else ""))
 
 
 if __name__ == "__main__":
