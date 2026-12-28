@@ -800,6 +800,44 @@ async function api(path, opts = {}) {
 
   const SCHRITTE = { name: schrittName, anbindung: schrittAnbindung, nummern: schrittNummern, module: schrittModule, push: schrittPush, mail: schrittMail, ad: schrittAd, testanruf: schrittTest };
 
+  // ---------- Vorab: erster oder zweiter Server ----------
+  // Der zweite bekommt alles vom ersten: dort gibt es nur den Schlüssel einzutragen, keine weiteren Schritte
+  function frageServer() {
+    $("#kopf-card").hidden = true;
+    const el = $("#schritt-card");
+    el.innerHTML = `<h2>Ist das der erste Telrise-Server?</h2><div class="body">
+      <div class="hint">Ein zweiter Server übernimmt alle Einstellungen vom ersten und springt ein, wenn dieser ausfällt.</div>
+      <div class="actions" style="margin-top:14px"><button type="button" class="primary" data-server="erster">Ja, neu einrichten</button>
+        <button type="button" data-server="zweiter">Nein, es gibt schon einen</button></div></div>`;
+    $("[data-server=erster]", el).addEventListener("click", () => { $("#kopf-card").hidden = false; gehe(S.schritte[0].id); });
+    $("[data-server=zweiter]", el).addEventListener("click", zweiterServer);
+  }
+
+  function zweiterServer() {
+    const el = $("#schritt-card");
+    el.innerHTML = `<h2>Zweiter Server</h2><div class="body">
+      <div class="hint">Am ersten Server im Tab Redundanz auf „Schlüssel erzeugen“ klicken und den Schlüssel hier eintragen. Er gilt 30 Minuten.</div>
+      <form id="f-zweiter" autocomplete="off"><div class="row">${feld("schluessel", "Schlüssel vom ersten Server", "", 'required type="password" autocomplete="off" spellcheck="false"')}<div></div></div>
+        <div class="hint">Alle Einstellungen dieses Servers werden durch die des ersten ersetzt, auch das Passwort. Vorher wird gesichert.</div>
+        <div class="actions" style="margin-top:14px"><button type="button" data-zurueck>Zurück</button><button class="primary">Koppeln</button></div>
+        <div class="msg" id="zweiter-msg"></div></form></div>`;
+    $("[data-zurueck]", el).addEventListener("click", frageServer);
+    $("#f-zweiter").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const f = ev.target, knoepfe = f.querySelectorAll("button");
+      knoepfe.forEach(b => { b.disabled = true; });
+      $("#zweiter-msg").className = "msg"; $("#zweiter-msg").textContent = "Koppelt …";
+      const r = await senden("/api/redundanz/koppeln", "POST", { schluessel: f.schluessel.value.trim() });
+      if (!r.ok) { knoepfe.forEach(b => { b.disabled = false; }); meldung($("#zweiter-msg"), false, r.error || "Fehler"); return; }
+      $("#ende").hidden = true;
+      el.innerHTML = `<h2>Gekoppelt</h2><div class="body">
+        <div class="msg ok">Dieser Server übernimmt jetzt alle Einstellungen vom ersten. Das dauert ein bis zwei Minuten, er startet dabei einmal neu.</div>
+        <p>Mehr ist hier nicht einzurichten. Ab jetzt gilt das Passwort des ersten Servers.</p>
+        <div class="actions"><a href="/?anlage=1#redundanz" class="btn primary" style="text-decoration:none">Zur Anlage</a></div></div>`;
+    });
+    $("#f-zweiter").schluessel.focus();
+  }
+
   // ---------- Start ----------
   (async () => {
     $("#ende").addEventListener("click", async () => {
@@ -811,6 +849,7 @@ async function api(path, opts = {}) {
       const s = await api("/api/sprache");
       if (s.ok && !s.gewaehlt) await senden("/api/sprache", "PUT", { anlage: SPRACHE.kuerzel });
     }
+    if (S.frage_server) { frageServer(); return; }
     const offen = S.schritte.find(s => s.zustand === "offen");
     await gehe(offen ? offen.id : S.schritte[0].id);
   })();

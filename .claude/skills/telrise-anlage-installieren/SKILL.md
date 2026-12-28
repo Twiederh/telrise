@@ -103,8 +103,10 @@ curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/
    Agent, Platz). Jede rote Zeile gemeinsam abarbeiten.
 
 ### Zweiter Server (Redundanz)
-Am Hauptserver Tab „Redundanz“ → „Kopplungscode erzeugen“, den angezeigten Befehl (`install.sh --hauptserver … --code …`)
+Am Hauptserver Tab „Redundanz“ → „Schlüssel erzeugen“, den angezeigten Befehl (`install.sh --hauptserver … --code …`)
 am zweiten Server ausführen. Anmelden oder ein eigenes Passwort setzen ist dort nicht nötig; seine Einstellungen werden ersetzt.
+Ist er schon installiert, geht es auch im Assistenten: Er fragt zuerst, ob es der erste Server ist; bei „Nein“ nur den
+Schlüssel eintragen. Beide Server brauchen dieselbe Version.
 
 ### Router/Firewall (Zentrale hinter NAT)
 Weiterleiten auf den Server, nur was gebraucht wird:

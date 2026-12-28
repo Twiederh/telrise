@@ -286,6 +286,21 @@ check(c.get("/api/einrichtung").status_code == 403, "Einmal-Sitzung: API 403")
 check(c.post("/api/auth/passwort", json={"alt": EP, "neu": "zehn-zeichen"}).status_code == 200, "eigenes Passwort gesetzt")
 r = c.get("/")
 check(r.status_code == 302 and r.headers["Location"].endswith("/einrichtung"), "eigenes Passwort: / → /einrichtung")
+red = c.application.config["REDUNDANZ"]
+check(c.get("/api/einrichtung").get_json()["frage_server"] is True, "frisch: Frage nach dem ersten Server")
+schl = c.post("/api/redundanz/code", json={}).get_json()
+check(schl.get("ok"), f"Schlüssel erzeugt ({schl})")
+check(schl["schluessel"] == f"{schl['adresse']}/{schl['code']}", "Schlüssel = Adresse und Code")
+check(c.get("/api/einrichtung").get_json()["frage_server"] is False, "Hauptserver mit Schlüssel: keine Frage mehr")
+red.loeschen()
+r = c.post("/api/redundanz/koppeln", json={"schluessel": "nur-ein-stück"})
+check(r.status_code == 400 and "unvollständig" in r.get_json()["error"], "halber Schlüssel abgelehnt")
+c.put("/api/einrichtung/schritt/name", json={"zustand": "uebersprungen"})
+check(c.get("/api/einrichtung").get_json()["frage_server"] is False, "nach dem ersten Schritt: keine Frage mehr")
+red.merken(rolle="zweit", gekoppelt=True)
+check(c.get("/").status_code == 200 and c.get("/einrichtung").headers.get("Location", "").endswith("/?anlage=1#redundanz"),
+      "gekoppelter Zweitserver: kein Assistent")
+red.loeschen()
 os.environ.pop("AGENT_URL", None)
 os.environ["TELRISE_ANMELDUNG"] = "offen"
 

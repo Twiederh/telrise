@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from flask import jsonify, request, send_from_directory
+from flask import jsonify, redirect, request, send_from_directory
 
 import waehlplan
 
@@ -194,6 +194,9 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
 
     @app.get("/einrichtung")
     def einrichtung_seite():
+        red = app.config.get("REDUNDANZ")
+        if red and red.zweiter:
+            return redirect("/?anlage=1#redundanz")
         # Kopf und Stile aus der Oberfläche der CME, wie die Startseite (anlage_asterisk.index)
         kopf = (BASE / "static" / "index.html").read_text(encoding="utf-8").split("</head>", 1)[0]
         return (kopf.replace("<title>Telrise</title>", "<title>Telefonanlage – Einrichtung</title>") + "</head>\n"
@@ -208,7 +211,10 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
     def einrichtung_get():
         s = e.stand()
         erf = erfuellt(s)
-        return jsonify(ok=True, stand=s, installation=installation, host_ip=an.host_ip,
+        red = app.config.get("REDUNDANZ")
+        # Erste Frage „erster oder zweiter Server?“: nur solange noch nichts eingerichtet und nichts gekoppelt ist
+        frage = bool(red and not red.rolle and not s["abgeschlossen"] and set(s["schritte"].values()) == {"offen"} and not an.daten().anschluesse)
+        return jsonify(ok=True, frage_server=frage, stand=s, installation=installation, host_ip=an.host_ip,
                        schritte=[{"id": k, "titel": t, "zustand": s["schritte"][k], "erfuellt": erf[k]} for k, t in SCHRITTE
                                  if k != "ad" or app.config.get("ANMELDUNG")])      # ohne eigenes Passwort gibt es kein AD (anmeldung.py)
 

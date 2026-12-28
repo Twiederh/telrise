@@ -34,13 +34,12 @@
         ${code ? `<p>Am zweiten Server als Befehl ausführen, gilt 30 Minuten. Er installiert Telrise, falls es dort noch fehlt, und koppelt ohne Anmeldung:</p>
           <pre class="mono" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all">${esc(code.befehl)}</pre>
           <div class="hint">Alle Einstellungen des zweiten Servers werden dabei ersetzt, auch Benutzer und Passwort.</div>
-          <p>Oder dort im Tab Redundanz eintragen:</p>
-          <p>Adresse <span class="mono">${esc(code.adresse)}</span><br>Code <span class="mono" style="word-break:break-all">${esc(code.code)}</span></p>` : ""}
-        ${offen && !code ? `<div class="hint">Ein Code ist offen bis ${esc(zeit(D.code_bis))}. Ein neuer ersetzt ihn.</div>` : ""}
-        <button type="button" data-r="code" ${beschaeftigt ? "disabled" : ""}>${code || offen ? "Neuen Code erzeugen" : "Kopplungscode erzeugen"}</button></div>
+          <p>Oder diesen Schlüssel dort im Einrichtungsassistenten oder im Tab Redundanz eintragen:</p>
+          <pre class="mono" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all">${esc(code.schluessel)}</pre>` : ""}
+        ${offen && !code ? `<div class="hint">Ein Schlüssel gilt noch bis ${esc(zeit(D.code_bis))}. Ein neuer ersetzt ihn.</div>` : ""}
+        <button type="button" data-r="code" ${beschaeftigt ? "disabled" : ""}>${code || offen ? "Neuen Schlüssel erzeugen" : "Schlüssel erzeugen"}</button></div>
       <h3>Dieser Server ist der Zweitserver</h3><div class="body">
-        <div class="geraet"><input id="red-adresse" placeholder="Adresse des Hauptservers, z. B. 192.168.10.5:8080" style="min-width:300px">
-          <input id="red-code" type="password" autocomplete="off" placeholder="Code" style="min-width:260px">
+        <div class="geraet"><input id="red-code" type="password" autocomplete="off" placeholder="Schlüssel vom Hauptserver" style="min-width:360px">
           <button type="button" class="primary" data-r="koppeln" ${beschaeftigt ? "disabled" : ""}>Koppeln</button></div>
         <div class="hint">Dabei werden alle Einstellungen dieses Servers durch die des Hauptservers ersetzt, auch Benutzer und Passwort.
           Vorher wird gesichert (Tab Einstellungen, Dienste und Updates).</div></div>`;
@@ -113,9 +112,9 @@
 
   function zeigen() {
     if (karte.contains(document.activeElement) && document.activeElement.matches("input")) return;
-    const alt = ["red-adresse", "red-code"].map(i => (document.getElementById(i) || {}).value || "");
+    const alt = (document.getElementById("red-code") || {}).value || "";
     karte.innerHTML = (D.gekoppelt ? mit() : ohne()) + (meldung ? `<div class="body"><div class="msg ${meldung.ok ? "ok" : "bad"}">${esc(meldung.text)}</div></div>` : "");
-    ["red-adresse", "red-code"].forEach((i, n) => { const e = document.getElementById(i); if (e) e.value = alt[n]; });
+    const e = document.getElementById("red-code"); if (e) e.value = alt;
   }
 
   async function laden() {
@@ -135,7 +134,7 @@
     const b = ev.target.closest("button[data-r]");
     if (!b || beschaeftigt) return;
     const was = b.dataset.r;
-    const d = was === "koppeln" ? { adresse: $("#red-adresse").value.trim(), code: $("#red-code").value.trim() } : {};
+    const d = was === "koppeln" ? { schluessel: $("#red-code").value.trim() } : {};
     if (FRAGEN[was] && !confirm(FRAGEN[was])) return;
     beschaeftigt = true; meldung = null; zeigen();
     try {

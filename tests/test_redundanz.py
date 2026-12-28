@@ -330,6 +330,19 @@ def test_koppeln_per_befehl():
     assert z.wert("anmeldung")["hash"] == "haupt" and not z.aktiv
 
 
+def test_schluessel():
+    code = "A" * 43
+    assert r.schluessel_teilen(f" 192.168.10.5:8080/{code[:20]}\n{code[20:]} ") == ("192.168.10.5:8080", code)
+    assert r.schluessel_teilen(f"http://192.168.10.5:8080/{code}") == ("192.168.10.5:8080", code)
+    for falsch in (code, "", "192.168.10.5"):
+        try:
+            r.schluessel_teilen(falsch)
+        except r.RedundanzFehler as e:
+            assert "unvollständig" in str(e)
+        else:
+            raise AssertionError(falsch)
+
+
 def test_admin_passwort():
     h, z = paar()
     (z.dir / "einmal-passwort").write_text("x")

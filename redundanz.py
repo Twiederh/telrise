@@ -116,8 +116,16 @@ def schluessel_aus(code: str) -> bytes:
     except ValueError:
         roh = b""
     if len(roh) != 32:
-        raise RedundanzFehler("Der Kopplungscode ist unvollständig.")
+        raise RedundanzFehler("Der Schlüssel ist unvollständig. Bitte ganz kopieren.")
     return roh
+
+
+def schluessel_teilen(text: str) -> tuple[str, str]:
+    """Schlüssel für den zweiten Server, „<Adresse des Hauptservers>/<Code>“ -> (Adresse, Code)"""
+    adresse, trenner, code = re.sub(r"\s", "", text).removeprefix("http://").rpartition("/")
+    if not trenner:
+        raise RedundanzFehler("Der Schlüssel ist unvollständig. Bitte ganz kopieren.")
+    return adresse, code
 
 
 def adresse_pruefen(text: str) -> str:
@@ -153,7 +161,7 @@ def koppeln_befehl(cfgdir: Path, adresse: str, code: str, warten: float = BEFEHL
     ende = time.monotonic() + warten
     try:
         while time.monotonic() < ende:
-            time.sleep(1)
+            time.sleep(0.3)
             try:
                 d = json.loads(antwort.read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -625,7 +633,7 @@ class Redundanz:
                 raise RedundanzFehler("Dieser Server wartet nicht auf eine Kopplung.")
             meins = self.status()
             if d.get("db") != meins["db"]:
-                raise RedundanzFehler("Beide Server brauchen dieselbe Version. Erst den anderen Server aktualisieren.")
+                raise RedundanzFehler("Beide Server brauchen dieselbe Version. Erst aktualisieren: Tab Einstellungen, Dienste und Updates.")
             self.merken(gekoppelt=True, partner=adresse_pruefen(d.get("adresse")), partner_info=_info(d.get("info")),
                         aktiv=True, gehalten=False, code_bis=0, eigene=str(d.get("ziel") or "")[:60],
                         basis="?", unverteilt=False, stand="", zeuge="")
@@ -715,6 +723,11 @@ class Redundanz:
         self.anwenden(False)
         print(f"Redundanz: mit Hauptserver {partner} gekoppelt", flush=True)
 
+    @property
+    def zweiter(self) -> bool:
+        """Gekoppelter Zweitserver: Eingerichtet wird nur am Hauptserver, hier gibt es keinen Assistenten"""
+        return self.gekoppelt and self.rolle == "zweit"
+
     def eigene_adresse(self) -> str:
         return f"{self.an.host_ip}:{os.environ.get('WEB_PORT', '').strip() or 8080}"
 
@@ -737,7 +750,14 @@ class Redundanz:
             antwort = {"ok": True}
         except Exception as e:  # noqa: BLE001 – der Grund gehört ins Terminal
             antwort = {"ok": False, "fehler": str(e) if isinstance(e, RedundanzFehler) else f"{type(e).__name__}: {e}"}
-        _ablegen(datei.with_name(BEFEHL_ANTWORT), {**antwort, "id": d.get("id")})
+        antwort_datei = datei.with_name(BEFEHL_ANTWORT)
+        _ablegen(antwort_datei, {**antwort, "id": d.get("id")})
+        # Der erste Abgleich folgt sofort und startet telrise neu, das beendete auch koppeln_befehl im selben Container:
+        # erst weiter, wenn das Ergebnis abgeholt ist
+        ende = time.monotonic() + 5
+        while antwort_datei.exists() and time.monotonic() < ende:
+            time.sleep(0.2)
+        time.sleep(1)
 
     def entkoppeln(self) -> str:
         """Beide Server behalten ihre Einstellungen. Der Zweitserver meldet die Leitungen danach nicht an."""
@@ -1403,13 +1423,16 @@ def register(app, an, red: Redundanz) -> None:
         import standort_proxy
         code, adresse = red.code_erzeugen(), eigene()
         url = standort_proxy.INSTALL_URL.format(tag=os.environ.get("IMAGE_TAG", "").strip() or "main")
-        return jsonify(ok=True, code=code, adresse=adresse, gilt=CODE_GILT,
+        return jsonify(ok=True, code=code, adresse=adresse, schluessel=f"{adresse}/{code}", gilt=CODE_GILT,
                        befehl=f"curl -fsSL {url} | sudo bash -s -- --hauptserver {adresse} --code {code}")
 
     @app.post("/api/redundanz/koppeln")
     def redundanz_koppeln():
         d = request.get_json(silent=True) or {}
-        red.koppeln(d.get("adresse"), str(d.get("code") or ""), eigene())
+        adresse, code = d.get("adresse"), str(d.get("code") or "")
+        if d.get("schluessel"):
+            adresse, code = schluessel_teilen(str(d["schluessel"]))
+        red.koppeln(adresse, code, eigene())
         return jsonify(ok=True)
 
     @app.post("/api/redundanz/entkoppeln")
