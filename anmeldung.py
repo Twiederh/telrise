@@ -3,7 +3,8 @@ anmeldung.py - Benutzer aus dem AD und Anmeldung über Pocket ID (nur ohne CME):
 
 DB-Dokumente „anmeldung-oidc“ und „anmeldung-ad“; Client-Secret und Kennwort des Lesekontos stehen dort verschlüsselt
 (geheim.Geheim, Schlüssel wie bei den Leitungen), die API liefert nur „gesetzt“. Ein leeres Feld lässt sie unverändert.
-Den Abgleich macht adsync.py, die Anmeldung mit dem AD-Kennwort ad_anmeldung.py, die Anmeldung auth.py (zulassung() sagt, wer hinein darf).
+Den Abgleich macht adsync.py, die Anmeldung mit dem AD-Kennwort ad_anmeldung.py, die mit der
+Windows-Sitzung windows_anmeldung.py, die Anmeldung auth.py (zulassung() sagt, wer hinein darf).
 """
 
 from __future__ import annotations
@@ -280,9 +281,11 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
     import ad_anmeldung
     import adsync
     import portal
+    import windows_anmeldung
     e = Einstellungen(cfgdir)
     ad = ad_anmeldung.AdAnmeldung(e)
     abgleich = adsync.Abgleich(app, e, an.daten)
+    windows_anmeldung.register(app, windows_anmeldung.WindowsAnmeldung(e, ad))
     app.config["ANMELDUNG"] = e
 
     @app.errorhandler(AnmeldungFehler)

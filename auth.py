@@ -347,6 +347,11 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             _ad.append(ad_anmeldung.AdAnmeldung(anmeldung.Einstellungen(einmal_dir)))
         return _ad[0] if _ad else None
 
+    def windows():
+        """Anmeldung mit der Windows-Sitzung (windows_anmeldung.py)"""
+        import windows_anmeldung
+        return windows_anmeldung.WindowsAnmeldung(ad().e, ad())
+
     def von_aussen() -> bool:
         import zugriff
         return einmal and zugriff.oeffentlich(client_ip(request))
@@ -379,7 +384,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         if u and "oidc" in u and (not pocketid or pocketid.grund(u)):
             return None
         if u and "ad" in u:
-            return ad().aufloesen(u) if ad() else None
+            return ad().aufloesen(u) if ad() and (not u.get("windows") or windows().an()) else None
         if u and "oidc" in u and ad().entscheidet():
             return {**u, "admin": ad().rolle(u.get("email", ""))}   # AD-Gruppen gehen vor der Gruppe in Pocket ID
         return u
@@ -404,6 +409,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             u.pop("oidc", None)
             u.pop("sub", None)
             u.pop("ad", None)
+            u.pop("windows", None)
             u["key"] = "" if u.get("provider") == "mcp" else (u.get("email") or u.get("name") or "").lower()
             return u
         if basic_ok():
@@ -534,7 +540,9 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
     def auth_info():
         ad_an = bool(einmal and not von_aussen() and ad().an())
         fest = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
+        win = windows() if ad_an and ueber_https() else None
         return jsonify(enabled=enabled, local=bool(web_user), ad=ad_an and ueber_https(),
+                       windows=bool(win and win.an()), windows_auto=bool(win and win.an() and win.automatisch()),
                        ad_url=f"{fest}/login" if ad_an and not ueber_https() and fest.startswith("https://") else "",
                        providers=[{"name": p["name"], "label": p["label"]} for p in providers]
                        + (pocketid.anbieter() if pocketid and not von_aussen() else []),
@@ -608,6 +616,33 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         return jsonify(ok=False, error="Benutzername oder Passwort falsch"), 401
 
     if einmal:
+        @app.get("/auth/windows")
+        def windows_login():
+            """Kerberos: Der Browser wiederholt die Anfrage nach der 401 mit einem Ticket. Hat er keins, zeigt er den Text der 401,
+            und der führt zurück zur Anmeldeseite."""
+            from anmeldung import AnmeldungFehler
+            weiter = safe_next(request.args.get("next"))
+            if von_aussen() or not ueber_https() or not windows().an():
+                return redirect("/login?error=" + quote("Die Windows-Anmeldung geht hier nicht."))
+            if current_user():
+                return redirect(weiter)
+            art, _, token = request.headers.get("Authorization", "").partition(" ")
+            if art.lower() != "negotiate" or not token.strip():
+                # als Attribut in einfachen Anführungszeichen: quote() lässt weder ' noch < durch
+                ziel = "/login?windows=nein&amp;next=" + quote(weiter)
+                return f"<!DOCTYPE html><meta charset='utf-8'><meta http-equiv='refresh' content='0;url={ziel}'><title>Telrise</title>", \
+                    401, {"WWW-Authenticate": "Negotiate", "Cache-Control": "no-store"}
+            try:
+                u = windows().anmelden(token.strip())
+            except AnmeldungFehler as f:
+                print(f"Windows-Anmeldung gescheitert: {f}", flush=True)
+                return redirect("/login?error=" + quote("Die Windows-Anmeldung hat nicht geklappt. Bitte mit Benutzername und Passwort anmelden.")
+                                + "&next=" + quote(weiter))
+            session.clear()
+            session.permanent = True
+            session["user"] = u
+            return redirect(weiter)
+
         @app.post("/api/auth/passwort")
         def passwort_aendern():
             """Eigenes Passwort setzen (auch aendern); das Einmal-Passwort wird dabei ungueltig."""
@@ -713,7 +748,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
     @app.route("/logout", methods=["GET", "POST"])
     def logout():
         session.clear()
-        return redirect("/login" if enabled else "/")
+        return redirect("/login?abgemeldet=1" if enabled else "/")     # dort dann keine Windows-Anmeldung von selbst
 
     parts = [p["label"] for p in providers] + (["lokaler Benutzer"] if web_user else [])
     if providers:

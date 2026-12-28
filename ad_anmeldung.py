@@ -71,19 +71,21 @@ def name_filter(name: str) -> str:
 
 
 def finden(w: dict, name: str) -> dict | None:
-    """{"guid", "konto"} des nicht deaktivierten Kontos in der ganzen Domäne, wenn der Name genau eines meint.
+    """{"guid", "konto", "rid"} des nicht deaktivierten Kontos in der ganzen Domäne, wenn der Name genau eines meint.
     Erlaubt: Anmeldename, DOMÄNE\\Anmeldename, name@domäne, E-Mail-Adresse"""
     name = name.strip().rpartition("\\")[2]
     if not name or len(name) > 200:
         return None
     treffer = _mit_ad(w, lambda c, ende: adsync._suchen(
-        c, adsync.domaene(w["basis"]), name_filter(name), ["objectGUID", "sAMAccountName", "userAccountControl"], ende))
+        c, adsync.domaene(w["basis"]), name_filter(name), ["objectGUID", "sAMAccountName", "userAccountControl", "objectSid"],
+        ende))
     if len(treffer) != 1:
         return None
     guid, uac = adsync._wert(treffer[0], "objectGUID").hex(), adsync._str(treffer[0], "userAccountControl")
     if not guid or (uac.isdigit() and int(uac) & adsync.DEAKTIVIERT):
         return None
-    return {"guid": guid, "konto": adsync._str(treffer[0], "sAMAccountName") or name}
+    return {"guid": guid, "konto": adsync._str(treffer[0], "sAMAccountName") or name,
+            "rid": int.from_bytes(adsync._wert(treffer[0], "objectSid")[-4:], "little")}
 
 
 def admins_lesen(w: dict) -> set[str]:
@@ -188,13 +190,17 @@ class AdAnmeldung:
             falsch.clear()
         finally:
             SPERRE.release()
+        return self.sitzung(k)
+
+    def sitzung(self, k: dict) -> dict:
+        """Benutzer für die Sitzung zu einem geprüften Konto aus finden() (Kennwort oder windows_anmeldung.py)"""
         # Erst jetzt, sonst verriete die Meldung ohne Kennwort, wen es gibt. Fehler: der letzte Stand der Administratoren gilt
         if self.entscheidet():
             try:
                 self.admins_holen()
             except Exception as f:  # noqa: BLE001 – Server in Bereitschaft schreibt nicht, er bekommt die Liste vom aktiven
                 print(f"AD-Administratoren nicht gespeichert: {type(f).__name__}", flush=True)
-        u = self.aufloesen({"name": k["konto"], "email": "", "provider": "Active Directory", "ts": int(time.time()), "ad": guid})
+        u = self.aufloesen({"name": k["konto"], "email": "", "provider": "Active Directory", "ts": int(time.time()), "ad": k["guid"]})
         if u is None:
             raise Gesperrt("Dieses Konto ist in der Anlage nicht freigeschaltet.")
         if u["email"]:

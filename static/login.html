@@ -101,6 +101,20 @@ function zeigeNeu() {
     a.textContent = `Anmelden mit ${p.label}`;
     box.appendChild(a);
   });
+  if (info.windows) {
+    const start = () => { try { localStorage.setItem("telrise-windows", "1"); } catch { /* ohne Speicher */ }
+      location.assign(`/auth/windows?next=${encodeURIComponent(next)}`); };
+    // Hat es an diesem Browser schon geklappt, geht es von selbst; nach einem Fehlschlag oder dem Abmelden nicht
+    const nein = params.has("error") || params.has("windows");
+    let gemerkt = false;
+    try { if (nein) localStorage.removeItem("telrise-windows"); gemerkt = localStorage.getItem("telrise-windows") === "1"; } catch { /* ohne Speicher */ }
+    if (params.has("windows") && !params.has("error")) showErr("Der Browser hat keine Windows-Anmeldung geschickt.");
+    if (!nein && !params.has("abgemeldet") && (gemerkt || (info.windows_auto && /Windows/.test(navigator.userAgent)))) { start(); return; }
+    const b = document.createElement("button");
+    b.type = "button"; b.className = box.children.length ? "" : "primary"; b.textContent = "Mit Windows-Konto anmelden";
+    b.addEventListener("click", start);
+    box.appendChild(b);
+  }
   if (info.ad) {
     document.querySelector("#local-details summary").textContent = "Mit Benutzername und Passwort anmelden";
     document.querySelector("#local label[for=u]").textContent = "Benutzername (Active Directory oder admin)";

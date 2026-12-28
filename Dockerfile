@@ -13,9 +13,10 @@ ENV PYTHONUNBUFFERED=1 \
     TELRISE_WEB_PORT=8080
 
 WORKDIR /app
-# ffmpeg rechnet hochgeladene Klingeltoene ins Cisco-Format um, Ghostscript PDFs in Fax-TIFFs
+# ffmpeg rechnet hochgeladene Klingeltoene ins Cisco-Format um, Ghostscript PDFs in Fax-TIFFs,
+# libgssapi-krb5-2 prueft die Tickets der Windows-Anmeldung (windows_anmeldung.py)
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg ghostscript \
+ && apt-get install -y --no-install-recommends ffmpeg ghostscript libgssapi-krb5-2 \
  && rm -rf /var/lib/apt/lists/*
 # requirements.lock: feste Versionen samt SHA-256, erzeugt mit tools/pakete_sperren.sh aus requirements.txt
 COPY requirements.lock .

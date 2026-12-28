@@ -3,10 +3,10 @@
 // Datei und Tab (tabZeigen in anlage.js). Benutzt api, esc, badge, showMsg aus anlage.js und kopieren aus phoneapp.js. Lädt erst beim Öffnen.
 (() => {
   const kOidc = document.getElementById("oidc-card"), kAd = document.getElementById("ad-card"),
-    kJabber = document.getElementById("jabber-card");
+    kJabber = document.getElementById("jabber-card"), kWin = document.getElementById("windows-card");
   if (!kOidc || !kAd) return;
   window.tabZeigen("tab-anmeldung");
-  let O = null, A = null, J = null, V = null, geladen = false;       // V: angezeigte Vorschau
+  let O = null, A = null, J = null, W = null, V = null, geladen = false;       // V: angezeigte Vorschau
   const ART = { neu: ["ok", "neu"], zurueck: ["ok", "wieder da"], umgezogen: ["warn", "neue E-Mail-Adresse"],
                 geaendert: ["neutral", "geändert"], gesperrt: ["bad", "wird gesperrt"] };
   const zeit = (t) => new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
@@ -91,6 +91,44 @@
     vorschauZeigen();
   }
 
+  // Kerberos (Server: windows_anmeldung.py)
+  function windowsZeigen() {
+    kWin.hidden = !W.ok;
+    if (kWin.hidden) return;
+    const n = W.name || "telrise.example.com", r = W.realm || "EXAMPLE.COM";
+    const befehl = (t) => `<pre class="mono" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0">${esc(t)}</pre>`;
+    kWin.innerHTML = `<h2>Windows-Anmeldung (Kerberos) <span class="right">${W.an && W.ad_an ? badge("ok", "an") : badge("neutral", "aus")}</span></h2>
+      <div class="body"><div class="hint">Wer an einem PC der Domäne angemeldet ist, kommt ohne Kennwort in Telrise. Es gelten dieselben Benutzer
+        und Administratoren wie bei der Anmeldung mit dem AD-Kennwort, die dafür eingeschaltet sein muss. Das geht nur aus dem eigenen Netz und nur
+        über HTTPS mit dem Namen, nicht mit der IP-Adresse.</div>
+      <form autocomplete="off">
+        <label class="check"><input type="checkbox" name="an" ${W.an ? "checked" : ""}> Windows-Anmeldung einschalten</label>
+        <label class="check"><input type="checkbox" name="automatisch" ${W.automatisch ? "checked" : ""}> An Windows-PCs auch beim ersten Mal ohne Klick anmelden</label>
+        <div class="hint">Nur einschalten, wenn alle PCs die Browser-Richtlinie haben: Ohne sie fragt der Browser in einem Fenster nach einem Kennwort.
+          Ausgeschaltet klickt jeder einmal auf „Mit Windows-Konto anmelden“, danach geht es an diesem PC von selbst.</div>
+        <label>Keytab des Dienstkontos</label><input type="file" name="keytab">
+        ${W.keytab_gesetzt ? `<div class="hint">Gespeichert:</div>${W.eintraege.map(x => `<div class="mono">${esc(x.name)} · ${esc(x.art)} · kvno ${x.kvno}</div>`).join("")}
+          <label class="check"><input type="checkbox" name="keytab_loeschen"> Gespeicherte Keytab löschen</label>` : ""}
+        ${W.name_fehlt ? `<div class="msg bad">In der Keytab fehlt der Name dieser Weboberfläche: <span class="mono">HTTP/${esc(n)}</span></div>` : ""}
+        ${W.letzter ? `<div class="msg bad">Zuletzt gescheitert (${zeit(W.letzter.ts)}): <span>${esc(W.letzter.text)}</span></div>` : ""}
+        <details ${W.keytab_gesetzt ? "" : "open"}><summary>So richten Sie es ein</summary>
+          <p><b>1. Dienstkonto und Keytab, Samba-AD</b> (auf dem Domänencontroller)</p>
+          ${befehl(`samba-tool user create svc-telrise --random-password
+samba-tool user setexpiry svc-telrise --noexpiry
+samba-tool spn add HTTP/${n} svc-telrise
+net ads enctypes set svc-telrise 24 -U administrator
+samba-tool domain exportkeytab telrise.keytab --principal=HTTP/${n}`)}
+          <p><b>1. Dienstkonto und Keytab, Windows Server</b> (als Administrator, Konto svc-telrise vorher anlegen und dort „Kerberos-AES-256-Bit-Verschlüsselung“ ankreuzen)</p>
+          ${befehl(`ktpass -out telrise.keytab -princ HTTP/${n}@${r} -mapuser svc-telrise -crypto AES256-SHA1 -ptype KRB5_NT_PRINCIPAL +rndPass`)}
+          <p><b>2. Gruppenrichtlinie für die Browser</b></p>
+          <div class="hint">Edge und Chrome: Richtlinie AuthServerAllowlist mit diesem Namen. Firefox: Richtlinie Authentication, SPNEGO, mit demselben Namen.</div>
+          ${befehl(n)}
+          <div class="hint">Bei zwei Servern gehören beide Namen auf dasselbe Dienstkonto, in dieselbe Keytab und in die Richtlinie. Ändert sich das
+            Kennwort des Dienstkontos, braucht Telrise eine neue Keytab. Nach dem Hochladen die Datei überall sonst löschen, sie gilt wie ein Kennwort.</div></details>
+        <div class="actions" style="margin-top:12px"><button class="primary" type="submit">Speichern</button></div>
+        <div class="msg"></div></form></div>`;
+  }
+
   // Nur mit mindestens einem Jabber-Gerät (Server: jabber_sso.py)
   function jabberZeigen() {
     kJabber.hidden = !J.ok || !J.geraete;
@@ -131,16 +169,16 @@
   }
 
   async function laden() {
-    const [o, a, jb] = await Promise.all([api("/api/anmeldung/oidc"), api("/api/anmeldung/ad"), api("/api/anmeldung/jabber")]);
+    const [o, a, jb, w] = await Promise.all(["oidc", "ad", "jabber", "windows"].map(x => api(`/api/anmeldung/${x}`)));
     if (!o.ok || !a.ok) {
       kOidc.innerHTML = `<h2>Anmeldung</h2><div class="empty">${esc(o.error || a.error || "Fehler beim Laden")}</div>`;
       kAd.hidden = true;
       geladen = false;                                     // beim nächsten Öffnen noch einmal versuchen
       return;
     }
-    O = o; A = a; J = jb;
+    O = o; A = a; J = jb; W = w;
     kAd.hidden = false;
-    oidcZeigen(); adZeigen(); jabberZeigen();
+    oidcZeigen(); adZeigen(); jabberZeigen(); windowsZeigen();
   }
 
   function werte(f) {
@@ -155,12 +193,14 @@
     knopf.disabled = true;
     try { return await tun(); } finally { knopf.disabled = false; }
   }
-  const meldung = (karte, ok, text) => showMsg(karte.querySelector("form .msg"), ok, text);
+  const meldung = (karte, ok, text) => showMsg(karte.querySelector("form .actions ~ .msg, form > .msg:last-child"), ok, text);
 
   async function adSpeichern() {
     const j = await senden("ad", "PUT", werte(kAd.querySelector("form")));
     if (!j.ok) { meldung(kAd, false, j.error || "Fehler"); return false; }
     A = j; V = null; adZeigen();
+    const w = await api("/api/anmeldung/windows");       // hängt an der Anmeldung mit dem AD-Kennwort und der Suchbasis
+    if (w.ok && !kWin.contains(document.activeElement)) { W = w; windowsZeigen(); }
     return true;
   }
 
@@ -186,6 +226,21 @@
     e.preventDefault();
     await mit(e.submitter || kAd.querySelector("[type=submit]"), async () => {
       if (await adSpeichern()) meldung(kAd, true, A.an && !A.frei ? "Gespeichert. Der Abgleich beginnt, wenn die Vorschau übernommen ist." : "Gespeichert.");
+    });
+  });
+  kWin.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await mit(e.submitter || kWin.querySelector("[type=submit]"), async () => {
+      const w = werte(e.target), datei = e.target.elements.keytab.files[0];
+      delete w.keytab;
+      if (datei) {
+        if (datei.size > 20000) { meldung(kWin, false, "Keytab: Das ist keine gültige Keytab-Datei."); return; }
+        w.keytab = btoa(String.fromCharCode(...new Uint8Array(await datei.arrayBuffer())));
+      }
+      const j = await senden("windows", "PUT", w);
+      if (!j.ok) { meldung(kWin, false, j.error || "Fehler"); return; }
+      W = j; windowsZeigen();
+      meldung(kWin, true, "Gespeichert.");
     });
   });
   kJabber.addEventListener("change", async (e) => {
