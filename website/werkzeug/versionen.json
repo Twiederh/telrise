@@ -1,5 +1,5 @@
 {
- "stand": "5656c62",
+ "stand": "7874987",
  "einreichungen": [
   {
    "app": {
@@ -726,6 +726,10 @@
   {
    "de": "Installation: Am Ende gibt es einen Einrichtungslink. Er öffnet die Oberfläche, dort setzt man gleich das eigene Passwort, ohne das Einmal-Passwort abzutippen. Ein Befehl auf dem Server erzeugt bei Bedarf einen neuen.",
    "en": "Installation: at the end you get a setup link. It opens the web interface, where you set your own password right away without typing the one-time password. A command on the server creates a new link if needed."
+  },
+  {
+   "de": "Einrichtungsassistent: Er fragt zuerst, ob es der erste Server ist. Beim zweiten trägt man nur noch den Schlüssel vom ersten Server ein, alles andere kommt von dort.",
+   "en": "Setup wizard: it first asks whether this is the first server. On the second one you only enter the key from the first server; everything else comes from there."
   }
  ]
 }
