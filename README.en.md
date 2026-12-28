@@ -89,8 +89,10 @@ the **Setup** tab:
 3. **Numbers and users:** extensions, phone numbers, users.
 4. **Modules:** voicemail, IVR menu, conferences, phone book, fax, Jitsi, chat; speech recognition, recording, transcripts,
    AI receptionist and Cisco phones run as separate containers.
-5. **Push:** your own APNs key or a key for a central push service (without push, iPhones do not ring in the background).
-6. **Test call:** create a device or app (QR code) and dial `*43`: you hear yourself. `*43` remains available as an echo
+5. **Push:** your own APNs key, or the address and key of a central push service (without push, iPhones do not ring in the
+   background).
+6. **Email:** mailbox for voice messages, QR codes and notifications, with a test email.
+7. **Test call:** create a device or app (QR code) and dial `*43`: you hear yourself. `*43` remains available as an echo
    test on every device.
 
 Afterwards the **Setup** tab shows the state of every item (certificate, DNS, ports, trunk, emergency calls, push, email,

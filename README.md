@@ -89,9 +89,10 @@ Nach dem eigenen Passwort öffnet die Anlage `/einrichtung`. Jeder Schritt läss
 3. **Nummern und Benutzer:** Anschlüsse, Rufnummern, Benutzer.
 4. **Module:** Voicemail, Ansagemenü, Konferenzen, Telefonbuch, Fax, Jitsi, Chat; Spracherkennung, Aufzeichnung,
    Abschrift, KI-Empfang und Cisco-Telefone als eigene Container.
-5. **Push:** eigener APNs-Schlüssel oder Schlüssel für einen zentralen Push-Dienst (ohne Push klingeln iPhones nicht im
-   Hintergrund).
-6. **Testanruf:** Gerät oder App anlegen (QR-Code), `*43` wählen: Man hört sich selbst. `*43` bleibt als Echotest an
+5. **Push:** eigener APNs-Schlüssel oder Adresse und Schlüssel eines zentralen Push-Dienstes (ohne Push klingeln iPhones
+   nicht im Hintergrund).
+6. **E-Mail:** Postfach für Sprachnachrichten, QR-Codes und Meldungen, mit Testmail.
+7. **Testanruf:** Gerät oder App anlegen (QR-Code), `*43` wählen: Man hört sich selbst. `*43` bleibt als Echotest an
    jedem Gerät.
 
 Der Tab **Einrichtung** zeigt danach den Stand aller Punkte (Zertifikat, DNS, Ports, Leitung, Notruf, Push, Mail, Agent,

@@ -33,6 +33,7 @@ async function api(path, opts = {}) {
       `<option value="${esc(w)}" ${String(w) === String(gewaehlt) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
   const WO = { name: ["einstellungen", "Tab Einstellungen, Karte „Zertifikat“"], anbindung: ["anlage", "Tab Anlage, Karte „Leitungen“"],
     nummern: ["anlage", "Tab Anlage"], module: ["module", "Tab Module"], push: ["einstellungen", "Tab Einstellungen"],
+    mail: ["einstellungen", "Tab Einstellungen, Karte „E-Mail-Versand“"],
     testanruf: ["einstellungen", "Tab Einstellungen"] };
   const ANLAGE = "/?anlage=1";      // Oberfläche der Anlage ohne Umleitung in den Assistenten (anlage_asterisk.index)
 
@@ -283,6 +284,7 @@ async function api(path, opts = {}) {
           <div><label>Kennwort</label><input name="kennwort" type="password" autocomplete="new-password" maxlength="128"
             ${l && l.kennwort_gesetzt ? 'placeholder="gesetzt – leer lassen = unverändert"' : ""}></div></div>
         <div class="hint" id="art-hinweis"></div>
+        ${!l && !D.standorte[0].notruf_leitung ? `<div class="hint">Auch 110 und 112 gehen über diese Leitung. Ändern lässt sich das im Schritt „Nummern und Benutzer“.</div>` : ""}
         <div class="actions"><button type="submit" class="primary">${l ? "Speichern" : "Anlegen"}</button>
           ${l ? `<button type="button" id="abbrechen">Abbrechen</button>` : `<button type="button" id="intern">Nur intern, ohne Verbindung nach draußen</button>`}</div>
         <div class="msg" id="leitung-msg"></div></form>`;
@@ -317,9 +319,15 @@ async function api(path, opts = {}) {
       if (!l) b.standort = D.standorte[0].id;
       const r = await senden(`/api/anlage/leitung/${l ? l.id : "neu"}`, "PUT", b);
       if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+      const ort = D.standorte[0];                             // erste Leitung: zugleich Notrufleitung, eine gewählte bleibt
+      const n = !l && !ort.notruf_leitung ? await senden(`/api/anlage/standort/${encodeURIComponent(ort.id)}`, "PUT",
+        { name: ort.name, vorwahl: ort.vorwahl || "", notruf_leitung: r.id }) : { ok: true };
       await senden("/api/einrichtung/schritt/anbindung", "PUT", { zustand: schritt().zustand, wahl: "leitung" });
       await stand();
-      if (aktuell(g)) await schrittAnbindung(el, g);
+      if (!aktuell(g)) return;
+      await schrittAnbindung(el, g);
+      if (!n.ok && aktuell(g)) $("#leitungen", el).insertAdjacentHTML("beforebegin",
+        `<div class="msg bad">Die Notrufleitung wurde nicht eingetragen. Bitte im Schritt „Nummern und Benutzer“ wählen.</div>`);
     });
     if (l) { $("#abbrechen", f).addEventListener("click", () => { box.textContent = ""; }); return; }
     $("#intern", f).addEventListener("click", async () => {
@@ -447,10 +455,37 @@ async function api(path, opts = {}) {
     else $("#modul-karte", el).textContent = "Die Modulliste konnte nicht geladen werden.";
   }
 
+  // Werte der .env (Push-Dienst, Mailversand) ändert der Dienste-Agent (umgebung.py). telrise startet dabei neu, Fehler beim
+  // Nachfragen sind so lange erwartet. Gibt den Fehlertext zurück, "" = übernommen, null = abgebrochen.
+  async function umgebungSetzen(werte, m, g) {
+    const put = (mehr) => senden("/api/umgebung", "PUT", { werte, ...mehr });
+    let r = await put();
+    if (!r.ok && r.bestaetigen) {
+      if (!confirm(r.bestaetigen.join("\n\n") + "\n\nTrotzdem speichern?")) return null;
+      r = await put({ bestaetigt: true });
+    }
+    if (!r.ok) return r.error || "Fehler";
+    if (!r.auftrag) return "";                     // steht schon so in der .env
+    for (let fehler = 0; aktuell(g);) {
+      await warte(2000);
+      const j = await api(`/api/dienste/auftrag/${encodeURIComponent(r.auftrag)}`);
+      if (j.ok && j.auftrag) {
+        fehler = 0;
+        if (j.auftrag.zustand === "fertig") return "";
+        if (j.auftrag.zustand === "fehler") return j.auftrag.meldung || "Fehlgeschlagen.";
+        meldung(m, true, "Wird übernommen …");
+      } else if (j.error === "Auftrag unbekannt") return "Auftrag nicht mehr abrufbar.";
+      else if (++fehler > 150) return "Die Anlage antwortet nicht mehr. Bitte die Seite neu laden.";
+      else meldung(m, true, "Dienste starten neu, einen Moment …");
+    }
+    return null;
+  }
+
   // ---------- 5. Push ----------
   async function schrittPush(el, g) {
-    const [P, Z] = await Promise.all([api("/api/phoneapp"), api("/api/push-zentrale")]);
+    const [P, Z, U] = await Promise.all([api("/api/phoneapp"), api("/api/push-zentrale"), api("/api/umgebung")]);
     if (!aktuell(g)) return;
+    const mitAdresse = U.ok && (U.aenderbar || []).includes("PUSH_ZENTRALE_URL");      // ohne Dienste-Agent nicht änderbar
     const da = P.ok && P.apns && P.apns.configured;
     const zz = Z.ok ? (Z.zustand || {}) : {};
     const zustand = !Z.ok ? badge("bad", Z.error || "Zustand unbekannt")
@@ -462,9 +497,11 @@ async function api(path, opts = {}) {
       <div>${da ? badge("ok", "eigener APNs-Schlüssel vorhanden") : badge("neutral", "kein eigener APNs-Schlüssel")}</div>
       ${da || P.ok ? "" : `<div class="msg bad">${esc(P.error || "Fehler")}</div>`}
       <form id="f-zentrale" autocomplete="off">
-        <div class="hint">Zentraler Push-Dienst${Z.url ? ` (${esc(Z.url)})` : ""}: ${zustand}${Z.gesetzt && Z.name ? ` – Anlage „${esc(Z.name)}“` : ""}</div>
+        <div class="hint">Zentraler Push-Dienst${Z.url && !mitAdresse ? ` (${esc(Z.url)})` : ""}: ${zustand}${Z.gesetzt && Z.name ? ` – Anlage „${esc(Z.name)}“` : ""}</div>
         ${da ? `<div class="hint">Mit eigenem APNs-Schlüssel ist der zentrale Push-Dienst nicht nötig.</div>` : ""}
-        <div class="row"><div><label>Schlüssel für den zentralen Push-Dienst</label>
+        <div class="row">${mitAdresse ? `<div><label>Adresse des zentralen Push-Dienstes</label>
+          <input name="adresse" value="${esc(Z.url || "")}" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="https://…"></div>` : ""}
+          <div><label>Schlüssel für den zentralen Push-Dienst</label>
           <input name="schluessel" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="100"
             placeholder="${Z.gesetzt ? "eingetragen – zum Ändern neu eingeben" : "cpz1.…"}"></div></div>
         <div class="actions"><button type="submit" class="primary">Speichern</button></div>
@@ -474,18 +511,88 @@ async function api(path, opts = {}) {
     const f = $("#f-zentrale", el);
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const m = $("#zentrale-msg", el);
+      const m = $("#zentrale-msg", el), knopf = f.querySelector("button[type=submit]");
       const schluessel = f.elements.schluessel.value.trim();
-      if (!schluessel) { meldung(m, false, "Bitte den Schlüssel eingeben."); return; }
-      meldung(m, true, "Prüfe den Schlüssel …");
-      const r = await senden("/api/push-zentrale", "PUT", { schluessel });
-      if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+      const bisher = Z.url || "";
+      let adresse = f.elements.adresse ? f.elements.adresse.value.trim().replace(/\/+$/, "") : bisher;
+      if (adresse && !/^https?:\/\//i.test(adresse)) adresse = "https://" + adresse;
+      if (mitAdresse && !adresse) { meldung(m, false, "Bitte die Adresse des Push-Dienstes eingeben."); return; }
+      if (!schluessel && !(Z.gesetzt && adresse !== bisher)) { meldung(m, false, "Bitte den Schlüssel eingeben."); return; }
+      knopf.disabled = true;
+      try {
+        if (adresse !== bisher) {                  // zuerst die Adresse: Der Schlüssel wird dort geprüft
+          meldung(m, true, "Wird übernommen …");
+          const grund = await umgebungSetzen({ PUSH_ZENTRALE_URL: adresse }, m, g);
+          if (!aktuell(g)) return;
+          if (grund === null) { meldung(m, true, ""); return; }
+          if (grund) { meldung(m, false, grund); return; }
+          Z.url = adresse;                         // scheitert danach der Schlüssel, startet beim zweiten Mal nichts mehr neu
+        }
+        if (schluessel) {
+          meldung(m, true, "Prüfe den Schlüssel …");
+          const r = await senden("/api/push-zentrale", "PUT", { schluessel });
+          if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+        }
+      } finally { knopf.disabled = false; }
+      if (!aktuell(g)) return;
       await stand();
       if (aktuell(g)) await schrittPush(el, g);
     });
   }
 
-  // ---------- 6. Testanruf ----------
+  // ---------- 6. E-Mail ----------
+  async function schrittMail(el, g, gespeichert) {
+    const U = await api("/api/umgebung");
+    if (!aktuell(g)) return;
+    if (!U.ok) { el.innerHTML = `<div class="msg bad">${esc(U.error || "Fehler")}</div>`; return; }
+    const w = U.werte || {}, kennwort = (U.gesetzt || {}).SMTP_PASSWORD, da = !!(w.SMTP_HOST && w.SMTP_USER);
+    el.innerHTML = `<div class="hint">Über dieses Postfach verschickt die Anlage Sprachnachrichten, Aufzeichnungen, QR-Codes der Apps und Meldungen.
+        Beim Speichern startet Asterisk neu, laufende Gespräche brechen ab.</div>
+      <form id="f-mail" autocomplete="off">
+        <div class="row">${feld("SMTP_HOST", "Mailserver", w.SMTP_HOST, 'placeholder="smtp.example.de" spellcheck="false" autocapitalize="none"')}
+          ${auswahl("SMTP_PORT", "Port", [["587", "587 (STARTTLS)"], ["465", "465 (TLS)"],
+            ...(["", "587", "465"].includes(w.SMTP_PORT || "") ? [] : [[w.SMTP_PORT, w.SMTP_PORT]])], w.SMTP_PORT || "587")}</div>
+        <div class="row">${feld("SMTP_USER", "Benutzer", w.SMTP_USER, 'spellcheck="false" autocapitalize="none" autocomplete="off"')}
+          <div><label>Kennwort</label><input name="SMTP_PASSWORD" type="password" autocomplete="new-password"
+            placeholder="${kennwort ? "gesetzt – leer lassen = unverändert" : ""}"></div></div>
+        <div class="row">${feld("SMTP_FROM", "Absender", w.SMTP_FROM, 'placeholder="Telefonanlage <anlage@example.de>" spellcheck="false" autocapitalize="none"')}<div></div></div>
+        <div class="hint">Ohne Absender gilt der Benutzer. Viele Mailserver nehmen nur die Adresse des Postfachs an.</div>
+        <div class="actions"><button type="submit" class="primary">Speichern</button></div>
+        <div class="msg" id="mail-stand"></div></form>
+      ${da ? `<form id="f-testmail" autocomplete="off"><div class="row"><div><label>Empfänger der Testmail</label><input name="an" type="email"></div><div></div></div>
+        <div class="actions"><button type="submit">Testmail senden</button></div><div class="msg" id="testmail-msg"></div></form>` : ""}`;
+    const f = $("#f-mail", el), m = $("#mail-stand", el), t = $("#f-testmail", el);
+    if (gespeichert) meldung(m, true, "Gespeichert. Schicken Sie sich am besten gleich eine Testmail.");
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const x = f.elements, knopf = f.querySelector("button[type=submit]");
+      const werte = { SMTP_HOST: x.SMTP_HOST.value.trim(), SMTP_PORT: x.SMTP_PORT.value, SMTP_USER: x.SMTP_USER.value.trim(), SMTP_FROM: x.SMTP_FROM.value.trim() };
+      const teile = werte.SMTP_HOST.match(/^(?:[a-z]+:\/\/)?([^\/:]+)(?::(\d+))?\/?$/i);      // „ssl://server:465/“ → Server und Port
+      if (teile) { werte.SMTP_HOST = teile[1]; if (teile[2]) werte.SMTP_PORT = teile[2]; }
+      if (x.SMTP_PASSWORD.value) werte.SMTP_PASSWORD = x.SMTP_PASSWORD.value;
+      if (!werte.SMTP_HOST || !werte.SMTP_USER) { meldung(m, false, "Bitte Mailserver und Benutzer eingeben."); return; }
+      if (!kennwort && !werte.SMTP_PASSWORD) { meldung(m, false, "Bitte das Kennwort eingeben."); return; }
+      knopf.disabled = true;
+      meldung(m, true, "Wird übernommen …");
+      const grund = await umgebungSetzen(werte, m, g);
+      if (!aktuell(g)) return;
+      if (grund !== "") { knopf.disabled = false; meldung(m, grund === null, grund || ""); return; }
+      await stand();
+      if (aktuell(g)) await schrittMail(el, g, true);
+    });
+    if (t) t.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const tm = $("#testmail-msg", el), knopf = t.querySelector("button"), an = t.elements.an.value.trim();
+      if (!an) { meldung(tm, false, "Bitte eine E-Mail-Adresse angeben."); return; }
+      knopf.disabled = true;
+      meldung(tm, true, "Wird gesendet …");
+      const r = await senden("/api/umgebung/testmail", "POST", { an });
+      knopf.disabled = false;
+      meldung(tm, r.ok, r.ok ? "Testmail gesendet." : r.error || "Fehler");
+    });
+  }
+
+  // ---------- 7. Testanruf ----------
   async function schrittTest(el, g) {
     const [D, M] = await Promise.all([api("/api/anlage"), api("/api/phoneapp/mobiles")]);
     if (!aktuell(g)) return;
@@ -595,7 +702,7 @@ async function api(path, opts = {}) {
     }
   }
 
-  const SCHRITTE = { name: schrittName, anbindung: schrittAnbindung, nummern: schrittNummern, module: schrittModule, push: schrittPush, testanruf: schrittTest };
+  const SCHRITTE = { name: schrittName, anbindung: schrittAnbindung, nummern: schrittNummern, module: schrittModule, push: schrittPush, mail: schrittMail, testanruf: schrittTest };
 
   // ---------- Start ----------
   (async () => {

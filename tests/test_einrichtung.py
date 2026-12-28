@@ -33,11 +33,11 @@ def fehler(f, *a):
 
 
 # ---------------------------------------------------------------- Stand
-check([s for s, _ in einrichtung.SCHRITTE] == ["name", "anbindung", "nummern", "module", "push", "testanruf"], "Schritte in Reihenfolge")
+check([s for s, _ in einrichtung.SCHRITTE] == ["name", "anbindung", "nummern", "module", "push", "mail", "testanruf"], "Schritte in Reihenfolge")
 cfg = Path(tempfile.mkdtemp())
 e = einrichtung.Einrichtung(open_db(cfg))
 s = e.stand()
-check(set(s["schritte"].values()) == {"offen"} and len(s["schritte"]) == 6, "neu: alle offen")
+check(set(s["schritte"].values()) == {"offen"} and len(s["schritte"]) == 7, "neu: alle offen")
 check(s["abgeschlossen"] is False and s["anbindung"] is None and s["testanruf"] is None, "neu: nicht abgeschlossen, keine Wahl")
 e.setzen("anbindung", "erledigt", "intern")
 s = e.stand()
@@ -174,8 +174,22 @@ check(push_beide() == (True, True), f"mit Key-ID: Statusseite und Assistent eini
 an = app.config["ANLAGE"]
 code = c.put("/api/anlage/anschluss/21", json={"neu": True, "name": "Test", "standort": 1}).status_code
 erf = {x["id"]: x["erfuellt"] for x in c.get("/api/einrichtung").get_json()["schritte"]}
-check(code == 200 and erf == {"name": True, "anbindung": True, "nummern": True, "module": True, "push": True, "testanruf": False},
+check(code == 200 and erf == {"name": True, "anbindung": True, "nummern": True, "module": True, "push": True, "mail": False, "testanruf": False},
       f"erfüllt: Zertifikat, intern, Anschluss, Module, APNs ({erf})")
+
+# Bewusst „Nur intern“: Warnung statt Fehler
+h = [x["stufe"] for x in c.get("/api/anlage").get_json()["hinweise"] if "keine Leitung nach draußen" in x["text"]]
+check(h == ["warn"], f"nur intern: Warnung statt Fehler ({h})")
+
+# Notruf: Der Assistent trägt die erste Leitung mit der id aus der Antwort als Notrufleitung ein
+j = c.put("/api/anlage/leitung/neu", json={"art": "provider", "name": "Provider", "host": "sip.example.com", "port": "5060",
+                                           "transport": "udp", "benutzer": "u", "kennwort": "k", "standort": 1}).get_json()
+ort = c.get("/api/anlage").get_json()["standorte"][0]
+check(j["ok"] and ort["notruf_leitung"] is None, f"Leitung angelegt, noch keine Notrufleitung ({j})")
+j2 = c.put("/api/anlage/standort/1", json={"name": ort["name"], "vorwahl": ort["vorwahl"] or "", "notruf_leitung": j["id"]}).get_json()
+d = c.get("/api/anlage").get_json()
+check(j2["ok"] and d["standorte"][0]["notruf_leitung"] == j["id"], f"Notrufleitung eingetragen ({j2})")
+check("keine Notrufleitung" not in str(d.get("hinweise")), "Hinweis „keine Notrufleitung“ ist weg")
 
 # DNS
 check(c.get("/api/einrichtung/dns?name=a b").status_code == 400, "DNS: ungültiger Name 400")

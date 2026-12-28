@@ -27,6 +27,7 @@ SCHRITTE: tuple[tuple[str, str], ...] = (
     ("nummern", "Nummern und Benutzer"),
     ("module", "Module"),
     ("push", "Push"),
+    ("mail", "E-Mail"),
     ("testanruf", "Testanruf"),
 )
 ZUSTAENDE = ("offen", "erledigt", "uebersprungen")
@@ -182,6 +183,7 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
             "nummern": bool(d.anschluesse) and (bool(d.rufnummern) or intern),
             "module": s["schritte"]["module"] == "erledigt",
             "push": apns_da(data) or push_zentrale.gesetzt(db),
+            "mail": all(os.environ.get(k, "").strip() for k in ("VM_SMTP_HOST", "VM_SMTP_USER")),   # wie der Versand der QR-Codes
             "testanruf": bool(s["testanruf"] and s["testanruf"]["echo"] is not None),
         }
 
