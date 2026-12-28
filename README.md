@@ -33,7 +33,7 @@ Linux-Server und wird vollständig über die Weboberfläche eingerichtet, auf De
 - **Cisco-Tischtelefone** (88xx, 69xx, ATA): Bereitstellung per TFTP/HTTP, Firmware, Sprache, Templates, Softkeys,
   BLF-Tasten, Leitungsanzeige, TLS und SRTP.
 - **Jitsi-Räume** über Jigasi.
-- **Benutzer aus dem Active Directory**, Anmeldung mit AD-Kennwort, Windows-Anmeldung ohne Kennwort (Kerberos) oder Pocket ID (OIDC), zweiter Faktor für die Verwaltung von außen.
+- **Benutzer aus dem Active Directory**, Anmeldung mit AD-Kennwort, Windows-Anmeldung ohne Kennwort (Kerberos, [Browser einstellen](docs/windows-anmeldung-gpedit.md)) oder Pocket ID (OIDC), zweiter Faktor für die Verwaltung von außen.
 - **Redundanz** mit einem zweiten Server, **SIP-Trace** im Browser, **fail2ban** für SIP und Web.
 - **MCP-Server:** KI-Assistenten wie Claude fragen die Anlage ab oder ändern sie, mit eigenem Schlüssel (Tab Einstellungen).
 
