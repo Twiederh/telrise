@@ -3,7 +3,7 @@
   padding: 8px 24px; background: #0f2a4a; color: #e8eef7; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 #demo-leiste span { opacity: .75; }
-#demo-leiste nav { margin-left: auto; display: flex; gap: 6px; }
+#demo-leiste nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
 #demo-leiste a { color: #e8eef7; text-decoration: none; padding: 3px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,.25); }
 #demo-leiste a.an { background: #fff; color: #0f2a4a; }
 #demo-toast {
@@ -12,3 +12,10 @@
   box-shadow: 0 6px 20px rgba(0,0,0,.25); opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none;
 }
 #demo-toast.zeigen { opacity: 1; transform: none; }
+/* Webinar: Erklärung unter der Anmeldung */
+#demo-info { width: min(380px, 92vw); margin: 0 auto auto; padding: 0 4px 24px; font-size: .9rem; color: var(--h); }
+#demo-info p { margin: 0 0 10px; }
+#demo-info a { display: inline-block; padding: 5px 12px; border: 1px solid var(--l); border-radius: 8px; background: var(--f); color: var(--t); text-decoration: none; }
+#demo-info a[aria-current] { background: var(--a); border-color: var(--a); color: #fff; }
+#start:has(+ #demo-info) { margin-bottom: 14px; }
+#start[hidden] + #demo-info { display: none; }

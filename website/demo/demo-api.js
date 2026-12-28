@@ -29,6 +29,10 @@
   };
   window.demoText = (t) => SPRACHE === "en" ? englisch(t) : t;
   const daten = heute(window.DEMO_DATEN || {}), D = SPRACHE === "en" ? englisch(daten) : daten;
+  // Links der Webinare führen auf die nachgestellte Teilnehmerseite
+  const webinar = (w) => typeof w === "string" ? w.replaceAll("https://telefon.muster-partner.example/client/v1/webinar/", mitSprache(new URL("../webinar/", location.href.split(/[?#]/)[0])).href)
+    : Array.isArray(w) ? w.map(webinar) : w && typeof w === "object" ? Object.fromEntries(Object.entries(w).map(([k, v]) => [k, webinar(v)])) : w;
+  for (const p of ["/api/videokonferenz", "/api/reservierung"]) if (D[p]) D[p] = webinar(D[p]);
   const ansagen = D["/api/voicemail-ansagen"];
   if (SPRACHE === "en" && ansagen) ansagen.body.stimme = "en_sulafat";      // in der englischen Demo spricht die englische Stimme
   const echt = window.fetch.bind(window);
@@ -110,7 +114,7 @@
     if (u.origin === location.origin && API.test(u.pathname)) {
       e.preventDefault();
       hinweis("Demo: Herunterladen ist nicht möglich.");
-    } else if (/\/demo\/(verwaltung|benutzer|app)\//.test(u.pathname)) a.href = mitSprache(u);      // Sprache behalten
+    } else if (/\/demo\/(verwaltung|benutzer|app|webinar)\//.test(u.pathname)) a.href = mitSprache(u);      // Sprache behalten
   }, true);
   // Sicherheitsabfragen (Löschen, Neustart) beantworten wir mit Ja: es passiert ohnehin nichts
   window.confirm = () => true;
@@ -124,12 +128,13 @@
   document.addEventListener("DOMContentLoaded", () => {
     const b = document.createElement("div");
     b.id = "demo-leiste";
-    const hier = (location.pathname.match(/\/(benutzer|app)\//) || [])[1] || "verwaltung";
+    const hier = (location.pathname.match(/\/(benutzer|app|webinar)\//) || [])[1] || "verwaltung";
     const q = SPRACHE === "en" ? "?lang=en" : "";
     b.innerHTML = `<b>Telrise Demo</b><span>Fiktive Daten · Änderungen werden nicht gespeichert</span>
       <nav><a href="../verwaltung/${q}" class="${hier === "verwaltung" ? "an" : ""}">Ansicht Administrator</a>
       <a href="../benutzer/${q}" class="${hier === "benutzer" ? "an" : ""}">Ansicht Benutzer</a>
       <a href="../app/${q}" class="${hier === "app" ? "an" : ""}">Softphone</a>
+      <a href="../webinar/${q}" class="${hier === "webinar" ? "an" : ""}">Webinar</a>
       <a href="${q ? "../../en/" : "../../"}">Zur Produktseite</a></nav>`;
     document.body.prepend(b);
   });

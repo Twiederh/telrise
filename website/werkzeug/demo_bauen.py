@@ -428,6 +428,9 @@ def sprache() -> None:
         + json.dumps({k: demo[k] for k in ("daten", "teile")}, ensure_ascii=False, separators=(",", ":")) + ";\n")
 
 
+LEISTE = ["Telrise Demo", "Fiktive Daten · Änderungen werden nicht gespeichert", "Ansicht Administrator", "Ansicht Benutzer", "Softphone", "Webinar", "Zur Produktseite"]
+
+
 def app() -> None:
     """Ansicht Softphone (demo-app.*): Texte englisch aus der App, der Rest aus demo_englisch.json ("app")"""
     hier = Path(__file__).resolve().parent
@@ -435,8 +438,7 @@ def app() -> None:
     demo = json.loads((hier / "demo_englisch.json").read_text())
     app_texte = json.loads((REPO / "softphone" / "Shared" / "Localizable.xcstrings").read_text())["strings"]
     en, fehlt = {}, []
-    leiste = ["Telrise Demo", "Fiktive Daten · Änderungen werden nicht gespeichert", "Ansicht Administrator", "Ansicht Benutzer", "Softphone", "Zur Produktseite"]
-    for t in dict.fromkeys(re.findall(r'\bT\("([^"]+)"', js.split("(() => {", 1)[1]) + leiste):
+    for t in dict.fromkeys(re.findall(r'\bT\("([^"]+)"', js.split("(() => {", 1)[1]) + LEISTE):
         e = app_texte.get(t, {}).get("localizations", {}).get("en", {}).get("stringUnit", {}).get("value")
         e = demo["app"].get(t) or e or demo["oberflaeche"].get(t) or demo["daten"].get(t)
         if e:
@@ -451,6 +453,34 @@ def app() -> None:
     shutil.copy(hier / "demo-app.css", ZIEL / "app.css")
     (ZIEL / "app").mkdir()
     (ZIEL / "app" / "index.html").write_text(re.sub(r'((?:src|href)="\.\./[^"?/]+\.(?:js|css))"', rf'\1?v={JETZT}"', (hier / "demo-app.html").read_text()))
+
+
+def webinar() -> None:
+    """Teilnehmerseite eines Webinars: die echte Seite (static/webinar/), die Brücke stellt demo-webinar.js nach"""
+    hier, ziel = Path(__file__).resolve().parent, ZIEL / "webinar"
+    js, texte = (hier / "demo-webinar.js").read_text(), json.loads((hier / "demo_englisch.json").read_text())
+    alle = dict.fromkeys(re.findall(r'\bT\("([^"]+)"', js) + LEISTE)
+    en = {t: texte["webinar"].get(t) or texte["oberflaeche"].get(t) or texte["daten"].get(t) for t in alle}
+    if fehlt := [t for t, e in en.items() if not e]:
+        raise SystemExit("Ohne Übersetzung (demo_englisch.json, webinar):\n" + json.dumps(fehlt, ensure_ascii=False, indent=1))
+    shutil.rmtree(ZIEL / "static" / "webinar", ignore_errors=True)
+    ziel.mkdir()
+    seite_js = (REPO / "static" / "webinar" / "seite.js").read_text()
+    for alt, neu in (('!navigator.language.toLowerCase().startsWith("de")', 'window.DEMO_SPRACHE === "en"'),
+                     ('localStorage.setItem("webinar-name", $("name").value);', "")):          # in der Demo nichts merken
+        if seite_js.count(alt) != 1:
+            raise SystemExit(f"webinar/seite.js hat sich geändert, nicht gefunden: {alt}")
+        seite_js = seite_js.replace(alt, neu)
+    (ziel / "seite.js").write_text(seite_js)
+    shutil.copy(REPO / "static" / "webinar" / "ton.js", ziel)
+    (ziel / "demo.js").write_text("window.DEMO_WEBINAR_EN = " + json.dumps(en, ensure_ascii=False, separators=(",", ":")) + ";\n" + js)
+    html = (REPO / "static" / "webinar" / "seite.html").read_text()
+    kopf = f'<link rel="icon" href="../../favicon.png"><link rel="stylesheet" href="../demo.css?v={JETZT}">\n<script src="../demo-api.js?v={JETZT}"></script><script src="demo.js?v={JETZT}"></script>\n</head>'
+    for alt, neu in (("</head>", kopf), ('src="seite.js"', f'src="seite.js?v={JETZT}"'), ("<title>Webinar</title>", "<title>Telrise Demo – Webinar</title>")):
+        if html.count(alt) != 1:
+            raise SystemExit(f"webinar/seite.html hat sich geändert, nicht gefunden: {alt}")
+        html = html.replace(alt, neu)
+    (ziel / "index.html").write_text(html)
 
 
 def main() -> None:
@@ -474,6 +504,7 @@ def main() -> None:
     seite("verwaltung", "verwaltung", "Telrise Demo – Verwaltung")
     seite("benutzer", "benutzer", "Telrise Demo – Mein Telefon")
     app()
+    webinar()
     for f in ("demo-api.js", "demo.css"):
         shutil.copy(Path(__file__).resolve().parent / f, ZIEL / f)
     print("Demo gebaut:", ZIEL)

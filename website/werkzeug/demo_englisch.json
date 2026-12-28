@@ -98,7 +98,8 @@
   "Im Haus:": "Internal:",
   "Telefon: ": "Phone: ",
   "Videokonferenz Besprechung": "Video conference Meeting",
-  "Telefon 810": "Phone 810"
+  "Telefon 810": "Phone 810",
+  "Neuheiten im Frühjahr": "What's new this spring"
  },
  "oberflaeche": {
   "Telrise Demo – Verwaltung": "Telrise demo – Administration",
@@ -134,7 +135,9 @@
   "Standort {0}: über {1}.": "Site {0}: via {1}.",
   "APNs-Schlüssel eingetragen.": "APNs key entered.",
   "Mails gehen über {0}.": "Mails are sent via {0}.",
-  "Den Assistenten gibt es in der Demo nicht.": "The setup assistant is not part of the demo."
+  "Den Assistenten gibt es in der Demo nicht.": "The setup assistant is not part of the demo.",
+  "Webinar": "Webinar",
+  "Softphone": "Softphone"
  },
  "app": {
   "Vertrieb": "Sales",
@@ -181,5 +184,46 @@
   "Schreiben Sie an eine Adresse außerhalb der Firma (XMPP).": "Write to an address outside the company (XMPP).",
   "Überall derselbe Stand": "The same everywhere",
   "Chat und Gruppen gibt es auf iPhone, iPad, Mac, Windows und Android; in Cisco Jabber stehen Gruppen als Kontakt. Gelesen auf einem Gerät heißt gelesen auf allen.": "Chat and groups are available on iPhone, iPad, Mac, Windows and Android; in Cisco Jabber, groups appear as a contact. Read on one device means read on all."
+ },
+ "webinar": {
+  "Neuheiten im Frühjahr": "What's new this spring",
+  "Kundenwebinar von Muster & Partner": "Customer webinar by Muster & Partner",
+  "mit Anna Berger und Mira Schneider": "with Anna Berger and Mira Schneider",
+  "Was Sie heute erwartet": "What we'll cover today",
+  "Der neue Kundenbereich": "The new customer area",
+  "Beratung per Video": "Advice by video",
+  "Längere Servicezeiten": "Longer service hours",
+  "Ihre Fragen": "Your questions",
+  "Alle Unterlagen an einem Ort": "All documents in one place",
+  "Termine selbst buchen": "Book appointments yourself",
+  "Ab März für alle Kunden": "From March for all customers",
+  "Anteil der Termine per Video": "Share of appointments by video",
+  "Montag bis Donnerstag: 8 bis 19 Uhr": "Monday to Thursday: 8 am to 7 pm",
+  "Freitag: 8 bis 16 Uhr": "Friday: 8 am to 4 pm",
+  "Samstag: 9 bis 12 Uhr, nur per Telefon": "Saturday: 9 am to 12 noon, by phone only",
+  "Schreiben Sie uns im Chat": "Write to us in the chat",
+  "oder melden Sie sich zu Wort.": "or raise your hand to speak.",
+  "Demo: Ihre Kamera wird nicht benutzt.": "Demo: your camera is not used.",
+  "Demo: Ihr Mikrofon wird nicht benutzt.": "Demo: your microphone is not used.",
+  "Demo: Statt Ihres Bildschirms wird eine Folie geteilt.": "Demo: a slide is shared instead of your screen.",
+  "Kanzlei Lindner": "Lindner Law Firm",
+  "Bekommen wir die Folien nach dem Webinar?": "Will we get the slides after the webinar?",
+  "Ja, wir schicken sie morgen allen per E-Mail.": "Yes, we will email them to everyone tomorrow.",
+  "Kostet die Beratung per Video extra?": "Does advice by video cost extra?",
+  "Nein, sie kostet dasselbe wie vor Ort.": "No, it costs the same as in person.",
+  "Können mehrere Kollegen denselben Zugang benutzen?": "Can several colleagues use the same account?",
+  "Jeder bekommt einen eigenen Zugang, das ist kostenlos.": "Everyone gets their own account, free of charge.",
+  "Gibt es eine Aufnahme zum Nachschauen?": "Will there be a recording to watch later?",
+  "Ja, das Webinar wird aufgenommen.": "Yes, the webinar is being recorded.",
+  "Danke für die Frage! Darauf gehen wir gleich noch ein.": "Thanks for the question! We'll come to that shortly.",
+  "Ja, genau so ist es geplant.": "Yes, that's exactly the plan.",
+  "Dazu melden wir uns nach dem Webinar persönlich bei Ihnen.": "We'll get in touch with you about that after the webinar.",
+  "Gast": "Guest",
+  "So sieht ein Webinar für alle aus, die den Link aus der Einladung öffnen: im Browser, ohne App und ohne Konto. Das Webinar ist nachgestellt und hat keinen Ton, Kamera und Mikrofon werden nicht benutzt.": "This is what a webinar looks like to anyone who opens the link in the invitation: in the browser, with no app and no account. The webinar is simulated and has no sound; your camera and microphone are not used.",
+  "Öffnen als:": "Open as:",
+  "Teilnehmer": "Participant",
+  "Präsentatorin": "Presenter",
+  "Als Präsentatorin beantworten Sie Fragen, geben Zuhörern das Wort und teilen den Bildschirm.": "As a presenter, you answer questions, let listeners speak and share your screen.",
+  "Stellen Sie eine Frage, oder melden Sie sich mit „Ich möchte sprechen“ zu Wort.": "Ask a question, or use “I would like to speak” to raise your hand."
  }
 }
