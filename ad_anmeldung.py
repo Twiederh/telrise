@@ -109,6 +109,19 @@ def admins_lesen(w: dict) -> set[str]:
     return _mit_ad(w, tun, adsync.FRIST) if w["admin_gruppen"] else set()
 
 
+def gruppen_lesen(w: dict) -> list[dict]:
+    """Gruppen der Domäne für die Auswahl: {"dn", "name", "ort"}"""
+    def tun(c, ende):
+        aus = []
+        for x in adsync._suchen(c, adsync.domaene(w["basis"]), "(objectClass=group)", ["cn", "objectSid"], ende):
+            # Domänen-Benutzer, -Gäste, -Computer, -Controller: primäre Gruppen, ihre Mitglieder stehen nicht in memberOf
+            if int.from_bytes(adsync._wert(x, "objectSid")[-4:], "little") not in (513, 514, 515, 516):
+                ort = [t.partition("=")[2] for t in re.split(r"(?<!\\),", x["dn"])[1:] if not t.upper().startswith("DC=")]
+                aus.append({"dn": x["dn"], "name": adsync._str(x, "cn") or x["dn"], "ort": " / ".join(reversed(ort))})
+        return sorted(aus, key=lambda g: (g["name"].lower(), g["dn"]))
+    return _mit_ad(w, tun, adsync.FRIST)
+
+
 class AdAnmeldung:
     def __init__(self, einstellungen):
         self.e = einstellungen

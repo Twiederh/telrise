@@ -952,10 +952,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         print(f"Softphone: {key} von {old} auf {number} umgestellt (Pool {group})", flush=True)
         return jsonify(ok=True, name=key, number=number, pool=group)
 
-    def onboarding_link(name: str, number: str, geheim: str = "") -> str:
+    def onboarding_link(name: str, number: str, geheim: str = "", url: str = "") -> str:
         """Einrichtungs-Link fuer den QR-Code: telrise-Adresse, App-Schluessel, Nummer, Geraetename."""
         from urllib.parse import urlencode
-        q = urlencode({"url": server_url(), "key": ensure()["token"], "ext": number, "device": name,
+        q = urlencode({"url": url or server_url(), "key": ensure()["token"], "ext": number, "device": name,
                        **({"geheim": geheim} if geheim else {})})
         return "telrise://setup?" + q
 
@@ -1002,8 +1002,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             smtp.login(user, os.environ.get("VM_SMTP_PASSWORD", ""))
             smtp.send_message(msg)
 
-    @app.post("/api/phoneapp/mobiles/<name>/onboarding")
-    def admin_mobile_onboarding(name):
+    def onboarding(name: str, to: list[str] | None = None, url: str = "") -> dict:
         """QR-Code (SVG) mit dem Einrichtungs-Link: die App scannt ihn und ist eingerichtet. Geht zusätzlich per Mail
         an die Benutzer der Rufnummer. Enthaelt den App-Schluessel – nur auf Anfrage erzeugt, nicht gespeichert."""
         geheim = secrets.token_urlsafe(32)
@@ -1017,7 +1016,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             m[key]["geheim_neu"] = hashlib.sha256(geheim.encode()).hexdigest()
             db.put("telrise-phoneapp-mobile", m)
         number = m[key].get("number", "")
-        link = onboarding_link(key, number, geheim)
+        link = onboarding_link(key, number, geheim, url)
         svg, png = "", b""
         try:
             import io as _io
@@ -1031,7 +1030,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             png = buf.getvalue()
         except ImportError:
             pass
-        to = users_for_number(number)
+        to = users_for_number(number) if to is None else to
         mail = {"to": to, "sent": False, "error": ""}
         if not to:
             mail["error"] = f"Kein Benutzer mit der Rufnummer {number} (Tab Benutzer)."
@@ -1047,7 +1046,25 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 mail["error"] = str(e)
             except Exception as e:  # noqa: BLE001
                 mail["error"] = f"Mail nicht verschickt: {e}"
-        return jsonify(ok=True, name=key, number=number, link=link, svg=svg, mail=mail)
+        return {"name": key, "number": number, "link": link, "svg": svg, "mail": mail}
+
+    @app.post("/api/phoneapp/mobiles/<name>/onboarding")
+    def admin_mobile_onboarding(name):
+        return jsonify(ok=True, **onboarding(name))
+
+    def app_einrichten(number: str, to: str, url: str = "") -> dict:
+        """Telrise Softphone für einen Anschluss anlegen, wenn er noch keins hat, und den QR-Code an to schicken
+        (adprov.py, nur ohne CME). url: Adresse von Telrise, wenn es keine Anfrage dazu gibt. Ergebnis: {"sent", "error"}"""
+        number = app.config["ANLAGE"].device_number(number)
+        with lock:
+            m = mobiles()
+            name = next((k for k, v in sorted(m.items()) if v.get("number") == number and v.get("art", "app") == "app"), None)
+            if name is None:
+                da = {k.lower() for k in m} | {l["name"].lower() for _, l in zusatzleitungen(m)}
+                name = next(n for n in (f"App{number}{x}" for x in ("", *"abcdefghijklmnopqrstuvwxyz")) if n.lower() not in da)
+                m[name] = {"number": number, "password": new_pw(), "set": time.strftime("%Y-%m-%d %H:%M")}
+                mobile_save(m)
+        return onboarding(name, [to], url)["mail"]
 
     @app.post("/api/phoneapp/mobiles/<name>/password")
     def admin_mobile_password(name):
@@ -1878,7 +1895,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
 
     app.config["PHONEAPP_MOBILE"] = {"mobiles": mobiles, "aendern": aendern, "umnummerieren": umnummerieren, "prefix": MOBILE_PREFIX, "pools": app_pools, "credentials": device_credentials,
                                      "account": mobile_account, "pruefen": geraet_pruefen, "admin_pruefen": admin_pruefen, "notify_held": notify_held, "app_registered": app_registered,
-                                     "notify_event": notify_event, "tischtelefone": tischtelefon_info}
+                                     "notify_event": notify_event, "tischtelefone": tischtelefon_info,
+                                     "app_einrichten": app_einrichten, "server_url": server_url}
 
     if not demo:
         write_flexisip_passwd()

@@ -18,6 +18,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+import adprov
 import portal
 import waehlplan
 from anmeldung import DOK_STAND, PORTS, RE_MAIL, AnmeldungFehler, ad_vollstaendig
@@ -47,6 +48,7 @@ class Veraltet(AnmeldungFehler):
 class Gelesen:
     personen: list[dict]                # {"guid", "mail", "name", "nummer"}
     uebersprungen: list[dict] = field(default_factory=list)     # {"guid", "name", "grund"}
+    prov: set[str] | None = field(default_factory=set)          # GUID der Mitglieder von prov_gruppe, None = Gruppe fehlt im AD
 
 
 @dataclass
@@ -193,6 +195,13 @@ def lesen(w: dict, verbinden=verbinden) -> Gelesen:
             dn = treffer[0]["dn"]
         roh = _suchen(c, w["basis"], person_filter(dn),
                       ["objectGUID", "mail", "displayName", "cn", "userAccountControl", *VERZEICHNIS.values(), w["feld"]], ende)
+        prov = set()
+        if w.get("prov_an") and w.get("prov_gruppe"):
+            from ldap3.utils.conv import escape_filter_chars
+            da = _suchen(c, domaene(w["basis"]),
+                         f"(&(objectClass=group)(distinguishedName={escape_filter_chars(w['prov_gruppe'])}))", ["cn"], ende)
+            prov = {_wert(x, "objectGUID").hex() for x in
+                    _suchen(c, w["basis"], person_filter(w["prov_gruppe"]), ["objectGUID"], ende)} if da else None
     except (LDAPException, OSError) as e:
         raise AdFehler("Das AD antwortet nicht rechtzeitig." if zu_spaet.is_set()
                        else f"Die Verbindung zum AD ist abgebrochen ({type(e).__name__}).") from None
@@ -202,7 +211,9 @@ def lesen(w: dict, verbinden=verbinden) -> Gelesen:
             c.unbind()
         except Exception:  # noqa: BLE001 – Verbindung ist schon weg
             pass
-    return auswerten(roh, w["feld"])
+    g = auswerten(roh, w["feld"])
+    g.prov = prov
+    return g
 
 
 def kennwort_pruefen(w: dict, guid: str, kennwort: str, frist: float = 6, verbinden=verbinden) -> bool:
@@ -282,6 +293,10 @@ def inhaber(users: dict, nr: str, ausser: str) -> str:
     return next((k for k, u in sorted(users.items()) if k != ausser and nr in u.get("numbers", [])), "")
 
 
+def _ohne_anschluss(users: dict) -> int:
+    return sum(1 for u in users.values() if u.get("ad") and not u.get("gesperrt") and not u.get("numbers"))
+
+
 def _von_aussen(d: dict, domains: list[str]) -> set[str]:
     return {k for k, u in d["users"].items() if u.get("numbers") and k.rpartition("@")[2] in domains}
 
@@ -333,7 +348,9 @@ def planen(d: dict, g: Gelesen, daten, domains: list[str]) -> Plan:
             u["name"] = p["name"]
         u["ad"] = {"guid": guid, "nummer": p["nummer"], **{k: p[k] for k in VERZEICHNIS if p.get(k)}}
         if u["zuordnung"] == "ad":
-            will[key] = nummer_finden(p["nummer"], daten)
+            # von adprov.py eingerichtet: behält seinen Anschluss, auch wenn im AD keine Nummer dafür steht
+            will[key] = nummer_finden(p["nummer"], daten) or (
+                next((n for n in u.get("numbers", []) if any(a["nummer"] == n for a in daten.anschluesse)), "") if u.get("prov") else "")
             u["numbers"] = [will[key]] if will[key] else []
         u.setdefault("numbers", [])
         users[key] = u
@@ -369,7 +386,7 @@ def planen(d: dict, g: Gelesen, daten, domains: list[str]) -> Plan:
 
     zahl = {a: sum(z["art"] == a for z in zeilen) for a in ("neu", "geaendert", "umgezogen", "gesperrt", "zurueck")}
     zahl |= {"gelesen": len(g.personen), "uebersprungen": len(g.uebersprungen),
-             "ohne_anschluss": sum(1 for u in users.values() if u.get("ad") and not u.get("gesperrt") and not u["numbers"]),
+             "ohne_anschluss": _ohne_anschluss(users),
              "von_aussen": len(_von_aussen(neu, domains) - _von_aussen(d, domains))}
     reihenfolge = {a: i for i, a in enumerate(("gesperrt", "zurueck", "umgezogen", "neu", "geaendert"))}
     zeilen.sort(key=lambda z: (reihenfolge[z["art"]], z["key"]))
@@ -380,6 +397,8 @@ def planen(d: dict, g: Gelesen, daten, domains: list[str]) -> Plan:
 # ---------------- Ausführen ----------------
 
 class Abgleich:
+    prov = None                         # adprov.Provisionierung, setzt anmeldung.register
+
     def __init__(self, app, einstellungen, daten, lesen=lesen):
         self.app, self.e, self.daten, self.lesen = app, einstellungen, daten, lesen
         self.lauf = threading.Lock()
@@ -389,6 +408,13 @@ class Abgleich:
         f = self.app.config.get("SIP_DOMAINS")
         return d, planen(d, g, self.daten(), f() if f else [])
 
+    def _prov(self, p: Plan, g: Gelesen, w: dict) -> tuple[list[dict], list[str]]:
+        """Automatisch einrichten (adprov.py); gehört zu dem, was die Vorschau zeigt und die Kennung festhält"""
+        zeilen, hinweise = self.prov.planen(p.neu["users"], g, w) if self.prov else ([], [])
+        if zeilen:
+            p.kennung = hashlib.sha256((p.kennung + json.dumps(zeilen, sort_keys=True)).encode()).hexdigest()[:32]
+        return zeilen, hinweise
+
     def _allein(self):
         if not self.lauf.acquire(blocking=False):
             raise Veraltet("Ein Abgleich läuft gerade.")
@@ -396,23 +422,31 @@ class Abgleich:
     def vorschau(self) -> dict:
         self._allein()
         try:
-            _, p = self._plan(self.lesen(self.e.ad_werte()))
+            w = self.e.ad_werte()
+            g = self.lesen(w)
+            _, p = self._plan(g)
+            prov, hinweise = self._prov(p, g, w)
         finally:
             self.lauf.release()
-        return {"zeilen": p.zeilen, "hinweise": p.hinweise, "zahlen": p.zahlen, "massensperre": p.massensperre,
-                "kennung": p.kennung}
+        domains = (self.app.config.get("SIP_DOMAINS") or list)()
+        p.zahlen["von_aussen"] += sum(1 for z in prov if z["art"] == "neu" and z["key"].rpartition("@")[2] in domains)
+        return {"zeilen": p.zeilen, "hinweise": p.hinweise + hinweise, "zahlen": p.zahlen, "massensperre": p.massensperre,
+                "kennung": p.kennung, "einrichten": [z for z in prov if z["art"] != "da"]}
 
-    def ausfuehren(self, kennung: str = "") -> dict:
-        """Abgleichen. Mit Kennung: genau das aus der Vorschau übernehmen, sonst Veraltet."""
+    def ausfuehren(self, kennung: str = "", url: str = "") -> dict:
+        """Abgleichen. Mit Kennung: genau das aus der Vorschau übernehmen, sonst Veraltet. url: Adresse von Telrise für die
+        QR-Codes, gemerkt für die selbsttätigen Läufe"""
         if not self.e.ad()["an"]:
             raise AnmeldungFehler("Der Abgleich mit dem AD ist ausgeschaltet.")
         if not kennung and not self.e.ad()["frei"]:
             raise AnmeldungFehler("Bitte zuerst die Vorschau ansehen und übernehmen.")
         self._allein()
         try:
-            g = self.lesen(self.e.ad_werte())
+            w = self.e.ad_werte()
+            g = self.lesen(w)
             with portal.LOCK:
                 d, p = self._plan(g)
+                prov, hinweise = self._prov(p, g, w)
                 if kennung and kennung != p.kennung:
                     raise Veraltet("Seit der Vorschau hat sich etwas geändert. Bitte die Vorschau neu laden.")
                 if p.massensperre and not kennung:
@@ -421,8 +455,17 @@ class Abgleich:
                 if p.neu != d:
                     portal.speichern(self.app, self.e.db, p.neu)
             if kennung:
-                self.e.ad_frei_setzen()
-            stand = {"ts": int(time.time()), "ok": True, "fehler": "", "zahlen": p.zahlen, "hinweise": p.hinweise[:200]}
+                self.e.ad_frei_setzen(url)
+                w = self.e.ad_werte()
+            if any(z["art"] != "da" for z in prov) and w["prov_frei"] != w["prov_gruppe"]:
+                hinweise += ["Automatisch einrichten wartet: Bitte die Vorschau ansehen und übernehmen."]
+            elif not kennung and (n := sum(z["art"] in ("neu", "app") for z in prov)) > adprov.MASSE:
+                hinweise += [f"Automatisch einrichten angehalten: {n} Benutzer auf einmal. Bitte in der Vorschau prüfen und dort übernehmen."]
+            elif prov and w["prov_frei"] == w["prov_gruppe"]:
+                zahlen, mehr = self.prov.ausfuehren(prov, p.neu["users"], w)
+                p.zahlen |= {**zahlen, "ohne_anschluss": _ohne_anschluss(portal.laden(self.e.db)["users"])}
+                hinweise += mehr
+            stand = {"ts": int(time.time()), "ok": True, "fehler": "", "zahlen": p.zahlen, "hinweise": (hinweise + p.hinweise)[:200]}
             self.e.db.put(DOK_STAND, stand)
             print("AD-Abgleich: " + ", ".join(f"{v} {k}" for k, v in p.zahlen.items()), flush=True)
             return {"stand": stand}

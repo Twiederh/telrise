@@ -33,7 +33,7 @@ and is configured entirely through the web interface, in English or German.
 - **Cisco desk phones** (88xx, 69xx, ATA): provisioning over TFTP/HTTP, firmware, language, templates, softkeys, BLF keys,
   line status, TLS and SRTP.
 - **Jitsi rooms** via Jigasi.
-- **Users from Active Directory**, sign-in with AD password, Windows sign-in without a password (Kerberos, [guide](docs/windows-anmeldung.en.md) for Windows Server and Samba) or Pocket ID (OIDC), second factor for administration from outside.
+- **Users from Active Directory**, optionally with an extension, softphone and QR code by email set up automatically for the members of an AD group, sign-in with AD password, Windows sign-in without a password (Kerberos, [guide](docs/windows-anmeldung.en.md) for Windows Server and Samba) or Pocket ID (OIDC), second factor for administration from outside.
 - **Redundancy** with a second server, **SIP trace** in the browser, **fail2ban** for SIP and web.
 - **MCP server:** AI assistants such as Claude can query or change the phone system with a key of their own (Settings tab).
 

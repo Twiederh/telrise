@@ -2118,10 +2118,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         if an.lampe:
             an.lampe.alle()
 
-    def geaendert(**mehr):
+    def nachziehen() -> None:
         schreiben()
         if vm_ansagen.stimme(an.db):
             an.vm_ansagen.anstossen()          # Name oder Postfach geändert: Begrüßung neu
+    app.config["ANLAGE_GEAENDERT"] = nachziehen
+
+    def geaendert(**mehr):
+        nachziehen()
         return jsonify(ok=True, warnung=an.meldung, **mehr)
 
     ARTEN = ("standort", "anschluss", "gruppe", "leitung", "rufnummer", "menue", "konferenz", "fax")

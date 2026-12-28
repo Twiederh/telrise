@@ -652,6 +652,10 @@
  ],
  "seither": [
   {
+   "de": "Benutzer aus dem Active Directory automatisch einrichten: Mitglieder einer ausgewählten AD-Gruppe bekommen einen Anschluss, ein Telrise Softphone und eine Mail mit dem QR-Code. Eine Vorschau zeigt vorher, wer an die Reihe kommt (Tab Anmeldung). Mit einem echten Active Directory noch nicht getestet.",
+   "en": "Set up users from Active Directory automatically: members of a selected AD group get an extension, a Telrise Softphone and an email with the QR code. A preview shows who is next before anything is sent (Sign-in tab). Not yet tested with a real Active Directory."
+  },
+  {
    "de": "Windows-Anmeldung: Wer an einem PC der Domäne angemeldet ist, kommt ohne Kennwort in die Weboberfläche (Kerberos). Einzurichten im Tab Anmeldung, dort stehen auch die Befehle für Samba und Windows Server. Mit Samba-AD im Einsatz bestätigt, mit Windows Server noch nicht getestet.",
    "en": "Windows sign-in: anyone signed in to a PC in the domain gets into the web interface without a password (Kerberos). Set it up on the Sign-in tab, which also lists the commands for Samba and Windows Server. Confirmed in use with Samba AD, not yet tested with Windows Server."
   },

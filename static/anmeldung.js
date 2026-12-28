@@ -7,6 +7,7 @@
   if (!kOidc || !kAd) return;
   window.tabZeigen("tab-anmeldung");
   let O = null, A = null, J = null, W = null, V = null, geladen = false;       // V: angezeigte Vorschau
+  let G = null;                                           // Gruppen im AD für die Auswahl
   const ART = { neu: ["ok", "neu"], zurueck: ["ok", "wieder da"], umgezogen: ["warn", "neue E-Mail-Adresse"],
                 geaendert: ["neutral", "geändert"], gesperrt: ["bad", "wird gesperrt"] };
   const zeit = (t) => new Date(t * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
@@ -43,7 +44,8 @@
     if (!s.ts) return '<span class="muted">noch kein Abgleich</span>';
     const z = s.zahlen || {};
     return `${s.ok ? badge("ok", "in Ordnung") : badge("bad", "fehlgeschlagen")} ${zeit(s.ts)}
-      ${s.ok ? `<div class="muted">${z.gelesen || 0} Benutzer gelesen, ${z.neu || 0} neu, ${z.gesperrt || 0} gesperrt, ${z.ohne_anschluss || 0} ohne passenden Anschluss</div>`
+      ${s.ok ? `<div class="muted">${z.gelesen || 0} Benutzer gelesen, ${z.neu || 0} neu, ${z.gesperrt || 0} gesperrt, ${z.ohne_anschluss || 0} ohne passenden Anschluss</div>
+          ${z.eingerichtet || z.mails ? `<div class="muted">${z.eingerichtet} automatisch eingerichtet, ${z.mails} Mails mit QR-Code verschickt</div>` : ""}`
              : `<div class="msg bad">${esc(s.fehler)}</div>`}
       ${(s.hinweise || []).length ? `<details><summary>${s.hinweise.length} Hinweise</summary>${s.hinweise.map(h => `<div>${esc(h)}</div>`).join("")}</details>` : ""}`;
   }
@@ -67,6 +69,19 @@
         <div class="row">${feld("basis", "Suchbasis", A.basis, 'class="mono" placeholder="OU=Benutzer,DC=example,DC=com"')}
           ${feld("gruppe", "Nur Mitglieder der Gruppe", A.gruppe, 'placeholder="alle Benutzer unter der Suchbasis"')}</div>
         <div class="row">${wahl("feld", "Telefonnummer steht im Feld", [["telephoneNumber", "telephoneNumber (Rufnummer)"], ["ipPhone", "ipPhone (IP-Telefon)"]], A.feld)}<div></div></div>
+        <label class="check"><input type="checkbox" name="prov_an" ${A.prov_an ? "checked" : ""}> Benutzer automatisch einrichten</label>
+        <div class="hint">Mitglieder der ausgewählten Gruppe bekommen einen Anschluss, ein Telrise Softphone und eine Mail mit dem QR-Code, jeder
+          nur einmal. Zum Ausprobieren mit einer kleinen Testgruppe anfangen und später weitere Mitglieder aufnehmen oder eine größere Gruppe
+          wählen. Nach jeder Änderung der Gruppe wartet Telrise, bis Sie die Vorschau übernommen haben.</div>
+        <div class="row"><div><label>Gruppe für die Einrichtung</label><select name="prov_gruppe"></select>
+            <div class="hint" id="ad-gruppen-info" hidden></div></div>
+          <div><label>Gruppen im AD</label><button type="button" data-a="ad-gruppen">Liste neu laden</button></div></div>
+        <div class="row">${feld("prov_von", "Interne Nummern von", A.prov_von, 'class="mono" inputmode="numeric" maxlength="5" placeholder="200"')}
+          ${feld("prov_bis", "Interne Nummern bis", A.prov_bis, 'class="mono" inputmode="numeric" maxlength="5" placeholder="299"')}
+          ${wahl("prov_standort", "Standort", A.standorte.map(s => [String(s.id), esc(s.name)]), String(A.prov_standort || (A.standorte[0] || {}).id))}</div>
+        <div class="hint">Steht im AD eine freie Rufnummer, die bei einer Leitung eingetragen ist, bekommt der Anschluss sie, und die interne Nummer
+          ergibt sich aus ihr. Eine freie interne Nummer im AD gilt ebenfalls. Alle anderen bekommen die nächste freie Nummer aus dem Bereich,
+          ohne eigene Rufnummer. Ohne Bereich werden sie ausgelassen und in den Hinweisen genannt.</div>
         <label class="check"><input type="checkbox" name="anmelden" ${A.anmelden ? "checked" : ""}> Anmeldung mit dem AD-Kennwort einschalten</label>
         <div class="hint">Benutzer melden sich mit ihrem Windows-Benutzernamen und Kennwort an. Das geht nur aus dem eigenen Netz und nur über
           HTTPS. Nach drei falschen Kennwörtern fragt Telrise das AD 30 Minuten lang nicht mehr, damit es das Konto nicht sperrt.</div>
@@ -88,7 +103,26 @@
           ${A.an && A.frei ? '<button type="button" data-a="ad-abgleich">Jetzt abgleichen</button>' : ""}</div>
         <div class="msg"></div></form>
       <p><b>Letzter Abgleich:</b> ${stand()}</p></div><div id="ad-vorschau"></div>`;
+    gruppenZeigen();
     vorschauZeigen();
+  }
+
+  // Auswahl der Gruppe; bis die Liste da ist, steht nur die gespeicherte darin
+  function gruppenZeigen() {
+    const s = kAd.querySelector("[name=prov_gruppe]"), ist = s.options.length ? s.value : A.prov_gruppe, liste = G || [];
+    const kurz = (dn) => dn.split(/(?<!\\),/)[0].replace(/^CN=/i, "");
+    s.innerHTML = `<option value="">– bitte auswählen –</option>`
+      + (ist && !liste.some(g => g.dn === ist) ? `<option value="${esc(ist)}" translate="no">${esc(kurz(ist))}</option>` : "")
+      + liste.map(g => `<option value="${esc(g.dn)}" translate="no">${esc(g.name)}${g.ort ? ` (${esc(g.ort)})` : ""}</option>`).join("");
+    s.value = ist;
+  }
+
+  async function gruppenLaden() {
+    const info = (t) => { const el = document.getElementById("ad-gruppen-info"); if (el) { el.textContent = t; el.hidden = !t; } };
+    info("Die Gruppen werden gelesen …");
+    const j = await senden("ad/gruppen", "POST", werte(kAd.querySelector("form")));
+    if (j.ok) { G = j.gruppen; gruppenZeigen(); }
+    info(!j.ok ? j.error || "Fehler" : A.prov_gruppe && !G.some(g => g.dn === A.prov_gruppe) ? "Die gespeicherte Gruppe gibt es im AD nicht mehr." : "");
   }
 
   // Kerberos (Server: windows_anmeldung.py)
@@ -172,6 +206,11 @@ samba-tool domain exportkeytab telrise.keytab --principal=HTTP/${n}`)}
           <td class="mono">${esc(r.nummer) || '<span class="muted">keine</span>'}</td>
           <td class="mono">${esc(r.anschluss) || '<span class="muted">keiner</span>'}${r.hand ? ' <span class="muted">von Hand</span>' : ""}</td></tr>`).join("")}</tbody></table>`
         : '<div class="empty">Keine Änderungen.</div>'}
+      ${V.einrichten.length ? `<div class="body"><b>Automatisch einrichten</b>: ${V.einrichten.length} Benutzer bekommen beim Übernehmen eine Mail mit dem QR-Code.</div>
+        <table><thead><tr><th>Benutzer</th><th>Einrichten</th><th>Interne Nummer</th><th>Rufnummer</th></tr></thead><tbody>
+        ${V.einrichten.map(r => `<tr><td>${esc(r.name)}<br><span class="muted mono" style="font-size:12px">${esc(r.key)}</span></td>
+          <td>${{ neu: "Anschluss, Softphone und Mail", app: "Softphone und Mail", mail: "Mail noch einmal" }[r.art]}</td>
+          <td class="mono">${esc(r.nummer)}</td><td class="mono">${esc(r.rufnummer) || '<span class="muted">keine</span>'}</td></tr>`).join("")}</tbody></table>` : ""}
       <div class="body"><div class="actions">${A.an ? `<button class="primary" data-a="ad-uebernehmen">Übernehmen</button>`
           : '<span class="muted">Zum Übernehmen den Abgleich einschalten.</span>'}
         <button data-a="ad-verwerfen">Schließen</button></div><div class="msg"></div></div>`;
@@ -188,6 +227,7 @@ samba-tool domain exportkeytab telrise.keytab --principal=HTTP/${n}`)}
     O = o; A = a; J = jb; W = w;
     kAd.hidden = false;
     oidcZeigen(); adZeigen(); jabberZeigen(); windowsZeigen();
+    if (A.kennwort_gesetzt && A.server.length && A.basis) gruppenLaden();
   }
 
   function werte(f) {
@@ -208,6 +248,7 @@ samba-tool domain exportkeytab telrise.keytab --principal=HTTP/${n}`)}
     const j = await senden("ad", "PUT", werte(kAd.querySelector("form")));
     if (!j.ok) { meldung(kAd, false, j.error || "Fehler"); return false; }
     A = j; V = null; adZeigen();
+    if (!G && A.kennwort_gesetzt && A.server.length && A.basis) gruppenLaden();
     const w = await api("/api/anmeldung/windows");       // hängt an der Anmeldung mit dem AD-Kennwort und der Suchbasis
     if (w.ok && !kWin.contains(document.activeElement)) { W = w; windowsZeigen(); }
     return true;
@@ -234,7 +275,8 @@ samba-tool domain exportkeytab telrise.keytab --principal=HTTP/${n}`)}
   kAd.addEventListener("submit", async (e) => {
     e.preventDefault();
     await mit(e.submitter || kAd.querySelector("[type=submit]"), async () => {
-      if (await adSpeichern()) meldung(kAd, true, A.an && !A.frei ? "Gespeichert. Der Abgleich beginnt, wenn die Vorschau übernommen ist." : "Gespeichert.");
+      if (await adSpeichern()) meldung(kAd, true, A.an && !A.frei ? "Gespeichert. Der Abgleich beginnt, wenn die Vorschau übernommen ist."
+        : A.prov_an && A.prov_frei !== A.prov_gruppe ? "Gespeichert. Das Einrichten beginnt, wenn die Vorschau übernommen ist." : "Gespeichert.");
     });
   });
   kWin.addEventListener("submit", async (e) => {
@@ -276,6 +318,8 @@ samba-tool domain exportkeytab telrise.keytab --principal=HTTP/${n}`)}
       if (a === "ad-testen") {
         const j = await senden("ad/pruefen", "POST", werte(kAd.querySelector("form")));
         meldung(kAd, !!j.ok, j.ok ? j.text + (j.admins == null ? "" : ` Administratoren: ${j.admins}.`) : j.error || "Fehler");
+      } else if (a === "ad-gruppen") {
+        await gruppenLaden();
       } else if (a === "ad-vorschau") {
         if (!await adSpeichern()) return;
         meldung(kAd, true, "Gespeichert. Die Vorschau wird gelesen …");
@@ -288,6 +332,7 @@ samba-tool domain exportkeytab telrise.keytab --principal=HTTP/${n}`)}
         meldung(kAd, !!j.ok, j.ok ? "Abgeglichen." : j.error || "Fehler");
       } else if (a === "ad-uebernehmen") {
         if (V.zahlen.gesperrt && !confirm(`${V.zahlen.gesperrt} Benutzer werden gesperrt. Übernehmen?`)) return;
+        if (V.einrichten.length && !confirm(`${V.einrichten.length} Benutzer bekommen jetzt eine Mail mit dem QR-Code. Übernehmen?`)) return;
         const j = await uebernehmen(V.kennung);
         if (j.ok) meldung(kAd, true, "Übernommen.");
         else showMsg(document.querySelector("#ad-vorschau .actions + .msg"), false, j.error || "Fehler");

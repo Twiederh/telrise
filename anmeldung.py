@@ -29,7 +29,9 @@ BASE = Path(__file__).resolve().parent
 DOK_OIDC, DOK_AD, DOK_STAND = "anmeldung-oidc", "anmeldung-ad", "anmeldung-ad-stand"
 OIDC_STANDARD = {"an": False, "issuer": "", "client_id": "", "label": "Pocket ID", "admin_gruppe": "telrise-admins", "gruppe": ""}
 AD_STANDARD = {"an": False, "server": [], "tls": "ldaps", "ca": "", "konto": "", "basis": "", "gruppe": "",
-               "feld": "telephoneNumber", "anmelden": False, "admin_gruppen": []}
+               "feld": "telephoneNumber", "anmelden": False, "admin_gruppen": [],
+               # automatisch einrichten (adprov.py): Gruppe als DN, Bereich der internen Nummern, Standort (leer = erster)
+               "prov_an": False, "prov_gruppe": "", "prov_von": "", "prov_bis": "", "prov_standort": ""}
 FELDER = ("telephoneNumber", "ipPhone")
 PORTS = {"ldaps": 636, "starttls": 389}
 TAKT = 3600                             # Abstand der selbsttätigen Abgleiche in Sekunden
@@ -119,7 +121,8 @@ class Einstellungen:
     def ad(self) -> dict:
         roh = self.db.get(DOK_AD, {})
         return {**AD_STANDARD, **{k: roh[k] for k in AD_STANDARD if k in roh},
-                "frei": bool(roh.get("frei")), "kennwort_gesetzt": bool(roh.get("kennwort"))}
+                "frei": bool(roh.get("frei")), "prov_frei": roh.get("prov_frei", ""), "prov_url": roh.get("prov_url", ""),
+                "kennwort_gesetzt": bool(roh.get("kennwort"))}
 
     def ad_kennwort(self) -> str:
         return self._auf(DOK_AD, "kennwort")
@@ -145,7 +148,8 @@ class Einstellungen:
             return {**alt, "kennwort": self.ad_kennwort()}
         neu = {"an": b.get("an") is True, "server": _server(b.get("server")), "tls": b.get("tls") or "ldaps",
                "ca": _ca(b.get("ca")), "konto": _text(b, "konto", "Lesekonto"), "basis": _text(b, "basis", "Suchbasis"),
-               "gruppe": _text(b, "gruppe", "Gruppe"), "feld": b.get("feld") or FELDER[0], "frei": alt["frei"]}
+               "gruppe": _text(b, "gruppe", "Gruppe"), "feld": b.get("feld") or FELDER[0], "frei": alt["frei"],
+               "prov_frei": alt["prov_frei"], "prov_url": alt["prov_url"], **_prov(b)}
         import ad_anmeldung
         neu["anmelden"], neu["admin_gruppen"] = b.get("anmelden") is True, ad_anmeldung.gruppen(b.get("admin_gruppen"))
         if neu["tls"] not in PORTS:
@@ -166,21 +170,31 @@ class Einstellungen:
             ad_vollstaendig(w)
         elif w["anmelden"]:
             raise AnmeldungFehler("Für die Anmeldung mit dem AD-Kennwort bitte auch den Abgleich einschalten.")
+        if w["prov_an"]:
+            if not w["an"]:
+                raise AnmeldungFehler("Automatisch einrichten geht nur mit eingeschaltetem Abgleich.")
+            if not (os.environ.get("VM_SMTP_HOST", "").strip() and os.environ.get("VM_SMTP_USER", "").strip()):
+                raise AnmeldungFehler("Der QR-Code kommt per Mail: Bitte zuerst den E-Mail-Versand im Tab Einstellungen einrichten.")
         with _SCHREIBEN:
             alt = self.db.get(DOK_AD, {})
             neu = {k: w[k] for k in AD_STANDARD}
             neu["frei"] = bool(alt.get("frei"))
+            if w["prov_an"] and alt.get("prov_frei") == w["prov_gruppe"]:      # neue Gruppe: erst wieder die Vorschau übernehmen
+                neu |= {k: alt[k] for k in ("prov_frei", "prov_url") if k in alt}
             if w["kennwort"]:
                 neu["kennwort"] = self._zu(w["kennwort"])
             elif alt.get("kennwort"):           # nicht lesbar (Schlüssel fehlt): stehen lassen
                 neu["kennwort"] = alt["kennwort"]
             self.db.put(DOK_AD, neu)
 
-    def ad_frei_setzen(self) -> None:
+    def ad_frei_setzen(self, url: str = "") -> None:
         with _SCHREIBEN:
             d = self.db.get(DOK_AD, {})
-            if not d.get("frei"):
-                self.db.put(DOK_AD, {**d, "frei": True})
+            neu = {**d, "frei": True}
+            if d.get("prov_an"):
+                neu |= {"prov_frei": d.get("prov_gruppe", ""), "prov_url": url}
+            if neu != d:
+                self.db.put(DOK_AD, neu)
 
     # ---------------- Wer darf hinein ----------------
 
@@ -247,6 +261,20 @@ def _ca(v) -> str:
     return v + "\n"
 
 
+def _prov(b: dict) -> dict:
+    """Felder „Automatisch einrichten“ aus dem Formular"""
+    p = {"prov_an": b.get("prov_an") is True, "prov_gruppe": _text(b, "prov_gruppe", "Gruppe", 1000),
+         "prov_von": _text(b, "prov_von", "Interne Nummern", 5), "prov_bis": _text(b, "prov_bis", "Interne Nummern", 5),
+         "prov_standort": _text(b, "prov_standort", "Standort", 9)}
+    von, bis = p["prov_von"], p["prov_bis"]
+    if (von or bis) and not (re.fullmatch(r"[1-9][0-9]{1,4}", von) and re.fullmatch(r"[1-9][0-9]{1,4}", bis)
+                             and len(von) == len(bis) and von <= bis):
+        raise AnmeldungFehler("Interne Nummern: von und bis mit je 2 bis 5 Ziffern, gleich lang, zum Beispiel 200 bis 299.")
+    if p["prov_an"] and "=" not in p["prov_gruppe"]:
+        raise AnmeldungFehler("Automatisch einrichten: Bitte die Gruppe auswählen.")
+    return p
+
+
 def ad_vollstaendig(w: dict) -> None:
     fehlt = [n for k, n in (("server", "Server"), ("konto", "Lesekonto"), ("kennwort", "Kennwort"), ("basis", "Suchbasis"))
              if not w[k]]
@@ -279,12 +307,14 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
     if not (app.config.get("AUTH") or {}).get("einmal"):
         return
     import ad_anmeldung
+    import adprov
     import adsync
     import portal
     import windows_anmeldung
     e = Einstellungen(cfgdir)
     ad = ad_anmeldung.AdAnmeldung(e)
     abgleich = adsync.Abgleich(app, e, an.daten)
+    abgleich.prov = adprov.Provisionierung(app, an, e)
     windows_anmeldung.register(app, windows_anmeldung.WindowsAnmeldung(e, ad))
     app.config["ANMELDUNG"] = e
 
@@ -332,6 +362,7 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
     def ad_antwort():
         a = e.db.get(ad_anmeldung.DOK_ADMINS, {})
         return jsonify(ok=True, **e.ad(), stand=e.db.get(DOK_STAND, {}),
+                       standorte=[{"id": s["id"], "name": s["name"]} for s in an.daten().standorte if s["art"] != "rand"],
                        admins={"anzahl": len(a.get("guids") or []), "ts": a.get("ts", 0), "fehler": a.get("fehler", "")})
 
     @app.get("/api/anmeldung/ad")
@@ -356,13 +387,20 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
                                      f"{sum(1 for p in g.personen if p['nummer'])} davon mit Telefonnummer, "
                                      f"{len(g.uebersprungen)} übersprungen.")
 
+    @app.post("/api/anmeldung/ad/gruppen")
+    def anmeldung_ad_gruppen():
+        """Gruppen für die Auswahl, mit den Werten des Formulars (auch vor dem Speichern)"""
+        w = e.ad_werte({**b(), "prov_an": False})
+        ad_vollstaendig(w)
+        return jsonify(ok=True, gruppen=ad_anmeldung.gruppen_lesen(w))
+
     @app.post("/api/anmeldung/ad/vorschau")
     def anmeldung_ad_vorschau():
         return jsonify(ok=True, **abgleich.vorschau())
 
     @app.post("/api/anmeldung/ad/abgleich")
     def anmeldung_ad_abgleich():
-        r = abgleich.ausfuehren(str(b().get("kennung") or ""))
+        r = abgleich.ausfuehren(str(b().get("kennung") or ""), app.config["PHONEAPP_MOBILE"]["server_url"]())
         if ad.entscheidet():
             ad.admins_holen()
         return jsonify(ok=True, **r)
