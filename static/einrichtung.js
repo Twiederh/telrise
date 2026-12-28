@@ -397,12 +397,15 @@ async function api(path, opts = {}) {
     if (!aktuell(g)) return;
     if (!D.ok) { el.innerHTML = `<div class="msg bad">${esc(D.error || "Fehler")}</div>`; return; }
     const ort = D.standorte[0], mitLeitung = D.leitungen.length > 0;
+    const an = D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]);
     // Benutzer aus dem AD (Schritt davor) lassen sich auswählen statt eintippen
     const ausAd = (U.ok ? U.users || [] : []).filter(u => u.ad && !u.gesperrt).sort((a, b) => (a.name || a.key).localeCompare(b.name || b.key));
     const person = (u) => [u.key, `${u.name || u.key} (${(u.numbers || []).join(", ") || u.ad_nummer || u.key})`];
+    // Wem welcher Anschluss gehört; zuordnen lassen sich hier nur die übrigen (mehrere Benutzer je Anschluss: Tab Benutzer)
+    const belegt = (U.ok ? U.users || [] : []).flatMap(u => (u.numbers || []).filter(n => an.some(x => x[0] === n)).map(n => [n, u]));
+    const frei = an.filter(x => !belegt.some(b => b[0] === x[0]));
     const muster = D.kurz_muster || (D.anschluesse.length ? "" : "XXX");
     const ohneNummer = ausAd.filter(u => !(u.numbers || []).length);
-    const an = D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]);
     el.innerHTML = `
       <h3>Erster Anschluss</h3>
       <div class="hint">Ein Anschluss ist eine Nummer, unter der Telefon und App erreichbar sind, zum Beispiel 21.</div>
@@ -429,12 +432,14 @@ async function api(path, opts = {}) {
           <div class="actions"><button type="submit">Speichern</button></div><div class="msg"></div></form>` : ""}
       <h3>Benutzer</h3>
       <div class="hint">Der Benutzer bekommt den QR-Code zum Einrichten der App per Mail, wenn dafür ein Mailserver eingerichtet ist.</div>
+      ${belegt.length ? `<div id="liste-benutzer"></div>` : ""}
+      ${!an.length ? `<div class="hint">Legen Sie zuerst oben einen Anschluss an.</div>` : !frei.length ? `<div class="hint">Jeder Anschluss hat einen Benutzer.</div>` : `
       <form id="f-benutzer" autocomplete="off">
-        ${ausAd.length ? `<div class="row">${auswahl("person", "Benutzer", [...ausAd.map(person), ["", "– anderer, mit E-Mail-Adresse –"]], (ohneNummer[0] || ausAd[0]).key)}<div></div></div>` : ""}
-        <div class="row"><div id="teil-email"><label>E-Mail-Adresse</label><input name="email" type="email" placeholder="name@example.de"></div>
-        ${auswahl("nummer", "Nummer", an)}</div>
-        <div class="actions"><button type="submit" class="primary" ${an.length ? "" : "disabled"}>${ausAd.length ? "Nummer zuordnen" : "Benutzer anlegen"}</button></div><div class="msg"></div></form>`;
-    const fa = $("#f-anschluss", el).elements, fb = $("#f-benutzer", el).elements;
+        <div class="row">${auswahl("nummer", "Anschluss ohne Benutzer", frei)}
+        ${ausAd.length ? auswahl("person", "Gehört", [["", "– bitte wählen –"], ...ausAd.map(person), ["@", "– anderer, mit E-Mail-Adresse –"]], "") : "<div></div>"}</div>
+        <div class="row" id="teil-email"><div><label>E-Mail-Adresse</label><input name="email" type="email" placeholder="name@example.de"></div><div></div></div>
+        <div class="actions"><button type="submit" class="primary">Zuordnen</button></div><div class="msg"></div></form>`}`;
+    const fa = $("#f-anschluss", el).elements, fb = $("#f-benutzer", el) ? $("#f-benutzer", el).elements : null;
     // Interne Nummer aus der Rufnummer wie kurznummer.aus_muster; selbst Getipptes bleibt stehen
     let selbst = false;
     const internVorschlagen = () => {
@@ -456,9 +461,11 @@ async function api(path, opts = {}) {
       fa.nummer.value = selbst ? nr : "";
       internVorschlagen();
     });
-    const emailZeigen = () => { const von_hand = !fb.person || !fb.person.value; $("#teil-email", el).hidden = !von_hand; fb.email.required = von_hand; };
-    if (fb.person) fb.person.addEventListener("change", emailZeigen);
-    emailZeigen();
+    if (fb) {
+      const emailZeigen = () => { const von_hand = !fb.person || fb.person.value === "@"; $("#teil-email", el).hidden = !von_hand; fb.email.required = von_hand; };
+      if (fb.person) { fb.person.required = true; fb.person.addEventListener("change", emailZeigen); }
+      emailZeigen();
+    }
     const zuordnen = async (key, nummer) => {
       const L = await api("/api/users");              // vorhandene Nummern und SIP-Domain des Benutzers behalten
       if (!L.ok) return L;
@@ -487,6 +494,19 @@ async function api(path, opts = {}) {
     };
     liste($("#liste-an", el), D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]), "anschluss");
     liste($("#liste-ruf", el), D.rufnummern.map(r => [r.e164, `${r.e164} → ${r.ziel}`]), "rufnummer");
+    const lb = $("#liste-benutzer", el);
+    if (lb) for (const [nr, u] of belegt) {
+      const z = document.createElement("div");
+      z.style.padding = "2px 0";
+      z.innerHTML = `<span></span> <button type="button" class="small">Lösen</button> <span class="msg" style="display:inline"></span>`;
+      z.firstElementChild.textContent = `${nr} → ${u.name || u.key}`;
+      z.querySelector("button").addEventListener("click", async () => {
+        const r = await senden(`/api/users/${encodeURIComponent(u.key)}`, "PUT", { numbers: u.numbers.filter(n => n !== nr), sip_domain: u.sip_domain || "" });
+        if (!r.ok) { meldung(z.querySelector(".msg"), false, r.error || "Fehler"); return; }
+        await weiter();
+      });
+      lb.appendChild(z);
+    }
     const absenden = (form, tun) => $(form, el) && $(form, el).addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = e.target, m = $(".msg", f);
@@ -511,7 +531,7 @@ async function api(path, opts = {}) {
       { neu: true, leitung: f.elements.leitung.value, ziel: f.elements.ziel.value }));
     absenden("#f-notruf", f => senden(`/api/anlage/standort/${encodeURIComponent(ort.id)}`, "PUT",
       { name: ort.name, vorwahl: ort.vorwahl || "", notruf_leitung: f.elements.notruf.value || null }));
-    absenden("#f-benutzer", f => zuordnen((f.elements.person && f.elements.person.value) || f.elements.email.value.trim().toLowerCase(), f.elements.nummer.value));
+    absenden("#f-benutzer", f => zuordnen(f.elements.person && f.elements.person.value !== "@" ? f.elements.person.value : f.elements.email.value.trim().toLowerCase(), f.elements.nummer.value));
   }
 
   // ---------- 5. Module ----------
