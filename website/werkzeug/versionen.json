@@ -1,5 +1,5 @@
 {
- "stand": "7874987",
+ "stand": "80b711b",
  "einreichungen": [
   {
    "app": {
@@ -730,6 +730,10 @@
   {
    "de": "Einrichtungsassistent: Er fragt zuerst, ob es der erste Server ist. Beim zweiten trägt man nur noch den Schlüssel vom ersten Server ein, alles andere kommt von dort.",
    "en": "Setup wizard: it first asks whether this is the first server. On the second one you only enter the key from the first server; everything else comes from there."
+  },
+  {
+   "de": "Behoben: Im Einrichtungsassistenten blieb „Weiter“ im Schritt E-Mail gesperrt, wenn der Browser die Rückfrage zum Neustart unterdrückte. Der Schritt speichert jetzt ohne diese Rückfrage.",
+   "en": "Fixed: in the setup wizard, “Next” stayed disabled in the email step if the browser suppressed the restart confirmation. The step now saves without that prompt."
   }
  ]
 }
