@@ -1,7 +1,7 @@
-// Tab „Türöffner“ (nur ohne CME): Türklingeln und ihr Schalter in Home Assistant. Server: tuer.py.
+// Tab des Plugins Türöffner: Türklingeln und ihr Schalter in Home Assistant. Server: ../__init__.py.
 // Helfer aus anlage.js (esc, api, badge, showMsg). Lädt erst beim Öffnen.
 (() => {
-  const karte = document.getElementById("tuer-card");
+  const karte = document.getElementById("plugin-tuer-card");
   if (!karte) return;
   const SEITE = [["ohne_video", "an Telefonen ohne Video"], ["alle", "an allen Cisco 88xx (verdeckt das Video)"], ["nie", "nie"]];
   let D = null, T = [], E = [];
@@ -50,16 +50,16 @@
   const uebernehmen = (r) => { D = r; T = r.tueren.map(t => ({ ...t })); malen(); };
 
   async function laden() {
-    if (location.hash !== "#tuer" || D) return;
+    if (location.hash !== "#plugin-tuer" || D) return;
     karte.innerHTML = '<h2>Türöffner</h2><div class="body">Lädt …</div>';
-    const r = await api("/api/tuer");
+    const r = await api("/api/plugin/tuer/");
     if (!r.ok) { karte.innerHTML = `<h2>Türöffner</h2><div class="body"><span class="bad-text">${esc(r.error || "Fehler beim Laden")}</span></div>`; return; }
     uebernehmen(r);
     entitaeten();
   }
   async function entitaeten() {
     if (!D.ha_token) return;
-    const r = await api("/api/tuer/entitaeten"), dl = document.getElementById("tuer-ha");
+    const r = await api("/api/plugin/tuer/entitaeten"), dl = document.getElementById("tuer-ha");
     if (!r.ok) { showMsg(karte.querySelector("form .msg"), false, r.error || "Home Assistant antwortet nicht."); return; }
     E = r.entitaeten;
     if (dl) dl.innerHTML = E.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
@@ -84,7 +84,7 @@
     merken();
     knopf.disabled = true;
     try {
-      const r = await api("/api/tuer", { method: "PUT", body: JSON.stringify({ tueren: T, ha_url: f.ha_url.value, ha_token: f.ha_token.value }) });
+      const r = await api("/api/plugin/tuer/", { method: "PUT", body: JSON.stringify({ tueren: T, ha_url: f.ha_url.value, ha_token: f.ha_token.value }) });
       if (!r.ok) { showMsg(f.querySelector(".msg"), false, r.error || "Fehler"); return; }
       uebernehmen(r);
       showMsg(karte.querySelector("form .msg"), true, "Gespeichert.");

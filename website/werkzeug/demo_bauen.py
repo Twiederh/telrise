@@ -293,6 +293,12 @@ def neue_funktionen(d: dict) -> None:
                                                           "pocket_id": True, "chat_modul": True}}
 
     kalender(d)
+    if "/api/tuer" in d:        # Mitschnitt aus der Zeit, bevor der Türöffner ein Plugin war
+        d["/api/plugin/tuer/"] = d.pop("/api/tuer")
+    m = json.loads((REPO / "plugins" / "tuer" / "plugin.json").read_text())
+    d["/api/plugins"] = {"status": 200, "body": {"ok": True, "texte": len(json.loads((REPO / "static" / "sprachen" / "en.json").read_text())), "plugins": [
+        {**{f: m[f] for f in ("id", "art", "name", "version", "beschreibung", "autor")}, "eigen": True, "an": True, "laeuft": True, "fehler": "",
+         "tab": "plugin-tuer", "kuerzel": "", "texte": 0}]}}
     d["/api/plugin/tuer/"]["body"]["letzte"] = [
         {"zeit": JETZT - m * 60, "tuer": "Haustür", "wer": w, "ok": True, "text": ""} for m, w in ((35, "250 Empfang"), (190, "210 Anna Berger"))]
     d["/api/plugin/tuer/entitaeten"] = {"status": 200, "body": {"ok": True, "entitaeten": [
@@ -373,7 +379,7 @@ def pfade(text: str) -> str:
     text = text.replace("/login/kennwort.js", "/static/kennwort.js").replace("/login/i18n.js", "/static/i18n.js")
     text = text.replace("`/api/cisco/medien/bild/", "`../bilder/")
     text = text.replace("`/api/voicemail-ansagen/probe/${s.id}`", "`../static/hoerproben/${s.id}.mp3`")
-    text = text.replace("`/api/tuer/${encodeURIComponent(b.dataset.bild)}/bild?${Date.now()}`", '"../bilder/tuer.svg"')
+    text = text.replace("`/api/plugin/tuer/${encodeURIComponent(b.dataset.bild)}/bild?${Date.now()}`", '"../bilder/tuer.svg"')
     text = text.replace("location.href = `/api/reservierung/", "void `/api/reservierung/")     # Kalendereintrag nach dem Anlegen
     text = text.replace('esc(a.wert) : "unterdrückt"}', 'esc(a.wert) : window.T("unterdrückt")}')
     # vorgeschlagener Text der Aufzeichnungsansage: steht in einem Eingabefeld, das i18n.js nicht übersetzt

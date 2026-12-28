@@ -36,6 +36,7 @@ and is configured entirely through the web interface, in English or German.
 - **Users from Active Directory**, optionally with an extension, softphone and QR code by email set up automatically for the members of an AD group, sign-in with AD password, Windows sign-in without a password (Kerberos, [guide](docs/windows-anmeldung.en.md) for Windows Server and Samba) or Pocket ID (OIDC), second factor for administration from outside.
 - **Redundancy** with a second server (the main server shows the command for it on the Redundancy tab), **SIP trace** in the browser, **fail2ban** for SIP and web.
 - **MCP server:** AI assistants such as Claude can query or change the phone system with a key of their own (Settings tab).
+- **Plugins and language packs:** features for special cases and further languages as a ZIP, uploaded in the Modules tab and turned on and off without a restart; the **door opener** through Home Assistant is included as a plugin. [Guide](docs/plugins.en.md), also for writing your own plugins.
 
 ## Installation
 

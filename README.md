@@ -36,6 +36,7 @@ Linux-Server und wird vollständig über die Weboberfläche eingerichtet, auf De
 - **Benutzer aus dem Active Directory**, auf Wunsch mit automatisch angelegtem Anschluss, Softphone und QR-Code per Mail für die Mitglieder einer AD-Gruppe, Anmeldung mit AD-Kennwort, Windows-Anmeldung ohne Kennwort (Kerberos, [Anleitung](docs/windows-anmeldung.md) für Windows Server und Samba) oder Pocket ID (OIDC), zweiter Faktor für die Verwaltung von außen.
 - **Redundanz** mit einem zweiten Server (der Hauptserver zeigt den Befehl dafür im Tab Redundanz), **SIP-Trace** im Browser, **fail2ban** für SIP und Web.
 - **MCP-Server:** KI-Assistenten wie Claude fragen die Anlage ab oder ändern sie, mit eigenem Schlüssel (Tab Einstellungen).
+- **Plugins und Sprachpakete:** Funktionen für besondere Fälle und weitere Sprachen als ZIP, im Tab Module hochgeladen und ohne Neustart ein- und ausgeschaltet; der **Türöffner** über Home Assistant ist als Plugin dabei. [Anleitung](docs/plugins.md), auch zum Schreiben eigener Plugins.
 
 ## Installation
 

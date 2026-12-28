@@ -34,6 +34,8 @@
         <label style="display:block;font-size:12px;color:var(--muted)">Callback-Adressen (in Pocket ID beim Client eintragen)</label>
         ${O.callbacks.map(c => `<div style="display:flex;gap:6px;margin:3px 0"><input class="mono" readonly value="${esc(c)}" style="flex:1">
           <button type="button" class="small" data-kopie="${esc(c)}">Kopieren</button></div>`).join("")}
+        ${O.callbacks.some(c => c.startsWith("https://")) ? "" : `<div class="hint">Pocket ID braucht eine Adresse mit https und einem Namen. Bitte zuerst im Tab Einstellungen ein Zertifikat ausstellen, danach steht hier die richtige Adresse.</div>`}
+        ${(O.ohne_zertifikat || []).map(n => `<div class="hint">Das Zertifikat für ${esc(n)} fehlt noch. Die Adresse kann schon in Pocket ID stehen, die Anmeldung geht dort erst mit Zertifikat.</div>`).join("")}
         <div class="actions" style="margin-top:12px"><button class="primary" type="submit">Speichern</button>
           <button type="button" data-a="oidc-testen">Testen</button></div>
         <div class="msg"></div></form></div>`;
@@ -79,8 +81,8 @@
         <div class="row">${feld("prov_von", "Interne Nummern von", A.prov_von, 'class="mono" inputmode="numeric" maxlength="5" placeholder="200"')}
           ${feld("prov_bis", "Interne Nummern bis", A.prov_bis, 'class="mono" inputmode="numeric" maxlength="5" placeholder="299"')}
           ${wahl("prov_standort", "Standort", A.standorte.map(s => [String(s.id), esc(s.name)]), String(A.prov_standort || (A.standorte[0] || {}).id))}</div>
-        <div class="hint">Steht im AD eine freie Rufnummer, die bei einer Leitung eingetragen ist, bekommt der Anschluss sie, und die interne Nummer
-          ergibt sich aus ihr. Eine freie interne Nummer im AD gilt ebenfalls. Alle anderen bekommen die nächste freie Nummer aus dem Bereich,
+        <div class="hint">Steht im AD eine freie Rufnummer, die zu einer Leitung passt (dort steht sie oder eine andere aus demselben Block), bekommt der Anschluss sie, und die interne Nummer
+          ergibt sich aus ihr. Passt keine Leitung, entsteht der Anschluss trotzdem, vorerst ohne Rufnummer. Eine freie interne Nummer im AD gilt ebenfalls. Alle anderen bekommen die nächste freie Nummer aus dem Bereich,
           ohne eigene Rufnummer. Ohne Bereich werden sie ausgelassen und in den Hinweisen genannt.</div>
         <label class="check"><input type="checkbox" name="anmelden" ${A.anmelden ? "checked" : ""}> Anmeldung mit dem AD-Kennwort einschalten</label>
         <div class="hint">Benutzer melden sich mit ihrem Windows-Benutzernamen und Kennwort an. Das geht nur aus dem eigenen Netz und nur über

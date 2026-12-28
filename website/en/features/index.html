@@ -295,6 +295,7 @@
         <li><b>Open the door during a call</b><span>Talk to the doorbell and unlock the door: with a key on the Cisco phone or with <span class="mono">*5</span> on any phone and in the apps.</span></li>
         <li><b>Camera image</b><span>When you answer, Cisco 88xx phones show who is at the door.</span></li>
         <li><b>Via Home Assistant</b><span>Operates any lock and any door opener that Home Assistant supports.</span></li>
+        <li><b>Included as a plugin</b><span>Turned on in the “Modules” tab. <a href="#plugins">More about plugins</a></span></li>
         <li><b>Only during a call</b><span>Only someone currently connected to the doorbell can open the door, and never anyone from outside.</span></li>
       </ul></div>
       <div class="card"><h3>Conferences and Jitsi</h3><ul>
@@ -493,6 +494,12 @@
         <li><b>Manage it with your AI assistant</b><span>Assistants such as Claude query the phone system via the Model Context Protocol (MCP), help with troubleshooting and change settings if you allow it.</span></li>
         <li><b>Read only or with changes</b><span>Each assistant gets its own key from the web interface, which can be deleted at any time.</span></li>
         <li><b>Protected</b><span>Reachable only from your own network. The assistant never gets to see passwords, PINs or keys; anything else it reads goes to its provider.</span></li>
+      </ul></div>
+      <div class="card" id="plugins"><h3>Plugins and language packs</h3><ul>
+        <li><b>Features for special cases</b><span>Upload as a ZIP file, turn on and off without a restart. The door opener is already included as a plugin.</span></li>
+        <li><b>Write your own plugins</b><span>In Python, with their own tab, pages on the Cisco phone and access to the events of the phone system. A working template and a <a href="https://github.com/Twiederh/telrise/blob/main/docs/plugins.en.md">guide</a> are included.</span></li>
+        <li><b>Further languages</b><span>A language pack translates the web interface, e-mails, Cisco phones and logs. Voice prompts and apps are not part of it.</span></li>
+        <li><b>Only after confirmation</b><span>A plugin is a program with all rights of the phone system. That is why it is off after uploading, every new version has to be confirmed again, and this only works from your own network.</span></li>
       </ul></div>
       <div class="card"><h3>Troubleshooting</h3><ul>
         <li><b>SIP trace</b><span>Capture traffic for a device or line, view it as a sequence diagram or download it as pcap for Wireshark.</span></li>

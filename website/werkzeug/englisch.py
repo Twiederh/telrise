@@ -97,6 +97,8 @@ def seite(de, en, texte):
             return f'{m[1]}="{BLOG_EN}"'
         if ziel.startswith(STORE):
             return f'{m[1]}="{ziel.replace(STORE, STORE_EN)}"'
+        if "/blob/main/docs/" in ziel and ziel.endswith(".md"):       # Anleitungen gibt es als x.md und x.en.md
+            return f'{m[1]}="{ziel[:-3]}.en.md"'
         if re.match(r"https?:|mailto:|#", ziel):
             return m[0]
         pfad, rest = re.match(r"([^?#]*)(.*)", ziel).groups()

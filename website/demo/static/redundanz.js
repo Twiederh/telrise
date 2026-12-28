@@ -83,8 +83,10 @@
     if (D.partner_fehler) hinweise.push(D.partner_fehler);
     if (D.fehler) hinweise.push(D.fehler);
     if (!D.gleiche_version) hinweise.push("Die Server laufen mit verschiedenen Versionen. Bitte den anderen ebenfalls aktualisieren.");
-    if (D.partner_da && D.mail !== D.partner_mail) hinweise.push("Der E-Mail-Versand ist nur auf einem der beiden Server eingerichtet (Tab Einstellungen).");
+    if (D.partner_da && D.mail && !D.partner_mail && !D.gemeinsam) hinweise.push("Der E-Mail-Versand ist nur auf einem der beiden Server eingerichtet (Tab Einstellungen).");
     if (D.partner_da && D.partner_zert_fehlt) hinweise.push(`Das Zertifikat des anderen Servers ist nicht vollständig, es fehlt: ${D.partner_zert_fehlt}. Bitte dort im Tab Einstellungen neu ausstellen.`);
+    if (D.zert_name_fehlt) hinweise.push("Der Zweitserver hat noch kein Zertifikat. Bitte hier oder dort im Tab Einstellungen, Karte Zertifikat, seinen Namen eintragen.");
+    if (D.partner_da && D.gemeinsam) hinweise.push(...D.gemeinsam.fehler);
     return `<h2>Zwei Server</h2>
       <table><thead><tr><th>Server</th><th>Adresse</th><th>Zustand</th><th>Leitungen</th></tr></thead><tbody>${haupt ? ich + er : er + ich}${dritte}</tbody></table>
       <div class="body">
@@ -92,6 +94,7 @@
         <p>${D.laeuft ? esc(D.laeuft) + " …" : D.partner_da ? (D.abgeglichen ? "Die Einstellungen sind auf beiden Servern gleich." : "Änderungen werden gleich übertragen.") : ""}
           ${D.abgleich ? `<span class="muted">Zuletzt übernommen ${esc(zeit(D.abgleich))}.</span>` : ""}</p>
         ${D.partner_da ? voicemail(D.voicemail) + ablage("chat", D.chat) + ablage("ablage", D.ablage) : ""}
+        ${D.partner_da && D.gemeinsam && D.gemeinsam.zertifikat_laeuft ? `<p>Das Zertifikat des Zweitservers wird ausgestellt.</p>` : ""}
         ${D.seit ? `<p class="muted">Letzter Wechsel ${esc(zeit(D.seit))}: dieser Server ${D.aktiv ? "aktiv" : "in Bereitschaft"}${D.grund ? ` (${esc(D.grund)})` : ""}</p>` : ""}
         ${D.gehalten ? `<div class="hint">Von Hand umgeschaltet: Der Hauptserver übernimmt erst wieder, wenn Sie zurückschalten.</div>` : ""}
         <button type="button" data-r="umschalten" ${beschaeftigt || !D.partner_da ? "disabled" : ""}>${D.aktiv === haupt ? "Auf den Zweitserver umschalten" : "Auf den Hauptserver zurückschalten"}</button>
@@ -106,8 +109,10 @@
           ${D.proxy ? "Der Proxy kann das verhindern, sobald er die aktuelle Version hat." : "Ein Proxy (Tab Proxy) verhindert das als dritte Stelle."}`}</div></div>
       <h3>Telefone</h3><div class="body">
         <p>DHCP-Option 150: <span class="mono">${esc(D.server.join(", "))}</span>. Die Cisco-Telefone danach einmal neu starten, dann kennen sie beide Server.</p>
-        <div class="hint">Andere Tischtelefone (Gigaset u. a.) brauchen den zweiten Server als Ersatz-Server in ihren eigenen Einstellungen.
-          Module mit eigenem Dienst (Cisco-Telefone, Aufzeichnung …) auf beiden Servern einschalten.</div></div>`;
+        <div class="hint">Andere Tischtelefone (Gigaset u. a.) brauchen den zweiten Server als Ersatz-Server in ihren eigenen Einstellungen.</div></div>
+      <h3>Gemeinsame Einstellungen</h3><div class="body">
+        <p>SIP-Domain, Mailserver, Push-Dienst, Verwaltungsnetze, Module und die Angaben für das Zertifikat stellen Sie nur am Hauptserver ein. Der Zweitserver übernimmt sie binnen weniger Minuten.</p>
+        <div class="hint">Eigene Werte behält jeder Server bei Adresse, Port, öffentlicher Adresse und dem Namen im Zertifikat. Ein Modul, das Sie am Zweitserver selbst schalten, bleibt dort so.</div></div>`;
   }
 
   function zeigen() {

@@ -934,5 +934,17 @@
 "Das sollte bereitliegen": "What to have ready",
 "<b>Nötig:</b> Zugangsdaten des Telefonanbieters, Ihre Rufnummern und die Namen der Benutzer. Wer nur intern telefoniert, braucht keinen Anbieter.": "<b>Required:</b> credentials from your phone provider, your phone numbers and the names of the users. For internal calls only, no provider is needed.",
 "Optional": "Optional",
-"Ein Name im Internet für Zertifikat und Apps unterwegs, das Active Directory mit einem Lesekonto, ein Mailserver für QR-Codes und Sprachnachrichten, ein Push-Schlüssel für iPhones. Auch ein Mailserver mit eigenem Zertifikat geht. Alles lässt sich später nachholen.": "A name on the internet for the certificate and apps on the go, Active Directory with a read account, a mail server for QR codes and voice messages, a push key for iPhones. A mail server with its own certificate works too. Everything can be added later."
+"Ein Name im Internet für Zertifikat und Apps unterwegs, das Active Directory mit einem Lesekonto, ein Mailserver für QR-Codes und Sprachnachrichten, ein Push-Schlüssel für iPhones. Auch ein Mailserver mit eigenem Zertifikat geht. Alles lässt sich später nachholen.": "A name on the internet for the certificate and apps on the go, Active Directory with a read account, a mail server for QR codes and voice messages, a push key for iPhones. A mail server with its own certificate works too. Everything can be added later.",
+"Plugins und Sprachpakete": "Plugins and language packs",
+"Funktionen für besondere Fälle und weitere Sprachen als ZIP-Datei hochladen, ohne Neustart ein- und ausschalten. Eigene Plugins entstehen aus einer Vorlage. <1>Mehr zu Plugins</>": "Upload features for special cases and further languages as a ZIP file, turn them on and off without a restart. Write your own plugins starting from a template. <1>More about plugins</>",
+"Als Plugin dabei": "Included as a plugin",
+"Wird im Tab „Module“ eingeschaltet. <1>Mehr zu Plugins</>": "Turned on in the “Modules” tab. <1>More about plugins</>",
+"Funktionen für besondere Fälle": "Features for special cases",
+"Als ZIP-Datei hochladen, ohne Neustart ein- und ausschalten. Der Türöffner ist als Plugin schon dabei.": "Upload as a ZIP file, turn on and off without a restart. The door opener is already included as a plugin.",
+"Eigene Plugins schreiben": "Write your own plugins",
+"In Python, mit eigenem Tab, Seiten am Cisco-Telefon und Zugriff auf die Ereignisse der Anlage. Eine lauffähige Vorlage und eine <1>Anleitung</> liegen bei.": "In Python, with their own tab, pages on the Cisco phone and access to the events of the phone system. A working template and a <1>guide</> are included.",
+"Weitere Sprachen": "Further languages",
+"Ein Sprachpaket übersetzt Oberfläche, Mails, Cisco-Telefone und Protokolle. Ansagen und Apps gehören nicht dazu.": "A language pack translates the web interface, e-mails, Cisco phones and logs. Voice prompts and apps are not part of it.",
+"Erst nach Bestätigung": "Only after confirmation",
+"Ein Plugin ist ein Programm mit allen Rechten der Anlage. Deshalb ist es nach dem Hochladen aus, jede neue Fassung muss neu bestätigt werden, und das geht nur aus dem eigenen Netz.": "A plugin is a program with all rights of the phone system. That is why it is off after uploading, every new version has to be confirmed again, and this only works from your own network."
 }

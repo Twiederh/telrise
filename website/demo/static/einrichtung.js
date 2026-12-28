@@ -56,7 +56,7 @@ async function api(path, opts = {}) {
 
   // ---------- Was gebraucht wird ----------
   const BRAUCHT = {       // Schritt -> [nötig?, was bereitliegen sollte]
-    name: [false, "Name im Internet (z. B. telefon.example.de), der auf Ihren Anschluss zeigt, dazu Port 80 von außen oder die Zugangsdaten des DNS-Anbieters. Nötig für Apps unterwegs und HTTPS."],
+    name: [true, "Ihre Domain (z. B. example.de) und ein Name für diesen Server (z. B. telefon.example.de), der im DNS auf ihn zeigt. Für das Zertifikat Port 80 von außen oder die Zugangsdaten des DNS-Anbieters."],
     anbindung: [true, "Zugangsdaten des Telefonanbieters: Server, Benutzer, Kennwort. Wer nur intern telefoniert, braucht nichts."],
     ad: [false, "Server, Lesekonto mit Kennwort und Suchbasis, bei eigener Zertifizierungsstelle deren Zertifikat als Datei."],
     nummern: [true, "Interne Nummer und Name für jeden Anschluss, die Rufnummern Ihres Anbieters, E-Mail-Adressen der Benutzer."],
@@ -77,7 +77,7 @@ async function api(path, opts = {}) {
       ${abg ? `<div class="msg ok">Der Assistent ist abgeschlossen. <a href="/">Zur Anlage</a>
         <button type="button" class="small" id="nochmal">Noch einmal durchlaufen</button></div>` : ""}
       ${S.installation && !abg ? `<div class="hint">Bis zum Zertifikat warnt der Browser vor der Adresse. Im Heimnetz geht die Anlage weiterhin
-        über http://${esc(S.host_ip || "IP-Adresse-der-Anlage")}:8080.</div>` : ""}
+        über http://${esc(S.adresse || S.host_ip || "IP-Adresse-der-Anlage")}:8080.</div>` : ""}
       <div class="actions" style="flex-wrap:wrap">${S.schritte.map((s, i) => `<button type="button" class="small ${s.id === cur ? "primary" : ""}"
         ${s.erfuellt && s.id !== cur ? 'style="background:var(--ok-bg);color:var(--ok);border-color:var(--ok)"' : ""}
         data-schritt="${esc(s.id)}">${i + 1}. ${esc(s.titel)} ${s.erfuellt ? "✓" : s.zustand === "uebersprungen" ? "–" : ""}</button>`).join("")}</div>
@@ -155,14 +155,23 @@ async function api(path, opts = {}) {
     const vorlage = (p) => ((A.providers[p] || {}).vars || []).map(k => `${k}=`).join("\n");
     const dns = Object.entries(A.providers).filter(([k]) => !["duckdns", "ipv64"].includes(k));
     const prov = dns.some(([k]) => k === st.provider) ? st.provider : (dns[0] || [""])[0];
+    const N = S.namen || {}, name0 = N.name || (st.domains || [])[0] || "";
     el.innerHTML = `
-      <div class="hint">Smartphones und Telefone von unterwegs erreichen die Anlage über einen Namen im Internet. Dafür braucht sie einen Namen
-        und ein Zertifikat (Let's Encrypt).</div>
+      <div class="hint">Telefone, Apps und Adressen benutzen Namen statt IP-Adressen: Ihre Domain und den Namen dieses Servers.</div>
+      <form id="f-namen" autocomplete="off">
+        <div class="row">${feld("domain", "Domain", N.domain || "", 'required placeholder="example.de" autocapitalize="none" spellcheck="false"')}
+          ${feld("name", "Name dieses Servers", name0, 'required placeholder="telefon.example.de" autocapitalize="none" spellcheck="false"')}</div>
+        <div class="hint">Die Domain steht in den Adressen (name@example.de) und ist die SIP-Domain der Geräte. Der Name muss im DNS Ihres Netzes auf
+          ${esc(S.host_ip || "")} zeigen.</div>
+        <div class="actions"><button type="submit" class="primary">Speichern</button></div>
+        <div class="msg" id="namen-msg"></div><div id="namen-dns"></div></form>
+      <h4 style="margin:16px 0 4px">Zertifikat</h4>
+      <div class="hint">Für verschlüsselte Verbindungen und Apps unterwegs braucht die Anlage ein Zertifikat (Let's Encrypt).</div>
       <div>Zertifikat: ${c ? badge(c.days > 30 ? "ok" : "warn", `gültig bis ${new Date(c.until * 1000).toLocaleDateString("de-DE")}`) + " " + esc(c.names.join(", "))
         : badge("neutral", "noch keins")}</div>
       <form id="f-name" autocomplete="off">
         <div class="row">${auswahl("art", "Ich habe", [["eigen", "Einen eigenen Namen"], ["duckdns", "DuckDNS"], ["ipv64", "IPv64"]], "eigen")}
-          ${feld("name", "Name der Anlage im Internet", (st.domains || [])[0] || "", 'required placeholder="telefon.example.de" autocapitalize="none" spellcheck="false"')}</div>
+          ${feld("name", "Name im Zertifikat", name0, 'required placeholder="telefon.example.de" autocapitalize="none" spellcheck="false"')}</div>
         <div id="teil-eigen">
           ${A.http_moeglich ? `<div class="row">${auswahl("pruefung", "Prüfung", [["http", "Über Port 80 (HTTP)"], ["dns", "Über den DNS-Anbieter"]],
               st.methode === "dns" && (st.env || c) ? "dns" : "http")}<div></div></div>
@@ -180,6 +189,30 @@ async function api(path, opts = {}) {
         <div class="actions"><button type="button" id="pruefen">Prüfen</button>
           <button type="submit" class="primary" id="ausstellen">Ausstellen</button></div>
         <div id="dns-out"></div><div class="msg" id="name-msg"></div><div id="acme-out"></div></form>`;
+    const fn = $("#f-namen", el);
+    fn.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const m = $("#namen-msg", el), knopf = $("button[type=submit]", fn);
+      knopf.disabled = true;
+      try {
+        const r = await senden("/api/einrichtung/namen", "PUT", { domain: fn.elements.domain.value, name: fn.elements.name.value });
+        if (!aktuell(g)) return;
+        if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+        fn.elements.domain.value = r.domain; fn.elements.name.value = r.name; $("#f-name", el).elements.name.value = r.name;
+        st.domains = [r.name, ...(st.domains || []).filter(d => d !== r.name && d !== name0)];
+        $("#namen-dns", el).innerHTML = r.da ? "" : `<div class="msg warn">Der Name ${esc(r.name)} zeigt im DNS noch nicht auf diesen Server. Bitte dort eintragen: ${esc(r.name)}, Typ A, ${esc(S.host_ip || "")}. Bis dahin bekommen Telefone die IP-Adresse.</div>`;
+        const U = S.installation && N.sip_domain !== r.domain ? await umgebungSetzen({ SIP_DOMAIN: r.domain }, m, g, S.leer) : "";
+        if (!aktuell(g) || U === null) return;
+        if (U) { meldung(m, false, U); return; }
+        N.sip_domain = r.domain;
+        meldung(m, true, "Gespeichert.");
+        await stand();
+      } finally { knopf.disabled = false; }
+    });
+    fn.elements.name.addEventListener("change", () => {        // telefon.example.de -> example.de vorschlagen
+      const t = fn.elements.name.value.trim().split(".");
+      if (!fn.elements.domain.value && t.length > 2) fn.elements.domain.value = t.slice(1).join(".");
+    });
     const f = $("#f-name", el);
     const zeige = () => { const a = f.elements.art.value;
       ["eigen", "duckdns", "ipv64"].forEach(k => { $(`#teil-${k}`, el).hidden = k !== a; });
@@ -209,7 +242,7 @@ async function api(path, opts = {}) {
       else if (f.elements.pruefung && f.elements.pruefung.value === "http") methode = "http";
       else { provider = f.elements.provider.value; env = f.elements.env.value; }
       meldung(m, true, "Wird gespeichert …");
-      const s = await senden("/api/acme", "POST", { domains: name, methode, provider, env, email: f.elements.email.value.trim(),
+      const s = await senden("/api/acme", "POST", { domains: [name, ...(st.domains || []).slice(1).filter(d => d !== name)].join(", "), methode, provider, env, email: f.elements.email.value.trim(),
         resolver: st.resolver || "", wait: st.wait, staging: false, auto: true });
       if (!s.ok) { meldung(m, false, s.error || "Fehler"); if (knopf) knopf.disabled = false; return; }
       const i = await senden("/api/acme/issue", "POST");
@@ -280,9 +313,9 @@ async function api(path, opts = {}) {
   // Was die andere TK-Anlage eintragen muss: Asterisk nimmt Leitungen nur auf UDP 5080 an (installation/docker-compose.yml)
   // und erkennt sie an der Adresse (identify), Codecs und DTMF wie waehlplan.pjsip
   function gegenstelle(D, l) {
-    const ip = D.host_ip || "<IP dieser Anlage>";
+    const ip = D.adresse || D.host_ip || "<IP dieser Anlage>", istIp = /^[\d.]+$/.test(ip);
     const beispiel = `dial-peer voice <Nummer> voip\n destination-pattern <Rufnummern dieser Anlage>\n session protocol sipv2\n` +
-      ` session target ipv4:${ip}:5080\n session transport udp\n codec g711alaw`;     // ohne Codec-Zeile nähme die CME G.729
+      ` session target ${istIp ? "ipv4" : "dns"}:${ip}:5080\n session transport udp\n codec g711alaw`;     // ohne Codec-Zeile nähme die CME G.729
     return `<div class="hint"><b>Auf der anderen TK-Anlage eintragen</b>
       <ul style="margin:6px 0 6px 18px;padding:0">
         <li>Gegenstelle <b>${esc(ip)}</b>, Port <b>5080</b>, <b>UDP</b>, ohne Anmeldung. Diese Anlage erkennt die andere an ihrer Adresse${l ? ` (${esc(l.host)})` : ""}.</li>
@@ -914,7 +947,7 @@ async function api(path, opts = {}) {
       <div class="actions" style="margin-top:14px"><button type="button" class="primary" data-server="erster">Ja, neu einrichten</button>
         <button type="button" data-server="zweiter">Nein, es gibt schon einen</button></div></div>
       <h3>Das brauchen Sie für die Einrichtung des ersten Servers</h3><div class="body">${bedarf()}
-      <div class="hint">Für einen zweiten Server brauchen Sie nur den Schlüssel vom ersten.</div></div>`;
+      <div class="hint">Für einen zweiten Server brauchen Sie nur den Schlüssel vom ersten und einen eigenen Namen im DNS.</div></div>`;
     $("[data-server=erster]", el).addEventListener("click", () => { $("#kopf-card").hidden = false; gehe(S.schritte[0].id); });
     $("[data-server=zweiter]", el).addEventListener("click", zweiterServer);
   }
@@ -923,7 +956,9 @@ async function api(path, opts = {}) {
     const el = $("#schritt-card");
     el.innerHTML = `<h2>Zweiter Server</h2><div class="body">
       <div class="hint">Am ersten Server im Tab Redundanz auf „Schlüssel erzeugen“ klicken und den Schlüssel hier eintragen. Er gilt 30 Minuten.</div>
-      <form id="f-zweiter" autocomplete="off"><div class="row">${feld("schluessel", "Schlüssel vom ersten Server", "", 'required type="password" autocomplete="off" spellcheck="false"')}<div></div></div>
+      <form id="f-zweiter" autocomplete="off"><div class="row">${feld("schluessel", "Schlüssel vom ersten Server", "", 'required type="password" autocomplete="off" spellcheck="false"')}
+          ${feld("name", "Name dieses Servers", (S.namen || {}).name || "", 'placeholder="telefon2.example.de" autocapitalize="none" spellcheck="false"')}</div>
+        <div class="hint">Mit dem Namen stellt sich dieser Server nach dem Koppeln ein eigenes Zertifikat aus, die Zugangsdaten dafür kommen vom ersten. Der Name muss im DNS auf ihn zeigen.</div>
         <div class="hint">Alle Einstellungen dieses Servers werden durch die des ersten ersetzt, auch das Passwort. Vorher wird gesichert.</div>
         <div class="actions" style="margin-top:14px"><button type="button" data-zurueck>Zurück</button><button class="primary">Koppeln</button></div>
         <div class="msg" id="zweiter-msg"></div></form></div>`;
@@ -933,7 +968,9 @@ async function api(path, opts = {}) {
       const f = ev.target, knoepfe = f.querySelectorAll("button");
       knoepfe.forEach(b => { b.disabled = true; });
       $("#zweiter-msg").className = "msg"; $("#zweiter-msg").textContent = "Koppelt …";
-      const r = await senden("/api/redundanz/koppeln", "POST", { schluessel: f.schluessel.value.trim() });
+      const name = f.elements.name.value.trim();
+      let r = name ? await senden("/api/einrichtung/namen", "PUT", { name, zweiter: true }) : { ok: true };
+      if (r.ok) r = await senden("/api/redundanz/koppeln", "POST", { schluessel: f.schluessel.value.trim() });
       if (!r.ok) { knoepfe.forEach(b => { b.disabled = false; }); meldung($("#zweiter-msg"), false, r.error || "Fehler"); return; }
       $("#ende").hidden = true;
       el.innerHTML = `<h2>Gekoppelt</h2><div class="body">
@@ -956,7 +993,7 @@ async function api(path, opts = {}) {
       if (s.ok && !s.gewaehlt) await senden("/api/sprache", "PUT", { anlage: SPRACHE.kuerzel });
     }
     if (S.frage_server) { frageServer(); return; }
-    const offen = S.schritte.find(s => s.zustand === "offen");
+    const offen = S.schritte.find(s => s.id === location.hash.slice(1)) || S.schritte.find(s => s.zustand === "offen");
     await gehe(offen ? offen.id : S.schritte[0].id);
   })();
 })();
