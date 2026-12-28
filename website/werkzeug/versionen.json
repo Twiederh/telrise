@@ -1,5 +1,5 @@
 {
- "stand": "8723541",
+ "stand": "c9e500b",
  "einreichungen": [
   {
    "app": {
@@ -750,6 +750,10 @@
   {
    "de": "Einrichtungsassistent: Gleich am Anfang steht, welche Angaben gebraucht werden und welche davon optional sind.",
    "en": "Setup wizard: the first page lists which information is needed and which of it is optional."
+  },
+  {
+   "de": "Einrichtungsassistent: Wählt man einen Benutzer aus dem AD, kommt seine Telefonnummer mit, und die interne Nummer entsteht nach einem Muster wie XXX.",
+   "en": "Setup wizard: when you select a user from the AD, their phone number comes along, and the internal number is derived from a pattern such as XXX."
   }
  ]
 }
