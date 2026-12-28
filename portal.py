@@ -83,6 +83,21 @@ def ausgeblendet(d: dict, u: dict) -> set[str]:
     return set() if v is None else set(MERKMALE) - set(v["merkmale"])
 
 
+def nummer_entfernen(db, nummer: str) -> None:
+    """Anschluss gelöscht: Niemand behält die Nummer, sonst käme er an Voicemail und Aufnahmen dessen, der sie später
+    bekommt. Einem Benutzer aus dem AD ohne weitere Nummer ordnet der Abgleich danach wieder selbst zu."""
+    with LOCK:
+        d, neu = laden(db), False
+        for u in d["users"].values():
+            for feld in ("numbers", "numbers_gesperrt"):
+                if nummer in (u.get(feld) or []):
+                    u[feld], neu = [n for n in u[feld] if n != nummer], True
+                    if u.get("ad") and u.get("zuordnung") == "hand" and not u[feld]:
+                        u["zuordnung"] = "ad"
+        if neu:
+            db.put("telrise-users", d)
+
+
 def speichern(app, db, d: dict) -> None:
     db.put("telrise-users", d)
     # Adressen für Anrufe von draußen (phoneapp.write_sip_aliases) neu schreiben

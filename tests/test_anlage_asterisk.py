@@ -252,10 +252,17 @@ check(fach("23") is None, "nie eingeschaltet: nichts gespeichert")
 ok("postfach", "23", **AN, pin="1234")
 for n in range(2):
     nachricht("23", "INBOX", n)
+_db = app.config["ANLAGE"].db
+_db.put("telrise-users", {"users": {"a@example.com": {"numbers": ["23"], "zuordnung": "hand", "ad": {"guid": "1"}},
+                                    "b@example.com": {"numbers": ["23", "21"], "zuordnung": "hand", "ad": {"guid": "2"}}}})
 r = c.delete("/api/anlage/anschluss/23")
 check(r.status_code == 400 and "2 Nachrichten" in r.get_json()["error"] and fach("23")["neu"] == 2, "Löschen nennt die Nachrichten")
 check(c.delete("/api/anlage/anschluss/23?nachrichten=1").get_json()["ok"] and fach("23") is None
       and not Path(d + "/spool/default/23").exists() and Path(d + "/spool/default/22").exists(), "gelöscht samt Nachrichten")
+_u = _db.get("telrise-users", {})["users"]
+check(_u["a@example.com"]["numbers"] == [] and _u["a@example.com"]["zuordnung"] == "ad"
+      and _u["b@example.com"]["numbers"] == ["21"] and _u["b@example.com"]["zuordnung"] == "hand", "gelöschter Anschluss gehört niemandem mehr")
+_db.put("telrise-users", {})
 ok("anschluss", "23", neu=True, name="Flur", standort=1)
 check(c.delete("/api/anlage/postfach/21").status_code == 404, "Postfächer werden abgeschaltet, nicht gelöscht")
 

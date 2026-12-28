@@ -2259,6 +2259,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         if art == "anschluss":
             if key in (mails := an.db.get(ANSCHLUSS_MAIL, {})):
                 an.db.put(ANSCHLUSS_MAIL, {k: v for k, v in mails.items() if k != key})
+            portal.nummer_entfernen(an.db, key)
             app.config["SIP_ALIASES"]()
         schreiben()
         warnung = an.postfach_leeren(key) if art in ("anschluss", "gruppe") else ""

@@ -66,7 +66,7 @@ async function api(path, opts = {}) {
     testanruf: [false, "Ein Telefon oder ein Smartphone mit der Telrise-App."] };
   const bedarf = () => `<table><thead><tr><th>Schritt</th><th></th><th>Das sollte bereitliegen</th></tr></thead><tbody>${S.schritte.map((s, i) => {
     const [noetig, was] = BRAUCHT[s.id];
-    return `<tr><td>${i + 1}. ${esc(s.titel)}</td><td>${badge(noetig ? "warn" : "neutral", noetig ? "nötig" : "optional")}</td><td>${esc(was)}</td></tr>`;
+    return `<tr><td>${i + 1}. ${esc(s.titel)}</td><td>${s.erfuellt ? badge("ok", "erledigt") : badge(noetig ? "warn" : "neutral", noetig ? "nötig" : "optional")}</td><td>${esc(was)}</td></tr>`;
   }).join("")}</tbody></table>
     <div class="hint">Jeder Schritt lässt sich überspringen und später nachholen.</div>`;
 
@@ -79,7 +79,8 @@ async function api(path, opts = {}) {
       ${S.installation && !abg ? `<div class="hint">Bis zum Zertifikat warnt der Browser vor der Adresse. Im Heimnetz geht die Anlage weiterhin
         über http://${esc(S.host_ip || "IP-Adresse-der-Anlage")}:8080.</div>` : ""}
       <div class="actions" style="flex-wrap:wrap">${S.schritte.map((s, i) => `<button type="button" class="small ${s.id === cur ? "primary" : ""}"
-        data-schritt="${esc(s.id)}">${i + 1}. ${esc(s.titel)} ${s.zustand === "erledigt" ? "✓" : s.zustand === "uebersprungen" ? "–" : ""}</button>`).join("")}</div>
+        ${s.erfuellt && s.id !== cur ? 'style="background:var(--ok-bg);color:var(--ok);border-color:var(--ok)"' : ""}
+        data-schritt="${esc(s.id)}">${i + 1}. ${esc(s.titel)} ${s.erfuellt ? "✓" : s.zustand === "uebersprungen" ? "–" : ""}</button>`).join("")}</div>
       ${abg ? "" : `<details style="margin-top:10px" ${bedarfOffen ? "open" : ""}><summary>Welche Angaben werden gebraucht?</summary>${bedarf()}</details>`}</div>`;
     const bd = $("#kopf-card details");
     if (bd) bd.addEventListener("toggle", () => { bedarfOffen = bd.open; });
@@ -88,10 +89,14 @@ async function api(path, opts = {}) {
     if (n) n.addEventListener("click", async () => { await senden("/api/einrichtung/neu", "POST"); await neuLaden(); kopf(); });
   }
 
+  // Grün, sobald der Schritt ausgefüllt ist, nicht erst nach „Weiter“
+  const zustand = (s) => s.erfuellt ? badge("ok", "erledigt") : s.zustand === "uebersprungen" ? badge("neutral", "übersprungen") : badge("warn", "offen");
+
   function fuss() {
     const s = schritt(), letzter = idx() === S.schritte.length - 1;
     const el = $("#fuss");
     if (!el) return;
+    if ($("#schritt-zustand")) $("#schritt-zustand").innerHTML = zustand(s);
     const frei = s.erfuellt || s.id === "module";          // Module: „Weiter“ bestätigt die Auswahl
     el.innerHTML = `<div class="actions" style="margin-top:14px">
       <button type="button" data-nav="zurueck" ${idx() === 0 ? "disabled" : ""}>Zurück</button>
@@ -126,8 +131,7 @@ async function api(path, opts = {}) {
     if (g !== gen) return;
     kopf();
     const s = schritt();
-    $("#schritt-card").innerHTML = `<h2>${idx() + 1}. ${esc(s.titel)} ${badge(s.zustand === "erledigt" ? "ok" : s.zustand === "uebersprungen" ? "neutral" : "warn",
-      s.zustand === "erledigt" ? "erledigt" : s.zustand === "uebersprungen" ? "übersprungen" : "offen")}</h2>
+    $("#schritt-card").innerHTML = `<h2>${idx() + 1}. ${esc(s.titel)} <span id="schritt-zustand">${zustand(s)}</span></h2>
       <div class="body" id="inhalt"><div class="empty">Lädt …</div></div><div class="body" id="fuss"></div>`;
     fuss();
     await SCHRITTE[id]($("#inhalt"), g);
@@ -400,12 +404,14 @@ async function api(path, opts = {}) {
     const an = D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]);
     // Benutzer aus dem AD (Schritt davor) lassen sich auswählen statt eintippen
     const ausAd = (U.ok ? U.users || [] : []).filter(u => u.ad && !u.gesperrt).sort((a, b) => (a.name || a.key).localeCompare(b.name || b.key));
-    const person = (u) => [u.key, `${u.name || u.key} (${(u.numbers || []).join(", ") || u.ad_nummer || u.key})`];
+    // Nur Nummern, zu denen es noch einen Anschluss gibt: Nach dem Löschen steht der Benutzer wieder zur Auswahl
+    const nummern = (u) => (u.numbers || []).filter(n => an.some(x => x[0] === n));
+    const person = (u) => [u.key, `${u.name || u.key} (${nummern(u).join(", ") || u.ad_nummer || u.key})`];
     // Wem welcher Anschluss gehört; zuordnen lassen sich hier nur die übrigen (mehrere Benutzer je Anschluss: Tab Benutzer)
-    const belegt = (U.ok ? U.users || [] : []).flatMap(u => (u.numbers || []).filter(n => an.some(x => x[0] === n)).map(n => [n, u]));
+    const belegt = (U.ok ? U.users || [] : []).flatMap(u => nummern(u).map(n => [n, u]));
     const frei = an.filter(x => !belegt.some(b => b[0] === x[0]));
     const muster = D.kurz_muster || (D.anschluesse.length ? "" : "XXX");
-    const ohneNummer = ausAd.filter(u => !(u.numbers || []).length);
+    const ohneNummer = ausAd.filter(u => !nummern(u).length);
     el.innerHTML = `
       <h3>Erster Anschluss</h3>
       <div class="hint">Ein Anschluss ist eine Nummer, unter der Telefon und App erreichbar sind, zum Beispiel 21.</div>
