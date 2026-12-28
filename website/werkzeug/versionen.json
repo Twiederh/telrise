@@ -1,5 +1,5 @@
 {
- "stand": "db85ae7",
+ "stand": "2538da7",
  "einreichungen": [
   {
    "app": {
@@ -189,6 +189,208 @@
   }
  ],
  "versionen": [
+  {
+   "version": "1.3.0",
+   "datum": "2026-12-28",
+   "kurz": {
+    "de": "Webinare im Browser, Anmeldung und Einrichtung mit Active Directory, neuer Einrichtungsassistent, Plugins und Sprachpakete.",
+    "en": "Webinars in the browser, sign-in and setup with Active Directory, new setup wizard, plugins and language packs."
+   },
+   "builds": {
+    "de": "Bisher nur der Server, die Apps folgen mit ihren nächsten Builds.",
+    "en": "So far only the server; the apps will follow with their next builds."
+   },
+   "teile": [
+    {
+     "titel": {
+      "de": "Telrise-Server",
+      "en": "Telrise server"
+     },
+     "punkte": [
+      {
+       "de": "Benutzer aus dem Active Directory automatisch einrichten: Mitglieder einer ausgewählten AD-Gruppe bekommen einen Anschluss, ein Telrise Softphone und eine Mail mit dem QR-Code. Eine Vorschau zeigt vorher, wer an die Reihe kommt (Tab Anmeldung). Mit einem echten Active Directory noch nicht getestet.",
+       "en": "Set up users from Active Directory automatically: members of a selected AD group get an extension, a Telrise Softphone and an email with the QR code. A preview shows who is next before anything is sent (Sign-in tab). Not yet tested with a real Active Directory."
+      },
+      {
+       "de": "Windows-Anmeldung: Wer an einem PC der Domäne angemeldet ist, kommt ohne Kennwort in die Weboberfläche (Kerberos). Einzurichten im Tab Anmeldung, dort stehen auch die Befehle für Samba und Windows Server. Mit Samba-AD im Einsatz bestätigt, mit Windows Server noch nicht getestet.",
+       "en": "Windows sign-in: anyone signed in to a PC in the domain gets into the web interface without a password (Kerberos). Set it up on the Sign-in tab, which also lists the commands for Samba and Windows Server. Confirmed in use with Samba AD, not yet tested with Windows Server."
+      },
+      {
+       "de": "Webinar im Videoraum: Mehrere Präsentatoren mit Bild und Ton, alle anderen hören zu, bis ihnen ein Präsentator das Wort gibt. Im Chat können Teilnehmer Fragen stellen, die Präsentatoren antworten. Teilnehmen kann man per Link im Browser, auch als Gast ohne Telrise und von unterwegs über den Proxy. Das Webinar wird auf Wunsch mit Bild und Ton aufgenommen, mit dem Modul Abschrift gibt es dazu ein Transkript mit Namen.",
+       "en": "Webinars in video rooms: several presenters with video and audio, while everyone else listens until a presenter allows them to speak. Participants can ask questions in the chat, and the presenters answer them. People join with a link in the browser, also as guests without Telrise and from anywhere through the proxy. Webinars can be recorded with video and audio, and with the Transcription module you also get a transcript with names."
+      },
+      {
+       "de": "Webinar aus dem Kalender einladen: Im Apple-Kalender und in Outlook gibt es den Typ „Webinar“. Wer einlädt, ist Moderator, die Eingeladenen sind Teilnehmer. Jeder Termin hat eigene Links; Moderatoren bekommen ihren persönlichen Link per E-Mail. Co-Moderatoren wählt man in Outlook aus den Eingeladenen oder in Telrise unter „Konferenz reservieren“. Dafür braucht es die Mac-App bzw. das Outlook-Add-in ab Build 1470.",
+       "en": "Invite to webinars from the calendar: Apple Calendar and Outlook offer the type “Webinar”. The person inviting is the moderator, invitees are attendees. Every appointment has its own links; moderators receive their personal link by email. Choose co-moderators from the invitees in Outlook or in Telrise under “Reserve conference”. This requires the Mac app or the classic Outlook add-in from build 1470."
+      },
+      {
+       "de": "Videokonferenz: Eingaben in den Räumen und bei „Teilnehmer anrufen“ verschwinden nicht mehr, wenn man das Feld verlässt.",
+       "en": "Video conferences: entries in the rooms and under “Call participant” no longer disappear when you leave the field."
+      },
+      {
+       "de": "Anmeldung an der Weboberfläche mit Benutzername und Kennwort aus dem Active Directory. Gruppen im Active Directory bestimmen, wer Telrise verwalten darf.",
+       "en": "Sign in to the web interface with your Active Directory user name and password. Groups in Active Directory decide who may manage Telrise."
+      },
+      {
+       "de": "Redundanz: Konferenzen und Webinare lassen sich aus Apple-Kalender und Outlook auch eintragen, wenn der Zweitserver aktiv ist (Mac-App ab Build 1477).",
+       "en": "Redundancy: conferences and webinars can also be added from Apple Calendar and Outlook while the second server is active (Mac app from build 1477)."
+      },
+      {
+       "de": "Webinar: Präsentatoren können im Browser am Rechner ihren Bildschirm, ein Fenster oder einen Tab teilen. Er erscheint groß bei allen Teilnehmern und in der Aufnahme.",
+       "en": "Webinars: presenters can share their screen, a window or a tab from the browser on a computer. It appears large for all participants and in the recording."
+      },
+      {
+       "de": "Webinar: Schaltet ein Präsentator die Kamera aus, bleibt sein letztes Bild nicht mehr stehen.",
+       "en": "Webinars: when a presenter turns the camera off, the last picture no longer stays on screen."
+      },
+      {
+       "de": "Webinar: Für die Links lässt sich ein eigener Name einstellen, zum Beispiel meeting.example.com (Tab Videokonferenz).",
+       "en": "Webinars: you can set a separate name for the links, for example meeting.example.com (Video conference tab)."
+      },
+      {
+       "de": "Zwei Server: Ist der Backupserver aktiv, kommen Teilnehmer im Browser in denselben Webinar-Raum wie Telefone und Apps.",
+       "en": "Two servers: when the backup server is active, participants in the browser join the same webinar room as phones and apps."
+      },
+      {
+       "de": "Webinar: Der Ton bleibt nicht mehr weg, wenn ein weiterer Präsentator dazukommt, während schon jemand spricht.",
+       "en": "Webinar: sound no longer drops out when another presenter joins while someone is already speaking."
+      },
+      {
+       "de": "Webinar: Kommen zum Beginn viele Teilnehmer auf einmal, lädt die Seite auch bei allen, die sich eine Internetadresse teilen, etwa in einer Firma.",
+       "en": "Webinar: when many participants arrive at once, the page now also loads for people sharing one internet address, for example within a company."
+      },
+      {
+       "de": "Einrichtungsassistent: Die Adresse des zentralen Push-Dienstes lässt sich zusammen mit dem Schlüssel eintragen. Der E-Mail-Versand hat einen eigenen Schritt vor dem Testanruf, mit Testmail. Die im Assistenten angelegte Leitung ist zugleich die Notrufleitung für 110 und 112. Benutzer aus dem Active Directory lassen sich in einem eigenen Schritt mit Vorschau übernehmen.",
+       "en": "Setup wizard: the address of the central push service can be entered together with the key. Email delivery has its own step before the test call, with a test email. The trunk created in the wizard is also used for emergency calls to 110 and 112. Users from Active Directory can be imported in a separate step with a preview."
+      },
+      {
+       "de": "Zwei Server: Ein geändertes Admin-Passwort gilt nach wenigen Sekunden auch auf dem anderen Server, selbst wenn beide kurz verschiedene Versionen haben.",
+       "en": "Two servers: a changed admin password also applies on the other server after a few seconds, even if the two briefly run different versions."
+      },
+      {
+       "de": "Zwei Server: Der Hauptserver zeigt einen fertigen Befehl für den zweiten Server. Er installiert Telrise dort bei Bedarf und koppelt beide, ohne dass man sich am zweiten Server anmelden muss.",
+       "en": "Two servers: the main server shows a ready-made command for the second server. It installs Telrise there if needed and pairs the two without signing in on the second server."
+      },
+      {
+       "de": "Installation: Am Ende gibt es einen Einrichtungslink. Er öffnet die Oberfläche, dort setzt man gleich das eigene Passwort, ohne das Einmal-Passwort abzutippen. Ein Befehl auf dem Server erzeugt bei Bedarf einen neuen.",
+       "en": "Installation: at the end you get a setup link. It opens the web interface, where you set your own password right away without typing the one-time password. A command on the server creates a new link if needed."
+      },
+      {
+       "de": "Einrichtungsassistent: Er fragt zuerst, ob es der erste Server ist. Beim zweiten trägt man nur noch den Schlüssel vom ersten Server ein, alles andere kommt von dort.",
+       "en": "Setup wizard: it first asks whether this is the first server. On the second one you only enter the key from the first server; everything else comes from there."
+      },
+      {
+       "de": "Behoben: Im Einrichtungsassistenten blieb „Weiter“ im Schritt E-Mail gesperrt, wenn der Browser die Rückfrage zum Neustart unterdrückte. Der Schritt speichert jetzt ohne diese Rückfrage.",
+       "en": "Fixed: in the setup wizard, “Next” stayed disabled in the email step if the browser suppressed the restart confirmation. The step now saves without that prompt."
+      },
+      {
+       "de": "Active Directory: Das Zertifikat der eigenen Zertifizierungsstelle lässt sich als Datei auswählen oder in das Feld ziehen (.crt, .cer, .pem, auch binär von Windows).",
+       "en": "Active Directory: the certificate of your own certificate authority can be selected as a file or dragged into the field (.crt, .cer, .pem, including binary files from Windows)."
+      },
+      {
+       "de": "Active Directory: Das Lesekonto erscheint nicht mehr als Benutzer, außer es hat eine Telefonnummer oder einen Anschluss.",
+       "en": "Active Directory: the read account no longer appears as a user, unless it has a phone number or an extension."
+      },
+      {
+       "de": "Einrichtungsassistent: Active Directory kommt jetzt vor „Nummern und Benutzer“. Beim Anlegen eines Anschlusses wählt man den Benutzer aus dem AD einfach aus.",
+       "en": "Setup wizard: Active Directory now comes before “Numbers and users”. When creating an extension, you simply select the user from the AD."
+      },
+      {
+       "de": "Einrichtungsassistent: Gleich am Anfang steht, welche Angaben gebraucht werden und welche davon optional sind.",
+       "en": "Setup wizard: the first page lists which information is needed and which of it is optional."
+      },
+      {
+       "de": "Einrichtungsassistent: Wählt man einen Benutzer aus dem AD, kommt seine Telefonnummer mit, und die interne Nummer entsteht nach einem Muster wie XXX.",
+       "en": "Setup wizard: when you select a user from the AD, their phone number comes along, and the internal number is derived from a pattern such as XXX."
+      },
+      {
+       "de": "Einrichtungsassistent: Unter „Benutzer“ steht, wem welcher Anschluss gehört. Zuordnen lassen sich nur noch Anschlüsse ohne Benutzer.",
+       "en": "Setup wizard: “Users” shows who each extension belongs to. Only extensions without a user can still be assigned."
+      },
+      {
+       "de": "Wird ein Anschluss gelöscht, verliert ihn auch der Benutzer. Bisher blieb die Nummer bei ihm eingetragen, und er hätte die Voicemail des nächsten Besitzers gesehen.",
+       "en": "When an extension is deleted, its user loses it as well. Previously the number stayed with them, and they would have seen the voicemail of its next owner."
+      },
+      {
+       "de": "Einrichtungsassistent: Schritte werden grün, sobald sie ausgefüllt sind.",
+       "en": "Setup wizard: steps turn green as soon as they are filled in."
+      },
+      {
+       "de": "E-Mail: Hat der eigene Mailserver kein öffentlich gültiges Zertifikat, zeigt die Testmail es an, und man kann ihm oder der eigenen Zertifizierungsstelle vertrauen.",
+       "en": "Email: if your own mail server has no publicly valid certificate, the test email shows it, and you can choose to trust it or your own certificate authority."
+      },
+      {
+       "de": "Einrichtungsassistent: „Testmail senden“ speichert geänderte Angaben vorher. Lehnt der Mailserver ab, steht der Grund verständlich da.",
+       "en": "Setup wizard: “Send test email” saves changed details first. If the mail server refuses, the reason is explained in plain words."
+      },
+      {
+       "de": "Automatisch einrichten aus dem AD: Die Rufnummer muss nicht mehr einzeln bei der Leitung stehen, eine Nummer aus demselben Block genügt.",
+       "en": "Automatic setup from the AD: the phone number no longer has to be entered on the trunk individually, one number from the same block is enough."
+      },
+      {
+       "de": "Automatisch einrichten aus dem AD: Passt eine Rufnummer zu keiner Leitung, entsteht der Anschluss trotzdem mit der internen Nummer nach dem Muster, solange sie frei ist.",
+       "en": "Automatic setup from the AD: if a phone number fits no trunk, the extension is still created with the internal number from the pattern, as long as it is free."
+      },
+      {
+       "de": "Anmeldung über Pocket ID: Als Callback-Adresse steht jetzt der Name aus dem Zertifikat da statt der IP-Adresse, bei zwei Servern für beide.",
+       "en": "Sign-in with Pocket ID: the callback address now shows the name from the certificate instead of the IP address, for both servers if there are two."
+      },
+      {
+       "de": "Zwei Server: SIP-Domain, Mailserver, Push-Dienst, Verwaltungsnetze, Module und die Angaben für das Zertifikat stellt man nur noch am Hauptserver ein, der Zweitserver übernimmt sie. Module, die nur am Hauptserver an sind, startet der Zweitserver nach dem Update ebenfalls.",
+       "en": "Two servers: SIP domain, mail server, push service, admin networks, modules and certificate details are now set on the main server only, the second server picks them up. Modules that are only on at the main server are also started on the second server after the update."
+      },
+      {
+       "de": "Zwei Server: Trägt man den Namen für das Zertifikat am Zweitserver ein, kommen Zugangsdaten und E-Mail-Adresse trotzdem vom Hauptserver.",
+       "en": "Two servers: if you enter the certificate name on the second server, the credentials and email address still come from the main server."
+      },
+      {
+       "de": "Die öffentliche SIP-Domain ist jetzt immer die Domain (example.de), nie der Name des Servers (telefon.example.de). Adressen mit dem Servernamen erreichen einen weiterhin.",
+       "en": "The public SIP domain is now always the domain (example.de), never the server's name (telefon.example.de). Addresses with the server's name still work."
+      },
+      {
+       "de": "Der Einrichtungsassistent fragt am Anfang nach Ihrer Domain und dem Namen des Servers. Telefone und Apps bekommen danach Namen statt IP-Adressen, sobald der Name im DNS Ihres Netzes auf den Server zeigt. Beim zweiten Server fragt er dessen Namen gleich mit ab, das Zertifikat stellt sich dieser dann selbst aus. Mit echten Telefonen noch nicht getestet.",
+       "en": "The setup wizard now starts by asking for your domain and the server's name. Phones and apps then get names instead of IP addresses once the name points to the server in your network's DNS. On the second server it also asks for that server's name, which then issues its own certificate. Not yet tested with real phones."
+      },
+      {
+       "de": "Mit eingerichtetem zentralen Push-Dienst meldet der Tab Einstellungen die eigenen Schlüssel für Apple und Google nicht mehr als fehlend, sondern blendet sie aus, bis der zentrale Dienst entfernt wird.",
+       "en": "With the central push service set up, the Settings tab no longer reports your own Apple and Google keys as missing but hides them until the central service is removed."
+      },
+      {
+       "de": "Anmeldung über Pocket ID: Bei den Callback-Adressen stehen für beide Server Namen statt IP-Adressen, auch solange ein Zertifikat noch fehlt. Ein Hinweis nennt dann den Server.",
+       "en": "Sign-in via Pocket ID: the callback addresses show names instead of IP addresses for both servers, even while a certificate is still missing. A note then names the server."
+      },
+      {
+       "de": "Zertifikat über einen DNS-Anbieter: Telrise wartet nur noch einmal rund zwei Minuten, egal wie viele Namen das Zertifikat hat. Vorher wartete es bei jedem Namen neu.",
+       "en": "Certificate via a DNS provider: Telrise now waits only once for about two minutes, no matter how many names the certificate has. Previously it waited again for every name."
+      },
+      {
+       "de": "Plugins: Funktionen für besondere Fälle lassen sich im Tab Module als ZIP hochladen und ohne Neustart ein- und ausschalten. Eine Vorlage und eine Anleitung für eigene Plugins liegen bei. Der Türöffner ist das erste Plugin; ist schon eine Tür eingerichtet, läuft er nach dem Update weiter.",
+       "en": "Plugins: features for special cases can be uploaded as a ZIP in the Modules tab and turned on and off without a restart. A template and a guide for your own plugins are included. The door opener is the first plugin; if a door is already set up, it keeps running after the update."
+      },
+      {
+       "de": "Sprachpakete: Weitere Sprachen für Oberfläche, Mails, Cisco-Telefone und Protokolle lassen sich im Tab Module hochladen. Ein Paket kann auch Ansagen für die Voicemail mitbringen, wählbar im Tab Voicemail-Ansagen.",
+       "en": "Language packs: further languages for the interface, e-mails, Cisco phones and logs can be uploaded in the Modules tab. A pack can also bring voicemail prompts, selectable in the Voicemail prompts tab."
+      }
+     ]
+    },
+    {
+     "titel": {
+      "de": "Telrise Softphone",
+      "en": "Telrise Softphone"
+     },
+     "punkte": [
+      {
+       "de": "Mac-App: Links der Form xmpp:name@domain öffnen die Unterhaltung mit dieser Adresse, wenn Telrise dafür als Standard-App eingestellt ist (ab Build 1473)",
+       "en": "Mac app: links such as xmpp:name@domain open the conversation with that address if Telrise is set as the default app for them (from build 1473)"
+      },
+      {
+       "de": "Mac-App: Unter Einstellungen → Standard-App steht, welche App Telefon-, SIP- und Chat-Links öffnet. Ein Knopf stellt sie auf Telrise um (ab Build 1475).",
+       "en": "Mac app: Settings → Default app shows which app opens phone, SIP and chat links. One button switches them to Telrise (from build 1475)."
+      }
+     ]
+    }
+   ]
+  },
   {
    "version": "1.2.1",
    "datum": "2026-12-27",
@@ -631,178 +833,5 @@
    "teile": []
   }
  ],
- "seither": [
-  {
-   "de": "Benutzer aus dem Active Directory automatisch einrichten: Mitglieder einer ausgewählten AD-Gruppe bekommen einen Anschluss, ein Telrise Softphone und eine Mail mit dem QR-Code. Eine Vorschau zeigt vorher, wer an die Reihe kommt (Tab Anmeldung). Mit einem echten Active Directory noch nicht getestet.",
-   "en": "Set up users from Active Directory automatically: members of a selected AD group get an extension, a Telrise Softphone and an email with the QR code. A preview shows who is next before anything is sent (Sign-in tab). Not yet tested with a real Active Directory."
-  },
-  {
-   "de": "Windows-Anmeldung: Wer an einem PC der Domäne angemeldet ist, kommt ohne Kennwort in die Weboberfläche (Kerberos). Einzurichten im Tab Anmeldung, dort stehen auch die Befehle für Samba und Windows Server. Mit Samba-AD im Einsatz bestätigt, mit Windows Server noch nicht getestet.",
-   "en": "Windows sign-in: anyone signed in to a PC in the domain gets into the web interface without a password (Kerberos). Set it up on the Sign-in tab, which also lists the commands for Samba and Windows Server. Confirmed in use with Samba AD, not yet tested with Windows Server."
-  },
-  {
-   "de": "Webinar im Videoraum: Mehrere Präsentatoren mit Bild und Ton, alle anderen hören zu, bis ihnen ein Präsentator das Wort gibt. Im Chat können Teilnehmer Fragen stellen, die Präsentatoren antworten. Teilnehmen kann man per Link im Browser, auch als Gast ohne Telrise und von unterwegs über den Proxy. Das Webinar wird auf Wunsch mit Bild und Ton aufgenommen, mit dem Modul Abschrift gibt es dazu ein Transkript mit Namen.",
-   "en": "Webinars in video rooms: several presenters with video and audio, while everyone else listens until a presenter allows them to speak. Participants can ask questions in the chat, and the presenters answer them. People join with a link in the browser, also as guests without Telrise and from anywhere through the proxy. Webinars can be recorded with video and audio, and with the Transcription module you also get a transcript with names."
-  },
-  {
-   "de": "Webinar aus dem Kalender einladen: Im Apple-Kalender und in Outlook gibt es den Typ „Webinar“. Wer einlädt, ist Moderator, die Eingeladenen sind Teilnehmer. Jeder Termin hat eigene Links; Moderatoren bekommen ihren persönlichen Link per E-Mail. Co-Moderatoren wählt man in Outlook aus den Eingeladenen oder in Telrise unter „Konferenz reservieren“. Dafür braucht es die Mac-App bzw. das Outlook-Add-in ab Build 1470.",
-   "en": "Invite to webinars from the calendar: Apple Calendar and Outlook offer the type “Webinar”. The person inviting is the moderator, invitees are attendees. Every appointment has its own links; moderators receive their personal link by email. Choose co-moderators from the invitees in Outlook or in Telrise under “Reserve conference”. This requires the Mac app or the classic Outlook add-in from build 1470."
-  },
-  {
-   "de": "Videokonferenz: Eingaben in den Räumen und bei „Teilnehmer anrufen“ verschwinden nicht mehr, wenn man das Feld verlässt.",
-   "en": "Video conferences: entries in the rooms and under “Call participant” no longer disappear when you leave the field."
-  },
-  {
-   "de": "Anmeldung an der Weboberfläche mit Benutzername und Kennwort aus dem Active Directory. Gruppen im Active Directory bestimmen, wer Telrise verwalten darf.",
-   "en": "Sign in to the web interface with your Active Directory user name and password. Groups in Active Directory decide who may manage Telrise."
-  },
-  {
-   "de": "Mac-App: Links der Form xmpp:name@domain öffnen die Unterhaltung mit dieser Adresse, wenn Telrise dafür als Standard-App eingestellt ist (ab Build 1473)",
-   "en": "Mac app: links such as xmpp:name@domain open the conversation with that address if Telrise is set as the default app for them (from build 1473)"
-  },
-  {
-   "de": "Mac-App: Unter Einstellungen → Standard-App steht, welche App Telefon-, SIP- und Chat-Links öffnet. Ein Knopf stellt sie auf Telrise um (ab Build 1475).",
-   "en": "Mac app: Settings → Default app shows which app opens phone, SIP and chat links. One button switches them to Telrise (from build 1475)."
-  },
-  {
-   "de": "Redundanz: Konferenzen und Webinare lassen sich aus Apple-Kalender und Outlook auch eintragen, wenn der Zweitserver aktiv ist (Mac-App ab Build 1477).",
-   "en": "Redundancy: conferences and webinars can also be added from Apple Calendar and Outlook while the second server is active (Mac app from build 1477)."
-  },
-  {
-   "de": "Webinar: Präsentatoren können im Browser am Rechner ihren Bildschirm, ein Fenster oder einen Tab teilen. Er erscheint groß bei allen Teilnehmern und in der Aufnahme.",
-   "en": "Webinars: presenters can share their screen, a window or a tab from the browser on a computer. It appears large for all participants and in the recording."
-  },
-  {
-   "de": "Webinar: Schaltet ein Präsentator die Kamera aus, bleibt sein letztes Bild nicht mehr stehen.",
-   "en": "Webinars: when a presenter turns the camera off, the last picture no longer stays on screen."
-  },
-  {
-   "de": "Webinar: Für die Links lässt sich ein eigener Name einstellen, zum Beispiel meeting.example.com (Tab Videokonferenz).",
-   "en": "Webinars: you can set a separate name for the links, for example meeting.example.com (Video conference tab)."
-  },
-  {
-   "de": "Zwei Server: Ist der Backupserver aktiv, kommen Teilnehmer im Browser in denselben Webinar-Raum wie Telefone und Apps.",
-   "en": "Two servers: when the backup server is active, participants in the browser join the same webinar room as phones and apps."
-  },
-  {
-   "de": "Webinar: Der Ton bleibt nicht mehr weg, wenn ein weiterer Präsentator dazukommt, während schon jemand spricht.",
-   "en": "Webinar: sound no longer drops out when another presenter joins while someone is already speaking."
-  },
-  {
-   "de": "Webinar: Kommen zum Beginn viele Teilnehmer auf einmal, lädt die Seite auch bei allen, die sich eine Internetadresse teilen, etwa in einer Firma.",
-   "en": "Webinar: when many participants arrive at once, the page now also loads for people sharing one internet address, for example within a company."
-  },
-  {
-   "de": "Einrichtungsassistent: Die Adresse des zentralen Push-Dienstes lässt sich zusammen mit dem Schlüssel eintragen. Der E-Mail-Versand hat einen eigenen Schritt vor dem Testanruf, mit Testmail. Die im Assistenten angelegte Leitung ist zugleich die Notrufleitung für 110 und 112. Benutzer aus dem Active Directory lassen sich in einem eigenen Schritt mit Vorschau übernehmen.",
-   "en": "Setup wizard: the address of the central push service can be entered together with the key. Email delivery has its own step before the test call, with a test email. The trunk created in the wizard is also used for emergency calls to 110 and 112. Users from Active Directory can be imported in a separate step with a preview."
-  },
-  {
-   "de": "Zwei Server: Ein geändertes Admin-Passwort gilt nach wenigen Sekunden auch auf dem anderen Server, selbst wenn beide kurz verschiedene Versionen haben.",
-   "en": "Two servers: a changed admin password also applies on the other server after a few seconds, even if the two briefly run different versions."
-  },
-  {
-   "de": "Zwei Server: Der Hauptserver zeigt einen fertigen Befehl für den zweiten Server. Er installiert Telrise dort bei Bedarf und koppelt beide, ohne dass man sich am zweiten Server anmelden muss.",
-   "en": "Two servers: the main server shows a ready-made command for the second server. It installs Telrise there if needed and pairs the two without signing in on the second server."
-  },
-  {
-   "de": "Installation: Am Ende gibt es einen Einrichtungslink. Er öffnet die Oberfläche, dort setzt man gleich das eigene Passwort, ohne das Einmal-Passwort abzutippen. Ein Befehl auf dem Server erzeugt bei Bedarf einen neuen.",
-   "en": "Installation: at the end you get a setup link. It opens the web interface, where you set your own password right away without typing the one-time password. A command on the server creates a new link if needed."
-  },
-  {
-   "de": "Einrichtungsassistent: Er fragt zuerst, ob es der erste Server ist. Beim zweiten trägt man nur noch den Schlüssel vom ersten Server ein, alles andere kommt von dort.",
-   "en": "Setup wizard: it first asks whether this is the first server. On the second one you only enter the key from the first server; everything else comes from there."
-  },
-  {
-   "de": "Behoben: Im Einrichtungsassistenten blieb „Weiter“ im Schritt E-Mail gesperrt, wenn der Browser die Rückfrage zum Neustart unterdrückte. Der Schritt speichert jetzt ohne diese Rückfrage.",
-   "en": "Fixed: in the setup wizard, “Next” stayed disabled in the email step if the browser suppressed the restart confirmation. The step now saves without that prompt."
-  },
-  {
-   "de": "Active Directory: Das Zertifikat der eigenen Zertifizierungsstelle lässt sich als Datei auswählen oder in das Feld ziehen (.crt, .cer, .pem, auch binär von Windows).",
-   "en": "Active Directory: the certificate of your own certificate authority can be selected as a file or dragged into the field (.crt, .cer, .pem, including binary files from Windows)."
-  },
-  {
-   "de": "Active Directory: Das Lesekonto erscheint nicht mehr als Benutzer, außer es hat eine Telefonnummer oder einen Anschluss.",
-   "en": "Active Directory: the read account no longer appears as a user, unless it has a phone number or an extension."
-  },
-  {
-   "de": "Einrichtungsassistent: Active Directory kommt jetzt vor „Nummern und Benutzer“. Beim Anlegen eines Anschlusses wählt man den Benutzer aus dem AD einfach aus.",
-   "en": "Setup wizard: Active Directory now comes before “Numbers and users”. When creating an extension, you simply select the user from the AD."
-  },
-  {
-   "de": "Einrichtungsassistent: Gleich am Anfang steht, welche Angaben gebraucht werden und welche davon optional sind.",
-   "en": "Setup wizard: the first page lists which information is needed and which of it is optional."
-  },
-  {
-   "de": "Einrichtungsassistent: Wählt man einen Benutzer aus dem AD, kommt seine Telefonnummer mit, und die interne Nummer entsteht nach einem Muster wie XXX.",
-   "en": "Setup wizard: when you select a user from the AD, their phone number comes along, and the internal number is derived from a pattern such as XXX."
-  },
-  {
-   "de": "Einrichtungsassistent: Unter „Benutzer“ steht, wem welcher Anschluss gehört. Zuordnen lassen sich nur noch Anschlüsse ohne Benutzer.",
-   "en": "Setup wizard: “Users” shows who each extension belongs to. Only extensions without a user can still be assigned."
-  },
-  {
-   "de": "Wird ein Anschluss gelöscht, verliert ihn auch der Benutzer. Bisher blieb die Nummer bei ihm eingetragen, und er hätte die Voicemail des nächsten Besitzers gesehen.",
-   "en": "When an extension is deleted, its user loses it as well. Previously the number stayed with them, and they would have seen the voicemail of its next owner."
-  },
-  {
-   "de": "Einrichtungsassistent: Schritte werden grün, sobald sie ausgefüllt sind.",
-   "en": "Setup wizard: steps turn green as soon as they are filled in."
-  },
-  {
-   "de": "E-Mail: Hat der eigene Mailserver kein öffentlich gültiges Zertifikat, zeigt die Testmail es an, und man kann ihm oder der eigenen Zertifizierungsstelle vertrauen.",
-   "en": "Email: if your own mail server has no publicly valid certificate, the test email shows it, and you can choose to trust it or your own certificate authority."
-  },
-  {
-   "de": "Einrichtungsassistent: „Testmail senden“ speichert geänderte Angaben vorher. Lehnt der Mailserver ab, steht der Grund verständlich da.",
-   "en": "Setup wizard: “Send test email” saves changed details first. If the mail server refuses, the reason is explained in plain words."
-  },
-  {
-   "de": "Automatisch einrichten aus dem AD: Die Rufnummer muss nicht mehr einzeln bei der Leitung stehen, eine Nummer aus demselben Block genügt.",
-   "en": "Automatic setup from the AD: the phone number no longer has to be entered on the trunk individually, one number from the same block is enough."
-  },
-  {
-   "de": "Automatisch einrichten aus dem AD: Passt eine Rufnummer zu keiner Leitung, entsteht der Anschluss trotzdem mit der internen Nummer nach dem Muster, solange sie frei ist.",
-   "en": "Automatic setup from the AD: if a phone number fits no trunk, the extension is still created with the internal number from the pattern, as long as it is free."
-  },
-  {
-   "de": "Anmeldung über Pocket ID: Als Callback-Adresse steht jetzt der Name aus dem Zertifikat da statt der IP-Adresse, bei zwei Servern für beide.",
-   "en": "Sign-in with Pocket ID: the callback address now shows the name from the certificate instead of the IP address, for both servers if there are two."
-  },
-  {
-   "de": "Zwei Server: SIP-Domain, Mailserver, Push-Dienst, Verwaltungsnetze, Module und die Angaben für das Zertifikat stellt man nur noch am Hauptserver ein, der Zweitserver übernimmt sie. Module, die nur am Hauptserver an sind, startet der Zweitserver nach dem Update ebenfalls.",
-   "en": "Two servers: SIP domain, mail server, push service, admin networks, modules and certificate details are now set on the main server only, the second server picks them up. Modules that are only on at the main server are also started on the second server after the update."
-  },
-  {
-   "de": "Zwei Server: Trägt man den Namen für das Zertifikat am Zweitserver ein, kommen Zugangsdaten und E-Mail-Adresse trotzdem vom Hauptserver.",
-   "en": "Two servers: if you enter the certificate name on the second server, the credentials and email address still come from the main server."
-  },
-  {
-   "de": "Die öffentliche SIP-Domain ist jetzt immer die Domain (example.de), nie der Name des Servers (telefon.example.de). Adressen mit dem Servernamen erreichen einen weiterhin.",
-   "en": "The public SIP domain is now always the domain (example.de), never the server's name (telefon.example.de). Addresses with the server's name still work."
-  },
-  {
-   "de": "Der Einrichtungsassistent fragt am Anfang nach Ihrer Domain und dem Namen des Servers. Telefone und Apps bekommen danach Namen statt IP-Adressen, sobald der Name im DNS Ihres Netzes auf den Server zeigt. Beim zweiten Server fragt er dessen Namen gleich mit ab, das Zertifikat stellt sich dieser dann selbst aus. Mit echten Telefonen noch nicht getestet.",
-   "en": "The setup wizard now starts by asking for your domain and the server's name. Phones and apps then get names instead of IP addresses once the name points to the server in your network's DNS. On the second server it also asks for that server's name, which then issues its own certificate. Not yet tested with real phones."
-  },
-  {
-   "de": "Mit eingerichtetem zentralen Push-Dienst meldet der Tab Einstellungen die eigenen Schlüssel für Apple und Google nicht mehr als fehlend, sondern blendet sie aus, bis der zentrale Dienst entfernt wird.",
-   "en": "With the central push service set up, the Settings tab no longer reports your own Apple and Google keys as missing but hides them until the central service is removed."
-  },
-  {
-   "de": "Anmeldung über Pocket ID: Bei den Callback-Adressen stehen für beide Server Namen statt IP-Adressen, auch solange ein Zertifikat noch fehlt. Ein Hinweis nennt dann den Server.",
-   "en": "Sign-in via Pocket ID: the callback addresses show names instead of IP addresses for both servers, even while a certificate is still missing. A note then names the server."
-  },
-  {
-   "de": "Zertifikat über einen DNS-Anbieter: Telrise wartet nur noch einmal rund zwei Minuten, egal wie viele Namen das Zertifikat hat. Vorher wartete es bei jedem Namen neu.",
-   "en": "Certificate via a DNS provider: Telrise now waits only once for about two minutes, no matter how many names the certificate has. Previously it waited again for every name."
-  },
-  {
-   "de": "Plugins: Funktionen für besondere Fälle lassen sich im Tab Module als ZIP hochladen und ohne Neustart ein- und ausschalten. Eine Vorlage und eine Anleitung für eigene Plugins liegen bei. Der Türöffner ist das erste Plugin; ist schon eine Tür eingerichtet, läuft er nach dem Update weiter.",
-   "en": "Plugins: features for special cases can be uploaded as a ZIP in the Modules tab and turned on and off without a restart. A template and a guide for your own plugins are included. The door opener is the first plugin; if a door is already set up, it keeps running after the update."
-  },
-  {
-   "de": "Sprachpakete: Weitere Sprachen für Oberfläche, Mails, Cisco-Telefone und Protokolle lassen sich im Tab Module hochladen. Ein Paket kann auch Ansagen für die Voicemail mitbringen, wählbar im Tab Voicemail-Ansagen.",
-   "en": "Language packs: further languages for the interface, e-mails, Cisco phones and logs can be uploaded in the Modules tab. A pack can also bring voicemail prompts, selectable in the Voicemail prompts tab."
-  }
- ]
+ "seither": []
 }

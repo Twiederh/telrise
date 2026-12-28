@@ -31,7 +31,10 @@ The app needs access to a Telrise phone system. Your administrator sets up the d
 
 Telrise is a private open source project. Learn more at telrise.de.
 
-## What's New (Version 1.2.1)
+## What's New (Version 1.3.0)
+• Bug fixes and small improvements.
+
+### Version 1.2.1
 • Put contacts into groups that you can expand and collapse, the same on all devices of your number.
 • Group chats: write to several colleagues at once, or start a group right from a chat.
 • Messages: a dot in front of each colleague shows whether they are free, on a call or in a meeting.

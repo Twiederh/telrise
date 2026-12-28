@@ -36,7 +36,10 @@ Die App braucht einen Zugang zu einer Telefonanlage Telrise. Ihr Administrator r
 
 Telrise ist ein privates Open-Source-Projekt. Mehr unter telrise.de.
 
-## Neuerungen (Version 1.2.1)
+## Neuerungen (Version 1.3.0)
+• Fehlerbehebungen und Verbesserungen im Detail.
+
+### Version 1.2.1
 • Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen, auf allen Geräten Ihrer Nummer gleich.
 • Gruppen im Chat: Schreiben Sie mit mehreren Kollegen zugleich, auch direkt aus einem Chat heraus.
 • Nachrichten: Ein Punkt vor jedem Kollegen zeigt, ob er gerade frei ist, telefoniert oder im Termin ist.
