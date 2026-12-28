@@ -8,7 +8,7 @@
   const zustand = (p) => p.fehler ? badge("bad", "Fehler") : badge(p.laeuft ? "ok" : "neutral", p.laeuft ? "an" : "aus");
   const zeile = (p) => `<tr><td><b>${esc(p.name)}</b> ${zustand(p)}
       ${p.beschreibung ? `<div class="hint">${esc(p.beschreibung)}</div>` : ""}
-      ${p.art === "sprache" ? `<div class="hint">${p.texte} von ${D.texte} Texten übersetzt</div>` : ""}
+      ${p.art === "sprache" ? `<div class="hint">${p.texte} von ${D.texte} Texten übersetzt</div>${p.ansagen ? `<div class="hint">Mit Ansagen, wählbar unter <a href="#vmansagen">Voicemail-Ansagen</a></div>` : ""}` : ""}
       ${p.fehler ? `<div class="msg bad">${esc(p.fehler)}</div>` : ""}</td>
     <td>${esc(p.version)}${p.autor ? `<div class="muted">${esc(p.autor)}</div>` : ""}</td>
     <td><div class="actions">${p.tab ? `<a href="#${esc(p.tab)}">Einstellungen</a>` : ""}
@@ -23,7 +23,7 @@
         ${meldung ? `<div class="msg ${meldung.ok ? "ok" : "bad"}">${esc(meldung.text)}</div>` : ""}
         ${neuLaden ? '<div class="actions"><button type="button" class="primary" data-neu-laden="1">Seite neu laden</button></div>' : ""}</div>
       ${tabelle(D.plugins.filter(p => p.art !== "sprache"), "Keine Plugins.")}
-      <h2>Sprachpakete</h2><div class="body"><div class="hint">Weitere Sprachen für Oberfläche, Mails und Cisco-Telefone. Deutsch und Englisch sind immer dabei.</div></div>
+      <h2>Sprachpakete</h2><div class="body"><div class="hint">Weitere Sprachen für Oberfläche, Mails, Cisco-Telefone und Voicemail-Ansagen. Deutsch und Englisch sind immer dabei.</div></div>
       ${tabelle(D.plugins.filter(p => p.art === "sprache"), "Keine Sprachpakete.")}
       <form class="body" style="border-top:1px solid var(--line)"><div class="row"><div><label>Plugin oder Sprachpaket (ZIP)</label>
         <input type="file" name="datei" accept=".zip" required></div></div>
