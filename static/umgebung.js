@@ -5,7 +5,7 @@
 // /api/dienste/auftrag/<id> (telrise startet dabei neu, Fehler in der Zeit sind erwartet).
 (() => {
   const FELDER = {
-    HOST_IP: { name: "Adresse des Servers im LAN", hinweis: "IPv4-Adresse dieses Servers. Telefone, Leitungen und die Oberfläche benutzen sie." },
+    HOST_IP: { name: "Adresse des Servers im LAN", hinweis: "IPv4-Adresse dieses Servers. Telefone bekommen den Namen des Servers, sobald er im DNS hierher zeigt, sonst diese Adresse." },
     WEB_PORT: { name: "Port der Oberfläche im LAN", hinweis: "http://<Adresse>:<Port>/ – der Weg über den Namen (https) ist davon unabhängig." },
     TELRISE_PUBLIC_URL: { name: "Öffentliche Adresse der Oberfläche", hinweis: "Für die Anmeldung über Pocket ID und Links in E-Mails, z. B. https://anlage.example.de. Leer: Name aus dem Zertifikat, ohne Zertifikat die Adresse der Anfrage.", ph: "https://…" },
     SIP_DOMAIN: { name: "SIP-Domain (Realm)", hinweis: "Realm der Gerätekennwörter und Domain der Apps. Ändern betrifft fest eingerichtete Tischtelefone." },
@@ -162,6 +162,7 @@
         <div class="hint">Einstellungen der Installation. Beim Speichern startet der Dienste-Agent die betroffenen Dienste neu
           und nimmt die Änderung zurück, wenn sie danach nicht laufen.</div>
         ${formular("server", ["HOST_IP", "WEB_PORT", "TELRISE_PUBLIC_URL", "SIP_DOMAIN", "SIP_PUBLIC_IP", "KAMAILIO_LOG_LEVEL"])}
+        <div class="hint"><a href="/einrichtung#name">Domain und Name dieses Servers eintragen</a></div>
         <h3>Vom Zertifikat gesetzt</h3>${formular("gateway", ["SIP_GW_NAME", "SIP_PUBLIC_DOMAIN"])}</div>`;
     }
     if (mail) {

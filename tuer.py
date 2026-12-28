@@ -27,6 +27,7 @@ import requests
 from flask import Response, abort, jsonify, request, send_file
 
 import ki_einstellung
+import servername
 import sprachen
 from sprachen import am_telefon as AT
 
@@ -379,7 +380,7 @@ class Tueroeffner:
         if t is None:
             return
         time.sleep(0.5)                                  # das Telefon baut erst seine Gesprächsanzeige auf
-        ok = self._ausfuehren(t["adresse"], f"http://{self.an.host_ip}:6970{PFAD}/{tuer['id']}")
+        ok = self._ausfuehren(t["adresse"], f"http://{servername.adresse(self.an.db, self.an.host_ip)}:6970{PFAD}/{tuer['id']}")
         print(f"Türöffner: Seite {'an' if ok else 'nicht an'} {t['name']} geschickt", flush=True)
         if ok:
             self.seiten[uid] = t["adresse"]

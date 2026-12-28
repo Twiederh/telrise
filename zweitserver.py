@@ -163,14 +163,13 @@ class Zweitserver:
         if not a or a["state"].get("running"):
             return False
         s = a["settings"]()
-        if not soll.get("domains"):
-            zugang = self.zugang() if s.get("vom_haupt") else {}      # Name von hier, Zugangsdaten vom Hauptserver
-            neu = {**s, **zugang} if zugang else {k: v for k, v in s.items() if k != "vom_haupt"}
-            if neu != s:
-                a["save"](neu)
+        if soll.get("domains"):
+            neu = {**s, **{k: soll[k] for k in ("domains", *ZERTIFIKAT) if k in soll}, "vom_haupt": True}
+        elif s.get("vom_haupt") and s.get("domains") and (zugang := self.zugang()):      # Name von hier, Zugangsdaten vom Hauptserver
+            neu = {**s, **zugang}
+        else:
             self.fehler.pop("zertifikat", None)
             return False
-        neu = {**s, **{k: soll[k] for k in ("domains", *ZERTIFIKAT) if k in soll}, "vom_haupt": True}
         if neu != s:
             a["save"](neu)
         da = {n.lower() for n in (a["current"]() or {}).get("names", [])}

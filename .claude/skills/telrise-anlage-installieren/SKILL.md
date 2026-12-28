@@ -84,7 +84,7 @@ curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/
 
 1. Einrichtungslink öffnen → eigenes Passwort (≥ 10 Zeichen) setzen. Ohne Link: `admin` + Einmal-Passwort.
 2. Assistent `/einrichtung`, acht Schritte (jeder überspringbar, später im Tab „Einrichtung“ nachholbar):
-   1. **Name und Zertifikat** – DNS-Name (A-Eintrag auf die öffentliche Adresse). Methode „HTTP“ braucht offenen
+   1. **Domain, Name und Zertifikat** – erst Domain (`example.de`) und Name des Servers speichern (im DNS des eigenen Netzes auf die Adresse des Servers), dann das Zertifikat: DNS-Name (A-Eintrag auf die öffentliche Adresse). Methode „HTTP“ braucht offenen
       Port 80 aus dem Internet, „DNS-Anbieter“ (z. B. All-Inkl, ipv64, Cloudflare) geht ohne. Danach starten
       Kamailio und web einmal neu (~30 s).
    2. **Anbindung** – SIP-Leitung (Anbieter, Benutzer, Kennwort) oder nur intern. Art „SIP-Trunk“ für Konten mit

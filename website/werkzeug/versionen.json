@@ -798,6 +798,10 @@
   {
    "de": "Die öffentliche SIP-Domain ist jetzt immer die Domain (example.de), nie der Name des Servers (telefon.example.de). Adressen mit dem Servernamen erreichen einen weiterhin.",
    "en": "The public SIP domain is now always the domain (example.de), never the server's name (telefon.example.de). Addresses with the server's name still work."
+  },
+  {
+   "de": "Der Einrichtungsassistent fragt am Anfang nach Ihrer Domain und dem Namen des Servers. Telefone und Apps bekommen danach Namen statt IP-Adressen, sobald der Name im DNS Ihres Netzes auf den Server zeigt. Beim zweiten Server fragt er dessen Namen gleich mit ab, das Zertifikat stellt sich dieser dann selbst aus. Mit echten Telefonen noch nicht getestet.",
+   "en": "The setup wizard now starts by asking for your domain and the server's name. Phones and apps then get names instead of IP addresses once the name points to the server in your network's DNS. On the second server it also asks for that server's name, which then issues its own certificate. Not yet tested with real phones."
   }
  ]
 }

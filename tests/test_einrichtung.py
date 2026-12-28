@@ -147,13 +147,22 @@ check(c.get("/?anlage=0").status_code == 302, "Installation, offen: /?anlage=0 l
 j = c.get("/api/einrichtung").get_json()
 check(j["installation"] is True and [x["id"] for x in j["schritte"]] == [s for s, _ in einrichtung.SCHRITTE if s != "ad"], "GET /api/einrichtung")
 check(j["host_ip"] == "192.168.10.110", "GET /api/einrichtung: host_ip aus VM_HOST_IP")
-check(j["schritte"][0]["titel"] == "Name und Zertifikat" and not any(x["erfuellt"] for x in j["schritte"]), "nichts erfüllt")
+check(j["schritte"][0]["titel"] == "Domain, Name und Zertifikat" and not any(x["erfuellt"] for x in j["schritte"]), "nichts erfüllt")
 check(j["stand"]["schritte"]["name"] == "offen", "Stand dabei")
 check(c.put("/api/einrichtung/schritt/x", json={"zustand": "erledigt"}).status_code == 400, "PUT unbekannter Schritt 400")
 check(c.put("/api/einrichtung/schritt/name", json={"zustand": "fertig"}).status_code == 400, "PUT unbekannter Zustand 400")
 check(c.put("/api/einrichtung/schritt/name", json=["x"]).status_code == 400, "PUT kaputter Körper 400")
 r = c.put("/api/einrichtung/schritt/anbindung", json={"zustand": "erledigt", "wahl": "intern"})
 check(r.status_code == 200 and r.get_json()["stand"]["anbindung"] == "intern", "PUT Anbindung intern")
+import acme     # noqa: E402
+acme.aufloesen, _auf = (lambda n, z=4.0: (["192.168.10.110"], [])), acme.aufloesen
+check(c.put("/api/einrichtung/namen", json={"name": "192.168.10.110", "domain": "example.de"}).status_code == 400, "IP-Adresse als Name 400")
+r = c.put("/api/einrichtung/namen", json={"name": "telefon1", "domain": "example.de"}).get_json()
+check(r["ok"] and r["name"] == "telefon1.example.de" and r["da"], f"Domain und Name gespeichert {r}")
+j = c.get("/api/einrichtung").get_json()
+check(j["adresse"] == "telefon1.example.de" and j["namen"]["domain"] == "example.de", "danach gilt der Name")
+check(c.get("/api/acme").get_json()["settings"]["domains"][0] == "telefon1.example.de", "Name steht beim Zertifikat")
+acme.aufloesen = _auf
 c.put("/api/einrichtung/schritt/module", json={"zustand": "erledigt"})
 (t / "push" / "tls").mkdir(parents=True)
 (t / "push" / "tls" / "cert.pem").write_text("x")

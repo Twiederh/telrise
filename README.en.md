@@ -87,9 +87,11 @@ public address, use an SSH tunnel: `ssh -L 8080:<HOST_IP>:8080 <user>@<server>`,
 
 After you set your own password, the system opens `/einrichtung` and first asks whether this is the first Telrise server. For
 the second one, the key from the first is enough (see [Second server](#second-server)). Below that it lists which information
-is needed: only the credentials from your phone provider and the numbers are required, everything else is optional. Each step
+is needed: only the domain and server name, the credentials from your phone provider and the numbers are required, everything else is optional. Each step
 turns green as soon as it is filled in, and can be skipped and completed later in the **Setup** tab:
-1. **Name and certificate:** DNS name, certificate from Let's Encrypt (via port 80 or a DNS provider). Kamailio then also
+1. **Domain, name and certificate:** your domain (`example.de`, also the devices' SIP domain) and the name of this server
+   (`telefon.example.de`). Phones and apps get the name instead of the IP address once it points to the server in your
+   network's DNS. Plus a certificate from Let's Encrypt (via port 80 or a DNS provider). Kamailio then also
    listens on TCP 5060, TLS 5061 and UDP 5067.
 2. **Connection to the outside:** trunk to a provider, or internal calls only. The first trunk also carries emergency calls.
 3. **Active Directory** (only if needed): import users from the AD, with a preview. If the AD has a certificate from your

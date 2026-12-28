@@ -28,6 +28,7 @@ from xml.sax.saxutils import escape
 from flask import Response, jsonify, request, send_file
 
 import assistenz
+import servername
 from db import open_db
 from sprachen import am_telefon as AT
 
@@ -526,7 +527,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     def dir_url() -> str:
         if ohne_cme:
-            return f"http://{host_ip or '<HOST_IP>'}:6970/ipphone/dir"         # Dienst „cisco“ (telefondienst.py)
+            return f"http://{servername.adresse(db, host_ip) or '<HOST_IP>'}:6970/ipphone/dir"         # Dienst „cisco“ (telefondienst.py)
         import vvm
         return f"http://{host_ip or '<docker-host>'}:{vvm.URL_PORT}/ipphone/dir"
 

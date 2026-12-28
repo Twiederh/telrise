@@ -22,7 +22,7 @@ import waehlplan
 
 BASE = Path(__file__).resolve().parent
 SCHRITTE: tuple[tuple[str, str], ...] = (
-    ("name", "Name und Zertifikat"),
+    ("name", "Domain, Name und Zertifikat"),
     ("anbindung", "Anbindung"),
     ("ad", "Active Directory"),              # vor den Benutzern: dort lassen sie sich dann auswählen
     ("nummern", "Nummern und Benutzer"),
@@ -160,6 +160,7 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
     """Routen des Assistenten (nur ohne CME). installation: AGENT_URL gesetzt, dann leitet / um (anlage_asterisk.index)"""
     import acme
     import push_zentrale
+    import servername
     from anlage_asterisk import RE_HOST
     from db import open_db
 
@@ -215,6 +216,9 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
         # Erste Frage „erster oder zweiter Server?“: nur solange noch nichts eingerichtet und nichts gekoppelt ist
         frage = bool(red and not red.rolle and not s["abgeschlossen"] and set(s["schritte"].values()) == {"offen"} and not an.daten().anschluesse)
         return jsonify(ok=True, frage_server=frage, stand=s, installation=installation, host_ip=an.host_ip,
+                       adresse=servername.adresse(db, an.host_ip), leer=not an.daten().anschluesse,
+                       namen={"domain": servername.domain(db), "name": servername.eigener(db),
+                              "sip_domain": os.environ.get("SIP_DOMAIN", "").strip()},
                        schritte=[{"id": k, "titel": t, "zustand": s["schritte"][k], "erfuellt": erf[k]} for k, t in SCHRITTE
                                  if k != "ad" or app.config.get("ANMELDUNG")])      # ohne eigenes Passwort gibt es kein AD (anmeldung.py)
 
@@ -235,6 +239,19 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
     @app.post("/api/einrichtung/neu")
     def einrichtung_neu():
         return mit_stand(e.neu())
+
+    @app.put("/api/einrichtung/namen")
+    def einrichtung_namen():
+        """Domain und Name dieses Servers. Die SIP-Domain (Realm) setzt danach die Oberfläche über /api/umgebung"""
+        b = request.get_json(force=True, silent=True)
+        b = b if isinstance(b, dict) else {}
+        try:
+            name, dom = servername.pruefen(b.get("name"), b.get("domain"))
+        except servername.NameFehler as f:
+            return nein(str(f))
+        servername.speichern(db, name, dom, b.get("zweiter") is True)
+        warnung, _ = acme.a_pruefung([name], an.host_ip)
+        return jsonify(ok=True, name=name, domain=dom, da=servername.zeigt_hierher(name, an.host_ip), warnung=warnung)
 
     @app.get("/api/einrichtung/dns")
     def einrichtung_dns():

@@ -140,12 +140,16 @@ def eigener_name(domains: list[str], bisher: str = "") -> str:
 
 
 ZWEITE_EBENE = {"co", "com", "org", "net", "gov", "ac", "edu", "or", "ne"}      # example.co.uk ist schon die Domain
+# Dynamische Namen: Die Domain dahinter gehört dem Anbieter, der ganze Name ist die eigene
+DYNDNS = {"duckdns.org", "ipv64.net", "ipv64.de", "any64.de", "eth64.de", "home64.de", "iot64.de", "lan64.de", "nas64.de", "srv64.de", "tcp64.de",
+          "udp64.de", "vpn64.de", "wan64.de", "myfritz.net", "dyndns.org", "ddns.net", "no-ip.org", "dedyn.io", "goip.de", "selfhost.eu",
+          "spdns.de", "synology.me", "myds.me", "dynv6.net"}
 
 
 def domaene(name: str) -> str:
     """Domain zu einem Servernamen: telefon.example.de -> example.de"""
     t = name.lower().split(".")
-    return name.lower() if len(t) < 3 or len(t) == 3 and t[1] in ZWEITE_EBENE and len(t[2]) == 2 else ".".join(t[1:])
+    return name.lower() if len(t) < 3 or ".".join(t[1:]) in DYNDNS or len(t) == 3 and t[1] in ZWEITE_EBENE and len(t[2]) == 2 else ".".join(t[1:])
 
 
 def sip_domain(domains: list[str], gateway: str) -> str:
@@ -479,6 +483,7 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
             raise AcmeError("DNS-Server für die Prüfung: IP oder IP:Port.")
         with lock:
             s = settings()
+            s.pop("vom_haupt", None)
             neu = dict(domains=check_domains(d.get("domains", "")), email=email, resolver=resolver,
                        staging=bool(d.get("staging")), auto=bool(d.get("auto", True)),
                        wait=check_wait(d.get("wait", s["wait"])))

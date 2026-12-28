@@ -27,6 +27,7 @@ from pathlib import Path
 from flask import jsonify, request
 
 import acme
+import servername
 import cisco_geraete
 import jabber
 import modul
@@ -419,8 +420,10 @@ def register(app, an) -> dict:
 
     def umgebung(regeln=True) -> dict:
         doc = db.get("cisco", {})
-        server = [s["host"] for s in an.redundanz.server()] if an.redundanz else []
-        return {"host": server[0] if server else os.environ.get("VM_HOST_IP", "").strip(), "host2": server[1] if server else "", "tz": os.environ.get("TZ", ""),
+        ip = os.environ.get("VM_HOST_IP", "").strip()
+        server = [(s["host"], servername.adresse(db, s["host"], None if s["host"] == ip else str(s.get("gw") or ""))) for s in an.redundanz.server()] if an.redundanz else []
+        server = server or [(ip, servername.adresse(db, ip))]
+        return {"host": server[0][1], "host2": server[1][1] if len(server) > 1 else "", "ip": [s[0] for s in server], "tz": os.environ.get("TZ", ""),
                 "templates": cisco_templates.umgebung(doc, cisco_dir()),
                 "firmware": firmware(), "sprache": sprache(), "sprachstand": functools.partial(sprachstand, cisco_dir()), "toene": toene(cisco_dir(), doc.get("toene")), "verwalter": doc.get("verwalter", ""), "kurzwahl": doc.get("kurzwahl", {}),
                 "softkeys": cisco_softkeys.umgebung(doc), "tasten": cisco_tasten.umgebung(doc),

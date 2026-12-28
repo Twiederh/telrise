@@ -452,7 +452,9 @@ def dateien(geraete, anzeige, umgebung):
         sicher = bool(c.get("sicher") and modell == "8845" and umgebung.get("itl"))
         text = telefondatei(modell, {"name": name, "password": g["password"], "mac": c["mac"],
                                      "port": c.get("port") or 1}, leit,
-                            {"host": umgebung["host"], "host2": umgebung.get("host2"), "tz": umgebung.get("tz"),
+                            # Verschlüsselt: Die Vertrauensliste (ITL) ist am Telefon nur mit der IP-Adresse geprüft
+                            {"host": umgebung["ip"][0] if sicher and umgebung.get("ip") else umgebung["host"],
+                             "host2": umgebung["ip"][1] if sicher and len(umgebung.get("ip") or []) > 1 else umgebung.get("host2"), "tz": umgebung.get("tz"),
                              "cisco": c, "firmware": eigene or firm.get(typ(c)),
                              "sprache": t.get("sprache") or umgebung.get("sprache"), "sprachstand": umgebung.get("sprachstand"), "toene": umgebung.get("toene"),
                              "kurzwahl": (umgebung.get("kurzwahl") or {}).get(c["mac"]) if modell == "8845" else None,

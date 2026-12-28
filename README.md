@@ -87,9 +87,11 @@ Ohne Link geht die Anmeldung als `admin` mit dem Einmal-Passwort. Beides steht a
 
 Nach dem eigenen Passwort öffnet die Anlage `/einrichtung` und fragt zuerst, ob das der erste Telrise-Server ist. Beim
 zweiten genügt der Schlüssel vom ersten (siehe [Zweiter Server](#zweiter-server)). Darunter steht, welche Angaben gebraucht
-werden: nötig sind nur die Zugangsdaten des Telefonanbieters und die Nummern, alles andere ist optional. Jeder Schritt wird
+werden: nötig sind nur Domain und Name des Servers, die Zugangsdaten des Telefonanbieters und die Nummern, alles andere ist optional. Jeder Schritt wird
 grün, sobald er ausgefüllt ist, und lässt sich überspringen und später im Tab **Einrichtung** nachholen:
-1. **Name und Zertifikat:** DNS-Name, Zertifikat von Let's Encrypt (über Port 80 oder über einen DNS-Anbieter).
+1. **Domain, Name und Zertifikat:** Ihre Domain (`example.de`, zugleich SIP-Domain der Geräte) und der Name dieses Servers
+   (`telefon.example.de`). Telefone und Apps bekommen den Namen statt der IP-Adresse, sobald er im DNS Ihres Netzes auf den
+   Server zeigt. Dazu ein Zertifikat von Let's Encrypt (über Port 80 oder über einen DNS-Anbieter).
    Danach hört Kamailio auch auf TCP 5060, TLS 5061 und UDP 5067.
 2. **Anbindung:** Leitung zu einem Anbieter oder nur intern. Die erste Leitung ist auch die Notrufleitung.
 3. **Active Directory** (nur bei Bedarf): Benutzer aus dem AD übernehmen, mit Vorschau. Hat das AD ein

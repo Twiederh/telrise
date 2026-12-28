@@ -129,15 +129,20 @@ def schluessel_teilen(text: str) -> tuple[str, str]:
 
 
 def adresse_pruefen(text: str) -> str:
-    """„192.168.10.5“ oder „192.168.10.5:8080“ -> mit Port; nur private Adressen"""
+    """„192.168.10.5“, „192.168.10.5:8080“ oder ein Name -> Adresse mit Port; nur private Adressen"""
     host, _, port = str(text or "").strip().removeprefix("http://").rstrip("/").partition(":")
+    if re.fullmatch(r"(?=.{4,200}$)[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z0-9-]*", host):      # Name: gemerkt wird seine Adresse
+        v4 = acme.aufloesen(host)[0]
+        if not v4:
+            raise RedundanzFehler(f"Der Name {host} ist im DNS nicht zu finden.")
+        host = next((a for a in v4 if ipaddress.IPv4Address(a).is_private), v4[0])
     try:
         ip = ipaddress.IPv4Address(host)
         p = int(port or 8080)
         if not (ip.is_private and not ip.is_loopback and 0 < p < 65536) and not os.environ.get("REDUNDANZ_TEST"):
             raise ValueError
     except ValueError:
-        raise RedundanzFehler("Adresse des Hauptservers: IP-Adresse im eigenen Netz, zum Beispiel 192.168.10.5 oder 192.168.10.5:8080.")
+        raise RedundanzFehler("Adresse des Hauptservers: Name oder IP-Adresse im eigenen Netz, zum Beispiel telefon.example.de oder 192.168.10.5:8080.")
     return f"{ip}:{p}"
 
 
@@ -1427,7 +1432,10 @@ def register(app, an, red: Redundanz) -> None:
     @app.post("/api/redundanz/code")
     def redundanz_code():
         import standort_proxy
+        import servername
         code, adresse = red.code_erzeugen(), eigene()
+        if adresse.startswith(f"{an.host_ip}:"):
+            adresse = servername.adresse(an.db, an.host_ip) + adresse[len(an.host_ip):]
         url = standort_proxy.INSTALL_URL.format(tag=os.environ.get("IMAGE_TAG", "").strip() or "main")
         return jsonify(ok=True, code=code, adresse=adresse, schluessel=f"{adresse}/{code}", gilt=CODE_GILT,
                        befehl=f"curl -fsSL {url} | sudo bash -s -- --hauptserver {adresse} --code {code}")

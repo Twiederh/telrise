@@ -1817,7 +1817,16 @@ def gateway_namen_setzen(cfgdir: Path, domains: list[str], client=None) -> bool:
     name = acme.app_name(open_db(cfgdir), domains) or acme.eigener_name(domains, os.environ.get("SIP_GW_NAME", "").strip())
     if name.startswith("*."):               # Platzhalter taugt nicht als Name des Gateways
         return False
-    domain = acme.sip_domain(domains, name)
+    import servername
+    db = open_db(cfgdir)
+    domain = servername.domain(db) or acme.sip_domain(domains, name)
+    # Beim ersten Start stand dort die IP-Adresse: Apps bekommen ab jetzt den Namen, sobald er im eigenen Netz hierher zeigt
+    app, host = db.get("telrise-phoneapp", {}) or {}, os.environ.get("VM_HOST_IP", "").strip()
+    if host and app.get("gateway_host") == host and servername.zeigt_hierher(name, host):
+        try:
+            db.put("telrise-phoneapp", {**app, "gateway_host": name})
+        except Exception:  # noqa: BLE001 – Server in Bereitschaft, der aktive ändert es
+            pass
     if client is None:
         url = os.environ.get("AGENT_URL", "").strip()
         if not url:
@@ -2090,12 +2099,13 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
             local = str(mails.get(nr) or "").lower().rpartition("@")[0]
             return {"email": mails.get(nr, ""), "adressen": [f"{a['local']}@{x}" for a in adr if a["nummer"] == nr for x in doms],
                     "adresse_bei": next((a["nummer"] for a in adr if local and a["local"] == local and a["nummer"] != nr), "")}
+        import servername
         import standort_proxy
         orte = [{**s, "oeffentlich": standort_proxy.rand_oeffentlich(an.db, s["id"])} if s["art"] == "rand" else s for s in d.standorte]
         return jsonify(ok=True, standorte=orte, gruppen=d.gruppen, rufnummern=d.rufnummern,
                        leitungen=[{**l, "zustand": zustand.get(l["id"], ""), "nummern": an.leitung_nummern(d, l["id"]),
                                    "verbraucht": verbraucht.get(l["id"], 0)} for l in d.leitungen],
-                       hinweise=hinweise(d, zustand, verbraucht, an.unaufloesbar, (an.db.get("einrichtung", {}) or {}).get("anbindung") == "intern") + zertifikat_hinweis(an.db), vorgaben=LEITUNG_ARTEN, host_ip=an.host_ip,
+                       hinweise=hinweise(d, zustand, verbraucht, an.unaufloesbar, (an.db.get("einrichtung", {}) or {}).get("anbindung") == "intern") + zertifikat_hinweis(an.db), vorgaben=LEITUNG_ARTEN, host_ip=an.host_ip, adresse=servername.adresse(an.db, an.host_ip),
                        einstellungen=an.einstellungen(), module={k: k not in weg for k in modul.MODULE}, aufzeichnung={"immer": waehlplan.aufnahme_modus(d) == "always"}, meldung=" ".join([an.meldung, *db.problems()]).strip(),
                        postfaecher=an.postfaecher(d), konferenzen=an.konferenzen_aussen(d), menues=[menue_aussen(m, unbekannt.get(m["id"], [])) for m in d.menues],
                        sprache={**an.sprache.info(), "erkennung": erkennung}, mail=all(os.environ.get(f"VM_SMTP_{x}", "").strip() for x in ("HOST", "USER")),
