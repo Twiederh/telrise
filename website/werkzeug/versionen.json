@@ -1,5 +1,5 @@
 {
- "stand": "747b9a2",
+ "stand": "2c4c8b1",
  "einreichungen": [
   {
    "app": {
@@ -652,8 +652,8 @@
  ],
  "seither": [
   {
-   "de": "Windows-Anmeldung: Wer an einem PC der Domäne angemeldet ist, kommt ohne Kennwort in die Weboberfläche (Kerberos). Einzurichten im Tab Anmeldung, dort stehen auch die Befehle für Samba und Windows Server. Mit Windows und den Browsern dort noch nicht geprüft.",
-   "en": "Windows sign-in: anyone signed in to a PC in the domain gets into the web interface without a password (Kerberos). Set it up on the Sign-in tab, which also lists the commands for Samba and Windows Server. Not yet tested on Windows and its browsers."
+   "de": "Windows-Anmeldung: Wer an einem PC der Domäne angemeldet ist, kommt ohne Kennwort in die Weboberfläche (Kerberos). Einzurichten im Tab Anmeldung, dort stehen auch die Befehle für Samba und Windows Server. Mit Samba-AD im Einsatz bestätigt, mit Windows Server noch nicht getestet.",
+   "en": "Windows sign-in: anyone signed in to a PC in the domain gets into the web interface without a password (Kerberos). Set it up on the Sign-in tab, which also lists the commands for Samba and Windows Server. Confirmed in use with Samba AD, not yet tested with Windows Server."
   },
   {
    "de": "Webinar im Videoraum: Mehrere Präsentatoren mit Bild und Ton, alle anderen hören zu, bis ihnen ein Präsentator das Wort gibt. Im Chat können Teilnehmer Fragen stellen, die Präsentatoren antworten. Teilnehmen kann man per Link im Browser, auch als Gast ohne Telrise und von unterwegs über den Proxy. Das Webinar wird auf Wunsch mit Bild und Ton aufgenommen, mit dem Modul Abschrift gibt es dazu ein Transkript mit Namen.",
