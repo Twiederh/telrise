@@ -116,7 +116,7 @@ needed), or choose “No, there already is one” in the second server's wizard 
 second server's settings are replaced; afterwards the first server's password applies there as well.
 
 SIP domain, mail server, push service, modules and certificate details are set on the first server only, the second one picks
-them up. For its own certificate, enter the “Name of the second server” in the Settings tab of the first server.
+them up. For its own certificate, enter the “Name of the second server” in the Settings tab of the first server (or its name on the second one, the credentials come from the first).
 
 ### Access, certificate and ports
 

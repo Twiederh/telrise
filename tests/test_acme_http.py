@@ -269,3 +269,16 @@ for hk in A.nach_ausstellung:
     hk(["z.example.de"])
 check(reihe == [("traefik", cfg3), ("gateway", ["z.example.de"])], f"Traefik-Datei zuerst, Gateway zuletzt {reihe}")
 print("alles ok")
+
+# Zweitserver der Redundanz: Name von hier, Zugangsdaten vom Hauptserver
+from types import SimpleNamespace
+fest = ["zugang"]
+app2.config["ZWEITSERVER"] = SimpleNamespace(zertifikat_fest=lambda: fest[0], red=SimpleNamespace(gekoppelt=True, rolle="zweit", partner={}),
+                                             zugang=lambda: {"env": {"ALL_INKL_PASSWORD": "geheim"}, "email": "haupt@example.de", "provider": "allinkl", "methode": "dns", "vom_haupt": True})
+st = w2.get("/api/acme").get_json()
+check(st["vom_haupt"] == "zugang" and "ALL_INKL_PASSWORD=****" in st["settings"]["env"] and "geheim" not in str(st), "Zugang vom Hauptserver, Kennwort verdeckt")
+check(w2.post("/api/acme", json={"domains": "zwei.example.de"}).get_json()["ok"], "am Zweitserver genügt der Name")
+s2 = open_db(cfg2).get("telrise-acme", {})
+check(s2["domains"] == ["zwei.example.de"] and s2["env"] == {"ALL_INKL_PASSWORD": "geheim"} and s2["email"] == "haupt@example.de", "Angaben des Hauptservers gespeichert")
+fest[0] = "alles"
+check(w2.post("/api/acme", json={"domains": "x.example.de"}).status_code == 400, "auch der Name vom Hauptserver: gesperrt")

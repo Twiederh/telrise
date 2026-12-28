@@ -116,7 +116,7 @@ oder im Assistenten des zweiten Servers „Nein, es gibt schon einen“ wählen 
 dieselbe Version. Die Einstellungen des zweiten Servers werden ersetzt, danach gilt dort auch das Passwort des ersten.
 
 SIP-Domain, Mailserver, Push-Dienst, Module und die Angaben für das Zertifikat stellt man nur am ersten Server ein, der zweite
-übernimmt sie. Für sein eigenes Zertifikat trägt man am ersten im Tab Einstellungen den „Namen des Zweitservers“ ein.
+übernimmt sie. Für sein eigenes Zertifikat trägt man am ersten im Tab Einstellungen den „Namen des Zweitservers“ ein (oder am zweiten seinen Namen, die Zugangsdaten kommen vom ersten).
 
 ### Zugriff, Zertifikat und Ports
 

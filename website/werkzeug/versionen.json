@@ -790,6 +790,10 @@
   {
    "de": "Zwei Server: SIP-Domain, Mailserver, Push-Dienst, Verwaltungsnetze, Module und die Angaben für das Zertifikat stellt man nur noch am Hauptserver ein, der Zweitserver übernimmt sie. Module, die nur am Hauptserver an sind, startet der Zweitserver nach dem Update ebenfalls.",
    "en": "Two servers: SIP domain, mail server, push service, admin networks, modules and certificate details are now set on the main server only, the second server picks them up. Modules that are only on at the main server are also started on the second server after the update."
+  },
+  {
+   "de": "Zwei Server: Trägt man den Namen für das Zertifikat am Zweitserver ein, kommen Zugangsdaten und E-Mail-Adresse trotzdem vom Hauptserver.",
+   "en": "Two servers: if you enter the certificate name on the second server, the credentials and email address still come from the main server."
   }
  ]
 }

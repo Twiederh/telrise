@@ -4,7 +4,7 @@ eingestellt werden muss (nur Installation mit Dienste-Agent).
   * Umgebung (UMGEBUNG, .env des Agenten): SIP-Domain (Realm, danach rechnet telrise die Kennwörter neu), Mailserver, Push-Dienst, Verwaltungsnetze, Modell der Abschrift, Branch der Updates
   * Module mit eigenem Dienst. Schaltet jemand eines am Zweitserver selbst, bleibt es dort so („module_eigen“ in redundanz.json)
   * Zertifikat: Anbieter, Zugangsdaten und E-Mail. Den Namen des Zweitservers trägt man am Hauptserver ein (Feld „zweit“ in
-    telrise-acme); der Zweitserver stellt sich damit sein eigenes Zertifikat aus.
+    telrise-acme), dann stellt sich der Zweitserver sein eigenes Zertifikat von selbst aus, oder am Zweitserver.
 
 Je Server verschieden bleiben Adresse, Port, öffentliche Adresse, Name des Gateways und Standort-Proxys.
 Maßgeblich ist immer der Hauptserver, übernommen wird nur in Bereitschaft: Eine neue Umgebung startet Dienste neu."""
@@ -164,8 +164,10 @@ class Zweitserver:
             return False
         s = a["settings"]()
         if not soll.get("domains"):
-            if s.pop("vom_haupt", None):
-                a["save"](s)
+            zugang = self.zugang() if s.get("vom_haupt") else {}      # Name von hier, Zugangsdaten vom Hauptserver
+            neu = {**s, **zugang} if zugang else {k: v for k, v in s.items() if k != "vom_haupt"}
+            if neu != s:
+                a["save"](neu)
             self.fehler.pop("zertifikat", None)
             return False
         neu = {**s, **{k: soll[k] for k in ("domains", *ZERTIFIKAT) if k in soll}, "vom_haupt": True}
@@ -186,8 +188,22 @@ class Zweitserver:
             self.fehler["zertifikat"] = "Das Zertifikat des Zweitservers ließ sich nicht ausstellen, Grund dort im Tab Einstellungen."
         return False
 
-    def zertifikat_fest(self) -> bool:
-        return self.folgt() and bool((self.haupt.get("zertifikat") or {}).get("domains"))
+    def zugang(self) -> dict:
+        """Angaben des Hauptservers für das Zertifikat ohne Namen; leer, wenn dort etwas fehlt"""
+        z = self.haupt.get("zertifikat") or {} if self.folgt() else {}
+        if not z.get("email") or z.get("methode") != "http" and not any((z.get("env") or {}).values()):
+            return {}
+        return {**{k: z[k] for k in ZERTIFIKAT if k in z}, "vom_haupt": True}
+
+    def zertifikat_fest(self) -> str:
+        """Was hier vom Hauptserver kommt: „alles“ (auch der Name), „zugang“ (nur den Namen trägt man hier ein) oder nichts.
+        Ein Zertifikat, das der Zweitserver schon mit eigenen Zugangsdaten hat, bleibt, wie es ist."""
+        if not self.folgt():
+            return ""
+        if (self.haupt.get("zertifikat") or {}).get("domains"):
+            return "alles"
+        a = self.acme
+        return "zugang" if a and self.zugang() and (a["settings"]().get("vom_haupt") or not a["current"]()) else ""
 
     def anzeige(self) -> dict:
         """Teil von status(), der Hauptserver zeigt es ebenfalls"""

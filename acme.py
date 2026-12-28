@@ -417,7 +417,9 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
 
     @app.get("/api/acme")
     def acme_status():
-        s = settings()
+        s, fest = settings(), zweit().zertifikat_fest() if zweit() else ""
+        if fest == "zugang":
+            s = {**s, **zweit().zugang()}
         return jsonify(ok=True, providers={k: {"name": v[0], "vars": v[1]} for k, v in PROVIDERS.items()},
                        settings={"domains": s["domains"], "provider": s["provider"], "email": s["email"],
                                  "resolver": s.get("resolver", ""), "staging": bool(s.get("staging")),
@@ -427,14 +429,23 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
                        suggest=sorted({*default_domains(), os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()} - {""}),
                        cert=current(), fehlt=fehlende_namen(db), state=state, lego=bool(shutil.which(LEGO) or Path(LEGO).exists()),
                        kamailio_dir=str(tls_dir), http_moeglich=http_moeglich(),
-                       vom_haupt=bool(zweit() and zweit().zertifikat_fest()), zweiter_da=bool(zweit() and zweit().red.gekoppelt and zweit().red.rolle == "haupt"),
+                       vom_haupt=fest, zweiter_da=bool(zweit() and zweit().red.gekoppelt and zweit().red.rolle == "haupt"),
                        zweiter_name=", ".join((zweit().red.partner.get("gemeinsam") or {}).get("namen") or []) if zweit() else "")
 
     @app.post("/api/acme")
     def acme_save():
         d = request.get_json(force=True) or {}
-        if zweit() and zweit().zertifikat_fest():
+        fest = zweit().zertifikat_fest() if zweit() else ""
+        if fest == "alles":
             raise AcmeError("Das wird am Hauptserver eingestellt und gilt für beide Server.")
+        if fest:        # Zweitserver: nur der Name kommt von hier
+            zugang = zweit().zugang()
+            neu = {**settings(), **zugang, "domains": check_domains(d.get("domains", ""))}
+            if zugang.get("methode") == "http" and any(x.startswith("*.") for x in neu["domains"]):
+                raise AcmeError("Platzhalter-Namen (*.) gehen nur mit der Prüfung über einen DNS-Anbieter.")
+            with lock:
+                save(neu)
+            return jsonify(ok=True)
         methode = str(d.get("methode", "dns")).strip().lower()
         if methode not in METHODEN:
             raise AcmeError("Prüfung: HTTP (Port 80) oder DNS-Anbieter.")

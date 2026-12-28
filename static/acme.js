@@ -92,7 +92,10 @@
         ${A.lego ? "" : `<div class="msg bad" style="display:block">lego fehlt im Image von telrise.</div>`}
       </form>`;
     const f = $("#f-ac");
-    if (A.vom_haupt) {       // Zweitserver der Redundanz: nur ansehen und neu ausstellen
+    if (A.vom_haupt === "zugang") {      // Zweitserver der Redundanz: nur den Namen eintragen
+      f.querySelectorAll("input,select,textarea").forEach(x => { x.disabled = x !== f.domains; });
+      f.insertAdjacentHTML("afterbegin", `<div class="hint">Zugangsdaten und E-Mail-Adresse kommen vom Hauptserver. Tragen Sie hier nur den Namen dieses Servers ein.</div>`);
+    } else if (A.vom_haupt) {       // auch der Name steht am Hauptserver: nur ansehen und neu ausstellen
       f.querySelectorAll("input,select,textarea,button[type=submit]").forEach(x => { x.disabled = true; });
       f.insertAdjacentHTML("afterbegin", `<div class="hint">Das wird am Hauptserver eingestellt und gilt für beide Server.</div>`);
       $("#ac-issue").textContent = "Zertifikat ausstellen";
@@ -103,7 +106,7 @@
     };
     const dnsFelder = () => {
       const h = f.methode.value === "http";
-      $("#ac-dns").style.display = h ? "none" : "";
+      $("#ac-dns").style.display = h || A.vom_haupt ? "none" : "";
       $("#ac-weg").textContent = h
         ? "Ausgestellt wird per HTTP-Challenge: Let's Encrypt ruft über Port 80 eine Datei unter /.well-known/acme-challenge/ ab, Traefik reicht sie an telrise weiter. Jeder Name muss auf diese Anlage zeigen."
         : "Ausgestellt wird per DNS-Challenge: telrise legt beim DNS-Anbieter kurz einen TXT-Eintrag _acme-challenge an – dafür sind keine Ports nötig. Alle Namen müssen beim selben Anbieter liegen.";
@@ -119,7 +122,7 @@
       if (r.ok) setTimeout(load, 800);
     };
     $("#ac-issue").onclick = async () => {
-      let r = A.vom_haupt ? { ok: true } : await post("/api/acme", body());
+      let r = A.vom_haupt === "alles" ? { ok: true } : await post("/api/acme", body());
       const warn = (r.ok && r.warnung ? ` Achtung: ${r.warnung}` : "") + (r.ok && r.hinweis ? ` Hinweis: ${r.hinweis}` : "");
       if (r.ok) r = await post("/api/acme/issue", {});
       const dauer = f.methode.value === "http" ? "etwa eine Minute"

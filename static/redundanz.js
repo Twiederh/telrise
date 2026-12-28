@@ -85,7 +85,7 @@
     if (!D.gleiche_version) hinweise.push("Die Server laufen mit verschiedenen Versionen. Bitte den anderen ebenfalls aktualisieren.");
     if (D.partner_da && D.mail && !D.partner_mail && !D.gemeinsam) hinweise.push("Der E-Mail-Versand ist nur auf einem der beiden Server eingerichtet (Tab Einstellungen).");
     if (D.partner_da && D.partner_zert_fehlt) hinweise.push(`Das Zertifikat des anderen Servers ist nicht vollständig, es fehlt: ${D.partner_zert_fehlt}. Bitte dort im Tab Einstellungen neu ausstellen.`);
-    if (D.zert_name_fehlt) hinweise.push("Der Zweitserver hat noch kein Zertifikat. Bitte im Tab Einstellungen, Karte Zertifikat, seinen Namen eintragen.");
+    if (D.zert_name_fehlt) hinweise.push("Der Zweitserver hat noch kein Zertifikat. Bitte hier oder dort im Tab Einstellungen, Karte Zertifikat, seinen Namen eintragen.");
     if (D.partner_da && D.gemeinsam) hinweise.push(...D.gemeinsam.fehler);
     return `<h2>Zwei Server</h2>
       <table><thead><tr><th>Server</th><th>Adresse</th><th>Zustand</th><th>Leitungen</th></tr></thead><tbody>${haupt ? ich + er : er + ich}${dritte}</tbody></table>

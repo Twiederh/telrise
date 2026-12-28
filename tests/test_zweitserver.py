@@ -93,6 +93,16 @@ z.agent.werte["VM_WHISPER_MODEL"] = "tiny"
 z.red.dok.update(domains=["eigener.example.com"])
 z.takt()
 check(z.red.dok["domains"] == ["eigener.example.com"] and not z.red.starts and not z.zertifikat_fest(), "ohne Namen bleibt das Zertifikat")
+h.red.dok.update(email="a@example.com", env={"T": "x"})
+z.takt()
+check(z.zertifikat_fest() == "zugang" and z.zugang()["env"] == {"T": "x"} and not z.red.starts, "Zugang vom Hauptserver, Name von hier")
+z.red.zert = ["eigener.example.com"]
+check(not z.zertifikat_fest(), "eigenes Zertifikat mit eigenem Zugang bleibt")
+z.red.dok.update(z.zugang())
+h.red.dok["env"] = {"T": "y"}
+z.takt()
+check(z.red.dok["env"] == {"T": "y"} and z.red.dok["domains"] == ["eigener.example.com"], "neue Zugangsdaten kommen nach")
+z.red.zert = []
 h.red.dok.update(zweit=["telefon2.example.com"], domains=["telefon1.example.com"], email="a@example.com", env={"T": "x"})
 z.takt()
 z.takt()
