@@ -38,6 +38,7 @@ async function api(path, opts = {}) {
   const ANLAGE = "/?anlage=1";      // Oberfläche der Anlage ohne Umleitung in den Assistenten (anlage_asterisk.index)
 
   let S = null;            // Antwort von GET /api/einrichtung
+  let bedarfOffen = false; // Übersicht im Kopf aufgeklappt; der Kopf wird oft neu gezeichnet
   let cur = "";            // Kennung des gezeigten Schritts
   let gen = 0;             // zählt die Anzeigen: laufende Abfragen alter Anzeigen hören auf
 
@@ -53,6 +54,22 @@ async function api(path, opts = {}) {
     return true;
   }
 
+  // ---------- Was gebraucht wird ----------
+  const BRAUCHT = {       // Schritt -> [nötig?, was bereitliegen sollte]
+    name: [false, "Name im Internet (z. B. telefon.example.de), der auf Ihren Anschluss zeigt, dazu Port 80 von außen oder die Zugangsdaten des DNS-Anbieters. Nötig für Apps unterwegs und HTTPS."],
+    anbindung: [true, "Zugangsdaten des Telefonanbieters: Server, Benutzer, Kennwort. Wer nur intern telefoniert, braucht nichts."],
+    ad: [false, "Server, Lesekonto mit Kennwort und Suchbasis, bei eigener Zertifizierungsstelle deren Zertifikat als Datei."],
+    nummern: [true, "Interne Nummer und Name für jeden Anschluss, die Rufnummern Ihres Anbieters, E-Mail-Adressen der Benutzer."],
+    module: [false, "Nichts, Sie wählen nur aus."],
+    push: [false, "Eigener APNs-Schlüssel von Apple oder Adresse und Schlüssel eines zentralen Push-Dienstes. Ohne Push klingeln iPhones nur bei geöffneter App."],
+    mail: [false, "Mailserver, Benutzer, Kennwort und Absender. Nötig für QR-Codes und Sprachnachrichten per E-Mail."],
+    testanruf: [false, "Ein Telefon oder ein Smartphone mit der Telrise-App."] };
+  const bedarf = () => `<table><thead><tr><th>Schritt</th><th></th><th>Das sollte bereitliegen</th></tr></thead><tbody>${S.schritte.map((s, i) => {
+    const [noetig, was] = BRAUCHT[s.id];
+    return `<tr><td>${i + 1}. ${esc(s.titel)}</td><td>${badge(noetig ? "warn" : "neutral", noetig ? "nötig" : "optional")}</td><td>${esc(was)}</td></tr>`;
+  }).join("")}</tbody></table>
+    <div class="hint">Jeder Schritt lässt sich überspringen und später nachholen.</div>`;
+
   // ---------- Rahmen ----------
   function kopf() {
     const abg = S.stand.abgeschlossen;
@@ -62,7 +79,10 @@ async function api(path, opts = {}) {
       ${S.installation && !abg ? `<div class="hint">Bis zum Zertifikat warnt der Browser vor der Adresse. Im Heimnetz geht die Anlage weiterhin
         über http://${esc(S.host_ip || "IP-Adresse-der-Anlage")}:8080.</div>` : ""}
       <div class="actions" style="flex-wrap:wrap">${S.schritte.map((s, i) => `<button type="button" class="small ${s.id === cur ? "primary" : ""}"
-        data-schritt="${esc(s.id)}">${i + 1}. ${esc(s.titel)} ${s.zustand === "erledigt" ? "✓" : s.zustand === "uebersprungen" ? "–" : ""}</button>`).join("")}</div></div>`;
+        data-schritt="${esc(s.id)}">${i + 1}. ${esc(s.titel)} ${s.zustand === "erledigt" ? "✓" : s.zustand === "uebersprungen" ? "–" : ""}</button>`).join("")}</div>
+      ${abg ? "" : `<details style="margin-top:10px" ${bedarfOffen ? "open" : ""}><summary>Welche Angaben werden gebraucht?</summary>${bedarf()}</details>`}</div>`;
+    const bd = $("#kopf-card details");
+    if (bd) bd.addEventListener("toggle", () => { bedarfOffen = bd.open; });
     $("#kopf-card").querySelectorAll("button[data-schritt]").forEach(b => b.addEventListener("click", () => gehe(b.dataset.schritt)));
     const n = $("#nochmal");
     if (n) n.addEventListener("click", async () => { await senden("/api/einrichtung/neu", "POST"); await neuLaden(); kopf(); });
@@ -831,7 +851,9 @@ async function api(path, opts = {}) {
     el.innerHTML = `<h2>Ist das der erste Telrise-Server?</h2><div class="body">
       <div class="hint">Ein zweiter Server übernimmt alle Einstellungen vom ersten und springt ein, wenn dieser ausfällt.</div>
       <div class="actions" style="margin-top:14px"><button type="button" class="primary" data-server="erster">Ja, neu einrichten</button>
-        <button type="button" data-server="zweiter">Nein, es gibt schon einen</button></div></div>`;
+        <button type="button" data-server="zweiter">Nein, es gibt schon einen</button></div></div>
+      <h3>Das brauchen Sie für die Einrichtung des ersten Servers</h3><div class="body">${bedarf()}
+      <div class="hint">Für einen zweiten Server brauchen Sie nur den Schlüssel vom ersten.</div></div>`;
     $("[data-server=erster]", el).addEventListener("click", () => { $("#kopf-card").hidden = false; gehe(S.schritte[0].id); });
     $("[data-server=zweiter]", el).addEventListener("click", zweiterServer);
   }
