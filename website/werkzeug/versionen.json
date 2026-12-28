@@ -1,5 +1,5 @@
 {
- "stand": "bf7f0b7",
+ "stand": "ff8c049",
  "einreichungen": [
   {
    "app": {
@@ -710,6 +710,10 @@
   {
    "de": "Webinar: Kommen zum Beginn viele Teilnehmer auf einmal, lädt die Seite auch bei allen, die sich eine Internetadresse teilen, etwa in einer Firma.",
    "en": "Webinar: when many participants arrive at once, the page now also loads for people sharing one internet address, for example within a company."
+  },
+  {
+   "de": "Einrichtungsassistent: Die Adresse des zentralen Push-Dienstes lässt sich zusammen mit dem Schlüssel eintragen. Der E-Mail-Versand hat einen eigenen Schritt vor dem Testanruf, mit Testmail. Die im Assistenten angelegte Leitung ist zugleich die Notrufleitung für 110 und 112.",
+   "en": "Setup wizard: the address of the central push service can be entered together with the key. Email delivery has its own step before the test call, with a test email. The trunk created in the wizard is also used for emergency calls to 110 and 112."
   }
  ]
 }
