@@ -28,6 +28,7 @@ SCHRITTE: tuple[tuple[str, str], ...] = (
     ("module", "Module"),
     ("push", "Push"),
     ("mail", "E-Mail"),
+    ("ad", "Active Directory"),
     ("testanruf", "Testanruf"),
 )
 ZUSTAENDE = ("offen", "erledigt", "uebersprungen")
@@ -184,6 +185,7 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
             "module": s["schritte"]["module"] == "erledigt",
             "push": apns_da(data) or push_zentrale.gesetzt(db),
             "mail": all(os.environ.get(k, "").strip() for k in ("VM_SMTP_HOST", "VM_SMTP_USER")),   # wie der Versand der QR-Codes
+            "ad": bool(app.config.get("ANMELDUNG") and app.config["ANMELDUNG"].ad_aktiv()),      # anmeldung.py, erste Vorschau übernommen
             "testanruf": bool(s["testanruf"] and s["testanruf"]["echo"] is not None),
         }
 
@@ -207,7 +209,8 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
         s = e.stand()
         erf = erfuellt(s)
         return jsonify(ok=True, stand=s, installation=installation, host_ip=an.host_ip,
-                       schritte=[{"id": k, "titel": t, "zustand": s["schritte"][k], "erfuellt": erf[k]} for k, t in SCHRITTE])
+                       schritte=[{"id": k, "titel": t, "zustand": s["schritte"][k], "erfuellt": erf[k]} for k, t in SCHRITTE
+                                 if k != "ad" or app.config.get("ANMELDUNG")])      # ohne eigenes Passwort gibt es kein AD (anmeldung.py)
 
     @app.put("/api/einrichtung/schritt/<schritt>")
     def einrichtung_schritt(schritt):

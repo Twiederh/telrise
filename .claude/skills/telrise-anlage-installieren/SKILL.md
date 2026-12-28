@@ -80,7 +80,7 @@ curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/
 ## 3. Erste Anmeldung und Assistent (die Person klickt, du erklärst)
 
 1. Anmelden mit `admin` + Einmal-Passwort → eigenes Passwort (≥ 10 Zeichen) setzen.
-2. Assistent `/einrichtung`, sieben Schritte (jeder überspringbar, später im Tab „Einrichtung“ nachholbar):
+2. Assistent `/einrichtung`, acht Schritte (jeder überspringbar, später im Tab „Einrichtung“ nachholbar):
    1. **Name und Zertifikat** – DNS-Name (A-Eintrag auf die öffentliche Adresse). Methode „HTTP“ braucht offenen
       Port 80 aus dem Internet, „DNS-Anbieter“ (z. B. All-Inkl, ipv64, Cloudflare) geht ohne. Danach starten
       Kamailio und web einmal neu (~30 s).
@@ -93,7 +93,9 @@ curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/
       Ohne Push klingeln iPhones nicht im Hintergrund.
    6. **E-Mail** – Mailserver, Port, Benutzer, Kennwort, Absender; danach Testmail. Der Mailserver braucht ein öffentlich
       gültiges Zertifikat.
-   7. **Testanruf** – Gerät/App anlegen (QR-Code), nach bis zu 20 s `*43` wählen → Echo = fertig.
+   7. **Active Directory** – nur, wenn die Benutzer in einem AD stehen, sonst überspringen: Server (LDAPS oder StartTLS),
+      Lesekonto, Suchbasis, Gruppe, bei eigener Stelle das CA-Zertifikat; Vorschau ansehen, übernehmen.
+   8. **Testanruf** – Gerät/App anlegen (QR-Code), nach bis zu 20 s `*43` wählen → Echo = fertig.
 3. Tab **Einrichtung** zeigt den Stand aller Punkte (Zertifikat, DNS, Ports, Leitung, Notruf, Push, Mail,
    Agent, Platz). Jede rote Zeile gemeinsam abarbeiten.
 

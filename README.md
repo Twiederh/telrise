@@ -92,7 +92,8 @@ Nach dem eigenen Passwort öffnet die Anlage `/einrichtung`. Jeder Schritt läss
 5. **Push:** eigener APNs-Schlüssel oder Adresse und Schlüssel eines zentralen Push-Dienstes (ohne Push klingeln iPhones
    nicht im Hintergrund).
 6. **E-Mail:** Postfach für Sprachnachrichten, QR-Codes und Meldungen, mit Testmail.
-7. **Testanruf:** Gerät oder App anlegen (QR-Code), `*43` wählen: Man hört sich selbst. `*43` bleibt als Echotest an
+7. **Active Directory** (nur bei Bedarf): Benutzer aus dem AD übernehmen, mit Vorschau.
+8. **Testanruf:** Gerät oder App anlegen (QR-Code), `*43` wählen: Man hört sich selbst. `*43` bleibt als Echotest an
    jedem Gerät.
 
 Der Tab **Einrichtung** zeigt danach den Stand aller Punkte (Zertifikat, DNS, Ports, Leitung, Notruf, Push, Mail, Agent,

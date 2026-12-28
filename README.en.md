@@ -92,7 +92,8 @@ the **Setup** tab:
 5. **Push:** your own APNs key, or the address and key of a central push service (without push, iPhones do not ring in the
    background).
 6. **Email:** mailbox for voice messages, QR codes and notifications, with a test email.
-7. **Test call:** create a device or app (QR code) and dial `*43`: you hear yourself. `*43` remains available as an echo
+7. **Active Directory** (only if needed): import users from the AD, with a preview.
+8. **Test call:** create a device or app (QR code) and dial `*43`: you hear yourself. `*43` remains available as an echo
    test on every device.
 
 Afterwards the **Setup** tab shows the state of every item (certificate, DNS, ports, trunk, emergency calls, push, email,

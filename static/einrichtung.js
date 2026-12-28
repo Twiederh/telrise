@@ -33,7 +33,7 @@ async function api(path, opts = {}) {
       `<option value="${esc(w)}" ${String(w) === String(gewaehlt) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
   const WO = { name: ["einstellungen", "Tab Einstellungen, Karte „Zertifikat“"], anbindung: ["anlage", "Tab Anlage, Karte „Leitungen“"],
     nummern: ["anlage", "Tab Anlage"], module: ["module", "Tab Module"], push: ["einstellungen", "Tab Einstellungen"],
-    mail: ["einstellungen", "Tab Einstellungen, Karte „E-Mail-Versand“"],
+    mail: ["einstellungen", "Tab Einstellungen, Karte „E-Mail-Versand“"], ad: ["anmeldung", "Tab Anmeldung"],
     testanruf: ["einstellungen", "Tab Einstellungen"] };
   const ANLAGE = "/?anlage=1";      // Oberfläche der Anlage ohne Umleitung in den Assistenten (anlage_asterisk.index)
 
@@ -397,6 +397,7 @@ async function api(path, opts = {}) {
         <form id="f-notruf"><div class="row">${auswahl("notruf", `Notrufleitung für ${ort.name}`, [["", "keine feste Leitung"], ...D.leitungen.map(l => [l.id, l.name])], ort.notruf_leitung ?? "")}<div></div></div>
           <div class="actions"><button type="submit">Speichern</button></div><div class="msg"></div></form>` : ""}
       <h3>Benutzer</h3>
+      <div class="hint">Stehen die Benutzer in einem Active Directory? Dann hier keine anlegen, das folgt im Schritt „Active Directory“.</div>
       <div class="hint">Der Benutzer bekommt den QR-Code zum Einrichten der App per Mail, wenn dafür ein Mailserver eingerichtet ist.</div>
       <form id="f-benutzer" autocomplete="off"><div class="row">${feld("email", "E-Mail-Adresse", "", 'type="email" required placeholder="name@example.de"')}
         ${auswahl("nummer", "Nummer", an)}</div>
@@ -592,7 +593,102 @@ async function api(path, opts = {}) {
     });
   }
 
-  // ---------- 7. Testanruf ----------
+  // ---------- 7. Active Directory ----------
+  // Kurzfassung der Karte im Tab Anmeldung (anmeldung.js); was hier fehlt (Einrichten, Admin-Gruppen …), bleibt, wie es ist
+  const AD_BLEIBT = ["feld", "admin_gruppen", "prov_an", "prov_gruppe", "prov_von", "prov_bis", "prov_standort"];
+  const AD_ART = { neu: ["ok", "neu"], zurueck: ["ok", "wieder da"], umgezogen: ["warn", "neue E-Mail-Adresse"],
+    geaendert: ["neutral", "geändert"], gesperrt: ["bad", "wird gesperrt"] };
+  async function schrittAd(el, g, fertig) {
+    const A = await api("/api/anmeldung/ad");
+    if (!aktuell(g)) return;
+    if (!A.ok) { el.innerHTML = `<div class="msg bad">${esc(A.error || "Fehler")}</div>`; return; }
+    const z = (A.stand || {}).zahlen || {};
+    el.innerHTML = `<div class="hint">Nur nötig, wenn Ihre Benutzer in einem Active Directory stehen (Windows Server oder Samba), sonst überspringen.
+        Telrise übernimmt Name, E-Mail-Adresse und Telefonnummer und ordnet jedem den Anschluss mit dieser Nummer zu, danach jede Stunde von
+        selbst. Das AD wird nur gelesen.</div>
+      <div>${A.an && A.frei ? badge("ok", "an") : A.an ? badge("warn", "wartet auf die erste Übernahme") : badge("neutral", "aus")}
+        ${A.an && A.frei && A.stand.ok ? `<span class="muted">${z.gelesen || 0} Benutzer gelesen, ${z.neu || 0} neu, ${z.gesperrt || 0} gesperrt, ${z.ohne_anschluss || 0} ohne passenden Anschluss</span>` : ""}</div>
+      ${A.stand && A.stand.fehler ? `<div class="msg bad">${esc(A.stand.fehler)}</div>` : ""}
+      <form id="f-ad" autocomplete="off">
+        <div class="row">${feld("server", "Server (mehrere mit Komma)", A.server.join(", "), 'placeholder="dc1.example.com" spellcheck="false" autocapitalize="none"')}
+          ${auswahl("tls", "Verschlüsselung", [["ldaps", "LDAPS (Port 636)"], ["starttls", "StartTLS (Port 389)"]], A.tls)}</div>
+        <div class="row">${feld("konto", "Lesekonto", A.konto, 'placeholder="leser@example.com" spellcheck="false" autocapitalize="none"')}
+          <div><label>Kennwort des Lesekontos</label><input name="kennwort" type="password" autocomplete="new-password"
+            placeholder="${A.kennwort_gesetzt ? "gespeichert – leer lassen = unverändert" : ""}"></div></div>
+        <div class="row">${feld("basis", "Suchbasis", A.basis, 'placeholder="OU=Benutzer,DC=example,DC=com" spellcheck="false" autocapitalize="none"')}
+          ${feld("gruppe", "Nur Mitglieder der Gruppe", A.gruppe, 'placeholder="alle Benutzer unter der Suchbasis" spellcheck="false" autocapitalize="none"')}</div>
+        <label class="check"><input type="checkbox" name="anmelden" ${A.anmelden ? "checked" : ""}> Anmeldung mit dem AD-Kennwort einschalten</label>
+        <div class="hint">Benutzer melden sich mit ihrem Windows-Benutzernamen und Kennwort an. Das geht nur aus dem eigenen Netz und nur über
+          HTTPS. Nach drei falschen Kennwörtern fragt Telrise das AD 30 Minuten lang nicht mehr, damit es das Konto nicht sperrt.</div>
+        <details ${A.ca ? "open" : ""}><summary>Eigene Zertifizierungsstelle</summary>
+          <label>Zertifikat der Stelle (PEM), wenn das AD kein öffentlich gültiges Zertifikat hat</label>
+          <textarea name="ca" rows="5" class="mono" style="width:100%;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
+            placeholder="-----BEGIN CERTIFICATE-----">${esc(A.ca)}</textarea></details>
+        <div class="actions"><button type="submit" class="primary">Speichern und Vorschau</button>
+          <button type="button" id="ad-testen">Testen</button></div>
+        <div class="msg" id="ad-msg"></div></form>
+      <div id="ad-vorschau"></div>
+      <div class="hint">Im Tab Anmeldung geht mehr: Administratoren aus dem AD, Windows-Anmeldung ohne Kennwort, Pocket ID. Dort kann Telrise auch
+        Anschluss, App und Mail mit QR-Code für die Mitglieder einer Gruppe selbst anlegen, am besten erst nach dem Testanruf.</div>`;
+    const f = $("#f-ad", el), m = $("#ad-msg", el);
+    if (fertig) meldung(m, true, "Übernommen.");
+    const werte = () => {
+      const w = { an: true };
+      for (const k of AD_BLEIBT) w[k] = A[k];
+      for (const k of ["server", "tls", "konto", "kennwort", "basis", "gruppe", "ca"]) w[k] = f.elements[k].value;
+      w.anmelden = f.elements.anmelden.checked;
+      return w;
+    };
+    const knoepfe = (aus) => el.querySelectorAll("button").forEach(b => { b.disabled = aus; });
+    const mit = async (tun) => { knoepfe(true); try { await tun(); } finally { knoepfe(false); } };
+    $("#ad-testen", el).addEventListener("click", () => mit(async () => {
+      meldung(m, true, "Wird geprüft …");
+      const r = await senden("/api/anmeldung/ad/pruefen", "POST", werte());
+      meldung(m, r.ok, r.ok ? r.text : r.error || "Fehler");
+    }));
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      mit(async () => {
+        $("#ad-vorschau", el).textContent = "";
+        meldung(m, true, "Wird geprüft …");
+        const r = await senden("/api/anmeldung/ad", "PUT", werte());
+        if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+        meldung(m, true, "Gespeichert. Die Vorschau wird gelesen …");
+        const V = await senden("/api/anmeldung/ad/vorschau", "POST");
+        if (!aktuell(g)) return;
+        if (!V.ok) { meldung(m, false, V.error || "Fehler"); return; }
+        meldung(m, true, "Die Vorschau steht unten. Erst „Übernehmen“ ändert die Benutzer.");
+        vorschauAd(el, g, V, mit);
+      });
+    });
+  }
+
+  function vorschauAd(el, g, V, mit) {
+    const box = $("#ad-vorschau", el), z = V.zahlen;
+    box.innerHTML = `<h3>Vorschau</h3>
+      <div>${z.gelesen} Benutzer gelesen, ${z.neu} neu, ${z.geaendert + z.umgezogen} geändert, ${z.zurueck} wieder da, ${z.gesperrt} gesperrt, ${z.ohne_anschluss} ohne passenden Anschluss.</div>
+      ${V.massensperre ? `<div class="msg bad">Mehr als die Hälfte der Benutzer würde gesperrt. Stimmen Suchbasis und Gruppe?</div>` : ""}
+      ${z.von_aussen ? `<div class="hint">${z.von_aussen} Benutzer werden dadurch neu unter ihrer E-Mail-Adresse als SIP-Adresse von außen erreichbar.</div>` : ""}
+      ${V.hinweise.length ? `<details open><summary>${V.hinweise.length} Hinweise</summary>${V.hinweise.map(h => `<div>${esc(h)}</div>`).join("")}</details>` : ""}
+      ${V.zeilen.length ? `<table><thead><tr><th>Benutzer</th><th>Änderung</th><th>Nummer im AD</th><th>Anschluss</th></tr></thead><tbody>
+        ${V.zeilen.map(r => `<tr><td>${esc(r.name || r.key)}<br><span class="muted mono" style="font-size:12px">${esc(r.key)}</span></td>
+          <td>${badge(...(AD_ART[r.art] || ["neutral", r.art]))}</td><td class="mono">${esc(r.nummer) || '<span class="muted">keine</span>'}</td>
+          <td class="mono">${esc(r.anschluss) || '<span class="muted">keiner</span>'}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Keine Änderungen.</div>`}
+      ${V.einrichten.length ? `<div><b>Automatisch einrichten</b>: ${V.einrichten.length} Benutzer bekommen beim Übernehmen eine Mail mit dem QR-Code.</div>` : ""}
+      <div class="actions"><button type="button" class="primary" id="ad-uebernehmen">Übernehmen</button></div><div class="msg" id="ad-vmsg"></div>`;
+    $("#ad-uebernehmen", box).addEventListener("click", () => {
+      if (z.gesperrt && !confirm(`${z.gesperrt} Benutzer werden gesperrt. Übernehmen?`)) return;
+      if (V.einrichten.length && !confirm(`${V.einrichten.length} Benutzer bekommen jetzt eine Mail mit dem QR-Code. Übernehmen?`)) return;
+      mit(async () => {
+        const r = await senden("/api/anmeldung/ad/abgleich", "POST", { kennung: V.kennung });
+        if (!r.ok) { meldung($("#ad-vmsg", box), false, r.error || "Fehler"); return; }
+        await stand();
+        if (aktuell(g)) await schrittAd(el, g, true);
+      });
+    });
+  }
+
+  // ---------- 8. Testanruf ----------
   async function schrittTest(el, g) {
     const [D, M] = await Promise.all([api("/api/anlage"), api("/api/phoneapp/mobiles")]);
     if (!aktuell(g)) return;
@@ -702,7 +798,7 @@ async function api(path, opts = {}) {
     }
   }
 
-  const SCHRITTE = { name: schrittName, anbindung: schrittAnbindung, nummern: schrittNummern, module: schrittModule, push: schrittPush, mail: schrittMail, testanruf: schrittTest };
+  const SCHRITTE = { name: schrittName, anbindung: schrittAnbindung, nummern: schrittNummern, module: schrittModule, push: schrittPush, mail: schrittMail, ad: schrittAd, testanruf: schrittTest };
 
   // ---------- Start ----------
   (async () => {

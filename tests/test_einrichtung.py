@@ -33,11 +33,11 @@ def fehler(f, *a):
 
 
 # ---------------------------------------------------------------- Stand
-check([s for s, _ in einrichtung.SCHRITTE] == ["name", "anbindung", "nummern", "module", "push", "mail", "testanruf"], "Schritte in Reihenfolge")
+check([s for s, _ in einrichtung.SCHRITTE] == ["name", "anbindung", "nummern", "module", "push", "mail", "ad", "testanruf"], "Schritte in Reihenfolge")
 cfg = Path(tempfile.mkdtemp())
 e = einrichtung.Einrichtung(open_db(cfg))
 s = e.stand()
-check(set(s["schritte"].values()) == {"offen"} and len(s["schritte"]) == 7, "neu: alle offen")
+check(set(s["schritte"].values()) == {"offen"} and len(s["schritte"]) == 8, "neu: alle offen")
 check(s["abgeschlossen"] is False and s["anbindung"] is None and s["testanruf"] is None, "neu: nicht abgeschlossen, keine Wahl")
 e.setzen("anbindung", "erledigt", "intern")
 s = e.stand()
@@ -145,7 +145,7 @@ check(r.status_code == 200 and b'id="tab-einstellungen"' in r.data and b'id="pho
       "Installation, offen: /?anlage=1 zeigt die Anlage (Links aus dem Assistenten in die Tabs)")
 check(c.get("/?anlage=0").status_code == 302, "Installation, offen: /?anlage=0 leitet weiter um")
 j = c.get("/api/einrichtung").get_json()
-check(j["installation"] is True and [x["id"] for x in j["schritte"]] == [s for s, _ in einrichtung.SCHRITTE], "GET /api/einrichtung")
+check(j["installation"] is True and [x["id"] for x in j["schritte"]] == [s for s, _ in einrichtung.SCHRITTE if s != "ad"], "GET /api/einrichtung")
 check(j["host_ip"] == "192.168.10.110", "GET /api/einrichtung: host_ip aus VM_HOST_IP")
 check(j["schritte"][0]["titel"] == "Name und Zertifikat" and not any(x["erfuellt"] for x in j["schritte"]), "nichts erfüllt")
 check(j["stand"]["schritte"]["name"] == "offen", "Stand dabei")
@@ -176,6 +176,22 @@ code = c.put("/api/anlage/anschluss/21", json={"neu": True, "name": "Test", "sta
 erf = {x["id"]: x["erfuellt"] for x in c.get("/api/einrichtung").get_json()["schritte"]}
 check(code == 200 and erf == {"name": True, "anbindung": True, "nummern": True, "module": True, "push": True, "mail": False, "testanruf": False},
       f"erfüllt: Zertifikat, intern, Anschluss, Module, APNs ({erf})")
+
+# Active Directory: Schritt nur mit eigenem Passwort (anmeldung.py), erfüllt erst nach der übernommenen Vorschau
+import anmeldung
+
+
+def ad_schritt():
+    return [x["erfuellt"] for x in c.get("/api/einrichtung").get_json()["schritte"] if x["id"] == "ad"]
+
+
+check(ad_schritt() == [], "ohne eigenes Passwort kein Schritt AD")
+app.config["ANMELDUNG"] = anmeldung.Einstellungen(t / "cfg")
+check(ad_schritt() == [False], "AD offen")
+app.config["ANMELDUNG"].db.put("anmeldung-ad", {"an": True})
+check(ad_schritt() == [False], "AD gespeichert, wartet auf die Vorschau")
+app.config["ANMELDUNG"].ad_frei_setzen()
+check(ad_schritt() == [True], "AD nach der Übernahme erfüllt")
 
 # Bewusst „Nur intern“: Warnung statt Fehler
 h = [x["stufe"] for x in c.get("/api/anlage").get_json()["hinweise"] if "keine Leitung nach draußen" in x["text"]]
