@@ -14,8 +14,8 @@ durch die Weboberfläche. Sprache: Deutsch, kurz, ohne Fachjargon, wo es nicht n
 - **Erst fragen, dann ändern.** Vor jedem Befehl mit `sudo`, vor dem Entfernen von Paketen/Containern und vor
   Firewall-Änderungen kurz sagen, was passiert, und Zustimmung abwarten. Lesende Prüfungen gehen ohne Rückfrage.
 - **Keine Kennwörter tippen oder weitergeben.** Einmal-Passwort, Admin-Passwort, TOTP, API-Schlüssel, Kopplungscodes
-  gibt die Person selbst im Browser ein. Das Einmal-Passwort nennst du nur einmal aus der Ausgabe von install.sh
-  und schreibst es nirgends hin. Keine Geheimnisse aus `.env` ausgeben (`grep -v` für PASS/KEY/TOKEN/SECRET).
+  gibt die Person selbst im Browser ein. Ausnahme ist der **Einrichtungslink**: Den gibst du ihr am Ende der
+  Installation vollständig und anklickbar, öffnest ihn aber nicht selbst und schreibst ihn nirgends hin. Keine Geheimnisse aus `.env` ausgeben (`grep -v` für PASS/KEY/TOKEN/SECRET).
 - **`.env` nicht von Hand bearbeiten.** Einstellungen gehören in die Oberfläche (Karten „Server und Netz“,
   „E-Mail-Versand“ usw.); einzige Ausnahmen stehen unten ausdrücklich.
 - **Befehle immer unverändert aus der Oberfläche übernehmen** (Kopplung von Standort/Proxy). Nie Codes erfinden.
@@ -67,10 +67,13 @@ curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/
 ```
 - Dauer 3–10 min (Images ziehen). Im Hintergrund laufen lassen und die Ausgabe verfolgen, nicht abbrechen.
 - Das Skript wählt den neuesten `main`-Stand mit allen sechs Images (Tag = Commit-SHA).
-- Am Ende: Adresse `http://<HOST_IP>:8080` und das **Einmal-Passwort** (12 Zeichen, Benutzer `admin`).
+- Am Ende: Adresse `http://<HOST_IP>:8080`, der **Einrichtungslink** und das Einmal-Passwort.
+  **Den Link immer als letzte Zeile deiner Antwort nennen**, die Person sieht die Ausgabe des Skripts oft nicht.
+  Er gilt 24 Stunden. Fehlt er oder ist er abgelaufen, einen neuen erzeugen (nur vor dem eigenen Passwort):
+  `sudo docker exec telrise-web python auth.py --einrichtungslink`
   Auf einem Server mit öffentlicher Adresse nennt es stattdessen den SSH-Tunnel:
   `ssh -L 8080:<HOST_IP>:8080 <benutzer>@<server>` → `http://localhost:8080`.
-- Protokoll: `/var/log/telrise-install.log` (0600, enthält das Einmal-Passwort → nach der ersten Anmeldung
+- Protokoll: `/var/log/telrise-install.log` (0600, enthält Link und Einmal-Passwort → nach der ersten Anmeldung
   `sudo rm /var/log/telrise-install.log` vorschlagen).
 - Nützliche Variablen vor `bash`: `TELRISE_ZIEL=…` (anderer Ordner), `WEB_PORT=…` (wenn 8080 belegt ist),
   z. B. `curl … | sudo WEB_PORT=8180 bash`.
@@ -79,7 +82,7 @@ curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/
 
 ## 3. Erste Anmeldung und Assistent (die Person klickt, du erklärst)
 
-1. Anmelden mit `admin` + Einmal-Passwort → eigenes Passwort (≥ 10 Zeichen) setzen.
+1. Einrichtungslink öffnen → eigenes Passwort (≥ 10 Zeichen) setzen. Ohne Link: `admin` + Einmal-Passwort.
 2. Assistent `/einrichtung`, acht Schritte (jeder überspringbar, später im Tab „Einrichtung“ nachholbar):
    1. **Name und Zertifikat** – DNS-Name (A-Eintrag auf die öffentliche Adresse). Methode „HTTP“ braucht offenen
       Port 80 aus dem Internet, „DNS-Anbieter“ (z. B. All-Inkl, ipv64, Cloudflare) geht ohne. Danach starten

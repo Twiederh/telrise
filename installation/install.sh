@@ -793,7 +793,7 @@ main() {
     docker_installieren
     IMAGE_PREFIX=${IMAGE_PREFIX:-$(env_wert IMAGE_PREFIX)}
     IMAGE_PREFIX=${IMAGE_PREFIX:-$STANDARD_PREFIX}
-    local tag host netz web_port passwort
+    local tag host netz web_port passwort link
     tag=$(env_wert IMAGE_TAG)
     if [ -n "$tag" ]; then
         meldung "Vorhandene Version: ${tag:0:7} (Updates macht die Verwaltung)." "Existing version: ${tag:0:7} (updates are done in the web interface)."
@@ -844,6 +844,19 @@ main() {
         meldung "                 dann im Browser http://localhost:8080 (Port $web_port in der Firewall des Anbieters" "                 then http://localhost:8080 in the browser (keep port $web_port closed in the provider's"
         meldung "                 geschlossen lassen; von außen lehnt die Verwaltung ohne HTTPS ab)." "                 firewall; from outside, the web interface refuses access without HTTPS)."
     fi
+    if [ -n "$passwort" ] && [ -z "$HAUPTSERVER" ]; then
+        # ältere Versionen kennen den Link nicht, dann bleibt das Einmal-Passwort
+        link=$(compose exec -T web python auth.py --einrichtungslink "$SPRACHE" 2>/dev/null) || link=""
+        case "$link" in
+            http://*"/login#einrichten="*)
+                meldung ""
+                meldung "  Einrichtungslink: $link" "  Setup link: $link"
+                meldung "  Im Browser öffnen und ein eigenes Passwort setzen. Gilt 24 Stunden, nur bis dahin. Neuer Link:" "  Open it in the browser and set your own password. Valid for 24 hours and only until then. New link:"
+                meldung "    sudo docker exec telrise-web python auth.py --einrichtungslink" "    sudo docker exec telrise-web python auth.py --einrichtungslink en"
+                meldung ""
+                meldung "  Oder ohne Link:" "  Or without the link:" ;;
+        esac
+    fi
     if [ -n "$passwort" ]; then
         meldung "  Benutzer:      admin" "  User:          admin"
         meldung "  Einmal-Passwort: $passwort  (gilt bis zum Setzen eines eigenen Passworts)" "  One-time password: $passwort  (valid until you set your own password)"
@@ -853,7 +866,7 @@ main() {
     meldung "  Ports für Telefone und Apps (Firewall des Anbieters): TCP/UDP 5062, TCP/UDP 5080, UDP 40000-40399;" "  Ports for phones and apps (provider's firewall): TCP/UDP 5062, TCP/UDP 5080, UDP 40000-40399;"
     meldung "  für Zertifikat und Zugang von außen: TCP 80 und 443 (Traefik); sobald ein Zertifikat da ist" "  for the certificate and access from outside: TCP 80 and 443 (Traefik); once there is a certificate,"
     meldung "  TCP 5060 und 5061 (SIP über TCP und TLS) und UDP 5067 (SIP über UDP, am Router UDP 5060 → 5067)." "  TCP 5060 and 5061 (SIP over TCP and TLS) and UDP 5067 (SIP over UDP, on the router UDP 5060 → 5067)."
-    meldung "  Protokoll dieser Installation: $TELRISE_LOG (enthält das Einmal-Passwort)." "  Log of this installation: $TELRISE_LOG (contains the one-time password)."
+    meldung "  Protokoll dieser Installation: $TELRISE_LOG (enthält Link und Einmal-Passwort)." "  Log of this installation: $TELRISE_LOG (contains the link and the one-time password)."
     meldung "  Bitte nach dem ersten Anmelden löschen: rm $TELRISE_LOG" "  Please delete it after signing in for the first time: rm $TELRISE_LOG"
     [ -z "$HAUPTSERVER" ] || zweitserver_koppeln "$HAUPTSERVER"
 }

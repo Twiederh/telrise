@@ -72,8 +72,12 @@ Then tell Claude Code: "Install the Telrise server on this server" (or on anothe
    It waits up to 5 minutes for `/healthz`.
 
 **First sign-in:** At the end the script prints the address (`http://<server IP>:8080`; for a public address the SSH tunnel
-instead) and the one-time password. The user is `admin`. After signing in, the page asks for a password of your own (at
-least 10 characters); the one-time password is then invalid. It is also in the log `/var/log/telrise-install.log`
+instead), a **setup link** and the one-time password. Open the link in the browser and set a password of your own (at least
+10 characters). It is valid for 24 hours and only until you have set your own password. To create a new one:
+```
+sudo docker exec telrise-web python auth.py --einrichtungslink en
+```
+Without the link, sign in as `admin` with the one-time password. Both are also in the log `/var/log/telrise-install.log`
 (mode 0600); delete the log after the first sign-in.
 
 **The administration does not belong on the open internet.** Keep port 8080 blocked in the firewall. On a server with a

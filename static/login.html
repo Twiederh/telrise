@@ -81,6 +81,9 @@ const showErr = (t) => { const e = document.getElementById("err"); e.textContent
 if (params.get("error")) showErr(params.get("error"));
 
 let altesPasswort = "";
+// Einrichtungslink …/login#einrichten=<Code>: meldet mit dem Code an und fragt gleich nach dem eigenen Passwort
+const link = (/^#einrichten=([\w-]{20,})$/.exec(location.hash) || [])[1] || "";
+if (link) history.replaceState(null, "", location.pathname + location.search);   // nicht im Verlauf stehen lassen
 function zeigeNeu() {
   ["providers", "local-wrap"].forEach((id) => { document.getElementById(id).hidden = true; });
   document.querySelector("p.sub").hidden = true;
@@ -91,6 +94,14 @@ function zeigeNeu() {
 
 (async () => {
   const info = await (await fetch("/api/auth/info")).json();
+  if (link && (!info.user || info.passwort_setzen)) {
+    const r = await fetch("/auth/local", { method: "POST", headers: { "Content-Type": "application/json" },
+                                           body: JSON.stringify({ username: "admin", password: link }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.ok && j.passwort_setzen) { altesPasswort = link; zeigeNeu(); return; }
+    showErr(r.status === 401 ? "Dieser Einrichtungslink gilt nicht mehr: Er ist abgelaufen, ersetzt worden, oder es gibt schon ein eigenes Passwort."
+      : j.error || "Anmeldung fehlgeschlagen");
+  }
   if (info.passwort_setzen) { zeigeNeu(); return; }
   if (!info.enabled || info.user) { location.replace(next); return; }
   const box = document.getElementById("providers");

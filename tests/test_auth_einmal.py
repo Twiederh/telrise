@@ -99,6 +99,41 @@ auth.setup_auth(app, Path(ROOT), "admin", "x")
 check(login(app.test_client(), "x").status_code == 200, "ohne einmal_dir: Login")
 
 # create_app: wann der Einmal-Modus gilt
+# Einrichtungslink
+import json, subprocess
+cfg3 = Path(tempfile.mkdtemp())
+
+
+def neuer_link(**umgebung):
+    return subprocess.run([sys.executable, "auth.py", "--einrichtungslink"], cwd=ROOT, capture_output=True, text=True,
+                          env={**os.environ, "VM_CONFIG_DIR": str(cfg3), "HOST_IP": "192.168.10.5", "WEB_PORT": "8180", **umgebung})
+
+
+r = neuer_link()
+check(r.returncode == 0 and r.stdout.startswith("http://192.168.10.5:8180/login#einrichten="), f"Link: Adresse ({r.stderr})")
+alt_code = r.stdout.strip().split("=", 1)[1]
+check(alt_code not in (cfg3 / auth.LINK_DATEI).read_text() and (cfg3 / auth.LINK_DATEI).stat().st_mode & 0o777 == 0o600,
+      "Link: nur der Prüfwert liegt auf der Platte, 0600")
+r = neuer_link(HOST_IP="9.9.9.9")
+check(r.stdout.startswith("http://localhost:8080/login#"), "Link: öffentliche Adresse → SSH-Tunnel")
+code = r.stdout.strip().split("=", 1)[1]
+c = app_mit(cfg3).test_client()
+check(login(c, alt_code).status_code == 401, "Link: ein neuer ersetzt den alten")
+d = json.loads((cfg3 / auth.LINK_DATEI).read_text())
+(cfg3 / auth.LINK_DATEI).write_text(json.dumps({**d, "bis": 1}))
+check(login(c, code).status_code == 401, "Link: abgelaufen 401")
+(cfg3 / auth.LINK_DATEI).write_text(json.dumps(d))
+(cfg3 / auth.EINMAL_DATEI).write_text(EP)
+r = login(c, code)
+check(r.status_code == 200 and r.get_json()["passwort_setzen"] is True, "Link: meldet an und verlangt ein eigenes Passwort")
+check(c.get("/api/daten").status_code == 403, "Link: bis dahin gesperrt")
+check(c.post("/api/auth/passwort", json={"alt": code, "neu": "mein-passwort-1"}).status_code == 200, "Link: eigenes Passwort gesetzt")
+check(not (cfg3 / auth.LINK_DATEI).exists() and not (cfg3 / auth.EINMAL_DATEI).exists(), "Link und Einmal-Passwort gelöscht")
+(cfg3 / auth.LINK_DATEI).write_text(json.dumps(d))
+check(login(app_mit(cfg3).test_client(), code).status_code == 401, "Link: nach dem eigenen Passwort wirkungslos")
+r = neuer_link()
+check(r.returncode == 1 and not r.stdout and "schon ein eigenes Passwort" in r.stderr, "Link: kein neuer nach dem eigenen Passwort")
+
 import telrise
 os.environ.pop("TELRISE_ANMELDUNG", None)
 os.environ["VM_CONFIG_DIR"] = str(cfg2)

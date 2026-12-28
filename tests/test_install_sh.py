@@ -379,7 +379,8 @@ check(r.returncode != 0, "waehle_version: höchstens 20 Commits zurück")
 attrappe("docker", 'echo "$*" >>"$DOCKER_LOG"\n'
                    'case "$1" in\n'
                    '  ps) echo "${DOCKER_PS:-}" ;;\n'
-                   '  compose) [ "$2" = version ] && [ -n "$DOCKER_OHNE_COMPOSE" ] && exit 1 ;;\n'
+                   '  compose) [ "$2" = version ] && [ -n "$DOCKER_OHNE_COMPOSE" ] && exit 1\n'
+                   '      case "$*" in *--einrichtungslink*) echo "$LINK" ;; esac ;;\n'
                    '  volume) [ "$2" = inspect ] && [ -z "$VOLUME_DA" ] && exit 1 ;;\n'
                    '  run) if [ -z "$VOLUME_DA" ]; then cat; else cat >/dev/null; printf "%s" "$EINMAL_ALT"; fi ;;\n'
                    'esac\nexit 0\n')
@@ -472,7 +473,14 @@ auftraege.write_text(json.dumps([{"id": "111111111111", "art": "update", "zustan
 r = haupt_lauf(VOLUME_DA=1, DOCKER_PS="", SS_TCP=tcp_frei, SS_UDP=udp_frei)
 check(r.returncode == 0, f"Hauptablauf: Agent läuft nicht → alter Stand „läuft“ hindert die Reparatur nicht ({(r.stdout + r.stderr)[-300:]})")
 auftraege.unlink()
-r = haupt_lauf(VOLUME_DA=1, EINMAL_ALT="Abc23456789x")
+LINK = "http://192.168.10.5:8080/login#einrichten=abcdefghijklmnopqrstuvwxyz"
+r = haupt_lauf(VOLUME_DA=1, EINMAL_ALT="Abc23456789x", LINK=LINK)
+check(f"Einrichtungslink: {LINK}\n" in r.stderr + r.stdout and "docker exec telrise-web python auth.py --einrichtungslink" in r.stderr + r.stdout,
+      "Hauptablauf: Einrichtungslink und Befehl für einen neuen")
+r = haupt_lauf(VOLUME_DA=1, LINK=LINK)
+check("Einrichtungslink" not in r.stderr + r.stdout, "Hauptablauf: eigenes Passwort gesetzt → kein Link")
+r = haupt_lauf(VOLUME_DA=1, EINMAL_ALT="Abc23456789x", LINK="python: can't open file")
+check("Einrichtungslink" not in r.stderr + r.stdout, "Hauptablauf: ältere Version ohne Link")
 check("Einmal-Passwort: Abc23456789x" in r.stdout + r.stderr, "Hauptablauf: noch gültiges Einmal-Passwort erneut genannt")
 aus = r.stdout + r.stderr
 check(f"{log_datei}" in aus and "nach dem ersten Anmelden löschen" in aus, "Hauptablauf: Hinweis, das Protokoll zu löschen")

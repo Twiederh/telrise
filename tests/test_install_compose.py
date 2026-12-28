@@ -93,7 +93,7 @@ ERLAUBT_NEU = {"web": {"AGENT_URL", "AGENT_TOKEN", "TRAEFIK_IP", "VERWALTUNG_NET
                        "HOST_IP",                                     # zählt als Verwaltungsnetz (zugriff.py)
                        "PUSH_ZENTRALE_URL",                           # B4: zentraler Push-Dienst (Überwachung)
                        "APNS_BUNDLE_ID",
-                       "IMAGE_TAG", "TELRISE_REPO"},                                  # T2: Version für Standort-Proxys
+                       "IMAGE_TAG", "TELRISE_REPO", "WEB_PORT"},                                  # T2: Version für Standort-Proxys
                "relay": {"PUSH_ZENTRALE_URL", "APNS_BUNDLE_ID"},                        # B4: Weiterleitung ohne eigenen APNs-Schlüssel
                "kamailio": {"SIP_GW_NAME", "SIP_PUBLIC_DOMAIN"},
                "rtpengine": {"SIP_GW_NAME", "SIP_PUBLIC_DOMAIN", "SIP_PUBLIC_IP"}}

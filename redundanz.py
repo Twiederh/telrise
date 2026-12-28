@@ -994,7 +994,8 @@ class Redundanz:
             for k in ("pw_gen", "totp_gen"):      # beendet hier die Sitzungen mit dem alten Passwort
                 d[k] = max(int(neu.get(k) or 0), int(d.get(k) or 0) + 1)
             self.an.db.put("anmeldung", d)
-        (self.datei.parent / auth.EINMAL_DATEI).unlink(missing_ok=True)
+        for datei in (auth.EINMAL_DATEI, auth.LINK_DATEI):
+            (self.datei.parent / datei).unlink(missing_ok=True)
         print("Redundanz: Passwort des Administrators vom aktiven Server übernommen", flush=True)
 
     def _aktuell(self, p: dict) -> bool:

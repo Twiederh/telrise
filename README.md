@@ -71,8 +71,12 @@ Dann in Claude Code: „Installiere den Telrise-Server auf diesem Server“ (ode
    Es wartet bis zu 5 min auf `/healthz`.
 
 **Erste Anmeldung:** Am Ende nennt das Skript die Adresse (`http://<Server-IP>:8080`; bei einer öffentlichen Adresse
-stattdessen den SSH-Tunnel) und das Einmal-Passwort. Benutzer ist `admin`. Nach der Anmeldung verlangt die Seite ein
-eigenes Passwort (mindestens 10 Zeichen); danach ist das Einmal-Passwort ungültig. Es steht auch im Protokoll
+stattdessen den SSH-Tunnel), einen **Einrichtungslink** und das Einmal-Passwort. Den Link im Browser öffnen und ein eigenes
+Passwort setzen (mindestens 10 Zeichen). Er gilt 24 Stunden und nur, bis es ein eigenes Passwort gibt. Einen neuen erzeugt:
+```
+sudo docker exec telrise-web python auth.py --einrichtungslink
+```
+Ohne Link geht die Anmeldung als `admin` mit dem Einmal-Passwort. Beides steht auch im Protokoll
 `/var/log/telrise-install.log` (Rechte 0600); das Protokoll nach der ersten Anmeldung löschen.
 
 **Die Verwaltung gehört nicht ins offene Internet.** Port 8080 in der Firewall gesperrt lassen. Auf einem Server mit

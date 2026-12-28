@@ -28,8 +28,9 @@ Konfiguration ueber Umgebungsvariablen:
 from __future__ import annotations
 
 import hashlib
-import os
 import ipaddress
+import json
+import os
 import re
 import secrets
 import time
@@ -88,6 +89,8 @@ def load_providers() -> list[dict]:
 
 
 EINMAL_DATEI = "einmal-passwort"
+LINK_DATEI = "einrichtungslink.json"       # Einrichtungslink: {"hash": sha256 des Codes, "bis": Zeit}
+LINK_GILT = 24 * 3600                      # s
 PASSWORT_MIN = 10
 _SCRYPT = dict(n=2**14, r=8, p=1)
 
@@ -97,6 +100,41 @@ def passwort_hash(pw: str) -> str:
     salz = os.urandom(16)
     h = hashlib.scrypt(pw.encode("utf-8"), salt=salz, **_SCRYPT)
     return f"scrypt${salz.hex()}${h.hex()}"
+
+
+def link_erzeugen(cfgdir: Path) -> str:
+    """Neuer Code für den Einrichtungslink, ersetzt den vorigen. Leer, wenn es schon ein eigenes Passwort gibt.
+    Der Code gilt wie das Einmal-Passwort, bis ein eigenes Passwort gesetzt ist, höchstens LINK_GILT."""
+    from db import open_db
+    if open_db(cfgdir).get("anmeldung", {}).get("hash"):
+        return ""
+    code = secrets.token_urlsafe(24)
+    tmp = cfgdir / f".{LINK_DATEI}.neu"
+    tmp.unlink(missing_ok=True)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+        json.dump({"hash": hashlib.sha256(code.encode()).hexdigest(), "bis": int(time.time()) + LINK_GILT}, f)
+    tmp.replace(cfgdir / LINK_DATEI)
+    return code
+
+
+def link_pruefen(cfgdir: Path, code: str) -> bool:
+    try:
+        d = json.loads((cfgdir / LINK_DATEI).read_text(encoding="utf-8"))
+        return time.time() < d["bis"] and secrets.compare_digest(hashlib.sha256(_b(code)).hexdigest(), str(d["hash"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def link_adresse(code: str) -> str:
+    """Bei einer öffentlichen Adresse geht die Verwaltung nur durch den SSH-Tunnel, den install.sh nennt"""
+    host = os.environ.get("HOST_IP", "").strip()
+    try:
+        ip = ipaddress.ip_address(host)
+        tunnel = not (ip.is_private or ip in ipaddress.ip_network("100.64.0.0/10"))
+    except ValueError:
+        tunnel = True
+    port = os.environ.get("WEB_PORT", "").strip() or "8080"
+    return f"http://{'localhost:8080' if tunnel else f'{host}:{port}'}/login#einrichten={code}"
 
 
 def passwort_pruefen(pw: str, h: str) -> bool:
@@ -431,6 +469,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         h = eigener_hash()
         if h:
             return passwort_pruefen(pw, h)
+        if link_pruefen(einmal_dir, pw):
+            return True
         try:
             soll = einmal_pfad().read_text(encoding="utf-8").strip()
         except OSError:
@@ -668,10 +708,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                 doc["totp_gen"] = gen = int(doc.get("totp_gen", 0) or 0) + 1     # Sitzungen von außen enden
                 doc["pw_gen"] = pw_gen = int(doc.get("pw_gen", 0) or 0) + 1         # die übrigen auch
                 db.put("anmeldung", doc)
-            try:
-                einmal_pfad().unlink()
-            except FileNotFoundError:
-                pass
+            for datei in (EINMAL_DATEI, LINK_DATEI):
+                (einmal_dir / datei).unlink(missing_ok=True)
             u = dict(u)
             u["einmal"] = False
             u["pw_gen"] = pw_gen
@@ -756,3 +794,15 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         print("OIDC Redirect-URIs: " + ", ".join(f"{base}/auth/callback/{p['name']}"
                                                   for p in providers), flush=True)
     return {"enabled": enabled, "methods": parts, "whoami": whoami, "einmal": einmal}
+
+
+if __name__ == "__main__":       # python auth.py --einrichtungslink [de|en]: neuer Link (install.sh, von Hand als root)
+    import sys
+    if sys.argv[1:2] == ["--einrichtungslink"]:
+        neu = link_erzeugen(Path(os.environ.get("VM_CONFIG_DIR", "/data/asterisk")))
+        if neu:
+            print(link_adresse(neu))
+        else:
+            print(sprachen.text((sys.argv[2:] or ["de"])[0], "Es ist schon ein eigenes Passwort gesetzt, der Einrichtungslink geht nur davor."),
+                  file=sys.stderr)
+            sys.exit(1)

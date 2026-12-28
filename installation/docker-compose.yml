@@ -47,6 +47,7 @@ services:
       TELRISE_SECRET_KEY: ${TELRISE_SECRET_KEY:-${CME_SECRET_KEY:-}}
       VM_HOST_IP: ${HOST_IP}
       CONFWAIT_HOOK_URL: http://${NETZ}.11:8080/hooks/jitsi/confwait   # Warteraum der Jitsi-Räume meldet wartende Anrufer
+      WEB_PORT: ${WEB_PORT:-8080}           # Port der Verwaltung am Host: Einrichtungslink, Kopplung des zweiten Servers
       HOST_IP: ${HOST_IP}                   # Absender HOST_IP (Server selbst, SSH-Tunnel) zählt als Verwaltungsnetz
       VM_AMI_HOST: ${NETZ:?NETZ = Netz der Anlage, z. B. 172.31.0}.10
       VM_AMI_SECRET: ${AMI_SECRET:?AMI_SECRET setzen}
