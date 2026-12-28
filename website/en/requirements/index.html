@@ -132,6 +132,8 @@
     <p class="lead">One command is enough on a fresh server. It checks the system, installs Docker, downloads all services and finally shows a link where you set your password and start the setup.</p>
     <pre class="befehl">curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh | sudo bash</pre>
     <div class="grid">
+      <div class="card"><h3>What to have ready</h3><p><b>Required:</b> credentials from your phone provider, your phone numbers and the names of the users. For internal calls only, no provider is needed.</p></div>
+      <div class="card"><h3>Optional</h3><p>A name on the internet for the certificate and apps on the go, Active Directory with a read account, a mail server for QR codes and voice messages, a push key for iPhones. A mail server with its own certificate works too. Everything can be added later.</p></div>
       <div class="card"><h3>AI-assisted installation</h3><p>The project includes instructions for AI assistants: the file <a href="https://github.com/Twiederh/telrise/blob/main/.claude/skills/telrise-anlage-installieren/SKILL.md">SKILL.md</a>. With it, Claude Code, for example, guides you through the installation step by step – checking the server in advance, running the installation script and evaluating its output, first sign-in, certificate, DNS, ports, push, site and proxy servers, repair and troubleshooting.</p></div>
       <div class="card"><h3>How it works</h3><p>Clone the project from GitHub and start the AI assistant in the project folder – it finds the instructions under <span class="mono">.claude/skills/telrise-anlage-installieren/</span> by itself. Or copy just this folder into your own skills and say: “Install Telrise on my server.”</p></div>
     </div>

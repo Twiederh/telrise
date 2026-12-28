@@ -85,23 +85,35 @@ Ohne Link geht die Anmeldung als `admin` mit dem Einmal-Passwort. Beides steht a
 
 ### Einrichtungsassistent
 
-Nach dem eigenen Passwort öffnet die Anlage `/einrichtung`. Jeder Schritt lässt sich überspringen und später im Tab
-**Einrichtung** nachholen:
+Nach dem eigenen Passwort öffnet die Anlage `/einrichtung` und fragt zuerst, ob das der erste Telrise-Server ist. Beim
+zweiten genügt der Schlüssel vom ersten (siehe [Zweiter Server](#zweiter-server)). Darunter steht, welche Angaben gebraucht
+werden: nötig sind nur die Zugangsdaten des Telefonanbieters und die Nummern, alles andere ist optional. Jeder Schritt wird
+grün, sobald er ausgefüllt ist, und lässt sich überspringen und später im Tab **Einrichtung** nachholen:
 1. **Name und Zertifikat:** DNS-Name, Zertifikat von Let's Encrypt (über Port 80 oder über einen DNS-Anbieter).
    Danach hört Kamailio auch auf TCP 5060, TLS 5061 und UDP 5067.
-2. **Anbindung:** Leitung zu einem Anbieter oder nur intern.
-3. **Active Directory** (nur bei Bedarf): Benutzer aus dem AD übernehmen, mit Vorschau.
-4. **Nummern und Benutzer:** Anschlüsse, Rufnummern, Benutzer.
+2. **Anbindung:** Leitung zu einem Anbieter oder nur intern. Die erste Leitung ist auch die Notrufleitung.
+3. **Active Directory** (nur bei Bedarf): Benutzer aus dem AD übernehmen, mit Vorschau. Hat das AD ein
+   Zertifikat einer eigenen Stelle, deren Zertifikat als Datei (`.crt`, `.cer`, `.pem`) angeben.
+4. **Nummern und Benutzer:** Anschlüsse, Rufnummern, Benutzer. Wählt man einen Benutzer aus dem AD, kommen Name und
+   Rufnummer mit; die interne Nummer entsteht nach einem Muster (`XXX` macht aus …4191286 die 286).
 5. **Module:** Voicemail, Ansagemenü, Konferenzen, Telefonbuch, Fax, Jitsi, Chat; Spracherkennung, Aufzeichnung,
    Abschrift, KI-Empfang und Cisco-Telefone als eigene Container.
 6. **Push:** eigener APNs-Schlüssel oder Adresse und Schlüssel eines zentralen Push-Dienstes (ohne Push klingeln iPhones
    nicht im Hintergrund).
-7. **E-Mail:** Postfach für Sprachnachrichten, QR-Codes und Meldungen, mit Testmail.
+7. **E-Mail:** Postfach für Sprachnachrichten, QR-Codes und Meldungen, mit Testmail. Hat der Mailserver kein öffentlich
+   gültiges Zertifikat, zeigt die Testmail es an, und man kann ihm oder der eigenen Zertifizierungsstelle vertrauen.
 8. **Testanruf:** Gerät oder App anlegen (QR-Code), `*43` wählen: Man hört sich selbst. `*43` bleibt als Echotest an
    jedem Gerät.
 
 Der Tab **Einrichtung** zeigt danach den Stand aller Punkte (Zertifikat, DNS, Ports, Leitung, Notruf, Push, Mail, Agent,
 Platz).
+
+### Zweiter Server
+
+Ein zweiter Server übernimmt, wenn der erste ausfällt. Am ersten im Tab **Redundanz** „Schlüssel erzeugen“, dann entweder den
+angezeigten Befehl am zweiten Server ausführen (`install.sh --hauptserver … --code …`, installiert ihn bei Bedarf gleich mit)
+oder im Assistenten des zweiten Servers „Nein, es gibt schon einen“ wählen und den Schlüssel eintragen. Beide brauchen
+dieselbe Version. Die Einstellungen des zweiten Servers werden ersetzt, danach gilt dort auch das Passwort des ersten.
 
 ### Zugriff, Zertifikat und Ports
 

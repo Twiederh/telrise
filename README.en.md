@@ -85,23 +85,35 @@ public address, use an SSH tunnel: `ssh -L 8080:<HOST_IP>:8080 <user>@<server>`,
 
 ### Setup wizard
 
-Once you have set your own password, the phone system opens `/einrichtung`. Every step can be skipped and completed later in
-the **Setup** tab:
+After you set your own password, the system opens `/einrichtung` and first asks whether this is the first Telrise server. For
+the second one, the key from the first is enough (see [Second server](#second-server)). Below that it lists which information
+is needed: only the credentials from your phone provider and the numbers are required, everything else is optional. Each step
+turns green as soon as it is filled in, and can be skipped and completed later in the **Setup** tab:
 1. **Name and certificate:** DNS name, certificate from Let's Encrypt (via port 80 or a DNS provider). Kamailio then also
    listens on TCP 5060, TLS 5061 and UDP 5067.
-2. **Connection to the outside:** trunk to a provider, or internal calls only.
-3. **Active Directory** (only if needed): import users from the AD, with a preview.
-4. **Numbers and users:** extensions, phone numbers, users.
+2. **Connection to the outside:** trunk to a provider, or internal calls only. The first trunk also carries emergency calls.
+3. **Active Directory** (only if needed): import users from the AD, with a preview. If the AD has a certificate from your
+   own authority, provide that authority's certificate as a file (`.crt`, `.cer`, `.pem`).
+4. **Numbers and users:** extensions, phone numbers, users. When you select a user from the AD, name and phone number come
+   along; the internal number is derived from a pattern (`XXX` turns …4191286 into 286).
 5. **Modules:** voicemail, IVR menu, conferences, phone book, fax, Jitsi, chat; speech recognition, recording, transcripts,
    AI receptionist and Cisco phones run as separate containers.
 6. **Push:** your own APNs key, or the address and key of a central push service (without push, iPhones do not ring in the
    background).
-7. **Email:** mailbox for voice messages, QR codes and notifications, with a test email.
+7. **Email:** mailbox for voice messages, QR codes and notifications, with a test email. If the mail server has no publicly
+   valid certificate, the test email shows it, and you can trust it or your own certificate authority.
 8. **Test call:** create a device or app (QR code) and dial `*43`: you hear yourself. `*43` remains available as an echo
    test on every device.
 
 Afterwards the **Setup** tab shows the state of every item (certificate, DNS, ports, trunk, emergency calls, push, email,
 agent, disk space).
+
+### Second server
+
+A second server takes over when the first one fails. On the first server, open the **Redundancy** tab and create a key. Then
+either run the command shown there on the second server (`install.sh --hauptserver … --code …`, which also installs it if
+needed), or choose “No, there already is one” in the second server's wizard and enter the key. Both need the same version. The
+second server's settings are replaced; afterwards the first server's password applies there as well.
 
 ### Access, certificate and ports
 

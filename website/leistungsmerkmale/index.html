@@ -369,7 +369,7 @@
       </ul></div>
       <div class="card"><h3>Benutzer</h3><ul>
         <li><b>Mein Telefon</b><span>Jeder Benutzer richtet Umleitung, Voicemail, Kurzwahlen und Fax selbst ein (<a href="#benutzer">siehe unten</a>).</span></li>
-        <li><b>Active Directory</b><span>Benutzer und Telefonnummern kommen per LDAP, ausgeschiedene werden gesperrt.</span></li>
+        <li><b>Active Directory</b><span>Benutzer und Telefonnummern kommen per LDAP, ausgeschiedene werden gesperrt. Mit Samba-AD bestätigt.</span></li>
         <li><b>Automatisch einrichten</b><span>Mitglieder einer AD-Gruppe bekommen Anschluss, Telrise Softphone und eine Mail mit dem QR-Code. Eine Vorschau zeigt vorher, wen es betrifft. Neu, mit einem echten Active Directory noch nicht getestet.</span></li>
         <li><b>Benutzervorlagen</b><span>Legen fest, welche Funktionen die Benutzerseite zeigt, für alle oder je Benutzer.</span></li>
       </ul></div>
@@ -458,6 +458,7 @@
         <li><b>Aktualisiert sich selbst</b><span>Per Script oder als Portainer-Stack installierbar.</span></li>
       </ul></div>
       <div class="card"><h3>Zweiter Server</h3><ul>
+        <li><b>Mit einem Schlüssel gekoppelt</b><span>Der erste Server zeigt ihn an, der zweite übernimmt alles Weitere, auch das Passwort des Administrators.</span></li>
         <li><b>Spiegelung</b><span>Alle Einstellungen, Ansagen und Telefondateien laufend auf dem Zweitserver.</span></li>
         <li><b>Alles auf beiden Servern</b><span>Voicemails, Begrüßungen, PINs, Chats, Faxe und Aufnahmen gleichen sich laufend ab, auch was während eines Ausfalls ankam.</span></li>
         <li><b>Übernahme</b><span>Bei Ausfall oder Update in unter einer Minute.</span></li>
@@ -475,7 +476,7 @@
     <div class="merkmale" style="margin-top:20px">
       <div class="card"><h3>Installation</h3><ul>
         <li><b>Ein Befehl</b><span>Richtet alles auf einem leeren Linux-Server ein (Debian oder Ubuntu).</span></li>
-        <li><b>Assistent</b><span>Führt bis zum ersten Testanruf.</span></li>
+        <li><b>Assistent</b><span>Nennt am Anfang, welche Angaben gebraucht werden, und führt bis zum ersten Testanruf. Übernimmt Benutzer und Rufnummern aus dem Active Directory.</span></li>
         <li><b>KI-gestützt</b><span>Die beigefügte SKILL.md lässt einen KI-Assistenten durch Installation und Fehlersuche führen.</span></li>
       </ul></div>
       <div class="card"><h3>Betrieb</h3><ul>

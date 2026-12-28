@@ -368,7 +368,7 @@
       </ul></div>
       <div class="card"><h3>Users</h3><ul>
         <li><b>My phone</b><span>Each user sets up their own forwarding, voicemail, speed dials and fax (<a href="#benutzer">see below</a>).</span></li>
-        <li><b>Active Directory</b><span>Users and phone numbers come in via LDAP; people who have left are locked out.</span></li>
+        <li><b>Active Directory</b><span>Users and phone numbers come via LDAP, people who have left are blocked. Confirmed with Samba AD.</span></li>
         <li><b>Automatic setup</b><span>Members of an AD group get an extension, Telrise Softphone and an email with the QR code. A preview shows beforehand who is affected. New, not yet tested with a real Active Directory.</span></li>
         <li><b>User templates</b><span>Define which features the user page shows, for everyone or per user.</span></li>
       </ul></div>
@@ -457,6 +457,7 @@
         <li><b>Updates itself</b><span>Can be installed by script or as a Portainer stack.</span></li>
       </ul></div>
       <div class="card"><h3>Second server</h3><ul>
+        <li><b>Paired with a single key</b><span>The first server shows it, the second takes over everything else, including the administrator's password.</span></li>
         <li><b>Mirroring</b><span>All settings, announcements and phone configurations are continuously copied to the second server.</span></li>
         <li><b>Everything on both servers</b><span>Voicemails, greetings, PINs, chats, faxes and recordings are kept in sync, including anything that arrived during an outage.</span></li>
         <li><b>Takeover</b><span>In under a minute in case of failure or during an update.</span></li>
@@ -474,7 +475,7 @@
     <div class="merkmale" style="margin-top:20px">
       <div class="card"><h3>Installation</h3><ul>
         <li><b>One command</b><span>Sets up everything on an empty Linux server (Debian or Ubuntu).</span></li>
-        <li><b>Setup wizard</b><span>Guides you all the way to the first test call.</span></li>
+        <li><b>Setup wizard</b><span>Lists at the start which information is needed and guides you to the first test call. Imports users and phone numbers from Active Directory.</span></li>
         <li><b>AI-assisted</b><span>The included SKILL.md lets an AI assistant guide you through installation and troubleshooting.</span></li>
       </ul></div>
       <div class="card"><h3>Operation</h3><ul>

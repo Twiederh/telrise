@@ -926,5 +926,13 @@
 "Gruppen im Active Directory bestimmen, wer Telrise verwalten darf.": "Groups in Active Directory decide who may manage Telrise.",
 "Webinar im Browser": "Webinar in the browser",
 "Ein nachgestelltes Webinar, wie Teilnehmer es über den Link sehen: Fragen stellen, sich zu Wort melden. Auf Wunsch auch als Präsentatorin.": "A simulated webinar as participants see it through the link: ask questions, raise your hand to speak. You can also try it as a presenter.",
-"<1>Zum Webinar</>": "<1>Open the webinar</>"
+"<1>Zum Webinar</>": "<1>Open the webinar</>",
+"Benutzer und Telefonnummern kommen per LDAP, ausgeschiedene werden gesperrt. Mit Samba-AD bestätigt.": "Users and phone numbers come via LDAP, people who have left are blocked. Confirmed with Samba AD.",
+"Mit einem Schlüssel gekoppelt": "Paired with a single key",
+"Der erste Server zeigt ihn an, der zweite übernimmt alles Weitere, auch das Passwort des Administrators.": "The first server shows it, the second takes over everything else, including the administrator's password.",
+"Nennt am Anfang, welche Angaben gebraucht werden, und führt bis zum ersten Testanruf. Übernimmt Benutzer und Rufnummern aus dem Active Directory.": "Lists at the start which information is needed and guides you to the first test call. Imports users and phone numbers from Active Directory.",
+"Das sollte bereitliegen": "What to have ready",
+"<b>Nötig:</b> Zugangsdaten des Telefonanbieters, Ihre Rufnummern und die Namen der Benutzer. Wer nur intern telefoniert, braucht keinen Anbieter.": "<b>Required:</b> credentials from your phone provider, your phone numbers and the names of the users. For internal calls only, no provider is needed.",
+"Optional": "Optional",
+"Ein Name im Internet für Zertifikat und Apps unterwegs, das Active Directory mit einem Lesekonto, ein Mailserver für QR-Codes und Sprachnachrichten, ein Push-Schlüssel für iPhones. Auch ein Mailserver mit eigenem Zertifikat geht. Alles lässt sich später nachholen.": "A name on the internet for the certificate and apps on the go, Active Directory with a read account, a mail server for QR codes and voice messages, a push key for iPhones. A mail server with its own certificate works too. Everything can be added later."
 }

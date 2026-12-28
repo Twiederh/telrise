@@ -33,10 +33,12 @@ async function api(path, opts = {}) {
       `<option value="${esc(w)}" ${String(w) === String(gewaehlt) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
   const WO = { name: ["einstellungen", "Tab Einstellungen, Karte „Zertifikat“"], anbindung: ["anlage", "Tab Anlage, Karte „Leitungen“"],
     nummern: ["anlage", "Tab Anlage"], module: ["module", "Tab Module"], push: ["einstellungen", "Tab Einstellungen"],
+    mail: ["einstellungen", "Tab Einstellungen, Karte „E-Mail-Versand“"], ad: ["anmeldung", "Tab Anmeldung"],
     testanruf: ["einstellungen", "Tab Einstellungen"] };
   const ANLAGE = "/?anlage=1";      // Oberfläche der Anlage ohne Umleitung in den Assistenten (anlage_asterisk.index)
 
   let S = null;            // Antwort von GET /api/einrichtung
+  let bedarfOffen = false; // Übersicht im Kopf aufgeklappt; der Kopf wird oft neu gezeichnet
   let cur = "";            // Kennung des gezeigten Schritts
   let gen = 0;             // zählt die Anzeigen: laufende Abfragen alter Anzeigen hören auf
 
@@ -52,6 +54,22 @@ async function api(path, opts = {}) {
     return true;
   }
 
+  // ---------- Was gebraucht wird ----------
+  const BRAUCHT = {       // Schritt -> [nötig?, was bereitliegen sollte]
+    name: [false, "Name im Internet (z. B. telefon.example.de), der auf Ihren Anschluss zeigt, dazu Port 80 von außen oder die Zugangsdaten des DNS-Anbieters. Nötig für Apps unterwegs und HTTPS."],
+    anbindung: [true, "Zugangsdaten des Telefonanbieters: Server, Benutzer, Kennwort. Wer nur intern telefoniert, braucht nichts."],
+    ad: [false, "Server, Lesekonto mit Kennwort und Suchbasis, bei eigener Zertifizierungsstelle deren Zertifikat als Datei."],
+    nummern: [true, "Interne Nummer und Name für jeden Anschluss, die Rufnummern Ihres Anbieters, E-Mail-Adressen der Benutzer."],
+    module: [false, "Nichts, Sie wählen nur aus."],
+    push: [false, "Eigener APNs-Schlüssel von Apple oder Adresse und Schlüssel eines zentralen Push-Dienstes. Ohne Push klingeln iPhones nur bei geöffneter App."],
+    mail: [false, "Mailserver, Benutzer, Kennwort und Absender. Nötig für QR-Codes und Sprachnachrichten per E-Mail."],
+    testanruf: [false, "Ein Telefon oder ein Smartphone mit der Telrise-App."] };
+  const bedarf = () => `<table><thead><tr><th>Schritt</th><th></th><th>Das sollte bereitliegen</th></tr></thead><tbody>${S.schritte.map((s, i) => {
+    const [noetig, was] = BRAUCHT[s.id];
+    return `<tr><td>${i + 1}. ${esc(s.titel)}</td><td>${s.erfuellt ? badge("ok", "erledigt") : badge(noetig ? "warn" : "neutral", noetig ? "nötig" : "optional")}</td><td>${esc(was)}</td></tr>`;
+  }).join("")}</tbody></table>
+    <div class="hint">Jeder Schritt lässt sich überspringen und später nachholen.</div>`;
+
   // ---------- Rahmen ----------
   function kopf() {
     const abg = S.stand.abgeschlossen;
@@ -61,16 +79,24 @@ async function api(path, opts = {}) {
       ${S.installation && !abg ? `<div class="hint">Bis zum Zertifikat warnt der Browser vor der Adresse. Im Heimnetz geht die Anlage weiterhin
         über http://${esc(S.host_ip || "IP-Adresse-der-Anlage")}:8080.</div>` : ""}
       <div class="actions" style="flex-wrap:wrap">${S.schritte.map((s, i) => `<button type="button" class="small ${s.id === cur ? "primary" : ""}"
-        data-schritt="${esc(s.id)}">${i + 1}. ${esc(s.titel)} ${s.zustand === "erledigt" ? "✓" : s.zustand === "uebersprungen" ? "–" : ""}</button>`).join("")}</div></div>`;
+        ${s.erfuellt && s.id !== cur ? 'style="background:var(--ok-bg);color:var(--ok);border-color:var(--ok)"' : ""}
+        data-schritt="${esc(s.id)}">${i + 1}. ${esc(s.titel)} ${s.erfuellt ? "✓" : s.zustand === "uebersprungen" ? "–" : ""}</button>`).join("")}</div>
+      ${abg ? "" : `<details style="margin-top:10px" ${bedarfOffen ? "open" : ""}><summary>Welche Angaben werden gebraucht?</summary>${bedarf()}</details>`}</div>`;
+    const bd = $("#kopf-card details");
+    if (bd) bd.addEventListener("toggle", () => { bedarfOffen = bd.open; });
     $("#kopf-card").querySelectorAll("button[data-schritt]").forEach(b => b.addEventListener("click", () => gehe(b.dataset.schritt)));
     const n = $("#nochmal");
     if (n) n.addEventListener("click", async () => { await senden("/api/einrichtung/neu", "POST"); await neuLaden(); kopf(); });
   }
 
+  // Grün, sobald der Schritt ausgefüllt ist, nicht erst nach „Weiter“
+  const zustand = (s) => s.erfuellt ? badge("ok", "erledigt") : s.zustand === "uebersprungen" ? badge("neutral", "übersprungen") : badge("warn", "offen");
+
   function fuss() {
     const s = schritt(), letzter = idx() === S.schritte.length - 1;
     const el = $("#fuss");
     if (!el) return;
+    if ($("#schritt-zustand")) $("#schritt-zustand").innerHTML = zustand(s);
     const frei = s.erfuellt || s.id === "module";          // Module: „Weiter“ bestätigt die Auswahl
     el.innerHTML = `<div class="actions" style="margin-top:14px">
       <button type="button" data-nav="zurueck" ${idx() === 0 ? "disabled" : ""}>Zurück</button>
@@ -105,8 +131,7 @@ async function api(path, opts = {}) {
     if (g !== gen) return;
     kopf();
     const s = schritt();
-    $("#schritt-card").innerHTML = `<h2>${idx() + 1}. ${esc(s.titel)} ${badge(s.zustand === "erledigt" ? "ok" : s.zustand === "uebersprungen" ? "neutral" : "warn",
-      s.zustand === "erledigt" ? "erledigt" : s.zustand === "uebersprungen" ? "übersprungen" : "offen")}</h2>
+    $("#schritt-card").innerHTML = `<h2>${idx() + 1}. ${esc(s.titel)} <span id="schritt-zustand">${zustand(s)}</span></h2>
       <div class="body" id="inhalt"><div class="empty">Lädt …</div></div><div class="body" id="fuss"></div>`;
     fuss();
     await SCHRITTE[id]($("#inhalt"), g);
@@ -283,6 +308,7 @@ async function api(path, opts = {}) {
           <div><label>Kennwort</label><input name="kennwort" type="password" autocomplete="new-password" maxlength="128"
             ${l && l.kennwort_gesetzt ? 'placeholder="gesetzt – leer lassen = unverändert"' : ""}></div></div>
         <div class="hint" id="art-hinweis"></div>
+        ${!l && !D.standorte[0].notruf_leitung ? `<div class="hint">Auch 110 und 112 gehen über diese Leitung. Ändern lässt sich das im Schritt „Nummern und Benutzer“.</div>` : ""}
         <div class="actions"><button type="submit" class="primary">${l ? "Speichern" : "Anlegen"}</button>
           ${l ? `<button type="button" id="abbrechen">Abbrechen</button>` : `<button type="button" id="intern">Nur intern, ohne Verbindung nach draußen</button>`}</div>
         <div class="msg" id="leitung-msg"></div></form>`;
@@ -317,9 +343,15 @@ async function api(path, opts = {}) {
       if (!l) b.standort = D.standorte[0].id;
       const r = await senden(`/api/anlage/leitung/${l ? l.id : "neu"}`, "PUT", b);
       if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+      const ort = D.standorte[0];                             // erste Leitung: zugleich Notrufleitung, eine gewählte bleibt
+      const n = !l && !ort.notruf_leitung ? await senden(`/api/anlage/standort/${encodeURIComponent(ort.id)}`, "PUT",
+        { name: ort.name, vorwahl: ort.vorwahl || "", notruf_leitung: r.id }) : { ok: true };
       await senden("/api/einrichtung/schritt/anbindung", "PUT", { zustand: schritt().zustand, wahl: "leitung" });
       await stand();
-      if (aktuell(g)) await schrittAnbindung(el, g);
+      if (!aktuell(g)) return;
+      await schrittAnbindung(el, g);
+      if (!n.ok && aktuell(g)) $("#leitungen", el).insertAdjacentHTML("beforebegin",
+        `<div class="msg bad">Die Notrufleitung wurde nicht eingetragen. Bitte im Schritt „Nummern und Benutzer“ wählen.</div>`);
     });
     if (l) { $("#abbrechen", f).addEventListener("click", () => { box.textContent = ""; }); return; }
     $("#intern", f).addEventListener("click", async () => {
@@ -363,22 +395,38 @@ async function api(path, opts = {}) {
     }
   }
 
-  // ---------- 3. Nummern und Benutzer ----------
+  // ---------- 4. Nummern und Benutzer ----------
   async function schrittNummern(el, g) {
-    const D = await api("/api/anlage");
+    const [D, U] = await Promise.all([api("/api/anlage"), api("/api/users")]);
     if (!aktuell(g)) return;
     if (!D.ok) { el.innerHTML = `<div class="msg bad">${esc(D.error || "Fehler")}</div>`; return; }
     const ort = D.standorte[0], mitLeitung = D.leitungen.length > 0;
     const an = D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]);
+    // Benutzer aus dem AD (Schritt davor) lassen sich auswählen statt eintippen
+    const ausAd = (U.ok ? U.users || [] : []).filter(u => u.ad && !u.gesperrt).sort((a, b) => (a.name || a.key).localeCompare(b.name || b.key));
+    // Nur Nummern, zu denen es noch einen Anschluss gibt: Nach dem Löschen steht der Benutzer wieder zur Auswahl
+    const nummern = (u) => (u.numbers || []).filter(n => an.some(x => x[0] === n));
+    const person = (u) => [u.key, `${u.name || u.key} (${nummern(u).join(", ") || u.ad_nummer || u.key})`];
+    // Wem welcher Anschluss gehört; zuordnen lassen sich hier nur die übrigen (mehrere Benutzer je Anschluss: Tab Benutzer)
+    const belegt = (U.ok ? U.users || [] : []).flatMap(u => nummern(u).map(n => [n, u]));
+    const frei = an.filter(x => !belegt.some(b => b[0] === x[0]));
+    const muster = D.kurz_muster || (D.anschluesse.length ? "" : "XXX");
+    const ohneNummer = ausAd.filter(u => !nummern(u).length);
     el.innerHTML = `
       <h3>Erster Anschluss</h3>
       <div class="hint">Ein Anschluss ist eine Nummer, unter der Telefon und App erreichbar sind, zum Beispiel 21.</div>
       ${D.anschluesse.length ? `<div id="liste-an"></div>` : ""}
-      <form id="f-anschluss" autocomplete="off"><div class="row">${feld("nummer", "Nummer (2 bis 5 Ziffern)", "", 'required inputmode="numeric" placeholder="21"')}
+      <form id="f-anschluss" autocomplete="off">
+        ${ohneNummer.length ? `<div class="row">${auswahl("person", "Für Benutzer aus dem Active Directory", [["", "– keinen –"], ...ohneNummer.map(person)], "")}<div></div></div>` : ""}
+        <div class="row">${feld("rufnummer", mitLeitung ? "Rufnummer mit Vorwahl (leer = nur intern)" : "Rufnummer mit Vorwahl (nur für das Muster)", "", 'inputmode="tel" placeholder="03027 1111"')}
+          ${mitLeitung ? auswahl("leitung", "Leitung", D.leitungen.map(l => [l.id, l.name])) : "<div></div>"}</div>
+        <div class="row">${feld("muster", "Muster für die interne Nummer", muster, 'class="mono" maxlength="4" placeholder="z. B. XXX oder 1XX" autocapitalize="characters"')}<div></div></div>
+        <div class="hint">Jedes X steht für eine Ziffer vom Ende der Rufnummer: XXX macht aus …4191286 die interne Nummer 286, 1XX aus …4191078 die 178.</div>
+        <div class="row">${feld("nummer", "Interne Nummer (2 bis 5 Ziffern)", "", 'required inputmode="numeric" placeholder="21"')}
         ${feld("name", "Name", "", 'required maxlength="60" placeholder="Empfang"')}</div>
         <div class="actions"><button type="submit" class="primary">${D.anschluesse.length ? "Weiteren Anschluss anlegen" : "Anschluss anlegen"}</button></div><div class="msg"></div></form>
-      ${mitLeitung ? `<h3>Erste Rufnummer</h3>
-        <div class="hint">Unter dieser Nummer erreichen Anrufer von draußen die Anlage.</div>
+      ${mitLeitung ? `<h3>Weitere Rufnummern</h3>
+        <div class="hint">Nur für zusätzliche Nummern. Die eigene Rufnummer eines Anschlusses tragen Sie oben ein.</div>
         ${D.rufnummern.length ? `<div id="liste-ruf"></div>` : ""}
         <form id="f-ruf" autocomplete="off"><div class="row">${feld("nummer", "Rufnummer mit Vorwahl", "", 'required inputmode="tel" placeholder="03027 1111"')}
           ${auswahl("leitung", "Leitung", D.leitungen.map(l => [l.id, l.name]))}</div>
@@ -390,9 +438,47 @@ async function api(path, opts = {}) {
           <div class="actions"><button type="submit">Speichern</button></div><div class="msg"></div></form>` : ""}
       <h3>Benutzer</h3>
       <div class="hint">Der Benutzer bekommt den QR-Code zum Einrichten der App per Mail, wenn dafür ein Mailserver eingerichtet ist.</div>
-      <form id="f-benutzer" autocomplete="off"><div class="row">${feld("email", "E-Mail-Adresse", "", 'type="email" required placeholder="name@example.de"')}
-        ${auswahl("nummer", "Nummer", an)}</div>
-        <div class="actions"><button type="submit" class="primary" ${an.length ? "" : "disabled"}>Benutzer anlegen</button></div><div class="msg"></div></form>`;
+      ${belegt.length ? `<div id="liste-benutzer"></div>` : ""}
+      ${!an.length ? `<div class="hint">Legen Sie zuerst oben einen Anschluss an.</div>` : !frei.length ? `<div class="hint">Jeder Anschluss hat einen Benutzer.</div>` : `
+      <form id="f-benutzer" autocomplete="off">
+        <div class="row">${auswahl("nummer", "Anschluss ohne Benutzer", frei)}
+        ${ausAd.length ? auswahl("person", "Gehört", [["", "– bitte wählen –"], ...ausAd.map(person), ["@", "– anderer, mit E-Mail-Adresse –"]], "") : "<div></div>"}</div>
+        <div class="row" id="teil-email"><div><label>E-Mail-Adresse</label><input name="email" type="email" placeholder="name@example.de"></div><div></div></div>
+        <div class="actions"><button type="submit" class="primary">Zuordnen</button></div><div class="msg"></div></form>`}`;
+    const fa = $("#f-anschluss", el).elements, fb = $("#f-benutzer", el) ? $("#f-benutzer", el).elements : null;
+    // Interne Nummer aus der Rufnummer wie kurznummer.aus_muster; selbst Getipptes bleibt stehen
+    let selbst = false;
+    const internVorschlagen = () => {
+      const m = fa.muster.value.trim().toUpperCase(), z = e164(fa.rufnummer.value).replace(/[^0-9]/g, "");
+      if (selbst || !/^[1-9X][0-9X]{2,3}$/.test(m)) return;
+      const ende = z.slice(-m.length), n = [...m].map((c, i) => c === "X" ? ende[i] : c).join("");
+      fa.nummer.value = z.length >= 6 && /^[1-9]\d+$/.test(n) ? n : "";
+    };
+    fa.rufnummer.addEventListener("input", internVorschlagen);
+    fa.muster.addEventListener("input", internVorschlagen);
+    fa.nummer.addEventListener("input", () => { selbst = fa.nummer.value.trim() !== ""; });
+    if (fa.person) fa.person.addEventListener("change", () => {
+      const u = ausAd.find(x => x.key === fa.person.value);
+      if (!u) return;
+      fa.name.value = (u.name || u.key).slice(0, 60);
+      const nr = String(u.ad_nummer || "").replace(/\(0\)/g, "").replace(/[\s/().\-\u00a0\u2010-\u2015]/g, "");      // wie adsync.nummer_finden
+      selbst = /^[1-9]\d{1,4}$/.test(nr);         // steht im AD schon eine interne Nummer
+      fa.rufnummer.value = /^(\+|0)\d{5,}$/.test(nr) ? e164(nr) : "";
+      fa.nummer.value = selbst ? nr : "";
+      internVorschlagen();
+    });
+    if (fb) {
+      const emailZeigen = () => { const von_hand = !fb.person || fb.person.value === "@"; $("#teil-email", el).hidden = !von_hand; fb.email.required = von_hand; };
+      if (fb.person) { fb.person.required = true; fb.person.addEventListener("change", emailZeigen); }
+      emailZeigen();
+    }
+    const zuordnen = async (key, nummer) => {
+      const L = await api("/api/users");              // vorhandene Nummern und SIP-Domain des Benutzers behalten
+      if (!L.ok) return L;
+      const alt = (L.users || []).find(u => u.key === key) || {};
+      return senden(`/api/users/${encodeURIComponent(key)}`, "PUT",
+        { numbers: [...new Set([...(alt.numbers || []), nummer])], sip_domain: alt.sip_domain || "" });
+    };
     const weiter = async () => { await stand(); if (aktuell(g)) await schrittNummern(el, g); };
     // Vorhandenes mit „Löschen“: Falsch Eingetipptes lässt sich so im Assistenten korrigieren (löschen, neu anlegen)
     const liste = (box, eintraege, art) => {
@@ -414,6 +500,19 @@ async function api(path, opts = {}) {
     };
     liste($("#liste-an", el), D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]), "anschluss");
     liste($("#liste-ruf", el), D.rufnummern.map(r => [r.e164, `${r.e164} → ${r.ziel}`]), "rufnummer");
+    const lb = $("#liste-benutzer", el);
+    if (lb) for (const [nr, u] of belegt) {
+      const z = document.createElement("div");
+      z.style.padding = "2px 0";
+      z.innerHTML = `<span></span> <button type="button" class="small">Lösen</button> <span class="msg" style="display:inline"></span>`;
+      z.firstElementChild.textContent = `${nr} → ${u.name || u.key}`;
+      z.querySelector("button").addEventListener("click", async () => {
+        const r = await senden(`/api/users/${encodeURIComponent(u.key)}`, "PUT", { numbers: u.numbers.filter(n => n !== nr), sip_domain: u.sip_domain || "" });
+        if (!r.ok) { meldung(z.querySelector(".msg"), false, r.error || "Fehler"); return; }
+        await weiter();
+      });
+      lb.appendChild(z);
+    }
     const absenden = (form, tun) => $(form, el) && $(form, el).addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = e.target, m = $(".msg", f);
@@ -423,23 +522,25 @@ async function api(path, opts = {}) {
       const neu = $(form, el);
       if (neu) meldung($(".msg", neu), true, "Gespeichert.");
     });
-    absenden("#f-anschluss", f => senden(`/api/anlage/anschluss/${encodeURIComponent(f.elements.nummer.value.trim())}`, "PUT",
-      { neu: true, name: f.elements.name.value, standort: ort.id }));
+    absenden("#f-anschluss", async f => {
+      const nummer = f.elements.nummer.value.trim(), key = f.elements.person ? f.elements.person.value : "";
+      const m = f.elements.muster.value.trim().toUpperCase(), ruf = f.elements.rufnummer.value.trim();
+      if (m !== (D.kurz_muster || "")) {
+        const k = await senden("/api/kurznummern", "PUT", { muster: m });
+        if (!k.ok) return k;
+      }
+      const r = await senden(`/api/anlage/anschluss/${encodeURIComponent(nummer)}`, "PUT", { neu: true, name: f.elements.name.value, standort: ort.id,
+        ...(mitLeitung && ruf ? { rufnummer: e164(ruf), leitung: f.elements.leitung.value } : {}) });
+      return r.ok && key ? zuordnen(key, nummer) : r;
+    });
     absenden("#f-ruf", f => senden(`/api/anlage/rufnummer/${encodeURIComponent(e164(f.elements.nummer.value))}`, "PUT",
       { neu: true, leitung: f.elements.leitung.value, ziel: f.elements.ziel.value }));
     absenden("#f-notruf", f => senden(`/api/anlage/standort/${encodeURIComponent(ort.id)}`, "PUT",
       { name: ort.name, vorwahl: ort.vorwahl || "", notruf_leitung: f.elements.notruf.value || null }));
-    absenden("#f-benutzer", async f => {
-      const key = f.elements.email.value.trim().toLowerCase();
-      const U = await api("/api/users");              // vorhandene Nummern und SIP-Domain des Benutzers behalten
-      if (!U.ok) return U;
-      const alt = (U.users || []).find(u => u.key === key) || {};
-      const nummern = [...new Set([...(alt.numbers || []), f.elements.nummer.value])];
-      return senden(`/api/users/${encodeURIComponent(key)}`, "PUT", { numbers: nummern, sip_domain: alt.sip_domain || "" });
-    });
+    absenden("#f-benutzer", f => zuordnen(f.elements.person && f.elements.person.value !== "@" ? f.elements.person.value : f.elements.email.value.trim().toLowerCase(), f.elements.nummer.value));
   }
 
-  // ---------- 4. Module ----------
+  // ---------- 5. Module ----------
   async function schrittModule(el) {
     el.innerHTML = `<div class="hint">Wählen Sie, was die Anlage können soll. Das lässt sich später im Tab Module ändern.</div>
       <section class="card" id="modul-karte"></section>`;
@@ -447,10 +548,38 @@ async function api(path, opts = {}) {
     else $("#modul-karte", el).textContent = "Die Modulliste konnte nicht geladen werden.";
   }
 
-  // ---------- 5. Push ----------
+  // Werte der .env (Push-Dienst, Mailversand) ändert der Dienste-Agent (umgebung.py). telrise startet dabei neu, Fehler beim
+  // Nachfragen sind so lange erwartet. Gibt den Fehlertext zurück, "" = übernommen, null = abgebrochen.
+  // ohneFrage: Der Neustart steht schon als Hinweis im Schritt. Ein vom Browser unterdrücktes confirm() gälte sonst als Abbruch
+  async function umgebungSetzen(werte, m, g, ohneFrage) {
+    const put = (mehr) => senden("/api/umgebung", "PUT", { werte, ...mehr });
+    let r = await put(ohneFrage ? { bestaetigt: true } : {});
+    if (!r.ok && r.bestaetigen) {
+      if (!confirm(r.bestaetigen.join("\n\n") + "\n\nTrotzdem speichern?")) return "Nicht gespeichert: Die Rückfrage wurde abgebrochen.";
+      r = await put({ bestaetigt: true });
+    }
+    if (!r.ok) return r.error || "Fehler";
+    if (!r.auftrag) return "";                     // steht schon so in der .env
+    for (let fehler = 0; aktuell(g);) {
+      await warte(2000);
+      const j = await api(`/api/dienste/auftrag/${encodeURIComponent(r.auftrag)}`);
+      if (j.ok && j.auftrag) {
+        fehler = 0;
+        if (j.auftrag.zustand === "fertig") return "";
+        if (j.auftrag.zustand === "fehler") return j.auftrag.meldung || "Fehlgeschlagen.";
+        meldung(m, true, "Wird übernommen …");
+      } else if (j.error === "Auftrag unbekannt") return "Auftrag nicht mehr abrufbar.";
+      else if (++fehler > 150) return "Die Anlage antwortet nicht mehr. Bitte die Seite neu laden.";
+      else meldung(m, true, "Dienste starten neu, einen Moment …");
+    }
+    return null;
+  }
+
+  // ---------- 6. Push ----------
   async function schrittPush(el, g) {
-    const [P, Z] = await Promise.all([api("/api/phoneapp"), api("/api/push-zentrale")]);
+    const [P, Z, U] = await Promise.all([api("/api/phoneapp"), api("/api/push-zentrale"), api("/api/umgebung")]);
     if (!aktuell(g)) return;
+    const mitAdresse = U.ok && (U.aenderbar || []).includes("PUSH_ZENTRALE_URL");      // ohne Dienste-Agent nicht änderbar
     const da = P.ok && P.apns && P.apns.configured;
     const zz = Z.ok ? (Z.zustand || {}) : {};
     const zustand = !Z.ok ? badge("bad", Z.error || "Zustand unbekannt")
@@ -462,9 +591,11 @@ async function api(path, opts = {}) {
       <div>${da ? badge("ok", "eigener APNs-Schlüssel vorhanden") : badge("neutral", "kein eigener APNs-Schlüssel")}</div>
       ${da || P.ok ? "" : `<div class="msg bad">${esc(P.error || "Fehler")}</div>`}
       <form id="f-zentrale" autocomplete="off">
-        <div class="hint">Zentraler Push-Dienst${Z.url ? ` (${esc(Z.url)})` : ""}: ${zustand}${Z.gesetzt && Z.name ? ` – Anlage „${esc(Z.name)}“` : ""}</div>
+        <div class="hint">Zentraler Push-Dienst${Z.url && !mitAdresse ? ` (${esc(Z.url)})` : ""}: ${zustand}${Z.gesetzt && Z.name ? ` – Anlage „${esc(Z.name)}“` : ""}</div>
         ${da ? `<div class="hint">Mit eigenem APNs-Schlüssel ist der zentrale Push-Dienst nicht nötig.</div>` : ""}
-        <div class="row"><div><label>Schlüssel für den zentralen Push-Dienst</label>
+        <div class="row">${mitAdresse ? `<div><label>Adresse des zentralen Push-Dienstes</label>
+          <input name="adresse" value="${esc(Z.url || "")}" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="https://…"></div>` : ""}
+          <div><label>Schlüssel für den zentralen Push-Dienst</label>
           <input name="schluessel" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="100"
             placeholder="${Z.gesetzt ? "eingetragen – zum Ändern neu eingeben" : "cpz1.…"}"></div></div>
         <div class="actions"><button type="submit" class="primary">Speichern</button></div>
@@ -474,18 +605,194 @@ async function api(path, opts = {}) {
     const f = $("#f-zentrale", el);
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const m = $("#zentrale-msg", el);
+      const m = $("#zentrale-msg", el), knopf = f.querySelector("button[type=submit]");
       const schluessel = f.elements.schluessel.value.trim();
-      if (!schluessel) { meldung(m, false, "Bitte den Schlüssel eingeben."); return; }
-      meldung(m, true, "Prüfe den Schlüssel …");
-      const r = await senden("/api/push-zentrale", "PUT", { schluessel });
-      if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+      const bisher = Z.url || "";
+      let adresse = f.elements.adresse ? f.elements.adresse.value.trim().replace(/\/+$/, "") : bisher;
+      if (adresse && !/^https?:\/\//i.test(adresse)) adresse = "https://" + adresse;
+      if (mitAdresse && !adresse) { meldung(m, false, "Bitte die Adresse des Push-Dienstes eingeben."); return; }
+      if (!schluessel && !(Z.gesetzt && adresse !== bisher)) { meldung(m, false, "Bitte den Schlüssel eingeben."); return; }
+      knopf.disabled = true;
+      try {
+        if (adresse !== bisher) {                  // zuerst die Adresse: Der Schlüssel wird dort geprüft
+          meldung(m, true, "Wird übernommen …");
+          const grund = await umgebungSetzen({ PUSH_ZENTRALE_URL: adresse }, m, g);
+          if (!aktuell(g)) return;
+          if (grund === null) { meldung(m, true, ""); return; }
+          if (grund) { meldung(m, false, grund); return; }
+          Z.url = adresse;                         // scheitert danach der Schlüssel, startet beim zweiten Mal nichts mehr neu
+        }
+        if (schluessel) {
+          meldung(m, true, "Prüfe den Schlüssel …");
+          const r = await senden("/api/push-zentrale", "PUT", { schluessel });
+          if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+        }
+      } finally { knopf.disabled = false; }
+      if (!aktuell(g)) return;
       await stand();
       if (aktuell(g)) await schrittPush(el, g);
     });
   }
 
-  // ---------- 6. Testanruf ----------
+  // ---------- 7. E-Mail ----------
+  async function schrittMail(el, g, gespeichert, testAn) {
+    const U = await api("/api/umgebung");
+    if (!aktuell(g)) return;
+    if (!U.ok) { el.innerHTML = `<div class="msg bad">${esc(U.error || "Fehler")}</div>`; return; }
+    const w = U.werte || {}, kennwort = (U.gesetzt || {}).SMTP_PASSWORD, da = !!(w.SMTP_HOST && w.SMTP_USER);
+    el.innerHTML = `<div class="hint">Über dieses Postfach verschickt die Anlage Sprachnachrichten, Aufzeichnungen, QR-Codes der Apps und Meldungen.
+        Beim Speichern startet Asterisk neu, laufende Gespräche brechen ab.</div>
+      <form id="f-mail" autocomplete="off">
+        <div class="row">${feld("SMTP_HOST", "Mailserver", w.SMTP_HOST, 'placeholder="smtp.example.de" spellcheck="false" autocapitalize="none"')}
+          ${auswahl("SMTP_PORT", "Port", [["587", "587 (STARTTLS)"], ["465", "465 (TLS)"],
+            ...(["", "587", "465"].includes(w.SMTP_PORT || "") ? [] : [[w.SMTP_PORT, w.SMTP_PORT]])], w.SMTP_PORT || "587")}</div>
+        <div class="row">${feld("SMTP_USER", "Benutzer", w.SMTP_USER, 'spellcheck="false" autocapitalize="none" autocomplete="off"')}
+          <div><label>Kennwort</label><input name="SMTP_PASSWORD" type="password" autocomplete="new-password"
+            placeholder="${kennwort ? "gesetzt – leer lassen = unverändert" : ""}"></div></div>
+        <div class="row">${feld("SMTP_FROM", "Absender", w.SMTP_FROM, 'placeholder="Telefonanlage <anlage@example.de>" spellcheck="false" autocapitalize="none"')}<div></div></div>
+        <div class="hint">Ohne Absender gilt der Benutzer. Viele Mailserver nehmen nur die Adresse des Postfachs an.</div>
+        <div class="actions"><button type="submit" class="primary">Speichern</button></div>
+        <div class="msg" id="mail-stand"></div></form>
+      ${da ? `<form id="f-testmail" autocomplete="off"><div class="row"><div><label>Empfänger der Testmail</label><input name="an" type="email"></div><div></div></div>
+        <div class="actions"><button type="submit">Testmail senden</button></div>
+        <div class="hint">Geänderte Angaben werden vorher gespeichert.</div><div class="msg" id="testmail-msg"></div></form><div id="mail-zert"></div>` : ""}`;
+    const f = $("#f-mail", el), m = $("#mail-stand", el), t = $("#f-testmail", el);
+    if (gespeichert) meldung(m, true, "Gespeichert. Schicken Sie sich am besten gleich eine Testmail.");
+    const geaendert = () => !!f.elements.SMTP_PASSWORD.value || ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_FROM"].some(k =>
+      f.elements[k].value.trim() !== (w[k] || (k === "SMTP_PORT" ? "587" : "")));
+    const speichern = async (danachAn) => {
+      const x = f.elements, knopf = f.querySelector("button[type=submit]");
+      const werte = { SMTP_HOST: x.SMTP_HOST.value.trim(), SMTP_PORT: x.SMTP_PORT.value, SMTP_USER: x.SMTP_USER.value.trim(), SMTP_FROM: x.SMTP_FROM.value.trim() };
+      const teile = werte.SMTP_HOST.match(/^(?:[a-z]+:\/\/)?([^\/:]+)(?::(\d+))?\/?$/i);      // „ssl://server:465/“ → Server und Port
+      if (teile) { werte.SMTP_HOST = teile[1]; if (teile[2]) werte.SMTP_PORT = teile[2]; }
+      if (x.SMTP_PASSWORD.value) werte.SMTP_PASSWORD = x.SMTP_PASSWORD.value;
+      if (!werte.SMTP_HOST || !werte.SMTP_USER) { meldung(m, false, "Bitte Mailserver und Benutzer eingeben."); return; }
+      if (!kennwort && !werte.SMTP_PASSWORD) { meldung(m, false, "Bitte das Kennwort eingeben."); return; }
+      knopf.disabled = true;
+      meldung(m, true, "Wird übernommen …");
+      const grund = await umgebungSetzen(werte, m, g, true);
+      if (!aktuell(g)) return;
+      if (grund !== "") { knopf.disabled = false; meldung(m, false, grund || "Fehler"); return; }
+      await stand();
+      if (aktuell(g)) await schrittMail(el, g, true, danachAn);
+    };
+    f.addEventListener("submit", (e) => { e.preventDefault(); speichern(); });
+    // Nach „Vertrauen“ gleich noch einmal senden
+    const zertifikat = (r) => MailZertifikat($("#mail-zert", el), r, (an) => { if (an) t.requestSubmit(); else { $("#testmail-msg", el).textContent = ""; $("#testmail-msg", el).className = "msg"; zertifikat(null); } });
+    if (t) zertifikat(null);
+    if (t) t.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const tm = $("#testmail-msg", el), knopf = t.querySelector("button"), an = t.elements.an.value.trim();
+      if (!an) { meldung(tm, false, "Bitte eine E-Mail-Adresse angeben."); return; }
+      if (geaendert()) { await speichern(an); return; }       // sendet danach, sonst ginge die Mail mit den alten Angaben hinaus
+      knopf.disabled = true;
+      meldung(tm, true, "Wird gesendet …");
+      const r = await senden("/api/umgebung/testmail", "POST", { an });
+      if (!aktuell(g)) return;
+      knopf.disabled = false;
+      meldung(tm, r.ok, r.ok ? "Testmail gesendet." : r.error || "Fehler");
+      zertifikat(r);
+    });
+    if (t && testAn) { t.elements.an.value = testAn; t.requestSubmit(); }
+  }
+
+  // ---------- 3. Active Directory ----------
+  // Kurzfassung der Karte im Tab Anmeldung (anmeldung.js); was hier fehlt (Einrichten, Admin-Gruppen …), bleibt, wie es ist
+  const AD_BLEIBT = ["feld", "admin_gruppen", "prov_an", "prov_gruppe", "prov_von", "prov_bis", "prov_standort"];
+  const AD_ART = { neu: ["ok", "neu"], zurueck: ["ok", "wieder da"], umgezogen: ["warn", "neue E-Mail-Adresse"],
+    geaendert: ["neutral", "geändert"], gesperrt: ["bad", "wird gesperrt"] };
+  async function schrittAd(el, g, fertig) {
+    const A = await api("/api/anmeldung/ad");
+    if (!aktuell(g)) return;
+    if (!A.ok) { el.innerHTML = `<div class="msg bad">${esc(A.error || "Fehler")}</div>`; return; }
+    const z = (A.stand || {}).zahlen || {};
+    el.innerHTML = `<div class="hint">Nur nötig, wenn Ihre Benutzer in einem Active Directory stehen (Windows Server oder Samba), sonst überspringen.
+        Telrise übernimmt Name, E-Mail-Adresse und Telefonnummer und ordnet jedem den Anschluss mit dieser Nummer zu, danach jede Stunde von
+        selbst. Das AD wird nur gelesen. Anschlüsse legen Sie im nächsten Schritt an und wählen dort die Benutzer aus.</div>
+      <div>${A.an && A.frei ? badge("ok", "an") : A.an ? badge("warn", "wartet auf die erste Übernahme") : badge("neutral", "aus")}
+        ${A.an && A.frei && A.stand.ok ? `<span class="muted">${z.gelesen || 0} Benutzer gelesen, ${z.neu || 0} neu, ${z.gesperrt || 0} gesperrt, ${z.ohne_anschluss || 0} ohne passenden Anschluss</span>` : ""}</div>
+      ${A.stand && A.stand.fehler ? `<div class="msg bad">${esc(A.stand.fehler)}</div>` : ""}
+      <form id="f-ad" autocomplete="off">
+        <div class="row">${feld("server", "Server (mehrere mit Komma)", A.server.join(", "), 'placeholder="dc1.example.com" spellcheck="false" autocapitalize="none"')}
+          ${auswahl("tls", "Verschlüsselung", [["ldaps", "LDAPS (Port 636)"], ["starttls", "StartTLS (Port 389)"]], A.tls)}</div>
+        <div class="row">${feld("konto", "Lesekonto", A.konto, 'placeholder="leser@example.com" spellcheck="false" autocapitalize="none"')}
+          <div><label>Kennwort des Lesekontos</label><input name="kennwort" type="password" autocomplete="new-password"
+            placeholder="${A.kennwort_gesetzt ? "gespeichert – leer lassen = unverändert" : ""}"></div></div>
+        <div class="row">${feld("basis", "Suchbasis", A.basis, 'placeholder="OU=Benutzer,DC=example,DC=com" spellcheck="false" autocapitalize="none"')}
+          ${feld("gruppe", "Nur Mitglieder der Gruppe", A.gruppe, 'placeholder="alle Benutzer unter der Suchbasis" spellcheck="false" autocapitalize="none"')}</div>
+        <label class="check"><input type="checkbox" name="anmelden" ${A.anmelden ? "checked" : ""}> Anmeldung mit dem AD-Kennwort einschalten</label>
+        <div class="hint">Benutzer melden sich mit ihrem Windows-Benutzernamen und Kennwort an. Das geht nur aus dem eigenen Netz und nur über
+          HTTPS. Nach drei falschen Kennwörtern fragt Telrise das AD 30 Minuten lang nicht mehr, damit es das Konto nicht sperrt.</div>
+        <details ${A.ca ? "open" : ""}><summary>Eigene Zertifizierungsstelle</summary>
+          <label>Zertifikat der Stelle, wenn das AD kein öffentlich gültiges Zertifikat hat (Datei .crt, .cer oder .pem)</label>
+          <div class="actions" style="margin:4px 0 8px"><input type="file" data-zertifikat="ca" accept=".crt,.cer,.pem,.der,application/x-x509-ca-cert"></div>
+          <textarea name="ca" data-zertifikat-ziel rows="5" class="mono" style="width:100%;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
+            placeholder="-----BEGIN CERTIFICATE-----">${esc(A.ca)}</textarea></details>
+        <div class="actions"><button type="submit" class="primary">Speichern und Vorschau</button>
+          <button type="button" id="ad-testen">Testen</button></div>
+        <div class="msg" id="ad-msg"></div></form>
+      <div id="ad-vorschau"></div>
+      <div class="hint">Im Tab Anmeldung geht mehr: Administratoren aus dem AD, Windows-Anmeldung ohne Kennwort, Pocket ID. Dort kann Telrise auch
+        Anschluss, App und Mail mit QR-Code für die Mitglieder einer Gruppe selbst anlegen, am besten erst nach dem Testanruf.</div>`;
+    const f = $("#f-ad", el), m = $("#ad-msg", el);
+    if (fertig) meldung(m, true, "Übernommen.");
+    const werte = () => {
+      const w = { an: true };
+      for (const k of AD_BLEIBT) w[k] = A[k];
+      for (const k of ["server", "tls", "konto", "kennwort", "basis", "gruppe", "ca"]) w[k] = f.elements[k].value;
+      w.anmelden = f.elements.anmelden.checked;
+      return w;
+    };
+    const knoepfe = (aus) => el.querySelectorAll("button").forEach(b => { b.disabled = aus; });
+    const mit = async (tun) => { knoepfe(true); try { await tun(); } finally { knoepfe(false); } };
+    $("#ad-testen", el).addEventListener("click", () => mit(async () => {
+      meldung(m, true, "Wird geprüft …");
+      const r = await senden("/api/anmeldung/ad/pruefen", "POST", werte());
+      meldung(m, r.ok, r.ok ? r.text : r.error || "Fehler");
+    }));
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      mit(async () => {
+        $("#ad-vorschau", el).textContent = "";
+        meldung(m, true, "Wird geprüft …");
+        const r = await senden("/api/anmeldung/ad", "PUT", werte());
+        if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
+        meldung(m, true, "Gespeichert. Die Vorschau wird gelesen …");
+        const V = await senden("/api/anmeldung/ad/vorschau", "POST");
+        if (!aktuell(g)) return;
+        if (!V.ok) { meldung(m, false, V.error || "Fehler"); return; }
+        meldung(m, true, "Die Vorschau steht unten. Erst „Übernehmen“ ändert die Benutzer.");
+        vorschauAd(el, g, V, mit);
+      });
+    });
+  }
+
+  function vorschauAd(el, g, V, mit) {
+    const box = $("#ad-vorschau", el), z = V.zahlen;
+    box.innerHTML = `<h3>Vorschau</h3>
+      <div>${z.gelesen} Benutzer gelesen, ${z.neu} neu, ${z.geaendert + z.umgezogen} geändert, ${z.zurueck} wieder da, ${z.gesperrt} gesperrt, ${z.ohne_anschluss} ohne passenden Anschluss.</div>
+      ${V.massensperre ? `<div class="msg bad">Mehr als die Hälfte der Benutzer würde gesperrt. Stimmen Suchbasis und Gruppe?</div>` : ""}
+      ${z.von_aussen ? `<div class="hint">${z.von_aussen} Benutzer werden dadurch neu unter ihrer E-Mail-Adresse als SIP-Adresse von außen erreichbar.</div>` : ""}
+      ${V.hinweise.length ? `<details open><summary>${V.hinweise.length} Hinweise</summary>${V.hinweise.map(h => `<div>${esc(h)}</div>`).join("")}</details>` : ""}
+      ${V.zeilen.length ? `<table><thead><tr><th>Benutzer</th><th>Änderung</th><th>Nummer im AD</th><th>Anschluss</th></tr></thead><tbody>
+        ${V.zeilen.map(r => `<tr><td>${esc(r.name || r.key)}<br><span class="muted mono" style="font-size:12px">${esc(r.key)}</span></td>
+          <td>${badge(...(AD_ART[r.art] || ["neutral", r.art]))}</td><td class="mono">${esc(r.nummer) || '<span class="muted">keine</span>'}</td>
+          <td class="mono">${esc(r.anschluss) || '<span class="muted">keiner</span>'}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Keine Änderungen.</div>`}
+      ${V.einrichten.length ? `<div><b>Automatisch einrichten</b>: ${V.einrichten.length} Benutzer bekommen beim Übernehmen eine Mail mit dem QR-Code.</div>` : ""}
+      <div class="actions"><button type="button" class="primary" id="ad-uebernehmen">Übernehmen</button></div><div class="msg" id="ad-vmsg"></div>`;
+    $("#ad-uebernehmen", box).addEventListener("click", () => {
+      if (z.gesperrt && !confirm(`${z.gesperrt} Benutzer werden gesperrt. Übernehmen?`)) return;
+      if (V.einrichten.length && !confirm(`${V.einrichten.length} Benutzer bekommen jetzt eine Mail mit dem QR-Code. Übernehmen?`)) return;
+      mit(async () => {
+        const r = await senden("/api/anmeldung/ad/abgleich", "POST", { kennung: V.kennung });
+        if (!r.ok) { meldung($("#ad-vmsg", box), false, r.error || "Fehler"); return; }
+        await stand();
+        if (aktuell(g)) await schrittAd(el, g, true);
+      });
+    });
+  }
+
+  // ---------- 8. Testanruf ----------
   async function schrittTest(el, g) {
     const [D, M] = await Promise.all([api("/api/anlage"), api("/api/phoneapp/mobiles")]);
     if (!aktuell(g)) return;
@@ -595,7 +902,47 @@ async function api(path, opts = {}) {
     }
   }
 
-  const SCHRITTE = { name: schrittName, anbindung: schrittAnbindung, nummern: schrittNummern, module: schrittModule, push: schrittPush, testanruf: schrittTest };
+  const SCHRITTE = { name: schrittName, anbindung: schrittAnbindung, nummern: schrittNummern, module: schrittModule, push: schrittPush, mail: schrittMail, ad: schrittAd, testanruf: schrittTest };
+
+  // ---------- Vorab: erster oder zweiter Server ----------
+  // Der zweite bekommt alles vom ersten: dort gibt es nur den Schlüssel einzutragen, keine weiteren Schritte
+  function frageServer() {
+    $("#kopf-card").hidden = true;
+    const el = $("#schritt-card");
+    el.innerHTML = `<h2>Ist das der erste Telrise-Server?</h2><div class="body">
+      <div class="hint">Ein zweiter Server übernimmt alle Einstellungen vom ersten und springt ein, wenn dieser ausfällt.</div>
+      <div class="actions" style="margin-top:14px"><button type="button" class="primary" data-server="erster">Ja, neu einrichten</button>
+        <button type="button" data-server="zweiter">Nein, es gibt schon einen</button></div></div>
+      <h3>Das brauchen Sie für die Einrichtung des ersten Servers</h3><div class="body">${bedarf()}
+      <div class="hint">Für einen zweiten Server brauchen Sie nur den Schlüssel vom ersten.</div></div>`;
+    $("[data-server=erster]", el).addEventListener("click", () => { $("#kopf-card").hidden = false; gehe(S.schritte[0].id); });
+    $("[data-server=zweiter]", el).addEventListener("click", zweiterServer);
+  }
+
+  function zweiterServer() {
+    const el = $("#schritt-card");
+    el.innerHTML = `<h2>Zweiter Server</h2><div class="body">
+      <div class="hint">Am ersten Server im Tab Redundanz auf „Schlüssel erzeugen“ klicken und den Schlüssel hier eintragen. Er gilt 30 Minuten.</div>
+      <form id="f-zweiter" autocomplete="off"><div class="row">${feld("schluessel", "Schlüssel vom ersten Server", "", 'required type="password" autocomplete="off" spellcheck="false"')}<div></div></div>
+        <div class="hint">Alle Einstellungen dieses Servers werden durch die des ersten ersetzt, auch das Passwort. Vorher wird gesichert.</div>
+        <div class="actions" style="margin-top:14px"><button type="button" data-zurueck>Zurück</button><button class="primary">Koppeln</button></div>
+        <div class="msg" id="zweiter-msg"></div></form></div>`;
+    $("[data-zurueck]", el).addEventListener("click", frageServer);
+    $("#f-zweiter").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const f = ev.target, knoepfe = f.querySelectorAll("button");
+      knoepfe.forEach(b => { b.disabled = true; });
+      $("#zweiter-msg").className = "msg"; $("#zweiter-msg").textContent = "Koppelt …";
+      const r = await senden("/api/redundanz/koppeln", "POST", { schluessel: f.schluessel.value.trim() });
+      if (!r.ok) { knoepfe.forEach(b => { b.disabled = false; }); meldung($("#zweiter-msg"), false, r.error || "Fehler"); return; }
+      $("#ende").hidden = true;
+      el.innerHTML = `<h2>Gekoppelt</h2><div class="body">
+        <div class="msg ok">Dieser Server übernimmt jetzt alle Einstellungen vom ersten. Das dauert ein bis zwei Minuten, er startet dabei einmal neu.</div>
+        <p>Mehr ist hier nicht einzurichten. Ab jetzt gilt das Passwort des ersten Servers.</p>
+        <div class="actions"><a href="/?anlage=1#redundanz" class="btn primary" style="text-decoration:none">Zur Anlage</a></div></div>`;
+    });
+    $("#f-zweiter").schluessel.focus();
+  }
 
   // ---------- Start ----------
   (async () => {
@@ -608,6 +955,7 @@ async function api(path, opts = {}) {
       const s = await api("/api/sprache");
       if (s.ok && !s.gewaehlt) await senden("/api/sprache", "PUT", { anlage: SPRACHE.kuerzel });
     }
+    if (S.frage_server) { frageServer(); return; }
     const offen = S.schritte.find(s => s.zustand === "offen");
     await gehe(offen ? offen.id : S.schritte[0].id);
   })();
