@@ -42,6 +42,41 @@ daten = NS(anschluesse=[an("21", "+4930271111"), an("22"), an("23", "+4930279999
            rufnummern=[{"e164": "+4930271111", "ziel": "21"}, {"e164": "+4930272222", "ziel": "22"},
                        {"e164": "+4930279999", "ziel": "50"}, {"e164": "+493027419286", "ziel": "286"}])
 
+# ---------------------------------------------------------------- Lesekonto
+def konto(sam="leser", upn="", dn="CN=Leser,CN=Users,DC=firma,DC=lan"):
+    return {"dn": dn, "raw_attributes": {"sAMAccountName": [sam.encode()], "userPrincipalName": [upn.encode()] if upn else []}}
+
+
+for k, x, soll in (("leser@firma.lan", konto(), True), ("LESER@Firma.lan", konto(), True), ("l@firma.de", konto(upn="l@firma.de"), True),
+                   ("FIRMA\\leser", konto(), True), ("cn=leser, cn=users, dc=firma, dc=lan", konto(), True),
+                   ("anna@firma.lan", konto(), False), ("leser@andere.lan", konto(), False), ("", konto(), False),
+                   ("FIRMA\\anna", konto(), False), ("cn=anna,cn=users,dc=firma,dc=lan", konto(), False)):
+    check(adsync.ist_konto(x, k) is soll, f"Lesekonto {k!r}: {soll}")
+
+
+def lese_plan(users, *personen):
+    return planen({"users": users, "seen": {}}, Gelesen(list(personen), lesekonto="l"), daten, [])
+
+
+L_ = {"guid": "l", "mail": "l@example.com", "name": "Leser", "nummer": ""}
+N_ = {"guid": "n", "mail": "n@example.com", "name": "N", "nummer": "22"}
+r = lese_plan({}, L_, N_)
+check(set(r.neu["users"]) == {"n@example.com"} and r.zahlen["gelesen"] == 1, f"Lesekonto nicht übernommen {r.neu}")
+schon = {"l@example.com": {"numbers": [], "zuordnung": "ad", "ad": {"guid": "l", "nummer": ""}}}
+r = lese_plan(schon, L_, N_)
+check(set(r.neu["users"]) == {"n@example.com"} and not r.zahlen["gesperrt"], "früher übernommenes Lesekonto verschwindet, nicht gesperrt")
+r = lese_plan(schon, L_)
+check(not r.neu["users"] and any("Außer dem Lesekonto" in h for h in r.hinweise), "nur das Lesekonto gefunden: Hinweis")
+wirft(lambda: lese_plan({**schon, "n@example.com": {"numbers": ["22"], "ad": {"guid": "n", "nummer": "22"}}}, L_), "liefert keinen Benutzer")
+check("l@example.com" in lese_plan({}, {**L_, "nummer": "21"}).neu["users"], "Lesekonto mit Telefonnummer ist ein Benutzer")
+check(lese_plan({"l@example.com": {**schon["l@example.com"], "numbers": ["21"], "zuordnung": "hand"}}, L_).neu["users"]["l@example.com"]["numbers"] == ["21"],
+      "Lesekonto mit Anschluss von Hand bleibt")
+ohne = [{"guid": "l", "name": "Leser", "grund": "keine E-Mail-Adresse"}]
+r = planen({"users": {"l@example.com": {**schon["l@example.com"], "numbers": ["21"]}}, "seen": {}}, Gelesen([N_], ohne, lesekonto="l"), daten, [])
+check(r.neu["users"]["l@example.com"]["numbers"] == ["21"] and not r.zahlen["gesperrt"], "mit Anschluss, ohne E-Mail-Adresse: nicht gesperrt")
+r = planen({"users": {}, "seen": {}}, Gelesen([N_], ohne, lesekonto="l"), daten, [])
+check(not r.hinweise and not r.zahlen["uebersprungen"], f"Lesekonto ohne E-Mail-Adresse: kein Hinweis {r.hinweise}")
+
 # ---------------------------------------------------------------- Nummern
 for roh, soll in (("+49 3027 1111", "21"), ("+49 (0)3027 / 11-11", "21"), ("03027 1111", "21"), ("0049-3027-1111", "21"),
                   ("+49\u00a03027\u20131111", "21"), ("03027/2222", "22"), ("22", "22"), ("286", "286"),

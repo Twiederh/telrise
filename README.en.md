@@ -90,13 +90,13 @@ the **Setup** tab:
 1. **Name and certificate:** DNS name, certificate from Let's Encrypt (via port 80 or a DNS provider). Kamailio then also
    listens on TCP 5060, TLS 5061 and UDP 5067.
 2. **Connection to the outside:** trunk to a provider, or internal calls only.
-3. **Numbers and users:** extensions, phone numbers, users.
-4. **Modules:** voicemail, IVR menu, conferences, phone book, fax, Jitsi, chat; speech recognition, recording, transcripts,
+3. **Active Directory** (only if needed): import users from the AD, with a preview.
+4. **Numbers and users:** extensions, phone numbers, users.
+5. **Modules:** voicemail, IVR menu, conferences, phone book, fax, Jitsi, chat; speech recognition, recording, transcripts,
    AI receptionist and Cisco phones run as separate containers.
-5. **Push:** your own APNs key, or the address and key of a central push service (without push, iPhones do not ring in the
+6. **Push:** your own APNs key, or the address and key of a central push service (without push, iPhones do not ring in the
    background).
-6. **Email:** mailbox for voice messages, QR codes and notifications, with a test email.
-7. **Active Directory** (only if needed): import users from the AD, with a preview.
+7. **Email:** mailbox for voice messages, QR codes and notifications, with a test email.
 8. **Test call:** create a device or app (QR code) and dial `*43`: you hear yourself. `*43` remains available as an echo
    test on every device.
 

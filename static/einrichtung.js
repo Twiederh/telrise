@@ -371,18 +371,24 @@ async function api(path, opts = {}) {
     }
   }
 
-  // ---------- 3. Nummern und Benutzer ----------
+  // ---------- 4. Nummern und Benutzer ----------
   async function schrittNummern(el, g) {
-    const D = await api("/api/anlage");
+    const [D, U] = await Promise.all([api("/api/anlage"), api("/api/users")]);
     if (!aktuell(g)) return;
     if (!D.ok) { el.innerHTML = `<div class="msg bad">${esc(D.error || "Fehler")}</div>`; return; }
     const ort = D.standorte[0], mitLeitung = D.leitungen.length > 0;
+    // Benutzer aus dem AD (Schritt davor) lassen sich auswählen statt eintippen
+    const ausAd = (U.ok ? U.users || [] : []).filter(u => u.ad && !u.gesperrt).sort((a, b) => (a.name || a.key).localeCompare(b.name || b.key));
+    const person = (u) => [u.key, `${u.name || u.key} (${(u.numbers || []).join(", ") || u.key})`];
+    const ohneNummer = ausAd.filter(u => !(u.numbers || []).length);
     const an = D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]);
     el.innerHTML = `
       <h3>Erster Anschluss</h3>
       <div class="hint">Ein Anschluss ist eine Nummer, unter der Telefon und App erreichbar sind, zum Beispiel 21.</div>
       ${D.anschluesse.length ? `<div id="liste-an"></div>` : ""}
-      <form id="f-anschluss" autocomplete="off"><div class="row">${feld("nummer", "Nummer (2 bis 5 Ziffern)", "", 'required inputmode="numeric" placeholder="21"')}
+      <form id="f-anschluss" autocomplete="off">
+        ${ohneNummer.length ? `<div class="row">${auswahl("person", "Für Benutzer aus dem Active Directory", [["", "– keinen –"], ...ohneNummer.map(person)], "")}<div></div></div>` : ""}
+        <div class="row">${feld("nummer", "Nummer (2 bis 5 Ziffern)", "", 'required inputmode="numeric" placeholder="21"')}
         ${feld("name", "Name", "", 'required maxlength="60" placeholder="Empfang"')}</div>
         <div class="actions"><button type="submit" class="primary">${D.anschluesse.length ? "Weiteren Anschluss anlegen" : "Anschluss anlegen"}</button></div><div class="msg"></div></form>
       ${mitLeitung ? `<h3>Erste Rufnummer</h3>
@@ -397,11 +403,30 @@ async function api(path, opts = {}) {
         <form id="f-notruf"><div class="row">${auswahl("notruf", `Notrufleitung für ${ort.name}`, [["", "keine feste Leitung"], ...D.leitungen.map(l => [l.id, l.name])], ort.notruf_leitung ?? "")}<div></div></div>
           <div class="actions"><button type="submit">Speichern</button></div><div class="msg"></div></form>` : ""}
       <h3>Benutzer</h3>
-      <div class="hint">Stehen die Benutzer in einem Active Directory? Dann hier keine anlegen, das folgt im Schritt „Active Directory“.</div>
       <div class="hint">Der Benutzer bekommt den QR-Code zum Einrichten der App per Mail, wenn dafür ein Mailserver eingerichtet ist.</div>
-      <form id="f-benutzer" autocomplete="off"><div class="row">${feld("email", "E-Mail-Adresse", "", 'type="email" required placeholder="name@example.de"')}
+      <form id="f-benutzer" autocomplete="off">
+        ${ausAd.length ? `<div class="row">${auswahl("person", "Benutzer", [...ausAd.map(person), ["", "– anderer, mit E-Mail-Adresse –"]], (ohneNummer[0] || ausAd[0]).key)}<div></div></div>` : ""}
+        <div class="row"><div id="teil-email"><label>E-Mail-Adresse</label><input name="email" type="email" placeholder="name@example.de"></div>
         ${auswahl("nummer", "Nummer", an)}</div>
-        <div class="actions"><button type="submit" class="primary" ${an.length ? "" : "disabled"}>Benutzer anlegen</button></div><div class="msg"></div></form>`;
+        <div class="actions"><button type="submit" class="primary" ${an.length ? "" : "disabled"}>${ausAd.length ? "Nummer zuordnen" : "Benutzer anlegen"}</button></div><div class="msg"></div></form>`;
+    const fa = $("#f-anschluss", el).elements, fb = $("#f-benutzer", el).elements;
+    if (fa.person) fa.person.addEventListener("change", () => {
+      const u = ausAd.find(x => x.key === fa.person.value);
+      if (!u) return;
+      fa.name.value = (u.name || u.key).slice(0, 60);
+      const nr = String(u.ad_nummer || "").replace(/[\s/().-]/g, "");
+      if (/^[1-9]\d{1,4}$/.test(nr)) fa.nummer.value = nr;       // steht im AD schon eine interne Nummer
+    });
+    const emailZeigen = () => { const von_hand = !fb.person || !fb.person.value; $("#teil-email", el).hidden = !von_hand; fb.email.required = von_hand; };
+    if (fb.person) fb.person.addEventListener("change", emailZeigen);
+    emailZeigen();
+    const zuordnen = async (key, nummer) => {
+      const L = await api("/api/users");              // vorhandene Nummern und SIP-Domain des Benutzers behalten
+      if (!L.ok) return L;
+      const alt = (L.users || []).find(u => u.key === key) || {};
+      return senden(`/api/users/${encodeURIComponent(key)}`, "PUT",
+        { numbers: [...new Set([...(alt.numbers || []), nummer])], sip_domain: alt.sip_domain || "" });
+    };
     const weiter = async () => { await stand(); if (aktuell(g)) await schrittNummern(el, g); };
     // Vorhandenes mit „Löschen“: Falsch Eingetipptes lässt sich so im Assistenten korrigieren (löschen, neu anlegen)
     const liste = (box, eintraege, art) => {
@@ -432,23 +457,19 @@ async function api(path, opts = {}) {
       const neu = $(form, el);
       if (neu) meldung($(".msg", neu), true, "Gespeichert.");
     });
-    absenden("#f-anschluss", f => senden(`/api/anlage/anschluss/${encodeURIComponent(f.elements.nummer.value.trim())}`, "PUT",
-      { neu: true, name: f.elements.name.value, standort: ort.id }));
+    absenden("#f-anschluss", async f => {
+      const nummer = f.elements.nummer.value.trim(), key = f.elements.person ? f.elements.person.value : "";
+      const r = await senden(`/api/anlage/anschluss/${encodeURIComponent(nummer)}`, "PUT", { neu: true, name: f.elements.name.value, standort: ort.id });
+      return r.ok && key ? zuordnen(key, nummer) : r;
+    });
     absenden("#f-ruf", f => senden(`/api/anlage/rufnummer/${encodeURIComponent(e164(f.elements.nummer.value))}`, "PUT",
       { neu: true, leitung: f.elements.leitung.value, ziel: f.elements.ziel.value }));
     absenden("#f-notruf", f => senden(`/api/anlage/standort/${encodeURIComponent(ort.id)}`, "PUT",
       { name: ort.name, vorwahl: ort.vorwahl || "", notruf_leitung: f.elements.notruf.value || null }));
-    absenden("#f-benutzer", async f => {
-      const key = f.elements.email.value.trim().toLowerCase();
-      const U = await api("/api/users");              // vorhandene Nummern und SIP-Domain des Benutzers behalten
-      if (!U.ok) return U;
-      const alt = (U.users || []).find(u => u.key === key) || {};
-      const nummern = [...new Set([...(alt.numbers || []), f.elements.nummer.value])];
-      return senden(`/api/users/${encodeURIComponent(key)}`, "PUT", { numbers: nummern, sip_domain: alt.sip_domain || "" });
-    });
+    absenden("#f-benutzer", f => zuordnen((f.elements.person && f.elements.person.value) || f.elements.email.value.trim().toLowerCase(), f.elements.nummer.value));
   }
 
-  // ---------- 4. Module ----------
+  // ---------- 5. Module ----------
   async function schrittModule(el) {
     el.innerHTML = `<div class="hint">Wählen Sie, was die Anlage können soll. Das lässt sich später im Tab Module ändern.</div>
       <section class="card" id="modul-karte"></section>`;
@@ -483,7 +504,7 @@ async function api(path, opts = {}) {
     return null;
   }
 
-  // ---------- 5. Push ----------
+  // ---------- 6. Push ----------
   async function schrittPush(el, g) {
     const [P, Z, U] = await Promise.all([api("/api/phoneapp"), api("/api/push-zentrale"), api("/api/umgebung")]);
     if (!aktuell(g)) return;
@@ -542,7 +563,7 @@ async function api(path, opts = {}) {
     });
   }
 
-  // ---------- 6. E-Mail ----------
+  // ---------- 7. E-Mail ----------
   async function schrittMail(el, g, gespeichert) {
     const U = await api("/api/umgebung");
     if (!aktuell(g)) return;
@@ -594,7 +615,7 @@ async function api(path, opts = {}) {
     });
   }
 
-  // ---------- 7. Active Directory ----------
+  // ---------- 3. Active Directory ----------
   // Kurzfassung der Karte im Tab Anmeldung (anmeldung.js); was hier fehlt (Einrichten, Admin-Gruppen …), bleibt, wie es ist
   const AD_BLEIBT = ["feld", "admin_gruppen", "prov_an", "prov_gruppe", "prov_von", "prov_bis", "prov_standort"];
   const AD_ART = { neu: ["ok", "neu"], zurueck: ["ok", "wieder da"], umgezogen: ["warn", "neue E-Mail-Adresse"],
@@ -606,7 +627,7 @@ async function api(path, opts = {}) {
     const z = (A.stand || {}).zahlen || {};
     el.innerHTML = `<div class="hint">Nur nötig, wenn Ihre Benutzer in einem Active Directory stehen (Windows Server oder Samba), sonst überspringen.
         Telrise übernimmt Name, E-Mail-Adresse und Telefonnummer und ordnet jedem den Anschluss mit dieser Nummer zu, danach jede Stunde von
-        selbst. Das AD wird nur gelesen.</div>
+        selbst. Das AD wird nur gelesen. Anschlüsse legen Sie im nächsten Schritt an und wählen dort die Benutzer aus.</div>
       <div>${A.an && A.frei ? badge("ok", "an") : A.an ? badge("warn", "wartet auf die erste Übernahme") : badge("neutral", "aus")}
         ${A.an && A.frei && A.stand.ok ? `<span class="muted">${z.gelesen || 0} Benutzer gelesen, ${z.neu || 0} neu, ${z.gesperrt || 0} gesperrt, ${z.ohne_anschluss || 0} ohne passenden Anschluss</span>` : ""}</div>
       ${A.stand && A.stand.fehler ? `<div class="msg bad">${esc(A.stand.fehler)}</div>` : ""}

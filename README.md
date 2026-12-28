@@ -90,13 +90,13 @@ Nach dem eigenen Passwort öffnet die Anlage `/einrichtung`. Jeder Schritt läss
 1. **Name und Zertifikat:** DNS-Name, Zertifikat von Let's Encrypt (über Port 80 oder über einen DNS-Anbieter).
    Danach hört Kamailio auch auf TCP 5060, TLS 5061 und UDP 5067.
 2. **Anbindung:** Leitung zu einem Anbieter oder nur intern.
-3. **Nummern und Benutzer:** Anschlüsse, Rufnummern, Benutzer.
-4. **Module:** Voicemail, Ansagemenü, Konferenzen, Telefonbuch, Fax, Jitsi, Chat; Spracherkennung, Aufzeichnung,
+3. **Active Directory** (nur bei Bedarf): Benutzer aus dem AD übernehmen, mit Vorschau.
+4. **Nummern und Benutzer:** Anschlüsse, Rufnummern, Benutzer.
+5. **Module:** Voicemail, Ansagemenü, Konferenzen, Telefonbuch, Fax, Jitsi, Chat; Spracherkennung, Aufzeichnung,
    Abschrift, KI-Empfang und Cisco-Telefone als eigene Container.
-5. **Push:** eigener APNs-Schlüssel oder Adresse und Schlüssel eines zentralen Push-Dienstes (ohne Push klingeln iPhones
+6. **Push:** eigener APNs-Schlüssel oder Adresse und Schlüssel eines zentralen Push-Dienstes (ohne Push klingeln iPhones
    nicht im Hintergrund).
-6. **E-Mail:** Postfach für Sprachnachrichten, QR-Codes und Meldungen, mit Testmail.
-7. **Active Directory** (nur bei Bedarf): Benutzer aus dem AD übernehmen, mit Vorschau.
+7. **E-Mail:** Postfach für Sprachnachrichten, QR-Codes und Meldungen, mit Testmail.
 8. **Testanruf:** Gerät oder App anlegen (QR-Code), `*43` wählen: Man hört sich selbst. `*43` bleibt als Echotest an
    jedem Gerät.
 

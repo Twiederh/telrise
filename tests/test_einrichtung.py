@@ -33,7 +33,7 @@ def fehler(f, *a):
 
 
 # ---------------------------------------------------------------- Stand
-check([s for s, _ in einrichtung.SCHRITTE] == ["name", "anbindung", "nummern", "module", "push", "mail", "ad", "testanruf"], "Schritte in Reihenfolge")
+check([s for s, _ in einrichtung.SCHRITTE] == ["name", "anbindung", "ad", "nummern", "module", "push", "mail", "testanruf"], "Schritte in Reihenfolge")
 cfg = Path(tempfile.mkdtemp())
 e = einrichtung.Einrichtung(open_db(cfg))
 s = e.stand()

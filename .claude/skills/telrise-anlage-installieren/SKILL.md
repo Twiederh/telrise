@@ -89,15 +89,16 @@ curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/
       Kamailio und web einmal neu (~30 s).
    2. **Anbindung** – SIP-Leitung (Anbieter, Benutzer, Kennwort) oder nur intern. Art „SIP-Trunk“ für Konten mit
       vielen Nummern (sipgate).
-   3. **Nummern und Benutzer** – Anschlüsse (intern, 2–5 Ziffern), Rufnummern (E.164) mit Ziel.
-   4. **Module** – Voicemail, Menüs, Konferenzen, Telefonbuch; Container-Module (Spracherkennung, Aufzeichnung,
-      Abschrift) brauchen RAM.
-   5. **Push** – eigener APNs-Schlüssel oder Adresse und Schlüssel `cpz1.…` des zentralen Push-Dienstes (vom Betreiber).
-      Ohne Push klingeln iPhones nicht im Hintergrund.
-   6. **E-Mail** – Mailserver, Port, Benutzer, Kennwort, Absender; danach Testmail. Der Mailserver braucht ein öffentlich
-      gültiges Zertifikat.
-   7. **Active Directory** – nur, wenn die Benutzer in einem AD stehen, sonst überspringen: Server (LDAPS oder StartTLS),
+   3. **Active Directory** – nur, wenn die Benutzer in einem AD stehen, sonst überspringen: Server (LDAPS oder StartTLS),
       Lesekonto, Suchbasis, Gruppe, bei eigener Stelle das CA-Zertifikat; Vorschau ansehen, übernehmen.
+   4. **Nummern und Benutzer** – Anschlüsse (intern, 2–5 Ziffern), Rufnummern (E.164) mit Ziel; Benutzer aus dem AD lassen sich
+      dabei auswählen.
+   5. **Module** – Voicemail, Menüs, Konferenzen, Telefonbuch; Container-Module (Spracherkennung, Aufzeichnung,
+      Abschrift) brauchen RAM.
+   6. **Push** – eigener APNs-Schlüssel oder Adresse und Schlüssel `cpz1.…` des zentralen Push-Dienstes (vom Betreiber).
+      Ohne Push klingeln iPhones nicht im Hintergrund.
+   7. **E-Mail** – Mailserver, Port, Benutzer, Kennwort, Absender; danach Testmail. Der Mailserver braucht ein öffentlich
+      gültiges Zertifikat.
    8. **Testanruf** – Gerät/App anlegen (QR-Code), nach bis zu 20 s `*43` wählen → Echo = fertig.
 3. Tab **Einrichtung** zeigt den Stand aller Punkte (Zertifikat, DNS, Ports, Leitung, Notruf, Push, Mail,
    Agent, Platz). Jede rote Zeile gemeinsam abarbeiten.

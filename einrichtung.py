@@ -24,11 +24,11 @@ BASE = Path(__file__).resolve().parent
 SCHRITTE: tuple[tuple[str, str], ...] = (
     ("name", "Name und Zertifikat"),
     ("anbindung", "Anbindung"),
+    ("ad", "Active Directory"),              # vor den Benutzern: dort lassen sie sich dann auswählen
     ("nummern", "Nummern und Benutzer"),
     ("module", "Module"),
     ("push", "Push"),
     ("mail", "E-Mail"),
-    ("ad", "Active Directory"),
     ("testanruf", "Testanruf"),
 )
 ZUSTAENDE = ("offen", "erledigt", "uebersprungen")

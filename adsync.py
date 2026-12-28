@@ -49,6 +49,7 @@ class Gelesen:
     personen: list[dict]                # {"guid", "mail", "name", "nummer"}
     uebersprungen: list[dict] = field(default_factory=list)     # {"guid", "name", "grund"}
     prov: set[str] | None = field(default_factory=set)          # GUID der Mitglieder von prov_gruppe, None = Gruppe fehlt im AD
+    lesekonto: str = ""                 # GUID des Kontos, mit dem Telrise liest (planen() lässt es weg)
 
 
 @dataclass
@@ -194,7 +195,7 @@ def lesen(w: dict, verbinden=verbinden) -> Gelesen:
                                "Bitte den vollständigen Namen (DN) eintragen.")
             dn = treffer[0]["dn"]
         roh = _suchen(c, w["basis"], person_filter(dn),
-                      ["objectGUID", "mail", "displayName", "cn", "userAccountControl", *VERZEICHNIS.values(), w["feld"]], ende)
+                      ["objectGUID", "mail", "displayName", "cn", "userAccountControl", "sAMAccountName", "userPrincipalName", *VERZEICHNIS.values(), w["feld"]], ende)
         prov = set()
         if w.get("prov_an") and w.get("prov_gruppe"):
             from ldap3.utils.conv import escape_filter_chars
@@ -211,7 +212,7 @@ def lesen(w: dict, verbinden=verbinden) -> Gelesen:
             c.unbind()
         except Exception:  # noqa: BLE001 – Verbindung ist schon weg
             pass
-    g = auswerten(roh, w["feld"])
+    g = auswerten(roh, w["feld"], w["konto"])
     g.prov = prov
     return g
 
@@ -245,8 +246,20 @@ def kennwort_pruefen(w: dict, guid: str, kennwort: str, frist: float = 6, verbin
         raise AdFehler(f"Die Verbindung zum AD ist abgebrochen ({type(e).__name__}).") from None
 
 
-def auswerten(roh: list[dict], feld: str) -> Gelesen:
-    personen, ohne, je_mail = [], [], {}
+def ist_konto(x: dict, konto: str) -> bool:
+    """Ist das der Eintrag des Lesekontos? Eingetragen als name@domäne, DOMÄNE\\name oder DN"""
+    k, sam = konto.strip().lower(), _str(x, "sAMAccountName").lower()
+    if "=" in k:
+        return re.sub(r"\s*,\s*", ",", k) == re.sub(r"\s*,\s*", ",", str(x.get("dn") or "").lower())
+    if "\\" in k:
+        return bool(sam) and k.rpartition("\\")[2] == sam
+    # ohne eigenen UPN gilt im AD <sAMAccountName>@<Domäne>
+    dns = ".".join(re.findall(r"dc=([^,]+)", str(x.get("dn") or "").lower()))
+    return bool(k) and k in (_str(x, "userPrincipalName").lower(), f"{sam}@{dns}")
+
+
+def auswerten(roh: list[dict], feld: str, konto: str = "") -> Gelesen:
+    personen, ohne, je_mail, lesekonto = [], [], {}, ""
     for x in roh:
         guid = _wert(x, "objectGUID").hex()
         uac = _str(x, "userAccountControl")
@@ -254,6 +267,8 @@ def auswerten(roh: list[dict], feld: str) -> Gelesen:
             continue
         p = {"guid": guid, "mail": _str(x, "mail").lower(), "name": (_str(x, "displayName") or _str(x, "cn"))[:100],
              "nummer": _str(x, feld)[:60], **{k: v[:100] for k, a in VERZEICHNIS.items() if (v := _str(x, a))}}
+        if ist_konto(x, konto):
+            lesekonto = guid
         if not RE_MAIL.fullmatch(p["mail"]):
             ohne.append({"guid": guid, "name": p["name"], "grund": "keine E-Mail-Adresse"})
             continue
@@ -265,7 +280,7 @@ def auswerten(roh: list[dict], feld: str) -> Gelesen:
             ohne += [{"guid": p["guid"], "name": p["name"], "grund": "E-Mail-Adresse mehrfach vergeben"} for p in gleiche]
     if not personen:
         raise AdFehler("Das AD liefert keinen Benutzer mit E-Mail-Adresse. Suchbasis und Gruppe prüfen.")
-    return Gelesen(sorted(personen, key=lambda p: p["mail"]), sorted(ohne, key=lambda p: p["name"]))
+    return Gelesen(sorted(personen, key=lambda p: p["mail"]), sorted(ohne, key=lambda p: p["name"]), lesekonto=lesekonto)
 
 
 # ---------------- Rechnen ----------------
@@ -308,7 +323,20 @@ def planen(d: dict, g: Gelesen, daten, domains: list[str]) -> Plan:
     zeilen, hinweise, fest = [], [], set()      # fest: GUID, deren Eintrag in diesem Lauf unverändert bleibt
     wo = {u["ad"]["guid"]: k for k, u in users.items() if u.get("ad")}
     aktiv = {guid for guid, k in wo.items() if not users[k].get("gesperrt")}
-    personen = {p["guid"]: p for p in g.personen}
+    personen, uebersprungen = {p["guid"]: p for p in g.personen}, g.uebersprungen
+
+    # Das Lesekonto ist kein Benutzer, außer es gehört jemandem: mit Telefonnummer im AD oder schon mit Anschluss
+    lese = users.get(wo.get(g.lesekonto, ""), {})
+    if g.lesekonto and not (personen.get(g.lesekonto) or {}).get("nummer") and not lese.get("numbers") and not lese.get("numbers_gesperrt"):
+        personen.pop(g.lesekonto, None)
+        uebersprungen = [x for x in uebersprungen if x["guid"] != g.lesekonto]
+        aktiv.discard(g.lesekonto)
+        if alt := wo.pop(g.lesekonto, ""):
+            users.pop(alt)
+        if not personen:
+            if aktiv:                           # nie alle sperren, nur weil sonst niemand mehr gefunden wird
+                raise AdFehler("Das AD liefert keinen Benutzer mit E-Mail-Adresse. Suchbasis und Gruppe prüfen.")
+            hinweise.append("Außer dem Lesekonto liefert das AD keinen Benutzer mit E-Mail-Adresse. Suchbasis und Gruppe prüfen.")
 
     # geänderte E-Mail-Adressen, in Runden: Ein Schlüssel kann erst durch einen anderen Umzug frei werden
     offen = {guid: p for guid, p in personen.items() if guid in wo and wo[guid] != p["mail"]}
@@ -374,7 +402,7 @@ def planen(d: dict, g: Gelesen, daten, domains: list[str]) -> Plan:
                            "anschluss": ", ".join(u["numbers"]), "hand": u["zuordnung"] == "hand",
                            "vorher": umgezogen.get(guid, "")})
 
-    geschont = {x["guid"] for x in g.uebersprungen}
+    geschont = {x["guid"] for x in uebersprungen}
     gesperrt = [guid for guid in aktiv if guid not in personen and guid not in geschont]
     for guid in gesperrt:
         key = wo[guid]
@@ -382,10 +410,10 @@ def planen(d: dict, g: Gelesen, daten, domains: list[str]) -> Plan:
         u["gesperrt"], u["numbers_gesperrt"], u["numbers"] = True, u.get("numbers", []), []
         zeilen.append({"key": key, "art": "gesperrt", "name": u.get("name", ""), "nummer": u["ad"].get("nummer", ""),
                        "anschluss": "", "hand": False, "vorher": ""})
-    hinweise += [f"{x['name'] or 'Konto ohne Namen'}: übersprungen, {x['grund']}." for x in g.uebersprungen]
+    hinweise += [f"{x['name'] or 'Konto ohne Namen'}: übersprungen, {x['grund']}." for x in uebersprungen]
 
     zahl = {a: sum(z["art"] == a for z in zeilen) for a in ("neu", "geaendert", "umgezogen", "gesperrt", "zurueck")}
-    zahl |= {"gelesen": len(g.personen), "uebersprungen": len(g.uebersprungen),
+    zahl |= {"gelesen": len(personen), "uebersprungen": len(uebersprungen),
              "ohne_anschluss": _ohne_anschluss(users),
              "von_aussen": len(_von_aussen(neu, domains) - _von_aussen(d, domains))}
     reihenfolge = {a: i for i, a in enumerate(("gesperrt", "zurueck", "umgezogen", "neu", "geaendert"))}
