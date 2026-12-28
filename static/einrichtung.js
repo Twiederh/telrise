@@ -399,7 +399,8 @@ async function api(path, opts = {}) {
     const ort = D.standorte[0], mitLeitung = D.leitungen.length > 0;
     // Benutzer aus dem AD (Schritt davor) lassen sich auswählen statt eintippen
     const ausAd = (U.ok ? U.users || [] : []).filter(u => u.ad && !u.gesperrt).sort((a, b) => (a.name || a.key).localeCompare(b.name || b.key));
-    const person = (u) => [u.key, `${u.name || u.key} (${(u.numbers || []).join(", ") || u.key})`];
+    const person = (u) => [u.key, `${u.name || u.key} (${(u.numbers || []).join(", ") || u.ad_nummer || u.key})`];
+    const muster = D.kurz_muster || (D.anschluesse.length ? "" : "XXX");
     const ohneNummer = ausAd.filter(u => !(u.numbers || []).length);
     const an = D.anschluesse.map(a => [a.nummer, `${a.nummer} ${a.name}`]);
     el.innerHTML = `
@@ -408,11 +409,15 @@ async function api(path, opts = {}) {
       ${D.anschluesse.length ? `<div id="liste-an"></div>` : ""}
       <form id="f-anschluss" autocomplete="off">
         ${ohneNummer.length ? `<div class="row">${auswahl("person", "Für Benutzer aus dem Active Directory", [["", "– keinen –"], ...ohneNummer.map(person)], "")}<div></div></div>` : ""}
-        <div class="row">${feld("nummer", "Nummer (2 bis 5 Ziffern)", "", 'required inputmode="numeric" placeholder="21"')}
+        <div class="row">${feld("rufnummer", mitLeitung ? "Rufnummer mit Vorwahl (leer = nur intern)" : "Rufnummer mit Vorwahl (nur für das Muster)", "", 'inputmode="tel" placeholder="03027 1111"')}
+          ${mitLeitung ? auswahl("leitung", "Leitung", D.leitungen.map(l => [l.id, l.name])) : "<div></div>"}</div>
+        <div class="row">${feld("muster", "Muster für die interne Nummer", muster, 'class="mono" maxlength="4" placeholder="z. B. XXX oder 1XX" autocapitalize="characters"')}<div></div></div>
+        <div class="hint">Jedes X steht für eine Ziffer vom Ende der Rufnummer: XXX macht aus …4191286 die interne Nummer 286, 1XX aus …4191078 die 178.</div>
+        <div class="row">${feld("nummer", "Interne Nummer (2 bis 5 Ziffern)", "", 'required inputmode="numeric" placeholder="21"')}
         ${feld("name", "Name", "", 'required maxlength="60" placeholder="Empfang"')}</div>
         <div class="actions"><button type="submit" class="primary">${D.anschluesse.length ? "Weiteren Anschluss anlegen" : "Anschluss anlegen"}</button></div><div class="msg"></div></form>
-      ${mitLeitung ? `<h3>Erste Rufnummer</h3>
-        <div class="hint">Unter dieser Nummer erreichen Anrufer von draußen die Anlage.</div>
+      ${mitLeitung ? `<h3>Weitere Rufnummern</h3>
+        <div class="hint">Nur für zusätzliche Nummern. Die eigene Rufnummer eines Anschlusses tragen Sie oben ein.</div>
         ${D.rufnummern.length ? `<div id="liste-ruf"></div>` : ""}
         <form id="f-ruf" autocomplete="off"><div class="row">${feld("nummer", "Rufnummer mit Vorwahl", "", 'required inputmode="tel" placeholder="03027 1111"')}
           ${auswahl("leitung", "Leitung", D.leitungen.map(l => [l.id, l.name]))}</div>
@@ -430,12 +435,26 @@ async function api(path, opts = {}) {
         ${auswahl("nummer", "Nummer", an)}</div>
         <div class="actions"><button type="submit" class="primary" ${an.length ? "" : "disabled"}>${ausAd.length ? "Nummer zuordnen" : "Benutzer anlegen"}</button></div><div class="msg"></div></form>`;
     const fa = $("#f-anschluss", el).elements, fb = $("#f-benutzer", el).elements;
+    // Interne Nummer aus der Rufnummer wie kurznummer.aus_muster; selbst Getipptes bleibt stehen
+    let selbst = false;
+    const internVorschlagen = () => {
+      const m = fa.muster.value.trim().toUpperCase(), z = e164(fa.rufnummer.value).replace(/[^0-9]/g, "");
+      if (selbst || !/^[1-9X][0-9X]{2,3}$/.test(m)) return;
+      const ende = z.slice(-m.length), n = [...m].map((c, i) => c === "X" ? ende[i] : c).join("");
+      fa.nummer.value = z.length >= 6 && /^[1-9]\d+$/.test(n) ? n : "";
+    };
+    fa.rufnummer.addEventListener("input", internVorschlagen);
+    fa.muster.addEventListener("input", internVorschlagen);
+    fa.nummer.addEventListener("input", () => { selbst = fa.nummer.value.trim() !== ""; });
     if (fa.person) fa.person.addEventListener("change", () => {
       const u = ausAd.find(x => x.key === fa.person.value);
       if (!u) return;
       fa.name.value = (u.name || u.key).slice(0, 60);
-      const nr = String(u.ad_nummer || "").replace(/[\s/().-]/g, "");
-      if (/^[1-9]\d{1,4}$/.test(nr)) fa.nummer.value = nr;       // steht im AD schon eine interne Nummer
+      const nr = String(u.ad_nummer || "").replace(/\(0\)/g, "").replace(/[\s/().\-\u00a0\u2010-\u2015]/g, "");      // wie adsync.nummer_finden
+      selbst = /^[1-9]\d{1,4}$/.test(nr);         // steht im AD schon eine interne Nummer
+      fa.rufnummer.value = /^(\+|0)\d{5,}$/.test(nr) ? e164(nr) : "";
+      fa.nummer.value = selbst ? nr : "";
+      internVorschlagen();
     });
     const emailZeigen = () => { const von_hand = !fb.person || !fb.person.value; $("#teil-email", el).hidden = !von_hand; fb.email.required = von_hand; };
     if (fb.person) fb.person.addEventListener("change", emailZeigen);
@@ -479,7 +498,13 @@ async function api(path, opts = {}) {
     });
     absenden("#f-anschluss", async f => {
       const nummer = f.elements.nummer.value.trim(), key = f.elements.person ? f.elements.person.value : "";
-      const r = await senden(`/api/anlage/anschluss/${encodeURIComponent(nummer)}`, "PUT", { neu: true, name: f.elements.name.value, standort: ort.id });
+      const m = f.elements.muster.value.trim().toUpperCase(), ruf = f.elements.rufnummer.value.trim();
+      if (m !== (D.kurz_muster || "")) {
+        const k = await senden("/api/kurznummern", "PUT", { muster: m });
+        if (!k.ok) return k;
+      }
+      const r = await senden(`/api/anlage/anschluss/${encodeURIComponent(nummer)}`, "PUT", { neu: true, name: f.elements.name.value, standort: ort.id,
+        ...(mitLeitung && ruf ? { rufnummer: e164(ruf), leitung: f.elements.leitung.value } : {}) });
       return r.ok && key ? zuordnen(key, nummer) : r;
     });
     absenden("#f-ruf", f => senden(`/api/anlage/rufnummer/${encodeURIComponent(e164(f.elements.nummer.value))}`, "PUT",
