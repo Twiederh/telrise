@@ -198,13 +198,18 @@ for v in ("SIP_GW_NAME", "SIP_PUBLIC_DOMAIN"):
 ag = Agent()
 cfg3 = d / "cfg3"
 check(AA.gateway_namen_setzen(cfg3, ["sip.example.de", "x.example.de"], ag) is True, "Name weicht von der Umgebung ab: Agent gerufen")
-check(ag.calls == [("PUT", "/umgebung", {"SIP_GW_NAME": "sip.example.de", "SIP_PUBLIC_DOMAIN": "sip.example.de"})],
+check(ag.calls == [("PUT", "/umgebung", {"SIP_GW_NAME": "sip.example.de", "SIP_PUBLIC_DOMAIN": "example.de"})],
       f"PUT /umgebung mit beiden Schlüsseln {ag.calls}")
-os.environ["SIP_GW_NAME"] = os.environ["SIP_PUBLIC_DOMAIN"] = "sip.example.de"      # web neu erzeugt
+os.environ.update(SIP_GW_NAME="sip.example.de", SIP_PUBLIC_DOMAIN="example.de")      # web neu erzeugt
 check(AA.gateway_namen_setzen(cfg3, ["sip.example.de"], ag) is False and len(ag.calls) == 1, "Umgebung hat den Namen: kein Aufruf")
 check(AA.gateway_namen_setzen(cfg3, ["neu.example.de"], ag) is True and len(ag.calls) == 2, "anderer Name: Aufruf")
 os.environ["SIP_PUBLIC_DOMAIN"] = "anders.example.de"
 check(AA.gateway_namen_setzen(cfg3, ["sip.example.de"], ag) is True, "nur ein Schlüssel stimmt: Aufruf")
+for _d, _g, _soll in ((["telefon1.example.de", "example.de"], "telefon1.example.de", "example.de"), (["telefon.example.de"], "telefon.example.de", "example.de"),
+                      (["example.org", "tk.example.de"], "tk.example.de", "example.org"), (["example.de"], "example.de", "example.de"),
+                      (["tel.example.co.uk"], "tel.example.co.uk", "example.co.uk"), (["example.co.uk"], "example.co.uk", "example.co.uk"),
+                      (["*.example.de", "a.example.de"], "a.example.de", "example.de")):
+    check(A.sip_domain(_d, _g) == _soll, f"SIP-Domain zu {_g}: {_soll}")
 import db as _db    # noqa: E402
 _db.open_db(cfg3).put("telrise-phoneapp", {"gateway_host": "Telefon.example.de"})
 _db.open_db(cfg3).put("telrise-acme", {"domains": ["example.de", "telefon.example.de"]})

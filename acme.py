@@ -139,6 +139,23 @@ def eigener_name(domains: list[str], bisher: str = "") -> str:
     return meine[0] if meine else domains[0]
 
 
+ZWEITE_EBENE = {"co", "com", "org", "net", "gov", "ac", "edu", "or", "ne"}      # example.co.uk ist schon die Domain
+
+
+def domaene(name: str) -> str:
+    """Domain zu einem Servernamen: telefon.example.de -> example.de"""
+    t = name.lower().split(".")
+    return name.lower() if len(t) < 3 or len(t) == 3 and t[1] in ZWEITE_EBENE and len(t[2]) == 2 else ".".join(t[1:])
+
+
+def sip_domain(domains: list[str], gateway: str) -> str:
+    """Öffentliche SIP-Domain (name@example.de): immer eine Domain, nie der Name eines Servers. Eine Domain im Zertifikat,
+    zu der das Gateway gehört, sonst die erste Domain darin, sonst die Domain des Gateways."""
+    namen = [d.lower() for d in domains if not d.startswith("*.")]
+    return next((d for d in namen if gateway.lower().endswith("." + d)), "") \
+        or next((d for d in namen if domaene(d) == d), "") or domaene(gateway)
+
+
 def gateway_name(db) -> str:
     """Name des Gateways für die Apps: Ein Zertifikat mit mehreren Namen gilt für jeden davon, SIP_GW_NAME nennt nur einen.
     Weicht er vom eingestellten Namen ab, meldeten sich die Apps sonst ohne TLS am Port für das eigene Netz an."""

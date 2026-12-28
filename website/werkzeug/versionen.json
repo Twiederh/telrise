@@ -794,6 +794,10 @@
   {
    "de": "Zwei Server: Trägt man den Namen für das Zertifikat am Zweitserver ein, kommen Zugangsdaten und E-Mail-Adresse trotzdem vom Hauptserver.",
    "en": "Two servers: if you enter the certificate name on the second server, the credentials and email address still come from the main server."
+  },
+  {
+   "de": "Die öffentliche SIP-Domain ist jetzt immer die Domain (example.de), nie der Name des Servers (telefon.example.de). Adressen mit dem Servernamen erreichen einen weiterhin.",
+   "en": "The public SIP domain is now always the domain (example.de), never the server's name (telefon.example.de). Addresses with the server's name still work."
   }
  ]
 }

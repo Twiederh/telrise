@@ -49,7 +49,7 @@
         <span id="ac-weg"></span> Kamailio übernimmt ein neues Zertifikat binnen 20 s, verlängert wird
         automatisch 30 Tage vor Ablauf.</div>
       <form id="f-ac">
-        <div><label>Namen im Zertifikat (kommagetrennt, Platzhalter wie *.example.de erlaubt). Der erste ist die Domain der Adressen, Name des SIP-Gateways wird der, der auf diesen Server zeigt.</label>
+        <div><label>Namen im Zertifikat (kommagetrennt, Platzhalter wie *.example.de erlaubt). Name des SIP-Gateways wird der, der auf diesen Server zeigt, SIP-Domain der Adressen immer dessen Domain (telefon.example.de: example.de).</label>
           <input name="domains" class="mono" value="${esc(s.domains.join(", "))}" placeholder="${esc(A.suggest.join(", "))}"></div>
         ${A.zweiter_da ? `<div><label>Name des Zweitservers</label>
           <input name="zweit" class="mono" value="${esc((s.zweit || []).join(", ") || A.zweiter_name)}">

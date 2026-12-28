@@ -2946,6 +2946,7 @@
 "Namen für eingehende Anrufe – gilt für alle": "Names for incoming calls – applies to everyone",
 "Namen im Zertifikat (kommagetrennt, Platzhalter wie *.example.de erlaubt). Der erste Name wird der Name des SIP-Gateways.": "Names in the certificate (comma-separated, wildcards such as *.example.de allowed). The first name becomes the name of the SIP gateway.",
 "Namen im Zertifikat (kommagetrennt, Platzhalter wie *.example.de erlaubt). Der erste ist die Domain der Adressen, Name des SIP-Gateways wird der, der auf diesen Server zeigt.": "Names in the certificate (comma-separated, wildcards such as *.example.de allowed). The first is the domain of the addresses; the name that points to this server becomes the name of the SIP gateway.",
+"Namen im Zertifikat (kommagetrennt, Platzhalter wie *.example.de erlaubt). Name des SIP-Gateways wird der, der auf diesen Server zeigt, SIP-Domain der Adressen immer dessen Domain (telefon.example.de: example.de).": "Names in the certificate (comma-separated, wildcards such as *.example.de allowed). The name pointing to this server becomes the name of the SIP gateway; the SIP domain of the addresses is always its domain (telefon.example.de: example.de).",
 "Namen ändern": "Change name",
 "Nebenstelle": "Extension",
 "Nebenstelle fehlt oder ist ungültig.": "Extension is missing or invalid.",
