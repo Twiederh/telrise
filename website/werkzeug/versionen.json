@@ -791,6 +791,10 @@
   {
    "de": "Anmeldung über Pocket ID: Bei den Callback-Adressen stehen für beide Server Namen statt IP-Adressen, auch solange ein Zertifikat noch fehlt. Ein Hinweis nennt dann den Server.",
    "en": "Sign-in via Pocket ID: the callback addresses show names instead of IP addresses for both servers, even while a certificate is still missing. A note then names the server."
+  },
+  {
+   "de": "Zertifikat über einen DNS-Anbieter: Telrise wartet nur noch einmal rund zwei Minuten, egal wie viele Namen das Zertifikat hat. Vorher wartete es bei jedem Namen neu.",
+   "en": "Certificate via a DNS provider: Telrise now waits only once for about two minutes, no matter how many names the certificate has. Previously it waited again for every name."
   }
  ]
 }

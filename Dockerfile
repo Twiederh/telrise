@@ -1,6 +1,11 @@
-# lego (ACME-Client mit DNS-Challenge, Tab Softphone → Zertifikat): statisches Go-Programm aus dem offiziellen Image
-FROM goacme/lego:v4.21.0 AS lego
-RUN cp "$(command -v lego || echo /lego)" /lego-bin
+# lego (ACME-Client mit DNS-Challenge, Tab Softphone → Zertifikat): v4.21.0 aus den Quellen, fester Commit. Der Patch
+# lässt lego nach dem DNS-Eintrag nur einmal warten statt vor jedem Namen neu; dafür hat es keine Einstellung.
+FROM golang:1.24-bookworm AS lego
+COPY lego/einmal_warten.patch /
+RUN git init -q /lego && cd /lego \
+ && git fetch -q --depth 1 https://github.com/go-acme/lego 258fb88ec9d716515180cb59247c1c8fdc49c970 \
+ && git checkout -q FETCH_HEAD && git apply /einmal_warten.patch \
+ && CGO_ENABLED=0 go build -trimpath -ldflags '-s -w -X main.version=4.21.0-telrise' -o /lego-bin ./cmd/lego
 
 FROM python:3.12-slim
 

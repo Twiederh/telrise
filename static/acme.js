@@ -78,7 +78,7 @@
             <div class="hint">Öffentlicher Server – der interne DNS kennt die Zone selbst und sähe den TXT-Eintrag nicht.</div></div>
           <div><label>Wartezeit nach dem DNS-Eintrag (Sekunden)</label>
             <input name="wait" type="number" min="0" max="900" value="${esc(s.wait)}">
-            <div class="hint">Je Name. So lange hat der Eintrag Zeit, bei allen DNS-Servern anzukommen. Meldet Let's Encrypt
+            <div class="hint">Einmal, egal für wie viele Namen. So lange hat der Eintrag Zeit, bei allen DNS-Servern anzukommen. Meldet Let's Encrypt
               „No TXT record found“ oder „Incorrect TXT record“, den Wert erhöhen. 0: lego prüft selbst.</div></div>
         </div>
         </div>
@@ -126,7 +126,7 @@
       const warn = (r.ok && r.warnung ? ` Achtung: ${r.warnung}` : "") + (r.ok && r.hinweis ? ` Hinweis: ${r.hinweis}` : "");
       if (r.ok) r = await post("/api/acme/issue", {});
       const dauer = f.methode.value === "http" ? "etwa eine Minute"
-        : `etwa ${Math.ceil((+f.wait.value * f.domains.value.split(/[,;\s]+/).filter(Boolean).length + 60) / 60)} Minuten (der DNS-Eintrag muss sich verbreiten)`;
+        : `etwa ${Math.ceil((+f.wait.value + 60) / 60)} Minuten (der DNS-Eintrag muss sich verbreiten)`;
       showMsg($("#m-ac"), r.ok, r.ok ? `Läuft – dauert ${dauer}.${warn}` : r.error);
       if (r.ok) setTimeout(load, 1500);
     };

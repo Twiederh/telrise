@@ -1709,6 +1709,7 @@
 "Eingestellt": "Configured",
 "Eingestellt:": "Configured:",
 "Eingetragen.": "Added.",
+"Einmal, egal für wie viele Namen. So lange hat der Eintrag Zeit, bei allen DNS-Servern anzukommen. Meldet Let's Encrypt „No TXT record found“ oder „Incorrect TXT record“, den Wert erhöhen. 0: lego prüft selbst.": "Once, no matter how many names. This is how long the record has to reach all DNS servers. If Let's Encrypt reports “No TXT record found” or “Incorrect TXT record”, increase the value. 0: lego checks by itself.",
 "Einmal-Passwort": "One-time password",
 "Einrichten": "Set up",
 "Einrichten in Claude Code (Befehl im Terminal)": "Set up in Claude Code (command in the terminal)",

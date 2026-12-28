@@ -382,7 +382,7 @@ def register(app, demo: bool, cfgdir: Path, data: Path) -> None:
             ausgestellt = 0
             for versuch in range(1, VERSUCHE + 1):
                 p = subprocess.run(args, capture_output=True, text=True, env=env,
-                                   timeout=300 if methode == "http" else 900 + s["wait"] * len(s["domains"]))   # DNS: lego wartet je Name
+                                   timeout=300 if methode == "http" else 900 + s["wait"] * len(s["domains"]))   # DNS: reichlich, lego wartet nur einmal
                 ausgestellt += bool(RE_AUSGESTELLT.search(p.stdout + p.stderr))
                 if p.returncode == 0 or not nochmal(p.stdout + p.stderr, versuch, ausgestellt):
                     break
