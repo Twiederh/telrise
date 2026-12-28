@@ -1,5 +1,5 @@
 {
- "stand": "d0a24b8",
+ "stand": "8723541",
  "einreichungen": [
   {
    "app": {
@@ -746,6 +746,10 @@
   {
    "de": "Einrichtungsassistent: Active Directory kommt jetzt vor „Nummern und Benutzer“. Beim Anlegen eines Anschlusses wählt man den Benutzer aus dem AD einfach aus.",
    "en": "Setup wizard: Active Directory now comes before “Numbers and users”. When creating an extension, you simply select the user from the AD."
+  },
+  {
+   "de": "Einrichtungsassistent: Gleich am Anfang steht, welche Angaben gebraucht werden und welche davon optional sind.",
+   "en": "Setup wizard: the first page lists which information is needed and which of it is optional."
   }
  ]
 }
