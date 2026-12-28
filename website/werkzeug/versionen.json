@@ -774,6 +774,10 @@
   {
    "de": "Einrichtungsassistent: „Testmail senden“ speichert geänderte Angaben vorher. Lehnt der Mailserver ab, steht der Grund verständlich da.",
    "en": "Setup wizard: “Send test email” saves changed details first. If the mail server refuses, the reason is explained in plain words."
+  },
+  {
+   "de": "Automatisch einrichten aus dem AD: Die Rufnummer muss nicht mehr einzeln bei der Leitung stehen, eine Nummer aus demselben Block genügt.",
+   "en": "Automatic setup from the AD: the phone number no longer has to be entered on the trunk individually, one number from the same block is enough."
   }
  ]
 }

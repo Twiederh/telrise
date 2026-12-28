@@ -76,6 +76,16 @@ class Provisionierung:
             return False
         return not list_messages(self.an.spool, nr)      # alte Voicemails sind nicht für den neuen Benutzer
 
+    def _leitung(self, d, e164: str) -> int | None:
+        """Leitung der Rufnummer: wo sie eingetragen ist, sonst die einzige mit einer Nummer aus demselben Block (nur die
+        letzten drei Ziffern verschieden). Eine beliebige Nummer aus dem AD gilt nicht: Dort darf oft jeder die eigene ändern."""
+        nummern = {l["id"]: self.an.leitung_nummern(d, l["id"]) for l in d.leitungen}
+        if (da := next((i for i, n in nummern.items() if e164 in n), None)) is not None:
+            return da
+        block = [l["id"] for l in d.leitungen if l["gerufen"] != "fest"      # fest: kann nur eine Rufnummer haben
+                 and any(len(n) == len(e164) and n[:-3] == e164[:-3] for n in nummern[l["id"]])]
+        return block[0] if len(block) == 1 else None
+
     def _nummer(self, d, roh: str, w: dict, belegt: set) -> tuple[str, str, int | None]:
         """(interne Nummer, Rufnummer oder "", Leitung) zur Telefonnummer aus dem AD, sonst aus dem Nummernbereich"""
         von, bis = w.get("prov_von") or "", w.get("prov_bis") or ""
@@ -90,7 +100,7 @@ class Provisionierung:
                 raise ValueError(f"Die Rufnummer {e164} gehört schon zu {r['ziel']}.")
             if e164 in belegt:
                 raise ValueError(f"Die Rufnummer {e164} steht im AD bei mehreren Benutzern.")
-            leitung = next((l["id"] for l in d.leitungen if e164 in self.an.leitung_nummern(d, l["id"])), None)
+            leitung = self._leitung(d, e164)
             if leitung is not None:
                 n = kurznummer.aus_muster(kurznummer.standard(self.an.db) or "XXX", e164)
                 n = n if self._frei(d, n, belegt) else aus_bereich()
@@ -105,7 +115,7 @@ class Provisionierung:
             return n, "", None
         if von:
             raise ValueError("Im Nummernbereich ist keine interne Nummer mehr frei.")
-        raise ValueError(f"Die Rufnummer {e164} ist bei keiner Leitung eingetragen." if e164
+        raise ValueError(f"Zur Rufnummer {e164} passt keine Leitung. Bitte bei der Leitung eine Rufnummer aus demselben Block eintragen." if e164
                          else "Im AD steht keine passende Telefonnummer, und es ist kein Nummernbereich eingestellt.")
 
     def _merken(self, key: str, guid: str, **werte) -> None:

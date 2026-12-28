@@ -135,6 +135,17 @@ mails.clear()
 ab.ausfuehren()
 check(not mails, "danach Ruhe")
 
+# Rufnummer steht noch bei keiner Leitung: nur aus demselben Block wie eine eingetragene
+LEUTE["hanna"], LEUTE["ivo"] = ("+49 3027 1346", {TEST}), ("+49 89 123456", {TEST})
+ruf("PUT", "/api/anlage/leitung/neu", neu=True, name="Fest", art="provider", host="sip2.example.com", benutzer="v", kennwort="k", standort=1,
+    gerufen="fest", rufnummern="+4989123400")
+s = ab.ausfuehren()["stand"]
+r = {x["e164"]: x for x in ruf("GET", "/api/anlage")["rufnummern"]}
+amt = r["+4930271345"]["leitung"]
+check(r.get("+4930271346", {}).get("ziel") == "346" and r["+4930271346"]["leitung"] == amt, f"Block: Nummer bei der Leitung eingetragen {s['hinweise']}")
+check("+4989123456" not in r and any(h.startswith("Ivo: nicht eingerichtet") for h in s["hinweise"]), "Leitung für nur eine Nummer: nicht eingetragen")
+mails.clear()
+
 # größere Gruppe: wartet auf die Vorschau, dann sind auch bekannte Benutzer dabei
 LEUTE["frida"] = ("", {ALLE})
 LEUTE["anna"][1].add(ALLE)

@@ -79,7 +79,7 @@
         <div class="row">${feld("prov_von", "Interne Nummern von", A.prov_von, 'class="mono" inputmode="numeric" maxlength="5" placeholder="200"')}
           ${feld("prov_bis", "Interne Nummern bis", A.prov_bis, 'class="mono" inputmode="numeric" maxlength="5" placeholder="299"')}
           ${wahl("prov_standort", "Standort", A.standorte.map(s => [String(s.id), esc(s.name)]), String(A.prov_standort || (A.standorte[0] || {}).id))}</div>
-        <div class="hint">Steht im AD eine freie Rufnummer, die bei einer Leitung eingetragen ist, bekommt der Anschluss sie, und die interne Nummer
+        <div class="hint">Steht im AD eine freie Rufnummer, die zu einer Leitung passt (dort steht sie oder eine andere aus demselben Block), bekommt der Anschluss sie, und die interne Nummer
           ergibt sich aus ihr. Eine freie interne Nummer im AD gilt ebenfalls. Alle anderen bekommen die nächste freie Nummer aus dem Bereich,
           ohne eigene Rufnummer. Ohne Bereich werden sie ausgelassen und in den Hinweisen genannt.</div>
         <label class="check"><input type="checkbox" name="anmelden" ${A.anmelden ? "checked" : ""}> Anmeldung mit dem AD-Kennwort einschalten</label>
