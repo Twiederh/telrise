@@ -1,5 +1,5 @@
 {
- "stand": "5397549",
+ "stand": "773c1c2",
  "einreichungen": [
   {
    "app": {
@@ -718,6 +718,10 @@
   {
    "de": "Zwei Server: Ein geändertes Admin-Passwort gilt nach wenigen Sekunden auch auf dem anderen Server, selbst wenn beide kurz verschiedene Versionen haben.",
    "en": "Two servers: a changed admin password also applies on the other server after a few seconds, even if the two briefly run different versions."
+  },
+  {
+   "de": "Zwei Server: Der Hauptserver zeigt einen fertigen Befehl für den zweiten Server. Er installiert Telrise dort bei Bedarf und koppelt beide, ohne dass man sich am zweiten Server anmelden muss.",
+   "en": "Two servers: the main server shows a ready-made command for the second server. It installs Telrise there if needed and pairs the two without signing in on the second server."
   }
  ]
 }
