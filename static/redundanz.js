@@ -31,7 +31,10 @@
       ${D.rolle === "getrennt" ? `<div class="msg warn">Dieser Server war Zweitserver und ist entkoppelt. Er meldet die gespiegelten Leitungen nicht an,
         damit sie nicht doppelt angemeldet sind. <button type="button" class="small" data-r="allein">Leitungen hier anmelden</button></div>` : ""}</div>
       <h3>Dieser Server ist der Hauptserver</h3><div class="body">
-        ${code ? `<p>Am anderen Server im Tab Redundanz eintragen, gilt 30 Minuten:</p>
+        ${code ? `<p>Am zweiten Server als Befehl ausführen, gilt 30 Minuten. Er installiert Telrise, falls es dort noch fehlt, und koppelt ohne Anmeldung:</p>
+          <pre class="mono" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all">${esc(code.befehl)}</pre>
+          <div class="hint">Alle Einstellungen des zweiten Servers werden dabei ersetzt, auch Benutzer und Passwort.</div>
+          <p>Oder dort im Tab Redundanz eintragen:</p>
           <p>Adresse <span class="mono">${esc(code.adresse)}</span><br>Code <span class="mono" style="word-break:break-all">${esc(code.code)}</span></p>` : ""}
         ${offen && !code ? `<div class="hint">Ein Code ist offen bis ${esc(zeit(D.code_bis))}. Ein neuer ersetzt ihn.</div>` : ""}
         <button type="button" data-r="code" ${beschaeftigt ? "disabled" : ""}>${code || offen ? "Neuen Code erzeugen" : "Kopplungscode erzeugen"}</button></div>

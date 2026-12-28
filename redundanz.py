@@ -64,6 +64,8 @@ ZEUGE_PFAD = "/client/v1/zeuge"
 UHR = 60                 # s, um die die Uhren der beiden Server höchstens abweichen dürfen
 STUECK = 4 << 20
 PFAD = "/client/v1/redundanz/"
+BEFEHL, BEFEHL_ANTWORT = "koppeln-befehl.json", "koppeln-antwort.json"      # im Konfigurationsordner (befehl_pruefen)
+BEFEHL_WARTEN = 90       # s, die install.sh auf die Kopplung wartet; älter gilt ein Auftrag nicht mehr
 
 # Bleibt je Server: Zertifikat und dessen Zugang, gemeldete Apps, Stand des AD-Abgleichs
 LOKAL = ("telrise-acme", "telrise-sharedline-apps", "anmeldung-ad-stand", "anrufsperre-auto")
@@ -129,6 +131,39 @@ def adresse_pruefen(text: str) -> str:
     except ValueError:
         raise RedundanzFehler("Adresse des Hauptservers: IP-Adresse im eigenen Netz, zum Beispiel 192.168.10.5 oder 192.168.10.5:8080.")
     return f"{ip}:{p}"
+
+
+def _ablegen(datei: Path, inhalt: dict) -> None:
+    tmp = datei.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+        json.dump(inhalt, f)
+    tmp.replace(datei)
+
+
+def koppeln_befehl(cfgdir: Path, adresse: str, code: str, warten: float = BEFEHL_WARTEN) -> str:
+    """Von install.sh im laufenden Container aufgerufen: Auftrag ablegen, auf telrise warten. Fehlertext, leer = gekoppelt"""
+    auftrag, antwort, kennung = cfgdir / BEFEHL, cfgdir / BEFEHL_ANTWORT, secrets.token_hex(8)
+    try:
+        adresse_pruefen(adresse)
+        schluessel_aus(code)
+    except RedundanzFehler as e:
+        return str(e)
+    _ablegen(auftrag, {"adresse": adresse, "code": code, "id": kennung, "t": time.time()})
+    ende = time.monotonic() + warten
+    try:
+        while time.monotonic() < ende:
+            time.sleep(1)
+            try:
+                d = json.loads(antwort.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if d.get("id") == kennung:
+                return "" if d.get("ok") else str(d.get("fehler") or "Fehler")
+        return "Telrise hat auf die Kopplung nicht geantwortet."
+    finally:
+        auftrag.unlink(missing_ok=True)
+        antwort.unlink(missing_ok=True)
 
 
 # ---------- Datenbank ----------
@@ -680,6 +715,30 @@ class Redundanz:
         self.anwenden(False)
         print(f"Redundanz: mit Hauptserver {partner} gekoppelt", flush=True)
 
+    def eigene_adresse(self) -> str:
+        return f"{self.an.host_ip}:{os.environ.get('WEB_PORT', '').strip() or 8080}"
+
+    def befehl_pruefen(self) -> None:
+        """Kopplung ohne Anmeldung: install.sh --hauptserver legt den Auftrag als root im Container ab (koppeln_befehl).
+        Über das Netz geht das bewusst nicht, sonst könnte jeder im LAN einen frischen Server an sich ziehen."""
+        datei = self.datei.with_name(BEFEHL)
+        try:
+            d = json.loads(datei.read_text(encoding="utf-8"))
+            alt = time.time() - d["t"] > BEFEHL_WARTEN
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, KeyError, TypeError):
+            alt, d = True, {}
+        datei.unlink(missing_ok=True)
+        if alt:
+            return
+        try:
+            self.koppeln(d.get("adresse"), str(d.get("code") or ""), self.eigene_adresse())
+            antwort = {"ok": True}
+        except Exception as e:  # noqa: BLE001 – der Grund gehört ins Terminal
+            antwort = {"ok": False, "fehler": str(e) if isinstance(e, RedundanzFehler) else f"{type(e).__name__}: {e}"}
+        _ablegen(datei.with_name(BEFEHL_ANTWORT), {**antwort, "id": d.get("id")})
+
     def entkoppeln(self) -> str:
         """Beide Server behalten ihre Einstellungen. Der Zweitserver meldet die Leitungen danach nicht an."""
         warnung = ""
@@ -984,7 +1043,7 @@ class Redundanz:
 
     def schleife(self) -> None:
         while True:
-            for schritt in (self.takt, self.partner_melden, self.domains_melden):
+            for schritt in (self.befehl_pruefen, self.takt, self.partner_melden, self.domains_melden):
                 try:
                     schritt()
                 except Exception as e:  # noqa: BLE001
@@ -1318,7 +1377,7 @@ def register(app, an, red: Redundanz) -> None:
     def eigene() -> str:
         host = request.host
         return host if an.host_ip and host.split(":")[0] == an.host_ip and ":" in host else \
-            f"{an.host_ip}:{os.environ.get('WEB_PORT', '').strip() or 8080}"
+            red.eigene_adresse()
 
     @app.get("/api/redundanz")
     def redundanz_stand():
@@ -1340,7 +1399,11 @@ def register(app, an, red: Redundanz) -> None:
 
     @app.post("/api/redundanz/code")
     def redundanz_code():
-        return jsonify(ok=True, code=red.code_erzeugen(), adresse=eigene(), gilt=CODE_GILT)
+        import standort_proxy
+        code, adresse = red.code_erzeugen(), eigene()
+        url = standort_proxy.INSTALL_URL.format(tag=os.environ.get("IMAGE_TAG", "").strip() or "main")
+        return jsonify(ok=True, code=code, adresse=adresse, gilt=CODE_GILT,
+                       befehl=f"curl -fsSL {url} | sudo bash -s -- --hauptserver {adresse} --code {code}")
 
     @app.post("/api/redundanz/koppeln")
     def redundanz_koppeln():
@@ -1379,3 +1442,13 @@ def register(app, an, red: Redundanz) -> None:
 def starten(red: Redundanz) -> None:
     if not red.demo:
         threading.Thread(target=red.schleife, name="redundanz", daemon=True).start()
+
+
+if __name__ == "__main__":                    # install.sh: python redundanz.py --koppeln <sprache>, Adresse und Code auf stdin
+    import sys
+    if sys.argv[1:2] == ["--koppeln"]:
+        import sprachen
+        zeilen = [z.strip() for z in sys.stdin.read().splitlines()] + ["", ""]
+        grund = koppeln_befehl(Path(os.environ.get("VM_CONFIG_DIR", "/data/asterisk")), zeilen[0], zeilen[1])
+        print(sprachen.text((sys.argv[2:] or ["de"])[0], grund) if grund else "gekoppelt")
+        sys.exit(1 if grund else 0)

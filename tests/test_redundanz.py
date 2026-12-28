@@ -305,6 +305,31 @@ def test_zeuge_dienst():
     assert r.ZEUGE_HAELT < rand_zeuge.FRIST == r.ZEUGE_FRIST and r.ZEUGE_PFAD == rand_zeuge.PFAD
 
 
+def test_koppeln_per_befehl():
+    global WARTET
+    SERVER.clear()
+    h, z = Server("127.0.0.1:1"), Server("127.0.0.2:1")
+    h.setzen("anmeldung", {"hash": "haupt", "pw_gen": 1})
+    os.environ["WEB_PORT"] = "1"
+    WARTET = lambda: [z.r.befehl_pruefen()]
+    try:
+        assert "unvollständig" in r.koppeln_befehl(z.dir, h.adresse, "zu-kurz")
+        code = h.r.code_erzeugen()
+        falsch = ("A" if code[0] != "A" else "B") + code[1:]
+        assert "nicht geantwortet" not in (r.koppeln_befehl(z.dir, h.adresse, falsch) or "nicht geantwortet") and not z.r.gekoppelt
+        assert "Adresse dieses Servers" in r.koppeln_befehl(z.dir, z.adresse, code)
+        assert r.koppeln_befehl(z.dir, h.adresse, code) == "" and z.r.gekoppelt and h.r.gekoppelt
+        assert "schon ein Server" in r.koppeln_befehl(z.dir, h.adresse, code)
+        assert not list(z.dir.glob("koppeln-*"))
+        WARTET = lambda: None                                   # telrise antwortet nicht: nichts bleibt liegen
+        assert "nicht geantwortet" in r.koppeln_befehl(z.dir, h.adresse, code) and not list(z.dir.glob("koppeln-*"))
+    finally:
+        WARTET = lambda: None
+        del os.environ["WEB_PORT"]
+    laufen(120)
+    assert z.wert("anmeldung")["hash"] == "haupt" and not z.aktiv
+
+
 def test_admin_passwort():
     h, z = paar()
     (z.dir / "einmal-passwort").write_text("x")

@@ -11,6 +11,11 @@
 # Ein zweiter Lauf repariert: vorhandene Werte in .env (Geheimnisse, IMAGE_TAG, NETZ …) bleiben, fehlende kommen
 # dazu, die Compose-Datei wird nur geholt, wenn sie fehlt, ein vorhandenes Passwort bleibt. Updates macht der Agent.
 #
+# Zweiter Server der Redundanz (Befehl aus dem Tab „Redundanz“ des Hauptservers): installiert wie oben und koppelt danach
+# ohne Anmeldung; auf einem schon installierten Server nur Reparaturlauf und Kopplung. Ersetzt dessen Einstellungen.
+#
+#   curl -fsSL …/installation/install.sh | sudo bash -s -- --hauptserver <IP:Port> --code <Kopplungscode>
+#
 # Standort-Proxy (zweiter Standort, Entwurf docs/superpowers/specs/2026-12-16-standort-proxy-design.md, §6.1):
 #
 #   curl -fsSL …/installation/install.sh | sudo bash -s -- --standort <Code> --zentrale https://<SIP_GW_NAME>
@@ -87,6 +92,27 @@ case "${SPRACHE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in
     de | de[_.@-]* | DE) SPRACHE=de ;;
     *) SPRACHE=en ;;
 esac
+
+# Zweiter Server der Redundanz: --hauptserver und --code herausnehmen, sonst eine normale Installation
+HAUPTSERVER="" KOPPEL_CODE=""
+_rest=()
+for _arg in "$@"; do [ "$_arg" != --hauptserver ] || HAUPTSERVER=-; done
+if [ -n "$HAUPTSERVER" ]; then
+    HAUPTSERVER=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --hauptserver) HAUPTSERVER=${2:-}; shift; [ $# = 0 ] || shift ;;
+            --code) KOPPEL_CODE=${2:-}; shift; [ $# = 0 ] || shift ;;
+            *) _rest+=("$1"); shift ;;
+        esac
+    done
+    set -- ${_rest[@]+"${_rest[@]}"}
+    if { [ $# != 0 ] && [ "$1" != --nur ]; } || [ -z "$HAUPTSERVER" ] || [ -z "$KOPPEL_CODE" ]; then
+        if [ "$SPRACHE" = en ]; then echo "ERROR: Usage: install.sh --hauptserver <address of the main server> --code <pairing code>" >&2
+        else echo "FEHLER: Aufruf: install.sh --hauptserver <Adresse des Hauptservers> --code <Kopplungscode>" >&2; fi
+        exit 1
+    fi
+fi
 
 STANDORT_MODUS=0
 RAND_MODUS=0                  # Rand-Proxy (R1): wie ein Standort mit „Zentrale verbindet“, eigener Stack telrise-rand
@@ -728,6 +754,23 @@ sprache_hinweis() {
     meldung "English: append --sprache en (curl … | sudo bash -s -- … --sprache en)" "Deutsch: --sprache de anhängen (curl … | sudo bash -s -- … --sprache de)"
 }
 
+# Zweiter Server: koppelt die laufende Anlage mit dem Hauptserver, ohne Anmeldung in der Oberfläche (redundanz.py --koppeln).
+# Der Code geht über stdin, nicht in die Befehlszeile von docker.
+zweitserver_koppeln() {
+    local aus rc=0
+    meldung "Kopple mit dem Hauptserver $1 …" "Pairing with the main server $1 …"
+    aus=$(printf '%s\n%s\n' "$1" "$KOPPEL_CODE" | docker compose -p "$PROJEKT" --project-directory "$TELRISE_ZIEL" \
+        -f "$TELRISE_ZIEL/docker-compose.yml" exec -T web python redundanz.py --koppeln "$SPRACHE") || rc=$?
+    if [ "$rc" = 0 ] && [ "$aus" = gekoppelt ]; then
+        meldung "Gekoppelt. Dieser Server übernimmt jetzt alle Einstellungen des Hauptservers, das dauert ein bis zwei Minuten." "Paired. This server is now taking over all settings of the main server, which takes one to two minutes."
+        meldung "  Danach gilt hier das Admin-Passwort des Hauptservers." "  After that, the admin password of the main server applies here."
+        return 0
+    fi
+    [ -n "$aus" ] || aus=$(w "Diese Version von Telrise kann das noch nicht. Bitte erst aktualisieren (Karte „Dienste und Updates“)." \
+        "This version of Telrise does not support this yet. Please update it first (“Services and updates” card).")
+    fehler "Nicht gekoppelt: $aus" "Not paired: $aus"
+}
+
 main() {
     protokoll_starten
     sprache_hinweis
@@ -812,6 +855,7 @@ main() {
     meldung "  TCP 5060 und 5061 (SIP über TCP und TLS) und UDP 5067 (SIP über UDP, am Router UDP 5060 → 5067)." "  TCP 5060 and 5061 (SIP over TCP and TLS) and UDP 5067 (SIP over UDP, on the router UDP 5060 → 5067)."
     meldung "  Protokoll dieser Installation: $TELRISE_LOG (enthält das Einmal-Passwort)." "  Log of this installation: $TELRISE_LOG (contains the one-time password)."
     meldung "  Bitte nach dem ersten Anmelden löschen: rm $TELRISE_LOG" "  Please delete it after signing in for the first time: rm $TELRISE_LOG"
+    [ -z "$HAUPTSERVER" ] || zweitserver_koppeln "$HAUPTSERVER"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1432,7 +1476,7 @@ standort_main() {
 
 NUR_ERLAUBT=(pruefe_system pruefe_ressourcen pruefe_ports waehle_version schreibe_env einmal_passwort freies_netz
              host_ip env_wert version_schreiben compose_holen traefik_holen einmal_passwort_ablegen docker_installieren hilfsprogramme
-             wg_schluessel standort_compose_adresse standort_koppeln vorlaeufiger_schluessel rand_traefik_holen)
+             zweitserver_koppeln wg_schluessel standort_compose_adresse standort_koppeln vorlaeufiger_schluessel rand_traefik_holen)
 
 if [ "${1:-}" = --nur ]; then
     f=${2:-}

@@ -1197,6 +1197,31 @@ check(r.returncode == 0 and "in Portainer löschen" in aus and "rm telrise-rand-
 r, aus, dlog, alt_ziel = alt_lauf("eigener", None, alte=f"telrise-rand-kamailio|{TMP / 'rand-alt-eigener'}")
 check(r.returncode == 0 and "Alten Proxy" not in aus, f"--rand: der eigene Stack gilt nicht als alter Proxy ({aus[-400:]})")
 
+# --- Zweiter Server der Redundanz ------------------------------------------------------------------------------
+attrappe("docker", 'echo "$*" >>"$DOCKER_LOG"\ncat >"$STDIN_LOG"\nprintf "%s" "$KOPPEL_AUS"\nexit "$KOPPEL_RC"\n')
+RCODE = "-abcDEF_geheim"                       # darf mit - beginnen
+
+
+def zweit(aus, rc):
+    log, ein = TMP / "zweit-docker.log", TMP / "zweit-stdin"
+    log.write_text("")
+    r = lauf("zweitserver_koppeln", "192.168.10.5:8080", "--hauptserver", "192.168.10.5:8080", "--code", RCODE,
+             DOCKER_LOG=log, STDIN_LOG=ein, KOPPEL_AUS=aus, KOPPEL_RC=rc)
+    return r, log.read_text(), ein.read_text()
+
+
+r, dlog, ein = zweit("gekoppelt", 0)
+check(r.returncode == 0 and "Gekoppelt." in r.stderr and ein == f"192.168.10.5:8080\n{RCODE}\n", f"--hauptserver: gekoppelt ({r.stderr})")
+check("exec -T web python redundanz.py --koppeln de" in dlog and RCODE not in dlog + r.stderr, "--hauptserver: Code nur über stdin")
+r, _, _ = zweit("Der Kopplungscode ist unvollständig.", 1)
+check(r.returncode != 0 and "Nicht gekoppelt: Der Kopplungscode ist" in r.stderr, "--hauptserver: Grund von Telrise")
+r, _, _ = zweit("", 0)
+check(r.returncode != 0 and "erst aktualisieren" in r.stderr, "--hauptserver: ältere Version kennt es nicht")
+for args in (["--hauptserver", "192.168.10.5"], ["--hauptserver", "192.168.10.5", "--code", "x", "--standort"]):
+    r = subprocess.run(["bash", str(SKRIPT), *args], capture_output=True, text=True, timeout=60,
+                       env={"PATH": f"{ATTRAPPEN}:/usr/bin:/bin", "TELRISE_ZIEL": str(TMP / "ziel"), "TELRISE_SPRACHE": "de"})
+    check(r.returncode != 0 and "Aufruf: install.sh --hauptserver" in r.stderr, f"--hauptserver: unvollständig {args}")
+
 # --- Sprache --------------------------------------------------------------------------------------------------
 quelltext = SKRIPT.read_text(encoding="utf-8")
 ohne = [z.strip()[:90] for z in quelltext.splitlines()
