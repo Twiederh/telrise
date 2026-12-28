@@ -10,6 +10,8 @@ Gewählt wird in der Kopfzeile (Cookie `telrise_sprache`), sonst gilt die Sprach
 
 ## Neue Sprache
 
+Ohne Änderung an Telrise geht es als Sprachpaket, siehe [Plugins und Sprachpakete](../../docs/plugins.md). Soll die Sprache fest zu Telrise gehören:
+
 Beispiel Französisch:
 
 1. `python3 tools/sprachen/auslesen.py fr > fr-neu.json` schreibt alle Texte als `{"deutsch": ""}`. Als Vorlage hilft auch `static/sprachen/en.json`.

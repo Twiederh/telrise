@@ -18,7 +18,7 @@ import cisco_geraete
 import cisco_web
 from cisco_web import AppError
 
-ARTEN = ("leitung", "blf", "blf_holen", "kurzwahl", "tuer", "leer")   # tuer: Tür öffnen (tuer.py), ohne Nummer
+ARTEN = ("leitung", "blf", "blf_holen", "kurzwahl", "tuer", "leer")   # tuer: Tür öffnen (plugins/tuer), ohne Nummer
 MAX_LEITUNGEN = 5
 
 

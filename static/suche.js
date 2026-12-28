@@ -45,7 +45,8 @@
     ["KI-Empfang und KI-Assistent", "ki-card", "assistent sprachassistent openai gemini empfang türklingel nacht begrüßung"],
     ["Wartemusik und Musik beim Halten", "queue-card", "moh halten musik hochladen", "Wartemusik"],
     ["Warteschlangen", "queue-card", "queue hotline agenten verteilung mitglieder"],
-    ["Türöffner (Home Assistant)", "tuer-card", "tür öffnen türklingel klingel haustür schloss bold grandstream kamera softkey besucher freigeben *5", "Türöffner"],
+    ["Plugins", "plugins-card", "plugin erweiterung zusatz hochladen installieren zip türöffner haustür", "Plugins"],
+    ["Sprachpakete", "plugins-card", "sprache übersetzung language französisch hochladen installieren", "Sprachpakete"],
     ["Rufumleitung", "umleitung-card", "weiterleitung umleiten besetzt nichtmelden sofort"],
     ["Assistenz (Chef und Sekretariat)", "assistenz-card", "sekretärin sekretariat vorzimmer chef vertretung durchstellen durchbrechen ki-assistent"],
     ["Wahlberechtigung", "umleitung-card", "rechte sperren ausland darf wählen anrufe verbieten"],
@@ -133,6 +134,8 @@
     const T = window.T || (s => s);        // andere Sprache (i18n.js): Titel übersetzt, gefunden wird auch das deutsche Wort
     const liste = VERZEICHNIS.map(([titel, karte, worte, ziel]) => ({ titel: T(titel), karte, ziel: T(ziel || titel),
       worte: `${worte} ${titel} ${T(worte)}` }));
+    for (const k of document.querySelectorAll("section.card[data-suche]"))      // Tabs der Plugins (plugins.py, suche in plugin.json)
+      liste.push({ titel: T(k.dataset.titel), karte: k.id, worte: `${k.dataset.suche} ${k.dataset.titel}`, ziel: T(tab(k.id).dataset.label) });
     const da = new Set(liste.flatMap(e => [e.karte + norm(e.titel), e.karte + norm(e.ziel)]));
     for (const el of document.querySelectorAll("section.tab-panel section.card :is(h2,h3,label,summary,legend)")) {
       const t = text(el), karte = el.closest("section.card").id, k = karte + norm(t);

@@ -1,6 +1,6 @@
-"""Türöffner über Home Assistant (nur ANLAGE=asterisk): Wer gerade mit einer Türklingel spricht, gibt am Telefon die Tür frei.
+"""Plugin Türöffner über Home Assistant (nur ANLAGE=asterisk, Schnittstelle siehe docs/plugins.md): Wer gerade mit einer Türklingel spricht, gibt am Telefon die Tür frei.
 
-Dokument `tuer`: tueren = [{id, nummer, name, entitaet, code, seite, bild_url, bild_user, bild_kennwort}], `nummer` = Anschluss der
+Dokument `tuer` (hieß schon so, bevor es Plugins gab): tueren = [{id, nummer, name, entitaet, code, seite, bild_url, bild_user, bild_kennwort}], `nummer` = Anschluss der
 Türklingel. Adresse und Token von Home Assistant stehen im Dokument des KI-Empfangs und gelten für beides.
 
 Drei Wege, alle nur im laufenden Gespräch mit der Tür (`Gespraeche`, aus dem AMI-Strom: beide Kanäle in einer Bridge, der Kanal
@@ -15,24 +15,20 @@ from __future__ import annotations
 import base64
 import io
 import ipaddress
-import re
 import threading
 import time
 import uuid
 from collections import deque
-from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
-from flask import Response, abort, jsonify, request, send_file
+from flask import Response, abort, jsonify, request
 
 import ki_einstellung
 import servername
 import sprachen
 from sprachen import am_telefon as AT
 
-BASE = Path(__file__).resolve().parent
-DOK = "tuer"
 CODE = "*5"                              # steht auch in asterisk/etc-anlage/features.conf
 SEITEN = ("ohne_video", "alle", "nie")
 MIT_VIDEO = ("8845", "8865")             # zeigen das Video der Türklingel selbst, die Seite würde es verdecken
@@ -48,16 +44,6 @@ VERLOREN = "TelriseVerbindungVerloren"
 
 class TuerFehler(ValueError):
     pass
-
-
-def dokument(db) -> list[dict]:
-    d = db.get(DOK, {})
-    return d.get("tueren", []) if isinstance(d, dict) else []
-
-
-def mit_code(db) -> list[str]:
-    """Anschlüsse der Türklingeln, bei denen *5 gilt (für den Wählplan)"""
-    return [t["nummer"] for t in dokument(db) if t.get("code")]
 
 
 # ---------- Home Assistant ----------
@@ -137,8 +123,8 @@ def bild_png(daten: bytes) -> bytes:
 class Gespraeche:
     """Wer gerade mit welcher Türklingel verbunden ist"""
 
-    def __init__(self, ami, tueren, geraet_nummer, neu=lambda tuer, uid, kanal: None, ende=lambda uid: None, code=lambda uid: None):
-        self.ami, self.tueren, self.geraet_nummer = ami, tueren, geraet_nummer
+    def __init__(self, variable, tueren, geraet_nummer, neu=lambda tuer, uid, kanal: None, ende=lambda uid: None, code=lambda uid: None):
+        self.variable, self.tueren, self.geraet_nummer = variable, tueren, geraet_nummer
         self.neu, self.ende, self.code = neu, ende, code       # laufen im eigenen Faden
         self.lock = threading.RLock()
         self.nummer: dict[str, str] = {}                 # Uniqueid -> Anschluss (UserEvent AnlageNr)
@@ -196,9 +182,9 @@ class Gespraeche:
     def _nr(self, uid: str, kanal: str) -> str:
         """Anschluss des Kanals. Unbekannt nach einem Neustart von telrise oder dem Übernehmen (Replaces, ohne Wählplan)"""
         if uid not in self.nummer:
-            if self.ami.getvar(kanal, "ADRESSE") or self.ami.getvar(kanal, "JITSI"):
+            if self.variable(kanal, "ADRESSE") or self.variable(kanal, "JITSI"):
                 return ""                                # Anrufer von draußen ohne Leitung
-            nr = self.ami.getvar(kanal, "ANLAGE_NR") or self.geraet_nummer(self.ami.getvar(kanal, "PJSIP_HEADER(read,X-Telrise-Geraet)"))
+            nr = self.variable(kanal, "ANLAGE_NR") or self.geraet_nummer(self.variable(kanal, "PJSIP_HEADER(read,X-Telrise-Geraet)"))
             with self.lock:
                 if nr and uid in self.bridge:
                     self.nummer[uid] = nr
@@ -220,10 +206,10 @@ class Gespraeche:
 # ---------- Türöffner ----------
 
 class Tueroeffner:
-    def __init__(self, app, an):
-        self.app, self.an, self.db = app, an, an.db
+    def __init__(self, p):
+        self.p, self.app, self.an, self.db = p, p.app, p.an, p.an.db
         self.lock = threading.RLock()
-        self.gespraeche: Gespraeche | None = None
+        self.gespraeche = Gespraeche(p.variable, self.tueren, self.geraet_nummer, neu=self.seite_zeigen, ende=self.seite_weg, code=self.per_code)
         self.stand: dict[str, dict] = {}                 # Tür -> {"zustand": laeuft|frei|fehler, "text", "zeit"}
         self.letzte: deque = deque(maxlen=20)
         self.seiten: dict[str, str] = {}                 # Uniqueid -> Adresse des Telefons mit offener Seite
@@ -233,7 +219,17 @@ class Tueroeffner:
     # Einstellung
 
     def tueren(self) -> list[dict]:
-        return dokument(self.db)
+        t = self.p.lesen().get("tueren", [])
+        return t if isinstance(t, list) else []
+
+    def mit_code(self) -> list[str]:
+        """Anschlüsse der Türklingeln, bei denen *5 gilt (für den Wählplan)"""
+        return [t["nummer"] for t in self.tueren() if t.get("code")]
+
+    def geraet_nummer(self, geraet: str) -> str:
+        klein = (geraet or "").lower()
+        return next((str(g.get("number") or "") for n, g in self.app.config["PHONEAPP_MOBILE"]["mobiles"]().items() if n.lower() == klein), "") \
+            if klein else ""
 
     def ha(self) -> tuple[str, str] | None:
         return self.app.config["KI"].ha()
@@ -271,7 +267,7 @@ class Tueroeffner:
                  "bild_url": url, "bild_user": str(t.get("bild_user") or "").strip()[:100]}
             pw, vorher = str(t.get("bild_kennwort_neu") or ""), alt.get(e["id"], {})
             if pw:
-                e["bild_kennwort"] = base64.b64encode(self.an.geheim.zu(pw[:200])).decode()
+                e["bild_kennwort"] = self.p.verschluesseln(pw[:200])
             elif vorher.get("bild_kennwort") and url and urlparse(vorher["bild_url"]).hostname == u.hostname:
                 e["bild_kennwort"] = vorher["bild_kennwort"]     # nie an einen anderen Host schicken
             neu.append(e)
@@ -291,9 +287,9 @@ class Tueroeffner:
                 k["ha_token"] = base64.b64encode(self.an.geheim.zu(token)).decode()
             if k != vorher:
                 self.db.put(ki_einstellung.DOK, k)
-        self.db.put(DOK, {"tueren": neu})
+        self.p.schreiben({"tueren": neu})
         self.bilder.clear()
-        self.an.schreiben()                              # *5 steht im Wählplan
+        self.p.neu_schreiben()                           # *5 steht im Wählplan
 
     # Öffnen
 
@@ -336,9 +332,9 @@ class Tueroeffner:
         with self.bildlock.setdefault(tuer["id"], threading.Lock()):       # mehrere Telefone: nur ein Abruf
             t, png = self.bilder.get(tuer["id"], (0.0, b""))
             if time.monotonic() - t > 1 or not png:
-                pw = self.an.geheim.auf(base64.b64decode(tuer["bild_kennwort"])) if tuer.get("bild_kennwort") else ""
+                pw = self.p.entschluesseln(tuer.get("bild_kennwort", ""))
                 try:
-                    png = bild_png(bild_holen(tuer["bild_url"], tuer.get("bild_user", ""), pw or ""))
+                    png = bild_png(bild_holen(tuer["bild_url"], tuer.get("bild_user", ""), pw))
                 except requests.RequestException:
                     raise TuerFehler("Die Kamera ist nicht erreichbar.") from None
                 self.bilder[tuer["id"]] = (time.monotonic(), png)
@@ -358,9 +354,9 @@ class Tueroeffner:
 
     def _geraet(self, kanal: str) -> str:
         """Gerät der Person: Anrufer aus dem Wählplan, sonst das annehmende Gerät (meldet Kamailio kurz nach dem Abheben)"""
-        ami, abos = self.gespraeche.ami, self.app.config.get("CISCO_DIALOG")
-        geraet = ami.getvar(kanal, "GERAET")
-        call_id = "" if geraet or abos is None else ami.getvar(kanal, "CHANNEL(pjsip,call-id)")
+        abos = self.app.config.get("CISCO_DIALOG")
+        geraet = self.p.variable(kanal, "GERAET")
+        call_id = "" if geraet or abos is None else self.p.variable(kanal, "CHANNEL(pjsip,call-id)")
         for _ in range(20 if call_id else 0):
             if geraet := abos.angenommen_von.get(call_id, ("",))[0]:
                 break
@@ -393,24 +389,17 @@ class Tueroeffner:
             self._ausfuehren(ip, vvm.EXIT)
 
 
-def register(app, an) -> Tueroeffner:
+def start(p) -> None:
     import vvm
-    o = Tueroeffner(app, an)
-    app.config["TUER"] = o
+    o = Tueroeffner(p)
+    p.ereignis(o.gespraeche.handle)
+    p.waehlplan("tueren", o.mit_code)
 
-    @app.errorhandler(TuerFehler)
-    def tuer_fehler(e):
-        return jsonify(ok=False, error=str(e)), 400
-
-    @app.get("/static/tuer.js")
-    def tuer_js():
-        return send_file(BASE / "static" / "tuer.js", mimetype="text/javascript", max_age=0)
-
-    @app.get("/api/tuer")
+    @p.route("/")
     def tuer_lesen():
         return jsonify(ok=True, **o.lesen())
 
-    @app.put("/api/tuer")
+    @p.route("/", ["PUT"])
     def tuer_schreiben():
         b = request.get_json(force=True, silent=True)
         if not isinstance(b, dict):
@@ -418,7 +407,7 @@ def register(app, an) -> Tueroeffner:
         o.schreiben(b)
         return jsonify(ok=True, **o.lesen())
 
-    @app.get("/api/tuer/entitaeten")
+    @p.route("/entitaeten")
     def tuer_entitaeten():
         ha = o.ha()
         if not ha:
@@ -433,7 +422,7 @@ def register(app, an) -> Tueroeffner:
             ({"id": s["entity_id"], "name": str((s.get("attributes") or {}).get("friendly_name") or "")} for s in liste
              if s["entity_id"].split(".")[0] in DIENST), key=lambda x: (not x["id"].startswith("lock."), x["id"])))
 
-    @app.get("/api/tuer/<tid>/bild")
+    @p.route("/<tid>/bild")
     def tuer_bild_test(tid):
         t = next((t for t in o.tueren() if t["id"] == tid), None) or abort(404)
         return Response(o.bild(t), mimetype="image/png", headers={"Cache-Control": "no-store"})
@@ -442,12 +431,10 @@ def register(app, an) -> Tueroeffner:
 
     def meine() -> list[tuple[dict, str]]:
         """Türen, mit denen eine Nummer dieses Telefons gerade spricht"""
-        nummern = app.config["TELEFON_NUMMERN"](request.remote_addr or "") if o.gespraeche else []
+        nummern = p.telefon_nummern()
         return [(t, nr) for t, nr, _ in o.gespraeche.laufend() if nr in nummern] if nummern else []
 
     def eine(tid: str = ""):
-        if request.environ.get("cme.phone") != "1":
-            abort(404)
         return next(((t, nr) for t, nr in meine() if not tid or t["id"] == tid), None)
 
     def adresse(pfad: str = "") -> str:
@@ -474,11 +461,11 @@ def register(app, an) -> Tueroeffner:
         o.freigeben(x[0], f"{x[1]} (Telefon)")
         return ergebnis(x[0], o.warten(x[0]["id"], 3))
 
-    @app.get(f"{PFAD}/oeffnen")
+    @p.telefonseite("/oeffnen")
     def tuer_taste():                    # Taste am Telefon (Leitungsvorlage), Eintrag unter „Dienste“
         return oeffnen(eine())
 
-    @app.get(f"{PFAD}/<tid>")
+    @p.telefonseite("/<tid>")
     def tuer_seite(tid):
         x = eine(tid)
         if x is None:
@@ -491,7 +478,7 @@ def register(app, an) -> Tueroeffner:
                             f"<LocationY>-1</LocationY><URL>{vvm.escape(adresse(f'/{tid}/bild/{int(time.time() * 10)}.png'))}</URL>"
                             f"{vvm._keys(tasten(t))}</CiscoIPPhoneImageFile>", f"{BILD_ALLE}; url={adresse(f'/{tid}')}")
 
-    @app.get(f"{PFAD}/<tid>/bild/<_zeit>")
+    @p.telefonseite("/<tid>/bild/<_zeit>")
     def tuer_bild(tid, _zeit):
         x = eine(tid) or abort(404)
         try:
@@ -504,11 +491,11 @@ def register(app, an) -> Tueroeffner:
             png = buf.getvalue()
         return Response(png, mimetype="image/png", headers={"Cache-Control": "no-cache"})
 
-    @app.get(f"{PFAD}/<tid>/oeffnen")
+    @p.telefonseite("/<tid>/oeffnen")
     def tuer_oeffnen(tid):
         return oeffnen(eine(tid))
 
-    @app.get(f"{PFAD}/<tid>/stand")
+    @p.telefonseite("/<tid>/stand")
     def tuer_stand(tid):
         x = eine(tid)
         return ergebnis(x[0], o.warten(tid, 3)) if x else kein()
@@ -517,16 +504,4 @@ def register(app, an) -> Tueroeffner:
         x = next(iter(meine()), None)
         return (AT("Tür öffnen: {0}", x[0]["name"]), adresse("/oeffnen"), True) if x else None
 
-    app.config.setdefault("PHONE_MENU", []).insert(0, menue)
-    return o
-
-
-def mithoeren(o: Tueroeffner, ami) -> Gespraeche:
-    """An den gemeinsamen AMI-Strom hängen (anlage_asterisk.Mithoerer)"""
-    def nummer(geraet: str) -> str:
-        klein = (geraet or "").lower()
-        return next((str(g.get("number") or "") for n, g in o.app.config["PHONEAPP_MOBILE"]["mobiles"]().items() if n.lower() == klein), "") \
-            if klein else ""
-
-    o.gespraeche = Gespraeche(ami, o.tueren, nummer, neu=o.seite_zeigen, ende=o.seite_weg, code=o.per_code)
-    return o.gespraeche
+    p.telefonmenue(menue)

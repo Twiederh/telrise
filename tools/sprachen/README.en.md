@@ -11,6 +11,8 @@ language does not exist.
 
 ## Adding a language
 
+Without changing Telrise it works as a language pack, see [Plugins and language packs](../../docs/plugins.en.md). To make the language a fixed part of Telrise:
+
 French, for example:
 
 1. `python3 tools/sprachen/auslesen.py fr > fr-neu.json` writes all texts as `{"German": ""}`. `static/sprachen/en.json` helps as a reference.

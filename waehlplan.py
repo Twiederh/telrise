@@ -67,7 +67,7 @@ class Daten:
     adhoc: bool = True              # Modul Konferenzräume: *3 (Konferenz aus gehaltenen Gesprächen)
     sperre: dict = field(default_factory=dict)          # Anrufsperre (anrufsperre.py): liste, frei, zeit {wert: bis}; leer = nichts gesperrt
     ki_vorher: dict = field(default_factory=dict)       # anrufsperre.py: anonym, fern, nah (Muster, die direkt klingeln); leer = aus
-    tueren: list = field(default_factory=list)          # Anschlüsse der Türklingeln, bei denen *5 die Tür freigibt (tuer.py)
+    tueren: list = field(default_factory=list)          # Anschlüsse der Türklingeln, bei denen *5 die Tür freigibt (plugins/tuer)
     vm_stimme: str = ""             # Sprache des Kanals für die Stimme der Voicemail (vm_ansagen.py, z. B. de_sulafat), leer = Ansagen wie bisher
     passiv: bool = False            # Redundanz (redundanz.py): Der andere Server meldet die Leitungen an
 

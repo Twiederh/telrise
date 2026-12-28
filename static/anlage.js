@@ -43,7 +43,7 @@ async function api(path, opts = {}) {
   window.tabZeigen = (id) => { weg.delete(id); knopf(id).hidden = false; show(); };
   const frei = (x) => !weg.has(x.id);
   // alte Tabs: Fax und KI-Empfang stehen jetzt unter „Zusätzliche Leistungsmerkmale“, Softphone unter Einstellungen
-  const ALT = { "#fax": "#merkmale", "#ki": "#merkmale", "#softphone": "#einstellungen" };
+  const ALT = { "#fax": "#merkmale", "#ki": "#merkmale", "#softphone": "#einstellungen", "#tuer": "#plugin-tuer" };
   const umleiten = () => { if (ALT[location.hash]) history.replaceState(null, "", ALT[location.hash]); };
   umleiten();
   addEventListener("hashchange", umleiten);

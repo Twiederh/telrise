@@ -745,5 +745,8 @@
 "Folgeanfrage ohne bekanntes Gespräch abgelehnt: {0} von {1}": "In-dialog request without a known call rejected: {0} from {1}",
 "sharedline: Nachricht nicht verarbeitet: {0}": "sharedline: message not processed: {0}",
 "Auftrag {0} fehlgeschlagen: {1}": "Job {0} failed: {1}",
-"Agent: verworfen.json nicht geschrieben: {0}": "Agent: verworfen.json not written: {0}"
+"Agent: verworfen.json nicht geschrieben: {0}": "Agent: verworfen.json not written: {0}",
+"Plugin {0} läuft": "Plugin {0} is running",
+"Plugin {0} ausgeschaltet": "Plugin {0} turned off",
+"Plugin {0}: Fehler ({1})": "Plugin {0}: error ({1})"
 }

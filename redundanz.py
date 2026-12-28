@@ -75,7 +75,7 @@ LOKAL = ("telrise-acme", "telrise-sharedline-apps", "anmeldung-ad-stand", "anruf
 DB_FREI = (*LOKAL, "anmeldung", "telrise-users", "module")
 # Schreibende Anfragen, die nur diesen Server betreffen oder nichts ändern
 FREI = re.compile(r"/api/(redundanz|dienste|umgebung|acme|sip-trace|auth|voicemail/messages|recording/(files|active)"
-                  r"|vmapps/fax/(files|sent)|cisco/neustart)(/.*)?|/api/.*/(pruefen|test)")
+                  r"|vmapps/fax/(files|sent)|cisco/neustart|plugins/datei)(/.*)?|/api/.*/(pruefen|test)")
 FREI_NICHT = ("/api/auth/passwort", "/api/dienste/wartung")      # Zeitplan gilt für beide Server
 APPS_GESPERRT = re.compile(r"/client/v1/(praesenz/.*|umleitung|standort/koppeln|fax/send)")
 # Reservieren aus Apple-Kalender und Outlook: Beide kennen nur eine Adresse, meist die des Hauptservers. In Bereitschaft geht die Anfrage

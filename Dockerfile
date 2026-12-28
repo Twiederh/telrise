@@ -47,6 +47,7 @@ COPY --from=docker:27.5.1-cli /usr/local/libexec/docker/cli-plugins/docker-compo
 RUN docker --version && docker compose version
 COPY *.py ./
 COPY static ./static
+COPY plugins ./plugins
 COPY jigasi_g722 ./jigasi_g722
 # Cisco-Telefone: Vorlagen der Telefondateien und deutsche Töne (cisco_geraete.py)
 COPY cisco ./cisco

@@ -307,7 +307,7 @@ BLF = ("<line button=\"{{INDEX}}\">\n<featureID>21</featureID>\n<featureLabel>{{
        "<contact>{{NUMMER}}</contact>\n</line>")
 
 TUER = ("<line button=\"{{INDEX}}\">\n<featureID>20</featureID>\n<featureLabel>Tür öffnen</featureLabel>\n"
-        "<serviceURI>http://{{HOST}}:6970/ipphone/tuer/oeffnen</serviceURI>\n</line>")      # Dienst-Taste (tuer.py)
+        "<serviceURI>http://{{HOST}}:6970/ipphone/tuer/oeffnen</serviceURI>\n</line>")      # Dienst-Taste (plugins/tuer)
 
 
 def freie_tasten(tasten):

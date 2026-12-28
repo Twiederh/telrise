@@ -39,7 +39,10 @@ def sprache() -> dict:
     """Übersetzungen der Mail in der Sprache der Anlage (Datei im Ordner von telrise, schreibt telrise); leer = Deutsch"""
     try:
         s = SPRACHDATEI.read_text(encoding="utf-8").strip()
-        return json.loads((SPRACHEN / f"{s}.json").read_text(encoding="utf-8")) if re.fullmatch(r"[a-z]{2}", s) and s != "de" else {}
+        if s == "de" or not re.fullmatch(r"[a-z]{2}", s):
+            return {}
+        p = SPRACHEN / f"{s}.json"          # sonst aus einem Sprachpaket (telrise, plugins.py)
+        return json.loads((p if p.exists() else SPRACHDATEI.with_name("sprachen") / "asterisk" / p.name).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 

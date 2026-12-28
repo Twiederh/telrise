@@ -1,7 +1,7 @@
 """Sprachen der Weboberfläche: static/i18n.js und die Wörterbücher static/sprachen/<kürzel>.json.
 
 Der Quelltext ist deutsch. Eine neue Sprache ist nur eine neue Datei dort ("@name": Name in der Auswahl, "@locale" für Datum
-und Uhrzeit, dann deutscher Text → Übersetzung). Ausgeliefert unter /login/, weil /static/ erst nach der Anmeldung geht.
+und Uhrzeit, dann deutscher Text → Übersetzung) oder ein Sprachpaket (plugins.py, zusatz_setzen()). Ausgeliefert unter /login/, weil /static/ erst nach der Anmeldung geht.
 
 Texte, die nicht über den Browser laufen:
   text(sprache, "… {0}", wert)    ein Text in einer bestimmten Sprache (Mitteilungen der Apps)
@@ -15,6 +15,7 @@ import json
 import re
 import threading
 import time
+import zlib
 from functools import lru_cache
 from pathlib import Path
 
@@ -22,6 +23,29 @@ from flask import Response, abort, current_app, g, has_request_context, jsonify,
 
 STATIC = Path(__file__).resolve().parent / "static"
 ORDNER = STATIC / "sprachen"
+
+# Aus plugins.py: pakete = {kürzel: Ordner eines Sprachpakets}, woerter = Ordner sprachen/ der laufenden Plugins
+_zusatz: dict = {"pakete": {}, "woerter": []}
+
+
+def zusatz_setzen(pakete: dict, woerter: list) -> None:
+    _zusatz.update(pakete=dict(pakete), woerter=list(woerter))
+
+
+def _quellen(sprache: str, ordner: Path) -> tuple:
+    """((datei, stand), …): eigenes Wörterbuch, Sprachpaket, Plugins; bei gleichem Text gilt das erste"""
+    dateien = [ordner / f"{sprache}.json"]
+    if sprache in _zusatz["pakete"] and ordner in PAKET_DATEI:
+        dateien.append(_zusatz["pakete"][sprache] / PAKET_DATEI[ordner])
+    if ordner == ORDNER:
+        dateien += [o / f"{sprache}.json" for o in _zusatz["woerter"]]
+    aus = []
+    for p in dateien:
+        try:
+            aus.append((str(p), p.stat().st_mtime))
+        except OSError:
+            continue
+    return tuple(aus)
 
 
 def verfuegbar(ordner: Path = ORDNER) -> tuple:
@@ -36,24 +60,35 @@ def verfuegbar(ordner: Path = ORDNER) -> tuple:
             continue            # kaputte Datei: Sprache fehlt in der Auswahl
         s = p.stat()
         stand = max(stand, int(s.st_mtime)) + s.st_size
+    if ordner == ORDNER and (_zusatz["pakete"] or _zusatz["woerter"]):
+        for k in sorted(_zusatz["pakete"]):
+            namen.setdefault(k, _roh(_quellen(k, ordner)).get("@name") or k)
+        stand += zlib.crc32(repr([_quellen(k, ordner) for k in namen]).encode())
     return namen, stand
 
 
 @lru_cache(maxsize=16)
-def _lesen(datei: str, _stand: float) -> dict:
-    buch = json.loads(Path(datei).read_text(encoding="utf-8"))
-    return {k: v for k, v in buch.items() if isinstance(v, str) and not k.startswith("@")}
+def _roh(quellen: tuple) -> dict:
+    """Wörterbücher zusammengelegt, samt @name und @locale; Leeres fehlt, eine kaputte Datei zählt nicht"""
+    aus: dict = {}
+    for datei, _stand in reversed(quellen):
+        try:
+            aus.update({k: v for k, v in json.loads(Path(datei).read_text(encoding="utf-8")).items() if isinstance(v, str) and v})
+        except (OSError, ValueError, AttributeError):
+            continue
+    return aus
+
+
+@lru_cache(maxsize=16)
+def _lesen(quellen: tuple) -> dict:
+    return {k: v for k, v in _roh(quellen).items() if not k.startswith("@")}
 
 
 def buch(sprache: str, ordner: Path = ORDNER) -> dict:
     """Wörterbuch; leer für Deutsch, unbekannte Sprachen und kaputte Dateien"""
     if not sprache or sprache == "de" or not re.fullmatch(r"[a-z]{2}", sprache):
         return {}
-    p = ordner / f"{sprache}.json"
-    try:
-        return _lesen(str(p), p.stat().st_mtime)
-    except (OSError, ValueError, AttributeError):
-        return {}
+    return _lesen(_quellen(sprache, ordner))
 
 
 def _fuellen(vorlage: str, werte) -> str:
@@ -70,10 +105,10 @@ def text(sprache: str, deutsch: str, *werte) -> str:
 
 
 @lru_cache(maxsize=16)
-def _muster(datei: str, stand: float) -> list:
+def _muster(quellen: tuple) -> list:
     """[(längstes festes Stück, Ausdruck, Nummern der Werte, Übersetzung, feste Buchstaben)], das genaueste zuerst"""
     aus = []
-    for de, neu in _lesen(datei, stand).items():
+    for de, neu in _lesen(quellen).items():
         teile = re.split(r"\{(\d+)\}", de)
         fest = teile[::2]
         if len(teile) == 1 or sum(len(re.findall(r"[^\W\d_]", t)) for t in fest) < 4:
@@ -84,29 +119,29 @@ def _muster(datei: str, stand: float) -> list:
     return [x[1:] for x in sorted(aus, key=lambda x: -x[0])]
 
 
-def _zeile(datei: str, stand: float, z: str, buchstaben: int = 4) -> str | None:
+def _zeile(quellen: tuple, z: str, buchstaben: int = 4) -> str | None:
     """Übersetzung einer Zeile oder None; Muster nur mit so vielen festen Buchstaben (sonst trifft „{0} Zeilen“ fremde Sätze)"""
-    genau = _lesen(datei, stand).get(z)
+    genau = _lesen(quellen).get(z)
     if genau:
         return genau
-    for stueck, ausdruck, nummern, neu, fest in _muster(datei, stand):
+    for stueck, ausdruck, nummern, neu, fest in _muster(quellen):
         if fest >= buchstaben and stueck in z and (m := ausdruck.fullmatch(z)):
             werte = [""] * (max(nummern) + 1)
             for nr, w in zip(nummern, m.groups()):
-                werte[nr] = _lesen(datei, stand).get(w, w)      # „eingehend“ als Wert
+                werte[nr] = _lesen(quellen).get(w, w)      # „eingehend“ als Wert
             return _fuellen(neu, werte)
     return None
 
 
 @lru_cache(maxsize=4096)
-def _satz(datei: str, stand: float, z: str) -> str:
+def _satz(quellen: tuple, z: str) -> str:
     kern = z.strip()
     if not re.search(r"[^\W\d_]{2}", kern):
         return z
-    neu = _zeile(datei, stand, kern, 10)
+    neu = _zeile(quellen, kern, 10)
     if neu is None:             # mehrere Sätze in einer Zeile: jeden für sich
         teile = re.split(r"(?<=[.!?]) (?=[A-ZÄÖÜ])", kern)
-        neu = " ".join(_zeile(datei, stand, t, 10) or t for t in teile) if len(teile) > 1 else kern
+        neu = " ".join(_zeile(quellen, t, 10) or t for t in teile) if len(teile) > 1 else kern
     return z.replace(kern, neu, 1)
 
 
@@ -114,14 +149,14 @@ def satz(sprache: str, fertig: str, ordner: Path = ORDNER) -> str:
     """Fertiger deutscher Text, Zeile für Zeile übersetzt; was das Wörterbuch nicht kennt, bleibt stehen"""
     if not buch(sprache, ordner):
         return fertig
-    p = ordner / f"{sprache}.json"
-    stand = p.stat().st_mtime
-    return "\n".join(_satz(str(p), stand, z) for z in fertig.split("\n"))
+    quellen = _quellen(sprache, ordner)
+    return "\n".join(_satz(quellen, z) for z in fertig.split("\n"))
 
 
 # ---------------------------------------------------------------- Protokolle der Container (Anzeige in der Oberfläche)
 
 PROTOKOLLE = STATIC / "protokolle"
+PAKET_DATEI = {ORDNER: "oberflaeche.json", PROTOKOLLE: "protokolle.json"}
 # Zeit und Name vorn: Docker-Compose („web-1  | “), Python-Logging, Kamailio („ 5(27) INFO: <script>: “)
 _VORSPANN = re.compile(r"^(?:[\w.-]+\s*\| )?(?:\[?\d{4}-\d\d-\d\d[T ][\d:.,]+\S*\s+)?(?:\[?(?:DEBUG|INFO|WARNING|ERROR|CRITICAL)\]?:?\s+)?"
                        r"(?:\s*\d+\(\d+\) [A-Z]+: (?:\{[^}]*\} )?(?:<\w+>: )?)?")
@@ -132,14 +167,13 @@ def protokoll(sprache: str, roh: str) -> str:
     b = buch(sprache, PROTOKOLLE)
     if not b:
         return roh
-    p = PROTOKOLLE / f"{sprache}.json"
-    datei, stand = str(p), p.stat().st_mtime
+    quellen = _quellen(sprache, PROTOKOLLE)
 
     def eine(z: str) -> str:
         vorn = _VORSPANN.match(z)[0]
         rest = z[len(vorn):]
-        neu = _zeile(datei, stand, rest)
-        if neu is None and (m := re.match(r"[\w.-]+: ", rest)) and (t := _zeile(datei, stand, rest[m.end():])):
+        neu = _zeile(quellen, rest)
+        if neu is None and (m := re.match(r"[\w.-]+: ", rest)) and (t := _zeile(quellen, rest[m.end():])):
             neu = m[0] + t          # „kamailio: …“, „recorder: …“
         return vorn + (neu if neu is not None else rest)
     return "\n".join(eine(z) for z in roh.split("\n"))
@@ -239,4 +273,9 @@ def register(app):
     def sprachdatei(datei):
         if not re.fullmatch(r"[a-z]{2}\.json", datei):
             abort(404)
-        return send_from_directory(ORDNER, datei, mimetype="application/json", max_age=86400)
+        quellen = _quellen(datei[:2], ORDNER)
+        if not quellen or datei[:2] not in verfuegbar()[0]:
+            abort(404)
+        if len(quellen) == 1 and quellen[0][0] == str(ORDNER / datei):
+            return send_from_directory(ORDNER, datei, mimetype="application/json", max_age=86400)
+        return Response(json.dumps(_roh(quellen), ensure_ascii=False), mimetype="application/json", headers={"Cache-Control": "max-age=86400"})

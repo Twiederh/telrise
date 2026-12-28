@@ -202,7 +202,8 @@ rufe("POST", "/api/anrufsperre/liste", {"wert": "+493023125999", "name": "Werbea
 rufe("POST", "/api/anrufsperre/frei", {"wert": "+493023125902", "name": "Kanzlei Lindner"})
 
 # Türöffner: Türklingel 280 mit Schloss in Home Assistant
-rufe("PUT", "/api/tuer", {"ha_url": "http://homeassistant.local:8123", "ha_token": "demo", "tueren": [
+rufe("PUT", "/api/plugins/tuer", {"an": True})
+rufe("PUT", "/api/plugin/tuer/", {"ha_url": "http://homeassistant.local:8123", "ha_token": "demo", "tueren": [
     {"name": "Haustür", "nummer": "280", "entitaet": "lock.haustuer", "bild_url": "https://192.168.10.90/snapshot/view0.jpg",
      "bild_user": "telrise", "bild_kennwort_neu": "demo", "seite": "ohne_video", "code": True}]})
 

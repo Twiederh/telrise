@@ -795,6 +795,14 @@
   {
    "de": "Zertifikat über einen DNS-Anbieter: Telrise wartet nur noch einmal rund zwei Minuten, egal wie viele Namen das Zertifikat hat. Vorher wartete es bei jedem Namen neu.",
    "en": "Certificate via a DNS provider: Telrise now waits only once for about two minutes, no matter how many names the certificate has. Previously it waited again for every name."
+  },
+  {
+   "de": "Plugins: Funktionen für besondere Fälle lassen sich im Tab Module als ZIP hochladen und ohne Neustart ein- und ausschalten. Eine Vorlage und eine Anleitung für eigene Plugins liegen bei. Der Türöffner ist das erste Plugin; ist schon eine Tür eingerichtet, läuft er nach dem Update weiter.",
+   "en": "Plugins: features for special cases can be uploaded as a ZIP in the Modules tab and turned on and off without a restart. A template and a guide for your own plugins are included. The door opener is the first plugin; if a door is already set up, it keeps running after the update."
+  },
+  {
+   "de": "Sprachpakete: Weitere Sprachen für Oberfläche, Mails, Cisco-Telefone und Protokolle lassen sich im Tab Module hochladen.",
+   "en": "Language packs: further languages for the interface, e-mails, Cisco phones and logs can be uploaded in the Modules tab."
   }
  ]
 }

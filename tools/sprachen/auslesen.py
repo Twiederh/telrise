@@ -17,6 +17,7 @@ from pathlib import Path
 HIER = Path(__file__).resolve().parent
 WURZEL = HIER.parent.parent
 STATIC, ORDNER = WURZEL / "static", WURZEL / "static" / "sprachen"
+PLUGINS = WURZEL / "plugins"                 # nur die mitgelieferten, eigene bringen ihre Wörterbücher mit
 AUSNAHMEN = HIER / "ausnahmen.json"         # Fundstücke, die kein Text sind (Kennungen, Attribute); gilt für alle Sprachen
 # Dienste und Werkzeuge ohne eigene Oberfläche
 OHNE_PY = {"mcp_web.py", "cisco_dienst.py", "sprache_dienst.py", "ki_agent.py", "ki_bruecke.py", "waehlplan.py", "ari.py", "ami.py",
@@ -32,7 +33,7 @@ RAUSCHEN = re.compile(r'^[/#.]\w|^https?://|="|^\s*[\w-]+:\s*[\w#(-]+;?$|var\(--
 
 
 def js_texte() -> dict:
-    dateien = [str(p) for p in sorted([*STATIC.glob("*.js"), *STATIC.glob("*.html")]) if p.name != "i18n.js"]
+    dateien = [str(p) for p in sorted([*STATIC.glob("*.js"), *STATIC.glob("*.html"), *PLUGINS.glob("*/static/*.js")]) if p.name != "i18n.js"]
     aus = subprocess.run(["node", "--expose-internals", str(HIER / "js_texte.js"), *dateien], check=True, capture_output=True, text=True)
     if aus.stderr.strip():
         sys.stderr.write(aus.stderr)
@@ -119,7 +120,7 @@ def py_texte() -> dict:
         for k in ast.iter_child_nodes(n):
             geh(k, name)
 
-    for p in sorted(WURZEL.glob("*.py")):
+    for p in sorted([*WURZEL.glob("*.py"), *PLUGINS.glob("*/*.py")]):
         baum = ast.parse(p.read_text(encoding="utf-8"))
         if p.name not in OHNE_PY:
             geh(baum, p.name)
@@ -134,6 +135,10 @@ def alle() -> dict:
     d = {k: v for k, v in js_texte().items() if not RAUSCHEN.search(k)}
     for k, v in py_texte().items():
         d.setdefault(k, []).extend(v)
+    for p in PLUGINS.glob("*/plugin.json"):
+        m = json.loads(p.read_text(encoding="utf-8"))
+        for k in {m["name"], m.get("tab"), m.get("beschreibung")} - {None, ""}:
+            d.setdefault(k, []).append(f"{p.parent.name}/plugin.json")
     return d
 
 

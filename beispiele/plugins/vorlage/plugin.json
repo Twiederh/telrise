@@ -1,0 +1,13 @@
+{
+  "id": "vorlage",
+  "art": "plugin",
+  "api": 1,
+  "name": "Vorlage",
+  "version": "1.0",
+  "autor": "",
+  "beschreibung": "Zählt die Anrufe je Anschluss und zeigt sie an.",
+  "tab": "Vorlage",
+  "skripte": ["vorlage.js"],
+  "suche": "beispiel zähler anrufe",
+  "nummern": ["anschluesse.*"]
+}

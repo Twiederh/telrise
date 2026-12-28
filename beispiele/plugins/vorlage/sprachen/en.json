@@ -1,0 +1,7 @@
+{
+"Vorlage": "Template",
+"Anrufe": "Calls",
+"Zählt die Anrufe je Anschluss und zeigt sie an.": "Counts the calls per extension and displays them.",
+"Anrufe dieser Anschlüsse seit dem Einschalten.": "Calls of these extensions since the plugin was turned on.",
+"Bitte vorhandene Anschlüsse wählen.": "Please choose existing extensions."
+}

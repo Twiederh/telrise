@@ -26,8 +26,7 @@
     <section class="card" id="ki-card" data-modul="ki"></section></section>
   <section class="tab-panel" id="tab-vmansagen" data-label="Voicemail-Ansagen" data-modul="voicemail"><section class="card" id="vmansagen-card"></section></section>
   <section class="tab-panel" id="tab-warteschlangen" data-label="Wartemusik und Warteschlangen"><section class="card" id="queue-card"></section></section>
-  <section class="tab-panel" id="tab-tuer" data-label="Türöffner"><section class="card" id="tuer-card"></section></section>
-  <section class="tab-panel" id="tab-assistenz" data-label="Assistenz"><section class="card" id="assistenz-card"></section></section>
+<!-- PLUGIN-TABS -->  <section class="tab-panel" id="tab-assistenz" data-label="Assistenz"><section class="card" id="assistenz-card"></section></section>
   <section class="tab-panel" id="tab-umleitung" data-label="Rufumleitung und Rechte"><section class="card" id="umleitung-card"></section></section>
   <section class="tab-panel" id="tab-reservierung" data-label="Reservierungen"><section class="card" id="reservierung-card"></section><section class="card" id="outlook-card" hidden></section></section>
   <section class="tab-panel" id="tab-protokoll" data-label="Protokolle"><section class="card" id="protokoll-card"></section></section>
@@ -42,7 +41,8 @@
   <section class="tab-panel" id="tab-sperren" data-label="Sperren"><section class="card" id="anrufsperre-card"></section><section class="card" id="sperren-card" hidden></section></section>
   <section class="tab-panel" id="tab-redundanz" data-label="Redundanz"><section class="card" id="redundanz-card"></section></section>
   <section class="tab-panel" id="tab-phonebook" data-label="Telefonbuch" data-modul="telefonbuch"><section class="card" id="phonebook-card"></section></section>
-  <section class="tab-panel" id="tab-module" data-label="Module"><section class="card" id="module-card"></section></section>
+  <section class="tab-panel" id="tab-module" data-label="Module"><section class="card" id="module-card"></section>
+    <section class="card" id="plugins-card"></section></section>
   <section class="tab-panel" id="tab-setup" data-label="Einrichtung"><section class="card" id="setup-card"></section></section>
   <section class="tab-panel" id="tab-einstellungen" data-label="Einstellungen"><section class="card" id="standort-card"></section>
     <section class="card" id="domain-card"></section>
@@ -77,7 +77,6 @@
 <script src="/static/mcp.js"></script>
 <script src="/static/anrufsperre.js"></script>
 <script src="/static/vm_ansagen.js"></script>
-<script src="/static/tuer.js"></script>
 <script src="/static/sperren.js"></script>
 <script src="/static/videokonferenz.js"></script>
 <script src="/static/protokoll.js"></script>
@@ -99,7 +98,8 @@
 <script src="/static/jitsi.js"></script>
 <script src="/static/ki.js"></script>
 <script src="/static/module.js"></script>
-<script src="/static/suche.js"></script>
+<script src="/static/plugins.js"></script>
+<!-- PLUGIN-SKRIPTE --><script src="/static/suche.js"></script>
 <script>
 // Tab „Einrichtung“: setup.js erst beim ersten Öffnen laden, sonst fragt jede Seite /api/setup (mit CME lädt index.html es sofort)
 (() => {

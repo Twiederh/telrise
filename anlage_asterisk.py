@@ -40,7 +40,6 @@ import video_ansage
 import vm_ansagen
 import mcp_web
 import sprachen
-import tuer
 import assistenz
 import umleitung
 import umnummerieren
@@ -399,6 +398,7 @@ class AsteriskAnlage:
         self.sounds = self.dir / "sounds"   # Ansagen der Menüs, für Asterisk /etc/asterisk/telrise/sounds
         self.sprache = menue.Sprache(self.dir / "tts-voices", self._gemini_schluessel)
         self.redundanz = None              # register(): redundanz.Redundanz
+        self.plugins = None                # register(): plugins.Plugins
         self.ami = None if demo else ami_verbindung()
         self.demo = demo
         self.abgelehnt: dict[int, float] = {}   # Leitung -> zuletzt als abgelehnt erkannt (time.monotonic), für zustand()
@@ -475,7 +475,7 @@ class AsteriskAnlage:
                                    jitsi=self.jitsi_raeume(), video=self.video_raeume(), video_ziel=os.environ.get("KONFERENZ_SIP", "").strip(),
                                    warteschlangen=ws["queues"], musik=ws["music"], musik_halten=ws["halten"],
                                    assistenz=assistenz.eintraege(self.db), umleitungen=umleitung.dokument(self.db, umleitung.DOK), wahlrechte=umleitung.dokument(self.db, umleitung.RECHTE),
-                                   tueren=tuer.mit_code(self.db), vm_stimme=vm_ansagen.kanalsprache(self.db),
+                                   tueren=self.plugins.beitrag("tueren") if self.plugins else [], vm_stimme=vm_ansagen.kanalsprache(self.db),
                                    sperre=anrufsperre.fuer_waehlplan(self.db, d.rufnummern),
                                    ki_vorher=anrufsperre.ki_vorher(self.db, d.rufnummern, next((s["vorwahl"] for s in d.standorte if s["vorwahl"]), ""),
                                                                    eigenbuch.buecher(self.db)),
@@ -1720,8 +1720,8 @@ class Mithoerer:
     """Gibt die Ereignisse des gemeinsamen AMI-Stroms (halten.py) an Nachrichtenanzeige, Aufnahmen und den Echotest
     des Einrichtungsassistenten weiter"""
 
-    def __init__(self, lampe: Lampe, aufnahmen, echo=None, praesenz=None, leitungsanzeige=None, umleitungen=None, anruf=None, protokoll=None, sperre=None, tuer=None):
-        self.tuer = tuer                            # tuer.Gespraeche
+    def __init__(self, lampe: Lampe, aufnahmen, echo=None, praesenz=None, leitungsanzeige=None, umleitungen=None, anruf=None, protokoll=None, sperre=None, plugins=None):
+        self.plugins = plugins                      # plugins.Plugins
         self.sperre = sperre                        # anrufsperre.Sperre
         self.protokoll = protokoll                  # protokoll.Protokolle.ereignis
         self.anruf = anruf                          # phonebook: Anruf von draussen
@@ -1756,11 +1756,8 @@ class Mithoerer:
                 self.protokoll(event)
             except Exception as e:  # noqa: BLE001   wie oben
                 print(f"KI-Protokoll: {type(e).__name__}: {e}", flush=True)
-        if self.tuer:
-            try:
-                self.tuer.handle(event)
-            except Exception as e:  # noqa: BLE001   wie oben
-                print(f"Türöffner: {type(e).__name__}: {e}", flush=True)
+        if self.plugins:
+            self.plugins.ereignis(event)            # fängt Fehler je Plugin ab
         if self.anruf and event.get("Event") == "UserEvent" and event.get("UserEvent") == "AnrufVonDraussen":
             self.anruf(str(event.get("Nummer") or ""))
         if self.leitungsanzeige:
@@ -2006,7 +2003,6 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     sprachen.einhaengen(app, an.db, cfgdir, demo)      # Sprache der Mails und der Telefone
     mail_tls.einhaengen(app, an.db, cfgdir)            # Zertifikat des Mailservers
     mcp_web.register(app, an)            # MCP-Server für KI-Assistenten (Tab Einstellungen)
-    tuer.register(app, an)               # Türöffner über Home Assistant (Tab Türöffner)
     import videokonferenz                # Videokonferenz-Brücke (Dienst konferenz): Räume, Status, Abschriften
     videokonferenz.register(app, an, demo)
     import aufnahme as aufnahme_modul    # KI-Protokoll für Audio- und Videokonferenzen
@@ -2081,7 +2077,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         # eigene Startseite, nur Kopf und Stile aus der Oberfläche der CME
         kopf = (BASE / "static" / "index.html").read_text(encoding="utf-8").split("</head>", 1)[0]
         return (kopf.replace("<title>Telrise</title>", "<title>Telefonanlage</title>") + "</head>\n"
-                + (BASE / "static" / "anlage.html").read_text(encoding="utf-8")), 200, {
+                + an.plugins.seite((BASE / "static" / "anlage.html").read_text(encoding="utf-8"))), 200, {
             "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"}
 
     @app.get("/api/anlage")
@@ -2317,8 +2313,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                 agent.senden(liste)
         return cisco_dialog.Quelle(abos, verbindung, senden, bereit=lambda: app.config["SHAREDLINE_AGENT"]() is not None)
 
+    import plugins                       # nach allen eigenen Routen, vor dem Wählplan: Plugins (Türöffner) tragen dazu bei
+    plugins.register(app, an, cfgdir, demo)
     an.schreiben()
-    verbindung = ereignisse() if an.ami else None
+    verbindung = an.plugins.ami = ereignisse() if an.ami else None
     aufnahme_registrieren(app, an, demo, cfgdir, verbindung)
     if an.ami:
         host = os.environ.get("VM_HOST_IP", "").strip()
@@ -2337,7 +2335,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                                           praesenz_ami.PraesenzAmi(app.config["PRAESENZ"], verbindung) if app.config.get("PRAESENZ") else None,
                                           leitungsanzeige(verbindung), umleitungen,
                                           anruf=lambda nr: app.config["PHONEBOOK"]["anruf"](nr), protokoll=app.config["PROTOKOLL"].ereignis,
-                                          sperre=sperre, tuer=tuer.mithoeren(app.config["TUER"], verbindung)))
+                                          sperre=sperre, plugins=an.plugins))
         an.halten.start()
         import ki_empfang                # KI-Empfang: ARI-App ki-empfang (nur mit ARI_URL und ARI_PASS)
         if not demo:

@@ -1,0 +1,15 @@
+{
+  "id": "tuer",
+  "art": "plugin",
+  "api": 1,
+  "name": "Türöffner (Home Assistant)",
+  "version": "1.0",
+  "autor": "Telrise",
+  "beschreibung": "Wer mit der Türklingel spricht, gibt die Tür frei: am Cisco-Telefon mit Bild der Kamera, sonst mit *5. Geschaltet wird über Home Assistant.",
+  "tab": "Türöffner",
+  "skripte": ["tuer.js"],
+  "suche": "tür öffnen türklingel klingel haustür schloss bold grandstream kamera softkey besucher freigeben *5",
+  "nummern": ["tueren.*.nummer"],
+  "dokument": "tuer",
+  "an_mit_daten": true
+}

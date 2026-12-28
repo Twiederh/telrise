@@ -293,9 +293,9 @@ def neue_funktionen(d: dict) -> None:
                                                           "pocket_id": True, "chat_modul": True}}
 
     kalender(d)
-    d["/api/tuer"]["body"]["letzte"] = [
+    d["/api/plugin/tuer/"]["body"]["letzte"] = [
         {"zeit": JETZT - m * 60, "tuer": "Haustür", "wer": w, "ok": True, "text": ""} for m, w in ((35, "250 Empfang"), (190, "210 Anna Berger"))]
-    d["/api/tuer/entitaeten"] = {"status": 200, "body": {"ok": True, "entitaeten": [
+    d["/api/plugin/tuer/entitaeten"] = {"status": 200, "body": {"ok": True, "entitaeten": [
         {"id": "lock.haustuer", "name": "Haustür"}, {"id": "switch.gartentor", "name": "Gartentor"}]}}
 
     # Begrüßungen wären mit Schlüssel vorgelesen; abspielbar ist in der Demo nur die Hörprobe der Stimme
@@ -401,6 +401,11 @@ def seite(name: str, ziel: str, titel: str) -> None:
     html = html.replace('href="/"', 'href="../verwaltung/"')
     html = html.replace("<head>", "<head>\n" + KOPF.format(seite=name), 1)
     html = re.sub(r'(<script src="\.\./[^"?]+\.js|<link rel="stylesheet" href="\.\./[^"?]+\.css)"', rf'\1?v={JETZT}"', html)     # nie Altes aus dem Cache
+    # Plugins wie plugins.seite(): die Demo zeigt den Türöffner
+    m = json.loads((REPO / "plugins" / "tuer" / "plugin.json").read_text())
+    html = html.replace("<!-- PLUGIN-TABS -->", f'<section class="tab-panel" id="tab-plugin-tuer" data-label="{m["tab"]}"><section class="card" '
+                        f'id="plugin-tuer-card" data-suche="{m["suche"]}" data-titel="{m["name"]}"></section></section>')
+    html = html.replace("<!-- PLUGIN-SKRIPTE -->", f'<script src="../static/plugin/tuer/tuer.js?v={JETZT}"></script>')
     (ZIEL / ziel).mkdir(parents=True, exist_ok=True)
     (ZIEL / ziel / "index.html").write_text(html)
 
@@ -489,6 +494,8 @@ def main() -> None:
     (ZIEL / "static").mkdir(parents=True)
     for f in (REPO / "static").glob("*.js"):
         (ZIEL / "static" / f.name).write_text(pfade(f.read_text()))
+    (ZIEL / "static" / "plugin" / "tuer").mkdir(parents=True)
+    (ZIEL / "static" / "plugin" / "tuer" / "tuer.js").write_text(pfade((REPO / "plugins" / "tuer" / "static" / "tuer.js").read_text()))
     shutil.copytree(QUELLE / "bilder", ZIEL / "bilder")
     shutil.copy(Path(__file__).resolve().parent / "tuer.svg", ZIEL / "bilder")
     shutil.copytree(REPO / "static" / "hoerproben", ZIEL / "static" / "hoerproben")

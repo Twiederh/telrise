@@ -33,7 +33,7 @@ DOKUMENTE = {
     "assistenz": ("anschluesse.#", "anschluesse.*.personen.*", "anschluesse.*.aus.*", "anschluesse.*.darf.*", "anschluesse.*.durch.*.nummer"),
     "warteschlangen": ("queues.*.members.*",),
     "reservierungen": ("auto.*", "liste.*.absender", "liste.*.anwahl.*"),
-    "tuer": ("tueren.*.nummer",),
+    # Dokumente der Plugins trägt plugins.py ein (nummern in plugin.json)
     "cisco": ("kurzwahl.*.*.number",),
     "phonebook": ("entries.*.number",),
     "telefonbuch-eigen": ("*.*.number",),
