@@ -138,6 +138,15 @@ os.environ.update(TELRISE_PUBLIC_URL="", SIP_GW_NAME="telefon.example.com")
 app.config["REDUNDANZ"].z["partner_info"] = {"web": "https://telefon2.example.com"}
 o = ruf("get", "/api/anmeldung/oidc")
 check(o["callbacks"] == [f"https://{n}.example.com/auth/callback/oidc" for n in ("telefon", "telefon2")], f"Callback mit Namen, beide Server {o}")
+check(o["ohne_zertifikat"] == [], "beide mit Zertifikat")
+app.config["REDUNDANZ"].z["partner_info"] = {"web": "http://192.168.10.6:8080", "name": "telefon2.example.com"}
+os.environ["SIP_GW_NAME"] = ""
+db_ = open_db(Path(d) / "cfg")
+db_.put("telrise-acme", {"domains": ["example.com", "telefon.example.com"]})
+o = ruf("get", "/api/anmeldung/oidc")
+check(o["callbacks"] == [f"https://{n}.example.com/auth/callback/oidc" for n in ("telefon", "telefon2")]
+      and o["ohne_zertifikat"] == ["telefon.example.com", "telefon2.example.com"], f"ohne Zertifikat trotzdem Namen {o}")
+db_.put("telrise-acme", {})
 del app.config["REDUNDANZ"].z["partner_info"]
 os.environ.update(TELRISE_PUBLIC_URL="https://anlage.example.com", SIP_GW_NAME="")
 o = ruf("put", "/api/anmeldung/oidc", **O, secret="ganzgeheim")

@@ -332,21 +332,33 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
     def anmeldung_js():
         return send_file(BASE / "static" / "anmeldung.js", mimetype="text/javascript", max_age=0)
 
-    def callbacks() -> list[str]:
+    def callbacks() -> tuple[list[str], list[str]]:
+        """(Callback-Adressen, Namen, für die das Zertifikat noch fehlt). Mit Namen, sobald einer eingetragen ist, auch
+        schon vor dem Zertifikat: Pocket ID nimmt keine IP-Adresse"""
         import auth
-        fest = auth.https_adresse()
+        import servername
+        fest, offen = auth.https_adresse(), []
+        name = "" if fest else servername.eigener(e.db)
+        if name:
+            offen.append(name)
+            fest = f"https://{name}"
         basen = [fest] if fest.startswith("https://") else [request.host_url.rstrip("/"), fest]
         # zweiter Server: gleiche Einstellungen, eigener Name
         red = app.config.get("REDUNDANZ")
-        web = str(((red.z if red else {}).get("partner_info") or {}).get("web") or "")
+        p = (red.z if red else {}).get("partner_info") or {}
+        web, name = str(p.get("web") or ""), str(p.get("name") or "")
         if web.startswith("https://"):
             basen.append(web)
-        return [f"{x}/auth/callback/oidc" for x in dict.fromkeys(x for x in basen if x)]
+        elif name:
+            offen.append(name)
+            basen.append(f"https://{name}")
+        return [f"{x}/auth/callback/oidc" for x in dict.fromkeys(x for x in basen if x)], offen
 
     def oidc_antwort():
         d = e.oidc()
         d.pop("stand")
-        return jsonify(ok=True, **d, callbacks=callbacks())
+        adressen, offen = callbacks()
+        return jsonify(ok=True, **d, callbacks=adressen, ohne_zertifikat=offen)
 
     @app.get("/api/anmeldung/oidc")
     def anmeldung_oidc_lesen():

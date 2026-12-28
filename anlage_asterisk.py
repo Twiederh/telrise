@@ -2034,7 +2034,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         import umgebung
         umgebung.register(app, dienste.Client(agent_url, os.environ.get("AGENT_TOKEN", "")),
                           Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")), gekoppelt=lambda: an.db.anlage().execute(
-                              "SELECT COUNT(*) FROM standort WHERE proxy = 1 AND wg_ip IS NOT NULL").fetchone()[0])
+                              "SELECT COUNT(*) FROM standort WHERE proxy = 1 AND wg_ip IS NOT NULL").fetchone()[0], db=an.db)
 
     @app.get("/static/rand.js")
     def anlage_rand_js():               # Tab „Rand-Proxy“

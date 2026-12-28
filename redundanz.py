@@ -50,6 +50,7 @@ from flask import Response, jsonify, request
 from werkzeug.test import EnvironBuilder
 
 import acme
+import servername
 TAKT = 5                 # s zwischen zwei Nachfragen beim Partner
 AUSFALL = 15             # s ohne gesunden aktiven Partner -> übernehmen
 AUSFALL_WEB = 90         # dasselbe, wenn nur telrise des Partners fehlt, seine Telefonie (Kamailio) aber antwortet
@@ -435,6 +436,7 @@ class Redundanz:
                 "public_url": os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/"),
                 "port": int(os.environ.get("SIP_GW_PORT", "5062") or 5062),
                 "mail": bool(os.environ.get("VM_SMTP_HOST", "").strip()), "gw": acme.gateway_name(self.an.db),
+                "name": servername.eigener(self.an.db),      # auch schon, bevor es ein Zertifikat gibt
                 "sip_domain": os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(),
                 "zert_fehlt": ", ".join(acme.fehlende_namen(self.an.db))[:200]}
 
@@ -1199,7 +1201,7 @@ class Redundanz:
 def _info(d) -> dict:
     d = d if isinstance(d, dict) else {}
     return {k: (d.get(k) if isinstance(d.get(k), (int, bool)) else str(d.get(k) or "")[:200])
-            for k in ("host", "domain", "web", "public_url", "port", "mail", "gw", "sip_domain", "zert_fehlt")}
+            for k in ("host", "domain", "web", "public_url", "port", "mail", "gw", "name", "sip_domain", "zert_fehlt")}
 
 
 _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -1432,7 +1434,6 @@ def register(app, an, red: Redundanz) -> None:
     @app.post("/api/redundanz/code")
     def redundanz_code():
         import standort_proxy
-        import servername
         code, adresse = red.code_erzeugen(), eigene()
         if adresse.startswith(f"{an.host_ip}:"):
             adresse = servername.adresse(an.db, an.host_ip) + adresse[len(an.host_ip):]

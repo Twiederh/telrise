@@ -156,6 +156,17 @@ check(r.status_code == 409 and any("Tischtelefone" in t for t in r.get_json()["b
 # --- SIP_DOMAIN ---
 r = c.put("/api/umgebung", json={"werte": {"SIP_DOMAIN": "neu.beispiel.test"}})
 check(r.status_code == 409 and any("Realm" in t for t in r.get_json()["bestaetigen"]), "SIP_DOMAIN: Rückfrage Realm")
+import servername
+from db import open_db
+db_ = open_db(Path(d) / "cfg")
+db_.put("telrise-acme", {"domains": ["telefon.beispiel.test"]})
+r = c.put("/api/umgebung", json={"werte": {"SIP_DOMAIN": "beispiel.test"}, "bestaetigt": True})
+warten(r.get_json()["auftrag"])
+check(servername.domain(db_) == "beispiel.test", "SIP-Domain passt zum Servernamen: gilt als Domain der Anlage")
+r = c.put("/api/umgebung", json={"werte": {"SIP_DOMAIN": "anlage.test"}, "bestaetigt": True})
+warten(r.get_json()["auftrag"])
+check(servername.domain(db_) == "beispiel.test", "fremde Domain ändert daran nichts")
+db_.put("telrise-acme", {}), db_.put(servername.DOKUMENT, {})
 
 # --- VERWALTUNG_NETZE: eigene Adresse fiele heraus ---
 r = c.put("/api/umgebung", json={"werte": {"VERWALTUNG_NETZE": "10.9.0.0/16"}})

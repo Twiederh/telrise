@@ -160,11 +160,12 @@ def mailfehler(e: Exception, an: str) -> str:
     return ""
 
 
-def register(app, client, data_dir: Path, gekoppelt=lambda: 0) -> None:
+def register(app, client, data_dir: Path, gekoppelt=lambda: 0, db=None) -> None:
     """GET/PUT /api/umgebung, POST /api/umgebung/testmail. client: dienste.Client; gekoppelt(): Zahl der Standorte mit
     Proxy und Tunneladresse (standort_proxy.py)"""
     from dienste import AgentFehler
     import push_zentrale
+    import servername
     import zugriff
 
     def fehler(text, status=400, **mehr):
@@ -236,6 +237,10 @@ def register(app, client, data_dir: Path, gekoppelt=lambda: 0) -> None:
             r = client.aufruf("PUT", "/umgebung", neu)
         except AgentFehler as e:
             return fehler(e.text, e.status)
+        # Eine SIP-Domain, zu der der Name des Servers gehört, ist die Domain der Anlage: Telefone bekommen dann Namen
+        dom = neu.get("SIP_DOMAIN", "").lower()
+        if db is not None and dom and not servername.ist_ip(dom) and servername.eigener(db).endswith("." + dom):
+            db.put(servername.DOKUMENT, {"domain": dom})
         aus = {"ok": True, "geaendert": list(neu), "auftrag": r.get("auftrag")}
         if "HOST_IP" in neu or "WEB_PORT" in neu:
             aus["neue_adresse"] = f"http://{neu.get('HOST_IP', stand.get('HOST_IP'))}:{neu.get('WEB_PORT', stand.get('WEB_PORT'))}/"

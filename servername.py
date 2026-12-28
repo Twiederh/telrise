@@ -43,7 +43,8 @@ def eigener(db) -> str:
     name = acme.gateway_name(db)
     if name:
         return name
-    return next((d for d in (db.get("telrise-acme", {}) or {}).get("domains") or [] if not d.startswith("*.") and d != domain(db)), "")
+    namen = [d for d in (db.get("telrise-acme", {}) or {}).get("domains") or [] if not d.startswith("*.") and d != domain(db)]
+    return next((d for d in namen if acme.domaene(d) != d), namen[0] if namen else "")      # telefon.example.de vor example.de
 
 
 def zeigt_hierher(name: str, ip: str) -> bool:

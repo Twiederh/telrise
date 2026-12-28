@@ -806,6 +806,10 @@
   {
    "de": "Mit eingerichtetem zentralen Push-Dienst meldet der Tab Einstellungen die eigenen Schlüssel für Apple und Google nicht mehr als fehlend, sondern blendet sie aus, bis der zentrale Dienst entfernt wird.",
    "en": "With the central push service set up, the Settings tab no longer reports your own Apple and Google keys as missing but hides them until the central service is removed."
+  },
+  {
+   "de": "Anmeldung über Pocket ID: Bei den Callback-Adressen stehen für beide Server Namen statt IP-Adressen, auch solange ein Zertifikat noch fehlt. Ein Hinweis nennt dann den Server.",
+   "en": "Sign-in via Pocket ID: the callback addresses show names instead of IP addresses for both servers, even while a certificate is still missing. A note then names the server."
   }
  ]
 }

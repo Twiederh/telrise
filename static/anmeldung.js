@@ -35,6 +35,7 @@
         ${O.callbacks.map(c => `<div style="display:flex;gap:6px;margin:3px 0"><input class="mono" readonly value="${esc(c)}" style="flex:1">
           <button type="button" class="small" data-kopie="${esc(c)}">Kopieren</button></div>`).join("")}
         ${O.callbacks.some(c => c.startsWith("https://")) ? "" : `<div class="hint">Pocket ID braucht eine Adresse mit https und einem Namen. Bitte zuerst im Tab Einstellungen ein Zertifikat ausstellen, danach steht hier die richtige Adresse.</div>`}
+        ${(O.ohne_zertifikat || []).map(n => `<div class="hint">Das Zertifikat für ${esc(n)} fehlt noch. Die Adresse kann schon in Pocket ID stehen, die Anmeldung geht dort erst mit Zertifikat.</div>`).join("")}
         <div class="actions" style="margin-top:12px"><button class="primary" type="submit">Speichern</button>
           <button type="button" data-a="oidc-testen">Testen</button></div>
         <div class="msg"></div></form></div>`;
