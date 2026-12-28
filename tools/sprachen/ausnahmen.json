@@ -159,6 +159,7 @@
 "MixMonitorMute",
 "Mozilla/5.0 (telrise Rueckwaertssuche)",
 "Negotiate",
+"New-ADUser -Name svc-telrise -SamAccountName svc-telrise -AccountPassword (Read-Host -AsSecureString) -PasswordNeverExpires $true -KerberosEncryptionType AES256 -Enabled $true ktpass -out telrise.keytab -princ HTTP/{0}@{1} -mapuser svc-telrise -crypto AES256-SHA1 -ptype KRB5_NT_PRINCIPAL +rndPass",
 "NewCall",
 "Not found",
 "Oe",

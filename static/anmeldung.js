@@ -112,19 +112,28 @@
         ${W.name_fehlt ? `<div class="msg bad">In der Keytab fehlt der Name dieser Weboberfläche: <span class="mono">HTTP/${esc(n)}</span></div>` : ""}
         ${W.letzter ? `<div class="msg bad">Zuletzt gescheitert (${zeit(W.letzter.ts)}): <span>${esc(W.letzter.text)}</span></div>` : ""}
         <details ${W.keytab_gesetzt ? "" : "open"}><summary>So richten Sie es ein</summary>
-          <p><b>1. Dienstkonto und Keytab, Samba-AD</b> (auf dem Domänencontroller)</p>
-          ${befehl(`samba-tool user create svc-telrise --random-password
+          <div class="hint">Die Befehle erzeugen die Datei „telrise.keytab“ auf dem Domänencontroller, im Ordner, in dem Sie gerade
+            sind. Laden Sie sie danach oben hoch. Es gilt nur einer der beiden Wege.
+            <a href="https://github.com/Twiederh/telrise/blob/main/docs/windows-anmeldung${(window.SPRACHE || {}).kuerzel === "de" ? "" : ".en"}.md" target="_blank" rel="noopener">Ausführliche Anleitung</a></div>
+          <details><summary>Domäne mit Windows Server</summary>
+            <p>Auf dem Domänencontroller in einer PowerShell als Administrator. Das vorläufige Kennwort ersetzt ktpass durch ein zufälliges.</p>
+            ${befehl(`New-ADUser -Name svc-telrise -SamAccountName svc-telrise -AccountPassword (Read-Host -AsSecureString) -PasswordNeverExpires $true -KerberosEncryptionType AES256 -Enabled $true
+ktpass -out telrise.keytab -princ HTTP/${n}@${r} -mapuser svc-telrise -crypto AES256-SHA1 -ptype KRB5_NT_PRINCIPAL +rndPass`)}
+            <div class="hint">Zwei Telrise-Server: Der zweite Name braucht ein eigenes Dienstkonto und kommt mit ktpass -in in dieselbe Keytab.</div></details>
+          <details><summary>Domäne mit Samba (Linux)</summary>
+            <p>Auf dem Domänencontroller als root.</p>
+            ${befehl(`samba-tool user create svc-telrise --random-password
 samba-tool user setexpiry svc-telrise --noexpiry
 samba-tool spn add HTTP/${n} svc-telrise
 net ads enctypes set svc-telrise 24 -U administrator
 samba-tool domain exportkeytab telrise.keytab --principal=HTTP/${n}`)}
-          <p><b>1. Dienstkonto und Keytab, Windows Server</b> (als Administrator, Konto svc-telrise vorher anlegen und dort „Kerberos-AES-256-Bit-Verschlüsselung“ ankreuzen)</p>
-          ${befehl(`ktpass -out telrise.keytab -princ HTTP/${n}@${r} -mapuser svc-telrise -crypto AES256-SHA1 -ptype KRB5_NT_PRINCIPAL +rndPass`)}
-          <p><b>2. Gruppenrichtlinie für die Browser</b></p>
-          <div class="hint">Edge und Chrome: Richtlinie AuthServerAllowlist mit diesem Namen. Firefox: Richtlinie Authentication, SPNEGO, mit demselben Namen.</div>
+            <div class="hint">Zwei Telrise-Server: Der zweite Name kommt an dasselbe Dienstkonto und in dieselbe Keytab.</div></details>
+          <p><b>Gruppenrichtlinie für die Browser</b></p>
+          <div class="hint">Edge und Chrome: Richtlinie AuthServerAllowlist mit diesem Namen. Firefox: Richtlinie Authentication, SPNEGO, mit demselben Namen.
+            Bei zwei Servern beide Namen.</div>
           ${befehl(n)}
-          <div class="hint">Bei zwei Servern gehören beide Namen auf dasselbe Dienstkonto, in dieselbe Keytab und in die Richtlinie. Ändert sich das
-            Kennwort des Dienstkontos, braucht Telrise eine neue Keytab. Nach dem Hochladen die Datei überall sonst löschen, sie gilt wie ein Kennwort.</div></details>
+          <div class="hint">Ändert sich das Kennwort des Dienstkontos, braucht Telrise eine neue Keytab. Nach dem Hochladen die Datei überall sonst löschen,
+            sie gilt wie ein Kennwort.</div></details>
         <div class="actions" style="margin-top:12px"><button class="primary" type="submit">Speichern</button></div>
         <div class="msg"></div></form></div>`;
   }

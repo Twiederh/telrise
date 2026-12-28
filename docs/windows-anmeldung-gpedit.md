@@ -5,6 +5,8 @@
 Damit Edge, Chrome oder Firefox die Windows-Anmeldung an Telrise schickt, muss der Name der Weboberfläche im Browser erlaubt sein.
 Diese Anleitung stellt das an **einem PC** mit dem Editor für lokale Gruppenrichtlinien (`gpedit.msc`) ein.
 
+Für alle PCs der Domäne und für Dienstkonto und Keytab: [Windows-Anmeldung einrichten](windows-anmeldung.md).
+
 Voraussetzungen:
 
 - Windows Pro, Enterprise oder Education. In Windows Home gibt es `gpedit.msc` nicht.

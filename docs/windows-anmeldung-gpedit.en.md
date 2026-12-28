@@ -5,6 +5,8 @@
 Edge, Chrome and Firefox only send the Windows sign-in to Telrise if the name of the web interface is allowed in the browser.
 This guide sets that up on **one PC** with the Local Group Policy Editor (`gpedit.msc`).
 
+For all PCs in the domain, and for the service account and keytab: [Set up Windows sign-in](windows-anmeldung.en.md).
+
 Requirements:
 
 - Windows Pro, Enterprise or Education. Windows Home does not include `gpedit.msc`.
