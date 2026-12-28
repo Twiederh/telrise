@@ -509,6 +509,42 @@ def test_reservierung_weiter():
     assert z.r.link_name() == "sip.haupt.example" and h.r.link_name() != "sip.haupt.example"
 
 
+def test_dienste_am_anderen():
+    """Auswahl des Servers in „Dienste und Updates“: Aufrufe gehen an den Agenten des anderen, vor einem Update übergibt er"""
+    from flask import Flask
+    import dienste
+    h, z = paar()
+    rufe, alt = [], dienste.Client.aufruf
+    dienste.Client.aufruf = lambda self, methode, pfad, daten=None, zeitlimit=0: rufe.append((self.token, methode, pfad, daten)) or {"version": self.token}
+
+    def app_fuer(s, name):
+        app = Flask(name)
+        r.register(app, s.r.an, s.r)
+        dienste.register(app, "http://agent", name)
+        return app.test_client()
+    ch, cz = app_fuer(h, "haupt"), app_fuer(z, "zweit")
+    try:
+        assert cz.get("/api/dienste").json["status"]["version"] == "zweit" and cz.get("/api/dienste").json["server"]
+        assert cz.get("/api/dienste/partner").json["status"]["version"] == "haupt"
+        assert ch.get("/api/dienste/partner/versionen?frisch=1").json["ok"] and rufe[-1][:3] == ("zweit", "GET", "/versionen?frisch=1")
+        n = len(rufe)
+        for methode, pfad in (("GET", "wartung"), ("POST", "wartung/jetzt"), ("GET", "sicherungen/20261228-030000-abc.tar.gz"), ("POST", "../auth/passwort")):
+            assert cz.open(f"/api/dienste/partner/{pfad}", method=methode, json={}).status_code in (404, 405), pfad
+        assert cz.post("/api/dienste/partner/update", json={"version": "main"}).status_code == 400 and len(rufe) == n
+        laufen(120)
+        assert h.aktiv and not z.aktiv
+        assert cz.post("/api/dienste/partner/update", json={"version": "b" * 40}).json["ok"]
+        assert rufe[-1] == ("haupt", "POST", "/update", {"version": "b" * 40}) and z.aktiv and not h.aktiv
+        aktion = h.r.aktionen.pop("dienste")                                # ältere Version drüben
+        a = cz.get("/api/dienste/partner")
+        assert a.status_code == 409 and a.json["veraltet"]
+        h.r.aktionen["dienste"] = aktion
+        h.an_ = False
+        assert cz.get("/api/dienste/partner").status_code == 503
+    finally:
+        dienste.Client.aufruf = alt
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

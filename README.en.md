@@ -140,6 +140,7 @@ Phone system tab, "Services and updates" card: version, newer states of `main`, 
 - "Roll back to the previous version" restores the backup made before the update; anything changed since then is lost.
 - Backups are stored in `/opt/telrise/sicherungen/` (root only, they contain all secrets). You can also create, download and
   upload them manually.
+- With two servers, select the server at the top of the card; update, backup and restart then work for both from either one.
 - An update ends calls in progress.
 
 **Running it again:** `install.sh` can be started again at any time. It repairs and completes the installation but changes

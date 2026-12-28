@@ -6,18 +6,27 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from flask import Response, jsonify, request
+from werkzeug.test import EnvironBuilder
 
 import agent
+import redundanz
 import sprachen
 
 ZEITLIMIT = 5            # Sekunden je Aufruf; lange Aufträge (auch Update) antworten sofort mit einer Kennung
 ZEITLIMIT_VERSIONEN = 60  # nur die Versionsliste: frisch fragt der Agent GitHub und die Registry
 NICHT_ERREICHBAR = "Dienste-Agent nicht erreichbar"
+# Was sich am anderen Server der Redundanz auslösen lässt (Methode + Pfad hinter /api/dienste). Zeitplan und Module gelten
+# ohnehin für beide; Sicherungen herunter- und hochladen geht nur am Server selbst (enthalten alle Zugangsdaten, bis 1 GB).
+PARTNER = re.compile(r"GET (/versionen|/protokoll/[a-z-]+|/auftrag/[0-9a-f]{12})?"
+                     r"|POST /(neustart/[a-z-]+|update|zurueck|sicherung|einspielen)|DELETE /sicherungen/[0-9a-z.-]+")
+ZEITLIMIT_PARTNER = 12
+ZEITLIMIT_EINGRIFF = 120  # Update, Zurück, Einspielen: Ist der andere Server aktiv, übergibt er vorher (redundanz.WARTEN)
 
 
 class AgentFehler(Exception):
@@ -93,8 +102,51 @@ def register(app, url: str, token: str, nach_module=None, gemeinsam=None) -> Non
                 if e.status == 503:
                     raise
                 aus["sicherungen"], aus["sicherungen_fehler"] = {}, e.text
+            red = app.config.get("REDUNDANZ")
+            if red and red.gekoppelt:            # Auswahl des Servers in der Karte
+                aus["server"] = {**dict(zip(("hier", "dort"), red.namen())), "dort_web": red.partner_web()}
             return aus
         return antwort(arbeit)
+
+    def partner_annehmen(d: dict) -> dict:
+        """Aufruf vom anderen Server (verschlüsselt mit dem Kopplungsschlüssel, dort als Verwalter angemeldet)"""
+        methode, pfad = str(d.get("methode")), str(d.get("pfad") or "")
+        if not PARTNER.fullmatch(f"{methode} {pfad}"):
+            raise redundanz.RedundanzFehler("Unbekannt.")
+        voll = "/api/dienste" + pfad
+        umgebung = EnvironBuilder(path=voll, method=methode, query_string=str(d.get("frage") or ""),
+                                  json=d.get("daten") if isinstance(d.get("daten"), dict) else {}).get_environ()
+        with app.request_context(umgebung):
+            if voll in redundanz.EINGRIFFE:
+                app.config["REDUNDANZ"].vor_eingriff()
+            a = app.make_response(app.view_functions[request.endpoint](**request.view_args))
+            return {"status": a.status_code, "_roh": a.get_data()}
+
+    if app.config.get("REDUNDANZ"):
+        app.config["REDUNDANZ"].aktionen["dienste"] = partner_annehmen
+
+    @app.route("/api/dienste/partner", defaults={"pfad": ""}, methods=["GET"])
+    @app.route("/api/dienste/partner/<path:pfad>", methods=["GET", "POST", "DELETE"])
+    def dienste_partner(pfad):
+        """Dieselben Aufrufe für den anderen Server"""
+        red, pfad = app.config.get("REDUNDANZ"), f"/{pfad}" if pfad else ""
+        if not PARTNER.fullmatch(f"{request.method} {pfad}"):
+            return jsonify(ok=False, error="Unbekannter Aufruf"), 404
+        if not red or not red.gekoppelt:
+            return jsonify(ok=False, error="Kein zweiter Server gekoppelt."), 409
+        limit = ZEITLIMIT_EINGRIFF if "/api/dienste" + pfad in redundanz.EINGRIFFE else \
+            ZEITLIMIT_VERSIONEN + 5 if pfad == "/versionen" else ZEITLIMIT_PARTNER
+        try:
+            kopf, roh = red.rufen("dienste", {"methode": request.method, "pfad": pfad, "frage": request.query_string.decode("latin-1"),
+                                              "daten": request.get_json(silent=True) or {}}, zeitlimit=limit)
+        except redundanz.NichtErreichbar as e:
+            return jsonify(ok=False, error=str(e)), 503
+        except redundanz.RedundanzFehler as e:
+            if str(e) == "Unbekannt.":
+                return jsonify(ok=False, veraltet=True, error="Der andere Server hat noch eine ältere Version und lässt sich von hier "
+                               "nicht steuern. Bitte einmal dort aktualisieren."), 409
+            return jsonify(ok=False, error=str(e)), 409
+        return Response(roh, status=int(kopf.get("status") or 502), mimetype="application/json")
 
     @app.get("/api/dienste/versionen")
     def dienste_versionen():

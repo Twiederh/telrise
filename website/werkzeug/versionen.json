@@ -833,5 +833,10 @@
    "teile": []
   }
  ],
- "seither": []
+ "seither": [
+  {
+   "de": "Zwei Server: Unter „Dienste und Updates“ wählt man den Server aus und kann von jedem der beiden aus beide aktualisieren, sichern und Dienste neu starten. Beide Server brauchen dafür einmal diese Version.",
+   "en": "Two servers: under “Services and updates” you select the server, and from either one you can update both, back them up and restart services. Both servers need this version once."
+  }
+ ]
 }

@@ -140,6 +140,7 @@ Tab Anlage, Karte „Dienste und Updates“: Version, neuere Stände von `main`,
 - „Zurück zur vorigen Version“ spielt die Sicherung von vor dem Update ein; was seitdem geändert wurde, geht verloren.
 - Sicherungen liegen in `/opt/telrise/sicherungen/` (nur root, enthalten alle Geheimnisse). Sie lassen sich auch von Hand
   anlegen, herunterladen und hochladen.
+- Bei zwei Servern wählt man oben in der Karte den Server; Update, Sicherung und Neustart gehen so für beide von jedem der zwei aus.
 - Laufende Gespräche brechen bei einem Update ab.
 
 **Zweiter Lauf:** `install.sh` lässt sich jederzeit erneut starten. Es repariert und ergänzt, ändert aber weder
