@@ -39,3 +39,29 @@
   suchen();
   new MutationObserver(suchen).observe(document.documentElement, { childList: true, subtree: true });
 })();
+
+// Zertifikat als Datei: <input type="file" data-zertifikat="<Feld>"> füllt das Textfeld, oder die Datei auf das Textfeld
+// (data-zertifikat-ziel) ziehen. Text (PEM) bleibt, wie er ist, binär (DER, von Windows) wird umgerechnet.
+(() => {
+  async function lesen(datei, ziel) {
+    const b = new Uint8Array(await datei.arrayBuffer());
+    const text = new TextDecoder().decode(b);
+    if (text.includes("-----BEGIN")) ziel.value = (text.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) || [text.trim()]).join("\n") + "\n";
+    else if (b[0] === 0x30 && b.length < 20000) {
+      let roh = ""; b.forEach(x => { roh += String.fromCharCode(x); });
+      ziel.value = "-----BEGIN CERTIFICATE-----\n" + btoa(roh).match(/.{1,64}/g).join("\n") + "\n-----END CERTIFICATE-----\n";
+    } else { alert(T("Diese Datei ist kein Zertifikat.")); return; }
+    ziel.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  const T = (t) => window.T ? window.T(t) : t;
+  document.addEventListener("change", (e) => {
+    const f = e.target;
+    if (f.matches && f.matches("input[type=file][data-zertifikat]") && f.files[0]) lesen(f.files[0], f.form.elements[f.dataset.zertifikat]);
+  });
+  const feld = (e) => e.target.closest && e.target.closest("textarea[data-zertifikat-ziel]");
+  document.addEventListener("dragover", (e) => { if (feld(e) && [...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
+  document.addEventListener("drop", (e) => {
+    const z = feld(e), d = e.dataTransfer && e.dataTransfer.files[0];
+    if (z && d) { e.preventDefault(); lesen(d, z); }
+  });
+})();

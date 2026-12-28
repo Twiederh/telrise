@@ -94,8 +94,9 @@
         ${A.admin_gruppen.length ? `<div>Administratoren im AD: <b>${A.admins.anzahl}</b></div>` : ""}
         ${A.admins.fehler ? `<div class="msg bad">${esc(A.admins.fehler)}</div>` : ""}
         <details ${A.ca ? "open" : ""}><summary>Eigene Zertifizierungsstelle</summary>
-          <label>Zertifikat der Stelle (PEM), wenn das AD kein öffentlich gültiges Zertifikat hat</label>
-          <textarea name="ca" rows="5" class="mono" style="width:100%;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
+          <label>Zertifikat der Stelle, wenn das AD kein öffentlich gültiges Zertifikat hat (Datei .crt, .cer oder .pem)</label>
+          <div class="actions" style="margin:4px 0 8px"><input type="file" data-zertifikat="ca" accept=".crt,.cer,.pem,.der,application/x-x509-ca-cert"></div>
+          <textarea name="ca" data-zertifikat-ziel rows="5" class="mono" style="width:100%;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
             placeholder="-----BEGIN CERTIFICATE-----">${esc(A.ca)}</textarea></details>
         <div class="actions" style="margin-top:12px"><button class="primary" type="submit">Speichern</button>
           <button type="button" data-a="ad-testen">Testen</button>

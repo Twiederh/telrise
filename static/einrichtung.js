@@ -622,8 +622,9 @@ async function api(path, opts = {}) {
         <div class="hint">Benutzer melden sich mit ihrem Windows-Benutzernamen und Kennwort an. Das geht nur aus dem eigenen Netz und nur über
           HTTPS. Nach drei falschen Kennwörtern fragt Telrise das AD 30 Minuten lang nicht mehr, damit es das Konto nicht sperrt.</div>
         <details ${A.ca ? "open" : ""}><summary>Eigene Zertifizierungsstelle</summary>
-          <label>Zertifikat der Stelle (PEM), wenn das AD kein öffentlich gültiges Zertifikat hat</label>
-          <textarea name="ca" rows="5" class="mono" style="width:100%;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
+          <label>Zertifikat der Stelle, wenn das AD kein öffentlich gültiges Zertifikat hat (Datei .crt, .cer oder .pem)</label>
+          <div class="actions" style="margin:4px 0 8px"><input type="file" data-zertifikat="ca" accept=".crt,.cer,.pem,.der,application/x-x509-ca-cert"></div>
+          <textarea name="ca" data-zertifikat-ziel rows="5" class="mono" style="width:100%;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
             placeholder="-----BEGIN CERTIFICATE-----">${esc(A.ca)}</textarea></details>
         <div class="actions"><button type="submit" class="primary">Speichern und Vorschau</button>
           <button type="button" id="ad-testen">Testen</button></div>

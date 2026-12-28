@@ -8,6 +8,7 @@
 "-- Auf der Lobby-Komponente geladen. Ziel und Schlüssel: telrise_lobby_notify_url, telrise_lobby_notify_secret.",
 "-- erzeugt (tts, aus dem die Ansage entstand)",
 "-- telrise (Tab Jitsi): meldet, wenn jemand die Lobby eines Raums betritt (Moderatoren benachrichtigen).",
+"-----END CERTIFICATE-----",
 "/?anlage=1",
 "00AABB112233",
 "2-digit",
