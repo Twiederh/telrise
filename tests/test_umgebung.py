@@ -251,4 +251,13 @@ umgebung.testmail_senden = kaputt
 r = c.post("/api/umgebung/testmail", json={"an": "test@beispiel.test"})
 check(r.status_code == 502 and "Verbindung abgelehnt" in r.get_json()["error"], "Testmail: Fehler des Servers gemeldet")
 
+import smtplib, socket
+os.environ.update(VM_SMTP_HOST="mail.example.com", VM_SMTP_USER="anna@example.com", VM_SMTP_FROM="anlage@example.com")
+for e, soll in ((smtplib.SMTPRecipientsRefused({"b@example.com": (553, b"5.7.1 <anlage@example.com>: Sender address rejected: not owned by user anna@example.com")}),
+                 "erlaubt dem Benutzer anna@example.com den Absender anlage@example.com nicht"),
+                (smtplib.SMTPRecipientsRefused({"b@example.com": (550, b"User unknown")}), "nimmt den Empfänger b@example.com nicht an"),
+                (smtplib.SMTPAuthenticationError(535, b"no"), "Benutzer oder Kennwort"), (socket.gaierror(8, "x"), "nicht gefunden"),
+                (ConnectionRefusedError(), "antwortet auf Port")):
+    check(soll in umgebung.mailfehler(e, "b@example.com"), "Testmail: " + soll)
+
 print("alle Prüfungen bestanden")

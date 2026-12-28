@@ -635,7 +635,7 @@ async function api(path, opts = {}) {
   }
 
   // ---------- 7. E-Mail ----------
-  async function schrittMail(el, g, gespeichert) {
+  async function schrittMail(el, g, gespeichert, testAn) {
     const U = await api("/api/umgebung");
     if (!aktuell(g)) return;
     if (!U.ok) { el.innerHTML = `<div class="msg bad">${esc(U.error || "Fehler")}</div>`; return; }
@@ -654,11 +654,13 @@ async function api(path, opts = {}) {
         <div class="actions"><button type="submit" class="primary">Speichern</button></div>
         <div class="msg" id="mail-stand"></div></form>
       ${da ? `<form id="f-testmail" autocomplete="off"><div class="row"><div><label>Empfänger der Testmail</label><input name="an" type="email"></div><div></div></div>
-        <div class="actions"><button type="submit">Testmail senden</button></div><div class="msg" id="testmail-msg"></div></form><div id="mail-zert"></div>` : ""}`;
+        <div class="actions"><button type="submit">Testmail senden</button></div>
+        <div class="hint">Geänderte Angaben werden vorher gespeichert.</div><div class="msg" id="testmail-msg"></div></form><div id="mail-zert"></div>` : ""}`;
     const f = $("#f-mail", el), m = $("#mail-stand", el), t = $("#f-testmail", el);
     if (gespeichert) meldung(m, true, "Gespeichert. Schicken Sie sich am besten gleich eine Testmail.");
-    f.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    const geaendert = () => !!f.elements.SMTP_PASSWORD.value || ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_FROM"].some(k =>
+      f.elements[k].value.trim() !== (w[k] || (k === "SMTP_PORT" ? "587" : "")));
+    const speichern = async (danachAn) => {
       const x = f.elements, knopf = f.querySelector("button[type=submit]");
       const werte = { SMTP_HOST: x.SMTP_HOST.value.trim(), SMTP_PORT: x.SMTP_PORT.value, SMTP_USER: x.SMTP_USER.value.trim(), SMTP_FROM: x.SMTP_FROM.value.trim() };
       const teile = werte.SMTP_HOST.match(/^(?:[a-z]+:\/\/)?([^\/:]+)(?::(\d+))?\/?$/i);      // „ssl://server:465/“ → Server und Port
@@ -672,8 +674,9 @@ async function api(path, opts = {}) {
       if (!aktuell(g)) return;
       if (grund !== "") { knopf.disabled = false; meldung(m, false, grund || "Fehler"); return; }
       await stand();
-      if (aktuell(g)) await schrittMail(el, g, true);
-    });
+      if (aktuell(g)) await schrittMail(el, g, true, danachAn);
+    };
+    f.addEventListener("submit", (e) => { e.preventDefault(); speichern(); });
     // Nach „Vertrauen“ gleich noch einmal senden
     const zertifikat = (r) => MailZertifikat($("#mail-zert", el), r, (an) => { if (an) t.requestSubmit(); else { $("#testmail-msg", el).textContent = ""; $("#testmail-msg", el).className = "msg"; zertifikat(null); } });
     if (t) zertifikat(null);
@@ -681,6 +684,7 @@ async function api(path, opts = {}) {
       e.preventDefault();
       const tm = $("#testmail-msg", el), knopf = t.querySelector("button"), an = t.elements.an.value.trim();
       if (!an) { meldung(tm, false, "Bitte eine E-Mail-Adresse angeben."); return; }
+      if (geaendert()) { await speichern(an); return; }       // sendet danach, sonst ginge die Mail mit den alten Angaben hinaus
       knopf.disabled = true;
       meldung(tm, true, "Wird gesendet …");
       const r = await senden("/api/umgebung/testmail", "POST", { an });
@@ -689,6 +693,7 @@ async function api(path, opts = {}) {
       meldung(tm, r.ok, r.ok ? "Testmail gesendet." : r.error || "Fehler");
       zertifikat(r);
     });
+    if (t && testAn) { t.elements.an.value = testAn; t.requestSubmit(); }
   }
 
   // ---------- 3. Active Directory ----------

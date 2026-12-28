@@ -133,6 +133,33 @@ def testmail_senden(an: str) -> None:
         smtp.send_message(msg)
 
 
+def mailfehler(e: Exception, an: str) -> str:
+    """Häufige Gründe, warum der Mailserver nicht annimmt, in einem Satz; leer = unbekannt"""
+    import smtplib
+    import socket
+    host, port = os.environ.get("VM_SMTP_HOST", "").strip(), os.environ.get("VM_SMTP_PORT", "587") or "587"
+    user = os.environ.get("VM_SMTP_USER", "").strip()
+    von = os.environ.get("VM_SMTP_FROM", "").strip() or user
+    if isinstance(e, smtplib.SMTPAuthenticationError):
+        return "Der Mailserver lehnt Benutzer oder Kennwort ab."
+    antwort = ""
+    if isinstance(e, smtplib.SMTPSenderRefused):
+        antwort = e.smtp_error
+    elif isinstance(e, smtplib.SMTPRecipientsRefused) and e.recipients:
+        antwort = next(iter(e.recipients.values()))[1]
+    antwort = antwort.decode(errors="replace") if isinstance(antwort, bytes) else str(antwort)
+    if isinstance(e, smtplib.SMTPSenderRefused) or "sender" in antwort.lower():      # Postfix prüft den Absender erst beim Empfänger
+        return (f"Der Mailserver erlaubt dem Benutzer {user} den Absender {von} nicht. Bitte die Adresse dieses Postfachs als "
+                f"Absender eintragen. Antwort des Mailservers: {antwort}")
+    if antwort:
+        return f"Der Mailserver nimmt den Empfänger {an} nicht an. Antwort des Mailservers: {antwort}"
+    if isinstance(e, socket.gaierror):
+        return f"Der Mailserver {host} wurde nicht gefunden. Stimmt der Name?"
+    if isinstance(e, (TimeoutError, ConnectionRefusedError)):
+        return f"Der Mailserver {host} antwortet auf Port {port} nicht."
+    return ""
+
+
 def register(app, client, data_dir: Path, gekoppelt=lambda: 0) -> None:
     """GET/PUT /api/umgebung, POST /api/umgebung/testmail. client: dienste.Client; gekoppelt(): Zahl der Standorte mit
     Proxy und Tunneladresse (standort_proxy.py)"""
@@ -217,5 +244,7 @@ def register(app, client, data_dir: Path, gekoppelt=lambda: 0) -> None:
         except ValueError as e:
             return fehler(str(e))
         except Exception as e:  # noqa: BLE001 – Meldung des Mailservers an die Oberfläche (enthält kein Kennwort)
+            if text := mailfehler(e, an):
+                return fehler(text, 502)
             return fehler(f"Versand gescheitert: {type(e).__name__}: {e}", 502)
         return jsonify(ok=True)

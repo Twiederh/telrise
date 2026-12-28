@@ -184,6 +184,11 @@
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("button[data-umgebung-test]");
     if (!b) return;
+    if (Object.entries(entwurf.mail || {}).some(([k, v]) => k === "SMTP_PASSWORD" ? v : v !== ((U.werte || {})[k] ?? "") && v !== false)) {
+      meldungen.test = { ok: false, text: "Die Änderungen sind noch nicht gespeichert. Bitte erst speichern." };
+      zeichnen();
+      return;
+    }
     b.disabled = true;
     const j = await api("/api/umgebung/testmail", { method: "POST", body: JSON.stringify({ an: $("#umgebung-testmail").value.trim() }) });
     meldungen.test = j.ok ? { ok: true, text: "Testmail gesendet." } : { ok: false, text: j.error || "Fehler", antwort: j };
