@@ -1,5 +1,5 @@
 {
- "stand": "b4e19a0",
+ "stand": "d0a24b8",
  "einreichungen": [
   {
    "app": {
@@ -738,6 +738,14 @@
   {
    "de": "Active Directory: Das Zertifikat der eigenen Zertifizierungsstelle lässt sich als Datei auswählen oder in das Feld ziehen (.crt, .cer, .pem, auch binär von Windows).",
    "en": "Active Directory: the certificate of your own certificate authority can be selected as a file or dragged into the field (.crt, .cer, .pem, including binary files from Windows)."
+  },
+  {
+   "de": "Active Directory: Das Lesekonto erscheint nicht mehr als Benutzer, außer es hat eine Telefonnummer oder einen Anschluss.",
+   "en": "Active Directory: the read account no longer appears as a user, unless it has a phone number or an extension."
+  },
+  {
+   "de": "Einrichtungsassistent: Active Directory kommt jetzt vor „Nummern und Benutzer“. Beim Anlegen eines Anschlusses wählt man den Benutzer aus dem AD einfach aus.",
+   "en": "Setup wizard: Active Directory now comes before “Numbers and users”. When creating an extension, you simply select the user from the AD."
   }
  ]
 }
