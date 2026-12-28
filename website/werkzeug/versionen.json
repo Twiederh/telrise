@@ -1,5 +1,5 @@
 {
- "stand": "80b711b",
+ "stand": "b4e19a0",
  "einreichungen": [
   {
    "app": {
@@ -734,6 +734,10 @@
   {
    "de": "Behoben: Im Einrichtungsassistenten blieb „Weiter“ im Schritt E-Mail gesperrt, wenn der Browser die Rückfrage zum Neustart unterdrückte. Der Schritt speichert jetzt ohne diese Rückfrage.",
    "en": "Fixed: in the setup wizard, “Next” stayed disabled in the email step if the browser suppressed the restart confirmation. The step now saves without that prompt."
+  },
+  {
+   "de": "Active Directory: Das Zertifikat der eigenen Zertifizierungsstelle lässt sich als Datei auswählen oder in das Feld ziehen (.crt, .cer, .pem, auch binär von Windows).",
+   "en": "Active Directory: the certificate of your own certificate authority can be selected as a file or dragged into the field (.crt, .cer, .pem, including binary files from Windows)."
   }
  ]
 }
