@@ -1,5 +1,5 @@
 {
- "stand": "3fd2ea1",
+ "stand": "017b033",
  "einreichungen": [
   {
    "app": {
@@ -770,6 +770,10 @@
   {
    "de": "E-Mail: Hat der eigene Mailserver kein öffentlich gültiges Zertifikat, zeigt die Testmail es an, und man kann ihm oder der eigenen Zertifizierungsstelle vertrauen.",
    "en": "Email: if your own mail server has no publicly valid certificate, the test email shows it, and you can choose to trust it or your own certificate authority."
+  },
+  {
+   "de": "Einrichtungsassistent: „Testmail senden“ speichert geänderte Angaben vorher. Lehnt der Mailserver ab, steht der Grund verständlich da.",
+   "en": "Setup wizard: “Send test email” saves changed details first. If the mail server refuses, the reason is explained in plain words."
   }
  ]
 }
