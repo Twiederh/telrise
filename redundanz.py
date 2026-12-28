@@ -598,7 +598,7 @@ class Redundanz:
             print(f"Redundanz: Zweitserver {self.z['partner']} gekoppelt", flush=True)
             return {**self.status()}
         if aktion == "status":
-            return {**self.status(), "apps": self.apps(), "zustand": self.zustand_hier()}
+            return {**self.status(), "apps": self.apps(), "zustand": self.zustand_hier(), "admin": self._admin()}
         if aktion == "wartung":
             try:
                 return {"stand": self.wartung_stand()}
@@ -909,7 +909,34 @@ class Redundanz:
             self.uebernehmen("wieder bereit")
             return
         if p.get("aktiv"):
+            self.admin_uebernehmen(p)
             self.abgleich_pruefen(p, jetzt)
+
+    # ---------- Passwort des Administrators ----------
+    # Kommt mit jeder Nachfrage mit, der volle Abgleich dauert eine Minute und geht nur bei gleicher Datenbankversion
+
+    def _admin(self) -> dict:
+        d = self.an.db.get("anmeldung", {})
+        return {k: d[k] for k in ("hash", "pw_gen", "totp_gen") if d.get(k)} if d.get("hash") and self.z.get("aktiv") else {}
+
+    def admin_uebernehmen(self, p: dict) -> None:
+        """In Bereitschaft: Passwort des aktiven Servers. Der Hauptserver nimmt es wie den Abgleich nur, wenn drüben geändert wurde."""
+        neu = p.pop("admin", None)
+        if not isinstance(neu, dict) or not isinstance(neu.get("hash"), str) or not neu["hash"] \
+                or self.rolle == "haupt" and not p.get("geaendert"):
+            return
+        if self.an.db.get("anmeldung", {}).get("hash") == neu["hash"] or not self._gesichert():
+            return
+        import auth
+        import zugriff
+        with zugriff.SPERRE:
+            d = self.an.db.get("anmeldung", {})
+            d["hash"] = neu["hash"]
+            for k in ("pw_gen", "totp_gen"):      # beendet hier die Sitzungen mit dem alten Passwort
+                d[k] = max(int(neu.get(k) or 0), int(d.get(k) or 0) + 1)
+            self.an.db.put("anmeldung", d)
+        (self.datei.parent / auth.EINMAL_DATEI).unlink(missing_ok=True)
+        print("Redundanz: Passwort des Administrators vom aktiven Server übernommen", flush=True)
 
     def _aktuell(self, p: dict) -> bool:
         """Hauptserver: nichts mehr vom Zweitserver zu holen? Bei verschiedenen Versionen geht es nicht, dann gilt der Stand hier;

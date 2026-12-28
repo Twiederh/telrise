@@ -1,4 +1,5 @@
 {
+"Redundanz: Passwort des Administrators vom aktiven Server übernommen": "Redundancy: administrator password taken over from the active server",
 "Zertifikat: {0} für {1}": "Certificate: {0} for {1}",
 "Zertifikat: Nacharbeiten gescheitert: {0}": "Certificate: follow-up steps failed: {0}",
 "Zertifikat: Der DNS-Anbieter nimmt gerade keine weiteren Anfragen an (Versuch {0}), neuer Versuch in {1} s": "Certificate: the DNS provider is not accepting further requests right now (attempt {0}), retrying in {1} s",

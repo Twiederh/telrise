@@ -305,6 +305,37 @@ def test_zeuge_dienst():
     assert r.ZEUGE_HAELT < rand_zeuge.FRIST == r.ZEUGE_FRIST and r.ZEUGE_PFAD == rand_zeuge.PFAD
 
 
+def test_admin_passwort():
+    h, z = paar()
+    (z.dir / "einmal-passwort").write_text("x")
+    assert h.setzen("anmeldung", {"hash": "neu", "pw_gen": 1})
+    laufen(5)
+    d = z.wert("anmeldung")
+    assert d["hash"] == "neu" and d["pw_gen"] == 1 and not (z.dir / "einmal-passwort").exists()
+    assert "admin" not in z.r.partner                          # nicht in der Antwort an die Oberfläche
+    laufen(120)
+    assert z.wert("anmeldung") == h.wert("anmeldung")          # der volle Abgleich danach stört nicht
+    # verschiedene Datenbankversionen: kein Abgleich, das Passwort kommt trotzdem
+    echt = h.r.status
+    h.r.status = lambda: {**echt(), "db": 999}
+    h.setzen("wert", "neuer")
+    h.setzen("anmeldung", {"hash": "neu2", "pw_gen": 2})
+    laufen(120)
+    assert z.wert("anmeldung")["hash"] == "neu2" and z.wert("wert") == "alt"
+    h.r.status = echt
+    # Ohne Passwort am aktiven Server bleibt das hiesige; vom unveränderten Zweitserver nimmt der Hauptserver keins
+    z.r.admin_uebernehmen({"aktiv": True, "admin": {}})
+    h.r.admin_uebernehmen({"aktiv": True, "geaendert": False, "admin": {"hash": "alt"}})
+    assert z.wert("anmeldung")["hash"] == h.wert("anmeldung")["hash"] == "neu2"
+    # am Zweitserver geändert, während er aktiv ist
+    h.an_ = False
+    laufen(200)
+    assert z.aktiv and z.setzen("anmeldung", {"hash": "neu3", "pw_gen": 3})
+    h.hoch()
+    laufen(10)
+    assert h.wert("anmeldung")["hash"] == "neu3"
+
+
 def test_von_hand():
     global WARTET
     h, z = paar()
