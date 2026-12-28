@@ -141,25 +141,6 @@
     "en": "Open"
    },
    "titel": {
-    "de": "Android: Bildschirm teilen fehlt",
-    "en": "Android: no screen sharing"
-   },
-   "text": {
-    "de": "Den eigenen Bildschirm teilen geht auf Mac und Windows, unter Android noch nicht.",
-    "en": "Sharing your own screen works on Mac and Windows, but not on Android yet."
-   }
-  },
-  {
-   "bereich": {
-    "de": "Telrise Softphone",
-    "en": "Telrise Softphone"
-   },
-   "art": "warn",
-   "status": {
-    "de": "Offen",
-    "en": "Open"
-   },
-   "titel": {
     "de": "Windows warnt bei der Installation",
     "en": "Windows warns during installation"
    },
