@@ -160,6 +160,7 @@
         <li><b>Colleagues</b><span>See who is on the phone, whose phone is ringing or who is in a meeting.</span></li>
         <li><b>Chat</b><span>Short messages to colleagues, without a third-party messenger.</span></li>
         <li><b>Call addresses</b><span>Dial destinations such as <span class="mono">name@company.com</span> directly, for example Webex rooms.</span></li>
+        <li><b>Open links</b><span>On the Mac, Telrise can dial phone and SIP links from websites and open chat links (<span class="mono">xmpp:</span>) in the conversation.</span></li>
         <li><b>Your own ringtone</b><span>Selectable for each number, including tones you upload yourself.</span></li>
         <li><b>Allow or block recording</b><span>The administrator decides whether users may record calls in the apps.</span></li>
       </ul></div>
@@ -368,8 +369,14 @@
       <div class="card"><h3>Users</h3><ul>
         <li><b>My phone</b><span>Each user sets up their own forwarding, voicemail, speed dials and fax (<a href="#benutzer">see below</a>).</span></li>
         <li><b>Active Directory</b><span>Users and phone numbers come in via LDAP; people who have left are locked out.</span></li>
-        <li><b>Pocket ID</b><span>Sign in with a passkey via OpenID Connect.</span></li>
+        <li><b>Automatic setup</b><span>Members of an AD group get an extension, Telrise Softphone and an email with the QR code. A preview shows beforehand who is affected. New, not yet tested with a real Active Directory.</span></li>
         <li><b>User templates</b><span>Define which features the user page shows, for everyone or per user.</span></li>
+      </ul></div>
+      <div class="card"><h3>Signing in to the web interface</h3><ul>
+        <li><b>With the Windows account</b><span>Anyone signed in to a PC in the domain gets in without a password (Kerberos). Confirmed with Samba AD, not yet tested with Windows Server.</span></li>
+        <li><b>With the AD password</b><span>The same user name and password as on the PC.</span></li>
+        <li><b>Permissions from AD groups</b><span>Groups in Active Directory decide who may manage Telrise.</span></li>
+        <li><b>Pocket ID</b><span>Sign in with a passkey via OpenID Connect.</span></li>
       </ul></div>
     </div>
   </div>

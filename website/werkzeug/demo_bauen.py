@@ -195,6 +195,31 @@ def raeume_mit_adresse(r: dict) -> None:
     for x in r["raeume"]:
         if x["nummer"] in ("810", "811") and "adresse" in x:
             x["adresse"] = {"810": "besprechung", "811": "beratung"}[x["nummer"]] + "@" + FIRMA
+    webinar_termin(r)
+
+
+WEBINAR = f"https://{SERVER}/client/v1/webinar/#"
+
+
+def webinar_termin(r: dict) -> None:
+    """Webinar-Raum und ein Webinar in drei Tagen mit Co-Moderatorin (static/reservierung.js)"""
+    for x in r["liste"]:                        # aufgezeichnete Termine in die Zukunft legen
+        while x["beginn"] < JETZT:
+            x["beginn"], x["ende"] = x["beginn"] + 7 * TAG, x["ende"] + 7 * TAG
+    r["raeume"].append({"art": "video", "nummer": "812", "name": "Kundenwebinar", "id": 0, "frei": True, "pin": "", "rufnummer": "",
+                        "adresse": "webinar@" + FIRMA, "webinar": True})
+    beginn = int(time.mktime(time.strptime(time.strftime("%Y-%m-%d", time.localtime(JETZT + 3 * TAG)) + " 10:00", "%Y-%m-%d %H:%M")))
+    mod = lambda name, mail, code, **mehr: {"name": name, "mail": mail + "@" + FIRMA, "ich": False, "stand": "gesendet",  # noqa: E731
+                                            "link": WEBINAR + code, **mehr}
+    r["liste"].append({"id": "b7d20c5e91fa4386", "raum": "812", "titel": "Neuheiten im Frühjahr", "beginn": beginn, "ende": beginn + 3600,
+                       "absender": "210", "anwahl": [], "von": "", "ort": WEBINAR + "demo-teilnehmer",
+                       "text": "Neuheiten im Frühjahr\n\n" + WEBINAR + "demo-teilnehmer",
+                       "moderatoren": [mod("Anna Berger", "anna.berger", "demo-anna", ich=True, stand=""),
+                                       mod("Mira Schneider", "mira.schneider", "demo-mira")]})
+
+
+AD_GRUPPEN = [{"dn": f"CN={n},OU=Gruppen,DC=muster-partner,DC=example", "name": n, "ort": "Gruppen"} for n in ("Telefonie", "Telrise-Softphone", "Telrise-Admins")]
+NEUE = [("paul.richter", "Paul Richter", "+493023125212", "212"), ("lea.vogt", "Lea Vogt", "+493023125213", "213")]
 
 
 def neue_funktionen(d: dict) -> None:
@@ -213,6 +238,18 @@ def neue_funktionen(d: dict) -> None:
                 teiln("t5", "gast@kunde.example", "gast@kunde.example", intern=False, wartet=True)],
              "abschrift": [{"name": "Lukas Hoffmann", "text": "Die Räume sind fertig, im ersten Stock fehlt noch die Verkabelung."},
                            {"name": "Anna Berger", "text": "Dann schauen wir uns das am Donnerstag vor Ort an."}]}]})
+    # Webinar: zwei Präsentatoren, Zuhörer im Browser, einer hat das Wort
+    vk["raeume"].append({"number": "812", "name": "Kundenwebinar", "adresse": "webinar", "domain": FIRMA, "warteraum": False, "webinar": {
+        "an": True, "aufnahme": True, "gast": "demo-teilnehmer", "praesentatoren": [
+            {"name": "Anna Berger", "nummer": "210", "code": "demo-anna"}, {"name": "Mira Schneider", "nummer": "230", "code": "demo-mira"}]}})
+    vk.update(webinar_link=WEBINAR, link_name="meeting." + FIRMA)
+    vk["bruecke"]["raeume"].append({"nummer": "812", "seit": JETZT - 1560, "vorne": "w1", "webinar": True, "zuhoerer_browser": 48, "aufnahme": True,
+        "aufnahme_fehler": "", "teilnehmer": [
+            teiln("w1", "Anna Berger", "210", rolle="praesentator", spricht=True), teiln("w2", "Mira Schneider", "", rolle="praesentator"),
+            teiln("w3", "Kanzlei Lindner", "", rolle="zuhoerer", redet=True, video=False, bild=False, intern=False),
+            teiln("w4", "Druckerei Hahn", "+493023125903", rolle="zuhoerer", redet=False, video=False, bild=False, intern=False, codec="G.711")]})
+    d["/api/videokonferenz/aufnahmen"] = {"status": 200, "body": {"ok": True, "dateien": [
+        {"datei": "812-1.mp4", "raum": "812", "zeit": JETZT - 6 * TAG, "groesse": 846_000_000}]}}
     d["/api/videokonferenz/abschriften"] = {"status": 200, "body": {"ok": True, "dateien": [
         {"datei": "810-1.txt", "raum": "810", "zeit": JETZT - 3 * TAG, "groesse": 18_400}]}}
 
@@ -235,8 +272,18 @@ def neue_funktionen(d: dict) -> None:
         "callbacks": [f"https://{SERVER}/auth/callback"]}}
     d["/api/anmeldung/ad"] = {"status": 200, "body": {"ok": True, "an": True, "frei": True, "server": ["dc1." + FIRMA], "tls": "ldaps",
         "konto": "leser@" + FIRMA, "kennwort_gesetzt": True, "basis": "OU=Benutzer,DC=muster-partner,DC=example", "gruppe": "Telefonie",
-        "feld": "telephoneNumber", "ca": "", "stand": {"ts": JETZT - 1800, "ok": True, "hinweise": [],
-                                                     "zahlen": {"gelesen": 6, "neu": 0, "gesperrt": 0, "ohne_anschluss": 0}}}}
+        "feld": "telephoneNumber", "ca": "", "anmelden": True, "admin_gruppen": ["Telrise-Admins"], "admins": {"anzahl": 2, "fehler": ""},
+        "prov_an": True, "prov_gruppe": AD_GRUPPEN[1]["dn"], "prov_frei": AD_GRUPPEN[1]["dn"], "prov_von": "200", "prov_bis": "299",
+        "prov_standort": 1, "standorte": [{"id": x["id"], "name": x["name"]} for x in d["/api/anlage"]["body"]["standorte"]], "stand": {"ts": JETZT - 1800, "ok": True, "hinweise": [],
+                                                     "zahlen": {"gelesen": 6, "neu": 0, "gesperrt": 0, "ohne_anschluss": 0, "eingerichtet": 0, "mails": 0}}}}
+    d["/api/anmeldung/ad/gruppen"] = {"status": 200, "body": {"ok": True, "gruppen": AD_GRUPPEN}}
+    d["/api/anmeldung/ad/vorschau"] = {"status": 200, "body": {"ok": True, "kennung": "demo", "massensperre": False, "hinweise": [],
+        "zahlen": {"gelesen": 8, "neu": 2, "geaendert": 0, "umgezogen": 0, "zurueck": 0, "gesperrt": 0, "ohne_anschluss": 0, "von_aussen": 0},
+        "zeilen": [{"key": k + "@" + FIRMA, "name": n, "art": "neu", "nummer": t, "anschluss": a, "vorher": "", "hand": False} for k, n, t, a in NEUE],
+        "einrichten": [{"key": k + "@" + FIRMA, "name": n, "art": "neu", "nummer": a, "rufnummer": t} for k, n, t, a in NEUE]}}
+    d["/api/anmeldung/windows"] = {"status": 200, "body": {"ok": True, "an": True, "automatisch": False, "keytab_gesetzt": True, "ad_an": True,
+        "realm": FIRMA.upper(), "name": SERVER, "name_fehlt": False, "letzter": None,
+        "eintraege": [{"name": f"HTTP/{SERVER}@{FIRMA.upper()}", "art": "AES256", "kvno": 2}]}}
 
     d["/api/mcp"] = {"status": 200, "body": {"ok": True, "schluessel": [
         {"id": "k1", "name": "Claude Code", "aendern": True, "angelegt": JETZT - 12 * TAG, "zuletzt": JETZT - 2 * 3600},
@@ -286,7 +333,7 @@ def benutzer(d: dict) -> dict:
     frei = {x["nummer"] for x in r["raeume"] if x["frei"]}
     r["admin"] = False
     r["anschluesse"] = [x for x in r["anschluesse"] if x["nummer"] == "210"]
-    r["raeume"] = [{k: x[k] for k in ("art", "nummer", "name")} for x in r["raeume"] if x["nummer"] in frei]
+    r["raeume"] = [{k: x[k] for k in ("art", "nummer", "name", "webinar") if k in x} for x in r["raeume"] if x["nummer"] in frei]
     r["liste"] = [x if x["absender"] == "210" else {k: x[k] for k in ("raum", "beginn", "ende")} for x in r["liste"] if x["raum"] in frei]
     u = d["/api/user"]["body"]
     u["user"] = {"admin": False, "email": "anna.berger@" + FIRMA, "name": "Anna Berger", "provider": "oidc"}

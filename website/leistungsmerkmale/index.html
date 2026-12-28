@@ -161,6 +161,7 @@
         <li><b>Kollegen</b><span>Sehen, wer gerade telefoniert, klingelt oder im Termin ist.</span></li>
         <li><b>Chat</b><span>Kurze Nachrichten an Kollegen, ohne Messenger eines Dritten.</span></li>
         <li><b>Adressen anrufen</b><span>Ziele wie <span class="mono">name@firma.de</span> direkt wählen, zum Beispiel Webex-Räume.</span></li>
+        <li><b>Links öffnen</b><span>Am Mac wählt Telrise auf Wunsch Telefon- und SIP-Links von Webseiten und öffnet Chat-Links (<span class="mono">xmpp:</span>) in der Unterhaltung.</span></li>
         <li><b>Eigener Klingelton</b><span>Je Nummer auswählbar, auch selbst hochgeladen.</span></li>
         <li><b>Aufnehmen erlauben oder sperren</b><span>Der Administrator legt fest, ob Benutzer in den Apps aufnehmen dürfen.</span></li>
       </ul></div>
@@ -369,8 +370,14 @@
       <div class="card"><h3>Benutzer</h3><ul>
         <li><b>Mein Telefon</b><span>Jeder Benutzer richtet Umleitung, Voicemail, Kurzwahlen und Fax selbst ein (<a href="#benutzer">siehe unten</a>).</span></li>
         <li><b>Active Directory</b><span>Benutzer und Telefonnummern kommen per LDAP, ausgeschiedene werden gesperrt.</span></li>
-        <li><b>Pocket ID</b><span>Anmeldung mit Passkey über OpenID Connect.</span></li>
+        <li><b>Automatisch einrichten</b><span>Mitglieder einer AD-Gruppe bekommen Anschluss, Telrise Softphone und eine Mail mit dem QR-Code. Eine Vorschau zeigt vorher, wen es betrifft. Neu, mit einem echten Active Directory noch nicht getestet.</span></li>
         <li><b>Benutzervorlagen</b><span>Legen fest, welche Funktionen die Benutzerseite zeigt, für alle oder je Benutzer.</span></li>
+      </ul></div>
+      <div class="card"><h3>Anmeldung an der Weboberfläche</h3><ul>
+        <li><b>Mit dem Windows-Konto</b><span>Wer an einem PC der Domäne angemeldet ist, kommt ohne Kennwort hinein (Kerberos). Mit Samba-AD bestätigt, mit Windows Server noch nicht getestet.</span></li>
+        <li><b>Mit dem AD-Kennwort</b><span>Derselbe Benutzername und dasselbe Kennwort wie am PC.</span></li>
+        <li><b>Rechte aus AD-Gruppen</b><span>Gruppen im Active Directory bestimmen, wer Telrise verwalten darf.</span></li>
+        <li><b>Pocket ID</b><span>Anmeldung mit Passkey über OpenID Connect.</span></li>
       </ul></div>
     </div>
   </div>
