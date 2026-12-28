@@ -654,7 +654,7 @@ async function api(path, opts = {}) {
         <div class="actions"><button type="submit" class="primary">Speichern</button></div>
         <div class="msg" id="mail-stand"></div></form>
       ${da ? `<form id="f-testmail" autocomplete="off"><div class="row"><div><label>Empfänger der Testmail</label><input name="an" type="email"></div><div></div></div>
-        <div class="actions"><button type="submit">Testmail senden</button></div><div class="msg" id="testmail-msg"></div></form>` : ""}`;
+        <div class="actions"><button type="submit">Testmail senden</button></div><div class="msg" id="testmail-msg"></div></form><div id="mail-zert"></div>` : ""}`;
     const f = $("#f-mail", el), m = $("#mail-stand", el), t = $("#f-testmail", el);
     if (gespeichert) meldung(m, true, "Gespeichert. Schicken Sie sich am besten gleich eine Testmail.");
     f.addEventListener("submit", async (e) => {
@@ -674,6 +674,9 @@ async function api(path, opts = {}) {
       await stand();
       if (aktuell(g)) await schrittMail(el, g, true);
     });
+    // Nach „Vertrauen“ gleich noch einmal senden
+    const zertifikat = (r) => MailZertifikat($("#mail-zert", el), r, (an) => { if (an) t.requestSubmit(); else { $("#testmail-msg", el).textContent = ""; $("#testmail-msg", el).className = "msg"; zertifikat(null); } });
+    if (t) zertifikat(null);
     if (t) t.addEventListener("submit", async (e) => {
       e.preventDefault();
       const tm = $("#testmail-msg", el), knopf = t.querySelector("button"), an = t.elements.an.value.trim();
@@ -681,8 +684,10 @@ async function api(path, opts = {}) {
       knopf.disabled = true;
       meldung(tm, true, "Wird gesendet …");
       const r = await senden("/api/umgebung/testmail", "POST", { an });
+      if (!aktuell(g)) return;
       knopf.disabled = false;
       meldung(tm, r.ok, r.ok ? "Testmail gesendet." : r.error || "Fehler");
+      zertifikat(r);
     });
   }
 

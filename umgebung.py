@@ -18,6 +18,7 @@ from flask import jsonify, request
 
 import agent
 import auth
+import mail_tls
 import sprachen
 import traefik_dyn
 
@@ -124,9 +125,9 @@ def testmail_senden(an: str) -> None:
     msg["To"], msg["Subject"] = an, sprachen.mail("Testmail der Telefonanlage")
     msg.set_content(sprachen.mail("Der E-Mail-Versand der Telefonanlage funktioniert.\n"))
     port = int(os.environ.get("VM_SMTP_PORT", "587") or 587)
-    with (smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as smtp:
+    with (smtplib.SMTP_SSL(host, port, timeout=20, context=mail_tls.kontext()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as smtp:
         if port != 465:
-            smtp.starttls(context=ssl.create_default_context())
+            smtp.starttls(context=mail_tls.kontext())
         if user:
             smtp.login(user, os.environ.get("VM_SMTP_PASSWORD", ""))
         smtp.send_message(msg)
@@ -210,6 +211,9 @@ def register(app, client, data_dir: Path, gekoppelt=lambda: 0) -> None:
             return fehler("Bitte eine E-Mail-Adresse angeben.")
         try:
             testmail_senden(an)
+        except ssl.SSLCertVerificationError as e:        # vor ValueError: davon abgeleitet
+            text, z = mail_tls.fehler(e)
+            return fehler(text, 502, mail_zertifikat=z)
         except ValueError as e:
             return fehler(str(e))
         except Exception as e:  # noqa: BLE001 – Meldung des Mailservers an die Oberfläche (enthält kein Kennwort)

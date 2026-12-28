@@ -18,7 +18,6 @@ import re
 import secrets
 import smtplib
 import socket
-import ssl
 import threading
 import time
 import urllib.parse
@@ -32,6 +31,7 @@ from flask import abort, jsonify, request, send_file
 import agent
 import ki_einstellung
 import modul
+import mail_tls
 import sprachen
 import videokonferenz
 
@@ -533,7 +533,7 @@ class Protokolle:
         m["Subject"] = sprachen.mail(f"Protokoll: {d['raum']} am {time.strftime('%d.%m.%Y %H:%M', time.localtime(d['beginn']))}")
         m.set_content(d["protokoll"] + sprachen.mail("\n\n-- \nAutomatisch erstellt, bitte prüfen. Die Abschrift hängt an.\n"))
         m.add_attachment(abschrift_text(d["abschrift"]).encode(), maintype="text", subtype="plain", filename=sprachen.mail("Abschrift") + ".txt")
-        port, ctx = int(os.environ.get("VM_SMTP_PORT", "587") or 587), ssl.create_default_context()
+        port, ctx = int(os.environ.get("VM_SMTP_PORT", "587") or 587), mail_tls.kontext()
         with (smtplib.SMTP_SSL(host, port, timeout=30, context=ctx) if port == 465 else smtplib.SMTP(host, port, timeout=30)) as s:
             if port != 465:
                 s.starttls(context=ctx)

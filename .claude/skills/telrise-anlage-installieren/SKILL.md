@@ -97,8 +97,8 @@ curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/
       Abschrift) brauchen RAM.
    6. **Push** – eigener APNs-Schlüssel oder Adresse und Schlüssel `cpz1.…` des zentralen Push-Dienstes (vom Betreiber).
       Ohne Push klingeln iPhones nicht im Hintergrund.
-   7. **E-Mail** – Mailserver, Port, Benutzer, Kennwort, Absender; danach Testmail. Der Mailserver braucht ein öffentlich
-      gültiges Zertifikat.
+   7. **E-Mail** – Mailserver, Port, Benutzer, Kennwort, Absender; danach Testmail. Hat der Mailserver
+      kein öffentlich gültiges Zertifikat, bietet die Testmail an, ihm zu vertrauen.
    8. **Testanruf** – Gerät/App anlegen (QR-Code), nach bis zu 20 s `*43` wählen → Echo = fertig.
 3. Tab **Einrichtung** zeigt den Stand aller Punkte (Zertifikat, DNS, Ports, Leitung, Notruf, Push, Mail,
    Agent, Platz). Jede rote Zeile gemeinsam abarbeiten.

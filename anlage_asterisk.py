@@ -28,6 +28,7 @@ import eigenbuch
 import konferenz
 import kurznummer
 import kurznummer_web
+import mail_tls
 import menue
 import modul
 import praesenz_ami
@@ -1994,6 +1995,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     video_ansage.register(app, an)
     an.vm_ansagen = vm_ansagen.register(app, an)         # Stimme der Voicemail, Begrüßung je Postfach
     sprachen.einhaengen(app, an.db, cfgdir, demo)      # Sprache der Mails und der Telefone
+    mail_tls.einhaengen(app, an.db, cfgdir)            # Zertifikat des Mailservers
     mcp_web.register(app, an)            # MCP-Server für KI-Assistenten (Tab Einstellungen)
     tuer.register(app, an)               # Türöffner über Home Assistant (Tab Türöffner)
     import videokonferenz                # Videokonferenz-Brücke (Dienst konferenz): Räume, Status, Abschriften

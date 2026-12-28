@@ -24,7 +24,6 @@ import os
 import re
 import secrets
 import socket
-import ssl
 import tarfile
 import threading
 import time
@@ -32,6 +31,7 @@ from pathlib import Path
 
 from flask import jsonify, request, send_file
 
+import mail_tls
 import sprachen
 from db import open_db
 
@@ -408,9 +408,9 @@ def send_mail(to: list[str], subject: str, text: str) -> None:
     msg["From"], msg["To"], msg["Subject"] = sender, ", ".join(to), sprachen.mail(subject)
     msg.set_content(sprachen.mail(text))
     port = int(os.environ.get("VM_SMTP_PORT", "587") or 587)
-    with (smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as s:
+    with (smtplib.SMTP_SSL(host, port, timeout=20, context=mail_tls.kontext()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as s:
         if port != 465:
-            s.starttls(context=ssl.create_default_context())
+            s.starttls(context=mail_tls.kontext())
         s.login(user, pw)
         s.send_message(msg)
 

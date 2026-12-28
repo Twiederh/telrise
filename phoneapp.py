@@ -27,7 +27,6 @@ import json
 import os
 import re
 import secrets
-import ssl
 import threading
 import time
 from pathlib import Path
@@ -37,6 +36,7 @@ from flask import Response, jsonify, request, send_file
 
 import auth
 import domains
+import mail_tls
 import sprachen
 import chat_web
 import praesenz_web
@@ -996,9 +996,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         msg.add_alternative("".join(map(sprachen.mail, html)), subtype="html")
         msg.get_payload()[1].add_related(png, maintype="image", subtype="png", cid="<qr>", filename="telrise-qr.png")
         port = int(os.environ.get("VM_SMTP_PORT", "587") or 587)
-        with (smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as smtp:
+        with (smtplib.SMTP_SSL(host, port, timeout=20, context=mail_tls.kontext()) if port == 465 else smtplib.SMTP(host, port, timeout=20)) as smtp:
             if port != 465:
-                smtp.starttls(context=ssl.create_default_context())
+                smtp.starttls(context=mail_tls.kontext())
             smtp.login(user, os.environ.get("VM_SMTP_PASSWORD", ""))
             smtp.send_message(msg)
 

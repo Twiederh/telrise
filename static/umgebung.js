@@ -171,7 +171,12 @@
         <div class="geraet"><input id="umgebung-testmail" type="email" placeholder="Empfänger der Testmail" value="${esc(an)}">
           <button type="button" data-umgebung-test ${auftrag ? "disabled" : ""}>Testmail senden</button></div>
         <div class="hint">Die Testmail benutzt die gespeicherten Werte.</div>
-        ${meldungen.test ? `<div class="msg ${meldungen.test.ok ? "ok" : "bad"}">${esc(meldungen.test.text)}</div>` : ""}</div>`;
+        ${meldungen.test ? `<div class="msg ${meldungen.test.ok ? "ok" : "bad"}">${esc(meldungen.test.text)}</div>` : ""}<div id="mail-zert"></div></div>`;
+      MailZertifikat($("#mail-zert"), meldungen.test && meldungen.test.antwort, (an) => {
+        delete meldungen.test;
+        zeichnen();
+        if (an) $("button[data-umgebung-test]").click();
+      });
     }
     stellenFuellen(document);
   }
@@ -181,7 +186,7 @@
     if (!b) return;
     b.disabled = true;
     const j = await api("/api/umgebung/testmail", { method: "POST", body: JSON.stringify({ an: $("#umgebung-testmail").value.trim() }) });
-    meldungen.test = j.ok ? { ok: true, text: "Testmail gesendet." } : { ok: false, text: j.error || "Fehler" };
+    meldungen.test = j.ok ? { ok: true, text: "Testmail gesendet." } : { ok: false, text: j.error || "Fehler", antwort: j };
     zeichnen();
   });
 

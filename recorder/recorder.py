@@ -794,6 +794,10 @@ def send_mail(to: str, meta: dict, mp3: Path) -> None:
     host = os.environ.get("SMTP_HOST", "smtp.mail.me.com")
     port = int(os.environ.get("SMTP_PORT", "587"))
     ctx = ssl.create_default_context()
+    ca = os.environ.get("MAIL_CA", "/config/mail-ca.pem")      # Mailserver mit eigenem Zertifikat (mail_tls.py)
+    if os.path.isfile(ca):
+        ctx.load_verify_locations(cafile=ca)
+        ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
     s = smtplib.SMTP_SSL(host, port, timeout=60, context=ctx) if port == 465 else smtplib.SMTP(host, port, timeout=60)
     with s:
         if port != 465:

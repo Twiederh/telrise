@@ -157,6 +157,10 @@ def main() -> int:
 
     port = int(os.environ.get("SMTP_PORT") or 587)
     ctx = ssl.create_default_context()
+    ca = os.environ.get("MAIL_CA", "/etc/asterisk/telrise/mail-ca.pem")      # Mailserver mit eigenem Zertifikat (mail_tls.py)
+    if os.path.isfile(ca):
+        ctx.load_verify_locations(cafile=ca)
+        ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
     try:
         if port == 465:
             s = smtplib.SMTP_SSL(host, port, timeout=60, context=ctx)
