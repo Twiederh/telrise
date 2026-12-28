@@ -645,7 +645,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         s = ensure()
         m = apns_meta()
         fm = fcm_meta()
-        return jsonify(ok=True, relay=relay_status(), fcm=fm, apns={
+        import push_zentrale
+        zentrale = ohne_cme and push_zentrale.gesetzt(db) and bool(push_zentrale.url())
+        return jsonify(ok=True, zentrale=zentrale, relay=relay_status(), fcm=fm, apns={
             "configured": m["configured"], "key_id": m.get("key_id", ""), "team_id": m.get("team_id", "") or team_default,
             "env": m.get("env", "auto"), "uploaded": m.get("uploaded", "")},
             token=s["token"], secret=lp_secret(), url=server_url(), bundle_id=bundle_id,

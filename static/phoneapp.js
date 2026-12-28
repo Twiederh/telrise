@@ -47,6 +47,9 @@
     const apns = a.configured ? badge("ok", `eingerichtet (${a.key_id})`) : badge("bad", "fehlt");
     const fc = j.fcm || {};
     const fcmBadge = fc.configured ? badge("ok", `eingerichtet (${esc(fc.project_id)})`) : badge("bad", "fehlt");
+    // Mit zentralem Push-Dienst fehlt ein eigener Schlüssel nicht: verborgen, bis der Dienst entfernt wird. Ein vorhandener
+    // bleibt zu sehen, er geht vor
+    const ohneApns = j.zentrale && !a.configured, ohneFcm = j.zentrale && !fc.configured;
     const lp = r.last_push && r.last_push.time
       ? `${esc(r.last_push.from || "?")} – ${esc(r.last_push.via || "…")} (${ago(r.last_push.time)})` : '<span class="muted">noch keiner</span>';
     b.innerHTML = `
@@ -56,13 +59,15 @@
 
       <h3>Status</h3>
       <div class="kv"><span class="muted">push-relay</span><span>${relay}</span></div>
-      <div class="kv"><span class="muted">APNs-Schlüssel</span><span>${apns}</span></div>
-      <div class="kv"><span class="muted">FCM-Schlüssel (Android)</span><span>${fcmBadge}</span></div>
+      ${ohneApns ? `<div class="kv"><span class="muted">Push für iPhone</span><span>${badge("ok", "über den zentralen Push-Dienst")}</span></div>`
+        : `<div class="kv"><span class="muted">APNs-Schlüssel</span><span>${apns}</span></div>`}
+      ${ohneFcm ? `<div class="kv"><span class="muted">Push für Android</span><span>${badge("ok", "über den zentralen Push-Dienst")}</span></div>`
+        : `<div class="kv"><span class="muted">FCM-Schlüssel (Android)</span><span>${fcmBadge}</span></div>`}
       <div class="kv"><span class="muted">Im WLAN verbunden (Local Push)</span><span>${devs.length
         ? devs.map(d => `<span class="mono">${esc(d.peer)}</span> <span class="muted">${ago(d.since)}</span>`).join("<br>")
         : '<span class="muted">kein Gerät</span>'}</span></div>
       <div class="kv"><span class="muted">Letzter Anruf-Push</span><span>${lp}</span></div>
-      <div class="kv"><span class="muted">Letzter APNs-Versand</span><span class="mono">${esc((r.apns || {}).last_result || "–")}</span></div>
+      ${ohneApns ? "" : `<div class="kv"><span class="muted">Letzter APNs-Versand</span><span class="mono">${esc((r.apns || {}).last_result || "–")}</span></div>`}
 
       ${ohneCme ? "" : `<h3>Geräte (Pools vom Typ Softphone)</h3>
       <div class="hint">Der <b>Mac</b> meldet sich wie Cisco Jabber direkt an CME an – als Telefon vom Typ <b>Softphone</b>
@@ -161,8 +166,8 @@ telephony-service
       </form>
       ${ohneCme ? "" : '<div id="pa-domains"></div><div id="pa-chat"></div><div id="pa-sprache"></div>'}
 
-      <h3>APNs (Push über Apple, unterwegs)</h3>
-      <form id="f-pa-apns">
+      <h3 ${ohneApns ? "hidden" : ""}>APNs (Push über Apple, unterwegs)</h3>
+      <form id="f-pa-apns" ${ohneApns ? "hidden" : ""}>
         <div class="hint">Apple Developer → <b>Certificates, Identifiers &amp; Profiles → Keys → +</b> → „Apple Push Notifications service (APNs)“,
           Environment <b>Sandbox &amp; Production</b>, Key Restriction <b>Team Scoped</b>. Die <span class="mono">.p8</span>-Datei lässt sich nur einmal herunterladen.
           Topic: <span class="mono">${esc(j.bundle_id)}.voip</span>.</div>
@@ -183,8 +188,8 @@ telephony-service
         <div class="msg" id="m-pa-apns"></div>
       </form>
 
-      <h3>FCM (Push für Android)</h3>
-      <form id="f-pa-fcm">
+      <h3 ${ohneFcm ? "hidden" : ""}>FCM (Push für Android)</h3>
+      <form id="f-pa-fcm" ${ohneFcm ? "hidden" : ""}>
         <div class="hint">Firebase-Konsole → Projekteinstellungen → <b>Dienstkonten</b> → <b>Neuen privaten Schlüssel generieren</b>.
           Die JSON-Datei enthält den Schlüssel; sie wird nur im Volume gespeichert und nicht angezeigt.
           Paket der App: <span class="mono">org.telrise.softphone</span>.</div>
@@ -399,7 +404,7 @@ telephony-service
       #push-zentrale-card .kv>span:first-child{min-width:140px}</style>
       <h2>Zentraler Push-Dienst</h2><div class="body">
       <div class="hint">Ohne eigene Schlüssel weckt der zentrale Push-Dienst die iPhones (APNs) und Android-Geräte (FCM) für Anrufe.
-        Bei neuen iPhone-Apps gehen Name und Nummer des Anrufers nur verschlüsselt hinaus. Ein eigener Schlüssel (oben) geht jeweils vor.</div>
+        Bei neuen iPhone-Apps gehen Name und Nummer des Anrufers nur verschlüsselt hinaus. ${z.gesetzt && z.url ? "Eigene Schlüssel sind so lange ausgeblendet, ein schon hochgeladener geht vor." : "Ein eigener Schlüssel (oben) geht jeweils vor."}</div>
       <div class="kv"><span class="muted">Adresse</span><span class="mono">${z.url ? esc(z.url) : '<span class="muted">keine eingetragen</span>'}</span></div>
       <div class="kv"><span class="muted">Name der Anlage</span><span>${z.gesetzt && z.name ? esc(z.name) : '<span class="muted">–</span>'}</span></div>
       <div class="kv"><span class="muted">Zustand</span><span>${zustand}</span></div>
@@ -431,7 +436,7 @@ telephony-service
     const j = await api("/api/push-zentrale", { method: "PUT", body: JSON.stringify(body) });
     btn.disabled = false;
     if (!j.ok) { showMsg(m, false, j.error || "Fehler"); return; }
-    await ladeZentrale();
+    await Promise.all([load(), ladeZentrale()]);
     showMsg(zKarte.querySelector(".msg"), true, "Gespeichert.");
   }
   async function zentraleEntfernen(e) {
@@ -441,7 +446,7 @@ telephony-service
     b.disabled = true;
     const j = await api("/api/push-zentrale", { method: "DELETE" });
     if (!j.ok) { b.disabled = false; showMsg(zKarte.querySelector(".msg"), false, j.error || "Fehler"); return; }
-    await ladeZentrale();
+    await Promise.all([load(), ladeZentrale()]);
   }
 
   load();
