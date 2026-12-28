@@ -34,6 +34,7 @@
         <label style="display:block;font-size:12px;color:var(--muted)">Callback-Adressen (in Pocket ID beim Client eintragen)</label>
         ${O.callbacks.map(c => `<div style="display:flex;gap:6px;margin:3px 0"><input class="mono" readonly value="${esc(c)}" style="flex:1">
           <button type="button" class="small" data-kopie="${esc(c)}">Kopieren</button></div>`).join("")}
+        ${O.callbacks.some(c => c.startsWith("https://")) ? "" : `<div class="hint">Pocket ID braucht eine Adresse mit https und einem Namen. Bitte zuerst im Tab Einstellungen ein Zertifikat ausstellen, danach steht hier die richtige Adresse.</div>`}
         <div class="actions" style="margin-top:12px"><button class="primary" type="submit">Speichern</button>
           <button type="button" data-a="oidc-testen">Testen</button></div>
         <div class="msg"></div></form></div>`;

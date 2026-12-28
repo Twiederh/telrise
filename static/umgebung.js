@@ -7,7 +7,7 @@
   const FELDER = {
     HOST_IP: { name: "Adresse des Servers im LAN", hinweis: "IPv4-Adresse dieses Servers. Telefone, Leitungen und die Oberfläche benutzen sie." },
     WEB_PORT: { name: "Port der Oberfläche im LAN", hinweis: "http://<Adresse>:<Port>/ – der Weg über den Namen (https) ist davon unabhängig." },
-    TELRISE_PUBLIC_URL: { name: "Öffentliche Adresse der Oberfläche", hinweis: "Für die Anmeldung über Pocket ID und Links in E-Mails, z. B. https://anlage.example.de. Leer: Adresse der Anfrage.", ph: "https://…" },
+    TELRISE_PUBLIC_URL: { name: "Öffentliche Adresse der Oberfläche", hinweis: "Für die Anmeldung über Pocket ID und Links in E-Mails, z. B. https://anlage.example.de. Leer: Name aus dem Zertifikat, ohne Zertifikat die Adresse der Anfrage.", ph: "https://…" },
     SIP_DOMAIN: { name: "SIP-Domain (Realm)", hinweis: "Realm der Gerätekennwörter und Domain der Apps. Ändern betrifft fest eingerichtete Tischtelefone." },
     SIP_PUBLIC_IP: { name: "Öffentliche IP für Medien", hinweis: "Nur nötig, wenn die öffentliche Adresse nicht über den Gateway-Namen zu finden ist. Meist leer.", ph: "leer = automatisch" },
     KAMAILIO_LOG_LEVEL: { name: "Protokollstufe Kamailio", auswahl: [["-1", "-1 nur Fehler"], ["0", "0 Warnungen"], ["1", "1 Hinweise"], ["2", "2 Information (Standard)"], ["3", "3 Fehlersuche (viel)"]] },

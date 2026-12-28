@@ -177,6 +177,11 @@ with redirect_stdout(protokoll):
     r = c.get("/auth/login/oidc?next=/me", base_url="https://anlage.example.com")
     check(r.status_code == 302 and not r.headers["Location"].startswith("https://anlage.example.com"), f"dort zu Pocket ID {r.headers}")
     del os.environ["TELRISE_PUBLIC_URL"]
+    # ohne eingestellte Adresse gilt der Name aus dem Zertifikat
+    os.environ["SIP_GW_NAME"] = "telefon.example.com"
+    r = c.get("/auth/login/oidc?next=/me")
+    check(r.headers["Location"] == "https://telefon.example.com/auth/login/oidc?next=/me", f"Name aus dem Zertifikat {r.headers}")
+    del os.environ["SIP_GW_NAME"]
 
     # ohne AD: jeder, den Pocket ID zulässt
     check(anmelden(c, ANNA, weiter="/me") == "" and c.ziel == "/me", "Anmeldung")

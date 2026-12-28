@@ -50,6 +50,14 @@ OPEN_PATHS = ("/login", "/healthz", "/api/auth/info", "/auth/", "/ipphone/", "/c
 MAX_OFFEN = 1024 * 1024     # Bytes je Anfrage an OPEN_PATHS
 
 
+def https_adresse() -> str:
+    """Adresse der Weboberfläche ohne CME, unter der Pocket ID zurückspringt: die eingestellte „Öffentliche Adresse“, sonst der
+    Name aus dem Zertifikat (SIP_GW_NAME ist erst damit gesetzt). Pocket ID nimmt nur https mit einem Namen, keine IP-Adresse"""
+    fest = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
+    name = os.environ.get("SIP_GW_NAME", "").strip().lower()
+    return fest or (f"https://{name}" if name else "")
+
+
 def _b(w) -> bytes:
     """Für compare_digest: Umlaute gehen nur als Bytes (als Text gibt es einen TypeError)"""
     return str("" if w is None else w).encode("utf-8", "surrogatepass")
@@ -240,7 +248,7 @@ class _PocketId:
             return redirect("/login?error=" + quote("Von außen geht die Anmeldung nur mit Passwort und Code."))
         # Mit einer öffentlichen HTTPS-Adresse läuft die Anmeldung nur dort: Pocket ID lehnt http als Rücksprung ab, und
         # das Sitzungs-Cookie gilt nur für den Namen, unter dem sie begann.
-        fest = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
+        fest = https_adresse()
         if fest.startswith("https://") and request.host.lower() != urlsplit(fest).netloc.lower():
             return redirect(f"{fest}/auth/login/oidc?next=" + quote(weiter))
         o = self.e.oidc()
@@ -579,7 +587,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
     @app.get("/api/auth/info")
     def auth_info():
         ad_an = bool(einmal and not von_aussen() and ad().an())
-        fest = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
+        fest = https_adresse()
         win = windows() if ad_an and ueber_https() else None
         return jsonify(enabled=enabled, local=bool(web_user), ad=ad_an and ueber_https(),
                        windows=bool(win and win.an()), windows_auto=bool(win and win.an() and win.automatisch()),

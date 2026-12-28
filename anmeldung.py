@@ -333,8 +333,14 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
         return send_file(BASE / "static" / "anmeldung.js", mimetype="text/javascript", max_age=0)
 
     def callbacks() -> list[str]:
-        fest = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
+        import auth
+        fest = auth.https_adresse()
         basen = [fest] if fest.startswith("https://") else [request.host_url.rstrip("/"), fest]
+        # zweiter Server: gleiche Einstellungen, eigener Name
+        red = app.config.get("REDUNDANZ")
+        web = str(((red.z if red else {}).get("partner_info") or {}).get("web") or "")
+        if web.startswith("https://"):
+            basen.append(web)
         return [f"{x}/auth/callback/oidc" for x in dict.fromkeys(x for x in basen if x)]
 
     def oidc_antwort():

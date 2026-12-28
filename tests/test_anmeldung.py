@@ -134,6 +134,12 @@ def ruf(art, pfad, soll=200, **b):
 o = ruf("get", "/api/anmeldung/oidc")
 check(o["callbacks"] == ["https://anlage.example.com/auth/callback/oidc"] and "stand" not in o,
       f"Callback-Adressen {o}")
+os.environ.update(TELRISE_PUBLIC_URL="", SIP_GW_NAME="telefon.example.com")
+app.config["REDUNDANZ"].z["partner_info"] = {"web": "https://telefon2.example.com"}
+o = ruf("get", "/api/anmeldung/oidc")
+check(o["callbacks"] == [f"https://{n}.example.com/auth/callback/oidc" for n in ("telefon", "telefon2")], f"Callback mit Namen, beide Server {o}")
+del app.config["REDUNDANZ"].z["partner_info"]
+os.environ.update(TELRISE_PUBLIC_URL="https://anlage.example.com", SIP_GW_NAME="")
 o = ruf("put", "/api/anmeldung/oidc", **O, secret="ganzgeheim")
 check("ganzgeheim" not in json.dumps(o) and o["secret_gesetzt"], "Antwort ohne Secret")
 ruf("put", "/api/anmeldung/oidc", 400, **{**O, "issuer": "x"})

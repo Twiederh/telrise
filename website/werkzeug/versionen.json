@@ -782,6 +782,10 @@
   {
    "de": "Automatisch einrichten aus dem AD: Passt eine Rufnummer zu keiner Leitung, entsteht der Anschluss trotzdem mit der internen Nummer nach dem Muster, solange sie frei ist.",
    "en": "Automatic setup from the AD: if a phone number fits no trunk, the extension is still created with the internal number from the pattern, as long as it is free."
+  },
+  {
+   "de": "Anmeldung über Pocket ID: Als Callback-Adresse steht jetzt der Name aus dem Zertifikat da statt der IP-Adresse, bei zwei Servern für beide.",
+   "en": "Sign-in with Pocket ID: the callback address now shows the name from the certificate instead of the IP address, for both servers if there are two."
   }
  ]
 }

@@ -17,6 +17,7 @@ Token geht, steht dort in einem signierten Wert (v), nie in einer Adresse von au
 """
 from __future__ import annotations
 
+import auth
 import base64
 import hashlib
 import hmac
@@ -127,7 +128,7 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
     def pocket_id() -> str:
         """Beschriftung des Knopfs, leer ohne Pocket ID oder ohne https-Adresse (die verlangt der Rücksprung)"""
         e = app.config.get("ANMELDUNG")
-        if e is None or not os.environ.get("TELRISE_PUBLIC_URL", "").strip().startswith("https://"):
+        if e is None or not auth.https_adresse().startswith("https://"):
             return ""
         o = e.oidc()
         return o["label"] if o["an"] else ""
@@ -287,7 +288,7 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
             return Response("Not found", 404, content_type="text/plain")
         if oeffnen(v) is None:
             return meldung("Die Anmeldeseite ist abgelaufen. Bitte in Jabber noch einmal beginnen.")
-        web = os.environ["TELRISE_PUBLIC_URL"].strip().rstrip("/")
+        web = auth.https_adresse()
         return sicher(redirect(f"{web}/auth/login/oidc?next=" + quote("/me/jabber?" + urlencode({"v": v}), safe="")))
 
     @app.get("/me/jabber")
