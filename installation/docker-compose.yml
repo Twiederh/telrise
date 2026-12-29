@@ -247,7 +247,7 @@ services:
         ipv4_address: ${NETZ}.15
 
   # Modul „aufzeichnung“: wertet die Dateien von Asterisk aus (MP3 links intern / rechts extern, JSON, Abschrift, Mail).
-  # Ohne HOST_IP kein SIPREC, nur der Eingang. Asterisk, telrise und der Recorder laufen alle mit uid 10001.
+  # Asterisk, telrise und der Recorder laufen alle mit uid 10001.
   recorder:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-recorder:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-recorder
@@ -256,7 +256,7 @@ services:
     cap_drop: [ALL]
     cap_add: [CHOWN, FOWNER, SETUID, SETGID]
     profiles: [aufzeichnung]
-    cpu_shares: 4096                       # wie im CME-Stack
+    cpu_shares: 4096
     restart: unless-stopped
     environment:
       EINGANG: /eingang

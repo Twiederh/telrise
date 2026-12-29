@@ -837,6 +837,38 @@
   {
    "de": "Zwei Server: Unter „Dienste und Updates“ wählt man den Server aus und kann von jedem der beiden aus beide aktualisieren, sichern und Dienste neu starten. Beide Server brauchen dafür einmal diese Version.",
    "en": "Two servers: under “Services and updates” you select the server, and from either one you can update both, back them up and restart services. Both servers need this version once."
+  },
+  {
+   "de": "Sicherheit der Apps: Jede App weist sich jetzt mit dem Geheimnis ihres Geräts aus und kommt nur noch an Voicemail, Aufnahmen und Nachrichten der eigenen Nummer. Ältere Apps brauchen dafür ein Update und einen neuen QR-Code; für die Übergangszeit lässt sich die strenge Prüfung in den Einstellungen des Softphones abschalten.",
+   "en": "App security: every app now identifies itself with the secret of its device and only reaches voicemail, recordings and messages of its own number. Older apps need an update and a new QR code; during the transition the strict check can be switched off in the softphone settings."
+  },
+  {
+   "de": "Apps von unterwegs nur noch über HTTPS; Mac, iPhone und Android melden sich verschlüsselt an, auch am zweiten Server, und Gespräche über eine verschlüsselte Anmeldung sind immer verschlüsselt.",
+   "en": "Apps on the road only via HTTPS; Mac, iPhone and Android sign in encrypted, also on the second server, and calls over an encrypted sign-in are always encrypted."
+  },
+  {
+   "de": "Sicherungen: Mit einem Kennwort für Sicherungen werden Kopien auf der Freigabe und heruntergeladene Sicherungen verschlüsselt.",
+   "en": "Backups: with a password for backups, copies on the share and downloaded backups are encrypted."
+  },
+  {
+   "de": "Updates: Die Images sind signiert, die Anlage und die Proxys prüfen die Signatur vor einem Update.",
+   "en": "Updates: the images are signed; the system and the proxies verify the signature before an update."
+  },
+  {
+   "de": "Anmeldung an der Weboberfläche: Sitzungen enden nach 12 Stunden (über Pocket ID nach 8) oder nach 2 Stunden ohne Aktivität, Abmelden beendet die Sitzung auch auf dem Server.",
+   "en": "Web interface sign-in: sessions end after 12 hours (8 with Pocket ID) or after 2 hours without activity; signing out also ends the session on the server."
+  },
+  {
+   "de": "Telefone und Apps: Nach 20 falschen Kennwörtern in 10 Minuten wird die Anmeldung eines Geräts 5 Minuten abgelehnt. Anrufe an Adressen draußen prüfen das Zertifikat der Gegenstelle; Gegenstellen mit selbst ausgestelltem Zertifikat sind damit nicht mehr erreichbar. Anschlüsse mit der Wahlberechtigung „Nur intern“ können keine Adressen draußen mehr anrufen.",
+   "en": "Phones and apps: after 20 wrong passwords within 10 minutes, a device's sign-in is rejected for 5 minutes. Calls to outside addresses verify the certificate of the remote side; peers with a self-issued certificate can no longer be reached. Extensions with the dialling permission “internal only” can no longer call outside addresses."
+  },
+  {
+   "de": "Rand-Proxy und Standorte mit „Zentrale verbindet“ holen ihre Daten nur noch durch den Tunnel. Neu im Tab Proxy: Die Push-Schlüssel lassen sich vom Proxy fernhalten.",
+   "en": "Edge proxy and sites with “main server connects” fetch their data only through the tunnel. New in the Proxy tab: the push keys can be kept off the proxy."
+  },
+  {
+   "de": "Der Betrieb vor einer Cisco-CME-Anlage ist entfernt. Telrise läuft nur noch als eigene Anlage; Cisco-Telefone bleiben wie bisher unterstützt.",
+   "en": "Operation in front of a Cisco CME system has been removed. Telrise now runs only as its own system; Cisco phones remain supported as before."
   }
  ]
 }

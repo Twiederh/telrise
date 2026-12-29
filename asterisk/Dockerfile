@@ -1,4 +1,4 @@
-# Asterisk als Voicemail-Server fuer Cisco CME (Ansagen deutsch) oder als eigene Anlage (ANLAGE=asterisk)
+# Asterisk der Anlage hinter Kamailio (Ansagen deutsch)
 
 # res_aeap (Anbindung der Spracherkennung) aus Asterisk 20.6 haengt beim Abbau der Verbindung manchmal endlos in
 # pthread_join: der Anrufer bleibt in SpeechDestroy stehen. Hier nur dieses Modul neu, gleiche Quellen mit Korrektur.
@@ -75,6 +75,6 @@ COPY --from=aeap /res_aeap.so /tmp/res_aeap.so
 RUN dpkg-query -W -f '${Version}' asterisk-modules | grep -q '^1:20\.6\.0~' \
  && mv /tmp/res_aeap.so "$(dpkg -L asterisk-modules | grep '/res_aeap\.so$')"
 
-EXPOSE 5060/udp 10000-10049/udp
+EXPOSE 5080/udp 40200-40399/udp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD asterisk -rx "core show uptime" >/dev/null || exit 1
 ENTRYPOINT ["/bin/bash", "/entrypoint.sh"]

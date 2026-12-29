@@ -19,7 +19,6 @@ COPY standort.cfg.template /usr/local/share/kamailio/standort.cfg.template
 COPY rand.cfg.template /usr/local/share/kamailio/rand.cfg.template
 COPY rand_tabellen.py standort_tabellen.py /usr/local/bin/
 COPY passwd2htable.py /usr/local/bin/passwd2htable.py
-COPY acme2pem.py /usr/local/bin/acme2pem.py
 COPY entrypoint.sh /usr/local/bin/kamailio-entrypoint
 # Dienst wg (Tunnel Zentrale <-> Standort-Proxy) läuft aus diesem Image: wg.sh zentrale | wg.sh standort
 COPY wg.sh /usr/local/bin/wg.sh

@@ -14,7 +14,7 @@ missing=""
 [ -n "${AMI_SECRET:-}" ] || missing="$missing VM_AMI_SECRET"
 if [ -n "$missing" ]; then
   # Nicht neu starten lassen, sondern warten, bis die Variablen gesetzt sind
-  echo "Voicemail nicht eingerichtet, es fehlt:$missing (im Stack setzen und neu deployen)"
+  echo "Asterisk nicht eingerichtet, es fehlt:$missing (im Stack setzen und neu deployen)"
   exec sleep infinity
 fi
 # Neuere Docker-Versionen geben Containern ein riesiges Datei-Limit (~1 Mrd.).
