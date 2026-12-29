@@ -47,7 +47,8 @@ def wirft(f, teil):
 # ---------------------------------------------------------------- Einstellungen
 cfg = Path(tempfile.mkdtemp())
 e = Einstellungen(cfg)
-check(e.oidc() == {"an": False, "issuer": "", "client_id": "", "label": "Pocket ID", "admin_gruppe": "telrise-admins", "gruppe": "",
+check(e.oidc() == {"an": False, "issuer": "", "client_id": "", "label": "Pocket ID", "admin_gruppe": "telrise-admins", "verwalter_gruppe": "",
+                   "gruppe": "",
                    "stand": "", "secret_gesetzt": False}, f"Standard Pocket ID {e.oidc()}")
 check(e.ad()["feld"] == "telephoneNumber" and not e.ad()["an"] and not e.ad_aktiv(), "Standard AD")
 O = {"an": True, "issuer": "https://id.example.com/", "client_id": "abc", "admin_gruppe": "telrise-admins", "gruppe": "", "label": "PID"}

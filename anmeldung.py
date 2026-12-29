@@ -27,9 +27,9 @@ from geheim import Geheim
 
 BASE = Path(__file__).resolve().parent
 DOK_OIDC, DOK_AD, DOK_STAND = "anmeldung-oidc", "anmeldung-ad", "anmeldung-ad-stand"
-OIDC_STANDARD = {"an": False, "issuer": "", "client_id": "", "label": "Pocket ID", "admin_gruppe": "telrise-admins", "gruppe": ""}
+OIDC_STANDARD = {"an": False, "issuer": "", "client_id": "", "label": "Pocket ID", "admin_gruppe": "telrise-admins", "verwalter_gruppe": "", "gruppe": ""}
 AD_STANDARD = {"an": False, "server": [], "tls": "ldaps", "ca": "", "konto": "", "basis": "", "gruppe": "",
-               "feld": "telephoneNumber", "anmelden": False, "admin_gruppen": [],
+               "feld": "telephoneNumber", "anmelden": False, "admin_gruppen": [], "verwalter_gruppen": [],
                # automatisch einrichten (adprov.py): Gruppe als DN, Bereich der internen Nummern, Standort (leer = erster)
                "prov_an": False, "prov_gruppe": "", "prov_von": "", "prov_bis": "", "prov_standort": ""}
 FELDER = ("telephoneNumber", "ipPhone")
@@ -94,6 +94,7 @@ class Einstellungen:
                "client_id": _text(b, "client_id", "Client-ID"),
                "label": _text(b, "label", "Beschriftung", 40) or OIDC_STANDARD["label"],
                "admin_gruppe": _text(b, "admin_gruppe", "Administrator-Gruppe", 100),
+               "verwalter_gruppe": _text(b, "verwalter_gruppe", "Verwalter-Gruppe", 100),
                "gruppe": _text(b, "gruppe", "Erlaubte Gruppe", 100)}
         if neu["label"].lower() == "lokal":     # „lokal“ kennzeichnet in der Sitzung den Administrator admin
             raise AnmeldungFehler("Die Beschriftung „lokal“ ist vergeben.")
@@ -111,8 +112,8 @@ class Einstellungen:
                     raise AnmeldungFehler("Neue Adresse: Bitte das Client-Secret neu eingeben oder löschen.")
                 neu["secret"] = alt["secret"]
             # neuer Stand beendet die Sitzungen über Pocket ID: Zulassung und Rolle gelten ab der Anmeldung
-            gleich = alt.get("stand") and all(alt.get(k) == neu[k] for k in
-                                              ("an", "issuer", "client_id", "admin_gruppe", "gruppe"))
+            gleich = alt.get("stand") and all(alt.get(k, OIDC_STANDARD[k]) == neu[k] for k in
+                                              ("an", "issuer", "client_id", "admin_gruppe", "verwalter_gruppe", "gruppe"))
             neu["stand"] = alt["stand"] if gleich else secrets.token_hex(8)
             self.db.put(DOK_OIDC, neu)
 
@@ -152,6 +153,7 @@ class Einstellungen:
                "prov_frei": alt["prov_frei"], "prov_url": alt["prov_url"], **_prov(b)}
         import ad_anmeldung
         neu["anmelden"], neu["admin_gruppen"] = b.get("anmelden") is True, ad_anmeldung.gruppen(b.get("admin_gruppen"))
+        neu["verwalter_gruppen"] = ad_anmeldung.gruppen(b.get("verwalter_gruppen"), "Verwalter-Gruppen")
         if neu["tls"] not in PORTS:
             raise AnmeldungFehler("Verschlüsselung: LDAPS oder StartTLS.")
         if neu["feld"] not in FELDER:
@@ -328,6 +330,12 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
             raise AnmeldungFehler("Ungültige Anfrage.")
         return d
 
+    def rollen_fest(d: dict, alt: dict, *felder) -> dict:
+        """Wer Administrator oder Verwalter ist, ändert nur ein Administrator: Für Verwalter bleiben die Gruppen stehen."""
+        if ((app.config.get("ANGEMELDET") or dict)() or {}).get("rolle") == "verwalter":
+            d = {**d, **{k: alt[k] for k in felder}}
+        return d
+
     @app.get("/static/anmeldung.js")
     def anmeldung_js():
         return send_file(BASE / "static" / "anmeldung.js", mimetype="text/javascript", max_age=0)
@@ -366,7 +374,7 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
 
     @app.put("/api/anmeldung/oidc")
     def anmeldung_oidc_schreiben():
-        e.oidc_schreiben(b())
+        e.oidc_schreiben(rollen_fest(b(), e.oidc(), "admin_gruppe", "verwalter_gruppe"))
         return oidc_antwort()
 
     @app.post("/api/anmeldung/oidc/pruefen")
@@ -381,7 +389,8 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
         a = e.db.get(ad_anmeldung.DOK_ADMINS, {})
         return jsonify(ok=True, **e.ad(), stand=e.db.get(DOK_STAND, {}),
                        standorte=[{"id": s["id"], "name": s["name"]} for s in an.daten().standorte if s["art"] != "rand"],
-                       admins={"anzahl": len(a.get("guids") or []), "ts": a.get("ts", 0), "fehler": a.get("fehler", "")})
+                       admins={"anzahl": len(a.get("guids") or []), "verwalter": len(a.get("verwalter") or []),
+                               "ts": a.get("ts", 0), "fehler": a.get("fehler", "")})
 
     @app.get("/api/anmeldung/ad")
     def anmeldung_ad_lesen():
@@ -389,9 +398,9 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
 
     @app.put("/api/anmeldung/ad")
     def anmeldung_ad_schreiben():
-        vorher = ad.entscheidet()
-        e.ad_schreiben(b())
-        if ad.entscheidet() or vorher:
+        vorher = ad.liest()
+        e.ad_schreiben(rollen_fest(b(), e.ad(), "admin_gruppen", "verwalter_gruppen"))
+        if ad.liest() or vorher:
             ad.admins_holen()                   # ein Fehler steht in der Antwort, gespeichert ist trotzdem
         return ad_antwort()
 
@@ -401,6 +410,7 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
         ad_vollstaendig(w)
         g = adsync.lesen(w)
         n = len(ad_anmeldung.admins_lesen(w))
+        ad_anmeldung.admins_lesen(w, "verwalter_gruppen")       # eine falsch geschriebene Gruppe fällt hier auf
         return jsonify(ok=True, admins=n if w["admin_gruppen"] else None, text=f"Verbindung steht: {len(g.personen)} Benutzer mit E-Mail-Adresse, "
                                      f"{sum(1 for p in g.personen if p['nummer'])} davon mit Telefonnummer, "
                                      f"{len(g.uebersprungen)} übersprungen.")
@@ -419,7 +429,7 @@ def register(app, an, cfgdir: Path, demo: bool) -> None:
     @app.post("/api/anmeldung/ad/abgleich")
     def anmeldung_ad_abgleich():
         r = abgleich.ausfuehren(str(b().get("kennung") or ""), app.config["PHONEAPP_MOBILE"]["server_url"]())
-        if ad.entscheidet():
+        if ad.liest():
             ad.admins_holen()
         return jsonify(ok=True, **r)
 

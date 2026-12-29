@@ -88,25 +88,26 @@ def finden(w: dict, name: str) -> dict | None:
             "rid": int.from_bytes(adsync._wert(treffer[0], "objectSid")[-4:], "little")}
 
 
-def admins_lesen(w: dict) -> set[str]:
-    """objectGUID aller nicht deaktivierten Mitglieder der Admin-Gruppen, auch über verschachtelte Gruppen"""
+def admins_lesen(w: dict, feld: str = "admin_gruppen") -> set[str]:
+    """objectGUID aller nicht deaktivierten Mitglieder der Admin-Gruppen (feld „verwalter_gruppen“: der Verwalter-Gruppen),
+    auch über verschachtelte Gruppen"""
     basis = adsync.domaene(w["basis"])
 
     def tun(c, ende):
         aus = set()
-        for g in w["admin_gruppen"]:
+        for g in w[feld]:
             dn = g
             if "=" not in g:
                 t = adsync._suchen(c, basis, adsync.gruppe_filter(g), ["cn"], ende)
                 if len(t) != 1:
-                    raise adsync.AdFehler(f"Die Admin-Gruppe „{g}“ gibt es in der Domäne {'mehrfach' if t else 'nicht'}.")
+                    raise adsync.AdFehler(f"Die Gruppe „{g}“ gibt es in der Domäne {'mehrfach' if t else 'nicht'}.")
                 dn = t[0]["dn"]
             for x in adsync._suchen(c, basis, adsync.person_filter(dn), ["objectGUID", "userAccountControl"], ende):
                 uac = adsync._str(x, "userAccountControl")
                 if not (uac.isdigit() and int(uac) & adsync.DEAKTIVIERT):
                     aus.add(adsync._wert(x, "objectGUID").hex())
         return aus - {""}
-    return _mit_ad(w, tun, adsync.FRIST) if w["admin_gruppen"] else set()
+    return _mit_ad(w, tun, adsync.FRIST) if w[feld] else set()
 
 
 def gruppen_lesen(w: dict) -> list[dict]:
@@ -136,8 +137,18 @@ class AdAnmeldung:
         a = self.e.ad()
         return a["an"] and bool(a["admin_gruppen"])
 
+    def liest(self) -> bool:
+        """Gibt es Gruppen für Administratoren oder Verwalter, deren Mitglieder zu lesen sind?"""
+        a = self.e.ad()
+        return a["an"] and bool(a["admin_gruppen"] or a["verwalter_gruppen"])
+
     def ist_admin(self, guid: str) -> bool:
         return bool(guid) and self.entscheidet() and guid in (self.e.db.get(DOK_ADMINS, {}).get("guids") or [])
+
+    def ist_verwalter(self, guid: str) -> bool:
+        a = self.e.ad()
+        return bool(guid) and a["an"] and bool(a["verwalter_gruppen"]) \
+            and guid in (self.e.db.get(DOK_ADMINS, {}).get("verwalter") or [])
 
     def admins_holen(self) -> str:
         """Liste der Administratoren neu lesen; Fehlertext oder "". Bei einem Fehler gilt die alte weiter."""
@@ -146,7 +157,8 @@ class AdAnmeldung:
             alt = self.e.db.get(DOK_ADMINS, {})
             try:
                 w = self.e.ad_werte()
-                neu = {"ts": int(time.time()), "guids": sorted(admins_lesen(w)) if w["an"] else [], "fehler": ""}
+                neu = {"ts": int(time.time()), "guids": sorted(admins_lesen(w)) if w["an"] else [],
+                       "verwalter": sorted(admins_lesen(w, "verwalter_gruppen")) if w["an"] else [], "fehler": ""}
             except AnmeldungFehler as f:
                 neu = {**alt, "fehler": str(f)}
             if neu != alt:
@@ -155,7 +167,7 @@ class AdAnmeldung:
 
     def takt(self, abstand: float) -> None:
         """Minütlich gerufen: stündlich neu lesen, nach einem Fehler alle 5 min"""
-        if self.entscheidet() and time.time() - self.e.db.get(DOK_ADMINS, {}).get("ts", 0) >= abstand \
+        if self.liest() and time.time() - self.e.db.get(DOK_ADMINS, {}).get("ts", 0) >= abstand \
                 and time.monotonic() - self.versuch >= 300 and (f := self.admins_holen()):
             print(f"AD-Administratoren nicht gelesen: {f}", flush=True)
 
@@ -169,15 +181,20 @@ class AdAnmeldung:
         if not self.an():
             return None
         guid = u["ad"]
-        mail, admin = self._eintrag(guid), self.ist_admin(guid)
-        if not mail and not admin:
+        mail, admin, verwalter = self._eintrag(guid), self.ist_admin(guid), self.ist_verwalter(guid)
+        if not mail and not admin and not verwalter:
             return None
-        return {**u, "email": mail, "admin": admin}
+        return {**u, "email": mail, "admin": admin, "verwalter": verwalter}
 
     def rolle(self, mail: str) -> bool:
         """Administrator laut AD-Gruppen für einen über Pocket ID Angemeldeten"""
         k = self.e.db.get("telrise-users", {}).get("users", {}).get(mail.lower()) or {}
         return not k.get("gesperrt") and self.ist_admin((k.get("ad") or {}).get("guid", ""))
+
+    def verwalter_rolle(self, mail: str) -> bool:
+        """Verwalter laut AD-Gruppen für einen über Pocket ID Angemeldeten"""
+        k = self.e.db.get("telrise-users", {}).get("users", {}).get(mail.lower()) or {}
+        return not k.get("gesperrt") and self.ist_verwalter((k.get("ad") or {}).get("guid", ""))
 
     def anmelden(self, name: str, kennwort: str) -> dict | None:
         """Benutzer für die Sitzung oder None (Name oder Kennwort falsch). AnmeldungFehler: Grund für den Benutzer"""
@@ -208,7 +225,7 @@ class AdAnmeldung:
     def sitzung(self, k: dict) -> dict:
         """Benutzer für die Sitzung zu einem geprüften Konto aus finden() (Kennwort oder windows_anmeldung.py)"""
         # Erst jetzt, sonst verriete die Meldung ohne Kennwort, wen es gibt. Fehler: der letzte Stand der Administratoren gilt
-        if self.entscheidet():
+        if self.liest():
             try:
                 self.admins_holen()
             except Exception as f:  # noqa: BLE001 – Server in Bereitschaft schreibt nicht, er bekommt die Liste vom aktiven
@@ -221,10 +238,10 @@ class AdAnmeldung:
         return u
 
 
-def gruppen(v) -> list[str]:
-    """Admin-Gruppen, eine je Zeile (ein DN enthält Kommas)"""
+def gruppen(v, was: str = "Admin-Gruppen") -> list[str]:
+    """Admin- bzw. Verwalter-Gruppen, eine je Zeile (ein DN enthält Kommas)"""
     zeilen = v if isinstance(v, list) else str(v or "").splitlines()
     aus = list(dict.fromkeys(z.strip() for z in zeilen if isinstance(z, str) and z.strip()))
     if len(aus) > 20 or any(len(z) > 300 or re.search(r"[\x00-\x1f\x7f]", z) for z in aus):
-        raise AnmeldungFehler("Admin-Gruppen: höchstens 20, eine je Zeile, je höchstens 300 Zeichen.")
+        raise AnmeldungFehler(f"{was}: höchstens 20, eine je Zeile, je höchstens 300 Zeichen.")
     return aus

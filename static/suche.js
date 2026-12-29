@@ -56,7 +56,7 @@
     ["Videokonferenz-Räume", "videokonferenz-card", "videobrücke mcu video raum warteraum h265 webinar präsentator zuhörer browser link gäste aufnahme mp4 transkript abschrift moderator", "Videokonferenz"],
     ["Jitsi-Konferenzen", "jitsi-card", "jigasi einwahl warteraum lobby", "Jitsi"],
     ["Gesprächsaufzeichnung", "recording-card", "aufnahme mitschneiden aufnehmen ansage aufbewahren abschrift"],
-    ["Benutzer", "users-card", "konto rechte administrator sip adresse e-mail uri zuordnen"],
+    ["Benutzer", "users-card", "konto rechte administrator verwalter rolle stufe berechtigung sip adresse e-mail uri zuordnen"],
     ["Benutzervorlagen: was die Benutzerseite zeigt", "vorlagen-card", "template vorlage leistungsmerkmale benutzerseite freischalten ausblenden rechte features", "Benutzervorlagen"],
     ["Liste „Kollegen“ umbenennen", "users-card", "kollegen name familie team liste umbenennen kontakte", "Benutzer"],
     ["Besetztanzeige: verborgen oder unsichtbar", "users-card", "präsenz kollegen status kalender blf", "Benutzer"],

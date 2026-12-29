@@ -284,7 +284,7 @@ def register(app: Flask, an) -> None:
             return jsonify(jsonrpc="2.0", id=None, error={"code": -32600, "message": "Ungültige Anfrage"}), 400
         if m.get("id") is None:                                         # Benachrichtigung
             return "", 202
-        request.environ[auth.MCP] = {"name": wer["name"], "aendern": bool(wer["aendern"])}
+        request.environ[auth.MCP] = {"name": wer["name"], "aendern": bool(wer["aendern"]), "rolle": wer.get("rolle", "admin")}
         p, methode = m.get("params") if isinstance(m.get("params"), dict) else {}, m.get("method")
         if methode == "initialize":
             fassung = p.get("protocolVersion")
@@ -327,8 +327,10 @@ def register(app: Flask, an) -> None:
         if not name:
             return jsonify(ok=False, error="Bitte einen Namen angeben, z. B. „Claude Code“."), 400
         klar = "tmcp_" + secrets.token_urlsafe(32)
+        # der Schlüssel darf, was sein Ersteller darf: der eines Verwalters keine Updates (portal.NUR_ADMIN)
+        rolle = ((app.config.get("ANGEMELDET") or dict)() or {}).get("rolle") or "admin"
         neu = {"id": secrets.token_hex(4), "name": name, "aendern": b.get("aendern") is True, "angelegt": int(time.time()),
-               "hash": hashlib.sha256(klar.encode()).hexdigest()}
+               "hash": hashlib.sha256(klar.encode()).hexdigest(), **({"rolle": "verwalter"} if rolle == "verwalter" else {})}
         with schreiben:           # Lesen und Schreiben der Liste zusammen, sonst ginge ein gleichzeitig angelegter Schlüssel verloren
             if len(liste()) >= MAX_SCHLUESSEL:
                 return jsonify(ok=False, error=f"Höchstens {MAX_SCHLUESSEL} Schlüssel."), 400

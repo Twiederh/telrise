@@ -250,6 +250,12 @@ def register(app, url: str, token: str, nach_module=None, gemeinsam=None) -> Non
     @app.put("/api/dienste/wartung")
     def dienste_wartung_setzen():
         neu = request.get_json(silent=True) or {}
+        if app.config.get("NUR_ADMIN") and app.config["NUR_ADMIN"]():       # Verwalter: Sicherung ja, automatische Updates nein
+            try:
+                alt = gemeinsam.lesen() if gemeinsam else ag.aufruf("GET", "/wartung")
+            except AgentFehler as e:
+                return jsonify(ok=False, error=e.text), e.status
+            neu = {**neu, "update": alt.get("update")}
         try:
             return antwort(lambda: gemeinsam.setzen(neu) if gemeinsam else ag.aufruf("PUT", "/wartung", neu))
         except ValueError as e:

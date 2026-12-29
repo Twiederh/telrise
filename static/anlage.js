@@ -72,7 +72,8 @@ async function api(path, opts = {}) {
     $("#demo").hidden = !meta.demo;
     if ($("#version")) $("#version").textContent = meta.version ? `Telrise ${meta.version}` : "";
     if (me.user) {
-      $("#user-name").textContent = me.user.name + (me.user.provider ? ` (${me.user.provider})` : "");
+      document.body.dataset.rolle = me.user.rolle || "admin";
+      $("#user-name").textContent = me.user.name + (me.user.provider ? ` (${me.user.provider})` : "") + (me.user.rolle === "verwalter" ? " · Verwalter" : "");
       $("#user").hidden = false;
     }
   })();

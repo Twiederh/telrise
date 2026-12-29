@@ -49,9 +49,10 @@
       ${neuer}
       ${vFehler ? `<div class="hint">Versionen nicht abrufbar: ${esc(vFehler.replace(/^Versionen nicht abrufbar: /, ""))}</div>` : ""}
       <div class="geraet"><select id="dienste-version" ${dis}>${frei.map(v => `<option value="${esc(v.sha)}">${esc(build(v))} · ${esc(datum(v.datum))} · ${esc(v.titel || "")}</option>`).join("") || "<option value=''>keine andere Version</option>"}</select>
-        <button type="button" class="primary" data-d="update" ${eingriff} ${frei.length ? "" : "disabled"}>Update auf diese Version</button>
-        <button type="button" data-d="zurueck" ${eingriff} ${st.zurueck_moeglich ? "" : "disabled"}>Zurück zur vorigen Version</button>
+        <button type="button" class="primary nur-admin" data-d="update" ${eingriff} ${frei.length ? "" : "disabled"}>Update auf diese Version</button>
+        <button type="button" class="nur-admin" data-d="zurueck" ${eingriff} ${st.zurueck_moeglich ? "" : "disabled"}>Zurück zur vorigen Version</button>
         <button type="button" data-d="suchen" ${vSuche ? "disabled" : ""}>${vSuche ? "Suche …" : "Nach Updates suchen"}</button></div>
+      <div class="hint nur-verwalter">Updates, Zurück und das Einspielen einer Sicherung sind Administratoren vorbehalten.</div>
       <div class="hint">Vor jedem Update wird gesichert. Freier Platz: ${esc(mb(st.frei || 0))}.</div>
       ${anderer ? `<div class="hint">Am anderen Server läuft gerade ein Auftrag. Update, Zurück und Einspielen gehen hier erst danach.</div>` : ""}
       ${window.UMGEBUNG && !dort ? '<div data-umgebung="UPDATE_BRANCH"></div>' : ""}
@@ -69,7 +70,7 @@
         : `<div class="msg bad">Heruntergeladene Sicherungen sind unverschlüsselt. Ein Kennwort für Sicherungen lässt sich unter „Automatische Sicherung und Updates“ eintragen.</div>`}
       ${D.sicherungen_fehler ? `<div class="hint">${esc(D.sicherungen_fehler)}</div>` : ""}
       <table><tbody>${sichern.map(s => `<tr><td class="mono">${esc(s.name)}</td><td>${esc(zeit(s.zeit))}</td><td>${esc(mb(s.groesse))}</td>
-        <td><button type="button" class="small" data-d="einspielen" data-name="${esc(s.name)}" ${eingriff}>Einspielen</button>
+        <td><button type="button" class="small nur-admin" data-d="einspielen" data-name="${esc(s.name)}" ${eingriff}>Einspielen</button>
           ${dort ? "" : `<a class="btn" style="padding:2px 8px;font-size:12px" href="/api/dienste/sicherungen/${encodeURIComponent(s.name)}" download>Herunterladen</a>`}
           <button type="button" class="small" data-d="loeschen" data-name="${esc(s.name)}" ${dis}>Löschen</button></td></tr>`).join("")
         || `<tr><td class="empty">Noch keine Sicherung.</td></tr>`}</tbody></table></div>

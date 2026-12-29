@@ -731,7 +731,7 @@ async function api(path, opts = {}) {
 
   // ---------- 3. Active Directory ----------
   // Kurzfassung der Karte im Tab Anmeldung (anmeldung.js); was hier fehlt (Einrichten, Admin-Gruppen …), bleibt, wie es ist
-  const AD_BLEIBT = ["feld", "admin_gruppen", "prov_an", "prov_gruppe", "prov_von", "prov_bis", "prov_standort"];
+  const AD_BLEIBT = ["feld", "admin_gruppen", "verwalter_gruppen", "prov_an", "prov_gruppe", "prov_von", "prov_bis", "prov_standort"];
   const AD_ART = { neu: ["ok", "neu"], zurueck: ["ok", "wieder da"], umgezogen: ["warn", "neue E-Mail-Adresse"],
     geaendert: ["neutral", "geändert"], gesperrt: ["bad", "wird gesperrt"] };
   async function schrittAd(el, g, fertig) {

@@ -1075,6 +1075,8 @@ def register(app, an) -> None:
             with an.lock:
                 an.db.put(DOK_RAND, {**dict(an.db.get(DOK_RAND, {}) or {}), "push": b["push"]})
             return jsonify(ok=True, push=b["push"])
+        if app.config.get("NUR_ADMIN") and (nein := app.config["NUR_ADMIN"]()):     # Updates des Proxys: nicht für Verwalter
+            return nein
         s = rand_update(an.db)
         if isinstance(b.get("auto"), bool):
             s["auto"] = b["auto"]

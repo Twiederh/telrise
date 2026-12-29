@@ -66,10 +66,10 @@
         : z.abruf === "ok" ? `<div class="hint">Dieser Proxy kann sich noch nicht selbst aktualisieren. Einmal von Hand: mit Portainer die aktuelle Stack-Datei
             einsetzen und IMAGE_TAG auf die neue Version setzen, sonst auf dem Proxy <span class="mono">install.sh --rand</span> ausführen.</div>`
         : '<div class="muted">Version des Proxys unbekannt</div>'}
-      <label class="check"><input type="checkbox" data-rand-auto ${u.auto ? "checked" : ""}> Proxy automatisch aktualisieren</label>
+      <label class="check nur-admin"><input type="checkbox" data-rand-auto ${u.auto ? "checked" : ""}> Proxy automatisch aktualisieren</label>
       <div class="hint">Der Proxy übernimmt die Version der Zentrale, etwa 10 Minuten nach ihrem Update und erst, wenn niemand über ihn
         telefoniert. Dabei ist er ungefähr eine halbe Minute nicht erreichbar. Läuft die neue Version nicht, geht er auf die vorige zurück.</div>
-      ${alt ? '<div class="actions"><button class="small" type="button" data-rand="update-jetzt">Jetzt aktualisieren</button></div>' : ""}
+      ${alt ? '<div class="actions nur-admin"><button class="small" type="button" data-rand="update-jetzt">Jetzt aktualisieren</button></div>' : ""}
       <h3>Push im Notbetrieb</h3>
       <label class="check"><input type="checkbox" data-rand-push ${u.push === false ? "" : "checked"}> Push-Schlüssel an den Proxy geben (für Anrufe an Apps im Notbetrieb)</label>
       <div class="hint">Ausgeschaltet bekommt der Proxy keine Schlüssel für Mitteilungen. Ohne Zentrale klingeln Apps dann nur, solange sie geöffnet sind.</div>`;

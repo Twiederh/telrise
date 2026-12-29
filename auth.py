@@ -386,7 +386,8 @@ class _PocketId:
                 e.db.put("telrise-users", d)
         return "", {"name": str(info.get("name") or info.get("preferred_username") or mail), "email": mail,
                     "provider": o["label"], "ts": int(time.time()), "oidc": o["stand"], "sub": sub,
-                    "admin": bool(o["admin_gruppe"]) and o["admin_gruppe"].lower() in gruppen}
+                    "admin": bool(o["admin_gruppe"]) and o["admin_gruppe"].lower() in gruppen,
+                    "verwalter": bool(o.get("verwalter_gruppe")) and o["verwalter_gruppe"].lower() in gruppen}
 
 
 def waitress_optionen(auth: dict) -> dict:
@@ -540,7 +541,9 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
 
     def current_user() -> dict | None:
         if m := request.environ.get(MCP):
-            return {"name": f"MCP {m['name']}", "email": "", "provider": "mcp", "admin": True}
+            # ein Schlüssel hat die Stufe dessen, der ihn angelegt hat (mcp_web.py)
+            return {"name": f"MCP {m['name']}", "email": "", "provider": "mcp", "admin": m.get("rolle") != "verwalter",
+                    "verwalter": m.get("rolle") == "verwalter"}
         u = session.get("user")
         if u and not sitzung_gilt(u):
             return None
@@ -559,7 +562,9 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         if u and "ad" in u:
             return ad().aufloesen(u) if ad() and (not u.get("windows") or windows().an()) else None
         if u and "oidc" in u and ad().entscheidet():
-            return {**u, "admin": ad().rolle(u.get("email", ""))}   # AD-Gruppen gehen vor der Gruppe in Pocket ID
+            u = {**u, "admin": ad().rolle(u.get("email", ""))}      # AD-Gruppen gehen vor der Gruppe in Pocket ID
+        if u and "oidc" in u and ad().verwalter_rolle(u.get("email", "")):
+            u = {**u, "verwalter": True}
         return u
 
     def groups_of(info: dict) -> list[str]:
@@ -572,13 +577,22 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         return "*" in admin_groups or bool(admin_groups & {g.lower() for g in groups_of(info)})
 
     def whoami() -> dict | None:
-        """Angemeldeter Benutzer mit Rolle; ohne Anmeldung (nicht eingerichtet) ist jeder Administrator."""
+        """Angemeldeter Benutzer mit Rolle; ohne Anmeldung (nicht eingerichtet) ist jeder Administrator.
+        Drei Stufen in „rolle“: benutzer (nur die eigene Seite), verwalter (alles außer Updates und dem Vergeben von
+        Rollen, portal.NUR_ADMIN), admin. „admin“ ist für Verwalter und Administratoren wahr: Alle Prüfungen darauf
+        meinen „darf die Anlage verwalten“."""
         if not enabled:
-            return {"name": "", "email": "", "provider": "", "admin": True, "key": ""}
+            return {"name": "", "email": "", "provider": "", "admin": True, "rolle": "admin", "key": ""}
         u = current_user()
         if u:
             u = dict(u)
-            u["admin"] = bool(u.get("admin")) or (u.get("provider") == "lokal" and "oidc" not in u)
+            voll = bool(u.get("admin")) or (u.get("provider") == "lokal" and "oidc" not in u)
+            schluessel = "" if u.get("provider") == "mcp" else (u.get("email") or u.get("name") or "").lower()
+            eingetragen = app.config.get("VERWALTER")           # im Tab Benutzer zum Verwalter gemacht (portal.py)
+            u["rolle"] = "admin" if voll else "verwalter" if u.get("verwalter") or (
+                eingetragen and schluessel and eingetragen(schluessel)) else "benutzer"
+            u["admin"] = u["rolle"] != "benutzer"
+            u.pop("verwalter", None)
             u.pop("oidc", None)
             u.pop("sub", None)
             u.pop("ad", None)
@@ -588,7 +602,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             u["key"] = "" if u.get("provider") == "mcp" else (u.get("email") or u.get("name") or "").lower()
             return u
         if basic_ok():
-            return {"name": web_user, "email": "", "provider": "lokal", "admin": True, "key": web_user.lower()}
+            return {"name": web_user, "email": "", "provider": "lokal", "admin": True, "rolle": "admin", "key": web_user.lower()}
         return None
 
     def einmal_pfad() -> Path:

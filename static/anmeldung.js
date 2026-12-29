@@ -27,10 +27,11 @@
         <div class="row">${feld("client_id", "Client-ID", O.client_id, 'class="mono"')}
           ${geheim("secret", "Client-Secret", O.secret_gesetzt, "leer bei einem öffentlichen Client")}</div>
         ${O.secret_gesetzt ? `<label class="check"><input type="checkbox" name="secret_loeschen"> Gespeichertes Client-Secret löschen</label>` : ""}
-        <div class="row">${feld("admin_gruppe", "Administratoren sind in der Gruppe", O.admin_gruppe, 'placeholder="niemand"')}
-          ${feld("gruppe", "Anmelden darf sich nur die Gruppe", O.gruppe, 'placeholder="alle"')}</div>
-        <div class="hint">Beides sind Gruppen in Pocket ID. Ist der Abgleich mit dem Active Directory aktiv, entscheidet er, wer sich anmelden
-          darf; die zweite Gruppe zählt dann nicht.</div>
+        <div class="row nur-admin">${feld("admin_gruppe", "Administratoren sind in der Gruppe", O.admin_gruppe, 'placeholder="niemand"')}
+          ${feld("verwalter_gruppe", "Verwalter sind in der Gruppe", O.verwalter_gruppe, 'placeholder="niemand"')}</div>
+        <div class="row">${feld("gruppe", "Anmelden darf sich nur die Gruppe", O.gruppe, 'placeholder="alle"')}<div></div></div>
+        <div class="hint">Alles sind Gruppen in Pocket ID. Verwalter dürfen alles außer Updates. Ist der Abgleich mit dem Active Directory aktiv, entscheidet er, wer sich anmelden
+          darf; die Gruppe für die Anmeldung zählt dann nicht.</div>
         <label style="display:block;font-size:12px;color:var(--muted)">Callback-Adressen (in Pocket ID beim Client eintragen)</label>
         ${O.callbacks.map(c => `<div style="display:flex;gap:6px;margin:3px 0"><input class="mono" readonly value="${esc(c)}" style="flex:1">
           <button type="button" class="small" data-kopie="${esc(c)}">Kopieren</button></div>`).join("")}
@@ -87,13 +88,19 @@
         <label class="check"><input type="checkbox" name="anmelden" ${A.anmelden ? "checked" : ""}> Anmeldung mit dem AD-Kennwort einschalten</label>
         <div class="hint">Benutzer melden sich mit ihrem Windows-Benutzernamen und Kennwort an. Das geht nur aus dem eigenen Netz und nur über
           HTTPS. Nach drei falschen Kennwörtern fragt Telrise das AD 30 Minuten lang nicht mehr, damit es das Konto nicht sperrt.</div>
-        <label>Administratoren sind in diesen AD-Gruppen (eine je Zeile, auch verschachtelt)</label>
+        <div class="nur-admin"><label>Administratoren sind in diesen AD-Gruppen (eine je Zeile, auch verschachtelt)</label>
         <textarea name="admin_gruppen" rows="3" style="width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
           placeholder="Telrise-Admins">${esc(A.admin_gruppen.join("\n"))}</textarea>
         <div class="hint">Name der Gruppe oder vollständiger DN. Mitglieder verwalten Telrise, auch ohne E-Mail-Adresse und Telefonnummer; alle
           anderen sehen nur „Mein Telefon“. Sind Gruppen eingetragen, gelten sie auch bei Pocket ID, die Gruppe dort zählt dann nicht.
           Änderungen im AD wirken spätestens nach einer Stunde.</div>
         ${A.admin_gruppen.length ? `<div>Administratoren im AD: <b>${A.admins.anzahl}</b></div>` : ""}
+        <label>Verwalter sind in diesen AD-Gruppen (eine je Zeile, auch verschachtelt)</label>
+        <textarea name="verwalter_gruppen" rows="2" style="width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px"
+          placeholder="Telrise-Verwalter">${esc((A.verwalter_gruppen || []).join("\n"))}</textarea>
+        <div class="hint">Verwalter dürfen alles außer Updates (Update, Zurück, Sicherung einspielen, automatische Updates) und vergeben
+          keine Rollen. Wer in beiden Gruppen ist, ist Administrator. Einzelne Benutzer lassen sich auch im Tab Benutzer zum Verwalter machen.</div>
+        ${(A.verwalter_gruppen || []).length ? `<div>Verwalter im AD: <b>${A.admins.verwalter || 0}</b></div>` : ""}</div>
         ${A.admins.fehler ? `<div class="msg bad">${esc(A.admins.fehler)}</div>` : ""}
         <details ${A.ca ? "open" : ""}><summary>Eigene Zertifizierungsstelle</summary>
           <label>Zertifikat der Stelle, wenn das AD kein öffentlich gültiges Zertifikat hat (Datei .crt, .cer oder .pem)</label>

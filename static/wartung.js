@@ -41,12 +41,12 @@
       <div class="geraet"><button type="button" data-w="pruefen">Verbindung prüfen</button>
         <button type="button" data-w="jetzt">${g ? "Diesen Server jetzt" : "Jetzt"} sichern und kopieren</button></div>
       <div class="hint">${zuletzt("sicherung")}</div>
-      <h3>Automatische Updates</h3>
+      <div class="nur-admin"><h3>Automatische Updates</h3>
       <label><input type="checkbox" id="w-u-an" ${u.an ? "checked" : ""}> Neue Versionen aus dem eingestellten Branch im Zeitfenster einspielen</label>
       <div class="geraet" style="margin-top:6px">Zeitfenster <input id="w-u-von" type="time" value="${esc(u.von)}"> bis <input id="w-u-bis" type="time" value="${esc(u.bis)}"></div>
       <div class="geraet">${tage("u", u.tage)}</div>
       <div class="hint">Läuft ein Gespräch, wartet das Update bis es endet (höchstens bis Fensterende, dann am nächsten Tag). Vor jedem Update wird gesichert, scheitert es, geht es von selbst zurück. Bei zwei Servern kommt der Hauptserver 30 min nach dem Zweitserver dran (das Fenster muss deshalb länger als 30 min sein).</div>
-      <div class="hint">${zuletzt("update")}</div>
+      <div class="hint">${zuletzt("update")}</div></div>
       <div class="geraet"><button type="button" class="primary" data-w="speichern" ${g && g.gesperrt ? "disabled" : ""}>Speichern</button></div>
       ${meldung ? `<div class="msg ${meldung.ok ? "ok" : "bad"}">${esc(meldung.text)}</div>` : ""}
     </div>`;

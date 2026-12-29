@@ -28,6 +28,9 @@
   .stamp { color: var(--muted); font-size: 12px; }
   .user { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .user a { color: var(--accent); text-decoration: none; }
+  /* Stufe Verwalter (anlage.js setzt data-rolle): Updates und Rollen nur für Administratoren, gesperrt ist es im Server */
+  body[data-rolle="verwalter"] .nur-admin { display: none !important; }
+  body:not([data-rolle="verwalter"]) .nur-verwalter { display: none !important; }
   main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 60px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
   .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }

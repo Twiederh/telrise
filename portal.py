@@ -66,6 +66,15 @@ class PortalError(ValueError):
     pass
 
 
+# Drei Stufen (auth.whoami, Feld „rolle“): benutzer, verwalter, admin. Verwalter dürfen alles außer dem, was hier steht:
+# Versionen wechseln (Update, Zurück, Sicherung einspielen, auch am anderen Server) und Rollen vergeben. Weitere Stellen
+# prüfen im Aufruf selbst mit app.config["NUR_ADMIN"](): automatische Updates (dienste.py), Update des Proxys
+# (standort_proxy.py), Gruppen für Administratoren und Verwalter (anmeldung.py).
+NUR_ADMIN = [("POST", r"/api/dienste/(partner/)?(update|zurueck|einspielen)"),
+             ("PUT", r"/api/users/.+/rolle")]
+NUR_ADMIN_TEXT = "Keine Berechtigung (nur für Administratoren, nicht für Verwalter)."
+
+
 def laden(db) -> dict:
     d = db.get("telrise-users", {})
     d.setdefault("users", {})
@@ -124,6 +133,21 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         return f() if f else {"admin": True, "key": "", "name": ""}
 
     app.config["ANGEMELDET"] = me
+
+    def verwalter(key: str) -> bool:
+        """Im Tab Benutzer zum Verwalter gemacht (auth.whoami fragt für jeden, der nicht schon Administrator ist)"""
+        v = load()["users"].get(key, {})
+        return v.get("rolle") == "verwalter" and not v.get("gesperrt")
+
+    app.config["VERWALTER"] = verwalter
+
+    def nur_admin():
+        """Antwort 403 für Verwalter, sonst None: für Aufrufe, die nur zum Teil gesperrt sind"""
+        if (me() or {}).get("rolle") == "verwalter":
+            return jsonify(ok=False, error=NUR_ADMIN_TEXT), 403
+        return None
+
+    app.config["NUR_ADMIN"] = nur_admin
 
     def sip_domains() -> list[str]:
         f = app.config.get("SIP_DOMAINS")
@@ -300,10 +324,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         with lock:
             d = load()
             s = d["seen"].get(key, {})
-            if time.time() - s.get("ts", 0) < 3600 and s.get("admin") == u.get("admin"):
+            if time.time() - s.get("ts", 0) < 3600 and s.get("admin") == u.get("admin") and s.get("rolle") == u.get("rolle"):
                 return
-            d["seen"][key] = {"name": u.get("name", ""), "email": u.get("email", ""),
-                              "provider": u.get("provider", ""), "admin": bool(u.get("admin")), "ts": int(time.time())}
+            d["seen"][key] = {"name": u.get("name", ""), "email": u.get("email", ""), "provider": u.get("provider", ""),
+                              "admin": bool(u.get("admin")), "rolle": u.get("rolle", ""), "ts": int(time.time())}
             save(d)
 
     @app.before_request
@@ -325,6 +349,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         except Exception:
             pass
         if u.get("admin"):
+            if u.get("rolle") == "verwalter" and any(request.method == m and re.fullmatch(rx, path) for m, rx in NUR_ADMIN):
+                return jsonify(ok=False, error=NUR_ADMIN_TEXT), 403
             return None
         if path == "/":
             return redirect("/me")
@@ -373,7 +399,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         u = me() or {}
         nums = my_numbers(u)
         aus = ausgeblendet(load(), u)
-        out = {"ok": True, "user": {k: u.get(k) for k in ("name", "email", "provider", "admin")}, "numbers": [],
+        out = {"ok": True, "user": {k: u.get(k) for k in ("name", "email", "provider", "admin", "rolle")}, "numbers": [],
                "voicemail": [], "fax": {"enabled": False}, "pools": [], "phonebook": [], "recordings": None, "umleitung": "UMLEITUNG" in app.config,
                "ausgeblendet": sorted(aus)}
         v = vm()
@@ -450,7 +476,11 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         keys = sorted(set(d["users"]) | set(d["seen"]))
         users = [{"key": k, "numbers": d["users"].get(k, {}).get("numbers", []),
                   "sip_domain": d["users"].get(k, {}).get("sip_domain", ""),
-                  "vorlage": d["users"].get(k, {}).get("vorlage", ""), **d["seen"].get(k, {})} for k in keys]
+                  "vorlage": d["users"].get(k, {}).get("vorlage", ""), **d["seen"].get(k, {}),
+                  # rolle: Stand der letzten Anmeldung (auch aus Gruppen); verwalter: hier im Tab eingetragen
+                  "rolle": "verwalter" if d["users"].get(k, {}).get("rolle") == "verwalter" and not d["seen"].get(k, {}).get("admin")
+                  else d["seen"].get(k, {}).get("rolle") or ("admin" if d["seen"].get(k, {}).get("admin") else "benutzer"),
+                  "verwalter": d["users"].get(k, {}).get("rolle") == "verwalter"} for k in keys]
         zusatz = {}
         if app.config.get("ANMELDUNG"):         # nur ohne CME: Abgleich mit dem AD und Anmeldung über Pocket ID
             for u in users:
@@ -462,6 +492,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                          kein_anschluss=bool(ad and not v.get("gesperrt") and not nums and v.get("zuordnung") == "ad"))
             zusatz = {"anmeldung": True, "ad_an": app.config["ANMELDUNG"].ad()["an"]}
         return jsonify(ok=True, users=users, numbers=dns + faxes, me=(me() or {}).get("key", ""), domains=sip_domains(),
+                       rolle=(me() or {}).get("rolle", "admin"),
                        vorlagen=[{"id": i, **v} for i, v in sorted(d["vorlagen"].items(), key=lambda x: x[1]["name"].lower())],
                        merkmale=[{"id": k, "name": m[0]} for k, m in MERKMALE.items()], **zusatz)
 
@@ -524,6 +555,30 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             save(d)
         return jsonify(ok=True)
 
+    @app.put("/api/users/<path:key>/rolle")
+    def users_rolle(key):
+        """{"rolle": "verwalter" | "benutzer"}: Verwalter darf alles außer Updates. Administratoren kommen aus den Gruppen
+        (Tab Anmeldung) oder sind der lokale Benutzer; nur sie rufen das auf (NUR_ADMIN)."""
+        key = key.strip().lower()
+        rolle = str((request.get_json(force=True) or {}).get("rolle") or "")
+        if rolle not in ("verwalter", "benutzer"):
+            raise PortalError("Rolle: Benutzer oder Verwalter.")
+        if not key or len(key) > 200:
+            raise PortalError("Ungültiger Benutzer.")
+        with lock:
+            d = load()
+            u = d["users"].setdefault(key, {"numbers": []})         # auch vorab eingetragene, die sich noch nie angemeldet haben
+            if u.get("gesperrt"):
+                raise PortalError("Dieser Benutzer ist gesperrt: Er fehlt im AD oder ist dort deaktiviert.")
+            u.pop("rolle", None)
+            if rolle == "verwalter":
+                u["rolle"] = rolle
+            elif not any(u.values()):
+                del d["users"][key]
+            save(d)
+        print(f"Benutzer {key}: Rolle {rolle}", flush=True)
+        return jsonify(ok=True)
+
     @app.put("/api/users/<path:key>")
     def users_put(key):
         key = key.strip().lower()
@@ -546,7 +601,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             old = d["users"].get(key, {})
             if old.get("gesperrt"):
                 raise PortalError("Dieser Benutzer ist gesperrt: Er fehlt im AD oder ist dort deaktiviert.")
-            if nums or sd or old.get("ad") or old.get("sub") or old.get("vorlage"):
+            if nums or sd or old.get("ad") or old.get("sub") or old.get("vorlage") or old.get("rolle"):
                 d["users"][key] = {**old, "numbers": nums, "sip_domain": sd}
                 if old.get("ad") and nums != old.get("numbers", []):
                     d["users"][key]["zuordnung"] = "hand"       # ab jetzt ändert der Abgleich die Nummern nicht mehr

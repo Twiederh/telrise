@@ -21,7 +21,8 @@
   // Anlage ohne CME (D.anmeldung): Abgleich mit dem AD und Anmeldung über Pocket ID, siehe anmeldung.js
   const HINWEIS = `Wie sich Benutzer anmelden und woher sie kommen, steht im Tab <a href="#anmeldung">Anmeldung</a>. Sie sehen nur
         <b>Mein Telefon</b>: die Voicemail ihrer Rufnummern, Faxe senden und empfangen, die Besetztanzeige und das gemeinsame Telefonbuch.
-        Rufnummern, die hier gespeichert werden, ändert der Abgleich mit dem AD nicht mehr.`;
+        Rufnummern, die hier gespeichert werden, ändert der Abgleich mit dem AD nicht mehr.
+        <b>Verwalter</b> dürfen alles außer Updates, <b>Administratoren</b> auch die. Wer Administrator ist, bestimmen die Gruppen im Tab Anmeldung.`;
   const herkunft = (u) => !D.anmeldung ? "" : `<br>${u.ad ? badge("neutral", "AD") : D.ad_an ? '<span class="muted" style="font-size:12px">nicht aus dem AD</span>' : ""}
     ${u.gesperrt ? badge("bad", "gesperrt") : ""}`;
   const adNummer = (u) => !u.ad ? "" : `<br><span class="muted" style="font-size:12px">im AD: ${esc(u.ad_nummer) || "keine Nummer"}${u.hand ? ", von Hand zugeordnet" : ""}</span>
@@ -32,6 +33,15 @@
     : `<select data-uvorlage="${esc(u.key)}" aria-label="Vorlage" style="max-width:220px">
       <option value="">${standard() && !u.admin ? "Standard" : "alles sichtbar"}</option>
       ${D.vorlagen.map(v => `<option value="${v.id}" ${u.vorlage === v.id ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select>`;
+  // Drei Stufen: Administrator (aus den Gruppen im Tab Anmeldung oder lokal), Verwalter (Gruppe oder hier gewählt), Benutzer.
+  // Die Auswahl sieht nur ein Administrator, und nur bei Benutzern, die nicht schon aus einer Gruppe mehr sind.
+  const ROLLEN = { admin: ["ok", "Administrator"], verwalter: ["warn", "Verwalter"], benutzer: ["neutral", "Benutzer"] };
+  const rolle = (u) => {
+    const r = ROLLEN[u.rolle] ? u.rolle : u.admin ? "admin" : "benutzer";
+    if (D.rolle !== "admin" || u.gesperrt || r === "admin" || (r === "verwalter" && !u.verwalter)) return badge(...ROLLEN[r]);
+    return `<select data-urolle="${esc(u.key)}" aria-label="Rolle"><option value="benutzer">Benutzer</option>
+      <option value="verwalter" ${u.verwalter ? "selected" : ""}>Verwalter</option></select>`;
+  };
   const entfernbar = (u) => u.key !== D.me && !(u.ad && D.ad_an && !u.gesperrt);
 
   function render() {
@@ -43,7 +53,7 @@
         Benutzer erscheinen hier nach der ersten Anmeldung – oder vorab mit ihrer E-Mail-Adresse eintragen.`}</div></div>
       <table><thead><tr><th>Benutzer</th><th>Rolle</th><th>Zuletzt angemeldet</th><th>Rufnummern</th><th>Vorlage</th><th></th></tr></thead><tbody>
       ${D.users.map(u => `<tr><td>${esc(u.name || u.key)}<br><span class="muted mono" style="font-size:12px">${esc(u.key)}</span>${herkunft(u)}</td>
-        <td>${u.admin ? badge("ok", "Administrator") : badge("neutral", "Benutzer")}</td>
+        <td>${rolle(u)}</td>
         <td>${fmt(u.ts)}${u.provider ? ` <span class="muted">${esc(u.provider)}</span>` : ""}</td>
         <td class="mono">${u.numbers.length ? u.numbers.map(esc).join("<br>") : '<span class="muted">keine</span>'}${u.sip_domain
           ? `<br><span class="muted" style="font-size:12px">Absender @${esc(u.sip_domain)}</span>` : ""}${adNummer(u)}</td>
@@ -81,6 +91,12 @@
   }
 
   card.addEventListener("change", async (e) => {
+    if (e.target.dataset.urolle !== undefined) {
+      const k = e.target.dataset.urolle;
+      const j = await api(`/api/users/${encodeURIComponent(k)}/rolle`, { method: "PUT", body: JSON.stringify({ rolle: e.target.value }) });
+      if (!j.ok) alert(j.error || "Fehler");
+      return load();
+    }
     const key = e.target.dataset.uvorlage;
     if (key === undefined) return;
     const j = await api(`/api/users/${encodeURIComponent(key)}/vorlage`, { method: "PUT", body: JSON.stringify({ vorlage: e.target.value }) });
@@ -123,7 +139,7 @@
       await load();
     } else if (f.id === "f-uadd") {
       const key = f.key.value.trim().toLowerCase();
-      if (!D.users.some(u => u.key === key)) D.users.push({ key, name: "", numbers: [], admin: false, ts: 0 });
+      if (!D.users.some(u => u.key === key)) D.users.push({ key, name: "", numbers: [], admin: false, rolle: "benutzer", ts: 0 });
       open = key;
       render();
     }
