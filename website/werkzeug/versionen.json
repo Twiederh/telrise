@@ -1,5 +1,5 @@
 {
- "stand": "df9c5460",
+ "stand": "54f2137c",
  "einreichungen": [
   {
    "app": {
@@ -233,8 +233,8 @@
     "en": "Apps switch from http:// to the https address of the phone system by themselves."
    },
    "builds": {
-    "de": "TestFlight: Build 1599 (in Verarbeitung bei Apple)",
-    "en": "TestFlight: build 1599 (being processed by Apple)"
+    "de": "TestFlight: Build 1599",
+    "en": "TestFlight: build 1599"
    },
    "teile": [
     {
