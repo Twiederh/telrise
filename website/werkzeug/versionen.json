@@ -1,5 +1,5 @@
 {
- "stand": "701a317e",
+ "stand": "d6f8c3f6",
  "einreichungen": [
   {
    "app": {
@@ -233,8 +233,8 @@
     "en": "Better security for the phone system and the apps, Asterisk 22, easier setup of two servers and three levels of users."
    },
    "builds": {
-    "de": "App Store: Build 1586 (in Prüfung) · TestFlight: Build 1586 · Mac: Build 1588 · Windows: Build 1586 · Outlook: Build 1586 · Android: Build 1586 (Test, eingereicht)",
-    "en": "App Store: build 1586 (in review) · TestFlight: build 1586 · Mac: build 1588 · Windows: build 1586 · Outlook: build 1586 · Android: build 1586 (test, submitted)"
+    "de": "App Store: Build 1586 (in Prüfung) · TestFlight: Build 1586 · Mac: Builds 1588 und 1592 · Windows: Build 1586 · Outlook: Build 1586 · Android: Build 1586 (Test, eingereicht)",
+    "en": "App Store: build 1586 (in review) · TestFlight: build 1586 · Mac: builds 1588 and 1592 · Windows: build 1586 · Outlook: build 1586 · Android: build 1586 (test, submitted)"
    },
    "teile": [
     {
