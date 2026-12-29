@@ -111,6 +111,17 @@ with tempfile.TemporaryDirectory() as tmp:
     os.environ["VM_SMTP_HOST"] = "smtp.example.org"
     assert w.pruefen(9500.0) and len(mails) == 4 and "CVE-2026-7" in mails[3][2]
 
+    # Zweiter Server in Bereitschaft: prüft, schickt aber nichts, auch nicht nach dem Umschalten; Neues danach schon
+    with tempfile.TemporaryDirectory() as t2:
+        passiv, m2 = [True], []
+        b = c.Wache(w.db, Path(t2), senden=lambda *a: m2.append(a), abruf=w.abruf, versionen=w.versionen, bereitschaft=lambda: passiv[0])
+        assert b.pruefen(9600.0) and not m2 and b.zustand()["treffer"] and "GHSA-7" in b.gemeldet
+        passiv[0] = False
+        assert b.pruefen(9700.0) and not m2
+        M.append(meldung(8, "high", [e("< 22.12.1", "22.12.1")]))
+        assert b.pruefen(9800.0) and len(m2) == 1 and "CVE-2026-8" in m2[0][2]
+        M.pop()
+
     # Statuszeile
     def zeile_aus(z, jetzt):
         rows = []

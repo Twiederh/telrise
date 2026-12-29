@@ -963,22 +963,58 @@ async function api(path, opts = {}) {
         <div class="actions" style="margin-top:14px"><button type="button" data-zurueck>Zurück</button><button class="primary">Koppeln</button></div>
         <div class="msg" id="zweiter-msg"></div></form></div>`;
     $("[data-zurueck]", el).addEventListener("click", frageServer);
+    const koppeln = $("#f-zweiter button.primary");
+    let geprueft = "";                          // Name, der trotz Warnung bleiben soll
+    $("#f-zweiter").elements.name.addEventListener("input", () => { geprueft = ""; koppeln.textContent = "Koppeln"; $("#zweiter-msg").textContent = ""; $("#zweiter-msg").className = "msg"; });
     $("#f-zweiter").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const f = ev.target, knoepfe = f.querySelectorAll("button");
       knoepfe.forEach(b => { b.disabled = true; });
       $("#zweiter-msg").className = "msg"; $("#zweiter-msg").textContent = "Koppelt …";
       const name = f.elements.name.value.trim();
+      if (geprueft !== name || !name) {         // einmal warnen, der zweite Klick koppelt trotzdem
+        const d = name ? await api("/api/einrichtung/dns?name=" + encodeURIComponent(name)) : null;
+        const text = !name ? "Ohne Namen bekommt dieser Server kein Zertifikat. Sie können ihn später am ersten Server nachtragen (Tab Einstellungen, Karte Zertifikat)."
+          : !d.ok ? "" : !d.ips.length ? `Der Name ${name} steht nicht im DNS. Bitte prüfen oder dort eintragen: Typ A, ${S.host_ip || ""}.`
+          : !d.ips.includes(S.host_ip) ? `Der Name ${name} zeigt im DNS auf ${d.ips.join(", ")}, dieser Server hat die Adresse ${S.host_ip || ""}. Bitte den Namen prüfen.` : "";
+        if (text && !(geprueft === "-" && !name)) {
+          geprueft = name || "-";
+          knoepfe.forEach(b => { b.disabled = false; });
+          koppeln.textContent = name ? "Trotzdem koppeln" : "Ohne Namen koppeln";
+          $("#zweiter-msg").className = "msg warn"; $("#zweiter-msg").textContent = text;
+          return;
+        }
+      }
       let r = name ? await senden("/api/einrichtung/namen", "PUT", { name, zweiter: true }) : { ok: true };
       if (r.ok) r = await senden("/api/redundanz/koppeln", "POST", { schluessel: f.schluessel.value.trim() });
       if (!r.ok) { knoepfe.forEach(b => { b.disabled = false; }); meldung($("#zweiter-msg"), false, r.error || "Fehler"); return; }
       $("#ende").hidden = true;
       el.innerHTML = `<h2>Gekoppelt</h2><div class="body">
         <div class="msg ok">Dieser Server übernimmt jetzt alle Einstellungen vom ersten. Das dauert ein bis zwei Minuten, er startet dabei einmal neu.</div>
-        <p>Mehr ist hier nicht einzurichten. Ab jetzt gilt das Passwort des ersten Servers.</p>
+        <p>Ab jetzt gilt das Passwort des ersten Servers.</p>
+        ${name ? `<div class="msg" id="zweiter-zert">Danach stellt er sein Zertifikat für ${esc(name)} aus. Das dauert einige Minuten.</div>`
+          : `<div class="msg warn">Das Zertifikat fehlt noch: Bitte am ersten Server im Tab Einstellungen, Karte Zertifikat, den Namen dieses Servers eintragen.</div>`}
         <div class="actions"><a href="/?anlage=1#redundanz" class="btn primary" style="text-decoration:none">Zur Anlage</a></div></div>`;
+      if (name) zertifikatStand(name.toLowerCase());
     });
     $("#f-zweiter").schluessel.focus();
+  }
+
+  // Nach dem Koppeln: Wie weit ist das Zertifikat? Der Server startet dabei neu, und mit dem neuen Passwort endet diese Sitzung
+  async function zertifikatStand(name) {
+    for (let i = 0; i < 240; i++) {
+      await warte(5000);
+      const el = $("#zweiter-zert");
+      if (!el) return;
+      const zeige = (art, text) => { el.className = "msg " + art; el.textContent = text; };
+      let r, g;
+      try { r = await fetch("/api/redundanz"); g = r.ok ? (await r.json()).gemeinsam : null; } catch { continue; }
+      if (r.status === 401) return zeige("", `Das Zertifikat für ${name} wird im Hintergrund ausgestellt. Den Stand zeigt der Tab Redundanz, dafür bitte mit dem Passwort des ersten Servers anmelden.`);
+      if (!g) continue;
+      if (g.zertifikat_laeuft) zeige("", `Das Zertifikat für ${name} wird gerade ausgestellt.`);
+      else if (g.fehler.length) zeige("bad", g.fehler.join(" "));
+      else if (g.namen.length && !(g.zertifikat_offen || []).length) return zeige("ok", `Fertig: Das Zertifikat gilt für ${g.namen.join(", ")}.`);
+    }
   }
 
   // ---------- Start ----------

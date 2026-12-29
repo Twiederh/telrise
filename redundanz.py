@@ -1412,20 +1412,23 @@ def register(app, an, red: Redundanz) -> None:
 
     @app.get("/api/redundanz")
     def redundanz_stand():
-        p = red.partner
+        p, hier = red.partner, os.environ.get("IMAGE_TAG", "").strip()
+        dort = str(p.get("version") or "") if p else ""
         return jsonify(ok=True, rolle=red.rolle, gekoppelt=red.gekoppelt, eigene=eigene(), aktiv=bool(red.z.get("aktiv")),
                        gehalten=bool(red.z.get("gehalten")), gesund=red.gesund(), partner=red.z.get("partner", ""), partner_web=red.partner_web(),
                        partner_da=bool(p) and not red.partner_fehler, partner_fehler=red.partner_fehler,
                        partner_gesund=bool(p.get("gesund")), partner_aktiv=bool(p.get("aktiv")),
                        partner_zeit=red.partner_zeit, partner_mail=bool((p.get("info") or {}).get("mail")),
                        partner_zert_fehlt=str((p.get("info") or {}).get("zert_fehlt") or ""),
-                       mail=red.eigen()["mail"], gleiche_version=not p or p.get("version") == os.environ.get("IMAGE_TAG", "").strip(),
+                       mail=red.eigen()["mail"], gleiche_version=not p or dort == hier,
+                       versionen=red.gemeinsam.versionen(hier, dort) if red.gemeinsam and hier and dort and dort != hier else None,
                        code_bis=red.z.get("code_bis", 0) if not red.gekoppelt else 0, seit=red.z.get("seit", 0),
                        grund=red.z.get("grund", ""), fehler=red.z.get("fehler", ""), abgleich=red.z.get("abgleich", 0),
                        zeuge=red.zeuge_adresse if red.zeuge_da else "", zeuge_da=time.time() - red.zeuge_zeit < 130,
                        zeuge_halter=red.zeuge_stand.get("halter", ""), unbestaetigt=red.unbestaetigt, proxy=red.zeuge_adresse,
                        gemeinsam=(p.get("gemeinsam") if red.rolle == "haupt" else red.gemeinsam and red.gemeinsam.anzeige()) or None,
                        zert_name_fehlt=red.rolle == "haupt" and bool(red.gemeinsam) and bool(p) and not (p.get("info") or {}).get("gw")
+                       and not (p.get("gemeinsam") or {}).get("zertifikat_offen")      # Name steht dort schon, es wird noch ausgestellt
                        and bool(red.eigen()["gw"]) and not (an.db.get("telrise-acme", {}) or {}).get("zweit"),
                        laeuft=red.laeuft, **{k: x.anzeige() if (x := getattr(red, k)) else None for k in ("voicemail", "chat", "ablage")}, server=[s["host"] for s in red.server()],
                        abgeglichen=bool(p) and (not red.geaendert() if red.z.get("aktiv") else

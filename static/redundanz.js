@@ -69,6 +69,28 @@
       ${v.voll ? `<div class="msg warn">Ein Postfach ist voll (100 Nachrichten je Ordner). Bis dort etwas gelöscht ist, fehlen Nachrichten auf einem der Server.</div>` : ""}`;
   }
 
+  // Welcher Server die neuere Version hat, soweit telrise es weiß (Versionsliste des Dienste-Agenten)
+  function versionen() {
+    const v = D.versionen, haupt = D.rolle === "haupt";
+    if (!v) return "Die Server laufen mit verschiedenen Versionen. Bitte beide auf denselben Stand bringen.";
+    const [h, z] = haupt ? [v.hier, v.dort] : [v.dort, v.hier];
+    if (!v.neuer) return `Die Server laufen mit verschiedenen Versionen: Hauptserver ${h}, Zweitserver ${z}. Bitte beide auf denselben Stand bringen.`;
+    const hauptNeuer = (v.neuer === "hier") === haupt;
+    if (v.aktuell) return hauptNeuer
+      ? `Verschiedene Versionen: Der Hauptserver hat die aktuelle Version (${h}), der Zweitserver noch eine ältere (${z}). Bitte den Zweitserver aktualisieren.`
+      : `Verschiedene Versionen: Der Zweitserver hat die aktuelle Version (${z}), der Hauptserver noch eine ältere (${h}). Bitte den Hauptserver aktualisieren.`;
+    return hauptNeuer
+      ? `Verschiedene Versionen: Der Hauptserver hat die neuere (${h}), der Zweitserver die ältere (${z}). Die aktuelle Version hat keiner von beiden, bitte beide aktualisieren.`
+      : `Verschiedene Versionen: Der Zweitserver hat die neuere (${z}), der Hauptserver die ältere (${h}). Die aktuelle Version hat keiner von beiden, bitte beide aktualisieren.`;
+  }
+
+  function zertifikat(g) {
+    if (!g) return "";
+    if (g.zertifikat_laeuft) return `<p>Das Zertifikat des Zweitservers wird ausgestellt.</p>`;
+    const offen = (g.zertifikat_offen || []).join(", ");
+    return offen && !g.fehler.length ? `<p>Das Zertifikat des Zweitservers für ${esc(offen)} steht noch aus, es wird gleich ausgestellt.</p>` : "";
+  }
+
   function mit() {
     const haupt = D.rolle === "haupt", andere = haupt ? "Zweitserver" : "Hauptserver";
     const zeile = (name, adresse, da, gesund, aktiv) => `<tr><td>${esc(name)}</td><td class="mono">${esc(adresse)}</td>
@@ -82,7 +104,7 @@
     const hinweise = [];
     if (D.partner_fehler) hinweise.push(D.partner_fehler);
     if (D.fehler) hinweise.push(D.fehler);
-    if (!D.gleiche_version) hinweise.push("Die Server laufen mit verschiedenen Versionen. Bitte den anderen ebenfalls aktualisieren.");
+    if (!D.gleiche_version) hinweise.push(versionen());
     if (D.partner_da && D.mail && !D.partner_mail && !D.gemeinsam) hinweise.push("Der E-Mail-Versand ist nur auf einem der beiden Server eingerichtet (Tab Einstellungen).");
     if (D.partner_da && D.partner_zert_fehlt) hinweise.push(`Das Zertifikat des anderen Servers ist nicht vollständig, es fehlt: ${D.partner_zert_fehlt}. Bitte dort im Tab Einstellungen neu ausstellen.`);
     if (D.zert_name_fehlt) hinweise.push("Der Zweitserver hat noch kein Zertifikat. Bitte hier oder dort im Tab Einstellungen, Karte Zertifikat, seinen Namen eintragen.");
@@ -94,7 +116,7 @@
         <p>${D.laeuft ? esc(D.laeuft) + " …" : D.partner_da ? (D.abgeglichen ? "Die Einstellungen sind auf beiden Servern gleich." : "Änderungen werden gleich übertragen.") : ""}
           ${D.abgleich ? `<span class="muted">Zuletzt übernommen ${esc(zeit(D.abgleich))}.</span>` : ""}</p>
         ${D.partner_da ? voicemail(D.voicemail) + ablage("chat", D.chat) + ablage("ablage", D.ablage) : ""}
-        ${D.partner_da && D.gemeinsam && D.gemeinsam.zertifikat_laeuft ? `<p>Das Zertifikat des Zweitservers wird ausgestellt.</p>` : ""}
+        ${D.partner_da ? zertifikat(D.gemeinsam) : ""}
         ${D.seit ? `<p class="muted">Letzter Wechsel ${esc(zeit(D.seit))}: dieser Server ${D.aktiv ? "aktiv" : "in Bereitschaft"}${D.grund ? ` (${esc(D.grund)})` : ""}</p>` : ""}
         ${D.gehalten ? `<div class="hint">Von Hand umgeschaltet: Der Hauptserver übernimmt erst wieder, wenn Sie zurückschalten.</div>` : ""}
         <button type="button" data-r="umschalten" ${beschaeftigt || !D.partner_da ? "disabled" : ""}>${D.aktiv === haupt ? "Auf den Zweitserver umschalten" : "Auf den Hauptserver zurückschalten"}</button>

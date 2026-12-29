@@ -23,6 +23,7 @@ UMGEBUNG = (*MAIL, "SIP_DOMAIN", "PUSH_ZENTRALE_URL", "APNS_BUNDLE_ID", "VERWALT
 ZERTIFIKAT = ("provider", "env", "email", "resolver", "staging", "auto", "wait", "methode")
 ANLAUF, TAKT = 40, 60
 NOCHMAL = 6 * 3600       # s, bevor dieselbe gescheiterte Änderung oder Ausstellung noch einmal versucht wird
+VERSIONEN_ALT = 600      # s, so lange gilt die Versionsliste des Agenten
 GESPERRT = "Das wird am Hauptserver eingestellt und gilt für beide Server."
 
 
@@ -31,6 +32,9 @@ class Zweitserver:
         self.app, self.an, self.agent, self.red = app, an, agent, an.redundanz
         self.haupt: dict = {}                 # letzte Antwort des Hauptservers
         self.fehler: dict[str, str] = {}      # für die Oberfläche beider Server
+        self._versionen: tuple[float, list[dict]] = (0.0, [])      # (geholt, Liste des Agenten, neueste zuerst)
+        self._holt = threading.Lock()
+        self._gefragt: set[str] = set()       # Versionen, für die die Liste schon frisch geholt ist
         self.red.aktionen["gemeinsam"] = self.liefern
         self.red.gemeinsam = self
         self.red.beschaeftigt = lambda: bool(self.acme and self.acme["state"].get("running"))
@@ -167,13 +171,15 @@ class Zweitserver:
             neu = {**s, **{k: soll[k] for k in ("domains", *ZERTIFIKAT) if k in soll}, "vom_haupt": True}
         elif s.get("vom_haupt") and s.get("domains") and (zugang := self.zugang()):      # Name von hier, Zugangsdaten vom Hauptserver
             neu = {**s, **zugang}
+        elif s.get("vom_haupt") and self._offen(s):
+            self.fehler["zertifikat"] = "Zertifikat des Zweitservers: Am Hauptserver fehlen noch die Angaben dafür (Tab Einstellungen, Karte Zertifikat)."
+            return False
         else:
             self.fehler.pop("zertifikat", None)
             return False
         if neu != s:
             a["save"](neu)
-        da = {n.lower() for n in (a["current"]() or {}).get("names", [])}
-        if all(d in da or "*." + d.partition(".")[2] in da for d in neu["domains"]):
+        if not self._offen(neu):
             self.fehler.pop("zertifikat", None)
             return False
         if not neu.get("email"):
@@ -186,6 +192,11 @@ class Zweitserver:
         elif a["state"].get("ok") is False:
             self.fehler["zertifikat"] = "Das Zertifikat des Zweitservers ließ sich nicht ausstellen, Grund dort im Tab Einstellungen."
         return False
+
+    def _offen(self, s: dict) -> list[str]:
+        """Eingetragene Namen, für die das Zertifikat hier noch nicht gilt"""
+        da = {n.lower() for n in (self.acme["current"]() or {}).get("names", [])}
+        return [d for d in s.get("domains") or [] if d not in da and "*." + d.partition(".")[2] not in da]
 
     def zugang(self) -> dict:
         """Angaben des Hauptservers für das Zertifikat ohne Namen; leer, wenn dort etwas fehlt"""
@@ -207,7 +218,33 @@ class Zweitserver:
     def anzeige(self) -> dict:
         """Teil von status(), der Hauptserver zeigt es ebenfalls"""
         return {"fehler": list(self.fehler.values()), "zertifikat_laeuft": bool(self.acme and self.acme["state"].get("running")),
-                "namen": (self.acme and self.acme["current"]() or {}).get("names", [])[:20]}
+                "namen": (self.acme and self.acme["current"]() or {}).get("names", [])[:20],
+                "zertifikat_offen": self._offen(self.acme["settings"]())[:20] if self.acme else []}
+
+    # ---------- Versionen beider Server ----------
+
+    def _versionen_holen(self, neu: set[str]) -> None:
+        try:
+            liste = self.agent.aufruf("GET", "/versionen" + ("?frisch=1" if neu else ""), zeitlimit=60).get("versionen") or []
+            self._versionen, self._gefragt = (time.monotonic(), liste), self._gefragt | neu
+        except Exception:  # noqa: BLE001 – GitHub oder Agent antwortet nicht: in einer Minute wieder
+            self._versionen = (time.monotonic() - VERSIONEN_ALT + 60, self._versionen[1])
+        finally:
+            self._holt.release()
+
+    def versionen(self, hier: str, dort: str) -> dict:
+        """Welcher Server die neuere Version hat: {"neuer": "hier" | "dort" | "", "aktuell": ist sie die neueste überhaupt,
+        "hier", "dort": Bezeichnung}. Die Liste kommt im Hintergrund, bis dahin (und ohne GitHub) bleibt „neuer“ leer."""
+        zeit, liste = self._versionen
+        # Nicht in der Liste: sehr alt oder neuer als sie, das klärt eine frische Liste
+        neu = {hier, dort} - {v.get("sha") for v in liste} - self._gefragt
+        if (not zeit or time.monotonic() - zeit > (60 if neu else VERSIONEN_ALT)) and self._holt.acquire(blocking=False):
+            threading.Thread(target=self._versionen_holen, args=(neu,), name="versionen", daemon=True).start()
+        platz = {v.get("sha"): i for i, v in enumerate(liste)}
+        nummer = {v.get("sha"): v.get("nr") for v in liste}
+        h, d = platz.get(hier, len(liste)), platz.get(dort, len(liste))      # nicht in der Liste: älter als alle darin
+        return {"neuer": "" if h == d or neu else "hier" if h < d else "dort", "aktuell": min(h, d) == 0 and h != d and not neu,
+                **{k: f"Build {nummer[x]}" if nummer.get(x) else x[:7] for k, x in (("hier", hier), ("dort", dort))}}
 
     def schleife(self) -> None:
         time.sleep(ANLAUF)

@@ -17,6 +17,7 @@ def check(cond, msg):
 class Agent:
     def __init__(self, werte, module):
         self.werte, self.module, self.puts, self.kaputt = dict(werte), list(module), [], False
+        self.liste, self.pfade = [{"sha": "c" * 40, "nr": 12}, {"sha": "b" * 40}, {"sha": "a" * 40, "nr": 10}], []
 
     def aufruf(self, methode, pfad, daten=None, zeitlimit=0):
         if methode == "PUT":
@@ -24,6 +25,9 @@ class Agent:
             if not self.kaputt:
                 self.werte.update(daten)
             return {"auftrag": "a"}
+        if pfad.startswith("/versionen"):
+            self.pfade.append(pfad)
+            return {"versionen": [dict(v) for v in self.liste]}
         return {"werte": {k: v for k, v in self.werte.items() if k != "SMTP_PASSWORD"}} if pfad == "/umgebung" else \
             {"module": list(self.module), "frei": 50 << 30}
 
@@ -92,6 +96,12 @@ z.agent.werte["VM_WHISPER_MODEL"] = "tiny"
 # Zertifikat: erst mit eingetragenem Namen, dann einmal ausstellen
 z.red.dok.update(domains=["eigener.example.com"])
 z.takt()
+check(z.anzeige()["zertifikat_offen"] == ["eigener.example.com"] and not z.anzeige()["fehler"], "Name ohne Zertifikat gilt als offen")
+z.red.dok["vom_haupt"] = True
+z.takt()
+check(any("Am Hauptserver fehlen" in f for f in z.anzeige()["fehler"]), "Hauptserver ohne Angaben: Meldung")
+z.red.dok.pop("vom_haupt")
+z.takt()
 check(z.red.dok["domains"] == ["eigener.example.com"] and not z.red.starts and not z.zertifikat_fest(), "ohne Namen bleibt das Zertifikat")
 h.red.dok.update(email="a@example.com", env={"T": "x"})
 z.takt()
@@ -110,7 +120,24 @@ check(z.red.dok["domains"] == ["telefon2.example.com"] and z.red.dok["env"] == {
 check(len(z.red.starts) == 1 and z.zertifikat_fest(), "einmal ausgestellt")
 z.red.zert = ["telefon2.example.com"]
 z.takt()
-check(len(z.red.starts) == 1 and not z.anzeige()["fehler"], "Zertifikat da")
+check(len(z.red.starts) == 1 and not z.anzeige()["fehler"] and not z.anzeige()["zertifikat_offen"], "Zertifikat da")
+
+# Welcher Server hat die neuere Version?
+def fragen(hier, dort):
+    z.versionen(hier * 40, dort * 40)
+    with z._holt:                              # die Liste kommt in einem Faden
+        pass
+    return z.versionen(hier * 40, dort * 40)
+
+
+check(fragen("a", "c") == {"neuer": "dort", "aktuell": True, "hier": "Build 10", "dort": "Build 12"}, "der andere ist aktuell")
+check(fragen("b", "a") == {"neuer": "hier", "aktuell": False, "hier": "bbbbbbb", "dort": "Build 10"}, "neuer, aber nicht aktuell; ohne Nummer der Commit")
+z.agent.liste.insert(0, {"sha": "d" * 40, "nr": 13})
+check(z.versionen("c" * 40, "d" * 40)["neuer"] == "", "unbekannte Version: erst nachfragen, nicht raten")
+z._versionen = (z._versionen[0] - 61, z._versionen[1])
+check(fragen("c", "d")["neuer"] == "dort" and z.agent.pfade[-1].endswith("frisch=1"), "frische Liste kennt sie")
+z._versionen = (z._versionen[0] - 61, z._versionen[1])
+check(fragen("d", "0")["neuer"] == "hier", "auch frisch nicht dabei: älter als die Liste")
 
 # aktiv: nichts übernehmen; Hauptserver weg: hier selbst einstellbar
 z.red.anderer_dient, n = False, len(z.agent.puts)

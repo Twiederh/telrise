@@ -937,6 +937,18 @@
   {
    "de": "Neuinstallation: Kamailio startete auf einem frisch installierten Server nicht, Telefone und Leitungen konnten sich nicht anmelden. Betroffen waren nur neue Installationen vom 29. Dezember, das ist behoben.",
    "en": "New installation: Kamailio did not start on a freshly installed server, so phones and lines could not register. Only new installations from 29 December were affected; this is fixed."
+  },
+  {
+   "de": "Zweiter Server: Der Assistent warnt, wenn der eingetragene Name im DNS nicht auf diesen Server zeigt, und meldet nach dem Koppeln, ob das Zertifikat schon da ist. Der Tab Redundanz zeigt ein noch fehlendes Zertifikat ebenfalls.",
+   "en": "Second server: the setup assistant warns if the name entered does not point to this server in the DNS, and after pairing it reports whether the certificate is ready. The Redundancy tab also shows a certificate that is still pending."
+  },
+  {
+   "de": "Laufen die beiden Server mit verschiedenen Versionen, nennt der Tab Redundanz, welcher die aktuelle hat und welcher ein Update braucht.",
+   "en": "If the two servers are running different versions, the Redundancy tab says which one has the current version and which one needs an update."
+  },
+  {
+   "de": "Bei zwei Servern kommt die Mail zu einer Sicherheitslücke nur noch einmal, vom aktiven Server.",
+   "en": "With two servers, the email about a security vulnerability is now sent only once, by the active server."
   }
  ]
 }

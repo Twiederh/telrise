@@ -11,6 +11,8 @@ entscheidet allein der Vergleich damit. Sonst gelten die genannten Bereiche („
 Certified-Ausgaben zählen nicht. Lässt sich ein Bereich nicht lesen, gilt die Meldung als möglicherweise zutreffend.
 
 Der Stand liegt als Datei statt in der DB (wie plattenplatz.py): Der Server in Bereitschaft darf die DB nicht ändern.
+Bei zwei Servern schickt nur der aktive die Mail. Der andere prüft für seine Statusseite mit und merkt sich das Gefundene als
+gemeldet, sonst käme dieselbe Mail nach dem Umschalten noch einmal.
 
   python3 cve_wache.py Asterisk=20.6.0 Kamailio=6.0.1     zeigt, was für diese Versionen gemeldet würde"""
 from __future__ import annotations
@@ -159,8 +161,9 @@ def _senden(to, betreff, text):
 
 
 class Wache:
-    def __init__(self, db, ordner: Path, senden=_senden, abruf=abruf, versionen=None):
+    def __init__(self, db, ordner: Path, senden=_senden, abruf=abruf, versionen=None, bereitschaft=lambda: False):
         self.db, self.ordner, self.senden, self.abruf = db, Path(ordner), senden, abruf
+        self.bereitschaft = bereitschaft
         self.versionen = VERSIONEN if versionen is None else versionen
         self._datei = self.ordner / "cve_wache.json"
         self._lock = threading.Lock()
@@ -214,7 +217,7 @@ class Wache:
             alle = list(self._z["treffer"])
         offen = {t["id"] for t in alle}
         neu = [t for t in treffer if t["id"] not in self.gemeldet]
-        if neu and self._melden(neu):
+        if neu and (self.bereitschaft() or self._melden(neu)):
             self._merken((self.gemeldet & offen) | {t["id"] for t in neu})
         elif not neu and self.gemeldet - offen and len(geprueft) == len(QUELLEN):
             self._merken(self.gemeldet & offen)     # behoben: bei einem Rückschritt wieder melden
@@ -268,12 +271,12 @@ def aktiv() -> bool:
     return os.environ.get("TELRISE_CVE_PRUEFUNG", "").strip().lower() not in ("aus", "off", "0", "false", "nein")
 
 
-def register(app, cfgdir: Path) -> Wache | None:
+def register(app, cfgdir: Path, an=None) -> Wache | None:
     """Startet die Prüfung (nur ohne Demo, aus anlage_asterisk.register); app.config["CVE_WACHE"] für die Statusseite"""
     if not aktiv():
         return None
     from db import open_db
-    wache = Wache(open_db(cfgdir), cfgdir)
+    wache = Wache(open_db(cfgdir), cfgdir, bereitschaft=lambda: bool(getattr(getattr(an, "redundanz", None), "passiv", False)))
     app.config["CVE_WACHE"] = wache
     wache.starten()
     return wache
