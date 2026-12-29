@@ -269,5 +269,4 @@ check(r.status_code == 400 and "Nummer" in r.get_json()["error"], f"Anlage: Numm
 r = jc.post("/api/jitsi/rooms", json={"rooms": [{"number": "8801", "room": "team-a"}]})
 check(r.status_code == 400 and "Wird noch benutzt" in r.get_json()["error"] and att.weg[-1] == {"8800"}, "umnummerieren mit Rufnummer darauf")
 check(jc.get("/api/jitsi").get_json()["anlage"] is True, "GET /api/jitsi meldet anlage")
-check(jc.get("/api/jitsi").get_json()["cme_peers"] == [], "keine Dial-Peers in der Anlage")
 print("alles ok")

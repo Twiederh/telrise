@@ -119,16 +119,6 @@ try:
 except P.DnsProviderError as e:
     check("zone_not_found" in str(e), "unbekannte Zone gemeldet")
 
-# Statusseite: Einrichten nur mit Anbieter
-import setupstatus as St
-E = {"SIP_GW_NAME": "gw.example.de", "SIP_PUBLIC_DOMAIN": "b.de"}
-r = St.dns_row(E, CHECK, "", (True, "All-Inkl (KAS)"))
-check(r["state"] == "bad" and r.get("fix") and "All-Inkl" in r["detail"], "DNS-Zeile: Einrichten angeboten")
-r = St.dns_row(E, CHECK, "", (False, "Kein DNS-Anbieter eingetragen"))
-check(not r.get("fix") and r.get("hint") == "Kein DNS-Anbieter eingetragen", "ohne Anbieter: Hinweis statt Knopf")
-only_wrong = json.loads(json.dumps(CHECK))
-only_wrong["domains"][1]["entries"] = [only_wrong["domains"][1]["entries"][1]]
-check(not St.dns_row(E, only_wrong, "", (True, "x")).get("fix"), "nur falsche Einträge: kein Einrichten")
 # Weitere SIP-Domains: anlegen und korrigieren
 def srv(i, name, prio, data):
     return {"record_id": i, "record_name": name, "record_type": "SRV", "record_aux": str(prio), "record_data": data}

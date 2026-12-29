@@ -34,7 +34,6 @@
         im Stack <span class="mono">VM_HOST_IP</span> und <span class="mono">VM_AMI_SECRET</span> setzen.</div></div>`;
       return;
     }
-    const A = !!R.anlage;      // Betrieb ohne CME: Leitungen statt Router
     const st = R.router || { peers: [] }, s = R.settings, rc = R.recorder;
     $("#c-rec").textContent = R.recordings.length ? `(${R.recordings.length})` : "";
     $("#rec-version").textContent = rc.online && rc.version ? `telrise-recorder ${rc.version}` : "";
@@ -47,39 +46,34 @@
       <div class="body">
         <div class="actions" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">
           ${rc.online ? badge("ok", `Recorder läuft${active ? ` · ${active} Gespräch${active > 1 ? "e" : ""} aktiv` : ""}`) : badge("bad", "Recorder nicht erreichbar")}
-          ${A ? (s.leitungen?.length ? badge("ok", `${s.leitungen.length} Leitung${s.leitungen.length > 1 ? "en" : ""} gewählt`) : badge("warn", "Keine Leitung gewählt"))
-            : st.configured ? badge("ok", `Router: Aufzeichnung an Dial-Peer ${recPeers.map(p => p.tag).join(", ") || "–"}`) : badge("warn", "Router noch nicht eingerichtet")}
+          ${s.leitungen?.length ? badge("ok", `${s.leitungen.length} Leitung${s.leitungen.length > 1 ? "en" : ""} gewählt`) : badge("warn", "Keine Leitung gewählt")}
           ${s.enabled ? "" : badge("warn", "pausiert")}
           ${s.notice ? (R.notice.exists ? badge("ok", "Ansage vorhanden") : badge("warn", "Ansage fehlt")) : badge("neutral", "ohne Ansage")}
         </div>
-        ${rc.online ? "" : (A ? `<div class="hint">Der Recorder meldet sich nicht. Gespräche werden dann zwar aufgenommen, aber erst ausgewertet,
-          wenn er wieder läuft.</div>` : `<div class="hint">Der Container <b>telrise-recorder</b> meldet sich nicht. Er braucht auf dem Docker-Host
-          UDP/TCP ${R.host_ip}:5070 und UDP 10100–10139 (im Stack enthalten, nach dem Update neu deployen).</div>`)}
+        ${rc.online ? "" : (`<div class="hint">Der Recorder meldet sich nicht. Gespräche werden dann zwar aufgenommen, aber erst ausgewertet,
+          wenn er wieder läuft.</div>`)}
         ${R.router_error ? `<div class="msg bad" style="display:block">${esc(R.router_error)}</div>` : ""}
-        ${A ? `<div class="hint">Asterisk zeichnet die Gespräche über die gewählten Leitungen auf. Aufgezeichnet werden eingehende und ausgehende
+        <div class="hint">Asterisk zeichnet die Gespräche über die gewählten Leitungen auf. Aufgezeichnet werden eingehende und ausgehende
           Gespräche nach draußen sowie Konferenzräume mit dem Häkchen „Aufzeichnen“ (Tab Anlage); interne Gespräche und Notrufe nie.
           Jede Aufnahme ist Stereo: links die interne Seite, rechts die Gegenseite.
-          <br><b>Rechtlich:</b> Gespräche dürfen nur mit Einwilligung aller Beteiligten aufgezeichnet werden (§ 201 StGB).</div>` : `<div class="hint">Der Router kopiert die Sprache der Gespräche über die gewählten Dial-Peers zum Provider (SIPREC) und schickt
-          sie an den Recorder. Aufgezeichnet werden damit alle externen Gespräche, interne Gespräche und Anrufe an Voicemail/IVR nicht.
-          Jede Aufnahme ist Stereo: links die interne Seite, rechts die Gegenseite.
-          <br><b>Rechtlich:</b> Gespräche dürfen nur mit Einwilligung aller Beteiligten aufgezeichnet werden (§ 201 StGB).</div>`}
+          <br><b>Rechtlich:</b> Gespräche dürfen nur mit Einwilligung aller Beteiligten aufgezeichnet werden (§ 201 StGB).</div>
       </div>
 
       ${activePart()}
 
-      ${A ? leitungenPart() : routerPart()}
+      ${leitungenPart()}
       ${h2("Einstellungen")}
       <div class="body">
         <form id="f-recset">
           <div class="row">
-            <div><label class="check"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}> Aufzeichnen (aus = pausiert${A ? "" : ", der Router bleibt eingerichtet"})</label>
+            <div><label class="check"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}> Aufzeichnen (aus = pausiert)</label>
               <label style="margin-top:6px">Aufnahme je Gespräch</label>
               <select name="mode">
                 <option value="always" ${s.mode !== "demand" ? "selected" : ""}>immer – läuft ab Gesprächsbeginn, lässt sich ausschalten</option>
                 <option value="demand" ${s.mode === "demand" ? "selected" : ""}>nur auf Wunsch – startet aus, wird bei Bedarf eingeschaltet</option>
               </select>
               <label class="check" style="margin-top:6px"><input type="checkbox" name="transcript" ${s.transcript ? "checked" : ""}> Abschrift erstellen (Whisper, lokal)</label>
-              ${A ? `<div class="hint" style="margin:0 0 6px 24px">Ohne den Whisper-Dienst entsteht keine Abschrift; die Aufnahme selbst bleibt erhalten.</div>` : ""}
+              <div class="hint" style="margin:0 0 6px 24px">Ohne den Whisper-Dienst entsteht keine Abschrift; die Aufnahme selbst bleibt erhalten.</div>
               <label class="check"><input type="checkbox" name="mail" ${s.mail ? "checked" : ""} ${R.mail_ready ? "" : "disabled"}> Aufnahme per E-Mail schicken
                 ${R.mail_ready ? "" : '<span class="muted">(E-Mail-Versand nicht eingerichtet)</span>'}</label></div>
             <div class="row" style="margin:0">
@@ -107,7 +101,7 @@
           <label style="margin-top:14px">Ansage vor eingehenden Gesprächen</label>
           <div class="row">
             <div><label class="check"><input type="checkbox" name="notice" ${s.notice ? "checked" : ""}> Anrufer von außen hören vor dem Klingeln den Hinweis</label></div>
-            ${A ? "<div></div>" : `<div><label>Vorangestellte Nummer</label><input name="prefix" class="mono" value="${esc(s.prefix)}" pattern="[0-9]{2,6}"></div>`}
+            <div></div>
           </div>
           <div class="actions"><button class="primary" type="submit">Einstellungen speichern</button></div>
           <div class="msg" id="m-recset"></div>
@@ -195,20 +189,15 @@
             ${a.recording ? "Aufnahme stoppen" : "Aufnahme starten"}</button></td></tr>`).join("")}
       </tbody></table>
       <div class="body" style="padding-top:6px"><div class="hint">Ausgeschaltete Abschnitte werden in der Aufnahme zu Stille.
-        ${R.anlage ? "" : "Am Telefon geht das auch: Taste <b>Dienste</b> → „Aufnahme … ein/aus“ (Telefondienst wie bei der Visual Voicemail)."}</div></div>`;
+        </div></div>`;
   }
 
   function noticePart() {
     const s = R.settings, t = s.notice_tts || {}, p = esc(s.prefix);
     return `${h2("Ansage")}
       <div class="body">
-        ${R.anlage ? `<div class="hint"><b>So funktioniert es:</b> Eingehende Anrufe von draußen hören vor dem Klingeln den Hinweis. Die Ansage ist ein Text,
-          den die Anlage vorliest; ein eigenes Hochladen gibt es hier nicht. Ohne Ansage gehen Anrufe ohne Hinweis durch.</div>` : `<div class="hint"><b>So funktioniert es:</b> Die Seite stellt die aufgezeichneten eingehenden Dial-Peers auf eine Kopie ihres
-          Übersetzungsprofils um (<span class="mono">&lt;profil&gt;-rec</span>), die vor die Zielnummer <span class="mono">${p}</span> setzt.
-          Der Router gibt den Anruf dann an Asterisk, das spielt die Ansage (ohne den Anruf anzunehmen) und verbindet zur Nummer dahinter.
-          Faxe gehen ohne Ansage durch. Ändert sich die Originalregel, wird die Kopie automatisch nachgezogen; ohne Ansage oder beim
-          Entfernen der Aufzeichnung bekommen die Dial-Peers ihr ursprüngliches Profil zurück.
-          ${R.notice_sync && R.notice_sync.ok === false ? `<br>${badge("bad", "Abgleich fehlgeschlagen")} ${esc(R.notice_sync.error || "")}` : ""}</div>`}
+        <div class="hint"><b>So funktioniert es:</b> Eingehende Anrufe von draußen hören vor dem Klingeln den Hinweis. Die Ansage ist ein Text,
+          den die Anlage vorliest; ein eigenes Hochladen gibt es hier nicht. Ohne Ansage gehen Anrufe ohne Hinweis durch.</div>
         <div class="actions" style="margin:10px 0">${R.notice.exists ? `<button type="button" class="small" id="rec-notice-play">▶ Aktuelle Ansage anhören</button>
           <button type="button" class="small danger" id="rec-notice-del">Ansage löschen</button>` : '<span class="muted">Noch keine Ansage – Anrufe gehen ohne Hinweis durch.</span>'}</div>
         ${R.tts?.available ? `<form id="f-rec-tts">
@@ -224,11 +213,7 @@
             <button type="submit" class="primary" id="rec-tts-save">Als Ansage speichern</button></div>
           <div class="msg" id="m-rec-tts"></div>
         </form>` : ""}
-        ${R.anlage ? "" : `<form id="f-rec-notice" style="margin-top:12px">
-          <div class="row"><div><label>… oder eigene Aufnahme hochladen</label><input type="file" name="file" accept="audio/*" required></div><div></div></div>
-          <div class="actions"><button type="submit">Hochladen</button></div>
-          <div class="msg" id="m-rec-notice"></div>
-        </form>`}
+        
       </div>`;
   }
 
@@ -258,8 +243,7 @@
       const body = { enabled: f.enabled.checked, transcript: f.transcript.checked, mail: f.mail.checked,
                      retention_days: f.retention_days.value, min_secs: f.min_secs.value, emails, mode: f.mode.value,
                      default_email: f.default_email.value, notice: f.notice.checked };
-      if (R.anlage) body.leitungen = [...card.querySelectorAll("input[name=rec-leitung]:checked")].map(i => Number(i.value));
-      else body.prefix = f.prefix.value;
+      body.leitungen = [...card.querySelectorAll("input[name=rec-leitung]:checked")].map(i => Number(i.value));
       const j = await api("/api/recording/settings", { method: "PUT", body: JSON.stringify(body) });
       if (!j.ok) { showMsg($("#m-recset"), false, j.error || "Fehler"); return; }
       await load();
@@ -337,7 +321,7 @@
       t.disabled = true; showMsg(m, true, "Wird gesprochen …");
       try {
         // ohne CME gibt es vmapps nicht, die Sprachausgabe der Anlage nimmt denselben Inhalt
-        const r = await fetch(R.anlage ? "/api/anlage/sprache/probe" : "/api/vmapps/tts/preview", { method: "POST", headers: { "Content-Type": "application/json" },
+        const r = await fetch("/api/anlage/sprache/probe", { method: "POST", headers: { "Content-Type": "application/json" },
                                                            body: JSON.stringify(ttsBody(f)) });
         if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || `HTTP ${r.status}`); }
         play(URL.createObjectURL(await r.blob()));

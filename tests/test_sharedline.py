@@ -1,61 +1,7 @@
-import re
-import os
 import socket
-import threading
 import time
 
 import sharedline
-
-def test_app_register_checks_mobile_pool_password():
-    accounts = {"MOBIphone": {"number": "+4930274191283", "password": "Geheim123"},
-                "MOBIpad": {"number": "+4930274192090", "password": "Anders123"}}
-    agent = sharedline.Agent("127.0.0.1", "127.0.0.1", 0, "127.0.0.1:5062", lambda n: accounts.get(n, {}), "cme.local")
-    agent_port = agent.sock.getsockname()[1]
-    app = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    app.bind(("127.0.0.1", 0))
-    app.settimeout(2)
-
-    def reg(auth=""):
-        msg = ("REGISTER sip:cme.local SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:5062;branch=z9hG4bK1\r\n"
-               "From: <sip:+4930274191283@cme.local>;tag=a\r\nTo: <sip:+4930274191283@cme.local>\r\n"
-               "Call-ID: c1\r\nCSeq: 1 REGISTER\r\nContact: <sip:+4930274191283@10.0.0.5:5062;transport=tcp>\r\n"
-               "Expires: 3600\r\n" + (f"Authorization: {auth}\r\n" if auth else "") + "Content-Length: 0\r\n\r\n")
-        app.sendto(msg.encode(), ("127.0.0.1", agent_port))
-        return app.recvfrom(65535)[0].decode()
-
-    r = reg()
-    assert r.startswith("SIP/2.0 401"), r
-    ch = sharedline._header(r, "WWW-Authenticate")
-    bad = sharedline.authorization(ch, "REGISTER", "sip:cme.local", "MOBIphone", "falsch")
-    assert reg(bad).startswith("SIP/2.0 401")
-    ch = sharedline._header(reg(), "WWW-Authenticate")
-    other = sharedline.authorization(ch, "REGISTER", "sip:cme.local", "MOBIpad", "Anders123")
-    assert reg(other).startswith("SIP/2.0 403"), "Gerät einer anderen Nummer"
-    ch = sharedline._header(reg(), "WWW-Authenticate")
-    good = sharedline.authorization(ch, "REGISTER", "sip:cme.local", "MOBIphone", "Geheim123")
-    ok = reg(good)
-    assert ok.startswith("SIP/2.0 200"), ok
-    assert "Expires: 3600" in ok and "expires=3600" in ok
-    for _ in range(100):        # die Antwort geht vor der Auswertung hinaus
-        st = agent.app_status()
-        if st:
-            break
-        time.sleep(0.02)
-    assert len(st) == 1 and st[0]["name"] == "MOBIphone" and st[0]["state"] == "angemeldet" \
-        and st[0]["ip"] == "10.0.0.5" and st[0]["number"] == "+4930274191283", st
-
-
-def test_app_register_unknown_device_is_forbidden():
-    agent = sharedline.Agent("127.0.0.1", "127.0.0.1", 0, "127.0.0.1:5062", lambda n: {}, "cme.local")
-    app = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    app.bind(("127.0.0.1", 0))
-    app.settimeout(2)
-    auth = 'Digest username="MOBGibtsNicht", realm="cme.local", nonce="x", uri="sip:cme.local", response="0"'
-    app.sendto(("REGISTER sip:cme.local SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1;branch=z9hG4bK2\r\nFrom: <sip:+49@cme.local>;tag=a\r\n"
-                f"To: <sip:+49@cme.local>\r\nCall-ID: c2\r\nCSeq: 1 REGISTER\r\nAuthorization: {auth}\r\n"
-                "Content-Length: 0\r\n\r\n").encode(), ("127.0.0.1", agent.sock.getsockname()[1]))
-    assert app.recvfrom(65535)[0].decode().startswith("SIP/2.0 403")
-
 
 def test_app_registered_via_kamailio_notify():
     agent = sharedline.Agent("127.0.0.1", "127.0.0.1", 0, "127.0.0.1:5062", lambda n: {}, "cme.local")

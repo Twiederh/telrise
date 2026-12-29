@@ -77,8 +77,6 @@ for name, r, ok in (
         ("telrise-sharedline", c.post("/api/sharedline", json={"enabled": True}, headers=HX), lambda v: v["enabled"] is True),
 ):
     check(r.status_code == 200 and ok(D.get(name, {})), f"{name}: Änderung in der Datenbank {r.get_json()}")
-app.config["PHONEAPP_CREDS"]("CSF22", "csf22", "neu")
-check(set(D.get("telrise-phoneapp-creds", {})) == {"CSF21", "CSF22"}, "telrise-phoneapp-creds: Änderung in der Datenbank")
 check([n for n in alt if n != "telrise-recording" and (cfg / f"{n}.json").read_bytes() != vorher[n]] == [],
       "alte JSON-Dateien byteweise unverändert")
 

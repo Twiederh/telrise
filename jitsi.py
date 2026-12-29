@@ -2,15 +2,14 @@
 jitsi.py - Konferenzen in Jitsi Meet über Jigasi, angebunden an Kamailio (Tab "Jitsi", nur Administratoren)
 
 Aufbau:
-  CME --Rufnummer eines Raums--> Kamailio (VM_HOST_IP:CONF_PORT) --Jitsi-Conference-Room--> Jigasi --> Raum in Jitsi
-  Jigasi ("Telefon einladen" in Jitsi) --> Kamailio (CONF_PORT) --> CME (Dial-Peer "incoming uri via" auf CONF_PORT)
-  Von draußen (Kamailio WITH_EXT): <name>@SIP_PUBLIC_DOMAIN --> Jigasi, wenn der Raum einen Namen hat
+  Asterisk --Rufnummer eines Raums--> Kamailio (VM_HOST_IP:CONF_PORT) --Jitsi-Conference-Room--> Jigasi --> Raum in Jitsi
+  Jigasi ("Telefon einladen" in Jitsi) --> Kamailio (CONF_PORT) --> Asterisk ([von-jitsi], nur Anschlüsse und Gruppen)
 
 telrise
   * liest und ändert die Jigasi-Konfiguration per SSH (eigener Schlüssel, sudo ohne Passwort auf dem Jitsi-Server):
     /etc/jitsi/jigasi/sip-communicator.properties, vor jeder Änderung eine Sicherung daneben, danach Neustart von Jigasi
   * schreibt die Räume für Kamailio nach PHONEAPP_DATA_DIR/conferences (kamailio/passwd2htable.py --conf)
-  * schreibt die Dial-Peers der CME (je Raum eine Rufnummer, dazu einer für die Anrufe von Jigasi)
+  * meldet die Räume dem Wählplan der Anlage (anlage_asterisk.JitsiAnlage)
   * übernimmt auf Wunsch das Let's-Encrypt-Zertifikat des Jitsi-Servers für Prosody (Renewal-Hook)
   * baut auf Wunsch die fehlende G.722-Bibliothek für Jigasi (libjng722.so aus jigasi_g722/, gcc auf dem Server)
 """
@@ -19,7 +18,6 @@ from __future__ import annotations
 
 import base64
 import io
-import json
 import os
 import re
 import secrets
@@ -53,9 +51,6 @@ CODECS = AUDIO_CODECS + VIDEO_CODECS
 # Seit Jigasi 1.1-422 fehlt die native G.722-Bibliothek (UnsatisfiedLinkError: no jng722, der Medien-Thread stürzt ab)
 G722_SRC = BASE / "jigasi_g722"
 G722_LIB = "/usr/share/jigasi/lib/libjng722.so"
-PEER_DESC = "Jitsi-Konferenz"
-OUT_DESC = "Jitsi-Konferenz: Jigasi waehlt hinaus"
-URI_CLASS = "JITSI"
 RE_HOST = re.compile(r"^[A-Za-z0-9.\-]{1,253}$")
 RE_DOMAIN = re.compile(r"[a-z0-9][a-z0-9.-]{0,200}")
 RE_USER = re.compile(r"^[a-z_][a-z0-9_.-]{0,31}$")
@@ -431,73 +426,6 @@ def conf_file(jigasi_ip: str, sip_port: int, rooms: list[dict], muc: str, rueck:
     return "\n".join(lines) + "\n"
 
 
-def parse_peers(cfg: str) -> dict[str, dict]:
-    """dial-peer voice <tag> voip -> {desc, pattern, target, lines}"""
-    peers, cur = {}, None
-    for line in cfg.splitlines():
-        m = re.match(r"^dial-peer voice (\d+) voip", line)
-        if m:
-            cur = peers.setdefault(m.group(1), {"desc": "", "pattern": "", "target": "", "lines": []})
-            continue
-        if not line.startswith(" "):
-            cur = None
-            continue
-        if cur is None:
-            continue
-        t = line.strip()
-        cur["lines"].append(t)
-        if t.startswith("description "):
-            cur["desc"] = t[12:]
-        elif t.startswith("destination-pattern "):
-            cur["pattern"] = t[20:]
-        elif t.startswith("session target "):
-            cur["target"] = t[15:]
-    return peers
-
-
-def cme_lines(rooms: list[dict], cfg: str, host_ip: str, conf_port: int, jitsi_ip: str, dialout: bool,
-              codec: str = "3") -> list[str]:
-    """Dial-Peers: je Rufnummer einer zu Kamailio (alte direkt zu Jitsi werden übernommen), einer für Jigasi -> CME."""
-    peers = parse_peers(cfg)
-    used = {int(t) for t in peers}
-    ours = {t: p for t, p in peers.items() if p["desc"].startswith(PEER_DESC)
-            or (jitsi_ip and p["target"].startswith(f"ipv4:{jitsi_ip}"))}
-    by_pat = {p["pattern"]: t for t, p in ours.items() if p["pattern"]}
-
-    def free(start: int) -> str:
-        t = next(t for t in range(start, start + 1000) if t not in used)
-        used.add(t)
-        return str(t)
-
-    lines, keep = [], set()
-    for r in rooms:
-        if not r["number"]:
-            continue
-        tag = by_pat.get(r["number"]) or free(8800)
-        keep.add(tag)
-        old = peers.get(tag, {"lines": []})["lines"]
-        lines += [f"dial-peer voice {tag} voip", f" description {PEER_DESC} {r['room']}"[:80],
-                  f" destination-pattern {r['number']}", " session protocol sipv2",
-                  f" session target ipv4:{host_ip}:{conf_port}", " session transport udp",
-                  f" voice-class codec {codec}", " dtmf-relay rtp-nte", " no vad"]
-        # alte Bindung an eine Schnittstelle (direkt zu Jitsi) gilt für Kamailio nicht
-        lines += [f" no {x}" for x in old if x.startswith("voice-class sip bind ")]
-    out_tag = next((t for t, p in ours.items() if p["desc"] == OUT_DESC), "")
-    for t, p in ours.items():
-        if t not in keep and t != out_tag:
-            lines.append(f"no dial-peer voice {t} voip")
-    pat = re.escape(host_ip) + f":{conf_port}"
-    if dialout:
-        tag = out_tag or free(8890)
-        lines += [f"voice class uri {URI_CLASS} sip", f" pattern {pat}",
-                  f"dial-peer voice {tag} voip", f" description {OUT_DESC}", " session protocol sipv2",
-                  " session transport udp", f" incoming uri via {URI_CLASS}", f" voice-class codec {codec}",
-                  " dtmf-relay rtp-nte", " no vad"]
-    elif out_tag:
-        lines += [f"no dial-peer voice {out_tag} voip", f"no voice class uri {URI_CLASS}"]
-    return lines
-
-
 def prosody_hook(le_dir: str, hosts: list[str]) -> str:
     body = "".join(f'  rm -f "/etc/prosody/certs/{h}.crt" "/etc/prosody/certs/{h}.key"\n'
                    f'  install -m 640 -o root -g prosody "$L/fullchain.pem" "/etc/prosody/certs/{h}.crt"\n'
@@ -758,10 +686,6 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
                "lobby": {"installed": False, "mail": bool(os.environ.get("VM_SMTP_HOST") and os.environ.get("VM_SMTP_USER")),
                          "url": lobby_url(), "last": last_lobby}}
         out["anlage"] = anlage is not None
-        peers = {} if anlage else parse_peers(router.show("show running-config | section dial-peer voice"))
-        out["cme_peers"] = [{"tag": t, **{k: p[k] for k in ("desc", "pattern", "target")}} for t, p in sorted(peers.items())
-                            if p["desc"].startswith(PEER_DESC) or (s.get("jigasi_ip") and s["jigasi_ip"] in p["target"])
-                            or (s["host"] and s["host"] in p["target"])]
         if not s["host"]:
             return jsonify(out)
         try:
@@ -884,31 +808,20 @@ def register(app, router, apply, demo: bool, cfgdir: Path, ami=None, anlage=None
         moh = str(d.get("moh", s.get("moh", ""))).strip()
         if moh and not RE_MOH.match(moh):
             raise JitsiError("Wartemusik ungültig.")
-        if anlage:
-            with anlage.lock:
-                for r in rooms:
-                    if not r["number"]:
-                        raise JitsiError(f"Raum „{r['room']}“: Nummer fehlt.")
-                    anlage.nummer_frei(r["number"])
-                anlage.noch_benutzt({r["number"] for r in s["rooms"] if r.get("number")} - {r["number"] for r in rooms})
-                s.update(rooms=rooms, dialout=dialout, codec=codec, moh=moh)
-                if s["host"] and not s.get("jigasi_ip"):
-                    s["jigasi_ip"] = resolve(s["host"])
-                save(s)
-                write_conf(s)
-                _safe(lambda: write_confwait(s))
-                anlage.wahlplan_neu()
-            return jsonify(ok=True, error=None, config=[])
-        s.update(rooms=rooms, dialout=dialout, codec=codec, moh=moh)
-        if s["host"] and not s.get("jigasi_ip"):
-            s["jigasi_ip"] = resolve(s["host"])
-        save(s)
-        write_conf(s)
-        _safe(lambda: write_confwait(s))
-        lines = cme_lines(rooms, router.show("show running-config | section dial-peer voice"), host_ip, conf_port,
-                          s.get("jigasi_ip", ""), dialout, codec)
-        res = apply(lines) if lines else {"ok": True, "config": []}
-        return jsonify(ok=res["ok"], error=res.get("error"), config=lines)
+        with anlage.lock:
+            for r in rooms:
+                if not r["number"]:
+                    raise JitsiError(f"Raum „{r['room']}“: Nummer fehlt.")
+                anlage.nummer_frei(r["number"])
+            anlage.noch_benutzt({r["number"] for r in s["rooms"] if r.get("number")} - {r["number"] for r in rooms})
+            s.update(rooms=rooms, dialout=dialout, codec=codec, moh=moh)
+            if s["host"] and not s.get("jigasi_ip"):
+                s["jigasi_ip"] = resolve(s["host"])
+            save(s)
+            write_conf(s)
+            _safe(lambda: write_confwait(s))
+            anlage.wahlplan_neu()
+        return jsonify(ok=True, error=None, config=[])
 
     @app.post("/api/jitsi/g722")
     def jitsi_g722():

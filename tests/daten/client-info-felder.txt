@@ -1,0 +1,17 @@
+auth
+chat
+cme_host
+cme_ip
+deskphone
+device_name
+ext
+gateway
+klingelton
+konferenz
+localpush
+mobile_auth
+number
+ok
+recording
+version
+voicemail

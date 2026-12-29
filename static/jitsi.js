@@ -22,16 +22,15 @@
   }
 
   function roomRows() {
-    const dom = J.public_domain, anlage = J.anlage;      // ohne CME: keine Adressen von draußen (Jigasi nur intern)
+    const dom = J.public_domain;
     return rooms.map((r, i) => `<tr>
       <td><input data-i="${i}" data-k="number" value="${esc(r.number)}" placeholder="z. B. 8888" class="mono"></td>
       <td><input data-i="${i}" data-k="room" value="${esc(r.room)}" placeholder="raumname" class="mono"></td>
-      ${anlage ? "" : `<td><input data-i="${i}" data-k="name" value="${esc(r.name)}" placeholder="${dom ? "leer = nicht von draußen" : "Zugang von außen ist aus"}"
-            class="mono" ${dom ? "" : "disabled"}>${r.name && dom ? `<div class="muted mono">${esc(r.name)}@${esc(dom)}</div>` : ""}</td>`}
+      
       <td><input data-i="${i}" data-k="notify" value="${esc(Array.isArray(r.notify) ? r.notify.join(", ") : (r.notify || ""))}"
             placeholder="z. B. 201, name@domain" class="mono"></td>
       <td><button class="small danger" data-del="${i}">Entfernen</button></td></tr>`).join("")
-      || `<tr><td colspan="${anlage ? 4 : 5}" class="empty">Noch keine Räume.</td></tr>`;
+      || `<tr><td colspan="${4}" class="empty">Noch keine Räume.</td></tr>`;
   }
 
   function lobbyBox() {
@@ -121,14 +120,10 @@
     }
     const peers = (J.cme_peers || []).map(p => `<tr><td class="mono">${esc(p.tag)}</td><td>${esc(p.desc)}</td>
       <td class="mono">${esc(p.pattern || "–")}</td><td class="mono">${esc(p.target || "–")}</td></tr>`).join("");
-    const A = J.anlage;
     b.innerHTML = `
-      ${A ? `<div class="hint">Wer die Nummer eines Raums wählt (intern, über eine Rufnummer oder eine Menü-Taste), kommt über Kamailio
+      <div class="hint">Wer die Nummer eines Raums wählt (intern, über eine Rufnummer oder eine Menü-Taste), kommt über Kamailio
         (${esc(J.host_ip)}:${J.conf_port}) zu Jigasi in den Raum. „Telefon einladen“ in Jitsi ruft Anschlüsse und Gruppen der Anlage an,
-        nichts nach draußen. Die Nummern teilen sich den Nummernraum mit Anschlüssen, Gruppen, Menüs und Konferenzräumen.</div>`
-      : `<div class="hint">Ein Anruf an die Rufnummer eines Raums geht von der CME über Kamailio (${esc(J.host_ip)}:${J.conf_port}) zu Jigasi.
-        Kamailio sagt Jigasi per Kopfzeile <span class="mono">Jitsi-Conference-Room</span>, in welchen Raum. „Telefon einladen“ in Jitsi
-        geht den umgekehrten Weg zur CME. Hat ein Raum einen Namen, ist er von draußen als <span class="mono">name@${esc(J.public_domain || "…")}</span> erreichbar.</div>`}
+        nichts nach draußen. Die Nummern teilen sich den Nummernraum mit Anschlüssen, Gruppen, Menüs und Konferenzräumen.</div>
 
       <h3>Verbindung ${conn}</h3>
       <form id="f-jt-conn"><div class="row" style="grid-template-columns: 2fr 1fr 80px">
@@ -143,25 +138,20 @@
       ${jig}
 
       <h3>Räume</h3>
-      <table><thead><tr><th>${A ? "Nummer" : "Rufnummer (CME)"}</th><th>Raum in Jitsi</th>${A ? "" : "<th>Name von draußen</th>"}<th>Benachrichtigen (Lobby)</th><th></th></tr></thead>
+      <table><thead><tr><th>Nummer</th><th>Raum in Jitsi</th><th>Benachrichtigen (Lobby)</th><th></th></tr></thead>
         <tbody id="jt-rooms">${roomRows()}</tbody></table>
       <div style="margin:8px 0"><button class="small" id="jt-add">Raum hinzufügen</button></div>
-      ${A ? "" : `<div class="row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <label class="check"><input type="checkbox" id="jt-dialout" ${s.dialout ? "checked" : ""}> „Telefon einladen“ aus Jitsi erlauben (Dial-Peer für Jigasi)</label>
-        <div><label>voice class codec der Dial-Peers</label><input id="jt-codec" value="${esc(s.codec)}" class="mono" style="max-width:90px"></div>
-      </div>`}
+      
       <div style="margin:6px 0"><label>Wartemusik im Warteraum</label>
         <select id="jt-moh">${(J.moh || []).map(c => `<option value="${esc(c.id)}" ${c.id === s.moh ? "selected" : ""}>${esc(c.name)}</option>`).join("")
           || `<option value="">keine (Stille)</option>`}</select> <span class="msg" id="m-jt-moh" style="display:inline"></span>
         <div class="hint">Ist noch kein Gastgeber im Raum, nimmt Asterisk Telefon-Anrufer an: Ansage „Die Konferenz beginnt, sobald der
-          Leiter eintrifft“, dann die gewählte Wartemusik${A ? "" : " (hochgeladen im Tab Voicemail, gilt sofort)"}. Die Einträge unter „Benachrichtigen“ bekommen eine Mitteilung.
+          Leiter eintrifft“, dann die gewählte Wartemusik. Die Einträge unter „Benachrichtigen“ bekommen eine Mitteilung.
           Alle 15 s versucht Asterisk den Raum erneut, höchstens etwa 30 Minuten lang.</div></div>
-      <button class="primary" id="jt-save-rooms">${A ? "Räume übernehmen" : "Räume übernehmen (Kamailio und CME)"}</button>
+      <button class="primary" id="jt-save-rooms">Räume übernehmen</button>
       <div class="msg" id="m-jt-rooms"></div>
       <pre id="jt-cfg" class="mono" style="display:none;white-space:pre-wrap;font-size:11.5px"></pre>
-      ${A ? "" : `<h3>Dial-Peers der CME</h3>
-      <table><thead><tr><th>Tag</th><th>Beschreibung</th><th>Muster</th><th>Ziel</th></tr></thead>
-        <tbody>${peers || `<tr><td colspan="4" class="empty">Keine.</td></tr>`}</tbody></table>`}`;
+      `;
     bind();
   }
 
@@ -179,11 +169,10 @@
     $("#jt-add").onclick = () => { rooms.push({ number: "", room: "", name: "" }); $("#jt-rooms").innerHTML = roomRows(); bind(); };
     $("#jt-save-rooms").onclick = async () => {
       const btn = $("#jt-save-rooms"); btn.disabled = true;
-      const r = await post("/api/jitsi/rooms", J.anlage ? { rooms, moh: $("#jt-moh").value }
-        : { rooms, dialout: $("#jt-dialout").checked, codec: $("#jt-codec").value, moh: $("#jt-moh").value });
+      const r = await post("/api/jitsi/rooms", { rooms, moh: $("#jt-moh").value });
       btn.disabled = false;
       showMsg($("#m-jt-rooms"), r.ok, r.ok ? "Übernommen. Kamailio lädt die Räume in spätestens 20 s." : r.error);
-      if (r.ok && J.anlage && window.anlageLaden) window.anlageLaden();      // Rufnummern und Menüs kennen die neuen Räume
+      if (r.ok && window.anlageLaden) window.anlageLaden();      // Rufnummern und Menüs kennen die neuen Räume
       const pre = $("#jt-cfg");
       pre.style.display = r.config && r.config.length ? "block" : "none";
       pre.textContent = (r.config || []).join("\n");

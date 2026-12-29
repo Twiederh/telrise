@@ -54,12 +54,7 @@ RE_REC_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$")
 # Passwörter/Namen in der Flexisip-Passwortdatei (Grammatik "token" ohne Leerzeichen und ";")
 RE_PW_TOKEN = re.compile(r"^[A-Za-z0-9._!%*+~-]{1,64}$")
 ENVS = ("auto", "sandbox", "production")
-DEVICE_PREFIX = "CSF"          # Geraetename der App am Router (wie telrise.SOFTPHONE_PREFIX)
-# Mobilgeraete (iPhone/iPad) einer Rufnummer: EIN Pool "MOB<Nummer>", den telrise (sharedline.py) mit Ziel
-# Flexisip an CME anmeldet. Die Apps melden sich nur an Flexisip an; das Passwort dieses Pools prueft telrise.
-MOBILE_PREFIX = "MOB"
-# Codec-Liste 3 (G.722, G.711); ohne Angabe bietet CME G.729 an, das liblinphone nicht hat
-MOBILE_CODEC = " voice-class codec 3"
+DEVICE_PREFIX = "CSF"          # Gerätename in /client/v1/info für Apps ohne angelegtes Gerät (Altname)
 
 
 def ha1(name: str, pw: str, realm: str) -> str | None:
@@ -96,12 +91,6 @@ def key_id_from_name(name: str) -> str:
     """AuthKey_ABCDE12345.p8 -> ABCDE12345"""
     m = re.search(r"([A-Z0-9]{10})\.P8$", (name or "").upper())
     return m.group(1) if m else ""
-
-
-def harmless(line: str) -> bool:
-    """"create profile" meldet "%Error deleting flash:/its/<Datei>", wenn es eine Datei (jabber-config.xml,
-    <Geraet>.cnf.xml) noch nicht gibt - harmlos."""
-    return "Error deleting flash:" in line or "jabber-config" in line
 
 
 def new_pw() -> str:
@@ -205,8 +194,6 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     team_default = os.environ.get("APNS_TEAM_ID", "").strip().upper()
     bundle_id = os.environ.get("APNS_BUNDLE_ID", "org.telrise.softphone")
     host_ip = os.environ.get("VM_HOST_IP", "").strip()
-    ohne_cme = app.config["ANLAGE"].name != "cme"           # keine Pools, die Geräte kennt nur telrise
-    cme_host = "" if ohne_cme else os.environ.get("CME_HOST", "").strip()
 
     # ---------------- Einstellungen ----------------
 
@@ -254,18 +241,6 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 pass
             return s
 
-    def creds_all() -> dict:
-        return db.get("telrise-phoneapp-creds", {})
-
-    def creds_store(device: str, username: str, password: str) -> None:
-        with lock:
-            c = creds_all()
-            c[device.upper()] = {"username": username, "password": password, "set": time.strftime("%Y-%m-%d %H:%M")}
-            db.put("telrise-phoneapp-creds", c)
-
-    # fuer telrise.py: Telefon anlegen/bearbeiten mit Passwort -> hier merken
-    app.config["PHONEAPP_CREDS"] = creds_store
-
     # Mobilgeraete (iPhone, iPad, Vision Pro): melden sich nur an Flexisip an, jedes mit eigenem Namen
     # (z.B. MOBIphone) und Passwort, das telrise prueft. Fuer CME bilden alle Mobilgeraete einer Nummer
     # EINEN Pool MOB<Nummer> (Ziel Flexisip), den sharedline.py anmeldet.
@@ -308,8 +283,6 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     geraete_path = data / "zentrale" / "geraete.json"
 
     def write_geraete(m: dict | None = None) -> None:
-        if not ohne_cme:
-            return
         m = mobiles() if m is None else m
         inhalt = {v["instanz"]: v["push_key"] for _, v in sorted(m.items())
                   if v.get("art") != "telefon" and v.get("instanz") and v.get("push_key")}
@@ -442,7 +415,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                             "domain": u.get("sip_domain") if u.get("sip_domain") in doms else d})
         # E-Mail am Anschluss (nur ohne CME): <Teil vor dem @> an allen SIP-Domains, gleich bei welchem Anbieter die Adresse
         # liegt. Die Zuordnung im Tab Benutzer geht vor; steht der Name an mehreren Anschlüssen, gilt einer mit App
-        if ohne_cme and (mails := db.get("anschluss-mail", {})):
+        if (mails := db.get("anschluss-mail", {})):
             for a in sorted(app.config["ANLAGE"].numbers(), key=lambda a: (a["number"] not in apps, a["number"])):
                 local, _, d = str(mails.get(a["number"]) or "").lower().rpartition("@")
                 if RE_ALIAS.match(local) and local not in seen:
@@ -462,12 +435,11 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             lines.append(f"{a['local']} {a['nummer']} {a['name']}".rstrip())
             if a["domain"] != dom:
                 lines.append(f"@e {a['local']} {a['domain']}")
-        if ohne_cme:
-            # Wahlberechtigung „Nur intern“ (umleitung.py, Dokument wahlrechte): Anrufe an Adressen draußen gehen an
-            # Asterisk und damit an [recht] vorbei, Kamailio lehnt sie für diese Anschlüsse ab (route TO_EXT_OUT)
-            lines += [f"@i {nr}" for nr, stufe in sorted((db.get("wahlrechte", {}) or {}).items())
-                      if stufe == "intern" and str(nr).isdigit()]
-        if ohne_cme and doms:
+        # Wahlberechtigung „Nur intern“ (umleitung.py, Dokument wahlrechte): Anrufe an Adressen draußen gehen an
+        # Asterisk und damit an [recht] vorbei, Kamailio lehnt sie für diese Anschlüsse ab (route TO_EXT_OUT)
+        lines += [f"@i {nr}" for nr, stufe in sorted((db.get("wahlrechte", {}) or {}).items())
+                  if stufe == "intern" and str(nr).isdigit()]
+        if doms:
             # voicemail.<name>: ohne Klingeln ins Postfach (waehlplan.direkt_ins_postfach), auch zum Testen der Video-Voicemail
             from waehlplan import DIREKT_PREFIX
             alle = adressen(fremd)
@@ -583,42 +555,11 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         h = hashlib.sha256(wert.encode()).hexdigest() if RE_GEHEIM.fullmatch(wert) else ""
         key = next((k for k in mobiles() if k.lower() == name.lower()), None)
         v = mobiles().get(key, {}) if key else {}
-        if not (ohne_cme and v.get("admin") is True and v.get("art") != "telefon" and h and v.get("geheim")
+        if not (v.get("admin") is True and v.get("art") != "telefon" and h and v.get("geheim")
                 and secrets.compare_digest(h, v["geheim"])):
             raise AppError("Dieses Gerät ist nicht für den Admin-Tab freigeschaltet.")
         return key
 
-    def app_pools() -> list[dict]:
-        """Pools mit Geraetename CSF... aus der Router-Konfiguration."""
-        if ohne_cme:
-            return []
-        try:
-            out = router.show("show running-config | section voice register pool")
-        except Exception:  # noqa: BLE001
-            return []
-        pools, cur = [], None
-        for line in out.splitlines():
-            m = re.match(r"^voice register pool\s+(\d+)", line)
-            if m:
-                cur = {"tag": m.group(1), "device": "", "name": "", "username": "", "plain": "", "dns": [], "type": ""}
-                pools.append(cur)
-                continue
-            if cur is None:
-                continue
-            parts = line.split()
-            if parts[:2] == ["id", "device-id-name"] and len(parts) == 3:
-                cur["device"] = parts[2].upper()
-                cur["name"] = parts[2]          # Schreibweise wie am Router (z.B. SIPMacMini)
-            elif parts[:1] == ["username"] and len(parts) >= 4 and parts[2] == "password":
-                cur["username"] = parts[1]
-                cur["plain"] = parts[3] if len(parts) == 4 else ""
-            elif parts[:1] == ["number"] and len(parts) >= 4:
-                cur["dns"].append(parts[3])
-            elif parts[:1] == ["type"] and len(parts) >= 2:
-                cur["type"] = parts[1]
-        # Telrise Softphone: Geraetename frei waehlbar (z.B. SIPMacMini), Typ Jabber-CSF-Client; aeltere Pools: CSF…/MOB…
-        return [p for p in pools if p["device"] and (p["type"].lower() == "jabber-csf-client"
-                                                      or p["device"].startswith((DEVICE_PREFIX, MOBILE_PREFIX)))]
 
     def lp_secret() -> str:
         try:
@@ -656,7 +597,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         # (NSAllowsLocalNetworking). Ein Link mit http://telefon.example.com:8080 scheitert dort schon vor dem Abruf.
         u = urlsplit(url)
         name = u.hostname or ""
-        if ohne_cme and host_ip and u.scheme == "http" and "." in name and not name.endswith(".local") \
+        if host_ip and u.scheme == "http" and "." in name and not name.endswith(".local") \
                 and not re.fullmatch(r"[0-9.]+", name):
             url = f"http://{host_ip}" + (f":{u.port}" if u.port else "") + u.path
         return url
@@ -712,7 +653,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         m = apns_meta()
         fm = fcm_meta()
         import push_zentrale
-        zentrale = ohne_cme and push_zentrale.gesetzt(db) and bool(push_zentrale.url())
+        zentrale = push_zentrale.gesetzt(db) and bool(push_zentrale.url())
         return jsonify(ok=True, zentrale=zentrale, relay=relay_status(), fcm=fm, apns={
             "configured": m["configured"], "key_id": m.get("key_id", ""), "team_id": m.get("team_id", "") or team_default,
             "env": m.get("env", "auto"), "uploaded": m.get("uploaded", "")},
@@ -721,7 +662,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             gateway_host=s["gateway_host"], gateway_port=s["gateway_port"], localpush_port=s["localpush_port"],
             ssids=s.get("ssids", ""), sip_domains=s.get("sip_domains", []), aufnahme=s.get("aufnahme", True) is not False,
             geraetepruefung=pruef_modus(),
-            public_domain=os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(), cme_host=os.environ.get("CME_HOST", ""), prefix=DEVICE_PREFIX,
+            public_domain=os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(), cme_host="", prefix=DEVICE_PREFIX,
             exec_user=s.get("exec_user", "telrise"), exec_password=maske(s.get("exec_password", "")), auth_url=auth_url())
 
     @app.post("/api/phoneapp/apns")
@@ -879,47 +820,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
 
     @app.get("/api/phoneapp/devices")
     def admin_devices():
-        saved = creds_all()
-        out = []
-        # Anmeldung an CME (Mac direkt, MOB-Pool über telrise): show voice register pool all brief
-        brief: dict = {}
-        for p in app_pools():
-            sv = saved.get(p["device"])
-            ok = bool(sv and (not p["username"] or sv["username"] == p["username"])) or bool(p["plain"])
-            b = brief.get(p["tag"]) or {}
-            out.append({"tag": p["tag"], "device": p["name"] or p["device"], "username": p["username"], "dns": p["dns"],
-                        "creds": ok, "set": (sv or {}).get("set", ""), "state": b.get("state", ""), "ip": b.get("ip", ""),
-                        "kind": "mobile" if p["device"].startswith(MOBILE_PREFIX) else "app"})
-        # Rufnummern fuer "Mobilgeraete einrichten" (Pool MOB<Nummer>)
-        numbers = []
-        if ohne_cme:
-            return jsonify(ok=True, devices=out, numbers=[{"tag": n["number"], "number": n["number"], "name": n["name"],
-                                                           "shared": True, "mobile": True}
-                                                          for n in app.config["ANLAGE"].numbers()])
-        return jsonify(ok=True, devices=out, numbers=numbers)
-
-    @app.post("/api/phoneapp/devices/<tag>/credentials")
-    def admin_set_credentials(tag):
-        """Neues SIP-Passwort fuer einen Telrise-Softphone-Pool setzen und fuer die Apps merken."""
-        pool = next((p for p in app_pools() if p["tag"] == tag), None)
-        if not pool:
-            raise AppError(f"Pool {tag} ist kein Telrise-Softphone-Pool.")
-        username = pool["username"] or pool["device"]
-        pw = new_pw()
-        out = router.configure([f"voice register pool {tag}", f" username {username} password {pw}",
-                                "voice register global", " create profile"])
-        # "create profile" meldet "%Error deleting flash:/its/jabber-config.xml", wenn es die Datei noch
-        # nicht gibt - harmlos
-        bad = [l for l in str(out).splitlines() if not harmless(l)
-               and (l.strip().startswith("%") or "is in use" in l or "Invalid" in l or "Error" in l)]
-        if bad:
-            raise AppError("Der Router hat das Passwort nicht übernommen:\n" + "\n".join(bad[:5]))
-        try:
-            router.save()
-        except Exception:  # noqa: BLE001
-            pass
-        creds_store(pool["device"], username, pw)
-        return jsonify(ok=True, username=username)
+        return jsonify(ok=True, devices=[], numbers=[{"tag": n["number"], "number": n["number"], "name": n["name"],
+                                                       "shared": True, "mobile": True}
+                                                      for n in app.config["ANLAGE"].numbers()])
 
     RE_MOBNAME = re.compile(r"^[A-Za-z0-9]{3,20}$")
 
@@ -940,17 +843,16 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         name = str(d.get("name", "")).strip()
         if not RE_MOBNAME.match(name):
             raise AppError("Name: 3–20 Buchstaben/Ziffern, z. B. MOBIphone.")
-        if mobile_account(name) or any(p["device"].lower() == name.lower() for p in app_pools()) \
+        if mobile_account(name) \
                 or any(l["name"].lower() == name.lower() for _, l in zusatzleitungen(mobiles())):
             raise AppError(f"Den Namen {name} gibt es schon.")
         # telefon: Tischtelefon oder Basis, bekommt seine Zugangsdaten von Hand (nur ohne CME)
         art = str(d.get("art") or "app")
-        if art not in (("app", "telefon") if ohne_cme else ("app",)):
+        if art not in ("app", "telefon"):
             raise AppError("Unbekannte Art des Geräts.")
         cisco = d.get("cisco")
         if cisco is not None and (art != "telefon" or not app.config.get("CISCO_PRUEFEN")):
-            raise AppError("Unbekannte Art des Geräts." if art != "telefon" and not ohne_cme
-                           else "Cisco-Angaben gibt es nur bei Tischtelefonen.")
+            raise AppError("Cisco-Angaben gibt es nur bei Tischtelefonen.")
         ziel = str(d.get("dn", "")).strip()
         number = app.config["ANLAGE"].device_number(ziel)
         group = app.config["ANLAGE"].prepare_device(ziel)
@@ -975,7 +877,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 raise AppError("Unbekanntes Gerät.")
             weg = m.pop(key)
             mobile_save(m)
-        if ohne_cme and weg.get("art") != "telefon":
+        if weg.get("art") != "telefon":
             # Tokens des Geräts beim zentralen Push-Dienst freigeben (der Relay erledigt das, auch verspätet)
             tokens = [t for t in (str(weg.get("apns", {}).get("token", "")).lower(),
                                   str(weg.get("fcm", {}).get("token", ""))) if t]
@@ -1134,7 +1036,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 raise AppError("Unbekanntes Gerät.")
             m[key]["password"] = new_pw()
             m[key]["set"] = time.strftime("%Y-%m-%d %H:%M")
-            if ohne_cme and m[key].get("art") != "telefon":
+            if m[key].get("art") != "telefon":
                 m[key]["gezeigt"] = False       # Fremdgerät, das als App angelegt ist: Zugangsdaten einmal abrufbar
             else:
                 m[key].pop("gezeigt", None)
@@ -1150,7 +1052,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             key = next((k for k in m if k.lower() == name.lower()), None)
             if key is None:
                 raise AppError("Unbekanntes Gerät.")
-            if not ohne_cme or art not in ("app", "telefon") or m[key].get("cisco"):
+            if art not in ("app", "telefon") or m[key].get("cisco"):
                 raise AppError("Die Art dieses Geräts lässt sich nicht ändern.")
             if m[key].get("art", "app") != art:
                 # Kennwort nur nach einem neuen Kennwort wieder zeigen, die Art allein gibt es nicht heraus
@@ -1167,7 +1069,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def admin_mobile_admin(name):
         """{"an": bool} - Admin-Tab in der App dieses Geräts freischalten (nur ohne CME)"""
         an = (request.get_json(force=True) or {}).get("an")
-        if not ohne_cme or not isinstance(an, bool):
+        if not isinstance(an, bool):
             raise AppError("Angabe fehlt.")
         with lock:
             m = mobiles()
@@ -1297,7 +1199,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         nein = (jsonify(ok=False, error="Diese Anfrage passt nicht zum Gerät dieser App. Bitte die App aktualisieren "
                                         "oder in Telrise einen neuen QR-Code für das Gerät erzeugen."), 403)
         g = geraet_erkennen()
-        d = request.get_json(silent=True) if request.method in ("POST", "PUT", "DELETE") else None
+        # force: die Routen lesen den Rumpf auch ohne Content-Type als JSON, also muss die Prüfung ihn genauso lesen
+        d = request.get_json(force=True, silent=True) if request.method != "GET" else None
         d = d if isinstance(d, dict) else {}
         geraete = {str(x).strip().lower() for x in (request.args.get("device"), d.get("device")) if x}
         if g is None:
@@ -1315,39 +1218,11 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             return nein if verstoss(f"{name} nennt eine fremde Nummer ({request.path})") else None
         return None
 
-    def pool_device(ext: str, prefix: str = DEVICE_PREFIX, name: str = "") -> str:
-        """Geraetename des Pools fuer diese Nummer: der Name aus der App (z.B. SIPMacMini), sonst CSF<ext> bzw.
-        MOB<ext> - oder der Telrise-Softphone-Pool, an dem die Nummer haengt (Name passt nicht mehr zur Nummer)."""
-        allp = app_pools()
-        if name and any(p["device"] == name.upper() for p in allp):
-            return name.upper()
-        want = (prefix + ext.lstrip("+")).upper()
-        pools = [p for p in allp if p["device"].startswith(prefix)
-                 or (prefix == DEVICE_PREFIX and not p["device"].startswith(MOBILE_PREFIX))]
-        if ohne_cme or any(p["device"] == want for p in pools):
-            return want
-        return want
-
-    def pool_credentials(ext: str, prefix: str = DEVICE_PREFIX) -> dict:
-        """SIP-Zugangsdaten des Pools CSF<ext> (bzw. MOB<ext>): aus telrise (hier gesetzt) oder Klartext aus dem
-        Router. Passt der gespeicherte Benutzer nicht mehr zum Pool, gilt er als veraltet."""
-        return device_credentials(pool_device(ext, prefix))
-
-    def device_credentials(want: str, pools: list[dict] | None = None) -> dict:
-        pool = next((p for p in (pools if pools is not None else app_pools()) if p["device"] == want), None)
-        saved = creds_all().get(want)
-        if saved and (pool is None or not pool["username"] or pool["username"] == saved["username"]):
-            return {"username": saved["username"], "password": saved["password"]}
-        if pool and pool["username"] and pool["plain"]:
-            return {"username": pool["username"], "password": pool["plain"]}
-        return {}
-
     # ---------------- Tischtelefone einer Nummer (Telefonsteuerung der Apps) ----------------
     # Die Mac- und Windows-App steuern ein Cisco-Telefon per CGI/Execute. Zur Auswahl stehen die Telefone, an denen
     # die Nummer der App hängt; angezeigt wird ihr Name aus der Konfiguration. Adresse: ohne CME aus der Anmeldung bei
     # Kamailio (htable adr), mit CME aus „show voice register pool all brief“. Den Zugang (exec_user/exec_password)
     # prüft Telrise selbst (/ipphone/authenticate), die App fragt kein Passwort mehr ab.
-    RE_STEUERBAR = re.compile(r"^(78|79|88|89|99)\d\d")    # Cisco-Telefone mit CGI/Execute (nicht 69xx, ATA)
     adr_cache = {"t": 0.0, "adr": {}}
 
     def kamailio_adr() -> dict[str, str]:
@@ -1365,36 +1240,19 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def tischtelefone(ext: str) -> list[dict]:
         """[{name, modell, adresse, leitung}] – leitung = Index der Leitungstaste mit dieser Nummer (1 …)"""
         out = []
-        if ohne_cme:
-            adr = {k.lower(): v for k, v in kamailio_adr().items()}
-            for name, g in mobiles().items():
-                c = g.get("cisco") or {}
-                if not c or c.get("modell") not in ("7965", "8845", "8945", "9971"):
-                    continue
-                nummern = [str(x.get("nummer") or "") for x in c.get("leitungen") or []] or [str(g.get("number") or "")]
-                idx = next((i for i, n in enumerate(nummern, 1) if n and tail(n) == tail(ext)), 0)
-                if not idx:
-                    continue
-                wert = adr.get(name.lower(), "")
-                ip = wert.rpartition(":")[0] if wert and "/" not in wert else ""
-                out.append({"name": name, "modell": str(c.get("typ") or c.get("modell") or ""), "adresse": ip,
-                            "leitung": idx})
-        else:
-            telefone = app.config.get("CME_TELEFONE")
-            try:
-                pools = telefone() if telefone else []
-            except Exception:  # noqa: BLE001
-                pools = []
-            for p in pools:
-                if not RE_STEUERBAR.match(str(p.get("type") or "")):
-                    continue
-                lines = sorted(p.get("lines") or [], key=lambda x: int(x.get("ln") or 0))
-                idx = next((int(x.get("ln") or i) for i, x in enumerate(lines, 1)
-                            if x.get("number") and tail(x["number"]) == tail(ext)), 0)
-                if not idx:
-                    continue
-                out.append({"name": p.get("description") or p.get("device_id") or f"Pool {p.get('tag')}",
-                            "modell": str(p.get("type") or ""), "adresse": p.get("ip", ""), "leitung": idx})
+        adr = {k.lower(): v for k, v in kamailio_adr().items()}
+        for name, g in mobiles().items():
+            c = g.get("cisco") or {}
+            if not c or c.get("modell") not in ("7965", "8845", "8945", "9971"):
+                continue
+            nummern = [str(x.get("nummer") or "") for x in c.get("leitungen") or []] or [str(g.get("number") or "")]
+            idx = next((i for i, n in enumerate(nummern, 1) if n and tail(n) == tail(ext)), 0)
+            if not idx:
+                continue
+            wert = adr.get(name.lower(), "")
+            ip = wert.rpartition(":")[0] if wert and "/" not in wert else ""
+            out.append({"name": name, "modell": str(c.get("typ") or c.get("modell") or ""), "adresse": ip,
+                        "leitung": idx})
         return sorted(out, key=lambda t: t["name"].lower())
 
     def tischtelefon_info(ext: str) -> dict:
@@ -1410,7 +1268,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         """Code für „Konferenz“ (gehaltene Gespräche zusammenschalten), leer: gibt es nicht (mit CME, Modul aus)"""
         import modul
         import waehlplan
-        return waehlplan.KONFERENZ if ohne_cme and "konferenzen" not in modul.aus(db) else ""
+        return waehlplan.KONFERENZ if "konferenzen" not in modul.aus(db) else ""
 
     def klingelton(ext: str) -> dict:
         """Klingelton dieser Nummer für die Apps ({name, id}); leer: die App nimmt ihren eigenen"""
@@ -1441,23 +1299,19 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         elif verstoss(f"Zugangsdaten für {ext} ohne angelegtes Gerät verlangt"):
             raise AppError("Dieses Gerät ist in Telrise nicht angelegt.")
         r = rec()
-        # SIP-Domain der Apps: ein Name (Flexisip nimmt Anmeldungen mit fremder IP-Domain nicht an),
-        # Flexisip leitet ihn per Route an CME_HOST weiter
-        device = pool_device(ext, DEVICE_PREFIX, "" if mob else name)
-        device_raw = next((p["name"] for p in app_pools() if p["device"] == device and p["name"]), device)
-        return jsonify(ok=True, ext=ext, device_name=name if mob else device_raw,
+        # cme_host, cme_ip und auth sind Felder aus der Zeit vor einer CME: ausgelieferte Apps erwarten sie
+        return jsonify(ok=True, ext=ext, device_name=name if mob else (DEVICE_PREFIX + ext.lstrip("+")).upper(),
                        version=VERSION,
                        number=mob.get("number", "") if mob else "",
-                       cme_host=os.environ.get("SIP_DOMAIN", "").strip() or cme_host,
-                       # direkte Anmeldung an CME (Mac, wie Jabber): Shared Line funktioniert nur ohne Flexisip
-                       cme_ip=cme_host,
+                       cme_host=os.environ.get("SIP_DOMAIN", "").strip(),
+                       cme_ip="",
                        # TLS nur für Apps, die es können (ab Build 322: Parameter tls=1)
                        gateway=gateway_info(s, request.args.get("tls") == "1"),
                        **zweiter_server(),
                        localpush={"host": s["gateway_host"], "port": s["localpush_port"], "secret": lp_secret(),
                                   "ssids": [x for x in s.get("ssids", "").split(",") if x]},
                        voicemail=pilot(),
-                       auth=device_credentials(device),
+                       auth={},
                        # iPhone/iPad/Vision Pro: Anmeldung nur an Flexisip mit eigenem Namen und Passwort (leer = Gerät
                        # in telrise nicht angelegt)
                        mobile_auth=({"username": next(k for k in mobiles() if k.lower() == name.lower()),
@@ -1467,9 +1321,9 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                                   # vom Administrator erlaubt (Tab Softphone): sonst zeigen die Apps keinen Aufnahme-Knopf
                                   "erlaubt": s.get("aufnahme", True) is not False},
                        chat=app.config["CHAT_AN"](), konferenz=konferenz_code(),
-                       **({"klingelton": klingelton(ext)} if ohne_cme else {}),
-                       **({"admin": True} if ohne_cme and mob.get("admin") is True else {}),
-                       **(push_key_info(name) if ohne_cme and mob else {}))
+                       klingelton=klingelton(ext),
+                       **({"admin": True} if mob.get("admin") is True else {}),
+                       **(push_key_info(name) if mob else {}))
 
     # Rufumleitung der eigenen Nummer (Felder oben bei „Anrufe“ in den Apps), umleitung.py: immer, keine (niemand nimmt ab) und
     # sekunden, geschickt wird nur das Geänderte. Der App-Schlüssel ist für alle gleich: Umleiten darf deshalb nur ein Gerät
@@ -1481,7 +1335,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         return {"ok": True, **um.app_stand(ext)}
 
     def umleitung_da() -> bool:
-        return ohne_cme and "UMLEITUNG" in app.config
+        return "UMLEITUNG" in app.config
 
     @app.get("/client/v1/umleitung")
     def client_umleitung():
@@ -1552,8 +1406,6 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def rand_namen() -> list[str]:
         """Gekoppelte Rand-Proxys mit Namen: Darüber melden sich die Apps an, wenn das Gateway selbst nicht antwortet. Der
         Port ist derselbe, das Zertifikat lautet dort auf SIP_GW_NAME (die App prüft weiter diesen Namen)."""
-        if not ohne_cme:
-            return []
         try:
             zeilen = db.anlage().execute("SELECT proxy_adresse FROM standort WHERE art = 'rand' AND proxy = 1 "
                                          "AND proxy_adresse != '' ORDER BY id").fetchall()
@@ -1565,14 +1417,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def gateway_info(s: dict, app_tls: bool = True) -> dict:
         """Gateway für die Apps: TLS (Kamailio, EXT_TLS_PORT), wenn der Zugang von außen an ist und die Apps den
         Namen des Zertifikats (SIP_GW_NAME) nutzen – sonst TCP auf SIP_GW_PORT."""
-        name = acme.gateway_name(db) if ohne_cme else os.environ.get("SIP_GW_NAME", "").strip()
+        name = acme.gateway_name(db)
         # Adressen <name>@SIP_PUBLIC_DOMAIN (Konferenzräume, Aliasse): Apps, die direkt an der CME hängen (Mac),
         # schicken sie an Kamailio (TCP EXT_SIP_PORT) – intern zeigt der SRV-Eintrag der Domain auf CUCM/CME
         uri = {"domain": os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(),
                "ext_port": int(os.environ.get("EXT_SIP_PORT", "5060") or 5060), "domains": sip_domains()}
         tls = (os.environ.get("SIP_GW_TLS", "").strip() or ("1" if os.environ.get("SIP_PUBLIC_DOMAIN", "").strip() else "0")) == "1"
         host = s["gateway_host"]
-        if ohne_cme and app_tls and tls and name:
+        if app_tls and tls and name:
             # Steht als Gateway die IP-Adresse eines Servers, bekommen Apps mit TLS trotzdem den Namen: Nur er geht auch
             # unterwegs. Mit zweitem Server immer der Name des Hauptservers, gleich welcher der beiden gefragt wird.
             red = app.config.get("REDUNDANZ")
@@ -1876,12 +1728,12 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             if v.get("art") == "telefon":
                 continue
             eigen = [name, v.get("number", ""), v.get("password", "")]
-            if ohne_cme:                 # mit CME fragte das jedes Mal den Router
-                eigen.append([(t["name"], t["leitung"]) for t in tischtelefone(v.get("number", ""))])
-                if v.get("admin") is True:
-                    eigen.append("admin")
-                if ton := klingelton(v.get("number", "")):      # ohne eigenen Ton bleibt der Stand wie vor dem Update
-                    eigen.append(ton)
+            # mit CME fragte das jedes Mal den Router
+            eigen.append([(t["name"], t["leitung"]) for t in tischtelefone(v.get("number", ""))])
+            if v.get("admin") is True:
+                eigen.append("admin")
+            if ton := klingelton(v.get("number", "")):      # ohne eigenen Ton bleibt der Stand wie vor dem Update
+                eigen.append(ton)
             h = hashlib.sha256(json.dumps([alle, eigen], sort_keys=True, default=str).encode()).hexdigest()[:16]
             aus[name] = {"stand": h, "nummer": tail(v.get("number", ""))}
         return aus
@@ -2006,7 +1858,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                     namen.append(k)
             mobile_save(m, tuple(namen))
 
-    app.config["PHONEAPP_MOBILE"] = {"mobiles": mobiles, "aendern": aendern, "umnummerieren": umnummerieren, "prefix": MOBILE_PREFIX, "pools": app_pools, "credentials": device_credentials,
+    app.config["PHONEAPP_MOBILE"] = {"mobiles": mobiles, "aendern": aendern, "umnummerieren": umnummerieren,
                                      "account": mobile_account, "pruefen": geraet_pruefen, "admin_pruefen": admin_pruefen, "notify_held": notify_held, "app_registered": app_registered,
                                      "notify_event": notify_event, "tischtelefone": tischtelefon_info,
                                      "app_einrichten": app_einrichten, "server_url": server_url}

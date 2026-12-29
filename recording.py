@@ -1,20 +1,11 @@
 """
-recording.py - Gespraechsaufzeichnung ueber den CUBE (SIPREC) fuer telrise
+recording.py - Gesprächsaufzeichnung: Einstellungen, Aufnahmen und Ein/Aus im Gespräch
 
-Router:  media profile recorder / media class ... siprec an den gewaehlten Trunk-Dial-Peers,
-         Dial-Peer zum Recorder (Container telrise-recorder, UDP 5070),
-         Dial-Peer fuer Anrufe von Asterisk (incoming uri via), damit Gespraeche ueber Asterisk
-         nicht doppelt aufgezeichnet werden,
-         optional Dial-Peer <prefix>T -> Asterisk fuer die Ansage vor eingehenden Gespraechen.
-         Ansage automatisch: fuer jeden aufgezeichneten eingehenden Dial-Peer eine Kopie seines
-         translation-profile incoming (Name <profil>-rec, Regelsatz 8190-8299), deren called-Regeln die
-         Vorwahl voranstellen; der Dial-Peer wird auf die Kopie umgestellt (Ausschalten stellt ihn zurueck).
-Asterisk: telrise/extensions_rec.conf mit [telrise-recnotice]: Ansage als Early Media, dann zur Nummer
-          (Fax-Nummern ohne Ansage, IVR/Konferenz/Warteschlange direkt in Asterisk).
+Asterisk zeichnet am Kanal der Leitung auf (MixMonitor, aufnahme.py), der Recorder wertet aus.
 Recorder: liest telrise-recording.json (Kopie aus der Datenbank: Einstellungen, interne und eigene Rufnummern),
           schreibt Aufnahmen und .status.json nach VM_REC_DIR.
-Ein/Aus waehrend des Gespraechs: .control.json in VM_REC_DIR (Weboberflaeche und Telefondienst /ipphone/rec);
-Modus "demand" = jedes Gespraech beginnt ohne Aufnahme.
+Ein/Aus während des Gesprächs: Weboberfläche und Telefondienst /ipphone/rec;
+Modus "demand" = jedes Gespräch beginnt ohne Aufnahme.
 """
 
 from __future__ import annotations
@@ -36,14 +27,6 @@ from db import open_db
 RE_EMAIL = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 RE_NUM = re.compile(r"^\+?[0-9]{1,32}$")
 RE_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$")
-REC_PORT = 5070
-REC_PATTERN = "89990001"          # Rufnummer des Recorders (nur fuer die SIP-Anfrage)
-REC_DESC = "Aufzeichnung (telrise-recorder)"
-AST_DESC = "Von Asterisk (telrise)"
-NOTICE_DESC = "Aufzeichnungshinweis (Asterisk)"
-NOTICE_SUFFIX = "-rec"               # Kopie des Uebersetzungsprofils mit Vorwahl
-NOTICE_DEFAULT = "telrise-rec-in"        # Kopie fuer Dial-Peers ohne eigenes Profil
-NOTICE_RULES = range(8190, 8300)     # Regelsaetze der Kopien
 DEFAULT_NOTICE = ("Dieses Gespräch wird aufgezeichnet. Wenn Sie damit nicht einverstanden sind, "
                   "beenden Sie bitte jetzt den Anruf.")
 

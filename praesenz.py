@@ -25,7 +25,7 @@ GESPRAECHSZUSTAENDE = ("klingelt", "spricht", "gehalten")
 # gilt unter jedem echten Gespräch, vor frei (nie frei) und zeigt einen laufenden Termin als termin
 KANALZUSTAENDE = GESPRAECHSZUSTAENDE + ("unbekannt",)
 # Quellen, die über Gespräche Auskunft geben (kamailio liefert nur Ergänzungen)
-GESPRAECHSQUELLEN = ("ami", "cme")
+GESPRAECHSQUELLEN = ("ami",)
 VORRANG = {"spricht": 3, "gehalten": 2, "klingelt": 1}
 NUMMERN_TTL = 60.0
 KALENDER_TAKT = 300.0

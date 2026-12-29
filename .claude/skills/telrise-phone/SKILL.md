@@ -1,11 +1,11 @@
 ---
 name: telrise-phone
-description: Arbeitsablauf für telrise und das Softphone Telrise Softphone (Cisco CME, Kamailio, rtpengine, baresip-Apps iOS/Mac). Verwenden beim Bauen, Installieren und Testen der Apps, bei Änderungen an Kamailio oder telrise, bei Fehlersuche in SIP-Abläufen (Übernehmen, Halten, Video, Webex/URIs, Rückruf) und bei Änderungen an der CME-Konfiguration.
+description: Arbeitsablauf für telrise und das Softphone Telrise Softphone (Kamailio, Asterisk, rtpengine, baresip-Apps iOS/Mac). Verwenden beim Bauen, Installieren und Testen der Apps, bei Änderungen an Kamailio oder telrise, bei Fehlersuche in SIP-Abläufen (Übernehmen, Halten, Video, Webex/URIs, Rückruf) und bei Änderungen an der CME-Konfiguration.
 ---
 
 # Telrise Softphone – Arbeitsablauf und Fehlersuche
 
-Ergänzt `CLAUDE.md` (dort: Aufbau, Eigenheiten der CME, Kamailio, offene Punkte). Hier steht, **wie** gearbeitet wird.
+Ergänzt `CLAUDE.md` (dort: Aufbau, Kamailio, offene Punkte). Hier steht, **wie** gearbeitet wird.
 Arbeitsverzeichnis immer `~/Projekte/telrise`. Sprache: Deutsch (UI, Logs, Commits).
 
 ## Regeln
@@ -14,7 +14,7 @@ Arbeitsverzeichnis immer `~/Projekte/telrise`. Sprache: Deutsch (UI, Logs, Commi
 - **Keine E-Mail-Adressen und Passwörter** in Befehle, Code, Commits oder CLAUDE.md. Der Auto-Modus lehnt Commits ab, deren Text Adressen enthält. Statt einer Adresse beschreiben („Hauptdomain“, „weitere Domain“, `name@<Domain>`).
 - `.github/workflows` nur nach Rückfrage ändern.
 - **Push = Neustart des Stacks** (Portainer GitOps), sobald Kamailio, telrise, Compose-Dateien oder CLAUDE.md betroffen sind. Laufende Gespräche brechen ab, und die Container-Protokolle sind danach weg. Also: nicht während eines Tests pushen und benötigte Protokolle **vorher** sichern. Reine App-Änderungen (`softphone/`) starten nichts neu.
-- Änderungen an der CME-Konfiguration nur nach ausdrücklicher Freigabe. Downloads vorher ansagen. Testcontainer nur als `telrise-kamailio-test`, nie unter den Namen des Stacks.
+- Downloads vorher ansagen. Testcontainer nur als `telrise-kamailio-test`, nie unter den Namen des Stacks.
 - Geheimnisse vom Jitsi-Server in Ausgaben maskieren.
 
 ## Build-Nummern
@@ -73,25 +73,14 @@ ssh admin@192.168.10.110 'sudo -n timeout 300 tcpdump -i any -s 0 -A -nn "host 1
 ```
 Im Hintergrund starten, Nutzer anrufen lassen, dann Datei holen und nach Call-ID/Methoden filtern. Verkehr zu den Apps läuft über TLS – dafür das iPhone-/Mac-Protokoll nehmen (baresip schreibt SIP mit).
 
-## CME (Cisco IOS)
-
-- `show`-Befehle: `ssh admin@192.168.10.4 'show run | section dial-peer voice 5067'`.
-- Konfigurieren (nur nach Freigabe), Befehle per printf in eine interaktive Sitzung und am Ende speichern:
-  ```bash
-  printf 'conf t\n dial-peer voice NNNN voip\n  ...\n end\nwrite memory\nexit\n' | (cat; sleep 5) | ssh -tt admin@192.168.10.4
-  ```
-- In `destination-pattern` ist `*` ein normales Zeichen (kein Backslash); `.` = eine Ziffer.
-
 ## Fehlersuche: bewährte Reihenfolge
 
 1. Build-Nummern aller beteiligten Geräte feststellen.
 2. App-Protokoll (iPhone-Konsole bzw. Mac) nach Call-ID durchsuchen: Angebot, Antwort, SDP (`m=video 0` = abgelehnt).
 3. Kamailio-Protokoll zur Call-ID (vor jedem Push sichern!).
-4. Bei Verdacht auf die CME: tcpdump an UDP 5060 und `show`-Befehle.
-5. Erst dann ändern. Ursache dem Nutzer mit Zitat aus dem Protokoll nennen.
+4. Erst dann ändern. Ursache dem Nutzer mit Zitat aus dem Protokoll nennen.
 
 Erkannte Muster:
-- **Übernehmen** von Gesprächen mit Adressen (Webex): Die CME kennt nur das Kürzel `*9…`; Kamailio schreibt das INVITE mit Replaces auf das Kürzel um. Die CME antwortet aus dem gehaltenen Gespräch (`m=video 0`) ohne neu auszuhandeln; die App fordert Video danach selbst per re-INVITE nach (`videoAfterTakeover` in `SIPManager.swift`).
 - App beendet ein Gespräch sofort nach Annahme → zuerst prüfen, ob das Gerät einen alten Build hat.
 - Name in der Webex-Anrufliste falsch → Webex-Verhalten (Kontakt anlegen), nicht Kamailio.
 

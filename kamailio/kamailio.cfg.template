@@ -3188,7 +3188,8 @@ event_route[xhttp:request] {
 #!ifdef WITH_RPC_GEHEIM
 	# Die Quelle allein reicht nicht (jeder Container auf dem Host käme an ul.dump, htable.dump und die Leitungen):
 	# telrise schickt das Geheimnis aus <PHONEAPP_DATA_DIR>/rpc-geheim mit, erlaubt sind nur die Aufrufe, die es braucht
-	if ($hdr(X-Telrise-Rpc) != "${RPC_GEHEIM}"
+	# Sammelanfragen (JSON-Feld) nie: darin ließe sich ein anderer Aufruf hinter einem erlaubten verstecken
+	if ($hdr(X-Telrise-Rpc) != "${RPC_GEHEIM}" || $rb =~ "^[ \t]*\["
 			|| !($rb =~ "method. *: *.(ul\.dump|ul\.lookup|htable\.get|htable\.dump|siptrace\.status|uac\.reg_dump).")) {
 		xhttp_reply("403", "Forbidden", "text/plain", "");
 		exit;

@@ -44,6 +44,10 @@ for pfad in ("/client/v1/voicemail?ext=22", "/client/v1/recordings?ext=22", "/cl
 check(c.get("/client/v1/calls?ext=21", headers=h1).status_code == 200, "eigene Nummer geht")
 check(c.post("/client/v1/held", json={"device": "MOBZwei", "held": "1", "callId": "x"}, headers=h1).status_code == 403,
       "fremdes Gerät im Rumpf: 403")
+check(c.post("/client/v1/held", data='{"device": "MOBZwei", "held": "1", "callId": "x"}', content_type="text/plain",
+              headers=h1).status_code == 403, "fremdes Gerät im Rumpf ohne Content-Type: 403")
+check(c.post("/client/v1/calls/20260101-000000-abcdef", data='{"ext": "22", "recording": false}', content_type="text/plain",
+              headers=h1).status_code == 403, "fremde Nummer im Rumpf ohne Content-Type: 403")
 # Binden: mit wartendem QR-Code gilt nur dessen Geheimnis; Gerät von früher bindet der erste Abruf mit Geheimnis
 check(c.get("/client/v1/info?ext=23&device=MOBNeu", headers={**H, "X-Telrise-Geheim": "x" * 43}).status_code == 400,
       "fremdes Geheimnis bindet kein Gerät, das auf seinen QR-Code wartet")
