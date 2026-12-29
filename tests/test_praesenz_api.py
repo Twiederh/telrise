@@ -3,7 +3,7 @@ import os, sys, tempfile, threading, time
 from pathlib import Path
 d = tempfile.mkdtemp()
 os.environ.update(VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec",
-                  CME_HOST="192.168.20.4", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="gw.eigen.test",
+                  ANLAGE="asterisk", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="gw.eigen.test",
                   KALENDER_HTTP_ERLAUBT="")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import telrise
@@ -17,7 +17,7 @@ def check(cond, msg):
 
 app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
-DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-vm/config"))
+DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-anlage"))
 anl = app.config["ANLAGE"]
 anl.numbers = lambda: [{"number": "21", "name": "Anna"}, {"number": "22", "name": "Bert"},
                        {"number": "23", "name": "Cora"}, {"number": "24", "name": "Dirk"}]
@@ -31,7 +31,7 @@ check(c.get("/client/v1/praesenz?ext=21").status_code == 401, "ohne Schlüssel 4
 p.quelle_status("ami", True)
 j = c.get("/client/v1/praesenz?ext=21", headers=H).get_json()
 check(j["ok"] and [k["nummer"] for k in j["kollegen"]] == ["22", "23", "24"], f"Liste ohne eigene Nummer {j}")
-check(j["heranholen"] is False and j["unsichtbar"] is False and j["unsichtbar_fest"] is False and isinstance(j["stand"], int),
+check(j["heranholen"] is True and j["unsichtbar"] is False and j["unsichtbar_fest"] is False and isinstance(j["stand"], int),
       "Kopf der Antwort")
 check(all(k["zustand"] == "frei" and k["ausgeblendet"] is False and "bis" not in k for k in j["kollegen"]), "alle frei")
 r = c.put("/client/v1/praesenz/auswahl", json={"ext": "21", "aus": ["23"], "reihenfolge": ["24", "22"]}, headers=H)

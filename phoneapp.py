@@ -882,11 +882,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         saved = creds_all()
         out = []
         # Anmeldung an CME (Mac direkt, MOB-Pool über telrise): show voice register pool all brief
-        try:
-            from telrise import parse_pool_brief
-            brief = {} if ohne_cme else parse_pool_brief(router.show("show voice register pool all brief"))
-        except Exception:  # noqa: BLE001
-            brief = {}
+        brief: dict = {}
         for p in app_pools():
             sv = saved.get(p["device"])
             ok = bool(sv and (not p["username"] or sv["username"] == p["username"])) or bool(p["plain"])
@@ -900,15 +896,6 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             return jsonify(ok=True, devices=out, numbers=[{"tag": n["number"], "number": n["number"], "name": n["name"],
                                                            "shared": True, "mobile": True}
                                                           for n in app.config["ANLAGE"].numbers()])
-        try:
-            from telrise import parse_voice_register_config
-            dns, _ = parse_voice_register_config(router.show("show running-config | section voice register"))
-            have = {p["device"].upper() for p in out}
-            numbers = [{"tag": t, "number": d["number"], "shared": d["shared"],
-                        "mobile": (MOBILE_PREFIX + d["number"].lstrip("+")).upper() in have}
-                       for t, d in sorted(dns.items(), key=lambda x: (not x[1].get("shared"), int(x[0]))) if d.get("number")]
-        except Exception:  # noqa: BLE001
-            pass
         return jsonify(ok=True, devices=out, numbers=numbers)
 
     @app.post("/api/phoneapp/devices/<tag>/credentials")
@@ -1339,14 +1326,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                  or (prefix == DEVICE_PREFIX and not p["device"].startswith(MOBILE_PREFIX))]
         if ohne_cme or any(p["device"] == want for p in pools):
             return want
-        try:
-            from telrise import parse_voice_register_config
-            dns, _ = parse_voice_register_config(router.show("show running-config | section voice register"))
-        except Exception:  # noqa: BLE001
-            return want
-        tags = {t for t, d in dns.items() if tail(d.get("number", "")) == tail(ext)}
-        hit = next((p["device"] for p in pools if tags & set(p["dns"])), "")
-        return hit or want
+        return want
 
     def pool_credentials(ext: str, prefix: str = DEVICE_PREFIX) -> dict:
         """SIP-Zugangsdaten des Pools CSF<ext> (bzw. MOB<ext>): aus telrise (hier gesetzt) oder Klartext aus dem

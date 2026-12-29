@@ -2,12 +2,12 @@
 ihres Geräts und darf nur dessen Nummer nennen."""
 import hashlib, os, sys, tempfile
 d = tempfile.mkdtemp()
-os.environ.update(VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec", TELRISE_DEMO="true",
+os.environ.update(VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec", TELRISE_DEMO="true", ANLAGE="asterisk",
                   TELRISE_GERAETEPRUEFUNG="streng")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import shutil
 from pathlib import Path
-shutil.rmtree(tempfile.gettempdir() + "/telrise-demo-vm", ignore_errors=True)
+shutil.rmtree(tempfile.gettempdir() + "/telrise-demo-anlage", ignore_errors=True)
 import telrise
 from db import open_db
 
@@ -20,7 +20,7 @@ def check(cond, msg):
     assert cond, msg
 
 
-db = open_db(Path(tempfile.gettempdir() + "/telrise-demo-vm/config"))
+db = open_db(Path(tempfile.gettempdir() + "/telrise-demo-anlage"))
 tok = c.get("/api/phoneapp").get_json()["token"]
 H = {"Authorization": f"Bearer {tok}"}
 G1, G2, QR = "a" * 43, "b" * 43, "c" * 43

@@ -359,9 +359,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
 
     @app.get("/me")
     def user_page():
-        # gleiche Gestaltung wie die Administration: <head> (Stile) aus index.html uebernehmen
-        html = (BASE / "static" / "index.html").read_text(encoding="utf-8")
-        head = html.split("</head>", 1)[0].replace("<title>Telrise</title>", "<title>Telefon</title>")
+        # gleiche Gestaltung wie die Administration: <head> (Stile) aus kopf.html
+        head = (BASE / "static" / "kopf.html").read_text(encoding="utf-8").replace("<title>Telrise</title>", "<title>Telefon</title>")
         body = (BASE / "static" / "user.html").read_text(encoding="utf-8")
         aus = ausgeblendet(load(), me() or {})      # per Stil: die Skripte der Karten blenden sich selbst ein und aus
         if aus:

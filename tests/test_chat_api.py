@@ -4,7 +4,7 @@ import contextlib, io, json, os, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
 os.environ.update(VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec",
-                  CME_HOST="192.168.20.4", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="gw.eigen.test")
+                  ANLAGE="asterisk", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="gw.eigen.test")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import telrise
 from db import open_db
@@ -17,7 +17,7 @@ def check(cond, msg):
 
 app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
-DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-vm/config"))
+DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-anlage"))
 DATA = Path(tempfile.gettempdir()) / "telrise-demo-push"          # im Demo-Betrieb benutzt phoneapp diesen Ordner
 OUTBOX = DATA / "outbox"
 NUMMERN = [{"number": "21", "name": "Thomas"}, {"number": "22", "name": "Bert"}, {"number": "23", "name": "Cora"},
@@ -270,7 +270,7 @@ def test_modul_aus():
                   f"404 {r.get_json()}")
     finally:
         DB.put("module", {"aus": []})
-    check(c.get("/client/v1/info?ext=21", headers=H).get_json()["chat"] is True, "mit CME: info chat true")
+    check(c.get("/client/v1/info?ext=21", headers=H).get_json()["chat"] is True, "Modul wieder an: info chat true")
     check(any(n["text"] == "Hallo Bert" for n in c.get("/client/v1/chat?ext=21&seit=0", headers=H).get_json()["nachrichten"]),
           "Daten bleiben")
 

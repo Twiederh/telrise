@@ -846,8 +846,4 @@ check(any(h["stufe"] == "bad" and "Easybell" in h["text"] and "liegt am Proxy" i
 check("R " not in standort_proxy.kamailio_standorte(conn), "entkoppelt: keine Zeile R")
 standort_proxy.entkoppeln(conn, s3)
 
-# --- ANLAGE=cme: keine Routen ---
-os.environ["ANLAGE"] = "cme"
-cme = telrise.create_app(telrise.DemoRouter())
-check(all("standort" not in str(u) for u in cme.url_map.iter_rules()), "ANLAGE=cme: keine Standort-Routen")
 print("alle Prüfungen ok")

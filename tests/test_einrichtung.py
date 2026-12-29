@@ -313,15 +313,4 @@ red.loeschen()
 os.environ.pop("AGENT_URL", None)
 os.environ["TELRISE_ANMELDUNG"] = "offen"
 
-# Mit CME: keine Routen
-os.environ["ANLAGE"] = "cme"
-app = telrise.create_app(telrise.DemoRouter())
-c = app.test_client()
-# Mit CME macht der allgemeine Fehlerbehandler (telrise.on_error) aus jedem NotFound eine 500 – bewusst unverändert.
-# Geprüft wird deshalb, dass es die Routen nicht gibt.
-check(not [r.rule for r in app.url_map.iter_rules() if "einrichtung" in r.rule], "CME: keine Routen des Assistenten")
-for url in ("/einrichtung", "/api/einrichtung", "/api/einrichtung/testanruf"):
-    r = c.get(url)
-    check(r.status_code != 200 and "Not Found" in r.get_data(as_text=True), f"CME: {url} nicht gefunden")
-check(c.get("/").status_code == 200, "CME: / wie bisher")
 print("alles ok")

@@ -70,17 +70,17 @@ def test_vorrang():
 def test_mehrere_kanaele():
     p, _, _ = neu()
     p.gespraech("ami", "21", "a", "spricht")
-    p.gespraech("cme", "21", "b", "klingelt")
+    p.gespraech("ami", "21", "b", "klingelt")
     p.gespraech("ami", "21", "b", None)
     check(p.zustand("21")[0] == "spricht", "ein Kanal spricht")
     p.gespraech("ami", "21", "a", None)
-    p.gespraech("cme", "21", "b", None)
+    p.gespraech("ami", "21", "b", None)
     check(p.zustand("21")[0] == "frei", "alle weg = frei")
 
 
 def test_kanal_unbekannt():
     p, _, _ = neu()
-    p.gespraech("cme", "22", "22", "unbekannt")
+    p.gespraech("ami", "22", "22", "unbekannt")
     check(p.zustand("22") == ("unbekannt", None), "Kanal unbekannt: nie frei")
     check(p.zustand("21")[0] == "frei", "andere Nummer unberührt")
     p.kalender_intervalle("22", "q", [(T0 - 60, T0 + 600)])
@@ -93,10 +93,10 @@ def test_kanal_unbekannt():
     p.gespraech("kamailio", "22", "k2", None)
     p.kalender_intervalle("22", "q", [])
     check(p.zustand("22")[0] == "unbekannt", "nach dem Gespräch wieder unbekannt")
-    p.gespraech("cme", "22", "22", None)
+    p.gespraech("ami", "22", "22", None)
     check(p.zustand("22")[0] == "frei", "Kanal weg: frei")
     try:
-        p.gespraech("cme", "22", "x", "quatsch")
+        p.gespraech("ami", "22", "x", "quatsch")
         check(False, "unbekannter Wert abgelehnt")
     except ValueError:
         check(True, "unbekannter Wert abgelehnt")
@@ -105,15 +105,15 @@ def test_kanal_unbekannt():
 def test_unbekannt_bleibt_nach_rueckkehr_der_quelle():
     p, _, _ = neu()
     p.quelle_status("ami", False)
-    p.gespraech("cme", "21", "21", "spricht")        # A liefert
-    p.gespraech("cme", "22", "22", "unbekannt")      # B: Abo 403
-    p.quelle_status("cme", True)
-    p.quelle_status("cme", False)                    # Ausfall (terminated, Neustart)
+    p.gespraech("ami", "21", "21", "spricht")        # A liefert
+    p.gespraech("ami", "22", "22", "unbekannt")      # B: Abo 403
+    p.quelle_status("ami", True)
+    p.quelle_status("ami", False)                    # Ausfall (terminated, Neustart)
     check(p.zustand("21")[0] == "unbekannt", "A: Quelle weg = unbekannt")
-    p.quelle_status("cme", True)                     # nur A liefert wieder
+    p.quelle_status("ami", True)                     # nur A liefert wieder
     check(p.zustand("22") == ("unbekannt", None), "B bleibt unbekannt, nicht frei")
     check(p.zustand("21")[0] == "frei", "A: altes Gespräch ist weg")
-    p.gespraech("cme", "22", "22", None)             # B liefert später doch
+    p.gespraech("ami", "22", "22", None)             # B liefert später doch
     check(p.zustand("22")[0] == "frei", "B nach Abo: frei")
 
 
@@ -132,8 +132,8 @@ def test_nie_frei_ohne_quelle():
     p, _, _ = neu()
     p.quelle_status("ami", False)
     check(p.zustand("21")[0] == "unbekannt", "ohne Quelle nie frei")
-    p.quelle_status("cme", True)
-    check(p.zustand("21")[0] == "frei", "cme-Quelle genügt")
+    p.quelle_status("ami", True)
+    check(p.zustand("21")[0] == "frei", "Quelle da: frei")
 
 
 def test_unsichtbar():

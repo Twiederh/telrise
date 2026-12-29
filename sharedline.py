@@ -34,7 +34,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from flask import jsonify, request, send_file
+from flask import jsonify, request
 
 import cisco_blf
 import cisco_dialog
@@ -926,8 +926,6 @@ class Agent:
 
 
 def register(app, router, demo: bool, cfgdir: Path) -> None:
-    from telrise import parse_pool_brief, parse_voice_register_config
-
     db = open_db(cfgdir)
     # Anmeldungen der Mobilgeräte: gelten bis zu 7 Tage, die App erneuert sie im Hintergrund nicht - nach einem
     # Neustart von telrise sonst bis zum nächsten Öffnen der App unbekannt (Dokument telrise-sharedline-apps)
@@ -1034,22 +1032,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     def check() -> None:
         if ohne_cme:
             return
-        dns, pools = parse_voice_register_config(router.show("show running-config | section voice register"))
-        brief = parse_pool_brief(router.show("show voice register pool all brief"))
-        users = parse_shared_users(router.show("show shared-line details"))
-        want = wanted(dns, pools, brief, users)
-        info["candidates"] = want
-        agent = info["agent"]
-        if agent is None:
-            return
-        agent.sync_regs(mobile_pools(dns, pools))
-        agent.sync(want if settings()["enabled"] else [], users)
-        # Gesprächszustand je DN für die Besetztanzeige (Abos Event: presence, unabhängig von den dialog-Abos)
-        # (Schalter PRAESENZ_CME; hängt wie die dialog-Abos am Schalter „enabled“ der Shared Line)
-        if app.config.get("PRAESENZ") and settings()["enabled"]:
-            agent.beobachten(presence_nummern(app.config["ANLAGE"], dns, praesenz_cme_aktiv()))
-        else:
-            agent.beobachten(set())
+        # Abos an eine CME (Shared Line, presence) gibt es nicht mehr; es bleiben die Anmeldungen der Apps
 
     def loop() -> None:
         while True:
@@ -1081,10 +1064,6 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                 info["error"] = str(e)[:300]
             info["last"] = time.time()
             time.sleep(CHECK_EVERY)
-
-    @app.get("/static/sharedline.js")
-    def sharedline_js():
-        return send_file(BASE / "static" / "sharedline.js", mimetype="text/javascript", max_age=0)
 
     @app.get("/api/sharedline")
     def sharedline_status():

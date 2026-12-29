@@ -88,43 +88,13 @@ tab = (d / "db" / "conf_room").read_text()
 check(out.returncode == 0 and out.stdout.strip() == "changed", "passwd2htable --conf")
 check("8888:0:0:siptest@conference.jitsi.example.de:0" in tab and "=team:0:0:team@" in tab and "@port:0:0:5060:0" in tab
       and "kaputt" not in tab, "Tabelle conf_room")
-check("~" not in conf, "mit CME keine Rückwärtseinträge (Datei unverändert)")
+check("~" not in conf, "ohne rueck keine Rückwärtseinträge")
 conf_a = J.conf_file("192.168.30.111", 5060, rooms, "conference.jitsi.example.de", rueck=True)
 check("~team@conference.jitsi.example.de 1" in conf_a and conf_a.count("~siptest@conference.jitsi.example.de 1") == 1, "Anlage: Raum -> 1")
 (d / "conferences").write_text(conf_a)
 subprocess.run([sys.executable, f"{ROOT}/kamailio/passwd2htable.py", "--conf", str(d / "conferences"), str(d / "db")], check=True)
 check("~team@conference.jitsi.example.de:0:0:1:0" in (d / "db" / "conf_room").read_text(), "Tabelle conf_room mit Rückwärtseintrag")
 
-CFG = """dial-peer voice 1 voip
- description sipgate
- destination-pattern 0T
- session target ipv4:217.10.68.150
-dial-peer voice 8888 voip
- description Jigasi Trunk
- destination-pattern 8888
- session protocol sipv2
- session target ipv4:192.168.30.111:5060
- voice-class codec 3
- voice-class sip bind control source-interface GigabitEthernet0/0/0
- voice-class sip bind media source-interface GigabitEthernet0/0/0
-dial-peer voice 8800 voip
- description Jitsi-Konferenz alt
- destination-pattern 8700
- session target ipv4:192.168.10.110:5068
-"""
-lines = J.cme_lines(rooms, CFG, "192.168.10.110", 5068, "192.168.30.111", True)
-txt = "\n".join(lines)
-print(txt)
-check("dial-peer voice 8888 voip" in lines and " session target ipv4:192.168.10.110:5068" in lines, "alter Dial-Peer 8888 übernommen")
-check(" no voice-class sip bind control source-interface GigabitEthernet0/0/0" in lines, "Bindung an die Schnittstelle entfernt")
-check("no dial-peer voice 8800 voip" in lines, "Raum ohne Nummer mehr: Dial-Peer weg")
-check("dial-peer voice 8801 voip" in lines and " destination-pattern 8801" in lines, "neuer Dial-Peer mit freiem Tag")
-check(" pattern 192\\.168\\.10\\.110:5068" in lines and " incoming uri via JITSI" in lines, "Dial-Peer für Jigasi -> CME")
-check("dial-peer voice 1 voip" not in lines, "fremde Dial-Peers bleiben")
-CFG2 = CFG + "dial-peer voice 8890 voip\n description " + J.OUT_DESC + "\n incoming uri via JITSI\n"
-lines = J.cme_lines([], CFG2, "192.168.10.110", 5068, "192.168.30.111", False)
-check("no dial-peer voice 8890 voip" in lines and "no voice class uri JITSI" in lines and "no dial-peer voice 8888 voip" in lines,
-      "alles abbauen")
 hook = J.prosody_hook("/etc/letsencrypt/live/jitsi.example.de", ["jitsi.example.de", "auth.jitsi.example.de"])
 check("/etc/prosody/certs/auth.jitsi.example.de.key" in hook and "systemctl restart prosody" in hook, "Renewal-Hook")
 r = subprocess.run(["sh", "-n"], input=hook, text=True, capture_output=True)

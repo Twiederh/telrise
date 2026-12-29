@@ -1,14 +1,11 @@
-"""Gesprächsaufzeichnung (recording.py): Teil 1 hält die Ausgabe mit CME fest (Fixture tests/daten/recording-cme-vorher.json),
-Teil 2 prüft den Betrieb ohne CME mit einem Fake-Treiber. Start: tests/run.sh test_recording
-Fixture neu schreiben (nur mit Absicht): FIXTURE_NEU=1, Repo schreibbar eingehängt."""
-import json, os, shutil, sys, tempfile, time
+"""Gesprächsaufzeichnung (recording.py) mit einem Fake-Treiber. Start: tests/run.sh test_recording"""
+import json, os, sys, tempfile, time
 from pathlib import Path
 d = tempfile.mkdtemp()
 os.environ.update(TELRISE_DEMO="true", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec", CME_HOST="192.168.20.4",
                   VM_HOST_IP="192.168.10.110", SIP_GW_NAME="sip-gw.example.de")
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-FIXTURE = ROOT / "tests" / "daten" / "recording-cme-vorher.json"
 
 
 def check(cond, msg):
@@ -16,86 +13,9 @@ def check(cond, msg):
     assert cond, msg
 
 
-tmp = Path(tempfile.gettempdir())
-cfg = tmp / "telrise-demo-vm" / "config"
-recdir = tmp / "telrise-demo-rec"
-for p in (tmp / "telrise-demo-vm", recdir):
-    shutil.rmtree(p, ignore_errors=True)
-
-import telrise
-from db import open_db
 import recording
+from db import open_db
 
-# ---------------- Teil 1: mit CME, wie bisher ----------------
-
-cfg.mkdir(parents=True)
-DB = open_db(cfg)
-DB.put("telrise-apps", {"fax": [{"id": "f1", "number": "+4930271234", "name": "Fax", "email": ""}], "ivrs": []})
-DB.put("telrise-recording", {"internal": ["21", "+4930272024990", "+49301234"], "notice": True, "prefix": "8199"})
-(cfg / "sounds").mkdir()
-(cfg / "sounds" / "rec-notice.wav").write_bytes(b"RIFF")
-app = telrise.create_app(telrise.DemoRouter())
-c = app.test_client()
-out = {"conf_mit_ansage": (cfg / "extensions_rec.conf").read_text()}
-check("[telrise-recnotice]" in out["conf_mit_ansage"] and "Playback(" in out["conf_mit_ansage"], "Wählplan mit Ansage geschrieben")
-c.delete("/api/recording/notice")
-out["conf_ohne_ansage"] = (cfg / "extensions_rec.conf").read_text()
-check("Playback(" not in out["conf_ohne_ansage"], "Wählplan ohne Ansage")
-
-
-def normal(j):
-    j = json.loads(json.dumps(j))
-    j["recordings"] = [{k: v for k, v in r.items() if k not in ("id", "start", "file")} for r in j["recordings"]]
-    return j
-
-
-out["get"] = normal(c.get("/api/recording").get_json())
-out["get_suche"] = normal(c.get("/api/recording?q=Anna").get_json())
-S = c.get("/api/recording").get_json()["settings"]
-OK = {"enabled": True, "transcript": True, "mail": True, "emails": {"21": "name@example.com"}, "default_email": "chef@example.com",
-      "retention_days": 30, "min_secs": 5, "notice": False, "prefix": "8123", "mode": "demand"}
-puts = []
-for name, body in (("gueltig", OK),
-                   ("tage", {**OK, "retention_days": 4000}),
-                   ("tage_text", {**OK, "retention_days": "abc"}),
-                   ("sekunden", {**OK, "min_secs": 61}),
-                   ("nummer", {**OK, "emails": {"2x": "name@example.com"}}),
-                   ("mail", {**OK, "emails": {"21": "kaputt"}}),
-                   ("standardmail", {**OK, "default_email": "kaputt"}),
-                   ("vorwahl", {**OK, "prefix": "1"}),
-                   ("vorwahl_belegt", {**OK, "prefix": "10"}),
-                   ("modus", {**OK, "mode": "manchmal"})):
-    r = c.put("/api/recording/settings", json=body)
-    puts.append([name, r.status_code, r.get_json()])
-out["put"] = puts
-out["nach_put_settings"] = c.get("/api/recording").get_json()["settings"]
-out["nach_put_datei"] = json.loads((cfg / "telrise-recording.json").read_text())
-out["nach_put_conf"] = (cfg / "extensions_rec.conf").read_text()
-
-# laufendes Gespräch ein/aus
-rid = "20261122-160000-abcdef"
-(recdir / ".status.json").write_text(json.dumps({"time": time.time(), "active": [
-    {"id": rid, "numbers": ["21", "+4971112345678"], "recording": False, "start": 1000}]}))
-act = []
-for name, ident, on in (("unbekannt", "20261122-160000-000000", True), ("ungueltig", "x", True), ("ein", rid, True), ("aus", rid, False)):
-    r = c.post(f"/api/recording/active/{ident}", json={"on": on})
-    st = json.loads((recdir / ".status.json").read_text())
-    act.append([name, r.status_code, r.get_json(), [a["recording"] for a in st["active"]]])
-out["active"] = act
-out["control"] = json.loads((recdir / ".control.json").read_text())
-r = c.post("/api/recording/router", json={"peers": []})
-out["router_ohne_peers"] = [r.status_code, r.get_json()]
-
-if os.environ.get("FIXTURE_NEU"):
-    FIXTURE.write_text(json.dumps(out, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
-    print("Fixture geschrieben")
-alt = json.loads(FIXTURE.read_text())
-neu = json.loads(json.dumps(out, sort_keys=True))
-for k in alt:
-    check(alt[k] == neu[k], f"mit CME unverändert: {k}")
-check(set(alt) == set(neu), "mit CME: gleiche Teile")
-
-# ---------------- Teil 2: ohne CME, Fake-Treiber ----------------
 from flask import Flask
 
 
@@ -132,10 +52,12 @@ Rdir.mkdir(exist_ok=True)
 
 g = c2.get("/api/recording").get_json()
 check(g["ok"] and g["anlage"] is True and g["router"] is None and g["leitungen"] == fake.leitungen(), "GET: anlage, router null, leitungen")
-check(set(out["get"]) | {"anlage", "leitungen"} == set(g), f"GET: dieselben Schlüssel wie mit CME plus anlage und leitungen {set(g) ^ set(out['get'])}")
+check(sorted(g) == ['active', 'anlage', 'enabled', 'host_ip', 'leitungen', 'mail_ready', 'notice', 'notice_sync', 'numbers', 'ok',
+                     'recorder', 'recordings', 'router', 'router_error', 'settings', 'tts', 'vm_emails'], f"GET: Schlüssel {sorted(g)}")
+check(sorted(g["settings"]) == ['default_email', 'emails', 'enabled', 'internal', 'leitungen', 'mail', 'min_secs', 'mode', 'notice',
+                                 'notice_tts', 'own', 'peers', 'prefix', 'retention_days', 'transcript', 'vm_emails'], "settings: Schlüssel")
 check(g["settings"]["enabled"] is False and g["settings"]["leitungen"] == [], "Standard: aus, keine Leitungen")
 check(g["settings"]["transcript"] is False, "Standard ohne CME: keine Abschrift (kein whisper im Stack der Anlage)")
-check(set(out["get"]["settings"]) | {"leitungen"} == set(g["settings"]), "settings: dieselben Schlüssel plus leitungen")
 check(g["settings"]["internal"] == ["21", "22"] and g["settings"]["own"] == ["+4930271234"]
       and g["settings"]["vm_emails"] == {"21": "name@example.com"}, "Rufnummern an den Recorder weitergegeben")
 check(g["notice"] == {"exists": False} and g["vm_emails"] == {"21": "name@example.com"} and g["mail_ready"] is True, "Ansage, Adressen")
@@ -195,7 +117,7 @@ R = app2.config["RECORDING"]
 R["set"](rid, False)
 check(fake.gesetzt[-1] == (rid, False) and R["active"]() == fake.laufend and R["enabled"](), "RECORDING: set/active/enabled")
 check(R["settings"]()["leitungen"] == [2, 1], "RECORDING: settings")
-check(set(R) == set(app.config["RECORDING"]), "RECORDING: dieselben Schlüssel wie mit CME")
+check(sorted(R) == ['active', 'audio', 'delete', 'enabled', 'list', 'may', 'set', 'settings'], "RECORDING: Schlüssel")
 
 check(c2.post("/api/recording/router", json={"peers": ["1"]}).status_code == 404
       and c2.get("/api/recording/router").status_code == 404 and c2.delete("/api/recording/router").status_code == 404,

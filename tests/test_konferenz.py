@@ -2,7 +2,6 @@
 import difflib, json, os, re, sys
 from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-import features
 import konferenz
 from konferenz import KonferenzFehler, einstellungen, teilnehmer
 
@@ -22,14 +21,6 @@ def fehler(f, text):
     return False
 
 
-# --- Ausgabe mit CME gleich der aufgenommenen
-d = json.loads((DATEN / "konferenz-cme-vorher.json").read_text())
-soll = (DATEN / "konferenz-cme-vorher.conf").read_text()
-dateien = features.cme_dateien(d)
-ist = dateien["extensions_conf.conf"] + "; ---\n" + dateien["confbridge_cme.conf"]
-if ist != soll:
-    print("".join(difflib.unified_diff(soll.splitlines(True), ist.splitlines(True), "vorher", "jetzt")))
-check(ist == soll, "Wählplan und Profile mit CME unverändert")
 check(issubclass(KonferenzFehler, ValueError), "KonferenzFehler ist ValueError")
 
 # --- einstellungen
@@ -67,17 +58,6 @@ check(konferenz.kontext(raum_k, hinweis="/a/b")[5] == " same => n,Playback(/a/b)
 # --- teilnehmer
 check(teilnehmer("telrise-3   2 …\ntelrise-10  1 …") == {"telrise-3": 2, "telrise-10": 1}, "teilnehmer")
 check(teilnehmer("Conference Bridge Name Users Marked Locked\n") == {}, "teilnehmer ohne Räume")
-# --- Menüs ohne CME gleich denen mit CME
-def abschnitt(pfad, name):
-    text = (Path(__file__).parent / ".." / pfad).read_text()
-    m = re.search(r"^\[" + name + r"\]\n(.*?)(?=^\[|^#include|\Z)", text, re.M | re.S)
-    return [z for z in m.group(1).splitlines() if z.strip() and not z.startswith(";")] if m else None
-
-
-for name in ("telrise-user-menu", "telrise-admin-menu"):
-    a = abschnitt("asterisk/etc/confbridge.conf", name)
-    # nur ohne CME: Taste 8 = KI-Protokoll
-    check(a and a == [z for z in abschnitt("asterisk/etc-anlage/confbridge.conf", name) if not z.startswith("8=")], f"{name} mit und ohne CME gleich")
 check("#include telrise/confbridge_anlage.conf" in (DATEN.parent.parent / "asterisk/etc-anlage/confbridge.conf").read_text(),
       "Anlage-confbridge.conf bindet confbridge_anlage.conf ein")
 for modul in ("bridge_softmix.so", "app_confbridge.so", "app_read.so"):

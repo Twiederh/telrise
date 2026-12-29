@@ -1,7 +1,7 @@
 """
 ami.py - ständige Verbindung zum Asterisk Manager Interface: Ereignisse empfangen, dazwischen Aktionen schicken
 
-Für einzelne Befehle ohne Ereignisse gibt es voicemail.AMI.
+Für einzelne Befehle ohne Ereignisse gibt es AMIBefehl (unten).
 """
 
 from __future__ import annotations
@@ -135,3 +135,53 @@ class AMI:
             self._events.put(m)
         elif q := self._waiting.get(m.get("ActionID", "")):
             q.put(m)
+
+
+class AMIBefehl:
+    """Einzelne Befehle ohne Ereignisse: je Aufruf eine eigene Verbindung (anmelden, Aktionen, abmelden)"""
+    def __init__(self, host: str, port: int, user: str, secret: str):
+        self.host, self.port, self.user, self.secret = host, port, user, secret
+        self.lock = threading.Lock()
+
+    def _read(self, f) -> dict:
+        """Liest eine Antwort (Block mit Response:), ueberspringt Events."""
+        while True:
+            block: dict = {"_lines": []}
+            while True:
+                line = f.readline()
+                if not line:
+                    raise ConnectionError("AMI-Verbindung geschlossen")
+                line = line.decode("utf-8", "replace").rstrip("\r\n")
+                if line == "":
+                    if block["_lines"]:
+                        break
+                    continue
+                block["_lines"].append(line)
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    if k == "Output":
+                        block.setdefault("Output", []).append(v.strip())
+                    else:
+                        block[k] = v.strip()
+            if "Response" in block:
+                return block
+
+    def run(self, *actions: dict) -> list[dict]:
+        with self.lock:
+            with socket.create_connection((self.host, self.port), timeout=6) as s:
+                f = s.makefile("rwb")
+                f.readline()  # Begruessung
+                res = []
+                for a in [{"Action": "Login", "Username": self.user, "Secret": self.secret}, *actions,
+                          {"Action": "Logoff"}]:
+                    f.write(("".join(f"{k}: {v}\r\n" for k, v in a.items()) + "\r\n").encode())
+                    f.flush()
+                    r = self._read(f)
+                    if a["Action"] == "Login" and r.get("Response") != "Success":
+                        raise PermissionError("AMI-Anmeldung abgelehnt (VM_AMI_SECRET pruefen)")
+                    res.append(r)
+                return res[1:-1]
+
+    def command(self, cmd: str) -> str:
+        r = self.run({"Action": "Command", "Command": cmd})[0]
+        return "\n".join(r.get("Output", []))

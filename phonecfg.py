@@ -21,7 +21,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from flask import jsonify, request, send_file
+from flask import jsonify, request
 
 import media
 
@@ -409,10 +409,6 @@ def register(app, router, apply) -> None:
     @app.errorhandler(CfgError)
     def on_cfg_err(e):
         return jsonify(ok=False, error=str(e)), 400
-
-    @app.get("/static/phonecfg.js")
-    def phonecfg_js():
-        return send_file(BASE / "static" / "phonecfg.js", mimetype="text/javascript", max_age=0)
 
     @app.get("/api/phonecfg")
     def pc_list():

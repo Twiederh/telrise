@@ -2,7 +2,7 @@
 import json, os, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
-os.environ.update(TELRISE_DEMO="true", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec", CME_HOST="192.168.20.4",
+os.environ.update(TELRISE_DEMO="true", ANLAGE="asterisk", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec",
                   VM_HOST_IP="192.168.10.110", SIP_GW_NAME="sip-gw.example.de")
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
@@ -19,7 +19,7 @@ src = sorted(p for p in Path(ROOT).glob("*.py") if p.name != "db.py")
 hits = [f"{p.name}: {n}" for p in src for n in db.NAMEN if f'"{n}.json"' in p.read_text()]
 check(hits == ["recording.py: telrise-recording", "redundanz.py: telrise-recording"], f"kein Modul liest die JSON-Dateien noch direkt: {hits}")
 
-cfg = Path(tempfile.gettempdir()) / "telrise-demo-vm" / "config"
+cfg = Path(tempfile.gettempdir()) / "telrise-demo-anlage"
 cfg.mkdir(parents=True)
 PHONE = "SEP00AABB445566.cnf.xml"
 alt = {
@@ -58,9 +58,9 @@ def text(url):
     return r.get_data(as_text=True)
 
 
-for url, marke in (("/api/phoneapp/mobiles", "MOBmarke"), ("/api/users", "marke@example.de"), ("/api/voicemail", "8123"),
-                   ("/api/phonebook", "Telefonbuch-Marke"), ("/api/queues", "Musik-Marke"), ("/api/queues", "raummarke"),
-                   ("/api/acme", "gw.marke.example"), ("/api/vmapps", "Fax-Marke"), ("/api/conf", "Konferenz-Marke"),
+for url, marke in (("/api/phoneapp/mobiles", "MOBmarke"), ("/api/users", "marke@example.de"),
+                   ("/api/phonebook", "Telefonbuch-Marke"),
+                   ("/api/acme", "gw.marke.example"),
                    ("/api/jitsi", "jitsi.marke.example"), ("/api/phoneapp", "token-marke"), ("/api/recording", "77")):
     check(marke in text(url), f"{url} liefert den alten Wert")
 check(c.get("/api/sharedline").get_json()["enabled"] is False, "/api/sharedline liefert den alten Wert")
@@ -70,12 +70,8 @@ HX = {"X-Telrise-Request": "1"}
 for name, r, ok in (
         ("telrise-users", c.put("/api/users/neu@example.de", json={"numbers": ["22"]}, headers=HX),
          lambda v: "neu@example.de" in v["users"] and "marke@example.de" in v["users"]),
-        ("telrise-voicemail", c.put("/api/voicemail/settings", json={"pilot": "8123", "maxsecs": 120, "maxmsg": 50}, headers=HX),
-         lambda v: v["maxsecs"] == 120 and v["pilot"] == "8123"),
         ("phonebook", c.put("/api/phonebook/settings", json={"collect": False}, headers=HX),
          lambda v: v["settings"]["collect"] is False and v["entries"][0]["name"] == "Telefonbuch-Marke"),
-        ("telrise-queues", c.put("/api/queues/music/m1", json={"name": "Neue Musik"}, headers=HX),
-         lambda v: v["music"][0]["name"] == "Neue Musik"),
         ("telrise-phoneapp-mobile", c.post("/api/phoneapp/mobiles/MOBmarke/password", json={}, headers=HX),
          lambda v: v["MOBmarke"]["password"] != "x" and v["MOBmarke"]["number"] == "21"),
         ("telrise-sharedline", c.post("/api/sharedline", json={"enabled": True}, headers=HX), lambda v: v["enabled"] is True),
@@ -92,6 +88,6 @@ r = c.put("/api/recording/settings", json={**s, "retention_days": 55}, headers=H
 check(r.status_code == 200 and D.get("telrise-recording", {})["retention_days"] == 55
       and json.loads((cfg / "telrise-recording.json").read_text()) == D.get("telrise-recording", {}),
       f"telrise-recording in Datenbank und Datei {r.get_json()}")
-check((cfg / "extensions_rec.conf").exists() and (cfg / "queues.conf").exists() and (cfg / "mailboxes.conf").exists(),
+check((cfg / "extensions_anlage.conf").exists() and (cfg / "queues.conf").exists() and (cfg / "mailboxes.conf").exists(),
       "Dateien für Asterisk werden weiter geschrieben")
 print("alles ok")

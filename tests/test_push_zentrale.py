@@ -346,17 +346,4 @@ check(push_zentrale.empfaenger(edb) == "technik@example.de", "empfaenger: meldun
 edb.put("push-zentrale", {"meldung_an": ""})
 check(push_zentrale.empfaenger(edb) == "zertifikat@example.de", "empfaenger: leeres meldung_an zählt nicht")
 
-# ---------------------------------------------------------------- mit CME: keine Route
-code = ("import os, sys; sys.path.insert(0, %r); os.environ.pop('ANLAGE', None); import telrise, push_zentrale;"
-        "app = telrise.create_app(telrise.DemoRouter());"
-        "print(any(r.rule.startswith('/api/push-zentrale') for r in app.url_map.iter_rules()));"
-        "r = app.test_client().get('/api/push-zentrale'); print(r.status_code, r.get_data(as_text=True))") % ROOT
-env = {k: v for k, v in os.environ.items() if k != "ANLAGE"}
-env.update(VM_CONFIG_DIR=tempfile.mkdtemp(), PHONEAPP_DATA_DIR=tempfile.mkdtemp())
-p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=120)
-zeilen = p.stdout.strip().splitlines()[-2:]     # davor Startmeldungen der CME-Seite
-ok_ = p.returncode == 0 and zeilen[0] == "False"
-check(ok_, "mit CME: keine Route /api/push-zentrale" + ("" if ok_ else f" {p.stdout} {p.stderr[-500:]}"))
-# mit CME macht on_error aus jedem 404 eine 500 mit „404 Not Found“ im Text (bewusst unverändert, siehe CLAUDE.md)
-check(zeilen[1].startswith("404") or "404 Not Found" in zeilen[1], f"mit CME: nicht gefunden ({zeilen[1][:30]}…)")
 print("alle Prüfungen bestanden")

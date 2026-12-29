@@ -25,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
-from flask import Response, jsonify, request, send_file
+from flask import Response, jsonify, request
 
 from sprachen import am_telefon as AT
 
@@ -387,10 +387,6 @@ def register(app, router, demo: bool, ctx: dict) -> None:
 
     def service_url() -> str:
         return f"http://{host_ip or '<docker-host>'}:{URL_PORT}{PREFIX}"
-
-    @app.get("/static/vvm.js")
-    def vvm_js():
-        return send_file(BASE / "static" / "vvm.js", mimetype="text/javascript", max_age=0)
 
     @app.get("/api/vvm")
     def vvm_info():

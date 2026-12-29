@@ -276,36 +276,4 @@ geraete.unlink()
 telrise.create_app(anlage_asterisk.KeineCme())
 assert json.loads(geraete.read_text()) == {U3: k2}
 
-# ---------------------------------------------------------------- mit CME: /client/v1/info genau wie bisher
-CME = r"""
-import os, sys, json, tempfile, shutil
-os.environ.update(VM_CONFIG_DIR=sys.argv[1] + "/cfg", PHONEAPP_DATA_DIR=sys.argv[1] + "/push", VM_REC_DIR=sys.argv[1] + "/rec",
-                  CME_HOST="192.168.20.4", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="sip-gw.example.de", TELRISE_DEMO="true")
-for k in ("ANLAGE", "TELRISE_ANMELDUNG"):
-    os.environ.pop(k, None)
-sys.path.insert(0, sys.argv[2])
-shutil.rmtree(tempfile.gettempdir() + "/telrise-demo-push", ignore_errors=True)
-shutil.rmtree(tempfile.gettempdir() + "/telrise-demo-vm", ignore_errors=True)
-import auth, telrise
-from pathlib import Path
-from db import open_db
-app = telrise.create_app(telrise.DemoRouter())
-c = app.test_client()
-tok = c.get("/api/phoneapp").get_json()["token"]
-db = open_db(Path(tempfile.gettempdir() + "/telrise-demo-vm/config"))
-db.put("telrise-phoneapp-mobile", {"EINapp": {"number": "21", "password": "Abc123def456ghi"}})
-r = c.get("/client/v1/info?ext=21&device=EINapp&tls=1&instance=0a1b2c3d-0000-4000-8000-abcdef012345",
-          headers={"Authorization": "Bearer " + tok}, environ_overrides={auth.UEBER_TRAEFIK: True, "wsgi.url_scheme": "https"})
-assert r.status_code == 200, r.get_data(as_text=True)
-print(json.dumps(sorted(r.get_json())))
-print(json.dumps(sorted(db.get("telrise-phoneapp-mobile", {})["EINapp"])))
-print(os.path.exists(tempfile.gettempdir() + "/telrise-demo-push/zentrale"))
-"""
-aus = subprocess.run([sys.executable, "-c", CME, tempfile.mkdtemp(), ROOT], capture_output=True, text=True)
-assert aus.returncode == 0, aus.stderr[-2000:]
-zeilen = aus.stdout.strip().splitlines()
-assert json.loads(zeilen[-3]) == ["auth", "chat", "cme_host", "cme_ip", "deskphone", "device_name", "ext", "gateway", "konferenz", "localpush",
-                                  "mobile_auth", "number", "ok", "recording", "version", "voicemail"], zeilen[-3]
-assert json.loads(zeilen[-2]) == ["number", "password"], zeilen[-2]
-assert zeilen[-1] == "False", zeilen[-1]
 print("ok")
