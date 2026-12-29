@@ -98,6 +98,15 @@
     return offen && !g.fehler.length ? `<p>Das Zertifikat des Zweitservers für ${esc(offen)} steht noch aus, es wird gleich ausgestellt.</p>` : "";
   }
 
+  // Module, die der Zweitserver noch übernimmt. Solange er selbst aktiv ist, wartet er damit
+  function module(g) {
+    const offen = ((g || {}).module_offen || []).join(", ");
+    if (!offen || g.fehler.length) return "";
+    const zweitAktiv = D.rolle === "haupt" ? D.partner_aktiv : D.aktiv;
+    return zweitAktiv ? `<p>Module, die der Zweitserver noch übernimmt: ${esc(offen)}. Das geschieht, sobald der Hauptserver wieder aktiv ist.</p>`
+      : `<p>Module, die der Zweitserver gerade übernimmt: ${esc(offen)}.</p>`;
+  }
+
   function mit() {
     const haupt = D.rolle === "haupt", andere = haupt ? "Zweitserver" : "Hauptserver";
     const zeile = (name, adresse, da, gesund, aktiv) => `<tr><td>${esc(name)}</td><td class="mono">${esc(adresse)}</td>
@@ -124,7 +133,7 @@
         <p>${D.laeuft ? esc(D.laeuft) + " …" : D.partner_da ? (D.abgeglichen ? "Die Einstellungen sind auf beiden Servern gleich." : "Änderungen werden gleich übertragen.") : ""}
           ${D.abgleich ? `<span class="muted">Zuletzt übernommen ${esc(zeit(D.abgleich))}.</span>` : ""}</p>
         ${D.partner_da ? voicemail(D.voicemail) + ablage("chat", D.chat) + ablage("ablage", D.ablage) : ""}
-        ${D.partner_da ? zertifikat(D.gemeinsam) : ""}
+        ${D.partner_da ? zertifikat(D.gemeinsam) + module(D.gemeinsam) : ""}
         ${D.seit ? `<p class="muted">Letzter Wechsel ${esc(zeit(D.seit))}: dieser Server ${D.aktiv ? "aktiv" : "in Bereitschaft"}${D.grund ? ` (${esc(D.grund)})` : ""}</p>` : ""}
         ${D.gehalten ? `<div class="hint">Von Hand umgeschaltet: Der Hauptserver übernimmt erst wieder, wenn Sie zurückschalten.</div>` : ""}
         <button type="button" data-r="umschalten" ${beschaeftigt || !D.partner_da ? "disabled" : ""}>${D.aktiv === haupt ? "Auf den Zweitserver umschalten" : "Auf den Hauptserver zurückschalten"}</button>

@@ -21,7 +21,7 @@ import modul
 MAIL = ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM")
 UMGEBUNG = (*MAIL, "SIP_DOMAIN", "PUSH_ZENTRALE_URL", "APNS_BUNDLE_ID", "VERWALTUNG_NETZE", "VM_WHISPER_MODEL", "UPDATE_BRANCH")
 ZERTIFIKAT = ("provider", "env", "email", "resolver", "staging", "auto", "wait", "methode")
-ANLAUF, TAKT = 40, 60
+ANLAUF, TAKT, GLEICH = 20, 30, 3      # GLEICH: nach einer Änderung sofort mit der nächsten weiter
 NOCHMAL = 6 * 3600       # s, bevor dieselbe gescheiterte Änderung oder Ausstellung noch einmal versucht wird
 VERSIONEN_ALT = 600      # s, so lange gilt die Versionsliste des Agenten
 GESPERRT = "Das wird am Hauptserver eingestellt und gilt für beide Server."
@@ -37,6 +37,7 @@ class Zweitserver:
     def __init__(self, app, an, agent):
         self.app, self.an, self.agent, self.red = app, an, agent, an.redundanz
         self.haupt: dict = {}                 # letzte Antwort des Hauptservers
+        self.module_offen: list[str] = []      # Kennungen, für die Anzeige
         self.fehler: dict[str, str] = {}      # für die Oberfläche beider Server
         self._versionen: tuple[float, list[dict]] = (0.0, [])      # (geholt, Liste des Agenten, neueste zuerst)
         self._holt = threading.Lock()
@@ -74,21 +75,23 @@ class Zweitserver:
 
     # ---------- am Zweitserver ----------
 
-    def takt(self) -> None:
+    def takt(self) -> bool:
+        """True: etwas geändert, es kann noch mehr anstehen"""
         r = self.red
         if r.rolle != "zweit" or not r.gekoppelt:
-            self.haupt, self.fehler = {}, {}
-            return
+            self.haupt, self.fehler, self.module_offen = {}, {}, []
+            return False
         if not r.partner:
-            return
+            return False
         try:
             self.haupt = r.rufen("gemeinsam", zeitlimit=9)[0]
         except Exception:  # noqa: BLE001 – ältere Version oder gerade nicht da
-            return
+            return False
+        self.module_offen = self._module_offen()
         if not r.anderer_dient or r.laeuft or not r._agent_frei():
-            return
+            return False
         # Eines nach dem anderen: Eine neue Umgebung startet telrise neu, danach geht es hier weiter
-        self.umgebung(self.haupt.get("umgebung") or {}) or self.module(self.haupt.get("module") or []) \
+        return self.umgebung(self.haupt.get("umgebung") or {}) or self.module(self.haupt.get("module") or []) \
             or self.zertifikat(self.haupt.get("zertifikat") or {})
 
     def _versuch(self, was: str, inhalt) -> bool:
@@ -129,6 +132,15 @@ class Zweitserver:
         self.agent.aufruf("PUT", "/umgebung", neu)
         return True
 
+    def _module_offen(self) -> list[str]:
+        """Module, die hier noch nicht so stehen wie am Hauptserver"""
+        eigen, soll = self.red.z.get("module_eigen") or {}, self.haupt.get("module") or []
+        try:
+            an = self.agent.aufruf("GET", "/status").get("module") or []
+        except Exception:  # noqa: BLE001 – nur Anzeige
+            return self.module_offen
+        return [k for k in modul.CONTAINER if eigen.get(k, k in soll) != (k in an)]
+
     def module(self, soll: list) -> bool:
         schalten = self.app.config.get("MODUL_SCHALTEN")
         if not schalten:
@@ -140,6 +152,7 @@ class Zweitserver:
             ein = eigen.get(k, k in soll)
             if ein == (k in an):
                 self._geklappt(f"modul-{k}")
+                self.module_offen = [m for m in self.module_offen if m != k]
                 continue
             name, bedarf = modul.MODULE[k]["name"], modul.MODULE[k]["bedarf"]
             platz, speicher = stand.get("frei"), modul._speicher_frei()
@@ -226,7 +239,7 @@ class Zweitserver:
 
     def anzeige(self) -> dict:
         """Teil von status(), der Hauptserver zeigt es ebenfalls"""
-        return {"fehler": list(self.fehler.values()), "zertifikat_laeuft": bool(self.acme and self.acme["state"].get("running")),
+        return {"fehler": list(self.fehler.values()), "module_offen": [modul.MODULE[k]["name"] for k in self.module_offen], "zertifikat_laeuft": bool(self.acme and self.acme["state"].get("running")),
                 "namen": (self.acme and self.acme["current"]() or {}).get("names", [])[:20],
                 "zertifikat_offen": self._offen(self.acme["settings"]())[:20] if self.acme else []}
 
@@ -258,11 +271,12 @@ class Zweitserver:
     def schleife(self) -> None:
         time.sleep(ANLAUF)
         while True:
+            weiter = False
             try:
-                self.takt()
+                weiter = self.takt()
             except Exception as e:  # noqa: BLE001 – ohne Inhalt: Darin könnten Kennwörter stehen
                 print(f"Redundanz: gemeinsame Einstellungen: {type(e).__name__}", flush=True)
-            time.sleep(TAKT)
+            time.sleep(GLEICH if weiter else TAKT)
 
     def starten(self) -> None:
         threading.Thread(target=self.schleife, name="zweitserver", daemon=True).start()

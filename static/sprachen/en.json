@@ -2443,6 +2443,8 @@
 "Module": "Modules",
 "Module ein- und ausschalten": "Switch modules on and off",
 "Module nicht übernommen (zu wenig Platz oder Arbeitsspeicher, oder der Start ist gescheitert): {0}.": "Modules not applied (too little disk space or memory, or starting failed): {0}.",
+"Module, die der Zweitserver gerade übernimmt: {0}.": "Modules the second server is currently taking over: {0}.",
+"Module, die der Zweitserver noch übernimmt: {0}. Das geschieht, sobald der Hauptserver wieder aktiv ist.": "Modules the second server has yet to take over: {0}. This happens as soon as the main server is active again.",
 "Modus: always oder demand.": "Mode: always or demand.",
 "Mountain Standard/Daylight Time": "Mountain Standard/Daylight Time",
 "Mo–Fr von – bis": "Mon–Fri from – to",

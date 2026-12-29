@@ -84,6 +84,18 @@ z.takt()
 check("abschrift" not in z.agent.module and "Abschrift" in z.anzeige()["fehler"][0], f"zu wenig Speicher {z.anzeige()}")
 h.agent.module.remove("abschrift")
 
+# nachträglich am Hauptserver eingeschaltet: Anzeige nennt es, auch solange der Zweitserver aktiv ist und noch wartet
+modul._speicher_frei = lambda: 8000
+z.takt()
+h.agent.module += ["aufzeichnung", "ki"]
+z.red.anderer_dient = False
+check(z.takt() is False and z.anzeige()["module_offen"] == [modul.MODULE[k]["name"] for k in ("aufzeichnung", "ki")], f"steht noch aus {z.anzeige()}")
+z.red.anderer_dient = True
+check([z.takt(), z.takt(), z.takt()] == [True, True, False] and {"aufzeichnung", "ki"} <= set(z.agent.module), "gleich nacheinander übernommen")
+check(z.anzeige()["module_offen"] == [], "nichts mehr offen")
+h.agent.module[:] = [k for k in h.agent.module if k not in ("aufzeichnung", "ki")]
+check([z.takt(), z.takt(), z.takt()] == [True, True, False] and not {"aufzeichnung", "ki"} & set(z.agent.module), "ausgeschaltet ebenso")
+
 # ein Fehlschlag wird nicht jede Minute wiederholt
 z.agent.kaputt, n = True, len(z.agent.puts)
 h.agent.werte["VM_WHISPER_MODEL"] = "tiny"
