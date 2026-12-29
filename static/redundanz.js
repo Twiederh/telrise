@@ -20,7 +20,7 @@
     }
     b.innerHTML = D.unbestaetigt ? `Weder der andere Server noch der Proxy ist erreichbar. Änderungen sind gesperrt, bis einer der beiden
       wieder antwortet. Telefonieren geht weiter.` : `⚠ Dieser Server ist in Bereitschaft (nicht aktiv): Einstellungen lassen sich hier nicht ändern.
-      Bitte am <a href="${esc(D.partner_web || "http://" + D.partner)}/">aktiven Server ${esc((D.partner_web || "").replace(/^https?:\/\//, "") || D.partner)}</a> ändern.`;
+      Bitte am <a href="${esc(D.partner_web || "http://" + D.partner)}/">aktiven Server ${esc(D.partner_name || D.partner)}</a> ändern.`;
   }
 
   // Wieder aktiv: Meldungen über hier abgelehnte Änderungen (redundanz.sperrtext, sie nennen die Adresse des anderen) sind überholt
