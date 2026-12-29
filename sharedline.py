@@ -467,7 +467,14 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
                 if info["agent"] is None and host:
                     a = Agent(cme, host, port, flexisip, credentials, realm)
                     a.app_devices = db.get("telrise-sharedline-apps", a.app_devices)
-                    a.on_app_reg = mobile_cfg().get("app_registered")
+                    weiter = mobile_cfg().get("app_registered")
+
+                    def app_reg(name: str, an: bool, weiter=weiter) -> None:
+                        if weiter:
+                            weiter(name, an)
+                        if app.config.get("PRAESENZ"):     # Besetztanzeige: ohne Gerät grau statt frei
+                            app.config["PRAESENZ"].geraete_geaendert()
+                    a.on_app_reg = app_reg
                     a.on_gespraech = gespraech_melden
                     a.cisco, a.blf = abos, blf
                     info["agent"] = a

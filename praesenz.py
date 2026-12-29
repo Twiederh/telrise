@@ -66,8 +66,11 @@ def _strlist(werte) -> list[str]:
 
 class Praesenz:
     def __init__(self, db, nummern: Callable[[], list[dict]], geheim, uhr=time.time,
-                 heranholen: bool = False):
+                 heranholen: bool = False, angemeldet: Callable[[], set[str] | None] | None = None):
         self.db = db
+        # Nummern mit angemeldetem Gerät (Tischtelefon oder App); None = nicht bekannt, dann gilt die Regel nicht
+        self._angemeldet_fn = angemeldet
+        self._angemeldet: tuple[float, set[str] | None] | None = None
         self._nummern_fn = nummern
         self.geheim = geheim
         self.uhr = uhr
@@ -186,7 +189,31 @@ class Praesenz:
             return "termin", bis
         if unklar:
             return "unbekannt", None
+        # ohne angemeldetes Gerät klingelt dort nichts: nicht „frei“, sondern grau
+        geraete = self._geraete()
+        if geraete is not None and n not in geraete:
+            return "unbekannt", None
         return "frei", None
+
+    def _geraete(self) -> set[str] | None:
+        """Nummern mit angemeldetem Gerät, 2 s zwischengespeichert (eine Aufnahme fragt je Anschluss)"""
+        if self._angemeldet_fn is None:
+            return None
+        jetzt = self.uhr()
+        if self._angemeldet is None or not 0 <= jetzt - self._angemeldet[0] < 2:
+            try:
+                self._angemeldet = (jetzt, self._angemeldet_fn())
+            except Exception as e:  # noqa: BLE001
+                log.warning("Anmeldungen der Geräte nicht lesbar (%s)", type(e).__name__)
+                self._angemeldet = (jetzt, None)
+        return self._angemeldet[1]
+
+    def geraete_geaendert(self) -> None:
+        """Ein Gerät hat sich an- oder abgemeldet"""
+        with self._lock:
+            self._angemeldet = None
+            g = self._pruefen()
+        self._melden(g)
 
     def zustand(self, nummer: str) -> tuple[str, float | None]:
         with self._lock:

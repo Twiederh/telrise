@@ -325,6 +325,31 @@ def test_beobachter_fehler_bricht_nicht_ab():
     check(n == [1], "weitere Beobachter laufen trotz Fehler")
 
 
+def test_ohne_geraet_nicht_frei():
+    d = Path(tempfile.mkdtemp())
+    uhr, an, rufe = Uhr(), {"w": {"21"}}, []
+    p = P.Praesenz(DB.open_db(d), lambda: [{"number": "21", "name": "A"}, {"number": "22", "name": "B"}],
+                   geheim.Geheim(d / "anlage.key"), uhr=uhr, angemeldet=lambda: an["w"])
+    p.quelle_status("ami", True)
+    p.beobachter.append(lambda: rufe.append(1))
+    check(p.zustand("21")[0] == "frei", "mit angemeldetem Gerät frei")
+    check(p.zustand("22")[0] == "unbekannt", "ohne angemeldetes Gerät unbekannt statt frei")
+    p.gespraech("ami", "22", "k1", "spricht")
+    check(p.zustand("22")[0] == "spricht", "ein Gespräch zählt trotzdem")
+    p.gespraech("ami", "22", "k1", None)
+    an["w"] = {"21", "22"}
+    n = len(rufe)
+    p.geraete_geaendert()
+    check(p.zustand("22")[0] == "frei" and len(rufe) == n + 1, "nach der Anmeldung frei, Beobachter geweckt")
+    an["w"] = set()
+    uhr.t += 30
+    p.tick()
+    check(p.zustand("21")[0] == "unbekannt", "Anmeldung abgelaufen: beim nächsten Takt unbekannt")
+    an["w"] = None
+    uhr.t += 30
+    check(p.zustand("21")[0] == "frei", "Anmeldungen nicht bekannt: Regel gilt nicht")
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

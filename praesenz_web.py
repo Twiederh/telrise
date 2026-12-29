@@ -29,7 +29,22 @@ def register(app, db, cfgdir, demo: bool = False) -> Praesenz:
 
     schluessel = os.environ.get("ANLAGE_KEY_FILE", "").strip() or Path(cfgdir) / "anlage.key"
     anlage = app.config["ANLAGE"]
-    p = Praesenz(db, lambda: anlage.numbers(), Geheim(Path(schluessel)), heranholen=True)
+    def angemeldet() -> set[str] | None:
+        """Nummern mit angemeldetem Gerät, an beiden Servern; None, solange Telrise es nicht weiß"""
+        holen = app.config.get("SHAREDLINE_AGENT")
+        agent = holen() if holen else None
+        if agent is None:
+            return None
+        apps = agent.app_status()
+        red = app.config.get("REDUNDANZ")
+        alle = red.apps_alle(apps) if red else None
+        if alle is None:
+            return {normal(a["number"]) for a in apps if a["state"] == "angemeldet"}
+        if any(a.get("unbekannt") for a in alle):
+            return None                       # der andere Server antwortet nicht: dort kann es angemeldet sein
+        return {normal(a["number"]) for a in alle if a.get("server")}
+
+    p = Praesenz(db, lambda: anlage.numbers(), Geheim(Path(schluessel)), heranholen=True, angemeldet=angemeldet)
     app.config["PRAESENZ"] = p
 
     def json_body() -> dict:
