@@ -1,4 +1,7 @@
 **Neu seit Build 1100:**
+- Mehr Sicherheit mit Telrise 1.4.0: Die App meldet sich verschlüsselt (TLS) an, auch am zweiten Server, wenn die Anlage das anbietet. Gespräche sind dann immer verschlüsselt
+- Vor dem Wählen einer Nummer aus einem Link (Webseite, Mail, andere App) fragt die App nach
+- Kennwörter und Schlüssel der App ziehen beim ersten Start in den Schlüsselbund des Macs um
 - Kollegen: Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen (Ordnersymbol am Kontakt, sobald die Maus darüber steht, oder Rechtsklick), auf allen Geräten der Nummer und in Cisco Jabber gleich; der Name der Liste lässt sich in Telrise ändern, z. B. in „Familie“ (die Anlage braucht den Stand vom 27. Dezember)
 - Nachrichten: Vor jedem Kollegen steht ein Punkt mit seiner Verfügbarkeit, vor Gruppen ein Gruppensymbol
 - Nachrichten: Links der Form `xmpp:name@domain` öffnen die Unterhaltung mit dieser Adresse, wenn Telrise dafür als Standard-App eingestellt ist
@@ -14,7 +17,7 @@
 - Ein Anruf-Knopf für alle Gespräche, Video lässt sich im Gespräch zuschalten
 - Gehaltene Gespräche zu einer Konferenz zusammenschalten
 - Plugin für den Apple-Kalender: Konferenzräume der Anlage im Termin auswählen, auch als Webinar: Eingeladene bekommen den Link für Teilnehmer, du bekommst deinen Moderator-Link per E-Mail (die Anlage braucht den Stand vom 27. Dezember)
-- Kennwörter liegen im Schlüsselbund, der Administrator kann das Aufnehmen abschalten
+- Der Administrator kann das Aufnehmen abschalten
 - Im Gespräch heißen die Codecs jetzt H.264, H.265 und G.722; die Anzeige folgt dem Wechsel zu H.265
 - Das Anruf-Fenster lässt sich im laufenden Gespräch nicht mehr ausblenden (das × legte nicht auf, das Gespräch lief unsichtbar weiter)
 - Behoben: Absturz, wenn die Verbindung zur Anlage beim Anmelden wegbrach (z. B. VPN- oder Netzwechsel)
