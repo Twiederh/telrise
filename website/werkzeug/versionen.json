@@ -917,6 +917,14 @@
   {
    "de": "Der App-Schlüssel steht in der Weboberfläche nur noch verdeckt und erscheint erst mit „Anzeigen“. Der Proxy vor der Anlage bremst wiederholte Fehlanmeldungen wie die Anlage selbst.",
    "en": "The app key is now masked in the web interface and only appears after “Show”. The proxy in front of the system throttles repeated failed sign-ins just like the system itself."
+  },
+  {
+   "de": "Sicherheit: Telrise prüft täglich, ob für die laufenden Versionen von Asterisk und Kamailio schwerwiegende Sicherheitslücken gemeldet sind. Der Administrator bekommt dann eine Mail, die Statusseite zeigt es an.",
+   "en": "Security: Telrise checks daily whether severe security vulnerabilities have been reported for the running versions of Asterisk and Kamailio. The administrator then receives an email, and the status page shows it."
+  },
+  {
+   "de": "Asterisk 22.12 und Kamailio 6.0.9 statt der älteren Pakete aus Ubuntu und Debian. Damit sind die bekannten Sicherheitslücken des bisherigen Asterisk 20.6 behoben.",
+   "en": "Asterisk 22.12 and Kamailio 6.0.9 replace the older packages from Ubuntu and Debian. This fixes the known security vulnerabilities of the previous Asterisk 20.6."
   }
  ]
 }

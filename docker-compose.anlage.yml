@@ -29,6 +29,8 @@ services:
       TELRISE_WEB_USER: ${TELRISE_WEB_USER:-${CME_WEB_USER:?TELRISE_WEB_USER setzen (Anmeldung an der Oberfläche)}}
       TELRISE_WEB_PASS: ${TELRISE_WEB_PASS:-${CME_WEB_PASS:?TELRISE_WEB_PASS setzen}}
       TELRISE_PUBLIC_URL: ${TELRISE_PUBLIC_URL:-${CME_PUBLIC_URL:-}}
+      # "aus": keine tägliche Abfrage der Sicherheitsmeldungen zu Asterisk und Kamailio bei GitHub (cve_wache.py); nur von Hand in .env
+      TELRISE_CVE_PRUEFUNG: ${TELRISE_CVE_PRUEFUNG:-}
       TELRISE_SECRET_KEY: ${TELRISE_SECRET_KEY:-${CME_SECRET_KEY:-}}
       VM_HOST_IP: ${HOST_IP}
       CONFWAIT_HOOK_URL: http://anlage-web:8080/hooks/jitsi/confwait   # Warteraum der Jitsi-Räume meldet wartende Anrufer

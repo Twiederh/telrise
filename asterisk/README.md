@@ -7,8 +7,11 @@ Konferenzräume, Warteschlangen, Fax und Aufzeichnung. Geräte melden sich nicht
 Kamailio; Asterisk kennt dafür nur den Endpunkt `kamailio` und erreicht die Geräte über
 `HOST_IP:5064`. Eingerichtet und bedient wird alles in telrise, von Hand ändert man hier nichts.
 
-Asterisk 20.6 aus Ubuntu 24.04. Nur `res_aeap.so` wird mit `aeap/res_aeap.patch` neu gebaut; liefert
-Ubuntu eine andere Version, scheitert der Bau absichtlich.
+Asterisk 22 (LTS) wird im Image aus dem offiziellen Release-Archiv gebaut (`bauen.sh`, Version und
+Prüfsumme als `ARG` im `Dockerfile`), und zwar nur mit den Modulen, die `etc-anlage/modules.conf` lädt.
+Für eine neue Version beide Werte ändern; die Prüfsumme steht bei GitHub neben dem Archiv
+(`asterisk-<Version>.sha256`). telrise prüft täglich, ob für die laufende Version schwerwiegende
+Sicherheitslücken gemeldet sind, und schickt dem Administrator eine Mail (`cve_wache.py`).
 
 ## Umgebung
 

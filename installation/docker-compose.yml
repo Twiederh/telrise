@@ -47,6 +47,8 @@ services:
       ANLAGE: asterisk
       # kein TELRISE_WEB_PASS: ohne Passwort gilt im Betrieb ohne CME die Anmeldung mit Einmal-Passwort
       TELRISE_PUBLIC_URL: ${TELRISE_PUBLIC_URL:-${CME_PUBLIC_URL:-}}
+      # "aus": keine tägliche Abfrage der Sicherheitsmeldungen zu Asterisk und Kamailio bei GitHub (cve_wache.py); nur von Hand in .env
+      TELRISE_CVE_PRUEFUNG: ${TELRISE_CVE_PRUEFUNG:-}
       TELRISE_SECRET_KEY: ${TELRISE_SECRET_KEY:-${CME_SECRET_KEY:-}}
       VM_HOST_IP: ${HOST_IP}
       CONFWAIT_HOOK_URL: http://${NETZ}.11:8080/hooks/jitsi/confwait   # Warteraum der Jitsi-Räume meldet wartende Anrufer
