@@ -1,5 +1,7 @@
 Pre-release of the Outlook add-in "Telrise-Konferenz", build @BUILD@, commit @COMMIT@. The counterpart to the Apple Calendar plug-in of the Mac app. Its interface is in German.
 
+**New:** the add-in identifies itself to the phone system with the secret of the Windows app. Telrise 1.4.0 requires this; it needs Telrise Softphone for Windows build 1586 or later, started once.
+
 **What it does:** the ribbon of an appointment gets the button **Konferenz** with the released rooms of the audio and video bridge and **Jitsi-Meeting**. One click puts dial-in details and links into the description and location of the appointment, invitees receive them with the invitation. A new choice replaces the old one, "Konferenz entfernen" takes it out.
 
 **Webinar:** rooms marked "(Webinar)" make you the moderator, all invitees are attendees. Under "Moderatoren des Webinars" you choose which invitees moderate with you. The invitation only contains the link for attendees; each moderator receives their own link from Telrise by email. The phone system needs the version of 27 December.

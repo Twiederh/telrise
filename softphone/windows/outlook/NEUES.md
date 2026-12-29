@@ -1,5 +1,7 @@
 Vorabversion des Outlook-Add-ins „Telrise-Konferenz“, Build @BUILD@, Commit @COMMIT@. Das Gegenstück zum Plugin im Apple-Kalender der Mac-App.
 
+**Neu:** Das Add-in weist sich an der Anlage mit dem Geheimnis der Windows-App aus. Telrise 1.4.0 verlangt das; dafür braucht es Telrise Softphone für Windows ab Build 1586, einmal gestartet.
+
 **Was es macht:** Im Termin steht im Menüband der Knopf **Konferenz** mit den freigegebenen Räumen der Audio- und Videobrücke und **Jitsi-Meeting**. Ein Klick setzt Einwahl und Links in die Beschreibung und den Ort des Termins, Eingeladene bekommen sie mit der Einladung. Eine neue Wahl ersetzt die alte, „Konferenz entfernen“ nimmt sie heraus.
 
 **Webinar:** Räume mit dem Zusatz „(Webinar)“ machen dich zum Moderator, alle Eingeladenen sind Teilnehmer. Unter „Moderatoren des Webinars“ wählst du aus den Eingeladenen, wer mitmoderiert. In der Einladung steht nur der Link für Teilnehmer; jeder Moderator bekommt seinen eigenen Link per E-Mail von Telrise. Die Anlage braucht den Stand vom 27. Dezember.

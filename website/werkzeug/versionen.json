@@ -1,5 +1,5 @@
 {
- "stand": "5060989c",
+ "stand": "559c8981",
  "einreichungen": [
   {
    "app": {
@@ -197,8 +197,8 @@
     "en": "Better security for the phone system and the apps, Asterisk 22, easier setup of two servers and three levels of users."
    },
    "builds": {
-    "de": "Bisher nur der Server, die Apps folgen mit ihren nächsten Builds.",
-    "en": "So far only the server; the apps will follow with their next builds."
+    "de": "Windows: Build 1586 · Outlook: Build 1586 · Die Apps für iPhone, iPad, Mac und Android folgen mit ihren nächsten Builds.",
+    "en": "Windows: build 1586 · Outlook: build 1586 · The apps for iPhone, iPad, Mac and Android will follow with their next builds."
    },
    "teile": [
     {
