@@ -24,15 +24,17 @@ echo "=== $WIN: bauen und signieren (Build $NR)"
 W=telrise-fax-bau        # eigener Ordner dort, das Repo auf dem Rechner bleibt unberührt
 ps1 "New-Item -ItemType Directory -Force $W\\fax | Out-Null"
 scp -q $OPT *.cs build.ps1 app.manifest fax.ico "$WIN:$HEIMP/$W/fax/"; scp -q $OPT ../signieren.ps1 "$WIN:$HEIMP/$W/"
+signieren_pruefen $W\\signieren.ps1
 ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File $W\\fax\\build.ps1 -Build $NR ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" || fehler "Windows: Bau gescheitert"
 scp -q $OPT "$WIN:$HEIMP/$W/build/fax/Telrise-Fax.msi" $O/Telrise-Fax-Windows-$NR.msi
-scp -q $OPT "$WIN:$HEIMP/$W/build/fax/Telrise-Softphone-Signatur.cer" $O/
+cer_holen "$HEIMP/$W/build/fax" $O
+[ "${UPLOAD:-1}" != 1 ] || text_pruefen NEUES.md NEUES.en.md
 wait $MACPID || { tail -20 $O/mac.log; fehler "Mac: Bau gescheitert"; }
 grep -q '^Beglaubigt' $O/mac.log || { tail -20 $O/mac.log; fehler "Mac: nicht beglaubigt"; }
 cp $MAC/build/Telrise-Fax.dmg $O/Telrise-Fax-Mac-$NR.dmg
 if [ "${UPLOAD:-1}" = 1 ]; then
   { cat NEUES.md; echo; echo "---"; echo; cat NEUES.en.md; } | sed "s/@BUILD@/$NR/g; s/@COMMIT@/${HASH[1,7]}/g" > $O/text.md
-  gh release create "fax-$NR" $O/Telrise-Fax-Windows-$NR.msi $O/Telrise-Fax-Mac-$NR.dmg $O/Telrise-Softphone-Signatur.cer --target "$HASH" --prerelease \
+  gh release create "fax-$NR" $O/Telrise-Fax-Windows-$NR.msi $O/Telrise-Fax-Mac-$NR.dmg ${CER:+$O/$CER} --target "$HASH" --prerelease \
     --notes-file $O/text.md --title "Telrise Fax (Drucker für Mac und Windows) – Build $NR (Vorabversion)" || fehler "GitHub: Vorabversion fax-$NR nicht angelegt"
 fi
 APPS=$(wert TELRISE_APPS_URL)

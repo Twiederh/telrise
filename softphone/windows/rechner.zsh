@@ -2,7 +2,8 @@
 #   Lokal.xcconfig: TELRISE_WIN_SSH     = konto@rechner      OpenSSH-Server, Anmeldung mit Schlüssel
 #                   TELRISE_WIN_SITZUNG = domäne\benutzer    nur wenn Repo und Zertifikat einem anderen Konto gehören: Befehle laufen dann in
 #                                                            dessen angemeldeter Sitzung (gesperrt genügt), konto braucht Administratorrechte
-#                   TELRISE_WIN_ZERT    = <Fingerabdruck>    leer: das einzige gültige Code-Signing-Zertifikat
+#                   TELRISE_WIN_ZERT    = <Fingerabdruck>    leer: das einzige gültige Code-Signing-Zertifikat;
+#                                                            nach jeder Erneuerung des Zertifikats den neuen eintragen
 #                   TELRISE_WIN_MAC     = <MAC-Adresse>      nur wenn der Rechner per Wake-on-LAN geweckt werden soll
 # Windows lehnt bei Domänenkonten die Anmeldung mit Schlüssel seit Updates von Januar 2026 ab, wenn der Domänencontroller Samba ist
 # (LsaLogonUser 0xC00000BB, PowerShell/Win32-OpenSSH#2422). Deshalb: SSH mit einem lokalen Konto, Arbeit in der Sitzung des Domänenkontos.
@@ -50,6 +51,26 @@ try {
 } finally { Unregister-ScheduledTask \$n -Confirm:\$false }
 if (Test-Path \$log) { Get-Content \$log; Remove-Item \$log }
 exit [int](\$r -ne 0)"
+}
+
+signieren_pruefen() {   # vor dem Bau: signieren_pruefen <Pfad von signieren.ps1> [Ordner ab dem Benutzerordner]
+  echo "=== $WIN: Signieren möglich?"
+  ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File $1 -Pruefen ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" "${2:-.}" || fehler "Signieren geht auf $WIN gerade nicht"
+}
+
+cer_holen() {   # cer_holen <Ordner auf dem Rechner> <Ziel>: setzt CER auf den Dateinamen; leer = Zertifikat einer öffentlichen Stelle, nichts zu importieren
+  local da
+  CER=Telrise-Softphone-Signatur.cer
+  da=$(ps_roh "Test-Path -LiteralPath '$1/$CER'" | tr -d '\r' | head -1)
+  case "$da" in
+    True) scp -q $OPT "$WIN:$1/$CER" "$2/" ;;
+    False) CER= ;;
+    *) fehler "$WIN: nicht zu erkennen, ob es $CER gibt" ;;
+  esac
+}
+
+text_pruefen() {   # ohne .cer darf kein Text mehr „selbstsigniert“ nennen
+  [ -n "$CER" ] || ! grep -liE 'selbstsigniert|self-signed|Signatur\.cer' "$@" || fehler "Text nennt noch das selbstsignierte Zertifikat, erst anpassen"
 }
 
 name_suchen() {   # <rechner>.local (mDNS) gilt nur im eigenen Netz: sonst der Name ohne .local, geprüft wird weiter derselbe Hostschlüssel

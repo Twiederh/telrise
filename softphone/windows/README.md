@@ -115,12 +115,28 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\updater\AppDropUpdate
 * Aktualisiert jedes MSI des Servers, das hier schon installiert ist (gleicher UpgradeCode) und eine höhere Version hat. Neue
   Programme installiert er nie.
 * Installiert nur, was gültig und mit demselben Zertifikat signiert ist wie die installierte `Telrise.exe` (sonst `-Zert`).
-  Nach einem Wechsel des Zertifikats neu einrichten.
+  Bei einem Zertifikat einer öffentlichen Stelle zählen Name und Aussteller, eine Erneuerung ändert also nichts. Wechsel des
+  Zertifikats: siehe unten.
 * Klingelt oder läuft ein Gespräch, wartet er bis zum nächsten Lauf.
 * Protokoll: `%LOCALAPPDATA%\Programs\AppDropUpdater\updater.log`. Entfernen: dasselbe Skript mit `-Entfernen`.
 * Das MSI baut und signiert `updater\build-msi.ps1 -Server https://…` (nur Bordmittel, vorher committen), hochgeladen wird von
   Hand. Per MSI installiert aktualisiert er sich darüber selbst; aus dem Repo eingerichtet nicht, dann `-Einrichten` wiederholen.
-* Auf anderen PCs muss das Signaturzertifikat vertrauenswürdig sein (`Telrise-Softphone-Signatur.cer`), sonst lehnt er alles ab.
+* Auf anderen PCs muss ein selbstsigniertes Zertifikat vertrauenswürdig sein (`Telrise-Softphone-Signatur.cer`), sonst lehnt er alles ab.
+
+### Vom selbstsignierten Zertifikat zu einem gekauften (z. B. Certum)
+
+Die Reihenfolge ist wichtig, sonst nehmen die installierten Updater nichts mehr an:
+
+1. Zertifikat auf dem Baurechner bereitstellen. Bei Certum (Schlüssel in der Cloud) SimplySign Desktop in der Sitzung des
+   angemeldeten Benutzers starten und anmelden. Fingerabdruck ablesen: `Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert`
+2. Updater noch einmal mit dem **alten** Zertifikat bauen, das neue als Nachfolger nennen, und auf den Server hochladen:
+   `updater\build-msi.ps1 -Server https://… -Zert <alt> -Nachfolger <neu>`
+3. Warten, bis alle PCs diesen Updater haben (er sieht stündlich nach). Aus dem Repo eingerichtete Updater von Hand ersetzen.
+4. In `Lokal.xcconfig` bei `TELRISE_WIN_ZERT` den neuen Fingerabdruck eintragen, in `NEUES.md` und `NEUES.en.md` (auch `fax/` und
+   `outlook/`) die Hinweise auf das selbstsignierte Zertifikat ändern und wie gewohnt veröffentlichen.
+
+Nach einer Erneuerung (spätestens alle 460 Tage) nur den Fingerabdruck in `Lokal.xcconfig` ändern. Ob das Signieren gerade geht:
+`signieren.ps1 -Pruefen`. Ein Wechsel des Namens oder der Stelle ist wieder ein Wechsel mit `-Nachfolger`.
 
 ## Einrichten
 

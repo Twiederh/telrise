@@ -2,14 +2,23 @@
   signieren.ps1 – signiert eine Telrise.exe (SHA-256, Zeitstempel) mit einem Zertifikat aus CurrentUser\My.
 
     powershell -ExecutionPolicy Bypass -File signieren.ps1 -Exe <Datei> [-Zert <Fingerabdruck>]
+    ... signieren.ps1 -Pruefen [-Zert <Fingerabdruck>]      nur nachsehen, ob das Signieren geht (vor einem langen Bau)
 
   Über SSH gibt Windows den privaten Schlüssel nicht frei (er hängt an der Anmeldung). Deshalb läuft das Signieren als
   einmalige Aufgabe in der angemeldeten Sitzung des Benutzers, die danach wieder gelöscht wird. Der Benutzer muss dafür
   am Rechner angemeldet sein (gesperrt genügt).
+
+  Certum (Schlüssel in der Cloud): SimplySign Desktop muss in derselben Sitzung laufen und angemeldet sein (Code aus der
+  Handy-App), nur dann steht das Zertifikat mit Schlüssel bereit. Die .cer-Datei gibt es nur bei einem selbstsignierten Zertifikat.
 #>
-param([Parameter(Mandatory)][string]$Exe, [string]$Zert, [string]$Ergebnis)
+param([string]$Exe, [string]$Zert, [string]$Ergebnis, [switch]$Pruefen)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+if ($Pruefen) {
+  $Exe = Join-Path $env:TEMP 'telrise-signieren-probe.ps1'
+  Set-Content $Exe '# Probe' -Encoding UTF8
+}
+if (-not $Exe) { Write-Host 'FEHLER: -Exe oder -Pruefen fehlt'; exit 1 }
 $Exe = (Resolve-Path $Exe).Path
 
 if ($Ergebnis) {   # in der angemeldeten Sitzung
@@ -28,6 +37,7 @@ $z = @(Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Where-Object {
 if ($z.Count -ne 1) {
   Write-Host "FEHLER: $($z.Count) passende Zertifikate in CurrentUser\My"
   $z | ForEach-Object { Write-Host "  $($_.Thumbprint)  $($_.Subject)" }
+  if (-not $z) { Write-Host 'Bei einem Zertifikat von Certum: Ist SimplySign Desktop angemeldet? Sonst Fingerabdruck und Ablauf prüfen.' }
   exit 1
 }
 $name = 'Telrise-Signieren'
@@ -41,13 +51,16 @@ Register-ScheduledTask -TaskName $name -Force `
   -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 3)) | Out-Null
 try {
   Start-ScheduledTask -TaskName $name
-  for ($i = 0; $i -lt 120 -and -not (Test-Path $datei); $i++) { Start-Sleep -Milliseconds 500 }
+  for ($i = 0; $i -lt 300 -and -not (Test-Path $datei); $i++) { Start-Sleep -Milliseconds 500 }
 } finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
-if (-not (Test-Path $datei)) { Write-Host "FEHLER: keine Antwort aus der angemeldeten Sitzung (ist $ich am Rechner angemeldet?)"; exit 1 }
+if (-not (Test-Path $datei)) { Write-Host "FEHLER: keine Antwort aus der angemeldeten Sitzung (ist $ich am Rechner angemeldet? Wartet dort ein Fenster, z. B. von SimplySign Desktop?)"; exit 1 }
 Write-Host "Signieren: $(Get-Content $datei -Encoding UTF8)"
 Remove-Item $datei
 $s = Get-AuthenticodeSignature $Exe
 Write-Host "Signatur: $($s.Status), $($s.SignerCertificate.Subject), Zeitstempel: $([bool]$s.TimeStamperCertificate)"
 if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Thumbprint -ne $z[0].Thumbprint -or -not $s.TimeStamperCertificate) { exit 1 }
-# öffentlicher Teil des Zertifikats, zum Importieren auf anderen PCs
-Export-Certificate -Cert $z[0] -FilePath (Join-Path (Split-Path $Exe) 'Telrise-Softphone-Signatur.cer') | Out-Null
+if ($Pruefen) { Remove-Item $Exe; exit 0 }
+# öffentlicher Teil eines selbstsignierten Zertifikats, zum Importieren auf anderen PCs; einem gekauften vertraut Windows schon
+$cer = Join-Path (Split-Path $Exe) 'Telrise-Softphone-Signatur.cer'
+Remove-Item $cer -ErrorAction SilentlyContinue
+if ($z[0].Subject -eq $z[0].Issuer) { Export-Certificate -Cert $z[0] -FilePath $cer | Out-Null }

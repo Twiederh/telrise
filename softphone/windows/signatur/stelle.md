@@ -1,0 +1,1 @@
+**Signatur:** Exe und MSI sind mit dem Zertifikat einer öffentlichen Stelle signiert und haben einen Zeitstempel. Ein Zertifikat zu importieren ist nicht mehr nötig. Anfangs kann SmartScreen trotzdem noch warnen, bis genügend PCs die App geladen haben („Weitere Informationen“ → „Trotzdem ausführen“).

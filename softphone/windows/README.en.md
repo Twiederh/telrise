@@ -113,13 +113,28 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\updater\AppDropUpdate
   install per user.
 * Updates every MSI on the server that is already installed here (same UpgradeCode) and has a higher version. It never installs
   new programs.
-* Installs only what is validly signed with the same certificate as the installed `Telrise.exe` (otherwise `-Zert`). Set it up
-  again after changing the certificate.
+* Installs only what is validly signed with the same certificate as the installed `Telrise.exe` (otherwise `-Zert`). With
+  a certificate from a public authority, name and issuer count, so a renewal changes nothing. Changing the certificate: see below.
 * If a call is ringing or in progress, it waits until the next run.
 * Log: `%LOCALAPPDATA%\Programs\AppDropUpdater\updater.log`. To remove it: the same script with `-Entfernen`.
 * `updater\build-msi.ps1 -Server https://…` builds and signs the MSI (built-in tools only, commit first); upload it by hand.
   Installed by MSI, it updates itself the same way; set up from the repository it does not, so repeat `-Einrichten`.
-* On other PCs the signing certificate must be trusted (`Telrise-Softphone-Signatur.cer`), otherwise it rejects everything.
+* On other PCs a self-signed certificate must be trusted (`Telrise-Softphone-Signatur.cer`), otherwise it rejects everything.
+
+### From the self-signed certificate to a purchased one (e.g. Certum)
+
+The order matters, otherwise the installed updaters accept nothing any more:
+
+1. Make the certificate available on the build machine. With Certum (key in the cloud), start SimplySign Desktop in the session of
+   the signed-in user and log in. Read the thumbprint: `Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert`
+2. Build the updater once more with the **old** certificate, name the new one as successor, and upload it to the server:
+   `updater\build-msi.ps1 -Server https://… -Zert <old> -Nachfolger <new>`
+3. Wait until all PCs have this updater (it checks hourly). Replace updaters set up from the repository by hand.
+4. Enter the new thumbprint as `TELRISE_WIN_ZERT` in `Lokal.xcconfig`, change the notes about the self-signed certificate in
+   `NEUES.md` and `NEUES.en.md` (also in `fax/` and `outlook/`) and publish as usual.
+
+After a renewal (at least every 460 days), only change the thumbprint in `Lokal.xcconfig`. To check whether signing works right now:
+`signieren.ps1 -Pruefen`. A change of name or authority is again a change with `-Nachfolger`.
 
 ## Setting up
 

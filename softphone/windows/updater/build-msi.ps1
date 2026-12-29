@@ -2,12 +2,14 @@
   build-msi.ps1 – baut und signiert AppDropUpdater-Windows.msi (nur Bordmittel: makecab und Windows Installer).
 
     powershell -ExecutionPolicy Bypass -File build-msi.ps1 -Server https://apps.example.com [-Zert <Fingerabdruck>] [-Build <n>]
+        [-Nachfolger <Fingerabdruck>]
 
   Das MSI installiert ohne Administratorrechte nach %LOCALAPPDATA%\Programs\AppDropUpdater und richtet die Aufgabe mit diesem
   Server und dem Zertifikat der Signatur ein; Deinstallieren entfernt beides. Liegt es auf dem Server, aktualisiert sich der
-  Updater darüber selbst. Ergebnis: softphone\windows\build\updater\AppDropUpdater-Windows.msi
+  Updater darüber selbst. Wechsel des Zertifikats: einmal mit dem alten signieren (-Zert) und das neue als -Nachfolger nennen;
+  die installierten Updater nehmen dieses MSI noch an und danach auch Pakete mit dem neuen. Ergebnis: softphone\windows\build\updater\AppDropUpdater-Windows.msi
 #>
-param([Parameter(Mandatory)][string]$Server, [string]$Zert, [int]$Build)
+param([Parameter(Mandatory)][string]$Server, [string]$Zert, [int]$Build, [string]$Nachfolger)
 $ErrorActionPreference = 'Stop'
 trap { Write-Host $_ -ForegroundColor Red; exit 1 }
 if ($Server -notmatch '^https://[A-Za-z0-9.:-]+$') { throw 'Bitte -Server https://… angeben (ohne Pfad)' }
@@ -27,9 +29,29 @@ function Invoke-Signieren($datei) {
 
 New-Item -ItemType Directory -Force $Aus | Out-Null
 $skript = Join-Path $Aus 'AppDropUpdater.ps1'
-Copy-Item -Force (Join-Path $PSScriptRoot 'AppDropUpdater.ps1') $skript
+$quelle = Join-Path $PSScriptRoot 'AppDropUpdater.ps1'
+Copy-Item -Force $quelle $skript
 Invoke-Signieren $skript
-$finger = (Get-AuthenticodeSignature $skript).SignerCertificate.Thumbprint
+$signiert = (Get-AuthenticodeSignature $skript).SignerCertificate
+$finger = $signiert.Thumbprint
+# Herausgeber eintragen, denen der Updater auch nach einer Erneuerung des Zertifikats glaubt (eigener Bereich: das Skript hat gleichnamige Parameter)
+$lies = { . $quelle; Get-Herausgeber $args[0] }
+$namen = @(& $lies $signiert)
+if ($Nachfolger) {
+  $n = & $lies (Get-Item "Cert:\CurrentUser\My\$($Nachfolger -replace '\s', '')")
+  if (-not $n) { throw '-Nachfolger ist selbstsigniert, das geht nur mit dem Zertifikat einer öffentlichen Stelle' }
+  $namen += $n
+}
+$namen = @($namen | Where-Object { $_ } | Select-Object -Unique)
+if ($namen) {
+  $text = [IO.File]::ReadAllText($quelle)
+  $leer = '$Herausgeber = @()'
+  if (-not $text.Contains($leer)) { throw "Zeile '$leer' fehlt in AppDropUpdater.ps1" }
+  $liste = ($namen | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ', '
+  [IO.File]::WriteAllText($skript, $text.Replace($leer, "`$Herausgeber = @($liste)"), (New-Object Text.UTF8Encoding $true))
+  Invoke-Signieren $skript
+}
+Write-Host "Herausgeber: $(if ($namen) { $namen -join '; ' } else { 'keiner (selbstsigniert), es zählt nur der Fingerabdruck' })"
 
 # Der Name in der CAB-Datei ist der Schlüssel aus der Tabelle File
 $ddf = Join-Path $Aus 'paket.ddf'

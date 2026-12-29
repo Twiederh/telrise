@@ -20,15 +20,17 @@ ps1 "\$g='C:\\Program Files\\Git\\cmd\\git.exe'
 if (& \$g status --porcelain -- softphone) { 'uncommittete Änderungen unter softphone'; exit 1 }
 & \$g pull -q --ff-only origin main; if (\$LASTEXITCODE) { exit 1 }
 if ((& \$g rev-parse HEAD) -ne '$HASH') { 'Stand ist nicht $HASH'; exit 1 }" "$REPO" || fehler "Repo auf $WIN lässt sich nicht aktualisieren"
+signieren_pruefen softphone\\windows\\signieren.ps1 "$REPO"
 echo "=== $WIN: bauen und signieren (Build $NR)"
 ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\outlook\\build.ps1 ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" "$REPO" || fehler "Bau gescheitert"
 mkdir -p $O
 R="$HEIMP/${REPO//\\//}/softphone/windows/build/outlook"
 scp -q $OPT "$WIN:$R/Telrise-Outlook.msi" $O/Telrise-Outlook-$NR.msi
-scp -q $OPT "$WIN:$R/Telrise-Softphone-Signatur.cer" $O/
+cer_holen "$R" $O
+[ "${UPLOAD:-1}" != 1 ] || text_pruefen NEUES.md NEUES.en.md
 if [ "${UPLOAD:-1}" = 1 ]; then
   { cat NEUES.md; echo; echo "---"; echo; cat NEUES.en.md; } | sed "s/@BUILD@/$NR/g; s/@COMMIT@/${HASH[1,7]}/g" > $O/text.md
-  gh release create "outlook-$NR" $O/Telrise-Outlook-$NR.msi $O/Telrise-Softphone-Signatur.cer --target "$HASH" --prerelease \
+  gh release create "outlook-$NR" $O/Telrise-Outlook-$NR.msi ${CER:+$O/$CER} --target "$HASH" --prerelease \
     --notes-file $O/text.md --title "Telrise-Konferenz für Outlook – Build $NR (Vorabversion)" || fehler "GitHub: Vorabversion outlook-$NR nicht angelegt"
 fi
 echo "=== fertig: softphone/windows/build/outlook/Telrise-Outlook-$NR.msi"

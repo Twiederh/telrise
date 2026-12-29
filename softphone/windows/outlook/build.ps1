@@ -165,7 +165,9 @@ if ($Veroeffentlichen) {
   $teile = foreach ($d in 'NEUES.md', 'NEUES.en.md') { [IO.File]::ReadAllText((Join-Path $PSScriptRoot $d)).Trim() }
   [IO.File]::WriteAllText($text, ($teile -join "`n`n---`n`n").Replace('@BUILD@', "$Build").Replace('@COMMIT@', $hash.Substring(0, 7)))
   Push-Location $PSScriptRoot
-  gh release create "outlook-$Build" $paket (Join-Path $Aus 'Telrise-Softphone-Signatur.cer') --target $hash --prerelease --notes-file $text `
+  # die .cer-Datei gibt es nur bei einem selbstsignierten Zertifikat (signieren.ps1)
+  $dateien = @($paket) + @(Get-Item (Join-Path $Aus 'Telrise-Softphone-Signatur.cer') -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+  gh release create "outlook-$Build" @dateien --target $hash --prerelease --notes-file $text `
     --title "Telrise-Konferenz für Outlook – Build $Build (Vorabversion)"
   $rc = $LASTEXITCODE
   Pop-Location

@@ -1,0 +1,1 @@
+**Signature:** EXE and MSI are signed with a certificate from a public certificate authority and time-stamped. Importing a certificate is no longer necessary. At first, SmartScreen may still warn until enough PCs have downloaded the app ("More info" → "Run anyway").
