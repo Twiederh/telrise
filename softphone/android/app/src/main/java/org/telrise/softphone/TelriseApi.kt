@@ -13,12 +13,18 @@ object TelriseApi {
     class Result(val ok: Boolean, val json: JSONObject?, val error: String)
 
     /** Einstellungen für die App: Gateway, Konto, Passwort des Mobilgeräts. */
-    fun info(s: Settings): Result {
+    fun info(s: Settings): Result = get(s, infoPfad(s))
+
+    /** Antwortet telrise unter dieser https-Adresse diesem Gerät? Nur dort gefragt, ohne Ausweichweg über das Gateway. */
+    fun antwortet(s: Settings, adresse: String): Boolean = adresse.startsWith("https://", ignoreCase = true) &&
+        request(s, "GET", infoPfad(s), null, 10_000, nur = adresse.trimEnd('/')).ok
+
+    private fun infoPfad(s: Settings): String {
         val query = "ext=" + enc(s.extension) +
             (if (s.deviceLabel.isNotEmpty()) "&device=" + enc(s.deviceLabel) else "") +
             "&tls=1" + // TLS zum Gateway; auch von unterwegs ohne VPN
             "&follow=1" // Nummer in telrise geändert: die des Geräts übernehmen
-        return get(s, "/client/v1/info?$query")
+        return "/client/v1/info?$query"
     }
 
     /** FCM-Token an telrise: dorthin gehen die Mitteilungen „gehalten → übernehmen“. */
@@ -151,9 +157,9 @@ object TelriseApi {
         request(s, "POST", path, body, 10_000)
 
     private fun request(s: Settings, method: String, path: String, body: JSONObject?, readTimeout: Int,
-                        ziel: File? = null): Result {
+                        ziel: File? = null, nur: String? = null): Result {
         if (baseUrl(s).isEmpty()) return Result(false, null, L("telrise-Adresse fehlt"))
-        val wege = try { wege(s) } catch (e: Exception) { return Result(false, null, L("telrise-Adresse ungültig")) }
+        val wege = if (nur != null) listOf(nur) else try { wege(s) } catch (e: Exception) { return Result(false, null, L("telrise-Adresse ungültig")) }
         // telrise prüft bei jeder Anfrage, dass die Nummer zu diesem Gerät gehört: Gerätename immer mitschicken
         val geraet = s.deviceLabel
         val pfad = if (geraet.isEmpty() || !path.startsWith("/client/v1/") || path.contains("?device=") || path.contains("&device=")) path

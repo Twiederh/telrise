@@ -171,6 +171,18 @@ check(link_url("http://telefon.example.com:8080") == "https://telrise.example.co
 os.environ["TELRISE_PUBLIC_URL"] = "http://telrise.example.com:8080"
 check(link_url("http://telefon.example.com:8080") == "http://192.168.10.110:8080", "auch TELRISE_PUBLIC_URL mit http: IP")
 del os.environ["TELRISE_PUBLIC_URL"]
+import servername
+_zeigt, _alt = servername.zeigt_hierher, {k: os.environ.get(k) for k in ("SIP_GW_NAME", "TRAEFIK_IP")}
+os.environ.update(SIP_GW_NAME="telefon.example.com", TRAEFIK_IP="10.0.0.14")
+servername.zeigt_hierher = lambda name, ip: True
+check(link_url("http://192.168.10.110:8080") == "https://telefon.example.com", "mit Zertifikat: https auch beim Aufruf über die IP")
+servername.zeigt_hierher = lambda name, ip: False
+check(link_url("http://192.168.10.110:8080") == "http://192.168.10.110:8080", "Name im eigenen Netz nicht auflösbar: IP bleibt")
+servername.zeigt_hierher = _zeigt
+for _k, _v in _alt.items():
+    os.environ.pop(_k)
+    if _v is not None:
+        os.environ[_k] = _v
 check(c.post(G + "/LABa/number", json={"dn": "22"}).get_json()["number"] == "22", "Nummer ändern")
 c.post(G + "/LABa/number", json={"dn": "21"})
 pw = Path(d + "/push/flexisip-passwd").read_text()

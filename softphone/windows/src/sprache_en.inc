@@ -322,6 +322,7 @@
 { "Beenden: Abos beendet", "Quitting: subscriptions ended" },
 { "Beenden: abgemeldet", "Quitting: deregistered" },
 { "Beendet", "Quit" },
+{ "telrise-Adresse umgestellt auf {0}", "telrise address changed to {0}" },
 { "telrise: Einstellungen übernommen, Gateway {0}:{1} {2}", "telrise: settings applied, gateway {0}:{1} {2}" },
 { "Konto wird neu angemeldet – alte Anmeldung wird zuerst beendet", "Registering the account again – ending the old registration first" },
 { "Konto-Fehler: {0}", "Account error: {0}" },

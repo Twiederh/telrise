@@ -269,6 +269,14 @@ object SipCore {
             val r = TelriseApi.info(s)
             if (r.ok && r.json != null) {
                 applyInfo(s, r.json)
+                // Noch mit http://<IP> eingerichtet: auf die https-Adresse der Anlage umstellen, sobald sie antwortet
+                val alt = s.telriseUrl
+                val neu = r.json.optString("web")
+                if (neu.isNotEmpty() && alt.startsWith("http://", ignoreCase = true) && TelriseApi.antwortet(s, neu) &&
+                    s.telriseUrl == alt) {
+                    s.telriseUrl = neu
+                    post(L("telrise-Adresse umgestellt auf {0}", neu))
+                }
                 s.provisioningStatus = if (s.password.isEmpty())
                     N("Gerät in telrise nicht als Mobilgerät angelegt (Tab Softphone → Mobilgeräte)")
                 else N("Von telrise übernommen")

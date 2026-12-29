@@ -1,5 +1,5 @@
 {
- "stand": "d6f8c3f6",
+ "stand": "45f7b751",
  "einreichungen": [
   {
    "app": {
@@ -1059,5 +1059,10 @@
    "teile": []
   }
  ],
- "seither": []
+ "seither": [
+  {
+   "de": "Apps, die noch mit http:// und der IP-Adresse des Servers eingerichtet sind, stellen sich selbst auf die https-Adresse der Anlage um, sobald sie dort Antwort bekommen. Einrichtungs-Links nennen mit einem Zertifikat gleich die https-Adresse, wenn der Name im eigenen Netz zum Server führt. Das braucht diesen Stand der Anlage und die nächsten Builds der Apps.",
+   "en": "Apps that are still set up with http:// and the IP address of the server switch to the https address of the phone system by themselves as soon as it answers there. With a certificate, setup links use the https address right away if the name leads to the server in your own network. This requires this version of the phone system and the next builds of the apps."
+  }
+ ]
 }

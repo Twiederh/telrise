@@ -262,6 +262,7 @@
  "telrise-Adresse": "Telrise address",
  "telrise-Adresse fehlt": "Telrise address is missing",
  "telrise-Adresse ungültig": "Telrise address is invalid",
+ "telrise-Adresse umgestellt auf {0}": "telrise address changed to {0}",
  "telrise: Einstellungen übernommen, Gateway {0}:{1} {2}": "telrise: settings applied, gateway {0}:{1} {2}",
  "telrise: Nummer geändert {0} → {1}": "telrise: number changed {0} → {1}",
  "telrise: Push-Token gemeldet": "telrise: push token reported",

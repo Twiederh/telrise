@@ -34,6 +34,29 @@ for feld, art in FEST.items():
     check(isinstance(j.get(feld), art), f"Feld {feld} ist da ({art.__name__})")
 check(j["device_name"] == "MOBEins" and j["auth"] == {} and j["cme_ip"] == "", "Namen von früher: Gerät, leere Zugangsdaten der CME")
 check(set(j["mobile_auth"]) == {"username", "password"} and j["mobile_auth"]["password"] == "pw-eins-0000", "Zugang des Geräts")
+# Adresse der Anlage für Apps, die noch mit http://<IP> eingerichtet sind
+def web(**umgebung):
+    alt = {k: os.environ.pop(k, None) for k in ("TELRISE_PUBLIC_URL", "SIP_GW_NAME", "TRAEFIK_IP")}
+    os.environ.update(umgebung)
+    try:
+        return c.get("/client/v1/info?ext=21&device=MOBEins",
+                     headers={"Authorization": f"Bearer {tok}", "X-Telrise-Geheim": G}).get_json()["web"]
+    finally:
+        for k, v in alt.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+NAME = {"SIP_GW_NAME": "telefon.example.com"}
+check(web() == "" and web(TELRISE_PUBLIC_URL="http://192.168.10.10:8080") == "", "ohne https: keine Adresse zum Umstellen")
+check(web(TELRISE_PUBLIC_URL="https://telrise.example.com/", **NAME) == "https://telrise.example.com", "öffentliche Adresse gilt zuerst")
+check(web(TRAEFIK_IP="10.0.0.14", **NAME) == "https://telefon.example.com", "sonst der Name aus dem Zertifikat")
+check(web(**NAME) == "", "ohne Traefik liefert dort niemand HTTPS")
+from types import SimpleNamespace as _S
+_red = app.config.get("REDUNDANZ")
+app.config["REDUNDANZ"] = _S(server=lambda: [
+    {"host": f"192.168.10.{n}", "gw": "", "port": 5062, "domain": "x", "public_url": "", "web": f"https://telefon{n}.example.com"} for n in (1, 2)])
+check(web(TELRISE_PUBLIC_URL="https://telefon2.example.com") == "https://telefon1.example.com", "zwei Server: immer der Hauptserver")
+app.config["REDUNDANZ"] = _red
 DATEI = os.path.join(os.path.dirname(__file__), "daten", "client-info-felder.txt")
 if os.environ.get("FELDER_SCHREIBEN") == "1":
     open(DATEI, "w").write("\n".join(sorted(j)) + "\n")

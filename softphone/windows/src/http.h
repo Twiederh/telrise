@@ -37,6 +37,8 @@ HttpResult Klingelton();                            // WAV des in Telrise gewäh
 HttpResult Put(const std::string &path, const std::string &jsonBody, int timeoutMs = 6000);
 
 HttpResult Info();                                  // Einstellungen für die App
+// Antwortet telrise unter dieser https-Adresse diesem Gerät? Nur dort gefragt, ohne Ausweichweg über das Gateway
+bool Antwortet(const std::string &adresse);
 // Long-Poll (gehalten, Lobby, ...). Mit withPraesenz endet das Warten auch bei Änderungen der Besetztanzeige
 // (Parameter praesenz = zuletzt bekannter Stand, -1 = unbekannt); ohne bleibt die Anfrage wie früher.
 HttpResult Events(long long since, int wait, bool withPraesenz = false, long long praesenzStand = -1);

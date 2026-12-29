@@ -319,16 +319,28 @@ HttpResult Put(const std::string &path, const std::string &jsonBody, int timeout
 	return Request(path, L"PUT", jsonBody, timeoutMs);
 }
 
-HttpResult Info()
+static std::vector<std::pair<std::string, std::string>> InfoQuery(const Settings &st)
 {
-	Settings st = SettingsCopy();
 	std::vector<std::pair<std::string, std::string>> q = { { "ext", st.extensionNumber } };
 	if (!st.deviceLabel.empty())
 		q.push_back({ "device", st.deviceLabel });
 	if (!st.deviceLabel.empty())
 		q.push_back({ "follow", "1" });   // Nummer in telrise geändert: übernehmen
 	q.push_back({ "tls", "1" });   // TLS zum Gateway (Kamailio), auch von unterwegs ohne VPN
-	return Get("/client/v1/info", q);
+	return q;
+}
+
+HttpResult Info() { return Get("/client/v1/info", InfoQuery(SettingsCopy())); }
+
+bool Antwortet(const std::string &adresse)
+{
+	if (_strnicmp(adresse.c_str(), "https://", 8) != 0)
+		return false;
+	Settings st = SettingsCopy();
+	st.telriseURL = adresse;
+	DWORD e = 0;
+	HttpResult r = Send(st, BaseURL(st) + "/client/v1/info" + Query(InfoQuery(st)), L"GET", "", 6000, &e, 4 * 1024 * 1024);
+	return !e && r.ok() && r.json["ok"].truthy();
 }
 
 HttpResult Events(long long since, int wait, bool withPraesenz, long long praesenzStand)

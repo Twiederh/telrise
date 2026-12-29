@@ -265,13 +265,26 @@ void Sip::Provision(bool thenApply)
 	}
 	provisioning_ = true;
 	RunInBackground([thenApply] {
+		std::string alt = SettingsCopy().telriseURL;
 		HttpResult r = ClientAPI::Info();
-		RunOnMain([r, thenApply] {
+		// Noch mit http://<IP> eingerichtet: auf die https-Adresse der Anlage umstellen, sobald sie antwortet
+		std::string neu = r.ok() && _strnicmp(alt.c_str(), "http://", 7) == 0 ? r.json["web"].s() : "";
+		if (!neu.empty() && !ClientAPI::Antwortet(neu))
+			neu.clear();
+		RunOnMain([r, thenApply, alt, neu] {
 			Sip &sip = g_sip;
 			sip.provisioning_ = false;
 			bool changed = false;
 			if (r.ok()) {
 				changed = g_settings.apply(r.json);
+				if (!neu.empty() && g_settings.telriseURL == alt) {
+					{
+						std::lock_guard<std::mutex> l(g_settingsLock);
+						g_settings.telriseURL = neu;
+						g_settings.save();
+					}
+					Log(TF("telrise-Adresse umgestellt auf {0}", { neu }));
+				}
 				KlingeltonAbgleichen(r.json["klingelton"]["id"].s(), r.json["klingelton"]["name"].s());
 				ChatAnAus(r.json["chat"].truthy());   // fehlt das Feld (älteres telrise): aus
 				std::string st = TF("Von telrise übernommen ({0})", { NowText().substr(11, 5) });

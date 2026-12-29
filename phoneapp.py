@@ -44,6 +44,7 @@ import jabber
 from jabber_sso import token as jabber_token
 from cisco_geraete import zusatzleitungen
 import acme
+import servername
 from db import open_db
 
 BASE = Path(__file__).resolve().parent
@@ -591,8 +592,27 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         m["configured"] = fcm_path.exists() and bool(m.get("project_id"))
         return m
 
+    def web_adresse() -> str:
+        """https-Adresse dieser Anlage für die Apps, bei zwei Servern die des Hauptservers; leer = keine. Eine App, die noch
+        mit http://<IP> eingerichtet ist, stellt sich darauf um, sobald sie dort Antwort bekommt."""
+        red = app.config.get("REDUNDANZ")
+        server = red.server() if red else []
+        if server:
+            url = str(server[0].get("web") or "")
+        else:
+            url = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
+            name = os.environ.get("SIP_GW_NAME", "").strip().lower()
+            if not url.startswith("https://") and name and acme.http_moeglich():      # Traefik liefert dort HTTPS
+                url = f"https://{name}"
+        return url if url.startswith("https://") else ""
+
     def server_url() -> str:
-        url = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/") or request.host_url.rstrip("/")
+        url = os.environ.get("TELRISE_PUBLIC_URL", "").strip().rstrip("/")
+        name = os.environ.get("SIP_GW_NAME", "").strip().lower()
+        # Mit Zertifikat nie http in den Link, auch wenn die Oberfläche gerade über die IP-Adresse offen ist
+        if not url.startswith("https://") and name and acme.http_moeglich() and servername.zeigt_hierher(name, host_ip):
+            url = f"https://{name}"
+        url = url or request.host_url.rstrip("/")
         # Ohne Zertifikat (nur ohne CME): iOS und macOS lassen http nur zu IP-Adressen, .local und Namen ohne Punkt zu
         # (NSAllowsLocalNetworking). Ein Link mit http://telefon.example.com:8080 scheitert dort schon vor dem Abruf.
         u = urlsplit(url)
@@ -1301,7 +1321,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         r = rec()
         # cme_host, cme_ip und auth sind Felder aus der Zeit vor einer CME: ausgelieferte Apps erwarten sie
         return jsonify(ok=True, ext=ext, device_name=name if mob else (DEVICE_PREFIX + ext.lstrip("+")).upper(),
-                       version=VERSION,
+                       version=VERSION, web=web_adresse(),
                        number=mob.get("number", "") if mob else "",
                        cme_host=os.environ.get("SIP_DOMAIN", "").strip(),
                        cme_ip="",

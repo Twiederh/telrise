@@ -8000,6 +8000,22 @@
           }
         }
       }
+    },
+    "telrise-Adresse umgestellt auf %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "telrise-Adresse umgestellt auf %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "telrise address changed to %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

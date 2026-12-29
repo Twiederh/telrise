@@ -62,6 +62,8 @@ enum ClientAPI {
         var admin: Bool?
         /// Nur mit gekoppeltem zweiten Server
         var server: [Server]?
+        /// https-Adresse von telrise (leer: keine, fehlt bei älteren Servern)
+        var web: String?
 
         enum CodingKeys: String, CodingKey {
             case ext, number, gateway, localpush, voicemail, recording, auth, deskphone
@@ -71,7 +73,7 @@ enum ClientAPI {
             case cmeHost = "cme_host"
             case pushKey = "push_key"
             case pushKeyID = "push_key_id"
-            case chat, server, konferenz, klingelton, admin
+            case chat, server, konferenz, klingelton, admin, web
         }
     }
 
@@ -229,6 +231,23 @@ enum ClientAPI {
         q["instance"] = SIPManager.sipInstanceUUID   // ordnet den Push-Schlüssel diesem Gerät zu (+sip.instance)
         #endif
         return try await load(try request("/client/v1/info", query: q), as: Info.self)
+    }
+
+    /// Antwortet telrise unter dieser https-Adresse diesem Gerät? Nur dort gefragt, ohne Ausweichweg über das Gateway.
+    static func antwortet(_ adresse: String, ext: String, device: String) async -> Bool {
+        guard let ziel = URLComponents(string: adresse), ziel.scheme?.lowercased() == "https", !(ziel.host ?? "").isEmpty,
+              var req = try? request("/client/v1/info", query: ["ext": ext, "device": device, "follow": "1", "tls": "1"]),
+              let query = req.url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) })?.percentEncodedQuery
+        else { return false }
+        var c = ziel
+        while c.path.hasSuffix("/") { c.path.removeLast() }
+        c.path += "/client/v1/info"
+        c.percentEncodedQuery = query
+        guard let url = c.url else { return false }
+        req.url = url
+        guard let (data, resp) = try? await session.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200,
+              resp.url?.scheme?.lowercased() == "https" else { return false }
+        return (try? JSONDecoder().decode(Info.self, from: data)) != nil
     }
 
     /// Tischtelefone der Nummer samt Zugang (Telefonsteuerung)
@@ -517,6 +536,14 @@ enum Provisioning {
                 #if os(iOS)
                 LocalPushController.shared.apply()
                 #endif
+                // Noch mit http://<IP> eingerichtet: auf die https-Adresse der Anlage umstellen, sobald sie antwortet
+                if let neu = info.web, neu != quelle, quelle.lowercased().hasPrefix("http://"),
+                   await ClientAPI.antwortet(neu, ext: s.extensionNumber, device: s.deviceLabel),
+                   !nochmal, s.telriseURL == quelle {
+                    UserDefaults.standard.set(neu, forKey: quelleKey)      // derselbe Server, die Zugangsdaten bleiben
+                    s.telriseURL = neu
+                    SIPManager.shared.log(L("telrise-Adresse umgestellt auf \(neu)"))
+                }
             } catch {
                 if nochmal { return }
                 s.provisioningStatus = text(error)
