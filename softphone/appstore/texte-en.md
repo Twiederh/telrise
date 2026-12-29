@@ -31,7 +31,12 @@ The app needs access to a Telrise phone system. Your administrator sets up the d
 
 Telrise is a private open source project. Learn more at telrise.de.
 
-## What's New (Version 1.3.0)
+## What's New (Version 1.4.0)
+• Better security: the app identifies itself with its device and also signs in to the second server over an encrypted connection.
+• The app asks before dialing a number from a link.
+• Bug fixes and small improvements.
+
+### Version 1.3.0
 • Bug fixes and small improvements.
 
 ### Version 1.2.1

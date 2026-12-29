@@ -36,7 +36,12 @@ Die App braucht einen Zugang zu einer Telefonanlage Telrise. Ihr Administrator r
 
 Telrise ist ein privates Open-Source-Projekt. Mehr unter telrise.de.
 
-## Neuerungen (Version 1.3.0)
+## Neuerungen (Version 1.4.0)
+• Mehr Sicherheit: Die App weist sich mit ihrem Gerät aus und meldet sich auch am zweiten Server verschlüsselt an.
+• Vor dem Wählen einer Nummer aus einem Link fragt die App nach.
+• Fehlerbehebungen und Verbesserungen im Detail.
+
+### Version 1.3.0
 • Fehlerbehebungen und Verbesserungen im Detail.
 
 ### Version 1.2.1
