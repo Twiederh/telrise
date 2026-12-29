@@ -52,6 +52,8 @@ RUN ldconfig && asterisk -V \
 # Originale: https://web.archive.org/web/20210522092455id_/https://www.asterisksounds.org/sites/asterisksounds.org/files/sounds/de/download/
 #   asterisk-sounds-core-de-2.11.19.zip   sha256 cbdef15430478270ff67f0f18ca7123630975df8953be3d650531bc90a5a14b6
 #   asterisk-sounds-extra-de-2.11.19.zip  sha256 2a416b1d8d1b661d1aab29b020280f181b880909a06c30769612e96423f39aa7
+# Erst leeren: COPY legt nur dazu, die uebersteuerten gsm aus asterisk-prompt-de blieben sonst neben den guten Dateien liegen
+RUN rm -rf /usr/share/asterisk/sounds/de
 COPY --from=ansagen-de /usr/share/asterisk/sounds/de/ /usr/share/asterisk/sounds/de/
 
 # Voicemail-Ansagen je waehlbarer Stimme (de_<stimme>, en_<stimme>, tools/ansagen_erzeugen.py); was fehlt, kommt aus de bzw. en
