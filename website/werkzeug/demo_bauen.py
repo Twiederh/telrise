@@ -405,9 +405,9 @@ KOPF = """<link rel="stylesheet" href="../demo.css">
 
 
 def seite(name: str, ziel: str, titel: str) -> None:
-    # wie anlage_asterisk.index() und portal.user_page(): Kopf aus index.html, Rumpf aus der eigenen Datei
+    # wie anlage_asterisk.index() und portal.user_page(): Kopf aus kopf.html, Rumpf aus der eigenen Datei
     rumpf = {"verwaltung": "anlage", "benutzer": "user"}[name]
-    html = pfade((REPO / "static" / "index.html").read_text().split("</head>", 1)[0] + "</head>\n"
+    html = pfade((REPO / "static" / "kopf.html").read_text().split("</head>", 1)[0] + "</head>\n"
                  + (REPO / "static" / f"{rumpf}.html").read_text())
     html = re.sub(r"<title>[^<]*</title>", f"<title>{titel}</title>", html)
     html = html.replace('href="/"', 'href="../verwaltung/"')

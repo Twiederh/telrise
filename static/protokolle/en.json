@@ -748,5 +748,8 @@
 "Agent: verworfen.json nicht geschrieben: {0}": "Agent: verworfen.json not written: {0}",
 "Plugin {0} läuft": "Plugin {0} is running",
 "Plugin {0} ausgeschaltet": "Plugin {0} turned off",
-"Plugin {0}: Fehler ({1})": "Plugin {0}: error ({1})"
+"Plugin {0}: Fehler ({1})": "Plugin {0}: error ({1})",
+"Softphone: Gerätebindung: {0}": "Softphone: device binding: {0}",
+"Standort-Proxy: Abruf für Standort {0} nicht durch den Tunnel, abgelehnt ({1})": "Site proxy: fetch for site {0} not through the tunnel, rejected ({1})",
+"kamailio: Geheimnis für JSON-RPC ist da oder geändert - Neustart": "kamailio: secret for JSON-RPC is present or changed - restart"
 }
