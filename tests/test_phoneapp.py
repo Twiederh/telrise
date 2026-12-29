@@ -20,7 +20,8 @@ pa = app.config.get("RECORDING")
 check(pa and "active" in pa, "Aufzeichnung stellt active/set bereit")
 j = c.get("/api/phoneapp").get_json()
 check(j["ok"] and j["token"] and j["gateway_host"] == "sip.example.com", f"Status {j.get('gateway_host')}")
-tok = j["token"]
+check(j["token"].startswith("•"), "App-Schlüssel in der Statusantwort nur verdeckt")
+tok = c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]
 check(c.get("/client/v1/info?ext=21").status_code == 401, "Client ohne Schlüssel -> 401")
 check(c.get("/client/v1/info?ext=21", headers={"Authorization": "Bearer falsch"}).status_code == 401, "falscher Schlüssel -> 401")
 H = {"Authorization": f"Bearer {tok}"}
@@ -31,7 +32,7 @@ check(c.get("/client/v1/info?ext=abc", headers=H).status_code == 400, "ungültig
 # Authentication URL der Tischtelefone
 check(j["exec_password"].startswith("•") and j["secret"].startswith("•") and i["localpush"]["secret"] not in str(j), "Karte zeigt Geheimnisse nur verdeckt")
 g = c.post("/api/phoneapp/geheimnisse", json={}).get_json()
-check(g["ok"] and g["token"] == j["token"] and g["secret"] == i["localpush"]["secret"], "Klartext nur auf Anforderung")
+check(g["ok"] and g["token"] == tok and g["secret"] == i["localpush"]["secret"], "Klartext nur auf Anforderung")
 pw = g["exec_password"]
 check(j["exec_user"] == "telrise" and len(pw) == 15 and pw.isalnum(), "Steuerungs-Zugang erzeugt")
 check(i["deskphone"]["password"] == pw, "App bekommt den Steuerungs-Zugang")
@@ -70,7 +71,7 @@ r = c.post("/api/phoneapp/settings", json={"gateway_host": "sip gw", "gateway_po
 r = c.post("/api/phoneapp/settings", json={"gateway_host": "192.168.10.110", "gateway_port": 5062, "localpush_port": 5072, "ssids": "A, B"})
 check(r.get_json()["ok"], "Einstellungen gespeichert")
 # Aufzeichnung: laufende Gespräche kommen von Asterisk (aufnahme.py, eigener Test test_aufnahme), hier nur die Schnittstelle
-tok = c.get("/api/phoneapp").get_json()["token"]; H = {"Authorization": f"Bearer {tok}"}
+tok = c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]; H = {"Authorization": f"Bearer {tok}"}
 os.makedirs(d+"/rec", exist_ok=True)
 calls = c.get("/client/v1/calls?ext=21", headers=H).get_json()
 check(calls["ok"] and calls["calls"] == [], "kein laufendes Gespräch")
@@ -216,7 +217,7 @@ sent_mails = []
 app.config["PHONEAPP_ONBOARDING_MAIL"] = lambda to, name, number, link, png: sent_mails.append((to, name, link))
 ob = c.post("/api/phoneapp/mobiles/mobiphone/onboarding", json={}).get_json()
 q = parse_qs(urlparse(ob["link"]).query)
-check(ob["ok"] and ob["link"].startswith("telrise://setup?") and q["key"] == [c.get("/api/phoneapp").get_json()["token"]]
+check(ob["ok"] and ob["link"].startswith("telrise://setup?") and q["key"] == [c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]]
       and q["ext"] == ["+4930274191283"] and q["device"] == ["MOBIphone"] and q["url"][0].startswith("http"),
       "Einrichtungs-Link mit Schlüssel, Nummer und Gerätename")
 try:

@@ -545,7 +545,7 @@ def einrichten() -> list[tuple[str, str, str]]:
                                                    **({"abgehend": EIGENE_NR} if EXTERN else {})})
         ruf("POST", "/api/phoneapp/mobiles", {"name": f"LAST{nr}", "dn": nr, "art": "app" if i < APPS else "telefon"})
         if i < APPS:
-            SCHLUESSEL[0] = SCHLUESSEL[0] or ruf("GET", "/api/phoneapp")["token"]
+            SCHLUESSEL[0] = SCHLUESSEL[0] or ruf("POST", "/api/phoneapp/geheimnisse", {})["token"]
             pw = client(f"/client/v1/info?ext={nr}&device=LAST{nr}")["mobile_auth"]["password"]
         else:
             pw = ruf("GET", f"/api/phoneapp/mobiles/LAST{nr}/zugang")["password"]

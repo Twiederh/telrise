@@ -98,7 +98,7 @@ def einrichten() -> tuple[str, dict[str, tuple[str, str]]]:
             if name not in haben:
                 ruf("POST", "/api/phoneapp/mobiles", {"name": name, "dn": nr, "art": "app"})
         geraete.update(RAND_GERAETE)
-    key = ruf("GET", "/api/phoneapp")["token"]
+    key = ruf("POST", "/api/phoneapp/geheimnisse", {})["token"]
     kennwort = {}
     for name, nr in geraete.items():
         i = ruf("GET", f"/client/v1/info?ext={nr}&device={name}", schluessel=key)

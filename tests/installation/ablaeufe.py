@@ -835,7 +835,7 @@ def i13(web, eigen, schluessel):
     schritt("I13", f"Ports von außen über die Zentrale: {ports['detail']}")
 
     # Push-Schlüssel der App: nur über TLS (Traefik, https) und mit Instanz
-    s, d = web.ruf("GET", "/api/phoneapp")
+    s, d = web.ruf("POST", "/api/phoneapp/geheimnisse", {})
     pruefe(s == 200 and d.get("token"), "I13", f"App-Schlüssel: {s}")
     app_schluessel = d["token"]
     instanz = str(uuid.uuid4())
@@ -1302,7 +1302,7 @@ def i17(web, eigen):
     geraete = {}
     s, d = web.ruf("POST", "/api/phoneapp/mobiles", {"name": RAND_APP[0], "dn": RAND_APP[1], "art": "app"})
     pruefe(s == 200, "I17", f"App {RAND_APP[0]} anlegen: {s} {d}")
-    s, d = web.ruf("GET", "/api/phoneapp")
+    s, d = web.ruf("POST", "/api/phoneapp/geheimnisse", {})
     pruefe(s == 200 and d.get("token"), "I17", f"App-Schlüssel: {s}")
     app_schluessel = d["token"]
     r = urllib.request.Request(f"{web.basis}/client/v1/info?ext={RAND_APP[1]}&device={RAND_APP[0]}",

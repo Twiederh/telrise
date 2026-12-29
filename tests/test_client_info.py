@@ -21,7 +21,7 @@ def check(cond, msg):
 
 
 db = open_db(Path(tempfile.gettempdir() + "/telrise-demo-anlage"))
-tok = c.get("/api/phoneapp").get_json()["token"]
+tok = c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]
 G = "a" * 43
 db.put("telrise-phoneapp-mobile", {"MOBEins": {"number": "21", "password": "pw-eins-0000",
                                                "geheim": hashlib.sha256(G.encode()).hexdigest()}})

@@ -81,7 +81,7 @@ info = lambda: c.get("/client/v1/info?ext=21", headers=H).get_json()["voicemail"
 for nr in ("21", "22", "23"):
     put(f"/api/anlage/anschluss/{nr}", neu=True, name=f"Platz {nr}", standort=1)
 put("/api/anlage/gruppe/30", neu=True, name="Alle", mitglieder=["21", "23"], sekunden=20)
-H = {"Authorization": "Bearer " + c.get("/api/phoneapp").get_json()["token"]}
+H = {"Authorization": "Bearer " + c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]}
 # Die Apps holen ihre Einstellungen nur beim Start: Die Nummer für den Knopf „Voicemail“ muss es also auch schon geben,
 # bevor ein Postfach angelegt ist. Sonst schickt die App „besetzt“, und die übrigen Geräte klingeln weiter.
 check(info() == "*98", "ohne Postfach schon *98")

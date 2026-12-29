@@ -308,6 +308,13 @@ request_route {
 	route(AST_CONTACT);
 	route(WITHINDLG);
 
+	# Nachrichtenanzeige (message-summary) schickt nur Asterisk an die Telefone. Als neue Anfrage von Geräten, Leitungen und draußen
+	# geht sie nie zu Asterisk (Fehler in dessen Auswertung, das Paket aus Ubuntu bekommt keine Korrekturen): 200, fertig.
+	if (is_method("NOTIFY") && $(hdr(Event){s.tolower}) =~ "message-summary" && $si != "${CME_IP}") {
+		sl_send_reply("200", "OK");
+		exit;
+	}
+
 	if (is_method("CANCEL")) {
 		if (t_check_trans()) {
 			if ($si == "${CME_IP}" || $sht(pvon=>$ci) == $si) {
@@ -1517,6 +1524,11 @@ route[VON_LEITUNG] {
 		route(RELAY);
 	}
 	# Prüfung des Anbieters (OPTIONS ohne Benutzer): nur von bekannten Adressen, Asterisk bleibt außen vor
+	# Nachrichtenanzeige des Anbieters (seine eigene Sprachbox) als neue Anfrage: nie zu Asterisk, siehe request_route
+	if (is_method("NOTIFY") && !has_totag() && $(hdr(Event){s.tolower}) =~ "message-summary") {
+		sl_send_reply("200", "OK");
+		exit;
+	}
 	if (is_method("OPTIONS") && ($rU == $null || $rU == "")) {
 		if ($sht(lip=>ip=$si) != $null || $sht(lr=>a=$si) != $null) {
 			sl_send_reply("200", "OK");

@@ -23,7 +23,7 @@ OUTBOX = DATA / "outbox"
 NUMMERN = [{"number": "21", "name": "Thomas"}, {"number": "22", "name": "Bert"}, {"number": "23", "name": "Cora"},
            {"number": "29", "name": "Tisch"}]
 app.config["ANLAGE"].numbers = lambda: list(NUMMERN)
-tok = c.get("/api/phoneapp").get_json()["token"]
+tok = c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]
 H = {"Authorization": f"Bearer {tok}"}
 K = app.config["CHAT"]
 PZ = app.config["PRAESENZ"]

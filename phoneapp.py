@@ -657,8 +657,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         return jsonify(ok=True, zentrale=zentrale, relay=relay_status(), fcm=fm, apns={
             "configured": m["configured"], "key_id": m.get("key_id", ""), "team_id": m.get("team_id", "") or team_default,
             "env": m.get("env", "auto"), "uploaded": m.get("uploaded", "")},
-            # token bleibt hier im Klartext (Tests und Testanlagen lesen ihn so); die übrigen nur über /geheimnisse
-            token=s["token"], secret=maske(lp_secret()), url=server_url(), bundle_id=bundle_id,
+            # Geheimnisse hier nur verdeckt, im Klartext allein über /geheimnisse
+            token=maske(s["token"]), secret=maske(lp_secret()), url=server_url(), bundle_id=bundle_id,
             gateway_host=s["gateway_host"], gateway_port=s["gateway_port"], localpush_port=s["localpush_port"],
             ssids=s.get("ssids", ""), sip_domains=s.get("sip_domains", []), aufnahme=s.get("aufnahme", True) is not False,
             geraetepruefung=pruef_modus(),

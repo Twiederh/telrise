@@ -36,6 +36,14 @@ enum URLRouter {
                 SIPManager.shared.log(L("Link mit Steuercode nicht gewählt"))
                 return
             }
+            // Erst nachfragen: Ein Link (Webseite, Mail, andere App) soll nicht von selbst wählen
+            NSApp.activate(ignoringOtherApps: true)
+            let frage = NSAlert()
+            frage.messageText = L("Nummer aus einem Link anrufen?")
+            frage.informativeText = number
+            frage.addButton(withTitle: L("Anrufen"))
+            frage.addButton(withTitle: L("Abbrechen"))
+            guard frage.runModal() == .alertFirstButtonReturn else { return }
             SIPManager.shared.nachwahl = nachwahl.isEmpty ? nil : (number, nachwahl)
             dial(number)
         case "xmpp":

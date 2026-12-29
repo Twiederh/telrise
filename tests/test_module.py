@@ -227,7 +227,7 @@ check(schalten("telefonbuch", True)[0] == 200, "Telefonbuch wieder an")
 
 # --- Chat: kein Einfluss auf den Wählplan, Schalter in /client/v1/info ---
 vorher_ext = ext.read_bytes()
-H_APP = {"Authorization": "Bearer " + c.get("/api/phoneapp").get_json()["token"]}
+H_APP = {"Authorization": "Bearer " + c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]}
 check(c.get("/client/v1/info?ext=21", headers=H_APP).get_json()["chat"] is True, "Chat an: info chat true")
 check(schalten("chat", False)[0] == 200 and ext.read_bytes() == vorher_ext, "Chat aus: Wählplan gleich")
 check(c.get("/client/v1/info?ext=21", headers=H_APP).get_json()["chat"] is False, "Chat aus: info chat false")

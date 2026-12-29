@@ -869,6 +869,14 @@
   {
    "de": "Der Betrieb vor einer Cisco-CME-Anlage ist entfernt. Telrise läuft nur noch als eigene Anlage; Cisco-Telefone bleiben wie bisher unterstützt.",
    "en": "Operation in front of a Cisco CME system has been removed. Telrise now runs only as its own system; Cisco phones remain supported as before."
+  },
+  {
+   "de": "Apps für iPhone, iPad und Mac fragen nach, bevor sie eine Nummer aus einem Link (tel:, sip:) wählen.",
+   "en": "The apps for iPhone, iPad and Mac ask before dialling a number from a link (tel:, sip:)."
+  },
+  {
+   "de": "Der App-Schlüssel steht in der Weboberfläche nur noch verdeckt und erscheint erst mit „Anzeigen“. Der Proxy vor der Anlage bremst wiederholte Fehlanmeldungen wie die Anlage selbst.",
+   "en": "The app key is now masked in the web interface and only appears after “Show”. The proxy in front of the system throttles repeated failed sign-ins just like the system itself."
   }
  ]
 }

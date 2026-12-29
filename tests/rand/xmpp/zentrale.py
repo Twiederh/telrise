@@ -28,7 +28,7 @@ k.execute("INSERT INTO anschluss (nummer, name, standort) VALUES ('21', 'Anna', 
 k.commit()
 DB.put("telrise-users", {"users": {"anna@a.example.net": {"name": "Anna", "numbers": ["21"]}}})
 DB.put("telrise-phoneapp-mobile", {"MOB21": {"number": "21", "art": "app", "apns": {"token": "a" * 64, "env": "prod"}}})
-H = {"Authorization": "Bearer " + c.get("/api/phoneapp").get_json()["token"]}
+H = {"Authorization": "Bearer " + c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]}
 fehler = 0
 
 

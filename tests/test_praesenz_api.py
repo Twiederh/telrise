@@ -23,7 +23,7 @@ anl.numbers = lambda: [{"number": "21", "name": "Anna"}, {"number": "22", "name"
                        {"number": "23", "name": "Cora"}, {"number": "24", "name": "Dirk"}]
 p = app.config["PRAESENZ"]
 p._nr_zeit = None
-tok = c.get("/api/phoneapp").get_json()["token"]
+tok = c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]
 H = {"Authorization": f"Bearer {tok}"}
 
 # --- Apps ---

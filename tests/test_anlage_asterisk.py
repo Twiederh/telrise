@@ -1317,7 +1317,7 @@ check("leitung-" not in pj.read_text(), "keine Leitung mehr in der Datei")
 
 # --- übrige Teile ohne CME ---
 check(an.numbers() == [{"number": "21", "name": "Thomas"}, {"number": "22", "name": "Keller"}], "Nummern für den Tab Benutzer")
-tok = c.get("/api/phoneapp").get_json()["token"]
+tok = c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]
 i = c.get("/client/v1/info?ext=21&device=LABa", headers={"Authorization": f"Bearer {tok}"}).get_json()
 check(i["ok"] and i["mobile_auth"]["username"] == "LABa" and i["cme_host"] == "anlage.test" and i["cme_ip"] == "", "Info für die App")
 for pfad in ("/", "/api/users", "/api/phonebook", "/api/phonebook/speeddials", "/api/phoneapp", "/api/phoneapp/devices",
@@ -1380,7 +1380,7 @@ class Ereignisse:
 ami.kaputt = False
 check(an.halten is not None, "Halten ist eingerichtet")
 an.halten.ami, an.halten.warten = Ereignisse(), 0
-H = {"Authorization": "Bearer " + c.get("/api/phoneapp").get_json()["token"]}
+H = {"Authorization": "Bearer " + c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]}
 last = c.get("/client/v1/events?ext=21&since=0", headers=H).get_json()["last"]
 r = c.post("/client/v1/held", headers=H, json={"device": "LABgig", "held": "1", "callId": "c1", "localTag": "x",
                                                "remoteTag": "y", "remoteURI": "sip:22@z"}).get_json()

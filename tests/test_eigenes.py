@@ -128,7 +128,7 @@ check(api("get", "/api/cisco/klingelton/Gong.raw")[0] == 200, "bernd hört ihn a
 check(api("put", "/api/cisco/medien/benutzer", json={"an": False})[0] == 403, "Schalter nur Administrator")
 
 als("chef", True)
-token = api("get", "/api/phoneapp")[1].get("token") or ""
+token = api("post", "/api/phoneapp/geheimnisse", json={})[1].get("token") or ""
 if not token:
     from db import open_db
     token = open_db(Path(d) / "cfg").get("telrise-phoneapp", {}).get("token", "")

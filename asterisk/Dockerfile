@@ -25,7 +25,8 @@ ENV TELRISE_VERSION=$TELRISE_VERSION
 ENV DEBIAN_FRONTEND=noninteractive TZ=Europe/Berlin
 # Benutzer asterisk bekommt die UID von telrise (10001), damit beide die Volumes teilen koennen
 # apt-get upgrade: Sicherheitsaktualisierungen der Distribution (OpenSSL, glibc ...) bei jedem Bau. Asterisk selbst kommt
-# aus Ubuntu 24.04 "universe" (1:20.6.0~...), dort ohne zugesagte Sicherheitspflege: CVE-Stand von Hand pruefen. Die Version
+# aus Ubuntu 24.04 "universe" (1:20.6.0~...), dort ohne zugesagte Sicherheitspflege: CVE-Stand von Hand pruefen
+# (29.12.: ueber 100 offene Eintraege, behoben erst ab 20.20.1; siehe CLAUDE.md "Asterisk-Paket"). Die Version
 # haelt nichts fest ausser der Pruefung unten (res_aeap): Liefert Ubuntu eine andere, scheitert der Bau absichtlich.
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \

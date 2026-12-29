@@ -175,7 +175,7 @@ db.put("telrise-phoneapp-mobile", {
     "EINapp": {"number": "21", "password": "Abc123def456ghi"},
     "ZWEIapp": {"number": "21", "password": "Abc123def456ghj"},
     "Tisch": {"number": "21", "password": "Abc123def456ghk", "art": "telefon"}})
-tok = c.get("/api/phoneapp").get_json()["token"]
+tok = c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]
 H = {"Authorization": f"Bearer {tok}"}
 TLS = {auth.UEBER_TRAEFIK: True, "wsgi.url_scheme": "https"}
 U1 = "0a1b2c3d-0000-4000-8000-abcdef012345"

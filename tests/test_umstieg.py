@@ -61,8 +61,9 @@ def text(url):
 for url, marke in (("/api/phoneapp/mobiles", "MOBmarke"), ("/api/users", "marke@example.de"),
                    ("/api/phonebook", "Telefonbuch-Marke"),
                    ("/api/acme", "gw.marke.example"),
-                   ("/api/jitsi", "jitsi.marke.example"), ("/api/phoneapp", "token-marke"), ("/api/recording", "77")):
+                   ("/api/jitsi", "jitsi.marke.example"), ("/api/recording", "77")):
     check(marke in text(url), f"{url} liefert den alten Wert")
+check(c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"] == "token-marke", "App-Schlüssel ist der alte")
 check(c.get("/api/sharedline").get_json()["enabled"] is False, "/api/sharedline liefert den alten Wert")
 
 # Ändern: landet in der Datenbank, die alte Datei bleibt, wie sie war
