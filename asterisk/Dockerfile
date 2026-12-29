@@ -14,6 +14,9 @@ RUN apt-get update \
       libgsm1-dev zlib1g-dev libcap-dev \
  && bash /bau/bauen.sh "$ASTERISK_VERSION" "$ASTERISK_SHA256" /bau/modules.conf /ast-root
 
+# nur Quelle der deutschen Ansagen, siehe unten
+FROM ghcr.io/twiederh/telrise-voicemail@sha256:0193ee3bffa041504350edfce0d9c78d46e51b9a286b20770a601f6a214e35b8 AS ansagen-de
+
 FROM ubuntu:24.04
 ARG TELRISE_VERSION=1.0.0
 LABEL org.opencontainers.image.version=$TELRISE_VERSION
@@ -30,7 +33,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends libedit2 libjansson4 libxml2 libsqlite3-0 libssl3t64 libsrtp2-1 \
       libspandsp2t64 libtiff6 libgsm1 libuuid1 libcap2 \
       asterisk-config asterisk-core-sounds-en asterisk-moh-opsound-wav \
-      iproute2 tzdata python3 ca-certificates libtiff-tools \
+      iproute2 tzdata python3 ca-certificates curl libtiff-tools \
  && cd /tmp && apt-get download asterisk-prompt-de && dpkg-deb -x asterisk-prompt-de_*.deb / && rm -f asterisk-prompt-de_*.deb \
  && rm -rf /var/lib/apt/lists/* \
  && rm -f /etc/asterisk/stasis.conf && : > /etc/asterisk/websocket_client.conf \
@@ -42,24 +45,14 @@ RUN ldconfig && asterisk -V \
 
 # Deutsche Ansagen von asterisksounds.org (2.11.19, 16 kHz, CC BY-SA 3.0 - LICENSE.txt liegt im Ordner).
 # Die Ansagen aus asterisk-prompt-de sind 8-kHz-GSM und zu 80 % uebersteuert: mit G.722 (CME, sipgate) hoert man
-# das als Knacksen. Die Domain asterisksounds.org gehoert nicht mehr dem Projekt - deshalb die Originaldateien
-# aus dem Internet Archive, geprueft gegen die SHA-256 aus dem OpenEmbedded-Rezept asterisk-sounds-de.
-# Gleichnamige Dateien aus asterisk-prompt-de werden entfernt (sonst nimmt Asterisk fuer a-law/u-law evtl. GSM);
-# was im neuen Satz fehlt, bleibt als Rueckfall erhalten.
-ARG SOUNDS_DE=https://web.archive.org/web/2021052209245
-RUN apt-get update && apt-get install -y --no-install-recommends curl unzip && rm -rf /var/lib/apt/lists/* \
- && cd /tmp \
- && curl -fsSL --retry 5 --retry-delay 10 -o core.zip \
-      "${SOUNDS_DE}5id_/https://www.asterisksounds.org/sites/asterisksounds.org/files/sounds/de/download/asterisk-sounds-core-de-2.11.19.zip" \
- && curl -fsSL --retry 5 --retry-delay 10 -o extra.zip \
-      "${SOUNDS_DE}6id_/https://www.asterisksounds.org/sites/asterisksounds.org/files/sounds/de/download/asterisk-sounds-extra-de-2.11.19.zip" \
- && printf '%s  %s\n' cbdef15430478270ff67f0f18ca7123630975df8953be3d650531bc90a5a14b6 core.zip \
-      2a416b1d8d1b661d1aab29b020280f181b880909a06c30769612e96423f39aa7 extra.zip | sha256sum -c - \
- && S=/usr/share/asterisk/sounds/de \
- && unzip -qo core.zip -d "$S" && unzip -qo extra.zip -d "$S" && rm -f core.zip extra.zip \
- && find "$S" -name '*.sln16' | while read -r f; do b="${f%.sln16}"; rm -f "$b.gsm" "$b.wav" "$b.alaw" "$b.ulaw" "$b.g722"; done \
- && chown -R root:root "$S" && chmod -R a+rX "$S" \
- && apt-get purge -y unzip && apt-get autoremove -y
+# das als Knacksen. Die Domain asterisksounds.org gehoert nicht mehr dem Projekt, und das Internet Archive (Quelle bis
+# 29.12.) sperrt Bau-Server mit 429. Deshalb kommt der fertige Ordner aus dem eigenen Image vom 29.12. (Commit e2faf74a,
+# fest ueber den Digest): DIESES IMAGE IN GHCR NICHT LOESCHEN. Dort wurden die Originale geprueft und ausgepackt,
+# gleichnamige Dateien aus asterisk-prompt-de entfernt; was im neuen Satz fehlt, liegt als Rueckfall (gsm) daneben.
+# Originale: https://web.archive.org/web/20210522092455id_/https://www.asterisksounds.org/sites/asterisksounds.org/files/sounds/de/download/
+#   asterisk-sounds-core-de-2.11.19.zip   sha256 cbdef15430478270ff67f0f18ca7123630975df8953be3d650531bc90a5a14b6
+#   asterisk-sounds-extra-de-2.11.19.zip  sha256 2a416b1d8d1b661d1aab29b020280f181b880909a06c30769612e96423f39aa7
+COPY --from=ansagen-de /usr/share/asterisk/sounds/de/ /usr/share/asterisk/sounds/de/
 
 # Voicemail-Ansagen je waehlbarer Stimme (de_<stimme>, en_<stimme>, tools/ansagen_erzeugen.py); was fehlt, kommt aus de bzw. en
 COPY ansagen/ /usr/share/asterisk/sounds/
