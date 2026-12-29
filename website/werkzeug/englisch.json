@@ -946,5 +946,7 @@
 "Weitere Sprachen": "Further languages",
 "Ein Sprachpaket übersetzt Oberfläche, Mails, Cisco-Telefone und Protokolle und kann Ansagen für die Voicemail mitbringen. Die Apps gehören nicht dazu.": "A language pack translates the web interface, e-mails, Cisco phones and logs, and can bring voicemail prompts. The apps are not part of it.",
 "Erst nach Bestätigung": "Only after confirmation",
-"Ein Plugin ist ein Programm mit allen Rechten der Anlage. Deshalb ist es nach dem Hochladen aus, jede neue Fassung muss neu bestätigt werden, und das geht nur aus dem eigenen Netz.": "A plugin is a program with all rights of the phone system. That is why it is off after uploading, every new version has to be confirmed again, and this only works from your own network."
+"Ein Plugin ist ein Programm mit allen Rechten der Anlage. Deshalb ist es nach dem Hochladen aus, jede neue Fassung muss neu bestätigt werden, und das geht nur aus dem eigenen Netz.": "A plugin is a program with all rights of the phone system. That is why it is off after uploading, every new version has to be confirmed again, and this only works from your own network.",
+"Warnung bei Sicherheitslücken": "Warning about security vulnerabilities",
+"Die Anlage prüft täglich, ob für ihre Versionen von Asterisk und Kamailio schwerwiegende Lücken gemeldet sind, und schreibt dem Administrator eine Mail.": "The system checks daily whether severe vulnerabilities have been reported for its versions of Asterisk and Kamailio, and emails the administrator."
 }
