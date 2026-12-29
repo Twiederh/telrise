@@ -306,7 +306,7 @@ def https_ueber_rand(t):
     app, nr = next((n, v[0]) for n, v in t["geraete"].items() if n.startswith("RA"))
     r = subprocess.run(["curl", "-sS", "-k", "--max-time", "15", "--resolve", f"{name}:443:{rand}", "-H", "@-",
                         "-o", "-", "-w", "\n%{http_code}", f"https://{name}/client/v1/info?ext={nr}&device={app}"],
-                       input=f"Authorization: Bearer {t['app_schluessel']}\n", capture_output=True, text=True,
+                       input=f"Authorization: Bearer {t['app_schluessel']}\nX-Telrise-Geheim: installationstest-{'g' * 26}\n", capture_output=True, text=True,
                        timeout=25)
     koerper, _, code = r.stdout.rpartition("\n")
     pruefe(code == "200" and (json.loads(koerper or "{}").get("mobile_auth") or {}).get("username") == app,

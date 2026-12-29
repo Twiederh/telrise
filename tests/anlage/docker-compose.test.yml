@@ -79,6 +79,9 @@ services:
       SIP_TLS_PRUEFEN: "0"             # Gegenstelle der Abläufe D mit selbst ausgestelltem Zertifikat
       STANDORTE: "1"                   # Standorte (WITH_STANDORTE) in allen Abläufen
       TRACE_ZIEL: ${HOST_IP}:9060      # SIP-Trace (Abläufe T): telrise liegt hier im selben Netzwerkraum, nicht auf .11
+      # nur Testanlage: JSON-RPC ohne Geheimnis und ohne Liste erlaubter Aufrufe. Die Abläufe fragen selbst ab und
+      # ändern Tabellen (core.uptime, htable.delete, htable.sets), das Geheimnis haben sie nicht
+      RPC_GEHEIM_FILE: /nicht-da/rpc-geheim
   anlage-rtpengine:
     build: ./rtpengine
     image: ${PROJEKT:-anlagetest}-rtpengine

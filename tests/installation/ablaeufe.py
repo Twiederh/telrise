@@ -736,6 +736,10 @@ def setup_zeilen(web):
     return s, [z["id"] for z in d.get("rows", [])], {z["id"]: z for z in d.get("rows", [])}
 
 
+# Gerätebindung: Die Test-App schickt wie eine echte bei jedem Abruf ihr Geheimnis mit; der erste Abruf bindet das Gerät
+APP_GEHEIM = "installationstest-" + "g" * 26
+
+
 def https_client(pfad, app_schluessel):
     """GET über Traefik (443) mit dem Namen aus I10 (SNI und Host), wie die App von unterwegs: (Status, JSON)"""
     kontext = ssl.create_default_context()
@@ -745,7 +749,7 @@ def https_client(pfad, app_schluessel):
     verbindung.sock = kontext.wrap_socket(socket.create_connection((env()["HOST_IP"], 443), timeout=20),
                                           server_hostname=NAME)
     try:
-        verbindung.request("GET", pfad, headers={"Authorization": f"Bearer {app_schluessel}"})
+        verbindung.request("GET", pfad, headers={"Authorization": f"Bearer {app_schluessel}", "X-Telrise-Geheim": APP_GEHEIM})
         a = verbindung.getresponse()
         return a.status, _json(a.read())
     finally:
@@ -842,7 +846,7 @@ def i13(web, eigen, schluessel):
            and info.get("push_key_id") == hashlib.sha256(base64.b64decode(push_key)).hexdigest()[:8], "I13",
            f"push_key/push_key_id passen nicht: {info.get('push_key_id')}")
     r = urllib.request.Request(f"{web.basis}/client/v1/info?ext=21&device=EINapp&instance={instanz}&tls=1",
-                               headers={"Authorization": f"Bearer {app_schluessel}"})
+                               headers={"Authorization": f"Bearer {app_schluessel}", "X-Telrise-Geheim": APP_GEHEIM})
     with urllib.request.urlopen(r, timeout=20) as a:
         s, ohne = a.status, _json(a.read())
     pruefe(s == 200 and "push_key" not in ohne and ohne.get("push_key_id") == info["push_key_id"], "I13",
@@ -1302,7 +1306,7 @@ def i17(web, eigen):
     pruefe(s == 200 and d.get("token"), "I17", f"App-Schlüssel: {s}")
     app_schluessel = d["token"]
     r = urllib.request.Request(f"{web.basis}/client/v1/info?ext={RAND_APP[1]}&device={RAND_APP[0]}",
-                               headers={"Authorization": f"Bearer {app_schluessel}"})
+                               headers={"Authorization": f"Bearer {app_schluessel}", "X-Telrise-Geheim": APP_GEHEIM})
     with urllib.request.urlopen(r, timeout=20) as a:
         info = _json(a.read())
     pw = (info.get("mobile_auth") or {}).get("password")
