@@ -55,6 +55,12 @@ t = c.auswerten("Asterisk", "20.6.0", 1, M)
 assert [x["id"] for x in t] == ["GHSA-2", "GHSA-1"] and t[1]["behoben"] == "20.20.1", t    # neueste zuerst
 assert t[0]["behoben"] == "22.13.0"     # kein Zweig 20 genannt: nächste höhere
 
+# Bau-Umgebung des Projekts (GHSA-h382-r257-mcc7): nicht melden; mit Version oder anderem Eintrag daneben schon
+CI = {"package": {"ecosystem": "ci", "name": "Asterisk"}, **e("N/A", "N/A")}
+assert c.auswerten("Asterisk", "22.12.0", 1, [meldung(9, "critical", [CI])]) == []
+for eintraege in ([{**CI, **e("< 22.13.0", "")}], [CI, e("< 22.13.0", "22.13.0")], [e("N/A", "N/A")], []):
+    assert len(c.auswerten("Asterisk", "22.12.0", 1, [meldung(9, "critical", eintraege)])) == 1, eintraege
+
 
 class Db:
     def get(self, name, standard=None):

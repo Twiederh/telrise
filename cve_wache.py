@@ -9,6 +9,7 @@ Statusseite, solange die Lücke offen ist. Abschalten: TELRISE_CVE_PRUEFUNG=aus.
 Betroffen (betroffen): Nennt die Meldung eine korrigierte Version im Zweig der laufenden (Asterisk 22.x, Kamailio 6.0.x),
 entscheidet allein der Vergleich damit. Sonst gelten die genannten Bereiche („>= 21.0.0, < 21.12.3“); Bereiche der
 Certified-Ausgaben zählen nicht. Lässt sich ein Bereich nicht lesen, gilt die Meldung als möglicherweise zutreffend.
+Einträge zur Bau-Umgebung eines Projekts (ecosystem „ci“, ohne Version) betreffen das Programm nicht und zählen nie.
 
 Der Stand liegt als Datei statt in der DB (wie plattenplatz.py): Der Server in Bereitschaft darf die DB nicht ändern.
 Bei zwei Servern schickt nur der aktive die Mail. Der andere prüft für seine Statusseite mit und merkt sich das Gefundene als
@@ -94,6 +95,13 @@ def betroffen(version: str, eintraege: list[dict], zweig: int) -> bool | None:
     return None if offen or not eintraege else False
 
 
+def nur_bau(e: dict) -> bool:
+    """Eintrag zur Bau-Umgebung des Projekts bei GitHub statt zum Programm: ecosystem „ci“ und nirgends eine Version"""
+    paket = e.get("package")
+    return (isinstance(paket, dict) and str(paket.get("ecosystem") or "").strip().lower() == "ci"
+            and not re.search(r"\d", f"{e.get('vulnerable_version_range') or ''}{e.get('patched_versions') or ''}"))
+
+
 def auswerten(name: str, version: str, zweig: int, meldungen: list) -> list[dict]:
     """Schwerwiegende Meldungen, die diese Version betreffen (neueste zuerst)"""
     treffer = []
@@ -101,6 +109,8 @@ def auswerten(name: str, version: str, zweig: int, meldungen: list) -> list[dict
         if not isinstance(m, dict) or str(m.get("severity", "")).lower() not in STUFEN or m.get("withdrawn_at"):
             continue
         eintraege = [e for e in (m.get("vulnerabilities") or []) if isinstance(e, dict)]
+        if eintraege and all(nur_bau(e) for e in eintraege):
+            continue
         b = betroffen(version, eintraege, zweig)
         if b is False:
             continue

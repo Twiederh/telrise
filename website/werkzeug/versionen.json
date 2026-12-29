@@ -951,6 +951,10 @@
    "en": "With two servers, the email about a security vulnerability is now sent only once, by the active server."
   },
   {
+   "de": "Sicherheitslücken, die nur die Bau-Umgebung von Asterisk oder Kamailio bei GitHub betreffen und nicht das Programm, meldet Telrise nicht mehr.",
+   "en": "Telrise no longer reports vulnerabilities that only affect the build environment of Asterisk or Kamailio on GitHub and not the program itself."
+  },
+  {
    "de": "Einrichtung: Wer im Assistenten gleich das Zertifikat ausstellt, speichert damit auch Domain und Name des Servers. Vorher blieb die IP-Adresse als SIP-Domain stehen, auch auf dem zweiten Server.",
    "en": "Setup: issuing the certificate in the assistant now also saves the domain and the server name. Previously the IP address stayed in place as the SIP domain, on the second server too."
   },
