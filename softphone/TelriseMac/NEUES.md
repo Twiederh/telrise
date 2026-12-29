@@ -1,6 +1,7 @@
 **Neu seit Build 1100:**
 - Mehr Sicherheit mit Telrise 1.4.0: Die App meldet sich verschlüsselt (TLS) an, auch am zweiten Server, wenn die Anlage das anbietet. Gespräche sind dann immer verschlüsselt
 - Vor dem Wählen einer Nummer aus einem Link (Webseite, Mail, andere App) fragt die App nach
+- Kennwörter und Schlüssel der App ziehen beim ersten Start in den Schlüsselbund des Macs um
 - Kollegen: Kontakte in Gruppen zusammenfassen, die sich auf- und zuklappen lassen (Ordnersymbol am Kontakt, sobald die Maus darüber steht, oder Rechtsklick), auf allen Geräten der Nummer und in Cisco Jabber gleich; der Name der Liste lässt sich in Telrise ändern, z. B. in „Familie“ (die Anlage braucht den Stand vom 27. Dezember)
 - Nachrichten: Vor jedem Kollegen steht ein Punkt mit seiner Verfügbarkeit, vor Gruppen ein Gruppensymbol
 - Nachrichten: Links der Form `xmpp:name@domain` öffnen die Unterhaltung mit dieser Adresse, wenn Telrise dafür als Standard-App eingestellt ist

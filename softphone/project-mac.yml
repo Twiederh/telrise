@@ -105,6 +105,8 @@ targets:
         com.apple.security.device.camera: true
         com.apple.security.personal-information.addressbook: true   # Anrufer aus Kontakte
         com.apple.security.application-groups: [$(TELRISE_TEAM_ID).telrise]      # Zugang für die Kalender-Erweiterung
+        # Schlüsselbund mit Datenschutz (Geheimnis.swift): braucht ein Profil, Xcode bettet es beim Signieren ein
+        keychain-access-groups: ["$(AppIdentifierPrefix)$(TELRISE_MAC_BUNDLE_ID).mac"]
         com.apple.security.assets.music.read-write: true            # lokale Aufnahmen in ~/Musik/Telrise Softphone
     settings:
       base:

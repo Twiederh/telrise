@@ -1,6 +1,7 @@
 **New since build 1100:**
 - Better security with Telrise 1.4.0: the app signs in over an encrypted connection (TLS), also to the second server, if the phone system offers it. Calls are then always encrypted
 - The app asks before dialing a number from a link (web page, email, other app)
+- The app's passwords and keys move to the Mac's keychain the first time it starts
 - Colleagues: put contacts into groups that you can expand and collapse (folder icon that appears when the mouse is over a contact, or right-click), the same on all devices of the number and in Cisco Jabber; the name of the list can be changed in Telrise, e.g. to “Family” (requires the server version of 27 December)
 - Messages: a dot in front of each colleague shows their availability, groups have a group icon
 - Messages: links such as `xmpp:name@domain` open the conversation with that address if Telrise is set as the default app for them
