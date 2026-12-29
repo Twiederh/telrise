@@ -720,6 +720,12 @@ tests/run.sh test_jitsi   # nur eine Datei
 
 **baresip (`softphone/third_party/`):** `fetch.sh` lädt re, baresip, libg722, opus und OpenSSL 3.5.9 (statisch, für TLS) mit festen Commits und spielt `patches/` ein. `build.sh` baut daraus `build/TELRISESIP.xcframework`. `build.command` startet beides selbst, wenn das Framework fehlt oder `telrisesip/` bzw. `patches/` neuer sind. Test der C-Schicht: `zsh third_party/tests/run_call_test.sh`. Mit TCP steht im Contact der Port der Verbindung, nicht 5060. CME stellt Anrufe trotzdem zu, über die bestehende Verbindung (getestet 27.11.).
 
+**Apple Watch (29.12., `softphone/TelriseWatch/`, `Shared/Uhr.swift`, `Telrise/App/UhrBruecke.swift`):** Fernbedienung in der iPhone-App: Kollegen, Anrufe, Voicemail (Ton auf der Uhr), Wählen, Nicht stören, Gespräch annehmen, auflegen, stumm, halten. Alles geht per WatchConnectivity über das iPhone, die Uhr hat keine Zugangsdaten, der Server blieb unverändert. Selbst telefonieren kann sie nicht: baresip braucht BSD-Sockets, die watchOS Apps nicht gibt.
+- Befehle und Daten stehen in `Shared/Uhr.swift`; wer dort etwas ändert, ändert beide Seiten. Neue Texte wie bei iPhone und Mac (`apps.py`), die Uhr nimmt die Sprache des Systems.
+- App-ID `<TELRISE_BUNDLE_ID>.watchkitapp`, Version und Build müssen zur iPhone-App passen (kommen aus `project.yml`).
+- Mit den Simulatoren 27.3 verband sich WatchConnectivity nie, mit 27.2 sofort.
+- Geprüft im Simulator (27.2) mit nachgebautem Server: Kollegen, Rückfrage vor dem Anruf, Fehlermeldung ohne Anmeldung, Voicemail laden und als gehört melden, Wähltastatur, Wecken der beendeten iPhone-App; Release unsigniert für Geräte gebaut. **Nicht geprüft:** echte Uhr, Ton der Voicemail, ein echtes Gespräch (Ansicht nur mit erfundenem Stand), Anrufen bei gesperrtem iPhone, Signieren und TestFlight mit der neuen App-ID.
+
 **iOS-Eigenheiten mit baresip:**
 - Absturz bei schlechter Verbindung (22.12., Builds bis 1198, behoben in `patches/re-telrise.patch`, `reg.c`; alle Apps betroffen): Abmelden, während die Anmeldung noch auf Antwort wartete, ließ zwei Anfragen offen; `reg->req` kannte nur die letzte, nach 32 s griff die andere auf freigegebenen Speicher zu (iPhone: Sprung nach 0 in `response_handler`). Test: `zsh third_party/tests/run_reg_timeout_test.sh`.
 - Wählen nach dem Ruhezustand: Die Verbindung der Anmeldung ist tot, `ua_connect` scheitert sofort mit EPIPE, der Anruf war gleich weg. `do_dial` baut die Verbindungen dann neu auf und wählt einmal erneut (14.12.). Test: `zsh third_party/tests/run_dead_conn_test.sh`.

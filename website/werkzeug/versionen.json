@@ -1085,5 +1085,10 @@
    "teile": []
   }
  ],
- "seither": []
+ "seither": [
+  {
+   "de": "Neu: Telrise für die Apple Watch, zusammen mit der iPhone-App. Kollegen und Anrufliste sehen und anrufen, Voicemail anhören, Nicht stören schalten, Anrufe annehmen, auflegen, stumm schalten und halten. Gesprochen wird am iPhone oder an dessen Headset. Ab watchOS 10.",
+   "en": "New: Telrise for Apple Watch, included in the iPhone app. See colleagues and the call history and call from there, listen to voicemail, switch do not disturb, answer, hang up, mute and hold calls. You talk on the iPhone or its headset. Requires watchOS 10 or later."
+  }
+ ]
 }

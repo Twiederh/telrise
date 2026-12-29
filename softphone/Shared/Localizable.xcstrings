@@ -1937,6 +1937,22 @@
         }
       }
     },
+    "Die Apps auf iPhone und Apple Watch haben verschiedene Versionen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Apps auf iPhone und Apple Watch haben verschiedene Versionen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The apps on iPhone and Apple Watch have different versions."
+          }
+        }
+      }
+    },
     "Die Auswahl gilt sofort und bleibt gespeichert. Klingelton und Gespräch laufen über das gewählte Ausgabegerät." : {
       "localizations" : {
         "de" : {
@@ -1965,6 +1981,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The camera cannot be opened."
+          }
+        }
+      }
+    },
+    "Die Nachricht gibt es nicht mehr." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Nachricht gibt es nicht mehr."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This message no longer exists."
+          }
+        }
+      }
+    },
+    "Die Nachricht lässt sich nicht abspielen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Nachricht lässt sich nicht abspielen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This message can’t be played."
           }
         }
       }
@@ -2013,6 +2061,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS opens this app when you click a number or address in Calendar, Mail, Contacts or the browser. The setting applies to your user on this Mac."
+          }
+        }
+      }
+    },
+    "Diese Nummer lässt sich nicht wählen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Nummer lässt sich nicht wählen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This number can’t be dialed."
           }
         }
       }
@@ -2285,6 +2349,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Registering again (connection error)"
+          }
+        }
+      }
+    },
+    "Es läuft schon ein Gespräch." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es läuft schon ein Gespräch."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is already a call in progress."
           }
         }
       }
@@ -2733,6 +2813,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sent"
+          }
+        }
+      }
+    },
+    "Gesprochen wird am iPhone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesprochen wird am iPhone."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You talk on the iPhone."
           }
         }
       }
@@ -4929,6 +5025,22 @@
         }
       }
     },
+    "OK" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
     "Ohne Gruppe" : {
       "localizations" : {
         "de" : {
@@ -5953,6 +6065,38 @@
         }
       }
     },
+    "Telrise Softphone ist auf dem iPhone noch nicht eingerichtet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise Softphone ist auf dem iPhone noch nicht eingerichtet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise Softphone is not set up on the iPhone yet."
+          }
+        }
+      }
+    },
+    "Telrise Softphone zuerst auf dem iPhone einrichten." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise Softphone zuerst auf dem iPhone einrichten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up Telrise Softphone on the iPhone first."
+          }
+        }
+      }
+    },
     "Telrise Softphone – %@" : {
       "localizations" : {
         "de" : {
@@ -6929,6 +7073,22 @@
         }
       }
     },
+    "Wird angerufen …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird angerufen …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calling…"
+          }
+        }
+      }
+    },
     "Wird von telrise geholt …" : {
       "localizations" : {
         "de" : {
@@ -6973,6 +7133,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Really leave?"
+          }
+        }
+      }
+    },
+    "Wählen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dial"
           }
         }
       }
@@ -7601,6 +7777,22 @@
         }
       }
     },
+    "iPhone nicht erreichbar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone nicht erreichbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone not reachable"
+          }
+        }
+      }
+    },
     "im Termin" : {
       "localizations" : {
         "de" : {
@@ -7677,6 +7869,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ringing"
+          }
+        }
+      }
+    },
+    "neu" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "neu"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "new"
           }
         }
       }
@@ -7789,6 +7997,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Telrise address or app key is missing"
+          }
+        }
+      }
+    },
+    "telrise-Adresse umgestellt auf %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "telrise-Adresse umgestellt auf %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "telrise address changed to %@"
           }
         }
       }
@@ -7997,22 +8221,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "● Recording"
-          }
-        }
-      }
-    },
-    "telrise-Adresse umgestellt auf %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "telrise-Adresse umgestellt auf %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "telrise address changed to %@"
           }
         }
       }

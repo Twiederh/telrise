@@ -127,6 +127,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
                 .sink { _ in MainActor.assumeIsolated { Self.settingsChanged() } }
                 .store(in: &cancellables)
+            UhrBruecke.shared.start()
             Provisioning.refresh()
         }
         return true
