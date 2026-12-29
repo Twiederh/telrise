@@ -22,7 +22,7 @@ DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-anlage"))
 app.config["ANLAGE"].numbers = lambda: [{"number": n, "name": x} for n, x in
                                         (("21", "Thomas"), ("22", "Bert"), ("23", "Cora"), ("24", "Dora"), ("29", "Tisch"))]
 DB.put("telrise-phoneapp-mobile", {f"MOB{n}": {"number": str(n), "art": "app"} for n in (21, 22, 23, 24)})
-H = {"Authorization": f"Bearer {c.get('/api/phoneapp').get_json()['token']}"}
+H = {"Authorization": f"Bearer {c.post('/api/phoneapp/geheimnisse', json={}).get_json()['token']}"}
 
 
 def post(pfad, **kw):

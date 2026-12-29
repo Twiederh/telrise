@@ -1,21 +1,18 @@
 # Asterisk der Anlage hinter Kamailio (Ansagen deutsch)
 
-# res_aeap (Anbindung der Spracherkennung) aus Asterisk 20.6 haengt beim Abbau der Verbindung manchmal endlos in
-# pthread_join: der Anrufer bleibt in SpeechDestroy stehen. Hier nur dieses Modul neu, gleiche Quellen mit Korrektur.
-# Andere Asterisk-Version im Paket: Bau scheitert, dann Quellen und Patch pruefen (ab 20.x im Original behoben).
-FROM ubuntu:24.04 AS aeap
+# Asterisk aus den Quellen (bauen.sh), nur die Module aus etc-anlage/modules.conf. Bis 29.12. kam Asterisk 20.6.0 als
+# Paket aus Ubuntu "universe": dort ohne Sicherheitspflege, ueber 100 offene CVE-Eintraege. Neue Version: die beiden ARG
+# aendern; telrise meldet schwerwiegende Luecken der laufenden Version per Mail (cve_wache.py).
+FROM ubuntu:24.04 AS bau
+ARG ASTERISK_VERSION=22.12.0
+ARG ASTERISK_SHA256=f8b2ba98aac6c4ff3376bc0a2868bea6ed577ca684efb7ec739ae6e8ce6e35e2
 ENV DEBIAN_FRONTEND=noninteractive
-COPY aeap/ /aeap/
+COPY bauen.sh etc-anlage/modules.conf /bau/
 RUN apt-get update \
- && apt-get install -y --no-install-recommends asterisk-dev gcc libc6-dev libjansson-dev libssl-dev curl ca-certificates patch \
- && dpkg-query -W -f '${Version}' asterisk-dev | grep -q '^1:20\.6\.0~' \
- && mkdir -p /src/res/res_aeap && cd /src/res \
- && while read -r _ f; do curl -fsSL --retry 5 --retry-delay 5 -o "$f" \
-      "https://raw.githubusercontent.com/asterisk/asterisk/20.6.0/res/$f" || exit 1; done < /aeap/quellen.sha256 \
- && sha256sum -c /aeap/quellen.sha256 && patch -d /src -p1 < /aeap/res_aeap.patch \
- && sed 's/LINKER_SYMBOL_PREFIX//' res_aeap.exports.in > exports \
- && gcc -shared -fPIC -O2 -g -Wall -D_GNU_SOURCE -DAST_MODULE='"res_aeap"' -DAST_MODULE_SELF_SYM=__internal_res_aeap_self \
-      -I. -Wl,--version-script=exports -o /res_aeap.so res_aeap.c res_aeap/*.c -ljansson
+ && apt-get install -y --no-install-recommends build-essential pkg-config curl ca-certificates bzip2 patch xmlstarlet \
+      libedit-dev uuid-dev libjansson-dev libxml2-dev libsqlite3-dev libssl-dev libsrtp2-dev libspandsp-dev libtiff-dev \
+      libgsm1-dev zlib1g-dev libcap-dev \
+ && bash /bau/bauen.sh "$ASTERISK_VERSION" "$ASTERISK_SHA256" /bau/modules.conf /ast-root
 
 FROM ubuntu:24.04
 ARG TELRISE_VERSION=1.0.0
@@ -23,21 +20,25 @@ LABEL org.opencontainers.image.version=$TELRISE_VERSION
 ENV TELRISE_VERSION=$TELRISE_VERSION
 
 ENV DEBIAN_FRONTEND=noninteractive TZ=Europe/Berlin
-# Benutzer asterisk bekommt die UID von telrise (10001), damit beide die Volumes teilen koennen
-# apt-get upgrade: Sicherheitsaktualisierungen der Distribution (OpenSSL, glibc ...) bei jedem Bau. Asterisk selbst kommt
-# aus Ubuntu 24.04 "universe" (1:20.6.0~...), dort ohne zugesagte Sicherheitspflege: CVE-Stand von Hand pruefen
-# (29.12.: ueber 100 offene Eintraege, behoben erst ab 20.20.1; siehe CLAUDE.md "Asterisk-Paket"). Die Version
-# haelt nichts fest ausser der Pruefung unten (res_aeap): Liefert Ubuntu eine andere, scheitert der Bau absichtlich.
+# Benutzer asterisk mit der UID von telrise (10001), damit beide die Volumes teilen koennen
+# apt-get upgrade: Sicherheitsaktualisierungen der Distribution (OpenSSL, glibc ...) bei jedem Bau.
+# Aus Ubuntu kommen nur noch Bibliotheken, Ansagen und die Standarddateien in /etc/asterisk (asterisk-config, Stand 20.6;
+# was telrise braucht, ueberschreibt der Entrypoint aus etc-anlage). asterisk-prompt-de haengt am Paket asterisk und wird
+# deshalb nur ausgepackt.
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends asterisk asterisk-modules asterisk-core-sounds-en \
-      asterisk-prompt-de iproute2 tzdata python3 ca-certificates libtiff-tools \
-      asterisk-moh-opsound-wav \
+ && apt-get install -y --no-install-recommends libedit2 libjansson4 libxml2 libsqlite3-0 libssl3t64 libsrtp2-1 \
+      libspandsp2t64 libtiff6 libgsm1 libuuid1 libcap2 \
+      asterisk-config asterisk-core-sounds-en asterisk-moh-opsound-wav \
+      iproute2 tzdata python3 ca-certificates libtiff-tools \
+ && cd /tmp && apt-get download asterisk-prompt-de && dpkg-deb -x asterisk-prompt-de_*.deb / && rm -f asterisk-prompt-de_*.deb \
  && rm -rf /var/lib/apt/lists/* \
- && OLD_UID=$(id -u asterisk) && OLD_GID=$(id -g asterisk) \
- && groupmod -g 10001 asterisk && usermod -u 10001 -g 10001 asterisk \
- && { find / -xdev \( -uid "$OLD_UID" -o -gid "$OLD_GID" \) -exec chown -h asterisk:asterisk {} + || true; } \
- && chown -R asterisk:asterisk /etc/asterisk /var/lib/asterisk /var/spool/asterisk /var/log/asterisk
+ && rm -f /etc/asterisk/stasis.conf && : > /etc/asterisk/websocket_client.conf \
+ && groupadd -g 10001 asterisk && useradd -u 10001 -g 10001 -d /var/lib/asterisk -s /usr/sbin/nologin asterisk \
+ && mkdir -p /var/lib/asterisk /var/spool/asterisk /var/log/asterisk /var/cache/asterisk
+COPY --from=bau /ast-root/ /
+RUN ldconfig && asterisk -V \
+ && chown -R asterisk:asterisk /etc/asterisk /var/lib/asterisk /var/spool/asterisk /var/log/asterisk /var/cache/asterisk
 
 # Deutsche Ansagen von asterisksounds.org (2.11.19, 16 kHz, CC BY-SA 3.0 - LICENSE.txt liegt im Ordner).
 # Die Ansagen aus asterisk-prompt-de sind 8-kHz-GSM und zu 80 % uebersteuert: mit G.722 (CME, sipgate) hoert man
@@ -71,10 +72,6 @@ COPY entrypoint.sh /entrypoint.sh
 COPY vm-mail.py fax-mail.py aufnahme-fertig /usr/local/bin/
 COPY sprachen/ /usr/local/share/telrise-sprachen/
 RUN chmod 755 /usr/local/bin/vm-mail.py /usr/local/bin/fax-mail.py /usr/local/bin/aufnahme-fertig
-
-COPY --from=aeap /res_aeap.so /tmp/res_aeap.so
-RUN dpkg-query -W -f '${Version}' asterisk-modules | grep -q '^1:20\.6\.0~' \
- && mv /tmp/res_aeap.so "$(dpkg -L asterisk-modules | grep '/res_aeap\.so$')"
 
 EXPOSE 5080/udp 40200-40399/udp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD asterisk -rx "core show uptime" >/dev/null || exit 1

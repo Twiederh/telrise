@@ -7,8 +7,11 @@ rooms, queues, fax and recording. Devices do not register here but with Kamailio
 `kamailio` and reaches the devices via `HOST_IP:5064`. Everything is set up and used in telrise; nothing is changed here by
 hand.
 
-Asterisk 20.6 from Ubuntu 24.04. Only `res_aeap.so` is rebuilt with `aeap/res_aeap.patch`; if Ubuntu ships a different
-version, the build fails on purpose.
+Asterisk 22 (LTS) is built in the image from the official release archive (`bauen.sh`, version and
+checksum as `ARG` in the `Dockerfile`), with only the modules that `etc-anlage/modules.conf` loads.
+For a new version change both values; the checksum is next to the archive on GitHub
+(`asterisk-<version>.sha256`). telrise checks daily whether severe security vulnerabilities have been
+reported for the running version and sends the administrator an email (`cve_wache.py`).
 
 ## Environment
 

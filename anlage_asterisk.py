@@ -1911,6 +1911,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     if not demo:
         import plattenplatz              # Mail an den Administrator ab 80 % belegter Platte
         plattenplatz.register(cfgdir)
+        import cve_wache                 # Mail bei schwerwiegenden Lücken in Asterisk oder Kamailio (TELRISE_CVE_PRUEFUNG=aus)
+        cve_wache.register(app, cfgdir)
     traefik_dyn.aktualisieren(cfgdir)    # Installation: Router und Zertifikat für Traefik (sonst nichts)
     acme_haken_setzen(cfgdir)
     mobil, postfaecher = app.config["PHONEAPP_MOBILE"], app.config["VOICEMAIL"]

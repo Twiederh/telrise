@@ -81,6 +81,31 @@ def rand_zeile(zeile, st: dict, jetzt: float) -> None:
         zeile(*kopf, WARN if aus or r.get("krank") or r.get("notbetrieb") or ersatz else OK, " ".join(teile) + ersatz_text, tab="rand")
 
 
+def cve_zeile(zeile, cve: dict, jetzt: float) -> None:
+    """Zeile „Sicherheitslücken“ (id cve) aus cve_wache.Wache.zustand()"""
+    kopf = ("cve", "Server", "Sicherheitslücken")
+    laeuft = ", ".join(f"{k} {v}" for k, v in sorted((cve.get("versionen") or {}).items()))
+    treffer = cve.get("treffer") or []
+    if treffer:
+        teile = []
+        for k in sorted({t["komponente"] for t in treffer}):
+            eigene = [t for t in treffer if t["komponente"] == k]
+            ab = sorted({t["behoben"] for t in eigene if t.get("behoben")},
+                        key=lambda v: tuple(int(x) for x in v.split(".")))
+            teile.append(f"{k} {eigene[0]['version']}: {len(eigene)}" + (f" (behoben ab {ab[-1]})" if ab else ""))
+        zeile(*kopf, BAD if any(t["stufe"] == "critical" for t in treffer) else WARN,
+              "Schwerwiegende Sicherheitslücken in der laufenden Version – " + "; ".join(teile) +
+              ". Update einspielen, sobald eine Version mit der Korrektur bereitsteht. Meldungen: " +
+              ", ".join((t["cve"] or t["id"]) for t in treffer[:5]) + (" …" if len(treffer) > 5 else ""))
+    elif cve.get("zeit") is None:
+        zeile(*kopf, INFO, "Noch nicht geprüft." + (" " + "; ".join(cve["fehler"]) + "." if cve.get("fehler") else ""))
+    elif jetzt - cve["zeit"] > 3 * 86400:
+        zeile(*kopf, WARN, f"Seit mehr als drei Tagen nicht geprüft ({laeuft}): Die Sicherheitsmeldungen bei GitHub "
+              "sind von diesem Server aus nicht abrufbar.")
+    else:
+        zeile(*kopf, OK, f"Keine schwerwiegenden Sicherheitslücken bekannt ({laeuft}).")
+
+
 def standort_zeile(zeile, st: dict, jetzt: float) -> None:
     """Zeile „Standort <Name>“ aus standort_status.bewerten (der Rand-Proxy bekommt die Zeile rand)"""
     import standort_status
@@ -115,12 +140,14 @@ def standort_zeile(zeile, st: dict, jetzt: float) -> None:
 def evaluate_anlage(env: dict, cert: dict | None, name: str, dns: tuple[str, str] | None, leitungen: list[dict],
                     zustand: dict[int, str], standorte: list[dict], intern: bool, apns: bool, agent: dict | None,
                     agent_fehler: str, frei: int | None, abgeschlossen: bool, zentrale: dict | None = None,
-                    jetzt: float | None = None, standorte_status: list[dict] | None = None) -> list[dict]:
+                    jetzt: float | None = None, standorte_status: list[dict] | None = None,
+                    cve: dict | None = None) -> list[dict]:
     """Statusseite ohne CME. Reine Funktion, die Daten holt register_anlage.
     dns: (Warnung, Hinweis) von acme.a_pruefung oder None (nicht geprüft). zustand: Leitung -> Zustand wie
     AsteriskAnlage.zustand. agent: Antwort von /status, None ohne Agent. zentrale: push_zentrale.Wache.zustand(),
     None ohne Schlüssel für den zentralen Push-Dienst. standorte_status: standort_status.bewerten (mit „seit“ =
-    Beginn eines Tunnelausfalls), None = keine Zeilen für Standort-Proxys."""
+    Beginn eines Tunnelausfalls), None = keine Zeilen für Standort-Proxys. cve: cve_wache.Wache.zustand(), None = Prüfung
+    abgeschaltet (keine Zeile)."""
     if jetzt is None:
         jetzt = time.time()
     rows: list[dict] = []
@@ -251,6 +278,8 @@ def evaluate_anlage(env: dict, cert: dict | None, name: str, dns: tuple[str, str
     else:
         text = f"{frei / GIB:.1f} GB frei.".replace(".", ",")
         zeile("platz", "Server", "Freier Platz", BAD if frei < 2 * GIB else WARN if frei < 5 * GIB else OK, text)
+    if cve is not None:
+        cve_zeile(zeile, cve, jetzt)
     return rows
 
 
@@ -343,5 +372,6 @@ def register_anlage(app, an, cfgdir: Path) -> None:
         rows = evaluate_anlage(dict(os.environ), cert(), n, dns(n, request.args.get("dns") == "1"), d.leitungen,
                                an.anzeige(d.leitungen)[0], d.standorte, doc.get("anbindung") == "intern",
                                einrichtung.apns_da(data), ag, fehler, frei, bool(doc.get("abgeschlossen")),
-                               zentrale(), time.time(), standorte_status())
+                               zentrale(), time.time(), standorte_status(),
+                               app.config["CVE_WACHE"].zustand() if app.config.get("CVE_WACHE") else None)
         return jsonify(ok=True, rows=rows, ts=time.time())

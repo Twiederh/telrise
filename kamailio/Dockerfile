@@ -1,5 +1,17 @@
 # SIP-Server für die Apps (ersetzt Flexisip): Registrar, Proxy zur CME, Push über telrise-push-relay.
 # Medien (SRTP zu den iOS-Geräten, RTP zur CME) laufen über rtpengine (eigener Container, rtpengine/).
+# Kamailio aus den Quellen einer festen Version (bauen.sh). Bis 29.12. kam 6.0.1 als Paket aus Debian. Neue Version: die
+# beiden ARG aendern. 6.1.6 (SHA-256 c511b208e59da9fe0e008545aacfca7fb55cdb4fa6fc2d04236f07dcc4de99a7) besteht die
+# Syntaxpruefung der drei Vorlagen ebenfalls, ist aber ein neuer Zweig: erst nach einem Lauf der Testanlage.
+FROM debian:trixie AS bau
+ARG KAMAILIO_VERSION=6.0.9
+ARG KAMAILIO_SHA256=8dbffa15095638e09190a72a725e0130c0dc4e81473216030f2fdea332c752e6
+COPY bauen.sh /bau/
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config bison flex \
+      curl ca-certificates libssl-dev libcurl4-openssl-dev libreadline-dev \
+ && bash /bau/bauen.sh "$KAMAILIO_VERSION" "$KAMAILIO_SHA256" /kam-root
+
 FROM debian:trixie
 ARG TELRISE_VERSION=1.0.0
 LABEL org.opencontainers.image.version=$TELRISE_VERSION
@@ -7,12 +19,14 @@ ENV TELRISE_VERSION=$TELRISE_VERSION
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      kamailio kamailio-extra-modules kamailio-utils-modules kamailio-json-modules kamailio-tls-modules \
+      libssl3t64 libcurl4t64 libreadline8t64 \
       ca-certificates python3 \
       fail2ban nftables \
       wireguard-tools iproute2 iputils-ping \
       prosody lua-unbound \
  && rm -rf /var/lib/apt/lists/*
+COPY --from=bau /kam-root/ /
+RUN kamailio -v && kamcmd -h >/dev/null
 
 COPY kamailio.cfg.template /usr/local/share/kamailio/kamailio.cfg.template
 COPY standort.cfg.template /usr/local/share/kamailio/standort.cfg.template
