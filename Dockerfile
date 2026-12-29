@@ -23,11 +23,13 @@ WORKDIR /app
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg ghostscript libgssapi-krb5-2 \
  && rm -rf /var/lib/apt/lists/*
+# Ordner unten: Ein neues Volume übernimmt sie samt Eigentümer. Ohne /data/traefik/dyn gibt Traefik auf, wenn es vor telrise
+# startet (kein HTTPS bis zum Neustart), ohne /data/recordings gehört der Ordner root, solange der Recorder nie lief.
 # requirements.lock: feste Versionen samt SHA-256, erzeugt mit tools/pakete_sperren.sh aus requirements.txt
 COPY requirements.lock .
 RUN pip install --require-hashes -r requirements.lock \
  && useradd --system --uid 10001 --create-home cme \
- && mkdir -p /data/push /data/traefik /cisco/gesehen && chown -R cme /data/push /data/traefik /cisco
+ && mkdir -p /data/push /data/traefik/dyn /data/recordings /cisco/gesehen && chown -R cme /data/push /data/traefik /data/recordings /cisco
 
 # Spracherkennung (sprache_dienst.py, Ansagemenüs): kleines deutsches Vosk-Modell (Apache 2.0, 16 kHz, ~45 MB),
 # beim Bau geladen und gegen die SHA-256 geprüft. Zur Laufzeit braucht der Dienst kein Internet.

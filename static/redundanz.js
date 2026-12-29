@@ -12,7 +12,7 @@
   function banner() {
     let b = document.getElementById("redundanz-banner");
     const an = D && D.gekoppelt && (!D.aktiv || D.unbestaetigt);
-    if (!an) { if (b) b.remove(); return; }
+    if (!an) { if (b) { b.remove(); abgelehntes(); } return; }
     if (!b) {
       b = document.createElement("div");
       b.id = "redundanz-banner"; b.setAttribute("role", "alert");
@@ -21,6 +21,13 @@
     b.innerHTML = D.unbestaetigt ? `Weder der andere Server noch der Proxy ist erreichbar. Änderungen sind gesperrt, bis einer der beiden
       wieder antwortet. Telefonieren geht weiter.` : `⚠ Dieser Server ist in Bereitschaft (nicht aktiv): Einstellungen lassen sich hier nicht ändern.
       Bitte am <a href="${esc(D.partner_web || "http://" + D.partner)}/">aktiven Server ${esc((D.partner_web || "").replace(/^https?:\/\//, "") || D.partner)}</a> ändern.`;
+  }
+
+  // Wieder aktiv: Meldungen über hier abgelehnte Änderungen (redundanz.sperrtext, sie nennen die Adresse des anderen) sind überholt
+  function abgelehntes() {
+    const adresse = (D.partner_web || "http://" + D.partner) + "/";
+    document.querySelectorAll(".msg.bad").forEach(m => { if (!karte.contains(m) && m.textContent.trim().endsWith(adresse)) { m.textContent = ""; m.className = "msg"; } });
+    if (meldung && !meldung.ok && meldung.text.endsWith(adresse)) meldung = null;
   }
 
   function ohne() {
@@ -99,12 +106,13 @@
     const dritte = !D.zeuge ? "" : `<tr><td>Proxy (dritte Stelle)</td><td class="mono">${esc(D.zeuge)}</td>
       <td>${D.zeuge_da ? badge("ok", "in Ordnung") : badge("bad", "nicht erreichbar")}</td>
       <td>${!D.zeuge_da ? "–" : D.zeuge_halter ? `sieht ${D.zeuge_halter === "haupt" ? "Hauptserver" : "Zweitserver"} aktiv` : "–"}</td></tr>`;
-    const ich = zeile(`${haupt ? "Hauptserver" : "Zweitserver"} (dieser)`, D.eigene, true, D.gesund, D.aktiv);
-    const er = zeile(andere, D.partner, D.partner_da, D.partner_gesund, D.partner_da && D.partner_aktiv);
+    const ich = zeile(`${haupt ? "Hauptserver" : "Zweitserver"} (dieser)`, D.name, true, D.gesund, D.aktiv);
+    const er = zeile(andere, D.partner_name, D.partner_da, D.partner_gesund, D.partner_da && D.partner_aktiv);
     const hinweise = [];
     if (D.partner_fehler) hinweise.push(D.partner_fehler);
     if (D.fehler) hinweise.push(D.fehler);
     if (!D.gleiche_version) hinweise.push(versionen());
+    if (D.partner_da && D.https === false) hinweise.push(`Die Verbindung zu ${D.partner_name} läuft gerade ohne HTTPS. Der Inhalt ist trotzdem verschlüsselt, Telrise versucht es laufend wieder. Bitte dort das Zertifikat prüfen.`);
     if (D.partner_da && D.mail && !D.partner_mail && !D.gemeinsam) hinweise.push("Der E-Mail-Versand ist nur auf einem der beiden Server eingerichtet (Tab Einstellungen).");
     if (D.partner_da && D.partner_zert_fehlt) hinweise.push(`Das Zertifikat des anderen Servers ist nicht vollständig, es fehlt: ${D.partner_zert_fehlt}. Bitte dort im Tab Einstellungen neu ausstellen.`);
     if (D.zert_name_fehlt) hinweise.push("Der Zweitserver hat noch kein Zertifikat. Bitte hier oder dort im Tab Einstellungen, Karte Zertifikat, seinen Namen eintragen.");
@@ -144,8 +152,15 @@
     const e = document.getElementById("red-code"); if (e) e.value = alt;
   }
 
+  // Es zählt nur die Antwort auf die letzte Frage, und solange ein Knopf arbeitet, bleibt die Karte stehen
+  let frage = 0;
   async function laden() {
-    try { D = await holen("/api/redundanz"); if (D.gekoppelt) code = null; banner(); zeigen(); }
+    const n = ++frage;
+    try {
+      const neu = await holen("/api/redundanz");
+      if (n !== frage) return;
+      D = neu; if (D.gekoppelt) code = null; banner(); if (!beschaeftigt) zeigen();
+    }
     catch (e) { if (!D) karte.innerHTML = `<h2>Redundanz</h2><div class="body"><div class="msg bad">${esc(e.message)}</div></div>`; }
   }
 
@@ -173,5 +188,11 @@
     await laden();
   });
   laden();
-  setInterval(() => { if (!document.hidden && !beschaeftigt) laden(); }, location.hash === "#redundanz" ? 5000 : 10000);
+  // Mit dem Hinweis „in Bereitschaft“ öfter fragen, damit er bald nach dem Wechsel verschwindet; sofort, wenn die Seite wieder zu sehen ist
+  let takt = 0;
+  setInterval(() => {
+    takt++;
+    if (!document.hidden && (document.getElementById("redundanz-banner") || takt % (location.hash === "#redundanz" ? 2 : 4) === 0)) laden();
+  }, 2500);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) laden(); });
 })();

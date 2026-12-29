@@ -27,6 +27,12 @@ VERSIONEN_ALT = 600      # s, so lange gilt die Versionsliste des Agenten
 GESPERRT = "Das wird am Hauptserver eingestellt und gilt für beide Server."
 
 
+def gemeinsame_domains(namen: list[str]) -> list[str]:
+    """Domains im Zertifikat des Hauptservers, zu denen ein Servername darin gehört (oriola.de neben telefon1.oriola.de): Sie
+    gelten für beide Server"""
+    return [d for d in namen if not d.startswith("*.") and any(n != d and n.endswith("." + d) for n in namen)]
+
+
 class Zweitserver:
     def __init__(self, app, an, agent):
         self.app, self.an, self.agent, self.red = app, an, agent, an.redundanz
@@ -64,7 +70,7 @@ class Zweitserver:
             umg["SMTP_PASSWORD"] = os.environ.get("VM_SMTP_PASSWORD", "")
         s = self.acme["settings"]() if self.acme else {}
         return {"umgebung": umg, "module": [m for m in modul.CONTAINER if m in an],
-                "zertifikat": {"domains": s.get("zweit") or [], **{k: s[k] for k in ZERTIFIKAT if k in s}}}
+                "zertifikat": {"domains": s.get("zweit") or [], "gemeinsam": gemeinsame_domains(s.get("domains") or []), **{k: s[k] for k in ZERTIFIKAT if k in s}}}
 
     # ---------- am Zweitserver ----------
 
@@ -177,6 +183,9 @@ class Zweitserver:
         else:
             self.fehler.pop("zertifikat", None)
             return False
+        # Die Domain der Adressen gehört auch in dieses Zertifikat. Nicht mit der Prüfung über HTTP: Sie zeigt nicht hierher
+        if neu.get("methode", "dns") == "dns":
+            neu["domains"] = [*neu["domains"], *(d for d in soll.get("gemeinsam") or [] if d not in neu["domains"])]
         if neu != s:
             a["save"](neu)
         if not self._offen(neu):

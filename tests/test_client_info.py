@@ -40,4 +40,15 @@ if os.environ.get("FELDER_SCHREIBEN") == "1":
 ERWARTET = set(open(DATEI).read().split())
 check(ERWARTET <= set(j), f"kein Feld fehlt: {sorted(ERWARTET - set(j))}")
 check(set(j) <= ERWARTET, f"neues Feld in tests/daten/client-info-felder.txt eintragen: {sorted(set(j) - ERWARTET)}")
+# Zwei Server: Der Abgleich im Hintergrund (app_stand) läuft ohne Anfrage und sieht dieselben Angaben wie eine App mit TLS
+from types import SimpleNamespace
+S = [{"host": f"192.168.10.{n}", "gw": f"telefon{n}.example.com", "port": 5062, "domain": "x", "public_url": "", "web": "w"} for n in (1, 2)]
+app.config["REDUNDANZ"] = SimpleNamespace(server=lambda: S, passiv=False)
+stand = app.config["PHONEAPP_MOBILE"]["stand"]
+a = stand()
+check(set(a) == {"MOBEins"}, "Stand der Apps ohne Anfrage")
+with app.test_request_context("/api/phoneapp"):
+    check(stand() == a, "gleicher Stand innerhalb einer Anfrage")
+S[1]["gw"] = "telefon3.example.com"
+check(stand() != a, "anderer Name des Zweitservers ändert ihn")
 print("ok")

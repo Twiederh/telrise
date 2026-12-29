@@ -1381,22 +1381,24 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         rec()["set"](rid, on)
         return jsonify(ok=True, on=on)
 
-    def zweiter_server() -> dict:
+    def zweiter_server(mit_tls: bool | None = None) -> dict:
         """Redundanz: die Adressen beider Server, erst der Hauptserver. Apps melden sich im eigenen Netz an beiden
-        per TCP an und telefonieren über den ersten, der antwortet. Fehlt ohne zweiten Server."""
+        per TCP an und telefonieren über den ersten, der antwortet. Fehlt ohne zweiten Server.
+        mit_tls: None = was die App anfragt; app_stand läuft ohne Anfrage und gibt es vor."""
         red = app.config.get("REDUNDANZ")
         server = red.server() if red else []
         if not server:
             return {}
         # Steht als Gateway ein Name, bekommen die Apps auch beide Server als Namen, sonst als IP-Adressen
         namen = not re.fullmatch(r"[\d.]+", settings()["gateway_host"].strip())
+        mit_tls = request.args.get("tls") == "1" if mit_tls is None else mit_tls
         # TLS auch für das zweite Konto (Apps, die tls=1 schicken und die Felder kennen): Port und Name des Zertifikats
         # je Server, sobald er einen Namen hat; ältere Apps nehmen weiter host/port über TCP
         tls_an = (os.environ.get("SIP_GW_TLS", "").strip() or ("1" if os.environ.get("SIP_PUBLIC_DOMAIN", "").strip() else "0")) == "1"
         tls_port = int(os.environ.get("EXT_TLS_PORT", "5061") or 5061)
 
         def tls(x: dict) -> dict:
-            if request.args.get("tls") == "1" and tls_an and x.get("gw"):
+            if mit_tls and tls_an and x.get("gw"):
                 return {"tls": True, "name": x["gw"], "tls_port": tls_port}
             return {"tls": False}
         return {"server": [{"host": namen and x.get("gw") or x["host"], "port": x["port"], "domain": x["domain"],
@@ -1718,7 +1720,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
 
     def app_stand() -> dict[str, dict]:
         s = settings()
-        alle = [gateway_info(s, True), gateway_info(s, False), zweiter_server(), s["localpush_port"], s.get("ssids", ""),
+        alle = [gateway_info(s, True), gateway_info(s, False), zweiter_server(True), s["localpush_port"], s.get("ssids", ""),
                 lp_secret(), pilot(), app.config["CHAT_AN"](), konferenz_code(), s.get("aufnahme", True) is not False,
                 os.environ.get("SIP_DOMAIN", ""), s.get("exec_password", "")]
         r = rec()
@@ -1858,7 +1860,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                     namen.append(k)
             mobile_save(m, tuple(namen))
 
-    app.config["PHONEAPP_MOBILE"] = {"mobiles": mobiles, "aendern": aendern, "umnummerieren": umnummerieren,
+    app.config["PHONEAPP_MOBILE"] = {"stand": app_stand, "mobiles": mobiles, "aendern": aendern, "umnummerieren": umnummerieren,
                                      "account": mobile_account, "pruefen": geraet_pruefen, "admin_pruefen": admin_pruefen, "notify_held": notify_held, "app_registered": app_registered,
                                      "notify_event": notify_event, "tischtelefone": tischtelefon_info,
                                      "app_einrichten": app_einrichten, "server_url": server_url}

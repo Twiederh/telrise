@@ -190,21 +190,27 @@ async function api(path, opts = {}) {
           <button type="submit" class="primary" id="ausstellen">Ausstellen</button></div>
         <div id="dns-out"></div><div class="msg" id="name-msg"></div><div id="acme-out"></div></form>`;
     const fn = $("#f-namen", el);
+    // Domain und Name speichern, die Domain wird auch SIP-Domain. true: gilt jetzt, false: Fehler steht in m, null: Schritt verlassen
+    const namenSpeichern = async (m, ersatz) => {
+      const r = await senden("/api/einrichtung/namen", "PUT", { domain: fn.elements.domain.value, name: fn.elements.name.value.trim() || ersatz });
+      if (!aktuell(g)) return null;
+      if (!r.ok) { meldung(m, false, r.error || "Fehler"); return false; }
+      fn.elements.domain.value = r.domain; fn.elements.name.value = r.name;
+      st.domains = [r.name, ...(st.domains || []).filter(d => d !== r.name && d !== name0)];
+      $("#namen-dns", el).innerHTML = r.da ? "" : `<div class="msg warn">Der Name ${esc(r.name)} zeigt im DNS noch nicht auf diesen Server. Bitte dort eintragen: ${esc(r.name)}, Typ A, ${esc(S.host_ip || "")}. Bis dahin bekommen Telefone die IP-Adresse.</div>`;
+      const U = S.installation && N.sip_domain !== r.domain ? await umgebungSetzen({ SIP_DOMAIN: r.domain }, m, g, S.leer) : "";
+      if (!aktuell(g) || U === null) return null;
+      if (U) { meldung(m, false, U); return false; }
+      N.sip_domain = N.domain = r.domain;
+      return true;
+    };
     fn.addEventListener("submit", async (e) => {
       e.preventDefault();
       const m = $("#namen-msg", el), knopf = $("button[type=submit]", fn);
       knopf.disabled = true;
       try {
-        const r = await senden("/api/einrichtung/namen", "PUT", { domain: fn.elements.domain.value, name: fn.elements.name.value });
-        if (!aktuell(g)) return;
-        if (!r.ok) { meldung(m, false, r.error || "Fehler"); return; }
-        fn.elements.domain.value = r.domain; fn.elements.name.value = r.name; $("#f-name", el).elements.name.value = r.name;
-        st.domains = [r.name, ...(st.domains || []).filter(d => d !== r.name && d !== name0)];
-        $("#namen-dns", el).innerHTML = r.da ? "" : `<div class="msg warn">Der Name ${esc(r.name)} zeigt im DNS noch nicht auf diesen Server. Bitte dort eintragen: ${esc(r.name)}, Typ A, ${esc(S.host_ip || "")}. Bis dahin bekommen Telefone die IP-Adresse.</div>`;
-        const U = S.installation && N.sip_domain !== r.domain ? await umgebungSetzen({ SIP_DOMAIN: r.domain }, m, g, S.leer) : "";
-        if (!aktuell(g) || U === null) return;
-        if (U) { meldung(m, false, U); return; }
-        N.sip_domain = r.domain;
+        if (!await namenSpeichern(m)) return;
+        $("#f-name", el).elements.name.value = fn.elements.name.value;
         meldung(m, true, "Gespeichert.");
         await stand();
       } finally { knopf.disabled = false; }
@@ -242,6 +248,12 @@ async function api(path, opts = {}) {
       else if (f.elements.pruefung && f.elements.pruefung.value === "http") methode = "http";
       else { provider = f.elements.provider.value; env = f.elements.env.value; }
       meldung(m, true, "Wird gespeichert …");
+      // Wer oben nicht auf „Speichern“ gedrückt hat, behielte sonst die IP-Adresse als SIP-Domain
+      if (!N.domain || N.domain !== fn.elements.domain.value.trim().toLowerCase() || S.installation && N.sip_domain !== N.domain) {
+        const da = await namenSpeichern(m, name);
+        if (!da) { if (da === false && knopf) knopf.disabled = false; return; }
+        meldung(m, true, "Wird gespeichert …");
+      }
       const s = await senden("/api/acme", "POST", { domains: [name, ...(st.domains || []).slice(1).filter(d => d !== name)].join(", "), methode, provider, env, email: f.elements.email.value.trim(),
         resolver: st.resolver || "", wait: st.wait, staging: false, auto: true });
       if (!s.ok) { meldung(m, false, s.error || "Fehler"); if (knopf) knopf.disabled = false; return; }

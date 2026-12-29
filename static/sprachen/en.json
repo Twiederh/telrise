@@ -1229,6 +1229,7 @@
 "Die Tür wird freigegeben …": "Releasing the door …",
 "Die Uhren der beiden Server gehen mehr als eine Minute auseinander.": "The clocks of the two servers differ by more than one minute.",
 "Die Uhrzeit steht im Kalendertermin. Der Link dort ist für Teilnehmer, benutzen Sie als Moderator diesen hier.": "The time is in the calendar appointment. The link there is for attendees; as a moderator, use this one.",
+"Die Verbindung zu {0} läuft gerade ohne HTTPS. Der Inhalt ist trotzdem verschlüsselt, Telrise versucht es laufend wieder. Bitte dort das Zertifikat prüfen.": "The connection to {0} is currently running without HTTPS. The content is still encrypted, and Telrise keeps retrying. Please check the certificate there.",
 "Die Verbindung zum AD ist abgebrochen ({0}).": "The connection to AD was lost ({0}).",
 "Die Verwaltung von außen wird dabei ausgeschaltet.": "This switches off remote administration.",
 "Die Videobrücke ist nicht erreichbar.": "The video bridge is not reachable.",

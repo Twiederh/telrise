@@ -119,6 +119,14 @@ z.takt()
 check(z.red.dok["domains"] == ["telefon2.example.com"] and z.red.dok["env"] == {"T": "x"} and "zweit" not in z.red.dok, "Angaben übernommen")
 check(len(z.red.starts) == 1 and z.zertifikat_fest(), "einmal ausgestellt")
 z.red.zert = ["telefon2.example.com"]
+h.red.dok["domains"] = ["telefon1.example.com", "example.com", "*.example.net"]
+z.takt()
+check(z.red.dok["domains"] == ["telefon2.example.com", "example.com"] and len(z.red.starts) == 2, "Domain des Hauptservers kommt dazu, neu ausgestellt")
+z.takt()
+check(z.red.dok["domains"] == ["telefon2.example.com", "example.com"] and len(z.red.starts) == 2, "nur einmal")
+check(zs.gemeinsame_domains(["telefon1.ddns.net"]) == [] == zs.gemeinsame_domains(["example.com"]), "ohne Servernamen darin nichts Gemeinsames")
+h.red.dok["domains"], z.red.starts[1:] = ["telefon1.example.com"], []
+z.red.zert = ["telefon2.example.com", "example.com"]
 z.takt()
 check(len(z.red.starts) == 1 and not z.anzeige()["fehler"] and not z.anzeige()["zertifikat_offen"], "Zertifikat da")
 

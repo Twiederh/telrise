@@ -97,6 +97,7 @@ def rufen(partner, key, aktion, daten, zeitlimit, namen=None):
     return kopf, roh
 
 
+_RUFEN = r._rufen
 r._rufen = rufen
 r.socket = SimpleNamespace(create_connection=lambda *a: (_ for _ in ()).throw(OSError()))
 
@@ -463,6 +464,43 @@ def test_https_namen():
     assert r.web_adresse({"public_url": "https://web.x.de/"}, "192.168.10.5:8080") == "https://web.x.de"
     assert r.web_adresse({"public_url": "", "gw": "sip.x.de"}, "192.168.10.5:8080") == "https://sip.x.de"
     assert r.web_adresse({"public_url": ""}, "192.168.10.5:8080") == "http://192.168.10.5:8080"
+
+
+def test_kurze_namen():
+    from types import SimpleNamespace as N
+    def namen(hier, dort):
+        return r.Redundanz.namen(N(eigen=lambda: hier, z={"partner_info": dort}))
+    haupt = {"host": "192.168.10.1", "gw": "telefon1.x.de", "name": "telefon1.x.de"}
+    assert namen({"host": "192.168.10.2", "gw": "", "name": "telefon2.x.de"}, haupt) == ["telefon2", "telefon1"]      # noch ohne Zertifikat
+    assert namen({"host": "192.168.10.2", "gw": "", "name": ""}, haupt) == ["192.168.10.2", "telefon1"]
+    assert namen(haupt, {**haupt, "host": "192.168.10.2"}) == ["192.168.10.1", "192.168.10.2"]
+
+
+def test_https_pause():
+    import urllib.error
+    import socket
+    versuche, zeit, alt = [], [1000.0], (r._https_post, r.time.monotonic, r._OHNE_PROXY, r.socket)
+    r.socket = socket                         # oben durch eine Attrappe ersetzt
+
+    def scheitert(*a):
+        versuche.append(zeit[0])
+        raise ConnectionRefusedError()
+
+    class Weg:
+        def open(self, *a, **k):
+            raise urllib.error.URLError("weg")
+    try:
+        r._https_post, r.time.monotonic, r._OHNE_PROXY = scheitert, lambda: zeit[0], Weg()
+        for _ in range(140):
+            try:
+                _RUFEN("192.0.2.9:8080", b"k" * 32, "status", {}, 1, ["t.example.com"])
+            except r.RedundanzFehler:
+                pass
+            zeit[0] += 10
+        assert [b - a for a, b in zip(versuche, versuche[1:])] == [30, 60, 120, 240, 480], versuche
+    finally:
+        r._https_post, r.time.monotonic, r._OHNE_PROXY, r.socket = alt
+        r._https_aus.clear(), r._https_pause.clear()
 
 
 def test_reservierung_weiter():

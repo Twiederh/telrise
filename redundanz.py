@@ -6,7 +6,7 @@ was dann an ihm geändert wurde, holt sich der Hauptserver, bevor er wieder übe
   * „aktiv“ = dieser Server meldet die Leitungen an (waehlplan.pjsip, Daten.passiv). Immer nur einer.
   * Verbindung: POST https://<IP des Partners>:443/client/v1/redundanz/<aktion> über seinen Traefik (SNI und geprüftes
     Zertifikat: SIP_GW_NAME bzw. Name aus TELRISE_PUBLIC_URL des Partners); http://<partner> (WEB_PORT, 8080) nur beim
-    Koppeln und als Rückfall, wenn HTTPS scheitert (dann 10 min nur HTTP). Anfrage und Antwort mit AES-256-GCM versiegelt
+    Koppeln und als Rückfall, wenn HTTPS scheitert (dann 30 s, bei Wiederholung bis 10 min nur HTTP). Anfrage und Antwort mit AES-256-GCM versiegelt
     (gemeinsamer Schlüssel = Kopplungscode). Kein Weg über Traefik, also nur im eigenen Netz.
   * Nur der aktive Server nimmt Änderungen an (sperre_anfrage, sperre_db). Der andere holt sie, ersetzt seine
     Einstellungen und startet telrise neu.
@@ -515,7 +515,8 @@ class Redundanz:
     def namen(self) -> list[str]:
         """Kurze Namen für die Oberfläche: dieser Server, der andere"""
         infos = (self.eigen(), self.z.get("partner_info") or {})
-        name = [str(i.get("gw") or "").split(".")[0] or str(i.get("host") or "") for i in infos]
+        # „gw“ gibt es erst mit Zertifikat, „name“ ist der eingetragene Name des Servers
+        name = [str(i.get("gw") or i.get("name") or "").split(".")[0] or str(i.get("host") or "") for i in infos]
         return [str(i.get("host") or "") for i in infos] if name[0] == name[1] else name
 
     def apps_alle(self, hier: list[dict]) -> list[dict] | None:
@@ -1206,8 +1207,9 @@ def _info(d) -> dict:
 
 _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 ZUSTAND_GILT = 90                  # s, so lange zählt der gemeldete Zustand (überbrückt einen Neustart von telrise)
-HTTPS_PAUSE = 600                  # nach gescheitertem HTTPS so lange nur HTTP (sonst kostet jede Abfrage ein Zeitlimit)
+HTTPS_PAUSE = (30, 600)            # nach gescheitertem HTTPS so lange nur HTTP, jedes Mal doppelt so lange bis zum Höchstwert
 _https_aus: dict[str, float] = {}
+_https_pause: dict[str, float] = {}
 
 
 def _privat(adresse) -> bool:
@@ -1278,10 +1280,12 @@ def _rufen(partner: str, key: bytes, aktion: str, daten: dict | None, zeitlimit:
                 pass
         if roh is None:
             if partner not in _https_aus:
-                print(f"Redundanz: HTTPS zu {ip} ({', '.join(namen)}) gescheitert, {HTTPS_PAUSE // 60} min über HTTP",
+                print(f"Redundanz: HTTPS zu {ip} ({', '.join(namen)}) gescheitert, vorerst über HTTP (Inhalt verschlüsselt)",
                       flush=True)
-            _https_aus[partner] = time.monotonic() + HTTPS_PAUSE
+            pause = _https_pause.get(partner, HTTPS_PAUSE[0])
+            _https_aus[partner], _https_pause[partner] = time.monotonic() + pause, min(pause * 2, HTTPS_PAUSE[1])
         elif _https_aus.pop(partner, None):
+            _https_pause.pop(partner, None)
             print(f"Redundanz: Verbindung zu {ip} wieder über HTTPS", flush=True)
     req = urllib.request.Request(f"http://{partner}{pfad}", data=koerper, method="POST",
                                  headers={"Content-Type": "application/octet-stream"})
@@ -1414,7 +1418,12 @@ def register(app, an, red: Redundanz) -> None:
     def redundanz_stand():
         p, hier = red.partner, os.environ.get("IMAGE_TAG", "").strip()
         dort = str(p.get("version") or "") if p else ""
-        return jsonify(ok=True, rolle=red.rolle, gekoppelt=red.gekoppelt, eigene=eigene(), aktiv=bool(red.z.get("aktiv")),
+        info, ich = red.z.get("partner_info") or {}, red.eigen()
+        return jsonify(ok=True, name=ich["name"] or an.host_ip,
+                       partner_name=str(info.get("name") or info.get("gw") or red.z.get("partner", "").split(":")[0]),
+                       # None: der andere hat noch kein Zertifikat
+                       https=red.z.get("partner") not in _https_aus if red.gekoppelt and tls_namen(info) else None,
+                       rolle=red.rolle, gekoppelt=red.gekoppelt, eigene=eigene(), aktiv=bool(red.z.get("aktiv")),
                        gehalten=bool(red.z.get("gehalten")), gesund=red.gesund(), partner=red.z.get("partner", ""), partner_web=red.partner_web(),
                        partner_da=bool(p) and not red.partner_fehler, partner_fehler=red.partner_fehler,
                        partner_gesund=bool(p.get("gesund")), partner_aktiv=bool(p.get("aktiv")),
