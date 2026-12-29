@@ -725,10 +725,32 @@ an.db.put("telrise-phoneapp-mobile", mob)
 pws = [v["password"] for v in mob.values()]
 
 def rand_heute():
-    return standort_proxy.daten(rid, an.daten(klartext=True), db=an.db, datadir=dat)
+    return standort_proxy.daten(rid, an.daten(klartext=True), db=an.db, datadir=dat, tunnel=True)
 
+# Befund 9: Rand und „Zentrale verbindet“ rufen nur durch den Tunnel ab, und nur von der eigenen Tunneladresse
+RAND_WG = conn.execute("SELECT wg_ip FROM standort WHERE id = ?", (rid,)).fetchone()[0]
+def tunnel_abruf(tok, quelle, **kw):
+    return c.get("/client/v1/standort/daten", base_url=f"http://10.99.0.1:{standort_proxy.TUNNEL_WEB_PORT}",
+                 environ_base={"REMOTE_ADDR": quelle}, headers={"Authorization": f"Bearer {tok}", **kw})
 with contextlib.redirect_stdout(protokoll):
     a = abruf(trand)
+    check(a.status_code == 403 and a.get_json()["error"] == standort_proxy.NUR_TUNNEL and "ha1" not in a.get_data(as_text=True),
+          f"Rand: Abruf ohne Tunnel 403 {a.status_code}")
+    a = aussen("203.0.113.9").get("/client/v1/standort/daten", headers={"Authorization": f"Bearer {trand}"})
+    check(a.status_code == 403 and a.get_json()["error"] == standort_proxy.NUR_TUNNEL, f"Rand: von außen über HTTPS 403 {a.status_code}")
+    a = tunnel_abruf(trand, "10.99.0.250")
+    check(a.status_code == 403, f"Rand: Tunnelport, aber fremde Tunneladresse 403 {a.status_code}")
+    a = tunnel_abruf(trand, "127.0.0.1")
+    check(a.status_code == 403, f"Rand: Tunnelport vom Host (veröffentlichter Port) 403 {a.status_code}")
+    # über Traefik am Rand durchgereicht (X-Forwarded-For): gilt als Anfrage von draußen, nicht als Abruf des Rands
+    a = tunnel_abruf(trand, RAND_WG, **{"X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "https"})
+    check(a.status_code == 403, f"Rand: über den Rand durchgereicht 403 {a.status_code}")
+    check("rand" not in standort_proxy.daten(rid, an.daten(klartext=True), db=an.db, datadir=dat), "daten ohne tunnel: kein Rand-Block")
+    a = tunnel_abruf(t3, "10.99.0.250")
+    check(a.status_code == 200 and "rand" not in a.get_json(), f"T2-Standort: Abruf unverändert, auch am Tunnelport {a.status_code}")
+    a = aussen("203.0.113.10").get("/client/v1/standort/daten", headers={"Authorization": f"Bearer {t3}"})
+    check(a.status_code == 200 and "rand" not in a.get_json(), f"T2-Standort: von außen über HTTPS weiter 200 {a.status_code}")
+    a = tunnel_abruf(trand, RAND_WG)
 check(a.status_code == 200 and "rand" in a.get_json(), f"Abruf des Rands mit Rand-Block {a.status_code}")
 rb = a.get_json()["rand"]
 roh = a.get_data(as_text=True)
@@ -807,6 +829,15 @@ seite = c.get("/?anlage=1").get_data(as_text=True)
 check('id="tab-rand"' in seite and "/static/rand.js" in seite and c.get("/static/rand.js").status_code == 200, "Tab Rand-Proxy mit rand.js")
 check('s.art !== "rand"' in c.get("/static/anlage.js").get_data(as_text=True), "anlage.js: Karte Standorte ohne den Rand")
 # test_ohne_rand_unveraendert: Abruf eines normalen Standorts byteweise wie vorher, ohne Rand-Block
+vor_oeff_ = standort_proxy.rand_oeffentlich(an.db, rid)
+# Schalter „Push-Schlüssel an den Proxy geben“ (ab Werk an)
+check(standort_proxy.rand_push(an.db) and rand_heute()["rand"]["geraete_schluessel"], "Push-Schlüssel ab Werk an")
+r = c.put(f"/api/anlage/standort/{rid}/update", json={"push": False})
+aus_ = rand_heute()["rand"]
+check(r.status_code == 200 and aus_["push"] is None and aus_["geraete_schluessel"] == {} and aus_["ha1"]
+      and standort_proxy.rand_oeffentlich(an.db, rid) == vor_oeff_, f"Push aus: keine Push- und Geräteschlüssel im Block {r.status_code}")
+c.put(f"/api/anlage/standort/{rid}/update", json={"push": True})
+check(standort_proxy.rand_push(an.db) and rand_heute()["rand"]["geraete_schluessel"], "Push wieder an")
 check(ohne_nb(abruf(t3).get_json()) == vorher_s3 and ohne_nb(heute(s2)) == vorher_s2 and "rand" not in heute(s3), "normaler Standort unverändert")
 # hinweise: Leitung am Rand, Rand nicht gekoppelt
 standort_proxy.entkoppeln(conn, rid)
@@ -815,8 +846,4 @@ check(any(h["stufe"] == "bad" and "Easybell" in h["text"] and "liegt am Proxy" i
 check("R " not in standort_proxy.kamailio_standorte(conn), "entkoppelt: keine Zeile R")
 standort_proxy.entkoppeln(conn, s3)
 
-# --- ANLAGE=cme: keine Routen ---
-os.environ["ANLAGE"] = "cme"
-cme = telrise.create_app(telrise.DemoRouter())
-check(all("standort" not in str(u) for u in cme.url_map.iter_rules()), "ANLAGE=cme: keine Standort-Routen")
 print("alle Prüfungen ok")

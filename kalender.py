@@ -294,6 +294,56 @@ def _caldav_zusammen(*antworten):
             + "".join(teile) + "END:VCALENDAR\r\n").replace("\n", "\r\n").replace("\r\r\n", "\r\n").encode()
 
 
+NICHT_ERLAUBT = "Ziel nicht erlaubt"
+# Nie Ziel eines Abrufs: der Server selbst, Link-Local samt Metadaten-Adressen der Cloud-Anbieter, Multicast
+_NIE = ("0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "100.100.100.200/32", "192.0.0.0/24", "224.0.0.0/3",
+        "::/127", "fe80::/10", "fd00:ec2::/32", "ff00::/8")
+
+
+def _gesperrte_netze():
+    """Dazu die Netze der Anlage: Docker-Netz (aus den Adressen der Nachbardienste, sonst ganz 172.16/12, solange der Server
+    nicht selbst dort steht) und Tunnelnetz der Standort-Proxys. Das übrige LAN bleibt erlaubt (Kalenderserver im Haus)."""
+    import ipaddress
+    from urllib.parse import urlsplit
+    netze = [ipaddress.ip_network(n) for n in _NIE]
+
+    def adresse(text):
+        try:
+            return ipaddress.ip_address((text or "").strip())
+        except ValueError:
+            return None
+    host = adresse(os.environ.get("HOST_IP") or os.environ.get("VM_HOST_IP") or "")
+    docker = ipaddress.ip_network("172.16.0.0/12")
+    if host is None or host not in docker:
+        netze.append(docker)
+    for name in ("TRAEFIK_IP", "VM_AMI_HOST", "SPRACHE_HOST", "KI_RTP_HOST"):
+        if (a := adresse(os.environ.get(name, ""))) and a.version == 4:
+            netze.append(ipaddress.ip_network(f"{a}/24", strict=False))
+    if (a := adresse(urlsplit(os.environ.get("AGENT_URL", "")).hostname or "")) and a.version == 4:
+        netze.append(ipaddress.ip_network(f"{a}/24", strict=False))
+    try:
+        wg = ipaddress.ip_network((os.environ.get("WG_NETZ", "").strip() or "10.99.0") + ".0/24")
+        if host is None or host not in wg:
+            netze.append(wg)
+    except ValueError:
+        pass
+    return netze
+
+
+def ziel_gesperrt(ip) -> bool:
+    """Darf der Abruf zu dieser Adresse verbinden? Mit KALENDER_HTTP_ERLAUBT=1 (nur Testanlage: Kalender im Docker-Netz) alles."""
+    import ipaddress
+    if os.environ.get("KALENDER_HTTP_ERLAUBT") == "1":
+        return False
+    try:
+        a = ipaddress.ip_address(str(ip).split("%")[0].strip("[]"))
+    except ValueError:
+        return False                        # ein Name: geprüft wird die Adresse, zu der verbunden wird
+    if a.version == 6 and (a.ipv4_mapped or a.sixtofour):
+        a = a.ipv4_mapped or a.sixtofour
+    return any(a.version == n.version and a in n for n in _gesperrte_netze())
+
+
 class _Waechter:
     """Bricht den Abruf nach der Gesamtfrist von außen ab: schließt alle Sockets der Sitzung,
     das blockierende Lesen kehrt dann mit Fehler zurück."""
@@ -331,7 +381,29 @@ def _sitzung(waechter, verify=True):
     def merke(basis):
         class C(basis):
             def _new_conn(self):
+                # Vor dem Verbinden auflösen und prüfen (sonst verriete die Meldung, ob dort ein Port offen ist), danach
+                # die Adresse, zu der wirklich verbunden wurde (ein Name kann beim zweiten Auflösen woandershin zeigen)
+                import socket
+                if getattr(self, "proxy", None):          # über einen Proxy: Er verbindet, hier ist nur er zu sehen
+                    sock = super()._new_conn()
+                    waechter.socks.append(sock)
+                    if waechter.abgelaufen.is_set():
+                        waechter._abbruch()
+                    return sock
+                try:
+                    ziele = {a[4][0] for a in socket.getaddrinfo(self._dns_host, self.port, type=socket.SOCK_STREAM)}
+                except (OSError, UnicodeError):
+                    ziele = set()
+                if any(ziel_gesperrt(z) for z in ziele):
+                    raise KalenderFehler(NICHT_ERLAUBT)
                 sock = super()._new_conn()  # roher Socket: deckt den Handshake ab
+                try:
+                    gegen = sock.getpeername()[0]
+                except OSError:
+                    gegen = ""
+                if ziel_gesperrt(gegen):
+                    sock.close()
+                    raise KalenderFehler(NICHT_ERLAUBT)
                 waechter.socks.append(sock)
                 if waechter.abgelaufen.is_set():
                     waechter._abbruch()
@@ -386,6 +458,8 @@ def _anfrage(http, methode, url, ende, **kw):
     sp = urlsplit(url)
     host0 = sp.hostname
     for n in range(MAX_UMLEITUNGEN + 1):
+        if ziel_gesperrt(urlsplit(url).hostname or ""):      # Adresse im Link; Namen prüft die Verbindung (_sitzung)
+            raise KalenderFehler(NICHT_ERLAUBT)
         r = http.request(methode, url, allow_redirects=False, **kw) if methode != "GET" \
             else http.get(url, allow_redirects=False, **kw)
         code = getattr(r, "status_code", 0)

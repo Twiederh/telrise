@@ -1,4 +1,4 @@
-# Aufzeichnungsserver (SIPREC) fuer CUBE: nimmt die vom Router kopierten Sprachstroeme an
+# Auswertung der Gesprächsaufzeichnung: macht aus den Dateien, die Asterisk in den Eingang legt, MP3, JSON, Abschrift und Mail
 FROM python:3.12-slim
 ARG TELRISE_VERSION=1.0.0
 LABEL org.opencontainers.image.version=$TELRISE_VERSION
@@ -12,7 +12,6 @@ RUN apt-get update \
  && mkdir -p /recordings
 COPY recorder.py /app/recorder.py
 COPY sprachen /app/sprachen
-EXPOSE 5070/udp 5070/tcp 10100-10139/udp
 HEALTHCHECK --interval=60s --timeout=5s --start-period=30s \
   CMD python -c "import json,time,sys; s=json.load(open('/recordings/.status.json')); sys.exit(time.time()-s['time']>90)"
 # Volume gehoert dem Benutzer 10001 (wie telrise), damit die Oberflaeche Aufnahmen loeschen kann

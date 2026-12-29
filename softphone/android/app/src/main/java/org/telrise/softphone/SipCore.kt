@@ -418,7 +418,8 @@ object SipCore {
         // Redundanz: Das Gateway ist einer der beiden (im Alltag der Hauptserver), der andere ist das Ausweichziel
         val server = info.optJSONArray("server")
         val beide = (0 until (server?.length() ?: 0)).map { server!!.getJSONObject(it) }
-            .map { Settings.Zweitserver(it.optString("host"), it.optInt("port", 5062), it.optString("domain"), it.optString("web")) }
+            .map { Settings.Zweitserver(it.optString("host"), it.optInt("port", 5062), it.optString("domain"), it.optString("web"),
+                it.optBoolean("tls", false), it.optString("name"), it.optInt("tls_port", 5061)) }
         val gwHost = info.optJSONObject("gateway")?.optString("host").orEmpty()
         s.zweitserver = if (beide.size < 2) null else if (beide[1].host == gwHost) beide[0] else beide[1]
         // Die Domain (Realm) gehört zum Gateway, nicht zu dem Server, der hier geantwortet hat
@@ -457,17 +458,19 @@ object SipCore {
         }
         val tp = if (s.transport == "tls") "tls" else "tcp"
         val authId = s.authUser.ifEmpty { s.extension.removePrefix("+") }
-        fun konto(domain: String, weg: String) = (if (s.anzeigename.isEmpty()) "" else "\"${s.anzeigename}\" ") +
+        // SRTP über TLS verpflichtend (baresip "srtp-mand": nur RTP/SAVP), sonst wie bisher nicht verpflichtend
+        fun konto(domain: String, weg: String, tls: Boolean) = (if (s.anzeigename.isEmpty()) "" else "\"${s.anzeigename}\" ") +
             "<sip:${s.extension}@$domain>;auth_user=$authId;auth_pass=${s.password}" +
             ";outbound=\"sip:$weg\"" +
             // 7 Tage wie iOS: Schläft die App (Doze) oder ist sie beendet, muss die Anmeldung in Kamailio bleiben,
             // sonst gibt es keinen Kontakt mit pn-prid und damit keinen FCM-Push für eingehende Anrufe
             ";regint=${if (s.doNotDisturb && !signOffPending) 0 else 7 * 24 * 3600};sipnat=outbound;answermode=manual;ptime=20" +
-            ";audio_codecs=${s.codecList};video_codecs=H264,H265;mediaenc=srtp"
-        val aor = konto(s.cmeHost, "${s.gatewayHost}:${s.gatewayPort};transport=$tp")
-        // Redundanz: dasselbe Konto am anderen Server, immer TCP im eigenen Netz, Realm = dessen SIP-Domain
+            ";audio_codecs=${s.codecList};video_codecs=H264,H265;mediaenc=${if (tls) "srtp-mand" else "srtp"}"
+        val aor = konto(s.cmeHost, "${s.gatewayHost}:${s.gatewayPort};transport=$tp", tp == "tls")
+        // Redundanz: dasselbe Konto am anderen Server, Realm = dessen SIP-Domain. Mit Zertifikat über TLS (geprüft gegen
+        // seinen Namen), sonst wie bisher TCP im eigenen Netz
         val z = s.zweitserver
-        val aor2 = z?.let { konto(it.domain, "${it.host}:${it.port};transport=tcp") }
+        val aor2 = z?.let { konto(it.domain, "${it.sipHost}:${it.sipPort};transport=${if (it.mitTls) "tls" else "tcp"}", it.mitTls) }
         // CME ordnet Anrufe dem Pool über den Gerätenamen im Contact zu (MOB<Nummer>)
         val hdr = "+u.sip!devicename.ccm.cisco.com=\"${s.mobilePoolName}\";+u.sip!model.ccm.cisco.com=\"503\""
         // Push für eingehende Anrufe bei gesperrtem Gerät: Kamailio ruft den Relay mit diesen Parametern auf
@@ -501,7 +504,7 @@ object SipCore {
         accountKey = key
         if (aor2 != null) {
             val e2 = TelriseSipNative.nativeSetAccount2(aor2)
-            post(L("Zweitserver {0}:{1}", z.host, z.port) + if (e2 != 0) L(" (Fehler {0})", e2) else "")
+            post(L("Zweitserver {0}:{1}", z.sipHost, z.sipPort) + if (e2 != 0) L(" (Fehler {0})", e2) else "")
         }
         post(L("Konto {0}@{1} über {2}:{3} ({4})", s.extension, s.cmeHost, s.gatewayHost, s.gatewayPort, tp))
         main.post {

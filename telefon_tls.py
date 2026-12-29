@@ -14,6 +14,7 @@ import datetime
 import os
 import secrets
 import struct
+import threading
 import time
 from pathlib import Path
 
@@ -50,18 +51,22 @@ def _zertifikat(name: str) -> tuple[bytes, str]:
                               serialization.NoEncryption()).decode())
 
 
+_ERZEUGEN = threading.Lock()
+
+
 def laden(db, geheim) -> dict | None:
     """{"cert", "key", "sast_cert", "sast_key", "zeit"}; beim ersten Mal erzeugt. None: Schlüssel nicht lesbar – dann nie
     neue erzeugen, die Telefone hängen an den alten."""
-    doc = db.get(DOKUMENT, {})
-    if not doc:
-        marke = secrets.token_hex(3)
-        cert, key = _zertifikat(f"Telrise-Server-{marke}")
-        sast, skey = _zertifikat(f"CME-ITL-{marke}")
-        doc = {"cert": cert.decode(), "key": geheim.zu(key).decode(), "sast_cert": sast.decode(),
-               "sast_key": geheim.zu(skey).decode(), "zeit": int(time.time())}
-        db.put(DOKUMENT, doc)
-        print("Cisco: Zertifikat für verschlüsselte Telefone erzeugt", flush=True)
+    with _ERZEUGEN:           # zwei Aufrufe zugleich erzeugten sonst zwei Zertifikate, die Telefone hingen am verlorenen
+        doc = db.get(DOKUMENT, {})
+        if not doc:
+            marke = secrets.token_hex(3)
+            cert, key = _zertifikat(f"Telrise-Server-{marke}")
+            sast, skey = _zertifikat(f"CME-ITL-{marke}")
+            doc = {"cert": cert.decode(), "key": geheim.zu(key).decode(), "sast_cert": sast.decode(),
+                   "sast_key": geheim.zu(skey).decode(), "zeit": int(time.time())}
+            db.put(DOKUMENT, doc)
+            print("Cisco: Zertifikat für verschlüsselte Telefone erzeugt", flush=True)
     key, skey = (geheim.auf(doc[k].encode()) for k in ("key", "sast_key"))
     return {**doc, "key": key, "sast_key": skey} if key and skey else None
 

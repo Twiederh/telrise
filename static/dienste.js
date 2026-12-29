@@ -61,9 +61,12 @@
     <h3>Sicherungen</h3><div class="body">
       <div class="geraet"><button type="button" data-d="sicherung" ${dis}>Jetzt sichern</button>
         ${dort ? "" : `<button type="button" data-d="hochladen" ${dis || (laedt ? "disabled" : "")}>${laedt ? "Lädt hoch …" : "Sicherung hochladen"}</button>
-        <input type="file" id="dienste-datei" accept=".gz,application/gzip" hidden>`}</div>
+        <input type="file" id="dienste-datei" accept=".gz,.tse,application/gzip" hidden>`}</div>
       ${dort ? `<div class="hint">Herunterladen und hochladen lassen sich Sicherungen nur <a href="${esc(namen().dort_web)}/" target="_blank" rel="noopener">am anderen Server selbst</a>.</div>` : ""}
       <div class="hint">Enthält Einstellungen, Kennwörter, Ansagen und Voicemails, keine Gesprächsaufnahmen und keine Cisco-Dateien (Firmware, Klingeltöne). Die 5 jüngsten bleiben, hochgeladene bis zum Löschen. Heruntergeladene Dateien sicher aufbewahren: Sie enthalten alle Zugangsdaten.</div>
+      ${dort || !D.sicherungen || D.sicherungen.verschluesselt === undefined ? "" : D.sicherungen.verschluesselt
+        ? `<div class="hint">Heruntergeladene Sicherungen sind mit dem Kennwort für Sicherungen verschlüsselt (Endung .tar.gz.tse). Hochladen geht mit und ohne Verschlüsselung.</div>`
+        : `<div class="msg bad">Heruntergeladene Sicherungen sind unverschlüsselt. Ein Kennwort für Sicherungen lässt sich unter „Automatische Sicherung und Updates“ eintragen.</div>`}
       ${D.sicherungen_fehler ? `<div class="hint">${esc(D.sicherungen_fehler)}</div>` : ""}
       <table><tbody>${sichern.map(s => `<tr><td class="mono">${esc(s.name)}</td><td>${esc(zeit(s.zeit))}</td><td>${esc(mb(s.groesse))}</td>
         <td><button type="button" class="small" data-d="einspielen" data-name="${esc(s.name)}" ${eingriff}>Einspielen</button>

@@ -259,6 +259,7 @@ def test_echter_server_gesamtfrist():
     alt = K.ABRUF_ZEITLIMIT
     K.ABRUF_ZEITLIMIT = 1
     base = threading.active_count()
+    os.environ["KALENDER_HTTP_ERLAUBT"] = "1"       # der Testserver steht auf 127.0.0.1
     try:
         for name, v, tls in (("Body", tropf_body, False), ("Header", tropf_header, False),
                              ("HTTPS-Body", tropf_body, True), ("HTTPS-Header", tropf_header, True)):
@@ -279,6 +280,7 @@ def test_echter_server_gesamtfrist():
         check(threading.active_count() <= base + 1, "kein Thread bleibt hängen")
     finally:
         K.ABRUF_ZEITLIMIT = alt
+        os.environ.pop("KALENDER_HTTP_ERLAUBT", None)
 
 
 def test_echter_server_ok():
@@ -288,7 +290,21 @@ def test_echter_server_ok():
         c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(ics_b) + ics_b)
     port, stop = _server(gut)
     try:
-        r = K.holen({"art": "ics"}, "http://127.0.0.1:%d/x.ics" % port, "", 0, 1)
+        # Ziele auf dem Server selbst, im Docker-Netz, Link-Local und Metadaten sind gesperrt, das LAN nicht
+        for ziel in ("http://127.0.0.1:%d/x.ics" % port, "http://localhost:%d/x.ics" % port, "https://169.254.169.254/x",
+                     "https://172.17.0.1/x", "https://[::1]/x", "https://[::ffff:127.0.0.1]/x", "https://10.99.0.1:8091/x"):
+            try:
+                K.holen({"art": "ics"}, ziel, "", 0, 1)
+                check(False, "gesperrtes Ziel erwartet: %s" % ziel)
+            except K.KalenderFehler as e:
+                check(str(e) == K.NICHT_ERLAUBT, "gesperrtes Ziel %s: %s" % (ziel.split("/")[2], e))
+        check(not K.ziel_gesperrt("192.168.1.20") and not K.ziel_gesperrt("10.0.0.5") and not K.ziel_gesperrt("93.184.216.34"),
+              "LAN und Internet bleiben erlaubt")
+        os.environ["KALENDER_HTTP_ERLAUBT"] = "1"
+        try:
+            r = K.holen({"art": "ics"}, "http://127.0.0.1:%d/x.ics" % port, "", 0, 1)
+        finally:
+            del os.environ["KALENDER_HTTP_ERLAUBT"]
         check(r == ics_b, "normaler Abruf gegen echten Server")
     finally:
         stop()

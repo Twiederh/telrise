@@ -2,17 +2,17 @@
 import os, sys, json, subprocess, tempfile, io, time
 d = tempfile.mkdtemp()
 os.environ.update(VM_CONFIG_DIR=d+"/cfg", PHONEAPP_DATA_DIR=d+"/push", VM_REC_DIR=d+"/rec", APNS_TEAM_ID="ABCDE12345",
-                  CME_HOST="192.168.20.4", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="sip.example.com")
+                  ANLAGE="asterisk", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="sip.example.com")
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 import shutil
 P = tempfile.gettempdir() + "/telrise-demo-push"
 shutil.rmtree(P, ignore_errors=True)
-shutil.rmtree(tempfile.gettempdir() + "/telrise-demo-vm", ignore_errors=True)
+shutil.rmtree(tempfile.gettempdir() + "/telrise-demo-anlage", ignore_errors=True)
 import telrise
 from pathlib import Path
 from db import open_db
-DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-vm/config"))
+DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-anlage"))
 app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
 def check(cond, msg): print("✓" if cond else "✗", msg); assert cond, msg
@@ -20,7 +20,8 @@ pa = app.config.get("RECORDING")
 check(pa and "active" in pa, "Aufzeichnung stellt active/set bereit")
 j = c.get("/api/phoneapp").get_json()
 check(j["ok"] and j["token"] and j["gateway_host"] == "sip.example.com", f"Status {j.get('gateway_host')}")
-tok = j["token"]
+check(j["token"].startswith("•"), "App-Schlüssel in der Statusantwort nur verdeckt")
+tok = c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]
 check(c.get("/client/v1/info?ext=21").status_code == 401, "Client ohne Schlüssel -> 401")
 check(c.get("/client/v1/info?ext=21", headers={"Authorization": "Bearer falsch"}).status_code == 401, "falscher Schlüssel -> 401")
 H = {"Authorization": f"Bearer {tok}"}
@@ -29,7 +30,10 @@ print(json.dumps(i, indent=1))
 check(i["ok"] and i["device_name"] == "CSF21" and i["localpush"]["secret"], "Info für die App")
 check(c.get("/client/v1/info?ext=abc", headers=H).status_code == 400, "ungültige Nebenstelle")
 # Authentication URL der Tischtelefone
-pw = j["exec_password"]
+check(j["exec_password"].startswith("•") and j["secret"].startswith("•") and i["localpush"]["secret"] not in str(j), "Karte zeigt Geheimnisse nur verdeckt")
+g = c.post("/api/phoneapp/geheimnisse", json={}).get_json()
+check(g["ok"] and g["token"] == tok and g["secret"] == i["localpush"]["secret"], "Klartext nur auf Anforderung")
+pw = g["exec_password"]
 check(j["exec_user"] == "telrise" and len(pw) == 15 and pw.isalnum(), "Steuerungs-Zugang erzeugt")
 check(i["deskphone"]["password"] == pw, "App bekommt den Steuerungs-Zugang")
 check(c.get(f"/ipphone/authenticate?UserID=telrise&Password={pw}&devicename=SEP001122334455").get_data(as_text=True) == "AUTHORIZED", "richtiges Passwort -> AUTHORIZED")
@@ -66,22 +70,13 @@ check(c.delete("/api/phoneapp/apns").get_json()["ok"] and not apns.configured, "
 r = c.post("/api/phoneapp/settings", json={"gateway_host": "sip gw", "gateway_port": 5062}); check(r.status_code == 400, "ungültiger Host")
 r = c.post("/api/phoneapp/settings", json={"gateway_host": "192.168.10.110", "gateway_port": 5062, "localpush_port": 5072, "ssids": "A, B"})
 check(r.get_json()["ok"], "Einstellungen gespeichert")
-# Aufzeichnung: Demo-Status
-tok = c.get("/api/phoneapp").get_json()["token"]; H = {"Authorization": f"Bearer {tok}"}
-st = {"time": time.time(), "active": [{"id": "20261122-160000-abcdef", "numbers": ["21", "+4971112345678"], "recording": False, "start": time.time() - 10}]}
+# Aufzeichnung: laufende Gespräche kommen von Asterisk (aufnahme.py, eigener Test test_aufnahme), hier nur die Schnittstelle
+tok = c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]; H = {"Authorization": f"Bearer {tok}"}
 os.makedirs(d+"/rec", exist_ok=True)
-import recording
-recdir = None
-for p in [d+"/rec", tempfile.gettempdir() + "/telrise-demo-rec"]:
-    os.makedirs(p, exist_ok=True); json.dump(st, open(p + "/.status.json", "w"))
 calls = c.get("/client/v1/calls?ext=21", headers=H).get_json()
-print(calls)
-check(calls["ok"] and len(calls["calls"]) == 1 and calls["calls"][0]["other"] == "+4971112345678", "laufendes Gespräch der Nebenstelle")
-check(c.get("/client/v1/calls?ext=22", headers=H).get_json()["calls"] == [], "fremde Nebenstelle sieht nichts")
+check(calls["ok"] and calls["calls"] == [], "kein laufendes Gespräch")
 r = c.post("/client/v1/calls/20261122-160000-abcdef", json={"ext": "21", "on": True}, headers=H)
-check(r.get_json().get("ok"), "Aufnahme einschalten")
-r = c.post("/client/v1/calls/20261122-160000-abcdef", json={"ext": "22", "on": True}, headers=H)
-check(r.status_code == 400, "fremde Nebenstelle darf nicht schalten")
+check(r.status_code == 400, "unbekanntes Gespräch lässt sich nicht schalten")
 # Mitteilungen: Push-Token eines Mobilgeräts, gehaltenes Gespräch -> Auftrag im outbox-Ordner des Relays
 import glob
 DB.put("telrise-phoneapp-mobile", {"MOBIphone": {"number": "+4930274191283", "password": "x"}})
@@ -104,25 +99,36 @@ check(sprachen.text("en", "Gehalten – tippen zum Übernehmen") == "On hold –
       and sprachen.text("xx", "Neue Nachricht") == "Neue Nachricht", "Mitteilungen auf Englisch")
 r = c.post("/client/v1/push", json={"device": "mobiphone", "token": "ab" * 32, "env": "prod", "sprache": "en"}, headers=H)
 check(DB.get("telrise-phoneapp-mobile", {})["MOBIphone"]["apns"].get("sprache") == "en", "Sprache der App gespeichert")
-# Eine App hält selbst (alle Apps einer Nummer sind für die CME EIN Pool): Mitteilung an die ANDEREN Apps
+# Eine App hält selbst: Mitteilung an die ANDEREN Apps der Nummer
 mm = DB.get("telrise-phoneapp-mobile", {}); mm["MOBipad"] = {"number": "+4930274191283", "password": "y",
                                            "apns": {"token": "cd" * 32, "env": "sandbox"}}
 DB.put("telrise-phoneapp-mobile", mm)
 for p in (d + "/push", tempfile.gettempdir() + "/telrise-demo-push"):
     for f in glob.glob(p + "/outbox/*.json"): os.remove(f)
+def gehalten(body):
+    """Eine App meldet Halten: Die Anlage merkt sich nur das Gerät, die Mitteilung schickt halten.py mit den Tags von
+    Asterisk über notify_held – hier an dessen Stelle aufgerufen."""
+    r = c.post("/client/v1/held", json=body, headers=H)
+    if r.status_code != 200 or r.get_json().get("sent") != 0:
+        return r
+    an = body["held"] == "1"
+    dlg = {"call_id": body["callId"], "remote_name": body.get("remoteName", "")}
+    if an:
+        dlg.update(local_tag=body["localTag"], remote_tag=body["remoteTag"], remote_uri=body["remoteURI"])
+    n = app.config["PHONEAPP_MOBILE"]["notify_held"]("held" if an else "end", "+4930274191283", dlg, body["device"], exclude=body["device"])
+    return __import__("types").SimpleNamespace(status_code=200, get_json=lambda: {"ok": True, "sent": n})
 def outjobs():
     return [json.load(open(f)) for p in (d + "/push", tempfile.gettempdir() + "/telrise-demo-push")
             for f in sorted(glob.glob(p + "/outbox/*.json"))]
 ev_last = c.get("/client/v1/events?ext=4930274191283&since=0", headers=H).get_json()["last"]
-r = c.post("/client/v1/held", json={"device": "MOBIphone", "held": "1", "callId": "AF49@192.168.20.4",
-           "localTag": "c1a0", "remoteTag": "1609", "remoteURI": "sip:admin@192.168.20.4", "remoteName": "Thomas"},
-           headers=H)
+r = gehalten({"device": "MOBIphone", "held": "1", "callId": "AF49@192.168.20.4",
+           "localTag": "c1a0", "remoteTag": "1609", "remoteURI": "sip:admin@192.168.20.4", "remoteName": "Thomas"})
 j = outjobs()
 check(r.get_json().get("sent") == 1 and len(j) == 1 and j[0]["token"] == "cd" * 32 and j[0]["env"] == "sandbox"
       and j[0]["payload"]["held"] == {"callId": "AF49@192.168.20.4", "localTag": "c1a0", "remoteTag": "1609",
                                       "remoteURI": "sip:admin@192.168.20.4", "remoteName": "Thomas", "holder": "MOBIphone"},
       "App hält: Mitteilung nur an die andere App derselben Nummer")
-r = c.post("/client/v1/held", json={"device": "MOBIphone", "held": "0", "callId": "AF49@192.168.20.4"}, headers=H)
+r = gehalten({"device": "MOBIphone", "held": "0", "callId": "AF49@192.168.20.4"})
 j = outjobs()
 p = j[-1]["payload"]
 check(r.get_json().get("sent") == 1 and p["heldEnd"] == {"callId": "AF49@192.168.20.4"} and p["held"] == p["heldEnd"]
@@ -136,9 +142,9 @@ held = lambda: app.config["PHONEAPP_MOBILE"]["notify_held"]("held", "+4930274191
 reg("mobIPAD", False); n_off = held(); reg("MOBipad", False); n_off2 = held(); reg("MOBipad", True); n_on = held()
 check((n_off, n_off2, n_on) == (0, 0, 1), "abgemeldete App: keine Mitteilung „gehalten“")
 ev_last = c.get("/client/v1/events?ext=4930274191283&since=0", headers=H).get_json()["last"]
-r = c.post("/client/v1/held", json={"device": "MOBIphone", "held": "1", "callId": "AF49@192.168.20.4",
-           "localTag": "c1a0", "remoteTag": "1609", "remoteURI": "sip:admin@192.168.20.4", "remoteName": "Thomas"}, headers=H)
-c.post("/client/v1/held", json={"device": "MOBIphone", "held": "0", "callId": "AF49@192.168.20.4"}, headers=H)
+r = gehalten({"device": "MOBIphone", "held": "1", "callId": "AF49@192.168.20.4",
+           "localTag": "c1a0", "remoteTag": "1609", "remoteURI": "sip:admin@192.168.20.4", "remoteName": "Thomas"})
+gehalten({"device": "MOBIphone", "held": "0", "callId": "AF49@192.168.20.4"})
 # Apps ohne APNs (Windows): dieselben Meldungen über den Long-Poll /client/v1/events
 ev = c.get(f"/client/v1/events?ext=4930274191283&since={ev_last}&wait=0", headers=H).get_json()["events"]
 check([e["type"] for e in ev] == ["held", "heldEnd"]
@@ -151,7 +157,7 @@ check(c.get("/client/v1/events?ext=4930274191200&since=%d&wait=0" % ev_last, hea
 check(c.post("/client/v1/held", json={"device": "MOBIphone", "held": "1", "callId": "x"}, headers=H).status_code == 400,
       "ohne Tags -> 400")
 check(c.post("/client/v1/held", json={"device": "SIPMacMini", "held": "1", "callId": "x"}, headers=H).get_json()["sent"] == 0,
-      "Gerät ohne Mobil-Eintrag (Mac an der CME): nichts")
+      "Gerät ohne Mobil-Eintrag: nichts")
 # Android: FCM-Token speichern, Mitteilungen „gehalten“/„beendet“ als FCM-Auftrag
 mm = DB.get("telrise-phoneapp-mobile", {}); mm["MOBAndroid"] = {"number": "+4930274191283", "password": "z"}; DB.put("telrise-phoneapp-mobile", mm)
 fcm_tok = "dcEhfVepSsKt:APA91b" + "x" * 120
@@ -162,26 +168,18 @@ check(c.post("/client/v1/push", json={"device": "MOBAndroid", "fcm": "a b"}, hea
       "ungültiger FCM-Token -> 400")
 for p in (d + "/push", tempfile.gettempdir() + "/telrise-demo-push"):
     for f in glob.glob(p + "/outbox/*.json"): os.remove(f)
-r = c.post("/client/v1/held", json={"device": "MOBIphone", "held": "1", "callId": "B7@192.168.20.4",
-           "localTag": "c1a0", "remoteTag": "1609", "remoteURI": "sip:admin@192.168.20.4", "remoteName": "Thomas"},
-           headers=H)
+r = gehalten({"device": "MOBIphone", "held": "1", "callId": "B7@192.168.20.4",
+           "localTag": "c1a0", "remoteTag": "1609", "remoteURI": "sip:admin@192.168.20.4", "remoteName": "Thomas"})
 fj = [x for x in outjobs() if x.get("provider") == "fcm"]
 check(r.get_json().get("sent") == 2 and len(fj) == 1 and fj[0]["token"] == fcm_tok
       and fj[0]["data"] == {"type": "held", "callId": "B7@192.168.20.4", "localTag": "c1a0", "remoteTag": "1609",
                             "remoteURI": "sip:admin@192.168.20.4", "remoteName": "Thomas", "holder": "MOBIphone"},
       "App hält: FCM-Mitteilung an Android")
-r = c.post("/client/v1/held", json={"device": "MOBAndroid", "held": "0", "callId": "B7@192.168.20.4"}, headers=H)
+r = gehalten({"device": "MOBAndroid", "held": "0", "callId": "B7@192.168.20.4"})
 fj = [x for x in outjobs() if x.get("provider") == "fcm"]
 check(len(fj) == 1, "haltendes Android-Gerät bekommt keine eigene Mitteilung")
 
-# Voicemail in der App (Demo-Postfach 101) und Gesprächsaufnahmen der Nebenstelle
-vmj = c.get("/client/v1/voicemail?ext=101", headers=H).get_json()
-check(vmj["ok"] and vmj["box"] == "101" and len(vmj["messages"]) == 2 and vmj["messages"][0]["new"], "Voicemail-Liste der App")
-m0 = vmj["messages"][0]
-r = c.get(f"/client/v1/voicemail/101/{m0['folder']}/{m0['file']}/audio?ext=101", headers=H)
-check(r.status_code == 200 and r.data[:4] == b"RIFF", "Voicemail abspielen (WAV)")
-check(c.get(f"/client/v1/voicemail/101/{m0['folder']}/{m0['file']}/audio?ext=21", headers=H).status_code == 400,
-      "fremde Nebenstelle: kein Zugriff aufs Postfach")
+# Voicemail in der App prüft test_postfach; hier nur: ohne Postfach leer. Dazu Gesprächsaufnahmen der Nebenstelle
 check(c.get("/client/v1/voicemail?ext=21", headers=H).get_json()["messages"] == [], "Nebenstelle ohne Postfach: leer")
 for p in [d+"/rec", tempfile.gettempdir() + "/telrise-demo-rec"]:
     json.dump({"start": time.time() - 60, "duration": 12, "direction": "in", "internal": "21", "external": "+4971112345678",
@@ -219,7 +217,7 @@ sent_mails = []
 app.config["PHONEAPP_ONBOARDING_MAIL"] = lambda to, name, number, link, png: sent_mails.append((to, name, link))
 ob = c.post("/api/phoneapp/mobiles/mobiphone/onboarding", json={}).get_json()
 q = parse_qs(urlparse(ob["link"]).query)
-check(ob["ok"] and ob["link"].startswith("telrise://setup?") and q["key"] == [c.get("/api/phoneapp").get_json()["token"]]
+check(ob["ok"] and ob["link"].startswith("telrise://setup?") and q["key"] == [c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]]
       and q["ext"] == ["+4930274191283"] and q["device"] == ["MOBIphone"] and q["url"][0].startswith("http"),
       "Einrichtungs-Link mit Schlüssel, Nummer und Gerätename")
 try:

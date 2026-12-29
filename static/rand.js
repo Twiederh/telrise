@@ -69,7 +69,10 @@
       <label class="check"><input type="checkbox" data-rand-auto ${u.auto ? "checked" : ""}> Proxy automatisch aktualisieren</label>
       <div class="hint">Der Proxy übernimmt die Version der Zentrale, etwa 10 Minuten nach ihrem Update und erst, wenn niemand über ihn
         telefoniert. Dabei ist er ungefähr eine halbe Minute nicht erreichbar. Läuft die neue Version nicht, geht er auf die vorige zurück.</div>
-      ${alt ? '<div class="actions"><button class="small" type="button" data-rand="update-jetzt">Jetzt aktualisieren</button></div>' : ""}`;
+      ${alt ? '<div class="actions"><button class="small" type="button" data-rand="update-jetzt">Jetzt aktualisieren</button></div>' : ""}
+      <h3>Push im Notbetrieb</h3>
+      <label class="check"><input type="checkbox" data-rand-push ${u.push === false ? "" : "checked"}> Push-Schlüssel an den Proxy geben (für Anrufe an Apps im Notbetrieb)</label>
+      <div class="hint">Ausgeschaltet bekommt der Proxy keine Schlüssel für Mitteilungen. Ohne Zentrale klingeln Apps dann nur, solange sie geöffnet sind.</div>`;
   }
 
   // Installationsart: mit dem Script (eigener Traefik) oder als Portainer-Stack (hinter vorhandenem Traefik)
@@ -290,8 +293,9 @@
       if (WEG[r.id] === "portainer") stack_holen(r);
       return zeigen();
     }
-    if (!e.target.matches("[data-rand-auto]")) return;
-    const j = await api(`/api/anlage/standort/${eigener().id}/update`, { method: "PUT", body: JSON.stringify({ auto: e.target.checked }) });
+    if (!e.target.matches("[data-rand-auto], [data-rand-push]")) return;
+    const j = await api(`/api/anlage/standort/${eigener().id}/update`, { method: "PUT",
+      body: JSON.stringify(e.target.matches("[data-rand-push]") ? { push: e.target.checked } : { auto: e.target.checked }) });
     MELDUNG[eigener().id] = j.ok ? null : { ok: false, text: j.error || "Fehler" };
     await laden();
   });

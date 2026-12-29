@@ -37,6 +37,7 @@ services:
       SIP_PUBLIC_DOMAIN: anlage.test      # Adressen <name>@anlage.test (Abläufe D)
       SIP_GW_NAME: sip.anlage.test
       KALENDER_HTTP_ERLAUBT: "1"   # Kalender im Ablauf P6 per http (nur Testanlage)
+      TELRISE_GERAETEPRUEFUNG: protokoll   # Test-Apps ohne Gerätegeheimnis (streng prüft tests/test_geraetebindung.py)
       STUMM_NACH: "90"            # Gespräche ohne Ton nach 90 statt 300 s beenden (Ablauf S32)
       MENUE_SPRACHE_ERSATZ: "6"   # kein Internet für die Stimmen: 6 s Stille statt Piper (Sätze 1 s), Sprechen
                                   # während der Ansage bricht sie hörbar früher ab (Ablauf M10)
@@ -75,8 +76,12 @@ services:
       SIP_PUBLIC_DOMAIN: anlage.test
       SIP_GW_NAME: sip.anlage.test
       TLS_CERT_DIR: /tls
+      SIP_TLS_PRUEFEN: "0"             # Gegenstelle der Abläufe D mit selbst ausgestelltem Zertifikat
       STANDORTE: "1"                   # Standorte (WITH_STANDORTE) in allen Abläufen
       TRACE_ZIEL: ${HOST_IP}:9060      # SIP-Trace (Abläufe T): telrise liegt hier im selben Netzwerkraum, nicht auf .11
+      # nur Testanlage: JSON-RPC ohne Geheimnis und ohne Liste erlaubter Aufrufe. Die Abläufe fragen selbst ab und
+      # ändern Tabellen (core.uptime, htable.delete, htable.sets), das Geheimnis haben sie nicht
+      RPC_GEHEIM_FILE: /nicht-da/rpc-geheim
   anlage-rtpengine:
     build: ./rtpengine
     image: ${PROJEKT:-anlagetest}-rtpengine

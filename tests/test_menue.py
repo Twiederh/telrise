@@ -1,10 +1,9 @@
-"""Gemeinsamer Kern der Ansagemenüs (menue.py) und der unveränderte Wählplan mit CME"""
+"""Kern der Ansagemenüs (menue.py)"""
 import difflib, json, os, re, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 os.environ["MENUE_SPRACHE_ERSATZ"] = "1"
 import menue
-import vmapps
 from menue import MenueFehler, Sprache, ivr_ziele, kontexte, pruefen
 
 DATEN = Path(__file__).parent / "daten"
@@ -22,18 +21,6 @@ def fehler(f, *teile):
         return all(t in str(e) for t in teile)
     return False
 
-
-# --- Wählplan mit CME gleich dem aufgenommenen
-vorher = json.loads((DATEN / "ivr-cme-vorher.json").read_text())
-soll = (DATEN / "ivr-cme-vorher.conf").read_text()
-with tempfile.TemporaryDirectory() as tmp:
-    for i in vorher["mit_ansage"]:
-        (Path(tmp) / f"ivr-{i}.wav").write_bytes(b"x")
-    ist = vmapps.wahlplan(vorher["apps"], vorher["durchwahl"], Path(tmp), lambda n: f"mb{n}")
-if ist != soll:
-    print("".join(difflib.unified_diff(soll.splitlines(True), ist.splitlines(True), "vorher", "jetzt")))
-check(ist == soll, "Wählplan mit CME unverändert")
-check(vmapps.AppError is MenueFehler, "AppError ist MenueFehler")
 
 # --- pruefen
 MENUES = [{"id": 1, "name": "A", "keys": {}}, {"id": 2, "name": "B", "keys": {}}]

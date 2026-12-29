@@ -1,4 +1,4 @@
-# Asterisk als Voicemail-Server fuer Cisco CME (Ansagen deutsch) oder als eigene Anlage (ANLAGE=asterisk)
+# Asterisk der Anlage hinter Kamailio (Ansagen deutsch)
 
 # res_aeap (Anbindung der Spracherkennung) aus Asterisk 20.6 haengt beim Abbau der Verbindung manchmal endlos in
 # pthread_join: der Anrufer bleibt in SpeechDestroy stehen. Hier nur dieses Modul neu, gleiche Quellen mit Korrektur.
@@ -24,7 +24,12 @@ ENV TELRISE_VERSION=$TELRISE_VERSION
 
 ENV DEBIAN_FRONTEND=noninteractive TZ=Europe/Berlin
 # Benutzer asterisk bekommt die UID von telrise (10001), damit beide die Volumes teilen koennen
+# apt-get upgrade: Sicherheitsaktualisierungen der Distribution (OpenSSL, glibc ...) bei jedem Bau. Asterisk selbst kommt
+# aus Ubuntu 24.04 "universe" (1:20.6.0~...), dort ohne zugesagte Sicherheitspflege: CVE-Stand von Hand pruefen
+# (29.12.: ueber 100 offene Eintraege, behoben erst ab 20.20.1; siehe CLAUDE.md "Asterisk-Paket"). Die Version
+# haelt nichts fest ausser der Pruefung unten (res_aeap): Liefert Ubuntu eine andere, scheitert der Bau absichtlich.
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends asterisk asterisk-modules asterisk-core-sounds-en \
       asterisk-prompt-de iproute2 tzdata python3 ca-certificates libtiff-tools \
       asterisk-moh-opsound-wav \
@@ -61,8 +66,6 @@ RUN rm /usr/share/asterisk/sounds/texte.json /usr/share/asterisk/sounds/texte_en
 # Ansagen aus Sprachpaketen (plugins.py): Asterisk sucht sie unter sounds/<kuerzel> und waehlt danach auch Zahlen und Datum. telrise
 # legt sie im gemeinsamen Ordner ab. Ein Verweis je Kuerzel, damit ein neues Paket ohne Neustart gilt; ohne Paket zeigt er ins Leere.
 RUN bash -c 'cd /usr/share/asterisk/sounds && for k in {a..z}{a..z}; do [ -e "$k" ] || [ -L "$k" ] || ln -s "/etc/asterisk/telrise/sprachen/ansagen/$k" "$k"; done'
-COPY etc/ /opt/telrise-asterisk/
-# Betrieb ohne CME (ANLAGE=asterisk): ersetzt gleichnamige Dateien aus etc/
 COPY etc-anlage/ /opt/telrise/
 COPY entrypoint.sh /entrypoint.sh
 COPY vm-mail.py fax-mail.py aufnahme-fertig /usr/local/bin/
@@ -73,6 +76,6 @@ COPY --from=aeap /res_aeap.so /tmp/res_aeap.so
 RUN dpkg-query -W -f '${Version}' asterisk-modules | grep -q '^1:20\.6\.0~' \
  && mv /tmp/res_aeap.so "$(dpkg -L asterisk-modules | grep '/res_aeap\.so$')"
 
-EXPOSE 5060/udp 10000-10049/udp
+EXPOSE 5080/udp 40200-40399/udp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD asterisk -rx "core show uptime" >/dev/null || exit 1
 ENTRYPOINT ["/bin/bash", "/entrypoint.sh"]

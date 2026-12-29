@@ -1,5 +1,4 @@
-"""Recorder: Eingang für fertige Dateien (Betrieb ohne CME) und unveränderter SIPREC-Weg.
-Fixture neu schreiben (nur aus dem alten Code sinnvoll): python tests/test_recorder.py --fixture"""
+"""Recorder: Eingang für fertige Dateien aus Asterisk"""
 import json, math, os, re, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
@@ -9,7 +8,6 @@ _start = tempfile.mkdtemp(prefix="rec-import-")
 os.environ.update(REC_DIR=_start + "/rec", REC_CONFIG=_start + "/cfg.json", EINGANG=_start + "/eingang")
 import recorder
 
-DATEN = ROOT / "tests" / "daten"
 ID = "20261216-101500-a1b2c3"
 ID2 = "20261216-101600-d4e5f6"
 
@@ -74,53 +72,6 @@ def eingang_leer():
 
 
 FERTIG_OUT = {"richtung": "out", "leitung": "3", "intern": "21", "extern": "+493012345678", "format": "D"}
-
-# --- SIPREC-Weg unverändert ---------------------------------------------------------------
-
-
-def siprec_lauf():
-    """Zwei künstliche Ströme (PCMA) durch process(); Ergebnis ohne id, start, size, file (hängt an der id)"""
-    neu(internal=["21"], own=[], min_secs=1)
-    msg = recorder.Msg(b"INVITE sip:+493012345678@x SIP/2.0\r\nFrom: <sip:21@x>\r\nTo: <sip:+493012345678@x>\r\n"
-                       b"Call-ID: abc\r\n\r\n", ("127.0.0.1", 5070), None)
-    call = recorder.Call(msg)
-    call.codec = "PCMA"
-    call.meta["participants"] = [{"id": "p1", "number": "+493012345678", "name": "Müller"},
-                                 {"id": "p2", "number": "21", "name": ""}]
-    call.meta["streams"] = {"1": "s1", "2": "s2"}
-    call.meta["sends"] = {"s1": "p1", "s2": "p2"}
-
-    class Strom:
-        pass
-    for i, (label, pos) in enumerate([("1", [0.0, 1.5]), ("2", [0.5])]):
-        st = Strom()
-        st.index, st.label, st.packets = i, label, 10
-        st.segments, st.sizes = [], {"alaw": 0}
-        roh = b""
-        for p in pos:
-            chunk = bytes(((j * (7 + i)) & 0xFF) for j in range(8000))     # 1 s A-law
-            st.segments.append({"codec": "alaw", "pos": p, "offset": len(roh), "length": len(chunk)})
-            roh += chunk
-        st.sizes["alaw"] = len(roh)
-        (call.tmp / f"s{i}-alaw.raw").write_bytes(roh)
-        call.streams.append(st)
-    call.events = [[0.0, True], [2.0, False], [2.5, True]]
-    recorder.process(call)
-    d = ergebnis(call.id)
-    check((recorder.REC_DIR / f"{call.id}.mp3").exists(), "SIPREC: MP3 geschrieben")
-    for k in ("id", "start", "size", "file"):
-        d.pop(k)
-    return d
-
-
-if "--fixture" in sys.argv:
-    (DATEN / "recorder-siprec-vorher.json").write_text(json.dumps(siprec_lauf(), ensure_ascii=False, indent=1))
-    sys.exit(0)
-
-
-def test_siprec_unveraendert():
-    soll = json.loads((DATEN / "recorder-siprec-vorher.json").read_text())
-    check(siprec_lauf() == soll, "SIPREC-Ergebnis gleich dem aus dem alten Code")
 
 
 def test_eingang_stereo():

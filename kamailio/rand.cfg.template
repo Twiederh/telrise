@@ -103,6 +103,11 @@ loadmodule "tls.so"
 modparam("tls", "config", "/run/kamailio/tls.cfg")
 # Für TLS gilt nicht tcp_connection_lifetime, sondern dieser Wert (ab Werk 600 s ohne Verkehr)
 modparam("tls", "connection_timeout", 86400)
+#!ifdef WITH_TLS_PRUEFEN
+# Anrufe an Adressen draußen (ZU_ADRESSE): TLS-Profil "draussen" aus tls.cfg mit Prüfung des Zertifikats
+# (entrypoint.sh: SIP_TLS_PRUEFEN), gewählt über $xavp(tls=>server_id)
+modparam("tls", "xavp_cfg", "tls")
+#!endif
 #!endif
 
 modparam("ctl", "binrpc", "unix:/run/kamailio/kamailio_ctl")
@@ -126,7 +131,10 @@ modparam("dialog", "ka_failed_limit", 2)
 modparam("dialog", "send_bye", 1)
 # Anfragen der Zentrale an eine App: Ziel aus dem received-Parameter der Path-Route
 modparam("path", "use_received", 1)
+# Aufforderungen mit qop=auth (Flag 1 an www_challenge/proxy_challenge), wie an der Zentrale; Geräte, die qop nicht
+# kennen, gehen weiter. Kein Nonce-Zähler: Apps melden sich hier nur über TLS an.
 modparam("auth", "nonce_expire", 600)
+modparam("auth", "qop", "auth")
 
 modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:${RTPENGINE_NG_PORT}")
 
@@ -216,6 +224,10 @@ modparam("htable", "htable", "srtp=>size=8;autoexpire=86400;")
 # Erste INVITEs je Call-ID: o:<ci> offene Zweige, a:<ci> angenommen, m:<ci> Sitzung bei rtpengine (wie am Standort)
 modparam("htable", "htable", "ruf=>size=8;autoexpire=14400;initval=0;")
 modparam("htable", "htable", "ban=>size=8;autoexpire=600;")
+# Bremse für falsche Kennwörter (route AUTH_FAILED, ANMELDE_BREMSE), auch für Adressen, die fail2ban ausnimmt:
+# fehl = Fehlversuche je "<Adresse>/<Anmeldename>" in 10 min, gebremst = 5 min abgelehnt
+modparam("htable", "htable", "fehl=>size=8;autoexpire=600;updateexpire=0;")
+modparam("htable", "htable", "gebremst=>size=8;autoexpire=300;")
 
 ####### Routing ##########
 request_route {
@@ -297,12 +309,36 @@ route[F2B] {
 # Digest falsch: Rückgabe von pv_*_authenticate in $var(ar). Nicht gezählt werden abgelaufene/wiederverwendete Nonces
 # (-4, -6), fehlende Zugangsdaten (-5) und Resync (-9) – das passiert auch richtigen Geräten.
 route[AUTH_FAILED] {
+	# Flags der nächsten Aufforderung: 1 = qop=auth, bei veralteter oder schon benutzter Nonce dazu 16 = stale=true
+	$var(cf) = 1;
+	if ($var(ar) == -4 || $var(ar) == -6) $var(cf) = 17;
 	if ($var(ar) == -4 || $var(ar) == -5 || $var(ar) == -6 || $var(ar) == -9) return;
 	if ($sht(ha1=>$(au{s.tolower})) == $null) {
 		xlog("L_WARN", "Anmeldung: unbekannter Anmeldename '$au' für $tU von $si:$sp ($ua)\n");
 	}
+	# Bremse wie an der Zentrale: 20 Fehlversuche in 10 min je Adresse und Anmeldename, dann 5 min abgelehnt
+	$var(bk) = $si + "/" + $(au{s.tolower});
+	if ($sht(fehl=>$var(bk)) == $null) {
+		$sht(fehl=>$var(bk)) = 1;
+	} else {
+		$sht(fehl=>$var(bk)) = $sht(fehl=>$var(bk)) + 1;
+	}
+	if ($sht(fehl=>$var(bk)) >= 20) {
+		$sht(fehl=>$var(bk)) = $null;
+		$sht(gebremst=>$var(bk)) = 1;
+		xlog("L_WARN", "Anmeldung gebremst: 20 Fehlversuche für '$au' von $si, 5 min abgelehnt\n");
+	}
 	$var(f2b) = "Anmeldung fehlgeschlagen (" + $var(ar) + ")";
 	route(F2B);
+}
+
+# Nach zu vielen falschen Kennwörtern (AUTH_FAILED): 5 min ablehnen, ohne den Digest zu prüfen
+route[ANMELDE_BREMSE] {
+	$var(bk) = $si + "/" + $(au{s.tolower});
+	if ($sht(gebremst=>$var(bk)) == $null) return;
+	append_to_reply("Retry-After: 300\r\n");
+	sl_send_reply("403", "Zu viele Fehlversuche");
+	exit;
 }
 
 # Socket zur Zentrale (TCP im Tunnel) und Ziel ${ZENTRALE}:5060, egal was R-URI oder Route nennen
@@ -627,13 +663,14 @@ route[REGISTER_APP] {
 		exit;
 	}
 	if (!is_present_hf("Authorization")) {
-		www_challenge("${REALM}", "0");
+		www_challenge("${REALM}", "1");
 		exit;
 	}
+	route(ANMELDE_BREMSE);
 	if (!pv_www_authenticate("${REALM}", "$sht(ha1=>$(au{s.tolower}))", "1")) {
 		$var(ar) = $rc;
 		route(AUTH_FAILED);
-		www_challenge("${REALM}", "0");
+		www_challenge("${REALM}", "$var(cf)");
 		exit;
 	}
 	if ($sht(num=>$(au{s.tolower})) != $tU) {
@@ -693,13 +730,14 @@ route[VON_APP] {
 		exit;
 	}
 	if (!is_present_hf("Proxy-Authorization")) {
-		proxy_challenge("${REALM}", "0");
+		proxy_challenge("${REALM}", "1");
 		exit;
 	}
+	route(ANMELDE_BREMSE);
 	if (!pv_proxy_authenticate("${REALM}", "$sht(ha1=>$(au{s.tolower}))", "1")) {
 		$var(ar) = $rc;
 		route(AUTH_FAILED);
-		proxy_challenge("${REALM}", "0");
+		proxy_challenge("${REALM}", "$var(cf)");
 		exit;
 	}
 	if ($sht(num=>$(au{s.tolower})) != $fU) {
@@ -1054,6 +1092,12 @@ route[ZU_ADRESSE] {
 	}
 	$ru = "sip:" + $(var(zu){re.subst,/^sips?://}{s.tolower}) + ";transport=tls";
 	$du = $null;
+#!ifdef WITH_TLS_PRUEFEN
+	# Zertifikat der Gegenstelle prüfen (Profil "draussen" in tls.cfg), SNI = gewählte Domain; den Namen im Zertifikat
+	# vergleicht das tls-Modul nicht
+	$xavp(tls=>server_name) = $rd;
+	$xavp(tls[0]=>server_id) = "draussen";
+#!endif
 	route(NACH_DRAUSSEN);
 	if ($var(draussen) == 0) {
 		sl_send_reply("403", "Ziel nicht erlaubt");

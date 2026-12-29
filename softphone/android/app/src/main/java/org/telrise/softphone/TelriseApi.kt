@@ -154,6 +154,11 @@ object TelriseApi {
                         ziel: File? = null): Result {
         if (baseUrl(s).isEmpty()) return Result(false, null, L("telrise-Adresse fehlt"))
         val wege = try { wege(s) } catch (e: Exception) { return Result(false, null, L("telrise-Adresse ungültig")) }
+        // telrise prüft bei jeder Anfrage, dass die Nummer zu diesem Gerät gehört: Gerätename immer mitschicken
+        val geraet = s.deviceLabel
+        val pfad = if (geraet.isEmpty() || !path.startsWith("/client/v1/") || path.contains("?device=") || path.contains("&device=")) path
+            else path + (if (path.contains('?')) "&" else "?") + "device=" + enc(geraet)
+        val geheim = s.geraeteGeheimnis
         var erster = ""
         for ((i, base) in wege.withIndex()) {
             if (!erlaubt(base)) {
@@ -162,14 +167,14 @@ object TelriseApi {
             }
             var verbunden = false
             try {
-                val conn = URL(base + path).openConnection() as HttpURLConnection
+                val conn = URL(base + pfad).openConnection() as HttpURLConnection
                 try {
                     conn.requestMethod = method
                     conn.instanceFollowRedirects = false
                     conn.connectTimeout = if (i + 1 < wege.size) 5_000 else 10_000
                     conn.readTimeout = readTimeout
                     conn.setRequestProperty("Authorization", "Bearer " + s.appToken)
-                    conn.setRequestProperty("X-Telrise-Geheim", s.geraeteGeheimnis)
+                    if (geheim.isNotEmpty()) conn.setRequestProperty("X-Telrise-Geheim", geheim)
                     conn.setRequestProperty("Accept", if (ziel == null) "application/json" else "*/*")
                     conn.setRequestProperty("User-Agent", "Telrise Softphone (Android)")
                     if (body != null) {

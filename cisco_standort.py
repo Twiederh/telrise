@@ -102,6 +102,8 @@ def register(app, an, ctx: dict) -> None:
         sid = standort_proxy.zu_token(db.anlage(), kopf[7:].strip()) if kopf[:7].lower() == "bearer " else None
         if sid is None or sid not in {s["id"] for s in standort_da()}:
             nein(401)
+        if not standort_proxy.abruf_erlaubt(db.anlage(), sid, request.environ):    # „Zentrale verbindet“: nur von seiner Tunneladresse
+            nein(403)
         return sid
 
     def geraete(sid: int) -> dict:

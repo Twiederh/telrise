@@ -20,28 +20,18 @@ Mit --aliases <datei> <db_text-verzeichnis>: Adressen für Anrufe von draußen (
     @x <domain>|*.<domain>    Eintrag der Regel (Schlüssel "@x=<eintrag>", Wert 1)
     @e <name> <domain>        Domain der E-Mail-Adresse, falls nicht SIP_PUBLIC_DOMAIN (Schlüssel "e=<name>"):
                               Identität nach draußen <name>@<domain>
+    @i <nummer>               Anschluss mit Wahlberechtigung „Nur intern“ (Schlüssel "@i=<nummer>",
+                              Wert 1): Kamailio lehnt seine Anrufe an Adressen draußen ab (route TO_EXT_OUT)
 in die Tabelle sip_alias (htable "alias", Schlüssel = Name in Kleinbuchstaben).
-
-Mit --trunk <datei> <db_text-verzeichnis>: Leitungen vor der CME (telrise, trunk.kamailio_trunk), Tabelle trunk
-    (htable tk, Schlüssel = erstes Wort: L<id>, N<nummer>, B<präfix>, A<ip>, K<benutzer>, U<id>, S, R, P).
-Mit --uacreg <datei> <db_text-verzeichnis> <HOST_IP>: Anmeldungen der Leitungen (trunk.kamailio_uacreg) in die
-    db_text-Tabelle uacreg (uac_reg) und Kennwörter in trunk_auth (htable tka), beide 0600.
 
 Mit --conf <datei> <db_text-verzeichnis>: Konferenzräume in Jitsi (telrise, jitsi.write_conf)
     version:1
     @ip 192.168.30.111          Jigasi (SIP)
     @port 5060
-    8888 raum@conference.jitsi.example.de      Rufnummer an der CME -> Raum
+    8888 raum@conference.jitsi.example.de      Rufnummer -> Raum
     =team team@conference.jitsi.example.de     Name von draußen (<name>@SIP_PUBLIC_DOMAIN) -> Raum
-    ~team@conference.jitsi.example.de 1         nur ohne CME: eingerichteter Raum (Warteraum -> Jigasi)
+    ~team@conference.jitsi.example.de 1         eingerichteter Raum (Warteraum -> Jigasi)
 in die Tabelle conf_room (htable "conf").
-
-Mit --callbacks <datei> <db_text-verzeichnis>: Rückruf-Kürzel für Anrufer draußen (Kamailio schreibt je neue
-Zuordnung eine Zeile "... XN: *912345678 name@domain <angerufener name> <unix-zeit>" ins Protokoll,
-entrypoint.sh hängt sie an <datei> an). Beim Start: Tabelle ext_callback (htable "xn") aus den Einträgen der
-letzten 90 Tage (letzter gilt), <datei> wird auf diese Einträge gekürzt.
-    *912345678   -> name@domain
-    l*912345678  -> angerufener Name (Absender beim Rückruf)
 
 Mit --standorte <datei> <db_text-verzeichnis>: Standorte mit Proxy (telrise, standort_proxy.kamailio_standorte)
     <id> <wg_ip>               eine Zeile je Standort, ohne Kopfzeile; fehlt die Datei: keine Standorte
@@ -66,6 +56,7 @@ ALIAS_DOM = re.compile(r"^@d ([a-z0-9.-]{4,200})$")   # weitere Domain: name@<do
 ALIAS_MODUS = re.compile(r"^@m (nur|ausser)$")   # Domain-Regel: Modus (fehlt bei "alle")
 ALIAS_X = re.compile(r"^@x (?![0-9.]+$)((?:\*\.)?[a-z0-9.-]{3,253})$")   # Eintrag der Regel; nur Zeichen, keine IP
 ALIAS_EMAIL = re.compile(r"^@e ([a-z0-9._+-]{1,64}) ([a-z0-9.-]{4,200})$")   # Domain der E-Mail-Adresse
+ALIAS_INTERN = re.compile(r"^@i ([0-9]{1,32})$")   # Anschluss mit Wahlberechtigung „Nur intern“: keine Adressen draußen
 
 
 def write_tables(dbdir: Path, tables) -> bool:
@@ -113,6 +104,9 @@ def aliases(src: Path, dbdir: Path) -> int:
         m = ALIAS_EMAIL.match(raw.strip().lower())
         if m:
             data["e=" + m.group(1)] = m.group(2)
+        m = ALIAS_INTERN.match(raw.strip())
+        if m:
+            data["@i=" + m.group(1)] = "1"
     print("changed" if write_tables(dbdir, [("sip_alias", data)]) else "unchanged")
     return 0
 
@@ -222,6 +216,18 @@ def leitungen(src: Path, dbdir: Path) -> int:
     return 0
 
 
+def _schreiben(path: Path, body: str, modus=None) -> bool:
+    if path.exists() and path.read_text() == body and (modus is None or path.stat().st_mode & 0o777 == modus):
+        return False
+    tmp = path.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, modus or 0o644)
+    with os.fdopen(fd, "w") as f:
+        f.write(body)
+    tmp.replace(path)
+    return True
+
+
 def partner(src: Path, dbdir: Path) -> int:
     """telrise: partner ("<ip> <schlüssel>", der andere Server bei Redundanz; "@b": in Bereitschaft, "@z <gerät>": zu ihm
     zurückschicken) -> Tabelle partner (htable partner)"""
@@ -240,126 +246,7 @@ def partner(src: Path, dbdir: Path) -> int:
     return 0
 
 
-CALLBACK = re.compile(r"XN: (\*9[0-9]{8}) ([a-z0-9._+%!~-]{1,64}@[a-z0-9.-]{1,200}) ([a-z0-9._+-]{1,64}) ([0-9]{9,11})\s*$")
-CALLBACK_DAYS = 90
-
-
-def callbacks(src: Path, dbdir: Path, now=None) -> int:
-    import time
-    now = time.time() if now is None else now
-    try:
-        lines = src.read_text(errors="replace").splitlines()
-    except OSError:
-        lines = []
-    entries = {}
-    for raw in lines:
-        m = CALLBACK.search(raw)
-        if m and now - int(m.group(4)) < CALLBACK_DAYS * 86400:
-            entries.pop(m.group(1), None)
-            entries[m.group(1)] = m.groups()
-    data = {}
-    for tok, addr, name, _ in entries.values():
-        data[tok] = addr
-        data["l" + tok] = name
-    write_tables(dbdir, [("ext_callback", data)])
-    body = "".join(f"XN: {' '.join(e)}\n" for e in entries.values())
-    try:
-        if src.exists() and src.read_text(errors="replace") != body:
-            tmp = src.with_suffix(".tmp")
-            tmp.write_text(body)
-            tmp.replace(src)
-    except OSError:
-        pass
-    print(len(entries))
-    return 0
-
-
-TRUNK_ZEILE = [re.compile(x) for x in (
-    r"(L[0-9]{1,3}) ([a-z0-9.-]{1,253} [0-9]{1,5} (?:udp|tcp) (?:plus|ohneplus|nullnull|national) [0-9]{2,5} "
-    r"(?:ruri|to|fest) (?:from|pai|ppi)(?:,(?:from|pai|ppi)){0,2} (?:\+[0-9]{5,17}|-) \+[0-9]{5,17}"
-    r"(?: (?:[A-Za-z0-9._+-]{1,64}|-))?)",
-    r"([NB]\+[0-9]{3,17}) ([0-9]{1,3})",
-    r"(A[0-9]{1,3}(?:\.[0-9]{1,3}){3}) ([0-9]{1,3})",
-    r"(K[A-Za-z0-9._+-]{1,64}) ([0-9]{1,3})",
-    r"(U[0-9]{1,3}) ([A-Za-z0-9._+-]{1,64} (?:[a-z0-9.-]{1,253}|-))",
-    r"([SF]) ([0-9]{1,3})",
-    r"(R) (1)",
-    r"(P) ([0-9]{1,3}(?:\.[0-9]{1,3}){3})")]
-# Wie /usr/share/kamailio/dbtext/kamailio/uacreg, aber realm, auth_ha1 und auth_proxy dürfen leer sein (sonst lehnt
-# db_text die ganze Tabelle ab: "null value not allowed")
-UACREG_HEADER = ("id(int,auto) l_uuid(string) l_username(string) l_domain(string) r_username(string) "
-                 "r_domain(string) realm(string,null) auth_username(string) auth_password(string) "
-                 "auth_ha1(string,null) auth_proxy(string,null) expires(int) flags(int) reg_delay(int) "
-                 "contact_addr(string) socket(string) \n")
-
-
-def _esc(v: str) -> str:
-    """Wert für db_text: \\ und : escapen (Kennwörter dürfen beides enthalten)"""
-    return v.replace("\\", "\\\\").replace(":", "\\:")
-
-
-def _schreiben(path: Path, body: str, modus=None) -> bool:
-    if path.exists() and path.read_text() == body and (modus is None or path.stat().st_mode & 0o777 == modus):
-        return False
-    tmp = path.with_suffix(".tmp")
-    tmp.unlink(missing_ok=True)
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, modus or 0o644)
-    with os.fdopen(fd, "w") as f:
-        f.write(body)
-    tmp.replace(path)
-    return True
-
-
-def trunk(src: Path, dbdir: Path) -> int:
-    """Leitungen vor der CME (telrise, trunk.kamailio_trunk) → Tabelle trunk (htable tk)"""
-    try:
-        lines = src.read_text().splitlines()
-    except OSError:
-        lines = []
-    data = {}
-    for raw in lines:
-        for rx in TRUNK_ZEILE:
-            if m := rx.fullmatch(raw.strip()):
-                data[m.group(1)] = m.group(2)
-                break
-    print("changed" if write_tables(dbdir, [("trunk", data)]) else "unchanged")
-    return 0
-
-
-def uacreg(src: Path, dbdir: Path, host_ip: str) -> int:
-    """Anmeldungen der Leitungen (telrise, trunk.kamailio_uacreg, Tab-getrennt) → db_text uacreg (uac_reg) und
-    trunk_auth (htable tka, P<id> → Kennwort für uac_auth abgehend). Beide 0600, Kennwörter nie im Protokoll."""
-    try:
-        lines = src.read_text().splitlines()
-    except OSError:
-        lines = []
-    dbdir.mkdir(parents=True, exist_ok=True)
-    rows, auth = [], {}
-    for raw in lines:
-        f = raw.split("\t")
-        if len(f) != 12 or not re.fullmatch(r"tk[0-9]{1,3}", f[0]) or not f[7].isdigit():
-            continue
-        uuid, user, dom, realm, authname, pw, proxy, expires, flags, delay, sock, contact = f
-        auth[f"P{uuid[2:]}"] = _esc(pw)
-        if expires == "0":
-            continue
-        sock = sock.replace("${HOST_IP}", host_ip)
-        rows.append(":".join([str(len(rows) + 1)] + [_esc(x) for x in (
-            uuid, user, dom, user, dom, realm, authname, pw, "", proxy, expires, flags, delay, contact, sock)]))
-    a = _schreiben(dbdir / "uacreg", UACREG_HEADER + "".join(r + "\n" for r in rows), 0o600)
-    b = _schreiben(dbdir / "trunk_auth", HEADER + "".join(f"{k}:0:0:{v}:0\n" for k, v in sorted(auth.items())),
-                   0o600)
-    print("changed" if a or b else "unchanged")
-    return 0
-
-
 def main() -> int:
-    if sys.argv[1] == "--trunk":
-        return trunk(Path(sys.argv[2]), Path(sys.argv[3]))
-    if sys.argv[1] == "--uacreg":
-        return uacreg(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4])
-    if sys.argv[1] == "--callbacks":
-        return callbacks(Path(sys.argv[2]), Path(sys.argv[3]))
     if sys.argv[1] == "--leitungen":
         return leitungen(Path(sys.argv[2]), Path(sys.argv[3]))
     if sys.argv[1] == "--partner":

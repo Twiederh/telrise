@@ -255,6 +255,8 @@ def register(app, an) -> Umleitungen:
         stand = um.setzen(nr, {k: b[k] for k in (*ARTEN, "sekunden") if k in b})
         if "recht" in b:
             um.recht_setzen(nr, str(b["recht"] or ""))
+            if app.config.get("SIP_ALIASES"):
+                app.config["SIP_ALIASES"]()     # „Nur intern“ gilt auch für Adressen draußen (sip-aliases "@i", Kamailio)
         return jsonify(ok=True, warnung=an.meldung, **stand)
 
     # Benutzerseite: nur eigene Nummern, das Recht im Pfad prüft portal.guard

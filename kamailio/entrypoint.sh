@@ -2,7 +2,7 @@
 # Kamailio für Telrise Softphone: Konfiguration aus der Vorlage, Passwörter der Apps aus telrise, dann starten.
 set -eu
 
-# Merkmal vor den Meldungen für fail2ban ("F2B:") und die Rückruf-Kürzel ("XN:"), bei jedem Start neu: Im Protokoll stehen
+# Merkmal vor den Meldungen für fail2ban ("F2B:"), bei jedem Start neu: Im Protokoll stehen
 # auch Texte von Fremden (SDP, User-Agent), über einen Zeilenumbruch ließe sich dort sonst jede Adresse sperren
 MERKMAL="M$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')M"
 
@@ -92,6 +92,7 @@ PY
                 tr -dc 0-9a-f < "$DBDIR/ra_geheim"; printf ':\n'; } > /run/kamailio/geheim_r)
   ln -sf /run/kamailio/geheim_r "$DBDIR/geheim_r"
   TLS=""
+  TLS_PRUEFEN=0
   if tls_da; then
     TLS=TLS
     TLSDIR=/run/kamailio/tls
@@ -105,12 +106,32 @@ require_certificate = no
 private_key = $TLSDIR/key.pem
 certificate = $TLSDIR/cert.pem
 
-# Gegenstellen draußen (Adressen): wie an der Zentrale ohne Prüfung des Zertifikats
+# neue Verbindungen zu Apps: ohne Prüfung; Gegenstellen draußen (Adressen) siehe Profil "draussen"
 [client:default]
 method = TLSv1.2+
 verify_certificate = no
 require_certificate = no
 TLSCFG
+    # Anrufe an Adressen draußen (route ZU_ADRESSE) prüfen das Zertifikat der Gegenstelle wie an der Zentrale (Profil
+    # "draussen", gewählt über server_id). SIP_TLS_PRUEFEN=0 schaltet ab; in der Testanlage (RAND_TEST_DRAUSSEN) aus,
+    # die Gegenstelle dort hat ein selbst ausgestelltes Zertifikat.
+    if [ "${SIP_TLS_PRUEFEN:-1}" != 0 ] && [ -z "${RAND_TEST_DRAUSSEN:-}" ]; then
+      if [ -s /etc/ssl/certs/ca-certificates.crt ]; then
+        TLS_PRUEFEN=1
+        cat >> /run/kamailio/tls.cfg <<TLSCFG
+
+[client:any]
+server_id = draussen
+server_name = draussen.invalid
+method = TLSv1.2+
+verify_certificate = yes
+require_certificate = yes
+ca_list = /etc/ssl/certs/ca-certificates.crt
+TLSCFG
+      else
+        echo "kamailio: /etc/ssl/certs/ca-certificates.crt fehlt - Zertifikate der Gegenstellen draußen werden nicht geprüft" >&2
+      fi
+    fi
   else
     echo "kamailio: kein Zertifikat in $RD/tls - kein TLS 5061 (Apps und Adressen erst mit Zertifikat)"
   fi
@@ -118,6 +139,8 @@ TLSCFG
   python3 "$HILFE" vorlage "$VORLAGE" /run/kamailio/kamailio.cfg $TLS LOKAL="$LOKAL" OEFF="$OEFF" TLS_NAME="$TLS_NAME" \
     WG_IP="$WG_IP" ZENTRALE="$ZENTRALE" DBDIR="$DBDIR" LOG_LEVEL="$LOG_LEVEL" SERVER_ID="$SERVER_ID" \
     RTPENGINE_NG_PORT="$RTPENGINE_NG_PORT" REALM="$REALM" MERKMAL="$MERKMAL" || exit 1
+  # hinter "#!define WITH_TLS" (Zeile 2; TLS_PRUEFEN gibt es nur mit TLS)
+  [ "$TLS_PRUEFEN" = 1 ] && sed -i '2a #!define WITH_TLS_PRUEFEN' /run/kamailio/kamailio.cfg
   # Nur Testanlage: ein privates Netz (a.b.c.0/24) gilt als draußen (Apps, Amt und Gegenstelle im Netz draussen)
   if [ -n "${RAND_TEST_DRAUSSEN:-}" ]; then
     printf '%s\n' "$RAND_TEST_DRAUSSEN" | grep -Eq '^([0-9]{1,3}\.){3}0/24$' || { echo "kamailio: RAND_TEST_DRAUSSEN=$RAND_TEST_DRAUSSEN ungültig" >&2; exit 1; }
@@ -424,18 +447,20 @@ PY
 fi
 
 : "${HOST_IP:?HOST_IP = LAN-IP des Docker-Hosts setzen}"
-: "${CME_IP:?CME_IP (CME_HOST im Stack) = IP der Anlage setzen}"
-# ANLAGE=asterisk: Betrieb ohne CME, CME_IP ist dann die feste IP von Asterisk
-ANLAGE="${ANLAGE:-cme}"
-case "$ANLAGE" in
-  cme) CME_PORT="${CME_PORT:-5060}" ;;
-  asterisk) CME_PORT="${CME_PORT:-5080}" ;;
-  *) echo "kamailio: ANLAGE=$ANLAGE unbekannt (cme oder asterisk)" >&2; exit 1 ;;
-esac
-# SIP-Trace (nur ohne CME): HEP an telrise, feste IP .11 im Netz von Asterisk (CME_IP = .10)
-if [ "$ANLAGE" = asterisk ]; then TRACE_ZIEL="${TRACE_ZIEL:-${CME_IP%.*}.11:9060}"; else TRACE_ZIEL="127.0.0.1:9"; fi
+: "${CME_IP:?CME_IP = feste IP von Asterisk setzen}"
+# Einzige Betriebsart: Kamailio vor Asterisk. CME_IP ist die feste IP von Asterisk (der Name stammt von der früheren
+# Cisco-Anlage). Ein alter Stack mit ANLAGE=cme bleibt stehen, statt ohne Ende neu zu starten.
+ANLAGE="${ANLAGE:-asterisk}"
+if [ "$ANLAGE" != asterisk ]; then
+  echo "kamailio: ANLAGE=$ANLAGE gibt es nicht mehr: Telrise läuft nur noch ohne CME" >&2
+  [ "${1:-}" = "check" ] || [ "${1:-}" = "erzeugen" ] && exit 1
+  exec sleep infinity
+fi
+CME_PORT="${CME_PORT:-5080}"
+# SIP-Trace: HEP an telrise, feste IP .11 im Netz von Asterisk (CME_IP = .10)
+TRACE_ZIEL="${TRACE_ZIEL:-${CME_IP%.*}.11:9060}"
 SIP_DOMAIN="${SIP_DOMAIN:-cme.local}"
-# Port der Apps (wie bisher Flexisip) und Port zur CME (Contact des Pools MOB<Nummer>, telrise: B2BUA_PORT)
+# Port der Geräte und Port zu Asterisk (telrise: B2BUA_PORT)
 APP_PORT="${SIP_PORT:-5062}"
 CME_SIDE_PORT="${CME_SIDE_PORT:-${B2BUA_PORT:-5064}}"
 RPC_PORT="${RPC_PORT:-5069}"
@@ -446,7 +471,7 @@ RTPENGINE_NG_PORT="${RTPENGINE_NG_PORT:-2223}"
 # Medien zu den Apps: SRTP (SDES) – APP_SRTP=0 schaltet auf unverschlüsseltes RTP
 if [ "${APP_SRTP:-1}" = "0" ]; then APP_MEDIA="RTP/AVP"; else APP_MEDIA="RTP/SAVP"; fi
 # pad-crypto: Cisco-Telefone verwerfen SDES-Schlüssel ohne "=" am Ende
-[ "$ANLAGE" = asterisk ] && [ "$APP_MEDIA" = "RTP/SAVP" ] && APP_MEDIA="RTP/SAVP pad-crypto"
+[ "$APP_MEDIA" = "RTP/SAVP" ] && APP_MEDIA="RTP/SAVP pad-crypto"
 # Log: 1 = Fehler/Warnungen, 2 = Info (Standard), 3 = Debug
 LOG_LEVEL="${KAMAILIO_LOG_LEVEL:-2}"
 DATA="${KAMAILIO_DATA:-/data/kamailio}"
@@ -463,52 +488,32 @@ EXT_ADV_UDP="${EXT_UDP_PUBLIC_PORT:-5060}"
 EXT_ADV_TCP="${EXT_SIP_PUBLIC_PORT:-5060}"
 EXT_ADV_TLS="${EXT_TLS_PUBLIC_PORT:-5061}"
 CME_EXT_PORT="${CME_EXT_PORT:-5066}"
-# Tischtelefone verschlüsselt, nur ohne CME: eigenes Zertifikat (telrise, telefon_tls.py), auch ohne Zugang von außen
+# Tischtelefone verschlüsselt: eigenes Zertifikat (telrise, telefon_tls.py), auch ohne Zugang von außen
 TEL_TLS_PORT="${TEL_TLS_PORT:-5063}"
 TEL_TLS_QUELLE="${TEL_TLS_CERT_DIR:-/data/push/telefon-tls}"
 TEL_TLSDIR=/run/kamailio/telefon-tls
 ALIASES="${ALIASES_FILE:-/data/push/sip-aliases}"
-# Konferenzen in Jitsi über Jigasi (telrise, Tab Jitsi): CME und Jigasi kommen über diesen Port
+# Konferenzen in Jitsi über Jigasi (telrise, Tab Jitsi): Asterisk und Jigasi kommen über diesen Port
 CONF_PORT="${CONF_PORT:-5068}"
 # Warteraum für Konferenzen (Asterisk, Port im Stack veröffentlicht)
 ASTERISK_SIP="${ASTERISK_SIP:-${HOST_IP}:5060}"
 CONFERENCES="${CONFERENCES_FILE:-/data/push/conferences}"
-VIDEORAEUME="${VIDEORAEUME_FILE:-/data/push/videoraeume}"     # Videokonferenz-Räume (telrise, nur ohne CME)
-ACME_JSON="${ACME_JSON:-/data/acme/acme.json}"
+VIDEORAEUME="${VIDEORAEUME_FILE:-/data/push/videoraeume}"     # Videokonferenz-Räume (telrise)
 TLSDIR=/run/kamailio/tls
 VORLAGE="${KAMAILIO_VORLAGE:-/usr/local/share/kamailio/kamailio.cfg.template}"
-# Standort-Proxys (telrise: Datei standorte, "<id> <wg_ip>"), nur ohne CME mit STANDORTE=1
+# Standort-Proxys (telrise: Datei standorte, "<id> <wg_ip>"), nur mit STANDORTE=1
 STANDORTE_DATEI="${STANDORTE_FILE:-/data/push/standorte}"
-# Leitungen nach draußen ohne CME: Kamailio nimmt sie auf HOST_IP:LEITUNG_PORT an (Asterisk nur im Docker-Netz).
+# Leitungen nach draußen: Kamailio nimmt sie auf HOST_IP:LEITUNG_PORT an (Asterisk nur im Docker-Netz).
 # telrise schreibt die Adressen der Leitungen ohne Anmeldung ("<ip> <leitung>", htable lip)
 LEITUNG_PORT="${LEITUNG_PORT:-5080}"
 LEITUNGEN_DATEI="${LEITUNGEN_FILE:-/data/push/leitungen}"
 # Der andere Server bei Redundanz ("<ip> <schlüssel>", 0600, htable partner): Anrufe klingeln auch an seinen Geräten
 PARTNER_DATEI="${PARTNER_FILE:-/data/push/partner}"
-# Leitungen vor der CME (nur ANLAGE=cme, telrise Tab Leitungen): Anbieter auf HOST_IP:LEITUNG_PORT (UDP/TCP), zur CME
-# über den SIP-Trunk HOST_IP:TRUNK_PORT (UDP, nur von CME_IP). trunk = htable tk, trunk-uacreg = Anmeldungen und
-# Kennwörter (0600). Ein nur, wenn eine Leitung eingetragen ist und die öffentliche Adresse bekannt ist.
-TRUNK_PORT="${TRUNK_PORT:-5065}"
-TRUNK_DATEI="${TRUNK_FILE:-/data/push/trunk}"
-TRUNK_UACREG="${TRUNK_UACREG_FILE:-/data/push/trunk-uacreg}"
-# Öffentliche Adresse (Contact der Anmeldung, advertise am Port der Leitungen): gleich wie rtpengine
-# (rtpengine/entrypoint.sh): fest (SIP_PUBLIC_IP) oder SIP_GW_NAME über einen öffentlichen DNS-Server
-public_ip() {
-  if [ -n "${SIP_PUBLIC_IP:-}" ]; then echo "$SIP_PUBLIC_IP"; return; fi
-  [ -n "${SIP_GW_NAME:-}" ] && [ -n "${SIP_PUBLIC_DOMAIN:-}" ] && command -v dig >/dev/null || return 0
-  dig +short +time=3 +tries=2 @"${PUBLIC_DNS:-1.1.1.1}" A "$SIP_GW_NAME" 2>/dev/null \
-    | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true
-}
-TRUNK=0
-TRUNK_PUB=""
-if [ "$ANLAGE" = cme ] && grep -q '^L' "$TRUNK_DATEI" 2>/dev/null; then
-  TRUNK_PUB=$(public_ip)
-  if [ -n "$TRUNK_PUB" ]; then
-    TRUNK=1
-  else
-    echo "kamailio: WARNUNG Leitungen eingetragen, aber keine öffentliche Adresse (SIP_PUBLIC_IP oder SIP_GW_NAME) - Leitungen aus" >&2
-  fi
-fi
+# Geheimnis für JSON-RPC (schreibt telrise, standort_status.rpc_geheim): ohne die Datei (älteres telrise) gilt wie
+# früher nur die Quelle; erscheint oder ändert sie sich, startet Kamailio einmal neu
+RPC_GEHEIM_DATEI="${RPC_GEHEIM_FILE:-/data/push/rpc-geheim}"
+rpc_geheim() { tr -dc 'A-Za-z0-9_-' < "$RPC_GEHEIM_DATEI" 2>/dev/null | head -c 80; }
+RPC_GEHEIM=$(rpc_geheim || true)
 
 # Standorte: Tunnel telrise-wg (Dienst wg) mit ${WG_NETZ}.1. Kamailio hört dort auf TCP 5060 (Geräte und Leitungen hinter
 # den Standort-Proxys) und braucht die Adresse schon beim Start: bis WG_WARTEN (30) s warten. Kommt sie nicht, startet
@@ -516,7 +521,7 @@ fi
 STANDORT=0
 WG_WARTET=0
 WG_NETZ_K=10.99.0
-if [ "$ANLAGE" = asterisk ] && [ "${STANDORTE:-}" = 1 ]; then
+if [ "${STANDORTE:-}" = 1 ]; then
   WG_NETZ_K="${WG_NETZ:-10.99.0}"
   printf '%s\n' "$WG_NETZ_K" | grep -Eq '^(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){2}$' || {
     echo "kamailio: WG_NETZ=$WG_NETZ_K ungültig: genau drei Stellen 0–255, z. B. 10.99.0" >&2; exit 1; }
@@ -524,7 +529,7 @@ fi
 WG_IP="$WG_NETZ_K.1"
 WG_NETZ_RE=$(printf '%s.' "$WG_NETZ_K" | sed 's/\./\\\\./g')
 wg_da() { ip -4 -o addr show 2>/dev/null | grep -q " inet $WG_IP/"; }
-if [ "$ANLAGE" = asterisk ] && [ "${STANDORTE:-}" = 1 ]; then
+if [ "${STANDORTE:-}" = 1 ]; then
   i=0
   until wg_da || [ "$i" -ge "${WG_WARTEN:-30}" ]; do sleep 1; i=$((i + 1)); done
   if wg_da; then
@@ -583,25 +588,16 @@ python3 /usr/local/bin/passwd2htable.py --conf "$CONFERENCES" "$DBDIR" >/dev/nul
 python3 /usr/local/bin/passwd2htable.py --video "$VIDEORAEUME" "$DBDIR" >/dev/null || true
 # Anmeldungen der Leitungen (htable lr, dbmode=1): bleiben über Neustarts; expires darf leer sein, sonst schreibt
 # htable.store nichts
-[ "$ANLAGE" = asterisk ] && [ ! -f "$DBDIR/leitung_lr" ] && printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int,null)\n' > "$DBDIR/leitung_lr" || true
+[ ! -f "$DBDIR/leitung_lr" ] && printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int,null)\n' > "$DBDIR/leitung_lr" || true
 python3 /usr/local/bin/passwd2htable.py --leitungen "$LEITUNGEN_DATEI" "$DBDIR" >/dev/null || \
   { [ -f "$DBDIR/leitung_ip" ] || printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/leitung_ip"; }
 python3 /usr/local/bin/passwd2htable.py --partner "$PARTNER_DATEI" "$DBDIR" >/dev/null || \
   printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/partner"
 python3 /usr/local/bin/passwd2htable.py --standorte "$STANDORTE_DATEI" "$DBDIR" >/dev/null || \
   { [ -f "$DBDIR/standort_wg" ] || printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/standort_wg"; }
-# Leitungen vor der CME: Tabellen trunk (tk), trunk_auth (tka) und uacreg (uac_reg) immer anlegen
-if [ "$TRUNK" = 1 ]; then
-  python3 /usr/local/bin/passwd2htable.py --trunk "$TRUNK_DATEI" "$DBDIR" >/dev/null || true
-  python3 /usr/local/bin/passwd2htable.py --uacreg "$TRUNK_UACREG" "$DBDIR" "$HOST_IP" >/dev/null || true
-fi
-# Rückruf-Kürzel für Anrufer draußen (htable xn): "XN:"-Zeilen aus dem Protokoll (siehe unten), 90 Tage
-CALLBACKS="$DATA/callbacks"
-python3 /usr/local/bin/passwd2htable.py --callbacks "$CALLBACKS" "$DBDIR" >/dev/null || \
-  { [ -f "$DBDIR/ext_callback" ] || printf 'key_name(str) key_type(int) value_type(int) key_value(str) expires(int)\n' > "$DBDIR/ext_callback"; }
 
-# Zertifikat: eigene Dateien in TLS_CERT_DIR (cert.pem, key.pem; Standard: von telrise per Let's Encrypt im Volume
-# softphone-data) oder aus der acme.json von Traefik
+# Zertifikat: Dateien in TLS_CERT_DIR (cert.pem, key.pem; Standard: von telrise per Let's Encrypt im Volume
+# softphone-data)
 TLS_CERT_DIR="${TLS_CERT_DIR:-/data/push/tls}"
 cert_update() {
   if [ -n "${TLS_CERT_DIR:-}" ] && [ -f "$TLS_CERT_DIR/cert.pem" ] && [ -f "$TLS_CERT_DIR/key.pem" ]; then
@@ -613,7 +609,7 @@ cert_update() {
       echo unchanged
     fi
   else
-    python3 /usr/local/bin/acme2pem.py "$ACME_JSON" "$EXT_NAME" "$TLSDIR"
+    return 1
   fi
 }
 EXT=0
@@ -621,7 +617,7 @@ if [ -n "$PUBLIC_DOMAIN" ] && [ -n "$EXT_NAME" ]; then
   if cert_update >/dev/null; then
     EXT=1
   else
-    echo "kamailio: kein Zertifikat für $EXT_NAME (ACME_JSON $ACME_JSON bzw. TLS_CERT_DIR) - kein Zugang von außen"
+    echo "kamailio: kein Zertifikat für $EXT_NAME (TLS_CERT_DIR $TLS_CERT_DIR) - kein Zugang von außen"
   fi
 fi
 # Zertifikat für die Tischtelefone übernehmen. Fehlt es noch (telrise schreibt es beim ersten Start), tut es ein
@@ -637,11 +633,9 @@ tel_cert_update() {
   fi
 }
 STD_TLSDIR="$TLSDIR"
-if [ "$ANLAGE" = asterisk ]; then
-  mkdir -p "$TEL_TLSDIR"
-  tel_cert_update >/dev/null || echo "kamailio: Zertifikat für die Tischtelefone fehlt" >&2
-  [ "$EXT" = 1 ] || STD_TLSDIR="$TEL_TLSDIR"
-fi
+mkdir -p "$TEL_TLSDIR"
+tel_cert_update >/dev/null || echo "kamailio: Zertifikat für die Tischtelefone fehlt" >&2
+[ "$EXT" = 1 ] || STD_TLSDIR="$TEL_TLSDIR"
 cat > /run/kamailio/tls.cfg <<TLS
 [server:default]
 method = TLSv1.2+
@@ -655,7 +649,30 @@ method = TLSv1.2+
 verify_certificate = no
 require_certificate = no
 TLS
-[ "$ANLAGE" = asterisk ] && cat >> /run/kamailio/tls.cfg <<TLS
+# Anrufe an Adressen draußen (TO_EXT_OUT) prüfen das Zertifikat der Gegenstelle gegen die Stellen des Systems
+# (Profil "draussen", gewählt über server_id; server_name steht nur da, weil ein Profil "any" ihn verlangt). Das
+# Standardprofil bleibt ohne Prüfung: Darüber gehen neue Verbindungen zu Apps und Tischtelefonen (eigene Zertifikate).
+# SIP_TLS_PRUEFEN=0 schaltet ab (Gegenstellen mit selbst ausgestelltem Zertifikat, Testanlage).
+TLS_PRUEFEN=0
+TLS_CA=/etc/ssl/certs/ca-certificates.crt
+if [ "${SIP_TLS_PRUEFEN:-1}" != 0 ]; then
+  if [ -s "$TLS_CA" ]; then
+    TLS_PRUEFEN=1
+    cat >> /run/kamailio/tls.cfg <<TLS
+
+[client:any]
+server_id = draussen
+server_name = draussen.invalid
+method = TLSv1.2+
+verify_certificate = yes
+require_certificate = yes
+ca_list = $TLS_CA
+TLS
+  else
+    echo "kamailio: $TLS_CA fehlt - Zertifikate der Gegenstellen draußen werden nicht geprüft" >&2
+  fi
+fi
+cat >> /run/kamailio/tls.cfg <<TLS
 
 [server:$HOST_IP:$TEL_TLS_PORT]
 method = TLSv1.2+
@@ -684,55 +701,48 @@ sed -e "s|\${HOST_IP}|${HOST_IP}|g" -e "s|\${HOST_IP_RE}|${HOST_IP_RE}|g" -e "s|
     -e "s|\${EXT_ADV_TCP}|${EXT_ADV_TCP}|g" -e "s|\${EXT_ADV_TLS}|${EXT_ADV_TLS}|g" -e "s|\${CME_EXT_PORT}|${CME_EXT_PORT}|g" \
     -e "s|\${EXT_UDP_PORT}|${EXT_UDP_PORT}|g" -e "s|\${EXT_ADV_UDP}|${EXT_ADV_UDP}|g" -e "s|\${CONF_PORT}|${CONF_PORT}|g" -e "s|\${ASTERISK_SIP}|${ASTERISK_SIP}|g" \
     -e "s|\${WG_IP}|${WG_IP}|g" -e "s|\${WG_NETZ_RE}|${WG_NETZ_RE}|g" -e "s|\${LEITUNG_PORT}|${LEITUNG_PORT}|g" \
-    -e "s|\${TEL_TLS_PORT}|${TEL_TLS_PORT}|g" -e "s|\${TRACE_ZIEL}|${TRACE_ZIEL}|g" -e "s|\${TRUNK_PORT}|${TRUNK_PORT}|g" -e "s|\${TRUNK_PUB}|${TRUNK_PUB:-invalid}|g" \
-    -e "s|\${MERKMAL}|${MERKMAL}|g" "$VORLAGE" > /run/kamailio/kamailio.cfg
+    -e "s|\${TEL_TLS_PORT}|${TEL_TLS_PORT}|g" -e "s|\${TRACE_ZIEL}|${TRACE_ZIEL}|g" \
+    -e "s|\${MERKMAL}|${MERKMAL}|g" -e "s|\${RPC_GEHEIM}|${RPC_GEHEIM:-invalid}|g" "$VORLAGE" > /run/kamailio/kamailio.cfg
+chmod 600 /run/kamailio/kamailio.cfg
+[ -n "$RPC_GEHEIM" ] && sed -i '1a #!define WITH_RPC_GEHEIM' /run/kamailio/kamailio.cfg
 # Zugang von außen einschalten (Präprozessor: #!ifdef WITH_EXT)
 [ "$EXT" = 1 ] && sed -i '1a #!define WITH_EXT' /run/kamailio/kamailio.cfg
-[ "$ANLAGE" = asterisk ] && sed -i '1a #!define WITH_ASTERISK' /run/kamailio/kamailio.cfg
-# Ohne CME: server_id bei jedem Start neu. rtpengine erkennt Befehle am Cookie "<server_id>_<pid>_<Zähler>" als
+# Nonce-Zähler des Digest (SIP_NONCE_ZAEHLER=0 schaltet ihn ab, qop=auth bleibt) und Prüfung der Zertifikate
+# draußen (siehe tls.cfg oben)
+[ "${SIP_NONCE_ZAEHLER:-1}" != 0 ] && sed -i '1a #!define WITH_NONCE_ZAEHLER' /run/kamailio/kamailio.cfg
+[ "$TLS_PRUEFEN" = 1 ] && sed -i '1a #!define WITH_TLS_PRUEFEN' /run/kamailio/kamailio.cfg
+# server_id bei jedem Start neu. rtpengine erkennt Befehle am Cookie "<server_id>_<pid>_<Zähler>" als
 # Wiederholung; nach einem Neustart im Container wiederholen sich pid und Zähler, rtpengine gab sonst die gespeicherte
-# Antwort eines alten Befehls zurück (Gespräch ohne Ton). Mit CME bleibt die Datei unverändert.
-[ "$ANLAGE" = asterisk ] && sed -i "1a server_id=$(( $(od -An -N4 -tu4 /dev/urandom) % 2000000000 + 1 ))" /run/kamailio/kamailio.cfg
-# Standorte (Präprozessor: #!ifdef WITH_STANDORTE, nur zusammen mit WITH_ASTERISK) und Socket im Tunnel
+# Antwort eines alten Befehls zurück (Gespräch ohne Ton).
+sed -i "1a server_id=$(( $(od -An -N4 -tu4 /dev/urandom) % 2000000000 + 1 ))" /run/kamailio/kamailio.cfg
+# Standorte (Präprozessor: #!ifdef WITH_STANDORTE) und Socket im Tunnel
 [ "$STANDORT" = 1 ] && sed -i -e '1a #!define WITH_STANDORTE' -e "1a listen=tcp:${WG_IP}:5060" /run/kamailio/kamailio.cfg
 # Rand-Proxy (Präprozessor: #!ifdef WITH_RAND, nur zusammen mit WITH_STANDORTE)
 [ "$RAND" = 1 ] && sed -i '1a #!define WITH_RAND' /run/kamailio/kamailio.cfg
-# Leitungen vor der CME (Präprozessor: #!ifdef WITH_TRUNK): Anbieter mit öffentlicher Adresse im Via/Record-Route,
-# Trunk zur CME nur im LAN
-[ "$TRUNK" = 1 ] && sed -i -e '1a #!define WITH_TRUNK' \
-  -e "1a listen=udp:${HOST_IP}:${LEITUNG_PORT} advertise ${TRUNK_PUB}:${LEITUNG_PORT}" \
-  -e "1a listen=tcp:${HOST_IP}:${LEITUNG_PORT} advertise ${TRUNK_PUB}:${LEITUNG_PORT}" \
-  -e "1a listen=udp:${HOST_IP}:${TRUNK_PORT}" /run/kamailio/kamailio.cfg
-# Mit Leitungen auch mit CME server_id je Start neu (siehe oben): Kamailio startet beim Ein-/Ausschalten der Leitungen
-# von selbst neu, rtpengine hielt "answer" danach für die Wiederholung eines alten Befehls (Ablauf TK4)
-[ "$TRUNK" = 1 ] && [ "$ANLAGE" != asterisk ] && \
-  sed -i "1a server_id=$(( $(od -An -N4 -tu4 /dev/urandom) % 2000000000 + 1 ))" /run/kamailio/kamailio.cfg
 if grep -n '\${' /run/kamailio/kamailio.cfg; then
   echo "kamailio: Platzhalter nicht ersetzt (siehe oben)" >&2
   exit 1
 fi
-[ "$EXT" = 1 ] && echo "kamailio: von außen ${EXT_NAME} TCP ${EXT_TCP_PORT}/TLS ${EXT_TLS_PORT}/UDP ${EXT_UDP_PORT} (hier ${HOST_IP}), Adressen @${PUBLIC_DOMAIN}, zur CME über ${HOST_IP}:${CME_EXT_PORT}"
+[ "$EXT" = 1 ] && echo "kamailio: von außen ${EXT_NAME} TCP ${EXT_TCP_PORT}/TLS ${EXT_TLS_PORT}/UDP ${EXT_UDP_PORT} (hier ${HOST_IP}), Adressen @${PUBLIC_DOMAIN}, zu Asterisk über ${HOST_IP}:${CME_EXT_PORT}"
 [ "$STANDORT" = 1 ] && echo "kamailio: Standorte über den Tunnel ${WG_IP} TCP 5060"
 [ "$RAND" = 1 ] && echo "kamailio: Rand-Proxy gekoppelt (Apps, Leitungen und Adressen über den Tunnel)"
-[ "$TRUNK" = 1 ] && echo "kamailio: Leitungen vor der CME: Anbieter ${HOST_IP}:${LEITUNG_PORT} (draußen ${TRUNK_PUB}), Trunk zur CME über ${HOST_IP}:${TRUNK_PORT}"
-echo "kamailio: Apps ${HOST_IP}:${APP_PORT}, CME ${CME_IP}:${CME_PORT} über ${HOST_IP}:${CME_SIDE_PORT}, Konferenzen (Jitsi) über ${HOST_IP}:${CONF_PORT}, Medien zu den Apps: ${APP_MEDIA%% *}, Anmeldungen ${USRLOC_DB_MODE:+gespeichert (db_mode $USRLOC_DB_MODE)}"
+echo "kamailio: Geräte ${HOST_IP}:${APP_PORT}, Asterisk ${CME_IP}:${CME_PORT} über ${HOST_IP}:${CME_SIDE_PORT}, Konferenzen (Jitsi) über ${HOST_IP}:${CONF_PORT}, Medien zu den Apps: ${APP_MEDIA%% *}, Anmeldungen ${USRLOC_DB_MODE:+gespeichert (db_mode $USRLOC_DB_MODE)}"
 
-# Privater Speicher je Prozess (pkg): Der Standard von 8 MB reicht ohne CME kaum noch für die Konfiguration (mit
-# WITH_EXT und WITH_STANDORTE scheiterte das Einlesen schon bei 7 MB, mit WITH_RAND bei 8 MB). Mit CME unverändert.
-PKG_M=""
+# Privater Speicher je Prozess (pkg): Der Standard von 8 MB reicht nicht für die Konfiguration (mit
+# WITH_EXT und WITH_STANDORTE scheiterte das Einlesen schon bei 7 MB, mit WITH_RAND bei 8 MB).
 PKG_MB="${KAMAILIO_PKG_MB:-32}"
 case "$PKG_MB" in ''|*[!0-9]*) echo "kamailio: KAMAILIO_PKG_MB=$PKG_MB ungültig, nehme 32" >&2; PKG_MB=32 ;; esac
-[ "$ANLAGE" = asterisk ] && PKG_M="-M $PKG_MB"
+PKG_M="-M $PKG_MB"
 # Gemeinsamer Speicher (shm): Der Standard von 64 MB war mit 3000 BLF-Abos voll, Kamailio stürzte ab (tests/last). Belegt
-# wird nur, was gebraucht wird. Mit CME unverändert.
+# wird nur, was gebraucht wird.
 SHM_MB="${KAMAILIO_SHM_MB:-512}"
 case "$SHM_MB" in ''|*[!0-9]*) echo "kamailio: KAMAILIO_SHM_MB=$SHM_MB ungültig, nehme 512" >&2; SHM_MB=512 ;; esac
-[ "$ANLAGE" = asterisk ] && PKG_M="$PKG_M -m $SHM_MB"
+PKG_M="$PKG_M -m $SHM_MB"
 [ "${1:-}" = "check" ] && exec kamailio -c $PKG_M -f /run/kamailio/kamailio.cfg
 # nur die Datei erzeugen (tests/test_kamailio_cfg.py)
 [ "${1:-}" = "erzeugen" ] && exit 0
 
-# Ohne CME gehört Port LEITUNG_PORT jetzt Kamailio (früher veröffentlichte Asterisk ihn). Läuft beim Update noch der
+# Port LEITUNG_PORT gehört Kamailio (früher veröffentlichte Asterisk ihn). Läuft beim Update noch der
 # alte Asterisk-Container, ist er kurz belegt: bis 30 s warten, dann beenden (Docker startet neu)
 leitung_port_frei() {
   python3 - "$HOST_IP" "$LEITUNG_PORT" <<'PORTPY'
@@ -748,17 +758,15 @@ for art in (socket.SOCK_DGRAM, socket.SOCK_STREAM):
         s.close()
 PORTPY
 }
-if [ "$ANLAGE" = asterisk ]; then
-  frei=0
-  for i in $(seq 1 30); do
-    leitung_port_frei && { frei=1; break; }
-    [ "$i" = 1 ] && echo "kamailio: Port ${LEITUNG_PORT} noch belegt (alter Asterisk?) - warte bis 30 s" >&2
-    sleep 1
-  done
-  if [ "$frei" != 1 ]; then
-    echo "kamailio: Port ${LEITUNG_PORT} noch belegt (alter Asterisk?) - Abbruch" >&2
-    exit 1
-  fi
+frei=0
+for i in $(seq 1 30); do
+  leitung_port_frei && { frei=1; break; }
+  [ "$i" = 1 ] && echo "kamailio: Port ${LEITUNG_PORT} noch belegt (alter Asterisk?) - warte bis 30 s" >&2
+  sleep 1
+done
+if [ "$frei" != 1 ]; then
+  echo "kamailio: Port ${LEITUNG_PORT} noch belegt (alter Asterisk?) - Abbruch" >&2
+  exit 1
 fi
 
 # fail2ban: Fehlversuche aus dem Internet (Kamailio-Zeilen "F2B: … von <IP>", route F2B) – nach F2B_MAXRETRY
@@ -775,10 +783,9 @@ if [ "$EXT" = 1 ] && [ "${F2B:-1}" = 1 ] && command -v fail2ban-server >/dev/nul
 fi
 F2B_TCP="${EXT_TCP_PORT},${EXT_TLS_PORT}"
 F2B_UDP="${EXT_UDP_PORT}"
-# ohne CME kommen auch die Leitungen von draußen (Anrufe mit unbekanntem Kürzel: route VON_LEITUNG)
-[ "$ANLAGE" = asterisk ] && F2B_TCP="${F2B_TCP},${LEITUNG_PORT}" && F2B_UDP="${F2B_UDP},${LEITUNG_PORT}"
-# mit CME und Leitungen vor der CME ebenso (route TRUNK_VON_ANBIETER)
-[ "$TRUNK" = 1 ] && F2B_TCP="${F2B_TCP},${LEITUNG_PORT}" && F2B_UDP="${F2B_UDP},${LEITUNG_PORT}"
+# auch die Leitungen kommen von draußen (Anrufe mit unbekanntem Kürzel: route VON_LEITUNG)
+F2B_TCP="${F2B_TCP},${LEITUNG_PORT}"
+F2B_UDP="${F2B_UDP},${LEITUNG_PORT}"
 if [ "$F2B_ON" = 1 ]; then
   : > "$F2BLOG"
   rm -f /etc/fail2ban/jail.d/*.conf /etc/fail2ban/jail.d/*.local
@@ -812,13 +819,10 @@ ignoreip = $IGNORE
 action = nftables[type=multiport, actname=nft-tcp, name=telrise-sip-tcp, port="${F2B_TCP}", protocol=tcp]
          nftables[type=multiport, actname=nft-udp, name=telrise-sip-udp, port="${F2B_UDP}", protocol=udp]
 F2BJ
-  # ohne CME auch die Web-Ports (Traefik): telrise meldet falsche App-Schlüssel und Anmeldungen. Mit CME sieht
-  # telrise nur die Adresse des Proxys davor, dort geht das nicht.
-  if [ "$ANLAGE" = asterisk ]; then
-    . /usr/local/bin/f2b.sh
-    f2b_web /data/push/f2b-web.log "$IGNORE"
-    f2b_langsam
-  fi
+  # auch die Web-Ports (Traefik): telrise meldet falsche App-Schlüssel und Anmeldungen
+  . /usr/local/bin/f2b.sh
+  f2b_web /data/push/f2b-web.log "$IGNORE"
+  f2b_langsam
   mkdir -p /run/fail2ban
   ok=0
   if fail2ban-client -t >/dev/null 2>&1; then
@@ -838,25 +842,25 @@ F2BJ
 fi
 
 # Ausgabe von Kamailio: unverändert ins Log des Containers, Zeilen "F2B:" zusätzlich in $F2BLOG für fail2ban,
-# Zeilen "XN:" (neue Rückruf-Kürzel) in $CALLBACKS. Beides nur mit $MERKMAL davor (siehe oben), das hier wegfällt
+# nur mit $MERKMAL davor (siehe oben), das hier wegfällt
 LOGPIPE=/run/kamailio/log.pipe
 rm -f "$LOGPIPE"
 mkfifo "$LOGPIPE"
-awk -W interactive -v f="$F2BLOG" -v on="$F2B_ON" -v cb="$CALLBACKS" -v m="$MERKMAL" \
-  '{ i = index($0, m); if (i) $0 = substr($0, 1, i - 1) substr($0, i + length(m)); print; fflush() } i && on == 1 && / F2B: / { print strftime("%Y-%m-%d %H:%M:%S") " " $0 >> f; fflush(f) } i && / XN: / { print >> cb; fflush(cb) }' < "$LOGPIPE" &
+awk -W interactive -v f="$F2BLOG" -v on="$F2B_ON" -v m="$MERKMAL" \
+  '{ i = index($0, m); if (i) $0 = substr($0, 1, i - 1) substr($0, i + length(m)); print; fflush() } i && on == 1 && / F2B: / { print strftime("%Y-%m-%d %H:%M:%S") " " $0 >> f; fflush(f) }' < "$LOGPIPE" &
 kamailio -DD -E $PKG_M -f /run/kamailio/kamailio.cfg > "$LOGPIPE" 2>&1 &
 KPID=$!
 # Anmeldungen (usrloc) und topos auf die Platte: db_text schreibt Änderungen sonst nicht von selbst zurück, nach
 # einem Neustart fehlten Apps und bekamen auch keinen Push mehr
 db_dump() {
-  [ "$ANLAGE" = asterisk ] && { kamcmd -s unix:/run/kamailio/kamailio_ctl htable.store lr >/dev/null 2>&1 || true; }
+  kamcmd -s unix:/run/kamailio/kamailio_ctl htable.store lr >/dev/null 2>&1 || true
   kamcmd -s unix:/run/kamailio/kamailio_ctl db_text.dump >/dev/null 2>&1 || true
 }
 stop() {
   # Zuerst sichern: Docker beendet den Container sonst womöglich hart, bevor die Anmeldungen auf der Platte sind
   db_dump
   # Wird die ganze Anlage neu gestartet, legt Asterisk vorher alle Gespräche auf: diese BYE noch zustellen
-  [ "$ANLAGE" = asterisk ] && sleep 4
+  sleep 4
   db_dump
   kill -TERM $KPID 2>/dev/null || true
   wait $KPID || true
@@ -883,7 +887,7 @@ while kill -0 $KPID 2>/dev/null; do
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload conf >/dev/null 2>&1 || true
     echo "kamailio: Konferenzräume (Jitsi) aktualisiert"
   fi
-  if [ "${ANLAGE:-cme}" = asterisk ] && out=$(python3 /usr/local/bin/passwd2htable.py --video "$VIDEORAEUME" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
+  if out=$(python3 /usr/local/bin/passwd2htable.py --video "$VIDEORAEUME" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload vk >/dev/null 2>&1 || true
     echo "kamailio: Videokonferenz-Räume aktualisiert"
   fi
@@ -891,7 +895,7 @@ while kill -0 $KPID 2>/dev/null; do
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload lip >/dev/null 2>&1 || true
     echo "kamailio: Adressen der Leitungen ohne Anmeldung aktualisiert"
   fi
-  if [ "$ANLAGE" = asterisk ] && out=$(python3 /usr/local/bin/passwd2htable.py --partner "$PARTNER_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
+  if out=$(python3 /usr/local/bin/passwd2htable.py --partner "$PARTNER_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload partner >/dev/null 2>&1 || true
     echo "kamailio: anderer Server (Redundanz) aktualisiert"
   fi
@@ -911,34 +915,13 @@ while kill -0 $KPID 2>/dev/null; do
       exit 1
     fi
   fi
-  # Leitungen vor der CME: Tabellen neu laden; Anmeldungen per uac.reg_reload
-  if [ "$TRUNK" = 1 ]; then
-    if out=$(python3 /usr/local/bin/passwd2htable.py --trunk "$TRUNK_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
-      kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload tk >/dev/null 2>&1 || true
-      echo "kamailio: Leitungen vor der CME aktualisiert"
-    fi
-    if out=$(python3 /usr/local/bin/passwd2htable.py --uacreg "$TRUNK_UACREG" "$DBDIR" "$HOST_IP" 2>/dev/null) && [ "$out" = "changed" ]; then
-      kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload tka >/dev/null 2>&1 || true
-      kamcmd -s unix:/run/kamailio/kamailio_ctl uac.reg_reload >/dev/null 2>&1 || true
-      echo "kamailio: Anmeldungen der Leitungen aktualisiert"
-    fi
-  fi
-  # Erste Leitung eingetragen, alle weg oder neue öffentliche Adresse: neu starten (Docker), Ports und Contact neu
-  if [ "$ANLAGE" = cme ]; then
-    T_NEU=0
-    grep -q '^L' "$TRUNK_DATEI" 2>/dev/null && T_NEU=1
-    if [ "$T_NEU" = 1 ] && [ "$TRUNK" = 1 ] && [ -z "${SIP_PUBLIC_IP:-}" ]; then
-      P_NEU=$(public_ip)
-      [ -n "$P_NEU" ] && [ "$P_NEU" != "$TRUNK_PUB" ] && T_NEU=2
-    fi
-    if [ "$T_NEU" = 2 ] || { [ "$T_NEU" = 1 ] && [ "$TRUNK" = 0 ] && [ -n "$(public_ip)" ]; } || { [ "$T_NEU" = 0 ] && [ "$TRUNK" = 1 ]; }; then
-      echo "kamailio: Leitungen vor der CME geändert (ein/aus oder öffentliche Adresse) - Neustart"
-      db_dump
-      kill -TERM $KPID 2>/dev/null || true
-      wait $KPID || true
-      [ "$F2B_ON" = 1 ] && fail2ban-client stop >/dev/null 2>&1 || true
-      exit 1
-    fi
+  if [ "$(rpc_geheim || true)" != "$RPC_GEHEIM" ]; then
+    echo "kamailio: Geheimnis für JSON-RPC ist da oder geändert - Neustart"
+    db_dump
+    kill -TERM $KPID 2>/dev/null || true
+    wait $KPID || true
+    [ "$F2B_ON" = 1 ] && fail2ban-client stop >/dev/null 2>&1 || true
+    exit 1
   fi
   # Tunneladresse kam erst nach dem Start: neu starten (Docker), dann mit Standorten
   if [ "$WG_WARTET" = 1 ] && wg_da; then
@@ -951,11 +934,11 @@ while kill -0 $KPID 2>/dev/null; do
   fi
   # Datei für fail2ban klein halten (fail2ban merkt das Kürzen und liest von vorn)
   if [ "$F2B_ON" = 1 ] && [ "$(wc -c < "$F2BLOG")" -gt 1048576 ]; then : > "$F2BLOG"; fi
-  if [ "$F2B_ON" = 1 ] && [ "$ANLAGE" = asterisk ]; then f2b_web_kuerzen; fi
+  if [ "$F2B_ON" = 1 ]; then f2b_web_kuerzen; fi
   # Cisco 8941/8945: RTCP lässt sie bei Video abstürzen
-  if [ "$ANLAGE" = asterisk ]; then /usr/local/bin/rtcp_sperre.sh || true; fi
-  # erneuertes Zertifikat (Traefik verlängert es selbst) ohne Neustart übernehmen
-  if [ "$ANLAGE" = asterisk ] && [ "$(tel_cert_update 2>/dev/null)" = changed ]; then
+  /usr/local/bin/rtcp_sperre.sh || true
+  # erneuertes Zertifikat ohne Neustart übernehmen
+  if [ "$(tel_cert_update 2>/dev/null)" = changed ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl tls.reload >/dev/null 2>&1 \
       && echo "kamailio: Zertifikat für die Tischtelefone geladen" || true
   fi

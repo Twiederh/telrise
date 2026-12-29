@@ -134,10 +134,10 @@ class KeineCme:
 
 def ami_verbindung():
     """Verbindung zu Asterisk oder None, wenn kein Kennwort gesetzt ist"""
-    from voicemail import AMI
+    from ami import AMIBefehl
     secret = os.environ.get("VM_AMI_SECRET", "")
-    return AMI(os.environ.get("VM_AMI_HOST", "asterisk"), int(os.environ.get("VM_AMI_PORT", "5038")),
-               os.environ.get("VM_AMI_USER", "telrise"), secret) if secret else None
+    return AMIBefehl(os.environ.get("VM_AMI_HOST", "asterisk"), int(os.environ.get("VM_AMI_PORT", "5038")),
+                     os.environ.get("VM_AMI_USER", "telrise"), secret) if secret else None
 
 
 def ereignisse():
@@ -2074,8 +2074,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         # ?anlage=1: Links aus dem Assistenten in die Tabs führen nicht wieder in den Assistenten
         if agent_url and request.args.get("anlage") != "1" and not assistent.stand()["abgeschlossen"] and not an.redundanz.zweiter:
             return redirect("/einrichtung")
-        # eigene Startseite, nur Kopf und Stile aus der Oberfläche der CME
-        kopf = (BASE / "static" / "index.html").read_text(encoding="utf-8").split("</head>", 1)[0]
+        # Kopf und Stile aller Seiten stehen in static/kopf.html (ohne </head>)
+        kopf = (BASE / "static" / "kopf.html").read_text(encoding="utf-8")
         return (kopf.replace("<title>Telrise</title>", "<title>Telefonanlage</title>") + "</head>\n"
                 + an.plugins.seite((BASE / "static" / "anlage.html").read_text(encoding="utf-8"))), 200, {
             "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"}

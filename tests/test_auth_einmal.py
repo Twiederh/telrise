@@ -145,8 +145,6 @@ os.environ["TELRISE_ANMELDUNG"] = "eigen"
 check(telrise._einmal_dir("") == cfg2, "TELRISE_ANMELDUNG=eigen: Einmal-Modus")
 check(telrise._einmal_dir("x") is None, "mit TELRISE_WEB_PASS: nie")
 check(telrise._einmal_dir("", demo=True) is None, "Demo: nie")
-os.environ["ANLAGE"] = "cme"
-check(telrise._einmal_dir("") is None, "ANLAGE=cme: nie")
 
 # Öffentliche Adresse mit https (Karte „Server und Netz“): Im LAN über HTTP bleibt das Cookie ohne Secure, sonst
 # verwirft es der Browser und die Anmeldung über http://HOST_IP:WEB_PORT ginge nicht mehr; ohne Einmal-Modus wie bisher

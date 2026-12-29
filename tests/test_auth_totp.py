@@ -435,7 +435,7 @@ check(login(aussen(app)).status_code == 403, "danach außen wieder 403")
 # Nur Administratoren
 nicht = client(app, LAN)
 with nicht.session_transaction() as sess:
-    sess["user"] = {"name": "x", "email": "", "provider": "Pocket", "admin": False}
+    sess["user"] = {"name": "x", "email": "", "provider": "Pocket", "admin": False, "ts": int(time.time())}
 check(nicht.put("/api/zugriff", json={"extern": False}).status_code == 403, "Nicht-Admin: PUT 403")
 check(nicht.delete("/api/zugriff/totp", json={"passwort": PW}).status_code == 403, "Nicht-Admin: DELETE 403")
 check(client(app, LAN).get("/api/zugriff").status_code == 401, "ohne Anmeldung: 401")

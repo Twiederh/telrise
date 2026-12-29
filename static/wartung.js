@@ -33,6 +33,11 @@
       <div class="geraet">Zeitfenster <input id="w-s-von" type="time" value="${esc(s.von)}"> bis <input id="w-s-bis" type="time" value="${esc(s.bis)}">
         Behalten <input id="w-s-behalten" type="number" min="1" max="365" style="width:60px" value="${esc(String(s.behalten))}"> Sicherungen auf der Freigabe</div>
       <div class="geraet">${tage("s", s.tage)}</div>
+      <div class="geraet">Kennwort für Sicherungen <input id="w-s-archiv" type="password" size="20" autocomplete="new-password" placeholder="${s.archiv_kennwort_gesetzt ? "gesetzt – leer = unverändert" : "mindestens 8 Zeichen"}">
+        ${s.archiv_kennwort_gesetzt ? `<label><input type="checkbox" id="w-s-archiv-weg"> Kennwort entfernen</label>` : ""}</div>
+      ${s.archiv_kennwort_gesetzt
+        ? `<div class="hint">Kopien auf der Freigabe und heruntergeladene Sicherungen sind mit diesem Kennwort verschlüsselt (Endung .tar.gz.tse). Ohne das Kennwort lassen sie sich nicht öffnen: Bitte getrennt von den Sicherungen aufbewahren. Nach einer Änderung brauchen ältere Kopien weiter das alte Kennwort. Öffnen ohne Anlage: python3 sicherung_krypto.py entschluesseln &lt;Datei&gt; &lt;Ziel&gt;.</div>`
+        : `<div class="msg bad">Sicherungen auf der Freigabe und Downloads sind unverschlüsselt. Sie enthalten alle Zugangsdaten und Schlüssel der Anlage. Mit einem Kennwort für Sicherungen werden sie verschlüsselt.</div>`}
       <div class="geraet"><button type="button" data-w="pruefen">Verbindung prüfen</button>
         <button type="button" data-w="jetzt">${g ? "Diesen Server jetzt" : "Jetzt"} sichern und kopieren</button></div>
       <div class="hint">${zuletzt("sicherung")}</div>
@@ -53,6 +58,8 @@
     const s = { an: $("#w-s-an").checked, ziel: v("w-s-ziel"), benutzer: v("w-s-benutzer"), von: v("w-s-von"), bis: v("w-s-bis"),
                 behalten: +v("w-s-behalten"), tage: gewaehlt("s") };
     if (v("w-s-kennwort")) s.kennwort = v("w-s-kennwort");
+    if (v("w-s-archiv")) s.archiv_kennwort = v("w-s-archiv");
+    else if ($("#w-s-archiv-weg") && $("#w-s-archiv-weg").checked) s.archiv_kennwort_loeschen = true;
     return { sicherung: s, update: { an: $("#w-u-an").checked, von: v("w-u-von"), bis: v("w-u-bis"), tage: gewaehlt("u") } };
   }
 

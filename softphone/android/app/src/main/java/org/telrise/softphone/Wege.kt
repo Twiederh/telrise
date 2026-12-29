@@ -99,7 +99,7 @@ object Wege {
             if (aktiv && (s.zweitserver != null || s.ausweich.isNotEmpty())) {
                 hauptVersuchen(s)
                 val z = s.zweitserver
-                if (zweitAktiv && z != null) pruefen(z.host, z.port) { ip ->
+                if (zweitAktiv && z != null) pruefen(z.sipHost, z.sipPort) { ip ->
                     if (ip == null && zweitAktiv && SipCore.calls.isEmpty()) {
                         SipCore.post(L("Zweitserver {0} nicht erreichbar", z.host))
                         SipCore.neuVerbinden()

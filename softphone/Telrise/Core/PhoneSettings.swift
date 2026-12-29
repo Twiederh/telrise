@@ -166,7 +166,11 @@ final class PhoneSettings: ObservableObject {
     private init() {
         let d = defaults
         telriseURL = d.string(forKey: "cmeWebURL") ?? ""
-        appToken = d.string(forKey: "appToken") ?? ""
+        #if os(macOS)
+        appToken = Self.geheimLesen(.schluessel)     // Schlüsselbund, ein Wert aus den Einstellungen zieht um
+        #else
+        appToken = d.string(forKey: "appToken") ?? ""    // iOS: wird in der Einstellungen-App bearbeitet
+        #endif
         voicemailNumber = d.string(forKey: "voicemailNumber") ?? ""
         provisioningStatus = d.string(forKey: "provisioningStatus") ?? ""
         extensionNumber = d.string(forKey: "extensionNumber") ?? ""
@@ -280,7 +284,7 @@ final class PhoneSettings: ObservableObject {
         [extensionNumber, displayName, cmeHost, password, authUser, gatewayHost, "\(gatewayPort)",
          transport.rawValue, audioCodecs.map { "\($0.mime)\($0.enabled)" }.joined(), "\(videoEnabled)",
          cmeIP, poolDeviceName, deviceLabel, pushSchluesselMarke,
-         zweitserver.map { "\($0.host):\($0.port)@\($0.domain)" } ?? ""].joined(separator: "|")
+         zweitserver.map { "\($0.sipHost):\($0.sipPort)@\($0.domain)\($0.mitTLS ? "/tls" : "")" } ?? ""].joined(separator: "|")
     }
 
     /// Mit Push-Schlüssel meldet sich iOS mit telrise-enc=1 an: Ändert sich das, ist eine Neuanmeldung nötig.
@@ -420,9 +424,11 @@ final class PhoneSettings: ObservableObject {
         guard !loading else { return }
         let d = defaults
         d.set(telriseURL, forKey: "cmeWebURL")
-        d.set(appToken, forKey: "appToken")
         #if os(macOS)
+        geheimSchreiben(appToken, .schluessel)
         kalenderZugangAblegen()
+        #else
+        d.set(appToken, forKey: "appToken")
         #endif
         d.set(voicemailNumber, forKey: "voicemailNumber")
         d.set(provisioningStatus, forKey: "provisioningStatus")

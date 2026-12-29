@@ -333,12 +333,6 @@ def test_geraet_standort():
     check(z.quellen == {"st3/192.168.178.20:5060"} and not z.adressen and z.proxys == {"10.99.0.3": "3"}, f"{z}")
 
 
-def test_ohne_anlage():
-    import telrise
-    app = telrise.create_app(telrise.DemoRouter())
-    check(not any(r.rule.startswith("/api/sip-trace") for r in app.url_map.iter_rules()), "keine Routen mit CME")
-
-
 def test_mit_anlage():
     """Registrierung im Betrieb ohne CME (eigener Prozess: ANLAGE wird beim Import gelesen)"""
     import subprocess

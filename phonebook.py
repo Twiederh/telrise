@@ -1,14 +1,13 @@
 """phonebook.py - Telefonbuch fuer telrise: Namen zu Rufnummern, Verzeichnis am Telefon, Kurzwahltasten
 
-  - Eintraege (Nummer, Name) von Hand oder automatisch aus der Anrufliste des Routers
-    (show call history voice brief, jede Minute); Namen vergibt man in der Weboberflaeche.
+  - Eintraege (Nummer, Name) von Hand oder automatisch: Der Waehlplan meldet jeden Anruf von draussen;
+    Namen vergibt man in der Weboberflaeche.
   - Optional Rueckwaertssuche im oeffentlichen Telefonbuch fuer neue Nummern.
-  - Namen werden genutzt in der Voicemail (Web und Visual Voicemail) und beim Klingeln:
-    eingehendes SIP-Profil am Trunk setzt den Anzeigenamen im From-Header.
+  - Namen werden genutzt in der Voicemail und beim Klingeln (Kontext [telefonbuch] im Waehlplan).
   - Verzeichnis am Telefon (XML-Dienst /ipphone/dir, Taste Verzeichnisse ueber directoryURL).
-  - Kurzwahltasten je Telefon (voice register pool / speed-dial).
+  - Kurzwahltasten je Cisco-Telefon (stehen in der Telefondatei).
 
-Ablage: Datenbank (db.py, phonebook). Wird aus voicemail.register() eingehaengt;
+Ablage: Datenbank (db.py, phonebook). Wird aus anlage_asterisk.register() eingehaengt;
 Oberflaeche: static/phonebook.js (Tab Telefonbuch).
 """
 from __future__ import annotations
@@ -86,22 +85,6 @@ def ascii_name(name: str, limit: int = 30) -> str:
     return re.sub(r"\s+", " ", t).strip()[:limit].strip()
 
 
-def parse_history(out: str) -> list[dict]:
-    """show call history voice brief -> eingehende Leitungsabschnitte (Answer) mit Nummer, Zeit, Dauer."""
-    res, cur = [], None
-    for line in out.splitlines():
-        m = re.match(r"^\s*[0-9A-Fa-f]+\s*:\s*\d+\s+(\d+)ms\.\d+\s+\(([^)]*)\)\s+[^p]*pid:(\d+)\s+(Answer|Originate)\s+(\S*)", line)
-        if m:
-            cur = {"ms": m.group(1), "time": m.group(2).lstrip("*"), "peer": m.group(3),
-                   "dir": m.group(4), "number": m.group(5), "dur": 0}
-            res.append(cur)
-            continue
-        m = re.match(r"^\s*dur (\d+):(\d+):(\d+)", line)
-        if m and cur:
-            cur["dur"] = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
-    return [r for r in res if r["dir"] == "Answer"]
-
-
 def parse_lookup(page: str) -> str:
     """Namen aus einer Trefferseite der Rueckwaertssuche holen (mehrere bekannte Formen)."""
     for rx in (r'"na"\s*:\s*"([^"]{2,80})"',
@@ -121,84 +104,6 @@ def parse_lookup(page: str) -> str:
 # Router-Konfiguration lesen
 # --------------------------------------------------------------------------
 
-def parse_pools(cfg: str, dns: dict[str, dict]) -> list[dict]:
-    pools, cur = [], None
-    for line in cfg.splitlines():
-        m = re.match(r"^voice register pool\s+(\d+)\s*$", line)
-        if m:
-            cur = {"tag": m.group(1), "desc": "", "type": "", "lines": [], "speed": []}
-            pools.append(cur)
-            continue
-        if not line.startswith(" "):
-            cur = None
-            continue
-        if cur is None:
-            continue
-        t = line.strip()
-        mm = re.match(r'^speed-dial\s+(\d+)\s+(\S+)(?:\s+label\s+"?([^"]*)"?)?', t)
-        if mm:
-            cur["speed"].append({"slot": int(mm.group(1)), "number": mm.group(2), "label": (mm.group(3) or "").strip()})
-        elif t.startswith("description "):
-            cur["desc"] = t[12:]
-        elif t.startswith("type "):
-            cur["type"] = t[5:]
-        else:
-            mm = re.match(r"^number\s+\d+\s+dn\s+(\d+)", t)
-            if mm and mm.group(1) in dns:
-                cur["lines"].append(dns[mm.group(1)]["number"])
-    for p in pools:
-        p["speed"].sort(key=lambda s: s["slot"])
-    return pools
-
-
-def parse_dns(cfg: str) -> dict[str, dict]:
-    dns, cur = {}, None
-    for line in cfg.splitlines():
-        m = re.match(r"^voice register dn\s+(\d+)\s*$", line)
-        if m:
-            cur = dns.setdefault(m.group(1), {"tag": m.group(1), "number": "", "name": ""})
-            continue
-        if not line.startswith(" "):
-            cur = None
-            continue
-        if cur is None:
-            continue
-        t = line.strip()
-        if t.startswith("number "):
-            cur["number"] = t.split()[1]
-        elif t.startswith("name "):
-            cur["name"] = t[5:].strip()
-    return {k: v for k, v in dns.items() if v["number"]}
-
-
-def parse_peers(cfg: str) -> list[dict]:
-    peers, cur = [], None
-    for line in cfg.splitlines():
-        m = re.match(r"^dial-peer voice (\d+) voip", line)
-        if m:
-            cur = {"tag": m.group(1), "desc": "", "target": "", "pattern": "", "incoming": "", "inbound": []}
-            peers.append(cur)
-            continue
-        if not line.startswith(" "):
-            cur = None
-            continue
-        if cur is None:
-            continue
-        t = line.strip()
-        if t.startswith("description "):
-            cur["desc"] = t[12:]
-        elif t.startswith("session target "):
-            cur["target"] = t[15:]
-        elif t.startswith("destination-pattern "):
-            cur["pattern"] = t[20:]
-        elif t.startswith("incoming "):
-            cur["incoming"] = t
-        else:
-            mm = re.match(r"^voice-class sip profiles (\d+) inbound", t)
-            if mm:
-                cur["inbound"].append(mm.group(1))
-    return peers
-
 
 # --------------------------------------------------------------------------
 # Web
@@ -208,7 +113,6 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
     db = open_db(cfgdir)
     lock = threading.Lock()
     status = {"poll": 0, "error": "", "added": 0}
-    ohne_cme = app.config["ANLAGE"].name != "cme"       # keine Anrufliste, Dial-Peers und Kurzwahltasten vom Router
 
     def load() -> dict:
         d = db.get("phonebook", {})
@@ -260,16 +164,13 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     def dns_cache() -> list[dict]:
         if time.time() - dcache["t"] > 60:
-            dcache["v"] = app.config["ANLAGE"].numbers() if ohne_cme else list(parse_dns(router.show("show running-config | section voice register dn")).values())
+            dcache["v"] = app.config["ANLAGE"].numbers()
             dcache["t"] = time.time()
         return dcache["v"]
 
     def pools() -> list[dict]:
-        if ohne_cme:
-            c = app.config.get("CISCO")         # fehlt in der Demo ohne Cisco-Teil
-            return c["kurzwahl_telefone"]() if c else []
-        cfg = router.show("show running-config | section voice register")
-        return parse_pools(cfg, parse_dns(cfg))
+        c = app.config.get("CISCO")         # fehlt in der Demo ohne Cisco-Teil
+        return c["kurzwahl_telefone"]() if c else []
 
     app.config["PHONEBOOK"] = {"name": name_for, "entries": lambda: load()["entries"], "pools": pools,
                                "benutzer": lambda: load()["settings"]["benutzer"]}
@@ -293,43 +194,6 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     # ---------------- Anrufliste sammeln ----------------
 
-    def collect_once() -> int:
-        if ohne_cme or not load()["settings"]["collect"]:       # ohne CME meldet der Wählplan jeden Anruf (anruf)
-            return 0
-        legs = parse_history(router.show("show call history voice brief"))
-        own = {key(x["number"]) for x in dns_cache()}
-        new_entries = []
-        with lock:
-            d = load()
-            s = d["settings"]
-            seen = set(d["seen"])
-            for leg in legs:
-                k = f'{leg["ms"]}:{leg["number"]}'
-                if k in seen or not leg["number"]:
-                    continue
-                if s["peers"] and leg["peer"] not in s["peers"]:
-                    continue
-                if key(leg["number"]) in own or len(key(leg["number"])) < 6:
-                    continue
-                seen.add(k)
-                d["seen"].append(k)
-                e = find(d["entries"], leg["number"])
-                if not e:
-                    e = {"id": uuid.uuid4().hex[:10], "number": leg["number"], "name": "", "source": "router",
-                         "calls": 0, "answered": 0, "last": 0}
-                    d["entries"].append(e)
-                    new_entries.append(e)
-                e["calls"] = e.get("calls", 0) + 1
-                if leg["dur"] > 0:
-                    e["answered"] = e.get("answered", 0) + 1
-                e["last"] = int(time.time())
-            save(d)
-        if s["lookup"]:
-            for e in new_entries[:5]:
-                name, _ = reverse_lookup(e["number"], s["lookup_url"])
-                if name:
-                    set_name(e["id"], name, "lookup")
-        return len(new_entries)
 
     def anruf(nummer: str) -> None:
         """Ohne CME: ein Anruf von draussen (UserEvent AnrufVonDraussen). Eigener Faden, der AMI-Strom wartet nicht."""
@@ -357,23 +221,11 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     def _aus() -> set:
         import modul
-        return modul.aus(db) if ohne_cme else set()
+        return modul.aus(db)
 
     app.config["PHONEBOOK"]["anruf"] = lambda nummer: threading.Thread(
         target=anruf, args=(nummer,), daemon=True, name="phonebook-anruf").start()
 
-    def poller():
-        while True:
-            try:
-                status["added"] += collect_once()
-                status["error"] = ""
-            except Exception as e:
-                status["error"] = f"{type(e).__name__}: {e}"
-            status["poll"] = int(time.time())
-            time.sleep(60)
-
-    if not demo and not ohne_cme:
-        threading.Thread(target=poller, daemon=True, name="phonebook-poll").start()
 
     def set_name(eid: str, name: str, source: str | None = None) -> None:
         with lock:
@@ -387,60 +239,11 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     # ---------------- Namen beim Klingeln (SIP-Profil am Trunk) ----------------
 
-    def profile_lines(d: dict) -> tuple[list[str], int]:
-        tag = int(d["settings"]["profile"])
-        named = [e for e in d["entries"] if e.get("name") and len(key(e["number"])) >= 6]
-        rules = []
-        for e in sorted(named, key=lambda e: -len(key(e["number"])))[:MAX_RULES]:
-            nm = ascii_name(e["name"])
-            if not nm:
-                continue
-            k = key(e["number"])
-            if k.startswith("49") and len(k) >= 12:
-                k = k[2:]
-            # From: "irgendwas" <sip:+4930271234567@...>  ->  From: Max Muster <sip:+4930271234567@...>
-            # (ohne "?" - das ist in der IOS-CLI die Hilfe-Taste)
-            rules.append(f'request INVITE sip-header From modify ":[^<]*<sip:([+]*[0-9]*{k})@" ": {nm} <sip:\\1@"')
-        return rules, tag
 
     def sync_router() -> dict:
-        if ohne_cme:                    # Kontext [telefonbuch] im Wählplan (waehlplan.extensions)
-            app.config["ANLAGE"].schreiben()
-            return {"ok": True, "config": []}
-        d = load()
-        s = d["settings"]
-        rules, tag = profile_lines(d)
-        cur = router.show(f"show running-config | section voice class sip-profiles {tag}")
-        old = sorted({int(n) for n in re.findall(r"^\s+rule (\d+)\s", cur, re.M)})
-        peers = parse_peers(router.show("show running-config | section dial-peer voice"))
-        want = set(s["peers"]) if s["ring_names"] and rules else set()
-        # pro Dial-Peer gibt es nur EIN eingehendes Profil - ein vorhandenes anderes nicht still ersetzen
-        busy = [f"Dial-Peer {p['tag']} (Profil {', '.join(p['inbound'])})" for p in peers
-                if p["tag"] in want and p["inbound"] and str(tag) not in p["inbound"]]
-        if busy:
-            return {"ok": False, "error": "Diese Dial-Peers haben schon ein anderes eingehendes SIP-Profil "
-                                          f"(voice-class sip profiles N inbound): {', '.join(busy)}. "
-                                          "Ein Dial-Peer kann nur eines haben - die Namensregel würde es ersetzen. "
-                                          "Bitte die Regeln dort zusammenführen oder den Dial-Peer abwählen."}
-        lines = []
-        if want:
-            lines.append(f"voice class sip-profiles {tag}")
-            lines += [f" no rule {n}" for n in old]
-            lines += [f" rule {i} {r}" for i, r in enumerate(rules, 1)]
-            lines += ["voice service voip", " sip", "  sip-profiles inbound"]
-        for p in peers:
-            has = str(tag) in p["inbound"]
-            if p["tag"] in want and not has:
-                lines += [f"dial-peer voice {p['tag']} voip", f" voice-class sip profiles {tag} inbound"]
-            elif p["tag"] not in want and has:
-                lines += [f"dial-peer voice {p['tag']} voip", f" no voice-class sip profiles {tag} inbound"]
-        if not want and old:
-            lines.append(f"no voice class sip-profiles {tag}")
-        if not lines:
-            return {"ok": True, "rules": len(rules), "config": []}
-        res = apply(lines)
-        res["rules"] = len(rules) if want else 0
-        return res
+        # Kontext [telefonbuch] im Wählplan (waehlplan.extensions)
+        app.config["ANLAGE"].schreiben()
+        return {"ok": True, "config": []}
 
     # ---------------- Verzeichnis am Telefon ----------------
 
@@ -463,9 +266,9 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
                     out[(dn["name"], dn["number"])] = 1
         except Exception:
             pass
-        if ohne_cme:                    # +49… wie am Telefon gewählt: 0… bzw. 00…
-            import waehlplan
-            out = {(n, waehlplan.format_nummer("national", nr) if nr.startswith("+") else nr): 1 for n, nr in out}
+        # +49… wie am Telefon gewählt: 0… bzw. 00…
+        import waehlplan
+        out = {(n, waehlplan.format_nummer("national", nr) if nr.startswith("+") else nr): 1 for n, nr in out}
         return sorted(out, key=lambda x: x[0].lower())
 
     def xml(body: str) -> Response:
@@ -526,16 +329,13 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
         return send_file(BASE / "static" / "phonebook.js", mimetype="text/javascript", max_age=0)
 
     def dir_url() -> str:
-        if ohne_cme:
-            return f"http://{servername.adresse(db, host_ip) or '<HOST_IP>'}:6970/ipphone/dir"         # Dienst „cisco“ (telefondienst.py)
-        import vvm
-        return f"http://{host_ip or '<docker-host>'}:{vvm.URL_PORT}/ipphone/dir"
+        return f"http://{servername.adresse(db, host_ip) or '<HOST_IP>'}:6970/ipphone/dir"         # Dienst „cisco“ (telefondienst.py)
 
     @app.get("/api/phonebook")
     def pb_get():
         d = load()
         try:
-            peers = [] if ohne_cme else parse_peers(router.show("show running-config | section dial-peer voice"))
+            peers = []
         except Exception:
             peers = []
         pc = app.config.get("PHONECFG")
@@ -595,9 +395,9 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     def maybe_sync():
         s = load()["settings"]
-        fern = ohne_cme and db.get("anrufsperre", {}).get("fern")      # wer einen Namen hat, geht nicht zum KI-Empfang
-        durch = ohne_cme and any(a.get("buch") for a in assistenz.eintraege(db).values())     # kommt an der Assistenz vorbei durch
-        if not fern and not durch and (not s["ring_names"] or (not s["peers"] and not ohne_cme)):
+        fern = db.get("anrufsperre", {}).get("fern")      # wer einen Namen hat, geht nicht zum KI-Empfang
+        durch = any(a.get("buch") for a in assistenz.eintraege(db).values())     # kommt an der Assistenz vorbei durch
+        if not fern and not durch and not s["ring_names"]:
             return None
         try:
             r = sync_router()
@@ -641,15 +441,6 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
             res.update(ok=r.get("ok", False), error=r.get("error"), rules=r.get("rules"))
         return jsonify(res), (200 if res["ok"] else 400)
 
-    @app.post("/api/phonebook/collect")
-    def pb_collect():
-        try:
-            n = collect_once()
-        except Exception as e:
-            return jsonify(ok=False, error=f"{type(e).__name__}: {e}"), 400
-        status["poll"] = int(time.time())
-        return jsonify(ok=True, added=n)
-
     @app.post("/api/phonebook/lookup")
     def pb_lookup():
         b = request.get_json(force=True) or {}
@@ -659,8 +450,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
         name, info = reverse_lookup(number, load()["settings"]["lookup_url"])
         if name and b.get("id"):
             set_name(str(b["id"]), name, "lookup")
-            if ohne_cme:
-                maybe_sync()
+            maybe_sync()
         return jsonify(ok=True, name=name, info=info, national=national(number))
 
     @app.post("/api/phonebook/directory")
@@ -686,7 +476,7 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
             n = re.sub(r"[\s/()-]", "", str(it.get("number") or ""))
             if not n:
                 continue
-            if not (RE_NUM.match(n) or (ohne_cme and re.fullmatch(r"[0-9*#+]{1,30}", n))):      # ohne CME auch *8, **22
+            if not (RE_NUM.match(n) or re.fullmatch(r"[0-9*#+]{1,30}", n)):      # ohne CME auch *8, **22
                 raise PBError(f"Ungültige Nummer: {n}")
             label = re.sub(r'["\\?\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]', "", str(it.get("label") or "")).strip()[:30]
             items.append((n, label))
@@ -719,21 +509,4 @@ def register(app, router, apply, demo: bool, cfgdir: Path, host_ip: str) -> None
 
     @app.put("/api/phonebook/speeddials/<pool>")
     def sd_put(pool):
-        if ohne_cme:
-            return sd_put_cisco(pool)
-        if not pool.isdigit():
-            raise PBError("Ungültiger Pool.")
-        b = request.get_json(force=True) or {}
-        cfg = router.show("show running-config | section voice register")
-        p = next((x for x in parse_pools(cfg, parse_dns(cfg)) if x["tag"] == pool), None)
-        if not p:
-            raise PBError(f"Pool {pool} gibt es nicht.")
-        items = sd_items(b)
-        lines = [f"voice register pool {pool}"] + [f" no speed-dial {s['slot']}" for s in p["speed"]]
-        for i, (n, label) in enumerate(items, 1):
-            lines.append(f' speed-dial {i} {n}' + (f' label "{label}"' if label else ""))
-        lines += ["voice register global", " create profile"]
-        if b.get("restart"):
-            lines += [f"voice register pool {pool}", " restart"]
-        res = apply(lines)
-        return jsonify(res), (200 if res.get("ok") else 400)
+        return sd_put_cisco(pool)

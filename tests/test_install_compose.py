@@ -168,8 +168,6 @@ r_env = neu["services"]["rtpengine"]["environment"]
 check(r_env["SIP_GW_NAME"] == "${SIP_GW_NAME:-}" and r_env["SIP_PUBLIC_DOMAIN"] == "${SIP_PUBLIC_DOMAIN:-}"
       and r_env["SIP_PUBLIC_IP"] == "${SIP_PUBLIC_IP:-}",
       "rtpengine: SIP_GW_NAME, SIP_PUBLIC_DOMAIN, SIP_PUBLIC_IP wie im CME-Stack (öffentliche Adresse im SDP)")
-c_env = lesen(os.path.join(ROOT, "docker-compose.traefik.yml"))["services"]["rtpengine"]["environment"]
-check(all(r_env[k] == c_env[k] for k in ("SIP_GW_NAME", "SIP_PUBLIC_DOMAIN", "SIP_PUBLIC_IP")), "rtpengine: wie docker-compose.traefik.yml")
 check("traefik" in neu["volumes"], "Volume traefik vorhanden")
 k_env = neu["services"]["kamailio"]["environment"]
 check(k_env["SIP_GW_NAME"] == "${SIP_GW_NAME:-}" and k_env["SIP_PUBLIC_DOMAIN"] == "${SIP_PUBLIC_DOMAIN:-}",
@@ -360,4 +358,24 @@ check([d for d, s in rp["services"].items() if s.get("network_mode") != "host"] 
 check("KOPPEL_CODE" in rp["services"]["wg"]["environment"]
       and not any("KOPPEL_CODE" in s["environment"] for d, s in rp["services"].items() if d != "wg"), "Rand Portainer: Code nur bei wg")
 check([d for d, s in rp["services"].items() if "docker.sock" in str(s)] == ["update"], "Rand Portainer: Docker-Zugriff nur für update")
+
+# Härtung: no-new-privileges bei jedem Dienst aller Stacks; cap_drop ALL überall außer dort, wo root mit vielen Rechten
+# arbeitet (Kamailio mit fail2ban, wg, fail2ban, Agent) – dort bewusst nur no-new-privileges
+NNP = ["no-new-privileges:true"]
+MIT_RECHTEN = {"kamailio", "anlage-kamailio", "wg", "fail2ban", "agent"}
+for name, stack in (("Installation", neu), ("anlage.yml", alt), ("Standort", st), ("Rand", rd), ("Rand Portainer", rp), ("push-zentrale", zs)):
+    for d, s in stack["services"].items():
+        check(s.get("security_opt") == NNP, f"{name} {d}: no-new-privileges")
+        check(s.get("cap_drop") == ["ALL"] or d in MIT_RECHTEN, f"{name} {d}: cap_drop ALL")
+for stack in (neu, alt):
+    for d, s in stack["services"].items():
+        if d.endswith("asterisk"):
+            check(s["cap_add"] == ["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETUID", "SETGID", "KILL"], f"{d}: Capabilities des Entrypoints")
+        elif d.endswith("recorder"):
+            check(s["cap_add"] == ["CHOWN", "FOWNER", "SETUID", "SETGID"], f"{d}: chown, dann setpriv auf uid 10001")
+        elif s.get("cap_drop") == ["ALL"] and d != "cisco":
+            check("cap_add" not in s, f"{d}: ohne Capabilities")
+w = neu["services"]["whisper"]
+check(w["volumes"] == ["whisper-cache:/root/.cache"] and "ports" not in w and "docker.sock" not in str(w),
+      "whisper (fremdes Image): nur der eigene Zwischenspeicher, kein Port")
 print("alle Prüfungen bestanden")

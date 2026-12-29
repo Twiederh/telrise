@@ -77,7 +77,7 @@ check("Sprachnachricht hinterlassen" in text and "Die Aufnahme ist angehängt." 
 check(ton == TON, "Aufnahme unverändert")
 rc, text, ton = lauf(whisper="Bitte um\n Rückruf.")
 check(rc == 0 and "Abschrift:\nBitte um Rückruf.\n" in text and ton == TON, "Abschrift im Text")
-for ordner in ("etc", "etc-anlage"):
+for ordner in ("etc-anlage",):
     rc, text, ton = lauf(ordner, whisper=OSError("weg"))
     check(rc == 0 and "Abschrift:\n(keine Abschrift verfuegbar)" in text and ton == TON, f"{ordner}: Whisper scheitert, Mail geht trotzdem")
 for fehlt in ("SMTP_USER", "SMTP_HOST"):

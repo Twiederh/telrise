@@ -54,8 +54,17 @@ enum CallRouter {
             SIPManager.shared.log(L("Link mit Steuercode nicht gewählt"))
             return
         }
-        SIPManager.shared.nachwahl = nachwahl.isEmpty ? nil : (number, nachwahl)
-        CallKitProvider.shared.startOutgoing(number: number, video: false)
+        // Erst nachfragen: Ein Link (Webseite, Mail, andere App) soll nicht von selbst wählen
+        let alert = UIAlertController(title: L("Nummer aus einem Link anrufen?"), message: number, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("Abbrechen"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L("Anrufen"), style: .default) { _ in
+            SIPManager.shared.nachwahl = nachwahl.isEmpty ? nil : (number, nachwahl)
+            CallKitProvider.shared.startOutgoing(number: number, video: false)
+        })
+        let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+        var top = root
+        while let p = top?.presentedViewController { top = p }
+        top?.present(alert, animated: true)
     }
 
     /// Rückfrage vor dem Übernehmen der Einrichtung (ein fremder Link soll die App nicht umstellen)

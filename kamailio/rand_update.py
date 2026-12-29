@@ -37,6 +37,12 @@ PREFIX = os.environ.get("IMAGE_PREFIX", "").strip() or "ghcr.io/twiederh"
 QUELLE = os.environ.get("UPDATE_QUELLE", "").strip()             # nur Tests: Ordner oder URL statt GitHub
 GITHUB = "https://raw.githubusercontent.com/" + (os.environ.get("TELRISE_REPO", "").strip() or "Twiederh/telrise")
 IMAGES = ("telrise-kamailio", "telrise-rtpengine", "telrise-push-relay")
+# Signatur der Images (cosign, vom Workflow images.yml): warnen = fehlende Signatur nur melden, eine falsche bricht ab;
+# pflicht = ohne gültige Signatur kein Update; aus = keine Prüfung
+SIGNATUR = os.environ.get("UPDATE_SIGNATUR", "").strip().lower()
+if SIGNATUR not in ("warnen", "pflicht", "aus"):
+    SIGNATUR = "warnen"
+SIGNATUR_REPO = os.environ.get("TELRISE_REPO", "").strip() or "Twiederh/telrise"
 ICH = "telrise-rand-update"
 HAUPT = "telrise-rand-kamailio"            # sein Image-Tag gilt als laufende Version
 STACK = "installation/docker-compose.rand.portainer.yml"      # push_update.py setzt hier seine eigenen Werte ein
@@ -44,7 +50,7 @@ SKRIPT = "/usr/local/bin/rand_update.py"
 # Variablen des Portainer-Stacks, aus denen der Dienst die .env schreibt (die Compose-Datei gibt sie ihm mit). Ohne
 # KOPPEL_CODE und ZENTRALE: der Code gilt einmal, und ein Proxy, der hier ankommt, ist schon gekoppelt.
 VARIABLEN = ("IMAGE_PREFIX", "RAND_HOST", "RAND_OEFFENTLICH", "F2B_IGNOREIP",
-             "TRAEFIK_NETZ", "TRAEFIK_HTTP", "TRAEFIK_HTTPS", "TRAEFIK_RESOLVER", "UPDATE_QUELLE")
+             "TRAEFIK_NETZ", "TRAEFIK_HTTP", "TRAEFIK_HTTPS", "TRAEFIK_RESOLVER", "UPDATE_QUELLE", "UPDATE_SIGNATUR")
 
 
 def _zahl(name: str, standard: int) -> int:
@@ -114,6 +120,57 @@ def docker(*args: str, zeit: int = 120) -> str:
         zeile = (p.stderr.strip().splitlines() or [""])[-1][:300]
         raise Fehler("docker", f"docker {args[0]}: {zeile}")
     return p.stdout
+
+
+def signatur(bild: str) -> tuple[str, str]:
+    """Signatur des geholten Images prüfen: ("ok" | "fehlt" | "ungueltig" | "unklar", Text). Geprüft wird der Digest
+    des Images, das Docker geholt hat, nicht noch einmal der Tag. Aussteller muss der Workflow images.yml des Repos sein."""
+    if not shutil.which("cosign"):
+        return "unklar", "cosign ist in diesem Image nicht vorhanden"
+    if QUELLE:
+        return "unklar", "Testquelle statt GitHub"
+    ort = bild.rsplit(":", 1)[0]
+    try:
+        liste = json.loads(docker("image", "inspect", "--format", "{{json .RepoDigests}}", bild) or "[]") or []
+    except (Fehler, ValueError):
+        liste = []
+    ziel = next((d for d in liste if isinstance(d, str) and d.startswith(ort + "@sha256:")), None)
+    if not ziel:
+        return "unklar", "Digest des Images nicht feststellbar"
+    wer = r"(?i)^https://github\.com/" + re.escape(SIGNATUR_REPO) + r"/\.github/workflows/images\.yml@refs/heads/(main|telefon)$"
+    umgebung = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": "/tmp", "DOCKER_CONFIG": "/tmp/.docker"}
+    for k in ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"):
+        if os.environ.get(k):
+            umgebung[k] = os.environ[k]
+    try:
+        p = subprocess.run(["cosign", "verify", "--certificate-identity-regexp", wer,
+                            "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com", ziel],
+                           capture_output=True, text=True, timeout=180, env=umgebung)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return "unklar", f"cosign nicht ausführbar ({type(e).__name__})"
+    if p.returncode == 0:
+        return "ok", ""
+    text = (p.stderr or p.stdout or "").strip()
+    zeile = (text.splitlines() or [""])[-1][:300]
+    if "no signatures found" in text:
+        return "fehlt", "keine Signatur"
+    if "no matching signatures" in text or "none of the expected identities matched" in text:
+        return "ungueltig", zeile
+    return "unklar", zeile
+
+
+def signatur_verlangen(name: str, bild: str, version: str) -> None:
+    """Nach UPDATE_SIGNATUR: Fehler, wenn das Image nicht gestartet werden darf, sonst höchstens eine Warnung"""
+    if SIGNATUR == "aus":
+        return
+    stand, text = signatur(bild)
+    if stand == "ok":
+        return log(f"Signatur von {name} {version[:7]} in Ordnung")
+    if stand == "ungueltig":
+        raise Fehler("image", f"Signatur von {name} der Version {version[:7]} ist ungültig, kein Update ({text})")
+    if SIGNATUR == "pflicht":
+        raise Fehler("image", f"Signatur von {name} der Version {version[:7]} nicht geprüft, kein Update ({text})")
+    log(f"Warnung: Signatur von {name} {version[:7]} nicht geprüft ({text})")
 
 
 def behaelter(name: str) -> dict | None:
@@ -333,6 +390,7 @@ class Updater:
                 docker("pull", "-q", f"{PREFIX}/{i}:{neu}", zeit=1200)
             except Fehler as e:
                 raise Fehler("image", f"Image {i} der Version {neu[:7]} nicht zu holen ({e})") from None
+            signatur_verlangen(i, f"{PREFIX}/{i}:{neu}", neu)
         alte_sichern(alt)
         self.s["laeuft"] = {"alt": alt, "neu": neu}
         self.merken()

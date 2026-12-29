@@ -288,7 +288,7 @@ static std::string UrlDecode(const std::string &v)
 	return out;
 }
 
-// Einrichtungs-Link aus telrise: telrise://setup?url=…&key=…&ext=…&device=… (QR-Code/Mail).
+// Einrichtungs-Link aus telrise: telrise://setup?url=…&key=…&ext=…&device=…&geheim=… (QR-Code/Mail).
 // Erst nachfragen – ein fremder Link soll die App nicht unbemerkt auf einen anderen Server umstellen.
 static bool HandleSetupLink(const std::string &a)
 {
@@ -328,6 +328,9 @@ static bool HandleSetupLink(const std::string &a)
 		s.appToken = key;
 		s.extensionNumber = ext;
 		s.deviceLabel = dev;
+		// neuer QR-Code bringt ein neues Geheimnis mit (fehlt bei älteren Servern: das eigene bleibt)
+		if (GeheimnisGueltig(q["geheim"]))
+			s.geraeteGeheimnis = q["geheim"];
 		s.provisioningStatus = T("Wird von telrise geholt …");
 		s.save();
 	}

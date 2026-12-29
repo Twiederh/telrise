@@ -59,6 +59,9 @@ struct Settings {
 
 	// intern
 	std::string sipInstance;       // feste +sip.instance (urn:uuid:...)
+	// Geheimnis dieses Geräts gegenüber telrise (X-Telrise-Geheim, bindet das Gerät an diese App); beim ersten Start
+	// erzeugt, ein Einrichtungs-Link bringt ein neues mit. Registry: Binärwert geraeteGeheimnis (DPAPI)
+	std::string geraeteGeheimnis;
 	long long eventsSince = 0;
 
 	void load();
@@ -82,6 +85,8 @@ extern Settings g_settings;
 #include <mutex>
 extern std::mutex g_settingsLock;
 Settings SettingsCopy();
+// Gültiges Gerätegeheimnis (32–80 Zeichen aus A–Z, a–z, 0–9, _ und -), wie telrise es prüft
+bool GeheimnisGueltig(const std::string &g);
 
 // Autostart (HKCU\...\Run) und Protokoll-Handler tel:/sip:/callto: registrieren
 void ApplyAutostart(bool on);

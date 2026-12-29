@@ -12,23 +12,26 @@
   card.innerHTML = `<h2>Telrise Softphone (Softphone)</h2><div class="body" id="pa-body"><div class="empty">Lädt …</div></div>`;
   let reveal = false;
   // Ohne CME (ANLAGE=asterisk) stehen die Geräte im Tab „Anlage“
-  const ohneCme = typeof META !== "undefined" && META.anlage === "asterisk";
 
   const ago = (t) => {
     if (!t) return "–";
     const s = Math.max(0, Math.round(Date.now() / 1000 - t));
     return s < 90 ? `vor ${s} s` : s < 5400 ? `vor ${Math.round(s / 60)} min` : new Date(t * 1000).toLocaleString("de-DE");
   };
-  const secretTxt = (v) => reveal ? esc(v) : (v ? "•".repeat(12) : '<span class="muted">–</span>');
+  // Klartext (App-Schlüssel, Local-Push-Secret, Passwort der Steuerung) liefert der Server nur auf Anforderung
+  let klar = null;
+  const klarHolen = async () => {
+    const g = await api("/api/phoneapp/geheimnisse", { method: "POST", body: "{}" });
+    if (!g.ok) throw new Error(g.error || "Fehler");
+    return g;
+  };
+  const secretTxt = (v, feld) => reveal && klar ? esc(klar[feld] || "") : (v ? "•".repeat(12) : '<span class="muted">–</span>');
 
   async function load() {
     const [j, d, mob, sl] = await Promise.all([api("/api/phoneapp"), api("/api/phoneapp/devices"), api("/api/phoneapp/mobiles"),
       api("/api/sharedline").catch(() => ({}))]);
     // Anmeldung der Mobilgeräte am Gateway (telrise prüft das Passwort): Name (klein) -> Status
     const appReg = Object.fromEntries(((sl && (sl.apps_alle || sl.apps)) || []).map(a => [a.name.toLowerCase(), a]));
-    const cmeState = (x) => x.state === "REGISTERED"
-      ? badge("ok", "an CME angemeldet") + (x.ip ? ` <span class="mono muted">${esc(x.ip)}</span>` : "")
-      : badge("bad", x.state ? `an CME: ${x.state.toLowerCase()}` : "an CME nicht angemeldet");
     const until = (t) => new Date(t * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     const appState = (name) => {
       const a = appReg[name.toLowerCase()];
@@ -53,9 +56,8 @@
     const lp = r.last_push && r.last_push.time
       ? `${esc(r.last_push.from || "?")} – ${esc(r.last_push.via || "…")} (${ago(r.last_push.time)})` : '<span class="muted">noch keiner</span>';
     b.innerHTML = `
-      <div class="hint">${ohneCme ? "Geräte anlegen und einrichten: Tab <b>Anlage</b>. Schläft" : "Die App meldet sich über das SIP-Gateway (Kamailio) an CME an. Schläft"} die App, weckt sie der push-relay:
-        im Heim-WLAN direkt über Local Push, unterwegs über Apple (APNs).${ohneCme ? "" : ` Am Router wird jede App als Telefon vom Typ
-        <b>Telrise Softphone</b> angelegt (Gerätename <span class="mono">${esc(j.prefix)}&lt;Nebenstelle&gt;</span>, Tab Telefone).`}</div>
+      <div class="hint">Geräte anlegen und einrichten: Tab <b>Anlage</b>. Schläft die App, weckt sie der push-relay:
+        im Heim-WLAN direkt über Local Push, unterwegs über Apple (APNs).</div>
 
       <h3>Status</h3>
       <div class="kv"><span class="muted">push-relay</span><span>${relay}</span></div>
@@ -69,70 +71,20 @@
       <div class="kv"><span class="muted">Letzter Anruf-Push</span><span>${lp}</span></div>
       ${ohneApns ? "" : `<div class="kv"><span class="muted">Letzter APNs-Versand</span><span class="mono">${esc((r.apns || {}).last_result || "–")}</span></div>`}
 
-      ${ohneCme ? "" : `<h3>Geräte (Pools vom Typ Softphone)</h3>
-      <div class="hint">Der <b>Mac</b> meldet sich wie Cisco Jabber direkt an CME an – als Telefon vom Typ <b>Softphone</b>
-        (Tab Telefone) mit frei wählbarem Gerätenamen, z. B. <span class="mono">SIPMacMini</span>; denselben Namen in der App eintragen.
-        CME speichert Passwörter verschlüsselt, deshalb merkt telrise sie sich; fehlt eins, hier <b>Zugangsdaten setzen</b>.</div>
-      ${(d && d.devices && d.devices.some(x => x.kind !== "mobile")) ? d.devices.filter(x => x.kind !== "mobile").map(x => `
-        <div class="kv"><span><span class="mono">${esc(x.device)}</span> <span class="muted">Pool ${esc(x.tag)}</span>
-          <br>${cmeState(x)}</span>
-          <span>${x.creds ? badge("ok", "Zugangsdaten hinterlegt") : badge("bad", "Zugangsdaten fehlen")}
-            <button class="small" data-act="creds" data-tag="${esc(x.tag)}">${x.creds ? "Neu setzen" : "Zugangsdaten setzen"}</button></span></div>`).join("")
-        : '<div class="empty">Noch kein Telefon vom Typ Softphone (Tab Telefone).</div>'}
-
-      <h3>Mobilgeräte (iPhone, iPad, Vision Pro)</h3>
-      <div class="hint">Mobilgeräte melden sich nur am Push-Gateway an, jedes mit eigenem Namen (z. B.
-        <span class="mono">MOBIphone</span>) – denselben Namen in der App unter <b>Gerätename</b> eintragen; das Passwort holt
-        sie sich hier ab. Alle Mobilgeräte einer Nummer klingeln zusammen mit Tischtelefon und Mac (Shared Line).</div>
-      ${((mob && mob.devices) || []).map(m => `
-        <div class="kv"><span><span class="mono">${esc(m.name)}</span> <span class="muted">${esc(m.number)}${m.push ? " · Mitteilungen an" : ""}</span>
-          <br>${appState(m.name)}</span>
-          <span>${(d && d.numbers && d.numbers.length > 1) ? `<select class="pa-mob-num" data-name="${esc(m.name)}">${d.numbers.map(n =>
-              `<option value="${esc(n.tag)}"${n.number === m.number ? " selected" : ""}>${esc(n.number)}</option>`).join("")}</select>
-            <button class="small" data-act="mob-num" data-name="${esc(m.name)}">Nummer ändern</button>` : ""}
-            <button class="small" data-act="mob-qr" data-name="${esc(m.name)}">QR-Code</button>
-            <button class="small" data-act="mob-pw" data-name="${esc(m.name)}">Neues Passwort</button>
-            <button class="small" data-act="mob-del" data-name="${esc(m.name)}">Entfernen</button></span></div>`).join("")
-        || '<div class="empty">Noch kein Mobilgerät.</div>'}
-      ${((d && d.devices) || []).filter(x => x.kind === "mobile").map(x => `
-        <div class="kv"><span><span class="muted">Für CME: Pool ${esc(x.tag)}</span> <span class="mono">${esc(x.device)}</span>
-          <span class="muted">(steht für alle Mobilgeräte der Nummer, legt telrise selbst an)</span>
-          <br>${cmeState(x)}</span>
-          <span>${x.creds ? badge("ok", "Zugangsdaten hinterlegt") : badge("bad", "Zugangsdaten fehlen")}
-            <button class="small" data-act="creds" data-tag="${esc(x.tag)}">${x.creds ? "Neu setzen" : "Zugangsdaten setzen"}</button></span></div>`).join("")}
-      ${(d && d.numbers && d.numbers.length) ? `
-        <div class="kv"><span class="muted">Mobilgerät hinzufügen</span><span>
-          <input id="pa-mob-name" placeholder="MOBIphone" size="14">
-          <select id="pa-mob-dn">${d.numbers.map(n =>
-            `<option value="${esc(n.tag)}">${esc(n.number)}${n.shared ? "" : " (wird Shared Line)"}</option>`).join("")}</select>
-          <button class="small" data-act="mob-add">Hinzufügen</button></span></div>` : ""}`}
+      
 
       <h3>Einrichtung in der App</h3>
-      <div class="hint">Am einfachsten: ${ohneCme ? "im Tab Anlage" : "unter Mobilgeräte"} beim Gerät <b>QR-Code</b> wählen (geht auch per Mail an den Benutzer).
+      <div class="hint">Am einfachsten: im Tab Anlage beim Gerät <b>QR-Code</b> wählen (geht auch per Mail an den Benutzer).
         Von Hand: iPhone/iPad <b>Einstellungen → Apps → Telrise Softphone</b>. Mac: Menüleiste → <b>Einstellungen</b>.
-        Mehr braucht die App nicht – den Rest (Gateway, ${ohneCme ? "" : "CME, "}Local Push, Voicemail-Nummer) holt sie sich hier ab.</div>
+        Mehr braucht die App nicht – den Rest (Gateway, Local Push, Voicemail-Nummer) holt sie sich hier ab.</div>
       <div class="kv"><span class="muted">telrise-Adresse</span><span class="mono">${esc(j.url)}</span></div>
-      <div class="kv"><span class="muted">App-Schlüssel</span><span><span class="mono">${secretTxt(j.token)}</span>
+      <div class="kv"><span class="muted">App-Schlüssel</span><span><span class="mono">${secretTxt(j.token, "token")}</span>
         <button class="small" data-act="reveal">${reveal ? "Verbergen" : "Anzeigen"}</button>
-        <button class="small" data-act="copy" data-v="${esc(j.token)}">Kopieren</button>
+        <button class="small" data-act="copy" data-geheim="token">Kopieren</button>
         <button class="small" data-act="renew" data-what="token">Neu erzeugen</button></span></div>
-      <div class="kv"><span class="muted">Nebenstelle</span><span>${ohneCme ? "Nummer des Anschlusses" : "Rufnummer der ersten Leitung des Telefons"}</span></div>
+      <div class="kv"><span class="muted">Nebenstelle</span><span>Nummer des Anschlusses</span></div>
 
-      ${ohneCme ? "" : `<h3>Tischtelefon-Steuerung (Mac)</h3>
-      <div class="hint">Der Mac steuert ein Cisco-Tischtelefon über dessen Webserver (CGI/Execute). Das Telefon prüft die
-        Zugangsdaten über die <b>Authentication URL</b> – CMEs eigenes <span class="mono">authenticate.asp</span> kennt nur
-        SCCP-Telefone, deshalb beantwortet telrise die Abfrage. Die Mac-App übernimmt Benutzer und Passwort automatisch.
-        Einmal am CME eintragen und die Tischtelefone neu starten:</div>
-      <pre class="mono">voice register global
- url authentication ${esc(j.auth_url)}
- create profile
- apply-config
-telephony-service
- service phone webAccess 0</pre>
-      <div class="kv"><span class="muted">Benutzer</span><span class="mono">${esc(j.exec_user)}</span></div>
-      <div class="kv"><span class="muted">Passwort</span><span><span class="mono">${secretTxt(j.exec_password)}</span>
-        <button class="small" data-act="copy" data-v="${esc(j.exec_password)}">Kopieren</button>
-        <button class="small" data-act="renew" data-what="exec">Neu erzeugen</button></span></div>`}
+      
 
       <h3>Push-Gateway und Local Push</h3>
       <form id="f-pa-set">
@@ -157,14 +109,18 @@ telephony-service
         <label><input type="checkbox" name="aufnahme" ${j.aufnahme ? "checked" : ""}> Benutzer dürfen in den Softphones aufnehmen</label>
         <div class="hint">Aus: Die Apps zeigen keinen Aufnahme-Knopf, eine laufende Aufnahme in der App endet. Die Aufzeichnung
           durch die Anlage (Tab Aufzeichnung) läuft unabhängig davon weiter. Änderungen gehen sofort an alle Apps.</div>
-        <div class="kv"><span class="muted">Local-Push-Secret</span><span><span class="mono">${secretTxt(j.secret)}</span>
+        <label><input type="checkbox" name="geraetepruefung" ${j.geraetepruefung === "protokoll" ? "" : "checked"}> Apps streng an ihr Gerät binden</label>
+        <div class="hint">An: Jede App weist sich mit dem Geheimnis ihres Geräts aus und kommt nur an Voicemail, Aufnahmen und
+          Nachrichten der eigenen Nummer. Ältere Apps brauchen dafür ein Update und einen neuen QR-Code. Aus: wie früher, der
+          gemeinsame App-Schlüssel reicht, Verstöße stehen nur im Protokoll – nur für die Zeit, bis alle Apps aktualisiert sind.</div>
+        <div class="kv"><span class="muted">Local-Push-Secret</span><span><span class="mono">${secretTxt(j.secret, "secret")}</span>
           <button class="small" type="button" data-act="renew" data-what="secret">Neu erzeugen</button></span></div>
         <div class="hint">Die Ports müssen zum Stack passen (<span class="mono">SIP_GW_PORT</span>, <span class="mono">RELAY_LOCALPUSH_PORT</span>).
           Nach einem neuen Secret melden sich die Apps beim nächsten Abruf der Einstellungen neu an.</div>
         <div class="actions"><button class="primary" type="submit">Speichern</button></div>
         <div class="msg" id="m-pa-set"></div>
       </form>
-      ${ohneCme ? "" : '<div id="pa-domains"></div><div id="pa-chat"></div><div id="pa-sprache"></div>'}
+      
 
       <h3 ${ohneApns ? "hidden" : ""}>APNs (Push über Apple, unterwegs)</h3>
       <form id="f-pa-apns" ${ohneApns ? "hidden" : ""}>
@@ -273,8 +229,18 @@ telephony-service
       return;
     }
     const act = b.dataset.act;
-    if (act === "reveal") { reveal = !reveal; return load(); }
-    if (act === "copy") { b.textContent = await kopieren(b.dataset.v) ? "Kopiert" : "Geht nicht"; return; }
+    if (act === "reveal") {
+      reveal = !reveal;
+      klar = null;
+      if (reveal) { try { klar = await klarHolen(); } catch (e) { reveal = false; alert(e.message); } }
+      return load();
+    }
+    if (act === "copy") {
+      let v = b.dataset.v;
+      if (b.dataset.geheim) { try { v = (await klarHolen())[b.dataset.geheim]; } catch { v = ""; } }
+      b.textContent = v && await kopieren(v) ? "Kopiert" : "Geht nicht";
+      return;
+    }
     if (act === "renew") {
       const what = { token: "einen neuen App-Schlüssel (alle Apps müssen ihn neu eintragen)",
                      secret: "ein neues Local-Push-Secret",
@@ -282,13 +248,7 @@ telephony-service
       if (!confirm(`Wirklich ${what} erzeugen?`)) return;
       await api("/api/phoneapp/renew", { method: "POST", body: JSON.stringify({ what: b.dataset.what }) });
       reveal = true;
-      return load();
-    }
-    if (act === "creds") {
-      if (!confirm(`Neues SIP-Passwort für Pool ${b.dataset.tag} setzen? Die Apps holen es sich beim nächsten Abruf.`)) return;
-      b.disabled = true;
-      const r = await api(`/api/phoneapp/devices/${b.dataset.tag}/credentials`, { method: "POST", body: "{}" });
-      if (!r.ok) { alert(r.error || "Fehler"); b.disabled = false; return; }
+      try { klar = await klarHolen(); } catch { reveal = false; }
       return load();
     }
     if (act === "mob-add") {
@@ -349,7 +309,7 @@ telephony-service
     if (f.id === "f-pa-set") {
       j = await api("/api/phoneapp/settings", { method: "POST", body: JSON.stringify({
         gateway_host: f.gateway_host.value, gateway_port: f.gateway_port.value,
-        localpush_port: f.localpush_port.value, ssids: f.ssids.value, aufnahme: f.aufnahme.checked,
+        localpush_port: f.localpush_port.value, ssids: f.ssids.value, aufnahme: f.aufnahme.checked, geraetepruefung: f.geraetepruefung.checked ? "streng" : "protokoll",
         ...(f.sip_domains.disabled ? {} : { sip_domains: f.sip_domains.value }) }) });
     } else if (f.id === "f-pa-fcm") {
       const fd = new FormData(f);
@@ -373,7 +333,6 @@ telephony-service
   // Sie erscheint nur, wenn GET /api/push-zentrale 200 liefert. Mit CME gibt es die Route nicht.
   let zKarte = null;
   async function ladeZentrale() {
-    if (!ohneCme) return;
     let r, z;
     try { r = await fetch("/api/push-zentrale"); } catch { return; }
     if (r.status !== 200) { if (zKarte) zKarte.hidden = true; return; }

@@ -198,8 +198,8 @@ def register(app, an, cfgdir: Path, installation: bool) -> Einrichtung:
         red = app.config.get("REDUNDANZ")
         if red and red.zweiter:
             return redirect("/?anlage=1#redundanz")
-        # Kopf und Stile aus der Oberfläche der CME, wie die Startseite (anlage_asterisk.index)
-        kopf = (BASE / "static" / "index.html").read_text(encoding="utf-8").split("</head>", 1)[0]
+        # Kopf und Stile wie die Startseite (anlage_asterisk.index)
+        kopf = (BASE / "static" / "kopf.html").read_text(encoding="utf-8")
         return (kopf.replace("<title>Telrise</title>", "<title>Telefonanlage – Einrichtung</title>") + "</head>\n"
                 + (BASE / "static" / "einrichtung.html").read_text(encoding="utf-8")), 200, {
             "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"}

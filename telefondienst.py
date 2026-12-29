@@ -9,6 +9,7 @@ Das Telefon erkennt telrise an der Adresse, unter der es bei Kamailio angemeldet
 """
 from __future__ import annotations
 
+import nebenlauf
 import ipaddress
 import os
 import socket
@@ -162,8 +163,8 @@ def register(app, db, demo: bool) -> None:
                     neu.write_text(inhalt)
                     neu.chmod(0o644)
                     neu.replace(ziel)
-            except OSError as e:
-                print(f"Telefondienste: {DATEI} nicht geschrieben ({type(e).__name__})", flush=True)
+            except Exception as e:  # noqa: BLE001 – der Faden läuft weiter
+                nebenlauf.melden(f"Telefondienste: {DATEI} nicht geschrieben", type(e).__name__)
             time.sleep(60)
 
     threading.Thread(target=dienen, daemon=True, name="telefondienste").start()

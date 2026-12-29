@@ -63,6 +63,23 @@ check(b.agent.w._versuch, "unveränderter Abgleich lässt die Pause nach einer g
 a.setzen({"sicherung": {"behalten": 5}, "update": {}})
 check(a.agent.w.einstellungen()["sicherung"]["kennwort"] == "probe-kw", "leeres Kennwortfeld ändert das Kennwort nicht")
 
+# Kennwort für Sicherungen: derselbe Weg wie das Kennwort der Freigabe
+j = a.setzen({"sicherung": {"archiv_kennwort": "archiv-probe-1"}, "update": {}})
+roh = json.dumps(a.an.db.get("wartung", {}))
+check("archiv-probe-1" not in roh and "archiv-probe-1" not in json.dumps(j) and j["sicherung"]["archiv_kennwort_gesetzt"] is True
+      and "archiv_kennwort" not in j["sicherung"], "Kennwort für Sicherungen: verschlüsselt in der Datenbank, Antwort nur „gesetzt“")
+b.an.db.put("wartung", a.an.db.get("wartung", {}))
+b.abgleichen()
+check(b.agent.w.archiv_kennwort() == "archiv-probe-1" and b.agent.w.einstellungen()["sicherung"]["kennwort"] == "probe-kw",
+      "Kennwort für Sicherungen kommt auch beim Agenten des zweiten Servers an")
+a.setzen({"sicherung": {"behalten": 6}, "update": {}})
+check(a.agent.w.archiv_kennwort() == "archiv-probe-1", "leeres Feld ändert das Kennwort für Sicherungen nicht")
+j = a.setzen({"sicherung": {"archiv_kennwort_loeschen": True}, "update": {}})
+b.an.db.put("wartung", a.an.db.get("wartung", {}))
+b.abgleichen()
+check(j["sicherung"]["archiv_kennwort_gesetzt"] is False and a.agent.w.archiv_kennwort() == "" and b.agent.w.archiv_kennwort() == ""
+      and a.agent.w.einstellungen()["sicherung"]["kennwort"] == "probe-kw", "Kennwort für Sicherungen entfernt, auf beiden Servern")
+
 # Stand je Server
 b.agent.w._stand("update", zeit="2026-12-23T03:01:00", ok=True, meldung="Kein neueres Update.")
 j = a.lesen()

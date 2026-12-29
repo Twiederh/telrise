@@ -4,6 +4,7 @@
 #include "json.h"
 #include "sprache.h"
 #include <wincrypt.h>
+#include <bcrypt.h>
 #include <rpc.h>
 #include <cctype>
 
@@ -87,6 +88,37 @@ static std::string NewUuid()
 	return r;
 }
 
+bool GeheimnisGueltig(const std::string &g)
+{
+	if (g.size() < 32 || g.size() > 80)
+		return false;
+	for (unsigned char c : g)
+		if (!isalnum(c) && c != '_' && c != '-')
+			return false;
+	return true;
+}
+
+// 32 zufällige Bytes als base64url ohne Füllzeichen (43 Zeichen); leer, wenn Windows keine Zufallszahlen liefert
+static std::string NeuesGeheimnis()
+{
+	unsigned char b[32];
+	if (BCryptGenRandom(nullptr, b, sizeof(b), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+		return "";
+	static const char *z = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+	std::string o;
+	for (size_t i = 0; i < sizeof(b); i += 3) {
+		unsigned v = (unsigned)b[i] << 16;
+		if (i + 1 < sizeof(b)) v |= (unsigned)b[i + 1] << 8;
+		if (i + 2 < sizeof(b)) v |= b[i + 2];
+		o += z[(v >> 18) & 63];
+		o += z[(v >> 12) & 63];
+		if (i + 1 < sizeof(b)) o += z[(v >> 6) & 63];
+		if (i + 2 < sizeof(b)) o += z[v & 63];
+	}
+	SecureZeroMemory(b, sizeof(b));
+	return o;
+}
+
 std::string Settings::spracheGewaehlt() const
 {
 	for (const Sprache &x : Sprachen())
@@ -127,6 +159,7 @@ void Settings::load()
 	voicemailNumber = RegStr(k, "voicemailNumber");
 	publicDomain = RegStr(k, "publicDomain");
 	sipInstance = RegStr(k, "sipInstance");
+	geraeteGeheimnis = RegSecret(k, "geraeteGeheimnis");
 	eventsSince = RegNum(k, "eventsSince", 0);
 	localRecording = RegNum(k, "localRecording", 1) != 0;
 	contactsFile = RegStr(k, "contactsFile");
@@ -163,10 +196,17 @@ void Settings::load()
 	keyHold = RegStr(k, "keyHold", "Key:Hold");
 	keyDecline = RegStr(k, "keyDecline", "Key:Soft3");
 	RegCloseKey(k);
+	bool neu = false;
 	if (sipInstance.empty()) {
 		sipInstance = NewUuid();
-		save();
+		neu = true;
 	}
+	if (!GeheimnisGueltig(geraeteGeheimnis)) {
+		geraeteGeheimnis = NeuesGeheimnis();
+		neu = neu || !geraeteGeheimnis.empty();
+	}
+	if (neu)
+		save();
 }
 
 void Settings::save() const
@@ -201,6 +241,8 @@ void Settings::save() const
 	RegSet(k, "voicemailNumber", voicemailNumber);
 	RegSet(k, "publicDomain", publicDomain);
 	RegSet(k, "sipInstance", sipInstance);
+	if (!geraeteGeheimnis.empty())   // nie löschen: ohne das gebundene Geheimnis gibt telrise kein Kennwort mehr heraus
+		RegSetSecret(k, "geraeteGeheimnis", geraeteGeheimnis);
 	RegSet(k, "eventsSince", std::to_string(eventsSince));
 	RegSet(k, "localRecording", localRecording ? "1" : "0");
 	RegSet(k, "contactsFile", contactsFile);

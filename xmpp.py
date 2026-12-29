@@ -234,7 +234,7 @@ class Xmpp:
 
 
 def register(app, an, db, demo=False) -> Xmpp:
-    from standort_proxy import TUNNEL_MERKMAL, rand_ids, rand_verteilung, zu_token
+    from standort_proxy import TUNNEL_MERKMAL, aus_tunnel, rand_ids, rand_verteilung, zu_token
     x = Xmpp(app, an, db)
     app.config["XMPP"] = x
     datadir = Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push"))
@@ -258,6 +258,8 @@ def register(app, an, db, demo=False) -> Xmpp:
         sid = zu_token(c, kopf[7:].strip()) if kopf[:7].lower() == "bearer " else None
         if sid is None or sid not in rand_ids(c):
             return jsonify(ok=False, error="Token fehlt oder ist falsch."), 401
+        if not aus_tunnel(c, sid, request.environ):          # nur von der Tunneladresse dieses Rands
+            return jsonify(ok=False, error="Abruf nur durch den Tunnel."), 403
         if not x.an():
             return jsonify(ok=False, error="aus"), 409
         request.environ["cme.rand"] = sid

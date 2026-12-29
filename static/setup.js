@@ -13,7 +13,6 @@
                   warn: ["warn", "prüfen"], bad: ["bad", "fehlt"] };
   const TABS = { voicemail: "Voicemail", recording: "Aufzeichnung", jitsi: "Jitsi", softphone: "Softphone", anlage: "Anlage",
                  module: "Module", einstellungen: "Einstellungen", rand: "Proxy" };
-  const ohneCme = typeof META !== "undefined" && META.anlage === "asterisk";
   let rows = [], preview = null, loading = false, ts = 0;   // preview: {id, config}
 
   function counts() {
@@ -32,9 +31,7 @@
         <span class="right"><span class="muted" style="font-weight:400;font-size:12px">${ts ? "Stand " + new Date(ts * 1000).toLocaleTimeString("de-DE") : ""}</span>
           <button class="small" data-act="reload" ${loading ? "disabled" : ""}>Neu prüfen</button>
           <button class="small" data-act="dns" ${loading ? "disabled" : ""}>Mit DNS prüfen</button></span></h2>
-      <div class="body hint" style="padding-top:0">${ohneCme
-        ? "Zeigt, ob die Anlage vollständig eingerichtet ist: Zertifikat, Leitungen, Notruf, Push und Server. „Öffnen“ führt zum Schritt, der noch fehlt."
-        : "Prüft die Schritte für eine neue Umgebung. „Einrichten“ zeigt zuerst die Befehle für die CME; übernommen wird erst auf Knopfdruck, gespeichert wie sonst über „Konfiguration speichern“."}</div>
+      <div class="body hint" style="padding-top:0">Zeigt, ob die Anlage vollständig eingerichtet ist: Zertifikat, Leitungen, Notruf, Push und Server. „Öffnen“ führt zum Schritt, der noch fehlt.</div>
       <table><thead><tr><th>Bereich</th><th>Schritt</th><th>Zustand</th><th>Details</th><th></th></tr></thead><tbody>
         ${rows.map(r => {
           const [cls, txt] = STATE[r.state] || ["neutral", r.state];

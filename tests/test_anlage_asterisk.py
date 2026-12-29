@@ -612,7 +612,7 @@ check(an.ersatz.angemeldet() == {rl} and f"pjsip send register leitung-{rl}" in 
 check(f"outbound_proxy = sip:192.168.10.110:5064\;lr\;telrise-ln={rl}\n" in teil and "telrise-st=" not in teil
       and "type = registration" in teil and "transport = transport-leitung" in teil, "Ersatz: direkter Weg über Kamailio")
 import standort_proxy as SP
-dz = SP.daten(rid, an.daten(klartext=True), db=an.db, datadir=Path(d + "/push"), ersatz_aktiv=an.ersatz.gemeldet())
+dz = SP.daten(rid, an.daten(klartext=True), db=an.db, datadir=Path(d + "/push"), ersatz_aktiv=an.ersatz.gemeldet(), tunnel=True)
 check(next(x for x in dz["rand"]["leitungen"] if x["id"] == rl)["ersatz_aktiv"] is True, "Abruf: ersatz_aktiv = ja")
 # Neustart von telrise mitten im Ersatz: Stand aus rand-ersatz.json, Anmeldung schon im ersten schreiben()
 import json, stat as _stat
@@ -1317,7 +1317,7 @@ check("leitung-" not in pj.read_text(), "keine Leitung mehr in der Datei")
 
 # --- übrige Teile ohne CME ---
 check(an.numbers() == [{"number": "21", "name": "Thomas"}, {"number": "22", "name": "Keller"}], "Nummern für den Tab Benutzer")
-tok = c.get("/api/phoneapp").get_json()["token"]
+tok = c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]
 i = c.get("/client/v1/info?ext=21&device=LABa", headers={"Authorization": f"Bearer {tok}"}).get_json()
 check(i["ok"] and i["mobile_auth"]["username"] == "LABa" and i["cme_host"] == "anlage.test" and i["cme_ip"] == "", "Info für die App")
 for pfad in ("/", "/api/users", "/api/phonebook", "/api/phonebook/speeddials", "/api/phoneapp", "/api/phoneapp/devices",
@@ -1331,7 +1331,6 @@ check(all(x in _ed for x in ("name=\"sprache\"", "name=\"namen\"", "name=\"stich
 check("anschluss-card" in seite and "menue-card" in seite and "/static/menue.js" in seite and "CME Telefonanlage" not in seite and "f-phone" not in seite, "eigene Startseite ohne CME-Teile")
 check([x["tag"] for x in c.get("/api/phoneapp/devices").get_json()["numbers"]] == ["21", "22"], "Anschlüsse im Formular")
 check(c.post("/api/phonebook/entries", json={"number": "030271234", "name": "Max"}).get_json()["ok"], "Telefonbuch")
-check(c.post("/api/phonebook/collect", json={}).get_json()["ok"], "keine Anrufliste der CME")
 check(c.get("/api/status").status_code == 404 and c.get("/api/voicemail").status_code == 404, "CME-Teile sind nicht da")
 check(gefragt == [], f"der Router wird nie gefragt: {gefragt}")
 try:
@@ -1381,7 +1380,7 @@ class Ereignisse:
 ami.kaputt = False
 check(an.halten is not None, "Halten ist eingerichtet")
 an.halten.ami, an.halten.warten = Ereignisse(), 0
-H = {"Authorization": "Bearer " + c.get("/api/phoneapp").get_json()["token"]}
+H = {"Authorization": "Bearer " + c.post("/api/phoneapp/geheimnisse", json={}).get_json()["token"]}
 last = c.get("/client/v1/events?ext=21&since=0", headers=H).get_json()["last"]
 r = c.post("/client/v1/held", headers=H, json={"device": "LABgig", "held": "1", "callId": "c1", "localTag": "x",
                                                "remoteTag": "y", "remoteURI": "sip:22@z"}).get_json()
@@ -1407,7 +1406,7 @@ an.halten.auch.alle()
 check(c.get("/api/recording").get_json()["active"] == [], "neue Verbindung zu Asterisk leert die Buchführung")
 # Befund 4: „Probehören“ im Tab Aufzeichnung ohne CME geht an die Sprachausgabe der Anlage (vmapps gibt es hier nicht)
 js = open(os.path.join(ROOT, "static", "recording.js"), encoding="utf-8").read()
-check('R.anlage ? "/api/anlage/sprache/probe" : "/api/vmapps/tts/preview"' in js, "recording.js: Probehören ohne CME über die Anlage")
+check('fetch("/api/anlage/sprache/probe"' in js, "recording.js: Probehören ohne CME über die Anlage")
 check(c.post("/api/vmapps/tts/preview", json={"text": "x"}).status_code == 404, "vmapps gibt es ohne CME nicht")
 r = c.post("/api/anlage/sprache/probe", json={"text": "Dieses Gespräch wird aufgezeichnet.", "voice": "de_DE-thorsten-medium", "speed": "1.0"})
 check(r.status_code == 200 and r.data[:4] == b"RIFF", f"Probehören mit dem Formular des Tabs (Tempo als Text) {r.status_code}")

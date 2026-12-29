@@ -1,10 +1,9 @@
-"""Kamailio-Vorlage: Betrieb mit der CME unverändert, Betrieb ohne CME mit den nötigen Sperren."""
+"""Kamailio-Vorlage (Kamailio vor Asterisk, einzige Betriebsart): nötige Sperren, Standorte, Rand-Proxy."""
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 NEU = (ROOT / "kamailio/kamailio.cfg.template").read_text()
-VORHER = (ROOT / "tests/daten/kamailio-vorher.cfg").read_text()
 
 
 def auswerten(text: str, gesetzt: set) -> list:
@@ -35,15 +34,13 @@ def routen(zeilen: list) -> dict:
     return out
 
 
-# --- Betrieb mit der CME: genau die Vorlage wie vorher ---
-for gesetzt in (set(), {"WITH_EXT"}):
-    assert auswerten(NEU, gesetzt) == auswerten(VORHER, gesetzt), f"CME-Betrieb geändert: {gesetzt}"
+# Die Schalter der früheren Betriebsart mit CME gibt es nicht mehr
+assert "WITH_ASTERISK" not in NEU and "WITH_TRUNK" not in NEU and "TRUNK_" not in NEU
+for weg in ("route[CME_TO_EXT]", "route[FROM_EXT_CONF]", "route[TO_CONFWAIT]", '"xn=>', "XN: "):
+    assert weg not in NEU, weg
 
+# --- Sperren und Grundgerüst ---
 for gesetzt in (set(), {"WITH_EXT"}):
-    assert "siptrace" not in "\n".join(auswerten(NEU, gesetzt)), "SIP-Trace nur ohne CME"
-
-# --- Betrieb ohne CME ---
-for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
     zeilen = auswerten(NEU, gesetzt)
     text, r = "\n".join(zeilen), routen(zeilen)
     app, dlg, cme = (r[f"route[{n}]"] for n in ("FROM_APP", "WITHINDLG", "FROM_CME"))
@@ -88,10 +85,15 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
     assert not any('"&enc=" +' in z for z in r["route[PUSH]"])     # nie der rohe Wert der App
     assert not any("&enc=" in z for z in r["route[PUSH_CANCEL]"])
 
-    # Konferenzen von draußen und Rückruf über das *9-Kürzel gibt es ohne CME nicht: zuerst die Ablehnung
-    for n in ("FROM_EXT_CONF", "CME_TO_EXT") if "WITH_EXT" in gesetzt else ():
-        assert r[f"route[{n}]"][0].startswith('sl_send_reply("403"'), n
-        assert r[f"route[{n}]"][1] == "exit;", n
+    # Jitsi-Räume als Adresse von draußen und neue Anrufe von Asterisk auf dem Port für Adressen: abgelehnt
+    if "WITH_EXT" in gesetzt:
+        fo = r["route[FROM_OUTSIDE]"]
+        i = fo.index("if ($sht(conf=>$var(ck)) != $null) {")
+        j = fo.index('sl_send_reply("403", "Adressen von draussen sind abgeschaltet");', i)
+        assert fo[j + 1] == "exit;" and j < fo.index("route(FROM_EXT);")
+        i = cme.index("if ($Rp == ${CME_EXT_PORT}) {")
+        assert cme[i + 1:i + 3] == ['sl_send_reply("403", "Adressen von draussen sind abgeschaltet");', "exit;"]
+        assert i < cme.index("record_route();")
 
     # GERAET_HDR entfernt auch die Kopfzeilen für Adressen (nur Kamailio setzt sie, Review-Fokus 1)
     for h in ("X-Telrise-Ziel", "X-Telrise-Adresse"):
@@ -127,10 +129,10 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
         assert "remove_hf(\"Replaces\");" in ext and "record_route();" in ext
         # Ziel nur Ziffern, Adresse nur aus harmlosen Zeichen (wird zum From für die Apps)
         assert '$var(num) =~ "^[0-9]+$"' in text_ext
-        # kein *9-Kürzel und kein XN: ohne CME
+        # kein *9-Kürzel und kein XN:
         for n in ("FROM_EXT", "FROM_CME", "FROM_APP"):
             assert not any("XN:" in z or '"*9"' in z or "\\*9" in z or "*9" in z for z in r[f"route[{n}]"]), n
-        # nach draußen: interne Kopfzeilen weg, sonst wie mit CME (Domain-Prüfung, Absender, TLS)
+        # nach draußen: interne Kopfzeilen weg, Domain-Prüfung, Absender, TLS
         for h in ("X-Telrise-Geraet", "X-Telrise-Ziel", "X-Telrise-Adresse", "Diversion"):
             assert f'remove_hf("{h}");' in out, h
         assert out.index("route(DOMAIN_PRUEFEN);") < out.index("route(EXT_OUT_ID);") < out.index("route(RELAY);")
@@ -150,9 +152,9 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
         assert 'sl_send_reply("404", "Nicht gefunden");' in out
         assert out.index('sl_send_reply("404", "Nicht gefunden");') < out.index("route(DOMAIN_PRUEFEN);")
 
-# --- Domain-Regeln (alle Betriebsarten mit Zugang von außen) ---
-for gesetzt in ({"WITH_EXT"}, {"WITH_ASTERISK", "WITH_EXT"}, set(), {"WITH_ASTERISK"}):
-    zeilen = auswerten(NEU, gesetzt | {"WITH_EXT"})
+# --- Domain-Regeln (mit Zugang von außen) ---
+for gesetzt in ({"WITH_EXT"}, {"WITH_EXT", "WITH_STANDORTE"}):
+    zeilen = auswerten(NEU, gesetzt)
     r = routen(zeilen)
     pr = r["route[DOMAIN_PRUEFEN]"]
     assert "route(F2B);" not in pr
@@ -179,16 +181,11 @@ for gesetzt in ({"WITH_EXT"}, {"WITH_ASTERISK", "WITH_EXT"}, set(), {"WITH_ASTER
                     assert any(i < j for i in aufrufe), (route, v)
         return aufrufe
 
-    pruefe("FROM_OUTSIDE", ("route(FROM_EXT);", "route(FROM_EXT_CONF);"), "$fd")
+    pruefe("FROM_OUTSIDE", ("route(FROM_EXT);",), "$fd")
     pruefe("TO_EXT_OUT", ("route(EXT_OUT_ID);",), "$rd")
-    if "WITH_ASTERISK" not in gesetzt:
-        cte = r["route[CME_TO_EXT]"]
-        a = pruefe("CME_TO_EXT", ("route(EXT_OUT_ID);", "route(RELAY);", "record_route();"),
-                   "$(var(to){s.select,1,@})")
-        assert cte.index("$var(to) = $sht(xn=>$var(tk));") < a[0]
 
-# --- Besetztanzeige: Gespräche der Apps an Adressen melden (nur mit WITH_EXT, alle Betriebsarten) ---
-for gesetzt in ({"WITH_EXT"}, {"WITH_ASTERISK", "WITH_EXT"}):
+# --- Besetztanzeige: Gespräche der Apps an Adressen melden (nur mit WITH_EXT) ---
+for gesetzt in ({"WITH_EXT"}, {"WITH_EXT"}):
     zeilen = auswerten(NEU, gesetzt)
     r = routen(zeilen)
     gm = r["route[GESPRAECH_MELDEN]"]
@@ -210,26 +207,24 @@ for gesetzt in ({"WITH_EXT"}, {"WITH_ASTERISK", "WITH_EXT"}):
     assert dlg[j + 1:j + 4] == ['$var(gnr) = $sht(xnr=>$ci);', '$var(gzu) = "ende";', "route(GESPRAECH_MELDEN);"]
     assert dlg.index('sht_rm("xnr", "$ci");') > j and dlg.index('sht_rm("xnr", "b$ci");') > j
     assert dlg.index('if (is_method("BYE")) {') < j
-    # Nummer der App wird nur bei Anrufen nach draußen gemerkt (nicht beim Rückruf eines Tischtelefons)
-    assert "$sht(xnr=>$ci) = $fU;" in r["route[TO_EXT_OUT]"] and "$sht(xnr=>$ci) = $fU;" not in "\n".join(
-        r.get("route[CME_TO_EXT]", []))
+    # Nummer der App wird nur bei Anrufen nach draußen gemerkt
+    assert "$sht(xnr=>$ci) = $fU;" in r["route[TO_EXT_OUT]"]
     assert text.count("route(") == 0
 # ohne WITH_EXT nichts davon
-for gesetzt in (set(), {"WITH_ASTERISK"}):
+for gesetzt in (set(), {"WITH_STANDORTE"}):
     zeilen = auswerten(NEU, gesetzt)
     assert "route[GESPRAECH_MELDEN]" not in routen(zeilen)
     assert not any("GESPRAECH_MELDEN" in z or "xnr" in z for z in zeilen)
 
-# entrypoint.sh schaltet um
 sh = (ROOT / "kamailio/entrypoint.sh").read_text()
-assert "#!define WITH_ASTERISK" in sh
+assert "WITH_ASTERISK" not in sh and "WITH_TRUNK" not in sh and "--callbacks" not in sh and "--trunk" not in sh
 # Domains als Makros klein (M3), SIP_DOMAIN (Realm) wie gesetzt; Kleinbuchstaben ergeben dieselbe Datei wie vorher
 assert '${PUBLIC_DOMAIN_K:-invalid}' in sh and '${EXT_NAME_K:-invalid}' in sh and '"s|\\${SIP_DOMAIN}|${SIP_DOMAIN}|g"' in sh
 import subprocess
 klein = subprocess.run(["sh", "-c", 'printf %s "$1" | tr "A-Z" "a-z"', "-", "Sip-GW.Example.DE"], capture_output=True, text=True)
 assert klein.stdout == "sip-gw.example.de", klein.stdout
 
-# --- Standorte (STANDORTE=1, nur ohne CME): entrypoint.sh erzeugt die Datei, ohne Kamailio zu starten ---
+# --- Standorte (STANDORTE=1): entrypoint.sh erzeugt die Datei, ohne Kamailio zu starten ---
 import os
 import sys
 import tempfile
@@ -259,15 +254,20 @@ assert "${" not in mit
 assert "10\\.99\\.0\\." in mit, "Tunnelnetz als regulärer Ausdruck"
 ohne = erzeugen(ANLAGE="asterisk", ADRESSE_DA="1")
 assert "listen=tcp:10.99.0.1:5060" not in ohne and "#!define WITH_STANDORTE" not in ohne
-assert "#!define WITH_ASTERISK" in ohne
-# mit CME nie, auch mit STANDORTE=1
-cme = erzeugen(ANLAGE="cme", STANDORTE="1", ADRESSE_DA="1")
-assert "#!define WITH_STANDORTE" not in cme and "listen=tcp:10.99.0.1" not in cme
-assert "#!define WITH_ASTERISK" not in cme
-# server_id je Start zufällig (rtpengine-Cookie), nur ohne CME
+assert "WITH_ASTERISK" not in ohne
+# ANLAGE ist ab Werk asterisk
+# (server_id ist je Start zufällig)
+ohne_id = lambda s: re.sub(r"^server_id=[0-9]+$", "", s, flags=re.M)
+assert ohne_id(erzeugen(ADRESSE_DA="1")) == ohne_id(ohne)
+# ANLAGE=cme gibt es nicht mehr: klare Meldung, keine Datei, kein Neustart-Karussell (im Betrieb sleep infinity)
+r = subprocess.run(["sh", str(ROOT / "kamailio/entrypoint.sh"), "erzeugen"], capture_output=True, text=True,
+                   env={"PATH": os.environ["PATH"], "HOST_IP": "1.2.3.4", "CME_IP": "1.2.3.5", "ANLAGE": "cme",
+                        "KAMAILIO_DATA": str(TMP / "data"), "KAMAILIO_VORLAGE": str(ROOT / "kamailio/kamailio.cfg.template")})
+assert r.returncode == 1 and "ANLAGE=cme gibt es nicht mehr: Telrise läuft nur noch ohne CME" in r.stderr, r
+assert 'exec sleep infinity' in sh
+# server_id je Start zufällig (rtpengine-Cookie)
 ids = [re.search(r"^server_id=([0-9]+)$", erzeugen(ANLAGE="asterisk", ADRESSE_DA="1"), re.M) for _ in range(2)]
 assert all(ids) and ids[0].group(1) != ids[1].group(1), ids
-assert "server_id" not in cme
 # Adresse kommt nicht (wg läuft nicht): ohne Standorte starten, nicht hängen bleiben
 spaet = erzeugen(ANLAGE="asterisk", STANDORTE="1", ADRESSE_DA="0")
 assert "#!define WITH_STANDORTE" not in spaet and "listen=tcp:10.99.0.1:5060" not in spaet
@@ -297,7 +297,7 @@ r = subprocess.run([sys.executable, "-I", str(ROOT / "kamailio/passwd2htable.py"
 assert r.returncode == 0 and r.stdout.strip() == "changed" and (TMP / "db/standort_wg").read_text().count("\n") == 1
 
 # Vorlage mit Standorten: Geräteadresse, Path, Leitungen am Standort, Tunnel nie für fail2ban
-for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE"}, {"WITH_ASTERISK", "WITH_STANDORTE", "WITH_EXT"}):
+for gesetzt in ({"WITH_STANDORTE"}, {"WITH_STANDORTE", "WITH_EXT"}):
     zeilen = auswerten(NEU, gesetzt)
     text, r = "\n".join(zeilen), routen(zeilen)
     haupt = r["request_route"]
@@ -381,9 +381,9 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE"}, {"WITH_ASTERISK", "WITH_STA
         assert "direction=tunnel direction=ext" in "\n".join(r["route[TO_EXT_OUT]"])
     assert 'modparam("htable", "htable", "standort=>size=4;dbtable=standort_wg;")' in text
 
-# ohne Standorte (nur WITH_ASTERISK): kein Tunnel, aber line aus Anfragen an Asterisk immer entfernt (Leitungen
+# ohne Standorte: kein Tunnel, aber line aus Anfragen an Asterisk immer entfernt (Leitungen
 # werden seit Task 2 am line-Parameter erkannt, sonst käme ein Gerät mit dem Token in den Kontext einer Leitung)
-for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
+for gesetzt in (set(), {"WITH_EXT"}):
     zeilen = auswerten(NEU, gesetzt)
     text, r = "\n".join(zeilen), routen(zeilen)
     assert "WG_" not in text and "tunnel" not in text and "X-Telrise-Quelle" not in text
@@ -391,9 +391,9 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
     assert "{re.subst,/;line" in ga and 'sl_send_reply("403", "Parameter line nicht erlaubt");' in ga
     assert r["request_route"].index("route(GERAET_ADR);") < r["request_route"].index("route(WITHINDLG);")
 
-# Leitungen nach draußen über Kamailio (Task 6b, nur WITH_ASTERISK): Asterisk nur im Docker-Netz, Kamailio auf 5080
-for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"},
-                {"WITH_ASTERISK", "WITH_STANDORTE", "WITH_EXT"}):
+# Leitungen nach draußen über Kamailio (Task 6b): Asterisk nur im Docker-Netz, Kamailio auf 5080
+for gesetzt in (set(), {"WITH_EXT"}, {"WITH_STANDORTE"},
+                {"WITH_STANDORTE", "WITH_EXT"}):
     zeilen = auswerten(NEU, gesetzt)
     text, r = "\n".join(zeilen), routen(zeilen)
     assert "listen=udp:${HOST_IP}:${LEITUNG_PORT}" in zeilen and "listen=tcp:${HOST_IP}:${LEITUNG_PORT}" in zeilen
@@ -444,8 +444,8 @@ assert tab[1:] == ["ip=10.0.0.5:0:0:3:0", "ip=10.0.0.7:0:0:6:0"], tab
 r = subprocess.run([sys.executable, "-I", str(ROOT / "kamailio/passwd2htable.py"), "--leitungen", str(TMP / "fehlt"),
                     str(TMP / "db")], capture_output=True, text=True)
 assert r.returncode == 0 and r.stdout.strip() == "changed" and (TMP / "db/leitung_ip").read_text().count("\n") == 1
-# --- Cisco-Tischtelefone (nur ohne CME): dialog-Abo an telrise, Alarm-REFER 202, Neustart per service-control ---
-for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"}):
+# --- Cisco-Tischtelefone: dialog-Abo an telrise, Alarm-REFER 202, Neustart per service-control ---
+for gesetzt in (set(), {"WITH_EXT"}, {"WITH_STANDORTE"}):
     zeilen = auswerten(NEU, gesetzt)
     text, r = "\n".join(zeilen), routen(zeilen)
     app, haupt = r["route[FROM_APP]"], r["request_route"]
@@ -497,7 +497,7 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
     if "WITH_STANDORTE" in gesetzt:
         assert "route(TUNNEL_ZIEL);" in bn
 # Leitungsanzeige: wer hat angenommen (Call-ID + Anmeldename an telrise), einmal je Call-ID
-for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"}):
+for gesetzt in (set(), {"WITH_EXT"}, {"WITH_STANDORTE"}):
     r = routen(auswerten(NEU, gesetzt))
     reg = r["route[REGISTER]"]
     assert reg.index("$sht(adr=>@$var(gadr)) = $(au{s.tolower});") > reg.index("$sht(adr=>$(au{s.tolower})) = $var(gadr);")
@@ -514,7 +514,7 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
     assert "Event: x-telrise-angenommen" in amt and "X-Telrise-Call: \" + $ci" in amt
     assert '$uac_req(ruri) = "sip:telrise@${HOST_IP}:${SHARED_LINE_PORT}";' in am
 # Hinweis-Anruf: Cisco-Telefone mit dialog-Abo (X-Telrise-Ohne, Gerätenamen von halten.py) bekommen keinen Zweig
-for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"}):
+for gesetzt in (set(), {"WITH_EXT"}, {"WITH_STANDORTE"}):
     r = routen(auswerten(NEU, gesetzt))
     hr = r["route[HINWEIS_RUF]"]
     assert 'remove_hf("X-Telrise-Ohne");' in hr and hr.index('remove_hf("X-Telrise-Ohne");') < hr.index('if (!lookup("location")) {')
@@ -525,19 +525,14 @@ for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERIS
     i = ba.index('$var(ok) = "o:" + $ci + ":" + $sht(adr=>$var(gk));')
     assert ba[i + 1] == "if ($sht(hinweis=>$var(ok)) != $null) {" and "drop;" in ba[i + 2:i + 4], ba[i:i + 4]
     assert ba.index('if ($sht(hinweis=>$ci) != $null) {') < i
-# mit CME nichts davon
-for gesetzt in (set(), {"WITH_EXT"}):
-    text = "\n".join(auswerten(NEU, gesetzt))
-    for s in ("x-cisco-alarm", "token-registration", "service-control", "DIALOG_ABO", "NEUSTART", "ANGENOMMEN_MELDEN", "x-telrise-angenommen", "adr=>@", "SHARED_LINE_PORT};transport", "X-Telrise-Ohne"):
-        assert s not in text, s
 # --- Rand-Proxy (R1): Zweig WITH_RAND, nur mit Standorten und einer R-Zeile in der Datei standorte ---
 VOR_RAND = (ROOT / "tests/daten/kamailio-vor-rand.cfg").read_text()
-# ohne WITH_RAND genau wie vor dem Zweig (alle Betriebsarten, auch mit CME)
-for gesetzt in (set(), {"WITH_EXT"}, {"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"},
-                {"WITH_ASTERISK", "WITH_STANDORTE", "WITH_EXT"}):
+# ohne WITH_RAND genau wie die Vorlage ohne die Rand-Blöcke (Fixture: Vorlage mit aufgelöstem "WITH_RAND nicht gesetzt")
+assert "WITH_RAND" not in VOR_RAND
+for gesetzt in (set(), {"WITH_EXT"}, {"WITH_STANDORTE"}, {"WITH_STANDORTE", "WITH_EXT"}):
     assert auswerten(NEU, gesetzt) == auswerten(VOR_RAND, gesetzt), f"ohne Rand geändert: {gesetzt}"
 
-# entrypoint: WITH_RAND nur mit Standorten (Tunneladresse da) und R-Zeile, nie mit CME
+# entrypoint: WITH_RAND nur mit Standorten (Tunneladresse da) und R-Zeile
 (TMP / "st-rand").write_text("2 10.99.0.2\n3 10.99.0.3\nL7 2\nR 2\n")
 (TMP / "st-ohne").write_text("2 10.99.0.2\nL7 2\n")
 (TMP / "st-kaputt").write_text("2 10.99.0.2\nR x\nR 2 3\n")
@@ -548,8 +543,7 @@ for env in ({"ANLAGE": "asterisk", "STANDORTE": "1", "ADRESSE_DA": "1", "STANDOR
             {"ANLAGE": "asterisk", "STANDORTE": "1", "ADRESSE_DA": "1", "STANDORTE_FILE": str(TMP / "st-kaputt")},
             {"ANLAGE": "asterisk", "STANDORTE": "1", "ADRESSE_DA": "1", "STANDORTE_FILE": str(TMP / "st-ip")},
             {"ANLAGE": "asterisk", "STANDORTE": "1", "ADRESSE_DA": "0", "STANDORTE_FILE": str(TMP / "st-rand")},
-            {"ANLAGE": "asterisk", "ADRESSE_DA": "1", "STANDORTE_FILE": str(TMP / "st-rand")},
-            {"ANLAGE": "cme", "STANDORTE": "1", "ADRESSE_DA": "1", "STANDORTE_FILE": str(TMP / "st-rand")}):
+            {"ANLAGE": "asterisk", "ADRESSE_DA": "1", "STANDORTE_FILE": str(TMP / "st-rand")}):
     assert "#!define WITH_RAND" not in erzeugen(**env), env
 
 # Zwei Rands (rand_paar): die längere R-Zeile ist auch ein Rand; jede Adresse braucht ihre eigene Zeile
@@ -572,13 +566,13 @@ for inhalt, erwartet in (("2 10.99.0.2\nR 2\nR 3\n3 10.99.0.3\n", ["rand:0:0:10.
     assert [z for z in tab if z.startswith(("rand:", "rid:"))] == erwartet, tab
 
 # ohne Rand: ZU_STANDORT wie bisher (nur FROM_APP), keine failure_route ZU_RAND
-for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE"}, {"WITH_ASTERISK", "WITH_STANDORTE", "WITH_EXT"}, {"WITH_ASTERISK"}):
+for gesetzt in ({"WITH_STANDORTE"}, {"WITH_STANDORTE", "WITH_EXT"}, set()):
     zeilen = auswerten(NEU, gesetzt)
     r = routen(zeilen)
     assert "failure_route[ZU_RAND]" not in r and "t_set_fr(125000, 5000);" not in r["route[ZU_LEITUNG]"]
     if "route[ZU_STANDORT]" in r:
         assert 't_on_failure("ZU_RAND");' not in r["route[ZU_STANDORT]"] and 't_on_failure("FROM_APP");' in r["route[ZU_STANDORT]"]
-for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE", "WITH_RAND"}, {"WITH_ASTERISK", "WITH_STANDORTE", "WITH_RAND", "WITH_EXT"}):
+for gesetzt in ({"WITH_STANDORTE", "WITH_RAND"}, {"WITH_STANDORTE", "WITH_RAND", "WITH_EXT"}):
     zeilen = auswerten(NEU, gesetzt)
     text, r = "\n".join(zeilen), routen(zeilen)
     haupt, ga = r["request_route"], r["route[GERAET_ADR]"]
@@ -685,7 +679,7 @@ for gesetzt in ({"WITH_ASTERISK", "WITH_STANDORTE", "WITH_RAND"}, {"WITH_ASTERIS
 
 # Jigasi ruft in die Anlage (Fax und Jitsi ohne CME): nur Anschlüsse/Gruppen per X-Telrise-Ziel, kein REFER
 def test_asterisk_von_jigasi():
-    for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}):
+    for gesetzt in (set(), {"WITH_EXT"}):
         r = routen(auswerten(NEU, gesetzt))
         vj = r["route[VON_JIGASI]"]
         conf = r["route[CONF]"]
@@ -710,87 +704,10 @@ def test_asterisk_von_jigasi():
         assert not any("172\\.(1[6-9]" in z for z in conf), "Docker-Netz darf in der Anlage nicht Jigasi anwählen"
         k = conf.index('if ($sht(conf=>~$var(room)) == $null) {')
         assert conf[k + 1] == 'sl_send_reply("403", "Unbekannter Raum");' and k < conf.index("route(TO_JIGASI);")
-    for gesetzt in (set(), {"WITH_EXT"}):
-        text = "\n".join(auswerten(NEU, gesetzt))
-        assert "VON_JIGASI" not in text and "sip:jitsi@" not in text
-        assert "conf=>~" not in text
 test_asterisk_von_jigasi()
-# --- Anbieter vor der CME (WITH_TRUNK, nur ANLAGE=cme mit mindestens einer Leitung) ---
-def test_trunk_vorlage():
-    for gesetzt in ({"WITH_TRUNK"}, {"WITH_TRUNK", "WITH_EXT"}):
-        zeilen = auswerten(NEU, gesetzt)
-        text, r = "\n".join(zeilen), routen(zeilen)
-        for n in ("route[TRUNK_VON_ANBIETER]", "route[TRUNK_VON_CME]", "failure_route[TRUNK_AUTH]", "route[TRUNK_SOCKET]"):
-            assert n in r, n
-        va, vc, fa = r["route[TRUNK_VON_ANBIETER]"], r["route[TRUNK_VON_CME]"], r["failure_route[TRUNK_AUTH]"]
-        for h in ("P-Asserted-Identity", "P-Preferred-Identity", "Remote-Party-ID"):
-            assert f'remove_hf("{h}");' in va, h
-        assert 'remove_hf_re("^X-Telrise-");' in va
-        assert "route(F2B);" in va
-        # nur bekannte Adressen (A-Zeilen), das Kürzel wählt nur die Leitung
-        assert 'if ($sht(tk=>A$si) == $null) {' in va
-        assert 'force_send_socket(udp:${HOST_IP}:${TRUNK_PORT});' in va and "record_route();" in va
-        assert "route(FIX_PT);" in va and "route(FIX_PT);" in vc
-        assert any("direction=ext direction=int" in z for z in va)
-        assert any("direction=int direction=ext" in z for z in vc)
-        # CME-Seite: nur von der CME, sonst still verwerfen
-        assert vc[:3] == ['if ($Rp != ${TRUNK_PORT}) return;', 'if ($si != "${CME_IP}") {', 'exit;'], vc[:3]
-        assert 't_on_failure("TRUNK_AUTH");' in vc
-        assert '"110"' in "\n".join(vc) and '"112"' in "\n".join(vc)
-        assert "uac_auth();" in fa and any("$sht(tka=>P" in z for z in fa)
-        # Kennwort nie im Protokoll
-        assert not any(z.startswith("xlog") and ("tka" in z or "avp(tpw)" in z) for z in zeilen)
-        # keine Codec-Umrechnung
-        for s in ("transcode", "codec-strip", "codec-mask"):
-            assert s not in text, s
-        assert 'modparam("uac", "reg_db_url"' in text and '"tk=>' in text and '"tka=>' in text
-        # vor AST_CONTACT, Folgeanfragen mit Socket der Leitung
-        rq = r["request_route"]
-        assert rq.index("route(TRUNK_VON_ANBIETER);") < rq.index("route(AST_CONTACT);")
-        assert rq.index("route(TRUNK_VON_CME);") < rq.index("route(AST_CONTACT);")
-        assert "route(TRUNK_SOCKET);" in r["route[WITHINDLG]"]
-    for gesetzt in (set(), {"WITH_EXT"}, {"WITH_ASTERISK"}):
-        assert "TRUNK" not in "\n".join(auswerten(NEU, gesetzt)), gesetzt
-
-
-def test_trunk_entrypoint():
-    sh = (ROOT / "kamailio/entrypoint.sh").read_text()
-    assert "gleich wie rtpengine" in sh
-    leit = TMP / "trunk"
-    leit.write_text("L1 sip.example.de 5060 udp plus 3027 ruri from,pai,ppi - +4930279990\nN+4930279990 1\n")
-    mit = erzeugen(ANLAGE="cme", TRUNK_FILE=str(leit), SIP_PUBLIC_IP="203.0.113.5")
-    assert "#!define WITH_TRUNK" in mit and "${" not in mit
-    assert "listen=udp:172.30.78.20:5080 advertise 203.0.113.5:5080" in mit
-    assert "listen=tcp:172.30.78.20:5080 advertise 203.0.113.5:5080" in mit
-    assert "listen=udp:172.30.78.20:5065" in mit
-    assert '"reg_contact_addr", "203.0.113.5:5080"' in mit
-    # server_id je Start zufällig: Kamailio startet beim Ein-/Ausschalten der Leitungen neu, rtpengine hielt sonst
-    # "answer" für eine Wiederholung eines alten Befehls (Ablauf TK4: Medien an rtpengine vorbei)
-    ids = [re.search(r"^server_id=([0-9]+)$", erzeugen(ANLAGE="cme", TRUNK_FILE=str(leit), SIP_PUBLIC_IP="203.0.113.5"),
-                     re.M) for _ in range(2)]
-    assert all(ids) and ids[0].group(1) != ids[1].group(1), ids
-    # ohne öffentliche Adresse, ohne Leitung, ohne CME: nie
-    for env in ({"ANLAGE": "cme", "TRUNK_FILE": str(leit)},
-                {"ANLAGE": "cme", "TRUNK_FILE": str(TMP / "fehlt"), "SIP_PUBLIC_IP": "203.0.113.5"},
-                {"ANLAGE": "asterisk", "ADRESSE_DA": "1", "TRUNK_FILE": str(leit), "SIP_PUBLIC_IP": "203.0.113.5"}):
-        aus = erzeugen(**env)
-        assert "#!define WITH_TRUNK" not in aus and "listen=udp:172.30.78.20:5065" not in aus, env
-        if env["ANLAGE"] == "cme":
-            assert "server_id" not in aus, env
-    # eine leere Datei (nur S/R/P) schaltet nicht ein
-    leit.write_text("R 1\nP 203.0.113.5\n")
-    assert "#!define WITH_TRUNK" not in erzeugen(ANLAGE="cme", TRUNK_FILE=str(leit), SIP_PUBLIC_IP="203.0.113.5")
-    # CME-Betrieb ohne Leitung: Datei gleich wie ohne den Schalter
-    assert erzeugen(ANLAGE="cme", TRUNK_FILE=str(leit), SIP_PUBLIC_IP="203.0.113.5") == erzeugen(ANLAGE="cme")
-
-
-test_trunk_vorlage()
-test_trunk_entrypoint()
-
-
 def test_ki_nur():
     """KI-Empfang: X-Telrise-Nur von Asterisk wählt nur Tischtelefone oder nur Apps (htable kinur)"""
-    for gesetzt in ({"WITH_ASTERISK"}, {"WITH_ASTERISK", "WITH_EXT"}, {"WITH_ASTERISK", "WITH_STANDORTE"}):
+    for gesetzt in (set(), {"WITH_EXT"}, {"WITH_STANDORTE"}):
         z = auswerten(NEU, gesetzt)
         r = routen(z)
         assert any(x.startswith('modparam("htable", "htable", "kinur=>') and "autoexpire=300" in x for x in z)
@@ -810,8 +727,6 @@ def test_ki_nur():
         k = ba.index('if ($sht(kinur=>$ci) == "apps" && !($ru =~ "pn-provider=|telrise-srtp=1")) {')
         assert ba[k + 1] == "drop;"
         assert 'remove_hf("X-Telrise-Nur");' in r["route[GERAET_HDR]"], "Geräte dürfen X-Telrise-Nur nicht setzen"
-    for gesetzt in (set(), {"WITH_EXT"}):
-        assert "X-Telrise-Nur" not in "\n".join(auswerten(NEU, gesetzt)) and "kinur" not in "\n".join(auswerten(NEU, gesetzt))
 
 
 test_ki_nur()

@@ -29,8 +29,7 @@ def register(app, db, cfgdir, demo: bool = False) -> Praesenz:
 
     schluessel = os.environ.get("ANLAGE_KEY_FILE", "").strip() or Path(cfgdir) / "anlage.key"
     anlage = app.config["ANLAGE"]
-    p = Praesenz(db, lambda: anlage.numbers(), Geheim(Path(schluessel)),
-                 heranholen=anlage.name != "cme")
+    p = Praesenz(db, lambda: anlage.numbers(), Geheim(Path(schluessel)), heranholen=True)
     app.config["PRAESENZ"] = p
 
     def json_body() -> dict:

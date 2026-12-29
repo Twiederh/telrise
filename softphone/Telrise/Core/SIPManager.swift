@@ -306,9 +306,11 @@ final class SIPManager: ObservableObject {
         if !codecs.isEmpty { aor += ";audio_codecs=\(codecs)" }
         let vcodecs = settings.videoCodecs.filter(\.enabled).map(\.mime).joined(separator: ",")
         if !vcodecs.isEmpty { aor += ";video_codecs=\(vcodecs)" }
-        // SRTP (SDES) immer: Kamailio/rtpengine verschlüsseln die Strecke zu den Apps. Nicht verpflichtend
-        // (baresip "srtp": unverschlüsseltes RTP wird weiter angenommen).
-        aor += ";mediaenc=srtp"
+        // SRTP (SDES) immer: Kamailio/rtpengine verschlüsseln die Strecke zu den Apps. Über TLS verpflichtend
+        // (baresip "srtp-mand": nur RTP/SAVP), sonst nicht (baresip "srtp": unverschlüsseltes RTP wird weiter
+        // angenommen, die Schlüssel stünden ohne TLS ohnehin lesbar in der Signalisierung).
+        let menc = ";mediaenc=" + (transport == .tls ? "srtp-mand" : "srtp")
+        aor += menc
 
         var hdrParams: String?
         // Kamailio gibt Apps mit telrise-srtp=1 im Contact SRTP (SDES) statt RTP
@@ -343,12 +345,14 @@ final class SIPManager: ObservableObject {
         log(L("Konto sip:\(settings.extensionNumber)@\(settings.sipHost) über ")
             + "\(settings.gatewayHost):\(settings.gatewayPort)"
             + ", Codecs \(codecs)")
-        // Redundanz: dasselbe Konto am anderen Server, immer TCP im eigenen Netz. Der Realm dort ist dessen SIP-Domain.
+        // Redundanz: dasselbe Konto am anderen Server. Der Realm dort ist dessen SIP-Domain. Mit Zertifikat über TLS
+        // (geprüft gegen seinen Namen, SRTP verpflichtend), sonst wie bisher TCP im eigenen Netz.
         if let z = settings.zweitserver {
             let aor2 = aor.replacingOccurrences(of: eigene, with: "<sip:\(settings.extensionNumber)@\(z.domain)>")
-                .replacingOccurrences(of: weg, with: ";outbound=\"sip:\(z.host):\(z.port);transport=tcp\"")
+                .replacingOccurrences(of: weg, with: ";outbound=\"sip:\(z.sipHost):\(z.sipPort);transport=\(z.mitTLS ? "tls" : "tcp")\"")
+                .replacingOccurrences(of: menc, with: ";mediaenc=" + (z.mitTLS ? "srtp-mand" : "srtp"))
             let e2 = telrisesip_set_account2(aor2)
-            log(L("Zweitserver \(z.host):\(String(z.port))\(e2 == 0 ? "" : ": \(Self.errText(e2))")"))
+            log(L("Zweitserver \(z.sipHost):\(String(z.sipPort))\(e2 == 0 ? "" : ": \(Self.errText(e2))")"))
         }
         hauptPruefen()
         wegPruefen()
@@ -451,7 +455,7 @@ final class SIPManager: ObservableObject {
     /// Antwortet der Zweitserver noch? Sonst zurück zum Hauptserver, mit frischen Verbindungen.
     private func zweitPruefen() {
         guard let z = settings.zweitserver else { return }
-        verbindungPruefen(z.host, z.port) { ok, _ in
+        verbindungPruefen(z.sipHost, z.sipPort) { ok, _ in
             let sip = SIPManager.shared
             guard !ok, sip.zweitAktiv, sip.settings.zweitserver?.host == z.host else { return }
             sip.log(L("Zweitserver \(z.host) nicht erreichbar"))

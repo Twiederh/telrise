@@ -1115,6 +1115,39 @@ roh = b"".join(w.agent.app()({"REQUEST_METHOD": "GET", "PATH_INFO": f"/sicherung
 check(kopf == ["200 OK"] and roh == (w.ziel / "sicherungen" / alt).read_bytes(), "Herunterladen")
 check(w.anfrage("GET", f"/sicherungen/{alt}", token="falsch")[0] == 401, "Herunterladen nur mit Token")
 
+# Kennwort für Sicherungen: Downloads verschlüsselt, verschlüsselte Archive hochladen
+import sicherung_krypto
+def holen():
+    kopf = []
+    daten = b"".join(w.agent.app()({"REQUEST_METHOD": "GET", "PATH_INFO": f"/sicherungen/{alt}", "QUERY_STRING": "",
+                                    "HTTP_AUTHORIZATION": "Bearer " + TOKEN}, lambda s, h: kopf.append(dict(h))))
+    return kopf[0], daten
+check(w.anfrage("GET", "/sicherungen")[1]["verschluesselt"] is False, "ohne Kennwort meldet der Agent „unverschlüsselt“")
+geheim_archiv = b"".join(sicherung_krypto.verschluesselt(io.BytesIO(archiv()).read, "archiv-probe-1"))
+s1, r1 = w.anfrage("PUT", "/sicherungen/hochladen", roh=geheim_archiv)
+check(s1 != 201 and "Kennwort für Sicherungen" in r1["fehler"], "verschlüsseltes Archiv ohne Kennwort abgelehnt")
+s1, r1 = w.anfrage("PUT", "/wartung", {"sicherung": {"archiv_kennwort": "archiv-probe-1"}})
+check(s1 == 200 and r1["sicherung"]["archiv_kennwort_gesetzt"] is True and "archiv-probe-1" not in json.dumps(r1),
+      "Kennwort für Sicherungen gesetzt, Antwort nennt es nicht")
+check(w.anfrage("GET", "/sicherungen")[1]["verschluesselt"] is True, "mit Kennwort meldet der Agent „verschlüsselt“")
+kopf, daten = holen()
+check(kopf.get("X-Telrise-Verschluesselt") == "1" and int(kopf["Content-Length"]) == len(daten)
+      and b"".join(sicherung_krypto.entschluesselt(io.BytesIO(daten).read, "archiv-probe-1")) == roh,
+      "Download verschlüsselt, Länge stimmt, mit dem Kennwort wieder das Archiv")
+check((w.ziel / "sicherungen" / alt).read_bytes() == roh, "örtliche Sicherung bleibt unverschlüsselt")
+vorher = sorted(p.name for p in (w.ziel / "sicherungen").iterdir())
+s1, r1 = w.anfrage("PUT", "/sicherungen/hochladen", roh=geheim_archiv)
+check(s1 == 201 and (w.ziel / "sicherungen" / r1["name"]).read_bytes() == archiv(), "verschlüsseltes Archiv hochgeladen und geöffnet")
+(w.ziel / "sicherungen" / r1["name"]).unlink()
+fremd_archiv = b"".join(sicherung_krypto.verschluesselt(io.BytesIO(archiv()).read, "anderes-kennwort"))
+for was, daten in (("anderes Kennwort", fremd_archiv), ("abgeschnitten", geheim_archiv[:-40])):
+    s1, r1 = w.anfrage("PUT", "/sicherungen/hochladen", roh=daten)
+    check(s1 != 201 and "archiv-probe-1" not in r1["fehler"]
+          and sorted(p.name for p in (w.ziel / "sicherungen").iterdir()) == vorher, f"verschlüsselt, {was}: abgelehnt, nichts abgelegt ({r1['fehler'][:60]})")
+check("archiv-probe-1" not in (w.ziel / "agent" / "auftraege.json").read_text(), "Kennwort nicht in auftraege.json")
+w.anfrage("PUT", "/wartung", {"sicherung": {"archiv_kennwort_loeschen": True}})
+check(holen()[1] == roh, "Kennwort entfernt: Download wieder wie bisher")
+
 fremd_env = ENV.replace("HOST_IP=192.168.10.50", "HOST_IP=10.9.9.9").replace("ghcr.io/twiederh", "boese.test/x") \
     .replace("COMPOSE_PROFILES=", "COMPOSE_PROFILES=sprache,fremd") + "SMTP_HOST=mail.test\n"
 s1, r1 = w.anfrage("PUT", "/sicherungen/hochladen", roh=archiv(fremd_env))

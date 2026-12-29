@@ -4881,6 +4881,22 @@
         }
       }
     },
+    "Nummer aus einem Link anrufen?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nummer aus einem Link anrufen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call the number from a link?"
+          }
+        }
+      }
+    },
     "Nummer oder name@domain" : {
       "localizations" : {
         "de" : {

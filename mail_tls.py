@@ -5,6 +5,7 @@ Dokument `mail-tls` = {"ca": PEM}, daraus die Datei mail-ca.pem im Konfiguration
 sie dort zusätzlich zu den öffentlichen Stellen: telrise (kontext), Asterisk (vm-mail.py, fax-mail.py), Recorder."""
 from __future__ import annotations
 
+import nebenlauf
 import os
 import smtplib
 import ssl
@@ -105,5 +106,8 @@ def einhaengen(app, db, cfgdir: Path) -> None:
     def takt():                      # Zweitserver: bekommt nur das Dokument
         while True:
             time.sleep(60)
-            schreiben()
+            try:
+                schreiben()
+            except Exception as e:  # noqa: BLE001 – der Faden läuft weiter
+                nebenlauf.melden("Mail-Zertifikat nicht geschrieben", e)
     threading.Thread(target=takt, daemon=True, name="mail-tls").start()

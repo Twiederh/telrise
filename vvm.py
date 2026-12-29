@@ -5,14 +5,14 @@ Cisco-Telefone geht:
   - Liste der Nachrichten (neu/alt) mit Anrufer, Zeit und Dauer
   - Abspielen direkt am Telefon (RTP-Strom an das Telefon, RTPRx), Stopp
   - Rueckruf, Loeschen, als gehoert/ungehoert markieren
-Das Telefon wird an seiner IP-Adresse erkannt (show voice register pool all brief); es sieht nur
+Das Telefon wird an seiner IP-Adresse erkannt (telefondienst.py); es sieht nur
 die Mailboxen seiner eigenen Leitungen.
 
 Die Telefone sprechen nur einfaches HTTP ohne Anmeldung. Deshalb laeuft der Dienst auf einem
-eigenen Port (TELRISE_PHONE_PORT, Standard 8081), der nur die Pfade /ipphone/... ausliefert.
+eigenen Port (telefondienst.py), der nur die Pfade /ipphone/... ausliefert.
 Ueber den normalen Port (Traefik/Login) sind diese Pfade gesperrt.
 
-Wird aus voicemail.register() eingehaengt; Oberflaeche: static/vvm.js (Tab Voicemail).
+Wird aus telefondienst.py eingehaengt.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
-from flask import Response, jsonify, request, send_file
+from flask import Response, request
 
 from sprachen import am_telefon as AT
 
@@ -35,7 +35,6 @@ URL_PORT = int(os.environ.get("TELRISE_PHONE_URL_PORT") or PHONE_PORT)          
 RTP_PORT = int(os.environ.get("VVM_RTP_PORT", "20480"))
 PREFIX = "/ipphone/vvm"
 RE_ID = re.compile(r"^[\w.+-]{1,64}$")
-RE_IP = r"\d+\.\d+\.\d+\.\d+"
 # Dienst ganz schliessen (78xx/88xx); SoftKey:Exit geht dort nur eine Seite zurueck
 EXIT = os.environ.get("VVM_EXIT_URI", "App:Close:0")
 
@@ -101,44 +100,6 @@ def fmt_time(ts: int) -> str:
     return d.strftime("%d.%m. %H:%M")
 
 
-def parse_pool_ips(out: str) -> dict[str, str]:
-    """show voice register pool all brief -> {ip: pool}"""
-    res: dict[str, str] = {}
-    mac_re = r"[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}"
-    for line in out.splitlines():
-        m = re.match(rf"^\s*(\d+)\s+(?:{mac_re}|{RE_IP}|[A-Za-z][\w-]+)\s+({RE_IP})\s", line)
-        if m:
-            res.setdefault(m.group(2), m.group(1))
-    return res
-
-
-def parse_pool_numbers(cfg: str) -> dict[str, list[str]]:
-    """show running-config | section voice register -> {pool: [Rufnummern der Leitungen]}"""
-    dns: dict[str, str] = {}
-    pool_dns: dict[str, list[str]] = {}
-    kind = tag = None
-    for line in cfg.splitlines():
-        m = re.match(r"^voice register (dn|pool)\s+(\d+)\s*$", line)
-        if m:
-            kind, tag = m.groups()
-            if kind == "pool":
-                pool_dns.setdefault(tag, [])
-            continue
-        if not line.startswith(" "):
-            kind = tag = None
-            continue
-        t = line.strip()
-        if kind == "dn":
-            mm = re.match(r"^number\s+(\S+)", t)
-            if mm:
-                dns[tag] = mm.group(1)
-        elif kind == "pool":
-            mm = re.match(r"^number\s+\d+\s+dn\s+(\d+)", t)
-            if mm:
-                pool_dns[tag].append(mm.group(1))
-    return {p: [dns[d] for d in ds if d in dns] for p, ds in pool_dns.items()}
-
-
 # --------------------------------------------------------------------------
 # Einhaengen
 # --------------------------------------------------------------------------
@@ -149,34 +110,13 @@ def register(app, router, demo: bool, ctx: dict) -> None:
     msg_action = ctx["msg_action"]
     settings = ctx["settings"]
     mbid = ctx["mbid"]
-    host_ip = ctx["host_ip"]
     players: dict[str, subprocess.Popen] = {}
     plock = threading.Lock()
-    cache = {"t": 0.0, "map": {}}
-    anlage = "lookup" in ctx            # Betrieb ohne CME (telefondienst.py): kein Router, eigener Port dort
     waehlbar = ctx.get("dial", dial_number)
 
     # ------------- Telefon -> Mailboxen -------------
 
-    def phone_map() -> tuple[dict[str, str], dict[str, list[str]]]:
-        """({ip: pool}, {pool: [Rufnummern]}), 20 s zwischengespeichert"""
-        if time.time() - cache["t"] > 20:
-            cache["map"] = (parse_pool_ips(router.show("show voice register pool all brief")),
-                            parse_pool_numbers(router.show("show running-config | section voice register")))
-            cache["t"] = time.time()
-        return cache["map"]
-
-    def cme_lookup(ip: str) -> tuple[str | None, list[str], list[str]]:
-        """-> (pool, Rufnummern des Telefons, davon mit Mailbox)"""
-        ips, nums = phone_map()
-        pool = ips.get(ip)
-        if pool is None and demo:
-            pool = next(iter(ips.values()), None)
-        numbers = list(dict.fromkeys(nums.get(pool, []))) if pool else []
-        have = {mbid(k): k for k in settings()["mailboxes"]}
-        return pool, numbers, [have[mbid(n)] for n in numbers if mbid(n) in have]
-
-    lookup = ctx.get("lookup", cme_lookup)
+    lookup = ctx["lookup"]
 
     def my_boxes(ip: str) -> list[str]:
         return lookup(ip)[2]
@@ -294,9 +234,9 @@ def register(app, router, demo: bool, ctx: dict) -> None:
             if pool is None:
                 why = AT("Kein angemeldetes Telefon mit der Adresse {0} gefunden.", phone_ip())
             elif not numbers:
-                why = AT("Telefon {0} ({1}) hat keine Rufnummern.", phone_ip(), f"{'' if anlage else 'Pool '}{pool}")
+                why = AT("Telefon {0} ({1}) hat keine Rufnummern.", phone_ip(), pool)
             else:
-                why = AT("Telefon {0} ({1}): für {2} ist keine Mailbox eingerichtet.", phone_ip(), f"{'' if anlage else 'Pool '}{pool}", ", ".join(numbers))
+                why = AT("Telefon {0} ({1}): für {2} ist keine Mailbox eingerichtet.", phone_ip(), pool, ", ".join(numbers))
             return xml_resp(xml_text("Voicemail", "", why, [(AT("Beenden"), EXIT)]))
         if len(boxes) == 1:
             return box_menu(boxes[0])
@@ -330,8 +270,7 @@ def register(app, router, demo: bool, ctx: dict) -> None:
             return box_menu(box, AT("Nachricht nicht mehr vorhanden"))
         if request.environ.get("telrise.standort") is not None:     # der Ton käme von hier direkt ans Telefon, nicht durch den Tunnel
             return msg_page(box, m, AT("Zum Abhören *98 wählen"))
-        wav = ctx["msg_path"](box, m["folder"], m["file"]).with_suffix(".wav") if anlage \
-            else spool / "default" / mbid(box) / m["folder"] / (m["file"] + ".wav")
+        wav = ctx["msg_path"](box, m["folder"], m["file"]).with_suffix(".wav")
         if not wav.exists():
             return msg_page(box, m, AT("Keine Aufnahme gefunden"))
         ip = phone_ip()
@@ -379,62 +318,3 @@ def register(app, router, demo: bool, ctx: dict) -> None:
             return msg_page(box, m, AT("Fehler: {0}", e)[:60])
         m2 = find(box, mid) or m
         return msg_page(box, m2, AT("Als gehört markiert") if to == "Old" else AT("Als neu markiert"))
-
-    if anlage:
-        return
-
-    # ------------- Weboberflaeche -------------
-
-    def service_url() -> str:
-        return f"http://{host_ip or '<docker-host>'}:{URL_PORT}{PREFIX}"
-
-    @app.get("/static/vvm.js")
-    def vvm_js():
-        return send_file(BASE / "static" / "vvm.js", mimetype="text/javascript", max_age=0)
-
-    @app.get("/api/vvm")
-    def vvm_info():
-        pc = app.config.get("PHONECFG")
-        state = pc["state"](["device/servicesURL[1]", "device/messagesURL[1]"]) if pc else {}
-        return jsonify(ok=True, enabled=bool(ctx["enabled"]), url=service_url(), port=URL_PORT,
-                       rtp_port=RTP_PORT, host_ip=host_ip, phonecfg=bool(pc), state=state)
-
-    @app.post("/api/vvm/install")
-    def vvm_install():
-        pc = app.config.get("PHONECFG")
-        if not pc:
-            return jsonify(ok=False, error="Telefon-Konfiguration nicht verfügbar"), 400
-        if not host_ip:
-            return jsonify(ok=False, error="VM_HOST_IP ist nicht gesetzt – die Telefone kennen sonst die Adresse nicht."), 400
-        d = request.get_json(silent=True) or {}
-        url = service_url()
-        rules = {"device/servicesURL[1]": url if d.get("services") else None,
-                 "device/messagesURL[1]": url if d.get("messages") else None}
-        res = pc["set_all"](rules, bool(d.get("restart")))
-        return jsonify(ok=True, url=url, **res)
-
-    # ------------- eigener Port fuer die Telefone -------------
-
-    def phone_only(environ, start_response):
-        if not environ.get("PATH_INFO", "").startswith("/ipphone/"):
-            start_response("404 Not Found", [("Content-Type", "text/plain")])
-            return [b"Nicht gefunden"]
-        environ["cme.phone"] = "1"
-        # Kein Proxy davor: X-Forwarded-* verwerfen, sonst liesse sich die IP eines Telefons vortaeuschen
-        for k in [k for k in environ if k.startswith("HTTP_X_FORWARDED") or k == "HTTP_FORWARDED"]:
-            del environ[k]
-        return app.wsgi_app(environ, start_response)
-
-    def serve_phones():
-        try:
-            from waitress import serve
-            serve(phone_only, host="0.0.0.0", port=PHONE_PORT, threads=4, ident="telrise-phone")
-        except ImportError:
-            from werkzeug.serving import make_server
-            make_server("0.0.0.0", PHONE_PORT, phone_only, threaded=True).serve_forever()
-        except OSError as e:
-            print(f"Telefon-Dienste: Port {PHONE_PORT} nicht verfügbar ({e})", flush=True)
-
-    if os.environ.get("TELRISE_PHONE_PORT", "") != "0":
-        threading.Thread(target=serve_phones, daemon=True, name="phone-services").start()
-        print(f"Telefon-Dienste (Visual Voicemail): http://0.0.0.0:{PHONE_PORT}{PREFIX}", flush=True)

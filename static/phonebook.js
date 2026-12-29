@@ -4,7 +4,6 @@
   let B = { entries: [], settings: {}, peers: [] };
   let SD = { pools: [] };
   let filter = "", onlyEmpty = false;
-  const ohneCme = typeof META !== "undefined" && META.anlage === "asterisk";      // kein Router
 
   let card = document.getElementById("phonebook-card");
   if (!card) {
@@ -15,10 +14,8 @@
   }
   card.innerHTML = `<h2>Telefonbuch <span class="count" id="c-pb"></span></h2>
     <div class="body">
-      <div class="hint">${ohneCme ? `Rufnummern mit Namen. Wer von draußen anruft, erscheint hier ohne Namen – Name eintragen, fertig. Die Namen erscheinen
-        in der Voicemail, im Verzeichnis am Cisco-Telefon und – wenn eingeschaltet – beim Klingeln.` : `Rufnummern mit Namen. Eingehende Anrufe sammelt die Seite jede Minute aus der Anrufliste des Routers;
-        neue Nummern erscheinen hier ohne Namen – Name eintragen, fertig. Die Namen erscheinen in der Voicemail (Web und Telefon),
-        im Verzeichnis am Telefon und – wenn eingeschaltet – beim Klingeln.`}</div>
+      <div class="hint">Rufnummern mit Namen. Wer von draußen anruft, erscheint hier ohne Namen – Name eintragen, fertig. Die Namen erscheinen
+        in der Voicemail, im Verzeichnis am Cisco-Telefon und – wenn eingeschaltet – beim Klingeln.</div>
       <form id="f-pb-add" class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:10px 0">
         <div><label>Rufnummer</label><input name="number" placeholder="z. B. 003027123456" required></div>
         <div style="flex:1;min-width:200px"><label>Name</label><input name="name" placeholder="Name" style="width:100%"></div>
@@ -27,7 +24,7 @@
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
         <input type="search" id="pb-q" placeholder="Suchen …" style="max-width:260px">
         <label class="check" style="margin:0"><input type="checkbox" id="pb-empty"> nur ohne Namen</label>
-        <button class="small" type="button" id="pb-collect" ${ohneCme ? "hidden" : ""}>Anrufliste jetzt abfragen</button>
+        <button class="small" type="button" id="pb-collect" hidden>Anrufliste jetzt abfragen</button>
         <span class="muted" id="pb-status" style="font-size:12px"></span>
       </div>
       <div class="msg" id="m-pb"></div>
@@ -58,8 +55,7 @@
           <button class="small danger" data-pb-del="${esc(e.id)}">Löschen</button></div></td></tr>`;
     }).join("") || `<tr><td colspan="6" class="empty">${B.entries.length ? "Keine Treffer." : "Noch keine Einträge."}</td></tr>`;
     const st = B.status || {};
-    $("#pb-status").textContent = ohneCme ? "" : B.demo ? "Demo: keine Anrufliste" :
-      (st.error ? `Anrufliste: ${st.error}` : st.poll ? `Anrufliste zuletzt abgefragt ${when(st.poll)}` : "");
+    $("#pb-status").textContent = "";
     $("#pb-status").classList.toggle("bad-text", !!st.error);
     dlist();
   }
@@ -82,7 +78,7 @@
         (<span class="mono">{number}</span> = Nummer national mit 0):<br>
         <input name="lookup_url" value="${esc(s.lookup_url)}" style="width:100%;max-width:560px" class="mono"></div>
       <label class="check"><input type="checkbox" name="benutzer" ${s.benutzer ? "checked" : ""}> Benutzer dürfen das zentrale Telefonbuch auf ihrer Seite ändern</label>
-      ${ohneCme ? '<div class="hint">Ein persönliches Telefonbuch hat jeder Benutzer unabhängig davon („Mein Telefonbuch“ auf seiner Seite); es gilt nur an seinen Anschlüssen.</div>' : ""}
+      <div class="hint">Ein persönliches Telefonbuch hat jeder Benutzer unabhängig davon („Mein Telefonbuch“ auf seiner Seite); es gilt nur an seinen Anschlüssen.</div>
       <div class="actions"><button class="primary" type="submit">Einstellungen speichern</button></div>
       <div class="msg" id="m-pb-set"></div>
     </form>
@@ -91,7 +87,7 @@
   }
 
   function renderSettings() {
-    if (ohneCme) return renderSettingsAnlage();
+    return renderSettingsAnlage();
     const s = B.settings;
     const peers = B.peers.filter(p => p.target || p.incoming);
     $("#pb-settings").innerHTML = `<form id="f-pb-set">
@@ -117,7 +113,7 @@
         (<span class="mono">{number}</span> = Nummer national mit 0):<br>
         <input name="lookup_url" value="${esc(s.lookup_url)}" style="width:100%;max-width:560px" class="mono"></div>
       <label class="check"><input type="checkbox" name="benutzer" ${s.benutzer ? "checked" : ""}> Benutzer dürfen das zentrale Telefonbuch auf ihrer Seite ändern</label>
-      ${ohneCme ? '<div class="hint">Ein persönliches Telefonbuch hat jeder Benutzer unabhängig davon („Mein Telefonbuch“ auf seiner Seite); es gilt nur an seinen Anschlüssen.</div>' : ""}
+      <div class="hint">Ein persönliches Telefonbuch hat jeder Benutzer unabhängig davon („Mein Telefonbuch“ auf seiner Seite); es gilt nur an seinen Anschlüssen.</div>
       <div class="actions"><button class="primary" type="submit">Einstellungen speichern</button></div>
       <div class="msg" id="m-pb-set"></div>
     </form>
@@ -136,15 +132,13 @@
   function renderSD() {
     const pools = SD.pools.filter(p => p.type || p.lines.length);
     $("#pb-sd").innerHTML = `<h3 style="margin:0 0 8px;font-size:14px">Kurzwahltasten</h3>
-      <div class="hint">${ohneCme ? `Freie Tasten am Cisco 8845 (nach den Leitungen, zusammen höchstens 10) mit einer Nummer belegen; aus dem
-        Telefonbuch auswählbar. Das Telefon übernimmt sie beim Neustart.` : `Freie Tasten am Telefon (nach den Leitungen) mit einer Nummer belegen. Die Nummer so eintragen, wie das Telefon
-        sie wählen würde (mit Amtsholung); aus dem Telefonbuch auswählbar. Danach <span class="mono">create profile</span>
-        und Neustart des Telefons.`}</div>
+      <div class="hint">Freie Tasten am Cisco 8845 (nach den Leitungen, zusammen höchstens 10) mit einer Nummer belegen; aus dem
+        Telefonbuch auswählbar. Das Telefon übernimmt sie beim Neustart.</div>
       ${pools.map(p => `<details data-sd-pool="${esc(p.tag)}" style="margin:8px 0">
-        <summary><b>${esc(p.desc || "Pool " + p.tag)}</b> <span class="muted mono">${ohneCme ? esc(p.lines.join(", ")) : "#" + esc(p.tag)}${p.type ? " · " + esc(p.type) : ""}</span>
+        <summary><b>${esc(p.desc || "Pool " + p.tag)}</b> <span class="muted mono">${esc(p.lines.join(", "))}${p.type ? " · " + esc(p.type) : ""}</span>
           – ${p.speed.length ? `${p.speed.length} Kurzwahl${p.speed.length > 1 ? "en" : ""}` : '<span class="muted">keine Kurzwahlen</span>'}</summary>
         <form data-sd-form="${esc(p.tag)}" style="margin:8px 0 0 16px">
-          <table style="width:auto"><thead><tr><th>#</th>${ohneCme ? "<th>Art</th>" : ""}<th>Nummer</th><th>Beschriftung</th><th></th></tr></thead>
+          <table style="width:auto"><thead><tr><th>#</th><th>Art</th><th>Nummer</th><th>Beschriftung</th><th></th></tr></thead>
             <tbody>${p.tasten ? p.tasten.map(s => sdRow(s.taste, s)).join("") || '<tr><td colspan="5" class="muted">Die Leitungsvorlage hat keine Kurzwahltasten.</td></tr>'
               : [...p.speed, { number: "", label: "" }].map((s, i) => sdRow(i + 1, s)).join("")}</tbody></table>${sdModul(p)}
           <div class="actions">${p.tasten ? "" : `<button type="button" class="small" data-sd-addrow>Zeile hinzufügen</button>`}
@@ -155,8 +149,8 @@
   }
 
   const sdRow = (i, s) => `<tr><td class="muted">${i}</td>
-    ${s.taste && !s.frei ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : ohneCme ? `<td${s.taste ? ` data-taste="${s.taste}"` : ""}><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
-      .map(([k, v]) => `<option value="${k}" ${(s.art === "kurzwahl" ? "" : s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>` : ""}
+    ${s.taste && !s.frei ? `<td data-taste="${s.taste}" data-art="${s.art === "kurzwahl" ? "" : s.art}">${{ kurzwahl: "Kurzwahl", blf: "Besetztanzeige (BLF)", blf_holen: "BLF mit Heranholen" }[s.art]}</td>` : `<td${s.taste ? ` data-taste="${s.taste}"` : ""}><select name="sd-art" aria-label="Art der Taste">${[["", "Kurzwahl"], ["blf", "Besetztanzeige (BLF)"], ["blf_holen", "BLF mit Heranholen"]]
+      .map(([k, v]) => `<option value="${k}" ${(s.art === "kurzwahl" ? "" : s.art || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>`}
     <td><input name="sd-number" list="pb-dl" value="${esc(s.number)}" placeholder="Nummer" class="mono" style="width:180px"></td>
     <td><input name="sd-label" value="${esc(s.label)}" placeholder="Beschriftung" maxlength="30" style="width:200px"></td>
     <td>${s.taste ? "" : `<button type="button" class="small" data-sd-del title="Zeile entfernen">✕</button>`}</td></tr>`;
@@ -188,7 +182,7 @@
   // Tasten im Tab Cisco-Telefone geändert: neu laden, sonst löschte ein altes Formular hier die Belegung wieder
   ["cisco-modul", "cisco-geaendert"].forEach(x => addEventListener(x, () => { if (SD) loadSD(); }));
 
-  const routerNote = (r) => r && !(ohneCme && r.ok) ? (r.ok ? ` Router: ${r.rules} Name(n) im SIP-Profil.` : ` ${ohneCme ? "Anlage" : "Router"}: ${r.error || "Fehler"}`) : "";
+  const routerNote = (r) => r && !(r.ok) ? (r.ok ? ` Router: ${r.rules} Name(n) im SIP-Profil.` : ` Anlage: ${r.error || "Fehler"}`) : "";
 
   card.addEventListener("input", (e) => {
     if (e.target.id === "pb-q") { filter = e.target.value; renderTable(); }
@@ -221,11 +215,9 @@
       await load();
       showMsg($("#m-pb"), !j.router || j.router.ok, "Hinzugefügt." + routerNote(j.router));
     } else if (f.id === "f-pb-set") {
-      const body = ohneCme ? { benutzer: f.benutzer.checked, collect: f.collect.checked, ring_names: f.ring_names.checked, lookup: f.lookup.checked,
-        lookup_url: f.lookup_url.value } : { benutzer: f.benutzer.checked, collect: f.collect.checked, ring_names: f.ring_names.checked, profile: f.profile.value,
-        lookup: f.lookup.checked, lookup_url: f.lookup_url.value,
-        peers: [...f.querySelectorAll("input[name=peer]:checked")].map(i => i.value) };
-      if (!ohneCme && body.ring_names && !body.peers.length) { showMsg($("#m-pb-set"), false, "Für die Anzeige beim Klingeln mindestens einen Dial-Peer wählen."); return; }
+      const body = { benutzer: f.benutzer.checked, collect: f.collect.checked, ring_names: f.ring_names.checked, lookup: f.lookup.checked,
+        lookup_url: f.lookup_url.value };
+      if (false && !body.peers.length) { showMsg($("#m-pb-set"), false, "Für die Anzeige beim Klingeln mindestens einen Dial-Peer wählen."); return; }
       const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
       const j = await api("/api/phonebook/settings", { method: "PUT", body: JSON.stringify(body) });
       btn.disabled = false;

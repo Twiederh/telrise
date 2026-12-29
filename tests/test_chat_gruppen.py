@@ -4,7 +4,7 @@ import os, sys, tempfile
 from pathlib import Path
 d = tempfile.mkdtemp()
 os.environ.update(VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push", VM_REC_DIR=d + "/rec",
-                  CME_HOST="192.168.20.4", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="gw.eigen.test")
+                  ANLAGE="asterisk", VM_HOST_IP="192.168.10.110", SIP_GW_NAME="gw.eigen.test")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import chat
 import telrise
@@ -18,7 +18,7 @@ def check(cond, msg):
 
 app = telrise.create_app(telrise.DemoRouter())
 c = app.test_client()
-DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-vm/config"))
+DB = open_db(Path(tempfile.gettempdir() + "/telrise-demo-anlage"))
 app.config["ANLAGE"].numbers = lambda: [{"number": n, "name": x} for n, x in
                                         (("21", "Thomas"), ("22", "Bert"), ("23", "Cora"), ("24", "Dora"), ("29", "Tisch"))]
 DB.put("telrise-phoneapp-mobile", {f"MOB{n}": {"number": str(n), "art": "app"} for n in (21, 22, 23, 24)})

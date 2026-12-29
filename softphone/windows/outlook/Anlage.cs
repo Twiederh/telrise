@@ -28,7 +28,8 @@ namespace Telrise.Outlook
         static Raeume letzte;
         static DateTime stand;
 
-        class Zugang { public string Url, Schluessel, Geraet, Gateway; }
+        // Geheim: Gerätegeheimnis der Windows-App (Registry geraeteGeheimnis, DPAPI); leer bei einer älteren App
+        class Zugang { public string Url, Schluessel, Geraet, Gateway, Geheim = ""; }
 
         static Zugang Lesen()
         {
@@ -38,8 +39,14 @@ namespace Telrise.Outlook
                 var url = k == null ? "" : ((k.GetValue("cmeWebURL") as string) ?? "").Trim().TrimEnd('/');
                 if (geheim == null || url == "") throw new Hinweis("Bitte zuerst Telrise Softphone auf diesem PC einrichten.");
                 if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) url = "https://" + url;
+                // telrise prüft bei jeder Anfrage Gerätename und Geheimnis der App (X-Telrise-Geheim)
+                var eigen = k.GetValue("geraeteGeheimnis") as byte[];
+                var g = "";
+                try { if (eigen != null) g = Encoding.UTF8.GetString(ProtectedData.Unprotect(eigen, null, DataProtectionScope.CurrentUser)); }
+                catch (System.Security.Cryptography.CryptographicException) { g = ""; }
                 return new Zugang
                 {
+                    Geheim = g,
                     Url = url, Geraet = (k.GetValue("deviceLabel") as string) ?? "", Gateway = (k.GetValue("gatewayHost") as string) ?? "",
                     Schluessel = Encoding.UTF8.GetString(ProtectedData.Unprotect(geheim, null, DataProtectionScope.CurrentUser))
                 };
@@ -152,23 +159,24 @@ namespace Telrise.Outlook
             var z = Lesen();
             var pfad = "/client/v1/reservierung" + mehr + "?device=" + Uri.EscapeDataString(z.Geraet);
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            try { return Anfrage(z.Url + pfad, z.Schluessel, methode, daten); }
+            try { return Anfrage(z.Url + pfad, z, methode, daten); }
             catch (WebException e)
             {
                 if (e.Response != null || z.Gateway == "") throw;
                 // POST nur wiederholen, wenn der erste sicher nicht ankam
                 if (methode == "POST" && (e.Status == WebExceptionStatus.Timeout || e.Status == WebExceptionStatus.ReceiveFailure)) throw;
             }
-            return Anfrage("https://" + z.Gateway + pfad, z.Schluessel, methode, daten);
+            return Anfrage("https://" + z.Gateway + pfad, z, methode, daten);
         }
 
-        static IDictionary<string, object> Anfrage(string url, string schluessel, string methode, object daten)
+        static IDictionary<string, object> Anfrage(string url, Zugang z, string methode, object daten)
         {
             var q = (HttpWebRequest)WebRequest.Create(url);
             q.Timeout = q.ReadWriteTimeout = daten == null ? Frist : 3 * Frist;     // der Server wartet bis 5 s auf seinen Mailserver
             q.AllowAutoRedirect = false;             // der Schlüssel geht nur an diese Adresse
             q.UserAgent = "Telrise Outlook";
-            q.Headers["Authorization"] = "Bearer " + schluessel;
+            q.Headers["Authorization"] = "Bearer " + z.Schluessel;
+            if (z.Geheim != "") q.Headers["X-Telrise-Geheim"] = z.Geheim;
             q.Method = methode;
             if (daten != null)
             {

@@ -21,6 +21,7 @@ Text und Adressen stehen nie im Protokoll.
 """
 from __future__ import annotations
 
+import nebenlauf
 import base64
 import binascii
 import hashlib
@@ -1047,8 +1048,8 @@ def dienst_starten(jc: JabberChat, port: int = PORT, ordner=None, warten: float 
                         neu.replace(ziel)
                     else:
                         ziel.unlink()
-            except OSError as e:
-                print(f"Jabber: {DATEI} nicht geschrieben ({type(e).__name__})", flush=True)
+            except Exception as e:  # noqa: BLE001 – der Faden läuft weiter
+                nebenlauf.melden(f"Jabber: {DATEI} nicht geschrieben", type(e).__name__)
             time.sleep(warten)
 
     threading.Thread(target=dienen, daemon=True, name="jabber-chat-port").start()

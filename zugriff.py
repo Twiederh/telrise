@@ -215,10 +215,11 @@ def register(app, cfgdir, whoami, passwort_ok) -> None:
             return jsonify(ok=False, error=OHNE_ZERTIFIKAT), 400
         if data["extern"] and (f := passwort_verlangen()):
             return f
-        db = _db(cfgdir)
-        doc = db.get("zugriff", {})
-        doc["extern"] = data["extern"]
-        db.put("zugriff", doc)
+        with SPERRE:
+            db = _db(cfgdir)
+            doc = db.get("zugriff", {})
+            doc["extern"] = data["extern"]
+            db.put("zugriff", doc)
         _traefik(cfgdir)
         return jsonify(ok=True, extern=data["extern"])
 

@@ -39,7 +39,7 @@ BASE = Path(__file__).resolve().parent
 RE_NUM = re.compile(r"^\+?[0-9*#]{1,32}$")
 
 
-# Waehlbare Leistungsmerkmale der Benutzerseite: Name, Karte in user.html, Aufrufe (nur dafuer), nur ohne CME.
+# Waehlbare Leistungsmerkmale der Benutzerseite: Name, Karte in user.html, Aufrufe (nur dafuer), letzter Wert ohne Bedeutung.
 # Eine neue Karte in user.html hier eintragen, sonst sehen sie alle.
 MERKMALE = {
     "besetztanzeige": ("Besetztanzeige und Kalender", "u-bz", r"/api/praesenz/.*", False),
@@ -359,9 +359,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
 
     @app.get("/me")
     def user_page():
-        # gleiche Gestaltung wie die Administration: <head> (Stile) aus index.html uebernehmen
-        html = (BASE / "static" / "index.html").read_text(encoding="utf-8")
-        head = html.split("</head>", 1)[0].replace("<title>Telrise</title>", "<title>Telefon</title>")
+        # gleiche Gestaltung wie die Administration: <head> (Stile) aus kopf.html
+        head = (BASE / "static" / "kopf.html").read_text(encoding="utf-8").replace("<title>Telrise</title>", "<title>Telefon</title>")
         body = (BASE / "static" / "user.html").read_text(encoding="utf-8")
         aus = ausgeblendet(load(), me() or {})      # per Stil: die Skripte der Karten blenden sich selbst ein und aus
         if aus:
@@ -452,7 +451,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         users = [{"key": k, "numbers": d["users"].get(k, {}).get("numbers", []),
                   "sip_domain": d["users"].get(k, {}).get("sip_domain", ""),
                   "vorlage": d["users"].get(k, {}).get("vorlage", ""), **d["seen"].get(k, {})} for k in keys]
-        zusatz, ohne_cme = {}, "UMLEITUNG" in app.config
+        zusatz = {}
         if app.config.get("ANMELDUNG"):         # nur ohne CME: Abgleich mit dem AD und Anmeldung über Pocket ID
             for u in users:
                 v = d["users"].get(u["key"], {})
@@ -464,7 +463,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             zusatz = {"anmeldung": True, "ad_an": app.config["ANMELDUNG"].ad()["an"]}
         return jsonify(ok=True, users=users, numbers=dns + faxes, me=(me() or {}).get("key", ""), domains=sip_domains(),
                        vorlagen=[{"id": i, **v} for i, v in sorted(d["vorlagen"].items(), key=lambda x: x[1]["name"].lower())],
-                       merkmale=[{"id": k, "name": m[0]} for k, m in MERKMALE.items() if ohne_cme or not m[3]], **zusatz)
+                       merkmale=[{"id": k, "name": m[0]} for k, m in MERKMALE.items()], **zusatz)
 
     # ---------------- Benutzervorlagen: welche Leistungsmerkmale die Benutzerseite zeigt ----------------
 
