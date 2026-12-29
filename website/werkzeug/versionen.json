@@ -1,5 +1,5 @@
 {
- "stand": "b3babcf7",
+ "stand": "df9c5460",
  "einreichungen": [
   {
    "app": {
@@ -9,14 +9,14 @@
    "version": "1.4.0",
    "build": 1586,
    "datum": "2026-12-29",
-   "art": "plan",
+   "art": "ist",
    "status": {
-    "de": "In Prüfung bei Apple",
-    "en": "In review at Apple"
+    "de": "Im App Store",
+    "en": "In the App Store"
    },
    "text": {
-    "de": "Eingereicht am 29. Dezember. Über TestFlight ist der Build schon für interne Tester verfügbar.",
-    "en": "Submitted on 29 December. The build is already available to internal testers through TestFlight."
+    "de": "Eingereicht und freigegeben am 29. Dezember, seitdem im App Store.",
+    "en": "Submitted and approved on 29 December, in the App Store since then."
    }
   },
   {
@@ -27,14 +27,14 @@
    "version": "1.2.1",
    "build": 1460,
    "datum": "2026-12-27",
-   "art": "ist",
+   "art": "alt",
    "status": {
-    "de": "Im App Store",
-    "en": "In the App Store"
+    "de": "Abgelöst",
+    "en": "Superseded"
    },
    "text": {
-    "de": "Eingereicht und freigegeben am 27. Dezember, seitdem im App Store.",
-    "en": "Submitted and approved on 27 December, in the App Store since then."
+    "de": "Eingereicht und freigegeben am 27. Dezember, bis 29. Dezember im App Store.",
+    "en": "Submitted and approved on 27 December, in the App Store until 29 December."
    }
   },
   {
@@ -226,6 +226,32 @@
  ],
  "versionen": [
   {
+   "version": "1.4.1",
+   "datum": "2026-12-29",
+   "kurz": {
+    "de": "Apps stellen sich selbst von http:// auf die https-Adresse der Anlage um.",
+    "en": "Apps switch from http:// to the https address of the phone system by themselves."
+   },
+   "builds": {
+    "de": "TestFlight: Build 1599 (in Verarbeitung bei Apple)",
+    "en": "TestFlight: build 1599 (being processed by Apple)"
+   },
+   "teile": [
+    {
+     "titel": {
+      "de": "Sicherheit",
+      "en": "Security"
+     },
+     "punkte": [
+      {
+       "de": "Apps, die noch mit http:// und der IP-Adresse des Servers eingerichtet sind, stellen sich selbst auf die https-Adresse der Anlage um, sobald sie dort Antwort bekommen. Einrichtungs-Links nennen mit einem Zertifikat gleich die https-Adresse, wenn der Name im eigenen Netz zum Server führt. Das braucht diesen Stand der Anlage und bei den Apps auf dem Mac Build 1595, unter Windows und Android Build 1597 und auf iPhone und iPad Version 1.4.1.",
+       "en": "Apps that are still set up with http:// and the IP address of the server switch to the https address of the phone system by themselves as soon as it answers there. With a certificate, setup links use the https address right away if the name leads to the server in your own network. This requires this version of the phone system and, for the apps, build 1595 on the Mac, build 1597 on Windows and Android, and version 1.4.1 on iPhone and iPad."
+      }
+     ]
+    }
+   ]
+  },
+  {
    "version": "1.4.0",
    "datum": "2026-12-29",
    "kurz": {
@@ -233,8 +259,8 @@
     "en": "Better security for the phone system and the apps, Asterisk 22, easier setup of two servers and three levels of users."
    },
    "builds": {
-    "de": "App Store: Build 1586 (in Prüfung) · TestFlight: Build 1586 · Mac: Builds 1588, 1592 und 1595 · Windows: Builds 1586 und 1597 · Outlook: Build 1586 · Android: Builds 1586 und 1597 (Test, eingereicht)",
-    "en": "App Store: build 1586 (in review) · TestFlight: build 1586 · Mac: builds 1588, 1592 and 1595 · Windows: builds 1586 and 1597 · Outlook: build 1586 · Android: builds 1586 and 1597 (test, submitted)"
+    "de": "App Store: Build 1586 · TestFlight: Build 1586 · Mac: Builds 1588, 1592 und 1595 · Windows: Builds 1586 und 1597 · Outlook: Build 1586 · Android: Builds 1586 und 1597 (Test, eingereicht)",
+    "en": "App Store: build 1586 · TestFlight: build 1586 · Mac: builds 1588, 1592 and 1595 · Windows: builds 1586 and 1597 · Outlook: build 1586 · Android: builds 1586 and 1597 (test, submitted)"
    },
    "teile": [
     {
@@ -1059,10 +1085,5 @@
    "teile": []
   }
  ],
- "seither": [
-  {
-   "de": "Apps, die noch mit http:// und der IP-Adresse des Servers eingerichtet sind, stellen sich selbst auf die https-Adresse der Anlage um, sobald sie dort Antwort bekommen. Einrichtungs-Links nennen mit einem Zertifikat gleich die https-Adresse, wenn der Name im eigenen Netz zum Server führt. Das braucht diesen Stand der Anlage und bei den Apps auf dem Mac Build 1595, unter Windows und Android Build 1597 und auf iPhone und iPad den nächsten Build.",
-   "en": "Apps that are still set up with http:// and the IP address of the server switch to the https address of the phone system by themselves as soon as it answers there. With a certificate, setup links use the https address right away if the name leads to the server in your own network. This requires this version of the phone system and, for the apps, build 1595 on the Mac, build 1597 on Windows and Android, and the next build on iPhone and iPad."
-  }
- ]
+ "seither": []
 }
