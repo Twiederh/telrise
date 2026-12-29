@@ -1,6 +1,24 @@
 {
- "stand": "559c8981",
+ "stand": "d6f87c5f",
  "einreichungen": [
+  {
+   "app": {
+    "de": "iPhone und iPad",
+    "en": "iPhone and iPad"
+   },
+   "version": "1.4.0",
+   "build": 1586,
+   "datum": "2026-12-29",
+   "art": "plan",
+   "status": {
+    "de": "In Prüfung bei Apple",
+    "en": "In review at Apple"
+   },
+   "text": {
+    "de": "Eingereicht am 29. Dezember. Über TestFlight ist der Build schon für interne Tester verfügbar.",
+    "en": "Submitted on 29 December. The build is already available to internal testers through TestFlight."
+   }
+  },
   {
    "app": {
     "de": "iPhone und iPad",
@@ -71,6 +89,24 @@
    "text": {
     "de": "Erste Version. Eingereicht am 22. Dezember, freigegeben am 23. Dezember.",
     "en": "First version. Submitted on 22 December, approved on 23 December."
+   }
+  },
+  {
+   "app": {
+    "de": "Android",
+    "en": "Android"
+   },
+   "version": "1.4.0",
+   "build": 1586,
+   "datum": "2026-12-29",
+   "art": "plan",
+   "status": {
+    "de": "Eingereicht",
+    "en": "Submitted"
+   },
+   "text": {
+    "de": "Am 29. Dezember bei Google Play für den geschlossenen Test eingereicht. Vor der Veröffentlichung im Play Store verlangt Google zwölf Tester über 14 Tage.",
+    "en": "Submitted to Google Play for the closed test on 29 December. Before publication in the Play Store, Google requires twelve testers over 14 days."
    }
   },
   {
@@ -197,8 +233,8 @@
     "en": "Better security for the phone system and the apps, Asterisk 22, easier setup of two servers and three levels of users."
    },
    "builds": {
-    "de": "Windows: Build 1586 · Outlook: Build 1586 · Die Apps für iPhone, iPad, Mac und Android folgen mit ihren nächsten Builds.",
-    "en": "Windows: build 1586 · Outlook: build 1586 · The apps for iPhone, iPad, Mac and Android will follow with their next builds."
+    "de": "App Store: Build 1586 (in Prüfung) · TestFlight: Build 1586 · Windows: Build 1586 · Outlook: Build 1586 · Android: Build 1586 (Test, eingereicht) · Die Mac-App folgt mit ihrem nächsten Build.",
+    "en": "App Store: build 1586 (in review) · TestFlight: build 1586 · Windows: build 1586 · Outlook: build 1586 · Android: build 1586 (test, submitted) · The Mac app will follow with its next build."
    },
    "teile": [
     {
