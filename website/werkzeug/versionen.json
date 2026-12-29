@@ -933,6 +933,10 @@
   {
    "de": "Drei Stufen von Benutzern: Benutzer verwalten ihre eigene Seite, Verwalter die ganze Anlage außer Updates (Update, Zurück, Sicherung einspielen, automatische Updates), Administratoren auch die. Verwalter bestimmt man im Tab Benutzer oder über eine Gruppe im Active Directory bzw. in Pocket ID.",
    "en": "Three levels of users: users manage their own page, managers the whole system except updates (update, roll back, restore a backup, automatic updates), administrators those too. Managers are chosen in the Users tab or through a group in Active Directory or Pocket ID."
+  },
+  {
+   "de": "Neuinstallation: Kamailio startete auf einem frisch installierten Server nicht, Telefone und Leitungen konnten sich nicht anmelden. Betroffen waren nur neue Installationen vom 29. Dezember, das ist behoben.",
+   "en": "New installation: Kamailio did not start on a freshly installed server, so phones and lines could not register. Only new installations from 29 December were affected; this is fixed."
   }
  ]
 }
