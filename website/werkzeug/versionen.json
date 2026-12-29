@@ -1,5 +1,5 @@
 {
- "stand": "391bf73a",
+ "stand": "901a6b3d",
  "einreichungen": [
   {
    "app": {
@@ -929,6 +929,10 @@
   {
    "de": "Besetztanzeige: Ein Anschluss, an dem weder ein Tischtelefon noch ein Softphone angemeldet ist, erscheint bei den Kollegen grau statt als frei. Das gilt auch für BLF-Tasten der Cisco-Telefone und für Cisco Jabber.",
    "en": "Busy lamp field: an extension with neither a desk phone nor a softphone registered is shown grey in the colleagues list instead of free. The same applies to BLF keys on Cisco phones and to Cisco Jabber."
+  },
+  {
+   "de": "Drei Stufen von Benutzern: Benutzer verwalten ihre eigene Seite, Verwalter die ganze Anlage außer Updates (Update, Zurück, Sicherung einspielen, automatische Updates), Administratoren auch die. Verwalter bestimmt man im Tab Benutzer oder über eine Gruppe im Active Directory bzw. in Pocket ID.",
+   "en": "Three levels of users: users manage their own page, managers the whole system except updates (update, roll back, restore a backup, automatic updates), administrators those too. Managers are chosen in the Users tab or through a group in Active Directory or Pocket ID."
   }
  ]
 }
