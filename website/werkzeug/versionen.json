@@ -1,5 +1,5 @@
 {
- "stand": "d660c760",
+ "stand": "0bd27bf5",
  "einreichungen": [
   {
    "app": {
@@ -949,6 +949,18 @@
   {
    "de": "Bei zwei Servern kommt die Mail zu einer Sicherheitslücke nur noch einmal, vom aktiven Server.",
    "en": "With two servers, the email about a security vulnerability is now sent only once, by the active server."
+  },
+  {
+   "de": "Einrichtung: Wer im Assistenten gleich das Zertifikat ausstellt, speichert damit auch Domain und Name des Servers. Vorher blieb die IP-Adresse als SIP-Domain stehen, auch auf dem zweiten Server.",
+   "en": "Setup: issuing the certificate in the assistant now also saves the domain and the server name. Previously the IP address stayed in place as the SIP domain, on the second server too."
+  },
+  {
+   "de": "Neuinstallation: HTTPS funktioniert auf jedem neuen Server gleich nach dem Ausstellen des Zertifikats, bisher teils erst nach einem Neustart. Zwei Server verbinden sich dadurch sofort über HTTPS.",
+   "en": "New installation: HTTPS now works on every new server as soon as the certificate is issued; until now it sometimes needed a restart first. Two servers therefore connect over HTTPS straight away."
+  },
+  {
+   "de": "Zwei Server: Das Zertifikat des zweiten Servers enthält auch die gemeinsame Domain, wenn es über den DNS-Anbieter geprüft wird. Redundanz sowie Dienste und Updates nennen die Server mit Namen, und der Hinweis auf den aktiven Server verschwindet von selbst.",
+   "en": "Two servers: the second server's certificate also includes the shared domain when it is validated through the DNS provider. The Redundancy and Services and updates tabs show the servers by name, and the notice about the active server disappears by itself."
   }
  ]
 }
