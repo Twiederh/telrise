@@ -1,5 +1,5 @@
 {
- "stand": "a93077b0",
+ "stand": "5060989c",
  "einreichungen": [
   {
    "app": {
@@ -270,6 +270,10 @@
       {
        "de": "Bei zwei Servern kommt die Mail zu einer Sicherheitslücke nur noch einmal, vom aktiven Server.",
        "en": "With two servers, the email about a security vulnerability is now sent only once, by the active server."
+      },
+      {
+       "de": "Module, die am Hauptserver nachträglich ein- oder ausgeschaltet werden, übernimmt der zweite Server jetzt zügig nacheinander statt eines je Minute. Der Tab Redundanz zeigt, welche noch ausstehen.",
+       "en": "Modules switched on or off later on the main server are now taken over by the second server one straight after the other instead of one per minute. The Redundancy tab shows which ones are still pending."
       }
      ]
     },
