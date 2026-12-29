@@ -35,5 +35,5 @@ make install ASTDATADIR=/usr/share/asterisk DESTDIR="$ZIEL" > /dev/null
 rm -rf "$ZIEL/var/run" "$ZIEL/usr/include" "$ZIEL/usr/share/man"
 strip --strip-unneeded "$ZIEL"/usr/sbin/asterisk "$ZIEL"/usr/lib/libasterisk*.so.* "$ZIEL"/usr/lib/asterisk/modules/*.so
 for m in $gewaehlt; do [ -f "$ZIEL/usr/lib/asterisk/modules/$m.so" ] || { echo "Modul $m fehlt im Ergebnis" >&2; exit 1; }; done
-"$ZIEL/usr/sbin/asterisk" -V | grep -qx "Asterisk ${VERSION}"
+LD_LIBRARY_PATH="$ZIEL/usr/lib" "$ZIEL/usr/sbin/asterisk" -V | grep -qx "Asterisk ${VERSION}"
 cd / && rm -rf "$B"
