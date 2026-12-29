@@ -22,7 +22,7 @@ app = telrise.create_app(anlage_asterisk.KeineCme())
 c = app.test_client()
 an, DB = app.config["ANLAGE"], app.config["XMPP"].db
 k = an.db.anlage()
-k.execute("INSERT INTO standort (name, art, proxy, wg_ip, token_hash) VALUES ('Rand', 'rand', 1, '10.99.0.9', ?)",
+k.execute("INSERT INTO standort (name, art, proxy, wg_ip, token_hash) VALUES ('Rand', 'rand', 1, '172.28.77.11', ?)",
           (hashlib.sha256(TOKEN.encode()).hexdigest(),))
 k.execute("INSERT INTO anschluss (nummer, name, standort) VALUES ('21', 'Anna', (SELECT MIN(id) FROM standort))")
 k.commit()

@@ -74,7 +74,9 @@ def pfad_pruefen(pfad, methode: str = "GET") -> str:
     p = unquote(teile.path)
     if teile.scheme or teile.netloc or not p.startswith("/api/") or re.search(r"[\\%\x00-\x1f]|//|/\.\.?(/|$)", p):
         raise McpFehler("Nur Pfade der Schnittstelle, z. B. /api/anlage.")
-    if GESPERRT.fullmatch(p.rstrip("/")) or methode != "GET" and NUR_LESEN.fullmatch(p.rstrip("/")):
+    # Aufrufe für den anderen Server der Redundanz (/api/dienste/partner/…) gelten wie dieselben am eigenen
+    q = re.sub(r"^/api/dienste/partner(?=/|$)", "/api/dienste", p.rstrip("/"), flags=re.I)
+    if any(GESPERRT.fullmatch(x) or methode != "GET" and NUR_LESEN.fullmatch(x) for x in {p.rstrip("/"), q}):
         raise McpFehler("Dieser Bereich ist über MCP gesperrt. Bitte in der Weboberfläche erledigen.")
     return quote(p, safe="/:@+,;=~*") + (f"?{teile.query}" if teile.query else "")
 

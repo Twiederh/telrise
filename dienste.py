@@ -16,6 +16,7 @@ from werkzeug.test import EnvironBuilder
 
 import agent
 import redundanz
+import sicherung_krypto
 import sprachen
 
 ZEITLIMIT = 5            # Sekunden je Aufruf; lange Aufträge (auch Update) antworten sofort mit einer Kennung
@@ -221,9 +222,10 @@ def register(app, url: str, token: str, nach_module=None, gemeinsam=None) -> Non
             with r:
                 while stueck := r.read(1 << 18):
                     yield stueck
-        return Response(teile(), mimetype="application/gzip", headers={
+        geheim = r.headers.get("X-Telrise-Verschluesselt") == "1"      # Agent: Kennwort für Sicherungen gesetzt
+        return Response(teile(), mimetype="application/octet-stream" if geheim else "application/gzip", headers={
             "Content-Length": r.headers.get("Content-Length", ""), "Cache-Control": "no-store",
-            "Content-Disposition": f'attachment; filename="telrise-{name}"'})
+            "Content-Disposition": f'attachment; filename="telrise-{name}{sicherung_krypto.ENDUNG if geheim else ""}"'})
 
     @app.put("/api/dienste/sicherungen")
     def dienste_sicherung_hochladen():

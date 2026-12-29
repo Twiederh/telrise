@@ -246,6 +246,7 @@ services:
       IMAGE_PREFIX: ${IMAGE_PREFIX:-}
       TELRISE_REPO: ${TELRISE_REPO:-}
       UPDATE_QUELLE: ${UPDATE_QUELLE:-}   # nur Tests: Ordner oder URL statt GitHub
+      UPDATE_SIGNATUR: ${UPDATE_SIGNATUR:-warnen}   # Signatur der Images: warnen | pflicht | aus
       TZ: Europe/Berlin
       # Variablen des Stacks: daraus startet der Dienst die neue Version
       RAND_HOST: ${RAND_HOST}

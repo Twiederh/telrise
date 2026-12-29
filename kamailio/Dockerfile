@@ -44,6 +44,16 @@ COPY push_update.py /usr/local/bin/push_update.py
 COPY --from=docker:27.5.1-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:27.5.1-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 RUN docker --version && docker compose version
+# cosign prüft vor einem Update die Signatur der Images (rand_update.py, push_update.py): feste Version, gegen die SHA-256 aus
+# cosign_checksums.txt des Releases geprüft
+ARG COSIGN_VERSION=v3.1.7
+ARG COSIGN_SHA256=51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
+RUN python3 -c "import hashlib, sys, urllib.request; \
+d = urllib.request.urlopen('https://github.com/sigstore/cosign/releases/download/' + sys.argv[1] + '/cosign-linux-amd64', timeout=120).read(); \
+h = hashlib.sha256(d).hexdigest(); \
+assert h == sys.argv[2], 'cosign: SHA-256 ' + h; \
+open('/usr/local/bin/cosign', 'wb').write(d)" "$COSIGN_VERSION" "$COSIGN_SHA256" \
+ && chmod 755 /usr/local/bin/cosign && cosign version
 RUN chmod +x /usr/local/bin/kamailio-entrypoint /usr/local/bin/wg.sh /usr/local/bin/f2b.sh /usr/local/bin/rtcp_sperre.sh
 
 ENTRYPOINT ["/usr/local/bin/kamailio-entrypoint"]

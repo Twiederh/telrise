@@ -404,6 +404,7 @@ services:
       # TELRISE_ZIEL statt GitHub, Registry über http, kürzere Wartezeit auf telrise nach einem Update.
       TELRISE_QUELLE: ${TELRISE_QUELLE:-${CME_QUELLE:-}}
       AGENT_REGISTRY_HTTP: ${AGENT_REGISTRY_HTTP:-}
+      UPDATE_SIGNATUR: ${UPDATE_SIGNATUR:-warnen}   # Signatur der Images: warnen | pflicht | aus
       AGENT_GESUND_WARTEN: ${AGENT_GESUND_WARTEN:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

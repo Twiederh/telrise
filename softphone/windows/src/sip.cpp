@@ -353,7 +353,8 @@ void Sip::AddAccount()
 	std::string codecs = s.codecList();
 	if (!codecs.empty())
 		aor += ";audio_codecs=" + codecs;
-	aor += ";mediaenc=srtp";   // Kamailio/rtpengine verschlüsseln die Strecke zu den Apps (nicht verpflichtend)
+	// Kamailio/rtpengine verschlüsseln die Strecke zu den Apps: über TLS verpflichtend (nur RTP/SAVP), sonst nicht
+	aor += tp == "tls" ? ";mediaenc=srtp-mand" : ";mediaenc=srtp";
 
 	// CME ordnet INVITEs dem Pool über den Gerätenamen im Contact zu (MOB<Nummer>)
 	std::string hdrParams = "+u.sip!devicename.ccm.cisco.com=\"" + s.mobilePoolName() +

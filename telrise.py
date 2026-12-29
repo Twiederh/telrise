@@ -936,8 +936,22 @@ def create_app(router, web_user: str = "", web_pass: str = "") -> Flask:
 
     @app.errorhandler(Exception)
     def on_error(e):
-        app.logger.exception("Fehler")
-        return jsonify(ok=False, error=f"{type(e).__name__}: {e}"), 500
+        from werkzeug.exceptions import HTTPException
+        if isinstance(e, HTTPException):         # 404, 405, 413 …: mit ihrem Code, nicht als 500
+            return jsonify(ok=False, error=e.description or e.name), e.code or 500
+        import secrets as _s
+        kennung = _s.token_hex(4)
+        app.logger.exception("Fehler %s", kennung)
+        # Einzelheiten (Pfade, Adressen, Meldungen der Anlage) nur für angemeldete Administratoren, sonst stehen sie
+        # allein im Protokoll: /client/, /hooks/ und Anfragen ohne Anmeldung bekommen nur die Kennung
+        text = f"Interner Fehler (Kennung {kennung}). Einzelheiten stehen im Protokoll."
+        try:
+            wer = app.config["AUTH"]["whoami"]()
+            if wer and wer.get("admin") and not request.path.startswith(("/client/", "/hooks/")):
+                text = f"{type(e).__name__}: {e}"
+        except Exception:  # noqa: BLE001 – die Fehlerseite darf nie selbst scheitern
+            pass
+        return jsonify(ok=False, error=text), 500
 
     def collect() -> dict:
         errors = []

@@ -46,6 +46,8 @@ import urllib.request
 import uuid
 import zlib
 from datetime import datetime, timedelta
+
+import sicherung_krypto
 from http import HTTPStatus
 from pathlib import Path
 from socketserver import ThreadingMixIn
@@ -523,6 +525,49 @@ def _registry_abfragen(host, pfad, name, tag):
         raise
 
 
+def signatur_art():
+    """UPDATE_SIGNATUR: warnen (Standard) = fehlende Signatur nur melden, eine falsche bricht ab; pflicht = ohne gültige
+    Signatur kein Update; aus = keine Prüfung"""
+    art = os.environ.get("UPDATE_SIGNATUR", "").strip().lower()
+    return art if art in ("warnen", "pflicht", "aus") else "warnen"
+
+
+def signatur_pruefen(bild):
+    """Signatur eines geholten Images (cosign, keyless, vom Workflow images.yml des Repos): ("ok" | "fehlt" |
+    "ungueltig" | "unklar" | "ohne", Text). Geprüft wird der Digest des Images, das Docker geholt hat, nicht noch einmal der Tag."""
+    if not shutil.which("cosign"):
+        return "unklar", "cosign ist in diesem Image nicht vorhanden"
+    if os.environ.get("AGENT_REGISTRY_HTTP") == "1":
+        return "unklar", "Registry ohne TLS (Test)"
+    ort = bild.rsplit(":", 1)[0]
+    rc, out = docker_ausfuehren(["image", "inspect", "--format", "{{json .RepoDigests}}", bild], timeout=60)
+    if rc != 0:
+        return "ohne", "Image nicht geholt (Modul aus)"
+    try:
+        liste = json.loads(out.strip().splitlines()[0])
+    except (ValueError, IndexError):
+        liste = []
+    ziel = next((d for d in liste or [] if isinstance(d, str) and d.startswith(ort + "@sha256:")), None)
+    if not ziel:
+        return "unklar", "Digest des Images nicht feststellbar"
+    wer = (r"(?i)^https://github\.com/" + re.escape(GITHUB_REPO) + r"/\.github/workflows/images\.yml@refs/heads/("
+           + "|".join(UPDATE_BRANCHES) + ")$")
+    try:
+        p = subprocess.run(["cosign", "verify", "--certificate-identity-regexp", wer,
+                            "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com", ziel],
+                           capture_output=True, text=True, timeout=180)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return "unklar", f"cosign nicht ausführbar ({type(e).__name__})"
+    if p.returncode == 0:
+        return "ok", ""
+    text = (p.stderr or p.stdout or "").strip()
+    if "no signatures found" in text:
+        return "fehlt", "keine Signatur"
+    if "no matching signatures" in text or "none of the expected identities matched" in text:
+        return "ungueltig", _ende(text, 200)
+    return "unklar", _ende(text, 200)
+
+
 def gesund_pruefen(url):
     try:
         with urllib.request.urlopen(url, timeout=4) as r:
@@ -560,6 +605,7 @@ class Agent:
         self.docker = docker
         self.github = github
         self.registry = registry
+        self.signatur = signatur_pruefen
         self.gesund = gesund or gesund_pruefen
         self.schlafen = schlafen
         self.env_datei = self.ziel / ".env"
@@ -1033,16 +1079,17 @@ class Agent:
 
     def _auftrag_sicherung_smb(self, a):
         """Geplante Sicherung: anlegen wie „Jetzt sichern“, dann auf die SMB-Freigabe kopieren"""
-        name = None
+        name = kopie = None
         try:
             name = self._sicherung_anlegen(a["id"])
             self._aendern(a["id"], sicherung=name)
-            self.wartung.hochladen(a["id"], name)
+            if self.wartung.hochladen(a["id"], name).endswith(sicherung_krypto.ENDUNG):
+                kopie = name + sicherung_krypto.ENDUNG
         except Exception as e:  # noqa: BLE001
             text = str(e) if isinstance(e, Fehler) else f"Kopie auf die Freigabe gescheitert: {type(e).__name__}: {e}"
             self.wartung.sicherung_fertig(a, name, None, fehler=text)
             raise Fehler(text)
-        self.wartung.sicherung_fertig(a, name, None)
+        self.wartung.sicherung_fertig(a, kopie or name, None)
 
     def _auftrag_einspielen(self, a):
         """Gewählte Sicherung einspielen. Vorher wird der jetzige Stand gesichert; „Zurück“ führt dorthin, und stirbt
@@ -1164,6 +1211,33 @@ class Agent:
         return (f"Interner Fehler: {e}. Sicherung {name} zurückgespielt, Version {alt_tag[:7]}"
                 + ("." if wieder else ", telrise meldet sich aber nicht."))
 
+    def _signaturen(self, aid, sha):
+        """Signaturen der geholten Images prüfen (UPDATE_SIGNATUR). Gibt den Grund zurück, wenn das Update nicht
+        weitergehen darf; Fehlendes und nicht Prüfbares steht sonst nur als Warnung im Auftrag."""
+        art = signatur_art()
+        if art == "aus":
+            return None
+        self._schritt(aid, "Signaturen prüfen")
+        prefix = env_lesen(self.env_datei).get("IMAGE_PREFIX") or STANDARD_PREFIX
+        offen = {}
+        for b in self._bilder():
+            try:
+                stand, text = self.signatur(f"{prefix}/{b}:{sha}")
+            except Exception as e:  # noqa: BLE001
+                stand, text = "unklar", f"{type(e).__name__}"
+            if stand == "ungueltig":
+                return f"Signatur von {b} ist ungültig ({text})"
+            if stand == "ohne":         # nicht geholt, wird also auch nicht gestartet
+                continue
+            if stand != "ok":
+                if art == "pflicht":
+                    return f"Signatur von {b} nicht geprüft ({text})"
+                offen.setdefault(text, []).append(b)
+        for text, namen in offen.items():
+            print(f"Warnung: Signatur nicht geprüft ({text}): {', '.join(namen)}", flush=True)
+            self._schritt(aid, f"Warnung: Signatur nicht geprüft ({text}): {', '.join(namen)}")
+        return None
+
     def _update_ausfuehren(self, aid, sha, alt_tag, name):
         self._schritt(aid, "Compose-Datei laden")
         try:
@@ -1193,6 +1267,13 @@ class Agent:
                 _atomar_schreiben(self.traefik_datei, alt_traefik)
             env_setzen(self.env_datei, {"IMAGE_TAG": alt_tag})
             raise Fehler(f"Laden der Images fehlgeschlagen, Version bleibt {alt_tag[:7]}: {_ende(out)}")
+        grund = self._signaturen(aid, sha)
+        if grund:
+            _atomar_schreiben(self.compose_datei, alt_compose)
+            if alt_traefik is not None:
+                _atomar_schreiben(self.traefik_datei, alt_traefik)
+            env_setzen(self.env_datei, {"IMAGE_TAG": alt_tag})
+            raise Fehler(f"{grund}, Version bleibt {alt_tag[:7]}")
         self._schritt(aid, "Dienste starten")
         self._gespraeche_beenden(DIENSTE)
         rc, out = self.docker(self.compose("up", "-d", *self._dienste_ohne_agent(env_lesen(self.env_datei))))
@@ -1396,6 +1477,7 @@ class Agent:
         if shutil.disk_usage(self.sicherungen).free < laenge + 512 * 1024 * 1024:
             raise Fehler("Zu wenig freier Platz auf dem Server")
         tmp = self.sicherungen / f".hochladen-{uuid.uuid4().hex}"
+        klar = tmp.with_name(tmp.name + "-klar")
         try:
             with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
                 while laenge:
@@ -1404,6 +1486,20 @@ class Agent:
                         raise Fehler("Übertragung abgebrochen")
                     f.write(stueck)
                     laenge -= len(stueck)
+            with open(tmp, "rb") as f:
+                verschluesselt = sicherung_krypto.ist_verschluesselt(f.read(len(sicherung_krypto.KENNUNG)))
+            if verschluesselt:                # Download oder Kopie von der Freigabe (.tar.gz.tse): erst öffnen
+                geheim = self.wartung.archiv_kennwort()
+                if not geheim:
+                    raise Fehler("Die Sicherung ist verschlüsselt. Bitte erst das Kennwort für Sicherungen eintragen.")
+                if shutil.disk_usage(self.sicherungen).free < tmp.stat().st_size + 512 * 1024 * 1024:
+                    raise Fehler("Zu wenig freier Platz auf dem Server")
+                try:
+                    sicherung_krypto.entschluesseln(tmp, klar, geheim)
+                except sicherung_krypto.Fehler as e:
+                    raise Fehler(f"{e} Wurde die Sicherung mit einem früheren Kennwort verschlüsselt, "
+                                 "dieses erst wieder eintragen.")
+                os.replace(klar, tmp)
             namen = set()
             try:
                 with tarfile.open(tmp, "r:gz") as t:
@@ -1431,6 +1527,7 @@ class Agent:
             return 201, {"name": name}
         finally:
             tmp.unlink(missing_ok=True)
+            klar.unlink(missing_ok=True)
 
     def _herunterladen(self, environ, start_response):
         """GET /sicherungen/<name> als Datei; None, wenn es keine solche Anfrage ist"""
@@ -1441,6 +1538,15 @@ class Agent:
         if not SICHERUNG_NAME.fullmatch(datei.name) or datei.parent != self.sicherungen or not datei.is_file():
             return None
         f = open(datei, "rb")
+        geheim = self.wartung.archiv_kennwort()
+        if geheim:                            # mit Kennwort für Sicherungen verlässt keine Datei den Server im Klartext
+            def teile():
+                with f:
+                    yield from sicherung_krypto.verschluesselt(f.read, geheim)
+            start_response("200 OK", [("Content-Type", "application/octet-stream"),
+                                      ("X-Telrise-Verschluesselt", "1"),
+                                      ("Content-Length", str(sicherung_krypto.laenge(os.fstat(f.fileno()).st_size)))])
+            return teile()
         start_response("200 OK", [("Content-Type", "application/gzip"),
                                   ("Content-Length", str(os.fstat(f.fileno()).st_size))])
         return FileWrapper(f, 1 << 18)
@@ -1579,7 +1685,7 @@ class Agent:
                     st = (self.sicherungen / n).stat()
                     liste.append({"name": n, "groesse": st.st_size,
                                   "zeit": datetime.fromtimestamp(st.st_mtime).astimezone().isoformat("T", "seconds")})
-                return 200, {"sicherungen": liste}
+                return 200, {"sicherungen": liste, "verschluesselt": bool(self.wartung.archiv_kennwort())}
             if pfad.startswith("/sicherungen/"):
                 name = pfad[len("/sicherungen/"):]
                 if name == "hochladen":

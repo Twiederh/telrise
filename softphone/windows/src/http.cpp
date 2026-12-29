@@ -142,6 +142,9 @@ HttpResult Send(const Settings &st, const std::string &url, const wchar_t *metho
 		return done(GetLastError());
 	WinHttpSetTimeouts(req, timeoutMs, timeoutMs, timeoutMs, timeoutMs);
 	std::wstring hdr = W("Authorization: Bearer " + st.appToken + "\r\nAccept: application/json\r\n");
+	// bindet das Gerät in telrise an diese App: das SIP-Kennwort bekommt sonst niemand
+	if (GeheimnisGueltig(st.geraeteGeheimnis))
+		hdr += W("X-Telrise-Geheim: " + st.geraeteGeheimnis + "\r\n");
 	if (!body.empty())
 		hdr += L"Content-Type: application/json\r\n";
 	if (!WinHttpSendRequest(req, hdr.c_str(), (DWORD)-1L, (LPVOID)(body.empty() ? nullptr : body.data()),
@@ -198,7 +201,12 @@ HttpResult Request(const std::string &pathAndQuery, const wchar_t *method, const
 		r.error = T("telrise-Adresse oder App-Schlüssel fehlt");
 		return r;
 	}
-	std::string url = BaseURL(st) + pathAndQuery;
+	// telrise prüft bei jeder Anfrage, dass die Nummer zu diesem Gerät gehört: Gerätename immer mitschicken
+	std::string pq = pathAndQuery;
+	if (!st.deviceLabel.empty() && pq.rfind("/client/v1/", 0) == 0 && pq.find("?device=") == std::string::npos &&
+	    pq.find("&device=") == std::string::npos)
+		pq += (pq.find('?') == std::string::npos ? "?" : "&") + std::string("device=") + UrlEncode(st.deviceLabel);
+	std::string url = BaseURL(st) + pq;
 	std::string alt = GatewayURL(st, url);
 	std::string first = url, second = alt;
 	if (!alt.empty() && g_viaGateway)

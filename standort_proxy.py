@@ -130,6 +130,13 @@ def rand_oeffentlich(db, sid: int | None = None) -> str:
         return ""
 
 
+def rand_push(db) -> bool:
+    """Schalter „Push-Schlüssel an den Proxy geben“ (Dokument rand, push; ab Werk an): aus = der Abruf nennt dem Rand
+    weder APNs-/FCM- bzw. Zentralen-Schlüssel noch die Geräteschlüssel; im Notbetrieb weckt er dann keine Apps"""
+    doc = (db.get(DOK_RAND, {}) if db is not None else {}) or {}
+    return not (isinstance(doc, dict) and doc.get("push") is False)
+
+
 def rand_oeffentlich_setzen(db, sid: int, adresse: str, primaer: bool) -> None:
     """Erster Rand wie bisher in oeffentlich, ein zweiter in je (auch leer, sonst gälte die Adresse des ersten)"""
     doc = dict((db.get(DOK_RAND, {}) or {}))
@@ -400,8 +407,34 @@ def zu_token(conn, token: str) -> int | None:
     return gefunden
 
 
-def daten(standort_id: int, d, db=None, datadir=None, ersatz_aktiv=frozenset()) -> dict:
+NUR_TUNNEL = "Abruf nur durch den Tunnel."
+
+
+def nur_tunnel(conn, standort_id: int) -> bool:
+    """Rand-Proxy und „Zentrale verbindet“ (Adresse des Proxys gesetzt): Der Proxy ruft durch den Tunnel ab, sein Token
+    gilt deshalb nirgends sonst. Standorte ohne Adresse (T2) rufen über https://<SIP_GW_NAME> ab."""
+    z = conn.execute("SELECT art, proxy_adresse FROM standort WHERE id = ?", (standort_id,)).fetchone()
+    return z is None or z["art"] == "rand" or bool(z["proxy_adresse"])
+
+
+def aus_tunnel(conn, standort_id: int, environ) -> bool:
+    """Kam die Anfrage am Tunnelport an (Merkmal der Hülle TunnelWeg), und zwar von der Tunneladresse genau dieses
+    Standorts? wg leitet nur per DNAT weiter, die Quelle bleibt also die Adresse des Proxys im Tunnel; der Tunnelport
+    ist aber auch am Host (127.0.0.1) und mit älterem Docker aus dem LAN erreichbar, dort gilt das Token nicht."""
+    if environ.get(TUNNEL_MERKMAL) is not True:
+        return False
+    z = conn.execute("SELECT wg_ip FROM standort WHERE id = ?", (standort_id,)).fetchone()
+    return bool(z and z["wg_ip"]) and environ.get("REMOTE_ADDR") == z["wg_ip"]
+
+
+def abruf_erlaubt(conn, standort_id: int, environ) -> bool:
+    """Darf dieser Standort auf diesem Weg mit seinem Token abrufen?"""
+    return not nur_tunnel(conn, standort_id) or aus_tunnel(conn, standort_id, environ)
+
+
+def daten(standort_id: int, d, db=None, datadir=None, ersatz_aktiv=frozenset(), tunnel: bool = False) -> dict:
     """Antwort des Abrufs. d = Anlagendaten mit Klartext-Kennwörtern (AsteriskAnlage.daten(klartext=True)).
+    tunnel: Die Anfrage kam durch den Tunnel von diesem Standort (aus_tunnel); nur dann gibt es den Abschnitt rand.
     Beim Rand-Proxy (art rand) dazu der Abschnitt rand (rand_block; braucht db und datadir). ersatz_aktiv: Leitungen,
     die die Zentrale gerade selbst hält (ErsatzZentrale.gemeldet); der Rand meldet sie dann nicht an."""
     ort = next((s for s in d.standorte if s["id"] == standort_id), None)
@@ -436,7 +469,10 @@ def daten(standort_id: int, d, db=None, datadir=None, ersatz_aktiv=frozenset()) 
     aus = {"notruf": notruf, "absender": absender, "sip_domain": os.environ.get("SIP_DOMAIN", "").strip(),
            "image_tag": os.environ.get("IMAGE_TAG", "").strip()}
     if ort.get("art") == "rand":
-        aus["rand"] = rand_block(ort, d, db, datadir, ersatz_aktiv)
+        # TLS-Schlüssel, HA1 der Apps, Push-Schlüssel, Zugänge der Leitungen: nie außerhalb des Tunnels (die Route lehnt
+        # vorher ab; ohne tunnel bleibt nur, was standort_status braucht)
+        if tunnel is True:
+            aus["rand"] = rand_block(ort, d, db, datadir, ersatz_aktiv)
     else:
         aus["notbetrieb"] = standort_notbetrieb(ort, d, _token_hash(db, standort_id))
     return aus
@@ -641,7 +677,10 @@ def rand_block(ort: dict, d, db, datadir, ersatz_aktiv=frozenset()) -> dict:
     push = None
     datadir = Path(datadir) if datadir is not None else None
     import einrichtung
-    if datadir is not None and einrichtung.apns_da(datadir):
+    mit_push = rand_push(db)
+    if not mit_push:
+        pass
+    elif datadir is not None and einrichtung.apns_da(datadir):
         try:
             meta = json.loads((datadir / "apns" / "apns.json").read_text())
         except (OSError, ValueError):
@@ -652,7 +691,8 @@ def rand_block(ort: dict, d, db, datadir, ersatz_aktiv=frozenset()) -> dict:
         import push_zentrale
         if (sl := push_zentrale.schluessel(db)) and push_zentrale.url():
             push = {"zentrale_url": push_zentrale.url(), "schluessel": sl}
-    schluessel = {str(m["instanz"]): str(m["push_key"]) for m in apps.values() if m.get("instanz") and m.get("push_key")}
+    schluessel = {str(m["instanz"]): str(m["push_key"]) for m in apps.values()
+                  if mit_push and m.get("instanz") and m.get("push_key")}
     tls = None
     if datadir is not None:
         cert, key = _lesen(datadir / "tls" / "cert.pem"), _lesen(datadir / "tls" / "key.pem")
@@ -1025,11 +1065,16 @@ def register(app, an) -> None:
 
     @app.put("/api/anlage/standort/<int:sid>/update")
     def rand_update_schalten(sid):
-        """Automatisches Update des Rand-Proxys: {"auto": bool} oder {"jetzt": true}. Wirkt mit dem nächsten Abruf (60 s)"""
+        """Automatisches Update des Rand-Proxys: {"auto": bool} oder {"jetzt": true}; dazu {"push": bool} (Push-Schlüssel
+        an den Proxy geben, gilt für alle Rand-Proxys). Wirkt mit dem nächsten Abruf (60 s)"""
         if sid not in rand_ids(an.db.anlage()):
             return jsonify(ok=False, error="Diesen Proxy gibt es nicht."), 404
         b = request.get_json(silent=True)
         b = b if isinstance(b, dict) else {}
+        if isinstance(b.get("push"), bool):
+            with an.lock:
+                an.db.put(DOK_RAND, {**dict(an.db.get(DOK_RAND, {}) or {}), "push": b["push"]})
+            return jsonify(ok=True, push=b["push"])
         s = rand_update(an.db)
         if isinstance(b.get("auto"), bool):
             s["auto"] = b["auto"]
@@ -1087,13 +1132,19 @@ def register(app, an) -> None:
         if sid is None:
             sperre.fehlschlag(ip, _uhr())
             return jsonify(ok=False, error="Token fehlt oder ist falsch."), 401
+        # Rand-Proxy und „Zentrale verbindet“: Token nur durch den Tunnel und nur von der Tunneladresse des Standorts
+        durch_tunnel = aus_tunnel(c, sid, request.environ)
+        if nur_tunnel(c, sid) and not durch_tunnel:
+            sperre.fehlschlag(ip, _uhr())
+            print(f"Standort-Proxy: Abruf für Standort {sid} nicht durch den Tunnel, abgelehnt ({ip})", flush=True)
+            return jsonify(ok=False, error=NUR_TUNNEL), 403
         c.execute("UPDATE standort SET zuletzt = ? WHERE id = ?", (_jetzt(), sid))
         # Rand-Proxy: Zustand seiner Anmeldungen beim Anbieter und des Notbetriebs (fehlt bei älteren Fassungen)
         meldung_merken(sid, request.args.get("leitungen"), request.args.get("notbetrieb"), time.time())
         update_merken(sid, request.args.get("version"), request.args.get("update"), time.time())
         ersatz = getattr(an, "ersatz", None)
         aus = daten(sid, an.daten(klartext=True), db=an.db, datadir=datadir,
-                    ersatz_aktiv=ersatz.gemeldet() if ersatz else frozenset())
+                    ersatz_aktiv=ersatz.gemeldet() if ersatz else frozenset(), tunnel=durch_tunnel)
         if "rand" in aus and getattr(an, "redundanz", None):
             aus["rand"]["zeuge"] = an.redundanz.zeuge_block()
         if isinstance(aus.get("rand"), dict) and (x := app.config.get("XMPP")) and x.an():

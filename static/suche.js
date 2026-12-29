@@ -89,6 +89,7 @@
     ["Dienste und Updates", "dienste-card", "aktualisieren version neue container neustart zurück"],
     ["Sicherung anlegen und einspielen", "dienste-card", "backup restore wiederherstellen herunterladen", "Sicherungen"],
     ["Automatische Sicherung und Updates", "wartung-card", "backup smb freigabe nas zeitplan nachts"],
+    ["Kennwort für Sicherungen", "wartung-card", "backup verschlüsseln verschlüsselung passwort tse download freigabe", "Sicherung auf eine SMB-Freigabe"],
   ];
   // gleichbedeutende Wörter: Wer eines tippt, findet auch die anderen
   const GLEICH = [["kennwort", "passwort", "password", "pin"], ["admin", "verwalter", "administrator"], ["umleitung", "weiterleitung"],

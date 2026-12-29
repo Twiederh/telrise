@@ -12,7 +12,7 @@ for t in "$@"; do
     t=$(basename "$t" .py)
     # jede Datei im eigenen Container: gemeinsame Ordner unter /tmp beeinflussen sich sonst
     if out=$(docker run --rm --network none -v "$PWD:/app:ro" \
-            -e PYTHONPATH=/app -e TELRISE_DEMO=true -e PYTHONDONTWRITEBYTECODE=1 \
+            -e PYTHONPATH=/app -e TELRISE_DEMO=true -e PYTHONDONTWRITEBYTECODE=1 -e TELRISE_GERAETEPRUEFUNG=protokoll \
             "$IMG" python "tests/$t.py" 2>&1); then
         echo "ok      $t"
     else

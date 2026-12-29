@@ -31,7 +31,7 @@ ru.HAUPT = "telrise-push-zentrale"
 ru.IMAGES = ("telrise-push-relay", "telrise-kamailio")
 ru.VARIABLEN = ("IMAGE_PREFIX", "PUSH_HOST", "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_GRUPPE",
                 "RELAY_LIMIT_MINUTE", "RELAY_TOKEN_TAGE", "RELAY_PROXY_NETZE", "F2B", "F2B_IGNOREIP", "F2B_WEB_MAXRETRY",
-                "F2B_WEB_FINDTIME", "F2B_WEB_BANTIME", "UPDATE_ZEIT", "TELRISE_REPO", "UPDATE_QUELLE")
+                "F2B_WEB_FINDTIME", "F2B_WEB_BANTIME", "UPDATE_ZEIT", "TELRISE_REPO", "UPDATE_QUELLE", "UPDATE_SIGNATUR")
 
 WUNSCH = Path(os.environ.get("UPDATE_WUNSCH", "/wunsch/update.json"))
 STAND = Path(os.environ.get("UPDATE_STAND", "/stand/update.json"))

@@ -1,6 +1,8 @@
 """Zeitgesteuerte Wartung im Dienste-Agent: Sicherung auf eine SMB-Freigabe und automatische Updates, jeweils in
 einem Zeitfenster an gewählten Wochentagen. Einstellungen und Stand in <ziel>/agent/wartung.json (0600, nur root;
-enthält das Kennwort der Freigabe, das nie in einer Antwort steht).
+enthält das Kennwort der Freigabe und das Kennwort für Sicherungen, die nie in einer Antwort stehen).
+Mit dem „Kennwort für Sicherungen“ (archiv_kennwort) gehen Kopien auf die Freigabe und Downloads verschlüsselt hinaus
+(sicherung_krypto.py, Endung .tar.gz.tse); die örtlichen Sicherungen für „Zurück“ bleiben, wie sie sind (0600, root).
 Maßgeblich ist das Dokument „wartung“ in der Datenbank von telrise (wartung_gemeinsam.py), bei zwei Servern für beide.
 
 Ablauf je Minute (Thread im Agent):
@@ -19,16 +21,19 @@ import time
 import traceback
 from datetime import datetime, timedelta
 
+import sicherung_krypto
+
 ZEIT = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 TAGE = range(7)                                     # 0 = Montag
 STANDARD = {
     "sicherung": {"an": False, "tage": [0, 1, 2, 3, 4, 5, 6], "von": "02:00", "bis": "04:00",
-                  "ziel": "", "benutzer": "", "kennwort": "", "behalten": 14},
+                  "ziel": "", "benutzer": "", "kennwort": "", "behalten": 14, "archiv_kennwort": ""},
     "update": {"an": False, "tage": [1, 2, 3, 4], "von": "03:00", "bis": "05:00"},
 }
 WIEDERHOLEN = 900          # s nach einer gescheiterten Sicherung im selben Fenster
 TAKT = 60
 TEIL = ".teil"
+ARCHIV_MIN = 8             # Zeichen im Kennwort für Sicherungen
 VERSATZ_HAUPT = 1800       # s: bei zwei Servern aktualisiert erst der Zweitserver, der Hauptserver frühestens danach
 
 
@@ -73,6 +78,12 @@ def pruefen(neu: dict, alt: dict) -> dict:
                 raise ValueError("Neuer Server für die Sicherung: Bitte auch das Kennwort neu eingeben.")
             if e.get("kennwort_loeschen"):
                 s["kennwort"] = ""
+            if e.get("archiv_kennwort"):
+                s["archiv_kennwort"] = str(e["archiv_kennwort"])
+                if not ARCHIV_MIN <= len(s["archiv_kennwort"]) <= 200:
+                    raise ValueError("Kennwort für Sicherungen: 8 bis 200 Zeichen.")
+            if e.get("archiv_kennwort_loeschen"):
+                s["archiv_kennwort"] = ""
             try:
                 s["behalten"] = int(e.get("behalten", a["behalten"]))
             except (TypeError, ValueError):
@@ -144,6 +155,7 @@ class Wartung:
         e = self.einstellungen()
         s = dict(e["sicherung"])
         s["kennwort_gesetzt"] = bool(s.pop("kennwort", ""))
+        s["archiv_kennwort_gesetzt"] = bool(s.pop("archiv_kennwort", ""))
         return {"sicherung": s, "update": e["update"], "stand": self.laden().get("stand", {}),
                 "jetzt": self.jetzt().isoformat("T", "seconds")}
 
@@ -158,6 +170,10 @@ class Wartung:
         if anders:
             self._versuch.clear()
         return self.fuer_oberflaeche()
+
+    def archiv_kennwort(self) -> str:
+        """Kennwort für Sicherungen; leer = Kopien und Downloads unverschlüsselt"""
+        return self.einstellungen()["sicherung"].get("archiv_kennwort") or ""
 
     # -- SMB -------------------------------------------------------------------------------------------------
 
@@ -215,19 +231,25 @@ class Wartung:
     def hochladen(self, aid, name):
         s = self.einstellungen()["sicherung"]
         smb, pfad = self._verbinden(s)
-        ziel = f"{pfad}\\{self.praefix()}{name}"
-        self.ag._schritt(aid, f"Kopie auf {s['ziel']}")
+        geheim = s.get("archiv_kennwort") or ""
+        ziel = f"{pfad}\\{self.praefix()}{name}" + (sicherung_krypto.ENDUNG if geheim else "")
+        self.ag._schritt(aid, f"Kopie auf {s['ziel']}" + (", verschlüsselt" if geheim else ", unverschlüsselt"))
         quelle = self.ag.sicherungen / name
         with open(quelle, "rb") as q, smb.open_file(ziel + TEIL, mode="wb") as z:
-            while stueck := q.read(1 << 20):
-                z.write(stueck)
+            if geheim:
+                for stueck in sicherung_krypto.verschluesselt(q.read, geheim):
+                    z.write(stueck)
+            else:
+                while stueck := q.read(1 << 20):
+                    z.write(stueck)
         try:
             smb.remove(ziel)
         except Exception:  # noqa: BLE001 – gibt es meist nicht
             pass
         smb.rename(ziel + TEIL, ziel)
         self._alte_umbenennen(aid, smb, pfad)
-        alte = sorted(n for n in smb.listdir(pfad) if n.startswith(self.praefix()) and n.endswith(".tar.gz"))
+        alte = sorted(n for n in smb.listdir(pfad) if n.startswith(self.praefix())
+                      and n.endswith((".tar.gz", ".tar.gz" + sicherung_krypto.ENDUNG)))
         for n in alte[:-s["behalten"]]:
             try:
                 smb.remove(f"{pfad}\\{n}")

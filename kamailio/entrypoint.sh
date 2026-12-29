@@ -485,6 +485,11 @@ LEITUNG_PORT="${LEITUNG_PORT:-5080}"
 LEITUNGEN_DATEI="${LEITUNGEN_FILE:-/data/push/leitungen}"
 # Der andere Server bei Redundanz ("<ip> <schlüssel>", 0600, htable partner): Anrufe klingeln auch an seinen Geräten
 PARTNER_DATEI="${PARTNER_FILE:-/data/push/partner}"
+# Geheimnis für JSON-RPC (schreibt telrise, standort_status.rpc_geheim): ohne die Datei (älteres telrise) gilt wie
+# früher nur die Quelle; erscheint oder ändert sie sich, startet Kamailio einmal neu
+RPC_GEHEIM_DATEI="${RPC_GEHEIM_FILE:-/data/push/rpc-geheim}"
+rpc_geheim() { tr -dc 'A-Za-z0-9_-' < "$RPC_GEHEIM_DATEI" 2>/dev/null | head -c 80; }
+RPC_GEHEIM=$(rpc_geheim || true)
 # Leitungen vor der CME (nur ANLAGE=cme, telrise Tab Leitungen): Anbieter auf HOST_IP:LEITUNG_PORT (UDP/TCP), zur CME
 # über den SIP-Trunk HOST_IP:TRUNK_PORT (UDP, nur von CME_IP). trunk = htable tk, trunk-uacreg = Anmeldungen und
 # Kennwörter (0600). Ein nur, wenn eine Leitung eingetragen ist und die öffentliche Adresse bekannt ist.
@@ -685,7 +690,9 @@ sed -e "s|\${HOST_IP}|${HOST_IP}|g" -e "s|\${HOST_IP_RE}|${HOST_IP_RE}|g" -e "s|
     -e "s|\${EXT_UDP_PORT}|${EXT_UDP_PORT}|g" -e "s|\${EXT_ADV_UDP}|${EXT_ADV_UDP}|g" -e "s|\${CONF_PORT}|${CONF_PORT}|g" -e "s|\${ASTERISK_SIP}|${ASTERISK_SIP}|g" \
     -e "s|\${WG_IP}|${WG_IP}|g" -e "s|\${WG_NETZ_RE}|${WG_NETZ_RE}|g" -e "s|\${LEITUNG_PORT}|${LEITUNG_PORT}|g" \
     -e "s|\${TEL_TLS_PORT}|${TEL_TLS_PORT}|g" -e "s|\${TRACE_ZIEL}|${TRACE_ZIEL}|g" -e "s|\${TRUNK_PORT}|${TRUNK_PORT}|g" -e "s|\${TRUNK_PUB}|${TRUNK_PUB:-invalid}|g" \
-    -e "s|\${MERKMAL}|${MERKMAL}|g" "$VORLAGE" > /run/kamailio/kamailio.cfg
+    -e "s|\${MERKMAL}|${MERKMAL}|g" -e "s|\${RPC_GEHEIM}|${RPC_GEHEIM:-invalid}|g" "$VORLAGE" > /run/kamailio/kamailio.cfg
+chmod 600 /run/kamailio/kamailio.cfg
+[ -n "$RPC_GEHEIM" ] && sed -i '1a #!define WITH_RPC_GEHEIM' /run/kamailio/kamailio.cfg
 # Zugang von außen einschalten (Präprozessor: #!ifdef WITH_EXT)
 [ "$EXT" = 1 ] && sed -i '1a #!define WITH_EXT' /run/kamailio/kamailio.cfg
 [ "$ANLAGE" = asterisk ] && sed -i '1a #!define WITH_ASTERISK' /run/kamailio/kamailio.cfg
@@ -922,6 +929,14 @@ while kill -0 $KPID 2>/dev/null; do
       kamcmd -s unix:/run/kamailio/kamailio_ctl uac.reg_reload >/dev/null 2>&1 || true
       echo "kamailio: Anmeldungen der Leitungen aktualisiert"
     fi
+  fi
+  if [ "$(rpc_geheim || true)" != "$RPC_GEHEIM" ]; then
+    echo "kamailio: Geheimnis für JSON-RPC ist da oder geändert - Neustart"
+    db_dump
+    kill -TERM $KPID 2>/dev/null || true
+    wait $KPID || true
+    [ "$F2B_ON" = 1 ] && fail2ban-client stop >/dev/null 2>&1 || true
+    exit 1
   fi
   # Erste Leitung eingetragen, alle weg oder neue öffentliche Adresse: neu starten (Docker), Ports und Contact neu
   if [ "$ANLAGE" = cme ]; then

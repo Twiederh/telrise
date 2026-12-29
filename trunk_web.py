@@ -29,7 +29,8 @@ def _rpc(url: str, methode: str):
     """JSON-RPC an Kamailio (nur Docker-Netz bzw. HOST_IP); None bei Fehler"""
     body = json.dumps({"jsonrpc": "2.0", "method": methode, "id": 1}).encode()
     try:
-        req = urllib.request.Request(url, body, {"Content-Type": "application/json"})
+        import standort_status
+        req = urllib.request.Request(url, body, standort_status.rpc_kopf())
         with urllib.request.urlopen(req, timeout=3) as r:
             j = json.loads(r.read(5_000_000))
     except (OSError, ValueError):

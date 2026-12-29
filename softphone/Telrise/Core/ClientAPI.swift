@@ -15,7 +15,15 @@ enum ClientAPI {
             var ausweich: [String]?
         }
         /// Redundanz: [Hauptserver, Zweitserver]; domain = SIP-Domain dieses Servers, web = telrise dort
-        struct Server: Codable, Equatable, Sendable { var host: String; var port: Int; var domain: String; var web: String }
+        struct Server: Codable, Equatable, Sendable {
+            var host: String; var port: Int; var domain: String; var web: String
+            /// Anmeldung über TLS möglich: name = Name im Zertifikat, tls_port (fehlt bei älterem telrise: TCP wie bisher)
+            var tls: Bool?; var name: String?; var tls_port: Int?
+            var mitTLS: Bool { tls == true && !(name ?? "").isEmpty }
+            /// Ziel der SIP-Anmeldung: mit TLS der Name aus dem Zertifikat, sonst die Adresse im eigenen Netz
+            var sipHost: String { mitTLS ? name ?? host : host }
+            var sipPort: Int { mitTLS ? tls_port ?? 5061 : port }
+        }
         struct LocalPush: Decodable { var host: String; var port: Int; var secret: String; var ssids: [String] }
         /// erlaubt: vom Administrator (fehlt bei älteren Servern: erlaubt)
         struct Recording: Decodable { var available: Bool; var mode: String; var erlaubt: Bool? }
@@ -115,6 +123,10 @@ enum ClientAPI {
         if !base.lowercased().hasPrefix("http") { base = "https://" + base }
         while base.hasSuffix("/") { base.removeLast() }
         guard var comp = URLComponents(string: base + path) else { throw APIError.notConfigured }
+        // telrise prüft bei jeder Anfrage, dass die Nummer zu diesem Gerät gehört: Gerätename immer mitschicken
+        var query = query
+        let geraet = s.deviceLabel.trimmingCharacters(in: .whitespaces)
+        if query["device"] == nil, !geraet.isEmpty, path.hasPrefix("/client/v1/") { query["device"] = geraet }
         if !query.isEmpty { comp.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
         guard let url = comp.url else { throw APIError.notConfigured }
         var req = URLRequest(url: url)
@@ -212,8 +224,8 @@ enum ClientAPI {
     static func info(ext: String, device: String = "") async throws -> Info {
         var q = ["ext": ext]
         if !device.isEmpty { q["device"] = device; q["follow"] = "1" }   // Nummer in telrise geändert: übernehmen
+        q["tls"] = "1"   // über TLS zum Gateway (Kamailio), auch von unterwegs ohne VPN; der Mac ebenso
         #if os(iOS)
-        q["tls"] = "1"   // iPhone/iPad: über TLS zum Gateway (Kamailio), auch von unterwegs ohne VPN
         q["instance"] = SIPManager.sipInstanceUUID   // ordnet den Push-Schlüssel diesem Gerät zu (+sip.instance)
         #endif
         return try await load(try request("/client/v1/info", query: q), as: Info.self)

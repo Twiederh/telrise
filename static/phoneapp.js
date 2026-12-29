@@ -157,6 +157,10 @@ telephony-service
         <label><input type="checkbox" name="aufnahme" ${j.aufnahme ? "checked" : ""}> Benutzer dürfen in den Softphones aufnehmen</label>
         <div class="hint">Aus: Die Apps zeigen keinen Aufnahme-Knopf, eine laufende Aufnahme in der App endet. Die Aufzeichnung
           durch die Anlage (Tab Aufzeichnung) läuft unabhängig davon weiter. Änderungen gehen sofort an alle Apps.</div>
+        <label><input type="checkbox" name="geraetepruefung" ${j.geraetepruefung === "protokoll" ? "" : "checked"}> Apps streng an ihr Gerät binden</label>
+        <div class="hint">An: Jede App weist sich mit dem Geheimnis ihres Geräts aus und kommt nur an Voicemail, Aufnahmen und
+          Nachrichten der eigenen Nummer. Ältere Apps brauchen dafür ein Update und einen neuen QR-Code. Aus: wie früher, der
+          gemeinsame App-Schlüssel reicht, Verstöße stehen nur im Protokoll – nur für die Zeit, bis alle Apps aktualisiert sind.</div>
         <div class="kv"><span class="muted">Local-Push-Secret</span><span><span class="mono">${secretTxt(j.secret)}</span>
           <button class="small" type="button" data-act="renew" data-what="secret">Neu erzeugen</button></span></div>
         <div class="hint">Die Ports müssen zum Stack passen (<span class="mono">SIP_GW_PORT</span>, <span class="mono">RELAY_LOCALPUSH_PORT</span>).
@@ -349,7 +353,7 @@ telephony-service
     if (f.id === "f-pa-set") {
       j = await api("/api/phoneapp/settings", { method: "POST", body: JSON.stringify({
         gateway_host: f.gateway_host.value, gateway_port: f.gateway_port.value,
-        localpush_port: f.localpush_port.value, ssids: f.ssids.value, aufnahme: f.aufnahme.checked,
+        localpush_port: f.localpush_port.value, ssids: f.ssids.value, aufnahme: f.aufnahme.checked, geraetepruefung: f.geraetepruefung.checked ? "streng" : "protokoll",
         ...(f.sip_domains.disabled ? {} : { sip_domains: f.sip_domains.value }) }) });
     } else if (f.id === "f-pa-fcm") {
       const fd = new FormData(f);

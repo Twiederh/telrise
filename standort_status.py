@@ -68,12 +68,44 @@ def kamailio_ul_dump(url: str) -> object | None:
     """JSON-RPC ul.dump an Kamailio; jeder Fehler ergibt None (Geräte dann unbekannt)"""
     body = json.dumps({"jsonrpc": "2.0", "method": "ul.dump", "id": 1}).encode()
     try:
-        req = urllib.request.Request(url, body, {"Content-Type": "application/json"})
+        req = urllib.request.Request(url, body, rpc_kopf())
         with urllib.request.urlopen(req, timeout=3) as r:     # nur das Docker-Netz, keine Umleitung nötig
             j = json.loads(r.read(20_000_000))
     except (OSError, ValueError):
         return None
     return j.get("result") if isinstance(j, dict) and "error" not in j else None
+
+
+_RPC_GEHEIM: dict = {}
+
+
+def rpc_kopf() -> dict:
+    """Kopfzeilen für JSON-RPC an Kamailio: Geheimnis aus <PHONEAPP_DATA_DIR>/rpc-geheim (hier beim ersten Mal erzeugt,
+    Kamailio liest dieselbe Datei). Nicht schreibbar (Tests, Demo): ohne Geheimnis, Kamailio prüft dann nur die Quelle."""
+    import secrets
+    from pathlib import Path
+    p = Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push")) / "rpc-geheim"
+    if _RPC_GEHEIM.get("pfad") != str(p):
+        wert = ""
+        try:
+            wert = p.read_text().strip()
+        except OSError:
+            pass
+        if not wert:
+            try:
+                wert = secrets.token_urlsafe(32)
+                tmp = p.with_name(".rpc-geheim.neu")
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w") as f:
+                    f.write(wert + "\n")
+                tmp.replace(p)
+            except OSError:
+                wert = ""
+        _RPC_GEHEIM.update(pfad=str(p), wert=wert)
+    k = {"Content-Type": "application/json"}
+    if _RPC_GEHEIM.get("wert"):
+        k["X-Telrise-Rpc"] = _RPC_GEHEIM["wert"]
+    return k
 
 
 def rpc_url() -> str:
@@ -167,7 +199,8 @@ def zustand(an, datadir: Path, jetzt: float) -> list[dict]:
         u = standort_proxy.update_meldung(rand["id"])
         frisch = u if u and jetzt - u["zeit"] < ABRUF_GESUND else None
         zusatz["update"] = {**standort_proxy.rand_update(getattr(an, "db", None)), "zentrale": os.environ.get("IMAGE_TAG", "").strip(),
-                            "version": (frisch or {}).get("version"), "stand": (frisch or {}).get("stand")}
+                            "version": (frisch or {}).get("version"), "stand": (frisch or {}).get("stand"),
+                            "push": standort_proxy.rand_push(getattr(an, "db", None))}
         # WITH_EXT der Zentrale (SIP_PUBLIC_DOMAIN mit Zertifikat): ohne gehen Adressen über den Rand nicht (404)
         zusatz["adressen"] = bool(os.environ.get("SIP_PUBLIC_DOMAIN", "").strip()) and (datadir / "tls" / "cert.pem").is_file()
     return bewerten(d.standorte, wg_status(datadir, jetzt), geraete, notruf, jetzt, zusaetze)

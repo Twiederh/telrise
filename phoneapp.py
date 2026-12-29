@@ -214,7 +214,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         s = {"token": "", "gateway_host": os.environ.get("SIP_GW_NAME", "").strip() or host_ip,
              "gateway_port": int(os.environ.get("SIP_GW_PORT", "5062") or 5062),
              "localpush_port": int(os.environ.get("RELAY_LOCALPUSH_PORT", "5072") or 5072),
-             "ssids": "", "sip_domains": [], "aufnahme": True}
+             "ssids": "", "sip_domains": [], "aufnahme": True,
+             # Gerätebindung: "streng" (ab Werk) = jede Anfrage der Apps braucht das Geheimnis ihres Geräts und darf nur
+             # dessen Nummer nennen; "protokoll" = wie früher, Verstöße stehen nur im Protokoll (Übergang für ältere Apps)
+             "geraetepruefung": "streng"}
         s.update(db.get("telrise-phoneapp", {}))
         return s
 
@@ -498,9 +501,43 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     # Geheimnis mit (geheim_neu), es gilt ab seiner ersten Benutzung, bis dahin bleibt das alte.
     RE_GEHEIM = re.compile(r"[A-Za-z0-9_\-]{32,80}")
 
-    def geraet_pruefen(name: str) -> None:
+    def pruef_modus() -> str:
+        """streng | protokoll; TELRISE_GERAETEPRUEFUNG überschreibt die Einstellung (nur für Tests gedacht)"""
+        m = os.environ.get("TELRISE_GERAETEPRUEFUNG", "").strip() or settings().get("geraetepruefung", "streng")
+        return m if m in ("streng", "protokoll") else "streng"
+
+    _gemeldet: dict = {}
+
+    def verstoss(text: str) -> bool:
+        """Verstoß gegen die Gerätebindung: True = ablehnen (streng). Im Protokoll je Text höchstens einmal in 10 min."""
+        jetzt = time.time()
+        if jetzt - _gemeldet.get(text, 0) > 600:
+            if len(_gemeldet) > 500:
+                _gemeldet.clear()
+            _gemeldet[text] = jetzt
+            print(f"Softphone: Gerätebindung: {text}" + ("" if pruef_modus() == "streng" else " (nur protokolliert)"),
+                  flush=True)
+        return pruef_modus() == "streng"
+
+    def geheim_hash() -> str:
         wert = request.headers.get("X-Telrise-Geheim", "")
-        h = hashlib.sha256(wert.encode()).hexdigest() if RE_GEHEIM.fullmatch(wert) else ""
+        return hashlib.sha256(wert.encode()).hexdigest() if RE_GEHEIM.fullmatch(wert) else ""
+
+    def geraet_erkennen() -> tuple[str, dict] | None:
+        """Das App-Gerät, dessen Geheimnis die Anfrage trägt (auch das noch nicht benutzte aus einem neuen QR-Code)"""
+        h = geheim_hash()
+        if not h:
+            return None
+        for k, v in mobiles().items():
+            if v.get("art") == "telefon":
+                continue
+            for feld in ("geheim", "geheim_neu"):
+                if v.get(feld) and secrets.compare_digest(h, v[feld]):
+                    return k, v
+        return None
+
+    def geraet_pruefen(name: str) -> None:
+        h = geheim_hash()
         with lock:
             m = mobiles()
             key = next((k for k in m if k.lower() == name.lower()), None)
@@ -510,9 +547,12 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             alt, neu = v.get("geheim", ""), v.get("geheim_neu", "")
             if h and alt and secrets.compare_digest(h, alt):
                 return
-            if h and (not alt or (neu and secrets.compare_digest(h, neu))):
+            # Binden: mit dem Geheimnis aus dem QR-Code; ein Gerät ganz ohne Geheimnis (vor der Gerätebindung angelegt)
+            # bindet der erste Abruf, der eins mitschickt. Streng: Wartet eins aus einem QR-Code, gilt nur dieses.
+            passt_neu = bool(h and neu and secrets.compare_digest(h, neu))
+            if passt_neu or (h and not alt and (not neu or pruef_modus() != "streng")):
                 v["geheim"] = h
-                if h == neu:
+                if passt_neu:
                     v.pop("geheim_neu", None)
                 try:
                     db.put("telrise-phoneapp-mobile", m)
@@ -523,6 +563,13 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             if alt:
                 raise AppError(f"{key} ist an eine andere App-Installation gebunden. Bitte in Telrise einen neuen "
                                "QR-Code für das Gerät erzeugen und mit der aktuellen App scannen.")
+            if not h:
+                if verstoss(f"{key} fragt ohne Geheimnis nach seinen Zugangsdaten"):
+                    raise AppError("Diese App ist zu alt für diese Anlage. Bitte die App aktualisieren und in Telrise "
+                                   "einen neuen QR-Code für das Gerät erzeugen.")
+            elif verstoss(f"{key} schickt nicht das Geheimnis aus seinem QR-Code"):
+                raise AppError(f"{key} wartet auf seinen QR-Code. Bitte in Telrise einen neuen QR-Code für das Gerät "
+                               "erzeugen und mit der App scannen.")
 
     def admin_pruefen(name: str) -> str:
         """Admin-Tab der App: nur ein freigeschaltetes Gerät, das sein eigenes Geheimnis mitschickt (der App-Schlüssel ist für
@@ -653,6 +700,7 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             token=s["token"], secret=lp_secret(), url=server_url(), bundle_id=bundle_id,
             gateway_host=s["gateway_host"], gateway_port=s["gateway_port"], localpush_port=s["localpush_port"],
             ssids=s.get("ssids", ""), sip_domains=s.get("sip_domains", []), aufnahme=s.get("aufnahme", True) is not False,
+            geraetepruefung=pruef_modus(),
             public_domain=os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(), cme_host=os.environ.get("CME_HOST", ""), prefix=DEVICE_PREFIX,
             exec_user=s.get("exec_user", "telrise"), exec_password=s.get("exec_password", ""), auth_url=auth_url())
 
@@ -747,6 +795,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 s["sip_domains"] = doms[:20]
             if isinstance(d.get("aufnahme"), bool):
                 s["aufnahme"] = d["aufnahme"]
+            if d.get("geraetepruefung") in ("streng", "protokoll"):
+                s["geraetepruefung"] = d["geraetepruefung"]
             save(s)
         write_sip_aliases()
         apps_abgleichen()
@@ -1220,10 +1270,42 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         # outlook/: Seite des Outlook-Add-ins, eigener Schlüssel je Benutzer (outlook_web.py), fax/: ebenso (fax_api.py), webinar/: Seite für Gäste, Code im Link (videokonferenz.py); kein App-Schlüssel
         if not request.path.startswith("/client/") or request.path.startswith(("/client/v1/standort/", "/client/v1/redundanz/", "/client/v1/outlook/", "/client/v1/fax/", "/client/v1/webinar/")):
             return None
+        # App-Schlüssel, Geheimnis und Kennwörter nie im Klartext über das Internet (wie /auth/local und der Abruf der
+        # Standorte): von öffentlichen Adressen nur über HTTPS, im eigenen Netz und durch den Tunnel auch über HTTP
+        import zugriff
+        from standort_proxy import TUNNEL_MERKMAL
+        if request.environ.get(TUNNEL_MERKMAL) is not True and request.scheme != "https" \
+                and zugriff.oeffentlich(request.remote_addr):
+            return jsonify(ok=False, error=zugriff.NUR_HTTPS), 403
         try:
             client_auth()
         except PermissionError:
             return jsonify(ok=False, error="App-Schlüssel fehlt oder ist falsch."), 401
+        return geraet_guard()
+
+    def geraet_guard():
+        """Der App-Schlüssel ist für alle Apps gleich. Wer er ist, zeigt eine App mit dem Geheimnis ihres Geräts
+        (X-Telrise-Geheim); Nummer (ext) und Gerät (device) der Anfrage müssen dazu passen. /client/v1/info prüft
+        selbst (dort wird ein Gerät gebunden, und follow=1 darf eine geänderte Nummer übernehmen)."""
+        nein = (jsonify(ok=False, error="Diese Anfrage passt nicht zum Gerät dieser App. Bitte die App aktualisieren "
+                                        "oder in Telrise einen neuen QR-Code für das Gerät erzeugen."), 403)
+        g = geraet_erkennen()
+        d = request.get_json(silent=True) if request.method in ("POST", "PUT", "DELETE") else None
+        d = d if isinstance(d, dict) else {}
+        geraete = {str(x).strip().lower() for x in (request.args.get("device"), d.get("device")) if x}
+        if g is None:
+            if request.path == "/client/v1/info":
+                return None
+            return nein if verstoss(f"Anfrage {request.path} ohne gültiges Geheimnis eines Geräts") else None
+        name, v = g
+        request.environ["telrise.geraet"] = name
+        if geraete - {name.lower()}:
+            return nein if verstoss(f"{name} nennt ein fremdes Gerät ({request.path})") else None
+        if request.path == "/client/v1/info":
+            return None
+        nummern = {tail(str(x)) for x in (request.args.get("ext"), d.get("ext")) if x}
+        if nummern - {tail(v.get("number", ""))}:
+            return nein if verstoss(f"{name} nennt eine fremde Nummer ({request.path})") else None
         return None
 
     def pool_device(ext: str, prefix: str = DEVICE_PREFIX, name: str = "") -> str:
@@ -1356,6 +1438,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             ext = mob["number"]
         if mob:
             geraet_pruefen(name)
+        elif verstoss(f"Zugangsdaten für {ext} ohne angelegtes Gerät verlangt"):
+            raise AppError("Dieses Gerät ist in Telrise nicht angelegt.")
         r = rec()
         # SIP-Domain der Apps: ein Name (Flexisip nimmt Anmeldungen mit fremder IP-Domain nicht an),
         # Flexisip leitet ihn per Route an CME_HOST weiter
@@ -1452,9 +1536,18 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             return {}
         # Steht als Gateway ein Name, bekommen die Apps auch beide Server als Namen, sonst als IP-Adressen
         namen = not re.fullmatch(r"[\d.]+", settings()["gateway_host"].strip())
+        # TLS auch für das zweite Konto (Apps, die tls=1 schicken und die Felder kennen): Port und Name des Zertifikats
+        # je Server, sobald er einen Namen hat; ältere Apps nehmen weiter host/port über TCP
+        tls_an = (os.environ.get("SIP_GW_TLS", "").strip() or ("1" if os.environ.get("SIP_PUBLIC_DOMAIN", "").strip() else "0")) == "1"
+        tls_port = int(os.environ.get("EXT_TLS_PORT", "5061") or 5061)
+
+        def tls(x: dict) -> dict:
+            if request.args.get("tls") == "1" and tls_an and x.get("gw"):
+                return {"tls": True, "name": x["gw"], "tls_port": tls_port}
+            return {"tls": False}
         return {"server": [{"host": namen and x.get("gw") or x["host"], "port": x["port"], "domain": x["domain"],
                             "web": x["public_url"] if namen and str(x.get("public_url", "")).startswith("https://")
-                            else x["web"]} for x in server]}
+                            else x["web"], **tls(x)} for x in server]}
 
     def rand_namen() -> list[str]:
         """Gekoppelte Rand-Proxys mit Namen: Darüber melden sich die Apps an, wenn das Gateway selbst nicht antwortet. Der
