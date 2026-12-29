@@ -76,6 +76,7 @@ services:
       SIP_PUBLIC_DOMAIN: anlage.test
       SIP_GW_NAME: sip.anlage.test
       TLS_CERT_DIR: /tls
+      SIP_TLS_PRUEFEN: "0"             # Gegenstelle der Abläufe D mit selbst ausgestelltem Zertifikat
       STANDORTE: "1"                   # Standorte (WITH_STANDORTE) in allen Abläufen
       TRACE_ZIEL: ${HOST_IP}:9060      # SIP-Trace (Abläufe T): telrise liegt hier im selben Netzwerkraum, nicht auf .11
   anlage-rtpengine:

@@ -85,7 +85,7 @@ class Abgleich:
         while True:
             try:
                 self.takt()
-            except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, RuntimeError) as e:
+            except Exception as e:  # noqa: BLE001 – der Faden läuft weiter
                 self.zustand = "fehler"
                 self._melden(type(e).__name__)       # ohne Text: Er könnte aus einer Nachricht stammen
             time.sleep(TAKT)

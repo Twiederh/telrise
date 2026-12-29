@@ -14,6 +14,7 @@ services:
   wg:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-standort-wg
+    security_opt: [no-new-privileges:true]
     entrypoint: ["/usr/local/bin/wg.sh", "standort"]
     network_mode: host
     cap_add: [NET_ADMIN]
@@ -30,6 +31,7 @@ services:
   kamailio:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-standort-kamailio
+    security_opt: [no-new-privileges:true]
     network_mode: host
     restart: unless-stopped
     cpu_shares: 2048
@@ -48,6 +50,9 @@ services:
   rtpengine:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-standort-rtpengine
+    # Userspace (--table=-1), Ports über 1024; ./wg gehört root und ist nur lesbar eingehängt: root ohne Capabilities
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     network_mode: host
     restart: unless-stopped
     cpu_shares: 4096
@@ -67,6 +72,7 @@ services:
   cisco:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-standort-cisco
+    security_opt: [no-new-privileges:true]
     command: ["python3", "cisco_spiegel.py"]
     user: "0"
     network_mode: host

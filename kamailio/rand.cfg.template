@@ -103,6 +103,11 @@ loadmodule "tls.so"
 modparam("tls", "config", "/run/kamailio/tls.cfg")
 # Für TLS gilt nicht tcp_connection_lifetime, sondern dieser Wert (ab Werk 600 s ohne Verkehr)
 modparam("tls", "connection_timeout", 86400)
+#!ifdef WITH_TLS_PRUEFEN
+# Anrufe an Adressen draußen (ZU_ADRESSE): TLS-Profil "draussen" aus tls.cfg mit Prüfung des Zertifikats
+# (entrypoint.sh: SIP_TLS_PRUEFEN), gewählt über $xavp(tls=>server_id)
+modparam("tls", "xavp_cfg", "tls")
+#!endif
 #!endif
 
 modparam("ctl", "binrpc", "unix:/run/kamailio/kamailio_ctl")
@@ -1054,6 +1059,12 @@ route[ZU_ADRESSE] {
 	}
 	$ru = "sip:" + $(var(zu){re.subst,/^sips?://}{s.tolower}) + ";transport=tls";
 	$du = $null;
+#!ifdef WITH_TLS_PRUEFEN
+	# Zertifikat der Gegenstelle prüfen (Profil "draussen" in tls.cfg), SNI = gewählte Domain; den Namen im Zertifikat
+	# vergleicht das tls-Modul nicht
+	$xavp(tls=>server_name) = $rd;
+	$xavp(tls[0]=>server_id) = "draussen";
+#!endif
 	route(NACH_DRAUSSEN);
 	if ($var(draussen) == 0) {
 		sl_send_reply("403", "Ziel nicht erlaubt");

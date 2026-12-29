@@ -81,6 +81,12 @@ def test_htable():
     (d / "al2").write_text("version:1\n@m ausser\n")
     p2h.aliases(d / "al2", d)
     check("@m:0:0:ausser:0\n" in (d / "sip_alias").read_text(), "@m ausser")
+    # Wahlberechtigung „Nur intern“: @i <nummer>, nur Ziffern; eine Adresse "i" bleibt davon unberührt
+    (d / "al3").write_text("version:1\nanna 21 Anna\n@i 22\n@i 2x\n@i\ni 23\n")
+    p2h.aliases(d / "al3", d)
+    tab = (d / "sip_alias").read_text()
+    check("@i=22:0:0:1:0\n" in tab and "@i=2x" not in tab and "@i=21" not in tab, "@i nur mit Ziffern")
+    check("\ni:0:0:23:0\n" in tab and "anna:0:0:21:0\n" in tab, "Adressen neben @i")
 
 
 def test_falsche_typen():

@@ -19,7 +19,14 @@
     const s = Math.max(0, Math.round(Date.now() / 1000 - t));
     return s < 90 ? `vor ${s} s` : s < 5400 ? `vor ${Math.round(s / 60)} min` : new Date(t * 1000).toLocaleString("de-DE");
   };
-  const secretTxt = (v) => reveal ? esc(v) : (v ? "•".repeat(12) : '<span class="muted">–</span>');
+  // Klartext (App-Schlüssel, Local-Push-Secret, Passwort der Steuerung) liefert der Server nur auf Anforderung
+  let klar = null;
+  const klarHolen = async () => {
+    const g = await api("/api/phoneapp/geheimnisse", { method: "POST", body: "{}" });
+    if (!g.ok) throw new Error(g.error || "Fehler");
+    return g;
+  };
+  const secretTxt = (v, feld) => reveal && klar ? esc(klar[feld] || "") : (v ? "•".repeat(12) : '<span class="muted">–</span>');
 
   async function load() {
     const [j, d, mob, sl] = await Promise.all([api("/api/phoneapp"), api("/api/phoneapp/devices"), api("/api/phoneapp/mobiles"),
@@ -112,9 +119,9 @@
         Von Hand: iPhone/iPad <b>Einstellungen → Apps → Telrise Softphone</b>. Mac: Menüleiste → <b>Einstellungen</b>.
         Mehr braucht die App nicht – den Rest (Gateway, ${ohneCme ? "" : "CME, "}Local Push, Voicemail-Nummer) holt sie sich hier ab.</div>
       <div class="kv"><span class="muted">telrise-Adresse</span><span class="mono">${esc(j.url)}</span></div>
-      <div class="kv"><span class="muted">App-Schlüssel</span><span><span class="mono">${secretTxt(j.token)}</span>
+      <div class="kv"><span class="muted">App-Schlüssel</span><span><span class="mono">${secretTxt(j.token, "token")}</span>
         <button class="small" data-act="reveal">${reveal ? "Verbergen" : "Anzeigen"}</button>
-        <button class="small" data-act="copy" data-v="${esc(j.token)}">Kopieren</button>
+        <button class="small" data-act="copy" data-geheim="token">Kopieren</button>
         <button class="small" data-act="renew" data-what="token">Neu erzeugen</button></span></div>
       <div class="kv"><span class="muted">Nebenstelle</span><span>${ohneCme ? "Nummer des Anschlusses" : "Rufnummer der ersten Leitung des Telefons"}</span></div>
 
@@ -130,8 +137,8 @@
 telephony-service
  service phone webAccess 0</pre>
       <div class="kv"><span class="muted">Benutzer</span><span class="mono">${esc(j.exec_user)}</span></div>
-      <div class="kv"><span class="muted">Passwort</span><span><span class="mono">${secretTxt(j.exec_password)}</span>
-        <button class="small" data-act="copy" data-v="${esc(j.exec_password)}">Kopieren</button>
+      <div class="kv"><span class="muted">Passwort</span><span><span class="mono">${secretTxt(j.exec_password, "exec_password")}</span>
+        <button class="small" data-act="copy" data-geheim="exec_password">Kopieren</button>
         <button class="small" data-act="renew" data-what="exec">Neu erzeugen</button></span></div>`}
 
       <h3>Push-Gateway und Local Push</h3>
@@ -161,7 +168,7 @@ telephony-service
         <div class="hint">An: Jede App weist sich mit dem Geheimnis ihres Geräts aus und kommt nur an Voicemail, Aufnahmen und
           Nachrichten der eigenen Nummer. Ältere Apps brauchen dafür ein Update und einen neuen QR-Code. Aus: wie früher, der
           gemeinsame App-Schlüssel reicht, Verstöße stehen nur im Protokoll – nur für die Zeit, bis alle Apps aktualisiert sind.</div>
-        <div class="kv"><span class="muted">Local-Push-Secret</span><span><span class="mono">${secretTxt(j.secret)}</span>
+        <div class="kv"><span class="muted">Local-Push-Secret</span><span><span class="mono">${secretTxt(j.secret, "secret")}</span>
           <button class="small" type="button" data-act="renew" data-what="secret">Neu erzeugen</button></span></div>
         <div class="hint">Die Ports müssen zum Stack passen (<span class="mono">SIP_GW_PORT</span>, <span class="mono">RELAY_LOCALPUSH_PORT</span>).
           Nach einem neuen Secret melden sich die Apps beim nächsten Abruf der Einstellungen neu an.</div>
@@ -277,8 +284,18 @@ telephony-service
       return;
     }
     const act = b.dataset.act;
-    if (act === "reveal") { reveal = !reveal; return load(); }
-    if (act === "copy") { b.textContent = await kopieren(b.dataset.v) ? "Kopiert" : "Geht nicht"; return; }
+    if (act === "reveal") {
+      reveal = !reveal;
+      klar = null;
+      if (reveal) { try { klar = await klarHolen(); } catch (e) { reveal = false; alert(e.message); } }
+      return load();
+    }
+    if (act === "copy") {
+      let v = b.dataset.v;
+      if (b.dataset.geheim) { try { v = (await klarHolen())[b.dataset.geheim]; } catch { v = ""; } }
+      b.textContent = v && await kopieren(v) ? "Kopiert" : "Geht nicht";
+      return;
+    }
     if (act === "renew") {
       const what = { token: "einen neuen App-Schlüssel (alle Apps müssen ihn neu eintragen)",
                      secret: "ein neues Local-Push-Secret",
@@ -286,6 +303,7 @@ telephony-service
       if (!confirm(`Wirklich ${what} erzeugen?`)) return;
       await api("/api/phoneapp/renew", { method: "POST", body: JSON.stringify({ what: b.dataset.what }) });
       reveal = true;
+      try { klar = await klarHolen(); } catch { reveal = false; }
       return load();
     }
     if (act === "creds") {

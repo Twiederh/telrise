@@ -81,6 +81,8 @@ class AMI:
                 self._verbindung()
             except OSError as e:
                 self._melden(f"keine Verbindung zu Asterisk ({e})")
+            except Exception as e:  # noqa: BLE001 – der Lesefaden darf nicht sterben, sonst bleibt die Anlage ohne Ereignisse
+                self._melden(f"Fehler beim Lesen ({type(e).__name__}: {e})")
             time.sleep(self.pause)
 
     def _anmelden(self) -> None:

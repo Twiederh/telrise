@@ -462,6 +462,11 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
             lines.append(f"{a['local']} {a['nummer']} {a['name']}".rstrip())
             if a["domain"] != dom:
                 lines.append(f"@e {a['local']} {a['domain']}")
+        if ohne_cme:
+            # Wahlberechtigung „Nur intern“ (umleitung.py, Dokument wahlrechte): Anrufe an Adressen draußen gehen an
+            # Asterisk und damit an [recht] vorbei, Kamailio lehnt sie für diese Anschlüsse ab (route TO_EXT_OUT)
+            lines += [f"@i {nr}" for nr, stufe in sorted((db.get("wahlrechte", {}) or {}).items())
+                      if stufe == "intern" and str(nr).isdigit()]
         if ohne_cme and doms:
             # voicemail.<name>: ohne Klingeln ins Postfach (waehlplan.direkt_ins_postfach), auch zum Testen der Video-Voicemail
             from waehlplan import DIREKT_PREFIX
@@ -687,6 +692,20 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     def phoneapp_js():
         return send_file(BASE / "static" / "phoneapp.js", mimetype="text/javascript", max_age=0)
 
+    def maske(v: str) -> str:
+        """Geheimnis für die Anzeige: nur dass es gesetzt ist, bei langen Werten dazu die letzten 4 Zeichen"""
+        v = str(v or "")
+        return "" if not v else "••••••••" + (v[-4:] if len(v) >= 24 else "")
+
+    @app.post("/api/phoneapp/geheimnisse")
+    def admin_geheimnisse():
+        """App-Schlüssel, Local-Push-Secret und Kennwort der Tischtelefon-Steuerung im Klartext: nur auf ausdrücklichen
+        Wunsch (Knöpfe „Anzeigen“ und „Kopieren“), nie mit der Karte selbst und nie über MCP"""
+        s = ensure()
+        r = jsonify(ok=True, token=s["token"], secret=lp_secret(), exec_password=s.get("exec_password", ""))
+        r.headers["Cache-Control"] = "no-store"
+        return r
+
     @app.get("/api/phoneapp")
     def admin_status():
         s = ensure()
@@ -697,12 +716,13 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
         return jsonify(ok=True, zentrale=zentrale, relay=relay_status(), fcm=fm, apns={
             "configured": m["configured"], "key_id": m.get("key_id", ""), "team_id": m.get("team_id", "") or team_default,
             "env": m.get("env", "auto"), "uploaded": m.get("uploaded", "")},
-            token=s["token"], secret=lp_secret(), url=server_url(), bundle_id=bundle_id,
+            # token bleibt hier im Klartext (Tests und Testanlagen lesen ihn so); die übrigen nur über /geheimnisse
+            token=s["token"], secret=maske(lp_secret()), url=server_url(), bundle_id=bundle_id,
             gateway_host=s["gateway_host"], gateway_port=s["gateway_port"], localpush_port=s["localpush_port"],
             ssids=s.get("ssids", ""), sip_domains=s.get("sip_domains", []), aufnahme=s.get("aufnahme", True) is not False,
             geraetepruefung=pruef_modus(),
             public_domain=os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower(), cme_host=os.environ.get("CME_HOST", ""), prefix=DEVICE_PREFIX,
-            exec_user=s.get("exec_user", "telrise"), exec_password=s.get("exec_password", ""), auth_url=auth_url())
+            exec_user=s.get("exec_user", "telrise"), exec_password=maske(s.get("exec_password", "")), auth_url=auth_url())
 
     @app.post("/api/phoneapp/apns")
     def admin_apns():
@@ -1931,6 +1951,13 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
     app.config["PRAESENZ"].beobachter.append(praesenz_geaendert)
     chat_web.register(app, db, cfgdir, data, notify_event, queue_push, mobiles, signed_off, demo, queue_fcm)
 
+    # Wartende Long-Polls: Jeder hält bis zu 25 s einen der 128 waitress-Threads (telrise.WAITRESS_THREADS). Insgesamt
+    # höchstens drei Viertel davon und je Nummer 6, sonst ließe sich die Oberfläche mit offenen Abfragen lahmlegen.
+    # Wer darüber liegt, bekommt sofort eine leere Antwort (die Apps warten dann 2 s und fragen neu).
+    warten_max, warten_je_nummer = 96, 6
+    wartende: dict[str, int] = {}
+    wartende_sperre = threading.Lock()
+
     @app.get("/client/v1/events")
     def client_events():
         """Long-Poll: neue Ereignisse der Nebenstelle seit `since`; wartet bis zu `wait` s (max. 25).
@@ -1952,8 +1979,19 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                 return jsonify(ok=True, events=[], last=event_seq[0], praesenz=pz.stand)
             found = mine()
             if not found and wait:
-                events_cv.wait_for(lambda: bool(mine()) or (pstand is not None and pz.stand != pstand), timeout=wait)
-                found = mine()
+                with wartende_sperre:
+                    frei = sum(wartende.values()) < warten_max and wartende.get(ext, 0) < warten_je_nummer
+                    if frei:
+                        wartende[ext] = wartende.get(ext, 0) + 1
+                if frei:
+                    try:
+                        events_cv.wait_for(lambda: bool(mine()) or (pstand is not None and pz.stand != pstand), timeout=wait)
+                    finally:
+                        with wartende_sperre:
+                            wartende[ext] -= 1
+                            if wartende[ext] <= 0:
+                                del wartende[ext]
+                    found = mine()
             return jsonify(ok=True, events=[{k: v for k, v in e.items() if k != "ext"} for e in found],
                            last=max([since, event_seq[0]]), praesenz=pz.stand)
 

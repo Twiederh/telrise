@@ -8,6 +8,7 @@ Kamailio liest beide alle 20 s. Die Adressen der Anbieter löst telrise beim Spe
 
 from __future__ import annotations
 
+import nebenlauf
 import json
 import os
 import socket
@@ -206,15 +207,15 @@ def register(app, cfgdir: Path, data_dir: Path, rpc_url: str, hintergrund: bool 
                 d = doc()
                 st["adressen"] = adressen(d)
                 dateien(d, st["adressen"])
-        except OSError as e:
-            print(f"Leitungen: Dateien nicht geschrieben ({e})", flush=True)
+        except Exception as e:  # noqa: BLE001 – auch „database is locked“: der Faden läuft weiter
+            nebenlauf.melden("Leitungen: Dateien nicht geschrieben", e)
         while True:
             time.sleep(AUFLOESEN_S)
             try:
                 if neu_aufloesen():
                     print("Leitungen: Adressen der Anbieter oder öffentliche Adresse geändert", flush=True)
-            except OSError as e:
-                print(f"Leitungen: Dateien nicht geschrieben ({e})", flush=True)
+            except Exception as e:  # noqa: BLE001
+                nebenlauf.melden("Leitungen: Dateien nicht geschrieben", e)
 
     if hintergrund:
         threading.Thread(target=schleife, daemon=True, name="trunk-aufloesen").start()

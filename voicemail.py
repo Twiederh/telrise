@@ -677,3 +677,7 @@ def register(app, router, apply, demo: bool) -> None:
     # Tab Einrichtung: Statusseite mit Einrichtungs-Assistent (nach phoneapp/acme, nutzt deren app.config)
     import setupstatus
     setupstatus.register(app, router, apply, demo, cfgdir)
+
+    # Lesen, Ändern und Schreiben der Einstellungen nacheinander: Sonst gewinnt der letzte Schreiber
+    import nebenlauf
+    nebenlauf.routen_sperren(app, threading.RLock(), "put_settings", "post_cme", "put_mailbox")

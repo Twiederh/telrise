@@ -797,6 +797,10 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
         except Exception:
             pass
 
+    # Lesen, Ändern und Schreiben der Einstellungen nacheinander: Sonst gewinnt der letzte Schreiber
+    import nebenlauf
+    nebenlauf.routen_sperren(app, threading.RLock(), "rec_put_settings", "rec_setup_router", "rec_remove_router", "rec_notice_tts", "rec_notice_upload", "rec_notice_delete")
+
 
 def telefonseiten(app, phone_numbers, active_calls, set_control, an) -> None:
     """Telefondienst: Aufnahme am Telefon ein-/ausschalten, mit und ohne CME. Ueber den Telefon-Port (/ipphone/...).
@@ -1027,6 +1031,10 @@ def register_anlage(app, demo: bool, ctx: dict) -> None:
     app.config["RECORDING"] = {"enabled": lambda: True, "list": ab.user_recordings, "may": ab.user_may,
                                "active": t.active, "set": t.set, "settings": settings,
                                "audio": ab.audio_path, "delete": ab.delete_rec}
+
+    # Lesen, Ändern und Schreiben der Einstellungen nacheinander: Sonst gewinnt der letzte Schreiber
+    import nebenlauf
+    nebenlauf.routen_sperren(app, threading.RLock(), "rec_put_settings", "rec_notice_tts", "rec_notice_delete")
 
 
 def demo_seed(recdir: Path) -> None:

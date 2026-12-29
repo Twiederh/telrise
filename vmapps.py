@@ -523,4 +523,8 @@ def register(app, router, apply, demo: bool, ctx: dict) -> dict:
     # Rufuebernahme, Berechtigungen (COR) und Konferenzraeume (features.py)
     import features
     features.register(app, router, apply, demo, ctx)
+    # Lesen, Ändern und Schreiben der Einstellungen nacheinander: Sonst gewinnt der letzte Schreiber
+    import nebenlauf
+    nebenlauf.routen_sperren(app, threading.RLock(), "add_fax", "edit_fax", "delete_fax", "add_ivr", "edit_ivr", "delete_ivr", "upload_greeting", "tts_greeting", "delete_greeting")
+
     return tools

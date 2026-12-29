@@ -612,7 +612,7 @@ check(an.ersatz.angemeldet() == {rl} and f"pjsip send register leitung-{rl}" in 
 check(f"outbound_proxy = sip:192.168.10.110:5064\;lr\;telrise-ln={rl}\n" in teil and "telrise-st=" not in teil
       and "type = registration" in teil and "transport = transport-leitung" in teil, "Ersatz: direkter Weg über Kamailio")
 import standort_proxy as SP
-dz = SP.daten(rid, an.daten(klartext=True), db=an.db, datadir=Path(d + "/push"), ersatz_aktiv=an.ersatz.gemeldet())
+dz = SP.daten(rid, an.daten(klartext=True), db=an.db, datadir=Path(d + "/push"), ersatz_aktiv=an.ersatz.gemeldet(), tunnel=True)
 check(next(x for x in dz["rand"]["leitungen"] if x["id"] == rl)["ersatz_aktiv"] is True, "Abruf: ersatz_aktiv = ja")
 # Neustart von telrise mitten im Ersatz: Stand aus rand-ersatz.json, Anmeldung schon im ersten schreiben()
 import json, stat as _stat

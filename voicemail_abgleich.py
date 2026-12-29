@@ -672,11 +672,14 @@ class Abgleich:
         return {"zustand": self.zustand, "offen": self.offen, "voll": self.voll, "zeit": self.zeit}
 
     def schleife(self) -> None:
-        self.laden()
+        geladen = False
         while True:
             try:
+                if not geladen:
+                    self.laden()
+                    geladen = True
                 self.takt()
-            except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, RuntimeError) as e:
+            except Exception as e:  # noqa: BLE001 – auch „database is locked“: der Faden läuft weiter
                 self.zustand = "fehler"
                 self._melden(f"{type(e).__name__}: {e}")
             time.sleep(TAKT)

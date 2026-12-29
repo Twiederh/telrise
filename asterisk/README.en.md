@@ -1,50 +1,55 @@
 [Deutsch](README.md) · **English**
 
-# telrise-voicemail – Asterisk as voicemail for Cisco CME
+# telrise-asterisk – the phone system's Asterisk behind Kamailio
 
-The container only accepts calls from the CME router: forwarded calls go to the mailbox of the forwarding number, calls to the
-voicemail number open the caller's own mailbox. Asterisk reports new messages to the router by SIP NOTIFY (unsolicited MWI),
-and the phones then show the lamp or envelope icon. The prompts are in German.
+This image is the switching core of the phone system: dial plan, trunks to the outside, voicemail, voice menus, conference
+rooms, queues, fax and recording. Devices do not register here but with Kamailio; for them Asterisk only knows the endpoint
+`kamailio` and reaches the devices via `HOST_IP:5064`. Everything is set up and used in telrise; nothing is changed here by
+hand.
 
-Everything is set up and used in the **Voicemail** tab of telrise.
+Asterisk 20.6 from Ubuntu 24.04. Only `res_aeap.so` is rebuilt with `aeap/res_aeap.patch`; if Ubuntu ships a different
+version, the build fails on purpose.
 
-## Variables in the Portainer stack
+## Environment
 
-| Variable | Example | Meaning |
-|---|---|---|
-| `VM_HOST_IP` | `192.168.20.20` | IP of the Docker host; the router sends the calls there |
-| `VM_AMI_SECRET` | (long, random) | Password for the connection telrise → Asterisk |
-| `CME_HOST` | `192.168.20.4` | already set; Asterisk accepts calls only from there |
+| Variable | Meaning |
+|---|---|
+| `HOST_IP` | Address of the server, used towards the outside in SIP and SDP. Required, otherwise the container waits |
+| `AMI_SECRET` | Password for the connection telrise → Asterisk (AMI). Required, otherwise the container waits |
+| `ARI_PASS` | Password of the ARI user `telrise` (AI receptionist); empty = no user |
+| `SPRACHE_URL` | Speech recognition service for voice menus (default `ws://sprache:9091`) |
+| `RTP_START`, `RTP_END` | Voice ports (default 40200–40379) |
+| `LOCAL_NET` | own network; the default is the container's Docker network |
+| `ASTERISK_NOFILE` | Limit for open files (default 65536) |
 
-**UDP 5060** and **UDP 10000–10049** must be free on the Docker host.
+With any value other than `ANLAGE=asterisk`, Asterisk does not start: operation in front of a Cisco CME no longer exists.
 
-## What telrise configures on the router
+## Ports
 
-```
-sip-ua
- mwi-server ipv4:<VM_HOST_IP> expires 3600 port 5060 transport udp unsolicited
-voice register global
- voicemail 8000
-dial-peer voice 8000 voip
- description Voicemail (Asterisk)
- destination-pattern 8000
- session protocol sipv2
- session target ipv4:<VM_HOST_IP>:5060
- dtmf-relay rtp-nte
- codec g711alaw
-voice register dn <n>          ! for each mailbox
- mwi
- call-forward b2bua noan 8000 timeout 20
- call-forward b2bua busy 8000
-```
-
-The router also needs `allow-connections sip to sip` under `voice service voip`.
+| Port | Purpose |
+|---|---|
+| UDP 5080 | SIP from and to Kamailio, only inside the Docker network |
+| UDP 40200–40379 | Voice (RTP), published on `HOST_IP` |
+| UDP 40380–40399 | Fax over T.38 (UDPTL), published on `HOST_IP` |
+| TCP 5038 | AMI for telrise, only inside the Docker network |
+| TCP 8088 | HTTP/ARI for telrise, only inside the Docker network |
 
 ## Files
 
-- `etc/*.conf` – templates, the start script fills in IPs and password
-- Volume `vm-config` (`/etc/asterisk/telrise`) – mailboxes etc., written by telrise
-- Volume `vm-spool` (`/var/spool/asterisk/voicemail`) – the messages (WAV)
+- `etc-anlage/*.conf` – templates (in the image under `/opt/telrise`). On every start `entrypoint.sh` fills in `HOST_IP`,
+  `AMI_SECRET`, `LOCAL_NET` and the voice ports and writes them to `/etc/asterisk`, plus `aeap.conf` and `ari.conf`. Asterisk
+  loads modules one by one (`modules.conf`, `autoload=no`).
+- `/etc/asterisk/telrise` (volume `config`) – what telrise writes: `extensions_anlage.conf`, `pjsip_anlage.conf`,
+  `confbridge_anlage.conf`, `extensions_confwait.conf`, `mailboxes.conf`, `queues.conf`, `musiconhold.conf`, announcements in
+  `sounds/`, music on hold in `moh/`. The start script creates missing files empty.
+- `/var/spool/asterisk/voicemail` (volume `spool`) – messages, faxes in `fax/`
+- `/var/lib/asterisk` (volume `asterisk`) – AstDB. On start only today's used minutes of the trunks are kept.
+- `/var/spool/asterisk/aufnahme` (volume `aufnahmen`) – recordings for the recorder; `aufnahme-fertig` reports the end of a
+  recording (see `recorder/README.en.md`)
+- `vm-mail.py`, `fax-mail.py` – emails for voicemail and fax, texts in `sprachen/`
+- `ansagen/` – voicemail announcements for each selectable voice
 
-Troubleshooting: `docker exec -it telrise-voicemail asterisk -rvvv`, then for example `pjsip set logger on` or
-`voicemail show users`.
+Asterisk runs with uid 10001 like telrise and the recorder. When stopping, the start script first hangs up all calls.
+
+Troubleshooting: `docker exec -it telrise-asterisk asterisk -rvvv`, then for example `pjsip set logger on`,
+`pjsip show registrations` or `voicemail show users`.

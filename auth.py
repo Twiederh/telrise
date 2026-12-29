@@ -22,7 +22,9 @@ Konfiguration ueber Umgebungsvariablen:
 
   TELRISE_PUBLIC_URL=https://telrise.example.de        Oeffentliche URL (fuer die Redirect-URI hinter Traefik)
   TELRISE_SECRET_KEY=...                           Schluessel fuer die Session-Cookies (sonst zufaellig)
-  TELRISE_SESSION_HOURS=12                         Wie lange eine Anmeldung gilt
+  TELRISE_SESSION_HOURS=12                         Wie lange eine Anmeldung höchstens gilt (ab der Anmeldung, nicht ab der letzten Anfrage)
+  TELRISE_SESSION_LEERLAUF=2                       Stunden ohne Anfrage, nach denen sie endet
+  TELRISE_OIDC_SESSION_HOURS=8                     dasselbe für Anmeldungen über OIDC/Pocket ID (die Rolle kommt nur bei der Anmeldung)
 """
 
 from __future__ import annotations
@@ -167,6 +169,80 @@ UEBER_TRAEFIK = "cme.ueber_traefik"
 UEBER_RAND = "cme.ueber_rand"
 # Aufruf der Schnittstelle durch ein Werkzeug des MCP-Servers (mcp_web.py setzt es nach Prüfung des Schlüssels)
 MCP = "telrise.mcp"
+
+
+# Die Oberfläche hat Skripte und Handler in den Seiten (index.html, anlage.html, login.html, onclick in anlage.js und
+# rand.js), deshalb 'unsafe-inline'. Bilder und Ton auch als data:/blob: (QR-Code, Hörproben, Aufnahmen). Der Tab Proxy lädt
+# die Stack-Datei der eigenen Version bei GitHub.
+SEITEN_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+              "img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; "
+              "connect-src 'self' https://raw.githubusercontent.com; worker-src 'self' blob:; object-src 'none'; "
+              "base-uri 'self'; frame-ancestors 'none'")
+SITZUNG_LEERLAUF = 2.0        # Stunden ohne Anfrage, dann endet die Sitzung (TELRISE_SESSION_LEERLAUF)
+SITZUNG_OIDC = 8.0            # Stunden: Anmeldung über OIDC/Pocket ID (TELRISE_OIDC_SESSION_HOURS); die Rolle stammt von dort
+WIDERRUF_DATEI = "sitzungen-widerrufen.json"
+BASIC_FEHLER, BASIC_FENSTER, BASIC_SPERRE = 10, 600, 900    # Basic-Auth: Fehlversuche je Adresse, in Sekunden, Sperre
+
+
+class _Widerruf:
+    """Abgemeldete Sitzungen (Kennung -> Ende ihrer Gültigkeit). Die Datei übersteht einen Neustart; ist sie nicht
+    schreibbar, gilt die Liste nur im Speicher."""
+
+    def __init__(self, datei: Path | None):
+        import threading
+        self.datei, self.sperre, self.liste = datei, threading.Lock(), {}
+        try:
+            roh = json.loads(datei.read_text(encoding="utf-8")) if datei else {}
+            self.liste = {str(k): float(v) for k, v in roh.items()} if isinstance(roh, dict) else {}
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def eintragen(self, sid: str, bis: float) -> None:
+        if not sid:
+            return
+        with self.sperre:
+            jetzt = time.time()
+            self.liste = {k: v for k, v in self.liste.items() if v > jetzt}
+            self.liste[sid] = bis
+            if self.datei:
+                try:
+                    tmp = self.datei.with_name(self.datei.name + ".neu")
+                    tmp.write_text(json.dumps(self.liste), encoding="utf-8")
+                    os.chmod(tmp, 0o600)
+                    os.replace(tmp, self.datei)
+                except OSError:
+                    pass
+
+    def drin(self, sid: str) -> bool:
+        return bool(sid) and sid in self.liste
+
+
+class _Bremse:
+    """Fehlversuche je Adresse im Speicher: nach BASIC_FEHLER in BASIC_FENSTER Sekunden BASIC_SPERRE Sekunden gesperrt"""
+
+    def __init__(self):
+        import threading
+        self.sperre, self.fehler, self.bis = threading.Lock(), {}, {}
+
+    def gesperrt(self, ip: str) -> int:
+        """Sekunden, die die Sperre noch dauert (0 = keine)"""
+        with self.sperre:
+            rest = self.bis.get(ip, 0) - time.time()
+            if rest <= 0:
+                self.bis.pop(ip, None)
+            return max(0, int(rest) + 1) if rest > 0 else 0
+
+    def fehlversuch(self, ip: str) -> None:
+        with self.sperre:
+            jetzt = time.time()
+            if len(self.fehler) > 5000:          # viele Adressen: Abgelaufenes wegräumen
+                self.fehler = {k: v for k, v in self.fehler.items() if v and jetzt - v[-1] < BASIC_FENSTER}
+            zeiten = [t for t in self.fehler.get(ip, []) if jetzt - t < BASIC_FENSTER] + [jetzt]
+            self.fehler[ip] = zeiten
+            if len(zeiten) >= BASIC_FEHLER:
+                self.bis[ip] = jetzt + BASIC_SPERRE
+                self.fehler.pop(ip, None)
+                print(f"Anmeldung: {BASIC_FEHLER} Fehlversuche von {ip}, {BASIC_SPERRE // 60} min gesperrt", flush=True)
 
 
 def _sitzung_https():
@@ -333,6 +409,25 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         einmal_dir = Path(einmal_dir)
         web_user = web_user or "admin"
 
+    @app.after_request
+    def schutz_kopfzeilen(antwort):
+        """Schutz-Kopfzeilen von telrise selbst (nicht nur von Traefik: http://HOST_IP:8080 und der CME-Stack gehen daran
+        vorbei). Als erste after_request-Funktion angemeldet, läuft sie zuletzt: Eine Antwort mit eigener CSP (Outlook-Seite,
+        Webinar, Anmeldeseite für Jabber) behält sie. Telefone (/ipphone/, /vmrest/) bekommen nichts davon."""
+        pfad = request.path
+        if pfad.startswith(("/ipphone/", "/vmrest/")):
+            return antwort
+        k = antwort.headers
+        k.setdefault("X-Content-Type-Options", "nosniff")
+        k.setdefault("Referrer-Policy", "same-origin")
+        eigene = k.get("Content-Security-Policy", "")
+        # nur Seiten (HTML, SVG): Dort laufen Skripte. PDF, Ton und Dateien zum Herunterladen bleiben, wie sie sind
+        if not eigene and antwort.mimetype in ("text/html", "image/svg+xml") and not pfad.startswith(("/client/", "/hooks/", "/mcp")):
+            k["Content-Security-Policy"] = SEITEN_CSP
+        if "frame-ancestors" not in eigene:
+            k.setdefault("X-Frame-Options", "DENY")
+        return antwort
+
     providers = load_providers()
     allowed_groups = {g.lower() for g in _split(os.environ.get("OIDC_ALLOWED_GROUPS", ""))}
     allowed_users = {u.lower() for u in _split(os.environ.get("OIDC_ALLOWED_USERS", ""))}
@@ -364,6 +459,36 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
     else:
         # Hinter Traefik: Schema und Host aus X-Forwarded-* uebernehmen
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
+
+    sitzung_s = float(os.environ.get("TELRISE_SESSION_HOURS", "12")) * 3600
+    leerlauf_s = float(os.environ.get("TELRISE_SESSION_LEERLAUF", "") or SITZUNG_LEERLAUF) * 3600
+    oidc_s = min(sitzung_s, float(os.environ.get("TELRISE_OIDC_SESSION_HOURS", "") or SITZUNG_OIDC) * 3600)
+    widerruf = _Widerruf((einmal_dir if einmal else Path(os.environ.get("VM_CONFIG_DIR", "/data/asterisk"))) / WIDERRUF_DATEI)
+    bremse = _Bremse()
+
+    def sitzung_dauer(u: dict) -> float:
+        """Absolutes Ende nach der Anmeldung: über OIDC kürzer, weil die Rolle (Gruppe) von dort nur bei der Anmeldung kommt"""
+        return oidc_s if "oidc" in u or (u.get("provider") != "lokal" and "ad" not in u) else sitzung_s
+
+    def sitzung_beginnen(u: dict) -> None:
+        jetzt = int(time.time())
+        session.clear()
+        session.permanent = True
+        session["user"] = {**u, "ts": jetzt, "zuletzt": jetzt, "sid": secrets.token_hex(8)}
+
+    def sitzung_gilt(u: dict) -> bool:
+        """Absolutes Ende, Leerlauf und Abmelden (Widerruf). Merkt die Benutzung höchstens einmal je Minute."""
+        jetzt = time.time()
+        try:
+            ts, zuletzt = float(u.get("ts") or 0), float(u.get("zuletzt") or jetzt)
+        except (TypeError, ValueError):
+            return False
+        if jetzt - ts > sitzung_dauer(u) or jetzt - zuletzt > leerlauf_s or widerruf.drin(str(u.get("sid") or "")):
+            return False
+        if jetzt - zuletzt > 60 or "zuletzt" not in u:
+            u["zuletzt"] = int(jetzt)
+            session.modified = True
+        return True
 
     oauth = None
     if providers:
@@ -417,6 +542,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         if m := request.environ.get(MCP):
             return {"name": f"MCP {m['name']}", "email": "", "provider": "mcp", "admin": True}
         u = session.get("user")
+        if u and not sitzung_gilt(u):
+            return None
         if u and von_aussen():
             # von einer öffentlichen Adresse gilt nur eine Sitzung, die dort mit zweitem Faktor entstand
             import zugriff
@@ -456,6 +583,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             u.pop("sub", None)
             u.pop("ad", None)
             u.pop("windows", None)
+            u.pop("sid", None)
+            u.pop("zuletzt", None)
             u["key"] = "" if u.get("provider") == "mcp" else (u.get("email") or u.get("name") or "").lower()
             return u
         if basic_ok():
@@ -489,8 +618,21 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         if einmal:
             return False
         a = request.authorization
-        return bool(web_user and a and secrets.compare_digest((a.username or "").encode(), web_user.encode())
-                    and secrets.compare_digest((a.password or "").encode(), web_pass.encode()))
+        if not web_user or not a or a.type != "basic":
+            return False
+        if "telrise.basic" in request.environ:           # je Anfrage nur einmal prüfen und zählen
+            return request.environ["telrise.basic"]
+        ip = client_ip(request)
+        ok = False
+        if bremse.gesperrt(ip):
+            request.environ["telrise.basic_gesperrt"] = bremse.gesperrt(ip) or 1
+        else:
+            ok = bool(secrets.compare_digest((a.username or "").encode(), web_user.encode())
+                      and secrets.compare_digest((a.password or "").encode(), web_pass.encode()))
+            if not ok:
+                bremse.fehlversuch(ip)
+        request.environ["telrise.basic"] = ok
+        return ok
 
     def is_allowed(info: dict) -> bool:
         if not allowed_groups and not allowed_users:
@@ -543,6 +685,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                     and not request.is_json and request.headers.get("X-Telrise-Request") != "1":
                 return jsonify(ok=False, error="Anfrage muss JSON sein"), 415
             return None
+        if rest := request.environ.get("telrise.basic_gesperrt"):
+            return jsonify(ok=False, error="Zu viele Fehlversuche. Bitte später erneut versuchen."), 429, {"Retry-After": str(rest)}
         if path.startswith("/api/"):
             return jsonify(ok=False, error="Nicht angemeldet", login="/login"), 401
         return redirect("/login?next=" + quote(request.full_path.rstrip("?")))
@@ -614,9 +758,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         if not u:
             pause()
             return jsonify(ok=False, error="Benutzername oder Passwort falsch"), 401
-        session.clear()
-        session.permanent = True
-        session["user"] = u
+        sitzung_beginnen(u)
         return jsonify(ok=True, next=safe_next(weiter), passwort_setzen=False)
 
     @app.post("/auth/local")
@@ -646,19 +788,13 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                         pause()
                     return jsonify(gen), status
             if ok:
-                session.clear()
-                session.permanent = True
-                session["user"] = {"name": web_user, "email": "", "provider": "lokal", "ts": int(time.time()),
-                                   "admin": True, "einmal": not eigener_hash(), "zwei": aussen,
-                                   "pw_gen": zugriff.pw_gen(einmal_dir)}
-                if aussen:
-                    session["user"]["totp_gen"] = gen
+                sitzung_beginnen({"name": web_user, "email": "", "provider": "lokal",
+                                  "admin": True, "einmal": not eigener_hash(), "zwei": aussen,
+                                  "pw_gen": zugriff.pw_gen(einmal_dir), **({"totp_gen": gen} if aussen else {})})
                 return jsonify(ok=True, next=safe_next(data.get("next")), passwort_setzen=not eigener_hash())
         elif web_user and secrets.compare_digest(_b(data.get("username")), _b(web_user)) \
                 and secrets.compare_digest(_b(data.get("password")), _b(web_pass)):
-            session.clear()
-            session.permanent = True
-            session["user"] = {"name": web_user, "email": "", "provider": "lokal", "ts": int(time.time()), "admin": True}
+            sitzung_beginnen({"name": web_user, "email": "", "provider": "lokal", "admin": True})
             return jsonify(ok=True, next=safe_next(data.get("next")))
         pause()   # Raten erschweren
         return jsonify(ok=False, error="Benutzername oder Passwort falsch"), 401
@@ -686,9 +822,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
                 print(f"Windows-Anmeldung gescheitert: {f}", flush=True)
                 return redirect("/login?error=" + quote("Die Windows-Anmeldung hat nicht geklappt. Bitte mit Benutzername und Passwort anmelden.")
                                 + "&next=" + quote(weiter))
-            session.clear()
-            session.permanent = True
-            session["user"] = u
+            sitzung_beginnen(u)
             return redirect(weiter)
 
         @app.post("/api/auth/passwort")
@@ -754,9 +888,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             if fehler:
                 return redirect("/login?error=" + quote(fehler))
             nxt = session.pop("next", "/")
-            session.clear()
-            session.permanent = True
-            session["user"] = user
+            sitzung_beginnen(user)
             return redirect(safe_next(nxt))
         if not oauth or not any(p["name"] == name for p in providers):
             return redirect("/login?error=" + quote("Unbekannter Anbieter"))
@@ -780,19 +912,22 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             return redirect("/login?error=" + quote(f"{who} hat keinen Zugriff auf diese Seite."))
 
         nxt = session.pop("next", "/")
-        session.clear()
-        session.permanent = True
-        session["user"] = {
+        sitzung_beginnen({
             "name": info.get("name") or info.get("preferred_username") or info.get("email") or info.get("sub"),
             "email": info.get("email", ""),
             "provider": next(p["label"] for p in providers if p["name"] == name),
-            "ts": int(time.time()),
             "admin": is_admin_info(info),
-        }
+        })
         return redirect(safe_next(nxt))
 
     @app.route("/logout", methods=["GET", "POST"])
     def logout():
+        u = session.get("user") or {}
+        if u.get("sid"):       # das Cookie allein zu löschen reicht nicht: eine Kopie davon gälte weiter
+            try:
+                widerruf.eintragen(str(u["sid"]), float(u.get("ts") or time.time()) + sitzung_dauer(u))
+            except (TypeError, ValueError):
+                pass
         session.clear()
         return redirect("/login?abgemeldet=1" if enabled else "/")     # dort dann keine Windows-Anmeldung von selbst
 

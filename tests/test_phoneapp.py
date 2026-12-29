@@ -29,7 +29,10 @@ print(json.dumps(i, indent=1))
 check(i["ok"] and i["device_name"] == "CSF21" and i["localpush"]["secret"], "Info für die App")
 check(c.get("/client/v1/info?ext=abc", headers=H).status_code == 400, "ungültige Nebenstelle")
 # Authentication URL der Tischtelefone
-pw = j["exec_password"]
+check(j["exec_password"].startswith("•") and j["secret"].startswith("•") and i["localpush"]["secret"] not in str(j), "Karte zeigt Geheimnisse nur verdeckt")
+g = c.post("/api/phoneapp/geheimnisse", json={}).get_json()
+check(g["ok"] and g["token"] == j["token"] and g["secret"] == i["localpush"]["secret"], "Klartext nur auf Anforderung")
+pw = g["exec_password"]
 check(j["exec_user"] == "telrise" and len(pw) == 15 and pw.isalnum(), "Steuerungs-Zugang erzeugt")
 check(i["deskphone"]["password"] == pw, "App bekommt den Steuerungs-Zugang")
 check(c.get(f"/ipphone/authenticate?UserID=telrise&Password={pw}&devicename=SEP001122334455").get_data(as_text=True) == "AUTHORIZED", "richtiges Passwort -> AUTHORIZED")

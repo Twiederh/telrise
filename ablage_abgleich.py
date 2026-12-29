@@ -366,7 +366,7 @@ class Abgleich:
                     self.laden()
                     geladen = True
                 self.takt()
-            except (OSError, ValueError, KeyError, TypeError, RuntimeError) as e:
+            except Exception as e:  # noqa: BLE001 – auch „database is locked“: der Faden läuft weiter
                 self.zustand = "fehler"
                 self._melden(f"{type(e).__name__}: {e}")
             time.sleep(TAKT)

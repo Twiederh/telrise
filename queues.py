@@ -505,3 +505,7 @@ def register(app, router, apply, demo: bool, ctx: dict) -> None:
         for suffix in (".wav", ".sln16"):
             (mohdir / mid / f"{fid}{suffix}").unlink(missing_ok=True)
         return jsonify(ok=True)
+
+    # Lesen, Ändern und Schreiben der Einstellungen nacheinander: Sonst gewinnt der letzte Schreiber
+    import nebenlauf
+    nebenlauf.routen_sperren(app, threading.RLock(), "q_add", "q_edit", "q_delete", "m_add", "m_edit", "m_delete", "m_upload", "m_retitle", "m_del_file")

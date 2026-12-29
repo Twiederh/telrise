@@ -68,7 +68,7 @@ check("MCP" not in benutzer and "mcp" not in benutzer, "kein Benutzer MCP gemerk
 
 for p in ("/api/mcp", "/api/auth/info", "/API/../api/mcp", "/api/anlage/../mcp", "/api/%6dcp", "/api/%256dcp", "/api//mcp", "/api/mcp/", "/api/zugriff",
           "/static/anlage.js", "http://x.example/api/anlage", "//x/api/anlage", "/api/cisco/konfig/SEP1.cnf.xml",
-          "/api/phoneapp/mobiles/LABa/zugang", "/api/dienste/sicherungen/x", "/api/anmeldung/oidc", "/api/anlage\\..\\mcp", "/client/v1/info"):
+          "/api/phoneapp/mobiles/LABa/zugang", "/api/phoneapp/geheimnisse", "/api/dienste/sicherungen/x", "/api/anmeldung/oidc", "/api/anlage\\..\\mcp", "/client/v1/info"):
     f, t = werkzeug("api_lesen", voll, pfad=p)
     check(f, f"{p} gesperrt: {t[:60]}")
 f, t = werkzeug("api_lesen", voll, pfad="/api/phoneapp")

@@ -28,6 +28,7 @@ services:
   wg:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-rand-wg
+    security_opt: [no-new-privileges:true]
     entrypoint: ["/usr/local/bin/wg.sh", "rand"]
     network_mode: host
     cap_add: [NET_ADMIN]
@@ -46,6 +47,7 @@ services:
   kamailio:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-rand-kamailio
+    security_opt: [no-new-privileges:true]
     network_mode: host
     restart: unless-stopped
     cap_add: [NET_ADMIN]                # fail2ban sperrt per nftables
@@ -67,6 +69,9 @@ services:
   rtpengine:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-rtpengine:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-rand-rtpengine
+    # Userspace (--table=-1), Ports über 1024; Volume wg gehört root und ist nur lesbar eingehängt: root ohne Capabilities
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     network_mode: host
     restart: unless-stopped
     cpu_shares: 4096

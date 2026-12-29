@@ -13,6 +13,8 @@ services:
   anlage-web:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}
     container_name: anlage-web
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]                        # uid 10001 (USER im Image), alle Ports über 1024
     restart: unless-stopped
     ports:
       - "${HOST_IP:?HOST_IP = LAN-Adresse des Docker-Hosts}:${WEB_PORT:-8080}:8080"
@@ -72,6 +74,12 @@ services:
     stop_grace_period: 20s   # Gespräche auflegen, Anmeldungen sichern
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-voicemail:${IMAGE_TAG:-latest}
     container_name: anlage-asterisk
+    # entrypoint.sh läuft als root: schreibt und chownt in den Volumes von uid 10001 (CHOWN, DAC_OVERRIDE, FOWNER, FSETID),
+    # startet Asterisk mit -U/-G asterisk (SETUID, SETGID) und beendet es beim Anhalten (KILL). `asterisk -rx` (Healthcheck)
+    # erreicht als root den Steuer-Socket von uid 10001 nur mit DAC_OVERRIDE.
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, FSETID, SETUID, SETGID, KILL]
     cpu_shares: 4096
     restart: unless-stopped
     ulimits:
@@ -106,6 +114,8 @@ services:
   sprache:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}
     container_name: anlage-sprache
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]                        # uid 10001, Port 9091
     command: ["python3", "sprache_dienst.py"]
     healthcheck:
       disable: true                        # der HEALTHCHECK des Images prüft telrise (Port 8080)
@@ -125,6 +135,8 @@ services:
     stop_grace_period: 20s   # Gespräche auflegen, Anmeldungen sichern
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-konferenz:${IMAGE_TAG:-latest}
     container_name: anlage-konferenz
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]                        # uid 10001, Ports 5060/8097/8098
     profiles: [videokonferenz]
     cpu_shares: 1024
     restart: unless-stopped
@@ -150,6 +162,8 @@ services:
   ki-agent:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}
     container_name: anlage-ki-agent
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]                        # uid 10001, Port 9092
     command: ["python3", "ki_agent.py"]
     healthcheck:
       disable: true                        # der HEALTHCHECK des Images prüft telrise (Port 8080)
@@ -166,6 +180,10 @@ services:
   anlage-recorder:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-recorder:${IMAGE_TAG:-latest}
     container_name: anlage-recorder
+    # startet als root nur für chown/chmod von /recordings (CHOWN, FOWNER) und wechselt mit setpriv auf uid 10001 (SETUID, SETGID)
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, SETUID, SETGID]
     cpu_shares: 4096                       # wie im CME-Stack
     restart: unless-stopped
     environment:
@@ -190,6 +208,7 @@ services:
     stop_grace_period: 20s   # Gespräche auflegen, Anmeldungen sichern
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:-latest}
     container_name: anlage-kamailio
+    security_opt: [no-new-privileges:true]   # Capabilities bleiben: root, fail2ban/nftables, liest Dateien von uid 10001
     cpu_shares: 2048
     network_mode: host
     cap_add: [NET_ADMIN, NET_RAW]
@@ -200,6 +219,10 @@ services:
       CME_IP: ${NETZ:-172.30.77}.10
       SIP_DOMAIN: ${SIP_DOMAIN:-anlage.local}
       KAMAILIO_LOG_LEVEL: ${KAMAILIO_LOG_LEVEL:-2}
+      # Zertifikate fremder Gegenstellen bei Anrufen an Adressen prüfen (0 = nicht) und Zähler der Anmeldung (0 = aus,
+      # falls ein Gerät damit nicht zurechtkommt)
+      SIP_TLS_PRUEFEN: ${SIP_TLS_PRUEFEN:-1}
+      SIP_NONCE_ZAEHLER: ${SIP_NONCE_ZAEHLER:-1}
       STANDORTE: ${STANDORTE:-}        # Standort-Proxys: TCP ${WG_NETZ}.1:5060 im Tunnel (Dienst wg)
       WG_NETZ: ${WG_NETZ:-10.99.0}
       TZ: Europe/Berlin
@@ -212,6 +235,9 @@ services:
   anlage-rtpengine:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-rtpengine:${IMAGE_TAG:-latest}
     container_name: anlage-rtpengine
+    # nur Weiterleitung im Userspace (--table=-1), Ports über 1024, kein Volume: root ohne Capabilities
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     cpu_shares: 4096
     network_mode: host
     restart: unless-stopped
@@ -225,6 +251,8 @@ services:
   anlage-relay:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-push-relay:${IMAGE_TAG:-latest}
     container_name: anlage-relay
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]                        # uid 10001, Port 8092 auf 127.0.0.1
     network_mode: host
     restart: unless-stopped
     environment:
@@ -240,6 +268,7 @@ services:
   wg:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:-latest}
     container_name: anlage-wg
+    security_opt: [no-new-privileges:true]   # Capabilities bleiben: root schreibt im Volume von uid 10001, WireGuard, nftables
     entrypoint: ["/usr/local/bin/wg.sh", "zentrale"]
     network_mode: host
     cap_add: [NET_ADMIN]
@@ -261,6 +290,7 @@ services:
   cisco:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise:${IMAGE_TAG:-latest}
     container_name: anlage-cisco
+    security_opt: [no-new-privileges:true]
     command: ["python3", "cisco_dienst.py"]
     user: "0"
     network_mode: host

@@ -239,6 +239,10 @@ def register(app, an, client):
         except AgentFehler as e:
             print(f"Module: Stand des Dienste-Agenten nicht abgeglichen ({e.text})", flush=True)
             return False
+        except Exception as e:  # noqa: BLE001 – z. B. „database is locked“: der Faden beim_start darf daran nicht sterben
+            import nebenlauf
+            nebenlauf.melden("Module: Stand des Dienste-Agenten nicht abgeglichen", e)
+            return False
 
     def beim_start() -> None:
         """Bis zum ersten Erfolg wiederholen (der Agent startet womöglich später als telrise), dann Schluss"""

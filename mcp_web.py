@@ -17,6 +17,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
@@ -39,7 +40,7 @@ DIGEST = re.compile(r'(\bresponse=")[0-9a-f]+(")')
 IM_TEXT = re.compile(r"(<(?:phonePassword|authPassword|sshPassword|adminPassword)>)[^<]+|(\bPIN |,,)\d+|(/webinar/#)[\w-]+")
 # Nie über MCP: Anmeldung und Zugriff, Schlüssel und Zugangsdaten, Telefondateien (enthalten das Kennwort im Text)
 GESPERRT = re.compile(r"/api/(auth|plugins|zugriff|anmeldung|mcp|outlook|fax-api|cisco/konfig|cisco/verwalterkennwort|users/.*/bindung"
-                      r"|phoneapp/(renew|apns|fcm|mobiles/.*/(zugang|password|onboarding|admin))|push-zentrale"
+                      r"|phoneapp/(renew|apns|fcm|geheimnisse|mobiles/.*/(zugang|password|onboarding|admin))|push-zentrale"
                       r"|redundanz/(code|koppeln|entkoppeln|allein)|dienste/(einspielen|zurueck|sicherungen)"
                       r"|anlage/standort/.*/(kopplung|proxy))(/.*)?", re.I)
 # Lesen ja, ändern nur in der Weboberfläche: Verwaltungsnetze, Mailserver, Zertifikat, Ziel der Sicherung
@@ -103,6 +104,7 @@ def _text(b: str, **mehr) -> dict:
 def register(app: Flask, an) -> None:
     db = an.db
     zuletzt: dict[str, float] = {}          # Schlüssel-Id -> letzte Benutzung (nur im Speicher)
+    schreiben = threading.Lock()
 
     def liste() -> list[dict]:
         return db.get(DOKUMENT, {}).get("schluessel", [])
@@ -324,16 +326,18 @@ def register(app: Flask, an) -> None:
         name = " ".join(str(b.get("name") or "").split())[:40]
         if not name:
             return jsonify(ok=False, error="Bitte einen Namen angeben, z. B. „Claude Code“."), 400
-        if len(liste()) >= MAX_SCHLUESSEL:
-            return jsonify(ok=False, error=f"Höchstens {MAX_SCHLUESSEL} Schlüssel."), 400
         klar = "tmcp_" + secrets.token_urlsafe(32)
         neu = {"id": secrets.token_hex(4), "name": name, "aendern": b.get("aendern") is True, "angelegt": int(time.time()),
                "hash": hashlib.sha256(klar.encode()).hexdigest()}
-        db.put(DOKUMENT, {"schluessel": [*liste(), neu]})
+        with schreiben:           # Lesen und Schreiben der Liste zusammen, sonst ginge ein gleichzeitig angelegter Schlüssel verloren
+            if len(liste()) >= MAX_SCHLUESSEL:
+                return jsonify(ok=False, error=f"Höchstens {MAX_SCHLUESSEL} Schlüssel."), 400
+            db.put(DOKUMENT, {"schluessel": [*liste(), neu]})
         print(f"MCP: Schlüssel „{name}“ angelegt ({'lesen und ändern' if neu['aendern'] else 'nur lesen'})", flush=True)
         return jsonify(**aussen(), neu=klar)
 
     @app.delete("/api/mcp/<kid>")
     def mcp_weg(kid):
-        db.put(DOKUMENT, {"schluessel": [s for s in liste() if s["id"] != kid]})
+        with schreiben:
+            db.put(DOKUMENT, {"schluessel": [s for s in liste() if s["id"] != kid]})
         return jsonify(aussen())

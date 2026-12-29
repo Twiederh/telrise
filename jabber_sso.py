@@ -25,6 +25,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 from html import escape
 from urllib.parse import quote, urlencode
@@ -34,6 +35,7 @@ from flask import Response, jsonify, redirect, request, session
 import sprachen
 
 DOK = "jabber"
+_SCHREIBEN = threading.Lock()   # Lesen-Ändern-Schreiben des Dokuments
 GILT_S = 86400                # danach holt Jabber von selbst ein neues Token
 NEU_S = 60 * 86400            # danach verlangt Jabber eine neue Anmeldung
 CODE_S = 60                   # so lange gilt der Code
@@ -347,7 +349,8 @@ def register(app, an, basis_host, anmelden, geraete_von, name_von) -> None:
         neu = {k: d[k] for k in ("sso", "chat", "kalender") if k in d} if isinstance(d, dict) else {}
         if not neu or not all(isinstance(v, bool) for v in neu.values()):
             return jsonify(ok=False, error="Ungültige Anfrage."), 400
-        an.db.put(DOK, {**an.db.get(DOK, {}), **neu})
+        with _SCHREIBEN:      # Lesen und Schreiben zusammen: Zwei Schalter zugleich überschrieben sich sonst
+            an.db.put(DOK, {**an.db.get(DOK, {}), **neu})
         if ("chat" in neu or "kalender" in neu) and (f := app.config.get("CISCO_DATEIEN_NEU")):       # beides steht in jabber-config.xml
             f()
         return stand()

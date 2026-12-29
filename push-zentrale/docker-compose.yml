@@ -35,6 +35,8 @@ services:
   zentrale:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-push-zentrale
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]                             # uid 10001 (USER im Image), Port 8093
     restart: unless-stopped
     environment:
       RELAY_ROLLE: zentral
@@ -89,6 +91,7 @@ services:
   fail2ban:
     image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
     container_name: telrise-push-fail2ban
+    security_opt: [no-new-privileges:true]      # Capabilities bleiben (root, nftables, schreibt im Volume fehlversuche von uid 10001)
     entrypoint: ["/usr/local/bin/f2b.sh", "dienst"]
     network_mode: host
     cap_add: [NET_ADMIN]

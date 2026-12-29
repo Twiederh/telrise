@@ -256,7 +256,11 @@ def einhaengen(app, db, cfgdir: Path, demo: bool = False) -> None:
 
     def takt():
         while True:
-            schreiben()
+            try:
+                schreiben()
+            except Exception as e:  # noqa: BLE001 – der Faden läuft weiter
+                import nebenlauf
+                nebenlauf.melden("Sprache der Anlage nicht geschrieben", e)
             time.sleep(60)
     threading.Thread(target=takt, daemon=True, name="sprache").start()
 
