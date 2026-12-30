@@ -61,10 +61,19 @@ WEITERGABE=1 zsh build.command   # Mac DMG with Developer ID for other Macs
 
 Windows: see [`windows/README.en.md`](windows/README.en.md). Outlook add-in: `windows/outlook/`. Android: folder [`android/`](android/).
 
+### Apple Watch
+
+The watch app (watchOS 10 or later) is built and installed with the iPhone app. It is a remote control: colleagues, call
+history, voicemail, dial pad, do not disturb, declining, hanging up, muting and holding calls. While the iPhone is locked,
+the watch announces incoming calls. You answer and talk on the iPhone or its headset; when you dial from the watch, a locked
+iPhone rings first (an iOS restriction). Everything goes through the iPhone; the watch holds no credentials and needs no
+connection of its own to the phone system.
+
 ### Apple Developer Portal (once)
 
 * App ID `org.telrise.softphone` (Push Notifications, App Groups), app group `group.org.telrise.softphone`.
 * `org.telrise.softphone.mac` for the Mac (App Groups).
+* `org.telrise.softphone.watchkitapp` for the Apple Watch, no special capabilities (Xcode creates it when signing).
 * Your own bundle IDs and team in `Lokal.xcconfig` (template `Lokal.xcconfig.example`).
 
 ## Folders
@@ -74,6 +83,7 @@ project.yml / project-mac.yml   XcodeGen (iOS / macOS)
 build.command                   generate + build (logs in build-logs/)
 Telrise/Core/                   shared: SIPManager, ClientAPI, chat, colleagues, push keys
 Telrise/UI/                     iOS interface
+TelriseWatch/                   Apple Watch app, embedded in the iPhone app (counterpart Telrise/App/UhrBruecke.swift)
 TelriseMac/                     menu bar app, call toast, dial pad, screen sharing
 third_party/                    baresip, libre, patches, C layer telrisesip, tests
 windows/                        Win32 app (C++), Outlook add-in in windows/outlook/

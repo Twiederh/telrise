@@ -43,7 +43,10 @@ final class HeldCallNotifications: NSObject, ObservableObject {
             UNNotificationCategory(identifier: Self.lobbyCategory,
                                    actions: [UNNotificationAction(identifier: Self.openAction, title: L("Raum öffnen"), options: [.foreground])],
                                    intentIdentifiers: [], options: []),
-            UNNotificationCategory(identifier: Self.chatCategory, actions: [], intentIdentifiers: [], options: [])
+            UNNotificationCategory(identifier: Self.chatCategory, actions: [], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: UhrBruecke.anrufKategorie,
+                                   actions: [UNNotificationAction(identifier: UhrBruecke.ablehnen, title: L("Ablehnen"), options: [.destructive])],
+                                   intentIdentifiers: [], options: [])
         ])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         application.registerForRemoteNotifications()
@@ -186,6 +189,9 @@ extension HeldCallNotifications: UNUserNotificationCenterDelegate {
         if content.categoryIdentifier == HeldCallNotifications.category, take,
            let h = Self.held(from: content.userInfo) {
             Task { @MainActor in HeldCallNotifications.shared.takeOver(h) }
+        }
+        if content.categoryIdentifier == UhrBruecke.anrufKategorie, let id = content.userInfo["anruf"] as? String {
+            Task { @MainActor in UhrBruecke.shared.mitteilung(action, callId: id) }
         }
         if content.categoryIdentifier == HeldCallNotifications.chatCategory,
            action == UNNotificationDefaultActionIdentifier,
