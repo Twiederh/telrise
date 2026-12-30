@@ -299,6 +299,10 @@
       {
        "de": "Behoben: Die Karte „Kommandozeile“ unter „Dienste und Updates“ fehlte in der ersten Fassung von 1.5.0. Nach einem Update auf den neuesten Stand ist sie da.",
        "en": "Fixed: the “Command line” card under “Services and updates” was missing from the first edition of 1.5.0. It appears once you update to the latest build."
+      },
+      {
+       "de": "Behoben: Lief der Server als LXC-Container (Proxmox), blieb trotz gesperrter Kommandozeile die Anmeldung an der Konsole des Containers offen. Nach dem Update schließt sie sich auf gesperrten Servern von selbst. Vom Proxmox-Host aus („pct enter“) kommt man weiter hinein, das lässt sich im Container nicht verhindern; die Karte weist jetzt darauf hin.",
+       "en": "Fixed: if the server ran as an LXC container (Proxmox), you could still sign in on the container’s console even though the command line was locked. After the update, locked servers close it by themselves. You can still get in from the Proxmox host (“pct enter”); that cannot be prevented from inside the container, and the card now points it out."
       }
      ]
     },

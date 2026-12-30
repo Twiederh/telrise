@@ -53,6 +53,8 @@ except agent.Fehler as e:
 check(any(m == "POST" and re.fullmatch(rx, "/api/dienste/zugang") for m, rx in portal.NUR_ADMIN), "Verwalter dürfen nicht öffnen")
 check(mcp_web.GESPERRT.fullmatch("/api/dienste/zugang"), "nicht über MCP")
 check(subprocess.run(["bash", "-n", str(agent.ZUGANG)]).returncode == 0, "telrise-zugang ist gültiges Bash")
+gettys = re.search(r'^GETTYS="([^"]+)"', agent.ZUGANG.read_text(encoding="utf-8"), re.M)[1].split()
+check({"getty@", "serial-getty@", "console-getty", "container-getty@"} <= set(gettys), "alle Konsolen gesperrt, auch in LXC-Containern")
 
 lader = importlib.machinery.SourceFileLoader("koppeln", str(ROOT / "installation/iso/system/telrise-koppeln"))
 sys.dont_write_bytecode = True

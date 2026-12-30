@@ -22,7 +22,7 @@ ICH=/usr/local/sbin/telrise-zugang
 NUTZER=telrise-wartung
 SSHD=telrise-wartung-ssh.service
 ENDE=telrise-wartung-ende
-GETTYS="getty@ serial-getty@ console-getty"
+GETTYS="getty@ serial-getty@ console-getty container-getty@"      # container-getty@: LXC (Proxmox)
 SSH_EINHEITEN="ssh.service ssh.socket sshd.service sshd.socket"
 SYS=/etc/systemd/system
 
@@ -52,6 +52,7 @@ weitere() {          # andere Wege zur Kommandozeile, die Telrise nicht kennt un
     grep -qx 10000 <<<"$p" && printf 'Webmin (Port 10000)\n'
     grep -qxE '2375|2376' <<<"$p" && printf 'Docker über das Netz (Port 2375/2376)\n'
     pgrep -x dropbear >/dev/null && printf 'Dropbear\n'
+    [ "$(systemd-detect-virt -c 2>/dev/null)" = lxc ] && printf 'Proxmox/LXC (pct enter)\n'
     docker ps --format '{{.Image}}' 2>/dev/null | grep -qi portainer && printf 'Portainer\n'
     [ -e "$D/gesperrt" ] && command -v qemu-ga >/dev/null && ! unser "$QGA" && printf 'QEMU Guest Agent (eigene Einstellungen)\n'
     [ -e "$D/gesperrt" ] && [ -e "$VMT" ] && ! unser "$VMT" && printf 'VMware Tools (eigene Einstellungen)\n'
@@ -219,9 +220,17 @@ sitzungen_beenden() {    # alle Anmeldungen, dann die Konsolen mit dem Menü neu
     konsolen_neu
 }
 
-konsolen_neu() {
-    systemctl list-units --plain --no-legend 'getty@*' 'serial-getty@*' 'console-getty*' 2>/dev/null | awk '{print $1}' \
-        | xargs -r systemctl --no-block restart
+konsolen() { systemctl list-units --plain --no-legend 'getty@*' 'serial-getty@*' 'console-getty*' 'container-getty@*' 2>/dev/null | awk '{print $1}'; }
+konsolen_neu() { konsolen | xargs -r systemctl --no-block restart; }
+
+konsolen_pruefen() {     # eine frühere Fassung ließ eine Konsole offen: alle Sitzungen beenden, Menü statt Anmeldung
+    local k p
+    [ "$(offen_bis)" = 0 ] || return 0
+    for k in $(konsolen); do
+        p=$(systemctl show -p MainPID --value "$k")
+        [ "${p:-0}" != 0 ] || continue
+        tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null | grep -qF "$ICH konsole" || { sitzungen_beenden; return 0; }
+    done
 }
 
 entsperren() {
@@ -327,7 +336,7 @@ X
 }
 
 pflegen() {
-    if gesperrt; then selbst_ablegen; riegel; systemctl daemon-reload; fi
+    if gesperrt; then selbst_ablegen; riegel; systemctl daemon-reload; konsolen_pruefen; fi
     echo '{"ok": true}'
 }
 
