@@ -279,6 +279,10 @@
       {
        "de": "Neu: Telrise für die Apple Watch, zusammen mit der iPhone-App. Kollegen und Anrufliste sehen und anrufen, Voicemail anhören, Nicht stören schalten, Anrufe ablehnen, auflegen, stumm schalten und halten. Ist das iPhone gesperrt, meldet die Uhr eingehende Anrufe. Angenommen und gesprochen wird am iPhone oder an dessen Headset, auch beim Wählen von der Uhr klingelt dann zuerst das iPhone. Ab watchOS 10, zum Testen in TestFlight ab Build 1604.",
        "en": "New: Telrise for Apple Watch, included in the iPhone app. See colleagues and the call history and call from there, listen to voicemail, switch do not disturb, decline, hang up, mute and hold calls. While the iPhone is locked, the watch announces incoming calls. You answer and talk on the iPhone or its headset; when you dial from the watch, the locked iPhone rings first. Requires watchOS 10 or later; available for testing in TestFlight from build 1604."
+      },
+      {
+       "de": "CarPlay ist vorbereitet: Kollegen, Anrufliste und Voicemail auf dem Bildschirm im Auto, Anrufen auch mit Siri. Sichtbar wird es in einem späteren Build der iPhone-App, sobald Apple CarPlay für Telrise freigibt.",
+       "en": "CarPlay is prepared: colleagues, call history and voicemail on the car's screen, and calling with Siri. It will appear in a later build of the iPhone app once Apple approves CarPlay for Telrise."
       }
      ]
     }
