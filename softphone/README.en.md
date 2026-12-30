@@ -71,9 +71,10 @@ cd softphone/android
 ```
 
 Google currently accepts apps with their own calling and messaging interface in the car only in internal and closed testing
-(beta). A build with `-Pauto=1` must therefore not go to open testing or the Play Store. Android Auto shows an APK you installed
-yourself only after enabling “Unknown sources”: in the Android Auto settings tap the version ten times, then open “Developer
-settings” from the menu at the top right. Code: `app/src/auto/` (`Auto.kt` interface, `Telekom.kt` calls).
+(beta). A build with `-Pauto=1` must therefore not go to open testing or the Play Store. Android Auto does not show an
+APK you installed yourself, not even with “Unknown sources”: that switch does not apply to apps using the Car App Library. The app
+has to come from the Play Store, that is through internal testing. Uninstall a self-installed APK first (different signature, the
+settings are lost). The Android Auto launcher shows Telrise twice; one icon opens the car interface, the other opens nothing. Code: `app/src/auto/` (`Auto.kt` interface, `Telekom.kt` calls).
 
 ### Apple Watch
 

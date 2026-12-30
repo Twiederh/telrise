@@ -72,9 +72,11 @@ cd softphone/android
 ```
 
 Google nimmt Apps mit eigener Oberfläche für Anrufe und Nachrichten im Auto bisher nur in internen und geschlossenen Tests an
-(Beta). Ein Build mit `-Pauto=1` darf deshalb nicht in offene Tests oder in den Play Store. Ein selbst installiertes APK zeigt
-Android Auto erst nach dem Einschalten von „Unbekannte Quellen“: in den Einstellungen von Android Auto zehnmal auf die Version
-tippen, dann im Menü oben rechts „Entwicklereinstellungen“. Code: `app/src/auto/` (`Auto.kt` Oberfläche, `Telekom.kt` Gespräche).
+(Beta). Ein Build mit `-Pauto=1` darf deshalb nicht in offene Tests oder in den Play Store. Ein selbst installiertes APK
+zeigt Android Auto nicht, auch nicht mit „Unbekannte Quellen“: Der Schalter gilt nicht für Apps mit der Car App Library. Die App
+muss aus dem Play Store kommen, also über den internen Test. Vorher ein selbst installiertes APK deinstallieren (andere Signatur,
+die Einstellungen gehen verloren). In der App-Übersicht von Android Auto steht Telrise zweimal; ein Symbol öffnet die Oberfläche
+im Auto, das andere nichts. Code: `app/src/auto/` (`Auto.kt` Oberfläche, `Telekom.kt` Gespräche).
 
 ### Apple Watch
 
