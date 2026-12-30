@@ -1,5 +1,6 @@
 import Combine
 import UIKit
+@preconcurrency import UserNotifications
 import WatchConnectivity
 
 /// Gegenstelle der App auf der Apple Watch: schickt ihr den Stand und führt ihre Befehle aus.
@@ -16,6 +17,8 @@ final class UhrBruecke: NSObject {
     private var beginn: [String: Date] = [:]
     /// zuletzt abgehörte Nachricht, die Uhr holt sie in Stücken
     private var ton: (id: String, daten: Data)?
+    /// Anruf, der gerade an die Uhr gemeldet wird
+    private var klingelnd: String?
     /// WatchConnectivity nimmt höchstens 64 KB je Nachricht
     private static let stueck = 48_000
 
@@ -112,7 +115,12 @@ final class UhrBruecke: NSObject {
         case .anrufen:
             try await anrufen(m["nummer"] as? String ?? "")
         case .annehmen:
-            CallKitProvider.shared.requestAnswer(callId: try gespraech(id))
+            let id = try gespraech(id)
+            // Im Hintergrund lässt iOS die App nicht annehmen (CallKit-Fehler 6)
+            guard UIApplication.shared.applicationState == .active else {
+                throw Fehler(errorDescription: L("Bitte am iPhone annehmen."))
+            }
+            CallKitProvider.shared.requestAnswer(callId: id)
         case .auflegen:
             CallKitProvider.shared.requestEnd(callId: try gespraech(id))
         case .halten:
@@ -144,7 +152,54 @@ final class UhrBruecke: NSObject {
             }
         }
         guard sip.doNotDisturb || sip.registration.kannTelefonieren else { throw Fehler(errorDescription: sip.registration.label) }
-        CallKitProvider.shared.startOutgoing(number: nummer, video: false)
+        if UIApplication.shared.applicationState == .active {
+            CallKitProvider.shared.startOutgoing(number: nummer, video: false)
+        } else {
+            let name = CallHistory.shared.entries.first { $0.number == nummer }?.title ?? nummer
+            Task { try? await CallKitProvider.shared.anrufen(ausHintergrund: nummer, name: name) }
+            throw Fehler(errorDescription: L("Das iPhone klingelt. Sobald du dort annimmst, wird gewählt."))
+        }
+    }
+
+    // MARK: Eingehender Anruf
+
+    nonisolated static let anrufKategorie = "UHR_ANRUF"
+    nonisolated static let ablehnen = "ABLEHNEN"
+
+    /// iOS meldet Anrufe fremder Apps nicht an die Uhr, und eine geschlossene Uhr-App erreicht das iPhone nicht. Eine
+    /// Mitteilung leitet iOS dagegen weiter, solange das iPhone gesperrt ist. Entsperrt zeigt es den Anruf selbst.
+    func klingelt(callId: String, name: String) {
+        guard WCSession.isSupported(), UIApplication.shared.applicationState != .active,
+              !UIApplication.shared.isProtectedDataAvailable else { return }
+        klingelnd = callId
+        Task {
+            let w = WCSession.default
+            // Hat erst der Push die App gestartet, ist die Verbindung zur Uhr noch nicht aufgebaut
+            for _ in 0..<20 where w.activationState != .activated { try? await Task.sleep(for: .milliseconds(100)) }
+            // Auch bei offener Uhr-App (isReachable): Bei gesenktem Arm fiele der Anruf dort nicht auf
+            guard klingelnd == callId, w.activationState == .activated, w.isPaired, w.isWatchAppInstalled else { return }
+            let c = UNMutableNotificationContent()
+            c.title = name
+            c.body = L("Eingehender Anruf – am iPhone annehmen")
+            c.sound = .default
+            c.categoryIdentifier = Self.anrufKategorie
+            c.userInfo = ["anruf": callId]
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "anruf-\(callId)", content: c, trigger: nil))
+            sip.log(L("Anruf an die Apple Watch gemeldet"))
+            if klingelnd != callId { klingeltNicht(callId: callId) }
+        }
+    }
+
+    func klingeltNicht(callId: String) {
+        if klingelnd == callId { klingelnd = nil }
+        let c = UNUserNotificationCenter.current(), id = ["anruf-\(callId)"]
+        c.removePendingNotificationRequests(withIdentifiers: id)
+        c.removeDeliveredNotifications(withIdentifiers: id)
+    }
+
+    /// Knopf der Mitteilung auf der Uhr
+    func mitteilung(_ aktion: String, callId: String) {
+        if aktion == Self.ablehnen { CallKitProvider.shared.requestEnd(callId: callId) }
     }
 
     // MARK: Voicemail

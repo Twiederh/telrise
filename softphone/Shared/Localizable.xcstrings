@@ -657,6 +657,22 @@
         }
       }
     },
+    "Anruf an die Apple Watch gemeldet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anruf an die Apple Watch gemeldet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call announced to the Apple Watch"
+          }
+        }
+      }
+    },
     "Anruf fehlgeschlagen: %@" : {
       "localizations" : {
         "de" : {
@@ -1665,6 +1681,22 @@
         }
       }
     },
+    "Bitte am iPhone annehmen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte am iPhone annehmen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Please answer on your iPhone."
+          }
+        }
+      }
+    },
     "Bitte telrise-Adresse, App-Schlüssel und Nebenstelle eintragen" : {
       "localizations" : {
         "de" : {
@@ -1869,6 +1901,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The mailbox is currently being listened to on the phone. Try again afterwards."
+          }
+        }
+      }
+    },
+    "Das iPhone klingelt. Sobald du dort annimmst, wird gewählt." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das iPhone klingelt. Sobald du dort annimmst, wird gewählt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iPhone is ringing. Answer it there to dial the number."
           }
         }
       }
@@ -2221,6 +2269,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Incoming call"
+          }
+        }
+      }
+    },
+    "Eingehender Anruf – am iPhone annehmen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingehender Anruf – am iPhone annehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming call – answer on your iPhone"
           }
         }
       }

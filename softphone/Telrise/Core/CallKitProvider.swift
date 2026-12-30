@@ -22,6 +22,8 @@ final class CallKitProvider: NSObject {
     private var pendingAnswer: Set<String> = []
     /// "Übernehmen" aus der Mitteilung: CallKit-UUID -> gehaltenes Gespräch (INVITE mit Replaces statt Wählen)
     private var pendingTakeover: [UUID: SIPManager.HeldLineCall] = [:]
+    /// Von der Apple Watch gewählt, während die App im Hintergrund ist: CallKit-UUID -> Nummer (siehe anrufen(ausHintergrund:))
+    private var pendingWahl: [UUID: String] = [:]
 
     private override init() {
         let config = CXProviderConfiguration()
@@ -87,6 +89,7 @@ final class CallKitProvider: NSObject {
         // Bis CallKit den Anruf annimmt, zeigt die App ihn nicht: Ein Fokus („Nicht stören“) lehnt ihn sonst ab
         // (Fehler 3), und die Gesprächskarte blitzte kurz auf.
         sip.callKitOffen.insert(callId)
+        let name = update.localizedCallerName ?? handle
         provider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
             Task { @MainActor in
                 self?.sip.callKitOffen.remove(callId)
@@ -96,6 +99,7 @@ final class CallKitProvider: NSObject {
                     self?.forget(callId: callId)
                 } else {
                     self?.sip.refreshCalls()
+                    UhrBruecke.shared.klingelt(callId: callId, name: name)
                 }
             }
             completion?()
@@ -136,6 +140,28 @@ final class CallKitProvider: NSObject {
         }
     }
 
+    /// Anruf im Auftrag der Apple Watch. Im Hintergrund lehnt iOS CXStartCallAction und auch CXAnswerCallAction ab (Fehler
+    /// 6, am iPhone geprüft). Die App meldet deshalb einen eingehenden Anruf: Das iPhone klingelt, und sobald man dort
+    /// annimmt, wählt sie die Nummer.
+    func anrufen(ausHintergrund number: String, name: String) async throws {
+        let uuid = UUID()
+        let update = CXCallUpdate()
+        update.remoteHandle = CXHandle(type: number.contains("@") ? .emailAddress : .phoneNumber, value: number)
+        update.localizedCallerName = name
+        update.supportsDTMF = true
+        update.supportsHolding = true
+        update.supportsGrouping = false
+        update.supportsUngrouping = false
+        pendingWahl[uuid] = number
+        do { try await provider.reportNewIncomingCall(with: uuid, update: update) } catch {
+            pendingWahl[uuid] = nil
+            sip.log(L("CallKit lehnt Anruf ab: \(error.localizedDescription)"))
+            throw error
+        }
+        try? await Task.sleep(for: .seconds(45))
+        if pendingWahl.removeValue(forKey: uuid) != nil { provider.reportCall(with: uuid, endedAt: Date(), reason: .unanswered) }
+    }
+
     func reportOutgoingStarted(callId: String) {
         guard let uuid = uuidByCallId[callId] else { return }
         provider.reportOutgoingCall(with: uuid, startedConnectingAt: Date())
@@ -156,24 +182,47 @@ final class CallKitProvider: NSObject {
     func forget(callId: String) {
         if let uuid = uuidByCallId.removeValue(forKey: callId) { callIdByUUID.removeValue(forKey: uuid) }
         pendingAnswer.remove(callId)
+        UhrBruecke.shared.klingeltNicht(callId: callId)
     }
 
     // MARK: - UI-Aktionen (über CallKit, damit System-UI synchron bleibt)
 
-    func requestEnd(callId: String) { request(CXEndCallAction(call: uuid(callId))) }
+    // Im Hintergrund (Apple Watch) lehnt iOS die Aufträge ab, dann führt die App sie selbst aus. Nur Annehmen geht so
+    // nicht: Ohne CallKit gibt iOS das Mikrofon nicht frei.
+    func requestEnd(callId: String) {
+        let uuid = uuid(callId)
+        request(CXEndCallAction(call: uuid)) {
+            self.beenden(callId)
+            self.provider.reportCall(with: uuid, endedAt: Date(), reason: .remoteEnded)
+        }
+    }
     func requestAnswer(callId: String) { request(CXAnswerCallAction(call: uuid(callId))) }
-    func requestHold(callId: String, held: Bool) { request(CXSetHeldCallAction(call: uuid(callId), onHold: held)) }
-    func requestMute(callId: String, muted: Bool) { request(CXSetMutedCallAction(call: uuid(callId), muted: muted)) }
+    func requestHold(callId: String, held: Bool) { request(CXSetHeldCallAction(call: uuid(callId), onHold: held)) { self.sip.setHeld(callId: callId, held: held) } }
+    func requestMute(callId: String, muted: Bool) { request(CXSetMutedCallAction(call: uuid(callId), muted: muted)) { self.sip.setMuted(muted) } }
     func requestDTMF(callId: String, digits: String) {
         request(CXPlayDTMFCallAction(call: uuid(callId), digits: digits, type: .singleTone))
     }
 
     private func uuid(_ callId: String) -> UUID { uuidByCallId[callId] ?? UUID() }
 
-    private func request(_ action: CXAction) {
+    private func request(_ action: CXAction, sonst: (@MainActor @Sendable () -> Void)? = nil) {
         controller.request(CXTransaction(action: action)) { [weak self] error in
-            if let error { Task { @MainActor in self?.sip.log(L("CallKit-Aktion: \(error.localizedDescription)")) } }
+            guard let error else { return }
+            Task { @MainActor in
+                self?.sip.log(L("CallKit-Aktion: \(error.localizedDescription)"))
+                if (error as? CXErrorCodeRequestTransactionError)?.code == .invalidAction { sonst?() }
+            }
         }
+    }
+
+    private func beenden(_ callId: String) {
+        if sip.call(withId: callId) != nil {
+            sip.terminate(callId: callId)
+        } else {
+            sip.log(L("Ende für unbekannten Call \(String(callId.prefix(8)))"))
+            sip.abgelehnt[callId] = Date()
+        }
+        forget(callId: callId)
     }
 }
 
@@ -182,7 +231,7 @@ extension CallKitProvider: CXProviderDelegate {
     nonisolated func providerDidReset(_ provider: CXProvider) {
         MainActor.assumeIsolated {
             self.sip.terminateAll()
-            self.uuidByCallId.removeAll(); self.callIdByUUID.removeAll()
+            self.uuidByCallId.removeAll(); self.callIdByUUID.removeAll(); self.pendingWahl.removeAll()
         }
     }
 
@@ -206,7 +255,19 @@ extension CallKitProvider: CXProviderDelegate {
 
     nonisolated func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         MainActor.assumeIsolated {
+            if let nummer = self.pendingWahl.removeValue(forKey: action.callUUID) {
+                guard let callId = self.sip.placeCall(to: nummer, video: false) else {
+                    action.fail()
+                    provider.reportCall(with: action.callUUID, endedAt: Date(), reason: .failed)
+                    return
+                }
+                self.uuidByCallId[callId] = action.callUUID
+                self.callIdByUUID[action.callUUID] = callId
+                action.fulfill()
+                return
+            }
             guard let callId = self.callIdByUUID[action.callUUID] else { action.fail(); return }
+            UhrBruecke.shared.klingeltNicht(callId: callId)
             if self.sip.call(withId: callId) == nil {
                 // Push war schneller als das INVITE: annehmen, sobald es eintrifft.
                 self.pendingAnswer.insert(callId)
@@ -219,15 +280,8 @@ extension CallKitProvider: CXProviderDelegate {
 
     nonisolated func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
         MainActor.assumeIsolated {
-            if let callId = self.callIdByUUID[action.callUUID] {
-                if self.sip.call(withId: callId) != nil {
-                    self.sip.terminate(callId: callId)
-                } else {
-                    self.sip.log(L("Ende für unbekannten Call \(String(callId.prefix(8)))"))
-                    self.sip.abgelehnt[callId] = Date()
-                }
-                self.forget(callId: callId)
-            }
+            self.pendingWahl[action.callUUID] = nil
+            if let callId = self.callIdByUUID[action.callUUID] { self.beenden(callId) }
             action.fulfill()
         }
     }

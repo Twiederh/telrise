@@ -1,13 +1,14 @@
 import AVFoundation
 import SwiftUI
 import WatchConnectivity
+import WatchKit
 
 /// Verbindung der Uhr zur iPhone-App (dort UhrBruecke)
 @MainActor
 final class Verbindung: NSObject, ObservableObject {
     static let shared = Verbindung()
 
-    @Published private(set) var stand = UhrStand() { didSet { bekannt = true } }
+    @Published private(set) var stand = UhrStand() { didSet { bekannt = true; klingeln() } }
     /// Das iPhone hat schon einmal geantwortet
     @Published private(set) var bekannt = false
     @Published private(set) var kollegen: UhrKollegen?
@@ -20,6 +21,7 @@ final class Verbindung: NSObject, ObservableObject {
     @Published private(set) var spielt: String?
 
     private var player: AVAudioPlayer?
+    private var klingelt: Task<Void, Never>?
 
     private struct Fehler: LocalizedError { var errorDescription: String? }
     private struct Antwort: Sendable { var daten: Data; var ende: Bool }
@@ -41,6 +43,22 @@ final class Verbindung: NSObject, ObservableObject {
                 if let f = a["f"] as? String { c.resume(throwing: Fehler(errorDescription: f)) }
                 else { c.resume(returning: Antwort(daten: a["d"] as? Data ?? Data(), ende: a["ende"] as? Bool ?? true)) }
             }, errorHandler: { c.resume(throwing: $0) })
+        }
+    }
+
+    /// Bei offener Uhr-App zeigt watchOS keine Mitteilung: bei einem eingehenden Anruf selbst klopfen
+    private func klingeln() {
+        guard stand.gespraeche.contains(where: { $0.eingehend && $0.beginn == nil }) else {
+            klingelt?.cancel()
+            klingelt = nil
+            return
+        }
+        guard klingelt == nil else { return }
+        klingelt = Task {
+            for _ in 0..<30 where !Task.isCancelled {
+                WKInterfaceDevice.current().play(.notification)
+                try? await Task.sleep(for: .seconds(2))
+            }
         }
     }
 
