@@ -8,6 +8,8 @@ internet connection. The same ISO sets up the server or a proxy (edge or site).
 **Requirements:** x86-64, at least 2 GB RAM, 40 GB disk recommended (10 GB must be free after installation), BIOS or UEFI,
 including Secure Boot.
 
+**Download:** [latest release on GitHub](https://github.com/Twiederh/telrise/releases/latest), one for each version of Telrise.
+
 ## Installing
 
 1. Attach the ISO to the VM or write it to a USB stick (Balena Etcher, Rufus in DD mode, `dd`).

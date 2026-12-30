@@ -78,6 +78,8 @@ def pruefen():
         # ältere Builds von 1.0.0 stehen dort nur als Bereich
         if build.isdigit() and int(build) > 1272 and int(build) not in zahlen:
             offen.append(f"Build {build} ({art}) fehlt")
+    if subprocess.run(["gh", "release", "view", f"iso-{soll}"], cwd=WEB, capture_output=True).returncode:
+        offen.append(f"Installations-ISO iso-{soll} fehlt bei GitHub (installation/iso/veroeffentlichen.sh)")
     try:
         live = json.load(urllib.request.urlopen(APP, timeout=15))["results"][0]["version"]
         im_store = next(e["version"] for e in d["einreichungen"] if e["art"] == "ist")

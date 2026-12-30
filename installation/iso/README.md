@@ -8,6 +8,8 @@ Installation braucht kein Internet. Dasselbe ISO richtet den Server oder einen P
 **Voraussetzungen:** x86-64, mindestens 2 GB RAM, 40 GB Festplatte empfohlen (nach der Installation müssen 10 GB frei sein),
 BIOS oder UEFI, auch mit Secure Boot.
 
+**Herunterladen:** [neuestes Release auf GitHub](https://github.com/Twiederh/telrise/releases/latest), zu jeder Version von Telrise eines.
+
 ## Installieren
 
 1. ISO in die VM einlegen oder auf einen USB-Stick schreiben (Balena Etcher, Rufus im DD-Modus, `dd`).

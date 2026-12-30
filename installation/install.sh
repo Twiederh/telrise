@@ -725,6 +725,14 @@ gesund_warten() {
     return 1
 }
 
+# Am Proxy: Images laden. Nach der Installation vom ISO liegen sie schon da (dort mit anderer Prüfsumme als in der
+# Registry), dann nur, was fehlt. Die Tags sind Commit-SHAs, ein vorhandenes Image ist also nie veraltet.
+proxy_images_laden() {
+    local nur=()
+    [ ! -e /var/lib/telrise-iso/fertig ] || nur=(--policy missing)
+    compose pull ${nur[@]+"${nur[@]}"} "$@"
+}
+
 TEE_PID=""
 
 # Am Ende (auch bei Abbruch) die Ausgabe zurückstellen und auf tee warten: sonst landen die letzten Zeilen
@@ -1408,7 +1416,7 @@ standort_main() {
         standort_env "$boot"
         compose_holen "$boot" "$(standort_compose_adresse "$boot")"
         meldung "Starte den Tunnel (Version ${boot:0:7}), Tunneladresse $v_ip, UDP $WG_PORT …" "Starting the tunnel (version ${boot:0:7}), tunnel address $v_ip, UDP $WG_PORT …"
-        compose pull wg || fehler "Das Image für den Tunnel lässt sich nicht laden." "The image for the tunnel cannot be downloaded."
+        proxy_images_laden wg || fehler "Das Image für den Tunnel lässt sich nicht laden." "The image for the tunnel cannot be downloaded."
         start=$(date +%s)
         # immer frisch erzeugen: neue Version, neue standort.json, vorläufiger Schlüssel sofort aktiv
         compose up -d --no-deps --force-recreate wg || fehler "Der Tunnel lässt sich nicht starten ('docker compose -p $PROJEKT logs wg' zeigt den Grund)." "The tunnel cannot be started ('docker compose -p $PROJEKT logs wg' shows the reason)."
@@ -1455,7 +1463,7 @@ standort_main() {
     meldung "$art in $TELRISE_ZIEL, Version ${tag:0:7}" "Installed the $art in $TELRISE_ZIEL, version ${tag:0:7}"
 
     meldung "Lade die Images …" "Downloading the images …"
-    compose pull || fehler "Die Images lassen sich nicht laden." "The images cannot be downloaded."
+    proxy_images_laden || fehler "Die Images lassen sich nicht laden." "The images cannot be downloaded."
     start=$(date +%s)
     meldung "Starte den $art …" "Starting the $art …"
     compose up -d --remove-orphans || fehler "Der $art lässt sich nicht starten ('docker compose -p $PROJEKT ps' zeigt den Stand)." "The $art cannot be started ('docker compose -p $PROJEKT ps' shows the state)."
