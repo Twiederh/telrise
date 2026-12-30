@@ -2050,6 +2050,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     def anlage_wartung_js():            # Karte „Automatische Sicherung und Updates“ im Tab Dienste und Updates
         return send_file(BASE / "static" / "wartung.js", mimetype="text/javascript", max_age=0)
 
+    @app.get("/static/zugang.js")
+    def anlage_zugang_js():             # Karte „Kommandozeile“ im Tab Dienste und Updates
+        return send_file(BASE / "static" / "zugang.js", mimetype="text/javascript", max_age=0)
+
     @app.get("/static/module.js")
     def anlage_module_js():             # Tab „Module“ (Karte auch im Einrichtungsassistenten)
         return send_file(BASE / "static" / "module.js", mimetype="text/javascript", max_age=0)

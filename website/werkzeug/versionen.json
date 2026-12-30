@@ -277,6 +277,10 @@
       {
        "de": "Behoben: Mit der ersten Fassung des Installations-ISO vom 30. Dezember startete ein Rechner mit Secure Boot nach der Installation nicht. Das ISO auf GitHub ist ersetzt.",
        "en": "Fixed: with the first edition of the installation ISO from 30 December, a computer with Secure Boot did not start after installation. The ISO on GitHub has been replaced."
+      },
+      {
+       "de": "Behoben: Die Karte „Kommandozeile“ unter „Dienste und Updates“ fehlte in der ersten Fassung von 1.5.0. Nach einem Update auf den neuesten Stand ist sie da.",
+       "en": "Fixed: the “Command line” card under “Services and updates” was missing from the first edition of 1.5.0. It appears once you update to the latest build."
       }
      ]
     },

@@ -1,6 +1,6 @@
 """Karte „Dienste und Updates“ (dienste.py) gegen eine Agent-Attrappe.
 Start: tests/run.sh test_dienste"""
-import json, os, sys, tempfile, threading, time
+import json, os, re, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 d = tempfile.mkdtemp()
 os.environ.update(ANLAGE="asterisk", TELRISE_ANMELDUNG="offen", TELRISE_DEMO="", VM_CONFIG_DIR=d + "/cfg", PHONEAPP_DATA_DIR=d + "/push",
@@ -186,3 +186,10 @@ r = tot.test_client().get("/api/dienste")
 check(r.status_code == 503 and r.get_json() == {"ok": False, "error": "Dienste-Agent nicht erreichbar"}, "Agent nicht erreichbar: 503 mit Meldung")
 print("alles in Ordnung")
 check(c.get("/static/wartung.js").status_code == 200, "wartung.js wird ausgeliefert")
+with open(os.path.join(ROOT, "static", "anlage.html"), encoding="utf-8") as f:
+    skripte = set(re.findall(r'src="(/static/[^"]+\.js)"', f.read()))
+import glob
+quelltext = "".join(open(p, encoding="utf-8").read() for p in glob.glob(os.path.join(ROOT, "*.py")))
+fehlt = sorted(x for x in skripte if f'"{x}"' not in quelltext)       # static/ liefert Flask nicht selbst aus
+check("/static/zugang.js" in skripte and not fehlt, f"jedes Skript der Seite hat eine Route {fehlt}")
+check(c.get("/static/zugang.js").status_code == 200, "zugang.js wird ausgeliefert")
