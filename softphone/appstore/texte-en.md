@@ -25,6 +25,8 @@ Features
 • Colleagues: see who is on a call or in a meeting
 • Messages: short texts between the extensions of your phone system
 • Call history and contacts from your address book
+• Apple Watch: colleagues, calls and voicemail on your wrist; hold, mute and end calls; you talk on the iPhone
+• CarPlay: colleagues, calls, voicemail and messages in the car; Siri reads messages aloud and takes dictation
 
 Requirements
 The app needs access to a Telrise phone system. Your administrator sets up the device and gives you a QR code; once you have scanned it, the app is ready to use. The app cannot be used without such access.
@@ -32,6 +34,9 @@ The app needs access to a Telrise phone system. Your administrator sets up the d
 Telrise is a private open source project. Learn more at telrise.de.
 
 ## What's New (Version 1.5.0)
+• New: Telrise on Apple Watch. Colleagues, calls and voicemail on your wrist; hold, mute and end calls. You talk on the iPhone.
+• New: CarPlay with colleagues, calls, voicemail and messages. Siri reads messages aloud and takes dictation.
+• If the app still has a Telrise address with http://, it switches to the https address of your phone system by itself.
 • Bug fixes and small improvements.
 
 ### Version 1.4.1

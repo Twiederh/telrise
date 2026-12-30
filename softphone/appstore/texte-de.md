@@ -30,6 +30,8 @@ Funktionen
 • Kollegen: sehen, wer gerade telefoniert oder im Termin ist
 • Nachrichten: kurze Texte zwischen den Anschlüssen der Anlage
 • Anrufliste und Kontakte aus dem Adressbuch
+• Apple Watch: Kollegen, Anrufe und Voicemail am Handgelenk, Gespräche halten, stumm schalten und auflegen; gesprochen wird am iPhone
+• CarPlay: Kollegen, Anrufe, Voicemail und Nachrichten im Auto, Siri liest Nachrichten vor und nimmt Diktate an
 
 Voraussetzung
 Die App braucht einen Zugang zu einer Telefonanlage Telrise. Ihr Administrator richtet das Gerät ein und gibt Ihnen einen QR-Code; nach dem Scannen ist die App fertig eingerichtet. Ohne Zugang lässt sich die App nicht verwenden.
@@ -37,6 +39,9 @@ Die App braucht einen Zugang zu einer Telefonanlage Telrise. Ihr Administrator r
 Telrise ist ein privates Open-Source-Projekt. Mehr unter telrise.de.
 
 ## Neuerungen (Version 1.5.0)
+• Neu: Telrise auf der Apple Watch. Kollegen, Anrufe und Voicemail am Handgelenk, Gespräche halten, stumm schalten und auflegen. Gesprochen wird am iPhone.
+• Neu: CarPlay mit Kollegen, Anrufen, Voicemail und Nachrichten. Siri liest Nachrichten vor und nimmt Diktate an.
+• Steht in der App noch eine Telrise-Adresse mit http://, stellt sie sich selbst auf die https-Adresse Ihrer Anlage um.
 • Fehlerbehebungen und Verbesserungen im Detail.
 
 ### Version 1.4.1
@@ -90,5 +95,9 @@ To set up the app:
 3. Allow microphone and notifications when asked.
 
 To test a call: dial 286 (a staffed internal extension) or *43 (echo test: you hear your own voice). Incoming calls arrive via PushKit/CallKit. The demo extension 299 can only call internal numbers, not the public telephone network.
+
+Apple Watch: the watch app is a remote control for the iPhone app (colleagues, calls, voicemail, hold, mute, hang up). The iPhone must be set up as above and nearby; audio stays on the iPhone.
+
+CarPlay: colleagues, call history, voicemail and messages. Calls are shown by CallKit. Messages are read and dictated only by Siri; allow Siri when the iPhone app asks for it after the first CarPlay connection.
 
 Contact: Thomas Wiederhold, thomas@wiederhol.de
