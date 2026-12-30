@@ -1,0 +1,30 @@
+# Pakete des Debian-ISO, die Telrise nie installiert (erweiterte reguläre Ausdrücke, ganzer Paketname).
+# bauen.sh prüft danach, dass Grundsystem, GRUB, RAID, LVM, Verschlüsselung und Dateisysteme noch vollständig sind.
+# WLAN, Bluetooth, Ton, Telefonkarten, Nvidia: Der Server hängt am Kabel, die Konsole geht ohne
+firmware-(atheros|ath9k-htc|b43.*|brcm80211|carl9170|iwlwifi|libertas|mediatek|nvidia-graphics|sof-signed|ti-connectivity|zd1211)
+(atmel|bluez|zd1211|dahdi)-firmware.*
+b43-fwcutter
+# Compiler, Kernel-Header
+(gcc|g[+][+]|cpp)(-[0-9]+)?(-x86-64-linux-gnu)?
+lib(gcc|stdc[+][+])-[0-9]+-dev
+lib(asan|tsan|hwasan|lsan|ubsan|itm|quadmath|cc1|isl|mpc|mpfr|gomp|gprofng|sframe|ctf|ctf-nobfd|binutils)[0-9]*
+binutils.*
+libc6-dev
+libc-dev-bin
+libcrypt-dev
+linux-(headers|kbuild|libc-dev).*
+dkms
+dwarves
+pahole
+make
+# Sprachausgabe, Braille, Grafik
+(espeak|speakup|brltty|liblouis|libespeak|libpcaudio|libsonic|alsa|pulseaudio).*
+libpulse.*
+xserver.*
+# Editor, Handbücher, Mail und Werkzeuge der „Standard“-Auswahl
+vim
+vim-runtime
+manpages.*
+exim4.*
+bsd-mailx
+reportbug

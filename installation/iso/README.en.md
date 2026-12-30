@@ -39,7 +39,9 @@ If setup fails: `sudo journalctl -u telrise-erststart`, then `sudo telrise-ersts
 
 ## What is not included
 
-The image for transcribing voicemails and recordings (whisper, 2.5 GB). The module downloads it when you turn it on.
+- The image for transcribing voicemails and recordings (whisper, 2.5 GB). The module downloads it when you turn it on.
+- Firmware for Wi-Fi, Bluetooth and Nvidia cards: the server needs a network cable. Compilers, kernel headers and speech output
+  from the Debian ISO are missing as well (list: `weglassen.txt`); everything can be installed later with `apt`.
 
 ## Building the ISO
 

@@ -38,6 +38,48 @@ roh="https://raw.githubusercontent.com/$GITHUB/$sha"
 version=$(curl -fsSL "$roh/VERSION" | tr -d ' \n')
 sag "Telrise $version (${sha:0:7})"
 
+# --- Ballast des Debian-ISO (weglassen.txt): Liste für xorriso, dazu das Verzeichnis der Firmware ohne diese Pakete ------
+ausduennen() {       # <iso>
+    local muster d=$ARBEIT/ausduennen p
+    mkdir -p "$d/lists/partial" "$d/leer/partial" "$d/firmware"
+    muster="^($(grep -v '^#' "$ISO/weglassen.txt" | paste -sd '|'))\$"
+    xorriso -osirrox on -indev "$1" -extract /dists/trixie "$ARBEIT/dists" -extract /firmware/Contents-firmware "$d/Contents" \
+        -extract /firmware/dep11 "$d/dep11" -extract /md5sum.txt "$ARBEIT/md5.alt" >/dev/null 2>&1 || return 1
+    chmod -R u+w "$ARBEIT/dists" "$d" "$ARBEIT/md5.alt"
+    xorriso -indev "$1" -find / -name '*.deb' 2>/dev/null | tr -d "'" | sort >"$d/alle" || return 1
+    awk -F/ -v m="$muster" '{p = $NF; sub(/_.*/, "", p); if (p ~ m) print}' "$d/alle" >"$ARBEIT/weg"
+    [ -s "$ARBEIT/weg" ] || return 1
+    comm -23 "$d/alle" "$ARBEIT/weg" | sed 's|.*/||' | sort -u >"$ARBEIT/vorhanden"
+    sed 's|.*/||' "$ARBEIT/weg" | sort -u >"$d/namen"
+    grep -v -F -f "$d/namen" "$d/Contents" >"$d/firmware/Contents-firmware" || return 1
+    for p in $(sed 's/_.*//' "$d/namen" | sort -u); do
+        for f in "$d/dep11/$p.component" "$d/dep11/$p.patterns"; do
+            [ ! -e "$f" ] || printf '/firmware/dep11/%s\n' "$(basename "$f")" >>"$ARBEIT/weg"
+        done
+    done
+    # Ist alles noch da, was der Debian-Installer je nach Rechner nachinstalliert?
+    : >"$d/status"
+    find "$ARBEIT/dists" -path '*binary-amd64/Packages.gz' -not -path '*debian-installer*' -exec zcat {} + \
+        | awk -v RS= -v ORS='\n\n' -v m="$muster" '{split($0, z, "\n"); p = z[1]; sub(/^Package: /, "", p); if (p !~ m) print}' \
+        >"$d/Packages"
+    echo "deb [trusted=yes] file:$d ./" >"$d/sources.list"
+    local o=(-q -o APT::Architecture=amd64 -o APT::Architectures::=amd64 -o APT::Install-Recommends=false
+             -o APT::Sandbox::User=root -o Dir::State::status="$d/status" -o Dir::State::lists="$d/lists"
+             -o Dir::Etc::sourcelist="$d/sources.list" -o Dir::Etc::sourceparts=/dev/null -o Dir::Cache::pkgcache=
+             -o Dir::Cache::srcpkgcache= -o Dir::Cache::archives="$d/leer")
+    apt-get "${o[@]}" update >/dev/null 2>&1 || return 1
+    grund=$(awk '/^Package: / {p = $2} /^Priority: (required|important)$/ {print p}' "$d/Packages" | sort -u)
+    for p in grub-pc "grub-efi-amd64 grub-efi-amd64-signed shim-signed efibootmgr mokutil"; do
+        # shellcheck disable=SC2086
+        apt-get "${o[@]}" -s install $grund linux-image-amd64 initramfs-tools busybox console-setup keyboard-configuration \
+            locales lvm2 mdadm cryptsetup cryptsetup-initramfs btrfs-progs xfsprogs jfsutils dosfstools e2fsprogs \
+            multipath-tools open-iscsi thin-provisioning-tools os-prober eject laptop-detect installation-report \
+            pciutils usbutils intel-microcode amd64-microcode firmware-realtek firmware-bnx2 firmware-bnx2x $p >/dev/null \
+            || { echo "weglassen.txt entfernt zu viel" >&2; return 1; }
+    done
+    sag "Vom Debian-ISO weggelassen: $(wc -l <"$d/namen") Pakete"
+}
+
 # --- Debian-ISO, geprüft gegen die signierte Prüfsumme ------------------------------------------------------------
 debian_holen() {
     local d=$ARBEIT/debian name
@@ -52,8 +94,9 @@ debian_holen() {
         curl -fsSL "$CD/$name" -o "$LAGER/$name" || return 1
         (cd "$LAGER" && sha256sum -c --status "$d/summe") || return 1
     fi
-    printf '%s' "$name" >"$ARBEIT/debian.name"
     sag "Debian: $name, Signatur und Prüfsumme in Ordnung"
+    ausduennen "$LAGER/$name" || return 1
+    printf '%s' "$name" >"$ARBEIT/debian.name"
 }
 
 # --- Pakete: alles, was über das Grundsystem hinausgeht, samt Abhängigkeiten als kleines Repository ---------------
@@ -81,16 +124,15 @@ L
              -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=)
     apt-get "${o[@]}" update >/dev/null
     apt-get "${o[@]}" -o Dir::Cache::archives="$LAGER/deb" --download-only -y install "${PAKETE[@]}" >/dev/null
-    # nur die Dateien dieses Laufs, nicht ältere aus dem Lager
+    wait_debian
+    # nur die Dateien dieses Laufs, und nur, was nicht ebenso auf dem Debian-ISO liegt (pakete.sh nimmt beide Quellen)
     apt-get "${o[@]}" -o Dir::Cache::archives="$a/leer" --print-uris -y install "${PAKETE[@]}" \
         | sed -n "s/^'[^']*' \([^ ]*\) .*/\1/p" >"$a/dateien"
-    while read -r f; do cp "$LAGER/deb/$f" "$ziel/"; done <"$a/dateien"
+    while read -r f; do
+        grep -qxF "$(sed 's/_[0-9]*%3a/_/' <<<"$f")" "$ARBEIT/vorhanden" || cp "$LAGER/deb/$f" "$ziel/"
+    done <"$a/dateien"
     # Updates für das Grundsystem (Kernel, GRUB, libc …): was neuer ist als auf dem Debian-ISO, das wird mit eingespielt
-    wait_debian
-    local basis=$LAGER/$(cat "$ARBEIT/debian.name") g
-    xorriso -osirrox on -indev "$basis" -extract /dists/trixie "$a/dists" -find /pool -name '*_*.deb' >"$a/pool" 2>/dev/null
-    sed -n "s/^'.*\/\([^/]*\.deb\)'$/\1/p" "$a/pool" | sort >"$a/vorhanden"
-    find "$a/dists" -path '*binary-amd64/Packages.gz' -not -path '*debian-installer*' -exec zcat {} + | awk '
+    find "$ARBEIT/dists" -path '*binary-amd64/Packages.gz' -not -path '*debian-installer*' -exec zcat {} + | awk '
         /^Package: / {p = $2} /^Priority: (required|important)$/ {print p}
         /^$/ {p = ""}' >"$a/grund"
     : >"$a/uris"
@@ -103,7 +145,7 @@ L
     local neuer=0 url
     while read -r f url; do
         # Epoche steht im Dateinamen von apt als %3a, auf dem ISO fehlt sie
-        grep -qxF "$(sed 's/_[0-9]*%3a/_/' <<<"$f")" "$a/vorhanden" && continue
+        grep -qxF "$(sed 's/_[0-9]*%3a/_/' <<<"$f")" "$ARBEIT/vorhanden" && continue
         [ ! -f "$ziel/$f" ] || continue
         neuer=$((neuer + 1))
         printf '%s\n' "${f%%_*}" >>"$a/neuer"
@@ -116,7 +158,7 @@ L
     fi
     sag "Updates für das Grundsystem: $neuer $([ "$neuer" = 0 ] || sort -u "$a/neuer" | tr '\n' ' ')"
     (cd "$ziel" && apt-ftparchive packages . >Packages && apt-ftparchive release . >"$a/Release" && mv "$a/Release" Release)
-    sag "Pakete: $(wc -l <"$a/dateien"), $(du -sm "$ziel" | cut -f1) MB"
+    sag "Pakete: $(find "$ziel" -name '*.deb' | wc -l), $(du -sm "$ziel" | cut -f1) MB"
 }
 
 # --- Images: Originalblobs aus der Registry, gemeinsame Schichten nur einmal --------------------------------------
@@ -161,17 +203,21 @@ sed "s/@VERSION@/$version (${sha:0:7})/" "$ISO/inhalt/grub.cfg" >"$ARBEIT/cd/boo
 sed "s/@VERSION@/$version (${sha:0:7})/" "$ISO/inhalt/isolinux.cfg" >"$ARBEIT/cd/isolinux/isolinux.cfg"
 
 basis=$LAGER/$(cat "$ARBEIT/debian.name")
+mkdir -p "$ARBEIT/cd/firmware"
+cp "$ARBEIT/ausduennen/firmware/Contents-firmware" "$ARBEIT/cd/firmware/"
 # Prüfsummen des Mediums: geänderte und entfernte Dateien heraus, eigene dazu
-xorriso -osirrox on -indev "$basis" -extract /md5sum.txt "$ARBEIT/md5.alt" 2>/dev/null
-grep -v -E '  \./(install\.amd/(gtk|xen)/|boot/grub/grub\.cfg|isolinux/isolinux\.cfg)' "$ARBEIT/md5.alt" >"$ARBEIT/md5.neu"
+{ sed 's|^|.|' "$ARBEIT/weg"; (cd "$ARBEIT/cd" && find . -type f); } >"$ARBEIT/md5.weg"
+awk 'NR == FNR {weg[$0] = 1; next} !($2 in weg) && $2 !~ /^\.\/install\.amd\/(gtk|xen)\//' \
+    "$ARBEIT/md5.weg" "$ARBEIT/md5.alt" >"$ARBEIT/md5.neu"
 (cd "$ARBEIT/cd" && find . -type f -print0 | xargs -0 md5sum) >>"$ARBEIT/md5.neu"
 mv "$ARBEIT/md5.neu" "$ARBEIT/cd/md5sum.txt"
 
 name=telrise-$version-${sha:0:7}-amd64.iso
 # Startsektoren (BIOS, UEFI, Secure Boot, USB-Stick) unverändert aus dem Debian-ISO; ohne grafischen Installer und Xen
 rm -f /build/neu.iso
+mapfile -t weg <"$ARBEIT/weg"
 xorriso -indev "$basis" -outdev /build/neu.iso -volid TELRISE -boot_image any replay \
-    -rm_r /install.amd/gtk /install.amd/xen -- -map "$ARBEIT/cd" / >"$ARBEIT/xorriso.log" 2>&1 \
+    -rm_r /install.amd/gtk /install.amd/xen "${weg[@]}" -- -map "$ARBEIT/cd" / >"$ARBEIT/xorriso.log" 2>&1 \
     || { tail -n 20 "$ARBEIT/xorriso.log" >&2; exit 1; }
 mv /build/neu.iso "/build/$name"
 (cd /build && sha256sum "$name" >"$name.sha256")

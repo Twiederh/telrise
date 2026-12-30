@@ -2,18 +2,21 @@
 # Im neuen System (chroot): Pakete vom ISO, danach die üblichen Quellen für spätere Aktualisierungen
 set -e
 export DEBIAN_FRONTEND=noninteractive
-echo 'deb [trusted=yes] file:/mnt/telrise/pakete ./' >/tmp/telrise-iso.list
+cat >/tmp/telrise-iso.list <<L
+deb [trusted=yes] file:/mnt/telrise/telrise/pakete ./
+deb [trusted=yes] file:/mnt/telrise trixie main non-free-firmware
+L
 set -- -q -o Dir::Etc::sourcelist=/tmp/telrise-iso.list -o Dir::Etc::sourceparts=/dev/null \
     -o APT::Install-Recommends=false -o APT::Sandbox::User=root
 apt-get "$@" update
 apt-get "$@" -y --with-new-pkgs upgrade
 # shellcheck disable=SC2046
-apt-get "$@" -y install $(cat /mnt/telrise/pakete.txt)
+apt-get "$@" -y install $(cat /mnt/telrise/telrise/pakete.txt)
 rm -f /tmp/telrise-iso.list
 apt-get clean
 
 install -d -m 0755 /etc/apt/keyrings
-install -m 0644 /mnt/telrise/docker.asc /etc/apt/keyrings/docker.asc
+install -m 0644 /mnt/telrise/telrise/docker.asc /etc/apt/keyrings/docker.asc
 : >/etc/apt/sources.list
 cat >/etc/apt/sources.list.d/debian.sources <<L
 Types: deb

@@ -40,7 +40,9 @@ Scheitert die Einrichtung: `sudo journalctl -u telrise-erststart`, danach `sudo 
 
 ## Was nicht dabei ist
 
-Das Image für die Abschrift von Voicemails und Aufnahmen (whisper, 2,5 GB). Das Modul lädt es beim Einschalten aus dem Internet.
+- Das Image für die Abschrift von Voicemails und Aufnahmen (whisper, 2,5 GB). Das Modul lädt es beim Einschalten aus dem Internet.
+- Firmware für WLAN, Bluetooth und Nvidia-Karten: Der Server braucht ein Netzwerkkabel. Auch Compiler, Kernel-Header und
+  Sprachausgabe aus dem Debian-ISO fehlen (Liste: `weglassen.txt`), nach der Installation lässt sich alles mit `apt` nachholen.
 
 ## ISO bauen
 

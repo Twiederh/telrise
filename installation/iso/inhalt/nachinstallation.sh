@@ -12,8 +12,8 @@ q=/cdrom/telrise
 z=/target/var/lib/telrise-iso
 
 mkdir -p /target/mnt/telrise "$z/bilder/blobs/sha256"
-mount -o bind "$q" /target/mnt/telrise
-in-target sh /mnt/telrise/pakete.sh
+mount -o bind /cdrom /target/mnt/telrise
+in-target sh /mnt/telrise/telrise/pakete.sh
 umount /target/mnt/telrise
 rmdir /target/mnt/telrise
 
