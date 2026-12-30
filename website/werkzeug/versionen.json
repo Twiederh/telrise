@@ -269,6 +269,14 @@
       {
        "de": "Einen Proxy vom ISO koppelt man ohne Kommandozeile: Er zeigt am Bildschirm eine Adresse und eine PIN, dort fügt man im Browser den Befehl aus der Zentrale ein.",
        "en": "A proxy installed from the ISO is paired without a command line: its screen shows an address and a PIN; you open that address in a browser and paste the command from the main site."
+      },
+      {
+       "de": "Behoben: Ein Rand-Proxy nahm unter Umständen keine neuen verschlüsselten Verbindungen mehr an, Apps konnten sich dann von unterwegs nicht anmelden. Nach dem Update der Zentrale über „Dienste und Updates“ aktualisiert sich der Rand-Proxy von selbst, wenn das im Tab Proxy eingeschaltet ist (Standard).",
+       "en": "Fixed: an edge proxy could stop accepting new encrypted connections, so apps could not sign in while away. After you update the main server through “Services and updates”, the edge proxy updates by itself if this is switched on in the Proxy tab (default)."
+      },
+      {
+       "de": "Behoben: Mit der ersten Fassung des Installations-ISO vom 30. Dezember startete ein Rechner mit Secure Boot nach der Installation nicht. Das ISO auf GitHub ist ersetzt.",
+       "en": "Fixed: with the first edition of the installation ISO from 30 December, a computer with Secure Boot did not start after installation. The ISO on GitHub has been replaced."
       }
      ]
     },
