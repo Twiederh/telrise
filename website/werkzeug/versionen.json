@@ -234,8 +234,8 @@
     "en": "An installation ISO for server and proxy, an app for the Apple Watch, and the server's command line can be locked."
    },
    "builds": {
-    "de": "Server und Installations-ISO · TestFlight: Build 1625. Neue Builds der übrigen Apps folgen.",
-    "en": "Server and installation ISO · TestFlight: build 1625. New builds of the other apps will follow."
+    "de": "Server und Installations-ISO · TestFlight: Builds 1623, 1625 und 1629. Neue Builds der übrigen Apps folgen.",
+    "en": "Server and installation ISO · TestFlight: builds 1623, 1625 and 1629. New builds of the other apps will follow."
    },
    "teile": [
     {
@@ -281,8 +281,8 @@
        "en": "New: Telrise for Apple Watch, included in the iPhone app. See colleagues and the call history and call from there, listen to voicemail, switch do not disturb, decline, hang up, mute and hold calls. While the iPhone is locked, the watch announces incoming calls. You answer and talk on the iPhone or its headset; when you dial from the watch, the locked iPhone rings first. Requires watchOS 10 or later; available for testing in TestFlight from build 1604."
       },
       {
-       "de": "CarPlay ist vorbereitet: Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto. Mit Siri anrufen, Nachrichten vorlesen lassen und diktieren. Sichtbar wird es in einem späteren Build der iPhone-App, sobald Apple CarPlay für Telrise freigibt.",
-       "en": "CarPlay is prepared: colleagues, call history, voicemail and messages on the car's screen. Use Siri to call, to have messages read aloud and to dictate them. It will appear in a later build of the iPhone app once Apple approves CarPlay for Telrise."
+       "de": "Neu: CarPlay. Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto. Mit Siri anrufen, Nachrichten vorlesen lassen und diktieren. Von Apple freigegeben, zum Testen in TestFlight mit Build 1629; im Auto noch nicht geprüft.",
+       "en": "New: CarPlay. Colleagues, call history, voicemail and messages on the car's screen. Use Siri to call, to have messages read aloud and to dictate them. Approved by Apple, available for testing in TestFlight with build 1629; not tested in a car yet."
       },
       {
        "de": "Android Auto ist vorbereitet: Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto, Anrufe dort annehmen und auflegen, Nachrichten vorlesen lassen und beantworten. Google lässt solche Apps bisher nur für Tester zu. Anrufe und Mitteilungen sind am Telefon geprüft, am Auto noch nicht. Chat-Nachrichten lassen sich unter Android künftig auch direkt aus der Mitteilung beantworten.",
