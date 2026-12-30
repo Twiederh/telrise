@@ -6,6 +6,17 @@ set -eu
 # auch Texte von Fremden (SDP, User-Agent), über einen Zeilenumbruch ließe sich dort sonst jede Adresse sperren
 MERKMAL="M$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')M"
 
+# Gemeinsamer Speicher (shm) in MB: KAMAILIO_SHM_MB oder der Standard der Rolle ($1). Belegt wird nur, was gebraucht wird.
+shm_mb() {
+  case "${KAMAILIO_SHM_MB:-$1}" in
+    *[!0-9]*) echo "kamailio: KAMAILIO_SHM_MB=$KAMAILIO_SHM_MB ungültig, nehme $1" >&2; echo "$1" ;;
+    *) echo "${KAMAILIO_SHM_MB:-$1}" ;;
+  esac
+}
+# Rand- und Standort-Proxy: Mit dem Standard von 64 MB waren am Rand nur 8 MB frei. Das Modul tls verlangt für jede neue
+# Verbindung 512 KB je Prozess (19 Prozesse: 9,5 MB) und legte sonst sofort auf, Apps kamen nicht mehr herein (30.12.).
+SHM_PROXY="-m $(shm_mb 256)"
+
 # Standort-Proxy (KAMAILIO_ROLLE=standort, Stack installation/docker-compose.standort.yml): eigene Vorlage
 # standort.cfg.template. LAN: Adresse und Präfix der Schnittstelle der Standardroute (ip -4 route get), LAN_IP nur als
 # Überschreibung für Rechner mit mehreren Netzen. Tunneladressen aus standort.json (Kopplung, WG_DATA, schreibt T2 bzw.
@@ -148,7 +159,7 @@ TLSCFG
     echo "kamailio: Testanlage - $RAND_TEST_DRAUSSEN gilt als draußen (RAND_TEST_DRAUSSEN)"
   fi
   echo "kamailio: Rand-Proxy draußen ${OEFF}${HINTER_NAT:+ (lokal $LOKAL)} UDP/TCP 5060${TLS:+, TLS 5061 als $TLS_NAME}, Zentrale ${ZENTRALE} über den Tunnel ${WG_IP}, Realm ${REALM}"
-  [ "${1:-}" = check ] && exec kamailio -c -f /run/kamailio/kamailio.cfg
+  [ "${1:-}" = check ] && exec kamailio -c $SHM_PROXY -f /run/kamailio/kamailio.cfg
   [ "${1:-}" = erzeugen ] && exit 0
 
   # fail2ban wie an der Zentrale (route F2B): nie private Netze, die Zentrale im Tunnel und Adressen der Anbieter
@@ -205,7 +216,7 @@ F2BJ
   rm -f "$LOGPIPE"
   mkfifo "$LOGPIPE"
   awk -W interactive -v f="$F2BLOG" -v on="$F2B_ON" -v m="$MERKMAL" '{ i = index($0, m); if (i) $0 = substr($0, 1, i - 1) substr($0, i + length(m)); print; fflush() } i && on == 1 && / F2B: / { print strftime("%Y-%m-%d %H:%M:%S") " " $0 >> f; fflush(f) }' < "$LOGPIPE" &
-  kamailio -DD -E -f /run/kamailio/kamailio.cfg > "$LOGPIPE" 2>&1 &
+  kamailio -DD -E $SHM_PROXY -f /run/kamailio/kamailio.cfg > "$LOGPIPE" 2>&1 &
   KPID=$!
   ablegen() {
     kamcmd -s "$CTL" htable.store lokal >/dev/null 2>&1 || true
@@ -323,9 +334,9 @@ PY
     exit 1
   fi
   echo "kamailio: Standort-Proxy im LAN ${LAN_ADR} (UDP/TCP 5060), Netz ${LAN_NETZ} (${HERKUNFT}), Zentrale ${ZENTRALE} über den Tunnel ${WG_IP}"
-  [ "${1:-}" = check ] && exec kamailio -c -f /run/kamailio/kamailio.cfg
+  [ "${1:-}" = check ] && exec kamailio -c $SHM_PROXY -f /run/kamailio/kamailio.cfg
   [ "${1:-}" = erzeugen ] && exit 0
-  kamailio -DD -E -f /run/kamailio/kamailio.cfg &
+  kamailio -DD -E $SHM_PROXY -f /run/kamailio/kamailio.cfg &
   KPID=$!
   ablegen() {
     for t in leitung lokal; do kamcmd -s "$CTL" htable.store "$t" >/dev/null 2>&1 || true; done
@@ -735,9 +746,7 @@ case "$PKG_MB" in ''|*[!0-9]*) echo "kamailio: KAMAILIO_PKG_MB=$PKG_MB ungültig
 PKG_M="-M $PKG_MB"
 # Gemeinsamer Speicher (shm): Der Standard von 64 MB war mit 3000 BLF-Abos voll, Kamailio stürzte ab (tests/last). Belegt
 # wird nur, was gebraucht wird.
-SHM_MB="${KAMAILIO_SHM_MB:-512}"
-case "$SHM_MB" in ''|*[!0-9]*) echo "kamailio: KAMAILIO_SHM_MB=$SHM_MB ungültig, nehme 512" >&2; SHM_MB=512 ;; esac
-PKG_M="$PKG_M -m $SHM_MB"
+PKG_M="$PKG_M -m $(shm_mb 512)"
 [ "${1:-}" = "check" ] && exec kamailio -c $PKG_M -f /run/kamailio/kamailio.cfg
 # nur die Datei erzeugen (tests/test_kamailio_cfg.py)
 [ "${1:-}" = "erzeugen" ] && exit 0
