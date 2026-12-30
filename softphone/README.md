@@ -53,7 +53,7 @@ cd softphone
 zsh build.command                # erzeugt die Xcode-Projekte und baut iOS + macOS
 ONLY=mac zsh build.command       # nur eine Plattform
 SIGN=1 zsh build.command         # iOS signiert
-TESTFLIGHT=1 zsh build.command   # iOS zu TestFlight
+TESTFLIGHT=1 zsh build.command   # iOS zu TestFlight (API-Schlüssel in ~/.appstoreconnect)
 WEITERGABE=1 zsh build.command   # Mac-DMG mit Developer ID für andere Macs
 ```
 

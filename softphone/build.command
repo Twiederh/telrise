@@ -6,7 +6,7 @@
 #   Mac-App für andere Macs: WEITERGABE=1 zsh build.command   (siehe unten, „Weitergabe“): beglaubigtes DMG,
 #                            wird nach TELRISE_APPS_URL (Lokal.xcconfig) hochgeladen (UPLOAD=0 schaltet das ab)
 #   iOS-App zu TestFlight: TESTFLIGHT=1 zsh build.command   (Archiv bauen und zu App Store Connect hochladen; nach jeder
-#                            neuen Version der iOS-App. Erst committen: Jede Build-Nummer geht nur einmal)
+#                            neuen Version der iOS-App. Erst committen: Jede Build-Nummer geht nur einmal. Braucht den API-Schlüssel, siehe unten)
 # Die Mac-App wird nach dem Bauen nach /Applications/Telrise.app kopiert und neu gestartet
 # (INSTALL=0 schaltet das ab). Starte sie immer von dort – nicht aus build/DerivedData: dort ersetzt jeder
 # Build das Bundle, und macOS beendet die laufende App dabei.
@@ -78,6 +78,14 @@ fi
 if [ "${TESTFLIGHT:-0}" = "1" ]; then
   ONLY=ios
   case "$BUILD_HASH" in *+) say "FEHLER: erst committen, sonst passt die Build-Nummer nicht zum Stand"; exit 1;; esac
+  # Upload mit dem API-Schlüssel von App Store Connect statt mit dem Konto in Xcode, das seine Anmeldung immer wieder verliert.
+  # Einmalig: App Store Connect → Benutzer und Zugriff → Integrationen; die Schlüssel-ID steht im Dateinamen
+  ASC="$HOME/.appstoreconnect"
+  ASCKEY=("$ASC"/private_keys/AuthKey_*.p8(N))
+  [ ${#ASCKEY} = 1 ] || { say "FEHLER: in $ASC/private_keys muss genau ein API-Schlüssel AuthKey_<ID>.p8 liegen (gefunden: ${#ASCKEY})"; exit 1; }
+  ASCID=${${ASCKEY[1]:t:r}#AuthKey_}
+  ASCISS=$(tr -d '[:space:]' < "$ASC/issuer-id" 2>/dev/null)
+  [ -n "$ASCISS" ] || { say "FEHLER: Issuer-ID fehlt in $ASC/issuer-id (steht bei den API-Schlüsseln in App Store Connect)"; exit 1; }
 fi
 
 say "--- Projekte erzeugen"
@@ -162,7 +170,8 @@ if [ "${TESTFLIGHT:-0}" = "1" ]; then
     -c "Add :teamID string $TEAM" -c "Add :signingStyle string automatic" \
     -c "Add :manageAppVersionAndBuildNumber bool false" "$OPT" >/dev/null
   schritt "zu TestFlight hochladen" testflight-upload.log xcodebuild -exportArchive \
-    -archivePath "$ZIEL/Telrise.xcarchive" -exportPath "$ZIEL" -exportOptionsPlist "$OPT" -allowProvisioningUpdates
+    -archivePath "$ZIEL/Telrise.xcarchive" -exportPath "$ZIEL" -exportOptionsPlist "$OPT" -allowProvisioningUpdates \
+    -authenticationKeyPath "${ASCKEY[1]}" -authenticationKeyID "$ASCID" -authenticationKeyIssuerID "$ASCISS"
   say "=== fertig: Build $BUILD_NO ist bei App Store Connect (Verarbeitung dauert einige Minuten) ==="
   exit 0
 fi
