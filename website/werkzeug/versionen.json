@@ -1,5 +1,5 @@
 {
- "stand": "f2ad94c0",
+ "stand": "37d2e20e",
  "einreichungen": [
   {
    "app": {
@@ -225,6 +225,53 @@
   }
  ],
  "versionen": [
+  {
+   "version": "1.5.0",
+   "datum": "2026-12-30",
+   "iso": true,
+   "kurz": {
+    "de": "Ein Installations-ISO für Server und Proxy, und die Kommandozeile des Servers lässt sich sperren.",
+    "en": "An installation ISO for server and proxy, and the server's command line can be locked."
+   },
+   "builds": {
+    "de": "Server und Installations-ISO. Neue Builds der Apps folgen.",
+    "en": "Server and installation ISO. New builds of the apps will follow."
+   },
+   "teile": [
+    {
+     "titel": {
+      "de": "Installation",
+      "en": "Installation"
+     },
+     "punkte": [
+      {
+       "de": "Für Server und Proxy gibt es ein Installations-ISO mit Debian 13, Docker und allen Diensten, für einen leeren Rechner oder eine VM. Die Installation des Servers braucht kein Internet. Updates von Debian kommen danach täglich von selbst, neu gestartet wird bei Bedarf nachts, wenn niemand telefoniert. In einer VM richtet es die passenden Gast-Werkzeuge für Proxmox/KVM, VMware oder Hyper-V ein. Zu jeder Version erscheint ein neues ISO auf GitHub.",
+       "en": "There is an installation ISO for server and proxy with Debian 13, Docker and all services, for an empty computer or VM. Installing the server needs no internet connection. Debian updates are then installed daily by themselves; if needed, the server restarts at night when nobody is on a call. In a VM it sets up the matching guest tools for Proxmox/KVM, VMware or Hyper-V. A new ISO is published on GitHub with each version."
+      },
+      {
+       "de": "Einen Proxy vom ISO koppelt man ohne Kommandozeile: Er zeigt am Bildschirm eine Adresse und eine PIN, dort fügt man im Browser den Befehl aus der Zentrale ein.",
+       "en": "A proxy installed from the ISO is paired without a command line: its screen shows an address and a PIN; you open that address in a browser and paste the command from the main site."
+      }
+     ]
+    },
+    {
+     "titel": {
+      "de": "Sicherheit",
+      "en": "Security"
+     },
+     "punkte": [
+      {
+       "de": "Die Kommandozeile des Servers lässt sich sperren (Karte „Kommandozeile“ unter „Dienste und Updates“). Danach gibt es keine Anmeldung mehr über SSH oder am Bildschirm. Administratoren öffnen bei Bedarf einen Zugang für 30 Minuten bis 8 Stunden mit Einmal-Kennwort, der sich von selbst wieder schließt. Startet die Weboberfläche nicht mehr, führt ein Menü am Bildschirm mit dem Wartungsschlüssel hinein. Rechner vom Installations-ISO sind ab Werk gesperrt.",
+       "en": "The server's command line can be locked (“Command line” card under “Services and updates”). After that, nobody can sign in over SSH or at the screen. When needed, administrators open access for 30 minutes to 8 hours with a one-time password; it closes again by itself. If the web interface no longer starts, a menu on the server's screen gives access with the maintenance key. Computers installed from the installation ISO are locked from the start."
+      },
+      {
+       "de": "Auch der Hypervisor kann auf gesperrten Servern keine Befehle ausführen und keine Dateien hineinlegen. Herunterfahren und Snapshots gehen weiter.",
+       "en": "On locked servers the hypervisor cannot run commands or place files either. Shutdown and snapshots keep working."
+      }
+     ]
+    }
+   ]
+  },
   {
    "version": "1.4.1",
    "datum": "2026-12-29",
@@ -1085,8 +1132,5 @@
    "teile": []
   }
  ],
- "seither": [
-  {"de": "Installation: Für Server und Proxy gibt es ein Installations-ISO mit Debian 13, Docker und allen Diensten, für einen leeren Rechner oder eine VM. Die Installation des Servers braucht kein Internet. Updates von Debian kommen danach täglich von selbst, neu gestartet wird bei Bedarf nachts, wenn niemand telefoniert. In einer VM richtet es die passenden Gast-Werkzeuge für Proxmox/KVM, VMware oder Hyper-V ein. Zu jeder Version erscheint ein neues ISO auf GitHub.", "en": "Installation: there is an installation ISO for server and proxy with Debian 13, Docker and all services, for an empty computer or VM. Installing the server needs no internet connection. Debian updates are then installed daily by themselves; if needed, the server restarts at night when nobody is on a call. In a VM it sets up the matching guest tools for Proxmox/KVM, VMware or Hyper-V. A new ISO is published on GitHub with each version."},
-  {"de": "Sicherheit: Die Kommandozeile des Servers lässt sich sperren (Karte „Kommandozeile“ unter „Dienste und Updates“). Danach gibt es keine Anmeldung mehr über SSH oder am Bildschirm. Administratoren öffnen bei Bedarf einen Zugang für 30 Minuten bis 8 Stunden mit Einmal-Kennwort, der sich von selbst wieder schließt. Startet die Weboberfläche nicht mehr, führt ein Menü am Bildschirm mit dem Wartungsschlüssel hinein. Rechner vom Installations-ISO sind ab Werk gesperrt.", "en": "Security: the server's command line can be locked (“Command line” card under “Services and updates”). After that, nobody can sign in over SSH or at the screen. When needed, administrators open access for 30 minutes to 8 hours with a one-time password; it closes again by itself. If the web interface no longer starts, a menu on the server's screen gives access with the maintenance key. Computers installed from the installation ISO are locked from the start."}
- ]
+ "seither": []
 }

@@ -18,6 +18,7 @@ DATEN = Path(__file__).with_name("versionen.json")
 MONATE = {"de": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember".split(),
           "en": "January February March April May June July August September October November December".split()}
 APP = "https://itunes.apple.com/lookup?id=6850708503&country=de"
+ISO = "https://github.com/Twiederh/telrise/releases/tag/iso-"      # Feld "iso": true am Eintrag der Version
 texte = {}      # deutsch -> englisch, für englisch.py
 
 
@@ -54,6 +55,7 @@ def bauen():
         vers += (f'    <article class="card version" id="v{v["version"]}"><h3>{gleich("Version " + v["version"])}</h3>'
                  f'<div class="wo">{datum(v["datum"])}</div><p>{t(v["kurz"])}</p>'
                  + "".join(f'<h4>{t(x["titel"])}</h4>{liste(x["punkte"])}' for x in v["teile"])
+                 + (f'<p><a href="{ISO}{v["version"]}">{t({"de": "Installations-ISO herunterladen (GitHub)", "en": "Download the installation ISO (GitHub)"})}</a></p>' if v.get("iso") else "")
                  + f'<p class="builds">{t(v["builds"])}</p></article>\n')
     html = (Path(__file__).with_name("versionen.html").read_text()
             .replace("@@EINREICHUNGEN@@", ein).replace("@@OFFEN@@", offen).replace("@@VERSIONEN@@", vers.rstrip()))
