@@ -1,5 +1,5 @@
 {
- "stand": "6a7f4b03",
+ "stand": "bf3497bf",
  "einreichungen": [
   {
    "app": {
@@ -303,8 +303,8 @@
        "en": "New: CarPlay. Colleagues, call history, voicemail and messages on the car's screen. Use Siri to call, to have messages read aloud and to dictate them. From build 1631, already available for testing in TestFlight."
       },
       {
-       "de": "Android Auto ist vorbereitet: Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto, Anrufe dort annehmen und auflegen, Nachrichten vorlesen lassen und beantworten. Google lässt solche Apps bisher nur für Tester zu. Anrufe und Mitteilungen sind am Telefon geprüft, am Auto noch nicht. Chat-Nachrichten lassen sich unter Android künftig auch direkt aus der Mitteilung beantworten.",
-       "en": "Android Auto is prepared: colleagues, call history, voicemail and messages on the car's screen, answer and end calls there, have messages read aloud and reply to them. Google currently allows such apps only for testers. Calls and notifications have been tested on the phone, but not in a car yet. On Android, chat messages can soon also be answered directly from the notification."
+       "de": "Android Auto ist vorbereitet: Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto, Anrufe dort annehmen und auflegen, Nachrichten vorlesen lassen und beantworten. Google lässt solche Apps bisher nur für Tester zu. Anrufe und Mitteilungen sind am Telefon geprüft, die Oberfläche auch in Android Auto (Pixel 7a). Dafür muss die App aus dem Play Store kommen. Chat-Nachrichten lassen sich unter Android künftig auch direkt aus der Mitteilung beantworten.",
+       "en": "Android Auto is prepared: colleagues, call history, voicemail and messages on the car's screen, answer and end calls there, have messages read aloud and reply to them. Google currently allows such apps only for testers. Calls and notifications have been tested on the phone, the interface also in Android Auto (Pixel 7a). For this, the app has to come from the Play Store. On Android, chat messages can soon also be answered directly from the notification."
       }
      ]
     }
