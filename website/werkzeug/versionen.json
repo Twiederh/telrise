@@ -234,8 +234,8 @@
     "en": "An installation ISO for server and proxy, an app for the Apple Watch, and the server's command line can be locked."
    },
    "builds": {
-    "de": "Server und Installations-ISO. Neue Builds der Apps folgen.",
-    "en": "Server and installation ISO. New builds of the apps will follow."
+    "de": "Server und Installations-ISO · TestFlight: Build 1625. Neue Builds der übrigen Apps folgen.",
+    "en": "Server and installation ISO · TestFlight: build 1625. New builds of the other apps will follow."
    },
    "teile": [
     {
@@ -285,8 +285,8 @@
        "en": "CarPlay is prepared: colleagues, call history, voicemail and messages on the car's screen. Use Siri to call, to have messages read aloud and to dictate them. It will appear in a later build of the iPhone app once Apple approves CarPlay for Telrise."
       },
       {
-       "de": "Android Auto ist vorbereitet: Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto, Anrufe dort annehmen und auflegen, Nachrichten vorlesen lassen und beantworten. Google lässt solche Apps bisher nur für Tester zu, am Auto ist es noch nicht geprüft. Chat-Nachrichten lassen sich unter Android künftig auch direkt aus der Mitteilung beantworten.",
-       "en": "Android Auto is prepared: colleagues, call history, voicemail and messages on the car's screen, answer and end calls there, have messages read aloud and reply to them. Google currently allows such apps only for testers, and it has not been tested in a car yet. On Android, chat messages can soon also be answered directly from the notification."
+       "de": "Android Auto ist vorbereitet: Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto, Anrufe dort annehmen und auflegen, Nachrichten vorlesen lassen und beantworten. Google lässt solche Apps bisher nur für Tester zu. Anrufe und Mitteilungen sind am Telefon geprüft, am Auto noch nicht. Chat-Nachrichten lassen sich unter Android künftig auch direkt aus der Mitteilung beantworten.",
+       "en": "Android Auto is prepared: colleagues, call history, voicemail and messages on the car's screen, answer and end calls there, have messages read aloud and reply to them. Google currently allows such apps only for testers. Calls and notifications have been tested on the phone, but not in a car yet. On Android, chat messages can soon also be answered directly from the notification."
       }
      ]
     }
