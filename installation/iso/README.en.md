@@ -14,17 +14,34 @@ including Secure Boot.
 
 1. Attach the ISO to the VM or write it to a USB stick (Balena Etcher, Rufus in DD mode, `dd`).
 2. Choose “Install server” or “Install proxy” in the boot menu, in German or English.
-3. The Debian installer asks for the host name, user, password and disk. **The selected disk is erased**; you confirm this
+3. The Debian installer asks for the host name and disk. **The selected disk is erased**; you confirm this
    yourself. For the server it also asks for a fixed IP address; the proxy uses DHCP if available.
 4. After the restart, the server loads the images and sets up Telrise, which takes a few minutes.
 
 **Server:** The screen then shows the address of the web interface, the user `admin` and the one-time password. A second server
 for redundancy is installed the same way and then paired in the setup wizard.
 
-**Proxy:** Sign in with SSH as the user you created and run the command from the main site (Proxy tab or Sites card). The
-command itself and pairing need a connection to GitHub and to the main site.
+**Proxy:** Create the command at the main site (Proxy tab or Sites card) and press `k` on the proxy's screen. It shows an address
+and a PIN: open that address in a browser and paste the command, or type it on the screen. Pairing needs a connection to GitHub
+and to the main site.
 
-If setup fails: `sudo journalctl -u telrise-erststart`, then `sudo telrise-erststart`.
+If setup fails, the menu on the screen shows the log (`p`) and tries again (`e`).
+
+## Command line locked
+
+A computer installed from the ISO has no login: no SSH, no user, root locked, only a menu on every console, a boot menu that
+cannot be edited, and no commands from the hypervisor through the guest agent.
+
+- **Maintenance key:** shown on the screen after installation until you confirm it with `n`. Please write it down.
+- **Temporary access to the server:** web interface → Services and updates → “Command line”, 30 minutes to 8 hours, for
+  administrators only and only from your own network. Telrise shows a user and one-time password for SSH and the screen, also
+  valid for `sudo`.
+- **Temporary access at the screen** (proxy, or if the web interface does not respond): press `w` and enter the maintenance key.
+- When the time is up, and after every restart, access is closed and the user is gone with its files and programs.
+- Network settings are changed within such temporary access.
+
+Anyone who can remove the disk or boot the computer from another medium can reach the data. A BIOS password and a locked room
+help against that, or the hypervisor's own protection for a VM.
 
 ## Debian updates
 
@@ -33,15 +50,15 @@ If setup fails: `sudo journalctl -u telrise-erststart`, then `sudo telrise-ersts
   restart, it restarts right away and sets up Telrise afterwards.
 - In operation, Debian updates are installed daily (`unattended-upgrades`). If a restart is needed, `telrise-neustart` checks at
   night between 2 and 5 a.m. and restarts only when nobody is on a call and no Telrise update is running; otherwise it waits up to
-  two hours and tries again the next night. To turn this off: `sudo systemctl disable --now telrise-neustart.timer`.
-- Docker does not update itself, because that restarts the phone system: `sudo apt update && sudo apt full-upgrade`.
+  two hours and tries again the next night.
+- Docker does not update itself, because that restarts the phone system; use temporary access: `sudo apt update && sudo apt full-upgrade`.
 - Telrise itself is updated in the web interface as usual (“Services and updates” card).
 
 ## What is not included
 
 - The image for transcribing voicemails and recordings (whisper, 2.5 GB). The module downloads it when you turn it on.
 - Firmware for Wi-Fi, Bluetooth and Nvidia cards: the server needs a network cable. Compilers, kernel headers and speech output
-  from the Debian ISO are missing as well (list: `weglassen.txt`); everything can be installed later with `apt`.
+  from the Debian ISO are missing as well (list: `weglassen.txt`); everything can be installed later with `apt` during temporary access.
 
 ## Building the ISO
 

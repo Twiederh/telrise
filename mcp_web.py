@@ -41,7 +41,7 @@ IM_TEXT = re.compile(r"(<(?:phonePassword|authPassword|sshPassword|adminPassword
 # Nie über MCP: Anmeldung und Zugriff, Schlüssel und Zugangsdaten, Telefondateien (enthalten das Kennwort im Text)
 GESPERRT = re.compile(r"/api/(auth|plugins|zugriff|anmeldung|mcp|outlook|fax-api|cisco/konfig|cisco/verwalterkennwort|users/.*/bindung"
                       r"|phoneapp/(renew|apns|fcm|geheimnisse|mobiles/.*/(zugang|password|onboarding|admin))|push-zentrale"
-                      r"|redundanz/(code|koppeln|entkoppeln|allein)|dienste/(einspielen|zurueck|sicherungen)"
+                      r"|redundanz/(code|koppeln|entkoppeln|allein)|dienste/(einspielen|zurueck|sicherungen|zugang)"
                       r"|anlage/standort/.*/(kopplung|proxy))(/.*)?", re.I)
 # Lesen ja, ändern nur in der Weboberfläche: Verwaltungsnetze, Mailserver, Zertifikat, Ziel der Sicherung
 NUR_LESEN = re.compile(r"/api/(umgebung|acme|dienste/wartung)(/.*)?", re.I)

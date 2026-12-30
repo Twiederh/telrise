@@ -198,6 +198,7 @@ printf '[{"sha": "%s"}]\n' "$sha" >"$t/quelle/versionen.json"
 cp /repo/installation/install.sh "$t/install.sh"          # kann TELRISE_BILDER_LOKAL, auch wenn <sha> älter ist
 cp "$ISO"/inhalt/{preseed.cfg,nachinstallation.sh,pakete.sh,pakete.txt} "$t/"
 cp -r "$ISO/system" "$t/system"
+cp /repo/installation/zugang/telrise-zugang "$t/system/"
 printf '%s %s\n' "$version" "$sha" >"$t/version"
 sed "s/@VERSION@/$version (${sha:0:7})/" "$ISO/inhalt/grub.cfg" >"$ARBEIT/cd/boot/grub/grub.cfg"
 sed "s/@VERSION@/$version (${sha:0:7})/" "$ISO/inhalt/isolinux.cfg" >"$ARBEIT/cd/isolinux/isolinux.cfg"

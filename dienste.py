@@ -180,6 +180,26 @@ def register(app, url: str, token: str, nach_module=None, gemeinsam=None) -> Non
     def sperren():                       # Tab „Sperren“ (static/sperren.js)
         return antwort(lambda: ag.aufruf("GET", "/sperren", zeitlimit=15))
 
+    # Kommandozeile des Servers (installation/zugang/telrise-zugang, Karte static/zugang.js). Öffnen und sperren nur
+    # Administratoren (portal.NUR_ADMIN) aus dem eigenen Netz; die Antwort enthält Kennwort bzw. Wartungsschlüssel.
+    @app.get("/api/dienste/zugang")
+    def dienste_zugang():
+        return antwort(lambda: {"zugang": ag.aufruf("GET", "/zugang", zeitlimit=30)})
+
+    @app.post("/api/dienste/zugang")
+    def dienste_zugang_aendern():
+        import auth
+        import zugriff
+        if request.environ.get(auth.MCP) or zugriff.oeffentlich(auth.client_ip(request)):
+            return jsonify(ok=False, error="Das geht nur aus dem eigenen Netz."), 403
+        d = request.get_json(silent=True) or {}
+        ich = (app.config["ANGEMELDET"]() or {}) if app.config.get("ANGEMELDET") else {}
+        aus = antwort(lambda: ag.aufruf("POST", "/zugang", {"aktion": d.get("aktion"), "minuten": d.get("minuten"),
+                      "sprache": d.get("sprache"), "von": ich.get("name") or ich.get("email") or ""}, zeitlimit=90))
+        r = app.make_response(aus)
+        r.headers["Cache-Control"] = "no-store"
+        return r
+
     @app.post("/api/dienste/update")
     def dienste_update():
         sha = (request.get_json(silent=True) or {}).get("version")

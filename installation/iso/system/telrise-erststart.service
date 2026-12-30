@@ -8,8 +8,6 @@ ConditionPathExists=!/var/lib/telrise-iso/fertig
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/telrise-erststart
-StandardOutput=journal+console
-StandardError=journal+console
 TimeoutStartSec=infinity
 
 [Install]

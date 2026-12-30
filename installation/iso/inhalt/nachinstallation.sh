@@ -23,9 +23,17 @@ cp "$q/bilder/index-$rolle.json" "$z/bilder/index.json"
 cp -r "$q/quelle" "$q/install.sh" "$q/version" "$z/"
 printf 'ROLLE=%s\nSPRACHE=%s\n' "$rolle" "$sprache" >"$z/rolle"
 
-for f in telrise-erststart telrise-neustart; do
+for f in telrise-erststart telrise-neustart telrise-zugang telrise-koppeln; do
     cp "$q/system/$f" "/target/usr/local/sbin/$f"
     chmod 0755 "/target/usr/local/sbin/$f"
 done
 cp "$q"/system/*.service "$q"/system/*.timer /target/etc/systemd/system/
 in-target systemctl enable telrise-erststart.service telrise-neustart.timer
+
+# Kommandozeile sperren: Menü statt Anmeldung, kein SSH. Scheitert das, scheitert die Installation.
+mkdir -p /target/var/lib/telrise-zugang
+chmod 0700 /target/var/lib/telrise-zugang
+touch /target/var/lib/telrise-zugang/iso
+in-target /usr/local/sbin/telrise-zugang sperren "$sprache" >/dev/null
+test -e /target/var/lib/telrise-zugang/gesperrt
+test -e /target/etc/grub.d/01_telrise

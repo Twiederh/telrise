@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Erster Start nach der Installation vom ISO: lädt die mitgelieferten Images in Docker und richtet den Server ein
 # (install.sh, ohne Internet). Am Proxy nur die Images, gekoppelt wird mit dem Befehl aus der Zentrale.
-# Scheitert etwas, steht es am Bildschirm; erneut versuchen: sudo telrise-erststart (oder neu starten).
+# Scheitert etwas, steht es im Menü an der Konsole (telrise-zugang), dort lässt es sich erneut versuchen.
 set -euo pipefail
 D=/var/lib/telrise-iso
 . "$D/rolle"
@@ -10,17 +10,15 @@ w() { if [ "$SPRACHE" = de ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; 
 [ "$(id -u)" = 0 ] || { w "Bitte mit sudo starten." "Please run with sudo." >&2; exit 1; }
 if [ -e "$D/fertig" ]; then w "Schon eingerichtet." "Already set up."; exit 0; fi
 
-# Text über der Anmeldung am Bildschirm (\4 = IPv4-Adresse)
+# Text über dem Menü an der Konsole (telrise-zugang)
 anzeige() {
     mkdir -p /etc/issue.d
-    { printf '\n'; cat; printf '\n'; } >/etc/issue.d/telrise.issue
-    agetty --reload 2>/dev/null || true
+    { cat; echo; } >/etc/issue.d/telrise.issue
 }
 ende() {
     [ "$?" != 0 ] || return 0
-    w "Telrise: Die Einrichtung ist gescheitert. Protokoll: sudo journalctl -u telrise-erststart
-Erneut versuchen: sudo telrise-erststart" "Telrise: setup failed. Log: sudo journalctl -u telrise-erststart
-Try again: sudo telrise-erststart" | anzeige
+    w "Die Einrichtung ist gescheitert, der Grund steht im Protokoll (Taste p)." \
+        "Setup failed, the reason is in the log (press p)." | anzeige
 }
 trap ende EXIT
 w "Telrise wird eingerichtet, das dauert einige Minuten …" "Telrise is being set up, this takes a few minutes …" | anzeige
@@ -49,11 +47,8 @@ if [ -d /var/lib/telrise-iso/bilder ]; then
 fi
 
 if [ "$ROLLE" = proxy ]; then
-    w "Telrise-Proxy, Adresse \\4
-Koppeln: per SSH anmelden und den Befehl aus der Zentrale ausführen
-(Tab Proxy bzw. Karte Standorte)." "Telrise proxy, address \\4
-Pairing: sign in with SSH and run the command from the main site
-(Proxy tab or Sites card)." | anzeige
+    w "Telrise-Proxy. Koppeln: In der Zentrale den Befehl erzeugen (Tab Proxy bzw. Karte Standorte), dann hier Taste k." \
+        "Telrise proxy. Pairing: create the command at the main site (Proxy tab or Sites card), then press k here." | anzeige
 else
     TELRISE_QUELLE=$D/quelle TELRISE_BILDER_LOKAL=1 bash "$D/install.sh" --sprache "$SPRACHE"
     host=$(sed -n 's/^HOST_IP=//p' /opt/telrise/.env)

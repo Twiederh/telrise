@@ -66,6 +66,8 @@ COPY cisco ./cisco
 COPY tools/cisco/SIP_Germany ./tools/cisco/SIP_Germany
 # Vorlage für den Dienste-Agent: legt traefik/traefik.yml der Installation an, wenn sie fehlt (Update von B1)
 COPY installation/traefik/traefik.yml ./installation/traefik/traefik.yml
+# Sperre der Kommandozeile des Servers (agent.py führt es dort aus)
+COPY installation/zugang ./installation/zugang
 
 USER cme
 EXPOSE 8080 8081

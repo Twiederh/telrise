@@ -1,0 +1,426 @@
+#!/bin/bash
+# Kommandozeile eines Telrise-Servers sperren und befristet öffnen. Läuft auf dem Linux-Server als root, aufgerufen vom
+# Dienste-Agenten (agent.py, Karte „Kommandozeile“), vom Installations-ISO und als Menü an jeder Konsole.
+#
+#   telrise-zugang stand                  Zustand als JSON
+#   telrise-zugang sperren [de|en]        SSH, Konsole, Startmenü sperren; nennt beim ersten Mal den Wartungsschlüssel
+#   telrise-zugang entsperren             wie vorher (nicht auf Servern vom ISO: Dort gibt es keinen Benutzer)
+#   telrise-zugang auf <Minuten> <wer>    Zugang mit Einmal-Kennwort, endet von selbst
+#   telrise-zugang zu                     sofort beenden
+#   telrise-zugang schluessel             neuer Wartungsschlüssel (der alte gilt nicht mehr)
+#   telrise-zugang pflegen                nach einem Update: Programm und Sperre auffrischen
+#   telrise-zugang konsole                Menü statt der Anmeldung
+#
+# Gesperrt heißt: kein sshd, an keiner Konsole eine Anmeldung, Startmenü nur mit einem Kennwort, das niemand kennt. Während
+# eines Zugangs läuft ein eigener sshd nur für den Benutzer telrise-wartung; danach verschwindet der Benutzer mit allem,
+# was er gestartet hat. Wer am Rechner selbst Platte oder Startmedium tauschen kann, kommt trotzdem hinein.
+set -u
+umask 077
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+D=/var/lib/telrise-zugang
+ICH=/usr/local/sbin/telrise-zugang
+NUTZER=telrise-wartung
+SSHD=telrise-wartung-ssh.service
+ENDE=telrise-wartung-ende
+GETTYS="getty@ serial-getty@ console-getty"
+SSH_EINHEITEN="ssh.service ssh.socket sshd.service sshd.socket"
+SYS=/etc/systemd/system
+
+fehler() { echo "FEHLER: $*" >&2; exit 1; }
+gesperrt() { [ -e "$D/gesperrt" ]; }
+laeuft() { [ -d /run/systemd/system ]; }              # nein im Installer (chroot)
+zufall() { tr -dc 'a-hjkmnp-z2-9' </dev/urandom | head -c 20 | sed 's/...../&-/g; s/-$//'; }    # ohne i, l, o, 0, 1
+pruefwert() { printf '%s' "$1" | tr -d ' -' | tr 'A-Z' 'a-z' | sha256sum | cut -d' ' -f1; }
+adresse() { ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1; }
+port() { cat "$D/port" 2>/dev/null || echo 22; }
+offen_bis() {        # Ende des Zugangs in Sekunden seit 1970, 0 = zu
+    local b; b=$(cat /run/telrise-zugang/bis 2>/dev/null || echo 0)
+    if [ "$b" -gt "$(date +%s)" ] 2>/dev/null; then echo "$b"; else echo 0; fi
+}
+
+moeglich() {         # leer = lässt sich sperren, sonst der Grund
+    if ! command -v systemctl >/dev/null; then echo "Der Server läuft nicht mit systemd."
+    elif ! command -v sudo >/dev/null; then echo "Auf dem Server fehlt sudo (apt install sudo)."
+    elif ! [ -x /usr/sbin/sshd ]; then echo "Auf dem Server fehlt der SSH-Dienst (apt install openssh-server)."
+    elif ! command -v pkill >/dev/null || ! command -v useradd >/dev/null; then echo "Auf dem Server fehlen procps oder passwd."
+    fi
+}
+
+weitere() {          # andere Wege zur Kommandozeile, die Telrise nicht kennt und nicht anfasst
+    local p; p=$(ss -Hltn 2>/dev/null | awk '{sub(/.*:/, "", $4); print $4}' | sort -u)
+    systemctl is-active -q cockpit.socket 2>/dev/null && printf 'Cockpit\n'
+    grep -qx 10000 <<<"$p" && printf 'Webmin (Port 10000)\n'
+    grep -qxE '2375|2376' <<<"$p" && printf 'Docker über das Netz (Port 2375/2376)\n'
+    pgrep -x dropbear >/dev/null && printf 'Dropbear\n'
+    docker ps --format '{{.Image}}' 2>/dev/null | grep -qi portainer && printf 'Portainer\n'
+    return 0
+}
+
+stand() {
+    local g=false iso=false w von
+    gesperrt && g=true
+    [ -e "$D/iso" ] && iso=true
+    w=$(weitere | sed 's/.*/"&"/' | paste -sd,)
+    von=$(cat /run/telrise-zugang/von 2>/dev/null | tr -dc '[:alnum:]@._ -')
+    printf '{"gesperrt": %s, "iso": %s, "offen_bis": %s, "von": "%s", "adresse": "%s", "port": %s, "moeglich": "%s", "weitere": [%s]}\n' \
+        "$g" "$iso" "$(offen_bis)" "$von" "$(adresse)" "$(port)" "$(moeglich)" "$w"
+}
+
+selbst_ablegen() {   # vom Agenten kommt das Programm als Text (bash -c)
+    [ -n "${BASH_EXECUTION_STRING:-}" ] || return 0
+    mkdir -p /usr/local/sbin
+    printf '%s\n' "$BASH_EXECUTION_STRING" >"$ICH.neu" && chmod 0755 "$ICH.neu" && mv "$ICH.neu" "$ICH"
+}
+
+riegel() {           # alles, was dauerhaft gilt; beliebig oft
+    local g u
+    for g in $GETTYS; do
+        mkdir -p "$SYS/${g}.service.d"
+        cat >"$SYS/${g}.service.d/zz-telrise.conf" <<X
+# telrise-zugang: Menü statt Anmeldung
+[Service]
+ExecStart=
+ExecStart=-$ICH konsole
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal
+Restart=always
+RestartSec=1
+X
+    done
+    for u in $SSH_EINHEITEN; do ln -sfn /dev/null "$SYS/$u"; done
+    mkdir -p "$SYS-generators"                        # systemd ab 256 öffnet in VMs sonst selbst SSH über vsock
+    ln -sfn /dev/null "$SYS-generators/systemd-ssh-generator"
+    cat >"$SYS/telrise-zugang.service" <<X
+[Unit]
+Description=Telrise: befristeten Zugang nach einem Neustart beenden
+Before=getty.target
+[Service]
+Type=oneshot
+ExecStart=$ICH zu
+[Install]
+WantedBy=multi-user.target
+X
+    chmod 0644 "$SYS"/telrise-zugang.service "$SYS"/*getty*.service.d/zz-telrise.conf
+    chmod 0755 "$SYS"/*getty*.service.d "$SYS-generators"
+    systemctl enable telrise-zugang.service >/dev/null 2>&1
+    if command -v qemu-ga >/dev/null && { [ ! -e /etc/qemu/qemu-ga.conf ] || grep -q telrise-zugang /etc/qemu/qemu-ga.conf; }; then
+        local s=block-rpcs v; v=$(qemu-ga --version | grep -oE '[0-9]+\.[0-9]+' | head -n 1)
+        dpkg --compare-versions "${v:-9}" ge 8.1 || s=blacklist
+        mkdir -p /etc/qemu
+        printf '# telrise-zugang: keine Befehle über den Hypervisor\n[general]\n%s=%s\n' "$s" \
+            guest-exec,guest-exec-status,guest-file-open,guest-file-close,guest-file-read,guest-file-write,guest-file-seek,guest-file-flush,guest-set-user-password,guest-ssh-get-authorized-keys,guest-ssh-add-authorized-keys,guest-ssh-remove-authorized-keys \
+            >/etc/qemu/qemu-ga.conf
+    fi
+    if command -v update-grub >/dev/null && [ -d /etc/grub.d ] && [ ! -e /etc/grub.d/01_telrise ]; then
+        local k h; k=$(zufall)
+        h=$(printf '%s\n%s\n' "$k" "$k" | grub-mkpasswd-pbkdf2 2>/dev/null | grep -o 'grub\.pbkdf2.*')
+        if [ -n "$h" ]; then
+            mkdir -p /etc/default/grub.d
+            printf '# telrise-zugang: Wiederherstellung öffnet je nach System eine Kommandozeile ohne Kennwort\nGRUB_DISABLE_RECOVERY=true\n' \
+                >/etc/default/grub.d/zz-telrise.cfg
+            cat >/etc/grub.d/01_telrise <<X
+#!/bin/sh
+# telrise-zugang: starten geht ohne, Bearbeiten und die GRUB-Kommandozeile nur mit einem Kennwort, das niemand kennt
+cat <<'G'
+set superusers="telrise"
+export superusers
+password_pbkdf2 telrise $h
+menuentry_id_option="--unrestricted \$menuentry_id_option"
+export menuentry_id_option
+G
+X
+            chmod 0755 /etc/grub.d/01_telrise
+            update-grub >/dev/null 2>&1 || echo "Startmenü nicht gesperrt (update-grub)" >&2
+        fi
+    fi
+}
+
+neuer_schluessel() {
+    local s; s=$(zufall)
+    pruefwert "$s" >"$D/schluessel"
+    rm -f /var/lib/telrise-zugang/neu /var/lib/telrise-zugang/versuche
+    printf '%s' "$s"
+}
+
+sperren() {
+    local g s="" erstmals=1 u; g=$(moeglich); [ -z "$g" ] || fehler "$g"
+    mkdir -p "$D"
+    if gesperrt; then erstmals=0; fi
+    selbst_ablegen
+    [ -x "$ICH" ] || fehler "$ICH fehlt"
+    case "${1:-}" in de | en) echo "$1" >"$D/sprache" ;; esac
+    if [ "$erstmals" = 1 ]; then
+        mkdir -p /run/sshd                            # sonst prüft sshd seine Einstellungen nicht
+        /usr/sbin/sshd -T 2>/dev/null | sed -n 's/^port //p' | head -n 1 >"$D/port"
+        [ -s "$D/port" ] || echo 22 >"$D/port"
+        : >"$D/ssh-vorher"
+        for u in ssh.service ssh.socket; do
+            systemctl is-enabled -q "$u" 2>/dev/null && echo "$u" >>"$D/ssh-vorher"
+        done
+        systemctl disable ssh.service ssh.socket >/dev/null 2>&1
+        s=$(neuer_schluessel)
+        laeuft || printf '%s' "$s" >"$D/neu"          # ISO: Das Menü zeigt ihn, bis jemand bestätigt
+    fi
+    ! laeuft || systemctl stop ssh.socket ssh.service >/dev/null 2>&1
+    riegel
+    touch "$D/gesperrt"
+    if laeuft; then
+        systemctl daemon-reload
+        [ "$erstmals" = 0 ] || sitzungen_beenden
+        systemctl try-restart qemu-guest-agent.service >/dev/null 2>&1
+        logger -t telrise-zugang "Kommandozeile gesperrt"
+    fi
+    printf '{"ok": true, "schluessel": "%s"}\n' "$s"
+}
+
+sitzungen_beenden() {    # alle Anmeldungen, dann die Konsolen mit dem Menü neu
+    local id
+    for id in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+        loginctl terminate-session "$id" >/dev/null 2>&1
+    done
+    konsolen_neu
+}
+
+konsolen_neu() {
+    systemctl list-units --plain --no-legend 'getty@*' 'serial-getty@*' 'console-getty*' 2>/dev/null | awk '{print $1}' \
+        | xargs -r systemctl --no-block restart
+}
+
+entsperren() {
+    [ ! -e "$D/iso" ] || fehler "Auf einem Server vom ISO gibt es keinen Benutzer, dort geht nur der befristete Zugang."
+    gesperrt || { echo '{"ok": true}'; return; }
+    schliessen
+    local g u
+    for g in $GETTYS; do
+        rm -f "/etc/systemd/system/${g:?}.service.d/zz-telrise.conf"
+        rmdir "/etc/systemd/system/${g:?}.service.d" 2>/dev/null
+    done
+    for u in $SSH_EINHEITEN; do
+        [ "$(readlink "$SYS/$u")" != /dev/null ] || rm -f "/etc/systemd/system/${u:?}"
+    done
+    [ "$(readlink "$SYS-generators/systemd-ssh-generator")" != /dev/null ] || rm -f /etc/systemd/system-generators/systemd-ssh-generator
+    systemctl disable telrise-zugang.service >/dev/null 2>&1
+    rm -f /etc/systemd/system/telrise-zugang.service
+    ! grep -qs telrise-zugang /etc/qemu/qemu-ga.conf || rm -f /etc/qemu/qemu-ga.conf
+    if [ -e /etc/grub.d/01_telrise ]; then
+        rm -f /etc/grub.d/01_telrise /etc/default/grub.d/zz-telrise.cfg
+        update-grub >/dev/null 2>&1
+    fi
+    systemctl daemon-reload
+    while read -r u; do systemctl enable --now "$u" >/dev/null 2>&1; done <"$D/ssh-vorher"
+    systemctl try-restart qemu-guest-agent.service >/dev/null 2>&1
+    rm -f /var/lib/telrise-zugang/*
+    konsolen_neu
+    logger -t telrise-zugang "Kommandozeile entsperrt"
+    echo '{"ok": true}'
+}
+
+schliessen() {
+    systemctl stop "$ENDE.timer" "$SSHD" >/dev/null 2>&1
+    if id "$NUTZER" >/dev/null 2>&1; then
+        usermod -L -e 1 "$NUTZER" 2>/dev/null
+        loginctl disable-linger "$NUTZER" 2>/dev/null
+        local id                                       # samt allem, was mit sudo in der Sitzung läuft
+        for id in $(loginctl list-sessions --no-legend 2>/dev/null | awk -v n="$NUTZER" '$3 == n {print $1}'); do
+            systemctl kill -s KILL "session-$id.scope" >/dev/null 2>&1
+        done
+        loginctl terminate-user "$NUTZER" >/dev/null 2>&1
+        pkill -KILL -u "$NUTZER"
+        crontab -r -u "$NUTZER" 2>/dev/null
+        for id in 1 2 3 4 5; do
+            userdel -r "$NUTZER" >/dev/null 2>&1
+            id "$NUTZER" >/dev/null 2>&1 || break
+            sleep 1
+        done
+        logger -t telrise-zugang "Befristeter Zugang beendet"
+    fi
+    rm -f /etc/sudoers.d/telrise-wartung
+    rm -f /run/telrise-zugang/bis /run/telrise-zugang/von /run/telrise-zugang/sshd_config
+}
+
+zu() {
+    schliessen
+    if gesperrt; then riegel; systemctl daemon-reload; fi     # falls während des Zugangs jemand etwas geöffnet hat
+    echo '{"ok": true}'
+}
+
+auf() {
+    local min=${1:-} von=${2:-Konsole} kw s
+    [[ "$min" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$min" -ge 5 ] && [ "$min" -le 480 ] || fehler "Dauer: 5 bis 480 Minuten"
+    gesperrt || fehler "Die Kommandozeile ist nicht gesperrt."
+    schliessen
+    kw=$(zufall)
+    useradd -m -s /bin/bash -c "Telrise, befristet" "$NUTZER" || fehler "Benutzer nicht angelegt"
+    printf '%s:%s\n' "$NUTZER" "$kw" | chpasswd || { schliessen; fehler "Kennwort nicht gesetzt"; }
+    printf '%s ALL=(ALL:ALL) ALL\n' "$NUTZER" >/etc/sudoers.d/telrise-wartung
+    chmod 0440 /etc/sudoers.d/telrise-wartung
+    mkdir -p /run/telrise-zugang
+    echo "$(($(date +%s) + min * 60))" >/run/telrise-zugang/bis
+    printf '%s' "$von" >/run/telrise-zugang/von
+    s=$(ls /usr/lib/openssh/sftp-server /usr/lib/sftp-server 2>/dev/null | head -n 1)
+    ssh-keygen -A >/dev/null 2>&1
+    cat >/run/telrise-zugang/sshd_config <<X
+Port $(port)
+AllowUsers $NUTZER
+PermitRootLogin no
+PubkeyAuthentication no
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+UsePAM yes
+MaxAuthTries 3
+LoginGraceTime 30
+AllowTcpForwarding no
+AllowAgentForwarding no
+AllowStreamLocalForwarding no
+PermitTunnel no
+PermitUserRC no
+PrintMotd no
+${s:+Subsystem sftp $s}
+X
+    systemd-run -q --collect --unit="$ENDE" --on-active="${min}min" --timer-property=AccuracySec=1s "$ICH" zu \
+        || { schliessen; fehler "Ende des Zugangs nicht geplant"; }
+    systemd-run -q --collect --unit="${SSHD%.service}" -p RuntimeDirectory=sshd -p RuntimeMaxSec="$((min * 60 + 5))" \
+        /usr/sbin/sshd -D -e -f /run/telrise-zugang/sshd_config || { schliessen; fehler "SSH startet nicht"; }
+    sleep 1
+    systemctl is-active -q "$SSHD" || { schliessen; fehler "SSH startet nicht"; }
+    logger -t telrise-zugang "Befristeter Zugang für $min Minuten geöffnet von: $von"
+    printf '{"ok": true, "benutzer": "%s", "kennwort": "%s", "adresse": "%s", "port": %s, "offen_bis": %s}\n' \
+        "$NUTZER" "$kw" "$(adresse)" "$(port)" "$(offen_bis)"
+}
+
+pflegen() {
+    if gesperrt; then selbst_ablegen; riegel; systemctl daemon-reload; fi
+    echo '{"ok": true}'
+}
+
+# --- Menü an der Konsole: ruft nie eine Shell und nie einen Pager auf ---------------------------------------------
+de=1
+w() { if [ "$de" = 1 ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
+warten() { echo; w "  Weiter mit Enter" "  Press Enter to continue"; read -r -t 300 _ || true; }
+rolle() { sed -n 's/^ROLLE=//p' /var/lib/telrise-iso/rolle 2>/dev/null; }
+fertig() { [ ! -e /var/lib/telrise-iso/rolle ] || [ -e /var/lib/telrise-iso/fertig ]; }
+einrichtung_laeuft() { ! fertig && systemctl is-active telrise-erststart 2>/dev/null | grep -q activating; }
+
+konsole() {
+    trap '' INT QUIT TSTP HUP
+    local taste rolle issue=/etc/issue.d/telrise.issue bis
+    [ "$(cat "$D/sprache" 2>/dev/null)" != en ] || de=0
+    rolle=$(rolle)
+    while :; do
+        printf '\033[H\033[2J\033[3J'
+        printf '  Telrise  ·  %s  ·  %s\n\n' "$(hostname)" "$(adresse)"
+        [ ! -r "$issue" ] || sed 's/^/  /' "$issue"
+        if einrichtung_laeuft; then
+            journalctl -u telrise-erststart -n 4 -o cat --no-pager 2>/dev/null | cut -c1-110 | sed 's/^/  | /'
+            echo
+        fi
+        if [ -s "$D/neu" ]; then
+            w "  WARTUNGSSCHLÜSSEL: $(cat "$D/neu")" "  MAINTENANCE KEY: $(cat "$D/neu")"
+            w "  Bitte aufschreiben. Nur damit lässt sich hier später eine Kommandozeile öffnen.
+  Danach n drücken, er wird dann nie wieder angezeigt." \
+              "  Please write it down. It is the only way to open a command line here later.
+  Then press n; it will never be shown again."
+            echo
+        fi
+        bis=$(offen_bis)
+        if [ "$bis" != 0 ]; then
+            w "  Wartungszugang offen bis $(date -d "@$bis" +%H:%M) (ssh $NUTZER@$(adresse), Port $(port))" \
+              "  Maintenance access open until $(date -d "@$bis" +%H:%M) (ssh $NUTZER@$(adresse), port $(port))"
+            echo
+            w "  a  Anmelden" "  a  Sign in"
+            w "  b  Wartungszugang beenden" "  b  End maintenance access"
+        else
+            w "  w  Wartungszugang öffnen (mit Wartungsschlüssel)" "  w  Open maintenance access (needs the maintenance key)"
+        fi
+        if [ "$rolle" = proxy ] && fertig; then w "  k  Mit der Zentrale koppeln" "  k  Pair with the main site"; fi
+        if fertig; then w "  r  Telrise reparieren (braucht Internet)" "  r  Repair Telrise (needs internet)"
+        elif ! einrichtung_laeuft; then
+            w "  e  Einrichtung erneut versuchen" "  e  Try the setup again"
+            w "  p  Protokoll der Einrichtung" "  p  Setup log"
+        fi
+        w "  s  Neu starten" "  s  Restart"
+        w "  h  Herunterfahren" "  h  Shut down"
+        printf '\n  > '
+        taste=""
+        read -r -s -n 1 -t 15 taste
+        case $? in 0) ;; 1) exit 0 ;; *) continue ;; esac      # 1 = Leitung weg, sonst Zeit um: neu zeichnen
+        printf '%s\n\n' "$taste"
+        case "$taste" in
+            n | N) rm -f /var/lib/telrise-zugang/neu ;;
+            a | A) [ "$(offen_bis)" = 0 ] || { trap - INT QUIT TSTP HUP; exec /bin/login "$NUTZER"; } ;;
+            b | B) "$ICH" zu >/dev/null 2>&1 ;;
+            w | W) if [ "$(offen_bis)" = 0 ]; then wartung_fragen; warten; fi ;;
+            k | K) if [ "$rolle" = proxy ] && fertig; then /usr/local/sbin/telrise-koppeln; warten; fi ;;
+            e | E) if ! fertig; then systemctl --no-block restart telrise-erststart; sleep 2; fi ;;
+            p | P) journalctl -u telrise-erststart -n 40 -o cat --no-pager | cut -c1-150; warten ;;
+            r | R) if fertig && ja "Telrise reparieren? Laufende Gespräche können abbrechen." "Repair Telrise? Active calls may drop."; then
+                       reparieren; warten; fi ;;
+            s | S) if ja "Neu starten? Laufende Gespräche brechen ab." "Restart? Active calls will drop."; then systemctl reboot; sleep 60; fi ;;
+            h | H) if ja "Herunterfahren? Danach geht kein Telefon mehr." "Shut down? No phone will work afterwards."; then systemctl poweroff; sleep 60; fi ;;
+        esac
+    done
+}
+
+ja() {
+    local a; w "  $1 (j/n)" "  $2 (y/n)"
+    read -r -s -n 1 -t 30 a || return 1
+    case "$a" in j | J | y | Y) return 0 ;; esac
+    return 1
+}
+
+wartung_fragen() {
+    local s n=0 zuletzt=0 min j
+    [ ! -s "$D/versuche" ] || read -r n zuletzt <"$D/versuche"
+    if [ "$n" -ge 5 ]; then
+        if [ $(($(date +%s) - zuletzt)) -lt 900 ]; then
+            w "  Zu viele falsche Versuche, bitte 15 Minuten warten." "  Too many wrong attempts, please wait 15 minutes."; return
+        fi
+        n=0
+    fi
+    w "  Wartungsschlüssel:" "  Maintenance key:"
+    printf '  '; read -r -t 120 s || return
+    if [ "$(pruefwert "$s")" != "$(cat "$D/schluessel" 2>/dev/null)" ]; then
+        echo "$((n + 1)) $(date +%s)" >"$D/versuche"
+        logger -t telrise-zugang "Falscher Wartungsschlüssel an der Konsole"
+        sleep 2; w "  Falsch." "  Wrong."; return
+    fi
+    rm -f /var/lib/telrise-zugang/versuche
+    w "  Wie viele Minuten (5 bis 480, Enter = 60)?" "  How many minutes (5 to 480, Enter = 60)?"
+    printf '  '; read -r -t 60 min || min=60
+    if ! j=$("$ICH" auf "${min:-60}" Konsole 2>&1); then w "  Gescheitert: $j" "  Failed: $j"; return; fi
+    s=$(sed -n 's/.*"kennwort": "\([^"]*\)".*/\1/p' <<<"$j")
+    w "
+  Offen für ${min:-60} Minuten.
+  Hier: Taste a       Im Netz: ssh $NUTZER@$(adresse) -p $(port)
+  Benutzer  $NUTZER
+  Kennwort  $s   (auch für sudo, wird nur jetzt angezeigt)" "
+  Open for ${min:-60} minutes.
+  Here: press a       Over the network: ssh $NUTZER@$(adresse) -p $(port)
+  User      $NUTZER
+  Password  $s   (also for sudo, shown only now)"
+}
+
+reparieren() {
+    local z=/run/telrise-install.sh d
+    if ! curl -fsSL --max-time 60 https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh -o "$z"; then
+        w "  GitHub ist nicht erreichbar." "  GitHub is not reachable."; return
+    fi
+    if [ -e /opt/telrise-rand/.env ]; then d=--rand; elif [ -e /opt/telrise-standort/.env ]; then d=--standort; else d=""; fi
+    if [ -z "$d" ] && [ ! -e /opt/telrise/.env ]; then
+        w "  Noch nichts eingerichtet." "  Nothing is set up yet."
+    else
+        # shellcheck disable=SC2086
+        LESSSECURE=1 PAGER=cat bash "$z" $d </dev/null
+    fi
+    rm -f /run/telrise-install.sh
+}
+
+[ "$(id -u)" = 0 ] || fehler "nur als root"
+befehl=${1:-stand}
+[ $# = 0 ] || shift
+case "$befehl" in
+    stand | sperren | entsperren | auf | zu | pflegen | konsole) "$befehl" "$@" ;;
+    schluessel) gesperrt || fehler "Die Kommandozeile ist nicht gesperrt."; printf '{"ok": true, "schluessel": "%s"}\n' "$(neuer_schluessel)" ;;
+    *) fehler "Unbekannt: $befehl" ;;
+esac

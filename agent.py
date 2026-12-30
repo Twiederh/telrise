@@ -147,6 +147,8 @@ SICHERN_SH = 'umask 077; tar -czf "/z/$1" -C /q . || [ $? -eq 1 ]'
 # (Update von B1 auf B2 durch den Agent von B1, der die Datei nicht kennt)
 TRAEFIK_VORLAGE = Path(__file__).resolve().parent / "installation" / "traefik" / "traefik.yml"
 TRAEFIK_CONTAINER = "telrise-traefik"
+# Kommandozeile des Servers sperren und befristet öffnen: läuft auf dem Server, nicht im Container (Agent.zugang)
+ZUGANG = Path(__file__).resolve().parent / "installation" / "zugang" / "telrise-zugang"
 
 HOCHGELADEN = "-hochgeladen.tar.gz"      # Endung hochgeladener Sicherungen: Compose-Datei und Rechnerwerte von hier
 HOCHLADEN_MAX = 1024 * 1024 * 1024
@@ -623,6 +625,7 @@ class Agent:
             if p.is_file() and not p.is_symlink():
                 os.chmod(p, 0o600)
         self._sperre = threading.Lock()        # alles, was Dienste oder Dateien der Anlage ändert
+        self._zugang_sperre = threading.Lock()
         self._daten = threading.Lock()         # Auftragsliste
         self._schlange = queue.Queue()
         self._versionen, self._versionen_branch = (0.0, None), None
@@ -698,6 +701,39 @@ class Agent:
         rc, out = self.docker(self.compose("exec", "-T", "asterisk", "asterisk", "-rx", "channel request hangup all"))
         if rc == 0 and "Requested Hangup" in out:
             time.sleep(AUFLEGEN_WARTEN)          # BYE an beide Seiten, über Kamailio
+
+    def zugang(self, befehl, *werte):
+        """telrise-zugang auf dem Server ausführen: ein kurzer Container wechselt in dessen Namensräume. Ergebnis als Objekt."""
+        rc, out = self.docker(["run", "--rm", "--privileged", "--pid=host", "--network", "none", "--user", "0",
+                               "--entrypoint", "nsenter", self._bild(env_lesen(self.env_datei)),
+                               "-t", "1", "-m", "-u", "-i", "-n", "--", "/bin/bash", "-c", ZUGANG.read_text(encoding="utf-8"),
+                               "telrise-zugang", befehl, *werte])
+        for zeile in reversed((out or "").splitlines() if rc == 0 else []):
+            if zeile.startswith("{"):
+                try:
+                    return json.loads(zeile)
+                except ValueError:
+                    break
+        m = re.search(r"^FEHLER: (.*)$", out or "", re.M)
+        raise Fehler(m[1] if m else f"Zugang zum Server nicht möglich: {_ende(out, 300)}")
+
+    def _zugang_aendern(self, d):
+        was, von = d.get("aktion"), re.sub(r"[^\w@. -]", "", str(d.get("von") or "Weboberfläche"))[:60]
+        if was == "sperren":
+            werte = ["en" if d.get("sprache") == "en" else "de"]
+        elif was == "auf":
+            minuten = d.get("minuten")
+            if type(minuten) is not int or not 5 <= minuten <= 480:
+                raise Fehler("Dauer: 5 bis 480 Minuten")
+            werte = [str(minuten), von]
+        elif was in ("entsperren", "zu", "schluessel"):
+            werte = []
+        else:
+            raise Fehler("Unbekannte Aktion")
+        with self._zugang_sperre:
+            aus = self.zugang(was, *werte)
+        print(f"Kommandozeile des Servers: {was}{' ' + werte[0] + ' min' if was == 'auf' else ''} ({von})", flush=True)
+        return aus
 
     def _muss(self, args, was):
         rc, out = self.docker(args)
@@ -1654,6 +1690,11 @@ class Agent:
             if pfad == "/sperren":
                 nur("GET")
                 return self._sperren()
+            if pfad == "/zugang":
+                if methode == "GET":
+                    return 200, self.zugang("stand")
+                nur("POST")
+                return 200, self._zugang_aendern(self._koerper(environ))
             if pfad == "/versionen":
                 nur("GET")
                 frisch = urllib.parse.parse_qs(environ.get("QUERY_STRING", "")).get("frisch") == ["1"]
@@ -1933,6 +1974,13 @@ def main(argv=None):
         if meldung:
             print(meldung, file=sys.stderr, flush=True)
     threading.Thread(target=heilen, name="traefik", daemon=True).start()
+
+    def pflegen():               # gesperrter Server: Programm dieser Version ablegen, sonst ändert es nichts
+        try:
+            agent.zugang("pflegen")
+        except Exception as e:  # noqa: BLE001 – die Sperre selbst bleibt
+            print(f"Sperre der Kommandozeile nicht aufgefrischt: {e}", file=sys.stderr, flush=True)
+    threading.Thread(target=pflegen, name="zugang", daemon=True).start()
     server = make_server("0.0.0.0", PORT, agent.app(), server_class=_Server, handler_class=_Protokoll)
     print(f"Agent hört auf Port {PORT}, Anlage in {ziel}", flush=True)
     server.serve_forever()

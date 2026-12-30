@@ -14,17 +14,33 @@ BIOS oder UEFI, auch mit Secure Boot.
 
 1. ISO in die VM einlegen oder auf einen USB-Stick schreiben (Balena Etcher, Rufus im DD-Modus, `dd`).
 2. Im Startmenü „Server installieren“ oder „Proxy installieren“ wählen, deutsch oder englisch.
-3. Der Debian-Installer fragt nach Rechnername, Benutzer, Kennwort und Festplatte. **Die gewählte Festplatte wird gelöscht**,
+3. Der Debian-Installer fragt nach Rechnername und Festplatte. **Die gewählte Festplatte wird gelöscht**,
    das bestätigt man selbst. Beim Server fragt er auch nach einer festen IP-Adresse, der Proxy nimmt DHCP, wenn es eines gibt.
 4. Nach dem Neustart lädt der Server die Images und richtet Telrise ein, das dauert einige Minuten.
 
 **Server:** Danach stehen am Bildschirm die Adresse der Verwaltung, der Benutzer `admin` und das Einmal-Passwort. Ein
 zweiter Server für die Redundanz wird genauso installiert und dann im Einrichtungsassistenten gekoppelt.
 
-**Proxy:** Per SSH mit dem angelegten Benutzer anmelden und den Befehl aus der Zentrale ausführen (Tab Proxy bzw. Karte
-Standorte). Der Befehl selbst und das Koppeln brauchen eine Verbindung zu GitHub und zur Zentrale.
+**Proxy:** In der Zentrale den Befehl erzeugen (Tab Proxy bzw. Karte Standorte) und am Bildschirm des Proxys die Taste `k`
+drücken. Er nennt eine Adresse und eine PIN: Dort im Browser den Befehl einfügen, oder ihn am Bildschirm eintippen. Das Koppeln
+braucht eine Verbindung zu GitHub und zur Zentrale.
 
-Scheitert die Einrichtung: `sudo journalctl -u telrise-erststart`, danach `sudo telrise-erststart`.
+Scheitert die Einrichtung, zeigt das Menü am Bildschirm das Protokoll (`p`) und versucht es erneut (`e`).
+
+## Kommandozeile gesperrt
+
+Ein Rechner vom ISO hat keine Anmeldung: kein SSH, kein Benutzer, root gesperrt, an jeder Konsole nur ein Menü, das Startmenü
+lässt sich nicht bearbeiten, und der Hypervisor kann über den Gastagenten keine Befehle ausführen.
+
+- **Wartungsschlüssel:** steht nach der Installation am Bildschirm, bis man ihn mit `n` bestätigt. Bitte aufschreiben.
+- **Befristeter Zugang am Server:** Verwaltung → Dienste und Updates → „Kommandozeile“, 30 Minuten bis 8 Stunden, nur für
+  Administratoren und nur aus dem eigenen Netz. Telrise nennt Benutzer und Einmal-Kennwort für SSH und Bildschirm, auch für `sudo`.
+- **Befristeter Zugang am Bildschirm** (Proxy, oder wenn die Verwaltung nicht antwortet): Taste `w` und der Wartungsschlüssel.
+- Nach Ablauf und nach jedem Neustart ist der Zugang zu, der Benutzer samt Dateien und Programmen weg.
+- Die Netzwerkeinstellungen ändert man in einem solchen Zugang.
+
+Wer am Rechner selbst die Platte ausbauen oder von einem anderen Medium starten kann, kommt an die Daten. Dagegen helfen ein
+Kennwort im BIOS und ein abgeschlossener Raum, bei einer VM der Schutz des Hypervisors.
 
 ## Updates von Debian
 
@@ -34,15 +50,14 @@ Scheitert die Einrichtung: `sudo journalctl -u telrise-erststart`, danach `sudo 
 - Im Betrieb kommen Updates von Debian täglich von selbst (`unattended-upgrades`). Ist ein Neustart nötig, prüft
   `telrise-neustart` nachts zwischen 2 und 5 Uhr und startet nur neu, wenn niemand telefoniert und kein Update von Telrise läuft;
   sonst wartet es bis zu zwei Stunden und versucht es in der nächsten Nacht wieder.
-  Abschalten: `sudo systemctl disable --now telrise-neustart.timer`.
-- Docker aktualisiert sich nicht von selbst, weil dabei die Anlage neu startet: `sudo apt update && sudo apt full-upgrade`.
+- Docker aktualisiert sich nicht von selbst, weil dabei die Anlage neu startet, sondern in einem befristeten Zugang: `sudo apt update && sudo apt full-upgrade`.
 - Telrise selbst aktualisiert man wie immer in der Verwaltung (Karte „Dienste und Updates“).
 
 ## Was nicht dabei ist
 
 - Das Image für die Abschrift von Voicemails und Aufnahmen (whisper, 2,5 GB). Das Modul lädt es beim Einschalten aus dem Internet.
 - Firmware für WLAN, Bluetooth und Nvidia-Karten: Der Server braucht ein Netzwerkkabel. Auch Compiler, Kernel-Header und
-  Sprachausgabe aus dem Debian-ISO fehlen (Liste: `weglassen.txt`), nach der Installation lässt sich alles mit `apt` nachholen.
+  Sprachausgabe aus dem Debian-ISO fehlen (Liste: `weglassen.txt`), in einem befristeten Zugang lässt sich alles mit `apt` nachholen.
 
 ## ISO bauen
 
