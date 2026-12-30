@@ -6,7 +6,8 @@ Ein ISO für einen leeren Rechner oder eine VM: Debian 13 ohne Oberfläche, Dock
 Installation braucht kein Internet. Dasselbe ISO richtet den Server oder einen Proxy (Rand oder Standort) ein.
 
 **Voraussetzungen:** x86-64, mindestens 2 GB RAM, 40 GB Festplatte empfohlen (nach der Installation müssen 10 GB frei sein),
-BIOS oder UEFI, auch mit Secure Boot.
+BIOS oder UEFI, auch mit Secure Boot. In Hyper-V (Generation 2) dafür unter „Sicherheit“ die Vorlage
+„Microsoft UEFI-Zertifizierungsstelle“ wählen, mit der voreingestellten startet kein Linux.
 
 **Herunterladen:** [neuestes Release auf GitHub](https://github.com/Twiederh/telrise/releases/latest), zu jeder Version von Telrise eines.
 

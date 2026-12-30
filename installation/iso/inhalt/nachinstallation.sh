@@ -38,3 +38,6 @@ in-target usermod -p '!' root
 in-target /usr/local/sbin/telrise-zugang sperren "$sprache" >/dev/null
 test -e /target/var/lib/telrise-zugang/gesperrt
 test -e /target/etc/grub.d/01_telrise
+
+# Ohne shim startet das System mit Secure Boot nicht
+if [ -d /sys/firmware/efi ]; then test -e /target/boot/efi/EFI/debian/shimx64.efi; fi
