@@ -1,5 +1,5 @@
 {
- "stand": "ba9e9f2f",
+ "stand": "7fdda465",
  "einreichungen": [
   {
    "app": {
@@ -114,17 +114,35 @@
     "de": "Android",
     "en": "Android"
    },
+   "version": "1.5.0",
+   "build": 1624,
+   "datum": "2026-12-30",
+   "art": "plan",
+   "status": {
+    "de": "Interner Test",
+    "en": "Internal test"
+   },
+   "text": {
+    "de": "Am 30. Dezember bei Google Play in den internen Test gestellt, erstmals mit Android Auto. Google lässt Apps mit Android Auto bisher nur in internen und geschlossenen Tests zu.",
+    "en": "Added to the internal test on Google Play on 30 December, with Android Auto for the first time. Google currently allows apps with Android Auto only in internal and closed tests."
+   }
+  },
+  {
+   "app": {
+    "de": "Android",
+    "en": "Android"
+   },
    "version": "1.4.0",
    "build": 1597,
    "datum": "2026-12-29",
    "art": "plan",
    "status": {
-    "de": "Eingereicht",
-    "en": "Submitted"
+    "de": "Geschlossener Test",
+    "en": "Closed test"
    },
    "text": {
-    "de": "Am 29. Dezember bei Google Play für den geschlossenen Test eingereicht. Vor der Veröffentlichung im Play Store verlangt Google zwölf Tester über 14 Tage.",
-    "en": "Submitted to Google Play for the closed test on 29 December. Before publication in the Play Store, Google requires twelve testers over 14 days."
+    "de": "Am 29. Dezember eingereicht, inzwischen für Tester bei Google Play verfügbar. Vor der Veröffentlichung im Play Store verlangt Google zwölf Tester über 14 Tage.",
+    "en": "Submitted on 29 December and now available to testers on Google Play. Before publication in the Play Store, Google requires twelve testers over 14 days."
    }
   },
   {
@@ -135,14 +153,14 @@
    "version": "1.2.1",
    "build": 1463,
    "datum": "2026-12-27",
-   "art": "plan",
+   "art": "alt",
    "status": {
-    "de": "Geschlossener Test",
-    "en": "Closed test"
+    "de": "Abgelöst",
+    "en": "Superseded"
    },
    "text": {
-    "de": "Seit dem 27. Dezember für Tester bei Google Play verfügbar. Vor der Veröffentlichung im Play Store verlangt Google zwölf Tester über 14 Tage.",
-    "en": "Available to testers on Google Play since 27 December. Before publication in the Play Store, Google requires twelve testers over 14 days."
+    "de": "Ab dem 27. Dezember im geschlossenen Test bei Google Play.",
+    "en": "In the closed test on Google Play from 27 December."
    }
   },
   {
@@ -252,8 +270,8 @@
     "en": "An installation ISO for server and proxy, an app for the Apple Watch, and the server's command line can be locked."
    },
    "builds": {
-    "de": "Server und Installations-ISO · iPhone und iPad: Build 1631 (eingereicht) · TestFlight: Builds 1623, 1625, 1629 und 1631. Neue Builds der übrigen Apps folgen.",
-    "en": "Server and installation ISO · iPhone and iPad: build 1631 (submitted) · TestFlight: builds 1623, 1625, 1629 and 1631. New builds of the other apps will follow."
+    "de": "Server und Installations-ISO · iPhone und iPad: Build 1631 (eingereicht) · TestFlight: Builds 1623, 1625, 1629 und 1631 · Android: Build 1624 (interner Test). Neue Builds der übrigen Apps folgen.",
+    "en": "Server and installation ISO · iPhone and iPad: build 1631 (submitted) · TestFlight: builds 1623, 1625, 1629 and 1631 · Android: build 1624 (internal test). New builds of the other apps will follow."
    },
    "teile": [
     {
