@@ -63,6 +63,7 @@
 #   TELRISE_STANDORT_WARTEN Sekunden bis Ping durch den Tunnel und erster Abruf gehen (120); TELRISE_STANDORT_PAUSE (5)
 #   TELRISE_HANDSHAKE_WARTEN Sekunden bis zum Handshake der Zentrale mit dem vorläufigen Schlüssel (120);
 #                       TELRISE_HANDSHAKE_PAUSE (2)
+#   TELRISE_BILDER_LOKAL=1  Images liegen schon in Docker, nichts laden (Installation vom ISO, installation/iso/)
 #   Nur --rand: TELRISE_ALT_ZIEL (/opt/telrise-standort), TELRISE_ANTWORT_VON (/dev/tty)
 #
 # Sprache der Meldungen: --sprache de|en (auch --lang) oder TELRISE_SPRACHE, sonst nach der Sprache des Systems (LANG usw.):
@@ -442,6 +443,8 @@ bild_da() {
     [ "$host" != "$prefix" ] && pfad=${prefix#*/}
     repo=${pfad:+$pfad/}$name
     [ "${AGENT_REGISTRY_HTTP:-}" = 1 ] && schema=http
+    # Installation vom ISO: Die Images liegen schon in Docker, eine Registry ist nicht nötig
+    [ "${TELRISE_BILDER_LOKAL:-}" = 1 ] && docker image inspect "$prefix/$name:$tag" >/dev/null 2>&1 && return 0
     local kopf=(-H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json")
     if [ "$host" = ghcr.io ]; then
         if [ -z "${REGISTRY_TOKEN[$repo]:-}" ]; then
@@ -820,8 +823,12 @@ main() {
     agent_ordner
     meldung "Anlage in $TELRISE_ZIEL, Netz $netz.0/24, Adresse $host" "Phone system in $TELRISE_ZIEL, network $netz.0/24, address $host"
 
-    meldung "Lade die Images …" "Downloading the images …"
-    compose pull || fehler "Die Images lassen sich nicht laden." "The images cannot be downloaded."
+    if [ "${TELRISE_BILDER_LOKAL:-}" = 1 ]; then
+        meldung "Die Images sind schon da (Installationsmedium)." "The images are already present (installation medium)."
+    else
+        meldung "Lade die Images …" "Downloading the images …"
+        compose pull || fehler "Die Images lassen sich nicht laden." "The images cannot be downloaded."
+    fi
     passwort=$(einmal_passwort_ablegen)
     meldung "Starte die Anlage …" "Starting the phone system …"
     compose up -d --remove-orphans || fehler "Die Anlage lässt sich nicht starten ('docker compose -p $PROJEKT ps' zeigt den Stand)." "The phone system cannot be started ('docker compose -p $PROJEKT ps' shows the state)."

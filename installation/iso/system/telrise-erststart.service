@@ -1,0 +1,16 @@
+[Unit]
+Description=Telrise: Images laden und Server einrichten (einmalig nach der Installation vom ISO)
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+ConditionPathExists=!/var/lib/telrise-iso/fertig
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/telrise-erststart
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

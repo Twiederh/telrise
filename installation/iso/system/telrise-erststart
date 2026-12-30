@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Erster Start nach der Installation vom ISO: lädt die mitgelieferten Images in Docker und richtet den Server ein
+# (install.sh, ohne Internet). Am Proxy nur die Images, gekoppelt wird mit dem Befehl aus der Zentrale.
+# Scheitert etwas, steht es am Bildschirm; erneut versuchen: sudo telrise-erststart (oder neu starten).
+set -euo pipefail
+D=/var/lib/telrise-iso
+. "$D/rolle"
+w() { if [ "$SPRACHE" = de ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
+
+[ "$(id -u)" = 0 ] || { w "Bitte mit sudo starten." "Please run with sudo." >&2; exit 1; }
+if [ -e "$D/fertig" ]; then w "Schon eingerichtet." "Already set up."; exit 0; fi
+
+# Text über der Anmeldung am Bildschirm (\4 = IPv4-Adresse)
+anzeige() {
+    mkdir -p /etc/issue.d
+    { printf '\n'; cat; printf '\n'; } >/etc/issue.d/telrise.issue
+    agetty --reload 2>/dev/null || true
+}
+ende() {
+    [ "$?" != 0 ] || return 0
+    w "Telrise: Die Einrichtung ist gescheitert. Protokoll: sudo journalctl -u telrise-erststart
+Erneut versuchen: sudo telrise-erststart" "Telrise: setup failed. Log: sudo journalctl -u telrise-erststart
+Try again: sudo telrise-erststart" | anzeige
+}
+trap ende EXIT
+w "Telrise wird eingerichtet, das dauert einige Minuten …" "Telrise is being set up, this takes a few minutes …" | anzeige
+
+# Einmal: Updates von Debian seit dem Bau des ISO. Ohne Internet geht es gleich weiter, dann holt sie der tägliche Lauf.
+if [ ! -e "$D/aktualisiert" ]; then
+    w "Suche Updates von Debian …" "Looking for Debian updates …"
+    if timeout 120 apt-get -q -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 \
+        -o APT::Update::Error-Mode=any update >/dev/null 2>&1; then
+        unattended-upgrade || w "Updates gescheitert, der tägliche Lauf versucht es wieder." "Updates failed, the daily run will try again."
+    else
+        w "Debian ist nicht erreichbar, weiter ohne Updates." "Debian is not reachable, continuing without updates."
+    fi
+    touch "$D/aktualisiert"
+    if [ -e /run/reboot-required ]; then
+        w "Neustart für den neuen Kernel, danach geht es weiter …" "Restarting for the new kernel, setup continues afterwards …"
+        systemctl --no-block reboot
+        exit 0
+    fi
+fi
+
+if [ -d /var/lib/telrise-iso/bilder ]; then
+    w "Lade die Images vom Installationsmedium …" "Loading the images from the installation medium …"
+    tar -C /var/lib/telrise-iso/bilder -cf - . | docker load
+    rm -rf /var/lib/telrise-iso/bilder
+fi
+
+if [ "$ROLLE" = proxy ]; then
+    w "Telrise-Proxy, Adresse \\4
+Koppeln: per SSH anmelden und den Befehl aus der Zentrale ausführen
+(Tab Proxy bzw. Karte Standorte)." "Telrise proxy, address \\4
+Pairing: sign in with SSH and run the command from the main site
+(Proxy tab or Sites card)." | anzeige
+else
+    TELRISE_QUELLE=$D/quelle TELRISE_BILDER_LOKAL=1 bash "$D/install.sh" --sprache "$SPRACHE"
+    host=$(sed -n 's/^HOST_IP=//p' /opt/telrise/.env)
+    port=$(sed -n 's/^WEB_PORT=//p' /opt/telrise/.env)
+    code=$(docker exec telrise-web cat /data/asterisk/einmal-passwort 2>/dev/null || true)
+    w "Telrise-Server: http://$host:${port:-8080}
+Benutzer admin, Einmal-Passwort ${code:-siehe /var/log/telrise-install.log}
+(gilt, bis im Browser ein eigenes Passwort gesetzt ist)" "Telrise server: http://$host:${port:-8080}
+User admin, one-time password ${code:-see /var/log/telrise-install.log}
+(valid until you set your own password in the browser)" | anzeige
+fi
+touch "$D/fertig"

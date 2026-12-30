@@ -49,6 +49,9 @@ curl -fsSL https://raw.githubusercontent.com/Twiederh/telrise/main/installation/
 The script speaks English unless the server is set to German; choose the language with `… | sudo bash -s -- --sprache en`
 (or `de`).
 
+**Without an existing Linux:** An installation ISO with Debian 13, Docker and all images sets up the server or a proxy on an
+empty computer, even without internet: [guide](installation/iso/README.en.md).
+
 **Requirements:** Debian 12 or 13, Ubuntu 22.04 or 24.04, x86-64, at least 2 GB RAM, 10 GB free under `/opt`. The script
 rejects the distribution's Docker (`docker.io`) without Compose v2, Snap Docker and `podman-docker`, and tells you what to
 remove. If Docker is missing, it installs Docker CE from the official repository.

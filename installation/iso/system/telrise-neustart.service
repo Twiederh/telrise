@@ -1,0 +1,8 @@
+[Unit]
+Description=Telrise: Neustart nach einem Update von Debian, wenn nötig und ohne laufendes Gespräch
+ConditionPathExists=/run/reboot-required
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/telrise-neustart
+TimeoutStartSec=infinity

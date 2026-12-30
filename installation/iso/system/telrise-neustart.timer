@@ -1,0 +1,11 @@
+[Unit]
+Description=Telrise: nachts prüfen, ob ein Neustart nötig ist
+
+# Je Rechner ein fester, zufälliger Zeitpunkt zwischen 2 und 5 Uhr, damit zwei Server der Redundanz selten zugleich starten
+[Timer]
+OnCalendar=*-*-* 02:00
+RandomizedDelaySec=3h
+FixedRandomDelay=true
+
+[Install]
+WantedBy=timers.target

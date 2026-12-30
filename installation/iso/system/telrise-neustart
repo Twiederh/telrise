@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Startet den Server nach einem Update von Debian neu, wenn es nötig ist (/run/reboot-required) und niemand telefoniert.
+
+Aufgerufen nachts von telrise-neustart.timer; wartet bis zu 2 h auf das Ende der Gespräche, sonst nächste Nacht wieder.
+"""
+import os
+import socket
+import subprocess
+import sys
+import time
+
+NG = ("127.0.0.1", 2223)        # Steuerung von rtpengine, an Server und Proxy gleich
+
+
+def docker(*args):
+    try:
+        return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def rtpengine_gespraeche():
+    """wie gespraeche() in kamailio/rand_update.py; None = keine Antwort"""
+    for _ in range(3):
+        kennung = os.urandom(4).hex().encode()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(2)
+            try:
+                s.sendto(kennung + b" d7:command4:liste", NG)
+                antwort = s.recv(65535)
+            except OSError:
+                continue
+        if antwort.startswith(kennung) and b"5:calls" in antwort:
+            return b"5:callsle" not in antwort
+    return None
+
+
+def beschaeftigt():
+    """Läuft ein Gespräch oder gerade ein Update von Telrise? Im Zweifel ja."""
+    r = docker("ps", "--format", "{{.Names}}")
+    if r is None or r.returncode:
+        return True
+    namen = r.stdout.split()
+    if "telrise-asterisk" in namen:
+        a = docker("exec", "telrise-asterisk", "asterisk", "-rx", "core show channels count")
+        if a is None or a.returncode or "0 active channels" not in a.stdout.splitlines():
+            return True
+    if any(n.endswith("-rtpengine") for n in namen) and rtpengine_gespraeche() is not False:
+        return True
+    try:
+        with open("/opt/telrise/agent/auftraege.json", encoding="utf-8") as f:
+            text = f.read()
+        if '"zustand": "läuft"' in text or '"zustand": "wartet"' in text:
+            return True
+    except OSError:
+        pass
+    return False
+
+
+def main():
+    if not os.path.exists("/run/reboot-required"):
+        return 0
+    ende = time.monotonic() + 7200
+    while beschaeftigt():
+        if time.monotonic() > ende:
+            print("Neustart nötig, aber es wird telefoniert oder aktualisiert: nächster Versuch morgen")
+            return 0
+        time.sleep(60)
+    print("Neustart nach einem Update von Debian")
+    return subprocess.run(["systemctl", "--no-block", "reboot"]).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

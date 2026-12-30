@@ -16,3 +16,6 @@ CLAUDE.local.md
 
 # Videos der Website: nur auf dem Server und in ~/Projekte/telrise-videos, hochladen.py nimmt sie von hier
 /website/video/*.mp4
+
+# Installations-ISO (installation/iso/bauen.sh)
+/installation/iso/build/
