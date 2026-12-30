@@ -36,6 +36,9 @@ lässt sich nicht bearbeiten, und der Hypervisor kann über den Gastagenten kein
 - **Befristeter Zugang am Server:** Verwaltung → Dienste und Updates → „Kommandozeile“, 30 Minuten bis 8 Stunden, nur für
   Administratoren und nur aus dem eigenen Netz. Telrise nennt Benutzer und Einmal-Kennwort für SSH und Bildschirm, auch für `sudo`.
 - **Befristeter Zugang am Bildschirm** (Proxy, oder wenn die Verwaltung nicht antwortet): Taste `w` und der Wartungsschlüssel.
+- **Startet die Verwaltung nicht mehr:** Das Menü am Bildschirm hängt weder am Webserver noch an Docker. Erst `s` (Neustart) oder
+  `r` (Telrise reparieren, die Daten bleiben) versuchen, beides geht ohne Schlüssel, danach `w`. Ist auch der Wartungsschlüssel
+  verloren, hilft nur eine Neuinstallation mit einer Sicherung. Sie löscht die Platte: Sicherungen auf eine Freigabe legen.
 - Nach Ablauf und nach jedem Neustart ist der Zugang zu, der Benutzer samt Dateien und Programmen weg.
 - Die Netzwerkeinstellungen ändert man in einem solchen Zugang.
 

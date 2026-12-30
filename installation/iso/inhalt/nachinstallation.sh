@@ -34,6 +34,7 @@ in-target systemctl enable telrise-erststart.service telrise-neustart.timer
 mkdir -p /target/var/lib/telrise-zugang
 chmod 0700 /target/var/lib/telrise-zugang
 touch /target/var/lib/telrise-zugang/iso
+in-target usermod -p '!' root
 in-target /usr/local/sbin/telrise-zugang sperren "$sprache" >/dev/null
 test -e /target/var/lib/telrise-zugang/gesperrt
 test -e /target/etc/grub.d/01_telrise

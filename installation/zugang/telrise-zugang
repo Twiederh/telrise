@@ -300,7 +300,7 @@ w() { if [ "$de" = 1 ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi; }
 warten() { echo; w "  Weiter mit Enter" "  Press Enter to continue"; read -r -t 300 _ || true; }
 rolle() { sed -n 's/^ROLLE=//p' /var/lib/telrise-iso/rolle 2>/dev/null; }
 fertig() { [ ! -e /var/lib/telrise-iso/rolle ] || [ -e /var/lib/telrise-iso/fertig ]; }
-einrichtung_laeuft() { ! fertig && systemctl is-active telrise-erststart 2>/dev/null | grep -q activating; }
+einrichtung_laeuft() { ! fertig && [ "$(systemctl is-active telrise-erststart 2>/dev/null)" != failed ]; }     # auch kurz vor ihrem Beginn
 
 konsole() {
     trap '' INT QUIT TSTP HUP
@@ -334,7 +334,7 @@ konsole() {
             w "  w  Wartungszugang öffnen (mit Wartungsschlüssel)" "  w  Open maintenance access (needs the maintenance key)"
         fi
         if [ "$rolle" = proxy ] && fertig; then w "  k  Mit der Zentrale koppeln" "  k  Pair with the main site"; fi
-        if fertig; then w "  r  Telrise reparieren (braucht Internet)" "  r  Repair Telrise (needs internet)"
+        if fertig; then w "  r  Telrise reparieren" "  r  Repair Telrise"
         elif ! einrichtung_laeuft; then
             w "  e  Einrichtung erneut versuchen" "  e  Try the setup again"
             w "  p  Protokoll der Einrichtung" "  p  Setup log"
@@ -401,17 +401,19 @@ wartung_fragen() {
   Password  $s   (also for sudo, shown only now)"
 }
 
-reparieren() {
-    local z=/run/telrise-install.sh d
-    if ! curl -fsSL --max-time 60 https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh -o "$z"; then
-        w "  GitHub ist nicht erreichbar." "  GitHub is not reachable."; return
-    fi
-    if [ -e /opt/telrise-rand/.env ]; then d=--rand; elif [ -e /opt/telrise-standort/.env ]; then d=--standort; else d=""; fi
-    if [ -z "$d" ] && [ ! -e /opt/telrise/.env ]; then
-        w "  Noch nichts eingerichtet." "  Nothing is set up yet."
-    else
+reparieren() {       # install.sh als Reparaturlauf; ohne Internet nur alle Dienste neu anlegen und starten
+    local z=/run/telrise-install.sh d ziel projekt
+    if [ -e /opt/telrise-rand/.env ]; then d=--rand ziel=/opt/telrise-rand
+    elif [ -e /opt/telrise-standort/.env ]; then d=--standort ziel=/opt/telrise-standort
+    elif [ -e /opt/telrise/.env ]; then d="" ziel=/opt/telrise
+    else w "  Noch nichts eingerichtet." "  Nothing is set up yet."; return; fi
+    if curl -fsSL --max-time 60 https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh -o "$z"; then
         # shellcheck disable=SC2086
-        LESSSECURE=1 PAGER=cat bash "$z" $d </dev/null
+        PAGER=cat bash "$z" $d --sprache "$([ "$de" = 1 ] && echo de || echo en)" </dev/null
+    else
+        w "  GitHub ist nicht erreichbar, starte nur alle Dienste neu …" "  GitHub is not reachable, only restarting all services …"
+        projekt=$(sed -n 's/^TELRISE_PROJEKT=//p' "$ziel/.env")
+        docker compose -p "${projekt:-${ziel##*/}}" --project-directory "$ziel" up -d --force-recreate --pull never </dev/null
     fi
     rm -f /run/telrise-install.sh
 }

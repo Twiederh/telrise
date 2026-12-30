@@ -37,6 +37,9 @@ cannot be edited, and no commands from the hypervisor through the guest agent.
   administrators only and only from your own network. Telrise shows a user and one-time password for SSH and the screen, also
   valid for `sudo`.
 - **Temporary access at the screen** (proxy, or if the web interface does not respond): press `w` and enter the maintenance key.
+- **If the web interface no longer starts:** the menu on the screen depends on neither the web server nor Docker. First try `s`
+  (restart) or `r` (repair Telrise, data is kept), neither needs a key, then `w`. If the maintenance key is lost as well, the only
+  way is to reinstall and restore a backup. Reinstalling erases the disk, so keep backups on a network share.
 - When the time is up, and after every restart, access is closed and the user is gone with its files and programs.
 - Network settings are changed within such temporary access.
 
