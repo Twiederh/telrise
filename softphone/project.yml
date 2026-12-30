@@ -88,8 +88,12 @@ targets:
             CFBundleURLSchemes: [tel, telrise]
         # Szenen: ohne den Eintrag läuft die App im alten Modus, iPadOS zeigt sie dann nur im Vollbild
         # (kein Fenster, kein Split View). Ein Fenster genügt, die App hat einen gemeinsamen Gesprächszustand.
-        UIApplicationSceneManifest:
+        UIApplicationSceneManifest~ipad:
           UIApplicationSupportsMultipleScenes: false
+        # iPhone: true, obwohl es dort nur ein Fenster gibt. Nur dann fragt Siri die App (application(_:handlerFor:)),
+        # sonst sagt sie in CarPlay, Telrise unterstütze den Vorgang nicht
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
           # >>> CARPLAY  (nur mit CARPLAY=1 zsh build.command – Apple vergibt das Entitlement auf Antrag)
           UISceneConfigurations:
             CPTemplateApplicationSceneSessionRoleApplication:
