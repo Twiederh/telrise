@@ -61,7 +61,7 @@ struct KollegenView: View {
                 Button("Abbrechen", role: .cancel) {}
             }
         }
-        .task(id: aktiv) { if aktiv { await schleife() } }
+        .task(id: aktiv) { if aktiv { await modell.beobachten() } }
     }
 
     private var eingabeTitel: String {
@@ -114,16 +114,18 @@ struct KollegenView: View {
         guard DialInput.isDialable(n) else { return }
         CallKitProvider.shared.startOutgoing(number: n, video: false)
     }
+}
 
-    /// Long-Poll auf die Besetztanzeige. Fragt nur `events` ab (lesend, verbraucht nichts): `since` kommt aus der
-    /// Antwort, Ereignisse (held, lobby) werden hier ignoriert, iOS bekommt sie per Push.
-    private func schleife() async {
+extension KollegenModell {
+    /// Long-Poll auf die Besetztanzeige (Tab „Kollegen“ und CarPlay), läuft bis zum Abbruch der Task.
+    /// Fragt nur `events` ab (lesend, verbraucht nichts): `since` kommt aus der Antwort, Ereignisse (held, lobby) werden hier ignoriert, iOS bekommt sie per Push.
+    func beobachten() async {
         var since = 0
         var ext = ""
         var fehler = 0
         /// zuletzt gemeldeter Stand, unabhängig davon, ob das Laden der Liste klappte (sonst Dauerabfrage)
         var pStand: Int?
-        modell.laden()
+        laden()
         while !Task.isCancelled {
             let s = PhoneSettings.shared
             let jetzt = s.extensionNumber.trimmingCharacters(in: .whitespaces)
@@ -136,9 +138,11 @@ struct KollegenView: View {
                 let r = try await ClientAPI.events(ext: ext, since: since, wait: since == 0 ? 0 : 25,
                                                    praesenz: pStand ?? -1)
                 if let p = r.praesenz {
-                    if p != modell.stand { modell.laden() }
+                    if p != stand { laden() }
                     pStand = p
                 }
+                // Im Auto ist nur diese Abfrage aktiv, der Reiter „Nachrichten“ dort lebt davon
+                if r.events.contains(where: { $0.type == "chat" }) { Task { await ChatModell.shared.aktualisieren() } }
                 // Absicherung: sofortige Antwort ohne Ereignisse darf nie zur Dauerabfrage werden
                 if since > 0, r.events.isEmpty, Date().timeIntervalSince(beginn) < 1 {
                     try? await Task.sleep(for: .seconds(2))

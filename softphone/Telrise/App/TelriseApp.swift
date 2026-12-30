@@ -129,8 +129,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 .store(in: &cancellables)
             UhrBruecke.shared.start()
             Provisioning.refresh()
+            if SiriAnruf.an {
+                Publishers.CombineLatest3(KollegenModell.shared.$kollegen.map { $0.map(\.name) }.removeDuplicates(),
+                                          ChatModell.shared.$ziele.removeDuplicates(), ChatModell.shared.$gruppen.removeDuplicates())
+                    .sink { _ in Task { @MainActor in SiriAnruf.namen() } }
+                    .store(in: &cancellables)
+                NotificationCenter.default.publisher(for: UIScene.didActivateNotification)
+                    .sink { _ in Task { @MainActor in SiriAnruf.erlaubnis() } }
+                    .store(in: &cancellables)
+            }
         }
         return true
+    }
+
+    /// Siri: Anrufe und Nachrichten (nur mit CARPLAY=1)
+    func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
+        switch intent {
+        case is INStartCallIntent: return SiriAnruf.shared
+        case is INSendMessageIntent, is INSearchForMessagesIntent, is INSetMessageAttributeIntent: return SiriNachrichten.shared
+        default: return nil
+        }
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

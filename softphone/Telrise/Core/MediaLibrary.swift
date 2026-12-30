@@ -149,6 +149,12 @@ final class MediaLibrary: NSObject, ObservableObject, AVAudioPlayerDelegate {
         videoEnd = nil
         player?.stop()
         player = nil
+        #if os(iOS)
+        // Musik oder Radio (auch im Auto) laufen danach weiter; im Gespräch gehört die Sitzung CallKit
+        if playing != nil, SIPManager.shared.calls.isEmpty {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        #endif
         playing = nil
     }
 
@@ -280,7 +286,7 @@ struct MediaListView: View {
                         if item.isNew { Circle().fill(.blue).frame(width: 7, height: 7) }
                         Text(item.title).fontWeight(item.isNew ? .semibold : .regular).lineLimit(1)
                     }
-                    Text(subtitle(item)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.untertitel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if lib.downloading == item.id { ProgressView().controlSize(.small) }
@@ -315,20 +321,23 @@ struct MediaListView: View {
         }
         Button(role: .destructive) { lib.delete(item) } label: { Label("Löschen", systemImage: "trash") }
     }
+}
 
-    private func subtitle(_ item: MediaLibrary.Item) -> String {
+/// Text unter dem Namen, auch für CarPlay
+extension MediaLibrary.Item {
+    var untertitel: String {
         let when: String
-        if Calendar.current.isDateInToday(item.date) { when = item.date.formatted(date: .omitted, time: .shortened) }
-        else if Calendar.current.isDateInYesterday(item.date) {
-            when = L("gestern") + " " + item.date.formatted(date: .omitted, time: .shortened)
-        } else { when = item.date.formatted(.dateTime.day().month(.twoDigits).hour().minute()) }
-        let dur = item.duration >= 60 ? "\(item.duration / 60):\(String(format: "%02d", item.duration % 60)) min"
-            : "\(item.duration) s"
+        if Calendar.current.isDateInToday(date) { when = date.formatted(date: .omitted, time: .shortened) }
+        else if Calendar.current.isDateInYesterday(date) {
+            when = L("gestern") + " " + date.formatted(date: .omitted, time: .shortened)
+        } else { when = date.formatted(.dateTime.day().month(.twoDigits).hour().minute()) }
+        let dur = duration >= 60 ? "\(duration / 60):\(String(format: "%02d", duration % 60)) min"
+            : "\(duration) s"
         var parts = [when, dur]
-        if item.hasVideo { parts.append("Video") }
-        if case .local = item.kind { parts.append(L("auf diesem Gerät")) }
-        else if case .server = item.kind { parts.append(item.incoming ? L("eingehend") : L("abgehend")) }
-        if !item.name.isEmpty, !item.number.isEmpty { parts.insert(item.number, at: 0) }
+        if hasVideo { parts.append("Video") }
+        if case .local = kind { parts.append(L("auf diesem Gerät")) }
+        else if case .server = kind { parts.append(incoming ? L("eingehend") : L("abgehend")) }
+        if !name.isEmpty, !number.isEmpty { parts.insert(number, at: 0) }
         return parts.joined(separator: " · ")
     }
 }

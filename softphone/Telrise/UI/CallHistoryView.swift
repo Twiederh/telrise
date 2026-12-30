@@ -53,30 +53,33 @@ struct CallHistoryView: View {
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(e.title).foregroundStyle(e.direction == .missed ? .red : .primary).lineLimit(1)
-                Text(subtitle(e)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(e.untertitel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Text(when(e.date)).font(.caption).foregroundStyle(.secondary)
+            Text(e.wann).font(.caption).foregroundStyle(.secondary)
             Image(systemName: "phone.fill").font(.caption).foregroundStyle(.green)
         }
         .contentShape(Rectangle())
     }
+}
 
-    private func subtitle(_ e: CallHistory.Entry) -> String {
+/// Texte einer Zeile, auch für CarPlay
+extension CallHistory.Entry {
+    var untertitel: String {
         var parts: [String] = []
-        if !e.name.isEmpty { parts.append(e.number) }
-        switch e.direction {
+        if !name.isEmpty { parts.append(number) }
+        switch direction {
         case .missed: parts.append(L("verpasst"))
         case .incoming: parts.append(L("eingehend"))
         case .outgoing: parts.append(L("abgehend"))
         }
-        if e.duration > 0 { parts.append(String(format: "%d:%02d", e.duration / 60, e.duration % 60)) }
+        if duration > 0 { parts.append(String(format: "%d:%02d", duration / 60, duration % 60)) }
         return parts.joined(separator: " · ")
     }
 
-    private func when(_ d: Date) -> String {
-        if Calendar.current.isDateInToday(d) { return d.formatted(date: .omitted, time: .shortened) }
-        if Calendar.current.isDateInYesterday(d) { return L("gestern") }
-        return d.formatted(.dateTime.day().month(.twoDigits))
+    var wann: String {
+        if Calendar.current.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
+        if Calendar.current.isDateInYesterday(date) { return L("gestern") }
+        return date.formatted(.dateTime.day().month(.twoDigits))
     }
 }

@@ -91,11 +91,9 @@ fi
 say "--- Projekte erzeugen"
 # iOS-Spec ohne bzw. mit Local Push (Blöcke "# >>> LOCALPUSH" … "# <<< LOCALPUSH" in project.yml):
 # ohne Freigabe von Apple muss die Local-Push-Extension ganz raus, sonst lehnt TestFlight den Upload ab.
-if [ "${LOCALPUSH:-0}" = "1" ]; then
-  grep -v -E '^[[:space:]]*# (>>>|<<<) LOCALPUSH' project.yml > project.gen.yml
-else
-  awk '/# >>> LOCALPUSH/{skip=1;next} /# <<< LOCALPUSH/{skip=0;next} !skip' project.yml > project.gen.yml
-fi
+# Ebenso CarPlay (Blöcke CARPLAY): ohne Freigabe von Apple gibt es kein Profil, das Signieren schlüge fehl.
+awk -v lp="${LOCALPUSH:-0}" -v cp="${CARPLAY:-0}" '
+  /# >>> LOCALPUSH/{skip=(lp!="1");next} /# >>> CARPLAY/{skip=(cp!="1");next} /# <<< (LOCALPUSH|CARPLAY)/{skip=0;next} !skip' project.yml > project.gen.yml
 # TestFlight-Build-Nummer = Build-Nummer aus Git (steigt mit jedem Commit) – gilt auch fürs Archivieren in Xcode
 sed -i '' -E "s/^( *CURRENT_PROJECT_VERSION: ).*/\1\"$BUILD_NO\"/" project.gen.yml
 xcodegen generate --spec project.gen.yml > build-logs/xcodegen-ios.log 2>&1 && say "iOS-Projekt OK"  || say "iOS-Projekt FEHLER (siehe xcodegen-ios.log)"
@@ -114,6 +112,8 @@ if [ "${LOCALPUSH:-0}" = "1" ]; then
 else
   say "Local Push: aus (Entitlement nicht freigegeben; LOCALPUSH=1 schaltet es ein)"
 fi
+
+say "CarPlay: $([ "${CARPLAY:-0}" = "1" ] && echo an || echo "aus (Entitlement nicht freigegeben; CARPLAY=1 schaltet es ein)")"
 
 DD="$PWD/build/DerivedData"
 

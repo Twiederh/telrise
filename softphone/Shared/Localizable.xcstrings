@@ -145,6 +145,22 @@
         }
       }
     },
+    "%lld neu" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld neu"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld new"
+          }
+        }
+      }
+    },
     "%lld s" : {
       "localizations" : {
         "de" : {
@@ -573,6 +589,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Registered on the second server"
+          }
+        }
+      }
+    },
+    "Anhören" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anhören"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listen"
           }
         }
       }
@@ -5489,6 +5521,22 @@
         }
       }
     },
+    "Siri ist für Telrise in den iPhone-Einstellungen ausgeschaltet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri ist für Telrise in den iPhone-Einstellungen ausgeschaltet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri is turned off for Telrise in the iPhone settings"
+          }
+        }
+      }
+    },
     "Softphone" : {
       "localizations" : {
         "de" : {
@@ -6237,6 +6285,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Telrise does not respond as expected."
+          }
+        }
+      }
+    },
+    "Telrise auf dem iPhone öffnen und Siri erlauben" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise auf dem iPhone öffnen und Siri erlauben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Telrise on the iPhone and allow Siri"
           }
         }
       }
@@ -7133,6 +7197,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restore"
+          }
+        }
+      }
+    },
+    "Wird abgespielt, antippen zum Beenden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird abgespielt, antippen zum Beenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playing, tap to stop"
           }
         }
       }

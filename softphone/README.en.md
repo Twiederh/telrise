@@ -52,6 +52,7 @@ cd softphone
 zsh build.command                # generates the Xcode projects and builds iOS + macOS
 ONLY=mac zsh build.command       # one platform only
 SIGN=1 zsh build.command         # iOS, signed
+CARPLAY=1 zsh build.command      # iOS with CarPlay (only after approval by Apple, see below)
 TESTFLIGHT=1 zsh build.command   # iOS to TestFlight (API key in ~/.appstoreconnect)
 WEITERGABE=1 zsh build.command   # Mac DMG with Developer ID for other Macs
 ```
@@ -75,6 +76,10 @@ connection of its own to the phone system.
 * `org.telrise.softphone.mac` for the Mac (App Groups).
 * `org.telrise.softphone.watchkitapp` for the Apple Watch, no special capabilities (Xcode creates it when signing).
 * Your own bundle IDs and team in `Lokal.xcconfig` (template `Lokal.xcconfig.example`).
+* CarPlay: request it at <https://developer.apple.com/contact/carplay/> for a communication app (VoIP). Once approved, enable CarPlay and
+  Siri for the app ID and build with `CARPLAY=1`, also together with `TESTFLIGHT=1`. Without the switch the app has no CarPlay.
+  In the car there are colleagues, calls, voicemail and messages (`Telrise/App/CarPlay.swift`); iOS shows the call itself. Siri reads messages
+  aloud and takes dictation (`SiriNachrichten.swift`), also outside the car.
 
 ## Folders
 

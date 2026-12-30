@@ -75,7 +75,7 @@ targets:
         NSMicrophoneUsageDescription: Für Telefonate über die Telefonanlage.
         NSCameraUsageDescription: Für Videoanrufe und zum Scannen von Barcodes an Telefonen.
         NSLocalNetworkUsageDescription: Verbindung zur Telefonanlage und zum Push-Dienst im Heimnetz.
-        NSSiriUsageDescription: Anrufe über Telrise Softphone mit Siri starten.
+        NSSiriUsageDescription: Mit Siri anrufen und Nachrichten vorlesen und schreiben.
         NSAppTransportSecurity:
           # telrise im LAN per http://<IP-Adresse>:8080 (Anlage ohne Zertifikat); Namen im Internet weiter nur https
           NSAllowsLocalNetworking: true
@@ -90,6 +90,14 @@ targets:
         # (kein Fenster, kein Split View). Ein Fenster genügt, die App hat einen gemeinsamen Gesprächszustand.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+          # >>> CARPLAY  (nur mit CARPLAY=1 zsh build.command – Apple vergibt das Entitlement auf Antrag)
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneConfigurationName: CarPlay
+                UISceneClassName: CPTemplateApplicationScene
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySzene
+        INIntentsSupported: [INStartCallIntent, INSendMessageIntent, INSearchForMessagesIntent, INSetMessageAttributeIntent]   # SiriAnruf.swift, SiriNachrichten.swift; für CarPlay nötig
+          # <<< CARPLAY
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     entitlements:
       path: Telrise/Resources/Telrise.entitlements
@@ -99,6 +107,10 @@ targets:
         # Local Push (app-push-provider) vergibt Apple nur auf Antrag – build.command fügt es mit LOCALPUSH=1 ein
         # Auswählbar unter Einstellungen → Apps → Standard-Apps → Anrufe (iOS 18.2+)
         com.apple.developer.calling-app: true
+        # >>> CARPLAY
+        com.apple.developer.carplay-communication: true
+        com.apple.developer.siri: true
+        # <<< CARPLAY
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(TELRISE_BUNDLE_ID)

@@ -261,6 +261,9 @@ final class ChatModell: ObservableObject {
     // MARK: Ableitungen
 
     private func gegenueber(_ m: ChatNachricht) -> String { m.von == meineNummer ? m.an : m.von }
+    /// Nummer, Adresse oder Gruppe, mit der die Nachricht ausgetauscht wurde
+    func partner(_ m: ChatNachricht) -> String { gegenueber(m) }
+    func eingegangen(_ m: ChatNachricht) -> Bool { m.von != meineNummer }
 
     /// Gelöschte Nachrichten aus allen Ansichten und Zählern heraushalten
     private func listenNeu() {
@@ -429,6 +432,19 @@ final class ChatModell: ObservableObject {
         return neu
     }
 
+    /// Für Siri: aktueller Stand mit Empfängern. Startet iOS die App erst dafür, ist der Chat bis /client/v1/info noch aus;
+    /// Siri wartet nur wenige Sekunden.
+    func bereit() async -> Bool {
+        let ende = Date().addingTimeInterval(7)
+        while !an || laeuft {
+            guard Date() < ende else { return false }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        await aktualisieren()
+        if ziele.isEmpty { await zieleLaden() }
+        return an && stand != nil && fehler == nil
+    }
+
     func sendeFehlerLoeschen() { if sendeFehler != nil { sendeFehler = nil } }
 
     func zieleLaden() async {
@@ -485,22 +501,28 @@ final class ChatModell: ObservableObject {
 
     /// Alle eingegangenen Nachrichten von `nr` als gelesen melden (gilt für alle Geräte der Nummer)
     func gelesen(mit nr: String) {
+        Task { @MainActor in await gelesenMelden(mit: nr) }
+    }
+
+    /// `bis`: nur bis zu dieser Nachricht, sonst alle. false, wenn der Server es nicht angenommen hat
+    @discardableResult
+    func gelesenMelden(mit nr: String, bis grenze: Int = .max) async -> Bool {
         let e = ext
         let nr = Self.normal(nr)
-        let offene = nachrichtenListe.filter { $0.von == nr && $0.an == meineNummer && $0.gelesen == nil }
-        guard an, !e.isEmpty, let bis = offene.map(\.id).max() else { return }
+        let offene = nachrichtenListe.filter { $0.von == nr && $0.an == meineNummer && $0.gelesen == nil && $0.id <= grenze }
+        guard an, !e.isEmpty else { return false }
+        guard let bis = offene.map(\.id).max() else { return true }
         // Lokal erst nach Bestätigung des Servers ändern; bei Fehler bleibt die Nachricht ungelesen
-        Task { @MainActor in
-            do { try await ClientAPI.chatGelesen(ext: e, mit: nr, bis: bis) } catch { return }
-            guard e == ext, meinExt == e else { return }
-            let jetzt = Date().timeIntervalSince1970
-            for m in offene {
-                guard var k = nachrichtenNachId[m.id], k.gelesen == nil else { continue }
-                k.gelesen = jetzt
-                if k.zugestellt == nil { k.zugestellt = jetzt }
-                nachrichtenNachId[m.id] = k
-            }
-            listenNeu()
+        do { try await ClientAPI.chatGelesen(ext: e, mit: nr, bis: bis) } catch { return false }
+        guard e == ext, meinExt == e else { return false }
+        let jetzt = Date().timeIntervalSince1970
+        for m in offene {
+            guard var k = nachrichtenNachId[m.id], k.gelesen == nil else { continue }
+            k.gelesen = jetzt
+            if k.zugestellt == nil { k.zugestellt = jetzt }
+            nachrichtenNachId[m.id] = k
         }
+        listenNeu()
+        return true
     }
 }

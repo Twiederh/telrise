@@ -58,13 +58,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anrufe über Telrise Softphone mit Siri starten."
+            "value": "Mit Siri anrufen und Nachrichten vorlesen und schreiben."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start calls through Telrise Softphone with Siri."
+            "value": "Call people and read and write messages with Siri."
           }
         }
       }

@@ -51,7 +51,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Für Telefonate über die Telefonanlage.</string>
 	<key>NSSiriUsageDescription</key>
-	<string>Anrufe über Telrise Softphone mit Siri starten.</string>
+	<string>Mit Siri anrufen und Nachrichten vorlesen und schreiben.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INStartCallIntent</string>
