@@ -233,8 +233,8 @@
     "en": "Apps switch from http:// to the https address of the phone system by themselves."
    },
    "builds": {
-    "de": "TestFlight: Builds 1599 und 1604",
-    "en": "TestFlight: builds 1599 and 1604"
+    "de": "TestFlight: Builds 1599, 1604 und 1606",
+    "en": "TestFlight: builds 1599, 1604 and 1606"
    },
    "teile": [
     {
