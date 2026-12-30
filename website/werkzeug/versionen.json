@@ -119,12 +119,12 @@
    "datum": "2026-12-30",
    "art": "plan",
    "status": {
-    "de": "Interner Test",
-    "en": "Internal test"
+    "de": "Eingereicht",
+    "en": "Submitted"
    },
    "text": {
-    "de": "Am 30. Dezember bei Google Play in den internen Test gestellt, erstmals mit Android Auto. Google lässt Apps mit Android Auto bisher nur in internen und geschlossenen Tests zu.",
-    "en": "Added to the internal test on Google Play on 30 December, with Android Auto for the first time. Google currently allows apps with Android Auto only in internal and closed tests."
+    "de": "Am 30. Dezember bei Google Play für den geschlossenen Test eingereicht, erstmals mit Android Auto; im internen Test ist der Build schon verfügbar. Google lässt Apps mit Android Auto bisher nur in internen und geschlossenen Tests zu.",
+    "en": "Submitted to Google Play for the closed test on 30 December, with Android Auto for the first time; the build is already available in the internal test. Google currently allows apps with Android Auto only in internal and closed tests."
    }
   },
   {
@@ -270,8 +270,8 @@
     "en": "An installation ISO for server and proxy, an app for the Apple Watch, and the server's command line can be locked."
    },
    "builds": {
-    "de": "Server und Installations-ISO · iPhone und iPad: Build 1631 (eingereicht) · TestFlight: Builds 1623, 1625, 1629 und 1631 · Android: Build 1624 (interner Test). Neue Builds der übrigen Apps folgen.",
-    "en": "Server and installation ISO · iPhone and iPad: build 1631 (submitted) · TestFlight: builds 1623, 1625, 1629 and 1631 · Android: build 1624 (internal test). New builds of the other apps will follow."
+    "de": "Server und Installations-ISO · iPhone und iPad: Build 1631 (eingereicht) · TestFlight: Builds 1623, 1625, 1629 und 1631 · Android: Build 1624 (Test, eingereicht). Neue Builds der übrigen Apps folgen.",
+    "en": "Server and installation ISO · iPhone and iPad: build 1631 (submitted) · TestFlight: builds 1623, 1625, 1629 and 1631 · Android: build 1624 (test, submitted). New builds of the other apps will follow."
    },
    "teile": [
     {
