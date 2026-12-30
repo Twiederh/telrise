@@ -283,6 +283,10 @@
       {
        "de": "CarPlay ist vorbereitet: Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto. Mit Siri anrufen, Nachrichten vorlesen lassen und diktieren. Sichtbar wird es in einem späteren Build der iPhone-App, sobald Apple CarPlay für Telrise freigibt.",
        "en": "CarPlay is prepared: colleagues, call history, voicemail and messages on the car's screen. Use Siri to call, to have messages read aloud and to dictate them. It will appear in a later build of the iPhone app once Apple approves CarPlay for Telrise."
+      },
+      {
+       "de": "Android Auto ist vorbereitet: Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto, Anrufe dort annehmen und auflegen, Nachrichten vorlesen lassen und beantworten. Google lässt solche Apps bisher nur für Tester zu, am Auto ist es noch nicht geprüft. Chat-Nachrichten lassen sich unter Android künftig auch direkt aus der Mitteilung beantworten.",
+       "en": "Android Auto is prepared: colleagues, call history, voicemail and messages on the car's screen, answer and end calls there, have messages read aloud and reply to them. Google currently allows such apps only for testers, and it has not been tested in a car yet. On Android, chat messages can soon also be answered directly from the notification."
       }
      ]
     }

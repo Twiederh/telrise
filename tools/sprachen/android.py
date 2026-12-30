@@ -42,7 +42,7 @@ def main(arg):
         eintragen(arg[0], json.loads(Path(arg[arg.index("--eintragen") + 1]).read_text(encoding="utf-8")))
         return
     da, schlecht = set(), False
-    for p in sorted(APP.rglob("*.kt")):
+    for p in sorted(APP.parent.rglob("*.kt")):      # auch src/auto (Android Auto)
         q = p.read_text(encoding="utf-8")
         da |= set(TEXT.findall(q))
         for t in OHNE.findall(q):

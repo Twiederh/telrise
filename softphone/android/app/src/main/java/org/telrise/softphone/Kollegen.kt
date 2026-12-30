@@ -52,7 +52,12 @@ object Kollegen {
     /** beim Öffnen der App: der Name des Tabs */
     fun laden() = bg.execute { holen() }
 
-    fun sichtbar(an: Boolean) {
+    /** wer die Liste gerade zeigt: die App, das Auto (Hauptthread) */
+    private val zeigen = mutableSetOf<String>()
+
+    fun sichtbar(an: Boolean, wer: String = "app") {
+        if (an) zeigen.add(wer) else zeigen.remove(wer)
+        if (!an && zeigen.isNotEmpty()) return          // ein anderer Bildschirm zeigt sie noch
         val meiner = ++lauf
         if (!an) return
         Thread({

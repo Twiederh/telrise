@@ -48,6 +48,7 @@ class TelriseSipService : Service() {
         .setContentText(if (gespraech) L("Gespräch läuft") else L("Bereit für Anrufe"))
         .setSmallIcon(android.R.drawable.stat_sys_phone_call)
         .setOngoing(true)
+        .apply { if (gespraech) CallNotification.laufend(this@TelriseSipService)?.let { setStyle(it) } }
         .build()
 
     override fun onDestroy() {

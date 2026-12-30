@@ -2,6 +2,8 @@ package org.telrise.softphone
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +39,15 @@ object Medien {
     /** Seitenverhältnis der laufenden Videonachricht, 0 = kein Bild */
     var bildformat by mutableFloatStateOf(0f); private set
     private var player: MediaPlayer? = null
+
+    /** Musik anhalten, solange eine Nachricht läuft (auch die im Auto) */
+    private val fokus by lazy {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) stopp() }
+            .build()
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private val bg = Executors.newSingleThreadExecutor()
@@ -126,6 +137,7 @@ object Medien {
                 setOnVideoSizeChangedListener { _, b, h -> if (b > 0 && h > 0) bildformat = b.toFloat() / h }
                 setOnCompletionListener { stopp(); laden() }
                 prepare()
+                ctx.getSystemService(AudioManager::class.java).requestAudioFocus(fokus)
                 start()
             }
             dauer = player?.duration ?: 0
@@ -150,6 +162,7 @@ object Medien {
     fun springen(ms: Int) { player?.seekTo(ms); position = ms }
 
     fun stopp() {
+        if (player != null) ctx.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(fokus)
         player?.release(); player = null
         spielt = null; pause = false; position = 0; dauer = 0; bildformat = 0f
     }

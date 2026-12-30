@@ -63,6 +63,19 @@ WEITERGABE=1 zsh build.command   # Mac-DMG mit Developer ID für andere Macs
 
 Windows: siehe [`windows/README.md`](windows/README.md). Outlook-Add-in: `windows/outlook/`. Android: Ordner [`android/`](android/).
 
+### Android Auto
+
+```bash
+cd softphone/android
+./gradlew assembleRelease             # Chat-Mitteilungen im Auto vorlesen und beantworten, immer enthalten
+./gradlew assembleRelease -Pauto=1    # dazu Kollegen, Anrufe, Voicemail und Nachrichten auf dem Bildschirm, Anrufe im Auto annehmen
+```
+
+Google nimmt Apps mit eigener Oberfläche für Anrufe und Nachrichten im Auto bisher nur in internen und geschlossenen Tests an
+(Beta). Ein Build mit `-Pauto=1` darf deshalb nicht in offene Tests oder in den Play Store. Ein selbst installiertes APK zeigt
+Android Auto erst nach dem Einschalten von „Unbekannte Quellen“: in den Einstellungen von Android Auto zehnmal auf die Version
+tippen, dann im Menü oben rechts „Entwicklereinstellungen“. Code: `app/src/auto/` (`Auto.kt` Oberfläche, `Telekom.kt` Gespräche).
+
 ### Apple Watch
 
 Die Uhr-App (ab watchOS 10) wird mit der iPhone-App gebaut und installiert. Sie ist eine Fernbedienung: Kollegen,
@@ -93,6 +106,6 @@ TelriseWatch/                   Apple-Watch-App, steckt in der iPhone-App (Gegen
 TelriseMac/                     Menüleisten-App, Call-Toast, Wähltastatur, Bildschirm teilen
 third_party/                    baresip, libre, Patches, C-Schicht telrisesip, Tests
 windows/                        Win32-App (C++), Outlook-Add-in in windows/outlook/
-android/                        Android-App
+android/                        Android-App (Android Auto: app/src/auto/)
 tests/                          Tests ohne Xcode
 ```

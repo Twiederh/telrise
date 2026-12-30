@@ -26,6 +26,10 @@ object SipCore {
         var established = false
         var held = false
         var muted = false
+        /** Hier angenommen (die Verbindung steht vielleicht noch nicht) */
+        var angenommen = false
+        /** Hier aufgelegt oder abgelehnt, nicht von der Gegenseite beendet */
+        var aufgelegt = false
         /** Anzeigename aus dem Anruf (bzw. vom haltenden Gerät), leer = keiner */
         var name = ""
         /** Bits von nativeCallVideo: 1 Video-Kanal da, 2 Video läuft, 4 eigenes Bild geht hinaus */
@@ -143,6 +147,7 @@ object SipCore {
         Kollegen.init(appContext)
         Medien.init(appContext)
         Wege.init(appContext)
+        Telekom.init(appContext)
     }
 
     /** Startet baresip (falls nötig), holt die Einstellungen von telrise und meldet das Konto an. */
@@ -529,8 +534,8 @@ object SipCore {
     fun hasMicPermission(ctx: Context): Boolean =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    /** Rufnummer oder Adresse wählen, auch „Nummer,,PIN“ (Einwahl in eine Konferenz) */
-    fun dial(eingabe: String, video: Boolean = false) {
+    /** Rufnummer oder Adresse wählen, auch „Nummer,,PIN“ (Einwahl in eine Konferenz); `nurTon` aus dem Auto: nie mit Kamera */
+    fun dial(eingabe: String, video: Boolean = false, nurTon: Boolean = false) {
         val (roh, pin) = Eingabe.nachwahl(eingabe)
         val n = Eingabe.rein(roh)
         if (n.isEmpty()) return
@@ -546,7 +551,7 @@ object SipCore {
         val uri = "sip:" + if (n.contains('@')) n else "$n@${Wege.wahlHost(s)}"
         // Wie iOS: Adressen (z. B. Webex) immer mit Video anbieten, Rufnummern mit ruhendem Video. Es lässt sich dann
         // zuschalten; Richtung Anbieter nimmt Kamailio den Video-Teil heraus.
-        val mitVideo = s.video && (video || n.contains('@'))
+        val mitVideo = !nurTon && s.video && (video || n.contains('@'))
         andereHalten()
         Medien.stopp()
         bg.execute {
@@ -554,7 +559,7 @@ object SipCore {
             if (TelriseSipNative.nativeCallCount() == 0 && accountActive) {
                 if (s.doNotDisturb) TelriseSipNative.nativeResetTransports() else TelriseSipNative.nativeNetworkChanged()
             }
-            val id = if (s.video && !mitVideo) TelriseSipNative.nativeDialIdleVideo(uri, null)
+            val id = if (s.video && !mitVideo && !nurTon) TelriseSipNative.nativeDialIdleVideo(uri, null)
                 else TelriseSipNative.nativeDial(uri, null, null, mitVideo)
             main.post {
                 if (id == null) {
@@ -574,16 +579,16 @@ object SipCore {
         for (c in calls.values.toList()) if (c.id != ausser && c.established && !c.held) hold(c.id, true)
     }
 
-    fun answer(id: String) {
+    fun answer(id: String, nurTon: Boolean = false) {
         if (!hasMicPermission(appContext)) {
             post(L("Mikrofon-Berechtigung fehlt – Annehmen nicht möglich"))
             return
         }
         Klingelton.stopp(id)
         andereHalten(id)
-        val video = Settings(appContext).video
+        val video = !nurTon && Settings(appContext).video
         bg.execute { TelriseSipNative.nativeAnswerVideo(id, video) }
-        calls[id]?.state = N("Verbinde")
+        calls[id]?.apply { state = N("Verbinde"); angenommen = true }
         setAudioMode(true)
         verfolgen()
         notifyChange()
@@ -726,6 +731,7 @@ object SipCore {
 
     /** Auflegen (scode 0) oder Ablehnen eines eingehenden Anrufs (603). */
     fun hangup(id: String, scode: Int = 0) {
+        calls[id]?.aufgelegt = true
         bg.execute { TelriseSipNative.nativeHangup(id, scode) }
     }
 
@@ -770,6 +776,7 @@ object SipCore {
 
     /** Eingehenden Anruf an die Voicemail umleiten (302), sonst mit „besetzt“ ablehnen – wie iOS. */
     fun declineToVoicemail(id: String) {
+        calls[id]?.aufgelegt = true
         val s = Settings(appContext)
         bg.execute {
             if (s.voicemail.isNotEmpty()) {
@@ -788,6 +795,8 @@ object SipCore {
     fun toggleSpeaker() {
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val want = !speakerOn
+        // Führt Android das Gespräch (Telekom), schaltet auch Android um; der Stand kommt über lautsprecherIst
+        if (Telekom.lautsprecher(want)) return
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             if (want) {
                 am.availableCommunicationDevices.firstOrNull {
@@ -804,6 +813,13 @@ object SipCore {
         notifyChange()
     }
 
+    /** Meldung von Android, wo der Ton gerade läuft (Telekom) */
+    fun lautsprecherIst(an: Boolean) {
+        if (speakerOn == an) return
+        speakerOn = an
+        notifyChange()
+    }
+
     /** Einstellungen neu von telrise holen und neu anmelden (Knopf „Neu anmelden“). */
     fun refresh() {
         bg.execute {
@@ -814,6 +830,7 @@ object SipCore {
     }
 
     fun mute(id: String, muted: Boolean) {
+        if (!muted) Telekom.mikrofonAn()
         bg.execute { TelriseSipNative.nativeMute(id, muted) }
         calls[id]?.muted = muted
         notifyChange()
@@ -875,13 +892,16 @@ object SipCore {
             TelriseSipNative.CALL_PROGRESS -> calls[callId ?: return]?.state = N("Frühe Medien")
             TelriseSipNative.CALL_ESTABLISHED -> {
                 val id = callId ?: return
-                CallNotification.cancel(appContext, id)
                 calls[id]?.apply {
                     state = N("Verbunden")
                     if (!established) startedAt = System.currentTimeMillis()
                     established = true
                     if (nachwahl.isNotEmpty()) { val z = nachwahl; nachwahl = ""; toeneSenden(id, z) }
                 }
+                // Erst der Dienst mit Mikrofon, dann die Anrufmitteilung weg: Ohne Mitteilung eines Anrufs erlaubt Android
+                // das Mikrofon aus dem Hintergrund (Annehmen im Auto) nicht mehr
+                TelriseSipService.instanz?.vordergrund(gespraechsStufe())
+                CallNotification.cancel(appContext, id)
                 verfolgen()
                 abfragen()
             }
@@ -895,7 +915,7 @@ object SipCore {
                 if (c?.held == true) reportHeld(callId, false, c.peer)
                 if (calls.isEmpty()) {
                     aufnahme = null; aufnahmeServer = null
-                    if (speakerOn) toggleSpeaker()
+                    if (speakerOn) { toggleSpeaker(); speakerOn = false }
                     setAudioMode(false)
                     if (applyPending) {
                         applyPending = false
@@ -942,6 +962,7 @@ object SipCore {
 
     private fun notifyChange() {
         TelriseSipService.instanz?.vordergrund(gespraechsStufe())
+        Telekom.abgleichen()
         version.intValue++
         onChange?.invoke()
     }

@@ -21,6 +21,11 @@ val lokal = Properties().apply {
 }
 val telriseAppId: String = lokal.getProperty("telrise.applicationId") ?: "org.telrise.softphone"
 
+// Android Auto mit eigener Oberfläche und Anrufen (src/auto): ./gradlew assembleRelease -Pauto=1
+// Google nimmt solche Builds bisher nur in internen und geschlossenen Tests an und lehnt sie in offenen Tests und im
+// Play Store ab, deshalb ohne den Schalter nicht enthalten. Chat-Mitteilungen im Auto gehen immer.
+val auto = providers.gradleProperty("auto").orNull == "1"
+
 android {
     namespace = "org.telrise.softphone"
     compileSdk = 36
@@ -52,6 +57,14 @@ android {
                 keyAlias = "upload"
                 keyPassword = pw
             }
+        }
+    }
+
+    sourceSets {
+        getByName("main").kotlin.directories.add(if (auto) "src/auto/java" else "src/ohneauto/java")
+        if (auto) for (typ in listOf("debug", "release")) getByName(typ).apply {
+            manifest.srcFile("src/auto/AndroidManifest.xml")
+            res.directories.add("src/auto/res")
         }
     }
 
@@ -98,5 +111,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.10.1")
+    if (auto) {
+        implementation("androidx.car.app:app:1.7.0")
+        implementation("androidx.core:core-telecom:1.0.1")
+    }
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

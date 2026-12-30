@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bau mit -Pauto=1: Mitteilungen (wie sonst) und die Oberfläche im Auto (Auto.kt) -->
+<automotiveApp>
+    <uses name="notification" />
+    <uses name="template" />
+</automotiveApp>

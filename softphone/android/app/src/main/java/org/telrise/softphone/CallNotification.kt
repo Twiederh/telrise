@@ -27,6 +27,7 @@ object CallNotification {
 
     const val ACTION_ANSWER = "org.telrise.softphone.ANSWER"
     const val ACTION_DECLINE = "org.telrise.softphone.DECLINE"
+    const val ACTION_HANGUP = "org.telrise.softphone.HANGUP"
     const val EXTRA_CALL = "call"
     const val EXTRA_INCOMING = "incoming"
     const val ACTION_TAKEOVER = "org.telrise.softphone.TAKEOVER"
@@ -120,6 +121,19 @@ object CallNotification {
         } catch (e: SecurityException) {
             SipCore.post(L("Benachrichtigung nicht erlaubt: {0}", e.message))
         }
+    }
+
+    /**
+     * Mitteilung des laufenden Gesprächs im Anrufstil mit „Auflegen“. Android verlangt sie, wenn es das Gespräch kennt
+     * (Telekom), sonst null. Beim Klingeln gibt es dafür showIncoming.
+     */
+    fun laufend(ctx: Context): NotificationCompat.CallStyle? {
+        if (!Telekom.an) return null
+        val c = SipCore.calls.values.lastOrNull { !it.incoming || it.angenommen || it.established } ?: return null
+        val auflegen = PendingIntent.getBroadcast(ctx, c.id.hashCode() + 3,
+            Intent(ctx, CallActionReceiver::class.java).setAction(ACTION_HANGUP).putExtra(EXTRA_CALL, c.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.CallStyle.forOngoingCall(Person.Builder().setName(SipCore.titel(c)).build(), auflegen)
     }
 
     fun cancel(ctx: Context, callId: String) {
@@ -227,6 +241,6 @@ class CallActionReceiver : BroadcastReceiver() {
             SipCore.init(context)
             CallNotification.cancel(context, id)
             SipCore.hangup(id, 603)
-        }
+        } else if (intent.action == CallNotification.ACTION_HANGUP) SipCore.hangup(id)
     }
 }

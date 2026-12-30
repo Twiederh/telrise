@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Auto: Chat-Mitteilungen vorlesen und beantworten. Mit -Pauto=1 gilt src/auto/res/xml/automotive_app_desc.xml. -->
+<automotiveApp>
+    <uses name="notification" />
+</automotiveApp>

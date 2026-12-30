@@ -32,6 +32,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
+        <!-- Android Auto liest Chat-Mitteilungen vor und nimmt Antworten an -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -82,6 +87,10 @@
 
         <receiver
             android:name=".CallActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".ChatAktion"
             android:exported="false" />
 
         <service

@@ -14,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -39,6 +41,11 @@ object Chat {
 
     const val ACTION_CHAT = "org.telrise.softphone.CHAT"
     const val EXTRA_VON = "chatVon"
+    /** Aus der Mitteilung, auch von Android Auto (ChatAktion) */
+    const val ACTION_ANTWORT = "org.telrise.softphone.CHAT_ANTWORT"
+    const val ACTION_GELESEN = "org.telrise.softphone.CHAT_GELESEN"
+    const val EXTRA_BIS = "chatBis"
+    const val EINGABE = "antwort"
     const val MAX_ZEICHEN = 2000
     private const val KANAL = "chat"
 
@@ -227,7 +234,7 @@ object Chat {
                     gelesen(von)
                     if (!erstes && fremd.any { it.von == von && it.id !in bekannt }) ton()
                 }
-                else -> offene.last().let { melden(von, it.id, name(von), vorschau(it), leise = false, ausPush = false) }
+                else -> offene.last().let { melden(von, it.id, name(von), vorschau(it), leise = false, ausPush = false, offene) }
             }
         }
     }
@@ -297,12 +304,35 @@ object Chat {
         }
     }
 
+    /**
+     * Antwort aus der Mitteilung oder dem Auto: unabhängig vom Eingabefeld der App. `fertig` bekommt den Fehler, leer =
+     * gesendet, erst danach gilt die Mitteilung als erledigt.
+     */
+    fun antworten(an: String, text: String, fertig: (String) -> Unit) {
+        val t = text.trim()
+        if (t.isEmpty()) return fertig("")
+        bg.execute {
+            val r = TelriseApi.chatSenden(Settings(ctx), an, t)
+            val m = r.json?.optJSONObject("nachricht")?.let { lesen(it) }
+            main.post {
+                if (r.ok && m != null) { eintragen(listOf(m)); fertig("") } else fertig(r.error.ifEmpty { L("Keine Antwort") })
+            }
+        }
+    }
+
     /** Alles von `nr` als gelesen melden; lokal erst nach Bestätigung des Servers */
     fun gelesen(nr: String) {
         entfernen(nr)
-        val bis = nachrichten.filter { it.von == nr && it.an == ich && !it.gelesen }.maxOfOrNull { it.id } ?: return
+        gelesen(nr, nachrichten.filter { it.von == nr && it.an == ich && !it.gelesen }.maxOfOrNull { it.id } ?: return)
+    }
+
+    /** Nur bis zur Nachricht `bis`; geht auch, wenn der Verlauf noch nicht geladen ist */
+    fun gelesen(nr: String, bis: Int, fertig: () -> Unit = {}) {
+        entfernen(nr)
         bg.execute {
-            if (!TelriseApi.chatGelesen(Settings(ctx), nr, bis).ok) return@execute
+            val ok = TelriseApi.chatGelesen(Settings(ctx), nr, bis).ok
+            main.post(fertig)
+            if (!ok) return@execute
             main.post {
                 alle = alle.map {
                     if (it.von == nr && it.an == ich && it.id <= bis) it.copy(zugestellt = true, gelesen = true) else it
@@ -335,7 +365,8 @@ object Chat {
     private fun entfernen(von: String) = NotificationManagerCompat.from(ctx).cancel(nid(von))
 
     /** Eine Mitteilung je Absender. Long-Poll und FCM melden dieselbe Nachricht: Ton nur beim ersten Mal. */
-    private fun melden(von: String, id: Int, titel: String, text: String, leise: Boolean, ausPush: Boolean) {
+    private fun melden(von: String, id: Int, titel: String, text: String, leise: Boolean, ausPush: Boolean,
+                       offene: List<Nachricht> = emptyList()) {
         val p = ctx.getSharedPreferences("chat", Context.MODE_PRIVATE)
         val bisher = p.getInt(von, 0)
         // FCM kann nach dem Laden eintreffen, dann steht der volle Text schon da
@@ -353,7 +384,7 @@ object Chat {
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(titel)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setStyle(stil(von, titel, text, offene))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -361,6 +392,7 @@ object Chat {
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(ctx, nid(von), i,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .apply { if (von.isNotEmpty()) aktionen(this, von, id) }
             .build()
         try {
             NotificationManagerCompat.from(ctx).notify(nid(von), n)
@@ -370,6 +402,76 @@ object Chat {
         }
     }
 
+    /** Wer die Nachricht geschrieben hat, in Gruppen das Mitglied */
+    fun person(m: Nachricht): Person = m.autor.ifEmpty { m.von }.let { Person.Builder().setName(name(it)).setKey(it).build() }
+
+    /** Unterhaltung statt Text: Nur so liest Android Auto die Nachrichten vor */
+    private fun stil(von: String, titel: String, text: String, offene: List<Nachricht>): NotificationCompat.Style {
+        if (von.isEmpty()) return NotificationCompat.BigTextStyle().bigText(text)
+        val s = NotificationCompat.MessagingStyle(Person.Builder().setName(L("Ich")).setKey("ich").build())
+        if (istGruppe(von)) s.setConversationTitle(titel).setGroupConversation(true)
+        if (offene.isEmpty()) s.addMessage(text, System.currentTimeMillis(), Person.Builder().setName(titel).setKey(von).build())
+        for (m in offene.takeLast(10)) s.addMessage(m.text, (m.zeit * 1000).toLong(), person(m))
+        return s
+    }
+
+    /** „Antworten“ und das von Android Auto verlangte „Gelesen“ (am Telefon unsichtbar) */
+    private fun aktionen(b: NotificationCompat.Builder, von: String, bis: Int) {
+        fun wunsch(aktion: String, flag: Int) = PendingIntent.getBroadcast(ctx, nid(von),
+            Intent(ctx, ChatAktion::class.java).setAction(aktion).putExtra(EXTRA_VON, von).putExtra(EXTRA_BIS, bis),
+            PendingIntent.FLAG_UPDATE_CURRENT or flag)
+        // veränderbar, weil Android den Text der Antwort dort einträgt
+        val offen = if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        b.addAction(NotificationCompat.Action.Builder(android.R.drawable.ic_menu_send, L("Antworten"), wunsch(ACTION_ANTWORT, offen))
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false)
+            .addRemoteInput(RemoteInput.Builder(EINGABE).setLabel(L("Antworten")).build()).build())
+        b.addInvisibleAction(NotificationCompat.Action.Builder(android.R.drawable.ic_menu_view, L("Gelesen"),
+            wunsch(ACTION_GELESEN, PendingIntent.FLAG_IMMUTABLE))
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
+    }
+
+    /** Antwort ging nicht hinaus: Text in der Mitteilung behalten, sonst wäre er verloren */
+    fun nichtGesendet(an: String, text: String, fehler: String) {
+        val i = Intent(ctx, MainActivity::class.java).setAction(ACTION_CHAT).putExtra(EXTRA_VON, an)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val n = NotificationCompat.Builder(ctx, KANAL)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(L("Nicht gesendet: {0}", fehler))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(ctx, nid(an), i,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(nid(an), n)
+        } catch (e: SecurityException) {
+            SipCore.post(L("Benachrichtigung nicht erlaubt: {0}", e.message))
+        }
+    }
+
     private fun angezeigt(von: String) = ctx.getSystemService(NotificationManager::class.java)
         .activeNotifications.any { it.id == nid(von) }
+}
+
+/** „Antworten“ und „Gelesen“ aus der Mitteilung, am Telefon wie im Auto; öffnet die App nicht */
+class ChatAktion : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        SipCore.init(context)
+        val von = intent.getStringExtra(Chat.EXTRA_VON) ?: return
+        val bis = intent.getIntExtra(Chat.EXTRA_BIS, 0)
+        val warten = goAsync()
+        when (intent.action) {
+            Chat.ACTION_GELESEN -> Chat.gelesen(von, bis) { warten.finish() }
+            Chat.ACTION_ANTWORT -> {
+                val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Chat.EINGABE)?.toString().orEmpty()
+                Chat.antworten(von, text) { fehler ->
+                    if (fehler.isEmpty()) Chat.gelesen(von, bis) { warten.finish() }
+                    else { Chat.nichtGesendet(von, text, fehler); warten.finish() }
+                }
+            }
+            else -> warten.finish()
+        }
+    }
 }
