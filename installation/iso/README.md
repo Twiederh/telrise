@@ -32,6 +32,10 @@ Scheitert die Einrichtung, zeigt das Menü am Bildschirm das Protokoll (`p`) und
 Ein Rechner vom ISO hat keine Anmeldung: kein SSH, kein Benutzer, root gesperrt, an jeder Konsole nur ein Menü, das Startmenü
 lässt sich nicht bearbeiten, und der Hypervisor kann über den Gastagenten keine Befehle ausführen.
 
+- **VM:** Der Installer richtet die passenden Gast-Werkzeuge ein: QEMU Guest Agent unter Proxmox und KVM, `open-vm-tools` unter
+  VMware, die Dienste für Hyper-V. Herunterfahren, IP-Anzeige und Snapshots gehen damit, Gastbefehle und die Gastanpassung von
+  vSphere sind gesperrt. Für VirtualBox und XenServer gibt es in Debian keine Pakete. Unter Proxmox muss der Agent in den
+  Optionen der VM eingeschaltet sein.
 - **Wartungsschlüssel:** steht nach der Installation am Bildschirm, bis man ihn mit `n` bestätigt. Bitte aufschreiben.
 - **Befristeter Zugang am Server:** Verwaltung → Dienste und Updates → „Kommandozeile“, 30 Minuten bis 8 Stunden, nur für
   Administratoren und nur aus dem eigenen Netz. Telrise nennt Benutzer und Einmal-Kennwort für SSH und Bildschirm, auch für `sudo`.

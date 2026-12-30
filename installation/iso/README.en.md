@@ -32,6 +32,9 @@ If setup fails, the menu on the screen shows the log (`p`) and tries again (`e`)
 A computer installed from the ISO has no login: no SSH, no user, root locked, only a menu on every console, a boot menu that
 cannot be edited, and no commands from the hypervisor through the guest agent.
 
+- **VM:** the installer sets up the matching guest tools: QEMU Guest Agent on Proxmox and KVM, `open-vm-tools` on VMware, the
+  Hyper-V daemons. Shutdown, IP display and snapshots work with them; guest commands and vSphere guest customization are blocked.
+  Debian has no packages for VirtualBox and XenServer. On Proxmox, the agent must be enabled in the VM's options.
 - **Maintenance key:** shown on the screen after installation until you confirm it with `n`. Please write it down.
 - **Temporary access to the server:** web interface → Services and updates → “Command line”, 30 minutes to 8 hours, for
   administrators only and only from your own network. Telrise shows a user and one-time password for SSH and the screen, also

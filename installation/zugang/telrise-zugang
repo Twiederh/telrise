@@ -53,6 +53,8 @@ weitere() {          # andere Wege zur Kommandozeile, die Telrise nicht kennt un
     grep -qxE '2375|2376' <<<"$p" && printf 'Docker über das Netz (Port 2375/2376)\n'
     pgrep -x dropbear >/dev/null && printf 'Dropbear\n'
     docker ps --format '{{.Image}}' 2>/dev/null | grep -qi portainer && printf 'Portainer\n'
+    [ -e "$D/gesperrt" ] && command -v qemu-ga >/dev/null && ! unser "$QGA" && printf 'QEMU Guest Agent (eigene Einstellungen)\n'
+    [ -e "$D/gesperrt" ] && [ -e "$VMT" ] && ! unser "$VMT" && printf 'VMware Tools (eigene Einstellungen)\n'
     return 0
 }
 
@@ -104,14 +106,7 @@ X
     chmod 0644 "$SYS"/telrise-zugang.service "$SYS"/*getty*.service.d/zz-telrise.conf
     chmod 0755 "$SYS"/*getty*.service.d "$SYS-generators"
     systemctl enable telrise-zugang.service >/dev/null 2>&1
-    if command -v qemu-ga >/dev/null && { [ ! -e /etc/qemu/qemu-ga.conf ] || grep -q telrise-zugang /etc/qemu/qemu-ga.conf; }; then
-        local s=block-rpcs v; v=$(qemu-ga --version | grep -oE '[0-9]+\.[0-9]+' | head -n 1)
-        dpkg --compare-versions "${v:-9}" ge 8.1 || s=blacklist
-        mkdir -p /etc/qemu
-        printf '# telrise-zugang: keine Befehle über den Hypervisor\n[general]\n%s=%s\n' "$s" \
-            guest-exec,guest-exec-status,guest-file-open,guest-file-close,guest-file-read,guest-file-write,guest-file-seek,guest-file-flush,guest-set-user-password,guest-ssh-get-authorized-keys,guest-ssh-add-authorized-keys,guest-ssh-remove-authorized-keys \
-            >/etc/qemu/qemu-ga.conf
-    fi
+    hypervisor_sperren
     if command -v update-grub >/dev/null && [ -d /etc/grub.d ] && [ ! -e /etc/grub.d/01_telrise ]; then
         local k h; k=$(zufall)
         h=$(printf '%s\n%s\n' "$k" "$k" | grub-mkpasswd-pbkdf2 2>/dev/null | grep -o 'grub\.pbkdf2.*')
@@ -135,6 +130,48 @@ X
         fi
     fi
 }
+
+# Gast-Werkzeuge bleiben an (Herunterfahren, IP-Adresse, Snapshots), führen aber nichts mehr im Auftrag des Hypervisors aus.
+# Eigene Einstellungen des Betreibers bleiben unberührt, weitere() nennt sie dann.
+QGA=/etc/qemu/qemu-ga.conf
+VMT=/etc/vmware-tools/tools.conf
+unser() { grep -qs telrise-zugang "$1"; }
+hypervisor_sperren() {
+    if command -v qemu-ga >/dev/null && { [ ! -e "$QGA" ] || unser "$QGA"; }; then
+        local s=block-rpcs v; v=$(qemu-ga --version | grep -oE '[0-9]+\.[0-9]+' | head -n 1)
+        dpkg --compare-versions "${v:-9}" ge 8.1 || s=blacklist
+        mkdir -p /etc/qemu
+        printf '# telrise-zugang: keine Befehle über den Hypervisor\n[general]\n%s=%s\n' "$s" \
+            guest-exec,guest-exec-status,guest-file-open,guest-file-close,guest-file-read,guest-file-write,guest-file-seek,guest-file-flush,guest-set-user-password,guest-ssh-get-authorized-keys,guest-ssh-add-authorized-keys,guest-ssh-remove-authorized-keys \
+            >"$QGA"
+    fi
+    if [ -e "$VMT" ] && ! unser "$VMT" && ! grep -qE '^[[:space:]]*\[(guestoperations|deployPkg|componentmgr|globalconf)\]' "$VMT"; then
+        cp -p "$VMT" "$D/tools.conf"                   # wie ausgeliefert, für entsperren
+        cat >>"$VMT" <<'X'
+
+# telrise-zugang: keine Befehle, Dateien, Anpassungen oder Komponenten über den Hypervisor
+[guestoperations]
+disabled=true
+[deployPkg]
+enable-customization=false
+enable-custom-scripts=false
+[componentmgr]
+included=none
+[globalconf]
+enabled=false
+X
+        chmod 0644 "$VMT"
+    fi
+    ln -sfn /dev/null "$SYS/hv-fcopy-daemon.service"   # Hyper-V: Dateien vom Host als root (nicht in jedem Debian)
+}
+
+hypervisor_entsperren() {
+    ! unser "$QGA" || rm -f /etc/qemu/qemu-ga.conf
+    if unser "$VMT" && [ -s "$D/tools.conf" ]; then cp -p "$D/tools.conf" "$VMT"; fi
+    [ "$(readlink "$SYS/hv-fcopy-daemon.service")" != /dev/null ] || rm -f /etc/systemd/system/hv-fcopy-daemon.service
+}
+
+gast_neu() { systemctl try-restart qemu-guest-agent.service vgauth.service open-vm-tools.service >/dev/null 2>&1; }
 
 neuer_schluessel() {
     local s; s=$(zufall)
@@ -168,7 +205,7 @@ sperren() {
     if laeuft; then
         systemctl daemon-reload
         [ "$erstmals" = 0 ] || sitzungen_beenden
-        systemctl try-restart qemu-guest-agent.service >/dev/null 2>&1
+        gast_neu
         logger -t telrise-zugang "Kommandozeile gesperrt"
     fi
     printf '{"ok": true, "schluessel": "%s"}\n' "$s"
@@ -202,14 +239,14 @@ entsperren() {
     [ "$(readlink "$SYS-generators/systemd-ssh-generator")" != /dev/null ] || rm -f /etc/systemd/system-generators/systemd-ssh-generator
     systemctl disable telrise-zugang.service >/dev/null 2>&1
     rm -f /etc/systemd/system/telrise-zugang.service
-    ! grep -qs telrise-zugang /etc/qemu/qemu-ga.conf || rm -f /etc/qemu/qemu-ga.conf
+    hypervisor_entsperren
     if [ -e /etc/grub.d/01_telrise ]; then
         rm -f /etc/grub.d/01_telrise /etc/default/grub.d/zz-telrise.cfg
         update-grub >/dev/null 2>&1
     fi
     systemctl daemon-reload
     while read -r u; do systemctl enable --now "$u" >/dev/null 2>&1; done <"$D/ssh-vorher"
-    systemctl try-restart qemu-guest-agent.service >/dev/null 2>&1
+    gast_neu
     rm -f /var/lib/telrise-zugang/*
     konsolen_neu
     logger -t telrise-zugang "Kommandozeile entsperrt"
@@ -409,11 +446,11 @@ reparieren() {       # install.sh als Reparaturlauf; ohne Internet nur alle Dien
     else w "  Noch nichts eingerichtet." "  Nothing is set up yet."; return; fi
     if curl -fsSL --max-time 60 https://raw.githubusercontent.com/Twiederh/telrise/main/installation/install.sh -o "$z"; then
         # shellcheck disable=SC2086
-        PAGER=cat bash "$z" $d --sprache "$([ "$de" = 1 ] && echo de || echo en)" </dev/null
+        PAGER=cat bash "$z" $d --sprache "$([ "$de" = 1 ] && echo de || echo en)" </dev/null 2>&1
     else
         w "  GitHub ist nicht erreichbar, starte nur alle Dienste neu …" "  GitHub is not reachable, only restarting all services …"
         projekt=$(sed -n 's/^TELRISE_PROJEKT=//p' "$ziel/.env")
-        docker compose -p "${projekt:-${ziel##*/}}" --project-directory "$ziel" up -d --force-recreate --pull never </dev/null
+        docker compose -p "${projekt:-${ziel##*/}}" --project-directory "$ziel" up -d --force-recreate --pull never </dev/null 2>&1
     fi
     rm -f /run/telrise-install.sh
 }

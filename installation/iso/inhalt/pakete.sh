@@ -10,8 +10,11 @@ set -- -q -o Dir::Etc::sourcelist=/tmp/telrise-iso.list -o Dir::Etc::sourceparts
     -o APT::Install-Recommends=false -o APT::Sandbox::User=root
 apt-get "$@" update
 apt-get "$@" -y --with-new-pkgs upgrade
-# shellcheck disable=SC2046
-apt-get "$@" -y install $(cat /mnt/telrise/telrise/pakete.txt)
+v=$(systemd-detect-virt -v 2>/dev/null || true)
+gast=$(awk -v v="$v" '$1 == v {$1 = ""; print}' /mnt/telrise/telrise/plattform.txt)
+echo "Plattform: ${v:-unbekannt}, Werkzeuge:${gast:- keine}"
+# shellcheck disable=SC2046,SC2086
+apt-get "$@" -y install $(cat /mnt/telrise/telrise/pakete.txt) $gast
 rm -f /tmp/telrise-iso.list
 apt-get clean
 
@@ -42,4 +45,6 @@ APT::Periodic::Unattended-Upgrade "1";
 Unattended-Upgrade::Automatic-Reboot "false";
 Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
 Unattended-Upgrade::Remove-Unused-Dependencies "true";
+// geänderte Einstellungen (telrise-zugang) behalten, statt das Update auszulassen
+Dpkg::Options { "--force-confdef"; "--force-confold"; };
 L

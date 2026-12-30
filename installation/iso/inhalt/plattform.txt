@@ -1,0 +1,6 @@
+# Werkzeuge für den Hypervisor: Name laut systemd-detect-virt, dahinter die Pakete. Alle sind auf dem ISO, pakete.sh
+# installiert nur die passenden (Proxmox, KVM = kvm; ohne Hardwarebeschleunigung qemu).
+kvm qemu-guest-agent
+qemu qemu-guest-agent
+vmware open-vm-tools
+microsoft hyperv-daemons

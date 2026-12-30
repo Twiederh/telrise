@@ -27,6 +27,7 @@ DOCKER_SCHLUESSEL=9DC858229FC7DD38854AE2D88D81803C0EBFCD88          # wie instal
 BILDER=(telrise telrise-voicemail telrise-kamailio telrise-rtpengine telrise-push-relay telrise-recorder telrise-konferenz)
 BILDER_PROXY=(telrise telrise-kamailio telrise-rtpengine telrise-push-relay)       # Rand- und Standort-Proxy, dazu traefik
 read -r -a PAKETE <"$ISO/inhalt/pakete.txt"
+mapfile -t -O "${#PAKETE[@]}" PAKETE < <(awk '!/^#/ {for (i = 2; i <= NF; i++) print $i}' "$ISO/inhalt/plattform.txt" | sort -u)
 mkdir -p "$ARBEIT/cd/telrise"
 sag() { printf '== %s\n' "$*"; }
 
@@ -196,7 +197,7 @@ mkdir -p "$t/quelle/$sha" "$ARBEIT/cd/boot/grub" "$ARBEIT/cd/isolinux"
 cp "$ARBEIT/docker-compose.yml" "$ARBEIT/traefik.yml" "$t/quelle/$sha/"
 printf '[{"sha": "%s"}]\n' "$sha" >"$t/quelle/versionen.json"
 cp /repo/installation/install.sh "$t/install.sh"          # kann TELRISE_BILDER_LOKAL, auch wenn <sha> älter ist
-cp "$ISO"/inhalt/{preseed.cfg,nachinstallation.sh,pakete.sh,pakete.txt} "$t/"
+cp "$ISO"/inhalt/{preseed.cfg,nachinstallation.sh,pakete.sh,pakete.txt,plattform.txt} "$t/"
 cp -r "$ISO/system" "$t/system"
 cp /repo/installation/zugang/telrise-zugang "$t/system/"
 printf '%s %s\n' "$version" "$sha" >"$t/version"
