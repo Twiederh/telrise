@@ -233,8 +233,8 @@
     "en": "Apps switch from http:// to the https address of the phone system by themselves."
    },
    "builds": {
-    "de": "TestFlight: Build 1599",
-    "en": "TestFlight: build 1599"
+    "de": "TestFlight: Builds 1599, 1604 und 1606",
+    "en": "TestFlight: builds 1599, 1604 and 1606"
    },
    "teile": [
     {
@@ -1087,6 +1087,10 @@
  ],
  "seither": [
   {"de": "Installation: Für Server und Proxy gibt es ein Installations-ISO mit Debian 13, Docker und allen Diensten, für einen leeren Rechner oder eine VM. Die Installation des Servers braucht kein Internet. Updates von Debian kommen danach täglich von selbst, neu gestartet wird bei Bedarf nachts, wenn niemand telefoniert. In einer VM richtet es die passenden Gast-Werkzeuge für Proxmox/KVM, VMware oder Hyper-V ein. Zu jeder Version erscheint ein neues ISO auf GitHub.", "en": "Installation: there is an installation ISO for server and proxy with Debian 13, Docker and all services, for an empty computer or VM. Installing the server needs no internet connection. Debian updates are then installed daily by themselves; if needed, the server restarts at night when nobody is on a call. In a VM it sets up the matching guest tools for Proxmox/KVM, VMware or Hyper-V. A new ISO is published on GitHub with each version."},
-  {"de": "Sicherheit: Die Kommandozeile des Servers lässt sich sperren (Karte „Kommandozeile“ unter „Dienste und Updates“). Danach gibt es keine Anmeldung mehr über SSH oder am Bildschirm. Administratoren öffnen bei Bedarf einen Zugang für 30 Minuten bis 8 Stunden mit Einmal-Kennwort, der sich von selbst wieder schließt. Startet die Weboberfläche nicht mehr, führt ein Menü am Bildschirm mit dem Wartungsschlüssel hinein. Rechner vom Installations-ISO sind ab Werk gesperrt.", "en": "Security: the server's command line can be locked (“Command line” card under “Services and updates”). After that, nobody can sign in over SSH or at the screen. When needed, administrators open access for 30 minutes to 8 hours with a one-time password; it closes again by itself. If the web interface no longer starts, a menu on the server's screen gives access with the maintenance key. Computers installed from the installation ISO are locked from the start."}
+  {"de": "Sicherheit: Die Kommandozeile des Servers lässt sich sperren (Karte „Kommandozeile“ unter „Dienste und Updates“). Danach gibt es keine Anmeldung mehr über SSH oder am Bildschirm. Administratoren öffnen bei Bedarf einen Zugang für 30 Minuten bis 8 Stunden mit Einmal-Kennwort, der sich von selbst wieder schließt. Startet die Weboberfläche nicht mehr, führt ein Menü am Bildschirm mit dem Wartungsschlüssel hinein. Rechner vom Installations-ISO sind ab Werk gesperrt.", "en": "Security: the server's command line can be locked (“Command line” card under “Services and updates”). After that, nobody can sign in over SSH or at the screen. When needed, administrators open access for 30 minutes to 8 hours with a one-time password; it closes again by itself. If the web interface no longer starts, a menu on the server's screen gives access with the maintenance key. Computers installed from the installation ISO are locked from the start."},
+  {
+   "de": "Neu: Telrise für die Apple Watch, zusammen mit der iPhone-App. Kollegen und Anrufliste sehen und anrufen, Voicemail anhören, Nicht stören schalten, Anrufe ablehnen, auflegen, stumm schalten und halten. Ist das iPhone gesperrt, meldet die Uhr eingehende Anrufe. Angenommen und gesprochen wird am iPhone oder an dessen Headset, auch beim Wählen von der Uhr klingelt dann zuerst das iPhone. Ab watchOS 10, zum Testen in TestFlight ab Build 1604.",
+   "en": "New: Telrise for Apple Watch, included in the iPhone app. See colleagues and the call history and call from there, listen to voicemail, switch do not disturb, decline, hang up, mute and hold calls. While the iPhone is locked, the watch announces incoming calls. You answer and talk on the iPhone or its headset; when you dial from the watch, the locked iPhone rings first. Requires watchOS 10 or later; available for testing in TestFlight from build 1604."
+  }
  ]
 }
