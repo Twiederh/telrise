@@ -50,7 +50,7 @@ The script speaks English unless the server is set to German; choose the languag
 (or `de`).
 
 **Without an existing Linux:** An [installation ISO](https://github.com/Twiederh/telrise/releases/latest) with Debian 13, Docker and all images sets up the server or a proxy on an
-empty computer, even without internet: [guide](installation/iso/README.en.md).
+empty computer; the server even without internet: [guide](installation/iso/README.en.md).
 
 **Requirements:** Debian 12 or 13, Ubuntu 22.04 or 24.04, x86-64, at least 2 GB RAM, 10 GB free under `/opt`. The script
 rejects the distribution's Docker (`docker.io`) without Compose v2, Snap Docker and `podman-docker`, and tells you what to

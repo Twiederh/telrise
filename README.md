@@ -50,7 +50,7 @@ Das Skript spricht Deutsch, wenn der Server auf Deutsch eingestellt ist, sonst E
 `… | sudo bash -s -- --sprache de` (oder `en`).
 
 **Ohne vorhandenes Linux:** Ein [Installations-ISO](https://github.com/Twiederh/telrise/releases/latest) mit Debian 13, Docker und allen Images richtet Server oder Proxy auf einem
-leeren Rechner ein, auch ohne Internet: [Anleitung](installation/iso/README.md).
+leeren Rechner ein, den Server auch ohne Internet: [Anleitung](installation/iso/README.md).
 
 **Voraussetzungen:** Debian 12 oder 13, Ubuntu 22.04 oder 24.04, x86-64, mindestens 2 GB RAM, 10 GB frei unter `/opt`.
 Docker aus der Distribution (`docker.io`) ohne Compose v2, Snap-Docker und `podman-docker` lehnt das Skript ab und nennt,
