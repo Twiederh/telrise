@@ -230,8 +230,8 @@
    "datum": "2026-12-30",
    "iso": true,
    "kurz": {
-    "de": "Ein Installations-ISO für Server und Proxy, und die Kommandozeile des Servers lässt sich sperren.",
-    "en": "An installation ISO for server and proxy, and the server's command line can be locked."
+    "de": "Ein Installations-ISO für Server und Proxy, eine App für die Apple Watch, und die Kommandozeile des Servers lässt sich sperren.",
+    "en": "An installation ISO for server and proxy, an app for the Apple Watch, and the server's command line can be locked."
    },
    "builds": {
     "de": "Server und Installations-ISO. Neue Builds der Apps folgen.",
@@ -269,6 +269,18 @@
        "en": "On locked servers the hypervisor cannot run commands or place files either. Shutdown and snapshots keep working."
       }
      ]
+    },
+    {
+     "titel": {
+      "de": "Telrise Softphone",
+      "en": "Telrise Softphone"
+     },
+     "punkte": [
+      {
+       "de": "Neu: Telrise für die Apple Watch, zusammen mit der iPhone-App. Kollegen und Anrufliste sehen und anrufen, Voicemail anhören, Nicht stören schalten, Anrufe ablehnen, auflegen, stumm schalten und halten. Ist das iPhone gesperrt, meldet die Uhr eingehende Anrufe. Angenommen und gesprochen wird am iPhone oder an dessen Headset, auch beim Wählen von der Uhr klingelt dann zuerst das iPhone. Ab watchOS 10, zum Testen in TestFlight ab Build 1604.",
+       "en": "New: Telrise for Apple Watch, included in the iPhone app. See colleagues and the call history and call from there, listen to voicemail, switch do not disturb, decline, hang up, mute and hold calls. While the iPhone is locked, the watch announces incoming calls. You answer and talk on the iPhone or its headset; when you dial from the watch, the locked iPhone rings first. Requires watchOS 10 or later; available for testing in TestFlight from build 1604."
+      }
+     ]
     }
    ]
   },
@@ -280,8 +292,8 @@
     "en": "Apps switch from http:// to the https address of the phone system by themselves."
    },
    "builds": {
-    "de": "TestFlight: Build 1599",
-    "en": "TestFlight: build 1599"
+    "de": "TestFlight: Builds 1599, 1604 und 1606",
+    "en": "TestFlight: builds 1599, 1604 and 1606"
    },
    "teile": [
     {
