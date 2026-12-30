@@ -234,8 +234,8 @@
     "en": "An installation ISO for server and proxy, an app for the Apple Watch, and the server's command line can be locked."
    },
    "builds": {
-    "de": "Server und Installations-ISO. Neue Builds der Apps folgen.",
-    "en": "Server and installation ISO. New builds of the apps will follow."
+    "de": "Server und Installations-ISO · TestFlight: Build 1625. Neue Builds der übrigen Apps folgen.",
+    "en": "Server and installation ISO · TestFlight: build 1625. New builds of the other apps will follow."
    },
    "teile": [
     {
