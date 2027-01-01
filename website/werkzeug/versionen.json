@@ -1,5 +1,5 @@
 {
- "stand": "75b2e08e",
+ "stand": "5738c1fe",
  "einreichungen": [
   {
    "app": {
@@ -7,7 +7,7 @@
     "en": "iPhone and iPad"
    },
    "version": "1.5.0",
-   "build": 1645,
+   "build": 1647,
    "datum": "2027-01-01",
    "art": "plan",
    "status": {
@@ -15,8 +15,8 @@
     "en": "In review at Apple"
    },
    "text": {
-    "de": "Eingereicht am 1. Januar, mit Apple Watch und CarPlay. Ersetzt den Build 1631 vom 30. Dezember. Erscheint nach der Freigabe von selbst im App Store.",
-    "en": "Submitted on 1 January, with Apple Watch and CarPlay. Replaces build 1631 from 30 December. It appears in the App Store by itself once approved."
+    "de": "Eingereicht am 1. Januar, mit Apple Watch und CarPlay. Ersetzt die Builds 1631 und 1645. Erscheint nach der Freigabe von selbst im App Store.",
+    "en": "Submitted on 1 January, with Apple Watch and CarPlay. Replaces builds 1631 and 1645. It appears in the App Store by itself once approved."
    }
   },
   {
@@ -270,8 +270,8 @@
     "en": "An installation ISO for server and proxy, an app for the Apple Watch, and the server's command line can be locked."
    },
    "builds": {
-    "de": "Server und Installations-ISO · iPhone und iPad: Build 1645 (eingereicht) · TestFlight: Builds 1623, 1625, 1629, 1631, 1645 und 1647 · Android: Build 1624 (Test, eingereicht). Neue Builds der übrigen Apps folgen.",
-    "en": "Server and installation ISO · iPhone and iPad: build 1645 (submitted) · TestFlight: builds 1623, 1625, 1629, 1631, 1645 and 1647 · Android: build 1624 (test, submitted). New builds of the other apps will follow."
+    "de": "Server und Installations-ISO · iPhone und iPad: Build 1647 (eingereicht) · TestFlight: Builds 1623, 1625, 1629, 1631, 1645 und 1647 · Android: Build 1624 (Test, eingereicht). Neue Builds der übrigen Apps folgen.",
+    "en": "Server and installation ISO · iPhone and iPad: build 1647 (submitted) · TestFlight: builds 1623, 1625, 1629, 1631, 1645 and 1647 · Android: build 1624 (test, submitted). New builds of the other apps will follow."
    },
    "teile": [
     {
