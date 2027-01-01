@@ -35,6 +35,9 @@ targets:
     sources:
       - path: Telrise
       - path: Shared
+      # >>> CARPLAY
+      - path: SiriSaetze      # Beispielsätze je Anfrage in INIntentsSupported, deutsch und englisch; fehlt einer, mahnt Apple (ITMS-90626)
+      # <<< CARPLAY
     dependencies:
       # SIP über baresip: third_party/build/TELRISESIP.xcframework (third_party/fetch.sh + build.sh)
       - framework: third_party/build/TELRISESIP.xcframework

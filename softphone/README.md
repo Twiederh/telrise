@@ -95,7 +95,7 @@ Zugangsdaten und braucht keine eigene Verbindung zur Anlage.
 * CarPlay: unter <https://developer.apple.com/contact/carplay/> für eine Kommunikations-App (VoIP) beantragen. Nach der Freigabe in der
   App-ID CarPlay und Siri einschalten und mit `CARPLAY=1` bauen, auch zusammen mit `TESTFLIGHT=1`. Ohne den Schalter fehlt CarPlay in der App.
   Im Auto gibt es Kollegen, Anrufe, Voicemail und Nachrichten (`Telrise/App/CarPlay.swift`), das Gespräch zeigt iOS. Nachrichten liest Siri vor
-  und nimmt Diktate an (`SiriNachrichten.swift`), auch ohne Auto. Siri kann anrufen und die Anrufliste durchsuchen (`SiriAnruf.swift`).
+  und nimmt Diktate an (`SiriNachrichten.swift`), auch ohne Auto. Siri kann anrufen und die Anrufliste durchsuchen (`SiriAnruf.swift`). Beispielsätze für Siri: `SiriSaetze/`.
 
 ## Ordner
 
