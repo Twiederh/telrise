@@ -1,5 +1,5 @@
 {
- "stand": "5738c1fe",
+ "stand": "3dfc3689",
  "einreichungen": [
   {
    "app": {
@@ -1204,5 +1204,10 @@
    "teile": []
   }
  ],
- "seither": []
+ "seither": [
+  {
+   "de": "Behoben: Bei zwei Proxys verloren Gespräche nach einigen Minuten plötzlich den Ton, weil der Dienst für die Sprachübertragung immer wieder neu startete.",
+   "en": "Fixed: with two proxies, calls suddenly lost their audio after a few minutes because the service that carries the audio kept restarting."
+  }
+ ]
 }
