@@ -1,5 +1,5 @@
 {
- "stand": "9c222615",
+ "stand": "0dae989b",
  "einreichungen": [
   {
    "app": {
@@ -7,16 +7,16 @@
     "en": "iPhone and iPad"
    },
    "version": "1.5.0",
-   "build": 1631,
-   "datum": "2026-12-30",
+   "build": 1645,
+   "datum": "2027-01-01",
    "art": "plan",
    "status": {
     "de": "In Prüfung bei Apple",
     "en": "In review at Apple"
    },
    "text": {
-    "de": "Eingereicht am 30. Dezember, mit Apple Watch und CarPlay. Erscheint nach der Freigabe von selbst im App Store.",
-    "en": "Submitted on 30 December, with Apple Watch and CarPlay. It appears in the App Store by itself once approved."
+    "de": "Eingereicht am 1. Januar, mit Apple Watch und CarPlay. Ersetzt den Build 1631 vom 30. Dezember. Erscheint nach der Freigabe von selbst im App Store.",
+    "en": "Submitted on 1 January, with Apple Watch and CarPlay. Replaces build 1631 from 30 December. It appears in the App Store by itself once approved."
    }
   },
   {
@@ -270,8 +270,8 @@
     "en": "An installation ISO for server and proxy, an app for the Apple Watch, and the server's command line can be locked."
    },
    "builds": {
-    "de": "Server und Installations-ISO · iPhone und iPad: Build 1631 (eingereicht) · TestFlight: Builds 1623, 1625, 1629 und 1631 · Android: Build 1624 (Test, eingereicht). Neue Builds der übrigen Apps folgen.",
-    "en": "Server and installation ISO · iPhone and iPad: build 1631 (submitted) · TestFlight: builds 1623, 1625, 1629 and 1631 · Android: build 1624 (test, submitted). New builds of the other apps will follow."
+    "de": "Server und Installations-ISO · iPhone und iPad: Build 1645 (eingereicht) · TestFlight: Builds 1623, 1625, 1629, 1631 und 1645 · Android: Build 1624 (Test, eingereicht). Neue Builds der übrigen Apps folgen.",
+    "en": "Server and installation ISO · iPhone and iPad: build 1645 (submitted) · TestFlight: builds 1623, 1625, 1629, 1631 and 1645 · Android: build 1624 (test, submitted). New builds of the other apps will follow."
    },
    "teile": [
     {
@@ -333,8 +333,8 @@
        "en": "New: Telrise for Apple Watch, included in the iPhone app. See colleagues and the call history and call from there, listen to voicemail, switch do not disturb, decline, hang up, mute and hold calls. While the iPhone is locked, the watch announces incoming calls. You answer and talk on the iPhone or its headset; when you dial from the watch, the locked iPhone rings first. Requires watchOS 10 or later; available for testing in TestFlight from build 1604."
       },
       {
-       "de": "Neu: CarPlay. Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto. Mit Siri anrufen, Nachrichten vorlesen lassen und diktieren. Ab Build 1631, zum Testen schon in TestFlight.",
-       "en": "New: CarPlay. Colleagues, call history, voicemail and messages on the car's screen. Use Siri to call, to have messages read aloud and to dictate them. From build 1631, already available for testing in TestFlight."
+       "de": "Neu: CarPlay. Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto. Mit Siri anrufen, Nachrichten vorlesen lassen und diktieren. Ab Build 1631, zum Testen schon in TestFlight. Ab Build 1645 mit farbigen Symbolen, die in manchen Autos schwarz waren, und Siri kann die Anrufliste durchsuchen, soweit iOS das noch anbietet.",
+       "en": "New: CarPlay. Colleagues, call history, voicemail and messages on the car's screen. Use Siri to call, to have messages read aloud and to dictate them. From build 1631, already available for testing in TestFlight. From build 1645 with coloured icons, which were black in some cars, and Siri can search the call history where iOS still offers this."
       },
       {
        "de": "Android Auto ist vorbereitet: Kollegen, Anrufliste, Voicemail und Nachrichten auf dem Bildschirm im Auto, Anrufe dort annehmen und auflegen, Nachrichten vorlesen lassen und beantworten. Google lässt solche Apps bisher nur für Tester zu. Anrufe und Mitteilungen sind am Telefon geprüft, die Oberfläche auch in Android Auto (Pixel 7a). Dafür muss die App aus dem Play Store kommen. Chat-Nachrichten lassen sich unter Android künftig auch direkt aus der Mitteilung beantworten.",
