@@ -96,14 +96,15 @@ fi
 : "${HOST_IP:?HOST_IP = LAN-IP des Docker-Hosts setzen}"
 
 # Öffentliche Adresse: fest (SIP_PUBLIC_IP) oder SIP_GW_NAME über einen öffentlichen DNS-Server
-# (intern zeigt der Name auf den Docker-Host)
-public_ip() {
+# (intern zeigt der Name auf den Docker-Host). Eine Adresse je Zeile: Der Name kann mehrere haben (zwei Rand-Proxys),
+# und der DNS-Server wechselt ihre Reihenfolge, deshalb sortiert
+public_ips() {
   if [ -n "${SIP_PUBLIC_IP:-}" ]; then echo "$SIP_PUBLIC_IP"; return; fi
   [ -n "${SIP_GW_NAME:-}" ] && [ -n "${SIP_PUBLIC_DOMAIN:-}" ] || return 0
   dig +short +time=3 +tries=2 @"${PUBLIC_DNS:-1.1.1.1}" A "$SIP_GW_NAME" 2>/dev/null \
-    | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true
+    | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort || true
 }
-PUB=$(public_ip)
+PUB=$(public_ips | head -1)
 # Schnittstellen als Abschnitte einer Datei: nur dort gibt es Portbereiche je Schnittstelle
 CONF=/tmp/rtpengine.conf
 if [ -n "$INT_PORTS" ]; then
@@ -157,7 +158,8 @@ rtpengine --config-file="$CONF" --foreground --log-stderr \
 RPID=$!
 trap 'kill -TERM $RPID 2>/dev/null; wait $RPID; exit 0' TERM INT
 
-# Öffentliche Adresse geändert (ohne SIP_PUBLIC_IP): neu starten, damit das SDP stimmt
+# Öffentliche Adresse steht nicht mehr im DNS (ohne SIP_PUBLIC_IP): neu starten, damit das SDP stimmt. Jeder Neustart
+# nimmt laufenden Gesprächen den Ton, deshalb nicht schon, wenn nur eine andere Adresse vorn steht
 while kill -0 $RPID 2>/dev/null; do
   if [ "$WG_WARTET" = 1 ]; then
     sleep 20 &
@@ -171,9 +173,9 @@ while kill -0 $RPID 2>/dev/null; do
     exit 1
   fi
   if [ -z "${SIP_PUBLIC_IP:-}" ] && [ -n "$PUB" ]; then
-    NEW=$(public_ip)
-    if [ -n "$NEW" ] && [ "$NEW" != "$PUB" ]; then
-      echo "rtpengine: öffentliche Adresse jetzt $NEW (vorher $PUB) - Neustart"
+    NEW=$(public_ips)
+    if [ -n "$NEW" ] && ! printf '%s\n' "$NEW" | grep -Fqx "$PUB"; then
+      echo "rtpengine: öffentliche Adresse jetzt $(printf '%s\n' "$NEW" | head -1) (vorher $PUB) - Neustart"
       kill -TERM $RPID 2>/dev/null; wait $RPID || true
       exit 1
     fi
