@@ -1,5 +1,5 @@
 {
- "stand": "0dae989b",
+ "stand": "75b2e08e",
  "einreichungen": [
   {
    "app": {
@@ -270,8 +270,8 @@
     "en": "An installation ISO for server and proxy, an app for the Apple Watch, and the server's command line can be locked."
    },
    "builds": {
-    "de": "Server und Installations-ISO · iPhone und iPad: Build 1645 (eingereicht) · TestFlight: Builds 1623, 1625, 1629, 1631 und 1645 · Android: Build 1624 (Test, eingereicht). Neue Builds der übrigen Apps folgen.",
-    "en": "Server and installation ISO · iPhone and iPad: build 1645 (submitted) · TestFlight: builds 1623, 1625, 1629, 1631 and 1645 · Android: build 1624 (test, submitted). New builds of the other apps will follow."
+    "de": "Server und Installations-ISO · iPhone und iPad: Build 1645 (eingereicht) · TestFlight: Builds 1623, 1625, 1629, 1631, 1645 und 1647 · Android: Build 1624 (Test, eingereicht). Neue Builds der übrigen Apps folgen.",
+    "en": "Server and installation ISO · iPhone and iPad: build 1645 (submitted) · TestFlight: builds 1623, 1625, 1629, 1631, 1645 and 1647 · Android: build 1624 (test, submitted). New builds of the other apps will follow."
    },
    "teile": [
     {
