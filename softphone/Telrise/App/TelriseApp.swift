@@ -145,7 +145,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Siri: Anrufe und Nachrichten (nur mit CARPLAY=1)
     func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
         switch intent {
-        case is INStartCallIntent: return SiriAnruf.shared
+        case is INStartCallIntent, is INSearchCallHistoryIntent: return SiriAnruf.shared
         case is INSendMessageIntent, is INSearchForMessagesIntent, is INSetMessageAttributeIntent: return SiriNachrichten.shared
         default: return nil
         }

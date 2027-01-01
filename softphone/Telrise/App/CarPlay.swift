@@ -184,12 +184,23 @@ final class CarPlaySzene: UIResponder, CPTemplateApplicationSceneDelegate {
         return e
     }
 
-    private static func symbol(_ name: String, _ farbe: UIColor) -> UIImage? {
-        UIImage(systemName: name)?.withTintColor(farbe, renderingMode: .alwaysOriginal)
+    /// Als fertiges Bild gezeichnet: Die Farbe eines SF-Symbols verwirft CarPlay und zeigt es schwarz (Tesla, 30.12.)
+    private static func symbol(_ name: String, _ farbe: UIColor, anteil: CGFloat = 0.6) -> UIImage? {
+        let flaeche = CPListItem.maximumImageSize
+        guard flaeche.width > 0, flaeche.height > 0,
+              let s = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: flaeche.height))?
+                .withTintColor(farbe, renderingMode: .alwaysOriginal) else { return nil }
+        let f = min(flaeche.width / s.size.width, flaeche.height / s.size.height) * anteil
+        let g = CGSize(width: s.size.width * f, height: s.size.height * f)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        return UIGraphicsImageRenderer(size: flaeche, format: format).image { _ in
+            s.draw(in: CGRect(x: (flaeche.width - g.width) / 2, y: (flaeche.height - g.height) / 2, width: g.width, height: g.height))
+        }.withRenderingMode(.alwaysOriginal)
     }
 
     /// Zustand als Farbpunkt; der Text daneben sagt dasselbe
-    private static func punkt(_ farbe: UIColor) -> UIImage? { symbol("circle.fill", farbe) }
+    private static func punkt(_ farbe: UIColor) -> UIImage? { symbol("circle.fill", farbe, anteil: 0.45) }
 
     // MARK: Antippen
 

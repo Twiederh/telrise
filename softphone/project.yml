@@ -100,7 +100,7 @@ targets:
               - UISceneConfigurationName: CarPlay
                 UISceneClassName: CPTemplateApplicationScene
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySzene
-        INIntentsSupported: [INStartCallIntent, INSendMessageIntent, INSearchForMessagesIntent, INSetMessageAttributeIntent]   # SiriAnruf.swift, SiriNachrichten.swift; für CarPlay nötig
+        INIntentsSupported: [INStartCallIntent, INSearchCallHistoryIntent, INSendMessageIntent, INSearchForMessagesIntent, INSetMessageAttributeIntent]   # SiriAnruf.swift, SiriNachrichten.swift; für CarPlay nötig
           # <<< CARPLAY
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     entitlements:

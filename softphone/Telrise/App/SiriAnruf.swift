@@ -2,6 +2,7 @@ import Intents
 import UIKit
 
 /// „Ruf … mit Telrise an“: Siri fragt hier nach, wen sie anrufen soll (Kontakte und Kollegen), das Wählen übernimmt CallRouter.
+/// „Zeig meine verpassten Anrufe in Telrise“: sucht in der Anrufliste der App.
 /// Gehört zu CarPlay (Apple verlangt dort Siri) und wirkt nur mit CARPLAY=1 (INIntentsSupported und Entitlement in project.yml).
 final class SiriAnruf: NSObject, INStartCallIntentHandling {
     static let shared = SiriAnruf()
@@ -66,5 +67,67 @@ final class SiriAnruf: NSObject, INStartCallIntentHandling {
             INPerson(personHandle: INPersonHandle(value: k.nummer, type: .phoneNumber), nameComponents: nil, displayName: k.anzeigename,
                      image: nil, contactIdentifier: nil, customIdentifier: k.nummer)
         }
+    }
+}
+
+/// Suche in der Anrufliste. Apple hat diese Anfrage mit iOS 15 ohne Nachfolger als veraltet markiert, verlangt sie im CarPlay-Vertrag
+/// (Addendum 3.2) für Telefonie aber weiter; ob Siri sie noch stellt, entscheidet iOS.
+extension SiriAnruf: INSearchCallHistoryIntentHandling {
+    private static let hoechstens = 30
+    private static let arten: INCallRecordTypeOptions = [.missed, .received, .outgoing, .latest]
+
+    func resolveCallTypes(for intent: INSearchCallHistoryIntent) async -> INCallRecordTypeOptionsResolutionResult {
+        // Voicemail und laufende Gespräche stehen nicht in der Anrufliste
+        if intent.callTypes.isEmpty { return .notRequired() }
+        return Self.arten.isSuperset(of: intent.callTypes) ? .success(with: intent.callTypes) : .unsupported()
+    }
+
+    func handle(intent: INSearchCallHistoryIntent) async -> INSearchCallHistoryIntentResponse {
+        let antwort = INSearchCallHistoryIntentResponse(code: .success, userActivity: nil)
+        antwort.callRecords = await Self.finden(intent)
+        return antwort
+    }
+
+    /// Neueste zuerst. „Ungesehen“ und Video merkt sich die Anrufliste nicht, danach wird nicht gefiltert
+    @MainActor static func finden(_ i: INSearchCallHistoryIntent) -> [INCallRecord] {
+        let art = i.callTypes
+        guard arten.isSuperset(of: art) else { return [] }
+        var liste = CallHistory.shared.entries.sorted { $0.date > $1.date }
+        if !art.subtracting(.latest).isEmpty {
+            liste = liste.filter { e in
+                switch e.direction {
+                case .missed: art.contains(.missed)
+                case .incoming: art.contains(.received)
+                case .outgoing: art.contains(.outgoing)
+                }
+            }
+        }
+        if let p = i.recipient { liste = liste.filter { passt($0, p) } }
+        if let z = i.dateCreated {
+            let von = z.startDateComponents.flatMap(Calendar.current.date) ?? .distantPast
+            let bis = z.endDateComponents.flatMap(Calendar.current.date) ?? .distantFuture
+            liste = liste.filter { $0.date >= von && $0.date <= bis }
+        }
+        return liste.prefix(art.contains(.latest) ? 1 : hoechstens).map(eintrag)
+    }
+
+    /// Nummer oder Name; der Name in der Liste kann vom Kontakt abweichen
+    @MainActor private static func passt(_ e: CallHistory.Entry, _ p: INPerson) -> Bool {
+        let nr = ChatModell.normal(p.personHandle?.value ?? "")
+        if !nr.isEmpty, ChatModell.normal(e.number) == nr { return true }
+        let name = p.displayName.trimmingCharacters(in: .whitespaces)
+        return !name.isEmpty && e.title.localizedStandardContains(name)
+    }
+
+    @MainActor private static func eintrag(_ e: CallHistory.Entry) -> INCallRecord {
+        let art: INCallRecordType = switch e.direction {
+        case .missed: .missed
+        case .incoming: .received
+        case .outgoing: .outgoing
+        }
+        let wer = INPerson(personHandle: INPersonHandle(value: e.number, type: ChatModell.istAdresse(e.number) ? .unknown : .phoneNumber),
+                           nameComponents: nil, displayName: e.title, image: nil, contactIdentifier: nil, customIdentifier: e.number)
+        return INCallRecord(identifier: e.id.uuidString, dateCreated: e.date, caller: wer, callRecordType: art, callCapability: .audioCall,
+                            callDuration: Double(e.duration), numberOfCalls: 1)
     }
 }

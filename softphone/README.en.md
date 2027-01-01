@@ -93,7 +93,7 @@ connection of its own to the phone system.
 * CarPlay: request it at <https://developer.apple.com/contact/carplay/> for a communication app (VoIP). Once approved, enable CarPlay and
   Siri for the app ID and build with `CARPLAY=1`, also together with `TESTFLIGHT=1`. Without the switch the app has no CarPlay.
   In the car there are colleagues, calls, voicemail and messages (`Telrise/App/CarPlay.swift`); iOS shows the call itself. Siri reads messages
-  aloud and takes dictation (`SiriNachrichten.swift`), also outside the car.
+  aloud and takes dictation (`SiriNachrichten.swift`), also outside the car. Siri can place calls and search the call history (`SiriAnruf.swift`).
 
 ## Folders
 
