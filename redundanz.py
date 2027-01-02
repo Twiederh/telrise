@@ -84,6 +84,10 @@ WEITER = re.compile(r"/client/v1/(outlook/)?reservierung(/[0-9a-f]{16}/moderator
 WEITER_KOPF = ("Authorization", "X-Telrise-Geheim")
 WEITER_MAX = 64 * 1024
 FLUECHTIG = {"standort": ("zuletzt",)}       # Spalten, die sich von selbst ändern (nicht im Fingerabdruck)
+# Ebenso in Dokumenten: Zeitstempel, die stündlich neu sind, ohne dass sich etwas ändert. Sonst übernähme der Server in
+# Bereitschaft jedes Mal alles und startete telrise neu.
+FLUECHTIG_DOK = {"anmeldung-ad-admins": lambda d: {k: v for k, v in d.items() if k not in ("ts", "fehler")},
+                 "telrise-users": lambda d: {**d, "seen": {k: {**s, "ts": 0} for k, s in (d.get("seen") or {}).items()}}}
 CISCO_EIGEN = re.compile(r"(gesehen/.*|(.*/)?\..*|SEP[0-9A-F]+\.cnf\.xml|ATA[0-9A-F]+\.cnf\.xml|CSF[0-9A-Z]+\.cnf\.xml|SPDefault\.cnf\.xml|jabber-config\.xml|ITLSEP[0-9A-F]+\.tlv|dialplan\.xml|softkey_.*\.xml|SIP_Germany/g3-tones\.xml)")
 
 
@@ -212,11 +216,22 @@ def db_auszug(c: sqlite3.Connection) -> dict:
         c.execute("COMMIT")
 
 
+def _ohne_fluechtiges(name: str, inhalt):
+    try:
+        return json.dumps(FLUECHTIG_DOK[name](json.loads(inhalt)))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return inhalt
+
+
 def db_abdruck(auszug: dict) -> str:
     h = hashlib.sha256(str(auszug["version"]).encode())
     for t, d in sorted(auszug["tabellen"].items()):
         weg = {i for i, s in enumerate(d["spalten"]) if s in FLUECHTIG.get(t, ()) or (t == "dokument" and s == "stand")}
-        h.update(json.dumps([t, sorted(([v for i, v in enumerate(z) if i not in weg] for z in d["zeilen"]), key=json.dumps)]).encode())
+        zeilen = d["zeilen"]
+        if t == "dokument":
+            n, k = d["spalten"].index("name"), d["spalten"].index("inhalt")
+            zeilen = [[_ohne_fluechtiges(z[n], v) if i == k else v for i, v in enumerate(z)] for z in zeilen]
+        h.update(json.dumps([t, sorted(([v for i, v in enumerate(z) if i not in weg] for z in zeilen), key=json.dumps)]).encode())
     return h.hexdigest()
 
 

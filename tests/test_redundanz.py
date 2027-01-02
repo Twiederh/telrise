@@ -154,6 +154,29 @@ def test_sperre():
     assert z.wert("wert") == "neu" and z.wert("telrise-acme") == {"a": 1}
 
 
+def test_zeitstempel_kein_neustart():
+    """Stündlich neue Zeitstempel allein starten den Server in Bereitschaft nicht neu, echte Änderungen kommen an"""
+    h, z = paar()
+    admins = {"ts": 1, "guids": ["a"], "verwalter": [], "fehler": ""}
+    users = {"users": {}, "seen": {"x": {"name": "X", "ts": 1}}}
+    h.setzen("anmeldung-ad-admins", admins)
+    h.setzen("telrise-users", users)
+    laufen(120)
+    assert z.wert("anmeldung-ad-admins") == admins and z.wert("telrise-users") == users
+    alt = z.r                                     # nach einem Neustart ist es ein neues Objekt
+    h.setzen("anmeldung-ad-admins", {**admins, "ts": 3601})
+    h.setzen("telrise-users", {**users, "seen": {"x": {"name": "X", "ts": 3601}}})
+    laufen(300)
+    assert z.r is alt and not h.r.geaendert(frisch=True)
+    h.setzen("anmeldung-ad-admins", {**admins, "ts": 7201, "guids": ["a", "b"]})
+    laufen(120)
+    assert z.r is not alt and z.wert("anmeldung-ad-admins")["guids"] == ["a", "b"]
+    alt = z.r
+    h.setzen("telrise-users", {**users, "seen": {"x": {"name": "Y", "ts": 7201}}})
+    laufen(120)
+    assert z.r is not alt and z.wert("telrise-users")["seen"]["x"]["name"] == "Y"
+
+
 def test_ausfall_und_zurueck():
     h, z = paar()
     h.an_ = False
