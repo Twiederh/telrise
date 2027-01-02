@@ -9,6 +9,7 @@ Sprache im Projekt: Deutsch (UI-Texte, Logs, Commit-Messages). Alles für Benutz
 - **Commits:** Der Nutzer committet und pusht normalerweise selbst. Commit-Befehle vorschlagen; nur selbst committen, wenn er es ausdrücklich sagt.
 - **Keine E-Mail-Adressen und keine Passwörter** in Befehle, Code, Commits oder diese Datei schreiben.
 - **Release Notes auf telrise.de** (`/versionen/`, 25.12.) mit jeder Änderung mitpflegen, die Benutzer merken, ebenso nach jedem veröffentlichten Build und jeder Einreichung oder Freigabe bei Apple und Google: Texte deutsch und englisch in `website/werkzeug/versionen.json` (`seither`, `versionen`, `einreichungen`, `offen`; Behobenes aus `offen` nehmen, sobald es überall ausgeliefert ist). Mit neuer `VERSION` wandert `seither` in den neuen Eintrag. Ablauf: `python3 website/werkzeug/versionen.py --pruefen` nennt Fehlendes, eintragen, `--erledigt`, `python3 website/werkzeug/englisch.py` baut beide Sprachen, committen, pushen, `python3 website/werkzeug/hochladen.py`. Keine Namen, Adressen oder Nummern der eigenen Installation.
+- **Verwendete Drittanbietersoftware immer nennen** (Vorgabe vom 02.01.): jede neue Bibliothek, jedes fremde Programm, Modell oder Tonpaket mit Lizenz in `DRITTSOFTWARE.md`, bei den Apps zusätzlich über `tools/lizenzen.py`.
 - **`.github/workflows` nicht anfassen**, ohne vorher zu fragen. Die Workflows bauen die Docker-Images.
 - Vor jedem Kommando sicherstellen, dass das Arbeitsverzeichnis `~/Projekte/telrise` ist. Der alte Ordner „CME phone“ ist kein Git-Repo.
 
