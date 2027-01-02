@@ -211,3 +211,9 @@ softphone/build.command       # Apps für iOS und Mac
 
 Telrise steht unter der [MIT-Lizenz](LICENSE) und darf kostenlos benutzt, verändert und weitergegeben werden. Mitgelieferte und
 beim Bauen geladene fremde Software (z. B. Asterisk, Kamailio, rtpengine, baresip, libg722) behält ihre eigene Lizenz.
+Liste: [DRITTSOFTWARE.md](DRITTSOFTWARE.md).
+
+## Installation und Support als Dienstleistung
+
+Telrise und alle Updates sind kostenlos. Wer Hilfe bei der eigenen Anlage möchte, kann Planung, Installation und Support als
+separate, kostenpflichtige Dienstleistung bei [Thomas Wiederhold Consulting](https://thowiecon.de/telrise-support.html) beauftragen.

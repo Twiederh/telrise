@@ -213,3 +213,9 @@ Source code, comments and commit messages are in German. How to add another lang
 Telrise is released under the [MIT license](LICENSE) and may be used, modified and redistributed free of charge. Third-party
 software that is included or downloaded during the build (e.g. Asterisk, Kamailio, rtpengine, baresip, libg722) keeps its own
 license.
+List: [DRITTSOFTWARE.md](DRITTSOFTWARE.md).
+
+## Installation and support as a service
+
+Telrise and all updates are free. If you would like help with your own system, you can book planning, installation and support as a
+separate, paid service from [Thomas Wiederhold Consulting](https://thowiecon.de/en/telrise-support.html).

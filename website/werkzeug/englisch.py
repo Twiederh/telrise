@@ -19,6 +19,7 @@ SEITEN = {"": "en", "leistungsmerkmale": "en/features", "anforderungen": "en/req
           "versionen": "en/release-notes"}
 BLOG = "https://thowiecon.de/projekt.php?slug=freeware-open-source-telefonanlage"
 BLOG_EN = "https://thowiecon.de/projekt.php?slug=free-open-source-phone-system"
+ANGEBOT, ANGEBOT_EN = "https://thowiecon.de/telrise-support.html", "https://thowiecon.de/en/telrise-support.html"
 STORE, STORE_EN = "https://apps.apple.com/de/", "https://apps.apple.com/us/"
 
 # Diese Tags gehören zum Text, alle übrigen trennen ihn
@@ -95,6 +96,8 @@ def seite(de, en, texte):
             return f'{m[1]}="{posixpath.relpath(de or ".", en)}/"'
         if ziel == BLOG:
             return f'{m[1]}="{BLOG_EN}"'
+        if ziel == ANGEBOT:
+            return f'{m[1]}="{ANGEBOT_EN}"'
         if ziel.startswith(STORE):
             return f'{m[1]}="{ziel.replace(STORE, STORE_EN)}"'
         if "/blob/main/docs/" in ziel and ziel.endswith(".md"):       # Anleitungen gibt es als x.md und x.en.md
