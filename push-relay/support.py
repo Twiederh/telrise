@@ -18,7 +18,7 @@ RELAY_PROXY_NETZE. Läuft als root mit NET_ADMIN im eigenen Netz des Containers,
 Alle Anlagen erscheinen unter derselben Adresse. Damit ein noch offener Tab der vorigen Anlage nicht in die nächste
 schreibt, trägt jede Seite die Kennung ihres Zugangs; ändernde Anfragen ohne passende Kennung lehnt der Server ab.
 
-Tickets der Kunden: tickets.py, auf derselben Seite.
+Tickets der Kunden: tickets.py, auf derselben Seite; für KI-Assistenten tickets_mcp.py (/_support/mcp).
 """
 from __future__ import annotations
 
@@ -45,6 +45,7 @@ from yarl import URL
 from oberflaeche import ANMELDUNG_S, SITZUNG_S, Anmeldefehler, Einstellungen, PocketId
 from support_seite import LEISTE, SEITE
 from tickets import Post, Tickets, routen as ticket_routen
+from tickets_mcp import Mcp, routen as mcp_routen
 from zentrale import aufrufer_ip
 
 log = logging.getLogger("support")
@@ -484,7 +485,9 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
     r.add_get("/_support/stand", stand)
     r.add_post("/_support/oeffnen", geschuetzt(oeffnen))
     r.add_post("/_support/ende", geschuetzt(ende))
-    ticket_routen(app, tk, Post(e.public_url), antwort, nur_seite, bremse_ip)
+    post = Post(e.public_url)
+    ticket_routen(app, tk, post, antwort, nur_seite, bremse_ip)
+    mcp_routen(app, Mcp(tk, post), antwort, nur_seite)
     r.add_route("*", "/_support{rest:.*}", lambda _: _nichts())
     r.add_route("*", "/{rest:.*}", weiter)
     return app

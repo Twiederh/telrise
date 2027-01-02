@@ -146,6 +146,35 @@ async def pruefen():
         T = (await ruf("get", "/api/tickets?frisch=1")).json["tickets"][0]
         check(T["neu"] == 1 and T["zustand"] == "wartet", "Antwort in Telrise als neu")
         check(("a@example.com", "Antwort auf Ihr Telrise-Ticket #1") in mails and any("Kein Ton" in b for _, b in mails), "Mails an beide")
+        # MCP: Schlüssel, Lesen ohne „gelesen“, Anhänge, Antworten nur mit Recht
+        lese = (await s.post("/_support/schluessel", json={"name": "L"}, headers=K)).json()["neu"]
+        voll = (await s.post("/_support/schluessel", json={"name": "A", "antworten": True}, headers=K)).json()["neu"]
+        check((await s.get("/_support/schluessel", headers={"X-Telrise-Request": "1"})).status_code == 403 and lese not in (TMP / "tickets.db").read_bytes().decode("latin-1"),
+              "MCP-Schlüssel: nur mit Seitenschlüssel, gespeichert nur der Prüfwert")
+        async def mcp(schluessel, methode, **p):
+            async with httpx.AsyncClient() as x:
+                r = await x.post(url + "/_support/mcp", json={"jsonrpc": "2.0", "id": 1, "method": methode, "params": p}, headers={"Authorization": f"Bearer {schluessel}"})
+            return r.json().get("result") if r.status_code == 200 else r.status_code
+        werk = lambda sch, name, **a: mcp(sch, "tools/call", name=name, arguments=a)
+        check(await mcp("tsup_" + "x" * 43, "tools/list") == 401 and await mcp("x", "ping") == 401, "MCP ohne gültigen Schlüssel: 401")
+        check([w["name"] for w in (await mcp(lese, "tools/list"))["tools"]] == ["tickets", "ticket", "anhang"] and len((await mcp(voll, "tools/list"))["tools"]) == 4, "MCP: Werkzeuge nach Recht")
+        check("Kein Ton" in (await werk(lese, "tickets", zustand="alle"))["content"][0]["text"] and "Bitte neu starten" in (await werk(lese, "ticket", nr=nr))["content"][0]["text"], "MCP: Tickets lesen")
+        x = (await werk(lese, "anhang", id=log["id"], suche="anruf"))["content"][0]["text"]
+        check("0301234567" in x and "supergeheim" not in x and "password" not in x, "MCP: Protokoll mit Suche")
+        check((await werk(lese, "anhang", id=a["bild.png"]["id"]))["content"][1]["type"] == "image", "MCP: Bild")
+        check((await werk(lese, "anhang", id="../tickets.db"))["isError"] and (await werk(lese, "antworten", nr=nr, text="x"))["isError"], "MCP: fremder Pfad und Antworten ohne Recht abgelehnt")
+        n = len(mails)
+        await ruf("post", f"/api/tickets/{nr}", **an(daten={"text": "geht nicht"}))
+        await werk(voll, "ticket", nr=nr)
+        check(tk.liste()[0]["neu"] == 1, "MCP: Lesen lässt das Ticket ungelesen")
+        await werk(voll, "antworten", nr=nr, text="Danke")
+        b = tk.lesen(nr)["beitraege"][-1]
+        check(b["text"] == "Danke" and b["name"] == "Test Person (KI-Assistent)" and tk.liste()[0]["zustand"] == "wartet" and len(mails) == n + 2, "MCP: antworten")
+        check((await s.post("/_support/mcp", json={}, headers={"Origin": url, "Authorization": f"Bearer {voll}"})).status_code == 403, "MCP: nicht aus dem Browser")
+        for x in (await s.get("/_support/schluessel", headers=K)).json()["schluessel"]:
+            await s.delete(f"/_support/schluessel/{x['id']}", headers=K)
+        check(await mcp(voll, "ping") == 401, "MCP: gelöschter Schlüssel gilt nicht mehr")
+
         await ruf("get", f"/api/tickets/{nr}")
         check(not (await ruf("get", "/api/tickets")).json["tickets"][0]["neu"], "nach dem Öffnen gelesen")
 
@@ -165,7 +194,7 @@ async def pruefen():
         tk.uhr = lambda: time.time() + 91 * 86400
         tk.aufraeumen()
         tk.uhr = time.time
-        check(not list(tk.ordner.iterdir()) and len(tk.lesen(nr)["beitraege"]) == 2, "Anhänge nach 90 Tagen weg, Text bleibt")
+        check(not list(tk.ordner.iterdir()) and len(tk.lesen(nr)["beitraege"]) == 4, "Anhänge nach 90 Tagen weg, Text bleibt")
         await s.delete(f"/_support/tickets/{nr}", headers=K)
         r = await ruf("get", f"/api/tickets/{nr}")
         check(r.status_code == 404 and r.json["weg"] and not (await ruf("get", "/api/tickets?frisch=1")).json["tickets"], "vom Support gelöscht: auch in Telrise weg")

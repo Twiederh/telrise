@@ -36,6 +36,14 @@ EN = {
     "Bitte die Seite neu laden.": "Please reload the page.", "Dieses Ticket gibt es nicht.": "This ticket does not exist.",
     "Diesen Kunden gibt es nicht.": "This customer does not exist.", "Diesen Anhang gibt es nicht mehr.": "This attachment no longer exists.",
     "Bitte einen Text schreiben.": "Please write a text.", "Der Text ist zu lang.": "The text is too long.",
+    "KI-Zugriff": "AI access", "nur lesen": "read only", "lesen und antworten": "read and reply", "Schlüssel anlegen": "Create key",
+    "Ein KI-Assistent wie Claude liest damit alle Tickets samt Protokollen und Bildschirmfotos. Alles, was er liest, geht an seinen Anbieter, auch Namen und Rufnummern der Kunden.":
+        "This lets an AI assistant such as Claude read all tickets including logs and screenshots. Everything it reads goes to its provider, including customers' names and phone numbers.",
+    "Antworten gehen sofort an den Kunden, mit deinem Namen und dem Zusatz „(KI-Assistent)“.": "Replies go to the customer immediately, with your name and the addition “(KI-Assistent)” (AI assistant).",
+    "Schlüssel angelegt, er ist nur jetzt sichtbar. Einrichten in Claude Code (Terminal):": "Key created, it is only visible now. Set up in Claude Code (terminal):",
+    "Kopieren": "Copy", "Kopiert": "Copied", "Name": "Name", "zuletzt benutzt": "last used", "nie": "never",
+    "Schlüssel löschen? Der Assistent kommt dann nicht mehr herein.": "Delete the key? The assistant will then no longer have access.",
+    "Zu viele Schlüssel, bitte erst einen löschen.": "Too many keys, please delete one first.",
     "Höchstens 10 Anhänge je Nachricht.": "At most 10 attachments per message.",
     "Anhänge: höchstens 15 MB je Datei und 40 MB zusammen.": "Attachments: at most 15 MB per file and 40 MB in total.",
 }
@@ -71,8 +79,8 @@ table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-top:1px soli
 <main>
 <p id="meldung" class="schlecht" role="alert" hidden></p>
 <section id="anmeldung" hidden><a class="knopf haupt" href="/_support/auth/start" data-t>Mit Pocket ID anmelden</a></section>
-<nav id="reiter" hidden><button data-r="zugang" data-t>Support-Zugang</button><button data-r="tickets"><span data-t>Tickets</span><span class="zahl" id="z-t" hidden></span></button><button data-r="kunden"><span data-t>Kunden</span><span class="zahl" id="z-k" hidden></span></button></nav>
-<section id="t-liste" hidden></section><section id="t-eins" hidden></section><section id="k-liste" hidden></section>
+<nav id="reiter" hidden><button data-r="zugang" data-t>Support-Zugang</button><button data-r="tickets"><span data-t>Tickets</span><span class="zahl" id="z-t" hidden></span></button><button data-r="kunden"><span data-t>Kunden</span><span class="zahl" id="z-k" hidden></span></button><button data-r="ki" data-t>KI-Zugriff</button></nav>
+<section id="t-liste" hidden></section><section id="t-eins" hidden></section><section id="k-liste" hidden></section><section id="ki" hidden></section>
 <section id="offen" hidden><h2 data-t>Offener Zugang</h2><p><b id="o-name"></b><br><span id="o-stand" class="leise"></span></p>
 <div class="knoepfe"><a class="knopf haupt" href="/" data-t>Zur Anlage</a><button id="ende" data-t>Zugang beenden</button></div></section>
 <section id="eingabe" hidden><p class="leise" id="hinweis" data-t>Der Kunde öffnet den Zugang in Telrise unter „Dienste und Updates“ mit dem Knopf „Support“ und nennt die angezeigte Support-ID.</p>
@@ -104,7 +112,7 @@ async function api(pfad, daten, methode, roh) {
 let angemeldet = false, reiter = "zugang", L = null, offenNur = true;
 function zeige(s) {
   angemeldet = !!s; $("#anmeldung").hidden = !!s; $("#ab").hidden = $("#reiter").hidden = !s; $("#eingabe").hidden = !s || reiter !== "zugang";
-  if (!s) for (const x of ["#t-liste", "#t-eins", "#k-liste"]) $(x).hidden = true; $("#wer").textContent = s ? s.name : "";
+  if (!s) for (const x of ["#t-liste", "#t-eins", "#k-liste", "#ki"]) $(x).hidden = true; $("#wer").textContent = s ? s.name : "";
   const z = s && s.zugang; $("#offen").hidden = !z || reiter !== "zugang";
   if (z) { $("#o-name").textContent = z.name;
     $("#o-stand").textContent = `${T(z.tunnel ? "Tunnel steht" : "Tunnel steht nicht")} · ${T("Zugang endet um")} ${new Date(z.bis * 1000).toLocaleTimeString(en ? "en" : "de", {hour: "2-digit", minute: "2-digit"})}`;
@@ -135,7 +143,7 @@ function zahlen() {
 }
 function malen() {
   for (const b of document.querySelectorAll("#reiter button")) b.className = b.dataset.r === reiter ? "an" : "";
-  $("#t-liste").hidden = reiter !== "tickets"; $("#k-liste").hidden = reiter !== "kunden"; $("#t-eins").hidden = true;
+  $("#t-liste").hidden = reiter !== "tickets"; $("#k-liste").hidden = reiter !== "kunden"; $("#t-eins").hidden = true; $("#ki").hidden = reiter !== "ki";
   if (!L) return;
   const liste = L.tickets.filter(t => !offenNur || t.zustand === "offen" || t.neu);
   $("#t-liste").replaceChildren(el("div", {className: "knoepfe"}, ...[[true, "Offene"], [false, "Alle"]].map(([w, t]) =>
@@ -191,7 +199,23 @@ async function eins(nr) {
   $("#t-liste").hidden = true; $("#t-eins").hidden = false; scrollTo(0, 0);
 }
 async function holen() { try { L = await api("tickets"); zahlen(); malen(); } catch (e) { if (e.message) melde(e.message); } }
-$("#reiter").onclick = async e => { const b = e.target.closest("[data-r]"); if (!b) return; reiter = b.dataset.r; melde(); malen(); await laden(); if (angemeldet) await holen(); };
+$("#reiter").onclick = async e => { const b = e.target.closest("[data-r]"); if (!b) return; reiter = b.dataset.r; melde(); malen(); await laden(); if (angemeldet) await holen(); if (angemeldet && reiter === "ki") await tun(b, async () => ki(await api("schluessel"))); };
+function ki(d) {
+  const name = el("input", {maxLength: 40, placeholder: "Claude Code", ariaLabel: T("Name"), type: "text"}),
+    darf = el("select", {ariaLabel: T("KI-Zugriff")}, el("option", {value: "", textContent: T("nur lesen")}), el("option", {value: "1", textContent: T("lesen und antworten")}));
+  name.style.cssText = "font:inherit;padding:8px;color:inherit;background:var(--feld);border:1px solid var(--rand);border-radius:6px";
+  const befehl = d.neu && el("textarea", {readOnly: true, value: `claude mcp add --scope user --transport http telrise-support ${location.origin}/_support/mcp --header "Authorization: Bearer ${d.neu}"`});
+  $("#ki").replaceChildren(el("p", {className: "leise", textContent: T("Ein KI-Assistent wie Claude liest damit alle Tickets samt Protokollen und Bildschirmfotos. Alles, was er liest, geht an seinen Anbieter, auch Namen und Rufnummern der Kunden.")}),
+    el("p", {className: "leise", textContent: T("Antworten gehen sofort an den Kunden, mit deinem Namen und dem Zusatz „(KI-Assistent)“.")}),
+    ...(befehl ? [el("p", {textContent: T("Schlüssel angelegt, er ist nur jetzt sichtbar. Einrichten in Claude Code (Terminal):")}), befehl,
+      el("div", {className: "knoepfe"}, el("button", {textContent: T("Kopieren"), onclick: async ev => { await navigator.clipboard.writeText(befehl.value); ev.target.textContent = T("Kopiert"); }}))] : []),
+    el("table", {}, ...d.schluessel.map(s => el("tr", {}, el("td", {}, el("b", {textContent: s.name}), el("div", {className: "leise",
+        textContent: `${s.wer} · ${zeit(s.seit)} · ${T("zuletzt benutzt")}: ${s.zuletzt ? zeit(s.zuletzt) : T("nie")}`})),
+      el("td", {}, el("span", {className: "marke", textContent: T(s.antworten ? "lesen und antworten" : "nur lesen")})),
+      el("td", {}, el("button", {textContent: T("Löschen"), onclick: ev => tun(ev.target, async () => { if (confirm(T("Schlüssel löschen? Der Assistent kommt dann nicht mehr herein."))) ki(await api("schluessel/" + s.id, null, "DELETE")); })}))))),
+    el("div", {className: "knoepfe"}, name, darf, el("button", {className: "haupt", textContent: T("Schlüssel anlegen"), onclick: ev => tun(ev.target, async () =>
+      ki(await api("schluessel", {name: name.value, antworten: !!darf.value})))})));
+}
 setInterval(() => { if (angemeldet && !document.hidden && $("#t-eins").hidden) holen(); }, 60000);
 laden().then(() => { malen(); if (angemeldet) holen(); });
 </script></body></html>

@@ -236,7 +236,7 @@ check("PUSH_ZENTRALE_URL" in agent.UMGEBUNG_ERLAUBT, "PUSH_ZENTRALE_URL über de
 df = [z.strip() for z in open(os.path.join(ROOT, "push-relay", "Dockerfile"), encoding="utf-8")]
 check("COPY *.py ./" in df, "push-relay/Dockerfile: COPY *.py ./")
 py = sorted(f for f in os.listdir(os.path.join(ROOT, "push-relay")) if f.endswith(".py"))
-check(py == ["fehlversuche.py", "oberflaeche.py", "oberflaeche_seite.py", "pushenc.py", "relay.py", "support.py", "support_seite.py", "tickets.py", "weiterleitung.py", "zentrale.py"], f"push-relay: nur die Module des Relays ({py})")
+check(py == ["fehlversuche.py", "oberflaeche.py", "oberflaeche_seite.py", "pushenc.py", "relay.py", "support.py", "support_seite.py", "tickets.py", "tickets_mcp.py", "weiterleitung.py", "zentrale.py"], f"push-relay: nur die Module des Relays ({py})")
 
 # Stack der Zentrale (nur vorbereitet, Ausrollen macht Thomas)
 zs = lesen(os.path.join(ROOT, "push-zentrale", "docker-compose.yml"))

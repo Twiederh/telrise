@@ -161,10 +161,12 @@ class Tickets:
             raise TicketFehler("Dieses Ticket gibt es nicht.", 404)
         return t
 
-    def lesen(self, nr: int, kunde: str | None = None) -> dict:
+    def lesen(self, nr: int, kunde: str | None = None, merken: bool = True) -> dict:
+        """merken: gilt danach als gelesen (nicht über MCP)"""
         t = self._ticket(nr, kunde)
-        with self.db:
-            self.db.execute(f"UPDATE ticket SET {'neu_kunde' if kunde else 'neu_support'} = 0 WHERE nr = ?", (nr,))
+        if merken:
+            with self.db:
+                self.db.execute(f"UPDATE ticket SET {'neu_kunde' if kunde else 'neu_support'} = 0 WHERE nr = ?", (nr,))
         anh = self._alle("SELECT id, beitrag, name, typ, groesse FROM anhang WHERE ticket = ? ORDER BY rowid", nr)
         beitraege = self._alle("SELECT id, von, name, text, version, zeit FROM beitrag WHERE ticket = ? ORDER BY id", nr)
         for b in beitraege:
