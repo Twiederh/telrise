@@ -375,6 +375,9 @@ for stack in (neu, alt):
             check(s["cap_add"] == ["CHOWN", "FOWNER", "SETUID", "SETGID"], f"{d}: chown, dann setpriv auf uid 10001")
         elif s.get("cap_drop") == ["ALL"] and d not in ("cisco", "cisco-vpn", "support"):
             check("cap_add" not in s, f"{d}: ohne Capabilities")
+for d, s in neu["services"].items():
+    # ein Gerät, das auf dem Server fehlt, ließe „up -d“ für alle Dienste scheitern (02.01.: /dev/net/tun)
+    check("devices" not in s, f"{d}: verlangt kein Gerät des Servers")
 w = neu["services"]["whisper"]
 check(w["volumes"] == ["whisper-cache:/root/.cache"] and "ports" not in w and "docker.sock" not in str(w),
       "whisper (fremdes Image): nur der eigene Zwischenspeicher, kein Port")

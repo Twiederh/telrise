@@ -1,5 +1,5 @@
 {
- "stand": "230febd6",
+ "stand": "2cda84df",
  "einreichungen": [
   {
    "app": {
@@ -1265,6 +1265,10 @@
   {
    "de": "Neu: Cisco-Telefone der Reihe 8800 lassen sich im Homeoffice über ihren eingebauten VPN-Client anbinden, dort reicht ein Internetanschluss. Dafür gibt es das Modul „VPN für Cisco-Telefone“, ab Werk ausgeschaltet.",
    "en": "New: Cisco 8800 series phones can be connected from a home office through their built-in VPN client; all they need there is an internet connection. This uses the module “VPN for Cisco phones”, which is off by default."
+  },
+  {
+   "de": "Behoben: War das Modul „VPN für Cisco-Telefone“ eingeschaltet und fehlte auf dem Server das Gerät /dev/net/tun, scheiterten Updates und auch die Rückkehr zur vorigen Version mit einer Fehlermeldung.",
+   "en": "Fixed: If the module “VPN for Cisco phones” was enabled and the server had no /dev/net/tun device, updates and the return to the previous version failed with an error message."
   }
  ]
 }

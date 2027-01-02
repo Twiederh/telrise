@@ -459,9 +459,11 @@ services:
     profiles: [cisco-vpn]
     entrypoint: ["python3", "-u", "/usr/local/bin/cisco_vpn.py"]
     network_mode: host
-    devices: [/dev/net/tun]
+    # kein „devices: /dev/net/tun“: Fehlt es auf dem Server, scheiterte daran der Start aller Dienste, also jedes Update.
+    # cisco_vpn.py legt es im Container selbst an (MKNOD), der Kernel lädt das Modul tun beim Öffnen.
+    device_cgroup_rules: ["c 10:200 rwm"]
     cap_drop: [ALL]
-    cap_add: [NET_ADMIN, DAC_OVERRIDE, CHOWN, FOWNER, SETUID, SETGID, SYS_CHROOT, KILL]   # tun, nftables; ocserv wechselt den Benutzer
+    cap_add: [NET_ADMIN, MKNOD, DAC_OVERRIDE, CHOWN, FOWNER, SETUID, SETGID, SYS_CHROOT, KILL]   # tun, nftables; ocserv wechselt den Benutzer
     restart: unless-stopped
     environment:
       HOST_IP: ${HOST_IP}

@@ -11,6 +11,7 @@ Nur Standardbibliothek."""
 import json
 import os
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -18,6 +19,7 @@ from pathlib import Path
 
 ORDNER = Path(os.environ.get("VPN_DIR", "/vpn"))
 LAUF = Path("/run/ocserv")
+TUN = Path("/dev/net/tun")
 HOST_IP = os.environ.get("HOST_IP", "").strip()
 WEB_IP = os.environ.get("WEB_IP", "").strip()          # telrise schickt den 88xx Seiten ans Display
 TLS_PORT = int(os.environ.get("TEL_TLS_PORT") or 5063)
@@ -103,6 +105,19 @@ dtls-legacy = true
 """
 
 
+def tun_da() -> bool:
+    """/dev/net/tun im Container anlegen und öffnen; dabei lädt der Kernel das Modul tun. Fehlt es auf dem Server, geht nur das VPN nicht."""
+    try:
+        TUN.parent.mkdir(exist_ok=True)
+        if not TUN.exists():
+            os.mknod(TUN, 0o600 | stat.S_IFCHR, os.makedev(10, 200))
+        os.close(os.open(TUN, os.O_RDWR))
+        return True
+    except OSError as f:
+        log(f"{TUN}: {f}")
+        return False
+
+
 def filter_setzen() -> None:
     """Aus dem VPN nur Kamailio, Telefondateien und -seiten, RTP und Ping an HOST_IP; weitergeleitet wird nichts, außer was
     telrise selbst am Telefon aufruft. Die Antworten von TFTP kommen von einem neuen Port, dessen Pakete sind „established“."""
@@ -183,6 +198,10 @@ def main() -> None:
                 log("noch nicht eingerichtet, warte auf die Einstellungen aus Telrise")
                 gewartet = True
             time.sleep(TAKT)
+            continue
+        if prozess is None and not tun_da():
+            melden(fehler="Der Server kann keine VPN-Tunnel anlegen: Das Kernel-Modul tun fehlt.")
+            time.sleep(15)                # status.json gilt nur 30 s
             continue
         try:
             neu = {b["name"]: b["kennwort"] for b in v["benutzer"]}

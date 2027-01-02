@@ -880,6 +880,7 @@
 "Das Bild wird mittig auf 800×480 zugeschnitten, dazu entsteht ein Vorschaubild in 139×109. Am Telefon unter Einstellungen → Hintergrundbild auswählen (8845/8865 und 88xx mit Farbdisplay).": "The image is cropped to 800×480 from the centre and a 139×109 preview image is created. Select it on the phone under Settings → Wallpaper (8845/8865 and 88xx with colour display).",
 "Das Ende muss nach dem Beginn liegen, höchstens 24 Stunden.": "The end must be after the start, at most 24 hours.",
 "Das Fax wird gerade gesendet.": "The fax is currently being sent.",
+"Der Server kann keine VPN-Tunnel anlegen: Das Kernel-Modul tun fehlt.": "The server cannot create VPN tunnels: the kernel module tun is missing.",
 "Das Gateway startet nicht. Ist TCP {0} oder UDP 443 schon belegt?": "The gateway does not start. Is TCP {0} or UDP 443 already in use?",
 "Das Gerät": "The device",
 "Das Gerät hat noch die Nummer{0} {1}. Der Anschluss und seine Rufnummer bleiben.": "The device still has the number{0:n=s} {1}. The extension and its phone number are kept.",
