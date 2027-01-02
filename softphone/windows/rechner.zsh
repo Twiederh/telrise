@@ -140,7 +140,7 @@ verbinden() {   # setzt HEIM (Benutzerordner auf dem Rechner)
   if [ -n "$SITZUNG" ]; then
     local da
     da=$(ps_roh "[bool](Get-Process explorer -IncludeUserName -ErrorAction SilentlyContinue | Where-Object UserName -eq '$SITZUNG')" | tr -d '\r' | head -1)
-    if [ "$da" != True ] || [ -n "$OHNE_SITZUNG" ]; then ALSADMIN=1; echo "=== $WIN: ohne Sitzung von $SITZUNG, weiter unter ${WIN%%@*}"; fi
+    if [ "$da" != True ] || [ -n "$OHNE_SITZUNG" ]; then ALSADMIN=1; print -r -- "=== $WIN: ohne Sitzung von $SITZUNG, weiter unter ${WIN%%@*}"; fi
   fi
   HEIMP=${HEIM//\\//}      # für scp
 }
