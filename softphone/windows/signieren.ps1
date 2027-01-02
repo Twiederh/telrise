@@ -8,6 +8,9 @@
   einmalige Aufgabe in der angemeldeten Sitzung des Benutzers, die danach wieder gelöscht wird. Der Benutzer muss dafür
   am Rechner angemeldet sein (gesperrt genügt).
 
+  Liegt das Zertifikat auch im Speicher des Rechners (LocalMachine\My, nur für Administratoren), signiert das Skript ohne
+  angemeldete Sitzung direkt damit.
+
   Certum (Schlüssel in der Cloud): SimplySign Desktop muss in derselben Sitzung laufen und angemeldet sein (Code aus der
   Handy-App), nur dann steht das Zertifikat mit Schlüssel bereit. Die .cer-Datei gibt es nur bei einem selbstsignierten Zertifikat.
 #>
@@ -30,6 +33,19 @@ if ($Ergebnis) {   # in der angemeldeten Sitzung
   [IO.File]::WriteAllText("$Ergebnis.neu", $text)
   Move-Item -Force "$Ergebnis.neu" $Ergebnis
   exit
+}
+
+$r = @(Get-ChildItem Cert:\LocalMachine\My -CodeSigningCert | Where-Object {
+  $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date) -and (-not $Zert -or $_.Thumbprint -eq $Zert) })
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($admin -and $r.Count -eq 1) {
+  $s = Set-AuthenticodeSignature -FilePath $Exe -Certificate $r[0] -HashAlgorithm SHA256 -IncludeChain All -TimestampServer 'http://timestamp.digicert.com'
+  Write-Host "Signatur: $($s.Status), $($s.SignerCertificate.Subject), Zeitstempel: $([bool]$s.TimeStamperCertificate) (Speicher des Rechners)"
+  $ok = $s.Status -eq 'Valid' -and $s.TimeStamperCertificate
+  if ($Pruefen) { Remove-Item $Exe -ErrorAction SilentlyContinue }
+  elseif ($ok) { Remove-Item "$(Split-Path $Exe)\Telrise-Softphone-Signatur.cer" -ErrorAction SilentlyContinue
+    if ($r[0].Subject -eq $r[0].Issuer) { Export-Certificate -Cert $r[0] -FilePath "$(Split-Path $Exe)\Telrise-Softphone-Signatur.cer" | Out-Null } }
+  exit [int](-not $ok)
 }
 
 $z = @(Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Where-Object {

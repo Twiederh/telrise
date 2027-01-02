@@ -5,6 +5,8 @@
 #                   TELRISE_WIN_ZERT    = <Fingerabdruck>    leer: das einzige gültige Code-Signing-Zertifikat;
 #                                                            nach jeder Erneuerung des Zertifikats den neuen eintragen
 #                   TELRISE_WIN_MAC     = <MAC-Adresse>      nur wenn der Rechner per Wake-on-LAN geweckt werden soll
+# Ist niemand angemeldet (oder OHNE_SITZUNG=1), läuft alles unter dem SSH-Konto im Ordner des Besitzers. Zum Signieren muss das
+# Zertifikat dann im Speicher des Rechners liegen (LocalMachine\My, siehe README); installiert wird ohne Sitzung nicht.
 # Windows lehnt bei Domänenkonten die Anmeldung mit Schlüssel seit Updates von Januar 2026 ab, wenn der Domänencontroller Samba ist
 # (LsaLogonUser 0xC00000BB, PowerShell/Win32-OpenSSH#2422). Deshalb: SSH mit einem lokalen Konto, Arbeit in der Sitzung des Domänenkontos.
 WIN=$(wert TELRISE_WIN_SSH) SITZUNG=$(wert TELRISE_WIN_SITZUNG) ZERT=$(wert TELRISE_WIN_ZERT | tr -d ' ' | tr a-f A-F)
@@ -26,6 +28,10 @@ ps_roh() {   # PowerShell unter dem SSH-Konto
 
 ps1() {      # PowerShell als Besitzer des Repos: ps1 <Befehle> [Ordner ab dem Benutzerordner]
   local vor="Set-Location (Join-Path \$HOME '${2:-.}')"
+  if [ -n "$ALSADMIN" ]; then   # Repo gehört einem anderen Konto, git nähme es sonst nicht an
+    ps_roh "\$env:GIT_CONFIG_COUNT='1'; \$env:GIT_CONFIG_KEY_0='safe.directory'; \$env:GIT_CONFIG_VALUE_0='*'
+Set-Location (Join-Path '$HEIM' '${2:-.}')"$'\n'"$1"; return
+  fi
   if [ -z "$SITZUNG" ]; then ps_roh "$vor"$'\n'"$1"; return; fi
   local name="Telrise-Bau-$$-$RANDOM"
   # Eine einmalige Aufgabe in der angemeldeten Sitzung, Ausgabe über eine Datei im Temp-Ordner des Benutzers
@@ -130,5 +136,11 @@ verbinden() {   # setzt HEIM (Benutzerordner auf dem Rechner)
 \$s=([Security.Principal.NTAccount]'$SITZUNG').Translate([Security.Principal.SecurityIdentifier]).Value
 (Get-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\\$s\").ProfileImagePath" | tr -d '\r' | head -1)
   [[ "$HEIM" == [A-Z]:\\* ]] || fehler "Benutzerordner auf $WIN nicht gefunden"
+  ALSADMIN=
+  if [ -n "$SITZUNG" ]; then
+    local da
+    da=$(ps_roh "[bool](Get-Process explorer -IncludeUserName -ErrorAction SilentlyContinue | Where-Object UserName -eq '$SITZUNG')" | tr -d '\r' | head -1)
+    if [ "$da" != True ] || [ -n "$OHNE_SITZUNG" ]; then ALSADMIN=1; echo "=== $WIN: ohne Sitzung von $SITZUNG, weiter unter ${WIN%%@*}"; fi
+  fi
   HEIMP=${HEIM//\\//}      # für scp
 }

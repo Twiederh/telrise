@@ -123,6 +123,14 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\updater\AppDropUpdate
   Hand. Per MSI installiert aktualisiert er sich darüber selbst; aus dem Repo eingerichtet nicht, dann `-Einrichten` wiederholen.
 * Auf anderen PCs muss ein selbstsigniertes Zertifikat vertrauenswürdig sein (`Telrise-Softphone-Signatur.cer`), sonst lehnt er alles ab.
 
+### Bauen und signieren, ohne dass jemand angemeldet ist
+
+Den Schlüssel in `CurrentUser\My` gibt Windows nur in der angemeldeten Sitzung frei. Liegt dasselbe Zertifikat zusätzlich im Speicher
+des Rechners (`LocalMachine\My`), bauen und signieren die Skripte unter dem SSH-Konto weiter, wenn niemand angemeldet ist
+(erzwingen: `OHNE_SITZUNG=1`). Einmalig: das Zertifikat in der Sitzung als PFX mit Kennwort exportieren, als Administrator mit
+`Import-PfxCertificate -CertStoreLocation Cert:\LocalMachine\My` einspielen (ohne `-Exportable`) und die PFX-Datei löschen. Danach kann
+auf diesem Rechner jeder Administrator damit signieren. Auf dem Baurechner installiert wird die App nur mit angemeldeter Sitzung.
+
 ### Vom selbstsignierten Zertifikat zu einem gekauften (z. B. Certum)
 
 Die Reihenfolge ist wichtig, sonst nehmen die installierten Updater nichts mehr an:

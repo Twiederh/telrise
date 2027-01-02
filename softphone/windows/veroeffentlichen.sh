@@ -60,6 +60,7 @@ if [ "${UPLOAD:-1}" = 1 ]; then
 fi
 if [ "${UPLOAD:-1}" = 1 ] && [ "${INSTALL:-1}" = 1 ]; then
   echo "=== $WIN: installieren"
+  if [ -n "$ALSADMIN" ]; then echo "ACHTUNG: auf $WIN nicht installiert (niemand angemeldet)"; echo "=== fertig: Build $NR"; exit 0; fi
   # veröffentlicht ist schon alles, deshalb hier nur ein Hinweis
   ps1 "powershell -NoProfile -ExecutionPolicy Bypass -File softphone\\windows\\installieren.ps1 -Msi softphone\\windows\\build\\app\\Telrise-Windows.msi -Build $NR ${ZERT:+-Zert $ZERT}; exit \$LASTEXITCODE" "$REPO" \
     || echo "ACHTUNG: auf $WIN nicht installiert"

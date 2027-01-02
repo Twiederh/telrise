@@ -121,6 +121,14 @@ powershell -ExecutionPolicy Bypass -File softphone\windows\updater\AppDropUpdate
   Installed by MSI, it updates itself the same way; set up from the repository it does not, so repeat `-Einrichten`.
 * On other PCs a self-signed certificate must be trusted (`Telrise-Softphone-Signatur.cer`), otherwise it rejects everything.
 
+### Building and signing with nobody signed in
+
+Windows releases the key in `CurrentUser\My` only in the signed-in session. If the same certificate is also in the machine store
+(`LocalMachine\My`), the scripts keep building and signing under the SSH account when nobody is signed in (to force it:
+`OHNE_SITZUNG=1`). Once: export the certificate in the session as a PFX with a password, import it as administrator with
+`Import-PfxCertificate -CertStoreLocation Cert:\LocalMachine\My` (without `-Exportable`) and delete the PFX file. After that, every
+administrator of this computer can sign with it. The app is installed on the build machine only with a signed-in session.
+
 ### From the self-signed certificate to a purchased one (e.g. Certum)
 
 The order matters, otherwise the installed updaters accept nothing any more:
