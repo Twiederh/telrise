@@ -109,7 +109,12 @@
   }
   async function eins(nr) {
     const j = await api("/api/tickets/" + nr);
-    if (!j.ok) { meldung = j.error || "Fehler"; ansicht = "liste"; render(); return; }
+    if (!j.ok) {
+      ansicht = "liste";
+      if (j.weg) await laden(true);           // vom Support gelöscht: auch hier aus der Liste
+      meldung = j.weg ? "Der Support hat dieses Ticket gelöscht." : j.error || "Fehler";
+      render(); return;
+    }
     T1 = j.ticket; ansicht = "eins"; leeren();
     const t = S.tickets.find(x => x.nr === nr); if (t) t.neu = 0;
     render();
@@ -182,6 +187,7 @@
   karte.addEventListener("drop", (e) => { if ($("#f-ticket") && e.dataTransfer.files.length) { e.preventDefault(); dazu([...e.dataTransfer.files]); } });
 
   laden();
-  setInterval(() => { if (!document.hidden && S && S.zustand) laden(); }, 5 * 60000);
-  addEventListener("hashchange", () => { if (location.hash === "#tickets" && ansicht === "liste") laden(); });
+  let takt = 0;                               // Tab offen: jede Minute, sonst alle fünf
+  setInterval(() => { if (!document.hidden && S && S.zustand && (++takt % 5 === 0 || offen())) laden(offen()); }, 60000);
+  addEventListener("hashchange", () => { if (location.hash === "#tickets" && ansicht === "liste") laden(true); });
 })();

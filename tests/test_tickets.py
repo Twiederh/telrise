@@ -166,6 +166,9 @@ async def pruefen():
         tk.aufraeumen()
         tk.uhr = time.time
         check(not list(tk.ordner.iterdir()) and len(tk.lesen(nr)["beitraege"]) == 2, "Anhänge nach 90 Tagen weg, Text bleibt")
+        await s.delete(f"/_support/tickets/{nr}", headers=K)
+        r = await ruf("get", f"/api/tickets/{nr}")
+        check(r.status_code == 404 and r.json["weg"] and not (await ruf("get", "/api/tickets?frisch=1")).json["tickets"], "vom Support gelöscht: auch in Telrise weg")
         await s.delete(f"/_support/kunden/{k['id']}", headers=K)
         r = (await ruf("get", "/api/tickets?frisch=1")).json
         check(r["ok"] and r["zustand"] == "", "beim Support gelöscht: neu anmelden")

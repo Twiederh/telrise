@@ -85,7 +85,7 @@ def register(app, agent, db, geheim) -> None:
             return a if isinstance(a, Response) else (jsonify(ok=True, **a), 200, {"Cache-Control": "no-store"})
         except TicketFehler as f:
             # 401 hieße für die Weboberfläche: Sitzung abgelaufen
-            return jsonify(ok=False, error=str(f)), 409 if f.status == 401 else f.status
+            return jsonify(ok=False, error=str(f), weg=f.status == 404), 409 if f.status == 401 else f.status
 
     def nicht_der_support():
         if request.environ.get(auth.SUPPORT) or request.environ.get(auth.MCP):
