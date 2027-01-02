@@ -86,6 +86,24 @@ def register(app, an, k: dict):
         return {v["cisco"]["mac"]: (n, v) for n, v in k["mobil"]()["mobiles"]().items()
                 if (v.get("cisco") or {}).get("modell") == "8845"}
 
+    def proxys() -> list[str]:
+        """Namen der gekoppelten Rand-Proxys: Sie reichen das VPN durch den Tunnel hierher (kamailio/rand_vpn.py)"""
+        return [r[0] for r in db.anlage().execute("SELECT name FROM standort WHERE art = 'rand' AND proxy = 1 ORDER BY id")]
+
+    def fuer_rand() -> dict:
+        """Abschnitt vpn im Abruf des Proxys; leer = dort nicht lauschen"""
+        d = db.get(DOKUMENT, {})
+        return {"port": d["port"]} if d.get("adresse") and d.get("cert") and "cisco-vpn" not in modul.aus(db) else {}
+
+    app.config["CISCO_VPN_RAND"] = fuer_rand
+
+    def tunnel_oeffnen() -> None:
+        """Port für den Filter am Tunnel (wg.sh)"""
+        p = Path(datadir) / "wg" / "vpn-port"
+        text = f"{fuer_rand()['port']}\n" if fuer_rand() and proxys() else ""
+        if p.parent.is_dir() and (p.read_text() if p.is_file() else "") != text:
+            p.write_text(text)
+
     def ablegen() -> None:
         """vpn.json für den Dienst; nur bei Änderung. Gelöschte und getauschte Telefone verlieren dabei ihren Zugang."""
         if not (datadir and geheim):
@@ -93,6 +111,7 @@ def register(app, an, k: dict):
         ziel = Path(datadir) / ORDNER
         ziel.mkdir(mode=0o700, parents=True, exist_ok=True)       # auch ohne Einrichtung: der Dienst bindet den Ordner ein
         d = db.get(DOKUMENT, {})
+        tunnel_oeffnen()
         if not d.get("cert"):
             return
         gibt = telefone()
@@ -108,7 +127,7 @@ def register(app, an, k: dict):
             return
         benutzer = [{"name": t["benutzer"], "kennwort": pw} for t in d["telefone"].values() if (pw := geheim.auf(t["kennwort"].encode()))]
         text = json.dumps({"port": d["port"], "netz": d["netz"], "cert": d["cert"], "key": key, "benutzer": benutzer,
-                           "adresse": gemeinsame_adresse.ip(db)})
+                           "adresse": gemeinsame_adresse.ip(db), "proxy": bool(proxys())})
         p, tmp = ziel / "vpn.json", ziel / ".vpn.tmp"
         if p.is_file() and p.read_text() == text:
             return
@@ -129,7 +148,7 @@ def register(app, an, k: dict):
         da = {v["benutzer"]: v for v in s.get("verbunden") or []}
         zugang = d.get("telefone") or {}
         return {"ok": True, "adresse": d.get("adresse", ""), "vorschlag": acme.gateway_name(db) or "", "port": d.get("port", PORT),
-                "modul_an": "cisco-vpn" not in modul.aus(db), "laeuft": bool(s) and not s.get("fehler"), "fehler": s.get("fehler", ""),
+                "proxys": proxys(), "modul_an": "cisco-vpn" not in modul.aus(db), "laeuft": bool(s) and not s.get("fehler"), "fehler": s.get("fehler", ""),
                 "server": gemeinsame_adresse.ip(db) or os.environ.get("VM_HOST_IP", "").strip(),
                 "telefone": [{"name": n, "typ": cisco_geraete.typ(v["cisco"]), "nummer": v.get("number", ""), "an": m in zugang,
                               "ip": da.get((zugang.get(m) or {}).get("benutzer"), {}).get("ip", "")}

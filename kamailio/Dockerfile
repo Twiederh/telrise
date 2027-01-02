@@ -60,6 +60,8 @@ COPY push_update.py /usr/local/bin/push_update.py
 COPY support_tunnel.py /usr/local/bin/support_tunnel.py
 # VPN-Gateway für Cisco-Telefone im Homeoffice (Dienst cisco-vpn, ocserv)
 COPY cisco_vpn.py /usr/local/bin/cisco_vpn.py
+# dasselbe über den Proxy (Dienst vpn am Rand-Proxy)
+COPY rand_vpn.py /usr/local/bin/rand_vpn.py
 COPY --from=docker:27.5.1-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:27.5.1-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 RUN docker --version && docker compose version

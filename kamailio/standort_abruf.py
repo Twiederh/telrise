@@ -179,6 +179,9 @@ def rand_schreiben(rand: dict, kopplung: dict) -> None:
     # Dritte Stelle für die Redundanz (rand_zeuge.py); leer ohne zweiten Server oder bei einer älteren Zentrale
     z = rand.get("zeuge")
     _wenn_anders(rd / "zeuge.json", _json(z if isinstance(z, dict) else {}))
+    # VPN der Cisco-Telefone (rand_vpn.py); ohne Angabe aus
+    v = rand.get("vpn")
+    _wenn_anders(rd / "vpn.json", _json(v if isinstance(v, dict) else {}))
     # Öffentliche Adresse hinter einem Router (Tab der Zentrale); leer = RAND_OEFFENTLICH bzw. Adresse der Standardroute.
     # Kamailio und rtpengine des Rands lesen die Datei und starten bei einer Änderung neu. Fehlt das Feld (ältere
     # Zentrale) oder ist es unbrauchbar, bleibt der alte Stand.

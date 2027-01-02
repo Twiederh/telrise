@@ -980,5 +980,7 @@
 "Proxys wechseln mit": "Proxies move along",
 "Apps unterwegs, Webinare und Leitungen am Proxy laufen über den zweiten Server weiter, ohne dass am Proxy etwas umgestellt wird.": "Apps on the move, webinars and lines at the proxy carry on through the second server, with nothing to change on the proxy.",
 "Gemeinsame Adresse": "Shared address",
-"Browser, Türklingel und Portweiterleitungen nutzen eine IP-Adresse, die immer der aktive Server trägt.": "Browsers, door stations and port forwardings use one IP address that the active server always holds."
+"Browser, Türklingel und Portweiterleitungen nutzen eine IP-Adresse, die immer der aktive Server trägt.": "Browsers, door stations and port forwardings use one IP address that the active server always holds.",
+"Auch über den Proxy": "Also through the proxy",
+"Die Telefone verbinden sich mit dem Proxy-Server und seiner festen Adresse. Am Anschluss der Anlage ist keine Portweiterleitung nötig.": "The phones connect to the proxy server and its fixed address. No port forwarding is needed at the phone system's own internet connection."
 }

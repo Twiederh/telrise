@@ -100,7 +100,7 @@
   function anleitung(r, knopf) {
     const p = PORTAINER[r.id], port = esc(r.proxy_adresse.includes(":") ? r.proxy_adresse.split(":")[1] : "51820");
     const ports = `<div class="hint">Der Code gilt einmal. Auf dem Server muss UDP ${port} von der Zentrale aus erreichbar sein,
-      von überall UDP und TCP 5060, TCP 5061, UDP 40000–40199 sowie TCP 80 und 443.</div>`;
+      von überall UDP und TCP 5060, TCP 5061, UDP 40000–40199 sowie TCP 80 und 443. Für das VPN der Cisco-Telefone außerdem TCP 4433 und UDP 443.</div>`;
     if (weg(r) === "script" || !p) {
       return `<div class="geraet"><input class="mono" readonly value="${esc(KOPPLUNG[r.id])}" style="flex:1;min-width:260px" onclick="this.select()">${knopf("kopieren", "Befehl kopieren")}</div>
         <div class="hint">Auf dem Server als root ausführen.</div>${ports}`;

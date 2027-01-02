@@ -12,9 +12,12 @@ Andere Telefone können das nicht. Für sie und für Standorte mit mehreren Tele
 ## Einrichten
 
 1. Im Tab **Module** „VPN für Cisco-Telefone“ einschalten.
-2. Am Router **TCP 4433** und **UDP 443** auf den Telrise-Server weiterleiten, nicht auf einen Proxy. Über UDP läuft die Sprache. Der
-   TCP-Port ist einstellbar, UDP 443 nicht.
-3. Im Tab **Cisco-Telefone**, Karte „VPN für Telefone“, die Adresse eintragen, unter der der Server aus dem Internet erreichbar ist.
+2. **TCP 4433** und **UDP 443** erreichbar machen. Über UDP läuft die Sprache. Der TCP-Port ist einstellbar, UDP 443 nicht.
+   - **Mit Proxy:** Beide Ports in der Firewall des Proxys öffnen, bei mehreren Proxys an jedem. Steht ein Proxy hinter einem Router,
+     dort auf den Proxy weiterleiten. Er reicht das VPN durch den Tunnel an den aktiven Telrise-Server weiter, der selbst aus dem
+     Internet nicht erreichbar sein muss. Entschlüsselt wird erst dort.
+   - **Ohne Proxy:** Beide Ports am Router auf den Telrise-Server weiterleiten.
+3. Im Tab **Cisco-Telefone**, Karte „VPN für Telefone“, den Namen eintragen, der aus dem Internet auf den Proxy bzw. den Router zeigt.
 
 ## Ein Telefon mit nach Hause nehmen
 
@@ -32,8 +35,9 @@ Erreicht das Telefon den Telrise-Server direkt, bleibt das VPN aus. Im Büro ist
 - Ändern sich Adresse oder Port, müssen die Telefone einmal ins eigene Netz zurück.
 - Das Netz zu Hause darf nicht denselben Adressbereich haben wie das im Büro.
 - Ein verlorenes Telefon: VPN in der Karte ausschalten, es wird sofort getrennt. Das Kennwort des Geräts ändern Sie am besten auch.
-- Bei zwei Servern kennt das Telefon nur den Hauptserver. Fällt er aus, ist es nicht erreichbar.
+- Bei zwei Servern kennt das Telefon ohne gemeinsame Adresse nur den Hauptserver. Fällt er aus, ist es nicht erreichbar.
+- Läuft auf dem Proxy schon ein Traefik mit HTTP/3, belegt er UDP 443. Dann HTTP/3 dort ausschalten, sonst läuft die Sprache über TCP.
 
 ## Zwei Server
 
-Mit einer gemeinsamen Adresse (Tab Redundanz) läuft das VPN nach einem Ausfall am zweiten Server weiter: Leiten Sie UDP 443 und den TCP-Port im Router auf die gemeinsame Adresse. Die Telefone müssen ihre Telefondatei danach einmal neu laden.
+Mit einer gemeinsamen Adresse (Tab Redundanz) läuft das VPN nach einem Ausfall am zweiten Server weiter: Über einen Proxy ist dafür nichts weiter einzustellen, ohne Proxy leiten Sie UDP 443 und den TCP-Port im Router auf die gemeinsame Adresse. Als TFTP-Server am Telefon gilt dann die gemeinsame Adresse. Die Telefone müssen ihre Telefondatei danach einmal neu laden.

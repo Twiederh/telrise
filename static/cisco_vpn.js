@@ -19,8 +19,9 @@
       <form id="f-vpn"><div class="row">
         <div><label>Adresse aus dem Internet</label><input name="adresse" required maxlength="200" value="${esc(V.adresse || V.vorschlag)}"></div>
         <div><label>Port (TCP)</label><input name="port" type="number" min="1024" max="39999" required value="${esc(V.port)}"></div></div>
-        <div class="hint">Am Router diesen TCP-Port und UDP 443 (Sprache) auf diesen Server weiterleiten, nicht auf einen Proxy. Ändern sich Adresse oder Port, müssen die Telefone
-          einmal im eigenen Netz neu starten.</div>
+        ${V.proxys.length ? `<div class="hint">Über den Proxy: Der Name darf auf den Proxy zeigen, er reicht das VPN durch den Tunnel an den aktiven Server weiter. In seiner Firewall müssen dieser TCP-Port und UDP 443 (Sprache) offen sein, bei mehreren Proxys an jedem. Eine Portweiterleitung zu diesem Server ist dann nicht nötig.</div>`
+          : `<div class="hint">Am Router diesen TCP-Port und UDP 443 (Sprache) auf diesen Server weiterleiten.</div>`}
+        <div class="hint">Ändern sich Adresse oder Port, müssen die Telefone einmal im eigenen Netz neu starten.</div>
         <div class="actions"><button class="primary" type="submit">Speichern</button></div><div class="msg"></div></form></div>
       ${V.adresse ? `<table><thead><tr><th>Telefon</th><th>Typ</th><th>Nummer</th><th>VPN</th><th></th></tr></thead><tbody>
       ${V.telefone.map(t => `<tr><td class="mono">${esc(t.name)}</td><td>Cisco ${esc(t.typ)}</td><td class="mono">${esc(t.nummer)}</td>

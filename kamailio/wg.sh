@@ -152,6 +152,10 @@ anlegen() {   # $1 = eigene Adresse mit /24
 # Standort zu Standort, keiner in Docker-Netze; Kamailio und rtpengine laufen im Host-Netz). Aus telrise-wg nur Antworten,
 # Ping, SIP (TCP 5060) und RTP (UDP RTP_PORTS) annehmen. Rand: außen UDP 51820 ausdrücklich erlauben (die Zentrale
 # verbindet sich dorthin; die Richtlinie ist accept, die Regel hält das fest, falls jemand sie verschärft).
+vpn_port() {
+  [ "$ROLLE" = zentrale ] || return 0
+  grep -Ex '[1-9][0-9]{3,4}' "$WG_DATA/vpn-port" 2>/dev/null | head -n 1 || true
+}
 filter() {
   web_vor=""; web_fw=""; web_ein=""; aussen=""
   if [ "$ROLLE" = rand ]; then
@@ -175,6 +179,11 @@ filter() {
     web_fw=$web_ct
     web_ein=$web_ct
   fi
+  # VPN der Cisco-Telefone über den Proxy (rand_vpn.py → ocserv): Port schreibt telrise, leer = aus
+  VPN_PORT=$(vpn_port)
+  [ -n "$VPN_PORT" ] && web_ein="$web_ein
+    ip daddr $WG_NETZ.1 tcp dport $VPN_PORT accept
+    ip daddr $WG_NETZ.1 udp dport 443 accept"
   nft -f - <<EOF
 table inet telrise-wg
 delete table inet telrise-wg
@@ -280,6 +289,7 @@ if [ "$ROLLE" = zentrale ]; then
       log "Peers nicht übernommen (peers.conf fehlerhaft?)"
     fi
     status_schreiben || log "status.json nicht geschrieben"
+    if [ "$(vpn_port)" != "$VPN_PORT" ]; then filter && log "VPN der Cisco-Telefone über den Proxy: ${VPN_PORT:-aus}"; fi
     # Geänderte Peers sofort: Beim Umschalten zwischen zwei Servern zählt jede Sekunde
     n=0
     while [ "$n" -lt "$TAKT" ] && [ "$(cat "$WG_DATA/peers.conf" 2>/dev/null || true)" = "$peers" ]; do

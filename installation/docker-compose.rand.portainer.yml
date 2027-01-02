@@ -13,6 +13,8 @@
 #   TRAEFIK_NETZ (proxy), TRAEFIK_HTTP (http), TRAEFIK_HTTPS (https), TRAEFIK_RESOLVER (letsencrypt)
 #
 # Firewall des Servers: UDP 51820 (nur von der Zentrale), UDP/TCP 5060, TCP 5061, UDP 40000-40199; 80/443 hat Traefik;
+# TCP 4433 und UDP 443 nur für das VPN der Cisco-Telefone (Zentrale, Tab „Cisco-Telefone“); UDP 443 darf dann nicht
+# Traefik belegen (HTTP/3).
 # TCP 5269 nur für den Chat mit fremden XMPP-Servern (Zentrale, Tab „XMPP“).
 # Aktualisieren: macht der Dienst update von selbst (Version der Zentrale; Schalter dort im Tab „Proxy“). Er benutzt die
 # Stack-Datei der neuen Version aus dem Repository und die Variablen dieses Stacks; eigene Änderungen an der Datei gehen
@@ -184,6 +186,26 @@ services:
       - wg:/data/wg:ro
       - weg:/weg
       - zeuge:/data/zeuge
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  vpn:
+    # VPN der Cisco-Telefone über den Proxy (rand_vpn.py): TCP 4433 (einstellbar) und UDP 443 durch den Tunnel zum aktiven
+    # Server. Lauscht nur, solange das VPN in der Zentrale eingerichtet ist (Tab Cisco-Telefone).
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-vpn
+    entrypoint: ["python3", "-u", "/usr/local/bin/rand_vpn.py"]
+    network_mode: host
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - wg:/data/wg:ro
     depends_on: [wg]
     labels:
       com.centurylinklabs.watchtower.enable: "false"

@@ -62,7 +62,8 @@ def ablegen(name: str, text: str, modus: int = 0o600) -> None:
 
 def konfig(v: dict) -> str:
     """ocserv.conf: wie usecallmanager.nz/vpn-connection.html für die 88xx, ohne TLS 1.3.
-    UDP ist immer 443: Mit cisco-svc-client-compat nimmt ocserv nichts anderes an, so erwarten es die Telefone. Traefik belegt nur TCP 443."""
+    Über den Proxy haben alle Telefone dessen Tunneladresse, eine Sperre je Adresse träfe alle: dann aus (Kennwörter: 12 zufällige
+    Ziffern), rand_vpn.py bremst je Absender. UDP ist immer 443: Mit cisco-svc-client-compat nimmt ocserv nichts anderes an, so erwarten es die Telefone. Traefik belegt nur TCP 443."""
     # Gemeinsame Adresse zweier Server: Telefone nennen sie als Server (nftables leitet sie zu HOST_IP, adresse_tragen.py)
     a = str(v.get("adresse") or "")
     adresse = f"route = {ipaddress.IPv4Address(a)}/255.255.255.255\n" if a else ""
@@ -90,7 +91,7 @@ mtu = 1290
 tls-priorities = "NORMAL:%SERVER_PRECEDENCE:%COMPAT:-VERS-ALL:+VERS-TLS1.2:+VERS-DTLS1.2:+VERS-DTLS1.0"
 auth-timeout = 240
 min-reauth-time = 30
-max-ban-score = 80
+max-ban-score = {0 if v.get('proxy') else 80}
 ban-reset-time = 1200
 cookie-timeout = 300
 deny-roaming = false
@@ -213,7 +214,7 @@ def main() -> None:
                 benutzer_setzen(benutzer, neu)
                 benutzer = neu
                 log(f"{len(neu)} Telefon(e) freigeschaltet")
-            kern = {k: v.get(k) for k in ("port", "netz", "cert", "key", "adresse")}
+            kern = {k: v.get(k) for k in ("port", "netz", "cert", "key", "adresse", "proxy")}
             if kern != fest or prozess is None or prozess.poll() is not None:
                 if prozess and prozess.poll() is None:
                     prozess.terminate()

@@ -1218,6 +1218,8 @@ def register(app, an) -> None:
                 rand_wie_haupt(aus["rand"], haupt_name(datadir))
         if isinstance(aus.get("rand"), dict) and (x := app.config.get("XMPP")) and x.an():
             aus["rand"]["xmpp"] = {"an": True, "domains": x.domains()}
+        if isinstance(aus.get("rand"), dict) and (v := app.config.get("CISCO_VPN_RAND")) and (v := v()):
+            aus["rand"]["vpn"] = v
         # falsche App-Schlüssel sieht nur telrise, sperren muss fail2ban am Rand
         if isinstance(aus.get("rand"), dict) and (fehl := app.extensions.get("fehlversuche")):
             aus["rand"]["fehlversuche"] = fehl.fuer_rand()

@@ -12,9 +12,12 @@ Other phones cannot do this. Use the site proxy for them and for sites with seve
 ## Setup
 
 1. In the **Modules** tab, switch on “VPN for Cisco phones”.
-2. On the router, forward **TCP 4433** and **UDP 443** to the Telrise server, not to a proxy. Voice runs over UDP. The TCP port can be
-   changed, UDP 443 cannot.
-3. In the **Cisco phones** tab, card “VPN for phones”, enter the address at which the server can be reached from the internet.
+2. Make **TCP 4433** and **UDP 443** reachable. Voice runs over UDP. The TCP port can be changed, UDP 443 cannot.
+   - **With a proxy:** open both ports in the proxy's firewall, on every proxy if there are several. If a proxy sits behind a router,
+     forward them there to the proxy. It passes the VPN through the tunnel to the active Telrise server, which itself does not have
+     to be reachable from the internet. Decryption only happens there.
+   - **Without a proxy:** forward both ports in the router to the Telrise server.
+3. In the **Cisco phones** tab, card “VPN for phones”, enter the name that points to the proxy or the router from the internet.
 
 ## Taking a phone home
 
@@ -32,8 +35,9 @@ If the phone reaches the Telrise server directly, the VPN stays off. Nothing nee
 - If the address or port changes, the phones have to return to your own network once.
 - The home network must not use the same address range as the office network.
 - Lost phone: switch off the VPN in the card, it is disconnected immediately. It is best to change the device password as well.
-- With two servers, the phone only knows the main server. If that fails, the phone cannot be reached.
+- With two servers and no shared address, the phone only knows the main server. If that fails, the phone cannot be reached.
+- If the proxy already runs a Traefik with HTTP/3, it occupies UDP 443. Switch off HTTP/3 there, otherwise voice runs over TCP.
 
 ## Two servers
 
-With a shared address (Redundancy tab) the VPN carries on at the second server after a failure: forward UDP 443 and the TCP port in the router to the shared address. The phones then have to reload their configuration file once.
+With a shared address (Redundancy tab) the VPN carries on at the second server after a failure: with a proxy nothing else has to be set up; without one, forward UDP 443 and the TCP port in the router to the shared address. The TFTP server on the phone is then the shared address. The phones then have to reload their configuration file once.

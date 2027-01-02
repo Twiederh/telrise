@@ -1,5 +1,5 @@
 {
- "stand": "5e2bda68",
+ "stand": "b3c64818",
  "einreichungen": [
   {
    "app": {
@@ -1300,6 +1300,10 @@
   {
    "de": "Neu: Gemeinsame Adresse für zwei Server. Im Tab „Redundanz“ trägt man eine dritte, freie IP-Adresse ein, die immer der aktive Server übernimmt. Browser, Türklingel, Windows-App, das VPN der Cisco-Telefone und Portweiterleitungen erreichen darüber nach einem Ausfall den zweiten Server. Ab Werk aus.",
    "en": "New: shared address for two servers. In the “Redundancy” tab you enter a third, free IP address that the active server always takes over. Browsers, door stations, the Windows app, the VPN of the Cisco phones and port forwardings use it to reach the second server after a failure. Off by default."
+  },
+  {
+   "de": "Neu: Das VPN der Cisco-Telefone geht auch über den Proxy. Er nimmt TCP 4433 und UDP 443 an und reicht beides durch seinen Tunnel an den aktiven Server weiter, am Anschluss der Anlage ist keine Portweiterleitung mehr nötig. In der Firewall des Proxys müssen beide Ports offen sein.",
+   "en": "New: the VPN of the Cisco phones also works through the proxy. It accepts TCP 4433 and UDP 443 and passes both through its tunnel to the active server, so no port forwarding is needed at the phone system's own internet connection. Both ports must be open in the proxy's firewall."
   }
  ]
 }

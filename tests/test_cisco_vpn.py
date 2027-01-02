@@ -66,6 +66,20 @@ assert g.findtext("addresses/url1") == "https://vpn.example.com:4433/svc"
 assert base64.b64decode(g.findtext("credentials/certHash1")) == hashlib.sha1(ssl.PEM_cert_to_DER_cert(v["cert"])).digest()
 assert x.findtext(".//processNodeName") == "192.168.10.110" and z["kennwort"] not in datei.read_text()
 
+# Über den Rand-Proxy: Port im Abruf und für den Filter am Tunnel, keine Sperre je Adresse im Gateway
+assert app.config["CISCO_VPN_RAND"]() == {"port": 4433} and ok("GET", "/api/cisco/vpn")["proxys"] == [] and json.loads(VPN.read_text())["proxy"] is False
+(Path(d) / "push/wg").mkdir(parents=True, exist_ok=True)
+con = db.anlage()
+con.execute("INSERT INTO standort (name, art, proxy, proxy_adresse) VALUES ('Extern', 'rand', 1, 'proxy.example.com')")
+con.commit()
+assert ok("PUT", "/api/cisco/vpn", json={"adresse": "vpn.example.com", "port": 4433})["proxys"] == ["Extern"]
+assert json.loads(VPN.read_text())["proxy"] is True and (Path(d) / "push/wg/vpn-port").read_text() == "4433\n"
+merk = db.get("module", {})
+db.put("module", {**merk, "container_an": []})
+if "cisco-vpn" in __import__("modul").aus(db):
+    assert app.config["CISCO_VPN_RAND"]() == {}
+db.put("module", merk)
+
 # Gemeinsame Adresse zweier Server: Das Telefon nennt sie als Server, der Dienst bekommt sie für den Weg im Tunnel
 db.put("gemeinsame-adresse", {"ip": "192.168.10.50"})
 ok("PUT", "/api/cisco/vpn", json={"adresse": "vpn.example.com", "port": 4433})              # sonst der Abgleich alle 60 s

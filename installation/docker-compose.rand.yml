@@ -8,6 +8,7 @@
 #   traefik    :443 /client/v1/ und :80 /.well-known/acme-challenge/ → telrise der Zentrale durch den Tunnel
 #   relay      Push im Notbetrieb (RELAY_ROLLE=rand, nur 127.0.0.1; Zugang und Geräteschlüssel aus ./wg/rand/)
 #   update     hält den Proxy auf der Version der Zentrale (docker.sock)
+#   vpn        VPN der Cisco-Telefone (TCP 4433, UDP 443, nur wenn in der Zentrale eingerichtet)
 #   xmpp       Chat mit fremden XMPP-Servern (TCP 5269, nur wenn in der Zentrale eingeschaltet)
 # Die Kopplung (standort.json) und die Daten des Rands (HA1, Leitungen, Zertifikat; alles 0600) liegen im Ordner ./wg
 # (install.sh --rand legt ihn an). Keine Klartext-Kennwörter der Geräte auf dem Rand, nur HA1.
@@ -115,6 +116,26 @@ services:
     volumes:
       - ./wg:/data/wg:ro
       - zeuge:/data/zeuge
+    depends_on: [wg]
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+  vpn:
+    # VPN der Cisco-Telefone über den Proxy (rand_vpn.py): TCP 4433 (einstellbar) und UDP 443 durch den Tunnel zum aktiven
+    # Server. Lauscht nur, solange das VPN in der Zentrale eingerichtet ist (Tab Cisco-Telefone).
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-rand-vpn
+    entrypoint: ["python3", "-u", "/usr/local/bin/rand_vpn.py"]
+    network_mode: host
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      WG_DATA: /data/wg
+      TZ: Europe/Berlin
+    volumes:
+      - ./wg:/data/wg:ro
     depends_on: [wg]
     labels:
       com.centurylinklabs.watchtower.enable: "false"
