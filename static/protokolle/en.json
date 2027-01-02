@@ -1,4 +1,6 @@
 {
+"Support-Tickets: Nachricht zu #{0} geschickt ({1} Anhänge)": "Support tickets: message for #{0} sent ({1} attachments)",
+"Support-Tickets: {0} nicht erreichbar ({1})": "Support tickets: {0} not reachable ({1})",
 "Support: {0} nicht erreichbar ({1})": "Support: {0} not reachable ({1})",
 "Support: Zugang geöffnet": "Support: access opened",
 "Support: Zugang beendet ({0})": "Support: access ended ({0})",

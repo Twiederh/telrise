@@ -23,6 +23,21 @@ EN = {
     "Dieses Konto gehört nicht zur erlaubten Gruppe.": "This account is not in the permitted group.",
     "Die Anlage antwortet nicht durch den Tunnel.": "The phone system does not answer through the tunnel.",
     "Der Server antwortet nicht.": "The server does not answer.",
+    "Support-Zugang": "Support access", "Tickets": "Tickets", "Kunden": "Customers", "Offene": "Open", "Alle": "All",
+    "Keine Tickets.": "No tickets.", "Noch keine Kunden.": "No customers yet.", "neu": "new", "Zurück": "Back",
+    "offen": "open", "wartet auf Kunden": "waiting for customer", "erledigt": "done",
+    "Frage": "Question", "Fehler": "Problem", "Wunsch": "Request", "Antwort": "Reply", "Senden": "Send", "Wird gesendet …": "Sending …",
+    "Danach:": "Then:", "Anhänge": "Attachments", "Ticket löschen": "Delete ticket", "Ticket samt Anhängen endgültig löschen?": "Permanently delete the ticket and its attachments?",
+    "wartet auf Freigabe": "waiting for approval", "freigegeben": "approved", "gesperrt": "blocked", "Freigeben": "Approve", "Sperren": "Block",
+    "Löschen": "Delete", "Kunden samt allen Tickets endgültig löschen?": "Permanently delete the customer and all of their tickets?",
+    "zuletzt gemeldet": "last seen", "Version": "Version", "Support": "Support",
+    "Ohne SMTP_HOST und MAIL_AN im Stack kommen keine Mails bei neuen Tickets.": "Without SMTP_HOST and MAIL_AN in the stack, no mails are sent for new tickets.",
+    "Anhänge erledigter Tickets löscht der Server nach 90 Tagen.": "The server deletes attachments of completed tickets after 90 days.",
+    "Bitte die Seite neu laden.": "Please reload the page.", "Dieses Ticket gibt es nicht.": "This ticket does not exist.",
+    "Diesen Kunden gibt es nicht.": "This customer does not exist.", "Diesen Anhang gibt es nicht mehr.": "This attachment no longer exists.",
+    "Bitte einen Text schreiben.": "Please write a text.", "Der Text ist zu lang.": "The text is too long.",
+    "Höchstens 10 Anhänge je Nachricht.": "At most 10 attachments per message.",
+    "Anhänge: höchstens 15 MB je Datei und 40 MB zusammen.": "Attachments: at most 15 MB per file and 40 MB in total.",
 }
 
 SEITE = r"""<!DOCTYPE html>
@@ -33,21 +48,31 @@ SEITE = r"""<!DOCTYPE html>
 @media(prefers-color-scheme:dark){:root{--bg:#14171c;--karte:#1d2128;--text:#e6e9ee;--leise:#9aa4b2;--rand:#343a44;--akzent:#7fb0ff;--auf:#10203a;--schlecht:#ff8a80;--feld:#15181d}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main,header{max-width:520px;margin:0 auto;padding:0 16px}
+main,header{max-width:860px;margin:0 auto;padding:0 16px}
 header{display:flex;gap:12px;align-items:center;padding-top:32px}h1{font-size:1.4rem;margin:0;flex:1}h2{font-size:1.1rem;margin:0 0 4px}
 section{background:var(--karte);border:1px solid var(--rand);border-radius:10px;padding:18px;margin:16px 0}
 .leise{color:var(--leise);font-size:.9rem}.schlecht{color:var(--schlecht)}
 label{display:block;font-size:.9rem;margin-bottom:4px}
-input{font:600 2rem/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.25em;text-align:center;width:100%;padding:8px;color:inherit;background:var(--feld);border:1px solid var(--rand);border-radius:6px}
+#code{font:600 2rem/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.25em;text-align:center;width:100%;padding:8px;color:inherit;background:var(--feld);border:1px solid var(--rand);border-radius:6px}
 button,a.knopf{font:inherit;border:1px solid var(--rand);background:transparent;color:var(--text);border-radius:6px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}
 .haupt{background:var(--akzent)!important;color:var(--auf)!important;border-color:var(--akzent)!important}
 button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid var(--akzent);outline-offset:2px}
 .knoepfe{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#eingabe form,#offen{max-width:520px}
+textarea,select,input[type=file]{font:inherit;color:inherit;background:var(--feld);border:1px solid var(--rand);border-radius:6px;padding:8px;max-width:100%}textarea{width:100%;min-height:120px}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--rand);margin-top:16px}nav button{border:0;border-bottom:2px solid transparent;border-radius:0}nav button.an{border-color:var(--akzent);color:var(--akzent);font-weight:600}
+table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-top:1px solid var(--rand);vertical-align:top;overflow-wrap:anywhere}tr.klick{cursor:pointer}tr.klick:hover{background:var(--bg)}
+.zahl{background:var(--schlecht);color:var(--karte);border-radius:10px;padding:0 7px;font-size:.8rem;font-weight:600;margin-left:6px}
+.marke{border:1px solid var(--rand);border-radius:10px;padding:1px 8px;font-size:.85rem;white-space:nowrap}.marke.offen{border-color:var(--akzent);color:var(--akzent)}
+.beitrag{border:1px solid var(--rand);border-radius:8px;padding:10px 12px;margin:10px 0}.beitrag.support{margin-left:32px;background:var(--bg)}.beitrag p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.bilder{display:flex;flex-wrap:wrap;gap:8px}.bilder img{max-width:220px;max-height:160px;border:1px solid var(--rand);border-radius:6px;cursor:zoom-in}.bilder img.gross{max-width:100%;max-height:none;cursor:zoom-out}
 </style></head><body>
 <header><h1 data-t>Telrise-Support</h1><span id="wer" class="leise"></span><button id="ab" hidden data-t>Abmelden</button></header>
 <main>
 <p id="meldung" class="schlecht" role="alert" hidden></p>
 <section id="anmeldung" hidden><a class="knopf haupt" href="/_support/auth/start" data-t>Mit Pocket ID anmelden</a></section>
+<nav id="reiter" hidden><button data-r="zugang" data-t>Support-Zugang</button><button data-r="tickets"><span data-t>Tickets</span><span class="zahl" id="z-t" hidden></span></button><button data-r="kunden"><span data-t>Kunden</span><span class="zahl" id="z-k" hidden></span></button></nav>
+<section id="t-liste" hidden></section><section id="t-eins" hidden></section><section id="k-liste" hidden></section>
 <section id="offen" hidden><h2 data-t>Offener Zugang</h2><p><b id="o-name"></b><br><span id="o-stand" class="leise"></span></p>
 <div class="knoepfe"><a class="knopf haupt" href="/" data-t>Zur Anlage</a><button id="ende" data-t>Zugang beenden</button></div></section>
 <section id="eingabe" hidden><p class="leise" id="hinweis" data-t>Der Kunde öffnet den Zugang in Telrise unter „Dienste und Updates“ mit dem Knopf „Support“ und nennt die angezeigte Support-ID.</p>
@@ -63,21 +88,28 @@ const FEHLER = {anbieter: "Pocket ID ist nicht erreichbar.", abgelaufen: "Die An
   gescheitert: "Die Anmeldung ist gescheitert. Bitte noch einmal versuchen.", gruppe: "Dieses Konto gehört nicht zur erlaubten Gruppe.",
   weg: "Die Anlage antwortet nicht durch den Tunnel."};
 const melde = t => { $("#meldung").textContent = T(t || ""); $("#meldung").hidden = !t; };
-async function api(pfad, daten) {
+const SEITE = "{{SEITE}}";
+async function api(pfad, daten, methode, roh) {
   let r, j;
-  try { r = await fetch("/_support/" + pfad, daten ? {method: "POST", headers: {"Content-Type": "application/json", "X-Telrise-Request": "1"}, body: JSON.stringify(daten)} : {}); j = await r.json(); }
+  const form = daten instanceof FormData, kopf = {"X-Telrise-Request": "1", "X-Telrise-Seite": SEITE};
+  if (daten && !form) kopf["Content-Type"] = "application/json";
+  try { r = await fetch("/_support/" + pfad, {method: methode || (daten ? "POST" : "GET"), headers: kopf, body: daten && (form ? daten : JSON.stringify(daten))});
+    if (roh && r.ok) return await r.blob(); j = await r.json(); }
   catch { throw new Error("Der Server antwortet nicht."); }
   if (r.status === 401) { zeige(null); throw new Error(""); }
+  if (j.neu_laden) { location.reload(); throw new Error(""); }
   if (!r.ok) throw new Error(j.fehler || "Der Server antwortet nicht.");
   return j;
 }
+let angemeldet = false, reiter = "zugang", L = null, offenNur = true;
 function zeige(s) {
-  $("#anmeldung").hidden = !!s; $("#eingabe").hidden = $("#ab").hidden = !s; $("#wer").textContent = s ? s.name : "";
-  const z = s && s.zugang; $("#offen").hidden = !z;
+  angemeldet = !!s; $("#anmeldung").hidden = !!s; $("#ab").hidden = $("#reiter").hidden = !s; $("#eingabe").hidden = !s || reiter !== "zugang";
+  if (!s) for (const x of ["#t-liste", "#t-eins", "#k-liste"]) $(x).hidden = true; $("#wer").textContent = s ? s.name : "";
+  const z = s && s.zugang; $("#offen").hidden = !z || reiter !== "zugang";
   if (z) { $("#o-name").textContent = z.name;
     $("#o-stand").textContent = `${T(z.tunnel ? "Tunnel steht" : "Tunnel steht nicht")} · ${T("Zugang endet um")} ${new Date(z.bis * 1000).toLocaleTimeString(en ? "en" : "de", {hour: "2-digit", minute: "2-digit"})}`;
     $("#hinweis").textContent = T("Eine andere Support-ID eingeben:"); }
-  else if (s) $("#code").focus();
+  else if (s && reiter === "zugang") $("#code").focus();
 }
 const laden = async () => { try { zeige(await api("stand")); } catch (e) { if (e.message) melde(e.message); } };
 $("#f").onsubmit = async ev => {
@@ -89,7 +121,79 @@ $("#ende").onclick = async ev => { ev.target.disabled = true; try { await api("e
 $("#ab").onclick = async () => { try { await api("auth/abmelden", {}); } catch {} zeige(null); };
 const f = new URLSearchParams(location.search).get("fehler"); if (location.search) history.replaceState(null, "", location.pathname);
 if (f) melde(FEHLER[f] || FEHLER.gescheitert);
-laden();
+
+// --- Tickets und Kunden. Alles vom Kunden kommt nur als Text in die Seite (el), nie als HTML ---
+const ZU = {offen: "offen", wartet: "wartet auf Kunden", erledigt: "erledigt"}, ART = {frage: "Frage", fehler: "Fehler", wunsch: "Wunsch"},
+  KZ = {neu: "wartet auf Freigabe", frei: "freigegeben", gesperrt: "gesperrt"};
+const zeit = t => new Date(t * 1000).toLocaleString(en ? "en" : "de", {dateStyle: "short", timeStyle: "short"});
+const el = (n, a, ...k) => { const e = document.createElement(n); for (const [x, w] of Object.entries(a || {})) x in e && x !== "list" ? e[x] = w : e.setAttribute(x, w); e.append(...k.filter(x => x != null)); return e; };
+const groesse = n => n > 1e6 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB";
+const tun = async (b, fn) => { b.disabled = true; melde(); try { await fn(); } catch (e) { melde(e.message); } b.disabled = false; };
+function zahlen() {
+  const t = L.tickets.filter(x => x.neu).length, k = L.kunden.filter(x => x.zustand === "neu").length;
+  $("#z-t").textContent = t; $("#z-t").hidden = !t; $("#z-k").textContent = k; $("#z-k").hidden = !k;
+}
+function malen() {
+  for (const b of document.querySelectorAll("#reiter button")) b.className = b.dataset.r === reiter ? "an" : "";
+  $("#t-liste").hidden = reiter !== "tickets"; $("#k-liste").hidden = reiter !== "kunden"; $("#t-eins").hidden = true;
+  if (!L) return;
+  const liste = L.tickets.filter(t => !offenNur || t.zustand === "offen" || t.neu);
+  $("#t-liste").replaceChildren(el("div", {className: "knoepfe"}, ...[[true, "Offene"], [false, "Alle"]].map(([w, t]) =>
+      el("button", {textContent: T(t), className: offenNur === w ? "haupt" : "", onclick: () => { offenNur = w; malen(); }}))),
+    el("table", {}, ...liste.map(t => el("tr", {className: "klick", tabIndex: 0, onclick: () => eins(t.nr), onkeydown: e => e.key === "Enter" && eins(t.nr)},
+      el("td", {textContent: "#" + t.nr}), el("td", {}, el(t.neu ? "b" : "span", {textContent: t.betreff}), t.neu ? el("span", {className: "zahl", textContent: T("neu")}) : null,
+        el("div", {className: "leise", textContent: `${t.kunde || "–"} · ${T(ART[t.art])}`})),
+      el("td", {}, el("span", {className: "marke " + t.zustand, textContent: T(ZU[t.zustand])})), el("td", {className: "leise", textContent: zeit(t.geaendert)})))),
+    liste.length ? "" : el("p", {className: "leise", textContent: T("Keine Tickets.")}),
+    L.mail ? "" : el("p", {className: "leise", textContent: T("Ohne SMTP_HOST und MAIL_AN im Stack kommen keine Mails bei neuen Tickets.")}));
+  const knopf = (k, text, fn) => el("button", {textContent: T(text), onclick: ev => tun(ev.target, async () => { await fn(); await holen(); })});
+  $("#k-liste").replaceChildren(el("table", {}, ...L.kunden.map(k => el("tr", {},
+      el("td", {}, el("b", {textContent: k.name}), el("div", {className: "leise", textContent: k.mail}),
+        el("div", {className: "leise", textContent: `${T("zuletzt gemeldet")} ${zeit(k.gesehen)}${k.version ? ` · ${T("Version")} ${k.version}` : ""}`})),
+      el("td", {}, el("span", {className: "marke" + (k.zustand === "neu" ? " offen" : ""), textContent: T(KZ[k.zustand])})),
+      el("td", {}, el("div", {className: "knoepfe"}, k.zustand !== "frei" ? knopf(k, "Freigeben", () => api("kunden/" + k.id, {zustand: "frei"})) : null,
+        k.zustand !== "gesperrt" ? knopf(k, "Sperren", () => api("kunden/" + k.id, {zustand: "gesperrt"})) : null,
+        knopf(k, "Löschen", async () => { if (confirm(T("Kunden samt allen Tickets endgültig löschen?"))) await api("kunden/" + k.id, null, "DELETE"); })))))),
+    L.kunden.length ? "" : el("p", {className: "leise", textContent: T("Noch keine Kunden.")}));
+}
+function anhang(a) {
+  const pfad = "anhang/" + a.id;
+  if (a.typ.startsWith("image/")) {
+    const b = el("img", {alt: a.name, title: a.name, onclick: () => b.classList.toggle("gross")});
+    api(pfad, null, null, true).then(x => { b.src = URL.createObjectURL(new Blob([x], {type: a.typ})); }, () => {});
+    return b;
+  }
+  return el("button", {textContent: `${a.name} (${groesse(a.groesse)})`, onclick: ev => tun(ev.target, async () => {
+    const u = URL.createObjectURL(new Blob([await api(pfad, null, null, true)], {type: "application/octet-stream"}));
+    el("a", {href: u, download: a.name}).click(); setTimeout(() => URL.revokeObjectURL(u), 60000); })});
+}
+async function eins(nr) {
+  melde();
+  let t; try { t = await api("tickets/" + nr); } catch (e) { melde(e.message); return; }
+  const text = el("textarea", {maxLength: 20000, ariaLabel: T("Antwort")}), datei = el("input", {type: "file", multiple: true, ariaLabel: T("Anhänge")}),
+    nach = el("select", {ariaLabel: T("Danach:")}, ...[["wartet", 1], ["offen", 0], ["erledigt", 0]].map(([w, s]) => el("option", {value: w, selected: !!s, textContent: T(ZU[w])}))),
+    los = el("button", {className: "haupt", textContent: T("Senden")});
+  los.onclick = () => tun(los, async () => {
+    const f = new FormData(); f.append("daten", JSON.stringify({text: text.value, zustand: nach.value}));
+    for (const d of datei.files) f.append("datei", d);
+    los.textContent = T("Wird gesendet …");
+    try { await api("tickets/" + nr, f); } finally { los.textContent = T("Senden"); }
+    await eins(nr); });
+  $("#t-eins").replaceChildren(el("div", {className: "knoepfe"}, el("button", {textContent: "← " + T("Zurück"), onclick: holen}),
+      el("button", {textContent: T("Ticket löschen"), onclick: ev => tun(ev.target, async () => { if (confirm(T("Ticket samt Anhängen endgültig löschen?"))) { await api("tickets/" + nr, null, "DELETE"); await holen(); } })})),
+    el("h2", {textContent: `#${t.nr} ${t.betreff}`}), el("p", {}, el("span", {className: "marke " + t.zustand, textContent: T(ZU[t.zustand])}),
+      el("span", {className: "leise", textContent: ` ${T(ART[t.art])} · ${t.kunde.name} · ${t.kunde.mail}`})),
+    ...t.beitraege.map(b => el("div", {className: "beitrag " + b.von}, el("div", {className: "leise", textContent:
+        `${b.name} · ${zeit(b.zeit)}${b.version ? ` · ${T("Version")} ${b.version}` : ""}`}), b.text ? el("p", {textContent: b.text}) : null,
+      b.anhaenge.length ? el("div", {className: "bilder"}, ...b.anhaenge.map(anhang)) : null)),
+    el("h2", {textContent: T("Antwort")}), text, el("div", {className: "knoepfe"}, datei), el("div", {className: "knoepfe"}, el("span", {textContent: T("Danach:")}), nach, los),
+    el("p", {className: "leise", textContent: T("Anhänge erledigter Tickets löscht der Server nach 90 Tagen.")}));
+  $("#t-liste").hidden = true; $("#t-eins").hidden = false; scrollTo(0, 0);
+}
+async function holen() { try { L = await api("tickets"); zahlen(); malen(); } catch (e) { if (e.message) melde(e.message); } }
+$("#reiter").onclick = async e => { const b = e.target.closest("[data-r]"); if (!b) return; reiter = b.dataset.r; melde(); malen(); await laden(); if (angemeldet) await holen(); };
+setInterval(() => { if (angemeldet && !document.hidden && $("#t-eins").hidden) holen(); }, 60000);
+laden().then(() => { malen(); if (angemeldet) holen(); });
 </script></body></html>
 """.replace("{{EN}}", json.dumps(EN, ensure_ascii=False).replace("<", "\\u003c"))
 

@@ -17,6 +17,8 @@ RELAY_PROXY_NETZE. Läuft als root mit NET_ADMIN im eigenen Netz des Containers,
 
 Alle Anlagen erscheinen unter derselben Adresse. Damit ein noch offener Tab der vorigen Anlage nicht in die nächste
 schreibt, trägt jede Seite die Kennung ihres Zugangs; ändernde Anfragen ohne passende Kennung lehnt der Server ab.
+
+Tickets der Kunden: tickets.py, auf derselben Seite.
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ import logging
 import os
 import re
 import secrets
+import sqlite3
 import subprocess
 import time
 from collections import deque
@@ -41,6 +44,7 @@ from yarl import URL
 
 from oberflaeche import ANMELDUNG_S, SITZUNG_S, Anmeldefehler, Einstellungen, PocketId
 from support_seite import LEISTE, SEITE
+from tickets import Post, Tickets, routen as ticket_routen
 from zentrale import aufrufer_ip
 
 log = logging.getLogger("support")
@@ -188,7 +192,7 @@ class Pid(PocketId):
         return self.e.public_url + "/_support/auth/callback"
 
 
-def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netze: list[str]) -> web.Application:
+def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netze: list[str], tk: Tickets) -> web.Application:
     pid = Pid(e)
     haupt = urlsplit(e.public_url).netloc.lower()
     sicher = e.public_url.startswith("https://")
@@ -231,7 +235,7 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
 
     # --- Anlagen (ohne Anmeldung) ---
 
-    async def anmelden(request):
+    def bremse_ip(request) -> bool:
         ip, jetzt = aufrufer_ip(request, proxy_netze), time.time()
         for k in [k for k, v in je_ip.items() if not v or v[-1] < jetzt - FENSTER_S]:
             del je_ip[k]
@@ -239,15 +243,20 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
         while zeiten and zeiten[0] < jetzt - FENSTER_S:
             zeiten.popleft()
         if len(zeiten) >= ANMELDUNGEN_JE_IP:
-            return antwort({"fehler": "Zu viele Anfragen, bitte später erneut versuchen."}, 429)
+            return False
         zeiten.append(jetzt)
+        return True
+
+    async def anmelden(request):
+        if not bremse_ip(request):
+            return antwort({"fehler": "Zu viele Anfragen, bitte später erneut versuchen."}, 429)
         try:
             z = zug.neu(await koerper(request))
         except KeyError:
             return antwort({"fehler": "Support-ID belegt."}, 409)
         except Falsch as f:
             return antwort({"fehler": str(f)}, 400)
-        log.info("Zugang %s angemeldet (%s, Version %s, von %s)", z["id"], z["name"], z["version"][:12] or "-", ip)
+        log.info("Zugang %s angemeldet (%s, Version %s, von %s)", z["id"], z["name"], z["version"][:12] or "-", aufrufer_ip(request, proxy_netze))
         return antwort({"id": z["id"], "ip": z["ip"], "server_ip": SERVER_IP, "server_pub": tunnel.pub, "endpunkt": endpunkt})
 
     async def abmelden_anlage(request):
@@ -263,11 +272,16 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
 
     # --- Seite und Anmeldung des Supporters ---
 
-    async def seite(_):
-        n = secrets.token_urlsafe(16)
-        return web.Response(text=SEITE.replace("{{NONCE}}", n), content_type="text/html", headers={
+    async def seite(request):
+        """Seitenschlüssel nur für ein geöffnetes Fenster (warum, steht in tickets.py)"""
+        n, s = secrets.token_urlsafe(16), sitzung(request)
+        kopf_ = request.headers
+        fenster = kopf_.get("Sec-Fetch-Dest") == "document" and kopf_.get("Sec-Fetch-Mode") == "navigate"
+        text = SEITE.replace("{{NONCE}}", n).replace("{{SEITE}}", s["seite"] if s and fenster else "")
+        return web.Response(text=text, content_type="text/html", headers={
+            "Cross-Origin-Opener-Policy": "same-origin",
             "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
-            "Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self'; "
+            "Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{n}'; style-src 'nonce-{n}'; connect-src 'self'; img-src blob:; "
                                        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
 
     def zur_seite(fehler: str = ""):
@@ -304,7 +318,7 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
         for k in [k for k, s in sitzungen.items() if s["bis"] <= jetzt]:
             del sitzungen[k]
         sid = secrets.token_urlsafe(32)
-        sitzungen[hashlib.sha256(sid.encode()).hexdigest()] = {**wer, "bis": jetzt + SITZUNG_S, "zugang": ""}
+        sitzungen[hashlib.sha256(sid.encode()).hexdigest()] = {**wer, "bis": jetzt + SITZUNG_S, "zugang": "", "seite": secrets.token_urlsafe(32)}
         log.info("Anmeldung: %s", wer["name"] or wer["sub"])
         r = zur_seite()
         keks(r, C_SITZUNG, sid, SITZUNG_S)
@@ -329,6 +343,14 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
                 return await fn(request, s)
             except Falsch as f:
                 return antwort({"fehler": str(f)}, 400)
+        return huelle
+
+    def nur_seite(fn):
+        @geschuetzt
+        async def huelle(request, s):
+            if not hmac.compare_digest(request.headers.get("X-Telrise-Seite", "").encode(), s["seite"].encode()):
+                return antwort({"fehler": "Bitte die Seite neu laden.", "neu_laden": True}, 403)
+            return await fn(request, s)
         return huelle
 
     async def oeffnen(request, s):
@@ -442,7 +464,8 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
                 await asyncio.sleep(30)
                 try:
                     zug.aufraeumen()
-                except OSError as f:
+                    tk.aufraeumen()
+                except (OSError, sqlite3.Error) as f:
                     log.warning("Aufräumen gescheitert: %s", f)
         aufgabe = asyncio.create_task(takt())
         yield
@@ -461,6 +484,7 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
     r.add_get("/_support/stand", stand)
     r.add_post("/_support/oeffnen", geschuetzt(oeffnen))
     r.add_post("/_support/ende", geschuetzt(ende))
+    ticket_routen(app, tk, Post(e.public_url), antwort, nur_seite, bremse_ip)
     r.add_route("*", "/_support{rest:.*}", lambda _: _nichts())
     r.add_route("*", "/{rest:.*}", weiter)
     return app
@@ -489,7 +513,7 @@ def main() -> None:
         tunnel.peer(z)
     netze = os.getenv("RELAY_PROXY_NETZE", "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8").split(",")
     log.info("Support-Server unter %s, WireGuard %s, Anmeldung über %s (Gruppe %s)", e.public_url, endpunkt, e.issuer, e.gruppe)
-    web.run_app(app_bauen(e, zug, tunnel, endpunkt, [n.strip() for n in netze if n.strip()]), host="0.0.0.0",
+    web.run_app(app_bauen(e, zug, tunnel, endpunkt, [n.strip() for n in netze if n.strip()], Tickets(ordner)), host="0.0.0.0",
                 port=int(os.getenv("SUPPORT_HTTP_PORT", "8095")), access_log=None, print=None)
 
 

@@ -155,6 +155,10 @@ at any time. It ends after 30 minutes if unused, otherwise after 4 hours at most
 needed. `support-zentrale/docker-compose.yml` sets up your own support server (address in `.env`: `SUPPORT_URL`, `aus` turns
 the feature off).
 
+In the "Support tickets" tab you write tickets to support, optionally with screenshots and service logs, and read the replies
+there. The phone system registers once for this, and support approves it. Telrise masks passwords and keys in the logs, but not
+phone numbers and names.
+
 **Running it again:** `install.sh` can be started again at any time. It repairs and completes the installation but changes
 neither secrets nor data.
 

@@ -2031,6 +2031,8 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         import support
         support.register(app, dienste.Client(agent_url, os.environ.get("AGENT_TOKEN", "").strip()),
                          lambda: os.environ.get("SIP_GW_NAME", "").strip() or os.environ.get("HOST_IP", "").strip())
+        import support_tickets
+        support_tickets.register(app, dienste.Client(agent_url, os.environ.get("AGENT_TOKEN", "").strip()), an.db, an.geheim)
     dienste.aus_umgebung(app, abgleichen, zeitplan)   # Karte „Dienste und Updates“ nur mit AGENT_URL (installation/)
     if agent_url:                           # Einstellungen der .env in der Oberfläche (umgebung.py)
         import umgebung
@@ -2061,6 +2063,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     @app.get("/static/support.js")
     def anlage_support_js():            # Karte „Support“ im Tab Dienste und Updates
         return send_file(BASE / "static" / "support.js", mimetype="text/javascript", max_age=0)
+
+    @app.get("/static/tickets.js")
+    def anlage_tickets_js():            # Tab „Support-Tickets“, erscheint nur mit Support-Server
+        return send_file(BASE / "static" / "tickets.js", mimetype="text/javascript", max_age=0)
 
     @app.get("/static/module.js")
     def anlage_module_js():             # Tab „Module“ (Karte auch im Einrichtungsassistenten)

@@ -155,6 +155,10 @@ sich jederzeit beenden. Unbenutzt endet er nach 30 Minuten, sonst nach höchsten
 und UDP 51821. Einen eigenen Support-Server richtet `support-zentrale/docker-compose.yml` ein (Adresse in der `.env`:
 `SUPPORT_URL`, `aus` schaltet die Funktion ab).
 
+Im Tab „Support-Tickets“ schreibt man dem Support Tickets, auf Wunsch mit Bildschirmfotos und Protokollen der Dienste, und liest
+dort die Antworten. Die Anlage meldet sich dafür einmal an, der Support gibt sie frei. Kennwörter und Schlüssel in den
+Protokollen macht Telrise unkenntlich, Rufnummern und Namen nicht.
+
 **Zweiter Lauf:** `install.sh` lässt sich jederzeit erneut starten. Es repariert und ergänzt, ändert aber weder
 Geheimnisse noch Daten.
 

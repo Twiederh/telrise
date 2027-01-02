@@ -1,6 +1,7 @@
 # Support-Server von Telrise (push-relay/support.py): Browser-Zugang zu entfernten Anlagen. Ein Administrator drückt in
 # seiner Anlage „Support“ (Dienste und Updates), die Anlage baut einen WireGuard-Tunnel hierher auf und zeigt eine
-# Support-ID. Wer sich hier über Pocket ID anmeldet und die Support-ID eingibt, bedient die Anlage im Browser.
+# Support-ID. Wer sich hier über Pocket ID anmeldet und die Support-ID eingibt, bedient die Anlage im Browser. Auf derselben
+# Seite stehen die Tickets, die freigegebene Anlagen aus Telrise schreiben (push-relay/tickets.py).
 #
 # Als Stack in Portainer (Web-Editor) auf einem Host mit Traefik: Netz `proxy`, Entrypoint `https`, Zertifikatsauflöser
 # `letsencrypt`. Der Server braucht eine öffentliche Adresse; von außen offen: TCP 443 (Traefik) und UDP SUPPORT_PORT.
@@ -14,6 +15,9 @@
 #                       Callback https://<SUPPORT_HOST>/_support/auth/callback
 #   OIDC_GRUPPE         nur Mitglieder dieser Gruppe kommen hinein (Standard telrise-admins)
 #   SUPPORT_PORT        UDP-Port für WireGuard (Standard 51821)
+#   SMTP_HOST           Mailserver für Hinweise auf neue Tickets und Antworten (optional), dazu SMTP_PORT (587, 465 = TLS sofort),
+#                       SMTP_USER, SMTP_PASSWORD, SMTP_FROM (Standard SMTP_USER)
+#   MAIL_AN             Adresse des Supports für diese Hinweise
 # Optional: RELAY_PROXY_NETZE (Absender, deren X-Forwarded-For gilt; Standard private Netze)
 #
 # Kein automatisches Update: IMAGE_TAG ändern und „Update the stack“. Offene Zugänge überstehen das.
@@ -41,9 +45,15 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_GRUPPE: ${OIDC_GRUPPE:-telrise-admins}
       RELAY_PROXY_NETZE: ${RELAY_PROXY_NETZE:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      MAIL_AN: ${MAIL_AN:-}
       TZ: Europe/Berlin
     volumes:
-      - daten:/support                          # Schlüssel des Servers, offene Zugänge
+      - daten:/support                          # Schlüssel des Servers, offene Zugänge, Tickets samt Anhängen
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8095/_support/health', timeout=3)"]
       interval: 30s

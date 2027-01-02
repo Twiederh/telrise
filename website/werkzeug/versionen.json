@@ -1247,6 +1247,10 @@
    "en": "New: support access. At the bottom of the “Services and updates” tab, an administrator opens encrypted remote access with “Support” and gives the six-digit support ID shown there to support. While it is open, “Remote access active” is shown at the top, where it can be ended at any time; it ends by itself after 4 hours at most."
   },
   {
+   "de": "Neu: Support-Tickets. Im Tab „Support-Tickets“ schreibt man dem Support direkt aus Telrise, mit Bildschirmfotos und Protokollen als Anhang, und liest dort die Antworten. Der Support muss die Anlage dafür einmal freigeben. Kennwörter und Schlüssel in den Protokollen macht Telrise vorher unkenntlich.",
+   "en": "New: support tickets. In the “Support tickets” tab you write to support directly from Telrise, with screenshots and logs attached, and read the replies there. Support has to approve the phone system once for this. Telrise masks passwords and keys in the logs beforehand."
+  },
+  {
    "de": "Behoben: Bei zwei Proxys verloren Gespräche nach einigen Minuten plötzlich den Ton, weil der Dienst für die Sprachübertragung immer wieder neu startete.",
    "en": "Fixed: with two proxies, calls suddenly lost their audio after a few minutes because the service that carries the audio kept restarting."
   },
