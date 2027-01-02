@@ -1,5 +1,5 @@
 {
- "stand": "3dfc3689",
+ "stand": "96358c25",
  "einreichungen": [
   {
    "app": {
@@ -1208,6 +1208,10 @@
   {
    "de": "Behoben: Bei zwei Proxys verloren Gespräche nach einigen Minuten plötzlich den Ton, weil der Dienst für die Sprachübertragung immer wieder neu startete.",
    "en": "Fixed: with two proxies, calls suddenly lost their audio after a few minutes because the service that carries the audio kept restarting."
+  },
+  {
+   "de": "Behoben: Bei zwei Servern startete die Weboberfläche des Servers in Bereitschaft etwa einmal in der Stunde neu, obwohl sich nichts geändert hatte. Gespräche waren nicht betroffen.",
+   "en": "Fixed: with two servers, the web interface of the standby server restarted about once an hour although nothing had changed. Calls were not affected."
   }
  ]
 }
