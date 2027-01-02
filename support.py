@@ -7,7 +7,10 @@ Port SUPPORT_PORT an (Hülle SupportWeg) und gelten nur mit dem Geheimnis und so
 nach 30 min, sonst nach 4 h, jederzeit per Knopf. Das entscheidet die Anlage selbst, nicht der Support-Server.
 
 Der Support hat die Rechte eines Administrators, außer: Kommandozeile des Servers öffnen und Plugins hochladen (gehen nur aus
-dem eigenen Netz) sowie einen Support-Zugang öffnen. Seine Änderungen stehen mit Namen im Protokoll von web."""
+dem eigenen Netz) sowie einen Support-Zugang öffnen. Seine Änderungen stehen mit Namen im Protokoll von web.
+
+Schaltet er auf dem Support-Server seinen KI-Assistenten frei, liest der über /mcp mit (mcp_web.py, auth.SUPPORT_KI): nur lesend,
+ohne Aufnahmen, Voicemails, Faxe und Chats, Geheimes geschwärzt. Der Banner zeigt es, jeder Aufruf steht im Protokoll von web."""
 from __future__ import annotations
 
 import base64
@@ -151,7 +154,7 @@ class Support:
         if self.s and not self.offen():
             self.beenden("Zeit abgelaufen")
 
-    def anfrage(self, geheim: str, name: str, methode: str, pfad: str) -> bool:
+    def anfrage(self, geheim: str, name: str, methode: str, pfad: str, ki: bool = False) -> bool:
         """Anfrage aus dem Tunnel: gilt das Geheimnis?"""
         s = self.s
         if not self.offen() or not hmac.compare_digest(str(s["geheim"]).encode(), geheim.encode("utf-8", "replace")):
@@ -162,7 +165,12 @@ class Support:
                 if self.s is s:
                     self._merken({**s, "benutzt": True, "wer": name})
             print(f"Support: {name} ist verbunden", flush=True)
-        if methode not in ("GET", "HEAD", "OPTIONS"):
+        if ki:                              # was er liest, protokolliert mcp_web.py
+            if not s.get("ki"):
+                with self.lock:
+                    if self.s.get("id") == s["id"]:
+                        self._merken({**self.s, "ki": True})
+        elif methode not in ("GET", "HEAD", "OPTIONS"):
             print(f"Support: {name}: {methode} {pfad}", flush=True)
         return True
 
@@ -179,7 +187,7 @@ class Support:
         frisch = self.uhr() - float(t.get("zeit") or 0) < 30
         return {**aus, "code": s["code"], "seit": s["seit"], "bis": s["bis"] if s.get("benutzt") else s["seit"] + UNBENUTZT_S,
                 "tunnel": bool(frisch and self.uhr() - float(t.get("handshake") or 0) < 180), "fehler": str(t.get("fehler") or ""),
-                "server": adresse().split("//")[-1], "endpunkt": s["endpunkt"], "wer": s.get("wer", ""),
+                "server": adresse().split("//")[-1], "endpunkt": s["endpunkt"], "wer": s.get("wer", ""), "ki": bool(s.get("ki")),
                 "verbunden": self.uhr() - self.zuletzt < 60}
 
 
@@ -193,19 +201,23 @@ class SupportWeg:
 
     def __call__(self, environ, start_response):
         environ.pop(auth.SUPPORT, None)
+        environ.pop(auth.SUPPORT_KI, None)
         if str(environ.get("SERVER_PORT", "")) != self.port:
             return self.app(environ, start_response)
         pfad = environ.get("PATH_INFO", "")
         name = re.sub(r"[^\w .,-]", "", unquote(environ.pop("HTTP_X_TELRISE_SUPPORT_NAME", "")))[:80] or "Support"
         geheim = environ.pop("HTTP_X_TELRISE_SUPPORT", "")
-        if environ.get("SCRIPT_NAME") or pfad.startswith(NICHT) \
-                or not self.support.anfrage(geheim, name, environ.get("REQUEST_METHOD", ""), pfad):
+        ki = environ.pop("HTTP_X_TELRISE_SUPPORT_KI", "") == "1" and pfad == "/mcp"
+        if environ.get("SCRIPT_NAME") or pfad.startswith(NICHT) and not ki \
+                or not self.support.anfrage(geheim, name, environ.get("REQUEST_METHOD", ""), pfad, ki):
             start_response("404 Not Found", [("Content-Type", "text/plain")])
             return [b"404"]
         for k in [k for k in environ if k.startswith("HTTP_X_FORWARDED_") or k in ("HTTP_FORWARDED", "HTTP_AUTHORIZATION")]:
             del environ[k]
         host, web = os.environ.get("HOST_IP", "").strip(), os.environ.get("WEB_PORT", "").strip() or "8080"
         environ.update({auth.SUPPORT: name, "SERVER_PORT": web})
+        if ki:
+            environ[auth.SUPPORT_KI] = "1"
         if host:
             environ.update({"REMOTE_ADDR": host, "HTTP_HOST": f"{host}:{web}"})
         return self.app(environ, start_response)

@@ -18,7 +18,7 @@
     banner.style.display = banner.hidden ? "none" : "flex";
     if (banner.hidden) return;
     banner.innerHTML = `<b>Fernzugang aktiv</b><span>${S.wer ? `<span translate="no">${esc(S.wer)}</span>` : "Warten auf den Support"}</span>
-      <span>bis ${esc(uhr(S.bis))}</span><button type="button" class="small" data-s="zu" ${arbeitet ? "disabled" : ""}>Zugang beenden</button>`;
+      ${S.ki ? "<span>KI-Assistent liest mit</span>" : ""}<span>bis ${esc(uhr(S.bis))}</span><button type="button" class="small" data-s="zu" ${arbeitet ? "disabled" : ""}>Zugang beenden</button>`;
   }
 
   function render() {
@@ -28,7 +28,7 @@
     const dis = arbeitet ? "disabled" : "";
     karte.innerHTML = `<h2>Support</h2><div class="body">
       ${meldung ? `<div class="msg bad">${esc(meldung)}</div>` : ""}
-      ${!S.offen ? `<div class="hint">Öffnet dem Telrise-Support einen Zugang zu dieser Weboberfläche. Er kann dann alles sehen und ändern wie ein Administrator, auch Zugangsdaten, Voicemails und Aufnahmen. Ohne den Knopf kommt niemand herein.</div>
+      ${!S.offen ? `<div class="hint">Öffnet dem Telrise-Support einen Zugang zu dieser Weboberfläche. Er kann dann alles sehen und ändern wie ein Administrator, auch Zugangsdaten, Voicemails und Aufnahmen. Lässt er einen KI-Assistenten mitlesen, steht das oben im Hinweis „Fernzugang aktiv“. Ohne den Knopf kommt niemand herein.</div>
         <button type="button" class="primary nur-admin" data-s="auf" ${dis}>${arbeitet ? "Verbindet …" : "Support"}</button>
         <div class="hint nur-verwalter">Den Zugang öffnen nur Administratoren.</div>`
       : `<div class="hint">Diese Support-ID dem Support nennen:</div>

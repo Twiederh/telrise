@@ -171,6 +171,8 @@ UEBER_RAND = "cme.ueber_rand"
 MCP = "telrise.mcp"
 # Anfrage des Supports durch den Tunnel (support.SupportWeg setzt es nach Prüfung des Geheimnisses): Name des Supporters
 SUPPORT = "telrise.support"
+# … und zwar sein KI-Assistent über den MCP-Server des Support-Servers: nur /mcp, nur lesend (mcp_web.py)
+SUPPORT_KI = "telrise.support_ki"
 
 
 # Die Oberfläche hat Skripte und Handler in den Seiten (index.html, anlage.html, login.html, onclick in anlage.js und

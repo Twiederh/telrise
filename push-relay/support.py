@@ -44,7 +44,7 @@ from yarl import URL
 
 from oberflaeche import ANMELDUNG_S, SITZUNG_S, Anmeldefehler, Einstellungen, PocketId
 from support_seite import LEISTE, SEITE
-from tickets import Post, Tickets, routen as ticket_routen
+from tickets import Post, TicketFehler, Tickets, routen as ticket_routen
 from tickets_mcp import Mcp, routen as mcp_routen
 from zentrale import aufrufer_ip
 
@@ -121,7 +121,7 @@ class Zugaenge:
         belegt = {z["ip"] for z in self.liste.values()}
         while (ip := str(NETZ[secrets.randbelow(NETZ.num_addresses - 300) + 257])) in belegt:
             pass
-        z = {"id": secrets.token_hex(8), "code": code, "pub": pub, "geheim": geheim, "ip": ip, "seit": self.uhr(), "konto": "",
+        z = {"id": secrets.token_hex(8), "code": code, "pub": pub, "geheim": geheim, "ip": ip, "seit": self.uhr(), "konto": "", "ki": False,
              "name": re.sub(r"[^\w .,:()-]", "", str(d.get("name") or ""))[:80] or "Telrise",
              "version": re.sub(r"[^\w.-]", "", str(d.get("version") or ""))[:40]}
         self._peer(z)
@@ -142,10 +142,14 @@ class Zugaenge:
             raise Falsch("Diese Support-ID gibt es nicht, oder sie ist abgelaufen.")
         return z
 
-    def binden(self, z: dict, konto: str) -> None:
+    def binden(self, z: dict, konto: str, wer: str = "") -> None:
         if z["konto"] != konto:
-            z["konto"] = konto
+            z["konto"], z["wer"] = konto, wer[:80]
             self._schreiben()
+
+    def ki_setzen(self, z: dict, an: bool) -> None:
+        z["ki"] = an
+        self._schreiben()
 
     def beenden(self, id_: str) -> None:
         if z := self.liste.pop(id_, None):
@@ -330,7 +334,7 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
         if not s:
             return antwort({"fehler": "Bitte anmelden."}, 401)
         z = zugang(s)
-        return antwort({"name": s["name"], "zugang": {"name": z["name"], "bis": z["seit"] + DAUER_S,
+        return antwort({"name": s["name"], "zugang": {"name": z["name"], "bis": z["seit"] + DAUER_S, "ki": bool(z.get("ki")),
                                                        "tunnel": await asyncio.to_thread(tunnel.steht, z)} if z else None})
 
     def geschuetzt(fn):
@@ -364,12 +368,42 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
             raise Falsch("Die Support-ID stimmt, aber der Tunnel der Anlage steht noch nicht. Bitte gleich noch einmal versuchen. "
                          "Bleibt es dabei, sperrt dort vermutlich eine Firewall UDP nach außen.") from None
-        zug.binden(z, s["sub"])
+        zug.binden(z, s["sub"], s["name"])
         s["zugang"] = z["id"]
         log.info("Zugang %s (%s) geöffnet von %s", z["id"], z["name"], s["name"] or s["sub"])
         r = antwort({"ok": True})
         r.headers["Clear-Site-Data"] = '"cache", "storage"'        # nichts von der vorigen Anlage
         return r
+
+    async def ki(request, s):
+        """KI-Assistent darf auf dieser Anlage mitlesen (tickets_mcp.py)"""
+        z = zugang(s)
+        if not z:
+            raise Falsch("Der Support-Zugang ist beendet.")
+        zug.ki_setzen(z, (await koerper(request)).get("an") is True)
+        log.info("Zugang %s: KI-Assistent %s von %s", z["id"], "freigeschaltet" if z["ki"] else "gesperrt", s["name"] or s["sub"])
+        return antwort({"ok": True})
+
+    def ki_anlagen() -> list[dict]:
+        return [{**z, "bis": time.strftime("%H:%M", time.localtime(z["seit"] + DAUER_S))} for z in zug.liste.values()
+                if z.get("ki") and z["konto"] and zug.gilt(z)]
+
+    async def ki_rufen(z: dict, werkzeug: str, angaben: dict) -> dict:
+        log.info("MCP: %s auf Anlage %s (%s)", werkzeug, z["id"], z["name"])
+        kopf_ = {"X-Telrise-Support": z["geheim"], "X-Telrise-Support-KI": "1", "X-Telrise-Support-Name": quote(z.get("wer") or "Support")}
+        try:
+            async with app["http"].post(f"http://{z['ip']}:{ZIEL_PORT}/mcp", headers=kopf_, timeout=aiohttp.ClientTimeout(total=60), json={
+                    "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": werkzeug, "arguments": angaben}}) as r:
+                roh = await r.read()                    # die Anlage kürzt selbst (MAX_ZEICHEN)
+                if r.status != 200:
+                    raise TicketFehler("Die Anlage lässt das Mitlesen nicht zu. Sie braucht dafür eine neuere Version von Telrise."
+                                       if r.status == 404 else f"Die Anlage lehnt die Anfrage ab (HTTP {r.status}).")
+                e = json.loads(roh)["result"]
+                return {"content": [{"type": "text", "text": str(c.get("text", ""))} for c in e["content"]], "isError": bool(e.get("isError"))}
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError):
+            raise TicketFehler("Die Anlage antwortet nicht durch den Tunnel.") from None
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise TicketFehler("Die Antwort der Anlage ist unbrauchbar.") from None
 
     async def ende(_, s):
         if z := zugang(s):
@@ -485,9 +519,10 @@ def app_bauen(e: Einstellungen, zug: Zugaenge, tunnel, endpunkt: str, proxy_netz
     r.add_get("/_support/stand", stand)
     r.add_post("/_support/oeffnen", geschuetzt(oeffnen))
     r.add_post("/_support/ende", geschuetzt(ende))
+    r.add_post("/_support/ki", nur_seite(ki))
     post = Post(e.public_url)
     ticket_routen(app, tk, post, antwort, nur_seite, bremse_ip)
-    mcp_routen(app, Mcp(tk, post), antwort, nur_seite)
+    mcp_routen(app, Mcp(tk, post, ki_anlagen, ki_rufen), antwort, nur_seite)
     r.add_route("*", "/_support{rest:.*}", lambda _: _nichts())
     r.add_route("*", "/{rest:.*}", weiter)
     return app

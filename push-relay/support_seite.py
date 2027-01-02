@@ -36,6 +36,9 @@ EN = {
     "Bitte die Seite neu laden.": "Please reload the page.", "Dieses Ticket gibt es nicht.": "This ticket does not exist.",
     "Diesen Kunden gibt es nicht.": "This customer does not exist.", "Diesen Anhang gibt es nicht mehr.": "This attachment no longer exists.",
     "Bitte einen Text schreiben.": "Please write a text.", "Der Text ist zu lang.": "The text is too long.",
+    "KI-Assistent darf mitlesen": "AI assistant may read along", "Der Support-Zugang ist beendet.": "Support access has ended.",
+    "Nur lesen, ohne Aufnahmen, Voicemails, Faxe und Chats. Der Kunde sieht es im Banner. Was der Assistent liest, geht an seinen Anbieter.":
+        "Read only, without recordings, voicemails, faxes and chats. The customer sees it in the banner. What the assistant reads goes to its provider.",
     "KI-Zugriff": "AI access", "nur lesen": "read only", "lesen und antworten": "read and reply", "Schlüssel anlegen": "Create key",
     "Ein KI-Assistent wie Claude liest damit alle Tickets samt Protokollen und Bildschirmfotos. Alles, was er liest, geht an seinen Anbieter, auch Namen und Rufnummern der Kunden.":
         "This lets an AI assistant such as Claude read all tickets including logs and screenshots. Everything it reads goes to its provider, including customers' names and phone numbers.",
@@ -82,7 +85,8 @@ table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-top:1px soli
 <nav id="reiter" hidden><button data-r="zugang" data-t>Support-Zugang</button><button data-r="tickets"><span data-t>Tickets</span><span class="zahl" id="z-t" hidden></span></button><button data-r="kunden"><span data-t>Kunden</span><span class="zahl" id="z-k" hidden></span></button><button data-r="ki" data-t>KI-Zugriff</button></nav>
 <section id="t-liste" hidden></section><section id="t-eins" hidden></section><section id="k-liste" hidden></section><section id="ki" hidden></section>
 <section id="offen" hidden><h2 data-t>Offener Zugang</h2><p><b id="o-name"></b><br><span id="o-stand" class="leise"></span></p>
-<div class="knoepfe"><a class="knopf haupt" href="/" data-t>Zur Anlage</a><button id="ende" data-t>Zugang beenden</button></div></section>
+<div class="knoepfe"><a class="knopf haupt" href="/" data-t>Zur Anlage</a><button id="ende" data-t>Zugang beenden</button></div>
+<p><label><input type="checkbox" id="o-ki"> <span data-t>KI-Assistent darf mitlesen</span></label><span class="leise" data-t>Nur lesen, ohne Aufnahmen, Voicemails, Faxe und Chats. Der Kunde sieht es im Banner. Was der Assistent liest, geht an seinen Anbieter.</span></p></section>
 <section id="eingabe" hidden><p class="leise" id="hinweis" data-t>Der Kunde öffnet den Zugang in Telrise unter „Dienste und Updates“ mit dem Knopf „Support“ und nennt die angezeigte Support-ID.</p>
 <form id="f"><label for="code" data-t>Support-ID (6 Ziffern)</label>
 <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" pattern="[0-9]{3} ?[0-9]{3}" required>
@@ -114,7 +118,7 @@ function zeige(s) {
   angemeldet = !!s; $("#anmeldung").hidden = !!s; $("#ab").hidden = $("#reiter").hidden = !s; $("#eingabe").hidden = !s || reiter !== "zugang";
   if (!s) for (const x of ["#t-liste", "#t-eins", "#k-liste", "#ki"]) $(x).hidden = true; $("#wer").textContent = s ? s.name : "";
   const z = s && s.zugang; $("#offen").hidden = !z || reiter !== "zugang";
-  if (z) { $("#o-name").textContent = z.name;
+  if (z) { $("#o-name").textContent = z.name; $("#o-ki").checked = z.ki;
     $("#o-stand").textContent = `${T(z.tunnel ? "Tunnel steht" : "Tunnel steht nicht")} · ${T("Zugang endet um")} ${new Date(z.bis * 1000).toLocaleTimeString(en ? "en" : "de", {hour: "2-digit", minute: "2-digit"})}`;
     $("#hinweis").textContent = T("Eine andere Support-ID eingeben:"); }
   else if (s && reiter === "zugang") $("#code").focus();
@@ -126,6 +130,7 @@ $("#f").onsubmit = async ev => {
   catch (e) { melde(e.message); b.disabled = false; b.textContent = T("Verbinden"); }
 };
 $("#ende").onclick = async ev => { ev.target.disabled = true; try { await api("ende", {}); } catch (e) { melde(e.message); } ev.target.disabled = false; laden(); };
+$("#o-ki").onchange = async ev => { try { await api("ki", {an: ev.target.checked}); } catch (e) { melde(e.message); } laden(); };
 $("#ab").onclick = async () => { try { await api("auth/abmelden", {}); } catch {} zeige(null); };
 const f = new URLSearchParams(location.search).get("fehler"); if (location.search) history.replaceState(null, "", location.pathname);
 if (f) melde(FEHLER[f] || FEHLER.gescheitert);

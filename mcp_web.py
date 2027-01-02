@@ -45,6 +45,8 @@ GESPERRT = re.compile(r"/api/(auth|plugins|tickets|zugriff|anmeldung|mcp|outlook
                       r"|anlage/standort/.*/(kopplung|proxy))(/.*)?", re.I)
 # Lesen ja, ändern nur in der Weboberfläche: Verwaltungsnetze, Mailserver, Zertifikat, Ziel der Sicherung
 NUR_LESEN = re.compile(r"/api/(umgebung|acme|dienste/wartung)(/.*)?", re.I)
+# KI-Assistent des Supports: nichts, was Gespräche, Nachrichten und Faxe der Kunden enthält
+PRIVAT = re.compile(r"/api/(voicemail|recording|protokoll|videokonferenz/(abschriften|aufnahmen)|vmapps|chat|fax)(/.*)?", re.I)
 HINWEIS = ("Telefonanlage Telrise (Asterisk und Kamailio, ohne Cisco CME). Zum Einstieg uebersicht. Für alles ohne eigenes "
            "Werkzeug api_liste, dann api_lesen bzw. api_aendern. *** steht für ein geheimes Feld: nie zurückschreiben, "
            "Feld weglassen. Notrufnummern (110, 112) nie anrufen lassen. Änderungen wirken sofort an einer echten "
@@ -112,8 +114,14 @@ def register(app: Flask, an) -> None:
     # ---------- Aufruf der eigenen Schnittstelle ----------
 
     def rufen(methode: str, pfad: str, daten=None):
-        wer = request.environ[auth.MCP]
-        bau = EnvironBuilder(path=pfad_pruefen(pfad, methode), method=methode, base_url=request.host_url,
+        wer, sauber = request.environ[auth.MCP], pfad_pruefen(pfad, methode)
+        if wer.get("support"):
+            if methode != "GET":
+                raise McpFehler("Der Support-Zugang liest nur.")
+            p = re.sub(r"^/api/dienste/partner(?=/|$)", "/api/dienste", unquote(urlsplit(sauber).path), flags=re.I)
+            if PRIVAT.fullmatch(p.rstrip("/")):
+                raise McpFehler("Aufnahmen, Voicemails, Faxe und Chats sind für den Support gesperrt.")
+        bau = EnvironBuilder(path=sauber, method=methode, base_url=request.host_url,
                              **({} if methode == "GET" else {"json": daten if daten is not None else {}}))
         umgebung = bau.get_environ()
         umgebung["REMOTE_ADDR"] = request.remote_addr or ""
@@ -255,6 +263,9 @@ def register(app: Flask, an) -> None:
                 raise McpFehler(f"Angabe fehlt: {', '.join(fehlt)}")
             e = w[0](eingabe)
             text = e if isinstance(e, str) else json.dumps(e, ensure_ascii=False, separators=(",", ":"))
+            if wer.get("support"):
+                import support_tickets              # Protokolle: wie im Anhang eines Tickets
+                text = support_tickets.schwaerzen(text)
             if len(text) > MAX_ZEICHEN:
                 text = (f"{text[:MAX_ZEICHEN]}\n… gekürzt ({len(text)} Zeichen). Mit api_lesen und feld einen Teil holen.")
             return {"content": [{"type": "text", "text": text}]}
@@ -273,18 +284,21 @@ def register(app: Flask, an) -> None:
         herkunft = request.headers.get("Origin")
         if herkunft and urlsplit(herkunft).netloc != request.host:      # fremde Webseite im Browser
             return jsonify(error="Falsche Herkunft."), 403
-        art, _, wert = request.headers.get("Authorization", "").partition(" ")
-        probe = hashlib.sha256(wert.strip().encode()).hexdigest()
-        wer = next((s for s in liste() if secrets.compare_digest(s["hash"], probe)), None) if art.lower() == "bearer" else None
-        if not wer:
-            return jsonify(error="Schlüssel fehlt oder ist ungültig."), 401
-        zuletzt[wer["id"]] = time.time()
+        if request.environ.get(auth.SUPPORT_KI):                        # durch den Support-Zugang, Geheimnis schon geprüft
+            wer = {"name": request.environ[auth.SUPPORT], "aendern": False, "support": True}
+        else:
+            art, _, wert = request.headers.get("Authorization", "").partition(" ")
+            probe = hashlib.sha256(wert.strip().encode()).hexdigest()
+            wer = next((s for s in liste() if secrets.compare_digest(s["hash"], probe)), None) if art.lower() == "bearer" else None
+            if not wer:
+                return jsonify(error="Schlüssel fehlt oder ist ungültig."), 401
+            zuletzt[wer["id"]] = time.time()
         m = request.get_json(force=True, silent=True)
         if not isinstance(m, dict) or m.get("jsonrpc") != "2.0":
             return jsonify(jsonrpc="2.0", id=None, error={"code": -32600, "message": "Ungültige Anfrage"}), 400
         if m.get("id") is None:                                         # Benachrichtigung
             return "", 202
-        request.environ[auth.MCP] = {"name": wer["name"], "aendern": bool(wer["aendern"]), "rolle": wer.get("rolle", "admin")}
+        request.environ[auth.MCP] = {"name": wer["name"], "aendern": bool(wer["aendern"]), "rolle": wer.get("rolle", "admin"), "support": wer.get("support", False)}
         p, methode = m.get("params") if isinstance(m.get("params"), dict) else {}, m.get("method")
         if methode == "initialize":
             fassung = p.get("protocolVersion")
@@ -297,6 +311,9 @@ def register(app: Flask, an) -> None:
                             "annotations": {"readOnlyHint": not aendert, "destructiveHint": n == "api_aendern", "openWorldHint": False}}
                            for n, (_, aendert, text, schema) in WERKZEUGE.items() if wer["aendern"] or not aendert]}
         elif methode == "tools/call":
+            if wer.get("support"):
+                angaben = re.sub(r"[\x00-\x1f]", " ", json.dumps(p.get("arguments") or {}, ensure_ascii=False))[:200]
+                print(f"Support: {wer['name']} (KI-Assistent) liest {str(p.get('name'))[:40]!r} {angaben}", flush=True)
             e = aufrufen(p, request.environ[auth.MCP])
         else:
             return jsonify(jsonrpc="2.0", id=m["id"], error={"code": -32601, "message": f"Unbekannt: {methode}"})

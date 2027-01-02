@@ -1,5 +1,5 @@
 {
- "stand": "5759eb8e",
+ "stand": "230febd6",
  "einreichungen": [
   {
    "app": {
@@ -1243,8 +1243,8 @@
  ],
  "seither": [
   {
-   "de": "Neu: Support-Zugang. Im Tab „Dienste und Updates“ öffnet ein Administrator ganz unten mit „Support“ einen verschlüsselten Fernzugang und nennt dem Support die angezeigte sechsstellige Support-ID. Solange er offen ist, steht oben „Fernzugang aktiv“, dort lässt er sich jederzeit beenden; spätestens nach 4 Stunden endet er von selbst.",
-   "en": "New: support access. At the bottom of the “Services and updates” tab, an administrator opens encrypted remote access with “Support” and gives the six-digit support ID shown there to support. While it is open, “Remote access active” is shown at the top, where it can be ended at any time; it ends by itself after 4 hours at most."
+   "de": "Neu: Support-Zugang. Im Tab „Dienste und Updates“ öffnet ein Administrator ganz unten mit „Support“ einen verschlüsselten Fernzugang und nennt dem Support die angezeigte sechsstellige Support-ID. Solange er offen ist, steht oben „Fernzugang aktiv“, dort lässt er sich jederzeit beenden; spätestens nach 4 Stunden endet er von selbst. Der Support kann dabei einen KI-Assistenten mitlesen lassen, ohne Zugriff auf Aufnahmen, Voicemails, Faxe und Chats; auch das steht dann oben.",
+   "en": "New: support access. At the bottom of the “Services and updates” tab, an administrator opens encrypted remote access with “Support” and gives the six-digit support ID shown there to support. While it is open, “Remote access active” is shown at the top, where it can be ended at any time; it ends by itself after 4 hours at most. Support can let an AI assistant read along, without access to recordings, voicemails, faxes and chats; this is then shown at the top as well."
   },
   {
    "de": "Neu: Support-Tickets. Im Tab „Support-Tickets“ schreibt man dem Support direkt aus Telrise, mit Bildschirmfotos und Protokollen als Anhang, und liest dort die Antworten. Der Support muss die Anlage dafür einmal freigeben. Kennwörter und Schlüssel in den Protokollen macht Telrise vorher unkenntlich.",

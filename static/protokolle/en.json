@@ -1,4 +1,5 @@
 {
+"Support: {0} (KI-Assistent) liest {1} {2}": "Support: {0} (AI assistant) reads {1} {2}",
 "Support-Tickets: Nachricht zu #{0} geschickt ({1} Anhänge)": "Support tickets: message for #{0} sent ({1} attachments)",
 "Support-Tickets: {0} nicht erreichbar ({1})": "Support tickets: {0} not reachable ({1})",
 "Support: {0} nicht erreichbar ({1})": "Support: {0} not reachable ({1})",

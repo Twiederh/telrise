@@ -157,7 +157,7 @@ async def pruefen():
             return r.json().get("result") if r.status_code == 200 else r.status_code
         werk = lambda sch, name, **a: mcp(sch, "tools/call", name=name, arguments=a)
         check(await mcp("tsup_" + "x" * 43, "tools/list") == 401 and await mcp("x", "ping") == 401, "MCP ohne gültigen Schlüssel: 401")
-        check([w["name"] for w in (await mcp(lese, "tools/list"))["tools"]] == ["tickets", "ticket", "anhang"] and len((await mcp(voll, "tools/list"))["tools"]) == 4, "MCP: Werkzeuge nach Recht")
+        check([w["name"] for w in (await mcp(lese, "tools/list"))["tools"]] == ["tickets", "ticket", "anhang", "anlagen", "anlage_lesen"] and len((await mcp(voll, "tools/list"))["tools"]) == 6, "MCP: Werkzeuge nach Recht")
         check("Kein Ton" in (await werk(lese, "tickets", zustand="alle"))["content"][0]["text"] and "Bitte neu starten" in (await werk(lese, "ticket", nr=nr))["content"][0]["text"], "MCP: Tickets lesen")
         x = (await werk(lese, "anhang", id=log["id"], suche="anruf"))["content"][0]["text"]
         check("0301234567" in x and "supergeheim" not in x and "password" not in x, "MCP: Protokoll mit Suche")
