@@ -1,5 +1,5 @@
 {
- "stand": "2cda84df",
+ "stand": "9dfbf865",
  "einreichungen": [
   {
    "app": {
@@ -1269,6 +1269,10 @@
   {
    "de": "Behoben: War das Modul „VPN für Cisco-Telefone“ eingeschaltet und fehlte auf dem Server das Gerät /dev/net/tun, scheiterten Updates und auch die Rückkehr zur vorigen Version mit einer Fehlermeldung.",
    "en": "Fixed: If the module “VPN for Cisco phones” was enabled and the server had no /dev/net/tun device, updates and the return to the previous version failed with an error message."
+  },
+  {
+   "de": "Behoben: Mit zwei Servern blieben Gigaset-Telefone nach einem Update oder Umschalten manchmal abgemeldet, weil der übernehmende Server ihre Anmeldung noch einige Sekunden ablehnte.",
+   "en": "Fixed: With two servers, Gigaset phones sometimes stayed unregistered after an update or switchover, because the server taking over kept rejecting their registration for a few seconds."
   }
  ]
 }

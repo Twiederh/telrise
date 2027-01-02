@@ -1123,7 +1123,8 @@ def holen():
                                     "HTTP_AUTHORIZATION": "Bearer " + TOKEN}, lambda s, h: kopf.append(dict(h))))
     return kopf[0], daten
 check(w.anfrage("GET", "/sicherungen")[1]["verschluesselt"] is False, "ohne Kennwort meldet der Agent „unverschlüsselt“")
-geheim_archiv = b"".join(sicherung_krypto.verschluesselt(io.BytesIO(archiv()).read, "archiv-probe-1"))
+offen_archiv = archiv()                  # einmal: gzip schreibt die Uhrzeit hinein
+geheim_archiv = b"".join(sicherung_krypto.verschluesselt(io.BytesIO(offen_archiv).read, "archiv-probe-1"))
 s1, r1 = w.anfrage("PUT", "/sicherungen/hochladen", roh=geheim_archiv)
 check(s1 != 201 and "Kennwort für Sicherungen" in r1["fehler"], "verschlüsseltes Archiv ohne Kennwort abgelehnt")
 s1, r1 = w.anfrage("PUT", "/wartung", {"sicherung": {"archiv_kennwort": "archiv-probe-1"}})
@@ -1137,7 +1138,7 @@ check(kopf.get("X-Telrise-Verschluesselt") == "1" and int(kopf["Content-Length"]
 check((w.ziel / "sicherungen" / alt).read_bytes() == roh, "örtliche Sicherung bleibt unverschlüsselt")
 vorher = sorted(p.name for p in (w.ziel / "sicherungen").iterdir())
 s1, r1 = w.anfrage("PUT", "/sicherungen/hochladen", roh=geheim_archiv)
-check(s1 == 201 and (w.ziel / "sicherungen" / r1["name"]).read_bytes() == archiv(), "verschlüsseltes Archiv hochgeladen und geöffnet")
+check(s1 == 201 and (w.ziel / "sicherungen" / r1["name"]).read_bytes() == offen_archiv, "verschlüsseltes Archiv hochgeladen und geöffnet")
 (w.ziel / "sicherungen" / r1["name"]).unlink()
 fremd_archiv = b"".join(sicherung_krypto.verschluesselt(io.BytesIO(archiv()).read, "anderes-kennwort"))
 for was, daten in (("anderes Kennwort", fremd_archiv), ("abgeschnitten", geheim_archiv[:-40])):

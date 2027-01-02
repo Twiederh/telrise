@@ -99,7 +99,7 @@ def rufen(partner, key, aktion, daten, zeitlimit, namen=None):
 
 _RUFEN = r._rufen
 r._rufen = rufen
-r.socket = SimpleNamespace(create_connection=lambda *a: (_ for _ in ()).throw(OSError()))
+r.socket = SimpleNamespace(gethostbyname=lambda n: n, create_connection=lambda *a: (_ for _ in ()).throw(OSError()))
 
 
 ZEUGE = None             # rand_zeuge.Zeuge: der Proxy ist dritte Stelle
@@ -430,6 +430,13 @@ def test_zurueckschicken_und_domains():
     assert geraete(z) == ["@z Basis", "@z Gigaset283"] and geraete(h) == []      # nur in Bereitschaft
     assert "@b" in z.r.partner_datei.read_text().splitlines() and "@b" not in h.r.partner_datei.read_text().splitlines()
     h.an_ = False
+    while not z.aktiv:
+        laufen(5)
+    assert "@" not in z.r.partner_datei.read_text()                               # schon beim Übernehmen, nicht erst im nächsten Takt
+    h.r.umschalten(False, "Test")
+    h.r.partner.update(aktiv=True, gesund=True)
+    h.r.partner_zeit, h.r.partner_fehler = r.time.time(), ""
+    assert geraete(h) == [] and "@b" in h.r.partner_datei.read_text()             # der andere kennt den Wechsel womöglich noch nicht
     laufen(120)
     assert z.aktiv and z.r.partner_datei and geraete(z) == []                     # selbst aktiv
     h.an_ = True

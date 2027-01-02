@@ -52,6 +52,7 @@ from werkzeug.test import EnvironBuilder
 import acme
 import servername
 TAKT = 5                 # s zwischen zwei Nachfragen beim Partner
+SCHICKEN_NACH = 30       # s in Bereitschaft, bevor Geräte zum anderen geschickt werden: Sein Kamailio muss den Wechsel schon kennen
 AUSFALL = 15             # s ohne gesunden aktiven Partner -> übernehmen
 AUSFALL_WEB = 90         # dasselbe, wenn nur telrise des Partners fehlt, seine Telefonie (Kamailio) aber antwortet
 STABIL = 60              # s gesund, bevor der Hauptserver die Leitungen zurücknimmt
@@ -835,6 +836,11 @@ class Redundanz:
             if vorher != aktiv:
                 print(f"Redundanz: {'aktiv' if aktiv else 'in Bereitschaft'} ({grund})", flush=True)
                 self.merken(grund=grund)
+                if aktiv:                     # sofort, nicht erst im nächsten Takt: Sonst weist Kamailio hier noch Anmeldungen ab
+                    try:
+                        self.partner_melden()
+                    except OSError as e:
+                        print(f"Redundanz: {type(e).__name__}: {e}", flush=True)
                 self.anwenden(aktiv)
                 if not aktiv:                 # Leitungen sind abgemeldet: Der andere muss die Frist nicht abwarten
                     self.zeuge_fragen("frei")
@@ -1063,14 +1069,16 @@ class Redundanz:
         """Adresse und Schlüssel des anderen Servers für Kamailio: Anrufe klingeln auch an Geräten, die nur dort
         angemeldet sind. Leer ohne Kopplung und wenn er 30 s nicht antwortet (sonst wartete jeder Anruf auf ihn).
         In Bereitschaft, solange der andere aktiv und gesund ist: "@b" (Cisco-Telefone noch nicht zurückwechseln lassen)
-        und "@z <gerät>" (dorthin zurückschicken)."""
+        und nach SCHICKEN_NACH "@z <gerät>" (dorthin zurückschicken). Ein Gigaset, das beide Server abweisen, gibt für Minuten auf."""
         text = ""
         if self.gekoppelt and self.z.get("schluessel") and time.time() - self.partner_zeit < 30:
             ip = socket.gethostbyname(self.z["partner"].split(":")[0])
             key = hashlib.sha256(b"telrise-partner-sip\0" + base64.b64decode(self.z["schluessel"])).hexdigest()
             text = f"{ip} {key}\n"
             if self.anderer_dient:
-                text += "@b\n" + "".join(f"@z {n}\n" for n in sorted(self.nur_ein_server()))
+                text += "@b\n"
+                if time.time() - (self.z.get("seit") or 0) >= SCHICKEN_NACH:
+                    text += "".join(f"@z {n}\n" for n in sorted(self.nur_ein_server()))
         datei = self.partner_datei
         if (datei.read_text() if datei.exists() else "") == text:
             return

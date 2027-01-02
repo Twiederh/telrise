@@ -878,6 +878,24 @@ stop() {
 }
 trap stop TERM INT
 
+# Der andere Server (Redundanz) jede Sekunde, nicht alle 20 s: Nach dem Übernehmen wiese Kamailio sonst noch Telefone ab, die
+# gerade vom anderen kommen (route ZURUECK). Gelesen wird nur bei geänderter Datei.
+(
+  alt=-
+  while kill -0 $KPID 2>/dev/null; do
+    neu=$(stat -c '%y %i' "$PARTNER_DATEI" 2>/dev/null || true)
+    if [ "$neu" != "$alt" ] && out=$(python3 /usr/local/bin/passwd2htable.py --partner "$PARTNER_DATEI" "$DBDIR" 2>/dev/null); then
+      if [ "$out" != "changed" ]; then
+        alt=$neu
+      elif kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload partner >/dev/null 2>&1; then
+        alt=$neu
+        echo "kamailio: anderer Server (Redundanz) aktualisiert"
+      fi
+    fi
+    sleep 1
+  done
+) &
+
 # Neue Passwörter von telrise übernehmen (alle 20 s), dann die htables neu laden
 while kill -0 $KPID 2>/dev/null; do
   sleep 20 &
@@ -903,10 +921,6 @@ while kill -0 $KPID 2>/dev/null; do
   if out=$(python3 /usr/local/bin/passwd2htable.py --leitungen "$LEITUNGEN_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload lip >/dev/null 2>&1 || true
     echo "kamailio: Adressen der Leitungen ohne Anmeldung aktualisiert"
-  fi
-  if out=$(python3 /usr/local/bin/passwd2htable.py --partner "$PARTNER_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
-    kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload partner >/dev/null 2>&1 || true
-    echo "kamailio: anderer Server (Redundanz) aktualisiert"
   fi
   if out=$(python3 /usr/local/bin/passwd2htable.py --standorte "$STANDORTE_DATEI" "$DBDIR" 2>/dev/null) && [ "$out" = "changed" ]; then
     kamcmd -s unix:/run/kamailio/kamailio_ctl htable.reload standort >/dev/null 2>&1 || true
