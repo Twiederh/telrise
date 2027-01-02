@@ -9,7 +9,8 @@ apply to the finished container images and apps. In particular, the web interfac
 module: anyone redistributing the `telrise` image must comply with the GPL-3.0 for the combined work.
 
 Die Liste nennt die direkten Abhängigkeiten, nicht jedes Paket der Linux-Distributionen; deren Lizenztexte liegen in den Images unter
-`/usr/share/doc/*/copyright`. Genaue Python-Versionen: [`requirements.lock`](requirements.lock). /
+`/usr/share/doc/*/copyright`. Genaue Python-Versionen: [`requirements.lock`](requirements.lock),
+[`push-relay/requirements.lock`](push-relay/requirements.lock). /
 The list covers direct dependencies, not every package of the Linux distributions.
 
 ## Server (Images)
@@ -38,7 +39,7 @@ The list covers direct dependencies, not every package of the Linux distribution
 | [recurring-ical-events](https://pypi.org/project/recurring-ical-events/) | LGPL-3.0-or-later |
 | [ldap3](https://pypi.org/project/ldap3/) | LGPL-3.0 |
 | [Flask](https://pypi.org/project/Flask/) | BSD-3-Clause |
-| [netmiko](https://pypi.org/project/netmiko/) | MIT |
+| [paramiko](https://pypi.org/project/paramiko/) | LGPL-2.1 |
 | [waitress](https://pypi.org/project/waitress/) | ZPL-2.1 |
 | [Authlib](https://pypi.org/project/Authlib/) | BSD-3-Clause |
 | [requests](https://pypi.org/project/requests/) | Apache-2.0 |
@@ -53,6 +54,9 @@ The list covers direct dependencies, not every package of the Linux distribution
 | [tzdata](https://pypi.org/project/tzdata/) | Apache-2.0 |
 | [smbprotocol](https://pypi.org/project/smbprotocol/) | MIT |
 | [anthropic](https://pypi.org/project/anthropic/) | Apache-2.0 |
+| [aiohttp (Push-Dienst / push service)](https://pypi.org/project/aiohttp/) | Apache-2.0 AND MIT |
+| [httpx (Push-Dienst / push service)](https://pypi.org/project/httpx/) | BSD-3-Clause |
+| [PyJWT (Push-Dienst / push service)](https://pypi.org/project/PyJWT/) | MIT |
 
 ## Softphone (iOS, Mac, Windows, Android)
 
@@ -62,8 +66,8 @@ The list covers direct dependencies, not every package of the Linux distribution
 | [Opus](https://github.com/xiph/opus) | BSD-3-Clause |
 | [OpenSSL](https://github.com/openssl/openssl) | Apache-2.0 |
 | [libg722](https://github.com/sippy/libg722) | gemeinfrei / CMU / BSD-2-Clause |
-| [AndroidX, Jetpack Compose (Android)](https://developer.android.com/jetpack) | Apache-2.0 |
 | [Mozilla-CA-Liste aus certifi / Mozilla CA certificates from certifi](https://github.com/certifi/python-certifi) | MPL-2.0 |
+| [AndroidX, Jetpack Compose (Android)](https://developer.android.com/jetpack) | Apache-2.0 |
 | [Kotlin, Kotlin Coroutines (Android)](https://kotlinlang.org) | Apache-2.0 |
 | [Firebase Cloud Messaging (Android)](https://firebase.google.com) | Apache-2.0 |
 | [Google Play services, ML Kit (Android)](https://developers.google.com/android/guides/overview) | Android SDK License, ML Kit Terms of Service |
