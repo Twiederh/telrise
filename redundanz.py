@@ -50,6 +50,7 @@ from flask import Response, jsonify, request
 from werkzeug.test import EnvironBuilder
 
 import acme
+import gemeinsame_adresse
 import servername
 TAKT = 5                 # s zwischen zwei Nachfragen beim Partner
 SCHICKEN_NACH = 30       # s in Bereitschaft, bevor Geräte zum anderen geschickt werden: Sein Kamailio muss den Wechsel schon kennen
@@ -324,6 +325,7 @@ class Redundanz:
         self.an, self.agent, self.demo = an, agent, demo
         self.datei = Path(cfgdir) / "redundanz.json"
         self.partner_datei = Path(datadir) / "partner"     # für Kamailio (partner_melden)
+        self.adresse_datei = Path(datadir) / "gemeinsam"   # ebenso (adresse_melden)
         self.dateien = Dateien(Path(cfgdir), datadir, cisco, an.geheim.datei)
         self.lock = threading.RLock()
         self.umschaltsperre = threading.RLock()
@@ -460,6 +462,7 @@ class Redundanz:
         """Domains des anderen Servers: Geräte, die nach einem Ausfall hierher wechseln, wählen <nummer>@<seine Domain>"""
         p = self.z.get("partner_info") or {}
         namen = [str(p.get(k) or "").strip().lower() for k in ("sip_domain", "gw")] if self.gekoppelt else []
+        namen.append(gemeinsame_adresse.name(self.an.db))      # gilt auf beiden als eigene
         return [n for n in dict.fromkeys(namen) if re.fullmatch(r"(?=.{4,200}$)[a-z0-9-]+(\.[a-z0-9-]+)+", n)
                 and not re.fullmatch(r"[0-9.]+", n)]
 
@@ -836,9 +839,11 @@ class Redundanz:
             if vorher != aktiv:
                 print(f"Redundanz: {'aktiv' if aktiv else 'in Bereitschaft'} ({grund})", flush=True)
                 self.merken(grund=grund)
-                if aktiv:                     # sofort, nicht erst im nächsten Takt: Sonst weist Kamailio hier noch Anmeldungen ab
+                # sofort, nicht erst im nächsten Takt: Sonst weist Kamailio hier noch Anmeldungen ab, und die gemeinsame
+                # Adresse käme später
+                for schritt in (self.partner_melden, self.adresse_melden) if aktiv else (self.adresse_melden,):
                     try:
-                        self.partner_melden()
+                        schritt()
                     except OSError as e:
                         print(f"Redundanz: {type(e).__name__}: {e}", flush=True)
                 self.anwenden(aktiv)
@@ -1090,6 +1095,10 @@ class Redundanz:
             f.write(text)
         tmp.replace(datei)
 
+    def adresse_melden(self) -> None:
+        """Gemeinsame Adresse: hier, solange dieser Server die Leitungen hat (auch entkoppelt, dann nur der frühere Hauptserver)"""
+        gemeinsame_adresse.melden(self.an.db, self.adresse_datei, bool(self.z.get("aktiv")) if self.gekoppelt else self.rolle == "haupt")
+
     def domains_melden(self) -> None:
         """Andere Domains beim Partner: Kamailio kennt sie über sip-aliases"""
         neu = self.partner_domains()
@@ -1100,7 +1109,7 @@ class Redundanz:
 
     def schleife(self) -> None:
         while True:
-            for schritt in (self.befehl_pruefen, self.takt, self.partner_melden, self.domains_melden):
+            for schritt in (self.befehl_pruefen, self.takt, self.partner_melden, self.adresse_melden, self.domains_melden):
                 try:
                     schritt()
                 except Exception as e:  # noqa: BLE001
@@ -1439,6 +1448,44 @@ def register(app, an, red: Redundanz) -> None:
         return host if an.host_ip and host.split(":")[0] == an.host_ip and ":" in host else \
             red.eigene_adresse()
 
+    def adresse_stand() -> dict:
+        a, n = gemeinsame_adresse.ip(an.db), gemeinsame_adresse.name(an.db)
+        hier = a and not red.passiv
+        return {"ip": a, "name": n, "hier": bool(hier), "stand": gemeinsame_adresse.stand() if hier else "",
+                "aenderbar": red.rolle == "haupt" and not red.passiv,
+                "dns": bool(n) and servername.zeigt_hierher(n, a), "zertifikat": bool(n) and gemeinsame_adresse.im_zertifikat(n)}
+
+    @app.put("/api/redundanz/adresse")
+    def redundanz_adresse():
+        """{"ip": freie IPv4-Adresse im Netz beider Server, leer = aus; "name": eigener Name dafür, darf leer sein}"""
+        if red.rolle != "haupt" or red.passiv:
+            raise RedundanzFehler("Die gemeinsame Adresse stellt man am Hauptserver ein, solange er aktiv ist.", 409)
+        d = request.get_json(silent=True) or {}
+        info = red.z.get("partner_info") or {}
+        if str(d.get("ip") or "").strip() and not red.gekoppelt:
+            raise RedundanzFehler("Nicht gekoppelt.", 409)
+        try:
+            neu = gemeinsame_adresse.pruefen(d, [an.host_ip, str(info.get("host") or ""), red.z.get("partner", "").split(":")[0]],
+                                             [red.eigen()["gw"], str(info.get("gw") or ""), servername.eigener(an.db)])
+        except gemeinsame_adresse.AdresseFehler as e:
+            raise RedundanzFehler(str(e), 400)
+        alt = gemeinsame_adresse.name(an.db)
+        an.db.put(gemeinsame_adresse.DOKUMENT, neu)
+        red.adresse_melden()
+        print(f"Gemeinsame Adresse: {neu.get('ip') or 'aus'}{' (' + neu['name'] + ')' if neu.get('name') else ''}", flush=True)
+        # Name ins Zertifikat; das des Zweitservers folgt von selbst (zweitserver.py)
+        a, n = app.config.get("ACME"), neu.get("name", "")
+        if a and (n or alt):
+            s = a["settings"]()
+            z = gemeinsame_adresse.zertifikat_namen(s, alt, n)
+            if z["domains"] != s.get("domains"):
+                a["save"](z)
+            if n and n in z["domains"] and z.get("email") and not gemeinsame_adresse.im_zertifikat(n):
+                a["start"](False, "ausstellen")
+        if (c := app.config.get("CISCO_DATEIEN_NEU")):      # Telefone mit VPN nennen sie als Server
+            c()
+        return jsonify(ok=True)
+
     @app.get("/api/redundanz")
     def redundanz_stand():
         p, hier = red.partner, os.environ.get("IMAGE_TAG", "").strip()
@@ -1462,6 +1509,7 @@ def register(app, an, red: Redundanz) -> None:
                        zeuge_halter=red.zeuge_stand.get("halter", ""), unbestaetigt=red.unbestaetigt, proxy=red.zeuge_adresse,
                        proxys=[{"name": z[0], "fest": not z[1]} for z in an.db.anlage().execute(      # fest: baut den Tunnel selbst zum Hauptserver auf
                            "SELECT name, proxy_adresse FROM standort WHERE proxy = 1 ORDER BY id")] if red.gekoppelt else [],
+                       adresse=adresse_stand() if red.gekoppelt or gemeinsame_adresse.ip(an.db) else None,
                        gemeinsam=(p.get("gemeinsam") if red.rolle == "haupt" else red.gemeinsam and red.gemeinsam.anzeige()) or None,
                        zert_name_fehlt=red.rolle == "haupt" and bool(red.gemeinsam) and bool(p) and not (p.get("info") or {}).get("gw")
                        and not (p.get("gemeinsam") or {}).get("zertifikat_offen")      # Name steht dort schon, es wird noch ausgestellt

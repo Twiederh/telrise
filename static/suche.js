@@ -69,7 +69,7 @@
     ["Stimme und Begrüßung der Voicemail", "vmansagen-card", "ansage anrufbeantworter sprecher ki-stimme hörprobe begrüßungstext gemini sulafat iapetus", "Voicemail-Ansagen"],
     ["Anrufer sperren (Sperrliste, Ausnahmen)", "anrufsperre-card", "blacklist whitelist blockieren belästigung spam werbung rufnummer anonym unterdrückt ausland vorwahl ki-empfang", "Anrufer sperren"],
     ["Gesperrte IP-Adressen", "sperren-card", "fail2ban ban angriff ip blockiert"],
-    ["Redundanz (zweiter Server)", "redundanz-card", "ausfall failover zweitserver umschalten koppeln", "Server"],
+    ["Redundanz (zweiter Server)", "redundanz-card", "ausfall failover zweitserver umschalten koppeln gemeinsame adresse virtuelle ip", "Server"],
     ["Telefonbuch", "phonebook-card", "adressbuch kontakte vcard import verzeichnis carddav"],
     ["Module ein- und ausschalten", "module-card", "funktion aktivieren deaktivieren abschalten", "Module"],
     ["Einrichtung prüfen", "setup-card", "status dns ports prüfung assistent", "Einrichtung"],

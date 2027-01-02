@@ -146,6 +146,7 @@
           telefoniert er weiter, nimmt aber keine Änderungen an.` : `Sehen sich beide Server nicht, sind beide aktiv: Wurde dann an beiden geändert,
           gelten die Änderungen des Hauptservers, der Stand des Zweitservers liegt als Sicherung unter Dienste und Updates.
           ${D.proxy ? "Der Proxy kann das verhindern, sobald er die aktuelle Version hat." : "Ein Proxy (Tab Proxy) verhindert das als dritte Stelle."}`}</div></div>
+      ${adresse()}
       <h3>Telefone</h3><div class="body">
         <p>DHCP-Option 150: <span class="mono">${esc(D.server.join(", "))}</span>. Die Cisco-Telefone danach einmal neu starten, dann kennen sie beide Server.</p>
         <div class="hint">Andere Tischtelefone (Gigaset u. a.) brauchen den zweiten Server als Ersatz-Server in ihren eigenen Einstellungen.</div></div>
@@ -154,20 +155,49 @@
         <div class="hint">Eigene Werte behält jeder Server bei Adresse, Port, öffentlicher Adresse und dem Namen im Zertifikat. Ein Modul, das Sie am Zweitserver selbst schalten, bleibt dort so.</div></div>`;
   }
 
+  // Gemeinsame Adresse: trägt immer der aktive Server (gemeinsame_adresse.py)
+  function adresse() {
+    const a = D.adresse;
+    if (!a) return "";
+    const aktiv = D.aktiv ? D.name : D.partner_name;
+    const stand = !a.ip ? "" : !a.hier ? `<p>${badge("ok", "beim anderen Server")} ${esc(aktiv)}</p>`
+      : a.stand === "da" ? `<p>${badge("ok", "aktiv")} ${esc(aktiv)}</p>`
+      : a.stand === "belegt" ? `<div class="msg bad">Diese Adresse benutzt schon ein anderes Gerät. Bitte eine freie eintragen.</div>`
+      : a.stand === "netz" ? `<div class="msg bad">Diese Adresse gehört nicht zum Netz dieses Servers.</div>`
+      : a.stand === "fehler" ? `<div class="msg bad">Die Adresse ließ sich nicht einrichten, Grund im Protokoll von Kamailio.</div>`
+      : `<p>Die Adresse wird eingerichtet.</p>`;
+    const name = !a.ip || !a.name ? "" : (a.dns ? "" : `<div class="msg warn">Der Name zeigt im DNS noch nicht auf diese Adresse.</div>`)
+      + (a.zertifikat ? "" : `<div class="msg warn">Das Zertifikat gilt noch nicht für diesen Namen. Bei der Prüfung über einen DNS-Anbieter stellt Telrise es von selbst neu aus.</div>`);
+    return `<h3>Gemeinsame Adresse</h3><div class="body">
+      <p>Eine dritte, freie IP-Adresse im Netz der beiden Server. Sie gehört immer zum aktiven Server. Gedacht für alles, was nur einen Server kennt: Browser, Türklingel, Windows-App, VPN der Cisco-Telefone und Portweiterleitungen im Router.</p>
+      ${stand}${name}
+      <div class="geraet"><input id="red-ip" aria-label="Gemeinsame IP-Adresse" placeholder="z. B. 192.168.1.50" value="${esc(a.ip)}" ${a.aenderbar ? "" : "disabled"}>
+        <input id="red-name" aria-label="Name dafür" placeholder="z. B. telrise.example.de" value="${esc(a.name)}" ${a.aenderbar ? "" : "disabled"}>
+        <button type="button" data-r="adresse" ${a.aenderbar && !beschaeftigt ? "" : "disabled"}>Speichern</button></div>
+      <div class="hint">${a.aenderbar ? "Leere Adresse: aus. Der Name darf fehlen." : "Ändern am Hauptserver, solange er aktiv ist."}
+        Die Adresse darf der Router nicht per DHCP vergeben. Der Name ist ein eigener, nicht der eines Servers. Er gehört im DNS auf diese Adresse.</div>
+      <div class="hint">Apps (außer Windows), Cisco-Telefone und Jabber kennen beide Server, sie brauchen die gemeinsame Adresse nicht.</div></div>`;
+  }
+
   // Standorte und Proxys hängen am aktiven Server; der andere braucht dafür Tunnelschlüssel und laufenden Dienst
   function proxys(g) {
     const mit = (D.proxys || []).filter(p => !p.fest), fest = (D.proxys || []).filter(p => p.fest);
     if (!g || !(mit.length + fest.length)) return "";
     return (mit.length ? `<p>${g.proxys ? "Die Proxys wechseln beim Umschalten mit zum aktiven Server:" : "Der Zweitserver bereitet die Übernahme der Proxys noch vor:"} ${mit.map(p => esc(p.name)).join(", ")}</p>` : "")
       + (fest.length ? `<div class="hint">Diese Standorte verbinden sich selbst mit dem Hauptserver und wechseln nicht mit, sie gehen bei einem Ausfall in den Notbetrieb: ${fest.map(p => esc(p.name)).join(", ")}</div>
-        <div class="hint">Abhilfe: in der Karte Standorte die „Adresse des Proxys“ eintragen und neu koppeln, dann baut immer der aktive Server die Verbindung auf.</div>` : "");
+        <div class="hint">Abhilfe: in der Karte Standorte die „Adresse des Proxys“ eintragen und neu koppeln, dann baut immer der aktive Server die Verbindung auf. Oder die Portweiterleitungen UDP 51820 und TCP 443 im Router auf die gemeinsame Adresse legen.</div>` : "");
   }
 
+  let gespeichert = false;
   function zeigen() {
     if (karte.contains(document.activeElement) && document.activeElement.matches("input")) return;
     const alt = (document.getElementById("red-code") || {}).value || "";
+    // Ungespeichertes in den Feldern der gemeinsamen Adresse überlebt das Auffrischen
+    const felder = gespeichert ? [] : [...karte.querySelectorAll("#red-ip, #red-name")].filter(f => f.value !== f.defaultValue).map(f => [f.id, f.value]);
+    gespeichert = false;
     karte.innerHTML = (D.gekoppelt ? mit() : ohne()) + (meldung ? `<div class="body"><div class="msg ${meldung.ok ? "ok" : "bad"}">${esc(meldung.text)}</div></div>` : "");
     const e = document.getElementById("red-code"); if (e) e.value = alt;
+    for (const [id, wert] of felder) { const f = document.getElementById(id); if (f) f.value = wert; }
   }
 
   // Es zählt nur die Antwort auf die letzte Frage, und solange ein Knopf arbeitet, bleibt die Karte stehen
@@ -194,6 +224,15 @@
     const b = ev.target.closest("button[data-r]");
     if (!b || beschaeftigt) return;
     const was = b.dataset.r;
+    if (was === "adresse") {
+      const d = { ip: $("#red-ip").value.trim(), name: $("#red-name").value.trim() };
+      beschaeftigt = true; meldung = null;
+      try { await holen("/api/redundanz/adresse", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) }); meldung = { ok: true, text: d.ip ? "Gespeichert. Die Adresse ist gleich da." : "Gespeichert." }; gespeichert = true; }
+      catch (e) { meldung = { ok: false, text: e.message }; }
+      beschaeftigt = false;
+      await laden();
+      return;
+    }
     const d = was === "koppeln" ? { schluessel: $("#red-code").value.trim() } : {};
     if (FRAGEN[was] && !confirm(FRAGEN[was])) return;
     beschaeftigt = true; meldung = null; zeigen();

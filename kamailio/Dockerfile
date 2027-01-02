@@ -41,6 +41,8 @@ COPY wg.sh /usr/local/bin/wg.sh
 COPY f2b.sh /usr/local/bin/f2b.sh
 # Cisco 8941/8945: kein RTCP zum Telefon, sonst stürzt es bei Video ab
 COPY rtcp_sperre.sh /usr/local/bin/rtcp_sperre.sh
+# Gemeinsame Adresse zweier Server (Redundanz)
+COPY adresse_tragen.py /usr/local/bin/adresse_tragen.py
 COPY f2b_stand.py /usr/local/bin/f2b_stand.py
 COPY standort_abruf.py /usr/local/bin/standort_abruf.py
 COPY wg_hilfe.py /usr/local/bin/wg_hilfe.py

@@ -89,10 +89,11 @@ def _ohne(liste, ip):
     return out
 
 
-def erzeugen(netz, verwaltung_netze, extern, zertifikat):
+def erzeugen(netz, verwaltung_netze, extern, zertifikat, weitere=None):
     """netz = erste drei Oktette (z. B. 172.31.0). zertifikat = False oder (Zertifikat-PEM, Schlüssel-PEM) als Text.
     Traefik beobachtet PEM-Dateien nicht, nur die dynamische Datei; der Inhalt steht deshalb in ihr selbst, so ändert
-    jede Erneuerung den Text. Gibt den JSON-Text zurück."""
+    jede Erneuerung den Text. weitere: zweites Paar für andere Namen (Zweitserver: das des Hauptservers, über die gemeinsame
+    Adresse kommen Anfragen an dessen Namen). Gibt den JSON-Text zurück."""
     liste = _pruefen(verwaltung_netze)
     for g in sorted(gateways(netz)):
         liste = _ohne(liste, g)
@@ -149,7 +150,7 @@ def erzeugen(netz, verwaltung_netze, extern, zertifikat):
     if zertifikat:
         paar = {"certFile": zertifikat[0], "keyFile": zertifikat[1]}
         # auch als Standard: Cisco Jabber verbindet sich zur Voicemail ohne Servernamen (SNI), sonst bekäme es Traefiks eigenes
-        doc["tls"] = {"certificates": [paar], "stores": {"default": {"defaultCertificate": paar}}}
+        doc["tls"] = {"certificates": [paar] + ([{"certFile": weitere[0], "keyFile": weitere[1]}] if weitere else []), "stores": {"default": {"defaultCertificate": paar}}}
     return json.dumps(doc, sort_keys=True, indent=2) + "\n"
 
 
@@ -196,8 +197,10 @@ def aktualisieren(cfgdir, wurzel=None, datadir=None):
             zertifikat = ((datadir / "tls" / "cert.pem").read_text(), (datadir / "tls" / "key.pem").read_text())
         except (OSError, ValueError) as e:
             print(f"Traefik: Zertifikat nicht lesbar ({e}), es gilt Traefiks eigenes", flush=True)
+    import standort_proxy
+    h = standort_proxy.haupt_name(datadir)
     try:
-        return schreiben(wurzel / "dyn" / DATEI, netz=netz, verwaltung_netze=verwaltung_netze(), extern=extern,
+        return schreiben(wurzel / "dyn" / DATEI, netz=netz, verwaltung_netze=verwaltung_netze(), extern=extern, weitere=(h["cert"], h["key"]) if h else None,
                          zertifikat=zertifikat)
     except (ValueError, OSError) as e:      # telrise darf beim Start nie daran scheitern
         print(f"Traefik: dynamische Datei nicht geschrieben ({e})", flush=True)

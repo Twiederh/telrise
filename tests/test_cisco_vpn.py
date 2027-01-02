@@ -65,6 +65,15 @@ assert [e.tag for e in x].index("vpnGroup") == [e.tag for e in x].index("sipProf
 assert g.findtext("addresses/url1") == "https://vpn.example.com:4433/svc"
 assert base64.b64decode(g.findtext("credentials/certHash1")) == hashlib.sha1(ssl.PEM_cert_to_DER_cert(v["cert"])).digest()
 assert x.findtext(".//processNodeName") == "192.168.10.110" and z["kennwort"] not in datei.read_text()
+
+# Gemeinsame Adresse zweier Server: Das Telefon nennt sie als Server, der Dienst bekommt sie für den Weg im Tunnel
+db.put("gemeinsame-adresse", {"ip": "192.168.10.50"})
+ok("PUT", "/api/cisco/vpn", json={"adresse": "vpn.example.com", "port": 4433})              # sonst der Abgleich alle 60 s
+x = ET.fromstring(datei.read_text())
+assert x.findtext(".//processNodeName") == "192.168.10.50" and json.loads(VPN.read_text())["adresse"] == "192.168.10.50"
+assert "192.168.10.50" not in (CD / "SEPAABBCC000002.cnf.xml").read_text()           # ohne VPN weiter beide Server
+db.put("gemeinsame-adresse", {})
+app.config["CISCO_DATEIEN_NEU"]()
 assert z["kennwort"] not in json.dumps(db.get("cisco-vpn", {})) and z["kennwort"] not in json.dumps(ok("GET", "/api/cisco/vpn"))
 cert = v["cert"]
 ok("PUT", "/api/cisco/vpn", json={"adresse": "neu.example.com", "port": 5000})               # Zertifikat und Zugang bleiben

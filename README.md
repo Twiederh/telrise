@@ -127,8 +127,13 @@ SIP-Domain, Mailserver, Push-Dienst, Module und die Angaben für das Zertifikat 
 Gekoppelte Proxys und Standorte mit eingetragener „Adresse des Proxys“ wechseln beim Umschalten mit: Den Tunnel baut immer der
 aktive Server auf, am Proxy ist nichts einzustellen. Apps unterwegs, Anrufe über Adressen, Webinare, Outlook und Leitungen am
 Proxy laufen damit auch über den zweiten Server. Standorte ohne diese Adresse verbinden sich selbst mit dem ersten Server und
-gehen bei dessen Ausfall in den Notbetrieb. Was im eigenen Netz fest auf den ersten Server zeigt (Name im DNS, Geräte mit nur
-einem Server, Portweiterleitungen), schaltet nicht um.
+gehen bei dessen Ausfall in den Notbetrieb. Was im eigenen Netz fest auf den ersten Server zeigt (Geräte mit nur
+einem Server, Portweiterleitungen), schaltet nur mit einer gemeinsamen Adresse um.
+
+Gemeinsame Adresse (Tab Redundanz, ab Werk aus): eine dritte, freie IP-Adresse im Netz der beiden Server, die immer der aktive
+Server trägt. Tragen Sie sie am Hauptserver ein, am besten mit einem eigenen Namen, der im DNS auf sie zeigt, und stellen Sie
+Browser, Türklingel und Portweiterleitungen darauf um. Der Router darf sie nicht per DHCP vergeben, und in virtuellen Maschinen
+muss der Host mehrere Adressen je Maschine erlauben.
 
 ### Zugriff, Zertifikat und Ports
 

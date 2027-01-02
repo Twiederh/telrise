@@ -20,8 +20,10 @@ import threading
 import time
 from pathlib import Path
 
+import gemeinsame_adresse
 import modul
 import standort_proxy
+import traefik_dyn
 
 MAIL = ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM")
 UMGEBUNG = (*MAIL, "SIP_DOMAIN", "PUSH_ZENTRALE_URL", "APNS_BUNDLE_ID", "VERWALTUNG_NETZE", "VM_WHISPER_MODEL", "UPDATE_BRANCH", "STANDORTE", "WG_NETZ")
@@ -77,7 +79,12 @@ class Zweitserver:
             umg["SMTP_PASSWORD"] = os.environ.get("VM_SMTP_PASSWORD", "")
         s = self.acme["settings"]() if self.acme else {}
         return {"umgebung": umg, "proxys": standort_proxy.haupt_geben(DATEN, werte.get("STANDORTE") == "1"), "module": [m for m in modul.CONTAINER if m in an],
-                "zertifikat": {"domains": s.get("zweit") or [], "gemeinsam": gemeinsame_domains(s.get("domains") or []), **{k: s[k] for k in ZERTIFIKAT if k in s}}}
+                "zertifikat": {"domains": s.get("zweit") or [], "gemeinsam": gemeinsame_domains(s.get("domains") or []) + self._adresse_name(s), **{k: s[k] for k in ZERTIFIKAT if k in s}}}
+
+    def _adresse_name(self, s: dict) -> list[str]:
+        """Name der gemeinsamen Adresse: steht im Zertifikat beider Server"""
+        n = gemeinsame_adresse.name(self.an.db)
+        return [n] if n and n in (s.get("domains") or []) else []
 
     # ---------- am Zweitserver ----------
 
@@ -96,6 +103,7 @@ class Zweitserver:
         # auch ohne aktiven Hauptserver: Ein erneuertes Zertifikat muss vor dem Ausfall hier sein
         if standort_proxy.haupt_nehmen(DATEN, self.haupt.pop("proxys", None) or {}):
             print("Redundanz: Tunnel der Proxys vorbereitet (Schlüssel und Zertifikat des Hauptservers)", flush=True)
+            traefik_dyn.aktualisieren(self.an.dir)
         self.module_offen = self._module_offen()
         if not r.anderer_dient or r.laeuft or not r._agent_frei():
             return False

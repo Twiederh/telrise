@@ -1,5 +1,5 @@
 {
- "stand": "2ac929b3",
+ "stand": "5e2bda68",
  "einreichungen": [
   {
    "app": {
@@ -307,12 +307,12 @@
     "en": "Not tested yet"
    },
    "titel": {
-    "de": "Wechsel der Proxys beim Ausfall",
-    "en": "Proxies moving after a failure"
+    "de": "Wechsel der Proxys und gemeinsame Adresse beim Ausfall",
+    "en": "Proxies and shared address after a failure"
    },
    "text": {
-    "de": "Der Wechsel ist mit nachgebauten Servern geprüft, mit echten Servern und Gesprächen noch nicht.",
-    "en": "The move has been tested with simulated servers, not yet with real servers and calls."
+    "de": "Beides ist mit nachgebauten Servern geprüft, mit echten Servern und Gesprächen noch nicht.",
+    "en": "Both have been tested with simulated servers, not yet with real servers and calls."
    }
   }
  ],
@@ -1296,6 +1296,10 @@
   {
    "de": "Zwei Server: Fällt der Hauptserver aus, wechseln auch die Proxys zum Zweitserver. Apps unterwegs, Webinare, Outlook und Leitungen am Proxy laufen dort weiter, am Proxy ist nichts einzustellen. Standorte ohne eingetragene „Adresse des Proxys“ gehen wie bisher in den Notbetrieb.",
    "en": "Two servers: if the main server fails, the proxies now move to the second server as well. Apps on the move, webinars, Outlook and lines at the proxy carry on there, with nothing to configure on the proxy. Sites without an “Address of the proxy” go into emergency operation as before."
+  },
+  {
+   "de": "Neu: Gemeinsame Adresse für zwei Server. Im Tab „Redundanz“ trägt man eine dritte, freie IP-Adresse ein, die immer der aktive Server übernimmt. Browser, Türklingel, Windows-App, das VPN der Cisco-Telefone und Portweiterleitungen erreichen darüber nach einem Ausfall den zweiten Server. Ab Werk aus.",
+   "en": "New: shared address for two servers. In the “Redundancy” tab you enter a third, free IP address that the active server always takes over. Browsers, door stations, the Windows app, the VPN of the Cisco phones and port forwardings use it to reach the second server after a failure. Off by default."
   }
  ]
 }

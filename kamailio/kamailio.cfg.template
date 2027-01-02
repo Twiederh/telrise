@@ -168,6 +168,8 @@ modparam("htable", "htable", "kinur=>size=6;autoexpire=300;")
 # Redundanz (telrise: partner): ip und key des anderen Servers; Call-ID -> seine Adresse (Anruf kommt von ihm, route
 # VON_PARTNER), Call-ID -> Geräte, die schon bei ihm angemeldet sind (X-Telrise-Hier, sie klingeln hier nicht mit)
 modparam("htable", "htable", "partner=>size=2;dbtable=partner;")
+# Gemeinsame Adresse zweier Server: Zustand für telrise (adresse_tragen.py)
+modparam("htable", "htable", "va=>size=1;autoexpire=30;")
 modparam("htable", "htable", "pvon=>size=8;autoexpire=43200;")
 modparam("htable", "htable", "phier=>size=8;autoexpire=300;")
 # partner enthält außerdem z=<gerät>, solange dieser Server in Bereitschaft und der andere bereit ist: Tischtelefone, die

@@ -33,3 +33,7 @@ If the phone reaches the Telrise server directly, the VPN stays off. Nothing nee
 - The home network must not use the same address range as the office network.
 - Lost phone: switch off the VPN in the card, it is disconnected immediately. It is best to change the device password as well.
 - With two servers, the phone only knows the main server. If that fails, the phone cannot be reached.
+
+## Two servers
+
+With a shared address (Redundancy tab) the VPN carries on at the second server after a failure: forward UDP 443 and the TCP port in the router to the shared address. The phones then have to reload their configuration file once.

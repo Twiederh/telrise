@@ -978,5 +978,7 @@
 "VPN für Cisco-Telefone im Homeoffice (nur mit diesem Modul, TCP-Port einstellbar)": "VPN for Cisco phones in the home office (only with this module, TCP port adjustable)",
 "nur mit diesem VPN": "only with this VPN",
 "Proxys wechseln mit": "Proxies move along",
-"Apps unterwegs, Webinare und Leitungen am Proxy laufen über den zweiten Server weiter, ohne dass am Proxy etwas umgestellt wird.": "Apps on the move, webinars and lines at the proxy carry on through the second server, with nothing to change on the proxy."
+"Apps unterwegs, Webinare und Leitungen am Proxy laufen über den zweiten Server weiter, ohne dass am Proxy etwas umgestellt wird.": "Apps on the move, webinars and lines at the proxy carry on through the second server, with nothing to change on the proxy.",
+"Gemeinsame Adresse": "Shared address",
+"Browser, Türklingel und Portweiterleitungen nutzen eine IP-Adresse, die immer der aktive Server trägt.": "Browsers, door stations and port forwardings use one IP address that the active server always holds."
 }

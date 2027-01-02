@@ -33,3 +33,7 @@ Erreicht das Telefon den Telrise-Server direkt, bleibt das VPN aus. Im Büro ist
 - Das Netz zu Hause darf nicht denselben Adressbereich haben wie das im Büro.
 - Ein verlorenes Telefon: VPN in der Karte ausschalten, es wird sofort getrennt. Das Kennwort des Geräts ändern Sie am besten auch.
 - Bei zwei Servern kennt das Telefon nur den Hauptserver. Fällt er aus, ist es nicht erreichbar.
+
+## Zwei Server
+
+Mit einer gemeinsamen Adresse (Tab Redundanz) läuft das VPN nach einem Ausfall am zweiten Server weiter: Leiten Sie UDP 443 und den TCP-Port im Router auf die gemeinsame Adresse. Die Telefone müssen ihre Telefondatei danach einmal neu laden.

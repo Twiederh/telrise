@@ -26,6 +26,7 @@ from flask import jsonify, request, send_file
 
 import acme
 import cisco_geraete
+import gemeinsame_adresse
 import modul
 import telefon_tls
 
@@ -67,7 +68,7 @@ def umgebung(db) -> dict | None:
     d = db.get(DOKUMENT, {})
     if not (d.get("adresse") and d.get("cert") and d.get("telefone")):
         return None
-    return {"url": f"https://{d['adresse']}:{d['port']}/svc", "hash": pruefsumme(d["cert"]), "macs": set(d["telefone"])}
+    return {"url": f"https://{d['adresse']}:{d['port']}/svc", "hash": pruefsumme(d["cert"]), "macs": set(d["telefone"]), "server": gemeinsame_adresse.ip(db)}
 
 
 def register(app, an, k: dict):
@@ -106,7 +107,8 @@ def register(app, an, k: dict):
             print("Cisco-VPN: Schlüssel nicht lesbar", flush=True)
             return
         benutzer = [{"name": t["benutzer"], "kennwort": pw} for t in d["telefone"].values() if (pw := geheim.auf(t["kennwort"].encode()))]
-        text = json.dumps({"port": d["port"], "netz": d["netz"], "cert": d["cert"], "key": key, "benutzer": benutzer})
+        text = json.dumps({"port": d["port"], "netz": d["netz"], "cert": d["cert"], "key": key, "benutzer": benutzer,
+                           "adresse": gemeinsame_adresse.ip(db)})
         p, tmp = ziel / "vpn.json", ziel / ".vpn.tmp"
         if p.is_file() and p.read_text() == text:
             return
@@ -128,7 +130,7 @@ def register(app, an, k: dict):
         zugang = d.get("telefone") or {}
         return {"ok": True, "adresse": d.get("adresse", ""), "vorschlag": acme.gateway_name(db) or "", "port": d.get("port", PORT),
                 "modul_an": "cisco-vpn" not in modul.aus(db), "laeuft": bool(s) and not s.get("fehler"), "fehler": s.get("fehler", ""),
-                "server": os.environ.get("VM_HOST_IP", "").strip(),
+                "server": gemeinsame_adresse.ip(db) or os.environ.get("VM_HOST_IP", "").strip(),
                 "telefone": [{"name": n, "typ": cisco_geraete.typ(v["cisco"]), "nummer": v.get("number", ""), "an": m in zugang,
                               "ip": da.get((zugang.get(m) or {}).get("benutzer"), {}).get("ip", "")}
                              for m, (n, v) in sorted(telefone().items(), key=lambda x: x[1][0].lower())]}

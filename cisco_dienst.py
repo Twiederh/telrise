@@ -25,6 +25,7 @@ import io
 import ipaddress
 import json
 import os
+import random
 import re
 import secrets
 import select
@@ -45,6 +46,7 @@ GERAET = re.compile(r"^(?:SEP|ATA)([0-9A-Fa-f]{12})\.cnf\.xml$")
 MAC_KLEIN = re.compile(r"^(SEP|ATA|CTLSEP|ITLSEP)([0-9A-Fa-f]{12})(\.cnf\.xml|\.tlv)$")
 CHAT_ZIEL = ".jabberchat"          # schreibt telrise (jabber_chat.py): Adresse für den Chat in Jabber
 CHAT_PORT = 5222
+TFTP_ANTWORT = (61000, 61999)      # Ports der Antworten (über den freien des Kernels)
 CHAT_MAX = 300                     # Verbindungen zugleich
 XMPP_KOPF = ('<?xml version="1.0"?><stream:stream xmlns="jabber:client" xmlns:stream="http://etherx.jabber.org/streams" id="{}" from="{}" version="1.0">'
              '<stream:features><starttls xmlns="urn:ietf:params:xml:ns:xmpp-tls"><required/></starttls></stream:features>')
@@ -366,11 +368,21 @@ class Dienst:
                 continue
             threading.Thread(target=self._tftp_senden, args=(name, opts, addr), daemon=True).start()
 
+    def _tftp_port(self, t: socket.socket) -> None:
+        """Aus TFTP_ANTWORT: Kam die Anfrage über die gemeinsame Adresse zweier Server, erkennt kamailio/adresse_tragen.py die
+        Antwort daran und gibt ihr dieselbe Adresse"""
+        for _ in range(20):
+            try:
+                return t.bind((self.host, random.randint(*TFTP_ANTWORT)))
+            except OSError:
+                pass
+        t.bind((self.host, 0))
+
     def _tftp_senden(self, name: str, opts: dict, addr) -> None:
         try:
             t = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             try:
-                t.bind((self.host, 0))          # Antwort von neuem Port
+                self._tftp_port(t)              # Antwort von neuem Port
                 t.settimeout(2)
                 p = self.datei(name)
                 daten = self.standarddatei(name, addr[0]) if p is None else None

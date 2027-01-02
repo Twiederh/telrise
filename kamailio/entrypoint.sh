@@ -896,6 +896,9 @@ trap stop TERM INT
   done
 ) &
 
+# Gemeinsame Adresse zweier Server: trägt sie, solange dieser der aktive ist (Dokument in telrise, ab Werk aus)
+( while kill -0 $KPID 2>/dev/null; do python3 /usr/local/bin/adresse_tragen.py || true; sleep 5; done ) &
+
 # Neue Passwörter von telrise übernehmen (alle 20 s), dann die htables neu laden
 while kill -0 $KPID 2>/dev/null; do
   sleep 20 &

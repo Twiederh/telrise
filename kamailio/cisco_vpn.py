@@ -8,6 +8,7 @@ weder das LAN noch die Weboberfläche noch ein anderes Telefon.
 Ordner VPN_DIR (Unterordner vpn/ im Volume softphone): vpn.json schreibt telrise (cisco_vpn.py dort: Port, Netz, Zertifikat,
 Benutzer mit Kennwort), status.json dieser Dienst ({"zeit", "verbunden": [{"benutzer", "ip", "seit"}]} oder {"zeit", "fehler"}).
 Nur Standardbibliothek."""
+import ipaddress
 import json
 import os
 import signal
@@ -62,6 +63,9 @@ def ablegen(name: str, text: str, modus: int = 0o600) -> None:
 def konfig(v: dict) -> str:
     """ocserv.conf: wie usecallmanager.nz/vpn-connection.html für die 88xx, ohne TLS 1.3.
     UDP ist immer 443: Mit cisco-svc-client-compat nimmt ocserv nichts anderes an, so erwarten es die Telefone. Traefik belegt nur TCP 443."""
+    # Gemeinsame Adresse zweier Server: Telefone nennen sie als Server (nftables leitet sie zu HOST_IP, adresse_tragen.py)
+    a = str(v.get("adresse") or "")
+    adresse = f"route = {ipaddress.IPv4Address(a)}/255.255.255.255\n" if a else ""
     return f"""auth = "plain[passwd={LAUF}/passwd]"
 tcp-port = {int(v['port'])}
 udp-port = 443
@@ -99,7 +103,7 @@ ipv4-network = {v['netz']}.0
 ipv4-netmask = 255.255.255.0
 ping-leases = false
 route = {HOST_IP}/255.255.255.255
-cisco-client-compat = true
+{adresse}cisco-client-compat = true
 cisco-svc-client-compat = true
 dtls-legacy = true
 """
@@ -209,7 +213,7 @@ def main() -> None:
                 benutzer_setzen(benutzer, neu)
                 benutzer = neu
                 log(f"{len(neu)} Telefon(e) freigeschaltet")
-            kern = {k: v[k] for k in ("port", "netz", "cert", "key")}
+            kern = {k: v.get(k) for k in ("port", "netz", "cert", "key", "adresse")}
             if kern != fest or prozess is None or prozess.poll() is not None:
                 if prozess and prozess.poll() is None:
                     prozess.terminate()

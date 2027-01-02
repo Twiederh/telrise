@@ -32,7 +32,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from flask import Response, jsonify, request, send_file
+from flask import Response, has_request_context, jsonify, request, send_file
 
 import auth
 import domains
@@ -44,6 +44,7 @@ import jabber
 from jabber_sso import token as jabber_token
 from cisco_geraete import zusatzleitungen
 import acme
+import gemeinsame_adresse
 import servername
 from db import open_db
 
@@ -1446,7 +1447,11 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:  # noqa: ARG001
                "ext_port": int(os.environ.get("EXT_SIP_PORT", "5060") or 5060), "domains": sip_domains()}
         tls = (os.environ.get("SIP_GW_TLS", "").strip() or ("1" if os.environ.get("SIP_PUBLIC_DOMAIN", "").strip() else "0")) == "1"
         host = s["gateway_host"]
-        if app_tls and tls and name:
+        # Die Windows-App kennt keinen zweiten Server: Sie bekommt die gemeinsame Adresse, die immer der aktive trägt
+        if app_tls and tls and name and has_request_context() and "(Windows)" in request.headers.get("User-Agent", "") \
+                and (g := gemeinsame_adresse.name(db)) and gemeinsame_adresse.im_zertifikat(g) and servername.zeigt_hierher(g, gemeinsame_adresse.ip(db)):
+            host = name = g
+        elif app_tls and tls and name:
             # Steht als Gateway die IP-Adresse eines Servers, bekommen Apps mit TLS trotzdem den Namen: Nur er geht auch
             # unterwegs. Mit zweitem Server immer der Name des Hauptservers, gleich welcher der beiden gefragt wird.
             red = app.config.get("REDUNDANZ")

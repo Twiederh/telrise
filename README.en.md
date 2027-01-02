@@ -127,8 +127,13 @@ them up. For its own certificate, enter the “Name of the second server” in t
 Paired proxies and sites with an “Address of the proxy” move along when the servers switch: the active server always sets up the
 tunnel, nothing has to be configured on the proxy. Apps on the move, calls to addresses, webinars, Outlook and lines at the proxy
 therefore also run through the second server. Sites without that address connect to the first server themselves and go into
-emergency operation if it fails. Anything in your own network that points to the first server only (DNS name, devices that know
-just one server, port forwardings) does not switch.
+emergency operation if it fails. Anything in your own network that points to the first server only (devices that know
+just one server, port forwardings) switches only with a shared address.
+
+Shared address (Redundancy tab, off by default): a third, free IP address in the network of the two servers that the active
+server always holds. Enter it on the main server, ideally with a separate name that points to it in DNS, and switch browsers,
+door stations and port forwardings to it. The router must not hand it out by DHCP, and with virtual machines the host must allow
+several addresses per machine.
 
 ### Access, certificate and ports
 

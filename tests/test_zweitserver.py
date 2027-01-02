@@ -44,7 +44,7 @@ def server(rolle, werte, module):
     app.config["ACME"] = {"settings": lambda: dict(dok), "save": lambda s: (dok.clear(), dok.update(s)), "state": {"running": False},
                           "current": lambda: {"names": list(red.zert)} if red.zert else None, "start": lambda *a: starts.append(a)}
     red.zert, red.dok, red.starts = [], dok, starts
-    return zs.Zweitserver(app, SimpleNamespace(redundanz=red, lock=threading.RLock()), ag)
+    return zs.Zweitserver(app, SimpleNamespace(redundanz=red, lock=threading.RLock(), db=SimpleNamespace(get=lambda k, d=None: {"gemeinsame-adresse": {"ip": "192.0.2.50", "name": "beide.example.com"}}.get(k, d))), ag)
 
 
 modul._speicher_frei = lambda: 8000
@@ -143,6 +143,9 @@ h.red.dok["domains"], z.red.starts[1:] = ["telefon1.example.com"], []
 z.red.zert = ["telefon2.example.com", "example.com"]
 z.takt()
 check(len(z.red.starts) == 1 and not z.anzeige()["fehler"] and not z.anzeige()["zertifikat_offen"], "Zertifikat da")
+h.red.dok["domains"] = ["telefon1.example.com", "beide.example.com"]
+z.takt()
+check(z.red.dok["domains"][-1] == "beide.example.com" and len(z.red.starts) == 2, "Name der gemeinsamen Adresse kommt ins Zertifikat des Zweitservers")
 
 # Welcher Server hat die neuere Version?
 def fragen(hier, dort):
