@@ -24,6 +24,7 @@ RUN apt-get update \
       fail2ban nftables \
       wireguard-tools iproute2 iputils-ping \
       prosody lua-unbound \
+      ocserv \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=bau /kam-root/ /
 RUN kamailio -v && kamcmd -h >/dev/null
@@ -55,6 +56,8 @@ COPY rand_update.py /usr/local/bin/rand_update.py
 # Zentraler Push-Dienst: automatisches Update (Dienst update im Stack push-zentrale)
 COPY push_update.py /usr/local/bin/push_update.py
 COPY support_tunnel.py /usr/local/bin/support_tunnel.py
+# VPN-Gateway für Cisco-Telefone im Homeoffice (Dienst cisco-vpn, ocserv)
+COPY cisco_vpn.py /usr/local/bin/cisco_vpn.py
 COPY --from=docker:27.5.1-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:27.5.1-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 RUN docker --version && docker compose version

@@ -373,7 +373,7 @@ for stack in (neu, alt):
             check(s["cap_add"] == ["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETUID", "SETGID", "KILL"], f"{d}: Capabilities des Entrypoints")
         elif d.endswith("recorder"):
             check(s["cap_add"] == ["CHOWN", "FOWNER", "SETUID", "SETGID"], f"{d}: chown, dann setpriv auf uid 10001")
-        elif s.get("cap_drop") == ["ALL"] and d not in ("cisco", "support"):
+        elif s.get("cap_drop") == ["ALL"] and d not in ("cisco", "cisco-vpn", "support"):
             check("cap_add" not in s, f"{d}: ohne Capabilities")
 w = neu["services"]["whisper"]
 check(w["volumes"] == ["whisper-cache:/root/.cache"] and "ports" not in w and "docker.sock" not in str(w),

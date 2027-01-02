@@ -30,7 +30,7 @@ and is configured entirely through the web interface, in English or German.
 - **Busy status** and **chat** (including groups) in the apps, calendars (ICS/CalDAV) shown as "in a meeting".
 - **Addresses** (`name@domain`): calls to and from other SIP domains, with rules for which domains are allowed; chat with
   external XMPP addresses through the edge proxy.
-- **Cisco desk phones** (88xx, 69xx, ATA): provisioning over TFTP/HTTP, firmware, language, templates, softkeys, BLF keys,
+- **Cisco desk phones** (88xx, 69xx, ATA; 88xx in the home office over [VPN](docs/cisco-vpn.en.md)): provisioning over TFTP/HTTP, firmware, language, templates, softkeys, BLF keys,
   line status, TLS and SRTP.
 - **Jitsi rooms** via Jigasi.
 - **Users from Active Directory**, optionally with an extension, softphone and QR code by email set up automatically for the members of an AD group, sign-in with AD password, Windows sign-in without a password (Kerberos, [guide](docs/windows-anmeldung.en.md) for Windows Server and Samba) or Pocket ID (OIDC), second factor for administration from outside.

@@ -30,7 +30,7 @@ Linux-Server und wird vollständig über die Weboberfläche eingerichtet, auf De
 - **Besetztanzeige** und **Chat** (auch in Gruppen) in den Apps, Kalender (ICS/CalDAV) als „im Termin“.
 - **Adressen** (`name@domain`): Anrufe zu und von anderen SIP-Domains mit Regeln, welche Domains erlaubt sind; Chat mit
   fremden XMPP-Adressen über den Proxy am Rand.
-- **Cisco-Tischtelefone** (88xx, 69xx, ATA): Bereitstellung per TFTP/HTTP, Firmware, Sprache, Templates, Softkeys,
+- **Cisco-Tischtelefone** (88xx, 69xx, ATA; 88xx im Homeoffice per [VPN](docs/cisco-vpn.md)): Bereitstellung per TFTP/HTTP, Firmware, Sprache, Templates, Softkeys,
   BLF-Tasten, Leitungsanzeige, TLS und SRTP.
 - **Jitsi-Räume** über Jigasi.
 - **Benutzer aus dem Active Directory**, auf Wunsch mit automatisch angelegtem Anschluss, Softphone und QR-Code per Mail für die Mitglieder einer AD-Gruppe, Anmeldung mit AD-Kennwort, Windows-Anmeldung ohne Kennwort (Kerberos, [Anleitung](docs/windows-anmeldung.md) für Windows Server und Samba) oder Pocket ID (OIDC), zweiter Faktor für die Verwaltung von außen.

@@ -255,6 +255,9 @@ def telefondatei(modell, geraet, leitungen, umgebung):
         x = re.sub(r"(<sipPort>\d+</sipPort>)", r"\1\n<securedSipPort>%d</securedSipPort>" % TLS_PORT, x)
         x = x.replace("<transportLayerProtocol>1</transportLayerProtocol>",
                       "<transportLayerProtocol>3</transportLayerProtocol>\n<deviceSecurityMode>3</deviceSecurityMode>", 1)
+    if umgebung.get("vpn"):              # VPN-Client im Telefon (cisco_vpn.py)
+        import cisco_vpn                 # erst hier: braucht Flask
+        x = x.replace("<sipProfile>", cisco_vpn.abschnitt(umgebung["vpn"]) + "<sipProfile>", 1)
     if umgebung.get("verwalter") and modell not in ("ata", "jabber"):      # Kennwort der Verwaltereinstellungen, zentral für alle Telefone
         x = x.replace("<phonePassword></phonePassword>", "<phonePassword>%s</phonePassword>" % escape(umgebung["verwalter"]), 1)
     art, zahl = modul(umgebung.get("cisco") or {})
@@ -450,11 +453,14 @@ def dateien(geraete, anzeige, umgebung):
             t = {}
         eigene = t.get("firmware") if typ(c) in (t.get("typen") or ()) else None
         sicher = bool(c.get("sicher") and modell == "8845" and umgebung.get("itl"))
+        vpn = umgebung.get("vpn") if modell == "8845" and c["mac"] in (umgebung.get("vpn") or {}).get("macs", ()) else None
+        # Über das VPN ist nur dieser Server erreichbar, und der DNS im Homeoffice kennt seinen Namen nicht
+        nur_ip = (sicher or vpn) and umgebung.get("ip")
         text = telefondatei(modell, {"name": name, "password": g["password"], "mac": c["mac"],
                                      "port": c.get("port") or 1}, leit,
                             # Verschlüsselt: Die Vertrauensliste (ITL) ist am Telefon nur mit der IP-Adresse geprüft
-                            {"host": umgebung["ip"][0] if sicher and umgebung.get("ip") else umgebung["host"],
-                             "host2": umgebung["ip"][1] if sicher and len(umgebung.get("ip") or []) > 1 else umgebung.get("host2"), "tz": umgebung.get("tz"),
+                            {"host": umgebung["ip"][0] if nur_ip else umgebung["host"], "vpn": vpn,
+                             "host2": "" if vpn else umgebung["ip"][1] if sicher and len(umgebung.get("ip") or []) > 1 else umgebung.get("host2"), "tz": umgebung.get("tz"),
                              "cisco": c, "firmware": eigene or firm.get(typ(c)),
                              "sprache": t.get("sprache") or umgebung.get("sprache"), "sprachstand": umgebung.get("sprachstand"), "toene": umgebung.get("toene"),
                              "kurzwahl": (umgebung.get("kurzwahl") or {}).get(c["mac"]) if modell == "8845" else None,

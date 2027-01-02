@@ -182,8 +182,8 @@ def compose(w, *args):
 
 # --- feste Listen ---
 check(agent.DIENSTE == ("web", "asterisk", "kamailio", "rtpengine", "relay", "wg", "sprache", "recorder", "whisper",
-                        "cisco", "ki-agent", "konferenz", "support", "traefik", "agent"), "DIENSTE")
-check(agent.MODULE == {"sprache": "sprache", "aufzeichnung": "recorder", "abschrift": "whisper", "cisco": "cisco", "ki": "ki-agent", "videokonferenz": "konferenz"}, "MODULE")
+                        "cisco", "cisco-vpn", "ki-agent", "konferenz", "support", "traefik", "agent"), "DIENSTE")
+check(agent.MODULE == {"sprache": "sprache", "aufzeichnung": "recorder", "abschrift": "whisper", "cisco": "cisco", "cisco-vpn": "cisco-vpn", "ki": "ki-agent", "videokonferenz": "konferenz"}, "MODULE")
 check(agent.UMGEBUNG_ERLAUBT == ("SIP_DOMAIN", "TELRISE_PUBLIC_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER",
                                  "SMTP_PASSWORD", "SMTP_FROM", "WHISPER_URL", "SIP_GW_NAME", "SIP_PUBLIC_DOMAIN",
                                  "VERWALTUNG_NETZE", "HOST_IP", "WEB_PORT", "SIP_PUBLIC_IP", "PUSH_ZENTRALE_URL",
@@ -195,7 +195,7 @@ check(agent.UMGEBUNG_DIENSTE["STANDORTE"] == ("kamailio", "rtpengine", "wg")
 check(set(agent.UMGEBUNG_DIENSTE) == set(agent.UMGEBUNG_ERLAUBT)
       and all(set(d) <= set(agent.DIENSTE) - {"agent"} for d in agent.UMGEBUNG_DIENSTE.values()),
       "UMGEBUNG_DIENSTE: jeder Schlüssel, nur bekannte Dienste")
-check(agent.UMGEBUNG_DIENSTE["HOST_IP"] == ("web", "asterisk", "kamailio", "rtpengine")
+check(agent.UMGEBUNG_DIENSTE["HOST_IP"] == ("web", "asterisk", "kamailio", "rtpengine", "cisco-vpn")
       and agent.UMGEBUNG_DIENSTE["SMTP_PASSWORD"] == ("web", "asterisk", "recorder")
       and agent.UMGEBUNG_DIENSTE["VM_WHISPER_MODEL"] == ("whisper",), "UMGEBUNG_DIENSTE wie in der Compose-Datei")
 # Compose-Datei der Installation: jeder Schlüssel kommt dort vor, die Vorgaben stimmen

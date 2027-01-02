@@ -449,6 +449,33 @@ services:
     networks:
       - anlage
 
+  # Modul „cisco-vpn“: VPN-Gateway (ocserv) für Cisco 88xx im Homeoffice (kamailio/cisco_vpn.py), Port aus der Oberfläche
+  # (Standard TCP 4433, dazu fest UDP 443). Host-Netz, damit die Telefone ohne NAT bei Kamailio und rtpengine ankommen; was sie erreichen
+  # dürfen, begrenzt die nftables-Tabelle inet telrise-vpn.
+  cisco-vpn:
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-cisco-vpn
+    security_opt: [no-new-privileges:true]
+    profiles: [cisco-vpn]
+    entrypoint: ["python3", "-u", "/usr/local/bin/cisco_vpn.py"]
+    network_mode: host
+    devices: [/dev/net/tun]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, DAC_OVERRIDE, CHOWN, FOWNER, SETUID, SETGID, SYS_CHROOT, KILL]   # tun, nftables; ocserv wechselt den Benutzer
+    restart: unless-stopped
+    environment:
+      HOST_IP: ${HOST_IP}
+      WEB_IP: ${NETZ}.11
+      TZ: Europe/Berlin
+    volumes:
+      - type: volume
+        source: softphone
+        target: /vpn
+        volume:
+          subpath: vpn                     # nur dieser Ordner, nicht die Schlüssel daneben
+    depends_on:
+      - web   # erst telrise: es legt den Ordner vpn/ an
+
   # Dienste-Agent (agent.py): einziger Dienst mit Zugriff auf Docker. Läuft als root (docker.sock, .env mit 0600).
   # Das Installationsverzeichnis liegt unter demselben Pfad im Container wie auf dem Host, damit `docker compose`
   # im Agent dieselben Pfade benutzt wie der Host (Dateien, Volumes). Kein Port auf dem Host.

@@ -114,7 +114,7 @@ def register(app, an, ctx: dict) -> None:
     def liste(sid: int, lan: str) -> dict:
         if "cisco" in modul.aus(db):
             return {"telefone": [], "dateien": []}
-        umg = {**ctx["umgebung"](), "host": lan, "host2": "", "itl": None}
+        umg = {**ctx["umgebung"](), "host": lan, "host2": "", "itl": None, "vpn": None}
         telefone = [{"name": d["datei"], "text": fuer_proxy(d["text"])}
                     for d in cisco_geraete.dateien(geraete(sid), ctx["anzeige_fn"](), umg)]
         return {"telefone": telefone, "dateien": verzeichnis(ctx["cisco_dir"](), [t["text"] for t in telefone], summen)}

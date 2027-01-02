@@ -55,8 +55,8 @@ from socketserver import ThreadingMixIn
 from wsgiref.util import FileWrapper
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-DIENSTE = ("web", "asterisk", "kamailio", "rtpengine", "relay", "wg", "sprache", "recorder", "whisper", "cisco", "ki-agent", "konferenz", "support", "traefik", "agent")
-MODULE = {"sprache": "sprache", "aufzeichnung": "recorder", "abschrift": "whisper", "cisco": "cisco", "ki": "ki-agent", "videokonferenz": "konferenz"}
+DIENSTE = ("web", "asterisk", "kamailio", "rtpengine", "relay", "wg", "sprache", "recorder", "whisper", "cisco", "cisco-vpn", "ki-agent", "konferenz", "support", "traefik", "agent")
+MODULE = {"sprache": "sprache", "aufzeichnung": "recorder", "abschrift": "whisper", "cisco": "cisco", "cisco-vpn": "cisco-vpn", "ki": "ki-agent", "videokonferenz": "konferenz"}
 WHISPER_URL = "http://whisper:9000"      # in die .env, solange das Modul abschrift an ist
 UMGEBUNG_ERLAUBT = ("SIP_DOMAIN", "TELRISE_PUBLIC_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD",
                     "SMTP_FROM", "WHISPER_URL", "SIP_GW_NAME", "SIP_PUBLIC_DOMAIN", "VERWALTUNG_NETZE",
@@ -67,7 +67,7 @@ UPDATE_BRANCHES = ("main", "telefon")
 # Welche Dienste eine Änderung neu erzeugt (aus installation/docker-compose.yml; Compose erzeugt nur sie neu).
 # Die Oberfläche warnt damit vor abgebrochenen Gesprächen, der Agent prüft danach, ob sie laufen.
 UMGEBUNG_DIENSTE = {
-    "HOST_IP": ("web", "asterisk", "kamailio", "rtpengine"), "WEB_PORT": ("web",), "TELRISE_PUBLIC_URL": ("web",),
+    "HOST_IP": ("web", "asterisk", "kamailio", "rtpengine", "cisco-vpn"), "WEB_PORT": ("web",), "TELRISE_PUBLIC_URL": ("web",),
     "SIP_DOMAIN": ("web", "kamailio"), "SIP_PUBLIC_IP": ("rtpengine",), "KAMAILIO_LOG_LEVEL": ("kamailio",),
     "SIP_GW_NAME": ("web", "kamailio", "rtpengine"), "SIP_PUBLIC_DOMAIN": ("web", "kamailio", "rtpengine"),
     "SMTP_HOST": ("web", "asterisk", "recorder"), "SMTP_PORT": ("web", "asterisk", "recorder"),

@@ -1238,6 +1238,10 @@
   {
    "de": "Apps (iPhone und iPad, Mac und Android ab Build 1655, Windows ab Build 1656): „Open-Source-Lizenzen“ zeigt die verwendete Open-Source-Software mit ihren Lizenzen.",
    "en": "Apps (iPhone and iPad, Mac and Android from build 1655, Windows from build 1656): “Open-source licenses” lists the open-source software used, with its licenses."
+  },
+  {
+   "de": "Cisco-Telefone der Reihe 8800 lassen sich im Homeoffice über ihren eingebauten VPN-Client anbinden, dort reicht ein Internetanschluss. Neues Modul „VPN für Cisco-Telefone“, am Telefon noch nicht erprobt.",
+   "en": "Cisco 8800 series phones can be connected from a home office through their built-in VPN client; all they need there is an internet connection. New module “VPN for Cisco phones”, not yet tried on a phone."
   }
  ]
 }

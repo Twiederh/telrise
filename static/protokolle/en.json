@@ -761,5 +761,13 @@
 "Plugin {0}: Fehler ({1})": "Plugin {0}: error ({1})",
 "Softphone: Gerätebindung: {0}": "Softphone: device binding: {0}",
 "Standort-Proxy: Abruf für Standort {0} nicht durch den Tunnel, abgelehnt ({1})": "Site proxy: fetch for site {0} not through the tunnel, rejected ({1})",
-"kamailio: Geheimnis für JSON-RPC ist da oder geändert - Neustart": "kamailio: secret for JSON-RPC is present or changed - restart"
+"kamailio: Geheimnis für JSON-RPC ist da oder geändert - Neustart": "kamailio: secret for JSON-RPC is present or changed - restart",
+"cisco-vpn: noch nicht eingerichtet, warte auf die Einstellungen aus Telrise": "cisco-vpn: not set up yet, waiting for the settings from Telrise",
+"cisco-vpn: {0} Telefon(e) freigeschaltet": "cisco-vpn: {0} phone(s) enabled",
+"cisco-vpn: VPN-Gateway hört auf TCP {0} und UDP 443": "cisco-vpn: VPN gateway listening on TCP {0} and UDP 443",
+"cisco-vpn: ocserv beendet ({0}), neuer Start": "cisco-vpn: ocserv exited ({0}), starting again",
+"Cisco-VPN: {0} ein": "Cisco VPN: {0} on",
+"Cisco-VPN: {0} aus": "Cisco VPN: {0} off",
+"Cisco-VPN: Adresse {0}, Port {1}": "Cisco VPN: address {0}, port {1}",
+"Cisco-VPN: Schlüssel nicht lesbar": "Cisco VPN: key not readable"
 }

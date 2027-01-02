@@ -367,11 +367,13 @@ def pruefen(m: dict, name: str, number: str, cisco) -> dict:
 
 def register(app, an) -> dict:
     import cisco_tasten
+    import cisco_vpn
     import cisco_softkeys           # erst hier: beide benutzen dieses Modul
     import cisco_templates
     db = an.db
     sperre = threading.Lock()
     zustand = {"letzter_fehler": ""}
+    vpn_ablegen = []                 # Funktion aus cisco_vpn.register
 
     def agent():
         f = app.config.get("SHAREDLINE_AGENT")
@@ -428,6 +430,7 @@ def register(app, an) -> dict:
                 "firmware": firmware(), "sprache": sprache(), "sprachstand": functools.partial(sprachstand, cisco_dir()), "toene": toene(cisco_dir(), doc.get("toene")), "verwalter": doc.get("verwalter", ""), "kurzwahl": doc.get("kurzwahl", {}),
                 "softkeys": cisco_softkeys.umgebung(doc), "tasten": cisco_tasten.umgebung(doc),
                 "itl": functools.partial(telefon_tls.itl, t) if (t := tls()) else None,
+                "vpn": cisco_vpn.umgebung(db),
                 "regeln": doc.get("anpassungen", {}) if regeln else None}
 
     def intern() -> list[str]:
@@ -1035,6 +1038,8 @@ def register(app, an) -> dict:
                                 "umgebung": umgebung, "anzeige_fn": anzeige_fn, "neustarten": neustarten,
                                 "uebersicht": uebersicht, "mobil": mobil})
 
+    vpn_ablegen.append(cisco_vpn.register(app, an, {"db": db, "sperre": sperre, "dateien_neu": dateien_neu, "neustarten": neustarten, "mobil": mobil, "fehler": AppError}))
+
     import cisco_standort           # Cisco-Telefone an Standorten mit Standort-Proxy
     cisco_standort.register(app, an, {"umgebung": umgebung, "anzeige_fn": anzeige_fn, "cisco_dir": cisco_dir})
 
@@ -1043,12 +1048,14 @@ def register(app, an) -> dict:
             time.sleep(INTERVALL)
             try:
                 dateien_neu()
+                vpn_ablegen[0]()
             except Exception as e:  # noqa: BLE001
                 print(f"Cisco: Abgleich gescheitert ({type(e).__name__})", flush=True)
 
     def starten() -> None:
         try:
             dateien_neu()
+            vpn_ablegen[0]()         # legt den Ordner an, bevor der Dienst cisco-vpn ihn einbindet
         except Exception as e:  # noqa: BLE001
             print(f"Cisco: Start gescheitert ({type(e).__name__})", flush=True)
         threading.Thread(target=schleife, daemon=True, name="cisco-dateien").start()

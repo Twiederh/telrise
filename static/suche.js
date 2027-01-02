@@ -25,6 +25,7 @@
     ["Admin-Tab in der App (Barcode scannen)", "anschluss-card", "administrator scanner mac adresse iphone softphone freischalten", "Anschlüsse"],
     ["MAC-Adresse eines Telefons ändern", "cisco-card", "tauschen austausch ersetzen telefon wechseln", "Cisco-Telefone"],
     ["Telefon verschlüsseln (TLS und SRTP)", "cisco-card", "sicher verschlüsselung cisco", "Cisco-Telefone"],
+    ["VPN für Cisco-Telefone im Homeoffice", "cisco-vpn-card", "anyconnect openconnect ocserv zuhause unterwegs extern von außen", "VPN für Telefone"],
     ["Mehrere Leitungen auf einem Telefon", "cisco-card", "zweite nummer leitungstaste cisco", "Cisco-Telefone"],
     ["Cisco Jabber anbinden", "anschluss-card", "csf windows mac softphone cucm uds gerät anlegen", "Anschlüsse"],
     ["Beistellmodul am Telefon", "cisco-card", "bekem kem erweiterungsmodul tastenmodul key expansion module zusätzliche tasten 8851 8861 8865", "Cisco-Telefone"],
