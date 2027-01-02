@@ -573,11 +573,11 @@ class Redundanz:
         return self._zustand if jetzt - self._zustand_zeit < ZUSTAND_GILT else {}
 
     def fremd(self, was: str):
-        """Was der andere Server zuletzt gemeldet hat, sonst None. „standorte“: Die Tunnel der Proxys hängen immer am
-        Hauptserver. „leitungen“, „verbraucht“: Es zählt der aktive Server. Nur für die Anzeige, nie für Anrufwege."""
+        """Was der andere Server zuletzt gemeldet hat, sonst None: Leitungen, Minuten und die Tunnel der Proxys hat der
+        aktive Server. Nur für die Anzeige, nie für Anrufwege."""
         if not self.gekoppelt or time.time() - self.partner_zeit > ZUSTAND_GILT:
             return None
-        if not (self.rolle == "zweit" if was == "standorte" else self.passiv and self.partner.get("aktiv")):
+        if not (self.passiv and self.partner.get("aktiv")):
             return None
         z = self.partner.get("zustand")
         return z.get(was) if isinstance(z, dict) else None
@@ -861,6 +861,8 @@ class Redundanz:
         if not aktiv:
             alle("unregister")                # der Abschnitt registration muss dafür noch da sein
         an.schreiben()
+        if f := getattr(an, "standort_proxy_schreiben", None):
+            f()                               # Tunnel zu den Proxys aufbauen bzw. aufgeben (wg.sh, binnen 1 s)
         if aktiv:
             alle("register")
 
@@ -1458,6 +1460,8 @@ def register(app, an, red: Redundanz) -> None:
                        grund=red.z.get("grund", ""), fehler=red.z.get("fehler", ""), abgleich=red.z.get("abgleich", 0),
                        zeuge=red.zeuge_adresse if red.zeuge_da else "", zeuge_da=time.time() - red.zeuge_zeit < 130,
                        zeuge_halter=red.zeuge_stand.get("halter", ""), unbestaetigt=red.unbestaetigt, proxy=red.zeuge_adresse,
+                       proxys=[{"name": z[0], "fest": not z[1]} for z in an.db.anlage().execute(      # fest: baut den Tunnel selbst zum Hauptserver auf
+                           "SELECT name, proxy_adresse FROM standort WHERE proxy = 1 ORDER BY id")] if red.gekoppelt else [],
                        gemeinsam=(p.get("gemeinsam") if red.rolle == "haupt" else red.gemeinsam and red.gemeinsam.anzeige()) or None,
                        zert_name_fehlt=red.rolle == "haupt" and bool(red.gemeinsam) and bool(p) and not (p.get("info") or {}).get("gw")
                        and not (p.get("gemeinsam") or {}).get("zertifikat_offen")      # Name steht dort schon, es wird noch ausgestellt

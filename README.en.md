@@ -124,6 +124,12 @@ second server's settings are replaced; afterwards the first server's password ap
 SIP domain, mail server, push service, modules and certificate details are set on the first server only, the second one picks
 them up. For its own certificate, enter the “Name of the second server” in the Settings tab of the first server (or its name on the second one, the credentials come from the first).
 
+Paired proxies and sites with an “Address of the proxy” move along when the servers switch: the active server always sets up the
+tunnel, nothing has to be configured on the proxy. Apps on the move, calls to addresses, webinars, Outlook and lines at the proxy
+therefore also run through the second server. Sites without that address connect to the first server themselves and go into
+emergency operation if it fails. Anything in your own network that points to the first server only (DNS name, devices that know
+just one server, port forwardings) does not switch.
+
 ### Access, certificate and ports
 
 - `/client/v1/` (the apps) is reachable from anywhere through Traefik; the administration only from `VERWALTUNG_NETZE`

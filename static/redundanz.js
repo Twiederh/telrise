@@ -133,7 +133,7 @@
         <p>${D.laeuft ? esc(D.laeuft) + " …" : D.partner_da ? (D.abgeglichen ? "Die Einstellungen sind auf beiden Servern gleich." : "Änderungen werden gleich übertragen.") : ""}
           ${D.abgleich ? `<span class="muted">Zuletzt übernommen ${esc(zeit(D.abgleich))}.</span>` : ""}</p>
         ${D.partner_da ? voicemail(D.voicemail) + ablage("chat", D.chat) + ablage("ablage", D.ablage) : ""}
-        ${D.partner_da ? zertifikat(D.gemeinsam) + module(D.gemeinsam) : ""}
+        ${D.partner_da ? zertifikat(D.gemeinsam) + module(D.gemeinsam) + proxys(D.gemeinsam) : ""}
         ${D.seit ? `<p class="muted">Letzter Wechsel ${esc(zeit(D.seit))}: dieser Server ${D.aktiv ? "aktiv" : "in Bereitschaft"}${D.grund ? ` (${esc(D.grund)})` : ""}</p>` : ""}
         ${D.gehalten ? `<div class="hint">Von Hand umgeschaltet: Der Hauptserver übernimmt erst wieder, wenn Sie zurückschalten.</div>` : ""}
         <button type="button" data-r="umschalten" ${beschaeftigt || !D.partner_da ? "disabled" : ""}>${D.aktiv === haupt ? "Auf den Zweitserver umschalten" : "Auf den Hauptserver zurückschalten"}</button>
@@ -152,6 +152,15 @@
       <h3>Gemeinsame Einstellungen</h3><div class="body">
         <p>SIP-Domain, Mailserver, Push-Dienst, Verwaltungsnetze, Module und die Angaben für das Zertifikat stellen Sie nur am Hauptserver ein. Der Zweitserver übernimmt sie binnen weniger Minuten.</p>
         <div class="hint">Eigene Werte behält jeder Server bei Adresse, Port, öffentlicher Adresse und dem Namen im Zertifikat. Ein Modul, das Sie am Zweitserver selbst schalten, bleibt dort so.</div></div>`;
+  }
+
+  // Standorte und Proxys hängen am aktiven Server; der andere braucht dafür Tunnelschlüssel und laufenden Dienst
+  function proxys(g) {
+    const mit = (D.proxys || []).filter(p => !p.fest), fest = (D.proxys || []).filter(p => p.fest);
+    if (!g || !(mit.length + fest.length)) return "";
+    return (mit.length ? `<p>${g.proxys ? "Die Proxys wechseln beim Umschalten mit zum aktiven Server:" : "Der Zweitserver bereitet die Übernahme der Proxys noch vor:"} ${mit.map(p => esc(p.name)).join(", ")}</p>` : "")
+      + (fest.length ? `<div class="hint">Diese Standorte verbinden sich selbst mit dem Hauptserver und wechseln nicht mit, sie gehen bei einem Ausfall in den Notbetrieb: ${fest.map(p => esc(p.name)).join(", ")}</div>
+        <div class="hint">Abhilfe: in der Karte Standorte die „Adresse des Proxys“ eintragen und neu koppeln, dann baut immer der aktive Server die Verbindung auf.</div>` : "");
   }
 
   function zeigen() {

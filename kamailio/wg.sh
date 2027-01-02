@@ -18,6 +18,9 @@
 # (die Zentrale verbindet sich dorthin). Liegt vorlaeufig.key im Ordner (install.sh, aus dem Kopplungscode abgeleitet),
 # trägt telrise-wg diesen Schlüssel statt private.key, bis install.sh die Datei nach der Kopplung löscht (Wechsel im
 # nächsten Takt per syncconf, ohne Neustart).
+# Zwei Server (Redundanz): Der Zweitserver trägt den Schlüssel des Hauptservers (haupt.key, schreibt telrise) und dieselbe
+# Tunneladresse. Für die Proxys ist er damit dieselbe Zentrale. Peers hat nur der aktive Server (in Bereitschaft ist
+# peers.conf leer, der Tunnel schweigt); beim Umschalten baut der andere die Tunnel auf, WireGuard folgt ihm von selbst.
 set -eu
 
 ROLLE="${1:-zentrale}"
@@ -55,14 +58,16 @@ done
 # zwischen dem Löschen von vorlaeufig.key und dem nächsten Abgleich).
 unser_if() {
   ist=$(wg show "$WG_IF" private-key 2>/dev/null) || return 1
-  for k in private.key vorlaeufig.key; do
+  for k in private.key haupt.key vorlaeufig.key; do
     [ -s "$WG_DATA/$k" ] && [ "$ist" = "$(cat "$WG_DATA/$k")" ] && return 0
   done
   [ -s "$WG_DATA/if.pub" ] && [ "$(wg show "$WG_IF" public-key 2>/dev/null)" = "$(cat "$WG_DATA/if.pub")" ]
 }
-# Schlüssel für telrise-wg: am Standort (und Rand) der vorläufige, solange vorlaeufig.key da ist
+# Schlüssel für telrise-wg: am Standort (und Rand) der vorläufige, solange vorlaeufig.key da ist; am Zweitserver der des
+# Hauptservers
 aktiver_schluessel() {
   if [ "$ROLLE" != zentrale ] && [ -s "$WG_DATA/vorlaeufig.key" ]; then echo "$WG_DATA/vorlaeufig.key"
+  elif [ "$ROLLE" = zentrale ] && [ -s "$WG_DATA/haupt.key" ]; then echo "$WG_DATA/haupt.key"
   else echo "$WG_DATA/private.key"; fi
 }
 # telrise-wg ohne privaten Schlüssel: Rest eines abgebrochenen Starts (zwischen "ip link add" und syncconf), gilt als eigen
@@ -106,6 +111,8 @@ schluessel() {
     log "neues Schlüsselpaar erzeugt"
   fi
   chmod 600 "$WG_DATA/private.key"
+  # telrise gibt ihn dem Zweitserver weiter (Besitzer wie der Ordner)
+  [ "$ROLLE" != zentrale ] || chown "$(stat -c %u:%g "$WG_DATA")" "$WG_DATA/private.key" 2>/dev/null || true
   wg pubkey <"$WG_DATA/private.key" >"$WG_DATA/.public.key.tmp" && mv "$WG_DATA/.public.key.tmp" "$WG_DATA/public.key"
   chmod 644 "$WG_DATA/public.key"
 }
@@ -251,12 +258,15 @@ filter
 
 if [ "$ROLLE" = zentrale ]; then
   anlegen "$WG_NETZ.1/24"
-  # erst mit telrise-wg: telrise koppelt Standorte nur, wenn der Tunnel der Zentrale steht
-  cp "$WG_DATA/public.key" "$WG_DATA/.zentrale.pub.tmp" && mv "$WG_DATA/.zentrale.pub.tmp" "$WG_DATA/zentrale.pub"
   [ -n "$WG_WEB_ZIEL" ] && log "telrise durch den Tunnel: $WG_NETZ.1:$TUNNEL_WEB_PORT -> $WG_WEB_ZIEL" \
     || log "kein Weg zu telrise durch den Tunnel (WG_WEB_ZIEL leer)"
   alt=""; warn_alt=""
   while :; do
+    # erst mit telrise-wg: telrise koppelt Standorte nur, wenn der Tunnel der Zentrale steht
+    zpub=$(wg pubkey <"$(aktiver_schluessel)" 2>/dev/null) || zpub=""
+    if [ -n "$zpub" ] && [ "$zpub" != "$(cat "$WG_DATA/zentrale.pub" 2>/dev/null)" ]; then
+      printf '%s\n' "$zpub" >"$WG_DATA/.zentrale.pub.tmp" && mv "$WG_DATA/.zentrale.pub.tmp" "$WG_DATA/zentrale.pub"
+    fi
     peers=$(cat "$WG_DATA/peers.conf" 2>/dev/null || true)       # fehlt = keine Peers
     # DNS-Namen der Endpoints auflösen; ein nicht auflösbarer verliert nur seinen Endpoint (syncconf scheiterte sonst ganz)
     if ! printf '%s\n' "$peers" | python3 "$HILFE" aufloesen >"$CONF.peers" 2>"$CONF.warn"; then
@@ -270,8 +280,13 @@ if [ "$ROLLE" = zentrale ]; then
       log "Peers nicht übernommen (peers.conf fehlerhaft?)"
     fi
     status_schreiben || log "status.json nicht geschrieben"
-    sleep "$TAKT" &
-    wait $! || true
+    # Geänderte Peers sofort: Beim Umschalten zwischen zwei Servern zählt jede Sekunde
+    n=0
+    while [ "$n" -lt "$TAKT" ] && [ "$(cat "$WG_DATA/peers.conf" 2>/dev/null || true)" = "$peers" ]; do
+      n=$((n + 1))
+      sleep 1 &
+      wait $! || true
+    done
   done
 fi
 

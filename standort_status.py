@@ -207,8 +207,8 @@ def zustand(an, datadir: Path, jetzt: float) -> list[dict]:
 
 
 def anzeige(an, datadir: Path, jetzt: float, wache=None) -> list[dict]:
-    """zustand() samt Beginn eines Ausfalls („seit“) für Oberfläche und Statusseite. Am Zweitserver der Stand des
-    Hauptservers, an ihm hängen alle Tunnel. Antwortet der nicht mehr, sind sie auch wirklich weg."""
+    """zustand() samt Beginn eines Ausfalls („seit“) für Oberfläche und Statusseite. In Bereitschaft der Stand des
+    aktiven Servers, an ihm hängen alle Tunnel."""
     red = getattr(an, "redundanz", None)
     fremd = red.fremd("standorte") if red is not None else None
     if isinstance(fremd, list):
@@ -216,8 +216,8 @@ def anzeige(an, datadir: Path, jetzt: float, wache=None) -> list[dict]:
     zeilen = zustand(an, datadir, jetzt)
     for z in zeilen:
         z["seit"] = wache.ausfall_seit(z["id"]) if wache else None
-        if red is not None and red.gekoppelt and red.rolle == "zweit" and red.zustand_offen():
-            z["tunnel"] = "unbekannt"           # Der Hauptserver ist da, hat den Zustand aber noch nicht gemeldet
+        if red is not None and red.passiv and red.zustand_offen():
+            z["tunnel"] = "unbekannt"           # Der aktive Server ist da, hat den Zustand aber noch nicht gemeldet
     return zeilen
 
 
@@ -268,10 +268,9 @@ class Wache:
             return e["seit"] if e and e.get("seit") is not None and e.get("ok_seit") is None else None
 
     def pruefen(self, jetzt: float) -> None:
-        # Gekoppelter Zweitserver: Die Proxys hängen nur am Hauptserver, hier gibt es nie einen Tunnel (die Standorte
-        # kommen nur über den Abgleich). Sonst meldete er nach jedem Neustart beide Proxys als unterbrochen.
+        # In Bereitschaft: Die Tunnel hat der aktive Server, der überwacht sie auch
         red = getattr(self.an, "redundanz", None)
-        if red is not None and red.gekoppelt and red.rolle == "zweit":
+        if red is not None and red.leitungen_aus:
             with self._lock:
                 if self._z:
                     self._z.clear()

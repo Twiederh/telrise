@@ -976,5 +976,7 @@
 "Schritt für Schritt in der <1>Anleitung</>.": "Step by step in the <1>guide</>.",
 "TCP 4433, UDP 443": "TCP 4433, UDP 443",
 "VPN für Cisco-Telefone im Homeoffice (nur mit diesem Modul, TCP-Port einstellbar)": "VPN for Cisco phones in the home office (only with this module, TCP port adjustable)",
-"nur mit diesem VPN": "only with this VPN"
+"nur mit diesem VPN": "only with this VPN",
+"Proxys wechseln mit": "Proxies move along",
+"Apps unterwegs, Webinare und Leitungen am Proxy laufen über den zweiten Server weiter, ohne dass am Proxy etwas umgestellt wird.": "Apps on the move, webinars and lines at the proxy carry on through the second server, with nothing to change on the proxy."
 }

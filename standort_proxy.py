@@ -795,15 +795,80 @@ def _schreiben(pfad: Path, text: str, rechte: int) -> bool:
     return True
 
 
-def dateien_schreiben(conn, datadir: Path) -> None:
-    """standorte (für Kamailio) und wg/peers.conf (für den Dienst wg, 0600)"""
+def ruht(an) -> bool:
+    """Zwei Server: Die Tunnel zu den Proxys baut nur der aktive auf"""
+    red = getattr(an, "redundanz", None)
+    return bool(red is not None and red.leitungen_aus)
+
+
+# ---------- Zwei Server: Der Zweitserver ist für die Proxys dieselbe Zentrale (Schlüssel, Name, Zertifikat) ----------
+
+def haupt_geben(datadir: Path, standorte: bool) -> dict:
+    """Am Hauptserver: was der Zweitserver braucht, um die Proxys zu übernehmen. Leer ohne Tunnel (STANDORTE nicht 1)."""
+    wg = datadir / "wg"
+    key = _lesen(wg / "haupt.key") or _lesen(wg / "private.key")       # haupt.key: war selbst einmal Zweitserver
+    if not standorte or not key:
+        return {}
+    tls = datadir / "tls"
+    return {"wg": key.strip(), "cert": _lesen(tls / "cert.pem") or "", "key": _lesen(tls / "key.pem") or "",
+            "gw": os.environ.get("SIP_GW_NAME", "").strip(), "domain": os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()}
+
+
+def haupt_nehmen(datadir: Path, d: dict) -> bool:
+    """Am Zweitserver ablegen (0600), True bei einer Änderung"""
+    if not d or not _schluessel_ok(str(d.get("wg") or "")):
+        return False
+    neu = _schreiben(datadir / "wg" / "haupt.key", d["wg"] + "\n", 0o600)
+    rest = {k: str(d.get(k) or "") for k in ("cert", "key", "gw", "domain")}
+    return _schreiben(datadir / "haupt-tls.json", json.dumps(rest), 0o600) or neu
+
+
+def haupt_bereit(datadir: Path) -> bool:
+    """Läuft der Dienst wg hier mit dem Schlüssel des Hauptservers? Nur dann übernimmt dieser Server auch die Proxys."""
+    import standort_status
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    try:
+        pub = X25519PrivateKey.from_private_bytes(base64.b64decode(_lesen(datadir / "wg" / "haupt.key") or "")).public_key()
+    except ValueError:
+        return False
+    return standort_status.wg_status(datadir, time.time()) is not None and \
+        (_lesen(datadir / "wg" / "zentrale.pub") or "").strip() == base64.b64encode(pub.public_bytes_raw()).decode()
+
+
+def haupt_name(datadir: Path) -> dict | None:
+    """Name und Zertifikat, unter denen die Proxys die Anlage zeigen, wenn dieser Server Zweitserver ist oder war: die des
+    Hauptservers, sonst passte das Zertifikat draußen nicht zum Namen. None: die eigenen (auch wenn jenes abgelaufen ist)."""
+    if not (datadir / "wg" / "haupt.key").is_file():
+        return None
+    try:
+        from cryptography import x509
+        d = json.loads((datadir / "haupt-tls.json").read_text(encoding="utf-8"))
+        bis = x509.load_pem_x509_certificate(d["cert"].encode()).not_valid_after_utc.timestamp()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return d if d.get("key") and d.get("gw") and bis > time.time() else None
+
+
+def rand_wie_haupt(rand: dict, d: dict | None) -> None:
+    """Abschnitt rand des Abrufs am Zweitserver: Name, Domain und Zertifikat des Hauptservers"""
+    if not d:
+        return
+    eigen = os.environ.get("SIP_PUBLIC_DOMAIN", "").strip().lower()
+    rand["tls"] = {"cert": d["cert"], "key": d["key"]}
+    rand["sip_gw_name"] = d["gw"]
+    if d.get("domain"):
+        rand["eigene_domains"] = list(dict.fromkeys([d["domain"], *(x for x in rand.get("eigene_domains") or [] if x != eigen)]))
+
+
+def dateien_schreiben(conn, datadir: Path, ruht: bool = False) -> None:
+    """standorte (für Kamailio) und wg/peers.conf (für den Dienst wg, 0600). ruht: Server in Bereitschaft, keine Peers"""
     _schreiben(datadir / "standorte", kamailio_standorte(conn), 0o644)
-    _schreiben(datadir / "wg" / "peers.conf", peers_conf(conn, _netz(), _uhr()), 0o600)
+    _schreiben(datadir / "wg" / "peers.conf", "" if ruht else peers_conf(conn, _netz(), _uhr()), 0o600)
     # Zwei Rands: Der Dienst wg prüft sie in jedem Takt (TCP 5060 im Tunnel), Ergebnis "erreichbar" in status.json
     pruefen = conn.execute("SELECT wg_pub, wg_ip FROM standort WHERE art = 'rand' AND proxy = 1 AND wg_ip IS NOT NULL "
                            "AND wg_pub IS NOT NULL ORDER BY id").fetchall()
     datei = datadir / "wg" / "rand-pruefen"
-    if len(pruefen) > 1:
+    if len(pruefen) > 1 and not ruht:
         _schreiben(datei, "".join(f"{z[0]} {z[1]}\n" for z in pruefen), 0o644)
     else:
         datei.unlink(missing_ok=True)
@@ -947,7 +1012,7 @@ def register(app, an) -> None:
 
     def schreiben() -> None:
         try:
-            dateien_schreiben(an.db.anlage(), datadir)
+            dateien_schreiben(an.db.anlage(), datadir, ruht(an))
         except OSError as e:
             print(f"Standort-Proxy: Dateien nicht beschreibbar ({e})", flush=True)
 
@@ -1149,6 +1214,8 @@ def register(app, an) -> None:
                     ersatz_aktiv=ersatz.gemeldet() if ersatz else frozenset(), tunnel=durch_tunnel)
         if "rand" in aus and getattr(an, "redundanz", None):
             aus["rand"]["zeuge"] = an.redundanz.zeuge_block()
+            if an.redundanz.rolle != "haupt":
+                rand_wie_haupt(aus["rand"], haupt_name(datadir))
         if isinstance(aus.get("rand"), dict) and (x := app.config.get("XMPP")) and x.an():
             aus["rand"]["xmpp"] = {"an": True, "domains": x.domains()}
         # falsche App-Schlüssel sieht nur telrise, sperren muss fail2ban am Rand

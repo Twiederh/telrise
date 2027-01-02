@@ -1,7 +1,9 @@
 """Gemeinsame Einstellungen der Redundanz (zweitserver.py): Umgebung, Module und Zertifikat vom Hauptserver, Agent nachgebaut."""
 import os
 import sys
+import tempfile
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -171,3 +173,62 @@ try:
     check(False, "Zweitserver liefert nichts")
 except Exception as e:  # noqa: BLE001
     check("Hauptserver" in str(e), "Zweitserver liefert nichts")
+
+# --- Proxys: Tunnelschlüssel, Name und Zertifikat des Hauptservers ---
+import base64
+import json
+import time
+import sqlite3
+import standort_proxy as sp
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+import datetime
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+
+def zert(tage):
+    k, n = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "haupt.example.com")])
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    c = x509.CertificateBuilder().subject_name(n).issuer_name(n).public_key(k.public_key()).serial_number(1).not_valid_before(
+        jetzt - datetime.timedelta(days=99)).not_valid_after(jetzt + datetime.timedelta(days=tage)).sign(k, hashes.SHA256())
+    return c.public_bytes(serialization.Encoding.PEM).decode(), k.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+
+
+hd, zd = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+(hd / "wg").mkdir(), (hd / "tls").mkdir()
+wgk = X25519PrivateKey.generate()
+(hd / "wg" / "private.key").write_text(base64.b64encode(wgk.private_bytes_raw()).decode() + "\n")
+c, k = zert(30)
+(hd / "tls" / "cert.pem").write_text(c), (hd / "tls" / "key.pem").write_text(k)
+os.environ.update(SIP_GW_NAME="haupt.example.com", SIP_PUBLIC_DOMAIN="haupt.test")
+check(sp.haupt_geben(hd, False) == {}, "ohne Standorte kein Schlüssel")
+paket = json.loads(json.dumps(sp.haupt_geben(hd, True)))
+check(sp.haupt_name(zd) is None and not sp.haupt_bereit(zd), "Zweitserver noch ohne Paket")
+check(sp.haupt_nehmen(zd, paket) and not sp.haupt_nehmen(zd, paket), "abgelegt, danach unverändert")
+check((zd / "wg" / "haupt.key").stat().st_mode & 0o777 == 0o600 and (zd / "haupt-tls.json").stat().st_mode & 0o777 == 0o600, "nur für telrise lesbar")
+check(not sp.haupt_nehmen(zd, {"wg": "kaputt\nPeer"}) and sp.haupt_nehmen(zd, {}) is False, "ungültiger Schlüssel wird nicht abgelegt")
+check(not sp.haupt_bereit(zd), "Dienst wg läuft noch nicht")
+(zd / "wg" / "zentrale.pub").write_text(base64.b64encode(wgk.public_key().public_bytes_raw()).decode() + "\n")
+(zd / "wg" / "status.json").write_text(json.dumps({"zeit": int(time.time()), "peers": {}}))
+check(sp.haupt_bereit(zd), "Dienst wg läuft mit dem Schlüssel des Hauptservers")
+os.environ.update(SIP_GW_NAME="zweit.example.com", SIP_PUBLIC_DOMAIN="zweit.test")
+rand = {"tls": {"cert": "z", "key": "z"}, "sip_gw_name": "zweit.example.com", "eigene_domains": ["zweit.test", "weitere.test"]}
+sp.rand_wie_haupt(rand, sp.haupt_name(zd))
+check(rand == {"tls": {"cert": c, "key": k}, "sip_gw_name": "haupt.example.com", "eigene_domains": ["haupt.test", "weitere.test"]}, "Proxy sieht Name und Zertifikat des Hauptservers")
+c2, k2 = zert(-1)
+sp.haupt_nehmen(zd, {**paket, "cert": c2, "key": k2})
+check(sp.haupt_name(zd) is None, "abgelaufenes Zertifikat gilt nicht")
+
+db = sqlite3.connect(":memory:")
+db.row_factory = sqlite3.Row
+db.execute("CREATE TABLE standort (id, name, art, proxy, wg_ip, wg_pub, proxy_adresse, kopplung_bis, kopplung_pub)")
+db.execute("CREATE TABLE leitung (id, standort)")
+pub = base64.b64encode(bytes(range(32))).decode()
+db.execute("INSERT INTO standort VALUES (3, 'P', 'rand', 1, '10.99.0.2', ?, 'proxy.example.com', NULL, NULL)", (pub,))
+sp.dateien_schreiben(db, zd, True)
+check((zd / "wg" / "peers.conf").read_text() == "" and "3 10.99.0.2" in (zd / "standorte").read_text(), "in Bereitschaft: kein Tunnel, Kamailio kennt den Proxy trotzdem")
+sp.dateien_schreiben(db, zd, False)
+check("Endpoint = proxy.example.com:51820" in (zd / "wg" / "peers.conf").read_text(), "aktiv: Tunnel zum Proxy")
+print("test_zweitserver: Proxys ok")

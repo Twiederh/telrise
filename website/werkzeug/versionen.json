@@ -1,5 +1,5 @@
 {
- "stand": "9dfbf865",
+ "stand": "2ac929b3",
  "einreichungen": [
   {
    "app": {
@@ -294,6 +294,25 @@
    "text": {
     "de": "Das Gateway ist mit einem nachgebauten Telefon geprüft, mit einem echten Cisco 88xx noch nicht. Bei zwei Servern kennt das Telefon im Homeoffice nur den Hauptserver.",
     "en": "The gateway has been tested with a simulated phone, not yet with a real Cisco 88xx. With two servers, a phone in the home office only knows the main server."
+   }
+  },
+  {
+   "bereich": {
+    "de": "Zwei Server",
+    "en": "Two servers"
+   },
+   "art": "warn",
+   "status": {
+    "de": "Noch nicht geprüft",
+    "en": "Not tested yet"
+   },
+   "titel": {
+    "de": "Wechsel der Proxys beim Ausfall",
+    "en": "Proxies moving after a failure"
+   },
+   "text": {
+    "de": "Der Wechsel ist mit nachgebauten Servern geprüft, mit echten Servern und Gesprächen noch nicht.",
+    "en": "The move has been tested with simulated servers, not yet with real servers and calls."
    }
   }
  ],
@@ -1273,6 +1292,10 @@
   {
    "de": "Behoben: Mit zwei Servern blieben Gigaset-Telefone nach einem Update oder Umschalten manchmal abgemeldet, weil der übernehmende Server ihre Anmeldung noch einige Sekunden ablehnte.",
    "en": "Fixed: With two servers, Gigaset phones sometimes stayed unregistered after an update or switchover, because the server taking over kept rejecting their registration for a few seconds."
+  },
+  {
+   "de": "Zwei Server: Fällt der Hauptserver aus, wechseln auch die Proxys zum Zweitserver. Apps unterwegs, Webinare, Outlook und Leitungen am Proxy laufen dort weiter, am Proxy ist nichts einzustellen. Standorte ohne eingetragene „Adresse des Proxys“ gehen wie bisher in den Notbetrieb.",
+   "en": "Two servers: if the main server fails, the proxies now move to the second server as well. Apps on the move, webinars, Outlook and lines at the proxy carry on there, with nothing to configure on the proxy. Sites without an “Address of the proxy” go into emergency operation as before."
   }
  ]
 }

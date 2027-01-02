@@ -924,13 +924,16 @@ class AsteriskAnlage:
         if text:
             print(f"Anlage: {text}", flush=True)
         if rand_paar.verteilung(d.standorte) != vorher:
-            standort_proxy.dateien_schreiben(self.db.anlage(), datadir)
+            standort_proxy.dateien_schreiben(self.db.anlage(), datadir, standort_proxy.ruht(self))
 
     def ersatz_schleife(self, datadir: Path) -> None:
         import standort_status
         paar = rand_paar.Paar(self.dir / rand_paar.DATEI)
         while True:
             time.sleep(ERSATZ_TAKT)
+            if self.passiv:         # zweiter Server in Bereitschaft: keine Tunnel, also auch kein Ausfall
+                self._tunnel_weg = None
+                continue
             try:
                 jetzt = time.time()
                 wg = standort_status.wg_status(datadir, jetzt)

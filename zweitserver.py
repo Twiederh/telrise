@@ -6,7 +6,10 @@ eingestellt werden muss (nur Installation mit Dienste-Agent).
   * Zertifikat: Anbieter, Zugangsdaten und E-Mail. Den Namen des Zweitservers trägt man am Hauptserver ein (Feld „zweit“ in
     telrise-acme), dann stellt sich der Zweitserver sein eigenes Zertifikat von selbst aus, oder am Zweitserver.
 
-Je Server verschieden bleiben Adresse, Port, öffentliche Adresse, Name des Gateways und Standort-Proxys.
+  * Tunnel zu den Proxys: Schlüssel, Name und Zertifikat des Hauptservers (standort_proxy.haupt_geben). Der aktive Server baut
+    die Tunnel auf, für die Proxys sind beide dieselbe Zentrale
+
+Je Server verschieden bleiben Adresse, Port, öffentliche Adresse und Name des Gateways.
 Maßgeblich ist immer der Hauptserver, übernommen wird nur in Bereitschaft: Eine neue Umgebung startet Dienste neu."""
 from __future__ import annotations
 
@@ -15,11 +18,14 @@ import json
 import os
 import threading
 import time
+from pathlib import Path
 
 import modul
+import standort_proxy
 
 MAIL = ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM")
-UMGEBUNG = (*MAIL, "SIP_DOMAIN", "PUSH_ZENTRALE_URL", "APNS_BUNDLE_ID", "VERWALTUNG_NETZE", "VM_WHISPER_MODEL", "UPDATE_BRANCH")
+UMGEBUNG = (*MAIL, "SIP_DOMAIN", "PUSH_ZENTRALE_URL", "APNS_BUNDLE_ID", "VERWALTUNG_NETZE", "VM_WHISPER_MODEL", "UPDATE_BRANCH", "STANDORTE", "WG_NETZ")
+DATEN = Path(os.environ.get("PHONEAPP_DATA_DIR", "/data/push"))
 ZERTIFIKAT = ("provider", "env", "email", "resolver", "staging", "auto", "wait", "methode")
 ANLAUF, TAKT, GLEICH = 20, 30, 3      # GLEICH: nach einer Änderung sofort mit der nächsten weiter
 NOCHMAL = 6 * 3600       # s, bevor dieselbe gescheiterte Änderung oder Ausstellung noch einmal versucht wird
@@ -70,7 +76,7 @@ class Zweitserver:
         if umg["SMTP_HOST"] == os.environ.get("VM_SMTP_HOST", "").strip():      # sonst startet telrise gerade mit neuen Werten
             umg["SMTP_PASSWORD"] = os.environ.get("VM_SMTP_PASSWORD", "")
         s = self.acme["settings"]() if self.acme else {}
-        return {"umgebung": umg, "module": [m for m in modul.CONTAINER if m in an],
+        return {"umgebung": umg, "proxys": standort_proxy.haupt_geben(DATEN, werte.get("STANDORTE") == "1"), "module": [m for m in modul.CONTAINER if m in an],
                 "zertifikat": {"domains": s.get("zweit") or [], "gemeinsam": gemeinsame_domains(s.get("domains") or []), **{k: s[k] for k in ZERTIFIKAT if k in s}}}
 
     # ---------- am Zweitserver ----------
@@ -87,6 +93,9 @@ class Zweitserver:
             self.haupt = r.rufen("gemeinsam", zeitlimit=9)[0]
         except Exception:  # noqa: BLE001 – ältere Version oder gerade nicht da
             return False
+        # auch ohne aktiven Hauptserver: Ein erneuertes Zertifikat muss vor dem Ausfall hier sein
+        if standort_proxy.haupt_nehmen(DATEN, self.haupt.pop("proxys", None) or {}):
+            print("Redundanz: Tunnel der Proxys vorbereitet (Schlüssel und Zertifikat des Hauptservers)", flush=True)
         self.module_offen = self._module_offen()
         if not r.anderer_dient or r.laeuft or not r._agent_frei():
             return False
@@ -239,7 +248,7 @@ class Zweitserver:
 
     def anzeige(self) -> dict:
         """Teil von status(), der Hauptserver zeigt es ebenfalls"""
-        return {"fehler": list(self.fehler.values()), "module_offen": [modul.MODULE[k]["name"] for k in self.module_offen], "zertifikat_laeuft": bool(self.acme and self.acme["state"].get("running")),
+        return {"fehler": list(self.fehler.values()), "proxys": standort_proxy.haupt_bereit(DATEN), "module_offen": [modul.MODULE[k]["name"] for k in self.module_offen], "zertifikat_laeuft": bool(self.acme and self.acme["state"].get("running")),
                 "namen": (self.acme and self.acme["current"]() or {}).get("names", [])[:20],
                 "zertifikat_offen": self._offen(self.acme["settings"]())[:20] if self.acme else []}
 

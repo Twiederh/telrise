@@ -124,6 +124,12 @@ dieselbe Version. Die Einstellungen des zweiten Servers werden ersetzt, danach g
 SIP-Domain, Mailserver, Push-Dienst, Module und die Angaben für das Zertifikat stellt man nur am ersten Server ein, der zweite
 übernimmt sie. Für sein eigenes Zertifikat trägt man am ersten im Tab Einstellungen den „Namen des Zweitservers“ ein (oder am zweiten seinen Namen, die Zugangsdaten kommen vom ersten).
 
+Gekoppelte Proxys und Standorte mit eingetragener „Adresse des Proxys“ wechseln beim Umschalten mit: Den Tunnel baut immer der
+aktive Server auf, am Proxy ist nichts einzustellen. Apps unterwegs, Anrufe über Adressen, Webinare, Outlook und Leitungen am
+Proxy laufen damit auch über den zweiten Server. Standorte ohne diese Adresse verbinden sich selbst mit dem ersten Server und
+gehen bei dessen Ausfall in den Notbetrieb. Was im eigenen Netz fest auf den ersten Server zeigt (Name im DNS, Geräte mit nur
+einem Server, Portweiterleitungen), schaltet nicht um.
+
 ### Zugriff, Zertifikat und Ports
 
 - `/client/v1/` (die Apps) ist über Traefik von überall erreichbar, die Verwaltung nur aus `VERWALTUNG_NETZE` (Standard:
