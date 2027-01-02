@@ -169,6 +169,8 @@ UEBER_TRAEFIK = "cme.ueber_traefik"
 UEBER_RAND = "cme.ueber_rand"
 # Aufruf der Schnittstelle durch ein Werkzeug des MCP-Servers (mcp_web.py setzt es nach Prüfung des Schlüssels)
 MCP = "telrise.mcp"
+# Anfrage des Supports durch den Tunnel (support.SupportWeg setzt es nach Prüfung des Geheimnisses): Name des Supporters
+SUPPORT = "telrise.support"
 
 
 # Die Oberfläche hat Skripte und Handler in den Seiten (index.html, anlage.html, login.html, onclick in anlage.js und
@@ -526,7 +528,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
 
     def von_aussen() -> bool:
         import zugriff
-        return einmal and zugriff.oeffentlich(client_ip(request))
+        return einmal and not request.environ.get(SUPPORT) and zugriff.oeffentlich(client_ip(request))
 
     def ueber_https() -> bool:
         """Kam die Anfrage über Traefik mit HTTPS? Von außen gilt nur das (nie direkt an WEB_PORT, nie HTTP)."""
@@ -544,6 +546,8 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             # ein Schlüssel hat die Stufe dessen, der ihn angelegt hat (mcp_web.py)
             return {"name": f"MCP {m['name']}", "email": "", "provider": "mcp", "admin": m.get("rolle") != "verwalter",
                     "verwalter": m.get("rolle") == "verwalter"}
+        if name := request.environ.get(SUPPORT):
+            return {"name": name, "email": "", "provider": "support", "admin": True}
         u = session.get("user")
         if u and not sitzung_gilt(u):
             return None
@@ -587,7 +591,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
         if u:
             u = dict(u)
             voll = bool(u.get("admin")) or (u.get("provider") == "lokal" and "oidc" not in u)
-            schluessel = "" if u.get("provider") == "mcp" else (u.get("email") or u.get("name") or "").lower()
+            schluessel = "" if u.get("provider") in ("mcp", "support") else (u.get("email") or u.get("name") or "").lower()
             eingetragen = app.config.get("VERWALTER")           # im Tab Benutzer zum Verwalter gemacht (portal.py)
             u["rolle"] = "admin" if voll else "verwalter" if u.get("verwalter") or (
                 eingetragen and schluessel and eingetragen(schluessel)) else "benutzer"
@@ -599,7 +603,7 @@ def setup_auth(app: Flask, base_dir: Path, web_user: str = "", web_pass: str = "
             u.pop("windows", None)
             u.pop("sid", None)
             u.pop("zuletzt", None)
-            u["key"] = "" if u.get("provider") == "mcp" else (u.get("email") or u.get("name") or "").lower()
+            u["key"] = "" if u.get("provider") in ("mcp", "support") else (u.get("email") or u.get("name") or "").lower()
             return u
         if basic_ok():
             return {"name": web_user, "email": "", "provider": "lokal", "admin": True, "rolle": "admin", "key": web_user.lower()}

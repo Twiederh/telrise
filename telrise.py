@@ -148,6 +148,9 @@ def main():
         # Server: dort bleiben X-Forwarded-* stehen, TunnelWeg prüft sie selbst
         if not args.demo:
             threading.Thread(target=tunnel_server(app, args.listen).run, name="tunnelport", daemon=True).start()
+            if app.config.get("SUPPORT"):         # Support-Zugang durch den Tunnel (support.SupportWeg)
+                import support
+                threading.Thread(target=support.server(app, args.listen).run, name="supportport", daemon=True).start()
         serve(app, listen=listen_adressen(args.listen, args.web_port), threads=WAITRESS_THREADS,
               connection_limit=WAITRESS_VERBINDUNGEN, **waitress_optionen(auth))
     except ImportError:

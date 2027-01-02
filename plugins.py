@@ -643,7 +643,7 @@ def register(app, an, cfgdir: Path, demo: bool) -> Plugins:
     def nur_im_haus() -> None:
         import auth
         import zugriff
-        if request.environ.get(auth.MCP) or zugriff.oeffentlich(auth.client_ip(request)):
+        if request.environ.get(auth.MCP) or request.environ.get(auth.SUPPORT) or zugriff.oeffentlich(auth.client_ip(request)):
             raise PluginFehler("Plugins lassen sich nur aus dem eigenen Netz hochladen und einschalten.")
 
     @app.get("/api/plugins")

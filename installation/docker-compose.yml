@@ -91,6 +91,7 @@ services:
       TELRISE_REPO: ${TELRISE_REPO:-}       # GitHub-Repository der Quellen (Befehl für die Proxys)
       AGENT_URL: http://${NETZ}.13:9095     # Dienste-Agent (Status, Protokoll, Neustart, Module, Update, Sicherung)
       AGENT_TOKEN: ${AGENT_TOKEN:?AGENT_TOKEN setzen}
+      SUPPORT_URL: ${SUPPORT_URL:-https://support.thowiecon.de}   # Support-Server (Knopf „Support“), "aus" = kein Support; nur von Hand in .env
       TZ: Europe/Berlin
     volumes:
       - config:/data/asterisk
@@ -421,6 +422,32 @@ services:
           subpath: gesehen
     depends_on:
       - web   # erst telrise: es legt das Volume cisco samt gesehen/ an
+
+  # Support-Zugang (support_tunnel.py): WireGuard-Tunnel nach außen zum Support-Server, nur solange ihn ein Administrator in
+  # der Oberfläche öffnet (Knopf „Support“; startet und entfernt der Agent, das Profil schaltet sonst niemand ein). Eigenes
+  # Netz statt Host-Netz und keine Weiterleitung: Durch den Tunnel ist nur telrise erreichbar, und nur mit dem Geheimnis.
+  support:
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-kamailio:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-support
+    security_opt: [no-new-privileges:true]
+    profiles: [support]
+    entrypoint: ["python3", "-u", "/usr/local/bin/support_tunnel.py"]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, DAC_OVERRIDE]     # WireGuard; Dateien von uid 10001 (sitzung.json 0600)
+    sysctls:
+      net.ipv4.ip_forward: 0
+    restart: on-failure
+    environment:
+      WEB_ZIEL: ${NETZ}.11:8094
+      TZ: Europe/Berlin
+    volumes:
+      - type: volume
+        source: softphone
+        target: /support
+        volume:
+          subpath: support                 # nur dieser Ordner, nicht die Schlüssel daneben
+    networks:
+      - anlage
 
   # Dienste-Agent (agent.py): einziger Dienst mit Zugriff auf Docker. Läuft als root (docker.sock, .env mit 0600).
   # Das Installationsverzeichnis liegt unter demselben Pfad im Container wie auf dem Host, damit `docker compose`

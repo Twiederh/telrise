@@ -190,7 +190,7 @@ def register(app, url: str, token: str, nach_module=None, gemeinsam=None) -> Non
     def dienste_zugang_aendern():
         import auth
         import zugriff
-        if request.environ.get(auth.MCP) or zugriff.oeffentlich(auth.client_ip(request)):
+        if request.environ.get(auth.MCP) or request.environ.get(auth.SUPPORT) or zugriff.oeffentlich(auth.client_ip(request)):
             return jsonify(ok=False, error="Das geht nur aus dem eigenen Netz."), 403
         d = request.get_json(silent=True) or {}
         ich = (app.config["ANGEMELDET"]() or {}) if app.config.get("ANGEMELDET") else {}

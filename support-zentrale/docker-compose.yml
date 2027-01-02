@@ -1,0 +1,68 @@
+# Support-Server von Telrise (push-relay/support.py): Browser-Zugang zu entfernten Anlagen. Ein Administrator drückt in
+# seiner Anlage „Support“ (Dienste und Updates), die Anlage baut einen WireGuard-Tunnel hierher auf und zeigt eine
+# Support-ID. Wer sich hier über Pocket ID anmeldet und die Support-ID eingibt, bedient die Anlage im Browser.
+#
+# Als Stack in Portainer (Web-Editor) auf einem Host mit Traefik: Netz `proxy`, Entrypoint `https`, Zertifikatsauflöser
+# `letsencrypt`. Der Server braucht eine öffentliche Adresse; von außen offen: TCP 443 (Traefik) und UDP SUPPORT_PORT.
+#
+# Umgebungsvariablen des Stacks:
+#   IMAGE_TAG           Commit-SHA einer Version aus main, nie latest (Pflicht)
+#   SUPPORT_HOST        Name des Dienstes, z. B. support.example.com (Pflicht), DNS-Eintrag direkt auf diesen Server
+#   SUPPORT_HOST2       zweiter Name (optional), führt im Browser zu SUPPORT_HOST
+#   OIDC_ISSUER         Adresse von Pocket ID, z. B. https://id.example.com (Pflicht)
+#   OIDC_CLIENT_ID      OIDC_CLIENT_SECRET, aus einem eigenen Client in Pocket ID (Pflicht),
+#                       Callback https://<SUPPORT_HOST>/_support/auth/callback
+#   OIDC_GRUPPE         nur Mitglieder dieser Gruppe kommen hinein (Standard telrise-admins)
+#   SUPPORT_PORT        UDP-Port für WireGuard (Standard 51821)
+# Optional: RELAY_PROXY_NETZE (Absender, deren X-Forwarded-For gilt; Standard private Netze)
+#
+# Kein automatisches Update: IMAGE_TAG ändern und „Update the stack“. Offene Zugänge überstehen das.
+name: support-zentrale
+
+services:
+  support:
+    image: ${IMAGE_PREFIX:-ghcr.io/twiederh}/telrise-push-relay:${IMAGE_TAG:?IMAGE_TAG = Commit-SHA der Version}
+    container_name: telrise-support-zentrale
+    command: ["python", "-u", "support.py"]
+    user: "0"                                   # WireGuard im eigenen Netz des Containers, nicht im Netz des Hosts
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv4.ip_forward: 0                    # keine Anlage erreicht eine andere oder die Netze des Servers
+    restart: unless-stopped
+    ports:
+      - "${SUPPORT_PORT:-51821}:51821/udp"
+    environment:
+      PUBLIC_URL: https://${SUPPORT_HOST:?SUPPORT_HOST = Name des Dienstes}
+      SUPPORT_ENDPUNKT: ${SUPPORT_HOST}:${SUPPORT_PORT:-51821}
+      OIDC_ISSUER: ${OIDC_ISSUER:?OIDC_ISSUER = Adresse von Pocket ID}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?OIDC_CLIENT_ID aus Pocket ID}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_GRUPPE: ${OIDC_GRUPPE:-telrise-admins}
+      RELAY_PROXY_NETZE: ${RELAY_PROXY_NETZE:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8}
+      TZ: Europe/Berlin
+    volumes:
+      - daten:/support                          # Schlüssel des Servers, offene Zugänge
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8095/_support/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks: [proxy]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.telrise-support.rule=Host(`${SUPPORT_HOST}`)${SUPPORT_HOST2:+ || Host(`${SUPPORT_HOST2}`)}"
+      - "traefik.http.routers.telrise-support.entrypoints=https"
+      - "traefik.http.routers.telrise-support.tls.certresolver=letsencrypt"
+      - "traefik.http.services.telrise-support.loadbalancer.server.port=8095"
+      - "com.centurylinklabs.watchtower.enable=false"
+
+networks:
+  proxy:
+    external: true
+
+volumes:
+  daten:

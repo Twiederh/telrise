@@ -1,5 +1,5 @@
 {
- "stand": "7a34ba78",
+ "stand": "8e5ca617",
  "einreichungen": [
   {
    "app": {
@@ -1223,6 +1223,10 @@
   }
  ],
  "seither": [
+  {
+   "de": "Neu: Support-Zugang. Im Tab „Dienste und Updates“ öffnet ein Administrator ganz unten mit „Support“ einen verschlüsselten Fernzugang und nennt dem Support die angezeigte sechsstellige Support-ID. Solange er offen ist, steht oben „Fernzugang aktiv“, dort lässt er sich jederzeit beenden; spätestens nach 4 Stunden endet er von selbst.",
+   "en": "New: support access. At the bottom of the “Services and updates” tab, an administrator opens encrypted remote access with “Support” and gives the six-digit support ID shown there to support. While it is open, “Remote access active” is shown at the top, where it can be ended at any time; it ends by itself after 4 hours at most."
+  },
   {
    "de": "Behoben: Bei zwei Proxys verloren Gespräche nach einigen Minuten plötzlich den Ton, weil der Dienst für die Sprachübertragung immer wieder neu startete.",
    "en": "Fixed: with two proxies, calls suddenly lost their audio after a few minutes because the service that carries the audio kept restarting."

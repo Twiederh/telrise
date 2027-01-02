@@ -22,6 +22,7 @@ The list covers direct dependencies, not every package of the Linux distribution
 | [rtpengine](https://github.com/sipwise/rtpengine) | GPL-3.0 |
 | [Traefik](https://github.com/traefik/traefik) | MIT |
 | [lego (ACME)](https://github.com/go-acme/lego) | MIT |
+| [WireGuard-Werkzeuge / tools (wireguard-tools, Debian-Paket)](https://www.wireguard.com) | GPL-2.0 |
 | [Prosody (Chat)](https://prosody.im) | MIT |
 | [whisper-asr-webservice (Abschrift / transcription)](https://github.com/ahmetoner/whisper-asr-webservice) | MIT |
 | [FFmpeg (Debian-Paket)](https://ffmpeg.org) | GPL-2.0-or-later |

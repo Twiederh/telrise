@@ -92,7 +92,7 @@ ERLAUBT_NEU = {"web": {"AGENT_URL", "AGENT_TOKEN", "TRAEFIK_IP", "VERWALTUNG_NET
                        "TELRISE_ACME_SERVER", "LEGO_CA_CERTIFICATES",     # beide nur im Ende-zu-Ende-Test gesetzt
                        "HOST_IP",                                     # zählt als Verwaltungsnetz (zugriff.py)
                        "PUSH_ZENTRALE_URL",                           # B4: zentraler Push-Dienst (Überwachung)
-                       "APNS_BUNDLE_ID",
+                       "APNS_BUNDLE_ID", "SUPPORT_URL",
                        "IMAGE_TAG", "TELRISE_REPO", "WEB_PORT"},                                  # T2: Version für Standort-Proxys
                "relay": {"PUSH_ZENTRALE_URL", "APNS_BUNDLE_ID"},                        # B4: Weiterleitung ohne eigenen APNs-Schlüssel
                "kamailio": {"SIP_GW_NAME", "SIP_PUBLIC_DOMAIN"},
@@ -236,7 +236,7 @@ check("PUSH_ZENTRALE_URL" in agent.UMGEBUNG_ERLAUBT, "PUSH_ZENTRALE_URL über de
 df = [z.strip() for z in open(os.path.join(ROOT, "push-relay", "Dockerfile"), encoding="utf-8")]
 check("COPY *.py ./" in df, "push-relay/Dockerfile: COPY *.py ./")
 py = sorted(f for f in os.listdir(os.path.join(ROOT, "push-relay")) if f.endswith(".py"))
-check(py == ["fehlversuche.py", "oberflaeche.py", "oberflaeche_seite.py", "pushenc.py", "relay.py", "weiterleitung.py", "zentrale.py"], f"push-relay: nur die Module des Relays ({py})")
+check(py == ["fehlversuche.py", "oberflaeche.py", "oberflaeche_seite.py", "pushenc.py", "relay.py", "support.py", "support_seite.py", "weiterleitung.py", "zentrale.py"], f"push-relay: nur die Module des Relays ({py})")
 
 # Stack der Zentrale (nur vorbereitet, Ausrollen macht Thomas)
 zs = lesen(os.path.join(ROOT, "push-zentrale", "docker-compose.yml"))
@@ -373,7 +373,7 @@ for stack in (neu, alt):
             check(s["cap_add"] == ["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETUID", "SETGID", "KILL"], f"{d}: Capabilities des Entrypoints")
         elif d.endswith("recorder"):
             check(s["cap_add"] == ["CHOWN", "FOWNER", "SETUID", "SETGID"], f"{d}: chown, dann setpriv auf uid 10001")
-        elif s.get("cap_drop") == ["ALL"] and d != "cisco":
+        elif s.get("cap_drop") == ["ALL"] and d not in ("cisco", "support"):
             check("cap_add" not in s, f"{d}: ohne Capabilities")
 w = neu["services"]["whisper"]
 check(w["volumes"] == ["whisper-cache:/root/.cache"] and "ports" not in w and "docker.sock" not in str(w),

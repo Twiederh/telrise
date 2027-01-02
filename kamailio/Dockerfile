@@ -54,6 +54,7 @@ COPY prosody/mod_telrise_rand.lua /usr/local/lib/prosody-telrise/mod_telrise_ran
 COPY rand_update.py /usr/local/bin/rand_update.py
 # Zentraler Push-Dienst: automatisches Update (Dienst update im Stack push-zentrale)
 COPY push_update.py /usr/local/bin/push_update.py
+COPY support_tunnel.py /usr/local/bin/support_tunnel.py
 COPY --from=docker:27.5.1-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker:27.5.1-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 RUN docker --version && docker compose version

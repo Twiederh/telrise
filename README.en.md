@@ -146,6 +146,15 @@ Phone system tab, "Services and updates" card: version, newer states of `main`, 
 - With two servers, select the server at the top of the card; update, backup and restart then work for both from either one.
 - An update ends calls in progress.
 
+### Support access
+
+At the very bottom of the "Services and updates" tab an administrator opens remote access with **Support**: the phone system
+establishes a WireGuard tunnel to the support server and shows a six-digit support ID. With it, support uses the web interface
+in the browser like an administrator. While access is open, "Remote access active" is shown at the top, where it can be ended
+at any time. It ends after 30 minutes if unused, otherwise after 4 hours at most. Only outgoing TCP 443 and UDP 51821 are
+needed. `support-zentrale/docker-compose.yml` sets up your own support server (address in `.env`: `SUPPORT_URL`, `aus` turns
+the feature off).
+
 **Running it again:** `install.sh` can be started again at any time. It repairs and completes the installation but changes
 neither secrets nor data.
 

@@ -2027,6 +2027,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
         zeitplan = wartung_gemeinsam.Gemeinsam(an, dienste.Client(agent_url, os.environ.get("AGENT_TOKEN", "")))
         import zweitserver                  # Mailserver, Push-Dienst, Module und Zertifikat vom Hauptserver
         app.config["ZWEITSERVER"] = zweitserver.Zweitserver(app, an, dienste.Client(agent_url, os.environ.get("AGENT_TOKEN", "")))
+    if agent_url and not demo:
+        import support
+        support.register(app, dienste.Client(agent_url, os.environ.get("AGENT_TOKEN", "").strip()),
+                         lambda: os.environ.get("SIP_GW_NAME", "").strip() or os.environ.get("HOST_IP", "").strip())
     dienste.aus_umgebung(app, abgleichen, zeitplan)   # Karte „Dienste und Updates“ nur mit AGENT_URL (installation/)
     if agent_url:                           # Einstellungen der .env in der Oberfläche (umgebung.py)
         import umgebung
@@ -2053,6 +2057,10 @@ def register(app, router, demo: bool, cfgdir: Path) -> None:
     @app.get("/static/zugang.js")
     def anlage_zugang_js():             # Karte „Kommandozeile“ im Tab Dienste und Updates
         return send_file(BASE / "static" / "zugang.js", mimetype="text/javascript", max_age=0)
+
+    @app.get("/static/support.js")
+    def anlage_support_js():            # Karte „Support“ im Tab Dienste und Updates
+        return send_file(BASE / "static" / "support.js", mimetype="text/javascript", max_age=0)
 
     @app.get("/static/module.js")
     def anlage_module_js():             # Tab „Module“ (Karte auch im Einrichtungsassistenten)

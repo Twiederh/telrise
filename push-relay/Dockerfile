@@ -3,6 +3,10 @@ ARG TELRISE_VERSION=1.0.0
 LABEL org.opencontainers.image.version=$TELRISE_VERSION
 ENV TELRISE_VERSION=$TELRISE_VERSION
 WORKDIR /app
+# WireGuard nur für den Support-Server (support.py, support-zentrale/)
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends wireguard-tools iproute2 \
+ && rm -rf /var/lib/apt/lists/*
 # feste Versionen samt SHA-256 (tools/pakete_sperren.sh)
 COPY requirements.lock .
 RUN pip install --no-cache-dir --require-hashes -r requirements.lock

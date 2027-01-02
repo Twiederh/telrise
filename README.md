@@ -146,6 +146,15 @@ Tab Anlage, Karte „Dienste und Updates“: Version, neuere Stände von `main`,
 - Bei zwei Servern wählt man oben in der Karte den Server; Update, Sicherung und Neustart gehen so für beide von jedem der zwei aus.
 - Laufende Gespräche brechen bei einem Update ab.
 
+### Support-Zugang
+
+Ganz unten im Tab „Dienste und Updates“ öffnet ein Administrator mit **Support** einen Fernzugang: Die Anlage baut einen
+WireGuard-Tunnel zum Support-Server auf und zeigt eine sechsstellige Support-ID. Mit ihr bedient der Support die
+Weboberfläche im Browser wie ein Administrator. Solange der Zugang offen ist, steht oben „Fernzugang aktiv“, dort lässt er
+sich jederzeit beenden. Unbenutzt endet er nach 30 Minuten, sonst nach höchstens 4 Stunden. Nötig ist nur ausgehend TCP 443
+und UDP 51821. Einen eigenen Support-Server richtet `support-zentrale/docker-compose.yml` ein (Adresse in der `.env`:
+`SUPPORT_URL`, `aus` schaltet die Funktion ab).
+
 **Zweiter Lauf:** `install.sh` lässt sich jederzeit erneut starten. Es repariert und ergänzt, ändert aber weder
 Geheimnisse noch Daten.
 

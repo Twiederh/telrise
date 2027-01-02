@@ -70,7 +70,7 @@ class PortalError(ValueError):
 # Versionen wechseln (Update, Zurück, Sicherung einspielen, auch am anderen Server) und Rollen vergeben. Weitere Stellen
 # prüfen im Aufruf selbst mit app.config["NUR_ADMIN"](): automatische Updates (dienste.py), Update des Proxys
 # (standort_proxy.py), Gruppen für Administratoren und Verwalter (anmeldung.py).
-NUR_ADMIN = [("POST", r"/api/dienste/((partner/)?(update|zurueck|einspielen)|zugang)"),
+NUR_ADMIN = [("POST", r"/api/dienste/((partner/)?(update|zurueck|einspielen)|zugang|support)"),
              ("PUT", r"/api/users/.+/rolle")]
 NUR_ADMIN_TEXT = "Keine Berechtigung (nur für Administratoren, nicht für Verwalter)."
 

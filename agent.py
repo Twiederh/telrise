@@ -10,6 +10,7 @@ Einziger Prozess mit Zugriff auf Docker. HTTP auf Port 9095 im internen Netz, je
   PUT  /module {"an": [...]}    COMPOSE_PROFILES setzen, up -d --remove-orphans
   GET  /umgebung                Werte der Schlüssel aus UMGEBUNG_ERLAUBT (Kennwort nur als „gesetzt“)
   PUT  /umgebung {k: v}         geprüft (umgebung_pruefen); geändert: Auftrag (up -d, gesund, sonst zurück)
+  PUT  /support {"an": bool}     Dienst support (Tunnel zum Support-Server) neu erzeugen bzw. entfernen
   GET  /versionen[?frisch=1]    Commits des Branches (UPDATE_BRANCH, Standard main) mit allen Images (≤ 20), 10 min zwischengespeichert
   POST /update {"version": sha} Auftrag (Antwort sofort): main und Images prüfen, Sicherung, Compose-Datei,
                                 IMAGE_TAG, pull, up -d, /healthz; sonst zurück. Läuft schon Update/Zurück: 409
@@ -54,7 +55,7 @@ from socketserver import ThreadingMixIn
 from wsgiref.util import FileWrapper
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-DIENSTE = ("web", "asterisk", "kamailio", "rtpengine", "relay", "wg", "sprache", "recorder", "whisper", "cisco", "ki-agent", "konferenz", "traefik", "agent")
+DIENSTE = ("web", "asterisk", "kamailio", "rtpengine", "relay", "wg", "sprache", "recorder", "whisper", "cisco", "ki-agent", "konferenz", "support", "traefik", "agent")
 MODULE = {"sprache": "sprache", "aufzeichnung": "recorder", "abschrift": "whisper", "cisco": "cisco", "ki": "ki-agent", "videokonferenz": "konferenz"}
 WHISPER_URL = "http://whisper:9000"      # in die .env, solange das Modul abschrift an ist
 UMGEBUNG_ERLAUBT = ("SIP_DOMAIN", "TELRISE_PUBLIC_URL", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD",
@@ -1687,6 +1688,15 @@ class Agent:
                     return 200, self._umgebung_lesen()
                 nur("PUT")
                 return self._umgebung_setzen(self._koerper(environ))
+            if pfad == "/support":
+                nur("PUT")
+                an = self._koerper(environ).get("an")
+                if not isinstance(an, bool):
+                    return 400, {"fehler": "an fehlt"}
+                # eigenes Profil, damit ihn sonst niemand mitstartet; das Image hat Kamailio schon
+                return self._exklusiv(lambda: self._ausfuehren(
+                    self.compose("up", "-d", "--no-deps", "--force-recreate", "support") if an
+                    else self.compose("rm", "-f", "-s", "support"), "Start" if an else "Anhalten"))
             if pfad == "/sperren":
                 nur("GET")
                 return self._sperren()

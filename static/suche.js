@@ -87,6 +87,7 @@
     ["Admin-Passwort und Zugriff von außen", "zugriff-card", "login kennwort ändern zweiter faktor totp verwaltung internet netze administrator weboberfläche", "Anmeldung und Zugriff"],
     ["Zugriff für KI-Assistenten (MCP)", "mcp-card", "claude ki assistent schnittstelle api schlüssel token model context protocol", "Zugriff für KI-Assistenten"],
     ["Dienste und Updates", "dienste-card", "aktualisieren version neue container neustart zurück"],
+    ["Support", "support-card", "hilfe fernwartung fernzugriff support-id tunnel techniker"],
     ["Kommandozeile sperren", "zugang-card", "ssh konsole terminal cli shell wartungszugang wartungsschlüssel temporär befristet"],
     ["Sicherung anlegen und einspielen", "dienste-card", "backup restore wiederherstellen herunterladen", "Sicherungen"],
     ["Automatische Sicherung und Updates", "wartung-card", "backup smb freigabe nas zeitplan nachts"],
