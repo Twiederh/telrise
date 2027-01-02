@@ -36,11 +36,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,7 +89,12 @@ class SettingsActivity : AppCompatActivity() {
         chatTon = s.chatTon
         name = s.anzeigename; video = s.video; lokal = s.lokaleAufnahme; kontakte = s.kontakte && Kontakte.erlaubt(this)
         codecs = Settings.CODECS.map { it.first }.filter { s.codecAn(it) }.toSet()
-        setContent { TelriseTheme { SettingsScreen() } }
+        setContent {
+            TelriseTheme {
+                var lizenzen by rememberSaveable { mutableStateOf(false) }
+                if (lizenzen) LizenzenScreen { lizenzen = false } else SettingsScreen { lizenzen = true }
+            }
+        }
         intent?.data?.let { fillFromLink(it.toString()) }
     }
 
@@ -123,7 +130,7 @@ class SettingsActivity : AppCompatActivity() {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    private fun SettingsScreen() {
+    private fun SettingsScreen(onLizenzen: () -> Unit) {
         var showKey by remember { mutableStateOf(false) }
         Scaffold(topBar = {
             TopAppBar(
@@ -197,6 +204,7 @@ class SettingsActivity : AppCompatActivity() {
                         { Text(if (k.isEmpty()) L("Wie das System") else Sprache.name(k)) })
                 }
                 Spacer(Modifier.height(8.dp))
+                TextButton(onClick = onLizenzen) { Text(L("Open-Source-Lizenzen")) }
                 Text("Build ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

@@ -187,7 +187,12 @@ struct TelefonView: View {
         .lineLimit(1).minimumScaleFactor(0.6)
 
         // Build-Nummer, Git-Hash ("+" = mit uncommitteten Änderungen) und Bauzeit, z.B. für Tests
-        Text(BuildInfo.text).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+        VStack(spacing: 2) {
+            Text(BuildInfo.text).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+            NavigationLink { LizenzenView().navigationBarTitleDisplayMode(.inline) } label: {
+                Text("Open-Source-Lizenzen").font(.caption2).padding(.vertical, 6).padding(.horizontal, 20).contentShape(Rectangle())
+            }
+        }
     }
 
     // MARK: Wähltastatur

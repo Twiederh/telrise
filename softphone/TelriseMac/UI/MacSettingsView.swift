@@ -96,6 +96,8 @@ private struct AccountTab: View {
     @EnvironmentObject private var settings: PhoneSettings
     @EnvironmentObject private var sip: SIPManager
 
+    @State private var lizenzen = false
+
     var body: some View {
         Form {
             Section {
@@ -136,9 +138,18 @@ private struct AccountTab: View {
                     LabeledContent("Voicemail", value: settings.voicemailNumber)
                 }
                 LabeledContent("App-Version", value: BuildInfo.text).textSelection(.enabled)
+                Button("Open-Source-Lizenzen …") { lizenzen = true }
             }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $lizenzen) {
+            VStack(spacing: 0) {
+                NavigationStack { LizenzenView() }
+                Divider()
+                HStack { Spacer(); Button("Schließen") { lizenzen = false }.keyboardShortcut(.cancelAction) }.padding(12)
+            }
+            .frame(width: 620, height: 520)
+        }
     }
 }
 

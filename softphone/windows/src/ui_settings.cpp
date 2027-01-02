@@ -20,7 +20,7 @@ HWND g_win = nullptr;
 enum {
 	ID_URL = 10, ID_TOKEN, ID_EXT, ID_DEVICE, ID_NAME, ID_MIC, ID_SPK, ID_G722, ID_PCMA, ID_PCMU, ID_OPUS, ID_AUTOSTART,
 	ID_STATUS, ID_DEFAULTAPP, ID_VIDEO, ID_CAM, ID_LOCALREC, ID_CONTACTS, ID_CONTACTS_BROWSE, ID_DESKMODE, ID_DESKHOST,
-	ID_DESKEXT, ID_VIDEOIDLE, ID_CHATTON, ID_SPRACHE,
+	ID_DESKEXT, ID_VIDEOIDLE, ID_CHATTON, ID_SPRACHE, ID_LIZENZEN,
 };
 constexpr UINT WM_SPRACHE = WM_APP + 70;
 std::vector<AudioDevice> g_mics, g_spks, g_cams;
@@ -298,6 +298,9 @@ LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 			if (HIWORD(wp) == CBN_SELENDOK)
 				PostMessageW(h, WM_SPRACHE, 0, 0);   // erst die Liste schließen lassen
 			return 0;
+		case ID_LIZENZEN:
+			ShowLizenzen();
+			return 0;
 		case ID_CONTACTS_BROWSE:
 			BrowseContacts();
 			return 0;
@@ -386,7 +389,9 @@ void Create()
 	Check(ID_PCMU, L"G.711 µ", x2 + S(158), y, S(80));
 	Check(ID_OPUS, L"Opus", x2 + S(242), y, S(60));
 	y += S(28);
-	Check(ID_AUTOSTART, T(L"Mit Windows starten"), x2, y, fw);
+	Check(ID_AUTOSTART, T(L"Mit Windows starten"), x2, y, S(148));
+	CreateWindowExW(0, L"BUTTON", T(L"Open-Source-Lizenzen"), WS_CHILD | WS_VISIBLE | WS_TABSTOP, x2 + S(150), y, fw - S(150), S(25),
+	                g_win, (HMENU)(INT_PTR)ID_LIZENZEN, g_app.inst, nullptr);
 	y += S(28);
 	Label(T(L"Nachrichten"), pad, y, lw);
 	Check(ID_CHATTON, T(L"Ton auch bei geöffneter Unterhaltung"), x2, y, fw);

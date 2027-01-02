@@ -411,3 +411,4 @@
 { "Gruppe nach oben", "Move group up" },
 { "Gruppe nach unten", "Move group down" },
 { "Gruppe nicht gespeichert", "Group not saved" },
+{ "Open-Source-Lizenzen", "Open-source licenses" },

@@ -1,4 +1,5 @@
 **New since build 1100:**
+- Settings → Account: the “Open-source licenses” button lists the open-source software used, with its licenses
 - Better security with Telrise 1.4.0: the app signs in over an encrypted connection (TLS), also to the second server, if the phone system offers it. Calls are then always encrypted
 - The app asks before dialing a number from a link (web page, email, other app)
 - If the app still has a Telrise address with http://, it switches to the https address of the phone system by itself as soon as it answers there (requires the server version of 29 December and a certificate)

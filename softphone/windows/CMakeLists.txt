@@ -56,6 +56,7 @@ add_executable(Telrise WIN32
   src/ui_chat.cpp
   src/ui_settings.cpp
   src/ui_log.cpp
+  src/ui_lizenzen.cpp
   src/audio_devices.cpp
   src/ui_video.cpp
   src/ui_markieren.cpp

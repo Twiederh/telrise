@@ -2689,6 +2689,22 @@
         }
       }
     },
+    "Für Telrise angepasst" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Telrise angepasst"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modified for Telrise"
+          }
+        }
+      }
+    },
     "Für diese Nummer ist keine Adresse eingetragen." : {
       "localizations" : {
         "de" : {
@@ -5153,6 +5169,38 @@
         }
       }
     },
+    "Open-Source-Lizenzen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open-Source-Lizenzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open-source licenses"
+          }
+        }
+      }
+    },
+    "Open-Source-Lizenzen …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open-Source-Lizenzen …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open-source licenses …"
+          }
+        }
+      }
+    },
     "Ordner: Musik/Telrise Softphone" : {
       "localizations" : {
         "de" : {
@@ -5469,6 +5517,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SIP addresses (sip:)"
+          }
+        }
+      }
+    },
+    "Schließen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
           }
         }
       }
@@ -6157,6 +6221,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set up Telrise Softphone?"
+          }
+        }
+      }
+    },
+    "Telrise Softphone enthält Software anderer Urheber. Hier stehen ihre Lizenzen im Wortlaut." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise Softphone enthält Software anderer Urheber. Hier stehen ihre Lizenzen im Wortlaut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telrise Softphone contains software by other authors. Their licenses are reproduced here in full."
           }
         }
       }

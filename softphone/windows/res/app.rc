@@ -5,6 +5,7 @@
 
 IDI_APP ICON "telrise.ico"
 1 RT_MANIFEST "app.manifest"
+IDR_LIZENZEN RCDATA "lizenzen.txt"
 
 // Version wie in der Datei VERSION im Wurzelordner (bei einer neuen Version beide ändern)
 VS_VERSION_INFO VERSIONINFO

@@ -1,4 +1,5 @@
 **Neu seit Build 1100:**
+- Einstellungen → Konto: Der Knopf „Open-Source-Lizenzen“ zeigt die verwendete Open-Source-Software mit ihren Lizenzen
 - Mehr Sicherheit mit Telrise 1.4.0: Die App meldet sich verschlüsselt (TLS) an, auch am zweiten Server, wenn die Anlage das anbietet. Gespräche sind dann immer verschlüsselt
 - Vor dem Wählen einer Nummer aus einem Link (Webseite, Mail, andere App) fragt die App nach
 - Steht in der App noch eine Telrise-Adresse mit http://, stellt sie sich selbst auf die https-Adresse der Anlage um, sobald sie dort Antwort bekommt (die Anlage braucht den Stand vom 29. Dezember und ein Zertifikat)

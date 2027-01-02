@@ -63,3 +63,10 @@ The list covers direct dependencies, not every package of the Linux distribution
 | [OpenSSL](https://github.com/openssl/openssl) | Apache-2.0 |
 | [libg722](https://github.com/sippy/libg722) | gemeinfrei / CMU / BSD-2-Clause |
 | [AndroidX, Jetpack Compose (Android)](https://developer.android.com/jetpack) | Apache-2.0 |
+| [Mozilla-CA-Liste aus certifi / Mozilla CA certificates from certifi](https://github.com/certifi/python-certifi) | MPL-2.0 |
+| [Kotlin, Kotlin Coroutines (Android)](https://kotlinlang.org) | Apache-2.0 |
+| [Firebase Cloud Messaging (Android)](https://firebase.google.com) | Apache-2.0 |
+| [Google Play services, ML Kit (Android)](https://developers.google.com/android/guides/overview) | Android SDK License, ML Kit Terms of Service |
+
+Die vollständigen Lizenztexte stehen in den Apps unter „Open-Source-Lizenzen“, erzeugt mit `tools/lizenzen.py`. /
+The full license texts are shown in the apps under “Open-source licenses”, generated with `tools/lizenzen.py`.

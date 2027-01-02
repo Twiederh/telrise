@@ -55,6 +55,7 @@ void ShowDialpadAtStart(bool minimized);   // Hauptfenster mit Taskleisten-Knopf
 void ShowHistory();
 void ShowSettings();
 void ShowLog();
+void ShowLizenzen();               // Open-Source-Lizenzen (ui_lizenzen.cpp)
 std::wstring CodecText(const std::string &info, bool video);   // "G.722 · H.265 · SRTP" (ui_toast.cpp)
 void ToastUpdate();            // Anruf-Fenster an den aktuellen Zustand anpassen
 void DialpadOnCallsChanged();

@@ -1,4 +1,5 @@
 **Neu seit Build 1249:**
+- Einstellungen: Der Knopf „Open-Source-Lizenzen“ zeigt die verwendete Open-Source-Software mit ihren Lizenzen
 - **Wichtig für Telrise 1.4.0:** Die App weist sich an der Anlage mit einem eigenen Geheimnis aus. Frühere Windows-Builds bekommen dort keine Voicemail, Nachrichten, Kollegen und Aufnahmen mehr, solange Apps streng an ihr Gerät gebunden werden. Meldet die App nach dem Update, dass sie nicht zum Gerät passt, in Telrise einen neuen Einrichtungs-Link für das Gerät erzeugen und auf dem PC öffnen
 - Gespräche über eine verschlüsselte Anmeldung (TLS) sind immer verschlüsselt
 - Steht in der App noch eine Telrise-Adresse mit http://, stellt sie sich selbst auf die https-Adresse der Anlage um, sobald sie dort Antwort bekommt (die Anlage braucht den Stand vom 29. Dezember und ein Zertifikat)

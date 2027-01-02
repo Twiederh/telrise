@@ -1,4 +1,5 @@
 **New since build 1249:**
+- Settings: the “Open-source licenses” button lists the open-source software used, with its licenses
 - **Important for Telrise 1.4.0:** the app identifies itself to the phone system with its own secret. Earlier Windows builds no longer get voicemail, messages, colleagues and recordings there while apps are strictly bound to their device. If the app reports after the update that it does not match the device, create a new setup link for the device in Telrise and open it on the PC
 - Calls over an encrypted registration (TLS) are always encrypted
 - If the app still has a Telrise address with http://, it switches to the https address of the phone system by itself as soon as it answers there (requires the server version of 29 December and a certificate)
